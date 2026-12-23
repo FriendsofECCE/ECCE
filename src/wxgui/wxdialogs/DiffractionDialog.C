@@ -779,6 +779,7 @@ void DiffractionView::onImageClick(double x, double y, bool second)
 {
   const Spot *s = spotNear(x, y);
   if (!s || !(p_single || p_frame)) { p_pick = 0; p_measure->SetLabel(""); return; }
+  pickSteps(s->h, s->k, s->l);
   wxString t;
   if (p_frame) {
     if (second && p_pick) t = measureText(*p_pick, s);
@@ -948,6 +949,7 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
                               "Geometry, sample and display settings of the current view",
                               wxBU_EXACTFIT);   // as button() below, for one row height
   buttons->Add(p_options->button(), 0, wxRIGHT | wxBOTTOM, 4);
+  p_stepsButton = button("Reflection ", "One reflection step by step: Bragg's law and the structure factor, atom by atom");
   p_experimental = button("Experimental...", "Load a measured powder curve, or a backdrop picture for the fibre film");
   auto *png = button("Save PNG (view)...", "Export the pattern at the current zoom, including display overlays");
   auto *csv = button("Save CSV...", "Export the full calculated data, independent of zoom and display settings");
@@ -1058,6 +1060,30 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   lp->SetSizer(left);
   top->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
   p_options->onWidth([this](int width) { fitOptionRows(width); });
+
+  p_steps = new wxPanel(this);
+  auto *steps = new wxBoxSizer(wxVERTICAL);
+  auto *which = new wxBoxSizer(wxHORIZONTAL);
+  p_stepsHkl = new wxTextCtrl(p_steps, wxID_ANY, "", wxDefaultPosition, wxSize(90, -1), wxTE_PROCESS_ENTER);
+  p_stepsHkl->SetToolTip("Three whole numbers, such as 1 1 1 or 1 0 -2, then Enter; a click on a peak or spot fills them in");
+  which->Add(new wxStaticText(p_steps, wxID_ANY, "h k l"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
+  which->Add(p_stepsHkl, 0, wxALIGN_CENTER_VERTICAL);
+  steps->Add(which, 0, wxBOTTOM, 4);
+  p_stepsText = new wxTextCtrl(p_steps, wxID_ANY, "", wxDefaultPosition, wxSize(100, 140),
+                               wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
+  p_stepsText->SetFont(wxFont(wxFontInfo().Family(wxFONTFAMILY_TELETYPE)));
+  steps->Add(p_stepsText, 1, wxEXPAND);
+  p_steps->SetSizer(steps);
+  p_steps->Hide();
+  top->Add(p_steps, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
+  p_stepsHkl->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&) { updateSteps(); });
+  p_stepsButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openSteps(!p_steps->IsShown()); });
+  // The two folds share the room under the pattern: one at a time.
+  p_options->button()->Bind(wxEVT_BUTTON, [this](wxCommandEvent& e) { openSteps(false); e.Skip(); });
+  p_list->Bind(wxEVT_LIST_ITEM_SELECTED, [this](wxListEvent& e) {
+    const long i = e.GetIndex();
+    if (i >= 0 && i < (long)p_lines.size()) pickSteps(p_lines[i].h, p_lines[i].k, p_lines[i].l);
+  });
   defaults->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { restoreDefaults(); });
 
   Bind(wxEVT_TIMER, [this](wxTimerEvent& e) {
@@ -1106,6 +1132,7 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   p_opacity->Bind(wxEVT_SLIDER, &DiffractionView::onOpacity, this);
   onPattern(p_periodic ? 1 : 4);
   p_options->start(p_plot);
+  openSteps(false);
   p_loading = false;
   requestCalculation();
 }
@@ -1114,6 +1141,7 @@ DiffractionView::~DiffractionView()
 {
   clearTip();
   cancelCalculation();
+  cancelSteps();
   p_debounce.Stop();
   p_poll.Stop();
   std::error_code ec;
@@ -1178,6 +1206,8 @@ void DiffractionView::onPattern(int mode)
   for (auto& row : p_optionRows) row.row->ShowItems((row.mask & (1 << mode)) != 0);
   p_panel->Show(!p_powder);
   p_plot->Show(p_powder);
+  p_stepsButton->Show(crystalMode(mode));
+  if (!crystalMode(mode)) openSteps(false);
   p_experimental->Enable(p_powder || mode == 0);
   p_lines.clear();
   p_tt.clear(); p_y.clear(); p_meas.clear();
@@ -1769,8 +1799,8 @@ void DiffractionView::requestCalculation(bool now)
   }
 }
 
-bool DiffractionView::launch(const vector<string>& args,
-                            const std::function<bool(string&)>& load, string& why)
+// Starts ecce-xrd without waiting; the process id, or 0 or less.
+static long startTool(const vector<string>& args, wxProcess *process)
 {
   wxArrayString argv;
 #ifdef _WIN32
@@ -1779,15 +1809,99 @@ bool DiffractionView::launch(const vector<string>& args,
 #endif
   argv.Add(wxString::FromUTF8(tool().c_str()));
   for (const auto& a : args) argv.Add(wxString::FromUTF8(a.c_str()));
+  vector<const wxChar*> raw;
+  for (const auto& arg : argv) raw.push_back(arg.c_str());
+  raw.push_back(nullptr);
+  return wxExecute(raw.data(), wxEXEC_ASYNC | wxEXEC_MAKE_GROUP_LEADER, process);
+}
+
+void DiffractionView::openSteps(bool open)
+{
+  p_stepsButton->SetLabel(open ? U("Reflection ▾") : U("Reflection ▸"));
+  if (open == p_steps->IsShown()) return;
+  if (open && p_options->isOpen()) p_options->setOpen(false);
+  p_steps->Show(open);
+  if (open && p_stepsHkl->IsEmpty()) {
+    // start with the strongest reflection of the pattern
+    const Line *line = nullptr;
+    for (const Line& l : p_lines) if (!line || l.rel > line->rel) line = &l;
+    const Spot *spot = nullptr;
+    for (const Spot& s : p_spots) if (!spot || s.I > spot->I) spot = &s;
+    if (p_powder && line) pickSteps(line->h, line->k, line->l);
+    else if (!p_powder && spot) pickSteps(spot->h, spot->k, spot->l);
+    else p_stepsText->ChangeValue("Click a peak or a spot, or type h k l and press Enter.");
+  } else if (open) updateSteps();
+  Layout();
+}
+
+void DiffractionView::pickSteps(int h, int k, int l)
+{
+  p_stepsHkl->ChangeValue(wxString::Format("%d %d %d", h, k, l));
+  updateSteps();
+}
+
+void DiffractionView::updateSteps()
+{
+  if (!p_steps->IsShown() || p_stepsHkl->IsEmpty()) return;
+  if (p_stepsRun) { p_stepsAgain = true; return; }
+  int h, k, l;
+  char rest;
+  if (sscanf(p_stepsHkl->GetValue().ToUTF8().data(), "%d%*[ ,]%d%*[ ,]%d %c", &h, &k, &l, &rest) != 3) {
+    p_stepsText->ChangeValue("Type three whole numbers with spaces between them, such as 1 1 1 or 1 0 -2.");
+    return;
+  }
+  vector<string> a = {"reflection", p_structure, std::to_string(h), std::to_string(k), std::to_string(l),
+                      "--wavelength", num(number(p_pwave)), "--out", p_dir + "/reflection.txt"};
+  static const char *srcs[] = {"cu", "mo", "co"};
+  const int src = p_source->GetSelection();
+  if (p_powder && src >= 0 && src < 3 && p_doublet->GetValue()) a.insert(a.end(), {"--source", srcs[src]});
+  if (!p_frame) a.insert(a.end(), {"--B", num(number(p_powder ? p_pb : p_lb))});
+  p_stepsRun = new wxProcess(this);
+  p_stepsRun->Redirect();
+  p_stepsPid = startTool(a, p_stepsRun);
+  if (p_stepsPid <= 0) {
+    delete p_stepsRun; p_stepsRun = nullptr;
+    p_stepsText->ChangeValue("Cannot start ecce-xrd");
+  }
+}
+
+void DiffractionView::stepsEnded(int exitCode)
+{
+  string text;
+  if (exitCode == 0) {
+    std::ifstream f(p_dir + "/reflection.txt");
+    text.assign(std::istreambuf_iterator<char>(f), {});
+  } else if (wxInputStream *err = p_stepsRun->GetErrorStream()) {
+    char buffer[600];
+    err->Read(buffer, sizeof buffer);
+    text.assign(buffer, err->LastRead());
+    const size_t e = text.find("error: ");
+    text = e == string::npos ? "ecce-xrd failed: " + text : text.substr(e + 7);
+  }
+  delete p_stepsRun; p_stepsRun = nullptr; p_stepsPid = 0;
+  if (p_stepsAgain) { p_stepsAgain = false; updateSteps(); if (p_stepsRun) return; }
+  else p_stepsText->ChangeValue(wxString::FromUTF8(text.c_str()));
+  p_stepsText->ShowPosition(0);
+}
+
+void DiffractionView::cancelSteps()
+{
+  if (!p_stepsRun) return;
+  p_stepsRun->Detach();
+  wxProcess::Kill(p_stepsPid, wxSIGKILL, wxKILL_CHILDREN);
+  p_stepsRun = nullptr;
+  p_stepsPid = 0;
+}
+
+bool DiffractionView::launch(const vector<string>& args,
+                            const std::function<bool(string&)>& load, string& why)
+{
   p_output.clear();
   p_process = new wxProcess(this);
   p_process->Redirect();
   p_load = load;
   p_watch.Start();
-  vector<const wxChar*> raw;
-  for (const auto& arg : argv) raw.push_back(arg.c_str());
-  raw.push_back(nullptr);
-  p_pid = wxExecute(raw.data(), wxEXEC_ASYNC | wxEXEC_MAKE_GROUP_LEADER, p_process);
+  p_pid = startTool(args, p_process);
   if (p_pid <= 0) {
     delete p_process; p_process = nullptr; p_load = {};
     why = "Cannot start ecce-xrd"; return false;
@@ -1835,6 +1949,7 @@ void DiffractionView::pollRun()
 
 void DiffractionView::processEnded(wxProcessEvent& event)
 {
+  if (p_stepsRun && event.GetPid() == p_stepsPid) { stepsEnded(event.GetExitCode()); return; }
   if (!p_process || event.GetPid() != p_pid) return;
   pollRun();
   p_poll.Stop();
@@ -1850,6 +1965,7 @@ void DiffractionView::processEnded(wxProcessEvent& event)
   }
   status(!p_error.empty() ? wxString::FromUTF8(p_error.c_str()) : wxString(p_manual ?
          "This structure takes over 2 seconds; change settings, then press Update." : "Move the pointer over the pattern."));
+  updateSteps();   // the wavelength or B may have changed
 }
 
 bool DiffractionView::waitForResult(string& why)
@@ -1998,6 +2114,8 @@ void DiffractionView::selectReflection(double tt, double tolerance)
     p_list->SetItemState(best, wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED,
                         wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED);
     p_list->EnsureVisible(best);
+    // the row may have been selected already, which sends no event
+    pickSteps(p_lines[best].h, p_lines[best].k, p_lines[best].l);
   }
 }
 
@@ -2026,7 +2144,20 @@ wxString DiffractionView::script(const vector<string>& args)
   if (args[1] == "cancel") { abortCalculation(); return "cancelled"; }
   if (args[1] == "progress")
     return wxString::Format("progress=%d running=%d", p_progress && GetSizer() && GetSizer()->IsShown(p_progress), p_process != nullptr);
-  if (args[1] == "options") { p_options->setOpen(true); return "done"; }
+  if (args[1] == "options") { openSteps(false); p_options->setOpen(true); return "done"; }
+  if (args[1] == "close-reflection") { openSteps(false); return "done"; }
+  if (args[1] == "reflection") {
+    if (!crystalMode(viewMode())) return "This view has no reflections.";
+    openSteps(true);
+    if (args.size() > 4) {
+      p_stepsHkl->ChangeValue((args[2] + " " + args[3] + " " + args[4]).c_str());
+      updateSteps();
+    }
+    wxGUIEventLoop loop;
+    wxEventLoopActivator activate(&loop);
+    while (p_stepsRun) { loop.DispatchTimeout(50); wxTheApp->ProcessPendingEvents(); }
+    return p_stepsText->GetValue();
+  }
   if (args[1] == "close-options") { p_options->setOpen(false); return "done"; }
   if (args[1] == "defaults") { restoreDefaults(); return "done"; }
   if (args[1] == "screen" && args.size() > 2) {

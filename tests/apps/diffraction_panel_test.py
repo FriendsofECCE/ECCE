@@ -58,7 +58,9 @@ def main():
                  "xrd set max 70 75 80",
                  "wait 1200", "xrd wait", "xrd state",
                  "xrd export %s %s" % (path("changed.png"), path("changed.csv")),
-                 "xrd hover 31.7", "xrd click 31.7", "xrd selection", "xrd breakout 1", "wait 400", "xrd state",
+                 "xrd hover 31.7", "xrd click 31.7", "xrd selection", "xrd reflection", "wait 400",
+                 "xrd screen " + path("992-pane-reflection.png"), "xrd reflection 1 1 0",
+                 "xrd reflection 1 x 0", "xrd close-reflection", "xrd breakout 1", "wait 400", "xrd state",
                  "xrd export %s %s" % (path("breakout.png"), path("breakout.csv")),
                  "xrd breakout 0", "wait 300", "xrd state",
                  "xrd set view 2", "wait 1200", "xrd wait", "xrd hover 2 0 0",
@@ -68,6 +70,11 @@ def main():
                                {"ECCE_PANEL_MODE": "detail"})
         open(path("pane.log"), "w").write(text)
         states = re.findall(r"BUILDER: xrd: view=(.*)", text)
+        bo.check("BUILDER: xrd: Reflection (2 0 0)" in text and "multiplicity m = 6" in text,
+                 "the clicked peak is worked out step by step (#992)")
+        bo.check("BUILDER: xrd: Reflection (1 1 0)" in text and "face-centred" in text,
+                 "a typed absent reflection says why (#992)")
+        bo.check("BUILDER: xrd: Type three whole numbers" in text, "a wrong h k l is explained (#992)")
         bo.check("PANESIZE Diffraction: shown" in text, "Properties entry opens the docked pane")
         bo.check(len(states) >= 4 and "docked=1" in states[0] and "dirty=0" in states[0],
                  "first pattern calculated on open")

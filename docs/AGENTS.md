@@ -2004,6 +2004,10 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
 - `xrd breakout 1|0` opens/closes Pattern; opening calculates only if the
   pattern is missing or out of date. Choosing a view (`xrd set view N`)
   always calculates at once, also for a slow structure.
+- `xrd reflection [H K L]` opens the **Reflection ▸** fold (crystal views only)
+  for H K L, or for the reflection chosen last, and prints its text: the same
+  as `ecce-xrd reflection`. `xrd close-reflection` closes it. It and Options
+  are never open together (#992).
 - `xrd canvas-shot FILE` saves the shown pattern canvas as on screen.
   `xrd options` and `xrd close-options` open and close the **Options ▸** fold
   under the pattern (closed by default, remembered, #1223); `xrd defaults`
@@ -3273,6 +3277,7 @@ Organizer, so ECCE has to be running. Output: `ok: <workflow URL>` or
 
     ecce-xrd fibre STRUCTURE [--select LIST] [--axis auto|selection|x,y,z] [--transform auto|helical|finite] [--map film|rz] [--out FILE]... [--json] ...
     ecce-xrd powder STRUCTURE [--source cu|mo|co] [--tt-min D] [--tt-max D] [--fwhm D] [--measured FILE] [--table FILE.csv] [--out FILE]... [--json] ...
+    ecce-xrd reflection STRUCTURE H K L [--source cu|mo|co] [--wavelength A] [--B A2] [--out FILE] [--json]
     ecce-xrd debye STRUCTURE [--select LIST] [--source cu|mo|co] [--wavelength A] [--no-doublet] [--tt-min D] [--tt-max D] [--step D] [--B A2] [--measured FILE] [--out FILE]... [--json]
     ecce-xrd layer STRUCTURE (--zone h=N|k=N|l=N | --normal U V W [--offset N]) [--resolution D] [--out FILE]... [--json] ...
     ecce-xrd frame STRUCTURE [--source cu|mo|co] [--phi D] [--osc D] [--distance MM] [--label N] [--out FILE]... [--json] ...
@@ -3291,6 +3296,16 @@ detector frame of a rotating crystal. `--out` takes `.png`, `.csv` or, for
 `fibre` and `frame`, `.npy`, and may be repeated. Wavelengths and cell
 lengths are in Å, angles in degrees. `ecce-xrd <subcommand> --help` lists
 every option; the help page **Diffraction** describes the views.
+
+`ecce-xrd reflection` works one reflection out step by step (#992): d from the
+cell, sin θ/λ and 2θ with the numbers filled in; for each atom of the cell the
+form factor f, hx + ky + lz, the phase and the parts A and B; their sum, |F|²,
+the multiplicity, the Lorentz-polarisation factor and the powder intensity.
+For an absent reflection it names the centring, screw axis or glide plane that
+forbids it (`reason` in `--json`), found from the atoms, so a structure without
+a space group works too; `absent` true with `reason` null means that the atoms
+cancel without such an operation (222 of diamond). h k l belong to the cell in
+the file: a primitive cell has other indices than the conventional one.
 
 `debye` needs no lattice. It calculates the orientational average
 `I(q) = sum_i f_i(q)^2 + 2 sum_{i<j} f_i(q) f_j(q) sinc(q r_ij)`, with
@@ -3330,6 +3345,7 @@ The DNA fourth layer is suppressed by motif interference, not forced to zero.
 
     ecce-xrd fibre helix.mvm --map rz --rmax 0.7 --zmax 0.7 --out rz.png
     ecce-xrd powder nacl.cif --source cu --measured scan.xy --out powder.png
+    ecce-xrd reflection nacl.cif 1 1 1 --source cu
     ecce-xrd debye molecule.xyz --source cu --out debye.csv --out debye.png --json
 
 ### Other command-line tools
