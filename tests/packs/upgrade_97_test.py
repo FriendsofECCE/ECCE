@@ -35,7 +35,20 @@ check = Checker()
 # What 9.7.0 wrote otherwise, and why it is better now: (code, a pattern every
 # changed line of that input matches, reason).  A rule nothing uses fails when
 # all cases run (--every 1).
-INTENDED = []
+_HIRSHFELD = r'^\+ *(&HIRSHFELD|SHAPE_FUNCTION DENSITY|&END HIRSHFELD|&PRINT|&END PRINT|ECHO_INPUT)$'
+INTENDED = [
+    ('CP2K', _HIRSHFELD, 'Hirshfeld charges from the densities of the atoms (#669); the output repeats the input'),
+    ('CP2K', r'^message [-+] *Supported: ', 'NEB and NEB-CI (#591)'),
+    ('ECCE-QM', r'^\+(scan|end| +torsion .*)$', 'an Energy run with a marked scan is a rigid scan (#818)'),
+    ('ECCE-QM', r"^message [-+]( *Offered: |ai.ecceqm error: (a (relaxed )?scan scans|unsupported runtype 'Bogus'))",
+     'more functionals and run types'),
+    ('Gaussian-16', r'^[-+]#P rhf/GEN (6D 10F )?(Pseudo\(Read\))? *NoSymm',
+     'GEN alone means 5D 7F in Gaussian: Cartesian functions are now asked for (#856)'),
+    ('ORCA', r"^message [-+]ai.orca error: (Transition State \(NEB-TS\)|The NEB run types) needs? a product",
+     'NEB and NEB-CI (#471)'),
+    ('ORCA', r"^message [-+]ai.orca error: unsupported runtype 'invalid'", 'NEB and NEB-CI (#471)'),
+    ('QuantumESPRESSO', r'^message \+ai.qe fact: Valence electrons', 'a note in the editor (#395)'),
+]
 
 
 class Version:
@@ -201,8 +214,53 @@ def decks(old, new, work, args):
         check(used == set(INTENDED), 'every intended difference still occurs', set(INTENDED) - used)
 
 
+# -- scripts: the job scripts, the code's own step taken from its pack ------------
+def scripts(old, new, work, args):
+    sys.path.insert(0, str(REPO / 'tests' / 'parsers'))
+    import gensub_parity_test as parity
+    jobs, count = [], collections.Counter()
+    for case in parity.cases():
+        code = re.search(rb'^-c (\S+)', case['params'], re.M)
+        code = code.group(1).decode() if code else '?'
+        count[code, case['stage']] += 1
+        if (count[code, case['stage']] - 1) % max(1, args.every // 4) == 0:
+            jobs.append((code, case))
+    #  What is better on purpose is declared there, once, against the older Perl
+    #  program: 9.7.0 has a part of it already.
+    declared, none = parity.DIVERGENCES, str(work / 'none')
+    good, differ = collections.Counter(), collections.defaultdict(list)
+
+    def both(job):
+        number, (_code, case) = job
+        out = []
+        for side, version in (('old', old), ('new', new)):
+            env = dict(case['env'], ECCE_PACK_DIRS=os.pathsep.join((none, none, str(version.packs))))
+            folder = work / ('%s-%05d' % (side, number))
+            out.append(parity.run(dict(case, env=env), version.home / 'scripts/gensub', folder))
+            shutil.rmtree(str(folder))
+        return out
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for (code, case), (a, b) in zip(jobs, pool.map(both, enumerate(jobs))):
+            text = b''.join(base64.b64decode(d) for d in [a['stderr']] + [f[0] for f in a['files'].values()])
+            parity.DIVERGENCES = [d for d in declared if d[2] not in text]
+            a = parity.diverged(case, a, set())
+            if a == b:
+                good[code] += 1
+                continue
+            lines = ['exit %s -> %s' % (a['rc'], b['rc'])] if a['rc'] != b['rc'] else []
+            lines += changed_lines(base64.b64decode(a['stderr']), base64.b64decode(b['stderr']))
+            for name in sorted(set(a['files']) | set(b['files'])):
+                lines += changed_lines(*(base64.b64decode(r['files'].get(name, [''])[0]) for r in (a, b)))
+            differ[code].append((case['name'], lines or ['mode, order or the set of files']))
+    for code in sorted(set(good) | set(differ)):
+        kinds = collections.Counter(line for _n, lines in differ[code] for line in lines)
+        check(not differ[code], '%s: %d job scripts are those of 9.7.0' % (code, good[code]),
+              '%d differ, first %s; lines: %s' % (len(differ[code]), [n for n, _l in differ[code][:3]],
+                                                  kinds.most_common(12)))
+
+
 def main():
-    parts = collections.OrderedDict((('decks', decks),))
+    parts = collections.OrderedDict((('decks', decks), ('scripts', scripts)))
     ap = argparse.ArgumentParser()
     ap.add_argument('parts', nargs='*')
     ap.add_argument('--every', type=int, default=20)
