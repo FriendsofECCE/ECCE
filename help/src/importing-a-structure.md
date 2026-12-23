@@ -260,7 +260,15 @@ with explicit solvent for ORCA, xTB or ECCE-QM. It needs no other program.
 
 - **Solvent box** is one of the pre-equilibrated boxes ECCE ships
   (water216 and water64, both water at about 0.98 g/cm3). Copies of the box
-  are laid side by side until the cell is covered.
+  are laid side by side until the cell is covered. **File...** takes a box
+  of your own: an XYZ file whose first line is the number of atoms and the
+  atoms per molecule, the second the box edges in Å, then one line per atom
+  (type, x, y, z), the atoms of a molecule together.
+  tip4p216 and tip5p216 are the same water with the model's extra sites
+  (M at 0.15 Å from O; two lone-pair sites L at 0.70 Å). The sites are force-field
+  points, not atoms: they are never added to the structure, so no quantum
+  code gets them, and GROMACS builds them from the water model it is given.
+  In your own file, give such sites the atom type MW or LP.
 - If the structure has a periodic cell, that cell is filled and the atoms
   stay where they are. Otherwise a rectangular cell is made that is the
   structure's extent plus the **Margin** (Å) on each side, and the structure

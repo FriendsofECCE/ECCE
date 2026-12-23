@@ -11,6 +11,11 @@
  * molecule already kept, both by minimum image.  The second test removes
  * the clashes where a box that is not a whole multiple of the template
  * meets its own periodic image.
+ *
+ * Virtual sites (the M of 4-site and the two L of 5-site water, atom types
+ * MW and LP) are carried along but are no atoms: they take no part in the
+ * overlap test or the density, and the Builder never adds them to a
+ * structure, so no quantum code sees them.
  */
 #ifndef SOLVATE_HH
 #define SOLVATE_HH
@@ -29,11 +34,16 @@ struct SolventBox {
   std::vector<std::string> symbols;   // element symbols
   std::vector<std::string> types;     // atom types as in the file (OW, HW)
   std::vector<Vec> xyz;
+  std::vector<bool> virt;              // virtual site, not an atom
   int molSize;                         // atoms per molecule
   double edge[3];                      // orthorhombic template box
   SolventBox() : molSize(0) { edge[0] = edge[1] = edge[2] = 0.0; }
   int molecules() const { return molSize > 0 ? (int)xyz.size() / molSize : 0; }
+  int realAtoms() const;               // per molecule, without virtual sites
 };
+
+/// Atom types that are virtual sites (MW, LP).
+bool isVirtualType(const std::string& type);
 
 /// Read "<natoms> <atoms per molecule>", "<a> <b> <c>", then TYPE x y z.
 bool readSolventBox(const std::string& path, SolventBox& box,
@@ -52,6 +62,7 @@ struct Options {
 struct Result {
   std::vector<std::string> symbols, types;
   std::vector<Vec> xyz;
+  std::vector<bool> virt;
   int molecules;
   Result() : molecules(0) {}
 };
