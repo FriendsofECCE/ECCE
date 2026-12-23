@@ -145,6 +145,17 @@ def neutralPaths(calcDir):
                 f.write(text)
 
 
+def shortenMO(calcDir):
+    """The MO table check example shows the warning for a table with values
+    missing (#719): its stored MO lacks the last line of the parse."""
+    path = os.path.join(calcDir, "Props", "MO")
+    with open(path) as f:
+        text = f.read()
+    end = text.rindex("</table>")
+    with open(path, "w") as f:
+        f.write(text[:text.rindex("\n", 0, end)] + text[end:])
+
+
 FNV = 1469598103934665603
 
 
@@ -166,6 +177,16 @@ def wrongVersion(calcDir):
             if len(f) == 4 and f[0] == "." and f[1].endswith(":createdWith"):
                 return None if f[3] == apps.treeVersion() else f[3]
     return None
+
+
+def importFailed(calcDir):
+    """The import's own state says it did not end well."""
+    with open(os.path.join(calcDir, ".ecce-meta"), errors="replace") as fh:
+        for line in fh:
+            f = line.rstrip("\n").split("\t", 3)
+            if len(f) == 4 and f[0] == "." and f[1].endswith(":state"):
+                return f[3] in ("Failed", "Killed", "Unsuccessful")
+    return False
 
 
 def runArms(setId):
@@ -283,6 +304,8 @@ def main():
         for example, output in outputs.items():
             calc, parsed, dest = places(example, output)
             gone = filesOf(os.path.join(dest, calc)) - filesOf(parsed)
+            if importFailed(parsed):
+                gone.add("successful end (its state is Failed)")
             if gone:
                 lost[example] = sorted(gone)
         for example in sorted(lost):
@@ -302,6 +325,8 @@ def main():
                             os.path.join(dest, calc), symlinks=True,
                             ignore=shutil.ignore_patterns("Thumbnail*", "*.lock"))
             neutralPaths(os.path.join(dest, calc))
+            if example.startswith("mo-table-check/"):
+                shortenMO(os.path.join(dest, calc))
             if output.endswith(".gz"):
                 gzipStoredOutput(os.path.join(dest, calc), calc + os.path.splitext(plain)[1])
             # HDF5 lays out equal content differently from run to run; keep

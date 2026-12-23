@@ -138,9 +138,13 @@ def compare(parsed, copied, skipFiles=None, skipProps=()):
                         rel, key[1].rsplit(":", 1)[-1],
                         ra.get(key, "-")[-160:], rb.get(key, "-")[-160:]))
         elif os.path.basename(rel) == "eccejobstorelog.ecce_run_log":
-            continue
+            continue    # a log of this run, with its own times
         elif rel.endswith("/MO") and "MO_table_check" in parsed + copied:
-            continue    # shipped short on purpose (#719); a parse is whole    # a log of this run, with its own times
+            # shipped short on purpose (#719); a parse is whole
+            words = [len(open(p).read().split()) for p in (pa, pb)]
+            if words[1] >= words[0]:
+                problems.append("%s: the copy must lack values, it has %d of %d"
+                                % (rel, words[1], words[0]))
         elif rel.endswith(".h5"):
             # HDF5 does not lay out the same content byte for byte twice
             ha, hb = h5content(pa), h5content(pb)
