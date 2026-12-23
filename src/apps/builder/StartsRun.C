@@ -175,15 +175,18 @@ ionstarts::SiteScan scanIonSites(const string& xtb, const rotamers::Molecule& cl
     file.close();
     double energy;
     rotamers::Vec g;
-    if (!force(ionstarts::farAway(cluster), energy, g)) return -1;
+    const bool ran = force(ionstarts::farAway(cluster), energy, g);
     std::ifstream out(dir + "xtb.out");
     string line;
     const string words = "#fragments for EEQ constrain:";
     while (std::getline(out, line)) {
       const size_t at = line.find(words);
-      if (at != string::npos) return atoi(line.c_str() + at + words.size()) - 1;
+      if (at == string::npos) continue;
+      //  With charges for another number of pieces the run fails after this line.
+      const int seen = atoi(line.c_str() + at + words.size()) - 1;
+      if (ran || (!cancelled && seen != (int)charges.size())) return seen;
     }
-    return (int)charges.size();
+    return ran ? (int)charges.size() : -1;
   };
   vector<int> charges = ionstarts::pieceCharges(cluster, clusterCharge);
   int pieces = prepare(charges);

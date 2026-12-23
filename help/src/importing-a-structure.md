@@ -372,7 +372,7 @@ of.
 2. Choose the **Ion**, and check the **Charge of the ion** and the **Charge of
    the cluster**.
 3. Press **Find Sites**, select one in the list and press **Use Selected**. The
-   ion is added and the total charge is set.
+   ion is added and the total charge is set. The search can take a few minutes.
 4. For the next site, save the structure, choose **Edit > Undo** and open the
    window again. **Find Sites** then shows the same list at once.
 
