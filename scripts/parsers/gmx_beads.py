@@ -62,7 +62,7 @@ def system(top, defined=()):
     """({type: (radius in Angstrom, mass)}, [(type, molecule count from 0)], bonds)
     of a topology whose particles are all beads, else None."""
     types, sigma, molecules, content, rule = {}, {}, {}, [], 2
-    mol = None
+    name, mol, shared = '', None, set()
     for section, w in preprocessed(top, set(defined)):
         if section == 'defaults':
             rule = int(w[1])
@@ -73,13 +73,16 @@ def system(top, defined=()):
         elif section == 'nonbond_params' and w[0] == w[1]:
             sigma[w[0]] = size(rule, w[3], w[4])
         elif section == 'moleculetype':
-            mol = molecules[w[0]] = ([], set())
+            name, mol = w[0], molecules.setdefault(w[0], ([], set()))
         elif section == 'atoms':
             mol[0].append((w[1], float(w[7]) if len(w) > 7 else types.get(w[1], -1)))
         elif section in ('bonds', 'constraints'):
             # These two function types are distances, not chemical bonds.
             if w[2] != ('6' if section == 'bonds' else '2'):
                 mol[1].add((min(int(w[0]), int(w[1])), max(int(w[0]), int(w[1]))))
+        elif section.startswith('virtual_sites'):
+            shared.add(name)
+            mol[1].add(tuple(sorted((int(w[0]), leader(section, w)))))
         elif section == 'molecules':
             content.append((w[0], int(w[1])))
     kinds, beads, bonds, number = {}, [], [], 0
@@ -88,6 +91,9 @@ def system(top, defined=()):
             return None
         atoms, pairs = molecules[name]
         for kind, mass in atoms:
+            # The beads that place virtual sites carry their masses too (cholesterol).
+            if name in shared:
+                mass = types.get(kind, -1)
             if mass and mass not in MASSES:
                 return None
             # A virtual site without a size is drawn as the smallest bead.
@@ -97,6 +103,17 @@ def system(top, defined=()):
             beads += [(kind, number) for kind, _ in atoms]
             number += 1
     return (kinds, beads, bonds) if any(mass for _, mass in kinds.values()) else None
+
+
+def leader(section, w):
+    """The bead that places most of a virtual site; the site is drawn joined to it."""
+    if section == 'virtual_sitesn':
+        return int(w[2])
+    count = int(section[-1])
+    a = [float(x) for x in w[count + 2:]]
+    if section == 'virtual_sites3' and w[4] in ('1', '4'):
+        return max(zip((1 - a[0] - a[1], a[0], a[1]), (int(x) for x in w[1:4])))[1]
+    return int(w[1])
 
 
 def size(rule, v, w):

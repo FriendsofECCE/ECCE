@@ -14,6 +14,19 @@ two unbranched tails and a head in one line and refuses others by name. No
 external tool: a bilayer needs only a grid, and insane.py brings its own tables
 of lipids, which would have to be kept in step with the files.
 
+**Lipids and mixtures.** All PC, PE and PG lipids of the lipidome with two
+unbranched tails (`--list`) and cholesterol (`CHOL`, sterols v1), mixed as wanted;
+`--upper` and `--lower` give each leaflet its own lipids. PG gets its sodium ions.
+Cholesterol is a rigid triangle with virtual sites: flexible in the minimisation
+only (`-DFLEXIBLE`), LINCS order 8 with 2 iterations in the dynamics. Its masses are not
+those of the bead types, so `gmx_beads.py` reads the type's mass when a molecule
+has virtual sites. A note is printed below the melting point of a lipid, and
+when the leaflets need areas that differ by more than 5 %.
+
+**Random start.** `--random` puts the same molecules at random in a cube, with
+steps `assemble` (isotropic) and `relax` (anisotropic). Built and tested as input;
+no such run has been made yet.
+
 **Input.** The run gets only the bead types and molecules it uses, lines
 unchanged. Steps: minimise, settle (2 fs), equilibrate (10 fs), production
 (20 fs). Forces and coupling follow the authors' `martini_v3.0_prod.mdp`:

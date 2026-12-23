@@ -45,14 +45,18 @@ def measure(box, beads):
         z -= middle
         return z - lz * round(z / lz)
     heads = [seen(z) for _, name, z in beads if name == 'PO4']
+    sterols = [seen(z) for _, name, z in beads if name == 'ROH']
     water = [abs(seen(z)) for res, _, z in beads if res == 'W']
     upper, lower = [z for z in heads if z > 0], [z for z in heads if z <= 0]
     if not upper or not lower:
         raise ValueError('the lipids form no two leaflets')
     bulk = sum(1 for z in water if z > lz / 2 - FAR) / (2 * FAR)
-    return {'area': 2 * lx * ly / len(heads), 'luzzati': lz - len(water) / bulk if bulk else float('nan'),
+    # A sterol counts as a lipid of the leaflet its OH group is in.
+    above = len(upper) + sum(z > 0 for z in sterols)
+    below = len(heads) + len(sterols) - above
+    return {'area': 2 * lx * ly / (above + below), 'area upper': lx * ly / above, 'area lower': lx * ly / below, 'luzzati': lz - len(water) / bulk if bulk else float('nan'),
             'phosphate': statistics.fmean(upper) - statistics.fmean(lower),
-            'upper': len(upper), 'lower': len(lower), 'roughness': max(statistics.pstdev(upper), statistics.pstdev(lower)),
+            'upper': above, 'lower': below, 'roughness': max(statistics.pstdev(upper), statistics.pstdev(lower)),
             'core water': sum(1 for z in water if z < 0.8)}
 
 
@@ -94,7 +98,9 @@ def main():
         print('martini_membrane: %s' % exc, file=sys.stderr)
         return 1
     print('frames %d' % len(rows))
-    for key, label in (('area', 'area per lipid, nm^2'), ('luzzati', 'thickness (Luzzati), nm'),
+    leaflets = [('area upper', 'area per lipid, upper leaflet, nm^2'), ('area lower', 'area per lipid, lower leaflet, nm^2')]
+    uneven = any(r['upper'] != r['lower'] for r in rows)
+    for key, label in (('area', 'area per lipid, nm^2'), *(leaflets if uneven else []), ('luzzati', 'thickness (Luzzati), nm'),
                        ('phosphate', 'thickness (PO4 to PO4), nm'), ('roughness', 'spread of PO4 heights, nm'),
                        ('core water', 'water beads within 0.8 nm of the middle')):
         mean, error = average([r[key] for r in rows])
