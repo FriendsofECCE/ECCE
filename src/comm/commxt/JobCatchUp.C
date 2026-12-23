@@ -38,6 +38,8 @@
 #include "comm/Launch.H"
 #include <fstream>
 #include "util/TempStorage.H"
+#include "dsm/ActivityLog.H"
+#include "util/TDateTime.H"
 #include "util/SDirectory.H"
 #include "comm/ReconnectRules.H"
 #include "dsm/MachinePreferences.H"
@@ -512,4 +514,231 @@ bool JobCatchUp::fetchFiles(TaskJob* calc, const vector<string>& patterns,
   }
   cleanup();
   return all;
+}
+
+
+namespace {
+
+string shq(const string& s)
+{
+  string q = "'";
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s[i] == '\'') q += "'\\''";
+    else q += s[i];
+  }
+  return q + "'";
+}
+
+//  A path inside the run directory, spelled without '..' or a leading '/'.
+bool insideRelative(const string& p, string& why)
+{
+  if (p.empty() || p[0] == '/' || p.find('\n') != string::npos) {
+    why = "'" + p + "' is not a path inside the run directory";
+    return false;
+  }
+  size_t a = 0;
+  while (a <= p.size()) {
+    size_t b = p.find('/', a);
+    if (b == string::npos) b = p.size();
+    if (p.compare(a, b - a, "..") == 0) {
+      why = "'" + p + "' leaves the run directory";
+      return false;
+    }
+    a = b + 1;
+  }
+  return true;
+}
+
+//  Checks one put target on the machine: its folder resolves (symbolic links
+//  followed) to a place inside the run directory, the file is no link and no
+//  folder, and exists only with force. Prints "OK <absolute path>" or "NO
+//  <reason>".
+string targetScript(const string& dir, const string& rel, bool force)
+{
+  return "cd -P " + shq(dir) + " 2>/dev/null || { echo 'NO the run directory is missing'; exit 0; }\n"
+         "R=$(pwd -P); REL=" + shq(rel) + "\n"
+         "P=$(dirname \"$REL\"); B=$(basename \"$REL\")\n"
+         "cd -P \"$R/$P\" 2>/dev/null || { echo \"NO the folder $P is not in the run directory\"; exit 0; }\n"
+         "H=$(pwd -P)\n"
+         "case \"$H\" in \"$R\"|\"$R\"/*) ;; *) echo 'NO the folder leaves the run directory'; exit 0;; esac\n"
+         "T=\"$H/$B\"\n"
+         "if [ -L \"$T\" ]; then echo \"NO $REL is a symbolic link\"; exit 0; fi\n"
+         "if [ -d \"$T\" ]; then echo \"NO $REL is a folder\"; exit 0; fi\n"
+         "if [ -e \"$T\" ] && [ " + string(force ? "0" : "1") + " = 1 ]; then echo \"NO $REL exists; --force replaces it\"; exit 0; fi\n"
+         "printf 'OK %s\\n' \"$T\"\n";
+}
+
+}  // namespace
+
+bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
+                              const string& to, const vector<string>& files,
+                              const string& command, int seconds,
+                              const LoginFn& loginFn, const RemoteFn& remote,
+                              vector<string>& lines)
+{
+  const string name = calc->getName();
+  string what = mode == "put" ? "put" : "run";
+  for (size_t i = 0; i < files.size(); i++) what += " " + files[i];
+  if (mode == "put" && !to.empty()) what += " into " + to;
+  if (mode == "run") what += " " + command;
+  string summary;                   // the result as the run log gets it
+  auto record = [&]() {
+    try {
+      TDateTime date;
+      const string entry = ActivityLog::entry(ActivityLog::INFO, "ecce-remote",
+          date, (what + (force ? " (--force)" : "") + ": " + summary).c_str());
+      calc->appendJobLogCreating("ecce-remote", entry.c_str());
+    } catch (...) {}
+  };
+  auto refuse = [&](const string& why) {
+    lines.push_back(name + "\tno\t" + why);
+    summary = "refused: " + why;
+    record();
+    return false;
+  };
+
+  const Launchdata ld = calc->launchdata();
+  const string dir = calc->jobdata().jobpath;
+  if (ld.machine.empty() || dir.empty())
+    return refuse("not launched: no run directory is recorded");
+  const ResourceDescriptor::RUNSTATE st = calc->getState();
+  if (!force && (st == ResourceDescriptor::STATE_SUBMITTED ||
+                 st == ResourceDescriptor::STATE_RUNNING ||
+                 st == ResourceDescriptor::STATE_WAITING))
+    return refuse("the job is still running; --force acts anyway");
+  string why;
+  string folder = to.empty() ? "." : to;
+  if (mode == "put") {
+    if (files.empty()) return refuse("no file to put");
+    if (folder != "." && !insideRelative(folder, why)) return refuse(why);
+    for (size_t i = 0; i < files.size(); i++)
+      if (files[i].find_first_of("*?[") != string::npos)
+        return refuse("'" + files[i] + "': a file name with * ? [ is not supported");
+  } else if (command.empty()) {
+    return refuse("no command");
+  }
+
+  RCommandLogin args;
+  RCommand* conn = 0;
+  if (!loginFor(calc, args, why)) return refuse(why);
+  if (loginFn ? !loginFn(args, conn, why) : !(conn = args.open())) {
+    if (why.empty()) why = "could not log in to " + ld.machine;
+    return refuse(why);
+  }
+  std::shared_ptr<RCommand> c(conn);
+
+  bool all = true;
+  std::function<bool()> work = [&]() {
+    if (mode == "run") {
+      const int limit = seconds > 0 ? seconds : 60;
+      //  Output and error go to files so that they come back apart, with the
+      //  exit code of the command itself; base64 keeps any bytes intact.
+      const long cap = 256 * 1024;
+      const string lim = std::to_string(limit), capS = std::to_string(cap);
+      string sc = "cd -P " + shq(dir) + " 2>/dev/null || { echo 'NO the run directory is missing'; exit 0; }\n"
+                  "T=$(mktemp -d \"${TMPDIR:-/tmp}/ecce-remote.XXXXXX\") || { echo 'NO no scratch folder'; exit 0; }\n"
+                  "if command -v timeout >/dev/null 2>&1; then\n"
+                  "  timeout -k 5 " + lim + " sh -c " + shq(command) + " >\"$T/o\" 2>\"$T/e\" </dev/null\n"
+                  "else sh -c " + shq(command) + " >\"$T/o\" 2>\"$T/e\" </dev/null; fi\n"
+                  "RC=$?\n"
+                  "echo \"RC $RC\"\n"
+                  "echo \"OUT $(wc -c <\"$T/o\" | tr -d ' ')\"; head -c " + capS + " \"$T/o\" | base64 | tr -d '\\n'; echo\n"
+                  "echo \"ERR $(wc -c <\"$T/e\" | tr -d ' ')\"; head -c " + capS + " \"$T/e\" | base64 | tr -d '\\n'; echo\n"
+                  "rm -rf \"$T\"\n";
+      string out;
+      c->execout(sc, out, "", limit + 40);
+      if (c->timedOut()) {
+        lines.push_back(name + "\tno\tno answer from " + ld.machine + " within the time limit");
+        summary = "no answer within the time limit";
+        all = false;
+        return true;
+      }
+      //  Keep empty rows: an empty output is an empty base64 line.
+      vector<string> rows;
+      size_t a = 0;
+      while (a < out.size()) {
+        size_t b = out.find('\n', a);
+        if (b == string::npos) b = out.size();
+        rows.push_back(out.substr(a, b - a));
+        a = b + 1;
+      }
+      if (!rows.empty() && rows[0].compare(0, 3, "NO ") == 0) {
+        lines.push_back(name + "\tno\t" + rows[0].substr(3));
+        summary = "refused: " + rows[0].substr(3);
+        all = false;
+        return true;
+      }
+      if (rows.size() < 5 || rows[0].compare(0, 3, "RC ") != 0) {
+        lines.push_back(name + "\tno\tunexpected answer from " + ld.machine);
+        summary = "unexpected answer";
+        all = false;
+        return true;
+      }
+      const string rc = rows[0].substr(3), outLen = rows[1].substr(4),
+                   errLen = rows[3].substr(4);
+      lines.push_back(name + "\tok\t" + rc);
+      lines.push_back("\tout\t" + rows[2]);
+      lines.push_back("\terr\t" + rows[4]);
+      if (rc == "124" || rc == "137") lines.push_back("\ttimeout\t1");
+      summary = "exit " + rc + ", " + outLen + " bytes out, " + errLen + " bytes error" +
+                (rc == "124" ? ", stopped by the time limit of " + lim + " s" : "");
+      return true;
+    }
+    vector<string> done;
+    for (size_t i = 0; i < files.size() && all; i++) {
+      const string& f = files[i];
+      size_t slash = f.rfind('/');
+      const string base = slash == string::npos ? f : f.substr(slash + 1);
+      const string rel = folder == "." ? base : folder + "/" + base;
+      struct stat sb;
+      if (::stat(f.c_str(), &sb) != 0 || !S_ISREG(sb.st_mode)) {
+        lines.push_back(base + "\tno\tnot a readable file here");
+        done.push_back(base + " not a file");
+        all = false;
+        break;
+      }
+      string chk;
+      c->execout(targetScript(dir, rel, force), chk, "", 60);
+      const string row = chk.substr(0, chk.find('\n'));
+      if (row.compare(0, 3, "OK ") != 0) {
+        const string r = row.compare(0, 3, "NO ") == 0 ? row.substr(3) : "cannot check the target on " + ld.machine;
+        lines.push_back(base + "\tno\t" + r);
+        done.push_back(base + " refused: " + r);
+        all = false;
+        break;
+      }
+      const string target = row.substr(3);
+      string err;
+      bool ok;
+      if (c->sshBackend() != "") ok = c->copyOnLogin(true, vector<string>(1, f), target, err);
+      else ok = RCommand::put(err, args.machine, args.remShell, args.user, "", vector<string>(1, f), target);
+      if (ok) {
+        string sz;
+        c->execout("wc -c <" + shq(target), sz, "", 60);
+        while (!sz.empty() && (sz.back() == '\n' || sz.back() == ' ')) sz.pop_back();
+        while (!sz.empty() && sz[0] == ' ') sz.erase(0, 1);
+        ok = sz == std::to_string((long long)sb.st_size);
+      }
+      if (!ok) {
+        const string r = "copy failed" + (err.empty() ? string() : ": " + err);
+        lines.push_back(base + "\tno\t" + r);
+        done.push_back(base + " " + r);
+        all = false;
+        break;
+      }
+      lines.push_back(rel + "\tok\t" + std::to_string((long long)sb.st_size));
+      done.push_back(rel + " " + std::to_string((long long)sb.st_size) + " bytes");
+    }
+    for (size_t i = 0; i < done.size(); i++) summary += (i ? "; " : "") + done[i];
+    return true;
+  };
+  bool ok = true;
+  if (!remote) ok = work();
+  else if (!remote((mode == "put" ? "Putting files on " : "Running a command on ") + ld.machine + "...", work, ok)) {
+    lines.push_back(name + "\tno\tcancelled while working on " + ld.machine);
+    summary = "cancelled";
+    all = false;
+  }
+  record();
+  return all && ok;
 }

@@ -90,6 +90,19 @@ bool fetchFiles(TaskJob* calc, const std::vector<std::string>& patterns,
                 bool listOnly, const LoginFn& login, const RemoteFn& remote,
                 std::vector<std::string>& lines);
 
+// ecce-remote: put local files into the run directory (mode "put"; `to` is a
+// folder inside it) or run `command` there (mode "run"; `seconds` is the time
+// limit). Only inside the run directory, nothing overwritten and no running
+// job touched without `force`; every request goes into the calculation's run
+// log. Lines: "name\tok\tbytes" (put); "calc\tok\texit code" followed by
+// "\tout\tbase64" and "\terr\tbase64" (run), "\ttimeout\t1" if the limit
+// stopped it; "name\tno\treason" otherwise.
+bool remoteAction(TaskJob* calc, const std::string& mode, bool force,
+                  const std::string& to, const std::vector<std::string>& files,
+                  const std::string& command, int seconds,
+                  const LoginFn& login, const RemoteFn& remote,
+                  std::vector<std::string>& lines);
+
 }
 
 #endif

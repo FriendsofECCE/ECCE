@@ -3073,6 +3073,30 @@ fetched (or listed) and nothing refused.
     ecce-fetch --list proj/calc-1
     ecce-fetch proj/calc-1 '*.hess'
 
+### ecce-remote
+
+    ecce-remote put [--force] [--to FOLDER] <calculation> <file> ...
+    ecce-remote run [--force] [--timeout SECONDS] <calculation> -- <command> [arg ...]
+
+Puts local files into the calculation's run directory on its compute machine,
+or runs a command there (#1002); the way to fill a machine's pseudopotential
+or basis folder is a calculation on that machine, not a separate login. Use
+it only when the user asked for the action. Same login as `ecce-fetch`
+(a password is asked for in the Organizer). Everything stays inside the run
+directory: `--to` names a folder in it, a path with `..`, an absolute path or
+a symbolic link that leads out is refused. `put` never replaces a file and
+`run`/`put` never touch a Submitted, Running or Waiting job unless `--force`
+is given (`--force` also replaces a file, but never a symbolic link). `run`
+starts `sh -c` on the arguments joined with spaces (quote for the remote
+shell), prints the command's output and error output unchanged on stdout and
+stderr and exits with its exit code; the time limit is 60 s by default
+(`--timeout`), exit 124 then. Output is cut at 256 KiB each. Refusals go to
+stderr, exit 65; 2: no ECCE; 3, 4, 5 as for `ecce-fetch`; 64: usage. Each
+request, and each refusal, is added to the calculation's run log.
+
+    ecce-remote put proj/calc-1 --to Inputs data.dat
+    ecce-remote run proj/calc-1 -- ls -l
+
 ### ecce-exclude-nodes
 
     ecce-exclude-nodes <machine> [<list> | --none | --site]
