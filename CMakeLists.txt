@@ -4455,6 +4455,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_import_file PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The same on a whole old run folder: submit script, two codes (#1085).
+  add_test(NAME apps_import_folder
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/import_folder_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_import_folder PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # MOPAC normal modes of an imported output sit on the stored atoms and the
   # Builder draws a symmetric ammonia umbrella (#369).
   add_test(NAME apps_mopac_import_modes

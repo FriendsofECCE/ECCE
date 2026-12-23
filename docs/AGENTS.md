@@ -781,7 +781,7 @@ session's `ecce_quit`) then closes those windows first (with `ECCE_ONE_PROCESS=0
 its own unsaved changes; Cancel in one of them cancels the Quit. Test hooks
 (`ECCE_TEST_ORGANIZER`): `inprocess` (pid, open Builder/Calculation Editor/MD Energy/Basis Set
 Tool/MD Prepare windows),
-`closetools`, `importfile FILE [PROJECT-URL]` (Import as Calculation on a local or `sftp://` file), `gatewayquit` (the session's `ecce_quit`), and
+`closetools`, `importfile FILE-OR-FOLDER [PROJECT-URL]` (Import as Calculation on a local or `sftp://` file, or on a run folder holding a `submit__<name>` script: the output named like the job is taken, else the newest recognised one, and the annotation says which and names the others), `gatewayquit` (the session's `ecce_quit`), and
 `answer cancel|no` for a tool's save question.
 
 File text viewer (#1084): double-click a document in the Organizer's folder
@@ -1473,7 +1473,8 @@ Test: `tests/apps/builder_smiles_test.py`.
 from a finished output: **File > Import Calculation from Output File...**
 (`importing-a-calculation`), or right-click a recognised output file in a
 listed folder (local or SSH): **Import as Calculation...** (it records the
-host:path in the annotation). An ECCE-QM import keeps the run's settings
+host:path in the annotation); on an old run folder with a `submit__` script it
+imports the folder's output (the newest if several, and says so). An ECCE-QM import keeps the run's settings
 (run type, D3(BJ), solvent, charges, Raman, IVO; the IRC and TS options from
 `<name>.qmin` beside the `.qmout`), so it can be an `ecce-series` template. An
 imported IRC holds the last point of the path as its structure: put the

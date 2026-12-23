@@ -12204,7 +12204,8 @@ void CalcMgr::getContextMenu(wxMenu & menu)
     bool all = !p_currentSelection.empty();
     for (size_t i = 0; all && i < p_currentSelection.size(); i++) {
       string why;
-      all = !importableCode(p_currentSelection[i], why).empty();
+      all = isRunFolder(p_currentSelection[i]) ||
+            !importableCode(p_currentSelection[i], why).empty();
     }
     if (all) {
       int id = wxWindow::NewControlId();
@@ -16471,8 +16472,78 @@ string CalcMgr::importableCode(const EcceURL& file, string& message)
 }
 
 
-string CalcMgr::importFileAsCalc(const EcceURL& file, const EcceURL& project)
+bool CalcMgr::isRunFolder(const EcceURL& folder)
 {
+  if (isPlainFile(folder)) return false;
+  Resource *res = EDSIFactory::getResource(folder);
+  vector<Resource*> *kids = res ? res->getChildren() : 0;
+  for (size_t i = 0; kids && i < kids->size(); i++)
+    if ((*kids)[i]->getName().compare(0, 8, "submit__") == 0) return true;
+  return false;
+}
+
+
+EcceURL CalcMgr::runFolderOutput(const EcceURL& folder, string& note,
+                                 string& message)
+{
+  note.clear();
+  Resource *res = EDSIFactory::getResource(folder);
+  vector<Resource*> *kids = res ? res->getChildren() : 0;
+  string job;   // the name in submit__<name>
+  for (size_t i = 0; kids && i < kids->size(); i++) {
+    const string k = (*kids)[i]->getName();
+    if (job.empty() && k.compare(0, 8, "submit__") == 0) job = k.substr(8);
+  }
+  struct Found { Resource *res; string name; long when; };
+  vector<Found> found;
+  for (size_t i = 0; kids && i < kids->size(); i++) {
+    Resource *k = (*kids)[i];
+    const string name = k->getName();
+    if (name.compare(0, 8, "submit__") == 0 || !isPlainFile(k->getURL())) continue;
+    string why;
+    if (importableCode(k->getURL(), why).empty()) continue;
+    long when = 0;
+    if (TDateTime *d = k->getModifiedDate()) { when = d->toSeconds(); delete d; }
+    found.push_back(Found{k, name, when});
+  }
+  if (found.empty()) {
+    message = "No output of a code was found in " + originOf(folder) + ".";
+    return EcceURL();
+  }
+  //  The output named like the job first; among several, the newest.
+  vector<Found> named;
+  for (size_t i = 0; i < found.size(); i++) {
+    const string stem = found[i].name.substr(0, found[i].name.rfind('.'));
+    if (!job.empty() && stem == job) named.push_back(found[i]);
+  }
+  vector<Found> &pool = named.empty() ? found : named;
+  size_t best = 0;
+  for (size_t i = 1; i < pool.size(); i++)
+    if (pool[i].when > pool[best].when ||
+        (pool[i].when == pool[best].when && pool[i].name < pool[best].name))
+      best = i;
+  if (pool.size() > 1 || found.size() > 1) {
+    note = "Several outputs in the folder; took " + pool[best].name +
+           (named.empty() ? ", the newest" : ", the one named like the job's submit script");
+    string others;
+    for (size_t i = 0; i < found.size(); i++)
+      if (found[i].res != pool[best].res) others += " " + found[i].name;
+    note += "; not taken:" + others + ".";
+  }
+  return pool[best].res->getURL();
+}
+
+
+string CalcMgr::importFileAsCalc(const EcceURL& folderOrFile, const EcceURL& project)
+{
+  EcceURL file = folderOrFile;
+  string folderNote;
+  if (isRunFolder(folderOrFile)) {
+    string why;
+    file = runFolderOutput(folderOrFile, folderNote, why);
+    if (file.toString().empty()) return why;
+    if (!folderNote.empty()) setMessage(folderNote, WxFeedback::INFO);
+  }
   string why;
   const string code = importableCode(file, why);
   if (code.empty()) return why.empty() ? "not a recognised output" : why;
@@ -16547,7 +16618,8 @@ string CalcMgr::importFileAsCalc(const EcceURL& file, const EcceURL& project)
   }
   if (p_lastImported)
     p_lastImported->addProp(VDoc::getEcceNamespace() + ":annotation",
-                            "Imported from " + originOf(file));
+                            "Imported from " + originOf(file) +
+                            (folderNote.empty() ? "" : ". " + folderNote));
   return "";
 }
 
