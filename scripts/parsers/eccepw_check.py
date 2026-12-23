@@ -6,7 +6,7 @@ from eccepw_tables import TABLES
 
 # Compared with src/pw/input.cpp by tests/pw/ecce_input_test.py.
 KEYWORDS = set('title functional pseudo_dir pseudo cutoff density_cutoff fft_grid kpoints kpoint_list kpath '
-               'path_bands dos dos_grid dos_range dos_step dos_width dos_bands bands convergence max_iterations mixing kerker symmetry smearing forces stress relax '
+               'spin start_moment total_moment path_bands dos dos_grid dos_range dos_step dos_width dos_bands bands convergence max_iterations mixing kerker symmetry smearing forces stress relax '
                'relax_energy relax_force relax_pressure pressure relax_steps smearing_width lattice atoms'.split())
 BLOCKS = ('lattice', 'atoms', 'kpath', 'kpoint_list')
 
