@@ -103,6 +103,8 @@ top of `src/md/input.hpp`.
   molecule (CO2) is not possible this way.
 - **Time step**: 0.002 ps with rigid water, less with bonds that vibrate (0.0005 for
   SPC/Fw).
+  At 0.002 ps the motion of rigid water's centres is about 2 K warmer than its rotation
+  (298.8 and 296.6 K at 298 K), at 0.001 ps about 0.5 K; the total temperature is right.
 - **Pressure** is that of the centres of the molecules: their kinetic energy and the
   forces between molecules. The end of the output also gives the pressure over atoms,
   with the constraint forces, which other programs print. For rigid molecules the two
