@@ -33,4 +33,4 @@ The dihedral sign is the engine's (IUPAC, `atan2(|b2| b1.(b2xb3), n1.n2)`); a
 test that recomputes torsions must use that formula, the other common
 `atan2(m1.n2, n1.n2)` form has the opposite sign.
 
-* **guess_mix is decided once per scan point** (#1198): `look` in `main.cpp` is true at the first point and after a path jump; later points reuse the last orbitals and keep their solution, and `broken_symmetry_note` names a lower one at the end of an optimisation.
+* **guess_mix is decided once per run** (#1198): `look` in `main.cpp` is true at the first evaluation and after a path jump; later points reuse the last orbitals and keep their solution, and `broken_symmetry_note` names a lower one at the end of an optimisation.

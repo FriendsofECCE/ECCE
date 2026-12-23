@@ -302,7 +302,7 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   ends at the first evaluation (the model-Hessian step is skipped for an empty
   space).
 * `guess_mix true` (unrestricted, na = nb): the alpha HOMO and LUMO of the
-  start orbitals are rotated by 45 degrees, at every point of a scan as well,
+  start orbitals are rotated by 45 degrees, at the first point of a scan (later points keep the solution),
   so a spin-polarised solution is found where one exists (H2 beyond the
   Coulson-Fischer point) and the SCF returns to the closed-shell one where it
   does not. The Calculation Editor offers it as

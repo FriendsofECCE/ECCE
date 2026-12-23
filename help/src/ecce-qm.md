@@ -277,8 +277,8 @@ lower. If none is lower, the closed-shell result is kept and the output says so
   geometry. J in hartree is negative when the singlet lies lower. Treat it as a
   hint, never as the only proof.
 - A run that is an optimisation, scan, frequency calculation or reaction path
-  keeps the solution it began with; the check is made at the first geometry
-  (for a scan, at every point). The output says if a lower one exists at the end.
+  keeps the solution it began with; the check is made at the first geometry only
+  The output says if a lower one exists where an optimisation ends.
 
 **What it cannot do.** It mixes one pair of orbitals, HOMO and LUMO: one
 broken pair only. Several unpaired electrons on each centre (Fe2 and other
