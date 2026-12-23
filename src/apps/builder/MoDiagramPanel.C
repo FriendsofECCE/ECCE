@@ -268,6 +268,30 @@ string MoDiagramPanel::hitsText()
 }
 
 
+string MoDiagramPanel::sketchZoom(const string& what, double n, const string& path)
+{
+  if (!p_canvas) return "no canvas\n";
+  hitsText();                       // paints once, which records the small sketches
+  std::ostringstream out;
+  if (what == "open") {
+    out << (p_canvas->openZoom((size_t)n) ? "opened" : "no such sketch") << "\n";
+  } else if (what == "close") {
+    p_canvas->closeZoom();
+  } else if (what == "angle") {
+    p_canvas->setZoomAngle(n);
+  } else if (what == "png") {
+    wxBitmap bmp;
+    if (!p_canvas->zoomBitmap(bmp) || !bmp.SaveFile(wxString::FromUTF8(path.c_str()), wxBITMAP_TYPE_PNG))
+      out << "not saved\n";
+  }
+  out << "sketches=" << p_canvas->sketchCount() << " open=" << (p_canvas->zoomOpen() ? 1 : 0)
+      << " planar=" << (p_canvas->zoomPlanar() ? 1 : 0)
+      << " angle=" << std::fixed << std::setprecision(1) << p_canvas->zoomAngle()
+      << " timer=" << (p_canvas->zoomTurning() ? 1 : 0) << "\n";
+  return out.str();
+}
+
+
 string MoDiagramPanel::coreHitsText()
 {
   return p_canvas ? p_canvas->coreHitsText() : string();

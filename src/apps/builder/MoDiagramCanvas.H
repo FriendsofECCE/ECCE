@@ -91,6 +91,11 @@ class MoDiagramCanvas : public wxPanel
       Bind(wxEVT_PAINT, &MoDiagramCanvas::onPaint, this);
       Bind(wxEVT_LEFT_DOWN, &MoDiagramCanvas::onClick, this);
       Bind(wxEVT_MOTION, &MoDiagramCanvas::onMotion, this);
+      p_zoomTimer.SetOwner(this);
+      Bind(wxEVT_TIMER, &MoDiagramCanvas::onZoomTimer, this);
+      Bind(wxEVT_SHOW, &MoDiagramCanvas::onShowWindow, this);
+      Bind(wxEVT_KEY_DOWN, &MoDiagramCanvas::onKey, this);
+      Bind(wxEVT_LEAVE_WINDOW, &MoDiagramCanvas::onLeave, this);
     }
 
     /** Called with an ORBENG index when a level is clicked. */
@@ -1716,12 +1721,46 @@ class MoDiagramCanvas : public wxPanel
      * rather than a label: "a1" and "t2" both say how many orbitals,
      * and neither says which combination.
      */
+    /** How a sketch is drawn: the small one beside a level, or the enlarged one (#370). */
+    struct SketchView
+    {
+      double scale;      // 1: the small sketch
+      double yaw;        // turn about the vertical axis, radians (oblique sets only)
+      bool enlarged;     // two colours for the signs, and atom labels
+      SketchView() : scale(1.0), yaw(0.0), enlarged(false) {}
+    };
+
+    static wxColour positiveColour() { return wxColour(31, 119, 180); }
+    static wxColour negativeColour() { return wxColour(255, 127, 14); }
+
+    /** Fill for a lobe of weight w: the old ink or white, or the diagram's blue or orange. */
+    static wxBrush lobeBrush(double w, const SketchView& v)
+    {
+      if (v.enlarged) return wxBrush(w > 0.0 ? positiveColour() : negativeColour());
+      return w > 0.0 ? wxBrush(wxColour(60, 60, 60)) : *wxWHITE_BRUSH;
+    }
+
+    static int lobeRadius(double w, double biggest, const SketchView& v)
+    {
+      const double k = v.enlarged ? 0.7*v.scale : 1.0;
+      return (int)((2 + (int)(3.0*sqrt(fabs(w)/biggest)))*k);
+    }
+
+    /** Turn (x, z) about the vertical axis. */
+    static void yawed(double yaw, double& x, double& z)
+    {
+      const double c = cos(yaw), s = sin(yaw), nx = c*x + s*z;
+      z = -s*x + c*z;
+      x = nx;
+    }
+
     void drawSketch(wxDC& dc, const MoLevel& level, const MoColumn& column,
-                    int cx, int cy)
+                    int cx, int cy, const SketchView& view = SketchView())
     {
       if (level.phases.empty()) return;
       if (column.sketchView == 1) {
-        drawSketch3D(dc, level, column, cx, cy);
+        if (!view.enlarged) recordSketch(level, column, cx, cy, 30);
+        drawSketch3D(dc, level, column, cx, cy, view);
         return;
       }
 
@@ -1735,10 +1774,12 @@ class MoDiagramCanvas : public wxPanel
       //  combination is.  The other two lie in the page and are drawn
       //  as a line through the atom, which is the orbital's axis.
       if (level.phases.size() == 3*atoms) {
-        drawVectorSketch(dc, level, column, cx, cy);
+        if (!view.enlarged) recordSketch(level, column, cx, cy, 22);
+        drawVectorSketch(dc, level, column, cx, cy, view);
         return;
       }
       if (level.phases.size() != atoms) return;
+      if (!view.enlarged) recordSketch(level, column, cx, cy, 20);
 
       double biggest = 0.0;
       for (size_t i = 0; i < level.phases.size(); i++) {
@@ -1746,20 +1787,20 @@ class MoDiagramCanvas : public wxPanel
       }
       if (biggest <= 0.0) return;
 
-      const int reach = 11;          // pixels from the sketch's centre
+      const int reach = (int)(11*view.scale);   // pixels from the sketch's centre
       dc.SetPen(wxPen(wxColour(60, 60, 60), 1));
 
       for (size_t i = 0; i < level.phases.size(); i++) {
         const double w = level.phases[i];
         if (fabs(w) < 1.0e-6) continue;
 
-        const int r = 2 + (int)(3.0*sqrt(fabs(w)/biggest));
+        const int r = lobeRadius(w, biggest, view);
         const int x = cx + (int)(column.sketchX[i]*reach);
         const int y = cy - (int)(column.sketchY[i]*reach);
 
-        dc.SetBrush(w > 0.0 ? wxBrush(wxColour(60, 60, 60))
-                            : *wxWHITE_BRUSH);
+        dc.SetBrush(lobeBrush(w, view));
         dc.DrawCircle(x, y, r);
+        drawSketchLabel(dc, column, i, x, y + r, view);
       }
       dc.SetBrush(*wxTRANSPARENT_BRUSH);
     }
@@ -1786,9 +1827,149 @@ class MoDiagramCanvas : public wxPanel
     /** A drawn sketch is centred this far out from its row's label block. */
     static int sketchOffset(const MoColumn& column) { return column.sketchView == 1 ? 46 : 34; }
 
+
+    //  ENLARGED SKETCH (#370).  A click on a small sketch copies its level
+    //  and column here and draws them through drawSketch, at a larger
+    //  scale and, for an oblique set, turned about the vertical axis.
+    struct SketchHit { wxRect box; MoLevel level; MoColumn column; };
+    vector<SketchHit> p_sketchHits;
+
+    void recordSketch(const MoLevel& level, const MoColumn& column, int cx, int cy, int half)
+    {
+      //  Copies of what the sketch needs, not of the column's levels.
+      SketchHit h;
+      h.box = wxRect(cx - half, cy - half, 2*half, 2*half);
+      h.level = level;
+      h.column.sketchX = column.sketchX;  h.column.sketchY = column.sketchY;
+      h.column.sketchZ = column.sketchZ;  h.column.sketchLabels = column.sketchLabels;
+      h.column.sketchView = column.sketchView;
+      h.column.sketchNormal = column.sketchNormal;
+      p_sketchHits.push_back(h);
+    }
+
+    void drawSketchLabel(wxDC& dc, const MoColumn& column, size_t i, int x, int y,
+                         const SketchView& view)
+    {
+      if (!view.enlarged) return;
+      const string name = i < column.sketchLabels.size() ? column.sketchLabels[i]
+                                                         : std::to_string(i + 1);
+      dc.SetTextForeground(wxColour(40, 40, 40));
+      const wxString text = wxString::FromUTF8(name.c_str());
+      const wxSize e = dc.GetTextExtent(text);
+      dc.DrawText(text, x - e.x/2, y + 2);
+    }
+
+  public:
+    static constexpr int ZOOM_SIZE = 260;
+
+    bool zoomOpen() const { return p_zoomOpen; }
+    double zoomAngle() const { return p_zoomYaw*180.0/M_PI; }
+    bool zoomTurning() const { return p_zoomTimer.IsRunning(); }
+    bool zoomPlanar() const { return p_zoomColumn.sketchView != 1; }
+    size_t sketchCount() const { return p_sketchHits.size(); }
+
+    /** Open the enlarged sketch of the n-th small one drawn (0-based); false if none. */
+    bool openZoom(size_t n)
+    {
+      if (n >= p_sketchHits.size()) return false;
+      p_zoomLevel = p_sketchHits[n].level;
+      p_zoomColumn = p_sketchHits[n].column;
+      p_zoomOpen = true;
+      p_zoomYaw = 0.0;
+      p_zoomStopped = false;
+      updateZoomTimer();
+      SetFocus();
+      Refresh();
+      return true;
+    }
+
+    void closeZoom()
+    {
+      p_zoomOpen = false;
+      p_zoomTimer.Stop();
+      Refresh();
+    }
+
+    /** Set the turn in degrees and stop turning (a script, or a person's click). */
+    void setZoomAngle(double degrees)
+    {
+      p_zoomYaw = degrees*M_PI/180.0;
+      p_zoomStopped = true;
+      updateZoomTimer();
+      Refresh();
+    }
+
+    /** What the enlarged sketch looks like now, drawn on its own bitmap. */
+    bool zoomBitmap(wxBitmap& bmp)
+    {
+      if (!p_zoomOpen) return false;
+      bmp.Create(ZOOM_SIZE, ZOOM_SIZE);
+      wxMemoryDC dc(bmp);
+      dc.SetBackground(*wxWHITE_BRUSH);
+      dc.Clear();
+      drawZoomBody(dc, wxRect(0, 0, ZOOM_SIZE, ZOOM_SIZE));
+      dc.SelectObject(wxNullBitmap);
+      return true;
+    }
+
+  private:
+    bool p_zoomOpen = false, p_zoomStopped = false, p_zoomHover = false;
+    double p_zoomYaw = 0.0;
+    MoLevel p_zoomLevel;
+    MoColumn p_zoomColumn;
+    wxTimer p_zoomTimer;
+
+    wxRect zoomBox(const wxSize& size) const
+    {
+      const int w = std::min(ZOOM_SIZE, size.x - 8), h = std::min(ZOOM_SIZE, size.y - 8);
+      return wxRect(size.x - w - 4, 4, w, h);
+    }
+
+    /** The timer runs only while the sketch is open, turns, and nothing holds it. */
+    void updateZoomTimer()
+    {
+      const bool run = p_zoomOpen && p_zoomColumn.sketchView == 1 &&
+                       !p_zoomStopped && !p_zoomHover && IsShownOnScreen();
+      if (run && !p_zoomTimer.IsRunning()) p_zoomTimer.Start(40);
+      else if (!run && p_zoomTimer.IsRunning()) p_zoomTimer.Stop();
+    }
+
+    void onZoomTimer(wxTimerEvent&)
+    {
+      if (!p_zoomOpen || !IsShownOnScreen()) { updateZoomTimer(); return; }
+      p_zoomYaw += 2.0*M_PI/(20.0*25.0);        // one turn in 20 s
+      if (p_zoomYaw > 2.0*M_PI) p_zoomYaw -= 2.0*M_PI;
+      Refresh(false);
+    }
+
+    void onShowWindow(wxShowEvent& event)
+    {
+      event.Skip();
+      updateZoomTimer();
+    }
+
+    void drawZoomBody(wxDC& dc, const wxRect& box)
+    {
+      dc.SetBrush(*wxWHITE_BRUSH);
+      dc.SetPen(wxPen(wxColour(120, 120, 120), 1));
+      dc.DrawRectangle(box);
+      SketchView view;
+      view.enlarged = true;
+      view.yaw = p_zoomYaw;
+      view.scale = p_zoomColumn.sketchView == 1 ? 4.0 : 6.0;
+      drawSketch(dc, p_zoomLevel, p_zoomColumn, box.x + box.width/2, box.y + box.height/2 - 8, view);
+      dc.SetTextForeground(wxColour(90, 90, 90));
+      dc.DrawText(wxT("Esc or click outside to close"), box.x + 6, box.y + box.height - 18);
+    }
+
+    void drawZoom(wxDC& dc, const wxSize& size)
+    {
+      if (p_zoomOpen) drawZoomBody(dc, zoomBox(size));
+    }
+
     /** The octahedron or tetrahedron of a ligand set, signs on the donor atoms. */
     void drawSketch3D(wxDC& dc, const MoLevel& level, const MoColumn& column,
-                      int cx, int cy)
+                      int cx, int cy, const SketchView& view = SketchView())
     {
       const size_t n = column.sketchX.size();
       if (column.sketchZ.size() != n) return;
@@ -1799,15 +1980,20 @@ class MoDiagramCanvas : public wxPanel
         if (fabs(level.phases[i]) > biggest) biggest = fabs(level.phases[i]);
       if (biggest <= 0.0) return;
 
+      const double reach3 = REACH_3D*view.scale;
       vector<int> sx(n), sy(n), order(n);
+      vector<double> depth(n);
       for (size_t i = 0; i < n; i++) {
-        sx[i] = cx + (int)((column.sketchX[i] + OBLIQUE_X*column.sketchZ[i])*REACH_3D);
-        sy[i] = cy - (int)((column.sketchY[i] + OBLIQUE_Y*column.sketchZ[i])*REACH_3D);
+        double x = column.sketchX[i], z = column.sketchZ[i];
+        yawed(view.yaw, x, z);
+        depth[i] = z;
+        sx[i] = cx + (int)((x + OBLIQUE_X*z)*reach3);
+        sy[i] = cy - (int)((column.sketchY[i] + OBLIQUE_Y*z)*reach3);
         order[i] = (int)i;
       }
       //  Far ligands first, so the near ones are drawn over them.
       std::sort(order.begin(), order.end(), [&](int a, int b) {
-        return column.sketchZ[a] > column.sketchZ[b]; });
+        return depth[a] > depth[b]; });
 
       dc.SetPen(wxPen(wxColour(205, 205, 205), 1));
       for (size_t i = 0; i < n; i++) dc.DrawLine(cx, cy, sx[i], sy[i]);
@@ -1820,28 +2006,37 @@ class MoDiagramCanvas : public wxPanel
         if (!vec) {
           const double w = level.phases[i];
           if (fabs(w) < 1.0e-6) continue;
-          const int r = 2 + (int)(3.0*sqrt(fabs(w)/biggest));
+          const int r = lobeRadius(w, biggest, view);
           dc.SetPen(wxPen(ink, 1));
-          dc.SetBrush(w > 0.0 ? wxBrush(ink) : *wxWHITE_BRUSH);
+          dc.SetBrush(lobeBrush(w, view));
           dc.DrawCircle(sx[i], sy[i], r);
+          drawSketchLabel(dc, column, i, sx[i], sy[i] + r, view);
           continue;
         }
-        const double vx = level.phases[3*i], vy = level.phases[3*i + 1], vz = level.phases[3*i + 2];
+        double vx = level.phases[3*i], vy = level.phases[3*i + 1], vz = level.phases[3*i + 2];
+        yawed(view.yaw, vx, vz);
         const double len = sqrt(vx*vx + vy*vy + vz*vz);
         if (len < 0.08*biggest) continue;
-        const double k = 8.0*(len/biggest)/len;
+        const double k = 8.0*view.scale*(len/biggest)/len;
         const int dx = (int)((vx + OBLIQUE_X*vz)*k), dy = (int)((vy + OBLIQUE_Y*vz)*k);
-        dc.SetPen(wxPen(ink, 2));
+        dc.SetPen(wxPen(ink, view.enlarged ? 3 : 2));
         dc.SetBrush(wxBrush(ink));
         dc.DrawLine(sx[i] - dx, sy[i] + dy, sx[i] + dx, sy[i] - dy);
-        dc.DrawCircle(sx[i] + dx, sy[i] - dy, 2);
+        if (view.enlarged) {
+          dc.SetBrush(wxBrush(negativeColour()));
+          dc.DrawCircle(sx[i] - dx, sy[i] + dy, 4);
+          dc.SetBrush(wxBrush(positiveColour()));
+        }
+        dc.DrawCircle(sx[i] + dx, sy[i] - dy, view.enlarged ? 4 : 2);
+        drawSketchLabel(dc, column, i, sx[i], sy[i] + std::abs(dy) + 4, view);
       }
       dc.SetBrush(*wxTRANSPARENT_BRUSH);
     }
 
     /** The same, for a symmetry orbital built from p shells. */
     void drawVectorSketch(wxDC& dc, const MoLevel& level,
-                          const MoColumn& column, int cx, int cy)
+                          const MoColumn& column, int cx, int cy,
+                          const SketchView& view = SketchView())
     {
       const size_t atoms = column.sketchX.size();
       const int normal = (column.sketchNormal >= 0 &&
@@ -1855,7 +2050,7 @@ class MoDiagramCanvas : public wxPanel
       }
       if (biggest <= 0.0) return;
 
-      const int reach = 11;
+      const int reach = (int)(11*view.scale);
       for (size_t i = 0; i < atoms; i++) {
         const double out = level.phases[3*i + normal];
         const double inA = level.phases[3*i + axes[0]];
@@ -1865,23 +2060,28 @@ class MoDiagramCanvas : public wxPanel
         const int y = cy - (int)(column.sketchY[i]*reach);
 
         if (fabs(out) > 0.08*biggest) {
-          const int r = 2 + (int)(3.0*sqrt(fabs(out)/biggest));
+          const int r = lobeRadius(out, biggest, view);
           dc.SetPen(wxPen(wxColour(60, 60, 60), 1));
-          dc.SetBrush(out > 0.0 ? wxBrush(wxColour(60, 60, 60))
-                                : *wxWHITE_BRUSH);
+          dc.SetBrush(lobeBrush(out, view));
           dc.DrawCircle(x, y, r);
         }
 
         const double length = sqrt(inA*inA + inB*inB);
         if (length > 0.08*biggest) {
-          const double scale = 9.0*(length/biggest)/length;
+          const double scale = 9.0*view.scale*(length/biggest)/length;
           const int dx = (int)(inA*scale);
           const int dy = (int)(inB*scale);
-          dc.SetPen(wxPen(wxColour(60, 60, 60), 2));
+          dc.SetPen(wxPen(wxColour(60, 60, 60), view.enlarged ? 3 : 2));
           dc.DrawLine(x - dx, y + dy, x + dx, y - dy);
           //  A head on the positive end, so the sign is readable.
-          dc.DrawCircle(x + dx, y - dy, 2);
+          if (view.enlarged) {
+            dc.SetBrush(wxBrush(negativeColour()));
+            dc.DrawCircle(x - dx, y + dy, 4);
+            dc.SetBrush(wxBrush(positiveColour()));
+          }
+          dc.DrawCircle(x + dx, y - dy, view.enlarged ? 4 : 2);
         }
+        drawSketchLabel(dc, column, i, x, y + 14, view);
       }
       dc.SetBrush(*wxTRANSPARENT_BRUSH);
     }
@@ -1997,6 +2197,7 @@ class MoDiagramCanvas : public wxPanel
       dc.SetBackground(*wxWHITE_BRUSH);
       dc.Clear();
       paintOnto(dc, GetClientSize());
+      drawZoom(dc, GetClientSize());
     }
 
     /**
@@ -2596,6 +2797,7 @@ class MoDiagramCanvas : public wxPanel
       }
 
       p_hits.clear();
+      p_sketchHits.clear();
       drawBands(dc, p_centre, xCentre, centreWidth, plot);
       //  SPREAD THE MOLECULAR ORBITALS TOO.
       //
@@ -2940,6 +3142,22 @@ class MoDiagramCanvas : public wxPanel
     void onClick(wxMouseEvent& event)
     {
       event.Skip();
+      if (p_zoomOpen) {
+        if (zoomBox(GetClientSize()).Contains(event.GetPosition())) {
+          //  A click on the sketch holds it, or lets it turn again.
+          p_zoomStopped = !p_zoomStopped;
+          updateZoomTimer();
+        } else {
+          closeZoom();
+        }
+        return;
+      }
+      for (const SketchHit& h : p_sketchHits) {
+        if (h.box.Contains(event.GetPosition())) {
+          for (size_t n = 0; n < p_sketchHits.size(); n++)
+            if (&p_sketchHits[n] == &h) { openZoom(n); return; }
+        }
+      }
       const int orbital = orbitalAt(event.GetPosition());
       if (orbital >= 0 && p_owner != 0) {
         p_info = describeLevel(levelAt(event.GetPosition()));
@@ -2948,10 +3166,26 @@ class MoDiagramCanvas : public wxPanel
       }
     }
 
+    void onKey(wxKeyEvent& event)
+    {
+      if (p_zoomOpen && event.GetKeyCode() == WXK_ESCAPE) closeZoom();
+      else event.Skip();
+    }
+
+    void onLeave(wxMouseEvent& event)
+    {
+      event.Skip();
+      if (p_zoomHover) { p_zoomHover = false; updateZoomTimer(); }
+    }
+
     /** A hand cursor over a level, so the levels look clickable. */
     void onMotion(wxMouseEvent& event)
     {
       event.Skip();
+      if (p_zoomOpen) {
+        const bool over = zoomBox(GetClientSize()).Contains(event.GetPosition());
+        if (over != p_zoomHover) { p_zoomHover = over; updateZoomTimer(); }
+      }
       const int level = levelAt(event.GetPosition());
       SetCursor(level >= 0 ? wxCursor(wxCURSOR_HAND) : wxNullCursor);
       if (level != p_tipLevel) {

@@ -285,6 +285,8 @@ struct MoColumn
    vector<double>   sketchY;
    /** Depth, for an oblique 3-D sketch (sketchView 1); empty otherwise. */
    vector<double>   sketchZ;
+   /** Atom names for the enlarged sketch, one per sketch point; empty: numbered. */
+   vector<string>   sketchLabels;
    /** 0: flat, as seen along the third axis; 1: octahedron/tetrahedron, oblique view. */
    int              sketchView;
 

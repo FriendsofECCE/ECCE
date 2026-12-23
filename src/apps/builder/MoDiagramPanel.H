@@ -118,6 +118,12 @@ class MoDiagramPanel : public VizPropertyPanel,
       string coreText() const;
       string coreHitsText();
       string hitsText();
+      /**
+       * The enlarged phase sketch (#370), for scripts: "open" n (the n-th small
+       * sketch in drawing order, 0-based), "close", "angle" n (degrees; stops
+       * the turn), "state", "png" (the picture, to path).  Returns the answer text.
+       */
+      string sketchZoom(const string& what, double n, const string& path);
       bool showCoreChecked() const { return p_showCore != 0 && p_showCore->GetValue(); }
       void setShowCore(bool on);
       /** Save the model diagram alone: SVG by the .svg ending, else PNG at scale x the window. */

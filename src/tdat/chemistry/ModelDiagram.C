@@ -1603,11 +1603,19 @@ bool ModelDiagram::build(const Input& in,
             col.sketchX = ds.px; col.sketchY = ds.py; col.sketchZ = ds.pz;
             col.sketchView = ds.view == DonorSketch::OBLIQUE ? 1 : 0;
             col.sketchNormal = 2;
+            for (size_t d = 0; d < ds.donors.size(); d++)
+               col.sketchLabels.push_back(in.symbols[ds.donors[d]] + std::to_string(ds.donors[d] + 1));
          }
          donorPhases(ds, set, set.fos[sets[s].fos[0]], lv);
       } else if (!(centralAtom && sets[s].fragment == 1 && ds.view != DonorSketch::LEGACY)) {
          if (col.sketchX.empty() && frags[sets[s].fragment].atoms.size() > 1)
+         {
             sketchFrame(in.coordsAng, frags[sets[s].fragment].atoms, col);
+            for (size_t a = 0; a < col.sketchX.size(); a++) {
+               const int at = frags[sets[s].fragment].atoms[a];
+               col.sketchLabels.push_back(in.symbols[at] + std::to_string(at + 1));
+            }
+         }
          if (!col.sketchX.empty())
             sketchPhases(set, set.fos[sets[s].fos[0]], in.symbols, in.coordsAng,
                          frags[sets[s].fragment].atoms, lv);

@@ -8417,6 +8417,7 @@ void Builder::updatePropertyMenus()
         //  -> <name>.txt, and for aufbaupng the picture -> <name>.png.
         //  "modiagram <name> exportsvg|exportpng <n>": the model diagram alone -> <name>.svg / <name>.png
         //  (n = the PNG scale, 1 to 4).
+        //  "modiagram <name> zoom|zoomangle|zoomstate|zoompng <n>": the enlarged phase sketch (#370).
         //  "modiagram <name> tip|click|overlaps|links|status <n>": the diagram's text for molecular
         //  level <n> (the tooltip), or a click on orbital <n> (0-based ORBENG
         //  index); -> <name>.txt, with whether a surface was computed.
@@ -8445,6 +8446,14 @@ void Builder::updatePropertyMenus()
             out << md->coreText();
           } else if (w[2] == "hits") {
             out << md->hitsText();
+          } else if (w[2] == "zoom" || w[2] == "zoomangle" || w[2] == "zoomstate" ||
+                     w[2] == "zoompng") {
+            //  The enlarged phase sketch (#370): zoom n opens the n-th small sketch
+            //  (-1 closes), zoomangle n turns it to n degrees and holds it,
+            //  zoompng writes its picture to <name>.png; all answer with the state.
+            const string what = w[2] == "zoom" ? (n < 0 ? "close" : "open")
+                              : w[2] == "zoomangle" ? "angle" : w[2] == "zoompng" ? "png" : "state";
+            out << md->sketchZoom(what, n, outdir + "/" + w[1] + ".png");
           } else if (w[2] == "corehits") {
             //  The core band's click targets: one per bar, with its tip.
             out << md->coreHitsText();
