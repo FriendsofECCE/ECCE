@@ -28,6 +28,8 @@
 #include <wx/choicdlg.h>
 #include <wx/modalhook.h>
 #include <wx/listbox.h>
+#include <wx/checklst.h>
+#include <wx/choice.h>
 #include <wx/utils.h>
 #include <wx/radiobox.h>
 #include <wx/dcclient.h>
@@ -231,6 +233,7 @@ NModePanel::~NModePanel()
    //  Destroy callbacks while their panel is still alive; frame destruction
    //  itself is deferred by wxWidgets.
    if (p_spectrumPop) p_spectrumPop->setClickHandler(0);
+   if (p_compareWin) p_compareWin->Destroy();
    if (p_spectrumFrame) {
       p_spectrumFrame->DestroyChildren();
       p_spectrumFrame->Destroy();
@@ -1287,6 +1290,7 @@ bool NModePanel::compareWith(const vector<string>& names)
   }
   p_compare.swap(chosen);
   fillGraph();
+  syncCompareWindow();
   return true;
 }
 
@@ -1315,8 +1319,28 @@ vector<IPropCalculation*> NModePanel::comparableCalculations(bool needSpectrum)
 }
 
 
+/** Tick the list in the Compare window to match what is drawn. */
+void NModePanel::syncCompareWindow()
+{
+  if (!p_compareWin) return;
+  auto *list = wxDynamicCast(p_compareWin->FindWindow("spectrum-compare-list"),
+                             wxCheckListBox);
+  if (!list) return;
+  for (unsigned i = 0; i < list->GetCount(); ++i) {
+    const string name = list->GetString(i).ToStdString(wxConvUTF8);
+    bool on = false;
+    for (const Compared& c : p_compare) on = on || c.name == name;
+    list->Check(i, on);
+  }
+}
+
+
+//  A window beside the plot (not modal): a tick draws that calculation's
+//  spectrum at once, up to MAX_COMPARE of them.  Only names are kept, so a
+//  calculation deleted meanwhile cannot leave a dangling pointer.
 void NModePanel::compareDialog()
 {
+  if (p_compareWin) { p_compareWin->Raise(); p_compareWin->Show(); return; }
   wxBusyCursor busy;
   const vector<IPropCalculation*> spectra = comparableCalculations();
   const vector<IPropCalculation*> modes = comparableCalculations(false);
@@ -1325,33 +1349,77 @@ void NModePanel::compareDialog()
                  "normal-mode data.", "Compare", wxOK | wxICON_INFORMATION, this);
     return;
   }
-  //  One list: each calculation once per thing that can be done with it.
-  wxArrayString names;
-  vector<std::pair<IPropCalculation*, bool>> what;   // calculation, overlay?
-  names.Add("(none: this calculation only)");
-  what.push_back({0, true});
+  wxWindow *top = wxGetTopLevelParent(this);
+  wxDialog *win = new wxDialog(top, wxID_ANY, "Compare spectra", wxDefaultPosition,
+                               wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
+  win->SetName("spectrum-compare-window");
+  p_compareWin = win;
+  wxBoxSizer *col = new wxBoxSizer(wxVERTICAL);
+  col->Add(new wxStaticText(win, wxID_ANY,
+      wxString::Format("Tick up to %d calculations to draw their spectra\n"
+                       "with this one's scaling factor and line width.",
+                       (int)VibSpectrum::MAX_COMPARE)), 0, wxALL, 8);
   auto nameOf = [](IPropCalculation *c) {
     return wxString::FromUTF8(c->getURL().getFilePathTail().c_str());
   };
-  for (IPropCalculation *c : spectra) {
-    names.Add(nameOf(c) + "  (overlay spectrum)");
-    what.push_back({c, true});
+  wxCheckListBox *list = new wxCheckListBox(win, wxID_ANY, wxDefaultPosition,
+                                            win->FromDIP(wxSize(320, 160)));
+  list->SetName("spectrum-compare-list");
+  for (IPropCalculation *c : spectra) list->Append(nameOf(c));
+  col->Add(list, 1, wxEXPAND | wxLEFT | wxRIGHT, 8);
+  wxStaticText *note = new wxStaticText(win, wxID_ANY, "");
+  col->Add(note, 0, wxEXPAND | wxALL, 8);
+
+  wxChoice *match = 0;
+  if (!modes.empty()) {
+    wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+    row->Add(new wxStaticText(win, wxID_ANY, "Match modes with:"), 0,
+             wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+    match = new wxChoice(win, wxID_ANY);
+    match->SetName("spectrum-compare-match");
+    for (IPropCalculation *c : modes) match->Append(nameOf(c));
+    row->Add(match, 1, wxRIGHT, 6);
+    wxButton *go = new wxButton(win, wxID_ANY, "Match...");
+    go->Bind(wxEVT_BUTTON, [this, match](wxCommandEvent&) {
+      const int at = match->GetSelection();
+      if (at == wxNOT_FOUND) return;
+      const string name = match->GetString(at).ToStdString(wxConvUTF8);
+      for (IPropCalculation *c : comparableCalculations(false))
+        if (c->getURL().getFilePathTail() == name) { matchBandsDialog(c); return; }
+    });
+    row->Add(go);
+    col->Add(row, 0, wxEXPAND | wxALL, 8);
   }
-  for (IPropCalculation *c : modes) {
-    names.Add(nameOf(c) + "  (match modes)");
-    what.push_back({c, false});
-  }
-  const int at = wxGetSingleChoiceIndex(
-      // Line breaks: the generic dialog sizes to its longest line.
-      "Draw another calculation's spectrum as a second curve, with\n"
-      "the same scaling factor and line width, or match its bands\n"
-      "with this one's modes:", "Compare", names, this);
-  if (at < 0) return;
-  if (at == 0) { compareWith(string()); return; }
-  if (what[at].second)
-    compareWith(what[at].first->getURL().getFilePathTail());
-  else
-    matchBandsDialog(what[at].first);
+  wxButton *close = new wxButton(win, wxID_CLOSE, "Close");
+  close->Bind(wxEVT_BUTTON, [win](wxCommandEvent&) { win->Close(); });
+  col->Add(close, 0, wxALIGN_RIGHT | wxALL, 8);
+  win->SetSizerAndFit(col);
+  win->Bind(wxEVT_CLOSE_WINDOW, [win](wxCloseEvent&) { win->Destroy(); });
+
+  list->Bind(wxEVT_CHECKLISTBOX, [this, list, note](wxCommandEvent&) {
+    vector<string> names;
+    for (unsigned i = 0; i < list->GetCount(); ++i)
+      if (list->IsChecked(i)) names.push_back(list->GetString(i).ToStdString(wxConvUTF8));
+    if ((int)names.size() > VibSpectrum::MAX_COMPARE) {
+      note->SetLabel(wxString::Format("At most %d spectra at a time; untick one first.",
+                                      (int)VibSpectrum::MAX_COMPARE));
+      syncCompareWindow();
+      return;
+    }
+    if (compareWith(names)) { note->SetLabel(""); return; }
+    //  One calculation is gone or has lost its spectrum: rebuild the list
+    //  from what the folder holds now and keep the ticks that still work.
+    note->SetLabel("A calculation is no longer available; the list was refreshed.");
+    vector<string> alive;
+    list->Clear();
+    for (IPropCalculation *c : comparableCalculations())
+      list->Append(wxString::FromUTF8(c->getURL().getFilePathTail().c_str()));
+    for (const string& n : names)
+      if (list->FindString(wxString::FromUTF8(n.c_str())) != wxNOT_FOUND) alive.push_back(n);
+    if (!compareWith(alive)) compareWith(vector<string>());
+  });
+  syncCompareWindow();
+  win->Show();
 }
 
 
@@ -1850,26 +1918,7 @@ void NModePanel::dumpSpectrumIfRequested()
          }
          // Exercise the buttons and their real dialogs without native UI automation.
          if (const char *target = getenv("ECCE_SPECTRUM_WINDOW_ACTIONS")) {
-            struct Answers : wxModalDialogHook {
-               wxString calculation;
-               int choices = 0;
-               int Enter(wxDialog *dialog) override {
-                  if (auto *choice = dynamic_cast<wxSingleChoiceDialog*>(dialog)) {
-                     for (wxWindow *child : choice->GetChildren()) {
-                        auto *list = dynamic_cast<wxListBox*>(child);
-                        if (!list) continue;
-                        const int at = list->FindString(calculation + "  (overlay spectrum)");
-                        if (at == wxNOT_FOUND) return wxID_CANCEL;
-                        choice->SetSelection(at);
-                        ++choices;
-                        return wxID_OK;
-                     }
-                  }
-                  return wxID_CANCEL;
-               }
-            } answers;
-            answers.calculation = wxString::FromUTF8(target);
-            answers.Register();
+            int choices = 0;
             auto button = [this](const char *name) {
                return wxWindow::FindWindowByName(wxString("spectrum-") + name,
                                                  p_spectrumFrame);
@@ -1894,19 +1943,34 @@ void NModePanel::dumpSpectrumIfRequested()
                        !p_compare.empty(), button("remove")->IsEnabled(),
                        !p_compare.empty(), button("difference")->IsEnabled());
             };
+            //  Compare... opens the window; ticking the item draws the curve.
+            auto tick = [&]() {
+               press(button("compare"));
+               wxWindow *win = wxWindow::FindWindowByName("spectrum-compare-window");
+               auto *list = win ? wxDynamicCast(win->FindWindow("spectrum-compare-list"),
+                                                wxCheckListBox) : 0;
+               const int at = list ? list->FindString(wxString::FromUTF8(target)) : wxNOT_FOUND;
+               if (at == wxNOT_FOUND) return;
+               list->Check(at, true);
+               wxCommandEvent event(wxEVT_CHECKLISTBOX, list->GetId());
+               event.SetEventObject(list);
+               event.SetInt(at);
+               list->GetEventHandler()->ProcessEvent(event);
+               ++choices;
+            };
             states("before");
-            press(button("compare"));
+            tick();
             states("drawn");
             // Supply the destination through the command event so a headless
             // export uses the handler without the native file picker.
             press(button("export-csv"), wxString(path) + ".window.csv");
             press(wxWindow::FindWindowByLabel("Export .csv...", this),
                   wxString(path) + ".panel.csv");
-            fprintf(out, "window-dialogs compare %d\n", answers.choices);
+            fprintf(out, "window-dialogs compare %d\n", choices);
             press(button("remove"));
             states("removed");
             // Leave the comparison drawn for the window capture.
-            press(button("compare"));
+            tick();
          }
          if (getenv("ECCE_SPECTRUM_SETTINGS")) {
             auto field = [this](const char *name) {
