@@ -3048,6 +3048,19 @@ CASES = [
         },
     ),
     dict(
+        #  Synthetic excerpt, not genuine CP2K output: the "CELL|" block as a
+        #  CELL_OPT run prints it after each cell update (three cells, the
+        #  volume shrinking); checked against no real CELL_OPT run.
+        name='cp2k-cell-opt',
+        desc='cp2k.desc',
+        fixture='cp2k/cell_opt_synthetic.cp2kout',
+        parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
+        expect={
+            'LATTICEVEC': dict(blocks=3, keys={'LATTICEVEC': {
+                'size': '1 3 3', 'columnlabels': 'X Y Z', 'units': 'Angstrom'}}),
+        },
+    ),
+    dict(
         #  The same cell without OT (diagonalisation, Broyden mixing, 300 K
         #  smearing, no forces): the SCF table's method column is one word
         #  (NoMix/Diag., Broy./Diag.) and its first row has no mixing.

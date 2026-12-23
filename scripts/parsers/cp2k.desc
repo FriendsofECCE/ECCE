@@ -60,6 +60,16 @@ Skip=2
 End=FORCES\| Sum
 [END]
 
+# The cell block, one per step of a CELL_OPT (printed again after each cell
+# update); Skip=0 because the vectors are in the block's own lines.
+[LATTICEVEC]
+Script=cp2k.latvec
+Begin=^\s*CELL\| Vector a \[angstrom\]
+Frequency=all
+Skip=0
+End=^\s*CELL\| Vector c \[angstrom\]
+[END]
+
 # The Mulliken table; unrestricted runs add the alpha and beta populations
 # and a spin moment per atom, read as SPINMOM.  The End is the table's own
 # last row, before the Hirshfeld table begins.

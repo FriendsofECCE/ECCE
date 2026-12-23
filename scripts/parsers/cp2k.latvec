@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+# One cell of CP2K's "CELL|" block as a LATTICEVEC step: a CELL_OPT run prints
+# the block again after each cell update, so each block is one geometry step.
+import io
+import re
+import sys
+
+for name in ("stdin", "stdout"):
+    stream = getattr(sys, name)
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+    else:
+        setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
+                                           errors="replace", newline="\n"))
+
+rows = []
+for line in sys.stdin:
+    m = re.search(r"CELL\|\s+Vector\s+[abc]\s+\[angstrom\]:\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)",
+                  line, re.ASCII)
+    if m:
+        rows.append(" ".join(m.groups()))
+# Exactly three vectors or nothing: a partial cell would be read past its end.
+if len(rows) == 3:
+    print("key: LATTICEVEC\nsize:\n1 3 3\nrowlabels:\n0 1 2\ncolumnlabels:\nX Y Z\nvalues:\n" +
+          "\n".join(" " + r for r in rows) + "\nunits:\nAngstrom\nEND", flush=True)
