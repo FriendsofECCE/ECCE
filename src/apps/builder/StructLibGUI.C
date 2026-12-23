@@ -30,6 +30,8 @@
 #include "wxgui/ewxBitmap.H"
 ////@end includes
 
+#include <wx/srchctrl.h>
+
 #include "StructLibGUI.H"
 
 ////@begin XPM images
@@ -39,6 +41,7 @@ const wxWindowID StructLibGUI::ID_STATIC_STRUCTLIB_NULLSELECTION = wxNewId();
 const wxWindowID StructLibGUI::ID_CHOICE_STRUCTLIB_BOOKMARKS = wxNewId();
 const wxWindowID StructLibGUI::ID_SPLITTERWINDOW_STRUCTLIB_VIEWER = wxNewId();
 const wxWindowID StructLibGUI::ID_PANEL_STRUCTLIB_FRAGVIEW = wxNewId();
+const wxWindowID StructLibGUI::ID_SEARCH_STRUCTLIB = wxNewId();
 const wxWindowID StructLibGUI::ID_BUTTON_UP1LEVEL = wxNewId();
 const wxWindowID StructLibGUI::ID_LISTCTRL_STRUCTLIB_STRUCTURES = wxNewId();
 const wxWindowID StructLibGUI::ID_DIALOG_WXBUILDER_STRUCTLIBTOOL = wxNewId();
@@ -135,6 +138,13 @@ void StructLibGUI::CreateControls()
     if (ShowToolTips())
         itemBitmapButton9->SetToolTip(_("Go up one level"));
     itemBoxSizer6->Add(itemBitmapButton9, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
+
+    wxSearchCtrl* itemSearch = new wxSearchCtrl( itemPanel4, ID_SEARCH_STRUCTLIB );
+    itemSearch->SetDescriptiveText(_("Search all libraries"));
+    itemSearch->ShowCancelButton(true);
+    if (ShowToolTips())
+        itemSearch->SetToolTip(_("Name, formula (C6H6) or folder"));
+    itemBoxSizer5->Add(itemSearch, 0, wxGROW|wxLEFT|wxRIGHT, 3);
 
     wxListCtrl* itemListCtrl10 = new wxListCtrl( itemPanel4, ID_LISTCTRL_STRUCTLIB_STRUCTURES, wxDefaultPosition, wxDefaultSize, wxLC_LIST |wxLC_NO_HEADER|wxLC_SINGLE_SEL|wxRAISED_BORDER );
     itemBoxSizer5->Add(itemListCtrl10, 1, wxGROW|wxALL, 3);

@@ -14,6 +14,9 @@
 //    pbc ...                     Periodic Builder, see PBC::scriptCommand
 //    library PATH [ENTRY]        the Structure Library pane: open the folder
 //                                PATH (Teaching/Diatomics), select ENTRY
+//    libsearch [TEXT]            type TEXT into the library's search field; the
+//                                rows go to stderr ("BUILDER: libsearch"), no
+//                                TEXT empties it
 //    mode atom|select|bond|structlib  Mode menu
 //    popup NAME                  the element chooser: its place and size
 //    key viewer|text cut|copy|paste|undo|selectall
@@ -612,6 +615,16 @@ void Builder::runBuilderScript(const std::string& file)
         GetEventHandler()->ProcessEvent(modeEv);
         if (!p_structLib->openFolder(w[1], w.size() > 2 ? w[2] : ""))
           outcome = "FAIL: not found in the Structure Library";
+      } else if (w[0] == "libsearch") {
+        p_modeMenu->Check(ID_MODE_STRUCTLIB, true);
+        wxCommandEvent modeEv(wxEVT_MENU, ID_MODE_STRUCTLIB);
+        GetEventHandler()->ProcessEvent(modeEv);
+        std::string text;
+        for (size_t i = 1; i < w.size(); i++) text += (i > 1 ? " " : "") + w[i];
+        const std::vector<std::string> rows = p_structLib->search(text);
+        fprintf(stderr, "BUILDER: libsearch \"%s\" rows=%d\n", text.c_str(), (int)rows.size());
+        for (const std::string& row : rows)
+          fprintf(stderr, "BUILDER: libsearch row %s\n", row.c_str());
       } else if (w[0] == "key" && w.size() == 3 &&
                  (w[1] == "viewer" || w[1] == "text")) {
         //  Ctrl+X/C/V/Z as the frame's accelerator delivers it, with the

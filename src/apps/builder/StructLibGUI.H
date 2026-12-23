@@ -112,6 +112,7 @@ public:
     static const wxWindowID ID_CHOICE_STRUCTLIB_BOOKMARKS;
     static const wxWindowID ID_SPLITTERWINDOW_STRUCTLIB_VIEWER;
     static const wxWindowID ID_PANEL_STRUCTLIB_FRAGVIEW;
+    static const wxWindowID ID_SEARCH_STRUCTLIB;
     static const wxWindowID ID_BUTTON_UP1LEVEL;
     static const wxWindowID ID_LISTCTRL_STRUCTLIB_STRUCTURES;
     static const wxWindowID ID_DIALOG_WXBUILDER_STRUCTLIBTOOL;

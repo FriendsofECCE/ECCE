@@ -138,6 +138,12 @@ libraries `Small_organic_molecules` (organised by compound class, for example
 1. Choose **Mode > Add Structure** (Ctrl+7).
 2. In the **Structure Library** panel, open a folder and click a
    structure. A preview appears.
+   To find a molecule in any library, type in **Search all libraries**
+   above the list: part of the name or folder, or the start of the
+   formula (`C6H6`). With several words, all must match (`acetic acid`,
+   `steroids C27H46O`). The list changes as you type and gives each
+   structure with its formula and folder. Empty the field to return to
+   the folder.
 3. Click in the empty 3D view to add it. To attach it to a structure that
    is already there, first select the site to bond it to (see below).
 

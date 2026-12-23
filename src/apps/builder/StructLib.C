@@ -18,9 +18,14 @@
 #endif
 
 #include <wx/imaglist.h>
+#include <wx/srchctrl.h>
+#include <wx/utils.h>
 
 #include <iostream>
 #include <istream>
+#include <map>
+#include <memory>
+#include <sstream>
 //    using std::cout;
 //    using std::endl;
 #include <string>
@@ -104,6 +109,10 @@ void StructLib::createControls()
 
     itemID = ID_LISTCTRL_STRUCTLIB_STRUCTURES;
     p_structuresListCtrl = (wxListCtrl *)(FindWindowById(itemID));
+    p_searchCtrl = (wxSearchCtrl *)(FindWindowById(ID_SEARCH_STRUCTLIB));
+    p_searchCtrl->Bind(wxEVT_TEXT, &StructLib::searchTextCB, this);
+    p_searchCtrl->Bind(wxEVT_SEARCHCTRL_CANCEL_BTN,
+                       [this](wxCommandEvent&) { p_searchCtrl->SetValue(""); });
     p_structuresListCtrl->SetImageList(p_listItemImages, wxIMAGE_LIST_SMALL);
 //    connectToolKitFW(this);
 
@@ -277,6 +286,7 @@ void StructLib::connectResource(const EcceURL& url, const ResourceTypeConstants 
                 Resource *rsrcChld = (*vctRsrcs)[i];
                 p_bookmarksChoice->Append(rsrcChld->getName(), rsrcChld);
             }
+            p_libraryCount = n;
         }
         else if (rsrcType == USER)
         {
@@ -488,6 +498,7 @@ bool StructLib::openFolder(const std::string& path, const std::string& select)
     int idx = p_bookmarksChoice->FindString(library);
     if (idx == wxNOT_FOUND) return false;
     p_bookmarksChoice->SetSelection(idx);
+    clearSearch();
     Resource *base = (Resource *)(p_bookmarksChoice->GetClientData(idx));
     p_urlSelectionBase = base->getURL();
     p_urlSelectionFolder = p_urlSelectionBase;
@@ -537,8 +548,11 @@ void StructLib::bookmarksChoiceSelectedCB(wxCommandEvent& event)
     Resource *rsrc = (Resource *)(p_bookmarksChoice->GetClientData(slctnIdx));
     EcceURL url = rsrc->getURL();
 
-    if (url != p_urlSelectionBase)
+    //  During a search the list shows other libraries: refill it even for the
+    //  one already chosen.
+    if (url != p_urlSelectionBase || !p_searchCtrl->GetValue().empty())
     {
+        clearSearch();
         p_urlSelectionBase = url;
         p_urlSelectionFolder = url;
         p_upOneLevelButton->Enable(false);
@@ -624,12 +638,194 @@ void StructLib::refreshStructures()
             }
         }
 
-        p_librarySelection = NULL;
-        p_nullSelectionStaticText->Show(true);
-        p_viewer->Show(false);
-        Layout();
+        clearSelection();
     }
 }
+
+
+//  Lower case, with '_' as a space, so that "acetic acid" finds Acetic_Acid.
+static string searchKey(string text)
+{
+    for (char& c : text)
+        c = c == '_' ? ' ' : (char)tolower((unsigned char)c);
+    return text;
+}
+
+
+//  Hill formula (C, H, then alphabetical) of an MVM document; nubs are no
+//  atoms and the "+"/"-" some files append to a symbol are dropped.
+static string mvmFormula(istream& is)
+{
+    std::map<string, int> count;
+    string line;
+    long atoms = 0;
+    bool inAtoms = false;
+    while (std::getline(is, line))
+    {
+        if (!inAtoms)
+        {
+            if (line.compare(0, 10, "num_atoms:") == 0)
+                atoms = atol(line.c_str() + 10);
+            inAtoms = line.compare(0, 10, "atom_list:") == 0;
+            continue;
+        }
+        if (atoms-- <= 0) break;
+        string symbol;
+        for (char c : line)
+        {
+            if (isalpha((unsigned char)c))
+                symbol += (char)(symbol.empty() ? toupper((unsigned char)c)
+                                                : tolower((unsigned char)c));
+            else if (!symbol.empty() || !isspace((unsigned char)c))
+                break;
+        }
+        if (!symbol.empty() && symbol != "Nub") count[symbol]++;
+    }
+    string formula;
+    auto add = [&](const string& symbol) {
+        auto it = count.find(symbol);
+        if (it == count.end()) return;
+        formula += symbol;
+        if (it->second > 1) formula += std::to_string(it->second);
+        count.erase(it);
+    };
+    if (count.count("C"))
+    {
+        add("C");
+        add("H");
+    }
+    while (!count.empty())
+        add(string(count.begin()->first));
+    return formula;
+}
+
+
+void StructLib::indexFolder(Resource *folder, const std::string& path)
+{
+    vector<Resource *> *children = folder->getChildren();
+    if (children == NULL) return;
+    for (Resource *child : *children)
+    {
+        string name = child->getName();
+        if (child->getResourceType() == ResourceDescriptor::RT_COLLECTION)
+        {
+            indexFolder(child, path + "/" + name);
+            continue;
+        }
+        string ftype = StringConverter::getFileNameExt(name);
+        STLUtil::toUpper(ftype);
+        if (ftype != "MVM" && ftype != "PDB" && ftype != "XYZ") continue;
+        SearchEntry entry = { child, StringConverter::getFileNameBase(name), "", path };
+        if (ftype == "MVM")
+        {
+            std::unique_ptr<istream> is(child->getDocument());
+            if (is) entry.formula = mvmFormula(*is);
+        }
+        p_searchIndex.push_back(entry);
+    }
+}
+
+
+void StructLib::searchTextCB(wxCommandEvent&)
+{
+    string text = (const char *)p_searchCtrl->GetValue().utf8_str();
+    if (text.find_first_not_of(" ") == string::npos)
+    {
+        p_upOneLevelButton->Enable(p_urlSelectionFolder != p_urlSelectionBase);
+        refreshStructures();
+    }
+    else
+        showSearch(text);
+}
+
+
+//  Empties the field without an event: the caller fills the list itself.
+void StructLib::clearSearch()
+{
+    p_searchCtrl->ChangeValue("");
+}
+
+
+//  Lists the structures of all libraries that match every word of `text`: part
+//  of the name or folder, or the start of the formula.  Exact names and
+//  formulas come first, as C6H6 would otherwise be lost among C6H6O.
+void StructLib::showSearch(const std::string& text)
+{
+    if (p_searchIndex.empty())
+    {
+        wxBusyCursor busy;
+        //  The home and root folders that follow in the drop-down are no
+        //  libraries and may be huge.
+        for (unsigned int i = 0; i < p_libraryCount; i++)
+        {
+            Resource *library = (Resource *)p_bookmarksChoice->GetClientData(i);
+            indexFolder(library, library->getName());
+        }
+    }
+
+    vector<string> words;
+    std::istringstream is(searchKey(text));
+    for (string word; is >> word; )
+        words.push_back(word);
+    string whole;
+    for (const string& word : words)
+        whole += (whole.empty() ? "" : " ") + word;
+
+    vector<const SearchEntry *> exact, rest;
+    for (const SearchEntry& entry : p_searchIndex)
+    {
+        string name = searchKey(entry.name);
+        string formula = searchKey(entry.formula);
+        string folder = searchKey(entry.folder);
+        bool match = true;
+        for (const string& word : words)
+            match = match && (name.find(word) != string::npos ||
+                              folder.find(word) != string::npos ||
+                              formula.compare(0, word.size(), word) == 0);
+        if (match)
+            (name == whole || formula == whole ? exact : rest).push_back(&entry);
+    }
+    exact.insert(exact.end(), rest.begin(), rest.end());
+
+    p_upOneLevelButton->Enable(false);
+    p_structuresListCtrl->DeleteAllItems();
+    long row = 0;
+    for (const SearchEntry *entry : exact)
+    {
+        string label = entry->name;
+        if (!entry->formula.empty()) label += "  " + entry->formula;
+        //  The last folder tells Alanine of the N terminus from the others.
+        label += "  (" + entry->folder.substr(entry->folder.rfind('/') + 1) + ")";
+        wxListItem item;
+        item.SetId(row++);
+        item.SetImage(1);
+        item.SetText(label);
+        item.SetData(entry->resource);
+        p_structuresListCtrl->InsertItem(item);
+    }
+    clearSelection();
+}
+
+
+std::vector<std::string> StructLib::search(const std::string& text)
+{
+    p_searchCtrl->SetValue(text);
+    vector<string> rows;
+    for (int i = 0; i < p_structuresListCtrl->GetItemCount(); i++)
+        rows.push_back((const char *)p_structuresListCtrl->GetItemText(i).utf8_str());
+    return rows;
+}
+
+
+//  The list was refilled: nothing is selected and nothing is previewed.
+void StructLib::clearSelection()
+{
+    p_librarySelection = NULL;
+    p_nullSelectionStaticText->Show(true);
+    p_viewer->Show(false);
+    Layout();
+}
+
 
 
 // Description
