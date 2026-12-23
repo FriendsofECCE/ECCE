@@ -30,8 +30,8 @@ public:
 
   /// Redisplay for the current structure and selection.
   void refresh();
-  /// Refresh and say what an edit of the structure did to the constraints.
-  void structureChanged(const std::string& news);
+  /// What the next refresh() shows above the pick text.
+  void setMessage(const std::string& text) { p_statusText = text; }
   void clearMessage() { p_statusText.clear(); }
 
   /// Test hook (ECCE_BUILDER_SCRIPT): a button, without a click.

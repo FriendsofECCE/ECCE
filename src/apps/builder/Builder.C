@@ -3612,6 +3612,8 @@ void Builder::eventMCB(const Event& event)
      updateSave();
      updateForAnyEdit();
      constraintsFollowStructure();
+     if (p_constraintsPanel && p_constraintsPanel->IsShown())
+       p_constraintsPanel->refresh();
    }
    else if (name == "LatticeChange") {
      // Creating or editing a cell publishes only this event; without it
@@ -5632,7 +5634,7 @@ GeomConstraintModel *Builder::constraintModel(bool create)
   map<string, GeomConstraintModel*>::iterator it = p_constraintModels.find(url);
   SGFragment *frag = getSG()->getFragment();
   if (it != p_constraintModels.end()) {
-    if (frag && &it->second->getFragment() != frag) adoptConstraints(url, *it->second);
+    if (frag && !it->second->follows(*frag)) constraintsFollowStructure();
     return it->second;
   }
   if (!create || !frag) return 0;
@@ -5776,7 +5778,9 @@ string Builder::adoptConstraints(const string& url, GeomConstraintModel& model)
 /**
  * After every edit of the atoms, whether or not the panel is open: a
  * constraint on a deleted atom has to go now, since a new atom can get the
- * freed address and would take the constraint over.
+ * freed address and would take the constraint over.  The only place that
+ * takes constraints away for the structure: elsewhere it would happen without
+ * a message, and nothing would be left here to report.
  */
 void Builder::constraintsFollowStructure()
 {
@@ -5784,9 +5788,11 @@ void Builder::constraintsFollowStructure()
   const string url = p_calculation->getURL().toString();
   map<string, GeomConstraintModel*>::iterator it = p_constraintModels.find(url);
   if (it == p_constraintModels.end()) return;
+  SGFragment *frag = getSG()->getFragment();
+  if (!frag) return;
   GeomConstraintModel& model = *it->second;
   string news;
-  if (&model.getFragment() != getSG()->getFragment()) {
+  if (!model.follows(*frag)) {
     news = adoptConstraints(url, model);
   } else if (model.size() > 0 || !p_constraintHistory[url].empty()) {
     const int gone = model.cleanUnmatchedAtoms();
@@ -5798,9 +5804,10 @@ void Builder::constraintsFollowStructure()
     }
     rememberConstraints(url, model);
   }
+  if (news.empty()) return;
   if (p_constraintsPanel && p_constraintsPanel->IsShown())
-    p_constraintsPanel->structureChanged(news);
-  else if (!news.empty())
+    p_constraintsPanel->setMessage(news);   // its refresh() calls this function
+  else
     showMessage(news, false);
 }
 
@@ -6314,7 +6321,7 @@ void Builder::saveConstraints()
   GeomConstraintModel *model = constraintModel(false);
   if (!task || !model) return;
   const string url = p_calculation->getURL().toString();
-  model->cleanUnmatchedAtoms();
+  constraintsFollowStructure();
   if (model->size() > 0 || p_constraintsDirty[url]) {
     task->setGeomConstraintModel(model);
     p_constraintsDirty[url] = false;

@@ -365,6 +365,8 @@ class Builder: public BuilderGUI,
       // and saved with the calculation when the structure is saved.
       void showConstraints();
       GeomConstraintModel *constraintModel(bool create);
+      /// Bring the constraints in line with the atoms; says what changed.
+      void constraintsFollowStructure();
       std::vector<int> constraintSelection();
       void constraintsEdited();
       /// The constraints panel's Save: saves the structure.
@@ -982,7 +984,6 @@ class Builder: public BuilderGUI,
       static vector<ConstraintRecord> constraintRecords(const GeomConstraintModel& model);
       void rememberConstraints(const string& url, const GeomConstraintModel& model);
       string adoptConstraints(const string& url, GeomConstraintModel& model);
-      void constraintsFollowStructure();
       IPropCalculation *p_calculation;
       map<string, CommandManager*> p_commandManagers;
       // Executed commands no undo stack took; callers may still read them
