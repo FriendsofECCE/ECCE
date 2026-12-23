@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xTB and CREST as packs (#475): the zip (ECCE_PACK_ZIP, else built here) holds exactly
+"""xTB, CREST and MLP as packs (#475): the zip (ECCE_PACK_ZIP, else built here) holds exactly
 expected/<pack>.files; the ResourceType is the pack's alone; the stand-ins keep
 the read side; installed, the pack's scripts give the goldens' bytes, and so
 does gensub; removed, no pack provides the code.  xtb_parse.py, which most
@@ -27,6 +27,7 @@ import build_pack                                    # noqa: E402
 PACKS = {
     'CREST': ('crest_es', (('crest_mlp_bytes_test.py', 'the scripts and the importer'),
                            ('crest_hostguest_test.py', 'the host and guest scripts'))),
+    'MLP': ('mlp_es', (('crest_mlp_bytes_test.py', 'the scripts and the importer'),)),
     'xTB': ('xtb_es', (('xtb_bytes_test.py', 'the parse scripts and the importer'),
                        ('xtb_import_test.py', 'the import of a run with its companion files'),
                        ('xtb_trace_ps_test.py', 'the orbitals'))),
@@ -55,7 +56,7 @@ def main():
 
     parents = sorted(p.get('name') for p in block.iter('ContainedByResource'))
     check(block.get('name') == rtype and block.get('applicationType') == pack and
-          block.findtext('MenuItem') == 'New %s Calculation...' % pack,
+          block.findtext('MenuItem') == 'New %s Calculation...' % block.find('CodeEntry').get('label', pack),
           'the fragment is the code\'s ResourceType, offered in New')
     check(block.find('ListPlace') is not None and block.find('CodeEntry') is not None,
           'it says its place in the lists and its texts')
