@@ -664,15 +664,18 @@ vector<TRunType> *JCode::runTypes(const TTheory* theory) const
   return result;
 }
 
-// ECCE_NATIVE_DIALOGS=1 runs the C++ ecce-dialog on a Details dialog's .dlg
-// description when there is one (pilot); the Python dialog stays the default
-// and the fallback for every dialog that has no .dlg yet.
+// A Details dialog runs as the C++ ecce-dialog when it has a .dlg description
+// next to its .py; ECCE_PYTHON_DIALOGS=1 (or the older ECCE_NATIVE_DIALOGS=0)
+// brings the Python dialog back, which also stays for every dialog without a .dlg.
 static string nativeDialogCommand(const string& pyfile, const string& pythonCmd)
 {
   // A dialog named x.dlg in the .edml has no Python form to fall back to.
   const bool only = pyfile.size() > 4 && pyfile.compare(pyfile.size() - 4, 4, ".dlg") == 0;
-  const char *on = only ? "1" : getenv("ECCE_NATIVE_DIALOGS");
-  if (!on || !*on || string(on) == "0" || pyfile.size() < 3) return pythonCmd;
+  const char *py = getenv("ECCE_PYTHON_DIALOGS");
+  const char *oldNative = getenv("ECCE_NATIVE_DIALOGS");
+  const bool wantPython = (py && *py && string(py) != "0") ||
+                          (oldNative && string(oldNative) == "0");
+  if ((wantPython && !only) || pyfile.size() < 3) return pythonCmd;
   string dlg = only ? pyfile : pyfile.substr(0, pyfile.size() - 3) + ".dlg";
   string exe = string(Ecce::ecceHome()) + "/bin/ecce-dialog";
 #ifdef _WIN32

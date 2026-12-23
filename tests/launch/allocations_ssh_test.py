@@ -97,7 +97,7 @@ def main():
         olog = os.path.join(s.state, "organizer.log")
         # /bin/false: a password prompt would be an error; both logins use keys.
         genv = s.env({"DISPLAY": display.name, "PATH": wrappers + os.pathsep + s.env()["PATH"],
-                      "ECCE_NATIVE_DIALOGS": "explicit", "ECCE_SSH_CONTROL_DIR": control,
+                      "ECCE_PYTHON_DIALOGS": "explicit", "ECCE_SSH_CONTROL_DIR": control,
                       "ECCE_ASKPASS": "/bin/false", "ECCE_TEST_ORGANIZER": cmds})
         org = subprocess.Popen([os.path.join(wrappers, "ecce-organizer")], env=genv,
                                cwd=os.path.join(s.home, "bin"), stdout=open(olog, "w"),

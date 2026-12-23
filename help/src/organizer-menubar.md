@@ -478,20 +478,16 @@ wins, and the tab says so.
 
 MOPAC's **Theory Details...** and **Runtype Details...** also have native
 C++ versions, shown in the Set-up tab's detail area in **Normal** layout.
-For separate Details windows, start ECCE with `ECCE_NATIVE_DIALOGS=1`
-to use the native versions.
 They offer the same settings and defaults as the Python versions, including
 COSMO solvent and custom dielectric constant, SCF and thread settings,
 geometry steps and gradient norm (kcal/mol/Å), and thermochemistry.
-Energy and Gradient have no run type settings. For separate Details windows,
-set `ECCE_NATIVE_DIALOGS=0` to use the Python versions.
+Energy and Gradient have no run type settings. To use the Python versions instead, set
+`ECCE_PYTHON_DIALOGS=1`.
 
 #### CREST and MLP (MACE) native Runtype Details
 
 CREST and MLP (MACE) **Runtype Details...** have native C++ versions in
-the Set-up tab's detail area in **Normal** layout. For separate Details
-windows, `ECCE_NATIVE_DIALOGS=1` selects these versions and
-`ECCE_NATIVE_DIALOGS=0` selects the Python versions. Both keep the Python
+the Set-up tab's detail area in **Normal** layout. `ECCE_PYTHON_DIALOGS=1` selects the Python versions instead. Both keep the Python
 settings, defaults and units: CREST's conformer search, solvation shell,
 protonation sites and tautomers; MLP's geometry optimization, vibrations
 and molecular dynamics. MLP Energy has no run type settings.

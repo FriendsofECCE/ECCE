@@ -136,7 +136,7 @@ def main():
         display = xdisplay.Display().__enter__()
         genv = s.env({"DISPLAY": display.name,
                       "PATH": wrappers + os.pathsep + s.env()["PATH"],
-                      "ECCE_NATIVE_DIALOGS": "explicit",
+                      "ECCE_PYTHON_DIALOGS": "explicit",
                       "ECCE_TEST_ALLOW_HTTP_SERVER": "1",
                       "ECCE_TEST_AUTH_ANSWER": "login:%s:%s" % (user, password)})
         cmds = os.path.join(s.state, "organizer-commands")

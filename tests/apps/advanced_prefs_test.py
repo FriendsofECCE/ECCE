@@ -4,7 +4,7 @@
 The ECCE_TEST_ORGANIZER hook ticks switches in the real Preferences window
 (as a click does) and asks what a program started at that moment sees.  A
 switch ticked in the window must show up there, an unticked one must go, and
-a variable set outside ECCE (here ECCE_NATIVE_DIALOGS) must win.
+a variable set outside ECCE (here ECCE_PYTHON_DIALOGS) must win.
 
 Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
@@ -29,8 +29,8 @@ STEPS = [
     ("prefs childenv ECCE_DEBUG_GL_VISUAL", "ECCE_DEBUG_GL_VISUAL=1"),
     ("prefs advanced Advanced.PerPixelOff off", "ok"),
     ("prefs childenv ECCE_GL_PERPIXEL", "ECCE_GL_PERPIXEL=UNSET"),
-    ("prefs advanced Advanced.NativeDialogs on", "ok"),
-    ("prefs childenv ECCE_NATIVE_DIALOGS", "ECCE_NATIVE_DIALOGS=explicit"),
+    ("prefs advanced Advanced.PythonDialogs on", "ok"),
+    ("prefs childenv ECCE_PYTHON_DIALOGS", "ECCE_PYTHON_DIALOGS=explicit"),
     ("prefs advanced Advanced.MoSymLog on", "ok"),
     ("prefs childenv ECCE_DEBUG_MOSYM_LOG", None),   # path under ~/.ECCE
 ]
@@ -46,7 +46,7 @@ def run(display):
         result = apps.run(display, "organizer", windowTimeout=60, settle=25,
                           env={"ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_LOCAL_DATA": data,
-                               "ECCE_NATIVE_DIALOGS": "explicit"})
+                               "ECCE_PYTHON_DIALOGS": "explicit"})
         log = result.log or ""
         # The hook answers in order; a command may appear twice.
         answers = [l.split("ECCE_TEST_ORGANIZER: ", 1)[1]

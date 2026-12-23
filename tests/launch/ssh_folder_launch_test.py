@@ -161,7 +161,7 @@ def main():
         display = xdisplay.Display().__enter__()
         genv = s.env({"DISPLAY": display.name,
                       "PATH": wrappers + os.pathsep + s.env()["PATH"],
-                      "ECCE_NATIVE_DIALOGS": "explicit",
+                      "ECCE_PYTHON_DIALOGS": "explicit",
                       "ECCE_SSH_CONTROL_DIR": control,
                       "ECCE_ASKPASS": "/bin/false",
                       "ECCE_SSH_TIMING": "1",
