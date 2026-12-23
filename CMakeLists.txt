@@ -2785,6 +2785,10 @@ if(GTK3_FOUND)
   target_link_libraries(summary_wrap_shot PRIVATE eccewxgui eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES})
 endif()
 add_test(NAME elementlayout COMMAND elementlayout_test)
+# The element data file behind the Periodic Table's data area (#988).
+add_executable(elementdata_test tests/builder/elementdata_test.C)
+target_link_libraries(elementdata_test PRIVATE eccetdat ecceutil)
+add_test(NAME elementdata COMMAND elementdata_test ${CMAKE_SOURCE_DIR}/data/client/config/ElementData)
 # The Density Map's picture of a calculation folder without the Builder (#215).
 add_executable(densitymap_shot tests/builder/densitymap_shot.C src/apps/builder/DensityMapDraw.C)
 target_include_directories(densitymap_shot PRIVATE src/apps/builder ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
