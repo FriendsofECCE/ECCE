@@ -14,8 +14,8 @@ lattice_vectors:
 num_atoms:	2
 atom_info:	symbol cart
 atom_list:
- Si 0.02675444 -0.00000000 -0.00000000
- Si 1.39324556 1.36650000 1.36650000
+ Si 0.02675445 0.00000000 0.00000000
+ Si 1.39324555 1.36650000 1.36650000
 
 === .param
 title:	si-relax
