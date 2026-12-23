@@ -8218,6 +8218,11 @@ add_executable(box_shape_test tests/boxshape/box_shape_test.C)
 target_link_libraries(box_shape_test PRIVATE eccetdat ecceutil)
 add_test(NAME box_shape COMMAND box_shape_test ${CMAKE_SOURCE_DIR}/tests/boxshape/fixtures)
 
+# tests/dotcloud (#786): dots of an orbital cloud against 1s and 2p integrals.
+add_executable(dot_cloud_test tests/dotcloud/dot_cloud_test.C)
+target_link_libraries(dot_cloud_test PRIVATE eccetdat ecceutil)
+add_test(NAME dot_cloud COMMAND dot_cloud_test)
+
 # ecce-results: the converters' command line.  `write` reads a stored
 # calculation, so it links the data-store libraries like the other CLIs.
 if(ECCE_HAVE_RESULTSH5)
