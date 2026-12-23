@@ -2338,6 +2338,11 @@ void Builder::runBuilderScript(const std::string& file)
             outcome = "not started: " + std::string(gp->status().ToUTF8());
           st->busy = [gp]() { return gp->busy(); };
           st->waitUntil = wxGetLocalTimeMillis() + 600000;
+        } else if (w[1] == "add") {
+          //  gmxa add: like run, and the g(r) curves already drawn stay
+          if (!gp->run(true)) outcome = "not started: " + std::string(gp->status().ToUTF8());
+          st->busy = [gp]() { return gp->busy(); };
+          st->waitUntil = wxGetLocalTimeMillis() + 600000;
         } else if (w[1] == "state") {
           std::string res = std::string(gp->resultsText().ToUTF8());
           for (char& c : res) if (c == '\n') c = '|';

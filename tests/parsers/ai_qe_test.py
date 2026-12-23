@@ -99,6 +99,12 @@ def bands_checks(script, cases):
 
     rc, deck, err = run('ES.Runtype.PW.Bands: 0\n')
     expect('off', rc == 0 and 'ecce-bands' not in deck and "'bands'" not in deck, 'a band run without the box')
+    # What the Calculation Editor shows of the pseudopotentials (#395).
+    atoms = deck.split('ATOMIC_POSITIONS')[1].count('\n  Si')
+    expect('valence', atoms > 0 and 'ai.qe fact: Valence electrons in this run: %d (Si 4 per atom, from the pseudopotentials)\n' % (4 * atoms) in err,
+           '%d atoms: %s' % (atoms, err[:200]))
+    rc, deck, err = run('ES.Runtype.PW.Bands: 0\nCharge: 1\n')
+    expect('valence of an ion', 'this run: %d (Si 4 per atom, from the pseudopotentials; charge +1)' % (4 * atoms - 1) in err, err[:200])
     rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.BandSteps: 10\n')
     expect('default path', rc == 0, 'rc %d %s' % (rc, err[:200]))
     expect('default path', deck.count("calculation = 'bands'") == 1 and 'K_POINTS crystal_b' in deck, 'no bands input')

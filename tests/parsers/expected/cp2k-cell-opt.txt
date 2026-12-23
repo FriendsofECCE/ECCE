@@ -1,50 +1,485 @@
 # ECCE parser regression golden file -- regenerate with run_tests.py --update
 case:    cp2k-cell-opt
 desc:    cp2k.desc
-fixture: cp2k/cell_opt_synthetic.cp2kout (33 lines)
+fixture: cp2k/si8_cellopt.cp2kout (1453 lines)
 args:    '.' 'Geometry' 'QS' 'GPW' '0'
 
 [VERSION]  Script=cp2k.version  Freq=first  Skip=0  Lines=1
   Begin=CP2K\| version string
   begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=1 fed=1 rc=0 first-fed=' CP2K| version string:                     CP2K version 2025.1'
+  block 1: begin-line=27 fed=1 rc=0 first-fed=' CP2K| version string:                                       CP2K version 2025.1'
     key: VERSION
       size: 1
       values: CP2K 2025.1
 
 [TE]  Script=cp2k.energy  Freq=all  Skip=0  Lines=1
   Begin=ENERGY\| Total FORCE_EVAL
-  begins=3 delivered=3 buffered_away=0
-  block 1: begin-line=12 fed=1 rc=0 first-fed=' ENERGY| Total FORCE_EVAL ( QS ) energy [a.u.]:       -7.204461170469'
-    (script emitted no property)
-  block 2: begin-line=22 fed=1 rc=0 first-fed=' ENERGY| Total FORCE_EVAL ( QS ) energy [a.u.]:       -7.214461170469'
-    (script emitted no property)
-  block 3: begin-line=32 fed=1 rc=0 first-fed=' ENERGY| Total FORCE_EVAL ( QS ) energy [a.u.]:       -7.224461170469'
-    (script emitted no property)
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=565 fed=1 rc=0 first-fed=' ENERGY| Total FORCE_EVAL ( QS ) energy [hartree]            -31.111402206949919'
+    key: TE
+      size: 1
+      values: -31.111402206949919
+      units: Hartree
+  block 2: begin-line=750 fed=1 rc=0 first-fed=' ENERGY| Total FORCE_EVAL ( QS ) energy [hartree]            -31.118970812289675'
+    key: TE
+      size: 1
+      values: -31.118970812289675
+      units: Hartree
+  block 3: begin-line=962 fed=1 rc=0 first-fed=' ENERGY| Total FORCE_EVAL ( QS ) energy [hartree]            -31.144356474717547'
+    key: TE
+      size: 1
+      values: -31.144356474717547
+      units: Hartree
+  block 4: begin-line=1173 fed=1 rc=0 first-fed=' ENERGY| Total FORCE_EVAL ( QS ) energy [hartree]            -31.144968562433775'
+    key: TE
+      size: 1
+      values: -31.144968562433775
+      units: Hartree
+
+[EWVEC][DELTAE]  Script=cp2k.ewvec  Freq=all  Skip=0  Lines=1
+  Begin=^\s+\d+\s+(?:OT\s+\w+|\S+/\S+)\s+\S+\s+\S+\s+\S+\s+-?\d+\.\d+\s+-?\d+\.\d+E[-+]\d+\s*$
+  begins=37 delivered=37 buffered_away=0
+  block 1: begin-line=473 fed=1 rc=0 first-fed='     1 OT CG       0.15E+00    0.1     0.05309493       -29.9497244950 -2.99E+01'
+    key: EWVEC
+      size: 1
+      values: -29.9497244950
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -2.99E+01
+      units: Hartree
+  block 2: begin-line=475 fed=1 rc=0 first-fed='     3 OT CG       0.58E+00    0.1     0.03898714       -30.3383191404 -3.89E-01'
+    key: EWVEC
+      size: 1
+      values: -30.3383191404
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.89E-01
+      units: Hartree
+  block 3: begin-line=477 fed=1 rc=0 first-fed='     5 OT CG       0.55E+00    0.1     0.02515941       -30.5305006324 -1.92E-01'
+    key: EWVEC
+      size: 1
+      values: -30.5305006324
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.92E-01
+      units: Hartree
+  block 4: begin-line=479 fed=1 rc=0 first-fed='     7 OT CG       0.66E+00    0.1     0.02195404       -30.6375517240 -1.07E-01'
+    key: EWVEC
+      size: 1
+      values: -30.6375517240
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.07E-01
+      units: Hartree
+  block 5: begin-line=481 fed=1 rc=0 first-fed='     9 OT CG       0.12E+01    0.1     0.02857314       -30.7625343827 -1.25E-01'
+    key: EWVEC
+      size: 1
+      values: -30.7625343827
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.25E-01
+      units: Hartree
+  block 6: begin-line=483 fed=1 rc=0 first-fed='    11 OT CG       0.41E+00    0.1     0.02740575       -30.8215662762 -5.90E-02'
+    key: EWVEC
+      size: 1
+      values: -30.8215662762
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -5.90E-02
+      units: Hartree
+  block 7: begin-line=485 fed=1 rc=0 first-fed='    13 OT CG       0.84E+00    0.1     0.02164554       -30.9777914092 -1.56E-01'
+    key: EWVEC
+      size: 1
+      values: -30.9777914092
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.56E-01
+      units: Hartree
+  block 8: begin-line=487 fed=1 rc=0 first-fed='    15 OT CG       0.69E+00    0.1     0.01367206       -31.0574163648 -7.96E-02'
+    key: EWVEC
+      size: 1
+      values: -31.0574163648
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -7.96E-02
+      units: Hartree
+  block 9: begin-line=489 fed=1 rc=0 first-fed='    17 OT CG       0.75E+00    0.1     0.00670801       -31.0930148494 -3.56E-02'
+    key: EWVEC
+      size: 1
+      values: -31.0930148494
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.56E-02
+      units: Hartree
+  block 10: begin-line=491 fed=1 rc=0 first-fed='    19 OT CG       0.83E+00    0.1     0.00458698       -31.1024832304 -9.47E-03'
+    key: EWVEC
+      size: 1
+      values: -31.1024832304
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -9.47E-03
+      units: Hartree
+  block 11: begin-line=493 fed=1 rc=0 first-fed='    21 OT CG       0.84E+00    0.1     0.00319007       -31.1070391617 -4.56E-03'
+    key: EWVEC
+      size: 1
+      values: -31.1070391617
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -4.56E-03
+      units: Hartree
+  block 12: begin-line=495 fed=1 rc=0 first-fed='    23 OT CG       0.10E+01    0.1     0.00221007       -31.1097370840 -2.70E-03'
+    key: EWVEC
+      size: 1
+      values: -31.1097370840
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -2.70E-03
+      units: Hartree
+  block 13: begin-line=497 fed=1 rc=0 first-fed='    25 OT CG       0.85E+00    0.1     0.00125389       -31.1107961836 -1.06E-03'
+    key: EWVEC
+      size: 1
+      values: -31.1107961836
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.06E-03
+      units: Hartree
+  block 14: begin-line=499 fed=1 rc=0 first-fed='    27 OT CG       0.80E+00    0.1     0.00078548       -31.1111178511 -3.22E-04'
+    key: EWVEC
+      size: 1
+      values: -31.1111178511
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.22E-04
+      units: Hartree
+  block 15: begin-line=501 fed=1 rc=0 first-fed='    29 OT CG       0.88E+00    0.1     0.00054835       -31.1112565590 -1.39E-04'
+    key: EWVEC
+      size: 1
+      values: -31.1112565590
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.39E-04
+      units: Hartree
+  block 16: begin-line=503 fed=1 rc=0 first-fed='    31 OT CG       0.92E+00    0.1     0.00035342       -31.1113272594 -7.07E-05'
+    key: EWVEC
+      size: 1
+      values: -31.1113272594
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -7.07E-05
+      units: Hartree
+  block 17: begin-line=505 fed=1 rc=0 first-fed='    33 OT CG       0.10E+01    0.1     0.00027392       -31.1113598224 -3.26E-05'
+    key: EWVEC
+      size: 1
+      values: -31.1113598224
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.26E-05
+      units: Hartree
+  block 18: begin-line=507 fed=1 rc=0 first-fed='    35 OT CG       0.10E+01    0.1     0.00021085       -31.1113795352 -1.97E-05'
+    key: EWVEC
+      size: 1
+      values: -31.1113795352
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.97E-05
+      units: Hartree
+  block 19: begin-line=509 fed=1 rc=0 first-fed='    37 OT CG       0.11E+01    0.1     0.00016969       -31.1113918784 -1.23E-05'
+    key: EWVEC
+      size: 1
+      values: -31.1113918784
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.23E-05
+      units: Hartree
+  block 20: begin-line=511 fed=1 rc=0 first-fed='    39 OT CG       0.83E+00    0.1     0.00012234       -31.1113980322 -6.15E-06'
+    key: EWVEC
+      size: 1
+      values: -31.1113980322
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -6.15E-06
+      units: Hartree
+  block 21: begin-line=690 fed=1 rc=0 first-fed='     1 OT CG       0.15E+00    0.1     0.00050541       -31.1189068501 -3.11E+01'
+    key: EWVEC
+      size: 1
+      values: -31.1189068501
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.11E+01
+      units: Hartree
+  block 22: begin-line=692 fed=1 rc=0 first-fed='     3 OT CG       0.60E+00    0.3     0.00020434       -31.1189528736 -4.60E-05'
+    key: EWVEC
+      size: 1
+      values: -31.1189528736
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -4.60E-05
+      units: Hartree
+  block 23: begin-line=694 fed=1 rc=0 first-fed='     5 OT CG       0.13E+01    0.2     0.00018379       -31.1189663562 -1.35E-05'
+    key: EWVEC
+      size: 1
+      values: -31.1189663562
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.35E-05
+      units: Hartree
+  block 24: begin-line=696 fed=1 rc=0 first-fed='     7 OT CG       0.46E+00    0.1     0.00004601       -31.1189703638 -4.01E-06'
+    key: EWVEC
+      size: 1
+      values: -31.1189703638
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -4.01E-06
+      units: Hartree
+  block 25: begin-line=698 fed=1 rc=0 first-fed='     9 OT CG       0.68E+00    0.2     0.00001916       -31.1189707345 -3.71E-07'
+    key: EWVEC
+      size: 1
+      values: -31.1189707345
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.71E-07
+      units: Hartree
+  block 26: begin-line=700 fed=1 rc=0 first-fed='    11 OT CG       0.69E+00    0.1     0.00000835       -31.1189707995 -6.49E-08'
+    key: EWVEC
+      size: 1
+      values: -31.1189707995
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -6.49E-08
+      units: Hartree
+  block 27: begin-line=902 fed=1 rc=0 first-fed='     1 OT CG       0.15E+00    0.1     0.00210338       -31.1436831215 -3.11E+01'
+    key: EWVEC
+      size: 1
+      values: -31.1436831215
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.11E+01
+      units: Hartree
+  block 28: begin-line=904 fed=1 rc=0 first-fed='     3 OT CG       0.58E+00    0.1     0.00020290       -31.1443384768 -6.55E-04'
+    key: EWVEC
+      size: 1
+      values: -31.1443384768
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -6.55E-04
+      units: Hartree
+  block 29: begin-line=906 fed=1 rc=0 first-fed='     5 OT CG       0.13E+01    0.1     0.00019367       -31.1443516505 -1.32E-05'
+    key: EWVEC
+      size: 1
+      values: -31.1443516505
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.32E-05
+      units: Hartree
+  block 30: begin-line=908 fed=1 rc=0 first-fed='     7 OT CG       0.46E+00    0.1     0.00003969       -31.1443560314 -4.38E-06'
+    key: EWVEC
+      size: 1
+      values: -31.1443560314
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -4.38E-06
+      units: Hartree
+  block 31: begin-line=910 fed=1 rc=0 first-fed='     9 OT CG       0.86E+00    0.1     0.00002229       -31.1443563798 -3.48E-07'
+    key: EWVEC
+      size: 1
+      values: -31.1443563798
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.48E-07
+      units: Hartree
+  block 32: begin-line=912 fed=1 rc=0 first-fed='    11 OT CG       0.61E+00    0.1     0.00000901       -31.1443564567 -7.69E-08'
+    key: EWVEC
+      size: 1
+      values: -31.1443564567
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -7.69E-08
+      units: Hartree
+  block 33: begin-line=1115 fed=1 rc=0 first-fed='     1 OT CG       0.15E+00    0.1     0.00311307       -31.1435470538 -3.11E+01'
+    key: EWVEC
+      size: 1
+      values: -31.1435470538
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.11E+01
+      units: Hartree
+  block 34: begin-line=1117 fed=1 rc=0 first-fed='     3 OT CG       0.57E+00    0.1     0.00010072       -31.1449641718 -1.42E-03'
+    key: EWVEC
+      size: 1
+      values: -31.1449641718
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.42E-03
+      units: Hartree
+  block 35: begin-line=1119 fed=1 rc=0 first-fed='     5 OT CG       0.12E+01    0.1     0.00010020       -31.1449672703 -3.10E-06'
+    key: EWVEC
+      size: 1
+      values: -31.1449672703
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -3.10E-06
+      units: Hartree
+  block 36: begin-line=1121 fed=1 rc=0 first-fed='     7 OT CG       0.48E+00    0.1     0.00001635       -31.1449684920 -1.22E-06'
+    key: EWVEC
+      size: 1
+      values: -31.1449684920
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -1.22E-06
+      units: Hartree
+  block 37: begin-line=1123 fed=1 rc=0 first-fed='     9 OT CG       0.88E+00    0.1     0.00000924       -31.1449685520 -6.01E-08'
+    key: EWVEC
+      size: 1
+      values: -31.1449685520
+      units: Hartree
+    key: DELTAE
+      size: 1
+      values: -6.01E-08
+      units: Hartree
+
+[SCFITERVEC][SCFCONVVEC]  Script=cp2k.scfhist  Freq=all  Skip=0  Lines=-
+  Begin=^\s+(\*\*\* SCF run converged|Leaving inner SCF loop after reaching)
+  End=^\s+Total energy:\s+-?\d
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=514 fed=15 rc=0 first-fed='  Leaving inner SCF loop after reaching    40 steps.'
+    key: SCFITERVEC
+      size: 1
+      values: 40
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 0
+      units: NA
+  block 2: begin-line=702 fed=15 rc=0 first-fed='  *** SCF run converged in    11 steps ***'
+    key: SCFITERVEC
+      size: 1
+      values: 11
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=914 fed=15 rc=0 first-fed='  *** SCF run converged in    11 steps ***'
+    key: SCFITERVEC
+      size: 1
+      values: 11
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=1125 fed=15 rc=0 first-fed='  *** SCF run converged in     9 steps ***'
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
 
 [LATTICEVEC]  Script=cp2k.latvec  Freq=all  Skip=0  Lines=-
   Begin=^\s*CELL\| Vector a \[angstrom\]
   End=^\s*CELL\| Vector c \[angstrom\]
-  begins=3 delivered=3 buffered_away=0
-  block 1: begin-line=5 fed=3 rc=0 first-fed=' CELL| Vector a [angstrom]:       5.430     0.000     0.000   |a| =     5.430000'
+  begins=5 delivered=5 buffered_away=0
+  block 1: begin-line=131 fed=3 rc=0 first-fed=' CELL| Vector a [angstrom]:       5.400     0.000     0.000   |a| =     5.400000'
+    (script emitted no property)
+  block 2: begin-line=397 fed=3 rc=0 first-fed=' CELL| Vector a [angstrom]:       5.400     0.000     0.000   |a| =     5.400000'
+    (script emitted no property)
+  block 3: begin-line=581 fed=3 rc=0 first-fed=' CELL| Vector a [angstrom]:       5.427     0.000     0.000   |a| =     5.427422'
     key: LATTICEVEC
       size: 1 3 3
       rowlabels: 0 1 2
       columnlabels: X Y Z
-      values: 5.430 0.000 0.000 0.000 5.430 0.000 0.000 0.000 5.430
+      values: 5.427 0.000 0.000 0.000 5.427 0.000 0.000 0.000 5.427
       units: Angstrom
-  block 2: begin-line=15 fed=3 rc=0 first-fed=' CELL| Vector a [angstrom]:       5.402     0.000     0.000   |a| =     5.402000'
+  block 4: begin-line=792 fed=3 rc=0 first-fed=' CELL| Vector a [angstrom]:       5.608     0.000     0.000   |a| =     5.607803'
     key: LATTICEVEC
       size: 1 3 3
       rowlabels: 0 1 2
       columnlabels: X Y Z
-      values: 5.402 0.000 0.000 0.000 5.402 0.000 0.000 0.000 5.402
+      values: 5.608 0.000 0.000 0.000 5.608 0.000 0.000 0.000 5.608
       units: Angstrom
-  block 3: begin-line=25 fed=3 rc=0 first-fed=' CELL| Vector a [angstrom]:       5.381     0.000     0.000   |a| =     5.381000'
+  block 5: begin-line=1004 fed=3 rc=0 first-fed=' CELL| Vector a [angstrom]:       5.637     0.000     0.000   |a| =     5.637284'
     key: LATTICEVEC
       size: 1 3 3
       rowlabels: 0 1 2
       columnlabels: X Y Z
-      values: 5.381 0.000 0.000 0.000 5.381 0.000 0.000 0.000 5.381
+      values: 5.637 0.000 0.000 0.000 5.637 0.000 0.000 0.000 5.637
       units: Angstrom
+
+[PRESSVEC]  Script=cp2k.pressure  Freq=all  Skip=0  Lines=1
+  Begin=OPT\| Internal pressure \[bar\]
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=571 fed=1 rc=0 first-fed=' OPT| Internal pressure [bar]                                  146481.9156424499'
+    (script emitted no property)
+  block 2: begin-line=756 fed=1 rc=0 first-fed=' OPT| Internal pressure [bar]                                  125885.7530729072'
+    key: PRESSVEC
+      size: 1
+      values: 125885.7530729072
+      units: Bar
+  block 3: begin-line=968 fed=1 rc=0 first-fed=' OPT| Internal pressure [bar]                                   16652.5110467831'
+    key: PRESSVEC
+      size: 1
+      values: 16652.5110467831
+      units: Bar
+  block 4: begin-line=1179 fed=1 rc=0 first-fed=' OPT| Internal pressure [bar]                                    2617.0049866712'
+    key: PRESSVEC
+      size: 1
+      values: 2617.0049866712
+      units: Bar
+
+[MULLIKEN][SPINMOM]  Script=cp2k.mulliken  Freq=last  Skip=1  Lines=-
+  Begin=Mulliken Population Analysis
+  End=^\s*#\s+Total charge
+  begins=4 delivered=1 buffered_away=3
+  block 1: begin-line=1142 fed=11 rc=0 first-fed=''
+    key: MULLIKEN
+      size: 8
+      values: 0.000068 0.000067 0.000040 0.000031 -0.000041 -0.000045 -0.000084 -0.000035
+      units: e
+
+[ETIME]  Script=cp2k.time  Freq=last  Skip=0  Lines=1
+  Begin=^\s*CP2K\s+1\s+\d+\.\d+\s+\d+\.\d+\s+\d+\.\d+\s+\d+\.\d+\s+\d+\.\d+\s*$
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=1411 fed=1 rc=0 first-fed=' CP2K                                 1  1.0    0.028    0.028    8.742    8.742'
+    key: ETIME
+      size: 1
+      values: 8.742
 

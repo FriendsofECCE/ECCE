@@ -154,6 +154,9 @@ class TaskJob : public Job,
       /** DAV property holding the generator warnings that go with the
           deck in Inputs/ (see CalcEd); cleared with the deck. */
       static string inputWarningsProp();
+      /** The same for what the generator tells of the run: the code's name,
+          then one fact a line. */
+      static string inputFactsProp();
       // Fingerprint of the input file as ECCE last generated it (#622).
       static string inputFingerprintProp();
 

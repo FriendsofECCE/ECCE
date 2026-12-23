@@ -56,7 +56,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
           "ok" or why not. */
       std::string setField(const std::string& name, const std::string& value);
       /** Starts the command; false (status says why) if it cannot. */
-      bool run();
+      bool run(bool add = false);
       bool busy() const { return (bool)p_job; }
       bool exportCsv(const wxString& path);
       /** The curves drawn: one line per curve, "name|x y;x y;...". */
@@ -131,6 +131,11 @@ class GmxAnalysisPanel : public VizPropertyPanel
       std::string p_folder, p_scratch;
       std::string p_lastJson;
       MiniJson p_result;
+      std::vector<MiniJson> p_kept;   // earlier g(r) results of this calculation, kept by Add to plot
+      bool p_adding;
+      wxButton *p_add;
+      wxTextCtrl *p_tstar;
+      wxStaticText *p_tstarLabel;
       bool p_haveResult;
       long p_started;
       wxString p_autoBegin;    // the production start put into "From" by a result

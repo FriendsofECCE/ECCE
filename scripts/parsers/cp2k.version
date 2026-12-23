@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import io
 import re
+import os
 import sys
 
 # Python 3.6 lacks reconfigure(); job output may contain stray bytes.
@@ -20,3 +21,9 @@ if match:
     sys.stdout.buffer.write(b"key: VERSION\nsize:\n1\nvalues:\nCP2K " +
                             match[1] + b"\nEND\n")
     sys.stdout.buffer.flush()
+# A new run starts new series of cells and pressures (cp2k.latvec, cp2k.pressure).
+for name in ("cp2kCell.start", "cp2kPressure.start"):
+    try:
+        os.remove(os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", name))
+    except OSError:
+        pass

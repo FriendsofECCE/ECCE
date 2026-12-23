@@ -758,6 +758,12 @@ string TaskJob::inputWarningsProp()
 }
 
 
+string TaskJob::inputFactsProp()
+{
+  return VDoc::getEcceNamespace() + ":inputfacts";
+}
+
+
 string TaskJob::inputFingerprintProp()
 {
   return VDoc::getEcceNamespace() + ":inputfingerprint";
@@ -912,6 +918,8 @@ bool TaskJob::removeInputFiles()
     // starts as a copy of them.
     if (!getProp(inputWarningsProp()).empty())
       addProp(inputWarningsProp(), "");
+    if (!getProp(inputFactsProp()).empty())
+      addProp(inputFactsProp(), "");
   }
   catch (DavException& davException) {
     p_msgStack->add("UNABLE_TO_COMPLETE_REQUEST",

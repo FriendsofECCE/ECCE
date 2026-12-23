@@ -49,7 +49,7 @@ import subprocess
 import sys
 import tempfile
 
-ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond")
+ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence")
 
 # Standard atomic masses, for atoms whose force field leaves the atomic number out.
 MASSES = [
@@ -455,7 +455,7 @@ def shared(a, gmx, f, atoms, pbc, res):
     What it cannot read is left to gmx, and a note says why."""
     why = "the box is not periodic in x, y and z" if pbc != "xyz" else ""
     if not why:
-        for spec in ((a.ref, a.sel) if a.analysis == "rdf" else (a.group,)):
+        for spec in ((a.ref, a.sel) if a.analysis in ("rdf", "residence") else (a.group,)):
             select(atoms, spec)          # a wrong selection is an error for both
         try:
             getattr(GromacsRun(gmx, f["traj.xtc"], atoms), "do_" + a.analysis)(a, res)
@@ -805,6 +805,14 @@ def hbond_sites(a, atoms, bonds, first, second):
     return lines, nd, na
 
 
+def do_residence(a, calc, gmx, res):
+    f = need(calc, "traj.xtc", "topol.tpr")
+    extra = {}
+    atoms = read_topology(gmx, f["topol.tpr"], extra)
+    if not shared(a, gmx, f, atoms, extra["pbc"], res):
+        raise Failure(res["notes"].pop().split(": ", 1)[-1].rstrip("."))
+
+
 def do_hbond(a, calc, gmx, res):
     f = need(calc, "traj.xtc", "topol.tpr")
     ref = a.ref or a.group
@@ -920,7 +928,7 @@ class EcceMd(object):
     in for Gmx where run_mdanalysis needs a scratch directory."""
 
     title = "an ECCE-MD"
-    analyses = ("rdf", "energy", "density")
+    analyses = ("rdf", "energy", "density", "residence")
     length, time = "nm", "ps"
     mass = 1.66053906660                    # u/nm^3 to kg/m^3
     densities = {"number": "nm⁻³", "mass": "kg m⁻³"}
@@ -1038,6 +1046,70 @@ class EcceMd(object):
             res["notes"].append("r ends at %.3g %s, half the shortest edge of the box."
                                 % (float(said["rmax"][0]), nm))
 
+    def do_residence(self, a, res):
+        if not a.ref or not a.sel:
+            raise Failure("residence needs --ref (the centre, Na+) and --sel (one atom of each "
+                          "solvent molecule, the water O)")
+        atoms = self.atoms()
+        ref, sel = select(atoms, a.ref), select(atoms, a.sel)
+        self.from_production(a, res)
+        res["groups"] = [{"name": n, "selection": s, "atoms": len(i)}
+                         for n, s, i in (("ref", a.ref, ref), ("sel", a.sel, sel))]
+        with open(os.path.join(self.work, "groups.txt"), "w") as h:
+            h.write("atoms %d\n" % len(atoms))
+            for key, idx in (("ref", ref), ("sel", sel)):
+                h.write("%s %s\n" % (key, " ".join(str(i - 1) for i in idx)))
+        nm, cutoff = self.length, a.cutoff
+        if cutoff <= 0:
+            rows = run_mdanalysis(self, ["--rdf", "groups.txt", "--traj", self.trajectory(),
+                                         "--bin", "%g" % a.bin, "--rmax", "%g" % a.rmax]
+                                  + window(a) + self.system)
+            r, g, c = ([float(w[k]) for w in rows if w[0] == "rdf"] for k in (1, 2, 3))
+            low = [m["value"] for m in first_peak_and_minimum(r, g, c)
+                   if m["name"] == "first minimum position"]
+            if not low:
+                raise Failure("g(r) has no first minimum to take the shell from; give --cutoff")
+            cutoff = low[0]
+            res["notes"].append("Cut-off %.3g %s: the first minimum of g(r)." % (cutoff, nm))
+        rows = run_mdanalysis(self, ["--residence", "groups.txt", "--traj", self.trajectory(),
+                                     "--cutoff", "%g" % cutoff, "--tstar", "%g" % a.tstar]
+                              + window(a) + self.system)
+        said = dict((w[0], w[1:]) for w in rows if w[0] != "lag")
+        lag = [(float(w[1]), float(w[2])) for w in rows if w[0] == "lag"]
+        t, tu = self.time, self.time
+        res["x"] = {"name": "time", "unit": t, "values": [p[0] for p in lag]}
+        res["series"] = [{"name": "shell membership C(t)", "unit": "", "values": [p[1] for p in lag]}]
+        dt = float(said["interval"][0])
+        n = said["frames"][0]
+        res["summary"] = []
+        if said["residence"][0] == "value":
+            res["summary"].append({"name": "mean residence time", "value": float(said["residence"][1]),
+                                   "unit": tu})
+            res["summary"].append({"name": "fit range", "value": "%s to %s %s" % tuple(
+                ["%g" % float(v) for v in said["fit"]] + [tu]), "unit": ""})
+            if said["coarse"][0] == "1":
+                res["notes"].append("The frames are %g %s apart, too coarse for this residence time "
+                                    "(under three frames): save frames closer together." % (dt, tu))
+            if said["short"][0] == "1":
+                res["notes"].append("The run is too short for this residence time (it is more than "
+                                    "a third of the run): lengthen the run.")
+        else:
+            res["notes"].append("C(t) falls too fast (or has too few points above 0.135) for a "
+                                "residence time: save frames closer together, or use a larger "
+                                "cut-off.")
+        res["summary"] += [{"name": "cut-off", "value": cutoff, "unit": nm},
+                           {"name": "t* (absence allowed)", "value": a.tstar, "unit": tu},
+                           {"name": "molecules that were in the shell", "value": int(said["molecules"][0]),
+                            "unit": ""},
+                           {"name": "mean number in the shell", "value": float(said["shell"][0]),
+                            "unit": ""}]
+        res["notes"].append("Residence of %s atoms in the shell of %s: C(t) is the share of those "
+                            "in the shell at one time still there a time t later, leaving for "
+                            "no more than t* allowed (Impey, Madden, McDonald 1983); the time "
+                            "is from exp(-t/tau) fitted where C(t) is at least 0.135."
+                            % (a.sel, a.ref))
+        self.frames_note(dict(said, frames=[n] + said["frames"][1:]), res)
+
     def frames_note(self, said, res):
         n, start, end = said["frames"]
         res["notes"].append("%s frames from %s to %s %s." % (n, start, end, self.time))
@@ -1142,6 +1214,8 @@ class Described(EcceMd):
         self.offer, self.folder, self.files, self.described = offer, folder, {}, None
         self.title = "a " + offer["code"]
         self.analyses = offer["analyses"].split()
+        if "rdf" in self.analyses:      # same groups and trajectory as the g(r)
+            self.analyses.append("residence")
         for d in (os.path.join(calc, "Outputs"), os.path.join(calc, "Inputs"), calc):
             names = os.listdir(d) if os.path.isdir(d) else []
             ending = os.path.splitext(offer["input"])[1]
@@ -1360,6 +1434,10 @@ def main(argv=None):
     ap.add_argument("--terms", help="energy: comma-separated term names")
     ap.add_argument("--rmax", type=float, default=0.0,
                     help="rdf: largest r in nm (default: half the box)")
+    ap.add_argument("--cutoff", type=float, default=0,
+                    help="residence: shell radius in nm (default: the first minimum of g(r))")
+    ap.add_argument("--tstar", type=float, default=0,
+                    help="residence: an absence of up to this many ps does not end a stay (default 0)")
     ap.add_argument("--bin", type=float, default=0.002, help="rdf: bin width in nm")
     ap.add_argument("--surf", choices=("mol", "res"),
                     help="rdf: distances from the surface of each molecule/residue of --ref")

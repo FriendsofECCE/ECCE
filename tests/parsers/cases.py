@@ -3081,16 +3081,19 @@ CASES = [
         },
     ),
     dict(
-        #  Synthetic excerpt, not genuine CP2K output: the "CELL|" block as a
-        #  CELL_OPT run prints it after each cell update (three cells, the
-        #  volume shrinking); checked against no real CELL_OPT run.
+        #  A real CP2K 2025.1 CELL_OPT (silicon, 8 atoms, 3 steps, MAX_ITER
+        #  reached).  The start cell is printed twice, then once per step: 5
+        #  blocks, 4 stored cells (start, 1, 2, 3) like the 4 energies.
         name='cp2k-cell-opt',
         desc='cp2k.desc',
-        fixture='cp2k/cell_opt_synthetic.cp2kout',
+        fixture='cp2k/si8_cellopt.cp2kout',
         parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
         expect={
-            'LATTICEVEC': dict(blocks=3, keys={'LATTICEVEC': {
+            'TE': dict(blocks=4, keys={}),
+            'LATTICEVEC': dict(blocks=5, keys={'LATTICEVEC': {
                 'size': '1 3 3', 'columnlabels': 'X Y Z', 'units': 'Angstrom'}}),
+            'PRESSVEC': dict(blocks=4, keys={'PRESSVEC': {
+                'size': '1', 'units': 'Bar'}}),
         },
     ),
     dict(
@@ -3537,6 +3540,8 @@ KNOWN_COLLISIONS = {
 
 # Parse types that fire but whose script legitimately emits no property.
 KNOWN_SILENT_SCRIPTS = {
+    'qe.frametime': 'Only stashes the time of an MD frame; qe.geomtrace '
+                    'publishes it with the positions (#153).',
     'gaussian-16.routeflag': 'Only leaves a flag file for gaussian-16.excited '
                              'and gaussian-16.energy (Opt TD, #521).',
     'gaussian-16.null': 'A deliberate no-op; the entry exists only to consume '
@@ -3749,4 +3754,9 @@ UNCOVERED = {
 # GUI consequence (atoms collapsing to the origin) has to be handled some
 # other way.
 # ---------------------------------------------------------------------------
-KNOWN_LONG_TEVEC = {}
+KNOWN_LONG_TEVEC = {
+    'orca-nebts-path': 'The TS optimisation after an NEB-TS run prints no '
+                       'coordinates in its first and its final-energy step, '
+                       'so TEVEC (4 steps) outruns GEOMTRACE (2 frames). '
+                       'A program fault (#471), not yet fixed.',
+}

@@ -103,7 +103,7 @@ class LammpsTheoryPanel(EccePanel):
                                     export=1)
             ljSizer.AddWidget(self.lj)
             ljSizer.AddWidget(wx.StaticText(self,
-                label="Element, epsilon (kcal/mol), sigma (A); next element"))
+                label="Element, epsilon (kcal/mol), sigma (Å); next element"))
             self.mixing = EcceComboBox(self,
                                        choices=["arithmetic", "geometric"],
                                        name="ES.Theory.LAMMPS.Mixing",
@@ -205,7 +205,7 @@ class LammpsTheoryPanel(EccePanel):
             meltSizer.AddWidget(wx.StaticText(self,
                 label="The beads are made from these numbers; the structure in the Builder is not used."))
             meltSizer.AddWidget(wx.StaticText(self,
-                label="Reduced Lennard-Jones units: no kcal/mol, Angstrom or K."))
+                label="Reduced Lennard-Jones units: no kcal/mol, Å or K."))
             self.panelSizer.Add(meltSizer)
             self.AddButtons()
             return
