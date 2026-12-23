@@ -171,11 +171,16 @@ Lines=2
 # the separate "ORBITAL ENERGIES" section since that section truncates to
 # the first 10 virtuals by default while this one prints every orbital.
 # An NEB run prints no population analysis: there the timings end the block.
+# Release (#602): with Opt+Freq the frequencies may run for hours after this
+# line, so the final geometry's orbitals and charges are delivered there.
+# ORCA prints the moments only after the response equations: they wait for
+# the Hessian's own heading.
 [MO][MOBETA][ORBENG][ORBENGBETA][ORBOCC][ORBOCCBETA][MOAOORDER]
 Script=orca.mo
 Begin=MOLECULAR ORBITALS
 Skip=2
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=MULLIKEN POPULATION ANALYSIS|^TIMINGS\s*$
 [END]
 
@@ -215,6 +220,7 @@ Script=orca.orbsym
 Begin=ORBITAL ENERGIES
 Skip=2
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=^-{4,}\s*$
 [END]
 
@@ -248,6 +254,7 @@ Lines=1
 Script=orca.dipole
 Begin=Total Dipole Moment
 Frequency=last
+Release=^SCF HESSIAN\s*$
 End=Rotational spectrum
 [END]
 
@@ -258,6 +265,7 @@ End=Rotational spectrum
 Script=orca.quadpole
 Begin=QUADRUPOLE MOMENT
 Frequency=last
+Release=^SCF HESSIAN\s*$
 End=diagonalized tensor:
 [END]
 
@@ -266,6 +274,7 @@ Script=orca.mulliken
 Begin=MULLIKEN ATOMIC CHARGES
 Skip=2
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=Sum of atomic charges
 [END]
 
@@ -281,6 +290,7 @@ Script=orca.loewdin
 Begin=LOEWDIN ATOMIC CHARGES
 Skip=2
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=LOEWDIN REDUCED ORBITAL CHARGES
 [END]
 
@@ -288,6 +298,7 @@ End=LOEWDIN REDUCED ORBITAL CHARGES
 Script=orca.hirshfeld
 Begin=HIRSHFELD ANALYSIS
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=^  TOTAL
 [END]
 
@@ -295,6 +306,7 @@ End=^  TOTAL
 Script=orca.mbis
 Begin=MBIS ANALYSIS
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=^  TOTAL
 [END]
 
@@ -303,6 +315,7 @@ Script=orca.npa
 Begin=Summary of Natural Population Analysis
 Skip=1
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=\* Total \*
 [END]
 

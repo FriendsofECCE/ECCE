@@ -9729,6 +9729,7 @@ void Builder::urlStateMCB(JMSMessage& msg)
     EDSIFactory::changePoolResource(urlstr);
     ResourceDescriptor::RUNSTATE state = taskjob->getState();
     if (state < ResourceDescriptor::STATE_SUBMITTED) {
+      p_showedLastStep.erase(urlstr);
       removePropertyPanels(urlstr);
     } else if (state > ResourceDescriptor::STATE_READY) {
       set<PropertyPanel*> panels = PropertyPanel::getPanels(urlstr, "", this);
@@ -9800,6 +9801,24 @@ void Builder::propertyChanged(const string& urlstr, const string& propName,
 
   key = keylist[0];
   calc->updateProperty(key, value);
+
+  //  Orbitals of a running Opt+Freq belong to the optimised structure, but
+  //  the Viewer may still hold the starting atoms (#602).  Once per run,
+  //  and never over a step the user picked or is playing.
+  TaskJob *runJob = dynamic_cast<TaskJob*>(calc);
+  if (key == "MO" && runJob && calc == p_calculation &&
+      runJob->getState() < ResourceDescriptor::STATE_COMPLETED &&
+      p_showedLastStep.insert(urlstr).second) {
+    bool leave = false;
+    for (VizPropertyPanel *p : VizPropertyPanel::getPanels(urlstr, "", this)) {
+      if (p->isPlaying() || p->hasFocus()) leave = true;
+    }
+    if (!leave && getSG() && getSG()->getFragment()) {
+      Command *cmd = new ShowFragCmd("Load", getSG(), p_calculation);
+      cmd->getParameter("index")->setInteger(-1);
+      execute(cmd);
+    }
+  }
   set<PropertyPanel*> panels =
           PropertyPanel::getPanelsForPropertyName(urlstr, key, this);
   set<PropertyPanel*>::iterator panel;

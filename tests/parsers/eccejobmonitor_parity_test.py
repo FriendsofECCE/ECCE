@@ -31,7 +31,7 @@ FIXTURES = os.path.join(HERE, "fixtures")
 PY_MON = os.path.join(REPO, "scripts", "eccejobmonitor")
 PL_MON = os.path.join(REPO, "scripts", "eccejobmonitor.pl")
 
-SENT_RE = re.compile(rb"(# seq=\d+ sent=)\d+\.\d+( idle=\d+)")
+SENT_RE = re.compile(rb"(# seq=(?:\d+|last) sent=)\d+\.\d+( idle=\d+)")
 failures = []
 
 
@@ -81,6 +81,27 @@ def normalize_progress_msg(raw_msg, payload):
     return b"NORM_PROG:" + norm_pay
 
 
+def drop_clocked_snapshots(msgs):
+    """Keep the first and the last jmPROG and every other message.
+
+    The monitor sends a snapshot at most once a second, so a host that needs
+    longer than that for the file sends extra ones in between.  Each snapshot
+    is the whole state and the last is forced, so nothing is in them only.
+    """
+    prog = [i for i, (_, p) in enumerate(msgs) if p.startswith(b"jmPROG\x00")]
+    seqs = [int(re.search(rb"# seq=(\d+)", msgs[i][1]).group(1)) for i in prog]
+    if seqs != list(range(1, len(prog) + 1)):
+        raise ValueError("jmPROG sequence has a gap: %r" % seqs)
+    out = []
+    for i, (r, p) in enumerate(msgs):
+        if i in prog[1:-1]:
+            continue
+        if i in prog[1:]:
+            p = re.sub(rb"# seq=\d+", b"# seq=last", p)
+        out.append((r, p))
+    return out
+
+
 def is_desc_file_msg(payload):
     """True for a File= message (or its missing-file info) emitted in JobFilesGet."""
     if payload.startswith(b"jmFILE\x00prop\x00"):
@@ -99,6 +120,9 @@ def compare_streams(label, pl_raw, py_raw, progress=False, multi_file=False):
 
     pl_msgs = split_messages(pl_raw)
     py_msgs = split_messages(py_raw)
+    if progress:
+        pl_msgs = drop_clocked_snapshots(pl_msgs)
+        py_msgs = drop_clocked_snapshots(py_msgs)
     if len(pl_msgs) != len(py_msgs):
         return check(False, label,
                      "message count differs: perl=%d, py=%d" % (len(pl_msgs), len(py_msgs)))
@@ -472,7 +496,7 @@ def check_synthetic_features():
 
 
 def check_deterministic_file_order():
-    """Python must emit File= entries in descriptor file order, identically every run."""
+    """Python sends File= entries by type (first use in the descriptor), then name."""
     work = tempfile.mkdtemp(prefix="ecce-mon-det-")
     try:
         desc = os.path.join(PARSERS, "orca.desc")
@@ -493,7 +517,7 @@ def check_deterministic_file_order():
             runs.append(open(res, "rb").read())
         check(runs[0] == runs[1] == runs[2],
               "Python output identical across 3 runs on multi-File= orca.desc")
-        # Verify the missing File= info messages appear in orca.desc order.
+        # Verify the missing File= info messages appear in that order.
         msgs = [p for _, p in split_messages(runs[0])
                 if b"MsgSendFile: file " in p and b"h2o_optfreq" not in p]
         # The monitor sorts by (parse type's place in the descriptor, file name):
@@ -595,6 +619,7 @@ def check_py36_regex_compatibility():
             mod.gPdTableFiles.clear()
             mod.gPdTableFollow.clear()
             mod.gPdTableFreq.clear()
+            mod.gPdTableRelease.clear()
             mod.gPdTypeOrder.clear()
             mod.gPdEndRe.clear()
             mod.gPdMatchList.clear()
@@ -670,6 +695,7 @@ def check_py36_regex_compatibility():
             mod.gPdTableFiles.clear()
             mod.gPdTableFollow.clear()
             mod.gPdTableFreq.clear()
+            mod.gPdTableRelease.clear()
             mod.gPdTypeOrder.clear()
             mod.gPdEndRe.clear()
             mod.gPdMatchList.clear()

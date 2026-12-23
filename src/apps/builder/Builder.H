@@ -1025,6 +1025,10 @@ class Builder: public BuilderGUI,
       //  See the comment on OnChildFocus() in Builder.C (#111).
       int p_panelBuildDepth;
 
+      //  Running calculations whose last geometry step was shown when
+      //  their first orbitals arrived (#602); reset below Submitted.
+      set<string> p_showedLastStep;
+
       //  The Periodic Builder was opened by the code, not the user: it is
       //  not saved as shown, so a non-periodic calculation opened next
       //  does not inherit it.

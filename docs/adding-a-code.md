@@ -82,6 +82,10 @@ defined in the pack, with a plot: `properties/`, described in
 `docs/claude/codereg/code-pack-manifest-format-475.md`. That page also says how to add
 help pages and example calculations.
 
+A stage that takes hours after the results you want (frequencies after an optimisation)
+can be told to deliver them early: `Release=<regex>` in the entry, see
+`docs/claude/codereg/release-delivers-last-blocks-before-the-frequencies-602.md`.
+
 ## A check on the compute machine
 
 A program that can check its own input can do so before the job is submitted,

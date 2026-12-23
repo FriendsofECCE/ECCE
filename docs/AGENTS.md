@@ -534,6 +534,17 @@ that only if fewer atoms stay open: CO and isocyanides R-N#C get a triple bond
 (note: `uses a lone pair, C1-/O2+`); a radical such as CH3 stays flagged. Ions
 (CN-, NO+) are unchanged, the graph carries no charge (#1292).
 
+## Opt+Freq: results of the optimised structure while the frequencies run (#602)
+
+For ORCA, ECCE-QM and Gaussian 16 an Opt+Freq calculation delivers the
+optimised structure's orbitals, charges and energies when the frequency stage
+starts, not at the end of the job (Gaussian: not the MO coefficients). A script
+that reads results of a Running calculation can therefore read `MO`, `TE` and
+charges before `FREQ`; the stored results at the end are unchanged. A parse
+descriptor entry opts in with `Release=<regex>`. Help: "Opt+Freq: what appears
+when". In the Viewer the first orbitals of a running calculation make it show
+the last geometry step, once per run.
+
 ## Compare relaxed scans in the Builder
 
 Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use

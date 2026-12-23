@@ -238,6 +238,8 @@ Reference:
   original PNNL papers.
 - [ECCE-QM](ecce-qm.md): the built-in Hartree-Fock and density functional
   program: methods, basis sets, run types, limits and how it was checked.
+- [Opt+Freq: what appears when](opt-freq-results.md): the optimised
+  structure's results while the frequencies still run, per code.
 - [ECCE-QM input and output files](ecce-qm-files.md): every keyword of the
   built-in engine's input, and what its output file contains.
 - [ECCE-MD](ecce-md.md): the built-in molecular dynamics program for teaching
