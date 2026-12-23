@@ -81,7 +81,7 @@ the right order. `tests/ecplibrary` checks the order in every file.
 
 Known and left alone: LANL2MB is Gaussian's own set, so its Tl has the exponent
 0.9812915 where the BSE's LANL2DZ ECP has 0.9512915; iodine in
-STUTTGART-MCDHF-RSC (cc-pVnZ-PP) is an earlier fit than the BSE's.
+STUTTGART-MCDHF-RSC (cc-pVnZ-PP) differs from the BSE's cc-pVnZ-PP (all channels); not settled which is meant.
 
 What a full re-sourcing still needs
 ------------------------------------
