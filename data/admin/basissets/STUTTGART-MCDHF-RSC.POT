@@ -327,7 +327,7 @@ ecp_potential%l=3%shell=F-G POTENTIAL%num_exponents=4
 2 5.253389 -0.288227
 2 5.361188 -0.386924
 atom=Au ncore=60 lmax=5
-ecp_potential%l=4%shell=H POTENTIAL%num_exponents=1
+ecp_potential%l=5%shell=H POTENTIAL%num_exponents=1
 2 1.000000 0.000000
 ecp_potential%l=0%shell=S-H POTENTIAL%num_exponents=2
 2 13.523218 426.641867
@@ -349,7 +349,7 @@ ecp_potential%l=4%shell=G-H POTENTIAL%num_exponents=2
 2 3.978442 -5.234337
 2 4.011491 -6.738142
 atom=Hg ncore=60 lmax=5
-ecp_potential%l=4%shell=H POTENTIAL%num_exponents=1
+ecp_potential%l=5%shell=H POTENTIAL%num_exponents=1
 2 1.000000 0.000000
 ecp_potential%l=0%shell=S-H POTENTIAL%num_exponents=2
 2 12.413071 275.774797
