@@ -25,8 +25,10 @@ from ai_common import Generator, WS, main, numeric
 import lammps_beads
 import lammps_metals
 import lammps_reaxff
+import md_forcefield
 import md_stages
 from lammps_data import MASSES, UNITS, Box
+from lammps_molecules import LammpsForceField, read_gro
 from lammps_topology import TopologyError, assign
 
 BENDS = {b'none': 'none', b'Pouvreau 2017 (Al, Mg)': 'moh', b'Cygan 2004 (all metals)': 'moh2004'}
@@ -49,6 +51,7 @@ class Lammps(Generator):
         super().__init__('lammps')
         self.cell, self.box, self.types = None, None, []
         self.lj, self.charges, self.mineral, self.beads = {}, {}, None, []
+        self.molecular = None       # the prepared system's force field, for LAMMPS
         self.reactive = None        # the entry of the ReaxFF file
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
         self.resume = b''           # the restart file or folder of an earlier run
@@ -85,6 +88,9 @@ class Lammps(Generator):
         if self.value('Theory') == b'KremerGrest':
             self.read_beads()
             return
+        self.theory = self.value('Theory') or b'LJ'
+        if self.theory == b'Molecular':
+            self.read_prepared()
         if not self.atoms:
             self.error(b'Fragment has no atoms!')
         if self.has_beads:
@@ -92,7 +98,6 @@ class Lammps(Generator):
         for symbol, _ in self.atoms:
             if symbol not in MASSES:
                 self.error(b"'" + symbol + b"' is not an element LAMMPS can be given a mass for; remove dummy atoms and nubs")
-        self.theory = self.value('Theory') or b'LJ'
         # ReaxFF exists in real units only; the setting may be another theory's.
         many = self.theory.decode() in lammps_metals.STYLES
         self.types = list(dict.fromkeys(symbol for symbol, _ in self.atoms))
@@ -100,7 +105,7 @@ class Lammps(Generator):
             self.read_metal()
             self.units = self.metal['units'].encode()
         else:
-            self.units = b'real' if self.theory == b'ReaxFF' else self.choice(
+            self.units = b'real' if self.theory in (b'ReaxFF', b'Molecular') else self.choice(
                 'ES.Theory.LAMMPS.Units', b'real', (b'real', b'metal'))
         self.factor = UNITS[self.units]
         if self.cell:
@@ -115,7 +120,7 @@ class Lammps(Generator):
         # around an isolated system.
         self.cutoff = 10.0 if many or self.theory == b'ReaxFF' else self.positive(
             'ES.Theory.LAMMPS.Cutoff', b'10.0', b'the cutoff')
-        if many:
+        if many or self.molecular:
             pass
         elif self.theory == b'LJ':
             self.read_lj()
@@ -125,7 +130,7 @@ class Lammps(Generator):
         elif self.theory == b'ReaxFF':
             self.read_reactive()
         else:
-            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF, ReaxFF, EAM, MEAM, Tersoff, StillingerWeber and KremerGrest are)")
+            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF, Molecular, ReaxFF, EAM, MEAM, Tersoff, StillingerWeber and KremerGrest are)")
         shapes = {b'isotropic': b'iso', b'anisotropic': b'aniso', b'triclinic': b'tri'}
         self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
         self.ensemble = b''
@@ -169,6 +174,32 @@ class Lammps(Generator):
                       '# units lj: reduced; epsilon, sigma and the bead mass are 1, time in tau, no physical unit']
         self.beads += before + ['read_data lammps.data'] + after + ['quit', '# ecce-data begin']
         self.beads += lammps_beads.data(chains, length, edge, beads) + ['# ecce-data end']
+
+    # The atoms are those of the prepared files, not of the calculation's
+    # structure: water and ions are only there, and in the topology's order.
+    def read_prepared(self):
+        where = os.fsdecode(self.value('ES.Theory.LAMMPS.PreparedSystem').strip(WS))
+        if not where:
+            self.error(b'name the folder of the system prepared for GROMACS in Theory Details')
+        cutoff = self.positive('ES.Theory.LAMMPS.Cutoff', b'10.0', b'the cutoff') / 10
+        settings = md_forcefield.Settings(
+            rcoulomb=cutoff, rvdw=cutoff, shift=False, tail=bool(self.flag('ES.Theory.LAMMPS.TailCorrection', 1)),
+            constraints=self.choice('ES.Theory.LAMMPS.Constraints', b'h-bonds', (b'h-bonds', b'none')).decode())
+        try:
+            ff, top, gro = md_forcefield.prepared(where)
+            self.molecular = LammpsForceField(ff, settings, self.positive(
+                'ES.Theory.LAMMPS.KspaceAccuracy', b'1e-5', b'the accuracy of the long-range electrostatics'))
+            positions, _, self.cell = read_gro(gro)
+            self.molecular_data = self.molecular.data(positions, self.cell)
+        except (md_forcefield.ForceFieldError, ValueError, OSError) as exc:
+            self.error(str(exc).encode())
+        self.source = '%s with %s, %s' % (os.path.abspath(top.parent), top.name, gro.name)
+        by_number = list(MASSES)
+        self.symbols = [by_number[ff.numbers[t] - 1] if ff.numbers.get(t) else min(MASSES, key=lambda e: abs(MASSES[e] - mass))
+                        for t, mass in self.molecular.atomtypes]
+        element = dict(zip(self.molecular.atomtypes, self.symbols))
+        kinds = [element[a.type, a.mass] for name, n in ff.system for _ in range(n) for a in ff.molecules[name].atoms]
+        self.atoms = list(zip(kinds, positions))
 
     # "Ar 0.238 3.405; Kr 0.318 3.65": element, epsilon in kcal/mol, sigma in A.
     def read_lj(self):
@@ -329,7 +360,7 @@ class Lammps(Generator):
         lines = [b'# ' + title,
                  b'# units ' + self.units + b': ' + self.factor['text'],
                  b'units ' + self.units,
-                 b'atom_style ' + (b'full' if self.mineral else b'charge'),
+                 b'atom_style ' + (b'full' if self.mineral or self.molecular else b'charge'),
                  b'boundary ' + (b'p p p' if self.box else b'm m m')]
         if self.box and self.box.rotated:
             lines.insert(2, b'# The cell is turned so that a lies along x and b in the xy plane, as LAMMPS needs.')
@@ -342,6 +373,9 @@ class Lammps(Generator):
             # its coefficients, and here no data file gives them again.
             at = b'read_data lammps.data'
             lines = self.line.split(b'\n')
+            if self.molecular:
+                # The restart file has the styles with their coefficients.
+                lines = lines[:1] + lines[lines.index(at):]
             coefficients = [b'bond_coeff ' + t.encode() for t in self.bondCoefficients()] + \
                 [b'angle_coeff ' + t.encode() for t in self.angleCoefficients()]
             i = lines.index(at)
@@ -371,6 +405,12 @@ class Lammps(Generator):
             return self.reactiveInteractions()
         if self.metal:
             return self.metalInteractions()
+        if self.molecular:
+            m = self.molecular
+            # The header has the first two, the units and the atom style.
+            lines = ['# force field and atoms: ' + re.sub(r'[^\x20-\x7e]', '?', self.source)] + ['# ' + n for n in m.notes]
+            lines += m.before[2:] + ['read_data lammps.data'] + m.after + ['neighbor 2.0 bin', 'neigh_modify delay 0 every 1 check yes']
+            return self.put([line.encode() for line in lines])
         mix = self.choice('ES.Theory.LAMMPS.Mixing', b'arithmetic', (b'arithmetic', b'geometric'))
         tail = b' tail yes' if self.box and self.flag('ES.Theory.LAMMPS.TailCorrection', 1) else b' tail no'
         lines, kspace = [], []
@@ -413,7 +453,7 @@ class Lammps(Generator):
         every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
         frames = self.count('ES.Runtype.LAMMPS.FrameEvery', b'100', b'the interval between frames')
         # Velocities for the Speed Distribution; Angstrom/fs needs more decimals.
-        first = 6 if self.mineral else 5
+        first = 6 if self.mineral or self.molecular else 5
         speeds = [b'dump_modify trajectory ' + b' '.join(b'format %d %%.8f' % k for k in range(first + 1, first + 4))] if self.ensemble else []
         # One sample per line: averaging would make LAMMPS rebuild its neighbour
         # lists less often, which fast reactive atoms do not stand.
@@ -424,11 +464,13 @@ class Lammps(Generator):
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
             b'thermo_modify format float %.10g flush yes',
             b'thermo %d' % every,
-            b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral else b'') + b'element xu yu zu' + (b' vx vy vz' if self.ensemble else b''),
+            b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral or self.molecular else b'') + b'element xu yu zu' + (b' vx vy vz' if self.ensemble else b''),
             b'dump_modify trajectory sort id first yes format float %.5f element ' + b' '.join(self.elements())] + speeds)
 
     def elements(self):
         """The element of each type, for the trajectory."""
+        if self.molecular:
+            return self.symbols
         rows = self.atomRows()
         return [next(s for (s, _), (t, _, _) in zip(self.atoms, rows) if t == kind) for kind in self.types]
 
@@ -524,6 +566,9 @@ class Lammps(Generator):
     def DataSection(self, *args):
         if self.beads:
             return self.put([])
+        if self.molecular:
+            text = ['quit', '# ecce-data begin'] + self.molecular_data.splitlines() + ['# ecce-data end']
+            return self.put([t.encode('latin-1') for t in text])
         atoms = [(s, [numeric(c) for c in xyz]) for s, xyz in self.atoms]
         if self.box:
             atoms = [(s, self.box.place(r)) for s, r in atoms]
