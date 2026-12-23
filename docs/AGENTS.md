@@ -1164,7 +1164,7 @@ marked (experimental) are newer and less tested.
 | MOPAC | Energy, Geometry, GeoVib, Vibration | Semi-empirical | `running-codes-on-linux` |
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |
 | CREST | Conformer Search, Solvation Shell, Protonation Sites, Tautomers | Conformer ensembles (needs `xtb`) | `crest` |
-| Quantum ESPRESSO (experimental) | Energy, Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
+| Quantum ESPRESSO (experimental) | Energy (also bands along a path), Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
 | CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential` |
 | GROMACS (experimental) | Prepare, Minimisation, Equilibrate, Dynamics (a study); MD Analysis, umbrella sampling | Biomolecular and condensed-phase MD | `gromacs-first-calculation`, `gromacs-prepare`, `gromacs-md-settings`, `md-analysis`, `umbrella-sampling` |
 | MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |
@@ -2528,6 +2528,16 @@ imported; crystal and settings come from the output alone.
 The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,
 missing or wrong k-points, an element without a pseudopotential, an odd electron count without smearing
 and a zero cutoff; its help page is `ecce-pw.md`.
+
+**Quantum ESPRESSO band structure (#153)**: Energy run type, settings `ES.Runtype.PW.Bands` (0/1),
+`ES.Runtype.PW.BandPath` (empty: the lattice's usual path; else `L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5`,
+reciprocal lattice vectors) and `ES.Runtype.PW.BandSteps` (points per line, default 20). One job runs pw.x twice
+(SCF, then `calculation = 'bands'`); `ai.qe` writes both inputs into one file, split at the line
+`! ecce-bands`. The machine's `QuantumESPRESSOCommand` needs `$inFile` and `$outFile`. `ai.qe` refuses
+spin polarisation, a malformed path, fewer than 1 point per line and a UPF without `z_valence`; an SCF that does
+not converge fails the job (241). Results are the keys of the ECCE-PW band structure above (`BANDS`,
+`BANDPATH`, `BANDFILL`, `BANDGAP`, `KEIGEN`, `KPOINTS`, `EFERMI`); `CPUSEC`/`ETIME` are the sum of both runs.
+The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
