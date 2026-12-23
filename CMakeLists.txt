@@ -6364,6 +6364,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME structlib_all
            COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/structlib/library_check.py
                    ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary)
+  # The named molecules are the right stereoisomers; skipped (77) without obabel.
+  add_test(NAME structlib_stereo
+           COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/structlib/stereo_check.py
+                   ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary)
+  set_tests_properties(structlib_stereo PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME structlib_pom
            COMMAND structlib_pom
                    ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary/Inorganic/Polyoxometalates)
