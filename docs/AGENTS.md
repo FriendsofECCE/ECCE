@@ -2602,7 +2602,8 @@ The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosin
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
-in a build with `-DECCE_OFFER_MD=ON`, until its results are read. It is the
+in a build with `-DECCE_OFFER_MD=ON` (the pack `packs/ECCE-MD`). `importfile` of its
+`eccemd.mdout` needs `ecce-parse-traj.txt`, or `eccemd.mdin` and `eccemd.gro`, in the same folder. It is the
 built-in classical MD engine for teaching: noble gases, water, NaCl, methane,
 ethane, propane, methanol and mixtures. Theory `FF/BuiltIn`, run types Molecular
 Dynamics and Geometry, on `localhost` with nothing to register. A structure with

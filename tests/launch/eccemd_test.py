@@ -72,8 +72,7 @@ def main(args):
     if not onejob.offered(build, "ECCE_OFFER_MD"):
         harness.skip("this build does not offer ECCE-MD (cmake -DECCE_OFFER_MD=ON)")
     harness.prerequisites(build, ())
-    s = onejob.bundled(build, "eccemd", "src/md/ecce-md",
-                       {"config/ECCE-MD.xml": os.path.join(REPO, "src", "md", "offer", "ECCE-MD.xml")}, args.keep)
+    s = onejob.bundled(build, "eccemd", "src/md/ecce-md", {}, args.keep)
     try:
         if not check(s.services(True), "services came up"):
             return 1

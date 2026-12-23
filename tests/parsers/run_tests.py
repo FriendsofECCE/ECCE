@@ -678,7 +678,8 @@ def run_expt_cases(res, args):
         name = case['name']
         try:
             produced = expt.run(case['script'],
-                                os.path.join(FIXTURES, case['output']))
+                                os.path.join(FIXTURES, case['output']),
+                                case.get('beside', ()))
         except expt.ExptError as exc:
             res.check(False, name, str(exc))
             continue
