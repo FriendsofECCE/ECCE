@@ -141,6 +141,7 @@ class LaunchPanel : public WxLauncherGUI,
         bool pickMachine(const string& refname);
         void hookEditAllowed(bool a) { setEditAllowed(a, false); }
         bool clickMachineSettings();
+        bool clickOpenShell();
         bool clickLaunch();
         bool launching() const { return p_launching; }
         void toggleAdvanced() { setAdvanced(!p_advOpen, true); }

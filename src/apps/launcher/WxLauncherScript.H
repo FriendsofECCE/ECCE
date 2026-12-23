@@ -30,6 +30,7 @@
  *                          ECCE-ORIGINAL-MESSAGE starts the closed details
  *                          pane); logs "go" or "cancel"
  *    click machine-settings   the "Machine settings..." button
+ *    click shell              the Open Shell button
  *    reload                what a saved Register Machines causes
  *    exec COMMAND          run a shell command (for example a Register
  *                          Machines run that saves) and wait for it

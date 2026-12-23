@@ -3877,6 +3877,17 @@ bool LaunchPanel::clickMachineSettings()
 }
 
 
+bool LaunchPanel::clickOpenShell()
+{
+    if (!p_shellOpenButton->IsShown() || !p_shellOpenButton->IsEnabled())
+        return false;
+    wxCommandEvent ev(wxEVT_BUTTON, p_shellOpenButton->GetId());
+    ev.SetEventObject(p_shellOpenButton);
+    this->GetEventHandler()->ProcessEvent(ev);
+    return true;
+}
+
+
 bool LaunchPanel::clickLaunch()
 {
     wxWindow* b = FindWindow(ID_BUTTON_WXLAUNCHER_LAUNCH);

@@ -343,6 +343,21 @@ void MachineBrowser::runTestHook(const string& png)
     fprintf(stderr, "[MACHBROWSER] allocation: enabled=%d command=%s\n",
             p_allocQueryButton->IsEnabled() ? 1 : 0,
             p_statusQueries[3].c_str());
+    //  ECCE_MACHBROWSER_QUERY=1 presses Machine Status, 2 Disk Usage,
+    //  3 Process Status, 4 Allocation Usage.
+    if (const char* mode = getenv("ECCE_MACHBROWSER_QUERY"))
+    {
+        wxCommandEvent q(wxEVT_BUTTON);
+        switch (atoi(mode))
+        {
+        case 1: this->machineQueryButtonClickCB(q); break;
+        case 2: this->diskQueryButtonClickCB(q); break;
+        case 3: this->processQueryButtonClickCB(q); break;
+        case 4: this->allocQueryButtonClickCB(q); break;
+        }
+        fprintf(stderr, "[MACHBROWSER] query: %s\n",
+                (const char*)p_statusTextCtrl->GetValue().utf8_str());
+    }
     wxCommandEvent ev(wxEVT_BUTTON, ID_BUTTON_MACHINEBROWSER_MACHSETTINGS);
     ev.SetEventObject(p_machSettingsButton);
     if (p_machSettingsButton->IsEnabled())

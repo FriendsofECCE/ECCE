@@ -3825,6 +3825,14 @@ void CalcMgr::runTestCommand(const string& line)
         for (const string& line : p_machineCheck[progressKey(url)])
           outcome += (outcome.empty() ? "" : "; ") + line;
       }
+    } else if (command == "cleanrundir" || command == "shellinrundir") {
+      // "cleanrundir URL", "shellinrundir URL": those Run Mgmt entries.
+      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      if (!node) outcome = "no such calculation";
+      else {
+        command == "cleanrundir" ? cleanRunDir(node) : shellInRunDir(node);
+        outcome = "done";
+      }
     } else if (command == "launchselectionrows") {
       // "launchselectionrows URL...": selects those rows in the project table
       // with the focus on the tree, then reports what Launch Selected would

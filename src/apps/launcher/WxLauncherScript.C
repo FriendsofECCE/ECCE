@@ -211,6 +211,11 @@ int LauncherScript::runCommand(const vector<string>& w)
         if (!p_frame->clickMachineSettings())
             fail("the Machine settings button is missing or disabled");
     }
+    else if (cmd == "click" && n == 2 && w[1] == "shell")
+    {
+        if (!p_frame->clickOpenShell())
+            fail("the Open Shell button is missing or disabled");
+    }
     else if (cmd == "click" && n == 2 && w[1] == "advanced")
         p_frame->toggleAdvanced();
     else if (cmd == "username" && n == 2)
