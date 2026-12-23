@@ -7,6 +7,7 @@
 %%maxcore
 %%tddft\n
 %.6f
+%.8f
 %3d%17.8f%16.8f\n
 %3d%17.8f%18.8f%4d\n
 %basis\n
@@ -15,6 +16,7 @@
 %d\n
 %elprop
 %elprop\n
+%eprnmr\n
 %geom\n
 %irc\n
 %moinp
@@ -41,6 +43,7 @@
 2df
 2p
 2pd
+2}
 3-21g
 3-21gsp
 3df
@@ -71,9 +74,11 @@
 <solvent>
 <value>\s*
 [123]
+[a-za-z]{1
 \d+
 \n
 \n#
+\n$new_job\n
 \nend\n
 \s*
 \s*"
@@ -87,9 +92,14 @@
 __main__
 a
 activities
+adip
 ahlrichs
+ai.orca
 ai.orca:
+aiso
+all
 angle
+aorb
 atom:
 atoms!
 aug-cc-pcvdz
@@ -129,6 +139,7 @@ b97-d3
 b97m-v
 backward
 basis>/c
+be
 blyp
 bond
 both
@@ -230,12 +241,14 @@ defgrid
 defgrid3
 dft
 direction
+dkh2
 dlpno-
 dlpno-ccsd
 dlpno-mp2
 dsd-blyp
 dsd-pbep86
 dump
+ecce-rigid-scan
 ecce_home
 ecp
 else
@@ -262,6 +275,10 @@ es.runtype.vibration.method
 es.runtype.vibration.useraman
 es.theory.dft.grid
 es.theory.dft.xcfunctionals
+es.theory.epr.elements
+es.theory.epr.gtensor
+es.theory.epr.hyperfine
+es.theory.epr.use
 es.theory.scf.brokensymmetryguess
 es.theory.scf.convergenceiterations
 es.theory.scf.convergencetolerance
@@ -271,6 +288,7 @@ es.theory.scf.memorysize
 es.theory.scf.orbitalguessfile
 es.theory.scf.pointchargefile
 es.theory.scf.refractiveindex
+es.theory.scf.relativistic
 es.theory.scf.rijcosxauxbasis
 es.theory.scf.rimode
 es.theory.scf.solvationmodel
@@ -303,6 +321,7 @@ geo
 geometry
 geovib
 gradient
+gtensor
 guessmix
 h
 has
@@ -321,6 +340,7 @@ input
 irc
 is
 keyword
+latin1
 lmax
 loose
 looseopt
@@ -363,6 +383,7 @@ none
 normal
 not
 nroots
+nuclei
 numerical
 numfreq
 numgrad
@@ -424,6 +445,7 @@ revtpss
 rexponent
 rhf
 ri
+rigid
 rijcosx
 rijonx
 rks
@@ -444,6 +466,7 @@ self.constraints
 self.d
 self.orbitalguessfile
 self.value
+set
 smd
 smd.
 smdsolvent
@@ -488,6 +511,7 @@ uhf
 uks
 ump2
 unsupported
+up:
 use
 useroutecard
 useroutecard\s+
@@ -507,9 +531,11 @@ wb97x-d3
 wb97x-v
 write
 x
+x2c
 xyz
 y
 yes
 z
+zora
 |d3|d4|defgrid[123]
 }\n

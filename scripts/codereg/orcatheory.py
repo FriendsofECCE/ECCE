@@ -346,6 +346,39 @@ class OrcaTheoryPanel(EccePanel):
             tdSizer.AddWidget(self.tdTDA)
             self.panelSizer.Add(tdSizer)
 
+        relSizer = EcceBoxSizer(self, label="Relativistic Hamiltonian", cols=1)
+        self.relativistic = EcceComboBox(self,
+                                         choices=["None", "ZORA", "DKH2", "X2C"],
+                                         name="ES.Theory.SCF.Relativistic",
+                                         default=0,
+                                         label="Hamiltonian:",
+                                         export=1)
+        relSizer.AddWidget(self.relativistic)
+        self.panelSizer.Add(relSizer)
+
+        # EPR properties: ai.orca writes a %eprnmr block.
+        if EcceGlobals.Category in ("SCF", "DFT"):
+            eprSizer = EcceBoxSizer(self, label="EPR Properties", cols=1)
+            self.useEPR = EcceCheckBox(self, label=" Calculate EPR properties",
+                                       name="ES.Theory.EPR.Use",
+                                       default=False, export=1)
+            eprSizer.AddWidget(self.useEPR)
+            self.eprG = EcceCheckBox(self, label=" g tensor",
+                                     name="ES.Theory.EPR.GTensor",
+                                     default=True, export=1)
+            eprSizer.AddWidget(self.eprG)
+            self.eprHF = EcceCheckBox(self,
+                                      label=" Hyperfine couplings (A_iso, A_dip, A_orb)",
+                                      name="ES.Theory.EPR.Hyperfine",
+                                      default=True, export=1)
+            eprSizer.AddWidget(self.eprHF)
+            self.eprElements = EcceTextInput(self, name="ES.Theory.EPR.Elements",
+                                             default="",
+                                             label="Elements for hyperfine (empty: all):",
+                                             export=1)
+            eprSizer.AddWidget(self.eprElements)
+            self.panelSizer.Add(eprSizer)
+
         self.AddButtons()
 
     def CheckDependency(self):
@@ -370,6 +403,10 @@ class OrcaTheoryPanel(EccePanel):
             self.tdRoots.Enable(useTD)
             self.tdSpin.Enable(useTD)
             self.tdTDA.Enable(useTD)
+            useEPR = self.useEPR.GetValue()
+            self.eprG.Enable(useEPR)
+            self.eprHF.Enable(useEPR)
+            self.eprElements.Enable(useEPR and self.eprHF.GetValue())
 
 
 frame = OrcaTheoryFrame(None,

@@ -2962,6 +2962,7 @@ set_tests_properties(tddft_setup PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 add_test(NAME orca_dispersion COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_dispersion/run_tests.py)
 # ORCA integration grid setting (DefGrid1/2/3) and grid keywords in legacy functional names (#644).
 add_test(NAME orca_grid COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_grid/run_tests.py)
+add_test(NAME orca_epr COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_epr/run_tests.py)
 # Custom solvent (dielectric constant + refractive index) for ORCA and Gaussian 16 (#642).
 add_test(NAME custom_solvent COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/custom_solvent/run_tests.py)
 # BasisFlatten and the ORCA MO table against real ORCA output, incl. HF/cc-pVQZ

@@ -64,7 +64,7 @@ class Orca(Generator):
             route += self.basis_name + b' PrintBasis '
         route += self.RunType(self.value('RunType')) + b' '
         route += b' '.join(method() for method in (self.RIToken, self.SCFConvergenceToken, self.GeomConvergenceToken,
-                           self.FreqMethodToken, self.SolvationToken, self.DispersionToken, self.GridToken,
+                           self.FreqMethodToken, self.SolvationToken, self.DispersionToken, self.GridToken, self.RelativisticToken,
                            self.ChelpgToken, self.SymmetryToken, self.AuxCBasisToken, self.OrbitalGuessToken))
         route = re.sub(rb'\s+', b' ', route).rstrip(WS)
         if self.title:
@@ -286,6 +286,30 @@ class Orca(Generator):
     #  DefGrid1/2/3), DFT only.  ORCA's DefGridN sets the DFT and COSX grids
     #  together.  A grid left in the functional name is honoured the same way
     #  dispersion is.
+    #  Relativistic Hamiltonian (ES.Theory.SCF.Relativistic: None, ZORA, DKH2,
+    #  X2C); the keyword goes on the route line.  The basis is the user's pick.
+    def RelativisticToken(self, *args):
+        rel = self.value('ES.Theory.SCF.Relativistic')
+        return rel.upper() if rel.upper() in (b'ZORA', b'DKH2', b'X2C') else b''
+
+    #  EPR properties as a %eprnmr block: g tensor, and A_iso/A_dip/A_orb for
+    #  the elements listed (symbols; empty or "all" = every nucleus).
+    def EPRBlock(self, *args):
+        v = self.value
+        if v('ES.Theory.EPR.Use') != b'1':
+            return b''
+        result = b'%eprnmr\n'
+        if v('ES.Theory.EPR.GTensor') != b'0':
+            result += b'  gtensor 1\n'
+        if v('ES.Theory.EPR.Hyperfine') == b'1':
+            elements = re.findall(rb'[A-Za-z]{1,2}', v('ES.Theory.EPR.Elements')) or [b'all']
+            for el in elements:
+                if el.lower() == b'all':
+                    result += b'  Nuclei = all { aiso, adip, aorb }\n'
+                else:
+                    result += b'  Nuclei = all ' + el.capitalize() + b' { aiso, adip, aorb }\n'
+        return result + b'end\n'
+
     def GridToken(self, *args):
         if self.value('Category') != b'DFT':
             return b''
@@ -428,6 +452,7 @@ class Orca(Generator):
             if re.search(b'triplets', v('ES.Theory.TDDFT.Spin'), re.I) and not v('Theory').startswith(b'U'):
                 result += b'  triplets true\n'
             result += b'  tda ' + (b'true' if v('ES.Theory.TDDFT.TDA') == b'1' else b'false') + b'\nend\n'
+        result += self.EPRBlock()
         gb = v('ES.Theory.SCF.MemorySize')
         if gb:
             mem = int(numeric(gb)) if numeric(gb) > 512 else int(numeric(gb) * 1000)

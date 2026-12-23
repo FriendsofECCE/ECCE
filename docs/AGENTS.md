@@ -307,6 +307,8 @@ Each copied example calculation records the shipped `stored/stamp` as `ecce:exam
 
 The shipped Docking examples are regenerated with `tools/examples/redo_docking.py run --build BUILD --out STAGE` (real Launch through the test harness; needs vina and a built tree) and `install --out STAGE` (merges the result and rewrites `stored/stamp`). Never run `tools/examples/preparse.py` on docking: its `stored/` copy is a launched run. `preparse.py` exits 1 without storing anything when the install it runs (`ECCE_TEST_HOME`, else /opt/ecce) is another version than the tree, or when an imported calculation's `createdWith` is not the tree's version.
 
+ORCA Theory Details sets `ES.Theory.SCF.Relativistic` (None, ZORA, DKH2, X2C: a route keyword; the basis is not changed) and EPR properties (`ES.Theory.EPR.Use`, `.GTensor`, `.Hyperfine`, `.Elements`: element symbols or empty for all nuclei, written as `%eprnmr` with `aiso, adip, aorb`). Test: `tests/orca_epr`.
+
 ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `tests/parsers/{fixtures,expected}/ai-orca.json`. Run
 `ctest --test-dir build-cmake -R '^parsers_ai_(orca|cpfrag)$' --output-on-failure`.
