@@ -19,6 +19,9 @@ only the final orbitals, the views retain the last computed point and say so.
 Import the output again if it contains orbitals for every point; otherwise
 rerun the scan with ECCE's generated input.
 
+An orbital drawn in 3-D is drawn again for each point you select. If the MOs
+surface is hidden, it is drawn when you show it again; during Play, when you stop.
+
 For a MOPAC calculation the diagram shows the levels only, with the symmetry
 labels and occupations MOPAC reports; there are no fragment columns, because
 orbital composition is not available for semi-empirical results.

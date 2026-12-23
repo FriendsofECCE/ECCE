@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 import builder_overlay_test as bo  # noqa: E402
 import harness  # noqa: E402
 import scan_panel_test as sp  # noqa: E402
+from ecceqm_point_orbitals_test import shows, surfaces  # noqa: E402
 from ecceqm_scan_panel_test import engine, parsed  # noqa: E402
 from harness import say  # noqa: E402
 
@@ -243,14 +244,14 @@ def main():
             with open(os.path.join(props, name), "w") as f:
                 f.write(text)
 
-        step = ["ircstep next", "wait 800", "ircplayopt flush", "wait 1500", "mostate"]
+        step = ["ircstep next", "wait 800", "ircplayopt flush", "wait 1500", "mostate", "mosurf"]
         lines = ["wait 6000", "panel MOs", "wait 1500",
                  "panel IRC Path", "wait 1500", "ircstep first", "wait 1000",
-                 "ircplayopt flush", "wait 1500", "mostate",
+                 "ircplayopt flush", "wait 1500", "mostate", "mosurf",
                  "ircplayopt mo off", "ircstep next", "wait 800", "ircplayopt flush",
-                 "wait 1500", "mostate",
+                 "wait 1500", "mostate", "mosurf",
                  "ircplayopt mo on", "ircstep next", "wait 800", "ircplayopt flush",
-                 "wait 1500", "mostate"] + step + step + ["quit"]
+                 "wait 1500", "mostate", "mosurf"] + step + step + ["quit"]
         dump = os.path.join(s.state, "overlap.dump")
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
@@ -262,6 +263,12 @@ def main():
         states = re.findall(r"^selectedMo (\d+)", text, re.M)
         say("ircfollow: %s" % follow)
         say("ircstep: %s; MOs panel selectedMo after each state: %s" % (steps, states))
+        # One draw per tick: not also the orbital of the same number (#1217).
+        drawn = surfaces(text)
+        check(len(drawn) == 5 and all(
+            shows(drawn[i], int(m), int(drawn[i - 1]["draws"]) + 1)
+            for i, (_, m, _) in zip((2, 3, 4), follow)),
+              "each tick draws the matched orbital, once: %s" % drawn)
         check(len(follow) == 3, "three ticks with the option on were matched (got %d)" % len(follow))
         check(len(steps) == 4 and steps[0][1] == "0",
               "the step with the option off matched nothing")

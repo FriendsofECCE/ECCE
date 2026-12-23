@@ -27,7 +27,8 @@ import builder_overlay_test as bo  # noqa: E402
 import harness  # noqa: E402
 import irc_panel_test as ip  # noqa: E402
 from ecceqm_point_orbitals_test import (  # noqa: E402
-    labels, numbers, rowEnergies, listed, tableDoc, tsDoc, vectorDoc)
+    labels, listed, nothing, numbers, popleBasis, rowEnergies, sameGrid, shows,
+    surfaces, tableDoc, tsDoc, vectorDoc)
 from ecceqm_scan_panel_test import parsed  # noqa: E402
 from harness import say  # noqa: E402
 
@@ -196,6 +197,24 @@ def main():
         check(len(first) == 1 and "Orbitals and density of point 4" in first[0] and
               listed(rowEnergies(text, 0), ends_eng[0]),
               "MOs first opened with the TS selected: the TS's orbitals and note")
+        # A point without orbitals in between does not lose the one drawn (#1217).
+        popleBasis(calc, "CNH", "3-21G")
+        look = ["wait 1500", "mosurf"]
+        text, shots = bo.runScript(
+            s, display, env, wrappers, ["-context", "file://" + calc + "/"],
+            ["wait 6000", "panel MOs", "wait 1500", "panel IRC Path", "wait 1500",
+             "ircclick %d" % TS] + look + ["mopick 6"] + look + ["ircclick 1"] + look +
+            ["ircclick 0"] + look + ["quit"],
+            png, "orcaircmo3", {"ECCE_PANEL_MODE": "detail"})
+        st = surfaces(text)
+        say("surfaces: %s" % st)
+        check(len(st) == 4, "every surface state was reported")
+        if len(st) == 4:
+            check(nothing(st[0], 0), "the TS clicked with nothing drawn: no draw")
+            check(shows(st[1], 6, 1), "orbital 6 drawn at the TS")
+            check(nothing(st[2], 1), "a point without orbitals: no surface left")
+            check(shows(st[3], 6, 2) and not sameGrid(st[1], st[3]),
+                  "backward end: its own orbital 6")
     finally:
         if display:
             display.__exit__(None, None, None)

@@ -9,7 +9,10 @@ ecceqm.parse returns as the calculation's scan properties, final orbitals
 and per-point orbitals (PTORB, PTMO), opens the MOs and Relaxed Scan panels
 and selects the first and the last point.  Checked: the MOs panel lists the
 engine's orbital energies of the selected point, they differ between the
-two points, and its note names the point.  Exit status 77 (skip) without
+two points, and its note names the point.  Then the surfaces (#1217): none is
+drawn by opening the panel or by a point click; an orbital drawn is drawn again
+at the point clicked, as a click on its row there draws it; a hidden panel or
+Play computes nothing and shows no old surface.  Exit status 77 (skip) without
 Xvfb, import, ecce-qm or the binaries.
 """
 import argparse
@@ -122,6 +125,80 @@ def listed(rows, energies):
     return True
 
 
+def popleBasis(calc, elements, name="STO-3G"):
+    """The calculation's basis: that Pople set on the elements, as an ECCE-QM run stores it."""
+    with open(os.path.join(REPO, "tests", "modiagram", "fixtures", "ecceqm-methanol",
+                           "Parameters", "BasisSet.ecce_basisset")) as f:
+        group = re.search(r"<Group Tag=\"C\".*?</Group>\n", f.read(), re.S).group(0)
+    with open(os.path.join(REPO, "data", "admin", "basissets", name + ".BAS")) as f:
+        lib = f.read()
+    text = "<MolecularConfig>\n<Map>\n" + "".join(
+        group.replace('"C"', '"%s"' % e).replace("6-31G*", name) for e in elements)
+    text += ("</Map>\n<Data>\nBasisSet=%s\nType=pople Category=ORBITAL "
+             "Spherical=UnknownCoordSys ContType=UnknownContType\n" % name)
+    for e in elements:
+        text += "element=%s\n%s" % (e, re.search(
+            r"^atom=%s\n(.*?)(?=^atom=|\Z)" % e, lib, re.S | re.M).group(1))
+    text += "EndBasisSet\n</Data>\n</MolecularConfig>"
+    with open(os.path.join(calc, "Parameters", "BasisSet.ecce_basisset"), "w") as f:
+        f.write(text)
+
+
+def surfaces(text):
+    """The state each mosurf reported, as a dict."""
+    return [dict((line.split(" ", 1) + [""])[:2] for line in part.splitlines() if line)
+            for part in re.findall(r"^BUILDER: mosurf\n(.*?)^BUILDER: mosurf end", text, re.S | re.M)]
+
+
+def nothing(st, draws):
+    return (st.get("surface_nodes") == "0" and not st.get("orbital", "").strip() and
+            st.get("draws") == str(draws))
+
+
+def shows(st, mo, draws):
+    return (int(st.get("surface_nodes", 0)) > 0 and st.get("surface_visible") == "1" and
+            st.get("orbital") == st.get("selected") == "MO alpha %d" % mo and
+            st.get("draws") == str(draws))
+
+
+def sameGrid(a, b):
+    keys = ("grid_min", "grid_max", "grid_norm")
+    return all(k in a and k in b and abs(float(a[k]) - float(b[k])) < 1e-4 for k in keys)
+
+
+def surfaceCases(run):
+    """run(lines, name) -> log of a Builder on the scan."""
+    look = ["wait 1500", "mosurf"]
+    text = run(["wait 6000", "panel MOs"] + look + ["panel Relaxed Scan", "wait 1500",
+               "scanclick 0"] + look + ["mopick 4"] + look + ["scanclick 4"] + look +
+               ["moshow 0", "scanclick 0"] + look + ["moshow 1"] + look +
+               ["scanplayopt speed 50", "scanplayopt repeat start", "scanplayopt play on"] + look +
+               ["scanplayopt play off"] + look + ["quit"], "ecceqmptsurf")
+    st = surfaces(text)
+    check(len(st) == 8, "every surface state was reported")
+    if len(st) != 8:
+        say(text[-3000:])
+        return
+    for i, one in enumerate(st):
+        say("state %d: %s" % (i, one))
+    check(nothing(st[0], 0), "opening MOs draws nothing")
+    check(nothing(st[1], 0), "a point click with nothing drawn draws nothing")
+    check(shows(st[2], 4, 1), "a click on orbital 4 draws it at point 1")
+    check(shows(st[3], 4, 2), "point 5 clicked: orbital 4 is drawn once more")
+    check(not sameGrid(st[2], st[3]), "it is not point 1's surface")
+    check(nothing(st[4], 2) and st[4].get("surface_visible") == "0",
+          "hidden: the old surface is gone, nothing computed")
+    check(shows(st[5], 4, 3) and sameGrid(st[5], st[2]),
+          "shown again: orbital 4 of point 1, with the numbers of the click")
+    check(nothing(st[6], 3), "Play draws no orbital at its points")
+    check(shows(st[7], 4, 4), "stopped: orbital 4 is drawn where Play stopped")
+    text = run(["wait 6000", "panel MOs", "wait 1500", "panel Relaxed Scan", "wait 1500",
+                "scanclick 4", "wait 1000", "mopick 4"] + look + ["quit"], "ecceqmptfresh")
+    fresh = surfaces(text)
+    check(len(fresh) == 1 and shows(fresh[0], 4, 1) and sameGrid(fresh[0], st[3]),
+          "point 5's surface has the numbers of orbital 4 picked there afresh")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
@@ -208,6 +285,7 @@ def main():
         for name, text in docs.items():
             with open(os.path.join(props, name), "w") as f:
                 f.write(text)
+        popleBasis(calc, "OH")
 
         lines = ["wait 6000", "panel MOs", "wait 1500", "mostate",
                  "panel Relaxed Scan", "wait 1500", "scanclick 0", "wait 1000", "mostate",
@@ -235,6 +313,9 @@ def main():
         check("scan point 5" in notes[2], "after selecting point 5 the note names it")
         check(listed(last, pointE[-1]), "after selecting point 5 the panel lists point 5's energies")
         check([v for _, v in first] != [v for _, v in last], "the listed energies differ between point 1 and point 5")
+        surfaceCases(lambda steps, name: bo.runScript(
+            s, display, env, wrappers, ["-context", "file://" + calc + "/"],
+            steps, png, name, {"ECCE_PANEL_MODE": "detail"})[0])
     finally:
         if display:
             display.__exit__(None, None, None)

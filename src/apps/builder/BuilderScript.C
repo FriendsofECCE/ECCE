@@ -2049,6 +2049,34 @@ void Builder::runBuilderScript(const std::string& file)
                   note ? note->GetLabel().utf8_str().data() : "",
                   mp->tableState().c_str());
         }
+      } else if (w[0] == "mosurf" || w[0] == "mopick" || w[0] == "moshow") {
+        //  mosurf: the surface drawn, its grid's numbers and the count of
+        //  draws; mopick <number>: a click on that orbital's row;
+        //  moshow 0|1: a click on the Show surface box.
+        MoPanel *mp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((mp = dynamic_cast<MoPanel*>(p)) != 0) break;
+        wxCheckBox *box = mp ? mp->viewerToggle() : 0;
+        if (!mp) {
+          outcome = "no MOs panel";
+        } else if (w[0] == "mosurf") {
+          fprintf(stderr, "BUILDER: mosurf\n%sBUILDER: mosurf end\n",
+                  mp->surfaceState().c_str());
+        } else if (w.size() < 2) {
+          outcome = "no argument";
+        } else if (w[0] == "mopick") {
+          if (!mp->clickMo(atoi(w[1].c_str()))) outcome = "no such orbital";
+        } else if (!box) {
+          outcome = "no Show surface box";
+        } else {
+          box->SetValue(w[1] != "0");
+          wxCommandEvent ev(wxEVT_CHECKBOX, box->GetId());
+          ev.SetEventObject(box);
+          ev.SetInt(w[1] != "0");
+          box->GetEventHandler()->ProcessEvent(ev);
+        }
       } else if (w[0] == "pointnotes") {
         //  pointnotes: the line each open panel has about the scan/IRC point
         //  its data belongs to, and the points marked on the curve (#1231).
@@ -2597,6 +2625,7 @@ void Builder::runBuilderScript(const std::string& file)
                 sp ? sp->status().utf8_str().data() : "no panel");
       } else if ((w[0] == "ircplayopt" || w[0] == "scanplayopt") && w.size() >= 2) {
         //  ircplayopt|scanplayopt speed <ms per step> |
+        //  play <on|off>: the Play and Stop buttons |
         //  repeat <off|start|backforth> | loop <on|off> | order <ticks>: the
         //  playback Delay field and Repeat choice (loop on = backforth); order
         //  logs the points <ticks> ticks of play would show (no timers).
@@ -2613,6 +2642,7 @@ void Builder::runBuilderScript(const std::string& file)
         } else {
           const std::string arg = w.size() >= 3 ? w[2] : "";
           if (w[1] == "speed") { if (ip) ip->setPlaybackSpeed(arg); else sp->setPlaybackSpeed(arg); }
+          if (w[1] == "play") { if (ip) ip->pressPlay(arg == "on"); else sp->pressPlay(arg == "on"); }
           if (w[1] == "mo" && ip) { ip->setShowMo(arg == "on"); ip->flushFollow(); }
           if (w[1] == "flush" && ip) ip->flushFollow();
           playbackloop::Repeat rep;
