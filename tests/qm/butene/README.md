@@ -27,5 +27,8 @@ ORCA numbers (Eh; the same-grid differences with ECCE-QM are expected to be a fe
 
 Barrier (twisted - planar): closed 0.157219 Eh = 412.8 kJ/mol; broken symmetry
 0.112141 Eh = 294.4 kJ/mol. Yamaguchi J = (E_BS - E_T)/(<S2>_T - <S2>_BS)
-= -0.001447/0.9937 = -0.00146 Eh. ECCE-QM should reproduce each energy within
-about 1e-4 Eh and <S2> within 0.01.
+= -0.001447/0.9937 = -0.00146 Eh. 
+ECCE-QM (2026-12-23): closed 412.9, broken symmetry 294.4 kJ/mol, <S2> 1.0105, triplet 2.0042.
+Its energies lie a constant 2e-4 Eh above the table: ORCA uses RIJCOSX for hybrids by default.
+With `NORI DefGrid3` ORCA gives -157.103174848 (planar, closed) and -156.945923654 (twisted,
+closed); ECCE-QM -157.103173969 and -156.945923751.
