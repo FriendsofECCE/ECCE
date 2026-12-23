@@ -1179,7 +1179,7 @@ marked (experimental) are newer and less tested.
 | MOPAC | Energy, Geometry, GeoVib, Vibration | Semi-empirical | `running-codes-on-linux` |
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |
 | CREST | Conformer Search, Solvation Shell, Protonation Sites, Tautomers | Conformer ensembles (needs `xtb`) | `crest` |
-| Quantum ESPRESSO (experimental) | Energy (also bands along a path), Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
+| Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
 | CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential` |
 | GROMACS (experimental) | Prepare, Minimisation, Equilibrate, Dynamics (a study); MD Analysis, umbrella sampling | Biomolecular and condensed-phase MD | `gromacs-first-calculation`, `gromacs-prepare`, `gromacs-md-settings`, `md-analysis`, `umbrella-sampling` |
 | MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |

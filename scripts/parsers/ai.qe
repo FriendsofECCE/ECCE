@@ -111,6 +111,7 @@ class Qe(Generator):
         self.resolvePseudos()
         self.warnOnOddElectronCount()
         self.resolveBands()
+        self.resolveDos()
 
     def emit(self, lines):
         self.line = b'\n'.join(lines)
@@ -548,9 +549,7 @@ class Qe(Generator):
         self.bandPath = []
         if self.value('RunType') != b'Energy' or self.value('ES.Runtype.PW.Bands') != b'1':
             return
-        if self.multiplicity() > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I):
-            self.error(b'Bands along a path are calculated without spin polarization only: set the\n'
-                       b'  multiplicity to 1 and Spin Polarization to Restricted, or untick Band Structure.\n', 255)
+        self.refuseSpin(b'Bands along a path are', b'Band Structure')
         try:
             self.bandPath = route([[numeric(v) for v in row] for row in self.cell],
                                   self.value('ES.Runtype.PW.BandPath').decode('utf-8', 'replace'))[1]
@@ -559,9 +558,37 @@ class Qe(Generator):
         self.bandSteps = self.intOr('ES.Runtype.PW.BandSteps', 20)
         if self.bandSteps < 1:
             self.error(b'the points per line of the band path must be 1 or more\n', 255)
-        # pw.x calculates only the filled bands of an insulator unless told.
+        self.bandCount = self.emptyBands()
+
+    def refuseSpin(self, what, box):
+        if self.multiplicity() > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I):
+            self.error(what + b' calculated without spin polarization only: set the\n'
+                       b'  multiplicity to 1 and Spin Polarization to Restricted, or untick ' + box + b'.\n', 255)
+
+    # Density of states (#153): a third input, for the levels on a denser grid;
+    # qe.bands makes the curve from them, so dos.x is not needed.
+    def resolveDos(self):
+        self.dosGrid = []
+        if self.value('RunType') != b'Energy' or self.value('ES.Runtype.PW.Dos') != b'1':
+            return
+        self.refuseSpin(b'The density of states is', b'Density of States')
+        grid = self.value('ES.Runtype.PW.DosGrid').replace(b',', b' ').split()
+        if grid and (len(grid) != 3 or not all(re.match(rb'[1-9]\d*$', g) for g in grid)):
+            self.error(b"the k-point grid of the density of states is three whole numbers, not '" + b' '.join(grid) + b"'\n", 255)
+        gamma = re.search(rb'gamma', self.value('ES.Theory.PW.KPointScheme'), re.I)
+        self.dosGrid = [int(g) for g in grid] or [2 * (1 if gamma else self.intOr('ES.Theory.PW.KPointsNk%d' % i, 1)) for i in range(1, 4)]
+        try:
+            self.dosWidth = float(self.numOr('ES.Runtype.PW.DosWidth', b'0'))
+        except ValueError:
+            self.dosWidth = -1.0
+        if not 0 <= self.dosWidth < 1e6:
+            self.error(b'the width of the density of states must be a number, 0 or more\n', 255)
+        self.bandCount = self.emptyBands()
+
+    # pw.x calculates only the filled bands of an insulator unless told.
+    def emptyBands(self):
         electrons = sum(self.valence(self.normalizeSymbol(sym)) for sym, _ in self.atoms) - numeric(self.value('Charge'))
-        self.bandCount = max(int((electrons + 1) // 2) + 4, int(0.6 * electrons + 0.999))
+        return max(int((electrons + 1) // 2) + 4, int(0.6 * electrons + 0.999))
 
     def valence(self, sym):
         try:
@@ -572,7 +599,7 @@ class Qe(Generator):
         m = re.search(rb'\bz_valence\s*=\s*"\s*([^"\s]+)', text) or re.search(rb'^\s*(\S+)\s+Z valence', text, re.M)
         if not m:
             self.error(b'the number of valence electrons cannot be read from ' + self.pseudoFile[sym] +
-                       b';\n  the band structure needs it for the number of bands.\n', 255)
+                       b';\n  the band structure and the density of states need it for the number of bands.\n', 255)
         return numeric(m[1].replace(b'D', b'E').replace(b'd', b'e'))
 
     def QEBands(self, *args):
@@ -581,21 +608,32 @@ class Qe(Generator):
             return b''
         last = len(self.bandPath) - 1
         marks = ['%s %d' % (label, i * self.bandSteps + 1) for i, (label, _) in enumerate(self.bandPath)]
-        lines = [b'! ecce-bands ' + ' '.join(marks).encode('ascii', 'replace'),
-                 b'&CONTROL', b"  calculation = 'bands'", b"  prefix = '" + self.Prefix() + b"'",
+        # + 0.0: no "-0" in the input
+        return self.emit(self.levelsInput(b'! ecce-bands ' + ' '.join(marks).encode('ascii', 'replace'), b'bands') +
+                         [b'K_POINTS crystal_b', b'  %d' % (last + 1)] +
+                         [b'  %.8f %.8f %.8f %d' % (tuple(round(x, 8) + 0.0 for x in k) + (1 if i == last else self.bandSteps,))
+                          for i, (_, k) in enumerate(self.bandPath)])
+
+    def QEDos(self, *args):
+        if not self.dosGrid:
+            self.line = b''
+            return b''
+        grid = b' '.join(scalar(n) for n in self.dosGrid)
+        return self.emit(self.levelsInput(b'! ecce-dos %s %.10g' % (grid, self.dosWidth), b'nscf') +
+                         [b'K_POINTS automatic', b'  ' + grid + b' 0 0 0'])
+
+    # A run for the levels in the density of the SCF, up to its K_POINTS card.
+    def levelsInput(self, mark, calculation):
+        system = self.QESystem().split(b'\n')
+        lines = [mark, b'&CONTROL', b"  calculation = '" + calculation + b"'", b"  prefix = '" + self.Prefix() + b"'",
                  b"  outdir = './qe.scratch'", b"  pseudo_dir = '" + self.pseudoDir() + b"/'",
                  b"  verbosity = 'high'", b'/']
-        system = self.QESystem().split(b'\n')
         lines += system[:-1] + [b'  nbnd = ' + scalar(self.bandCount), b'/',
                                 b'&ELECTRONS', b'  conv_thr = ' + self.numOr('ES.Theory.PW.ConvergenceEnergy', b'1.0e-6'), b'/']
         for card in (self.QEAtomicSpecies, self.QECellParameters, self.QEAtomicPositions, self.QEHubbard):
             text = card()
             lines += [text] if text else []
-        lines += [b'K_POINTS crystal_b', b'  %d' % (last + 1)]
-        # + 0.0: no "-0" in the input
-        lines += [b'  %.8f %.8f %.8f %d' % (tuple(round(x, 8) + 0.0 for x in k) + (1 if i == last else self.bandSteps,))
-                  for i, (_, k) in enumerate(self.bandPath)]
-        return self.emit(lines)
+        return lines
 
     def SmearingKeyword(self, *args):
         s = self.value('ES.Theory.PW.Smearing')

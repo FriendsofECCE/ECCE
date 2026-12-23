@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Levels of pw.x at the k-points of the SCF and along a band path (#153).
+"""Levels of pw.x at the k-points of the SCF and along a band path, and the
+density of states from those on a denser grid (#153).
 
-qe.desc sends three blocks here; the first line tells which one it is. Keys,
+qe.desc sends four blocks here; the first line tells which one it is. Keys,
 units and layout are those of eccepw.parse, so one panel plots both codes.
 Called as qe.bands key runtype ...
 """
+import collections
+import itertools
 import math
 import os
 import re
@@ -48,23 +51,32 @@ def points(lines):
 
 
 def levels(lines):
-    """One list per k-point; empty unless all have the same number, and for a spin-polarized run."""
-    bands, reading = [], False
+    """[levels of each k-point] for each spin; empty unless all k-points have the same number."""
+    spins, reading = [[]], False
     for line in lines:
-        if 'SPIN' in line:
-            return []
+        if 'SPIN UP' in line:
+            spins = [[]]
+        elif 'SPIN DOWN' in line:
+            spins.append([])
         if 'bands (ev)' in line:
-            bands.append([])
+            spins[-1].append([])
             reading = True
         elif reading and re.match(r'[\s\d.-]*$', line):
-            bands[-1] += [float(v) for v in LEVEL.findall(line)]
+            spins[-1][-1] += [float(v) for v in LEVEL.findall(line)]
         else:
             reading = False             # "occupation numbers" and what follows the last k
-    return bands if bands and bands[0] and len({len(b) for b in bands}) == 1 else []
+    good = spins[0] and spins[0][0] and len({len(b) for s in spins for b in s}) == 1 and len({len(s) for s in spins}) == 1
+    return spins if good else []
+
+
+def once(found):
+    """k-points without the second list that pw.x prints for spin down."""
+    half = len(found) // 2
+    return found[:half] if half and [k for k, _ in found[:half]] == [k for k, _ in found[half:]] else found
 
 
 def scf_points(lines):
-    cell, found = axes(lines, 'a'), points(lines)
+    cell, found = axes(lines, 'a'), once(points(lines))
     total = sum(w for _, w in found)
     if cell and total > 0:              # k . a: from 2 pi/alat to reciprocal lattice vectors
         table('KPOINTS', [[sum(x * y for x, y in zip(k, a)) for a in cell] + [w / total] for k, w in found], 'NA',
@@ -72,7 +84,8 @@ def scf_points(lines):
 
 
 def scf_levels(lines):
-    bands = levels(lines)
+    spins = levels(lines)
+    bands = spins[0] if len(spins) == 1 else []     # with spin not yet stored
     if bands:
         table('KEIGEN', bands, 'eV', [str(i + 1) for i in range(len(bands))],
               [str(b + 1) for b in range(len(bands[0]))], '%.5f')
@@ -86,40 +99,181 @@ def scf_levels(lines):
                        sys.argv[1:], input=lines[-1].encode('utf-8', 'surrogateescape') + b'\n', check=False)
 
 
-def path(lines):
-    words = lines[0].split(':', 1)[1].split()
-    corners = {int(n): label for label, n in zip(words[::2], words[1::2]) if n.isdigit()}
+def run(lines):
+    """What the output of a run for levels says; None unless complete."""
     text = '\n'.join(lines)
     alat = re.search(r'lattice parameter \(alat\)\s+=\s+(\S+)\s+a\.u\.', text)
     recip = axes(lines, 'b')
     count = re.search(r'^\s+number of k points=\s*(\d+)(.*)$', text, re.M)
     electrons = re.search(r'number of electrons\s+=\s+(\S+)', text)
     start = [i for i, line in enumerate(lines) if re.match(r'\s+cryst\. coord\.\s*$', line)]
-    bands = levels(lines)
-    if not (alat and recip and count and electrons and start):
+    spins = levels(lines)
+    if not (alat and recip and count and electrons and start and spins):
+        return None
+    found = points(lines[start[0]:])
+    if len(spins) == 2:
+        found = once(found)
+    if not len(found) == len(spins[0]) or int(count[1]) not in (len(found), len(spins) * len(found)):
+        return None
+    # A partly filled band has no filled count, as for a metal of ECCE-PW.
+    total = float(electrons[1])
+    filled = [total / 2] if len(spins) == 1 else []
+    if re.search('smearing|tetrahedr', count[2]) or any(abs(f - round(f)) > 1e-3 for f in filled):
+        filled = []
+    return float(alat[1]), recip, found, spins, [int(round(f)) for f in filled]
+
+
+def path(lines):
+    words = lines[0].split(':', 1)[1].split()
+    corners = {int(n): label for label, n in zip(words[::2], words[1::2]) if n.isdigit()}
+    known = run(lines)
+    if not known or len(known[3]) != 1:
         return
-    k = [p for p, _ in points(lines[start[0]:])]
-    if not bands or not len(k) == len(bands) == int(count[1]):
-        return
-    unit = 2 * math.pi / float(alat[1])
+    alat, recip, found, spins, filled = known
+    k, bands = [p for p, _ in found], spins[0]
+    unit = 2 * math.pi / alat
     cart = [[unit * sum(p[i] * recip[i][j] for i in range(3)) for j in range(3)] for p in k]
     distance = [0.0]
     for a, b in zip(cart, cart[1:]):
         distance.append(distance[-1] + math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b))))
-    electrons = float(electrons[1])
-    # A partly filled band has no filled count, as for a metal of ECCE-PW.
-    filled = int(round(electrons / 2))
-    insulator = not re.search('smearing|tetrahedr', count[2]) and abs(electrons - 2 * filled) < 1e-3
-    if insulator:
-        value('BANDFILL', filled)
+    if filled:
+        value('BANDFILL', filled[0])
     table('BANDPATH', [[d] + p for d, p in zip(distance, k)], 'NA',
           [corners.get(i + 1, '-') for i in range(len(k))], ('Distance', 'K1', 'K2', 'K3'), '%.6f')
     table('BANDS', bands, 'eV', [str(i + 1) for i in range(len(bands))],
           [str(b + 1) for b in range(len(bands[0]))], '%.5f')
-    if insulator and 0 < filled < len(bands[0]):
-        gap = min(b[filled] for b in bands) - max(b[filled - 1] for b in bands)
-        if gap > 0:
-            value('BANDGAP', '%.5f' % gap, 'eV')
+    top, bottom = edges(spins, filled)
+    if top is not None and bottom > top:
+        value('BANDGAP', '%.5f' % (bottom - top), 'eV')
+
+
+def edges(spins, filled):
+    """Highest filled and lowest empty level, of either spin; None without both."""
+    tops = [b[n - 1] for bands, n in zip(spins, filled) for b in bands if n > 0]
+    bottoms = [b[n] for bands, n in zip(spins, filled) for b in bands if n < len(b)]
+    return (max(tops), min(bottoms)) if tops and bottoms else (None, None)
+
+
+def grid_stars(lines, found, n):
+    """For every point of the full grid the number of its calculated k-point, from the
+    symmetry operations pw.x lists; None if the weights do not agree with them."""
+    rows = [[int(v) for v in row.split()] for row in rotation_rows(lines)]
+    rotations = [rows[i:i + 3] for i in range(0, len(rows), 3)] or [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]]
+    if any(len(r) != 3 or any(len(row) != 3 for row in r) for r in rotations):
+        return None
+    # A point that was calculated itself stands for itself.
+    where = {tuple(int(round(x * m)) % m for x, m in zip(k, n)): index for index, (k, _) in enumerate(found)}
+    for index, (k, _) in enumerate(found):
+        g = [x * m for x, m in zip(k, n)]
+        for r in rotations:
+            image = [sum(r[i][j] * g[j] / n[j] for j in range(3)) * n[i] for i in range(3)]
+            if any(abs(x - round(x)) > 1e-3 for x in image):
+                continue                # an operation the grid does not have
+            for sign in (1, -1):        # time reversal
+                where.setdefault(tuple(int(round(sign * x)) % m for x, m in zip(image, n)), index)
+    total = sum(w for _, w in found)
+    size = collections.Counter(where.values())
+    if len(where) != n[0] * n[1] * n[2] or any(abs(size[i] / len(where) - w / total) > 1e-4 for i, (_, w) in enumerate(found)):
+        return None
+    return where
+
+
+def rotation_rows(lines):
+    out, wanted = [], 0
+    for line in lines:
+        if re.match(r'\s+cryst\.\s+s\(\s*\d+\) = \(', line):
+            wanted = 3
+        if wanted:
+            # A second bracket behind the matrix is a fractional translation.
+            m = re.search(r'\((?!\s*\d+\) =)([-\d\s]*)\)', line)
+            out.append(m[1] if m else '')
+            wanted -= 1
+    return out
+
+
+def tetrahedra(recip, n, where):
+    """{four calculated k-points: how often}, cut as in src/pw/dos.cpp."""
+    def length(c):
+        d = [(-1.0 if c >> i & 1 else 1.0) / n[i] for i in range(3)]
+        return sum(sum(d[i] * recip[i][j] for i in range(3)) ** 2 for j in range(3))
+    first = min(range(4), key=lambda c: (round(length(c), 9), c))
+    cuts = []
+    for order in itertools.permutations(range(3)):
+        corners = [first]
+        for axis in order:
+            corners.append(corners[-1] ^ 1 << axis)
+        cuts.append([[c >> i & 1 for i in range(3)] for c in corners])
+    return collections.Counter(
+        tuple(sorted(where[tuple((p[i] + c[i]) % n[i] for i in range(3))] for c in cut))
+        for p in itertools.product(*map(range, n)) for cut in cuts)
+
+
+def below(c, e):
+    """Filled part of a tetrahedron with the sorted corner levels c, c[0] < e < c[3]."""
+    if e < c[1]:
+        return (e - c[0]) ** 3 / ((c[1] - c[0]) * (c[2] - c[0]) * (c[3] - c[0]))
+    if e < c[2]:
+        x, d = e - c[1], c[1] - c[0]
+        return (d * d + 3 * d * x + 3 * x * x - (c[2] - c[0] + c[3] - c[1]) / ((c[2] - c[1]) * (c[3] - c[1])) * x ** 3) / (
+            (c[2] - c[0]) * (c[3] - c[0]))
+    return 1 - (c[3] - e) ** 3 / ((c[3] - c[0]) * (c[3] - c[1]) * (c[3] - c[2]))
+
+
+STEP = 0.05     # eV, as ECCE-PW
+
+
+def dos(lines):
+    m = re.match(r'ECCE density of states: (\d+) (\d+) (\d+) (\S+)', lines[0])
+    known = run(lines)
+    if not (m and known):
+        return
+    n, width = [int(v) for v in m.groups()[:3]], float(m[4])
+    _, recip, found, spins, filled = known
+    electrons = 2.0 / len(spins)
+    levels_of = [b for bands in spins for b in bands]
+    # Whole multiples of the step, so that the tables of two runs have the same energies.
+    first = math.floor((min(b[0] for b in levels_of) - max(1, 4 * width)) / STEP)
+    count = math.floor(min(b[-1] for b in levels_of) / STEP + 1e-6) - first + 1
+    if count < 2:
+        return
+    half = [(first + 0.5 * (i - 1)) * STEP for i in range(2 * count + 1)]
+    states, full = [0.0] * len(half), [0.0] * (len(half) + 1)
+
+    def add(weight, low, high, part):
+        # part(e) between low and high, all of it above
+        i = max(0, math.ceil((low - half[0]) / (0.5 * STEP)))
+        while i < len(half) and half[i] < high:
+            states[i] += weight * part(half[i])
+            i += 1
+        full[min(i, len(half))] += weight
+
+    if width > 0:
+        total = sum(w for _, w in found)
+        for bands in spins:
+            for (_, w), b in zip(found, bands):
+                for level in b:
+                    add(electrons * w / total, level - 6 * width, level + 6 * width,
+                        lambda e, at=level: 0.5 * math.erfc((at - e) / width))
+    else:
+        where = grid_stars(lines, found, n)
+        if not where:
+            sys.stderr.write('qe.bands: the k-points do not fill the %d x %d x %d grid; no density of states\n' % tuple(n))
+            return
+        cut = tetrahedra(recip, n, where)
+        each = electrons / sum(cut.values())
+        for bands in spins:
+            for corners, often in cut.items():
+                for c in zip(*(bands[i] for i in corners)):
+                    c = sorted(c)
+                    add(each * often, c[0] + 1e-9, c[3], lambda e, at=c: below(at, e))
+    sums = [s + f for s, f in zip(states, itertools.accumulate(full))]
+    # The mean over a step: no narrow band can fall between two energies.
+    table('DOS', [[(first + i) * STEP, (sums[2 * i + 2] - sums[2 * i]) / STEP, sums[2 * i + 1]] for i in range(count)],
+          'eV', ['-'] * count, ('Energy', 'Density', 'Integral'), '%.6f')
+    top, bottom = edges(spins, filled)
+    if top is not None and bottom > top:        # the zero of a panel without a path
+        value('VALENCETOP', '%.5f' % top, 'eV')
+        value('CONDUCTIONBOTTOM', '%.5f' % bottom, 'eV')
 
 
 def main():
@@ -128,6 +282,8 @@ def main():
     first = lines[0] if lines else ''
     if first.startswith('ECCE band structure:'):
         path(lines)
+    elif first.startswith('ECCE density of states:'):
+        dos(lines)
     elif re.match(r'\s+crystal axes', first):
         scf_points(lines)
     elif re.match(r'\s+End of self-consistent', first):
