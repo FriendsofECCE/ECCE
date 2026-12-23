@@ -43,10 +43,17 @@ class EriStore : public TwoElectron {
 
   void jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const override;
 
+  // The same with D[nsym..] antisymmetric: their K is antisymmetric too and
+  // their J is not to be used.  For excited states, whose
+  // exchange needs a density that is not symmetric.
+  void jk_mixed(const std::vector<Mat>& D, int nsym, std::vector<Mat>& J, std::vector<Mat>& K) const {
+    contract(D, nsym, J, K, true);
+  }
   double get(int i, int j, int k, int l) const;
   int nbf() const { return n_; }
 
  private:
+  void contract(const std::vector<Mat>& D, int nsym, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const;
   int n_;
   std::vector<double> v_;
 };
