@@ -39,6 +39,7 @@
 #include <strings.h>   // strcasecmp
 
 #include "comm/AllocationQuery.H"
+#include "comm/DeckCopy.H"
 #include "util/ErrMsg.H"
 #include "util/Ecce.H"
 #include "util/SFile.H"
@@ -350,19 +351,20 @@ static string stagedTopologyName(const CalcInfo *c)
   return c->isGromacs ? string("topol.top") : c->mdSystemName + ".top";
 }
 
-// Copies a stored file to the run directory.  GROMACS files go across
-// whole, since the line copy always ends the file with a newline.  Lines have
-// no length limit: a fixed-buffer getline stops at the first long line and
-// postProcessInput() then stores the cut copy over the deck.
-static void copyStoredFile(istream *is, ofstream &ofs, bool whole)
+// Copies a stored file to the run directory; false when it is not complete
+// (a full disk).  GROMACS files go across whole, since the line copy always
+// ends the file with a newline.
+static bool copyStoredFile(istream *is, ofstream &ofs, bool whole)
 {
-  if (whole) {
-    if (is->peek() != EOF) ofs << is->rdbuf();
-  } else {
-    string line;
-    while (std::getline(*is, line))
-      ofs << line << endl;
-  }
+  const bool ok = DeckCopy::copy(*is, ofs, whole);
+  ofs.close();
+  return ok && !ofs.fail();
+}
+
+static string incompleteCopy(const string& path)
+{
+  return "The copy of an input file is not complete (is the disk full?): " +
+         path;
 }
 
 // -----------------------
@@ -1196,17 +1198,17 @@ bool Launch::validateCalculation(void)
         ofstream ofs(inputFilePath.c_str());
 
         if (ofs) {
-          copyStoredFile(is, ofs, false);
+          ret = copyStoredFile(is, ofs, false);
+          if (!ret)
+            p_lastMessage = incompleteCopy(inputFilePath);
 
           delete is;
           is = 0;
-          ofs.close();
-          ret = true;
 
           // process any auxiliary basis set files (Amica)
           vector<EcceURL> basvec = auxInputUrls();
           const vector<string> guesses = p_taskjob->orbitalGuessFiles();
-          for (int ib=0; ib<basvec.size(); ib++) {
+          for (int ib=0; ret && ib<basvec.size(); ib++) {
             //  Binary, and the stream form of a stored file stops at the
             //  first NUL byte, so this one goes straight to a file.
             if (std::find(guesses.begin(), guesses.end(),
@@ -1228,9 +1230,10 @@ bool Launch::validateCalculation(void)
               inputFilePath = p_cache->directory + "/" + basvec[ib].getFilePathTail();
               ofs.open(inputFilePath.c_str());
               if (ofs) {
-                copyStoredFile(is, ofs, p_cache->isGromacs);
-
-                ofs.close();
+                if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
+                  ret = false;
+                  p_lastMessage = incompleteCopy(inputFilePath);
+                }
               } else {
                 ret = false;
                 p_lastMessage =
@@ -1260,8 +1263,10 @@ bool Launch::validateCalculation(void)
                                 stagedRestartName(p_cache);
                 ofs.open(inputFilePath.c_str());
                 if (ofs) {
-                  copyStoredFile(is, ofs, p_cache->isGromacs);
-                  ofs.close();
+                  if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
+                    ret = false;
+                    p_lastMessage = incompleteCopy(inputFilePath);
+                  }
                 }
                 delete is;
                 is = 0;
@@ -1289,8 +1294,10 @@ bool Launch::validateCalculation(void)
                                 stagedTopologyName(p_cache);
                 ofs.open(inputFilePath.c_str());
                 if (ofs) {
-                  copyStoredFile(is, ofs, p_cache->isGromacs);
-                  ofs.close();
+                  if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
+                    ret = false;
+                    p_lastMessage = incompleteCopy(inputFilePath);
+                  }
                 }
                 delete is;
                 is = 0;
@@ -1327,8 +1334,10 @@ bool Launch::validateCalculation(void)
               inputFilePath = p_cache->directory + "/" + p_cache->mdSystemName + ".pdb";
               ofs.open(inputFilePath.c_str());
               if (ofs) {
-                copyStoredFile(is, ofs, false);
-                ofs.close();
+                if (!copyStoredFile(is, ofs, false)) {
+                  ret = false;
+                  p_lastMessage = incompleteCopy(inputFilePath);
+                }
               } else {
                 ret = false;
                 p_lastMessage = "Unable to write chemical system pdb file for MD Prepare task";
@@ -2334,10 +2343,12 @@ bool Launch::moveFiles(void)
             ofstream ofs(fu30FilePath.c_str());
 
             if (ofs) {
-              copyStoredFile(is, ofs, false);
-
+              const bool whole = copyStoredFile(is, ofs, false);
               delete is;
-              ofs.close();
+              if (!whole) {
+                p_lastMessage = incompleteCopy(fu30FilePath);
+                return false;
+              }
               incount++;
             } else
               fu30FilePath = "";
@@ -3550,6 +3561,10 @@ bool Launch::postProcessInput(void)
     const string made = p_cache->directory + "/ecce-structure.mvm";
     (void)std::remove(made.c_str());
 
+    const string deck = p_cache->directory + "/" + p_inputFile;
+    string before;
+    (void)DeckCopy::read(deck, before);  // no deck: the script says so
+
     string output;
     string err = "Unable to execute launch post-processing command: " + cmd;
     ret = p_localconn->execout(cmd, output, err);
@@ -3575,15 +3590,21 @@ bool Launch::postProcessInput(void)
        if (!pseudoDir.empty() && !p_cache->reparse)
          checkPseudoFiles(pseudoDir);
        if (!p_cache->reparse) adoptMadeStructure(made);
-       // Write it back out to dav.
-       // I had to use the full path or I got corrupted data.  I don't know why.
-       ifstream ifs((p_cache->directory + "/" + p_inputFile).c_str());
-       if (!p_taskjob->putInputFile(p_inputFile, &ifs)) {
-          p_lastMessage += "Unable to write input file to data server "
-                           "after launch time post-processing.";
+       // The user's deck is stored again only when the script changed it,
+       // and never from a file that is gone, unreadable or empty.
+       const DeckCopy::Change change = DeckCopy::compare(before, deck);
+       if (change == DeckCopy::LOST) {
+          p_lastMessage += "The launch script left no input file. The stored "
+                           "input is unchanged.";
           ret = false;
+       } else if (change == DeckCopy::CHANGED) {
+          ifstream ifs(deck.c_str());
+          if (!p_taskjob->putInputFile(p_inputFile, &ifs)) {
+             p_lastMessage += "Unable to write input file to data server "
+                              "after launch time post-processing.";
+             ret = false;
+          }
        }
-       ifs.close();
     }
 
     // Be tidy and remove the parameter file

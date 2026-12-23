@@ -7,8 +7,8 @@ buffer stopped the copy at the first longer line, and the write-back made
 the cut permanent.  Two ORCA decks with a 300- and a 5000-character line,
 one without a final newline, are launched on localhost through the real
 Launch with a stand-in ORCA that keeps the input it was given.  The stored
-deck and the code's input must equal the deck byte for byte (the line copy
-adds a missing final newline, nothing else).
+deck must equal the deck byte for byte: the launch script changed nothing, so
+it is not stored again.  The code's input may gain a missing final newline.
 
     tests/launch/long_lines_test.py [--build build-cmake] [--keep]
 
@@ -41,7 +41,9 @@ def deck(final_newline):
             "# " + "a" * 298 + "\n"
             "* xyz 0 1\nH 0.0 0.0 0.0\nH 0.0 0.0 0.74\n*\n"
             "# " + "".join(chr(ord("A") + i % 26) for i in range(4998)) + "\n"
-            "# END-957")
+            + "".join("# " + "b" * (n - 2) + "\n"
+                      for n in (254, 255, 256, 1000, 20000))
+            + "# END-957")
     return (text + "\n" if final_newline else text).encode()
 
 
@@ -115,8 +117,8 @@ def main():
                              b"! HF def2-SVP")
             check(got is not None, "stored deck found")
             if got is not None:
-                check(got == expected, "stored deck equals the deck (%d of %d "
-                      "bytes)" % (len(got), len(expected)))
+                check(got == original, "stored deck equals the deck (%d of %d "
+                      "bytes)" % (len(got), len(original)))
             sent = os.path.join(s.state, "received.inp")
             if check(os.path.exists(sent), "the code received an input"):
                 with open(os.path.join(s.state, "received.cwd")) as h:

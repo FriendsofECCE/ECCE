@@ -6187,6 +6187,8 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbscoordsys PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
+  add_executable(long_lines_deck tests/long_lines/deck_copy.C)
+  add_test(NAME long_lines_deck COMMAND long_lines_deck)
   # Long records must neither truncate a reader nor leave it spinning on failbit.
   add_executable(long_lines_basis tests/long_lines/basis.C)
   target_include_directories(long_lines_basis PRIVATE ${XercesC_INCLUDE_DIRS})
