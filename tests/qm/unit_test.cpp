@@ -106,6 +106,14 @@ int main(int argc, char** argv) {
 #endif
   std::string bdir = argc > 1 ? argv[1] : "";
   BasisLibrary lib(bdir);
+  //  A valence-only set must be refused by name, not run without its potential.
+  for (const char* bname : {"def2-SVP", "def2-TZVPP", "LANL2TZ", "cc-pVTZ-PP"}) {
+    std::string said;
+    try { lib.shells(bname, 47); } catch (const std::exception& e) { said = e.what(); }
+    check(said.find("needs an effective core potential for Ag") != std::string::npos,
+          std::string("Ag refused: ") + bname);
+  }
+  check(!lib.shells("def2-SVP", 36).empty(), "Kr has an all-electron def2-SVP");
 
   // Lebedev: integral of x^2 y^2 z^2 over the unit sphere / 4pi = 1/105 (needs degree 6).
   {
