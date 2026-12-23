@@ -182,7 +182,7 @@ def calculate(program, folder, text, whole):
     if not whole:
         # Gamma only: the largest cell then takes a second, and all words are read.
         text = re.sub(r'^kpoints .*', 'kpoints 1 1 1', text, flags=re.M) + '\nmax_iterations 1\n'
-        text = re.sub(r'^cutoff .*', 'cutoff 12 ry', re.sub(r'^relax .*', 'relax no', text, flags=re.M), flags=re.M)
+        text = re.sub(r'^cutoff .*', 'cutoff 12 ry', re.sub(r'^relax .*', 'relax no', re.sub(r'^pressure .*\n', '', text, flags=re.M), flags=re.M), flags=re.M)
     (folder / 'x.epwin').write_text(text)
     start = time.time()
     proc = subprocess.run([program, '--threads', '2', 'x.epwin'], cwd=str(folder), env=dict(os.environ, OMP_NUM_THREADS='2'),
