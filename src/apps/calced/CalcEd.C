@@ -2010,6 +2010,20 @@ bool CalcEd::assignBasisSteps(const vector<BasisStep>& steps, string& message)
           return false;
         }
         done++;
+        if (t != el) {
+          // remember which atom this is, so a changed molecule can't pass
+          // the set on to another atom
+          TGBSGroup *ag = config->findGroup(t);
+          for (size_t i = 0; ag && i < p_frag->numAtoms(); i++) {
+            TAtm *atom = p_frag->atomRef(i);
+            string an = atom ? atom->atomName() : string();
+            STLUtil::stripLeadingAndTrailingWhiteSpace(an);
+            if (an == t) {
+              ag->atomIdentity((int)i, atom->atomicSymbol());
+              break;
+            }
+          }
+        }
       }
     }
     if (!done) {
@@ -4940,7 +4954,10 @@ bool CalcEd::isGbsValid()
     // elements that would lose one first; the warning must not block launch.
     string ecpWarning = ecpElementsMessage();
 
-    if (!ICalcUtils::makeConsistent(p_frag, p_basis, p_code, &theory)) {
+    string atomNote;
+    bool consistent = ICalcUtils::makeConsistent(p_frag, p_basis, p_code,
+                                                 &theory, &atomNote);
+    if (!consistent) {
       if (errors.count() > 0) {
         p_feedback->setMessage(errors.messageText(errors.last()),
                                WxFeedback::WARNING);
@@ -4952,6 +4969,8 @@ bool CalcEd::isGbsValid()
     if (!uncovered.empty()) {
       p_feedback->setMessage(uncovered, WxFeedback::ERROR);
       ret = false;
+    } else if (!atomNote.empty()) {
+      p_feedback->setMessage(atomNote, WxFeedback::WARNING);
     } else if (!ecpWarning.empty()) {
       p_feedback->setMessage(ecpWarning, WxFeedback::WARNING);
     } else if (!GBSRules::isComplete(p_frag, p_basis, p_code, &theory)) {

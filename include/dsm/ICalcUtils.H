@@ -41,7 +41,8 @@ class ICalcUtils
      static bool makeConsistent(Fragment* frag,
 				TGBSConfig*& config,
 				const JCode* code,
-				TTheory* theory);
+				TTheory* theory,
+				string* note = 0);
 
      static TGBSConfig* importConfig(istream& infile);
 
