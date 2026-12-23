@@ -157,6 +157,11 @@ def main():
           "a code not in ECCE's table is found by the program names of its .edml")
     shutil.rmtree(tmp, ignore_errors=True)
 
+    out, mm, tmp = run(exe, [["python3", "gmx"]])
+    check("GROMACS" in out and "MLP" not in out + mm,
+          "a Python on the PATH does not register MLP")
+    shutil.rmtree(tmp, ignore_errors=True)
+
     # Names that are not the lower-case code name come from the .edml.
     out, mm, tmp = run(exe, [["mopac", "gmx_mpi"], ["MOPAC2016.exe", "nwchem"]])
     print(out)

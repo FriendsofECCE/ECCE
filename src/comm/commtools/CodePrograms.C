@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "comm/CodePrograms.H"
 
 #include <climits>
@@ -127,6 +128,10 @@ string CodePrograms::findOnPath(const string& code)
     }
     string comp = companion(code);
     vector<string> ns = names(code);
+    // An interpreter (MLP's is python3) is on every machine and does not say
+    // that the code is; Register Machines still offers it.
+    ns.erase(std::remove_if(ns.begin(), ns.end(), [](const string& n) {
+                 return n.compare(0, 6, "python") == 0; }), ns.end());
     for (size_t i = 0; i < ns.size(); i++)
         for (size_t j = 0; j < dirs.size(); j++)
         {
