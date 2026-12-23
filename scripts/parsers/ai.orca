@@ -131,7 +131,11 @@ class Orca(Generator):
         if mode is None:
             mode = b'RIJCOSX' if self.value('ES.Theory.SCF.UseRIJCOSX') == b'1' else defaults.get(b'Mode', b'')
         if mode in (b'RIJCOSX', b'RIJONX'):
-            return mode + b' ' + (self.value('ES.Theory.SCF.RIJCOSXAuxBasis') or defaults.get(b'Auxiliary', b''))
+            aux = self.value('ES.Theory.SCF.RIJCOSXAuxBasis') or defaults.get(b'Auxiliary', b'')
+            # def2/J is the dialog default; a relativistic Hamiltonian wants its own fit.
+            if aux == defaults.get(b'Auxiliary', b'def2/J'):
+                aux = {b'X2C': b'x2c/J', b'ZORA': b'SARC/J', b'DKH2': b'SARC/J'}.get(self.RelativisticToken(), aux)
+            return mode + b' ' + aux
         return b''
 
     # "! LooseSCF|TightSCF|VeryTightSCF" -- "Normal" (ORCA's own default)
@@ -232,6 +236,35 @@ class Orca(Generator):
             sys.stderr.buffer.write(b"ai.orca warning [Polar]: Raman activities are not supported for the double-hybrid functional '" + func + b"'; ORCA's MP2 response module cannot compute them. Turn off Raman Activities or pick another functional.\n")
         if self.value('Category') == b'DFT' and self.SplitDispersion(func)[0] in (b'BLYP', b'BP86', b'B3LYP') and self.value('ES.Runtype.Vibration.Method') != b'Numerical':
             sys.stderr.buffer.write(b"ai.orca warning [Polar]: ORCA stops at input check (exit 55) for analytic Raman with '" + func + b"': it has no third functional derivative for B88 exchange. Set the Frequencies Method to Numerical (polarizability at each displacement), pick a functional without B88 exchange such as PBE0, or use the LibXC form of the functional.\n")
+
+    # A relativistic Hamiltonian wants a set contracted for it, and such a set
+    # wants its Hamiltonian.  The deck is written as the user chose; this only
+    # says what does not match.  Sets are judged by name.
+    def verifyRelativisticBasis(self):
+        rel = self.RelativisticToken()
+        names = set()
+        if not self.explicit and self.basis_name:
+            names.add(self.basis_name.decode())
+        names.update(re.findall(r'NewGTO\s+\w+\s+"([^"]+)"', self.basis.decode(errors='replace')))
+        def kind(name):
+            n = name.lower()
+            if n.startswith('x2c-') or '-x2c' in n:
+                return 'X2C'
+            if n.startswith('zora-') or n.startswith('sarc-zora') or n.startswith('sarc2-') and 'zora' in n:
+                return 'ZORA'
+            if n.startswith('dkh-') or n.startswith('sarc-dkh') or n.endswith('-dk') or n.startswith('sarc2-') and 'dkh' in n:
+                return 'DKH2'
+            return ''
+        # SARC sets cover the heavy atoms only: generic sets beside one that fits are not reported.
+        fits = any(kind(n) == rel.decode() for n in names) if rel else False
+        bad = sorted(n for n in names if kind(n) != rel.decode() and (kind(n) or (rel and not fits)))
+        if not bad:
+            return
+        if rel:
+            msg = "the basis set %s is not made for the %s Hamiltonian; use a set made for it, or ORCA's own ZORA-/DKH-def2 sets by typing them in the final edit of the input." % (', '.join(bad), rel.decode())
+        else:
+            msg = "the basis set %s is made for a relativistic Hamiltonian, but none is chosen in Theory Details." % ', '.join(bad)
+        sys.stderr.buffer.write(b"ai.orca warning [Relativistic]: " + msg.encode() + b"\n")
 
     # A transition-state search needs a good initial Hessian; the deck is still
     # written, the warning only says what is missing.
@@ -733,6 +766,7 @@ class Orca(Generator):
         if 'c' in flags:
             self.readCnstrntFile(base + '.con')
         self.verifyRamanRequest()
+        self.verifyRelativisticBasis()
         self.verifyGeometryRequest()
         try:
             template = Path(values['t']).read_bytes()

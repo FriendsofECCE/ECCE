@@ -18,7 +18,7 @@ check name=ES.Theory.SCF.BrokenSymmetryGuess label=" Broken-symmetry guess (mix 
 
 box label="RI Approximation" cols=2
 combo name=ES.Theory.SCF.RIMode label="RI approximation:" choices="None|RIJCOSX|RIJONX" default=None export=1
-combo name=ES.Theory.SCF.RIJCOSXAuxBasis label="Auxiliary Basis:" choices="def2/J|def2/JK|SARC/J" default=def2/J export=1 enable_if="ES.Theory.SCF.RIMode!=None"
+combo name=ES.Theory.SCF.RIJCOSXAuxBasis label="Auxiliary Basis:" choices="def2/J|def2/JK|SARC/J|x2c/J" default=def2/J export=1 enable_if="ES.Theory.SCF.RIMode!=None"
 
 box label="Memory" cols=1
 int name=ES.Theory.SCF.MemorySize label="Memory Per Core:" default=1 hard="[0..512]" unit="Gigabytes / core" export=1

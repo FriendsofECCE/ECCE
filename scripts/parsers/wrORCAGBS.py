@@ -16,8 +16,10 @@ def writeORCAShell(shell, rows, col):
         return
     sys.stdout.write(' %s %d\n' % (shell.upper(), len(selected)))
     for idx, (exponent, coefficient) in enumerate(selected, 1):
-        sys.stdout.write(' %3d%17.8f%16.8f\n' %
-                         (idx, perl_number(exponent), perl_number(coefficient)))
+        # An exponent of 1e7 or more (SARC sets) fills the field and would fuse with the index.
+        sep = ' ' if perl_number(exponent) >= 1e7 else ''
+        sys.stdout.write(' %3d%s%17.8f%16.8f\n' %
+                         (idx, sep, perl_number(exponent), perl_number(coefficient)))
 
 
 def writeORCA(bs):

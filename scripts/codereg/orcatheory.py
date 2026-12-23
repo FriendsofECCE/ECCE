@@ -96,7 +96,8 @@ class OrcaTheoryPanel(EccePanel):
 
         auxBasisChoice = ["def2/J",
                           "def2/JK",
-                          "SARC/J"]
+                          "SARC/J",
+                          "x2c/J"]
         self.auxBasis = EcceComboBox(self,
                                      choices=auxBasisChoice,
                                      name="ES.Theory.SCF.RIJCOSXAuxBasis",

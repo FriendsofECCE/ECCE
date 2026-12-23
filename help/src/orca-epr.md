@@ -42,9 +42,14 @@ writes an `%eprnmr` block. The molecule must be open-shell (multiplicity
 above 1).
 
 Under **Relativistic Hamiltonian** you can choose ZORA, DKH2 or X2C. The basis
-set is your own choice: a ZORA, DKH or X2C calculation wants a basis that was
-made for it (for example ZORA-def2-TZVP, DKH-def2-TZVP, x2c-TZVPall, or SARC
-for heavy elements). ECCE writes the keyword and does not check the pairing.
+set stays your own choice. The Basis Set Tool offers sets made for these
+Hamiltonians: x2c-SVPall, x2c-TZVPall and x2c-TZVPPall (all elements up to Rn),
+and SARC-ZORA-TZVP and SARC-DKH-TZVP for the heavy elements (La to Lr), which you
+combine with another set on the light atoms. ORCA also has ZORA-def2 and DKH-def2
+sets under those names: type them in the final edit of the input. If the Hamiltonian
+and the set do not belong together, Verify shows one warning and the input is still
+written. With RI chosen, the auxiliary set becomes SARC/J (ZORA, DKH2) or x2c/J (X2C)
+unless you picked another one than the default.
 
 You can also type the block yourself in the input, for example:
 
