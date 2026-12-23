@@ -496,10 +496,13 @@ def check_deterministic_file_order():
         # Verify the missing File= info messages appear in orca.desc order.
         msgs = [p for _, p in split_messages(runs[0])
                 if b"MsgSendFile: file " in p and b"h2o_optfreq" not in p]
+        # The monitor sorts by (parse type's place in the descriptor, file name):
+        # IRCGEOM first (two files, by name), then SCANGEOM, then the whole output.
         expected_order = [
+            b"orca.orcain_IRC_Full_trj.xyz",
+            b"orca.orcain_MEP_trj.xyz",
             b"orca.orcain.allxyz",
             b"orca.orcaout",
-            b"orca.orcain_IRC_Full_trj.xyz",
         ]
         found = [next((e for e in expected_order if e in m), None) for m in msgs]
         check(found == expected_order,
