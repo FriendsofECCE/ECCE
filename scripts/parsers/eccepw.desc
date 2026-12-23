@@ -73,6 +73,14 @@ Skip=0
 End=^End of band structure
 [END]
 
+[DOS]
+Script=eccepw.parse
+Begin=^Density of states:
+Frequency=last
+Skip=0
+End=^End of density of states
+[END]
+
 [BANDGAP]
 Script=eccepw.parse
 Begin=^\s+band gap\s+-?\d

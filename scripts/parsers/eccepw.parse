@@ -99,6 +99,13 @@ def path(lines):
         table('BANDS', bands, 'eV', [h[1] for h in heads], [str(b + 1) for b in range(len(bands[0]))], '%.5f')
 
 
+def dos(lines):
+    # Energy, states per eV and cell, states below; the header line says how it was made.
+    points = rows([l for l in lines[2:] if re.match(r' *-?\d', l)], 0, 3, 3)
+    if points:
+        table('DOS', points, 'eV', ['-'] * len(points), ('Energy', 'Density', 'Integral'), '%.6f')
+
+
 def main():
     configure_streams()
     lines = sys.stdin.read().splitlines()
@@ -109,6 +116,8 @@ def main():
         relaxation(lines)
     elif first.startswith('Band structure:'):
         path(lines)
+    elif first.startswith('Density of states:'):
+        dos(lines)
     elif first.startswith('Forces'):
         atoms = [line for line in lines[1:] if re.match(r' +\d', line)]
         forces = rows(atoms, 2, 5, 3)

@@ -59,6 +59,7 @@ BANDS = {'Runtype.ECCEPW.Bands': 1}
 CASES = {
     'si-energy': (SI, 'Energy', {}),
     'si-bands': (SI, 'Energy', dict(BANDS, **{'Runtype.ECCEPW.BandSteps': 10})),
+    'si-dos': (SI, 'Energy', {'Runtype.ECCEPW.Dos': 1, 'Runtype.ECCEPW.DosGrid': '6 6 6', 'Runtype.ECCEPW.DosWidth': 0.15}),
     'si-lda-own-path': (SI, 'Energy', dict(BANDS, **{
         'Theory.ECCEPW.Functional': 'LDA', 'Theory.ECCEPW.CutoffLevel': 'Own value', 'Theory.PW.EcutWfc': 30,
         'Runtype.ECCEPW.BandPath': 'L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5', 'Runtype.PW.PrintStress': 1})),
@@ -83,6 +84,9 @@ REFUSED = [
     ('a run type it has not', SI, 'Dynamics', {}, "unsupported runtype 'Dynamics'"),
     ('a lattice without a path', MONOCLINIC, 'Energy', BANDS, 'no path is known for this lattice'),
     ('a broken path', SI, 'Energy', dict(BANDS, **{'Runtype.ECCEPW.BandPath': 'L 0.5 0.5; G 0 0 0'}), "has 'L 0.5 0.5'"),
+    ('a grid of two numbers', SI, 'Energy', {'Runtype.ECCEPW.Dos': 1, 'Runtype.ECCEPW.DosGrid': '6 6'},
+     'three whole numbers'),
+    ('a negative width', SI, 'Energy', {'Runtype.ECCEPW.Dos': 1, 'Runtype.ECCEPW.DosWidth': -1}, 'cannot be negative'),
     ('a cutoff of zero', SI, 'Energy', {'Theory.ECCEPW.CutoffLevel': 'Own value', 'Theory.PW.EcutWfc': 0},
      'the cutoff must be a positive number'),
     ('no atoms', ([], fcc(5)), 'Energy', {}, 'no atoms'),

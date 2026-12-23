@@ -108,6 +108,11 @@ def settings(text, runtype):
             put('ES.Runtype.ECCEPW.Bands', 'toggle', 1)
             put('ES.Runtype.ECCEPW.BandPath', 'text', path[0])
             put('ES.Runtype.ECCEPW.BandSteps', 'integer', path[1])
+        m = re.search(r'^Density of states: .*?(\d+) x (\d+) x (\d+) k-points.*?(?:Gaussian width (\S+) eV|tetrahedra)', text, re.M)
+        put('ES.Runtype.ECCEPW.Dos', 'toggle', int(bool(m)))
+        if m:
+            put('ES.Runtype.ECCEPW.DosGrid', 'text', ' '.join(m.group(1, 2, 3)))
+            put('ES.Runtype.ECCEPW.DosWidth', 'float', m[4] or '0')
     return out
 
 
