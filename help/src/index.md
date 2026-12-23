@@ -142,6 +142,7 @@ describe what you did and what happened.
    groups and the overlap population DOS between them (Mulliken), with the
    integrated OPDOS, for one calculation.
 22b. [Band structure](band-structure.md): the energy levels of a crystal along a path
+22c. [Isotope pattern](isotope-pattern.md): the mass spectrum of a formula, with adducts and charge
    through the Brillouin zone, the band gap in words, an energy window, CSV and PNG.
 
 23. [Dipole moment](dipole-moment.md): the arrow from the negative to the

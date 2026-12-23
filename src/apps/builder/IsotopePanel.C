@@ -1,0 +1,337 @@
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <map>
+
+#include <wx/button.h>
+#include <wx/choice.h>
+#include <wx/dcmemory.h>
+#include <wx/filedlg.h>
+#include <wx/image.h>
+#include <wx/listctrl.h>
+#include <wx/sizer.h>
+#include <wx/spinctrl.h>
+#include <wx/stattext.h>
+#include <wx/textctrl.h>
+#include <wx/wrapsizer.h>
+
+#include "tdat/Fragment.H"
+#include "tdat/TAtm.H"
+#include "dsm/IPropCalculation.H"
+#include "viz/SGFragment.H"
+#include "viz/cvSGContainer.H"
+#include "wxviz/WxVizToolFW.H"
+#include "XYPlotCanvas.H"
+
+#include "IsotopePanel.H"
+
+namespace {
+const wxWindowID ID_FORMULA = wxNewId();
+const wxWindowID ID_FROM = wxNewId();
+const wxWindowID ID_CSV = wxNewId();
+const wxWindowID ID_PNG = wxNewId();
+const char *ADDUCTS[] = {"", "H", "Na", "K", "NH4", "-H", "2H", "Cl"};
+const wxString ADDUCT_NAMES[] = {"none", "+H", "+Na", "+K", "+NH4", "-H", "+2H", "+Cl"};
+const int NADDUCTS = 8;
+}
+
+IMPLEMENT_DYNAMIC_CLASS(IsotopePanel, VizPropertyPanel)
+
+IsotopePanel::IsotopePanel()
+  : VizPropertyPanel(), p_formula(NULL), p_resolution(NULL), p_width(NULL), p_message(NULL),
+    p_charge(NULL), p_adduct(NULL), p_show(NULL), p_canvas(NULL), p_list(NULL),
+    p_edited(false), p_structureAtoms(-1)
+{
+}
+
+IsotopePanel::IsotopePanel(IPropCalculation *calculation,
+        wxWindow *parent, wxWindowID id, const wxPoint& pos,
+        const wxSize& size, long style, const wxString& name)
+  : VizPropertyPanel(), p_formula(NULL), p_resolution(NULL), p_width(NULL), p_message(NULL),
+    p_charge(NULL), p_adduct(NULL), p_show(NULL), p_canvas(NULL), p_list(NULL),
+    p_edited(false), p_structureAtoms(-1)
+{
+  Create(calculation, parent, id, pos, size, style, name);
+}
+
+IsotopePanel::~IsotopePanel()
+{
+}
+
+bool IsotopePanel::Create(IPropCalculation *calculation,
+        wxWindow *parent, wxWindowID id, const wxPoint& pos,
+        const wxSize& size, long style, const wxString& name)
+{
+  if (!VizPropertyPanel::Create(calculation, parent, id, pos, size, style)) {
+    wxFAIL_MSG( wxT("IsotopePanel creation failed") );
+    return false;
+  }
+  SetSizer(new wxBoxSizer(wxVERTICAL));
+  const int ROW = wxALIGN_CENTER_VERTICAL | wxRIGHT;
+
+  //  Controls wrap in a narrow dock.
+  wxWrapSizer *bar = new wxWrapSizer(wxHORIZONTAL);
+  auto label = [&](const char *text) {
+    bar->Add(new wxStaticText(this, wxID_ANY, text), 0, ROW, 3);
+  };
+  label("Formula");
+  p_formula = new wxTextCtrl(this, ID_FORMULA, "", wxDefaultPosition, wxSize(150, -1),
+                             wxTE_PROCESS_ENTER);
+  p_formula->SetToolTip("Brackets, isotopes (D, 13C) and a charge are read: [Fe(CN)6]3-");
+  bar->Add(p_formula, 0, ROW, 6);
+  bar->Add(new wxButton(this, ID_FROM, "From structure"), 0, ROW, 10);
+  label("Charge");
+  p_charge = new wxSpinCtrl(this, ID_FORMULA, "0", wxDefaultPosition, wxSize(64, -1),
+                            wxSP_ARROW_KEYS, -9, 9, 0);
+  bar->Add(p_charge, 0, ROW, 8);
+  label("Adduct");
+  p_adduct = new wxChoice(this, ID_FORMULA);
+  for (int i = 0; i < NADDUCTS; i++) p_adduct->Append(ADDUCT_NAMES[i]);
+  p_adduct->SetSelection(0);
+  bar->Add(p_adduct, 0, ROW, 8);
+  label("Resolving power");
+  p_resolution = new wxTextCtrl(this, ID_FORMULA, "10000", wxDefaultPosition, wxSize(64, -1),
+                                wxTE_PROCESS_ENTER);
+  p_resolution->SetToolTip("Lines closer than m/z divided by this are one line; 0 keeps them all");
+  bar->Add(p_resolution, 0, ROW, 8);
+  label("Show");
+  p_show = new wxChoice(this, ID_FORMULA);
+  p_show->Append("Sticks");
+  p_show->Append("Peaks");
+  p_show->SetSelection(0);
+  bar->Add(p_show, 0, ROW, 6);
+  label("Peak width (Da)");
+  p_width = new wxTextCtrl(this, ID_FORMULA, "0.2", wxDefaultPosition, wxSize(56, -1),
+                           wxTE_PROCESS_ENTER);
+  p_width->SetToolTip("Full width at half height of each Gaussian peak");
+  bar->Add(p_width, 0, ROW, 8);
+  bar->Add(new wxButton(this, ID_CSV, "Export .csv..."), 0, ROW, 6);
+  bar->Add(new wxButton(this, ID_PNG, "Export .png..."), 0, ROW, 6);
+  GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
+
+  p_message = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition, wxSize(-1, 58),
+                             wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP | wxBORDER_NONE);
+  p_message->SetBackgroundColour(GetBackgroundColour());
+  GetSizer()->Add(p_message, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
+
+  p_canvas = new XYPlotCanvas(this);
+  p_canvas->SetMinSize(wxSize(260, 200));
+  p_canvas->setShowKey(false);
+  GetSizer()->Add(p_canvas, 2, wxEXPAND);
+
+  p_list = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 120),
+                          wxLC_REPORT | wxLC_SINGLE_SEL);
+  p_list->AppendColumn("Peak", wxLIST_FORMAT_LEFT, 60);
+  p_list->AppendColumn("m/z", wxLIST_FORMAT_RIGHT, 110);
+  p_list->AppendColumn("Intensity (%)", wxLIST_FORMAT_RIGHT, 100);
+  GetSizer()->Add(p_list, 1, wxEXPAND | wxALL, 4);
+
+  Bind(wxEVT_TEXT_ENTER, &IsotopePanel::OnEdit, this, ID_FORMULA);
+  Bind(wxEVT_CHOICE, &IsotopePanel::OnEdit, this, ID_FORMULA);
+  Bind(wxEVT_SPINCTRL, &IsotopePanel::OnEdit, this, ID_FORMULA);
+  Bind(wxEVT_BUTTON, &IsotopePanel::OnFromStructure, this, ID_FROM);
+  Bind(wxEVT_BUTTON, &IsotopePanel::OnExportCsv, this, ID_CSV);
+  Bind(wxEVT_BUTTON, &IsotopePanel::OnExportPng, this, ID_PNG);
+  Bind(wxEVT_SHOW, [this](wxShowEvent& e) { if (e.IsShown()) refresh(); e.Skip(); });
+  update();
+  return true;
+}
+
+//  The framework is connected after Create(); before that there is no structure.
+SGFragment *IsotopePanel::fragment() const
+{
+  try {
+    return getFW().getSceneGraph().getFragment();
+  } catch (...) {
+    return nullptr;
+  }
+}
+
+//  The formula comes from the atoms shown; the charge is the structure's own.
+wxString IsotopePanel::structureFormula(int *charge) const
+{
+  SGFragment *frag = fragment();
+  if (charge) *charge = 0;
+  if (!frag || frag->numAtoms() == 0) return wxString();
+  std::map<std::string, int> count;
+  for (size_t i = 0; i < frag->numAtoms(); i++)
+    count[frag->atomRef((int)i)->atomicSymbol()]++;
+  if (charge) *charge = frag->charge();
+  std::string out;
+  auto put = [&](const std::string& s) {
+    out += s;
+    if (count[s] > 1) out += std::to_string(count[s]);
+    count.erase(s);
+  };
+  if (count.count("C")) { put("C"); if (count.count("H")) put("H"); }
+  while (!count.empty()) put(count.begin()->first);
+  return wxString::FromUTF8(out.c_str());
+}
+
+void IsotopePanel::refresh()
+{
+  if (!p_formula) return;
+  SGFragment *frag = fragment();
+  const int atoms = frag ? (int)frag->numAtoms() : 0;
+  //  A typed formula stays until the user asks for the structure again.
+  if (!p_edited || p_formula->IsEmpty()) {
+    int q = 0;
+    const wxString f = structureFormula(&q);
+    if (f != p_formula->GetValue() || atoms != p_structureAtoms) {
+      p_formula->ChangeValue(f);
+      p_charge->SetValue(q);
+    }
+  }
+  p_structureAtoms = atoms;
+  update();
+}
+
+void IsotopePanel::setFormula(const wxString& formula)
+{
+  p_formula->ChangeValue(formula);
+  p_edited = true;
+  update();
+}
+
+wxString IsotopePanel::formula() const { return p_formula->GetValue(); }
+
+void IsotopePanel::setAdduct(const wxString& adduct)
+{
+  for (int i = 0; i < NADDUCTS; i++)
+    if (adduct == ADDUCTS[i] || adduct == ADDUCT_NAMES[i]) p_adduct->SetSelection(i);
+  update();
+}
+
+void IsotopePanel::setCharge(int charge) { p_charge->SetValue(charge); update(); }
+
+void IsotopePanel::setWidth(double fwhm)
+{
+  p_show->SetSelection(fwhm > 0 ? 1 : 0);
+  if (fwhm > 0) p_width->ChangeValue(wxString::Format("%g", fwhm));
+  update();
+}
+
+void IsotopePanel::OnEdit(wxCommandEvent& event)
+{
+  if (event.GetEventObject() == p_formula) p_edited = true;
+  update();
+}
+
+void IsotopePanel::OnFromStructure(wxCommandEvent&)
+{
+  p_edited = false;
+  refresh();
+}
+
+void IsotopePanel::update()
+{
+  double resolution = 0, fwhm = 0;
+  p_resolution->GetValue().ToCDouble(&resolution);
+  if (resolution < 0) resolution = 0;
+  p_width->GetValue().ToCDouble(&fwhm);
+  const bool peaks = p_show->GetSelection() == 1;
+  if (peaks && fwhm <= 0) fwhm = 0.2;
+  p_result = IsotopeResult();
+  const wxString f = p_formula->GetValue().Strip(wxString::both);
+  if (f.empty()) {
+    p_textValue = "There are no atoms to take a formula from. Type a formula.";
+  } else {
+    const int sel = std::max(0, p_adduct->GetSelection());
+    wxBusyCursor busy;
+    p_result = runIsotopes(f.ToStdString(), p_charge->GetValue(), ADDUCTS[sel], resolution,
+                           peaks ? fwhm : 0.0);
+    if (p_result.ok) {
+      const bool ion = p_result.charge != 0;
+      p_textValue = wxString::FromUTF8(p_result.formula.c_str());
+      if (ion) p_textValue += wxString::Format(", charge %+d", p_result.charge);
+      p_textValue += wxString::Format(
+          ".\nMonoisotopic %s %.4f. Most intense line at %.4f. Average mass %.3f.",
+          ion ? "m/z" : "mass", p_result.monoMz, p_result.mostAbundantMz,
+          p_result.averageMass);
+    } else {
+      p_textValue = "No pattern: " + wxString::FromUTF8(p_result.error.c_str());
+    }
+  }
+  p_message->ChangeValue(p_textValue);
+  draw();
+  fillTable();
+}
+
+void IsotopePanel::draw()
+{
+  p_canvas->clearCurves();
+  p_canvas->setYAxisLabel("Relative intensity (%)");
+  p_canvas->setXAxisLabel(p_result.charge ? "m/z" : "Mass (u)");
+  if (!p_result.ok) return;
+  if (p_show->GetSelection() == 1 && !p_result.envX.empty()) {
+    p_canvas->addCurve(p_result.envX, p_result.envY, "Peaks", 0, XYPlotCanvas::LINE);
+  } else {
+    std::vector<double> x, y;
+    const double gap = std::nan("");
+    for (size_t i = 0; i < p_result.mz.size(); i++) {
+      x.push_back(p_result.mz[i]); y.push_back(0);
+      x.push_back(p_result.mz[i]); y.push_back(p_result.intensity[i]);
+      x.push_back(gap); y.push_back(gap);
+    }
+    p_canvas->addCurve(x, y, "Sticks", 0, XYPlotCanvas::LINE);
+  }
+  p_canvas->setYRange(0, 105);
+}
+
+void IsotopePanel::fillTable()
+{
+  p_list->DeleteAllItems();
+  const size_t n = std::min<size_t>(p_result.mz.size(), 500);
+  const double z = p_result.charge ? std::abs(p_result.charge) : 1;
+  for (size_t i = 0; i < n; i++) {
+    const int k = (int)std::lround((p_result.mz[i] - p_result.mz[0]) * z);
+    p_list->InsertItem((long)i, k == 0 ? wxString("M") : wxString::Format("M%+d", k));
+    p_list->SetItem((long)i, 1, wxString::Format("%.5f", p_result.mz[i]));
+    p_list->SetItem((long)i, 2, wxString::Format("%.3f", p_result.intensity[i]));
+  }
+}
+
+bool IsotopePanel::exportCsv(const wxString& path)
+{
+  if (!p_result.ok) return false;
+  std::ofstream out(path.ToStdString(), std::ios::binary);
+  if (!out) return false;
+  out << "# " << p_result.formula << ", charge " << p_result.charge << "\n"
+      << (p_result.charge ? "m/z" : "Mass (u)") << ",Relative intensity (%)\n";
+  char line[100];
+  for (size_t i = 0; i < p_result.mz.size(); i++) {
+    snprintf(line, sizeof line, "%.6f,%.5f\n", p_result.mz[i], p_result.intensity[i]);
+    out << line;
+  }
+  return (bool)out;
+}
+
+bool IsotopePanel::exportPng(const wxString& path, int width, int height)
+{
+  if (!p_result.ok) return false;
+  static bool handlers = false;
+  if (!handlers) { wxInitAllImageHandlers(); handlers = true; }
+  wxBitmap bmp(width, height);
+  {
+    wxMemoryDC dc(bmp);
+    dc.SetBackground(*wxWHITE_BRUSH);
+    dc.Clear();
+    p_canvas->paintOnto(dc, wxSize(width, height));
+  }
+  return bmp.SaveFile(path, wxBITMAP_TYPE_PNG);
+}
+
+void IsotopePanel::OnExportCsv(wxCommandEvent&)
+{
+  wxFileDialog d(this, "Export isotope pattern", "", "isotope-pattern.csv",
+                 "CSV (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  if (d.ShowModal() == wxID_OK) exportCsv(d.GetPath());
+}
+
+void IsotopePanel::OnExportPng(wxCommandEvent&)
+{
+  wxFileDialog d(this, "Export plot", "", "isotope-pattern.png", "PNG (*.png)|*.png",
+                 wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  if (d.ShowModal() == wxID_OK) exportPng(d.GetPath());
+}

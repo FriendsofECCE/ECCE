@@ -238,3 +238,52 @@ MorseResult runMorse(const string& calcFolder, double windowKj)
   return r;
 #endif
 }
+
+IsotopeResult runIsotopes(const string& formula, int charge, const string& adduct,
+                          double resolution, double fwhm)
+{
+  IsotopeResult r;
+#ifdef _WIN32
+  r.error = "The isotope pattern is not available on this platform yet.";
+  return r;
+#else
+  const char *home = getenv("ECCE_HOME");
+  const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-isotopes";
+  char buf[160];
+  snprintf(buf, sizeof buf, " --charge %d --resolution %.10g --fwhm %.10g --json",
+           charge, resolution, fwhm);
+  string cmd = quote(exe) + " " + quote(formula) + buf;
+  if (!adduct.empty()) cmd += " --adduct " + quote(adduct);
+  cmd += " 2>/dev/null";
+  string text;
+  const int status = Ecce::readCommand(cmd, text);
+  const size_t b = text.find('{');
+  J j;
+  if (b != string::npos) {
+    Parser pr(text.substr(b));
+    if (!pr.value(j)) j = J();
+  }
+  if (j.kind != J::Obj) {
+    r.error = "ecce-isotopes could not be run.";
+    return r;
+  }
+  if (status != 0 || j.at("error").kind == J::Str) {
+    r.error = j.at("error").str.empty() ? "ecce-isotopes failed." : j.at("error").str;
+    return r;
+  }
+  r.formula = j.at("formula").str;
+  r.charge = (int)j.at("charge").n();
+  r.monoMz = j.at("monoisotopic_mz").n();
+  r.mostAbundantMz = j.at("most_abundant_mz").n();
+  r.averageMass = j.at("average_mass").n();
+  for (const J& p : j.at("peaks").arr) {
+    r.mz.push_back(p.at("mz").n());
+    r.intensity.push_back(p.at("intensity").n());
+  }
+  for (const J& v : j.at("envelope_mz").arr) r.envX.push_back(v.n());
+  for (const J& v : j.at("envelope_intensity").arr) r.envY.push_back(v.n());
+  r.ok = !r.mz.empty();
+  if (!r.ok) r.error = "ecce-isotopes gave no peaks.";
+  return r;
+#endif
+}
