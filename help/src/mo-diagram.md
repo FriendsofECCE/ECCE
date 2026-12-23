@@ -76,6 +76,21 @@ energy are drawn close together. For two helium atoms 3 Å apart, the σ and σ\
 levels differ by only 0.08 eV. Such levels are still moved apart enough to
 read their labels; the energies beside them give the real difference.
 
+### When levels lie close together
+
+The levels stay where they are; only their labels move. A thin grey line joins
+each label to its level. In a low panel you can also see:
+
+- Smaller labels, so that each level can keep a line of its own.
+- Two or more labels on one line, with a comma between them, as in
+  "7a₁g, 5eᵤ". The upper level is named first. In the column of the calculation
+  such a line gives the range of the energies.
+- **+2** after a label: two more levels belong to this line, and their labels
+  did not fit.
+- **σ(…)**: the orbitals in the brackets did not fit.
+
+Make the panel higher or wider to see every label.
+
 ## Core orbitals
 
 Tick **Show core orbitals** to draw the core orbitals, which are otherwise left
@@ -121,8 +136,7 @@ explains how the labels and lines were chosen.
 
 Clicking a level also writes its description under the diagram. Untick
 **Describe clicked level** to hide that text; hovering a level still shows it
-as a tip. On the right-hand column, labels of levels that lie close together
-are moved apart vertically and joined to their level by a thin line.
+as a tip.
 
 ## Saving the diagram
 

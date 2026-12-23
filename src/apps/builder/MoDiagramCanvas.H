@@ -121,8 +121,6 @@ class MoDiagramCanvas : public wxPanel
     void setShowDescription(bool show) { p_showDescription = show; }
     /** Which of the two model-level labels are drawn: construction (left), symmetry (right). */
     void setLabelSides(bool construction, bool symmetry) { p_showConstruct = construction; p_showSymmetry = symmetry; }
-    /** 0 both parts of the construction label, 1 without the parents, 2 none (narrow panels). */
-    int constructMode() const { return p_cMode; }
     bool showEnergies() const { return p_showEnergies; }
 
     void setDiagram(const MoColumn& left, const MoColumn& centre,
@@ -567,6 +565,67 @@ class MoDiagramCanvas : public wxPanel
         if (r.folded > 0) r.w += dc.GetTextExtent(foldedText(r)).x;
         if (keep <= 1 || r.w <= room) return;
       }
+    }
+
+    /** The labels of one side of the model's bars, and the font they are in. */
+    struct LabelSide
+    {
+      vector<LabelRow> rows;
+      wxFont base, small;
+      int rowH, w;                   // height of a line, width of the widest
+      bool moved;
+      LabelSide() : rowH(0), w(0), moved(false) {}
+    };
+
+    static wxFont smaller(const wxFont& f, int points, int least)
+    {
+      wxFont out = f;
+      out.SetPointSize(max(least, f.GetPointSize() - points));
+      return out;
+    }
+
+    /**
+     * Places `names` (one per level, empty for none) beside levels at `y`: a
+     * line each, in a font up to `drop` points smaller if that is what it
+     * takes; failing that, neighbours share lines no wider than `shared`.
+     * A name wider than `room` gives way to `brief`.
+     */
+    static LabelSide placeLabels(wxDC& dc, const vector<int>& y, const vector<double>& en,
+                                 vector< vector<Piece> > names,
+                                 const vector< vector<Piece> >& brief,
+                                 int drop, int room, int shared, int lo, int hi)
+    {
+      LabelSide s;
+      vector<int> with, yy;
+      vector<double> ee;
+      for (size_t i = 0; i < names.size(); i++)
+        if (!names[i].empty()) { with.push_back((int)i); yy.push_back(y[i]); ee.push_back(en[i]); }
+      for (int d = 0; d <= drop; d++) {
+        s.base = smaller(*wxSMALL_FONT, d, 6);
+        s.small = smaller(s.base, 2, 5);
+        dc.SetFont(s.base);
+        s.rowH = dc.GetTextExtent(wxT("Xg")).y;
+        s.moved = labelRows(yy, ee, s.rowH, s.rowH + (d ? 0 : 2), lo, hi, s.rows);
+        int widest = 0;
+        for (size_t k = 0; k < with.size(); k++)
+          widest = max(widest, measurePieces(dc, names[with[k]], s.base, s.small).x);
+        if (s.rows.size() == with.size() && widest <= room) break;
+      }
+      for (size_t k = 0; k < with.size(); k++) {
+        vector<Piece>& name = names[with[k]];
+        if (!brief.empty() && measurePieces(dc, name, s.base, s.small).x > room) name = brief[with[k]];
+      }
+      for (size_t r = 0; r < s.rows.size(); r++) {
+        LabelRow& t = s.rows[r];
+        vector< vector<Piece> > all;
+        for (size_t m = 0; m < t.levels.size(); m++) {
+          t.levels[m] = with[t.levels[m]];
+          all.push_back(names[t.levels[m]]);
+        }
+        fitNames(dc, t, all, shared, s.base, s.small);
+        s.w = max(s.w, t.w);
+      }
+      return s;
     }
 
     /** Draws the names, each in its level's colour; returns the x after them. */
@@ -1240,33 +1299,12 @@ class MoDiagramCanvas : public wxPanel
     vector<LabelRow> p_calcText;              // the calculation column's labels
     vector<wxString> p_calcTextEnergy;
     int p_calcTextX = -1;                     // their x from the bars' start, -1: beside each bar
-    vector<LabelRow> p_cSym, p_cCon;          // the model column's, right and left of the bars
+    LabelSide p_cSym, p_cCon;                 // the model column's, right and left of the bars
     bool p_cMoved = false;
     vector<int> p_fragSketch[2];              // half height of the sketch box of each row, 0 for none
     vector< std::pair<int,bool> > p_fragRows[2];  // fragment columns as drawn: (y, has arrows)                  // the calculation column as laid out
 
     int centreSlot() const { return 24; }
-
-    /**
-     * The label row of a centre level: the construction label (left) and the
-     * symmetry label (right).  `conText` is the construction label as the mode
-     * gives it, `wCon` its measured width.
-     */
-    void centreRow(wxDC& dc, const MoLevel& l, vector<Piece>& pieces, int& wLabel,
-                   int& wCon, string& conText, int mode) const
-    {
-      wxFont base = *wxSMALL_FONT, small = base;
-      small.SetPointSize(base.GetPointSize() - 2 > 4 ? base.GetPointSize() - 2 : 5);
-      pieces.clear();
-      wLabel = 0;
-      if (p_showSymmetry) {
-        splitLabel(l.symLabel.empty() ? l.label : l.symLabel, pieces);
-        wLabel = measurePieces(dc, pieces, base, small).x;
-      }
-      conText = !p_showConstruct || mode >= 2 ? string() : (mode == 0 ? l.construct : l.constructShort);
-      dc.SetFont(base);
-      wCon = conText.empty() ? 0 : dc.GetTextExtent(wxString(conText.c_str(), wxConvUTF8)).x;
-    }
 
     /** Every centre level's row, and the width the column needs. */
     int layoutCentreLanes(wxDC& dc, const wxRect& plot, int maxWidth)
@@ -1277,7 +1315,7 @@ class MoDiagramCanvas : public wxPanel
       const int row = dc.GetTextExtent(wxT("Xg")).y;
       const int R = row + 2;
 
-      int conCol = 0, symCol = 0, slotsMax = 0;
+      int slotsMax = 0;
       vector<int> natural(n), half(n);
       for (int i = 0; i < n; i++) {
         const int count = p_centre.levels[i].degeneracy > 0 ? p_centre.levels[i].degeneracy : 1;
@@ -1315,50 +1353,33 @@ class MoDiagramCanvas : public wxPanel
         else p_zeroY = min(lim1, posBottom + R);
       }
 
-      //  The labels: the levels stay where they are, see labelRows().
-      vector<LabelRow> rows;
-      p_cMoved = labelRows(y, en, row, R, plot.y, plot.y + plot.height, rows);
-
-      //  The construction label gives way first (parents, then the whole label)
-      //  when the measured rows do not fit between the fragment columns.
-      const int budget = maxWidth - slotsMax - 16;
-      const int gaps = p_cMoved ? 16 + 2*(LEADER - 6) : 16;
-      wxFont base = *wxSMALL_FONT, small = base;
-      small.SetPointSize(base.GetPointSize() - 2 > 4 ? base.GetPointSize() - 2 : 5);
-      for (p_cMode = 0; ; p_cMode++) {
-        vector< vector<Piece> > sym(n), con(n);
-        int wcMax = 0, wlMax = 0;
-        for (int i = 0; i < n; i++) {
-          int wl, wc;
-          string text;
-          centreRow(dc, p_centre.levels[i], sym[i], wl, wc, text, p_cMode);
-          if (!text.empty()) con[i].push_back(Piece{ wxString(text.c_str(), wxConvUTF8), 0 });
-          wcMax = max(wcMax, wc);
-          wlMax = max(wlMax, wl);
+      //  The labels: the levels stay where they are, see labelRows().  The
+      //  construction label says how the orbital is made, so it is served
+      //  first and only its atoms are left out, as "(…)", when it is too wide.
+      vector< vector<Piece> > sym(n), con(n), brief(n);
+      wxFont symBase = *wxSMALL_FONT;
+      int symWidest = 0;
+      for (int i = 0; i < n; i++) {
+        const MoLevel& l = p_centre.levels[i];
+        if (p_showSymmetry) {
+          splitLabel(l.symLabel.empty() ? l.label : l.symLabel, sym[i]);
+          symWidest = max(symWidest, measurePieces(dc, sym[i], symBase, smaller(symBase, 2, 5)).x);
         }
-        //  A shared line may be wider than one label, but not at the cost of
-        //  the construction labels.
-        const int widerL = wcMax, widerR = max(wlMax, min(90, budget - wcMax - gaps));
-        p_cSym = p_cCon = rows;
-        conCol = symCol = 0;
-        for (size_t r = 0; r < rows.size(); r++) {
-          for (int side = 0; side < 2; side++) {
-            LabelRow& t = side ? p_cSym[r] : p_cCon[r];
-            vector< vector<Piece> > names;
-            t.levels.clear();
-            for (size_t m = 0; m < rows[r].levels.size(); m++) {
-              const vector<Piece>& name = (side ? sym : con)[rows[r].levels[m]];
-              if (name.empty()) continue;
-              t.levels.push_back(rows[r].levels[m]);
-              names.push_back(name);
-            }
-            if (!names.empty()) fitNames(dc, t, names, side ? widerR : widerL, base, small);
-          }
-          symCol = max(symCol, p_cSym[r].w);
-          conCol = max(conCol, p_cCon[r].w);
-        }
-        if (conCol + symCol + gaps <= budget || p_cMode == 2) break;
+        if (!p_showConstruct || l.construct.empty()) continue;
+        con[i].push_back(Piece{ wxString(l.construct.c_str(), wxConvUTF8), 0 });
+        brief[i].push_back(Piece{ wxString(l.constructShort.c_str(), wxConvUTF8) +
+                                  wxString::FromUTF8("(…)"), 0 });
       }
+      const int budget = maxWidth - slotsMax - 16 - 2*(LEADER - 6);
+      const int room = max(40, budget - symWidest);
+      p_cCon = placeLabels(dc, y, en, con, brief, 2, room,
+                           max(40, budget - max(symWidest, min(90, budget/3))),
+                           plot.y, plot.y + plot.height);
+      p_cSym = placeLabels(dc, y, en, sym, vector< vector<Piece> >(), 1, 1 << 20,
+                           max(symWidest, min(90, budget - p_cCon.w)),
+                           plot.y, plot.y + plot.height);
+      p_cMoved = p_cCon.moved || p_cSym.moved;
+      const int conCol = p_cCon.w, symCol = p_cSym.w;
 
       //  construction label | lines | symmetry label; the right-hand links start after the latter.
       p_cGapL = p_cMoved ? LEADER : 6;
@@ -1389,10 +1410,6 @@ class MoDiagramCanvas : public wxPanel
       p_outward = -1;
       p_sketchColumn = &p_centre;
       const int slot = centreSlot();
-      wxFont base = *wxSMALL_FONT, small = base;
-      small.SetPointSize(base.GetPointSize() - 2 > 4 ? base.GetPointSize() - 2 : 5);
-      wxFont tagFont = base;
-      tagFont.SetPointSize(base.GetPointSize() - 1 > 5 ? base.GetPointSize() - 1 : 5);
       for (size_t i = 0; i < p_centre.levels.size(); i++) {
         const MoLevel& level = p_centre.levels[i];
         const CentreLane& c = p_cLanes[i];
@@ -1419,19 +1436,24 @@ class MoDiagramCanvas : public wxPanel
       }
 
       //  The labels, the left ones right-aligned towards the bars; lines run
-      //  behind the text, not through it.
-      for (int side = 0; side < 2; side++) {
-        const vector<LabelRow>& rows = side ? p_cSym : p_cCon;
-        for (size_t r = 0; r < rows.size(); r++) {
-          const LabelRow& t = rows[r];
+      //  behind the text, not through it.  The boxes go first: the next line's
+      //  would cut the descenders and subscripts of the one above.
+      for (int pass = 0; pass < 4; pass++) {
+        const int side = pass % 2;
+        const LabelSide& s = side ? p_cSym : p_cCon;
+        for (size_t r = 0; r < s.rows.size(); r++) {
+          const LabelRow& t = s.rows[r];
           if (t.w == 0) continue;
           const CentreLane& c = p_cLanes[t.levels[0]];
           const int x = x0 + (side ? c.symX : c.lineX - p_cGapL - t.w);
-          const int top = t.y - c.labelH/2;
-          dc.SetPen(*wxTRANSPARENT_PEN);
-          dc.SetBrush(*wxWHITE_BRUSH);
-          dc.DrawRectangle(x - 2, top, t.w + 4, c.labelH);
-          dc.SetBrush(*wxTRANSPARENT_BRUSH);
+          const int top = t.y - s.rowH/2;
+          if (pass < 2) {
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(*wxWHITE_BRUSH);
+            dc.DrawRectangle(x - 2, top, t.w + 4, s.rowH);
+            dc.SetBrush(*wxTRANSPARENT_BRUSH);
+            continue;
+          }
           vector<wxColour> colours;
           for (size_t m = 0; m < t.levels.size(); m++) {
             const CentreLane& v = p_cLanes[t.levels[m]];
@@ -1439,7 +1461,7 @@ class MoDiagramCanvas : public wxPanel
             if (p_cMoved && side) drawLabelLeader(dc, x0 + v.lineX + v.slotsW - 3, v.y, x - 3, t.y);
             else if (p_cMoved) drawLabelLeader(dc, x + t.w + 3, t.y, x0 + v.lineX - 1, v.y);
           }
-          drawNames(dc, t, colours, x, top, base, small, c.labelH);
+          drawNames(dc, t, colours, x, top, s.base, s.small, s.rowH);
         }
       }
     }
@@ -1497,11 +1519,12 @@ class MoDiagramCanvas : public wxPanel
               d < 2*ARROW_HALF) n++;
         }
       //  Labels are apart from their levels when those are close.
-      const vector<LabelRow>* text[3] = { &p_cSym, &p_cCon, &p_calcText };
+      const vector<LabelRow>* text[3] = { &p_cSym.rows, &p_cCon.rows, &p_calcText };
+      const int tall[3] = { p_cSym.rowH, p_cCon.rowH, 14 };
       for (int c = 0; c < 3; c++)
         for (size_t a = 1; a < text[c]->size(); a++) {
           const LabelRow &u = (*text[c])[a-1], &v = (*text[c])[a];
-          if (u.w > 0 && v.w > 0 && v.y - u.y < (c == 2 || p_cLanes.empty() ? 14 : p_cLanes[0].labelH)) n++;
+          if (u.w > 0 && v.w > 0 && v.y - u.y < tall[c]) n++;
         }
       for (size_t a = 0; a < p_calcRows.size(); a++)
         for (size_t b = a + 1; b < p_calcRows.size(); b++) {
@@ -1551,6 +1574,25 @@ class MoDiagramCanvas : public wxPanel
       vector<int> groupY;
       vector< std::pair<size_t,size_t> > groups;
       columnGeometry(dc, column, plot, spread, groups, groupY);
+
+      //  Rows closer than a line of text: their names wait for the end.
+      bool close = false;
+      if (p_labelLimit > 0) {
+        dc.SetFont(*wxSMALL_FONT);
+        const int line = dc.GetTextExtent(wxT("Xg")).y;
+        for (size_t a = 0; a < groupY.size(); a++)
+          for (size_t b = 0; b < a; b++)
+            if (abs(groupY[a] - groupY[b]) < line + 2) close = true;
+      }
+      vector<MoLevel> waiting;
+      vector<int> waitingY;
+      vector<wxColour> waitingColour;
+      auto outerLabel = [&](const MoLevel& l, int lx, int w, int ly, const wxColour& c) {
+        if (!close) { drawLabel(dc, l, lx, w, ly, true, plot, c); return; }
+        waiting.push_back(l);
+        waitingY.push_back(ly);
+        waitingColour.push_back(c);
+      };
 
       for (size_t gi = 0; gi < groups.size(); gi++) {
 
@@ -1638,8 +1680,7 @@ class MoDiagramCanvas : public wxPanel
               rowNames.push_back(marked.label);
             }
           } else {
-            drawLabel(dc, level, groupLeft, count*slot - lineGap, centreY,
-                      true, plot, colour);
+            outerLabel(level, groupLeft, count*slot - lineGap, centreY, colour);
           }
 
           //  ONE HIT BOX PER DRAWN COMPONENT, NOT ONE FOR THE WHOLE ROW.
@@ -1681,8 +1722,7 @@ class MoDiagramCanvas : public wxPanel
             row.label      = shell;
             row.annotation = column.levels[first].annotation;
             row.degeneracy = 1;
-            drawLabel(dc, row, x, width, y, true, plot,
-                      wxColour(0, 0, 0));
+            outerLabel(row, x, width, y, wxColour(0, 0, 0));
           } else if (!rowNames.empty()) {
             //  The names that would not fit over their own lines,
             //  written once for the row instead.
@@ -1694,11 +1734,11 @@ class MoDiagramCanvas : public wxPanel
             MoLevel row;
             row.label      = joined;
             row.degeneracy = 1;
-            drawLabel(dc, row, x, width, y, true, plot,
-                      wxColour(0, 0, 0));
+            outerLabel(row, x, width, y, wxColour(0, 0, 0));
           }
         }
       }
+      if (!waiting.empty()) drawOuterLabels(dc, waiting, waitingY, waitingColour, x, width, plot);
     }
 
   private:
@@ -1863,6 +1903,50 @@ class MoDiagramCanvas : public wxPanel
                    y - extent.y - 26);
       }
 
+    }
+
+    /** What a fragment column's labels and sketches take beside its lines. */
+    static int outerLabelWidth(wxDC& dc, const MoColumn& column)
+    {
+      const wxFont base = *wxSMALL_FONT, small = smaller(base, 2, 5);
+      int widest = 0;
+      for (size_t i = 0; i < column.levels.size(); i++) {
+        vector<Piece> pieces;
+        splitLabel(column.levels[i].label, pieces);
+        const int sketch = column.levels[i].phases.empty() ? 0 : sketchOffset(column) + 50;
+        widest = max(widest, 14 + measurePieces(dc, pieces, base, small).x + sketch);
+      }
+      return widest;
+    }
+
+    /**
+     * A model fragment column's names when its rows are too close for one
+     * each: shared lines, as in the middle column, that end inside the column.
+     * Pushed aside instead they were printed over the computed column.
+     */
+    void drawOuterLabels(wxDC& dc, const vector<MoLevel>& levels, const vector<int>& y,
+                         const vector<wxColour>& colours, int x, int width, const wxRect& plot)
+    {
+      vector< vector<Piece> > names(levels.size());
+      vector<double> en;
+      for (size_t i = 0; i < levels.size(); i++) {
+        if (levels[i].label != "?") splitLabel(levels[i].label, names[i]);
+        en.push_back(-(double)i);
+      }
+      const int room = p_outward < 0 ? x - 14 - 30 : p_labelLimit - (x + width + 14);
+      const LabelSide s = placeLabels(dc, y, en, names, vector< vector<Piece> >(), 1, 1 << 20,
+                                      room, plot.y, plot.y + plot.height);
+      for (size_t r = 0; r < s.rows.size(); r++) {
+        const LabelRow& t = s.rows[r];
+        const int lx = p_outward < 0 ? x - 14 - t.w : x + width + 14;
+        vector<wxColour> own;
+        for (size_t m = 0; m < t.levels.size(); m++) {
+          own.push_back(colours[t.levels[m]]);
+          drawLabelLeader(dc, p_outward < 0 ? x - 2 : x + width + 2, y[t.levels[m]],
+                          p_outward < 0 ? lx + t.w + 2 : lx - 2, t.y);
+        }
+        drawNames(dc, t, own, lx, t.y - s.rowH/2, s.base, s.small, s.rowH);
+      }
     }
 
     /** Are this level's orbitals far enough apart to draw separately? */
@@ -2736,16 +2820,24 @@ class MoDiagramCanvas : public wxPanel
       const int calcWidth = (model && !p_modelOnly) ? layoutCalc(dc, plot, size.x, calcItems, calcAxisX) : 0;
       const int usable  = size.x - calcWidth;
       const int xLeft   = usable/6 - (leftWidth - levelWidth)/2;
-      const int xRight  = (5*usable)/6 - levelWidth
+      int xRight  = (5*usable)/6 - levelWidth
                           - (rightWidth - levelWidth)/2;
-      //  The model's middle column (lanes) takes what lies between the
-      //  fragment columns, but never less than a few lanes' worth.
+      int xCentre = usable/2 - centreWidth/2;
+      //  The model's middle column takes what lies between the fragment
+      //  columns.  When its labels need more, the correlation lines get
+      //  shorter and the right column moves out as far as its own labels allow.
+      p_labelLimit = model ? usable - 4 : 0;
       if (model) {
-        const int between = xRight - (xLeft + leftWidth) - 80;
+        const int links = 80, least = 56;
+        const int inner = xLeft + leftWidth;
+        const int spare = max(0, p_labelLimit - (xRight + rightWidth + outerLabelWidth(dc, p_right)));
+        const int between = xRight - inner;
         centreWidth = layoutCentreLanes(dc, plot,
-                                        max(100, min((int)(0.55*size.x), between)));
+                                        max(100, min((int)(0.55*size.x), between + spare - least)));
+        xRight += min(spare, max(0, centreWidth + links - between));
+        xCentre = usable/2 - centreWidth/2;
+        if (centreWidth + links > between) xCentre = (inner + xRight - centreWidth)/2;
       }
-      const int xCentre = usable/2 - centreWidth/2;
       const int xCalc   = size.x - calcWidth + 8;
 
       //  The energy axis.  A correlation diagram without one is a set
@@ -2766,7 +2858,19 @@ class MoDiagramCanvas : public wxPanel
           dc.DrawText(wxT("E"), 4, plot.y - 16);
           if (p_zeroY >= 0) {
             dc.DrawLine(ax - 4, p_zeroY, ax + 4, p_zeroY);
-            dc.DrawText(wxT("0 eV"), ax + 7, p_zeroY - dc.GetTextExtent(wxT("X")).y/2);
+            //  Left of the axis, without the unit, when a level's name is there;
+            //  the tick alone when the name reaches that far too.
+            const int line = dc.GetTextExtent(wxT("X")).y;
+            int reach = 1 << 20;
+            for (size_t i = 0; p_haveFragments && i < p_left.levels.size(); i++) {
+              const int w = dc.GetTextExtent(wxString::FromUTF8(p_left.levels[i].label.c_str())).x;
+              if (abs(levelYIn(dc, p_left, plot, true, i) - p_zeroY) < line)
+                reach = min(reach, xLeft - 14 - w);
+            }
+            if (reach > ax + 9 + dc.GetTextExtent(wxT("0 eV")).x)
+              dc.DrawText(wxT("0 eV"), ax + 7, p_zeroY - line/2);
+            else if (reach > ax - 4)
+              dc.DrawText(wxT("0"), ax - 6 - dc.GetTextExtent(wxT("0")).x, p_zeroY - line/2);
           }
         } else {
         if (p_stripH > 0) {
@@ -3383,6 +3487,7 @@ class MoDiagramCanvas : public wxPanel
     vector<MoConnection> p_links;
     struct LinkEnd { int level; bool left; int x, y; };
     vector<LinkEnd> p_linkEnds;   // where each painted link ends at its level
+    int p_labelLimit = 0;         // where the model's right column must end, 0: not a model
     int p_barX0 = 0;              // the centre column's x as last painted
 
     /**
@@ -3401,7 +3506,6 @@ class MoDiagramCanvas : public wxPanel
     bool p_showEnergies;
     bool p_showDescription;
     bool p_showConstruct = true, p_showSymmetry = true;
-    int  p_cMode = 0;
     string p_group;
     string p_formula;
     string p_calcHeader = "This calculation";

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""No two labels of the MO diagram's model and computed columns may overlap,
+"""No two texts of the MO diagram may overlap,
 however low the panel, and no level may lose its name without a sign (#542).
 
     tests/look/modiagramlabels.py [--libdir BUILD] [--canvas-dir DIR]
                                   [--png DUMP OUT.png WxH] [dump ...]
 
 Paints the real MoDiagramCanvas (modiagramlabels.C) from the stored diagrams
-in tests/modiagram/expected, at the heights a docked panel really has, and
+in tests/modiagram/expected and of HCN, at the heights a docked panel really has, and
 takes every text's box from what was drawn.  A name counts as shown when its
 text is in the picture; names folded into a "+N" are counted by their N.
 wxGTK needs a display: an Xvfb of its own, never $DISPLAY.  SKIPs (77) without
@@ -56,26 +56,37 @@ def levels(dump):
     return rows if model else None
 
 
-def judge(texts, spans, names):
-    """(overlapping pairs, names missing without a sign) in the two columns."""
-    pairs, lost = [], []
+def judge(texts, spans, names, bars):
+    """(overlapping pairs, names missing without a sign, names folded into a
+    "+N" or shortened with a "(…)").  Overlaps are looked for in the whole
+    picture, names in the model and computed columns; the model's construction labels are left of its bars, counted on their own."""
+    pairs, lost, signed = [], [], 0
+    texts = [t for t in texts if t[4].strip()]
+    for i, a in enumerate(texts):
+        for b in texts[:i]:
+            # A sub- or superscript touches its own letter by design.
+            if (min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]) > 2 and
+                    min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]) > 3):
+                pairs.append((a[4], b[4]))
     for column, (x0, x1) in spans.items():
-        body = [t for t in texts if t[4].strip() and x0 - 2 <= t[0] and t[0] + t[2] <= x1 + 2]
-        for i, a in enumerate(body):
-            for b in body[:i]:
-                # A sub- or superscript touches its own letter by design.
-                if (min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]) > 2 and
-                        min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]) > 3):
-                    pairs.append((a[4], b[4]))
-        drawn = "|" + "|".join(t[4] for t in body) + "|"
-        gone = [n for n in set(names[column])
-                for _ in range(names[column].count(n) -
-                               len(re.findall("(?=%s)" % re.escape(n), drawn)))]
-        folded = sum(int(m) for m in re.findall(r"\|(?:, )?\+(\d+)(?=\|)", drawn))
-        # Left of the bars the construction labels fold too.
-        if len(gone) > folded:
+        body = [t for t in texts if x0 - 2 <= t[0] and t[0] + t[2] <= x1 + 2]
+        # A "+N" stands for the names of its own side of the bars.
+        sides = [(column, body)]
+        if column == "model":
+            middle = bars
+            sides = [("construct", [t for t in body if t[0] + t[2] <= middle]),
+                     ("model", [t for t in body if t[0] + t[2] > middle])]
+        for side, of in sides:
+            want = names.get(side, [])
+            drawn = "|" + "|".join(t[4] for t in of) + "|"
+            gone = [n for n in sorted(set(want))
+                    for _ in range(want.count(n) -
+                                   len(re.findall("(?=%s)" % re.escape(n), drawn)))]
+            folded = sum(int(m) for m in re.findall(r"\|(?:, )?\+(\d+)(?=\|)", drawn))
+            folded += drawn.count("(…)")
+            signed += min(folded, len(gone))
             lost += gone[folded:]
-    return pairs, lost
+    return pairs, lost, signed
 
 
 def main():
@@ -136,14 +147,16 @@ def check(o, work, binary, env):
         return 0
     status = 0
     total = {}
-    for dump in o.dumps or sorted(glob.glob(os.path.join(ROOT, "tests/modiagram/expected/*.dump"))):
+    stored = glob.glob(os.path.join(ROOT, "tests/modiagram/expected/*.dump"))
+    stored += glob.glob(os.path.join(HERE, "modiagramlabels-*.dump"))
+    for dump in o.dumps or sorted(stored):
         rows = levels(dump)
         if not rows:
             continue
         args = []
         for w, h in SIZES:
             args += [os.path.join(work, "%dx%d.svg" % (w, h)), str(w), str(h)]
-        texts, spans, names = {}, {}, {}
+        texts, spans, names, bars = {}, {}, {}, {}
         for line in run(rows, args).splitlines():
             p = line.split("\t")
             size = os.path.basename(p[1])[:-4] if len(p) > 1 else ""
@@ -151,32 +164,28 @@ def check(o, work, binary, env):
                 texts.setdefault(size, []).append(tuple(int(v) for v in p[2:6]) + (p[6],))
             elif p[0] == "SPAN":
                 spans.setdefault(size, {})[p[2]] = (int(p[3]), int(p[4]))
+            elif p[0] == "BARS":
+                bars[size] = int(p[2])
             elif p[0] == "LEVEL":
                 names.setdefault(size, {}).setdefault(p[2], []).append(p[4])
                 if o.levels:
                     print("LEVEL", os.path.basename(dump), size, *p[2:])
         for w, h in SIZES:
             size = "%dx%d" % (w, h)
-            pairs, lost = judge(texts[size], spans[size], names[size])
-            # A long fragment label "(FO5-6)" that runs out of its own column is
-            # not what this test is about: named, not failed.
-            alien = [q for q in pairs if any("(FO" in name for name in q)]
-            pairs = [q for q in pairs if q not in alien]
-            if alien:
-                print("note %-28s %-9s fragment labels reach the next column: %s" % (
-                    os.path.basename(dump)[:-5], size, alien[:3]))
-            t = total.setdefault(size, [0, 0, 0])
+            pairs, lost, signed = judge(texts[size], spans[size], names[size], bars[size])
+            t = total.setdefault(size, [0, 0, 0, 0])
             t[0] += len(pairs)
             t[1] += 1 if pairs else 0
             t[2] += len(lost)
+            t[3] += signed
             if pairs or lost:
                 status = 1
                 print("FAIL %-28s %-9s %3d overlaps %s, %d names gone %s" % (
                     os.path.basename(dump)[:-5], size, len(pairs), pairs[:4],
                     len(lost), lost[:4]))
-    for size, (n, d, g) in total.items():
-        print("%-9s %d overlapping pairs in %d diagrams, %d names gone without a sign"
-              % (size, n, d, g))
+    for size, (n, d, g, f) in total.items():
+        print("%-9s %d overlapping pairs in %d diagrams, %d names gone without a sign, "
+              "%d with one" % (size, n, d, g, f))
     return status
 
 

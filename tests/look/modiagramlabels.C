@@ -7,7 +7,8 @@
 //  level for), the column (0-2) and name=value fields.  For an SVG, every text's
 //  box goes to standard output: TEXT <file> <x> <y> <w> <h> <text>, then the two
 //  columns' x ranges and the names of their levels: SPAN <file> <column> <x0> <x1>,
-//  LEVEL <file> <column> <y> <the name's texts, "|" between them>.
+//  LEVEL <file> <column> <y> <the name's texts, "|" between them>
+//  ("construct": the names left of the model's bars, which end at BARS <file> <x>).
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -169,11 +170,16 @@ int main(int argc, char** argv)
       const char *name = argv[i];
       printf("SPAN\t%s\tmodel\t%d\t%d\n", name, canvas->p_barX0,
              canvas->p_barX0 + canvas->p_cLaneTotal);
+      printf("BARS\t%s\t%d\n", name, canvas->p_barX0 +
+             (canvas->p_cLanes.empty() ? 0 : canvas->p_cLanes[0].lineX));
       for (size_t k = 0; k < cols[1].levels.size(); k++) {
         const MoLevel& l = cols[1].levels[k];
         vector<MoDiagramCanvas::Piece> pieces;
         MoDiagramCanvas::splitLabel(l.symLabel.empty() ? l.label : l.symLabel, pieces);
         say(name, "model", canvas->p_cLanes[k].y, pieces);
+        if (l.construct.empty()) continue;
+        pieces.assign(1, MoDiagramCanvas::Piece{ wxString(l.construct.c_str(), wxConvUTF8), 0 });
+        say(name, "construct", canvas->p_cLanes[k].y, pieces);
       }
       const vector<MoDiagramCanvas::CalcItem>& calc = canvas->p_calcRows;
       if (!calc.empty()) printf("SPAN\t%s\tcalc\t%d\t%d\n", name, calc[0].x, size.x);
