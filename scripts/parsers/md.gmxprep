@@ -14,6 +14,7 @@
 #   the task model XML.  Both front ends fill the same R; only read_xml
 #   knows the model's element names.
 #
+# SOURCE=box adds BOX + a key of gmx_box.py (BOXKIND1, BOXN1, ...).
 # Keys: SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT PNAME NNAME
 #   HIS=auto only: pdb2gmx has no non-interactive way to pick a histidine
 #   state, so it chooses, and a PDB that already names HID/HIE/HIP (or the
@@ -22,6 +23,7 @@
 ###############################################################################
 
 import sys
+import gmx_box
 from md_parse import WS, match, num, raw, write
 
 DEFAULT = dict(SOURCE=b'protein', FF=b'amber99sb-ildn', WATER=b'tip3p', HIS=b'auto',
@@ -36,6 +38,10 @@ MINFF_POS = {k.encode('ascii'): q for q, names in (
     (3, 'Al3+ Fe3+ Cr3+ La3+')) for k in names.split(' ')}
 MINFF_NEG = (b'F', b'Cl', b'Br', b'I')
 MINFF_WATER = sorted(b'opc3 opc spc spce tip3p tip3p-fb tip4p-fb tip4pew'.split(b' '))
+# SOURCE=box: gmx_box.py works out the amounts, the edge and the topology; a net
+# charge can only come from the user's own molecule.
+BOX_DEFAULT = dict(WATER=b'spce', CONC=b'0', DIST=b'1')
+BOXKEYS = {'BOX' + k: k for k in gmx_box.KEYS}
 R = {}
 
 def die(message):
@@ -45,12 +51,13 @@ def die(message):
 # GromacsPrepareModelXMLizer's elements; an empty value keeps the default.
 XMLKEY = dict(zip(b'Source ForceField WaterModel Histidine IgnoreHydrogens MergeChains BoxType BoxDistance BoxCenter BoxSize IonConcentration IonMinDistance PositiveIon NegativeIon Neutralise'.split(b' '),
                   'SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN PNAME NNAME NEUT'.split(' ')))
+XMLKEY.update((b'Box' + k.encode('ascii'), 'BOX' + k) for k in gmx_box.KEYS)
 data = sys.stdin.buffer.read()
 if match(rb'^\s*<', data):
     if b'<GromacsPrepareModel>' not in data:
         die(b'not a GromacsPrepareModel document.')
     for line in data.split(b'\n'):
-        m = match(rb'^\s*<([A-Za-z]+)>\s*([^<]*?)\s*</\1>\s*$', line)
+        m = match(rb'^\s*<([A-Za-z0-9]+)>\s*([^<]*?)\s*</\1>\s*$', line)
         if m and m[1] in XMLKEY:
             R[XMLKEY[m[1]]] = m[2]
 else:
@@ -58,15 +65,19 @@ else:
         line = line.strip(WS)
         if not line or line.startswith(b'#'):
             continue
-        m = match(rb'^([A-Z]+)=(.*)$', line)
+        m = match(rb'^([A-Z][A-Z0-9]*)=(.*)$', line)
         if not m:
             die(b'not a KEY=value line: ' + line)
         key = m[1].decode('ascii')
-        if key not in DEFAULT:
+        if key not in DEFAULT and key not in BOXKEYS:
             die(b'unknown key ' + m[1])
         R[key] = m[2]
 if R.get('SOURCE') == b'minff':
     for key, value in MINFF_DEFAULT.items():
+        if not R.get(key):
+            R[key] = value
+if R.get('SOURCE') == b'box':
+    for key, value in BOX_DEFAULT.items():
         if not R.get(key):
             R[key] = value
 for key, value in DEFAULT.items():
@@ -77,7 +88,7 @@ def need(key, pattern, what):
     if not match(pattern, R[key]):
         die(key.encode('ascii') + b'=' + R[key] + b' is not ' + what + b'.')
 
-need('SOURCE', rb'^(protein|minff)$', b'a source this version prepares (protein, minff)')
+need('SOURCE', rb'^(protein|minff|box)$', b'a source this version prepares (protein, minff, box)')
 minff = R['SOURCE'] == b'minff'
 need('FF', rb'^[A-Za-z0-9][A-Za-z0-9_.+-]*$', b'a force field directory name')
 need('WATER', rb'^[a-z0-9-]+$', b'a water model name')
@@ -105,6 +116,15 @@ need('PNAME', rb'^[A-Za-z0-9+-]+$', b'an ion name')
 need('NNAME', rb'^[A-Za-z0-9+-]+$', b'an ion name')
 if num(R['DIST']) <= 0 and not minff:
     die(b'DIST=' + R['DIST'] + b' must be above 0.')
+box = []
+if R['SOURCE'] == b'box':
+    try:
+        box = gmx_box.recipe(*gmx_box.build({k: R.get(b, b'').decode('utf-8', 'replace') for b, k in BOXKEYS.items()},
+                                            *(R[k].decode('ascii') for k in ('FF', 'WATER', 'PNAME', 'NNAME'))))
+    except gmx_box.BoxError as e:
+        die(str(e).encode('utf-8'))
 write(b'# ECCE GROMACS prepare recipe\n')
 for key in 'SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT PNAME NNAME PQ'.split(' '):
     write(key.encode('ascii') + b'=' + R[key] + b'\n')
+for line in box:
+    write(line.encode('utf-8') + b'\n')

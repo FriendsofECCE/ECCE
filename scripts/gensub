@@ -1292,11 +1292,15 @@ class Gensub:
 @@CC@@ - Read the recipe; md.gmxprep has checked every value.
 SOURCE=protein FF=amber99sb-ildn WATER=tip3p HIS=auto IGNH=1 MERGE=1 NEUT=1
 BOX=dodecahedron DIST=1.0 CENTER= SIZE= CONC=0.15 RMIN=0.6 PNAME=NA NNAME=CL PQ=1
+EDGE= NOTE=
+rm -f box.top box.mols box?.gro
 while IFS='=' read -r k v; do
   case "$k" in
     SOURCE) SOURCE=$v;; FF) FF=$v;; WATER) WATER=$v;; HIS) HIS=$v;;
     IGNH) IGNH=$v;; NEUT) NEUT=$v;; MERGE) MERGE=$v;; BOX) BOX=$v;; DIST) DIST=$v;; CENTER) CENTER=$v;; SIZE) SIZE=$v;;
     CONC) CONC=$v;; RMIN) RMIN=$v;; PNAME) PNAME=$v;; NNAME) NNAME=$v;; PQ) PQ=$v;;
+    EDGE) EDGE=$v;; NOTE) NOTE=$v;; TOP) printf '%s\n' "$v" >> box.top;;
+    MOL) printf '%s\n' "$v" >> box.mols;; GRO) printf '%s\n' "${v#? }" >> "box${v%% *}.gro";;
   esac
 done < @@IN@@
 rm -f @@OUT@@
@@ -1347,7 +1351,11 @@ GENION_RMIN=""
   if [ "$SOURCE" = minff ] && [ "`echo "$DIST" | awk '{print ($1 > 0)}'`" = 1 ]; then
     MINFF_WATER=1
   fi
-  if [ "$SOURCE" = minff ]; then prepStep 1 minff; else prepStep 1 pdb2gmx; fi
+  case "$SOURCE" in
+    minff) prepStep 1 minff;;
+    box) prepStep 1 insert-molecules;;
+    *) prepStep 1 pdb2gmx;;
+  esac
   case "$SOURCE" in
     minff)
       # staged by Launch from what the editor built on the client; includes
@@ -1397,6 +1405,55 @@ GENION_RMIN=""
           "$cid" "${f#topol_}" >> "$f"
       done
       ;;
+    box)
+      for f in *__SLASH__*; do
+        [ -f "$f" ] || continue
+        d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
+        mkdir -p "`dirname "$d"`" && mv "$f" "$d"
+      done
+      if [ ! -s box.top ] || [ ! -s box.mols ]; then
+        echo "The recipe names no molecules for the box." >> @@OUT@@
+        exit 1
+      fi
+      echo "$NOTE" >> @@OUT@@
+      # Each kind is packed at random; what does not fit is tried again with
+      # atoms allowed closer together, which Optimize then moves apart.
+      rm -f step1.gro box.counts
+      while read -r i name want radius; do
+        left=$want
+        pass=0
+        for scale in 0.57 0.45 0.35; do
+          [ "$left" -gt 0 ] || break
+          into="-box $EDGE $EDGE $EDGE"
+          [ -s step1.gro ] && into="-f step1.gro"
+          # -scale does not reach -radius, the size of an atom gmx has no radius for
+          r=`echo "$radius $scale" | awk '$1 > 0 {printf "%.4f", $1 * $2 / 0.57}'`
+          [ -n "$r" ] && into="$into -radius $r"
+          # the same seed would try the same places again
+          pass=`expr $pass + 1`
+          rm -f box.next.gro
+          prepRun "$gmx" insert-molecules $into -ci "box$i.gro" -nmol "$left" -try 200 \
+              -scale $scale -seed "$i$pass" -o box.next.gro || exit 1
+          got=`sed -n 's/^Added \([0-9]*\) molecules.*/\1/p' prep.step | tail -1`
+          [ "${got:-0}" -gt 0 ] && mv box.next.gro step1.gro
+          left=`expr "$left" - "${got:-0}"`
+        done
+        put=`expr "$want" - "$left"`
+        if [ "$left" -gt 0 ]; then
+          echo "The box of $EDGE nm is too small for this density: only $put of $want $name molecules fit." >> @@OUT@@
+          # one ion or solute short is another system, not a thinner one
+          if [ "$put" = 0 ] || [ "$i" != "`wc -l < box.mols | tr -d ' '`" ]; then
+            echo "Choose a lower density, a longer edge or fewer molecules." >> @@OUT@@
+            exit 1
+          fi
+          echo "WARNING: the density is lower than asked for. Equilibrate at constant pressure, or choose a lower density." >> @@OUT@@
+        fi
+        echo "$name $put" >> box.counts
+      done < box.mols
+      [ -s step1.gro ] || exit 1
+      { cat box.top; printf '\n[ system ]\nBox of molecules\n\n[ molecules ]\n'; cat box.counts; } > topol.top
+      : > prep.pdb2gmx
+      ;;
     *) echo "Unknown SOURCE $SOURCE" >> @@OUT@@; exit 1;;
   esac
 
@@ -1404,6 +1461,17 @@ GENION_RMIN=""
   # as SOL; keep them and the structure's cell, and add no more.
   PRESOLV=`awk 'NR > 2 && substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/ && substr($0, 11, 5) ~ /^ *O/ { n++ } END { print n + 0 }' step1.gro`
   PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
+  # A box of molecules is complete as packed, with or without water.
+  KEEPBOX=0
+  if [ "$PREBOX" = 1 ]; then
+    case "$SOURCE" in
+      box) KEEPBOX=1;;
+      minff) ;;
+      *) [ "$PRESOLV" -gt 0 ] && KEEPBOX=1;;
+    esac
+  fi
+  KEEPNOTE="Solvent already present in the structure; its cell is kept."
+  [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."
   # A mineral typed with its water and ions (from the Builder, #1140): the
   # structure is the system; no water layer, and ions only to neutralise.
   MINFF_SYSTEM=0
@@ -1415,15 +1483,15 @@ GENION_RMIN=""
          END { print "Molecules in the structure: " s }' topol.top >> @@OUT@@
   fi
   prepStep 2 editconf
-  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ] && [ "$PREBOX" = 1 ]; then
+  if [ $KEEPBOX = 1 ]; then
     cp step1.gro step2.gro
     # the box in editconf's wording, which the summary below reads
-    tail -n 1 step2.gro | awk '
+    tail -n 1 step2.gro | awk -v note="$KEEPNOTE" '
       function acosd(x) { return atan2(sqrt(1 - x * x), x) * 180 / 3.14159265358979 }
       { for (i = NF + 1; i <= 9; i++) $i = 0
         la = sqrt($1 * $1 + $4 * $4 + $5 * $5); lb = sqrt($6 * $6 + $2 * $2 + $7 * $7)
         lc = sqrt($8 * $8 + $9 * $9 + $3 * $3)
-        print "Solvent already present in the structure; its cell is kept."
+        print note
         printf "new box vectors : %.3f %.3f %.3f (nm)\n", la, lb, lc
         printf "new box angles  : %.2f %.2f %.2f (degrees)\n",
           acosd(($6 * $8 + $2 * $9 + $7 * $3) / (lb * lc)),
@@ -1469,7 +1537,10 @@ GENION_RMIN=""
   cp prep.step prep.editconf
 
   prepStep 3 solvate
-  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then
+  if [ "$SOURCE" = box ]; then
+    echo "The box is packed already; gmx solvate is not needed." >> @@OUT@@
+    cp step2.gro step3.gro
+  elif [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then
     echo "Solvent already present in the structure ($PRESOLV water molecules); gmx solvate skipped." >> @@OUT@@
     echo "Solvent already present in the structure; gmx solvate skipped." >> @@LOG@@
     cp step2.gro step3.gro
@@ -1526,6 +1597,10 @@ MDPEOF
      { [ "$NEUT" = 0 ] || [ "`echo "$QSYS" | awk '{ print ($1 < 0.01 && $1 > -0.01) }'`" = 1 ]; }; then
     echo "The structure's ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@
     cp step3.gro ion.gro
+  elif [ "$SOURCE" = box ] && [ -z "$GENION_CONC" ] &&
+     { [ "$NEUT" = 0 ] || [ "$PRESOLV" = 0 ] || [ "`echo "$QSYS" | awk '{ print ($1 < 0.01 && $1 > -0.01) }'`" = 1 ]; }; then
+    echo "No further ions are added (total charge $QSYS)." >> @@OUT@@
+    cp step3.gro ion.gro
   elif [ "$SOURCE" = minff ] && [ $MINFF_WATER = 0 ] && [ $MINFF_SYSTEM = 0 ]; then
     echo "No solvent to replace with ions; the charge of the mineral is left as it is." >> @@OUT@@
     cp step3.gro ion.gro
@@ -1564,6 +1639,7 @@ MDPEOF
     fi
   fi
   cp ion.gro @@RESTART@@ || exit 1
+  [ "$SOURCE" = box ] && BOX=cell
   # An unticked "Neutralise" is a decision; the MD tasks' grompp reads the
   # marker and lets the net-charge warning through instead of stopping.
   [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top

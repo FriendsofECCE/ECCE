@@ -168,6 +168,10 @@ def check_prepare(mdp, gmx):
         pass
     if recipe.get('SOURCE') == 'minff':
         return check_minff(gmx)
+    if recipe.get('SOURCE') == 'box':
+        # md.gmxprep worked out the amounts; nothing here comes from a file
+        emit("The recipe is accepted; the box is packed on the job's machine.\n")
+        return 0
     pdbs = sorted(glob.glob('*.gmxpdb')) or sorted(glob.glob('*.pdb'))
     if not pdbs:
         emit('Prepare needs the protein structure (a .pdb file) and it is not here.\n', sys.stderr)
