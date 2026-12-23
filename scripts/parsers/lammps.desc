@@ -58,7 +58,7 @@ Lines=1
 [END]
 
 # The trajectory, at most 101 frames of lammps.lammpstrj (lammps_job.py).
-[GEOMTRACE][LATTICEVEC][BEADTRACE]
+[GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
 Script=lammps.geomtrace
 File=ecce-parse-traj.txt
 Begin=ecce-parse-traj.txt

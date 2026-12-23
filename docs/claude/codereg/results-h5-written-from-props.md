@@ -114,7 +114,8 @@ libraries; `ecceresultsh5` as a separate target is gone.
 as the code printed them), VIBRAM, and `/trace/<name>`: `scan` (SCANGEOM,
 SCANENERGY, SCANCOORD), `irc` (IRCGEOM, IRCENERGY, IRCCOORD) and from
 GEOMTRACE (>= 2 frames) with TEVEC one of `md` (TIMEVEC present, cell from
-LATTICEVEC), `ensemble` (CONFREL/POSESCORE) or `optimization`. A companion
+LATTICEVEC, times from FRAMETIME, energies by time; the whole table goes to
+`/series`), `ensemble` (CONFREL/POSESCORE) or `optimization`. A companion
 whose length differs from the structures is dropped; energies in an unknown
 unit are dropped (toHartree returns 0); frames with differing atom counts
 (CREST protomers) give no trace. No Prop holds a Hessian or per-step

@@ -13,8 +13,8 @@ only when it matches the plotted series in length and advances; a
 minimisation (time 0 throughout) and QM keep the step index. Time-axis
 plots get a thin moving-average curve (10 % window, #518); the s.d. stays in
 MD Summary. Plot names drop the " Vector" suffix; `unitLabel` gives bar,
-kg/m³, nm³. A point click still maps plot point i to trace frame i (clamped,
-`GTStepCmd`): the trace holds at most 100 thinned frames with no time.
+kg/m³, nm³. A point click shows the frame nearest in time (FRAMETIME, #1181); results
+stored without frame times are matched by position along the run.
 `tests/apps/md_plots_test.py` checks it against a real gmx 2025.2 NPT log
 (`tests/parsers/fixtures/gromacs/water_npt.log`); pictures in
 `candidates/480/`.

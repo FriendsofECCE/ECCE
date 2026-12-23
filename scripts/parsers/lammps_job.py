@@ -9,13 +9,19 @@ NOT_CONVERGED = ('Stopping criterion = max iterations', 'Stopping criterion = ma
 
 
 # At most 101 frames are read back, every n-th and the last; the whole
-# trajectory stays in the run directory.  The exit status is LAMMPS' own.
+# trajectory stays in the run directory.  A dump counts steps, so the time step
+# (ps) goes first, if the input has one constant step in physical units.  The exit status is LAMMPS' own.
 FRAMES = """lmpStatus=$?
 if [ -s lammps.lammpstrj ]; then
+  awk '$1 == "units" { ps = $2 == "real" ? 0.001 : $2 == "metal" ? 1 : 0 }
+    $1 == "timestep" { n++; ps *= $2 }
+    $1 == "run" { run = 1 }
+    $1 == "minimize" || $1 == "reset_timestep" || $1 == "read_restart" { ps = 0 }
+    END { if (run && n == 1 && ps > 0) printf "ECCE-TRAJ timestep %.10g\\n", ps }' @inFile@ > ecce-parse-traj.txt
   frames=$(grep -c '^ITEM: TIMESTEP' lammps.lammpstrj)
   awk -v n="$frames" 'BEGIN { every = n > 101 ? int((n - 2) / 100) + 1 : 1 }
     /^ITEM: TIMESTEP/ { i++; keep = (i - 1) % every == 0 || i == n }
-    keep' lammps.lammpstrj > ecce-parse-traj.txt
+    keep' lammps.lammpstrj >> ecce-parse-traj.txt
 fi
 """
 
@@ -83,7 +89,7 @@ fi
 def guarded(gensub, run):
     """RUN, or the message about the potential file that is not there."""
     return gensub.t('if [ -n "$lmpMissing" ]; then\n  echo "$lmpMissing" | tee @outFile@ >> @logfile@\n  (exit 1)\nelse\n') + \
-        run + 'fi\n' + gensub.t(PACKAGE) + FRAMES
+        run + 'fi\n' + gensub.t(PACKAGE + FRAMES)
 
 
 def job(gensub):

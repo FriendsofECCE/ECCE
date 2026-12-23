@@ -21,8 +21,8 @@ issues: [1174, 1175]
   coordinates; `lammps.geomtrace` brings a molecule that has left the box by
   more than a quarter back whole. The first frame is the calculation's
   structure. A tilted box's BOX BOUNDS are those of its bounding box.
-- results.h5 stores an energy per frame only when there are as many thermo rows
-  as frames: the same interval for both, at most 101 frames.
+- A dump counts steps: the job script puts the time step (ps) first, and
+  `lammps.geomtrace` makes FRAMETIME of it (md-frames-have-their-own-times-1181).
 - **Progress**: steps and temperature. Energy and pressure are not drawn: the
   box labels them kJ/mol and bar, and a `[PROGRESS]` pattern cannot convert.
 - Not live: the trajectory comes at the end of the run.

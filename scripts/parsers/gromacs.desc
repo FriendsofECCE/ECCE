@@ -97,7 +97,7 @@ Lines=1
 # The trajectory gensub leaves in ecce-parse-traj.txt (<= 100 frames), one
 # GEOMTRACE step per frame, with the frame's box as LATTICEVEC; a File= parse
 # like Gaussian's fort.7.
-[GEOMTRACE][LATTICEVEC]
+[GEOMTRACE][LATTICEVEC][FRAMETIME]
 Script=gromacs.geomtrace
 File=ecce-parse-traj.txt
 Begin=ecce-parse-traj.txt

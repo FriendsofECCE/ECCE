@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# The input and the frames of an ecce-md run -> GEOMTRACE and LATTICEVEC, one
-# record of each per frame, with the atoms in the order of the structure.
+# The input and the frames of an ecce-md run -> GEOMTRACE, LATTICEVEC and,
+# for dynamics, FRAMETIME, one record of each per frame, with the atoms in the order of the structure.
 #
 # ecce-md moves sites, sorted by molecule: the "# ecce-atom" lines of the input
 # (ai.eccemd) say which site an atom is. Hydrogens that are part of a carbon's
@@ -12,6 +12,7 @@
 # goes through a face is left there until it is a quarter of the box outside, so
 # that one that vibrates about a face does not jump to and fro.
 import math
+import re
 import sys
 
 MARGIN = 0.25
@@ -70,8 +71,8 @@ def table(key, rows, labels):
 
 
 def head(lines):
-    """(atoms of the structure, copies, sites of the structure in Angstrom)."""
-    atoms, copies, start, block = [], 1, [], False
+    """(atoms of the structure, copies, its sites in Angstrom, whether a run of dynamics)."""
+    atoms, copies, start, block, dynamics = [], 1, [], False, False
     for line in lines:
         words = line.split()
         if words[:1] == ['ECCE-TRAJ']:
@@ -80,30 +81,33 @@ def head(lines):
             atoms.append(Atom(words[2:]))
         elif words[:2] == ['#', 'ecce-copies']:
             copies = int(words[2])
+        elif words == ['runtype', 'md']:
+            dynamics = True
         elif words[:1] in (['atoms'], ['end']):
             block = words[0] == 'atoms'
         elif block and len(words) == 4:
             start.append([10 * float(x) for x in words[1:]])
-    return atoms, copies, start
+    return atoms, copies, start, dynamics
 
 
 def frames(lines):
-    """(sites, box) of each whole frame, in Angstrom."""
-    for _ in lines:
+    """(sites, box, time) of each whole frame, in Angstrom and ps."""
+    for title in lines:
         try:
+            time = re.search(r"t= *(-?[\d.]+)\s*$", title)
             count = int(next(lines))
             rows = [next(lines) for _ in range(count)]
             box = [10 * float(x) for x in next(lines).split()[:3]]
             # The columns are as wide as the number of decimals makes them.
             width = rows[0].index('.', rows[0].index('.') + 1) - rows[0].index('.')
-            yield [[10 * float(r[20 + k * width:20 + (k + 1) * width]) for k in range(3)] for r in rows], box
+            yield [[10 * float(r[20 + k * width:20 + (k + 1) * width]) for k in range(3)] for r in rows], box, time
         except (StopIteration, ValueError, IndexError):
             return
 
 
 def main():
     lines = iter(sys.stdin)
-    atoms, copies, start = head(lines)
+    atoms, copies, start, dynamics = head(lines)
     kinds, size, number = [], {}, {}
     for a in atoms:
         if a.name not in kinds:
@@ -124,7 +128,7 @@ def main():
     shape = {key: [sites[k] for k in sorted(sites)] for key, sites in shape.items()}
     labels = ''.join(' %d-%s' % (i, a.element) for i, a in enumerate(atoms * copies, 1))
     before = {}
-    for sites, box in frames(lines):
+    for sites, box, time in frames(lines):
         if not atoms or len(sites) != total:
             sys.exit('eccemd.geomtrace: the frames have %d sites, the structure in the input %d' % (len(sites), total))
         for (name, m), at in first.items():
@@ -158,6 +162,8 @@ def main():
                 rows.append(r)
         table('GEOMTRACE', rows, labels)
         table('LATTICEVEC', [[box[0], 0, 0], [0, box[1], 0], [0, 0, box[2]]], '0 1 2')
+        if dynamics and time:
+            print('key: FRAMETIME\nsize:\n1\nvalues:\n %s\nunits:\nps\nEND' % time.group(1))
 
 
 main()
