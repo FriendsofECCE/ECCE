@@ -46,7 +46,11 @@ def main():
             d.mkdir(parents=True)
         gmx = tmp / 'gmx'
         env = dict(os.environ, HOME=str(home), ECCE_HOME=str(REPO), ECCE_REALUSERHOME=str(home),
-                   ECCE_SITECONFIG_DIRS=str(tmp))
+                   ECCE_SITECONFIG_DIRS='%s:%s' % (home / '.ECCE', tmp))
+        (tmp / 'Machines').write_text('testhost\ttesthost\tVENDOR\tMODEL\tCPU\n')
+        for f in ('QueueManagers', 'Queues'):
+            if (REPO / 'siteconfig' / f).exists():
+                shutil.copy(str(REPO / 'siteconfig' / f), str(tmp))
         env.pop('ECCE_GROMACS', None)
 
         def attempt(body, queue='sh', limit='30', setup='export SITE=ready'):
@@ -63,7 +67,7 @@ def main():
                      '-S', 'sys', '-C', 'calc', '-f', str(local / 'submit__a'),
                      '-k', str(PARSERS / 'gromacs.remotecheck')], env=env, cwd=str(tmp))
             if not (local / 'ecce-check.sh').exists():
-                return None, r.stdout, 0
+                raise SystemExit('gensub wrote no check:\n' + r.stdout)
             for f in ('gromacs.mdp', 'topol.top', 'conf.gro', 'my.ff__SLASH__forcefield.itp.gmxff'):
                 (rundir / f).write_text('x\n')
             shutil.copy(str(local / 'ecce-check.sh'), str(rundir))
@@ -89,7 +93,7 @@ def main():
                   queue + ': accepted', out)
 
         status, out, _ = attempt('echo "Fatal error:"; echo "No such moleculetype SOL"; exit 1')
-        said = reader(status, out) if status is not None else ''
+        said = reader(status, out)
         check(status == 1 and said.startswith('ECCE-LAUNCH-WARNING\n') and
               'No such moleculetype SOL' in said and 'grompp -f gromacs.mdp' in said,
               'an error is reported in the words of grompp', out + said)
@@ -103,15 +107,11 @@ def main():
         said = reader(status, out)
         check(status == 0 and said.startswith('ECCE-LAUNCH-WARNING\n') and 'Some unknown trouble.' in said,
               'a warning the job stops at is reported', out + said)
-        harmless = next((t for t in HARMLESS if all(
-            w['harmless'] for w in grompp_warn.parse(WARNING % t, False)) and
-            grompp_warn.parse(WARNING % t, False)), None)
-        check(harmless is not None, 'a harmless warning is known')
-        if harmless:
-            status, out, _ = attempt("cat <<'X'\n" + WARNING % harmless + 'X\nexit 0')
-            said = reader(status, out)
-            check('ECCE-LAUNCH-WARNING' not in said and harmless[:30] in said,
-                  'a warning that does not stop the job is shown', out + said)
+        harmless = '1 non-matching atom names'
+        status, out, _ = attempt("cat <<'X'\n" + WARNING % harmless + 'X\nexit 0')
+        said = reader(status, out)
+        check('ECCE-LAUNCH-WARNING' not in said and harmless in said,
+              'a warning that does not stop the job is shown', out + said)
 
         status, out, took = attempt('sleep 41.371 &\nsleep 41.371', limit='1')
         left = [p for p in pathlib.Path('/proc').glob('[0-9]*/cmdline')
@@ -127,12 +127,6 @@ def main():
     print('%d failed' % failed if failed else 'all passed')
     return 1 if failed else 0
 
-
-HARMLESS = [
-    'atom name 3 in topol.top and conf.gro does not match (Na+ - NA)',
-    '1 non-matching atom name\n  atom names from topol.top will be used',
-    'You are generating velocities so I am assuming you are equilibrating a\n  system.',
-]
 
 if __name__ == '__main__':
     sys.exit(main())

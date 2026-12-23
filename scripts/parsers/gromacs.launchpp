@@ -276,8 +276,9 @@ def main(args):
         return 1
     adopt_beads(mdp)
     ndx = index_file(mdp)
-    if not gmx:
-        # Launch then runs gromacs.remotecheck on the job's machine.
+    if not gmx or os.environ.get('ECCE_REMOTE_CHECK'):
+        # Launch then runs gromacs.remotecheck on the job's machine.  The variable
+        # asks for that although gmx is here (another version, or a test).
         emit("ECCE-REMOTE-CHECK\ngmx is not on this machine, so the inputs are not checked here; "
              "grompp runs on the job's machine.\n")
         return 0
