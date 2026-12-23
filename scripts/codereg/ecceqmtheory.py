@@ -5,8 +5,12 @@ from templates import *
 # The DFT functional list is the one place to add a functional (the keyword
 # it maps to is in ai.ecceqm's %XCKeyword).
 
-XC_FUNCTIONALS = ["SVWN", "PBE", "B3LYP", "PBE0"]
+XC_FUNCTIONALS = ["SVWN", "PBE", "B3LYP", "PBE0", "CAM-B3LYP", "wB97X", "LC-wPBE"]
+# Long-range exchange: the engine refuses density fitting, D3(BJ) and excited states.
+RANGE_SEPARATED = ("CAM-B3LYP", "wB97X", "LC-wPBE")
 XC_DEFAULT = "B3LYP"
+LRC_NOTE = ("Range-separated: worth it for charge-transfer excitations, anions and long chains. "
+            "No density fitting, no D3(BJ), no excited states; frequencies take longer and the integrals need twice the memory.")
 SOLVENTS = ["None", "Water", "Methanol", "Ethanol", "Acetonitrile", "DMSO",
             "Chloroform", "Toluene", "Hexane", "Custom"]
 
@@ -69,6 +73,7 @@ class EcceqmTheoryPanel(EccePanel):
     def __init__(self, parent, helpURL=""):
         EccePanel.__init__(self, parent, helpURL)
 
+        self.lrcNote = None
         if EcceGlobals.Category == "DFT":
             dftSizer = EcceBoxSizer(self, label="DFT Functional", cols=1)
             self.xcFunc = EcceComboBox(self,
@@ -78,6 +83,9 @@ class EcceqmTheoryPanel(EccePanel):
                                        label="Functional:",
                                        export=1)
             dftSizer.AddWidget(self.xcFunc)
+            self.lrcNote = wx.StaticText(self, label=LRC_NOTE)
+            self.lrcNote.Wrap(360)
+            dftSizer.AddWidget(self.lrcNote)
             self.panelSizer.Add(dftSizer)
 
         # Open-shell systems use restricted open-shell orbitals (ROHF/ROKS)
@@ -168,14 +176,15 @@ class EcceqmTheoryPanel(EccePanel):
                                           export=1)
             excSizer.AddWidget(self.stateSpin)
             excSizer.AddWidget(wx.StaticText(self,
-                                             label="Closed shell only, no solvent, no IVO orbitals."))
+                                             label="Closed shell only, no solvent, no IVO orbitals, no range-separated functional."))
             self.panelSizer.Add(excSizer)
         # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set
         # without a suitable fitting set.
         fitSizer = EcceBoxSizer(self, label="Speed", cols=1)
-        fitSizer.AddWidget(EcceCheckBox(self, label=" Density fitting (faster; slightly different total energy)",
+        self.fitting = EcceCheckBox(self, label=" Density fitting (faster; slightly different total energy)",
                                         name="ES.Theory.ECCEQM.DensityFitting",
-                                        default=False, export=1))
+                                        default=False, export=1)
+        fitSizer.AddWidget(self.fitting)
         self.panelSizer.Add(fitSizer)
         # CPCM implicit solvent, all run types except Raman (warned about by
         # the Calculation Editor and the Launcher, which see the Raman tick).
@@ -208,8 +217,12 @@ class EcceqmTheoryPanel(EccePanel):
         for widget in (self.closedNote, self.broken, self.brokenNote):
             widget.Show(not openShell)
         solvent = self.solvent.GetValue()
+        lrc = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() in RANGE_SEPARATED
+        if self.lrcNote:
+            self.lrcNote.Show(lrc)
+        self.fitting.Enable(not lrc)
         if self.excited:
-            closed = (not openShell and not self.broken.GetValue() and
+            closed = (not lrc and not openShell and not self.broken.GetValue() and
                       self.virtuals.GetValue() == "Canonical" and
                       solvent == "None")
             self.excited.Enable(closed)
@@ -217,7 +230,7 @@ class EcceqmTheoryPanel(EccePanel):
             self.stateSpin.Enable(closed and self.excited.GetValue())
         self.epsilon.Enable(solvent == "Custom")
         svwn = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() == "SVWN"
-        self.dispersion.Enable(not svwn)
+        self.dispersion.Enable(not svwn and not lrc)
         self.Layout()
 
 

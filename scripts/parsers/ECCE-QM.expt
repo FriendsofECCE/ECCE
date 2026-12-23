@@ -138,8 +138,12 @@ if not atoms:
     sys.stdout.buffer.write(b'No molecular geometry found in ' + os.fsencode(path) + b'\n')
     sys.exit(1)
 method = kv.get(b'method')
+# The deck writes a reference prefix (r, u, ro) in front of the method name.
+if method:
+    method = re.sub(rb'^(ro|u|r)(?=hf$|svwn$|pbe0?$|b3lyp$|cam-b3lyp$|wb97x$|lc-wpbe$)', b'', method)
 category, theory = (b'SCF', b'HF') if method == b'hf' else (b'DFT', b'DFT')
-functional = {b'svwn': b'SVWN', b'pbe': b'PBE', b'b3lyp': b'B3LYP', b'pbe0': b'PBE0'}
+functional = {b'svwn': b'SVWN', b'pbe': b'PBE', b'b3lyp': b'B3LYP', b'pbe0': b'PBE0',
+              b'cam-b3lyp': b'CAM-B3LYP', b'wb97x': b'wB97X', b'lc-wpbe': b'LC-wPBE'}
 root = re.sub(r'\.[^.]*$', '', path, flags=re.ASCII)
 title = os.fsencode(root)
 charge = kv.get(b'charge', b'0')

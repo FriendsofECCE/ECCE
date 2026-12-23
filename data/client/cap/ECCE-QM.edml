@@ -6,7 +6,7 @@
    on; there is nothing to install or register.
 
    Kept deliberately small, because it is for students: HF and DFT
-   (SVWN, PBE, B3LYP, PBE0), Energy, Gradient, Geometry, Vibration,
+   (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE), Energy, Gradient, Geometry, Vibration,
    GeoVib and Transition State (Opt-TS: saddle-point search from the
    structure in the editor, then frequencies; Two Ends: from a
    reactant and a product) (ai.ecceqm's

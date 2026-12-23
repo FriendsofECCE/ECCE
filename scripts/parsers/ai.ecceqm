@@ -37,7 +37,8 @@ from pertab import number_to_symbol
 from xtb_parse import options
 
 # Visible functional choices live here and in ecceqmtheory.py's list.
-XCKeyword = {b'SVWN': b'svwn', b'PBE': b'pbe', b'B3LYP': b'b3lyp', b'PBE0': b'pbe0'}
+XCKeyword = {b'SVWN': b'svwn', b'PBE': b'pbe', b'B3LYP': b'b3lyp', b'PBE0': b'pbe0',
+             b'CAM-B3LYP': b'cam-b3lyp', b'wB97X': b'wb97x', b'LC-wPBE': b'lc-wpbe'}
 
 
 OPT_TS = b'Transition State (Opt-TS)'
@@ -113,12 +114,13 @@ class EcceQM(Generator):
         if v('ES.Theory.ECCEQM.Virtuals') == b'Improved (IVO)':
             lines.append(b'virtuals ivo')
         # D3(BJ) has no parameters for SVWN, where the dialog greys the box out.
-        if v('ES.Theory.ECCEQM.Dispersion') == b'1' and not (v('Category') == b'DFT' and v('ES.Theory.DFT.XCFunctionals') == b'SVWN'):
+        if v('ES.Theory.ECCEQM.Dispersion') == b'1' and not (v('Category') == b'DFT' and v('ES.Theory.DFT.XCFunctionals') == b'SVWN') and not self.RangeSeparated():
             lines.append(b'dispersion d3bj')
         if self.BrokenSymmetry():
             lines.append(b'guess_mix true')
         # Off is the engine default: old calculations keep their input.
-        if v('ES.Theory.ECCEQM.DensityFitting') == b'1':
+        # The engine refuses density fitting with a range-separated functional.
+        if v('ES.Theory.ECCEQM.DensityFitting') == b'1' and not self.RangeSeparated():
             lines.append(b'density_fitting true')
         if self.ExcitedStates():
             states = v('ES.Theory.TDDFT.NStates')
@@ -137,10 +139,16 @@ class EcceQM(Generator):
         self.line = b'\n'.join(lines) + b'\n'
         return self.line
 
+    # These functionals need long-range exchange: no D3(BJ), no density fitting,
+    # no excited states in the engine, so a tick left from another functional is dropped.
+    def RangeSeparated(self):
+        return (self.value('Category') == b'DFT' and
+                self.value('ES.Theory.DFT.XCFunctionals') in (b'CAM-B3LYP', b'wB97X', b'LC-wPBE'))
+
     # A stored tick outlives a change to a setting ecce-qm refuses them with.
     def ExcitedStates(self):
         v = self.value
-        return (v('ES.Theory.TDDFT.Use') == b'1' and self.Multiplicity() == b'1' and not self.BrokenSymmetry() and
+        return (not self.RangeSeparated() and v('ES.Theory.TDDFT.Use') == b'1' and self.Multiplicity() == b'1' and not self.BrokenSymmetry() and
                 v('RunType') != b'IRC' and v('ES.Theory.ECCEQM.Virtuals') != b'Improved (IVO)' and
                 v('ES.Theory.ECCEQM.Solvent') in (b'', b'None'))
 
