@@ -821,7 +821,8 @@ def runTabs(display):
             append("charhook 27", 2)           # the Organizer tab is active
             for what in ("prefs", "find", "props " + url):
                 append("orgwindow " + what, 3)
-                append("orgwindowinfo", 1)
+                for _ in range(4):             # "pending" until its 1.5 s timer ends
+                    append("orgwindowinfo", 1)
             append("windowmenu", 2)
             append("windowmenu 1", 3)          # Builder through the menu
             append("mainwindow", 2)
@@ -888,6 +889,9 @@ def runTabs(display):
                   "selecting the Organizer tab brings its menu bar back",
                   tabs[2])
         ow = pb.answers(log, "orgwindowinfo")
+        # Four asks per window: keep the last answer that is not "pending".
+        ow = [([a for a in ow[i:i + 4] if a != "pending"] or ["pending"])[-1]
+              for i in range(0, len(ow), 4)]
         check(len(ow) == 3 and all(
                   o == "transient=host inside=1 mapped=1" for o in ow),
               "the Organizer's preferences, find and properties windows are "
