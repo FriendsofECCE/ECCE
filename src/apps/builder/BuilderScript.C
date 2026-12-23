@@ -32,7 +32,8 @@
 //    ctrlz                       the Ctrl+Z key press, through the frame's key hook (#1247)
 //    focus                       the class of the window with the keyboard focus
 //    resatoms                    atoms per residue name (NAME=N,...), on stderr
-//    import FILE                 File > Import of FILE, as the dialog does (#1244)
+//    import FILE [disorder=A:2]  File > Import of FILE, as the dialog does (#1244);
+//                                the words after a CIF answer its questions (#595)
 //    menustate NAME              whether Tools > NAME is enabled, on stderr
 //    save                        File > Save
 //    charge INTEGER | mult INTEGER   total charge / spin multiplicity
@@ -957,10 +958,14 @@ void Builder::runBuilderScript(const std::string& file)
         for (auto &kv : counts)
           out += (out.empty() ? "" : ",") + kv.first + "=" + std::to_string(kv.second);
         fprintf(stderr, "BUILDER: resatoms %s\n", out.c_str());
-      } else if (w[0] == "import" && w.size() == 2) {
+      } else if (w[0] == "import" && w.size() >= 2) {
+        std::string cifOptions;
+        for (size_t i = 2; i < w.size(); i++) cifOptions += w[i] + " ";
+        if (w.size() > 2) setenv("ECCE_CIF_OPTIONS", cifOptions.c_str(), 1);
         SFile file(w[1]);
         wxString ext = wxString(file.extension()).Upper();
         if (!readFragmentFromFile(&file, ext, ext)) outcome = "import cancelled";
+        if (w.size() > 2) unsetenv("ECCE_CIF_OPTIONS");
         getViewer().viewAll();
       } else if (w[0] == "save") {
         doSave();

@@ -5574,7 +5574,9 @@ bool Fragment::restoreCIF(istream& infile, bool genBonds, int selectMdl,
     return restorePDB(pdbIn, 1.0, genBonds, selectMdl, selectAlt, true, false,
                       selectChain);
   }
-  return CifIO::read(*this, infile, genBonds);
+  // selectAlt carries the import's choices here: a small-molecule CIF has no
+  // altLoc, and its disorder groups are the same question.
+  return CifIO::read(*this, infile, genBonds, selectAlt);
 }
 
 bool Fragment::dumpCIF(ostream& out)

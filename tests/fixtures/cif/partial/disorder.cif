@@ -1,0 +1,30 @@
+# Hand-made (#595): a side chain in two orientations (assembly A) and a
+# solvent molecule on two places (assembly B), P -1.
+data_disorder
+_cell_length_a 10.0
+_cell_length_b 10.0
+_cell_length_c 10.0
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+loop_
+_symmetry_equiv_pos_as_xyz
+'x, y, z'
+'-x, -y, -z'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_disorder_assembly
+_atom_site_disorder_group
+C1  C 0.200 0.200 0.200 1    . .
+C2A C 0.350 0.200 0.200 0.40 A 1
+F3A F 0.400 0.320 0.200 0.40 A 1
+C2B C 0.340 0.230 0.200 0.60 A 2
+F3B F 0.400 0.120 0.200 0.60 A 2
+O1A O 0.700 0.300 0.400 0.70 B 1
+O1B O 0.740 0.330 0.400 0.30 B 2
+H1  H 0.150 0.110 0.200 1    . .
