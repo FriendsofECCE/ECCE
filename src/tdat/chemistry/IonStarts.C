@@ -2,8 +2,11 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <map>
 #include <random>
+#include <sstream>
 
 #include "tdat/IonStarts.H"
 #include "tdat/WaterShell.H"
@@ -233,7 +236,7 @@ LigandStarts ligandStarts(const string& ion, const Molecule& ligand, int donor,
   return out;
 }
 
-vector<int> touching(const Molecule& mol, const Coords& xyz, int ion)
+vector<int> touching(const Molecule& mol, const Coords& xyz, int ion, double reach)
 {
   vector<std::pair<double,int> > gaps;
   for (size_t i = 0; i < xyz.size(); i++) {
@@ -244,14 +247,14 @@ vector<int> touching(const Molecule& mol, const Coords& xyz, int ion)
   std::sort(gaps.begin(), gaps.end());
   vector<int> near;
   for (const auto& g : gaps)
-    if (g.first < 2.5 && g.first <= gaps[0].first + 0.5) near.push_back(g.second);
+    if (g.first < reach && g.first <= gaps[0].first + 0.5) near.push_back(g.second);
   return near;
 }
 
-string contacts(const Molecule& mol, const Coords& xyz, int ion)
+string contacts(const Molecule& mol, const Coords& xyz, int ion, double reach)
 {
   std::map<string, vector<double> > by;
-  for (int i : touching(mol, xyz, ion))
+  for (int i : touching(mol, xyz, ion, reach))
     by[mol.symbols[i]].push_back(dist(xyz[i], xyz[ion]));
   string s;
   for (auto& kv : by) {
@@ -265,6 +268,306 @@ string contacts(const Molecule& mol, const Coords& xyz, int ion)
     s += (s.empty() ? "" : ", ") + string(text);
   }
   return s.empty() ? "touches nothing" : s;
+}
+
+//  ---------------------------------------------------- one ion on a cluster
+namespace {
+
+const double BOHR = 0.529177210903, HARTREE = 2625.4996;
+
+/// How far outside the surface of the nearest atom.
+double gapTo(const Molecule& cluster, const Vec& at, int *nearest = 0)
+{
+  double least = 1.e9;
+  for (size_t i = 0; i < cluster.xyz.size(); i++) {
+    const double r = radius(cluster.symbols[i]);
+    const double gap = dist(cluster.xyz[i], at) - (r > 0 ? r : 1.5);
+    if (gap < least) { least = gap; if (nearest) *nearest = (int)i; }
+  }
+  return least;
+}
+
+/// Much nearer to an atom than a bond: the point charges have collapsed.
+bool isFused(const Molecule& cluster, const string& ion, const Vec& at)
+{
+  for (size_t i = 0; i < cluster.xyz.size(); i++) {
+    const string& s = cluster.symbols[i];
+    const double d = dist(cluster.xyz[i], at);
+    if (d < (s == "H" || radius(s) <= 0 ? 1.3 : 0.87 * usualDistance(ion, s))) return true;
+  }
+  return false;
+}
+
+enum Outcome { SETTLED, AWAY, FUSED, FAILED };
+
+/// Quasi-Newton in the three coordinates of the ion.  xtb's own optimiser
+/// can't do it: with the cluster fixed it stops without moving the ion.
+Outcome settle(const Molecule& cluster, const string& ion, const Force& force, Vec& at, double& energy)
+{
+  const double LONGEST = 0.5;                            // bohr
+  Vec g;
+  if (!force(at, energy, g)) return FAILED;
+  double h[3][3];
+  auto reset = [&]() {
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) h[i][j] = i == j ? 20 : 0;
+  };
+  reset();
+  double longest = LONGEST;
+  int back = 0;
+  for (int step = 0; step < 200; step++) {
+    if (gapTo(cluster, at) > 5) return AWAY;
+    if (isFused(cluster, ion, at)) return FUSED;
+    if (norm(g) < 1.e-5) return SETTLED;
+    Vec p;
+    for (int i = 0; i < 3; i++) p[i] = -(h[i][0]*g[0] + h[i][1]*g[1] + h[i][2]*g[2]);
+    if (dot(p, g) >= 0) { reset(); p = Vec{{-20*g[0], -20*g[1], -20*g[2]}}; }
+    const double length = norm(p);
+    if (length > longest) for (double& v : p) v *= longest / length;
+    const Vec to = add(at, p, BOHR);
+    double e;
+    Vec gNew;
+    if (!force(to, e, gNew)) return FAILED;
+    const Vec y = add(gNew, g, -1);
+    const double sy = dot(p, y);
+    if (sy > 1.e-12) {
+      Vec hy;
+      for (int i = 0; i < 3; i++) hy[i] = h[i][0]*y[0] + h[i][1]*y[1] + h[i][2]*y[2];
+      const double f = (1 + dot(y, hy) / sy) / sy;
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) h[i][j] += f * p[i]*p[j] - (hy[i]*p[j] + p[i]*hy[j]) / sy;
+    }
+    if (e > energy + 1.e-9) {                            // too far: shorter from here
+      longest = 0.3 * norm(p);
+      if (++back % 3 == 0) reset();
+      if (longest < 1.e-5) return norm(g) < 1.e-4 ? SETTLED : FAILED;
+      continue;
+    }
+    longest = std::min(LONGEST, 2 * longest);
+    back = 0;
+    at = to; energy = e; g = gNew;
+  }
+  return FAILED;
+}
+
+/// The direction in which a place where the ion rests goes downhill; false for
+/// a true minimum.  A start in a mirror plane never leaves the plane.
+bool downhill(const Force& force, const Vec& at, Vec& direction, bool& failed)
+{
+  const double d = 0.03;                                 // bohr
+  double a[3][3], v[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, e;
+  for (int i = 0; i < 3; i++) {
+    Vec p = at, m = at, gp, gm;
+    p[i] += d * BOHR;
+    m[i] -= d * BOHR;
+    if (!force(p, e, gp) || !force(m, e, gm)) { failed = true; return false; }
+    for (int j = 0; j < 3; j++) a[i][j] = (gp[j] - gm[j]) / (2 * d);
+  }
+  for (int i = 0; i < 3; i++) for (int j = 0; j < i; j++) a[i][j] = a[j][i] = (a[i][j] + a[j][i]) / 2;
+  for (int sweep = 0; sweep < 20; sweep++)               // Jacobi rotations
+    for (int p = 0; p < 2; p++)
+      for (int q = p + 1; q < 3; q++) {
+        if (fabs(a[p][q]) < 1.e-14) continue;
+        const double t = 0.5 * atan2(2 * a[p][q], a[q][q] - a[p][p]);
+        const double c = cos(t), s = sin(t);
+        for (int k = 0; k < 3; k++) {
+          const double x = a[k][p], y = a[k][q];
+          a[k][p] = c * x - s * y; a[k][q] = s * x + c * y;
+        }
+        for (int k = 0; k < 3; k++) {
+          const double x = a[p][k], y = a[q][k];
+          a[p][k] = c * x - s * y; a[q][k] = s * x + c * y;
+          const double vx = v[k][p], vy = v[k][q];
+          v[k][p] = c * vx - s * vy; v[k][q] = s * vx + c * vy;
+        }
+      }
+  int low = 0;
+  for (int i = 1; i < 3; i++) if (a[i][i] < a[low][low]) low = i;
+  direction = Vec{{v[0][low], v[1][low], v[2][low]}};
+  return a[low][low] < -1.e-4;
+}
+
+/// Equal by symmetry: the same distances to the atoms of each element.  Wide,
+/// as an ion on one flat valley stops anywhere along it; the energies decide.
+bool samePlace(const Molecule& cluster, const Vec& a, const Vec& b)
+{
+  std::map<string, std::pair<vector<double>, vector<double> > > by;
+  for (size_t i = 0; i < cluster.xyz.size(); i++) {
+    auto& d = by[cluster.symbols[i]];
+    d.first.push_back(dist(cluster.xyz[i], a));
+    d.second.push_back(dist(cluster.xyz[i], b));
+  }
+  for (auto& kv : by) {
+    vector<double>& p = kv.second.first, & q = kv.second.second;
+    std::sort(p.begin(), p.end());
+    std::sort(q.begin(), q.end());
+    for (size_t i = 0; i < p.size(); i++) if (fabs(p[i] - q[i]) > 0.3) return false;
+  }
+  return true;
+}
+
+} // namespace
+
+Molecule withIon(const Molecule& cluster, const string& ion, const Vec& at)
+{
+  Molecule all = cluster;
+  all.symbols.push_back(ion);
+  all.xyz.push_back(at);
+  return all;
+}
+
+Vec farAway(const Molecule& cluster)
+{
+  double x = -1.e9;
+  Vec far = {{0, 0, 0}};
+  for (const Vec& p : cluster.xyz) if (p[0] > x) { x = p[0]; far = p; }
+  far[0] += 12;
+  return far;
+}
+
+vector<int> pieceCharges(const Molecule& cluster, int charge)
+{
+  const int n = (int)cluster.symbols.size();
+  vector<int> piece(n);
+  for (int i = 0; i < n; i++) piece[i] = i;
+  for (bool changed = true; changed; ) {
+    changed = false;
+    for (const auto& b : cluster.bonds) {
+      const int low = std::min(piece[b.first], piece[b.second]);
+      if (piece[b.first] == low && piece[b.second] == low) continue;
+      piece[b.first] = piece[b.second] = low;
+      changed = true;
+    }
+  }
+  std::map<int, int> size;                               // by the first atom
+  for (int p : piece) size[p]++;
+  vector<int> charges;
+  int largest = -1, most = 0, rest = charge;
+  for (const auto& kv : size) {
+    if (kv.second > most) { most = kv.second; largest = (int)charges.size(); }
+    const string& s = cluster.symbols[kv.first];
+    int q = 0;
+    if (kv.second == 1)
+      q = s == "F" || s == "Cl" || s == "Br" || s == "I" ? -1 : usualCharge(s);
+    charges.push_back(q);
+    rest -= q;
+  }
+  if (largest >= 0) charges[largest] += rest;
+  return charges;
+}
+
+bool readXtbGradient(const string& energyFile, const string& gradientFile,
+                     double& energy, Vec& gradient)
+{
+  auto number = [](string s) {
+    std::replace(s.begin(), s.end(), 'D', 'E');
+    return atof(s.c_str());
+  };
+  string line, last, a, b, c;
+  std::ifstream e(energyFile);
+  bool have = false;
+  while (std::getline(e, line)) {
+    std::istringstream in(line);
+    if (line.empty() || line[0] == '$' || !(in >> a >> b)) continue;
+    energy = number(b);
+    have = true;
+  }
+  std::ifstream g(gradientFile);
+  while (std::getline(g, line) && line.compare(0, 4, "$end") != 0) last = line;
+  std::istringstream in(last);
+  if (!have || !(in >> a >> b >> c)) return false;
+  gradient = Vec{{number(a), number(b), number(c)}};
+  return std::isfinite(energy) && std::isfinite(norm(gradient));
+}
+
+vector<Vec> siteStarts(const Molecule& cluster, const string& ion, int starts,
+                       unsigned seed)
+{
+  vector<Vec> places;
+  const int n = (int)cluster.xyz.size();
+  if (n < 1) return places;
+  const double out = std::max(0.9, usualDistance(ion, "O") - radius("O") + 0.5);
+  Dice dice(seed);
+  for (int made = 0; made < starts; made++)
+    for (int attempt = 0; attempt < 1000; attempt++) {
+      const int i = std::min(n - 1, (int)(n * dice.uniform()));
+      const double r = radius(cluster.symbols[i]);
+      const Vec at = add(cluster.xyz[i], dice.direction(), (r > 0 ? r : 1.5) + out);
+      if (gapTo(cluster, at) < out - 1.e-6) continue;    // inside another atom's reach
+      places.push_back(at);
+      break;
+    }
+  return places;
+}
+
+SiteScan scanSites(const Molecule& cluster, const string& ion, int starts,
+                   unsigned seed, const Force& force,
+                   const std::function<bool(int)>& next)
+{
+  SiteScan scan;
+  vector<Site> all;                                      // energies in Hartree
+  auto keep = [&](vector<Site>& in, const Vec& at, double energy, int found) {
+    for (Site& s : in)
+      if (fabs(s.energy - energy) * HARTREE < 0.3 && samePlace(cluster, s.at, at)) {
+        s.found += found;
+        if (energy < s.energy) { s.energy = energy; s.at = at; }
+        return;
+      }
+    Site s;
+    s.at = at;
+    s.energy = energy;
+    s.found = found;
+    in.push_back(s);
+  };
+  const vector<Vec> places = siteStarts(cluster, ion, starts, seed);
+  scan.starts = (int)places.size();
+  for (size_t i = 0; i < places.size() && !scan.stopped; i++) {
+    if (!next((int)i)) { scan.stopped = true; break; }
+    Vec at = places[i];
+    double energy = 0;
+    const Outcome o = settle(cluster, ion, force, at, energy);
+    if (o == SETTLED) { scan.settled++; keep(all, at, energy, 1); }
+    else if (!next((int)i)) scan.stopped = true;         // cancelled within a run
+    else if (o == AWAY) scan.away++;
+    else if (o == FUSED) scan.fused++;
+    else scan.failed++;
+  }
+  //  A place between two sites is no site: go down from it to both sides.
+  for (int round = 0; round < 4 && !scan.stopped; round++) {
+    vector<Site> checked;
+    bool changed = false;
+    for (const Site& s : all) {
+      Vec way;
+      bool failed = false;
+      if (!next(std::max(0, scan.starts - 1))) { scan.stopped = true; break; }
+      if (!downhill(force, s.at, way, failed)) { keep(checked, s.at, s.energy, s.found); continue; }
+      changed = true;
+      for (double side : {0.3, -0.3}) {
+        Vec at = add(s.at, way, side * BOHR);
+        double energy = 0;
+        //  Counted once, on the first side.
+        if (settle(cluster, ion, force, at, energy) == SETTLED)
+          keep(checked, at, energy, side > 0 ? s.found : 0);
+      }
+    }
+    if (scan.stopped) break;
+    all = checked;
+    if (!changed) break;
+  }
+  std::sort(all.begin(), all.end(),
+            [](const Site& a, const Site& b) { return a.energy < b.energy; });
+  std::map<string, bool> seen;
+  const double lowest = all.empty() ? 0 : all[0].energy;
+  for (Site& s : all) {
+    const Molecule both = withIon(cluster, ion, s.at);
+    s.energy = (s.energy - lowest) * HARTREE;
+    s.touching = touching(both, both.xyz, (int)cluster.xyz.size(), SITE_REACH);
+    const size_t n = s.touching.size();
+    s.kind = n == 0 ? "loose" : n == 1 ? "terminal" : n == 2 ? "bridging" : "pocket";
+    s.first = !seen[s.kind];
+    seen[s.kind] = true;
+  }
+  scan.sites = all;
+  return scan;
 }
 
 } // namespace ionstarts

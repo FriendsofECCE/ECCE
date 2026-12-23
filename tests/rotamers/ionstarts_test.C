@@ -1,6 +1,7 @@
 // Random starts round an ion (#643).  Without arguments: the starts alone.
 // With --xtb PROGRAM: Li+ with four waters ends in the tetrahedron, Mg2+ with
-// six in the octahedron, from several seeds.
+// six in the octahedron, from several seeds; Na+ finds the pocket of a
+// polyoxometalate with GFN-FF.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -65,6 +66,107 @@ static Rotamer best(const std::string& xtb, const LigandStarts& s, int charge, s
   return all.empty() ? Rotamer() : all[0];
 }
 
+/// P4O10: tetrahedral, six bridging O and
+/// four terminal ones.
+static Molecule p4o10()
+{
+  Molecule m;
+  const double a = 1.00, b = 1.80, c = a + 1.43 / sqrt(3.0);
+  const double s[4][3] = {{1, 1, 1}, {1, -1, -1}, {-1, 1, -1}, {-1, -1, 1}};
+  for (auto& t : s) { m.symbols.push_back("P"); m.xyz.push_back(Vec{{a*t[0], a*t[1], a*t[2]}}); }
+  for (int k = 0; k < 3; k++)
+    for (double sign : {1.0, -1.0}) {
+      Vec v = {{0, 0, 0}};
+      v[k] = sign * b;
+      m.symbols.push_back("O");
+      m.xyz.push_back(v);
+      for (int i = 0; i < 4; i++) if (s[i][k] * sign > 0) m.bonds.push_back({i, (int)m.xyz.size() - 1});
+    }
+  for (int i = 0; i < 4; i++) {
+    m.symbols.push_back("O");
+    m.xyz.push_back(Vec{{c*s[i][0], c*s[i][1], c*s[i][2]}});
+    m.bonds.push_back({i, (int)m.xyz.size() - 1});
+  }
+  return m;
+}
+
+/// [Mo6O19]2-: octahedral, with twelve bridging and six terminal O.
+static Molecule lindqvist()
+{
+  Molecule m;
+  auto put = [&](const char *symbol, double x, double y, double z) {
+    m.symbols.push_back(symbol);
+    m.xyz.push_back(Vec{{x, y, z}});
+  };
+  put("O", 0, 0, 0);
+  for (double r : {2.32, 4.00})
+    for (int k = 0; k < 3; k++)
+      for (double s : {r, -r}) put(r < 3 ? "Mo" : "O", k == 0 ? s : 0, k == 1 ? s : 0, k == 2 ? s : 0);
+  for (double s : {1.87, -1.87})
+    for (double t : {1.87, -1.87}) {
+      put("O", s, t, 0);
+      put("O", s, 0, t);
+      put("O", 0, s, t);
+    }
+  for (size_t i = 0; i < m.xyz.size(); i++)
+    for (size_t j = 0; j < m.xyz.size(); j++)
+      if (m.symbols[i] == "Mo" && m.symbols[j] == "O" && gap(m.xyz[i], m.xyz[j]) < 2.5)
+        m.bonds.push_back({(int)i, (int)j});
+  return m;
+}
+
+/// Point charges and a repulsion that keeps the ion about 2 A from an O.
+static Force model(const Molecule& m, double terminal, double bridge)
+{
+  return [=](const Vec& at, double& e, Vec& g) {
+    const double B = 0.529177210903, rho = 0.25;
+    e = 0;
+    g = Vec{{0, 0, 0}};
+    for (size_t i = 0; i < m.xyz.size(); i++) {
+      const double out = sqrt(pow(m.xyz[i][0], 2) + pow(m.xyz[i][1], 2) + pow(m.xyz[i][2], 2));
+      const double q = m.symbols[i] == "Mo" ? (-2 - 6 * terminal - 13 * bridge) / 6
+                                            : out > 3.5 ? terminal : bridge;
+      const double r = gap(at, m.xyz[i]), wall = 0.05 * exp((1.9 - r) / rho);
+      e += q * B / r + wall;
+      const double slope = (-q * B / (r * r) - wall / rho) * B;       // per bohr
+      for (int k = 0; k < 3; k++) g[k] += slope * (at[k] - m.xyz[i][k]) / r;
+    }
+    return true;
+  };
+}
+
+/// GFN-FF with one shared topology and the charges set per piece.
+static Force gfnff(const std::string& xtb, const Molecule& m, const std::string& ion,
+                   int charge, int ionCharge)
+{
+  remove("gfnff_topo");
+  remove("gfnff_charges");
+  std::ofstream(".CHRG") << charge + ionCharge << "\n" << charge << " " << ionCharge << "\n";
+  Force f = [=](const Vec& at, double& e, Vec& g) {
+    const Molecule all = withIon(m, ion, at);
+    std::ofstream("site.xyz") << rotamers::xyzText(all, all.xyz);
+    remove("energy");
+    remove("gradient");
+    return system(("OMP_NUM_THREADS=1 " + xtb + " site.xyz --gfnff --grad > xtb.out 2>&1").c_str()) == 0 &&
+           readXtbGradient("energy", "gradient", e, g);
+  };
+  double e;
+  Vec g;
+  check(f(farAway(m), e, g), "the shared topology was made");
+  return f;
+}
+
+static void print(const SiteScan& s, const Molecule& m, const std::string& ion)
+{
+  printf("       starts %d settled %d away %d fused %d failed %d\n", s.starts, s.settled, s.away, s.fused, s.failed);
+  for (const Site& t : s.sites) {
+    const Molecule all = withIon(m, ion, t.at);
+    printf("       %6.2f kJ/mol  %-9s %3d starts  %s  (%.2f %.2f %.2f)%s\n", t.energy, t.kind.c_str(),
+           t.found, contacts(all, all.xyz, (int)m.xyz.size(), SITE_REACH).c_str(), t.at[0], t.at[1], t.at[2],
+           t.first ? " *" : "");
+  }
+}
+
 int main(int argc, char** argv)
 {
   const Molecule w = water();
@@ -120,6 +222,57 @@ int main(int argc, char** argv)
       check(t.size() == 15 && t[0] > 80 && t[11] < 100 && t[12] > 165,
             "Mg2+(H2O)6, seed " + std::to_string(seed) + ": octahedron");
     }
+  }
+  //  The octahedral cluster with model charges: every kind of place once.
+  const Molecule cluster = lindqvist();
+  auto go = [](int) { return true; };
+  for (unsigned seed : {1u, 2u}) {
+    const SiteScan three = scanSites(cluster, "Li", 200, seed, model(cluster, -0.9, -1.3), go);
+    print(three, cluster, "Li");
+    std::string types;
+    for (const Site& t : three.sites) {
+      Vec v = {{fabs(t.at[0]), fabs(t.at[1]), fabs(t.at[2])}};
+      std::sort(v.begin(), v.end());
+      types += v[2] - v[0] < 0.02 ? "3" : v[2] - v[1] < 0.02 && v[0] < 0.02 ? "2"
+               : v[1] < 0.02 ? "4" : "?";
+    }
+    check(types == "324", "seed " + std::to_string(seed) +
+          ": one site on each kind of symmetry axis, found " + types);
+    check(three.sites.size() == 3 && three.sites[0].kind == "pocket" &&
+          three.sites[0].touching.size() == 3 && three.sites[1].kind == "terminal" &&
+          three.sites[1].touching.size() == 1 && three.sites[1].first &&
+          !three.sites[2].first, "three O touched in the pocket, one elsewhere");
+    int all = three.away + three.fused + three.failed;
+    for (const Site& t : three.sites) all += t.found;
+    check(all == 200 && three.settled >= 195, "every start is accounted for");
+  }
+  const SiteScan two = scanSites(cluster, "Li", 200, 1, model(cluster, -0.7, -0.7), go);
+  print(two, cluster, "Li");
+  check(two.sites.size() == 2 && two.sites[1].kind == "bridging" &&
+        two.sites[1].touching.size() == 2, "two O touched at a bridging site");
+  check(scanSites(cluster, "Li", 200, 1, model(cluster, -0.7, -0.7),
+                  [](int i) { return i < 10; }).stopped, "the scan can be stopped");
+  Molecule pair = p4o10();
+  pair.symbols.insert(pair.symbols.begin(), {"Na", "Cl"});
+  pair.xyz.insert(pair.xyz.begin(), {Vec{{9, 0, 0}}, Vec{{-9, 0, 0}}});
+  for (auto& b : pair.bonds) { b.first += 2; b.second += 2; }
+  check(pieceCharges(pair, -2) == std::vector<int>({1, -1, -2}), "charges of the pieces");
+
+  if (argc > 2 && std::string(argv[1]) == "--xtb") {
+    const Force f = gfnff(argv[2], cluster, "Na", -2, 1);
+    const SiteScan s = scanSites(cluster, "Na", 20, 1, f, go);
+    print(s, cluster, "Na");
+    check(s.sites.size() == 1 && s.sites[0].kind == "pocket", "Na+ on [Mo6O19]2-: the pocket");
+    double low = 1.e9, high = -1.e9;
+    for (int k = 0; k < 8 && !s.sites.empty(); k++) {
+      const double x = fabs(s.sites[0].at[0]);
+      double e = 0;
+      Vec g;
+      f(Vec{{k & 1 ? x : -x, k & 2 ? x : -x, k & 4 ? x : -x}}, e, g);
+      low = std::min(low, e);
+      high = std::max(high, e);
+    }
+    check((high - low) * 2625.5 < 0.01, "its eight equal places have the same energy");
   }
   return failed ? 1 : 0;
 }
