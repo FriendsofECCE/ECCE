@@ -714,6 +714,11 @@ def dos(exe, pseudo):
     check("Si: no states from %.2f to %.2f eV; the bands have the gap from %.2f to %.2f"
           % (gap[0], gap[-1], top, bottom), abs(gap[0] - top) < 0.04 and abs(gap[-1] - bottom) < 0.06)
     below = float(re.search(r"([\d.]+) states below it", rest).group(1))
+    # The grid's own edges lie inside the path's edges, by no more than the grids differ.
+    edge = re.search(r"highest filled level on this grid +(-?[\d.]+) eV, lowest empty level +(-?[\d.]+) eV, gap +([\d.]+) eV", rest)
+    check("Si: grid edges %s, %s eV, gap %s; path %.3f, %.3f" % (edge.group(1), edge.group(2), edge.group(3), top, bottom),
+          abs(float(edge.group(1)) - top) < 0.04 and abs(float(edge.group(2)) - bottom) < 0.06
+          and abs(float(edge.group(3)) - (float(edge.group(2)) - float(edge.group(1)))) < 1e-4)
     check("Si: %.6f states below the gap" % below, abs(below - 8) < 1e-6)
     summed = sum(d for e, d, n in rows if e < gap[len(gap) // 2]) * 0.02
     check("Si: the density of states sums to %.5f" % summed, abs(summed - 8) < 1e-3)
@@ -730,6 +735,7 @@ def dos(exe, pseudo):
     at = float(re.search(r"there ([\d.]+) per eV", rest).group(1))
     level = float(re.search(r"on this grid +(-?[\d.]+) eV", rest).group(1))
     below = float(re.search(r"SCF, .*?: ([\d.]+) for 3", rest).group(1))
+    check("Al: a metal, so no band edges on the grid", "highest filled level" not in rest)
     check("Al: at the Fermi level %.4f states per eV, free electrons %.4f (ratio %.3f)" % (at, free, at / free), abs(at / free - 1) < 0.15)
     check("Al: %.4f states below the Fermi level of the SCF" % below, abs(below - 3) < 0.03)
     bottom = next(e for e, _, n in rows if n > 0) - 0.05         # half a step

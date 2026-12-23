@@ -270,8 +270,9 @@ void writeDos(std::ostream& os, const Input& in, const PlaneWaveSystem& system, 
           system.crystal().electrons());
     print(os, "  Fermi level on this grid  %.5f eV, density of states there %.6f per eV\n", d.fermi * kHartreeEv, d.atFermi / kHartreeEv);
   } else if (d.bottom > d.top) {
-    print(os, "  gap on this grid  %.5f eV, from %.5f to %.5f eV; %.6f states below it for %g electrons\n",
-          (d.bottom - d.top) * kHartreeEv, d.top * kHartreeEv, d.bottom * kHartreeEv, d.atZero, system.crystal().electrons());
+    // One regular line: the zero of a density of states without a path or a Fermi level.
+    print(os, "  highest filled level on this grid %.5f eV, lowest empty level %.5f eV, gap %.5f eV; %.6f states below it for %g electrons\n",
+          d.top * kHartreeEv, d.bottom * kHartreeEv, (d.bottom - d.top) * kHartreeEv, d.atZero, system.crystal().electrons());
   } else os << "  no gap on this grid: a metal or nearly one, which needs a smearing\n";
   if (d.energy.back() > d.complete + in.dos.step)
     print(os, "WARNING: above %.3f eV bands are missing that were not calculated; raise 'dos_bands'\n", d.complete * kHartreeEv);
