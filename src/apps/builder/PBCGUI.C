@@ -48,6 +48,7 @@ const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_A2Z = wxNewId();
 const wxWindowID PBCGUI::ID_CHECKBOX_PBC_LOCK = wxNewId();
 const wxWindowID PBCGUI::ID_BUTTON_PBC_EQUIVRECT = wxNewId();
 const wxWindowID PBCGUI::ID_CHECKBOX_PBC_CENTER = wxNewId();
+const wxWindowID PBCGUI::ID_CHECKBOX_PBC_EQUAL = wxNewId();
 const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_B = wxNewId();
 const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_A2X = wxNewId();
 const wxWindowID PBCGUI::ID_PANEL = wxNewId();
@@ -120,6 +121,7 @@ BEGIN_EVENT_TABLE( PBCGUI, ewxPanel )
 
     EVT_TEXT_ENTER( ID_TEXTCTRL_PBC_GAMMA, PBCGUI::OnTextctrlPbcGammaEnter )
 
+    EVT_CHECKBOX( ID_CHECKBOX_PBC_EQUAL, PBCGUI::OnCheckboxPbcEqualClick )
     EVT_CHECKBOX( ID_CHECKBOX_PBC_CENTER, PBCGUI::OnCheckboxPbcCenterClick )
 
     EVT_CHECKBOX( ID_CHECKBOX_PBC_SHOWLATTICE, PBCGUI::OnCheckboxPbcShowlatticeClick )
@@ -350,6 +352,12 @@ void PBCGUI::CreateControls()
 
     ewxTextCtrl* itemTextCtrl36 = new ewxTextCtrl( p_latticePanel, ID_TEXTCTRL_PBC_GAMMA, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemFlexGridSizer24->Add(itemTextCtrl36, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL|wxALL, 2);
+
+    ewxCheckBox* equalBox = new ewxCheckBox( p_latticePanel, ID_CHECKBOX_PBC_EQUAL, _("b and c equal a"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE );
+    equalBox->SetValue(false);
+    if (ShowToolTips())
+        equalBox->SetToolTip(_("Keeps b and c equal to a, for a cubic or tetragonal cell. Untick to type them separately."));
+    itemBoxSizer7->Add(equalBox, 0, wxALIGN_LEFT|wxALL, 2);
 
     wxBoxSizer* itemBoxSizer37Rows = new wxBoxSizer(wxVERTICAL);
     itemBoxSizer7->Add(itemBoxSizer37Rows, 0, wxALIGN_LEFT|wxALL, 0);
@@ -662,6 +670,11 @@ void PBCGUI::OnTextctrlPbcGammaEnter( wxCommandEvent& event )
 /*!
  * wxEVT_COMMAND_CHECKBOX_CLICKED event handler for ID_CHECKBOX_PBC_CENTER
  */
+
+void PBCGUI::OnCheckboxPbcEqualClick( wxCommandEvent& event )
+{
+    event.Skip();
+}
 
 void PBCGUI::OnCheckboxPbcCenterClick( wxCommandEvent& event )
 {

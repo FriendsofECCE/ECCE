@@ -69,6 +69,7 @@
 #include "dsm/NWChemMDModel.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/TaskJob.H"
+#include "dsm/OrbitalGuess.H"
 #include "dsm/GromacsCalc.H"
 #include "dsm/ICalculation.H"
 #include "dsm/Session.H"
@@ -1707,6 +1708,13 @@ bool Launch::validateCodeProgram(void)
         "the program. Set its path in " + where;
     p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
     return true;
+  }
+
+  //  A .gbw-like guess file can depend on the program's major version.
+  if (p_taskjob != 0 && p_taskjob->hasOrbitalGuess()) {
+    const string v = OrbitalGuess::versionWarning(p_taskjob, path);
+    if (!v.empty())
+      p_launchWarning = p_launchWarning.empty() ? v : p_launchWarning + "\n" + v;
   }
 
   const string notChecked = "Could not look for " + code + " on " + machine + ".";

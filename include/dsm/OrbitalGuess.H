@@ -42,6 +42,11 @@ bool attachHessianFile(TaskJob *target, const std::string &path,
 std::string sourceName(const TaskJob *calc);
 std::string sourceBasis(const TaskJob *calc);
 
+/** Launch-time note when the orbital file of `calc` was made by another major
+    version of the program than the one at `programPath` (version taken from
+    the registered path).  "" when they agree or either is unknown. */
+std::string versionWarning(const TaskJob *calc, const std::string &programPath);
+
 /** Compatibility note for the editor's current atoms and basis settings. */
 std::string compatibilityWarning(const TaskJob *calc, const Fragment *fragment,
                                  const GUIValues *settings);
