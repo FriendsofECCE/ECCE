@@ -1,6 +1,6 @@
 # The Periodic Table: data of an element
 
-Click an element in the Periodic Table window. Its data appear in the text
+Click an element in the Periodic Table tab or window. Its data appear in the text
 area below the table, in the same window; choosing an element for the
 Builder works as before and needs no extra click.
 
