@@ -1797,6 +1797,12 @@ install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_qsar_chem.py
         DESTINATION scripts
         COMPONENT client)
 
+# ecce-fetch-structure (#959): structures from the PDB and the COD; the Builder's
+# File > Add Structure > From a Database runs it too.
+install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_fetch_structure.py
+        DESTINATION bin RENAME ecce-fetch-structure
+        COMPONENT client)
+
 # ecce-xrd (#971): calculated diffraction patterns; fibre now, powder (#587) and
 # layer (#972) later.  numpy only.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_xrd.py
@@ -3642,6 +3648,12 @@ add_test(NAME checks_table
 
 # tests/qsar -- scripts/ecce_qsar*.py (#961): descriptors against RDKit's published
 # values, Open Babel (skips that part without obabel) and the stored water calculation.
+# tests/fetch -- scripts/ecce_fetch_structure.py (#959) against a local server
+# with stored answers. "--live" asks the real services; run it by hand.
+add_test(NAME fetch_structure
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/fetch/fetch_test.py)
+set_tests_properties(fetch_structure PROPERTIES TIMEOUT 300)
+
 # tests/xrd -- scripts/ecce_xrd.py (#971): the cylindrical average two ways, an
 # ideal helix against its Bessel-function intensities, form factors, B-DNA and
 # alpha-helix patterns.
@@ -8072,6 +8084,7 @@ set(ECCE_COMMAND_WRAPPERS
   ecce-morse=bin/ecce-morse
   ecce-qsar=bin/ecce-qsar
   ecce-xrd=bin/ecce-xrd
+  ecce-fetch-structure=bin/ecce-fetch-structure
   ecce-gmxanalysis=bin/ecce-gmxanalysis
   ecce-umbrella=bin/ecce-umbrella
   ecce-spectrum=bin/ecce-spectrum
