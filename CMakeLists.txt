@@ -8277,6 +8277,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/modiagram_degenerate_click
     apps/modiagram_mopac
     apps/modiagram_panel
+    apps/modiagram_sketch_zoom
     apps/organizer_context_import
     apps/organizer_duplicate
     apps/organizer_local_tree

@@ -126,6 +126,8 @@ are moved apart vertically and joined to their level by a thin line.
 
 ## Saving the diagram
 
+Click a small phase sketch beside a ligand or fragment orbital to see it larger, in the top right corner of the diagram, with the atoms named and the two signs in blue and orange. A three-dimensional ligand set turns slowly about the vertical axis; click the sketch, or rest the pointer on it, to hold it. Press Esc or click anywhere else to close it.
+
 **Export...** saves the model diagram as SVG or PNG for a report or a slide.
 Only the model is saved: the "Your calculation" column and the text under the
 diagram are left out. In an SVG the text stays text and the colours are those

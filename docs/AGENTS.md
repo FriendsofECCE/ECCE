@@ -3501,6 +3501,15 @@ diagram's model part alone (no calculation column) to `<name>.svg` or
 `<name>.png`; for PNG, `n` (1 to 4) is the size as a multiple of the window.
 The panel's **Export...** button does the same.
 
+Builder script: `modiagram <name> zoom <n>` opens the enlarged phase sketch
+(#370) of the n-th small sketch drawn (0-based; `-1` closes it),
+`modiagram <name> zoomangle <deg>` sets its turn about the vertical axis and
+holds it, `modiagram <name> zoompng 0` writes its picture to `<name>.png`,
+`modiagram <name> zoomstate 0` only reports. Each answers in `<name>.txt` with
+`sketches=`, `open=`, `planar=`, `angle=` and `timer=` (1 while it turns).
+In the panel a click on a small sketch opens it, Esc or a click outside closes
+it. `tests/apps/modiagram_sketch_zoom_test.py` covers it.
+
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
