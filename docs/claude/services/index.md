@@ -120,6 +120,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [An askpass that fails makes ssh send an empty password: never use /bin/false or a silent exit as "do not ask"](askpass-empty-password.md)
 - [A host that accepts TCP but never sends the ssh banner: bounded connect, no libssh retry after a timeout, Organizer connects off the GUI thread with a working Cancel](silent-host-connect.md)
 - [A failed SSH connect remade every added root](server-roots-remade-during-a-login-wait-780.md) - items held across a login wait were freed (#780)
+- [The 25 s portal wait is wxWidgets' colour-scheme question; an empty GTK_THEME turns off only that (#372)](portal-wait-is-wxwidgets-gtk-theme-372.md)
 - [Over ssh GTK programs can wait 25 s for a desktop portal: GUI tests run without a session bus (#1097)](gtk-waits-25-s-for-a-portal-that-cannot-start-1097.md)
 - [Making an SSH root reads its metadata: the connect worker lists the folder first (#1303)](ssh-connect-lists-the-root-on-its-worker-1303.md)
 - [What runs before the first ssh call of a start, and where it can wait (#1300)](start-to-first-ssh-call-1300.md)

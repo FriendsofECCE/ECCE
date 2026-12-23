@@ -24,6 +24,32 @@ ecce_ssh_timing() {
     $(((now - ECCE_SSH_TIMING_START) / 1000)) $$ "$1" >&2
 }
 
+# ecce_portal_env: at start wxWidgets asks the session bus for the desktop
+# portal's colour scheme and blocks 25 s when the bus tries to start a portal
+# that cannot run, as over `ssh -X` without a desktop session (#372).  wx skips
+# only that question when GTK_THEME exists; GTK itself ignores an empty one, so
+# the theme stays what it was.  Nothing is set where a portal runs or could.
+ecce_portal_env() {
+  case "$OSTYPE" in linux*) ;; *) return 0 ;; esac
+  [ -z "${GTK_THEME+x}" ] || return 0
+  [ -z "${XDG_CURRENT_DESKTOP:-}${WAYLAND_DISPLAY:-}" ] || return 0
+  case "${XDG_SESSION_TYPE:-}" in ""|tty|unspecified) ;; *) return 0 ;; esac
+  local state
+  # Without a systemd user session the bus starts the portal itself, with the
+  # display of whoever started the bus: not known here, so left alone.
+  state=$(timeout 3 systemctl --user show -p ActiveState \
+            xdg-desktop-portal.service 2>/dev/null) || return 0
+  case "$state" in
+    ActiveState=active) return 0 ;;
+    ActiveState=failed) ;;
+    # Not started yet: it can start if the session told systemd its display
+    # (startx sets no XDG_* variables, but does this).
+    *) if timeout 3 systemctl --user show-environment 2>/dev/null \
+            | grep -Eq '^(WAYLAND_)?DISPLAY=.'; then return 0; fi ;;
+  esac
+  export GTK_THEME=
+}
+
 ecce_new_session_id() {
   LC_ALL=C od -An -N8 -tx1 /dev/urandom | LC_ALL=C tr -d ' \n'
 }

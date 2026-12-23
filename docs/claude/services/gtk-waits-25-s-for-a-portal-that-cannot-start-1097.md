@@ -6,7 +6,7 @@ paths: ["tests/apps/xdisplay.py", "tests/dialogs/harness.py", "tests/apps/panelm
 issues: [1097]
 ---
 A user who logs in only over ssh still has a session bus
-(`/run/user/UID/bus`). GTK and wx ask its `org.freedesktop.portal.Desktop` for
+(`/run/user/UID/bus`). wxWidgets asks its `org.freedesktop.portal.Desktop` for
 settings; the bus starts `xdg-desktop-portal`, which needs a display, fails or
 hangs, and the caller blocks for D-Bus' 25 s. The window is up by then, but
 nothing in it runs.
@@ -22,4 +22,5 @@ nothing in it runs.
 - With shorter starts another weakness showed: `apps.run()` missed a window whose X
   id had belonged to the program before it ("no window" after 60 s). It now waits
   for the old program to be gone.
-- A user who starts ECCE with X forwarding over ssh can meet the same wait.
+- A user with X forwarding over ssh met the same wait until the wrappers set an
+  empty `GTK_THEME` there: `portal-wait-is-wxwidgets-gtk-theme-372.md`.
