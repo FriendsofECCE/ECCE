@@ -129,6 +129,23 @@ def readStandardBS(stream=None):
     return bs
 
 
+# Codes whose generator places a set on one atom. The dump names such a set
+# by element and position in the atom list, from 1 ("H2"); any other code
+# would take it for the whole element or reject the input.
+ATOM_SET_CODES = ('NWChem', 'gaus16', 'ORCA', 'ECCEQM')
+
+
+def refuse_atom_sets(bs, code):
+    if code in ATOM_SET_CODES:
+        return bs
+    for part in bs.values():
+        for center in part:
+            if re.match(r'^[A-Za-z]+\d+$', center):
+                raise ValueError('ECCE writes no input for this code with a basis set '
+                                 'for a single atom (%s). Give the element one set.' % center)
+    return bs
+
+
 def translator_main(writer, code, revision):
     """Getopt::Std's -h/-v interface, including ignored unknown options."""
     help_option = version = False
@@ -170,7 +187,7 @@ def translator_main(writer, code, revision):
         try:
             if hasattr(sys.stdout, 'reconfigure'):  # not a redirect_stdout buffer
                 sys.stdout.reconfigure(encoding="latin-1")
-            writer(readStandardBS())
+            writer(refuse_atom_sets(readStandardBS(), code))
         except ValueError as error:
             sys.stderr.write(str(error) + '\n')
             return 255
