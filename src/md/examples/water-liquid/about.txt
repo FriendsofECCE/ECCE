@@ -23,7 +23,7 @@ What to look at.
 - Speed Distribution: whole molecules, mean 591 +- 2 m/s (mean of 8 runs;
   Maxwell-Boltzmann: 592), faster than argon at the same temperature because a water
   molecule is lighter.
-- Temperature (Energy): 298.4 K in this run. One printed value is up to 20 K off, because
+- Temperature (Energy): 298.4 K in this run. One printed value is often 10 K off, because
   125 molecules are few: only the mean over many counts. Over every step of 16 runs it is
   297.7 K at 298 K set, which is within the scatter of such runs.
 
