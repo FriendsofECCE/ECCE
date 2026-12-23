@@ -3699,6 +3699,9 @@ set_tests_properties(xrd_fibre PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_powder
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/powder_test.py)
 set_tests_properties(xrd_powder PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+add_test(NAME xrd_shape
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/shape_test.py)
+set_tests_properties(xrd_shape PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_reflection
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/reflection_test.py)
 set_tests_properties(xrd_reflection PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
