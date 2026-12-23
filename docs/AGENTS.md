@@ -1660,7 +1660,7 @@ its setup to the rest, each with its source's final geometry, charge and
 multiplicity (the same code as `ecce-series`; test hooks `anothercode`,
 `anothercodefinish`). For a list of
 structures or xyz files: Tools > Batch Add from SMILES (`batch-from-smiles`). You:
-`ecce-series <template> <folder> <file.xyz>...` makes one Ready calculation
+`ecce-series [basis=Hg:def2-tzvpp,*:6-31++g**] <template> <folder> <file.xyz>...` makes one Ready calculation
 per structure with the template's setup; `ecce-batch-smiles` does the
 SMILES table; then `ecce-launch` the Ready calculations. A different run
 type needs a different template.
@@ -3044,7 +3044,7 @@ filled in or dropped (for example no stored queue).
 
 ### ecce-rerun
 
-    ecce-rerun [--last-geometry] [cores=N] [wall="D H:M"] [on=MACHINE] [launch] <calculation>...
+    ecce-rerun [--last-geometry] [cores=N] [wall="D H:M"] [basis=EL:SET,...] [on=MACHINE] [launch] <calculation>...
 
 Uses the Organizer's **New from This > Duplicate**: copies the full setup
 (structure, code, theory, basis, run type and launch settings) into the same
@@ -3067,6 +3067,13 @@ makes no copy and leaves a running job alone. `cores=N` and `wall=` (`D H:M`,
 `H:M` or minutes) are stored as the copy's launch settings, with or without
 `--last-geometry`; on a machine other than the stored one, `on=` still applies
 that machine's limits at launch.
+
+`basis=Hg:def2-tzvpp,*:6-31++g**` assigns orbital basis sets to the copy per
+element or atom, stored as the Calculation Editor's Basis Set Tool stores them
+(`*` = every element not named as an element; atoms by name, `H1`; sets as
+named in ECCE's library, any case). An unknown set, element or atom is refused
+before anything is copied, with one sentence and the nearest names. The same
+`basis=` is accepted by `ecce-series` (before the template).
 
 With `launch`, submits the new copy as `ecce-launch` does; `on=MACHINE`
 overrides its launch machine. Output: `name: rerun as new`, optionally
