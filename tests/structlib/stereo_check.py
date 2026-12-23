@@ -60,10 +60,14 @@ def molblock(atoms, bonds):
     return "\n".join(out + ["M  END", ""])
 
 
-def inchi(path):
-    r = subprocess.run(["obabel", "-imol", "-oinchi"], input=molblock(*read(path)),
+def inchi_of(atoms, bonds):
+    r = subprocess.run(["obabel", "-imol", "-oinchi"], input=molblock(atoms, bonds),
                        capture_output=True, text=True)
     return r.stdout.strip()
+
+
+def inchi(path):
+    return inchi_of(*read(path))
 
 
 def layers(text):
