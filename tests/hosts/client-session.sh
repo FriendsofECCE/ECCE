@@ -8,7 +8,7 @@ export DISPLAY=:90 HOST="$(hostname)"
 LOG="$HOME/ecce.log"
 case "${1:-}" in
   start)
-    setsid nohup Xvfb :90 -screen 0 1280x1024x24 >/dev/null 2>&1 </dev/null &
+    setsid nohup Xvfb :90 -noreset -screen 0 1280x1024x24 >/dev/null 2>&1 </dev/null &
     sleep 2
     : >"$LOG"
     setsid bash -c "ecce -remote >>'$LOG' 2>&1; echo exit=\$? >>'$LOG'" \
