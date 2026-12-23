@@ -2427,6 +2427,25 @@ CASES = [
         },
     ),
     dict(
+        #  Three singlets and three triplets of formaldehyde (TDA, #454).
+        name='ecceqm-h2co-tda',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2co_tda.qmout',
+        parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+                'EXCIENERGY': {'values': '4.02576 8.25661 9.16342 3.29089 '
+                               '5.86837 7.59527', 'units': 'eV'},
+                'EXCIOSC': {'values': '0.00000000 0.15270246 0.00231506 '
+                            '0.00000000 0.00000000 0.00000000'},
+                #  Lower case: the panel doubles the weights of "Singlet".
+                'EXCISYM': {'values': 'singlet singlet singlet triplet '
+                            'triplet triplet'},
+                'EXCITRANS': {'values_contain': '8>9:0.999009 8>10:0.997630'},
+            }),
+        },
+    ),
+    dict(
         #  B3LYP-D3(BJ)/def2-SVP Ar2 gradient (#453): the dispersion energy,
         #  already in TE, as EDISP.
         name='ecceqm-ar2-d3bj',

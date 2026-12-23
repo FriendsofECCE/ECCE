@@ -378,6 +378,17 @@ Skip=0
 End=^end raman
 [END]
 
+# Excited states (excited_states N): the state table and the transitions that
+# follow it, for the UV/Vis panel.
+[EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS]
+Script=ecceqm.excited
+Begin=^excited_states_method\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end excited_transitions
+[END]
+
 # Static polarisability ("polarizability" keyword, and Raman runs).
 [POLARIZ]
 Script=ecceqm.parse

@@ -1,0 +1,15 @@
+title formaldehyde TDA
+runtype energy
+charge 0
+multiplicity 1
+method b3lyp
+spherical true
+excited_states 3
+excited_spin both
+basis def2-SVP
+geometry
+ C 0.000000 0.000000 -0.529600
+ O 0.000000 0.000000 0.675400
+ H 0.000000 0.935900 -1.112300
+ H 0.000000 -0.935900 -1.112300
+end

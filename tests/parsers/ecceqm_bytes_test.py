@@ -30,7 +30,8 @@ def feeds():
                # BONDORDER is newer than the Perl the answers come from.
                and not c['fixture'].startswith('bondorders/')
                # Fixtures made after the Perl was retired have no Perl answer.
-               and c['fixture'] not in ('ecceqm/h2o_opt_scf.qmout', 'ecceqm/h2o_optfreq_early.qmout')]
+               and c['fixture'] not in ('ecceqm/h2o_opt_scf.qmout', 'ecceqm/h2o_optfreq_early.qmout',
+                                        'ecceqm/h2co_tda.qmout')]
     sources += [('example-' + name, 'ecceqm.desc', REPO / path, ARGS)
                 for name, path in (
                     ('energy', 'data/client/examples/organic/bonding-in-hydrocarbons/ecceqm-ethane/ethane.qmout'),

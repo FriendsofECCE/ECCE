@@ -2,7 +2,7 @@
 type: pitfall
 title: "ECCE-QM excited states: the exchange needs a density that is not symmetric, and weightPercent doubles weights by label"
 area: codereg
-paths: ["src/qm/excited.cpp", "src/qm/integrals.cpp", "src/tdat/chemistry/ExcitedStates.C", "tests/qm/excited/excited_test.py"]
+paths: ["src/qm/excited.cpp", "src/qm/integrals.cpp", "src/tdat/chemistry/ExcitedStates.C", "scripts/parsers/ecceqm.excited", "scripts/codereg/ecceqmtheory.py", "scripts/parsers/cpfrag.py", "tests/qm/excited/excited_test.py"]
 issues: [454]
 ---
 - The CPHF response code symmetrises the first-order density, which gives A + B.
@@ -13,3 +13,10 @@ issues: [454]
 - Coefficients are normalised to sum c^2 = 1. `ExcitedStates::weightPercent`
   doubles the weight when the label starts with "Singlet" or "Triplet".
 - ORCA freezes the core in CIS and TDA by default: compare with `NoFrozenCore`.
+- So `ecceqm.excited` writes the label in lower case. A calculation that did not
+  converge gets "singlet_(not_converged)", since the panel has no other place for it.
+- `ai.ecceqm` drops the keywords wherever the engine would stop, and writes a
+  singlet as closed shell when "Unrestricted" is left over from an open shell: the
+  dialog greys that choice but keeps its value.
+- The monitor keeps the last block of a run, so counterpoise fragments must not
+  calculate states (`cpfrag.py`).

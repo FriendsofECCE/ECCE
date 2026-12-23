@@ -110,6 +110,7 @@ except OSError as error:
     sys.stderr.buffer.write(b"Can't locate output file " + os.fsencode(path) + b' at ' + os.fsencode(sys.argv[0]) + b' line 24.\n')
     sys.exit(error.errno or 255)
 kv, atoms, blocks = {}, [], set()
+spins = []  # of the excited states
 in_atoms = False
 with source:
     for line in source:
@@ -129,6 +130,8 @@ with source:
         found = match(rb'^(\w+)\s+(.*?)\s*$', line)
         if found and found[1] == b'begin':
             blocks.add(b' '.join(found[2].split(b'#')[0].split()))
+        elif match(rb'^\d+ (singlet|triplet) -?\d', line):
+            spins.append(line.split()[1])
         elif found:
             kv[found[1]] = found[2]
 if not atoms:
@@ -170,6 +173,11 @@ for block, key in ((b'charges loewdin', b'ES.Theory.ECCEQM.Loewdin'), (b'charges
         settings.append((key, b'1'))
 if kv.get(b'virtual_orbitals') == b'ivo':
     settings.append((b'ES.Theory.ECCEQM.Virtuals', b'Improved (IVO)'))
+if spins:
+    kinds = [b'Singlets', b'Triplets', b'Singlets and triplets']
+    settings.append((b'ES.Theory.TDDFT.Use', b'1'))
+    settings.append((b'ES.Theory.TDDFT.NStates', b'%d' % max(spins.count(b'singlet'), spins.count(b'triplet'))))
+    settings.append((b'ES.Theory.TDDFT.Spin', kinds[2 if len(set(spins)) > 1 else spins[0] == b'triplet']))
 for word, (key, spell) in DECK.items():
     value = spell(deck[word]) if word in deck else None
     if value is not None:
@@ -186,6 +194,8 @@ with open(root + '.param', 'wb') as out:
         out.write(b'ES.Theory.ECCEQM.Unrestricted:\t1\n')
     for key, value in settings:
         out.write(key + b':\t' + value + b'\n')
+    if spins:
+        out.write(b'EditorFields:\tES.Theory.TDDFT.Use=toggle ES.Theory.TDDFT.NStates=integer ES.Theory.TDDFT.Spin=menu\n')
     out.write(b'SphericalBasis:\tTRUE\n')
 with open(root + '.frag', 'wb') as out:
     out.write(b'title:\t' + title + b'\ntype:\tmolecule\ncharge:\t' + charge + b'\n')
