@@ -90,20 +90,21 @@ int name=ES.Theory.NWPW.EwaldNcut default=1 hard="[0..)" enable_if="ES.Theory.NW
 int name=ES.Theory.NWPW.mapping label="Parallel Mapping" default=1 hard="[1..2]"
 combo name=ES.Theory.NWPW.Mulliken label="Mulliken:" choices="None|LCAO|Kawai" default=None
 
+# The always-true enable_if drops a greyed state stored by an older dialog.
 box label="Unit Cell" cols=3 when="category==NWPW"
 combo name=ES.Theory.NWPW.CellType label="Cell Type:" choices="None|SC|FCC|BCC|LatticeVectors" default=None export=1
 combo name=ES.Theory.NWPW.CellBoundary label="  Boundary Condition:" choices="periodic|aperiodic" default=periodic
 note label=" "
-float name=ES.Theory.NWPW.CellL label="L:" default=20.0 hard="[0..)" show_if="ES.Theory.NWPW.CellType in @CUBIC"
-float name=ES.Theory.NWPW.a1x label="a1:" default=20.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
-float name=ES.Theory.NWPW.a1y default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
-float name=ES.Theory.NWPW.a1z default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
-float name=ES.Theory.NWPW.a2x label="a2:" default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
-float name=ES.Theory.NWPW.a2y default=20.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
-float name=ES.Theory.NWPW.a2z default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
-float name=ES.Theory.NWPW.a3x label="a3:" default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
-float name=ES.Theory.NWPW.a3y default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
-float name=ES.Theory.NWPW.a3z default=20.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors"
+float name=ES.Theory.NWPW.CellL label="L:" default=20.0 hard="[0..)" show_if="ES.Theory.NWPW.CellType in @CUBIC" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a1x label="a1:" default=20.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a1y default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a1z default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a2x label="a2:" default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a2y default=20.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a2z default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a3x label="a3:" default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a3y default=0.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
+float name=ES.Theory.NWPW.a3z default=20.0 show_if="ES.Theory.NWPW.CellType==LatticeVectors" enable_if="category==NWPW" dep_before=ES.Theory.NWPW.Cutoff
 
 box label="Theory Options - DFT: Exchange-Correlation Functionals" cols=1 when="category==DFT"
 combo name=ES.Theory.DFT.XCFunctionals label="Combined XC:" choices="None|Adiabatic Conn. (hybrid)|B1LYP (hybrid)|B3LYP (hybrid)|B3P86 (hybrid)|B3PW91 (hybrid)|BB1K (hybrid)|Becke 1997 (hybrid)|Becke 1997-1 (hybrid)|Becke 1997-2 (hybrid)|Becke 1997-GGA1 (Gradient Corr.)|Becke 1998 (hybrid)|Becke Half and Half (hybrid)|BLYP (hybrid)|BOP (Gradient Corr.)|BP86 (GGA)|CAM-B3LYP (range)|CAM-s12g (range)|CAM-s12h (range)|Filatov-Thiel 1997 (Gradient Corr.)|Gaussian B3 (hybrid)|HCTH (Gradient Corr.)|HCTH 120 (Gradient Corr.)|HCTH 147 (Gradient Corr.)|HCTH 407 (Gradient Corr.)|HCTHP 14 (Gradient Corr.)|HSE03 (range)|LC-wPBE (range)|M05 (hybrid)|M05-2X (hybrid)|M06 (hybrid)|M06-2X (hybrid)|M06-HF (hybrid)|M06-L (hybrid)|M11 (range)|MN15 (hybrid)|Mod. Perdew-Wang 1K (hybrid)|mPW1LYP (hybrid)|mPW1PBE (hybrid)|mPW1PW91 (hybrid)|mPW3PBE (hybrid)|OPBE (GGA)|PBE (GGA)|PBE0 (hybrid)|PBEOP (Gradient Corr.)|r2SCAN (Meta-GGA)|s12g (GGA)|s12h (hybrid)|SCAN (Meta-GGA)|SSB-D (GGA)|TPSSh (hybrid)|VSXC (hybrid)|wB97X (range)|X3LYP (hybrid)|xTPSS03 (Meta-GGA)" default="PBE0 (hybrid)" default_if="rxn==0 && useB3LYP==true => B3LYP (hybrid)" export=1
