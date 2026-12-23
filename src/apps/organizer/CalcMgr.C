@@ -1752,7 +1752,7 @@ void CalcMgr::runTestCommand(const string& line)
       }
     } else if (command.compare(0, 8, "workflow") == 0) {
       // Workflows (WorkflowSteps.H); WF is the workflow's URL.
-      //   workflowstep WF TYPE NAME SOURCE|- [nogeom] [nocharge] [hess]
+      //   workflowstep WF TYPE NAME SOURCE|- [nogeom] [nocharge] [hess] [cluster=N,R]
       //     a code button without the dialog (type = e.g. orca_es)
       //     point=last|max|N: the scan point the link carries
       //     best=N: from a CREST ensemble, N steps (conformers by energy)
@@ -1803,6 +1803,9 @@ void CalcMgr::runTestCommand(const string& line)
           if (flag.compare(0, 9, "geomfrom=") == 0) geomFrom = flag.substr(9);
           if (flag.compare(0, 6, "point=") == 0) carry.point = flag.substr(6);
           if (flag == "patterns") carry.perPattern = true;
+          if (flag.compare(0, 8, "cluster=") == 0)
+            sscanf(flag.c_str() + 8, "%d,%lf", &carry.clusterCentre,
+                   &carry.clusterRadius);
           if (flag.compare(0, 5, "best=") == 0) carry.best = atoi(flag.c_str() + 5);
           if (flag.compare(0, 7, "charge=") == 0) setCharge = atoi(flag.c_str() + 7);
           if (flag.compare(0, 5, "mult=") == 0) setMult = atoi(flag.c_str() + 5);

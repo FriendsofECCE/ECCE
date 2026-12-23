@@ -1,0 +1,3 @@
+gmx-eq
+gmx-prod < gmx-eq
+xtb-cluster < gmx-prod

@@ -1,0 +1,20 @@
+; 10 ps more from the last frame of the equilibration: its velocities are in the .gro.
+integrator    = md
+dt            = 0.002
+nsteps        = 5000
+nstlog        = 500
+nstxout-compressed = 500
+cutoff-scheme = Verlet
+coulombtype   = PME
+rvdw          = 0.9
+rcoulomb      = 0.9
+tcoupl        = v-rescale
+tc-grps       = System
+tau-t         = 0.5
+ref-t         = 300
+pcoupl        = c-rescale
+tau-p         = 2.0
+ref-p         = 1.0
+compressibility = 4.5e-5
+continuation  = yes
+gen-vel       = no

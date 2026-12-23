@@ -21,6 +21,23 @@ from another code's structure, because that gives no topology; ECCE says so
 and makes nothing. To start from your own files, use File > New > GROMACS
 Calculation from Files and copy that run into the workflow.
 
+**Cluster for a quantum step.** A step that follows a GROMACS step can take
+a cluster instead of the whole box: the whole molecules that have an atom
+within a radius (in &Aring;) of one atom of the run, for example a solute or one
+water with its first shell. Molecules are never cut, and one that the box
+wraps is put together again. The step is made with the atom number and the
+radius; until the GROMACS step is Complete the step waits for its last frame.
+The box of the run is needed, so a run without one gives a message and no
+structure.
+
+**What travels between two GROMACS steps.** The next step starts from the
+last frame, a .gro file, and that file holds the velocities as well as the
+positions. A short re-equilibration is therefore not needed: the production
+goes on at the temperature the equilibration reached. What does not travel is
+the state of the thermostat and barostat (the .cpt file), so these start
+afresh with the first steps; with the usual coupling times that is a few
+picoseconds at most.
+
 ## Making a workflow
 
 1. Select a project in the tree.
