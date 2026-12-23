@@ -698,11 +698,18 @@ bool Builder::nmodeTestCommand(SceneScript& s, const vector<string>& w)
     while (std::getline(rows, row)) fprintf(stderr, "VIBBAND: %s\n", row.c_str());
     return true;
   }
-  //  "vibspectrum <csv> <calculation|-> <diff 0|1> <experimental file|-> <zoom lo,hi|->"
+  //  "vibspectrum <csv> <calculation[,calculation...]|-> <diff 0|1> <experimental file|-> <zoom lo,hi|->"
   //  (#707): the compared calculation, the difference curve, an
   //  experimental file and a zoom, then the CSV an export would write.
   if (c == "vibspectrum" && w.size() == 6) {
-    bool ok = w[2] == "-" || nm->compareWith(w[2]);
+    //  Up to five names, comma separated; all or none are compared.
+    vector<string> names;
+    if (w[2] != "-") {
+      std::istringstream list(w[2]);
+      string one;
+      while (std::getline(list, one, ',')) if (!one.empty()) names.push_back(one);
+    }
+    bool ok = w[2] == "-" || nm->compareWith(names);
     nm->setShowDifference(w[3] == "1");
     wxString err;
     if (w[4] != "-") ok = nm->importExperimental(w[4], "auto", &err) && ok;

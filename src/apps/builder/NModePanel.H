@@ -12,6 +12,7 @@
 
 #include <wx/frame.h>
 #include <wx/weakref.h>
+#include <wx/dialog.h>
 
 class wxCheckBox;
 class wxToggleButton;
@@ -199,6 +200,8 @@ class NModePanel : public NModesGUI,
       void dumpSpectrumIfRequested();
       void exportSpectrumDialog(const wxString& path = wxString());
       void compareDialog();
+      void syncCompareWindow();
+      wxWeakRef<wxDialog> p_compareWin;      // the open "Compare" list, if any
       void matchBandsDialog(IPropCalculation *other);
       /** Remove every other spectrum: the comparison, the difference and the experimental curve. */
       void removeOtherSpectra();
