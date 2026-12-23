@@ -33,4 +33,21 @@ class PBCSitesCmd : public PBCCmd
       virtual bool shouldAutoReplicateOnUndo() const { return false; }
 };
 
+// Selects atoms by index (SelectCmd takes numbers or residue names).
+class SelectSitesCmd : public Command
+{
+   public:
+      SelectSitesCmd(Receiver *receiver, const std::vector<int>& atoms)
+        : Command("Select sites", receiver), p_new(atoms) {}
+      bool execute() override;
+      void undo() override;
+      bool changesStructure() const override { return false; }
+
+   protected:
+      void init() override {}
+
+   private:
+      std::vector<int> p_new, p_atoms, p_bonds;
+};
+
 #endif

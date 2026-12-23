@@ -14,7 +14,6 @@
 #include "tdat/SiteOps.H"
 #include "tdat/TPerTab.H"
 #include "viz/PBCSitesCmd.H"
-#include "viz/SelectCmd.H"
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
 
@@ -260,11 +259,8 @@ bool SiteBox::apply()
     if (n > 1) out += "The closest two are " + fixed(least, 2) + " Å apart.\n";
 
     if (act == SELECT) {
-      auto *sel = new SelectCmd("Select", sg);
-      sel->getParameter("clear")->setBoolean(true);
-      vector<string> *list = sel->getParameter("atoms")->getStringList();
-      for (int i : chosen) list->push_back(std::to_string(i));
-      if (!p_execute(sel)) return refuse("These sites are selected already.");
+      if (!p_execute(new SelectSitesCmd(sg, chosen)))
+        return refuse("The sites could not be selected.");
       note(out);
       return true;
     }

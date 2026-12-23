@@ -72,6 +72,37 @@ result.
   structure, the element and number of ions for each gap, and the number of
   waters for each gap.
 
+## Sites: replace, remove, add, and voids
+
+Doped crystals and ion-exchanged zeolites are made by changing a few sites of
+a larger cell. Open **Tools > Periodic Builder**, replicate the cell if you
+need more sites, and press **Sites**.
+
+1. Choose the **Action**: replace by an element, remove, add a group (H, F,
+   OH, OH2, NH3, CH3), or select.
+2. **Sites** takes the site labels of the CIF file (Al1), elements (Al), or
+   several of them with a space between.
+3. **How many** takes a number, a percentage (25%) or all.
+4. **Distance to** is optional. With Ti, from 4 Å, only sites whose nearest Ti
+   is at least 4 Å away are used. Neighbours in the next cell count.
+5. With **Far apart** on, the chosen sites are as far from each other as
+   possible. Off, they are chosen at random. The same **Seed** gives the same
+   choice.
+6. Press **Apply**. The text below names the changed atoms and the smallest
+   distance between them. **Edit > Undo** takes the whole action back.
+
+**Find voids** lists the largest empty spheres of the cell: the radius up to
+the van der Waals surfaces of the atoms, the position as fractions of the
+cell, the distance to the nearest atom centre and the atoms it touches.
+**Fill voids** puts an atom in the largest ones, for example Na in a channel.
+Fill one kind of ion at a time and look at the distance between the closest
+two before you go on.
+
+The action changes the cell you see: after a 2 x 2 x 2 replication the large
+cell is the new cell. A label keeps its first four characters. A replaced atom
+gets a new label (Al1 becomes Ga1). The program does not balance the charge:
+if you replace Si by Al, add H or Na yourself. Relax the structure afterwards.
+
 ## Limits
 
 - The three ion rows cover up to three kinds of ion; a fourth kind has to be

@@ -133,3 +133,23 @@ bool PBCSitesCmd::execute()
    if (residues != frag->numResidues()) ed.publish(ecce::Event("ResidueChange"));
    return true;
 }
+
+bool SelectSitesCmd::execute()
+{
+   SGFragment *frag = dynamic_cast<SGContainer*>(getReceiver())->getFragment();
+   if (!frag) return false;
+   p_atoms = frag->m_atomHighLight;
+   p_bonds = frag->m_bondHighLight;
+   frag->m_atomHighLight = p_new;
+   frag->m_bondHighLight.clear();
+   ecce::EventDispatcher::getDispatcher().publish(ecce::Event("SelectionChanged"));
+   return true;
+}
+
+void SelectSitesCmd::undo()
+{
+   SGFragment *frag = dynamic_cast<SGContainer*>(getReceiver())->getFragment();
+   frag->m_atomHighLight = p_atoms;
+   frag->m_bondHighLight = p_bonds;
+   ecce::EventDispatcher::getDispatcher().publish(ecce::Event("SelectionChanged"));
+}

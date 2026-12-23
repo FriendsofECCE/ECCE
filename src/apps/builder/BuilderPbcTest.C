@@ -181,6 +181,17 @@ bool Builder::pbcTestCommand(SceneScript& s, const vector<string>& w,
     return true;
   }
 
+  //  "pbcsites <action> key=value ...": the Sites fold, as `pbc sites`.
+  if (c == "pbcsites" && w.size() >= 2) {
+    if (!pbc) return s.fail("pbcsites: no Periodic Builder panel");
+    std::vector<std::string> rest(w.begin(), w.end());
+    rest[0] = "sites";
+    const std::string why = pbc->scriptCommand(rest);
+    if (!why.empty()) return s.fail(why);
+    settle(200);
+    return true;
+  }
+
   //  "pbclayer <field> <value>": set a Layer Builder field (layers spacing
   //  shifta shiftb ion1..ion3 ion1n.. ion1q.. ion1min.. water watermin seed).
   if (c == "pbclayer" && w.size() == 3) {
