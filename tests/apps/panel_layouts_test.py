@@ -253,8 +253,11 @@ def checkDefaults(display):
                {"fresh": DEFAULT})
     settled("")
     checkTools(display, url, "protein",
-               ["importfile " + PROTEIN, "panestate protein " + TOOLS,
-                "toolmenu Residue_Table on", "panestate asked " + TOOLS],
+               #  Added to the water, which has no residues, the protein
+               #  would lose its own; and an unsaved edit asks at the close.
+               ["cmd clear", "importfile " + PROTEIN,
+                "panestate protein " + TOOLS, "toolmenu Residue_Table on",
+                "panestate asked " + TOOLS, "pbcpress discard"],
                {"protein": dict(DEFAULT, **{"Residue Table": "bar"}),
                 "asked": {"Residue Table": "open"}})
     settled("")
