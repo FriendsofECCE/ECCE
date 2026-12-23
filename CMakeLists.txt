@@ -3339,6 +3339,10 @@ add_test(NAME modecomp
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/modecomp/run_tests.py
           --cli $<TARGET_FILE:vibanalysis_cli>)
 set_tests_properties(modecomp PROPERTIES SKIP_RETURN_CODE 77)
+#  The potential energy distribution from the Hessian (#486).
+add_test(NAME modecomp_ped
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/modecomp/ped_test.py
+          --cli $<TARGET_FILE:vibanalysis_cli>)
 # The canvas painted onto a bitmap (tools/spectrum/render) from the numbers
 # the codes printed; needs wx, g++ and xvfb-run, SKIPs without them.
 find_program(PYTHON3_FOR_SPECTRUM NAMES python3)
