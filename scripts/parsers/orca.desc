@@ -368,6 +368,17 @@ Frequency=last
 End=The dipole moment derivative
 [END]
 
+# Static polarizability (#282), from "%elprop Polar 1" (Polarizability tick
+# or Raman activities). The raw tensor of the last such block; its row
+# order is the one of ecceqm.parse and gaussian-16.db.
+[POLARIZ]
+Script=orca.polar
+Begin=^The raw cartesian tensor
+Frequency=last
+Skip=0
+End=^diagonalized tensor
+[END]
+
 # Raman activities/depolarization ratios (issue #173), requested by
 # ai.orca's Raman Activities checkbox ("%elprop Polar 1"). RAMAN
 # SPECTRUM, like IR SPECTRUM, lists only the real vibrational modes --

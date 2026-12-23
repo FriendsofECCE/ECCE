@@ -400,7 +400,8 @@ class Orca(Generator):
         if v('ES.Theory.SCF.PointChargeFile'):
             result += b'%pointcharges "' + v('ES.Theory.SCF.PointChargeFile') + b'"\n'
         result += b'%elprop\n  Quadrupole true\n'
-        if v('ES.Runtype.Vibration.UseRaman') == b'1' and self.HasFrequencies(v('RunType')):
+        raman = v('ES.Runtype.Vibration.UseRaman') == b'1' and self.HasFrequencies(v('RunType'))
+        if raman or v('ES.Runtype.ORCA.UsePolarizability') == b'1':
             result += b'  Polar 1\n'
         result += b'end\n'
         if v('ES.Theory.SCF.UseSolvation') == b'1':
@@ -538,8 +539,9 @@ class Orca(Generator):
     # NEB-TS (#419): reactant is this calculation, the product (and an optional
     # TS guess) are .xyz files CalcEd wrote next to the generator files; they
     # are staged to the run directory as auxiliary input files.
+    # NEB and NEB-CI take the same end structures; only NEB-TS uses a TS guess.
     def IsNebTS(self, runtype=b''):
-        return runtype.startswith(b'Transition State (NEB-TS)')
+        return runtype.startswith(b'Transition State (NEB')
 
 
     def HasFrequencies(self, runtype=b''):
@@ -555,9 +557,9 @@ class Orca(Generator):
 
     def NebBlock(self, *args):
         if not os.access('neb_product.xyz', os.R_OK):
-            self.error(b'Transition State (NEB-TS) needs a product structure: pick the product calculation in the Runtype Details.', errno.ENOENT)
+            self.error(b'The NEB run types need a product structure: pick the product calculation in the Runtype Details.', errno.ENOENT)
         neb = b'%neb\n  NEB_End_XYZFile "neb_product.xyz"\n'
-        if os.access('neb_guess.xyz', os.R_OK):
+        if os.access('neb_guess.xyz', os.R_OK) and self.value('RunType').startswith(b'Transition State (NEB-TS)'):
             neb += b'  NEB_TS_XYZFile "neb_guess.xyz"\n'
         if self.PreoptEnds():
             neb += b'  Preopt_Ends TRUE\n'
@@ -574,9 +576,9 @@ class Orca(Generator):
         elif runtype in (b'Geometry', b'GeoVib'):
             result = (b'OptTS' if self.IsOptTS(runtype) else b'Opt') + (b' Freq' if runtype == b'GeoVib' else b'')
         else:
-            result = {b'Energy': b'', b'Gradient': b'EnGrad', b'Vibration': b'Freq', b'Magnetic': b'NMR', b'IRC': b'IRC', b'Transition State (NEB-TS)': b'NEB-TS', b'Transition State (NEB-TS) + Frequencies': b'NEB-TS Freq'}.get(runtype)
+            result = {b'Energy': b'', b'Gradient': b'EnGrad', b'Vibration': b'Freq', b'Magnetic': b'NMR', b'IRC': b'IRC', b'Transition State (NEB)': b'NEB', b'Transition State (NEB-CI)': b'NEB-CI', b'Transition State (NEB-TS)': b'NEB-TS', b'Transition State (NEB-TS) + Frequencies': b'NEB-TS Freq'}.get(runtype)
             if result is None:
-                self.error(b"unsupported runtype '" + runtype + b"' (reduced scope covers Energy/Gradient/Geometry/Vibration/GeoVib/Magnetic/IRC/NEB-TS only)")
+                self.error(b"unsupported runtype '" + runtype + b"' (reduced scope covers Energy/Gradient/Geometry/Vibration/GeoVib/Magnetic/IRC/NEB/NEB-CI/NEB-TS only)")
         if self.value('Theory') == b'CCSD' and numeric(self.Multiplicity()) > 1 and runtype in (b'Gradient', b'Geometry'):
             result += b' NumGrad'
         if self.HasFrequencies(runtype) and self.value('ES.Runtype.Vibration.Method') == b'Numerical':

@@ -56,3 +56,4 @@ parsers/std2ORCA
 parsers/wrORCAGBS.py
 pixmaps/calcorca.xpm
 verify/ORCA.words
+parsers/orca.polar

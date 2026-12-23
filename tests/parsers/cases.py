@@ -1206,6 +1206,11 @@ CASES = [
                                          'prints no Irrep column'},
         parse_args=('.', 'Vibration', 'SCF', 'RHF', '0'),
         expect={
+            # #282: static polarizability, XX XY XZ YY YZ ZZ in a.u.
+            'POLARIZ': dict(keys={'POLARIZ': {
+                'size': '6', 'rowlabels': 'XX XY XZ YY YZ ZZ',
+                'values': '2.981242637 -0.000000000 -0.000000000 '
+                          '6.794122713 0.000000000 4.973381822'}}),
             'VIBFREQ': dict(keys={'VIBFREQ': {
                 'size': '9',
                 'values': '0.00 0.00 0.00 0.00 0.00 0.00 1789.30 3978.84 '
