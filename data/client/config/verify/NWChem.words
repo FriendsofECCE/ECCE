@@ -4,6 +4,7 @@
 ##$tag##:
 ##annotation##
 ##cc.convergenceiterations##
+##dispersioncorrection##
 ##mp.usetightconvergence##
 ##nwpw.cutoff##
 ##nwpw.ewaldncut##

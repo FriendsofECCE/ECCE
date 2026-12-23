@@ -96,7 +96,8 @@ jobs:
 
   ubuntu:
     name: Ubuntu (apt)
-    runs-on: ubuntu-latest
+    # The package is named for 24.04; ubuntu-latest is 26.04 now.
+    runs-on: ubuntu-24.04
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
     timeout-minutes: 90

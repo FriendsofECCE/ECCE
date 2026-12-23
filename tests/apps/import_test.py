@@ -44,8 +44,7 @@ def check(display, name, expected):
     path = name if "/" in name else os.path.abspath(os.path.join(DATA, name))
     os.environ["ECCE_TEST_IMPORT"] = path
     authPath = fixture.authFile(
-        os.path.join(fixture.stateHome(), ".ECCE", "auth.pipe"),
-        user=fixture.realUser())
+        os.path.join(fixture.stateHome(), ".ECCE", "auth.pipe"))
     result = apps.run(display, "builder", args=("-pipe", authPath),
                       windowTimeout=60, settle=60)
     log = result.log or ""
