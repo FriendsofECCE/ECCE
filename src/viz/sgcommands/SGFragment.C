@@ -506,6 +506,15 @@ void SGFragment::getBoundBox
 
 
 
+// The cached bond list names atoms by index: left as it was, its indices run
+// past the atoms that remain.
+void SGFragment::resize(int size)
+{
+   const size_t before = numAtoms();
+   Fragment::resize(size);
+   if (numAtoms() != before) touchNumbers();
+}
+
 void SGFragment::addAtom(const string& tag, const double* newCoords)
 {
    //cout << "calling SGFragment addAtom1" << endl ;
