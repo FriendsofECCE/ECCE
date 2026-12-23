@@ -44,8 +44,8 @@ import symref as S
 GROUPS = ("C1 CS CI C2 C3 C4 C5 C6 C7 C8 D2 D3 D4 D5 D6 C2V C3V C4V C5V C6V "
           "C2H C3H C4H C5H C6H D2H D3H D4H D5H D6H D8H D2D D3D D4D D5D D6D "
           "S4 S6 S8 T TH TD O OH I IH").split()
-CUBIC = {"T": 12, "TH": 24, "TD": 24, "O": 24, "OH": 48}
-LEAST = dict(CUBIC, I=12, IH=24)   # order of the group to find, at least
+CUBIC = {"T": 12, "TH": 24, "TD": 24, "O": 24, "OH": 48, "I": 60, "IH": 120}
+LEAST = dict(CUBIC)   # order of the group to find, at least
 MASS = {1: 1.007825, 6: 12.0, 8: 15.99491, 26: 55.9349}
 TOL = 1e-6
 ALLOWED = 3.0   # mismatch in thresholds, allowedMismatch of autosym.cpp
