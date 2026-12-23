@@ -160,6 +160,8 @@ class MoPanel : public MoGUI,
       */
      string espBarState() const;
      string surfaceState() const;
+     /** Pick an entry of the Surfaces list by its key, as a click would. */
+     bool chooseField(const string& key);
 
      /** The isovalue (linear) the grid's outer faces were last checked at; 0 before a surface. */
      double facesCheckedIso() const { return p_facesCheckedIso; }

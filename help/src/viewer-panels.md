@@ -39,6 +39,19 @@ discarding it.
 - **NCI**: reduced density gradient at low density, coloured by
   sign(λ2)ρ: blue hydrogen bonds and other attraction, green weak contacts
   with little density overlap, red steric repulsion.
+- **Molecular surface** and **Solvent-accessible surface**: the shape of
+  the molecule as a neighbour sees it. They need no wavefunction, only the
+  atoms, so every calculation offers them, also one that has not run. The
+  molecular surface is the outline a ball of the probe radius cannot enter:
+  atoms touching a ball rolled over them. The solvent-accessible surface is
+  the path of the ball's centre, so it lies one probe radius further out.
+  **Probe radius** is the size of that ball; the default 1.4 Å is a water
+  molecule, and 0 Å gives the plain van der Waals surface. The text under
+  the controls gives the area (Å²) and volume (Å³) of the surface drawn.
+  The area is useful for solvation (what a solvent can reach), the volume
+  for packing (how much room a molecule takes). The surface can be coloured
+  by one colour, by element or by atomic charge, and is recomputed when the
+  atoms move.
 
 The selected view's description appears below the controls and in the
 drop-down's tooltip. The drop-down in **MOs** lists orbitals only.

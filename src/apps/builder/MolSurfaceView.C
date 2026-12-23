@@ -191,6 +191,49 @@ void MolSurfaceView::dropOrphan(Builder *builder)
     sg->getPropertySwitch(SWITCH)->removeAllChildren();
 }
 
+MolSurfaceView *MolSurfaceView::of(IPropCalculation *calculation)
+{
+  MolSurfaceView *found = 0;
+  for (MolSurfaceView *v : views)
+    if (v->p_host->getCalculation() == calculation && (!found || v->p_show->GetValue()))
+      found = v;
+  return found;
+}
+
+bool MolSurfaceView::setProbe(double angstrom)
+{
+  if (angstrom < p_probe->GetMin() || angstrom > p_probe->GetMax()) return false;
+  p_probe->SetValue(angstrom);
+  return true;
+}
+
+bool MolSurfaceView::setColour(const string& how, int n)
+{
+  int sel = -1;
+  if (how == "one") sel = 0;
+  else if (how == "element") sel = 1;
+  else if (how == "charge" && n >= 1 && n <= (int)p_chargeKeys.size()) sel = 1 + n;
+  if (sel < 0) return false;
+  p_colour->SetSelection(sel);
+  draw();
+  return true;
+}
+
+string MolSurfaceView::info() const
+{
+  const int by = p_colour->GetSelection();
+  const string colour = by == 0 ? "one" : by == 1 ? "element" : "charge" + std::to_string(by - 1);
+  char buf[320];
+  SGContainer *sg = scene();
+  const int drawn = sg ? sg->getPropertySwitch(SWITCH)->getNumChildren() : 0;
+  const bool have = p_mesh && !p_mesh->failed;
+  snprintf(buf, sizeof buf, "shown=%d kind=%s probe=%.2f colour=%s area=%.2f volume=%.2f atoms=%d busy=%d drawn=%d controls=%d",
+      p_show->GetValue() ? 1 : 0, p_kind.c_str(), p_probe->GetValue(), colour.c_str(),
+      have ? p_mesh->mesh.area : 0.0, have ? p_mesh->mesh.volume : 0.0,
+      have ? (int)p_mesh->atom.size() : 0, p_job ? 1 : 0, drawn, IsShown() ? 1 : 0);
+  return buf;
+}
+
 void MolSurfaceView::show(const string& kind)
 {
   p_kind = isKind(kind) ? kind : MOLECULAR;
