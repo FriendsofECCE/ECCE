@@ -82,7 +82,14 @@ input while nubs remain.
 ## Clean
 
 **Clean** tidies the starting geometry and keeps a π complex intact: it does
-not bend the ring towards the metal. The real geometry comes from an
+not bend the ring towards the metal. When bulky ligands such as PPh3 run into
+each other, Clean first turns them, and their rings, about their single bonds
+until they are apart, and only then relaxes the whole structure. For two to six
+ligands bonded through single atoms, the angles at a transition metal are kept
+near the regular shape closest to your drawing (a square stays square, a
+tetrahedron stays a tetrahedron). If
+the ligands cannot fit, as with six PPh3 on one iron atom, Clean gives the best
+structure it found and says in the log that the metal is overcrowded. The real geometry comes from an
 optimisation, for example with ECCE-QM or ORCA.
 
 ## Structure Library mode

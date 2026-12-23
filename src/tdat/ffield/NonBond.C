@@ -492,6 +492,7 @@ void NonBond::forces(const FFCoordinates* coords, FFCoordinates* result,
           r6 = r3*r3;
           r12 = r6*r6;
           scalar = 12.0*epsln*(r12-r6)*ri2;
+          if (r < p_core*sigma) scalar = coreForce(epsln, sigma)*rinv;
           scalar += energyHartreeToKcalMol*qtot*rinv*rinv*rinv;
           for (i=0; i<3; i++) force1[i] = dr[i]*scalar;
           for (i=0; i<3; i++) force2[i] = -force1[i];
@@ -534,6 +535,7 @@ void NonBond::forces(const FFCoordinates* coords, FFCoordinates* result,
           r6 = r3*r3;
           r12 = r6*r6;
           scalar = 12.0*epsln*(r12-r6)*ri2;
+          if (r < p_core*sigma) scalar = coreForce(epsln, sigma)*rinv;
           for (i=0; i<3; i++) force1[i] = dr[i]*scalar;
           for (i=0; i<3; i++) force2[i] = -force1[i];
           if (p_mask == (vector<bool>*)0) {
@@ -595,7 +597,8 @@ double NonBond::energy(const FFCoordinates* coords, double cutoff)
           r3 = r2*risig;
           r6 = r3*r3;
           r12 = r6*r6;
-          scalar += epsln*(r12-2.0*r6);
+          scalar += r < p_core*sigma ? coreEnergy(epsln, sigma, r)
+                                    : epsln*(r12-2.0*r6);
           scalar += energyHartreeToKcalMol*qtot*rinv;
         }
       }
@@ -627,10 +630,24 @@ double NonBond::energy(const FFCoordinates* coords, double cutoff)
           r3 = r2*risig;
           r6 = r3*r3;
           r12 = r6*r6;
-          scalar += epsln*(r12-2.0*r6);
+          scalar += r < p_core*sigma ? coreEnergy(epsln, sigma, r)
+                                    : epsln*(r12-2.0*r6);
         }
       }
     }
   }
   return scalar;
+}
+
+/// Inside p_core*sigma the repulsion goes on as a straight line.
+double NonBond::coreForce(double epsln, double sigma) const
+{
+  double x6 = pow(p_core, -6.0);
+  return 12.0*epsln*(x6*x6 - x6)/(p_core*sigma);
+}
+
+double NonBond::coreEnergy(double epsln, double sigma, double r) const
+{
+  double x6 = pow(p_core, -6.0);
+  return epsln*(x6*x6 - 2.0*x6) + coreForce(epsln, sigma)*(p_core*sigma - r);
 }

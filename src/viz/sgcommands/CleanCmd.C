@@ -177,6 +177,8 @@ bool CleanCmd::execute()
          sg->fixAllNubs();
 
          report += checkBondLengths(frag);
+         if (!report.empty() && report.back() != ' ') report += " ";
+         report += forceField.crowdedNote();
          //  Unresolved atoms are selected after the optimisation (the
          //  selection restricts it, so not before).
          frag->m_atomHighLight = unresolved;

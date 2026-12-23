@@ -50,7 +50,12 @@ public:
                     double cutoff);
         double energy(const FFCoordinates* coords, double cutoff);
 
+  /// Limits the repulsion of atoms closer than core * sigma, so that ligands
+  /// still inside each other are pushed, not shot, apart. 0: plain LJ.
+        void softCore(double core) { p_core = core; }
 private:
+        double coreForce(double epsln, double sigma) const;
+        double coreEnergy(double epsln, double sigma, double r) const;
 
   // State
         vector<TAtm*>*               p_atmptrs;
@@ -64,6 +69,7 @@ private:
         vector<vector<int>*>         p_thrdNgbrList;
         FFCoordinates*               p_oldCoords;
 	bool                         p_halfAtoms;
+        double                       p_core = 0;
 }; // NonBond
 
 #endif /* NONBOND_HH */

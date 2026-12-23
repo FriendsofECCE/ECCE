@@ -435,3 +435,12 @@ bool Angles::isValidIndex(const int idx) const
 {
   return idx >= 0 && idx < p_angleList.size();
 }
+
+void Angles::dropCentres(const std::set<int>& centres)
+{
+  vector<Angle*> keep;
+  for (Angle* a : p_angleList)
+    if (centres.count(a->atom2Index())) delete a;
+    else keep.push_back(a);
+  p_angleList.swap(keep);
+}
