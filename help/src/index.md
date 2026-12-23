@@ -118,23 +118,26 @@ describe what you did and what happened.
    and extra `.mdp` lines.
 16. [Bonds in the Builder](bonds-and-clean.md): bonds have no order; the atom's
    geometry decides, and what Clean assumes.
-17. [The Density Map](density-map.md): the electron density or one orbital as
+17. [Basis sets](basis-sets.md): one set for the whole molecule, per element or
+   for a single atom, when a mixed basis makes sense, and why energies of
+   different sets are not compared.
+18. [The Density Map](density-map.md): the electron density or one orbital as
    contours on a plane through the molecule; the plane, the offset, picking
    atoms, reading the map and exporting it.
-18. [ELF, LOL and NCI in the 3-D view](electron-density-views.md): where
+19. [ELF, LOL and NCI in the 3-D view](electron-density-views.md): where
    electrons are localised, and the weak interactions between molecules
    coloured by their strength; what the surfaces and colours mean and the
    isovalue and density cut-off boxes.
-19. [The MO diagram](mo-diagram.md): the orbitals of a calculation as levels
+20. [The MO diagram](mo-diagram.md): the orbitals of a calculation as levels
    joined to the orbitals of its parts; what the labels, the star, nb and the
    line weights mean.
-20. [Mode composition](mode-composition.md): what each normal mode is made of
+21. [Mode composition](mode-composition.md): what each normal mode is made of
    (stretches and bends), the amber highlight in the spectrum, and why it is
    not a full PED.
-21. [Localised orbitals](localised-orbitals.md): the occupied orbitals as bonds,
+22. [Localised orbitals](localised-orbitals.md): the occupied orbitals as bonds,
    lone pairs and core orbitals, and how to read their names.
 
-22. [Density profile](density-profile.md): the electron density and each
+23. [Density profile](density-profile.md): the electron density and each
    orbital's share of it along a line through two atoms, or averaged around one
    atom: shells, penetration, nodes and the build-up in a bond.
 
@@ -145,10 +148,10 @@ describe what you did and what happened.
 22c. [Isotope pattern](isotope-pattern.md): the mass spectrum of a formula, with adducts and charge
    through the Brillouin zone, the band gap in words, an energy window, CSV and PNG.
 
-23. [Dipole moment](dipole-moment.md): the arrow from the negative to the
+24. [Dipole moment](dipole-moment.md): the arrow from the negative to the
    positive pole, its label, and which atomic charges place the poles.
 
-24. [Speeds and diffusion](md-speeds-and-diffusion.md): the distribution of
+25. [Speeds and diffusion](md-speeds-and-diffusion.md): the distribution of
    atomic speeds of a dynamics run against Maxwell-Boltzmann, and the
    mean-square displacement with the diffusion coefficient.
 
@@ -167,17 +170,17 @@ describe what you did and what happened.
    windows cut from its trajectory, and the PMF from `gmx wham`, with the
    histograms and an overlap check.
 
-25. [Energy Calculator](energy-calculator.md): the difference between the final
+26. [Energy Calculator](energy-calculator.md): the difference between the final
    energies of two calculations in Hartree, kJ/mol, kcal/mol and eV, and the
    notes on differing code, method or basis set.
 
-26. [Reconnect Selected](reconnect-selected.md): reconnecting several jobs
+27. [Reconnect Selected](reconnect-selected.md): reconnecting several jobs
    to their calculations after a restart or a lost connection, in one step.
 
-27. [Launch Selected](launch-selected.md): submitting several calculations
+28. [Launch Selected](launch-selected.md): submitting several calculations
    in one step, with their stored settings or on another machine.
 
-28. [Run states](run-states.md): what Created, Running, Completed,
+29. [Run states](run-states.md): what Created, Running, Completed,
    Incomplete, Killed, Monitor Error, System Error and the other states
    mean, and where the reason for an ended job is shown.
 
@@ -188,43 +191,43 @@ describe what you did and what happened.
    File, Edit, Options, Go, Bookmarks, Run Mgmt, Tools and Help menus, the
    toolbar, and the Preferences window tab by tab.
 
-29. [Re-Parse Outputs](reparse-outputs.md): running the parsers again over the
+30. [Re-Parse Outputs](reparse-outputs.md): running the parsers again over the
    outputs stored with a calculation, without logging in to the machine.
 
-30. [Allocations](allocations.md): the usage of each cluster account, from
+31. [Allocations](allocations.md): the usage of each cluster account, from
    Tools > Allocations.
 
-31. [Workflows](workflows.md): calculations that start from the geometry of
+32. [Workflows](workflows.md): calculations that start from the geometry of
    an earlier one (or from a point of a scan, or several for a TS search),
    drawn as a tree, with Launch Ready Steps.
 
-32. [Renaming and moving calculations](rename-and-move.md): Rename, Cut and
+33. [Renaming and moving calculations](rename-and-move.md): Rename, Cut and
    Paste, dragging, and why a calculation with a running job stays where it is.
 
-33. [Scripting and AI assistants](scripting-and-ai.md): the command-line
+34. [Scripting and AI assistants](scripting-and-ai.md): the command-line
    tools, and the AGENTS.md file that tells a script or an assistant how ECCE
    stores its data and how to work with it.
 
-34. [Recipes](recipes.md): workflow templates for a kind of study (TS search with
+35. [Recipes](recipes.md): workflow templates for a kind of study (TS search with
    IRC, conformers), the set-up panel with its preview, the key-data box,
    Save Workflow as Recipe, and recipes for a site.
 
-35. [Writing a recipe](writing-a-recipe.md): the file format, every field, the
+36. [Writing a recipe](writing-a-recipe.md): the file format, every field, the
    folders recipes are read from, and a complete example.
 
-36. [New Series](new-series.md): one calculation's setup applied to a list of
+37. [New Series](new-series.md): one calculation's setup applied to a list of
    structures (xyz files or calculations): Tools > New Calculations in Another Code in
    the Organizer, or `ecce-series`.
 
-37. [QSAR: batch from SMILES](batch-from-smiles.md): a table of names, SMILES
+38. [QSAR: batch from SMILES](batch-from-smiles.md): a table of names, SMILES
    and measured values as one calculation per molecule, all with one setup,
    launched together (Tools > Batch Add from SMILES, `ecce-batch-smiles`).
 
-38. [QSAR](qsar.md): one window per folder with the descriptor table, PCA
+39. [QSAR](qsar.md): one window per folder with the descriptor table, PCA
    and PLS tabs: scores, loadings, cross-validated Q2, T2 and DModX (Tools >
    QSAR, `ecce-qsar`).
 
-39. [Diffraction](fibre-diffraction.md): calculated X-ray fibre, powder,
+40. [Diffraction](fibre-diffraction.md): calculated X-ray fibre, powder,
    single-crystal and detector-frame patterns of a structure or a selection,
    with a measured pattern or image behind them (Tools > Diffraction,
    `ecce-xrd`).
