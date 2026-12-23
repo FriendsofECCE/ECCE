@@ -64,13 +64,14 @@ namespace WorkflowSteps {
   /// dynamics run in a box and the new step is not one.
   bool offersCluster(Resource *source, ResourceType *toType);
 
-  /// Atoms in the last frame of a source that has run; -1 when it has not.
-  int lastFrameAtoms(Resource *source);
+  /// The last frame of a source that has run, the caller's to delete; 0 when
+  /// it has not.  Reads the run's files, on a server over the network.
+  Fragment *lastFrame(Resource *source);
 
   /// The cluster round atom `centre` (from 1) within `radius` (Angstrom) of
-  /// the source's last frame: its atoms and whole molecules.  False with `why`
-  /// set when the source has not run or no cluster can be cut.
-  bool clusterSize(Resource *source, int centre, double radius, int& atoms,
+  /// a frame: its atoms and whole molecules.  False with `why` set when no
+  /// cluster can be cut.
+  bool clusterSize(const Fragment& frame, int centre, double radius, int& atoms,
                    int& molecules, std::string& why);
 
   /// "cluster round atom 1, 4 Å" for a step that takes a cluster, else "".

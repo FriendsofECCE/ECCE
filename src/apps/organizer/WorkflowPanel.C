@@ -18,6 +18,7 @@
 #include <map>
 #include <sstream>
 
+#include "tdat/Fragment.H"
 #include "util/Filesystem.H"
 #include "util/ResourceUtils.H"
 #include "util/Preferences.H"
@@ -1693,14 +1694,18 @@ void WorkflowStepDialog::updateCluster()
   p_centre->Enable(cut);
   p_radius->Enable(cut);
   string text;
-  const int whole = WorkflowSteps::lastFrameAtoms(p_source);
+  if (!p_frameRead) {
+    p_frame.reset(WorkflowSteps::lastFrame(p_source));
+    p_frameRead = true;
+  }
+  const int whole = p_frame ? (int)p_frame->numAtoms() : -1;
   if (whole < 0) {
     text = "The source has not run yet: the number of atoms follows when it "
            "has.";
   } else if (cut) {
     int atoms = 0, molecules = 0;
     string why;
-    if (WorkflowSteps::clusterSize(p_source, p_centre->GetValue(),
+    if (WorkflowSteps::clusterSize(*p_frame, p_centre->GetValue(),
                                    p_radius->GetValue(), atoms, molecules, why)) {
       text = std::to_string(atoms) + " atoms, " + std::to_string(molecules) +
              (molecules == 1 ? " molecule" : " molecules");
