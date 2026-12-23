@@ -20,7 +20,7 @@ int main() {
   for (ecce_symmetry::Atom& atom : atoms)
     if (!(std::cin >> atom.tag >> atom.charge >> atom.xyz[0] >> atom.xyz[1] >> atom.xyz[2])) return 1;
   std::vector<ecce_symmetry::Matrix> operations;
-  if (!ecce_symmetry::molecularGroupOperations(group, operations)) return 3;
+  if (!ecce_symmetry::anyGroupOperations(group, operations)) return 3;
   std::vector<int> order;
   const auto fragment = ecce_symmetry::findIrreducible(atoms, operations, tolerance, &order);
   std::cout << std::setw(8) << fragment.size() << '\n';

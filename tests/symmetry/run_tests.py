@@ -400,7 +400,8 @@ def checkUseSymmetryRule(verbose):
 
     Runs the real generators over a water .param as CalcEd writes it.
     Ticked: no NoSymm/noautosym, and Gaussian names the group (PG=..,Loose)
-    only when it is not C1.  Unticked: NoSymm (Gaussian), noautosym
+    only when it is not C1.  NWChem stops at a group it has no tables for
+    (D7h, D8d), so those get noautosym.  Unticked: NoSymm (Gaussian), noautosym
     (NWChem), no UseSym (ORCA).  The editor must always write the key; what
     the generators do without it is not this rule.
     """
@@ -418,16 +419,23 @@ def checkUseSymmetryRule(verbose):
                 return lambda t: "NoSymm" in t and "PG=" not in t
             if group == "C1":
                 return lambda t: "NoSymm" not in t and "PG=" not in t
-            return lambda t: "NoSymm" not in t and "PG=C2V,Loose" in t
+            if " " in group:
+                return lambda t: "NoSymm" not in t and "PG=" not in t
+            return lambda t: "NoSymm" not in t and "PG=%s,Loose" % group.upper() in t
         if gen == "ai.nwchem":
-            want = " noautosym " if use == "0" else " autosym "
+            untabulated = group in ("D7H", "D8D", "C7V", "D H")
+            want = " noautosym " if use == "0" or untabulated else " autosym "
             return lambda t: re.search(r"^geometry.*%s" % want, t, re.M)
         return lambda t: ("UseSym" in t) == (use == "1")
 
     failures = 0
     for gen, (tpl, basis) in sorted(gens.items()):
         for use, group in (("1", "C1"), ("1", "C2v"), ("0", "C1"),
-                           ("0", "C2v")):
+                           ("0", "C2v"), ("1", "D7H"), ("1", "D8D"),
+                           ("1", "C7V"), ("1", "D8H"), ("1", "IH"),
+                           ("1", "I"), ("1", "D H")):
+            if gen == "ai.gauss09" and " " in group:
+                continue
             work = tempfile.mkdtemp(prefix="usesym-")
             try:
                 with open(os.path.join(work, "w.param"), "w") as f:

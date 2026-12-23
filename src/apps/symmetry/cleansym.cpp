@@ -22,10 +22,8 @@ int main() {
   for (auto& atom : atoms)
     if (!(std::cin >> atom[0] >> atom[1] >> atom[2])) return 1;
 
-  const auto& names = ecce_symmetry::molecularGroups();
   std::vector<ecce_symmetry::Matrix> operations;
-  if (std::find(names.begin(), names.end(), group) == names.end() ||
-      !ecce_symmetry::molecularGroupOperations(group, operations))
+  if (!ecce_symmetry::anyGroupOperations(group, operations))
     return ecce_symmetry::errorExit("cleansym: unsupported point group " + group, 3);
   const auto cleaned = ecce_symmetry::projectToSymmetry(atoms, operations);
 

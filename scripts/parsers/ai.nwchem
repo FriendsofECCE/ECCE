@@ -283,7 +283,14 @@ class NWChem(Generator):
         if self.geo_constraints and not self.geo_zcoords:
             task += b' noautoz'
         # TCE aborts for non-Abelian point groups, including linear molecules.
-        if truth(self.value('ES.Theory.UseSymmetry')) and not self.UsesTCE():
+        # autosym aborts for a group outside NWChem's tables: an axis C7 or
+        # higher, but for C7, C8 and D8h. No digit is an axis above C9.
+        symmetry = truth(self.value('ES.Theory.UseSymmetry')) and not self.UsesTCE()
+        group = self.value('Symmetry').strip().upper()
+        if symmetry and re.match(rb'^([CDS]( .*)?|C[78][VH]|C9.*|D[79].*|D8D?)$', group):
+            symmetry = False
+            sys.stdout.buffer.write(b'NWChem has no tables for the point group of this molecule' + (b' (' + group + b')' if b' ' not in group and len(group) > 1 else b'') + b', so the calculation runs without symmetry.\n')
+        if symmetry:
             task += b' autosym'
             if b'ES.Theory.SymmetryTol' in self.d:
                 task += b' ' + self.value('ES.Theory.SymmetryTol')

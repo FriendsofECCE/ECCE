@@ -5,7 +5,7 @@
 
 The Fortran finds some orientations of these as C1. autosym_cpp must give the
 true group in every one, in a frame where its operations hold, with the shape
-unchanged. An icosahedral molecule is TH, as in the Fortran. Molecules with three
+unchanged. An icosahedral molecule is IH (point_groups_test.py). Molecules with three
 equal moments of inertia but no cubic group must stay C1.
 """
 import argparse
@@ -71,7 +71,7 @@ def main():
     ap.add_argument("--impl", required=True)
     ap.add_argument("--turns", type=int, default=40, help="orientations per molecule")
     a = ap.parse_args()
-    table = {g: C.operations(a.impl, "symops_cpp", g) for g in ("T", "TH", "TD", "O", "OH", "C1")}
+    table = {g: C.operations(a.impl, "symops_cpp", g) for g in ("T", "TH", "TD", "O", "OH", "IH", "C1")}
 
     cases = []
     for name, group, kinds in MOLECULES:
@@ -82,7 +82,7 @@ def main():
                 if all(math.dist(image, b[2]) > 1e-3 for b in atoms):
                     atoms.append([tag, CHARGE[tag], image])
         cases.append((name, group, atoms))
-    cases += [("C60", "TH", c60()), ("twisted cubane", "C1", twisted_cubane()),
+    cases += [("C60", "IH", c60()), ("twisted cubane", "C1", twisted_cubane()),
               ("pentagonal bipyramid", "C1", bipyramid())]
 
     rng, failed = random.Random(1475), 0

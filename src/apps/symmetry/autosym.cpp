@@ -564,13 +564,13 @@ std::string placeInTableFrame(const Elements& e, Points& atoms) {
   const std::string two = group.substr(0, 2);
   if (group == "C3V" || group == "C6V" || two == "D3" || two == "D6")
     rotateAboutZ(e.c2x || (!e.c2y && e.mirrorZX) ? pi / 4.0 : -pi / 4.0, atoms);
-  else if (group == "C5V" && e.mirrorYZ)
+  else if ((group == "C5V" || group == "C7V" || group == "C9V") && e.mirrorYZ)
     rotateAboutZ(pi / 2.0, atoms);
   else if (group == "D4D")
     rotateAboutZ(pi / 8.0, atoms);
-  else if ((group == "D5H" || group == "D5") && e.c2x)
+  else if ((two == "D5" || two == "D7" || two == "D9") && group.back() != 'D' && e.c2x)
     rotateAboutZ(pi / 2.0, atoms);
-  else if (group == "D5D" && e.c2y)
+  else if ((group == "D5D" || group == "D7D" || group == "D9D") && e.c2y)
     rotateAboutZ(-pi / 2.0, atoms);
   return group;
 }
@@ -626,8 +626,10 @@ std::string findGroup(const std::vector<int>& z, Points& atoms,
 // and five times the threshold; wrong axes give ten to a hundred times.
 constexpr double allowedMismatch = 3.0;
 
-// The highest first. An icosahedral molecule gets TH or T, as findGroup says.
+// The highest first. findGroup gives an icosahedral molecule TH or T; the
+// icosahedral groups are searched for in checkedGroup.
 const std::vector<std::string> cubicGroups{"OH", "O", "TD", "TH", "T"};
+const std::vector<std::string> icosahedralGroups{"IH", "I"};
 
 // Whether the operation takes every atom to a like atom, its partner.
 bool maps(const Matrix& operation, const std::vector<int>& z,
@@ -652,12 +654,11 @@ bool maps(const Matrix& operation, const std::vector<int>& z,
   return true;
 }
 
-// Names outside the 46 tabulated groups (C8V, D1D) cannot be checked and pass;
-// cleansym and genmol refuse them.
+// Names without operations (D1D, an axis above C9) cannot be checked and pass.
 bool groupHolds(const std::string& group, const std::vector<int>& z,
                 const Points& atoms, double limit) {
   std::vector<Matrix> operations;
-  if (!ecce_symmetry::molecularGroupOperations(group, operations)) return true;
+  if (!ecce_symmetry::anyGroupOperations(group, operations)) return true;
   return std::all_of(
       operations.begin(), operations.end(),
       [&](const Matrix& m) { return maps(m, z, atoms, limit); });
@@ -704,8 +705,13 @@ std::vector<Vec> twofoldAxes(const std::vector<int>& z, const Points& centred,
 // The highest cubic group that holds on two perpendicular twofold axes, with
 // the atoms in its frame. If none does, "" and the atoms on two such axes, or
 // only centred if there are none.
+//
+// For the icosahedral groups the table has a fivefold axis on z, so frames from
+// two perpendicular twofold axes are turned to it, in both hands.
 std::string searchCubic(const std::vector<int>& z, const Points& given,
-                        Points& atoms, double limit) {
+                        Points& atoms, double limit,
+                        const std::vector<std::string>& names = cubicGroups,
+                        bool alsoTurned = false) {
   Points centred;
   inertia(z, given, centred);
   const std::vector<Vec> twofold = twofoldAxes(z, centred, limit);
@@ -724,8 +730,25 @@ std::string searchCubic(const std::vector<int>& z, const Points& given,
         axes[k] = {{a[k], b[k], a[l] * b[m] - a[m] * b[l]}};
       }
       frames.push_back(inAxes(centred, axes));
+      if (alsoTurned) {
+        // From axes that all are twofold to the table's frame: z on a fivefold
+        // axis, (0, 1, phi) or, in the other hand, after the turn (1, 0, phi),
+        // and y on a twofold axis across it.
+        const double phi = 0.5 * (1.0 + std::sqrt(5.0)), n = std::hypot(1.0, phi);
+        for (const bool swap : {false, true}) {
+          Points frame = frames.back();
+          if (swap) rotateAboutZ(0.5 * pi, frame);
+          for (Vec& atom : frame) {
+            const Vec old = atom;
+            atom = {{(-phi * old[1] + old[2]) / n, old[0], (old[1] + phi * old[2]) / n}};
+          }
+          frames.push_back(frame);
+          rotateAboutZ(pi / 5.0, frame);
+          frames.push_back(frame);
+        }
+      }
     }
-  for (const std::string& name : cubicGroups)
+  for (const std::string& name : names)
     for (const Points& frame : frames)
       if (groupHolds(name, z, frame, limit)) {
         atoms = frame;
@@ -740,7 +763,7 @@ std::string searchCubic(const std::vector<int>& z, const Points& given,
 std::size_t groupSize(const std::string& group) {
   std::vector<Matrix> operations;
   if (group == "D1D") return 1;
-  if (ecce_symmetry::molecularGroupOperations(group, operations))
+  if (ecce_symmetry::anyGroupOperations(group, operations))
     return operations.size() + 1;
   int order = group.size() > 1 ? group[1] - '0' : 0;
   // No digit is an order above 9; the largest that matters is S12, in D6D.
@@ -779,7 +802,7 @@ std::array<int, 3> testedOrders(const Points& atoms, const std::vector<int>& z,
 bool permutes(const std::string& group, const std::vector<int>& z,
               const Points& atoms, double limit) {
   std::vector<Matrix> operations;
-  ecce_symmetry::molecularGroupOperations(group, operations);
+  ecce_symmetry::anyGroupOperations(group, operations);
   for (const Matrix& operation : operations) {
     std::vector<std::size_t> partners;
     if (!maps(operation, z, atoms, limit, &partners)) return false;
@@ -893,9 +916,9 @@ std::string searchLarger(const std::vector<int>& z, const Points& given,
 
   std::string best;
   for (const Points& frame : frames)
-    // D6D has an axis S12, the highest in the tables. A lower group may be the
-    // largest that has a table.
-    for (int highest = 12; highest > 1; --highest) {
+    // D9D has an axis S18, the highest that is named. A lower group may be the
+    // largest that has operations.
+    for (int highest = 18; highest > 1; --highest) {
       std::array<bool, 3> proper{};
       const std::array<int, 3> order =
           testedOrders(frame, z, highest, threshold, proper);
@@ -904,12 +927,12 @@ std::string searchLarger(const std::vector<int>& z, const Points& given,
       const Elements e =
           placeOnElements(z, frame, order, proper, threshold, placed);
       const std::string group = placeInTableFrame(e, placed);
-      const auto& known = ecce_symmetry::molecularGroups();
       // Without an axis above C2, findGroup has the principal axes, in order of
       // the moments; the last frame then goes before an equal group.
       const bool preferred = !best.empty() && &frame == &frames.back() &&
                              e.order <= 2 && groupSize(group) == size;
-      if (std::find(known.begin(), known.end(), group) == known.end() ||
+      std::vector<Matrix> operations;
+      if (!ecce_symmetry::anyGroupOperations(group, operations) ||
           (groupSize(group) <= size && !preferred) ||
           !permutes(group, z, placed, limit))
         continue;
@@ -957,7 +980,7 @@ std::string heldGroup(const std::vector<int>& z, Points& atoms,
   std::size_t most = 0;
   for (const std::string& name : ecce_symmetry::molecularGroups()) {
     std::vector<Matrix> operations;
-    if (!ecce_symmetry::molecularGroupOperations(name, operations) ||
+    if (!ecce_symmetry::anyGroupOperations(name, operations) ||
         operations.size() <= most)
       continue;
     for (const Points& frame : frames)
@@ -971,11 +994,32 @@ std::string heldGroup(const std::vector<int>& z, Points& atoms,
   return best;
 }
 
+// Three equal moments of inertia, as findGroup takes them.
+bool sphericalTop(const std::vector<int>& z, const Points& atoms) {
+  Points centred;
+  Matrix axes{};
+  Vec moments{};
+  principalAxes(inertia(z, atoms, centred), axes, moments);
+  const double mean = (moments[0] + moments[1] + moments[2]) / 3.0;
+  return mean > 0.0 && std::fabs(moments[1] - moments[0]) < 1.0e-4 * mean &&
+         std::fabs(moments[1] - moments[2]) < 1.0e-4 * mean;
+}
+
 // heldGroup's answer, frame included, unless a larger group holds.
 std::string checkedGroup(const std::vector<int>& z, Points& atoms,
                          double threshold) {
   const Points given = atoms;
   const std::string group = heldGroup(z, atoms, threshold);
+  if ((group == "TH" || group == "T" || group == "C1") && sphericalTop(z, given)) {
+    Points framed;
+    const std::string icosahedral =
+        searchCubic(z, given, framed, allowedMismatch * threshold,
+                    icosahedralGroups, true);
+    if (!icosahedral.empty()) {
+      atoms = framed;
+      return icosahedral;
+    }
+  }
   const std::string larger =
       searchLarger(z, given, groupSize(group), atoms, threshold);
   return larger.empty() ? group : larger;

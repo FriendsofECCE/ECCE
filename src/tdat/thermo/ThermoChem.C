@@ -270,6 +270,8 @@ int symmetryNumberForPointGroup(const std::string& pointGroup)
   if (g == "D7" || g == "D7H" || g == "D7D") return 14;
   if (g == "D8" || g == "D8H" || g == "D8D") return 16;
   if (g == "T" || g == "TD" || g == "TH") return 12;
+  if (g == "C9" || g == "C9V" || g == "C9H") return 9;
+  if (g == "D9" || g == "D9H" || g == "D9D") return 18;
   if (g == "O" || g == "OH") return 24;
   if (g == "I" || g == "IH") return 60;
   if (g == "DINFH") return 2;

@@ -33,7 +33,7 @@ int main() {
     std::getline(std::cin, rest);
   }
   std::vector<ecce_symmetry::Matrix> operations;
-  if (!ecce_symmetry::molecularGroupOperations(group, operations)) return 3;
+  if (!ecce_symmetry::anyGroupOperations(group, operations)) return 3;
   const ecce_symmetry::Point cell{{0.0, 0.0, 0.0}};
   std::vector<int> order;
   auto expanded = ecce_symmetry::applyOperations(input, operations, 0, tolerance, cell, &order);
