@@ -394,7 +394,11 @@ greyed out.
   functions added. A change is saved to the calculation at once and shows in
   the input file. **Show exponents and coefficients** lists the exponents
   and coefficients of the current assignment as the chosen code's input
-  gives them; it follows the assignment while it is open. The old Basis Set
+  gives them; it follows the assignment while it is open. **About this set** (folded) gives
+  the library's description and literature reference of the picked set.
+  **Remove ECP**, **Remove fitting sets** and **Remove augmenting sets** take
+  what was added off the checked elements or the named atoms, and **Clear all**
+  removes the whole basis; each is saved at once, like an assignment. The old Basis Set
   Tool window can still be brought back by ticking **Separate Basis Set
   Tool window** in **Edit > Preferences > Advanced** (kept for one release),
   which also adds a **Full Basis Set Tool...** button here. Codes whose details exist only in the older form (NWChem,

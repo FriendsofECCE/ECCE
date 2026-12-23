@@ -30,6 +30,7 @@ class wxButton;
 class wxCheckListBox;
 class wxChoice;
 class wxSpinCtrl;
+class wxCollapsiblePane;
 class WxContractionEditor;
 class WxBasisSetCoefficients;
 
@@ -75,6 +76,13 @@ public:
   // The Edit contractions and exponents windows.
   void editContractions();
   void showCoefficients();
+  // Take the ECP, fitting or augmenting sets (kind ECP, FIT, AUGMENT) off
+  // the chosen targets (elements or atom names; none: the checked ones or
+  // the named atoms, else all); false with the reason said in the panel.
+  bool removeKind(Kind kind, const std::vector<std::string>& targets);
+  bool clearAll();
+  // Description and literature reference of the picked set, "" if none.
+  std::string aboutText() const;
   // The editor's basis changed: redraw the assignment.
   void refresh();
   std::string describe() const;
@@ -93,6 +101,8 @@ private:
   wxCheckListBox *p_elements;
   wxStaticText *p_offer, *p_fitNote;
   wxTextCtrl *p_atoms;
+  wxCollapsiblePane *p_aboutPane;
+  wxStaticText *p_about;
   wxChoice *p_appendKind;
   wxSpinCtrl *p_appendShell, *p_appendCount;
   WxContractionEditor *p_cntrcEdit = nullptr;
@@ -105,6 +115,7 @@ private:
 
   void fill();
   void chosen();
+  void showAbout();
   void fillElements();
   std::vector<std::string> checked() const;
   // The atom field's names if any, else the checked elements.

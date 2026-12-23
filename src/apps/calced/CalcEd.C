@@ -1456,6 +1456,26 @@ wxString CalcEd::setupCommand(const wxString& arg)
       string out;
       p_setupArea->basisContraction(el, row, action, out);
       return wxString::FromUTF8(out.c_str());
+    } else if (rest == "clear") {
+      if (!p_setupArea->basisClear()) return "nothing to clear";
+    } else if (rest.StartsWith("remove")) {
+      // basis remove ecp|fit|aug [T,T]; T is an element or an atom name
+      wxStringTokenizer tok(rest.AfterFirst(' '), " ");
+      wxString k = tok.HasMoreTokens() ? tok.GetNextToken() : wxString();
+      int kind = k == "ecp" ? 1 : k == "fit" ? 2 : k == "aug" ? 3 : 0;
+      if (!kind) return "usage: basis remove ecp|fit|aug [T,T]";
+      vector<string> list;
+      wxStringTokenizer names(tok.HasMoreTokens() ? tok.GetNextToken()
+                                                  : wxString(), ",");
+      while (names.HasMoreTokens())
+        list.push_back(string(names.GetNextToken().utf8_str()));
+      if (!p_setupArea->basisRemove(kind, list)) return "nothing to remove";
+    } else if (rest == "about") {
+      // One line: the text's line ends are shown as '|'.
+      string text = p_setupArea->basisAbout();
+      if (text.empty()) return "no description";
+      for (char& c : text) if (c == '\n') c = '|';
+      return "about=" + wxString::FromUTF8(text.c_str());
     } else if (rest == "coefficients") {
       // One line: the text's line ends are shown as '|'.
       string text = p_setupArea->basisCoefficients();
@@ -1831,6 +1851,64 @@ bool CalcEd::assignBasisSteps(const vector<BasisStep>& steps, string& message)
                                          p_allSetType, steps, message);
   return config && commitBasis(config);
 }
+
+bool CalcEd::removeBasisKind(int kind, const vector<string>& targets,
+                             string& message)
+{
+  message.clear();
+  if (!p_basis || p_basis->isEmpty()) {
+    message = "There is no basis set to remove anything from.";
+    return false;
+  }
+  vector<TGaussianBasisSet::GBSType> types;
+  if (kind == 1) {
+    types.push_back(TGaussianBasisSet::ecp);
+  } else if (kind == 2) {
+    types.push_back(TGaussianBasisSet::charge);
+    types.push_back(TGaussianBasisSet::exchange);
+  } else {
+    types.push_back(TGaussianBasisSet::polarization);
+    types.push_back(TGaussianBasisSet::diffuse);
+    types.push_back(TGaussianBasisSet::rydberg);
+  }
+  TGBSConfig *config = new TGBSConfig(*p_basis);
+  bool any = false;
+  for (TGBSConfig::iterator it = config->begin(); it != config->end(); ++it) {
+    const string tag = it->first;
+    if (!targets.empty() && std::find(targets.begin(), targets.end(), tag) ==
+                            targets.end()) {
+      // An element named as a target also covers its atoms' own groups.
+      TGBSConfigTags sym(tag.c_str());
+      string el = sym.size() ? sym[0] : tag;
+      if (std::find(targets.begin(), targets.end(), el) == targets.end())
+        continue;
+    }
+    for (TGaussianBasisSet::GBSType t : types)
+      if (it->second && it->second->removeGBS(t)) any = true;
+  }
+  if (!any) {
+    delete config;
+    message = string("None of the chosen elements or atoms has a ") +
+              (kind == 1 ? "core potential" : kind == 2 ? "fitting set"
+                                                        : "augmenting set") +
+              " to remove.";
+    return false;
+  }
+  return commitBasis(config);
+}
+
+
+bool CalcEd::clearBasis(string& message)
+{
+  message.clear();
+  if (!p_basis || p_basis->isEmpty()) {
+    message = "There is no basis set to clear.";
+    return false;
+  }
+  p_allSetName.clear();
+  return commitBasis(new TGBSConfig);
+}
+
 
 string CalcEd::basisCodeName() const
 {

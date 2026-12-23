@@ -67,6 +67,10 @@ public:
   // Several sets of KIND in one step, each on its own targets (BasisPanel).
   bool basisAssignMany(int kind, const std::vector<std::pair<std::string,
                        std::vector<std::string> > >& steps);
+  // kind 1 ECP, 2 fitting, 3 augmenting; none: the checked or named ones.
+  bool basisRemove(int kind, const std::vector<std::string>& targets);
+  bool basisClear();
+  std::string basisAbout();
   bool basisAtoms(const std::string& names);
   bool basisAppend(bool tight, const std::string& element, int shell,
                    int count);

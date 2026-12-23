@@ -7,6 +7,7 @@
 #include "wx/listctrl.h"
 #include "wx/checklst.h"
 #include "wx/spinctrl.h"
+#include "wx/collpane.h"
 #include "wx/weakref.h"
 
 #include <algorithm>
@@ -111,6 +112,24 @@ BasisPanel::BasisPanel(wxWindow *parent, CalcEd *editor)
   top->Add(editRow, 0, wxALL, 4);
   contractions->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { editContractions(); });
   coefficients->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { showCoefficients(); });
+  // Takes back what the buttons above added; an orbital set is replaced
+  // by assigning another.
+  wxBoxSizer *rm = new wxBoxSizer(wxHORIZONTAL);
+  wxButton *rmEcp = new wxButton(this, wxID_ANY, "Remove ECP");
+  wxButton *rmFit = new wxButton(this, wxID_ANY, "Remove fitting sets");
+  wxButton *rmAug = new wxButton(this, wxID_ANY, "Remove augmenting sets");
+  wxButton *clearAllBtn = new wxButton(this, wxID_ANY, "Clear all");
+  for (wxButton *b : {rmEcp, rmFit, rmAug})
+    b->SetToolTip("From the checked elements or the named atoms");
+  rm->Add(rmEcp, 0, wxRIGHT, 6);
+  rm->Add(rmFit, 0, wxRIGHT, 6);
+  rm->Add(rmAug, 0, wxRIGHT, 6);
+  rm->Add(clearAllBtn, 0);
+  top->Add(rm, 0, wxALL, 4);
+  rmEcp->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { removeKind(ECP, targets()); });
+  rmFit->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { removeKind(FIT, targets()); });
+  rmAug->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { removeKind(AUGMENT, targets()); });
+  clearAllBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { clearAll(); });
   wxBoxSizer *app = new wxBoxSizer(wxHORIZONTAL);
   p_appendKind = new wxChoice(this, wxID_ANY);
   p_appendKind->Append("Tight");
@@ -146,6 +165,16 @@ BasisPanel::BasisPanel(wxWindow *parent, CalcEd *editor)
   top->Add(p_offerButton, 0, wxALL, 4);
   p_offer->Show(false);
   p_offerButton->Show(false);
+  p_aboutPane = new wxCollapsiblePane(this, wxID_ANY, "About this set");
+  p_about = new wxStaticText(p_aboutPane->GetPane(), wxID_ANY, "");
+  wxBoxSizer *aboutSizer = new wxBoxSizer(wxVERTICAL);
+  aboutSizer->Add(p_about, 1, wxEXPAND | wxALL, 4);
+  p_aboutPane->GetPane()->SetSizer(aboutSizer);
+  top->Add(p_aboutPane, 0, wxEXPAND | wxALL, 4);
+  p_aboutPane->Bind(wxEVT_COLLAPSIBLEPANE_CHANGED, [this](wxCollapsiblePaneEvent&) {
+    showAbout();
+    Layout();
+  });
   top->Add(new wxStaticText(this, wxID_ANY, "Current assignment"), 0,
            wxLEFT | wxTOP, 4);
   p_current = new wxStaticText(this, wxID_ANY, "");
@@ -237,6 +266,7 @@ void BasisPanel::chosen()
   p_covered.clear();
   p_uncovered.clear();
   p_message->SetLabel("");
+  showAbout();
   if (p_picked < 0 || p_picked >= (int)p_shown.size()) {
     p_details->SetLabel("");
     p_cover->SetLabel("");
@@ -296,6 +326,53 @@ void BasisPanel::chosen()
       + string(to)).c_str()));
   p_assign->Enable(on && (kind == ORBITAL ? onCovered == on : onCovered > 0));
   Layout();
+}
+
+
+string BasisPanel::aboutText() const
+{
+  if (p_picked < 0 || p_picked >= (int)p_shown.size()) return "";
+  const Entry& e = p_shown[p_picked];
+  std::unique_ptr<gbs_details> d(p_lib->details(e.name.c_str(), e.type));
+  if (!d) return "";
+  string out = d->info;
+  if (!d->reference.empty())
+    out += string(out.empty() ? "" : "\n\n") + "Reference: " + d->reference;
+  return out;
+}
+
+
+// The text is fetched only while the pane is open.
+void BasisPanel::showAbout()
+{
+  if (!p_aboutPane->IsExpanded()) return;
+  string text = aboutText();
+  p_about->SetLabel(wxString::FromUTF8(
+      (text.empty() ? "No description in the library." : text).c_str()));
+  p_about->Wrap(std::max(200, GetSize().x - 40));
+}
+
+
+bool BasisPanel::removeKind(Kind kind, const vector<string>& targets)
+{
+  string err;
+  wxWeakRef<BasisPanel> self(this);
+  bool ok = p_ed->removeBasisKind(kind == ECP ? 1 : kind == FIT ? 2 : 3,
+                                  targets, err);
+  if (!self) return ok;   // see useForAll
+  say(err);
+  return ok;
+}
+
+
+bool BasisPanel::clearAll()
+{
+  string err;
+  wxWeakRef<BasisPanel> self(this);
+  bool ok = p_ed->clearBasis(err);
+  if (!self) return ok;
+  say(err);
+  return ok;
 }
 
 

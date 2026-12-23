@@ -435,6 +435,14 @@ class CalcEd: public CalcEdGUI,
     // default for the other atoms of that element.
     using BasisStep = BasisSteps::Step;
     bool assignBasisSteps(const vector<BasisStep>& steps, string& message);
+    // Takes the ECP (kind 1), the fitting sets (2) or the augmenting sets
+    // (3) off the named elements or atoms (none: all) and saves, as an
+    // assignment does.  False with the reason in `message` when there is
+    // nothing of that kind to remove.
+    bool removeBasisKind(int kind, const vector<string>& targets,
+                         string& message);
+    // Back to no basis set at all; saves.
+    bool clearBasis(string& message);
     // The names of the atoms (H1, O1, ...) a per-atom assignment can use.
     vector<string> atomNames() const;
     // Tight or diffuse functions appended to one shell of an element's

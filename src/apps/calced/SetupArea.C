@@ -452,6 +452,25 @@ bool SetupArea::basisAssignMany(int kind, const vector<std::pair<string,
 }
 
 
+bool SetupArea::basisRemove(int kind, const vector<string>& targets)
+{
+  return p_basisPanel &&
+         p_basisPanel->removeKind((BasisPanel::Kind)kind, targets);
+}
+
+
+bool SetupArea::basisClear()
+{
+  return p_basisPanel && p_basisPanel->clearAll();
+}
+
+
+string SetupArea::basisAbout()
+{
+  return p_basisPanel ? p_basisPanel->aboutText() : string();
+}
+
+
 bool SetupArea::basisAtoms(const string& names)
 {
   if (!p_basisPanel) return false;
