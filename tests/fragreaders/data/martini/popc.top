@@ -10,7 +10,8 @@ C3 72.0 0.0 A 0.0 0.0
 W 72.0 0.0 A 0.0 0.0
 
 [ nonbond_params ]
-Q0 Q0 1 1.0e-4 1.0e-7
+; sigma 0.47 nm, epsilon 4.5 kJ/mol
+Q0 Q0 1 0.19403 0.0020915
 C1 C1 1 0.0 0.0
 
 [ moleculetype ]

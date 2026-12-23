@@ -439,9 +439,9 @@ int main(int argc, char **argv)
         const string said = BeadFile::apply(*frag, path);
         check(!said.empty() && said.find("not elements") != string::npos, tag + ": says what it decided");
         check(frag->numAtoms() == 14 && frag->numBeads() == 14, tag + ": 14 beads");
-        check(frag->atomRef(4)->atomicNumber() == 0 && string(frag->atomRef(4)->atomName()) == "C1A",
+        check(frag->atomRef(4)->atomicNumber() == 0 && STLUtil::trim(frag->atomRef(4)->atomName()) == "C1A",
               tag + ": C1A is a bead and keeps its name");
-        check(frag->atomRef(13)->isBead() && string(frag->atomRef(13)->atomName()) == "W", tag + ": W is a bead");
+        check(frag->atomRef(13)->isBead() && STLUtil::trim(frag->atomRef(13)->atomName()) == "W", tag + ": W is a bead");
         check(withTop ? frag->numBonds() == 11 : frag->numBonds() == 0,
               tag + ": bonds " + to_string(frag->numBonds()));
         const BeadType& q = BeadTypes::get(frag->atomRef(0)->bead());
@@ -467,7 +467,7 @@ int main(int argc, char **argv)
         } else {
           ostringstream out;
           frag->dumpPDB(out, false);
-          check(out.str().find(" NC3 POPC") != string::npos && out.str().find(" C1A ") != string::npos,
+          check(out.str().find(" NC3  POPC") != string::npos && out.str().find(" C1A  POPC") != string::npos,
                 tag + ": written .pdb keeps the names");
         }
         delete frag;

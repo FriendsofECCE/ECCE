@@ -181,7 +181,8 @@ void makeBeads(Fragment& frag, const vector<string>& kinds, const vector<double>
   std::map<string, int> made;
   for (int i = 0; i < frag.numAtoms(); i++) {
     TAtm* a = frag.atomRef(i);
-    const string name = byName ? string(a->atomName()) : kinds[i];
+    // atom names are padded to four characters; a bead type is one word
+    const string name = byName ? STLUtil::trim(a->atomName()) : kinds[i];
     const string key = name + "/" + std::to_string(radii[i]);
     if (!made.count(key)) made[key] = beadType(name, radii[i], masses[i], kinds[i]);
     const string keep = a->atomName();
