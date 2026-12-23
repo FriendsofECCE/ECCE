@@ -3086,6 +3086,16 @@ add_executable(layer_stack_test tests/layerstack/layer_stack_test.C)
 target_link_libraries(layer_stack_test PRIVATE eccetdat ecceutil)
 add_test(NAME layer_stack COMMAND layer_stack_test)
 
+# tests/siteops (#699): sites by label and distance, spreading, voids; and
+# the site labels of a crystal through a saved structure.
+add_executable(site_ops_test tests/siteops/site_ops_test.C)
+target_link_libraries(site_ops_test PRIVATE eccetdat ecceutil)
+add_test(NAME site_ops COMMAND site_ops_test)
+add_executable(site_label_test tests/siteops/site_label_test.C)
+target_include_directories(site_label_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(site_label_test PRIVATE eccetdat ecceutil)
+add_test(NAME site_labels COMMAND site_label_test)
+
 # tests/polymer (#694): polymer crystals from a repeat unit, wx-free.  A
 # space-group name goes through genmollat, found on PATH.
 add_executable(polymer_crystal_test tests/polymer/polymer_crystal_test.C)
@@ -8494,6 +8504,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/organizer_tree_icons
     apps/pbc_edit
     apps/pbc_layers
+    apps/pbc_sites
     apps/saveas
     apps/saveimage
     apps/spin_ao
