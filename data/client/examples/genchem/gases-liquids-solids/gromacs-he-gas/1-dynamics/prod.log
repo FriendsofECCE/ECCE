@@ -41,10 +41,10 @@ of the License, or (at your option) any later version.
                            Berk Hess and Erik Lindahl
 
 GROMACS:      gmx mdrun, version 2024.1-EasyBuild_5.0.0
-Executable:   /hpc2n/eb/software/GROMACS/2024.1-foss-2023b/bin/gmx_mpi
-Data prefix:  /hpc2n/eb/software/GROMACS/2024.1-foss-2023b
-Working dir:  /pfs/proj/nobackup/fs/projnb10/compchem5ke176/andy/md-genchem/ar-he-gas/run-he
-Process ID:   960189
+Executable:   gmx_mpi
+Data prefix:  <rundir>
+Working dir:  <rundir>
+Process ID:   0
 Command line:
   gmx_mpi mdrun -ntomp 4 -deffnm prod -cpi prod.cpt
 
@@ -63,15 +63,15 @@ RDTSCP usage:        enabled
 TNG support:         enabled
 Hwloc support:       disabled
 Tracing support:     disabled
-C compiler:          /hpc2n/eb/software/OpenMPI/4.1.6-GCC-13.2.0/bin/mpicc GNU 13.2.0
+C compiler:          <path> GNU 13.2.0
 C compiler flags:    -fexcess-precision=fast -funroll-all-loops -mavx512f -mfma -mavx512vl -mavx512dq -mavx512bw -Wno-missing-field-initializers -O3 -DNDEBUG
-C++ compiler:        /hpc2n/eb/software/OpenMPI/4.1.6-GCC-13.2.0/bin/mpicxx GNU 13.2.0
+C++ compiler:        <path> GNU 13.2.0
 C++ compiler flags:  -fexcess-precision=fast -funroll-all-loops -mavx512f -mfma -mavx512vl -mavx512dq -mavx512bw -Wno-missing-field-initializers -Wno-cast-function-type-strict SHELL:-fopenmp -O3 -DNDEBUG
 BLAS library:        External - user-supplied
 LAPACK library:      External - user-supplied
 
 
-Running on 1 node with total 4 cores, 4 processing units
+Running with total 4 cores, 4 processing units
 Hardware detected on host b-cn1440.hpc2n.umu.se (the node of MPI rank 0):
   CPU info:
     Vendor: Intel
