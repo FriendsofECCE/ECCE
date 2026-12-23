@@ -240,7 +240,7 @@ finally:
 
 # MOE's own values for five molecules of the course table (local course material,
 # not committed): skipped when the file is absent or openpyxl is missing.
-moe_file = os.path.expanduser("~/tmp/UmULabs/5ke176/QSAR/AChE.xlsx")
+moe_file = os.environ.get("ECCE_QSAR_REFERENCE", "")   # a local reference table (xlsx); not in the repository
 try:
     import openpyxl
     have_moe = os.path.exists(moe_file)
