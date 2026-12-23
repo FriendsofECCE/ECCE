@@ -10,6 +10,7 @@
 #define WORKFLOWPANEL_HH
 
 #ifndef WX_PRECOMP
+#include <wx/spinctrl.h>
 #include "wx/wx.h"
 
 #endif
