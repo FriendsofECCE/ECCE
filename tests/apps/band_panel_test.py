@@ -132,7 +132,7 @@ def main():
               "the panel opened with %d points and %d bands and exported" % (n, nb))
         check("bandpng points=%d bands=%d dos=%d ok" % (n, nb, ndos) in text, "the plot was written as a PNG")
         check(os.path.exists(pngfile) and os.path.getsize(pngfile) > 2000, "the PNG is not empty")
-        check("Indirect band gap of %.3f eV" % gap in text, "the gap is said in words", text[-300:])
+        check("Indirect band gap of %.3f eV" % gap in text, "the gap is said in words")
         if os.path.exists(csv):
             rows = [l.split(",") for l in open(csv).read().splitlines() if l and l[0] != "#"][1:]
             got = [[float(v) for v in r[-nb:]] for r in rows]
@@ -160,7 +160,7 @@ def main():
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             ["wait 6000", "shot panel", "bandcsv %s" % only, "bandpng %s" % os.path.join(s.state, "dos.png"), "quit"],
             png, "dospanel", {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Band Structure"})
-        check("bandcsv points=0 bands=0 dos=%d ok" % ndos in text, "the panel opens with a density of states alone", text[-300:])
+        check("bandcsv points=0 bands=0 dos=%d ok" % ndos in text, "the panel opens with a density of states alone")
         check(os.path.exists(only) and len(open(only).read().splitlines()) == ndos + 2, "its CSV holds every row")
         say("screenshot: %s" % shots.get("panel"))
     finally:

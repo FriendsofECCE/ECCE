@@ -57,6 +57,7 @@ class BandPanel : public PropertyPanel
    private:
       void load();
       void draw(double lo, double hi);
+      void wrapText();
       void drawDos(double lo, double hi);
       std::unique_ptr<BandPlot> p_band;
       XYPlotCanvas *p_canvas, *p_dosCanvas;
@@ -64,6 +65,7 @@ class BandPanel : public PropertyPanel
       std::vector<double> p_dosE, p_dosD, p_dosN;
       double p_zero = 0;           // the zero of both plots, as stored
       std::string p_axis;
+      int p_wrapped = 0;      // the width the text was wrapped to
       wxStaticText *p_text;
       wxTextCtrl *p_from, *p_to;
 };

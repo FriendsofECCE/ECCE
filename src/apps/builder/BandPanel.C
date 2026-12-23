@@ -101,6 +101,8 @@ bool BandPanel::Create(IPropCalculation *calculation,
   Bind(wxEVT_BUTTON, &BandPanel::OnAll, this, ID_ALL);
   Bind(wxEVT_BUTTON, &BandPanel::OnExportCsv, this, ID_CSV);
   Bind(wxEVT_BUTTON, &BandPanel::OnExportPng, this, ID_PNG);
+  //  The panel is filled before it has its width, and docks change it.
+  Bind(wxEVT_SIZE, [this](wxSizeEvent& event) { wrapText(); event.Skip(); });
   load();
   return true;
 }
@@ -167,12 +169,34 @@ void BandPanel::load()
   draw(lo, hi);
 }
 
+//  The long form is cut off beside a low plot; the text above it says the zero.
+static std::string shortAxis(const std::string& axis)
+{
+  if (axis.find("Fermi") != std::string::npos) return "E - EF (eV)";
+  if (axis.find("valence") != std::string::npos) return "E - EV (eV)";
+  return axis;
+}
+
+void BandPanel::wrapText()
+{
+  const int width = std::max(200, GetClientSize().x - 12);
+  if (!p_text || width == p_wrapped) return;
+  p_wrapped = width;
+  wxString words = text();
+  if (p_axis.find("Fermi") != std::string::npos)
+    words += " Energies are relative to the Fermi level EF.";
+  else if (p_axis.find("valence") != std::string::npos)
+    words += " Energies are relative to the top of the valence band EV.";
+  p_text->SetLabel(words);
+  p_text->Wrap(width);
+}
+
 void BandPanel::draw(double lo, double hi)
 {
   p_canvas->clearCurves();
   p_canvas->clearVLines();
-  p_text->SetLabel(text());
-  p_text->Wrap(std::max(200, GetClientSize().x - 12));
+  p_wrapped = 0;
+  wrapText();
   const bool bands = p_band && p_band->problem().empty();
   p_canvas->Show(p_band != NULL);
   p_dosCanvas->Show(!p_dosE.empty());
@@ -189,9 +213,9 @@ void BandPanel::draw(double lo, double hi)
       }
     for (const BandPlot::Corner& c : p_band->corners())
       p_canvas->addVLine(c.x, U8(c.label));
-    p_canvas->setYAxisLabel(U8(p_axis));
+    p_canvas->setYAxisLabel(U8(shortAxis(p_axis)));
   }
-  p_dosCanvas->setYAxisLabel(bands ? wxString() : U8(p_axis));
+  p_dosCanvas->setYAxisLabel(bands ? wxString() : U8(shortAxis(p_axis)));
   Layout();
   setWindow(lo, hi);
   if (p_from) {
