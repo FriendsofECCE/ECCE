@@ -53,6 +53,9 @@ def properties(block):
     for part in out.split("END\n")[:-1]:
         key = re.match(r"key: (\S+)", part)[1]
         size = [int(v) for v in re.search(r"^size:\n(.*)", part, re.M)[1].split()]
+        if key == "SCFEQUATIONS":
+            found[key] = re.search(r"^values:\n(.*)", part, re.M)[1]
+            continue
         found[key] = (size, [float(v) for v in re.search(r"^values:\n(.*?)^units:", part, re.M | re.S)[1].split()])
     return found
 
@@ -100,6 +103,18 @@ def main():
             check(found["SCFSTEPS"] == ([len(steps), 10], [v for s in steps for v in s[1:]]), name + ": SCFSTEPS")
             check(found["SCFLEVELS"][0] == [len(steps), len(found["SCFLEVELOCC"][1])] and
                   ("SCFLEVELSBETA" in found) == ("levels beta" in block), name + ": SCFLEVELS")
+            parts = [float(l.split()[1]) for l in block.splitlines() if l.startswith("part ")]
+            words = found.get("SCFEQUATIONS", "")
+            if name == "water-b3lyp":
+                #  The published composition of B3LYP.
+                check(sorted(round(p, 10) for p in parts) == [0.08, 0.19, 0.72, 0.81] and
+                      "\nexact_exchange 0.2 0.2 0\n" in block, name + ": the parts of the functional")
+                check(all(t in words for t in ("Kohn-Sham equations: FC = SCe", "20 % exact exchange + ", "8 % Slater exchange",
+                                               "72 % Becke 88", "solvent adds", "dispersion energy")), name + ": in words")
+            else:
+                check(not parts and "Roothaan-Hall equations: FC = SCe" in words and "V(xc)" not in words and
+                      ("each spin" in words) == ("uhf" in name) and ("both spins" in words) == ("rohf" in name),
+                      name + ": the equations in words")
             if h5py:
                 with h5py.File(h5, "r") as f:
                     t = f["tensors"]

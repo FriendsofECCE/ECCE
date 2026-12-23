@@ -49,6 +49,33 @@ FunctionalSpec functional_by_name(const std::string& name) {
   return f;
 }
 
+std::vector<XcPart> xc_composition(const FunctionalSpec& f) {
+  std::vector<XcPart> parts;
+  auto add = [&](int id, double weight) {
+    xc_func_type x;
+    if (xc_func_init(&x, id, XC_UNPOLARIZED) != 0) throw Error("libxc: cannot init functional");
+    const int kind = xc_func_info_get_kind(xc_func_get_info(&x));
+    parts.push_back({weight, id, kind == XC_EXCHANGE ? "exchange" : kind == XC_CORRELATION ? "correlation" : "exchange-correlation",
+                     xc_func_info_get_name(xc_func_get_info(&x))});
+    xc_func_end(&x);
+  };
+  for (int id : f.libxc_ids) {
+    xc_func_type x;
+    if (xc_func_init(&x, id, XC_UNPOLARIZED) != 0) throw Error("libxc: cannot init functional");
+    const int n = xc_num_aux_funcs(&x);
+    std::vector<int> ids(n);
+    std::vector<double> weights(n);
+    if (n > 0) {
+      xc_aux_func_ids(&x, ids.data());
+      xc_aux_func_weights(&x, weights.data());
+    }
+    xc_func_end(&x);
+    if (n == 0) add(id, 1.0);
+    for (int i = 0; i < n; ++i) add(ids[i], weights[i]);
+  }
+  return parts;
+}
+
 // Batches of nearby grid points, each with the shells that reach it.
 struct XcIntegrator::Impl {
   struct Batch {

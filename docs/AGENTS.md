@@ -1513,6 +1513,10 @@ step by orbital, up to five occupied and four empty) with `SCFLEVELOCC`, and
 `scf_step_orbital_energy`, and up to 30 basis functions `scf_step_orbital`. Panel **SCF
 Process** (Properties, Orbitals; no code name); Builder script command
 `scfstep <n>|play|stop|state` goes to a step, starts or stops Play, and prints the text.
+`SCFEQUATIONS` (text, sentences separated by ` | `) holds the equations of the run and
+the composition of its functional, all numbers from libxc (output lines `method`,
+`exact_exchange`, `part <weight> <libxc id> <kind> <name>` in `scf_trace`); the panel
+shows it under **Equations**, `scfstep equations [off]` opens (closes) and prints it.
 
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting

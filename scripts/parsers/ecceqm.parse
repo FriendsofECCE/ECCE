@@ -41,6 +41,51 @@ def labelled(key, vals, units):
     write(b'END\n')
 
 
+def scf_equations(lines):
+    """The equations of the run in sentences; every number is the engine's (from libxc)."""
+    method = [f for f in lines if f[0] == b'method' and len(f) == 4]
+    exact = [f for f in lines if f[0] == b'exact_exchange' and len(f) == 4]
+    if not method or not exact:
+        return []
+    kind, name, reference = method[0][1:]
+    short, far, omega = (float(v) for v in exact[0][1:])
+    percent = lambda v: b'%.4g %%' % (100 * v)
+    dft = kind == b'dft'
+    k = b'' if short == 1 and far == 1 else b'%.4g ' % short
+    exchange = b'' if short == 0 and far == 0 else b' + K(range)' if short != far else b' + ' + k + b'K'
+    out = [b'Method: ' + (name.upper() if dft else b'Hartree-Fock') + b'.',
+           (b'Kohn-Sham' if dft else b'Roothaan-Hall') + b' equations: FC = SCe' +
+           {b'unrestricted': b', one set for each spin.',
+            b'restricted-open': b', with one set of orbitals for both spins.'}.get(reference, b'.'),
+           b'F = h + J' + exchange + (b' + V(xc)' if dft else b'') + b'.',
+           b'C: the orbital coefficients; S: the overlap of the basis functions; e: the orbital energies; '
+           b'h: kinetic energy and attraction to the nuclei; J: repulsion by the electron density' +
+           (b'; K: exact exchange' if exchange else b'') +
+           (b'; V(xc): the potential of the exchange-correlation functional.' if dft else b'.')]
+    parts = [f for f in lines if f[0] == b'part' and len(f) > 4]
+    if parts:
+        terms = []
+        if short == far and short:
+            terms.append(percent(short) + b' exact exchange')
+        elif short != far:
+            terms.append(b'exact exchange (%s at short range, %s at long range, omega = %.4g 1/bohr)'
+                         % (percent(short), percent(far), omega))
+        for f in parts:
+            label = b' '.join(f[4:])
+            if f[3] not in label.lower():
+                label += b' (' + f[3] + b')'
+            terms.append(percent(float(f[1])) + b' ' + label)
+        out.append(b'Exchange-correlation energy: ' + b' + '.join(terms) + b'.')
+        out.append(b'Names and fractions are those of the libxc library.')
+    steps = [f for f in lines if f[0] == b'step' and len(f) == 12]
+    if any(float(f[7]) for f in steps):
+        out.append(b'The solvent adds its potential to F.')
+    if any(float(f[8]) for f in steps):
+        out.append(b'The dispersion energy is added to the total; it does not enter F.')
+    out.append(b'F depends on C through the electron density, so the equations are solved again and again until nothing changes.')
+    return out
+
+
 def main():
     source = sys.stdin.buffer
     first = source.readline()
@@ -211,6 +256,9 @@ def main():
             occ = part[b'occupations'][0]
             write(b'key: SCFLEVELOCC' + end + b'\nsize:\n' + raw(len(occ)) + labels + b'\nvalues:\n' +
                   b' '.join(occ) + b'\nunits:\ne\nEND\n')
+        text = scf_equations(lines)
+        if text:
+            write(b'key: SCFEQUATIONS\nsize:\n1\nvalues:\n' + b' | '.join(text) + b'\nunits:\nNA\nEND\n')
     elif kind == b'bond_orders':
         # index index symbol symbol distance order, atoms counted from 0
         rows = [f for f in lines if re.fullmatch(

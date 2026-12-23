@@ -450,10 +450,20 @@ static void write_excited(std::ostream& os, const ExcitedOutput& x) {
 
 // The SCF step by step (keyword trace).  Hartree; the change of the first step
 // is written as 0.
-static void write_scf_trace(std::ostream& os, const ScfResult& r) {
+static void write_scf_trace(std::ostream& os, const ScfResult& r, const FunctionalSpec& f) {
   if (r.steps.empty()) return;
   char buf[320];
   os << "begin scf_trace  # hartree; step one_electron coulomb exact_exchange xc nuclear solvent dispersion total change max_gradient\n";
+  // What the equations hold: the method, its exact exchange (short range, long
+  // range, omega in 1/bohr) and the parts of the functional.
+  os << "method " << (f.is_hf() ? "hf " : "dft ") << f.name << " "
+     << (r.reference == Reference::Unrestricted ? "unrestricted" : r.reference == Reference::RestrictedOpen ? "restricted-open" : "restricted") << "\n";
+  std::snprintf(buf, sizeof buf, "exact_exchange %.8g %.8g %.8g\n", f.exx, f.exx + f.lr, f.omega);
+  os << buf;
+  for (const XcPart& p : xc_composition(f)) {
+    std::snprintf(buf, sizeof buf, "part %.8g %d ", p.weight, p.id);
+    os << buf << p.kind << " " << p.name << "\n";
+  }
   int it = 0;
   for (const ScfStep& s : r.steps) {
     ++it;
@@ -601,7 +611,7 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
     block("chelpg", charges->chelpg, charges->chelpg_points);
     block("mk", charges->mk, charges->mk_points);
   }
-  write_scf_trace(os, r);
+  write_scf_trace(os, r, functional_by_name(in.scf.method));
   os << "begin bond_orders mayer  # index index symbol symbol distance(angstrom) order, orders above 0.1\n";
   for (const BondOrder& o : mayer_bond_orders(mol, b, r)) {
     const Atom &p = mol.atoms[o.a], &q = mol.atoms[o.b];

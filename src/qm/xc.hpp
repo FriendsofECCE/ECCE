@@ -27,6 +27,19 @@ struct FunctionalSpec {
 // Weintraub, Henderson and Scuseria (2009), omega 0.4.
 FunctionalSpec functional_by_name(const std::string& name);
 
+// One part of a functional as libxc composes it: weight times the energy of the
+// functional with this libxc number.
+struct XcPart {
+  double weight = 1.0;
+  int id = 0;
+  std::string kind;  // exchange, correlation or exchange-correlation
+  std::string name;  // libxc's own words
+};
+
+// The parts of a functional, every number from libxc; one part of weight 1 for
+// a functional libxc evaluates whole (wB97X).  Empty for HF.
+std::vector<XcPart> xc_composition(const FunctionalSpec& f);
+
 // True where XcIntegrator::kernel works: every libxc part LDA or GGA with fxc
 // available.  HF too.  The exact exchange is the caller's.
 bool xc_kernel_supported(const FunctionalSpec& f);

@@ -341,6 +341,7 @@ EStruct		Orbital Levels per SCF Step		SCFLEVELS	Energy		PropTable<Iteration,Orbi
 EStruct		Occupation of these Levels		SCFLEVELOCC	Charge		PropVector<Orbital>
 EStruct		Orbital Levels per SCF Step (beta)	SCFLEVELSBETA	Energy		PropTable<Iteration,Orbital>
 EStruct		Occupation of these Levels (beta)	SCFLEVELOCCBETA	Charge		PropVector<Orbital>
+EStruct		Equations of the SCF			SCFEQUATIONS	NA		PropString
 EStruct		MO Energies				ORBENG		Energy		PropVector<Basis Function>
 EStruct		MO Energies (beta)			ORBENGBETA	Energy		PropVector<Basis Function>
 EStruct		MO Occupations				ORBOCC		Charge		PropVector<Basis Function>

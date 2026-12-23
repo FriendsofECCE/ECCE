@@ -1,14 +1,14 @@
 # ECCE parser regression golden file -- regenerate with run_tests.py --update
 case:    ecceqm-scf-trace
 desc:    ecceqm.desc
-fixture: ecceqm/water_scf_trace.qmout (26 lines)
+fixture: ecceqm/water_scf_trace.qmout (28 lines)
 args:    '.' 'Energy' 'SCF' 'RHF' '1'
 
-[SCFSTEPS][SCFLEVELS][SCFLEVELOCC][SCFLEVELSBETA][SCFLEVELOCCBETA]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
+[SCFSTEPS][SCFLEVELS][SCFLEVELOCC][SCFLEVELSBETA][SCFLEVELOCCBETA][SCFEQUATIONS]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
   Begin=^begin scf_trace\b
   End=^end scf_trace
   begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=1 fed=26 rc=0 first-fed='begin scf_trace  # hartree; step one_electron coulomb exact_exchange xc nuclear solvent dispersion total change max_gradient'
+  block 1: begin-line=1 fed=28 rc=0 first-fed='begin scf_trace  # hartree; step one_electron coulomb exact_exchange xc nuclear solvent dispersion total change max_gradient'
     key: SCFSTEPS
       size: 11 10
       rowlabels: 1 2 3 4 5 6 7 8 9 10 11
@@ -26,4 +26,8 @@ args:    '.' 'Energy' 'SCF' 'RHF' '1'
       rowlabels: 1 2 3 4 5 6 7 8 9
       values: 2 2 2 2 2 0 0 0 0
       units: e
+    key: SCFEQUATIONS
+      size: 1
+      values: Method: Hartree-Fock. | Roothaan-Hall equations: FC = SCe. | F = h + J + K. | C: the orbital coefficients; S: the overlap of the basis functions; e: the orbital energies; h: kinetic energy and attraction to the nuclei; J: repulsion by the electron density; K: exact exchange. | F depends on C through the electron density, so the equations are solved again and again until nothing changes.
+      units: NA
 
