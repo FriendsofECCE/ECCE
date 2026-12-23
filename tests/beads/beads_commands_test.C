@@ -1,7 +1,6 @@
 //  Every structure command that rebuilds bonds, run on a melt (#1202): the
 //  chains come out whole, or the command refuses and changes nothing.
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -15,6 +14,7 @@
 #include "util/Command.H"
 #include "util/CommandParameter.H"
 #include "util/EcceException.H"
+#include "util/Filesystem.H"
 #include "viz/AtomNodesInit.H"
 #include "viz/AddFragmentCmd.H"
 #include "viz/DeleteCmd.H"
@@ -80,7 +80,7 @@ static void refuses(const std::string& what, Fragment& onto, SGContainer* sg,
   AddFragmentCmd cmd("add", sg);
   cmd.getParameter("streamType")->setString("MVM");
   if (asFile) {
-    std::filesystem::create_directories(tmp ? tmp : ".");
+    ecce::fs::create_directories(tmp ? tmp : ".");
     std::ofstream(path.c_str()) << os.str();
     cmd.getParameter("fileName")->setString(path);
   } else
