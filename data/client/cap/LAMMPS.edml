@@ -51,6 +51,10 @@
     <runtype>Molecular Dynamics</runtype>
     <runtype>Geometry</runtype>
   </Theory>
+  <Theory category="FF" name="Molecular" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
   <Theory category="FF" name="KremerGrest" needsBasis="false">
     <runtype>Molecular Dynamics</runtype>
   </Theory>

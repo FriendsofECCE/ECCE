@@ -2,7 +2,8 @@
 ###############################################################################
 # Nothing in a LAMMPS deck depends on the launch (lammps_job.py sets ranks and
 # threads on the command line).  A bead-spring deck makes its own chains, so
-# they are written to ecce-structure.mvm, which Launch stores as the
+# they are written to ecce-structure.mvm, as are the atoms of a system prepared
+# for GROMACS, which Launch stores as the
 # calculation's structure.
 ###############################################################################
 import sys
@@ -12,9 +13,10 @@ BEAD = '0.5 1 #3070c0 bead'         # radius (sigma), mass, colour, name
 
 
 def structure(deck):
-    """chemsys.mvm text of the deck's chains, or None for a deck of atoms."""
+    """chemsys.mvm text of the atoms the deck brings itself, or None."""
     head, _, data = deck.partition('# ecce-data begin\n')
-    if not data or not any(line.split() == ['units', 'lj'] for line in head.splitlines()):
+    beads = any(line.split() == ['units', 'lj'] for line in head.splitlines())
+    if not data or not (beads or '\n# force field and atoms: ' in head):
         return None
     lines = data.partition('# ecce-data end')[0].splitlines()
 
@@ -25,13 +27,24 @@ def structure(deck):
     edge = [next(line.split() for line in lines if line.endswith(n + 'lo ' + n + 'hi')) for n in 'xyz']
     low = [float(e[0]) for e in edge]
     size = [float(e[1]) - float(e[0]) for e in edge]
-    atoms, bonds = rows('Atoms'), rows('Bonds')
-    out = ['title: melt', 'type: molecule', 'length_unit: sigma', 'lattice_vectors:']
-    out += [' '.join('%.10f' % (size[i] if i == j else 0) for j in range(3)) for i in range(3)]
+    tilt = next(([float(w) for w in line.split()[:3]] for line in lines if line.endswith('xy xz yz')), [0.0] * 3)
+    cell = [[size[0], 0, 0], [tilt[0], size[1], 0], [tilt[1], tilt[2], size[2]]]
+    atoms = rows('Atoms')
+    bonds = rows('Bonds') if '\nBonds\n' in data else []
+    symbols = ['X'] * len(atoms)
+    if not beads:
+        kinds = next(line.split(' element ')[1].split() for line in head.splitlines() if ' element ' in line and line.startswith('dump_modify'))
+        symbols = [kinds[int(a[2]) - 1] for a in atoms]
+    out = ['title: ' + ('melt' if beads else 'prepared system'), 'type: molecule'] + ['length_unit: sigma'] * beads + ['lattice_vectors:']
+    out += [' '.join('%.10f' % x for x in row) for row in cell]
     out += ['num_atoms: %d' % len(atoms), 'atom_info: symbol cart', 'atom_list:']
-    out += ['X %.10f %.10f %.10f' % tuple(float(x) - o for x, o in zip(a[3:6], low)) for a in atoms]
+    first = 3 if beads else 4
+    out += ['%s %.10f %.10f %.10f' % ((s,) + tuple(float(x) - o for x, o in zip(a[first:first + 3], low)))
+            for s, a in zip(symbols, atoms)]
     out += ['num_bonds: %d' % len(bonds), 'bond_list:'] + ['%s %s 1' % (b[2], b[3]) for b in bonds]
-    return '\n'.join(out + ['bead_types: 1', BEAD, 'bead_list:'] + ['1'] * len(atoms)) + '\n'
+    if beads:
+        out += ['bead_types: 1', BEAD, 'bead_list:'] + ['1'] * len(atoms)
+    return '\n'.join(out) + '\n'
 
 
 def main():

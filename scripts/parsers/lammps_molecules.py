@@ -171,7 +171,7 @@ class LammpsForceField:
             joined |= {k for j in others for k in partners[j]}
             if len(others) > 1 and len(joined) > len(others) + 1 or len(joined) > 4:
                 raise ForceFieldError('%s: atom %d is in a group of %d atoms with constrained bonds; fix shake holds one '
-                                      'atom and at most three on it. Use constraints = none' % (m.name, i + 1, len(joined)))
+                                      'atom and at most three on it (methane has four). Use no constraints for this system' % (m.name, i + 1, len(joined)))
         if m.water:
             o, h1, h2 = m.water.atoms
             # Without a stiffness in the topology they carry no energy.

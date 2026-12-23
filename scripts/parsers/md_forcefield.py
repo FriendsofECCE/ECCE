@@ -11,6 +11,8 @@ are; each writer converts.  read_gromacs() fills it from a processed topology:
 Forms that are not known here are refused by name: a term left out would only
 show as a wrong energy.  lammps_molecules.py writes LAMMPS files from it.
 """
+import os
+import shutil
 import math
 from collections import namedtuple
 from pathlib import Path
@@ -37,11 +39,22 @@ FORMS = {
     ('dihedrals', '5'): ('fourier', 4),            # F1 ... F4 of OPLS
 }
 ATOMS = {'bonds': 2, 'pairs': 2, 'angles': 3, 'dihedrals': 4}
+VIRTUAL = ' (virtual sites). Prepare the system with a water model of three sites (SPC/E, TIP3P), not TIP4P'
+REFUSED = {
+    'cmap': ' (torsion maps (CMAP) of CHARMM). '
+            'Prepare the protein with an AMBER or OPLS force field',
+    'position_restraints': ' (position restraints). Use the folder of a run without them',
+    'virtual_sites2': VIRTUAL, 'virtual_sites3': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
+}
 # Without a meaning for the energy of the molecules that are read.
 IGNORED = {'system', 'cmaptypes', 'constrainttypes', 'implicit_genborn_params'}
 
 
 class ForceFieldError(Exception):
+    pass
+
+
+class MissingInclude(ForceFieldError):
     pass
 
 
@@ -81,6 +94,7 @@ class ForceField:
         self.combination = 'arithmetic'      # of sigma; epsilon is always geometric
         self.fudge_lj = self.fudge_qq = 1.0
         self.types = {}
+        self.numbers = {}                    # type name -> atomic number, where given
         self.overrides = {}                  # frozenset of type names -> (sigma, epsilon)
         self.molecules = {}
         self.system = []                     # (molecule name, count)
@@ -93,6 +107,17 @@ class ForceField:
         s, t = self.types[a], self.types[b]
         sigma = (s.sigma + t.sigma) / 2 if self.combination == 'arithmetic' else math.sqrt(s.sigma * t.sigma)
         return sigma, math.sqrt(s.epsilon * t.epsilon)
+
+
+def library():
+    """The folders with GROMACS' force fields on this machine."""
+    folders = [Path(d) for d in os.environ.get('GMXLIB', '').split(':') if d]
+    if os.environ.get('GMXDATA'):
+        folders += [Path(os.environ['GMXDATA']) / 'top', Path(os.environ['GMXDATA']) / 'gromacs/top']
+    gmx = next(filter(None, map(shutil.which, ('gmx', 'gmx_mpi', 'gmx_d'))), None)
+    if gmx:
+        folders.append(Path(gmx).resolve().parent.parent / 'share/gromacs/top')
+    return folders + [Path('/usr/share/gromacs/top'), Path('/usr/local/gromacs/share/gromacs/top')]
 
 
 def lines(path, defines):
@@ -113,7 +138,11 @@ def lines(path, defines):
         elif word and word[0] == '#define':
             defines[word[1]] = word[2] if len(word) > 2 else ''
         elif word and word[0] == '#include':
-            for part in lines(Path(str(path)).parent / word[1].strip('"<>'), defines):
+            name = word[1].strip('"<>')
+            found = [d / name for d in [Path(str(path)).parent] + library() if (d / name).is_file()]
+            if not found:
+                raise MissingInclude('%s names %s' % (Path(str(path)).name, name))
+            for part in lines(found[0], defines):
                 yield part
         elif not word:
             yield ' '.join(defines.get(w) or w for w in line.split())
@@ -211,6 +240,7 @@ class _Reader:
             raise ForceFieldError('the atom type %s has a form that is not converted' % w[0])
         extra = [x for x in w[1:-5] if not isInt(x)]
         sigma, epsilon = self.sigmaEpsilon(w[-2:], w[0])
+        self.ff.numbers.update({w[0]: int(x) for x in w[1:-5] if isInt(x)})
         self.ff.types[w[0]] = AtomType(float(w[-5]), float(w[-4]), extra[0] if extra else w[0], sigma, epsilon)
 
     def parameter(self, section, w):
@@ -281,7 +311,7 @@ class _Reader:
                         where, '-'.join(ff.types[m.atoms[i].type].bonded for i in atoms)))
                 getattr(m, section).extend(Term(atoms, form, self.values(v, count, form, where)) for v in sets)
             else:
-                raise ForceFieldError('%s: the section [ %s ] is not converted' % (m.name, section))
+                raise ForceFieldError('%s: the section [ %s ] is not converted%s' % (m.name, section, REFUSED.get(section, '')))
         if m.water and len(m.atoms) != 3:
             raise ForceFieldError('%s: only water with three sites is converted, this one has %d' % (m.name, len(m.atoms)))
         return m
@@ -311,6 +341,43 @@ class _Reader:
 def read_gromacs(path):
     """The ForceField of a processed GROMACS topology."""
     return _Reader(path).ff
+
+
+def prepared(where):
+    """(ForceField, topology, structure) of a folder in which ECCE prepared or ran
+    a GROMACS system, or of one topology and the structures beside it."""
+    where = Path(str(where)).expanduser()
+    if where.is_dir():
+        folder = where
+        # ecce_pp.top last: it has the run's position restraints in it.
+        tops = [folder / 'topol.top'] + sorted(folder.glob('*.gmxtop')) + [folder / 'ecce_pp.top']
+        tops = [t for t in tops if t.is_file()] or sorted(folder.glob('*.top'))
+    else:
+        folder, tops = where.parent, [where] if where.is_file() else []
+    if not tops:
+        raise ForceFieldError('there is no GROMACS topology in %s; name the folder of a GROMACS Prepare, '
+                              'Optimize or Dynamics on this machine' % where)
+    for top in tops:
+        try:
+            ff = read_gromacs(top)
+            break
+        except MissingInclude as e:
+            missing = e
+    else:
+        raise ForceFieldError('%s, a force field file that is neither in the folder nor on this machine. Install GROMACS here '
+                              '(Debian: gromacs-data is enough), or name the folder of a GROMACS run made after the '
+                              'Prepare: its ecce_pp.top has the whole force field' % missing)
+    count = sum(n * len(ff.molecules[name].atoms) for name, n in ff.system)
+
+    def fits(gro):
+        with gro.open(encoding='utf-8', errors='replace') as handle:
+            handle.readline()
+            return handle.readline().strip() == str(count)
+    # A run's folder has the structure it began with and the one it ended with.
+    gros = [g for g in folder.glob('*.gro') if g.name != 'view.gro' and fits(g)]
+    if not gros:
+        raise ForceFieldError('no .gro structure in %s has the %d atoms of %s' % (folder, count, top.name))
+    return ff, top, max(gros, key=lambda g: (g.name == 'confout.gro', g.stat().st_mtime, g.name))
 
 
 class Settings:
