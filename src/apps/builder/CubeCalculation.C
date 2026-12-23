@@ -1,4 +1,5 @@
 
+#include <wx/log.h>
 #include <wx/link.h>
 
 #include "util/STLUtil.H"
