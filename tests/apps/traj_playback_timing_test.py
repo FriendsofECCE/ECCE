@@ -165,6 +165,8 @@ def main():
             say("median ms over %d frames: %s" % (len(second), " ".join(
                 "%s=%.1f" % (k, statistics.median(r.get(k, 0) for r in second))
                 for k in keys)))
+            renders = statistics.median(r.get("renders", 0) for r in second)
+            check(renders == 1, "the scene is drawn once per frame (%g)" % renders)
             med = statistics.median(r["total"] for r in second)
             check(med < args.bound, "median frame %.1f ms < %.0f ms" % (med, args.bound))
     finally:

@@ -134,6 +134,15 @@ public:
   // if auto-redraw is TRUE (default) else cause an immediate redraw of the scene if
   // auto-redraw if FALSE.
   virtual void scheduleRedraw();
+
+  //  While on, a render request of the scene manager for exactly the scene
+  //  drawn last is ignored: the paint a playback step forces has shown it,
+  //  and the redraw sensor would draw every frame a second time (#570).
+  void skipDrawnScene(bool on) { p_skipDrawn = on; }
+  //  Called right before the scene is drawn: a change made while drawing
+  //  must still ask for a redraw.
+  void noteDrawnScene();
+  bool sceneIsDrawn() const;
   virtual void scheduleOverlayRedraw();
   
   // Call this convenience method to have this render area redraw
@@ -307,6 +316,10 @@ private:
   // dropped with no retry, which is what made geometry-trace/vibration
   // step-through and looped animation update unreliably (see OnPaint()).
   bool p_redrawPending;
+
+  uint64_t p_drawnNode = 0;     // node id of the scene last drawn
+  SbColor p_drawnBackground;
+  bool p_skipDrawn = false;
 
   FrameCallback p_frameCB;
   void *p_frameCBData;

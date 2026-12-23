@@ -1040,6 +1040,12 @@ void SGViewer::processEvent( wxEvent * event )
 }
 
 
+void SGViewer::skipDrawnScene(bool on)
+{
+  p_renderArea->skipDrawnScene(on);
+}
+
+
 void SGViewer::refreshRenderArea()
 {
   p_renderArea->Refresh(false);

@@ -12,6 +12,7 @@
 #include "inv/SoWx/SoWxDevice.H"
 #include "inv/SoWx/SoWxMouse.H"
 #include "inv/SoWx/SoWxKeyboard.H"
+#include "util/FrameTiming.H"
 #include "util/GLPath.H"
 
 
@@ -660,6 +661,7 @@ void SoWxRenderArea::setFallbackCallback(FallbackCallback cb, void *data)
 // (depth-peeled) blending unless something rules it out.
 void SoWxRenderArea::applyTransparency()
 {
+  p_drawnNode = 0;   // the scene has to be drawn again, though no node changed
   SoGLRenderAction *a = p_sceneMgr->getGLRenderAction();
   if (getenv("ECCE_DEBUG_TRANSPARENCY"))
     fprintf(stderr, "[TRANSPARENCY] request=%d quick=%d noAlpha=%d fellBack=%d\n",
@@ -892,6 +894,7 @@ void SoWxRenderArea::renderOverlay()
  */
 void SoWxRenderArea::scheduleRedraw()
 {
+  p_drawnNode = 0;   // an explicit request always draws
   if (isAutoRedraw())
     p_sceneMgr->scheduleRedraw();
   else {
@@ -1313,6 +1316,7 @@ void SoWxRenderArea::actualRedraw()
     viewer->actualRedraw();
   }
   else {
+    noteDrawnScene();
     p_sceneMgr->render(p_clearFirst);
   }
 
@@ -1515,6 +1519,23 @@ void SoWxRenderArea::overlaySelectionChangeCB(void *p, SoSelection *)
 }
 
 
+void SoWxRenderArea::noteDrawnScene()
+{
+  frametiming::add("renders", 1);   // a count, not a time
+  SoNode *scene = p_sceneMgr->getSceneGraph();
+  p_drawnNode = scene ? (uint64_t)scene->getNodeId() : 0;
+  p_drawnBackground = p_sceneMgr->getBackgroundColor();
+}
+
+
+bool SoWxRenderArea::sceneIsDrawn() const
+{
+  SoNode *scene = p_sceneMgr->getSceneGraph();
+  return scene && p_drawnNode == (uint64_t)scene->getNodeId() &&
+         p_drawnBackground == p_sceneMgr->getBackgroundColor();
+}
+
+
 /**
  * Render callback. Called by inventor
  */
@@ -1542,6 +1563,8 @@ void SoWxRenderArea::renderCB(void *p, SoSceneManager *)
            << " -> " << (renderArea->p_inPaint ? "deferred" : "refresh")
            << std::endl;
     }
+
+    if (renderArea->p_skipDrawn && renderArea->sceneIsDrawn()) return;
 
     if (!renderArea->p_inPaint) {
       renderArea->Refresh(false);
