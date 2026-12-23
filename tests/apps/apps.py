@@ -312,8 +312,10 @@ def log_has_all(*conditions):
 def organizer_done(script):
     """A `ready` function: the Organizer has answered the last command of
     its ECCE_TEST_ORGANIZER script (the commands run in order)."""
-    last = [l for l in open(script).read().splitlines() if l.strip()][-1]
-    return log_has(r"^ECCE_TEST_ORGANIZER: %s: .*\n" % re.escape(last.strip()))
+    lines = [l.strip() for l in open(script).read().splitlines() if l.strip()]
+    # A command can occur several times: wait for all its answers.
+    return log_has(r"^ECCE_TEST_ORGANIZER: %s: .*\n" % re.escape(lines[-1]),
+                   lines.count(lines[-1]))
 
 
 def waited_note(result):
