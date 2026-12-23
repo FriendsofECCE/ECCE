@@ -99,8 +99,12 @@ Fill one kind of ion at a time and look at the distance between the closest
 two before you go on.
 
 The action changes the cell you see: after a 2 x 2 x 2 replication the large
-cell is the new cell. A label keeps its first four characters. A replaced atom
-gets a new label (Al1 becomes Ga1). The program does not balance the charge:
+cell is the new cell. A label is kept whole (OW101 and OW102 stay two sites). A replaced
+atom gets a new label (Al1 becomes Ga1). Every action that changes the structure
+adds a line to its site history, saved with the structure (for example
+"Replaced 4 of 16 Al1 by Mg, spread, seed 1") and listed below the answer in the
+Sites fold. A copy made with the last geometry of a cell optimisation, and a
+workflow step that takes the last geometry, have the cell of the last step too. The program does not balance the charge:
 if you replace Si by Al, add H or Na yourself. Relax the structure afterwards.
 
 ## Limits

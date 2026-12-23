@@ -18,6 +18,11 @@ namespace MdTrace {
   /// The box of nine numbers (three vectors, Angstrom); 0 unless there are nine.
   LatticeDef* boxFromVectors(const std::vector<double>& v);
 
+  /// Give the structure's own cell the nine numbers of one step (a cell
+  /// optimisation: the frame belongs to that step's cell); false when the
+  /// structure has no cell or there are not nine numbers.
+  bool assignCell(Fragment* frag, const std::vector<double>& v);
+
   /// The box of the last stored frame; 0 when the task stores none.
   LatticeDef* lastBox(PropertyTask* task);
 

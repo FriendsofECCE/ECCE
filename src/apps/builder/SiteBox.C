@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "SiteBox.H"
 
 #include <cstdio>
@@ -189,6 +190,28 @@ bool SiteBox::apply()
   string err, out;
   auto *cmd = new PBCSitesCmd(string("Sites: ") + KEYS[act], sg);
   std::unique_ptr<PBCSitesCmd> owner(cmd);
+  // One history line: the words, then the command that repeats the action.
+  auto history = [&](const string& words) {
+    auto commas = [](string v) { std::replace(v.begin(), v.end(), ' ', ','); return v; };
+    string c = string("pbc sites ") + KEYS[act];
+    if (act == FILL) c += " new=" + head + " radius=" + text(p_radius) + " n=" + text(p_count);
+    else {
+      c += " sites=" + commas(text(p_sites));
+      if (act == REPLACE || act == GROUP) c += " new=" + made;
+      c += " n=" + text(p_count);
+      if (!text(p_near).empty()) c += " near=" + commas(text(p_near));
+      if (!text(p_min).empty()) c += " min=" + text(p_min);
+      if (!text(p_max).empty()) c += " max=" + text(p_max);
+      c += string(" spread=") + (p_spread->GetValue() ? "on" : "off") +
+           " seed=" + std::to_string(p_seed->GetValue());
+    }
+    return words + " => " + c;
+  };
+  auto how = [&]() {
+    string h = p_spread->GetValue() ? ", spread" : ", random";
+    if (!text(p_near).empty()) h += ", by distance to " + text(p_near);
+    return h + ", seed " + std::to_string(p_seed->GetValue());
+  };
 
   if (act == VOIDS || act == FILL) {
     vector<Void> voids;
@@ -229,6 +252,8 @@ bool SiteBox::apply()
         least = std::min(least, m.distance(voids[i].xyz, voids[j].xyz));
     }
     if (n > 1) out += "The closest two are " + fixed(least, 2) + " Å apart.\n";
+    cmd->history = history("Filled " + plural(n, "void") + " with " + head + ", radius at least " +
+                           text(p_radius) + " Å");
   } else {
     rule.what = text(p_sites);
     rule.near = text(p_near);
@@ -264,6 +289,10 @@ bool SiteBox::apply()
       note(out);
       return true;
     }
+    const string of = std::to_string(n) + " of " + std::to_string(fit.size()) + " " + text(p_sites);
+    if (act == REPLACE) cmd->history = history("Replaced " + of + " by " + head + how());
+    else if (act == REMOVE) cmd->history = history("Removed " + of + how());
+    else cmd->history = history("Put " + made + " on " + of + how());
     if (act == REPLACE) {
       cmd->change = chosen;
       cmd->element = head;
@@ -282,12 +311,28 @@ bool SiteBox::apply()
     }
   }
   if (!p_execute(owner.release())) return refuse("The structure was not changed.");
+  const vector<string>& past = frag->siteHistory();
+  if (!past.empty()) {
+    out += "\nSite operations so far:\n";
+    for (const string& h : past) out += "  " + h.substr(0, h.find(" => ")) + "\n";
+  }
   note(out);
   return true;
 }
 
 string SiteBox::scriptCommand(const vector<string>& w)
 {
+  if (!w.empty() && w[0] == "history") {
+    SGContainer *sg = p_scene ? p_scene() : 0;
+    SGFragment *frag = sg ? sg->getFragment() : 0;
+    if (!frag) return "sites: no structure";
+    // The commands, in order, that rebuild the model from the structure the first one found.
+    for (const string& h : frag->siteHistory()) {
+      const size_t at = h.find(" => ");
+      fprintf(stderr, "SITES: %s\n", at == string::npos ? h.c_str() : h.c_str() + at + 4);
+    }
+    return "";
+  }
   int act = -1;
   for (int i = 0; !w.empty() && i < 6; i++) if (w[0] == KEYS[i]) act = i;
   if (act < 0) return "sites: replace, remove, add, select, voids or fill";

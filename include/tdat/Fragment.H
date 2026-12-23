@@ -94,6 +94,10 @@ class Fragment
       void charge(const int& value);
       const Counterpoise::States& fragmentStates() const { return p_fragmentStates; }
       void fragmentStates(const Counterpoise::States& states) { p_fragmentStates = states; }
+      // Site operations that made this structure, one line each: the words a
+      // person reads, then " => ", then the `pbc sites` command that repeats it.
+      const std::vector<std::string>& siteHistory() const { return p_siteHistory; }
+      void addSiteHistory(const std::string& line) { p_siteHistory.push_back(line); }
       // What one unit of the coordinates is (#1202): Angstrom, or the length
       // of a reduced model (sigma), which has no value in Angstrom.
       enum LengthUnit { ANGSTROM, REDUCED };
@@ -376,6 +380,7 @@ class Fragment
       string                         p_name;
       int                            p_charge;
       Counterpoise::States            p_fragmentStates;
+      std::vector<std::string>        p_siteHistory;
       LengthUnit                     p_lengthUnit = ANGSTROM;
       string                         p_pointGroup;
       bool                           p_useSymmetry;

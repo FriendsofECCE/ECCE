@@ -15,6 +15,15 @@ LatticeDef* boxFromVectors(const std::vector<double>& v)
   return cell;
 }
 
+bool assignCell(Fragment* frag, const std::vector<double>& v)
+{
+  LatticeDef* lattice = frag ? frag->getLattice() : 0;
+  if (!lattice || v.size() != 9) return false;
+  lattice->assign(MPoint(v[0], v[1], v[2]), MPoint(v[3], v[4], v[5]),
+                  MPoint(v[6], v[7], v[8]));
+  return true;
+}
+
 LatticeDef* lastBox(PropertyTask* task)
 {
   PropTSVecTable* cells =

@@ -389,6 +389,9 @@ short TAtm::dihedralIndex(void) const
 { return p_dihedralIndex; }
 string TAtm::displayLabel() const
 { return p_displayLabel; }
+string TAtm::siteLabel() const
+{ return p_siteLabel; }
+
 string TAtm::suffixHack() const
 { return p_suffixHack; }
 
@@ -757,6 +760,9 @@ void TAtm::atomicNumber(short atomicNumber)
 }
 void TAtm::displayLabel(const string& label)
 { p_displayLabel = label; }
+void TAtm::siteLabel(const string& label)
+{ p_siteLabel = label; }
+
 void TAtm::suffixHack(const string& suffix)
 { p_suffixHack = suffix; }
 void TAtm::atomResidue(Residue* residue)
@@ -858,6 +864,7 @@ void TAtm::shallowCopy(const TAtm* atm)
    coordinates(atm->coordinates());
    displayLabel(atm->displayLabel());
    suffixHack(atm->suffixHack());
+   siteLabel(atm->siteLabel());
 
    occupancy(atm->occupancy());
    bFactor(atm->bFactor());

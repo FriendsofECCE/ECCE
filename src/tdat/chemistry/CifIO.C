@@ -961,6 +961,7 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
       Cart::xyz(out[i].f, va, vb, vc, x);
       TAtm *atom = new TAtm(out[i].sym.c_str(), x);
       atom->atomName(out[i].label.c_str());
+      atom->siteLabel(out[i].label);
       // 0 means "none given" in a TAtm; a full site stays so.
       if (out[i].occ < 0.999) atom->occupancy((float)out[i].occ);
       frag.addAtom(atom, 0);
