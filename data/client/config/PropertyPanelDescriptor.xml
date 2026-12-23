@@ -492,6 +492,16 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Rigid Scan</name>
+    <group>Geometry</group>
+    <class>ScanPanel</class>
+    <consumer>true</consumer>
+    <property name="SCANCOORD"/>
+    <property name="SCANENERGY"/>
+    <property name="SCANGEOM"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Pull Force</name>
     <group>Energies</group>
     <class>PullPanel</class>

@@ -206,7 +206,8 @@ GeomConstraintUse JCode::constraintUse() const
 {
   return GeomConstraintUse(getValue("ConstraintKinds"),
                            getValue("ConstraintRuntypes"),
-                           getValue("ConstraintsNotUsed"));
+                           getValue("ConstraintsNotUsed"),
+                           getValue("ScanRuntypes"));
 }
 
 bool JCode::get_int(const string& key, int& value) const 

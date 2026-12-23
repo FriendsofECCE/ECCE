@@ -11,6 +11,8 @@
  *   ConstraintKinds     fixed, bond, angle, torsion; "none"
  *   ConstraintRuntypes  the run types whose input takes them
  *   ConstraintsNotUsed  "run type: text; run type*: text", a reason to show
+ *   ScanRuntypes        run types that take a scan but no held coordinate:
+ *                       the scan is then rigid, nothing relaxes (#818)
  * An .edml without the first two (an older code pack) takes every kind in
  * Geometry and GeoVib.  For any other run type the constraints are kept with
  * the structure but left out of the input (#306).
@@ -20,9 +22,11 @@ class GeomConstraintUse
    public:
       GeomConstraintUse(const std::string& kinds = "",
                         const std::string& runtypes = "",
-                        const std::string& notUsed = "")
+                        const std::string& notUsed = "",
+                        const std::string& scanRuntypes = "")
         : p_kinds(split(kinds.empty() ? "fixed, bond, angle, torsion" : kinds, ',')),
-          p_runtypes(split(runtypes.empty() ? "Geometry, GeoVib" : runtypes, ','))
+          p_runtypes(split(runtypes.empty() ? "Geometry, GeoVib" : runtypes, ',')),
+          p_scanRuntypes(split(scanRuntypes, ','))
       {
         const std::vector<std::string> items = split(notUsed, ';');
         for (size_t i = 0; i < items.size(); i++) {
@@ -36,6 +40,15 @@ class GeomConstraintUse
       /// Whether the input of this run type takes the constraints.
       bool usedBy(const std::string& runtype) const
       { return has(p_runtypes, runtype); }
+
+      /// Whether a scan on this run type is rigid: the run type does not
+      /// relax, but the code steps the coordinate.
+      bool rigidScan(const std::string& runtype) const
+      { return !has(p_runtypes, runtype) && has(p_scanRuntypes, runtype); }
+
+      /// Whether the input of this run type takes a scan (relaxed or rigid).
+      bool takesScan(const std::string& runtype) const
+      { return usedBy(runtype) || rigidScan(runtype); }
 
       /// kind: fixed, bond, angle or torsion.
       bool takes(const std::string& kind) const { return has(p_kinds, kind); }
@@ -96,7 +109,7 @@ class GeomConstraintUse
         return false;
       }
 
-      std::vector<std::string> p_kinds, p_runtypes;
+      std::vector<std::string> p_kinds, p_runtypes, p_scanRuntypes;
       std::vector<std::pair<std::string, std::string> > p_notUsed;
 };
 

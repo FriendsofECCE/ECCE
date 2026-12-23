@@ -230,6 +230,9 @@ string GeomConstraintsPanel::noteText() const
          "with the structure.";
   } else if (runtype.empty()) {
     s += ": they are saved with the calculation.";
+  } else if (p_builder->constraintUse().rigidScan(runtype)) {
+    s += ": a scan is a rigid scan in a " + runtype + " run (nothing relaxes); "
+         "held coordinates are not used. They are kept with the structure.";
   } else if (p_builder->constraintUse().usedBy(runtype)) {
     s += ": used by this calculation (run type " + runtype + ").";
     int n[4] = {0, 0, 0, 0};

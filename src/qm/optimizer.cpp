@@ -205,6 +205,99 @@ void restore_constraints(Vec& x, const std::vector<GeoConstraint>& cons, const s
   throw Error("the geometry constraints cannot be satisfied together");
 }
 
+
+// Rough covalent radius in bohr, enough to tell which atoms hang together.
+double bond_radius(int Z) {
+  static const double r[] = {0.31, 0.28, 1.28, 0.96, 0.84, 0.76, 0.71, 0.66, 0.57, 0.58,
+                             1.66, 1.41, 1.21, 1.11, 1.07, 1.05, 1.02, 1.06};
+  return (Z >= 1 && Z <= 18 ? r[Z - 1] : 1.4) / 0.529177;
+}
+
+// Atoms reached from `from` without crossing the bond from-`behind`.
+std::vector<bool> far_side(const Molecule& m, int behind, int from) {
+  const int N = static_cast<int>(m.atoms.size());
+  std::vector<bool> seen(N, false);
+  std::vector<int> todo{from};
+  seen[from] = true;
+  while (!todo.empty()) {
+    const int a = todo.back();
+    todo.pop_back();
+    for (int b = 0; b < N; ++b) {
+      if (seen[b] || (a == from && b == behind) || m.atoms[b].Z == 0) continue;
+      double r2 = 0;
+      for (int k = 0; k < 3; ++k) r2 += (m.atoms[a].x[k] - m.atoms[b].x[k]) * (m.atoms[a].x[k] - m.atoms[b].x[k]);
+      const double cut = 1.3 * (bond_radius(m.atoms[a].Z) + bond_radius(m.atoms[b].Z));
+      if (r2 < cut * cut) { seen[b] = true; todo.push_back(b); }
+    }
+  }
+  return seen;
+}
+
+Eigen::Vector3d rotate_about(const Eigen::Vector3d& v, const Eigen::Vector3d& axis, double a) {
+  return v * std::cos(a) + axis.cross(v) * std::sin(a) + axis * axis.dot(v) * (1 - std::cos(a));
+}
+
+}  // namespace
+
+Molecule set_coordinate_rigid(const Molecule& mol, const GeoConstraint& c) {
+  if (c.kind == GeoConstraint::Fix) return mol;
+  const int nat = c.kind == GeoConstraint::Bond ? 2 : c.kind == GeoConstraint::Angle ? 3 : 4;
+  Vec x = coords(mol);
+  const double now = con_value(c, x);
+  const int mover = c.kind == GeoConstraint::Torsion ? c.atoms[2] : c.atoms[nat - 1];
+  const int behind = c.kind == GeoConstraint::Torsion ? c.atoms[1] : c.atoms[nat - 2];
+  const std::vector<bool> far = far_side(mol, behind, mover);
+  // Not a side of its own (a ring, or the atoms not joined that way): the
+  // atoms of the coordinate alone move.
+  bool ring = far[behind];
+  for (int i = 0; i < nat - 1; ++i)
+    if (c.atoms[i] != mover && far[c.atoms[i]]) ring = true;
+  if (c.kind == GeoConstraint::Torsion && !far[c.atoms[3]]) ring = true;
+  if (ring) {
+    const std::vector<GeoConstraint> one{c};
+    const std::vector<bool> fix = fixed_atoms(mol, one);
+    restore_constraints(x, one, fix);
+    Molecule out = mol;
+    set_coords(out, x);
+    return out;
+  }
+  auto at = [&](int i) { return Eigen::Vector3d(x.segment<3>(3 * i)); };
+  auto move = [&](auto&& f) {
+    for (size_t i = 0; i < far.size(); ++i)
+      if (far[i]) x.segment<3>(3 * i) = f(at(static_cast<int>(i)));
+  };
+  if (c.kind == GeoConstraint::Bond) {
+    const Eigen::Vector3d dir = (at(c.atoms[1]) - at(c.atoms[0])).normalized();
+    const double d = c.value - now;
+    move([&](const Eigen::Vector3d& p) { return Eigen::Vector3d(p + d * dir); });
+  } else if (c.kind == GeoConstraint::Angle) {
+    const Eigen::Vector3d o = at(c.atoms[1]);
+    Eigen::Vector3d n = (at(c.atoms[0]) - o).cross(at(c.atoms[2]) - o);
+    if (n.norm() < 1e-8) throw Error("the angle of the scan is linear: no plane to turn in");
+    n.normalize();
+    const double d = c.value - now;
+    move([&](const Eigen::Vector3d& p) { return Eigen::Vector3d(o + rotate_about(p - o, n, d)); });
+  } else {
+    const Eigen::Vector3d o = at(c.atoms[1]);
+    const Eigen::Vector3d axis = (at(c.atoms[2]) - o).normalized();
+    double d = c.value - now;
+    while (d > kPi) d -= 2 * kPi;
+    while (d < -kPi) d += 2 * kPi;
+    // The sign of the turn is whichever one lands on the value.
+    for (const double sign : {1.0, -1.0}) {
+      Vec y = x;
+      for (size_t i = 0; i < far.size(); ++i)
+        if (far[i]) y.segment<3>(3 * i) = o + rotate_about(at(static_cast<int>(i)) - o, axis, sign * d);
+      if (std::fabs(con_residual(c, y)) < 1e-9) { x = y; break; }
+    }
+  }
+  if (std::fabs(con_residual(c, x)) > 1e-8) throw Error("the scan coordinate could not be set");
+  Molecule out = mol;
+  set_coords(out, x);
+  return out;
+}
+
+namespace {
 }  // namespace
 
 Mat lindh_hessian(const Molecule& mol) {

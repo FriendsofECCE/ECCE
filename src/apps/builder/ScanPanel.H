@@ -46,6 +46,9 @@ class ScanPanel : public VizPropertyPanel
             const wxString& name="ScanPanel");
       virtual ~ScanPanel();
 
+      /** "Relaxed Scan" for a calculation that optimises, "Rigid Scan" for an Energy run (#818). */
+      virtual bool isRelevant(IPropCalculation *propCalc) const;
+
       virtual int minimumHeight() const { return 320; }
       virtual int openingHeight() const { return 400; }
 

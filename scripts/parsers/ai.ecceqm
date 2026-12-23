@@ -244,16 +244,17 @@ class EcceQM(Generator):
             elif kind == b'fixed':
                 self.constraints.extend(b'  fix ' + scalar(numeric(atom) + 1) + b'\n' for atom in group)
 
-    # Only geometry optimisation uses constraints; the editor writes no file
-    # for other run types, so there is nothing to refuse here.
+    # A geometry optimisation takes held coordinates and a relaxed scan; an
+    # energy run takes a scan only, and then nothing relaxes (a rigid scan).
     def QMConstraints(self, *args):
         blocks = []
-        if self.value('RunType') == b'Geometry':
-            if self.constraints:
+        run = self.value('RunType')
+        if run in (b'Geometry', b'Energy'):
+            if self.constraints and run == b'Geometry':
                 blocks.append(b'constraints\n' + b''.join(self.constraints) + b'end')
             if self.scans:
                 if len(self.scans) > 1:
-                    self.error(b'a relaxed scan scans one coordinate; %d are marked in the Builder' % len(self.scans))
+                    self.error(b'a scan scans one coordinate; %d are marked in the Builder' % len(self.scans))
                 blocks.append(b'scan\n' + b''.join(self.scans) + b'end')
         self.line = b'\n'.join(blocks)
         return self.line

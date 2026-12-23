@@ -2661,7 +2661,7 @@ void CalcEd::refreshConstraintCount()
         const double from = c->getConstraintValue();
         const double to = from + c->getScanSteps() * c->getScanStep();
         char buf[160];
-        snprintf(buf, sizeof buf, "Relaxed scan: %s from %.4g to %.4g %s in %d steps",
+        snprintf(buf, sizeof buf, "%s from %.4g to %.4g %s in %d steps",
                  name.c_str(), from, to, kind == 2 ? "Å" : "deg",
                  c->getScanSteps());
         p_scanTexts.push_back(buf);
@@ -2681,7 +2681,9 @@ GeomConstraintUse CalcEd::constraintUse() const
 
 bool CalcEd::constraintsUsed() const
 {
-  return constraintUse().usedBy(getRuntypeName().ToStdString());
+  const string rt = getRuntypeName().ToStdString();
+  return constraintUse().usedBy(rt) ||
+         (constraintUse().rigidScan(rt) && !p_scanTexts.empty());
 }
 
 
@@ -2811,6 +2813,7 @@ string CalcEd::constraintNote() const
   bool supported = true;
   if (p_code) p_code->get_bool("SupportsConstraints", supported);
   const string rt = getRuntypeName().ToStdString();
+  const bool rigid = supported && constraintUse().rigidScan(rt);
   const string fate = !supported ? "not used by " + p_codeName
       : constraintsUsed()
           ? "used by this " + rt + " run"
@@ -2820,10 +2823,13 @@ string CalcEd::constraintNote() const
     char buf[96];
     snprintf(buf, sizeof buf, "%d constraint%s, ", p_fixedCount,
              p_fixedCount == 1 ? "" : "s");
-    note = buf + fate;
+    // A rigid scan holds nothing but the stepped coordinate.
+    note = buf + (rigid ? constraintUse().notUsedText(rt) : fate);
   }
   for (size_t i = 0; i < p_scanTexts.size(); i++)
-    note += string(note.empty() ? "" : "\n") + p_scanTexts[i] + ", " + fate;
+    note += string(note.empty() ? "" : "\n") +
+            (rigid ? "Rigid scan: " : "Relaxed scan: ") + p_scanTexts[i] +
+            ", " + fate;
   const string left = supported && constraintsUsed()
       ? constraintUse().leftOut(p_kindCounts) : string();
   if (!left.empty())
