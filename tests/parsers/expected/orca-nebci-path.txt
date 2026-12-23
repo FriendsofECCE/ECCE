@@ -1,0 +1,28 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    orca-nebci-path
+desc:    orca.desc
+fixture: orca/hcn_nebci.out (556 lines)
+args:    '.' 'Transition State (NEB-CI)' 'SCF' 'RHF' '0'
+
+[IRCCOORD][IRCENERGY]  Script=orca.nebpath  Freq=last  Skip=-  Lines=-
+  Begin=^\s*PATH SUMMARY
+  End=^(Straight line distance between images|STATISTICS)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=397 fed=13 rc=0 first-fed='                         PATH SUMMARY'
+    key: IRCCOORD
+      size: 6
+      values: 0 1 2 3 4 5
+      units: Point
+    key: IRCENERGY
+      size: 6
+      values: -92.34348 -92.27487 -92.25260 -92.24604 -92.25596 -92.28429
+      units: Hartree
+
+[ETIME]  Script=orca.etime  Freq=last  Skip=0  Lines=1
+  Begin=TOTAL RUN TIME:
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=556 fed=1 rc=0 first-fed='TOTAL RUN TIME: 0 days 0 hours 0 minutes 59 seconds 99 msec'
+    key: ETIME
+      size: 1
+      values: 59
+

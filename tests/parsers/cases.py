@@ -1264,6 +1264,20 @@ CASES = [
         },
     ),
     dict(
+        # A real ORCA 6.1.1 NEB-CI run of the same path (#471); its images are
+        # read in orca_polar_neb_test.py from hcn_nebci_MEP_trj.xyz.
+        name='orca-nebci-path',
+        desc='orca.desc',
+        fixture='orca/hcn_nebci.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Transition State (NEB-CI)', 'SCF', 'RHF', '0'),
+        expect={
+            'IRCCOORD][IRCENERGY': dict(keys={
+                'IRCENERGY': {'size': '6', 'values': '-92.34348 -92.27487 '
+                              '-92.25260 -92.24604 -92.25596 -92.28429'}}),
+        },
+    ),
+    dict(
         # CH4/def2-SVP Freq with Raman -- degenerate modes (7/8, 9/10,
         # 12/13/14 are triply/doubly degenerate). ORCA's RAMAN SPECTRUM
         # lists every degenerate mode individually (unlike MOPAC's
