@@ -1298,6 +1298,13 @@ exact ones: use one choice for all calculations of a reaction, scan or
 counterpoise series, and compare the setting before subtracting energies. No
 setting means exact.
 
+ECCE-QM broken-symmetry singlets (#1198): setting `ES.Theory.ECCEQM.BrokenSymmetry`
+(0/1, default 0; "Broken-symmetry singlet" in Theory Details, multiplicity 1 only),
+deck keyword `guess_mix true` (with an unrestricted method). Output lines
+`broken_symmetry <note>` (kept / none found lower / not converged), `broken_symmetry_note`
+(a closed-shell optimisation that ends where a lower one exists), `s_squared` and
+`s_squared_ideal`. One HOMO/LUMO pair only. Test: `qm_broken_symmetry`, `qm_broken_symmetry_deck`.
+
 ECCE-QM ghost centres (counterpoise): in a `.qmin` geometry block a fifth
 column `ghost` after the coordinates (` O 2.91 0.0 0.0 ghost`) makes that atom
 a ghost: the element's basis functions, no nucleus, no electrons. Single-point
