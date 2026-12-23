@@ -44,8 +44,11 @@ string TempStorage::systemTempDir()
       return dir;
    }
 #endif
-   const char *td = getenv("TMPDIR");   // not "/tmp" on macOS or when set
-   return td && *td ? string(td) : string("/tmp");
+   // Not "/tmp" on macOS or when set.  A batch job's folder can be gone, and
+   // a relative one would move with the working directory.
+   const char *td = getenv("TMPDIR");
+   return td && *td == '/' && access(td, W_OK | X_OK) == 0 ? string(td)
+                                                          : string("/tmp");
 }
 
 

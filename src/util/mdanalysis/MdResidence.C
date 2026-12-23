@@ -14,7 +14,7 @@ bool residenceTime(const MdSource& traj, const MdGroups& groups, const Residence
   MdFrame fr;
   std::vector<double> times;
   //  member[pair] has one flag per frame; a pair is (centre, solvent atom).
-  std::map<long, std::vector<char>> member;
+  std::map<long long, std::vector<char>> member;
   std::vector<char> seenMolecule(groups.natoms, 0);
   const double c2 = opt.cutoff * opt.cutoff;
   double inSum = 0;
@@ -40,7 +40,7 @@ bool residenceTime(const MdSource& traj, const MdGroups& groups, const Residence
         for (int k = 0; k < 3; k++) d[k] = fr.x[3 * j + k] - fr.x[3 * i + k];
         mdMinimumImage(d, fr.box);
         if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] >= c2) continue;
-        std::vector<char>& m = member[(long)i * groups.natoms + j];
+        std::vector<char>& m = member[(long long)i * groups.natoms + j];
         m.resize(f + 1, 0);
         m[f] = 1;
         any = true;
