@@ -26,6 +26,12 @@ if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccepw PUBLIC OpenMP::OpenMP_CXX)
 endif()
 target_compile_options(eccepw PRIVATE -O3)
+# The version in the output is that of the ECCE it comes with.
+set(_pw_version_file ${CMAKE_CURRENT_SOURCE_DIR}/../../data/client/config/Version)
+file(STRINGS ${_pw_version_file} _pw_version LIMIT_COUNT 1)
+string(REGEX REPLACE "^v" "" _pw_version "${_pw_version}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_pw_version_file})
+set_property(SOURCE output.cpp APPEND PROPERTY COMPILE_DEFINITIONS ECCE_PW_VERSION="${_pw_version}")
 target_compile_features(eccepw PUBLIC cxx_std_17)
 set_target_properties(eccepw PROPERTIES OUTPUT_NAME ecce-pw-lib)
 

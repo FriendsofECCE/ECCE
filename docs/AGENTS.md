@@ -2508,6 +2508,8 @@ The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`,
 `EFERMI`, `BANDFILL`, `BANDGAP`, no code name) plots them; Builder script commands
 `bandcsv <path>`, `bandpng <path>`, `bandwindow <from> <to>` (eV, relative to the plot's
 zero; `to` <= `from` shows all) export and set the window without a dialog.
+`VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
+imported; crystal and settings come from the output alone.
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only

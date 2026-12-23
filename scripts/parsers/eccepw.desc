@@ -1,6 +1,15 @@
 # Parse descriptor for the ecce-pw output (eccepw.epwout; docs/pw/README.md, #1189).
 # One script reads every block and tells them apart by their first line, so Skip=0.
 
+# In the heading, before the title: a title cannot be taken for it.
+[VERSION]
+Script=eccepw.parse
+Begin=^Program version\s+\d
+Frequency=first
+Skip=0
+Lines=1
+[END]
+
 # Energy, error of each SCF iteration. The width of the error column keeps out
 # every other table of numbers.
 [EWVEC][DELTAE]

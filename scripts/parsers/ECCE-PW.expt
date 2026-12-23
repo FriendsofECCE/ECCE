@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+###############################################################################
+# FILENAME:  ECCE-PW.expt
+#
+# SYNTAX: ECCE-PW.expt <epwout>
+#
+# PURPOSE:
+#       Reads an ecce-pw output and writes the ECCE .frag/.param pair so it can
+#       be imported as a completed calculation. The output repeats the whole
+#       setup, so nothing else is needed. The crystal is that of the last
+#       accepted relaxation step, else that of the heading.
+###############################################################################
+import os
+import re
+import sys
+
+from xtb_parse import configure_streams, options
+
+BOHR = 0.529177210903
+FUNCTIONALS = {'PBE': 'PBE', 'LDA (Perdew-Wang)': 'LDA'}
+SMEARINGS = {'Gaussian': 'Gaussian', 'cold': 'Marzari-Vanderbilt (cold)', 'Marzari-Vanderbilt': 'Marzari-Vanderbilt (cold)',
+             'Methfessel-Paxton': 'Methfessel-Paxton'}
+
+
+def table(text, head, first, last):
+    """The columns of the lines below a head line, up to one that does not fit."""
+    out = []
+    at = text.find('\n' + head)
+    for line in text[at + 1:].split('\n')[1:] if at >= 0 else []:
+        words = line.split()
+        try:
+            row = [float(w) for w in words[first:last]]
+        except ValueError:
+            break
+        if len(row) != last - first:
+            break
+        out.append((words[0], row))
+    return out
+
+
+def crystal(text):
+    """Lattice vectors and (element, position), Angstrom."""
+    cell, atoms = table(text, 'Lattice vectors (bohr)', 0, 3)[:3], table(text, 'Atoms (fractional; cartesian', 1, 4)
+    for step in re.findall(r'^Relaxation step +\d+ +accepted *\n.*?^ *End of step', text, re.M | re.S):
+        c, a = table(step, '  lattice (bohr)', 0, 3)[:3], table(step, '  atoms (fractional', 1, 4)
+        if len(c) == 3 and len(a) == len(atoms):
+            cell, atoms = c, a
+    if len(cell) != 3 or not atoms:
+        return None, None
+    cell = [[v * BOHR for v in row] for _, row in cell]
+    return cell, [(re.match('[A-Za-z]*', name)[0], [sum(f[k] * cell[k][j] for k in range(3)) for j in range(3)])
+                  for name, f in atoms]
+
+
+def bandpath(text):
+    """The path as the editor writes it and the points per line; nothing if the
+    lines have different numbers of points, for the editor has one for all.
+    Points between the corners have the label "-"."""
+    points = re.findall(r'^path +\d+ +\S+ +(\S+) +(\S+) +(\S+)(?: +(\S+))? *$', text, re.M)
+    corners = [i for i, p in enumerate(points) if p[3] not in ('', '-')]
+    steps = {b - a for a, b in zip(corners, corners[1:])}
+    if len(steps) != 1 or corners[0] != 0 or corners[-1] != len(points) - 1:
+        return None
+    return '; '.join('%s %s' % (points[i][3], ' '.join('%g' % float(v) for v in points[i][:3])) for i in corners), steps.pop()
+
+
+def settings(text, runtype):
+    """(key, type of its field, value) of the editor's fields."""
+    out = []
+
+    def put(key, kind, value):
+        out.append((key, kind, str(value)))
+
+    def line(pattern):
+        return re.search('^' + pattern, text, re.M)
+
+    m = line(r'Functional +(\S.*?) *$')
+    if m and m[1] in FUNCTIONALS:
+        put('ES.Theory.ECCEPW.Functional', 'menu', FUNCTIONALS[m[1]])
+    m = line(r'Cutoff, waves +(\d+\.\d+) Ry')
+    if m:
+        put('ES.Theory.ECCEPW.CutoffLevel', 'menu', 'Own value')
+        put('ES.Theory.PW.EcutWfc', 'float', '%g' % float(m[1]))
+    m = line(r'k-points +(\d+) x (\d+) x (\d+) grid, shift (\S+) (\S+) (\S+):')
+    if m and all(v in ('0', '0.5') for v in m.groups()[3:]):
+        put('ES.Theory.PW.KPointScheme', 'menu', 'Monkhorst-Pack grid')
+        for i in range(3):
+            put('ES.Theory.PW.KPointsNk%d' % (i + 1), 'integer', m[i + 1])
+            put('ES.Theory.PW.KPointsSk%d' % (i + 1), 'integer', int(m[i + 4] != '0'))
+    m = line(r'Smearing +([\w-]+).*, width (\d+\.\d+) Ry')
+    if m and m[1] in SMEARINGS:
+        put('ES.Theory.PW.Occupations', 'menu', 'Smearing (metal)')
+        put('ES.Theory.PW.Smearing', 'menu', SMEARINGS[m[1]])
+        put('ES.Theory.PW.Degauss', 'float', '%g' % float(m[2]))
+    if runtype == 'Geometry':
+        m = line(r'Relaxation +.* forces are (\S+) Hartree/bohr')
+        if m:
+            put('ES.Runtype.PW.ForcConvThr', 'float', '%.3g' % (2 * float(m[1])))
+        m = line(r'Target pressure +(\S+) kbar')
+        put('ES.Runtype.PW.OptimizeCell', 'toggle', int(bool(m)))
+        if m:
+            put('ES.Runtype.ECCEPW.Pressure', 'float', '%g' % (float(m[1]) / 10))
+    else:
+        put('ES.Runtype.PW.PrintForces', 'toggle', int(bool(line(r'Forces \(Hartree/bohr\)'))))
+        put('ES.Runtype.PW.PrintStress', 'toggle', int(bool(line(r'Stress \('))))
+        path = bandpath(text)
+        if path:
+            put('ES.Runtype.ECCEPW.Bands', 'toggle', 1)
+            put('ES.Runtype.ECCEPW.BandPath', 'text', path[0])
+            put('ES.Runtype.ECCEPW.BandSteps', 'integer', path[1])
+    return out
+
+
+def main():
+    configure_streams()
+    opts, args = options(':hv', sys.argv[1:])
+    if 'v' in opts and 'h' not in opts:
+        return 0
+    if 'h' in opts or len(args) != 1:
+        print('Usage: ECCE-PW.expt <epwout>\nOptions:    -h        this help\n            -v        version')
+        return 0
+    path = args[0]
+    try:
+        with open(path, 'rb') as source:
+            text = source.read().decode('latin-1').replace('\r\n', '\n')
+    except OSError as error:
+        print("Can't read output file %s: %s" % (path, error.strerror), file=sys.stderr)
+        return error.errno or 255
+    cell, atoms = crystal(text)
+    if not text.startswith('ecce-pw') or not cell:
+        print('No crystal structure found in ' + path)
+        return 1
+    root = re.sub(r'\.[^.]*$', '', path)
+    title = os.fsencode(root).decode('latin-1')
+    runtype = 'Geometry' if re.search(r'^Relaxation  ', text, re.M) else 'Energy'
+    # ECCE gives every odd cell a doublet; the program has no spin.
+    electrons = re.search(r'^Electrons +(\d+)', text, re.M)
+    version = re.search(r'^Program version +(\S+)', text, re.M)
+    found = settings(text, runtype)
+    lines = ['title:\t' + title] + (['version:\t' + version[1]] if version else [])
+    lines += ['Category:\tPW', 'Theory:\tPW', 'RunType:\t' + runtype, 'Charge:\t0',
+              'ES.ChemSys.Multiplicity:\t%d' % (1 + (int(electrons[1]) % 2 if electrons else 0))]
+    # Which of the keys are fields of the editor (DavCalculation::processImportParameters).
+    lines += ['EditorFields:\t' + ' '.join('%s=%s' % (key, kind) for key, kind, _ in found)]
+    lines += ['%s:\t%s' % (key, value) for key, _, value in found]
+    with open(root + '.param', 'wb') as out:
+        out.write(('\n'.join(lines) + '\n').encode('latin-1'))
+    lines = ['title:\t' + title, 'type:\tmolecule', 'charge:\t0', 'lattice_vectors:']
+    lines += ['%10.6f %10.6f %10.6f' % tuple(v) for v in cell]
+    lines += ['num_atoms:\t%d' % len(atoms), 'atom_info:\tsymbol cart', 'atom_list:']
+    lines += [' %s %.8f %.8f %.8f' % tuple([name] + r) for name, r in atoms]
+    with open(root + '.frag', 'wb') as out:
+        out.write(('\n'.join(lines) + '\n').encode('latin-1'))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

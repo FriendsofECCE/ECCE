@@ -1,4 +1,5 @@
 ecce-pw: plane-wave density functional theory with norm-conserving pseudopotentials
+Program version      9.7.0
 test
 
 Lattice vectors (bohr)
@@ -27,13 +28,13 @@ Threads              2
 
 Self-consistent field; error: electrostatic energy of the change of the density
  iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
-    1         -8.4521767509            3.030e-02            3.9       0.47
-    2         -8.4548176558            1.256e-03            2.7       0.31
-    3         -8.4549078986            1.743e-05            3.1       0.39
-    4         -8.4549105523            2.117e-07            3.1       0.40
-    5         -8.4549106254            1.749e-08            3.1       0.42
-    6         -8.4549106282            3.439e-10            2.4       0.32
-    7         -8.4549106283            2.841e-12            3.0       0.43
+    1         -8.4521767509            3.030e-02            3.9       0.17
+    2         -8.4548176558            1.256e-03            2.7       0.12
+    3         -8.4549078986            1.743e-05            3.1       0.13
+    4         -8.4549105523            2.117e-07            3.1       0.14
+    5         -8.4549106254            1.749e-08            3.1       0.13
+    6         -8.4549106282            3.439e-10            2.4       0.10
+    7         -8.4549106283            2.841e-12            3.0       0.12
 
 Relaxation step     1  accepted
   energy                  -8.4549106283 Hartree
@@ -50,12 +51,12 @@ End of step
 
 Self-consistent field; error: electrostatic energy of the change of the density
  iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
-    1         -8.4556205166            3.050e-05            5.3       0.70
-    2         -8.4556217248            2.227e-06            1.9       0.22
-    3         -8.4556218151            1.585e-08            2.5       0.25
-    4         -8.4556218190            4.875e-10            3.0       0.41
-    5         -8.4556218191            1.237e-10            3.1       0.40
-    6         -8.4556218191            1.150e-12            2.9       0.39
+    1         -8.4556205166            3.050e-05            5.3       0.21
+    2         -8.4556217248            2.227e-06            1.9       0.08
+    3         -8.4556218151            1.585e-08            2.5       0.11
+    4         -8.4556218190            4.875e-10            3.0       0.13
+    5         -8.4556218191            1.237e-10            3.1       0.13
+    6         -8.4556218191            1.150e-12            2.9       0.13
 
 Relaxation step     2  accepted
   energy                  -8.4556218191 Hartree
@@ -72,11 +73,11 @@ End of step
 
 Self-consistent field; error: electrostatic energy of the change of the density
  iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
-    1         -8.4556250662            1.413e-07            2.7       0.44
-    2         -8.4556252111            2.717e-08            3.4       0.59
-    3         -8.4556252143            2.099e-09            2.7       0.33
-    4         -8.4556252148            2.035e-10            2.4       0.27
-    5         -8.4556252148            7.028e-13            2.8       0.34
+    1         -8.4556250662            1.413e-07            2.7       0.13
+    2         -8.4556252111            2.717e-08            3.4       0.15
+    3         -8.4556252143            2.099e-09            2.7       0.14
+    4         -8.4556252148            2.035e-10            2.4       0.11
+    5         -8.4556252148            7.028e-13            2.8       0.14
 
 Relaxation step     3  accepted
   energy                  -8.4556252148 Hartree
@@ -182,7 +183,7 @@ Energy per cell                 Hartree              Ry
   per atom                  -4.2278126074      -8.4556252148
 Same from the band energies (Harris-Foulkes): -8.4556252148 Hartree
 
-Time (s): setup 0.14, bands 1.64, density 0.23, potential 0.16
+Time (s): setup 0.04, bands 0.57, density 0.07, potential 0.04
 
 Forces (Hartree/bohr)
       1 Si     -0.0000023549   -0.0000000026   -0.0000000024
@@ -191,6 +192,6 @@ End of forces
 Largest force        0.000002 Hartree/bohr = 0.000121 eV/Angstrom
 Net force removed    0.0000000019 0.0000000002 0.0000000004 Hartree/bohr
 Largest correction for the density not fully converged: 1.65e-07 Hartree/bohr
-Time for the forces 0.09 s
-Wall time 8.02 s
+Time for the forces 0.04 s
+Wall time 2.67 s
 ecce-pw finished normally

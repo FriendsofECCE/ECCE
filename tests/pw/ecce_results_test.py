@@ -40,6 +40,9 @@ def properties(output):
             text = run_parser(str(PARSERS), entry, block)
             text = text[0] if isinstance(text, tuple) else text
             for m in re.finditer(r'^key: (\S+)\nsize:\n(.*?)\n(.*?)values:\n(.*?)\n(?:units:.*?)?END$', text, re.M | re.S):
+                if m[1] == 'VERSION':
+                    found.setdefault(m[1], []).append((m[4], m[3]))
+                    continue
                 values = [float(v) for v in m[4].replace('units:', '').split()]
                 size = 1
                 for n in m[2].split():
@@ -63,6 +66,9 @@ def output_checks(name, path):
     def same(key, expected, limit=1e-6):
         check(near(last(found, key), expected, limit), '%s: %s' % (name, key), (last(found, key)[:9], expected[:9]))
 
+    version = re.findall(r'^Program version +(\S+)$', text, re.M)
+    check([v for v, _ in found.get('VERSION', [])] == ['ecce-pw ' + v for v in version] and version,
+          name + ': VERSION', (found.get('VERSION'), version))
     same('TE', numbers(text, r'^  TOTAL ENERGY +(\S+)')[-1:])
     table = re.findall(r'^ +\d+ +(-\d+\.\d{10}) +(\d\.\d{3}e\S+) ', text, re.M)
     for key, column in (('EWVEC', 0), ('DELTAE', 1)):
@@ -120,6 +126,41 @@ def output_checks(name, path):
         check(bool(seen[key]) == wanted, '%s: Progress, %s' % (name, key))
 
 
+def imported(name):
+    """ECCE-PW.expt reads the setup back: the input generator makes the same input of it."""
+    golden, output = ((HERE / 'ecce_golden' / (name + end)).read_text() for end in ('.epwin', '.epwout'))
+    with tempfile.TemporaryDirectory(prefix='eccepw_') as top:
+        run = Path(top) / 'x.epwout'
+        run.write_text(output)
+        for command in (['ECCE-PW.expt', 'x.epwout'], ['ai.eccepw', '-p', '-f', '-n', 'x', '-t', 'x.epwin']):
+            (Path(top) / 'x.epwin').write_bytes((PARSERS / 'eccepw.tpl').read_bytes())
+            proc = subprocess.run([sys.executable, str(PARSERS / command[0])] + command[1:], cwd=top,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+            if not check(proc.returncode == 0, '%s: %s' % (name, command[0]), proc.stdout):
+                return
+        param, made = (Path(top) / 'x.param').read_text(), (Path(top) / 'x.epwin').read_text()
+
+    def setup(text):
+        return [line for line in text[:text.index('\nlattice')].splitlines() if not re.match('title|#', line)]
+
+    check(setup(made) == setup(golden), name + ': the imported setup makes the same input', (setup(made), setup(golden)))
+    places = [float(v) for v in re.findall(r'-?\d+\.\d+', made[made.index('\nlattice'):])]
+    steps = output.split(' accepted\n')[1:]
+    if steps:
+        cell = [float(v) * BOHR for v in re.search(r'lattice \(bohr\)\n((?:.*\n){3})', steps[-1])[1].split()]
+        check(near(places[:9], cell, 2e-6), name + ': the cell is that of the last accepted step', (places[:9], cell))
+    else:
+        wanted = [float(v) for v in re.findall(r'-?\d+\.\d+', golden[golden.index('\nlattice'):])]
+        check(near(places, wanted, 2e-6), name + ': the imported crystal', (places, wanted))
+    fields = dict(f.split('=') for f in re.search(r'^EditorFields:\t(.*)', param, re.M)[1].split())
+    keys = [k for k in re.findall(r'^(ES\.\S+):', param, re.M) if k != 'ES.ChemSys.Multiplicity']
+    dialogs = ''.join(f.read_text() for f in (REPO / 'scripts/codereg').glob('eccepw*.dlg'))
+    kinds = {'combo': 'menu', 'check': 'toggle', 'int': 'integer', 'float': 'float', 'text': 'text'}
+    types = {k: kinds.get(w) for w, k in re.findall(r'^(\w+) name=(\S+)', dialogs, re.M)}
+    check(sorted(fields) == sorted(keys) and all(types.get(k) == v for k, v in fields.items()),
+          name + ': every setting is a field of the dialogs, with its type', (fields, keys))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--program')
@@ -139,6 +180,7 @@ def main():
                     if args.update:
                         stored.write_text(out)
         output_checks(name, stored)
+        imported(name)
     # An SCF that did not converge has the same tables under another heading.
     with tempfile.TemporaryDirectory(prefix='eccepw_') as top:
         bad = Path(top) / 'bad.epwout'

@@ -2,7 +2,7 @@
 type: map
 title: "ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack behind ECCE_OFFER_PW (#1189)"
 area: codereg
-paths: ["packs/ECCE-PW/pack.txt", "packs/ECCE-PW/resource.xml", "data/client/cap/ECCE-PW.edml", "scripts/parsers/ai.eccepw", "scripts/parsers/eccepw.desc", "scripts/parsers/eccepw.parse", "scripts/parsers/eccepw_lattice.py", "scripts/parsers/eccepw_job.py", "scripts/codereg/eccepwtheory.dlg", "scripts/codereg/eccepwruntype.dlg", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/pw/ecce_input_test.py"]
+paths: ["packs/ECCE-PW/pack.txt", "packs/ECCE-PW/resource.xml", "data/client/cap/ECCE-PW.edml", "scripts/parsers/ai.eccepw", "scripts/parsers/eccepw.desc", "scripts/parsers/eccepw.parse", "scripts/parsers/ECCE-PW.expt", "scripts/parsers/eccepw_lattice.py", "scripts/parsers/eccepw_job.py", "scripts/codereg/eccepwtheory.dlg", "scripts/codereg/eccepwruntype.dlg", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/pw/ecce_input_test.py"]
 issues: [1032, 1189]
 ---
 - **Hidden**: `offer ECCE_OFFER_PW` in `pack.txt` keeps the pack out of the build
@@ -26,10 +26,16 @@ issues: [1032, 1189]
 - **Band path**: cubic lattices are recognised in any primitive cell; tetragonal,
   orthorhombic and hexagonal ones only from a primitive cell along the axes.
   Others need a typed path. Of a supercell it is the path of the supercell.
-- **Results**: `eccepw.desc`, one script `eccepw.parse`. Keys are those of
+- **Results**: `eccepw.desc`, one script `eccepw.parse`. The program prints the
+  version of the ECCE it is built with (`data/client/config/Version`): `VERSION`. Keys are those of
   Quantum ESPRESSO; new ones, in eV: `EFERMI`, `BANDGAP` (on the path; `HLGAP` is
   the gap at the k-points of the SCF), `KPOINTS`, `KEIGEN`, `BANDPATH`, `BANDS`.
   No panel shows the four tables, and QE's own parsers read no levels.
 - **Rejected relaxation steps are no frames**: the last frame becomes the
   structure of the calculation. After `relax cell`, `TE` belongs to the final
   calculation with fresh plane waves and differs from the last `TEVEC`.
+- **Import**: `ECCE-PW.expt` reads only the output, which repeats the setup. The
+  line `EditorFields` in its `.param` names the editor's keys with their types;
+  `DavCalculation::processImportParameters` keeps those, so a code pack needs no
+  entry in the table there (without it such keys are dropped silently). Not
+  recoverable: the maximum of steps, a k-point list, a path with unequal lines.
