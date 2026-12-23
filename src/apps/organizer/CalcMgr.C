@@ -2981,6 +2981,15 @@ void CalcMgr::runTestCommand(const string& line)
                                    ? "running?" : "plain") +
                   " copyvalue=" + box->copyText(0) +
                   " energyselectable=" + (box->energySelectable() ? "1" : "0");
+        // Mouse selection (#501): Ctrl+A on the painted text, as the user would get.
+        {
+          for (int i = 0; i < 3; i++) wxYield();
+          const string sel = box->selectAll();
+          int lines = sel.empty() ? 0 : 1;
+          for (char c : sel) if (c == '\n') lines++;
+          outcome += " selectedlines=" + std::to_string(lines) +
+                     " selectedchars=" + std::to_string(sel.size());
+        }
         // Where the box and every tool button sit, to see none overlap (#1088).
         outcome += " boxrect=" + std::to_string(box->GetPosition().x) + "," +
                    std::to_string(box->GetPosition().y) + "," +

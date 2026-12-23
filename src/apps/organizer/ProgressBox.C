@@ -45,9 +45,74 @@ static const char *ACTIONS[3] = {
   "Reconnect", "Check Job on Machine", "Show Output So Far" };
 
 
+//  Painted text cannot be selected by the toolkit, so every selectable run is
+//  recorded as it is drawn and the box does the highlighting itself.
+struct TextRun { wxRect box; wxString text; };
+struct PaintState {
+  std::vector<TextRun> runs;
+  bool has = false;
+  wxPoint a, b;       // selection ends, in reading order
+};
+static PaintState *g_paint = 0;
+
+// Is point p before (-1) or after (+1) the run in reading order, else 0.
+static int placeOf(const wxRect& r, const wxPoint& p)
+{
+  if (p.y < r.y || (p.y < r.y + r.height && p.x <= r.x)) return -1;
+  if (p.y >= r.y + r.height || p.x >= r.x + r.width) return 1;
+  return 0;
+}
+
+static int charAt(wxDC& dc, const wxString& s, int x)
+{
+  wxArrayInt ext;
+  dc.GetPartialTextExtents(s, ext);
+  for (size_t i = 0; i < ext.size(); i++)
+    if (x < ((i ? ext[i - 1] : 0) + ext[i]) / 2) return (int)i;
+  return (int)s.length();
+}
+
+// The selected span [from, to) of a run, empty when it is not touched.
+static bool spanOf(wxDC& dc, const TextRun& r, const PaintState& st, int& from, int& to)
+{
+  if (!st.has) return false;
+  const int pa = placeOf(r.box, st.a), pb = placeOf(r.box, st.b);
+  if (pa > 0 || pb < 0) return false;
+  from = pa < 0 ? 0 : charAt(dc, r.text, st.a.x - r.box.x);
+  to = pb > 0 ? (int)r.text.length() : charAt(dc, r.text, st.b.x - r.box.x);
+  return to > from;
+}
+
+static void put(wxDC& dc, const wxString& s, int x, int y)
+{
+  PaintState *st = g_paint;
+  if (!st || s.empty()) { dc.DrawText(s, x, y); return; }
+  TextRun run;
+  run.text = s;
+  run.box = wxRect(wxPoint(x, y), dc.GetTextExtent(s));
+  int from = 0, to = 0;
+  if (!spanOf(dc, run, *st, from, to)) {
+    dc.DrawText(s, x, y);
+  } else {
+    const int x1 = x + dc.GetTextExtent(s.Left(from)).x;
+    const int x2 = x + dc.GetTextExtent(s.Left(to)).x;
+    const wxColour fgc = dc.GetTextForeground();
+    dc.DrawText(s.Left(from), x, y);
+    dc.SetBrush(wxBrush(wxSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHT)));
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.DrawRectangle(x1, y, x2 - x1, run.box.height);
+    dc.SetTextForeground(wxSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHTTEXT));
+    dc.DrawText(s.Mid(from, to - from), x1, y);
+    dc.SetTextForeground(fgc);
+    dc.DrawText(s.Mid(to), x2, y);
+  }
+  st->runs.push_back(run);
+}
+
+
 ProgressBox::ProgressBox(wxWindow *parent)
   : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-            wxFULL_REPAINT_ON_RESIZE, "progressBox"),
+            wxFULL_REPAINT_ON_RESIZE | wxWANTS_CHARS, "progressBox"),
     p_received(0), p_finished(false), p_completed(false), p_lastHeard(0),
     p_collapsed(false), p_timer(this), p_paints(0)
 {
@@ -56,6 +121,9 @@ ProgressBox::ProgressBox(wxWindow *parent)
   Bind(wxEVT_TIMER, &ProgressBox::OnTimer, this);
   Bind(wxEVT_SIZE, &ProgressBox::OnSize, this);
   Bind(wxEVT_LEFT_DOWN, &ProgressBox::OnClick, this);
+  Bind(wxEVT_MOTION, &ProgressBox::OnMotion, this);
+  Bind(wxEVT_LEFT_UP, &ProgressBox::OnLeftUp, this);
+  Bind(wxEVT_KEY_DOWN, &ProgressBox::OnKey, this);
   Bind(wxEVT_CONTEXT_MENU, &ProgressBox::OnContextMenu, this);
   ewxConfig::getConfig(INIFILE)->Read(FOLDKEY, &p_collapsed);
   p_energyLabel = new wxStaticText(this, wxID_ANY, "");
@@ -98,6 +166,7 @@ bool ProgressBox::set(const string& text, double received, bool finished,
   if (text != p_text) {
     p_text = text;
     p_progress.parse(text);
+    clearSelection();
   }
   if (finished) p_progress.setFrequencies(p_frequencies);
   p_received = received;
@@ -142,8 +211,102 @@ void ProgressBox::setCollapsed(bool collapsed)
 
 void ProgressBox::OnClick(wxMouseEvent& event)
 {
-  if (event.GetY() < headingHeight()) setCollapsed(!p_collapsed);
+  if (event.GetY() < headingHeight()) { setCollapsed(!p_collapsed); return; }
+  //  A press starts a text selection; the buttons and the energy are widgets
+  //  of their own and never get here.
+  SetFocus();
+  p_haveSel = false;
+  p_selA = p_selB = event.GetPosition();
+  p_dragging = true;
+  if (!HasCapture()) CaptureMouse();
+  Refresh();
+}
+
+
+void ProgressBox::OnMotion(wxMouseEvent& event)
+{
+  if (!p_dragging || !event.LeftIsDown()) return;
+  p_selB = event.GetPosition();
+  p_haveSel = true;
+  Refresh();
+}
+
+
+void ProgressBox::OnLeftUp(wxMouseEvent& event)
+{
+  if (HasCapture()) ReleaseMouse();
+  if (!p_dragging) return;
+  p_dragging = false;
+  p_selB = event.GetPosition();
+  p_haveSel = p_haveSel && p_selA != p_selB;
+  Refresh();
+}
+
+
+void ProgressBox::OnKey(wxKeyEvent& event)
+{
+  if (event.ControlDown() && event.GetKeyCode() == 'C') copySelection();
+  else if (event.ControlDown() && event.GetKeyCode() == 'A') selectAll();
   else event.Skip();
+}
+
+
+void ProgressBox::clearSelection()
+{
+  p_haveSel = p_dragging = false;
+}
+
+
+// The runs between the selection ends, one row per line.
+string ProgressBox::selectedText()
+{
+  if (!p_haveSel) return "";
+  PaintState st;
+  st.has = true;
+  const bool fwd = p_selA.y < p_selB.y || (p_selA.y == p_selB.y && p_selA.x <= p_selB.x);
+  st.a = fwd ? p_selA : p_selB;
+  st.b = fwd ? p_selB : p_selA;
+  std::vector<Run> runs = p_runs;
+  std::stable_sort(runs.begin(), runs.end(), [](const Run& l, const Run& r) {
+    return l.box.y != r.box.y ? l.box.y < r.box.y : l.box.x < r.box.x; });
+  wxClientDC dc(this);
+  dc.SetFont(GetFont());
+  wxString out;
+  int lastY = 0, lastRight = 0;
+  bool first = true;
+  for (const Run& r : runs) {
+    TextRun t; t.box = r.box; t.text = r.text;
+    int from, to;
+    if (!spanOf(dc, t, st, from, to)) continue;
+    if (!first) {
+      if (r.box.y != lastY) out += "\n";
+      else if (r.box.x > lastRight + 2) out += "  ";
+    }
+    out += r.text.Mid(from, to - from);
+    first = false;
+    lastY = r.box.y;
+    lastRight = r.box.x + r.box.width;
+  }
+  return string(out.utf8_str());
+}
+
+
+string ProgressBox::selectAll()
+{
+  p_selA = wxPoint(-1, -1);
+  p_selB = wxPoint(100000, 100000);
+  p_haveSel = true;
+  Refresh();
+  return selectedText();
+}
+
+
+void ProgressBox::copySelection()
+{
+  const string text = selectedText();
+  if (text.empty() || !wxTheClipboard->Open()) return;
+  wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(text.c_str())));
+  wxTheClipboard->Close();
 }
 
 
@@ -213,6 +376,9 @@ void ProgressBox::OnContextMenu(wxContextMenuEvent&)
     menu.Append(ids[1], "Copy energy with unit");
   }
   menu.Append(ids[2], "Copy all");
+  const int selId = wxNewId();
+  if (p_haveSel && !selectedText().empty()) menu.Prepend(selId, "Copy selection");
+  menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { copySelection(); }, selId);
   menu.Bind(wxEVT_MENU, [this, ids](wxCommandEvent& e) {
     for (int i = 0; i < 3; i++)
       if (e.GetId() == ids[i] && wxTheClipboard->Open()) {
@@ -223,6 +389,7 @@ void ProgressBox::OnContextMenu(wxContextMenuEvent&)
   });
   PopupMenu(&menu);
 }
+
 
 
 // The one line of the folded box, after its heading.
@@ -495,7 +662,7 @@ static void drawPlot(wxDC& dc, const wxRect& r, const JobProgress::Block& blk,
     dc.DrawText(s, std::max(area.x, std::min(px - w / 2, area.GetRight() - w)),
                 area.GetBottom() + 2);
   }
-  dc.DrawText(U(label + (blk.plotXUnit.empty() ? "" : " (x: " + blk.plotXUnit + ")")),
+  put(dc, U(label + (blk.plotXUnit.empty() ? "" : " (x: " + blk.plotXUnit + ")")),
               r.x, area.GetBottom() + axisH);
 }
 
@@ -510,17 +677,17 @@ static void drawRow(wxDC& dc, const wxString& row, int x, int y, const wxColour&
   while (from > 0 && wxIsdigit(row[from - 1])) --from;
   long n = 0;
   if (at <= 0 || from == at || !row.Mid(from, at - from).ToLong(&n)) {
-    dc.DrawText(row, x, y);
+    put(dc, row, x, y);
     return;
   }
   const wxString head = row.Left(from), count = row.Mid(from, at + 10 - from);
-  dc.DrawText(head, x, y);
+  put(dc, head, x, y);
   dc.SetTextForeground(!grey && n != expected ? bad : fg);
-  dc.DrawText(count, x + dc.GetTextExtent(head).x, y);
+  put(dc, count, x + dc.GetTextExtent(head).x, y);
   dc.SetTextForeground(fg);
   const wxString tail = row.Mid(at + 10);
   if (!tail.empty())
-    dc.DrawText(tail, x + dc.GetTextExtent(head + count).x, y);
+    put(dc, tail, x + dc.GetTextExtent(head + count).x, y);
 }
 
 
@@ -575,7 +742,7 @@ wxSize ProgressBox::layout(wxDC *dc)
     m.SetFont(bold);
     if (dc) {
       dc->SetTextForeground(text);
-      dc->DrawText(U(head), 0, y);
+      put(*dc, U(head), 0, y);
     }
     const int headW = m.GetTextExtent(U(head)).x;
     m.SetFont(normal);
@@ -583,7 +750,7 @@ wxSize ProgressBox::layout(wxDC *dc)
       const string line = foldedText();
       if (dc) {
         dc->SetTextForeground(lost ? amber : pal.axis);
-        dc->DrawText(U(line), headW + gap, y);
+        put(*dc, U(line), headW + gap, y);
       }
       w = headW + gap + m.GetTextExtent(U(line)).x;
       size = wxSize(w, headingHeight());
@@ -613,13 +780,13 @@ wxSize ProgressBox::layout(wxDC *dc)
                            "; ECCE keeps trying to reach its monitor.";
           if (dc) dc->SetTextForeground(amber);
           for (const wxString& r : wrapLine(m, a, availW)) {
-            if (dc) dc->DrawText(r, 0, y);
+            if (dc) put(*dc, r, 0, y);
             p_rows.push_back(wxRect(0, y, m.GetTextExtent(r).x, lh));
             y += lh;
           }
           if (dc) dc->SetTextForeground(text);
           for (const wxString& r : wrapLine(m, b, availW)) {
-            if (dc) dc->DrawText(r, 0, y);
+            if (dc) put(*dc, r, 0, y);
             p_rows.push_back(wxRect(0, y, m.GetTextExtent(r).x, lh));
             y += lh;
           }
@@ -676,7 +843,7 @@ wxSize ProgressBox::layout(wxDC *dc)
           if (dc) {
             dc->SetFont(bold);
             dc->SetTextForeground(fg);
-            dc->DrawText(U(b.title), 0, y);
+            put(*dc, U(b.title), 0, y);
             dc->SetFont(normal);
           }
           for (size_t li = 0; li < b.lines.size(); li++) {
@@ -691,7 +858,7 @@ wxSize ProgressBox::layout(wxDC *dc)
                   ri + 1 == rows.size()) {
                 const int ax = x0 + m.GetTextExtent(rows[ri]).x;
                 dc->SetTextForeground(b.alertBad && !lost ? pal.imaginary : fg);
-                dc->DrawText(U(string(MIDDOT) + b.alert), ax, y);
+                put(*dc, U(string(MIDDOT) + b.alert), ax, y);
                 dc->SetTextForeground(fg);
               }
               y += lh;
@@ -703,9 +870,9 @@ wxSize ProgressBox::layout(wxDC *dc)
             if (dc) {
               const wxString t = U(c.label + " " + c.value + " ");
               dc->SetTextForeground(fg);
-              dc->DrawText(t, x, y);
+              put(*dc, t, x, y);
               dc->SetTextForeground(lost ? fg : c.met ? pal.raman : pal.imaginary);
-              dc->DrawText(U(c.met ? CHECK : CROSS), x + dc->GetTextExtent(t).x, y);
+              put(*dc, U(c.met ? CHECK : CROSS), x + dc->GetTextExtent(t).x, y);
             }
             if ((int)(i % cols) == cols - 1 || i + 1 == b.criteria.size())
               y += lh;
@@ -776,7 +943,7 @@ wxSize ProgressBox::layout(wxDC *dc)
           if (dc) {
             dc->SetFont(small);
             dc->SetTextForeground(pal.axis);
-            dc->DrawText(U(JobProgress::updatedText(a)), 0, y);
+            put(*dc, U(JobProgress::updatedText(a)), 0, y);
             dc->SetFont(normal);
           }
           y += lh;
@@ -807,7 +974,7 @@ wxSize ProgressBox::layout(wxDC *dc)
           if (dc) dc->SetTextForeground(text);
           for (const string& l : p_check)
             for (const wxString& r : wrapLine(m, l, availW)) {
-              if (dc) dc->DrawText(r, 0, y);
+              if (dc) put(*dc, r, 0, y);
               p_rows.push_back(wxRect(0, y, m.GetTextExtent(r).x, lh));
               y += lh;
             }
@@ -847,7 +1014,16 @@ void ProgressBox::OnPaint(wxPaintEvent&)
       CallAfter([this]() { if (p_relayout) p_relayout(); });
     }
   }
+  PaintState st;
+  st.has = p_haveSel;
+  const bool fwd = p_selA.y < p_selB.y || (p_selA.y == p_selB.y && p_selA.x <= p_selB.x);
+  st.a = fwd ? p_selA : p_selB;
+  st.b = fwd ? p_selB : p_selA;
+  g_paint = &st;
   layout(&dc);
+  g_paint = 0;
+  p_runs.clear();
+  for (const TextRun& r : st.runs) { Run q; q.box = r.box; q.text = r.text; p_runs.push_back(q); }
 }
 
 
