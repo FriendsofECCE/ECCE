@@ -258,7 +258,10 @@ def dialogCheck(display, root, item, scratch):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", 0))
     path = codeFile("codereg", script)
-    argv = [sys.executable, path, restore,
+    #  A dialog without a Python form (ECCE-PW) is drawn by ecce-dialog.
+    start = ([os.path.join(apps.INSTALL, "bin", "ecce-dialog"), path]
+             if path.endswith(".dlg") else [sys.executable, path])
+    argv = start + [restore,
             str(sock.getsockname()[1]), "GUIValues",
             "Writable", "DebugOff", cat, theory, runtype, "smallscreen",
             "0", "C1", "10", "1", "1", "5", "2", "3"]
