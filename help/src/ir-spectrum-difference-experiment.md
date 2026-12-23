@@ -76,3 +76,27 @@ software, and **Experimental...** reads it back (the first block, the curve).
 `ecce-spectrum <calcA> [<calcB>] [--exp FILE] [--fwhm W] [--scale S]
 [--lo X --hi X --step D]` writes the same curves as CSV (or `--json`). The
 panel reads experimental files with the same tool, so the two agree.
+
+## Circular dichroism: ECD and VCD
+
+A chiral molecule absorbs left and right circularly polarised light
+differently. The rotatory strength R of a transition says by how much and with
+which sign, so these spectra have bands above and below a zero line. The mirror
+image of the molecule gives the same spectrum with the opposite sign. That is
+how a computed spectrum, compared with a measured one, tells which of the two
+forms a sample is.
+
+- **ECD** (electronic transitions): run a TD-DFT calculation with ORCA or
+  Gaussian 16; nothing extra has to be asked for. The **UV/Vis Spectrum** panel
+  then draws the ECD bands below the absorption, with the same width and axis,
+  and lists R in 10⁻⁴⁰ cgs. **ECD: Velocity / Length** chooses the form of R.
+  The velocity form does not depend on where the molecule lies; with a large
+  basis set the two agree.
+- **VCD** (vibrations): in a Gaussian 16 frequency run, tick **VCD (circular
+  dichroism)** in the run-type details. The vibrational spectrum then gets a
+  VCD pane, R in 10⁻⁴⁴ cgs, with the same width, line shape and scaling
+  factor as the IR spectrum.
+
+To see the mirror image, calculate it in the same folder and choose it under
+**Compare**. One spectrum is then shown at a time; the buttons in the corner of
+the plot switch between UV-vis and ECD, or between IR and VCD.
