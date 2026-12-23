@@ -135,7 +135,8 @@ time the placed set changes. Test: `tests/apps/residue_label_colour_test.py`.
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
-Lattice boxes (an error without a lattice; `showlattice` also works on the box
+Lattice boxes, and `pbc equal on|off` its "b and c equal a" box (b and c then
+follow a (an error without a lattice; `showlattice` also works on the box
 of an MD frame, below). A CIF imported by a script has
 its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
 are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`

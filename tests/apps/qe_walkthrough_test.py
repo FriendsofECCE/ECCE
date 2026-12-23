@@ -421,7 +421,7 @@ CASES = {
             "add Si Lone 0 0 0", "wait 1500",
             "panel Periodic Builder", "wait 2000", "shot builder-atom",
             "pbc create", "wait 1000", "pbc type Lattice",
-            "pbc cell 5.43 5.43 5.43 90 90 90", "wait 1000",
+            "pbc equal on", "pbc cell 5.43 9 9 90 90 90", "wait 1000",
             "pbc spacegroup Fd-3m", "pbc generate", "wait 2000",
             "info", "expect atoms 8", "shot builder-generated",
             "save", "wait 4000", "quit"],
