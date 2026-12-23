@@ -4,6 +4,8 @@
 # the finished packages all read this list.
 CP2K
 CREST
+G03
+G09
 G16
 GROMACS
 LAMMPS

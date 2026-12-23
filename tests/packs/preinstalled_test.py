@@ -76,6 +76,16 @@ def named_files(sb, home, layer, names):
     out = subprocess.run([sys.executable, str(tools / 'verifyinput'), '-f', str(deck), '-c', 'MOPAC'], env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout
     check('"NOTAWORD"' in out and '"PM7"' not in out, "the input check uses the pack's word list", out)
+    # From a shell nothing puts the packs' own check modules on PYTHONPATH.
+    (sb.root / 'Si.upf').write_text('<UPF version="2.0.1"><PP_HEADER functional="PBE"/></UPF>\n')
+    pw, lmp = sb.root / 'pw.in', sb.root / 'lmp.in'
+    pw.write_text("&SYSTEM\n nat=1\n pseudo_dir='.'\n/\nATOMIC_SPECIES\nSi 28.08 Si.upf\n")
+    lmp.write_text('units real\n')
+    bare = {k: v for k, v in env.items() if k != 'PYTHONPATH'}
+    for path, code, want in ((pw, 'QuantumESPRESSO', 'generated with PBE'), (lmp, 'LAMMPS', 'no run or minimize')):
+        out = subprocess.run([sys.executable, str(tools / 'verifyinput'), '-f', str(path), '-c', code], env=bare,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout
+        check(want in out, 'the input check from a shell finds the modules of the %s pack' % code, out)
     shutil.rmtree(str(home / 'scripts'))
 
 
@@ -170,7 +180,27 @@ def main():
     rc, obj, out = run('list')
     check([p['layer'] for p in obj['packs'] if p['name'] == 'MOPAC' and p['in_use']] == ['ecce'],
           'list marks the one in use', out)
+    # The server TUI offers codes by the same rule, without the user's own packs.
+    (home / 'scripts').mkdir(exist_ok=True)
+    if not (home / 'scripts/ecce_codefiles.py').exists():
+        shutil.copy(str(REPO / 'scripts/ecce_codefiles.py'), str(home / 'scripts'))
+    sys.path.insert(0, str(REPO / 'packaging/dataserver/tui'))
+    from ecce_server_tui.codes import available_codes
+    shutil.copytree(str(layer / 'ORCA'), str(sb.user / 'Mine'))
+    (sb.user / 'Mine/cap/ORCA.edml').rename(sb.user / 'Mine/cap/Mine.edml')
+    (sb.system / 'MOPAC/cap/MOPAC.edml').write_text('<EDML/>')
+    was = os.environ.get('ECCE_PACK_DIRS')
+    os.environ['ECCE_PACK_DIRS'] = os.pathsep.join((str(sb.user), str(sb.system)))
+    codes = available_codes(home)
+    check('MOPAC' in codes and 'ORCA' in codes and 'Mine' not in codes,
+          'the server TUI reads the copy in use, not an old one of the system', codes)
     (sb.system / 'MOPAC/manifest.json').write_text(json.dumps(dict(text, version='99.9')))
+    check('MOPAC' not in available_codes(home), 'and a newer one of the system')
+    if was is None:
+        del os.environ['ECCE_PACK_DIRS']
+    else:
+        os.environ['ECCE_PACK_DIRS'] = was
+    shutil.rmtree(str(sb.user / 'Mine'))
     check(str(sb.system / 'MOPAC/parsers') in same_path('a newer copy of the system'),
           'a newer system copy is used')
 

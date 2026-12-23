@@ -137,6 +137,11 @@ jobs:
         with:
           name: ecce-debian-trixie-deb
           path: build-cmake/*.deb
+      # For the release page: a missing pack's message sends the user there.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ecce-code-packs
+          path: build-cmake/packs/*.zip
 
   # Build only, no packaging: keeps the vendored Inventor core
   # (-DECCE_USE_COIN=OFF, #166) compiling for the one release it stays a

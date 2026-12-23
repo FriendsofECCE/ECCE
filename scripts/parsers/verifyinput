@@ -12,6 +12,17 @@ import os
 import re
 import sys
 
+# A pack's check modules, also when run from a shell: only ECCE's programs put
+# the pack folders on PYTHONPATH (#475). A build without packs has no such module.
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
+try:
+    import ecce_codefiles
+    ecce_codefiles.extend_sys_path('parsers')
+except ImportError:
+    ecce_codefiles = None
+finally:
+    sys.path.pop()
+
 
 NUM = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][-+]?\d+)?'
 Z = dict(zip(
@@ -115,16 +126,8 @@ def electronCount(charge, multiplicity, atomLines, assumed=False):
 def knownWords(codeName):
     places = []
     home = os.environ.get('ECCE_HOME')
-    # A code pack brings its own list (#475); no module in a build without packs.
-    here = os.path.dirname(os.path.realpath(__file__))
-    sys.path.append(os.path.join(here, '..'))
-    try:
-        import ecce_codefiles
+    if ecce_codefiles:        # a code pack brings its own list (#475)
         places += ecce_codefiles.part_dirs('verify')[:-1]
-    except ImportError:
-        pass
-    finally:
-        sys.path.pop()
     if home and home != '0':
         places.append(home + '/data/client/config/verify')
     # Preserve the checkout lookup as well as the installed ECCE_HOME lookup.

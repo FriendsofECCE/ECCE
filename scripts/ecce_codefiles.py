@@ -81,12 +81,13 @@ def _packs_in(base):
     return [f for f in folders if os.path.isfile(os.path.join(f, 'manifest.json'))]
 
 
-def pack_roots(home=None):
+def pack_roots(home=None, user=True):
     """Folders of the packs in use: user layer, system layer, then those that
     come with ECCE, each layer sorted by name. Of a pack that comes with ECCE
     only one copy is used, the user's or the system's if it is newer: an old
-    download must not outlive an update of ECCE."""
-    roots = [f for base in layer_dirs() for f in _packs_in(base)]
+    download must not outlive an update of ECCE. USER false: without the user
+    layer, for what every user of the machine has."""
+    roots = [f for base in layer_dirs()[0 if user else 1:] for f in _packs_in(base)]
     for mine in _packs_in(shipped_dir(home)):
         name, version = os.path.basename(mine), pack_version(mine)
         same = [f for f in roots if os.path.basename(f) == name]

@@ -40,7 +40,8 @@ STUB_KEEP = ('DataFiles', 'MOOrdering', 'GaussianBasisSetRules')
 
 
 def read_spec(path):
-    spec = {'parts': {}, 'folder': Path(path).resolve().parent, 'pack_only': False}
+    spec = {'parts': {}, 'folder': Path(path).resolve().parent, 'pack_only': False,
+            'retired': False}
     for line in Path(path).read_text().splitlines():
         words = line.split('#', 1)[0].split()
         if not words:
@@ -50,7 +51,7 @@ def read_spec(path):
             spec['parts'].setdefault(key, []).extend(values)
         elif key in ('codes', 'fragment'):
             spec[key] = values
-        elif key == 'pack_only':
+        elif key in ('pack_only', 'retired'):
             spec[key] = values == ['yes']
         elif key in ('pack', 'version', 'min_ecce', 'potentials', 'offer'):
             spec[key] = values[0]
@@ -138,6 +139,10 @@ def fragment(spec):
     """The <ResourceType> blocks of the pack's codes, in one <ResourceDescriptor>
     (G03 carries Gaussian-98 too: its parsers call Gaussian-03 scripts)."""
     blocks = ''.join(_fragment_block(app, spec) for app in spec['fragment'])
+    # ECCE offers a type for new calculations by its MenuItem, and opens and
+    # imports calculations of one without it.
+    if spec['retired']:
+        blocks = re.sub(r'[ \t]*<MenuItem>New [^<]*</MenuItem>\n', '', blocks)
     return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % blocks).encode('latin-1')
 
 
