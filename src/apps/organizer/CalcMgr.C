@@ -13186,9 +13186,7 @@ void CalcMgr::getToolsMenu(wxMenu & menu, WxResourceTreeItemData * itemData)
   vector<ResourceTool *>::iterator toolItor = toolVec.begin();
   for (;toolItor != toolVec.end(); toolItor++) {
     // The editor's basis panel replaces the Basis Set Tool (see startApp).
-    if ((*toolItor)->getName() == BASISTOOL &&
-        !getenv("ECCE_FULL_BASIS_TOOL") && ToolTabs::enabled())
-      continue;
+    if ((*toolItor)->getName() == BASISTOOL) continue;
     // The MD editors are registered once, as NWChem's, and also edit the
     // GROMACS tasks: name the code of the task (as the summary buttons do).
     wxString label = wxString::FromUTF8((*toolItor)->getMenuItem().c_str());
@@ -13282,13 +13280,13 @@ void CalcMgr::startApp(const string& appIn, int force, const string& url,
     startApp("Builder", force, url, codename, debug);
     return;
   }
-  // The Basis Set Tool window is retired (#1063): its button and menu open
-  // the editor at its basis panel, unless Preferences > Advanced asks for
-  // the old window.  Without tabs the editor has no panel to show.
+  // The Basis Set button and menu open the editor at its basis panel.
   string app = appIn;
-  bool basisPanel = app == BASISTOOL && !url.empty() &&
-                    !getenv("ECCE_FULL_BASIS_TOOL") && ToolTabs::enabled();
-  if (basisPanel) app = CALCED;
+  if (app == BASISTOOL) {
+    if (url.empty()) return;
+    app = CALCED;
+  }
+  bool basisPanel = appIn == BASISTOOL;
   if (app == "CalculationEditor" && !url.empty()) {
     Resource *step = EDSIFactory::getResource(EcceURL(url));
     if (step && !step->getProp(VDoc::getEcceNamespace() + ":recipe.step").empty()

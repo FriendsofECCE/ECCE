@@ -51,36 +51,8 @@ Gateway.helpBtn:               cgi-bin/help/cshelp?help&overview_start.html
 # --------------------------
 # BasisSetTool
 # --------------------------
-Basistool:                           cgi-bin/help/toolhelp?basis
-Basistool.Details:                   cgi-bin/help/cshelp?basis&overview_bs_details.html
-Basistool.popleList:                 cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.othersegList:              cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.ccList:                    cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.otherGCList:               cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.ecpOrbitalList:            cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.dftOrbitalList:            cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.polarList:                 cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.diffuseList:               cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.rydbergList:               cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.orbitalTab:                cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.basisTab:                  cgi-bin/help/cshelp?basis&overview_basislist.html
-Basistool.detailsBtn:                cgi-bin/help/cshelp?basis&overview_bs_details.html
-Basistool.contextForm:               cgi-bin/help/cshelp?basis&overview_periodictable.html
 
-Basistool.addTableBtn                cgi-bin/help/cshelp?basis&overview_addtable.html
-Basistool.configTab:                 cgi-bin/help/cshelp?basis&overview_basistabs.html
-Basistool.simpleTable:               cgi-bin/help/cshelp?basis&overview_basistabs.html
-Basistool.elementTable:              cgi-bin/help/cshelp?basis&overview_basistabs.html
-Basistool.atomTable:                 cgi-bin/help/cshelp?basis&overview_basistabs.html
-Basistool.codeForm:                  cgi-bin/help/cshelp?basis&overview_options.html
-Basistool.numbersForm:               cgi-bin/help/cshelp?basis&overview_options.html
 
-Basistool.molecularBasisMenu:        cgi-bin/help/cshelp?basis&overview_menumolbasis.html
-Basistool.tableEditMenu:             cgi-bin/help/cshelp?basis&overview_menuedit.html
-Basistool.atomicBasisMenu:           cgi-bin/help/cshelp?basis&overview_menuatombases.html
-Basistool.optionsMenu:               cgi-bin/help/cshelp?basis&overview_menumbrowse.html
-Basistool.help:                      cgi-bin/help/cshelp?basis&overview_menuhelp.shtml
-Basistool.menuBar:                   cgi-bin/help/cshelp?basis&overview_menubar.shtml
 BasisSetRevisionHistory:             cgi-bin/help/cshelp?basis&overview_menuatombases.html
 
 # --------------------------

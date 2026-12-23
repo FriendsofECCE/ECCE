@@ -20,7 +20,6 @@ title_of() {
     organizer)    echo "ECCE Organizer" ;;
     builder)      echo "ECCE Builder" ;;
     calced)       echo "ECCE Calculation Editor" ;;
-    basistool)    echo "ECCE Basis Set Tool" ;;
     machbrowser)  echo "ECCE Machine Browser" ;;
     machregister) echo "ECCE Machine Register" ;;
     launcher)     echo "ECCE Job Launcher" ;;

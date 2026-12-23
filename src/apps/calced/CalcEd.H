@@ -455,7 +455,6 @@ class CalcEd: public CalcEdGUI,
     // it covers; "" when there is none or it covers none of them.
     string matchingEcp(const string& basis, const vector<string>& elements,
                        vector<string>& covered);
-    void openBasisSetTool();
     // The basis panel in the Set-up tab, a window moved to tabs first;
     // false without tabs.
     bool showBasisPanel();

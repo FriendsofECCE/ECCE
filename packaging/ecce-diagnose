@@ -467,7 +467,7 @@ fi
 # core file.  Copy only ECCE's programs' reports, so other applications'
 # crashes never leave the machine; the newest 5 from the last 7 days.
 if [ "$(uname -s)" = Darwin ]; then
-  ECCE_PROGS="ecce ecce-qm wish python python3 Python basistool builder calced
+  ECCE_PROGS="ecce ecce-qm wish python python3 Python builder calced
     gateway gmxprepare launcher machbrowser machregister mddynamics mdenergy
     mdoptimize mdprepare metadyn organizer pertable solvate vizthumbnail
     ecce-dialog ecce-tool hostkeydialog msgdialog passdialog"

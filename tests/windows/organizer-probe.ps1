@@ -38,7 +38,7 @@ public static class Res {
   }
 }
 "@
-foreach ($a in "organizer", "builder", "calced", "basistool", "machregister", "launcher") {
+foreach ($a in "organizer", "builder", "calced", "machregister", "launcher") {
   $f = "$Ecce\bin\$a.exe"
   if (Test-Path $f) { Check ([Res]::Icons($f) -gt 0) "$a.exe has an icon resource" }
 }

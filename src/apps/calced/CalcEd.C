@@ -1707,13 +1707,15 @@ void CalcEd::processEditCompletion(const EditEvent& ee)
  */
 void CalcEd::OnToolClick(wxCommandEvent &event)
 {
-  // In the Set-up tab the basis button shows the basis panel; the full
-  // tool is that panel's button.
+  // The basis button shows the basis panel in the Set-up tab.
   ResourceTool *basis =
       ResourceDescriptor::getResourceDescriptor().getTool(BASISTOOL);
-  if (basis && event.GetId() == basis->getId() &&
-      (p_setupArea || !getenv("ECCE_FULL_BASIS_TOOL")) && showBasisPanel())
+  if (basis && event.GetId() == basis->getId()) {
+    if (!showBasisPanel())
+      p_feedback->setMessage("The basis panel is in the Set-up tab: use "
+                             "Window > Move to Tabs.", WxFeedback::INFO);
     return;
+  }
   // ... and the Launch... button shows the Launcher's panel.
   ResourceTool *launcher =
       ResourceDescriptor::getResourceDescriptor().getTool(LAUNCHER);
@@ -1736,16 +1738,6 @@ void CalcEd::showLaunchPanel()
   ResourceTool *launcher =
       ResourceDescriptor::getResourceDescriptor().getTool(LAUNCHER);
   if (launcher) startApp(launcher->getId(), 0, p_context);
-}
-
-
-void CalcEd::openBasisSetTool()
-{
-  ResourceTool *basis =
-      ResourceDescriptor::getResourceDescriptor().getTool(BASISTOOL);
-  if (!basis) return;
-  doSave();
-  startApp(basis->getId(), 0, p_context);
 }
 
 
@@ -6127,11 +6119,11 @@ void CalcEd::startApp(int id, int force, const string& url) const
 
 void CalcEd::startApp(const string& app, int force, const string& url) const
 {
-  // The retired Basis Set Tool (#1063): the basis panel instead, as the
-  // Organizer does.
-  if (app == BASISTOOL && !getenv("ECCE_FULL_BASIS_TOOL") &&
-      const_cast<CalcEd*>(this)->showBasisPanel())
+  // The Basis Set Tool is the basis panel.
+  if (app == BASISTOOL) {
+    const_cast<CalcEd*>(this)->showBasisPanel();
     return;
+  }
   // A tool that opens in this process (#983, the editor is a window of the
   // Organizer): the gateway would start a program instead.
   if (InProcessTools::handles(app)) {

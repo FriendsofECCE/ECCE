@@ -171,10 +171,7 @@ menu is grey.
 - **Builder...** (Ctrl+B): the structure of the selected calculation in the
   Builder.
 - The calculation's **Basis Set** button opens its Calculation Editor at
-  the basis panel (see the Set-up tab below). The separate Basis Set Tool
-  window is retired; it is listed here again, as **Basis Set Tool...**
-  (Ctrl+S), only with **Separate Basis Set Tool window** ticked in
-  **Edit > Preferences > Advanced**.
+  the basis panel (see the Set-up tab below).
 - **Launcher...** (Ctrl+L): from the ready state on.
 - **Viewer...** (Ctrl+R): the results of the selected calculation.
 - For an MD task, the editor of its kind (Prepare, Optimize, Energy or
@@ -398,10 +395,7 @@ greyed out.
   the library's description and literature reference of the picked set.
   **Remove ECP**, **Remove fitting sets** and **Remove augmenting sets** take
   what was added off the checked elements or the named atoms, and **Clear all**
-  removes the whole basis; each is saved at once, like an assignment. The old Basis Set
-  Tool window can still be brought back by ticking **Separate Basis Set
-  Tool window** in **Edit > Preferences > Advanced** (kept for one release),
-  which also adds a **Full Basis Set Tool...** button here. Codes whose details exist only in the older form (NWChem,
+  removes the whole basis; each is saved at once, like an assignment. Codes whose details exist only in the older form (NWChem,
   Quantum ESPRESSO, CP2K, GROMACS and others) still open those
   details in a window, and the area says so. **Small**: one
   tool per tab, each the full width of the window, for small screens and X

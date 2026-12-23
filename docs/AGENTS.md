@@ -809,16 +809,14 @@ replicated, folded, wrapped or saved. **Show Lattice** in the Periodic Builder
 `GTSTRESS: framebox shown=0|1 <low corner> to <high corner>` when there is one.
 Tests: `tests/md/box_test.py`, `tests/viz/frame_box_test.C`.
 
-## Checking the Basis Set Tool window
+## Checking the Basis Set Tool
 
-The window is retired (#1063): with tabs, `start Basistool URL`, the
+There is no separate window any more (#1145): `start Basistool URL`, the
 calculation's Basis Set button and the editor's basis button open the
 Calculation Editor at its basis panel (the start message carries
 `actiontopic=basis`), and the Organizer's Tools menu has no Basis Set Tool
-item. `ECCE_FULL_BASIS_TOOL=1` (Preferences > Advanced, key
-`Advanced.FullBasisTool`) brings the window, the menu item and the panel's
-**Full Basis Set Tool...** button back; tests of the old window set it.
-Without tabs (`ECCE_ONE_PROCESS=0`, layout Windowed) the old window still opens.
+item. In a Windowed editor with no Set-up tab the button says so in the
+editor's message area; use the window's **Window > Move to Tabs**.
 
 `tests/apps/basis_tool_size_test.py` (ctest `apps_basis_tool_size`) checks
 content sizing, selection-row growth and saved geometry on a private
@@ -937,7 +935,6 @@ through the command-line tools in "Commands". You cannot click in the windows.
 | Launcher | Chooses machine, queue, cores, wall time and allocation profile, and submits. Its Machine settings row shows Local Submission or Remote Submission for the current calculation and machine. | Opened from the Organizer for several calculations; for one calculation the Organizer's Launch button (hook `launchbutton URL`) opens its editor tab with the Launch panel (same as the editor's Launch... button), the Launcher tab only without tabs or without a set-up area |
 | Register Machines | Registers compute machines: codes, job script, queues. | **Tools > Register Machines...**, or `ecce -machine` |
 | Machine Browser | Runs a few status queries on a registered machine over ECCE's login. | From the Organizer or Launcher |
-| Basis Set Tool (retired) | The old basis window; the editor's basis panel replaces it. | Only with `ECCE_FULL_BASIS_TOOL=1` (Preferences > Advanced, **Separate Basis Set Tool window**) |
 
 A calculation with no code (a structure holder for docking, an import: empty `ecce:application`) shows the same overview as any calculation, with the Builder button, and no longer the raw Namespace/Name/Value property table. That table (still shown for other resources) hides server properties that have no namespace.
 
@@ -1182,7 +1179,7 @@ several `;`-separated sets are applied as one step (`basis assign def2-tzvp @ O 
 theorysum= runtypesum=` (the editor's summary lines); `no set-up area` under Small, `not a set-up tab` when the active tab is
 not an editor). Stored in `~/.ECCE/EcceGlobal` as `WindowsAndTabs.Layout`
 (`normal|small|wide|custom`) and, for Custom, `WindowsAndTabs.<key>`
-(`tab|window`, keys `builder calced basistool mdeditors mdprepare launcher`). A tool
+(`tab|window`, keys `builder calced mdeditors mdprepare launcher`). A tool
 opened after a change follows it; the tab strip itself is made when the
 Organizer starts, so going from Windowed to tabs needs a restart (a fresh install is Normal). The window's
 menu bar is the active tab's. Right-click on a tab: **Open in Window** (this

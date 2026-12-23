@@ -18,7 +18,6 @@ const std::vector<WindowLayout::Tool>& WindowLayout::tools()
   static const std::vector<Tool> t = {
     {"builder", "Builder / Viewer"},
     {"calced", "Calculation Editor"},
-    {"basistool", "Basis Set Tool"},
     {"mdeditors", "MD editors (Energy, Optimize, Dynamics, GROMACS Prepare)"},
     {"mdprepare", "MD Prepare"},
     {"launcher", "Launcher"},
