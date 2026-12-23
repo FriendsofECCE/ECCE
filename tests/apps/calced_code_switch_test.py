@@ -47,6 +47,10 @@ def codeResources():
         for resource in ET.parse(config).iter("ResourceType"):
             if resource.findtext("FactoryCategory") != "EsCalculation":
                 continue
+            # A retired code (Gaussian 09, 03, 98) comes without a menu entry:
+            # its calculations open, and no button offers it.
+            if resource.find("MenuItem") is None:
+                continue
             application = resource.get("applicationType")
             # CodeFactory discovers code names from EDML filenames; reaction
             # resources can reuse another code's descriptor without a code button.
