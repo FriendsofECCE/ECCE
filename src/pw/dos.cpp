@@ -58,7 +58,10 @@ double Tetrahedra::states(double e) const {
 Dos densityOfStates(const PlaneWaveSystem& system, const ScfResult& scf, const DosOptions& o, int bands) {
   const auto start = std::chrono::steady_clock::now();
   std::vector<int> where;
-  const std::vector<KPoint> points = monkhorstPack(o.grid, Vector3d::Zero(), &where);
+  const std::vector<KPoint> all = monkhorstPack(o.grid, Vector3d::Zero(), &where);
+  std::vector<int> star;
+  const std::vector<KPoint> points = irreducible(all, keepingPoints(system.operations(), all), &star);
+  for (int& w : where) w = star[w];
   std::vector<Vector3d> at;
   for (const KPoint& p : points) at.push_back(p.f);
   const BandsAt levels = bandsAt(system, scf.potential, at, bands);
@@ -76,6 +79,7 @@ Dos densityOfStates(const PlaneWaveSystem& system, const ScfResult& scf, const D
 
   Dos r;
   r.points = o.grid[0] * o.grid[1] * o.grid[2];
+  r.calculated = static_cast<int>(points.size());
   r.bands = bands;
   r.unconverged = static_cast<int>(std::count(levels.converged.begin(), levels.converged.end(), false));
   double lowest = 1e300, highest = -1e300;

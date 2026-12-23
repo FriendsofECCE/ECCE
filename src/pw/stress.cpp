@@ -73,7 +73,7 @@ Stress stress(const PlaneWaveSystem& system, const ScfResult& scf) {
   out.scf = shapeStrain(system, coefficients(system.potential(scf.rho).v - scf.potential),
                         [](const Species& s, double q) { return s.form->rhoAtomSlope(q); });
 
-  const std::vector<KPoint>& k = system.options().kpoints;
+  const std::vector<KPoint>& k = system.kpoints();
   const int nk = static_cast<int>(k.size());
   out.kinetic.setZero();
   out.nonlocal.setZero();
@@ -105,6 +105,7 @@ Stress stress(const PlaneWaveSystem& system, const ScfResult& scf) {
   out.total.setZero();
   for (Matrix3d* t : {&out.kinetic, &out.hartree, &out.xc, &out.local, &out.nonlocal, &out.core, &out.ewald, &out.scf}) {
     *t /= -volume;
+    symmetrise(system.operations(), crystal.cell, *t);
     out.total += *t;
   }
   out.total = (0.5 * (out.total + out.total.transpose())).eval();

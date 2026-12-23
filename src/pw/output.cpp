@@ -48,7 +48,15 @@ void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
   print(os, "Cutoff, waves        %.4f Ry (%.4f Hartree)\n", 2 * o.cutoff, o.cutoff);
   print(os, "Cutoff, density      %.4f Ry (%.4f Hartree)\n", 2 * o.densityCutoff, o.densityCutoff);
   print(os, "FFT grid             %d x %d x %d, %zu plane waves for the density\n", o.grid[0], o.grid[1], o.grid[2], system.density().size());
-  print(os, "k-points             %s: %zu points (k and -k count as one)\n", in.kpointText.c_str(), o.kpoints.size());
+  print(os, "k-points             %s: %zu points (k and -k count as one), %zu calculated\n", in.kpointText.c_str(),
+        o.kpoints.size(), system.kpoints().size());
+  if (o.operations.empty()) os << "Symmetry             not used\n";
+  else {
+    print(os, "Symmetry             %zu operations", o.operations.size());
+    if (system.operations().size() < o.operations.size())
+      print(os, ", %zu used: the others do not fit the FFT grid or the k-points", system.operations().size());
+    os << "\n";
+  }
   if (system.metal()) {
     print(os, "Electrons            %g, %d bands calculated\n", c.electrons(), o.bands);
     print(os, "Smearing             %s, width %.5f Ry (%.4f eV)\n", smearingName(o.smearing), 2 * o.width, o.width * kHartreeEv);
@@ -74,7 +82,7 @@ void writeIteration(std::ostream& os, const Iteration& i) {
 }
 
 void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResult& r) {
-  const std::vector<KPoint>& k = system.options().kpoints;
+  const std::vector<KPoint>& k = system.kpoints();
   if (r.converged) print(os, "converged in %d iterations\n", r.iterations);
   else print(os, "NOT CONVERGED after %d iterations: the numbers below are not a result\n", r.iterations);
 
@@ -258,7 +266,8 @@ void writePath(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
 
 void writeDos(std::ostream& os, const Input& in, const PlaneWaveSystem& system, const ScfResult& scf, const Dos& d) {
   const auto& n = in.dos.grid;
-  print(os, "\nDensity of states: %zu energies, %d x %d x %d k-points, %d bands, ", d.energy.size(), n[0], n[1], n[2], d.bands);
+  print(os, "\nDensity of states: %zu energies, %d x %d x %d k-points (%d calculated), %d bands, ", d.energy.size(), n[0], n[1], n[2],
+        d.calculated, d.bands);
   if (in.dos.width > 0) print(os, "Gaussian width %.4f eV\n", in.dos.width * kHartreeEv);
   else os << "linear tetrahedra\n";
   os << "Energy (eV), states per eV and cell (both spins), states below the energy\n";

@@ -143,7 +143,7 @@ def scf_reference(exe, pseudo, *names, file="scf_reference.json"):
     good = True
     for name in names or cases:
         c = cases[name]
-        r = scf(exe, scf_input(c, pseudo))
+        r = scf(exe, scf_input(c, pseudo, "symmetry no\n"))   # pw.x had every k-point
         e, q = r["energy"], c["energy"]
         mine = dict(total=e["TOTAL ENERGY"], hartree=e["Hartree"], xc=e["exchange-correlation"], ewald=e["Ewald"],
                     one_electron=e["kinetic"] + e["local potential"] + e["nonlocal potential"])
@@ -170,7 +170,41 @@ def scf_reference(exe, pseudo, *names, file="scf_reference.json"):
         print("%-13s Ry/atom: " % name + ", ".join("%s %+.1e" % (k, v) for k, v in diff.items())
               + "; bands %.3f meV; %d iterations, %.1f s%s" % (1000 * worst, r["iterations"], r["wall"], "" if ok else "  FAIL"))
         good &= ok
+        with_symmetry = scf(exe, scf_input(c, pseudo))
+        good &= compare_symmetry(name, r, with_symmetry, len(c["atoms"]))
     return good
+
+
+def operations(r):
+    """Operations found and used."""
+    m = re.search(r"^Symmetry +(\d+) operations(?:, (\d+) used)?", r["text"], re.M)
+    return (int(m.group(1)), int(m.group(2) or m.group(1))) if m else (0, 0)
+
+
+def compare_symmetry(name, no, yes, atoms, count=None, points=None, limit=1e-8):
+    """The same crystal with every k-point and with the irreducible ones, Ry per atom;
+    forces in Hartree/bohr, stress in kbar, the Fermi level in eV as printed."""
+    energy = max(abs(no["energy"][k] - yes["energy"][k]) for k in ("TOTAL ENERGY",)) * 2 / atoms
+    found, used = operations(yes)
+    text = "%-13s symmetry: %d operations, %d used; %d k-points -> %d; energy %.1e Ry/atom" % (
+        name, found, used, len(no["bands"]), len(yes["bands"]), energy)
+    ok = energy < limit and abs(sum(b[1] for b in yes["bands"]) - 1) < 1e-6
+    ok &= count is None or found == count
+    ok &= points is None or (len(no["bands"]), len(yes["bands"])) == points
+    if "Fermi level" in no["text"]:
+        level = abs(fermi(no) - fermi(yes))
+        text += ", Fermi level %.0e eV" % level
+        ok &= level < 5e-5
+    if "Forces (Hartree/bohr)" in no["text"]:
+        worst = max(abs(x - y) for p, q in zip(read_forces(no)[0], read_forces(yes)[0]) for x, y in zip(p, q))
+        text += ", forces %.1e" % worst
+        ok &= worst < 1e-6
+    if "\nStress" in no["text"]:
+        worst = max(abs(x - y) for x, y in zip(read_stress(no), read_stress(yes)))
+        text += ", stress %.1e kbar" % worst
+        ok &= worst < 5e-3
+    print(text + ", %.2f s -> %.2f s%s" % (no["wall"], yes["wall"], "" if ok else "  FAIL"))
+    return ok
 
 
 def reference_case(name, file="scf_reference.json", **changes):
@@ -325,6 +359,12 @@ def read_forces(r):
     block = r["text"].split("\nForces (Hartree/bohr)\n")[1].split("End of forces")[0]
     net = re.search(r"Net force removed +(\S+) (\S+) (\S+)", r["text"]).groups()
     return [[float(x) for x in line.split()[2:]] for line in block.splitlines()], [float(x) for x in net]
+
+
+def read_stress(r):
+    """The nine components, kbar."""
+    block = r["text"].split("\nStress (Hartree/bohr^3")[1].split("End of stress")[0]
+    return [float(x) for line in block.splitlines()[1:4] for x in line.split()[-3:]]
 
 
 def forces(exe, pseudo, *names):
@@ -617,7 +657,8 @@ def bands(exe, pseudo):
     """A path without stored numbers: same bands as the SCF where they share a
     k-point, distances, labels, degeneracies, the gap of Si, and wrong input."""
     si = reference_case("si_pbe", bands=6, cutoff=24, grid=[2, 2, 2], shift=[0, 0, 0])
-    r = scf(exe, scf_input(si, pseudo, path_block(L_G_X)))
+    # Every point: the one kept of the X star need not be the X of the path.
+    r = scf(exe, scf_input(si, pseudo, "symmetry no\n" + path_block(L_G_X)))
     points, gap, rest = read_path(r["text"])
     good = True
 
@@ -785,9 +826,99 @@ def dos_reference(exe, pseudo):
     return good
 
 
+FCC = lambda a: [[0, a / 2, a / 2], [a / 2, 0, a / 2], [a / 2, a / 2, 0]]
+BCC = lambda a: [[-a / 2, a / 2, a / 2], [a / 2, -a / 2, a / 2], [a / 2, a / 2, -a / 2]]
+HEX = lambda a, c: [[a, 0, 0], [-a / 2, a * 3 ** 0.5 / 2, 0], [0, 0, c]]
+
+
+def crystal(lattice, atoms, cutoff, bands, grid, shift=(0, 0, 0), functional="pbe", **more):
+    return dict(lattice=lattice, atoms=atoms, cutoff=cutoff, bands=bands, grid=grid, shift=shift, functional=functional, **more)
+
+
+def symmetry_cases():
+    """Crystal, operations found, k-points without and with symmetry (None = not looked at)."""
+    si = [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]]
+    cold = dict(smearing="cold", width=0.02)
+    cube = [[7.65 if i == j else 0 for j in range(3)] for i in range(3)]
+    al4 = [["Al", 0, 0, 0], ["Al", 0, 0.5, 0.5], ["Al", 0.5, 0, 0.5], ["Al", 0.5, 0.5, 0]]
+    third = 1 / 3
+    return {
+        "Si": (crystal(FCC(10.26), si, 24, 5, (4, 4, 4)), 48, (36, 8)),
+        "Si, shifted": (crystal(FCC(10.26), si, 24, 5, (4, 4, 4), (0.5, 0.5, 0.5)), 48, (32, 10)),
+        # half a step along one axis only: the grid has less symmetry than the crystal
+        "Si, one shift": (crystal(FCC(10.26), si, 24, 5, (4, 4, 4), (0.5, 0, 0)), 48, None),
+        # the grid of 24 holds the translation by a quarter, that of 27 does not
+        "Si, FFT 24": (crystal(FCC(10.26), si, 24, 5, (4, 4, 4)), 48, (36, 8), "fft_grid 24 24 24\n"),
+        # [111] stays a threefold axis: 3 rotations and 3 mirrors, twice with the exchange of the atoms
+        "Si, along 111": (crystal(FCC(10.26), [si[0], ["Si", 0.26, 0.26, 0.26]], 24, 5, (3, 3, 3)), 12, None),
+        # no rotation stays, only the inversion that exchanges the atoms
+        "Si, displaced": (crystal(FCC(10.26), [si[0], ["Si", 0.27, 0.24, 0.255]], 24, 5, (3, 3, 3)), 2, (14, 14)),
+        "NaCl": (crystal(FCC(10.66), [["Na", 0, 0, 0], ["Cl", 0.5, 0.5, 0.5]], 60, 9, (3, 3, 3)), 48, (14, 4)),
+        "Al": (crystal(FCC(7.65), [["Al", 0, 0, 0]], 20, 6, (8, 8, 8), **cold), 48, (260, 29)),
+        "Al4": (crystal(cube, al4, 20, 14, (4, 4, 4), **cold), 192, (36, 10)),
+        "Fe": (crystal(BCC(5.2), [["Fe", 0, 0, 0]], 60, 14, (4, 4, 4), **cold), 48, (36, 8)),
+        "graphene": (crystal(HEX(4.65, 14.0), [["C", third, 2 * third, 0.25], ["C", 2 * third, third, 0.25]], 40, 8, (6, 6, 1), **cold),
+                     24, (20, 7)),
+        "graphite": (crystal(HEX(4.65, 12.68), [["C", 0, 0, 0.25], ["C", 0, 0, 0.75], ["C", third, 2 * third, 0.25],
+                                                ["C", 2 * third, third, 0.75]], 40, 13, (4, 4, 2), **cold), 24, (20, 8)),
+    }
+
+
+def symmetry(exe, pseudo, *names):
+    """Energy, forces, stress and Fermi level with every k-point and with the irreducible ones."""
+    good = True
+    for name, (c, count, points, *extra) in symmetry_cases().items():
+        if names and name not in names:
+            continue
+        extra = "forces yes\nstress yes\n" + "".join(extra)
+        # Levels and stress are first order in the error of the density, the energy second.
+        text = scf_input(c, pseudo, extra).replace("convergence 1e-11", "convergence 1e-12")
+        no, yes = scf(exe, text + "symmetry no\n"), scf(exe, text)
+        good &= compare_symmetry(name, no, yes, len(c["atoms"]), count, points)
+    return good
+
+
+def symmetry_dos_relax(exe, pseudo):
+    """The density of states and a relaxation with and without symmetry."""
+    good = True
+    cases = symmetry_cases()
+    for name, grid, points in (("Si", 10, (504, 47)), ("Al", 12, (868, 72)), ("graphite", 8, None)):
+        c = dict(cases[name][0], grid=(3, 3, 3))
+        for method in ("", "dos_width 0.2 ev\n"):
+            text = scf_input(c, pseudo, "dos yes\ndos_grid %d %d %d\n" % (grid, grid, grid if name != "graphite" else 2) + method)
+            no, yes = scf(exe, text + "symmetry no\n"), scf(exe, text)
+            count = [int(re.search(r"k-points \((\d+) calculated\)", r["text"]).group(1)) for r in (no, yes)]
+            a, b = read_dos(no["text"])[0], read_dos(yes["text"])[0]
+            # An edge of a band moves by the last digit of a level; the integral is what counts.
+            worst = max(abs(p[2] - q[2]) for p, q in zip(a, b))
+            ok = len(a) == len(b) and worst < 2e-3 and (points is None or tuple(count) == points)
+            print("%-9s DOS, %s: %d k-points -> %d, integral within %.1e, %.2f s -> %.2f s%s" % (
+                name, "Gaussian" if method else "tetrahedra", *count, worst, no["wall"], yes["wall"], "" if ok else "  FAIL"))
+            good &= ok
+
+    si8 = [["Si", *x] for x in ((0, 0, 0), (0, .5, .5), (.5, 0, .5), (.5, .5, 0), (.25, .25, .25), (.25, .75, .75), (.75, .25, .75), (.75, .75, .25))]
+    along = cases["Si, along 111"][0]
+    for name, c, extra, count in (
+            ("Si, along 111", along, "relax atoms\n", 12),
+            ("Si, along 111, cell", along, "relax cell\n", 12),
+            # one atom held: only what leaves it in its place stays
+            ("Si, one fixed", dict(along, atoms=[along["atoms"][0] + ["fixed"], along["atoms"][1]]), "relax atoms\n", 6),
+            ("Si8, cell", crystal([[10.0 if i == j else 0 for j in range(3)] for i in range(3)], si8, 16, 17, (2, 2, 2)), "relax cell\n", 192)):
+        text = scf_input(c, pseudo, extra)
+        no, yes = scf(exe, text + "symmetry no\n"), scf(exe, text)
+        found = operations(yes)[0]
+        energy = abs(no["energy"]["TOTAL ENERGY"] - yes["energy"]["TOTAL ENERGY"]) * 2 / len(c["atoms"])
+        steps = [len(read_steps(r["text"])) for r in (no, yes)]
+        ok = found == count and energy < 1e-7
+        print("relax %-19s %d operations, %d -> %d steps, energy %.1e Ry/atom, %.2f s -> %.2f s%s" % (
+            name, found, *steps, energy, no["wall"], yes["wall"], "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
-             "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors,
+             "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors, "symmetry": symmetry, "symmetry_dos_relax": symmetry_dos_relax,
              "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "relax": relax, "relax_cell": relax_cell, "relax_reference": relax_reference,
             
              "bands": bands, "bands_reference": bands_reference,

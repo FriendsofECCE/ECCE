@@ -50,6 +50,8 @@ PlaneWaveSystem::PlaneWaveSystem(Crystal crystal, ScfOptions options)
       g_(crystal_.cell, fft_, Vector3d::Zero(), opt_.densityCutoff, opt_.waveCell ? *opt_.waveCell : crystal_.cell) {
   const double t0 = seconds();
   occupied_ = filledBands(crystal_.electrons());
+  operations_ = keepingPoints(keepingGrid(opt_.operations, opt_.grid), opt_.kpoints);
+  kpoints_ = irreducible(opt_.kpoints, operations_);
   // In a compressed cell the waves chosen in another one are shorter than the cutoff says.
   double shortest = 1;
   if (opt_.waveCell) shortest = (crystal_.cell.b.transpose() * opt_.waveCell->b.transpose().inverse()).operatorNorm();
@@ -119,7 +121,7 @@ PlaneWaveSystem::Potential PlaneWaveSystem::potential(const Eigen::VectorXcd& rh
 ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& report, const ScfStart* from) const {
   ScfResult r;
   double t = seconds();
-  const int nk = static_cast<int>(opt_.kpoints.size());
+  const int nk = static_cast<int>(kpoints_.size());
   const double electrons = crystal_.electrons();
   r.occupied = occupied_;
   r.bands.resize(nk);
@@ -133,7 +135,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   const bool overK = nk >= threads();
 #pragma omp parallel for schedule(dynamic) if (overK)
   for (int k = 0; k < nk; ++k) {
-    h[k] = std::make_unique<Hamiltonian>(hamiltonian(opt_.kpoints[k].f));
+    h[k] = std::make_unique<Hamiltonian>(hamiltonian(kpoints_[k].f));
     r.psi[k] = from ? from->result->psi[k] : startingBands(*h[k], opt_.bands);
   }
   r.times.setup = setupSeconds_ + seconds() - t;
@@ -163,13 +165,13 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     bool enough = true;   // every band that holds electrons was solved accurately
     double smearingSum = 0;
     if (metal()) {
-      r.fermi = fermiLevel(opt_.smearing, opt_.width, r.bands, opt_.kpoints, electrons);
+      r.fermi = fermiLevel(opt_.smearing, opt_.width, r.bands, kpoints_, electrons);
       for (int k = 0; k < nk; ++k) {
         int last = 1;
         for (int b = 0; b < opt_.bands; ++b) {
           const double x = (r.fermi - r.bands[k][b]) / opt_.width;
           r.occupations[k][b] = occupation(opt_.smearing, x);
-          smearingSum += 2 * opt_.kpoints[k].weight * opt_.width * smearingEnergy(opt_.smearing, x);
+          smearingSum += 2 * kpoints_[k].weight * opt_.width * smearingEnergy(opt_.smearing, x);
           if (std::fabs(r.occupations[k][b]) > 1e-6) last = b + 1;
         }
         enough = enough && last <= filled[k];
@@ -181,7 +183,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     std::vector<double> kinetic(nk), nonlocal(nk);
 #pragma omp parallel for schedule(static) if (overK)
     for (int k = 0; k < nk; ++k) {
-      const Eigen::VectorXd w = 2 * opt_.kpoints[k].weight * r.occupations[k].head(filled[k]);
+      const Eigen::VectorXd w = 2 * kpoints_[k].weight * r.occupations[k].head(filled[k]);
       const Eigen::MatrixXcd psi = r.psi[k].leftCols(filled[k]);
       Eigen::VectorXd mine = Eigen::VectorXd::Zero(n);
       h[k]->addDensity(psi, w, mine);
@@ -194,6 +196,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     fft_.toReciprocal(grid.data(), &g_.reach);
     Eigen::VectorXcd out(in.size());
     for (Eigen::Index i = 0; i < out.size(); ++i) out[i] = grid[static_cast<Eigen::Index>(g_.grid[i])];
+    symmetrise(operations_, g_, fft_, out);
     r.times.density += seconds() - t;
 
     t = seconds();
@@ -204,7 +207,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     for (int k = 0; k < nk; ++k) {
       e.kinetic += kinetic[k];
       e.nonlocal += nonlocal[k];
-      bandSum += 2 * opt_.kpoints[k].weight * r.bands[k].dot(r.occupations[k]);
+      bandSum += 2 * kpoints_[k].weight * r.bands[k].dot(r.occupations[k]);
     }
     const double volume = crystal_.cell.volume;
     e.local = volume * out.dot(vlocal_).real();
