@@ -120,10 +120,14 @@ def cases():
 
 def execute(script, data, args, directory, interpreter):
     with tempfile.TemporaryDirectory(prefix=".orca-port-", dir=str(REPO)) as work:
+        # A structure was printed before the energy; the file is newer than the Perl.
+        step = Path(work) / "orcaTraceStep"
+        step.touch()
         cmd = ([interpreter] if interpreter else []) + [str(directory / script)] + args
         proc = subprocess.run(cmd,
                               input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               cwd=work, timeout=30)
+        step.unlink(missing_ok=True)
         files = {str(p.relative_to(work)): p.read_bytes().hex()
                  for p in sorted(Path(work).rglob("*")) if p.is_file()}
         return dict(stdout=proc.stdout.hex(), stderr=proc.stderr.hex(), rc=proc.returncode, files=files)

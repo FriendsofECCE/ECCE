@@ -3754,9 +3754,4 @@ UNCOVERED = {
 # GUI consequence (atoms collapsing to the origin) has to be handled some
 # other way.
 # ---------------------------------------------------------------------------
-KNOWN_LONG_TEVEC = {
-    'orca-nebts-path': 'The TS optimisation after an NEB-TS run prints no '
-                       'coordinates in its first and its final-energy step, '
-                       'so TEVEC (4 steps) outruns GEOMTRACE (2 frames). '
-                       'A program fault (#471), not yet fixed.',
-}
+KNOWN_LONG_TEVEC = {}
