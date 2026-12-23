@@ -89,13 +89,19 @@ def main():
         if not s.services(True):
             check(False, "services came up")
             return CHECKS.report()
-        name = "calcedthumb-%d" % int(time.time())
-        stub = os.path.join(work, name + ".vinain")
-        open(stub, "w").write("# placeholder\n")
-        url, out = s.create(name, "vina_es", stub, "vina.vinain", rundir,
-                            extra=("procs=2", "code=Vina", "pdb=" + cplx))
-        if not check(url is not None, "calculation created", out):
-            return CHECKS.report()
+        #  Two calculations, because the second editor's request is the one
+        #  that used to be lost: the renderer stays up after the first and
+        #  the execer kept a startup packet for it (#1421).
+        urls = []
+        for which in ("one", "two"):
+            name = "calcedthumb-%s-%d" % (which, int(time.time()))
+            stub = os.path.join(work, name + ".vinain")
+            open(stub, "w").write("# placeholder\n")
+            url, out = s.create(name, "vina_es", stub, "vina.vinain", rundir,
+                                extra=("procs=2", "code=Vina", "pdb=" + cplx))
+            if not check(url is not None, "calculation %s created" % which, out):
+                return CHECKS.report()
+            urls.append(url)
 
         display = xdisplay.Display().__enter__()
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
@@ -112,41 +118,45 @@ def main():
                                        start_new_session=True)
         time.sleep(15)
 
-        cmdfile = os.path.join(s.state, "calced.cmd")
-        open(cmdfile, "w").close()
-        logpath = os.path.join(s.state, "calced.log")
-        asked = {}
-        cenv = dict(env)
-        cenv["ECCE_TEST_CALCED"] = cmdfile
-        with open(logpath, "w") as log:
-            proc = subprocess.Popen([os.path.join(wrappers, "ecce-calced"),
-                                     "-context", url], env=cenv,
-                                    cwd=os.path.join(s.home, "bin"),
-                                    stdout=log, stderr=subprocess.STDOUT,
-                                    start_new_session=True)
-            try:
-                time.sleep(12)
-                thumb, ink = "", None
-                for _ in range(45):
-                    thumb = ask(cmdfile, logpath, proc, "thumbinfo", asked) or ""
-                    ink = re.search(r"ink=(\d+)", thumb)
-                    if ink and int(ink.group(1)) > 0:
-                        break
-                    time.sleep(2)
-                check("stored=yes" in thumb,
-                      "the renderer stored a thumbnail for the docking "
-                      "calculation: " + (thumb or "no answer"))
-                check(bool(ink) and int(ink.group(1)) > 0,
-                      "the Chemical System box draws the structure (#1421): " +
-                      (thumb or "no answer"))
-                ask(cmdfile, logpath, proc, "quit", asked, 60)
-            finally:
-                if proc.poll() is None:
-                    try:
-                        os.killpg(proc.pid, 15)
-                        proc.wait(timeout=20)
-                    except (OSError, subprocess.TimeoutExpired):
-                        pass
+        def editorDraws(url, which):
+            cmdfile = os.path.join(s.state, "calced-%s.cmd" % which)
+            open(cmdfile, "w").close()
+            logpath = os.path.join(s.state, "calced-%s.log" % which)
+            asked = {}
+            cenv = dict(env)
+            cenv["ECCE_TEST_CALCED"] = cmdfile
+            with open(logpath, "w") as log:
+                proc = subprocess.Popen([os.path.join(wrappers, "ecce-calced"),
+                                         "-context", url], env=cenv,
+                                        cwd=os.path.join(s.home, "bin"),
+                                        stdout=log, stderr=subprocess.STDOUT,
+                                        start_new_session=True)
+                try:
+                    time.sleep(12)
+                    thumb, ink = "", None
+                    for _ in range(45):
+                        thumb = ask(cmdfile, logpath, proc, "thumbinfo", asked) or ""
+                        ink = re.search(r"ink=(\d+)", thumb)
+                        if ink and int(ink.group(1)) > 0:
+                            break
+                        time.sleep(2)
+                    check("stored=yes" in thumb,
+                          "editor %s: the renderer stored a thumbnail for the "
+                          "docking calculation: %s" % (which, thumb or "no answer"))
+                    check(bool(ink) and int(ink.group(1)) > 0,
+                          "editor %s: the Chemical System box draws the "
+                          "structure (#1421): %s" % (which, thumb or "no answer"))
+                    ask(cmdfile, logpath, proc, "quit", asked, 60)
+                finally:
+                    if proc.poll() is None:
+                        try:
+                            os.killpg(proc.pid, 15)
+                            proc.wait(timeout=20)
+                        except (OSError, subprocess.TimeoutExpired):
+                            pass
+
+        for url, which in zip(urls, ("one", "two")):
+            editorDraws(url, which)
         say("  gateway log:\n" + tail(gwlog))
     finally:
         if gateway and gateway.poll() is None:
