@@ -6537,6 +6537,18 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME gbsfitting COMMAND gbsfitting ${CMAKE_SOURCE_DIR}/data/admin/basissets)
   set_tests_properties(gbsfitting PROPERTIES ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
+  # The radial functions the basis panel plots (#1199).
+  add_executable(gbsradial tests/basis/testBasisRadial.C)
+  target_include_directories(gbsradial PRIVATE ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(gbsradial PRIVATE ${_gbs_libs} ${XercesC_LIBRARIES})
+  else()
+    target_link_libraries(gbsradial PRIVATE
+      "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
+  endif()
+  add_test(NAME gbsradial COMMAND gbsradial ${CMAKE_SOURCE_DIR}/data/admin/basissets)
+  set_tests_properties(gbsradial PROPERTIES ENVIRONMENT
+    "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=gbsradial;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/gbsradial-home")
   add_test(NAME gbsdupbasis COMMAND gbsdupbasis)
   set_tests_properties(gbsdupbasis PROPERTIES ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
