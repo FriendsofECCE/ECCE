@@ -356,7 +356,10 @@ void GmxAnalysisPanel::showFields()
   p_tstar->Show(res);
   p_tstarLabel->Show(res);
   p_add->Show(a == "rdf");
-  if (res) p_rmaxLabel->SetLabel("Shell radius (nm):");
+  //  The field is shared with g(r); the unit in the label is the code's own.
+  wxString rmaxText = p_rmaxLabel->GetLabel();
+  if (rmaxText.Replace(res ? "Cut-off" : "Shell radius", res ? "Shell radius" : "Cut-off"))
+    p_rmaxLabel->SetLabel(rmaxText);
   p_showLabel->Show((rdf && !res) || hb);
   p_show->Show((rdf && !res) || hb);
   const wxString firstPlot = hb ? "number against time" : "g(r)";
