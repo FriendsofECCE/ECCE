@@ -2230,9 +2230,10 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   (atomic reference densities) and sets `ECHO_INPUT`, so the output names the
   shape. They are the property `HIRSHFELD`. CP2K's default shape (Gaussian
   promolecule) is unreliable for ions; charges from an output that does not
-  echo `SHAPE_FUNCTION DENSITY` (older or imported runs) are the property
-  `HIRSHFELDGAUSS`, listed as **Hirshfeld (Gaussian promolecule,
-  approximate)**. An unrestricted run also gives spin moments per atom:
+  echo `SHAPE_FUNCTION DENSITY` (older or imported runs; the table itself does
+  not name the shape) are the property `HIRSHFELDGAUSS`, listed as
+  **Hirshfeld (Gaussian or unstated reference)**: the run may have used
+  either shape. An unrestricted run also gives spin moments per atom:
   `SPINMOM` (Mulliken) and `HIRSHFELDSPIN`. The option
   `ES.Theory.GPW.SpinDensityCube: 1` makes an unrestricted run write spin and
   total density cube files; they are stored in `Outputs/` and shown in the

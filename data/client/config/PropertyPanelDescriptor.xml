@@ -330,7 +330,7 @@
   </PropertyPanel>
 
   <PropertyPanel>
-    <name>Hirshfeld (Gaussian promolecule, approximate)</name>
+    <name>Hirshfeld (Gaussian or unstated reference)</name>
     <group>Charges</group>
     <class>MullikenPanel</class>
     <consumer>true</consumer>

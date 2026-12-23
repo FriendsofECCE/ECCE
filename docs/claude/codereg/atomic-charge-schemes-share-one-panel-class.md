@@ -30,6 +30,11 @@ Rev C.01, NWChem 7.2.3):
   other Pop keywords (`Pop=(Full,CM5,MK)` and `Pop=(NPA,Hirshfeld)` print
   it, checked on Rev C.01); naming both (`Pop=(Full,Hirshfeld,CM5)`) prints
   neither. The parse entry has no Pop condition. NPA with `Pop=NPA`.
+- CP2K Hirshfeld: the table does not name its shape function, so an output
+  without the echoed input (an import) is ambiguous. `DENSITY` charges are
+  `HIRSHFELD`; all others are `HIRSHFELDGAUSS`, titled "not marked as atomic
+  densities" (not "Gaussian": the shape is unknown). See
+  `cp2k-output-and-input-facts.md`.
 - MOPAC: `ESP` keyword (Theory Details box `ES.Theory.SCF.ESPCharges`) prints
   "ELECTROSTATIC POTENTIAL CHARGES" at four decimals, parsed into `ESPFIT`
   (`mopac.espcharge`). Checked on MOPAC 23.1.2, PM7 water: -0.5889 0.2944 0.2944.
