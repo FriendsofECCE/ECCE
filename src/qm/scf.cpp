@@ -408,9 +408,16 @@ double small_gap_limit(const std::string& method) {
   return f.is_hf() ? 0.40 : 0.05 + 0.3 * f.exx;
 }
 
-ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess) {
-  Timed tm("SCF (whole)");
-  Shared sh;
+namespace {
+
+// The largest element of the spin density, from the occupied orbitals.
+double polarisation(const ScfResult& R) {
+  return (density(R.C_a, R.nalpha) - density(R.C_b, R.nbeta)).cwiseAbs().maxCoeff();
+}
+constexpr double kPolarised = 1e-4;
+
+// The SCF, with a second start where the gap is small.
+ScfResult lowest_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh) {
   ScfCycle last;
   int before = 0;  // cycles of the earlier starts
   ScfOptions o = opt;
@@ -466,6 +473,76 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
       }
     }
   }
+  return R;
+}
+
+ScfResult broken_symmetry_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh) {
+  using Broken = ScfResult::Broken;
+  const int n = basis.nbf(), na = mol.nalpha();
+  const bool given = usable_guess(guess, n, na, na);
+  if (given && polarisation(*guess) > kPolarised) {
+    ScfResult R = solve_scf(basis, mol, opt, guess, sh);
+    R.broken = polarisation(R) > kPolarised ? Broken::Given : Broken::Lost;
+    return R;
+  }
+  ScfOptions o = opt;
+  o.reference = Reference::Restricted;
+  o.guess_mix = false;
+  ScfCycle last, kept;
+  int before = 0;
+  if (opt.on_cycle) o.on_cycle = [&](const ScfCycle& c) { last = c; last.cycle += before; opt.on_cycle(last); };
+  ScfResult R = lowest_scf(basis, mol, o, guess, sh);
+  R.reference = Reference::Unrestricted;  // what was asked for; alpha and beta are alike
+  if ((given && !opt.guess_mix_again) || na < 1 || na >= n) {
+    R.broken = Broken::None;
+    return R;
+  }
+  kept = last;
+  before = R.iterations;
+  if (mol.atoms.size() == 1) sh = Shared();  // solve_atom leaves its own there
+  ScfResult start = R;
+  const double t = std::sqrt(0.5);
+  const Vec h = R.C_a.col(na - 1), l = R.C_a.col(na);
+  start.C_a.col(na - 1) = t * (h + l);
+  start.C_b.col(na - 1) = t * (h - l);
+  start.converged = true;  // also from a closed-shell run that did not end
+  o.reference = Reference::Unrestricted;
+  const double closed = R.energy;
+  const bool closed_ok = R.converged;
+  ScfResult r = solve_scf(basis, mol, o, &start, sh, closed_ok ? &closed : nullptr);
+  before += r.iterations;
+  if (opt.verbose)
+    std::cerr << "broken-symmetry start: E = " << std::to_string(r.energy) << ", closed shell " << std::to_string(closed) << " after " << r.iterations
+              << " cycles" << (r.converged ? "\n" : ", given up\n");
+  if (r.converged && polarisation(r) > kPolarised && (!closed_ok || r.energy < closed - kLowerState)) {
+    R = std::move(r);
+    R.broken = Broken::Kept;
+    kept = last;
+  } else R.broken = !r.converged && r.iterations >= o.max_iter ? Broken::NotConverged : Broken::None;
+  if (closed_ok) {
+    R.energy_closed = closed;
+    R.broken_by = closed - R.energy;
+  }
+  R.iterations = before;
+  R.frontier_gap = INFINITY;
+  for (const Pair& p : frontier_pairs(R)) R.frontier_gap = std::min(R.frontier_gap, p.gap);
+  if (opt.on_cycle) {  // the monitor reads the last line
+    kept.cycle = before;
+    opt.on_cycle(kept);
+  }
+  return R;
+}
+
+}  // namespace
+
+ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess) {
+  Timed tm("SCF (whole)");
+  Shared sh;
+  const bool singlet = opt.reference == Reference::Unrestricted && mol.nalpha() == mol.nbeta();
+  ScfOptions o = opt;
+  o.guess_mix = opt.guess_mix && singlet;
+  ScfResult R = o.guess_mix ? broken_symmetry_scf(basis, mol, o, guess, sh) : lowest_scf(basis, mol, o, guess, sh);
+  if (opt.guess_mix && !singlet) R.broken = ScfResult::Broken::NotSinglet;
   if (opt.ivo) {
     const int n = basis.nbf(), na = R.nalpha;
     // Hunt-Goddard IVO is defined for Hartree-Fock; added to a Kohn-Sham
@@ -584,14 +661,6 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   if (opt.solvent_eps > 0 && !pcm) pcm.reset(new CpcmField(basis, mol, opt.solvent_eps, opt.cavity_scale));
 
   Mat Da, Db;
-  auto mix_frontier = [&](Mat C) {
-    if (!(opt.guess_mix && ref == Reference::Unrestricted && na == nb && na > 0 && na < C.cols())) return C;
-    const Vec h = C.col(na - 1), l = C.col(na);
-    const double t = std::sqrt(0.5);
-    C.col(na - 1) = t * (h + l);
-    C.col(na) = t * (l - h);
-    return C;
-  };
   const bool have_guess = atom || usable_guess(guess, n, na, nb);
   if (atom) {
     Da = atom->Da;
@@ -603,7 +672,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       Mat L = llt.matrixL();
       return Mat(Co * L.transpose().inverse());
     };
-    const Mat Oa = orth(settled ? guess->C_a : mix_frontier(guess->C_a), na);
+    const Mat Oa = orth(guess->C_a, na);
     if (ref == Reference::Unrestricted) {
       Da = density(Oa, na);
       Db = density(orth(guess->C_b, nb), nb);
@@ -882,7 +951,6 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       solve(Fx.rightCols(n), X, eps_b, Cb);
       keep_occupied(Da, na, eps_a, Ca);
       keep_occupied(Db, nb, eps_b, Cb);
-      if (first_pass) Ca = mix_frontier(Ca);
       Da = density(Ca, na);
       Db = density(Cb, nb);
     } else {

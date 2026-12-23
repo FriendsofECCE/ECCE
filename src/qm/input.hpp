@@ -13,9 +13,9 @@
 //   grid_prune <true|false>      thin the angular grid near the nuclei
 //                                (default true; false = full grid everywhere)
 //   units <angstrom|bohr>        geometry units, default angstrom
-//   guess_mix <true|false>       unrestricted singlet: start from a 45 degree
-//                                HOMO/LUMO mix of the alpha orbitals (broken
-//                                symmetry; default false)
+//   guess_mix <true|false>       unrestricted singlet: look for a broken-symmetry
+//                                solution below the closed-shell one, from a
+//                                45 degree HOMO/LUMO mix (default false)
 //   read_orbitals <file>         start the SCF from the orbitals a write_orbitals
 //                                file holds (same basis name and atoms, else
 //                                ignored with a note on stderr)

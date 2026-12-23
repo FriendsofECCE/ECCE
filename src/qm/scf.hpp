@@ -39,11 +39,12 @@ struct ScfOptions {
   // converged result is the full grid's (off: ECCE_QM_FULL_GRID, for tests).
   bool small_grid_cycles = !std::getenv("ECCE_QM_FULL_GRID");
   bool verbose = false;
-  // Unrestricted closed-shell-like start (na == nb): rotate the alpha HOMO
-  // and LUMO of the starting orbitals by 45 degrees, so that a spin-polarised
-  // (broken-symmetry) solution can be found where one exists; where it does
-  // not (a stable closed-shell solution) the SCF returns to it.
+  // Unrestricted singlet: look for a spin-polarised (broken-symmetry) solution
+  // below the closed-shell one (see run_scf).
   bool guess_mix = false;
+  // With guess_mix and closed-shell orbitals given: look again, as at a new
+  // scan point.  Otherwise given orbitals keep their state.
+  bool guess_mix_again = false;
   // Improved virtual orbitals (Hunt-Goddard) for a converged closed-shell run.
   bool ivo = false;
   // Uniform electric field (a.u.): H += F.r.  Used by the finite-field
@@ -98,6 +99,12 @@ struct ScfResult {
   // found one lower by lower_by; 0: none.
   bool second_start = false;
   double first_gap = 0, lower_by = 0;
+  // guess_mix.  Lost: polarised orbitals were given and the SCF came back to
+  // the closed shell.  Given: polarised orbitals were given and still are.
+  enum class Broken { NotAsked, Kept, None, NotConverged, Given, Lost, NotSinglet };
+  Broken broken = Broken::NotAsked;
+  double energy_closed = NAN;     // the closed-shell solution compared with,
+  double broken_by = 0;           // and how far below it the one kept lies
   // Free atom: the shells filled ("1s2 2s2 2p4") and the number
   // of occupations of the valence shell compared.  Empty for anything else.
   std::string atom_configuration;
@@ -119,6 +126,9 @@ double small_gap_limit(const std::string& method);
 // Started from the atomic densities, an SCF that ends with a small gap is
 // started again with the occupied and the empty orbital turned by 45 degrees,
 // and the lower solution is kept.
+// guess_mix (unrestricted singlet): the closed-shell solution first; then its
+// HOMO and LUMO, turned by 45 degrees one way for alpha and the other for beta,
+// start an unrestricted SCF, kept if it ends lower.
 // guess: the converged result of a nearby geometry of the same molecule and
 // basis, used instead of the atomic-density guess (ignored if it does not fit).
 ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess = nullptr);

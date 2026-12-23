@@ -115,6 +115,8 @@ class EcceQM(Generator):
         # D3(BJ) has no parameters for SVWN, where the dialog greys the box out.
         if v('ES.Theory.ECCEQM.Dispersion') == b'1' and not (v('Category') == b'DFT' and v('ES.Theory.DFT.XCFunctionals') == b'SVWN'):
             lines.append(b'dispersion d3bj')
+        if self.BrokenSymmetry():
+            lines.append(b'guess_mix true')
         # Off is the engine default: old calculations keep their input.
         if v('ES.Theory.ECCEQM.DensityFitting') == b'1':
             lines.append(b'density_fitting true')
@@ -130,6 +132,10 @@ class EcceQM(Generator):
         self.line = b'\n'.join(lines) + b'\n'
         return self.line
 
+    # A stored tick outlives a change of the multiplicity; it means a singlet.
+    def BrokenSymmetry(self):
+        return self.value('ES.Theory.ECCEQM.BrokenSymmetry') == b'1' and self.Multiplicity() == b'1'
+
     # Prefix u for unrestricted orbitals. Without it the engine uses restricted
     # singlets and restricted open-shell (ROHF/ROKS) otherwise.
     def Method(self, category=b'', theory=b''):
@@ -143,7 +149,7 @@ class EcceQM(Generator):
             method = b'hf'
         else:
             self.error(b"unsupported theory '" + category + b'/' + theory + b"'.\n  Supported: HF, DFT")
-        return (b'u' if self.value('ES.Theory.ECCEQM.Unrestricted') == b'1' else b'') + method
+        return (b'u' if self.value('ES.Theory.ECCEQM.Unrestricted') == b'1' or self.BrokenSymmetry() else b'') + method
 
     # The supported run types and the engine keyword each maps to.
     def RunType(self, runtype=b''):
