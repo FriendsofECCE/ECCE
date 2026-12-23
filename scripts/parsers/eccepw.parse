@@ -36,7 +36,7 @@ def levels(lines, head, stop):
     heads, bands = [], []
     try:
         for line in lines:
-            if re.match(stop, line):
+            if heads and re.match(stop, line):
                 break
             if re.match(head, line):
                 heads.append(line.split())
