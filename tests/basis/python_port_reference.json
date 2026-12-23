@@ -301,17 +301,17 @@
     "code": "ECCEQM",
     "fixture": "ch3i_def2.gbs",
     "args": [],
-    "status": 255,
-    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "stderr": "ECCE-QM has no effective core potentials; the basis set needs one for: I. Choose a basis set that covers every element without one.\n"
+    "status": 0,
+    "stdout_sha256": "167f5bc9a3f78f6dd1fd735cef8f86f5401d791ed2d470c12cb5d66db35fb94f",
+    "stderr": ""
   },
   {
     "code": "ECCEQM",
     "fixture": "pth_ecp.gbs",
     "args": [],
-    "status": 255,
-    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "stderr": "ECCE-QM has no effective core potentials; the basis set needs one for: Pt. Choose a basis set that covers every element without one.\n"
+    "status": 0,
+    "stdout_sha256": "0a02725cd3c60a94230bdbc6ea56bd111e9c0400b1753f9e6fcc1af90b0833f5",
+    "stderr": ""
   },
   {
     "code": "ECCEQM",

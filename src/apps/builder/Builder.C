@@ -49,12 +49,13 @@ using std::vector;
 #include <wx/utils.h>
 
 #include "util/Ecce.H"
+#include "util/Spawn.H"
+#include "util/SystemCommandException.H"
 #include "util/MqttLink.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
 #include <wx/stopwatch.h>
 #include "util/CancelException.H"
-#include "util/CommandWrapper.H"
 #include "wxviz/ImageConverter.H"
 #include "util/Event.H"
   using ecce::Event;
@@ -1866,6 +1867,16 @@ private:
 
 }
 
+// Results are opened to be looked at: an empty view alone looks as if the
+// request had failed. A calculation still being set up may be empty.
+bool Builder::lacksStructure()
+{
+  return p_calculation && !dynamic_cast<DefaultCalculation*>(p_calculation) &&
+         (p_viewerApp || isReadOnly()) && getSG() &&
+         getSG()->getFragment()->numAtoms() == 0;
+}
+
+
 /**
  * Main url context method.
  * Doesn't matter whether the current context has changed since we're not
@@ -1873,6 +1884,10 @@ private:
  */
 void Builder::setContext(const string& url, const bool& force)
 {
+  // The results of a run or an import can be stored after its Viewer was
+  // opened; asked for again, an empty view reads them.
+  const bool reload = force || (p_calculation &&
+                                p_calculation->getURL()==url && lacksStructure());
   PublishingBuilderMark publishing(this);
   wxBusyCursor busy;
   BuilderRedrawHold hold(this);
@@ -1885,7 +1900,7 @@ void Builder::setContext(const string& url, const bool& force)
   ewxRaiseWindow(this);
 
   if (p_calculation) {
-    if (p_calculation->getURL()==url && !force) {
+    if (p_calculation->getURL()==url && !reload) {
       // Bail if already in context
       return;
     }
@@ -1939,7 +1954,7 @@ void Builder::setContext(const string& url, const bool& force)
     p_sgMgr->setSceneGraph(url);
   }
 
-  if (newContext || force) {
+  if (newContext || reload) {
     // add fragment to scene graph, if one exists
     // NOTE: why do this if its a new context??
     Command *cmd = new NewFragmentCmd("Clear", getSG());
@@ -2026,12 +2041,18 @@ void Builder::setContext(const string& url, const bool& force)
 
   applySceneGraphSettings();
 
-  if ((newContext || force) && getSG()->numHiddenWater() > 0)
+  if ((newContext || reload) && getSG()->numHiddenWater() > 0)
     showMessage("Water is hidden so that the rest can be seen (" +
                 std::to_string(getSG()->numHiddenWater()) + " of " +
                 std::to_string(getSG()->getFragment()->numAtoms()) +
                 (getSG()->getFragment()->numBeads() > 0 ? " beads" : " atoms") +
                 "). Options > Show Water shows it.");
+  if (lacksStructure()) {
+    string name = url;
+    while (!name.empty() && name.back() == '/') name.pop_back();
+    showMessage("There is no structure to show: none is stored for " +
+                name.substr(name.rfind('/') + 1) + ".");
+  }
 
   // Refresh the GUI based on the current IPropCalculation/Job contexts
 
@@ -3437,6 +3458,12 @@ void Builder::OnSize( wxSizeEvent& event )
    //  each size a window manager imposed (a half-screen tile) with a size
    //  request of our own, and the frame hopped between the two (#275).
    //  fitToolColumn() lays out by itself when a floor changes.
+   startFitTimer();
+}
+
+
+void Builder::startFitTimer()
+{
    if (!p_fitTimerBound) {
       p_fitTimerBound = true;
       p_fitTimer.SetOwner(this);
@@ -6666,17 +6693,15 @@ bool Builder::writeFragmentToImageFile(SFile *file, wxString type, wxString ext)
 
       if (po.isDisplayChecked()) {
         SFile *tmpoutfile = TempStorage::getTempFile();
-        ostringstream os;
-        os << "povray";
-        os << " +W" << po.getWidth();
-        os << " +H" << po.getHeight();
-        os << " +A";
-        os << " +O" << tmpoutfile->path();
-        os << " " << file->path();
-        os << ends;
-        CommandWrapper cw(os.str());
+        const vector<string> argv = {
+            "povray", "+W" + std::to_string(po.getWidth()),
+            "+H" + std::to_string(po.getHeight()), "+A",
+            "+O" + tmpoutfile->path(), file->path()};
         try {
-            cw.execute();
+            const int status = Spawn::run(argv).status;
+            if (status != 0)
+              throw SystemCommandException(status,
+                  ("Error executing: povray " + file->path()).c_str(), WHERE);
             BrowserHelp().showPage("file:"+tmpoutfile->path()+".png");
         } catch (SystemCommandException& ce) {
             string msg = ce.what();

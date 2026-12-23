@@ -61,6 +61,7 @@ static std::string s_registerMessage;
 
 #include "util/LocalData.H"
 #include "util/ServerList.H"
+#include "wxgui/ewxExecute.H"
 #include "wxgui/ewxModalGuard.H"
 #include "wxgui/AddServerDialog.H"
 #include "wx/uiaction.h"
@@ -3689,6 +3690,11 @@ void CalcMgr::runTestCommand(const string& line)
                          folder == "-" ? EcceURL() : EcceURL(folder), sources,
                          false, &outcome);
       }
+      for (size_t p; (p = outcome.find('\n')) != string::npos;)
+        outcome.replace(p, 1, " | ");
+    } else if (command == "fukui") {
+      // "fukui URL": Create Fukui Calculations; newlines as " | ".
+      createFukui(EcceURL(calcName), &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
     } else if (command == "newseries") {
@@ -7949,6 +7955,34 @@ void CalcMgr::finishAnotherCode(string *outcome)
   if (outcome) *outcome = report;
 }
 
+
+
+void CalcMgr::createFukui(const EcceURL& url, string *outcome)
+{
+  string report, notes;
+  int made = 0;
+  {
+    wxBusyCursor busy;
+    for (const Series::Outcome& o : Series::makeFukui(url)) {
+      if (o.ok) {
+        made++;
+        p_treeCtrl->addToTree(EcceURL(o.url));
+        notifyCreate(o.url);
+      }
+      notes += "\n" + o.name + (o.ok ? ": " : ": not made: ") + o.note;
+    }
+    if (made)
+      if (WxResourceTreeItemData *container = findNode(url.getParent(), true, true))
+        p_treeCtrl->refresh(container);
+  }
+  report = made ? "Made for the Fukui functions of " + url.getFilePathTail() +
+                  ", ready, not launched:" + notes +
+                  "\nLaunch them and keep their names. When they are finished, open " +
+                  url.getFilePathTail() + " in the Viewer and choose Surfaces."
+                : "No Fukui calculations made:" + notes;
+  setMessage(report, made ? WxFeedback::INFO : WxFeedback::WARNING);
+  if (outcome) *outcome = report;
+}
 
 
 void CalcMgr::screenSites(const EcceURL& templ, bool dialog, bool vacancy,
@@ -12418,6 +12452,20 @@ void CalcMgr::getContextMenu(wxMenu & menu)
         menu.Bind(wxEVT_MENU, [this, turl](wxCommandEvent&) {
           CallAfter([this, turl]() { screenSites(turl, true, false, "", 1.6, 1.0, 0, 0); });
         }, sid);
+      } else if (dynamic_cast<ICalculation*>(itemData->getResource())) {
+        TaskJob *done = dynamic_cast<TaskJob*>(itemData->getResource());
+        IPropCalculation *orbitals = dynamic_cast<IPropCalculation*>(itemData->getResource());
+        const bool ready = done && orbitals &&
+            done->getState() == ResourceDescriptor::STATE_COMPLETED &&
+            orbitals->getProperty("MO");
+        const int fid = wxWindow::NewControlId();
+        from->Append(fid, _("Create Fukui Calculations"),
+            ready ? _("The same molecule with one electron more and with one "
+                      "fewer: where it takes up and gives away an electron")
+                  : _("Needs a finished calculation with orbitals"))->Enable(ready);
+        menu.Bind(wxEVT_MENU, [this, turl](wxCommandEvent&) {
+          CallAfter([this, turl]() { createFukui(turl, 0); });
+        }, fid);
       }
     }
     menu.AppendSubMenu(from, _("New from This"));
@@ -13399,9 +13447,12 @@ void CalcMgr::startApp(const string& appIn, int force, const string& url,
   // Busy cursor, status line and the slow-start window; a second request
   // for the same tool and calculation while it starts is not sent.
   {
-    ResourceTool *t = ResourceDescriptor::getResourceDescriptor().getTool(app);
-    string label = t && !t->getLabel().empty() ? t->getLabel() : app;
-    if (!p_toolStartup->begin(app, label, url, force != 0)) return;
+    // Under the name of the tool that opens (the Viewer for a Builder asked
+    // for on a run calculation): its up notice carries that name.
+    const string opens = InProcessTools::toolFor(app, url);
+    ResourceTool *t = ResourceDescriptor::getResourceDescriptor().getTool(opens);
+    string label = t && !t->getLabel().empty() ? t->getLabel() : opens;
+    if (!p_toolStartup->begin(opens, label, url, force != 0)) return;
   }
 
   JMSMessage *msg = newMessage();
@@ -16278,20 +16329,19 @@ void CalcMgr::backfillProgress(const EcceURL & url)
     return;
   }
 
-  wxString cmd;
-  cmd << "python3 \"" << monitor << "\" -commType stdio -monitoringMode post"
-      << " -jobOutputFile \"" << (haveParse ? parse : out2) << "\"";
-  if (haveParse && haveOut) cmd << " -jobOutputFile2 \"" << out2 << "\"";
-  cmd << " -parseDescriptorFile \"" << desc << "\" -parseTypes NONE"
-      << " -outputFile \"" << base << ".res\" -calcName backfill"
-      << " -logFile \"" << work << "/monitor.log\" -filesToTransfer \"\""
-      << " -importDir \"" << work << "/\" -progress 1";
+  vector<string> argv = {"python3", monitor, "-commType", "stdio",
+      "-monitoringMode", "post", "-jobOutputFile", haveParse ? parse : out2};
+  if (haveParse && haveOut) argv.insert(argv.end(), {"-jobOutputFile2", out2});
+  argv.insert(argv.end(), {"-parseDescriptorFile", desc, "-parseTypes", "NONE",
+      "-outputFile", base + ".res", "-calcName", "backfill",
+      "-logFile", work + "/monitor.log", "-filesToTransfer", "",
+      "-importDir", work + "/", "-progress", "1"});
 
   wxProcess * proc = new wxProcess(this);
   proc->Redirect();
   wxExecuteEnv env;
   env.cwd = work;
-  const long pid = wxExecute(cmd, wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE, proc, &env);
+  const long pid = ewxExecute(argv, wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE, proc, &env);
   if (pid <= 0) {
     delete proc;
     wxRemoveFile(base);

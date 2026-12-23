@@ -308,6 +308,10 @@ class MoPanel : public MoGUI,
       void chooseMoFieldType();
       string selectedFieldKey() const;
       void updateFieldNote();
+      wxString fieldFacts(const string& key);
+      //  Whether the calculations with one electron more and one fewer exist.
+      mutable bool p_ionsLooked = false, p_hasAdded = false, p_hasRemoved = false;
+      std::map<string, string> p_atomLines, p_fieldTold;   // by field type
       wxStaticText *p_fieldNote = nullptr;
       wxString p_fieldDescription;
       void rebuildEspSurface();

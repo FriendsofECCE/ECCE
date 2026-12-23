@@ -61,15 +61,18 @@ Skip=0
 End=^\s+Total energy:\s+-?\d
 [END]
 
+# CP2K 2023.1 and earlier print "ATOMIC FORCES in [a.u.]", a blank line, a
+# header line, rows "atom kind element x y z" and "SUM OF ATOMIC FORCES";
+# the same unit, so both go through one script.
 # "FORCES| Atomic forces [hartree/bohr]", a header line, one row per atom,
 # then the Sum row.  Present when the forces are requested (ENERGY_FORCE) and
 # in every optimisation.
 [EGRADVEC]
 Script=cp2k.egradvec
-Begin=FORCES\| Atomic forces
+Begin=FORCES\| Atomic forces|^\s+ATOMIC FORCES in \[a\.u\.\]
 Frequency=last
 Skip=2
-End=FORCES\| Sum
+End=FORCES\| Sum|SUM OF ATOMIC FORCES
 [END]
 
 # The cell block of each step of a CELL_OPT (printed again after each cell

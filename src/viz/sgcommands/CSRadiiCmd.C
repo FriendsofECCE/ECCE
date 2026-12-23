@@ -8,9 +8,14 @@
 
 #include "inv/ChemKit/ChemRadii.H"
 
+#include "tdat/TPerTab.H"
+
 #include "viz/CSRadiiCmd.H"
 #include "viz/SGFragment.H"
 #include "viz/SGContainer.H"
+
+// Of a bond stub's ball in CPK style, in Angstrom.
+static const double NUB_CPK_RADIUS = 0.25;
 
 CSRadiiCmd::CSRadiiCmd(const string& name, Receiver * receiver)
     : Command(name, receiver)
@@ -50,6 +55,11 @@ bool CSRadiiCmd::execute()
 
    double radius = getParameter("radius")->getDouble();
    double cpkradius = getParameter("cpkradius")->getDouble();
+
+   // A bond stub is a handle, not an atom: a van der Waals ball would hide
+   // the atom it belongs to.
+   static const int nub = TPerTab().nubAtom();
+   if (index == nub) cpkradius = NUB_CPK_RADIUS;
 
 
    ChemRadii *radii = sg->getRadiiNode();

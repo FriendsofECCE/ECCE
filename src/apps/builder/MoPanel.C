@@ -35,6 +35,7 @@
 #include <wx/checkbox.h>
 #include <wx/gauge.h>
 #include "tdat/DensityPlane.H"
+#include "tdat/Fukui.H"
 #include "tdat/PropTable.H"
 #include "tdat/PropVector.H"
 #include "tdat/PropVecString.H"
@@ -110,7 +111,13 @@ const FieldLabel surfaceFields[] = {
    {LOL_FIELD_TYPE, "LOL", "Localised orbital locator, 0 to 1; as ELF, with sharper separation between basins."},
    {NCI_FIELD_TYPE, "NCI", "Reduced density gradient at low density, coloured by sign(λ2)ρ: blue hydrogen bonds and other attraction, green weak contacts with little density overlap, red steric repulsion."},
    {"Molecular surface", "Molecular surface", "The molecule as a ball of the probe radius touches it (solvent-excluded, Connolly). From the atoms alone."},
-   {"Solvent-accessible surface", "Solvent-accessible surface", "Where the centre of a ball of the probe radius can go: a probe radius outside the molecular surface. From the atoms alone."}
+   {"Solvent-accessible surface", "Solvent-accessible surface", "Where the centre of a ball of the probe radius can go: a probe radius outside the molecular surface. From the atoms alone."},
+   {DEFORMATION_FIELD_TYPE, DensityPlane::DEFORMATION_NAME, "What bonding does to the density: blue where the molecule has more than its free atoms (bonds, lone pairs), red where it has less."},
+   {Fukui::nameOf(Fukui::PLUS_LUMO), "Fukui f+ (from the LUMO)", "Where the molecule takes up an electron, estimated from this calculation alone: the density of the lowest empty orbital (frontier orbital approximation)."},
+   {Fukui::nameOf(Fukui::MINUS_HOMO), "Fukui f- (from the HOMO)", "Where the molecule gives an electron away, estimated from this calculation alone: the density of the highest occupied orbital (frontier orbital approximation)."},
+   {Fukui::nameOf(Fukui::PLUS), "Fukui f+", "Where the molecule takes up an electron: the density with one electron more, minus this one. Blue gains, red loses."},
+   {Fukui::nameOf(Fukui::MINUS), "Fukui f-", "Where the molecule gives an electron away: this density minus the one with one electron fewer. Blue loses density when the electron goes, red gains."},
+   {Fukui::nameOf(Fukui::DUAL), "Dual descriptor", "Fukui f+ minus f-. Blue: takes up an electron rather than giving one away (attacked by nucleophiles). Red: the opposite (attacked by electrophiles)."}
 };
 const FieldLabel chargeField = {ESP_CHARGES_FIELD_TYPE,
    "ESP on Density (atomic charges)", ""};
@@ -141,8 +148,20 @@ std::vector<MoPanel::SurfaceEntry> MoPanel::surfaceEntries() const
          for (double o : occ->values())
             if (o > 1e-6 && fabs(o - 2.0) > 1e-6) spin = true;
    }
+   //  The ions are looked for once per calculation: the list is asked for
+   //  often, and each look is a round trip on a data server.
+   if (density && !p_ionsLooked) {
+      p_ionsLooked = true;
+      p_hasAdded = Fukui::addedOf(calc) != 0;
+      p_hasRemoved = Fukui::removedOf(calc) != 0;
+   }
    std::vector<SurfaceEntry> entries;
    for (const auto& field : surfaceFields) {
+      Fukui::Kind kind;
+      if (Fukui::kindOf(field.key, kind) &&
+          ((Fukui::needsAdded(kind) && !p_hasAdded) ||
+           (Fukui::needsRemoved(kind) && !p_hasRemoved)))
+         continue;
       if (MolSurfaceView::isKind(field.key) ||
           (density && (string(field.key) != "Spin Density" || spin)))
          entries.push_back({field.label, field.description});
@@ -162,12 +181,51 @@ string MoPanel::selectedSurface() const
    return p_surfaceMode ? "Surfaces" : "MOs";
 }
 
+/** Whether two signed lobes in fixed colours, blue and red, are drawn. */
+static bool signedView(const string& key)
+{
+   Fukui::Kind kind;
+   return key == DEFORMATION_FIELD_TYPE || Fukui::kindOf(key, kind);
+}
+
+/** What the note says besides the description: the atoms' share, a fact or
+ *  the reason why the view could not be computed. */
+wxString MoPanel::fieldFacts(const string& key)
+{
+   wxString text;
+   Fukui::Kind kind;
+   if (key == DEFORMATION_FIELD_TYPE)
+      text = wxString::FromUTF8(DensityPlane::DEFORMATION_ATOMS);
+   if (Fukui::kindOf(key, kind) &&
+       (Fukui::needsAdded(kind) || Fukui::needsRemoved(kind))) {
+      auto line = p_atomLines.find(key);
+      if (line == p_atomLines.end()) {
+         string s;
+         IPropCalculation *calc = getCalculation();
+         const auto all = Fukui::condensed(calc,
+            Fukui::needsAdded(kind) ? Fukui::addedOf(calc) : 0,
+            Fukui::needsRemoved(kind) ? Fukui::removedOf(calc) : 0);
+         if (!all.empty())
+            s = "Per atom (" + all[0].charges + " charges, electrons): " +
+                Fukui::atomLine(all[0], kind) + ".";
+         line = p_atomLines.insert({key, s}).first;
+      }
+      text = wxString::FromUTF8(line->second.c_str());
+   }
+   auto told = p_fieldTold.find(key);
+   if (told != p_fieldTold.end())
+      text += (text.IsEmpty() ? "" : "\n") + wxString::FromUTF8(told->second.c_str());
+   return text;
+}
+
 void MoPanel::updateFieldNote()
 {
    p_fieldDescription.clear();
    const string key = selectedFieldKey();
    for (const auto& field : surfaceFields)
       if (key == field.key) p_fieldDescription = wxString::FromUTF8(field.description);
+   const wxString facts = signedView(key) ? fieldFacts(key) : wxString();
+   if (!facts.IsEmpty()) p_fieldDescription += "\n" + facts;
    auto *choice = (ewxChoice*)FindWindow(ID_CHOICE_MO_TYPE);
    wxString tip = p_fieldDescription;
    if (tip.IsEmpty()) {
@@ -710,6 +768,9 @@ void MoPanel::updateUIOptions()
    ICalculation *escalc = dynamic_cast<ICalculation*>(expt);
    INTERNALEXCEPTION(escalc, "Cannot down cast to ICalucation");
 
+   p_ionsLooked = p_hasAdded = p_hasRemoved = false;
+   p_atomLines.clear();
+   p_fieldTold.clear();
    const auto surfaces = surfaceEntries();
    bool densityOk = false, spinOk = false;
    for (const auto& entry : surfaces) {
@@ -2042,6 +2103,19 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
    cmd->getParameter("toZ")->setDouble(box[5]);
    fw.execute(cmd);
 
+   if (signedView(fieldtype)) {
+      const string why = cmd->getParameter("FieldComplaint")->getString(),
+                   fact = cmd->getParameter("FieldFact")->getString();
+      if (!why.empty()) p_fieldTold[fieldtype] = "Not drawn: " + why;
+      else if (!fact.empty()) p_fieldTold[fieldtype] = "Drawn from " + fact + ".";
+      else if (cmd->getParameter("FieldFailed")->getInteger() == 0) {
+         auto told = p_fieldTold.find(fieldtype);
+         if (told != p_fieldTold.end() && told->second.compare(0, 10, "Not drawn:") == 0)
+            p_fieldTold.erase(told);
+      }
+      updateFieldNote();
+   }
+
    //  A cancelled or failed compute: nothing new to draw, and what is in
    //  the scene is not the orbital now selected.
    if (cmd->getParameter("FieldFailed")->getInteger() > 0) {
@@ -2144,6 +2218,9 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       if (fieldtype == "Spin Density") {
          isovalue = -2.5;
       }
+      Fukui::Kind fukuiKind;
+      if (fieldtype == DEFORMATION_FIELD_TYPE) isovalue = log10(DEFORMATION_ISOVALUE);
+      if (Fukui::kindOf(fieldtype, fukuiKind)) isovalue = log10(Fukui::ISOVALUE);
       //  ELF and LOL run 0..1, s of an NCI surface about 0..2: the slider
       //  is a log10 one, and these views are driven from the row's boxes.
       bool nciView = false;
@@ -2927,6 +3004,12 @@ void MoPanel::updateIsoValue(double isovalue)
 void MoPanel::getSurfaceColors(double& posR, double& posG, double& posB, 
                                double& negR, double& negG, double& negB)
 {
+   //  The note names these colours, as the density difference map does.
+   if (signedView(selectedFieldKey())) {
+      posR = 0.0; posG = 0.35; posB = 0.9;
+      negR = 0.9; negG = 0.15; negB = 0.1;
+      return;
+   }
    double cp[3], cn[3];
    if (SurfaceStyle::customColors(cp, cn)) {
       posR = cp[0]; posG = cp[1]; posB = cp[2];

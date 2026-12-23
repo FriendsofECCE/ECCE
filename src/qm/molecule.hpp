@@ -11,6 +11,10 @@ struct Atom {
   // Ghost centre (counterpoise): Z stays 0, so no charge or electrons, but
   // the element's basis functions and grid points live here.
   int ghost_Z = 0;
+  // Electrons an effective core potential stands for: the SCF sees the charge
+  // Z - core.  Set by BasisLibrary::set_cores; Z keeps naming the element.
+  int core = 0;
+  int nuclear_charge() const { return Z - core; }
   int basis_Z() const { return Z ? Z : ghost_Z; }
   bool ghost() const { return Z == 0 && ghost_Z != 0; }
 };
@@ -20,7 +24,7 @@ struct Molecule {
   int charge = 0;
   int multiplicity = 1;
 
-  int nelectrons() const;            // sum(Z) - charge
+  int nelectrons() const;            // sum(Z - core) - charge
   int nalpha() const;                // from multiplicity
   int nbeta() const;
   double nuclear_repulsion() const;  // hartree

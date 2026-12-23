@@ -7,6 +7,7 @@
 #endif
 
 #include "cint_wrap.hpp"
+#include "ecp.hpp"
 #include "kernels.hpp"
 #include "timing.hpp"
 
@@ -50,6 +51,7 @@ OneElectron one_electron(Basis& b) {
   r.S = one_e(b, sp ? int1e_ovlp_sph : int1e_ovlp_cart, 1, 0);
   r.T = one_e(b, sp ? int1e_kin_sph : int1e_kin_cart, 1, 0);
   r.V = one_e(b, sp ? int1e_nuc_sph : int1e_nuc_cart, 1, 0);
+  if (!b.ecps().empty()) r.V += ecp_matrix(b);
   // dipole: three components in one call
   {
     const int n = b.nbf(), ns = b.nshl();

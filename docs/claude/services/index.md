@@ -79,6 +79,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A calculation's molecule and basis properties are stored below it](calculation-properties-live-below-it.md)
 - [`ecce_url_progress`: progress relayed on the owner's topic, last snapshot stored as `ecce:progress` (#284)](progress-message-284.md)
 - [Organizer folder energy cells must not load point orbitals (#928)](organizer-folder-energy-reads-928.md)
+- [A folder on a data server: one listing for all its calculations, not requests per calculation (#675)](organizer-folder-requests-to-the-data-server-675.md)
 - [The project table's Progress column: made by the Organizer, one cell per message (#284)](progress-table-column-284.md)
 - [Out of contact: silence from the job monitor is "running?", never a final state (#284, #208)](out-of-contact-284.md)
 - [The queued Progress box test must account for startup time (#1096)](progress-contact-test-uses-wall-clock-1096.md)
@@ -170,3 +171,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A remote run folder is a marked copy of the calculation: staged with TreeCopy, sent with the launch's own put (#1083)](run-folder-copy-1083.md)
 - [ecce-machine-put/run are ecce-remote with a machine name (#1002)](machine-put-run-share-the-remote-request-1002.md) — login from MachinePreferences; uses logged in ~/.ECCE/machine_remote.log; directory unconfined
 - [Start programs with Spawn, a list of arguments and no shell (#415)](starting-programs-spawn.md)
+- [Start feedback is kept under the tool that opens, not the one asked for](tool-start-ends-under-the-name-that-opens.md) — a Builder on a run calculation opens as the Viewer; "The Builder has not started" although it is open

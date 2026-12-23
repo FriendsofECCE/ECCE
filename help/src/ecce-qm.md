@@ -41,9 +41,16 @@ groups: minimal (STO-3G); Pople (3-21G, 6-31G, 6-31G*, 6-31+G*, 6-311G*);
 Dunning (cc-pVDZ, aug-cc-pVDZ, cc-pVTZ); Karlsruhe (def2-SVP, def2-TZVP). A new calculation starts with 6-31G*. The
 **Basis Set** button opens the editor's basis panel, which offers every
 basis set in ECCE's library, as for the other codes. Spherical d and f functions are used throughout. An element that a basis set does not cover is named before the job is
-launched. ECCE-QM has no effective core potentials: a basis set that needs one for
-an element of the molecule (for example def2 sets beyond krypton) is named
-in a warning before launch, and its input cannot be written.
+launched.
+
+Elements beyond krypton need a basis set with an effective core potential
+(ECP), for example def2-SVP or def2-TZVP: a formula takes the place of the
+inner electrons (28 of the 53 in iodine), and only the outer ones are
+calculated. The potential comes with the basis set and is written into the
+input. With a core potential ECCE-QM does energies, geometry optimisations and
+scans; it refuses frequencies, transition states, reaction paths and Raman
+intensities. A total energy with a core potential cannot be compared with one
+where all electrons are calculated.
 
 ## Run types
 

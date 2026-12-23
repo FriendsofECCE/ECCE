@@ -20,6 +20,22 @@ struct ShellDef {
   std::vector<double> coefs;  // as in the file (primitive-normalised, see Basis)
 };
 
+// c r^(n-2) exp(-exp r^2)
+struct EcpTerm {
+  int n = 2;
+  double exp = 0, coef = 0;
+};
+
+// Effective core potential of an element: the local part U_L and, for each l
+// below L, the difference U_l - U_L.
+struct EcpDef {
+  int ncore = 0;
+  std::vector<EcpTerm> local;
+  std::map<int, std::vector<EcpTerm>> semilocal;
+};
+
+struct Molecule;
+
 class BasisLibrary {
  public:
   // dir: directory holding the .BAS files.  Empty = search ECCE_BASIS_DIR,
@@ -34,6 +50,14 @@ class BasisLibrary {
   // shells() is asked for that element (ECCE writes the basis it has stored
   // into the input, so a user-edited set is honoured).
   void set_explicit(int Z, std::vector<ShellDef> shells) { explicit_[Z] = std::move(shells); }
+  void set_explicit_ecp(int Z, EcpDef e) { explicit_ecp_[Z] = std::move(e); }
+  // The core potential that goes with the basis on element Z: the one given
+  // with set_explicit_ecp, else that of the .POT file the library
+  // pairs with the set (def2 beyond Kr).  Null when the element is all-electron.  Throws when an
+  // explicit basis comes without the core potential its named set needs.
+  const EcpDef* ecp(const std::string& name, int Z);
+  // Sets Atom::core of every real atom.
+  void set_cores(const std::string& name, Molecule& mol);
   bool has_explicit() const { return !explicit_.empty(); }
 
   const std::string& dir() const { return dir_; }
@@ -44,9 +68,14 @@ class BasisLibrary {
  private:
   using Table = std::map<int, std::vector<ShellDef>>;
   const Table& load_file(const std::string& base);
-  std::string find_file(const std::string& base) const;
+  std::string find_file(const std::string& base, const std::string& ext = "BAS") const;
+
+  std::string pot_file(const std::string& base) const;
+  const EcpDef* library_ecp(const std::string& name, int Z);
 
   std::string dir_;
+  std::map<int, EcpDef> explicit_ecp_;
+  std::map<std::string, std::map<int, EcpDef>> ecp_cache_;  // by .POT file
   std::map<int, std::vector<ShellDef>> explicit_;
   std::map<std::string, Table> cache_;
 };

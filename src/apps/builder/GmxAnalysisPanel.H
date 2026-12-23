@@ -87,7 +87,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
    private:
       void build();
       std::string calcFolder();
-      std::string command(const std::vector<std::string>& args) const;
+      std::vector<std::string> command(const std::vector<std::string>& args) const;
       void startJob(const std::vector<std::string>& args, const wxString& what,
                     int kind);
       static void deliver(std::shared_ptr<GmxAnalysisPanel*> alive,

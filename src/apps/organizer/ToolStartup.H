@@ -32,7 +32,7 @@ public:
   // A start request for tool `app` (ResourceDescriptor name) on `url`;
   // `label` is the tool's name for the user.  False if the same tool is
   // already starting for the same calculation: the caller must not start
-  // another copy (never for forcenew requests).
+  // another copy (never for forcenew requests). The status line says so.
   bool begin(const string& app, const string& label, const string& url,
              bool forceNew);
 
@@ -54,6 +54,7 @@ private:
     long started;     // wxGetLocalTimeMillis at begin
     bool timedOut;
     bool deferred;    // up arrived, held back by the test delay
+    bool askedAgain;  // the same request came again while it starts
   };
 
   void tick(wxTimerEvent&);
@@ -76,6 +77,7 @@ private:
   string p_last = "none";   // outcome of the latest tool that is not starting
   string p_status;          // what the status line shows
   int p_launches = 0;
+  int p_refreshes = 0;
 };
 
 #endif

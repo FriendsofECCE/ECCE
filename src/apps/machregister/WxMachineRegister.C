@@ -53,6 +53,7 @@
 #include "util/KeyValueReader.H"
 #include "util/ProcessMachine.H"
 #include "util/SFile.H"
+#include "util/Spawn.H"
 #include "util/STLUtil.H"
 #include "util/StringConverter.H"
 
@@ -2278,6 +2279,18 @@ MCD* WxMachineRegister::newDraft(const string& refName) const
 }
 
 
+//  A Python script of scripts/, with python3 before it.
+static vector<string> pythonScript(const string& name)
+{
+    const string path = string(Ecce::ecceHome()) + "/scripts/" + name;
+#ifdef _WIN32
+    return Spawn::script(path);
+#else
+    return {"python3", path};
+#endif
+}
+
+
 //  GENSUB_EXPLAIN=1 gensub: the effective value of every key and the layers
 //  under it.  In admin mode the user's own files are hidden from it.
 string WxMachineRegister::explain(const string& refName, string& err) const
@@ -2299,24 +2312,24 @@ string WxMachineRegister::explain(const string& refName, string& err) const
           << " -Q Shell\n -c NWChem\n -d localhost\n -n 1\n -N 1\n"
           << " -r " << dir << "\n -i a\n -o a\n -f " << dir << "/submit__x\n";
     }
-    wxString cmd = "python3 \"" + string(Ecce::ecceHome()) +
-                   "/scripts/gensub\" -p \"" + params + "\"";
-    wxExecuteEnv env;
-    wxGetEnvMap(&env.env);
-    env.env["GENSUB_EXPLAIN"] = "1";
+    vector<string> argv = pythonScript("gensub");
+    argv.insert(argv.end(), {"-p", params});
+    Spawn::Options o;
+    o.env.push_back(std::make_pair("GENSUB_EXPLAIN", "1"));
     if (p_adminFlag)
-        env.env["ECCE_REALUSERHOME"] = dir;
+        o.env.push_back(std::make_pair("ECCE_REALUSERHOME", dir));
+    o.err = Spawn::CAPTURE;
 
-    wxArrayString lines, errors;
-    long rc = wxExecute(cmd, lines, errors, wxEXEC_SYNC, &env);
+    const Spawn::Result run = Spawn::run(argv, o);
     string out;
-    for (size_t i = 0; i < lines.GetCount(); i++)
-        out += (string)lines[i] + "\n";
-    if (rc != 0)
+    for (char c : run.out)
+        if (c != '\r') out += c;
+    if (run.status != 0)
     {
-        err = "gensub exited with " + std::to_string(rc);
-        if (errors.GetCount() > 0)
-            err += ": " + (string)errors[0];
+        err = "gensub exited with " + std::to_string(run.status);
+        const string line = run.err.substr(0, run.err.find_first_of("\r\n"));
+        if (!line.empty())
+            err += ": " + line;
     }
 
     unlink(params.c_str());
@@ -4757,24 +4770,20 @@ static void cshNotices(const string& text, int firstLine, vector<string>& out)
     fputs(text.c_str(), f);
     fclose(f);
 
-#ifdef _WIN32
-    ecce::fs::path py = ecce::fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-    string pyExe = ecce::fs::exists(py) ? py.string() : string("python.exe");
-#else
-    string pyExe = "python3";
-#endif
-    wxString cmd = "\"" + pyExe + "\" \"" + string(Ecce::ecceHome()) +
-                   "/scripts/ecce-csh2sh\" --check \"" + tmpl + "\"";
-    wxArrayString lines, errors;
-    wxExecute(cmd, lines, errors, wxEXEC_SYNC);
+    vector<string> argv = pythonScript("ecce-csh2sh");
+    argv.insert(argv.end(), {"--check", tmpl});
+    Spawn::Options o;
+    o.err = Spawn::DISCARD;
+    std::istringstream lines(Spawn::run(argv, o).out);
     unlink(tmpl.c_str());
 
     static const std::regex lineRe("^\\s+line (\\d+) \\[[^\\]]*\\]\\s+(.*)$");
     static const std::regex wantRe("^\\s+(?:->|write:)\\s+(.*)$");
-    for (size_t i = 0; i < lines.GetCount(); i++)
+    for (string l; std::getline(lines, l); )
     {
+        if (!l.empty() && l.back() == '\r')
+            l.pop_back();
         std::smatch m;
-        string l = (string)lines[i];
         if (std::regex_match(l, m, lineRe))
             out.push_back("Line " + std::to_string(atoi(m[1].str().c_str()) -
                           firstLine + 1) + " is csh: " + m[2].str());

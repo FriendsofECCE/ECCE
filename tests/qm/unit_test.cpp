@@ -5,7 +5,10 @@
 //  * AO gradients and second derivatives agree with finite differences;
 //  * model Hessians give the closed-form frequency and IR intensity, rotational
 //    symmetry numbers of standard molecules, and the Sackur-Tetrode entropy.
+#include <dirent.h>
+#include <cctype>
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include "ao.hpp"
 #include "basis.hpp"
@@ -21,6 +24,11 @@
 #include "vibration.hpp"
 #include "tscheck.hpp"
 #include <array>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
 
 using namespace qm;
 
@@ -98,6 +106,59 @@ static void check_kernels(const Kernels& K) {
   check(worst < 1e-13, name + "row sums and combinations", worst);
 }
 
+// Reads the library on its own: every .BAS with a .POT of its name or on its
+// line of the index ECPOrbital, and every element that .POT lists.
+static void valence_only_sets(const std::string& dir) {
+  auto key = [](std::string f) {
+    for (auto& c : f) c = c == '_' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return f;
+  };
+  std::map<std::string, std::string> bas, pot;  // by key, without the ending
+  std::set<std::pair<std::string, std::string>> pairs;
+  DIR* d = opendir(dir.c_str());
+  while (dirent* e = d ? readdir(d) : nullptr) {
+    const std::string f = e->d_name;
+    if (f.size() < 5) continue;
+    const std::string stem = f.substr(0, f.size() - 4), end = f.substr(f.size() - 4);
+    if (end == ".BAS") bas[key(stem)] = stem;
+    if (end == ".POT") pot[key(stem)] = f;
+  }
+  if (d) closedir(d);
+  for (const auto& p : pot)
+    if (bas.count(p.first)) pairs.insert({bas[p.first], p.second});
+  std::ifstream index(dir + "/ECPOrbital");
+  std::string line, w;
+  while (std::getline(index, line)) {
+    if (line.compare(0, 6, "files=") != 0) continue;
+    std::istringstream words(line.substr(6));
+    std::vector<std::string> sets, pots;
+    while (words >> w) (w.find(".POT") == std::string::npos ? sets : pots).push_back(w);
+    for (const auto& s : sets)
+      for (const auto& p : pots)
+        if (bas.count(key(s.substr(0, s.size() - 4)))) pairs.insert({bas[key(s.substr(0, s.size() - 4))], p});
+  }
+  BasisLibrary lib(dir);
+  int used = 0, refused = 0;
+  std::string silent;
+  for (const auto& p : pairs) {
+    std::ifstream in(dir + "/" + p.second);
+    while (std::getline(in, line)) {
+      if (line.compare(0, 5, "atom=") != 0 || line.find(" ncore=0 ") != std::string::npos) continue;
+      const std::string sym = line.substr(5, line.find(' ') - 5);
+      int Z = 0;
+      for (int z = 1; z <= 86; ++z)
+        if (sym == element_symbol(z)) Z = z;
+      try { if (!Z || lib.shells(p.first, Z).empty()) continue; } catch (const std::exception&) { continue; }
+      try {
+        if (lib.ecp(p.first, Z)) ++used;
+        else silent += " " + p.first + "/" + sym;
+      } catch (const std::exception&) { ++refused; }
+    }
+  }
+  check(silent.empty(), "no element of a valence-only set without its potential:" + silent);
+  check(used > 1000, "potentials found for " + std::to_string(used) + " elements of the sets, " + std::to_string(refused) + " refused");
+}
+
 int main(int argc, char** argv) {
   check_kernels(kernels_base);
 #ifdef ECCE_QM_AVX2
@@ -106,6 +167,25 @@ int main(int argc, char** argv) {
 #endif
   std::string bdir = argc > 1 ? argv[1] : "";
   BasisLibrary lib(bdir);
+  //  A valence-only set must bring its core potential or be refused, never run
+  //  without it in silence.
+  for (const char* bname : {"def2-SVP", "def2-TZVPP", "cc-pVTZ-PP", "LANL2TZ"}) {
+    Molecule ag;
+    Atom at;
+    at.Z = 47;
+    ag.atoms.push_back(at);
+    std::string said;
+    int core = 0, held = 0;
+    try {
+      Basis b(ag, lib, bname, true);
+      if (b.ecps().count(0)) held = b.ecps().at(0).ncore;
+      core = b.molecule().atoms[0].core;
+    } catch (const std::exception& e) { said = e.what(); }
+    check(said.empty() && held == 28 && core == 28, std::string("Ag has its potential of 28 electrons: ") + bname);
+  }
+  valence_only_sets(bdir);
+  check(lib.ecp("def2-SVP", 36) == nullptr, "Kr has no core potential in def2-SVP");
+  check(!lib.shells("def2-SVP", 36).empty(), "Kr has an all-electron def2-SVP");
 
   // Lebedev: integral of x^2 y^2 z^2 over the unit sphere / 4pi = 1/105 (needs degree 6).
   {

@@ -649,6 +649,78 @@ def orcaBasis(L=None):
                 '({} basis, {} ECP), in the column layout ORCA reads.'.format(gtoRows, ecpRows))
 
 
+def libraryEcps(element):
+    """The potentials the basis set library holds for the element, each as
+    (core electrons, [rows of the local channel, of s, of p, ...])."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    folders = [os.environ.get('ECCE_HOME', '') + '/data/admin/basissets',
+               here + '/../../data/admin/basissets']
+    folder = next((f for f in folders if os.path.isdir(f)), None)
+    found = []
+    for name in sorted(os.listdir(folder)) if folder else []:
+        if not name.endswith('.POT'):
+            continue
+        with open(os.path.join(folder, name), encoding='latin-1') as handle:
+            text = handle.read()
+        start = re.search(r'^atom={}\s+ncore=(\d+)'.format(element), text, re.M | re.I)
+        if not start:
+            continue
+        channels = []
+        for line in text[start.end():].split('\n')[1:]:
+            if line.startswith('atom='):
+                break
+            words = line.split()
+            if line.startswith('ecp_potential'):
+                channels.append([])
+            elif len(words) == 3 and channels and abs(float(words[2])) > 1e-12:
+                channels[-1].append(tuple(float(w) for w in words))
+        found.append((int(start.group(1)), channels))
+    return found
+
+
+def nwchemOldEcp(L):
+    #  Until 9.7 some sets of the library held every channel one l too high,
+    #  and a stored calculation keeps such a potential (#1487).  A missing "ul"
+    #  is no proof: the Stuttgart sets rightly have none.  So the numbers are
+    #  compared with the library: its local channel standing under s, s under p.
+    potentials, rows, inside = {}, None, False
+    for i, line in enumerate(L):
+        words = line.split()
+        if re.match(r'\s*ecp\b', line, re.I):
+            inside = True
+        elif not inside or not words:
+            continue
+        elif words[0].lower() == 'end':
+            inside = False
+        elif len(words) == 3 and words[1].lower() == 'nelec' and words[2].isdigit():
+            potentials[words[0]] = (i + 1, int(words[2]), {})
+        elif len(words) == 2 and words[0] in potentials:
+            rows = potentials[words[0]][2].setdefault(words[1].lower(), [])
+        elif len(words) == 3 and rows is not None:
+            try:
+                rows.append(tuple(float(re.sub('[dD]', 'e', w)) for w in words))
+            except ValueError:
+                return
+
+    def same(a, b):
+        return len(a) == len(b) and all(
+            abs(x - y) <= 1e-6 * max(1, abs(y))
+            for p, q in zip(a, b) for x, y in zip(p, q))
+
+    for tag, (line, core, channels) in potentials.items():
+        element = re.match('[A-Za-z]*', tag).group(0)
+        if not element or not channels or 'ul' in channels:
+            continue
+        for ncore, stored in libraryEcps(element):
+            if ncore == core and set(channels) <= set('spdfghi'[:len(stored)]) and all(
+                    same(channels.get(l, []), r) for l, r in zip('spdfghi', stored)):
+                finding("BAD", line, "ecp",
+                        "This calculation has a wrong effective core potential "
+                        "from an older ECCE. Choose the basis set again before "
+                        "you run it.")
+                return
+
+
 def nwchem():
     L = stripped
     blocks = set()
@@ -686,6 +758,7 @@ def nwchem():
                 "reads to the end of the file looking for it.".format(openName))
     else:
         finding("GOOD", 0, "sections", "Every block is closed by an 'end'.")
+    nwchemOldEcp(L)
     m = re.search(r'^\s*charge\s+(-?\d+)', whole, re.M | re.I | re.ASCII)
     charge = m.group(1) if m else 0
     mult, assumed = 1, 1
@@ -1208,6 +1281,9 @@ def ecceqm():
     inGeom = inBasis = shells = primitives = curShell = 0
     inCons = consOpen = consClose = 0
     inScan = 0
+    ecpOpen = ecpClose = curCore = ecpRows = 0
+    curPart = ''
+    cores = {}  # element: [line, parts named, rows of the open part]
     consAtoms, covered = [], set()
     bad, geomAtoms, basisName = 0, 0, ''
     badKeyword = 0
@@ -1328,6 +1404,34 @@ def ecceqm():
                     "and 'exponent coefficient' rows are allowed, and this is "
                     'neither. ecce-qm stops on it.')
             bad += 1
+            continue
+        if ecpOpen and not ecpClose:
+            if k == 'end':
+                ecpClose = n
+                continue
+            words = rest.split()
+            if k == 'core' and len(words) == 2 and words[0].capitalize() in Z and re.search(r'^\d+$', words[1], re.ASCII):
+                el = words[0].capitalize()
+                curCore, curPart = [n, set()], ''
+                cores[el] = curCore
+                if int(words[1]) % 2 or int(words[1]) >= Z[el]:
+                    finding('BAD', n, 'basis', 'The core of {} is given as {} electrons; it must be an even number below {}.'.format(
+                        el, words[1], Z[el]))
+                    bad += 1
+                continue
+            if k == 'potential' and curCore and len(words) == 1 and re.search('^(local|[spdfghi])$', words[0].lower()):
+                curPart = words[0].lower()
+                continue
+            if curCore and curPart and re.search('^' + INT + r'\s+' + NUM + r'\s+' + NUM + '$', (key + ' ' + rest), re.ASCII):
+                ecpRows += 1
+                curCore[1].add(curPart)
+                continue
+            finding('BAD', n, 'basis', "Inside ecp only 'core <element> <electrons>', 'potential local', 'potential <letter>' "
+                    "and 'power exponent coefficient' rows are allowed, and this is none of them. ecce-qm stops on it.")
+            bad += 1
+            continue
+        if k == 'ecp':
+            ecpOpen = n
             continue
         if k == 'geometry':
             inGeom, geomOpen = 1, n
@@ -1458,6 +1562,25 @@ def ecceqm():
         finding('BAD', consOpen, 'constraints', 'A transition-state search or IRC (runtype ts, irc) takes no constraints; '
                 'ecce-qm stops on it.')
         bad += 1
+    if ecpOpen and not ecpClose:
+        finding('BAD', ecpOpen, 'basis', "The ecp block is never closed by an 'end'.")
+        bad += 1
+    for el, (n, parts) in cores.items():
+        if 'local' not in parts:
+            #  Also the sets that an older ECCE stored one l too high (#1487).
+            finding('BAD', n, 'basis', "The core potential of {} has no rows under 'potential local'; ecce-qm stops on it. "
+                    'If the calculation is from an older ECCE, choose the basis set again.'.format(el))
+            bad += 1
+    potentials = [el for el in cores if el in set(atomSymbols)]
+    if potentials:
+        if wantsRaman or re.search(r'^(frequency|freq|optfreq|ts|irc)$', runtypeGiven, re.ASCII):
+            finding('BAD', ecpOpen, 'keywords', 'The basis puts an effective core potential on ' + ', '.join(potentials) +
+                    ', and ecce-qm has no frequencies, transition states, reaction paths or Raman intensities with one yet; it '
+                    'stops. Energies, geometry optimisations and scans work.')
+            bad += 1
+        elif ecpRows and ecpClose:
+            finding('GOOD', '{}-{}'.format(ecpOpen, ecpClose), 'basis',
+                    'Effective core potentials for ' + ', '.join(potentials) + '.')
     if ends:
         bad += ecceqmEnds(ends, guessSymbols if geomOpen else None, runtypeGiven)
     if not badKeyword:

@@ -16,6 +16,7 @@
 #include "tdat/InteractionModel.H"
 #include "util/InvalidException.H"
 #include "util/Ecce.H"
+#include "util/Spawn.H"
 #include "util/EcceURL.H"
 #include "util/Filesystem.H"
 #include "util/MiniJson.H"
@@ -66,29 +67,29 @@ static bool writeInput(MdTask *task, GromacsMDModel& model, string *why)
   }
   SFile *in = TempStorage::getTempFile();
   SFile *out = TempStorage::getTempFile();
-  SFile *err = TempStorage::getTempFile();
   {
     std::ofstream o(in->path().c_str());
     o << task->serializeModel(&model);
   }
-  const string cmd = Ecce::scriptCommand(Ecce::codeFile(Ecce::CodeParsers, gen)) +
-                     " < \"" + in->path() + "\" > \"" + out->path() + "\" 2> \"" + err->path() + "\"";
-  bool ok = Ecce::runCommand(cmd) == 0;
+  Spawn::Options o;
+  o.inputFile = in->path();
+  o.outputFile = out->path();
+  o.err = Spawn::CAPTURE;
+  const Spawn::Result run = Spawn::run(
+      Spawn::script(Ecce::codeFile(Ecce::CodeParsers, gen)), o);
+  bool ok = run.ok();
   if (ok) {
     std::ifstream ifs(out->path().c_str());
     ok = task->putInputFile(inputFile, &ifs);
   }
   if (ok) task->setState(ResourceDescriptor::STATE_READY);
   else if (why) {
-    std::ifstream e(err->path().c_str());
-    string line;
-    std::getline(e, line);
+    const string line = run.err.substr(0, run.err.find_first_of("\r\n"));
     *why = "the input of " + task->getName() + " could not be generated" +
            (line.empty() ? string() : ": " + line);
   }
   in->remove(); delete in;
   out->remove(); delete out;
-  err->remove(); delete err;
   return ok;
 }
 
@@ -227,24 +228,22 @@ vector<Resource*> UmbrellaWindows::tasks(MdTask *pull, const string& role)
   return out;
 }
 
-static string quote(const string& a)
+static Spawn::Result umbrella(const string& format, const vector<string>& args)
 {
-  string q = "'";
-  for (char c : a) q += c == '\'' ? string("'\\''") : string(1, c);
-  return q + "'";
+  const char *home = getenv("ECCE_HOME");
+  vector<string> argv = Spawn::script(
+      home && *home ? string(home) + "/bin/ecce-umbrella" : string("ecce-umbrella"));
+  argv.push_back(format);   // a global option: it comes before the subcommand
+  argv.insert(argv.end(), args.begin(), args.end());
+  Spawn::Options o;
+  o.err = Spawn::DISCARD;
+  return Spawn::run(argv, o);
 }
 
 bool UmbrellaWindows::runCli(const vector<string>& args, MiniJson *out,
                              string *why)
 {
-  const char *home = getenv("ECCE_HOME");
-  string cmd = home && *home ? quote(string(home) + "/bin/ecce-umbrella")
-                             : string("ecce-umbrella");
-  cmd += " --json";
-  for (const string& a : args) cmd += " " + quote(a);
-  cmd += " 2>/dev/null";
-  string text;
-  Ecce::readCommand(cmd, text);
+  string text = umbrella("--json", args).out;
   while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
     text.pop_back();
   const size_t nl = text.rfind('\n');
@@ -353,16 +352,8 @@ bool UmbrellaWindows::wham(MdTask *pull, double temperature, bool jacobian, doub
     args.push_back("--noise"); args.push_back(tbuf);
   }
   if (!csv) return runCli(args, json, why);
-  //  --csv replaces --json: run it as a plain command.
-  const char *home = getenv("ECCE_HOME");
-  string cmd = home && *home ? quote(string(home) + "/bin/ecce-umbrella")
-                             : string("ecce-umbrella");
-  cmd += " --csv";   // a global option: it comes before the subcommand
-  for (const string& a : args) cmd += " " + quote(a);
-  cmd += " 2>/dev/null";
-  string text;
-  const int rc = Ecce::readCommand(cmd, text);
-  if (rc != 0 || text.empty()) { if (why) *why = "ecce-umbrella wham --csv failed"; return false; }
-  if (csvText) *csvText = text;
+  const Spawn::Result run = umbrella("--csv", args);
+  if (!run.ok() || run.out.empty()) { if (why) *why = "ecce-umbrella wham --csv failed"; return false; }
+  if (csvText) *csvText = run.out;
   return true;
 }

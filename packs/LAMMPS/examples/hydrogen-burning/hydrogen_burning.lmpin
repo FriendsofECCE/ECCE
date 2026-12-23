@@ -11,7 +11,7 @@ neighbor 2.0 bin
 neigh_modify delay 0 every 1 check yes
 fix charges all qeq/reaxff 1 0.0 10.0 1.0e-6 reaxff maxiter 400
 fix species all reaxff/species 1 1 10000 lammps.species
-thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz
 thermo_modify format float %.10g flush yes
 thermo 100
 dump trajectory all custom 10000 lammps.lammpstrj id element xu yu zu vx vy vz

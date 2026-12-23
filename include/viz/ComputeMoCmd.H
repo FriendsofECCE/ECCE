@@ -52,6 +52,12 @@ class Fragment;
 #define ELF_FIELD_TYPE "ELF"
 #define LOL_FIELD_TYPE "LOL"
 #define NCI_FIELD_TYPE "NCI"
+/**
+ * Views with a sign, drawn as two lobes: the deformation density (#801).  The
+ * Fukui functions (#802) go by the names of Fukui::names() (tdat/Fukui.H).
+ */
+#define DEFORMATION_FIELD_TYPE "Deformation density"
+#define DEFORMATION_ISOVALUE   0.02
 #define NCI_COLOR_MIN  (-0.035f)
 #define NCI_COLOR_MAX  (0.02f)
 #define NCI_RHO_CUTOFF 0.05

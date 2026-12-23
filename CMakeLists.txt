@@ -2875,6 +2875,18 @@ add_test(NAME densityfields_cli
 set_tests_properties(densityfields_cli PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=densityfields;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/densityfields-home")
 
+# #802: Fukui functions of formaldehyde from three ECCE-QM runs.
+add_executable(fukui_test tests/tdat/fukui_test.C)
+target_include_directories(fukui_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(fukui_test PRIVATE
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+add_test(NAME fukui
+  COMMAND fukui_test ${CMAKE_SOURCE_DIR}/tests/tdat/fukui-fixtures
+          ${CMAKE_SOURCE_DIR}/tests/tdat/densityfields-fixtures/n2)
+set_tests_properties(fukui PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fukui;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fukui-home")
+
 # tests/tdat/planeintegral_test (#749): lineprofile's plane integral against an
 # analytic oracle read from the molden file of the same wavefunction.
 add_test(NAME planeintegral
@@ -2893,6 +2905,17 @@ add_test(NAME densitydifference
   COMMAND densitydifference_test ${CMAKE_SOURCE_DIR}/tests/builder/difference-fixtures)
 set_tests_properties(densitydifference PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=densitydifference;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/densitydifference-home")
+
+# tests/tdat/deformation_test (#801): molecule minus spherical free atoms.
+add_executable(deformation_test tests/tdat/deformation_test.C)
+target_include_directories(deformation_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(deformation_test PRIVATE
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+add_test(NAME deformation
+  COMMAND deformation_test ${CMAKE_SOURCE_DIR}/tests)
+set_tests_properties(deformation PROPERTIES TIMEOUT 300
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=deformation;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/deformation-home")
 
 # tests/tdat/radialdist_test: quadrature on analytic functions, and the
 # stored H, Ne, Ar, H2, N2 calculations: spherical averages and line profiles.
@@ -2993,6 +3016,10 @@ add_test(NAME orca_grid COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_grid/run_
 add_test(NAME orca_epr COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_epr/run_tests.py)
 # Custom solvent (dielectric constant + refractive index) for ORCA and Gaussian 16 (#642).
 add_test(NAME custom_solvent COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/custom_solvent/run_tests.py)
+# Effective core potentials of the basis set library: channel order, LANL numbers.
+add_test(NAME ecplibrary COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/ecplibrary/run_tests.py)
+# The Input Checker on a potential stored before that correction (#1487).
+add_test(NAME ecpstored COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/ecplibrary/old_potential_test.py)
 # BasisFlatten and the ORCA MO table against real ORCA output, incl. HF/cc-pVQZ
 # with a g shell: every MO c^T S c = 1, trace(PS) = N (#861).
 add_test(NAME basisflatten COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basisflatten/run_tests.py)
@@ -3475,6 +3502,21 @@ target_link_libraries(xyplot_clamp_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME xyplot-clamp
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:xyplot_clamp_test>)
+endif()
+
+# tests/apps -- the Organizer's start feedback when the tool's up notice comes
+# while the status line is drawn, and for repeated requests (#528).
+add_executable(tool_startup_unit tests/apps/tool_startup_unit.C
+  src/apps/organizer/ToolStartup.C)
+target_compile_definitions(tool_startup_unit PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(tool_startup_unit PRIVATE ${wxWidgets_INCLUDE_DIRS}
+  ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/apps/organizer)
+target_link_libraries(tool_startup_unit PRIVATE ${wxWidgets_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME tool-startup
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:tool_startup_unit>)
+  set_tests_properties(tool-startup PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
+    ENVIRONMENT "GDK_BACKEND=x11")
 endif()
 
 # tests/plots -- the MD plots' moving average (#518), without wx.
@@ -4067,6 +4109,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_neb_test.py)
   set_tests_properties(parsers_cp2k_neb PROPERTIES TIMEOUT 60)
 
+  add_test(NAME parsers_cp2k_old_forces
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_old_forces_test.py)
+  set_tests_properties(parsers_cp2k_old_forces PROPERTIES TIMEOUT 60)
+
   add_test(NAME parsers_hessian
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/hessian_test.py)
@@ -4518,6 +4565,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/look/modiagramheads.py
                    --libdir ${CMAKE_BINARY_DIR})
   set_tests_properties(look_modiagram_heads PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+  # No two texts of the MO diagram overlap, and no level loses its name unsaid.
+  add_test(NAME look_modiagram_labels
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/look/modiagramlabels.py
+                   --libdir ${CMAKE_BINARY_DIR})
+  set_tests_properties(look_modiagram_labels PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
   # tests/guivalues -- memory sizes saved before the GB-everywhere change
   # (Megawords, Megabytes) are converted by GUIValues::load() before a
@@ -5200,6 +5254,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_big_folder_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_big_folder PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # Requests to the data server per calculation of an opened folder (#675).
+  add_test(NAME apps_organizer_server_requests
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_server_requests_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_server_requests PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   # The window's pauses with 300 calculations and a slow machine (#628).
   add_test(NAME apps_organizer_stalls
@@ -5954,6 +6015,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_density_fields_3d PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # #801, #802: deformation density and Fukui functions in the Surfaces panel.
+  add_test(NAME apps_fukui_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/fukui_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_fukui_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # #362: xtb results in the Builder (MOs, MO Diagram, Density Map,
   # vibrations, charges) from real Launch runs; skipped without xtb or Xvfb.
   add_test(NAME apps_xtb_viewer
@@ -6393,8 +6462,8 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME cell_sites COMMAND cell_sites)
   add_executable(cell_files tests/celltable/cell_files.C)
   target_link_libraries(cell_files PRIVATE eccetdat ecceutil)
-  file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/cell_files)
-  add_test(NAME cell_files COMMAND cell_files ${CMAKE_BINARY_DIR}/cell_files)
+  file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/cell_files_work)
+  add_test(NAME cell_files COMMAND cell_files ${CMAKE_BINARY_DIR}/cell_files_work)
   # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
   add_executable(mmcif tests/cifio/mmcif.C)
   target_link_libraries(mmcif PRIVATE eccetdat ecceutil)
@@ -6530,6 +6599,22 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME viz_frame_box COMMAND viz_frame_box)
   set_tests_properties(viz_frame_box PROPERTIES TIMEOUT 40
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=framebox;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/framebox-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/framebox-cache")
+  # #1430: a geometry trace on a replicated cell.
+  add_executable(viz_trace_replicated tests/viz/trace_replicated_test.C)
+  target_compile_definitions(viz_trace_replicated PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(viz_trace_replicated PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(viz_trace_replicated PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(viz_trace_replicated PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME viz_trace_replicated COMMAND viz_trace_replicated)
+  set_tests_properties(viz_trace_replicated PROPERTIES TIMEOUT 40
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=tracereplicated;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/tracereplicated-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/tracereplicated-cache")
   # tests/beads (#1202): the commands that rebuild bonds, on a melt.
   add_executable(beads_commands_test tests/beads/beads_commands_test.C)
   target_compile_definitions(beads_commands_test PRIVATE ${wxWidgets_DEFINITIONS})
@@ -8547,6 +8632,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/vib_frame_builder
     apps/viewer_cell
     apps/viewer_first_open
+    apps/viewer_md_rerun
     apps/workflow_gromacs
     apps/workflow_paste
     apps/xdisplay)

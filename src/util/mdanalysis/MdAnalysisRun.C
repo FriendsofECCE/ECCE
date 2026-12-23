@@ -9,31 +9,17 @@
 #include "util/Ecce.H"
 #include "util/Filesystem.H"
 #include "util/MdAnalysisRun.H"
+#include "util/Spawn.H"
 
 using std::string;
 
 namespace {
 
-string quote(const string& s)
-{
-#ifdef _WIN32
-  return Ecce::winArg(s);
-#else
-  string o = "'";
-  for (char c : s) o += c == '\'' ? string("'\\''") : string(1, c);
-  return o + "'";
-#endif
-}
-
 int runArgs(const std::vector<string>& argv)
 {
-  string cmd, out;
-  for (size_t i = 0; i < argv.size(); i++) cmd += (i ? " " : "") + quote(argv[i]);
-#ifdef _WIN32
-  return Ecce::readCommand(cmd, out, false);
-#else
-  return Ecce::readCommand(cmd + " 2>&1", out);
-#endif
+  Spawn::Options o;
+  o.err = Spawn::WITH_OUTPUT;
+  return Spawn::run(argv, o).status;
 }
 
 string slurp(const string& path)
@@ -125,15 +111,16 @@ string MdAnalysisRun::run(const string& mda, const Offer& offer, const string& i
   const string file = work + "/ecce_md_both.txt", system = work + "/ecce_md_system.txt";
   string option = offer.reader, about = input, text;
   if (!offer.describe.empty()) {
-    string said;
 #ifdef _WIN32
-    const string script = Ecce::scriptCommand(offer.describe);
+    std::vector<string> argv = Spawn::script(offer.describe);
 #else
     //  The scripts of parsers/ are not all executable.
-    const string script = "python3 " + quote(offer.describe);
+    std::vector<string> argv = {"python3", offer.describe};
 #endif
-    if (Ecce::readCommand(script + " " + quote(input), said, false) != 0) return "";
-    std::ofstream(system.c_str()) << said;
+    argv.push_back(input);
+    const Spawn::Result said = Spawn::run(argv);
+    if (said.status != 0) return "";
+    std::ofstream(system.c_str()) << said.out;
     option = "--system";
     about = system;
   }

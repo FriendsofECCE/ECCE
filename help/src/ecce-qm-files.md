@@ -117,6 +117,8 @@ Four blocks follow the same rule, each closed by a line `end`:
 - `basis_data` gives the basis set in full: a line `shell <element> <letter>`
   with the letter S, P, D, F, G, H or I, followed by one line
   `exponent coefficient` for each primitive of that shell.
+- `ecp` gives effective core potentials, see
+  [Effective core potentials](#effective-core-potentials).
 
 A geometry block is required. Everything else has a default.
 
@@ -160,7 +162,43 @@ you edited in ECCE is the one that is used. The `basis` line then only names
 the set in the output. If you run the program on an input without
 `basis_data`, it looks the name up in ECCE's basis set files, where
 polarisation sets are separate files: `6-31G*` is `6-31G` plus its `*` set.
-Elements that need an effective core potential are not supported.
+
+### Effective core potentials
+
+For heavy elements an effective core potential (ECP) stands for the inner
+electrons and for most of the relativistic effects on the outer ones. The def2
+sets need one for every element after Kr: it replaces 28 electrons in Rb to Xe,
+46 in Cs, Ba and La, and 60 in Hf to Rn.
+
+- A basis set taken from ECCE's basis set files by its name brings its own ECP.
+- An input with a `basis_data` block needs an `ecp` block as well. Without it
+  the job stops with *basis 'def2-SVP' needs an effective core potential for I*.
+
+```
+ecp
+core I 28
+potential local
+2 19.45860900 -21.84204000
+2 19.34926000 -28.46819100
+potential s
+2 40.01583500 49.99429300
+end
+```
+
+`core` names the element and the number of electrons replaced. `potential local`
+is the part that acts on all electrons. `potential s`, `p`, `d`, `f` and so on
+are what is added to it for one angular momentum. Each line below is
+`power exponent coefficient` and stands for the term
+coefficient × *r*^(power − 2) × exp(−exponent × *r*²), in hartree and bohr. The
+example is shortened: iodine has four potentials.
+
+Total energies with an ECP lack the energy of the inner electrons. Compare them
+only with energies that use the same ECP.
+
+Energies, gradients, geometry optimisations and scans work with ECPs.
+Frequencies, transition states, reaction paths and Raman intensities do not
+yet: the job stops before it computes anything and says so. Spin–orbit
+coupling is not included.
 
 ### Example: water, B3LYP, 6-31G*
 
@@ -283,6 +321,9 @@ end atoms
 One line per atom, counted from 0: element, atomic number, position in
 Å, and the Mulliken net charge. The charges add up to the charge of
 the molecule.
+
+When atoms have an effective core potential, a block `begin core_potentials`
+follows: atom, element, electrons replaced, and the nuclear charge that is left.
 
 ### Other atomic charges
 
@@ -469,7 +510,8 @@ write it. The file has the sections `[Atoms]` (in Å), `[GTO]` (the
 basis set of each atom) and `[MO]` (for each orbital its energy `Ene=`, its
 spin `Spin=`, its occupation `Occup=` and its coefficients). It uses spherical
 d, f and g functions, so it needs `spherical true`. The keyword `molden` is
-accepted in an input file but does nothing; use the command line option.
+accepted in an input file but does nothing; use the command line option. Atoms
+with an effective core potential are listed in a section `[Core]`.
 
 ### When a job does not converge
 

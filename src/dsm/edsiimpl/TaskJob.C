@@ -79,6 +79,7 @@ TaskJob::~TaskJob()
  */
 void TaskJob::updateProps()
 {
+  p_listed.clear();
   EcceURL originalUrl = getEDSI()->getURL();
 
   vector<MetaDataRequest> vmdr;
@@ -105,6 +106,32 @@ void TaskJob::updateProps()
     noteAccess(false);
 
   getEDSI()->setURL(originalUrl);
+}
+
+
+void TaskJob::adoptListing(const ResourceMetaDataResult& own,
+                           const vector<const ResourceMetaDataResult*>& below)
+{
+  // The same choice as DavEDSI::getMetaData(..., true) makes.
+  vector<MetaDataResult> values;
+  for (const MetaDataResult& item : own.metaData)
+    if (!item.value.empty()) values.push_back(item);
+  for (const ResourceMetaDataResult *member : below) {
+    if (member->resourcetype == ResourceDescriptor::RT_VIRTUAL_DOCUMENT)
+      continue;
+    for (const MetaDataResult& item : member->metaData)
+      if (!item.value.empty() &&
+          item.name.find(VDoc::getEcceNamespace()) != string::npos)
+        values.push_back(item);
+  }
+  clearProps();
+  cacheProps(values);
+  noteAccess(true);
+  p_listed.clear();
+  if (p_vdoc == 0) {
+    p_listed = own.metaData;
+    p_listedAt = std::chrono::steady_clock::now();
+  }
 }
 
 
@@ -1924,7 +1951,11 @@ VDoc *TaskJob::getVDoc() const
 {
   // Create VDoc
   if (p_vdoc == 0) {
-    const_cast<TaskJob*>(this)->p_vdoc = EDSIFactory::getVdoc(p_url);
+    TaskJob *self = const_cast<TaskJob*>(this);
+    const bool listed = !p_listed.empty() &&
+        std::chrono::steady_clock::now() - p_listedAt < std::chrono::seconds(60);
+    self->p_vdoc = EDSIFactory::getVdoc(p_url, listed ? &p_listed : 0);
+    self->p_listed.clear();
   }
 
   // Create failed - throw exception

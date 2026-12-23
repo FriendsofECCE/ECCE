@@ -45,6 +45,8 @@ class PropertyTask : public ChemistryTask,
       /// Unlike propertyNames() it neither loads a property nor opens results.h5.
       std::set<string> storedPropertyNames();
       virtual void updateProps();
+      virtual void adoptListing(const ResourceMetaDataResult& own,
+                        const vector<const ResourceMetaDataResult*>& below);
       virtual TProperty* updateProperty(const string& name, const string& value);
       virtual bool putProperty(TProperty* prop);
       virtual bool deleteProperties();
@@ -146,6 +148,7 @@ class PropertyTask : public ChemistryTask,
       map<string, TProperty*> p_pointProps;
       // The listing storedPropertyNames() keeps for a finished calculation on
       // a server, and the state it was taken in.
+      void keepStoredNames(const std::set<string>& names);
       std::set<string> p_storedNames;
       string p_storedNamesState;
 };

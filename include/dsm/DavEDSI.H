@@ -62,6 +62,7 @@ class DavEDSI : public EDSI, public ProgressEventListener {
      virtual bool listCollection(vector<ResourceMetaDataResult>& results);
      virtual bool listCollection(const vector<MetaDataRequest>& requests, 
                                  vector<ResourceMetaDataResult>& results);
+     virtual bool listTree(vector<ResourceMetaDataResult>& results);
 
      virtual bool getMetaData(const vector<MetaDataRequest>& requests, 
                               vector<MetaDataResult>& results,

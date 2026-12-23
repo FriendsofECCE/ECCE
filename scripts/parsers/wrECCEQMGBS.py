@@ -1,4 +1,4 @@
-"""Write every stored shell so edited bases need no engine-side library."""
+"""Write every stored shell and core potential so edited bases need no engine-side library."""
 
 import re
 import sys
@@ -19,11 +19,7 @@ def writeECCEQM(bs):
     gbs = {k: v for k, v in bs['gbs'].items()
            if k not in ('coordinants', 'polarization')}
     names = {k: v for k, v in bs.get('name_gbs', {}).items() if k != 'coordinants'}
-    elements = sorted(k for k in bs.get('ecp', {}) if k != 'polarization')
-    if elements:
-        raise ValueError('ECCE-QM has no effective core potentials; the basis set needs one for: '
-                         + ' '.join(elements)
-                         + '. Choose a basis set that covers every element without one.')
+    ecp = {k: v for k, v in bs.get('ecp', {}).items() if k != 'polarization'}
     label = ''
     for atom in sorted(names):
         name = re.sub(r'"$', '', re.sub(r'^"', '', names[atom]))
@@ -45,4 +41,22 @@ def writeECCEQM(bs):
             else:
                 for col in range(max([1] + [len(row) - 1 for row in rows])):
                     writeECCEQMShell(el, shell, rows, col)
+    sys.stdout.write('end\n')
+    elements = [atom for atom in sorted(ecp) if atom in gbs]
+    if not elements:
+        return
+    sys.stdout.write('ecp\n')
+    for atom in elements:
+        nelec, components = ecp[atom]
+        el = atom.lower().capitalize()
+        sys.stdout.write('core %s %s\n' % (el, nelec))
+        # By the stored letter: counting would shift every part after an empty one.
+        for shell, primitives in components:
+            shell = shell.lower()
+            sys.stdout.write('potential %s\n' % ('local' if shell == 'ul' else shell))
+            for prim in primitives:
+                sys.stdout.write('  %d %.10g %.10g\n' %
+                                 (int(perl_number(prim['Rexponent'])),
+                                  perl_number(prim['GaussExponent']),
+                                  perl_number(prim['Coefficient'])))
     sys.stdout.write('end\n')

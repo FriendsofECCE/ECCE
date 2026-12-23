@@ -77,6 +77,19 @@ CASES = [
                 ("drops the NBSP-separated H shell", lambda t: "shell H" not in t)],
     ),
     dict(
+        name="ecceqm-ecp-ch3i",
+        fixture="ch3i_def2.gbs",
+        exporter="std2ECCEQM",
+        #  Without the potential the 28 core electrons of iodine would have
+        #  no functions to go into (#1197).
+        expect=[("writes the core and its local part",
+                 lambda t: "\necp\ncore I 28\npotential local\n  2 19.458609 -21.84204\n" in t),
+                ("writes s, p and d after it",
+                 lambda t: t.index("potential s") < t.index("potential p") < t.index("potential d")),
+                ("gives carbon and hydrogen none", lambda t: t.count("\ncore ") == 1),
+                ("closes both blocks", lambda t: t.count("\nend\n") == 2)],
+    ),
+    dict(
         name="nwchem-ascii-whitespace",
         fixture="water_nbsp.gbs",
         exporter="std2NWChem",

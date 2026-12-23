@@ -685,13 +685,17 @@ BuilderRedrawHold::~BuilderRedrawHold()
 }
 
 
+static bool s_updatingPanes = false;
+
 void Builder::updatePanes(bool allowSwitch)
 {
+  watchTabSize();
   //  wxAuiManager::Update() lays the frame out, and a size event handled on
   //  the way can ask for another Update(), which frees the sizer items the
   //  outer one is still walking (a crash opening a calculation with MOs on
   //  macOS).  A nested request is run once the outer one is done.
-  static bool updating = false, again = false, againSwitch = false;
+  static bool again = false, againSwitch = false;
+  bool &updating = s_updatingPanes;
   if (updating) {
     again = true;
     againSwitch = againSwitch || allowSwitch;
@@ -1206,7 +1210,7 @@ void Builder::updatePropertyIndex()
       MoPanel *mo = dynamic_cast<MoPanel*>(p_mgr.GetPane("MOs").window);
       if (mo && !mo->surfaceEntries().empty())
         entries.push_back({"Surfaces", entry_group_of_mos,
-          "Molecular surface, density, spin density, ESP, ELF, LOL and NCI surfaces"});
+          "Molecular surface, density, spin density, ESP, ELF, LOL, NCI, deformation density and Fukui functions"});
     }
   }
   p_index->setEntries(entries);
@@ -1579,6 +1583,52 @@ void Builder::makeRoomFor(const wxString& name)
     }
     updatePanes();
   }
+}
+
+
+// True if AUI gave an open tool pane of a column no height.
+bool Builder::columnStarved()
+{
+  wxAuiPaneInfoArray &panes = p_mgr.GetAllPanes();
+  for (size_t i = 0; i < panes.GetCount(); ++i) {
+    const wxAuiPaneInfo &pane = panes.Item(i);
+    if (pane.window && pane.IsShown() && pane.IsDocked() &&
+        !pane.IsToolbar() && !p_folded.count(pane.window) &&
+        p_paneFloor.count(pane.window) && pane.rect.height < 2 &&
+        (pane.dock_direction == wxAUI_DOCK_RIGHT ||
+         pane.dock_direction == wxAUI_DOCK_LEFT)) return true;
+  }
+  return false;
+}
+
+
+// In a tab the panes lie in the tab's body and the frame gets no size
+// events, so the body's are followed. Called again after each layout, as a
+// tool moved out to a window and back gets a new body.
+void Builder::watchTabSize()
+{
+  wxWindow *body = p_mgr.GetManagedWindow();
+  if (!body || body == this) return;
+  body->Unbind(wxEVT_SIZE, &Builder::onTabSize, this);
+  body->Bind(wxEVT_SIZE, &Builder::onTabSize, this);
+}
+
+
+void Builder::tabOpened()
+{
+  watchTabSize();
+  if (columnStarved()) fitToolColumn();
+}
+
+
+void Builder::onTabSize(wxSizeEvent& event)
+{
+  event.Skip();
+  //  A pane without height is shared at once: a scrolled window drawn before
+  //  it ever had a size makes GTK report negative dimensions, and a question
+  //  asked while the calculation loads would hold that layout.
+  if (!s_updatingPanes && columnStarved()) fitToolColumn();
+  startFitTimer();
 }
 
 
