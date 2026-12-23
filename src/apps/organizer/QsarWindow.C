@@ -34,19 +34,13 @@
 #include "SiExport.H"
 #include "util/Ecce.H"
 #include "util/Filesystem.H"
+#include "util/Spawn.H"
 
 using std::string;
 using std::vector;
 namespace fs = ecce::fs;
 
 namespace {
-string quote(const string& s)
-{
-  string q;
-  for (char c : s) if (c != '\'' && c != '"') q += c;
-  return "'" + q + "'";
-}
-
 string tool()
 {
   const char *home = getenv("ECCE_HOME");
@@ -538,17 +532,20 @@ wxStaticText *wrapped(wxWindow *parent, const string& s, int width)
 }  // namespace
 
 
-string QsarWindow::run(const string& args, int& status) const
+string QsarWindow::run(const vector<string>& args, int& status) const
 {
-  string out;
 #ifdef _WIN32
   fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  string pyExe = fs::exists(py) ? py.string() : string("python.exe");
-  status = Ecce::readCommand("\"" + pyExe + "\" \"" + tool() + "\" " + args, out);
+  vector<string> argv = {fs::exists(py) ? py.string() : string("python.exe"), tool()};
 #else
-  status = Ecce::readCommand(quote(tool()) + " " + args + " 2>&1", out);
+  vector<string> argv = {tool()};
 #endif
-  return out;
+  argv.insert(argv.end(), args.begin(), args.end());
+  Spawn::Options o;
+  o.err = Spawn::WITH_OUTPUT;
+  const Spawn::Result r = Spawn::run(argv, o);
+  status = r.status;
+  return r.out;
 }
 
 string QsarWindow::failure(const string& what) const
@@ -589,10 +586,13 @@ bool QsarWindow::load(const vector<EcceURL>& calcs, const string& groups, string
   std::ofstream(p_table) << text;
   p_measured.clear();
   int st = 0;
-  const string cols = run("columns " + quote(p_table), st);
+  const string cols = run({"columns", p_table}, st);
   if (st == 0) {
     std::istringstream is(cols);
-    for (string l; std::getline(is, l); ) if (!l.empty()) p_measured.push_back(l);
+    for (string l; std::getline(is, l); ) {
+      if (!l.empty() && l.back() == '\r') l.pop_back();   // Python on Windows
+      if (!l.empty()) p_measured.push_back(l);
+    }
   }
   string path = calcs.empty() ? "" : calcs.front().getPath();
   while (path.size() > 1 && path.back() == '/') path.pop_back();
@@ -1037,9 +1037,10 @@ static void takeNotes(const string& summary, vector<string>& notes, int& constan
 bool QsarWindow::runPca(const string& scaling, int components, string& why)
 {
   if (!p_ok) { why = p_why; return false; }
-  string args = "pca " + quote(p_table) + " --scale " + scaling + " --outdir " + quote(p_dir);
-  if (components > 0) args += " --components " + std::to_string(components);
-  for (const string& y : p_measured) args += " --y " + quote(y);
+  vector<string> args = {"pca", p_table, "--scale", scaling, "--outdir", p_dir};
+  if (components > 0) args.push_back("--components=" + std::to_string(components));
+  // "=": a column name may begin with "-".
+  for (const string& y : p_measured) args.push_back("--y=" + y);
   int st = 0;
   p_summary = run(args, st);
   if (st != 0) { why = failure("ecce-qsar pca failed"); return false; }
@@ -1102,12 +1103,12 @@ bool QsarWindow::runPls(const string& y, const string& scaling, int components, 
                         int permutations, string& why, const vector<string>& exclude)
 {
   if (!p_ok) { why = p_why; return false; }
-  string args = "pls " + quote(p_table) + " --y " + quote(y) + " --scale " + scaling +
-                " --outdir " + quote(p_dir) + " --save-model " + quote(p_dir + "/pls_model.json");
-  if (components > 0) args += " --components " + std::to_string(components);
-  if (testPercent > 0) args += " --test-fraction " + std::to_string(testPercent / 100.0);
-  if (permutations > 0) args += " --permutations " + std::to_string(permutations);
-  for (const string& e : exclude) args += " --exclude " + quote(e);
+  vector<string> args = {"pls", p_table, "--y=" + y, "--scale", scaling,
+                         "--outdir", p_dir, "--save-model", p_dir + "/pls_model.json"};
+  if (components > 0) args.push_back("--components=" + std::to_string(components));
+  if (testPercent > 0) args.push_back("--test-fraction=" + std::to_string(testPercent / 100.0));
+  if (permutations > 0) args.push_back("--permutations=" + std::to_string(permutations));
+  for (const string& e : exclude) args.push_back("--exclude=" + e);
   int st = 0;
   p_summary = run(args, st);
   if (st != 0) { why = failure("ecce-qsar pls failed"); return false; }

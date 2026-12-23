@@ -192,6 +192,35 @@ r = subprocess.run(command + ["--cv", "0"], capture_output=True, text=True)
 check(r.returncode == 0 and "Cross-validation is unavailable" in r.stdout,
       "PLS without CV explains unavailable Q²")
 
+# Column and file names reach the program as they are, as the QSAR window
+# passes them (--y=NAME, a name may begin with "-").
+odd = ["-log(IC50) 5'-OMe", 'IC50 "app" $HOME;`x`, %PATH%', "k'' / s⁻¹ & more"]
+folder = os.path.join(tmp, "o'dd $HOME & run")
+os.makedirs(folder)
+table = os.path.join(folder, "table.csv")
+with open(table, "w", newline="", encoding="utf-8") as f:
+    w = csv.writer(f)
+    w.writerow(["name", "a_nC", "SMR", "TPSA"] + odd)
+    for i in range(20):
+        w.writerow(["m%d" % i] + list(X[i, :3]) + [y[i], y[i] + X[i, 0], y[i] * 2])
+tool = [sys.executable, os.path.join(ROOT, "scripts", "ecce_qsar.py")]
+env = dict(os.environ, PYTHONIOENCODING="utf-8")
+r = subprocess.run(tool + ["columns", table], capture_output=True, encoding="utf-8", env=env)
+check(r.stdout.splitlines() == odd, "columns gives odd names back: " + r.stdout + r.stderr)
+r = subprocess.run(tool + ["pca", table, "--scale", "uv", "--outdir", folder, "--components=2"]
+                   + ["--y=" + c for c in odd], capture_output=True, encoding="utf-8", env=env)
+check(r.returncode == 0 and os.path.exists(os.path.join(folder, "pca_scores.csv")),
+      "pca with odd names: " + r.stderr)
+for c in odd:
+    model = os.path.join(folder, "pls_model.json")
+    r = subprocess.run(tool + ["pls", table, "--y=" + c, "--scale", "uv", "--components=1",
+                               "--outdir", folder, "--save-model", model]
+                       + ["--exclude=" + o for o in odd if o != c],
+                       capture_output=True, encoding="utf-8", env=env)
+    check(r.returncode == 0 and os.path.exists(model), "pls of %s: %s" % (c, r.stderr))
+    if os.path.exists(model):
+        os.remove(model)
+
 if fails:
     print("%d FAILED" % len(fails))
     sys.exit(1)
