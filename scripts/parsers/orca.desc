@@ -624,6 +624,18 @@ Begin=^\s+\*\s+SCF CONVERGED AFTER\s+\d+ CYCLES
 Progress=scf converged=yes
 [END]
 
+# SCF iterations and convergence per SCF (one per geometry step), for the
+# Geometry Step Plots (#706).  The success banner is matched on the SUCCESS
+# line, not its count line, which the Progress entry above has; a failed SCF
+# has its count on the matching line and the next line is harmless.
+[SCFITERVEC][SCFCONVVEC]
+Script=orca.scfhist
+Begin=^\s+\*\s+SUCCESS\s+\*\s*$|SCF NOT CONVERGED AFTER\s+\d+\s+CYCLES
+Frequency=all
+Skip=0
+Lines=2
+[END]
+
 # What "FINAL SINGLE POINT ENERGY" contains: the box names it (#826).
 [PROGRESS]
 Begin=^\s+DFT(D[34]) V\d

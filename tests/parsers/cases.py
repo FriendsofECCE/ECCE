@@ -770,6 +770,20 @@ CASES = [
             }),
         },
     ),
+    # #706: h2o_opt.out with the banner of its third SCF changed to the
+    # failure banner (derived, see fixtures/README.md).
+    dict(
+        name='orca-h2o-opt-scf-failed',
+        desc='orca.desc',
+        fixture='orca/h2o_opt_scf_failed.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Geometry', 'SCF', 'RHF', '0'),
+        expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=5, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
+        },
+    ),
     dict(
         name='orca-h2o-opt',
         desc='orca.desc',

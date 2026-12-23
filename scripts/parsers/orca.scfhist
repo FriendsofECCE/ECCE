@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+# SCF iterations and convergence of every SCF ORCA runs (one per geometry
+# step of an optimisation), for the Geometry Step Plots (#706).  Both keys
+# come from the one banner so the two vectors stay the same length.
+#   *           SCF CONVERGED AFTER   9 CYCLES          *
+# The success banner has the count on the line after SUCCESS (orca.desc).
+#   *           SCF NOT CONVERGED AFTER 125 CYCLES      *
+
+import re
+import sys
+
+from xtb_parse import configure_streams, scalar
+
+configure_streams()
+
+m = re.search(r"SCF (NOT )?CONVERGED AFTER\s+(\d+)\s+CYCLES",
+              sys.stdin.read(), re.ASCII)
+if m:
+    scalar("SCFITERVEC", m.group(2), "NA")
+    scalar("SCFCONVVEC", "0" if m.group(1) else "1", "NA")
