@@ -223,6 +223,7 @@
 #include "BandPanel.H"
 #include "MdAnalysisPanels.H"
 #include "GmxAnalysisPanel.H"
+#include "NwchemMdPanel.H"
 #include "XYPlotCanvas.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
@@ -2263,6 +2264,20 @@ void Builder::runBuilderScript(const std::string& file)
                   bp->dosPoints(),
                   (w[0] == "bandcsv" ? bp->exportCsv(file) : bp->exportPng(file)) ? "ok" : "failed",
                   bp->text().utf8_str().data());
+        }
+      } else if (w[0] == "mdfiles" && w.size() >= 2) {
+        //  mdfiles <command>: the controls of NWChem MD Plots (AGENTS.md).
+        NwchemMdPanel *mp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((mp = dynamic_cast<NwchemMdPanel*>(p)) != 0) break;
+        if (!mp) {
+          outcome = "no NWChem MD Plots panel";
+        } else {
+          const std::string answer = mp->script(line.substr(line.find("mdfiles") + 8));
+          fprintf(stderr, "BUILDER: mdfiles %s\n", answer.c_str());
+          if (answer.compare(0, 6, "failed") == 0) outcome = answer;
         }
       } else if (w[0] == "pullcsv" && w.size() >= 2) {
         //  pullcsv <path>: the Pull Force panel's Export .csv without the

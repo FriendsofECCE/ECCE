@@ -1914,7 +1914,7 @@ endif()
 # The rest of that audit came back clean: everything else under scripts/
 # (ecce, ebuilder, eviewer, epmf, eprp, ecce_checks, ecce_env,
 # runtime_setup*, sysdir, gbsDAVConverter, gbsNWChemConverter,
-# gbsDescriber, pmf_gui.py, prp_gui.py) has zero references from any
+# gbsDescriber) has zero references from any
 # compiled C++ code -- they're either top-level launcher scripts this
 # build's own ecce-<app> wrappers already supersede (documented rationale
 # above), or manual/admin-only tooling invoked by a human, not by ECCE
@@ -2056,8 +2056,8 @@ endif()
 # which assume a vendored 3rdparty Python interpreter, multi-platform
 # ECCE_SYSDIR subdirectories, and (for the top-level "ecce" launcher) the
 # messaging gateway. Those, plus the Perl/Python helper
-# scripts in scripts/ (gbs*, eccejobmonitor, processmachine, pmf_gui.py/
-# prp_gui.py), are deliberately left out of this package for now - they're
+# scripts in scripts/ (gbs*, eccejobmonitor,
+# processmachine), are deliberately left out of this package for now - they're
 # exactly the peripheral Perl/Python pieces Andy's own forks have already
 # diverged on, so packaging this repo's copies would ship the wrong
 # version. Named "ecce-<app>" (not the bare old names like "builder") to

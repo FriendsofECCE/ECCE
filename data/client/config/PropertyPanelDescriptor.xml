@@ -528,6 +528,23 @@
     <property name="MDMSD"/>
   </PropertyPanel>
 
+  <!-- NWChem's .prp and .pmf files (#869); isRelevant looks for the files, the
+       stored averages and the trajectory only make it listed. -->
+  <PropertyPanel>
+    <name>NWChem MD Plots</name>
+    <group>Energies</group>
+    <class>NwchemMdPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <property name="GEOMTRACE"/>
+    <property name="TEMDVEC"/>
+    <property name="PEMDVEC"/>
+    <property name="KEMDVEC"/>
+    <property name="VMDVEC"/>
+    <property name="TMPRTRVEC"/>
+    <property name="PRSSRVEC"/>
+  </PropertyPanel>
+
   <!-- gmx tools on a GROMACS run's stored files (#877); isRelevant keeps it
        to GROMACS tasks, GEOMTRACE only makes it listed. -->
   <PropertyPanel>
