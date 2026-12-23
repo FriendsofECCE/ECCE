@@ -166,3 +166,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [The job monitor and IRC helper run on python3 3.6+ or Perl](the-job-monitor-runs-on-python3-or-perl.md) — both shipped; chosen on the compute host; the parity test is release-critical
 - [Xvfb without `-noreset` refuses a window that connects while the last one leaves](xvfb-without-noreset-refuses-connections.md) — random "is DISPLAY set properly?" failures in tests
 - [A remote run folder is a marked copy of the calculation: staged with TreeCopy, sent with the launch's own put (#1083)](run-folder-copy-1083.md)
+- [ecce-machine-put/run are ecce-remote with a machine name (#1002)](machine-put-run-share-the-remote-request-1002.md) — login from MachinePreferences; uses logged in ~/.ECCE/machine_remote.log; directory unconfined
