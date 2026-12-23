@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <cmath>
 #include <map>
 #include <set>
@@ -125,8 +127,10 @@ class Builder
 
    V3 at(int a) const
    { V3 r = {{ p_in.coords[3*a], p_in.coords[3*a+1], p_in.coords[3*a+2] }}; return r; }
+   //  The \x01 marks an atom number: VibPed::compute strips it from the names
+   //  and, with the digits, from the kinds under which equivalent rows add up.
    string nm(int a) const
-   { std::ostringstream o; o << p_in.elements[a] << a+1; return o.str(); }
+   { std::ostringstream o; o << p_in.elements[a] << '\x01' << a+1; return o.str(); }
    string nm(int a, int b) const { return nm(std::min(a,b)) + DASH + nm(std::max(a,b)); }
    //  The hydrogen last: C2-H5, whichever comes first in the structure.
    string arm(int centre, int a) const { return nm(centre) + DASH + nm(a); }
@@ -741,6 +745,85 @@ bool refuse(VibPedResult& out, const string& why)
 
 }  // namespace
 
+vector< pair<string, double> > VibPedResult::merged(size_t mode, double minPercent) const
+{
+   vector< pair<string, double> > r;
+   if (mode >= modes.size()) return r;
+   const vector<double>& p = modes[mode].percent;
+   vector<string> order;
+   map<string, double> sum;
+   map<string, int> rows;
+   for (size_t i = 0; i < p.size(); i++) {
+      if (!sum.count(kinds[i])) order.push_back(kinds[i]);
+      sum[kinds[i]] += p[i];
+      if (fabs(p[i]) > 1e-9) rows[kinds[i]]++;
+   }
+   for (size_t i = 0; i < order.size(); i++) {
+      if (fabs(sum[order[i]]) < minPercent) continue;
+      string n = order[i];
+      if (rows[order[i]] > 1) { std::ostringstream o; o << " (x" << rows[order[i]] << ")"; n += o.str(); }
+      r.push_back(std::make_pair(n, sum[order[i]]));
+   }
+   std::stable_sort(r.begin(), r.end(),
+      [](const pair<string,double>& a, const pair<string,double>& b)
+      { return fabs(a.second) > fabs(b.second); });
+   return r;
+}
+
+static string percentText(double v)
+{
+   char b[32];
+   if (fabs(v) < 1.0) return v < 0 ? "<0 %" : "<1 %";
+   snprintf(b, sizeof b, "%.0f %%", v);
+   return b;
+}
+
+string VibPedResult::item(const pair<string, double>& part)
+{
+   return part.first + " " + percentText(part.second);
+}
+
+string VibPedResult::cell(size_t mode) const
+{
+   string t;
+   const vector< pair<string, double> > p = merged(mode, 1.0);
+   for (size_t i = 0; i < p.size() && i < 2; i++)
+      t += (i ? "; " : "") + item(p[i]);
+   return t;
+}
+
+string VibPedResult::rest(size_t mode) const
+{
+   string t;
+   const vector< pair<string, double> > p = merged(mode, 1.0);
+   for (size_t i = 2; i < p.size(); i++)
+      t += (t.empty() ? "" : "; ") + item(p[i]);
+   if (mode < modes.size() && !modes[mode].rigid && fabs(modes[mode].cross) > 10) {
+      char b[96];
+      snprintf(b, sizeof b, "%scross terms %.0f %%", t.empty() ? "" : "; ", modes[mode].cross);
+      t += b;
+   }
+   return t;
+}
+
+bool VibPed::selectionShare(const VibPedResult& r, const vector<int>& atoms, vector<double>& share)
+{
+   share.assign(r.modes.size(), 0.0);
+   if (atoms.size() < 2) return false;
+   vector<bool> in;
+   for (size_t i = 0; i < r.names.size(); i++) {
+      bool all = !r.atoms[i].empty();
+      for (size_t k = 0; k < r.atoms[i].size() && all; k++)
+         all = std::find(atoms.begin(), atoms.end(), r.atoms[i][k]) != atoms.end();
+      in.push_back(all);
+   }
+   for (size_t m = 0; m < r.modes.size(); m++) {
+      if (r.modes[m].rigid) continue;
+      for (size_t i = 0; i < in.size(); i++) if (in[i]) share[m] += r.modes[m].percent[i];
+   }
+   return true;
+}
+
 vector< pair<string, double> > VibPedResult::parts(size_t mode, double minPercent) const
 {
    vector< pair<string, double> > r;
@@ -870,11 +953,29 @@ bool VibPed::compute(const VibInput& in, const vector<double>& masses,
    out.ncoords = (int)n;
    vector<int> rowOf(n);
    for (size_t i = 0; i < n; i++) {
+      string shown, kind;
+      const string& raw = q.rows[i].name;
+      for (size_t c = 0; c < raw.size(); c++) {
+         if (raw[c] == '\x01') {
+            while (c + 1 < raw.size() && isdigit((unsigned char)raw[c+1])) shown += raw[++c];
+            continue;
+         }
+         shown += raw[c]; kind += raw[c];
+      }
       size_t k = 0;
-      while (k < out.names.size() && out.names[k] != q.rows[i].name) k++;
-      if (k == out.names.size()) { out.names.push_back(q.rows[i].name); out.members.push_back(0); }
+      while (k < out.names.size() && out.names[k] != shown) k++;
+      if (k == out.names.size()) {
+         out.names.push_back(shown); out.kinds.push_back(kind);
+         out.members.push_back(0); out.atoms.push_back(vector<int>());
+      }
       out.members[k]++;
       rowOf[i] = (int)k;
+      for (size_t t = 0; t < q.rows[i].b.size(); t++)
+         if (fabs(q.rows[i].b[t]) > 1e-8) {
+            const int a = (int)(t/3);
+            if (std::find(out.atoms[k].begin(), out.atoms[k].end(), a) == out.atoms[k].end())
+               out.atoms[k].push_back(a);
+         }
    }
 
    //  Which of our vibrations each listed mode is: both by ascending

@@ -5756,6 +5756,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_nmode_spectrum PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The PED in the Composition window, the Mode column and the amber
+  # highlight agree; without a stored Hessian the window says so (#486).
+  add_test(NAME apps_nmode_ped
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/nmode_ped_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_nmode_ped PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # ORCA orbitals in the MOs panel (#239): a 24-function cc-pVDZ water run
   # draws; a 23-function one gives one plain dialog; the pane fits its rows.
   add_test(NAME apps_orca_mo

@@ -123,11 +123,11 @@ def main():
     if os.path.exists(grid):
         glines = [l.rstrip("\n").split("\t") for l in open(grid, encoding="utf-8")]
         rows = [l for l in glines if l[0] == "row"]
-        check(rows and all(l[4].strip() for l in rows),
+        check(rows and all(l[5].strip() for l in rows),
               "no empty 'Largest contributions' cell (%d rows)" % len(rows))
-        check(all(len(l[4].split("; ")) >= 3 for l in rows),
+        check(all(len(l[5].split("; ")) >= 3 for l in rows),
               "every mode lists three contributions")
-        check(not any("added:" in l[4] for l in rows), "no 'added:' text")
+        check(not any("added:" in l[5] for l in rows), "no 'added:' text")
         check([l for l in glines if l[0] == "ch"] == [["ch", "0"]], "checkbox state is dumped")
     check(os.path.exists(copy), "the Copy text dumped")
     if os.path.exists(copy):

@@ -1,4 +1,5 @@
 #include "util/UnitDisplay.H"
+#include <thread>
 #include "util/VibFrequency.H"
 #include "util/Ecce.H"
 #include "dsm/ICalculation.H"
@@ -2306,6 +2307,7 @@ void NModePanel::fillTable()
 void NModePanel::analyseModes()
 {
    p_vib = VibResult();
+   p_shortLabels.clear();
    p_codeSym.clear();
    IPropCalculation *expt = getCalculation();
    PropVector *vec = (PropVector*) ResultsFromCalc::property(expt, "VIBFREQ");
@@ -2332,6 +2334,110 @@ void NModePanel::analyseModes()
    } catch (...) {
       p_vib = VibResult();
    }
+   for (size_t m = 0; m < p_vib.modes.size(); m++) p_shortLabels.push_back(p_vib.modes[m].label);
+   startPed();
+}
+
+
+//  The potential energy distribution needs the stored Hessian; where it
+//  is missing or refused the present measure stays and the sentence in
+//  p_pedWhy says which one the numbers are.
+void NModePanel::startPed()
+{
+   const wxString fallback = " The shares shown are the kinetic energy distribution along bond "
+                             "stretches, bends and torsions, normalised to 100 %.";
+   p_ped.reset();
+   p_pedPending.reset();
+   p_pedBusy = false;
+   p_pedWhy = "No Hessian is stored with this calculation." + fallback;
+   IPropCalculation *expt = getCalculation();
+   PropVector *h = expt ? dynamic_cast<PropVector*>(ResultsFromCalc::property(expt, "HESSIAN")) : 0;
+   if (h == 0 || h->rows() == 0 || p_vib.modes.empty()) return;
+
+   PropVector *vec = (PropVector*) ResultsFromCalc::property(expt, "VIBFREQ");
+   PropVecTable *vib = dynamic_cast<PropVecTable*>(ResultsFromCalc::property(expt, "VIB"));
+   Fragment frag;
+   if (vec == 0 || vib == 0 || !expt->getFragment(frag)) return;
+   const int nat = (int)frag.numAtoms(), nm = vec->rows();
+   vector<double> freqs;
+   vector< vector<double> > modes(nm, vector<double>(3*nat));
+   for (int m = 0; m < nm; m++) {
+      freqs.push_back(vec->value(m));
+      for (int a = 0; a < nat; a++)
+         for (int k = 0; k < 3; k++) modes[m][3*a+k] = vib->value(m, a, k);
+   }
+   VibInput in;
+   if (!VibAnalysis::input(frag, freqs, modes, in)) return;
+   vector<double> hess;
+   for (int i = 0; i < h->rows(); i++) hess.push_back(h->value(i));
+
+   auto res = std::make_shared<VibPedResult>();
+   auto work = [in, hess, res]() {
+      try { return VibPed::compute(in, vector<double>(), hess, *res); }
+      catch (...) { res->message = "The calculation failed."; return false; }
+   };
+   auto finish = [this, fallback](bool ok, const std::shared_ptr<VibPedResult>& r) {
+      p_pedBusy = false;
+      if (ok) {
+         p_ped = r;
+         p_pedWhy = "Potential energy distribution from the stored Hessian. A share is the "
+                    "diagonal term of one coordinate; the cross terms are not shared out, "
+                    "so a mode can add up to more or less than 100 %.";
+      } else {
+         p_ped.reset();
+         p_pedWhy = wxString::FromUTF8(r->message.c_str()) + fallback;
+      }
+      applyPed();
+   };
+   //  0.4 s for 50 atoms, 3 s for 100: small molecules here, the rest on a thread.
+   if (nat < 40) {
+      finish(work(), res);
+      return;
+   }
+   p_pedBusy = true;
+   p_pedPending = res;
+   p_pedWhy = "The potential energy distribution is being calculated; until it is ready the "
+              "shares are the kinetic energy distribution along bond stretches, bends and "
+              "torsions, normalised to 100 %.";
+   wxWeakRef<wxWindow> self(this);
+   std::thread([work, res, self, finish]() {
+      const bool ok = work();
+      wxTheApp->CallAfter([work, res, self, finish, ok]() {
+         NModePanel *panel = static_cast<NModePanel*>(self.get());
+         if (panel && panel->p_pedPending == res) finish(ok, res);
+      });
+   }).detach();
+}
+
+
+void NModePanel::applyPed()
+{
+   if (p_ped) {
+      for (size_t m = 0; m < p_vib.modes.size() && m < p_ped->modes.size(); m++) {
+         VibModeInfo& v = p_vib.modes[m];
+         if (v.rigid || p_ped->modes[m].rigid) continue;
+         v.label = p_ped->cell(m);
+         v.detail = p_ped->rest(m);
+         v.parts = p_ped->merged(m, 5.0);
+      }
+      for (size_t i = 0; i < p_modeFull.size() && i < p_vib.modes.size(); i++)
+         p_modeFull[i] = wxString::FromUTF8(p_vib.modes[i].label);
+      fitModeColumn();
+      std::vector<SpectrumModeNote> notes(p_vib.modes.size());
+      for (size_t m = 0; m < notes.size(); m++) {
+         notes[m].label = p_vib.modes[m].label;
+         notes[m].irrep = p_vib.modes[m].irrep;
+         notes[m].activity = std::string(activityText(p_vib.modes[m]).utf8_str());
+         notes[m].parts = p_vib.modes[m].parts;
+      }
+      if (p_spectrum) p_spectrum->setModeNotes(notes);
+      showModeDetail(p_mode);
+   }
+   if (p_compFrame && p_compFrame->IsShown()) {
+      wxString err;
+      showComposition(-1, &err);
+   }
+   if (p_picked.size() >= 2) highlightAtoms(p_picked);
 }
 
 
@@ -2491,9 +2597,7 @@ void NModePanel::displaceDialog()
 }
 
 
-//  The Mode column takes what is left of the grid's width after the
-//  numeric columns, up to a cap, and ellipsizes the text beyond it: a
-//  docked panel is as wide as the dock makes it and must not grow.
+//  The Mode column is as wide as its longest text.
 void NModePanel::fitModeColumn()
 {
    if (p_grid == 0 || p_modeColumn < 0 || p_modeFull.empty() ||
@@ -2501,25 +2605,18 @@ void NModePanel::fitModeColumn()
 
    wxClientDC dc(p_grid->GetGridWindow());
    dc.SetFont(p_grid->GetDefaultCellFont());
-   const int pad = 12, minWidth = 56, cap = 190;
+   const int pad = 12, minWidth = 56;
    int longest = dc.GetTextExtent("Mode").x;
    for (size_t i = 0; i < p_modeFull.size(); i++)
       longest = std::max(longest, dc.GetTextExtent(p_modeFull[i]).x);
 
-   int others = 0;
-   for (int c = 0; c < p_grid->GetNumberCols(); c++)
-      if (c != p_modeColumn) others += p_grid->GetColSize(c);
-   const int scroll = wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, p_grid);
-   const int avail = p_grid->GetClientSize().x - others - scroll - 4;
-
-   int width = std::min(longest + pad, cap);
-   if (avail > 0) width = std::min(width, std::max(avail, minWidth));
-   width = std::max(width, minWidth);
+   //  The two contributions are shown in full: the column is as wide as
+   //  they are and the grid scrolls sideways when the panel is narrower.
+   int width = std::max(longest + pad, minWidth);
    if (p_modeUserWidth > 0) width = std::max(p_modeUserWidth, minWidth);
    p_grid->SetColSize(p_modeColumn, width);
    for (size_t i = 0; i < p_modeFull.size() && (int)i < p_grid->GetNumberRows(); i++)
-      p_grid->SetCellValue((int)i, p_modeColumn,
-         wxControl::Ellipsize(p_modeFull[i], dc, wxELLIPSIZE_END, width - pad));
+      p_grid->SetCellValue((int)i, p_modeColumn, p_modeFull[i]);
 }
 
 
@@ -3373,7 +3470,7 @@ bool NModePanel::compositionRows(bool chBends, VibComposition& comp,
    VibInput in;
    if (!VibAnalysis::input(frag, freqs, modes, in)) return fail("No structure.");
    p_compLabels.clear();
-   for (size_t m = 0; m < p_vib.modes.size(); m++) p_compLabels.push_back(p_vib.modes[m].label);
+   for (size_t m = 0; m < p_shortLabels.size(); m++) p_compLabels.push_back(p_shortLabels[m]);
 
    //  Torsions are in the automatic set because the table's description
    //  (VibAnalysis::describe) has them; without them a torsion is spread
@@ -3391,19 +3488,15 @@ bool NModePanel::showComposition(int chBends, wxString *error)
    if (chBends >= 0) ch = chBends != 0;
    VibComposition comp;
    vector<double> freqs;
-   if (!compositionRows(ch, comp, freqs, error)) return false;
+   if (!compositionRows(ch, comp, freqs, error) && !p_ped) return false;
    if (!p_compFrame) {
       wxFrame *frame = new wxFrame(wxGetTopLevelParent(this), wxID_ANY,
                                    "Vibrational Frequencies: mode composition",
                                    wxDefaultPosition, wxSize(820, 560));
       wxPanel *pane = new wxPanel(frame);
       wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
-      wxStaticText *intro = new wxStaticText(pane, wxID_ANY,
-         "Share of each mode along bond stretches, angle bends and torsions, "
-         "normalised to 100 % over this set. Indicative, not a potential "
-         "energy distribution.");
-      intro->Wrap(780);
-      top->Add(intro, 0, wxEXPAND | wxALL, 6);
+      p_compIntro = new wxStaticText(pane, wxID_ANY, "");
+      top->Add(p_compIntro, 0, wxEXPAND | wxALL, 6);
       wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
       p_compCH = new wxCheckBox(pane, wxID_ANY, wxT("Include C\u2013H bends"));
       p_compCH->SetToolTip("Add the bends that move a hydrogen on carbon "
@@ -3418,7 +3511,7 @@ bool NModePanel::showComposition(int chBends, wxString *error)
       p_compNote = new wxStaticText(pane, wxID_ANY, "");
       top->Add(p_compNote, 0, wxEXPAND | wxALL, 6);
       p_compGrid = new wxGrid(pane, wxID_ANY);
-      p_compGrid->CreateGrid(0, 4);
+      p_compGrid->CreateGrid(0, 5);
       p_compGrid->EnableEditing(false);
       p_compGrid->SetRowLabelSize(0);
       //  The last column follows the window; the columns must not size it.
@@ -3426,7 +3519,8 @@ bool NModePanel::showComposition(int chBends, wxString *error)
       p_compGrid->SetColLabelValue(0, "Mode");
       p_compGrid->SetColLabelValue(1, wxString::FromUTF8("cm\xE2\x81\xBB\xC2\xB9"));
       p_compGrid->SetColLabelValue(2, "Mode type");
-      p_compGrid->SetColLabelValue(3, "Largest contributions");
+      p_compGrid->SetColLabelValue(3, "Cross terms %");
+      p_compGrid->SetColLabelValue(4, "Largest contributions");
       p_compGrid->GetGridWindow()->Bind(wxEVT_MOTION, [this](wxMouseEvent& e) {
          int x, y;
          p_compGrid->CalcUnscrolledPosition(e.GetX(), e.GetY(), &x, &y);
@@ -3481,14 +3575,26 @@ void NModePanel::fillComposition()
    if (!p_compGrid) return;
    if (p_compGrid->GetNumberRows() > 0)
       p_compGrid->DeleteRows(0, p_compGrid->GetNumberRows());
-   for (size_t m = 0; m < p_comp.percent.size(); m++) {
+   const size_t nmodes = p_ped ? p_ped->modes.size() : p_comp.percent.size();
+   for (size_t m = 0; m < nmodes && m < p_compFreqs.size(); m++) {
       if (VibFrequency::isZero(p_compFreqs[m])) continue;   // translations, rotations
-      vector<size_t> order(p_comp.names.size());
+      wxString text, cross;
+      if (p_ped) {
+         //  The same merged numbers as the Mode column.
+         const vector< pair<string, double> > all = p_ped->merged(m, 0.0);
+         for (size_t i = 0; i < all.size() && i < 4; i++) {
+            if (i >= 3 && fabs(all[i].second) < 5.0) break;
+            if (fabs(all[i].second) < 0.5) break;
+            text += (i ? "; " : "") + wxString::FromUTF8(VibPedResult::item(all[i]).c_str());
+         }
+         cross = wxString::Format("%.0f", p_ped->modes[m].cross);
+      }
+      vector<size_t> order(p_ped ? 0 : p_comp.names.size());
       for (size_t i = 0; i < order.size(); i++) order[i] = i;
-      const vector<double>& pc = p_comp.percent[m];
+      const vector<double> none;
+      const vector<double>& pc = p_ped ? none : p_comp.percent[m];
       std::sort(order.begin(), order.end(),
                 [&](size_t a, size_t b) { return pc[a] > pc[b]; });
-      wxString text;
       //  On a large molecule every share can be below 5 %, so the top three
       //  are shown whatever their size; the figure says how small they are.
       for (size_t i = 0; i < order.size() && i < 4; i++) {
@@ -3504,7 +3610,8 @@ void NModePanel::fillComposition()
       p_compGrid->SetCellValue(r, 1, wxString::Format("%.1f", p_compFreqs[m]));
       p_compGrid->SetCellValue(r, 2, m < p_compLabels.size()
                                ? wxString::FromUTF8(p_compLabels[m].c_str()) : wxString());
-      p_compGrid->SetCellValue(r, 3, text);
+      p_compGrid->SetCellValue(r, 3, cross);
+      p_compGrid->SetCellValue(r, 4, text);
       if (VibFrequency::isImaginary(p_compFreqs[m]))
          for (int c = 0; c < p_compGrid->GetNumberCols(); c++)
             p_compGrid->SetCellTextColour(r, c, imaginaryColour());
@@ -3513,10 +3620,18 @@ void NModePanel::fillComposition()
    p_compGrid->SetColSize(1, 70);
    wxClientDC dc(p_compGrid->GetGridWindow());
    dc.SetFont(p_compGrid->GetDefaultCellFont());
+   const bool ped = p_ped != 0;
+   if (ped) p_compGrid->ShowCol(3); else p_compGrid->HideCol(3);
+   p_compCH->Enable(!ped);
+   p_compIntro->SetLabel(p_pedWhy);
+   p_compIntro->Wrap(780);
+   p_compNote->SetLabel(ped ? wxString("Contributions below 5 % are left out, except the three largest.")
+                            : wxString());
    int labelW = dc.GetTextExtent("Mode type").x;
    for (int r = 0; r < p_compGrid->GetNumberRows(); r++)
       labelW = std::max(labelW, dc.GetTextExtent(p_compGrid->GetCellValue(r, 2)).x);
    p_compGrid->SetColSize(2, labelW + 16);
+   p_compGrid->SetColSize(3, 100);
    fitCompColumn();
 }
 
@@ -3524,11 +3639,11 @@ void NModePanel::fillComposition()
 //  The last column takes what the other three leave, and follows the window.
 void NModePanel::fitCompColumn()
 {
-   if (!p_compGrid || p_compGrid->GetNumberCols() < 4) return;
+   if (!p_compGrid || p_compGrid->GetNumberCols() < 5) return;
    int others = 0;
-   for (int c = 0; c < 3; c++) others += p_compGrid->GetColSize(c);
+   for (int c = 0; c < 4; c++) others += p_compGrid->GetColSize(c);
    const int scroll = wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, p_compGrid);
-   p_compGrid->SetColSize(3, std::max(120, p_compGrid->GetClientSize().x - others - scroll - 2));
+   p_compGrid->SetColSize(4, std::max(120, p_compGrid->GetClientSize().x - others - scroll - 2));
 }
 
 
@@ -3543,13 +3658,16 @@ wxString NModePanel::compositionText(char sep) const
    };
    wxString out;
    for (int c = 0; c < p_compGrid->GetNumberCols(); c++)
-      out += (c ? wxString(sep) : wxString()) +
-             cell(c == 1 ? wxString::FromUTF8("cm\xE2\x81\xBB\xC2\xB9") : p_compGrid->GetColLabelValue(c));
+      if (p_compGrid->IsColShown(c))
+         out += (out.empty() ? wxString() : wxString(sep)) +
+                cell(c == 1 ? wxString::FromUTF8("cm\xE2\x81\xBB\xC2\xB9") : p_compGrid->GetColLabelValue(c));
    out += "\n";
    for (int r = 0; r < p_compGrid->GetNumberRows(); r++) {
+      wxString line;
       for (int c = 0; c < p_compGrid->GetNumberCols(); c++)
-         out += (c ? wxString(sep) : wxString()) + cell(p_compGrid->GetCellValue(r, c));
-      out += "\n";
+         if (p_compGrid->IsColShown(c))
+            line += (line.empty() ? wxString() : wxString(sep)) + cell(p_compGrid->GetCellValue(r, c));
+      out += line + "\n";
    }
    return out;
 }
@@ -3599,6 +3717,9 @@ bool NModePanel::scriptComposition(int chBends, const wxString& textPath,
             widths("after");
          }
          fprintf(g, "ch\t%d\n", p_compCH && p_compCH->GetValue() ? 1 : 0);
+         wxString note = p_compIntro ? p_compIntro->GetLabel() : wxString();
+         note.Replace("\n", " ");
+         fprintf(g, "note\t%s\n", (const char*)note.utf8_str());
          for (int r = 0; r < p_compGrid->GetNumberRows(); r++) {
             fprintf(g, "row");
             for (int c = 0; c < p_compGrid->GetNumberCols(); c++)
@@ -3719,6 +3840,11 @@ std::string NModePanel::highlightAtoms(const std::vector<int>& atoms)
          if (VibAnalysis::input(frag, freqs, modes, in))
             VibAnalysis::selectionShare(in, atoms, share, label);
       }
+      //  The same measure as the Mode column when the PED is there.
+      vector<double> ped;
+      if (p_ped && !share.empty() && VibPed::selectionShare(*p_ped, atoms, ped) &&
+          ped.size() == share.size())
+         share = ped;
    }
    if (p_spectrum) p_spectrum->setHighlight(share, label);
    if (p_spectrumPop) p_spectrumPop->setHighlight(share, label);

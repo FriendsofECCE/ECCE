@@ -9,6 +9,7 @@
 #include "NModesGUI.H"
 #include "SpectrumCanvas.H"
 #include "tdat/VibAnalysis.H"
+#include "tdat/VibPed.H"
 
 #include <wx/frame.h>
 #include <wx/weakref.h>
@@ -178,6 +179,11 @@ class NModePanel : public NModesGUI,
       void fillTable();
       /** Irreps and descriptions of the modes (VibAnalysis) into p_vib. */
       void analyseModes();
+      /** The potential energy distribution (#486) from the stored Hessian:
+          here when small, on a thread above ~40 atoms; applyPed() puts the
+          numbers into the Mode column, the window and the spectrum. */
+      void startPed();
+      void applyPed();
       /** Mode column width and text for the grid's current width. */
       void fitModeColumn();
       void showModeDetail(int row);
@@ -263,6 +269,12 @@ class NModePanel : public NModesGUI,
       std::vector<int> p_picked;          // atoms selected in the 3-D view, 0-based
       wxStaticText *p_compNote = 0;
       void fitCompColumn();
+      std::shared_ptr<VibPedResult> p_ped;       // null: none (yet)
+      bool p_pedBusy = false;
+      std::shared_ptr<VibPedResult> p_pedPending;
+      wxStaticText *p_compIntro = 0;
+      wxString p_pedWhy;                         // one sentence: which measure and why
+      vector<string> p_shortLabels;              // the symmetry description, before the PED
       vector<string> p_compLabels;               // short label per mode, as in the table
       VibComposition p_comp;
       vector<double> p_compFreqs;
