@@ -2,11 +2,11 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ORCA, PBE0-D3BJ/def2-SVP with CPCM(water), frequencies with IR and Raman. This calculation shows the S–O stretches of the free sulfate ion, the reference for the sulfate complexes in this set.
 .	http://www.emsl.pnl.gov/ecce:application		ORCA
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 12:40:44 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 19:05:43 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
 .	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
-.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 12:40:34 GMT
+.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 19:05:33 GMT
 .	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
@@ -15,7 +15,7 @@
 .	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
-.	http://www.emsl.pnl.gov/ecce:job_path		<home>/ecce-offload/tmp/pp7/src/../home<rundir>
+.	http://www.emsl.pnl.gov/ecce:job_path		<home>/ecce-offload/tmp/ex8<rundir>
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798029640.327 idle=0 at=1798029641\nscf cycle=11 energy=-698.4943699897166880 dE=-3.02e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-1.92e-01,-6.83e-02,-4.26e-02,-9.56e-02,-3.40e-04,-5.89e-05,-4.84e-07,-2.00e-08,-3.51e-08,-3.02e-09\nresult disp=D3\nfreq kind=analytic point=18/18 last=Loop real=9 imaginary=0 done=yes zpe=0.01591685\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798052739.802 idle=0 at=1798052740\nscf cycle=11 energy=-698.4943699897166880 dE=-3.02e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-1.92e-01,-6.83e-02,-4.26e-02,-9.56e-02,-3.40e-04,-5.89e-05,-4.84e-07,-2.00e-08,-3.51e-08,-3.02e-09\nresult disp=D3\nfreq kind=analytic point=18/18 last=Loop real=9 imaginary=0 done=yes zpe=0.01591685\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		Vibration
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 12:40:39 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 19:05:38 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1798029635
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798052734
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/RDFT

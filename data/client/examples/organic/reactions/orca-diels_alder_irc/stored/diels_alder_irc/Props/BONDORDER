@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<table columnLabel="Invalid" columnLabels="Distance/Angstrom Order" columns="2" name="BONDORDER" rowLabel="Unknown" rowLabels="C1-C2 C1-C4 C1-H5 C1-H6 C1-C11 C2-C3 C2-H9 C3-C4 C3-H10 C4-H7 C4-H8 C4-C12 C11-C12 C11-H13 C11-H14 C12-H15 C12-H16" rows="17" units="NA">1.3837   1.5918   2.8707   0.1355
+1.0904   0.9264   1.0936   0.9495
+2.2714   0.4118   1.4088   1.3668
+1.0954   0.9698   1.3837   1.5918
+1.0954   0.9698   1.0936   0.9495
+1.0904   0.9264   2.2713   0.4118
+1.3865   1.6609   1.0927   0.9501
+1.0910   0.9510   1.0927   0.9501
+1.0910   0.9510</table>

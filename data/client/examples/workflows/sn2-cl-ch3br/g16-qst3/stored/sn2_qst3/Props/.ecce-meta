@@ -9,6 +9,7 @@ ESCFVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 ETHERM	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 EZEROPT	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 GEOMTRACE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+HESSIAN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 HEXPOLE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 KE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 MULLIKEN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

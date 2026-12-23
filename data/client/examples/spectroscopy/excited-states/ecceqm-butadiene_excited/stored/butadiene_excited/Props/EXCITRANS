@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<vecstring name="EXCITRANS" rowLabel="Excited State" rowLabels="1 2 3 4 5 6" rows="6" units="NA">15&gt;16:0.961593,14&gt;17:0.145667   14&gt;16:0.720810,15&gt;17:0.691842   13&gt;16:0.984815,15&gt;18:-0.150038   15&gt;18:0.984971,13&gt;16:0.152620
+15&gt;19:0.992443   15&gt;20:0.988247</vecstring>

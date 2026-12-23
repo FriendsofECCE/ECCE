@@ -2,11 +2,11 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ORCA, B3LYP-D3BJ/def2-SVP. Optimisation and frequencies. This calculation shows the product of the Diels-Alder reaction, with an electronic energy of -234.335601 Eh. Relative to butadiene plus ethylene this is -214.8 kJ/mol (electronic energies, no zero-point correction), a computed value only.
 .	http://www.emsl.pnl.gov/ecce:application		ORCA
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 12:38:35 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 19:07:13 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
 .	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
-.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 12:38:15 GMT
+.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 19:06:45 GMT
 .	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
@@ -15,7 +15,7 @@
 .	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
-.	http://www.emsl.pnl.gov/ecce:job_path		<home>/ecce-offload/tmp/pp7/src/../home<rundir>
+.	http://www.emsl.pnl.gov/ecce:job_path		<home>/ecce-offload/tmp/ex8<rundir>
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=7 sent=1798029510.479 idle=0 at=1798029511\nopt step=6 energy=-234.336341988 dE=0.0000066447/0.0000010000 rmsgrad=0.0000048667/0.0000300000 maxgrad=0.0000208649/0.0001000000 rmsstep=0.0000694825/0.0006000000 maxstep=0.0001943536/0.0010000000 converged=yes\nopt~ rmsgrad=0.0026952749,0.0002352581,0.0000683122,0.0000411419,0.0000209548,0.0000048667\nopt~ maxgrad=0.0105214425,0.0017315079,0.0002819043,0.0002743885,0.0001569552,0.0000208649\nscf cycle=3 energy=-234.3130031357463565 dE=-1.89e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-4.48e-09,-1.89e-09\nresult disp=D3\nfreq kind=analytic point=48/48 last=Van real=42 imaginary=0 done=yes zpe=0.14555198\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798052814.110 idle=0 at=1798052828\nopt step=6 energy=-234.336341988 dE=0.0000066447/0.0000010000 rmsgrad=0.0000048667/0.0000300000 maxgrad=0.0000208649/0.0001000000 rmsstep=0.0000694825/0.0006000000 maxstep=0.0001943536/0.0010000000 converged=yes\nopt~ rmsgrad=0.0026952749,0.0002352581,0.0000683122,0.0000411419,0.0000209548,0.0000048667\nopt~ maxgrad=0.0105214425,0.0017315079,0.0002819043,0.0002743885,0.0001569552,0.0000208649\nscf cycle=3 energy=-234.3130031357463565 dE=-1.89e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-4.48e-09,-1.89e-09\nresult disp=D3\nfreq kind=analytic point=48/48 last=Van real=42 imaginary=0 done=yes zpe=0.14555198\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		GeoVib
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 12:38:19 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 19:06:53 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1798029496
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798052806
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/RDFT
