@@ -20,19 +20,16 @@ std::vector<PathPoint> pathPoints(const Cell& cell, const std::vector<PathCorner
   return out;
 }
 
-BandPath bandsAlong(const PlaneWaveSystem& system, const Eigen::VectorXd& potential,
-                    const std::vector<PathCorner>& corners, int bands) {
-  const auto start = std::chrono::steady_clock::now();
-  BandPath r;
-  r.points = pathPoints(system.crystal().cell, corners);
-  const int nk = static_cast<int>(r.points.size());
+BandsAt bandsAt(const PlaneWaveSystem& system, const Eigen::VectorXd& potential, const std::vector<Vector3d>& points, int bands) {
+  BandsAt r;
+  const int nk = static_cast<int>(points.size());
   r.bands.resize(nk);
   std::vector<char> done(nk, 0);             // not vector<bool>: threads write to it
   std::vector<std::string> failure(nk);
   const bool overK = nk >= threads();
 #pragma omp parallel for schedule(dynamic) if (overK)
   for (int k = 0; k < nk; ++k) try {
-    Hamiltonian h = system.hamiltonian(r.points[k].f);
+    Hamiltonian h = system.hamiltonian(points[k]);
     h.setPotential(potential);
     // Two bands more, held to a looser accuracy: the last wanted band may
     // belong to a degenerate set that ends above it.
@@ -45,6 +42,17 @@ BandPath bandsAlong(const PlaneWaveSystem& system, const Eigen::VectorXd& potent
   } catch (const std::exception& e) { failure[k] = e.what(); }
   for (const std::string& f : failure) if (!f.empty()) throw Error(f);
   r.converged.assign(done.begin(), done.end());
+  return r;
+}
+
+BandPath bandsAlong(const PlaneWaveSystem& system, const Eigen::VectorXd& potential,
+                    const std::vector<PathCorner>& corners, int bands) {
+  const auto start = std::chrono::steady_clock::now();
+  BandPath r;
+  r.points = pathPoints(system.crystal().cell, corners);
+  std::vector<Vector3d> at;
+  for (const PathPoint& p : r.points) at.push_back(p.f);
+  static_cast<BandsAt&>(r) = bandsAt(system, potential, at, bands);
   r.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   return r;
 }

@@ -18,10 +18,15 @@ struct PathPoint {
 
 std::vector<PathPoint> pathPoints(const Cell& cell, const std::vector<PathCorner>& corners);
 
-struct BandPath {
-  std::vector<PathPoint> points;
+struct BandsAt {
   std::vector<Eigen::VectorXd> bands;        // per point, Hartree
   std::vector<bool> converged;
+};
+
+BandsAt bandsAt(const PlaneWaveSystem& system, const Eigen::VectorXd& potential, const std::vector<Vector3d>& points, int bands);
+
+struct BandPath : BandsAt {
+  std::vector<PathPoint> points;
   double seconds = 0;
 };
 

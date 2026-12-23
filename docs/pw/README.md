@@ -68,6 +68,12 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `kpoint_list` ... `end` | lines `k1 k2 k3 weight`, in reciprocal lattice vectors; weights are scaled to the sum 1 | |
 | `kpath` ... `end` | band structure, see below | none |
 | `path_bands N` | bands along the path, at least one empty | half the electrons + 4, or `bands` if larger |
+| `dos yes\|no` | density of states, see below | no |
+| `dos_grid N1 N2 N3` | its k-points, from Gamma without a shift | twice the grid of `kpoints`; required with a list |
+| `dos_range LOWEST HIGHEST ev` | energies from the Fermi level, or from the highest filled level | from 1 eV below the lowest level up to where bands are missing |
+| `dos_step E UNIT` | distance of the energies | 0.05 eV |
+| `dos_width E UNIT` | a Gaussian of this width at each level, as in `smearing gaussian` | linear tetrahedra |
+| `dos_bands N` | bands per k-point, at least one empty | as `path_bands` |
 | `bands N` | bands per k-point, at least half the electrons | filled bands + 1; with smearing 1.2 times half the electrons, at least 4 more than half |
 | `smearing KIND` | partial occupations, for metals: `cold` (or `marzari-vanderbilt`), `gaussian`, `methfessel-paxton` (first order), `none` | `none` |
 | `smearing_width E UNIT` | width of the smearing, `degauss` of Quantum ESPRESSO | 0.02 ry |
@@ -127,6 +133,18 @@ gap follows only when none does. ECCE reads the
 path with its labels and the energies (`BANDPATH`, `BANDS`) but has no view for
 band structures yet; the `bands` group of `results.h5` has room for the k-points
 and energies, not for labels.
+
+### Density of states
+
+With `dos yes` the bands are calculated on a denser grid of k-points in the fixed
+potential of the converged SCF. Between the lines `Density of states:` and `End of
+density of states` stands one line per energy: the energy (eV, the same zero as the
+bands), the states per eV and cell (both spins), and the states below the energy.
+The second number is the mean over one step, so that no narrow band falls between
+two energies. After the block follow the gap on this grid with the number of states
+below it, or for a metal the Fermi level on this grid and the density of states
+there. A warning names the energy above which bands were not calculated.
+Only k and -k are taken as equal, so a grid of N x N x N costs about N^3/2 points.
 
 ### Forces
 
@@ -467,6 +485,10 @@ common materials.
 
 - `pw_bands`: a path in Si: the bands of the SCF at shared k-points, distances,
   labels, gap, wrong input.
+- `pw_dos`: Si has no states between the band edges of the path and 8 below; Al
+  against free electrons (Fermi level, density of states there, the square root).
+- `pw_dos_reference`: Si and Al against dos.x (`make_dos_reference.py` makes
+  `dos_reference.json`; skipped until it is there).
 - `pw_bands_reference`: Si along L-Gamma-X against pw.x 6.7, every level within 1 meV
   (`make_bands_reference.py` made `bands_reference.json`).
 
