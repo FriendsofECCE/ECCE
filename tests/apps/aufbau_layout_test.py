@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[2]
 def main():
     output = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else REPO / 'build-cmake/aufbau-layout'
     output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=REPO / 'build-cmake', prefix='aufbau-layout-') as work:
+    with tempfile.TemporaryDirectory(dir=output, prefix='aufbau-layout-') as work:
         env = dict(os.environ, HOME=work, ECCE_REALUSERHOME=work,
                    XDG_CACHE_HOME=work, GTK_THEME='Adwaita', GDK_BACKEND='x11')
         env.pop('WAYLAND_DISPLAY', None)

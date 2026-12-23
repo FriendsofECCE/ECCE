@@ -8172,7 +8172,6 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   foreach(_t
     apps/atom_numbers
     apps/atom_opacity
-    apps/aufbau_layout
     apps/nmode_edit
     apps/bond_dipoles
     apps/builder_click_camera
@@ -8207,7 +8206,6 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/ecceqm_mo_large
     apps/ecceqm_motable
     apps/examples_topup
-    apps/first_start_window
     apps/help
     apps/layout2
     apps/local_file
@@ -8224,13 +8222,13 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/pbc_layers
     apps/saveas
     apps/saveimage
-    apps/sphere_quality
     apps/spin_ao
     apps/surface_closed
     apps/surface_faces
     apps/surface_nuclei
     apps/symmetry_find
     apps/vib_frame_builder
+    apps/viewer_cell
     apps/viewer_first_open
     apps/workflow_paste
     apps/xdisplay)
@@ -8249,7 +8247,6 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/builder_measure_label
     apps/diffraction_modes
     apps/ecceqm_point_orbitals
-    apps/g16_esp
     apps/irc_panel
     apps/md_plots
     apps/md_summary
@@ -8263,7 +8260,6 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/traj_playback_timing
     apps/vib_arrows_builder
     apps/vib_autoplay_builder
-    apps/viewer_cell
     apps/vina_poses_large
     vibanalysis/mode_view)
     string(REPLACE "/" "_" _name ${_t})
@@ -8276,6 +8272,27 @@ if(UNIX AND PYTHON3_EXECUTABLE)
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
   endforeach()
+  # These four take their own arguments, not --build.
+  add_test(NAME apps_g16_esp
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/g16_esp_test.py
+                   --builder ${CMAKE_BINARY_DIR}/builder
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  add_test(NAME apps_first_start_window
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/first_start_window_test.py
+                   ${CMAKE_BINARY_DIR}/ecce-localdata ${CMAKE_BINARY_DIR}/first-start-window-scratch
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  add_test(NAME apps_sphere_quality
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/sphere_quality_test.py
+                   --out ${CMAKE_BINARY_DIR}/sphere-quality
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  add_test(NAME apps_aufbau_layout
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/aufbau_layout_test.py
+                   ${CMAKE_BINARY_DIR}/aufbau-layout
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_g16_esp apps_first_start_window apps_sphere_quality apps_aufbau_layout
+                       PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # 11 rounds of a full example import, 2.5 to 4 min each: 900 s was too short.
+  set_tests_properties(apps_viewer_first_open PROPERTIES TIMEOUT 7200)
   add_test(NAME apps_monolith_campaign
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/monolith_campaign_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)

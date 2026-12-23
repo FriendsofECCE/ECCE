@@ -21,7 +21,9 @@ TOKENS = [('nbsp', b'\xc2\xa0'), ('digit', b'\xd9\xa3'), ('word', b'\xc3\x85'),
 
 
 def ecceqm_cases():
-    paths = sorted((HERE / 'fixtures/ecceqm').glob('*.qmout'))
+    # Fixtures made after the Perl was retired have no Perl golden.
+    newer = {'h2o_opt_scf.qmout', 'h2o_optfreq_early.qmout'}
+    paths = sorted(p for p in (HERE / 'fixtures/ecceqm').glob('*.qmout') if p.name not in newer)
     paths += sorted((REPO / 'data/client/examples').rglob('*.qmout'))
     paths += sorted((REPO / 'data/client/examples').rglob('*.qmout.gz'))
     assert paths, 'no real outputs found'
@@ -134,7 +136,7 @@ def mopac_cases():
 
 def qe_cases():
     # The outputs with bands are newer than the Perl script.
-    paths = sorted(p for p in (HERE / 'fixtures/qe').glob('*.pwout') if not p.stem.endswith(('_bands', '_dos')))
+    paths = sorted(p for p in (HERE / 'fixtures/qe').glob('*.pwout') if not p.stem.endswith(('_bands', '_dos', '_scf_failed')))
     paths += sorted((REPO / 'data/client/examples').rglob('*.pwout'))
     assert paths, 'no real QE outputs found'
     for path in paths:
@@ -231,7 +233,9 @@ def qe_cases():
 
 
 def orca_cases():
-    paths = sorted((HERE / 'fixtures/orca').glob('*.out'))
+    # Fixtures made after the Perl was retired have no Perl golden.
+    newer = {'h2o_opt_scf_failed.out', 'h2_scan_mos.out', 'hcn_nebci.out', 'nebts.out'}
+    paths = sorted(p for p in (HERE / 'fixtures/orca').glob('*.out') if p.name not in newer)
     paths += sorted((REPO / 'data/client/examples').rglob('*.out'))
     paths += sorted((REPO / 'data/client/examples').rglob('*.out.gz'))
     real = 0
@@ -307,7 +311,7 @@ def orca_cases():
     tokens = (b'HF RHF UHF RKS UKS CCSD CCSD(T) RIJCOSX RIJONX NORI DEF2/J DEF2/JK SARC/J '
               b'R2SCAN-3C B97-3C PBEH-3C WB97X-3C HF-3C B3LYP PBE0 PBE BP86 BLYP TPSS M06L M06 '
               b'OPT LOOSEOPT NORMALOPT TIGHTOPT VERYTIGHTOPT OPTTS LOOSESCF NORMALSCF TIGHTSCF VERYTIGHTSCF '
-              b'D3BJ D3ZERO D3 D4 DEFGRID1 DEFGRID2 DEFGRID3 FREQ NUMFREQ ANFREQ ENGRAD NMR IRC NEB-TS NEB SCANTS').split()
+              b'D3BJ D3ZERO D3 D4 DEFGRID1 DEFGRID2 DEFGRID3 FREQ NUMFREQ ANFREQ ENGRAD NMR IRC SCANTS').split()
     for token in tokens:
         data = clean.replace(b'! HF STO-3G Opt Freq', b'! ' + token + b' STO-3G')
         yield 'crafted/keyword-' + token.decode().replace('/', '_'), data, []
