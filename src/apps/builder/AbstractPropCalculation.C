@@ -11,9 +11,9 @@ vector<string> AbstractPropCalculation::propertyNames(void)
 }
 
 
+//  A structure file has no results; panels made for every structure ask for them.
 TProperty* AbstractPropCalculation::getProperty(const string& name)
 {
-  NOTIMPLEMENTEDEXCEPTION(false, "");
   return NULL;
 }
 
