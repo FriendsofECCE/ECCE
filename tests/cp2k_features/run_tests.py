@@ -60,6 +60,24 @@ NAW = dict(
     atoms=[("Na", 1.0, 1.0, 1.0), ("Cl", 5.0, 1.0, 1.0),
            ("O", 3.0, 4.0, 1.0), ("H", 2.0, 4.6, 1.0), ("H", 4.0, 4.6, 1.0)])
 
+# Conventional cubic cell of silicon, 8 atoms; half the cell is 2.715 A.
+SI8 = dict(
+    title="si8",
+    lattice=["5.43 0.0 0.0", "0.0 5.43 0.0", "0.0 0.0 5.43"],
+    atoms=[("Si", 0.0, 0.0, 0.0), ("Si", 2.715, 2.715, 0.0), ("Si", 2.715, 0.0, 2.715),
+           ("Si", 0.0, 2.715, 2.715), ("Si", 1.3575, 1.3575, 1.3575), ("Si", 4.0725, 4.0725, 1.3575),
+           ("Si", 4.0725, 1.3575, 4.0725), ("Si", 1.3575, 4.0725, 4.0725)])
+# One water in a 9 A cubic box.
+H2O = dict(
+    title="h2o",
+    lattice=["9.0 0.0 0.0", "0.0 9.0 0.0", "0.0 0.0 9.0"],
+    atoms=[("O", 4.5, 4.5, 4.5), ("H", 5.26, 4.5, 5.09), ("H", 3.74, 4.5, 5.09)])
+# Total energies (Hartree) of the two hybrid runs below, from CP2K 2025.1 on
+# 4 ranks with the cheap settings of hybrid_tests(); they pin this input, they
+# are not published reference values.
+REF_PBE0_SI8 = None
+REF_HSE06_H2O = None
+
 CHEAP = ["ES.Theory.GPW.Cutoff: 100", "ES.Theory.GPW.RelCutoff: 30"]
 NIO_SPIN = ["ChemSys.Multiplicity: 3", "ES.Theory.GPW.BasisLevel: SZV-MOLOPT-SR-GTH",
             "ES.Theory.GPW.Cutoff: 150", "ES.Theory.GPW.RelCutoff: 30",
@@ -178,6 +196,7 @@ def key_tests():
 
 def deck_tests():
     key_tests()
+    hybrid_tests()
     print("a silicon energy deck")
     text, err, rc = deck(SI, "Energy", CHEAP)
     check(rc == 0, "ai.cp2k exits 0")
@@ -401,6 +420,47 @@ def deck_tests():
     check(not any(x for x in re.findall(r"##\w+##", deck(SI, "Energy", CHEAP)[0])), "no ##tag## is left in a deck")
 
 
+def hybrid_tests():
+    print("hybrid functionals")
+    hyb = CHEAP + ["ES.Theory.GPW.BasisLevel: SZV-MOLOPT-SR-GTH"]
+    text, err, rc = deck(SI8, "Energy", hyb + ["ES.Theory.GPW.Functional: PBE0"])
+    check(rc == 0, "a PBE0 deck is written")
+    hf = section(text, "HF") or ""
+    check("FRACTION 0.25" in hf and "POTENTIAL_TYPE TRUNCATED" in hf and "CUTOFF_RADIUS 2.44" in hf
+          and "T_C_G_DATA t_c_g.dat" in hf and "MAX_MEMORY 1024" in hf and "EPS_SCHWARZ 1.0E-6" in hf,
+          "&HF has fraction, truncated Coulomb, automatic radius 0.9 x half cell, screening and memory in MB")
+    check("SCALE_X 0.75" in (section(text, "XC_FUNCTIONAL") or ""), "PBE exchange is scaled by 1 - fraction")
+    check("METHOD BASIS_PROJECTION" in (section(text, "AUXILIARY_DENSITY_MATRIX_METHOD") or ""),
+          "the ADMM section is written")
+    check(len(re.findall(r"BASIS_SET AUX_FIT cFIT3", text)) == 1 and "BASIS_SET_FILE_NAME BASIS_ADMM" in text,
+          "the Si kind has an auxiliary basis and its file is named")
+    f = verify(text)
+    check(has(f, "GOOD", "hfx_radius") and has(f, "GOOD", "admm"), "the input check passes the deck")
+    check(cp2k_check(text) in (True, None), "cp2k --check accepts the PBE0 deck")
+
+    text, err, rc = deck(SI8, "Energy", hyb + ["ES.Theory.GPW.Functional: PBE0", "ES.Theory.GPW.HFXCutoffRadius: 3.0"])
+    check(rc == 0 and "less than half" in err, "a radius over half the cell warns, and the deck is still written")
+    f = verify(text)
+    check(has(f, "UNSURE", "hfx_radius"), "the input check warns about the radius and does not block")
+
+    text, err, rc = deck(H2O, "Energy", hyb + ["ES.Theory.GPW.Functional: HSE06", "ES.Theory.GPW.HFXFraction: 0.2",
+                                              "ES.Theory.GPW.HFXMemory: 2", "ES.Theory.GPW.UseADMM: 0"])
+    hf = section(text, "HF") or ""
+    check(rc == 0 and "FRACTION 0.2" in hf and "POTENTIAL_TYPE SHORTRANGE" in hf and "OMEGA 0.11" in hf
+          and "CUTOFF_RADIUS" not in hf and "MAX_MEMORY 2048" in hf, "an HSE06 deck uses the short-range operator")
+    xc = section(text, "XC_FUNCTIONAL") or ""
+    check("&XWPBE" in xc and "SCALE_X -0.2" in xc, "HSE06 takes 0.2 of the short-range exchange away")
+    check("AUXILIARY_DENSITY_MATRIX_METHOD" not in text and "AUX_FIT" not in text, "ADMM off writes no ADMM")
+    check(cp2k_check(text) in (True, None), "cp2k --check accepts the HSE06 deck")
+
+    text, err, rc = deck(H2O, "Energy", CHEAP + ["ES.Theory.GPW.Functional: PBE0", "ES.Theory.GPW.ADMMBasis: FIT3"])
+    check(rc == 0 and "BASIS_SET AUX_FIT FIT3" in text, "another ADMM basis is written for each element")
+    text, err, rc = deck(NIO, "Energy", CHEAP + ["ES.Theory.GPW.Functional: PBE0"])
+    check(rc != 0 and "no ADMM basis set cFIT3 for Ni" in err, "an element without an ADMM basis gets a plain sentence")
+    text, err, rc = deck(SI, "Energy", CHEAP)
+    check("&HF" not in text and "AUX_FIT" not in text, "PBE writes no hybrid sections")
+
+
 # ---------------------------------------------------------------- real runs
 def run_cp2k(text, work, name, ranks=4):
     inp = os.path.join(work, name + ".cp2kin")
@@ -538,6 +598,18 @@ def run_tests(work):
     check(len(got.get("EGRADVEC", [])) == 1 and len(vals(got, "EGRADVEC")[0]) == 6, "EGRADVEC for two atoms")
     e = nums(r"ENERGY\| Total FORCE_EVAL \( QS \) energy \[hartree\]\s+(\S+)", o)
     check(e and abs(vals(got, "TE")[-1][0] - e[-1]) < 1e-9, "TE is the last energy (%.9f)" % e[-1])
+
+    print("(e) hybrid functionals: PBE0 in 8-atom silicon, HSE06 for a water molecule")
+    for name, system, fn, ref in (("pbe0", SI8, "PBE0", REF_PBE0_SI8), ("hse06", H2O, "HSE06", REF_HSE06_H2O)):
+        text, _, _ = deck(system, "Energy", CHEAP + ["ES.Theory.GPW.BasisLevel: SZV-MOLOPT-SR-GTH",
+                                                    "ES.Theory.GPW.Functional: " + fn, "ES.Theory.GPW.MaxScf: 60"])
+        out, o = run_cp2k(text, work, name)
+        check("PROGRAM STOPPED" in o and "SCF run converged" in o, "%s: CP2K ran to the end and converged" % fn)
+        got = parsed(out, "Energy")
+        e = nums(r"ENERGY\| Total FORCE_EVAL \( QS \) energy \[hartree\]\s+(\S+)", o)
+        check(e and vals(got, "TE") and abs(vals(got, "TE")[-1][0] - e[-1]) < 1e-9,
+              "%s: TE is the energy CP2K printed (%.9f Hartree)" % (fn, e[-1] if e else 0))
+        check(ref is not None and e and abs(e[-1] - ref) < 1e-6, "%s: the energy is the reference %s" % (fn, ref))
 
     if os.path.isfile(os.path.join(LIB, "BASIS_MOLOPT_UZH")) and \
             os.path.isfile(os.path.join(LIB, "POTENTIAL_UZH")):

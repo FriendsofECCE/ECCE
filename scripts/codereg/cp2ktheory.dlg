@@ -5,8 +5,21 @@
 dialog title="ECCE CP2K Editor: Theory Details"
 
 box label="Exchange-Correlation" cols=1
-combo name=ES.Theory.GPW.Functional label="Functional:" choices="PBE|revPBE|BLYP|BP86|LDA (Pade)" default=PBE export=1
+combo name=ES.Theory.GPW.Functional label="Functional:" choices="PBE|revPBE|BLYP|BP86|LDA (Pade)|PBE0|HSE06" default=PBE export=1
 combo name=ES.Theory.GPW.Dispersion label="Dispersion:" choices="None|DFT-D3 (zero damping)|DFT-D3 (Becke-Johnson damping)" default=None export=1
+
+# PBE0 and HSE06 only.  The fraction is the share of exact exchange; PBE0
+# truncates the Coulomb operator at the radius, HSE06 screens it with omega.
+# ADMM fits an auxiliary basis to the density so the exchange is cheap.
+box label="Hybrid Functional (PBE0, HSE06)" cols=2
+float name=ES.Theory.GPW.HFXFraction label="Exact exchange fraction:" default=0.25 hard="(0..1]" soft="[0.1..0.5]" export=1 enable_if="ES.Theory.GPW.Functional==PBE0 || ES.Theory.GPW.Functional==HSE06"
+float name=ES.Theory.GPW.HFXCutoffRadius label="PBE0 cut-off radius (0 = automatic):" unit=A default=0.0 hard="[0..)" soft="[0..8]" export=1 enable_if="ES.Theory.GPW.Functional==PBE0"
+float name=ES.Theory.GPW.HFXOmega label="HSE06 omega:" unit=1/bohr default=0.11 hard="(0..)" soft="[0.05..0.5]" export=1 enable_if="ES.Theory.GPW.Functional==HSE06"
+float name=ES.Theory.GPW.HFXScreening label="Integral screening:" default=1e-06 exp=1 hard="(0..)" export=1 enable_if="ES.Theory.GPW.Functional==PBE0 || ES.Theory.GPW.Functional==HSE06"
+float name=ES.Theory.GPW.HFXMemory label="Memory per process:" unit=GB default=1.0 hard="(0..)" soft="[0.5..16]" export=1 enable_if="ES.Theory.GPW.Functional==PBE0 || ES.Theory.GPW.Functional==HSE06"
+note label=" "
+check name=ES.Theory.GPW.UseADMM label=" ADMM (auxiliary density matrix)" default=1 export=1 enable_if="ES.Theory.GPW.Functional==PBE0 || ES.Theory.GPW.Functional==HSE06"
+combo name=ES.Theory.GPW.ADMMBasis label="ADMM basis:" choices="cFIT3|FIT3|cpFIT3|pFIT3|cFIT9|FIT9|cFIT10|FIT10|cFIT11|FIT11" default=cFIT3 export=1 enable_if="(ES.Theory.GPW.Functional==PBE0 || ES.Theory.GPW.Functional==HSE06) && ES.Theory.GPW.UseADMM"
 
 # The MOLOPT families of BASIS_MOLOPT; the short-range (SR) sets exist for
 # fewer elements, and ai.cp2k falls back per element.

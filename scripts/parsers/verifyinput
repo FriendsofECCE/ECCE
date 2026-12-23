@@ -835,6 +835,67 @@ def cp2k():
         else:
             finding("GOOD", lineOf(re.compile(r'^\s*&DFT_PLUS_U\b', re.I | re.ASCII)), "plus_u",
                     "DFT+U is set on a kind.")
+    if re.search(r'^\s*&HF\b', whole, re.M | re.I | re.ASCII):
+        hfxChecks(whole, kind)
+
+
+def cellWidthsOf(text):
+    """Face-to-face widths of the &CELL in angstrom, or None if it is not given as vectors/ABC in angstrom."""
+    m = re.search(r'^\s*&CELL\b(.*?)^\s*&END\s+CELL', text, re.M | re.I | re.S | re.ASCII)
+    if not m:
+        return None
+    rows = {}
+    for axis, rest in re.findall(r'^\s*([ABC])\s+(.*)$', m.group(1), re.M | re.ASCII):
+        rest = re.sub(r'\[[^\]]*\]', '', rest)
+        v = re.findall(NUM, rest)
+        if len(v) == 3:
+            rows[axis] = [float(x) for x in v]
+    if len(rows) == 3:
+        a, b, c = rows['A'], rows['B'], rows['C']
+        def cross(x, y):
+            return [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]
+        vol = abs(sum(p * q for p, q in zip(a, cross(b, c))))
+        widths = [vol / sum(p * p for p in cross(y, z)) ** 0.5 for y, z in ((b, c), (c, a), (a, b))]
+        return widths if all(widths) else None
+    m2 = re.search(r'^\s*ABC\s+(?:\[[^\]]*\]\s*)?(' + NUM + r')\s+(' + NUM + r')\s+(' + NUM + ')', m.group(1), re.M | re.ASCII)
+    return [float(x) for x in m2.groups()] if m2 else None
+
+
+def hfxChecks(whole, kind):
+    m = re.search(r'^\s*POTENTIAL_TYPE\s+(\S+)', whole, re.M | re.I | re.ASCII)
+    pot = m.group(1).upper() if m else None
+    r = re.search(r'^\s*CUTOFF_RADIUS\s+(?:\[[^\]]*\]\s*)?(' + NUM + ')', whole, re.M | re.I | re.ASCII)
+    if pot == 'TRUNCATED' and r:
+        widths = cellWidthsOf(whole)
+        if widths:
+            half = min(widths) / 2.0
+            if float(r.group(1)) >= half:
+                finding("UNSURE", lineOf(re.compile(r'^\s*CUTOFF_RADIUS\b', re.I | re.ASCII)), "hfx_radius",
+                        "The cut-off radius {} A is not less than half the smallest cell length ({:.2f} A). "
+                        "CP2K stops; use a smaller radius or a larger cell.".format(r.group(1), half))
+            else:
+                finding("GOOD", lineOf(re.compile(r'^\s*CUTOFF_RADIUS\b', re.I | re.ASCII)), "hfx_radius",
+                        "The cut-off radius {} A is less than half the smallest cell length ({:.2f} A).".format(r.group(1), half))
+    if re.search(r'^\s*&AUXILIARY_DENSITY_MATRIX_METHOD\b', whole, re.M | re.I | re.ASCII):
+        noAux = sorted(k for k, v in kind.items() if v.get('BASIS_SET') and k not in auxKinds(whole))
+        if noAux:
+            finding("UNSURE", 0, "admm", "ADMM is on, but no auxiliary basis (BASIS_SET AUX_FIT) is set for: " +
+                    ', '.join(noAux) + ". CP2K stops without it; choose an ADMM basis that has these elements, or switch ADMM off.")
+        else:
+            finding("GOOD", 0, "admm", "ADMM is on and every kind has an auxiliary basis.")
+
+
+def auxKinds(text):
+    found, cur = set(), None
+    for line in text.splitlines():
+        m = re.search(r'^\s*&KIND\s+(\S+)', line, re.I | re.ASCII)
+        if m:
+            cur = m.group(1)
+        elif re.search(r'^\s*&END\s+KIND\b', line, re.I | re.ASCII):
+            cur = None
+        elif cur and re.search(r'^\s*BASIS_SET\s+AUX_FIT\b', line, re.I | re.ASCII):
+            found.add(cur)
+    return found
 
 
 def cardRange(pattern):

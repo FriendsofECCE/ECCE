@@ -55,6 +55,7 @@ class CP2K(Generator):
         self.kindPotential = {}
         self.kindPotentialFile = {}
         self.basisFilesInDeck = []
+        self.kindAux = {}
 
     # ECCE atom tags can carry a suffix ("C1", "Ow"); a CP2K kind here is the
     # element, because the library files are looked up by element.
@@ -111,15 +112,94 @@ class CP2K(Generator):
     def functionalInfo(self):
         f = self.value('ES.Theory.GPW.Functional') or b'PBE'
         for pattern, label, family, d3, lines in [
+            (rb'^PBE0', b'PBE0', b'GTH-PBE', b'PBE0', self.hybridFunctionalLines(b'TRUNCATED')),
+            (rb'^HSE', b'HSE06', b'GTH-PBE', b'', self.hybridFunctionalLines(b'SHORTRANGE')),
             (rb'^PBE\b', b'PBE', b'GTH-PBE', b'PBE', [b'&PBE', b'&END PBE']),
             (rb'^revPBE', b'revPBE', b'GTH-PBE', b'revPBE', [b'&PBE', b'  PARAMETRIZATION REVPBE', b'&END PBE']),
             (rb'^BLYP', b'BLYP', b'GTH-BLYP', b'BLYP', [b'&BECKE88', b'&END BECKE88', b'&LYP', b'&END LYP']),
             (rb'^BP', b'BP86', b'GTH-BP', b'BP', [b'&BECKE88', b'&END BECKE88', b'&P86C', b'&END P86C']),
             (rb'^LDA', b'LDA', b'GTH-PADE', b'', [b'&PADE', b'&END PADE'])]:
             if re.search(pattern, f, re.I):
-                return dict(label=label, family=family, d3=d3, lines=lines)
+                return dict(label=label, family=family, d3=d3, lines=lines,
+                            hybrid={b'PBE0': b'TRUNCATED', b'HSE06': b'SHORTRANGE'}.get(label, b''))
         self.aiUnmatched('functionalInfo', f)
-        return dict(label=b'PBE', family=b'GTH-PBE', d3=b'PBE', lines=[b'&PBE', b'&END PBE'])
+        return dict(label=b'PBE', family=b'GTH-PBE', d3=b'PBE', lines=[b'&PBE', b'&END PBE'], hybrid=b'')
+
+    # PBE0 scales PBE exchange by 1 - fraction; HSE06 takes the short-range
+    # part of PBE exchange away instead and keeps the long-range part.
+    def hybridFunctionalLines(self, operator):
+        f = numeric(self.numOr('ES.Theory.GPW.HFXFraction', b'0.25'))
+        if operator == b'TRUNCATED':
+            return [b'&PBE', b'  SCALE_X %.6g' % (1.0 - f), b'  SCALE_C 1.0', b'&END PBE']
+        return [b'&PBE', b'  SCALE_X 0.0', b'  SCALE_C 1.0', b'&END PBE', b'&XWPBE', b'  SCALE_X0 1.0',
+                b'  SCALE_X %.6g' % -f, b'  OMEGA ' + self.numOr('ES.Theory.GPW.HFXOmega', b'0.11'), b'&END XWPBE']
+
+    # Distances between opposite faces of the cell, in angstrom.
+    def cellWidths(self):
+        v = [[numeric(x) for x in row] for row in self.cell]
+        def cross(a, b):
+            return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        vol = abs(sum(x * y for x, y in zip(v[0], cross(v[1], v[2]))))
+        return [vol / (sum(x * x for x in cross(v[(i + 1) % 3], v[(i + 2) % 3])) ** 0.5) for i in range(3)]
+
+    # The truncation radius of PBE0's Coulomb operator: what was typed, else
+    # nine tenths of half the smallest cell width.  CP2K stops when it is not
+    # less than that half, so a typed value that is too large is warned about.
+    def hfxRadius(self):
+        half = min(self.cellWidths()) / 2.0
+        typed = numeric(self.numOr('ES.Theory.GPW.HFXCutoffRadius', b'0'))
+        if typed <= 0:
+            return b'%.2f' % (int(half * 0.9 * 100) / 100.0)
+        if typed >= half:
+            sys.stderr.buffer.write(b'ai.cp2k warning: the cut-off radius of %s A is not less than half the smallest cell length (%.2f A).\n  CP2K will stop; use a smaller radius or a larger cell.\n' % (scalar(typed), half))
+        return scalar(typed)
+
+    def hfLines(self):
+        op = self.functionalInfo()['hybrid']
+        if not op:
+            return []
+        lines = [b'  &HF', b'    FRACTION ' + self.numOr('ES.Theory.GPW.HFXFraction', b'0.25'),
+                 b'    &SCREENING', b'      EPS_SCHWARZ ' + self.numOr('ES.Theory.GPW.HFXScreening', b'1.0E-6'),
+                 b'      SCREEN_ON_INITIAL_P FALSE', b'    &END SCREENING',
+                 b'    &INTERACTION_POTENTIAL', b'      POTENTIAL_TYPE ' + op]
+        if op == b'TRUNCATED':
+            lines += [b'      CUTOFF_RADIUS ' + self.hfxRadius(), b'      T_C_G_DATA t_c_g.dat']
+        else:
+            lines.append(b'      OMEGA ' + self.numOr('ES.Theory.GPW.HFXOmega', b'0.11'))
+        gb = numeric(self.numOr('ES.Theory.GPW.HFXMemory', b'1'))
+        return lines + [b'    &END INTERACTION_POTENTIAL', b'    &MEMORY', b'      MAX_MEMORY %d' % round(gb * 1024), b'    &END MEMORY', b'  &END HF']
+
+    def useAdmm(self):
+        return bool(self.functionalInfo()['hybrid']) and self.flag('ES.Theory.GPW.UseADMM', 1)
+
+    # The auxiliary basis of each element: the named set from BASIS_ADMM or
+    # BASIS_ADMM_MOLOPT, whichever has it.
+    def resolveAdmm(self):
+        self.kindAux = {}
+        if not self.useAdmm():
+            return
+        name = self.numOr('ES.Theory.GPW.ADMMBasis', b'cFIT3')
+        libs = {f: self.scanLibrary(self.libraryPath(f)) for f in (b'BASIS_ADMM', b'BASIS_ADMM_MOLOPT')}
+        if all(v is None for v in libs.values()):
+            self.error(b"the ADMM basis files BASIS_ADMM and BASIS_ADMM_MOLOPT cannot be read in " + self.libraryDir() + b".\n  Set Theory Details -> Library Files (Directory), or switch ADMM off.", 2)
+        missing = []
+        for el in self.species:
+            for f, lib in libs.items():
+                if lib and any(entry[0] == name for entry in lib.get(el, [])):
+                    self.kindAux[el] = name
+                    if f not in self.basisFilesInDeck:
+                        self.basisFilesInDeck.append(f)
+                    break
+            else:
+                missing.append(el)
+        if missing:
+            self.error(b'there is no ADMM basis set ' + name + b' for ' + b', '.join(missing) + b'.\n  Choose another ADMM basis in Theory Details, or switch ADMM off.', 255)
+
+    def admmLines(self):
+        if not self.useAdmm():
+            return []
+        return [b'&AUXILIARY_DENSITY_MATRIX_METHOD', b'  METHOD BASIS_PROJECTION', b'  ADMM_PURIFICATION_METHOD NONE',
+                b'  EXCH_CORRECTION_FUNC PBEX', b'&END AUXILIARY_DENSITY_MATRIX_METHOD']
 
     # "" for none, else the TYPE keyword of &PAIR_POTENTIAL.
     def dispersionType(self):
@@ -351,7 +431,7 @@ class CP2K(Generator):
 
     def xcLines(self):
         f = self.functionalInfo()
-        lines = [b'&XC', b'  &XC_FUNCTIONAL'] + indent(4, f['lines']) + [b'  &END XC_FUNCTIONAL']
+        lines = [b'&XC', b'  &XC_FUNCTIONAL'] + indent(4, f['lines']) + [b'  &END XC_FUNCTIONAL'] + self.hfLines()
         dispersion = self.dispersionType()
         if dispersion:
             lines += [b'  &VDW_POTENTIAL', b'    POTENTIAL_TYPE PAIR_POTENTIAL', b'    &PAIR_POTENTIAL',
@@ -366,7 +446,10 @@ class CP2K(Generator):
         u = {row[0]: row for row in self.hubbardRows()}
         lines = []
         for el in self.species:
-            lines += [b'&KIND ' + el, b'  BASIS_SET ' + self.kindBasis[el], b'  POTENTIAL ' + self.kindPotential[el]]
+            lines += [b'&KIND ' + el, b'  BASIS_SET ' + self.kindBasis[el]]
+            if el in self.kindAux:
+                lines.append(b'  BASIS_SET AUX_FIT ' + self.kindAux[el])
+            lines += [b'  POTENTIAL ' + self.kindPotential[el]]
             if self.kindPotentialFile[el] != self.potentialFileName():
                 lines.append(b'  POTENTIAL_FILE_NAME ' + self.libraryDeckName(self.kindPotentialFile[el]))
             if el in u:
@@ -396,7 +479,7 @@ class CP2K(Generator):
                 b'    REL_CUTOFF ' + self.numOr('ES.Theory.GPW.RelCutoff', b'60'), b'  &END MGRID',
                 b'  &QS', b'    METHOD GPW', b'    EPS_DEFAULT 1.0E-10', b'  &END QS',
                 b'  &POISSON', b'    PERIODIC XYZ', b'  &END POISSON']
-        dft += indent(2, self.scfLines()) + indent(2, self.xcLines())
+        dft += indent(2, self.scfLines()) + indent(2, self.xcLines()) + indent(2, self.admmLines())
         # CP2K's default Hirshfeld shape (GAUSSIAN) gives wrong charges for ions
         # such as Na; DENSITY uses atomic reference densities.  The input is
         # echoed (ECHO_INPUT) because the output never names the shape.
@@ -444,6 +527,7 @@ class CP2K(Generator):
         self.verifyPeriodic()
         self.verifyRunType()
         self.resolveLibrary()
+        self.resolveAdmm()
         self.verifyDispersion()
         self.warnOnOddElectronCount()
 

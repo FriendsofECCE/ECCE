@@ -60,7 +60,7 @@ class Cp2kTheoryPanel(EccePanel):
         # which ai.cp2k reads off the label, so keep these in step with
         # its functionalInfo().
         xcSizer = EcceBoxSizer(self, label="Exchange-Correlation", cols=1)
-        xcChoice = ["PBE", "revPBE", "BLYP", "BP86", "LDA (Pade)"]
+        xcChoice = ["PBE", "revPBE", "BLYP", "BP86", "LDA (Pade)", "PBE0", "HSE06"]
         self.functional = EcceComboBox(self,
                                        choices=xcChoice,
                                        name="ES.Theory.GPW.Functional",
@@ -79,6 +79,53 @@ class Cp2kTheoryPanel(EccePanel):
                                        export=1)
         xcSizer.AddWidget(self.dispersion)
         self.panelSizer.Add(xcSizer)
+
+        # Hybrid functionals: the share of exact exchange, PBE0's truncation
+        # radius, HSE06's omega, and ADMM (see ai.cp2k hfLines/admmLines).
+        hybSizer = EcceBoxSizer(self, label="Hybrid Functional (PBE0, HSE06)",
+                                cols=2)
+        self.hfxFraction = EcceFloatInput(self, name="ES.Theory.GPW.HFXFraction",
+                                          default=0.25, hardRange="(0..1]",
+                                          softRange="[0.1..0.5]",
+                                          label="Exact exchange fraction:",
+                                          export=1)
+        hybSizer.AddWidget(self.hfxFraction)
+        self.hfxRadius = EcceFloatInput(self, unit="A",
+                                        name="ES.Theory.GPW.HFXCutoffRadius",
+                                        default=0.0, hardRange="[0..)",
+                                        softRange="[0..8]",
+                                        label="PBE0 cut-off radius (0 = automatic):",
+                                        export=1)
+        hybSizer.AddWidget(self.hfxRadius)
+        self.hfxOmega = EcceFloatInput(self, unit="1/bohr",
+                                       name="ES.Theory.GPW.HFXOmega",
+                                       default=0.11, hardRange="(0..)",
+                                       softRange="[0.05..0.5]",
+                                       label="HSE06 omega:", export=1)
+        hybSizer.AddWidget(self.hfxOmega)
+        self.hfxScreening = EcceExpInput(self, name="ES.Theory.GPW.HFXScreening",
+                                         default=1e-6, hardRange="(0..)",
+                                         label="Integral screening:", export=1)
+        hybSizer.AddWidget(self.hfxScreening)
+        self.hfxMemory = EcceFloatInput(self, unit="GB",
+                                        name="ES.Theory.GPW.HFXMemory",
+                                        default=1.0, hardRange="(0..)",
+                                        softRange="[0.5..16]",
+                                        label="Memory per process:", export=1)
+        hybSizer.AddWidget(self.hfxMemory)
+        hybSizer.AddSpace()
+        self.useAdmm = EcceCheckBox(self,
+                                    label=" ADMM (auxiliary density matrix)",
+                                    name="ES.Theory.GPW.UseADMM",
+                                    default=True, export=1)
+        hybSizer.AddWidget(self.useAdmm)
+        self.admmBasis = EcceComboBox(
+            self, choices=["cFIT3", "FIT3", "cpFIT3", "pFIT3", "cFIT9", "FIT9",
+                           "cFIT10", "FIT10", "cFIT11", "FIT11"],
+            name="ES.Theory.GPW.ADMMBasis", default=0, label="ADMM basis:",
+            export=1)
+        hybSizer.AddWidget(self.admmBasis)
+        self.panelSizer.Add(hybSizer)
 
         # Basis level.  The names are the MOLOPT families in BASIS_MOLOPT;
         # the short-range (SR) sets are the usual choice for condensed
@@ -377,6 +424,15 @@ class Cp2kTheoryPanel(EccePanel):
             EccePanel.OnChanges(self, e)
 
     def CheckDependency(self):
+        fn = self.functional.GetValue()
+        pbe0, hse = fn == "PBE0", fn == "HSE06"
+        self.hfxFraction.Enable(pbe0 or hse)
+        self.hfxRadius.Enable(pbe0)
+        self.hfxOmega.Enable(hse)
+        self.hfxScreening.Enable(pbe0 or hse)
+        self.hfxMemory.Enable(pbe0 or hse)
+        self.useAdmm.Enable(pbe0 or hse)
+        self.admmBasis.Enable((pbe0 or hse) and self.useAdmm.GetValue())
         ot = self.useOT.GetValue()
         self.otMinimizer.Enable(ot)
         self.otPreconditioner.Enable(ot)
