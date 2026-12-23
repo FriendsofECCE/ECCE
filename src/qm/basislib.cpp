@@ -85,6 +85,34 @@ std::string BasisLibrary::find_file(const std::string& base) const {
   return dir_ + "/" + best;
 }
 
+// def2-svp.BAS and DEF2_SVP.BAS are the same set.
+static std::string same_file_key(std::string f) {
+  for (auto& c : f) c = c == '_' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return f;
+}
+
+// The .POT files that belong to one .BAS: the one of the same name, and those
+// the index ECPOrbital puts on a line with it (def2 shares DEF2_ECP.POT, the
+// cc-pVnZ-PP sets another), as most sets have none of their own name.
+static std::vector<std::string> potential_files(const std::string& dir, const std::string& bas) {
+  std::vector<std::string> out(1, bas.substr(0, bas.size() - 3) + "POT");
+  const std::string key = same_file_key(bas.substr(bas.rfind('/') + 1));
+  std::ifstream in(dir + "/ECPOrbital");
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.compare(0, 6, "files=") != 0) continue;
+    std::istringstream words(line.substr(6));
+    std::string w, pot;
+    bool here = false;
+    while (words >> w) {
+      if (w.size() > 4 && w.compare(w.size() - 4, 4, ".POT") == 0) pot = dir + "/" + w;
+      else if (same_file_key(w) == key) here = true;
+    }
+    if (here && !pot.empty()) out.push_back(pot);
+  }
+  return out;
+}
+
 static int l_of(char c) {
   static const std::string L = "SPDFGHIKLM";
   size_t i = L.find(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
@@ -168,11 +196,9 @@ std::vector<ShellDef> BasisLibrary::shells(const std::string& name, int Z) {
   for (size_t i = 0; i < files.size(); ++i) {
     // Polarisation files omit light elements; the first file must cover Z.
     const Table& t = load_file(files[i]);
-    // A .POT file next to the .BAS lists the elements that come with an
+    // The library's .POT files list the elements of a set that come with an
     // effective core potential (def2 beyond Kr); ecce-qm has none.
-    {
-      std::string pot = find_file(files[i]);
-      pot.replace(pot.size() - 3, 3, "POT");
+    for (const std::string& pot : potential_files(dir_, find_file(files[i]))) {
       std::ifstream pf(pot);
       std::string pl, want = std::string("atom=") + element_symbol(Z);
       while (pf && std::getline(pf, pl)) {
