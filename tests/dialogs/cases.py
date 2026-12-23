@@ -185,6 +185,9 @@ KNOWN_UNMAPPED = {
     ('NWChem', 'ES.Runtype.CPMD.Algorithm'): {
         'Constant Energy': _FALLBACK,
     },
+    ('NWChem', 'ES.Runtype.ESP.RestraintAlgorithm'): {
+        'Hyperbolic': 'Written as "restrain hyperbolic", as is any value but Harmonic.',
+    },
     ('NWChem', 'ES.Runtype.GeomOpt.SearchFor'): {
         'Minimum': _FALLBACK,
     },
