@@ -126,7 +126,8 @@ class ModelDiagram
 
     /**
      * The construction labels of the model's levels in energy order, from the
-     * extended-Hueckel model alone (no calculation).  Diatomics are named by
+     * extended-Hueckel model alone (no calculation).  "*" is a negative overlap
+     * population between the two sides.  Homonuclear diatomics are named by
      * correlation with the same model run without s-p coupling, so the order
      * of N2's 2sigma_u and 3sigma_g levels does not depend on a composition
      * threshold.

@@ -57,11 +57,20 @@ diagram is built around: an orbital with no nodal plane containing the axis is
 σ, with one nodal plane is π, with two is δ.
 
 - **\*** after a label marks an antibonding level: the parts overlap with
-  opposite signs.
+  opposite signs. The star comes from the overlap population between the parts,
+  not from the energy of the level.
+- In brackets are the orbitals that contribute most to that overlap. In HF,
+  σ(H 1s/F 2p) is the bonding level, and σ\*(H 1s/F 2s+2p) is antibonding with
+  both the 2s and the 2p orbital of fluorine.
 - **nb** marks a non-bonding level: the parts barely overlap in it.
 - A level with no partner on the other side is drawn without a line. That can
   be correct, for example for a level that is bonding but has no antibonding
   partner in the model.
+
+The energy axis always covers at least 4 eV, so levels that are almost equal in
+energy are drawn close together. For two helium atoms 3 Å apart, the σ and σ\*
+levels differ by only 0.08 eV. Such levels are still moved apart enough to
+read their labels; the energies beside them give the real difference.
 
 ## Core orbitals
 
