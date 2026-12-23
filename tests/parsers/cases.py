@@ -1893,6 +1893,23 @@ CASES = [
         },
     ),
     dict(
+        # SCF and bands run of silicon in one output, as the job script
+        # joins them (#153); values are checked in qe_bands_test.py.
+        name='qe-si-bands',
+        desc='qe.desc',
+        fixture='qe/si_bands.pwout',
+        parse_args=('.', 'Energy', 'PW', 'PW', '0'),
+        expect={
+            'BANDPATH][BANDS][BANDFILL][BANDGAP': dict(blocks=1, keys={
+                'BANDS': {'size': '51 8', 'units': 'eV'},
+                'BANDPATH': {'size': '51 4', 'units': 'NA'},
+                'BANDFILL': {'values': '4'},
+                'BANDGAP': {'units': 'eV'}}),
+            'KPOINTS': dict(blocks=1, keys={'KPOINTS': {'size': '8 4'}}),
+            'KEIGEN][EFERMI': dict(blocks=1, keys={'KEIGEN': {'size': '8 4', 'units': 'eV'}}),
+        },
+    ),
+    dict(
         # fcc ALUMINIUM -- a METAL, with occupations='smearing' and
         # Marzari-Vanderbilt smearing.  docs/QE_ROADMAP.md section 7
         # calls for this explicitly: QE's output differs between a metal

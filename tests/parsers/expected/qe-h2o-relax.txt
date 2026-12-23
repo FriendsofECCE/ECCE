@@ -296,7 +296,7 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
       values: 0.0000000000 0.0000000000 -0.0001612050 -0.0002195900 0.0000000000 0.0000806000 0.0002195900 0.0000000000 0.0000806000
       units: Hartree/Bohr
 
-[CPUSEC][ETIME]  Script=qe.time  Freq=last  Skip=0  Lines=1
+[CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
   Begin=^\s*PWSCF\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=656 fed=1 rc=0 first-fed='     PWSCF        :     54.50s CPU     13.90s WALL'
@@ -306,6 +306,30 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
     key: ETIME
       size: 1
       values: 13.9
+
+[KPOINTS]  Script=qe.bands  Freq=first  Skip=0  Lines=-
+  Begin=^\s+crystal axes: \(cart
+  End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=58 fed=56 rc=0 first-fed='     crystal axes: (cart. coord. in units of alat)'
+    key: KPOINTS
+      size: 1 4
+      rowlabels: 1
+      columnlabels: K1 K2 K3 Weight
+      values: 0.00000000 0.00000000 0.00000000 1.00000000
+      units: NA
+
+[KEIGEN][EFERMI]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^\s+End of self-consistent calculation
+  End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+  begins=4 delivered=1 buffered_away=3
+  block 1: begin-line=563 fed=7 rc=0 first-fed='     End of self-consistent calculation'
+    key: KEIGEN
+      size: 1 4
+      rowlabels: 1
+      columnlabels: 1 2 3 4
+      values: -25.25120 -12.87720 -9.25810 -7.11100
+      units: eV
 
 [GEOMTRACE]  Script=qe.geomtrace  Freq=all  Skip=0  Lines=-
   Begin=^ATOMIC_POSITIONS

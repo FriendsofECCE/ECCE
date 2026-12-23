@@ -133,7 +133,8 @@ def mopac_cases():
 
 
 def qe_cases():
-    paths = sorted((HERE / 'fixtures/qe').glob('*.pwout'))
+    # The outputs with bands are newer than the Perl script.
+    paths = sorted(p for p in (HERE / 'fixtures/qe').glob('*.pwout') if not p.stem.endswith('_bands'))
     paths += sorted((REPO / 'data/client/examples').rglob('*.pwout'))
     assert paths, 'no real QE outputs found'
     for path in paths:
