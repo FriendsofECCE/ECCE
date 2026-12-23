@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvector name="SCFITERVEC" rowLabel="Geometry Step" rows="1" units="NA">
+
+  <step number="1">10</step>
+  <step number="2">7</step>
+  <step number="3">7</step>
+  <step number="4">8</step>
+  <step number="5">7</step>
+  <step number="6">7</step>
+  <step number="7">7</step>
+  <step number="8">5</step>
+  <step number="9">6</step>
+  <step number="10">6</step>
+  <step number="11">6</step>
+  <step number="12">6</step>
+  <step number="13">6</step>
+  <step number="14">5</step>
+
+</tsvector>
