@@ -25,7 +25,7 @@ Theory:	PW
 RunType:	Energy
 Charge:	0
 ES.ChemSys.Multiplicity:	1
-EditorFields:	ES.Theory.ECCEPW.Functional=menu ES.Theory.ECCEPW.CutoffLevel=menu ES.Theory.PW.EcutWfc=float ES.Theory.PW.KPointScheme=menu ES.Theory.PW.KPointsNk1=integer ES.Theory.PW.KPointsSk1=integer ES.Theory.PW.KPointsNk2=integer ES.Theory.PW.KPointsSk2=integer ES.Theory.PW.KPointsNk3=integer ES.Theory.PW.KPointsSk3=integer ES.Runtype.PW.PrintForces=toggle ES.Runtype.PW.PrintStress=toggle ES.Runtype.ECCEPW.Bands=toggle ES.Runtype.ECCEPW.BandPath=text ES.Runtype.ECCEPW.BandSteps=integer ES.Runtype.ECCEPW.Dos=toggle
+EditorFields:	ES.Theory.ECCEPW.Functional=menu ES.Theory.ECCEPW.CutoffLevel=menu ES.Theory.PW.EcutWfc=float ES.Theory.PW.KPointScheme=menu ES.Theory.PW.KPointsNk1=integer ES.Theory.PW.KPointsSk1=integer ES.Theory.PW.KPointsNk2=integer ES.Theory.PW.KPointsSk2=integer ES.Theory.PW.KPointsNk3=integer ES.Theory.PW.KPointsSk3=integer ES.Theory.ECCEPW.Spin=toggle ES.Runtype.PW.PrintForces=toggle ES.Runtype.PW.PrintStress=toggle ES.Runtype.ECCEPW.Bands=toggle ES.Runtype.ECCEPW.BandPath=text ES.Runtype.ECCEPW.BandSteps=integer ES.Runtype.ECCEPW.Dos=toggle
 ES.Theory.ECCEPW.Functional:	PBE
 ES.Theory.ECCEPW.CutoffLevel:	Own value
 ES.Theory.PW.EcutWfc:	36
@@ -36,6 +36,7 @@ ES.Theory.PW.KPointsNk2:	4
 ES.Theory.PW.KPointsSk2:	0
 ES.Theory.PW.KPointsNk3:	4
 ES.Theory.PW.KPointsSk3:	0
+ES.Theory.ECCEPW.Spin:	0
 ES.Runtype.PW.PrintForces:	1
 ES.Runtype.PW.PrintStress:	0
 ES.Runtype.ECCEPW.Bands:	1
