@@ -403,12 +403,11 @@ ChemDisplay::maxPixelsPerUnit(const ChemBaseData *chemData) const
 	return best;
 }
 
-//  Sides of a regular polygon whose edges stay within a quarter pixel of a
+//  Sides of a regular polygon whose edges stay within `tol` pixels of a
 //  circle of the given radius.
 int32_t
-ChemDisplay::polygonSidesFor(float radiusPixels)
+ChemDisplay::polygonSidesFor(float radiusPixels, float tol)
 {
-	const float tol = 0.25f;
 	if (radiusPixels <= tol) return 3;
 	const float n = (float)M_PI / acosf(1.0f - tol / radiusPixels);
 	return n > 256.0f ? 256 : (int32_t)ceilf(n);
@@ -739,7 +738,12 @@ printf ("In ChemDisplay::renderAtomsAsSpheres\n");
 
 	const float opacity = cdp->atomOpacity.getValue();
 	if (opacity >= 0.999f) {
-		drawSet(normalIndex, highlightIndex);
+		if (movingNow(state) && doHemi && renderNormal &&
+			movingSpheres(chemColor, chemRadii, chemData, doHydrogens, radScale, normalIndex)) {
+			MFVec2i none;
+			drawSet(none, highlightIndex);
+		}
+		else drawSet(normalIndex, highlightIndex);
 	}
 	else {
 		// Transparent: Coin sorts whole shapes only, so order the spheres

@@ -435,6 +435,11 @@ printf ("In ChemDisplay::renderBondsAsCylinders\n");
 		normalBonds = &singleBonds;
 	}
 
+	MFVec2i drawn;
+	const MFVec2i *allNormal = normalBonds;
+	if (movingNow(state) && movingCylinders(chemColor, cdp, chemData, *normalBonds))
+		normalBonds = &drawn;   // empty: only the highlighted ones are left
+
 	// Render the cylinders
 	switch (chemColor->bondColorBinding.getValue()) {
 	  case ChemColor::BOND_OVERALL:
@@ -511,7 +516,7 @@ printf ("In ChemDisplay::renderBondsAsCylinders\n");
 		break;
 	}
 
-	if (normalBonds != &vnormalBondIndex && multiBonds.getNum() > 0)
+	if (allNormal != &vnormalBondIndex && multiBonds.getNum() > 0)
 		renderMultiBondCylinders(state, chemColor, cdp, chemData, multiBonds);
 
 	if (perPixel) ChemPerPixel::end();
