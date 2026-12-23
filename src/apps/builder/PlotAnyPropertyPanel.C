@@ -39,7 +39,8 @@ PlotAnyPropertyPanel::PlotAnyPropertyPanel()
     p_plotCtrl(NULL),
     p_xaxis(NULL),
     p_yaxis(NULL),
-    p_energyUnit(NULL)
+    p_energyUnit(NULL),
+    p_scfNote(NULL)
 {
 }
 
@@ -52,7 +53,8 @@ PlotAnyPropertyPanel::PlotAnyPropertyPanel(IPropCalculation *calculation,
     p_plotCtrl(NULL),
     p_xaxis(NULL),
     p_yaxis(NULL),
-    p_energyUnit(NULL)
+    p_energyUnit(NULL),
+    p_scfNote(NULL)
 {
   Create(calculation, parent, id, pos, size, style, name);
 }
@@ -107,6 +109,11 @@ void PlotAnyPropertyPanel::initialize()
   p_plotCtrl->SetMinSize(wxSize(200,90));
   p_plotCtrl->setPointHandler([this](int, int index) { OnPointClick(index); });
   GetSizer()->Add(p_plotCtrl, 1, wxEXPAND);
+
+  // Its own line under the plot, not among the controls; empty it takes no room.
+  p_scfNote = new wxStaticText(this, wxID_ANY, wxEmptyString);
+  p_scfNote->Hide();
+  GetSizer()->Add(p_scfNote, 0, wxEXPAND | wxLEFT | wxRIGHT, 5);
 
   // create the axis choice boxes
   // lay them out in a flex grid sizer although two horizontal sizers
@@ -246,8 +253,25 @@ void PlotAnyPropertyPanel::OnAxisChoice(wxCommandEvent &event)
 }
 
 
+void PlotAnyPropertyPanel::refreshScfNote()
+{
+  wxString note;
+  PropVector *conv = getName() == "Geometry Step Plots" && getCalculation()
+      ? dynamic_cast<PropVector*>(getCalculation()->getProperty("SCFCONVVEC"))
+      : NULL;
+  if (conv) note = StepPlotAxes::scfNote(conv->values());
+  if (note != p_scfNote->GetLabel()) {
+    p_scfNote->SetLabel(note);
+    p_scfNote->Show(!note.empty());
+    p_scfNote->Wrap(GetClientSize().GetWidth() - 10);
+    Layout();
+  }
+}
+
+
 void PlotAnyPropertyPanel::doAxisChoice()
 {
+  refreshScfNote();
   // clear any plot(s) that might exist
   p_plotCtrl->clearCurves();
 

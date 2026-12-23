@@ -7,6 +7,7 @@
 #include "PropertyPanel.H"
 
 class XYPlotCanvas;
+class wxStaticText;
 
 class PlotAnyPropertyPanel : public PropertyPanel
 {
@@ -40,6 +41,7 @@ class PlotAnyPropertyPanel : public PropertyPanel
 
     void OnAxisChoice(wxCommandEvent &event);
     void doAxisChoice();
+    void refreshScfNote();
 
      int getSelectionSize(ewxChoice *axis);
     void getSelectionData(ewxChoice *axis, double *values);
@@ -52,6 +54,7 @@ class PlotAnyPropertyPanel : public PropertyPanel
     ewxChoice *p_xaxis;
     ewxChoice *p_yaxis;
     ewxChoice *p_energyUnit;  // the shared energy unit, for an energy series
+    wxStaticText *p_scfNote;  // steps whose SCF did not converge
     wxString p_timeUnit;   // set while the step axis is simulation time
 };
 
