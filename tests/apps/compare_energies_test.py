@@ -149,7 +149,7 @@ def run(display, pngs):
                 "compareenergies %s %s" % (uf, uf2),
                 "comparedialog %s %s %s" % (ua, uf, os.path.join(pngs, "compare-fitted.png")),
             ]) + "\n")
-        result = apps.run(display, "organizer", windowTimeout=60, settle=30,
+        result = apps.run(display, "organizer", windowTimeout=60, settle=300, ready=apps.organizer_done(cmds),
                           env={"ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_ORGANIZER_OPEN": "file://" + a,
                                "ECCE_LOCAL_DATA": data})
