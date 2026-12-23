@@ -369,7 +369,7 @@ static void write_frequency_blocks(std::ostream& os, const FrequencyOutput& f, c
 
 void write_text_output(std::ostream& os, const Input& in, const Basis& b, const ScfResult& r, double seconds,
                        const OptResult* opt, const FrequencyOutput* freq, const ChargeSets* charges,
-                       const Molecule* full_mol, const PolarOutput* polar) {
+                       const Molecule* full_mol, const PolarOutput* polar, bool more_follows) {
   const bool dft = in.scf.method != "hf";
   const bool restricted = r.reference != Reference::Unrestricted;
   const Molecule& mol = b.molecule();
@@ -553,7 +553,18 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
       os << polar->alpha(i, 0) << " " << polar->alpha(i, 1) << " " << polar->alpha(i, 2) << "\n";
     os << "end polarizability\n";
   }
+  if (more_follows) {
+    os.flush();   // a running job shows these before the frequencies start
+    return;
+  }
   if (freq) write_frequency_blocks(os, *freq, mol, r.energy);
+  os << "end_of_output\n";
+}
+
+void write_frequency_tail(std::ostream& os, const FrequencyOutput& f, const Basis& b, const ScfResult& r, double seconds) {
+  // A later wall_seconds replaces the first: the time includes the frequencies.
+  os << "wall_seconds " << std::setprecision(2) << seconds << std::setprecision(12) << "\n";
+  write_frequency_blocks(os, f, b.molecule(), r.energy);
   os << "end_of_output\n";
 }
 

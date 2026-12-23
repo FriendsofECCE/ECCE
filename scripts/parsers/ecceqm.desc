@@ -5,11 +5,15 @@
 # Skip=0 feeds the Begin line itself, which is how the script tells the
 # pieces apart.  Block pieces end on their own "end <name>" line.  Format:
 # docs/qm/README.md.
+# Release (#602): Opt+Freq writes the optimised structure's results before the
+# frequencies and prints "progress freq" when they start; the monitor delivers
+# those results at that line instead of after the (long) frequency run.
 
 [TE]
 Script=ecceqm.parse
 Begin=^energy_total\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -64,6 +68,7 @@ End=^end gradient
 Script=ecceqm.parse
 Begin=^begin scan_table\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end scan_table
 [END]
@@ -82,6 +87,7 @@ End=^end scan_geometry
 Script=ecceqm.parse
 Begin=^begin irc_table\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end irc_table
 [END]
@@ -112,6 +118,7 @@ End=^end point_mo_coefficients
 Script=ecceqm.parse
 Begin=^energy_nuclear\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -120,6 +127,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^energy_one_electron\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -128,6 +136,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^energy_coulomb\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -136,6 +145,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^energy_exchange_hf\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -144,6 +154,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^energy_xc\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -153,6 +164,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^energy_dispersion\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -163,6 +175,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^solvation_energy\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -171,6 +184,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^solvent_model\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -179,6 +193,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^s_squared\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -187,6 +202,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^wall_seconds\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -195,6 +211,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^dipole_debye\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -203,6 +220,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^dipole_origin\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -211,6 +229,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^begin atoms\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end atoms
 [END]
@@ -221,6 +240,7 @@ End=^end atoms
 Script=ecceqm.parse
 Begin=^begin charges loewdin\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end charges
 [END]
@@ -229,6 +249,7 @@ End=^end charges
 Script=ecceqm.parse
 Begin=^begin charges chelpg\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end charges
 [END]
@@ -237,6 +258,7 @@ End=^end charges
 Script=ecceqm.parse
 Begin=^begin charges mk\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end charges
 [END]
@@ -245,6 +267,7 @@ End=^end charges
 Script=ecceqm.parse
 Begin=^begin orbitals (restricted|alpha)
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end orbitals
 [END]
@@ -253,6 +276,7 @@ End=^end orbitals
 Script=ecceqm.parse
 Begin=^begin orbitals beta
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end orbitals
 [END]
@@ -261,6 +285,7 @@ End=^end orbitals
 Script=ecceqm.parse
 Begin=^begin mo_coefficients (restricted|alpha)
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end mo_coefficients
 [END]
@@ -269,6 +294,7 @@ End=^end mo_coefficients
 Script=ecceqm.parse
 Begin=^begin mo_coefficients beta
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end mo_coefficients
 [END]
@@ -280,6 +306,7 @@ End=^end mo_coefficients
 Script=ecceqm.parse
 Begin=^begin localised_orbitals (restricted|alpha)
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end localised_orbitals
 [END]
@@ -288,6 +315,7 @@ End=^end localised_orbitals
 Script=ecceqm.parse
 Begin=^begin localised_orbitals beta
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end localised_orbitals
 [END]
@@ -296,6 +324,7 @@ End=^end localised_orbitals
 Script=ecceqm.parse
 Begin=^virtual_orbitals(_note)?\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -304,6 +333,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^localisation_skipped\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -312,6 +342,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^begin localised_mo_coefficients (restricted|alpha)
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end localised_mo_coefficients
 [END]
@@ -320,6 +351,7 @@ End=^end localised_mo_coefficients
 Script=ecceqm.parse
 Begin=^begin localised_mo_coefficients beta
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end localised_mo_coefficients
 [END]
@@ -330,6 +362,7 @@ End=^end localised_mo_coefficients
 Script=ecceqm.parse
 Begin=^begin vibrations\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end vibrations
 [END]
@@ -340,6 +373,7 @@ End=^end vibrations
 Script=ecceqm.parse
 Begin=^begin raman\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end raman
 [END]
@@ -349,6 +383,7 @@ End=^end raman
 Script=ecceqm.parse
 Begin=^begin polarizability\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end polarizability
 [END]
@@ -357,6 +392,7 @@ End=^end polarizability
 Script=ecceqm.parse
 Begin=^begin normal_modes\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end normal_modes
 [END]
@@ -365,6 +401,7 @@ End=^end normal_modes
 Script=ecceqm.parse
 Begin=^zero_point_energy\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -373,6 +410,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^thermo_temperature\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -381,6 +419,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^thermo_pressure_atm\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -389,6 +428,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^symmetry_number\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -397,6 +437,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^thermal_energy\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -405,6 +446,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^enthalpy\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -413,6 +455,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^entropy_ts\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -421,6 +464,7 @@ Lines=1
 Script=ecceqm.parse
 Begin=^gibbs_energy\s
 Frequency=last
+Release=^progress freq\b
 Skip=0
 Lines=1
 [END]
@@ -491,6 +535,7 @@ Progress=ts warning=yes
 Script=counterpoise.parse
 Begin=^begin counterpoise\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end counterpoise
 [END]
@@ -499,6 +544,7 @@ End=^end counterpoise
 Script=ecceqm.parse
 Begin=^begin bond_orders\b
 Frequency=last
+Release=^progress freq\b
 Skip=0
 End=^end bond_orders
 [END]
