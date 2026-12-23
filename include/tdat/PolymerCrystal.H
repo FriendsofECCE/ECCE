@@ -23,6 +23,7 @@ namespace polymer
     double crossMin = 0, crossMax = 0;    // their lengths, Angstrom
     double density = 0;             // g/cm3 (crystal only)
     double hbond = 0;               // shortest H...N/O contact, 0 if none
+    std::vector<std::string> hbonds;      // each kind in one line (crystal)
     std::string ends;               // atoms given an H, "C, C" (oligomer)
     std::vector<std::string> warnings;
     std::string text() const;       // for the panel and the script

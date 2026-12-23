@@ -3071,6 +3071,13 @@ set_tests_properties(polymer_crystal PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=polymer;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/polymer-home"
   ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
 
+# The same from backbone torsions: closing the chain, and packing it.
+add_executable(polymer_chain_test tests/polymer/polymer_chain_test.C)
+target_link_libraries(polymer_chain_test PRIVATE eccetdat ecceutil)
+add_test(NAME polymer_chain COMMAND polymer_chain_test)
+set_tests_properties(polymer_chain PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=polymer;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/polymer-home")
+
 # Rotamers of small end groups (#643), wx-free.
 add_executable(rotamers_test tests/rotamers/rotamers_test.C)
 target_link_libraries(rotamers_test PRIVATE eccetdat ecceutil)
