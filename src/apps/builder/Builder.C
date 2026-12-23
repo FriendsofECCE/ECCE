@@ -253,6 +253,7 @@ using std::vector;
 #include "NModePanel.H"
 #include "Cube.H"
 #include "MoPanel.H"
+#include "MolSurfaceView.H"
 #include "MoDiagramPanel.H"
 #include "tdat/PropVector.H"
 #include "PropertyPanelFactory.H"
@@ -6011,6 +6012,10 @@ bool Builder::calcHasStructure()
 
 bool Builder::panelRedundant(const string& name)
 {
+  //  The MOs panel lists every surface when there is one.
+  if (name == "Surfaces")
+    return p_calculation && PropertyPanel::panelExists(
+        p_calculation->getURL().toString(), "MOs", this);
   if (name != "Geometry Step Plots" || !p_calculation) return false;
   const vector<string> props = p_calculation->propertyNames();
   return std::find(props.begin(), props.end(), "GEOMTRACE") != props.end();
@@ -7407,6 +7412,14 @@ void Builder::updatePropertyMenus()
   // Diffraction is a property of the structure rather than a parsed key.
   if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Diffraction", this)) {
     createPropertyPanel("Diffraction");
+    needUpate = true;
+  }
+
+  // Two of the surfaces need only the structure (#969).
+  MolSurfaceView::dropOrphan(this);
+  if (calcHasStructure() && !panelRedundant("Surfaces") &&
+      !PropertyPanel::panelExists(urlstr, "Surfaces", this)) {
+    createPropertyPanel("Surfaces");
     needUpate = true;
   }
 
@@ -9424,7 +9437,7 @@ void Builder::rebuildSurfacesMenu(MoPanel *mo)
       mosPos = (int)i;
   if (mo->surfaceEntries().empty() || mosPos == wxNOT_FOUND) return;
   p_propertyMenu->Insert(mosPos + 1, ID_SURFACE_MENU_BASE, "Surfaces",
-                         "Density, spin density, ESP, ELF, LOL and NCI surfaces");
+                         "Molecular surface, density, spin density, ESP, ELF, LOL and NCI surfaces");
 }
 
 

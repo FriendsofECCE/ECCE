@@ -71,6 +71,7 @@
 #include "wxviz/WxVizToolFW.H"
 
 #include "Builder.H"
+#include "MolSurfaceView.H"
 #include "MoPanel.H"
 #include "DensityMapPanel.H"
 #include "GridDlg.H"
@@ -107,7 +108,9 @@ const FieldLabel surfaceFields[] = {
    {ESP_FIELD_TYPE, "ESP on Density", "Electrostatic potential on a density surface: red negative (electron-rich), blue positive."},
    {ELF_FIELD_TYPE, "ELF", "Electron localisation function, 0 to 1; values near 1 mark localised pairs: bonds, lone pairs, core shells."},
    {LOL_FIELD_TYPE, "LOL", "Localised orbital locator, 0 to 1; as ELF, with sharper separation between basins."},
-   {NCI_FIELD_TYPE, "NCI", "Reduced density gradient at low density, coloured by sign(λ2)ρ: blue hydrogen bonds and other attraction, green weak contacts with little density overlap, red steric repulsion."}
+   {NCI_FIELD_TYPE, "NCI", "Reduced density gradient at low density, coloured by sign(λ2)ρ: blue hydrogen bonds and other attraction, green weak contacts with little density overlap, red steric repulsion."},
+   {"Molecular surface", "Molecular surface", "The molecule as a ball of the probe radius touches it (solvent-excluded, Connolly). From the atoms alone."},
+   {"Solvent-accessible surface", "Solvent-accessible surface", "Where the centre of a ball of the probe radius can go: a probe radius outside the molecular surface. From the atoms alone."}
 };
 const FieldLabel chargeField = {ESP_CHARGES_FIELD_TYPE,
    "ESP on Density (atomic charges)", ""};
@@ -140,7 +143,8 @@ std::vector<MoPanel::SurfaceEntry> MoPanel::surfaceEntries() const
    }
    std::vector<SurfaceEntry> entries;
    for (const auto& field : surfaceFields) {
-      if (density && (string(field.key) != "Spin Density" || spin))
+      if (MolSurfaceView::isKind(field.key) ||
+          (density && (string(field.key) != "Spin Density" || spin)))
          entries.push_back({field.label, field.description});
    }
    return entries;
@@ -170,7 +174,7 @@ void MoPanel::updateFieldNote()
       const auto surfaces = surfaceEntries();
       const bool haveSpin = std::any_of(surfaces.begin(), surfaces.end(),
          [](const SurfaceEntry& entry) { return fieldKey(entry.label) == "Spin Density"; });
-      if (!surfaces.empty() && !haveSpin)
+      if (surfaces.size() > 2 && !haveSpin)
          tip = _("Spin density is offered for open-shell calculations (UHF, ROHF, UKS).");
    }
    choice->SetToolTip(tip);
@@ -1960,6 +1964,7 @@ void MoPanel::requestedGrid(int dim[3], double box[6])
 
 void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
 {
+   if (MolSurfaceView::isKind(selectedFieldKey())) return;   // draws itself
    //  The newest request wins, also over an orbital still being computed.
    if (!p_fromClick) {
       cancelDraw();
@@ -3456,8 +3461,9 @@ void MoPanel::reflow()
    //  What the panel needs with the table at four rows (the grid's own
    //  minimum is more); the pane would otherwise give the table none.
    const int tableFloor = 100;
-   const int need = GetSizer()->CalcMin().y - p_mogrid->GetMinSize().y +
-                    tableFloor;
+   const int all = GetSizer()->CalcMin().y;
+   const int need = p_molSurface && p_molSurface->IsShown() ? all :
+                    all - p_mogrid->GetMinSize().y + tableFloor;
    //  Shown-ness is read when the call runs: the first fill happens while
    //  the pane is still being put on screen.  Queued on the panel, not the
    //  Builder, so a panel destroyed first (a closed tab) drops the call.
@@ -3979,11 +3985,55 @@ string MoPanel::surfaceState() const
           gridNumbers(getFW().getSceneGraph().getCurrentGrid());
 }
 
+static void hideShown(wxSizer *sizer, const std::vector<wxWindow*>& keep,
+                      std::vector<wxWindow*>& hidden)
+{
+   for (wxSizerItem *item : sizer->GetChildren()) {
+      if (item->GetSizer()) hideShown(item->GetSizer(), keep, hidden);
+      wxWindow *w = item->GetWindow();
+      if (w && w->IsShown() && std::find(keep.begin(), keep.end(), w) == keep.end()) {
+         w->Hide();
+         hidden.push_back(w);
+      }
+   }
+}
+
+void MoPanel::showGeometricSurface(bool on)
+{
+   if (on) {
+      if (!p_molSurface) {
+         p_molSurface = new MolSurfaceView(this);
+         GetSizer()->Add(p_molSurface, 0, wxEXPAND);
+      }
+      hideShown(GetSizer(), {FindWindow(ID_CHOICE_MO_TYPE), p_fieldNote, p_molSurface},
+                p_hiddenForMolSurface);
+      p_molSurface->Show();
+      if (IsShownOnScreen()) p_molSurface->show(selectedFieldKey());
+   } else if (p_molSurface && p_molSurface->IsShown()) {
+      p_molSurface->hide();
+      p_molSurface->Hide();
+      for (wxWindow *w : p_hiddenForMolSurface) w->Show();
+      p_hiddenForMolSurface.clear();
+   }
+   reflow();
+}
+
+void MoPanel::openedByUser()
+{
+   if (p_molSurface && p_molSurface->IsShown()) p_molSurface->show(selectedFieldKey());
+}
+
+void MoPanel::closedByUser()
+{
+   if (p_molSurface) p_molSurface->hide();
+}
+
 /** The field-type combo decides whether a range is meaningful. */
 void MoPanel::onFieldTypeChanged(wxCommandEvent& event)
 {
    event.Skip();
 
+   showGeometricSurface(false);
    const bool esp = espFieldSelected();
    bool nciSel = false;
    const bool fieldView = fieldViewSelected(&nciSel);
@@ -4014,6 +4064,7 @@ void MoPanel::onFieldTypeChanged(wxCommandEvent& event)
           p_localised != (chosen == "Localised MO"))
          setLocalised(chosen == "Localised MO");
       if (wanted && !p_surfaceMode) requestDraw();
+      if (MolSurfaceView::isKind(chosen)) showGeometricSurface(true);
    }
 
 

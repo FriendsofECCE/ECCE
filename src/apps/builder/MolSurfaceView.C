@@ -1,0 +1,350 @@
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <set>
+#include <thread>
+
+#include "dsm/IPropCalculation.H"
+#include "tdat/PropVector.H"
+#include "tdat/TAtm.H"
+#include "tdat/TPerTab.H"
+#include "util/Color.H"
+#include "inv/nodes/SoCoordinate3.H"
+#include "inv/nodes/SoIndexedFaceSet.H"
+#include "inv/nodes/SoMaterial.H"
+#include "inv/nodes/SoMaterialBinding.H"
+#include "inv/nodes/SoNormal.H"
+#include "inv/nodes/SoNormalBinding.H"
+#include "inv/nodes/SoPickStyle.H"
+#include "inv/nodes/SoSeparator.H"
+#include "inv/nodes/SoShapeHints.H"
+#include "inv/nodes/SoSwitch.H"
+#ifdef OIV_COIN
+#include <Inventor/nodes/SoTransparencyType.h>
+#endif
+#include "viz/AddDipoleMomentCmd.H"
+#include "viz/SGContainer.H"
+#include "viz/SGFragment.H"
+#include "wxviz/SGViewer.H"
+
+#include <wx/checkbox.h>
+#include <wx/choice.h>
+#include <wx/clrpicker.h>
+#include <wx/sizer.h>
+#include <wx/spinctrl.h>
+#include <wx/stattext.h>
+#include <wx/utils.h>
+
+#include "Builder.H"
+#include "MolSurfaceView.H"
+
+using std::string;
+using std::vector;
+
+namespace {
+const char *SWITCH = "MolecularSurface";
+std::set<MolSurfaceView*> views;
+}
+
+const char *MolSurfaceView::MOLECULAR = "Molecular surface";
+const char *MolSurfaceView::ACCESSIBLE = "Solvent-accessible surface";
+
+struct MolSurfaceView::Job {
+  vector<double> xyz, radius;
+  vector<int> atom;               // sphere -> atom of the fragment
+  double probe = 1.4, spacing = 0.2;
+  MolSurface::Kind kind = MolSurface::EXCLUDED;
+  MolSurface::Mesh mesh;
+  bool failed = false;
+  std::atomic<bool> done{false};
+};
+
+double surfaceRadius(int z)
+{
+  TPerTab tpt;
+  const double r = z > 0 ? tpt.vwr(z) : 0.0;   // vwr() is 0.0 for some elements
+  if (r > 0.0) return r;
+  const double cr = z > 0 ? tpt.covalentRadius(z) : 0.0;
+  return cr > 0.0 ? cr + 0.8 : 1.8;
+}
+
+SoSeparator *surfaceMeshNode(const MolSurface::Mesh& m, const vector<SbColor>& colours,
+                             float transparency)
+{
+  const int nv = (int)m.vertices();
+  SoSeparator *sep = new SoSeparator;
+  SoPickStyle *pick = new SoPickStyle;
+  pick->style = SoPickStyle::UNPICKABLE;   // atoms stay selectable through it
+  sep->addChild(pick);
+  SoShapeHints *hints = new SoShapeHints;
+  hints->vertexOrdering = SoShapeHints::COUNTERCLOCKWISE;
+  hints->shapeType = SoShapeHints::SOLID;
+  sep->addChild(hints);
+#ifdef OIV_COIN   // the vendored Inventor has no per-node transparency type
+  SoTransparencyType *tt = new SoTransparencyType;
+  tt->value = SoTransparencyType::BLEND;   // screen-door stipples and leaks into the overlay text
+  sep->addChild(tt);
+#endif
+  SoMaterial *mat = new SoMaterial;
+  mat->transparency = transparency;
+  mat->specularColor.setValue(0.2f, 0.2f, 0.2f);
+  mat->shininess = 0.3f;
+  mat->diffuseColor.setValues(0, nv, colours.data());
+  sep->addChild(mat);
+  SoMaterialBinding *mb = new SoMaterialBinding;
+  mb->value = SoMaterialBinding::PER_VERTEX_INDEXED;
+  sep->addChild(mb);
+  SoNormalBinding *nb = new SoNormalBinding;
+  nb->value = SoNormalBinding::PER_VERTEX_INDEXED;
+  sep->addChild(nb);
+  SoCoordinate3 *co = new SoCoordinate3;
+  co->point.setValues(0, nv, (const SbVec3f*)m.xyz.data());
+  sep->addChild(co);
+  SoNormal *no = new SoNormal;
+  no->vector.setValues(0, nv, (const SbVec3f*)m.normal.data());
+  sep->addChild(no);
+  SoIndexedFaceSet *fs = new SoIndexedFaceSet;
+  vector<int32_t> idx;
+  idx.reserve(4 * m.triangles());
+  for (size_t t = 0; t < m.triangles(); t++) {
+    for (int k = 0; k < 3; k++) idx.push_back(m.tri[3 * t + k]);
+    idx.push_back(-1);
+  }
+  fs->coordIndex.setValues(0, (int)idx.size(), idx.data());
+  sep->addChild(fs);
+  return sep;
+}
+
+bool MolSurfaceView::isKind(const string& name)
+{
+  return name == MOLECULAR || name == ACCESSIBLE;
+}
+
+MolSurfaceView::MolSurfaceView(PropertyPanel *host)
+  : wxPanel(host), p_host(host), p_timer(this)
+{
+  p_show = new wxCheckBox(this, wxID_ANY, _("Show surface"));
+  p_colour = new wxChoice(this, wxID_ANY);
+  p_colour->Append(_("One colour"));
+  p_colour->Append(_("By element"));
+  if (IPropCalculation *calc = host->getCalculation())
+    p_chargeKeys = AddDipoleMomentCmd::bondChargeKeys(calc);
+  for (const string& key : p_chargeKeys)
+    p_colour->Append(wxString::Format(_("By charge (%s)"),
+        wxString::FromUTF8(AddDipoleMomentCmd::bondChargeName(key).c_str())));
+  p_colour->SetSelection(0);
+  p_colour->SetToolTip(_("By charge: red negative, blue positive, white zero; "
+      "the largest charge in the molecule has the full colour"));
+  p_picker = new wxColourPickerCtrl(this, wxID_ANY, wxColour(120, 170, 220));
+  p_probe = new wxSpinCtrlDouble(this, wxID_ANY, wxEmptyString, wxDefaultPosition,
+      wxDefaultSize, wxSP_ARROW_KEYS, 0.0, 5.0, 1.4, 0.1);
+  p_probe->SetDigits(2);
+  p_probe->SetToolTip(wxString::FromUTF8("Radius of the ball rolled over the atoms; 1.4 Å stands for water"));
+  p_clear = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition,
+      wxDefaultSize, wxSP_ARROW_KEYS, 0, 95, 40);
+  p_text = new wxStaticText(this, wxID_ANY, wxEmptyString);
+
+  wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
+  wxFlexGridSizer *grid = new wxFlexGridSizer(2, 5, 5);
+  const int mid = wxALIGN_CENTER_VERTICAL;
+  grid->Add(p_colour, 0, mid);
+  grid->Add(p_picker, 0, mid);
+  grid->Add(new wxStaticText(this, wxID_ANY, wxString::FromUTF8("Probe radius (Å)")), 0, mid);
+  grid->Add(p_probe, 0, mid);
+  grid->Add(new wxStaticText(this, wxID_ANY, _("See-through (%)")), 0, mid);
+  grid->Add(p_clear, 0, mid);
+  top->Add(p_show, 0, wxALL, 5);
+  top->Add(grid, 0, wxLEFT|wxRIGHT, 5);
+  top->Add(p_text, 0, wxEXPAND|wxALL, 5);
+  SetSizer(top);
+
+  p_show->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
+    if (p_show->GetValue()) show(p_kind); else hide();
+  });
+  p_colour->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { draw(); });
+  p_picker->Bind(wxEVT_COLOURPICKER_CHANGED, [this](wxColourPickerEvent&) { draw(); });
+  p_clear->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent&) { draw(); });
+  //  A new probe radius is part of atomState(), which the timer compares.
+  Bind(wxEVT_TIMER, &MolSurfaceView::onTimer, this, p_timer.GetId());
+  views.insert(this);
+}
+
+MolSurfaceView::~MolSurfaceView()
+{
+  p_timer.Stop();
+  views.erase(this);
+}
+
+//  A panel can outlive its calculation's turn in the Builder: then this is null.
+SGContainer *MolSurfaceView::scene() const
+{
+  Builder *b = p_host->builder();
+  return b && b->shows(p_host->getCalculation()) ? b->getSG() : 0;
+}
+
+void MolSurfaceView::dropOrphan(Builder *builder)
+{
+  for (MolSurfaceView *v : views)
+    if (v->p_show->GetValue() && v->p_host->builder() == builder && v->scene()) return;
+  if (SGContainer *sg = builder->getSG())
+    sg->getPropertySwitch(SWITCH)->removeAllChildren();
+}
+
+void MolSurfaceView::show(const string& kind)
+{
+  p_kind = isKind(kind) ? kind : MOLECULAR;
+  p_show->SetValue(true);
+  start();
+  p_timer.Start(200);
+}
+
+void MolSurfaceView::hide()
+{
+  p_timer.Stop();
+  p_show->SetValue(false);
+  p_job.reset();
+  p_mesh.reset();
+  p_state.clear();
+  report("");
+  draw();
+}
+
+//  Compared on a timer: the geometry steps, a vibration and an edit all move
+//  the atoms, and none of them tells the panels.
+string MolSurfaceView::atomState() const
+{
+  string s = p_kind + "|" + std::to_string(p_probe->GetValue()) + "|";
+  SGContainer *sg = scene();
+  SGFragment *frag = sg ? sg->getFragment() : 0;
+  for (int a = 0; frag && a < frag->numAtoms(); a++) {
+    TAtm *t = frag->atomRef(a);
+    const int z = t->atomicNumber();
+    s.append((const char*)&z, sizeof z);
+    s.append((const char*)t->coordinates(), 3 * sizeof(double));
+  }
+  return s;
+}
+
+void MolSurfaceView::start()
+{
+  p_state = atomState();
+  SGContainer *sg = scene();
+  SGFragment *frag = sg ? sg->getFragment() : 0;
+  auto job = std::make_shared<Job>();
+  for (int a = 0; frag && a < frag->numAtoms(); a++) {
+    TAtm *t = frag->atomRef(a);
+    if (t->atomicNumber() <= 0) continue;     // dummy atoms and point charges
+    const double *x = t->coordinates();
+    job->xyz.insert(job->xyz.end(), x, x + 3);
+    job->radius.push_back(surfaceRadius(t->atomicNumber()));
+    job->atom.push_back(a);
+  }
+  if (job->atom.empty()) {
+    p_job.reset();
+    p_mesh.reset();
+    draw();
+    report(_("There are no atoms to draw a surface around."));
+    return;
+  }
+  job->probe = p_probe->GetValue();
+  job->kind = p_kind == ACCESSIBLE ? MolSurface::ACCESSIBLE : MolSurface::EXCLUDED;
+  job->spacing = MolSurface::fittingSpacing(job->xyz, job->radius, job->probe);
+  p_job = job;
+  if (!p_mesh) report(_("Calculating the surface..."));
+  //  Detached: closing the panel must not wait for a large molecule.
+  std::thread([job]() {
+    try {
+      job->mesh = MolSurface::measured(job->xyz, job->radius, job->kind, job->probe, job->spacing);
+    } catch (const std::exception&) { job->failed = true; }
+    job->done = true;
+  }).detach();
+}
+
+void MolSurfaceView::onTimer(wxTimerEvent&)
+{
+  if (!scene()) { hide(); return; }
+  if (p_job) {
+    if (!p_job->done) return;
+    p_mesh = p_job;
+    p_job.reset();
+    draw();
+    const MolSurface::Mesh& m = p_mesh->mesh;
+    if (p_mesh->failed) report(_("The surface could not be calculated: not enough memory."));
+    else report(wxString::Format(wxString::FromUTF8(
+        "Area %.1f Å², volume %.1f Å³\n%d atoms, probe %.2f Å, grid %.2f Å"),
+        m.area, m.volume, (int)p_mesh->atom.size(), p_mesh->probe, p_mesh->spacing));
+  }
+  if (atomState() != p_state) start();
+}
+
+void MolSurfaceView::report(const wxString& text)
+{
+  p_text->SetLabel(text);
+  if (p_host->GetSizer()) p_host->Layout();
+}
+
+void MolSurfaceView::draw()
+{
+  p_picker->Enable(p_colour->GetSelection() == 0);
+  SGContainer *sg = scene();
+  if (!sg) return;
+  SoSwitch *sw = sg->getPropertySwitch(SWITCH);
+  sw->removeAllChildren();
+  SGFragment *frag = sg->getFragment();
+  if (p_mesh && frag && p_mesh->mesh.vertices() > 0) {
+    const wxColour one = p_picker->GetColour();
+    const int by = p_colour->GetSelection();
+    PropVector *charges = by >= 2 && p_host->getCalculation() ? dynamic_cast<PropVector*>(
+        p_host->getCalculation()->getProperty(p_chargeKeys[by - 2])) : 0;
+    double most = 1e-6;
+    if (charges) for (double q : charges->values()) most = std::max(most, std::fabs(q));
+    TPerTab tpt;
+    vector<SbColor> ofAtom;
+    for (int a : p_mesh->atom) {
+      SbColor c(one.Red() / 255.0f, one.Green() / 255.0f, one.Blue() / 255.0f);
+      if (by == 1 && a < frag->numAtoms()) {
+        const int z = frag->atomRef(a)->atomicNumber();
+        const Color& k = tpt.color(z);
+        if (z == 6) c.setValue(0.65f, 0.65f, 0.65f);     // neutral, not black
+        else c.setValue(k.red(), k.green(), k.blue());
+      } else if (by >= 2) {                              // red negative, blue positive
+        const double q = charges && a < (int)charges->values().size() ?
+            charges->values()[a] / most : 0.0;
+        const float pale = (float)(1.0 - std::fabs(q));
+        if (q < 0) c.setValue(1.0f, pale, pale); else c.setValue(pale, pale, 1.0f);
+      }
+      ofAtom.push_back(c);
+    }
+    vector<SbColor> colours;
+    for (int a : p_mesh->mesh.atom) colours.push_back(ofAtom[a]);
+    sw->addChild(surfaceMeshNode(p_mesh->mesh, colours, p_clear->GetValue() / 100.0f));
+  }
+  sw->whichChild = SO_SWITCH_ALL;
+  p_host->builder()->getViewer().refreshRenderArea();
+}
+
+IMPLEMENT_DYNAMIC_CLASS(SurfacesPanel, VizPropertyPanel)
+
+bool SurfacesPanel::Create(IPropCalculation *calculation, wxWindow *parent, wxWindowID id,
+        const wxPoint& pos, const wxSize& size, long style, const wxString& name)
+{
+  if (!VizPropertyPanel::Create(calculation, parent, id, pos, size, style, name)) return false;
+  wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
+  p_kind = new wxChoice(this, wxID_ANY);
+  p_kind->Append(MolSurfaceView::MOLECULAR);
+  p_kind->Append(MolSurfaceView::ACCESSIBLE);
+  p_kind->SetSelection(0);
+  p_view = new MolSurfaceView(this);
+  top->Add(p_kind, 0, wxALL, 5);
+  top->Add(p_view, 1, wxEXPAND);
+  SetSizer(top);
+  p_kind->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { select(""); });
+  return true;
+}
+
+void SurfacesPanel::select(const string& kind)
+{
+  if (!kind.empty()) p_kind->SetStringSelection(kind);
+  p_view->show(p_kind->GetStringSelection().ToStdString());
+}
