@@ -188,6 +188,16 @@ script, `grompp.out` and the log.
 Writing a failing test first is easiest by copying a stage in
 `STAGES`: a stage is only a model and the structure it starts from.
 
+## Box of molecules (#543)
+
+In Prepare, choose the source "Box of molecules" for a gas, a liquid or a
+solution. Choose one or two kinds: argon, helium, another Lennard-Jones atom,
+water, NaCl or KCl ion pairs, or a molecule from your own `.itp` and `.gro`
+files. Give the numbers, or a total and a mole fraction, and the density
+(g/cm³) or the box edge (nm). The panel shows the box that follows, or what is
+wrong. The molecules are placed at random, so run Optimize next, then
+Equilibrate. If they do not all fit, the output says how many did.
+
 ## MINFF mineral topologies (#241, step 1)
 
 `scripts/minff_topology.py` builds a GROMACS system for a mineral with the

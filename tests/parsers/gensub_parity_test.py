@@ -11,6 +11,7 @@ import base64
 import json
 import hashlib
 import os
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -115,6 +116,31 @@ DIVERGENCES = (
           b'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n  hgres=; if [ -s hostguest.res ]; then hgres=`tr "\\n" " " < hostguest.res`; fi\n  awk -v hg="$hgres" \'BEGIN {if (hg != "") {print "ECCE-CREST-HOSTGUEST"; n=split(hg, w, " "); for (i=1; i+2<=n; i+=3) print w[i], w[i+1], w[i+2]; print "ECCE-CREST-ENDHOSTGUEST"}}\n    NF==0 {next}\n'),
     ('B', b'        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n',
           b'        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n        if (hg != "") print "hostguest: " hg;\n'),
+    # #543: Prepare's source "Box of molecules"; @@OUT@@ is the output file's name.
+    ('B', b'BOX=dodecahedron DIST=1.0 CENTER= SIZE= CONC=0.15 RMIN=0.6 PNAME=NA NNAME=CL PQ=1\n',
+            b'BOX=dodecahedron DIST=1.0 CENTER= SIZE= CONC=0.15 RMIN=0.6 PNAME=NA NNAME=CL PQ=1\nEDGE= NOTE=\nrm -f box.top box.mols box?.gro\n'),
+    ('B', b'    CONC) CONC=$v;; RMIN) RMIN=$v;; PNAME) PNAME=$v;; NNAME) NNAME=$v;; PQ) PQ=$v;;\n',
+            b'    CONC) CONC=$v;; RMIN) RMIN=$v;; PNAME) PNAME=$v;; NNAME) NNAME=$v;; PQ) PQ=$v;;\n    EDGE) EDGE=$v;; NOTE) NOTE=$v;; TOP) printf \'%s\\n\' "$v" >> box.top;;\n    MOL) printf \'%s\\n\' "$v" >> box.mols;; GRO) printf \'%s\\n\' "${v#? }" >> "box${v%% *}.gro";;\n'),
+    ('B', b'  tip3p|spc|spce|opc3|tip3p-fb) WBOX=spc216.gro;;\n',
+            b'  tip3p|tips3p|spc|spce|opc3|tip3p-fb) WBOX=spc216.gro;;\n'),
+    ('B', b'  tip5p)          WBOX=tip5p.gro;;\n',
+            b'  tip5p|tip5pe)   WBOX=tip5p.gro;;\n'),
+    ('B', b'  if [ "$SOURCE" = minff ]; then prepStep 1 minff; else prepStep 1 pdb2gmx; fi\n',
+            b'  case "$SOURCE" in\n    minff) prepStep 1 minff;;\n    box) prepStep 1 insert-molecules;;\n    *) prepStep 1 pdb2gmx;;\n  esac\n'),
+    ('B', b'      done\n      ;;\n',
+            b'      done\n      ;;\n    box)\n      for f in *__SLASH__*; do\n        [ -f "$f" ] || continue\n        d=`echo "$f" | sed \'s#__SLASH__#/#g;s#\\.gmxff$##\'`\n        mkdir -p "`dirname "$d"`" && mv "$f" "$d"\n      done\n      if [ ! -s box.top ] || [ ! -s box.mols ]; then\n        echo "The recipe names no molecules for the box." >> @@OUT@@\n        exit 1\n      fi\n      echo "$NOTE" >> @@OUT@@\n      # Each kind is packed at random; what does not fit is tried again with\n      # atoms allowed closer together, which Optimize then moves apart.\n      rm -f step1.gro box.counts\n      while read -r i name want radius; do\n        left=$want\n        pass=0\n        for scale in 0.57 0.45 0.35; do\n          [ "$left" -gt 0 ] || break\n          into="-box $EDGE $EDGE $EDGE"\n          [ -s step1.gro ] && into="-f step1.gro"\n          # -scale does not reach -radius, the size of an atom gmx has no radius for\n          r=`echo "$radius $scale" | awk \'$1 > 0 {printf "%.4f", $1 * $2 / 0.57}\'`\n          [ -n "$r" ] && into="$into -radius $r"\n          # the same seed would try the same places again\n          pass=`expr $pass + 1`\n          rm -f box.next.gro\n          prepRun "$gmx" insert-molecules $into -ci "box$i.gro" -nmol "$left" -try 200 \\\n              -scale $scale -seed "$i$pass" -o box.next.gro || exit 1\n          got=`sed -n \'s/^Added \\([0-9]*\\) molecules.*/\\1/p\' prep.step | tail -1`\n          [ "${got:-0}" -gt 0 ] && mv box.next.gro step1.gro\n          left=`expr "$left" - "${got:-0}"`\n        done\n        put=`expr "$want" - "$left"`\n        if [ "$left" -gt 0 ]; then\n          echo "The box of $EDGE nm is too small for this density: only $put of $want $name molecules fit." >> @@OUT@@\n          # one ion or solute short is another system, not a thinner one\n          if [ "$put" = 0 ] || [ "$i" != "`wc -l < box.mols | tr -d \' \'`" ]; then\n            echo "Choose a lower density, a longer edge or fewer molecules." >> @@OUT@@\n            exit 1\n          fi\n          echo "WARNING: the density is lower than asked for. Equilibrate at constant pressure, or choose a lower density." >> @@OUT@@\n        fi\n        echo "$name $put" >> box.counts\n      done < box.mols\n      [ -s step1.gro ] || exit 1\n      { cat box.top; printf \'\\n[ system ]\\nBox of molecules\\n\\n[ molecules ]\\n\'; cat box.counts; } > topol.top\n      : > prep.pdb2gmx\n      ;;\n'),
+    ('B', b"  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`\n",
+            b'  PREBOX=`tail -n 1 step1.gro | awk \'{ print ($1 > 0 && $2 > 0 && $3 > 0) }\'`\n  # A box of molecules is complete as packed, with or without water.\n  KEEPBOX=0\n  if [ "$PREBOX" = 1 ]; then\n    case "$SOURCE" in\n      box) KEEPBOX=1;;\n      minff) ;;\n      *) [ "$PRESOLV" -gt 0 ] && KEEPBOX=1;;\n    esac\n  fi\n  KEEPNOTE="Solvent already present in the structure; its cell is kept."\n  [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."\n'),
+    ('B', b'  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ] && [ "$PREBOX" = 1 ]; then\n',
+            b'  if [ $KEEPBOX = 1 ]; then\n'),
+    ('B', b"    # the box in editconf's wording, which the summary below reads\n    tail -n 1 step2.gro | awk '\n",
+            b'    # the box in editconf\'s wording, which the summary below reads\n    tail -n 1 step2.gro | awk -v note="$KEEPNOTE" \'\n'),
+    ('B', b'        print "Solvent already present in the structure; its cell is kept."\n',
+            b'        print note\n'),
+    ('B', b'  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then\n',
+            b'  if [ "$SOURCE" = box ]; then\n    echo "The box is packed already; gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n  elif [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then\n'),
+    ('B', b'    echo "The structure\'s ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@\n',
+            b'    echo "The structure\'s ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@\n    cp step3.gro ion.gro\n  elif [ "$SOURCE" = box ] && [ -z "$GENION_CONC" ] &&\n     { [ "$NEUT" = 0 ] || [ "$PRESOLV" = 0 ] || [ "`echo "$QSYS" | awk \'{ print ($1 < 0.01 && $1 > -0.01) }\'`" = 1 ]; }; then\n    echo "No further ions are added (total charge $QSYS)." >> @@OUT@@\n'),
 )
 
 
@@ -135,7 +161,10 @@ def diverged(case, want, applied):
     files = {}
     for name, (data, mode) in want['files'].items():
         raw = base64.b64decode(data)
+        out = re.search(rb'^: > (.*)$', raw, re.M)
         for index, (stage, before, after) in enumerate(DIVERGENCES):
+            if out:                           # a Prepare job's output file, named by the case
+                before, after = (t.replace(b'@@OUT@@', out[1]) for t in (before, after))
             if stage == case['stage'] and before in raw:
                 raw = raw.replace(before, after)
                 applied.add(index)
