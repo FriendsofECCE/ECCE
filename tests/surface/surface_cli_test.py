@@ -81,6 +81,16 @@ with tempfile.TemporaryDirectory() as tmp:
     apart = sum(n * 4 * math.pi * (r["radii"][e] + 1.4) ** 2 for e, n in (("Ag", 1), ("N", 2), ("H", 6)))
     near("the last geometry is used", r["sas"]["area"], apart, 0.01)
 
+    def table(*args):
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts/ecce_qsar.py"), "table", "--json"] + list(args),
+                           env=dict(env, ECCE_SURFACE=PROGRAM), capture_output=True, text=True, check=True)
+        t = json.loads(p.stdout)
+        return dict(zip([c["name"] if isinstance(c, dict) else c for c in t["columns"]], t["rows"][0]))
+    row = table(calc, "--groups", "surface")
+    check("QSAR has the same area", row["SAS_area"] == r["sas"]["area"] and row["SAS_polar"] == r["sas"]["polar"]
+          and row["SES_volume"] == r["ses"]["volume"], str(row))
+    check("the default QSAR table has no new columns", "SAS_area" not in table(calc))
+
     rc, out, err = run("--json", "nothing-here.pdb", benzene)
     check("a file that is missing is named, the others are done",
           rc == 1 and "nothing-here.pdb" in err and len(json.loads(out)) == 1)

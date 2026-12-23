@@ -768,7 +768,8 @@ void QsarWindow::build()
     {"models", "Property models", "SlogP, SMR, TPSA, surface area"},
     {"charges", "Gasteiger charges", "Q_PC+, Q_PC-, extremes"},
     {"vsa", "Surface areas (VSA)", "surface area by charge, SlogP and SMR"},
-    {"qm", "From the calculations", "HOMO, LUMO, gap, dipole, charges"}};
+    {"qm", "From the calculations", "HOMO, LUMO, gap, dipole, charges"},
+    {"surface", "Molecular surface", "solvent-accessible area, its polar part, and volume of the last geometry"}};
   for (const auto& g : groupDefs) {
     wxCheckBox *c = new wxCheckBox(gb->GetStaticBox(), wxID_ANY, wxString(g.label));
     c->SetToolTip(g.tip);

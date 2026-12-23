@@ -3559,6 +3559,29 @@ made, 1 some not, 2 no folder or table, 64 usage error.
     ecce-batch-smiles --dry-run proj/series logk.csv
     ecce-batch-smiles --template proj/xtb-template proj/series logk.csv
 
+### ecce-surface
+
+    ecce-surface FILE|CALCULATION... [--radii ecce|bondi] [--probe A] [--points N]
+                 [--spacing A] [--select 1-12,15] [--keep-water] [--atoms]
+                 [--residues] [--sas-only] [--json]
+
+Solvent-accessible (SAS) and solvent-excluded (SES) area (A^2) and volume (A^3)
+of .pdb, .cif, .xyz, .mvm, .car and .gro files, or of a calculation folder's
+last geometry; needs no session and changes nothing. Gives the total, the
+polar part (N, O and the H bonded to them; S and P count as apolar) and the
+area per element; `--atoms` and `--residues` (SAS) list the parts. `--select`
+gives the SAS of some atoms in the structure, alone, and the difference (what
+is buried). `--radii ecce` (default) is the periodic-table tool's table, which
+a user can change; `bondi` is fixed: use it to compare with published areas.
+The set and the radii are in the output, with a warning for elements the set
+lacks. Water in a structure with residues is left out unless `--keep-water`.
+SAS: points on spheres (`--points`, 960), voids that hold a probe count.
+SES: a grid (`--spacing`, 0.2 A, coarser for large structures), voids are
+filled. SES areas of a protein are several % too small on the default grid
+(0.4 A); `--spacing 0.2` takes ten times as long. `--sas-only` skips the grid.
+Exit 1 if a path failed; the others are still reported. Library:
+`include/tdat/SurfaceArea.H`; tests `surfacearea`, `surface_cli`.
+
 ### ecce-qsar
 
     ecce-qsar table <folder|calc>... [--groups G,...] [--no-qm] [--csv FILE] [--json]
@@ -3570,7 +3593,9 @@ made, 1 some not, 2 no folder or table, 64 usage error.
     ecce-qsar groups
 
 Reads stored calculations and table files; talks to no ECCE session and
-changes no calculation. `table` makes one row per calculation of a folder made
+changes no calculation. The group `surface` (`SAS_area`, `SAS_polar`,
+`SES_volume`, from the last geometry through `ecce-surface`) is not in the
+default table; name it: `--groups counts,models,surface`. `table` makes one row per calculation of a folder made
 by Batch Add from SMILES: name, state, measured values, descriptors computed
 from the SMILES, and the calculation's own results (HOMO, LUMO, dipole,
 charges); calculations whose optimisation did not converge are flagged in the
@@ -4080,7 +4105,7 @@ script: `molsurface show molecular|accessible|density` (density: the MOs panel o
 (0 to 5, default 1.4), `molsurface colour one|element|charge [n]`, `molsurface wait`
 (returns when the surface is computed), `molsurface state`. `state` (and every command but
 `show`) prints `BUILDER: molsurface shown=<0|1> kind=<name> probe=<A> colour=<one|element|chargeN>
-area=<A^2> volume=<A^3> atoms=<N> busy=<0|1> drawn=<nodes in the scene> controls=<0|1>`. Drive it: `show`, `wait`, `state`.
+area=<A^2> volume=<A^3> polar=<A^2 on N, O and their H> atoms=<N> busy=<0|1> drawn=<nodes in the scene> controls=<0|1>`. Drive it: `show`, `wait`, `state`.
 
 ## Hessian of a frequency run (#486)
 A frequency run stores its Hessian as the result `HESSIAN`: the upper triangle
