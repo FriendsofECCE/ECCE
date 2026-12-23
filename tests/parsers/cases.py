@@ -3540,6 +3540,8 @@ KNOWN_COLLISIONS = {
 
 # Parse types that fire but whose script legitimately emits no property.
 KNOWN_SILENT_SCRIPTS = {
+    'qe.frametime': 'Only stashes the time of an MD frame; qe.geomtrace '
+                    'publishes it with the positions (#153).',
     'gaussian-16.routeflag': 'Only leaves a flag file for gaussian-16.excited '
                              'and gaussian-16.energy (Opt TD, #521).',
     'gaussian-16.null': 'A deliberate no-op; the entry exists only to consume '
@@ -3752,4 +3754,9 @@ UNCOVERED = {
 # GUI consequence (atoms collapsing to the origin) has to be handled some
 # other way.
 # ---------------------------------------------------------------------------
-KNOWN_LONG_TEVEC = {}
+KNOWN_LONG_TEVEC = {
+    'orca-nebts-path': 'The TS optimisation after an NEB-TS run prints no '
+                       'coordinates in its first and its final-energy step, '
+                       'so TEVEC (4 steps) outruns GEOMTRACE (2 frames). '
+                       'A program fault (#471), not yet fixed.',
+}
