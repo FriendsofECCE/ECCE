@@ -3855,6 +3855,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/nwchem_basis_forms_test.py)
   set_tests_properties(parsers_nwchem_basis_forms PROPERTIES TIMEOUT 60)
 
+  # #153: levels at the SCF's k-points and along a band path.
+  add_test(NAME parsers_qe_bands
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_bands_test.py)
+
   add_test(NAME parsers_qe_port
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_port_test.py)
@@ -6673,6 +6678,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME notconverged_gensub
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/notconverged_gensub_test.py)
+
+  # #153: a QE band structure runs pw.x again only after a good SCF.
+  add_test(NAME qe_bands_gensub
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/qe_bands_gensub_test.py)
 
   # #1449: a node count of 0 is named, not a division by zero.
   add_test(NAME gensub_zero_nodes

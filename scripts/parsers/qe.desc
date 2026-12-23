@@ -131,9 +131,36 @@ End=Total force =
 [CPUSEC][ETIME]
 Script=qe.time
 Begin=^\s*PWSCF\s*:
-Frequency=last
+Frequency=all
 Skip=0
 Lines=1
+[END]
+
+# k-points of the SCF; the End lines after "Dense grid" are for other versions.
+[KPOINTS]
+Script=qe.bands
+Begin=^\s+crystal axes: \(cart
+Frequency=first
+Skip=0
+End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+[END]
+
+# "^!" only if no Fermi or highest level is printed; qe.bands then gives the energy.
+[KEIGEN][EFERMI]
+Script=qe.bands
+Begin=^\s+End of self-consistent calculation
+Frequency=last
+Skip=0
+End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+[END]
+
+# The second run of a band structure; the job script writes the first line (#153).
+[BANDPATH][BANDS][BANDFILL][BANDGAP]
+Script=qe.bands
+Begin=^ECCE band structure:
+Frequency=last
+Skip=0
+End=^\s+Writing output data file
 [END]
 
 # Geometry-optimisation trace, from pw.x 'relax' / 'vc-relax'.  Without
@@ -324,4 +351,9 @@ Remember=nstep
 [PROGRESS]
 Begin=^\s+Entering Dynamics:\s+iteration\s+=\s+(\d+)
 Progress=md point=$1/{nstep}
+[END]
+
+[PROGRESS]
+Begin=^\s+Computing kpt #:\s*(\d+)\s+of\s+(\d+)
+Progress=path point=$1/$2
 [END]

@@ -35,6 +35,6 @@ else:
     value = m[1] if m else None
 if value is not None:
     # A new run: drop frames stashed by an earlier parse of this directory.
-    for name in ("GEOMTRACE", "LATTICEVEC"):
+    for name in ("GEOMTRACE", "LATTICEVEC", "TIME"):
         remove(key + "/qeStash." + name)
     scalar("VERSION", value, None)

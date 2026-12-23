@@ -7,6 +7,7 @@ config/QuantumESPRESSO.xml
 manifest.json
 parsers/QuantumESPRESSO.expt
 parsers/ai.qe
+parsers/qe.bands
 parsers/qe.deltae
 parsers/qe.desc
 parsers/qe.disp

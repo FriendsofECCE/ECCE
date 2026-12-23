@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""The usual path through the Brillouin zone of a cell, for ai.eccepw."""
+"""The usual path through the Brillouin zone of a cell, for ai.eccepw and ai.qe."""
 import itertools
+import re
+
+FLOAT = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 
 G = ('G', (0, 0, 0))
 # Corners in the reciprocal vectors of the conventional cell.  None: a jump.
@@ -82,3 +85,23 @@ def path(cell):
         cart = solve(conv, k)          # conv_i . cart = k_i
         out.append((label, [dot(row, cart) for row in cell]))
     return name, out
+
+
+def route(cell, typed):
+    """(lattice or None, [(label, k)]) of the path in the settings; empty text: the lattice's own."""
+    if not typed.strip():
+        found = path(cell)
+        if not found:
+            raise ValueError('no path is known for this lattice: type one under Band Structure in Runtype Details, '
+                             'for example  G 0 0 0; X 0.5 0 0')
+        return found
+    out = []
+    for part in filter(str.strip, typed.split(';')):
+        words = part.split()
+        if len(words) != 4 or not all(re.fullmatch(FLOAT, w) for w in words[1:]):
+            raise ValueError("the band path has '%s'; a label and three numbers are needed, as in  X 0.5 0 0.5" %
+                             part.strip())
+        out.append((words[0], [float(w) for w in words[1:]]))
+    if len(out) < 2:
+        raise ValueError('the band path needs at least two points, with ; between them')
+    return None, out
