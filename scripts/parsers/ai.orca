@@ -34,6 +34,7 @@ import sys
 
 from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
 from cpfrag import cpPlan, cpWriteDecks
+import rigidscan
 from pertab import number_to_symbol
 from xtb_parse import options
 
@@ -42,6 +43,7 @@ class Orca(Generator):
     def __init__(self):
         super().__init__('orca')
         self.constraints, self.scans = [], []
+        self.rigid, self.rigid_values, self.point = None, [], 0
         self.title = b''
         self.basis = b''
         self.explicit, self.basis_name = True, b''
@@ -65,6 +67,8 @@ class Orca(Generator):
         route = re.sub(rb'\s+', b' ', route).rstrip(WS)
         if self.title:
             route += b'\n# ' + self.title.replace(b'#', b' ')
+        if self.rigid:
+            route += b'\n# ecce-rigid-scan ' + self.rigid[0].encode() + b' %.6f' % self.rigid_values[self.point]
         if self.NoOptForOneAtom():
             route += b'\n# one atom: no geometry optimisation'
         return route
@@ -83,7 +87,8 @@ class Orca(Generator):
 
 
     def OrbitalGuessToken(self, *args):
-        return b'MORead' if self.OrbitalGuessFile() else b''
+        # A rigid scan's later points start from the job before them.
+        return b'MORead' if self.OrbitalGuessFile() or self.point else b''
 
     #  "! UseSym" -- turn on ORCA's symmetry detection.  Verified against
     #  real ORCA 6.1.1: without it the "ORBITAL ENERGIES" block has no Irrep
@@ -395,7 +400,7 @@ class Orca(Generator):
     def ORCABlocks(self, *args):
         v = self.value
         result = b'%output\n  Print[P_MOs] 1\n  Print[P_OrbEn] 2\nend\n'
-        if self.OrbitalGuessFile():
+        if self.OrbitalGuessFile() and not self.point:
             result += b'%moinp "' + self.OrbitalGuessFile() + b'"\n'
         if v('ES.Theory.SCF.PointChargeFile'):
             result += b'%pointcharges "' + v('ES.Theory.SCF.PointChargeFile') + b'"\n'
@@ -642,6 +647,26 @@ class Orca(Generator):
             elif kind == b'fixed':
                 self.constraints.extend(b'  { C ' + atom + b' C }\n' for atom in group)
 
+    # One job per structure ($new_job); each reads the orbitals the one
+    # before left in the same .gbw.
+    def rigidPoints(self, template):
+        kind, group, start, step, count = self.rigid
+        self.rigid_values = [start + k * step for k in range(count)]
+        symbols = [symbol for symbol, _ in self.atoms]
+        zs = [{v: k for k, v in number_to_symbol.items()}.get(symbol.decode('latin1'), 0) for symbol in symbols]
+        xyz = [[numeric(c) for c in coords] for _, coords in self.atoms]
+        try:
+            moved = rigidscan.structures(kind, zs, xyz, group, start, step, count)
+        except (ValueError, IndexError) as exc:
+            self.error(b'ai.orca error: the rigid scan cannot be set up: ' + str(exc).encode())
+        decks = []
+        for k, points in enumerate(moved):
+            self.point = k
+            self.atoms = [(symbols[i], [b'%.8f' % c for c in points[i]]) for i in range(len(symbols))]
+            self.modify(template)
+            decks.append(Path('tmpfile').read_bytes().rstrip(b'\n') + b'\n')
+        Path('tmpfile').write_bytes(b'\n$new_job\n'.join(decks))
+
     # CalcEd also passes -e (ECP), -s (spherical), and -q (ESP constraints).
     # ORCA ignores these: its basis carries ECPs and is spherical-only.
     def run(self):
@@ -684,7 +709,16 @@ class Orca(Generator):
             template = Path(values['t']).read_bytes()
         except OSError:
             template = b''
-        self.modify(template)
+        if self.value('RunType') == b'Energy' and 'c' in flags:
+            try:
+                self.rigid = rigidscan.find_scan(Path(base + '.con').read_bytes())
+            except (OSError, ValueError) as exc:
+                if isinstance(exc, ValueError):
+                    self.error(b'ai.orca error: ' + str(exc).encode())
+        if self.rigid:
+            self.rigidPoints(template)
+        else:
+            self.modify(template)
         # The complex stays first; gensub splits monomers at ecce-run comments.
         # ORCA ghosts use Symbol: in the xyz block.
         z = {symbol.encode(): number for number, symbol in number_to_symbol.items()}
