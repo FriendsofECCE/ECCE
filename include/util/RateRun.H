@@ -68,6 +68,25 @@ struct MorseResult
 /** windowKj <= 0: every bound point. */
 MorseResult runMorse(const std::string& calcFolder, double windowKj);
 
+/**
+ * Runs `ecce-isotopes FORMULA --json` (#1225): the isotope pattern of a
+ * formula.  `error` is the command's own sentence when the formula cannot be read.
+ */
+struct IsotopeResult
+{
+   bool ok = false;
+   std::string error;
+   std::string formula;                    ///< Hill order, isotopes in brackets
+   int charge = 0;
+   double monoMz = 0, mostAbundantMz = 0, averageMass = 0;
+   std::vector<double> mz, intensity;      ///< sticks, intensity in % of the highest
+   std::vector<double> envX, envY;         ///< Gaussian envelope, empty without a width
+};
+
+/** charge is added to one in the formula; resolution 0: exact masses; fwhm in Da (0: none). */
+IsotopeResult runIsotopes(const std::string& formula, int charge, const std::string& adduct,
+                          double resolution, double fwhm);
+
 /** The folder of a stored calculation URL; empty for a remote (server) one. */
 std::string rateLocalPath(const std::string& url);
 

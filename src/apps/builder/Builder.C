@@ -7410,6 +7410,12 @@ void Builder::updatePropertyMenus()
     needUpate = true;
   }
 
+  // The isotope pattern needs only the formula of the structure.
+  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Isotope Pattern", this)) {
+    createPropertyPanel("Isotope Pattern");
+    needUpate = true;
+  }
+
   refreshColumn();
   if (needUpate) {
     updatePanes(); // TODO is this needed yet or can it wait?

@@ -220,6 +220,14 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Isotope Pattern</name>
+    <group>Mass spectrometry</group>
+    <class>IsotopePanel</class>
+    <consumer>false</consumer>
+    <allowPin>false</allowPin>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Conformers</name>
     <group>Geometry</group>
     <class>EnsemblePropertyPanel</class>
