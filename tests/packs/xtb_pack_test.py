@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xTB as a pack (#475): the zip (ECCE_PACK_ZIP, else built here) holds exactly
+"""xTB and CREST as packs (#475): the zip (ECCE_PACK_ZIP, else built here) holds exactly
 expected/<pack>.files; the ResourceType is the pack's alone; the stand-ins keep
 the read side; installed, the pack's scripts give the goldens' bytes, and so
 does gensub; removed, no pack provides the code.  xtb_parse.py, which most
@@ -25,6 +25,8 @@ import build_pack                                    # noqa: E402
 
 # pack (also the code's name): ResourceType, tests of its scripts
 PACKS = {
+    'CREST': ('crest_es', (('crest_mlp_bytes_test.py', 'the scripts and the importer'),
+                           ('crest_hostguest_test.py', 'the host and guest scripts'))),
     'xTB': ('xtb_es', (('xtb_bytes_test.py', 'the parse scripts and the importer'),
                        ('xtb_import_test.py', 'the import of a run with its companion files'),
                        ('xtb_trace_ps_test.py', 'the orbitals'))),
@@ -84,6 +86,9 @@ def main():
     folder = sb.root / 'parsers'
     shutil.copytree(str(REPO / 'scripts/parsers'), str(folder),
                     ignore=lambda d, n: [x for x in n if 'parsers/' + x in pack_files or x == '__pycache__'])
+    if pack == 'CREST':                 # it needs the program xtb, no file of the pack xTB
+        for p in (folder / 'ai.xtb', *folder.glob('xtb.*')):
+            p.unlink()
     mine = {Path(n).name for n in pack_files if n.startswith('parsers/')}
     users = [p.name for p in folder.iterdir() if p.is_file() and mine &
              set(re.findall(r'^Script=(\S+)', p.read_text(encoding='latin-1'), re.M))]
