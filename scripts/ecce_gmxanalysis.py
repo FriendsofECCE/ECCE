@@ -49,7 +49,7 @@ import subprocess
 import sys
 import tempfile
 
-ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence")
+ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity")
 
 # Standard atomic masses, for atoms whose force field leaves the atomic number out.
 MASSES = [
@@ -455,7 +455,7 @@ def shared(a, gmx, f, atoms, pbc, res):
     What it cannot read is left to gmx, and a note says why."""
     why = "the box is not periodic in x, y and z" if pbc != "xyz" else ""
     if not why:
-        for spec in ((a.ref, a.sel) if a.analysis in ("rdf", "residence") else (a.group,)):
+        for spec in ((a.ref, a.sel) if a.analysis in ("rdf", "residence", "conductivity") else (a.group,)):
             select(atoms, spec)          # a wrong selection is an error for both
         try:
             getattr(GromacsRun(gmx, f["traj.xtc"], atoms), "do_" + a.analysis)(a, res)
@@ -874,6 +874,14 @@ def do_residence(a, calc, gmx, res):
         raise Failure(res["notes"].pop().split(": ", 1)[-1].rstrip("."))
 
 
+def do_conductivity(a, calc, gmx, res):
+    f = need(calc, "traj.xtc", "topol.tpr")
+    extra = {}
+    atoms = read_topology(gmx, f["topol.tpr"], extra)
+    if not shared(a, gmx, f, atoms, extra["pbc"], res):
+        raise Failure(res["notes"].pop().split(": ", 1)[-1].rstrip("."))
+
+
 def do_hbond(a, calc, gmx, res):
     f = need(calc, "traj.xtc", "topol.tpr")
     ref = a.ref or a.group
@@ -989,7 +997,7 @@ class EcceMd(object):
     in for Gmx where run_mdanalysis needs a scratch directory."""
 
     title = "an ECCE-MD"
-    analyses = ("rdf", "energy", "density", "residence")
+    analyses = ("rdf", "energy", "density", "residence", "conductivity")
     length, time = "nm", "ps"
     mass = 1.66053906660                    # u/nm^3 to kg/m^3
     densities = {"number": "nm⁻³", "mass": "kg m⁻³"}
@@ -1172,6 +1180,61 @@ class EcceMd(object):
                             % (a.sel, a.ref))
         self.frames_note(dict(said, frames=[n] + said["frames"][1:]), res)
 
+    def do_conductivity(self, a, res):
+        if not a.ref or not a.sel:
+            raise Failure("conductivity needs --ref (the cations, e.g. Na+) and --sel (the anions, "
+                          "e.g. Cl-), one atom per ion")
+        if not a.temperature or a.temperature <= 0:
+            raise Failure("conductivity needs --temperature in K")
+        if self.length != "nm":
+            raise Failure("a conductivity in S/m needs real units, not the reduced units of this run")
+        atoms = self.atoms()
+        ref, sel = select(atoms, a.ref), select(atoms, a.sel)
+        self.from_production(a, res)
+        res["groups"] = [{"name": n, "selection": s, "atoms": len(i)}
+                         for n, s, i in (("ref", a.ref, ref), ("sel", a.sel, sel))]
+        with open(os.path.join(self.work, "groups.txt"), "w") as h:
+            h.write("atoms %d\n" % len(atoms))
+            for key, idx in (("ref", ref), ("sel", sel)):
+                h.write("%s %s\n" % (key, " ".join(str(i - 1) for i in idx)))
+        rows = run_mdanalysis(self, ["--conductivity", "groups.txt", "--traj", self.trajectory(),
+                                     "--temperature", "%g" % a.temperature,
+                                     "--charge-ref", "%g" % a.charge_ref,
+                                     "--charge-sel", "%g" % a.charge_sel] + window(a) + self.system)
+        said = dict((w[0], w[1:]) for w in rows if w[0] not in ("msd", "warning"))
+        msd = [[float(v) for v in w[1:]] for w in rows if w[0] == "msd"]
+        t, nm = self.time, self.length
+        res["x"] = {"name": "lag time", "unit": t, "values": [m[0] for m in msd]}
+        res["series"] = [{"name": "cations", "unit": nm + "²", "values": [m[1] for m in msd]},
+                         {"name": "anions", "unit": nm + "²", "values": [m[2] for m in msd]},
+                         {"name": "total charge (per ion)", "unit": nm + "²", "values": [m[3] for m in msd]}]
+        ne, ne_err = (float(v) for v in said["nernst-einstein"])
+        co, co_err = (float(v) for v in said["collective"])
+        res["summary"] = [
+            {"name": "conductivity, Nernst-Einstein", "value": ne, "unit": "S/m"},
+            {"name": "conductivity, collective", "value": co, "unit": "S/m"}]
+        if ne_err >= 0:
+            res["summary"] += [{"name": "error, Nernst-Einstein (5 blocks)", "value": ne_err, "unit": "S/m"},
+                               {"name": "error, collective (5 blocks)", "value": co_err, "unit": "S/m"}]
+        d_unit = "10⁻⁵ cm²/s" if nm == "nm" else ""
+        res["summary"] += [
+            {"name": "transference number of the cations", "value": float(said["transference"][0]), "unit": ""},
+            {"name": "transference number of the anions", "value": float(said["transference"][1]), "unit": ""},
+            {"name": "diffusion coefficient of the cations", "value": float(said["diffusion"][0]) * 1000, "unit": d_unit},
+            {"name": "diffusion coefficient of the anions", "value": float(said["diffusion"][1]) * 1000, "unit": d_unit},
+            {"name": "cations", "value": int(said["ions"][0]), "unit": ""},
+            {"name": "anions", "value": int(said["ions"][1]), "unit": ""}]
+        res["notes"].append("Fit range %g to %g %s." % (float(said["fit"][0]), float(said["fit"][1]), t))
+        for w in rows:
+            if w[0] == "warning":
+                res["notes"].append(" ".join(w[1:]).capitalize() + ".")
+        res["notes"].append("The conductivity is from the mean-square displacement of the ions, fitted as a "
+                            "straight line over the last three quarters of the lags: Nernst-Einstein from "
+                            "each kind of ion alone, collective from the displacement of the total charge, "
+                            "which includes how the ions move together. The error is the spread of 5 "
+                            "blocks of the run. Charges %g e and %g e." % (a.charge_ref, a.charge_sel))
+        self.frames_note(said, res)
+
     def frames_note(self, said, res):
         n, start, end = said["frames"]
         res["notes"].append("%s frames from %s to %s %s." % (n, start, end, self.time))
@@ -1277,7 +1340,7 @@ class Described(EcceMd):
         self.title = "a " + offer["code"]
         self.analyses = offer["analyses"].split()
         if "rdf" in self.analyses:      # same groups and trajectory as the g(r)
-            self.analyses.append("residence")
+            self.analyses += ["residence", "conductivity"]
         for d in (os.path.join(calc, "Outputs"), os.path.join(calc, "Inputs"), calc):
             names = os.listdir(d) if os.path.isdir(d) else []
             ending = os.path.splitext(offer["input"])[1]
@@ -1504,6 +1567,12 @@ def main(argv=None):
                     help="rdf: largest r in nm (default: half the box)")
     ap.add_argument("--cutoff", type=float, default=0,
                     help="residence: shell radius in nm (default: the first minimum of g(r))")
+    ap.add_argument("--temperature", type=float,
+                    help="conductivity: the temperature of the run in K")
+    ap.add_argument("--charge-ref", type=float, default=1.0,
+                    help="conductivity: charge of the --ref ions in e (default +1)")
+    ap.add_argument("--charge-sel", type=float, default=-1.0,
+                    help="conductivity: charge of the --sel ions in e (default -1)")
     ap.add_argument("--tstar", type=float, default=0,
                     help="residence: an absence of up to this many ps does not end a stay (default 0)")
     ap.add_argument("--bin", type=float, default=0.002, help="rdf: bin width in nm")

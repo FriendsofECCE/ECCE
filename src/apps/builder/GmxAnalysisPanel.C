@@ -52,13 +52,14 @@ const wxWindowID ID_SHOW = wxNewId();
 const wxWindowID ID_COLOUR = wxNewId();
 
 //  Choice order of the Analysis control, and the CLI's names for them.
-const char *KEYS[] = { "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence" };
+const char *KEYS[] = { "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity" };
 const char *LABELS[] = { "Radial distribution g(r)", "Energy terms",
                          "RMSD from the start",
                          "RMSF per atom or residue", "Radius of gyration",
                          "Density profile", "Hydrogen bonds",
-                         "Residence time in a shell" };
-const int NKEYS = 8;
+                         "Residence time in a shell",
+                         "Ionic conductivity" };
+const int NKEYS = 9;
 
 //  Not GROMACS: the code's own <code>.mdsystem lists what it has (#1484).
 bool offerOf(IPropCalculation *calc, MdAnalysisRun::Offer& offer)
@@ -355,9 +356,10 @@ void GmxAnalysisPanel::showFields()
 {
   const std::string a = analysis();
   const bool res = a == "residence", rdf = a == "rdf" || res, hb = a == "hbond", en = a == "energy";
+  const bool cond = a == "conductivity";
   const bool grp = a == "rms" || a == "rmsf" || a == "gyrate" || a == "density";
   //  Rows in Add order: label then control; index 2k and 2k+1.
-  const bool rows[] = { rdf || hb, rdf || hb, grp, rdf, a == "density", en,
+  const bool rows[] = { rdf || hb || cond, rdf || hb || cond, grp, rdf || cond, a == "density", en,
                         a == "rmsf", hb, a == "rms", true };
   for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++) {
     p_fields->Show(2 * k, rows[k]);
@@ -366,16 +368,29 @@ void GmxAnalysisPanel::showFields()
   wxSizerItem *refLabel = p_fields->GetItem((size_t)0);
   wxSizerItem *selLabel = p_fields->GetItem((size_t)2);
   if (refLabel && refLabel->GetWindow())
-    refLabel->GetWindow()->SetLabel(hb ? "Group:" : "Reference:");
+    refLabel->GetWindow()->SetLabel(hb ? "Group:" : cond ? "Cations:" : "Reference:");
   if (selLabel && selLabel->GetWindow())
-    selLabel->GetWindow()->SetLabel(hb ? "Second group (optional):" : "Selection:");
+    selLabel->GetWindow()->SetLabel(hb ? "Second group (optional):" : cond ? "Anions:" : "Selection:");
   p_tstar->Show(res);
   p_tstarLabel->Show(res);
   p_add->Show(a == "rdf");
   //  The field is shared with g(r); the unit in the label is the code's own.
+  //  One field serves the cut-off, the shell radius and the temperature; its text does not carry over.
   wxString rmaxText = p_rmaxLabel->GetLabel();
-  if (rmaxText.Replace(res ? "Cut-off" : "Shell radius", res ? "Shell radius" : "Cut-off"))
-    p_rmaxLabel->SetLabel(rmaxText);
+  if (cond && !rmaxText.StartsWith("Temperature")) {
+    p_rmax->ChangeValue("300");
+    p_rmaxLabel->SetLabel("Temperature (K):");
+  } else if (!cond) {
+    if (rmaxText.StartsWith("Temperature")) {
+      p_rmax->ChangeValue(wxEmptyString);
+      rmaxText = "Cut-off (nm):";
+      p_rmaxLabel->SetLabel(rmaxText);
+    }
+    if (rmaxText.Replace(res ? "Cut-off" : "Shell radius", res ? "Shell radius" : "Cut-off"))
+      p_rmaxLabel->SetLabel(rmaxText);
+  }
+  p_binLabel->Show(!cond);
+  p_bin->Show(!cond);
   p_showLabel->Show((rdf && !res) || hb);
   p_show->Show((rdf && !res) || hb);
   const wxString firstPlot = hb ? "number against time" : "g(r)";
@@ -415,7 +430,7 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
   if (name == "ref") p_ref->SetValue(v);
   else if (name == "sel") p_sel->SetValue(v);
   else if (name == "group") p_group->SetValue(v);
-  else if (name == "rmax" || name == "cutoff") p_rmax->SetValue(v);
+  else if (name == "rmax" || name == "cutoff" || name == "temperature") p_rmax->SetValue(v);
   else if (name == "tstar") p_tstar->SetValue(v);
   else if (name == "against") {
     const char *kinds[] = { "start", "frame", "average", "calc" };
@@ -613,7 +628,7 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
       const std::string nm = res.get("units").get("length").str();
       const std::string ps = res.get("units").get("time").str();
       if (!nm.empty() && !ps.empty()) {
-        p_rmaxLabel->SetLabel(U("Cut-off (" + nm + "):"));
+        if (analysis() != "conductivity") p_rmaxLabel->SetLabel(U("Cut-off (" + nm + "):"));
         p_binLabel->SetLabel(U("Bin width (" + nm + "):"));
         p_timeLabel->SetLabel(U("From (" + ps + "):"));
         Layout();
@@ -821,10 +836,11 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
     args.push_back(opt);
     args.push_back(v);
   };
-  if (a == "rdf" || a == "hbond" || a == "residence") {
+  if (a == "rdf" || a == "hbond" || a == "residence" || a == "conductivity") {
     const std::string r = trim(value(p_ref)), s = trim(value(p_sel));
     if (r.empty()) problem = "Choose the reference group.";
-    else if ((a == "rdf" || a == "residence") && s.empty()) problem = "Choose the selection.";
+    else if ((a == "rdf" || a == "residence" || a == "conductivity") && s.empty())
+      problem = a == "conductivity" ? "Choose the anions." : "Choose the selection.";
     args.push_back("--ref"); args.push_back(r);
     if (!s.empty()) { args.push_back("--sel"); args.push_back(s); }
   }
@@ -836,6 +852,10 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
     number(p_rmax, "--cutoff", "The shell radius");
     number(p_tstar, "--tstar", "t*");
     number(p_bin, "--bin", "The bin width");
+  }
+  if (a == "conductivity") {
+    if (trim(value(p_rmax)).empty()) problem = "Give the temperature of the run in K.";
+    number(p_rmax, "--temperature", "The temperature");
   }
   if (a == "rdf") {
     number(p_rmax, "--rmax", "The cut-off");
@@ -986,7 +1006,7 @@ void GmxAnalysisPanel::redraw()
     text += g.get("selection").str() + ": " + g.get("atoms").str() + " atoms\n";
   for (const MiniJson& c : p_result.get("commands").items())
     text += c.str() + "\n";
-  if (a == "residence")
+  if (a == "residence" || a == "conductivity")
     for (const MiniJson& n : p_result.get("notes").items()) text += n.str() + "\n";
   p_results->ChangeValue(U(text));
   p_plot->Refresh();

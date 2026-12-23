@@ -193,6 +193,33 @@ inside the cut-off at all: a molecule that steps out and back at once counts
 as staying only if t\* allows it, so compare times only when t\* and the
 cut-off are the same.
 
+## Ionic conductivity
+
+Choose **Ionic conductivity**, the cations as Cations (for example `atom:NA`)
+and the anions as Anions (`atom:CL`): one atom per ion, charges +1 and -1, and
+the **Temperature** of the run in K. The plot is the mean-square displacement
+of the cations, of the anions and of the total charge; the text area gives two
+conductivities in S/m, each with an error from five blocks of the run, the
+transference numbers, the diffusion coefficients and the fit range (a straight
+line over the last three quarters of the lags).
+
+The first number (Nernst-Einstein) takes the diffusion of each kind of ion
+alone and adds up their share, as if the ions moved independently. The second
+(collective) follows the displacement of the total charge, so it also counts
+how the ions move together: an ion pair that moves as a pair carries no
+current, and the collective number is then the smaller. It is noisier,
+because the whole box gives one number where the first has one per ion; it
+needs a long run, and the error says how much. If the two differ by more than
+their errors, trust the collective one only when the run is long enough for
+its error to be small. The transference number of an ion is its share of the
+Nernst-Einstein conductivity.
+
+The program warns, in the text area, when the run is too short for the
+straight line (the ions have not moved farther than a neighbour, or the
+displacement does not grow in proportion to time), when there are under 10 ions
+of a kind, and when the frames are so far apart that ions move about half the
+box between two of them, which makes both numbers too small.
+
 **Add to plot** (g(r) only) runs the analysis again and keeps the curves
 already drawn, each named by its two selections, for example Na-O, Cl-O and
 Na-Cl in one plot; **Export .csv** then has all of them.
