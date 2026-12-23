@@ -290,17 +290,18 @@ void xc_inputs(int ns, int n, bool gga, const Vec* rho, const Vec (*gr)[3], std:
 }
 }  // namespace
 
-bool xc_analytic_hessian_supported(const FunctionalSpec& f) {
+bool xc_kernel_supported(const FunctionalSpec& f) {
   for (int id : f.libxc_ids) {
     Func fn(id, 0);
     const int fam = fn.f.info->family;
     if (fam != XC_FAMILY_LDA && fam != XC_FAMILY_GGA && fam != XC_FAMILY_HYB_GGA) return false;
     if (!(fn.f.info->flags & XC_FLAGS_HAVE_FXC)) return false;
-    double om = 0, al = 0, be = 0;
-    xc_hyb_cam_coef(&fn.f, &om, &al, &be);
-    if (om != 0.0) return false;
   }
   return true;
+}
+
+bool xc_analytic_hessian_supported(const FunctionalSpec& f) {
+  return !f.range_separated() && xc_kernel_supported(f);
 }
 
 double XcIntegrator::compute(const Mat& Da, const Mat& Db, bool closed, Mat& Va, Mat& Vb, double* nel) {

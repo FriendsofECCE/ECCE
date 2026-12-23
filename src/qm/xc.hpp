@@ -27,9 +27,11 @@ struct FunctionalSpec {
 // Weintraub, Henderson and Scuseria (2009), omega 0.4.
 FunctionalSpec functional_by_name(const std::string& name);
 
-// True for functionals the analytic Hessian handles: every
-// libxc part LDA or GGA with fxc available and no range separation (global
-// hybrids qualify; the exact exchange is done with the integrals).  HF too.
+// True where XcIntegrator::kernel works: every libxc part LDA or GGA with fxc
+// available.  HF too.  The exact exchange is the caller's.
+bool xc_kernel_supported(const FunctionalSpec& f);
+
+// The same without the range-separated ones, for the analytic Hessian.
 bool xc_analytic_hessian_supported(const FunctionalSpec& f);
 
 class XcIntegrator {

@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as work:
             net = max(abs(sum(g[c::3])) for c in range(3))
             check(net < 1e-8, "%s %s gradient: net force %.1e" % (mol, method, net))
     if pick.search("refusals"):
-        for extra, word in (("density_fitting yes", "density_fitting"), ("excited_states 3", "excited_states"),
+        for extra, word in (("density_fitting yes", "density_fitting"),
                             ("dispersion d3bj", "no parameters")):
             rc, out, err = run(work, "water", "cam-b3lyp", extra)
             check(rc != 0 and word in out + err, "%s is refused: %s" % (extra, (err or out).strip()[:160]))

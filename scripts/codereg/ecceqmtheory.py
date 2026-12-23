@@ -6,11 +6,11 @@ from templates import *
 # it maps to is in ai.ecceqm's %XCKeyword).
 
 XC_FUNCTIONALS = ["SVWN", "PBE", "B3LYP", "PBE0", "CAM-B3LYP", "wB97X", "LC-wPBE"]
-# Long-range exchange: the engine refuses density fitting, D3(BJ) and excited states.
+# Long-range exchange: the engine refuses density fitting and D3(BJ).
 RANGE_SEPARATED = ("CAM-B3LYP", "wB97X", "LC-wPBE")
 XC_DEFAULT = "B3LYP"
 LRC_NOTE = ("Range-separated: worth it for charge-transfer excitations, anions and long chains. "
-            "No density fitting, no D3(BJ), no excited states; frequencies take longer and the integrals need twice the memory.")
+            "No density fitting, no D3(BJ); frequencies take longer and the integrals need twice the memory.")
 SOLVENTS = ["None", "Water", "Methanol", "Ethanol", "Acetonitrile", "DMSO",
             "Chloroform", "Toluene", "Hexane", "Custom"]
 
@@ -184,7 +184,7 @@ class EcceqmTheoryPanel(EccePanel):
                                             export=1)
             excSizer.AddWidget(self.stateMethod)
             excSizer.AddWidget(wx.StaticText(self,
-                                             label="Open shells: unrestricted only, one list of states. No solvent, no IVO orbitals, no range-separated functional."))
+                                             label="Open shells: unrestricted only, one list of states. No solvent, no IVO orbitals."))
             self.panelSizer.Add(excSizer)
         # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set
         # without a suitable fitting set.
@@ -230,9 +230,8 @@ class EcceqmTheoryPanel(EccePanel):
             self.lrcNote.Show(lrc)
         self.fitting.Enable(not lrc)
         if self.excited:
-            offered = (not lrc and (not openShell or self.unrestricted.GetValue()) and
-                       self.virtuals.GetValue() == "Canonical" and
-                       solvent == "None")
+            offered = ((not openShell or self.unrestricted.GetValue()) and
+                       self.virtuals.GetValue() == "Canonical" and solvent == "None")
             wanted = offered and self.excited.GetValue()
             self.excited.Enable(offered)
             self.nStates.Enable(wanted)

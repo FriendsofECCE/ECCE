@@ -133,4 +133,8 @@ double small_gap_limit(const std::string& method);
 // basis, used instead of the atomic-density guess (ignored if it does not fit).
 ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess = nullptr);
 
+// The integrals over erf(omega r)/r of a range-separated functional.  Throws when
+// they and the plain ones together are too large.
+std::shared_ptr<const EriStore> long_range_store(Basis& basis, const FunctionalSpec& fs);
+
 }  // namespace qm

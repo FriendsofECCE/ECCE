@@ -46,13 +46,13 @@ def main():
         check(re.findall(r"^method (\w\S*)$", d, re.M) == [kw], "%s -> method %s" % (name, kw))
     d = deck("CAM-B3LYP", ["ES.Theory.ECCEQM.Unrestricted: 1"], "2")
     check(re.findall(r"^method (\S+)$", d, re.M) == ["ucam-b3lyp"], "unrestricted prefix")
-    # Ticks left from another functional are dropped for the three, kept for PBE0.
+    # Ticks left from another functional: density fitting and D3 are dropped for the three.
     stale = ["ES.Theory.ECCEQM.DensityFitting: 1", "ES.Theory.ECCEQM.Dispersion: 1",
              "ES.Theory.TDDFT.Use: 1", "ES.Theory.TDDFT.NStates: 5"]
     for name, kw in NAMES:
         d = deck(name, stale)
         has = [w for w in ("density_fitting true", "dispersion d3bj", "excited_states") if w in d]
-        check(has == ([] if name != "PBE0" else ["density_fitting true", "dispersion d3bj", "excited_states"]),
+        check(has == (["excited_states"] if name != "PBE0" else ["density_fitting true", "dispersion d3bj", "excited_states"]),
               "%s with stale ticks: %s" % (name, has))
 
     print("import")
@@ -68,7 +68,7 @@ def main():
         print("input check")
         for name, kw in NAMES:
             for extra, word in (("", None), ("density_fitting true\n", "density_fitting"),
-                                ("dispersion d3bj\n", "dispersion"), ("excited_states 3\n", "excited")):
+                                ("dispersion d3bj\n", "dispersion"), ("excited_states 3\n", None)):
                 d = os.path.join(work, "v.qmin")
                 open(d, "w").write("charge 0\nmultiplicity 1\nmethod %s\nbasis 6-31G*\n%sgeometry\nH 0 0 0\nH 0 0 1\nend\n" % (kw, extra))
                 p = subprocess.run([sys.executable, os.path.join(PARSERS, "verifyinput"), "-f", d, "-c", "ECCE-QM"],

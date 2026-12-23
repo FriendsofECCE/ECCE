@@ -1470,8 +1470,7 @@ def ecceqm():
                 (ref == 'restricted open-shell', 'an open shell needs the unrestricted method, with u in front of its name'),
                 (solvent, 'they are not available with a solvent'),
                 (ivo, 'they are not available with improved virtual orbitals (virtuals ivo)'),
-                (runtypeGiven == 'irc', 'they are not available for runtype irc'),
-                (m in LRC, 'they are not available with a range-separated functional')) if refused]
+                (runtypeGiven == 'irc', 'they are not available for runtype irc')) if refused]
             for why in clash:
                 finding('BAD', states, 'excited', "'excited_states' is set, but " + why + '; ecce-qm stops on it.')
                 bad += 1

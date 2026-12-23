@@ -140,7 +140,7 @@ They suit anions, long molecules and charge transfer. Energies, forces,
 optimisations, scans and frequencies work. Frequencies and Raman take the slow
 way, by moving each atom, and the calculation needs twice the memory of B3LYP.
 ECCE-QM stops with a message if such a method is combined with
-`density_fitting`, `excited_states` or `dispersion d3bj`. `lc-wpbe` is the 2009
+`density_fitting` or `dispersion d3bj`. `lc-wpbe` is the 2009
 form of Weintraub, Henderson and Scuseria; the first form (2006) gives total
 energies a few millihartree away, so compare only energies of the same form.
 
@@ -394,7 +394,8 @@ output says so in an `excited_states_note` and has no states of that spin. Use
   because a transition from a singlet to a triplet is forbidden without
   spin-orbit coupling.
 - CIS usually puts the states too high, often by about 1 eV. States in which an
-  electron moves far away come out too low with LDA and GGA functionals.
+  electron moves far away come out too low with LDA and GGA functionals, less so with `b3lyp`; the
+  range-separated methods (`cam-b3lyp`, `wb97x`, `lc-wpbe`) are made for them.
 - Diffuse (Rydberg) states need a basis set with diffuse functions.
 - An open shell (a radical, a triplet ground state) needs the unrestricted
   method, with `u` in front of its name; see below. A solvent and improved virtual

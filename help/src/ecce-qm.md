@@ -26,7 +26,7 @@ selects the functional and, for a molecule that is not a closed shell, whether
 the orbitals are restricted open shell (the default) or unrestricted. A closed
 shell molecule always uses restricted orbitals. A range-separated functional
 is worth it for charge-transfer excitations, anions and long chains; it has no
-density fitting, D3(BJ) or excited states in ECCE-QM, and needs twice the memory. A new calculation starts as
+density fitting or D3(BJ) in ECCE-QM, and needs twice the memory. A new calculation starts as
 B3LYP.
 
 B3LYP here uses the VWN5 form of the local correlation, as ORCA does. A B3LYP
@@ -307,7 +307,8 @@ The method follows from the theory you chose, with **Method** at Tamm-Dancoff:
   high.
 - **DFT gives TDA** (the Tamm-Dancoff approximation of time-dependent DFT). It is
   the better choice for comparing with a measured UV/Vis spectrum, best with
-  B3LYP or PBE0; states where an electron moves far come out too low.
+  B3LYP or PBE0. States where an electron moves far come out too low with these;
+  use CAM-B3LYP or another range-separated functional for them.
 
 **Method: Full (TD-DFT, TD-HF)** solves the complete equations. It takes
 longer. Excitation energies are a little lower, and the oscillator
@@ -329,7 +330,7 @@ n->pi\* in formaldehyde, is forbidden by symmetry and is seen only weakly in an
 experiment.
 
 The setting is grey for a restricted open shell, with a
-solvent, with a range-separated functional, and with improved (IVO) virtual orbitals, because ECCE-QM cannot
+solvent, and with improved (IVO) virtual orbitals, because ECCE-QM cannot
 calculate excited states for them. It is not shown for a reaction path (IRC).
 
 ## Density fitting

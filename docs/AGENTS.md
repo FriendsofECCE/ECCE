@@ -1429,7 +1429,7 @@ run had to use finite differences.
 
 ECCE-QM excited states (#454): add `excited_states N` (and `excited_spin
 singlet|triplet|both`) to a `.qm` input and run `ecce-qm FILE`: CIS with `hf`,
-TDA with LDA, GGA and global hybrids, no solvent. An open shell needs `u` in front
+TDA with every DFT method, no solvent. An open shell needs `u` in front
 of the method (`ub3lyp`): one list of states, `excited_spin` ignored, orbitals
 as `3b`, <S^2> as last column.
 `excited_method full` (default `tda`) gives TD-HF or TD-DFT with the
@@ -1468,12 +1468,12 @@ or 30 s (def2-TZVP) on one thread. `ECCE_QM_ATOM_STATES=off` gives the ordinary 
 **ECCE-QM range-separated hybrids**: `method cam-b3lyp`, `wb97x` or `lc-wpbe` in
 a `.qm` deck (prefix `u` or `ro` as for the others). Energy, gradient, optimisation
 and scans; frequencies and Raman by finite differences (slow). Memory is twice
-that of B3LYP. `density_fitting true`, `excited_states` and `dispersion d3bj` stop
+that of B3LYP. `density_fitting true` and `dispersion d3bj` stop
 the run with a message. `lc-wpbe` is libxc's `HYB_GGA_XC_LC_WPBE_WHS`; other
 programs may mean the older form, a few mEh away. Theory Details offers the three
 (`ES.Theory.DFT.XCFunctionals` = `CAM-B3LYP`, `wB97X`, `LC-wPBE`) and greys density
-fitting, D3(BJ) and excited states for them; `ai.ecceqm` drops a stale tick, the input
-checker (`verifyinput`) warns on the three, and `ECCE-QM.expt` reads the name back.
+fitting and D3(BJ) for them; `ai.ecceqm` drops a stale tick, the input
+checker (`verifyinput`) warns on the two, and `ECCE-QM.expt` reads the name back.
 ORCA's list also has `wB97X` and `LC-BLYP`.
 
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
