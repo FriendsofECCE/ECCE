@@ -76,7 +76,9 @@ def once(found):
 
 
 def scf_points(lines):
-    cell, found = axes(lines, 'a'), once(points(lines))
+    # verbosity 'high' lists the points a second time, in crystal coordinates.
+    stop = next((i for i, line in enumerate(lines) if re.match(r'\s+cryst\. coord\.\s*$', line)), len(lines))
+    cell, found = axes(lines, 'a'), once(points(lines[:stop]))
     total = sum(w for _, w in found)
     if cell and total > 0:              # k . a: from 2 pi/alat to reciprocal lattice vectors
         table('KPOINTS', [[sum(x * y for x, y in zip(k, a)) for a in cell] + [w / total] for k, w in found], 'NA',

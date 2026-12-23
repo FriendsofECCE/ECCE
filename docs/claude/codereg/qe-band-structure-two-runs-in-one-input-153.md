@@ -21,4 +21,5 @@ line as `ECCE band structure:` in front of it, which is where the `BANDPATH`/`BA
 - An SCF that stops early with status 0 must fail the job, or the second run reads a missing density.
 - Not tried without a real pw.x: tetrahedra occupations, a Gamma-only SCF followed by bands, other pw.x versions.
 - Tests: `tests/parsers/ai_qe_test.py` (input), `tests/parsers/qe_bands_test.py`, `tests/launch/qe_bands_gensub_test.py`,
-  `tests/parsers/qe_dos_test.py` (made-up levels in a real frame; no real nscf output yet).
+  `tests/parsers/qe_dos_test.py` (also against dos.x 6.7).
+- `dos.x` with tetrahedra cuts the cells along another diagonal than ECCE (the shortest), so the curves differ on a coarse grid.

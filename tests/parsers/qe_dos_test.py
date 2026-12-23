@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Density of states of a pw.x run on a dense grid (#153): qe.bands on made-up
-levels, whose density of states is known, in the frame of a stored pw.x output.
-The output of a real nscf run is not among the fixtures yet.
+levels, whose density of states is known, in the frame of a stored pw.x output;
+and silicon of pw.x 6.7 against dos.x (width 0.2 eV).
 """
 import itertools
 import math
@@ -112,6 +112,24 @@ def main():
 
         found = dos(n, 0, few[:-1], [level(k) for k, _ in few[:-1]])
         check('DOS' not in found, 'k-points that do not fill the grid give no curve')
+
+        # dos.x sums over whole steps: its states are those half a step further up.
+        found = properties(QE / 'si_dos.pwout')
+        e, d, below = columns(found)
+        rows = [[float(v) for v in l.split()] for l in (QE / 'si_dos_gauss.dos').read_text().splitlines()[1:]]
+        def of(x, column):
+            j = max(1, min(range(len(rows)), key=lambda i: abs(rows[i][0] - x)))
+            j += rows[j][0] < x and j + 1 < len(rows)
+            (x0, *a), (x1, *b) = rows[j - 1], rows[j]
+            return a[column] + (b[column] - a[column]) * (x - x0) / (x1 - x0)
+        inside = [i for i, x in enumerate(e) if rows[1][0] < x < rows[-1][0] - 0.05]
+        worst = max(abs(d[i] - of(e[i], 0)) for i in inside), max(abs(below[i] - of(e[i] - 0.025, 1)) for i in inside)
+        check(len(inside) > 250 and worst[0] < 0.013 and worst[1] < 0.005, 'silicon: the curve of dos.x', worst)
+        check(numbers(found, 'VALENCETOP') == [6.2501] and numbers(found, 'CONDUCTIONBOTTOM') == [6.8506] and
+              len(numbers(found, 'KPOINTS')) == 8 * 4, 'silicon: edges on the grid, k-points of the SCF')
+        where.write_text((QE / 'si_dos.pwout').read_text().replace('8 8 8 0.2', '8 8 8 0'))
+        e, d, below = columns(properties(where))
+        check(abs(near(below, e, 6.55) - 8) < 1e-5, 'silicon, tetrahedra: eight states below the gap')
 
         text = (QE / 'si_bands.pwout').read_text()
         where.write_text(text + output(n, 0, few, [level(k) for k, _ in few]))
