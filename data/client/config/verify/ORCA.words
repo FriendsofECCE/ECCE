@@ -341,6 +341,7 @@ irc
 is
 keyword
 latin1
+lc-blyp
 lmax
 loose
 looseopt
@@ -526,6 +527,7 @@ vib
 water
 wb2plyp
 wb97m-v
+wb97x
 wb97x-3c
 wb97x-d3
 wb97x-v

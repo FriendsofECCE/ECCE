@@ -19,12 +19,14 @@ files](ecce-qm-files.md).
 | Choice | Offered |
 |---|---|
 | Hartree-Fock | restricted (RHF), unrestricted (UHF), restricted open shell (ROHF) |
-| Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, B3LYP, PBE0, and in the input file also the range-separated CAM-B3LYP, wB97X and LC-wPBE, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
+| Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, B3LYP, PBE0, and the range-separated CAM-B3LYP, wB97X and LC-wPBE, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
 
 In the Calculation Editor, **Theory** selects HF or DFT, and **Theory Details**
 selects the functional and, for a molecule that is not a closed shell, whether
 the orbitals are restricted open shell (the default) or unrestricted. A closed
-shell molecule always uses restricted orbitals. A new calculation starts as
+shell molecule always uses restricted orbitals. A range-separated functional
+is worth it for charge-transfer excitations, anions and long chains; it has no
+density fitting, D3(BJ) or excited states in ECCE-QM, and needs twice the memory. A new calculation starts as
 B3LYP.
 
 B3LYP here uses the VWN5 form of the local correlation, as ORCA does. A B3LYP

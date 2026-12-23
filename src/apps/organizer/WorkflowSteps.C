@@ -1513,7 +1513,7 @@ string WorkflowSteps::methodValue(const string& codeType, const string& method)
   static const char *orca[] = {"B2PLYP", "B3LYP", "B97-D3", "B97M-V", "BLYP", "BP86",
     "CAM-B3LYP", "DSD-PBEP86", "M06", "M062X", "M06L", "PBE", "PBE0", "PWPB95",
     "r2SCAN", "revPBE", "TPSS", "TPSSh", "wB97M-V", "wB97X-D3", "wB97X-V", 0};
-  static const char *qm[] = {"SVWN", "PBE", "B3LYP", "PBE0", 0};   // XC_FUNCTIONALS, ecceqmtheory.py
+  static const char *qm[] = {"SVWN", "PBE", "B3LYP", "PBE0", "CAM-B3LYP", "wB97X", "LC-wPBE", 0};   // XC_FUNCTIONALS, ecceqmtheory.py
   const char **list = codeType == "gaussian16_es" ? g16 : codeType == "orca_es" ? orca
                     : codeType == "ecceqm_es" ? qm : 0;
   if (!list) return "";

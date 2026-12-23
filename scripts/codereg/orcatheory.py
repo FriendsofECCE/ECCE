@@ -168,6 +168,7 @@ class OrcaTheoryPanel(EccePanel):
                             "DSD-BLYP",
                             "DSD-PBEP86",
                             "HF-3c",
+                            "LC-BLYP",
                             "M06",
                             "M062X",
                             "M06L",
@@ -185,6 +186,7 @@ class OrcaTheoryPanel(EccePanel):
                             "TPSSh",
                             "wB2PLYP",
                             "wB97M-V",
+                            "wB97X",
                             "wB97X-3c",
                             "wB97X-D3",
                             "wB97X-V"]

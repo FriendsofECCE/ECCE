@@ -577,6 +577,8 @@ class Orca(Generator):
             b'M06',
             b'M062X',
             b'CAM-B3LYP',
+            b'LC-BLYP',
+            b'wB97X',
             b'wB97X-D3',
             b'r2SCAN',
             b'r2SCAN-3c',

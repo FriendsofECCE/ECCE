@@ -1200,6 +1200,7 @@ def ecceqm():
     L = stripped
     keyword = ECCEQM_KEYWORDS
     functional = set('hf svwn lda pbe b3lyp pbe0 cam-b3lyp wb97x lc-wpbe'.split())
+    LRC = ('cam-b3lyp', 'wb97x', 'lc-wpbe')
     INT = r'[-+]?\d+'
     charge, mult, method = 0, 1, 'hf'
     multGiven = False
@@ -1212,6 +1213,7 @@ def ecceqm():
     badKeyword = 0
     wantsRaman, runtypeGiven = 0, 'energy'
     wantsFit = 0
+    wantsDisp = 0
     wantsMix = 0
     states, solvent, ivo = 0, 0, 0
     ends = {}  # reactant and product: [first line, last line or 0, symbols]
@@ -1422,6 +1424,9 @@ def ecceqm():
                 bad += 1
             elif re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
                 wantsFit = n
+        elif k == 'dispersion':
+            if rest.strip().lower() not in ('', 'none', 'off', 'false'):
+                wantsDisp = n
         elif k == 'irc_direction':
             if not re.search(r'^(both|forward|backward)$', rest, re.I | re.ASCII):
                 finding('BAD', n, 'keywords', "'irc_direction' takes both, forward or backward, "
@@ -1459,12 +1464,19 @@ def ecceqm():
                 (mult != 1 or ref != 'restricted', 'they need a closed shell: multiplicity 1 and a method without u or ro in front'),
                 (solvent, 'they are not available with a solvent'),
                 (ivo, 'they are not available with improved virtual orbitals (virtuals ivo)'),
-                (runtypeGiven == 'irc', 'they are not available for runtype irc')) if refused]
+                (runtypeGiven == 'irc', 'they are not available for runtype irc'),
+                (m in LRC, 'they are not available with a range-separated functional')) if refused]
             for why in clash:
                 finding('BAD', states, 'excited', "'excited_states' is set, but " + why + '; ecce-qm stops on it.')
                 bad += 1
             if not clash:
                 finding('GOOD', states, 'excited', ('CIS' if m == 'hf' else 'TDA') + ' excited states are asked for.')
+        if m in LRC:
+            for at, what in ((wantsFit, 'density_fitting'), (wantsDisp, 'dispersion')):
+                if at:
+                    finding('BAD', at, 'keywords', "'{}' is set, but a range-separated functional ({}) does not take it; "
+                            'ecce-qm stops on it.'.format(what, m))
+                    bad += 1
         if wantsMix and (ref != 'unrestricted' or mult != 1):
             finding('UNSURE', wantsMix, 'method', "'guess_mix' looks for a broken-symmetry singlet: it does nothing "
                     'without multiplicity 1 and an unrestricted method (u in front).')
