@@ -2658,6 +2658,14 @@ Tests: `lammps_molecules`, `lammps_input`, `lammps_results`, `lammps_beads`, `la
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 
+**NWChem MD Plots** (#869) draws the `.prp` and `.pmf` files among an NWChem MD
+calculation's outputs. Scene command `mdfiles <command>` (panel open): `state`;
+`plot properties|energy|coordinates|energies` (the last three from `.pmf`); `x NAME`,
+`y NAME;NAME` (names as in the `.prp` file), `logx on|off`, `logy on|off`,
+`style points|lines|both`; `directive N`, `frames 001,002|all`, `separate on|off`;
+`csv <path>`, `png <path>`. Each logs `BUILDER: mdfiles plots=.. curves=.. points=..
+x=[label] y=[label] text`, or `failed: reason`.
+
 **ECCE-PW (#1189) is not offered yet**: the plane-wave code (`docs/pw/README.md`)
 is a code only in a build with `-DECCE_OFFER_PW=ON`. Collinear spin:
 `ES.Theory.ECCEPW.Spin` (0/1), `.StartMoment` (Bohr magnetons for Fe, Co, Ni, Mn, Cr, O; 0: Fe 3, Co 2,

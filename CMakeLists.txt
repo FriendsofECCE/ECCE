@@ -8251,6 +8251,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/md_plots
     apps/md_summary
     apps/md_trace_click
+    apps/nwchem_md_plots
     apps/orca_epr
     apps/orca_irc_orbitals
     apps/orca_scan_orbitals
