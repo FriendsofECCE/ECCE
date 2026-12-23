@@ -48,7 +48,7 @@ def fit(t, y):
     return np.polyfit(t[m], y[m], 1)[0] / 6
 
 
-def conductivities(path, cat, ani, dt, f0, f1):
+def conductivities(path, cat, ani, dt, f0, f1, vol=None):
     fr = frames(path)[f0:f1]
     box = np.array([b for _, b, _ in fr])
     ions = cat + ani
@@ -70,12 +70,12 @@ def conductivities(path, cat, ani, dt, f0, f1):
         col[k] = (j * j).sum(1).mean() / (q * q).sum()
     t = lags * dt
     D = [fit(t, msd[0]), fit(t, msd[1])]
-    vol = np.mean(np.prod(box, axis=1))
+    vol = vol or np.mean(np.prod(box, axis=1))      # the blocks use the volume of the whole run
     f = E * E * 1e-6 / (vol * 1e-27 * KB * T)
     w = np.array([len(cat), len(ani)], float)
     ne = f * (w * D).sum()
     coll = f * (q * q).sum() * fit(t, col)
-    return ne, coll, w * D / (w * D).sum(), D
+    return ne, coll, w * D / (w * D).sum(), D, vol
 
 
 def run(cli, groups, traj, path, cat, ani, dt):
@@ -95,10 +95,10 @@ def run(cli, groups, traj, path, cat, ani, dt):
     check(abs(co / ref[1] - 1) < 1e-4, "collective %.5g S/m against %.5g" % (co, ref[1]))
     check(np.abs(np.array(tr) - ref[2]).max() < 1e-5, "transference %.4f %.4f against %.4f %.4f" % (tuple(tr) + tuple(ref[2])))
     b = n // 5
-    blocks = np.array([conductivities(path, cat, ani, dt, i * b, (i + 1) * b)[:2] for i in range(5)])
+    blocks = np.array([conductivities(path, cat, ani, dt, i * b, (i + 1) * b, ref[4])[:2] for i in range(5)])
     se = blocks.std(axis=0, ddof=1) / np.sqrt(5)
     check(abs(nerr / se[0] - 1) < 1e-3 and abs(cerr / se[1] - 1) < 1e-3,
-          "block errors %.3g %.3g against %.3g %.3g" % (nerr, cerr, se[0], se[1]))
+          "block errors %.5g %.5g against %.5g %.5g" % (nerr, cerr, se[0], se[1]))
     return warn
 
 
