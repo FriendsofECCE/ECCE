@@ -1593,24 +1593,23 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
                                  wxSize(200, -1));
     p_allocAccts = new ewxCheckBox(page, wxID_ANY, "Allocation accounts used",
                                    wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
+    //  One grid for the whole page: every row label right-aligned in column
+    //  one, so the labels, boxes and units line up (#652).
+    wxFlexGridSizer* grid = new wxFlexGridSizer(2, 0, 0);
+    grid->AddGrowableCol(1);
     wxBoxSizer* row1 = new wxBoxSizer(wxHORIZONTAL);
-    row1->Add(new ewxStaticText(page, wxID_ANY, "Queue manager"),
-              wxSizerFlags().Border().CentreVertical());
-    row1->Add(p_qmgrChoice, wxSizerFlags().Border().CentreVertical());
+    row1->Add(p_qmgrChoice, wxSizerFlags().CentreVertical());
     row1->AddSpacer(12);
-    row1->Add(p_allocAccts, wxSizerFlags().Border().CentreVertical());
-    sizer->Add(row1);
+    row1->Add(p_allocAccts, wxSizerFlags().CentreVertical());
+    grid->Add(new ewxStaticText(page, wxID_ANY, "Queue manager"),
+              wxSizerFlags().Right().Border().CentreVertical());
+    grid->Add(row1, wxSizerFlags().Border().CentreVertical());
 
     p_queueChoice = new ewxChoice(page, wxID_ANY, wxDefaultPosition,
                                   wxSize(200, -1));
-    wxBoxSizer* row2 = new wxBoxSizer(wxHORIZONTAL);
-    row2->Add(new ewxStaticText(page, wxID_ANY, "Queues"),
-              wxSizerFlags().Border().CentreVertical());
-    row2->Add(p_queueChoice, wxSizerFlags().Border().CentreVertical());
-    sizer->Add(row2);
-
-    wxFlexGridSizer* grid = new wxFlexGridSizer(2, 0, 0);
-    grid->AddGrowableCol(1);
+    grid->Add(new ewxStaticText(page, wxID_ANY, "Queues"),
+              wxSizerFlags().Right().Border().CentreVertical());
+    grid->Add(p_queueChoice, wxSizerFlags().Border().CentreVertical());
     p_queueName = new ewxTextCtrl(page, wxID_ANY);
     grid->Add(new ewxStaticText(page, wxID_ANY, "Name"),
               wxSizerFlags().Right().Border().CentreVertical());
@@ -1659,16 +1658,25 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
               "defScratch (stored in MB, 0 = none)" },
             { NULL, NULL, NULL, 0, "", NULL } } },
     };
+    //  Fixed widths give "min | max | default" the same columns in every row;
+    //  a row without min leaves the first slot empty.  The spin boxes need
+    //  room for 100000 or 168.00, not the default width.
+    const int capW = page->FromDIP(52);
+    const int spinW = page->GetTextExtent("1000000.00").x + page->FromDIP(30);
+    const int unitW = page->FromDIP(28);
     for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
     {
         grid->Add(new ewxStaticText(page, wxID_ANY, rows[i].label),
                   wxSizerFlags().Right().Border().CentreVertical());
         wxBoxSizer* cell = new wxBoxSizer(wxHORIZONTAL);
-        for (int c = 0; c < 3; c++)
+        int used = 0;
+        while (used < 3 && rows[i].cells[used].caption != NULL)
+            used++;
+        for (int skip = used; skip < 3; skip++)
+            cell->AddSpacer(capW + spinW + 3 * wxSizerFlags::GetDefaultBorder());
+        for (int c = 0; c < used; c++)
         {
             const Cell& ce = rows[i].cells[c];
-            if (ce.caption == NULL)
-                continue;
             wxWindow* spin;
             if (ce.spin != NULL)
             {
@@ -1681,13 +1689,16 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
             else
                 spin = *ce.dspin;
             spin->SetToolTip(ce.tip);
-            cell->Add(new ewxStaticText(page, wxID_ANY, ce.caption),
+            spin->SetMinSize(wxSize(spinW, -1));
+            cell->Add(new ewxStaticText(page, wxID_ANY, ce.caption,
+                                        wxDefaultPosition, wxSize(capW, -1),
+                                        wxALIGN_RIGHT),
                       wxSizerFlags().Border(wxLEFT).CentreVertical());
             cell->Add(spin, wxSizerFlags().Border().CentreVertical());
         }
-        if (*rows[i].unit)
-            cell->Add(new ewxStaticText(page, wxID_ANY, rows[i].unit),
-                      wxSizerFlags().CentreVertical());
+        cell->Add(new ewxStaticText(page, wxID_ANY, rows[i].unit,
+                                    wxDefaultPosition, wxSize(unitW, -1)),
+                  wxSizerFlags().CentreVertical());
         grid->Add(cell, wxSizerFlags().CentreVertical());
     }
     //  Lines the job script gets after the generated ones for this queue only,
