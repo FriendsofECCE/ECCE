@@ -23,6 +23,8 @@ struct Mesh {
   std::vector<int> atom;         ///< per vertex: index (into the input) of the nearest atom
   std::vector<int> tri;          ///< 3 per triangle, counter-clockwise seen from outside
   double seconds = 0;
+  double area = 0;               ///< Angstrom^2; measured() only
+  double volume = 0;             ///< Angstrom^3; measured() only
   int nx = 0, ny = 0, nz = 0;
   std::size_t vertices() const { return atom.size(); }
   std::size_t triangles() const { return tri.size() / 3; }
@@ -31,6 +33,16 @@ struct Mesh {
 /// centres: 3 per sphere; radius: van der Waals radius per sphere.
 Mesh build(const std::vector<double>& centres, const std::vector<double>& radius,
            double probe = 1.4, double spacing = 0.6);
+
+
+enum Kind { EXCLUDED, ACCESSIBLE };
+/// Either surface, sharp enough to give its area and volume (#969).  build()
+/// keeps the half-cell offset that the docking pictures were made with.
+Mesh measured(const std::vector<double>& centres, const std::vector<double>& radius,
+              Kind kind, double probe, double spacing);
+/// 0.2 Angstrom, coarser for a structure whose grid would pass 3 million points.
+double fittingSpacing(const std::vector<double>& centres, const std::vector<double>& radius,
+                      double probe);
 
 }  // namespace MolSurface
 

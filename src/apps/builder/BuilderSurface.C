@@ -9,18 +9,6 @@
 #include "util/Color.H"
 #include "dock/PocketFinder.H"
 #include "inv/nodes/SoSwitch.H"
-#include "inv/nodes/SoSeparator.H"
-#include "inv/nodes/SoMaterial.H"
-#include "inv/nodes/SoMaterialBinding.H"
-#include "inv/nodes/SoNormalBinding.H"
-#include "inv/nodes/SoNormal.H"
-#include "inv/nodes/SoShapeHints.H"
-#include "inv/nodes/SoPickStyle.H"
-#ifdef OIV_COIN
-#include <Inventor/nodes/SoTransparencyType.h>
-#endif
-#include "inv/nodes/SoCoordinate3.H"
-#include "inv/nodes/SoIndexedFaceSet.H"
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
 #include "wxviz/SGViewer.H"
@@ -34,6 +22,8 @@
 #include <map>
 #include <set>
 #include <thread>
+#include "dsm/IPropCalculation.H"
+#include "MolSurfaceView.H"
 #include "Builder.H"
 
 struct MolSurfaceHolder {
@@ -67,6 +57,12 @@ void residueColour(const std::string& n, float c[3])
 }
 }  // namespace
 
+bool Builder::shows(IPropCalculation *calc) const
+{
+  return calc && p_calculation &&
+         calc->getURL().toString() == p_calculation->getURL().toString();
+}
+
 void Builder::drawReceptorSurface()
 {
   SGContainer *sg = getSG();
@@ -89,10 +85,6 @@ void Builder::drawReceptorSurface()
       p_pocketSel <= (int)p_pockets->pockets.size())
     for (const auto& l : p_pockets->pockets[p_pocketSel - 1].lining)
       lining.insert(resKey(l.chain, l.number, l.name));
-  SoMaterial *mat = new SoMaterial;
-  mat->transparency = p_surfTransp / 100.0f;
-  mat->specularColor.setValue(0.2f, 0.2f, 0.2f);
-  mat->shininess = 0.3f;
   std::vector<SbColor> cols(nv);
   for (std::size_t v = 0; v < nv; v++) {
     const int fi = p_surf->fragIndex[m.atom[v]];
@@ -123,45 +115,7 @@ void Builder::drawReceptorSurface()
     }
     cols[v].setValue(c[0], c[1], c[2]);
   }
-  mat->diffuseColor.setValues(0, (int)nv, cols.data());
-
-  SoSeparator *sep = new SoSeparator;
-  SoPickStyle *pick = new SoPickStyle;
-  pick->style = SoPickStyle::UNPICKABLE;   // atoms stay selectable through it
-  sep->addChild(pick);
-  SoShapeHints *hints = new SoShapeHints;
-  hints->vertexOrdering = SoShapeHints::COUNTERCLOCKWISE;
-  hints->shapeType = SoShapeHints::SOLID;
-  sep->addChild(hints);
-#ifdef OIV_COIN   // the vendored Inventor has no per-node transparency type
-  SoTransparencyType *tt = new SoTransparencyType;
-  tt->value = SoTransparencyType::BLEND;   // screen-door stipples and leaks into the overlay text
-  sep->addChild(tt);
-#endif
-  sep->addChild(mat);
-  SoMaterialBinding *mb = new SoMaterialBinding;
-  mb->value = SoMaterialBinding::PER_VERTEX_INDEXED;
-  sep->addChild(mb);
-  SoNormalBinding *nb = new SoNormalBinding;
-  nb->value = SoNormalBinding::PER_VERTEX_INDEXED;
-  sep->addChild(nb);
-  SoCoordinate3 *co = new SoCoordinate3;
-  co->point.setValues(0, (int)nv, (const SbVec3f*)m.xyz.data());
-  sep->addChild(co);
-  SoNormal *no = new SoNormal;
-  no->vector.setValues(0, (int)nv, (const SbVec3f*)m.normal.data());
-  sep->addChild(no);
-  SoIndexedFaceSet *fs = new SoIndexedFaceSet;
-  const std::size_t nt = m.triangles();
-  std::vector<int32_t> idx;
-  idx.reserve(4 * nt);
-  for (std::size_t t = 0; t < nt; t++) {
-    idx.push_back(m.tri[3 * t]); idx.push_back(m.tri[3 * t + 1]);
-    idx.push_back(m.tri[3 * t + 2]); idx.push_back(-1);
-  }
-  fs->coordIndex.setValues(0, (int)idx.size(), idx.data());
-  sep->addChild(fs);
-  sw->addChild(sep);
+  sw->addChild(surfaceMeshNode(m, cols, p_surfTransp / 100.0f));
   sw->whichChild = SO_SWITCH_ALL;
   getViewer().refreshRenderArea();
 }
@@ -181,7 +135,6 @@ string Builder::setReceptorSurface(bool on)
     // The receptor is the polymer; a structure without one is all non-water.
     auto holder = std::make_shared<MolSurfaceHolder>();
     std::vector<double> xyz, rad;
-    TPerTab tpt;
     bool polymer = false;
     for (int a = 0; a < frag->numAtoms() && !polymer; a++) {
       const Residue *r = frag->atomRef(a)->getResidue();
@@ -194,15 +147,9 @@ string Builder::setReceptorSurface(bool on)
           r ? LigandSelect::residueClass(trimmed(r->name())) : LigandSelect::RES_POLYMER;
       if (cls == LigandSelect::RES_WATER) continue;
       if (polymer && cls != LigandSelect::RES_POLYMER) continue;
-      const int z = t->atomicNumber();
-      double rv = z > 0 ? tpt.vwr(z) : 0.0;   // vwr() is 0.0 for some elements
-      if (!(rv > 0.0)) {
-        const double cr = z > 0 ? tpt.covalentRadius(z) : 0.0;
-        rv = cr > 0.0 ? cr + 0.8 : 1.8;
-      }
       const double *p = t->coordinates();
       xyz.insert(xyz.end(), p, p + 3);
-      rad.push_back(rv);
+      rad.push_back(surfaceRadius(t->atomicNumber()));
       holder->fragIndex.push_back(a);
     }
     if (rad.empty()) return "there is no receptor to draw";

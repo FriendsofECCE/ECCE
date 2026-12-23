@@ -445,6 +445,14 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Surfaces</name>
+    <group>Orbitals</group>
+    <class>SurfacesPanel</class>
+    <consumer>false</consumer>
+    <allowPin>false</allowPin>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Band Structure</name>
     <group>Orbitals</group>
     <class>BandPanel</class>

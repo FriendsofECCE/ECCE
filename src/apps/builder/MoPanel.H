@@ -172,6 +172,8 @@ class MoPanel : public MoGUI,
      bool selectFieldType(const string& name);
      struct SurfaceEntry { string label; string description; };
      std::vector<SurfaceEntry> surfaceEntries() const;
+     virtual void openedByUser();
+     virtual void closedByUser();
      /** "Surfaces" while the panel shows the density surfaces, else "MOs". */
      string selectedSurface() const;
      /** Surfaces entry vs MOs entry: the same panel, with its own drop-down and controls. */
@@ -420,6 +422,10 @@ class MoPanel : public MoGUI,
       //  then beta, replacing the symmetry label; empty for a molecule.
       vector<string> p_atomLabels[2];
       string p_virtNote;          // "Virtual orbitals: ..." line, for tests
+      /** Swap the grid surfaces' controls for those of a surface that needs no orbitals. */
+      void showGeometricSurface(bool on);
+      class MolSurfaceView *p_molSurface = 0;
+      std::vector<wxWindow*> p_hiddenForMolSurface;
       bool p_surfaceMode = false; // the Surfaces entry: no orbital table or coefficient controls
       bool p_localised = false;   // the table lists the localised orbitals
       //  Grid box growth (Angstrom per side) the face check asked for, the

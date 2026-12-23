@@ -43,38 +43,44 @@ void edt1(const float *f, float *d, int n, int *v, float *z)
 
 struct Grid {
   int nx, ny, nz;
+  double h;                       // spacing
+  double o[3];                    // corner
+  double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};   // the atoms' box
+  size_t size() const { return (size_t)nx * ny * nz; }
   size_t idx(int i, int j, int k) const { return ((size_t)k * ny + j) * nx + i; }
 };
 
-}  // namespace
-
-Mesh build(const vector<double>& c, const vector<double>& rad, double probe, double h)
+Grid makeGrid(const vector<double>& c, const vector<double>& rad, double probe, double h)
 {
-  const auto t0 = std::chrono::steady_clock::now();
-  Mesh m;
+  Grid g;
   const int na = (int)rad.size();
-  if (na == 0 || h < 0.1) return m;
-  double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
   double rmax = 0;
   for (int a = 0; a < na; a++) {
     rmax = std::max(rmax, rad[a]);
     for (int k = 0; k < 3; k++) {
-      lo[k] = std::min(lo[k], c[3 * a + k]);
-      hi[k] = std::max(hi[k], c[3 * a + k]);
+      g.lo[k] = std::min(g.lo[k], c[3 * a + k]);
+      g.hi[k] = std::max(g.hi[k], c[3 * a + k]);
     }
   }
   const double pad = rmax + 2 * probe + 2 * h;
-  Grid g;
-  double o[3];
   int n[3];
   for (int k = 0; k < 3; k++) {
-    o[k] = lo[k] - pad;
-    n[k] = (int)std::ceil((hi[k] - lo[k] + 2 * pad) / h) + 1;
+    g.o[k] = g.lo[k] - pad;
+    n[k] = (int)std::ceil((g.hi[k] - g.lo[k] + 2 * pad) / h) + 1;
   }
+  g.h = h;
   g.nx = n[0]; g.ny = n[1]; g.nz = n[2];
-  m.nx = g.nx; m.ny = g.ny; m.nz = g.nz;
-  const size_t N = (size_t)g.nx * g.ny * g.nz;
+  return g;
+}
 
+// 1 where the probe centre can be and be reached from outside.
+vector<unsigned char> exterior(const Grid& g, const vector<double>& c, const vector<double>& rad,
+                               double probe)
+{
+  const double h = g.h;
+  const double *o = g.o;
+  const int na = (int)rad.size(), n[3] = {g.nx, g.ny, g.nz};
+  const size_t N = g.size();
   // 1 = probe centre forbidden (inside some atom's radius + probe).
   vector<unsigned char> forb(N, 0);
   for (int a = 0; a < na; a++) {
@@ -114,14 +120,17 @@ Mesh build(const vector<double>& c, const vector<double>& rad, double probe, dou
       if (!ext[q] && !forb[q]) { ext[q] = 1; stack.push_back(q); }
     }
   }
-  forb.clear();
-  forb.shrink_to_fit();
+  return ext;
+}
 
+// Distance to the nearest reachable grid point, less the probe radius.
+vector<float> excludedField(const Grid& g, const vector<unsigned char>& ext, double probe)
+{
+  const double h = g.h;
+  const size_t N = g.size();
   // Squared distance (voxels) to the nearest reachable probe centre.
   vector<float> D(N), tmp(N);
   for (size_t p = 0; p < N; p++) D[p] = ext[p] ? 0.0f : INF;
-  ext.clear();
-  ext.shrink_to_fit();
   const int L = std::max(g.nx, std::max(g.ny, g.nz));
   vector<float> f(L), d(L), z(L + 1);
   vector<int> v(L);
@@ -144,12 +153,17 @@ Mesh build(const vector<double>& c, const vector<double>& rad, double probe, dou
       for (int k = 0; k < g.nz; k++) tmp[g.idx(i, j, k)] = d[k];
     }
   // Field: positive inside the solid, in Angstrom.
-  vector<float>& F = D;
   for (size_t p = 0; p < N; p++)
-    F[p] = (tmp[p] >= INF ? 1e3f : (float)(std::sqrt((double)tmp[p]) * h)) - (float)probe;
-  tmp.clear();
-  tmp.shrink_to_fit();
+    D[p] = (tmp[p] >= INF ? 1e3f : (float)(std::sqrt((double)tmp[p]) * h)) - (float)probe;
+  return D;
+}
 
+// Triangulate F = 0 (F > 0 inside), with outward normals.
+void contour(const Grid& g, const vector<float>& F, Mesh& m)
+{
+  const double h = g.h;
+  const double *o = g.o;
+  const size_t N = g.size();
   // Marching tetrahedra: six tetrahedra around each cube's main diagonal.
   static const int corner[8][3] = {{0,0,0},{1,0,0},{1,1,0},{0,1,0},{0,0,1},{1,0,1},{1,1,1},{0,1,1}};
   static const int tets[6][4] = {{0,5,1,6},{0,1,2,6},{0,2,3,6},{0,3,7,6},{0,7,4,6},{0,4,5,6}};
@@ -239,15 +253,20 @@ Mesh build(const vector<double>& c, const vector<double>& rad, double probe, dou
       dot += nrm[q] * (m.normal[3*m.tri[t]+q] + m.normal[3*m.tri[t+1]+q] + m.normal[3*m.tri[t+2]+q]);
     if (dot < 0) std::swap(m.tri[t + 1], m.tri[t + 2]);
   }
+}
 
+void nearestAtoms(const Grid& g, const vector<double>& c, const vector<double>& rad, Mesh& m)
+{
+  const int na = (int)rad.size();
+  const size_t nv = m.xyz.size() / 3;
   // Nearest atom surface per vertex (colouring), through a coarse cell hash.
   const double cell = 4.0;
   int cn[3];
-  for (int k = 0; k < 3; k++) cn[k] = (int)std::ceil((hi[k] - lo[k]) / cell) + 1;
+  for (int k = 0; k < 3; k++) cn[k] = (int)std::ceil((g.hi[k] - g.lo[k]) / cell) + 1;
   vector<vector<int>> cells((size_t)cn[0] * cn[1] * cn[2]);
   auto cellOf = [&](const double *p, int *ci) {
     for (int k = 0; k < 3; k++)
-      ci[k] = std::min(std::max((int)std::floor((p[k] - lo[k]) / cell), 0), cn[k] - 1);
+      ci[k] = std::min(std::max((int)std::floor((p[k] - g.lo[k]) / cell), 0), cn[k] - 1);
   };
   for (int a = 0; a < na; a++) {
     int ci[3];
@@ -272,6 +291,127 @@ Mesh build(const vector<double>& c, const vector<double>& rad, double probe, dou
           }
         }
     m.atom[p] = bi;
+  }
+}
+
+// R + probe - distance, largest over the atoms: exact next to the accessible
+// surface, -3h away from it.  A closed void counts as inside.
+vector<float> accessibleField(const Grid& g, const vector<unsigned char>& ext,
+                              const vector<double>& c, const vector<double>& rad, double probe)
+{
+  const int n[3] = {g.nx, g.ny, g.nz};
+  const float far = (float)(3 * g.h);
+  vector<float> F(g.size(), -far);
+  for (size_t a = 0; a < rad.size(); a++) {
+    const double R = rad[a] + probe, reach = R + far;
+    int a0[3], a1[3];
+    for (int k = 0; k < 3; k++) {
+      a0[k] = std::max(0, (int)std::ceil((c[3 * a + k] - reach - g.o[k]) / g.h));
+      a1[k] = std::min(n[k] - 1, (int)std::floor((c[3 * a + k] + reach - g.o[k]) / g.h));
+    }
+    for (int kz = a0[2]; kz <= a1[2]; kz++)
+      for (int ky = a0[1]; ky <= a1[1]; ky++)
+        for (int kx = a0[0]; kx <= a1[0]; kx++) {
+          const double dx = g.o[0] + kx * g.h - c[3 * a], dy = g.o[1] + ky * g.h - c[3 * a + 1],
+                       dz = g.o[2] + kz * g.h - c[3 * a + 2];
+          float& f = F[g.idx(kx, ky, kz)];
+          f = std::max(f, (float)(R - std::sqrt(dx * dx + dy * dy + dz * dz)));
+        }
+  }
+  for (size_t p = 0; p < F.size(); p++)
+    if (!ext[p] && F[p] <= 0) F[p] = (float)g.h;
+  return F;
+}
+
+// excludedField() measures from grid points, half a cell off.  Next to the
+// contour, measure from the accessible surface itself instead.
+void sharpen(const Grid& g, const vector<unsigned char>& ext, const vector<float>& A,
+             const Mesh& sas, double probe, vector<float>& F)
+{
+  const double cell = std::max(0.5, 2 * g.h);
+  const int n[3] = {(int)(g.nx * g.h / cell) + 1, (int)(g.ny * g.h / cell) + 1,
+                    (int)(g.nz * g.h / cell) + 1};
+  vector<vector<int>> cells((size_t)n[0] * n[1] * n[2]);
+  auto cellOf = [&](double x, int k) {
+    return std::min(std::max((int)std::floor((x - g.o[k]) / cell), 0), n[k] - 1);
+  };
+  for (size_t v = 0; 3 * v < sas.xyz.size(); v++)
+    cells[((size_t)cellOf(sas.xyz[3*v+2], 2) * n[1] + cellOf(sas.xyz[3*v+1], 1)) * n[0] +
+          cellOf(sas.xyz[3*v], 0)].push_back((int)v);
+  const float band = (float)(3 * g.h);
+  for (int k = 0; k < g.nz; k++) for (int j = 0; j < g.ny; j++) for (int i = 0; i < g.nx; i++) {
+    float& f = F[g.idx(i, j, k)];
+    if (ext[g.idx(i, j, k)]) { f = (float)(A[g.idx(i, j, k)] - probe); continue; }
+    if (std::fabs(f) > band) continue;
+    const double q[3] = {g.o[0] + i * g.h, g.o[1] + j * g.h, g.o[2] + k * g.h};
+    const double reach = f + probe + g.h;
+    int a0[3], a1[3];
+    for (int d = 0; d < 3; d++) { a0[d] = cellOf(q[d] - reach, d); a1[d] = cellOf(q[d] + reach, d); }
+    double best = reach * reach;
+    for (int z = a0[2]; z <= a1[2]; z++) for (int y = a0[1]; y <= a1[1]; y++)
+      for (int x = a0[0]; x <= a1[0]; x++) {
+        double gap = 0;                 // to the nearest side of this cell
+        const int at[3] = {x, y, z};
+        for (int d = 0; d < 3; d++) {
+          const double l = g.o[d] + at[d] * cell;
+          const double e = std::max(0.0, std::max(l - q[d], q[d] - l - cell));
+          gap += e * e;
+        }
+        if (gap >= best) continue;
+        for (int v : cells[((size_t)z * n[1] + y) * n[0] + x]) {
+          const double ex = sas.xyz[3*v] - q[0], ey = sas.xyz[3*v+1] - q[1], ez = sas.xyz[3*v+2] - q[2];
+          best = std::min(best, ex * ex + ey * ey + ez * ez);
+        }
+      }
+    f = (float)(std::sqrt(best) - probe);
+  }
+}
+
+}  // namespace
+
+Mesh build(const vector<double>& c, const vector<double>& rad, double probe, double h)
+{
+  const auto t0 = std::chrono::steady_clock::now();
+  Mesh m;
+  if (rad.empty() || h < 0.1) return m;
+  const Grid g = makeGrid(c, rad, probe, h);
+  m.nx = g.nx; m.ny = g.ny; m.nz = g.nz;
+  contour(g, excludedField(g, exterior(g, c, rad, probe), probe), m);
+  nearestAtoms(g, c, rad, m);
+  m.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  return m;
+}
+
+double fittingSpacing(const vector<double>& c, const vector<double>& rad, double probe)
+{
+  if (rad.empty()) return 0.2;
+  const Grid g = makeGrid(c, rad, probe, 1.0);
+  return std::max(0.2, std::cbrt((double)g.size() / 3e6));
+}
+
+Mesh measured(const vector<double>& c, const vector<double>& rad, Kind kind, double probe, double h)
+{
+  const auto t0 = std::chrono::steady_clock::now();
+  Mesh m;
+  if (rad.empty() || h < 0.1 || probe < 0) return m;
+  const Grid g = makeGrid(c, rad, probe, h);
+  const vector<unsigned char> ext = exterior(g, c, rad, probe);
+  const vector<float> A = accessibleField(g, ext, c, rad, probe);
+  contour(g, A, m);
+  if (kind == EXCLUDED) {
+    vector<float> F = excludedField(g, ext, probe);
+    sharpen(g, ext, A, m, probe, F);
+    m = Mesh();
+    contour(g, F, m);
+  }
+  m.nx = g.nx; m.ny = g.ny; m.nz = g.nz;
+  nearestAtoms(g, c, rad, m);
+  for (size_t t = 0; t + 2 < m.tri.size(); t += 3) {
+    const float *a = &m.xyz[3 * m.tri[t]], *b = &m.xyz[3 * m.tri[t + 1]], *d = &m.xyz[3 * m.tri[t + 2]];
+    const double u[3] = {b[0]-a[0], b[1]-a[1], b[2]-a[2]}, w[3] = {d[0]-a[0], d[1]-a[1], d[2]-a[2]};
+    const double x[3] = {u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]};
+    m.area += 0.5 * std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
+    m.volume += ((a[0]-g.lo[0])*x[0] + (a[1]-g.lo[1])*x[1] + (a[2]-g.lo[2])*x[2]) / 6;
   }
   m.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   return m;

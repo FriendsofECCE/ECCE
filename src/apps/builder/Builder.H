@@ -451,6 +451,8 @@ class Builder: public BuilderGUI,
       void importValidationComplete(TaskJob *ipc, bool status, string message);
 
       SGContainer*    getSG();
+      //  Whether calc is the calculation in the viewer now.
+      bool shows(IPropCalculation *calc) const;
       CommandManager* getCM();
 
       void setStandalone(bool standalone);

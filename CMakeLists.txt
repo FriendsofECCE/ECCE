@@ -859,6 +859,10 @@ target_link_libraries(ecce-docksplit PRIVATE eccedock)
 # Binding-pocket detection (#1320): LIGSITE-style grid enclosure, wx-free.
 add_executable(ecce-pockets src/apps/pockets/ecce-pockets.C)
 target_link_libraries(ecce-pockets PRIVATE eccedock eccetdat ecceutil)
+# Area and volume of the molecular surfaces, against exact formulas (#969).
+add_executable(molsurface_test tests/surface/molsurface_test.C)
+target_link_libraries(molsurface_test PRIVATE eccedock)
+add_test(NAME molsurface COMMAND molsurface_test)
 add_executable(pocketfinder_test tests/dock/pocketfinder_test.C)
 target_link_libraries(pocketfinder_test PRIVATE eccedock eccetdat ecceutil)
 add_test(NAME pocketfinder
