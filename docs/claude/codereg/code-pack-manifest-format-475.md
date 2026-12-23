@@ -174,6 +174,11 @@ one, and a new `gromacs.<x>` must be added there. An MD task's input generator
 (`<TaskInputGenerator>`) is run by `Ecce::codeFile`, in three places: `MDEdBase.C`,
 `UmbrellaWindows.C`, `GmxPrepare.C`.
 
+**NWChem and its MD are one pack**: `fragment NWChem MDStudy NWChemMD`, since the
+study has a type of its own (`MDStudy`, no `.edml`). `wrNWChemGBS.py` stays for
+`gaussian-942std`. Metadynamics stays in the install though it runs `nwchem.*` and
+`nwch.tpl`: `MDPrep.C` and `MetaInputController.C` look these up by `Ecce::codeFile`.
+
 **A file C++ or gensub opens under `ECCE_HOME` stays in the install too**, as
 `$ECCE_HOME/scripts/...` never looks in a pack: `orca-ri.defaults`
 (`OrcaRIFitting.H`, `ai.orca`; the glob `orca.*` leaves it out), `ecce-mlp`,

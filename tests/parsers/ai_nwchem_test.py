@@ -4,6 +4,7 @@
 Only --capture-perl writes answers; it requires the original Perl script.
 --artifacts preserves fresh run directories for independent cmp/sha256sum.
 """
+import os
 import argparse
 import json
 from pathlib import Path
@@ -25,7 +26,7 @@ def main():
     cases = json.loads(CORPUS.read_text())
     assert cases and len({c['name'] for c in cases}) == len(cases), 'empty or duplicate corpus'
     expected = {} if args.capture_perl else json.loads(args.golden.read_text())
-    script = (args.capture_perl or REPO / 'scripts/parsers') / 'ai.nwchem'
+    script = (args.capture_perl or Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')) / 'ai.nwchem'
     if args.capture_perl:
         assert script.read_bytes().startswith(b'#!/usr/bin/env perl'), 'capture requires original Perl'
     results, differences = {}, []
