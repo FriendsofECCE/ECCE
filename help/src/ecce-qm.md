@@ -19,7 +19,7 @@ files](ecce-qm-files.md).
 | Choice | Offered |
 |---|---|
 | Hartree-Fock | restricted (RHF), unrestricted (UHF), restricted open shell (ROHF) |
-| Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, B3LYP, PBE0, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
+| Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, B3LYP, PBE0, and in the input file also the range-separated CAM-B3LYP, wB97X and LC-wPBE, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
 
 In the Calculation Editor, **Theory** selects HF or DFT, and **Theory Details**
 selects the functional and, for a molecule that is not a closed shell, whether
@@ -224,8 +224,8 @@ by side.
 A calculation can converge to a solution that is not the lowest one, mostly
 where the gap between the occupied and the empty orbitals is small: twisted
 double bonds, stretched bonds, C2, some radicals and transition metals. When
-the gap is below 0.40 hartree (Hartree-Fock), 0.05 (SVWN, PBE), 0.11 (B3LYP) or
-0.125 (PBE0), ECCE-QM therefore runs the SCF a second time from changed
+the gap is below 0.40 hartree (Hartree-Fock), 0.05 (SVWN, PBE), 0.11 (B3LYP),
+0.125 (PBE0), 0.245 (CAM-B3LYP) or 0.35 (wB97X, LC-wPBE), ECCE-QM therefore runs the SCF a second time from changed
 orbitals and keeps the solution with the lower energy. Most molecules have a
 wider gap and lose no time.
 

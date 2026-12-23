@@ -34,7 +34,7 @@ names the line.
 | `title` | any text | none |
 | `charge` | whole number | 0 |
 | `multiplicity` | whole number, 2S+1 | 1 |
-| `method` | `hf`, `svwn`, `pbe`, `b3lyp` or `pbe0`, optionally with `r`, `u` or `ro` in front | `hf` |
+| `method` | `hf`, `svwn`, `pbe`, `b3lyp`, `pbe0`, `cam-b3lyp`, `wb97x` or `lc-wpbe`, optionally with `r`, `u` or `ro` in front | `hf` |
 | `basis` | a basis set name from ECCE's library, such as `6-31G*` | `STO-3G` |
 | `spherical` | `true` or `false` | `true` |
 | `grid` | two whole numbers: radial points, angular points | `99 590` |
@@ -125,6 +125,23 @@ A geometry block is required. Everything else has a default.
 functionals: `svwn` (Slater exchange with VWN5 correlation, `lda` is the same
 thing), `pbe`, `b3lyp` (with the VWN5 form of the correlation, which is what ORCA uses; Gaussian's B3LYP differs slightly and is not offered)
 and `pbe0`.
+
+`cam-b3lyp`, `wb97x` and `lc-wpbe` are **range-separated hybrids**: the share of
+exact exchange grows with the distance between two electrons.
+
+| `method` | Exact exchange, short range | Long range | ω (1/bohr) |
+|---|---|---|---|
+| `cam-b3lyp` | 19 % | 65 % | 0.33 |
+| `wb97x` | 15.8 % | 100 % | 0.30 |
+| `lc-wpbe` | 0 % | 100 % | 0.40 |
+
+They suit anions, long molecules and charge transfer. Energies, forces,
+optimisations, scans and frequencies work. Frequencies and Raman take the slow
+way, by moving each atom, and the calculation needs twice the memory of B3LYP.
+ECCE-QM stops with a message if such a method is combined with
+`density_fitting`, `excited_states` or `dispersion d3bj`. `lc-wpbe` is the 2009
+form of Weintraub, Henderson and Scuseria; the first form (2006) gives total
+energies a few millihartree away, so compare only energies of the same form.
 
 A letter in front chooses the orbitals: `r` restricted (closed shell), `u`
 unrestricted, `ro` restricted open shell. Without a letter the program takes

@@ -23,7 +23,8 @@ struct FunctionalSpec {
 };
 
 // Throws on unknown names.  b3lyp = libxc HYB_GGA_XC_B3LYP5 (VWN5 local
-// correlation, as ORCA/GAMESS); svwn = Slater + VWN5.
+// correlation, as ORCA/GAMESS); svwn = Slater + VWN5; lc-wpbe = the form of
+// Weintraub, Henderson and Scuseria (2009), omega 0.4.
 FunctionalSpec functional_by_name(const std::string& name);
 
 // True for functionals the analytic Hessian handles: every

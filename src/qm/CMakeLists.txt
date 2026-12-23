@@ -188,6 +188,8 @@ if(QM_PYTHON3)
   add_test(NAME qm_raman_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/raman_test.py $<TARGET_FILE:ecce-qm> --quick)
   add_test(NAME qm_raman COMMAND ${QM_PYTHON3} ${_qm_tests}/raman_test.py $<TARGET_FILE:ecce-qm>)
   # Excited states (CIS, TDA) against ORCA (tests/qm/excited).
+  add_test(NAME qm_range_separated COMMAND ${QM_PYTHON3} ${_qm_tests}/range_separated/range_separated_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_range_separated PROPERTIES TIMEOUT 1800)
   add_test(NAME qm_excited COMMAND ${QM_PYTHON3} ${_qm_tests}/excited/excited_test.py $<TARGET_FILE:ecce-qm>)
   # The ECCE-QM basis list: the deck ai.ecceqm writes and the bare name agree
   # with each other and with ORCA.

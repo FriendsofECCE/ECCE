@@ -27,7 +27,7 @@ struct ScfCycle {
 };
 
 struct ScfOptions {
-  std::string method = "hf";      // hf, svwn, pbe, b3lyp, pbe0
+  std::string method = "hf";      // hf, svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x, lc-wpbe
   Reference reference = Reference::Restricted;
   int max_iter = 150;
   double conv_energy = 1e-10;     // hartree

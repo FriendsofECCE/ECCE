@@ -19,13 +19,13 @@ MOL = {  # charge, multiplicity, method prefix, atoms in angstrom
     "hydroxide": (-1, 1, "", [("O", 0, 0, 0), ("H", 0, 0, 0.97)]),
     "methyl": (0, 2, "u", [("C", 0, 0, 0), ("H", 0, 1.079, 0), ("H", 0.9344, -0.5395, 0), ("H", -0.9344, -0.5395, 0)]),
 }
-# ORCA 6.1.1, def2-SVP, NORI, DefGrid3, VeryTightSCF
+# ORCA 6.1.1, def2-SVP, NORI, DefGrid3, VeryTightSCF; inputs in README.md
 ORCA = {
-    ("water", "cam-b3lyp"): -76.329758123577, ("water", "wb97x"): -76.337685721879, ("water", "lc-wpbe"): -76.318731003629,
-    ("formaldehyde", "cam-b3lyp"): -114.364221240040, ("formaldehyde", "wb97x"): -114.381169611691,
-    ("formaldehyde", "lc-wpbe"): -114.341159843131,
-    ("hydroxide", "cam-b3lyp"): -75.634884733170, ("hydroxide", "wb97x"): -75.641120768532, ("hydroxide", "lc-wpbe"): -75.620945008371,
-    ("methyl", "cam-b3lyp"): -39.777901198010, ("methyl", "wb97x"): -39.790912507750, ("methyl", "lc-wpbe"): -39.784217000550,
+    ("water", "cam-b3lyp"): -76.329758123577, ("water", "wb97x"): -76.337690212621, ("water", "lc-wpbe"): -76.312051867339,
+    ("formaldehyde", "cam-b3lyp"): -114.364221240040, ("formaldehyde", "wb97x"): -114.381176618050,
+    ("formaldehyde", "lc-wpbe"): -114.330678608822,
+    ("hydroxide", "cam-b3lyp"): -75.634884733170, ("hydroxide", "wb97x"): -75.641125251519, ("hydroxide", "lc-wpbe"): -75.614453018115,
+    ("methyl", "cam-b3lyp"): -39.777901198010, ("methyl", "wb97x"): -39.790915555697, ("methyl", "lc-wpbe"): -39.781015086842,
 }
 
 exe = sys.argv[1]
