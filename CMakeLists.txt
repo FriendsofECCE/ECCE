@@ -7555,6 +7555,13 @@ if(PYTHON3_EXECUTABLE)
       set_tests_properties(apps_packs_offered apps_packs_missing PROPERTIES TIMEOUT 600
                            SKIP_RETURN_CODE 77 LABELS packs)
     endif()
+  else()
+    # OFF install leaves out no file of a pack that is not pack_only (#475); reads
+    # this build's cmake_install.cmake.
+    add_test(NAME packs_off
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/packs_off_test.py ${CMAKE_BINARY_DIR})
+    set_tests_properties(packs_off PROPERTIES LABELS packs)
   endif()
 
   # RunMgmt::checkOnMachine output-stat snippet against original Perl stat (#868).
