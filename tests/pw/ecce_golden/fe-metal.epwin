@@ -1,0 +1,28 @@
+title test
+functional pbe
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo Fe Fe.upf
+# Fe: calculated as if not magnetic
+cutoff 90 ry
+kpoints 4 4 4
+smearing cold
+smearing_width 0.02 ry
+forces yes
+stress no
+# path of the body-centred cubic lattice
+kpath
+  0.00000000 0.00000000 0.00000000 G 20
+  0.50000000 -0.50000000 0.50000000 H 20
+  0.00000000 0.00000000 0.50000000 N 20
+  0.00000000 0.00000000 0.00000000 G 20
+  0.25000000 0.25000000 0.25000000 P 20
+  0.50000000 -0.50000000 0.50000000 H
+end
+lattice angstrom
+  -1.41500000 1.41500000 1.41500000
+  1.41500000 -1.41500000 1.41500000
+  1.41500000 1.41500000 -1.41500000
+end
+atoms angstrom
+  Fe 0.00000000 0.00000000 0.00000000
+end

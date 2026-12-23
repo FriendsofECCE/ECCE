@@ -660,7 +660,7 @@ bool RefMachine::hasCode(const string& code) const
 // registration.  The names of those codes live here.
 bool RefMachine::bundledCode(const string& code, const string& refname)
 {
-  return (code == "ECCE-QM" || code == "ECCE-MD") && refname == "localhost";
+  return (code == "ECCE-QM" || code == "ECCE-MD" || code == "ECCE-PW") && refname == "localhost";
 }
 
 bool RefMachine::offersCode(const string& code) const

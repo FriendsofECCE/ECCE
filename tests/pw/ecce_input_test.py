@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""ai.eccepw: the inputs it writes and what it refuses, and ECCE-PW as a code (#1189).
+
+    tests/pw/ecce_input_test.py [--update] [--program ecce-pw [--run]]
+
+Each case's input must equal ecce_golden/<case>.epwin; --update rewrites them
+(read the diff). With --program, ecce-pw reads them: stopped after one SCF
+iteration, or with --run calculated to the end, with the times printed.
+"""
+import argparse
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+PARSERS = REPO / 'scripts/parsers'
+PSEUDO = REPO / 'third_party/pseudodojo'
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(HERE.parent / 'lammps'), str(PARSERS), str(REPO / 'tools/packs')]
+from systems import Checker, frag    # noqa: E402
+import build_pack                    # noqa: E402
+import eccepw_lattice                # noqa: E402
+
+loader = SourceFileLoader('ai_eccepw', str(PARSERS / 'ai.eccepw'))
+ai = importlib.util.module_from_spec(importlib.util.spec_from_loader('ai_eccepw', loader))
+loader.exec_module(ai)
+check = Checker()
+
+
+def fcc(a):
+    return [[0, a / 2, a / 2], [a / 2, 0, a / 2], [a / 2, a / 2, 0]]
+
+
+def bcc(a):
+    return [[-a / 2, a / 2, a / 2], [a / 2, -a / 2, a / 2], [a / 2, a / 2, -a / 2]]
+
+
+def cube(a):
+    return [[a, 0, 0], [0, a, 0], [0, 0, a]]
+
+
+SI = ([('Si', [0, 0, 0]), ('Si', [1.3665] * 3)], fcc(5.466))
+SI_PUSHED = ([('Si', [0, 0, 0]), ('Si', [1.42, 1.3665, 1.3665])], fcc(5.466))
+AL = ([('Al', [0, 0, 0])], fcc(4.04))
+GRAPHENE = ([('C', [0, 0, 0]), ('C', [0, 1.42, 0])], [[2.4595, 0, 0], [-1.22975, 2.13, 0], [0, 0, 8]])
+H2 = ([('H', [0, 0, 0]), ('H', [0, 0, 0.75])], cube(6.0))
+MONOCLINIC = (SI[0], [[5, 0, 0], [0.7, 5, 0], [0.4, 0, 6]])
+METAL = {'Theory.PW.Occupations': 'Smearing (metal)'}
+BANDS = {'Runtype.ECCEPW.Bands': 1}
+CASES = {
+    'si-energy': (SI, 'Energy', {}),
+    'si-bands': (SI, 'Energy', dict(BANDS, **{'Runtype.ECCEPW.BandSteps': 10})),
+    'si-lda-own-path': (SI, 'Energy', dict(BANDS, **{
+        'Theory.ECCEPW.Functional': 'LDA', 'Theory.ECCEPW.CutoffLevel': 'Own value', 'Theory.PW.EcutWfc': 30,
+        'Runtype.ECCEPW.BandPath': 'L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5', 'Runtype.PW.PrintStress': 1})),
+    'si-relax': (SI_PUSHED, 'Geometry', {'Theory.ECCEPW.CutoffLevel': 'Low'}),
+    'al-metal': (AL, 'Energy', dict(METAL, **{'Theory.PW.KPointsNk%d' % i: 8 for i in (1, 2, 3)})),
+    'al-cell': (AL, 'Geometry', dict(METAL, **{'Runtype.PW.OptimizeCell': 1, 'Theory.PW.Smearing': 'Gaussian',
+                                              'Theory.PW.KPointsSk1': 1, 'Theory.PW.KPointsSk2': 1,
+                                              'Theory.PW.KPointsSk3': 1, 'Runtype.ECCEPW.Pressure': 1.5})),
+    'h2-box': (H2, 'Energy', {'Theory.PW.KPointScheme': 'Gamma point only', 'Theory.ECCEPW.CutoffLevel': 'Low'}),
+    'fe-metal': (([('Fe', [0, 0, 0])], bcc(2.83)), 'Energy', dict(METAL, **BANDS)),
+    'graphene-bands': (GRAPHENE, 'Energy', dict(BANDS, **{'Theory.PW.KPointsNk3': 1})),
+}
+REFUSED = [
+    ('an element without a file', ([('Si', [0, 0, 0]), ('U', [1, 1, 1])], fcc(5)), 'Energy', {},
+     'no PBE pseudopotential for U comes with ECCE-PW; it has Ag, Al'),
+    ('LDA for another element than Si', AL, 'Energy', dict(METAL, **{'Theory.ECCEPW.Functional': 'LDA'}), 'Use PBE'),
+    ('no lattice', (SI[0], None), 'Energy', {}, 'has no lattice'),
+    ('a flat cell', (SI[0], [[1, 0, 0], [0, 1, 0], [1, 1, 0]]), 'Energy', {}, 'do not span a cell'),
+    ('an odd number of electrons', AL, 'Energy', {}, '3 valence electrons, an odd number: choose Smearing'),
+    ('a charge', SI, 'Energy', {'Charge': 1}, 'neutral cells only'),
+    ('a triplet', SI, 'Energy', {'Multiplicity': 3}, 'no spin polarisation'),
+    ('a run type it has not', SI, 'Dynamics', {}, "unsupported runtype 'Dynamics'"),
+    ('a lattice without a path', MONOCLINIC, 'Energy', BANDS, 'no path is known for this lattice'),
+    ('a broken path', SI, 'Energy', dict(BANDS, **{'Runtype.ECCEPW.BandPath': 'L 0.5 0.5; G 0 0 0'}), "has 'L 0.5 0.5'"),
+    ('a cutoff of zero', SI, 'Energy', {'Theory.ECCEPW.CutoffLevel': 'Own value', 'Theory.PW.EcutWfc': 0},
+     'the cutoff must be a positive number'),
+    ('no atoms', ([], fcc(5)), 'Energy', {}, 'no atoms'),
+]
+
+
+def deck(folder, structure, runtype, settings):
+    folder.mkdir(parents=True)
+    values = {'title': 'test', 'Category': 'PW', 'Theory': 'PW', 'RunType': runtype, 'Charge': 0}
+    values.update({('ES.' + k if '.' in k else k): v for k, v in settings.items()})
+    (folder / 'x.param').write_text(''.join('%s: %s\n' % kv for kv in values.items()))
+    (folder / 'x.frag').write_text(frag(*structure))
+    (folder / 'x.epwin').write_bytes((PARSERS / 'eccepw.tpl').read_bytes())
+    proc = subprocess.run([sys.executable, str(PARSERS / 'ai.eccepw'), '-p', '-f', '-n', 'x', '-t', 'x.epwin'],
+                          cwd=str(folder), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    return (None if proc.returncode else (folder / 'x.epwin').read_bytes().decode()), proc.stderr
+
+
+def tables():
+    for name, table in ai.TABLES.items():
+        there = {f.stem: int(float(re.search(r'z_valence="([^"]+)"', f.read_text())[1]))
+                 for f in (PSEUDO / name.lower()).glob('*.upf')}
+        check(there == {k: v[0] for k, v in table.items()}, name + ': elements and electrons are those of the files', there)
+    for name, vectors, count in (('face-centred cubic', fcc(4), 6), ('body-centred cubic', bcc(3), 6),
+                                 ('simple cubic', cube(4), 6)):
+        found = eccepw_lattice.path(vectors)
+        check(found and found[0] == name and len(found[1]) == count, name + ' is recognised', found)
+    # X and L of fcc are known in the vectors of this primitive cell, up to symmetry.
+    corners = dict(eccepw_lattice.path(fcc(4))[1])
+    check(sorted(round(abs(x), 6) for x in corners['X']) == [0, .5, .5] and
+          [round(x, 6) for x in corners['L']] == [.5, .5, .5], 'X and L of fcc', corners)
+
+
+def registered():
+    spec = build_pack.read_spec(REPO / 'packs/ECCE-PW/pack.txt')
+    files = [path for _, path in build_pack.tree_files(spec)]
+    check(len(files) == 10 and all(f.is_file() for f in files), 'the files of the pack', files)
+    check(spec.get('offer') == 'ECCE_OFFER_PW' and 'ECCE-PW' not in build_pack.preinstalled(), 'behind its switch')
+    edml = (REPO / 'data/client/cap/ECCE-PW.edml').read_text()
+    source = (PARSERS / 'ai.eccepw').read_text()
+    read = {re.sub(r'%d$', '', k) for k in re.findall(r"'(ES\.[\w.%]+)'", source)}
+    offered = set()
+    for part in ('theory', 'runtype'):
+        dialog = (REPO / ('scripts/codereg/eccepw%s.dlg' % part)).read_text()
+        offered |= set(re.findall(r'name=(ES\.\S+)', dialog))
+        check('eccepw%s.dlg' % part in edml and not (REPO / ('scripts/codereg/eccepw%s.py' % part)).exists(),
+              part + ': the native dialog only')
+    offered = {re.sub(r'(KPoints[NS]k)[123]$', r'\1', k) for k in offered}
+    check(offered == read, 'the generator reads every setting and no other', sorted(offered ^ read))
+    check(set(re.findall(r'key="(ES[^"]+)"', edml)) <= offered, 'the summary shows settings that exist')
+
+
+def calculate(program, folder, text, whole):
+    folder.mkdir()
+    functional = re.search(r'^functional (\w+)', text, re.M)[1]
+    for name in re.findall(r'^pseudo \S+ (\S+)', text, re.M):
+        shutil.copy(str(PSEUDO / functional / name), str(folder))
+    if not whole:
+        # Gamma only: the largest cell then takes a second, and all words are read.
+        text = re.sub(r'^kpoints .*', 'kpoints 1 1 1', text, flags=re.M) + '\nmax_iterations 1\n'
+        text = re.sub(r'^cutoff .*', 'cutoff 12 ry', re.sub(r'^relax .*', 'relax no', text, flags=re.M), flags=re.M)
+    (folder / 'x.epwin').write_text(text)
+    start = time.time()
+    proc = subprocess.run([program, '--threads', '2', 'x.epwin'], cwd=str(folder), env=dict(os.environ, OMP_NUM_THREADS='2'),
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    return proc.returncode, proc.stdout, time.time() - start
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--update', action='store_true')
+    parser.add_argument('--program')
+    parser.add_argument('--run', nargs='*')
+    args = parser.parse_args()
+    tables()
+    registered()
+    top = Path(tempfile.mkdtemp(prefix='eccepw_'))
+    try:
+        for name, (structure, runtype, settings) in CASES.items():
+            text, said = deck(top / name, structure, runtype, settings)
+            golden = HERE / 'ecce_golden' / (name + '.epwin')
+            if args.update and text:
+                golden.parent.mkdir(exist_ok=True)
+                golden.write_bytes(text.encode())
+            check(text is not None and golden.is_file() and text == golden.read_bytes().decode(), name, said or text)
+            if text and args.program and (not args.run or name in args.run):
+                whole = args.run is not None
+                code, out, took = calculate(os.path.abspath(args.program), top / name / 'run', text, whole)
+                check(code == 0 if whole else code in (0, 241), '%s: ecce-pw, %.1f s' % (name, took), out[-600:])
+        for number, (what, structure, runtype, settings, expected) in enumerate(REFUSED):
+            text, said = deck(top / ('refused%d' % number), structure, runtype, settings)
+            check(text is None and expected in said, 'refused: ' + what, said or text)
+    finally:
+        shutil.rmtree(str(top))
+    return check.finish()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

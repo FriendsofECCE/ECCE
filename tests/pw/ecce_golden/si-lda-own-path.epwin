@@ -1,0 +1,22 @@
+title test
+functional lda
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo Si Si.upf
+cutoff 30 ry
+kpoints 4 4 4
+forces yes
+stress yes
+kpath
+  0.50000000 0.50000000 0.50000000 L 20
+  0.00000000 0.00000000 0.00000000 G 20
+  0.50000000 0.00000000 0.50000000 X
+end
+lattice angstrom
+  0.00000000 2.73300000 2.73300000
+  2.73300000 0.00000000 2.73300000
+  2.73300000 2.73300000 0.00000000
+end
+atoms angstrom
+  Si 0.00000000 0.00000000 0.00000000
+  Si 1.36650000 1.36650000 1.36650000
+end
