@@ -69,8 +69,8 @@ def check(lines, told, finding):
             'The plane-wave cutoff is missing or not above zero. With no plane waves there is nothing to calculate; '
             'a value from the table for your elements is the safe choice.')
     if 'pressure' in seen and (seen.get('relax', (0, ['']))[1] or [''])[0].lower() != 'cell':
-        say('BAD', seen['pressure'][0], 'pressure', 'A pressure is given, but the cell is not relaxed, so it has '
-            'no effect on anything. Add "relax cell", or take the pressure line out.')
+        say('BAD', seen['pressure'][0], 'pressure', 'A pressure is given, but the cell is not relaxed: ecce-pw '
+            'stops on that. Add "relax cell", or take the pressure line out.')
     table = TABLES.get((seen.get('functional', (0, ['']))[1] or [''])[0].upper(), {})
     known = bool(elements)
     for n, name in _first(elements):

@@ -61,11 +61,18 @@ The pseudopotentials are those of PseudoDojo, so ECCE chooses them for you.
 
 ## How long it takes
 
-On a laptop with a few cores, the silicon energy takes seconds, the band
-calculation about a minute and the relaxation a few minutes. Metals need
-smearing and more k-points and take several times as long. A cell of 50
-atoms is out of reach for a lesson. [TO CHECK: times measured on the build
-machine]
+Measured with two threads on a desktop computer, at the default settings:
+
+| Calculation | Time |
+|---|---|
+| Silicon, energy | 2 s |
+| Silicon, bands | 6 s |
+| Silicon, relaxation | 4 s |
+| Aluminium, relaxation of the cell | 4 s |
+| Iron, bands | 15 s |
+
+A cell with much empty space takes longer: the bands of graphene need more than
+40 seconds. The program is meant for cells of a few atoms.
 
 ## The band gap is too small
 
