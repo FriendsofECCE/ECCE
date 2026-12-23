@@ -206,6 +206,11 @@ def clean(p, what, done=True):
           what + (": " + "; ".join(fails[:3]) if fails else
                   "" if "script done" in p.stdout or not done else
                   ": did not finish\n" + p.stdout[-800:]))
+    if fails:
+        #  Which command went wrong, and what the program said around it.
+        lines = p.stdout.splitlines()
+        at = lines.index(fails[0])
+        print("\n".join("      | " + l for l in lines[max(0, at - 15):at + 5]))
 
 
 def user_mode(tmp, display, build):
@@ -1256,6 +1261,7 @@ select cluster
 tab job
 set blk:wrapup 'echo unsaved'
 answer cancel
+expect enabled edit-file 1
 click edit-file
 expect raw-dialog 0
 expect dirty 1
