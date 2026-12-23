@@ -1,0 +1,80 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    orca-nebts-path
+desc:    orca.desc
+fixture: orca/nebts.out (2971 lines)
+args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
+
+[IRCCOORD][IRCENERGY]  Script=orca.nebpath  Freq=last  Skip=-  Lines=-
+  Begin=^\s*PATH SUMMARY
+  End=^(Straight line distance between images|STATISTICS)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=513 fed=13 rc=0 first-fed='                         PATH SUMMARY'
+    key: IRCCOORD
+      size: 6
+      values: 0 1 2 3 4 5
+      units: Point
+    key: IRCENERGY
+      size: 6
+      values: -92.34348 -92.27462 -92.25214 -92.24605 -92.25656 -92.28429
+      units: Hartree
+
+[NNREPUL][ONEELEC][TWOELEC]  Script=orca.energydecomp  Freq=all  Skip=0  Lines=4
+  Begin=Nuclear Repulsion\s*:
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=859 fed=4 rc=0 first-fed='Nuclear Repulsion  :         24.04330042569847 Eh             654.25147 eV'
+    key: NNREPUL
+      size: 1
+      values: 24.04330042569847
+      units: Hartree
+    key: ONEELEC
+      size: 1
+      values: -171.56571138468092
+      units: Hartree
+    key: TWOELEC
+      size: 1
+      values: 55.27636489395368
+      units: Hartree
+
+[PE][KE]  Script=orca.energydecomp  Freq=all  Skip=0  Lines=2
+  Begin=Potential Energy\s*:
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=865 fed=2 rc=0 first-fed='Potential Energy   :       -184.32033451264920 Eh           -5015.61129 eV'
+    key: PE
+      size: 1
+      values: -184.32033451264920
+      units: Hartree
+    key: KE
+      size: 1
+      values: 92.07428844762045
+      units: Hartree
+
+[ORBSYM][ORBSYMBETA]  Script=orca.orbsym  Freq=last  Skip=2  Lines=-
+  Begin=ORBITAL ENERGIES
+  End=^-{4,}\s*$
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=882 fed=23 rc=0 first-fed=''
+    (script emitted no property)
+
+[DIPOLEORIGIN]  Script=orca.dipoleorigin  Freq=last  Skip=-  Lines=1
+  Begin=Choice of electric origin
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=422 fed=1 rc=0 first-fed='Choice of electric origin   ... Center of mass'
+    key: DIPOLEORIGIN
+      size: 1
+      values: centre_of_mass
+      units: NA
+
+[DELTAE]  Script=orca.deltae  Freq=all  Skip=0  Lines=1
+  Begin=^\s*\d+\s+-?\d+\.\d+\s+-?\d+\.\d+[eE][+-]\d+
+  begins=2 delivered=2 buffered_away=0
+  block 1: begin-line=840 fed=1 rc=0 first-fed='    1    -92.2460460649111269     0.00e+00  6.16e-07  3.26e-06  6.04e-07     0.0'
+    key: DELTAE
+      size: 1
+      values: 0.00e+00
+      units: Hartree
+  block 2: begin-line=842 fed=1 rc=0 first-fed='    2    -92.2460460649735694    -6.24e-11  5.47e-07  2.52e-06  1.88e-06     0.0'
+    key: DELTAE
+      size: 1
+      values: -6.24e-11
+      units: Hartree
+

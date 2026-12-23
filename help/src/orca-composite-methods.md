@@ -58,3 +58,15 @@ CCSD offers the Gradient and Geometry run types, so a bond can be scanned at
 the CCSD level. ORCA 6.1.1 has analytic CCSD gradients for a closed-shell
 reference; for an open-shell one ECCE adds `NumGrad`, and each step costs
 a numerical gradient.
+
+## Polarizability and NEB paths
+
+In the ORCA Runtype Details, **Properties > Polarizability** works for every
+run type: it adds `%elprop Polar 1` and the static polarizability tensor
+appears under Properties > Polarizability (atomic units).
+
+The run types **Transition State (NEB)**, **(NEB-CI)** and **(NEB-TS)** take
+the same reactant, product and number of images; only NEB-TS uses a TS guess.
+When the job has finished, the energies and structures of the converged path
+are in the IRC Path panel, one point per image (the interpolated TS row of
+NEB-TS is not an image).

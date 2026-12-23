@@ -141,6 +141,16 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       values: 0 0 0 0 0 0 80.07 25.44 68.75
       units: KM/Mole
 
+[POLARIZ]  Script=orca.polar  Freq=last  Skip=0  Lines=-
+  Begin=^The raw cartesian tensor
+  End=^diagonalized tensor
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=892 fed=5 rc=0 first-fed='The raw cartesian tensor (atomic units):'
+    key: POLARIZ
+      size: 6
+      rowlabels: XX XY XZ YY YZ ZZ
+      values: 2.981242637 -0.000000000 -0.000000000 6.794122713 0.000000000 4.973381822
+
 [VIBRAM][VIBRAMDEPOL]  Script=orca.vibram  Freq=last  Skip=5  Lines=-
   Begin=RAMAN SPECTRUM
   End=The first frequency considered to be a vibration

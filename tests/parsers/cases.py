@@ -1220,6 +1220,11 @@ CASES = [
                                          'prints no Irrep column'},
         parse_args=('.', 'Vibration', 'SCF', 'RHF', '0'),
         expect={
+            # #282: static polarizability, XX XY XZ YY YZ ZZ in a.u.
+            'POLARIZ': dict(keys={'POLARIZ': {
+                'size': '6', 'rowlabels': 'XX XY XZ YY YZ ZZ',
+                'values': '2.981242637 -0.000000000 -0.000000000 '
+                          '6.794122713 0.000000000 4.973381822'}}),
             'VIBFREQ': dict(keys={'VIBFREQ': {
                 'size': '9',
                 'values': '0.00 0.00 0.00 0.00 0.00 0.00 1789.30 3978.84 '
@@ -1241,6 +1246,21 @@ CASES = [
                                 'values': '0 0 0 0 0 0 0.530134 0.169961 '
                                           '0.750000'},
             }),
+        },
+    ),
+    # #471: the converged NEB-TS path (PATH SUMMARY FOR NEB-TS) as IRCCOORD /
+    # IRCENERGY, 6 images; the interpolated TS row is not one of them.
+    dict(
+        name='orca-nebts-path',
+        desc='orca.desc',
+        fixture='orca/nebts.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Transition State (NEB-TS)', 'SCF', 'RHF', '0'),
+        expect={
+            'IRCCOORD][IRCENERGY': dict(keys={
+                'IRCCOORD': {'size': '6', 'values': '0 1 2 3 4 5'},
+                'IRCENERGY': {'size': '6', 'values': '-92.34348 -92.27462 '
+                              '-92.25214 -92.24605 -92.25656 -92.28429'}}),
         },
     ),
     dict(
