@@ -121,6 +121,11 @@ The mouse wheel zooms about the pointer (Shift+wheel zooms the vertical axis
 only); on a linear or √y vertical axis the bottom of the axis stays where it is,
 so the baseline below zero stays in view. Dragging a rectangle zooms to it, the
 right or middle button pans, and a double click returns to the opening view.
+
+A click on a curve marks that place in the 3-D view with an orange ball on
+the line (Along a line) or a see-through sphere of that radius about the atom
+(Around an atom). A second click moves the mark; a new calculation or closing
+the panel removes it. The text under the plot says where the mark is.
 **Show all** resets the zoom to show the whole curves, including the peaks that **clip peaks**
 cut off at the nuclei.
 

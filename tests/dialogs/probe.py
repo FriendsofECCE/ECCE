@@ -82,7 +82,7 @@ def parameters(data):
 
 def setup(code, offer, context):
     special = ('stored-sn2_qst3' if 'Transition State (QST)' in context else
-               'neb-Yes-true' if 'Transition State (NEB-TS)' in context else
+               'neb-Yes-true' if 'Transition State (NEB' in context else
                'pseudo-type-paw' if offer.key == 'ES.Theory.PW.PseudoType' else '')
     files = dict(fixture(code, special))
     param_name = next(k for k in files if k.endswith('.param'))

@@ -1896,6 +1896,8 @@ void WorkflowJoinDialog::validate()
   const string rt = WorkflowSteps::joinRunType(p_code);
   string what = tsEndsOf(rt) == TS_ENDS_QST ? (guess ? "QST3" : "QST2")
               : rt.find("NEB-TS") != string::npos ? "NEB-TS"
+              : rt.find("NEB-CI") != string::npos ? "NEB-CI"
+              : rt.find("(NEB)") != string::npos ? "NEB"
                                                   : "TS from two ends";
   p_what->SetLabel(what + (guess ? " with a TS guess" : ""));
   p_problem->SetLabel(wxString::FromUTF8(problem.c_str()));

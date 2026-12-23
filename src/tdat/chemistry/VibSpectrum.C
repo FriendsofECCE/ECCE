@@ -301,43 +301,53 @@ double VibSpectrum::envelope(VibKind kind, double wn) const
   return sum;
 }
 
-void VibSpectrum::setCompare(const VibSpectrum& other, const string& label)
+void VibSpectrum::setCompare(const VibSpectrum& other, const string& label,
+                             const string& code)
 {
-  p_cmp.reset(new VibSpectrum(other));
-  p_cmp->p_cmp.reset();
-  p_cmp->p_scale = p_scale;
-  p_cmp->p_fwhm = p_fwhm;
-  p_cmp->p_shape = p_shape;
-  p_cmpLabel = label;
+  p_cmp.clear();
+  addCompare(other, label, code);
+}
+
+bool VibSpectrum::addCompare(const VibSpectrum& other, const string& label,
+                             const string& code)
+{
+  if (compareCount() >= MAX_COMPARE) return false;
+  Other o = { std::make_shared<VibSpectrum>(other), label, code };
+  o.spec->p_cmp.clear();
+  o.spec->p_scale = p_scale;
+  o.spec->p_fwhm = p_fwhm;
+  o.spec->p_shape = p_shape;
+  p_cmp.push_back(o);
+  return true;
 }
 
 //  Both known units (km/mol) or both relative: as printed.  Otherwise the
-//  second is stretched so its tallest stick equals this one's.
-double VibSpectrum::compareFactor(VibKind kind) const
+//  other is stretched so its tallest stick equals this one's.
+double VibSpectrum::compareFactor(VibKind kind, int n) const
 {
-  if (!hasCompare(kind) || !p_has[kind]) return 1.0;
-  if (p_relative[kind] == p_cmp->p_relative[kind]) return 1.0;
+  if (!hasCompare(kind, n) || !p_has[kind]) return 1.0;
+  if (p_relative[kind] == p_cmp[n].spec->p_relative[kind]) return 1.0;
   double mine = 0, theirs = 0;
-  const vector<VibStick> a = sticks(kind), b = p_cmp->sticks(kind);
+  const vector<VibStick> a = sticks(kind), b = p_cmp[n].spec->sticks(kind);
   for (size_t i = 0; i < a.size(); i++) mine = max(mine, a[i].intensity);
   for (size_t i = 0; i < b.size(); i++) theirs = max(theirs, b[i].intensity);
   return theirs > 0 && mine > 0 ? mine / theirs : 1.0;
 }
 
-vector<VibStick> VibSpectrum::compareSticks(VibKind kind) const
+vector<VibStick> VibSpectrum::compareSticks(VibKind kind, int n) const
 {
   vector<VibStick> out;
-  if (!hasCompare(kind)) return out;
-  out = p_cmp->sticks(kind);
-  const double f = compareFactor(kind);
+  if (!hasCompare(kind, n)) return out;
+  out = p_cmp[n].spec->sticks(kind);
+  const double f = compareFactor(kind, n);
   for (size_t i = 0; i < out.size(); i++) out[i].intensity *= f;
   return out;
 }
 
-double VibSpectrum::compareEnvelope(VibKind kind, double wn) const
+double VibSpectrum::compareEnvelope(VibKind kind, double wn, int n) const
 {
-  if (!hasCompare(kind)) return 0.0;
-  return p_cmp->envelope(kind, wn) * compareFactor(kind);
+  if (!hasCompare(kind, n)) return 0.0;
+  return p_cmp[n].spec->envelope(kind, wn) * compareFactor(kind, n);
 }
 
 void VibSpectrum::setExperimental(const vector<double>& x,
@@ -383,10 +393,9 @@ double VibSpectrum::maxStick(VibKind kind, double lo, double hi) const
   for (size_t i = 0; i < s.size(); i++)
     if (s[i].wavenumber >= lo && s[i].wavenumber <= hi)
       m = max(m, s[i].intensity);
-  const vector<VibStick> c = compareSticks(kind);
-  for (size_t i = 0; i < c.size(); i++)
-    if (c[i].wavenumber >= lo && c[i].wavenumber <= hi)
-      m = max(m, c[i].intensity);
+  for (int k = 0; k < compareCount(); k++)
+    for (const VibStick& c : compareSticks(kind, k))
+      if (c.wavenumber >= lo && c.wavenumber <= hi) m = max(m, c.intensity);
   return m;
 }
 
@@ -402,16 +411,18 @@ double VibSpectrum::maxEnvelope(VibKind kind, double lo, double hi) const
   double m = 0;
   for (int i = 0; i <= n; i++) {
     const double x = lo + (hi - lo) * i / n;
-    m = max(m, max(envelope(kind, x), compareEnvelope(kind, x)));
+    m = max(m, envelope(kind, x));
+    for (int k = 0; k < compareCount(); k++)
+      m = max(m, compareEnvelope(kind, x, k));
   }
   for (int i = 0; i < (int)p_freq.size(); i++) {
     const double c = wavenumber(i);
     if (c >= lo && c <= hi) m = max(m, envelope(kind, c));
   }
-  if (p_cmp)
-    for (int i = 0; i < (int)p_cmp->p_freq.size(); i++) {
-      const double c = p_cmp->wavenumber(i);
-      if (c >= lo && c <= hi) m = max(m, compareEnvelope(kind, c));
+  for (int k = 0; k < compareCount(); k++)
+    for (int i = 0; i < (int)p_cmp[k].spec->p_freq.size(); i++) {
+      const double c = p_cmp[k].spec->wavenumber(i);
+      if (c >= lo && c <= hi) m = max(m, compareEnvelope(kind, c, k));
     }
   return m;
 }
@@ -447,12 +458,12 @@ void VibSpectrum::defaultRange(double *lo, double *hi) const
     if (isImaginary(i)) minImag = min(minImag, w);
     else { minReal = min(minReal, w); maxReal = max(maxReal, w); }
   }
-  if (p_cmp)
-    for (int i = 0; i < (int)p_cmp->p_freq.size(); i++) {
-      if (!p_cmp->isVibration(i)) continue;
-      const double w = p_cmp->wavenumber(i);
+  for (const Other& o : p_cmp)
+    for (int i = 0; i < (int)o.spec->p_freq.size(); i++) {
+      if (!o.spec->isVibration(i)) continue;
+      const double w = o.spec->wavenumber(i);
       any = true;
-      if (p_cmp->isImaginary(i)) minImag = min(minImag, w);
+      if (o.spec->isImaginary(i)) minImag = min(minImag, w);
       else { minReal = min(minReal, w); maxReal = max(maxReal, w); }
     }
   if (nmr()) {
@@ -492,9 +503,11 @@ string vibSpectrumCsv(const VibSpectrum& s, VibKind kind,
   out.imbue(std::locale::classic());
   out.precision(8);
   const bool curve = s.fwhm() > 0 && step > 0 && hi > lo;
-  const bool second = s.hasCompare(kind);
+  vector<int> others;
+  for (int k = 0; k < s.compareCount(); k++)
+    if (s.hasCompare(kind, k)) others.push_back(k);
   const string nameA = headingOf(info.calculation, "first");
-  const string nameB = headingOf(s.compareLabel(), "second");
+  auto nameOf = [&s](int k) { return headingOf(s.compareLabel(k), "second"); };
 
   out << "# ECCE vibrational spectrum\n";
   out << "# calculation: " << info.calculation << "\n";
@@ -506,9 +519,9 @@ string vibSpectrumCsv(const VibSpectrum& s, VibKind kind,
       << (curve ? (s.lineShape() == LINE_LORENTZIAN ? "Lorentzian" : "Gaussian")
                 : "none")
       << ", FWHM " << s.fwhm() << " cm-1\n";
-  if (second) {
-    out << "# compared with: " << s.compareLabel();
-    if (!info.compareCode.empty()) out << " (" << info.compareCode << ")";
+  for (int k : others) {
+    out << "# compared with: " << s.compareLabel(k);
+    if (!s.compareCode(k).empty()) out << " (" << s.compareCode(k) << ")";
     out << ", same scaling factor and broadening\n";
   }
   out << "# wavenumbers are scaled; the curve is intensity per cm-1\n";
@@ -532,10 +545,10 @@ string vibSpectrumCsv(const VibSpectrum& s, VibKind kind,
     out << "," << base[i].irrep << "\n";
   }
 
-  if (second) {
-    out << "\n# sticks of " << s.compareLabel() << "\n";
+  for (int k : others) {
+    out << "\n# sticks of " << s.compareLabel(k) << "\n";
     out << "mode,frequency_cm-1,intensity,symmetry\n";
-    const vector<VibStick> cs = s.compareSticks(kind);
+    const vector<VibStick> cs = s.compareSticks(kind, k);
     for (size_t i = 0; i < cs.size(); i++)
       out << cs[i].mode + 1 << "," << cs[i].wavenumber << ","
           << cs[i].intensity << "," << cs[i].irrep << "\n";
@@ -548,13 +561,12 @@ string vibSpectrumCsv(const VibSpectrum& s, VibKind kind,
   if (curve) {
     out << "\n# broadened curve, " << step << " cm-1 grid from " << lo
         << " to " << hi << "\n";
-    const bool diff = second && s.difference();
+    const bool diff = !others.empty() && s.difference();
     const bool exp = s.hasExperimental();
-    if (second)
-      out << "wavenumber_cm-1,intensity_" << nameA << ",intensity_" << nameB;
-    else
-      out << "wavenumber_cm-1,intensity";
-    if (diff) out << ",difference_" << nameB << "_minus_" << nameA;
+    out << "wavenumber_cm-1,intensity";
+    if (!others.empty()) out << "_" << nameA;
+    for (int k : others) out << ",intensity_" << nameOf(k);
+    if (diff) out << ",difference_" << nameOf(s.differenceIndex(kind)) << "_minus_" << nameA;
     if (exp) out << ",experimental";
     out << "\n";
     const double factor = exp ? s.experimentalFactor(kind, lo, hi) : 0.0;
@@ -562,7 +574,7 @@ string vibSpectrumCsv(const VibSpectrum& s, VibKind kind,
     for (long i = 0; i <= n; i++) {
       const double x = lo + i * step;
       out << x << "," << s.envelope(kind, x);
-      if (second) out << "," << s.compareEnvelope(kind, x);
+      for (int k : others) out << "," << s.compareEnvelope(kind, x, k);
       if (diff) out << "," << s.differenceEnvelope(kind, x);
       if (exp) {
         const double v = s.experimentalValue(x, factor);

@@ -392,6 +392,41 @@ static void testCsv()
 
 //  A second calculation beside the first (#173): its own modes, the
 //  first one's scale and width, numbers in the same unit.
+//  Three others (#562): each follows the settings, the y range covers all,
+//  and the CSV has a stick block and a column of each.
+static void testCompareSeveral()
+{
+  VibSpectrum a = water();
+  a.setFwhm(20);
+  const char *names[3] = { "one", "two", "three" };
+  for (int k = 0; k < 3; k++) {
+    VibSpectrum b;
+    b.setModes(std::vector<double>(1, 1000.0 * (k + 1)), std::vector<std::string>());
+    b.setIntensities(VIB_IR, std::vector<double>(1, 100.0 * (k + 1)), "KM/Mole");
+    CHECK(a.addCompare(b, names[k], "ORCA"));
+  }
+  a.setScale(0.5);
+  CHECK(a.compareCount() == 3);
+  for (int k = 0; k < 3; k++)
+    CHECK(near(a.compareSticks(VIB_IR, k)[0].wavenumber, 500.0 * (k + 1), 1e-9));
+  CHECK(near(a.maxStick(VIB_IR, 0, 5000), 300.0, 1e-9));
+  a.setDifference(true);
+  CHECK(near(a.differenceEnvelope(VIB_IR, 500.0),
+             a.compareEnvelope(VIB_IR, 500.0, 0) - a.envelope(VIB_IR, 500.0), 1e-12));
+  SpectrumCsvInfo info;
+  info.calculation = "own";
+  const std::string csv = vibSpectrumCsv(a, VIB_IR, info, 0, 2000, 10);
+  CHECK(csv.find("wavenumber_cm-1,intensity_own,intensity_one,intensity_two,"
+                 "intensity_three,difference_one_minus_own\n") != std::string::npos);
+  CHECK(csv.find("# compared with: three (ORCA)") != std::string::npos);
+  CHECK(csv.find("# sticks of two\n") != std::string::npos);
+  VibSpectrum extra = water();
+  CHECK(a.addCompare(extra, "four") && a.addCompare(extra, "five"));
+  CHECK(!a.addCompare(extra, "six"));
+  a.setCompare(extra, "alone");
+  CHECK(a.compareCount() == 1 && a.compareLabel() == "alone");
+}
+
 static void testCompare()
 {
   VibSpectrum a = water();
@@ -438,13 +473,12 @@ static void testCompare()
   a.setCompare(c, "water-c");
   CHECK(near(a.compareFactor(VIB_IR), 44.2829, 1e-9));
   CHECK(near(a.compareSticks(VIB_IR)[2].intensity, 44.2829, 1e-9));
-  a.setCompare(b, "water-b");
+  a.setCompare(b, "water-b", "ORCA");
 
   //  CSV: the second's sticks in a block of their own, its curve a third
   //  column, both calculations named.
   SpectrumCsvInfo info;
   info.calculation = "water-a";
-  info.compareCode = "ORCA";
   const std::string csv = vibSpectrumCsv(a, VIB_IR, info, 3900, 4500, 1.0);
   CHECK(csv.find("# compared with: water-b (ORCA)") != std::string::npos);
   CHECK(csv.find("# sticks of water-b") != std::string::npos);
@@ -492,6 +526,7 @@ int main()
   testSticks();
   testCsv();
   testCompare();
+  testCompareSeveral();
   printf("%d checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;
 }

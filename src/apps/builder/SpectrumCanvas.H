@@ -667,30 +667,28 @@ class SpectrumCanvas : public wxPanel
           if (s.mode == p_s->selected) paintSelection(dc, pane, x, y, s.mode);
         }
       }
-      //  The second calculation (#173), in its own colour on the same
-      //  axes: its curve outline and, with the sticks, thin sticks.  Not
+      //  The other calculations (#173, #562), each in its own colour and
+      //  dash on the same axes: the curve outline and, with the sticks, thin sticks.  Not
       //  clickable; the table and the mode animation belong to the first.
-      const bool second = p_s->spec.hasCompare(kind);
-      if (second) {
-        //  Reddish purple: series(3) is a bluish green next to the Raman green.
-        const wxColour other = p_palette.series(2);
+      for (int n = 0; n < p_s->spec.compareCount(); n++) {
+        if (!p_s->spec.hasCompare(kind, n)) continue;
         if (envelope) {
           std::vector<wxPoint> c2;
           for (int px = 0; px < pane.width; px++) {
             const double wn = p_s->axis.fromFraction(
                 (px + 0.5) / (double)pane.width);
             c2.push_back(wxPoint(pane.x + px,
-                                 yOf(pane, p_s->spec.compareEnvelope(kind, wn),
+                                 yOf(pane, p_s->spec.compareEnvelope(kind, wn, n),
                                      envAxis.y.top)));
           }
           if (c2.size() > 1) {
-            dc.SetPen(wxPen(other, 2));
+            dc.SetPen(comparePen(n, 2));
             dc.DrawLines((int)c2.size(), &c2[0]);
           }
         }
         if (drawSticks) {
-          const std::vector<VibStick> cs = p_s->spec.compareSticks(kind);
-          dc.SetPen(wxPen(other, 1));
+          const std::vector<VibStick> cs = p_s->spec.compareSticks(kind, n);
+          dc.SetPen(comparePen(n, 1));
           for (size_t i = 0; i < cs.size(); i++) {
             if (cs[i].wavenumber < lo || cs[i].wavenumber > hi) continue;
             const int x = xOf(pane, cs[i].wavenumber);
@@ -727,7 +725,7 @@ class SpectrumCanvas : public wxPanel
         }
       }
       dc.DestroyClippingRegion();
-      if (second) paintKey(dc, pane, series, p_palette.series(2));
+      if (p_s->spec.hasCompare(kind)) paintKey(dc, pane, series, kind);
       if (!p_s->highlightLabel.empty()) {
         dc.SetFont(*wxSMALL_FONT);
         const wxString t = wxString::Format("highlight: %s (modes with 10 %% or more)",
@@ -845,7 +843,8 @@ class SpectrumCanvas : public wxPanel
         dc.DrawLines((int)d.size(), &d[0]);
       }
       dc.SetTextForeground(col);
-      dc.DrawText(wxString::FromUTF8(("difference: " + sp.compareLabel() +
+      dc.DrawText(wxString::FromUTF8(("difference: " +
+                                      sp.compareLabel(sp.differenceIndex(kind)) +
                                       " minus " + sp.label()).c_str()),
                   pane.x + 6, pane.y + 3);
       dc.DestroyClippingRegion();
@@ -882,45 +881,70 @@ class SpectrumCanvas : public wxPanel
                   std::max(pane.y, top - e.y - 2));
     }
 
+    //  The n-th other calculation's line: hue, lightness and dash all differ,
+    //  so the curves are told apart without the colours too.  Not amber
+    //  (highlight) or bluish green (Raman).
+    wxPen comparePen(int n, int width) const
+    {
+      static const unsigned char light[4][3] = {
+        {185, 40, 40}, {95, 60, 175}, {125, 85, 30}, {90, 90, 90} };
+      static const unsigned char dark[4][3] = {
+        {255, 115, 105}, {180, 155, 255}, {215, 175, 115}, {190, 190, 190} };
+      static const wxPenStyle dash[4] = {
+        wxPENSTYLE_LONG_DASH, wxPENSTYLE_DOT_DASH, wxPENSTYLE_SHORT_DASH,
+        wxPENSTYLE_DOT };
+      if (n <= 0) return wxPen(p_palette.series(2), width);
+      const unsigned char *c = (p_palette.dark_ ? dark : light)[(n - 1) % 4];
+      return wxPen(wxColour(c[0], c[1], c[2]), width, dash[(n - 1) % 4]);
+    }
+
     //  Which curve is which calculation: a swatch and a name each, at the
     //  top left of the pane.
     void paintKey(wxDC& dc, const wxRect& pane, const wxColour& first,
-                  const wxColour& second)
+                  VibKind kind)
     {
       dc.SetFont(*wxSMALL_FONT);
-      const wxString names[2] = {
-        wxString::FromUTF8(p_s->spec.label().c_str()),
-        wxString::FromUTF8(p_s->spec.compareLabel().c_str()) };
-      const wxColour cols[2] = { first, second };
+      std::vector<wxString> names(1, wxString::FromUTF8(p_s->spec.label().c_str()));
+      std::vector<wxPen> pens(1, wxPen(first, 3));
+      for (int n = 0; n < p_s->spec.compareCount(); n++) {
+        if (!p_s->spec.hasCompare(kind, n)) continue;
+        names.push_back(wxString::FromUTF8(p_s->spec.compareLabel(n).c_str()));
+        pens.push_back(comparePen(n, 3));
+      }
+      const int rows = (int)names.size();
+      //  A solid line and at most one other keep the short swatch; a dash
+      //  pattern needs a longer one to be told apart.
+      const int swatch = rows > 2 ? 34 : 16;
       const int rowH = dc.GetCharHeight() + 2;
       //  Never reach under the IR | Raman switch; a long name is cut short
       //  and the tooltip carries the whole of it.
-      const int maxText = std::max(30, pane.width - 12 - 34);
-      wxString shown[2];
+      const int maxText = std::max(30, pane.width - 12 - 18 - swatch);
+      std::vector<wxString> shown(rows);
       int w = 0;
-      for (int i = 0; i < 2; i++) {
+      for (int i = 0; i < rows; i++) {
         shown[i] = wxControl::Ellipsize(names[i], dc, wxELLIPSIZE_END, maxText);
         w = std::max(w, dc.GetTextExtent(shown[i]).x);
       }
-      w += 32;
+      w += 16 + swatch;
       //  At the top right, where the low-wavenumber end is usually bare (the
       //  left held the strongest bands), below the IR | Raman switch and the
       //  highlight line when they occupy that corner.
       const int kx = pane.GetRight() - 6 - w;
       const int ky = pane.y + 4 + (p_keyAvoid > 0 ? dc.GetCharHeight() + 8 : 0) +
                      (p_s->highlightLabel.empty() ? 0 : rowH + 2);
-      p_keyRect = wxRect(kx, ky, w, 2 * rowH + 6);
-      p_keyText = names[0] + "\n" + names[1];
+      p_keyRect = wxRect(kx, ky, w, rows * rowH + 6);
+      p_keyText = names[0];
+      for (int i = 1; i < rows; i++) p_keyText += "\n" + names[i];
       dc.SetPen(wxPen(p_palette.grid, 1));
       dc.SetBrush(wxBrush(SpectrumPalette::mix(p_palette.background,
                                                p_palette.text, 0.03)));
-      dc.DrawRectangle(kx, ky, w, 2 * rowH + 6);
-      for (int i = 0; i < 2; i++) {
+      dc.DrawRectangle(kx, ky, w, rows * rowH + 6);
+      for (int i = 0; i < rows; i++) {
         const int y = ky + 3 + i * rowH;
-        dc.SetPen(wxPen(cols[i], 3));
-        dc.DrawLine(kx + 5, y + rowH / 2, kx + 21, y + rowH / 2);
+        dc.SetPen(pens[i]);
+        dc.DrawLine(kx + 5, y + rowH / 2, kx + 5 + swatch, y + rowH / 2);
         dc.SetTextForeground(p_palette.text);
-        dc.DrawText(shown[i], kx + 26, y);
+        dc.DrawText(shown[i], kx + 10 + swatch, y);
       }
     }
 

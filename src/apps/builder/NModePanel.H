@@ -113,6 +113,10 @@ class NModePanel : public NModesGUI,
           spectrum (#173); "" removes it.  False if there is no such
           calculation with IR or Raman data. */
       bool compareWith(const string& name);
+      /** The same with several (#562), at most VibSpectrum::MAX_COMPARE;
+          these replace the ones drawn.  False, and nothing changed, if one
+          of them has no spectrum. */
+      bool compareWith(const vector<string>& names);
 
       /** Spectrum extras (#707).  An experimental spectrum from a CSV file
           (kind "auto", "absorbance" or "transmittance"), read by
@@ -198,7 +202,7 @@ class NModePanel : public NModesGUI,
       void matchBandsDialog(IPropCalculation *other);
       /** Remove every other spectrum: the comparison, the difference and the experimental curve. */
       void removeOtherSpectra();
-      bool hasOtherSpectra() const { return p_compare != nullptr || !p_expX.empty(); }
+      bool hasOtherSpectra() const { return !p_compare.empty() || !p_expX.empty(); }
       /** The panel's own layout: view toggle, viewer group, bottom row. */
       void buildLayout();
       void syncViewControls();
@@ -259,8 +263,8 @@ class NModePanel : public NModesGUI,
       vector<string> p_compLabels;               // short label per mode, as in the table
       VibComposition p_comp;
       vector<double> p_compFreqs;
-      std::shared_ptr<VibSpectrum> p_compare;   // the second curve, if any
-      string p_compareName, p_compareCode;
+      struct Compared { std::shared_ptr<VibSpectrum> spec; string name, code; };
+      std::vector<Compared> p_compare;   // the other curves, in drawing order
 
       wxTimer *p_timer;
       std::vector<double> p_home;   // atoms as they were before the animation

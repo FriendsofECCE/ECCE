@@ -1355,6 +1355,9 @@ button, the orbital list and the plot; quantity, orbital set, spin, axes and
 `tests/apps/densityprofile_panel_test.py`) set these controls whether or not
 Options is open; `dpmore 1` opens it (for a screenshot) and `dplayout W` prints
 which controls are visible, with rectangles, at panel width W (`visible mode,from,to,options,list,plot`).
+A click on a curve marks that place in the 3-D view (switch `DensityProfileMarker`: a ball on
+the line, or a see-through sphere about the atom); `dpmark CURVE INDEX` does the same by
+script (zero-based), `dpmark off` removes it, and `dpstate` prints `marker 0|1 x y z radius`.
 
 The Density of States (OPDOS) panel shows the A and B rows (**Use selection**
 under each), **Options**, **Open in window...** and the plots; Width, Shape,
@@ -3409,3 +3412,9 @@ One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`Hartree`,
 its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometry
 Trace and Step Plots (absolute Hartree, or relative to step 1) read and write
 it. No script command: stored property units are unchanged.
+
+ORCA (#282, #471): `ES.Runtype.ORCA.UsePolarizability=1` writes `%elprop Polar 1`
+for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run types
+`Transition State (NEB)` and `(NEB-CI)` beside `(NEB-TS)`; the final PATH SUMMARY
+(`orca.nebpath`) and `orca.orcain_MEP_trj.xyz` (`orca.nebgeom`) fill IRCCOORD,
+IRCENERGY and IRCGEOM, so the IRC Path panel shows the path.

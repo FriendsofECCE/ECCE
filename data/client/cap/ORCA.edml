@@ -153,6 +153,8 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>Transition State (NEB-TS)</runtype>
     <runtype>Transition State (NEB-TS) + Frequencies</runtype>
     <runtype>IRC</runtype>
@@ -164,6 +166,8 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>Transition State (NEB-TS)</runtype>
     <runtype>Transition State (NEB-TS) + Frequencies</runtype>
     <runtype>IRC</runtype>
@@ -179,6 +183,8 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>Transition State (NEB-TS)</runtype>
     <runtype>Transition State (NEB-TS) + Frequencies</runtype>
     <runtype>IRC</runtype>
@@ -193,6 +199,8 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>Transition State (NEB-TS)</runtype>
     <runtype>Transition State (NEB-TS) + Frequencies</runtype>
     <runtype>IRC</runtype>

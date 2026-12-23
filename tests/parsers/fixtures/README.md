@@ -759,3 +759,10 @@ The run's slope assertion failed (0.0489 versus 0.030 nm/ps), but this
 fixture retains the actual output for parser compatibility, which does
 not depend on the slope assertion. Regenerate with the existing pull test
 and preserve the joined file before its temporary directory is removed.
+
+### Derived: `orca/h2o_opt_scf_failed.out` (#706)
+
+`orca/h2o_opt.out` with the success banner of its third SCF replaced by an
+ERROR / "SCF NOT CONVERGED AFTER 5 CYCLES" banner. Hand-edited on purpose, to
+exercise the failure branch of `orca.scfhist`; the wording of ORCA's failure
+banner is from its manual, not from a captured run.

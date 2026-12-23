@@ -243,3 +243,16 @@ args:    '.' 'Magnetic' 'SCF' 'RHF' '0'
       values: 363.670 365.032 368.379 27.026 30.232 43.780 27.026 30.232 43.780
       units: ppm
 
+[SCFITERVEC][SCFCONVVEC]  Script=orca.scfhist  Freq=all  Skip=0  Lines=2
+  Begin=^\s+\*\s+SUCCESS\s+\*\s*$|SCF NOT CONVERGED AFTER\s+\d+\s+CYCLES
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=501 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+

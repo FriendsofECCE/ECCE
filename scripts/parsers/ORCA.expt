@@ -136,7 +136,7 @@ def keywords(echo, state):
             state['grid'] = b'DefGrid' + match(rb'^DEFGRID([123])$', upper)[1]
         elif match(rb'^(NUM|AN)?FREQ$', upper):
             saw.add(b'FREQ')
-        elif upper in (b'ENGRAD', b'NMR', b'IRC', b'NEB-TS', b'NEB', b'SCANTS'):
+        elif upper in (b'ENGRAD', b'NMR', b'IRC', b'NEB-TS', b'NEB-CI', b'NEB', b'SCANTS'):
             saw.add(upper)
         # Only known library names qualify; performance/auxiliary keywords
         # after a basis must not overwrite and erase its assignment.
@@ -171,12 +171,16 @@ def keywords(echo, state):
     blocks(echo, state)
     if b'NEB-TS' in saw:
         state['runType'] = b'Transition State (NEB-TS)' + (b' + Frequencies' if b'FREQ' in saw else b'')
+    elif b'NEB-CI' in saw:
+        state['runType'] = b'Transition State (NEB-CI)'
+    elif b'NEB' in saw:
+        state['runType'] = b'Transition State (NEB)'
     elif b'OPT' in saw and b'FREQ' in saw:
         state['runType'] = b'GeoVib'
     else:
         state['runType'] = next((value for token, value in ((b'OPT', b'Geometry'), (b'FREQ', b'Vibration'),
                                (b'ENGRAD', b'Gradient'), (b'NMR', b'Magnetic'), (b'IRC', b'IRC')) if token in saw),
-                               None if saw.intersection((b'NEB', b'SCANTS')) else b'Energy')
+                               None if b'SCANTS' in saw else b'Energy')
 
 
 configure_streams()
