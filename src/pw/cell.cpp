@@ -11,7 +11,7 @@ Cell::Cell(const Eigen::Matrix3d& rows) : a(rows) {
   b = 2 * kPi * a.inverse().transpose();
 }
 
-std::vector<KPoint> monkhorstPack(const std::array<int, 3>& n, const Vector3d& shift) {
+std::vector<KPoint> monkhorstPack(const std::array<int, 3>& n, const Vector3d& shift, std::vector<int>* where) {
   std::vector<KPoint> out;
   // Points as whole numbers m = 2 (i + shift), k = m / 2n, so that k and -k
   // are recognised exactly.
@@ -19,6 +19,7 @@ std::vector<KPoint> monkhorstPack(const std::array<int, 3>& n, const Vector3d& s
   for (int d = 0; d < 3; ++d) s[d] = static_cast<int>(std::lround(2 * shift[d]));
   const double w = 1.0 / (static_cast<double>(n[0]) * n[1] * n[2]);
   std::vector<char> used(static_cast<std::size_t>(n[0]) * n[1] * n[2], 0);
+  if (where) where->assign(used.size(), 0);
   auto at = [&](int i, int j, int k) { return (static_cast<std::size_t>(i) * n[1] + j) * n[2] + k; };
   for (int i = 0; i < n[0]; ++i)
     for (int j = 0; j < n[1]; ++j)
@@ -35,6 +36,7 @@ std::vector<KPoint> monkhorstPack(const std::array<int, 3>& n, const Vector3d& s
         const std::size_t m = at(minus[0], minus[1], minus[2]);
         p.weight = m == at(i, j, k) ? w : 2 * w;
         used[at(i, j, k)] = used[m] = 1;
+        if (where) (*where)[at(i, j, k)] = (*where)[m] = static_cast<int>(out.size());
         out.push_back(p);
       }
   return out;

@@ -131,6 +131,9 @@ def activate(key, values, files):
         changes['ES.Runtype.NEB.LevelsDiffer'] = 'false'
     if key.endswith('.EquilibrationEnsemble'):
         changes[key.rsplit('.', 1)[0] + '.StageEquilibrate'] = '1'
+    # The details of a stretched cell count only while it is stretched.
+    if key.rsplit('.', 1)[-1] in ('StretchAxis', 'StretchBy', 'StretchSides'):
+        changes[key.rsplit('.', 1)[0] + '.Stretch'] = '1'
     if key == 'ES.Theory.PW.Smearing':
         changes['ES.Theory.PW.Occupations'] = 'Smearing (metal)'
     if key in ('ES.Theory.SCF.LinearAlgorithm', 'ES.Theory.SCF.MixingAlgorithm',

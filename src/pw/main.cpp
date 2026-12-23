@@ -139,6 +139,14 @@ static int calculate(int argc, char** argv) {
       writePath(os, in, system, r, path);
       good = good && std::count(path.converged.begin(), path.converged.end(), false) == 0;
     } else if (!in.path.empty()) os << "\nNo band structure: the self-consistent field did not converge\n";
+    if (in.dos.wanted && r.converged) {
+      const int least = system.occupied() + 1;
+      const int bands = in.dos.bands ? in.dos.bands : std::max(system.occupied() + 4, system.bands());
+      if (bands < least) throw Error("dos_bands: " + std::to_string(least) + " are needed, one of them empty");
+      const Dos dos = densityOfStates(system, r, in.dos, bands);
+      writeDos(os, in, system, r, dos);
+      good = good && !dos.unconverged;
+    } else if (in.dos.wanted) os << "\nNo density of states: the self-consistent field did not converge\n";
     char b[80];
     std::snprintf(b, sizeof b, "Wall time %.2f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     os << b << (good ? "ecce-pw finished normally\n" : "ecce-pw stopped without converging\n");

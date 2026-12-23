@@ -688,12 +688,104 @@ def bands_reference(exe, pseudo):
     return worst < 1e-3
 
 
+
+def read_dos(text):
+    """Rows (eV, states per eV, states below) and the text after them."""
+    block, rest = text.split("\nDensity of states:")[1].split("End of density of states")
+    return [[float(x) for x in line.split()] for line in block.split("\n")[2:] if line.strip()], rest
+
+
+def dos(exe, pseudo):
+    """Si: the gap where the bands have it, 8 electrons below; Al against free electrons;
+    and wrong input."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-90s %s" % (what, "ok" if ok else "FAIL"))
+        good &= bool(ok)
+
+    si = reference_case("si_pbe", bands=5, cutoff=24, grid=[4, 4, 4], shift=[0.5, 0.5, 0.5])
+    r = scf(exe, scf_input(si, pseudo, path_block(L_G_X) + "\ndos yes\ndos_grid 10 10 10\ndos_step 0.02 ev"))
+    rows, rest = read_dos(r["text"])
+    edges = read_path(r["text"])[1]
+    top, bottom = edges["highest filled level"], edges["lowest empty level"]
+    gap = [e for e, d, n in rows if abs(d) < 1e-9 and abs(n - 8) < 1e-6]
+    check("Si: no states from %.2f to %.2f eV; the bands have the gap from %.2f to %.2f"
+          % (gap[0], gap[-1], top, bottom), abs(gap[0] - top) < 0.04 and abs(gap[-1] - bottom) < 0.06)
+    below = float(re.search(r"([\d.]+) states below it", rest).group(1))
+    check("Si: %.6f states below the gap" % below, abs(below - 8) < 1e-6)
+    summed = sum(d for e, d, n in rows if e < gap[len(gap) // 2]) * 0.02
+    check("Si: the density of states sums to %.5f" % summed, abs(summed - 8) < 1e-3)
+    check("Si: never negative, the integral never falls", all(d >= 0 for _, d, _ in rows) and all(a[2] <= b[2] for a, b in zip(rows, rows[1:])))
+
+    al = reference_case("al_cold", file="metals_reference.json", cutoff=16, grid=[8, 8, 8])
+    r = scf(exe, scf_input(al, pseudo, "dos yes\ndos_grid 16 16 16\ndos_step 0.1 ev"))
+    rows, rest = read_dos(r["text"])
+    # Free electrons in the same cell: N = V k^3 / 3 pi^2, E = k^2 / 2.
+    m = al["lattice"]
+    volume = abs(sum(m[0][i] * (m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3]) for i in range(3)))
+    ef = 0.5 * (9 * math.pi ** 2 / volume) ** (2 / 3) * HARTREE_EV
+    free = 1.5 * 3 / ef
+    at = float(re.search(r"there ([\d.]+) per eV", rest).group(1))
+    level = float(re.search(r"on this grid +(-?[\d.]+) eV", rest).group(1))
+    below = float(re.search(r"SCF, .*?: ([\d.]+) for 3", rest).group(1))
+    check("Al: at the Fermi level %.4f states per eV, free electrons %.4f (ratio %.3f)" % (at, free, at / free), abs(at / free - 1) < 0.15)
+    check("Al: %.4f states below the Fermi level of the SCF" % below, abs(below - 3) < 0.03)
+    bottom = next(e for e, _, n in rows if n > 0) - 0.05         # half a step
+    check("Al: %.2f eV from the lowest level to the Fermi level, free electrons %.2f" % (level - bottom, ef), abs(level - bottom - ef) < 0.6)
+    # Below the first Bragg plane the band is a parabola.
+    ratio = [n / (3 * ((e - bottom) / ef) ** 1.5) for e, _, n in rows if 3 < e - bottom < 6]
+    check("Al: 3 to 6 eV up, states over those of the square root: %.3f to %.3f" % (min(ratio), max(ratio)),
+          min(ratio) > 0.9 and max(ratio) < 1.15)
+
+    coarse = dict(si, grid=[2, 2, 2])
+    rows, rest = read_dos(scf(exe, scf_input(coarse, pseudo, "dos yes\ndos_width 0.2 ev\ndos_range -3 12 ev\ndos_bands 5"))["text"])
+    check("a range from the highest filled level, 15 eV in steps of 0.05", len(rows) == 301 and "bands are missing" in rest)
+    for name, extra, message in (("a grid without dos", "dos_grid 4 4 4", "without 'dos yes'"),
+                                 ("too few bands", "dos yes\ndos_bands 4", "5 are needed"),
+                                 ("a range the wrong way", "dos yes\ndos_range 5 -5 ev", "higher than the first")):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as f:
+                f.write(scf_input(coarse, pseudo, extra))
+            out = run(exe, path)
+        check("refused: " + name, out.returncode == 1 and message in out.stderr)
+    return good
+
+
+def dos_reference(exe, pseudo):
+    """Si and Al against dos.x of Quantum ESPRESSO (make_dos_reference.py)."""
+    stored = os.path.join(HERE, "dos_reference.json")
+    if not os.path.exists(stored):
+        print("SKIP: tests/pw/dos_reference.json is not there; make_dos_reference.py makes it with pw.x and dos.x")
+        sys.exit(77)
+    with open(stored) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name, c in cases.items():
+        text = scf(exe, scf_input(c, pseudo, c["dos_input"]))["text"]
+        mine = {round(e, 2): (d, n) for e, d, n in read_dos(text)[0]}
+        for method, limits in (("gaussian", (0.02, 0.01)), ("tetrahedra", (None, 0.03))):
+            if method == "tetrahedra":
+                mine = {round(e, 2): (d, n) for e, d, n in read_dos(scf(exe, scf_input(c, pseudo, re.sub(r"dos_width.*\n", "", c["dos_input"])))["text"])[0]}
+            common = [(q, mine[round(q[0], 2)]) for q in c[method] if round(q[0], 2) in mine]
+            # dos.x sums its values up to and with this energy: half a step further than ours
+            worst = [max(abs(q[1] - m[0]) for q, m in common), max(abs(q[2] - m[1] - 0.005 * q[1]) for q, m in common)]
+            ok = len(common) > 500 and worst[1] < limits[1] and (limits[0] is None or worst[0] < limits[0])
+            print("%s, %s, %d energies: DOS within %.4f per eV%s, integral within %.4f (limit %g)%s"
+                  % (name, method, len(common), worst[0], " (limit %g)" % limits[0] if limits[0] else "", worst[1], limits[1], "" if ok else "  FAIL"))
+            good &= ok
+    return good
+
+
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors,
              "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "relax": relax, "relax_cell": relax_cell, "relax_reference": relax_reference,
             
-             "bands": bands, "bands_reference": bands_reference}
+             "bands": bands, "bands_reference": bands_reference,
+             "dos": dos, "dos_reference": dos_reference}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

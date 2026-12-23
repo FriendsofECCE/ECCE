@@ -124,6 +124,8 @@ Input parseInput(std::istream& is, const std::string& folder) {
   std::string block, pseudoFolder, text;
   double latticeUnit = 0, atomUnit = 0;
   bool functionalGiven = false, pressureGiven = false, inFractions = false, gridGiven = false;
+  std::array<int, 3> grid{};
+  std::string dosDetail;
   int no = 0;
   while (std::getline(is, text)) {
     ++no;
@@ -200,6 +202,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
         l.noMore(8);
       }
       o.kpoints = monkhorstPack(n, shift);
+      grid = n;
       std::ostringstream s;
       s << n[0] << " x " << n[1] << " x " << n[2] << " grid, shift " << shift[0] << " " << shift[1] << " " << shift[2];
       in.kpointText = s.str();
@@ -216,6 +219,28 @@ Input parseInput(std::istream& is, const std::string& folder) {
     } else if (key == "path_bands") {
       in.pathBands = l.integer(1, 1);
       l.noMore(2);
+    } else if (key == "dos") {
+      const std::string v = lower(l.word(1));
+      if (v != "yes" && v != "no") l.fail("dos is yes or no");
+      in.dos.wanted = v == "yes";
+      l.noMore(2);
+    } else if (key == "dos_grid") {
+      for (std::size_t d = 0; d < 3; ++d) in.dos.grid[d] = l.integer(1 + d, 1);
+      l.noMore(4);
+      dosDetail = key;
+    } else if (key == "dos_range") {
+      if (lower(l.word(3)) != "ev") l.fail("the range is given in ev: dos_range LOWEST HIGHEST ev");
+      in.dos.range = {l.real(1) / kHartreeEv, l.real(2) / kHartreeEv};
+      if ((*in.dos.range)[1] <= (*in.dos.range)[0]) l.fail("the second energy must be higher than the first");
+      l.noMore(4);
+      dosDetail = key;
+    } else if (key == "dos_step" || key == "dos_width") {
+      (key == "dos_step" ? in.dos.step : in.dos.width) = l.energy(1);
+      dosDetail = key;
+    } else if (key == "dos_bands") {
+      in.dos.bands = l.integer(1, 1);
+      l.noMore(2);
+      dosDetail = key;
     } else if (key == "bands") {
       o.bands = l.integer(1, 1);
       l.noMore(2);
@@ -291,6 +316,11 @@ Input parseInput(std::istream& is, const std::string& folder) {
     if (in.path.back().steps >= 0) throw Error("the last point of the kpath block has no number of steps");
     in.path.back().steps = 0;
   } else if (in.pathBands) throw Error("path_bands without a kpath block");
+  if (!in.dos.wanted && !dosDetail.empty()) throw Error(dosDetail + " without 'dos yes'");
+  if (in.dos.wanted && !in.dos.grid[0]) {
+    if (!gridGiven) throw Error("dos with a list of k-points: give the grid with dos_grid");
+    for (int d = 0; d < 3; ++d) in.dos.grid[d] = 2 * grid[d];
+  }
   if (!gridGiven) {
     double sum = 0;
     for (const KPoint& k : o.kpoints) sum += k.weight;

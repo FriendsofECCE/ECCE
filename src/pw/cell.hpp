@@ -38,7 +38,8 @@ struct KPoint {
 
 // Monkhorst-Pack grid: k = (i + shift)/n along each reciprocal vector, shift 0
 // or 1/2.  Of k and -k, which have the same bands and density, one is kept.
-std::vector<KPoint> monkhorstPack(const std::array<int, 3>& n, const Vector3d& shift);
+// where: for each of the n1 n2 n3 points, the third index running fastest, its number in the list or that of its -k.
+std::vector<KPoint> monkhorstPack(const std::array<int, 3>& n, const Vector3d& shift, std::vector<int>* where = nullptr);
 
 // The smallest grid that holds every G with G^2/2 <= cutoff without aliasing,
 // rounded up to products of 2, 3 and 5: Quantum ESPRESSO's rule, since the
