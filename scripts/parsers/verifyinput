@@ -635,6 +635,78 @@ def orcaBasis(L=None):
                 '({} basis, {} ECP), in the column layout ORCA reads.'.format(gtoRows, ecpRows))
 
 
+def libraryEcps(element):
+    """The potentials the basis set library holds for the element, each as
+    (core electrons, [rows of the local channel, of s, of p, ...])."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    folders = [os.environ.get('ECCE_HOME', '') + '/data/admin/basissets',
+               here + '/../../data/admin/basissets']
+    folder = next((f for f in folders if os.path.isdir(f)), None)
+    found = []
+    for name in sorted(os.listdir(folder)) if folder else []:
+        if not name.endswith('.POT'):
+            continue
+        with open(os.path.join(folder, name), encoding='latin-1') as handle:
+            text = handle.read()
+        start = re.search(r'^atom={}\s+ncore=(\d+)'.format(element), text, re.M | re.I)
+        if not start:
+            continue
+        channels = []
+        for line in text[start.end():].split('\n')[1:]:
+            if line.startswith('atom='):
+                break
+            words = line.split()
+            if line.startswith('ecp_potential'):
+                channels.append([])
+            elif len(words) == 3 and channels and abs(float(words[2])) > 1e-12:
+                channels[-1].append(tuple(float(w) for w in words))
+        found.append((int(start.group(1)), channels))
+    return found
+
+
+def nwchemOldEcp(L):
+    #  Until 9.7 some sets of the library held every channel one l too high,
+    #  and a stored calculation keeps such a potential (#1487).  A missing "ul"
+    #  is no proof: the Stuttgart sets rightly have none.  So the numbers are
+    #  compared with the library: its local channel standing under s, s under p.
+    potentials, rows, inside = {}, None, False
+    for i, line in enumerate(L):
+        words = line.split()
+        if re.match(r'\s*ecp\b', line, re.I):
+            inside = True
+        elif not inside or not words:
+            continue
+        elif words[0].lower() == 'end':
+            inside = False
+        elif len(words) == 3 and words[1].lower() == 'nelec' and words[2].isdigit():
+            potentials[words[0]] = (i + 1, int(words[2]), {})
+        elif len(words) == 2 and words[0] in potentials:
+            rows = potentials[words[0]][2].setdefault(words[1].lower(), [])
+        elif len(words) == 3 and rows is not None:
+            try:
+                rows.append(tuple(float(re.sub('[dD]', 'e', w)) for w in words))
+            except ValueError:
+                return
+
+    def same(a, b):
+        return len(a) == len(b) and all(
+            abs(x - y) <= 1e-6 * max(1, abs(y))
+            for p, q in zip(a, b) for x, y in zip(p, q))
+
+    for tag, (line, core, channels) in potentials.items():
+        element = re.match('[A-Za-z]*', tag).group(0)
+        if not element or not channels or 'ul' in channels:
+            continue
+        for ncore, stored in libraryEcps(element):
+            if ncore == core and set(channels) <= set('spdfghi'[:len(stored)]) and all(
+                    same(channels.get(l, []), r) for l, r in zip('spdfghi', stored)):
+                finding("BAD", line, "ecp",
+                        "This calculation has a wrong effective core potential "
+                        "from an older ECCE. Choose the basis set again before "
+                        "you run it.")
+                return
+
+
 def nwchem():
     L = stripped
     blocks = set()
@@ -672,6 +744,7 @@ def nwchem():
                 "reads to the end of the file looking for it.".format(openName))
     else:
         finding("GOOD", 0, "sections", "Every block is closed by an 'end'.")
+    nwchemOldEcp(L)
     m = re.search(r'^\s*charge\s+(-?\d+)', whole, re.M | re.I | re.ASCII)
     charge = m.group(1) if m else 0
     mult, assumed = 1, 1

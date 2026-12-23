@@ -156,6 +156,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [The Fortran symmetry helpers: how ECCE calls them, and which parts of their output are contract (#422)](symmetry-helpers-interface.md)
 - [A dialog's choice string must match the generator's expected string EXACTLY, or selecting it silently emits nothing](a-dialogs-choice-string-must-match-the.md)
 - [The basis-set writers decide *how* a basis reaches the deck, and every bug in them is silent](the-basis-set-writers-decide-how-a.md)
+- [A stored calculation keeps its ECP: old ones are one l too high, and a missing `ul` does not prove it (#1487)](a-stored-ecp-can-be-one-l-too-high-1487.md)
 - [A Gaussian basis keyword is selectable only if the library has an entry; tools/basissets/g16_basis_dump.py makes one from the keyword](a-gaussian-basis-keyword-needs-a-library-entry.md)
 - [A stored basis set can be missing part of an aggregate; it is repaired when read, and copying a calculation copies the damage (#265)](a-stored-basis-can-be-missing-an-aggregate-part.md)
 - [A combo whose default is a bare integer opens BLANK when the list is built conditionally](a-combo-whose-default-is-a-bare.md)
