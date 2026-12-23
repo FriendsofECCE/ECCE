@@ -34,7 +34,11 @@ def run(gmx, words, upper, lower):
         rows = mm.analyse(tmp, 'production', 0, gmx)
         last = rows[-1]
         print(last)
-        good = {'no grompp warning': 'WARNING' not in job.stdout,
+        #  Others, about the machine's load for example, are shown and not counted.
+        for line in job.stdout.split('\n'):
+            if 'WARNING' in line:
+                print(line)
+        good = {'no grompp warning': not re.search(r'(?m)^WARNING \d+ \[', job.stdout),
                 'no LINCS warning': 'LINCS WARNING' not in job.stdout,
                 'the minimisation converged': 'converged to' in job.stdout,
                 'the lipids stay in their leaflets': (last['upper'], last['lower']) == (upper, lower),
