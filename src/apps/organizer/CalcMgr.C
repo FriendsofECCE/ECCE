@@ -8666,7 +8666,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "52";
+const char *const kExampleSetVersion = "53";
 
 string treeName(string s)
 {
@@ -10068,33 +10068,41 @@ static const struct { const char *name, *text; } kNotes[] = {
     {"ar-gas-300K",
      "GROMACS, Lennard-Jones argon, 1000 atoms, 300 K, 20 bar, 2 ns. This "
      "calculation shows the Maxwell-Boltzmann distribution of atomic speeds "
-     "(mean 399 m/s) and the mean-square displacement of an almost ideal "
+     "(mean 398 m/s) and the mean-square displacement of an almost ideal "
      "gas, which grows as t^2 while the atoms fly freely and as t once "
-     "collisions have randomised their direction (D = 948 x 10^-5 cm^2/s)."},
+     "collisions have randomised their direction (D = 930 x 10^-5 cm^2/s). "
+     "The trajectory holds the first 80 ps, a frame every 0.4 ps: follow one "
+     "atom from collision to collision."},
     {"he-gas",
      "GROMACS, Lennard-Jones helium, 1000 atoms, 300 K, 20 bar, 2 ns. This "
      "calculation shows the Maxwell-Boltzmann distribution of the lighter "
      "helium atoms (mean 1259 m/s, faster than argon by the square root of "
-     "the mass ratio) and their diffusion (D = 8656 x 10^-5 cm^2/s); use "
-     "Compare to draw the argon gas over it."},
+     "the mass ratio) and their diffusion (D = 8250 x 10^-5 cm^2/s); use "
+     "Compare to draw the argon gas over it. The trajectory holds the first "
+     "80 ps, a frame every 0.4 ps."},
     {"ar-liquid",
      "GROMACS, Lennard-Jones argon, 1000 atoms, 85 K, 1.40 g/cm^3, 2 ns. "
      "This calculation shows the mean-square displacement of a liquid: "
      "after a free flight of about 0.1 ps each atom is held by its "
      "neighbours and the displacement grows linearly (D = 1.75 x 10^-5 "
-     "cm^2/s, about 540 times smaller than in the argon gas); use Compare "
-     "to draw the gas over it."},
+     "cm^2/s, about 530 times smaller than in the argon gas); use Compare "
+     "to draw the gas over it. The trajectory holds the first 150 ps, a "
+     "frame every 1 ps: an atom moves about a third of its diameter "
+     "between frames and changes its neighbours within the film."},
     {"water-spce",
      "GROMACS, SPC/E water, 977 molecules, 298 K, 1 bar, PME, 5 ns. This "
      "calculation shows the diffusion of liquid water from the mean-square "
-     "displacement of the molecular centres of mass (D = 2.47 x 10^-5 "
-     "cm^2/s, Einstein fit over 628-2500 ps)."},
+     "displacement of the molecular centres of mass (D = 2.59 x 10^-5 "
+     "cm^2/s, Einstein fit over 642-2500 ps). The trajectory holds the first "
+     "100 ps, a frame every 0.5 ps."},
     {"decane-opls",
      "GROMACS, OPLS-AA n-decane, 200 molecules, 298 K, 1 bar, 5 ns. This "
      "calculation shows the diffusion of a liquid hydrocarbon from the "
      "mean-square displacement of the molecular centres of mass (D = 0.82 x "
      "10^-5 cm^2/s, about three times smaller than for water); use Compare "
-     "to draw the water over it."},
+     "to draw the water over it. The trajectory holds the first 500 ps, a "
+     "frame every 5 ps: the chains slide past each other, 0.2 nm between "
+     "frames and about 1.6 nm, more than their own length, in all."},
     {"nacl-dissolving",
      "GROMACS, a NaCl crystal of 64 ions in 4005 SPC/E water molecules "
      "(Joung-Cheatham ions), 300 K, 1 bar, 20 ns; the trajectory holds the "
@@ -10108,7 +10116,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "potential energy a little above the model's melting point (a heating "
      "ramp overshoots), then molecules evaporating from the liquid into the "
      "vacuum from the middle of the ramp onward, until the vapour "
-     "spreads through the whole box."},
+     "spreads through the whole box. The trajectory holds a frame every "
+     "0.5 ns: the ice stays in place at first and has melted by 10 ns."},
     {"ar-gas-40K",
      "GROMACS, Lennard-Jones argon, a crystal slab of 864 atoms in vacuum, "
      "40 K, 5 ns. This calculation shows a solid: the atoms vibrate about "
