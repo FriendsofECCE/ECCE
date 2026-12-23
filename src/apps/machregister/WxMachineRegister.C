@@ -2432,9 +2432,10 @@ void WxMachineRegister::updateInfoBar(bool fit)
     {
         if (!label.empty())
             label += "\n";
-        label += "This machine entry does not pass a time limit: the stored "
-                 "wall time will not be passed to Slurm (#SBATCH --time) "
-                 "unless the time-limit capability is enabled.";
+        label += "This machine entry does not pass a time limit, so the "
+                 "wall time set in the Launcher is not sent to Slurm "
+                 "(#SBATCH --time). Jobs get the queue's own limit. "
+                 "Turn on the time-limit capability to send it.";
     }
 
     wxString text = wxString::FromUTF8(label.c_str());
