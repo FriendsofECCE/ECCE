@@ -43,6 +43,9 @@ def link(source, target):
     if os.path.lexists(target):
         os.unlink(target)
     os.symlink(source, target)
+    # The programs run the C++ version of a symmetry helper by default.
+    if os.path.exists(source + "_cpp"):
+        link(source + "_cpp", target + "_cpp")
 
 
 def treeInstall(state, build):
