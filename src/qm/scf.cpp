@@ -169,10 +169,33 @@ Mat atomic_density(int Z, BasisLibrary& lib, const std::string& name, bool sph) 
   return D;
 }
 
+// Adds the long-range exchange of a range-separated functional to the Fock
+// matrices; returns its energy.
+double add_long_range_exchange(const FunctionalSpec& fs, const EriStore& eri, bool closed, const Mat& Da, const Mat& Db,
+                               Mat& Fa, Mat& Fb) {
+  std::vector<Mat> D{Da}, J, K;
+  if (!closed) D.push_back(Db);
+  eri.jk(D, J, K, true);
+  const Mat &Ka = K.front(), &Kb = K.back();
+  Fa -= fs.lr * Ka;
+  Fb -= fs.lr * Kb;
+  return -0.5 * fs.lr * ((Da.array() * Ka.array()).sum() + (Db.array() * Kb.array()).sum());
+}
+
+std::shared_ptr<const EriStore> long_range_store(Basis& basis, const FunctionalSpec& fs) {
+  constexpr double kMaxBytes = 12e9;  // of both stores
+  const double need = 2 * EriStore::bytes_needed(basis.nbf());
+  if (need > kMaxBytes)
+    throw Error("a range-separated functional keeps two sets of two-electron integrals, here " + std::to_string(need / 1e9) + " GB for " +
+                std::to_string(basis.nbf()) + " basis functions; molecule too large for the in-core engine");
+  return std::make_shared<const EriStore>(basis, kMaxBytes, fs.omega);
+}
+
 // What every SCF of one geometry shares: a second start needs none of it again.
 struct Shared {
   std::unique_ptr<OneElectron> oe;
   std::shared_ptr<const TwoElectron> store;
+  std::shared_ptr<const EriStore> long_range;  // erf(omega r)/r, of a range-separated functional
   Mat X;
   std::unique_ptr<XcIntegrator> xc;
   std::unique_ptr<CpcmField> pcm;
@@ -295,6 +318,7 @@ ScfResult solve_atom(Basis& basis, const Molecule& mol, const ScfOptions& opt, c
     rough.oe.reset(new OneElectron(*sh.oe));
     rough.X = sh.X;
     rough.store = sh.store;
+    rough.long_range = sh.long_range;
     ScfOptions q = o;
     q.on_cycle = nullptr;
     q.verbose = false;
@@ -333,6 +357,7 @@ ScfResult solve_atom(Basis& basis, const Molecule& mol, const ScfOptions& opt, c
         Fb -= fs.exx * K[1];
         E -= 0.5 * fs.exx * ((Da.array() * K[0].array()).sum() + (Db.array() * K[1].array()).sum());
       }
+      if (sh.long_range) E += add_long_range_exchange(fs, *sh.long_range, false, Da, Db, Fa, Fb);
       if (rough.xc) {
         Mat Va, Vb;
         E += rough.xc->compute(Da, Db, false, Va, Vb);
@@ -405,7 +430,7 @@ ScfResult solve_atom(Basis& basis, const Molecule& mol, const ScfOptions& opt, c
 
 double small_gap_limit(const std::string& method) {
   const FunctionalSpec f = functional_by_name(method);
-  return f.is_hf() ? 0.40 : 0.05 + 0.3 * f.exx;
+  return f.is_hf() ? 0.40 : 0.05 + 0.3 * (f.exx + f.lr);  // the long-range fraction opens the gap
 }
 
 namespace {
@@ -596,6 +621,8 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   const bool closed = ref == Reference::Restricted;
   const double exx = fs.exx;
   const bool want_k = exx != 0.0;
+  if (fs.range_separated() && opt.fit)
+    throw Error("density fitting is not available with the range-separated functional " + opt.method + "; set density_fitting false");
 
   ScfResult R;
   R.reference = ref;
@@ -624,6 +651,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     sh.store = R.fit;
   } else if (!sh.store) sh.store = std::make_shared<const EriStore>(basis);
   const TwoElectron& eri = *sh.store;
+  if (fs.range_separated() && !sh.long_range) sh.long_range = long_range_store(basis, fs);
   if (!sh.X.size()) sh.X = inv_sqrt(S);
   const Mat& X = sh.X;
 
@@ -778,6 +806,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       Fb -= exx * Kb;
       EK = -0.5 * exx * ((Da.array() * Ka.array()).sum() + (Db.array() * Kb.array()).sum());
     }
+    if (sh.long_range) EK += add_long_range_exchange(fs, *sh.long_range, closed, Da, Db, Fa, Fb);
     if (dft) {
       Mat Va, Vb;
       if (xc_small) {

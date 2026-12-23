@@ -13,6 +13,24 @@
 
 namespace qm {
 
+namespace {
+// Exchange fractions and omega as libxc has them.  libxc splits into the full
+// operator (alpha) and its short-range part (beta, erfc); here the second part
+// is the long-range one, erf = 1 - erfc.
+void read_range_separation(FunctionalSpec& f) {
+  xc_func_type x;
+  if (xc_func_init(&x, f.libxc_ids.at(0), XC_UNPOLARIZED) != 0) throw Error("libxc has no functional " + f.name);
+  double omega = 0, alpha = 0, beta = 0;
+  xc_hyb_cam_coef(&x, &omega, &alpha, &beta);
+  xc_func_end(&x);
+  if (!(omega > 0) || beta == 0) throw Error("libxc gives no range separation for " + f.name);
+  f.exx = alpha + beta;
+  if (std::fabs(f.exx) < 1e-14) f.exx = 0;
+  f.lr = -beta;
+  f.omega = omega;
+}
+}  // namespace
+
 FunctionalSpec functional_by_name(const std::string& name) {
   std::string n;
   for (char c : name) n += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -23,7 +41,11 @@ FunctionalSpec functional_by_name(const std::string& name) {
   else if (n == "pbe") { f.libxc_ids = {XC_GGA_X_PBE, XC_GGA_C_PBE}; f.exx = 0; f.gga = true; }
   else if (n == "b3lyp") { f.libxc_ids = {XC_HYB_GGA_XC_B3LYP5}; f.exx = 0.2; f.gga = true; }
   else if (n == "pbe0") { f.libxc_ids = {XC_HYB_GGA_XC_PBEH}; f.exx = 0.25; f.gga = true; }
-  else throw Error("unknown method '" + name + "' (hf, svwn, pbe, b3lyp, pbe0)");
+  else if (n == "cam-b3lyp") { f.libxc_ids = {XC_HYB_GGA_XC_CAM_B3LYP}; f.gga = true; read_range_separation(f); }
+  else if (n == "wb97x") { f.libxc_ids = {XC_HYB_GGA_XC_WB97X}; f.gga = true; read_range_separation(f); }
+  // libxc's first LC-wPBE (Vydrov, 478) has steps in its energy: gradients off by 1e-5 Eh/bohr.
+  else if (n == "lc-wpbe") { f.libxc_ids = {XC_HYB_GGA_XC_LC_WPBE_WHS}; f.gga = true; read_range_separation(f); }
+  else throw Error("unknown method '" + name + "' (hf, svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x, lc-wpbe)");
   return f;
 }
 

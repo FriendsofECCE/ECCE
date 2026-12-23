@@ -116,69 +116,77 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
   } else {
     Timed tm2("4c gradient");
     const int ns = basis.nshl();
-    const double exx = fs.exx;
-    const std::array<const Mat*, 2> D = {&r.D_a, &r.D_b};
-    CINTOpt* opt2 = nullptr;
-    int2e_ip1_optimizer(&opt2, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data());
-    Fn1* f = sp ? int2e_ip1_sph : int2e_ip1_cart;
-    int maxn = 0;
-    for (auto& s : sh) maxn = std::max(maxn, s.nao);
-    // Per shell-pair maxima of |D| and the Schwarz bounds let the loop skip
-    // quartets whose largest possible contribution is negligible.
-    const std::vector<double> Qd = schwarz_bounds(basis, true), Q = schwarz_bounds(basis, false);
-    std::vector<double> dT(static_cast<size_t>(ns) * ns, 0.0), dS(dT);
-    for (int I = 0; I < ns; ++I)
-      for (int J = 0; J < ns; ++J) {
-        const auto blkI = sh[I].nao, blkJ = sh[J].nao;
-        dT[I * ns + J] = Dt.block(sh[I].ao0, sh[J].ao0, blkI, blkJ).cwiseAbs().maxCoeff();
-        dS[I * ns + J] = std::max(r.D_a.block(sh[I].ao0, sh[J].ao0, blkI, blkJ).cwiseAbs().maxCoeff(),
-                                  r.D_b.block(sh[I].ao0, sh[J].ao0, blkI, blkJ).cwiseAbs().maxCoeff());
-      }
+    // The part of the density contraction with cj Dt Dt - exx sum_s D D and the
+    // integrals the basis is set to: 1/r, or erf(omega r)/r for long range.
+    auto contract = [&](double cj, double exx) {
+      const std::array<const Mat*, 2> D = {&r.D_a, &r.D_b};
+      CINTOpt* opt2 = nullptr;
+      int2e_ip1_optimizer(&opt2, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data());
+      Fn1* f = sp ? int2e_ip1_sph : int2e_ip1_cart;
+      int maxn = 0;
+      for (auto& s : sh) maxn = std::max(maxn, s.nao);
+      // Per shell-pair maxima of |D| and the Schwarz bounds let the loop skip
+      // quartets whose largest possible contribution is negligible.
+      const std::vector<double> Qd = schwarz_bounds(basis, true), Q = schwarz_bounds(basis, false);
+      std::vector<double> dT(static_cast<size_t>(ns) * ns, 0.0), dS(dT);
+      for (int I = 0; I < ns; ++I)
+        for (int J = 0; J < ns; ++J) {
+          const auto blkI = sh[I].nao, blkJ = sh[J].nao;
+          dT[I * ns + J] = Dt.block(sh[I].ao0, sh[J].ao0, blkI, blkJ).cwiseAbs().maxCoeff();
+          dS[I * ns + J] = std::max(r.D_a.block(sh[I].ao0, sh[J].ao0, blkI, blkJ).cwiseAbs().maxCoeff(),
+                                    r.D_b.block(sh[I].ao0, sh[J].ao0, blkI, blkJ).cwiseAbs().maxCoeff());
+        }
 #pragma omp parallel
-    {
-      std::vector<double> gt(3 * natm, 0.0), buf(static_cast<size_t>(maxn) * maxn * maxn * maxn * 3), cache;
+      {
+        std::vector<double> gt(3 * natm, 0.0), buf(static_cast<size_t>(maxn) * maxn * maxn * maxn * 3), cache;
 #pragma omp for schedule(dynamic, 2)
-      for (int IJ = 0; IJ < ns * ns; ++IJ) {
-        const int I = IJ / ns, J = IJ % ns;
-        for (int K = 0; K < ns; ++K)
-          for (int L = 0; L <= K; ++L) {
-            const double wmax = 4 * dT[I * ns + J] * dT[K * ns + L] +
-                                4 * exx * (dS[I * ns + K] * dS[J * ns + L] + dS[I * ns + L] * dS[J * ns + K]);
-            if (Qd[I * ns + J] * Q[K * ns + L] * wmax < kSchwarzThreshold) continue;
-            int shls[4] = {I, J, K, L};
-            size_t cs = f(nullptr, nullptr, shls, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data(), opt2, nullptr);
-            if (cache.size() < cs + 16) cache.resize(cs + 16);
-            const int ni = sh[I].nao, nj = sh[J].nao, nk = sh[K].nao, nl = sh[L].nao;
-            if (!f(buf.data(), nullptr, shls, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data(), opt2, cache.data())) continue;
-            const double wkl = K == L ? 1.0 : 2.0;
-            const size_t blk = static_cast<size_t>(ni) * nj * nk * nl;
-            for (int c = 0; c < 3; ++c) {
-              double acc = 0;
-              for (int l = 0; l < nl; ++l)
-                for (int k = 0; k < nk; ++k)
-                  for (int j = 0; j < nj; ++j)
-                    for (int i = 0; i < ni; ++i) {
-                      const int a = sh[I].ao0 + i, b = sh[J].ao0 + j, kk = sh[K].ao0 + k, ll = sh[L].ao0 + l;
-                      double w = -2 * wkl * Dt(a, b) * Dt(kk, ll);
-                      if (exx != 0.0) {
-                        double ex = 0;
-                        for (int s = 0; s < 2; ++s) {
-                          const Mat& Ds = *D[s];
-                          ex += Ds(a, kk) * Ds(b, ll);
-                          if (K != L) ex += Ds(a, ll) * Ds(b, kk);
+        for (int IJ = 0; IJ < ns * ns; ++IJ) {
+          const int I = IJ / ns, J = IJ % ns;
+          for (int K = 0; K < ns; ++K)
+            for (int L = 0; L <= K; ++L) {
+              const double wmax = 4 * cj * dT[I * ns + J] * dT[K * ns + L] +
+                                  4 * exx * (dS[I * ns + K] * dS[J * ns + L] + dS[I * ns + L] * dS[J * ns + K]);
+              if (Qd[I * ns + J] * Q[K * ns + L] * wmax < kSchwarzThreshold) continue;
+              int shls[4] = {I, J, K, L};
+              size_t cs = f(nullptr, nullptr, shls, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data(), opt2, nullptr);
+              if (cache.size() < cs + 16) cache.resize(cs + 16);
+              const int ni = sh[I].nao, nj = sh[J].nao, nk = sh[K].nao, nl = sh[L].nao;
+              if (!f(buf.data(), nullptr, shls, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data(), opt2, cache.data())) continue;
+              const double wkl = K == L ? 1.0 : 2.0;
+              const size_t blk = static_cast<size_t>(ni) * nj * nk * nl;
+              for (int c = 0; c < 3; ++c) {
+                double acc = 0;
+                for (int l = 0; l < nl; ++l)
+                  for (int k = 0; k < nk; ++k)
+                    for (int j = 0; j < nj; ++j)
+                      for (int i = 0; i < ni; ++i) {
+                        const int a = sh[I].ao0 + i, b = sh[J].ao0 + j, kk = sh[K].ao0 + k, ll = sh[L].ao0 + l;
+                        double w = -2 * cj * wkl * Dt(a, b) * Dt(kk, ll);
+                        if (exx != 0.0) {
+                          double ex = 0;
+                          for (int s = 0; s < 2; ++s) {
+                            const Mat& Ds = *D[s];
+                            ex += Ds(a, kk) * Ds(b, ll);
+                            if (K != L) ex += Ds(a, ll) * Ds(b, kk);
+                          }
+                          w += 2 * exx * ex;
                         }
-                        w += 2 * exx * ex;
+                        acc += w * buf[c * blk + i + ni * (j + nj * (k + static_cast<size_t>(nk) * l))];
                       }
-                      acc += w * buf[c * blk + i + ni * (j + nj * (k + static_cast<size_t>(nk) * l))];
-                    }
-              gt[3 * sh[I].atom + c] += acc;
+                gt[3 * sh[I].atom + c] += acc;
+              }
             }
-          }
-      }
+        }
 #pragma omp critical
-      for (int k = 0; k < 3 * natm; ++k) g[k] += gt[k];
+        for (int k = 0; k < 3 * natm; ++k) g[k] += gt[k];
+      }
+      CINTdel_optimizer(&opt2);
+    };
+    contract(1.0, fs.exx);
+    if (fs.range_separated()) {
+      const AttenuatedCoulomb op(basis, fs.omega);
+      contract(0.0, fs.lr);
     }
-    CINTdel_optimizer(&opt2);
   }
 
   // The converged Fock matrix already carries the reaction-field term, so W

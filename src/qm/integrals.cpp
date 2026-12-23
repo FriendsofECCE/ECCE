@@ -79,6 +79,11 @@ OneElectron one_electron(Basis& b) {
   return r;
 }
 
+AttenuatedCoulomb::AttenuatedCoulomb(Basis& b, double omega) : b_(b), before_(b.env()[PTR_RANGE_OMEGA]) {
+  b.env()[PTR_RANGE_OMEGA] = omega;
+}
+AttenuatedCoulomb::~AttenuatedCoulomb() { b_.env()[PTR_RANGE_OMEGA] = before_; }
+
 std::vector<double> schwarz_bounds(Basis& b, bool deriv) {
   const int ns = b.nshl();
   const auto& sh = b.shells();
@@ -124,7 +129,8 @@ double EriStore::get(int i, int j, int k, int l) const {
   return v_[ij >= kl ? ij * (ij + 1) / 2 + kl : kl * (kl + 1) / 2 + ij];
 }
 
-EriStore::EriStore(Basis& b, double max_bytes) : n_(b.nbf()) {
+EriStore::EriStore(Basis& b, double max_bytes, double omega) : n_(b.nbf()) {
+  const AttenuatedCoulomb op(b, omega);
   Timed tm("4c integrals (store)");
   if (bytes_needed(n_) > max_bytes)
     throw Error("two-electron integrals need " + std::to_string(bytes_needed(n_) / 1e9) +

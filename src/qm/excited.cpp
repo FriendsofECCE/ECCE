@@ -209,7 +209,7 @@ Roots davidson(const SingleExcitations& A, int n, bool triplet) {
 std::string excited_states_refusal(const ScfOptions& opt) {
   if (opt.reference != Reference::Restricted) return "they need a closed shell (multiplicity 1, reference restricted)";
   if (!xc_analytic_hessian_supported(functional_by_name(opt.method)))
-    return "method " + opt.method + " has no response kernel here; use hf, an LDA, a GGA or a global hybrid";
+    return "method " + opt.method + " has no response kernel here; use hf, svwn, pbe, b3lyp or pbe0";
   if (opt.ivo) return "improved virtual orbitals (ivo) replace the orbitals they start from; turn ivo off";
   if (opt.solvent_eps > 0) return "the solvent's response to an excitation is not implemented; remove the solvent";
   return "";

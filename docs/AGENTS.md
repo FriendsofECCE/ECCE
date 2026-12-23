@@ -1410,6 +1410,14 @@ the lowest kept, up to Kr. Output lines `atom_configuration 1s2 2s2 2p4` and
 ground-state multiplicity yourself. A transition metal takes up to 15 s (def2-SVP)
 or 30 s (def2-TZVP) on one thread. `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, for tests only.
 
+**ECCE-QM range-separated hybrids**: `method cam-b3lyp`, `wb97x` or `lc-wpbe` in
+a `.qm` deck (prefix `u` or `ro` as for the others). Energy, gradient, optimisation
+and scans; frequencies and Raman by finite differences (slow). Memory is twice
+that of B3LYP. `density_fitting true`, `excited_states` and `dispersion d3bj` stop
+the run with a message. `lc-wpbe` is libxc's `HYB_GGA_XC_LC_WPBE_WHS`; other
+programs may mean the older form, a few mEh away. The three are not in Theory
+Details yet, so edit the deck.
+
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
 true`, output line `density_fitting <set>` (and `density_fitting_note` when another

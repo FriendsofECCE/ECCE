@@ -304,6 +304,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM free atoms (#797)](ecceqm-free-atoms-797.md) - orbitals of fixed parity, all valence occupations started; why the ordinary SCF drifts, why 4s-3d mixtures need a downhill search and a threefold axis.
 - [ECCE-QM second SCF start (#1476)](ecceqm-second-start-1476.md) - at a small gap, from atoms only: the pair turned by 45 degrees, the lower energy kept; limits, their evidence, paths.
 - [ECCE-QM density fitting (#1472)](ecceqm-density-fitting-1472.md) - one fitted energy from SCF to CPHF, which fitting sets, where the option travels, no mixing with exact energies.
+- [ECCE-QM range-separated hybrids (#563)](ecceqm-range-separated-563.md) - `exx` is only the short-range share, the sign convention of libxc, which LC-wPBE and why.
 - [Counterpoise job and properties](counterpoise-job-and-properties-1091.md): one input, split by gensub, block parsed by counterpoise.parse (#1091)
 - [GROMACS Prepare, Mineral from the Builder (#1140)](gromacs-prepare-mineral-from-builder-1140.md) - `minff_topology.py system`, MIN/ions/SOL order, no water layer, genion only for a charge.
 - [GROMACS NPT on a mineral stack: compressibility (#1140)](gromacs-npt-mineral-compressibility-1140.md) - water's value makes C-rescale oscillate and mdrun segfault; default 2e-6 /bar with PeriodicMolecules.

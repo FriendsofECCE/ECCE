@@ -3,7 +3,8 @@
 //   title <text>
 //   charge <int>                 (default 0)
 //   multiplicity <int>           (default 1)
-//   method <hf|svwn|pbe|b3lyp|pbe0>   optionally prefixed r, u or ro
+//   method <hf|svwn|pbe|b3lyp|pbe0|cam-b3lyp|wb97x|lc-wpbe>
+//                                optionally prefixed r, u or ro
 //                                (rhf, uhf, rohf, ub3lyp, rob3lyp, ...);
 //                                without a prefix: restricted for
 //                                multiplicity 1, restricted-open otherwise

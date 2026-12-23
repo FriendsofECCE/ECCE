@@ -37,7 +37,7 @@ Everything is static, so the same CMake works on Linux, macOS and MSYS2
     title water
     charge 0
     multiplicity 1
-    method b3lyp          # hf svwn pbe b3lyp pbe0; prefix r, u or ro (rhf, uhf, rohf, rob3lyp ...)
+    method b3lyp          # hf svwn pbe b3lyp pbe0 cam-b3lyp wb97x lc-wpbe; prefix r, u or ro (rhf, uhf, rohf, rob3lyp ...)
     basis def2-SVP        # any ECCE library name: 6-31G*, STO-3G, def2-TZVP, ...
     spherical true        # default; false = Cartesian d, f
     grid 99 590           # radial x Lebedev points per atom (DFT)
@@ -65,6 +65,15 @@ restricted-open otherwise.
 * RHF, UHF, ROHF; Kohn-Sham equivalents with SVWN (Slater + VWN5), PBE,
   B3LYP (libxc `HYB_GGA_XC_B3LYP5`, i.e. VWN5, as ORCA and GAMESS; Gaussian's
   B3LYP uses VWN3 and gives different energies; not provided), PBE0.
+* Range-separated hybrids CAM-B3LYP, wB97X and LC-wPBE (libxc
+  `HYB_GGA_XC_CAM_B3LYP`, `HYB_GGA_XC_WB97X`, `HYB_GGA_XC_LC_WPBE_WHS`):
+  energy and analytic gradient, with the exchange over erf(omega r)/r from a
+  second set of stored integrals, so twice the memory. The fractions and omega
+  are read from libxc. libxc has two forms of LC-wPBE, 3 to 11 mEh apart for small
+  molecules; the older one (`HYB_GGA_XC_LC_WPBE`) has steps in its energy that
+  put gradients off by 1e-5 hartree/bohr and is not used. Second derivatives
+  come from finite differences of the gradient; density fitting, excited
+  states and D3(BJ) are refused. Numbers: `tests/qm/range_separated`.
 * Initial guess: spin-averaged atomic HF densities; Pulay DIIS (8 vectors);
   convergence |dE| < 1e-10 and max orbital gradient < 1e-7.
 * Two-electron integrals in core (8-fold packed), so the size limit is memory:

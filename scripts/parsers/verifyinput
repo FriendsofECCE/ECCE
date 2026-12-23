@@ -1199,7 +1199,7 @@ def ecceqmEnds(ends, guess, runtype):
 def ecceqm():
     L = stripped
     keyword = ECCEQM_KEYWORDS
-    functional = set('hf svwn lda pbe b3lyp pbe0'.split())
+    functional = set('hf svwn lda pbe b3lyp pbe0 cam-b3lyp wb97x lc-wpbe'.split())
     INT = r'[-+]?\d+'
     charge, mult, method = 0, 1, 'hf'
     multGiven = False
@@ -1474,7 +1474,7 @@ def ecceqm():
                     'ro) for that.'.format(mult))
     else:
         finding('BAD', 0, 'method', '"{}" is not a method ecce-qm has. It takes hf, '
-                'svwn, pbe, b3lyp or pbe0, optionally with r, u or ro in '
+                'svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x or lc-wpbe, optionally with r, u or ro in '
                 'front.'.format(method))
     if not geomOpen and ends:
         pass  # the two ends are the structures; a geometry is a guess
