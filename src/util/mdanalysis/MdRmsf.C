@@ -1,5 +1,6 @@
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <sstream>
 
 #include "util/MdAnalysis.H"
@@ -225,6 +226,110 @@ bool rmsf(const std::string& reference, const std::string& traj,
     n++;
   }
   close();
+  return true;
+}
+
+bool rmsd(const std::string& reference, const std::string& traj,
+          const std::vector<RmsfAtom>& atoms, const RmsdOptions& opt,
+          RmsdResult& out, std::string& error)
+{
+  out = RmsdResult();
+  error.clear();
+  int nfit = 0, nout = 0;
+  double fitMass = 0, outMass = 0;
+  for (const RmsfAtom& a : atoms) {
+    if (a.fit) { nfit++; fitMass += a.mass; }
+    if (a.out) { nout++; outMass += a.mass; }
+  }
+  if (nfit < 3 || fitMass <= 0) {
+    error = "the fit needs at least three atoms with mass";
+    return false;
+  }
+  if (!nout || outMass <= 0) { error = "no atoms with mass to analyse"; return false; }
+
+  //  Calls use(x, time) with each frame of the chosen window, molecules followed
+  //  across the box and the fit atoms centred; stop when it returns false.
+  auto each = [&](bool windowed, std::vector<double>& centres, int& jumps,
+                  const std::function<bool(Coords&, double)>& use) {
+    MdTrajectoryReader rd;
+    MdFrame fr;
+    Coords x;
+    if (!rd.open(traj, error)) return false;
+    while (rd.next(fr, error)) {
+      if (!positions(fr, traj, atoms.size(), x, error)) return false;
+      jumps += follow(x, atoms, fr.box, centres);
+      const double eps = 1e-6 * (1 + std::fabs(fr.time));
+      if (windowed && opt.from <= opt.to) {
+        if (fr.time < opt.from - eps) continue;
+        if (fr.time > opt.to + eps) break;
+      }
+      centre(x, atoms);
+      if (!use(x, fr.time)) break;
+    }
+    return error.empty();
+  };
+
+  Coords ref;
+  if (opt.reference == RmsdOptions::Frame) {
+    std::vector<double> centres;
+    int jumps = 0;
+    bool found = false;
+    if (!each(false, centres, jumps, [&](Coords& x, double t) {
+          if (t < opt.frameTime - 1e-6 * (1 + std::fabs(t))) return true;
+          ref = x;
+          out.referenceTime = t;
+          found = true;
+          return false;
+        }))
+      return false;
+    if (!found) { error = "the trajectory has no frame at or after the reference time"; return false; }
+  } else {
+    MdTrajectoryReader rd;
+    MdFrame fr;
+    std::vector<double> centres;
+    if (!rd.open(reference, error)) return false;
+    if (!rd.next(fr, error)) {
+      if (error.empty()) error = reference + " has no frames";
+      return false;
+    }
+    if (!positions(fr, reference, atoms.size(), ref, error)) return false;
+    follow(ref, atoms, fr.box, centres);
+    centre(ref, atoms);
+  }
+
+  if (opt.reference == RmsdOptions::Average) {
+    std::vector<double> centres;
+    int jumps = 0, n = 0;
+    Coords mean(ref.size(), 0.0);
+    const Coords start = ref;
+    if (!each(true, centres, jumps, [&](Coords& x, double) {
+          rotateOnto(x, start, atoms);
+          n++;
+          for (size_t i = 0; i < x.size(); i++) mean[i] += (x[i] - mean[i]) / n;
+          return true;
+        }))
+      return false;
+    if (!n) { error = "no frames in the chosen time"; return false; }
+    ref = mean;
+    centre(ref, atoms);
+  }
+
+  std::vector<double> centres;
+  if (!each(true, centres, out.jumps, [&](Coords& x, double t) {
+        rotateOnto(x, ref, atoms);
+        double sum = 0;
+        for (size_t i = 0; i < atoms.size(); i++) {
+          if (!atoms[i].out) continue;
+          double d2 = 0;
+          for (int k = 0; k < 3; k++) d2 += (x[3 * i + k] - ref[3 * i + k]) * (x[3 * i + k] - ref[3 * i + k]);
+          sum += atoms[i].mass * d2;
+        }
+        out.time.push_back(t);
+        out.value.push_back(std::sqrt(sum / outMass));
+        return true;
+      }))
+    return false;
+  if (out.time.empty()) { error = "no frames in the chosen time"; return false; }
   return true;
 }
 

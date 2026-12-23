@@ -49,6 +49,10 @@ void usage()
     "         [--from ps] [--to ps]\n"
     "fluctuations (nm) after a fit on start.trr; molecules must be whole.\n"
     "atoms.txt has a line per atom: molecule residue mass fit(0|1) out(0|1).\n"
+    "       mdanalysis --rmsd atoms.txt --ref start.trr --traj file.trr|file.xtc\n"
+    "         [--ref-frame ps | --ref-average] [--from ps] [--to ps]\n"
+    "RMSD (nm) per frame after a fit on the reference: the first frame of start.trr,\n"
+    "the first frame at or after a time of the trajectory, or the average structure.\n"
     "       mdanalysis --hbonds sites.txt --traj file.trr|file.xtc\n"
     "         [--distance nm] [--angle degrees] [--pairs N] [--no-pbc]\n"
     "         [--from ps] [--to ps]\n"
@@ -126,6 +130,18 @@ int runProfile(const std::string& list, const MdSource& traj, int axis, int slic
   return 0;
 }
 
+int runRmsd(const std::string& list, const std::string& ref, const std::string& traj,
+            const RmsdOptions& opt)
+{
+  std::vector<RmsfAtom> atoms;
+  RmsdResult r;
+  std::string err;
+  if (!readRmsfAtoms(list, atoms, err) || !rmsd(ref, traj, atoms, opt, r, err)) return fail(err);
+  printf("frames %zu\nreference %.10g\njumps %d\n", r.time.size(), r.referenceTime, r.jumps);
+  for (size_t i = 0; i < r.time.size(); i++) printf("rmsd %.10g %.9g\n", r.time[i], r.value[i]);
+  return 0;
+}
+
 int runRmsf(const std::string& list, const std::string& ref, const std::string& traj,
             double from, double to)
 {
@@ -151,6 +167,8 @@ static int run(int argc, char **argv)
   int slices = 50;
   HbondOptions hb;
   ResidenceOptions res;
+  RmsdOptions rd;
+  std::string rmsdList;
   double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
   for (int i = 1; i < argc; i++) {
@@ -166,6 +184,9 @@ static int run(int argc, char **argv)
     else if (a == "--fit-from" && more) fitFrom = atof(argv[++i]);
     else if (a == "--fit-to" && more) fitTo = atof(argv[++i]);
     else if (a == "--rmsf" && more) rmsfList = argv[++i];
+    else if (a == "--rmsd" && more) rmsdList = argv[++i];
+    else if (a == "--ref-frame" && more) { rd.reference = RmsdOptions::Frame; rd.frameTime = atof(argv[++i]); }
+    else if (a == "--ref-average") rd.reference = RmsdOptions::Average;
     else if (a == "--hbonds" && more) hbondList = argv[++i];
     else if (a == "--eccemd" && more) eccemd = argv[++i];
     else if (a == "--system" && more) system = argv[++i];
@@ -186,6 +207,12 @@ static int run(int argc, char **argv)
     else if (a == "--from" && more) from = atof(argv[++i]);
     else if (a == "--to" && more) to = atof(argv[++i]);
     else { usage(); return 2; }
+  }
+  if (!rmsdList.empty()) {
+    if (traj.empty() || (ref.empty() && rd.reference != RmsdOptions::Frame)) { usage(); return 2; }
+    rd.from = from;
+    rd.to = to;
+    return runRmsd(rmsdList, ref, traj, rd);
   }
   if (!rmsfList.empty()) {
     if (ref.empty() || traj.empty()) { usage(); return 2; }
