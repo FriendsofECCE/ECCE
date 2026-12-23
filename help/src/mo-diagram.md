@@ -62,7 +62,11 @@ diagram is built around: an orbital with no nodal plane containing the axis is
 - In brackets are the orbitals that contribute most to that overlap. In HF,
   σ(H 1s/F 2p) is the bonding level, and σ\*(H 1s/F 2s+2p) is antibonding with
   both the 2s and the 2p orbital of fluorine.
-- **nb** marks a non-bonding level: the parts barely overlap in it.
+- **nb** marks a non-bonding level: the parts barely overlap in it, or a bonding
+  and an antibonding contribution nearly cancel, as in 4σ and 5σ of CO. The
+  shells in brackets are those of the part that holds most of the level, or of
+  both parts when it is shared. Click the level to see which two contributions
+  cancel.
 - A level with no partner on the other side is drawn without a line. That can
   be correct, for example for a level that is bonding but has no antibonding
   partner in the model.

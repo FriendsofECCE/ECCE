@@ -77,6 +77,52 @@ string leadingShell(const FragmentOrbitals::FoSet& set, const vector<double>& c,
    return best;
 }
 
+//  A shell with this much of the leading one's weight is named beside it.
+const double COMPARABLE = 0.6;
+
+//  "2s+2p", in the order s p d f.
+string joinShells(const set<string>& shells)
+{
+   string t;
+   for (const char* k = "spdf"; *k; k++)
+      for (set<string>::const_iterator i = shells.begin(); i != shells.end(); ++i)
+         if (i->find(*k) != string::npos) t += (t.empty() ? "" : "+") + *i;
+   return t;
+}
+
+//  "O 2s+2p": the shells of the element that leads in `atoms`, those
+//  with at least COMPARABLE of the leading one's weight.
+string leadingShells(const FragmentOrbitals::FoSet& fo, const Mat& rows, const vector<int>& mos,
+                     const vector<int>& atoms)
+{
+   map<string, double> w;
+   for (size_t k = 0; k < mos.size(); k++)
+      for (size_t i = 0; i < fo.funcs.size(); i++)
+         if (find(atoms.begin(), atoms.end(), fo.funcs[i].atom) != atoms.end())
+            w[shellName(fo, i)] += rows[mos[k]][i]*rows[mos[k]][i];
+   map<string, double>::const_iterator it, best = w.end();
+   for (it = w.begin(); it != w.end(); ++it) if (best == w.end() || it->second > best->second) best = it;
+   if (best == w.end()) return "";
+   set<string> shells;
+   const string element = best->first.substr(0, best->first.find(' ') + 1);
+   for (it = w.begin(); it != w.end(); ++it)
+      if (it->first.compare(0, element.size(), element) == 0 && it->second >= COMPARABLE*best->second)
+         shells.insert(it->first.substr(element.size()));
+   return element + joinShells(shells);
+}
+
+//  The side that holds a non-bonding level; both, when neither clearly does: the
+//  model puts 59 % of CO's 4 sigma on C where a calculation puts most of it on O,
+//  so naming one of them would claim a lone pair the model cannot place.
+string holders(const FragmentOrbitals::FoSet& fo, const Mat& rows, const vector<int>& mos,
+               const ModelDiagram::Input& in, double left, double right)
+{
+   const double CLEARLY = 0.70;
+   const string l = leadingShells(fo, rows, mos, in.leftAtoms), r = leadingShells(fo, rows, mos, in.rightAtoms);
+   if (max(left, right) < CLEARLY*(left + right)) return l + "/" + r;
+   return left >= right ? l : r;
+}
+
 //  Overlap population between two groups of atoms in one level, shell pair by
 //  shell pair (mean over a degenerate set).  Its sign is what bonding means;
 //  the order of the levels is not.
@@ -85,6 +131,12 @@ struct Interaction
    double total;
    map<pair<string,string>, double> pairs;
    Interaction() : total(0) {}
+   double parts() const
+   {
+      double sum = 0.0;
+      for (map<pair<string,string>, double>::const_iterator it = pairs.begin(); it != pairs.end(); ++it) sum += fabs(it->second);
+      return sum;
+   }
 };
 
 Interaction interaction(const FragmentOrbitals::FoSet& set, const Mat& rows, const vector<int>& mos,
@@ -116,7 +168,6 @@ string parentPair(const Interaction& r)
    for (it = r.pairs.begin(); it != r.pairs.end(); ++it)
       if (best == r.pairs.end() || sign*it->second > sign*best->second) best = it;
    if (best == r.pairs.end()) return "";
-   const double COMPARABLE = 0.6;
    set<string> l, rt;
    auto shell = [](const string& n) { return n.substr(n.find(' ') + 1); };
    for (it = r.pairs.begin(); it != r.pairs.end(); ++it) {
@@ -125,13 +176,30 @@ string parentPair(const Interaction& r)
       if (it->first.first == best->first.first) rt.insert(shell(it->first.second));
    }
    auto side = [](const string& leading, const set<string>& shells) {
-      string t;
-      for (const char* k = "spdf"; *k; k++)
-         for (set<string>::const_iterator i = shells.begin(); i != shells.end(); ++i)
-            if (i->find(*k) != string::npos) t += (t.empty() ? "" : "+") + *i;
-      return leading.substr(0, leading.find(' ') + 1) + t;
+      return leading.substr(0, leading.find(' ') + 1) + joinShells(shells);
    };
    return side(best->first.first, l) + "/" + side(best->first.second, rt);
+}
+
+//  The two sides cancel, or hardly overlap: neither sign is the level's, and which
+//  part is the larger depends on the method (CO 4 sigma).
+bool nonbondingOverlap(const Interaction& r)
+{
+   return !ModelDiagram::overlapSign(r.total, r.parts());
+}
+
+//  "C 2s/O 2s antibonding and C 2s/O 2p bonding nearly cancel."
+string cancelText(const Interaction& r)
+{
+   map<pair<string,string>, double>::const_iterator it, lo = r.pairs.end(), hi = r.pairs.end();
+   for (it = r.pairs.begin(); it != r.pairs.end(); ++it) {
+      if (it->second < 0.0 && (lo == r.pairs.end() || it->second < lo->second)) lo = it;
+      if (it->second > 0.0 && (hi == r.pairs.end() || it->second > hi->second)) hi = it;
+   }
+   if (lo == r.pairs.end() || hi == r.pairs.end() || fabs(r.total) >= ModelDiagram::CANCELLING*r.parts())
+      return "The two sides hardly overlap in this level.";
+   return lo->first.first + "/" + lo->first.second + " antibonding and " +
+          hi->first.first + "/" + hi->first.second + " bonding nearly cancel.";
 }
 
 double dot(const double a[3], const double b[3]) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
@@ -235,6 +303,13 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
       out[c].otherShare = min(shL[c], shR[c]);
    }
 
+   vector<Interaction> between(cl.size());
+   for (size_t c = 0; c < cl.size(); c++) {
+      between[c] = interaction(set, rows, cl[c].mos, in.leftAtoms, in.rightAtoms);
+      out[c].overlap = between[c].total;
+      out[c].overlapParts = between[c].parts();
+   }
+
    const bool diatomic = nAtoms == 2;
    const bool central = in.leftAtoms.size() == 1 && in.rightAtoms.size() >= 2;
    if (!diatomic && !central) return true;      // no clear bond axis: no construction label
@@ -304,6 +379,13 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
             L.full = "nb (" + parent + ")";
             continue;
          }
+         if (nonbondingOverlap(between[c])) {
+            L.nonbonding = true;
+            L.plain = "nb";
+            L.full = "nb (" + holders(set, rows, cl[c].mos, in, shL[c], shR[c]) + ")";
+            L.split = cancelText(between[c]);
+            continue;
+         }
          const double tot3 = W3[0] + W3[1] + W3[2];
          int dom = 0;
          for (int t = 1; t < 3; t++) if (W3[t] > W3[dom]) dom = t;
@@ -329,7 +411,7 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
          const string centreParent = leadingShell(set, lead, in.leftAtoms);
          //  Over every ligand, not only the leading one: an orbital in phase
          //  with one and out of phase with another is what the sum makes it.
-         L.antibonding = interaction(set, rows, cl[c].mos, in.leftAtoms, in.rightAtoms).total < 0.0;
+         L.antibonding = between[c].total < 0.0;
          const string star = L.antibonding ? "*" : "";
          L.plain = string(kind) + star;
          L.full = string(kind) + star + "(" + centreParent + ")";
@@ -380,7 +462,14 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
             L.full = "nb (" + leadingShell(set, row, shL[c] >= shR[c] ? in.leftAtoms : in.rightAtoms) + ")";
             continue;
          }
-         const Interaction r = interaction(set, rows, cl[c].mos, in.leftAtoms, in.rightAtoms);
+         const Interaction& r = between[c];
+         if (nonbondingOverlap(r)) {
+            L.nonbonding = true;
+            L.plain = "nb";
+            L.full = "nb (" + holders(set, rows, cl[c].mos, in, shL[c], shR[c]) + ")";
+            L.split = cancelText(r);
+            continue;
+         }
          L.antibonding = r.total < 0.0;
          L.plain = string(L.nodal == 0 ? SIGMA : (L.nodal == 1 ? PI : DELTA)) + (L.antibonding ? "*" : "");
          L.full = L.plain + "(" + parentPair(r) + ")";
