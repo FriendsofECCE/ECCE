@@ -779,3 +779,9 @@ is from the CP2K source as remembered, not from a captured run.
 `qe/h2o_relax.pwout` with the "convergence has been achieved" line of its
 second SCF replaced by "convergence NOT achieved after 100 iterations:
 stopping" (pw.x's wording, kept; the run in reality ends there).
+
+### Derived: `ecceqm/h2o_opt_scf.qmout` (#706)
+
+`ecceqm/h2o_opt.qmout` with a `scf_iterations N` / `scf_converged 1` pair
+(invented counts 9, 7, 6, 4) after each `energy_step`, the lines
+`write_opt_step` now writes. Regenerate from a real run when a build exists.

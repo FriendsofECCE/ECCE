@@ -51,6 +51,8 @@ struct OptOptions {
 struct OptEval {
   double energy = 0;
   std::vector<double> grad;      // hartree/bohr, 3 per atom
+  int scf_iterations = 0;        // of the SCF behind this evaluation, 0 if unknown
+  bool scf_converged = true;
 };
 
 struct OptStep {
@@ -61,6 +63,8 @@ struct OptStep {
   double max_grad = 0, rms_grad = 0;
   double max_step = 0, rms_step = 0;  // of the step proposed from here; 0 if converged
   double d_energy = 0;           // against the previous accepted step
+  int scf_iterations = 0;        // of this geometry's SCF (OptEval)
+  bool scf_converged = true;
 };
 
 struct OptResult {

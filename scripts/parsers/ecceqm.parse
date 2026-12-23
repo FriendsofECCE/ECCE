@@ -71,6 +71,8 @@ def main():
             (rb'^solvation_energy\s+(\S+)', b'EPCM', b'Hartree'),
             (rb'^solvent_model\s+(.*\S)', b'SOLVMODEL', b'NA'),
             (rb'^energy_step\s+(\S+)', b'TEVEC', b'Hartree'),
+            (rb'^scf_iterations\s+(\d+)', b'SCFITERVEC', b'NA'),
+            (rb'^scf_converged\s+([01])', b'SCFCONVVEC', b'NA'),
             (rb'^s_squared\s+(\S+)', b'S2', None),
             (rb'^wall_seconds\s+(\S+)', b'ETIME', None),
             (rb'^dipole_origin\s+(\S+)', b'DIPOLEORIGIN', b'NA')):

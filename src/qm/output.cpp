@@ -57,6 +57,8 @@ void write_opt_step(std::ostream& os, const OptStep& st) {
   os << std::setprecision(12) << std::fixed;
   os << "opt_step " << st.index << "\n";
   os << "energy_step " << st.energy << "\n";
+  if (st.scf_iterations > 0)
+    os << "scf_iterations " << st.scf_iterations << "\nscf_converged " << (st.scf_converged ? 1 : 0) << "\n";
   os << std::scientific << std::setprecision(4);
   os << "opt_criteria max_gradient " << st.max_grad << " rms_gradient " << st.rms_grad << " max_step " << st.max_step
      << " rms_step " << st.rms_step << " energy_change " << st.d_energy << "\n";

@@ -2587,6 +2587,20 @@ CASES = [
                 'EGRADVEC': {'size': '3 3', 'units': 'Hartree/Bohr'}}),
         },
     ),
+    # #706: h2o_opt with the scf_iterations / scf_converged lines write_opt_step
+    # adds after energy_step (derived, see fixtures/README.md).
+    dict(
+        name='ecceqm-h2o-opt-scf',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_opt_scf.qmout',
+        parse_args=('.', 'Geometry', 'SCF', 'HF', '0'),
+        expect={
+            'SCFITERVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'values': '4', 'units': 'NA'}}),
+            'SCFCONVVEC': dict(blocks=4, keys={
+                'SCFCONVVEC': {'values': '1', 'units': 'NA'}}),
+        },
+    ),
     dict(
         # Optimisation followed by frequencies (runtype optfreq).  Like
         # ORCA's, VIBFREQ/VIBIR/VIB hold all 3N modes with the six
