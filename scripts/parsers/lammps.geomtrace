@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # The frames of a LAMMPS dump (id [mol] element xu yu zu) -> GEOMTRACE and, for
 # a periodic box, LATTICEVEC, one record of each per frame.  Beads (a type and no
-# element) go to BEADTRACE, in sigma; their box is the structure's.
+# element) go to BEADTRACE, in sigma, with their box as LATTICEVEC in sigma too:
+# the Viewer draws the box in the units of the positions, unconverted.
 #
 # The job script (lammps_job.py) puts the time step in ps first; a frame of
 # dynamics then has its time, FRAMETIME.
@@ -89,6 +90,8 @@ def main():
             labels = ''.join(' %d-%s' % (i, e) for i, e in enumerate(element, 1))
             if beads:
                 table('BEADTRACE', atoms, labels, 'sigma')
+                if periodic:
+                    table('LATTICEVEC', v, '0 1 2', 'sigma')
                 continue
             table('GEOMTRACE', atoms, labels)
             if periodic:

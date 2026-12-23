@@ -127,11 +127,17 @@ def main():
               results_test.close(per['LJTEVEC'], [r['TotEng'] for r in rows]),
               'the reduced values are stored as they are', {k: v[:2] for k, v in per.items()})
         check(not any(unit for k in per for _, _, unit in found[k]), 'none of them has a unit')
-        check(set(found) - set(per) == {'VERSION', 'ETIME', 'BEADTRACE'}, 'nothing is stored under a key with a '
+        check(set(found) - set(per) == {'VERSION', 'ETIME', 'BEADTRACE', 'LATTICEVEC'}, 'nothing is stored under a key with a '
               'physical unit, and no frame of beads as atoms', sorted(found))
         frames = found['BEADTRACE']
         check(len(frames) == 21 and all(unit == 'sigma' and len(v) == 3 * chains * length for _, v, unit in frames),
               'the frames are stored in sigma', [(len(v), unit) for _, v, unit in frames[:2]])
+        cells = found['LATTICEVEC']
+        dump = (folder / 'lammps.lammpstrj').read_text().split('ITEM: BOX BOUNDS')[1].splitlines()[1].split()
+        edge = float(dump[1]) - float(dump[0])
+        check(len(cells) == len(frames) and all(unit == 'sigma' and len(v) == 9 and v[0] > 0 and v[1] == v[2] == v[3] == 0
+                                                for _, v, unit in cells) and abs(cells[0][1][0] - edge) < 1e-4,
+              'each frame has its box in sigma, as the beads are: %.3f' % edge, [(v[0], u) for _, v, u in cells[:2]])
         structure = preprocess(folder, text)
         rows = structure.split('atom_list:\n')[1].splitlines()
         pairs = structure.split('bond_list:\n')[1].split('\nbead_types')[0].splitlines()
