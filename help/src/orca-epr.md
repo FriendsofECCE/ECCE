@@ -37,7 +37,7 @@ The isotope and nuclear spin are those selected in the ORCA calculation.
 In **Theory Details** (SCF and DFT), tick **Calculate EPR properties** under
 **EPR Properties**. Choose the g tensor, the hyperfine couplings (A_iso,
 A_dip and A_orb) or both. For the hyperfine couplings, list the element
-symbols, for example `N H`; leave the field empty for every nucleus. ECCE then
+symbols, for example `N H`; leave the field empty for every element in the molecule. ECCE then
 writes an `%eprnmr` block. The molecule must be open-shell (multiplicity
 above 1).
 

@@ -48,8 +48,10 @@ def main():
         d = deck(work, "ES.Theory.EPR.Use: 1\nES.Theory.EPR.GTensor: 1\nES.Theory.EPR.Hyperfine: 1\nES.Theory.EPR.Elements: N, O\n")
         check("%eprnmr\n  gtensor true\n  Nuclei = all N { aiso, adip, aorb }\n  Nuclei = all O { aiso, adip, aorb }\nend\n" in d,
               "g tensor + hyperfine for N and O")
+        check(d.index("%eprnmr") > d.index("\n*\n"), "the block follows the coordinates (ORCA refuses it before them)")
         d = deck(work, "ES.Theory.EPR.Use: 1\nES.Theory.EPR.GTensor: 1\nES.Theory.EPR.Hyperfine: 1\nES.Theory.EPR.Elements:\n")
-        check("Nuclei = all { aiso, adip, aorb }" in d, "no elements: all nuclei")
+        check("Nuclei = all N { aiso, adip, aorb }\n  Nuclei = all O { aiso, adip, aorb }\n" in d and "all {" not in d,
+              "no elements: each element there is, by name (ORCA gives zeros for a bare 'all')")
         d = deck(work, "ES.Theory.EPR.Use: 1\nES.Theory.EPR.GTensor: 0\nES.Theory.EPR.Hyperfine: 1\nES.Theory.EPR.Elements: n\n")
         check("gtensor" not in d and "all N {" in d, "hyperfine only; symbol capitalised")
         d = deck(work, "ES.Theory.EPR.Use: 1\nES.Theory.EPR.GTensor: 1\nES.Theory.EPR.Hyperfine: 0\n")
