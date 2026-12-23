@@ -48,7 +48,9 @@ say "first-start window: exit $r, picture $( [ -s "$shot" ] && echo saved || ech
 
 # A Theory Details dialog through the dialog suite's own introspection shim,
 # which runs the real script with its real argument list.
-export ECCE_HARNESS_SCRIPT=$RES/ecce/scripts/codereg/mopactheory.py
+# MOPAC's files are in its code pack (#475), or in scripts/ in a build without packs.
+ECCE_HARNESS_SCRIPT=$(find "$RES/ecce" -name mopactheory.py | head -1)
+export ECCE_HARNESS_SCRIPT
 export ECCE_HARNESS_OUT=$OUT/inventory.json
 export PYTHONPATH=$RES/ecce/scripts/codereg PYTHONDONTWRITEBYTECODE=1
 : > "$OUT/restore.in"
