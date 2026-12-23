@@ -191,8 +191,7 @@ Most of the PBE differences come from one constant. pw.x 6.7 behaves as if it
 used the rounded 0.031091 of the original Perdew-Wang correlation inside PBE;
 libxc uses 0.0310907, as PBE defines it. With the rounded constant put into ecce-pw for a
 trial, the differences became Si +1.4e-7, NaCl +2.8e-7, MgO +1.8e-6, Na +7e-7 and
-Cu +6.4e-6 Ry per atom (Al -1.8e-6). ecce-pw keeps libxc's value. The effect
-grows with the number of electrons and hardly depends on the structure.
+Cu +6.4e-6 Ry per atom (Al -1.8e-6). ecce-pw keeps libxc's value.
 
 ### Energy against width
 
