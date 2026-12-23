@@ -5349,6 +5349,7 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME apps_band_panel
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/band_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_band_panel PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
