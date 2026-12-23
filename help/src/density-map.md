@@ -89,8 +89,14 @@ The slice is flat. Choose how it is placed.
   A and B can be any pair, not only bonded ones: in benzene, C1 and C3 give a
   slice across the ring along a chord. B starts as an atom bonded to A, and
   atoms that are not bonded to A are marked "(not bonded)" in the list. This
-  entry uses the best-fit molecular plane for a non-planar molecule and is
-  greyed out for a linear one.
+  entry uses the best-fit molecular plane for a non-planar molecule. For a
+  linear molecule it is the plane through the axis turned by 90 degrees from
+  the first one.
+  When the orbital is zero all over the plane (one of a pair of π orbitals
+  lies across the plane that was drawn, or any π orbital in the molecular
+  plane), the message under the map says that the orbital has a nodal plane
+  there, and a button **Show the perpendicular plane** switches to the other
+  plane.
 - **This view (parallel to the screen)**: the plane parallel to the screen
   through the centre of the molecule, as the 3-D view is now. Choosing it
   takes the view at once. Rotate the molecule in the 3-D view and press

@@ -88,6 +88,8 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
       /** "Use this view": the screen axes in the stored frame. */
       bool useView(const double right[3], const double up[3]);
       bool useCurrentView();
+      /** The button under the message: the plane turned 90 degrees (the molecular plane <-> the one standing on it). */
+      bool showPerpendicular();
       /** A click on plane entry N (0-3): resets the offset, picks defaults. */
       bool choosePlane(int n);
       /** Show or hide the plane controls (radio box, atoms, view); remembered. */
@@ -220,6 +222,8 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
       wxSlider *p_offset;
       wxStaticText *p_status;
       wxButton *p_useView;
+      wxButton *p_perp = nullptr;   // offered when the orbital is zero in the plane
+      int perpendicularPlane() const;
       DensityMapCanvas *p_canvas;
 };
 

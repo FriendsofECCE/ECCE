@@ -1376,7 +1376,10 @@ IRC point; the selected orbital is kept); then `mowait done` and `mosurf <name>`
 panel. `dmstate` prints `draw3d 0|1`, `mo N alpha|beta`, `maps N` (maps
 computed so far) and `why3d` (why the last step drew nothing in 3-D: a panel is
 playing, or the MOs panel is set to a surface or to localised orbitals; those
-are left alone). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
+are left alone). `dmperp` presses **Show the perpendicular plane**, offered under the
+map when the orbital is zero in the whole plane (a nodal plane); `dmstate` prints
+`perpbutton 0|1` and `status` (the message). For a linear molecule the plane
+through A-B is the molecular-axis plane turned 90 degrees (#511). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
 coarse map until `dmrefine` or a short rest. Test: `tests/apps/densitymap_3d_test.py`.
 A molecule more than twice as long as wide fills the panel: its long axis runs
 along the panel's longer side, the key goes under the map in an upright panel,

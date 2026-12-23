@@ -50,6 +50,15 @@ dmoffset 0.5
 dmstate
 dmreset
 dmstate
+dmplane 0
+dmstep 4
+dmstate
+dmstep 5
+dmstate
+dmplane 2
+dmstate
+dmstep 4
+dmstate
 hold 1
 """
 
@@ -88,6 +97,29 @@ def check(out, t, log):
     if tot_on[3] != (255, 255, 255):
         p.append("total density far corner is %s, not white" % (tot_on[3],))
     p += checkLayout(log)
+    p += checkNodal(log)
+    return p
+
+
+def checkNodal(log):
+    """The pi pair of HF (a linear molecule): each component is zero in one of
+    the two planes through the axis; there the message and the button appear,
+    and the plane turned 90 degrees (enabled for a linear molecule) shows it."""
+    import re
+    got = re.findall(r"^perpbutton (\d)\n.*?^range (\S+) (\S+)", log, re.M | re.S)[-4:]
+    if len(got) != 4:
+        return ["%d nodal states, wanted 4" % len(got)]
+    zero = [g[0] == "1" and max(abs(float(g[1])), abs(float(g[2]))) < 1e-6 for g in got]
+    p = []
+    # order: MO4 plane0, MO5 plane0, MO5 plane2, MO4 plane2
+    if zero[0] == zero[1]:
+        p.append("exactly one pi component should be zero in the first plane: %s" % got[:2])
+    if zero[0] == zero[3]:
+        p.append("MO 4 should be zero in exactly one of the planes")
+    if zero[1] == zero[2]:
+        p.append("MO 5 should be zero in exactly one of the planes")
+    if "has a nodal plane here" not in log:
+        p.append("no nodal-plane message")
     return p
 
 
