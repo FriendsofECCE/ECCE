@@ -1208,6 +1208,8 @@ def ecceqm():
     inGeom = inBasis = shells = primitives = curShell = 0
     inCons = consOpen = consClose = 0
     inScan = 0
+    ecpOpen = ecpClose = curCore = ecpRows = 0
+    cores = {}  # element: [line, parts named, rows of the open part]
     consAtoms, covered = [], set()
     bad, geomAtoms, basisName = 0, 0, ''
     badKeyword = 0
@@ -1328,6 +1330,32 @@ def ecceqm():
                     "and 'exponent coefficient' rows are allowed, and this is "
                     'neither. ecce-qm stops on it.')
             bad += 1
+            continue
+        if ecpOpen and not ecpClose:
+            if k == 'end':
+                ecpClose = n
+                continue
+            words = rest.split()
+            if k == 'core' and len(words) == 2 and words[0].capitalize() in Z and re.search(r'^\d+$', words[1], re.ASCII):
+                el = words[0].capitalize()
+                curCore = cores[el] = [n, set()]
+                if int(words[1]) % 2 or int(words[1]) >= Z[el]:
+                    finding('BAD', n, 'basis', 'The core of {} is given as {} electrons; it must be an even number below {}.'.format(
+                        el, words[1], Z[el]))
+                    bad += 1
+                continue
+            if k == 'potential' and curCore and len(words) == 1 and re.search('^(local|[spdfghi])$', words[0].lower()):
+                curCore[1].add(words[0].lower())
+                continue
+            if curCore and curCore[1] and re.search('^' + INT + r'\s+' + NUM + r'\s+' + NUM + '$', (key + ' ' + rest), re.ASCII):
+                ecpRows += 1
+                continue
+            finding('BAD', n, 'basis', "Inside ecp only 'core <element> <electrons>', 'potential local', 'potential <letter>' "
+                    "and 'power exponent coefficient' rows are allowed, and this is none of them. ecce-qm stops on it.")
+            bad += 1
+            continue
+        if k == 'ecp':
+            ecpOpen = n
             continue
         if k == 'geometry':
             inGeom, geomOpen = 1, n
@@ -1458,6 +1486,23 @@ def ecceqm():
         finding('BAD', consOpen, 'constraints', 'A transition-state search or IRC (runtype ts, irc) takes no constraints; '
                 'ecce-qm stops on it.')
         bad += 1
+    if ecpOpen and not ecpClose:
+        finding('BAD', ecpOpen, 'basis', "The ecp block is never closed by an 'end'.")
+        bad += 1
+    for el, (n, parts) in cores.items():
+        if 'local' not in parts:
+            finding('BAD', n, 'basis', "The core potential of {} has no 'potential local'; ecce-qm stops on it.".format(el))
+            bad += 1
+    potentials = [el for el in cores if el in set(atomSymbols)]
+    if potentials:
+        if wantsRaman or re.search(r'^(frequency|freq|optfreq|ts|irc)$', runtypeGiven, re.ASCII):
+            finding('BAD', ecpOpen, 'keywords', 'The basis puts an effective core potential on ' + ', '.join(potentials) +
+                    ', and ecce-qm has no frequencies, transition states, reaction paths or Raman intensities with one yet; it '
+                    'stops. Energies, geometry optimisations and scans work.')
+            bad += 1
+        elif ecpRows and ecpClose:
+            finding('GOOD', '{}-{}'.format(ecpOpen, ecpClose), 'basis',
+                    'Effective core potentials for ' + ', '.join(potentials) + '.')
     if ends:
         bad += ecceqmEnds(ends, guessSymbols if geomOpen else None, runtypeGiven)
     if not badKeyword:

@@ -30,8 +30,9 @@ def usage():
 
 def readDeck(filename):
     """The input deck: its keywords, and the shells of its basis_data block
-    as (element, letter, [(exponent, coefficient)])."""
-    keys, shells, block = {}, [], None
+    as (element, letter, [(exponent, coefficient)]); the core potentials as
+    lines of the NumericalBasis format."""
+    keys, shells, cores, block = {}, [], [], None
     with open(filename, 'rb') as deck:
         for line in deck:
             f = line.split(b'#')[0].split()
@@ -39,19 +40,28 @@ def readDeck(filename):
                 continue
             word = f[0].lower()
             if block is None:
-                if word in (b'geometry', b'basis_data', b'constraints', b'scan'):
+                if word in (b'geometry', b'basis_data', b'constraints', b'scan', b'ecp'):
                     block = word
                 else:
                     keys[word] = b' '.join(f[1:])
             elif word == b'end':
                 block = None
+            elif block == b'ecp':
+                if word == b'core' and len(f) >= 3:
+                    element = f[1]
+                    cores.append(element + b' nelec ' + f[2])
+                elif word == b'potential' and len(f) >= 2 and cores:
+                    letter = b'ul' if f[1].lower() == b'local' else f[1].lower()
+                    cores.append(element + b' ' + letter)
+                elif len(f) >= 3 and cores:
+                    cores.append(b'   ' + b'   '.join(f[:3]))
             elif block != b'basis_data':
                 continue
             elif word == b'shell' and len(f) >= 3:
                 shells.append((f[1], f[2].upper(), []))
             elif shells and len(f) >= 2:
                 shells[-1][2].append((f[0], f[1]))
-    return keys, shells
+    return keys, shells, cores
 
 
 # Checks and spells a deck value as the editor stores it; None leaves it out.
@@ -152,7 +162,7 @@ runtype = {b'gradient': b'Gradient', b'optimize': b'Geometry', b'frequency': b'V
 # Only a search from a reactant and a product says how it started.
 if b'ts_start' in kv or b'ts_no_barrier' in kv:
     runtype[b'ts'] = b'Transition State (Two Ends)'
-deck, shells = readDeck(root + '.qmin') if os.path.isfile(root + '.qmin') else ({}, [])
+deck, shells, cores = readDeck(root + '.qmin') if os.path.isfile(root + '.qmin') else ({}, [], [])
 # A deck of another run that happens to share the name says nothing about this one.
 ran = deck.get(b'runtype', b'energy').lower()
 ran = {b'opt': b'optimize', b'freq': b'frequency'}.get(ran, ran)
@@ -230,4 +240,7 @@ elif basis == b'custom' and shells:
             out.write(el + b'    ' + letter + b'\n')
             for exponent, coef in rows:
                 out.write(b'   ' + exponent + b'   ' + coef + b'\n')
-        out.write(b'END\nEndNumericalBasis\n')
+        out.write(b'END\n')
+        if cores:
+            out.write(b'\nECP\n' + b'\n'.join(cores) + b'\nEND\n')
+        out.write(b'EndNumericalBasis\n')

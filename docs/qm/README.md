@@ -631,7 +631,7 @@ Organizer; the Calculation Editor offers
   GeoVib (optimisation, then the same);
 * basis set: STO-3G, 3-21G, 6-31G* (default), cc-pVDZ or def2-SVP from the
   Basis Set menu (the Basis Set Tool is not used); an element a basis does not
-  cover, or that would need a core potential (def2 beyond Kr), is named before
+  cover is named before
   launch;
 * charge and multiplicity as for any code.
 

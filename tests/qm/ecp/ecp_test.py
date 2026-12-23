@@ -6,7 +6,8 @@
 1. energies with def2-SVP and its ECP against ORCA (README.md), within 1e-5 Eh;
    --all adds the slower molecules;
 2. an input with basis_data and an ecp block gives the energy of the library's
-   set to 1e-9 Eh; without the block it is refused;
+   set to 1e-9 Eh, also as the editor's basis writer makes them; without the
+   ecp block it is refused;
 3. the analytic gradient against five-point differences of the energy, and no
    net force on the molecule;
 4. runs that need second derivatives are refused before they start;
@@ -92,6 +93,13 @@ def main():
     basis, ecp = library_blocks("Xe")
     e = energy(*run(geom, extra=basis + ecp))
     check(abs(e - lib) < 1e-9, "ecp block against the library: difference %.1e" % (e - lib))
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    with open(os.path.join(repo, "tests/basis/fixtures/ch3i_def2.gbs")) as stored:
+        deck = subprocess.run([sys.executable, os.path.join(repo, "scripts/parsers/std2ECCEQM")], stdin=stored,
+                              capture_output=True, text=True).stdout
+    e = energy(*run(CASES["hi"][1], extra=deck))
+    check(abs(e - CASES["hi"][2]["hf"]) < TOL, "HI with the blocks the Calculation Editor writes: difference %.1e" %
+          (e - CASES["hi"][2]["hf"]))
     p, out = run(geom, extra=basis)
     check(p.returncode != 0 and "needs an effective core potential for Xe" in p.stderr, "basis_data without its ecp block is refused")
 
