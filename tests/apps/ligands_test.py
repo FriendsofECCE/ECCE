@@ -40,7 +40,7 @@ EXPECT = {
     "Oxalate": ("O", 2),
 }
 # pi ligands carry no nubs (bonded with the Metal order, builder_metal_test)
-PI = ("Cyclopentadienyl",)
+PI = ("Cyclopentadienyl", "Benzene", "Butadiene", "Allyl", "Ethene")
 
 failures = []
 
