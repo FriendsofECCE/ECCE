@@ -84,6 +84,25 @@ the number of atoms the 3-D view shows selected (the Open Inventor
 selection). After any selecting step the two atom counts must agree; a
 `drawn` that differs means a selection the user cannot see.
 
+## Lattice planes (#992)
+
+Tools > Periodic Builder, box "Lattice planes (h k l)", for a structure with a
+cell: h, k, l (negative too), "Whole family", Add; up to four planes (magenta,
+green, orange, violet), each a see-through polygon clipped to the cell with an
+edge; Remove / Remove all; hidden while the panel is closed. The Diffraction
+window's Reflection fold has "Show plane" for the indices typed there. Core:
+`include/util/LatticePlane.H` (`clip`, `planes`, `dSpacing`), scene node
+`include/viz/LatticePlanes.H` under `SGContainer`.
+
+`ECCE_BUILDER_SCRIPT`: `plane add H K L [family]`, `plane remove N` (1-based),
+`plane clear`, `plane show 0|1` (the panel closing and opening), `plane info`;
+`xrd reflection H K L` then `xrd show-plane` adds the reflection's plane. Each
+`plane` line prints `BUILDER: planes=N polygons=P visible=V`, `BUILDER:
+planescene faces=F` (what a render traversal reaches) and one `BUILDER: plane
+(h k l) d = ... A, n in the cell, colour` per plane. Refused: no cell, (0 0 0),
+a fifth plane (FAIL). Tests: `latticeplane` and `latticeplane_numpy` (core),
+`apps_lattice_planes` (Builder).
+
 ## Coordination polyhedra (#1432)
 
 Render > Style > Coordination Polyhedra (a check item: on/off) and

@@ -4682,6 +4682,14 @@ if(PYTHON3_EXECUTABLE)
   # Coordination polyhedra: octahedral complex, silicate tetrahedra, a
   # perovskite cell with its boundary octahedra, a skewed cell, a tiny cell
   # two calculations in one Builder, Invert Selection and Nubs (#1432).
+  # Lattice planes of the Periodic Builder panel (#992).
+  add_test(NAME apps_lattice_planes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/plane_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_lattice_planes PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   add_test(NAME apps_polyhedra_octahedral
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
