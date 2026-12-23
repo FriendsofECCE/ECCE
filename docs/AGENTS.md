@@ -820,6 +820,12 @@ Set-up tab: the button opens the same panel in a frame "Basis Set: <calculation>
 that belongs to that editor (one per editor, size remembered); `setup basis`
 then answers `area=basis frame=shown title=... ` and takes `filter`, `pick`,
 `all`, `clear` and `about`.
+`setup basis plot EL SET [; SET2] [; s|p|d|f] [; R] [; together]` (#1199; button **Plot
+functions...**) opens the radial functions of element EL (any symbol) in one or two library
+sets (`current` = the calculation's own) and answers `plot=` with the shells of each set and
+what the larger one adds (polarisation, diffuse). Default r²R(r)², every shell normalised to
+1; `R` plots R(r), a letter shows one kind of shell, `together` draws both sets in one plot.
+No run is needed. Core without a window: `include/dsm/BasisRadial.H` (ctest `gbsradial`).
 
 `tests/apps/basis_tool_size_test.py` (ctest `apps_basis_tool_size`) checks
 content sizing, selection-row growth and saved geometry on a private

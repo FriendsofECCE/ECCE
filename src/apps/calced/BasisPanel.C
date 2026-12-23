@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cctype>
 
+#include "dsm/BasisRadial.H"
 #include "dsm/EDSIGaussianBasisSetLibrary.H"
 #include "dsm/EDSIServerCentral.H"
 #include "util/StringConverter.H"
@@ -23,6 +24,7 @@
 #include "wxgui/WxContractionEditor.H"
 
 #include "BasisPanel.H"
+#include "BasisPlotWindow.H"
 #include "CalcEd.H"
 
 using std::string;
@@ -104,7 +106,11 @@ BasisPanel::BasisPanel(wxWindow *parent, CalcEd *editor)
   wxButton *coefficients = new wxButton(this, wxID_ANY,
                                         "Show exponents and coefficients");
   editRow->Add(contractions, 0, wxRIGHT, 6);
-  editRow->Add(coefficients, 0);
+  editRow->Add(coefficients, 0, wxRIGHT, 6);
+  wxButton *plot = new wxButton(this, wxID_ANY, "Plot functions...");
+  plot->SetToolTip("The radial functions of an element, one set or two");
+  editRow->Add(plot, 0);
+  plot->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { plotFunctions(); });
   top->Add(editRow, 0, wxALL, 4);
   contractions->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { editContractions(); });
   coefficients->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { showCoefficients(); });
@@ -618,6 +624,83 @@ void BasisPanel::showCoefficients()
 }
 
 
+namespace { const char *const OWN = "This calculation's basis"; }
+
+
+vector<basisradial::Shell> BasisPanel::radialShells(const string& set, const string& typed) const
+{
+  string el = typed;
+  for (size_t i = 0; i < el.size(); i++)
+    el[i] = i ? tolower((unsigned char)el[i]) : toupper((unsigned char)el[i]);
+  if (set == OWN) {
+    TGBSConfig *config = p_ed->basisConfig();
+    return config && !config->isEmpty() ? basisradial::shells(config->getGBSList(el), el)
+                                        : vector<basisradial::Shell>();
+  }
+  vector<basisradial::Shell> found;
+  for (const Entry& e : p_all) {
+    const Kind kind = kindOf(e.type);
+    if (e.name != set || (kind != ORBITAL && kind != AUGMENT) || !p_lib->isSupported(e.name, e.type, el)) continue;
+    vector<TGaussianBasisSet*> own = p_lib->lookup(e.name.c_str(), e.type, el.c_str());
+    found = basisradial::shells(vector<const TGaussianBasisSet*>(own.begin(), own.end()), el);
+    for (TGaussianBasisSet *g : own) delete g;
+    break;
+  }
+  return found;
+}
+
+
+BasisPlotWindow *BasisPanel::plotWindow()
+{
+  if (!p_plot) {
+    vector<string> names(1, OWN);
+    for (const Entry& e : p_all)
+      if (kindOf(e.type) == ORBITAL || kindOf(e.type) == AUGMENT) names.push_back(e.name);
+    p_plot = new BasisPlotWindow(this, names, [this](const string& set, const string& el) {
+      return radialShells(set, el);
+    });
+  }
+  p_plot->setElements(p_ed->systemElements());
+  return p_plot;
+}
+
+
+void BasisPanel::plotFunctions()
+{
+  vector<string> els = targetElements();
+  if (els.empty()) els = p_ed->systemElements();
+  string set = OWN;
+  if (p_picked >= 0 && p_picked < (int)p_shown.size()) {
+    const Entry& e = p_shown[p_picked];
+    if (kindOf(e.type) == ORBITAL || kindOf(e.type) == AUGMENT) set = e.name;
+  }
+  BasisPlotWindow *w = plotWindow();
+  w->show(els.empty() ? "H" : els[0], set, "");
+  w->Show();
+  w->Raise();
+}
+
+
+string BasisPanel::plotFunctions(const string& element, const string& first, const string& second,
+                                 const vector<string>& options)
+{
+  BasisPlotWindow *w = plotWindow();
+  w->show(element, first == "current" ? OWN : first, second == "current" ? OWN : second);
+  string shells;
+  bool together = false, squared = true;
+  for (const string& o : options) {
+    if (o == "together") together = true;
+    else if (o == "R") squared = false;
+    else shells = o;
+  }
+  w->setShells(shells);
+  w->setOverlaid(together);
+  w->setSquared(squared);
+  w->Show();
+  return w->text();
+}
+
+
 string BasisPanel::coefficients() const
 {
   return WxBasisSetCoefficients::formatted(p_ed->basisConfig(),
@@ -689,6 +772,10 @@ void BasisPanel::refresh()
       if (usable) p_coeffs->showDetails(config, p_ed->basisCodeName());
       else p_coeffs->Hide();
     }
+  }
+  if (p_plot && p_plot->IsShown()) {
+    p_plot->setElements(p_ed->systemElements());
+    p_plot->reload();
   }
   if (p_elementNames != p_ed->systemElements()) fillElements();
   string why;

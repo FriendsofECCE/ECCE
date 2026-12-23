@@ -33,6 +33,8 @@ class wxSpinCtrl;
 class wxCollapsiblePane;
 class WxContractionEditor;
 class WxBasisSetCoefficients;
+class BasisPlotWindow;
+namespace basisradial { struct Shell; }
 
 class BasisPanel : public wxPanel
 {
@@ -76,6 +78,15 @@ public:
   // The Edit contractions and exponents windows.
   void editContractions();
   void showCoefficients();
+  /** Opens the plot of the radial functions of the first checked element, in
+      the chosen set or else in the calculation's own. */
+  void plotFunctions();
+  /** The same for a script; "current" is the calculation's own basis.  Each
+      option is a shell letter, "R" or "together".  Returns the text under the
+      plots, or why there is none. */
+  std::string plotFunctions(const std::string& element, const std::string& first,
+                            const std::string& second,
+                            const std::vector<std::string>& options);
   // Take the ECP, fitting or augmenting sets (kind ECP, FIT, AUGMENT) off
   // the chosen targets (elements or atom names; none: the checked ones or
   // the named atoms, else all); false with the reason said in the panel.
@@ -107,6 +118,7 @@ private:
   wxSpinCtrl *p_appendShell, *p_appendCount;
   WxContractionEditor *p_cntrcEdit = nullptr;
   WxBasisSetCoefficients *p_coeffs = nullptr;
+  BasisPlotWindow *p_plot = nullptr;
   bool p_inEdit = false;  // the contraction editor is the one changing the basis
   bool p_fitUsed = true;
   std::vector<std::string> p_elementNames;
@@ -117,6 +129,8 @@ private:
   void chosen();
   void showAbout();
   void fillElements();
+  BasisPlotWindow *plotWindow();
+  std::vector<basisradial::Shell> radialShells(const std::string& set, const std::string& element) const;
   std::vector<std::string> checked() const;
   // The atom field's names if any, else the checked elements.
   std::vector<std::string> targets() const;
