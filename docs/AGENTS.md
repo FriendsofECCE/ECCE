@@ -69,7 +69,7 @@ area under the table (name, mass, group, configuration, oxidation states,
 electronegativity, ionisation energy, electron affinity, three radii; a dash
 where no good value exists). The data file is `config/ElementData`, one `|`
 separated line per element with the source of each column in its header.
-`ECCE_BUILDER_SCRIPT` command `element Fe` prints that text, one line each as
+`ECCE_BUILDER_SCRIPT` command `elementdata Fe` prints that text, one line each as
 `BUILDER: element Fe <Label>: <value>`. `tests/builder/elementdata_check.py`
 compares the file with python3-periodictable, ase and openbabel and lists
 every difference above 1 %.

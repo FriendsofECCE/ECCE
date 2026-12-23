@@ -687,7 +687,7 @@ void Builder::runBuilderScript(const std::string& file)
         else if (w[1] == "text") outcome = "FAIL: no text field";
         if (frag)
           outcome += " selected=" + std::to_string(frag->m_atomHighLight.size());
-      } else if (w[0] == "element" && w.size() == 2) {
+      } else if (w[0] == "elementdata" && w.size() == 2) {
         //  The text the Periodic Table window's data area shows (#988).
         TPerTab tpt;
         ElementData data;
