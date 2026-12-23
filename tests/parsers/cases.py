@@ -85,6 +85,23 @@ CASES = [
         },
     ),
 
+    # #878: both enantiomers of methyloxirane, Opt+TD.  Only the rotatory
+    # block is checked here; rotatory_test.py has the sign and value pairs.
+    dict(
+        name='g16-methyloxirane-td-r',
+        desc='gaussian-16.desc',
+        fixture='chiroptical/g16_methyloxirane_td_r.log',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no Orbital symmetries block in '
+                                         'this fixture'},
+        parse_args=('.', 'GeoVib', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIROTVEL][EXCIROTLEN': dict(keys={
+                'EXCIROTLEN': {'values_contain': '-1.1051', 'units': '10^-40cgs'},
+                'EXCIROTVEL': {'values_contain': '-2.2421', 'units': '10^-40cgs'},
+            }),
+        },
+    ),
+
     dict(
     #  #1331: the clean fixture with one extra row led by a UTF-8 no-break
     #  space.  Perl's \s was ASCII and never matched it, so the expected
@@ -206,7 +223,7 @@ CASES = [
                 }),
             # The vibrational block: one [VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM]
             # parse type, five properties out of one script invocation.
-            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM': dict(keys={
+            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM][VIBROT': dict(keys={
                 'VIBFREQ': {'values': '2169.8577 4141.5426 4392.6459'},
                 'VIBSYM': {'values': "A' A' A'"},
                 'VIB': {},
@@ -247,7 +264,7 @@ CASES = [
                 }),
             # The vibrational block: one [VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM]
             # parse type, five properties out of one script invocation.
-            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM': dict(keys={
+            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM][VIBROT': dict(keys={
                 'VIBFREQ': {'values': '2169.8577 4141.5426 4392.6459'},
                 'VIBSYM': {'values': "A' A' A'"},
                 'VIB': {},
@@ -335,7 +352,7 @@ CASES = [
         # Regression guard for issue #85: a diatomic frequency job used to
         # produce NO vibrational data at all.
         expect={
-            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM': dict(keys={
+            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM][VIBROT': dict(keys={
                 'VIBFREQ': {'values': '2600.5673'},
                 'VIBIR': {'values': '38.4596'},
                 'VIBRAM': {'values': '5.7433'},
@@ -423,7 +440,7 @@ CASES = [
                      'force is a geometry-optimisation convergence number.',
         },
         expect={
-            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM': dict(keys={
+            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM][VIBROT': dict(keys={
                 'VIBFREQ': {'values': '1795.8002 4350.9344 4675.3841'},
                 'VIBRAM': {'values': '8.0436 35.8257 14.7538'},
                 'VIBIR': {'values': '6.9508 60.2248 34.0062'},
@@ -637,7 +654,7 @@ CASES = [
         silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
         parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
         expect={
-            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS][EXCIROTLEN][EXCIROTVEL': dict(keys={
                 'EXCIENERGY': {'values': '4.018493 8.255707 9.154494 '
                                '9.697642 10.280808 11.085267 11.610178 '
                                '11.620493 13.143637 13.187152', 'units': 'eV'},
@@ -662,7 +679,7 @@ CASES = [
         silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
         parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
         expect={
-            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS][EXCIROTLEN][EXCIROTVEL': dict(keys={
                 'EXCIENERGY': {'values': '4.018493 8.255707 9.154494 '
                                '9.697642 10.280808 11.085267 11.610178 '
                                '11.620493 13.143637 13.187152', 'units': 'eV'},
@@ -682,7 +699,7 @@ CASES = [
         silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
         parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
         expect={
-            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS][EXCIROTLEN][EXCIROTVEL': dict(keys={
                 'EXCIENERGY': {'values': '4.018493 8.255707 9.154494 '
                                '9.697642 10.280808 11.085267 11.610178 '
                                '11.620493 13.143637 13.187152', 'units': 'eV'},
@@ -705,7 +722,7 @@ CASES = [
         silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
         parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
         expect={
-            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS][EXCIROTLEN][EXCIROTVEL': dict(keys={
                 'EXCIENERGY': {'values': '4.018493 8.255707 9.154494 '
                                '9.697642 10.280808 11.085267 11.610178 '
                                '11.620493 13.143637 13.187152', 'units': 'eV'},

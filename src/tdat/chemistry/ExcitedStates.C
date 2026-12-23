@@ -159,6 +159,7 @@ VibSpectrum ExcitedStates::spectrum(SpectrumXUnit unit) const
   }
   s.setModes(ev, labels);
   s.setIntensities(VIB_IR, f, "f");
+  if (!p_rot.empty()) s.setIntensities(VIB_CD, p_rot, "10^-40cgs");
   s.setNotes(notes);
   s.setFwhm(0.3);
   return s;
@@ -173,6 +174,7 @@ string excitedSpectrumCsv(const ExcitedStates& states, const VibSpectrum& s,
   out.precision(10);
   const bool curve = s.fwhm() > 0 && step > 0 && hi > lo;
   const bool nmAxis = s.xUnit() == X_NM;
+  const bool cd = s.has(VIB_CD);
 
   out << "# ECCE UV-vis spectrum (excited states)\n";
   out << "# calculation: " << info.calculation << "\n";
@@ -185,23 +187,29 @@ string excitedSpectrumCsv(const ExcitedStates& states, const VibSpectrum& s,
          "and written against "
       << (nmAxis ? "wavelength" : "energy") << "\n";
   out << "# transitions are from>to:coefficient, orbitals numbered from 1\n";
+  if (cd) out << "# rotatory strengths are in 10^-40 cgs\n";
   out << "# states\n";
-  out << "state,energy_eV,wavelength_nm,oscillator_strength,label,"
-         "transitions\n";
+  out << "state,energy_eV,wavelength_nm,oscillator_strength,"
+      << (cd ? "rotatory_strength," : "") << "label,transitions\n";
   for (int i = 0; i < states.count(); i++) {
     const ExcitedState& st = states.state(i);
     out << i + 1 << "," << st.ev << "," << ExcitedStates::nm(st.ev) << ","
-        << st.f << "," << st.label << "," << s.note(i) << "\n";
+        << st.f << ",";
+    if (cd) out << (i < (int)states.rotatory().size() ? states.rotatory()[i] : 0.0) << ",";
+    out << st.label << "," << s.note(i) << "\n";
   }
 
   if (curve) {
     out << "\n# broadened curve, " << step << (nmAxis ? " nm" : " eV")
         << " grid from " << lo << " to " << hi << "\n";
-    out << (nmAxis ? "wavelength_nm" : "energy_eV") << ",f_per_eV\n";
+    out << (nmAxis ? "wavelength_nm" : "energy_eV") << ",f_per_eV"
+        << (cd ? ",rotatory_strength_per_eV" : "") << "\n";
     const long n = (long)std::floor((hi - lo) / step + 1e-9);
     for (long i = 0; i <= n; i++) {
       const double x = lo + i * step;
-      out << x << "," << s.envelope(VIB_IR, x) << "\n";
+      out << x << "," << s.envelope(VIB_IR, x);
+      if (cd) out << "," << s.envelope(VIB_CD, x);
+      out << "\n";
     }
   }
   return out.str();

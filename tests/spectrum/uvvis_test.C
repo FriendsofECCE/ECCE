@@ -237,6 +237,32 @@ static void testVibrationalUnchanged()
   CHECK(near(a.span(), 0.5, 1e-9));
 }
 
+//  Rotatory strengths keep their sign; the mirror image is the opposite curve.
+static void testCircularDichroism()
+{
+  ExcitedStates r, s;
+  const std::vector<double> ev = {8.063, 8.202, 8.858};
+  r.set(ev, {0.01, 0.0, 0.02}, {}, {});
+  s.set(ev, {0.01, 0.0, 0.02}, {}, {});
+  CHECK(!r.spectrum(X_EV).has(VIB_CD));
+  r.setRotatory({-14.789, -19.693, 34.047});
+  s.setRotatory({14.789, 19.693, -34.047});
+  VibSpectrum a = r.spectrum(X_EV);
+  a.addCompare(s.spectrum(X_EV), "mirror image");
+  CHECK(a.has(VIB_CD) && !a.relative(VIB_CD) && a.kindName(VIB_CD) == "ECD");
+  CHECK(a.unitLabel(VIB_CD) == "10\xE2\x81\xBB\xE2\x81\xB4\xE2\x81\xB0 cgs");
+  CHECK(a.sticks(VIB_CD).size() == 3 && a.sticks(VIB_CD)[0].intensity < 0);
+  for (double x = 7; x < 10; x += 0.1)
+    CHECK(near(a.envelope(VIB_CD, x), -a.compareEnvelope(VIB_CD, x), 1e-9));
+  CHECK(a.envelope(VIB_CD, 8.1) < 0 && a.envelope(VIB_CD, 8.9) > 0);
+  CHECK(near(s.spectrum(X_EV).maxStick(VIB_CD, 0, 20), 34.047, 1e-9));
+  VibSpectrum v;
+  v.setModes({212.3, 364.1}, {"A", "A"});
+  v.setIntensities(VIB_CD, {3.83, -12.36}, "10^-44cgs");
+  CHECK(v.kindName(VIB_CD) == "VCD" && !v.relative(VIB_CD));
+  CHECK(near(v.maxStick(VIB_CD, 0, 4000), 12.36, 1e-9));
+}
+
 int main()
 {
   testWavelength();
@@ -246,6 +272,7 @@ int main()
   testEnvelope();
   testCsv();
   testVibrationalUnchanged();
+  testCircularDichroism();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

@@ -420,7 +420,7 @@ class Gaussian16(Generator):
         step = self.value('ES.Runtype.Vibration.FiniteStepSize')
         if truth(step):
             result += b'Step=%d ' % int(10000 * numeric(step))
-        for key, token in [('ComputeRaman', b'Raman'), ('Anharmonic', b'Anharmonic'), ('HighPrecisionModes', b'HPModes'), ('Projected', b'Projected'), ('VibRot', b'VibRot'), ('SaveNormalModes', b'SaveNormalModes')]:
+        for key, token in [('ComputeRaman', b'Raman'), ('ComputeVCD', b'VCD'), ('Anharmonic', b'Anharmonic'), ('HighPrecisionModes', b'HPModes'), ('Projected', b'Projected'), ('VibRot', b'VibRot'), ('SaveNormalModes', b'SaveNormalModes')]:
             if truth(self.value('ES.Runtype.Vibration.' + key)):
                 result += token + b' '
         result += b') '

@@ -237,13 +237,15 @@ class SpectrumCanvas : public wxPanel
                       (at->imaginary ? wxString(" (imaginary)") : wxString()));
       if (mode < (int)p_s->notes.size() && !p_s->notes[mode].label.empty())
         lines.push_back(utf8(p_s->notes[mode].label.c_str()));
-      for (int k = 0; k < 2; k++) {
+      for (int k = 0; k < VIB_KINDS; k++) {
         const std::vector<VibStick> ks = p_s->spec.sticks((VibKind)k);
         for (size_t i = 0; i < ks.size(); i++)
           if (ks[i].mode == mode)
             lines.push_back(utf8(p_s->spec.intensityName((VibKind)k).c_str()) +
                             ((p_s->spec.electronic() || p_s->spec.nmr())
-                               ? wxString::Format("%.4f", ks[i].intensity)
+                               ? wxString::Format("%.4f", ks[i].intensity) +
+                                 (k == VIB_CD ? " " + utf8(p_s->spec.unitLabel(VIB_CD).c_str())
+                                              : wxString())
                                : wxString::Format("%.2f ", ks[i].intensity) +
                                  utf8(p_s->spec.unitLabel((VibKind)k).c_str())));
       }
@@ -295,9 +297,10 @@ class SpectrumCanvas : public wxPanel
       dc.SetFont(*wxSMALL_FONT);
       dc.SetTextForeground(p_palette.text);
 
-      const bool haveIr = p_s->spec.has(VIB_IR), haveRaman = p_s->spec.has(VIB_RAMAN);
-      const bool any = (haveIr || haveRaman) && !p_s->spec.sticks(
-                         haveIr ? VIB_IR : VIB_RAMAN).empty();
+      std::vector<VibKind> kinds;
+      for (int k = 0; k < VIB_KINDS; k++)
+        if (p_s->spec.has((VibKind)k)) kinds.push_back((VibKind)k);
+      const bool any = !kinds.empty() && !p_s->spec.sticks(kinds[0]).empty();
       if (!any) {
         const wxString msg = wxString::FromUTF8(
             p_s->spec.emptyMessage().c_str());
@@ -307,10 +310,6 @@ class SpectrumCanvas : public wxPanel
         return;
       }
 
-      std::vector<VibKind> kinds;
-      if (haveIr) kinds.push_back(VIB_IR);
-      if (haveRaman) kinds.push_back(VIB_RAMAN);
-
       //  A short canvas (the docked panel) shows one pane, chosen with a
       //  toggle, and no envelope axis; the pop-out window shows it all.
       const bool compact = p_compactBelow > 0 && size.y < p_compactBelow;
@@ -318,15 +317,14 @@ class SpectrumCanvas : public wxPanel
       //  experimental spectrum loaded one kind is shown, chosen by the toggle.
       const bool several = p_s->spec.hasExperimental() ||
                            p_s->spec.hasCompare(VIB_IR) ||
-                           p_s->spec.hasCompare(VIB_RAMAN);
+                           p_s->spec.hasCompare(VIB_RAMAN) ||
+                           p_s->spec.hasCompare(VIB_CD);
       const bool oneKind = compact || several;
       const bool toggle = oneKind && kinds.size() > 1;
-      p_toggle[0] = p_toggle[1] = wxRect();
-      if (oneKind && kinds.size() > 1) {
-        const VibKind keep = p_kindShown;
-        kinds.assign(1, keep == VIB_RAMAN && haveRaman ? VIB_RAMAN : VIB_IR);
-        if (kinds[0] == VIB_IR && !haveIr) kinds[0] = VIB_RAMAN;
-        p_kindShown = kinds[0];
+      for (wxRect& r : p_toggle) r = wxRect();
+      if (toggle) {
+        if (!p_s->spec.has(p_kindShown)) p_kindShown = kinds[0];
+        kinds.assign(1, p_kindShown);
       }
 
       const bool envelope = p_s->spec.fwhm() > 0;
@@ -415,7 +413,7 @@ class SpectrumCanvas : public wxPanel
       if (xTitle)
         dc.DrawText(xtitle, last.x + (last.width - te.x) / 2,
                     last.GetBottom() + ch + (compact ? 6 : 10));
-      if (toggle) paintToggle(dc, last, haveIr, haveRaman);
+      if (toggle) paintToggle(dc, last);
       if (imaginary) {
         dc.SetFont(*wxSMALL_FONT);
         dc.SetTextForeground(p_palette.imaginary);
@@ -498,7 +496,7 @@ class SpectrumCanvas : public wxPanel
 
     bool hasImaginary() const
     {
-      for (int k = 0; k < 2; k++) {
+      for (int k = 0; k < VIB_KINDS; k++) {
         const std::vector<VibStick> s = p_s->spec.sticks((VibKind)k);
         for (size_t i = 0; i < s.size(); i++)
           if (s[i].imaginary && s[i].wavenumber >= p_s->axis.lo() &&
@@ -531,7 +529,7 @@ class SpectrumCanvas : public wxPanel
                               (double)p_s->showSticks, (double)p_s->version };
       if (!p_cacheValid || !std::equal(key, key + 7, p_cacheKey)) {
         std::copy(key, key + 7, p_cacheKey);
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < VIB_KINDS; k++) {
           p_maxStick[k] = p_s->spec.maxStick((VibKind)k, p_s->axis.lo(), p_s->axis.hi());
           p_maxEnv[k] = p_s->spec.maxEnvelope((VibKind)k, p_s->axis.lo(), p_s->axis.hi());
         }
@@ -545,9 +543,26 @@ class SpectrumCanvas : public wxPanel
       sticks.title = utf8(p_s->spec.axisLabel(kind).c_str());
       env.y = niceYAxis(p_maxEnv[kind], compact ? 3 : 4);
       env.title = utf8(p_s->spec.envelopeTitle(kind).c_str());
+      if (signedKind(kind)) { mirrorTicks(sticks); mirrorTicks(env); }
       if (s.sticksOnLeft) { s.left = sticks; s.right = env; }
       else { s.left = env; s.right = sticks; }
       return s;
+    }
+
+    //  A signed axis runs from -top to top.
+    static void mirrorTicks(Axis& a)
+    {
+      const std::vector<double> up = a.y.ticks.values;
+      std::vector<double>& all = a.y.ticks.values;
+      all.clear();
+      for (size_t i = up.size(); i-- > 1; ) all.push_back(-up[i]);
+      all.insert(all.end(), up.begin(), up.end());
+    }
+
+    wxColour kindColour(VibKind kind) const
+    {
+      return kind == VIB_IR ? p_palette.ir
+           : kind == VIB_CD ? p_palette.series(3) : p_palette.raman;
     }
 
     static void drawVerticalText(wxDC& dc, const wxString& text, int cx,
@@ -571,7 +586,10 @@ class SpectrumCanvas : public wxPanel
                    const PaneScale& sc, const SpectrumTicks& xt, bool bottom)
     {
       const int ch = dc.GetCharHeight();
-      const wxColour series = kind == VIB_IR ? p_palette.ir : p_palette.raman;
+      const wxColour series = kindColour(kind);
+      const bool sgn = signedKind(kind);
+      auto yAt = [&](double v, double top) { return yOf(pane, v, top, sgn); };
+      const int zero = yAt(0, 1);        // where sticks and the fill start
       const bool envelope = p_s->spec.fwhm() > 0;
       const int base = pane.GetBottom();
       const double lo = p_s->axis.lo(), hi = p_s->axis.hi();
@@ -584,7 +602,7 @@ class SpectrumCanvas : public wxPanel
         dc.DrawLine(x, pane.y, x, base);
       }
       for (size_t i = 1; i < sc.left.y.ticks.values.size(); i++) {
-        const int y = yOf(pane, sc.left.y.ticks.values[i], sc.left.y.top);
+        const int y = yAt(sc.left.y.ticks.values[i], sc.left.y.top);
         dc.DrawLine(pane.x, y, pane.GetRight(), y);
       }
 
@@ -597,11 +615,11 @@ class SpectrumCanvas : public wxPanel
               (px + 0.5) / (double)pane.width);
           const double v = p_s->spec.envelope(kind, wn);
           curve.push_back(wxPoint(pane.x + px,
-                                  yOf(pane, v, envAxis.y.top)));
+                                  yAt(v, envAxis.y.top)));
         }
         std::vector<wxPoint> poly = curve;
-        poly.push_back(wxPoint(pane.GetRight(), base));
-        poly.push_back(wxPoint(pane.x, base));
+        poly.push_back(wxPoint(pane.GetRight(), zero));
+        poly.push_back(wxPoint(pane.x, zero));
         dc.SetPen(*wxTRANSPARENT_PEN);
         dc.SetBrush(wxBrush(SpectrumPalette::mix(series, p_palette.background,
                                                  0.78)));
@@ -624,6 +642,10 @@ class SpectrumCanvas : public wxPanel
       //  after the envelope so the fill and its outline never cover them.
       const std::vector<VibStick> sticks = p_s->spec.sticks(kind);
       const bool drawSticks = sc.sticksOnLeft;
+      if (sgn) {
+        dc.SetPen(wxPen(p_palette.text, 1));
+        dc.DrawLine(pane.x, zero, pane.GetRight(), zero);
+      }
       dc.SetClippingRegion(pane.x - 3, pane.y - 2, pane.width + 6,
                            pane.height + 4);
       if (envelope && curve.size() > 1) {
@@ -637,8 +659,8 @@ class SpectrumCanvas : public wxPanel
           const VibStick& s = sticks[i];
           if (s.wavenumber < lo || s.wavenumber > hi) continue;
           const int x = xOf(pane, s.wavenumber);
-          const int y = yOf(pane, s.intensity, top);
-          Hit h = { kind, s.mode, x, y, base };
+          const int y = yAt(s.intensity, top);
+          Hit h = { kind, s.mode, x, y, zero };
           p_hits.push_back(h);
           if (s.mode == p_s->selected) { selX = x; selY = y; continue; }
           const double hl = s.mode >= 0 && s.mode < (int)p_s->highlight.size()
@@ -651,7 +673,7 @@ class SpectrumCanvas : public wxPanel
           } else {
             dc.SetPen(wxPen(s.imaginary ? p_palette.imaginary : series, 2));
           }
-          dc.DrawLine(x, base, x, y);
+          dc.DrawLine(x, zero, x, y);
         }
         if (selX >= 0) paintSelection(dc, pane, selX, selY, p_s->selected);
       } else {
@@ -660,9 +682,8 @@ class SpectrumCanvas : public wxPanel
           const VibStick& s = sticks[i];
           if (s.wavenumber < lo || s.wavenumber > hi || s.imaginary) continue;
           const int x = xOf(pane, s.wavenumber);
-          const int y = yOf(pane, p_s->spec.envelope(kind, s.wavenumber),
-                            envAxis.y.top);
-          Hit h = { kind, s.mode, x, y, base };
+          const int y = yAt(p_s->spec.envelope(kind, s.wavenumber), envAxis.y.top);
+          Hit h = { kind, s.mode, x, y, zero };
           p_hits.push_back(h);
           if (s.mode == p_s->selected) paintSelection(dc, pane, x, y, s.mode);
         }
@@ -678,7 +699,7 @@ class SpectrumCanvas : public wxPanel
             const double wn = p_s->axis.fromFraction(
                 (px + 0.5) / (double)pane.width);
             c2.push_back(wxPoint(pane.x + px,
-                                 yOf(pane, p_s->spec.compareEnvelope(kind, wn, n),
+                                 yAt(p_s->spec.compareEnvelope(kind, wn, n),
                                      envAxis.y.top)));
           }
           if (c2.size() > 1) {
@@ -692,15 +713,14 @@ class SpectrumCanvas : public wxPanel
           for (size_t i = 0; i < cs.size(); i++) {
             if (cs[i].wavenumber < lo || cs[i].wavenumber > hi) continue;
             const int x = xOf(pane, cs[i].wavenumber);
-            dc.DrawLine(x, base, x, yOf(pane, cs[i].intensity,
-                                        sc.left.y.top));
+            dc.DrawLine(x, zero, x, yAt(cs[i].intensity, sc.left.y.top));
           }
         }
       }
       //  An experimental curve (#707) on the envelope's axis, and the
       //  difference B - A in a strip of its own at the bottom, zero line
       //  dotted, scaled to its own largest value (named in the label).
-      if (envelope && !p_s->spec.electronic()) {
+      if (envelope && !p_s->spec.electronic() && !sgn) {
         const VibSpectrum& sp = p_s->spec;
         dc.SetFont(*wxSMALL_FONT);
         int labelY = pane.y + 4;
@@ -746,7 +766,7 @@ class SpectrumCanvas : public wxPanel
       dc.SetFont(*wxSMALL_FONT);
       for (size_t i = 0; i < sc.left.y.ticks.values.size(); i++) {
         const double v = sc.left.y.ticks.values[i];
-        const int y = yOf(pane, v, sc.left.y.top);
+        const int y = yAt(v, sc.left.y.top);
         dc.DrawLine(pane.x - 4, y, pane.x, y);
         const wxString t = wxString::Format("%.*f", sc.left.y.ticks.decimals, v);
         const wxSize e = dc.GetTextExtent(t);
@@ -756,7 +776,7 @@ class SpectrumCanvas : public wxPanel
         dc.SetTextForeground(series);
         for (size_t i = 0; i < sc.right.y.ticks.values.size(); i++) {
           const double v = sc.right.y.ticks.values[i];
-          const int y = yOf(pane, v, sc.right.y.top);
+          const int y = yAt(v, sc.right.y.top);
           dc.SetPen(wxPen(series, 1));
           dc.DrawLine(pane.GetRight(), y, pane.GetRight() + 4, y);
           const wxString t = wxString::Format("%.*f", sc.right.y.ticks.decimals,
@@ -851,7 +871,7 @@ class SpectrumCanvas : public wxPanel
       dc.SetFont(*wxNORMAL_FONT);
       dc.SetTextForeground(p_palette.text);
       drawVerticalText(dc, wxString::FromUTF8(
-          "B \xE2\x88\x92 A (km/mol per cm\xE2\x81\xBB\xC2\xB9)"), 6,
+          ("B \xE2\x88\x92 A (" + sp.unitLabel(kind) + " per cm\xE2\x81\xBB\xC2\xB9)").c_str()), 6,
           pane.y + pane.height / 2, pane.height, true);
       dc.SetFont(*wxSMALL_FONT);
     }
@@ -953,28 +973,32 @@ class SpectrumCanvas : public wxPanel
     int toggleWidth(wxDC& dc)
     {
       dc.SetFont(*wxSMALL_FONT);
-      return dc.GetTextExtent("IR").x + dc.GetTextExtent("Raman").x + 4 * 6 + 3;
+      int w = 3;
+      for (int k = 0; k < VIB_KINDS; k++)
+        if (p_s->spec.has((VibKind)k))
+          w += dc.GetTextExtent(utf8(p_s->spec.kindName((VibKind)k).c_str())).x + 12;
+      return w;
     }
 
-    void paintToggle(wxDC& dc, const wxRect& pane, bool haveIr, bool haveRaman)
+    void paintToggle(wxDC& dc, const wxRect& pane)
     {
-      (void)haveIr; (void)haveRaman;
       dc.SetFont(*wxSMALL_FONT);
-      const wxString names[2] = { "IR", "Raman" };
       const int pad = 6, h = dc.GetCharHeight() + 4;
       int x = pane.GetRight() - 3;
-      for (int k = 1; k >= 0; k--) {
-        const int w = dc.GetTextExtent(names[k]).x + 2 * pad;
+      for (int k = VIB_KINDS - 1; k >= 0; k--) {
+        if (!p_s->spec.has((VibKind)k)) continue;
+        const wxString name = utf8(p_s->spec.kindName((VibKind)k).c_str());
+        const int w = dc.GetTextExtent(name).x + 2 * pad;
         x -= w;
         const wxRect r(x, pane.y + 3, w, h);
         p_toggle[k] = r;
-        const wxColour c = k == VIB_IR ? p_palette.ir : p_palette.raman;
+        const wxColour c = kindColour((VibKind)k);
         const bool on = p_kindShown == (VibKind)k;
         dc.SetPen(wxPen(c, 1));
         dc.SetBrush(wxBrush(on ? c : p_palette.background));
         dc.DrawRectangle(r);
         dc.SetTextForeground(on ? p_palette.background : p_palette.text);
-        dc.DrawText(names[k], r.x + pad, r.y + 2);
+        dc.DrawText(name, r.x + pad, r.y + 2);
       }
       dc.SetTextForeground(p_palette.text);
     }
@@ -985,8 +1009,14 @@ class SpectrumCanvas : public wxPanel
                                       (pane.width - 1) + 0.5);
     }
 
-    static int yOf(const wxRect& pane, double v, double top)
+    static int yOf(const wxRect& pane, double v, double top,
+                   bool sgn = false)
     {
+      if (sgn) {
+        const double g = top > 0 ? std::min(1.0, std::max(-1.0, v / top)) : 0.0;
+        const int half = (pane.height - 2) / 2;
+        return pane.GetBottom() - half - (int)std::floor(g * half + 0.5);
+      }
       const double f = top > 0 ? std::min(1.0, std::max(0.0, v / top)) : 0.0;
       return pane.GetBottom() - (int)std::floor(f * (pane.height - 2) + 0.5);
     }
@@ -1011,6 +1041,12 @@ class SpectrumCanvas : public wxPanel
         atRa = &stick;
         if (!at) at = &stick;
       }
+      const std::vector<VibStick> cd = p_s->spec.sticks(VIB_CD);
+      const VibStick *atCd = nullptr;
+      for (const VibStick& stick : cd) if (stick.mode == m) {
+        atCd = &stick;
+        if (!at) at = &stick;
+      }
       if (!at) return wxString();
       const SpectrumModeNote note = m < (int)p_s->notes.size()
           ? p_s->notes[m] : SpectrumModeNote();
@@ -1025,6 +1061,10 @@ class SpectrumCanvas : public wxPanel
       if (atRa && !p_s->spec.electronic())
         head += "    Raman " + wxString::Format("%.1f ", atRa->intensity) +
                 utf8(p_s->spec.unitLabel(VIB_RAMAN).c_str());
+      if (atCd)
+        head += "    " + utf8(p_s->spec.kindName(VIB_CD).c_str()) +
+                wxString::Format(" %.1f ", atCd->intensity) +
+                utf8(p_s->spec.unitLabel(VIB_CD).c_str());
       if (!note.label.empty()) head += "    " + utf8(note.label.c_str());
       return head;
     }
@@ -1157,8 +1197,8 @@ class SpectrumCanvas : public wxPanel
         const Hit& h = p_hits[i];
         if (!p_panes[pane].Contains(wxPoint(h.x, h.base))) continue;
         const double dx = p.x - h.x;
-        const double dy = p.y < h.top ? h.top - p.y
-                                      : (p.y > h.base ? p.y - h.base : 0);
+        const int up = std::min(h.top, h.base), down = std::max(h.top, h.base);
+        const double dy = p.y < up ? up - p.y : (p.y > down ? p.y - down : 0);
         const double d = std::sqrt(dx * dx + dy * dy);
         if (d < bestD) { bestD = d; best = &h; }
       }
@@ -1175,7 +1215,7 @@ class SpectrumCanvas : public wxPanel
     void onLeftDown(wxMouseEvent& e)
     {
       SetFocus();
-      for (int k = 0; k < 2; k++)
+      for (int k = 0; k < VIB_KINDS; k++)
         if (p_toggle[k].Contains(e.GetPosition())) {
           p_kindShown = (VibKind)k;
           Refresh();
@@ -1329,7 +1369,7 @@ class SpectrumCanvas : public wxPanel
     std::shared_ptr<SpectrumShared> p_s;   // model, zoom, selection: shared
     VibKind         p_kindShown;           // the one pane in compact layout
     int             p_compactBelow;
-    wxRect          p_toggle[2];
+    wxRect          p_toggle[VIB_KINDS];
     int             p_keyAvoid = 0;        // width the key leaves to the switch
     wxRect          p_keyRect;
     wxString        p_keyText;
@@ -1349,7 +1389,7 @@ class SpectrumCanvas : public wxPanel
     bool   p_strip;
     std::vector<wxString> p_stripText;
     double p_cacheKey[7];
-    double p_maxStick[2], p_maxEnv[2];
+    double p_maxStick[VIB_KINDS], p_maxEnv[VIB_KINDS];
     wxTimer p_wheelTimer;
     double p_wheelZoom = 0, p_wheelPan = 0, p_wheelAnchor = 0;
 };

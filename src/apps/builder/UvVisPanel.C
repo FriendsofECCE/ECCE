@@ -19,8 +19,10 @@
 #include "tdat/PropVector.H"
 
 #include "dsm/ChemistryTask.H"
+#include "dsm/EDSIFactory.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/JCode.H"
+#include "dsm/Resource.H"
 #include "util/EcceURL.H"
 
 #include "wxgui/ewxConfig.H"
@@ -37,7 +39,7 @@ IMPLEMENT_DYNAMIC_CLASS(UvVisPanel, PropertyPanel)
 
 UvVisPanel::UvVisPanel()
   : PropertyPanel(), p_canvas(0), p_grid(0), p_detail(0), p_width(0),
-    p_axis(0), p_unit(X_NM), p_fwhm(0.3), p_selected(-1), p_dumped(false)
+    p_axis(0), p_rotForm(0), p_compare(0), p_unit(X_NM), p_fwhm(0.3), p_selected(-1), p_dumped(false)
 {
 }
 
@@ -45,7 +47,7 @@ UvVisPanel::UvVisPanel(IPropCalculation *calculation, wxWindow *parent,
         wxWindowID id, const wxPoint& pos, const wxSize& size, long style,
         const wxString& name)
   : PropertyPanel(), p_canvas(0), p_grid(0), p_detail(0), p_width(0),
-    p_axis(0), p_unit(X_NM), p_fwhm(0.3), p_selected(-1), p_dumped(false)
+    p_axis(0), p_rotForm(0), p_compare(0), p_unit(X_NM), p_fwhm(0.3), p_selected(-1), p_dumped(false)
 {
   Create(calculation, parent, id, pos, size, style, name);
 }
@@ -108,6 +110,24 @@ bool UvVisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
   stk->SetValue(sticks);
   row->Add(stk, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap * 2);
 
+  row->Add(new wxStaticText(this, wxID_ANY, "ECD:"), 0,
+           wxALIGN_CENTER_VERTICAL | wxLEFT, gap * 2);
+  p_rotForm = new wxChoice(this, wxID_ANY);
+  p_rotForm->Append("Velocity");
+  p_rotForm->Append("Length");
+  p_rotForm->SetSelection(0);
+  p_rotForm->SetToolTip("The form of the rotatory strengths.  The velocity "
+                        "form does not depend on where the molecule lies; "
+                        "the two agree with a large basis set.");
+  row->Add(p_rotForm, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 3);
+
+  row->Add(new wxStaticText(this, wxID_ANY, "Compare:"), 0,
+           wxALIGN_CENTER_VERTICAL | wxLEFT, gap * 2);
+  p_compare = new wxChoice(this, wxID_ANY);
+  p_compare->SetToolTip("Draw the spectrum of another calculation in this "
+                        "folder on the same axes.");
+  row->Add(p_compare, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 3);
+
   wxButton *reset = new wxButton(this, wxID_ANY, "Reset");
   reset->SetToolTip("Show the whole spectrum (or double-click the plot).  "
                     "Drag to zoom, mouse wheel to zoom, right-drag to pan.");
@@ -120,14 +140,15 @@ bool UvVisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
 
   p_grid = new ewxGrid(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
                        wxSUNKEN_BORDER | wxHSCROLL | wxVSCROLL);
-  p_grid->CreateGrid(0, 5, wxGrid::wxGridSelectRows);
+  p_grid->CreateGrid(0, 6, wxGrid::wxGridSelectRows);
   p_grid->EnableEditing(false);
   p_grid->SetRowLabelSize(0);
   p_grid->SetColLabelValue(0, "State");
   p_grid->SetColLabelValue(1, "Energy (eV)");
   p_grid->SetColLabelValue(2, "Wavelength (nm)");
   p_grid->SetColLabelValue(3, "f");
-  p_grid->SetColLabelValue(4, "Label");
+  p_grid->SetColLabelValue(4, wxString::FromUTF8("R (10\xE2\x81\xBB\xE2\x81\xB4\xE2\x81\xB0 cgs)"));
+  p_grid->SetColLabelValue(5, "Label");
   p_grid->SetMinSize(wxSize(200, 110));
   col->Add(p_grid, 2, wxEXPAND | wxALL, 3);
 
@@ -147,6 +168,16 @@ bool UvVisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
   p_axis->Bind(wxEVT_CHOICE, [this](wxCommandEvent& e) {
     setAxis(e.GetSelection() == 0 ? X_NM : X_EV);
   });
+  p_rotForm->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+    const int state = p_selected;
+    load();
+    setCompare(p_otherName);
+    if (state >= 0) selectState(state);
+  });
+  p_compare->Bind(wxEVT_CHOICE, [this](wxCommandEvent& e) {
+    setCompare(e.GetSelection() > 0 ? p_compare->GetStringSelection()
+                                    : wxString());
+  });
   stk->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) {
     p_canvas->setShowSticks(e.IsChecked());
     ewxConfig::getConfig(INIFILE)->Write("UvVis/ShowSticks", e.IsChecked());
@@ -156,6 +187,7 @@ bool UvVisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
   p_grid->Bind(wxEVT_GRID_SELECT_CELL, &UvVisPanel::onCell, this);
 
   load();
+  fillCompare();
   CallAfter([this]() { dumpIfRequested(); });
   return true;
 }
@@ -167,7 +199,76 @@ void UvVisPanel::refresh()
 }
 
 
-/** The four properties into the model, the plot and the table. */
+/** The rotatory strengths of a calculation, in the chosen form or, when the
+    code printed only one, the other; empty without circular dichroism. */
+static std::vector<double> rotatoryOf(IPropCalculation *calc, bool length)
+{
+  std::vector<double> r;
+  PropVector *v = dynamic_cast<PropVector*>(
+      calc->getProperty(length ? "EXCIROTLEN" : "EXCIROTVEL"));
+  if (v == 0)
+    v = dynamic_cast<PropVector*>(
+        calc->getProperty(length ? "EXCIROTVEL" : "EXCIROTLEN"));
+  for (int i = 0; v != 0 && i < v->rows(); i++) r.push_back(v->value(i));
+  return r;
+}
+
+
+/** The calculations with excited states in this one's folder. */
+static std::vector<IPropCalculation*> siblings(IPropCalculation *calc)
+{
+  std::vector<IPropCalculation*> out;
+  Resource *folder = calc
+      ? EDSIFactory::getResource(calc->getURL().getParent()) : 0;
+  std::vector<Resource*> *kids = folder ? folder->getChildren() : 0;
+  for (size_t i = 0; kids != 0 && i < kids->size(); i++) {
+    IPropCalculation *other = dynamic_cast<IPropCalculation*>((*kids)[i]);
+    if (other != 0 && other->getURL().getFilePathTail() !=
+                          calc->getURL().getFilePathTail() &&
+        other->getProperty("EXCIENERGY") != 0) out.push_back(other);
+  }
+  return out;
+}
+
+
+void UvVisPanel::fillCompare()
+{
+  p_compare->Clear();
+  p_compare->Append("None");
+  for (IPropCalculation *c : siblings(getCalculation()))
+    p_compare->Append(wxString::FromUTF8(c->getURL().getFilePathTail().c_str()));
+  p_compare->SetSelection(0);
+  p_compare->Enable(p_compare->GetCount() > 1);
+}
+
+
+/** Draw a second calculation's spectrum; an empty name removes it. */
+void UvVisPanel::setCompare(const wxString& name)
+{
+  p_other = ExcitedStates();
+  p_otherName.clear();
+  if (!name.empty())
+    for (IPropCalculation *c : siblings(getCalculation())) {
+      if (wxString::FromUTF8(c->getURL().getFilePathTail().c_str()) != name)
+        continue;
+      PropVector *ev = dynamic_cast<PropVector*>(c->getProperty("EXCIENERGY"));
+      PropVector *f = dynamic_cast<PropVector*>(c->getProperty("EXCIOSC"));
+      std::vector<double> e, osc;
+      for (int i = 0; ev != 0 && i < ev->rows(); i++) {
+        e.push_back(ev->value(i));
+        osc.push_back(f != 0 && i < f->rows() ? f->value(i) : 0.0);
+      }
+      p_other.set(e, osc, {}, {});
+      p_other.setRotatory(rotatoryOf(c, p_rotForm->GetSelection() == 1));
+      p_otherName = name;
+    }
+  if (p_otherName.empty()) p_compare->SetSelection(0);
+  else p_compare->SetStringSelection(p_otherName);
+  setAxis(p_unit);
+}
+
+
+/** The properties into the model, the plot and the table. */
 void UvVisPanel::load()
 {
   IPropCalculation *calc = getCalculation();
@@ -190,6 +291,9 @@ void UvVisPanel::load()
     }
   }
   p_states.set(e, osc, labels, tr);
+  p_states.setRotatory(rotatoryOf(calc, p_rotForm->GetSelection() == 1));
+  p_rotForm->Enable(calc->getProperty("EXCIROTLEN") != 0 &&
+                    calc->getProperty("EXCIROTVEL") != 0);
   //  The HOMO comes from the occupations, not from the transitions.
   int homoA = 0, homoB = 0;
   PropVector *occA = dynamic_cast<PropVector*>(calc->getProperty("ORBOCC"));
@@ -218,11 +322,14 @@ void UvVisPanel::fillTable()
     p_grid->SetCellValue(i, 1, wxString::Format("%.4f", s.ev));
     p_grid->SetCellValue(i, 2, wxString::Format("%.1f", ExcitedStates::nm(s.ev)));
     p_grid->SetCellValue(i, 3, wxString::Format("%.4f", s.f));
-    p_grid->SetCellValue(i, 4, wxString::FromUTF8(s.label.c_str()));
-    for (int c = 0; c < 4; c++)
+    if (i < (int)p_states.rotatory().size())
+      p_grid->SetCellValue(i, 4, wxString::Format("%.3f", p_states.rotatory()[i]));
+    p_grid->SetCellValue(i, 5, wxString::FromUTF8(s.label.c_str()));
+    for (int c = 0; c < 5; c++)
       p_grid->SetCellAlignment(i, c, wxALIGN_RIGHT, wxALIGN_CENTRE);
   }
   p_grid->AutoSizeColumns();
+  if (p_states.rotatory().empty()) p_grid->HideCol(4); else p_grid->ShowCol(4);
 }
 
 
@@ -232,6 +339,8 @@ void UvVisPanel::setAxis(SpectrumXUnit unit)
   VibSpectrum spec = p_states.spectrum(p_unit);
   spec.setLabel(getCalculation() ? getCalculation()->getURL().getFilePathTail()
                                  : std::string());
+  if (!p_otherName.empty())
+    spec.addCompare(p_other.spectrum(p_unit), p_otherName.utf8_string());
   p_canvas->setSpectrum(spec);          // keeps the width, drops the zoom
   if (p_axis != 0) p_axis->SetSelection(p_unit == X_NM ? 0 : 1);
   ewxConfig::getConfig(INIFILE)->Write("UvVis/AxisNm", p_unit == X_NM);
@@ -343,6 +452,7 @@ void UvVisPanel::exportDialog()
  * <path>.png.  ECCE_UVVIS_AXIS=nm|eV, ECCE_UVVIS_WIDTH=<eV>,
  * ECCE_UVVIS_CLICK=<state number> (a click on its stick) and
  * ECCE_UVVIS_CSV=<path> (what Export would write) are applied first.
+ * ECCE_UVVIS_COMPARE=<name> draws a second one, ECCE_UVVIS_KIND=ecd shows ECD.
  * ECCE_EXIT_AFTER_DUMP=1 closes the Builder afterwards.
  */
 void UvVisPanel::dumpIfRequested()
@@ -355,6 +465,10 @@ void UvVisPanel::dumpIfRequested()
   if (axis != 0) setAxis(std::string(axis) == "eV" ? X_EV : X_NM);
   const char *width = getenv("ECCE_UVVIS_WIDTH");
   if (width != 0) setWidth(atof(width));
+  const char *compare = getenv("ECCE_UVVIS_COMPARE");
+  if (compare != 0) setCompare(wxString::FromUTF8(compare));
+  const char *kind = getenv("ECCE_UVVIS_KIND");
+  if (kind != 0 && std::string(kind) == "ecd") p_canvas->setCompactPane(VIB_CD);
 
   const wxSize size(1000, 700);
   wxBitmap bitmap(size.x, size.y, 24);
@@ -375,6 +489,14 @@ void UvVisPanel::dumpIfRequested()
               st[i].wavenumber, st[i].intensity,
               st[i].irrep.empty() ? "-" : st[i].irrep.c_str(), at.x, at.y);
     }
+    const std::vector<VibStick> cd = s.sticks(VIB_CD);
+    for (size_t i = 0; i < cd.size(); i++)
+      fprintf(out, "ecd-stick %d %.8f %.10g\n", cd[i].mode + 1,
+              cd[i].wavenumber, cd[i].intensity);
+    const std::vector<VibStick> cc = s.compareSticks(VIB_CD);
+    for (size_t i = 0; i < cc.size(); i++)
+      fprintf(out, "ecd-compare-stick %d %.8f %.10g\n", cc[i].mode + 1,
+              cc[i].wavenumber, cc[i].intensity);
     const char *click = getenv("ECCE_UVVIS_CLICK");
     if (click != 0) {
       const int mode = atoi(click) - 1;

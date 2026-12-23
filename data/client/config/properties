@@ -261,6 +261,7 @@ Vibration	Raman Depolarization			VIBRAMDEPOL	NA		PropVector<Normal Mode>
 #  Hessian of a frequency run (#486): upper triangle, row by row, Eh/bohr2, atoms and
 #  orientation of the run's geometry.  Read by analyses; it has no panel.
 Vibration	Hessian				HESSIAN		NA		PropVector<Hessian Element>
+Vibration	VCD Rotatory Strengths			VIBROT		NA		PropVector<Normal Mode>
 Vibration	Vib Mode Symmetries			VIBSYM		NA		PropVecString<Normal Mode>
 #
 #  TD-DFT/CIS excited states (#383), one row per root.  Energies are in eV,
@@ -268,6 +269,9 @@ Vibration	Vib Mode Symmetries			VIBSYM		NA		PropVecString<Normal Mode>
 #  items per root (see scripts/parsers/excited.pl).
 EStruct	Excited-State Energies			EXCIENERGY	NA		PropVector<Excited State>
 EStruct	Excited-State Oscillator Strengths	EXCIOSC		NA		PropVector<Excited State>
+#  Circular dichroism, 10^-40 cgs, from the length and the velocity form.
+EStruct	Excited-State Rotatory Strengths (length)	EXCIROTLEN	NA		PropVector<Excited State>
+EStruct	Excited-State Rotatory Strengths (velocity)	EXCIROTVEL	NA		PropVector<Excited State>
 EStruct	Excited-State Symmetries		EXCISYM		NA		PropVecString<Excited State>
 EStruct	Excited-State Transitions		EXCITRANS	NA		PropVecString<Excited State>
 #

@@ -164,7 +164,7 @@ SpectrumYAxis niceYAxis(double maximum, int target)
 VibSpectrum::VibSpectrum()
   : p_x(X_WAVENUMBER), p_scale(1.0), p_fwhm(15.0), p_shape(LINE_GAUSSIAN)
 {
-  for (int k = 0; k < 2; k++) { p_has[k] = false; p_relative[k] = false; }
+  for (int k = 0; k < VIB_KINDS; k++) { p_has[k] = false; p_relative[k] = false; }
 }
 
 void VibSpectrum::setModes(const vector<double>& wavenumbers,
@@ -194,6 +194,7 @@ static string upper(const string& s)
 bool VibSpectrum::knownIntensityUnits(VibKind kind, const string& units)
 {
   const string u = upper(units);
+  if (kind == VIB_CD) return u == "10^-44CGS";
   if (kind == VIB_IR) return u == "KM/MOLE" || u == "KM/MOL";
   //  Gaussian writes A^4/AMU, ORCA A**4/AMU.
   return u == "A^4/AMU" || u == "A**4/AMU" || u == "A4/AMU";
@@ -210,7 +211,8 @@ void VibSpectrum::setIntensities(VibKind kind, const vector<double>& values,
   for (size_t i = 0; i < values.size(); i++)
     if (values[i] != 0.0) p_has[kind] = true;
   p_units[kind] = units;
-  p_relative[kind] = nmr() ? false : electronic() ? upper(units) != "F"
+  p_relative[kind] = nmr() ? false : electronic() ? upper(units) !=
+                                        (kind == VIB_CD ? "10^-40CGS" : "F")
                                   : !knownIntensityUnits(kind, units);
 }
 
@@ -218,6 +220,9 @@ string VibSpectrum::unitLabel(VibKind kind) const
 {
   if (nmr()) return "nuclei";
   if (p_relative[kind]) return "relative";
+  if (kind == VIB_CD)
+    return electronic() ? "10\xE2\x81\xBB\xE2\x81\xB4\xE2\x81\xB0 cgs"
+                        : "10\xE2\x81\xBB\xE2\x81\xB4\xE2\x81\xB4 cgs";
   if (electronic()) return "f";
   return kind == VIB_IR ? "km/mol" : "\xC3\x85\xE2\x81\xB4/amu";
 }
@@ -225,6 +230,7 @@ string VibSpectrum::unitLabel(VibKind kind) const
 string VibSpectrum::axisLabel(VibKind kind) const
 {
   if (nmr()) return "Nucleus count";
+  if (kind == VIB_CD) return "Rotatory strength (" + unitLabel(kind) + ")";
   if (electronic())
     return p_relative[kind] ? "Absorption (relative)" : "Oscillator strength f";
   const string name = kind == VIB_IR ? "IR" : "Raman";
@@ -329,8 +335,8 @@ double VibSpectrum::compareFactor(VibKind kind, int n) const
   if (p_relative[kind] == p_cmp[n].spec->p_relative[kind]) return 1.0;
   double mine = 0, theirs = 0;
   const vector<VibStick> a = sticks(kind), b = p_cmp[n].spec->sticks(kind);
-  for (size_t i = 0; i < a.size(); i++) mine = max(mine, a[i].intensity);
-  for (size_t i = 0; i < b.size(); i++) theirs = max(theirs, b[i].intensity);
+  for (size_t i = 0; i < a.size(); i++) mine = max(mine, std::fabs(a[i].intensity));
+  for (size_t i = 0; i < b.size(); i++) theirs = max(theirs, std::fabs(b[i].intensity));
   return theirs > 0 && mine > 0 ? mine / theirs : 1.0;
 }
 
@@ -386,16 +392,22 @@ double VibSpectrum::experimentalValue(double x, double factor) const
   return factor * y;
 }
 
+//  A signed spectrum is scaled by its largest band of either sign.
+static double sizeOf(VibKind kind, double v)
+{
+  return signedKind(kind) ? std::fabs(v) : v;
+}
+
 double VibSpectrum::maxStick(VibKind kind, double lo, double hi) const
 {
   double m = 0;
   const vector<VibStick> s = sticks(kind);
   for (size_t i = 0; i < s.size(); i++)
     if (s[i].wavenumber >= lo && s[i].wavenumber <= hi)
-      m = max(m, s[i].intensity);
+      m = max(m, sizeOf(kind, s[i].intensity));
   for (int k = 0; k < compareCount(); k++)
     for (const VibStick& c : compareSticks(kind, k))
-      if (c.wavenumber >= lo && c.wavenumber <= hi) m = max(m, c.intensity);
+      if (c.wavenumber >= lo && c.wavenumber <= hi) m = max(m, sizeOf(kind, c.intensity));
   return m;
 }
 
@@ -411,18 +423,18 @@ double VibSpectrum::maxEnvelope(VibKind kind, double lo, double hi) const
   double m = 0;
   for (int i = 0; i <= n; i++) {
     const double x = lo + (hi - lo) * i / n;
-    m = max(m, envelope(kind, x));
+    m = max(m, sizeOf(kind, envelope(kind, x)));
     for (int k = 0; k < compareCount(); k++)
-      m = max(m, compareEnvelope(kind, x, k));
+      m = max(m, sizeOf(kind, compareEnvelope(kind, x, k)));
   }
   for (int i = 0; i < (int)p_freq.size(); i++) {
     const double c = wavenumber(i);
-    if (c >= lo && c <= hi) m = max(m, envelope(kind, c));
+    if (c >= lo && c <= hi) m = max(m, sizeOf(kind, envelope(kind, c)));
   }
   for (int k = 0; k < compareCount(); k++)
     for (int i = 0; i < (int)p_cmp[k].spec->p_freq.size(); i++) {
       const double c = p_cmp[k].spec->wavenumber(i);
-      if (c >= lo && c <= hi) m = max(m, compareEnvelope(kind, c, k));
+      if (c >= lo && c <= hi) m = max(m, sizeOf(kind, compareEnvelope(kind, c, k)));
     }
   return m;
 }
@@ -512,7 +524,7 @@ string vibSpectrumCsv(const VibSpectrum& s, VibKind kind,
   out << "# ECCE vibrational spectrum\n";
   out << "# calculation: " << info.calculation << "\n";
   out << "# code: " << info.code << "\n";
-  out << "# spectrum: " << (kind == VIB_IR ? "IR" : "Raman") << "\n";
+  out << "# spectrum: " << s.kindName(kind) << "\n";
   out << "# intensity unit: " << s.unitLabel(kind) << "\n";
   out << "# frequency scaling factor: " << s.scale() << "\n";
   out << "# broadening: "
@@ -529,11 +541,14 @@ string vibSpectrumCsv(const VibSpectrum& s, VibKind kind,
   out << "mode,frequency_cm-1";
   if (s.has(VIB_IR)) out << ",ir_intensity";
   if (s.has(VIB_RAMAN)) out << ",raman_activity";
+  if (s.has(VIB_CD)) out << ",vcd_rotatory_strength";
   out << ",symmetry\n";
 
   const vector<VibStick> ir = s.has(VIB_IR) ? s.sticks(VIB_IR) : vector<VibStick>();
   const vector<VibStick> ra = s.has(VIB_RAMAN) ? s.sticks(VIB_RAMAN) : vector<VibStick>();
-  const vector<VibStick>& base = s.has(kind) ? (kind == VIB_IR ? ir : ra) : ir;
+  const vector<VibStick> cd = s.has(VIB_CD) ? s.sticks(VIB_CD) : vector<VibStick>();
+  const vector<VibStick>& base = !s.has(kind) || kind == VIB_IR ? ir
+                               : kind == VIB_CD ? cd : ra;
   for (size_t i = 0; i < base.size(); i++) {
     out << base[i].mode + 1 << "," << base[i].wavenumber;
     if (s.has(VIB_IR))
@@ -542,6 +557,9 @@ string vibSpectrumCsv(const VibSpectrum& s, VibKind kind,
     if (s.has(VIB_RAMAN))
       for (size_t j = 0; j < ra.size(); j++)
         if (ra[j].mode == base[i].mode) out << "," << ra[j].intensity;
+    if (s.has(VIB_CD))
+      for (size_t j = 0; j < cd.size(); j++)
+        if (cd[j].mode == base[i].mode) out << "," << cd[j].intensity;
     out << "," << base[i].irrep << "\n";
   }
 
@@ -595,9 +613,9 @@ string vibSpectrumJcamp(const VibSpectrum& s, VibKind kind,
   std::ostringstream out;
   out.imbue(std::locale::classic());
   out.precision(8);
-  if (!s.has(kind)) kind = s.has(VIB_IR) ? VIB_IR : VIB_RAMAN;
+  if (!s.has(kind)) kind = s.firstKind();
   const bool curve = s.fwhm() > 0 && step > 0 && hi > lo;
-  const char *type = kind == VIB_IR ? "INFRARED" : "RAMAN";
+  const char *type = kind == VIB_IR ? "INFRARED" : kind == VIB_CD ? "VCD" : "RAMAN";
   const vector<VibStick> sticks = s.sticks(kind);
   const string title = info.calculation.empty() ? string("ECCE calculation")
                                                 : info.calculation;
@@ -688,6 +706,9 @@ string VibSpectrum::xTitle() const
 string VibSpectrum::envelopeTitle(VibKind kind) const
 {
   if (nmr()) return "Envelope (nuclei per ppm)";
+  if (kind == VIB_CD)
+    return kindName(kind) + " envelope (" + unitLabel(kind) +
+           (electronic() ? " per eV)" : " per cm\xE2\x81\xBB\xC2\xB9)");
   if (electronic())
     return string("Absorption envelope (") +
            (p_relative[kind] ? "relative" : "f") + " per eV)";
@@ -716,8 +737,16 @@ string VibSpectrum::positionText(const VibStick& stick) const
 string VibSpectrum::intensityName(VibKind kind) const
 {
   if (nmr()) return "Count  ";
+  if (kind == VIB_CD) return "R  ";
   if (electronic()) return "f  ";
   return kind == VIB_IR ? "IR  " : "Raman  ";
+}
+
+string VibSpectrum::kindName(VibKind kind) const
+{
+  if (kind == VIB_CD) return electronic() ? "ECD" : "VCD";
+  if (electronic()) return "UV-vis";
+  return kind == VIB_IR ? "IR" : "Raman";
 }
 
 string VibSpectrum::emptyMessage() const

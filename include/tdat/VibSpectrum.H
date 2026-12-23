@@ -21,8 +21,11 @@
 using std::string;
 using std::vector;
 
-/** The two spectra a vibrational calculation can give. */
-enum VibKind { VIB_IR = 0, VIB_RAMAN = 1 };
+/** The spectra a calculation can give.  VIB_CD is circular dichroism (VCD of
+    modes, ECD of excited states): rotatory strengths, which carry a sign. */
+enum VibKind { VIB_IR = 0, VIB_RAMAN = 1, VIB_CD = 2 };
+const int VIB_KINDS = 3;
+inline bool signedKind(VibKind kind) { return kind == VIB_CD; }
 
 /** The wavenumber axis: a window on the data and its direction. */
 class SpectrumAxis
@@ -147,6 +150,8 @@ class VibSpectrum
     string positionText(const VibStick& stick) const;
     /** Prefix of the hover's intensity line: "IR  ", "Raman  " or "f  ". */
     string intensityName(VibKind kind) const;
+    /** "IR", "Raman", "VCD", or "UV-vis" and "ECD" for excited states. */
+    string kindName(VibKind kind) const;
     /** What the plot says when it has nothing to draw. */
     string emptyMessage() const;
     /** Free text per mode for the exports (excited-state transitions). */
@@ -171,6 +176,12 @@ class VibSpectrum
                         const string& units);
 
     bool has(VibKind kind) const { return p_has[kind]; }
+    /** The first spectrum there is; VIB_IR when there is none. */
+    VibKind firstKind() const
+    {
+      for (int k = 0; k < VIB_KINDS; k++) if (p_has[k]) return (VibKind)k;
+      return VIB_IR;
+    }
     int  modeCount() const { return (int)p_freq.size(); }
 
     /** Axis title for the pane, e.g. "IR intensity (km/mol)". */
@@ -328,10 +339,10 @@ class VibSpectrum
     vector<string> p_notes;
     vector<double> p_freq;
     vector<string> p_irrep;
-    vector<double> p_inten[2];
-    bool           p_has[2];
-    bool           p_relative[2];
-    string         p_units[2];
+    vector<double> p_inten[VIB_KINDS];
+    bool           p_has[VIB_KINDS];
+    bool           p_relative[VIB_KINDS];
+    string         p_units[VIB_KINDS];
     double         p_scale, p_fwhm;
     LineShape      p_shape;
     string         p_label, p_expLabel;

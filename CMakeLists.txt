@@ -8480,6 +8480,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   foreach(_t
     parsers/ecceqm_point_orbitals
     parsers/excited_oracle
+    parsers/rotatory
     parsers/g16_trace_frames
     parsers/g16_trace_port
     parsers/import_sibling

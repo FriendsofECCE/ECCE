@@ -45,6 +45,10 @@ class ExcitedStates
              const std::vector<std::string>& labels,
              const std::vector<std::string>& transitions);
 
+    /** Rotatory strengths in 10^-40 cgs, one per state; empty for none. */
+    void setRotatory(const std::vector<double>& r) { p_rot = r; }
+    const std::vector<double>& rotatory() const { return p_rot; }
+
     int count() const { return (int)p_states.size(); }
     const ExcitedState& state(int i) const { return p_states[i]; }
 
@@ -84,6 +88,7 @@ class ExcitedStates
 
   private:
     std::vector<ExcitedState> p_states;
+    std::vector<double> p_rot;
     int p_homoA = 0, p_homoB = 0;
 };
 

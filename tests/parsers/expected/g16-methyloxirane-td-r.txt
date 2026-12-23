@@ -1,0 +1,22 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    g16-methyloxirane-td-r
+desc:    gaussian-16.desc
+fixture: chiroptical/g16_methyloxirane_td_r.log (23 lines)
+args:    '.' 'GeoVib' 'DFT' 'B3LYP' '0'
+
+[EXCIROTVEL][EXCIROTLEN]  Script=gaussian-16.rotatory  Freq=last  Skip=0  Lines=-
+  Begin=<0\|del\|b> \* <b\|rxdel\|0>
+  End=<0\|del\|b>\*<b\|r\|0>
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=1 fed=23 rc=0 first-fed=' <0|del|b> * <b|rxdel|0> + <0|del|b> * <b|delr+rdel|0>'
+    key: EXCIROTVEL
+      size: 8
+      rowlabels: 1 2 3 4 5 6 7 8
+      values: -2.2421 -15.2168 -17.0918 20.4164 3.1628 15.6466 14.5274 -49.3164
+      units: 10^-40cgs
+    key: EXCIROTLEN
+      size: 8
+      rowlabels: 1 2 3 4 5 6 7 8
+      values: -1.1051 -15.2308 -17.2570 17.9289 4.2344 17.4578 8.4939 -46.4963
+      units: 10^-40cgs
+

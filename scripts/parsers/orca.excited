@@ -4,7 +4,7 @@
 import re
 import sys
 
-from excited import emit_excited
+from excited import emit_excited, emit_rotatory
 
 multiplicities = {"1": "Singlet", "2": "Doublet", "3": "Triplet"}
 # Perl matched bytes, so \s and \d are ASCII there: without re.ASCII a line led
@@ -12,6 +12,8 @@ multiplicities = {"1": "Singlet", "2": "Doublet", "3": "Triplet"}
 # and skipped by Perl, and a state or transition silently appears or vanishes.
 states = []
 spectrum = {}
+rotatory = {"ELECTRIC": {}, "VELOCITY": {}}
+table = ("ABSORPTION", "ELECTRIC")
 # The Perl read job output as bytes; a stray byte must not crash the parse.
 sys.stdin.reconfigure(encoding="utf-8", errors="replace")
 for line in sys.stdin:
@@ -19,14 +21,20 @@ for line in sys.stdin:
     transition = re.match(r"^\s+(\d+)([ab])\s*->\s*(\d+)([ab])\s*:\s+\S+\s+\(c=\s*(-?\d+\.\d+)\)", line, re.ASCII)
     row = re.match(r"^\s*\d+-\d+\S*\s+->\s+(\d+)-(\d+)\S*\s+(\d+\.\d+)\s+\d+\.\d+\s+\d+\.\d+\s+(\d+\.\d+)",
                  line, re.ASCII)
-    if state:
+    title = re.search(r"\b(ABSORPTION|CD) SPECTRUM VIA TRANSITION (\w+)", line)
+    cd = re.match(r"^\s*\d+-\d+\S*\s+->\s+(\d+)-(\d+)\S*(?:\s+-?\d+\.\d+){3}\s+(-?\d+\.\d+)", line, re.ASCII)
+    if title:
+        table = title.groups()
+    elif state:
         states.append(dict(n=state[1], m=state[3], ev=state[2], f="0.0",
                            label=multiplicities.get(state[3], f"Mult{state[3]}"), trans=[]))
     elif states and transition:
         # ORCA counts orbitals from zero; the MO panel counts from one.
         states[-1]["trans"].append(f"{int(transition[1]) + 1}{transition[2]}>"
                                    f"{int(transition[3]) + 1}{transition[4]}:{transition[5]}")
-    elif row:
+    elif cd and table[0] == "CD" and table[1] in rotatory:
+        rotatory[table[1]][(cd[2], cd[1])] = cd[3]
+    elif row and table == ("ABSORPTION", "ELECTRIC"):
         spectrum[(row[2], row[1])] = (row[3], row[4])
 
 for state in states:
@@ -34,3 +42,7 @@ for state in states:
     if row:
         state["ev"], state["f"] = row
 emit_excited(states)
+for key, form in (("EXCIROTLEN", "ELECTRIC"), ("EXCIROTVEL", "VELOCITY")):
+    if states and rotatory[form]:
+        # A state without a row (another multiplicity) has no rotatory strength.
+        emit_rotatory(key, [rotatory[form].get((s["m"], s["n"]), "0.0") for s in states])

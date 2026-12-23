@@ -695,6 +695,15 @@ is parsed again.
 
 ### Which scan/IRC point a panel's data belongs to (#1231)
 
+Circular dichroism (chiral molecules): `EXCIROTLEN` and `EXCIROTVEL` hold the
+rotatory strengths of the excited states in the length and the velocity form
+(10^-40 cgs, one per state, from ORCA and Gaussian 16 TD-DFT; nothing to
+request). `VIBROT` holds those of the normal modes (10^-44 cgs), from a
+Gaussian 16 frequency run with the "VCD (circular dichroism)" run-type option
+(`ES.Runtype.Vibration.ComputeVCD`, `Freq=VCD`). The UV/Vis panel draws ECD
+below the absorption and has a Compare list; the vibrational panel draws VCD.
+Two mirror-image molecules give opposite curves.
+
 On a relaxed scan or an IRC, a panel with the data of one structure (charges,
 moments, Energies, S**2, vibrations, thermochemistry, UV/Vis, NMR/EPR, density
 of states) starts with a line such as `Point 5 of 5 (last point); not stored
