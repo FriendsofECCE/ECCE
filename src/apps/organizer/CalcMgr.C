@@ -124,6 +124,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include <wx/spinctrl.h>
 #include <wx/radiobox.h>
 #include "dsm/DeckWriter.H"
+#include "dsm/BasisSteps.H"
 #include "dsm/QstStructures.H"
 #include "dsm/CodeFactory.H"
 #include "dsm/EDSIFactory.H"
@@ -6696,7 +6697,8 @@ WxResourceTreeItemData* CalcMgr::duplicateForRerun(
 bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
                               const LaunchBatch::Target& target,
                               vector<string>& lines, bool lastGeom,
-                              unsigned long cores, const string& wall)
+                              unsigned long cores, const string& wall,
+                              const string& basis)
 {
   lines.clear();
   const string wallStored = wall.empty() ? string() : LaunchBatch::parseWall(wall);
@@ -6722,6 +6724,16 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
     if (active && !lastGeom) {
       no("state is " + ResourceUtils::stateToString(state));
       continue;
+    }
+    if (!basis.empty()) {
+      // Checked before anything is copied or ended.
+      ICalculation *ic = dynamic_cast<ICalculation*>(task);
+      Fragment *f = ic ? ic->fragment() : 0;
+      vector<BasisSteps::Step> steps;
+      string bwhy = "the calculation has no structure";
+      const bool ok = f && BasisSteps::parseSpec(f, basis, steps, bwhy);
+      delete f;
+      if (!ok) { no(bwhy); continue; }
     }
     if (lastGeom) {
       // Checked before anything is ended, so a refusal leaves the job alone.
@@ -6787,6 +6799,19 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
         lines.push_back(name + "\tno\t" + result + " made but its launch settings could not be stored");
         continue;
       }
+    }
+    if (!basis.empty()) {
+      ICalculation *ic = dynamic_cast<ICalculation*>(copyTask);
+      string bwhy = "not a calculation";
+      if (!ic || !BasisSteps::assignToCalc(ic, basis, bwhy)) {
+        lines.push_back(name + "\tno\t" + result + " made but its basis set could not be set: " + bwhy);
+        continue;
+      }
+      // The deck written for the old basis is replaced (the --last-geometry
+      // branch below does that itself).
+      string incomplete;
+      if (!lastGeom) DeckWriter::makeReadyIfComplete(ic, incomplete);
+      updateUrl(copyUrl);
     }
     if (lastGeom && copy->getResource()) {
       const string key = VDoc::getEcceNamespace() + ":annotation";

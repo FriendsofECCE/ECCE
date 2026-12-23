@@ -89,7 +89,7 @@ int main(int argc, char **argv)
   // Run from a terminal there is no wrapper (#1287).
   Ecce::commandEnvironment();
 
-  string on, wall;
+  string on, wall, basis;
   unsigned long cores = 0;
   bool launch = false, lastGeom = false, badUsage = false;
   vector<string> args;
@@ -105,6 +105,9 @@ int main(int argc, char **argv)
     } else if (a.compare(0, 5, "wall=") == 0) {
       wall = a.substr(5);
       if (wall.empty()) badUsage = true;
+    } else if (a.compare(0, 6, "basis=") == 0) {
+      basis = a.substr(6);
+      if (basis.empty()) badUsage = true;
     } else if (a == "--last-geometry") lastGeom = true;
     else if (a == "launch") launch = true;
     else if (a.compare(0, 1, "-") == 0) badUsage = true;
@@ -112,7 +115,7 @@ int main(int argc, char **argv)
   }
   if (args.empty() || badUsage) {
     std::cerr << "usage: ecce-rerun [--last-geometry] [cores=N] [wall=\"D H:M\"] "
-                 "[on=MACHINE] [launch] <calculation path or URL>..."
+                 "[basis=EL:SET,...] [on=MACHINE] [launch] <calculation path or URL>..."
               << std::endl;
     return 64;
   }
@@ -158,6 +161,7 @@ int main(int argc, char **argv)
   msg->addProperty("last_geometry", lastGeom ? "yes" : "no");
   msg->addProperty("cores", std::to_string(cores));
   msg->addProperty("wall", wall);
+  msg->addProperty("basis", basis);
   msg->addIntProperty("n", (int)urls.size());
   for (size_t i = 0; i < urls.size(); i++)
     msg->addProperty("url" + std::to_string(i), urls[i]);

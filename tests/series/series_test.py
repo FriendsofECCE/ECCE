@@ -183,6 +183,32 @@ def main():
         check(r.returncode == 1 and "not made" in r.stdout and
               not os.path.exists(os.path.join(project, "series-orca", "bad")),
               "a doublet O2 is refused")
+        # basis=: sets per element, as the editor's Basis Set Tool stores them (#856)
+        tplg = os.path.join(project, "tpl-g16")
+        fb = os.path.join(project, "series-basis")
+        os.makedirs(fb)
+        shutil.copy(PROJECT_META, os.path.join(fb, ".ecce-meta"))
+        wxyz = os.path.join(work, "bw.xyz")
+        open(wxyz, "w").write("3\n\n" + WATER)
+        r = subprocess.run([exe, "basis=o:cc-pvdz,*:6-31g**", tplg, fb, wxyz], env=env,
+                           capture_output=True, text=True, timeout=300)
+        print(r.stdout + r.stderr)
+        check(r.returncode == 0, "basis=O:cc-pvdz,*:6-31g** is accepted (%d)" % r.returncode)
+        inp = os.path.join(fb, "bw", "Inputs")
+        text = " ".join(open(os.path.join(inp, f), errors="replace").read()
+                        for f in os.listdir(inp)).lower() if os.path.isdir(inp) else ""
+        check("cc-pvdz" in text and "6-31g**" in text,
+              "the deck names both sets, cc-pVDZ for O and 6-31G** for H")
+        for spec, words in (("O:cc-pvd,*:6-31g**", ("cc-pVDZ", "No basis set called cc-pvd")),
+                            ("Hg:6-31g**", ("Hg is not in this chemical system",)),
+                            ("O6-31g**", ("ELEMENT:SET",))):
+            bx = os.path.join(work, "bad%d.xyz" % len(spec))
+            open(bx, "w").write("3\n\n" + WATER)
+            r = subprocess.run([exe, "basis=" + spec, tplg, fb, bx], env=env,
+                               capture_output=True, text=True, timeout=300)
+            check(r.returncode == 1 and all(w in r.stdout for w in words) and
+                  r.stdout.count("\n") == 1,
+                  "basis=%s is refused with one line naming %s" % (spec, words))
     finally:
         if not args.keep:
             shutil.rmtree(work, ignore_errors=True)

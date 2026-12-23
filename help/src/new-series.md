@@ -61,8 +61,17 @@ the new elements.
 ## Command
 
 ```
-ecce-series [--charge N] [--mult M] <template> <folder> <structure>...
+ecce-series [--charge N] [--mult M] [basis=ELEMENT:SET,...] <template> <folder> <structure>...
 ```
+
+`basis=Hg:def2-tzvpp,*:6-31++g**` sets the basis set per element, as the
+Calculation Editor's Basis Set Tool does: `*` means every element not named
+as an element, an atom is named as in the editor (`H1`; it then takes that
+set and the other atoms of its element keep theirs), and sets are named as in
+ECCE's library (not case sensitive). A set that is not in the library, or an
+element or atom the structure does not have, is refused with one sentence
+and the nearest names.
+
 
 Each structure is an `.xyz` file or a stored calculation, all in the local
 data folder. The command prints one line per structure and works on the

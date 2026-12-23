@@ -188,6 +188,15 @@ running job is left alone. `cores=N` and `wall=` (`D H:M`, `H:M` or minutes)
 set the copy's launch settings, with or without `--last-geometry`; with
 `launch` the copy is submitted with them.
 
+`ecce-rerun basis=ELEMENT:SET,... <calculation>...` assigns the basis set to the copy
+before anything is launched. `basis=Hg:def2-tzvpp,*:6-31++g**` sets the basis set per element, as the
+Calculation Editor's Basis Set Tool does: `*` means every element not named
+as an element, an atom is named as in the editor (`H1`; it then takes that
+set and the other atoms of its element keep theirs), and sets are named as in
+ECCE's library (not case sensitive). A set that is not in the library, or an
+element or atom the structure does not have, is refused with one sentence
+and the nearest names.
+
 Local data paths and data-server URLs are supported. Exit status: 0 all done,
 1 any refusal, 2 no running ECCE session, 4 no answer in time (it may have
 been carried out; check before repeating), 5 the Organizer ended before

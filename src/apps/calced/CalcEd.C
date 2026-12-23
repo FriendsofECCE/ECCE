@@ -50,6 +50,7 @@
 #include "dsm/TGBSGroup.H"
 #include "dsm/TGaussianBasisSet.H"
 #include "dsm/GBSAssign.H"
+#include "dsm/BasisSteps.H"
 #include <set>
 #include "dsm/EDSIFactory.H"
 #include "dsm/TaskJob.H"
@@ -1739,11 +1740,7 @@ bool CalcEd::showBasisPanel()
 
 vector<string> CalcEd::systemElements() const
 {
-  vector<string> out;
-  if (!p_frag) return out;
-  TGBSConfigTags tags(p_frag->uniqueTagStr().c_str());
-  for (size_t i = 0; i < tags.size(); i++) out.push_back(tags[i]);
-  return out;
+  return BasisSteps::systemElements(p_frag);
 }
 
 
@@ -1802,69 +1799,6 @@ bool CalcEd::useBasisForAll(const string& name, TGaussianBasisSet::GBSType type,
 }
 
 
-namespace {
-
-// A simple (one group) or empty configuration as one group per element,
-// each keeping the sets it had, as the Basis Set Tool's Element mode does.
-// An aggregate's ECP part comes back for every element, empty where the
-// element has no core (as in GBSAssign::assign); drop it there.
-void dropEmptyEcp(vector<TGaussianBasisSet*>& list, const string& element)
-{
-  for (size_t i = 0; i < list.size();) {
-    if (list[i]->p_type == TGaussianBasisSet::ecp &&
-        !list[i]->p_contractions.count(element)) {
-      delete list[i];
-      list.erase(list.begin() + i);
-    } else {
-      i++;
-    }
-  }
-}
-
-void splitToElements(TGBSConfig *config, EDSIGaussianBasisSetLibrary& library,
-                     const vector<string>& elements, bool hadSets)
-{
-  vector<string> orbitals;
-  vector<GBSKey> aux;
-  if (hadSets) {
-    string gname = config->groupTagOfHeaviestElement();
-    vector<string> *o = config->getOrbitalGBSIdentifiers(gname);
-    vector<GBSKey> *a = config->getAuxGBSIdentifiers(gname);
-    if (o) orbitals = *o;
-    if (a) aux = *a;
-    delete o;
-    delete a;
-  }
-  config->removeAllGroups();
-  for (const string& el : elements) {
-    TGBSGroup *group = new TGBSGroup();
-    for (const string& o : orbitals) {
-      vector<TGaussianBasisSet*> list = library.lookup(
-          o.c_str(), TGaussianBasisSet::UnknownGBSType, el.c_str());
-      dropEmptyEcp(list, el);
-      if (!list.empty()) group->insertOrbitalGBS(o, list, true);
-    }
-    for (const GBSKey& a : aux) {
-      if (a.name.find("appendedFunction") != string::npos) continue;
-      vector<TGaussianBasisSet*> list =
-          library.lookup(a.name.c_str(), a.type, el.c_str());
-      dropEmptyEcp(list, el);
-      if (!list.empty()) group->insertGBS(new TGaussianBasisSet(*list[0]), true);
-      for (TGaussianBasisSet *g : list) delete g;
-    }
-    config->insertGBSGroup(el, group);
-  }
-  config->type(TGBSConfig::element);
-}
-
-string joinNames(const vector<string>& v)
-{
-  string s;
-  for (size_t i = 0; i < v.size(); i++) s += (i ? ", " : "") + v[i];
-  return s;
-}
-
-}  // namespace
 
 
 bool CalcEd::assignBasis(const string& name, TGaussianBasisSet::GBSType type,
@@ -1880,40 +1814,9 @@ bool CalcEd::assignBasis(const string& name, TGaussianBasisSet::GBSType type,
 
 vector<string> CalcEd::atomNames() const
 {
-  vector<string> out;
-  if (!p_frag) return out;
-  for (size_t i = 0; i < p_frag->numAtoms(); i++) {
-    TAtm *atom = p_frag->atomRef(i);
-    if (!atom || atom->atomicSymbol() == "X") continue;
-    // TAtm pads names to 4 characters; a target is typed without the blanks.
-    string name = atom->atomName();
-    STLUtil::stripLeadingAndTrailingWhiteSpace(name);
-    if (!name.empty()) out.push_back(name);
-  }
-  return out;
+  return BasisSteps::atomNames(p_frag);
 }
 
-
-namespace {
-
-// An ECP set lists only the elements that have a core in it (Def2-ECP starts
-// at Rb), so the library's own element list is too wide for it.
-bool ecpHasCore(EDSIGaussianBasisSetLibrary& library, const string& name,
-                const string& element)
-{
-  if (!library.isSupported(name, TGaussianBasisSet::ecp, element))
-    return false;
-  vector<TGaussianBasisSet*> sets = library.lookup(
-      name.c_str(), TGaussianBasisSet::ecp, element.c_str());
-  bool core = false;
-  for (TGaussianBasisSet *g : sets) {
-    core = core || g->p_contractions.find(element) != g->p_contractions.end();
-    delete g;
-  }
-  return core;
-}
-
-}  // namespace
 
 
 bool CalcEd::assignBasisSteps(const vector<BasisStep>& steps, string& message)
@@ -1924,169 +1827,10 @@ bool CalcEd::assignBasisSteps(const vector<BasisStep>& steps, string& message)
               "a basis set.";
     return false;
   }
-  vector<string> system = systemElements();
-  vector<string> atoms = atomNames();
-  // each target as (tag, element)
-  vector<vector<pair<string, string> > > targets(steps.size());
-  bool perAtom = false;
-  for (size_t s = 0; s < steps.size(); s++) {
-    vector<string> want = steps[s].targets.empty() ? system : steps[s].targets;
-    for (const string& t : want) {
-      if (std::find(system.begin(), system.end(), t) != system.end()) {
-        targets[s].push_back(make_pair(t, t));
-      } else if (std::find(atoms.begin(), atoms.end(), t) != atoms.end()) {
-        TGBSConfigTags sym(t.c_str());
-        targets[s].push_back(make_pair(t, sym.size() ? sym[0] : t));
-        perAtom = true;
-      } else {
-        message = t + " is not in this chemical system";
-        return false;
-      }
-    }
-  }
-  EDSIServerCentral central;
-  EDSIGaussianBasisSetLibrary library(central.getDefaultBasisSetLibrary());
-  const BasisStep& first = steps[0];
-  bool orbital = first.type <= TGaussianBasisSet::DFTOrbital;
-  string tag = p_frag->uniqueTagStr();
-  TGBSConfig *config;
-
-  if (steps.size() == 1 && orbital && !perAtom &&
-      targets[0].size() == system.size()) {
-    config = new TGBSConfig;
-    config->insertGBSGroup(tag, new TGBSGroup());
-    GBSAssign::Result res = GBSAssign::assign(library, config, tag, first.name,
-                                              first.type, false);
-    if (res.severity == GBSAssign::ERROR || !res.group) {
-      delete config;
-      message = res.message;
-      return false;
-    }
-    if (first.targets.empty()) {
-      p_allSetName = first.name;
-      p_allSetType = first.type;
-    }
-  } else {
-    bool hadSets = p_basis && !p_basis->isEmpty();
-    config = p_basis ? new TGBSConfig(*p_basis) : new TGBSConfig;
-    if ((config->type() != TGBSConfig::element &&
-         config->type() != TGBSConfig::atom) || config->size() < system.size())
-      splitToElements(config, library, system, hadSets);
-    if (perAtom) config->type(TGBSConfig::atom);
-    vector<string> skipped;
-    vector<const BasisStep*> orbitalSteps;
-    bool anyEcp = false;
-    int done = 0;
-    for (size_t s = 0; s < steps.size(); s++) {
-      const BasisStep& st = steps[s];
-      bool orb = st.type <= TGaussianBasisSet::DFTOrbital;
-      anyEcp = anyEcp || st.type == TGaussianBasisSet::ecp;
-      if (orb) orbitalSteps.push_back(&st);
-      for (const auto& te : targets[s]) {
-        const string& t = te.first;
-        const string& el = te.second;
-        bool covered = library.isSupported(st.name, st.type, el) &&
-            (st.type != TGaussianBasisSet::ecp ||
-             ecpHasCore(library, st.name, el));
-        if (!covered) {
-          if (orb) {
-            delete config;
-            message = "Basis set " + st.name + " does not cover " + t;
-            return false;
-          }
-          skipped.push_back(t);
-          continue;
-        }
-        if (t != el && config->find(t) == config->end()) {
-          TGBSGroup *base = config->findGroup(el);
-          config->insertGBSGroup(t, base ? new TGBSGroup(*base)
-                                         : new TGBSGroup());
-        }
-        GBSAssign::Result res = GBSAssign::assign(library, config, t, st.name,
-                                                  st.type, false);
-        if (res.severity == GBSAssign::ERROR || !res.group) {
-          delete config;
-          message = res.message;
-          return false;
-        }
-        done++;
-        if (t != el) {
-          // remember which atom this is, so a changed molecule can't pass
-          // the set on to another atom
-          TGBSGroup *ag = config->findGroup(t);
-          for (size_t i = 0; ag && i < p_frag->numAtoms(); i++) {
-            TAtm *atom = p_frag->atomRef(i);
-            string an = atom ? atom->atomName() : string();
-            STLUtil::stripLeadingAndTrailingWhiteSpace(an);
-            if (an == t) {
-              ag->atomIdentity((int)i, atom->atomicSymbol());
-              break;
-            }
-          }
-        }
-      }
-    }
-    if (!done) {
-      delete config;
-      message = first.name + " does not cover " + joinNames(skipped);
-      return false;
-    }
-    // The editor clears a basis with an element left out as inconsistent,
-    // so an element without its own set takes the "all atoms" set, else the
-    // set just assigned, if that covers it.
-    vector<pair<string, TGaussianBasisSet::GBSType> > candidates;
-    if (!p_allSetName.empty())
-      candidates.push_back(make_pair(p_allSetName, p_allSetType));
-    for (size_t i = orbitalSteps.size(); i-- > 0;)
-      candidates.push_back(make_pair(orbitalSteps[i]->name,
-                                     orbitalSteps[i]->type));
-    vector<string> took, missing;
-    string tookName;
-    for (const string& el : system) {
-      TGBSGroup *g = config->findGroup(el);
-      vector<const TGaussianBasisSet*> *sets = g ? g->getOrbitalGBSList() : 0;
-      bool has = sets && !sets->empty();
-      delete sets;
-      if (has) continue;
-      bool filled = false;
-      for (const auto& c : candidates) {
-        if (library.isSupported(c.first, c.second, el) &&
-            GBSAssign::assign(library, config, el, c.first, c.second,
-                              false).group) {
-          took.push_back(el);
-          tookName = c.first;
-          filled = true;
-          break;
-        }
-      }
-      if (!filled) missing.push_back(el);
-    }
-    if (!missing.empty()) {
-      delete config;
-      message = "Also choose a basis set for " + joinNames(missing) +
-                " (the elements need one each).";
-      return false;
-    }
-    if (!took.empty())
-      message = joinNames(took) + " took " + tookName + " for now.";
-    if (!skipped.empty())
-      message += (message.empty() ? "" : "\n") + ("Not covered by " +
-                                                   first.name + ": " +
-                                                   joinNames(skipped));
-    if (anyEcp) {
-      ErrMsg errs;
-      errs.flush();
-      GBSRules::checkECPCoverage(config);
-      if (errs.check("EE_ECP_COVERAGE")) {
-        message += (message.empty() ? "" : "\n") +
-                   errs.messageText("EE_ECP_COVERAGE");
-        errs.flush("EE_ECP_COVERAGE");
-      }
-    }
-  }
-  return commitBasis(config);
+  TGBSConfig *config = BasisSteps::apply(p_frag, p_code, p_basis, p_allSetName,
+                                         p_allSetType, steps, message);
+  return config && commitBasis(config);
 }
-
 
 string CalcEd::basisCodeName() const
 {
@@ -2187,7 +1931,7 @@ string CalcEd::matchingEcp(const string& basis, const vector<string>& elements,
   if (ecp.empty()) return "";
   vector<string> want = elements.empty() ? systemElements() : elements;
   for (const string& el : want)
-    if (ecpHasCore(library, ecp, el)) covered.push_back(el);
+    if (BasisSteps::ecpHasCore(library, ecp, el)) covered.push_back(el);
   return covered.empty() ? "" : ecp;
 }
 
