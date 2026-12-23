@@ -7,6 +7,7 @@
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
+#include "dsm/ICalculation.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/JCode.H"
 #include "dsm/TaskJob.H"
@@ -168,6 +169,12 @@ int propertiesPoint(IPropCalculation *calc)
 }
 
 
+static bool rigidScan(IPropCalculation *calc)
+{
+  ICalculation *c = dynamic_cast<ICalculation*>(calc);
+  return c && c->runtype().name() == "Energy";
+}
+
 std::string orbitalPointNote(IPropCalculation *calc)
 {
   Path path;
@@ -194,7 +201,7 @@ std::string orbitalPointNote(IPropCalculation *calc)
   if (row >= 0) s += " (p" + pointOf(path, row) + ")";
   if (calc->hasPointOrbitals())
     return s + ". Select a point in the " +
-           (path.irc ? "IRC Path" : "Relaxed Scan") + " panel to see its orbitals.";
+           (path.irc ? "IRC Path" : rigidScan(calc) ? "Rigid Scan" : "Relaxed Scan") + " panel to see its orbitals.";
   s += "; they are not stored for the other points.";
   if (sel >= 0 && sel != row) s += " Selected: p" + pointOf(path, sel) + ".";
   return s;

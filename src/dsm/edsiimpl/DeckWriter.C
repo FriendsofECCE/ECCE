@@ -194,7 +194,7 @@ bool writeESP(ICalculation *calc, const string& file, bool& flag)
 bool writeConstraints(ICalculation *calc, const JCode *code,
                       const string& file, bool& flag)
 {
-  if (!code->constraintUse().usedBy(calc->runtype().name())) return true;
+  if (!code->constraintUse().takesScan(calc->runtype().name())) return true;
   flag = false;
   Fragment *frag = calc->fragment();
   bool status = true;

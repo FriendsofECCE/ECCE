@@ -322,21 +322,29 @@ int main(int argc, char** argv) {
       qm::Molecule cur = in.mol;
       qm::OptResult res;
       bool all = true;
+      const bool rigid = in.runtype == qm::RunType::Energy;
       qm::write_progress_scan(os, 0, in.scan.points);
       for (int k = 0; k < in.scan.points; ++k) {
-        qm::OptOptions opt = in.opt;
         qm::GeoConstraint sc = in.scan.constraint;
         sc.value = in.scan.value(k);
-        opt.constraints.push_back(sc);
-        int last_step = 0;
-        res = qm::optimize_geometry(cur, opt, evaluate, [&](const qm::OptStep& st) {
-          traces.optimization.push_back(trace_point(st));
-          qm::write_opt_step(os, st);
-          qm::write_progress_opt(os, st, opt);
-          last_step = st.index;
-        });
-        qm::write_progress_opt_end(os, last_step, res.converged);
-        if (!same(at_full, res.mol)) evaluate(res.mol);
+        if (rigid) {
+          // Every point from the input structure: nothing relaxes, the
+          // orbitals of the point before are the SCF guess.
+          res.mol = qm::set_coordinate_rigid(in.mol, sc);
+          res.converged = true;
+        } else {
+          qm::OptOptions opt = in.opt;
+          opt.constraints.push_back(sc);
+          int last_step = 0;
+          res = qm::optimize_geometry(cur, opt, evaluate, [&](const qm::OptStep& st) {
+            traces.optimization.push_back(trace_point(st));
+            qm::write_opt_step(os, st);
+            qm::write_progress_opt(os, st, opt);
+            last_step = st.index;
+          });
+          qm::write_progress_opt_end(os, last_step, res.converged);
+        }
+        if (rigid || !same(at_full, res.mol)) evaluate(res.mol);
         all = all && res.converged;
         qm::ScanPointOut p;
         p.value = in.scan.value(k) * to_out;
@@ -358,7 +366,7 @@ int main(int argc, char** argv) {
       }
       auto cs = extra_charges();
       auto po = polar_output();
-      qm::write_text_output(os, in, *basis, r, seconds(), &res, nullptr, cs.get(), &at_full, po.get());
+      qm::write_text_output(os, in, *basis, r, seconds(), rigid ? nullptr : &res, nullptr, cs.get(), &at_full, po.get());
       keep_orbitals();
       if (!molden.empty()) {
         std::ofstream f(molden);

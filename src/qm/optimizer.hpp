@@ -75,6 +75,12 @@ struct OptResult {
   double energy = 0;
 };
 
+// The structure with the bond, angle or torsion set to c.value and nothing
+// relaxed: the part of the molecule on the far side of the coordinate moves as
+// a rigid body.  In a ring, where no side exists, the atoms of the coordinate
+// move by the smallest displacement.  Throws if the value cannot be reached.
+Molecule set_coordinate_rigid(const Molecule& mol, const GeoConstraint& c);
+
 // eval is called at each trial geometry; on_step is called for every
 // accepted step, including the last, with the criteria it was judged by.
 OptResult optimize_geometry(const Molecule& start, const OptOptions& opt,

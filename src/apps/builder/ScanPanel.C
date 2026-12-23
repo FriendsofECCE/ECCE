@@ -62,6 +62,7 @@
 #include "PlaybackLoop.H"
 #include "PointNote.H"
 #include "ScanPanel.H"
+#include "PropertyPanelFactory.H"
 #include "wxgui/ewxBitmap.H"
 
 namespace {
@@ -132,6 +133,17 @@ ScanPanel::ScanPanel(IPropCalculation *calculation,
 {
   Create(calculation, parent, id, pos, size, style, name);
 }
+
+// An Energy run steps the coordinate and relaxes nothing; every other run
+// type relaxes.  One panel class, two names, so the title says which it is.
+bool ScanPanel::isRelevant(IPropCalculation *propCalc) const
+{
+  ICalculation *calc = dynamic_cast<ICalculation*>(propCalc);
+  if (!calc || !getDescription()) return false;
+  const bool rigid = calc->runtype().name() == "Energy";
+  return rigid == (getDescription()->name == "Rigid Scan");
+}
+
 
 ScanPanel::~ScanPanel()
 {
@@ -1151,7 +1163,7 @@ std::string ScanPanel::counterpoiseSinglePoints(bool launch, std::string& why)
   const std::string snapshot = scanSnapshot();
   if (snapshot.empty()) { why = "The scan needs a stored geometry for every point."; return ""; }
   if (source->getState() != ResourceDescriptor::STATE_COMPLETED) {
-    why = "Wait until the relaxed scan is completed."; return "";
+    why = "Wait until the scan is completed."; return "";
   }
   const std::string previous = source->getProp("ecce:scanCounterpoise");
   if (!previous.empty()) {

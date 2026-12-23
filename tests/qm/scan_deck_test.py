@@ -57,7 +57,10 @@ def main():
         d = deck(fixed + torsion, "Geometry", work)
         check("constraints\n  bond 1 2 1.45\nend" in d and "  torsion 3 1 2 4 141.11993 201.11993 3" in d,
               "a held bond and a scan are both written")
-        check("scan" not in deck(torsion, "Energy", work), "no scan for an Energy run")
+        d = deck(fixed + torsion, "Energy", work)
+        check("scan\n  torsion 3 1 2 4 141.11993 201.11993 3\nend" in d and "constraints" not in d,
+              "an Energy run takes the scan (rigid) and no held coordinate")
+        check("scan" not in deck(fixed, "Energy", work), "an Energy run with no scan has no block")
         check("scan" not in deck(torsion, "Gradient", work), "no scan for a Gradient run")
         try:
             deck(torsion + bond, "Geometry", work)

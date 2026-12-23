@@ -55,6 +55,7 @@
 <SupportsConstraints>true</SupportsConstraints>
 <ConstraintKinds>fixed, bond, angle, torsion</ConstraintKinds>
 <ConstraintRuntypes>Geometry</ConstraintRuntypes>
+<ScanRuntypes>Energy</ScanRuntypes>
 <ConstraintsNotUsed>GeoVib: not used by a GeoVib run (frequencies need an unconstrained minimum);
   Transition State*: not used by a transition-state search</ConstraintsNotUsed>
 

@@ -351,7 +351,9 @@ Input parse_input(std::istream& in) {
     g.has_value = true;
     g.value = r.scan.start;
     r.scan.on = true;
-    if (r.runtype != RunType::Optimize) throw bad("scan needs runtype optimize");
+    // On an energy run the scan is rigid: the coordinate is set, nothing relaxes.
+    if (r.runtype != RunType::Optimize && r.runtype != RunType::Energy)
+      throw bad("scan needs runtype optimize (relaxed) or energy (rigid)");
   }
   if (r.scf.solvent_eps > 0 && (r.polarizability || r.raman))
     throw Error("a solvent (CPCM) is not available with polarizability or raman: the solvent response to a field is not implemented; "
