@@ -736,6 +736,36 @@ def lineOf(pattern):
     return 0
 
 
+def cp2kBand(L):
+    # A band's replicas list positions only, in the atom order of &SUBSYS/&COORD:
+    # every one must have as many rows as the structure has atoms.
+    atomRows, replicas, section, count = 0, [], None, 0
+    for line in L:
+        line = re.sub(r'[#!].*', '', line, flags=re.ASCII)
+        if re.search(r'^\s*&REPLICA\b', line, re.I | re.ASCII):
+            section = 'replica'
+            replicas.append(0)
+        elif re.search(r'^\s*&COORD\b', line, re.I | re.ASCII) and section != 'replica':
+            section = 'coord'
+        elif re.search(r'^\s*&END\s+(REPLICA|COORD)\b', line, re.I | re.ASCII):
+            if section == 'coord' or re.search(r'REPLICA', line, re.I):
+                section = None
+        elif section == 'coord' and re.search(r'^\s*\S+\s+' + NUM + r'\s+' + NUM + r'\s+' + NUM, line, re.ASCII):
+            atomRows += 1
+        elif section == 'replica' and re.search(r'^\s*' + NUM + r'\s+' + NUM + r'\s+' + NUM + r'\s*$', line, re.ASCII):
+            replicas[-1] += 1
+    m = re.search(r'^\s*NUMBER_OF_REPLICA\s+(\d+)', whole, re.M | re.I | re.ASCII)
+    if len(replicas) < 2:
+        finding("BAD", 0, "band", "A band needs at least two &REPLICA sections, the start and the end structure.")
+    elif any(n != atomRows for n in replicas):
+        finding("BAD", 0, "band", "The ends of the band do not have the same atoms: &SUBSYS has {} atoms, the replicas {}. "
+                "Both ends need the same atoms in the same order.".format(atomRows, ", ".join(str(n) for n in replicas)))
+    elif m and int(m.group(1)) < len(replicas):
+        finding("BAD", 0, "band", "NUMBER_OF_REPLICA {} is less than the {} replicas given.".format(m.group(1), len(replicas)))
+    else:
+        finding("GOOD", 0, "band", "{} replicas given, each with the {} atoms of the structure.".format(len(replicas), atomRows))
+
+
 def cp2k():
     L = stripped
     ranges, stack = {}, []
@@ -782,6 +812,8 @@ def cp2k():
     else:
         finding("GOOD", lineOf(re.compile(r'^\s*RUN_TYPE\s', re.I | re.ASCII)), "run",
                 "RUN_TYPE {}.".format(run.upper()))
+    if run and run.upper() == 'BAND':
+        cp2kBand(L)
     kind, atoms, cur, inCoord = {}, {}, None, False
     for line in L:
         line = re.sub(r'[#!].*', '', line, flags=re.ASCII)

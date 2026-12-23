@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# The band of a CP2K NEB / CI-NEB run (RUN_TYPE BAND) as the IRC Path panel's
+# keys, the ones the ORCA NEB reader fills: IRCCOORD (image number), IRCENERGY
+# and IRCGEOM, one row per replica, both ends included.  CP2K appends one
+# frame per step to <project>-pos-Replica_nr_<n>-<run>.xyz, each headed
+# " i = <step>, E = <energy>"; the last frame of every replica is the band as
+# it stands.  The energies come from the same frames, so geometry and energy
+# always belong to one step.  A File= entry: the output itself is not needed
+# and only starts the script when the run has ended.
+import glob
+import io
+import re
+import sys
+
+for name in ("stdin", "stdout"):
+    stream = getattr(sys, name)
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+    else:
+        setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
+                                           errors="replace", newline="\n"))
+
+
+def last_frame(path):
+    energy, rows = None, []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = re.search(r"^\s*i =\s+\d+,\s+E =\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
+            if m:
+                energy, rows = m[1], []
+                continue
+            m = re.search(r"^\s*[A-Za-z]{1,2}\w*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
+            if m and energy is not None:
+                rows.append(" " + " ".join(m.groups()))
+    return (energy, rows) if energy is not None and rows else None
+
+
+files = {}
+for path in glob.glob("*-pos-Replica_nr_*-*.xyz"):
+    m = re.search(r"-pos-Replica_nr_(\d+)-(\d+)\.xyz$", path, re.ASCII)
+    if m:
+        n, run = int(m[1]), int(m[2])
+        if n not in files or run > files[n][0]:
+            files[n] = (run, path)
+frames = [last_frame(files[n][1]) for n in sorted(files)]
+if len(frames) >= 3 and all(frames) and len({len(f[1]) for f in frames}) == 1:
+    count = len(frames[0][1])
+    print("key: IRCCOORD\nsize: \n%d\nvalues: \n%s\nunits:\nPoint\nEND" % (
+        len(frames), "\n".join(str(i) for i in range(len(frames)))))
+    print("key: IRCENERGY\nsize: \n%d\nvalues: \n%s\nunits:\nHartree\nEND" % (
+        len(frames), "\n".join(f[0] for f in frames)))
+    for rows in [f[1] for f in frames]:
+        print("key: IRCGEOM\nsize:\n1 %d 3\nrowlabels:\n%s\ncolumnlabels:\nX Y Z\nvalues:\n%s\nEND" % (
+            count, "".join(" %d-X" % i for i in range(1, count + 1)), "\n".join(rows)))

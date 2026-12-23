@@ -112,6 +112,15 @@ File=cp2k.cp2kout
 Begin=cp2k.cp2kout
 [END]
 
+# NEB and CI-NEB (RUN_TYPE BAND, #591): the last band, from the per-replica
+# xyz files, into the IRC Path panel's keys.  Like the Hirshfeld entry it
+# needs the whole output only as its trigger.
+[IRCCOORD][IRCENERGY][IRCGEOM]
+Script=cp2k.bandpath
+File=cp2k.cp2kout
+Begin=cp2k.cp2kout
+[END]
+
 # The whole-program row of the timing table: " CP2K  1  1.0  1.403 ..."
 [ETIME]
 Script=cp2k.time

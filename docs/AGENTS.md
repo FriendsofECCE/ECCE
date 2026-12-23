@@ -3637,6 +3637,15 @@ for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run typ
 (`orca.nebpath`) and `orca.orcain_MEP_trj.xyz` (`orca.nebgeom`) fill IRCCOORD,
 IRCENERGY and IRCGEOM, so the IRC Path panel shows the path.
 
+CP2K (#591): the same two run types, `Transition State (NEB)` (IT-NEB) and
+`(NEB-CI)` (CI-NEB), with the same keys: `ES.Runtype.NEB.Images` (between the ends;
+CP2K gets Images + 2 replicas), `.Spring` (Ha/bohr^2), `.PreoptEnds`
+(Automatic/Yes/No, as for ORCA) and `.MaxIter`; reactant, product and guess as above,
+`ai.cp2k` writes `RUN_TYPE BAND` and `&MOTION/&BAND` with the structures as `&REPLICA`.
+`cp2k.bandpath` takes the last frame of each `<project>-pos-Replica_nr_N-*.xyz` into
+IRCCOORD, IRCENERGY and IRCGEOM. `verifyinput -c CP2K` checks that every replica has
+the atoms of the structure.
+
 Molecular and solvent-accessible surface (#969): the Surfaces list has "Molecular surface"
 and "Solvent-accessible surface" for every calculation, no wavefunction needed. Builder
 script: `molsurface show molecular|accessible|density` (density: the MOs panel only), `molsurface hide`, `molsurface close` (as closing the pane), `molsurface probe <A>`

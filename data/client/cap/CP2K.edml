@@ -38,6 +38,8 @@
   <Theory category="QS" name="GPW" needsBasis="false">
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
   </Theory>
 
   <TheorySummary topLabel="Quickstep-">
@@ -63,6 +65,10 @@
     <item key="ES.Runtype.GPW.MaxIter" label="Max. Steps"></item>
     <item key="ES.Runtype.GPW.MaxForce" label="Max. Force"></item>
   </RuntypeSummary>
+  <RuntypeSummary topLabel="NEB-">
+    <item key="ES.Runtype.NEB.Images" label="Images"></item>
+    <item key="ES.Runtype.NEB.Spring" label="Spring"></item>
+  </RuntypeSummary>
   <RuntypeSummary topLabel="Properties-">
     <item key="ES.Runtype.GPW.PrintForces" label="Forces"></item>
   </RuntypeSummary>
@@ -75,6 +81,10 @@
   <Output type="auxiliary" mimetype="chemical/x-cp2k-wfn">cp2k-RESTART.wfn</Output>
   <Output type="property" mimetype="chemical/x-gaussian-cube">CUBE</Output>
   <Input type="auxiliary" mimetype="chemical/x-cp2k-guess">guess.wfnin</Input>
+  <!-- NEB: product and optional guess structure, written by CalcEd as inputs
+       of the calculation and copied to the run directory with the deck. -->
+  <Input type="auxiliary" mimetype="chemical/x-cp2k-neb">neb_product.xyz</Input>
+  <Input type="auxiliary" mimetype="chemical/x-cp2k-neb">neb_guess.xyz</Input>
 </DataFiles>
 
 <!-- cp2k.launchpp is required unconditionally (Launch::postProcessInput

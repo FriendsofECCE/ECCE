@@ -1,0 +1,48 @@
+ &GLOBAL
+   BLACS_GRID SQUARE
+   BLACS_REPEATABLE F
+   PREFERRED_DIAG_LIBRARY ELPA
+   PREFERRED_DGEMM_LIBRARY BLAS
+   EPS_CHECK_DIAG -1.0000000000000000E+000
+   ELPA_KERNEL AUTO
+   ELPA_NEIGVEC_MIN 16
+   ELPA_QR F
+   ELPA_QR_UNSAFE F
+   DLAF_NEIGVEC_MIN 1024
+   PREFERRED_FFT_LIBRARY FFTW3
+ ...
+ *******************************************************************************
+ BAND TYPE                     =                                          CI-NEB
+ BAND TYPE OPTIMIZATION        =                                              SD
+ STEP NUMBER                   =                                               0
+ RMSD DISTANCE DEFINITION      =                                               T
+ NUMBER OF NEB REPLICA         =                                               5
+ DISTANCES REP =        0.406827        0.406827        0.406827        0.406827
+ ENERGIES [au] =      -11.666126      -11.649202      -11.641443      -11.650849
+                      -11.666848
+ BAND TOTAL ENERGY [au]        =                              -58.27446761201225
+ *******************************************************************************
+--
+ *******************************************************************************
+ BAND TYPE                     =                                          CI-NEB
+ BAND TYPE OPTIMIZATION        =                                              SD
+ STEP NUMBER                   =                                               1
+ NUMBER OF NEB REPLICA         =                                               5
+ DISTANCES REP =        0.424264        0.409071        0.408464        0.424938
+ ENERGIES [au] =      -11.666126      -11.656986      -11.650574      -11.659329
+                      -11.666848
+ BAND TOTAL ENERGY [au]        =                              -58.29985899629833
+ *******************************************************************************
+
+--
+ *******************************************************************************
+ BAND TYPE                     =                                          CI-NEB
+ BAND TYPE OPTIMIZATION        =                                              SD
+ STEP NUMBER                   =                                               2
+ NUMBER OF NEB REPLICA         =                                               5
+ DISTANCES REP =        0.426269        0.419237        0.411402        0.431769
+ ENERGIES [au] =      -11.666126      -11.659576      -11.658063      -11.664689
+                      -11.666848
+ BAND TOTAL ENERGY [au]        =                              -58.31529850587746
+ *******************************************************************************
+

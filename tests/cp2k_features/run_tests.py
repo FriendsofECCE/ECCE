@@ -74,12 +74,14 @@ NAW_UZH = ["ES.Theory.GPW.KindElement6: Na",
            "ES.Theory.GPW.KindPotentialFile6: POTENTIAL_UZH"]
 
 
-def deck(system, runtype, params, work=None, lattice=True):
+def deck(system, runtype, params, work=None, lattice=True, files=None):
     """Return (deck text, ai.cp2k stderr, return code)."""
     own = work is None
     work = work or tempfile.mkdtemp(prefix="ecce-cp2kfeat-")
     try:
         tpl = os.path.join(work, "w.cp2kin")
+        for name, body in (files or {}).items():
+            open(os.path.join(work, name), "w").write(body)
         shutil.copy(os.path.join(PARSERS, "cp2k.tpl"), tpl)
         atoms = system["atoms"]
         cell = ("lattice_vectors:\n%s\n" % "\n".join(system["lattice"])) if lattice else ""
@@ -399,6 +401,39 @@ def deck_tests():
         check(rc == 0 and ("BASIS_SET_FILE_NAME %s/BASIS_MOLOPT" % d) in text,
               "a directory typed in the dialog is written in full")
     check(not any(x for x in re.findall(r"##\w+##", deck(SI, "Energy", CHEAP)[0])), "no ##tag## is left in a deck")
+    neb_tests()
+
+
+# A band needs the product (and may have a guess) as xyz files of the same atoms.
+NH3 = dict(title="nh3", lattice=["8.0 0.0 0.0", "0.0 8.0 0.0", "0.0 0.0 8.0"],
+           atoms=[("N", 4.0, 4.0, 4.2), ("H", 4.95, 4.0, 3.9), ("H", 3.5, 4.82, 3.9), ("H", 3.5, 3.18, 3.9)])
+
+
+def xyz(atoms, dz):
+    return "%d\nend\n%s" % (len(atoms), "".join("%s %.6f %.6f %.6f\n" % (a[0], a[1], a[2], a[3] + dz * (a[0] == "N") + -2 * dz * (a[0] == "H")) for a in atoms))
+
+
+def neb_tests():
+    ends = {"neb_product.xyz": xyz(NH3["atoms"], -0.8)}
+    p = CHEAP + ["ES.Runtype.NEB.Images: 5", "ES.Runtype.NEB.Spring: 0.03", "ES.Runtype.NEB.PreoptEnds: Yes"]
+    for rt, kind in (("Transition State (NEB)", "IT-NEB"), ("Transition State (NEB-CI)", "CI-NEB")):
+        text, err, rc = deck(NH3, rt, p, files=ends)
+        check(rc == 0 and "RUN_TYPE BAND" in text and ("BAND_TYPE " + kind) in text
+              and "NUMBER_OF_REPLICA 7" in text and "K_SPRING 0.03" in text
+              and "OPTIMIZE_END_POINTS T" in text and text.count("&REPLICA") == 2
+              and ("&CI_NEB" in text) == (kind == "CI-NEB"), rt + " writes a band with both ends")
+        check(cp2k_check(text) in (True, None), "  cp2k --check accepts it")
+    both = dict(ends, **{"neb_guess.xyz": xyz(NH3["atoms"], -0.4)})
+    text, err, rc = deck(NH3, "Transition State (NEB)", p, files=both)
+    check(rc == 0 and text.count("&REPLICA") == 3, "a guess becomes a replica between the ends")
+    text, err, rc = deck(NH3, "Transition State (NEB)", p, files=both)
+    check(has(verify(text, 4), "GOOD", "band"), "Verify accepts a band whose replicas have the atoms of the structure")
+    cut = re.sub(r"(&REPLICA\n\s+&COORD\n(?:.*\n){3})(?:.*\n)(\s+&END COORD\n\s+&END REPLICA\n\s+&END BAND)", r"\1\2", text)
+    check(cut != text and has(verify(cut, 4), "BAD", "band"), "Verify flags a replica with a missing atom")
+    text, err, rc = deck(NH3, "Transition State (NEB)", p)
+    check(rc != 0 and "product structure" in err, "no product structure is refused")
+    text, err, rc = deck(NH3, "Transition State (NEB)", p, files={"neb_product.xyz": xyz(NH3["atoms"][:3], 0.1)})
+    check(rc != 0 and "same atoms" in err, "ends with different atoms are refused")
 
 
 # ---------------------------------------------------------------- real runs
