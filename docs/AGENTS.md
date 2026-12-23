@@ -1319,8 +1319,16 @@ server state.
   gromacs_md_run NAME SOURCE` in the Organizer test hook): the copy keeps the
   topology and settings and starts from the source's final frame; from another
   code or no source it answers `error:` with a sentence naming the topology.
-  A step of another code takes a GROMACS step's last structure. Test:
-  `tests/apps/workflow_gromacs_test.py`.
+  A step of another code takes a GROMACS step's last structure; with
+  `cluster=N,R` (`workflowstep WF xtb_es NAME SOURCE cluster=1,4`) it takes only
+  the whole molecules with an atom within R Angstrom of atom N (from 1), cut
+  with the run's box (`GromacsCalc::clusterFragment`, which uses
+  `tdat/ClusterCut.H`); a source that is not a GROMACS step is refused. Between two GROMACS
+  steps the .gro carries positions and velocities; the thermostat state (.cpt)
+  does not travel. Tests: `tests/apps/workflow_gromacs_test.py`,
+  `gromacs_cluster_test`. The inputs and commands of the water example
+  (equilibration, production, cluster, xTB) are in
+  `tools/examples/gromacs-cluster/`.
 
 Read-only workflow folders can be opened in the Organizer to view their
 stored steps and links. Opening does not rewrite step indices; use a writable
