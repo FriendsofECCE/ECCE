@@ -11,6 +11,7 @@
 #include "util/MdAnalysis.H"
 #include "util/MdHbond.H"
 #include "util/MdRdf.H"
+#include "util/MdConductivity.H"
 #include "util/MdResidence.H"
 #include "util/MdRmsf.H"
 #include "util/MdSystem.H"
@@ -45,6 +46,9 @@ void usage()
     "       mdanalysis --residence groups.txt --traj file [--cutoff nm] [--tstar ps]\n"
     "         [--from ps] [--to ps]\n"
     "residence time of the molecules of sel (one atom each) in the shell of ref.\n"
+    "       mdanalysis --conductivity groups.txt --traj file --temperature K\n"
+    "         [--charge-ref e] [--charge-sel e] [--from ps] [--to ps]\n"
+    "ionic conductivity (S/m) of the single-atom ions: ref = cations, sel = anions.\n"
     "       mdanalysis --rmsf atoms.txt --ref start.trr --traj file.trr|file.xtc\n"
     "         [--from ps] [--to ps]\n"
     "fluctuations (nm) after a fit on start.trr; molecules must be whole.\n"
@@ -117,6 +121,24 @@ int runResidence(const std::string& list, const MdSource& traj, const ResidenceO
   return 0;
 }
 
+int runConductivity(const std::string& list, const MdSource& traj, const ConductivityOptions& opt)
+{
+  MdGroups g;
+  ConductivityResult r;
+  std::string err;
+  if (!readMdGroups(list, g, err) || !ionConductivity(traj, g, opt, r, err)) return fail(err);
+  printf("frames %d %.10g %.10g\ninterval %.10g\nvolume %.10g\nions %d %d\n", r.frames, r.from, r.to,
+         r.dt, r.volume, r.ions[0], r.ions[1]);
+  printf("diffusion %.9g %.9g\ntransference %.9g %.9g\nfit %.10g %.10g\n", r.diffusion[0], r.diffusion[1],
+         r.transference[0], r.transference[1], r.fitFrom, r.fitTo);
+  printf("nernst-einstein %.9g %.9g\ncollective %.9g %.9g\n", r.nernstEinstein, r.nernstEinsteinError,
+         r.collective, r.collectiveError);
+  for (size_t i = 0; i < r.lag.size(); i++)
+    printf("msd %.10g %.9g %.9g %.9g\n", r.lag[i], r.msdIon[0][i], r.msdIon[1][i], r.msdCharge[i]);
+  for (const std::string& w : r.warnings) printf("warning %s\n", w.c_str());
+  return 0;
+}
+
 int runProfile(const std::string& list, const MdSource& traj, int axis, int slices,
                double from, double to)
 {
@@ -168,7 +190,8 @@ static int run(int argc, char **argv)
   HbondOptions hb;
   ResidenceOptions res;
   RmsdOptions rd;
-  std::string rmsdList;
+  std::string rmsdList, conductivityList;
+  ConductivityOptions cond;
   double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
   for (int i = 1; i < argc; i++) {
@@ -191,6 +214,10 @@ static int run(int argc, char **argv)
     else if (a == "--eccemd" && more) eccemd = argv[++i];
     else if (a == "--system" && more) system = argv[++i];
     else if (a == "--residence" && more) residenceList = argv[++i];
+    else if (a == "--conductivity" && more) conductivityList = argv[++i];
+    else if (a == "--temperature" && more) cond.temperature = atof(argv[++i]);
+    else if (a == "--charge-ref" && more) cond.chargeRef = atof(argv[++i]);
+    else if (a == "--charge-sel" && more) cond.chargeSel = atof(argv[++i]);
     else if (a == "--cutoff" && more) res.cutoff = atof(argv[++i]);
     else if (a == "--tstar" && more) res.tstar = atof(argv[++i]);
     else if (a == "--rdf" && more) rdfList = argv[++i];
@@ -235,6 +262,14 @@ static int run(int argc, char **argv)
     res.from = from;
     res.to = to;
     return runResidence(residenceList, source, res);
+  }
+  if (!conductivityList.empty()) {
+    if (traj.empty()) { usage(); return 2; }
+    MdSource source = described ? sys.source : MdSource(traj);
+    source.order.clear();
+    cond.from = from;
+    cond.to = to;
+    return runConductivity(conductivityList, source, cond);
   }
   if (!rdfList.empty() || !profileList.empty()) {
     if (traj.empty()) { usage(); return 2; }

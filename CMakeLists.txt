@@ -3194,6 +3194,10 @@ set_tests_properties(gmxanalysis_rdf_density_oracle PROPERTIES TIMEOUT 600 SKIP_
 add_test(NAME gmxanalysis_residence_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/residence_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_residence_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #484: ionic conductivity against a numpy script, on the stored NaCl run and a synthetic one.
+add_test(NAME gmxanalysis_conductivity_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/conductivity_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_conductivity_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_test(NAME gmxanalysis_rmsd_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/rmsd_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_rmsd_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
