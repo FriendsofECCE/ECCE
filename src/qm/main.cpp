@@ -248,7 +248,8 @@ int main(int argc, char** argv) {
       if (in.parallel_points) {
         qm::Basis b0(ref, lib, in.basis, in.spherical);
         conc = qm::plan_concurrency(6 * static_cast<int>(ref.atoms.size()),
-                                    1.3 * qm::EriStore::bytes_needed(b0.nbf()) + 3e8);
+                                    1.3 * (qm::functional_by_name(in.scf.method).range_separated() ? 2 : 1) *
+                                            qm::EriStore::bytes_needed(b0.nbf()) + 3e8);
       }
       if (conc.workers > 1) so.on_cycle = nullptr;
       if (verbose) std::cerr << "frequency points: " << conc.workers << " at once\n";

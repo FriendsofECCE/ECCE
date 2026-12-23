@@ -10,9 +10,14 @@
 namespace qm {
 
 struct FunctionalSpec {
-  std::string name;           // lower case: hf, svwn, pbe, b3lyp, pbe0
+  std::string name;           // lower case: hf, svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x, lc-wpbe
   std::vector<int> libxc_ids; // empty for HF
   double exx = 1.0;           // fraction of exact exchange (1 for HF)
+  // Range separation: exact exchange with exx/r + lr erf(omega r)/r, so exx is
+  // the fraction at short range and exx + lr that at long range.
+  double lr = 0.0;
+  double omega = 0.0;         // 1/bohr
+  bool range_separated() const { return lr != 0.0; }
   bool gga = false;
   bool is_hf() const { return libxc_ids.empty(); }
 };

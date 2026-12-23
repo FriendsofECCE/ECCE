@@ -413,7 +413,8 @@ Input parse_input(std::istream& in) {
     const std::string why = excited_states_refusal(r.scf);
     if (!why.empty()) throw Error("excited_states: " + why);
   }
-  functional_by_name(m);  // validate
+  if (functional_by_name(m).range_separated() && r.scf.fit)
+    throw Error("density_fitting: not available with the range-separated functional " + m + "; set density_fitting false");
   return r;
 }
 

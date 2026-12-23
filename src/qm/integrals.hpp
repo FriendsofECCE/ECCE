@@ -25,6 +25,20 @@ constexpr double kSchwarzThreshold = 1e-12;
 // the integrals with the derivative on the first function of the pair.
 std::vector<double> schwarz_bounds(Basis& b, bool deriv);
 
+// While it lives, every two-electron integral of the basis, derivatives and
+// shell-pair bounds included, is over erf(omega r)/r instead of 1/r.
+class AttenuatedCoulomb {
+ public:
+  AttenuatedCoulomb(Basis& b, double omega);
+  ~AttenuatedCoulomb();
+  AttenuatedCoulomb(const AttenuatedCoulomb&) = delete;
+  AttenuatedCoulomb& operator=(const AttenuatedCoulomb&) = delete;
+
+ private:
+  Basis& b_;
+  double before_;
+};
+
 // Coulomb and exchange matrices from stored integrals, exact or fitted (df.hpp).
 class TwoElectron {
  public:
@@ -38,7 +52,8 @@ class TwoElectron {
 class EriStore : public TwoElectron {
  public:
   // max_bytes guards against a molecule too large for in-core storage.
-  EriStore(Basis& b, double max_bytes = 12e9);
+  // omega > 0: over erf(omega r)/r.
+  EriStore(Basis& b, double max_bytes = 12e9, double omega = 0);
   static double bytes_needed(int nbf);
 
   void jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const override;
