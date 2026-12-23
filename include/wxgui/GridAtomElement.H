@@ -35,6 +35,11 @@ class GridAtomElement : public GridElement
     string getElement();
     int getIndex();
 
+    // The cell of the structure shown: the fractional columns read it.
+    // Rows are the vectors a, b, c.
+    static void setCell(const double basis[3][3]);
+    static void clearCell();
+
   protected:
 
     wxString getAtomValue(TAtm *atom);

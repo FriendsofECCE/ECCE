@@ -10,6 +10,7 @@
 #include "util/EventDispatcher.H"
 using namespace ecce;
 
+#include "tdat/CellSites.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/PointGroup.H"
 #include "tdat/SymmetryOps.H"
@@ -251,6 +252,9 @@ bool PBC::Create( wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxS
       [this]() { return &getFW().getSceneGraph(); },
       []() { ecce::EventDispatcher::getDispatcher().publish(ecce::Event("LatticePlanesChanged", "")); });
   p_latticePanel->GetSizer()->Add(p_planeBox, 0, wxGROW | wxTOP, 4);
+  p_unitsText = new wxTextCtrl(p_latticePanel, wxID_ANY, "", wxDefaultPosition, wxSize(-1, 40),
+                               wxTE_MULTILINE | wxTE_READONLY | wxTE_NO_VSCROLL);
+  p_latticePanel->GetSizer()->Add(p_unitsText, 0, wxGROW | wxTOP, 4);
   // The planes go with the panel: closed, they are not drawn.
   Bind(wxEVT_SHOW, [this](wxShowEvent& e) {
     if (p_planeBox) p_planeBox->setShown(e.IsShown());
@@ -627,11 +631,42 @@ void PBC::refresh()
    }
 
    indicateHaveLattice();
+   showFormulaUnits();
    if (p_planeBox) p_planeBox->sync();
    wxCheckBox *show = (wxCheckBox*)FindWindow(ID_CHECKBOX_PBC_SHOWLATTICE);
    showLattice((lattice || getFW().getSceneGraph().frameBox()) && show->IsChecked());
 }
 
+
+// Atoms of each element per cell are the sum of the site occupancies (an atom
+// drawn on a face, edge or corner carries 1/2, 1/4, 1/8), so NaCl gives Z = 4.
+void PBC::showFormulaUnits()
+{
+  if (p_unitsText == 0) return;
+  SGFragment *frag = getFW().getSceneGraph().getFragment();
+  LatticeDef *lattice = frag ? frag->getLattice() : 0;
+  if (lattice == 0 || frag->numAtoms() == 0) {
+    p_unitsText->SetValue("");
+    return;
+  }
+  int n1, n2, n3;
+  lattice->getReplicationFactors(n1, n2, n3);
+  const double reps = (double)n1 * n2 * n3;
+  std::vector<std::pair<std::string, double> > atoms;
+  for (size_t i = 0; i < frag->numAtoms(); i++) {
+    TAtm *a = frag->atomRef(i);
+    if (a->isNub()) continue;
+    double occ = a->occupancy() > 0 ? a->occupancy() : 1.0;
+    atoms.push_back(std::make_pair(a->atomicSymbol(), occ / reps));
+  }
+  CellSites::Units u = CellSites::formulaUnits(atoms);
+  p_unitsText->SetValue(wxString("Formula units per cell: ") + u.text);
+}
+
+std::string PBC::formulaUnitsText() const
+{
+  return p_unitsText ? std::string(p_unitsText->GetValue().ToUTF8().data()) : std::string();
+}
 
 void PBC::enforceUniform(int x)
 {

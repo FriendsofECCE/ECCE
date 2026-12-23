@@ -118,6 +118,15 @@ string AtomProperty::propToStr(AtomProperty::Prop prop)
     case AP_ZCOORD:
       ret = "ap_zcoord";
       break;
+    case AP_FXCOORD:
+      ret = "ap_fxcoord";
+      break;
+    case AP_FYCOORD:
+      ret = "ap_fycoord";
+      break;
+    case AP_FZCOORD:
+      ret = "ap_fzcoord";
+      break;
     case AP_MASS:
       ret = "ap_mass";
       break;
@@ -216,6 +225,15 @@ AtomProperty::Prop AtomProperty::strToProp(const string& prop)
     }
     else if (lstr == "ap_zcoord") {
       ret = AtomProperty::AP_ZCOORD;
+    }
+    else if (lstr == "ap_fxcoord") {
+      ret = AtomProperty::AP_FXCOORD;
+    }
+    else if (lstr == "ap_fycoord") {
+      ret = AtomProperty::AP_FYCOORD;
+    }
+    else if (lstr == "ap_fzcoord") {
+      ret = AtomProperty::AP_FZCOORD;
     }
     else if (lstr == "ap_mass") {
       ret = AtomProperty::AP_MASS;

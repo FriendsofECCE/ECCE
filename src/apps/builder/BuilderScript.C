@@ -83,6 +83,7 @@
 //    fragment N charge Q mult M  set fragment charge and spin multiplicity
 //    counterpoise orca DIR [MULT [ROUTE...]]  export complex and ghost monomers
 //    atomtable                   the shown text of each Atom Table row
+//    cellunits                   the Periodic Builder's formula units per cell
 //    progress N                  the MO Compute progress dialog, N seconds
 //    property NAME               a click on Properties > NAME (toggles it)
 //    columnwidth N               restore a saved side column width of N pixels
@@ -3414,6 +3415,14 @@ void Builder::runBuilderScript(const std::string& file)
         std::istringstream rep(lp->report());
         for (std::string l; std::getline(rep, l); )
           fprintf(stderr, "BUILDER: plane %s\n", l.c_str());
+      } else if (w[0] == "cellunits") {
+        //  cellunits: the Periodic Builder's "Formula units per cell" text (#992).
+        PBC *pbc = dynamic_cast<PBC*>(p_mgr.GetPane(NAME_TOOL_PBC).window);
+        if (!pbc) outcome = "FAIL: no Periodic Builder panel";
+        else {
+          pbc->refresh();
+          fprintf(stderr, "BUILDER: cellunits %s\n", pbc->formulaUnitsText().c_str());
+        }
       } else if (w[0] == "quit") {
         fprintf(stderr, "ECCE_BUILDER_SCRIPT: quit\n");
         //  Edits are discarded: nobody is there to answer "Save changes?".
