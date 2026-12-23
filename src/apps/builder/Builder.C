@@ -2658,7 +2658,7 @@ void Builder::toggleModeButton(int modeId)
 
   //  Drawing here directly would run outside a paint, where macOS and
   //  Windows have no current GL context and Coin dereferences a null string.
-  p_viewer->getSceneManager()->scheduleRedraw();
+  p_viewer->requestRedraw();
 
   p_modeToolbar->ToggleTool(ID_MODE_SELECT, modeId == ID_MODE_SELECT);
   p_modeToolbar->ToggleTool(ID_MODE_ROTATE, modeId == ID_MODE_ROTATE);

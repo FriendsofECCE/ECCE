@@ -1526,7 +1526,9 @@ void SoWxViewer::actualRedraw()
     adjustCameraClippingPlanes();
   
   // update the headlight if necessary
-  if (p_headlightFlag && p_camera)
+  // (setValue() reports a change also for an equal value)
+  if (p_headlightFlag && p_camera &&
+      p_headlightRot->rotation.getValue() != p_camera->orientation.getValue())
     p_headlightRot->rotation.setValue(p_camera->orientation.getValue());
 
   // ECCE_DEBUG_CAMERA=<file> logs the camera of every redraw, to tell a
@@ -2387,6 +2389,12 @@ void SoWxViewer::unregisterDevice(SoWxDevice *device)
 SoSceneManager * SoWxViewer::getSceneManager() const
 {
   return p_renderArea->getSceneManager();
+}
+
+
+void SoWxViewer::requestRedraw()
+{
+  p_renderArea->requestRedraw();
 }
 
 

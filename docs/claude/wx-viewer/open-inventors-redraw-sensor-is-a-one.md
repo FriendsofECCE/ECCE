@@ -20,11 +20,10 @@ forced paint) checks it: 6/6 renders on both viewer builds.
 `GeomTracePropertyPanel` and `NModePanel` forces a wx paint independently
 of the sensor and stays as a second line of defence.
 
-In `GeomTracePropertyPanel` the sensor then drew the same scene again in the
-yield after that paint. `SoWxRenderArea::skipDrawnScene(true)` around the yield
-makes `renderCB` ignore a request when the root's node id and the background are
-those of the last draw (#570). A display change that touches no node must go
-through `SoWxRenderArea::scheduleRedraw()`, which always draws.
+The sensor would then draw the same scene again: `renderCB` ignores a request
+when the root's node id and the background are those of the last draw (#570,
+#343). A display change that touches no node must go
+through `SoWxRenderArea::requestRedraw()`, which always draws.
 `renders=` in the `ECCE_FRAME_TIMING` output counts the draws of each step.
 
 If a viewer stops updating while the data demonstrably changes,

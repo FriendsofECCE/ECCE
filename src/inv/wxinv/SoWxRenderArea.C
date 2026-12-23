@@ -345,7 +345,7 @@ SoWxRenderArea::SoWxRenderArea(wxWindow * parent,
 
   p_windowResized = false;
   p_resizeRedraw.SetOwner(this);
-  Bind(wxEVT_TIMER, [this](wxTimerEvent&) { p_sceneMgr->scheduleRedraw(); },
+  Bind(wxEVT_TIMER, [this](wxTimerEvent&) { requestRedraw(); },
        p_resizeRedraw.GetId());
   p_inPaint = false;
   p_redrawPending = false;
@@ -419,7 +419,7 @@ void SoWxRenderArea::setSceneGraph(SoNode *newScene)
   // callback will invoke activate() once we are on screen.
   if (isVisible() && p_autoRedraw) {
     p_sceneMgr->activate();
-    p_sceneMgr->scheduleRedraw();
+    requestRedraw();
   }
 }
 
@@ -629,7 +629,7 @@ void SoWxRenderArea::setTransparencyType(SoGLRenderAction::TransparencyType type
   p_requestedTransp = type;
   p_transpRequested = true;
   applyTransparency();
-  p_sceneMgr->scheduleRedraw();
+  requestRedraw();
 }
 
 
@@ -646,7 +646,7 @@ void SoWxRenderArea::setBlendInsteadOfStipple(bool on)
   if (on == p_blendNoStipple) return;
   p_blendNoStipple = on;
   applyTransparency();
-  p_sceneMgr->scheduleRedraw();
+  requestRedraw();
 }
 
 
@@ -754,7 +754,7 @@ void SoWxRenderArea::setAntialiasing(SbBool smoothing, int numPasses)
   if (needToChangeVisual) {
   }
   else // only the number of passes changed, so just redraw
-    p_sceneMgr->scheduleRedraw();
+    requestRedraw();
   
   // finally set the stuff on the render action
   p_sceneMgr->setAntialiasing(smoothing, numPasses);
@@ -889,14 +889,28 @@ void SoWxRenderArea::renderOverlay()
 }
 
 
+//  ECCE_DEBUG_DRAW=1: one line per picture, to count them.
+static void traceDraw(const void *area, const char *what, double ms)
+{
+  static const bool on = getenv("ECCE_DEBUG_DRAW") != 0;
+  if (on) fprintf(stderr, "[DRAW] %p %s %.0f ms\n", area, what, ms);
+}
+
+
+void SoWxRenderArea::requestRedraw()
+{
+  p_drawnNode = 0;
+  p_sceneMgr->scheduleRedraw();
+}
+
+
 /**
  * Schedule a redraw to happen sometime soon.
  */
 void SoWxRenderArea::scheduleRedraw()
 {
-  p_drawnNode = 0;   // an explicit request always draws
   if (isAutoRedraw())
-    p_sceneMgr->scheduleRedraw();
+    requestRedraw();
   else {
     //    redraw();
     Refresh(false);
@@ -1217,6 +1231,8 @@ void SoWxRenderArea::redraw()
     glDrawBuffer(GL_FRONT);
   }
   
+  const wxLongLong started = wxGetLocalTimeMillis();
+
   if (p_windowResized) {
     sizeChanged(p_glxSize);
     p_windowResized = false;
@@ -1277,6 +1293,9 @@ void SoWxRenderArea::redraw()
   else
     glFlush();
   
+  traceDraw(this, "scene drawn",
+            (wxGetLocalTimeMillis() - started).ToDouble());
+
   // clear this flag now that we have drawn
   p_drawToFrontBuffer = false;
 
@@ -1564,9 +1583,9 @@ void SoWxRenderArea::renderCB(void *p, SoSceneManager *)
            << std::endl;
     }
 
-    if (renderArea->p_skipDrawn && renderArea->sceneIsDrawn()) return;
-
-    if (!renderArea->p_inPaint) {
+    if (renderArea->sceneIsDrawn()) {
+      traceDraw(p, "asked again for the same picture", 0);
+    } else if (!renderArea->p_inPaint) {
       renderArea->Refresh(false);
       renderArea->Update();
     } else {
@@ -1777,8 +1796,10 @@ void SoWxRenderArea::OnPaint( wxPaintEvent& WXUNUSED(event) )
   // silently dropping it (see renderCB() above) -- act on it now.
   if (p_redrawPending) {
     p_redrawPending = false;
-    Refresh(false);
-    Update();
+    if (!sceneIsDrawn()) {
+      Refresh(false);
+      Update();
+    }
   }
 
 #ifdef SOWXDEBUG
@@ -1823,7 +1844,7 @@ void SoWxRenderArea::OnSize(wxSizeEvent& event)
   //  cerr << "w: " << w << "    h: " << h << "\n";
 
   //  sizeChanged(p_glxSize);
-  p_sceneMgr->scheduleRedraw();
+  requestRedraw();
   //  Under a compositing window manager the GL back buffer can follow the
   //  window only after this first frame, which then stays on screen at the
   //  old size (#275); one more frame once the resize has settled.
