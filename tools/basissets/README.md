@@ -80,8 +80,9 @@ high, as the exports of 2015 have. An import made with `bse2bas.py --ecp` has
 the right order. `tests/ecplibrary` checks the order in every file.
 
 Known and left alone: LANL2MB is Gaussian's own set, so its Tl has the exponent
-0.9812915 where the BSE's LANL2DZ ECP has 0.9512915; iodine in
-STUTTGART-MCDHF-RSC (cc-pVnZ-PP) differs from the BSE's cc-pVnZ-PP (all channels); not settled which is meant.
+0.9812915 where the BSE's LANL2DZ ECP has 0.9512915; iodine in cc-pVnZ-PP is
+the older published version (docs/claude/codereg/cc-pvnz-pp-iodine-is-the-2003-version-1487.md).
+Its potential and its orbital files belong together: never replace only one.
 
 What a full re-sourcing still needs
 ------------------------------------
