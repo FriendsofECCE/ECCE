@@ -112,7 +112,9 @@ def surface_values(calc):
     env = dict(os.environ)
     env.setdefault("ECCE_HOME", os.path.dirname(_here))
     try:
-        p = subprocess.run([program, "--json", calc], env=env, stdin=subprocess.DEVNULL,
+        # Bondi's radii: ECCE's own table can be edited, and a descriptor must
+        # not depend on who computes it.
+        p = subprocess.run([program, "--json", "--radii", "bondi", calc], env=env, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            universal_newlines=True, encoding="utf-8")
         if p.returncode:

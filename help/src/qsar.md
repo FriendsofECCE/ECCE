@@ -169,9 +169,9 @@ are numbers of atoms, bonds, rings or violations as described.
 | `qm_dipole` | Magnitude of the three-component calculation property DIPOLE; unit: Debye (QM) |
 | `qm_qmin` | Minimum atomic Mulliken charge from calculation property MULLIKEN; unit: e (QM) |
 | `qm_qmax` | Maximum atomic Mulliken charge from calculation property MULLIKEN; unit: e (QM) |
-| `SAS_area` | Solvent-accessible surface area of the last geometry, probe 1.4 Å, ECCE's van der Waals radii; unit: Å² (surface) |
+| `SAS_area` | Solvent-accessible surface area of the last geometry, probe 1.4 Å, Bondi's van der Waals radii; unit: Å² (surface) |
 | `SAS_polar` | The part of SAS_area on nitrogen, oxygen and the hydrogens bonded to them; unit: Å² (surface) |
-| `SES_volume` | Volume inside the solvent-excluded (molecular) surface of the last geometry, probe 1.4 Å, ECCE's van der Waals radii; unit: Å³ (surface) |
+| `SES_volume` | Volume inside the solvent-excluded (molecular) surface of the last geometry, probe 1.4 Å, Bondi's van der Waals radii; unit: Å³ (surface) |
 | `problems` | Reasons a row is incomplete or flagged by the calculation checks or SMILES reader; unit: none (QM) |
 <!-- END QSAR DESCRIPTOR KEY -->
 

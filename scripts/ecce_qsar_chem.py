@@ -1259,9 +1259,9 @@ for _name, _text, _unit in (
         ("qm_qmax", "Maximum atomic Mulliken charge from calculation property MULLIKEN", "e")):
     _definition(_name, _text, _unit, "QM")
 for _name, _text, _unit in (
-        ("SAS_area", "Solvent-accessible surface area of the last geometry, probe 1.4 Å, ECCE's van der Waals radii", "Å²"),
+        ("SAS_area", "Solvent-accessible surface area of the last geometry, probe 1.4 Å, Bondi's van der Waals radii", "Å²"),
         ("SAS_polar", "The part of SAS_area on nitrogen, oxygen and the hydrogens bonded to them", "Å²"),
-        ("SES_volume", "Volume inside the solvent-excluded (molecular) surface of the last geometry, probe 1.4 Å, ECCE's van der Waals radii", "Å³")):
+        ("SES_volume", "Volume inside the solvent-excluded (molecular) surface of the last geometry, probe 1.4 Å, Bondi's van der Waals radii", "Å³")):
     _definition(_name, _text, _unit, "surface")
 
 
