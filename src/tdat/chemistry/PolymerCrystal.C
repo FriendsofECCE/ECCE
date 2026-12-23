@@ -31,6 +31,8 @@ Shift add(const Shift& a, const Shift& b, int sign = 1)
 
 // Atom j of the cell moved by s is bonded to atom i.
 struct Edge { int i, j; Shift s; double length; };
+// Donor d with its hydrogen h, and acceptor x moved by s.
+struct Hbond { int d, h, x; Shift ds, s; double length; };
 
 struct Component {
   vector<int> atoms;
@@ -47,6 +49,7 @@ struct Net {
   vector<Edge> edges;
   vector<vector<int> > at; // edges of each atom
   vector<Component> comps;
+  vector<Hbond> hbonds;
   double hbond = 0;
   int tooClose = 0;
 
@@ -191,7 +194,7 @@ bool analyse(const Fragment& frag, Net& n, string& err)
   }
 
   n.at.assign(na, vector<int>());
-  struct Contact { int h, x; double d; };
+  struct Contact { int h, x; Shift s; double d; };
   vector<Contact> contacts;
   for (int i = 0; i < na; i++) {
     for (int j = i; j < na; j++) {
@@ -221,9 +224,9 @@ bool analyse(const Fragment& frag, Net& n, string& err)
           n.edges.push_back(Edge{i, j, s, r});
         } else if (r < 2.6) {
           if (n.z[i] == 1 && (n.z[j] == 7 || n.z[j] == 8))
-            contacts.push_back(Contact{i, j, r});
+            contacts.push_back(Contact{i, j, s, r});
           else if (n.z[j] == 1 && (n.z[i] == 7 || n.z[i] == 8))
-            contacts.push_back(Contact{j, i, r});
+            contacts.push_back(Contact{j, i, add(Shift{{0, 0, 0}}, s, -1), r});
         }
       }
     }
@@ -231,13 +234,20 @@ bool analyse(const Fragment& frag, Net& n, string& err)
   for (const Contact& c : contacts) {
     // H on N or O, and not the 1,3 distance inside one group.
     bool polar = false, near13 = false;
+    Hbond b{-1, c.h, c.x, Shift{{0, 0, 0}}, c.s, c.d};
     for (int e : n.at[c.h]) {
       const int d = n.edges[e].i == c.h ? n.edges[e].j : n.edges[e].i;
-      if (n.z[d] == 7 || n.z[d] == 8) polar = true;
+      if (n.z[d] == 7 || n.z[d] == 8) {
+        polar = true;
+        b.d = d;
+        b.ds = add(Shift{{0, 0, 0}}, n.edges[e].s, n.edges[e].i == c.h ? 1 : -1);
+      }
       for (int e2 : n.at[d])
         if (n.edges[e2].i == c.x || n.edges[e2].j == c.x) near13 = true;
     }
-    if (polar && !near13 && (n.hbond == 0 || c.d < n.hbond)) n.hbond = c.d;
+    if (!polar || near13) continue;
+    if (n.hbond == 0 || c.d < n.hbond) n.hbond = c.d;
+    n.hbonds.push_back(b);
   }
 
   vector<bool> seen(na, false);
@@ -284,6 +294,45 @@ void setAtoms(Fragment& frag, const vector<string>& sym, const vector<Vec>& x,
   }
   for (const auto& b : bonds) frag.addBond(b.first, b.second, 1.0);
   frag.setEnvIndices();
+}
+
+// One line for each kind of hydrogen bond.  move: the cell each atom was
+// put in, so that a bond to the next cell is one that leaves its own chain.
+void listHbonds(const Net& n, const vector<Shift>& move, polymer::Report& rep)
+{
+  map<string, int> kinds;
+  for (const Hbond& b : n.hbonds) {
+    const Vec h = n.f[b.h];
+    Vec d = n.f[b.d], x = n.f[b.x];
+    for (int k = 0; k < 3; k++) {
+      d.v[k] += b.ds.s[k] - h.v[k];
+      x.v[k] += b.s.s[k] - h.v[k];
+    }
+    const Vec hd = n.cart(d), hx = n.cart(x);
+    Vec dx;
+    double cosine = 0;
+    for (int k = 0; k < 3; k++) {
+      dx.v[k] = hx.v[k] - hd.v[k];
+      cosine += hd.v[k] * hx.v[k];
+    }
+    const double angle = acos(max(-1., min(1., cosine / norm(hd) / norm(hx)))) *
+                         180 / M_PI;
+    if (angle < 110) continue;
+    Shift to = add(add(b.s, move[b.h]), move[b.x], -1);
+    const int lead = to.s[0] ? to.s[0] : to.s[1] ? to.s[1] : to.s[2];
+    if (lead < 0) to = add(Shift{{0, 0, 0}}, to, -1);
+    char line[200], where[60] = "inside the cell";
+    if (!to.zero())
+      snprintf(where, sizeof where, "to the next cell along [%d %d %d]",
+               to.s[0], to.s[1], to.s[2]);
+    snprintf(line, sizeof line, "%s-H...%s: H to %s %.2f Å, %s to %s %.2f Å, "
+             "%.0f°, %s", n.sym[b.d].c_str(), n.sym[b.x].c_str(),
+             n.sym[b.x].c_str(), b.length, n.sym[b.d].c_str(),
+             n.sym[b.x].c_str(), norm(dx), angle, where);
+    kinds[line]++;
+  }
+  for (const auto& k : kinds)
+    rep.hbonds.push_back(k.first + " (" + to_string(k.second) + " in a cell)");
 }
 
 void describe(const Net& n, polymer::Report& rep)
@@ -364,6 +413,9 @@ string polymer::Report::text() const
     snprintf(b, sizeof b, "Shortest hydrogen bond H to N or O: %.2f Å.\n", hbond);
     o << b;
   }
+  for (size_t i = 0; i < hbonds.size() && i < 12; i++) o << hbonds[i] << "\n";
+  if (hbonds.size() > 12)
+    o << "and " << hbonds.size() - 12 << " more kinds of hydrogen bond\n";
   if (!ends.empty()) o << "H added at the ends, on: " << ends << ".\n";
   for (const string& w : warnings) o << "Warning: " << w << "\n";
   return o.str();
@@ -490,6 +542,8 @@ bool polymer::buildCrystal(Fragment& cell, int na, int nb, int nc, Report& rep,
     for (const auto& p : at)
       for (int k = 0; k < 3; k++) move[p.first].s[k] = p.second.s[k] - home[k];
   }
+
+  listHbonds(n, move, rep);
 
   TPerTab tpt;
   const int m = (int)n.f.size();
