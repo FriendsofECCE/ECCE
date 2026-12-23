@@ -2758,6 +2758,13 @@ add_test(NAME coordcombine COMMAND coordcombine_test)
 add_executable(convexhull_test tests/util/convexhull_test.C)
 target_link_libraries(convexhull_test PRIVATE ecceutil)
 add_test(NAME convexhull COMMAND convexhull_test)
+add_executable(latticeplane_test tests/util/latticeplane_test.C)
+target_link_libraries(latticeplane_test PRIVATE ecceutil)
+add_test(NAME latticeplane COMMAND latticeplane_test)
+add_test(NAME latticeplane_numpy
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/util/latticeplane_numpy_test.py
+                 $<TARGET_FILE:latticeplane_test>)
+set_tests_properties(latticeplane_numpy PROPERTIES SKIP_RETURN_CODE 77)
 
 # No new literal /tmp or /bin/rm|cp|ls|mv in the C++ sources (#413).
 add_test(NAME literal_paths COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/literal_paths/run_tests.py)
