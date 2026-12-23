@@ -255,15 +255,16 @@ int symmetryNumberForPointGroup(const std::string& pointGroup)
     else if (ch != ' ' && ch != '\t') g += (char)toupper((unsigned char)ch);
   }
   if (g == "C1" || g == "CS" || g == "CI" || g == "CINFV") return 1;
-  if (g == "C2" || g == "C2V" || g == "C2H") return 2;
+  //  An improper axis S2n counts the rotations of its Cn only.
+  if (g == "C2" || g == "C2V" || g == "C2H" || g == "S4") return 2;
   if (g == "C3" || g == "C3V" || g == "C3H" || g == "S6") return 3;
-  if (g == "C4" || g == "C4V" || g == "C4H" || g == "S4" || g == "D2" ||
+  if (g == "C4" || g == "C4V" || g == "C4H" || g == "S8" || g == "D2" ||
       g == "D2H" || g == "D2D") return 4;
   if (g == "C5" || g == "C5V" || g == "C5H") return 5;
   if (g == "C6" || g == "C6V" || g == "C6H" || g == "D3" || g == "D3H" ||
       g == "D3D") return 6;
   if (g == "C7" || g == "C7V" || g == "C7H") return 7;
-  if (g == "C8" || g == "C8V" || g == "C8H" || g == "S8" || g == "D4" ||
+  if (g == "C8" || g == "C8V" || g == "C8H" || g == "D4" || g == "D4H" ||
       g == "D4D") return 8;
   if (g == "D5" || g == "D5H" || g == "D5D") return 10;
   if (g == "D6" || g == "D6H" || g == "D6D") return 12;
