@@ -214,8 +214,10 @@ static std::vector<double> rotatoryOf(IPropCalculation *calc, bool length)
 }
 
 
-/** The calculations with excited states in this one's folder. */
-static std::vector<IPropCalculation*> siblings(IPropCalculation *calc)
+/** The calculations with excited states in this one's folder; with a name
+    only that one, so that the results of the others are not read. */
+static std::vector<IPropCalculation*> siblings(IPropCalculation *calc,
+                                               const std::string& name = "")
 {
   std::vector<IPropCalculation*> out;
   Resource *folder = calc
@@ -223,8 +225,10 @@ static std::vector<IPropCalculation*> siblings(IPropCalculation *calc)
   std::vector<Resource*> *kids = folder ? folder->getChildren() : 0;
   for (size_t i = 0; kids != 0 && i < kids->size(); i++) {
     IPropCalculation *other = dynamic_cast<IPropCalculation*>((*kids)[i]);
-    if (other != 0 && other->getURL().getFilePathTail() !=
-                          calc->getURL().getFilePathTail() &&
+    if (other == 0) continue;
+    const std::string tail = other->getURL().getFilePathTail();
+    if (tail != calc->getURL().getFilePathTail() &&
+        (name.empty() || tail == name) &&
         other->getProperty("EXCIENERGY") != 0) out.push_back(other);
   }
   return out;
@@ -243,14 +247,12 @@ void UvVisPanel::fillCompare()
 
 
 /** Draw a second calculation's spectrum; an empty name removes it. */
-void UvVisPanel::setCompare(const wxString& name)
+void UvVisPanel::setCompare(wxString name)
 {
   p_other = ExcitedStates();
   p_otherName.clear();
   if (!name.empty())
-    for (IPropCalculation *c : siblings(getCalculation())) {
-      if (wxString::FromUTF8(c->getURL().getFilePathTail().c_str()) != name)
-        continue;
+    for (IPropCalculation *c : siblings(getCalculation(), name.utf8_string())) {
       PropVector *ev = dynamic_cast<PropVector*>(c->getProperty("EXCIENERGY"));
       PropVector *f = dynamic_cast<PropVector*>(c->getProperty("EXCIOSC"));
       std::vector<double> e, osc;
