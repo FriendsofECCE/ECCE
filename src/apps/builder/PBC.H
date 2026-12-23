@@ -116,8 +116,10 @@ class PBC : public PBCGUI,
    public:
       /// The lattice-plane tool (#992); the Builder's script reaches it here.
       class LatticePlaneBox *planeBox() const { return p_planeBox; }
+      class SiteBox *siteBox() const { return p_siteBox; }
    private:
       class LatticePlaneBox *p_planeBox = nullptr;
+      class SiteBox *p_siteBox = nullptr;
 
 };
 

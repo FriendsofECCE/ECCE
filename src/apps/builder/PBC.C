@@ -39,6 +39,7 @@ using namespace ecce;
 
 #include "PBC.H"
 #include "LatticePlaneBox.H"
+#include "SiteBox.H"
 
 //#define DEBUG
 
@@ -251,6 +252,11 @@ bool PBC::Create( wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxS
       [this]() { return &getFW().getSceneGraph(); },
       []() { ecce::EventDispatcher::getDispatcher().publish(ecce::Event("LatticePlanesChanged", "")); });
   p_latticePanel->GetSizer()->Add(p_planeBox, 0, wxGROW | wxTOP, 4);
+  p_siteBox = new SiteBox(p_latticePanel,
+      [this]() { return &getFW().getSceneGraph(); },
+      [this](Command *cmd) { return getFW().execute(cmd); },
+      [this]() { refit(); });
+  p_latticePanel->GetSizer()->Add(p_siteBox, 0, wxGROW | wxTOP, 4);
   // The planes go with the panel: closed, they are not drawn.
   Bind(wxEVT_SHOW, [this](wxShowEvent& e) {
     if (p_planeBox) p_planeBox->setShown(e.IsShown());
@@ -487,6 +493,7 @@ void PBC::indicateHaveLattice(bool haveLattice)
    //p_latticePanel->Show(haveLattice);
    p_latticePanel->GetSizer()->Show((size_t)4,haveLattice);
    if (p_planeBox) p_latticePanel->GetSizer()->Show(p_planeBox, haveLattice);
+   if (p_siteBox) p_latticePanel->GetSizer()->Show(p_siteBox, haveLattice);
    refit();
    Enable(haveLattice);
 }
@@ -1258,6 +1265,7 @@ void PBC::OnButtonPbcEquivrectClick( wxCommandEvent& event )
  *   type Lattice|"Lattice Vectors"                 Cell Type:
  *   cell a b c alpha beta gamma                    the fields, each Enter
  *   spacegroup NAME                                Sym. Group
+ *   sites replace|remove|add|select|voids|fill k=v ...   the Sites fold
  *   info                                           what the panel shows
  */
 string PBC::scriptCommand(const vector<string>& w)
@@ -1277,6 +1285,11 @@ string PBC::scriptCommand(const vector<string>& w)
       btn.SetEventObject(b);
       GetEventHandler()->ProcessEvent(btn);
       return "";
+   }
+   if (what == "sites") {
+      SGFragment *frag = getFW().getSceneGraph().getFragment();
+      if (!p_siteBox || !frag || !frag->getLattice()) return "sites: no lattice";
+      return p_siteBox->scriptCommand(vector<string>(w.begin() + 1, w.end()));
    }
    if (what == "type" && w.size() >= 2) {
       ewxChoice *choice = (ewxChoice*)FindWindow(ID_CHOICE_PBC_TYPE);
