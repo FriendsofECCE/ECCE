@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+# The time of a molecular-dynamics frame (FRAMETIME, ps): pw.x prints it a few
+# lines before the ATOMIC_POSITIONS it belongs to. The last "Entering Dynamics"
+# has a time but no positions, so without them nothing is published and the
+# frames and their times stay equal in number.
+import re
+import sys
+
+from qe_parse import configure_streams, scalar
+
+configure_streams()
+text = sys.stdin.buffer.read()
+m = re.match(rb'\s*time\s*=\s*(\S+)\s+pico-seconds', text)
+if m and re.search(rb'^ATOMIC_POSITIONS', text, re.M):
+    scalar("FRAMETIME", m[1], "ps")

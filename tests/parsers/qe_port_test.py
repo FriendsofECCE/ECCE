@@ -44,13 +44,13 @@ def inputs(work):
         bridge = work / "replay.txt"
         bridge.write_text(data.decode("latin1"), encoding="utf-8")
         result = replay(desc, str(bridge))
-        # qe.bands never was a Perl script: qe_bands_test.py has it.
+        # qe.bands and qe.frametime never were Perl scripts: qe_bands_test.py, qe_md_test.py have them.
         blocks = sorted(((b.begin_line, e, b) for e in desc.live_entries()
                          for b in result.delivered_for(e)), key=lambda row: row[0])
         assert blocks, name
         args = (".", "Dynamics" if name == "si_md" else "GeomOpt", "PW", "PW", "0")
         yield "real/" + name, [(e.script, b.text.encode("latin1"), args, {}) for _, e, b in blocks
-                               if e.script != "qe.bands"]
+                               if e.script not in ("qe.bands", "qe.frametime")]
 
     templates = (
         ("accuracy", "deltae", b" estimated scf accuracy < 0.06133256D-02 Ry\n", b"", b""),

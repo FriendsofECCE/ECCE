@@ -14,6 +14,7 @@ parsers/qe.disp
 parsers/qe.egradvec
 parsers/qe.energy
 parsers/qe.ewvec
+parsers/qe.frametime
 parsers/qe.geomtrace
 parsers/qe.hubbard
 parsers/qe.latvec

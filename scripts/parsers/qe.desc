@@ -272,6 +272,16 @@ Skip=0
 Lines=3
 [END]
 
+# The time of each md frame; qe.frametime publishes it only if ATOMIC_POSITIONS
+# follows within the window, which the last step of a run does not have.
+[FRAMETIME]
+Script=qe.frametime
+Begin=^\s+time\s+=\s+\S+\s+pico-seconds
+Frequency=all
+Skip=0
+Lines=14
+[END]
+
 # The dispersion energy of vdw_corr (D2, D3, Tkatchenko-Scheffler, XDM), printed
 # once after each converged energy.  Frequency=all so the last step wins.
 [EDISP]
