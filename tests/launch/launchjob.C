@@ -947,6 +947,27 @@ int main(int argc, char** argv)
     cout << t->joblog() << endl;
     return 0;
   }
+  if (mode == "delete") {
+    //  As the Organizer's Delete: ask the resource first, remove only if it allows.
+    Resource* r = EDSIFactory::getResource(EcceURL(a[0]));
+    if (!r) { cerr << "no such resource: " << a[0] << endl; return 1; }
+    bool allowed = false;
+    string msg;
+    r->getDeleteMessage(allowed, msg);
+    if (!allowed) { cout << "refused: " << msg << endl; return 1; }
+    cout << (r->remove() ? "deleted" : "not deleted") << endl;
+    return 0;
+  }
+  if (mode == "setstate" && a.size() == 2) {
+    //  The stored state a job monitor would leave.
+    TaskJob* t = getTask(a[0]);
+    if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
+    int found = -1;
+    for (int i = 0; i <= (int)ResourceDescriptor::STATE_SYSTEM_FAILURE; i++)
+      if (stateName((ResourceDescriptor::RUNSTATE)i) == a[1]) found = i;
+    if (found < 0) { cerr << "no such state: " << a[1] << endl; return 1; }
+    return t->setState((ResourceDescriptor::RUNSTATE)found) ? 0 : 1;
+  }
   if (mode == "rerun") {
     TaskJob* t = getTask(a[0]);
     if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }

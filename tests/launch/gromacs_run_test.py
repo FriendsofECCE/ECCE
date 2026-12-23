@@ -7,6 +7,10 @@ type, so a fresh process reloads it as itself); the inputs are stored, Launch
 ships them, the job script runs grompp (not for a .tpr) and mdrun, and the
 monitor stores energies, the trajectory and the final structure.
 
+State changes and Delete (case 1's run, on a copy): created, submitted,
+completed, reset for rerun; Delete is refused while submitted and removes the
+calculation otherwise (#1195).
+
 Hand-offs (case 1's run): New from This > Duplicate and Continue from Last
 Geometry (`duplicate URL [last]`; the copy's .gro is the final frame, and it
 runs), Continue in Another Code from GROMACS to xTB (`anothercode`), and from that xTB
@@ -275,6 +279,43 @@ def main():
                   "%s: the trajectory or energy file was stored" % case)
             return url
 
+        def states_and_delete(url):
+            say("state changes and Delete, on a copy")
+            ans, new = made_by("duplicate %s" % url.rstrip("/"))
+            if not check(ans.startswith("ok") and len(new) == 1,
+                         "states: a copy to work on: %s %s" % (ans, new)):
+                return
+            cu = proj + new[0] + "/"
+            task = where(cu)
+            check(s.state_of(cu) == "ready", "states: the copy is Ready")
+            rc, out = s.driver("uncreate", cu)
+            check(rc == 0 and s.state_of(cu) == "created",
+                  "states: Created: %s" % s.state_of(cu))
+            for st in ("ready", "submitted", "completed"):
+                rc, out = s.driver("setstate", cu, st)
+                check(rc == 0 and s.state_of(cu) == st,
+                      "states: set to %s, reads %s" % (st, s.state_of(cu)))
+                if st == "submitted":
+                    rc, out = s.driver("delete", cu)
+                    check(rc != 0 and "refused" in out and os.path.isdir(task),
+                          "Delete is refused while submitted: %s" % out.strip())
+            rc, out = s.driver("rerun", cu)
+            check(rc == 0 and s.state_of(cu) == "ready",
+                  "states: Reset for Rerun from Completed gives Ready: %s"
+                  % s.state_of(cu))
+            rc, out = s.driver("setstate", cu, "killed")
+            check(rc == 0 and s.state_of(cu) == "killed", "states: Killed")
+            rc, out = s.driver("rerun", cu)
+            check(rc == 0 and s.state_of(cu) == "ready",
+                  "states: Reset for Rerun from Killed gives Ready")
+            rc, out = s.driver("delete", cu)
+            check(rc == 0 and "deleted" in out and not os.path.exists(task),
+                  "Delete removes the calculation and its folder: %s" % out.strip())
+            check(new[0] not in os.listdir(projdir),
+                  "the project no longer lists it")
+            check(s.state_of(url) in ("completed", "loaded"),
+                  "the original run is untouched")
+
         # ---- 1: .mdp + .gro + .top -------------------------------------
         say("case 1: .mdp, .gro, .top")
         mdp, gro, top = (os.path.join(FIX, f)
@@ -282,6 +323,7 @@ def main():
         first = run_it("files", "%s %s %s" % (mdp, gro, top),
                        ("gromacs.mdp", "conf.gro", "topol.gmxtop"), "gromacs")
         if first:
+            states_and_delete(first)
             handoffs(first)
 
         # ---- 2: a ready .tpr --------------------------------------------
