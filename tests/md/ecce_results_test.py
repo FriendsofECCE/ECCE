@@ -295,7 +295,7 @@ def main():
             verify(kept / name, name)
         progress(kept / 'argon-nve', ['md point=200/200', 'gmx-epot step=200', 'gmx-temp step=200', 'gmx-pres step=200', 'done=yes'])
         temps = [r['temperature'] for r in rows((kept / 'equilibrated/eccemd.mdout').read_text())]
-        progress(kept / 'equilibrated', ['md point=200/200', 'done=yes', 'aver=%.2f' % (sum(temps[2:]) / 3)])
+        progress(kept / 'equilibrated', ['md point=200/200', 'done=yes', 'avg=%.2f' % (sum(temps[2:]) / 3)])
         progress(kept / 'restarted', ['md point=300/300', 'done=yes'])
         progress(kept / 'stopped', ['md point=', '/100000000', 'temp='], 'done=yes')
         progress(kept / 'minimise', ['cg point=', '/5000', 'gmx-fmax step=', '/20', 'converged=yes', 'done=yes'])
