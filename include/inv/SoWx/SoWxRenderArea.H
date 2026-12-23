@@ -135,6 +135,13 @@ public:
   // auto-redraw if FALSE.
   virtual void scheduleRedraw();
   virtual void scheduleOverlayRedraw();
+
+  // Asks for a new drawing even where the scene graph has not changed
+  // (background, transparency, size).
+  void requestRedraw();
+  // Everybody who calls Refresh() on the canvas wants a new drawing.  An
+  // exposure of the window does not come through here.
+  void Refresh(bool eraseBackground = true, const wxRect *rect = NULL) override;
   
   // Call this convenience method to have this render area redraw
   // whenever the selection list changes in the passed node. This
@@ -307,6 +314,22 @@ private:
   // dropped with no retry, which is what made geometry-trace/vibration
   // step-through and looped animation update unreliably (see OnPaint()).
   bool p_redrawPending;
+
+  // What the canvas shows.  The viewer sets the camera planes and the
+  // headlight while it draws, which asks for the same picture again.
+  bool p_stale = true;
+  const void *p_drawnRoot = 0;
+  decltype(((SoNode*)0)->getNodeId()) p_drawnId = 0;
+  SbVec2s p_drawnSize = SbVec2s(0, 0);
+  bool drawn() const;   // the canvas shows the scene as it is now
+  void noteDrawing();   // called right before the scene is rendered
+
+  // A slow drawing is kept as a texture, for exposures.
+  bool p_slow = false;
+  unsigned int p_kept = 0;
+  bool p_keptValid = false;
+  void keepPicture();
+  bool showKeptPicture();
 
   FrameCallback p_frameCB;
   void *p_frameCBData;

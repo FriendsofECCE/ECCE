@@ -344,7 +344,7 @@ SoWxRenderArea::SoWxRenderArea(wxWindow * parent,
 
   p_windowResized = false;
   p_resizeRedraw.SetOwner(this);
-  Bind(wxEVT_TIMER, [this](wxTimerEvent&) { p_sceneMgr->scheduleRedraw(); },
+  Bind(wxEVT_TIMER, [this](wxTimerEvent&) { requestRedraw(); },
        p_resizeRedraw.GetId());
   p_inPaint = false;
   p_redrawPending = false;
@@ -418,7 +418,7 @@ void SoWxRenderArea::setSceneGraph(SoNode *newScene)
   // callback will invoke activate() once we are on screen.
   if (isVisible() && p_autoRedraw) {
     p_sceneMgr->activate();
-    p_sceneMgr->scheduleRedraw();
+    requestRedraw();
   }
 }
 
@@ -513,6 +513,7 @@ void SoWxRenderArea::unregisterDevice(SoWxDevice *device)
  */
 void SoWxRenderArea::setBackgroundColor(const SbColor &c)
 {
+  p_stale = true;
   p_sceneMgr->setBackgroundColor(c);
 }
 
@@ -628,7 +629,7 @@ void SoWxRenderArea::setTransparencyType(SoGLRenderAction::TransparencyType type
   p_requestedTransp = type;
   p_transpRequested = true;
   applyTransparency();
-  p_sceneMgr->scheduleRedraw();
+  requestRedraw();
 }
 
 
@@ -645,7 +646,7 @@ void SoWxRenderArea::setBlendInsteadOfStipple(bool on)
   if (on == p_blendNoStipple) return;
   p_blendNoStipple = on;
   applyTransparency();
-  p_sceneMgr->scheduleRedraw();
+  requestRedraw();
 }
 
 
@@ -752,7 +753,7 @@ void SoWxRenderArea::setAntialiasing(SbBool smoothing, int numPasses)
   if (needToChangeVisual) {
   }
   else // only the number of passes changed, so just redraw
-    p_sceneMgr->scheduleRedraw();
+    requestRedraw();
   
   // finally set the stuff on the render action
   p_sceneMgr->setAntialiasing(smoothing, numPasses);
@@ -887,13 +888,119 @@ void SoWxRenderArea::renderOverlay()
 }
 
 
+//  ECCE_DEBUG_DRAW=1: one line per picture, to count them.
+static void traceDraw(const void *area, const char *what, double ms)
+{
+  static const bool on = getenv("ECCE_DEBUG_DRAW") != 0;
+  if (on) fprintf(stderr, "[DRAW] %p %s %.0f ms\n", area, what, ms);
+}
+
+
+void SoWxRenderArea::requestRedraw()
+{
+  p_stale = true;
+  p_sceneMgr->scheduleRedraw();
+}
+
+
+void SoWxRenderArea::Refresh(bool eraseBackground, const wxRect *rect)
+{
+  p_stale = true;
+  wxGLCanvas::Refresh(eraseBackground, rect);
+}
+
+
+bool SoWxRenderArea::drawn() const
+{
+  SoNode *root = p_sceneMgr->getSceneGraph();
+  return !p_stale && root && root == p_drawnRoot &&
+         root->getNodeId() == p_drawnId && p_drawnSize == p_glxSize;
+}
+
+
+void SoWxRenderArea::noteDrawing()
+{
+  SoNode *root = p_sceneMgr->getSceneGraph();
+  p_drawnRoot = root;
+  p_drawnId = root ? root->getNodeId() : 0;
+  p_drawnSize = p_glxSize;
+}
+
+
+void SoWxRenderArea::keepPicture()
+{
+  p_keptValid = false;
+  if (!p_slow || !isDoubleBuffer() || !isRGBMode() || p_glxSize[0] < 1 ||
+      p_glxSize[1] < 1)
+    return;
+  while (glGetError() != GL_NO_ERROR) {}
+  glPushAttrib(GL_TEXTURE_BIT | GL_ENABLE_BIT);
+  if (!p_kept) glGenTextures(1, &p_kept);
+  glBindTexture(GL_TEXTURE_2D, p_kept);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, p_glxSize[0], p_glxSize[1], 0);
+  glPopAttrib();
+  // OpenGL 1.1 (Windows without a driver) refuses the size: draw as before.
+  p_keptValid = glGetError() == GL_NO_ERROR;
+}
+
+
+bool SoWxRenderArea::showKeptPicture()
+{
+  if (!p_keptValid || p_band || !drawn()) return false;
+  glPushAttrib(GL_ALL_ATTRIB_BITS);
+  glViewport(0, 0, p_glxSize[0], p_glxSize[1]);
+  glMatrixMode(GL_PROJECTION);
+  glPushMatrix();
+  glLoadIdentity();
+  glMatrixMode(GL_MODELVIEW);
+  glPushMatrix();
+  glLoadIdentity();
+  glMatrixMode(GL_TEXTURE);
+  glPushMatrix();
+  glLoadIdentity();
+  glDisable(GL_LIGHTING);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_ALPHA_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_SCISSOR_TEST);
+  glDisable(GL_STENCIL_TEST);
+  glDisable(GL_POLYGON_STIPPLE);
+  glDisable(GL_FOG);
+  for (int i = 0; i < 6; ++i) glDisable(GL_CLIP_PLANE0 + i);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, p_kept);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+  glColor4f(1, 1, 1, 1);
+  glBegin(GL_QUADS);
+  glTexCoord2f(0, 0); glVertex2f(-1, -1);
+  glTexCoord2f(1, 0); glVertex2f(1, -1);
+  glTexCoord2f(1, 1); glVertex2f(1, 1);
+  glTexCoord2f(0, 1); glVertex2f(-1, 1);
+  glEnd();
+  glPopMatrix();
+  glMatrixMode(GL_PROJECTION);
+  glPopMatrix();
+  glMatrixMode(GL_MODELVIEW);
+  glPopMatrix();
+  glPopAttrib();
+  glFlush();
+  SwapBuffers();
+  return true;
+}
+
+
 /**
  * Schedule a redraw to happen sometime soon.
  */
 void SoWxRenderArea::scheduleRedraw()
 {
   if (isAutoRedraw())
-    p_sceneMgr->scheduleRedraw();
+    requestRedraw();
   else {
     //    redraw();
     Refresh(false);
@@ -1214,6 +1321,14 @@ void SoWxRenderArea::redraw()
     glDrawBuffer(GL_FRONT);
   }
   
+  if (!p_drawToFrontBuffer && !p_windowResized && showKeptPicture()) {
+    traceDraw(this, "kept picture shown", 0);
+    return;
+  }
+  p_stale = false;
+  p_keptValid = false;
+  const wxLongLong started = wxGetLocalTimeMillis();
+
   if (p_windowResized) {
     sizeChanged(p_glxSize);
     p_windowResized = false;
@@ -1257,6 +1372,8 @@ void SoWxRenderArea::redraw()
   if (isRGBMode())
     makeFrameOpaque(this, getBackgroundColor(), p_glxSize[0], p_glxSize[1]);
 
+  if (!p_drawToFrontBuffer) keepPicture();
+
   // swap those buffers!
   if (isDoubleBuffer()) {
     if (p_drawToFrontBuffer && isDrawToFrontBufferEnable()) {
@@ -1274,6 +1391,10 @@ void SoWxRenderArea::redraw()
   else
     glFlush();
   
+  const double ms = (wxGetLocalTimeMillis() - started).ToDouble();
+  p_slow = ms > 50;
+  traceDraw(this, "scene drawn", ms);
+
   // clear this flag now that we have drawn
   p_drawToFrontBuffer = false;
 
@@ -1543,7 +1664,9 @@ void SoWxRenderArea::renderCB(void *p, SoSceneManager *)
            << std::endl;
     }
 
-    if (!renderArea->p_inPaint) {
+    if (renderArea->drawn()) {
+      traceDraw(p, "asked again for the same picture", 0);
+    } else if (!renderArea->p_inPaint) {
       renderArea->Refresh(false);
       renderArea->Update();
     } else {
@@ -1754,8 +1877,10 @@ void SoWxRenderArea::OnPaint( wxPaintEvent& WXUNUSED(event) )
   // silently dropping it (see renderCB() above) -- act on it now.
   if (p_redrawPending) {
     p_redrawPending = false;
-    Refresh(false);
-    Update();
+    if (!drawn()) {
+      Refresh(false);
+      Update();
+    }
   }
 
 #ifdef SOWXDEBUG
@@ -1800,7 +1925,7 @@ void SoWxRenderArea::OnSize(wxSizeEvent& event)
   //  cerr << "w: " << w << "    h: " << h << "\n";
 
   //  sizeChanged(p_glxSize);
-  p_sceneMgr->scheduleRedraw();
+  requestRedraw();
   //  Under a compositing window manager the GL back buffer can follow the
   //  window only after this first frame, which then stays on screen at the
   //  old size (#275); one more frame once the resize has settled.

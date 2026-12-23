@@ -43,6 +43,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Tool panes that do not fit the right-hand column get no height and are drawn over the viewer](tool-column-shares-height-when-panes-do-not-fit.md)
 - [The Properties list keeps eight rows under an open panel](properties-list-keeps-rows-under-a-tall-panel.md)
 - [The redraw sensor must not be drained inside `schedule()`: `SoWxEventHandler::setUpCallbacks()` only wakes idle](open-inventors-redraw-sensor-is-a-one.md)
+- [Drawing the scene asked for the scene to be drawn again](one-scene-change-one-drawing-343.md)
 - [`ECCE_USE_COIN` (default ON) builds the viewer against Coin3D; `=OFF` keeps the vendored core for one release](ecce-use-coin-builds-the-viewer-against-coin3d.md)
 - [Coin SORTED_LAYERS_BLEND is the default lobe transparency (6 passes, alpha canvas); slow scenes fall back to SCREEN_DOOR](coin-sorted-layers-blend-is-the-default-lobe-transparency.md)
 - [`GlPlatform` is the viewer's only GLX/EGL code; `tools/nonx11/check.py` compiles the viewer as a non-X11 port (#232)](glplatform-is-the-viewers-only-glx-egl-code.md)
