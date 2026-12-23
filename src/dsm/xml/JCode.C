@@ -410,17 +410,23 @@ string JCode::remoteCheckReader() const
 ///////////////////////////////////////////////////////////////////////////////
 string JCode::parseScript(const string& pKey) const
 {
-  return parseEntry(pKey, false);
+  return parseEntry(pKey, "");
 }
 
 
 bool JCode::parseBatch(const string& pKey) const
 {
-  return !parseEntry(pKey, true).empty();
+  return !parseEntry(pKey, "batch:").empty();
 }
 
 
-string JCode::parseEntry(const string& pKey, bool batch) const
+bool JCode::parseReplace(const string& pKey) const
+{
+  return !parseEntry(pKey, "replace:").empty();
+}
+
+
+string JCode::parseEntry(const string& pKey, const string& what) const
 {
   static string loaded;
   static EcceMap s_dict;
@@ -456,6 +462,7 @@ string JCode::parseEntry(const string& pKey, bool batch) const
             }
 
             if (line.find("Batch") == 0) s_dict["batch:" + code + key] = "yes";
+            if (line.find("Replace") == 0) s_dict["replace:" + code + key] = "yes";
             if (!script && line.find("Script") == 0) {
               value = line.substr(line.find("=")+1, string::npos);
               startText = value.find_first_not_of(' ');
@@ -472,7 +479,7 @@ string JCode::parseEntry(const string& pKey, bool batch) const
     loaded += code;
   }
 
-  string key = (batch ? "batch:" : "") + code + pKey;
+  string key = what + code + pKey;
   string script;
   if (s_dict.findValue(key, script)) {
     ret = script;

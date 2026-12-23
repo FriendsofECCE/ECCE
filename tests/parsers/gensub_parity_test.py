@@ -45,9 +45,33 @@ DIVERGENCES = (
     ('B', br'''    awk -v nfr="$nfr" 'BEGIN{n=0;''', br'''    bead=; grep -qs '^; ECCE-BEADS' *.mdp && bead=X
     awk -v nfr="$nfr" -v bead="$bead" 'BEGIN{n=0;'''),
     ('B', br'''if(e==""){e=substr($0,13,2); gsub''', br'''if(bead!="")e=bead; if(e==""){e=substr($0,13,2); gsub'''),
+    # The new frames of a running job, in a file the monitor follows (#752).
+    ('B', br'''ecce-parse-traj.txt ecce_traj.pdb ''', br'''ecce-parse-traj.txt ecce-live-traj.txt ecce_traj.pdb '''),
+    ('B', br'''  ecceTraj() {
+    [ -s traj.xtc ] && [ -s topol.tpr ] || return 1
+''', br'''  liveMdp() { tr 'A-Z_' 'a-z-' < mdout.mdp | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p" | tail -n 1; }
+  liveSteps=`liveMdp nsteps`; liveEvery=`liveMdp nstxout-compressed`; live=
+  ecceTraj() {
+    [ -s traj.xtc ] && [ -s topol.tpr ] || return 1
+    if [ -n "$live" ]; then
+      rm -f "$live"; : >> ecce-live-traj.txt
+      liveUsed=`wc -c < ecce-live-traj.txt`
+      liveLast=`sed -n 's/^ECCE-TRAJ frame \([0-9]*\) .*/\1/p' ecce-live-traj.txt | tail -n 1`
+    fi
+'''),
+    ('B', br'''-v bead="$bead" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1}''', br'''-v bead="$bead" -v live="$live" -v steps="$liveSteps" -v every="$liveEvery" -v last="$liveLast" -v used="$liveUsed" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1; cap=20000000}'''),
+    ('B', br'''    rm -f ecce_traj_new.xtc ecce_traj_new.pdb
+  }
+''', br'''    rm -f ecce_traj_new.xtc ecce_traj_new.pdb
+    [ -z "$live" ] || [ ! -s "$live" ] || cat "$live" >> ecce-live-traj.txt
+  }
+'''),
+    ('B', br'''  ( while kill -0 $me 2>/dev/null; do sleep 30; ecceTraj ''', br'''  ( live=ecce-live-traj.new; while kill -0 $me 2>/dev/null; do sleep 30; ecceTraj '''),
     # A stored frame of a GROMACS run has its time (#1181).
     ('B', br'''/^CRYST1/{box=sprintf(''', br'''/^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf('''),
     ('B', br'''printf "ECCE-TRAJ frame %d atoms %d\n%s%sECCE-TRAJ end\n",f,n,box,buf; n=0; buf=""; box=""}''', br'''printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}'''),
+    # Each frame as one text, also for the file of a running job (#752).
+    ('B', br'''/^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf;''', br'''/^ENDMDL/{ rec=sprintf("ECCE-TRAJ frame %d atoms %d%s\n",f,n,t) box buf "ECCE-TRAJ end\n"; if((f-1)%k==0||f==nfr) printf "%s",rec; if(live!=""){ if(f==1){m=(every+0>0)?int(steps/every)+1:1; K=int((m+99)/100); j=int(m*length(rec)/cap)+1; if(j>K)K=j} if(f>last+0&&(f-1)%K==0&&used+length(rec)<=cap){printf "%s",rec > live; used+=length(rec)} }'''),
     # #868: the IRC end-point step runs on python3 3.6+ when the compute host
     # has it, else on the Perl original (both are written into the job script;
     # tests/parsers/ircend_parity_test.py compares them). %pal is stripped with

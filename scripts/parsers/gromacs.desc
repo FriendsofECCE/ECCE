@@ -102,7 +102,18 @@ Lines=1
 [GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
 Script=gromacs.geomtrace
 File=ecce-parse-traj.txt
+Replace=yes
 Begin=ecce-parse-traj.txt
+[END]
+
+# The frames so far, while the job runs (#752). The entry above replaces them
+# at the end.
+[TRAJLIVE][GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
+Script=gromacs.livetrace
+File=ecce-live-traj.txt
+Follow=yes
+Replace=yes
+Begin=ecce-live-traj.txt
 [END]
 
 # The pull code's coordinate and force (gensub joins pullx.xvg and pullf.xvg
