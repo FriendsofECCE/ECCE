@@ -10,8 +10,8 @@ faces), (-1 1 0) and (2 1 1), then a fifth is refused (four at most).
 Removing one takes its polygons away, closing the panel ("plane show 0")
 hides them all and opening it brings them back, "plane clear" removes
 the rest. The pictures must hold the magenta of the first plane while it
-is drawn and none afterwards. The Reflection fold's "Show plane" adds the
-reflection's plane. Exit status 77 (skip) without Xvfb, import,
+is drawn and none afterwards. "Show plane" adds the reflection's plane, from
+Tools > Diffraction and from a calculation's Diffraction pane. Exit status 77 (skip) without Xvfb, import,
 python3-pil or the built binaries.
 """
 
@@ -32,10 +32,13 @@ sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 import buildtree  # noqa: E402
 import builder_overlay_test as bo  # noqa: E402
 import harness  # noqa: E402
+import packing_cells_test as pc  # noqa: E402
 from harness import say  # noqa: E402
 
 GUI = ("builder", "organizer")
 SRTIO3 = os.path.join(REPO, "tests", "fixtures", "cif", "srtio3.cif")
+NACL = os.path.join(REPO, "data", "client", "examples", "genchem", "diffraction",
+                    "qe-nacl_powder", "nacl_powder.pwout")
 A = 3.905
 
 
@@ -50,10 +53,12 @@ def states(text):
 
 
 def magenta(path):
-    """Pixels of the first plane's colour (blended with the background)."""
+    """Pixels of the first plane's colour (blended with the background) in the
+    drawing; the buttons under it have a similar purple."""
     from PIL import Image
     import numpy
-    px = numpy.asarray(Image.open(path).convert("RGB")).astype(int)
+    image = Image.open(path).convert("RGB")
+    px = numpy.asarray(image.crop(bo.viewerBox(image))).astype(int)
     r, g, b = px[..., 0], px[..., 1], px[..., 2]
     return int(((r > 90) & (b > 90) & (g < 0.6 * r) & (abs(r - b) < 0.35 * r)).sum())
 
@@ -109,7 +114,8 @@ def main():
                  "plane add -1 1 0", "plane add 2 1 1", "plane add 0 1 1"] \
             + shot + ["shot with", "plane remove 2", "plane show 0", "wait 500"] \
             + ["shot hidden", "plane show 1", "plane clear", "wait 500"] \
-            + ["shot cleared", "xrd reflection 2 1 0", "wait 1500", "xrd show-plane",
+            + ["shot cleared", "panel Periodic Builder", "wait 500",
+               "diffractionplane 2 1 0",
                "wait 500", "plane info", "quit"]
         text, taken = bo.runScript(s, display, env, wrappers, [], lines, png,
                                    "planes", extra)
@@ -123,7 +129,7 @@ def main():
         bo.check(st[:len(want)] == want,
                  "planes, polygons, visible, polygons in the scene per step: %s" % (st,))
         bo.check(len(st) > len(want) and st[len(want)][0] == 1,
-                 "Show plane of the Reflection fold added its plane: %s" % (st[len(want):],))
+                 "Show plane in the Diffraction window added its plane: %s" % (st[len(want):],))
         d = A / math.sqrt(3.0)
         bo.check(re.search(r"plane \(1 1 1\)  d = %.4f" % d, text) is not None,
                  "d(111) = a/sqrt3 = %.4f A is in the text" % d)
@@ -132,6 +138,23 @@ def main():
         n = {k: magenta(taken[k]) for k in ("with", "hidden", "cleared") if k in taken}
         bo.check(len(n) == 3 and n["with"] > 200 and n["hidden"] < 20 and n["cleared"] < 20,
                  "the picture holds the first plane's colour only while it is drawn: %s" % (n,))
+
+        #  A calculation: the Diffraction pane is on the Properties tab and the
+        #  Periodic Builder, which holds the planes, is not open.
+        url = pc.importExample(s, env, wrappers, NACL)
+        if bo.check(bool(url), "the NaCl example imports"):
+            lines = ["wait 3000", "list Diffraction", "wait 1500", "xrd wait",
+                     "xrd reflection 2 0 0", "xrd show-plane", "wait 800",
+                     "viewall", "wait 800", "shot calc", "plane info",
+                     "list Diffraction", "wait 800", "xrd reflection 1 1 1",
+                     "xrd show-plane", "wait 800", "plane info", "quit"]
+            text, taken = bo.runScript(s, display, env, wrappers, ["-context", url],
+                                       lines, png, "calcplane", extra)
+            st = states(text)
+            bo.check([x[0] for x in st] == [1, 2]
+                     and all(x[2] == 1 and x[1] == x[3] >= x[0] for x in st),
+                     "Show plane in a calculation draws the plane, and keeps it "
+                     "for the next one: %s" % (st,))
     finally:
         if display:
             display.__exit__(None, None, None)

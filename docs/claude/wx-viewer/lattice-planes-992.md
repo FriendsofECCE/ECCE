@@ -19,3 +19,11 @@ issues: [992]
   panel therefore also hides them.
 - The face planes (100 with offset 0 and 1) are drawn twice for a family; they
   coincide with the cell faces by design.
+- `specs()` returns the container's own list: a setter that clears before it
+  copies loses the planes when handed it back, as closing the panel does.
+- `LatticePlaneBox` must not touch the scene in its constructor: the panel is
+  connected later. `PBC::refresh` (every opening) fills the list and the
+  formula-unit text; `SiteBox` reads the scene only on a button.
+- Every place that makes a `DiffractionDialog` for the user needs
+  `setPlaneHandler`, else "Show plane" does nothing. A pane opened from code goes
+  through its Tools menu entry, which also switches the tab and draws the cell.

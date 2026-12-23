@@ -1805,6 +1805,21 @@ void Builder::runBuilderScript(const std::string& file)
         }
         fprintf(stderr, "BUILDER: diffraction: %s\n", err.empty() ? "done" : ("refused: " + err).c_str());
         if (dd) dd->Destroy();
+      } else if (w[0] == "diffractionplane" && w.size() == 4) {
+        //  diffractionplane H K L: Tools > Diffraction..., the indices typed in
+        //  its Reflection fold, then Show plane (#992).
+        const size_t before = GetChildren().GetCount();
+        wxCommandEvent ev(wxEVT_MENU, p_toolMenu->FindItem(_("Diffraction...")));
+        GetEventHandler()->ProcessEvent(ev);
+        DiffractionDialog *dd = GetChildren().GetCount() > before ?
+            dynamic_cast<DiffractionDialog*>(GetChildren().GetLast()->GetData()) : 0;
+        if (!dd) {
+          outcome = "FAIL: no Diffraction window";
+        } else {
+          dd->view()->script({"xrd", "reflection", w[1], w[2], w[3]});
+          dd->view()->script({"xrd", "show-plane"});
+          dd->Destroy();
+        }
       } else if (w[0] == "debye" && w.size() >= 4) {
         std::vector<int> sel;
         std::string err = writeStructureXyz(w[3], sel), why;
