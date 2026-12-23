@@ -62,6 +62,18 @@ Builder and Viewer runs the script when it opens, so a test can rewrite the
 file between `start` commands and give each tab its own steps (the
 Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
 
+## Element data (#988)
+
+Clicking an element in the Periodic Table window shows its data in a text
+area under the table (name, mass, group, configuration, oxidation states,
+electronegativity, ionisation energy, electron affinity, three radii; a dash
+where no good value exists). The data file is `config/ElementData`, one `|`
+separated line per element with the source of each column in its header.
+`ECCE_BUILDER_SCRIPT` command `element Fe` prints that text, one line each as
+`BUILDER: element Fe <Label>: <value>`. `tests/builder/elementdata_check.py`
+compares the file with python3-periodictable, ase and openbabel and lists
+every difference above 1 %.
+
 ## Reading the selection (#1359)
 
 `ECCE_BUILDER_SCRIPT` command `selection` prints

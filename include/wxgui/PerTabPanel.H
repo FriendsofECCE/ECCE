@@ -164,6 +164,9 @@ public:
   void resetMarks();
 
   void setCurrentElement(int atomicNum);
+  // Text area that shows the data of the clicked element (frame owns it).
+  void setInfoText(wxTextCtrl* text);
+  void showInfo(int atomicNum);
   void selectElement(int atomicNum, bool isSelected);
   vector<string> * getSelectionSymbols();
   void selectElement(int atomicNum);
@@ -236,6 +239,7 @@ protected:
   ewxMenu * p_shortViewMenu;
   ewxMenu * p_dataMenu;
   PTDataFrame * p_dataFrame;
+  wxTextCtrl * p_infoText = 0;
 
   Preferences *p_prefs;
   
