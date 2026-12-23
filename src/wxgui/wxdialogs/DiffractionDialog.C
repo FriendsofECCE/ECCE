@@ -372,6 +372,7 @@ void DiffractionView::paintPowder(wxGraphicsContext *gc, double W, double H) con
 {
   const vector<double>& tt = p_tt;
   if (tt.size() < 2) return;
+  if (p_curveShown) { paintCurves(gc, W, H); return; }
   const bool two = !p_meas.empty() && p_meas.size() == tt.size();
   // The pattern name sits above each panel, so it never meets a peak label.
   const double L = POW_L, R = POW_R, T = 26, B = 52, gap = 26;
@@ -443,6 +444,87 @@ void DiffractionView::paintPowder(wxGraphicsContext *gc, double W, double H) con
   text(gc, xt, L + pw / 2 - extent(gc, xt).x / 2.0, bot + 28, INK);
   const wxString yt = "Relative intensity";
   text(gc, yt, 8, T + (bot - T) / 2 + extent(gc, yt).x / 2.0, INK, 1.0, false, M_PI / 2);
+}
+
+void DiffractionView::addIons(vector<string>& a) const
+{
+  const string s = p_ions ? string(p_ions->GetValue().Strip(wxString::both).ToUTF8()) : "";
+  if (!s.empty() && s != "none") a.insert(a.end(), {"--ions", s});
+}
+
+// f or LP against 2 theta, with sin(theta)/lambda along a second axis.
+void DiffractionView::paintCurves(wxGraphicsContext *gc, double W, double H) const
+{
+  const vector<double>& tt = p_tt;
+  const bool lp = p_curveShown == 2;
+  const double L = POW_L, R = POW_R, T = 30, B = 76;
+  const double pw = std::max(10.0, W - L - R), ph = std::max(10.0, H - T - B);
+  const double x0 = tt.front(), x1 = tt.back(), lam = std::max(1e-6, parse(p_pwave->GetValue()));
+  double lo = 1e300, hi = -1e300;
+  for (const auto& c : p_cy)
+    for (double v : c) if (v == v && (!lp || v > 0)) { lo = std::min(lo, v); hi = std::max(hi, v); }
+  if (lo > hi) return;
+  double y0, y1;
+  if (lp) { y0 = std::pow(10.0, std::floor(std::log10(lo))); y1 = std::pow(10.0, std::ceil(std::log10(hi))); if (y1 <= y0) y1 = y0 * 10; }
+  else { y0 = 0; double st = 1; for (double c : {1., 2., 5., 10., 20., 50., 100.}) { st = c; if (hi / c <= 8) break; } y1 = std::ceil(hi / st) * st; }
+  auto px = [&](double v) { return L + (v - x0) / (x1 - x0) * pw; };
+  auto py = [&](double v) {
+    const double f = lp ? (std::log10(std::max(v, y0)) - std::log10(y0)) / (std::log10(y1) - std::log10(y0)) : (v - y0) / (y1 - y0);
+    return T + ph - std::min(std::max(f, 0.0), 1.0) * ph;
+  };
+  gc->SetPen(wxPen(GRID, 1));
+  vector<double> ticks;
+  if (lp) for (double v = y0; v <= y1 * 1.0001; v *= 10) ticks.push_back(v);
+  else { double st = 1; for (double c : {1., 2., 5., 10., 20., 50., 100.}) { st = c; if (y1 / c <= 8) break; }
+         for (double v = 0; v <= y1 + 1e-9; v += st) ticks.push_back(v); }
+  for (double v : ticks) {
+    gc->StrokeLine(L, py(v), L + pw, py(v));
+    const wxString s = wxString::Format("%g", v);
+    text(gc, s, L - 8 - extent(gc, s).x, py(v) - extent(gc, s).y / 2.0, INK);
+  }
+  gc->SetPen(wxPen(INK, 1));
+  gc->StrokeLine(L, T, L, T + ph);
+  gc->StrokeLine(L, T + ph, L + pw, T + ph);
+  double step = 1;
+  for (double c : {1., 2., 5., 10., 20., 50.}) { step = c; if ((x1 - x0) / c <= 12) break; }
+  for (double v = std::ceil(x0 / step) * step; v <= x1 + 1e-9; v += step) {
+    gc->StrokeLine(px(v), T + ph, px(v), T + ph + 4);
+    const wxString s = wxString::Format("%g", v);
+    text(gc, s, px(v) - extent(gc, s).x / 2.0, T + ph + 6, INK);
+  }
+  // second axis: sin(theta)/lambda, ticks placed at the matching 2 theta
+  const double s0 = std::sin(x0 * M_PI / 360) / lam, s1 = std::sin(x1 * M_PI / 360) / lam;
+  double sstep = 0.01;
+  for (double c : {0.01, 0.02, 0.05, 0.1, 0.2, 0.5}) { sstep = c; if ((s1 - s0) / c <= 10) break; }
+  for (double s = std::ceil(s0 / sstep) * sstep; s <= s1 + 1e-9; s += sstep) {
+    const double t2 = 2 * std::asin(std::min(1.0, s * lam)) * 180 / M_PI;
+    gc->StrokeLine(px(t2), T + ph, px(t2), T + ph + 4);
+    const wxString lab = wxString::Format("%g", s);
+    text(gc, lab, px(t2) - extent(gc, lab).x / 2.0, T + ph + 26, INK);
+  }
+  static const wxColour pal[] = {wxColour(20, 60, 170), wxColour(215, 110, 15), wxColour(25, 135, 70),
+                                 wxColour(140, 40, 110), wxColour(90, 90, 90), wxColour(0, 150, 170)};
+  double lx = L;
+  for (size_t k = 0; k < p_cy.size(); k++) {
+    const wxColour col = pal[k % 6];
+    wxGraphicsPath path = gc->CreatePath();
+    bool open = false;
+    for (size_t i = 0; i < p_cy[k].size() && i < tt.size(); i++) {
+      const double v = p_cy[k][i];
+      if (v != v || (lp && v <= 0)) { open = false; continue; }
+      if (open) path.AddLineToPoint(px(tt[i]), py(v)); else { path.MoveToPoint(px(tt[i]), py(v)); open = true; }
+    }
+    gc->SetPen(wxPen(col, 1.8));
+    gc->StrokePath(path);
+    const wxString name = U(p_cnames[k].c_str());
+    text(gc, name, lx, T - extent(gc, name).y - 6, col, 1.0, true);
+    lx += extent(gc, name, 1.0).x + 22;
+  }
+  const wxString xt = wxString::FromUTF8("2\xCE\xB8 (\xC2\xB0), and below it sin \xCE\xB8/\xCE\xBB (\xC3\x85\xE2\x81\xBB\xC2\xB9)    \xCE\xBB = ") +
+                      wxString::Format("%.4f ", lam) + wxString::FromUTF8("\xC3\x85");
+  text(gc, xt, L + pw / 2 - extent(gc, xt).x / 2.0, T + ph + 46, INK);
+  const wxString yt = lp ? U("Lorentz-polarisation factor (log scale)") : U("f (electrons)");
+  text(gc, yt, 8, T + ph / 2 + extent(gc, yt).x / 2.0, INK, 1.0, false, M_PI / 2);
 }
 
 void DiffractionView::paintImage(wxGraphicsContext *gc, double W, double H) const
@@ -806,6 +888,12 @@ wxString DiffractionView::cursorText(double tt, double tol) const
   }
   const size_t i = (size_t)std::lround(std::min(std::max((tt - p_tt.front()) / (p_tt.back() - p_tt.front()), 0.0), 1.0) *
                                        (p_tt.size() - 1));
+  if (p_curveShown) {
+    t += wxString::Format(U("   sin θ/λ = %.4f Å⁻¹"), lam > 0 ? s / lam : 0.0);
+    for (size_t k = 0; k < p_cy.size(); k++)
+      if (i < p_cy[k].size()) t += wxString::Format("   %s = %.4g", U(p_cnames[k].c_str()), p_cy[k][i]);
+    return t;
+  }
   if (i < p_y.size() && p_y[i] == p_y[i]) t += wxString::Format("   I = %.1f", p_y[i]);
   const wxString r = reflectionText(tt, tol);
   return r.empty() ? t : t + "   |   " + r;
@@ -1002,6 +1090,8 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   if (!p_periodic) p_pwave->ChangeValue("1.5418");
   p_distance = field(geometry, "Film distance (mm)", "30", 1, "Sample to flat film");
   p_film = field(geometry, "Film size (mm)", "40", 1, "Edge of the square film");
+  p_curve = choice(geometry, "Show", {"Pattern", "f (atomic scattering factor)", "LP (Lorentz-polarisation)"}, 2,
+                   "The powder pattern, or the curves behind it: f of atoms and ions, and the Lorentz-polarisation factor, against 2theta");
   p_ptmin = field(geometry, U("2θ from (°)"), "5", 18, "Start of the scattering-angle range");
   p_ptmax = field(geometry, U("2θ to (°)"), "90", 18, "End of the scattering-angle range");
   p_step = field(geometry, U("2θ step (°)"), "0.01", 18, "Spacing of the calculated intensity samples");
@@ -1027,6 +1117,10 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   p_selectedOnly->Enable(!selection.empty());
   p_doublet = check(sample, "Kα1/Kα2 doublet", 18, "Combine K-alpha1 and K-alpha2 in a 2:1 ratio; available for Cu, Mo and Co", true);
   p_pb = field(sample, U("Thermal smearing B (Å²)"), "0", 18, "Isotropic displacement (Debye-Waller) parameter");
+  p_species = field(sample, U("f of (e.g. Na+,Cl-; empty = the structure)"), "", 2,
+                    "Atoms or ions for the f curves: Na+, Cl-, O2-, Mg2+, Fe ...");
+  p_ions = field(sample, "Ions: none, auto, or K=1,Cl=-1", "none", 14,
+                 "Scattering factors of ions instead of neutral atoms: auto reads the charges written in the structure file, or type them");
   p_pfwhm = field(sample, U("Peak width, FWHM (° 2θ)"), "0.1", 2, "Pseudo-Voigt with equal Gaussian and Lorentzian parts");
   p_lb = field(sample, U("Thermal smearing B (Å²)"), "0", 4, "Isotropic displacement (Debye-Waller) parameter");
   p_fnoise = check(sample, "Noise", 8, "Include simulated counting noise in the detector frame", true);
@@ -1118,7 +1212,7 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
     c->Bind(wxEVT_TEXT, changed);
     c->Bind(wxEVT_TEXT_ENTER, changed);
   }
-  for (wxChoice *c : {p_transform, p_axis, p_zone})
+  for (wxChoice *c : {p_transform, p_axis, p_zone, p_curve})
     c->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { requestCalculation(); });
   for (wxCheckBox *c : {p_selectedOnly, p_doublet, p_fnoise})
     c->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { requestCalculation(); });
@@ -1396,6 +1490,52 @@ bool DiffractionView::calculatePowder(string& why)
   static const char *srcs[] = {"cu", "mo", "co"};
   const int src = p_source->GetSelection();
   const bool doublet = src >= 0 && src < 3 && p_doublet->GetValue();
+  if (const int mode = curveMode()) {
+    // f or LP against 2 theta: numbers from ecce-xrd factors, no pattern
+    vector<string> c = {"factors", p_structure, "--wavelength", num(number(p_pwave)),
+                        "--step", num(number(p_step)),
+                        "--tt-min", num(number(p_ptmin)), "--tt-max", num(number(p_ptmax)),
+                        "--out", p_csv};
+    const string sp = string(p_species->GetValue().Strip(wxString::both).ToUTF8());
+    if (!sp.empty()) c.insert(c.end(), {"--species", sp});
+    addIons(c);
+    return launch(c, [this, mode](string& why) {
+      std::ifstream f(p_csv);
+      string line;
+      std::getline(f, line);
+      vector<string> head;
+      for (size_t b = 0, e; b <= line.size(); b = e + 1) {
+        e = line.find(',', b);
+        if (e == string::npos) e = line.size();
+        head.push_back(line.substr(b, e - b));
+      }
+      vector<int> use;
+      p_cnames.clear();
+      for (size_t k = 2; k < head.size(); k++) {
+        if (mode == 1 && head[k].rfind("f_", 0) == 0) { use.push_back((int)k); p_cnames.push_back("f of " + head[k].substr(2)); }
+        if (mode == 2 && head[k] == "LP_single") { use.push_back((int)k); p_cnames.push_back("LP, single crystal"); }
+        if (mode == 2 && head[k] == "LP_powder") { use.push_back((int)k); p_cnames.push_back("LP, powder (as in the pattern)"); }
+      }
+      p_tt.clear(); p_cs.clear(); p_y.clear(); p_meas.clear(); p_lines.clear();
+      p_cy.assign(use.size(), vector<double>());
+      while (std::getline(f, line)) {
+        vector<double> v;
+        for (size_t b = 0, e; b <= line.size(); b = e + 1) {
+          e = line.find(',', b);
+          if (e == string::npos) e = line.size();
+          v.push_back(std::atof(line.substr(b, e - b).c_str()));
+        }
+        if (v.size() < head.size()) continue;
+        p_tt.push_back(v[0]); p_cs.push_back(v[1]);
+        for (size_t k = 0; k < use.size(); k++) p_cy[k].push_back(v[use[k]]);
+      }
+      if (p_tt.size() < 2 || use.empty()) { why = "ecce-xrd factors wrote no curve"; return false; }
+      p_list->DeleteAllItems();
+      p_curveShown = mode;
+      p_plot->Refresh();
+      return true;
+    }, why);
+  }
   vector<string> a = {p_debye ? "debye" : "powder", p_structure,
                       "--wavelength", num(number(p_pwave)),
                       "--step", num(number(p_step)),
@@ -1404,11 +1544,13 @@ bool DiffractionView::calculatePowder(string& why)
                       "--out", p_png, "--out", p_csv};
   if (!p_debye) {
     a.insert(a.end(), {"--fwhm", num(number(p_pfwhm)), "--table", p_tab});
+    addIons(a);
   }
   if (!p_measured.empty()) { a.push_back("--measured"); a.push_back(p_measured); }
   if (doublet) { a.push_back("--source"); a.push_back(srcs[src]); }
   return launch(a, [this](string& why) {
   p_tt.clear(); p_y.clear(); p_meas.clear(); p_lines.clear();
+  p_curveShown = 0; p_cy.clear(); p_cnames.clear(); p_cs.clear();
   string line;
   std::ifstream f(p_csv);
   std::getline(f, line);
@@ -1511,6 +1653,7 @@ bool DiffractionView::calculateFrame(string& why)
                       "--pixels", std::to_string(p_layerSize), "--no-beamstop",
                       "--out", p_png, "--out", p_csv, "--geometry", p_runDir + "/geometry.txt"};
   if (!p_fnoise->IsChecked()) a.push_back("--no-noise");
+  addIons(a);
   return launch(a, [this](string& why) {
   if (!p_calc.LoadFile(wxString::FromUTF8(p_png.c_str()), wxBITMAP_TYPE_PNG)) {
     why = "cannot read the frame image";
@@ -1571,6 +1714,7 @@ bool DiffractionView::calculateLayer(string& why)
                       "--size", std::to_string(p_layerSize),
                       "--out", p_csv, "--geometry", p_runDir + "/geometry.txt"};
   if (p_absent->IsChecked()) a.push_back("--show-absent");
+  addIons(a);
   return launch(a, [this](string& why) {
   std::ifstream g(p_runDir + "/geometry.txt");
   string key;
@@ -1856,6 +2000,7 @@ void DiffractionView::updateSteps()
   const int src = p_source->GetSelection();
   if (p_powder && src >= 0 && src < 3 && p_doublet->GetValue()) a.insert(a.end(), {"--source", srcs[src]});
   if (!p_frame) a.insert(a.end(), {"--B", num(number(p_powder ? p_pb : p_lb))});
+  addIons(a);
   p_stepsRun = new wxProcess(this);
   p_stepsRun->Redirect();
   p_stepsPid = startTool(a, p_stepsRun);
@@ -2023,7 +2168,7 @@ void DiffractionView::restoreDefaults()
     p_axis->SetSelection(0); p_transform->SetSelection(0); p_scale->SetSelection(0);
     p_opacity->SetValue(100); p_selectedOnly->SetValue(!p_selectionText.empty());
   }
-  if (p_powder) { p_doublet->SetValue(true); p_plabel->SetValue(8); }
+  if (p_powder) { p_doublet->SetValue(true); p_plabel->SetValue(8); p_curve->SetSelection(0); }
   if (p_single) { p_zone->SetSelection(0); p_absent->SetValue(false); p_lhkl->SetValue(false); p_laxes->SetValue(true); }
   if (p_frame) { p_fphi->SetValue(0); p_fnoise->SetValue(true); p_flabel->SetValue(false); p_frings->SetValue(false); }
   p_exposure->SetValue(0); p_scheme->SetSelection(0);
@@ -2183,7 +2328,7 @@ wxString DiffractionView::script(const vector<string>& args)
       {"wavelength", p_pwave}, {"min", p_ptmin}, {"max", p_ptmax}, {"step", p_step}, {"width", p_pfwhm},
       {"B", p_powder ? p_pb : p_single ? p_lb : p_b}, {"distance", p_frame ? p_fdist : p_distance},
       {"film", p_film}, {"length", p_length}, {"misalignment", p_mis}, {"repeat", p_repeat},
-      {"gamma", p_gamma}, {"layer", p_layerNo}, {"resolution", p_lres}, {"osc", p_fosc}};
+      {"gamma", p_gamma}, {"species", p_species}, {"ions", p_ions}, {"layer", p_layerNo}, {"resolution", p_lres}, {"osc", p_fosc}};
     for (const auto& f : fields) if (key == f.first) field = f.second;
     if (field) {
       for (size_t i = 3; i < args.size(); ++i) field->SetValue(wxString::FromUTF8(args[i].c_str()));
@@ -2201,7 +2346,7 @@ wxString DiffractionView::script(const vector<string>& args)
     }
     wxChoice *choice = key == "source" ? p_source :
                        key == "scaling" ? p_scale : key == "scheme" ? p_scheme :
-                       key == "transform" ? p_transform : key == "axis" ? p_axis : key == "zone" ? p_zone : nullptr;
+                       key == "curve" ? p_curve : key == "transform" ? p_transform : key == "axis" ? p_axis : key == "zone" ? p_zone : nullptr;
     if (choice) {
       const int value = std::atoi(args[3].c_str());
       if (value < 0 || value >= (int)choice->GetCount()) return "invalid choice";

@@ -1517,8 +1517,10 @@ def factor_curves(species, tt, wavelength):
 def run_factors(a):
     wl = DOUBLETS[a.source][0] if a.source else a.wavelength
     names = [n for n in re.split(r"[,\s]+", a.species) if n]
+    if not names and a.structure:
+        names = list(dict.fromkeys(read_periodic(a.structure, a.ions)[1]))
     if not names:
-        raise ValueError("--species: give elements or ions such as Na+,Cl-")
+        names = ["Na+", "Cl-"]
     species, notes = [], []
     for n in names:
         key, fell = species_key(n)
@@ -2279,7 +2281,9 @@ def build_parser():
     r.set_defaults(func=run_reflection)
 
     fa = sub.add_parser("factors", help="atomic or ionic form factor f and the Lorentz-polarisation factors against 2theta")
-    fa.add_argument("--species", default="Na+,Cl-", help="elements or ions, e.g. Na+,Cl-,O2-,Fe")
+    fa.add_argument("structure", nargs="?", help="take the species from this structure (with --ions) when --species is empty")
+    fa.add_argument("--ions", default="none", help="none, auto or typed charges such as K=1,Cl=-1, for the species of the structure")
+    fa.add_argument("--species", default="", help="elements or ions, e.g. Na+,Cl-,O2-,Fe (default: those of the structure, else Na+,Cl-)")
     fa.add_argument("--wavelength", type=float, default=CU_KA1, help="Angstrom (Cu Ka1)")
     fa.add_argument("--source", choices=sorted(DOUBLETS), help="use the Ka1 wavelength of cu, mo or co")
     fa.add_argument("--tt-min", type=float, default=5.0, help="degrees 2theta")

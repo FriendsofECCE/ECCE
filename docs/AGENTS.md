@@ -2125,10 +2125,16 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
 - `xrd set KEY VALUE` changes a real control (additional values simulate a
   typing burst through the same text events). Text keys: wavelength, min, max,
   step, width, B, distance, film, length, misalignment, repeat, gamma, layer,
-  resolution, osc. Choice keys use zero-based indices: view (fibre, powder,
+  resolution, osc, species, ions. Choice keys use zero-based indices: view (fibre, powder,
   single crystal, frame, Debye), source (Cu, Mo, Co, Other), scaling (log, sqrt,
   linear), scheme (Film, Dark), transform (Auto, Helical, Finite model), axis,
-  zone. `phi` sets the released start-angle slider.
+  zone, curve (powder: Pattern, f, LP). `phi` sets the released start-angle slider.
+- Powder view, **Show** = f or LP (#992): the plot shows the numbers of
+  `ecce-xrd factors` (f of the atoms or ions in **f of**, empty = those of the
+  structure with the **Ions** setting; or both Lorentz-polarisation factors)
+  against 2θ, with sin θ/λ on a second axis. `xrd export` then writes that CSV.
+  **Ions** (`xrd set ions auto|K=1,Cl=-1`) also goes to the powder pattern, the
+  layer, the frame and the reflection text.
 - `xrd breakout 1|0` opens/closes Pattern; opening calculates only if the
   pattern is missing or out of date. Choosing a view (`xrd set view N`)
   always calculates at once, also for a slow structure.
