@@ -138,7 +138,7 @@ class Fragment
       void deleteNubs(TAtm *atom);
       void deleteAtom(TAtm *atom);
       void deleteAtom(int index1, bool renumber = true );
-      void resize(int size);
+      virtual void resize(int size);
       void changeTag(int index, const string& tag);
       void changeCoords(int index, const double* newCoords);
       TBond *addBond(int index1, int index2, double bondOrder);
