@@ -41,8 +41,8 @@ from ecceqm_builder_test import installLocal   # noqa: E402
 CALC = os.path.join(REPO, "tests", "modiagram", "fixtures", "orca-crco6")
 META = os.path.join(REPO, "tests", "apps", "fixtures", "calc-orca-water-ccpvdz")
 H5 = os.path.join(REPO, "tests", "fragorb_h5", "fixtures", "crco6", "results.h5")
-CH2 = os.path.join(REPO, "data", "client", "examples", "genchem", "lewis-structures-and-resonance",
-                   "ecceqm-CH2_triplet", "stored", "CH2_triplet")
+CH2 = os.path.join(REPO, "tests", "apps", "fixtures", "ecceqm-ch2-triplet",
+                   "CH2_triplet")
 
 SCENE = """opdosopen
 opdosstate

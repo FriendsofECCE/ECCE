@@ -8728,7 +8728,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "53";
+const char *const kExampleSetVersion = "54";
 
 string treeName(string s)
 {
@@ -9857,6 +9857,11 @@ static const struct { const char *name, *text; } kNotes[] = {
      "localised. This calculation shows that CO2 has polar C=O bonds but no "
      "dipole moment, because the two bond dipoles point in opposite "
      "directions and cancel."},
+    {"HCN",
+     "ECCE-QM, B3LYP/aug-cc-pVDZ, optimisation. This calculation shows a "
+     "linear molecule whose polar C-N triple bond and weakly polar C-H bond "
+     "add to a dipole moment of 3.0 D, with the negative end at nitrogen. "
+     "Its Bond Orders are 0.8 for C-H and 3.0 for C-N."},
     {"HBr",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals "
      "localised. This calculation shows the polar H-Br bond, with electron "
@@ -9988,34 +9993,24 @@ static const struct { const char *name, *text; } kNotes[] = {
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the octahedral shape of SF6, with "
      "six equivalent S-F bonds."},
-    {"BH3",
-     "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows an electron-deficient molecule, in "
-     "which boron has only six electrons in three bonds and an empty p "
-     "orbital."},
-    {"CH2_triplet",
-     "ECCE-QM, UB3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows that CH2 in the triplet state has "
-     "two unpaired electrons, which a Lewis structure with only electron "
-     "pairs cannot show."},
-    {"CN_anion",
-     "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows the cyanide ion, with a carbon-"
-     "nitrogen triple bond and a lone pair on each atom, as its Lewis "
-     "structure suggests."},
     {"N2O",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the linear molecule N2O, which is "
-     "described by resonance between two Lewis structures."},
+     "described by resonance between two Lewis structures. Its Bond Orders "
+     "put the N-N bond at 2.3, between a double and a triple bond, and "
+     "the N-O bond at 1.6, between a single and a double bond."},
     {"NO3_anion",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows that the three N-O bonds of the "
      "nitrate ion are equivalent, as the average of three resonance "
-     "structures."},
+     "structures. Its Bond Orders give each N-O bond the same order, 1.4, "
+     "between a single bond (1) and a double bond (2)."},
     {"O3",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows that the two O-O bonds of ozone are "
-     "equivalent, as the average of two resonance structures."},
+     "equivalent, as the average of two resonance structures. Its Bond "
+     "Orders give each O-O bond the same order, 1.4, between a single "
+     "bond (1) and a double bond (2)."},
     {"po_sc",
      "Quantum ESPRESSO, PBE, plane waves, the conventional cubic "
      "cell. This calculation shows the simple cubic packing of "

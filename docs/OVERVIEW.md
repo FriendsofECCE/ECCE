@@ -289,7 +289,7 @@ sorted by topic, each calculation with a note:
   the water step starting from the Hessian of the gas step.
 * **General Chemistry**: atoms; ionisation energies and electron
   affinities; Koopmans' theorem; molecular orbitals of diatomics; polar
-  bonds and dipole moments; VSEPR; Lewis structures and resonance; gases,
+  bonds and dipole moments; VSEPR; resonance structures; gases,
   liquids and solids by molecular dynamics.
 * **Organic Chemistry**: bonding in hydrocarbons; conformations (relaxed
   torsion scans); reactions (SN2, Diels–Alder: transition states and IRC).
