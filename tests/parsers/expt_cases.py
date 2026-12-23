@@ -93,6 +93,9 @@ CASES = [
     dict(name="expt-ecceqm-hcn-irc", script="ECCE-QM.expt",
          output="ecceqm/hcn_irc.qmout",
          expect=dict(natoms=3, Charge="0", RunType="IRC", Category="SCF")),
+    dict(name="expt-ecceqm-hcn-ts-ends", script="ECCE-QM.expt",
+         output="ecceqm/hcn_ts_ends.qmout",
+         expect=dict(natoms=3, RunType="Transition State (Two Ends)", Category="SCF")),
     dict(name="expt-ecceqm-h2o-cpcm", script="ECCE-QM.expt",
          output="ecceqm/h2o_cpcm.qmout",
          expect=dict(natoms=3, RunType="Energy",
@@ -146,6 +149,19 @@ CASES = [
     dict(name="expt-qe-si-md", script="QuantumESPRESSO.expt", no_gbs=True,
          output="qe/si_md.pwout",
          expect=dict(natoms=2, RunType="Dynamics")),
+    dict(name="expt-eccepw-si-bands", script="ECCE-PW.expt", no_gbs=True,
+         output="../../pw/ecce_golden/si-bands.epwout",
+         expect=dict(natoms=2, symbols=["Si", "Si"], RunType="Energy", Theory="PW", Category="PW", Charge="0",
+                     **{"ES.Runtype.ECCEPW.BandSteps": "10"})),
+    # The crystal of the last accepted step.
+    dict(name="expt-eccepw-si-relax", script="ECCE-PW.expt", no_gbs=True,
+         output="../../pw/ecce_golden/si-relax.epwout",
+         expect=dict(natoms=2, RunType="Geometry", **{"ES.Runtype.PW.OptimizeCell": "0"})),
+    # Three electrons: a doublet, as ECCE sets it.
+    dict(name="expt-eccepw-al-cell", script="ECCE-PW.expt", no_gbs=True,
+         output="../../pw/ecce_golden/al-cell.epwout",
+         expect=dict(natoms=1, symbols=["Al"], RunType="Geometry",
+                     **{"ES.Runtype.PW.OptimizeCell": "1", "ES.ChemSys.Multiplicity": "2"})),
 ]
 
 # ---------------------------------------------------------------------------

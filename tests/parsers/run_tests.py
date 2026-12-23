@@ -212,7 +212,7 @@ def run_case(case, res, verbose=False):
     where = case['name']
 
     desc = read_desc(desc_path)
-    result = replay(desc, fixture)
+    result = replay(desc, fixture, errors='surrogateescape')
 
     if result.runaway is not None:
         res.check(False, where,

@@ -77,6 +77,8 @@ bool ShowFragCmd::execute()
          sg->touchChemDisplay();
          sg->adjustMeasures();
 
+         // Not a trajectory frame any more.
+         sg->setFrameBox(0);
          sg->touchLattice();
 
 

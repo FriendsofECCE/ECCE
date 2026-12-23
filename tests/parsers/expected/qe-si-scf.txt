@@ -86,7 +86,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: 0.0000000000 0.0000000000 0.0000000000 0.0000000000 0.0000000000 0.0000000000
       units: Hartree/Bohr
 
-[CPUSEC][ETIME]  Script=qe.time  Freq=last  Skip=0  Lines=1
+[CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
   Begin=^\s*PWSCF\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=271 fed=1 rc=0 first-fed='     PWSCF        :      7.24s CPU      1.41s WALL'
@@ -96,6 +96,30 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
     key: ETIME
       size: 1
       values: 1.41
+
+[KPOINTS]  Script=qe.bands  Freq=first  Skip=0  Lines=-
+  Begin=^\s+crystal axes: \(cart
+  End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=53 fed=51 rc=0 first-fed='     crystal axes: (cart. coord. in units of alat)'
+    key: KPOINTS
+      size: 8 4
+      rowlabels: 1 2 3 4 5 6 7 8
+      columnlabels: K1 K2 K3 Weight
+      values: 0.00000000 0.00000000 0.00000000 0.01562500 0.00000000 0.00000000 0.25000000 0.12500000 0.00000000 0.00000000 -0.50000000 0.06250000 0.00000000 0.25000000 0.25000000 0.09375000 0.00000000 0.25000000 -0.50000000 0.37500000 0.00000000 0.25000000 -0.25000000 0.18750000 0.00000000 -0.50000000 -0.50000000 0.04687500 0.25000000 -0.50000000 -0.25000000 0.09375000
+      units: NA
+
+[KEIGEN][EFERMI]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^\s+End of self-consistent calculation
+  End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=166 fed=35 rc=0 first-fed='     End of self-consistent calculation'
+    key: KEIGEN
+      size: 8 4
+      rowlabels: 1 2 3 4 5 6 7 8
+      columnlabels: 1 2 3 4
+      values: -5.71450 6.26560 6.26560 6.26570 -4.91450 2.32360 5.49740 5.49740 -3.38000 -0.72660 5.05590 5.05590 -4.63210 2.74070 4.35950 4.35950 -2.99430 -0.13320 2.71080 4.04280 -3.66930 0.77150 2.49050 4.92510 -1.56710 -1.56710 3.39240 3.39240 -1.40220 -1.40220 2.38900 2.38900
+      units: eV
 
 [STRESS][PRESSURE]  Script=qe.stress  Freq=all  Skip=0  Lines=4
   Begin=total\s+stress

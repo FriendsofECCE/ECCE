@@ -19,6 +19,7 @@
 #include <iomanip>
   using std::ios;
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <iterator>
 #ifdef _WIN32
@@ -65,7 +66,9 @@
 #include "dsm/VDoc.H"
 #include "dsm/MachineConfig.H"
 #include "dsm/NWChemMDModel.H"
+#include "dsm/ChemistryTask.H"
 #include "dsm/TaskJob.H"
+#include "dsm/GromacsCalc.H"
 #include "dsm/ICalculation.H"
 #include "dsm/Session.H"
 #include "dsm/JCode.H"
@@ -80,6 +83,7 @@
 #include "comm/RCommand.H"
 #include "comm/Launch.H"
 #include "util/MiniJson.H"
+#include "util/MdAnalysisRun.H"
 
 #define MAXLINE 256
 
@@ -346,33 +350,6 @@ static string stagedTopologyName(const CalcInfo *c)
   return c->isGromacs ? string("topol.top") : c->mdSystemName + ".top";
 }
 
-// A GROMACS provider holds up to two files of one type: what the user
-// attached (an input) and what its run ended with (an output named
-// resultName).  The next task starts from the result when there is one;
-// a task's own previous result is never its start.  The trailing-digit
-// pick of getDataFile would choose between them by file name.
-static vector<EcceURL> gromacsStartFile(TaskJob *t, JCode::CodeFileType type,
-                                        bool ownTask, const string& resultName)
-{
-  vector<EcceURL> all = t->getDataFiles(type);
-  vector<EcceURL> inputs, results, named;
-  for (size_t i = 0; i < all.size(); i++) {
-    if (all[i].toString().find("/Outputs/") == string::npos)
-      inputs.push_back(all[i]);
-    else {
-      results.push_back(all[i]);
-      if (!resultName.empty() && all[i].getFilePathTail() == resultName)
-        named.push_back(all[i]);
-    }
-  }
-  vector<EcceURL> pool = ownTask ? inputs
-                       : !named.empty() ? named
-                       : !inputs.empty() ? inputs : results;
-  vector<EcceURL> pick;
-  if (!pool.empty()) pick.push_back(t->getLatestDataFile(pool));
-  return pick;
-}
-
 // Copies a stored file to the run directory.  GROMACS files go across
 // whole, since the line copy always ends the file with a newline.  Lines have
 // no length limit: a fixed-buffer getline stops at the first long line and
@@ -432,9 +409,9 @@ Launch::Launch(TaskJob* task,
   // study: its start structure and topology are the ones attached to it.
   if (session == 0 &&
       task->getContentType() == ResourceDescriptor::CT_MDRUN) {
-    p_restartFile = gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "");
+    p_restartFile = GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "");
     if (!p_restartFile.empty()) p_restartProvider = task;
-    p_topologyFile = gromacsStartFile(task, JCode::TOPOLOGY_OUTPUT, true, "");
+    p_topologyFile = GromacsCalc::startFile(task, JCode::TOPOLOGY_OUTPUT, true, "");
     if (!p_topologyFile.empty()) p_topologyProvider = task;
   }
 
@@ -459,7 +436,7 @@ Launch::Launch(TaskJob* task,
     p_restartFile.clear();
     p_topologyFile.clear();
     if (gromacsInputs &&
-        !gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "").empty()) {
+        !GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "").empty()) {
       p_restartProvider = task;
       finishedSearch = true;
     }
@@ -488,7 +465,7 @@ Launch::Launch(TaskJob* task,
     searchTask = dynamic_cast<TaskJob*>(EDSIFactory::getResource(task->getURL()));
     finishedSearch = false;
     if (gromacsInputs &&
-        !gromacsStartFile(task, JCode::TOPOLOGY_OUTPUT, true, "").empty()) {
+        !GromacsCalc::startFile(task, JCode::TOPOLOGY_OUTPUT, true, "").empty()) {
       p_topologyProvider = task;
       finishedSearch = true;
     }
@@ -538,7 +515,7 @@ Launch::Launch(TaskJob* task,
         string result;
         if (md != 0) result = k == 0 ? md->getRestartName() : md->getTopologyName();
         (k == 0 ? p_restartFile : p_topologyFile) =
-          gromacsStartFile(prov, ft, prov == task, result);
+          GromacsCalc::startFile(prov, ft, prov == task, result);
       }
     }
 
@@ -811,7 +788,7 @@ string Launch::waitsFor(TaskJob *task)
     return "";
   // a structure attached to the task itself does not depend on the provider
   if (task->getApplicationType() == ResourceDescriptor::AT_GROMACS &&
-      !gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "").empty())
+      !GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "").empty())
     return "";
   TaskJob *prov =
     dynamic_cast<TaskJob*>(task->getInputProvider(task->getSession()));
@@ -1997,6 +1974,8 @@ bool Launch::generateJobMonitoringFiles(void)
 
     //  A code that keeps its auxiliary output (ORCA's .gbw) has the
     //  monitor send it with the run's other files at the end.
+    //  One filesToTransfer line in all: the monitor keeps the last.
+    string transfer;
     {
       string retain;
       const JCode* jc = p_taskjob->application();
@@ -2004,10 +1983,10 @@ bool Launch::generateJobMonitoringFiles(void)
       substituteRealFileName(aux);
       string only;
       if (jc != 0 && jc->get_string("RetainOutputFile", only) && !only.empty())
-        monitorConfigFile << "filesToTransfer " << only << endl;
+        transfer = only;
       else if (jc != 0 && !aux.empty() &&
           jc->get_string("RetainAuxiliaryOutput", retain) && retain == "yes")
-        monitorConfigFile << "filesToTransfer " << aux << endl;
+        transfer = aux;
     }
 
     //  GROMACS mdrun leaves its binary results in the run directory; the
@@ -2016,9 +1995,14 @@ bool Launch::generateJobMonitoringFiles(void)
     //  ecce_pp.top is the topology grompp resolved: what mdanalysis and
     //  ecce-gmxanalysis read on the client.  The .mdp decides as well as the
     //  model, since a task's .mdp may be the user's own (Inputs tab).
-    if (p_cache->isGromacs && !p_isPrepareTask) {
+    //  Other codes name the one trajectory the same panels read (#1484).
+    const JCode* mdCode = p_taskjob->application();
+    MdAnalysisRun::Offer offer;
+    const bool offered = mdCode != 0 && MdAnalysisRun::offer(mdCode->name(), offer);
+    if (offered || (p_cache->isGromacs && !p_isPrepareTask)) {
       string gmx;
-      if (!p_cache->mdLeaveTraj) {
+      if (offered) gmx = offer.trajectory;
+      else if (!p_cache->mdLeaveTraj) {
         int xtc = 0, vel = 0;
         mdpOutputSteps(p_taskjob, xtc, vel);
         gmx = "ener.edr topol.tpr ecce_pp.top";
@@ -2028,11 +2012,11 @@ bool Launch::generateJobMonitoringFiles(void)
         if (p_cache->mdPull) gmx += " pullx.xvg pullf.xvg";
       }
       if (!gmx.empty()) {
-        monitorConfigFile << "filesToTransfer " << gmx << endl;
+        transfer += (transfer.empty() ? "" : " ") + gmx;
 
         //  How large a single fetched file may be before the monitor leaves
         //  it on the machine (in MB); ECCE_GROMACS_FETCH_LIMIT overrides it.
-        //  Only these GROMACS trajectory files are capped: an orbital guess
+        //  Only these trajectory files are capped: an orbital guess
         //  (.chk/.gbw/.movecs) must come back however large it is.
         long fetchLimit = 500;
         if ((value = getenv("ECCE_GROMACS_FETCH_LIMIT")) != NULL) {
@@ -2042,8 +2026,12 @@ bool Launch::generateJobMonitoringFiles(void)
             fetchLimit = parsed;
         }
         monitorConfigFile << "fileSizeLimit " << fetchLimit << endl;
+        if (offered)
+          monitorConfigFile << "sizeLimitedFiles " << offer.trajectory << endl;
       }
     }
+    if (!transfer.empty())
+      monitorConfigFile << "filesToTransfer " << transfer << endl;
 
     monitorConfigFile << "parseTypes ALL" << endl;
 
@@ -3474,6 +3462,35 @@ void Launch::updateState(void)
 // Private Member Functions
 // ------------------------
 
+// A code whose input makes the structure itself (a melt of beads, #1202) has
+// its preprocessor write it to this file.  The calculation then holds what is
+// run, so the Viewer can show it and the trajectory fits it.
+void Launch::adoptMadeStructure(const string& path)
+{
+  ifstream is(path.c_str());
+  if (!is) return;
+  Fragment made;
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_taskjob);
+  bool stored = false;
+  if (task && made.restoreMVM(is, 1.0, false)) {
+    std::unique_ptr<Fragment> old(task->fragment());
+    if (old) {
+      made.name(old->name());
+      made.charge(old->charge());
+    }
+    // Storing a structure resets the state to "created".
+    const ResourceDescriptor::RUNSTATE state = p_taskjob->getState();
+    stored = task->fragment(&made);
+    if (p_taskjob->getState() != state) p_taskjob->setState(state);
+  }
+  if (!stored) {
+    const string w = "The structure this input makes could not be stored, so "
+                     "the Viewer cannot show it. The job itself is not affected.";
+    p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+  }
+}
+
+
 /////////////////////////////////////////////////////////////////////////////
 // Description
 //   Some options that can be set in the interface need to be added
@@ -3522,11 +3539,16 @@ bool Launch::postProcessInput(void)
     os.close();
 
     const JCode* jcode = p_taskjob->application();
-    string cmd = jcode->launchPPScript();
+    // By full path: a code pack's script is in no folder on PATH.
+    string cmd = RCommand::quotePath(Ecce::codeFile(Ecce::CodeParsers,
+                                                    jcode->launchPPScript()));
     cmd += " -p postParams";
 
     // cd to the local calculation directory where the input file is
     changeWD(p_cache->directory);
+
+    const string made = p_cache->directory + "/ecce-structure.mvm";
+    (void)std::remove(made.c_str());
 
     string output;
     string err = "Unable to execute launch post-processing command: " + cmd;
@@ -3552,6 +3574,7 @@ bool Launch::postProcessInput(void)
        }
        if (!pseudoDir.empty() && !p_cache->reparse)
          checkPseudoFiles(pseudoDir);
+       if (!p_cache->reparse) adoptMadeStructure(made);
        // Write it back out to dav.
        // I had to use the full path or I got corrupted data.  I don't know why.
        ifstream ifs((p_cache->directory + "/" + p_inputFile).c_str());

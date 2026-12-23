@@ -27,6 +27,7 @@
 #include "tdat/TRunType.H"
 #include "tdat/TGBSAngFunc.H"
 #include "tdat/GeomConstraintRules.H"
+#include "tdat/GeomConstraintUse.H"
 
 #include "dsm/TGaussianBasisSet.H"
 
@@ -82,6 +83,9 @@ class JCode
   // the specified key
   bool exists(const string& key) const;
   bool get_bool(const string& key, bool& value) const;
+
+  /// What the code does with the Builder's constraints.
+  GeomConstraintUse constraintUse() const;
   bool get_int(const string& key, int& value) const;
   bool get_float(const string& key, float& value) const;
   bool get_string(const string& key, string& value) const;
@@ -123,6 +127,10 @@ class JCode
   bool supportsMODiagram(void) const;
   /// Element SupportsDummyAtoms; true unless the code says false.
   bool supportsDummyAtoms(void) const;
+
+  /// Element SupportsBeads: the code takes a structure made of beads (#1202);
+  /// false unless the code says true.
+  bool supportsBeads(void) const;
   /// Element Periodic; false unless the code says true (crystal codes).
   bool isPeriodic(void) const;
   bool usesChargeAndSpin(void) const;

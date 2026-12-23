@@ -1162,22 +1162,16 @@ void WxMachineRegister::showCode()
         if (p_codeShown[r] == p_codeSel)
             p_codeList->SetSelection((int)r);
     codeLinesToControls();
-    if (CodeLine* pd = codeLine("pseudodir"))
-    {
-        bool qe = name == "QuantumESPRESSO";
-        pd->name->Show(qe);
-        pd->ctrl->Show(qe);
-        pd->tag->Show(qe);
-        pd->undoBox->Show(qe);
-    }
-    for (const char* id : { "gpuprog", "gpumodules" })
-        if (CodeLine* g = codeLine(id))
+    CodePrograms::Description d;
+    CodePrograms::described(name, d);
+    for (const char* id : { "pseudodir", "gpuprog", "gpumodules" })
+        if (CodeLine* l = codeLine(id))
         {
-            bool gmx = name == "GROMACS";
-            g->name->Show(gmx);
-            g->ctrl->Show(gmx);
-            g->tag->Show(gmx);
-            g->undoBox->Show(gmx);
+            bool has = std::find(d.rows.begin(), d.rows.end(), id) != d.rows.end();
+            l->name->Show(has);
+            l->ctrl->Show(has);
+            l->tag->Show(has);
+            l->undoBox->Show(has);
         }
 
     //  Open More when it holds something for this code.
@@ -4478,64 +4472,26 @@ void WxMachineRegister::refreshHints()
 
 //  What gensub runs for a code that has no <Code>Command, as written in its
 //  sub for the code; empty for a code it has no command for.  Keep in step
-//  with scripts/gensub.
+//  with scripts/gensub, here and in the <ProgramCommand> of the .edml files.
 static string builtinCommand(const string& code)
 {
+    CodePrograms::Description d;
+    if (CodePrograms::described(code, d))
+        return d.command;
     const string one = "# more than one process:\n";
-    if (code == "Gaussian-16" || code == "Gaussian-09" ||
-        code == "Gaussian-03" || code == "Gaussian-98")
+    if (code == "Gaussian-09" || code == "Gaussian-03" || code == "Gaussian-98")
         return "$G" + code.substr(code.size() - 2) +
                " < $inFile > $outFile 2>&1";
-    if (code == "NWChem")
-        return "$nwchem $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $nwchem $runDir/$inFile > "
-               "$runDir/$outFile 2>&1 < /dev/null";
-    if (code == "QuantumESPRESSO")
-        return "$pw -in $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $pw -in $inFile > $outFile 2>&1 "
-               "< /dev/null";
-    if (code == "CP2K")
-        return "$cp2k -i $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $cp2k -i $inFile > $outFile 2>&1 "
-               "< /dev/null\n# a cp2k.ssmp or cp2k.sopt runs one process "
-               "with OMP_NUM_THREADS=$totalprocs, without mpirun";
-    if (code == "ORCA")
-        return "$orca $inFile > $outFile 2>&1\n" + one +
-               "the same, after \"%pal nprocs $totalprocs end\" is put at the "
-               "top of the input unless it has a %pal block";
-    if (code == "xTB")
-        return "$xtb xtb.xyz <options from line 1 of $inFile> > $outFile "
-               "2>&1\n# gensub first splits $inFile into the options and "
-               "xtb.xyz; threads come from OMP_NUM_THREADS=$totalprocs";
-    if (code == "CREST")
-        return "$crest crest.xyz <options from line 1 of $inFile> --xnam "
-               "$xtb -T $totalprocs > $outFile 2>&1\n# gensub first splits "
-               "$inFile into the options and crest.xyz; $xtb is the path "
-               "registered for xTB on this machine";
-    if (code == "MLP")
-        return "$mlp ecce-mlp.py $inFile > $outFile 2>&1\n# $mlp is the "
-               "Python registered for MLP (MACE); gensub writes ecce-mlp.py "
-               "into the run directory";
     if (code == "Vina")
         return "$vina --config vina.vinain --out poses.pdbqt > $outFile "
                "2>&1\n# gensub first writes receptor.pdbqt and ligand.pdbqt "
                "from the structure in $inFile with ecce-pdbqt";
-    if (code == "MOPAC")
-        return "$mopac $inFile >> $runDir/ecce.submit.log 2>&1\n"
-               "# before it, $outFile is linked to the .out file MOPAC "
-               "writes, so the run can be followed";
-    if (code == "GROMACS")
-        return "$gmx mdrun -deffnm <output file without extension> "
-               "-ntmpi 1 -ntomp $totalprocs >> $runDir/ecce.submit.log 2>&1";
     if (code == "GAMESS-US")
         return "$gamess $inFile > $outFile 2>&1\n" + one +
                "none: a command must be set";
     if (code == "GAMESS-UK")
         return "$gamessuk $inFile > $outFile 2>&1\n" + one +
                "none: a command must be set";
-    CodePrograms::Description d;
-    if (CodePrograms::described(code, d))
-        return d.command;
     return "";
 }
 
@@ -4544,49 +4500,26 @@ static string builtinCommand(const string& code)
 string WxMachineRegister::blockExample(const BlockRow& b) const
 {
     string code = p_codeNames.empty() ? string() : p_codeNames[p_codeSel];
+    CodePrograms::Description d;
     if (b.id == "cenv")
     {
-        if (code == "Gaussian-16") return "e.g. g16root /opt";
+        if (CodePrograms::described(code, d) && !d.environmentExample.empty())
+            return "e.g. " + d.environmentExample;
         if (code == "Gaussian-09") return "e.g. g09root /opt";
-        if (code == "NWChem")
-            return "e.g. NWCHEM_BASIS_LIBRARY /usr/share/nwchem/libraries/";
-        if (code == "ORCA") return "e.g. OMP_NUM_THREADS 1";
-        if (code == "MOPAC" || code == "xTB" || code == "CREST" || code == "MLP")
-            return "e.g. OMP_NUM_THREADS 4";
-        if (code == "QuantumESPRESSO")
-            return "e.g. ESPRESSO_PSEUDO /opt/pseudo";
-        if (code == "CP2K")
-            return "e.g. CP2K_DATA_DIR /opt/cp2k/data";
         return "e.g. OMP_NUM_THREADS 4";
     }
     if (b.id == "ccmd")
     {
         //  Something other than the built-in command (builtinCommand), so
         //  the example shows what a command of one's own is for.
-        if (code == "NWChem")
-            return "e.g. mpirun -np $totalprocs $nwchem $inFile > $outFile";
-        if (code == "QuantumESPRESSO")
-            return "e.g. srun $pw -in $inFile > $outFile";
-        if (code == "CP2K")
-            return "e.g. srun $cp2k -i $inFile > $outFile";
-        if (code == "Gaussian-16" || code == "Gaussian-09" ||
-            code == "Gaussian-03" || code == "Gaussian-98")
+        if (CodePrograms::described(code, d))
+            return d.commandExample.empty() ? "" : "e.g. " + d.commandExample;
+        if (code == "Gaussian-09" || code == "Gaussian-03" ||
+            code == "Gaussian-98")
             return "e.g. srun $G" + code.substr(code.size() - 2) +
                    " < $inFile > $outFile";
-        if (code == "ORCA")
-            return "e.g. $orca $inFile \"--bind-to core\" > $outFile";
-        if (code == "GROMACS")
-            return "e.g. $gmx mdrun -deffnm md -ntomp $totalprocs -nb gpu";
-        if (code == "MLP")
-            return "e.g. CUDA_VISIBLE_DEVICES=0 $mlp ecce-mlp.py $inFile > $outFile";
-        if (code == "CREST")
-            return "e.g. nice $crest crest.xyz --gfnff --xnam $xtb > $outFile";
         if (code == "Vina")
             return "e.g. nice $vina --config vina.vinain --cpu 4 --out poses.pdbqt > $outFile";
-        if (code == "xTB")
-            return "e.g. nice $xtb xtb.xyz --gfn 2 > $outFile";
-        if (code == "MOPAC")
-            return "e.g. ln -sf mopac.out $outFile; nice $mopac $inFile";
         if (code == "GAMESS-US")
             return "e.g. rungms $inFile 00 $totalprocs > $outFile";
         if (code == "GAMESS-UK")

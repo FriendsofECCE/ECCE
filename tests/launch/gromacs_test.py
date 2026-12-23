@@ -232,6 +232,20 @@ def main():
               % (te, pot[-1] if pot else None))
         check(gmx_check(gmx, gro1), "the stored final structure is a valid .gro (gmx check)")
 
+        # The run's result must not take the place of what was attached.
+        ed = Editor(s, display, genv, wrappers, cmddir, "mdoptimize", "MDOptimize")
+        editors["opt"] = ed
+        if not ed.up():
+            return 1
+        check(ed.cmd("open " + opt) == "ok", "the finished Optimize task opens")
+        out = ed.cmd("inputs")
+        check("; structure: conf.gro;" in out
+              and "final structure: ecceSession_ecceMdOptimize.gro" in out,
+              "after the run the page names the attached and the final structure: %s" % out)
+        ed.shots(png, "02-optimize-done", ["Inputs"], "done")
+        ed.close()
+        editors.pop("opt")
+
         # ---- Equilibrate: inherits topology and structure ----------------
         say("Equilibrate")
         ed = Editor(s, display, genv, wrappers, cmddir, "mddynamics", "MDDynamics")
@@ -248,6 +262,9 @@ def main():
         out = ed.cmd("inputs")
         check("(from optimize)" in out and "Ready" in out,
               "the topology and structure are found on the Optimize task: %s" % out)
+        check("structure: ecceSession_ecceMdOptimize.gro   (from optimize)" in out
+              and "final structure:" not in out,
+              "the structure named is Optimize's result, which Launch sends: %s" % out)
         check(ed.cmd("set-steps 300") == "ok", "300 steps")
         # the Run settings page: set through its widgets, as a user would
         check("Run settings" in tabs and tabs.index("Run settings") == 1,

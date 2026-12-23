@@ -431,6 +431,19 @@ OptResult optimize_ts(const Molecule& start, const OptOptions& opt,
           const double ov = std::fabs(b.dot(Q * V.col(i)));
           if (ov > best) { best = ov; k = i; }
         }
+      } else if (mode_prev.size() == 0 && opt.ts_direction.size() == n) {
+        const Vec t = V.transpose() * (Q.transpose() * opt.ts_direction);
+        // The top of a path has negative curvature along it, so a mode of
+        // negative curvature with a fair share of the direction goes before a
+        // stiff vibration that happens to overlap more.
+        double best = -1, best_neg = 0.2 * t.norm();
+        int kneg = -1;
+        for (int i = 0; i < m; ++i) {
+          const double ov = std::fabs(t(i));
+          if (ov > best) { best = ov; k = i; }
+          if (e(i) < 0 && ov > best_neg) { best_neg = ov; kneg = i; }
+        }
+        if (kneg >= 0) k = kneg;
       } else if (mode_prev.size() > 0) {
         double best = -1;
         int kb = 0;

@@ -549,6 +549,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
   string msg = "";
   RunMgmt::registerLocalMachine(msg);
   s_registerMessage = msg;
+  ecceSshTiming("organizer: this machine looked up");
   if (msg != "") {
     setMessage(msg, WxFeedback::INFO);
   }
@@ -573,6 +574,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
     relayoutAfterStart();
     // Start-up order marker for tests and diagnosis, not for users.
     if (getenv("ECCE_DIAG")) cerr << "Organizer: window shown" << endl;
+    ecceSshTiming("organizer: window laid out");
     importExamplesOnce();
   }))->StartOnce(300);
 
@@ -1931,8 +1933,7 @@ void CalcMgr::runTestCommand(const string& line)
           if (!mkdtemp(tmpl)) outcome = "error: no temporary directory";
           else {
             string status, warning;
-            const bool neb = calc->runtype().name().compare(0, 25,
-                                           "Transition State (NEB-TS)") == 0;
+            const bool neb = tsEndsOf(calc->runtype().name()) == TS_ENDS_XYZ;
             const string base = string(tmpl) + "/ts";
             char *here = getcwd(0, 0);
             if (neb && chdir(tmpl) != 0) {}      // neb files go to the cwd
@@ -3411,6 +3412,14 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "tail-close") {
       if (p_testTail) p_testTail->Close();
       outcome = "ok";
+    } else if (command == "statenotice") {
+      // "statenotice URL STATE": the notice the job store sends when a job
+      // changes state.
+      std::istringstream args(calcName);
+      string url, state;
+      args >> url >> state;
+      EDSIFactory::notifyState(url, state);
+      outcome = "sent";
     } else if (command == "counts") {
       // Broker notices received, tree/summary updates made for them, and
       // the batches they came in, since the last "counts".
@@ -3453,7 +3462,16 @@ void CalcMgr::runTestCommand(const string& line)
       // A text prompt shown under a menu action's busy cursor and window
       // disabler, answered after 1.5 s: ewxModalGuard must take the busy
       // cursor off while it is up and put it back afterwards.
-      wxTimer answer;
+      // "busyprompt SECONDS": answered once ten changes of its text have
+      // each been painted, or after SECONDS. A busy machine can map the
+      // window later than any fixed time, and only a repaint after a change
+      // proves that it keeps painting.
+      const long limit = atol(calcName.c_str()) * 1000;
+      wxStopWatch since;
+      long first = -1, latest = -1;
+      int edits = 0;
+      bool painted = false;
+      wxTimer answer, paint;
       answer.Bind(wxEVT_TIMER, [](wxTimerEvent&) {
         for (wxWindowList::compatibility_iterator n =
                wxTopLevelWindows.GetFirst(); n; n = n->GetNext()) {
@@ -3467,13 +3485,38 @@ void CalcMgr::runTestCommand(const string& line)
           }
         }
       });
-      answer.StartOnce(1500);
+      answer.StartOnce(limit > 0 ? limit : 1500);
       startDisabler();
       ewxTextEntryDialog prompt(this, "Name:", "Busy Prompt", "x",
                                 wxOK | wxCANCEL);
+      if (limit > 0) {
+        paint.Bind(wxEVT_TIMER, [&](wxTimerEvent&) {
+          if (!prompt.IsModal()) return;
+          const long frame = ewxModalGuard::frameCounter(&prompt);
+          if (frame < 0) return;
+          if (first < 0) first = since.Time();
+          if (edits > 0 && frame <= latest) return;
+          latest = frame;
+          if (edits == 10) {
+            painted = true;
+            paint.Stop();
+            answer.StartOnce(1);
+          } else {
+            prompt.SetValue(prompt.GetValue() + "x");
+            edits++;
+          }
+        });
+        paint.Start(100);
+      }
       const int rc = prompt.ShowModal();
+      paint.Stop();
       outcome = string(rc == wxID_OK ? "ok" : "cancelled") +
                 " busyAfter=" + (wxIsBusy() ? "1" : "0");
+      if (limit > 0)
+        outcome += " firstFrameMs=" + std::to_string(first) +
+                   " edits=" + std::to_string(edits) +
+                   " lastPaintedFrame=" + std::to_string(latest) +
+                   " painted=" + (painted ? "1" : "0");
       stopDisabler();
     } else if (command == "click") {
       // "click URL": selects a row already in the tree as a click does,
@@ -4258,18 +4301,8 @@ void CalcMgr::initializeTreeData()
   p_treeCtrl->mountEDSIProviders();
   p_treeCtrl->mountServerList(p_serverListEditor);
   syncServerRoots();
-  CallAfter([this]() {
-    vector<string> ssh;
-    for (const ServerEntry& entry : ServerList::load()) {
-      const string ref = entry.type == "ssh" ? entry.address : ServerList::refOf(entry.address);
-      if (!entry.connectAtStart || !rememberedServer(ref)) continue;
-      // An ssh login lasts as long as the user's password prompt (#1272):
-      // it runs on a worker while the window draws and answers.
-      if (entry.type == "ssh") ssh.push_back(ref);
-      else connectServer(ref);
-    }
-    if (!ssh.empty()) connectSshInBackground(ssh);
-  });
+  ecceSshTiming("organizer: folder tree made");
+  CallAfter([this]() { connectServersAtStart(); });
   p_treeCtrl->SetFocus();
   if (!p_serverTimer) {
     // Add Server / Remove in Preferences write the list; pick it up here.
@@ -4282,6 +4315,33 @@ void CalcMgr::initializeTreeData()
     });
     p_serverTimer->Start(1000);
   }
+}
+
+
+// The ECCE servers: each login is a modal dialog, so the window comes first.
+void CalcMgr::connectServersAtStart()
+{
+  ecceSshTiming("organizer: event loop runs");
+  for (const ServerEntry& entry : ServerList::load()) {
+    if (entry.type == "ssh" || !entry.connectAtStart) continue;
+    const string ref = ServerList::refOf(entry.address);
+    if (!rememberedServer(ref)) continue;
+    ecceSshTiming("organizer: asks for the login of " + ref);
+    connectServer(ref);
+    ecceSshTiming("organizer: done with " + ref);
+  }
+}
+
+
+// The SSH folders: an ssh login lasts as long as the user's password prompt
+// (#1272), so it runs on a worker while the window draws and answers.
+void CalcMgr::connectSshAtStart()
+{
+  vector<string> ssh;
+  for (const ServerEntry& entry : ServerList::load())
+    if (entry.type == "ssh" && entry.connectAtStart && rememberedServer(entry.address))
+      ssh.push_back(entry.address);
+  if (!ssh.empty()) connectSshInBackground(ssh);
 }
 
 
@@ -4640,6 +4700,7 @@ void CalcMgr::connectSshInBackground(const vector<string>& addresses)
   syncServerRoots();
   auto st = std::make_shared<SshStartConnect>();
   std::thread([st, groups, known]() {
+    ecceSshTiming("SSH folders: the connect's worker runs");
     RCommand::deferPassCache(known.get());
     for (const vector<string>& group : groups) {
       string failed;   // a refused or cancelled login is not asked again
@@ -5932,26 +5993,13 @@ void CalcMgr::OnConfigureNwfsArchiveClick( wxCommandEvent& event )
 
 
 /**
- * The group a type has in the New menus: containers, molecular QM,
- * semi-empirical/tight-binding, periodic, MD, other. The lists in
- * ResourceDescriptor.xml are in this order, alphabetical inside a group;
- * a separator goes between groups so the codes read by kind.
- * -1 for types outside these groups (MD study steps), which get none.
+ * True where a New menu takes a separator before type i: the group of its
+ * <ListPlace> is not that of the type before it.
  */
-static int newMenuGroup(const string & name)
+static bool newMenuBreak(const vector<ResourceType *> & types, size_t i)
 {
-  static const char * groups[][5] = {
-    {"project", "workflow", 0},
-    {"ecceqm_es", "gaussian16_es", "nwchem_es", "orca_es", 0},
-    {"crest_es", "mopac_es", "xtb_es", 0},
-    {"cp2k_es", "qe_es", 0},
-    {"gromacs_md_study", "gromacs_md_run", "nwchem_md_study", 0},
-    {"mlp_es", "vina_es", 0},
-  };
-  for (size_t g = 0; g < sizeof(groups) / sizeof(groups[0]); g++)
-    for (size_t i = 0; groups[g][i]; i++)
-      if (name == groups[g][i]) return (int)g;
-  return -1;
+  return i > 0 && types[i]->getListPlace("new").rank() !=
+                      types[i - 1]->getListPlace("new").rank();
 }
 
 
@@ -7494,7 +7542,7 @@ static vector<std::pair<string, string> > anotherCodeList()
   for (const WorkflowSteps::Code& c : WorkflowSteps::codes())
     for (size_t i = 0; i < types.size(); i++)
       if (types[i]->getName() == c.typeName && CodeChoice::typeShown(types[i])) {
-        codes.push_back(std::make_pair(string(c.label), string(c.typeName)));
+        codes.push_back(std::make_pair(c.shortLabel, c.typeName));
         break;
       }
   //  Not a workflow step (yet): its setup is the user's files, asked for
@@ -8529,7 +8577,8 @@ void CalcMgr::OnImportGromacsClick( wxCommandEvent& event )
 
 /**
  * The shipped example calculations are program outputs (data/client/examples/
- * <set>/[<topic>/]<example>), imported as any output is.  Each set goes into
+ * <set>/[<topic>/]<example>; a code pack has examples/<set>/ in the same
+ * form, #475), imported as any output is.  Each set goes into
  * its own project below the project "Examples", its topics into projects
  * below that: Examples/<Set>/<Topic>/<calculation>.  Asking again selects
  * the set, so a user's own copy is never overwritten.  The set project's
@@ -8568,6 +8617,8 @@ struct ExampleTopic {
 };
 struct ExampleSet {
   string id, title, line, project;
+  string dir;    // the set's folder, with a trailing '/'
+  string pack;   // the code pack that brought it; "" for ECCE's own
   vector<ExampleTopic> topics;
   size_t size() const {
     size_t n = 0;
@@ -8582,11 +8633,6 @@ string treeName(string s)
 {
   std::replace(s.begin(), s.end(), ' ', '_');
   return s;
-}
-
-string examplesDir()
-{
-  return string(Ecce::ecceHome()) + "/data/client/examples/";
 }
 
 void collectExamples(const string &setDir, const string &topicDir,
@@ -8624,6 +8670,21 @@ void collectExamples(const string &setDir, const string &topicDir,
         }
         std::sort(files.begin(), files.end());
         if (!files.empty()) { found = files[0]; break; }
+      }
+      // Any other code's output is the file its stored calculation was made
+      // from, so a pack's example needs no extension listed here.
+      const string stored = setDir + dirRel + "/stored";
+      if (found.empty() && !StoredCalcCopy::calcName(stored).empty()) {
+        for (const auto &f : fs::directory_iterator(setDir + dirRel, ec))
+          if (f.is_regular_file() &&
+              StoredCalcCopy::isCurrent(stored, f.path().string()))
+            found = f.path().filename().string();
+        if (!found.empty()) {
+          o.rel = dirRel + "/" + found;
+          o.calc = StoredCalcCopy::calcName(stored);
+          topic.outputs.push_back(o);
+          continue;
+        }
       }
       if (found.empty()) continue;
       o.rel = dirRel + "/" + found;
@@ -8694,8 +8755,9 @@ string unpackedExample(const string &setDir, const string &rel)
     return path;
   namespace fs = ecce::fs;
   const string folder = path.substr(0, path.rfind('/'));
+  // <set>/[<topic>/]<example>, wherever the set itself lies
   const string out = string(Ecce::realUserPrefPath()) + "/examples/" +
-                     folder.substr(examplesDir().size());
+      folder.substr(setDir.rfind('/', setDir.size() - 2) + 1);
   std::error_code ec;
   fs::create_directories(out, ec);
   for (const auto &f : fs::directory_iterator(folder, ec)) {
@@ -8721,23 +8783,43 @@ const vector<ExampleSet>& exampleSets()
   static bool loaded = false;
   if (loaded) return sets;
   namespace fs = ecce::fs;
-  vector<string> ids;
-  std::error_code ec;
-  for (const auto &e : fs::directory_iterator(examplesDir(), ec))
-    if (e.is_directory() && fs::exists(e.path() / "set.txt"))
-      ids.push_back(e.path().filename().string());
-  // The hand-check data sets (Test) are listed after the teaching sets.
-  std::sort(ids.begin(), ids.end(), [](const string &a, const string &b) {
-    return (a == "test") != (b == "test") ? b == "test" : a < b;
-  });
-  for (const string &id : ids) {
+  // ECCE's own sets first, then the packs' in their search order.
+  vector<string> dirs = Ecce::codePartDirs(Ecce::CodeExamples);
+  std::rotate(dirs.begin(), dirs.end() - 1, dirs.end());
+  vector<std::pair<string, string>> ids;   // examples folder, set
+  for (const string &base : dirs) {
+    vector<string> here;
+    std::error_code ec;
+    for (const auto &e : fs::directory_iterator(base, ec))
+      if (e.is_directory() && fs::exists(e.path() / "set.txt"))
+        here.push_back(e.path().filename().string());
+    // The hand-check data sets (Test) are listed after the teaching sets.
+    std::sort(here.begin(), here.end(), [](const string &a, const string &b) {
+      return (a == "test") != (b == "test") ? b == "test" : a < b;
+    });
+    for (const string &id : here) ids.push_back({base, id});
+  }
+  for (const auto &at : ids) {
     ExampleSet set;
-    set.id = id;
-    const string dir = examplesDir() + id + "/";
+    set.id = at.second;
+    set.dir = at.first + "/" + set.id + "/";
+    if (at.first != dirs.front()) {
+      // <pack>/examples
+      const string pack = at.first.substr(0, at.first.rfind('/'));
+      set.pack = pack.substr(pack.find_last_of("/\\") + 1);
+    }
+    const string dir = set.dir;
     std::ifstream in(dir + "set.txt");
     if (!std::getline(in, set.title) || set.title.empty()) continue;
     std::getline(in, set.line);
     set.project = treeName(set.title);
+    // Two sets of one name would fill the same project: the first is taken.
+    if (std::any_of(sets.begin(), sets.end(), [&](const ExampleSet &s) {
+          return s.id == set.id || s.project == set.project; })) {
+      cerr << "Organizer: example set skipped, the name is taken: " << dir
+           << endl;
+      continue;
+    }
     vector<std::pair<string, string>> topics;   // folder, name
     string l;
     while (std::getline(in, l)) {
@@ -8793,7 +8875,11 @@ static wxDialog *makeExamplesDialog(wxWindow *parent, int *chosen)
   for (size_t i = 0; i < sets.size(); i++) {
     string title, line;
     if (!exampleSetText(sets[i], title, line)) continue;
-    names.push_back(wxString::FromUTF8(title.c_str()));
+    wxString shown = wxString::FromUTF8(title.c_str());
+    if (!sets[i].pack.empty())
+      shown = wxString::Format(_("%s (pack %s)"), shown,
+                               wxString::FromUTF8(sets[i].pack.c_str()));
+    names.push_back(shown);
     lines.push_back(wxString::FromUTF8(line.c_str()));
     index.push_back((int)i);
   }
@@ -8870,7 +8956,8 @@ vector<string> CalcMgr::removeOldExamples()
   std::set<string> shipped;
   for (const ExampleSet &set : exampleSets())
     for (const ExampleTopic &t : set.topics)
-      for (const ExampleOut &o : t.outputs) shipped.insert(o.calc);
+      for (const ExampleOut &o : t.outputs)
+        if (set.pack.empty()) shipped.insert(o.calc);   // no pack was in them
   bool changed = false;
   for (const auto &old : kOldExampleProjects) {
     Resource *res = EDSIFactory::getResource(home.getChild(old.project));
@@ -10032,7 +10119,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
     message = "There is no example set " + setId + ".";
     return "";
   }
-  const string dir = examplesDir() + set->id + "/";
+  const string dir = set->dir;
   EDSIServerCentral central;
   EcceURL home = central.getDefaultUserHome();
   Resource *homeRes = EDSIFactory::getResource(home);
@@ -10217,16 +10304,10 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
       // "mopac-ammonia" is shown as "MOPAC ammonia"
       string label;
       {
-        static const struct { const char *key, *shown; } kCodes[] = {
-          {"ecceqm", "ECCE-QM"}, {"mopac", "MOPAC"}, {"nwchem", "NWChem"},
-          {"orca", "ORCA"}, {"gromacs", "GROMACS"}, {"xtb", "xTB"},
-          {"qe", "Quantum ESPRESSO"}};
         size_t dash = ex.name.find('-');
         size_t from = dash == string::npos ? 0 : dash + 1;
-        string code = ex.name.substr(0, dash);
+        string code = CodeChoice::labelOfPrefix(ex.name.substr(0, dash));
         string what = ex.name.substr(from);
-        for (const auto &c : kCodes)
-          if (code == c.key) code = c.shown;
         label = code + " " + what;
       }
       step++;
@@ -11961,10 +12042,7 @@ void CalcMgr::getContextMenu(wxMenu & menu)
 
   // for each "contained", add to menu
   for (size_t i = 0; i < resVec.size(); i++) {
-    if (i > 0 && newMenuGroup(resVec[i]->getName()) >= 0 &&
-        newMenuGroup(resVec[i - 1]->getName()) >= 0 &&
-        newMenuGroup(resVec[i]->getName()) !=
-            newMenuGroup(resVec[i - 1]->getName()))
+    if (newMenuBreak(resVec, i))
       newMenu->AppendSeparator();
     // need to remove redundant "New " from each sub menu item
     string name = resVec[i]->getMenuItem();
@@ -12319,10 +12397,7 @@ void CalcMgr::getFileMenu(wxMenu & menu, WxResourceTreeItemData * itemData)
         session && session->numMembers() == 0);
     wxMenu * newMenu = new wxMenu();
     for (size_t i = 0; i < types.size(); i++) {
-      if (i > 0 && newMenuGroup(types[i]->getName()) >= 0 &&
-          newMenuGroup(types[i - 1]->getName()) >= 0 &&
-          newMenuGroup(types[i]->getName()) !=
-              newMenuGroup(types[i - 1]->getName()))
+      if (newMenuBreak(types, i))
         newMenu->AppendSeparator();
       string label = types[i]->getMenuItem();
       if (label.size() > 4) label = label.substr(4);
@@ -14948,7 +15023,7 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
       // other atoms in order.
       std::vector<int> target;
       for (int idx=0; idx<numRows; idx++)
-        if (frag->atomRef(idx)->atomicSymbol() != "X") target.push_back(idx);
+        if (!frag->atomRef(idx)->isDummy()) target.push_back(idx);
       if (target.size() != (size_t)numRows && 3*target.size() == values.size()) {
         for (size_t k=0; k<target.size(); k++)
           frag->atomRef(target[k])->coordinates(values[3*k], values[3*k+1],
@@ -15121,12 +15196,12 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
   // CREST fails from an unoptimised structure: put an xTB optimisation between.
   string preoptNote;
   std::unique_ptr<EcceURL> preopt;
-  if (source && carry.geometry && code->label == string("CREST") &&
+  if (source && carry.geometry && code->code == "CREST" &&
       !WorkflowSteps::isXtbOptimisation(source)) {
     ResourceType *xrt = 0;
     const WorkflowSteps::Code *xcode = 0;
     for (const WorkflowSteps::Code& c : WorkflowSteps::codes())
-      if (c.label == string("xtb")) xcode = &c;
+      if (c.code == "xTB") xcode = &c;
     vector<ResourceType*> types =
         ResourceDescriptor::getResourceDescriptor().getResourceTypes();
     for (size_t i = 0; xcode && i < types.size(); i++)
@@ -15159,7 +15234,7 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
   }
   // CREST after an xTB optimisation has nothing to edit before it runs, so
   // it is written and made Ready once that step completes, as auto-run needs.
-  if (code->label == string("CREST") && source && carry.geometry &&
+  if (code->code == "CREST" && source && carry.geometry &&
       (preopt || WorkflowSteps::isXtbOptimisation(source)))
     for (Resource *s : all)
       s->addProp(VDoc::getEcceNamespace() + ":workflow.auto", "1");
@@ -16077,6 +16152,9 @@ void CalcMgr::applyQueuedUpdates()
     else if (todo[i].first == UPDATE_REMOVED) updateRemoveNode(url);
     else updateUrl(url);
   }
+  // Here and not in each tool: a Viewer's tab must follow the job also when
+  // its Editor is not open.
+  ToolTabs::refreshStates();
 }
 
 

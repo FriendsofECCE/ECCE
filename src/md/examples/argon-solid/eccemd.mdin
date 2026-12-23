@@ -1,0 +1,537 @@
+title Solid argon
+runtype md
+ensemble nvt
+temperature 40
+timestep 0.002
+equilibration_steps 20000
+equilibration_ensemble nvt
+steps 80000
+minimize_first yes
+min_steps 5000
+thermo_every 1000
+trajectory eccemd.gro
+trajectory_decimals 4
+trajectory_every 1000
+write_restart eccemd.rst
+seed 1
+box 2.132000 2.132000 2.132000
+cutoff 0.9
+lj_cutoff tail
+model noble-gases
+atoms
+Ar 0.000000 0.000000 0.000000
+Ar 0.266500 0.266500 0.000000
+Ar 0.266500 0.000000 0.266500
+Ar 0.000000 0.266500 0.266500
+Ar 0.000000 0.000000 0.533000
+Ar 0.266500 0.266500 0.533000
+Ar 0.266500 0.000000 0.799500
+Ar 0.000000 0.266500 0.799500
+Ar 0.000000 0.000000 1.066000
+Ar 0.266500 0.266500 1.066000
+Ar 0.266500 0.000000 1.332500
+Ar 0.000000 0.266500 1.332500
+Ar 0.000000 0.000000 1.599000
+Ar 0.266500 0.266500 1.599000
+Ar 0.266500 0.000000 1.865500
+Ar 0.000000 0.266500 1.865500
+Ar 0.000000 0.533000 0.000000
+Ar 0.266500 0.799500 0.000000
+Ar 0.266500 0.533000 0.266500
+Ar 0.000000 0.799500 0.266500
+Ar 0.000000 0.533000 0.533000
+Ar 0.266500 0.799500 0.533000
+Ar 0.266500 0.533000 0.799500
+Ar 0.000000 0.799500 0.799500
+Ar 0.000000 0.533000 1.066000
+Ar 0.266500 0.799500 1.066000
+Ar 0.266500 0.533000 1.332500
+Ar 0.000000 0.799500 1.332500
+Ar 0.000000 0.533000 1.599000
+Ar 0.266500 0.799500 1.599000
+Ar 0.266500 0.533000 1.865500
+Ar 0.000000 0.799500 1.865500
+Ar 0.000000 1.066000 0.000000
+Ar 0.266500 1.332500 0.000000
+Ar 0.266500 1.066000 0.266500
+Ar 0.000000 1.332500 0.266500
+Ar 0.000000 1.066000 0.533000
+Ar 0.266500 1.332500 0.533000
+Ar 0.266500 1.066000 0.799500
+Ar 0.000000 1.332500 0.799500
+Ar 0.000000 1.066000 1.066000
+Ar 0.266500 1.332500 1.066000
+Ar 0.266500 1.066000 1.332500
+Ar 0.000000 1.332500 1.332500
+Ar 0.000000 1.066000 1.599000
+Ar 0.266500 1.332500 1.599000
+Ar 0.266500 1.066000 1.865500
+Ar 0.000000 1.332500 1.865500
+Ar 0.000000 1.599000 0.000000
+Ar 0.266500 1.865500 0.000000
+Ar 0.266500 1.599000 0.266500
+Ar 0.000000 1.865500 0.266500
+Ar 0.000000 1.599000 0.533000
+Ar 0.266500 1.865500 0.533000
+Ar 0.266500 1.599000 0.799500
+Ar 0.000000 1.865500 0.799500
+Ar 0.000000 1.599000 1.066000
+Ar 0.266500 1.865500 1.066000
+Ar 0.266500 1.599000 1.332500
+Ar 0.000000 1.865500 1.332500
+Ar 0.000000 1.599000 1.599000
+Ar 0.266500 1.865500 1.599000
+Ar 0.266500 1.599000 1.865500
+Ar 0.000000 1.865500 1.865500
+Ar 0.533000 0.000000 0.000000
+Ar 0.799500 0.266500 0.000000
+Ar 0.799500 0.000000 0.266500
+Ar 0.533000 0.266500 0.266500
+Ar 0.533000 0.000000 0.533000
+Ar 0.799500 0.266500 0.533000
+Ar 0.799500 0.000000 0.799500
+Ar 0.533000 0.266500 0.799500
+Ar 0.533000 0.000000 1.066000
+Ar 0.799500 0.266500 1.066000
+Ar 0.799500 0.000000 1.332500
+Ar 0.533000 0.266500 1.332500
+Ar 0.533000 0.000000 1.599000
+Ar 0.799500 0.266500 1.599000
+Ar 0.799500 0.000000 1.865500
+Ar 0.533000 0.266500 1.865500
+Ar 0.533000 0.533000 0.000000
+Ar 0.799500 0.799500 0.000000
+Ar 0.799500 0.533000 0.266500
+Ar 0.533000 0.799500 0.266500
+Ar 0.533000 0.533000 0.533000
+Ar 0.799500 0.799500 0.533000
+Ar 0.799500 0.533000 0.799500
+Ar 0.533000 0.799500 0.799500
+Ar 0.533000 0.533000 1.066000
+Ar 0.799500 0.799500 1.066000
+Ar 0.799500 0.533000 1.332500
+Ar 0.533000 0.799500 1.332500
+Ar 0.533000 0.533000 1.599000
+Ar 0.799500 0.799500 1.599000
+Ar 0.799500 0.533000 1.865500
+Ar 0.533000 0.799500 1.865500
+Ar 0.533000 1.066000 0.000000
+Ar 0.799500 1.332500 0.000000
+Ar 0.799500 1.066000 0.266500
+Ar 0.533000 1.332500 0.266500
+Ar 0.533000 1.066000 0.533000
+Ar 0.799500 1.332500 0.533000
+Ar 0.799500 1.066000 0.799500
+Ar 0.533000 1.332500 0.799500
+Ar 0.533000 1.066000 1.066000
+Ar 0.799500 1.332500 1.066000
+Ar 0.799500 1.066000 1.332500
+Ar 0.533000 1.332500 1.332500
+Ar 0.533000 1.066000 1.599000
+Ar 0.799500 1.332500 1.599000
+Ar 0.799500 1.066000 1.865500
+Ar 0.533000 1.332500 1.865500
+Ar 0.533000 1.599000 0.000000
+Ar 0.799500 1.865500 0.000000
+Ar 0.799500 1.599000 0.266500
+Ar 0.533000 1.865500 0.266500
+Ar 0.533000 1.599000 0.533000
+Ar 0.799500 1.865500 0.533000
+Ar 0.799500 1.599000 0.799500
+Ar 0.533000 1.865500 0.799500
+Ar 0.533000 1.599000 1.066000
+Ar 0.799500 1.865500 1.066000
+Ar 0.799500 1.599000 1.332500
+Ar 0.533000 1.865500 1.332500
+Ar 0.533000 1.599000 1.599000
+Ar 0.799500 1.865500 1.599000
+Ar 0.799500 1.599000 1.865500
+Ar 0.533000 1.865500 1.865500
+Ar 1.066000 0.000000 0.000000
+Ar 1.332500 0.266500 0.000000
+Ar 1.332500 0.000000 0.266500
+Ar 1.066000 0.266500 0.266500
+Ar 1.066000 0.000000 0.533000
+Ar 1.332500 0.266500 0.533000
+Ar 1.332500 0.000000 0.799500
+Ar 1.066000 0.266500 0.799500
+Ar 1.066000 0.000000 1.066000
+Ar 1.332500 0.266500 1.066000
+Ar 1.332500 0.000000 1.332500
+Ar 1.066000 0.266500 1.332500
+Ar 1.066000 0.000000 1.599000
+Ar 1.332500 0.266500 1.599000
+Ar 1.332500 0.000000 1.865500
+Ar 1.066000 0.266500 1.865500
+Ar 1.066000 0.533000 0.000000
+Ar 1.332500 0.799500 0.000000
+Ar 1.332500 0.533000 0.266500
+Ar 1.066000 0.799500 0.266500
+Ar 1.066000 0.533000 0.533000
+Ar 1.332500 0.799500 0.533000
+Ar 1.332500 0.533000 0.799500
+Ar 1.066000 0.799500 0.799500
+Ar 1.066000 0.533000 1.066000
+Ar 1.332500 0.799500 1.066000
+Ar 1.332500 0.533000 1.332500
+Ar 1.066000 0.799500 1.332500
+Ar 1.066000 0.533000 1.599000
+Ar 1.332500 0.799500 1.599000
+Ar 1.332500 0.533000 1.865500
+Ar 1.066000 0.799500 1.865500
+Ar 1.066000 1.066000 0.000000
+Ar 1.332500 1.332500 0.000000
+Ar 1.332500 1.066000 0.266500
+Ar 1.066000 1.332500 0.266500
+Ar 1.066000 1.066000 0.533000
+Ar 1.332500 1.332500 0.533000
+Ar 1.332500 1.066000 0.799500
+Ar 1.066000 1.332500 0.799500
+Ar 1.066000 1.066000 1.066000
+Ar 1.332500 1.332500 1.066000
+Ar 1.332500 1.066000 1.332500
+Ar 1.066000 1.332500 1.332500
+Ar 1.066000 1.066000 1.599000
+Ar 1.332500 1.332500 1.599000
+Ar 1.332500 1.066000 1.865500
+Ar 1.066000 1.332500 1.865500
+Ar 1.066000 1.599000 0.000000
+Ar 1.332500 1.865500 0.000000
+Ar 1.332500 1.599000 0.266500
+Ar 1.066000 1.865500 0.266500
+Ar 1.066000 1.599000 0.533000
+Ar 1.332500 1.865500 0.533000
+Ar 1.332500 1.599000 0.799500
+Ar 1.066000 1.865500 0.799500
+Ar 1.066000 1.599000 1.066000
+Ar 1.332500 1.865500 1.066000
+Ar 1.332500 1.599000 1.332500
+Ar 1.066000 1.865500 1.332500
+Ar 1.066000 1.599000 1.599000
+Ar 1.332500 1.865500 1.599000
+Ar 1.332500 1.599000 1.865500
+Ar 1.066000 1.865500 1.865500
+Ar 1.599000 0.000000 0.000000
+Ar 1.865500 0.266500 0.000000
+Ar 1.865500 0.000000 0.266500
+Ar 1.599000 0.266500 0.266500
+Ar 1.599000 0.000000 0.533000
+Ar 1.865500 0.266500 0.533000
+Ar 1.865500 0.000000 0.799500
+Ar 1.599000 0.266500 0.799500
+Ar 1.599000 0.000000 1.066000
+Ar 1.865500 0.266500 1.066000
+Ar 1.865500 0.000000 1.332500
+Ar 1.599000 0.266500 1.332500
+Ar 1.599000 0.000000 1.599000
+Ar 1.865500 0.266500 1.599000
+Ar 1.865500 0.000000 1.865500
+Ar 1.599000 0.266500 1.865500
+Ar 1.599000 0.533000 0.000000
+Ar 1.865500 0.799500 0.000000
+Ar 1.865500 0.533000 0.266500
+Ar 1.599000 0.799500 0.266500
+Ar 1.599000 0.533000 0.533000
+Ar 1.865500 0.799500 0.533000
+Ar 1.865500 0.533000 0.799500
+Ar 1.599000 0.799500 0.799500
+Ar 1.599000 0.533000 1.066000
+Ar 1.865500 0.799500 1.066000
+Ar 1.865500 0.533000 1.332500
+Ar 1.599000 0.799500 1.332500
+Ar 1.599000 0.533000 1.599000
+Ar 1.865500 0.799500 1.599000
+Ar 1.865500 0.533000 1.865500
+Ar 1.599000 0.799500 1.865500
+Ar 1.599000 1.066000 0.000000
+Ar 1.865500 1.332500 0.000000
+Ar 1.865500 1.066000 0.266500
+Ar 1.599000 1.332500 0.266500
+Ar 1.599000 1.066000 0.533000
+Ar 1.865500 1.332500 0.533000
+Ar 1.865500 1.066000 0.799500
+Ar 1.599000 1.332500 0.799500
+Ar 1.599000 1.066000 1.066000
+Ar 1.865500 1.332500 1.066000
+Ar 1.865500 1.066000 1.332500
+Ar 1.599000 1.332500 1.332500
+Ar 1.599000 1.066000 1.599000
+Ar 1.865500 1.332500 1.599000
+Ar 1.865500 1.066000 1.865500
+Ar 1.599000 1.332500 1.865500
+Ar 1.599000 1.599000 0.000000
+Ar 1.865500 1.865500 0.000000
+Ar 1.865500 1.599000 0.266500
+Ar 1.599000 1.865500 0.266500
+Ar 1.599000 1.599000 0.533000
+Ar 1.865500 1.865500 0.533000
+Ar 1.865500 1.599000 0.799500
+Ar 1.599000 1.865500 0.799500
+Ar 1.599000 1.599000 1.066000
+Ar 1.865500 1.865500 1.066000
+Ar 1.865500 1.599000 1.332500
+Ar 1.599000 1.865500 1.332500
+Ar 1.599000 1.599000 1.599000
+Ar 1.865500 1.865500 1.599000
+Ar 1.865500 1.599000 1.865500
+Ar 1.599000 1.865500 1.865500
+end
+# the atoms of the structure and their sites, by which ECCE reads the trajectory
+# ecce-copies 1
+# ecce-atom Ar Ar 0 0
+# ecce-atom Ar Ar 1 0
+# ecce-atom Ar Ar 2 0
+# ecce-atom Ar Ar 3 0
+# ecce-atom Ar Ar 4 0
+# ecce-atom Ar Ar 5 0
+# ecce-atom Ar Ar 6 0
+# ecce-atom Ar Ar 7 0
+# ecce-atom Ar Ar 8 0
+# ecce-atom Ar Ar 9 0
+# ecce-atom Ar Ar 10 0
+# ecce-atom Ar Ar 11 0
+# ecce-atom Ar Ar 12 0
+# ecce-atom Ar Ar 13 0
+# ecce-atom Ar Ar 14 0
+# ecce-atom Ar Ar 15 0
+# ecce-atom Ar Ar 16 0
+# ecce-atom Ar Ar 17 0
+# ecce-atom Ar Ar 18 0
+# ecce-atom Ar Ar 19 0
+# ecce-atom Ar Ar 20 0
+# ecce-atom Ar Ar 21 0
+# ecce-atom Ar Ar 22 0
+# ecce-atom Ar Ar 23 0
+# ecce-atom Ar Ar 24 0
+# ecce-atom Ar Ar 25 0
+# ecce-atom Ar Ar 26 0
+# ecce-atom Ar Ar 27 0
+# ecce-atom Ar Ar 28 0
+# ecce-atom Ar Ar 29 0
+# ecce-atom Ar Ar 30 0
+# ecce-atom Ar Ar 31 0
+# ecce-atom Ar Ar 32 0
+# ecce-atom Ar Ar 33 0
+# ecce-atom Ar Ar 34 0
+# ecce-atom Ar Ar 35 0
+# ecce-atom Ar Ar 36 0
+# ecce-atom Ar Ar 37 0
+# ecce-atom Ar Ar 38 0
+# ecce-atom Ar Ar 39 0
+# ecce-atom Ar Ar 40 0
+# ecce-atom Ar Ar 41 0
+# ecce-atom Ar Ar 42 0
+# ecce-atom Ar Ar 43 0
+# ecce-atom Ar Ar 44 0
+# ecce-atom Ar Ar 45 0
+# ecce-atom Ar Ar 46 0
+# ecce-atom Ar Ar 47 0
+# ecce-atom Ar Ar 48 0
+# ecce-atom Ar Ar 49 0
+# ecce-atom Ar Ar 50 0
+# ecce-atom Ar Ar 51 0
+# ecce-atom Ar Ar 52 0
+# ecce-atom Ar Ar 53 0
+# ecce-atom Ar Ar 54 0
+# ecce-atom Ar Ar 55 0
+# ecce-atom Ar Ar 56 0
+# ecce-atom Ar Ar 57 0
+# ecce-atom Ar Ar 58 0
+# ecce-atom Ar Ar 59 0
+# ecce-atom Ar Ar 60 0
+# ecce-atom Ar Ar 61 0
+# ecce-atom Ar Ar 62 0
+# ecce-atom Ar Ar 63 0
+# ecce-atom Ar Ar 64 0
+# ecce-atom Ar Ar 65 0
+# ecce-atom Ar Ar 66 0
+# ecce-atom Ar Ar 67 0
+# ecce-atom Ar Ar 68 0
+# ecce-atom Ar Ar 69 0
+# ecce-atom Ar Ar 70 0
+# ecce-atom Ar Ar 71 0
+# ecce-atom Ar Ar 72 0
+# ecce-atom Ar Ar 73 0
+# ecce-atom Ar Ar 74 0
+# ecce-atom Ar Ar 75 0
+# ecce-atom Ar Ar 76 0
+# ecce-atom Ar Ar 77 0
+# ecce-atom Ar Ar 78 0
+# ecce-atom Ar Ar 79 0
+# ecce-atom Ar Ar 80 0
+# ecce-atom Ar Ar 81 0
+# ecce-atom Ar Ar 82 0
+# ecce-atom Ar Ar 83 0
+# ecce-atom Ar Ar 84 0
+# ecce-atom Ar Ar 85 0
+# ecce-atom Ar Ar 86 0
+# ecce-atom Ar Ar 87 0
+# ecce-atom Ar Ar 88 0
+# ecce-atom Ar Ar 89 0
+# ecce-atom Ar Ar 90 0
+# ecce-atom Ar Ar 91 0
+# ecce-atom Ar Ar 92 0
+# ecce-atom Ar Ar 93 0
+# ecce-atom Ar Ar 94 0
+# ecce-atom Ar Ar 95 0
+# ecce-atom Ar Ar 96 0
+# ecce-atom Ar Ar 97 0
+# ecce-atom Ar Ar 98 0
+# ecce-atom Ar Ar 99 0
+# ecce-atom Ar Ar 100 0
+# ecce-atom Ar Ar 101 0
+# ecce-atom Ar Ar 102 0
+# ecce-atom Ar Ar 103 0
+# ecce-atom Ar Ar 104 0
+# ecce-atom Ar Ar 105 0
+# ecce-atom Ar Ar 106 0
+# ecce-atom Ar Ar 107 0
+# ecce-atom Ar Ar 108 0
+# ecce-atom Ar Ar 109 0
+# ecce-atom Ar Ar 110 0
+# ecce-atom Ar Ar 111 0
+# ecce-atom Ar Ar 112 0
+# ecce-atom Ar Ar 113 0
+# ecce-atom Ar Ar 114 0
+# ecce-atom Ar Ar 115 0
+# ecce-atom Ar Ar 116 0
+# ecce-atom Ar Ar 117 0
+# ecce-atom Ar Ar 118 0
+# ecce-atom Ar Ar 119 0
+# ecce-atom Ar Ar 120 0
+# ecce-atom Ar Ar 121 0
+# ecce-atom Ar Ar 122 0
+# ecce-atom Ar Ar 123 0
+# ecce-atom Ar Ar 124 0
+# ecce-atom Ar Ar 125 0
+# ecce-atom Ar Ar 126 0
+# ecce-atom Ar Ar 127 0
+# ecce-atom Ar Ar 128 0
+# ecce-atom Ar Ar 129 0
+# ecce-atom Ar Ar 130 0
+# ecce-atom Ar Ar 131 0
+# ecce-atom Ar Ar 132 0
+# ecce-atom Ar Ar 133 0
+# ecce-atom Ar Ar 134 0
+# ecce-atom Ar Ar 135 0
+# ecce-atom Ar Ar 136 0
+# ecce-atom Ar Ar 137 0
+# ecce-atom Ar Ar 138 0
+# ecce-atom Ar Ar 139 0
+# ecce-atom Ar Ar 140 0
+# ecce-atom Ar Ar 141 0
+# ecce-atom Ar Ar 142 0
+# ecce-atom Ar Ar 143 0
+# ecce-atom Ar Ar 144 0
+# ecce-atom Ar Ar 145 0
+# ecce-atom Ar Ar 146 0
+# ecce-atom Ar Ar 147 0
+# ecce-atom Ar Ar 148 0
+# ecce-atom Ar Ar 149 0
+# ecce-atom Ar Ar 150 0
+# ecce-atom Ar Ar 151 0
+# ecce-atom Ar Ar 152 0
+# ecce-atom Ar Ar 153 0
+# ecce-atom Ar Ar 154 0
+# ecce-atom Ar Ar 155 0
+# ecce-atom Ar Ar 156 0
+# ecce-atom Ar Ar 157 0
+# ecce-atom Ar Ar 158 0
+# ecce-atom Ar Ar 159 0
+# ecce-atom Ar Ar 160 0
+# ecce-atom Ar Ar 161 0
+# ecce-atom Ar Ar 162 0
+# ecce-atom Ar Ar 163 0
+# ecce-atom Ar Ar 164 0
+# ecce-atom Ar Ar 165 0
+# ecce-atom Ar Ar 166 0
+# ecce-atom Ar Ar 167 0
+# ecce-atom Ar Ar 168 0
+# ecce-atom Ar Ar 169 0
+# ecce-atom Ar Ar 170 0
+# ecce-atom Ar Ar 171 0
+# ecce-atom Ar Ar 172 0
+# ecce-atom Ar Ar 173 0
+# ecce-atom Ar Ar 174 0
+# ecce-atom Ar Ar 175 0
+# ecce-atom Ar Ar 176 0
+# ecce-atom Ar Ar 177 0
+# ecce-atom Ar Ar 178 0
+# ecce-atom Ar Ar 179 0
+# ecce-atom Ar Ar 180 0
+# ecce-atom Ar Ar 181 0
+# ecce-atom Ar Ar 182 0
+# ecce-atom Ar Ar 183 0
+# ecce-atom Ar Ar 184 0
+# ecce-atom Ar Ar 185 0
+# ecce-atom Ar Ar 186 0
+# ecce-atom Ar Ar 187 0
+# ecce-atom Ar Ar 188 0
+# ecce-atom Ar Ar 189 0
+# ecce-atom Ar Ar 190 0
+# ecce-atom Ar Ar 191 0
+# ecce-atom Ar Ar 192 0
+# ecce-atom Ar Ar 193 0
+# ecce-atom Ar Ar 194 0
+# ecce-atom Ar Ar 195 0
+# ecce-atom Ar Ar 196 0
+# ecce-atom Ar Ar 197 0
+# ecce-atom Ar Ar 198 0
+# ecce-atom Ar Ar 199 0
+# ecce-atom Ar Ar 200 0
+# ecce-atom Ar Ar 201 0
+# ecce-atom Ar Ar 202 0
+# ecce-atom Ar Ar 203 0
+# ecce-atom Ar Ar 204 0
+# ecce-atom Ar Ar 205 0
+# ecce-atom Ar Ar 206 0
+# ecce-atom Ar Ar 207 0
+# ecce-atom Ar Ar 208 0
+# ecce-atom Ar Ar 209 0
+# ecce-atom Ar Ar 210 0
+# ecce-atom Ar Ar 211 0
+# ecce-atom Ar Ar 212 0
+# ecce-atom Ar Ar 213 0
+# ecce-atom Ar Ar 214 0
+# ecce-atom Ar Ar 215 0
+# ecce-atom Ar Ar 216 0
+# ecce-atom Ar Ar 217 0
+# ecce-atom Ar Ar 218 0
+# ecce-atom Ar Ar 219 0
+# ecce-atom Ar Ar 220 0
+# ecce-atom Ar Ar 221 0
+# ecce-atom Ar Ar 222 0
+# ecce-atom Ar Ar 223 0
+# ecce-atom Ar Ar 224 0
+# ecce-atom Ar Ar 225 0
+# ecce-atom Ar Ar 226 0
+# ecce-atom Ar Ar 227 0
+# ecce-atom Ar Ar 228 0
+# ecce-atom Ar Ar 229 0
+# ecce-atom Ar Ar 230 0
+# ecce-atom Ar Ar 231 0
+# ecce-atom Ar Ar 232 0
+# ecce-atom Ar Ar 233 0
+# ecce-atom Ar Ar 234 0
+# ecce-atom Ar Ar 235 0
+# ecce-atom Ar Ar 236 0
+# ecce-atom Ar Ar 237 0
+# ecce-atom Ar Ar 238 0
+# ecce-atom Ar Ar 239 0
+# ecce-atom Ar Ar 240 0
+# ecce-atom Ar Ar 241 0
+# ecce-atom Ar Ar 242 0
+# ecce-atom Ar Ar 243 0
+# ecce-atom Ar Ar 244 0
+# ecce-atom Ar Ar 245 0
+# ecce-atom Ar Ar 246 0
+# ecce-atom Ar Ar 247 0
+# ecce-atom Ar Ar 248 0
+# ecce-atom Ar Ar 249 0
+# ecce-atom Ar Ar 250 0
+# ecce-atom Ar Ar 251 0
+# ecce-atom Ar Ar 252 0
+# ecce-atom Ar Ar 253 0
+# ecce-atom Ar Ar 254 0
+# ecce-atom Ar Ar 255 0
+# ecce-type Ar 39.948 Ar

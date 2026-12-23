@@ -157,11 +157,16 @@ each code supplies is listed in its parse specification
 1. Choose **Properties > MOs**. The panel lists the orbitals in a table, one
    row for each. The columns are **MO**, **E (Hartree)** and **Occ #**,
    and the rows are sorted by energy.
-2. In the choice next to **Compute**, choose **MO**, **Density** or **Spin
-   Density**.
-3. Select an orbital row.
-4. Click **Compute**. ECCE calculates the orbital on a grid and draws its
-   surface in the 3D view, with different colours for the two signs.
+2. Click an orbital's row, or move to it with the arrow keys. ECCE
+   calculates the orbital on a grid and draws its surface in the 3D view,
+   with different colours for the two signs. If that takes more than half a
+   second a progress bar appears; you can go on to another row without
+   waiting for it.
+3. Untick **Show surface** to hide the surface without discarding it. While
+   it is unticked, a click selects a row without drawing it; tick it again
+   to see the selected orbital.
+4. For the density and the other surfaces of the whole molecule, choose
+   **Properties > Surfaces**, set the view up and press **Compute**.
 5. Use the toolbar buttons of the panel to change how the surface is drawn
    (for example **Contour**), and **View Coeff...** to read the coefficients
    of the selected orbital.

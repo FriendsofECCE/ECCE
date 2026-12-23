@@ -1,4 +1,5 @@
 #include "util/FrameTiming.H"
+#include <cmath>
 #include <iostream>
   using std::cout;
   using std::endl;
@@ -78,7 +79,7 @@ bool GTStepCmd::execute()
     // its position.
     int ndummy = 0;
     for (int j = 0; j < natoms; j++)
-      if (sgfrag->atomRef(j)->atomicSymbol() == "X") ndummy++;
+      if (sgfrag->atomRef(j)->isDummy()) ndummy++;
     const bool skipDummies = ndummy > 0 && trace->rows() == natoms - ndummy;
     // A protonation ensemble's frames carry one more atom than the input
     // (CREST appends the proton): add the missing atoms from the row labels
@@ -100,7 +101,7 @@ bool GTStepCmd::execute()
     }
     int row = 0;
     for (int j = 0; j < natoms; j++) {
-      if (skipDummies && sgfrag->atomRef(j)->atomicSymbol() == "X") continue;
+      if (skipDummies && sgfrag->atomRef(j)->isDummy()) continue;
       double coords[] = {
         trace->value(step,row,0),
         trace->value(step,row,1),
@@ -110,28 +111,36 @@ bool GTStepCmd::execute()
       sgfrag->atomRef(j)->coordinates(coords);
     }
     if (frametiming::enabled()) frametiming::add("coords", frametiming::now() - tCoords);
-    //TODO decide what to do if there is no lattice - create one?
-    if (lattice && latticeprop && latticeprop->nearestTable(step) >= 0) {
+    if (latticeprop && latticeprop->nearestTable(step) >= 0) {
          step = latticeprop->nearestTable(step);
-         float x,y,z;
-         x = latticeprop->value(step,0,0);
-         y = latticeprop->value(step,0,1);
-         z = latticeprop->value(step,0,2);
-
-         MPoint a1(x,y,z);
-         x = latticeprop->value(step,1,0);
-         y = latticeprop->value(step,1,1);
-         z = latticeprop->value(step,1,2);
-         MPoint a2(x,y,z);
-         x = latticeprop->value(step,2,0);
-         y = latticeprop->value(step,2,1);
-         z = latticeprop->value(step,2,2);
-         MPoint a3(x,y,z);
-         a1.print("a1");
-         a2.print("a2");
-         a3.print("a3");
-         lattice->assign(a1,a2,a3);
-         sg->touchLattice() ;
+         MPoint v[3];
+         for (int k = 0; k < 3; k++)
+            v[k].xyz(latticeprop->value(step,k,0), latticeprop->value(step,k,1),
+                     latticeprop->value(step,k,2));
+         if (lattice) {
+            v[0].print("a1");
+            v[1].print("a2");
+            v[2].print("a3");
+            lattice->assign(v[0],v[1],v[2]);
+            sg->touchLattice() ;
+         } else if (fabs(v[0].dotProduct(v[1].crossProduct1(v[2]))) > 1e-6) {
+            // A box the run made around a structure without a cell.  Frames
+            // are stored with the box from (0,0,0), so it is not centred on
+            // the atoms; their centre only places a compact GROMACS cell.
+            LatticeDef box(1., 1., 1., 90., 90., 90.);
+            box.assign(v[0],v[1],v[2]);
+            box.setCentering(false);
+            double c[3] = {0., 0., 0.};
+            for (int j = 0; j < natoms; j++)
+               for (int k = 0; k < 3; k++)
+                  c[k] += sgfrag->atomRef(j)->coordinates()[k] / natoms;
+            box.setFragCenter(c[0], c[1], c[2]);
+            sg->setFrameBox(&box);
+         } else {
+            sg->setFrameBox(0);
+         }
+    } else if (!lattice) {
+         sg->setFrameBox(0);
     }
 
     // Frames of an MD run written without -pbc mol -ur compact (before

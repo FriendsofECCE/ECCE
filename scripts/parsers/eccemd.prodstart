@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+# "averages from step 10000, 20.000000 ps": where MD Summary starts to average.
+import re
+import sys
+
+found = re.search(r', (\S+) ps', sys.stdin.readline())
+if found:
+    print('key: MDPRODSTART\nsize:\n1\nvalues:\n%.10g\nunits:\nps\nEND' % float(found.group(1)))

@@ -81,6 +81,10 @@ class CalcMgr: public CalcMgrGUI
 DECLARE_CLASS( CalcMgr )
   
 public:
+  /// Starts the background connects of the SSH folders marked for it.  ssh
+  /// may ask for a password: call it once the window is shown.
+  void connectSshAtStart();
+
   /// The Organizer's menu bar, also while a tool tab's is on the frame
   /// (#983).  Not a GetMenuBar() override: wxFrameBase::SetMenuBar compares
   /// with GetMenuBar() and would refuse to swap the bars.
@@ -624,6 +628,7 @@ protected:
   // Roots for the ECCE servers in ~/.ECCE/AddedServers (#767).
   void syncServerRoots();
   bool connectServer(const string& ref);
+  void connectServersAtStart();
   bool connectSsh(const string& address);
   // What a connect's worker brings back: the probe's answer and, when the
   // folder is there, its listing for the root's metadata (#1303).

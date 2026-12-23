@@ -22,7 +22,7 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'scripts'))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from ecce_codefiles import ecce_home, layer_dirs      # noqa: E402
+from ecce_codefiles import ecce_home, layer_dirs, pack_roots, shipped_dir, version_key      # noqa: E402
 
 OK, USAGE, NETWORK, CHECKSUM, LAYOUT, INCOMPATIBLE, PERMISSION, CONFLICT, NOT_INSTALLED = range(9)
 
@@ -34,6 +34,8 @@ BUILTIN_PARTS = {
     'pixmaps': 'data/client/pixmaps',
     'verify': 'data/client/config/verify',
     'help': 'doc/help',
+    'properties': 'data/client/config',
+    'examples': 'data/client/examples',
 }
 NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 SHA_RE = re.compile(r'^[0-9a-f]{64}$')
@@ -73,20 +75,11 @@ def ecce_version():
         return '0'
 
 
-def version_key(text):
-    """'9.7.0-dev' -> (9, 7, 0); letters after the numbers are ignored."""
-    nums = []
-    for part in str(text).split('-')[0].split('.'):
-        match = re.match(r'\d+', part)
-        nums.append(int(match.group()) if match else 0)
-    while len(nums) > 1 and nums[-1] == 0:
-        nums.pop()
-    return tuple(nums)
-
-
 def layers():
+    """[(name, folder)] in search order; 'ecce' holds the packs that come with ECCE."""
     user, system = layer_dirs()
-    return [('user', user), ('system', system)] if system else [('user', user)]
+    return [(name, base) for name, base in
+            (('user', user), ('system', system), ('ecce', shipped_dir())) if base]
 
 
 def sha256_bytes(data):
@@ -150,7 +143,7 @@ def check_member_name(name):
         raise PackError(LAYOUT, 'unsafe path in the pack: %r' % name)
 
 
-def installed(ctx=None):
+def installed():
     """[(layer, folder, manifest or None)] for every pack folder in every layer."""
     found = []
     for layer, base in layers():
@@ -168,11 +161,31 @@ def installed(ctx=None):
     return found
 
 
+def in_use():
+    """installed() without copies that another copy of the same pack replaces."""
+    roots = pack_roots()
+    return [p for p in installed() if p[2] and p[1] in roots]
+
+
+def shipped(name):
+    """The manifest of the pack NAME that comes with ECCE, or None."""
+    return next((m for layer, _f, m in installed() if layer == 'ecce' and m and m['name'] == name), None)
+
+
 def describe(layer, folder, manifest):
     if manifest is None:
-        return {'name': os.path.basename(folder), 'layer': layer, 'location': folder, 'broken': True}
+        return {'name': os.path.basename(folder), 'layer': layer, 'location': folder, 'broken': True,
+                'in_use': False}
+    def read(path):
+        with open(os.path.join(folder, *path.split('/')), 'rb') as handle:
+            return handle.read()
+    try:
+        examples = example_sets(manifest, read)
+    except (OSError, PackError):
+        examples = []       # `verify` says what is wrong
     return {'name': manifest['name'], 'version': manifest['version'], 'min_ecce': manifest['min_ecce'],
-            'codes': manifest['codes'], 'layer': layer, 'location': folder}
+            'codes': manifest['codes'], 'layer': layer, 'location': folder, 'in_use': folder in pack_roots(),
+            'examples': examples}
 
 
 # ---- index and download
@@ -238,8 +251,8 @@ def do_available(ctx):
     """The index's packs, each with what installing it would do here."""
     where, entries = load_index(ctx)
     have = {}
-    for layer, folder, manifest in installed():
-        if manifest and manifest['name'] not in have:      # user before system
+    for layer, folder, manifest in in_use():
+        if manifest['name'] not in have:      # user before system
             have[manifest['name']] = (manifest['version'], layer)
     packs = []
     for entry in entries:
@@ -307,8 +320,27 @@ def check_pack(ctx, archive):
             raise PackError(CHECKSUM, 'SHA-256 of %s differs from the manifest' % name, pack)
         contents[name] = data
         modes[name] = member_mode(name, data, (archive.getinfo(name).external_attr >> 16) & 0o777)
+    example_sets(manifest, contents.__getitem__)
     ctx.log('verify', '%s %s: %d files, manifest and checksums ok' % (pack, manifest['version'], len(contents)))
     return manifest, contents, modes
+
+
+def example_sets(manifest, read):
+    """[{id, title}] of the pack's example sets; raises 4 for a file in none.
+
+    read(path) gives a pack file's bytes. A set is examples/<id>/ with a
+    set.txt whose first two lines are the title and the description.
+    """
+    paths = [e['path'] for e in manifest['files'] if e['path'].startswith('examples/')]
+    sets = []
+    for name in sorted({p.split('/')[1] for p in paths}):
+        text = 'examples/%s/set.txt' % name
+        lines = read(text).decode('utf-8', 'replace').splitlines() if text in paths else []
+        if len(lines) < 2 or not lines[0].strip() or not lines[1].strip():
+            raise PackError(LAYOUT, 'examples/%s is not an example set: no set.txt with a title and a description'
+                            % name, manifest['name'])
+        sets.append({'id': name, 'title': lines[0].strip()})
+    return sets
 
 
 def writable_error(err, path):
@@ -328,6 +360,14 @@ def do_install(ctx, source, system=False, allow_downgrade=False, require_newer=F
     target = layer_dirs()[1 if system else 0]
     if target is None:
         raise PackError(USAGE, 'no system pack folder is configured')
+    own = shipped(name)
+    if own and version_key(version) <= version_key(own['version']):
+        # It would lie there unused: pack_roots takes only a newer copy.
+        if version_key(version) < version_key(own['version']):
+            raise PackError(CONFLICT, '%s %s comes with ECCE; %s is older and cannot replace it'
+                            % (name, own['version'], version), name)
+        return {'pack': name, 'version': version, 'location': os.path.join(shipped_dir(), name),
+                'message': '%s %s comes with ECCE and is installed already' % (name, version)}
     for layer, folder, other in installed():
         if other is None:
             continue
@@ -386,7 +426,7 @@ def do_install(ctx, source, system=False, allow_downgrade=False, require_newer=F
 
 
 def do_update(ctx, name, system=False):
-    here = [(l, f, m) for l, f, m in installed() if m and m['name'] == name]
+    here = [(l, f, m) for l, f, m in in_use() if m['name'] == name]
     if not here:
         raise PackError(NOT_INSTALLED, 'pack %s is not installed' % name, name)
     layer, folder, manifest = here[0]
@@ -394,13 +434,21 @@ def do_update(ctx, name, system=False):
     if version_key(str(entry.get('version', '0'))) <= version_key(manifest['version']):
         return {'pack': name, 'version': manifest['version'], 'location': folder,
                 'message': '%s %s is up to date' % (name, manifest['version'])}
-    return do_install(ctx, name, system=(layer == 'system'), require_newer=True)
+    # A newer version of a pack that comes with ECCE goes to the user's folder
+    # (or --system): the install itself is never written.
+    return do_install(ctx, name, system=(layer == 'system' or (layer == 'ecce' and system)),
+                      require_newer=True)
 
 
 def do_remove(ctx, name, system=False):
     layer = 'system' if system else 'user'
     base = dict(layers()).get(layer)
     folder = os.path.join(base, name) if base else None
+    own = shipped(name)
+    if own and not os.path.isdir(folder or ''):
+        raise PackError(CONFLICT, '%s %s comes with ECCE and cannot be removed%s' % (name, own['version'], (
+            ' (a copy in the all-users folder can: --system)' if not system and any(
+                layer == 'system' and m and m['name'] == name for layer, _f, m in installed()) else '')), name)
     if (not folder or not NAME_RE.match(name) or not os.path.isdir(folder)
             or not os.path.isfile(os.path.join(folder, 'manifest.json'))):
         raise PackError(NOT_INSTALLED, 'pack %s is not installed in the %s folder' % (name, layer), name)
@@ -409,7 +457,10 @@ def do_remove(ctx, name, system=False):
         shutil.rmtree(folder)
     except PermissionError as err:
         raise writable_error(err, folder)
-    return {'pack': name, 'location': folder, 'message': 'removed %s' % name}
+    message = 'removed %s' % name
+    if own:
+        message += '; version %s, which comes with ECCE, stays' % own['version']
+    return {'pack': name, 'location': folder, 'message': message}
 
 
 def do_verify(ctx, name=None):
@@ -422,7 +473,8 @@ def do_verify(ctx, name=None):
             raise PackError(LAYOUT, '%s has no readable manifest.json' % folder, os.path.basename(folder))
         listed = {e['path']: e['sha256'] for e in manifest['files']}
         present = set()
-        for root, _dirs, files in os.walk(folder):
+        for root, dirs, files in os.walk(folder):
+            dirs[:] = [d for d in dirs if d != '__pycache__']    # Python's, once a script has run
             for fname in files:
                 rel = os.path.relpath(os.path.join(root, fname), folder).replace(os.sep, '/')
                 if rel != 'manifest.json':
@@ -442,7 +494,8 @@ def do_verify(ctx, name=None):
 
 
 def do_paths(ctx, code=None):
-    packs = [(l, f, m) for l, f, m in installed() if m and (code is None or code in m['codes'])]
+    active = in_use()
+    packs = [p for p in active if code is None or code in p[2]['codes']]
     if code and not packs:
         raise PackError(NOT_INSTALLED, 'no installed pack provides %s' % code)
     home = ecce_home()
@@ -455,12 +508,9 @@ def do_paths(ctx, code=None):
                 continue
             seen.add(key)
             hit = None
-            for layer, _base in layers():       # user, then system
-                for l2, f2, m2 in installed():
-                    if l2 == layer and m2 and os.path.isfile(os.path.join(f2, part, rest)):
-                        hit = (layer, os.path.join(f2, part, rest), m2['name'])
-                        break
-                if hit:
+            for layer, folder, other in active:       # in search order
+                if os.path.isfile(os.path.join(folder, part, rest)):
+                    hit = (layer, os.path.join(folder, part, rest), other['name'])
                     break
             if not hit and part in BUILTIN_PARTS:
                 built = os.path.join(home, *BUILTIN_PARTS[part].split('/'), rest)
@@ -548,7 +598,11 @@ def main(argv=None):
                 print('%-12s %-10s %-16s %s' % (pack['name'], pack['version'], pack['status'],
                                                 pack['installed'] or ''))
             else:
-                print('%-12s %-10s %-7s %s' % (pack['name'], pack.get('version', '?'), pack['layer'], pack['location']))
+                print('%-12s %-10s %-7s %s%s' % (
+                    pack['name'], pack.get('version', '?'), pack['layer'], pack['location'],
+                    '' if pack['in_use'] else '  (not used)'))
+                for one in pack.get('examples', []):
+                    print('%-12s example set: %s' % ('', one['title']))
         for f in result.get('files', []):
             print('%-8s %s' % (f['layer'], f['path']))
     else:

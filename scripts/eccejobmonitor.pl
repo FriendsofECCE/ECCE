@@ -215,7 +215,7 @@ my %gConfig = (
     'ecceVersion'		=> 'VersionUnspecified',
     'endOfParams'		=> 'EndOfText',
     'endOfPDF'			=> 'EndOfText',
-    'fileSizeLimit'		=> undef,	# MB; larger traj.xtc/.trr/ener.edr/topol.tpr are left
+    'fileSizeLimit'		=> undef,	# MB; larger sizeLimitedFiles are left
     'filesToTransfer'		=> undef,
     'freqFileReopen'		=> 18,
     'host'			=> '-',
@@ -249,6 +249,7 @@ my %gConfig = (
     'portStart'			=> 3852,
     'progress'			=> 0,		# {0, 1}
     'regExp'			=> 1,		# {0, 1}
+    'sizeLimitedFiles'		=> 'traj.xtc ener.edr topol.tpr traj.trr',
     'systemName'		=> '-',
     'timeLimitFileExist'	=> undef,
     'timeLimitFileExistStat'	=> undef,
@@ -492,6 +493,8 @@ EOT
 					0		no
 					1		yes
 					default: %regExp
+    sizeLimitedFiles		the filesToTransfer that fileSizeLimit is for
+					default: %sizeLimitedFiles
     systemName			name of study (md)
 					default: %systemName
     timeLimitFileExist		seconds to wait for a file to exist
@@ -2647,7 +2650,7 @@ sub JobFilesGet
 
     # filesToTransfer entries larger than fileSizeLimit stay on the machine:
     # a note is appended to the job output (sent below) and the file is
-    # skipped here.  Only GROMACS's trajectory files are size-checked: an
+    # skipped here.  Only trajectory files (sizeLimitedFiles) are checked: an
     # orbital guess (.chk/.gbw/.movecs) must come back however big it is, or
     # the next job's guess breaks.  The job's own outputs are sent however
     # big they are.
@@ -2659,8 +2662,8 @@ sub JobFilesGet
         foreach my $f (split /\s+/, $gConfig{'filesToTransfer'})
         {
             (my $base = $f) =~ s/^.*\///;
-            next unless ($base eq 'traj.xtc' || $base eq 'ener.edr'
-                         || $base eq 'topol.tpr' || $base eq 'traj.trr');
+            next unless (grep { $_ eq $base }
+                         split /\s+/, $gConfig{'sizeLimitedFiles'});
             my $path = ($gConfig{'monitoringMode'} eq 'live')
                        ? $f : $gConfig{'importDir'} . $f;
             next unless (-e $path);
@@ -2668,11 +2671,11 @@ sub JobFilesGet
             $skipTransfer{$f} = 1;
             my $msg = "$f was left in the run directory: it is larger than " .
                       "the $limit MB fetch limit. Use ecce-fetch to fetch " .
-                      "it later.\n";
-            LogMsg $msg;
+                      "it later.";
+            LogMsg "$msg\n";       # chomps what it is given
             if (open(OUT, ">> $gConfig{'jobOutputFile2'}"))
             {
-                print OUT $msg;
+                print OUT "$msg\n";
                 close OUT;
             }
         }
@@ -4625,7 +4628,8 @@ sub PDFileRead
 #	Average=<key>		with Progress: keep the running mean and standard
 #				deviation of this key over the stage's records,
 #				sent as avg= sd= n= (a dynamics run's temperature
-#				is its average, not the last log step)
+#				is its average, not the last log step).  It
+#				starts over when Remember=average_from is set
 #	Count=<name>		with Progress: every number the regex captures on a
 #				line (all its matches, so \G can walk along a row of
 #				frequencies) adds to {name_real} or {name_imag}, by
@@ -5000,6 +5004,15 @@ sub ProgressLine
                 shift @$h while (@$h > $max);
                 $$hs{'gen'} = $gen;
             }
+        }
+
+        #  The average starts over where a run of several stages begins
+        #  production: {average_from}, its first step, is remembered there.
+        my $from = $gProgMem{'average_from'};
+        if (defined $from && $from ne ($$st{'avgfrom'} // ''))
+        {
+            $$st{'avgfrom'} = $from;
+            delete @$st{qw(avg avgrec)};
         }
 
         my $ak = $$entry[7];

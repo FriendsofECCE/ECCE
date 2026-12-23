@@ -4,6 +4,7 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -13,6 +14,7 @@ from ai_inputs_test import replay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 
 
 def main():
@@ -31,7 +33,7 @@ def main():
     results, differences = {}, []
     with tempfile.TemporaryDirectory(prefix='ai-misc2-') as tmp:
         root = args.artifacts or Path(tmp) / 'artifacts'
-        script = ((args.capture_perl or REPO / 'scripts/parsers') / ('ai.' + args.code)).resolve()
+        script = ((args.capture_perl or PARSERS) / ('ai.' + args.code)).resolve()
         if args.capture_perl:
             assert script.read_bytes().startswith(b'#!/usr/bin/env perl'), 'capture requires original Perl'
         # md.gmxtask dispatches the child through its shebang, just as the editor
@@ -39,7 +41,7 @@ def main():
         stage = Path(tmp) / 'scripts'
         stage.mkdir()
         for name in ('md.gmxtask', 'md_parse.py', 'nwchem_parse.py', 'xtb_parse.py', 'gromacs.tpl'):
-            shutil.copyfile(REPO / 'scripts/parsers' / name, stage / name)
+            shutil.copyfile(PARSERS / name, stage / name)
         shutil.copyfile(script, stage / script.name)
         (stage / script.name).chmod(0o755)
         for case in cases:
@@ -53,7 +55,7 @@ def main():
                 work.mkdir(parents=True, exist_ok=False)
                 data = base64.b64decode(case['model'])
                 (work / 'model.xml').write_bytes(data)
-                env = dict(os.environ, ECCE_HOME=str(REPO), PYTHONPATH=str(REPO / 'scripts/parsers'))
+                env = dict(os.environ, ECCE_HOME=str(REPO), PYTHONPATH=str(PARSERS))
                 env.pop('ECCE_AI_DEBUG', None)
                 r = subprocess.run([sys.executable, str(stage / 'md.gmxtask')], input=data,
                                    cwd=str(work), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

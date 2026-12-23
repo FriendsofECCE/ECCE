@@ -22,6 +22,7 @@
 <appdescriptor>
 
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <Editor theorydialog="cresttheory.py" runtypedialog="crestruntype.py">
   <Theory category="SE" name="GFN2-xTB" needsBasis="false">
@@ -71,5 +72,13 @@
   <LaunchPreprocessor>crest.launchpp</LaunchPreprocessor>
   <Importer>crest.expt</Importer>
 </IntegrationFiles>
+
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>crest</ProgramNames>
+<ProgramSignature>crest</ProgramSignature>
+<ProgramExample>/usr/local/bin/crest</ProgramExample>
+<ProgramCommand>$crest crest.xyz &lt;options from line 1 of $inFile&gt; --xnam $xtb -T $totalprocs &gt; $outFile 2&gt;&amp;1
+# gensub first splits $inFile into the options and crest.xyz; $xtb is the path registered for xTB on this machine</ProgramCommand>
+<ProgramCommandExample>nice $crest crest.xyz --gfnff --xnam $xtb &gt; $outFile</ProgramCommandExample>
 
 </appdescriptor>

@@ -32,6 +32,9 @@
 #          Within a group rows keep this file's order.  A new energy
 #          property needs only its line here, with a group.
 #
+# A code pack brings its own keys in properties/properties of the pack, in
+# this format (docs/claude/codereg/code-pack-manifest-format-475.md).
+#
 ###############################################################################
 # Fields MUST be tab separated.  If they are not, you should get a fatal
 # assert runnning load_refdb.
@@ -99,6 +102,10 @@ Energy		Heat of Formation			HFENERGY	Energy		PropValue	Total
 # xtb's HOMO-LUMO gap.  Units class NA: it is stored in eV, which the
 # Hartree/kcal converter must not rescale.
 Energy		HOMO-LUMO Gap			HLGAP		NA		PropValue	Derived
+# Plane-wave codes: the Fermi level of a run with smearing, and the band gap on
+# the calculated path (HLGAP is the gap at the k-points of the SCF).  In eV.
+Energy		Fermi Level			EFERMI		NA		PropValue	Derived
+Energy		Band Gap on the Path		BANDGAP		NA		PropValue	Derived
 # CREST conformer energies relative to the lowest, kcal/mol (class NA: stored
 # as kcal/mol, not rescaled); meaningful within one method only.
 Energy		Relative Conformer Energy		CONFREL		NA		PropTSVector<Geometry Step>
@@ -165,6 +172,7 @@ Energy		Total Energy Vector			TEVEC		Energy		PropTSVector<Geometry Step>
 Energy		Kinetic Energy Vector			KEVEC		Energy		PropTSVector<Geometry Step>
 Energy		Potential Energy Vector			PEVEC		Energy		PropTSVector<Geometry Step>
 Energy		TimeStep Vector				TIMEVEC		Time		PropTSVector<Geometry Step>
+Geometry	Frame Time				FRAMETIME	NA		PropTSVector<Trajectory Frame>
 Energy		Temperature Vector			TEMPVEC		Temperature	PropTSVector<Geometry Step>
 Energy		Pressure Vector				PRESSVEC	Pressure	PropTSVector<Geometry Step>
 Energy		MD Potential Energy Vector			MDPEVEC	Energy	PropTSVector<Geometry Step>
@@ -183,6 +191,12 @@ MDSummary		MD Average Temperature			MDTEMPAVG	Temperature	PropValue
 MDSummary		MD Average Pressure			MDPRESAVG	Pressure	PropValue
 MDSummary		MD Average Volume			MDVOLAVG	NA	PropValue
 MDSummary		MD Average Density			MDDENSAVG	NA	PropValue
+MDSummary		MD Production Start			MDPRODSTART	Time	PropValue
+# A cell stretched during production (md_stretch.py): stress in GPa against
+# strain in per cent, and the slope up to 1 % strain in GPa (class NA: not rescaled).
+MDSummary		Young's Modulus (to 1 % strain)		MDYOUNG	NA	PropValue
+MDSummary		Stiffness, Sides Fixed (to 1 % strain)	MDSTIFF	NA	PropValue
+Dynamics		Stress against Strain			STRESSSTRAIN	NA	PropTable<Strain,Stress>
 MDSummary		Maximum Force			FMAX	NA	PropValue
 Energy		SCF Energy Vector			ESCFVEC		Energy		PropTSVector<Geometry Step>
 Energy		DFT Energy Vector			EDFTVEC		Energy		PropTSVector<Geometry Step>
@@ -291,6 +305,17 @@ Derived		Electric Field Gradient Eigenvalues	EFIELDEIGVAL	EFieldGrad	PropVector<
 #							   		     
 EStruct		MOs					MO		Electrons	PropTable<Basis Function,Basis Function>
 EStruct		MOs (Beta)				MOBETA		Electrons	PropTable<Basis Function,Basis Function>
+#  Bands of a crystal in eV (class NA), shown by the Band Structure panel: one row
+#  per k-point.  KPOINTS: k in reciprocal lattice vectors, weight.  BANDPATH:
+#  distance along the path in 1/bohr, then k; its row labels are the corners' names.
+#  BANDFILL: number of filled bands (absent for a metal).
+EStruct		K-points				KPOINTS		NA		PropTable<K Point,Component>
+EStruct		Band Energies				KEIGEN		NA		PropTable<K Point,Band>
+EStruct		Band Path				BANDPATH	NA		PropTable<Path Point,Component>
+EStruct		Band Energies on the Path		BANDS		NA		PropTable<Path Point,Band>
+EStruct		Filled Bands on the Path		BANDFILL	NA		PropValue
+#  Density of states of a crystal: energy in eV, states per eV and cell, states below.
+EStruct		Density of States			DOS		NA		PropTable<Energy Point,Component>
 EStruct		MO Energies				ORBENG		Energy		PropVector<Basis Function>
 EStruct		MO Energies (beta)			ORBENGBETA	Energy		PropVector<Basis Function>
 EStruct		MO Occupations				ORBOCC		Charge		PropVector<Basis Function>
@@ -433,6 +458,8 @@ Energy		Potential Energy Vector			PECPVEC		Energy		PropTSVector<Geometry Step>
 Energy		Electron Kinetic Vector			EKCPVEC		Energy		PropTSVector<Geometry Step>
 Energy		Ion Kinetic Vector			IKCPVEC		Energy		PropTSVector<Geometry Step>
 Energy		TimeStep Vector				TIMECPVEC	Time		PropTSVector<Geometry Step>
+# A structure in reduced units: NA, never Angstrom (#1202).
+Geometry	GeometryTrace (reduced units)		BEADTRACE	NA		PropTSVecTable<Geometry Step,Atom,Coordinate>
 Geometry	GeometryTrace				TGRADCPVEC	Length		PropTSVecTable<Geometry Step,Atom,Coordinate>
 Energy		Gradient Norm Vector			GRADNORMCPVEC	Gradient	PropTSVector<Geometry Step>
 Energy		Orbital Gradient Norm Vector		OGRADNORMCPVEC	Gradient	PropTSVector<Geometry Step>

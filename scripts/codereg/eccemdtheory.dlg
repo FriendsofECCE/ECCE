@@ -1,0 +1,19 @@
+# ECCE-MD Theory Details for the native engine (bin/ecce-dialog), the same
+# dialog as eccemdtheory.py.  Keep the two in step: tests/dialogs/native_test.py
+# compares what they send.
+
+dialog title="ECCE-MD Editor: Theory Details"
+
+box label="Water"
+combo name=ES.Theory.ECCEMD.WaterModel label="Water model:" choices="SPC/E (rigid)|TIP3P (rigid)|SPC/Fw (flexible)" default="SPC/E (rigid)" export=1
+note label="Used for water, and for Na+ and Cl- (rigid models only)."
+note label="Other parameters follow from the molecules of the structure."
+
+box label="Range"
+float name=ES.Theory.ECCEMD.Cutoff label="Cutoff:" unit=A default=9.0 hard="(0..)" soft="[6..14]" export=1
+check name=ES.Theory.ECCEMD.TailCorrection label=" Lennard-Jones correction beyond the cutoff (not in NVE)" default=1 export=1
+
+box label="Filling a Box (structure without a cell)"
+int name=ES.Theory.ECCEMD.Copies label="Copies of the structure:" default=500 hard="[1..)" soft="[10..5000]" export=1
+float name=ES.Theory.ECCEMD.Density label="Density:" unit=g/cm3 default=1.0 hard="(0..)" soft="[0.001..5]" export=1
+note label="A structure with a cell is used as it is; these two are then ignored."

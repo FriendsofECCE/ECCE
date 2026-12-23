@@ -115,8 +115,10 @@ string JCode::missingPackMessage(void) const
 {
   if (p_missingPack.empty()) return "";
   return p_name + " is not installed: this calculation is read-only. "
-         "Install the " + p_missingPack + " code pack to edit or run it "
-         "(ecce-pack install " + p_missingPack + ").";
+         "To edit or run it, download the " + p_missingPack + " code pack (" +
+         p_missingPack + "-<version>.zip) from "
+         "https://github.com/FriendsofECCE/ECCE/releases and install it with "
+         "\"ecce-pack install <zip>\".";
 }
 
 
@@ -198,6 +200,13 @@ bool JCode::get_bool(const string& key, bool& value) const
   }
 
   return retval;
+}
+
+GeomConstraintUse JCode::constraintUse() const
+{
+  return GeomConstraintUse(getValue("ConstraintKinds"),
+                           getValue("ConstraintRuntypes"),
+                           getValue("ConstraintsNotUsed"));
 }
 
 bool JCode::get_int(const string& key, int& value) const 
@@ -625,9 +634,11 @@ vector<TRunType> *JCode::runTypes(const TTheory* theory) const
 // and the fallback for every dialog that has no .dlg yet.
 static string nativeDialogCommand(const string& pyfile, const string& pythonCmd)
 {
-  const char *on = getenv("ECCE_NATIVE_DIALOGS");
+  // A dialog named x.dlg in the .edml has no Python form to fall back to.
+  const bool only = pyfile.size() > 4 && pyfile.compare(pyfile.size() - 4, 4, ".dlg") == 0;
+  const char *on = only ? "1" : getenv("ECCE_NATIVE_DIALOGS");
   if (!on || !*on || string(on) == "0" || pyfile.size() < 3) return pythonCmd;
-  string dlg = pyfile.substr(0, pyfile.size() - 3) + ".dlg";
+  string dlg = only ? pyfile : pyfile.substr(0, pyfile.size() - 3) + ".dlg";
   string exe = string(Ecce::ecceHome()) + "/bin/ecce-dialog";
 #ifdef _WIN32
   exe += ".exe";
@@ -792,6 +803,13 @@ bool JCode::supportsDummyAtoms(void) const
 {
   bool supported = true;
   get_bool("SupportsDummyAtoms", supported);
+  return supported;
+}
+
+bool JCode::supportsBeads(void) const
+{
+  bool supported = false;
+  get_bool("SupportsBeads", supported);
   return supported;
 }
 

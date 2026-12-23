@@ -40,6 +40,11 @@ bool SolvateCmd::execute()
    SGContainer *sg = dynamic_cast<SGContainer*>(getReceiver());
    SGFragment *frag = sg->getFragment();
    if (!frag) { setErrorMessage("there is no structure"); return false; }
+   if (frag->lengthUnit() == Fragment::REDUCED) {
+      setErrorMessage("the solvent is in Angstrom and cannot go into a "
+                      "structure in reduced units (sigma)");
+      return false;
+   }
 
    solvate::SolventBox box;
    string err;

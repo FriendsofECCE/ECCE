@@ -40,6 +40,14 @@ field does not know, ECCE says which type is missing and writes no input.
 - **KremerGrest**: a melt of coarse-grained polymer chains; see
   [below](#a-bead-spring-polymer-melt).
 
+- **Molecular**: molecules, water and ions with a force field such as AMBER, GAFF
+  or OPLS-AA, prepared for GROMACS; see
+  [below](#a-system-prepared-for-gromacs).
+
+- **ReaxFF**: a reactive force field; see [below](#reactions-with-a-reactive-force-field).
+- **EAM**, **MEAM**, **Tersoff** and **StillingerWeber**: potentials for metals
+  and semiconductors; see [below](#metals-and-semiconductors).
+
 All values in the dialogs are in the units their labels give. **Unit style** only
 chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
 (eV, ps, bar). ECCE converts, and the first lines of the input name the units.
@@ -59,6 +67,256 @@ A time step of 0.5 fs suits structures with O-H bonds, 1 to 5 fs heavier atoms.
 
 **Geometry** is a minimisation, with the cell fixed or relaxed.
 
+### Several stages in one run
+
+A structure from the Builder is seldom ready for a production run: atoms may be
+too close, and the temperature and the density are not yet those you ask for.
+**Stages before production** in Runtype Details prepares it in the same run. Each
+stage is optional and they run in this order, as in a GROMACS study:
+
+1. **Minimisation** removes the largest forces.
+2. **Heating** (NVT) raises the temperature steadily from the one you give to
+   the temperature of the run.
+3. **Equilibration** (NVT or NPT) lets the system settle at that temperature.
+   Choose NPT if the density has to adjust; it needs a periodic cell.
+4. Production is the run itself, with the ensemble and the steps under
+   **Molecular Dynamics**.
+
+**Change the temperature during production** goes steadily from **Temperature**
+to **Temperature at the end**, to melt or cool a sample for example. It
+needs a thermostat, so NVE does not offer it.
+
+The energies and the trajectory start at the heating and share one time axis; the
+minimisation has no time and is only in the output file. **Speed Distribution** and
+**Displacement** use the production stage only. So do the averages
+in **MD Summary**, whose heading gives the time they are taken over ("Averages
+over production, 20-100 ps"), and the average temperature in the Progress box
+once production has begun. A run that stopped before production has no averages.
+
+### Restart files, and continuing a run
+
+**Write restart files** in Runtype Details keeps the state of the run in its run
+directory: `lammps.restart.1` and `lammps.restart.2` in turn while it runs, and
+`lammps.restart.end` when it has finished.
+
+To continue a finished or stopped run, duplicate the calculation and put the run
+directory of the first one into **Continue from**, as a path on the machine that
+runs LAMMPS; the last restart file there is taken. Naming one file works too.
+**Steps** is then the number of steps to add. The stages before production are
+left out, the velocities are kept, and the step numbers and the time go on. The
+structure and the force field must be those of the first run.
+
+### Stretching the cell
+
+**Stretch or compress the cell** changes the length of the cell at a constant rate
+during production; the stages before it are as usual. Set:
+
+- **Along**: x, y or z.
+- **Set by**: *final strain*, in per cent of the length at the start of production
+  (negative: compression), or *rate*, the fraction of that length per ps.
+- **Other two directions**: *free* keeps them at zero pressure, *fixed* keeps their
+  lengths.
+
+The ensemble is NVT or NVE; the barostat of NPT would work against the stretching and is
+refused. So are a structure without a periodic cell, a cell that leans along the chosen
+axis, and a cell LAMMPS needs turned.
+
+**Stress against Strain** (Properties) shows the stress along the axis in GPa, positive
+when the cell pulls back. Each point is an average over the interval of the energies. The
+file `lammps.stretch` in the run directory has the same averages with the cell lengths and
+the whole pressure tensor. **MD Summary** gives the slope of a straight line through the
+points up to 1 % strain: Young's modulus with the other directions free. With them fixed
+the slope is a stiffness, which is larger, and it is named so. Fewer than five points in
+that range give no slope: write energies more often.
+
+Example: copper (EAM, `Cu_mishin1.eam.alloy`, 256 atoms, 10 K, 30 ps to 3 % along x) gives
+70 GPa. The published elastic constants of this potential, C11 = 169.9 and C12 = 122.6 GPa,
+give 67 GPa. The difference is the bend of the curve: up to 0.3 % strain the slope is 67 GPa,
+and in compression the slope up to 1 % is 64 GPa. At 300 K a cell this small is noisy: use
+more atoms and a slower run. The rates of a simulation are far above those of a measurement.
+
+### Atoms held fixed
+
+Hold atoms where they are to let a few layers stand for the bulk below a
+surface, or to keep a wall in place. Select them in the Builder and use
+**Fix Atoms** in its constraints window; the Calculation Editor's note then
+says that the run uses them.
+
+- The held atoms do not move, in dynamics or in a minimisation. The others
+  still feel them.
+- The thermostat and the temperature in the results count the moving atoms
+  only. The Speed Distribution counts every atom, the held ones at zero speed.
+- The cell must keep its size: constant pressure (NPT), stretching and
+  **Relax the cell** are refused, because the held atoms would be carried
+  along with the cell or strained against their periodic images.
+- Bonds, angles and torsions held in the Builder are left out of a LAMMPS
+  input, and the note says so.
+- A prepared system (Molecular) and the bead-spring melt take their atoms from
+  elsewhere than the structure and refuse held atoms.
+
+### Own input lines
+
+A LAMMPS command ECCE has no setting for goes into **Own input lines** in Runtype
+Details, several with `;` between them. They stay when other settings change, which an
+edit of the finished input does not. To hold the lowest layer of a slab still, for
+example:
+
+    region low block INF INF INF INF INF 3; group low region low; fix hold low setforce 0 0 0; velocity low set 0 0 0
+
+ECCE writes them at one place, between two marked lines: after the starting velocities
+and before the first stage of the dynamics, so they act in every stage from there on,
+but not in a minimisation before it. In a geometry calculation they come just before
+the minimisation. Lengths, times and energies are in the units the input names in its
+first lines. ECCE does not check that the commands are right: LAMMPS stops with a
+message in the output if they are not. Commands that would change the run,
+its clock or its table of energies (`run`, `timestep`, `thermo_style` and the like) are
+refused. In a run that continues another, `velocity` in these lines changes the
+velocities it goes on from. The bead model has no own lines.
+
+## A system prepared for GROMACS
+
+LAMMPS can run the molecules, water and ions that a GROMACS **Prepare** made,
+with the same force field.
+
+1. Prepare the system with GROMACS; see
+   [Your first GROMACS calculation](gromacs-first-calculation.md). An Optimize
+   or Dynamics made after it will do as well.
+2. Make a LAMMPS calculation and choose the theory **Molecular**. It needs some
+   structure, but the one shown is not used.
+3. In **Theory Details**, give the folder of the GROMACS run under **Prepared
+   system (folder)**. The folder has to be on the machine ECCE runs on; copy it
+   there if GROMACS ran elsewhere.
+4. Leave **Constrained bonds** at `h-bonds` for a time step of 2 fs. With
+   `none`, use 1 fs or less. Water is rigid in both cases.
+5. In **Runtype Details**, switch on **Minimisation** if the folder is that of a
+   Prepare, and launch.
+
+At the launch the calculation gets the atoms, bonds and cell of the prepared
+system, so the Viewer shows what is run. Residue names are not taken over.
+In a minimisation the constraints are off, and stiff springs hold the water:
+its bond lengths can differ a little from the rigid ones.
+
+ECCE writes no input, and says why, when
+
+- the folder has no topology, or no structure with the same number of atoms;
+- the force field files are neither in the folder nor on this machine: install
+  GROMACS here, or name the folder of a run made after the Prepare;
+- the topology has a term that is not converted: the CMAP term of CHARMM
+  proteins, water with four sites (TIP4P), position restraints that are switched
+  on, or a second state for free energies;
+- a carbon with four hydrogens (methane) has constrained bonds: choose `none`.
+
+## Reactions with a reactive force field
+
+In the other force fields a bond is a spring that never breaks. **ReaxFF**
+works out from the distances, at every step, which atoms are bonded and what
+charge each has, so molecules can break and form. Use it to see *which*
+reactions can happen in a large, hot or interfacial system: combustion,
+decomposition, corrosion, catalysis on an oxide.
+
+What it cannot do:
+
+- It holds only for the chemistry it was fitted to. Two force fields with the
+  same elements can give different products; having the elements is not enough.
+- Barriers and rates are rough. Check an important step with a quantum
+  chemistry calculation.
+- It has no electrons: no spectra, spin states or excited states.
+- A run covers picoseconds to nanoseconds, so reactions are usually seen only
+  at 1000 K and above. The fast products there need not be those at 300 K.
+
+Choose theory **ReaxFF** and, in **Theory Details**, the **Force field**. The
+list has the files that come with LAMMPS, each with its elements and purpose.
+For another, choose *my own file* and give its path; it is stored in the
+input. ECCE refuses a force field without parameters for one of your elements.
+
+The time step is 0.25 fs; use 0.1 fs above about 2000 K, and never more than
+0.5 fs. The bonds drawn in the structure are not used.
+
+### A LAMMPS program with ReaxFF
+
+The LAMMPS program must have the REAXFF package. The one of Debian 13 does not
+have it; the job then ends with a message that says so. To see whether a program
+has it (no output means that it has not):
+
+```
+lmp -h | grep REAXFF
+```
+
+The LAMMPS from conda-forge has the package, but not the force field files. On
+the machine that runs the calculations, with conda installed
+(Miniforge, `https://conda-forge.org/download/`):
+
+```
+conda create -n lammps -c conda-forge lammps
+conda run -n lammps which lmp
+conda run -n lammps lmp -h | grep REAXFF
+```
+
+The second command prints the full path of the program, for example
+`/home/you/miniforge3/envs/lammps/bin/lmp`. Give ECCE this path as the LAMMPS
+program of the machine, in the machine registration.
+
+The force field files are in Debian's package `lammps-data`. On Debian, this is
+all that is needed; ECCE looks in the folder where the package puts them:
+
+```
+sudo apt install lammps-data
+```
+
+On another system, or without `sudo`, unpack the package on a Debian machine and
+copy the files to the folder where ECCE looks beside the program:
+
+```
+apt download lammps-data
+dpkg-deb -x lammps-data_*.deb lammps-data
+mkdir -p ~/miniforge3/envs/lammps/share/lammps/potentials
+cp lammps-data/usr/share/lammps/potentials/ffield.reax* ~/miniforge3/envs/lammps/share/lammps/potentials/
+```
+
+If the files are somewhere else, set `LAMMPS_POTENTIALS` to that folder on the
+machine that runs the calculations.
+
+Dynamics also writes the molecules present, every so many steps as the
+trajectory frames, to `lammps.species` in the run directory. The property panel
+**Molecules Against Time** plots them: a curve for each kind of molecule. In the Viewer the
+bonds stay as they were drawn, although the molecules change.
+
+## Metals and semiconductors
+
+In these potentials the energy of a bond depends on the atoms around it, which a
+sum over pairs cannot give. Use **EAM** for metals and alloys, **MEAM** for metals
+and also silicon, **Tersoff** and **StillingerWeber** for silicon, carbon and
+compounds such as SiC, GaN and CdTe.
+
+1. In **Theory Details**, choose a **Potential**. Each line gives the file, its
+   elements and the paper. The files come with LAMMPS.
+2. The potential must have every element of the structure. If it does not, or if
+   you choose none, ECCE writes no input and names those that do.
+3. Choose the run type. A time step of 1 to 2 fs suits metals; use 0.5 fs with
+   hydrogen. The cutoff and the units come with the potential.
+
+To find the lattice constant, choose **Geometry** with **Relax the cell**. Compare
+it with the paper before you use a potential for anything else: LAMMPS gives
+these files as examples and does not guarantee them. `Al_zhou.eam.alloy`, for
+instance, gives 4.08 A for aluminium (computed here); the measured value is 4.05 A
+(Wyckoff, *Crystal Structures*, 1963).
+
+`*_u3.eam` is a set for Ag, Au, Cu, Ni, Pd, Pt and their alloys. `library.meam`
+describes one element at a time.
+
+**My own file** takes a file from your computer and stores it in the input: for
+EAM the forms funcfl, setfl (`eam/alloy`) and Finnis-Sinclair (`eam/fs`), which
+ECCE tells apart. MEAM takes two files, a library and its parameter file. The
+library must have one entry for each element, in the order the parameter file
+counts them.
+
+**Heating a crystal.** A perfect periodic crystal has no surface where melting can
+start, so it stays solid well above its melting point. The temperature at which
+it falls apart in a run is not the melting point.
+
+The example *Thermal expansion of copper* (`packs/LAMMPS/examples/copper-expansion`
+in the source) runs 500 atoms at four temperatures in about two minutes.
+
 ## A bead-spring polymer melt
 
 The Kremer-Grest model shows how long chains move around each other without any
@@ -66,7 +324,8 @@ chemistry: each bead stands for a piece of the chain, beads repel each other, an
 springs that cannot break or cross hold neighbours together. Choose theory
 **KremerGrest** and give the number of chains, the beads per chain and the
 density (0.85 is the usual melt). ECCE makes the chains itself; the structure in
-the Builder is not used, but a calculation needs one, so draw a single atom.
+the Builder is not used, but a calculation needs one, so draw a single atom. At
+launch the chains take its place, and the calculation then holds what is run.
 
 The model has **reduced units**: energies in ε, lengths in σ, the bead mass as 1
 and time in τ. They are not kcal/mol, Å or fs, and the results are marked
@@ -75,16 +334,22 @@ Langevin thermostat, after a short push that removes the overlaps of the
 starting chains.
 
 **Geometry Step Plots** shows the temperature, pressure, energies and density.
-**The beads are not drawn yet.** ECCE draws elements, and showing beads as atoms
-with distances in Å would be wrong. The trajectory is `lammps.lammpstrj` in the
-run directory; other programs can show it.
+**Geometry Trace** plays the run. Each chain has a colour of its own; with more
+than eight chains the colours repeat. Distances measured in the Viewer are in σ,
+and a bead has a radius of 0.5 σ. To see single chains, choose the style
+**Stick**; to see how full the box is, **CPK**.
+
+A copy of the calculation keeps the chains. Other codes and force fields cannot
+take beads: the Calculation Editor says so and writes no input for them.
 
 ## Results
 
 - **Progress** counts the steps and plots the temperature.
 - **MD Summary** gives the final values and the averages of the energies, the
   temperature, the pressure, the volume and the density, in kJ/mol, K, bar, nm³
-  and kg/m³. The averages are over all steps written, the warm-up included.
+  and kg/m³. With a heating or an
+  equilibration stage the averages are over production only; without, over all steps
+  written, the warm-up included.
 - **Geometry Step Plots** shows each of them against time.
 - **Geometry Trace** plays the trajectory with its cell. ECCE keeps at most 101
   frames; every frame is in `lammps.lammpstrj` in the run directory.

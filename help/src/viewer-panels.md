@@ -7,6 +7,12 @@ docked column gives, even on a 1920 × 1200 screen. Any panel can be taken out
 of the Viewer into a window of its own, which you can make as large as you
 like or move to a second screen.
 
+On the Builder's **Structure** tab, **Build** and **Selection** are open from
+the start. The **Atom Table**, the **Residue Table** (for a protein) and
+**Symmetry** are caption bars: click the button on a bar to open or fold it.
+What you leave open is open again the next time; **View > Reset layout**
+brings the starting layout back.
+
 ## Surfaces
 
 The **Surfaces** entry under **Orbitals** in the **Properties** list opens
@@ -16,7 +22,9 @@ the whole-molecule surface views. Pick one in the drop-down, in this order:
 Only views supported by the calculation are offered; **Spin Density** needs
 an open shell. Each view shows only its own settings (isovalue, and for NCI
 the density cut-off) and then **Compute**; there is no orbital table and no
-atom selection.
+atom selection. (An orbital in the **MOs** entry needs no Compute: it is drawn
+when its row is clicked.) **Show surface** hides the surface without
+discarding it.
 
 - **Density**: total electron density ρ(r). The surface encloses the region
   where ρ exceeds the isovalue, in atomic units.
@@ -37,7 +45,7 @@ drop-down's tooltip. The drop-down in **MOs** lists orbitals only.
 
 **Density Map** and **Density Profile** remain under **Orbitals**. They plot
 a plane or a line through chosen atoms; see [Density Map](density-map.md)
-and [Density Profile](density-profile.md); [Density of States (OPDOS)](density-of-states-opdos.md) plots the density of states and the overlap population between two atom groups.
+and [Density Profile](density-profile.md); [Density of States (OPDOS)](density-of-states-opdos.md) plots the density of states and the overlap population between two atom groups; [Band Structure](band-structure.md) plots the bands of a crystal along a path.
 
 ## Stress tensor of a periodic calculation
 
@@ -170,6 +178,15 @@ sets the color of the unit cell edges.
 
 **Labels** has the Atom Labels choice, bond, residue and summary text labels,
 the axes, and the a/b/c labels on the unit cell.
+
+**The box of a molecular dynamics run**: when the run made the box itself around
+a structure without a unit cell, **Geometry Trace** draws it with the lines of
+the unit cell. It is the box of the frame shown, so at constant pressure it
+grows and shrinks as you step or play. To hide it, choose
+**Tools > Periodic Builder** and untick **Show Lattice**, as for a unit cell.
+The box is not part of the structure: atoms outside it stay there, and it is
+not saved. A run of a structure with a unit cell shows that cell as before.
+Results without a stored box show none.
 
 **Coordination polyhedra** draws, around each chosen centre atom, the
 polyhedron spanned by its coordinating atoms: semi-transparent faces in the

@@ -183,12 +183,80 @@ double mdpReferenceTemperature(const std::string& path)
   return 0;
 }
 
+bool readEcceMd(const std::string& input, const std::string& gro, MdTopology& top,
+                double& refT, double& production, std::string& error)
+{
+  top = MdTopology();
+  refT = production = 0;
+  std::ifstream in(input.c_str());
+  if (!in) { error = "cannot open " + input; return false; }
+  std::map<std::string, double> mass;
+  std::map<std::string, std::string> kinds;  // as cut to the five columns of .gro
+  std::string line, ensemble = "nve", runtype;
+  double temperature = 0, equilibration = 0, timestep = 0.002;  // ecce-md's own default
+  while (std::getline(in, line)) {
+    std::istringstream ls(line);
+    std::string a, b, c;
+    ls >> a >> b;
+    if (a == "ensemble") ensemble = b;
+    else if (a == "runtype") runtype = b;
+    else if (a == "temperature") temperature = atof(b.c_str());
+    else if (a == "timestep") timestep = atof(b.c_str());
+    else if (a == "equilibration_steps") equilibration = atof(b.c_str());
+    else if (a == "#" && b == "ecce-type") {
+      double m = 0;
+      if (ls >> c >> m) mass[c.substr(0, 5)] = m;
+    } else if (a == "#" && b == "ecce-atom" && ls >> a >> c) kinds[c.substr(0, 5)] = c;
+  }
+  if (runtype == "minimize") { error = input + " is a minimisation: it has no dynamics"; return false; }
+  if (mass.empty()) {
+    error = input + " does not say the masses of its atoms (# ecce-type lines): it was not made by this version of ECCE";
+    return false;
+  }
+  if (ensemble != "nve") refT = temperature;
+  production = equilibration * timestep;
+
+  std::ifstream g(gro.c_str());
+  int n = 0;
+  if (!g || !std::getline(g, line) || !std::getline(g, line) || (n = atoi(line.c_str())) < 1) {
+    error = "cannot read " + gro;
+    return false;
+  }
+  std::string last;
+  MdTopology::MolType mol;
+  auto finish = [&]() {
+    if (mol.atoms.empty()) return;
+    if (!top.find(mol.name)) top.types.push_back(mol);
+    if (top.molecules.empty() || top.molecules.back().type != mol.name)
+      top.molecules.push_back(MdTopology::Entry{mol.name, 0});
+    top.molecules.back().count++;
+    mol.atoms.clear();
+  };
+  for (int i = 0; i < n; i++) {
+    if (!std::getline(g, line) || line.size() < 20) { error = gro + " has no whole frame"; return false; }
+    //  The number and name of the molecule; the number starts again at 100000.
+    if (line.substr(0, 10) != last) finish();
+    last = line.substr(0, 10);
+    mol.name = trim(line.substr(5, 5));
+    if (kinds.count(mol.name)) mol.name = kinds[mol.name];
+    MdTopology::Atom a;
+    a.name = a.type = trim(line.substr(10, 5));
+    if (!mass.count(a.type)) { error = input + " does not say the mass of " + a.type; return false; }
+    a.mass = mass[a.type];
+    mol.atoms.push_back(a);
+  }
+  finish();
+  return true;
+}
+
 std::string elementForMass(double m)
 {
   static const struct { const char *sym; double mass; } kElements[] = {
     {"H", 1.008}, {"He", 4.0026}, {"Li", 6.94}, {"C", 12.011}, {"N", 14.007},
     {"O", 15.9994}, {"F", 18.998}, {"Ne", 20.18}, {"Na", 22.99}, {"Mg", 24.305},
+    {"Al", 26.9815}, {"Si", 28.0855}, {"P", 30.974},
     {"S", 32.06}, {"Cl", 35.45}, {"Ar", 39.948}, {"K", 39.098}, {"Ca", 40.078},
+    {"Ti", 47.867}, {"Fe", 55.845}, {"Zn", 65.38},
     {"Kr", 83.798}, {"Xe", 131.293}};
   for (const auto& e : kElements)
     if (std::fabs(e.mass - m) < 0.02 * (m > 5 ? 1 : 0.1)) return e.sym;

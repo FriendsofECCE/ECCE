@@ -1,12 +1,42 @@
 #!/usr/bin/env python3
 ###############################################################################
 # Nothing in a LAMMPS deck depends on the launch (lammps_job.py sets ranks and
-# threads on the command line), but Launch runs every code's preprocessor.
+# threads on the command line).  A bead-spring deck makes its own chains, so
+# they are written to ecce-structure.mvm, as are the atoms of a system prepared
+# for GROMACS, which Launch stores as the
+# calculation's structure.
 ###############################################################################
-import sys
-from xtb_parse import configure_streams, options
+from md_structure import main, mvm
 
-configure_streams()
-opts, args = options("p:v", sys.argv[1:])
-if "v" in opts:
-    print("Revision: 1.0")
+BEAD = '0.5 1 #3070c0 bead'         # radius (sigma), mass, colour, name
+
+
+def structure(deck):
+    """chemsys.mvm text of the atoms the deck brings itself, or None."""
+    head, _, data = deck.partition('# ecce-data begin\n')
+    beads = any(line.split() == ['units', 'lj'] for line in head.splitlines())
+    if not data or not (beads or '\n# force field and atoms: ' in head):
+        return None
+    lines = data.partition('# ecce-data end')[0].splitlines()
+
+    def rows(title):
+        start = next(i for i, line in enumerate(lines) if line.split('#')[0].strip() == title) + 2
+        end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
+        return [line.split() for line in lines[start:end]]
+    edge = [next(line.split() for line in lines if line.endswith(n + 'lo ' + n + 'hi')) for n in 'xyz']
+    low = [float(e[0]) for e in edge]
+    size = [float(e[1]) - float(e[0]) for e in edge]
+    tilt = next(([float(w) for w in line.split()[:3]] for line in lines if line.endswith('xy xz yz')), [0.0] * 3)
+    cell = [[size[0], 0, 0], [tilt[0], size[1], 0], [tilt[1], tilt[2], size[2]]]
+    atoms = rows('Atoms')
+    bonds = rows('Bonds') if '\nBonds\n' in data else []
+    symbols = ['X'] * len(atoms)
+    if not beads:
+        kinds = next(line.split(' element ')[1].split() for line in head.splitlines() if ' element ' in line and line.startswith('dump_modify'))
+        symbols = [kinds[int(a[2]) - 1] for a in atoms]
+    first = 3 if beads else 4
+    placed = [(s, [float(x) - o for x, o in zip(a[first:first + 3], low)]) for s, a in zip(symbols, atoms)]
+    return mvm('melt' if beads else 'prepared system', cell, placed, [b[2:4] for b in bonds], [BEAD] if beads else ())
+
+
+main(structure)

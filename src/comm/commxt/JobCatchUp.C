@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "util/Ecce.H"
 #include "util/EcceMap.H"
 #include "util/StringTokenizer.H"
 #include "util/EcceURL.H"
@@ -246,8 +247,16 @@ vector<JobCatchUp::Result> JobCatchUp::run(
     TaskJob* calc =
         dynamic_cast<TaskJob*>(EDSIFactory::getResource(EcceURL(urls[i])));
     if (!calc) {
-      // Removed or renamed meanwhile; nothing left to catch up.
-      WaitingJobs::remove(urls[i]);
+      // Removed or renamed meanwhile: nothing left to catch up.  A data
+      // server that does not answer now is not that; the record waits.
+      std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(EcceURL(urls[i])));
+      vector<MetaDataRequest> wanted(1);
+      wanted[0].name = "DAV:getlastmodified";
+      vector<MetaDataResult> got;
+      if (!edsi || edsi->getMetaData(wanted, got) ||
+          edsi->m_msgStack.findKey("RESOURCE_NOT_FOUND") ||
+          edsi->m_msgStack.findKey("NOT_EXIST"))
+        WaitingJobs::remove(urls[i]);
       continue;
     }
     ResourceDescriptor::RUNSTATE state = calc->getState();
@@ -296,7 +305,8 @@ void refreshImportSetup(TaskJob* calc, const std::string& stage,
   if (!sh.isOpen() || !sh.cd(sub) ||
       !sh.exec("ln -s " + RCommand::quotePath("../" + file) + " " +
                RCommand::quotePath(file)) ||
-      !sh.execout(script + " " + RCommand::quotePath(file), out))
+      !sh.execout(RCommand::quotePath(Ecce::codeFile(Ecce::CodeParsers, script)) +
+                  " " + RCommand::quotePath(file), out))
     return;
   //  The import step also resets the run state and dates; they stay.
   const ResourceDescriptor::RUNSTATE state = calc->getState();

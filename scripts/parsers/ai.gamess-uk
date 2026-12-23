@@ -722,6 +722,7 @@ class GamessUK(Generator):
                 frag_data = Path(base + '.frag').read_bytes()
             except OSError as exc:
                 self.fail(b"Sorry, Couldn't open geometry file!", exc.errno)
+            self.check_beads(frag_data)
             has_behavior = False
             for row in frag_data.split(b'\n'):
                 if b'behavior' in row:

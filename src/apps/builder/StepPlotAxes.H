@@ -60,6 +60,21 @@ inline bool mdTime(IPropCalculation *calc, size_t n,
   return true;
 }
 
+// The times (ps) of the `n` plotted points and of the `frames` stored
+// structures, which an MD run writes at intervals of their own.  False for
+// results from before FRAMETIME was stored.
+inline bool frameTimes(IPropCalculation *calc, size_t n, size_t frames,
+                       std::vector<double>& points, std::vector<double>& stored)
+{
+  PropVector *t = dynamic_cast<PropVector*>(calc->getProperty("TIMEVEC"));
+  PropVector *f = dynamic_cast<PropVector*>(calc->getProperty("FRAMETIME"));
+  if (!t || !f || n < 2 || (size_t)t->rows() != n || (size_t)f->rows() != frames)
+    return false;
+  points = t->values();
+  stored = f->values();
+  return points.size() == n && stored.size() == frames && points.back() > points.front();
+}
+
 // The x axis name a user reads for a stored row label.
 inline wxString xAxisName(const std::string& rowLabel)
 {

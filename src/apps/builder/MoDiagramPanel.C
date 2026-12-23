@@ -354,8 +354,7 @@ static string basisAsCodeWrites(const string& code, const string& name)
   for (size_t i = 0; i < code.size(); i++)
     if (isalnum((unsigned char)code[i])) stem += code[i];
   if (stem.empty()) return name;
-  std::ifstream in((string(Ecce::ecceHome()) + "/scripts/parsers/wr" + stem +
-                    "GBS.pm").c_str());
+  std::ifstream in(Ecce::codeFile(Ecce::CodeParsers, "wr" + stem + "GBS.py").c_str());
   //  A basis of several groups is named "def2-svp..." (the heaviest atom's, and more).
   string shown = name;
   if (shown.size() > 3 && shown.compare(shown.size() - 3, 3, "...") == 0) shown.erase(shown.size() - 3);
@@ -363,12 +362,12 @@ static string basisAsCodeWrites(const string& code, const string& name)
   for (size_t i = 0; i < want.size(); i++) want[i] = (char)tolower((unsigned char)want[i]);
   string line;
   while (std::getline(in, line)) {
-    const size_t k = line.find("$NameToBasis{\"");
-    if (k == string::npos) continue;
-    const size_t a = k + 14, b = line.find('"', a);
-    if (b == string::npos || line.compare(a, b - a, want) != 0) continue;
-    const size_t c = line.find('"', line.find('=', b));
-    const size_t d = c == string::npos ? c : line.find('"', c + 1);
+    //  A row of its NameToBasis table:  'def2-svp': 'def2SVP',
+    const size_t k = line.find_first_not_of(' ');
+    if (k == string::npos || line[k] != '\'' ||
+        line.compare(k + 1, want.size() + 3, want + "': ") != 0) continue;
+    const size_t c = line.find('\'', k + want.size() + 4);
+    const size_t d = c == string::npos ? c : line.find('\'', c + 1);
     if (d != string::npos) return line.substr(c + 1, d - c - 1);
   }
   return shown;

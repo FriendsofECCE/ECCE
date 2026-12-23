@@ -1,0 +1,26 @@
+# ECCE-PW Runtype Details; the only form of this dialog (no .py).
+
+dialog title="ECCE-PW Editor: Runtype Details"
+
+box label="Properties" when="runtype==Energy"
+check name=ES.Runtype.PW.PrintForces label=" Forces on the atoms" default=1 export=1
+check name=ES.Runtype.PW.PrintStress label=" Stress and pressure" default=0 export=1
+
+# The automatic path needs a lattice ai.eccepw knows; otherwise it asks for one.
+box label="Band Structure" when="runtype==Energy"
+check name=ES.Runtype.ECCEPW.Bands label=" Bands along a path" default=0 export=1
+text name=ES.Runtype.ECCEPW.BandPath label="Path (empty: from the lattice):" enable_if="ES.Runtype.ECCEPW.Bands" export=1
+note label="A path of one's own: label and k1 k2 k3 in reciprocal lattice vectors,\nas in   L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5"
+int name=ES.Runtype.ECCEPW.BandSteps label="Points per line:" default=20 hard="[1..)" soft="[5..100]" enable_if="ES.Runtype.ECCEPW.Bands" export=1
+
+# Empty grid: twice the SCF's, which the engine chooses. Width 0: linear tetrahedra.
+box label="Density of States" when="runtype==Energy"
+check name=ES.Runtype.ECCEPW.Dos label=" Density of states" default=0 export=1
+text name=ES.Runtype.ECCEPW.DosGrid label="k-point grid (empty: twice the SCF's):" enable_if="ES.Runtype.ECCEPW.Dos" export=1
+float name=ES.Runtype.ECCEPW.DosWidth label="Gaussian width (0: tetrahedra):" unit=eV default=0.0 hard="[0..)" soft="[0..1]" enable_if="ES.Runtype.ECCEPW.Dos" export=1
+
+box label="Geometry" when="runtype==Geometry"
+float name=ES.Runtype.PW.ForcConvThr label="Largest force allowed:" unit=Ry/bohr default=0.001 exp=1 hard="(0..)" export=1
+int name=ES.Runtype.PW.NStep label="Maximum steps:" default=50 hard="[1..)" soft="[1..500]" export=1
+check name=ES.Runtype.PW.OptimizeCell label=" Optimize the cell too" default=0 export=1
+float name=ES.Runtype.ECCEPW.Pressure label="Pressure:" unit=GPa default=0.0 enable_if="ES.Runtype.PW.OptimizeCell" export=1

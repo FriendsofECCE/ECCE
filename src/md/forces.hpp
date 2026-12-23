@@ -10,14 +10,14 @@
 namespace md {
 
 struct Energies {
-  double lj = 0, coulomb = 0;
-  double total() const { return lj + coulomb; }
+  double lj = 0, coulomb = 0, bond = 0, angle = 0;
+  double total() const { return lj + coulomb + bond + angle; }
 };
 
 struct ForceResult {
   Energies e;
   std::vector<Vec3> f;             // kJ/mol/nm
-  Vec3 virial;                     // sum r_a f_a per axis, kJ/mol
+  Vec3 virial;                     // sum r_a f_a per axis, kJ/mol, all atoms, without constraint forces
 };
 
 class ForceTerm {
@@ -65,9 +65,16 @@ class ForceField {
   ForceResult r_;
 };
 
-// Pressure in bar from the kinetic energy and the virial; 0 without a box.
+// Pressure in bar; 0 without a box.  Taken over the centres of the molecules:
+// their kinetic energy, and the virial of the total forces on them.  Forces
+// inside a molecule, those of constraints too, cancel in it, and it is the
+// derivative of the energy when the box is scaled with the molecules' shapes kept.
 double pressure(const System& s, const ForceResult& r);
 Vec3 pressure_diagonal(const System& s, const ForceResult& r);
+// Taken over the atoms, constraint forces included, as most programs print it.
+// The same number for rigid molecules, whose size cannot change; with vibrating
+// bonds it fluctuates more, about the same mean.
+double atomic_pressure(const System& s, const ForceResult& r);
 
 // One force array per thread, summed in thread order: with a static schedule
 // a given number of threads always gives the same bits.

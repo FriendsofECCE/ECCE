@@ -17,21 +17,18 @@
 #include <string>
 #include <vector>
 
+#include "dsm/CodeEntry.H"
+
 class ResourceType;
 
 class CodeChoice
 {
   public:
-    struct Info {
-      std::string name;      // CodeFactory name, also the applicationType
-      std::string display;   // what the user reads
-      std::string text;      // one line on what the code does
-      bool core;             // in the core set; the rest are experimental
-    };
-
-    // Every supported code, core set first.
-    static const std::vector<Info>& known();
+    // Every supported code, in the order of its <ListPlace list="preferences">.
+    static const std::vector<CodeEntry>& known();
     static std::string displayName(const std::string& code);
+    // The label for a folder name's first word ("ecceqm"); else the word.
+    static std::string labelOfPrefix(const std::string& prefix);
 
     static bool shown(const std::string& code);
     static std::vector<std::string> shownCodes();

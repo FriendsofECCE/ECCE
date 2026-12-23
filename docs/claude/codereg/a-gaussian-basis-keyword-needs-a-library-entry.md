@@ -3,7 +3,7 @@ type: map
 title: "A Gaussian basis keyword is selectable only if the library has an entry; tools/basissets/g16_basis_dump.py makes one from the keyword"
 area: codereg
 section: "Pitfalls found more than once (check for siblings)"
-paths: ["data/admin/basissets", "tools/basissets/g16_basis_dump.py", "tests/basisload/named_basis_check.py", "scripts/parsers/wrGaussian16GBS.pm"]
+paths: ["data/admin/basissets", "tools/basissets/g16_basis_dump.py", "tests/basisload/named_basis_check.py", "scripts/parsers/wrGaussian16GBS.py"]
 issues: [154]
 ---
 The picker lists what `data/admin/basissets/<type>` indexes, so a name

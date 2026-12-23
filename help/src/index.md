@@ -139,6 +139,8 @@ describe what you did and what happened.
 22a. [Density of states (OPDOS)](density-of-states-opdos.md): TDOS, the PDOS of two atom
    groups and the overlap population DOS between them (Mulliken), with the
    integrated OPDOS, for one calculation.
+22b. [Band structure](band-structure.md): the energy levels of a crystal along a path
+   through the Brillouin zone, the band gap in words, an energy window, CSV and PNG.
 
 23. [Dipole moment](dipole-moment.md): the arrow from the negative to the
    positive pole, its label, and which atomic charges place the poles.
@@ -148,7 +150,7 @@ describe what you did and what happened.
    mean-square displacement with the diffusion coefficient.
 
 24b. [MD Analysis](md-analysis.md): GROMACS's g(r) and coordination numbers,
-   energy terms, RMSD, radius of gyration, density profiles and hydrogen
+   energy terms, RMSD, RMSF, radius of gyration, density profiles and hydrogen
    bonds on a run's trajectory and energy file.
 24a. [Thermochemistry](thermochemistry.md): H, S and G recomputed from the
    stored frequencies with a chosen low-frequency treatment, temperature and
@@ -234,6 +236,10 @@ Reference:
   program: methods, basis sets, run types, limits and how it was checked.
 - [ECCE-QM input and output files](ecce-qm-files.md): every keyword of the
   built-in engine's input, and what its output file contains.
+- [ECCE-MD](ecce-md.md): the built-in molecular dynamics program for teaching
+  (not offered in the menus yet).
+- [ECCE-PW](ecce-pw.md): the built-in plane-wave program for crystals: bands,
+  energy, relaxation (not offered in the menus yet).
 
 - [Register Machines](register-machines.md): the window's tabs, the site
   and user layers of each setting, and examples of common changes.

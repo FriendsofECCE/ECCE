@@ -52,6 +52,7 @@ using std::vector;
 #include "util/MqttLink.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
+#include <wx/stopwatch.h>
 #include "util/CancelException.H"
 #include "util/CommandWrapper.H"
 #include "wxviz/ImageConverter.H"
@@ -429,6 +430,9 @@ const string Builder::NAME_PROPERTY_INDEX("Property Index");
 const string Builder::NAME_COLUMN_TOGGLE("Column Toggle");
 
 const string Builder::NAME_LAYOUT_PREFIX("/PaneLayout/");
+
+//  Key in each saved layout: the folded tools, "Atom Table|Symmetry|".
+static const char LAYOUT_FOLDED[] = "FoldedTools";
 const string Builder::NAME_LAYOUT_DEFAULT("Default");
 const string Builder::NAME_LAYOUT_READONLY("ReadOnly");
 const string Builder::NAME_LAYOUT_STRUCTLIB("StructLib");
@@ -3763,7 +3767,7 @@ void Builder::updateModeText()
 
 
 // Bottom-left overlay for one or two selected atoms: the atom's element,
-// number, x y z (Angstrom) and residue, or the distance of two atoms.
+// number, x y z and residue, or the distance of two atoms.
 string Builder::selectionDetailText()
 {
   SGFragment *frag = getSG()->getFragment();
@@ -3772,10 +3776,10 @@ string Builder::selectionDetailText()
   buf[0] = 0;
   if (sel.size() == 1) {
     TAtm *atm = frag->atomRef(sel[0]);
-    snprintf(buf, sizeof buf, "%s%d  (%.3f, %.3f, %.3f) \u00c5",
-             atm->atomicSymbol().c_str(), atm->index() + 1,
+    snprintf(buf, sizeof buf, "%.60s%d  (%.3f, %.3f, %.3f) %s",
+             atm->shownName().c_str(), atm->index() + 1,
              atm->coordinates()[0], atm->coordinates()[1],
-             atm->coordinates()[2]);
+             atm->coordinates()[2], frag->lengthSymbol());
     string r = buf;
     if (!atm->residueName().empty()) r += "  " + atm->residueName();
     return r;
@@ -3788,9 +3792,9 @@ string Builder::selectionDetailText()
       const double dx = a->coordinates()[k] - b->coordinates()[k];
       d2 += dx*dx;
     }
-    snprintf(buf, sizeof buf, "%s%d - %s%d  %.3f \u00c5",
-             a->atomicSymbol().c_str(), a->index() + 1,
-             b->atomicSymbol().c_str(), b->index() + 1, sqrt(d2));
+    snprintf(buf, sizeof buf, "%.40s%d - %.40s%d  %.3f %s",
+             a->shownName().c_str(), a->index() + 1,
+             b->shownName().c_str(), b->index() + 1, sqrt(d2), frag->lengthSymbol());
   }
   return buf;
 }
@@ -3883,7 +3887,7 @@ void Builder::OnSelectWithinClick(wxCommandEvent&)
       wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0.1, 50.0, radius, 0.1);
   distance->SetDigits(2);
   row->Add(distance, 0, wxRIGHT, 6);
-  row->Add(new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8("\xC3\x85")),
+  row->Add(new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8(frag->lengthSymbol())),
            0, wxALIGN_CENTER_VERTICAL);
   top->Add(row, 0, wxALL, 8);
   wxRadioButton *atoms = new wxRadioButton(&dlg, wxID_ANY, _("Atoms"),
@@ -4179,7 +4183,7 @@ void Builder::takeSources(vector<string>& labels, vector<string>& elems,
          const vector<double>& v = tr->values(tr->tables() - 1);
          vector<size_t> real;
          for (size_t a = 0; a < n; a++)
-            if (f->atomRef(a)->atomicSymbol() != "X") real.push_back(a);
+            if (!f->atomRef(a)->isDummy()) real.push_back(a);
          xyz[0] = xyz[1];
          if (v.size() == 3 * n) {
             xyz[0] = vector<double>(v.begin(), v.end());
@@ -4658,6 +4662,7 @@ void Builder::focusShownPanel(wxWindow *win)
   VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
   if (panel && panel->drawsInViewer() && !panel->hasFocus())
     panel->setFocus(true);
+  if (panel) panel->openedByUser();
   syncIndexSelection(win);
 }
 
@@ -4666,8 +4671,10 @@ void Builder::focusShownPanel(wxWindow *win)
 void Builder::unfocusPanel(wxWindow *win)
 {
   VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
-  if (panel && panel->hasFocus())
+  if (panel) {
     panel->setFocus(false);
+    panel->closedByUser();
+  }
 }
 
 
@@ -4799,6 +4806,8 @@ void Builder::OnToolMenuClick( wxCommandEvent& event )
   pane.Show(event.IsChecked());
   if (!event.IsChecked()) {
     p_tabHidden.erase(pane.window);
+  } else if (p_structureNames.count(pane.name.ToStdString())) {
+    unfoldPane(pane);     // asked for by name: open, not its caption bar
   }
   // If its a viz tool, call virtual refresh to force updating
   // Works around bug where we can't override show because it gets
@@ -4974,7 +4983,11 @@ void Builder::toggleFold(wxWindow *win)
     accordionNormalize(win);
   }
   updatePanes();
-  if (opening) focusShownPanel(win);
+  if (opening) {
+    focusShownPanel(win);
+    //  The tables skip selection changes while their window is hidden.
+    if (WxVizTool *tool = dynamic_cast<WxVizTool*>(win)) tool->refresh();
+  }
 }
 
 
@@ -5017,7 +5030,11 @@ void Builder::foldPane(wxWindow *win, bool fold)
   } else {
     pane.Fixed();
   }
-  pane.dock_proportion = 1;
+  //  In a column too short for every floor AUI serves the panes without a
+  //  share first; with one, the last bar was pushed out of the window and
+  //  fitToolColumn() saw open panes that had all they need.  Along the
+  //  frame the share is the pane's width.
+  pane.dock_proportion = across ? 1 : 0;
 }
 
 
@@ -5039,7 +5056,8 @@ void Builder::unfoldPane(wxAuiPaneInfo &pane)
 }
 
 
-// Folded state is never persisted: a saved 1px pane would reopen empty.
+// Saves a folded pane with its open sizes: a saved 1px pane would reopen
+// empty.  Which tools are folded is a list of its own, see savePaneLayout().
 wxString Builder::paneInfoForSave(wxAuiPaneInfo &pane)
 {
   map<wxWindow*, FoldState>::iterator it = p_folded.find(pane.window);
@@ -5080,7 +5098,9 @@ void Builder::OnPaneClose(wxAuiManagerEvent& event)
       PBC *pbcPanel = dynamic_cast<PBC*>(win);
       if (pbcPanel) pbcPanel->showLattice(false);
     }
-    unfoldPane(*event.pane);
+    //  A closed tool keeps its fold: the Residue Table comes back by itself
+    //  with the next protein, and then as the bar it was.
+    if (!p_structureNames.count(name.ToStdString())) unfoldPane(*event.pane);
     p_tabHidden.erase(win);
     if (p_detail == win) {
       p_detail = 0;
@@ -5097,6 +5117,7 @@ void Builder::OnPaneClose(wxAuiManagerEvent& event)
     VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
     if (panel) {
       panel->setFocus(false);
+      panel->closedByUser();
     }
 
     // Fix for saving the open/close state for floated windows
@@ -5152,6 +5173,7 @@ void Builder::OnChildFocus(wxChildFocusEvent& event)
   //  The panel's own "Show in viewer" box decides for itself; taking focus
   //  here first would make the click that ticks it untick it.
   if (panel && panel->drawsInViewer() && !panel->hasFocus() &&
+      !panel->staysHidden() &&
       event.GetWindow() != panel->viewerToggle()) {
     wxAuiPaneInfo &pinfo = p_mgr.GetPane(panel);
     if (pinfo.IsOk() && pinfo.IsShown()) {
@@ -5280,7 +5302,8 @@ void Builder::OnPaneOpen(wxAuiManagerEvent& event)
   // atom table open
   if (event.pane->name == "Trajectory" &&
       !event.pane->IsShown() &&
-      p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).IsShown()) {
+      p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).IsShown() &&
+      !p_folded.count(p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).window)) {
     showMessage("Animating a trajectory with the atom table open will slow the frame rate.");
   }
 }
@@ -5991,6 +6014,14 @@ bool Builder::constraintsSupportedByCode() const
 }
 
 
+GeomConstraintUse Builder::constraintUse() const
+{
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_calculation);
+  const JCode *code = task ? task->application() : 0;
+  return code ? code->constraintUse() : GeomConstraintUse();
+}
+
+
 /**
  * Stores the constraints with the calculation, with the structure they
  * describe; a run type that cannot use them leaves them out of the input.
@@ -6499,6 +6530,7 @@ void Builder::savePaneLayout(const wxString& layoutName_)
 
   ewxConfig *config = ewxConfig::getConfig("wxbuilder.ini");
   wxString layoutPrefix = wxString(this->layoutPrefix()) + layoutName + '/'; 
+  wxString folded;
   // iterate over all panes and save their layout info
   wxAuiPaneInfoArray &panes = p_mgr.GetAllPanes();
   for (size_t i = 0, count = panes.GetCount(); i < count; ++i) {
@@ -6517,8 +6549,13 @@ void Builder::savePaneLayout(const wxString& layoutName_)
       p_propertyPanelInfo[pane.window] = info;
     } else {
       config->Write(layoutPrefix + pane.name, info);
+      if (p_folded.count(pane.window) &&
+          p_structureNames.count(pane.name.ToStdString())) {
+        folded += pane.name + "|";
+      }
     }
   }
+  config->Write(layoutPrefix + LAYOUT_FOLDED, folded);
 }
 
 
@@ -6573,6 +6610,10 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
   }
 
   layoutPrefix += "/";
+
+  //  A layout saved before the folds were has no list: its tools stay open.
+  const wxString folded =
+      "|" + config->Read(layoutPrefix + LAYOUT_FOLDED, wxString());
 
   // iterate over all panes and restore their layout info, if any
   wxAuiPaneInfoArray &panes = p_mgr.GetAllPanes();
@@ -6629,6 +6670,9 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
           pane.BestSize(wxSize(pane.best_size.x, 3 * line + 8));
       }
       pane.MinSize(minSize);
+    }
+    if (p_structureNames.count(pane.name.ToStdString())) {
+      foldPane(pane.window, folded.Contains("|" + pane.name + "|"));
     }
   }
 
@@ -6840,6 +6884,27 @@ void Builder::loadDefaultPaneLayout(const wxString& layoutName,
     p_mgr.GetPane(NAME_TOOL_SYMMETRY).Right();
   } else if (layoutName == NAME_LAYOUT_STRUCTLIB) {
     p_mgr.GetPane(NAME_TOOL_STRUCTLIB).Show(true).Show(true).Right();
+  }
+
+  //  The tables and Symmetry start as caption bars, which leaves the height
+  //  to Build and Selection (#1358).  The Residue Table is folded while still
+  //  hidden, so a protein brings up its bar.  In Classic the tables are on
+  //  the left, where a bar alone would hold an empty column open.
+  names.clear();
+  if (layoutName == NAME_LAYOUT_DEFAULT) {
+    names.insert(NAME_TOOL_SYMMETRY);
+  }
+  if (layoutName == NAME_LAYOUT_READONLY ||
+      (layoutName == NAME_LAYOUT_DEFAULT && isColumnMode())) {
+    names.insert(NAME_TOOL_ATOM_TABLE);
+  }
+  if (isColumnMode() && layoutName != NAME_LAYOUT_STRUCTLIB) {
+    names.insert(NAME_TOOL_RESIDUE_TABLE);
+    names.insert(NAME_TOOL_SYMMETRY);
+  }
+  for (const string& tool : p_structureNames) {
+    wxAuiPaneInfo &pane = p_mgr.GetPane(tool);
+    if (pane.IsOk()) foldPane(pane.window, names.count(tool) > 0);
   }
 
   names.clear();
@@ -8153,6 +8218,45 @@ void Builder::updatePropertyMenus()
           out << "\nfaces";
           for (int k = 0; k < 6; k++) out << " " << face[k];
           out << "\n";
+          return true;
+        }
+        //  "moclick <number>...": the cursor put on those rows of the MOs
+        //  table, one after another without a pause, as clicks or arrow keys
+        //  do.  "mowait running|progress|done": let the panel work until an
+        //  orbital is being computed in the background, its progress bar is
+        //  up, or nothing is left to draw.  "moshow 0|1": a click on the
+        //  Show surface box.
+        if ((w[0] == "moclick" || w[0] == "mowait" || w[0] == "moshow") &&
+            w.size() >= 2) {
+          MoPanel *mo = 0;
+          for (PropertyPanel *p : PropertyPanel::getPanels(
+                   p_calculation->getURL().toString(), "", this))
+            if (!mo) mo = dynamic_cast<MoPanel*>(p);
+          if (!mo) return s.fail(w[0] + ": no MO panel");
+          if (w[0] == "moclick") {
+            for (size_t k = 1; k < w.size(); k++)
+              if (!mo->clickMo(atoi(w[k].c_str())))
+                return s.fail("moclick: no MO " + w[k]);
+            return true;
+          }
+          if (w[0] == "moshow") {
+            wxCheckBox *box = mo->viewerToggle();
+            if (!box) return s.fail("moshow: no Show surface box");
+            box->SetValue(w[1] != "0");
+            wxCommandEvent ev(wxEVT_CHECKBOX, box->GetId());
+            ev.SetEventObject(box);
+            ev.SetInt(w[1] != "0");
+            box->GetEventHandler()->ProcessEvent(ev);
+            return true;
+          }
+          wxStopWatch watch;
+          while (w[1] == "running" ? !mo->drawRunning()
+                 : w[1] == "progress" ? !mo->drawProgressShown()
+                 : mo->drawBusy()) {
+            if (watch.Time() > 120000) return s.fail("mowait: timed out");
+            wxTheApp->Yield(true);
+            wxMilliSleep(2);
+          }
           return true;
         }
         //  "mofield <type>": the MO panel's field-type choice, as clicked.

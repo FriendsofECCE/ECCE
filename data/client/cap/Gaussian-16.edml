@@ -30,6 +30,8 @@
   Enables Geometry and Partial Charge sub dialogs if runtype is appropriate
 -->
 <SupportsConstraints>true</SupportsConstraints>
+<ConstraintKinds>fixed, bond, angle, torsion</ConstraintKinds>
+<ConstraintRuntypes>Geometry, GeoVib</ConstraintRuntypes>
 
 
 <GeometryConstraintRules>
@@ -619,5 +621,18 @@
   <RetainOutputFile>g16.chk</RetainOutputFile>
   <BasisTranslationScript>std2Gaussian-16</BasisTranslationScript>
 </IntegrationFiles>
+
+<!-- The run type of a Workflow step made from a reactant and a product.  Its
+     name says how the structures reach the input generator: tsEndsOf() in
+     dsm/QstStructures.H (#1480). -->
+<TwoEndsRunType>Transition State (QST) + Frequencies</TwoEndsRunType>
+
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>g16</ProgramNames>
+<ProgramSignature>Entering Gaussian System</ProgramSignature>
+<ProgramExample>/opt/g16/g16</ProgramExample>
+<ProgramCommand>$G16 &lt; $inFile &gt; $outFile 2&gt;&amp;1</ProgramCommand>
+<ProgramEnvironmentExample>g16root /opt</ProgramEnvironmentExample>
+<ProgramCommandExample>srun $G16 &lt; $inFile &gt; $outFile</ProgramCommandExample>
 
 </appdescriptor>

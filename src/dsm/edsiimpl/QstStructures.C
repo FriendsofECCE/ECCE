@@ -333,13 +333,16 @@ static bool nebMatch(ICalculation* self, std::string& status,
       remove("neb_product.xyz");
       remove("neb_guess.xyz");
    }
+   // Before a run type is chosen there is no name to put in front.
+   std::string kind = self->runtype().name();
+   if (tsEndsOf(kind) != TS_ENDS_XYZ) kind = "Transition State";
    GUIValues* g = picks ? 0 : self->guiparams();
    const std::string urls[2] = {
       picks ? picks[1] : value(g, "ES.Runtype.NEB.Product"),
       picks ? picks[2] : value(g, "ES.Runtype.NEB.Guess") };
    if (urls[0].empty()) {
-      warning = "Transition State (NEB-TS): pick the product calculation "
-                "in the Calculation Editor.";
+      warning = kind + ": pick the product calculation in the Calculation "
+                "Editor.";
       return true;
    }
 
@@ -361,13 +364,13 @@ static bool nebMatch(ICalculation* self, std::string& status,
       bool opt;
       std::string why, title;
       if (!qstPickStructure(urls[k], el, xyz, opt, &title, &why)) {
-         warning = std::string("Transition State (NEB-TS): the ") + role[k] +
+         warning = kind + ": the " + role[k] +
                    " calculation has no structure" +
                    (why.empty() ? "." : ": " + why);
          return true;
       }
       AtomMapResult r;
-      if (!mapOnto(refEl, ref, el, xyz, role[k], "Transition State (NEB-TS)",
+      if (!mapOnto(refEl, ref, el, xyz, role[k], kind.c_str(),
                    r, warning))
          return true;
       if (table) addTable(*table, role[k], refEl, r);

@@ -1,0 +1,49 @@
+// The density of states: levels on a dense grid of k-points, at the potential of a finished SCF.
+#pragma once
+
+#include <array>
+#include <optional>
+#include <vector>
+
+#include "scf.hpp"
+
+namespace pw {
+
+struct DosOptions {
+  bool wanted = false;
+  std::array<int, 3> grid{};               // from Gamma, no shift
+  // Hartree, from the Fermi level or the highest filled level: nobody knows the absolute energies before the run.
+  std::optional<std::array<double, 2>> range;
+  double step = 0.05 / kHartreeEv;
+  double width = 0;                        // of a Gaussian at each level, as in a smearing; 0 = tetrahedra
+  int bands = 0;                           // 0 = as for a path
+};
+
+struct Dos {
+  std::vector<double> energy;              // Hartree
+  std::vector<double> dos;                 // states (two spins) per Hartree and cell, averaged over one step
+  std::vector<double> integral;            // states below the energy
+  double fermi = 0, atFermi = 0;           // the level at which these bands hold the electrons, metals only
+  double top = 0, bottom = 0;              // the gap on this grid, insulators only
+  double atZero = 0;                       // states below the Fermi level of the SCF, or below the middle of the gap
+  double complete = 0;                     // above it bands that were not calculated are missing
+  int points = 0, bands = 0, unconverged = 0;
+  double seconds = 0;
+};
+
+// Number of states below e, for levels on an n1 x n2 x n3 grid: the bands are
+// linear in tetrahedra (Bloechl et al., PRB 49, 16223, without his correction).
+class Tetrahedra {
+ public:
+  // where: of each point of the whole grid, its number in bands (monkhorstPack).
+  Tetrahedra(const Cell& cell, const std::array<int, 3>& n, const std::vector<Eigen::VectorXd>& bands, const std::vector<int>& where);
+  double states(double e) const;
+
+ private:
+  std::vector<std::array<double, 4>> levels_;  // of one band at the four corners, in order
+  double each_ = 0;                            // states in a filled one
+};
+
+Dos densityOfStates(const PlaneWaveSystem& system, const ScfResult& scf, const DosOptions& options, int bands);
+
+}  // namespace pw

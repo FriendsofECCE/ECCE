@@ -24,6 +24,8 @@ Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
 """
 
+import fnmatch
+import glob
 import os
 import re
 import shutil
@@ -181,12 +183,40 @@ def appCheck(display, name):
               % (name, result.signalName))
 
 
+def packFiles():
+    """The dialog file patterns of the code packs, which a build may leave out."""
+    patterns = []
+    for spec in glob.glob(os.path.join(HERE, "..", "..", "packs", "*", "pack.txt")):
+        for line in open(spec):
+            words = line.split()
+            if words and words[0] == "codereg":
+                patterns += words[1:]
+    return patterns
+
+
+def codeFile(part, name):
+    """The file of a code as ECCE finds it: in its pack, else in the install."""
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
+    try:
+        import ecce_codefiles
+    finally:
+        sys.path.pop(0)
+    return ecce_codefiles.code_file(part, name, apps.INSTALL)
+
+
 def dialogList():
     import codes
     root = os.path.join(apps.INSTALL, "scripts", "codereg")
     todo = []
+    hidden = codes.notOffered()
     for code in codes.checkableCodes():
         if code.name in RETIRED:
+            continue
+        # Behind an offer switch (ECCE_OFFER_MD, ECCE_OFFER_PW): a default
+        # build installs neither its .edml nor its dialogs.
+        if (code.name in hidden and
+                not os.path.exists(codeFile("cap", os.path.basename(code.edml)))):
+            print("      %s: not offered in this build" % code.name)
             continue
         cats = []
         for cat, theory, runtypes in code.theories:
@@ -200,11 +230,19 @@ def dialogList():
                              runtypes[0]))
     seen = set()
     unique = []
+    # A build with packs has them all, so there a dialog not found is a fault:
+    # it stays in the list and fails.
+    packs = ([] if os.path.isdir(os.path.join(apps.INSTALL, "data", "client", "packs"))
+             else packFiles())
     for item in todo:
         key = item[1:] if "runtype" in item[1] or "rtyp" in item[1] else item[1:4]
         if key in seen:
             continue
         seen.add(key)
+        if (not os.path.exists(codeFile("codereg", item[1])) and
+                any(fnmatch.fnmatch(item[1], p) for p in packs)):
+            print("      %s: its code pack is not installed" % item[1])
+            continue
         unique.append(item)
     return root, unique
 
@@ -219,12 +257,16 @@ def dialogCheck(display, root, item, scratch):
     #  The dialog sends every setting to this port; nothing may refuse it.
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", 0))
-    argv = [sys.executable, os.path.join(root, script), restore,
+    path = codeFile("codereg", script)
+    #  A dialog without a Python form (ECCE-PW) is drawn by ecce-dialog.
+    start = ([os.path.join(apps.INSTALL, "bin", "ecce-dialog"), path]
+             if path.endswith(".dlg") else [sys.executable, path])
+    argv = start + [restore,
             str(sock.getsockname()[1]), "GUIValues",
             "Writable", "DebugOff", cat, theory, runtype, "smallscreen",
             "0", "C1", "10", "1", "1", "5", "2", "3"]
     env = display.env()
-    env["PYTHONPATH"] = root
+    env["PYTHONPATH"] = os.pathsep.join([os.path.dirname(path), root])
     #  On a Wayland desktop GTK3 ignores DISPLAY and opens the dialog on the
     #  real screen, where the private Xvfb never sees it.
     env["GDK_BACKEND"] = "x11"

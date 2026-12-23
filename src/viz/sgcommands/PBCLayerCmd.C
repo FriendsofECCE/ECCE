@@ -95,6 +95,12 @@ bool PBCLayerCmd::execute()
    opt.waterPerInterlayer = getParameter("water")->getInteger();
    opt.waterMinDist = getParameter("waterMin")->getDouble();
    opt.seed = (unsigned)getParameter("seed")->getInteger();
+   if (frag->lengthUnit() == Fragment::REDUCED &&
+       (!opt.ions.empty() || opt.waterPerInterlayer > 0)) {
+      setErrorMessage("Ions and water have sizes in Angstrom and cannot go "
+                      "into a structure in reduced units (sigma).");
+      return false;
+   }
 
    string err;
    Cell nc;

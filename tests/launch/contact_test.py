@@ -394,7 +394,10 @@ def main():
     cases = {
         "a": (caseStopped, {"ECCE_JOB_CONTACT_SECONDS": str(CONTACT)}),
         "b": (caseKilled, {"ECCE_JOB_CONTACT_SECONDS": str(CONTACT)}),
-        "d": (caseStalled, {"ECCE_JOB_STALL_SECONDS": "5",
+        #  The run ends soon after it resumes, and eccejobmaster deletes the
+        #  log of a run without errors: keep it, or there is nothing to read.
+        "d": (caseStalled, {"ECCE_JOB_LOGMODE": "yes",
+                            "ECCE_JOB_STALL_SECONDS": "5",
                             "ECCE_JOB_STALL_FEWSTEPS_SECONDS": "15"}),
         "c": (caseReconnect, {"ECCE_JOB_CONTACT_SECONDS": str(CONTACT),
                               "ECCE_JOB_RECONNECT_SECONDS": str(RECONNECT)}),

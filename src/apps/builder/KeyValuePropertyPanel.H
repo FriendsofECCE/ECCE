@@ -6,6 +6,8 @@
 
 #include "PropertyPanel.H"
 
+class wxFlexGridSizer;
+
 class KeyValuePropertyPanel : public PropertyPanel
 {
   DECLARE_DYNAMIC_CLASS(KeyValuePropertyPanel)
@@ -49,6 +51,7 @@ class KeyValuePropertyPanel : public PropertyPanel
     bool isFolded(const std::string& group) const;
 
     std::vector<std::string> p_rows;
+    wxFlexGridSizer *p_grid = 0;
     struct RowWindows { std::string key; wxWindow *value, *unit;
                         std::string valueText, unitText; };
     void copyMenu(const std::string& key);

@@ -191,6 +191,7 @@
 #include "wxgui/ewxWindowUtils.H"
 #include "wxgui/ewxProgressDialog.H"
 #include "wxgui/PerTabPanel.H"
+#include "wxgui/OptionsFold.H"
 #include "wxgui/TearableContent.H"
 #include "Builder.H"
 #include "util/Command.H"
@@ -212,6 +213,7 @@
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
 #include "PullPanel.H"
+#include "BandPanel.H"
 #include "MdAnalysisPanels.H"
 #include "GmxAnalysisPanel.H"
 #include "XYPlotCanvas.H"
@@ -503,7 +505,9 @@ void Builder::runBuilderScript(const std::string& file)
           name.erase(0, 1);
         int id = p_toolMenu->FindItem(name);
         if (id == wxNOT_FOUND) {
-          outcome = "no Tools menu item " + name;
+          //  A property panel, as its Properties menu entry opens it.
+          if (!openPropertyPanel(name))
+            outcome = "no Tools or Properties menu item " + name;
         } else {
           p_toolMenu->Check(id, true);
           wxCommandEvent ev(wxEVT_MENU, id);
@@ -578,6 +582,25 @@ void Builder::runBuilderScript(const std::string& file)
                 pn.window ? pn.window->GetMinSize().x : 0,
                 pn.window && pn.window->GetSizer()
                     ? pn.window->GetSizer()->GetMinSize().x : 0);
+      } else if (w[0] == "paneoptions" && w.size() >= 3) {
+        //  paneoptions open|close|state PANEL: the panel's Options fold and the values
+        //  of the controls in it;
+        //  paneoptions layout W H PANEL: what is cut off at that size.
+        const bool layout = w[1] == "layout" && w.size() >= 5;
+        std::string name;
+        for (size_t i = layout ? 4 : 2; i < w.size(); i++) name += (name.empty() ? "" : " ") + w[i];
+        wxAuiPaneInfo &pn = p_mgr.GetPane(wxString::FromUTF8(name.c_str()));
+        OptionsFold *fold = pn.IsOk() ? OptionsFold::find(pn.window) : 0;
+        if (!fold) outcome = "no Options fold in " + name;
+        else if (layout)
+          fprintf(stderr, "BUILDER: paneoptions layout %s: %s\n", name.c_str(),
+                  fold->layoutReport(atoi(w[2].c_str()), atoi(w[3].c_str())).ToUTF8().data());
+        else if (w[1] != "open" && w[1] != "close" && w[1] != "state")
+          outcome = "use paneoptions open|close|state PANEL or layout W H PANEL";
+        else {
+          if (w[1] != "state") fold->setOpen(w[1] == "open");
+          fprintf(stderr, "BUILDER: paneoptions %s: %s\n", name.c_str(), fold->state().ToUTF8().data());
+        }
       } else if (w[0] == "pbc" && w.size() >= 2 && pbc) {
         std::vector<std::string> rest(w.begin() + 1, w.end());
         std::string err = pbc->scriptCommand(rest);
@@ -2028,6 +2051,61 @@ void Builder::runBuilderScript(const std::string& file)
                   note ? note->GetLabel().utf8_str().data() : "",
                   mp->tableState().c_str());
         }
+      } else if (w[0] == "mosurf" || w[0] == "mopick" || w[0] == "moshow") {
+        //  mosurf: the surface drawn, its grid's numbers and the count of
+        //  draws; mopick <number>: a click on that orbital's row;
+        //  moshow 0|1: a click on the Show surface box.
+        MoPanel *mp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((mp = dynamic_cast<MoPanel*>(p)) != 0) break;
+        wxCheckBox *box = mp ? mp->viewerToggle() : 0;
+        if (!mp) {
+          outcome = "no MOs panel";
+        } else if (w[0] == "mosurf") {
+          fprintf(stderr, "BUILDER: mosurf\n%sBUILDER: mosurf end\n",
+                  mp->surfaceState().c_str());
+        } else if (w.size() < 2) {
+          outcome = "no argument";
+        } else if (w[0] == "mopick") {
+          if (!mp->clickMo(atoi(w[1].c_str()))) outcome = "no such orbital";
+        } else if (!box) {
+          outcome = "no Show surface box";
+        } else {
+          box->SetValue(w[1] != "0");
+          wxCommandEvent ev(wxEVT_CHECKBOX, box->GetId());
+          ev.SetEventObject(box);
+          ev.SetInt(w[1] != "0");
+          box->GetEventHandler()->ProcessEvent(ev);
+        }
+      } else if (w[0] == "pointnotes") {
+        //  pointnotes: the line each open panel has about the scan/IRC point
+        //  its data belongs to, and the points marked on the curve (#1231).
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            wxStaticText *note = dynamic_cast<wxStaticText*>(
+                wxWindow::FindWindowByName("orbitalPointNote", p));
+            if (note && note->IsShown()) {
+              wxString text = note->GetLabel();
+              text.Replace("\n", " ");   // put in by Wrap()
+              fprintf(stderr, "BUILDER: pointnote %s = %s\n", p->getName().c_str(),
+                      text.utf8_str().data());
+            }
+            int selected = -2, data = -2;
+            if (IRCPanel *ip = dynamic_cast<IRCPanel*>(p)) {
+              selected = ip->markerPoint();
+              data = ip->propertiesMark();
+            } else if (ScanPanel *sp = dynamic_cast<ScanPanel*>(p)) {
+              selected = sp->markerPoint();
+              data = sp->propertiesMark();
+            }
+            if (data != -2)
+              fprintf(stderr, "BUILDER: pathmarks selected=%d properties=%d\n",
+                      selected, data);
+          }
+        fprintf(stderr, "BUILDER: pointnotes end\n");
       } else if (w[0] == "spectrumcsv" && w.size() >= 2) {
         //  spectrumcsv <path> [ir|raman]: the Vibrational Frequencies
         //  panel's Export .csv (#392) without the file dialog.
@@ -2112,6 +2190,26 @@ void Builder::runBuilderScript(const std::string& file)
                                 w.size() > 2 && w[2] == "kcal")
                       ? "ok" : "failed");
         }
+      } else if ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2) {
+        //  bandcsv <path>; bandpng <path>; bandwindow <from> <to>: the Band
+        //  Structure panel's exports and energy window without a dialog.
+        BandPanel *bp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((bp = dynamic_cast<BandPanel*>(p)) != 0) break;
+        if (!bp) {
+          outcome = "no Band Structure panel";
+        } else if (w[0] == "bandwindow") {
+          bp->setWindow(atof(w[1].c_str()), w.size() > 2 ? atof(w[2].c_str()) : 0.0);
+          fprintf(stderr, "BUILDER: bandwindow ok\n");
+        } else {
+          const wxString file = wxString::FromUTF8(w[1].c_str());
+          fprintf(stderr, "BUILDER: %s points=%d bands=%d dos=%d %s | %s\n", w[0].c_str(), bp->points(), bp->bands(),
+                  bp->dosPoints(),
+                  (w[0] == "bandcsv" ? bp->exportCsv(file) : bp->exportPng(file)) ? "ok" : "failed",
+                  bp->text().utf8_str().data());
+        }
       } else if (w[0] == "pullcsv" && w.size() >= 2) {
         //  pullcsv <path>: the Pull Force panel's Export .csv without the
         //  file dialog.
@@ -2189,7 +2287,8 @@ void Builder::runBuilderScript(const std::string& file)
         //  The MD Analysis panel (#877): gmxa analysis <rdf|energy|...>;
         //  gmxa set <field> <value...>; gmxa run (the script waits for it,
         //  at most 10 min); gmxa wait (for the group/term listing);
-        //  gmxa state; gmxa dump <path> (the plotted curves); gmxa csv <path>.
+        //  gmxa state; gmxa dump <path> (the plotted curves, the table and,
+        //  coloured by RMSF, the atom colours); gmxa csv <path>.
         GmxAnalysisPanel *gp = 0;
         if (p_calculation)
           for (PropertyPanel *p :
@@ -2220,6 +2319,9 @@ void Builder::runBuilderScript(const std::string& file)
         } else if (w[1] == "dump" && w.size() >= 3) {
           std::ofstream out(w[2].c_str());
           out << gp->plotDump();
+          std::istringstream table(gp->tableDump());
+          for (std::string row; std::getline(table, row); ) out << "#table " << row << "\n";
+          out << "#colours " << gp->atomColours() << "\n";
           out << "#json " << gp->lastJson() << "\n";
           if (!out) outcome = "cannot write " + w[2];
         } else if (w[1] == "csv" && w.size() >= 3) {
@@ -2525,6 +2627,7 @@ void Builder::runBuilderScript(const std::string& file)
                 sp ? sp->status().utf8_str().data() : "no panel");
       } else if ((w[0] == "ircplayopt" || w[0] == "scanplayopt") && w.size() >= 2) {
         //  ircplayopt|scanplayopt speed <ms per step> |
+        //  play <on|off>: the Play and Stop buttons |
         //  repeat <off|start|backforth> | loop <on|off> | order <ticks>: the
         //  playback Delay field and Repeat choice (loop on = backforth); order
         //  logs the points <ticks> ticks of play would show (no timers).
@@ -2541,6 +2644,7 @@ void Builder::runBuilderScript(const std::string& file)
         } else {
           const std::string arg = w.size() >= 3 ? w[2] : "";
           if (w[1] == "speed") { if (ip) ip->setPlaybackSpeed(arg); else sp->setPlaybackSpeed(arg); }
+          if (w[1] == "play") { if (ip) ip->pressPlay(arg == "on"); else sp->pressPlay(arg == "on"); }
           if (w[1] == "mo" && ip) { ip->setShowMo(arg == "on"); ip->flushFollow(); }
           if (w[1] == "flush" && ip) ip->flushFollow();
           playbackloop::Repeat rep;

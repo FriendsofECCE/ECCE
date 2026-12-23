@@ -3,6 +3,66 @@
 import re
 
 
+def reactive(lines, where, finding):
+    """What LAMMPS either refuses late or runs with a wrong result."""
+    def value(word):
+        return lines[where[word] - 1].split()[1:2] if word in where else []
+    if value('units') != ['real']:
+        finding('BAD', where.get('units', 0), 'units', 'ReaxFF needs units real.')
+    if not any(re.match(r'fix\s+\S+\s+\S+\s+(qeq/reaxff|acks2/reaxff|qtpie/reaxff)\b', l) for l in lines):
+        finding('BAD', where['pair_style'], 'charges',
+                'ReaxFF needs its charges at every step: there is no fix qeq/reaxff.')
+    try:
+        step = float((value('timestep') or ['0.25'])[0])
+    except ValueError:
+        step = 0.0
+    if step > 0.5:
+        finding('UNSURE', where['timestep'], 'time step',
+                'A time step of {:g} fs is too long for ReaxFF; 0.1 to 0.25 fs is usual, 0.5 fs the most.'.format(step))
+    for i, line in enumerate(lines, 1):
+        if line.startswith('# no bond parameters:'):
+            finding('UNSURE', i, 'interactions', 'The force field has no bond term for {}: '
+                    'these atoms never bond to each other.'.format(line.split(':')[1].strip()))
+
+
+METALS = ('eam', 'meam', 'tersoff', 'sw')
+
+
+def metal(lines, where, finding):
+    """A potential from a file fixes the units and the elements of the types."""
+    def value(word, default):
+        return (lines[where[word] - 1].split() + [default])[1] if word in where else default
+    # These files are in eV and Angstrom; LAMMPS checks only files that say so.
+    units = value('units', '')
+    if units == 'real':
+        finding('UNSURE', where['units'], 'units', 'Nearly every file of this kind is in metal units (eV); '
+                'use real only if the file itself says so.')
+    elif units != 'metal':
+        finding('BAD', where.get('units', 0), 'units', 'This potential needs units metal.')
+    rows = [(i, l.split('#')[0].split()) for i, l in enumerate(lines, 1) if re.match(r'pair_coeff\s', l)]
+    types = next((int(l.split()[0]) for l in lines if re.match(r'\s*\d+\s+atom types\s*$', l)), 0)
+    if not rows:
+        finding('BAD', where['pair_style'], 'interactions', 'There is no pair_coeff command: no potential file is read.')
+    elif rows[0][1][1:3] == ['*', '*'] and types:
+        # For MEAM only the names after the parameter file belong to the types.
+        words = rows[0][1][4:]
+        if value('pair_style', '').startswith('meam'):
+            at = next((k for k, w in enumerate(words) if w == 'NULL' or '.' in w), -1)
+            words = words[at + 1:]
+        if len(words) != types:
+            finding('BAD', rows[0][0], 'interactions', 'pair_coeff names {} elements for {} atom types.'.format(len(words), types))
+    elif types and len(rows) != types and rows[0][1][1:3] != ['*', '*']:
+        finding('BAD', rows[0][0], 'interactions', '{} pair_coeff lines for {} atom types.'.format(len(rows), types))
+    try:
+        step = float(value('timestep', '0')) * (1000 if units == 'metal' else 1)
+    except ValueError:
+        step = 0.0
+    light = any(re.match(r'\s*\d+\s+1\.0\d*\s+# H\b', l) for l in lines)
+    if step > (0.5 if light else 3.0):
+        finding('UNSURE', where['timestep'], 'time step', 'A time step of {:g} fs is long for {}.'.format(
+            step, 'hydrogen; 0.5 fs is the most' if light else 'atoms in a solid or a melt; 1 to 2 fs is usual'))
+
+
 def check(lines, told, finding):
     """LINES of the deck, TOLD atoms of the calculation (0: not known)."""
     where = {}
@@ -19,6 +79,10 @@ def check(lines, told, finding):
             finding('BAD', 0, what, 'There is no {} command.'.format(word))
     if 'run' not in where and 'minimize' not in where:
         finding('BAD', 0, 'run', 'There is no run or minimize command, so LAMMPS would do nothing.')
+    if 'pair_style' in where and lines[where['pair_style'] - 1].split()[1:2] == ['reaxff']:
+        reactive(lines, where, finding)
+    if 'pair_style' in where and (lines[where['pair_style'] - 1].split() + [''])[1].split('/')[0] in METALS:
+        metal(lines, where, finding)
     if not ('begin' in where and 'end' in where and where['begin'] < where['end']):
         finding('BAD', 0, 'structure', 'The atoms (between the lines "# ecce-data begin" and "# ecce-data end") are missing.')
         return

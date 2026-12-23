@@ -24,6 +24,7 @@
 
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
+#include "viz/SGLattice.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
 #include "dsm/PropertyTask.H"
@@ -259,12 +260,19 @@ bool Builder::traceStressCommand(SceneScript& s, const vector<string>& w)
   }
 
   //  "gtinview": whether an atom is outside the 3-D view, the atoms and
-  //  whether there is a cell (stderr).
+  //  whether there is a cell, and the box of an MD frame if it has one (stderr).
   if (c == "gtinview") {
     SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
     fprintf(stderr, "GTSTRESS: inview outside=%d atoms=%d lattice=%s\n",
             atomsOutsideView() ? 1 : 0, frag ? (int)frag->numAtoms() : -1,
             frag && frag->getLattice() ? "yes" : "no");
+    SGLattice *sgl = getSG() ? dynamic_cast<SGLattice*>(getSG()->findNode("lattice")) : 0;
+    SoSwitch *sw = getSG() ? dynamic_cast<SoSwitch*>(getSG()->findNode("latticeswitch")) : 0;
+    double lo[3], hi[3];
+    if (getSG() && getSG()->frameBox() && sgl && sgl->drawnBounds(lo, hi))
+      fprintf(stderr, "GTSTRESS: framebox shown=%d %.3f %.3f %.3f to %.3f %.3f %.3f\n",
+              sw && sw->whichChild.getValue() == SO_SWITCH_ALL ? 1 : 0,
+              lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
     return true;
   }
 

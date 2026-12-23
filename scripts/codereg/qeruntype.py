@@ -73,6 +73,34 @@ class QeRunTypePanel(EccePanel):
             propSizer.AddWidget(self.printStress)
             self.panelSizer.Add(propSizer)
 
+            # Same choices as eccepwruntype.dlg.  A second pw.x run in the
+            # same job.
+            bandSizer = EcceBoxSizer(self, label="Band Structure", cols=1)
+            self.bands = EcceCheckBox(self,
+                                      label=" Bands along a path",
+                                      name="ES.Runtype.PW.Bands",
+                                      default=False,
+                                      export=1)
+            bandSizer.AddWidget(self.bands)
+            self.bandPath = EcceTextInput(self,
+                                          name="ES.Runtype.PW.BandPath",
+                                          default="",
+                                          label="Path (empty: from the lattice):",
+                                          export=1)
+            bandSizer.AddWidget(self.bandPath)
+            bandSizer.AddWidget(wx.StaticText(self, label=
+                "A path of one's own: label and k1 k2 k3 in reciprocal lattice "
+                "vectors,\nas in   L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5"))
+            self.bandSteps = EcceSpinCtrl(self,
+                                          hardRange="[1..)",
+                                          softRange="[5..100]",
+                                          name="ES.Runtype.PW.BandSteps",
+                                          default=20,
+                                          label="Points per line:",
+                                          export=1)
+            bandSizer.AddWidget(self.bandSteps)
+            self.panelSizer.Add(bandSizer)
+
         elif EcceGlobals.RunType == "Geometry":
 
             # calculation='relax'.  Forces are NOT offered as a choice
@@ -198,6 +226,9 @@ class QeRunTypePanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
+        if EcceGlobals.RunType == "Energy":
+            self.bandPath.Enable(self.bands.GetValue())
+            self.bandSteps.Enable(self.bands.GetValue())
         if EcceGlobals.RunType == "Dynamics":
             c = self.thermostat.GetValue()
             self.mdTemperature.Enable(not c.startswith("Constant energy (no"))

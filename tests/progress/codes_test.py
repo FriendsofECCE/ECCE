@@ -182,6 +182,10 @@ case("ecceqm analytic Hessian counts perturbations", "ecceqm.desc",
 case("ecceqm numerical frequencies (Raman input)", "ecceqm.desc",
      fx("ecceqm", "h2o_numfreq.qmout"),
      {"freq": {"kind": "numerical", "point": "18/18", "done": "yes"}})
+case("ecceqm TS from reactant and product (HCN to HNC)", "ecceqm.desc",
+     fx("ecceqm", "hcn_ts_ends.qmout"),
+     {"path": {"point": "9/9"}, "ts": {"connects": "yes", "overlap": "0.98"},
+      "freq": {"done": "yes", "imaginary": "1"}})
 
 # CREST 3.0.2 conformer search (#810): 14 MTDs run in parallel and finish out
 # of order, twice; the tally restarts with each iteration.

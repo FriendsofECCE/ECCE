@@ -135,7 +135,12 @@ void OpdosPanel::build()
   wxSizer *top = GetSizer();
   OpdosProgress progress(this);
   progress.stage("Reading the stored results (results.h5)", 0.0);
+  // results.h5 holds the final orbitals only, and stored() refuses them while
+  // another path point is selected; the point note says whose they are.
+  const int point = getCalculation()->orbitalPoint();
+  getCalculation()->orbitalPoint(-1);
   p_model = ResultsFromCalc::stored(getCalculation());
+  getCalculation()->orbitalPoint(point);
   auto refuse = [&](const wxString& msg) {
     wxStaticText *t = new wxStaticText(this, wxID_ANY, msg);
     t->Wrap(380);

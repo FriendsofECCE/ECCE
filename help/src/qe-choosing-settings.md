@@ -79,6 +79,36 @@ covers more of the crystal.
   tutorial, going from 4 by 4 by 4 to 8 by 8 by 8 lowers the energy by
   0.2 mRy per atom.
 
+## Band structure
+
+To plot the bands of a crystal along a path, choose the run type `Energy`, and in
+**Runtype Details** tick **Bands along a path** under **Band Structure**.
+
+- **Path:** leave it empty and ECCE takes the usual path of the lattice (for
+  silicon L, Gamma, X, ...). If it does not know the lattice, it stops with a
+  message asking for a path. To give your own, write a label and three numbers
+  for each corner, in reciprocal lattice vectors, with `;` between corners:
+  `L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5`.
+- **Points per line:** the number of k-points on each line between two corners,
+  20 at the start. More points give a smoother plot and a longer second run.
+- **One job:** the job runs `pw.x` twice, first the normal calculation and then
+  the band run along the path with the density of the first. You get both in
+  one job and one output file. The run is reported as a failure if the first
+  calculation does not converge. The job's time is the sum of the two runs.
+  The machine's Quantum ESPRESSO command must contain `$inFile` and
+  `$outFile`; without them the job stops with a message saying so.
+- **Refused:** a spin-polarised calculation (multiplicity above 1 or
+  `Unrestricted` spin), a path with a corner that is not a label and three
+  numbers, fewer than 1 point per line, and a pseudopotential file from which
+  the number of valence electrons cannot be read. The message appears when the
+  input is made, before any job starts.
+- **Run types:** the box is shown for `Energy` only.
+- **Show it:** open **Band Structure** in the Properties list; see
+  [Band structure](band-structure.md).
+- **The gap is too small.** The gap of an ordinary DFT calculation is smaller
+  than the real one. For silicon it is 0.60 eV against the measured 1.1 eV. Read
+  the shape of the bands, not the size of the gap.
+
 ## Metals: smearing
 
 A metal has partly filled bands, and a sharp occupation makes the

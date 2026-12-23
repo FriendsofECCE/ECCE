@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""ai.lammps with the theory Molecular (#1482): the folder of a GROMACS Prepare
+becomes a whole deck. The topology with its includes gives the same force
+field as grompp's expanded one, step 0 has GROMACS' stored energies, 1000 steps
+NVT with rigid water keep the temperature, a restart goes on where it ended.
+A peptide in water keeps its energy at 2 fs; water keeps its density at 1 bar."""
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from systems import PARSERS, REPO, Checker, deck, run, thermo    # noqa: E402
+
+sys.path.insert(0, str(PARSERS))
+import md_forcefield    # noqa: E402
+
+FIXTURES = Path(__file__).parent / 'fixtures/molecules'
+CAGE = REPO / 'data/client/examples/computational/gromacs/gromacs-trpcage/1-prepare'
+MD, MIN = 'Molecular Dynamics', 'Geometry'
+OTHER = [('O', [0, 0, 0])], None       # what the calculation shows; not used
+KCAL = 4.184
+check = Checker()
+
+
+def make(folder, runtype, where, **settings):
+    return deck(folder, *OTHER, runtype, theory='Molecular', PreparedSystem=where, **settings)
+
+
+def system(top, name, extra=''):
+    """A folder as a finished GROMACS run leaves it."""
+    folder = top / ('gmx-' + name + ('-x' if extra else ''))
+    folder.mkdir()
+    text = (FIXTURES / (name + '.top')).read_text()
+    (folder / 'topol.top').write_text(text.replace('[ system ]', extra + '[ system ]', 1))
+    shutil.copy(str(FIXTURES / (name + '.gro')), str(folder / 'confout.gro'))
+    return folder
+
+
+def refusals(top):
+    water = system(top, 'water')
+    empty = top / 'empty'
+    empty.mkdir()
+    lost = top / 'lost'
+    lost.mkdir()
+    (lost / 'topol.top').write_text('#include "nowhere.ff/forcefield.itp"\n')
+    other = top / 'other'
+    other.mkdir()
+    shutil.copy(str(water / 'topol.top'), str(other))
+    shutil.copy(str(FIXTURES / 'decane.gro'), str(other))
+    for name, where, said in (
+            ('no folder named', '', 'name the folder'), ('a folder without a topology', empty, 'no GROMACS topology'),
+            ('a force field that is not here', lost, 'Install GROMACS here'), ('another structure', other, 'no .gro structure'),
+            ('CMAP', system(top, 'tryptophan', '[ cmap ]\n1 2 3 4 5 1\n'), 'torsion maps (CMAP)'),
+            ('4-site water', system(top, 'water', '[ virtual_sites3 ]\n4 1 2 3 1 0.1 0.1\n'), 'three sites (SPC/E, TIP3P)'),
+            ('position restraints', system(top, 'decane', '[ position_restraints ]\n1 1 1000 1000 1000\n'), 'position restraints')):
+        text, err = make(top / ('no-' + re.sub(r'\W', '-', name)), MIN, where)
+        check(text is None and said in err, 'refused: ' + name, err)
+
+
+def main():
+    lmp = shutil.which('lmp')
+    top = Path(tempfile.mkdtemp(prefix='prepared-', dir='.'))
+    top = top.resolve()
+    try:
+        refusals(top)
+        if any((d / 'amber99sb-ildn.ff').is_dir() for d in md_forcefield.library()):
+            cage = top / 'cage'
+            cage.mkdir()
+            for name in ('ecceSession.gmxtop', 'ecceSession_ecceMdPrepare.gro', 'posre.itp', 'view.gro'):
+                shutil.copy(str(CAGE / name), str(cage))
+            ff, _, gro = md_forcefield.prepared(cage)
+            whole = md_forcefield.read_gromacs(FIXTURES / 'trpcage.top')
+            check(gro.name == 'ecceSession_ecceMdPrepare.gro', 'the structure of the Prepare, not the one for the Viewer', gro)
+            mine, theirs = (next(m for n, m in f.molecules.items() if n.startswith('Protein')) for f in (ff, whole))
+            check(vars(mine) == vars(theirs), 'includes read here give the force field of grompp -pp')
+            text, err = make(top / 'cage-deck', MD, cage)
+            check(text and 'fix constraints all shake' in text, 'a deck of Trp-cage in water', err)
+        else:
+            print('note  no GROMACS force fields here: Trp-cage not read')
+        if not lmp:
+            print('note  lmp is not installed: no runs')
+            return check.finish() or 77
+        water, stored = top / 'gmx-water', json.loads((FIXTURES / 'references.json').read_text())['water']
+        common = dict(TailCorrection=0, KspaceAccuracy=1e-8, Cutoff=9)
+        text, err = make(top / 'zero', MD, water, Ensemble='NVE', Steps=1, ThermoEvery=1, **common)
+        code, log, out = run(lmp, top / 'zero', text)
+        potential = KCAL * thermo(log)[0]['PotEng'] if code == 0 else 0
+        said = 'step 0: LAMMPS %.3f, GROMACS %.3f kJ/mol' % (potential, sum(stored.values()))
+        print(said)
+        check(abs(potential - sum(stored.values())) < 0.1, 'the energy of GROMACS', said + out[-500:])
+        text, err = make(top / 'nvt', MD, water, Ensemble='NVT', Temperature=300, TimeStep=2, Steps=1000,
+                         StageMinimise=1, MaxSteps=100, WriteRestart=1)
+        code, log, out = run(lmp, top / 'nvt', text)
+        rows = thermo(log)
+        check(code == 0 and rows[-1]['Step'] == 1000, '1000 steps NVT', out[-600:] + log[-600:])
+        mean = sum(r['Temp'] for r in rows[-6:]) / 6
+        check(abs(mean - 300) < 30, 'about 300 K', mean)
+        (top / 'x.param').write_text('inputFile: lammps.lmpin\n')
+        shutil.copy(str(top / 'x.param'), str(top / 'nvt'))
+        subprocess.run([sys.executable, str(PARSERS / 'lammps.launchpp'), '-p', 'x.param'], cwd=str(top / 'nvt'), check=True)
+        made = (top / 'nvt/ecce-structure.mvm').read_text()
+        check('num_atoms: 648\n' in made and made.count('\nO ') == 216 and 'num_bonds: 432\n' in made, 'the structure of the calculation')
+        text, err = make(top / 'on', MD, water, Ensemble='NVT', Temperature=300, TimeStep=2, Steps=10, ThermoEvery=10,
+                         ContinueFrom='x')
+        shutil.copy(str(top / 'nvt/lammps.restart.end'), str(top / 'on/lammps.continue'))
+        code, log, out = run(lmp, top / 'on', text)
+        again = thermo(log)
+        check(code == 0 and abs(again[0]['PotEng'] - rows[-1]['PotEng']) < 0.05, 'a restart goes on where it ended',
+              (again[:1], rows[-1], out[-500:], log[-500:]))
+        # Dihedrals, constrained X-H bonds and rigid water together, in a tilted cell.
+        text, err = make(top / 'nve', MD, system(top, 'trpcage'), Ensemble='NVE', Temperature=300, TimeStep=2, Steps=600,
+                         ThermoEvery=50, StageMinimise=1, MaxSteps=100, StageEquilibrate=1, EquilibrationSteps=300)
+        code, log, out = run(lmp, top / 'nve', text)
+        rows = thermo(log)[-11:]
+        drift = KCAL * (rows[-1]['TotEng'] - rows[0]['TotEng']) if code == 0 else 1e9
+        check(rows[-1]['Step'] == 900 and abs(drift) < 15, 'Trp-cage in water keeps its energy, 1 ps NVE', (drift, out[-500:]))
+        # Under fix shake this minimisation blew up within 100 steps.
+        text, err = make(top / 'geometry', 'Geometry', top / 'gmx-trpcage', MaxSteps=200)
+        code, log, out = run(lmp, top / 'geometry', text)
+        ends = [r['PotEng'] for r in thermo(log)] if code == 0 else [0, 0]
+        check(ends[-1] < ends[0] - 100, 'a minimisation with rigid water goes downhill', (ends[0], ends[-1], out[-500:]))
+        text, err = make(top / 'npt', MD, water, Ensemble='NPT', Temperature=300, Pressure=1, TimeStep=2, Steps=1500,
+                         ThermoEvery=50, Cutoff=9, StageMinimise=1, MaxSteps=100, StageEquilibrate=1, EquilibrationSteps=300)
+        code, log, out = run(lmp, top / 'npt', text)
+        rows = thermo(log)[-20:]
+        density = sum(r.get('Density', 0) for r in rows) / len(rows)
+        check(code == 0 and 0.94 < density < 1.06, 'the density of water at 1 bar', (density, out[-500:]))
+        print('drift %.2f kJ/mol in 1 ps, density %.3f g/cm3' % (drift, density))
+    finally:
+        shutil.rmtree(str(top), ignore_errors=True)
+    return check.finish()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

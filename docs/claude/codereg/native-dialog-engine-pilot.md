@@ -34,3 +34,12 @@ the oracle and has moved on before (Solvent "Custom", RefractiveIndex, TDDFT,
 IRC box, Hessian choices, no QST pickers): when `ged16*.py` changes, change the
 .dlg in the same commit. `--case CAT/THEORY/RUN` narrows the contexts too, and
 `ECCE_TEST_XDISPLAY_BASE` moves the test's own Xvfb off display 90.
+
+Window size: a `note`, or an entry with `show_if`, that appears makes the window
+grow to its content, at most to the screen (then the settings scroll); it never
+shrinks by itself. `DetailsPanel::growFrame` does it from `layoutChanged`,
+`EccePanel.GrowToContent` in templates.py does the same after `CheckDependency`.
+Embedded in the Set-up tab there is no frame of its own: `onLayout` lets
+`SetupArea::fitBody` set the new scroll height. Sizes come from
+`GetSizer()->GetMinSize()`, not `CalcMin()`, which ignores the .dlg's minimum
+width. ctest `details_grow` checks all of these except `SetupArea` itself.

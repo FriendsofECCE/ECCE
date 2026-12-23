@@ -11,6 +11,7 @@
 #define MDANALYSISRUN_HH
 
 #include <string>
+#include <vector>
 
 namespace MdAnalysisRun
 {
@@ -25,6 +26,25 @@ namespace MdAnalysisRun
     std::string run(const std::string& mda, const std::string& top,
                     const std::string& mdp, const std::string& xtc,
                     const std::string& trr, const std::string& work);
+
+    /// What a code says of its MD runs in <code>.mdsystem, one key a line (#1484).
+    struct Offer
+    {
+        std::string code, trajectory, input, output;
+        std::string describe;       ///< script that prints ecce-mdsystem 1, by path
+        std::string reader;         ///< or mdanalysis' own option for the input
+        std::string noVelocities;   ///< what the Speed panel says without them
+        std::vector<std::string> analyses;
+
+        bool offers(const std::string& analysis) const;
+    };
+
+    /// The offer of a code by its registered name; false if it has none (GROMACS).
+    bool offer(const std::string& code, Offer& found);
+
+    /// As run(), for a code with an offer.
+    std::string run(const std::string& mda, const Offer& offer, const std::string& input,
+                    const std::string& traj, const std::string& work);
 }
 
 #endif

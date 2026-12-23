@@ -18,7 +18,9 @@
 #include <map>
   using std::map;
 #include <deque>
+#include <set>
   using std::deque;
+  using std::set;
   using std::pair;
 
 #include <xercesc/util/PlatformUtils.hpp>
@@ -689,6 +691,40 @@ bool DavPropCache::flush(propertyMapPairToValue& properties, string& log )
 
 
 /**
+ * The last chance for what flush() left in the queue.  Unlike flush() it
+ * goes on after a failure, so one property that cannot be stored does not
+ * take the later ones with it.
+ */
+void DavPropCache::storePending(propertyMapPairToValue& properties,
+                                vector<string>& notStored, string& log)
+{
+  if (!m_storageFlag) return;
+  deque<QueueEntry> pending;
+  pending.swap(p_entries);
+  set<string> failed;
+  for (size_t i = 0; i < pending.size(); i++) {
+    char *cp = pending[i].document->name();
+    const string name = cp ? cp : "";
+    delete [] cp;
+    // The later steps of a series whose earlier one is missing would be
+    // read as the wrong steps.
+    if (failed.count(name)) {
+      delete pending[i].document;
+      continue;
+    }
+    p_entries.push_back(pending[i]);
+    if (!storeProperty(p_entries.front(), properties, log)) {
+      delete pending[i].document;
+      failed.insert(name);
+      notStored.push_back(name + (p_storeError.empty()
+                                  ? "" : " (" + p_storeError + ")"));
+    }
+    p_entries.clear();
+  }
+}
+
+
+/**
  * Store a metadata property on specified document.
  *
  * This method exists to handle our outlyer cases - data that is not
@@ -744,6 +780,7 @@ bool DavPropCache::storeProperty(QueueEntry& entry,
   bool ret = true;
   string message;
   string entryName;
+  p_storeError.clear();
   if (m_storageFlag)
   {
     switch(entry.document->reference()->classType)
@@ -809,6 +846,7 @@ bool DavPropCache::storeProperty(QueueEntry& entry,
     message += entryName;
     message += ") to permanent storage flush failure count is ";
     message += flushNumBuf;
+    if (!p_storeError.empty()) message += ": " + p_storeError;
     appendToLog(ActivityLog::WARNING,
                 "Cache storage",
                 message.c_str(), log);
@@ -853,6 +891,7 @@ bool DavPropCache::putProp(PropertyDoc& entry) {
     p_edsi->setURL(*tSUrl);
   }
   catch (DavException& davException) {
+    p_storeError = davException.what();
     ret = false;
   }
 
@@ -870,6 +909,7 @@ bool DavPropCache::putProp(PropertyDoc& entry) {
   if (ret)
   {
      ret = p_edsi->putMetaData(results);  
+     if (!ret) p_storeError = p_edsi->m_msgStack.getMessage();
   }
 
   delete tSUrl; 
@@ -912,13 +952,16 @@ bool DavPropCache::putTSProp(PropertyDoc& entry) {
       p_edsi->setURL(*tSUrl);
     }
     catch (DavException& davException) {
+      p_storeError = davException.what();
       ret = false;
     }
     vector<MetaDataResult> results(1);
     results[0].name = VDoc::getEcceNamespace() + ":mime-type";
     results[0].value = "text/xml";
+    // The step itself is stored; reporting a failure here would have it
+    // appended a second time.
     if (ret) {
-      ret = p_edsi->putMetaData(results);  
+      (void)p_edsi->putMetaData(results);
     }
   } else {
     //In order to get consistent formatting for Time Series data we have to
@@ -943,6 +986,7 @@ bool DavPropCache::putTSProp(PropertyDoc& entry) {
     // append to the end minus the close tag length and the newlines, so 
     // the existing close tag and pretty-printing is overwritten
     ret = p_edsi->appendDataSet(xmlDoc.c_str(), endTag.length()+2);
+    if (!ret) p_storeError = p_edsi->m_msgStack.getMessage();
 
     p_dataBufferSavedSize = xmlDoc.length();
   }

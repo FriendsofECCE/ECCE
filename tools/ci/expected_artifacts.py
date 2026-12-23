@@ -16,7 +16,7 @@ import sys
 MACOS = {arch: ['ECCE-macos-dmg-' + arch] for arch in ('arm64', 'x86_64', 'x86_64-1013')}
 # Job of build.yml -> its packages.  Test: tests/tools/expected_artifacts_test.py.
 PACKAGES = {
-    'debian': ['ecce-debian-trixie-deb'],
+    'debian': ['ecce-debian-trixie-deb', 'ecce-code-packs'],
     'ubuntu': ['ecce-ubuntu-26.04-deb'],
     'rocky': ['ecce-rockylinux9-rpm'],
     'fedora': ['ecce-fedora-latest-rpm'],

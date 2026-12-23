@@ -8,7 +8,7 @@ data/client/config/missing-packs/Gaussian-09.edml.  A stored calculation
 list and show its summary, report the pack it needs, open the editor
 read-only with that message, and open the Viewer; all without a crash.
 With the pack installed from the zip the tree builds, the same calculation
-needs nothing and Gaussian-09 is offered for new calculations.
+needs nothing; Gaussian-09, retired, is not offered for new calculations.
 
 Same isolation as run_tests.py.  Exit 77 (skip) without an install or Xvfb.
 """
@@ -133,13 +133,25 @@ def run(display):
         user, system = os.path.join(work, "user"), os.path.join(work, "system")
         os.makedirs(user)
         os.makedirs(system)
-        dirs = user + os.pathsep + system
+        # The third folder stands for the packs that come with ECCE: without
+        # it MOPAC and LAMMPS would never be missing.
+        none = os.path.join(work, "none")
+        os.makedirs(none)
+        dirs = os.pathsep.join((user, system, none))
         project = os.path.join(data, "users", "local", "packs-test")
         os.makedirs(project)
         shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
         url = "file://" + makeCalc(project)
         murl = "file://" + makeMopacCalc(project)
         lurl = "file://" + makeLammpsCalc(project)
+
+        result, log = organizer(display, work, data, user + os.pathsep + system, [
+            "packs codes", "packs missing " + url, "packs missing " + murl,
+            "packs missing " + lurl, "probe"])
+        codes = (answer(log, "packs codes") or "").split(",")
+        check("MOPAC" in codes and "LAMMPS" in codes and "Gaussian-09" not in codes and
+              all(answer(log, "packs missing " + u) == "none" for u in (url, murl, lurl)),
+              "nothing installed by the user: the three come with ECCE, Gaussian-09 is not offered", log[-2000:])
 
         result, log = organizer(display, work, data, dirs, [
             "packs codes", "packs missing " + url, "summary " + url,
@@ -152,14 +164,14 @@ def run(display):
         check("Gaussian-09" not in codes and "MOPAC" not in codes and "ECCE-QM" in codes,
               "no pack: Gaussian-09 and MOPAC are not offered", log[-2000:])
         missing = answer(log, "packs missing " + murl) or ""
-        check(missing.startswith("MOPAC | ") and "ecce-pack install MOPAC" in missing,
+        check(missing.startswith("MOPAC | ") and "(MOPAC-<version>.zip)" in missing,
               "no pack: the MOPAC calculation names its pack", missing or log[-2000:])
         summary = answer(log, "summary " + murl) or ""
         check(summary.startswith("ok") and "Formula=<none>" not in summary,
               "no pack: the MOPAC summary shows the stored calculation", summary or log[-2000:])
         missing = answer(log, "packs missing " + lurl) or ""
         check("LAMMPS" not in codes and missing.startswith("LAMMPS | ") and
-              "ecce-pack install LAMMPS" in missing,
+              "(LAMMPS-<version>.zip)" in missing,
               "no pack: LAMMPS is not offered and its calculation names the pack", missing or log[-2000:])
         summary = answer(log, "summary " + lurl) or ""
         check(summary.startswith("ok") and "Formula=<none>" not in summary,
@@ -167,7 +179,7 @@ def run(display):
         check("CALCED: read-only, missing pack LAMMPS" in log,
               "no pack: the LAMMPS calculation opens read-only with the message", log[-2000:])
         missing = answer(log, "packs missing " + url) or ""
-        check(missing.startswith("G09 | ") and "ecce-pack install G09" in missing,
+        check(missing.startswith("G09 | ") and "(G09-<version>.zip)" in missing,
               "no pack: the calculation names the pack to install", missing or log[-2000:])
         summary = answer(log, "summary " + url) or ""
         check(summary.startswith("ok") and "Formula=<none>" not in summary,
@@ -190,8 +202,8 @@ def run(display):
             "packs missing " + murl, "packs missing " + lurl, "probe"])
         check(not result.crashed, "pack installed: the Organizer and editor ran",
               "CRASHED (%s)\n%s" % (result.signalName, log[-3000:]) if result.crashed else "")
-        check("Gaussian-09" in (answer(log, "packs codes") or "").split(","),
-              "pack installed: Gaussian-09 is offered", log[-2000:])
+        check("Gaussian-09" not in (answer(log, "packs codes") or "").split(","),
+              "pack installed: Gaussian-09, retired, is not offered", log[-2000:])
         check(answer(log, "packs missing " + url) == "none",
               "pack installed: the calculation needs no pack", log[-2000:])
         check("MOPAC" in (answer(log, "packs codes") or "").split(",") and

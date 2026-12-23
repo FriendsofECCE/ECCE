@@ -8,7 +8,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 THEORY = ('Units', 'LJParameters', 'Cutoff', 'Mixing', 'TailCorrection', 'Charges', 'ClayffBend', 'MinffAngle',
-          'KspaceAccuracy', 'Chains', 'ChainLength', 'BeadDensity')
+          'KspaceAccuracy', 'Potential', 'PotentialFile', 'MeamParameterFile', 'Chains', 'ChainLength', 'BeadDensity',
+          'PreparedSystem', 'Constraints')
 ARGON = 'Ar 0.238 3.405'
 FCC = ((0, 0, 0), (.5, .5, 0), (.5, 0, .5), (0, .5, .5))
 
@@ -62,14 +63,17 @@ def param(runtype, **settings):
     return text
 
 
-def deck(folder, atoms, cell, runtype, **settings):
-    """(deck text or None, stderr) of ai.lammps in a fresh folder."""
+def deck(folder, atoms, cell, runtype, con=None, **settings):
+    """(deck text or None, stderr) of ai.lammps in a fresh folder; con is the
+    constraint file's text."""
     folder = Path(folder)
     folder.mkdir(parents=True)
     (folder / 'x.frag').write_text(frag(atoms, cell))
     (folder / 'x.param').write_text(param(runtype, **settings))
+    if con:
+        (folder / 'x.con').write_text(con)
     (folder / 'lammps.lmpin').write_bytes((PARSERS / 'lammps.tpl').read_bytes())
-    proc = subprocess.run([sys.executable, str(PARSERS / 'ai.lammps'), '-p', '-f', '-n', 'x', '-t', 'lammps.lmpin'],
+    proc = subprocess.run([sys.executable, str(PARSERS / 'ai.lammps'), '-p', '-f', '-n', 'x', '-t', 'lammps.lmpin'] + (['-c'] if con else []),
                           cwd=str(folder), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     if proc.returncode:
         return None, proc.stderr

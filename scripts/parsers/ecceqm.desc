@@ -441,6 +441,34 @@ Begin=^progress scan (.*)$
 Progress=scan $1
 [END]
 
+# TS search from reactant and product: the points of the path between them,
+# then what the engine found about the transition state.  A value holds no
+# spaces, so the sentences are made in JobProgress::summary().
+[PROGRESS]
+Begin=^progress path (.*)$
+Progress=path $1
+[END]
+
+[PROGRESS]
+Begin=^ts_note the imaginary mode leads from reactant to product \(overlap ([\d.]+)\)
+Progress=ts connects=yes overlap=$1
+[END]
+
+[PROGRESS]
+Begin=^ts_warning the imaginary mode does not lead from reactant to product \(overlap ([\d.]+)\)
+Progress=ts connects=no overlap=$1
+[END]
+
+[PROGRESS]
+Begin=^ts_warning exchanging atoms (\S+) and (\S+) of the product
+Progress=ts swap=$1,$2
+[END]
+
+[PROGRESS]
+Begin=^ts_warning (?!exchanging atoms|the imaginary mode does not lead)
+Progress=ts warning=yes
+[END]
+
 # Counterpoise job (#1091): the block gensub appends after the monomer runs.
 [EINTCP][EINTRAW][EBSSE][CPTABLE][SCANCP][SCANRAW][SCANBSSE][SCANCPTOTAL]
 Script=counterpoise.parse

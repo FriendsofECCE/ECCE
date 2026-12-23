@@ -185,6 +185,9 @@ KNOWN_UNMAPPED = {
     ('NWChem', 'ES.Runtype.CPMD.Algorithm'): {
         'Constant Energy': _FALLBACK,
     },
+    ('NWChem', 'ES.Runtype.ESP.RestraintAlgorithm'): {
+        'Hyperbolic': 'Written as "restrain hyperbolic", as is any value but Harmonic.',
+    },
     ('NWChem', 'ES.Runtype.GeomOpt.SearchFor'): {
         'Minimum': _FALLBACK,
     },
@@ -589,8 +592,10 @@ RETIRED = {
 
 
 NOT_IN_MENU = {
-    "LAMMPS": "A code pack only (packs/LAMMPS, pack_only): its menu entry comes "
-              "with the pack (#1171).",
+    "ECCE-PW": "Not offered until its results are read (#1189): its pack is "
+               "built with ECCE_OFFER_PW.",
+    "ECCE-MD": "Not offered until its results are read (#1181): its menu entry "
+               "is src/md/offer/ECCE-MD.xml, installed with ECCE_OFFER_MD.",
     "Gaussian-03": "Disconnected 2026-08-30 (issue #11).",
     "Gaussian-98": "Disconnected 2026-08-30 (issue #11).",
     "Gaussian-09": "Disconnected 2026-10-20 (retired); existing calculations "

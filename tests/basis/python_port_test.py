@@ -40,6 +40,24 @@ def compare_references():
     return failures, len(refs)
 
 
+def console_encoding():
+    """A stray byte in a library name leaves as it came, whatever the console
+    encoding: cp1252 (Windows) has no 0x81 and would re-encode the rest."""
+    data = (b'NameBasis\nbasis "ao basis" spherical\n H library "x\x81\xe9"\nEND\n'
+            b'EndNameBasis\nNumericalBasis\nbasis "ao basis" spherical print\n'
+            b'H S\n 1.5 1.0\nEND\nEndNumericalBasis\n')
+    failures = []
+    for encoding in ('cp1252', 'utf-8', 'ascii'):
+        result = subprocess.run([sys.executable, str(PARSERS / 'std2NWChem')], input=data,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20,
+                                env=dict(os.environ, ECCE_HOME=str(HERE.parents[1]),
+                                         PYTHONIOENCODING=encoding))
+        if result.returncode or b'"x\x81\xe9"' not in result.stdout:
+            failures.append('std2NWChem under %s: %r %r' %
+                            (encoding, result.stdout, result.stderr[-200:]))
+    return failures
+
+
 def reader_agreement():
     from rdStandardGBS import readStandardBS
     from wrORCAGBS import NameToBasis
@@ -50,7 +68,12 @@ def reader_agreement():
     inputs = {((HERE / 'fixtures' / ref['fixture']).read_text() if ref['fixture']
                else ref.get('input', '')) for ref in refs}
     compared = 0
-    if shutil.which('perl'):
+    # A Perl-free machine, or one whose Perl has no JSON::PP, has no oracle here.
+    if not shutil.which('perl') or subprocess.run(
+            ['perl', '-MJSON::PP', '-e', '1'], stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL).returncode:
+        print('SKIP: shared reader against Perl: no perl with JSON::PP')
+    else:
         for data in inputs:
             legacy = subprocess.run(
                 ['perl', '-I', str(PERL_DIR), '-MJSON::PP', '-e',
@@ -71,7 +94,7 @@ def reader_agreement():
 def main():
     failures, count = compare_references()
     reader_failures, readers = reader_agreement()
-    failures += reader_failures
+    failures += reader_failures + console_encoding()
     for failure in failures:
         print('FAIL: ' + failure)
     print('%s: %d Perl reference comparisons; %d reader/table comparisons' %

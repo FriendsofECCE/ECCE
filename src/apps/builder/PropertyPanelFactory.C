@@ -3,6 +3,7 @@
 //using std::endl;
 
 #include <algorithm>
+#include <iostream>
 #include <set>
 
 #include <wx/link.h>
@@ -37,6 +38,7 @@ wxFORCE_LINK_MODULE(TrajectoryPanel)
 wxFORCE_LINK_MODULE(UvVisPanel)
 wxFORCE_LINK_MODULE(NmrPanel)
 wxFORCE_LINK_MODULE(VectorPlotPropertyPanel)
+wxFORCE_LINK_MODULE(TablePlotPropertyPanel)
 
 
 PropertyPanelFactory *PropertyPanelFactory::p_singleton = NULL;
@@ -127,32 +129,57 @@ PropertyPanel* PropertyPanelFactory::createPropertyPanel(const string& name)
 
 
 PropertyPanelFactory::PropertyPanelFactory()
-  : p_doc(NULL),
-    p_panels(),
+  : p_panels(),
     p_panelsByName()
 {
   try {
-    parsePropertyPanelDescriptorFile();
-    createPropertyPanelDescriptions();
+    readDescriptorFile(string(Ecce::ecceDataPath()) +
+                       "/client/config/PropertyPanelDescriptor.xml");
   } catch (...) {
     //cout << "Unable to load PropertyPanelDescriptor file" << endl;
+  }
+
+  // Panels that installed code packs bring; the last folder is the install's.
+  vector<string> dirs = Ecce::codePartDirs(Ecce::CodeProperties);
+  dirs.pop_back();
+  for (const string& dir : dirs) {
+    const string file = dir + "/panels.xml";
+    if (!SFile(file).exists()) continue;
+    try {
+      readDescriptorFile(file);
+    } catch (...) {
+      std::cerr << "Code pack: cannot read " << file << std::endl;
+    }
   }
 }
 
 
-void PropertyPanelFactory::parsePropertyPanelDescriptorFile()
+void PropertyPanelFactory::readDescriptorFile(const string& file)
 {
-  string file = Ecce::ecceDataPath();
-  file += "/client/config/PropertyPanelDescriptor.xml";
   BasicDOMParser parser;
-  p_doc = parser.parse(SFile(file));
+  DOMDocument *doc = parser.parse(SFile(file));
+  if (doc) createPropertyPanelDescriptions(doc);
+}
+
+
+/** The text of the panel's first `tag` element; empty when there is none. */
+static string elementText(DOMElement *panel, const char *tag)
+{
+  XMLCh name[101];
+  XMLString::transcode(tag, name, 100);
+  DOMElement *element = (DOMElement*)panel->getElementsByTagName(name)->item(0);
+  if (!element || !element->getFirstChild()) return "";
+  char *text = XMLString::transcode(element->getFirstChild()->getNodeValue());
+  const string result = text;
+  XMLString::release(&text);
+  return result;
 }
 
 
 /**
  * Creates PropertyPanelDescription objects and saves in p_panels member.
  */
-void PropertyPanelFactory::createPropertyPanelDescriptions()
+void PropertyPanelFactory::createPropertyPanelDescriptions(DOMDocument *doc)
 {
   DOMElement *panel = NULL, *element = NULL, *property = NULL;
   DOMNodeList *panels = NULL, *properties = NULL;
@@ -163,7 +190,7 @@ void PropertyPanelFactory::createPropertyPanelDescriptions()
 
   // Get all <PropertyPanel> Elements
   XMLString::transcode("PropertyPanel", tmpStr, tmpStrLength);
-  panels = p_doc->getElementsByTagName(tmpStr);
+  panels = doc->getElementsByTagName(tmpStr);
 
   numPanels = 0;
   if (panels) {
@@ -178,16 +205,17 @@ void PropertyPanelFactory::createPropertyPanelDescriptions()
 
     PropertyPanelDescription *description = new PropertyPanelDescription;
 
-    XMLString::transcode("name", tmpStr, tmpStrLength);
-    element = (DOMElement*)panel->getElementsByTagName(tmpStr)->item(0);
-    description->name =
-            XMLString::transcode(element->getFirstChild()->getNodeValue());
+    description->name = elementText(panel, "name");
     //cout << "\t<name>" << description->name.c_str() << "</name>" << endl;
     
-    XMLString::transcode("class", tmpStr, tmpStrLength);
-    element = (DOMElement*)panel->getElementsByTagName(tmpStr)->item(0);
-    description->className =
-            XMLString::transcode(element->getFirstChild()->getNodeValue());
+    description->className = elementText(panel, "class");
+    description->xAxis = elementText(panel, "xAxis");
+    description->yAxis = elementText(panel, "yAxis");
+    // The install's panel of the same name stays.
+    if (description->name.empty() || p_panelsByName.count(description->name)) {
+      delete description;
+      continue;
+    }
     //cout << "\t<class>" << description->className.c_str() << "</class>" << endl;
 
     XMLString::transcode("consumer", tmpStr, tmpStrLength);

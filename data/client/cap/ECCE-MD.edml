@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+   ECCE-MD: the classical molecular dynamics engine shipped with ECCE (src/md,
+   program ecce-md, docs/md/README.md), for teaching (#1031, #1181).
+
+     * Not offered until its results are read: CMakeLists.txt, ECCE_OFFER_MD.
+     * One theory: the parameters follow from the molecules of the structure
+       (scripts/parsers/eccemd_molecules.py), and no basis set.
+     * Bundled: no registration, see RefMachine::bundledCode().
+-->
+
+<appdescriptor>
+<SupportsDummyAtoms>false</SupportsDummyAtoms>
+<Periodic>true</Periodic>
+<SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
+
+<Editor theorydialog="eccemdtheory.py" runtypedialog="eccemdruntype.py">
+  <Theory category="FF" name="BuiltIn" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+
+  <TheorySummary>
+    <item key="ES.Theory.ECCEMD.WaterModel" label="Water Model"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.ECCEMD.Cutoff" label="Cutoff (Å)"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.ECCEMD.Copies" label="Copies (no cell)"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.ECCEMD.Density" label="Density (g/cm³, no cell)"></item>
+  </TheorySummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.ECCEMD.Ensemble" label="Ensemble"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.ECCEMD.Temperature" label="Temperature (K)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.ECCEMD.Pressure" label="Pressure (bar, NPT)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.ECCEMD.TimeStep" label="Time Step (fs)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.ECCEMD.Steps" label="MD Steps"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.ECCEMD.ForceTolerance" label="Largest Force (kJ/mol/nm)"></item>
+  </RuntypeSummary>
+</Editor>
+
+<DataFiles>
+  <Input  type="primary" mimetype="chemical/x-eccemd-input" comment="true" commentstring="#">eccemd.mdin</Input>
+  <Output type="primary" mimetype="chemical/x-eccemd-output">eccemd.mdout</Output>
+  <Output type="parse" verifypattern="ecce-md" mimetype="chemical/x-eccemd-output">eccemd.mdout</Output>
+</DataFiles>
+
+<IntegrationFiles>
+  <Template>eccemd.tpl</Template>
+  <InputGenerator>ai.eccemd</InputGenerator>
+  <ParseSpecification>eccemd.desc</ParseSpecification>
+  <LaunchPreprocessor>eccemd.launchpp</LaunchPreprocessor>
+</IntegrationFiles>
+
+</appdescriptor>

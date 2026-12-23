@@ -1,0 +1,4 @@
+dialog title="ECCE Foo Editor: Theory Details"
+
+box label="SCF"
+float name=ES.Theory.SCF.Accuracy label="Energy accuracy:" unit=Hartree default=1e-6 hard="(0..)" export=1

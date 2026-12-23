@@ -525,14 +525,7 @@ bool CalcEd::Show(bool show)
     if (show) ToolTabs::select(this);
     return true;
   }
-  const bool ret = CalcEdGUI::Show(show);
-  //  The window is centred and fitted before it is mapped, but takes its
-  //  final height from the sizer's minimum when GTK maps it; a window that
-  //  grew by a row then hangs below the display.  Clamp the position once
-  //  that size is in, instead of leaving it to the size-event fit.
-  if (show)
-    CallAfter([this]() { ewxWindowUtils::keepOnDisplay(this); });
-  return ret;
+  return CalcEdGUI::Show(show);
 }
 
 
@@ -660,19 +653,18 @@ void CalcEd::createCodeButtons()
   wxCustomButton *codeButton;
   wxSize margins(5,5);
 
-  // Code bar groups, each named, separated by a rule.  A code not named
-  // here goes with the molecular codes.
-  static const char *const groupName[4] = { "DFT:", "Semi-empirical:",
-                                            "Periodic:", "MD:" };
-  static const char *const order[] = { "ECCE-QM", "Gaussian-16", "ORCA",
-                                       "NWChem", "MOPAC", "xTB", "CREST", "Vina", "QuantumESPRESSO",
-                                       "CP2K", "MLP", "GROMACS" };
-  std::vector<std::pair<int, wxCustomButton*> > groups[4];
+  // Code bar groups, each named, separated by a rule; group and order are
+  // those of the code's <ListPlace>.
+  typedef std::pair<ListPlace, wxCustomButton*> Placed;
+  std::vector<Placed> placed;
 
   for (size_t it = 0; it < codes.size(); it++) {
     // A hidden code gets no button, except the one this calculation is in.
     if (!CodeChoice::shown(codes[it]) && codes[it] != p_codeName) continue;
     rt = rd.getResourceType("virtual_document", "ecceCalculation", codes[it]);
+    // Nor does a retired code, which has no "New ..." entry.
+    if (rt!=(ResourceType*)0 && rt->getMenuItem().empty() && codes[it] != p_codeName)
+      continue;
     if (rt!=(ResourceType*)0 && rt->getFactoryCategory()=="EsCalculation") {
       // add the index into the list of supported codes as a way of
       // retrieving which code button was hit in the callback
@@ -683,34 +675,25 @@ void CalcEd::createCodeButtons()
       codeButton->SetClientData((void*)it);
       codeButton->SetMargins(margins);
       codeButton->SetToolTip(CodeFactory::displayName(codes[it]));
-      const string& c = codes[it];
-      const int g = c=="GROMACS" ? 3
-                  : (c=="QuantumESPRESSO" || c=="CP2K" || c=="MLP") ? 2
-                  : (c=="MOPAC" || c=="xTB" || c=="CREST" || c=="Vina") ? 1 : 0;
-      int rank = 100;
-      for (int r = 0; r < (int)(sizeof order / sizeof order[0]); r++)
-        if (c == order[r]) rank = r;
-      groups[g].push_back(std::make_pair(rank, codeButton));
+      placed.push_back(Placed(rt->getListPlace("editor"), codeButton));
     }
   }
 
-  bool first = true;
-  for (int g = 0; g < 4; g++) {
-    if (groups[g].empty()) continue;
-    std::stable_sort(groups[g].begin(), groups[g].end(),
-        [](const std::pair<int, wxCustomButton*>& x,
-           const std::pair<int, wxCustomButton*>& y) { return x.first < y.first; });
-    if (!first)
-      p_codeSizer->Add(new wxStaticLine(clientParent(), wxID_ANY, wxDefaultPosition,
-                       wxSize(-1, 24), wxLI_VERTICAL), 0,
-                       wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 6);
-    first = false;
-    wxStaticText *name = new wxStaticText(clientParent(), wxID_ANY, groupName[g]);
-    name->SetFont(name->GetFont().Smaller());
-    name->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
-    p_codeSizer->Add(name, 0, wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 3);
-    for (size_t k = 0; k < groups[g].size(); k++)
-      p_codeSizer->Add(groups[g][k].second, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
+  ListPlace::sort(placed, [](const Placed& p) { return p.first; });
+  for (size_t k = 0; k < placed.size(); k++) {
+    const int group = placed[k].first.rank();
+    if (k == 0 || group != placed[k - 1].first.rank()) {
+      if (k > 0)
+        p_codeSizer->Add(new wxStaticLine(clientParent(), wxID_ANY, wxDefaultPosition,
+                         wxSize(-1, 24), wxLI_VERTICAL), 0,
+                         wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 6);
+      const string heading = group < 0 ? "" : ListPlace::groups()[group].second;
+      wxStaticText *name = new wxStaticText(clientParent(), wxID_ANY, heading);
+      name->SetFont(name->GetFont().Smaller());
+      name->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+      p_codeSizer->Add(name, 0, wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 3);
+    }
+    p_codeSizer->Add(placed[k].second, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
   }
 
   // Hidden codes stay visible as a count that opens Preferences > Codes.
@@ -2586,7 +2569,7 @@ bool CalcEd::symmetryMustBreak() const
       || rt.find("TS") != string::npos || rt.find("NEB") != string::npos
       || rt.compare(0, 3, "IRC") == 0)
     return true;
-  return p_constraintCount > 0 && constraintUse() == GeomConstraintModel::USED;
+  return p_constraintCount > 0 && constraintsUsed();
 }
 
 
@@ -2620,12 +2603,16 @@ void CalcEd::refreshConstraintCount()
 {
   p_constraintCount = 0;
   p_fixedCount = 0;
+  for (int i = 0; i < 4; i++) p_kindCounts[i] = 0;
   p_scanTexts.clear();
   ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
   if (task && p_frag) {
     GeomConstraintModel model(*p_frag, GeomConstraintRules());
     task->getGeomConstraintModel(model);
     p_constraintCount = model.size();
+    vector<GeomConstraint*> *fixed = model.getAtomConstraints();
+    p_kindCounts[0] = fixed->size();
+    delete fixed;
 
     // A scan constraint is a coordinate stepped from its value; the rest are
     // held.
@@ -2633,6 +2620,7 @@ void CalcEd::refreshConstraintCount()
       vector<GeomConstraint*> *list = kind == 2 ? model.getBondConstraints()
           : kind == 3 ? model.getAngleConstraints()
           : model.getTorsionConstraints();
+      p_kindCounts[kind - 1] = list->size();
       for (size_t i = 0; i < list->size(); i++) {
         const GeomConstraint *c = (*list)[i];
         if (c->getScanSteps() <= 0) continue;
@@ -2656,9 +2644,15 @@ void CalcEd::refreshConstraintCount()
 }
 
 
-GeomConstraintModel::Use CalcEd::constraintUse() const
+GeomConstraintUse CalcEd::constraintUse() const
 {
-  return GeomConstraintModel::useBy(p_codeName, getRuntypeName().ToStdString());
+  return p_code ? p_code->constraintUse() : GeomConstraintUse();
+}
+
+
+bool CalcEd::constraintsUsed() const
+{
+  return constraintUse().usedBy(getRuntypeName().ToStdString());
 }
 
 
@@ -2672,7 +2666,7 @@ void CalcEd::updateNotes()
   if (p_code) p_code->get_bool("SupportsConstraints", supportsConstraints);
   // The constraints line is for run types that apply the constraints and
   // scan; for the others Verify says they are left out (#306).
-  string note = supportsConstraints && constraintUse() == GeomConstraintModel::USED
+  string note = supportsConstraints && constraintsUsed()
       ? constraintNote() : string();
   if (symmetryMustBreak() && !useSymmetryBox())
     note += string(note.empty() ? "" : "\n") +
@@ -2786,9 +2780,9 @@ string CalcEd::constraintNote() const
   if (p_code) p_code->get_bool("SupportsConstraints", supported);
   const string rt = getRuntypeName().ToStdString();
   const string fate = !supported ? "not used by " + p_codeName
-      : constraintUse() == GeomConstraintModel::USED
+      : constraintsUsed()
           ? "used by this " + rt + " run"
-          : GeomConstraintModel::notUsedText(p_codeName, rt);
+          : constraintUse().notUsedText(rt);
   string note;
   if (p_fixedCount > 0) {
     char buf[96];
@@ -2798,6 +2792,10 @@ string CalcEd::constraintNote() const
   }
   for (size_t i = 0; i < p_scanTexts.size(); i++)
     note += string(note.empty() ? "" : "\n") + p_scanTexts[i] + ", " + fate;
+  const string left = supported && constraintsUsed()
+      ? constraintUse().leftOut(p_kindCounts) : string();
+  if (!left.empty())
+    note += "\n" + p_codeName + " does not take these kinds, they are left out: " + left;
   return note;
 }
 
@@ -3169,7 +3167,7 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
   //  Constraints the input leaves out because the run type cannot use them
   //  (#306): said here, since the deck itself cannot show what is missing.
   if (p_constraintCount > 0 &&
-      constraintUse() == GeomConstraintModel::IGNORED) {
+      !constraintsUsed()) {
     VerifyFinding note;
     note.level = VerifyFinding::UNSURE;
     note.line = 0;
@@ -4388,13 +4386,12 @@ void CalcEd::populateRuntypes()
     TTheory theory = getTheory();
     vector<TRunType> *runTypes = p_code->runTypes(&theory);
     vector<TRunType>::iterator it;
-    //  QST and NEB-TS need a reactant picked through TS Search; without one
+    //  QST, NEB-TS and Two Ends need a reactant picked through TS Search; without one
     //  only an imported job's own run type still shows.
     string current;
     if (p_iCalc) current = p_iCalc->runtype().name();
     for (it = runTypes->begin(); it != runTypes->end(); it++) {
-      const bool tsRun = it->name().compare(0, 22, "Transition State (QST)") == 0
-                      || it->name().compare(0, 25, "Transition State (NEB-TS)") == 0;
+      const bool tsRun = tsEndsOf(it->name()) != TS_ENDS_NONE;
       if (tsRun && !p_tsSource && it->name() != current)
         continue;
       if (p_tsSource && !tsRun)
@@ -4406,8 +4403,7 @@ void CalcEd::populateRuntypes()
             && it->name() != "GeoVib"
             && it->name() != "Transition State (Opt-TS)"
             && it->name() != "IRC"
-            && it->name().compare(0, 22, "Transition State (QST)") != 0
-            && it->name().compare(0, 25, "Transition State (NEB-TS)") != 0)
+            && !tsRun)
         choice->Append(it->name(), new ewxBoolClientData(it->noSpherical()));
     }
     delete runTypes;
@@ -5457,6 +5453,11 @@ string CalcEd::notReadyReason(int *box) const
   if (requiresMissingCell()) {
     *box = BOX_CHEMSYS;
     return "Not ready: this code needs a periodic unit cell.";
+  }
+  const string beads = DeckWriter::refusesBeads(p_code, p_frag);
+  if (!beads.empty()) {
+    *box = BOX_CHEMSYS;
+    return "Not ready: " + beads;
   }
   if (p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED)
     return "";
@@ -6921,9 +6922,7 @@ void CalcEd::closeRuntypeApp(const bool& sendTerm)
 
 bool CalcEd::tsRuntypeSelected() const
 {
-  const wxString rt = getRuntypeName();
-  return rt.StartsWith("Transition State (QST)")
-      || rt.StartsWith("Transition State (NEB-TS)");
+  return tsEndsOf(getRuntypeName().ToStdString()) != TS_ENDS_NONE;
 }
 
 static const char *const kTsKeys[] = {
@@ -7003,8 +7002,7 @@ void CalcEd::loadTsKeys()
       GUIValue *v = g->get(key);
       return v ? v->getValueAsString() : string();
     };
-    const bool neb = p_iCalc->runtype().name().compare(0, 25,
-                                      "Transition State (NEB-TS)") == 0;
+    const bool neb = tsEndsOf(p_iCalc->runtype().name()) == TS_ENDS_XYZ;
     p_tsPick[0] = val(neb ? kTsKeys[3] : kTsKeys[0]);
     p_tsPick[1] = val(neb ? kTsKeys[4] : kTsKeys[1]);
     p_tsPick[2] = val(neb ? kTsKeys[5] : kTsKeys[2]);
@@ -7088,7 +7086,7 @@ void CalcEd::syncTsKeys()
     }
   }
   if (!p_tsSource || !tsRuntypeSelected()) return;
-  const bool neb = getRuntypeName().StartsWith("Transition State (NEB-TS)");
+  const bool neb = tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ;
   if (neb) {
     // ai.orca's "Automatic" end-point re-optimisation reads this.
     GUIValue *e = new GUIValue();
@@ -7120,7 +7118,7 @@ void CalcEd::refreshTsBox()
   p_tsPanel->Show(p_tsSource);
   p_chemSysInner->Layout();
 
-  // QST and NEB-TS always run without symmetry (stage A), so the box says so.
+  // A search from two ends always runs without symmetry (stage A), so the box says so.
   if (wxWindow *sym = FindWindow(ID_CHECKBOX_CALCED_USE_SYMMETRY)) {
     if (p_tsSource) {
       if (getUseSymmetry() || useSymmetryBox()) setUseSymmetry(false);
@@ -7190,7 +7188,7 @@ void CalcEd::tsPicked(int role, int sel)
     if (f) {
       p_iCalc->fragment(f);
       delete f;
-      matchTsStructures(getRuntypeName().StartsWith("Transition State (NEB-TS)"));
+      matchTsStructures(tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ);
       wxCommandEvent ev;
       subjectMCB(ev);
       return;
@@ -7198,7 +7196,7 @@ void CalcEd::tsPicked(int role, int sel)
     p_feedback->setMessage("The reactant calculation has no structure.",
                            WxFeedback::WARNING);
   }
-  matchTsStructures(getRuntypeName().StartsWith("Transition State (NEB-TS)"));
+  matchTsStructures(tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ);
   enableSave();
   refreshTsBox();
 }

@@ -29,6 +29,8 @@ entry and all, if `panel->isRelevant(propCalc)` returns false**
 (`Builder.C`), which is why a missing menu item is not evidence that
 extraction failed.
 #### New-code checklist (gotchas found integrating ORCA, issue #38)
+
+A new code is a code pack; how to write one, with a tested example: [`docs/adding-a-code.md`](../../adding-a-code.md). The entries below are the traps inside its files.
 Six real bugs surfaced adding one new code, none obvious from reading
 `ai.<code>`/`*.expt` alone — check these explicitly for the next one
 (GAMESS-US, Dalton, ...) rather than re-discovering them live:
@@ -65,6 +67,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Every enabled tool needs a ToolPropertyView for the content type, or the Organizer crashes on selection](every-enabled-tool-needs-a-tool-property-view.md)
 - [A GROMACS topology's local includes (min.ff/...) are collected on attach and staged flat as folder__SLASH__file (#260)](gromacs-includes-in-folders-travel-flat.md)
 - [GROMACS run settings (defines, residue-name groups, barostat type, extra .mdp lines): model, md.gmxtask, ai.gromacs, and the index file written at launch](gromacs-run-settings-travel-md-gmxtask-ai-launchpp-gensub.md)
+- [Beads (#1202): a dummy atom with a type; isDummy(), and bonds that survive deleteAllBonds](beads-are-dummy-atoms-with-a-type-1202.md)
 - [Excluded nodes (#1401): excludeNodes in CONFIG, checked twice, joined to an own --exclude](excluded-nodes-slurm-1401.md)
 - [GPUs (#526): queue .Q keys, launch_gpus, gensub -G/-g/-U, GROMACSGpu program and modules](gromacs-gpus-travel-queue-launchdata-gensub-526.md)
 - [grompp 2025.2: C-rescale does not support anisotropic coupling, Berendsen draws a warning, atom-name mismatches are warnings](grompp-2025-takes-every-barostat-pair-except-c-rescale-anisotropic.md)
@@ -79,11 +82,18 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [CREST is registered like xtb: a two-part deck split by gensub, the ensemble appended to the output, relative energies as CONFREL (#682)](crest-code-registration-stage-1-682.md)
 - [CREST host and guest (#1469): the split is ecce-docksplit's, the parts are relaxed in gensub, and CREST 3.0.2 cannot hold the host](crest-host-guest-1469.md)
 - [Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)](code-pack-manifest-format-475.md)
+- [Packs that come with ECCE: one list, a read-only layer in the install, only a newer copy replaces one (#475)](packs-that-come-with-ecce-475.md)
+- [The place of a code in ECCE's lists is its <ListPlace>, not a name in C++ (#475)](place-of-a-code-in-the-lists-475.md)
+- [A pack that grows: new LAMMPS theories live in the LAMMPS pack; potential files are named in the manifest, never carried (#475, #1177)](code-pack-growing-lammps-475.md)
 - [The shared docking layer (#682, #455): receptor/ligand split in the .param, a pose ensemble as GEOMTRACE + POSESCORE, best-N through ScanPoint](docking-layer-receptor-ligand-pose-ensemble-682.md)
 - [LAMMPS: a one-file deck with the atoms after quit, settings in fixed units, a pack only (#1171, #1173)](lammps-code-registration-1171.md)
 - [LAMMPS with ClayFF and MINFF: converted from the GROMACS topology; atomipy types water hydrogens as hydroxyl (#1172)](lammps-clayff-minff-from-the-gromacs-topology-1172.md)
+- [One force field description for GROMACS and LAMMPS: read from `grompp -pp`, 1-4 terms, what is refused (#1482)](shared-force-field-description-gromacs-lammps-1482.md)
 - [LAMMPS results: the GROMACS keys and units, the unit style in a side file, a thinned dump (#1174, #1175)](lammps-results-in-the-gromacs-units-1174.md)
-- [LAMMPS bead-spring melt: reduced values under their own keys, beads not shown (#1207)](lammps-bead-spring-melt-1207.md)
+- [How a code offers its trajectory to the shared MD analyses; which GROMACS analyses still call gmx (#1484)](how-a-code-offers-its-trajectory-to-the-md-analyses-1484.md)
+- [Stages of an MD run: described once in md_stages.py; how the LAMMPS results tell them apart (#1483)](md-stages-shared-description-1483.md)
+- [LAMMPS: atoms held fixed need their own integrator group, temperature and a cell that does not change (#1483)](lammps-held-atoms-1483.md)
+- [LAMMPS bead-spring melt: reduced values under their own keys, the launch stores the chains as the structure (#1207, #1202)](lammps-bead-spring-melt-1207.md)
 - [CP2K is registered like Quantum ESPRESSO: its own dialogs, the library scanned in ai.cp2k, the cell from the Builder, results through cp2k.desc (#329)](cp2k-code-registration-follows-qe.md)
 
 ### How a property gets from disk into the Properties menu
@@ -113,18 +123,23 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Keep `ResourceDescriptor.xml` and `ResourceDescriptorRxn.xml` in step](keep-resourcedescriptor-xml-and-resourcedescriptorrxn-xml-in.md)
 - [`<DataFiles>` filenames need a distinctive extension](datafiles-filenames-need-a-distinctive-extension.md)
 - [`<LaunchPreprocessor>` is required, unconditionally](launchpreprocessor-is-required-unconditionally.md)
+- [ECCE-MD results: sites back to atoms by comments in the input, columns told by decimals, a stopped run (#1181)](ecce-md-results-1181.md)
+- [MD energies and frames are written at different intervals: pair them by time (FRAMETIME), never by number (#1181)](md-frames-have-their-own-times-1181.md)
+- [ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack behind ECCE_OFFER_PW (#1189)](ecce-pw-code-registration-1189.md)
+- [ECCE-MD as a code: what can be set up, parameters from the recognised molecules, hidden by ECCE_OFFER_MD (#1181)](ecce-md-code-registration-1181.md)
+- [ECCE-MD class examples are in src/md/examples until the code is offered; how to move them (#1183)](ecce-md-examples-1183.md)
 - [ECCE-QM is a bundled code: where it is wired, and the per-code flags it introduced](ecce-qm-is-a-bundled-code.md)
 - [Native ecce-dialog engine (pilot): a .dlg per Details dialog, same wire protocol as the Python dialog](native-dialog-engine-pilot.md)
 - [.dlg grammar and the engine behind it (src/wxgui/details, #411): lines, expressions, build time vs live rules, oracle](dlg-grammar.md)
-- [`rdStandardGBS.pm` accepts indented NameBasis lines and an optional `print`; do not re-fix the `*.expt` writers](rdstandardgbs-pms-namebasis-format-used-to-have.md)
-- [No `CMakeLists.txt install()` changes needed](no-cmakelists-txt-install-changes-needed.md)
+- [`rdStandardGBS.py` accepts indented NameBasis lines and an optional `print`; do not re-fix the `*.expt` writers](rdstandardgbs-pms-namebasis-format-used-to-have.md)
+- [No `CMakeLists.txt install()` changes needed, and no file in the built-in tree](no-cmakelists-txt-install-changes-needed.md)
 - [An `.expt`'s `.param` keys and `.frag` attributes are read literally; a wrong key is dropped silently (#235)](expt-param-keys-are-read-literally.md)
 - [An importer's setting reaches the calculation only through the fixed key list in `DavCalculation`; what an ECCE-QM import keeps (#1110)](ecceqm-import-keeps-the-run-setup-1110.md)
 - [A spherical-only code must say `<SphericalOnly>` in its EDML, or its basis is recorded Cartesian (#239)](spherical-only-code-must-say-so-in-edml.md)
 
 ### Added from integrating MOPAC (issue #86) — the second code through
 
-- [`scripts/gensub` needs a `sub <lccode>()` per code](scripts-gensub-needs-a-sub-lccode-per.md)
+- [`scripts/gensub` needs the job step of each code: `<lccode>_job.py` in its pack](scripts-gensub-needs-a-sub-lccode-per.md)
 - [Let the *code* dictate the input filename, not the checklist](let-the-code-dictate-the-input-filename.md)
 - [Test the `.desc` against a molecule with degenerate vibrations](test-the-desc-against-a-molecule-with.md)
 - [Run *every* runtype's output through the simulation, not just the richest one](run-every-runtypes-output-through-the-simulation.md)
@@ -276,6 +291,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A machine's QE pseudopotential directory goes into pseudo_dir at launch (#989)](qe-machine-pseudo-dir-989.md) - CONFIG key, postParams, launch-time missing-file check over the existing login.
 - [ECCE-QM ghost centres (#1091)](ecceqm-ghost-centres-1091.md) - `ghost` geometry column, Z = 0 + basis_Z(), grid includes ghosts, energy only.
 - [ECCE-QM: fast DFT grid (#1473)](ecceqm-grid-speed-1473.md) - AVX2 loops in one file without inline headers, small first grid only where it cannot change the state, CPHF in one subspace.
+- [ECCE-QM free atoms (#797)](ecceqm-free-atoms-797.md) - orbitals of fixed parity, all valence occupations started; why the ordinary SCF drifts, why 4s-3d mixtures need a downhill search and a threefold axis.
 - [ECCE-QM second SCF start (#1476)](ecceqm-second-start-1476.md) - at a small gap, from atoms only: the pair turned by 45 degrees, the lower energy kept; limits, their evidence, paths.
 - [ECCE-QM density fitting (#1472)](ecceqm-density-fitting-1472.md) - one fitted energy from SCF to CPHF, which fitting sets, where the option travels, no mixing with exact energies.
 - [Counterpoise job and properties](counterpoise-job-and-properties-1091.md): one input, split by gensub, block parsed by counterpoise.parse (#1091)
@@ -283,3 +299,4 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS NPT on a mineral stack: compressibility (#1140)](gromacs-npt-mineral-compressibility-1140.md) - water's value makes C-rescale oscillate and mdrun segfault; default 2e-6 /bar with PeriodicMolecules.
 - [A structure change must not reset Theory Details values](structure-change-keeps-theory-values-1379.md) — Builder save wiped D3BJ/grid at the next editor save (#1379)
 - [A molecule stored from an XYZ has no residues, so Poses said "0 of 0 contacting" for every Docking example (#1414)](example-molecules-made-from-xyz-have-no-residues-1414.md) - regenerate with `redo_docking.py structure`; atom order and alternate locations must come back unchanged.
+- [QE band structure: two pw.x inputs in one file, split at `! ecce-bands`; qe.desc blocks must not overlap (#153)](qe-band-structure-two-runs-in-one-input-153.md)

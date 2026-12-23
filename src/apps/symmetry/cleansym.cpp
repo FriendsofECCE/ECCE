@@ -1,5 +1,7 @@
 #include "symmetry_cpp.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
@@ -20,13 +22,27 @@ int main() {
   for (auto& atom : atoms)
     if (!(std::cin >> atom[0] >> atom[1] >> atom[2])) return 1;
 
-  std::vector<ecce_symmetry::Matrix> generators;
-  if (!ecce_symmetry::generatorSetFor(group, generators))
+  const auto& names = ecce_symmetry::molecularGroups();
+  std::vector<ecce_symmetry::Matrix> operations;
+  if (std::find(names.begin(), names.end(), group) == names.end() ||
+      !ecce_symmetry::molecularGroupOperations(group, operations))
     return ecce_symmetry::errorExit("cleansym: unsupported point group " + group, 3);
-  const auto operations = ecce_symmetry::generateOperations(generators);
-  if (operations.empty() && group != "C1")
-    return ecce_symmetry::errorExit("cleansym: could not generate point group " + group, 1);
   const auto cleaned = ecce_symmetry::projectToSymmetry(atoms, operations);
+
+  // In the frame that Find gives, Clean moves no atom by twice the threshold.
+  // Far more means the wrong group or frame, and the result is no molecule.
+  // The floor keeps a tight threshold from refusing an ordinary clean-up.
+  const double limit = std::max(10.0 * threshold, 0.1);
+  double farthest = 0.0;
+  for (std::size_t n = 0; n < atoms.size(); ++n)
+    farthest = std::max(farthest, std::hypot(cleaned[n][0] - atoms[n][0],
+                                             cleaned[n][1] - atoms[n][1],
+                                             cleaned[n][2] - atoms[n][2]));
+  if (farthest > limit)
+    return ecce_symmetry::errorExit(
+        "cleansym: " + group + " would move an atom by " +
+            std::to_string(farthest) + " A, more than " + std::to_string(limit),
+        4);
 
   std::cout << std::setw(8) << atomCount << '\n' << std::scientific
             << std::setprecision(14);
@@ -34,6 +50,5 @@ int main() {
     for (double coordinate : atom) std::cout << std::setw(24) << coordinate;
     std::cout << '\n';
   }
-  (void)threshold; // The Fortran implementation reads but does not use it.
   return 0;
 }

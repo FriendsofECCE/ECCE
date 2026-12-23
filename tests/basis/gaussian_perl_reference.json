@@ -2010,5 +2010,53 @@
     "stdout": "\n",
     "stderr": "",
     "status": 0
+  },
+  {
+    "version": "16",
+    "name": "ecp-10-components",
+    "input": "NumericalBasis\nbasis \"ao basis\" spherical print\nI s\n  1.0  1.0\nEND\nECP\nI nelec 46\nI ul\n  2  1.5  1.25\nI s\n  2  2.5  2.25\nI p\n  2  3.5  3.25\nI d\n  2  4.5  4.25\nI f\n  2  5.5  5.25\nI g\n  2  6.5  6.25\nI h\n  2  7.5  7.25\nI i\n  2  8.5  8.25\nI k\n  2  9.5  9.25\nI l\n  2  10.5  10.25\nEND\nEndNumericalBasis\n",
+    "stdout": " I  0\n s   1  1.00\n       1.00000000      1.00000000\n ****\n\nI  0\nI-ECP   9   46\n potential\n 1\n2        1.50000000      1.25000000\ns- potential\n 1\n2        2.50000000      2.25000000\np- potential\n 1\n2        3.50000000      3.25000000\nd- potential\n 1\n2        4.50000000      4.25000000\nf- potential\n 1\n2        5.50000000      5.25000000\ng- potential\n 1\n2        6.50000000      6.25000000\nh- potential\n 1\n2        7.50000000      7.25000000\ni- potential\n 1\n2        8.50000000      8.25000000\n- potential\n 1\n2        9.50000000      9.25000000\n- potential\n 1\n2       10.50000000     10.25000000\n",
+    "stderr": "",
+    "status": 0
+  },
+  {
+    "version": "09",
+    "name": "ecp-10-components",
+    "input": "NumericalBasis\nbasis \"ao basis\" spherical print\nI s\n  1.0  1.0\nEND\nECP\nI nelec 46\nI ul\n  2  1.5  1.25\nI s\n  2  2.5  2.25\nI p\n  2  3.5  3.25\nI d\n  2  4.5  4.25\nI f\n  2  5.5  5.25\nI g\n  2  6.5  6.25\nI h\n  2  7.5  7.25\nI i\n  2  8.5  8.25\nI k\n  2  9.5  9.25\nI l\n  2  10.5  10.25\nEND\nEndNumericalBasis\n",
+    "stdout": " I  0\n s   1  1.00\n       1.00000000      1.00000000\n ****\n\nI  0\nI-ECP   9   46\n potential\n 1\n2        1.50000000      1.25000000\ns- potential\n 1\n2        2.50000000      2.25000000\np- potential\n 1\n2        3.50000000      3.25000000\nd- potential\n 1\n2        4.50000000      4.25000000\nf- potential\n 1\n2        5.50000000      5.25000000\ng- potential\n 1\n2        6.50000000      6.25000000\nh- potential\n 1\n2        7.50000000      7.25000000\ni- potential\n 1\n2        8.50000000      8.25000000\n- potential\n 1\n2        9.50000000      9.25000000\n- potential\n 1\n2       10.50000000     10.25000000\n",
+    "stderr": "",
+    "status": 0
+  },
+  {
+    "version": "03",
+    "name": "ecp-10-components",
+    "input": "NumericalBasis\nbasis \"ao basis\" spherical print\nI s\n  1.0  1.0\nEND\nECP\nI nelec 46\nI ul\n  2  1.5  1.25\nI s\n  2  2.5  2.25\nI p\n  2  3.5  3.25\nI d\n  2  4.5  4.25\nI f\n  2  5.5  5.25\nI g\n  2  6.5  6.25\nI h\n  2  7.5  7.25\nI i\n  2  8.5  8.25\nI k\n  2  9.5  9.25\nI l\n  2  10.5  10.25\nEND\nEndNumericalBasis\n",
+    "stdout": " I  0\n s   1  1.00\n       1.00000000      1.00000000\n ****\n\nI  0\nI-ECP   9   46\n potential\n 1\n2        1.50000000      1.25000000\ns- potential\n 1\n2        2.50000000      2.25000000\np- potential\n 1\n2        3.50000000      3.25000000\nd- potential\n 1\n2        4.50000000      4.25000000\nf- potential\n 1\n2        5.50000000      5.25000000\ng- potential\n 1\n2        6.50000000      6.25000000\nh- potential\n 1\n2        7.50000000      7.25000000\ni- potential\n 1\n2        8.50000000      8.25000000\n- potential\n 1\n2        9.50000000      9.25000000\n- potential\n 1\n2       10.50000000     10.25000000\n",
+    "stderr": "",
+    "status": 0
+  },
+  {
+    "version": "16",
+    "name": "three-elements",
+    "input": "NumericalBasis\nbasis \"ao basis\" spherical print\nI s\n  1.0  1.0\nO s\n  2.0  1.0\nH s\n  3.0  1.0\nEND\nECP\nI nelec 46\nI ul\n  2  1.5  1.25\nI s\n  2  2.5  2.25\nI p\n  2  3.5  3.25\nI d\n  2  4.5  4.25\nI f\n  2  5.5  5.25\nI g\n  2  6.5  6.25\nI h\n  2  7.5  7.25\nI i\n  2  8.5  8.25\nEND\nEndNumericalBasis\n",
+    "stdout": " H  0\n s   1  1.00\n       3.00000000      1.00000000\n ****\n I  0\n s   1  1.00\n       1.00000000      1.00000000\n ****\n O  0\n s   1  1.00\n       2.00000000      1.00000000\n ****\n\nI  0\nI-ECP   7   46\n potential\n 1\n2        1.50000000      1.25000000\ns- potential\n 1\n2        2.50000000      2.25000000\np- potential\n 1\n2        3.50000000      3.25000000\nd- potential\n 1\n2        4.50000000      4.25000000\nf- potential\n 1\n2        5.50000000      5.25000000\ng- potential\n 1\n2        6.50000000      6.25000000\nh- potential\n 1\n2        7.50000000      7.25000000\ni- potential\n 1\n2        8.50000000      8.25000000\n",
+    "stderr": "",
+    "status": 0
+  },
+  {
+    "version": "09",
+    "name": "three-elements",
+    "input": "NumericalBasis\nbasis \"ao basis\" spherical print\nI s\n  1.0  1.0\nO s\n  2.0  1.0\nH s\n  3.0  1.0\nEND\nECP\nI nelec 46\nI ul\n  2  1.5  1.25\nI s\n  2  2.5  2.25\nI p\n  2  3.5  3.25\nI d\n  2  4.5  4.25\nI f\n  2  5.5  5.25\nI g\n  2  6.5  6.25\nI h\n  2  7.5  7.25\nI i\n  2  8.5  8.25\nEND\nEndNumericalBasis\n",
+    "stdout": " H  0\n s   1  1.00\n       3.00000000      1.00000000\n ****\n I  0\n s   1  1.00\n       1.00000000      1.00000000\n ****\n O  0\n s   1  1.00\n       2.00000000      1.00000000\n ****\n\nI  0\nI-ECP   7   46\n potential\n 1\n2        1.50000000      1.25000000\ns- potential\n 1\n2        2.50000000      2.25000000\np- potential\n 1\n2        3.50000000      3.25000000\nd- potential\n 1\n2        4.50000000      4.25000000\nf- potential\n 1\n2        5.50000000      5.25000000\ng- potential\n 1\n2        6.50000000      6.25000000\nh- potential\n 1\n2        7.50000000      7.25000000\ni- potential\n 1\n2        8.50000000      8.25000000\n",
+    "stderr": "",
+    "status": 0
+  },
+  {
+    "version": "03",
+    "name": "three-elements",
+    "input": "NumericalBasis\nbasis \"ao basis\" spherical print\nI s\n  1.0  1.0\nO s\n  2.0  1.0\nH s\n  3.0  1.0\nEND\nECP\nI nelec 46\nI ul\n  2  1.5  1.25\nI s\n  2  2.5  2.25\nI p\n  2  3.5  3.25\nI d\n  2  4.5  4.25\nI f\n  2  5.5  5.25\nI g\n  2  6.5  6.25\nI h\n  2  7.5  7.25\nI i\n  2  8.5  8.25\nEND\nEndNumericalBasis\n",
+    "stdout": " I  0\n s   1  1.00\n       1.00000000      1.00000000\n ****\n O  0\n s   1  1.00\n       2.00000000      1.00000000\n ****\n H  0\n s   1  1.00\n       3.00000000      1.00000000\n ****\n\nI  0\nI-ECP   7   46\n potential\n 1\n2        1.50000000      1.25000000\ns- potential\n 1\n2        2.50000000      2.25000000\np- potential\n 1\n2        3.50000000      3.25000000\nd- potential\n 1\n2        4.50000000      4.25000000\nf- potential\n 1\n2        5.50000000      5.25000000\ng- potential\n 1\n2        6.50000000      6.25000000\nh- potential\n 1\n2        7.50000000      7.25000000\ni- potential\n 1\n2        8.50000000      8.25000000\n",
+    "stderr": "",
+    "status": 0
   }
 ]

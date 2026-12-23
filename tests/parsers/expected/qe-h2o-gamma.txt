@@ -136,7 +136,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: 0.0000000000 0.0000000000 0.0229597350 -0.0147860700 0.0000000000 -0.0114798700 0.0147860700 0.0000000000 -0.0114798700
       units: Hartree/Bohr
 
-[CPUSEC][ETIME]  Script=qe.time  Freq=last  Skip=0  Lines=1
+[CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
   Begin=^\s*PWSCF\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=308 fed=1 rc=0 first-fed='     PWSCF        :     15.84s CPU      4.27s WALL'
@@ -146,4 +146,28 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
     key: ETIME
       size: 1
       values: 4.27
+
+[KPOINTS]  Script=qe.bands  Freq=first  Skip=0  Lines=-
+  Begin=^\s+crystal axes: \(cart
+  End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=56 fed=56 rc=0 first-fed='     crystal axes: (cart. coord. in units of alat)'
+    key: KPOINTS
+      size: 1 4
+      rowlabels: 1
+      columnlabels: K1 K2 K3 Weight
+      values: 0.00000000 0.00000000 0.00000000 1.00000000
+      units: NA
+
+[KEIGEN][EFERMI]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^\s+End of self-consistent calculation
+  End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=236 fed=7 rc=0 first-fed='     End of self-consistent calculation'
+    key: KEIGEN
+      size: 1 4
+      rowlabels: 1
+      columnlabels: 1 2 3 4
+      values: -25.45530 -13.11380 -9.23330 -7.14990
+      units: eV
 

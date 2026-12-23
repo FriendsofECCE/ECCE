@@ -2,6 +2,7 @@
 """Replay original-Perl Gaussian 16 decks, streams, status and all files."""
 import argparse
 import json
+import os
 from pathlib import Path
 import tempfile
 
@@ -27,7 +28,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='ai-gauss16-') as tmp:
         root = args.artifacts or Path(tmp)
         for case in cases:
-            script = ((args.capture_perl or REPO / 'scripts/parsers') / 'ai.gauss16').resolve()
+            script = ((args.capture_perl or Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')) /
+                      'ai.gauss16').resolve()
             if args.capture_perl:
                 assert script.read_bytes().startswith(b'#!/usr/bin/env perl'), 'capture requires original Perl'
             result = replay(case, script, root / case['name'], bool(args.capture_perl))

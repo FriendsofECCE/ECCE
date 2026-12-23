@@ -4,8 +4,16 @@
 #include "DetailsModel.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
+#ifdef _WIN32
+#include <direct.h>
+#include <io.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace details;
 using std::string;
@@ -435,6 +443,157 @@ static void sideFiles()
   remove(rf.c_str());
 }
 
+static void setEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+  _putenv_s(name, value);
+#else
+  setenv(name, value, 1);
+#endif
+}
+
+// envvar decides a default; the dialog's own default holds when it is unset.
+static void environmentDefault()
+{
+  const char *text =
+    "envvar name=site var=ECCE_GRAMMAR_TEST_SET\n"
+    "envvar name=none var=ECCE_GRAMMAR_TEST_UNSET default=x\n"
+    "box label=B\n"
+    "combo name=E.A choices=\"PBE0|B3LYP\" default=PBE0 "
+    "default_if=\"site==true => B3LYP\"\n"
+    "combo name=E.B choices=\"PBE0|B3LYP\" default=PBE0 "
+    "default_if=\"none==x => B3LYP\"\n";
+  for (const char *v : {"true", "false"}) {
+    setEnv("ECCE_GRAMMAR_TEST_SET", v);
+    std::istringstream dlg(text);
+    Description d;
+    CHECK(d.parse(dlg));
+    Model m(d, params("DFT", "Energy"));
+    string err;
+    CHECK(m.build(err));
+    CHECK_EQ(err, "");
+    CHECK_EQ(m.items()[m.find("E.A")].value,
+             string(v) == "true" ? "B3LYP" : "PBE0");
+    CHECK_EQ(m.items()[m.find("E.B")].value, "B3LYP");
+  }
+}
+
+// restored, filecount with a live note, and onedit (#411, #1340).
+static void crossKeysCountsAndClicks()
+{
+  string rf = "grammar_restore2.tmp", lib = "grammar_lib.tmp";
+  { std::ofstream f(rf);
+    f << "R.Solvent|ether||1|1|menu_input\n"     // another dialog's setting
+      << "R.Solvent| methanol ||1|1|menu_input\n"
+      << "C.OT|0||1|1|toggle_input\nEND_GUIValues\n"; }
+  { std::ofstream f(lib);
+    f << "# Na comment\nH SZV-A\n 1\nNa SZV-A\nH DZVP-A\n"; }
+  std::istringstream dlg(
+    "restored name=solvent key=R.Solvent default=water\n"
+    "filecount name=nEl dir=. file=$C.File match=\"^\\s*[A-Z][a-z]?\\s+[A-Z]\"\n"
+    "onedit name=C.OT set=C.Max value=100 when=\"!C.OT && C.Max==30\"\n"
+    "onedit name=C.OT set=C.Max value=30 when=\"C.OT && C.Max==100\"\n"
+    "box label=B\n"
+    "force name=C.Solv value=$solvent when=\"runtype==Shell\" silent=1\n"
+    "combo name=C.Solv choices=\"water|ether|methanol\" default=water\n"
+    "text name=C.File default=grammar_lib.tmp\n"
+    "note label=\"  $nEl elements\\nfound\" show_if=\"nEl>=0\"\n"
+    "check name=C.OT default=1\n"
+    "int name=C.Max default=30\n"
+    "int name=C.Diag default=1 enable_if=\"!C.OT\"\n");
+  Description d;
+  CHECK(d.parse(dlg));
+  Params p = params("DFT", "Shell");
+  p.restoreFile = rf;
+  Recorder r;
+  Model m(d, p);
+  string err;
+  CHECK(m.build(err));
+  CHECK_EQ(err, "");
+  m.attach(&r, &r);
+  m.initialize();
+  auto V = [&](const char *n) { return m.items()[m.find(n)].value; };
+  CHECK_EQ(V("C.Solv"), "methanol");
+  CHECK_EQ(V("C.Max"), "30");              // a restore is not an edit
+  for (const string& l : r.lines) CHECK(l.compare(0, 2, "R.") != 0);
+  size_t note = 0;
+  while (m.items()[note].kind != "note") note++;
+  CHECK_EQ(m.items()[note].label, "  2 elements\nfound");
+  CHECK(m.items()[note].shown);
+  m.userEdit(m.find("C.File"), "no-such-file");
+  CHECK(!m.items()[note].shown);
+  m.reset();
+  CHECK(m.items()[note].shown);
+  r.lines.clear();
+  m.userEdit(m.find("C.OT"), "0");
+  CHECK_EQ(V("C.Max"), "100");
+  CHECK(r.lines.size() == 3);              // C.Diag enabled, C.OT, C.Max
+  CHECK_EQ(r.lines.back(), "C.Max|100||1|1|integer_input");
+  m.userEdit(m.find("C.OT"), "1");
+  CHECK_EQ(V("C.Max"), "30");
+  m.userEdit(m.find("C.Max"), "45");
+  m.userEdit(m.find("C.OT"), "0");
+  CHECK_EQ(V("C.Max"), "45");              // the user's own number stays
+  m.reset();
+  CHECK_EQ(V("C.Max"), "30");
+  remove(rf.c_str());
+  remove(lib.c_str());
+
+  p.restoreFlag = "NO_GUIValues";
+  Model m2(d, p);
+  m2.build(err);
+  m2.inventoryJson();
+  CHECK_EQ(m2.items()[m2.find("C.Solv")].value, "water");
+}
+
+// filecount over a directory, and choices that depend on it (#411).
+static void namesInADirectory()
+{
+  const string dir = "grammar_dir.tmp";
+  const char *names[] = {"Si.pbe.UPF", "si_oncv.upf", "be_pbe_paw.upf",
+                         "Al.upf", "README", "notes.upf.txt"};
+#ifdef _WIN32
+  mkdir(dir.c_str());
+#else
+  mkdir(dir.c_str(), 0755);
+#endif
+  for (const char *n : names) std::ofstream(dir + "/" + n) << "x";
+  std::istringstream dlg(
+    "filecount name=nFile dir=$P.Dir match=\"^[a-z]+(?:[._-].*)?\\.upf$\"\n"
+    "filecount name=nEl dir=$P.Dir match=\"^([a-z]+)(?:[._-].*)?\\.upf$\"\n"
+    "filecount name=nPaw dir=grammar_dir.tmp match=paw\n"
+    "filecount name=nUs dir=grammar_dir.tmp match=rrkjus\n"
+    "box label=B\n"
+    "text name=P.Dir default=grammar_dir.tmp\n"
+    "combo name=P.Type choices=Any choices_if=\"nUs>0 => Prefer US;"
+    " nPaw>0 => Prefer PAW\" default=Any\n"
+    "note label=\"$nFile files, $nEl elements\" show_if=\"nFile>0\"\n"
+    "note label=none show_if=\"!(nFile>0)\"\n");
+  Description d;
+  CHECK(d.parse(dlg));
+  Recorder r;
+  Model m(d, params("DFT", "Energy"));
+  string err;
+  CHECK(m.build(err));
+  CHECK_EQ(err, "");
+  m.attach(&r, &r);
+  m.initialize();
+  const Item& type = m.items()[m.find("P.Type")];
+  CHECK(type.choices.size() == 2);
+  CHECK_EQ(type.choices.back(), "Prefer PAW");
+  CHECK_EQ(m.items()[2].label, "4 files, 3 elements");
+  CHECK(m.items()[2].shown && !m.items()[3].shown);
+  std::ofstream(dir + "/C.upf") << "x";       // seen at the next edit
+  m.userEdit(m.find("P.Dir"), " grammar_dir.tmp/ ");
+  CHECK_EQ(m.items()[2].label, "5 files, 4 elements");
+  m.userEdit(m.find("P.Dir"), "no-such-dir");
+  CHECK(!m.items()[2].shown && m.items()[3].shown);
+  CHECK(type.choices.size() == 2);   // fixed when built
+  for (const char *n : names) remove((dir + "/" + n).c_str());
+  remove((dir + "/C.upf").c_str());
+  rmdir(dir.c_str());
+}
+
 int main()
 {
   expressions();
@@ -448,6 +607,9 @@ int main()
   restore();
   inventory();
   sideFiles();
+  crossKeysCountsAndClicks();
+  environmentDefault();
+  namesInADirectory();
   if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
   printf("details_unit: ok\n");
   return 0;

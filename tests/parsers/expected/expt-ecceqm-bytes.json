@@ -3505,6 +3505,14 @@
     "stderr": "",
     "stdout": ""
   },
+  "tests/parsers/fixtures/ecceqm/hcn_ts_ends.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkzCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogQyAtMC4wNjc5NjA2ODY0MDUgMC4wODAzNjc4ODMxMzUgLTAuMDE3NDA2MTg3MjYzCiBOIDEuMTI0NjM0NTc5MzI1IC0wLjE3NzE0ODUzMDQzOSAwLjAzODM2NzA3MzY4NQogSCAwLjAzMjAwODk3NjI0OSAtMS4wOTAzMDg1MTg4NTQgMC4yMzYxNDA1MjY3MDAK",
+    "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50CkMgbGlicmFyeSAiU1RPLTNHIgpIIGxpYnJhcnkgIlNUTy0zRyIKTiBsaWJyYXJ5ICJTVE8tM0ciCkVORApFbmROYW1lQmFzaXMK",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJU0NGClRoZW9yeToJSEYKUnVuVHlwZToJVHJhbnNpdGlvbiBTdGF0ZSAoVHdvIEVuZHMpCkNoYXJnZToJMApFUy5DaGVtU3lzLk11bHRpcGxpY2l0eToJMQpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
   "tests/parsers/fixtures/ecceqm/he_ivo.qmout": {
     "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkxCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogSGUgMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAK",
     "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50CkhlIGxpYnJhcnkgImF1Zy1jYy1wVkRaIgpFTkQKRW5kTmFtZUJhc2lzCg==",

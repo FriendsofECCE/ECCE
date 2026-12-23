@@ -18,6 +18,7 @@
 #include "tdat/Fragment.H"
 
 #include "dsm/EDSIFactory.H"
+#include "dsm/GromacsCalc.H"
 #include "dsm/GromacsIncludes.H"
 #include "dsm/GromacsStructure.H"
 #include "dsm/JCode.H"
@@ -150,6 +151,16 @@ GromacsInputsPanel::GromacsInputsPanel(MDEdBase *owner, wxWindow *parent)
   p_structure->SetMinSize(wxSize(50, -1));
   files->Add(p_structure, 0, wxEXPAND | wxLEFT | wxTOP, 4);
 
+  //  Only shown once a run has written one.
+  p_finalLabel = new ewxStaticText(this, wxID_ANY, _("Final structure:"));
+  files->Add(p_finalLabel, 0, wxTOP, 12);
+  p_final = new ewxStaticText(this, wxID_ANY, wxEmptyString,
+                          wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
+  p_final->SetMinSize(wxSize(50, -1));
+  files->Add(p_final, 0, wxEXPAND | wxLEFT | wxTOP, 4);
+  p_finalLabel->Hide();
+  p_final->Hide();
+
   files->Add(new ewxStaticText(this, wxID_ANY, _("Include files:")), 0,
              wxTOP, 12);
   wxBoxSizer *r3 = new wxBoxSizer(wxHORIZONTAL);
@@ -221,10 +232,12 @@ bool GromacsInputsPanel::describe(int fileType, string& text, bool& own) const
   Session *session = t->getSession();
   bool first = true;
   while (t != 0) {
-    vector<string> names = t->getDataFileNames((JCode::CodeFileType)fileType);
-    if (!names.empty()) {
+    vector<EcceURL> files = GromacsCalc::startFile(
+        t, (JCode::CodeFileType)fileType, first,
+        fileType == STRUCTURE ? t->getRestartName() : t->getTopologyName());
+    if (!files.empty()) {
       own = first;
-      text = names[0];
+      text = files[0].getFilePathTail();
       //  Stored as .gmxtop (not an NWChem topology); attached as .top.
       const string stored = ".gmxtop";
       if (text.size() > stored.size() &&
@@ -256,8 +269,14 @@ void GromacsInputsPanel::refresh()
   p_removeGro->Enable(havegro && own && p_editable);
   p_attachGro->Enable(p_editable);
 
-  p_includes->Clear();
   MdTask *t = task();
+  string result;
+  if (t != 0) result = GromacsCalc::finalGroUrl(t).getFilePathTail();
+  p_final->SetLabel(wxString::FromUTF8(result.c_str()));
+  p_finalLabel->Show(!result.empty());
+  p_final->Show(!result.empty());
+
+  p_includes->Clear();
   if (t != 0) {
     Session *session = t->getSession();
     bool first = true;
@@ -556,6 +575,8 @@ string GromacsInputsPanel::summary()
   bool ready = inputsReady(why);
   string out = "topology: " + string(p_topology->GetLabel().ToUTF8()) +
                "; structure: " + string(p_structure->GetLabel().ToUTF8()) +
+               (p_final->IsShown() ? "; final structure: " +
+                  string(p_final->GetLabel().ToUTF8()) : string()) +
                "; includes: " + std::to_string(p_includes->GetCount()) +
                "; " + (ready ? string("Ready") : "Not ready: " + why);
   return out;

@@ -506,7 +506,9 @@ bool ComputeMoCmd::execute()
   }
 
   if (doComputation) {
-    // Create new grid and add it to the cache right away
+    // Create new grid and add it to the cache right away.  Once only: a
+    // second entry would survive the removal after a cancel, half filled.
+    cvsg->removeMOGrid(key);
     cvsg->addMOGrid(grid);
 
     int idxField = 0;
@@ -845,9 +847,14 @@ bool ComputeMoCmd::execute()
         //  ecce-density-field read them; the walk below is the fallback.
         //  ECCE_SURFACE_PROPS=1 forces the walk (tests compare the two).
         DensityPlane::Evaluator ev;
-        const bool fromH5 = !localised && !getenv("ECCE_SURFACE_PROPS") &&
-                            ev.build(calc, sgfrag) && ev.fromResults;
-        if (fromH5) {
+        const bool given = p_given && fieldType == "MO" &&
+                           p_given->size() == gridRes;
+        const bool fromH5 = given ||
+                            (!localised && !getenv("ECCE_SURFACE_PROPS") &&
+                             ev.build(calc, sgfrag) && ev.fromResults);
+        if (given) {
+          std::copy(p_given->begin(), p_given->end(), field);
+        } else if (fromH5) {
           const int kind = doingDensity ? 0 : doingSpinDensity ? 1 : 2;
           interrupted = !fillFromEvaluator(ev, grid,
                                            kind == 2 ? field : density, kind,
@@ -1293,6 +1300,7 @@ bool ComputeMoCmd::execute()
     }
 
     if (interrupted) {
+       getParameter("FieldFailed")->setInteger(1);
        throw CancelException(WHERE);
     }
   }

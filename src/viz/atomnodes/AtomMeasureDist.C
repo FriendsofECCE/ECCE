@@ -280,8 +280,10 @@ void AtomMeasureDist::GLRender(SoGLRenderAction *action)
 
   // Make a string out of it
   char buf[32];
-  // Latin-1 bytes: the bitmap font lists are indexed by byte (305 = A-ring)
-  sprintf(buf, "%.3f\305", p_distance);
+  // Latin-1 bytes: the bitmap font lists are indexed by byte (305 = A-ring,
+  // 200 = sigma, FixedPixelText.H)
+  sprintf(buf, p_frag->lengthUnit() == Fragment::REDUCED ? "%.3f \200" : "%.3f\305",
+          p_distance);
 
   // Figure out where to position the text
   diff.scale(0.5);

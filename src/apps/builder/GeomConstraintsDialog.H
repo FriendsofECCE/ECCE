@@ -19,7 +19,7 @@ class wxStaticText;
  * Constraints belong to the structure, not to a run type: they are defined
  * here at any time from the atoms selected in the viewer, kept with the
  * calculation, and used by the input only when its run type can (see
- * GeomConstraintModel::usedByRunType).  The dialog says what to do next and
+ * GeomConstraintUse).  The dialog says what to do next and
  * lists the constraints made.
  */
 class GeomConstraintsDialog : public wxDialog

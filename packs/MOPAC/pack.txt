@@ -4,7 +4,7 @@
 # the install, and its block becomes the pack's config/MOPAC.xml.  The svg
 # icons stay in the install (their names include folders a pack part lacks).
 pack MOPAC
-version 1.0.0
+version 1.0.1
 min_ecce 9.7.0
 codes MOPAC
 fragment MOPAC

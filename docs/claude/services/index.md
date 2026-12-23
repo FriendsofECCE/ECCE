@@ -58,6 +58,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [In local data mode the Organizer's root is the user's home, labelled Local data](organizer-local-tree-has-no-users-level.md)
 - [Waiting for login: a lost monitor parks the job, session start catches it up](waiting-for-login.md)
 - [SftpEDSI (sftp:// URLs): FileEDSI logic on a scratch mirror, mkdir lock, link and test traps (#767)](sftpedsi-ssh-folder-storage.md)
+- [The folder table's energy column copied and parsed every results.h5 (#1299)](folder-energy-column-read-results-h5-1299.md)
 - [SftpEDSI::Batch: one script per folder click, cache dropped on any change (#1082)](sftpedsi-batch-cache-1082.md)
 - [SSH-folder trees in the Organizer: keyed by address, prompts only while connecting, port refused (#767)](ssh-folder-trees-767.md)
 - [ECCE's own ssh master (ECCE_SSH_CONTROL_DIR): one login per host per state directory](owned-ssh-master.md)
@@ -66,6 +67,8 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Full builds and long suites go to radium/tellurium via tools/offload](long-suites-go-to-offload-hosts.md)
 - [Windows local jobs: paths in sh scripts, the job id, Strawberry perl, the broker](windows-local-jobs-pitfalls.md)
 - [Windows stream pipes are always blocking: peek before read on the GUI thread](windows-stream-pipes-block.md)
+- [Windows: a file being read cannot be replaced: a state change was lost](windows-replace-while-read-1479.md)
+- [What the job store does when the calculation cannot be written](job-store-write-failures-1479.md) — state retried a minute then recorded for catch-up; lost results make it unsuccessful
 - [Windows: the session broker, and the Organizer starts the tools](windows-session-and-tool-start.md)
 - [Windows ssh.exe prints CRLF: ssh -G picked OpenSSH for every host, the monitor then failed with ENOSYS (#1384)](windows-ssh-g-crlf-1384.md)
 - [Windows: the session key's host is %COMPUTERNAME% (#1287)](windows-session-host-is-computername-1287.md)
@@ -84,6 +87,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [macOS: Terminal.app takes no command, and open(1) returns at once (#133)](macos-terminal-and-editor.md)
 - [macOS: wrappers must not bake ECCE_HOME, and there is no timeout(1) (#133)](macos-relocatable-and-no-timeout.md)
 - [macOS: Apple's compiler has no OpenMP runtime, and the build does not say so (#1200)](macos-openmp-static-libomp-1200.md)
+- [macOS: std::filesystem does not compile for the 10.13 package](macos-1013-no-std-filesystem.md)
 - [macOS: ECCE.app carries its own Python with wxPython; every python3 ECCE runs must find it first (#133)](macos-theory-dialogs-need-python3-with-wxpython.md)
 - [macOS: BSD env has no -0, so a machine's login file was silently ignored (#133)](macos-env-has-no-dash-zero.md)
 - [tests/macos/e2e.sh: water single points on a Mac with real codes](macos-end-to-end-run.md)
@@ -115,7 +119,9 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Ubuntu 26.04 mosquitto AppArmor profile blocks the per-user broker; ecce-client adds a local block (#646)](ubuntu-26-mosquitto-apparmor-profile.md)
 - [An askpass that fails makes ssh send an empty password: never use /bin/false or a silent exit as "do not ask"](askpass-empty-password.md)
 - [A host that accepts TCP but never sends the ssh banner: bounded connect, no libssh retry after a timeout, Organizer connects off the GUI thread with a working Cancel](silent-host-connect.md)
+- [Over ssh GTK programs can wait 25 s for a desktop portal: GUI tests run without a session bus (#1097)](gtk-waits-25-s-for-a-portal-that-cannot-start-1097.md)
 - [Making an SSH root reads its metadata: the connect worker lists the folder first (#1303)](ssh-connect-lists-the-root-on-its-worker-1303.md)
+- [What runs before the first ssh call of a start, and where it can wait (#1300)](start-to-first-ssh-call-1300.md)
 - [Popup menu items Bind()-ed on the menu did nothing (ewxPopupMenu), and a connected server root got no Disconnect](popup-menu-bound-items.md)
 - [A right-click menu on an SSH folder must not look anything up on the server (#1273)](remote-folder-menu-no-round-trips-1273.md)
 - [ecce-annotate](ecce-annotate-writes-through-the-organizer.md): through the Organizer, else FileEDSI; never a hand-edited `.ecce-meta` (#742).
@@ -157,3 +163,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A test given a build tree must fail, not skip, when a build product is missing (#1368)](test-given-a-build-tree-fails-not-skips.md) — use `tests/buildtree.py`; skips only on a hand run without `build-cmake`
 - [Help pages are always opened from the client's own install](help-is-served-from-the-clients-own-install.md) — every mode, central server included; no help CGIs, no `ECCE_HELP`
 - [The job monitor and IRC helper run on python3 3.6+ or Perl](the-job-monitor-runs-on-python3-or-perl.md) — both shipped; chosen on the compute host; the parity test is release-critical
+- [Xvfb without `-noreset` refuses a window that connects while the last one leaves](xvfb-without-noreset-refuses-connections.md) — random "is DISPLAY set properly?" failures in tests

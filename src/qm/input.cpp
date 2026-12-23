@@ -1,5 +1,6 @@
 #include "input.hpp"
 #include "d3.hpp"
+#include "tspath.hpp"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -21,11 +22,12 @@ static bool is_dummy_symbol(const std::string& s) {
 Input parse_input(std::istream& in) {
   Input r;
   std::string line;
-  bool in_geom = false, explicit_ref = false;
+  bool explicit_ref = false;
   double unit = kAngstromToBohr;
   std::string method = "hf";
   int lineno = 0;
-  std::vector<std::string> geom_lines;
+  std::vector<std::string> geom_lines, reactant_lines, product_lines;
+  std::vector<std::string>* in_geom = nullptr;   // the block being read
   bool in_basis = false, in_cons = false, in_scan = false;
   struct RawCon { std::string kind; std::vector<std::string> args; int line; };
   std::vector<RawCon> raw_cons, raw_scan;
@@ -40,8 +42,8 @@ Input parse_input(std::istream& in) {
     std::string k = lower(key);
     auto bad = [&](const std::string& m) { return Error("input line " + std::to_string(lineno) + ": " + m); };
     if (in_geom) {
-      if (k == "end") { in_geom = false; continue; }
-      geom_lines.push_back(line);
+      if (k == "end") { in_geom = nullptr; continue; }
+      in_geom->push_back(line);
       continue;
     }
     if (in_cons || in_scan) {
@@ -76,7 +78,9 @@ Input parse_input(std::istream& in) {
       continue;
     }
     if (k == "basis_data") { in_basis = true; continue; }
-    if (k == "geometry") { in_geom = true; continue; }
+    if (k == "geometry") { in_geom = &geom_lines; continue; }
+    if (k == "reactant") { in_geom = &reactant_lines; continue; }
+    if (k == "product") { in_geom = &product_lines; continue; }
     if (k == "constraints") { in_cons = true; continue; }
     if (k == "scan") { in_scan = true; continue; }
     std::string rest;
@@ -145,6 +149,10 @@ Input parse_input(std::istream& in) {
     else if (k == "ts_hessian_every") {
       r.opt.ts_hessian_every = std::stoi(rest);
       if (r.opt.ts_hessian_every < 0) throw bad("ts_hessian_every must not be negative");
+    }
+    else if (k == "ts_images") {
+      r.ts_images = std::stoi(rest);
+      if (r.ts_images < 3 || r.ts_images > 51) throw bad("ts_images must be 3 to 51");
     }
     else if (k == "ts_mode") r.opt.ts_mode = std::stoi(rest);
     else if (k == "ts_follow") {
@@ -222,21 +230,45 @@ Input parse_input(std::istream& in) {
     else if (k == "molden") r.molden = true;
     else throw bad("unknown keyword '" + key + "'");
   }
-  for (const auto& gl : geom_lines) {
-    std::stringstream ss(gl);
-    std::string sym;
-    Atom a;
-    if (!(ss >> sym >> a.x[0] >> a.x[1] >> a.x[2])) throw Error("bad geometry line: " + gl);
-    a.Z = is_dummy_symbol(sym) ? 0 : atomic_number(sym);
-    std::string flag;   // optional fifth column: "ghost"
-    if (ss >> flag) {
-      if (lower(flag) != "ghost") throw Error("bad geometry line (only 'ghost' may follow the coordinates): " + gl);
-      if (a.Z == 0) throw Error("a dummy atom cannot be a ghost: " + gl);
-      a.ghost_Z = a.Z;
-      a.Z = 0;
+  auto read_atoms = [&](const std::vector<std::string>& lines, Molecule& into) {
+    for (const auto& gl : lines) {
+      std::stringstream ss(gl);
+      std::string sym;
+      Atom a;
+      if (!(ss >> sym >> a.x[0] >> a.x[1] >> a.x[2])) throw Error("bad geometry line: " + gl);
+      a.Z = is_dummy_symbol(sym) ? 0 : atomic_number(sym);
+      std::string flag;   // optional fifth column: "ghost"
+      if (ss >> flag) {
+        if (lower(flag) != "ghost") throw Error("bad geometry line (only 'ghost' may follow the coordinates): " + gl);
+        if (a.Z == 0) throw Error("a dummy atom cannot be a ghost: " + gl);
+        a.ghost_Z = a.Z;
+        a.Z = 0;
+      }
+      for (double& v : a.x) v *= unit;
+      into.atoms.push_back(a);
     }
-    for (double& v : a.x) v *= unit;
-    r.mol.atoms.push_back(a);
+  };
+  read_atoms(geom_lines, r.mol);
+  if (!reactant_lines.empty() || !product_lines.empty()) {
+    if (r.runtype != RunType::TS) throw Error("reactant and product blocks need runtype ts");
+    if (reactant_lines.empty() || product_lines.empty())
+      throw Error(std::string("runtype ts: the ") + (reactant_lines.empty() ? "reactant" : "product") +
+                  " is missing; give both ends, or only a geometry near the transition state");
+    r.two_ends = true;
+    r.has_guess = !r.mol.atoms.empty();
+    r.reactant.charge = r.product.charge = r.mol.charge;
+    r.reactant.multiplicity = r.product.multiplicity = r.mol.multiplicity;
+    read_atoms(reactant_lines, r.reactant);
+    read_atoms(product_lines, r.product);
+    for (const Molecule* m : {&r.reactant, &r.product})
+      if (m->without_dummies().atoms.size() != m->atoms.size() || m->has_ghost())
+        throw Error("reactant and product take no dummy or ghost atoms");
+    require_same_atoms(r.reactant, r.product, "reactant", "product");
+    if (r.has_guess) require_same_atoms(r.reactant, r.mol, "reactant", "geometry");
+    else r.mol = r.reactant;
+    if (straight_length(r.reactant, superpose(r.reactant, r.product)) < 0.05)
+      throw Error("the reactant and the product are the same structure, atom by atom. If each was optimised, one of them "
+                  "may not be a minimum at this level; if the reaction exchanges equal atoms, number them differently in the product");
   }
   if (r.mol.atoms.empty()) throw Error("no geometry given");
   if (r.mol.without_dummies().atoms.empty()) throw Error("the geometry holds only dummy atoms");

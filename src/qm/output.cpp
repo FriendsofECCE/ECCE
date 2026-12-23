@@ -85,17 +85,38 @@ void write_scan_table(std::ostream& os, const std::vector<ScanPointOut>& pts, bo
   os.flush();
 }
 
-void write_scan_geometry(std::ostream& os, int point, double value, const Molecule& mol) {
+// begin NAME has been written with the block's comment.
+static void write_block_geometry(std::ostream& os, const char* name, const Molecule& mol) {
   char b[160];
-  std::snprintf(b, sizeof b, "begin scan_geometry  # point %d value %.6f; index symbol x y z (angstrom)\n", point, value);
-  os << b;
   for (size_t a = 0; a < mol.atoms.size(); ++a) {
     std::snprintf(b, sizeof b, "%zu %s %.10f %.10f %.10f\n", a + 1, element_symbol(mol.atoms[a].Z),
                   mol.atoms[a].x[0] * kBohrToAngstrom, mol.atoms[a].x[1] * kBohrToAngstrom, mol.atoms[a].x[2] * kBohrToAngstrom);
     os << b;
   }
-  os << "end scan_geometry\n";
+  os << "end " << name << "\n";
   os.flush();
+}
+
+void write_scan_geometry(std::ostream& os, int point, double value, const Molecule& mol) {
+  char b[160];
+  std::snprintf(b, sizeof b, "begin scan_geometry  # point %d value %.6f; index symbol x y z (angstrom)\n", point, value);
+  os << b;
+  write_block_geometry(os, "scan_geometry", mol);
+}
+
+void write_ts_path(std::ostream& os, const std::vector<Molecule>& images, const std::vector<double>& s,
+                   const std::vector<double>& energy) {
+  char b[160];
+  os << "begin ts_path  # point s(bohr) energy(hartree) relative(kcal/mol); from reactant to product\n";
+  for (size_t i = 0; i < energy.size(); ++i) {
+    std::snprintf(b, sizeof b, "%zu %.6f %.12f %.3f\n", i + 1, s[i], energy[i], (energy[i] - energy[0]) * 627.509474);
+    os << b;
+  }
+  os << "end ts_path\n";
+  for (size_t i = 0; i < images.size(); ++i) {
+    os << "begin ts_path_geometry  # point " << i + 1 << "; index symbol x y z (angstrom)\n";
+    write_block_geometry(os, "ts_path_geometry", images[i]);
+  }
 }
 
 void write_irc_table(std::ostream& os, const std::vector<IrcPoint>& path) {
@@ -197,6 +218,11 @@ void write_point_orbitals(std::ostream& os, int point, const PointOrbitals& o) {
 
 void write_progress_irc(std::ostream& os, int point, int points) {
   os << "progress irc point=" << point << "/" << points << "\n";
+  os.flush();
+}
+
+void write_progress_path(std::ostream& os, int point, int points) {
+  os << "progress path point=" << point << "/" << points << "\n";
   os.flush();
 }
 
@@ -382,6 +408,8 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "nalpha " << r.nalpha << "\nnbeta " << r.nbeta << "\n";
   os << "converged " << (r.converged ? "yes" : "no") << "\n";
   if (r.converged && !r.convergence_note.empty()) os << "convergence_note " << r.convergence_note << "\n";
+  if (!r.atom_configuration.empty()) os << "atom_configuration " << r.atom_configuration << "\n";
+  if (r.atom_starts > 1) os << "atom_configurations_compared " << r.atom_starts << "\n";
   if (r.second_start) os << "second_start " << second_start_note(r) << "\n";
   else if (!in.read_orbitals.empty() && r.frontier_gap < small_gap_limit(in.scf.method))
     os << "second_start not made: the run began from given orbitals and keeps their state\n";

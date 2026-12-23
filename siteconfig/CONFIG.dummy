@@ -27,4 +27,5 @@ xTB: xtb
 CREST: crest
 Vina: vina
 MLP: python3
+LAMMPS: lmp
 pythonPath: /usr/bin

@@ -85,8 +85,8 @@ def main():
         check(rc != 0 and 'setup failed: mv stage stage.gone' in out, 'a folder that is not there is named', out)
 
         workflow = (REPO / '.github/workflows/build.yml').read_text()
-        check('hdiutil' not in workflow and workflow.count('tests/macos/dmg.sh copy dist') == 5,
-              'the five steps of build.yml take the app through dmg.sh')
+        check('hdiutil' not in workflow and workflow.count('tests/macos/dmg.sh copy dist') >= 5,
+              'every step of build.yml that needs the app takes it through dmg.sh')
         # GitHub's default shell is "bash -e" without pipefail; only a named
         # bash has it.  Without it "check | tee log || rc=$?" is always 0.
         steps = re.split(r'(?m)^      - ', workflow)

@@ -24,6 +24,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -84,7 +85,7 @@ PILOT_CASES.append(("pilot unknown key and a bad choice",
 
 
 def argv(ov, restore, port, flag):
-    kw = dict(ov)
+    kw = {k: v for k, v in ov.items() if k != "env"}
     kw.update(restoreFile=restore, port=port, restoreFlag=flag)
     return harness.buildArgv(**kw)
 
@@ -102,6 +103,7 @@ def run(cmd, env, cwd, restoreLines, ov, flag="GUIValues", timeout=40, shot=None
 
 
 def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
+    env = dict(env, **ov.get("env", {}))
     work = tempfile.mkdtemp(prefix="ecce-native-")
     try:
         restore = os.path.join(work, "restore.in")
@@ -148,6 +150,15 @@ def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
 
 # ---- contexts and restore cases --------------------------------------------
 
+# A Theory dialog is opened in the first run type of each theory, and in these
+# as well where the dialog itself depends on the run type.
+# For ged16theory Vibration, Polarizability and Magnetic have their own CC/CI
+# default; Geometry stands for the run types without one.
+EXTRA_RUNTYPES = {"cresttheory.py": ("Solvation Shell",),
+                  "nedtheory.py": ("ESP",),
+                  "ged16theory.py": ("Geometry", "Vibration", "Polarizability",
+                                     "Magnetic")}
+
 def contexts(py):
     """(category, theory, runtype) the codes using this dialog can open it in."""
     base = os.path.basename(py)
@@ -157,7 +168,12 @@ def contexts(py):
         if base not in (code.theoryDialog, code.runtypeDialog):
             continue
         for category, theory, runtypes in code.theories:
-            rts = (runtypes[:1] if theoryDlg else runtypes) or ["Energy"]
+            if theoryDlg:
+                extra = EXTRA_RUNTYPES.get(base, ())
+                rts = runtypes[:1] + [r for r in runtypes[1:] if r in extra]
+            else:
+                rts = runtypes
+            rts = rts or ["Energy"]
             for rt in rts:
                 c = (category, theory, rt)
                 if c not in found:
@@ -171,9 +187,25 @@ VARIANTS = (("mult1", dict(spinMultiplicity=1, reactionStudyFlag=0, numFrozenOrb
                                    numFrozenOrbs=-1)))
 
 
+# Argv and environment ("env") a dialog branches on that VARIANTS leave alone.
+B3LYP = "ECCE_NWCHEM_DFT_USE_B3LYP"
+EXTRA_VARIANTS = {"nedruntype.py": (
+    ("ts step of a reaction", dict(spinMultiplicity=1, reactionStudyFlag=1,
+                                   numFrozenOrbs=1,
+                                   calculationName="Transition-State")),),
+    "nedtheory.py": (
+        ("symmetry", dict(symmetryGroup="C2v")),
+        ("lower-case c1", dict(symmetryGroup="c1")),
+        ("site B3LYP", dict(env={B3LYP: "true"})),
+        ("site B3LYP off", dict(env={B3LYP: "false"})),
+        ("site B3LYP, reaction", dict(reactionStudyFlag=1,
+                                      env={B3LYP: "true"})))}
+
+
 def nativeInventory(binary, dlg, ov, env):
     a = argv(ov, "/nonexistent", 0, "NO_GUIValues")
-    r = subprocess.run([binary, "--inventory", dlg] + a, env=env,
+    r = subprocess.run([binary, "--inventory", dlg] + a,
+                       env=dict(env, **ov.get("env", {})),
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("ecce-dialog --inventory failed: " + r.stderr)
@@ -198,9 +230,86 @@ def flipped(w):
     return None
 
 
-def restoreCases(inv):
+def grammarCases(dlg, ws):
+    """Cases a dialog's own widgets do not suggest: a setting with an onedit
+    rule stored the other way (a restore must not trigger the rule), and a
+    key another dialog stored that this one only reads (restored)."""
+    byName = {w["name"]: w for w in ws}
+    lines = [dict(re.findall(r'(\w+)=("[^"]*"|\S+)', l), cmd=l.split(None, 1)[0])
+             for l in open(dlg) if re.match(r"(onedit|restored|force)\s", l)]
+    cases = []
+    for name in sorted({l["name"] for l in lines if l["cmd"] == "onedit"}):
+        if name in byName and flipped(byName[name]) is not None:
+            cases.append(("onedit restored " + name,
+                          [line(byName[name], flipped(byName[name]))]))
+    for r in (l for l in lines if l["cmd"] == "restored"):
+        targets = [byName[f["name"]] for f in lines if f["cmd"] == "force"
+                   and f.get("value") == "$" + r["name"] and f["name"] in byName]
+        value = (targets and flipped(targets[0])) or "1"
+        cases.append(("restored key " + r["key"], [menu(r["key"], value)]))
+    return cases
+
+
+# A dialog that describes a folder: its default folder, stored lines for each
+# value that greys or enables others, and folder contents (None = no folder)
+# with what the note must say.  The two dialogs are copied with the default
+# replaced, so the result does not depend on what this machine has installed.
+QE = "ES.Theory.PW."
+FOLDERS = {"qetheory.py": (
+    "/usr/share/espresso/pseudo",
+    [("defaults", []),
+     ("density cutoff", [tog(QE + "UseEcutRho", 1)]),
+     ("gamma", [menu(QE + "KPointScheme", "Gamma point only")]),
+     ("smearing", [menu(QE + "Occupations", "Smearing (metal)")]),
+     ("tetrahedra", [menu(QE + "Occupations", "Tetrahedra")]),
+     ("unrestricted", [menu(QE + "SpinType", "Unrestricted")]),
+     ("Hubbard element 1", [QE + "HubbardElement1|Fe||1|1|text_input"]),
+     ("Hubbard element 3", [QE + "HubbardElement3|Ni||1|1|text_input"]),
+     ("Hubbard blank element", [QE + "HubbardElement2|  ||1|1|text_input"]),
+     ("prefer PAW", [menu(QE + "PseudoType", "Prefer PAW")]),
+     ("other folder", [QE + "PseudoDir|/nonexistent||1|1|text_input"]),
+     ("empty folder name", [QE + "PseudoDir|||1|1|text_input"])],
+    {"missing": (None, "No .UPF files found"),
+     "empty": ([], "No .UPF files found"),
+     "no match": (["README", "14.upf", "Si.txt", "Si2.pbe.upf"],
+                  "No .UPF files found"),
+     "PAW only": (["Si.pbe-n-kjpaw_psl.1.0.0.UPF"], " 1 pseudopotential files "
+                  "covering 1 elements"),
+     "all types": (["Si.pbe-n-rrkjus_psl.1.UPF", "si_oncv_paw.upf", "Al.upf",
+                    "be_pbe_v1.uspp.F.UPF", "O.pbe-n-kjpaw.UPF",
+                    "Ac.us.z_11.upf"], " 6 pseudopotential files covering 5 "
+                   "elements"),
+     "no type in the name": (["Si.pbe.upf", "Fe_v1.upf"],
+                             " 2 pseudopotential files covering 2 elements")})}
+
+
+def folderSets(py, dlg, work):
+    """(title, .py copy, .dlg copy, stored cases, note) per folder content."""
+    default, cases, contents = FOLDERS.get(os.path.basename(py), ("", [], {}))
+    out = []
+    for i, (title, (names, note)) in enumerate(contents.items()):
+        folder = os.path.join(work, "folder%d" % i)
+        copies = os.path.join(work, "copy%d" % i)
+        os.mkdir(copies)
+        if names is not None:
+            os.mkdir(folder)
+            for n in names:
+                open(os.path.join(folder, n), "w").close()
+        paths = []
+        for src in (py, dlg):
+            with open(src) as f:
+                text = f.read()
+            assert default in text, "%s: no %s" % (src, default)
+            paths.append(os.path.join(copies, os.path.basename(src)))
+            with open(paths[-1], "w") as f:
+                f.write(text.replace(default, folder))
+        out.append((title, paths[0], paths[1], cases, note))
+    return out
+
+
+def restoreCases(inv, dlg):
     ws = inv["widgets"]
-    cases = [("defaults", [])]
+    cases = [("defaults", [])] + grammarCases(dlg, ws)
     ch = [w for w in ws if flipped(w) is not None]
     if ch:
         cases.append(("one non-default", [line(ch[0], flipped(ch[0]))]))
@@ -210,6 +319,21 @@ def restoreCases(inv):
         cases.append(("stored disabled flag", [line(ws[0], enabled=0)]))
         cases.append(("stored disabled, all but first",
                       [line(w, enabled=0) for w in ws[1:]] or [line(ws[0], enabled=0)]))
+    if os.path.basename(dlg).startswith("ned"):
+        #  "all non-default" switches off most of what one tick greys.
+        for w in ws:
+            if w["kind"] == "check":
+                cases.append(("%s flipped" % w["name"], [line(w, flipped(w))]))
+    if os.path.basename(dlg).startswith(("gromacs", "ned")):
+        #  Every choice by itself, and every number at a value of its own:
+        #  the cases above leave the floats alone.
+        for w in ws:
+            for c in w.get("choices") or []:
+                cases.append(("%s %s" % (w["name"], c), [line(w, c)]))
+        numbers = [w for w in ws if w["kind"] in ("int", "float")]
+        cases.append(("all numbers", [line(w, "7" if w["kind"] == "int" else "0.25")
+                                      for w in numbers]))
+        cases.append(("all numbers out of range", [line(w, "-1") for w in numbers]))
     un = [w for w in ws if w["unit"] and w["kind"] in ("int", "float")]
     if un:
         cases.append(("stale unit", [line(un[0], value="7", unit="Bogus")]))
@@ -349,6 +473,7 @@ def main():
                          "Python inventories are identical")
     a = ap.parse_args()
     # Never read the developer's ~/.ECCE (fonts) -- the dialogs honour this.
+    os.environ.pop(B3LYP, None)
     os.environ.setdefault("ECCE_REALUSERHOME",
                           os.path.join(tempfile.gettempdir(), "none"))
     py = os.path.abspath(a.py)
@@ -390,7 +515,7 @@ def main():
     nativeCmd = [binary, dlg]
     failed = 0
 
-    def check(title, ov, restore, flag):
+    def check(title, ov, restore, flag, pyCmd=pyCmd, nativeCmd=nativeCmd):
         pl, perr, pdone = run(pyCmd, env, CODEREG, restore, ov, flag)
         nl, nerr, ndone = run(nativeCmd, env, CODEREG, restore, ov, flag)
         ok = pdone and ndone and pl == nl
@@ -424,7 +549,8 @@ def main():
             # bulk of the work for the Runtype dialogs; build them in the pool.
             tasks = []
             for category, theory, runtype in ctxs:
-                for vname, vov in VARIANTS:
+                for vname, vov in VARIANTS + EXTRA_VARIANTS.get(
+                        os.path.basename(py), ()):
                     ov = dict(vov, category=category, theory=theory,
                               runType=runtype)
                     tag = "%s/%s/%s %s" % (category, theory, runtype, vname)
@@ -439,13 +565,15 @@ def main():
                 nat = nativeInventory(binary, dlg, ov, env)
                 found = []
                 key = None
-                if vname == "mult1" or a.dedupe:
-                    pyInv = harness.runDialog(display, py, **ov)
+                if vname not in ("mult3", "rxn nfrozen-1") or a.dedupe:
+                    pyInv = harness.runDialog(
+                        display, py, environ=ov.get("env"),
+                        **{k: v for k, v in ov.items() if k != "env"})
                     found = ["%s: %s" % (tag, d)
                              for d in inventoryDiff(pyInv, nat)]
                     key = json.dumps([pyInv.get("widgets"), pyInv.get("error")],
                                      sort_keys=True)
-                return t, found, restoreCases(nat), key
+                return t, found, restoreCases(nat, dlg), key
 
             with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
                 prepared = list(pool.map(prepare, tasks))
@@ -458,7 +586,7 @@ def main():
                 if a.dedupe and seen.setdefault(tuple(perCtx[ctx]), ctx) != ctx:
                     continue
                 for cname, restore in cases:
-                    if vname == "rxn nfrozen-1" and cname not in (
+                    if vname not in ("mult1", "mult3") and cname not in (
                             "defaults", "one non-default"):
                         continue
                     for flag in ("GUIValues", "NO_GUIValues"):
@@ -466,12 +594,25 @@ def main():
                             continue
                         jobs.append(("%s %s %s" % (tag, cname, flag), ov,
                                      restore, flag))
+            for title, fpy, fdlg, cases, note in folderSets(py, dlg, work):
+                category, theory, runtype = ctxs[0]
+                ov = dict(VARIANTS[0][1], category=category, theory=theory,
+                          runType=runtype)
+                nat = nativeInventory(binary, fdlg, ov, env)
+                diffs.extend("folder %s: %s" % (title, d) for d in
+                             inventoryDiff(harness.runDialog(display, fpy, **ov),
+                                           nat))
+                if not any(note in n for n in nat["notes"]):
+                    diffs.append("folder %s: notes %r" % (title, nat["notes"]))
+                jobs.extend(("folder %s, %s" % (title, cname), ov, restore,
+                             "GUIValues", [sys.executable, fpy], [binary, fdlg])
+                            for cname, restore in cases)
         for d in diffs:
             if a.case in d:
                 print("FAIL  inventory " + d)
                 failed += 1
         print("%s  inventory diff (%d contexts)" % (
-            "ok  " if not diffs else "FAIL", len(ctxs) * len(VARIANTS)))
+            "ok  " if not diffs else "FAIL", len(tasks)))
         jobs = [j for j in jobs if a.case in j[0]]
         with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
             for title, ok, pl, nl, perr, nerr in pool.map(

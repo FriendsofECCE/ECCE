@@ -9,7 +9,8 @@
 // textures in software renderers while drawing display lists.
 // The font holds Latin-1; text is UTF-8.  Returns the glyph index of the
 // character at text[i] and moves i past it: Latin-1 as is, Greek mu as the
-// micro sign (same shape), anything else as '?'.
+// micro sign (same shape), sigma as 0x80 (a control code in Latin-1),
+// anything else as '?'.
 inline unsigned char fixedPixelGlyph(const char *text, std::size_t &i)
 {
    const unsigned char c = static_cast<unsigned char>(text[i++]);
@@ -27,6 +28,7 @@ inline unsigned char fixedPixelGlyph(const char *text, std::size_t &i)
       ++i;
    }
    if (cp == 0x3BC) return 0xB5;
+   if (cp == 0x3C3) return 0x80;
    return cp <= 0xFF ? static_cast<unsigned char>(cp) : '?';
 }
 
@@ -76,7 +78,10 @@ inline void drawFixedPixelText(const GLubyte *const *glyphs,
    std::size_t index = 0;
    for (std::size_t i = 0; text[i] != '\0'; ++index) {
       const unsigned char code = fixedPixelGlyph(text, i);
-      const GLubyte *glyph = glyphs[code];
+      // Same layout as the font's own glyphs, rows from the bottom.
+      static const GLubyte sigma[] = { 9, 0,0, 0,0, 0,0, 0,0, 60,0, 66,0, 66,0,
+         66,0, 66,0, 68,0, 63,0, 0,0, 0,0, 0,0, 0,0, 0,0 };
+      const GLubyte *glyph = code == 0x80 ? sigma : glyphs[code];
       if (!glyph) continue;
 
       // The first byte is the glyph width; the bitmap is stored as two

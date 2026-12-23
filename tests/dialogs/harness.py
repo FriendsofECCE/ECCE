@@ -89,6 +89,9 @@ class Display(object):
         # globals.py/templates.py emit their [ecce-dialog] troubleshooting
         # lines on stderr -- including why a restored value was skipped.
         self.debug = debug
+        #  Not on the user's session bus, as tests/apps/xdisplay.py (#1097).
+        os.environ.update(NO_AT_BRIDGE="1", GTK_USE_PORTAL="0",
+                          DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent")
         self.env = {}
         self.wrapper = []
         self.kind = None
@@ -129,7 +132,9 @@ class Display(object):
         # display numbers and crashed about one dialog in 300 in CI.
         if shutil.which("Xvfb"):
             self._proc = subprocess.Popen(
-                ["Xvfb", "-displayfd", "1", "-nolisten", "tcp",
+                # Without -noreset the server restarts when its last client
+                # leaves, and refuses a dialog that connects just then.
+                ["Xvfb", "-noreset", "-displayfd", "1", "-nolisten", "tcp",
                  "-screen", "0", "1280x1024x24"],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             number = self._proc.stdout.readline().strip()
@@ -260,12 +265,14 @@ def buildArgv(**overrides):
     return [values.get(field, "") for field in ARGV_FIELDS]
 
 
-def runDialog(display, script, restore=None, timeout=90, **overrides):
+def runDialog(display, script, restore=None, timeout=90, environ=None,
+              **overrides):
     """Run one codereg dialog headlessly and return what it built.
 
     ``script`` is a bare name (``ged16theory.py``) or a path.  ``restore`` is
     an optional list of GUIValues dump lines; passing it switches the dialog
-    into ``GUIValues`` restore mode automatically.
+    into ``GUIValues`` restore mode automatically.  ``environ`` adds
+    environment variables a dialog reads its defaults from.
 
     Returns the parsed inventory dict: every widget the dialog constructed,
     with its GUIValues ``name``, its live choice list, default and value,
@@ -298,6 +305,7 @@ def runDialog(display, script, restore=None, timeout=90, **overrides):
         outPath = os.path.join(workdir, "inventory.json")
         env = dict(os.environ)
         env.update(display.env)
+        env.update(environ or {})
         # Font preferences must not make inventories depend on the user's home.
         env["HOME"] = workdir
         env["ECCE_REALUSERHOME"] = workdir
@@ -334,6 +342,38 @@ def runDialog(display, script, restore=None, timeout=90, **overrides):
         return inventory
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+def nativeProgram():
+    """The ecce-dialog of this build, "" without one."""
+    path = (os.environ.get("ECCE_DIALOG") or
+            os.path.join(REPO, "build-cmake", "bin", "ecce-dialog"))
+    return path if os.path.exists(path) else ""
+
+
+def runNative(path, **overrides):
+    """The inventory of a dialog that exists only as a .dlg, from ecce-dialog,
+    in the shape runDialog() returns. Needs no display."""
+    values = buildArgv(restoreFile=os.devnull, port=0,
+                       restoreFlag="NO_GUIValues", **overrides)
+    try:
+        proc = subprocess.run([nativeProgram(), "--inventory", path] + values,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise DialogError("ecce-dialog --inventory: %s" % exc)
+    if proc.returncode != 0:
+        raise DialogError("ecce-dialog --inventory failed: %s"
+                          % proc.stderr.decode("utf-8", "replace").strip())
+    widgets = []
+    for w in json.loads(proc.stdout.decode("utf-8"))["widgets"]:
+        live = {k: w.get(k) for k in ("name", "choices", "default", "value")}
+        if w["choices"]:
+            live["selection"] = (w["choices"].index(w["value"])
+                                 if w["value"] in w["choices"] else -1)
+        widgets.append({"widget": w["kind"], "live": live,
+                        "args": {"name": w["name"], "label": w["label"]}})
+    return {"widgets": widgets}
 
 
 def _drain(sock):

@@ -56,6 +56,13 @@ bool TransformCellCmd::execute()
   if (frag) {
     LatticeDef *lattice = frag->getLattice();
 
+    if (lattice && frag->numBeads() > 0) {
+      // Atoms are placed one by one here, which would tear chains apart.
+      setErrorMessage("The cell of a structure made of beads cannot be "
+                      "transformed.");
+      return false;
+    }
+
     if (lattice) {
       cloneFragment(frag);
 

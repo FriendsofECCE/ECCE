@@ -106,6 +106,11 @@ class PBC : public PBCGUI,
 
       SGFragment *p_baseFrag;
 
+      // With only the box of a trajectory frame, Show Lattice is the one
+      // control of the panel that applies.
+      void onlyShowLattice(bool only);
+      vector<wxWindow*> p_offForBox;
+
 };
 
 #endif // _PBC_H_

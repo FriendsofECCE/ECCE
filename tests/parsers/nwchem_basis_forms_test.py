@@ -12,7 +12,7 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIXTURE = os.path.join(REPO, "tests/parsers/fixtures/nwchem/h2o_freq_thermo.nwout")
-EXPT = os.path.join(REPO, "scripts/parsers/NWChem.expt")
+EXPT = os.path.join(os.environ.get("ECCE_TEST_PARSERS_DIR") or os.path.join(REPO, "scripts/parsers"), "NWChem.expt")
 ORIG = "basis\n  * library STO-3G\nend\n"
 
 CASES = [

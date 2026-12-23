@@ -1,0 +1,8 @@
+# Total energy: the line that matches Begin goes to foo.energy.
+[TE]
+Script=foo.energy
+Begin=^ Total energy =
+Frequency=last
+Skip=0
+Lines=1
+[END]

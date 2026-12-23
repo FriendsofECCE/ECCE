@@ -254,8 +254,22 @@ inline struct passwd *getpwuid(uid_t)
 #ifdef _WIN32
 inline int renameReplace(const char *from, const char *to)
 {
-  if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    return 0;
+  // A target another process has open for reading cannot be replaced, and the
+  // CRT opens files that way: a program reading a calculation's properties
+  // just then would lose the write (#1479). Readers are quick, so try again;
+  // a read-only target will not change, so that fails at once.
+  for (int waited = 0;; waited += 10) {
+    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+      return 0;
+    const DWORD why = GetLastError();
+    const DWORD attr = GetFileAttributesA(to);
+    const bool busy = (why == ERROR_SHARING_VIOLATION || why == ERROR_ACCESS_DENIED ||
+                       why == ERROR_LOCK_VIOLATION) &&
+                      !(attr != INVALID_FILE_ATTRIBUTES &&
+                        (attr & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY)));
+    if (!busy || waited >= 5000) break;
+    Sleep(10);
+  }
   errno = EACCES;
   return -1;
 }

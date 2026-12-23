@@ -14,8 +14,11 @@
 
 <appdescriptor>
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
+<SupportsBeads>true</SupportsBeads>
 <Periodic>true</Periodic>
-<SupportsConstraints>false</SupportsConstraints>
+<SupportsConstraints>true</SupportsConstraints>
+<ConstraintKinds>fixed</ConstraintKinds>
+<ConstraintRuntypes>Geometry, Molecular Dynamics</ConstraintRuntypes>
 
 <Editor theorydialog="lammpstheory.py" runtypedialog="lammpsruntype.py">
   <Theory category="FF" name="LJ" needsBasis="false">
@@ -27,6 +30,30 @@
     <runtype>Geometry</runtype>
   </Theory>
   <Theory category="FF" name="MINFF" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="ReaxFF" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="EAM" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="MEAM" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="Tersoff" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="StillingerWeber" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="Molecular" needsBasis="false">
     <runtype>Molecular Dynamics</runtype>
     <runtype>Geometry</runtype>
   </Theory>
@@ -53,6 +80,15 @@
     <item key="ES.Theory.LAMMPS.MinffAngle" label="O-M-O (kJ/mol/rad²)"></item>
   </TheorySummary>
   <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Potential" label="Potential"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.PotentialFile" label="Potential File"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.MeamParameterFile" label="MEAM Parameter File"></item>
+  </TheorySummary>
+  <TheorySummary>
     <item key="ES.Theory.LAMMPS.Chains" label="Chains"></item>
   </TheorySummary>
   <TheorySummary>
@@ -72,6 +108,9 @@
   </RuntypeSummary>
   <RuntypeSummary>
     <item key="ES.Runtype.LAMMPS.TimeStep" label="Time Step (fs)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.ReactiveTimeStep" label="Time Step (fs)"></item>
   </RuntypeSummary>
   <RuntypeSummary>
     <item key="ES.Runtype.LAMMPS.Steps" label="MD Steps"></item>

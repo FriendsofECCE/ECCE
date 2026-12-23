@@ -30,6 +30,7 @@
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
 <Periodic>true</Periodic>
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <Editor theorydialog="cp2ktheory.py" runtypedialog="cp2kruntype.py">
   <RequiresPeriodic>true</RequiresPeriodic>
@@ -85,5 +86,17 @@
   <LaunchPreprocessor>cp2k.launchpp</LaunchPreprocessor>
   <RetainOutputFile>cp2k-RESTART.wfn</RetainOutputFile>
 </IntegrationFiles>
+
+<!-- What Register Machines searches for and shows (CodePrograms.C).  psmp is
+     the MPI+OpenMP build, popt plain MPI, ssmp threads only. -->
+<ProgramNames>cp2k.psmp cp2k.popt cp2k.ssmp cp2k</ProgramNames>
+<ProgramSignature>CP2K</ProgramSignature>
+<ProgramExample>/usr/bin/cp2k.psmp</ProgramExample>
+<ProgramCommand>$cp2k -i $inFile &gt; $outFile 2&gt;&amp;1
+# more than one process:
+mpirun -np $totalprocs $cp2k -i $inFile &gt; $outFile 2&gt;&amp;1 &lt; /dev/null
+# a cp2k.ssmp or cp2k.sopt runs one process with OMP_NUM_THREADS=$totalprocs, without mpirun</ProgramCommand>
+<ProgramEnvironmentExample>CP2K_DATA_DIR /opt/cp2k/data</ProgramEnvironmentExample>
+<ProgramCommandExample>srun $cp2k -i $inFile &gt; $outFile</ProgramCommandExample>
 
 </appdescriptor>

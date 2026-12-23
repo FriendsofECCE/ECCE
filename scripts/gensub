@@ -208,6 +208,29 @@ fi
 (exit "$qeStatus")
 """
 
+# ai.qe puts the input of a band structure run behind the SCF input (#153).
+QE_BANDS_SPLIT = r"""
+sed '/^! ecce-bands/,$d' "$qeInput" > qe.scf.in
+sed '1,/^! ecce-bands/d' "$qeInput" > qe.bands.in
+"""
+# The header line gives the parser the labels, which pw.x does not print.
+QE_BANDS = r"""
+qeStatus=$?
+if [ "$qeStatus" -ne 0 ] || ! grep -q 'JOB DONE' @outFile@ || grep -q 'convergence NOT achieved' @outFile@; then
+  echo "The SCF calculation failed or did not converge: no band structure" >> @logfile@
+  # pw.x can stop early with status 0; an unconverged SCF gets its status below.
+  if [ "$qeStatus" -eq 0 ] && ! grep -q 'JOB DONE' @outFile@; then qeStatus=1; fi
+else
+  sed -n 's/^! ecce-bands/ECCE band structure:/p' "$qeInput" >> @outFile@
+@run@  qeStatus=$?
+  if [ "$qeStatus" -eq 0 ] && [ "$(grep -c 'JOB DONE' @outFile@)" -lt 2 ]; then
+    echo "The band structure calculation did not end normally" >> @logfile@
+    qeStatus=1
+  fi
+fi
+(exit "$qeStatus")
+"""
+
 # Counterpoise points of a scan: the scan's orbitals come in one guess file,
 # a "# ecce-point N" line before each set (#1109).
 QM_POINT_GUESS = r"""if grep -q '^# ecce-point ' guess.qmorbin 2>/dev/null; then
@@ -578,7 +601,7 @@ class Gensub:
         else:
             # Use the same host date command as the original generator.
             date = subprocess.run('date', shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
-            version = subprocess.run(('cat '+self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
+            version = subprocess.run(('cat '+self.shWord(self.v['ecceHome']+'/data/client/config/Version')).encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
         header = self.t('#!/bin/sh\n@CC@ ECCE Submit Script\n@CC@ Generated ')+date+' with ECCE Version '+version+'.\n'
         if 'verbose' in self.v:
             header += self.t('@CC@\n')+self.listOptions()+self.t('@CC@\n@CC@ Config Files Used:\n')
@@ -840,7 +863,8 @@ class Gensub:
         # module <code>_job.py among its parsers/ files (a code pack). It has
         # job(gensub), which returns the sh text and uses pathVar, userCmd and
         # t as the methods here do, and may set NORMAL_END (a line the code
-        # prints only on success) and NOT_CONVERGED (a tuple of lines).
+        # prints only on success) and NOT_CONVERGED (a tuple of lines, or of
+        # (line, context, family) as in the table of the codes above).
         name = self.v['lccode'].replace('-', '')
         if hasattr(type(self), name) or not re.fullmatch(r'[a-z0-9_]+', name):
             return None
@@ -855,7 +879,7 @@ class Gensub:
         # They go between double quotes into the job script, for grep.
         value = getattr(step, attribute, '')
         markers = (value,) if isinstance(value, str) else tuple(value)
-        for marker in markers:
+        for marker in (m for entry in markers for m in (entry if isinstance(entry, tuple) else (entry,)) if m):
             if re.search(r'["$`\\\r\n]', marker):
                 self.fail('%s of %s has a character the shell would act on: %r\n' % (attribute, step.__name__, marker))
         return markers
@@ -1753,12 +1777,13 @@ prepStatus=$?
             #  molecules (-pbc mol) so the chain does not tear at the box edge; at
             #  most 100 frames are kept (every k-th plus the last).  Each frame keeps
             #  its box (CRYST1, Angstrom and degrees), so the cell follows the
-            #  pressure coupling when the trace plays.
+            #  pressure coupling when the trace plays, and its time (TITLE), which
+            #  pairs it with the log's energies.
             retval += '  ecceTraj() {\n'
             retval += '    [ -s traj.xtc ] && [ -s topol.tpr ] || return 1\n'
             retval += '    cp traj.xtc ecce_traj_new.xtc && echo 0 | "$gmx" trjconv -s topol.tpr -f ecce_traj_new.xtc -pbc mol -ur compact -o ecce_traj_new.pdb || { rm -f ecce_traj_new.xtc ecce_traj_new.pdb; return 1; }\n'
             retval += "    nfr=`grep -c '^ENDMDL' ecce_traj_new.pdb`\n"
-            retval += r"""    awk -v nfr="$nfr" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d\n%s%sECCE-TRAJ end\n",f,n,box,buf; n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
+            retval += r"""    awk -v nfr="$nfr" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
 """
             retval += '    mv ecce-parse-traj.new ecce-parse-traj.txt && mv ecce_traj_new.pdb ecce_traj.pdb\n'
             retval += '    rm -f ecce_traj_new.xtc ecce_traj_new.pdb\n'
@@ -2382,6 +2407,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         # Archive members have fixed names: never extract paths supplied by a tar.
         retval += 'qeInput='+self.shWord(self.v['inFile'])+'\n'
         retval += QE_RESTART
+        try:
+            bands = re.search('^! ecce-bands', read(self.v['inFile']), re.M)
+        except OSError:
+            bands = None
+        if bands:
+            return retval+QE_BANDS_SPLIT+self.qeBands(cmd)
         if cmd != '':
             retval += cmd+'\n'
         elif number(pstr(self.v['totalprocs'])) <= 1:
@@ -2390,6 +2421,27 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             retval += self.t('\n@CC@ - pw.x is a plain MPI program; mpirun wraps it.\n'
                              'mpirun -np @totalprocs@ "$pw" -in @inFile@ > @outFile@ 2>&1 < /dev/null\n')
         return retval+QE_SAVE
+
+    def qeBands(self, cmd):
+        # Two runs of pw.x with one outdir; the density is kept before the
+        # second run overwrites the k-points in the save folder.
+        def run(deck, out):
+            if cmd != '':
+                # $inFile and $outFile are still variables here (provideVariables
+                # comes later); a file name typed out counts as well.
+                def swap(text, key, name):
+                    return re.subn(r'\$%s\b|%s' % (key, re.escape(self.v[key])), lambda m: name, text, flags=re.I | re.ASCII)
+                text, decks = swap(cmd, 'inFile', deck)
+                text, outs = swap(text, 'outFile', self.v['outFile'] if out == '>' else 'qe.bands.out')
+                if not decks or not outs:
+                    self.fail('A band structure needs $inFile and $outFile in the QuantumESPRESSOCommand of this machine', 2800)
+                if out == '>>':
+                    text = '(\n'+text+'\n)\nqeStatus=$?\ncat qe.bands.out >> '+self.v['outFile']+'\n(exit "$qeStatus")'
+                return text+'\n'
+            if number(pstr(self.v['totalprocs'])) <= 1:
+                return self.t('"$pw" -in @deck@ @out@ @outFile@ 2>&1\n', deck=deck, out=out)
+            return self.t('mpirun -np @totalprocs@ "$pw" -in @deck@ @out@ @outFile@ 2>&1 < /dev/null\n', deck=deck, out=out)
+        return run('qe.scf.in', '>')+QE_SAVE+run('qe.bands.in', '>>').join(self.t(part) for part in QE_BANDS.split('@run@'))
 
     ###########################################################################
     # CP2K.  The sub name is lc(applicationType) of cp2k_es; the CONFIG key is

@@ -14,7 +14,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-PARSERS = os.path.join(REPO, "scripts", "parsers")
+PARSERS = os.environ.get('ECCE_TEST_PARSERS_DIR') or os.path.join(REPO, "scripts", "parsers")
 failures = []
 
 

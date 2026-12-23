@@ -4,6 +4,7 @@ tests/packs/expected/LAMMPS.files; the tree's descriptors do not know LAMMPS;
 the pack's files alone write and check the decks; with an install to look at
 (ECCE_TEST_HOME) none of the files are in it, whichever way it was built.
 """
+import json
 import os
 import re
 import shutil
@@ -29,6 +30,7 @@ def main():
     with zipfile.ZipFile(str(zpath)) as z:
         names = sorted(z.namelist())
         page = z.read('help/lammps.html').decode('utf-8')
+        potentials = json.loads(z.read('manifest.json').decode('utf-8')).get('potentials', [])
         block = ET.fromstring(z.read('config/LAMMPS.xml')).find('ResourceType')
     want = FILES.read_text().split()
     check(spec['pack_only'], 'pack.txt says pack_only')
@@ -39,6 +41,24 @@ def main():
     for fname in build_pack.DESCRIPTORS:
         check('LAMMPS' not in (REPO / 'data/client/config' / fname).read_text(encoding='latin-1'),
               fname + ' in the tree does not know LAMMPS')
+
+    listed = json.loads((REPO / 'scripts/parsers/lammps_potentials.json').read_text())
+    check([p['file'] for p in potentials] == [e['file'] for e in listed] and all(set(p) == set(build_pack.POTENTIAL_KEYS) for p in potentials),
+          'the manifest names the potential files with source, licence and package', potentials)
+    check(not [n for n in names if 'ffield' in n], 'and the pack carries none of them')
+    try:
+        build_pack.potentials(spec, {'parsers/lammps_potentials.json': b'[{"file": "x", "elements": ["H"]}]'})
+        refused = ''
+    except RuntimeError as exc:
+        refused = str(exc)
+    check('licence' in refused, 'an entry without its licence is refused', refused)
+
+    table = [w for line in (REPO / 'scripts/parsers/lammps.desc').read_text().splitlines()
+             for w in re.findall(r'\[(\w+)\]', line)]
+    check('SPECIESTAB' in table and build_pack._property_keys(REPO / 'packs/LAMMPS/properties/properties') ==
+          {'SPECIESTAB'}, 'the pack brings the key of its table')
+    check(b'>TablePlotPropertyPanel<' in build_pack.properties(spec)['properties/panels.xml'],
+          'and a panel that plots it')
 
     links = set(re.findall(r'href="([\w-]+)\.html', page))
     lost = [n for n in links if not (REPO / 'help/src' / (n + '.md')).exists()]
@@ -62,7 +82,7 @@ def main():
             (folder / name.split('/', 1)[1]).unlink()
             shutil.copy2(str(sb.user / 'LAMMPS' / name), str(folder))
     # PATH without the programs: the decks only, the runs have tests of their own.
-    for test in ('input_test.py', 'data_test.py', 'beads_test.py'):
+    for test in ('input_test.py', 'data_test.py', 'beads_test.py', 'reaxff_test.py'):
         proc = subprocess.run([sys.executable, str(REPO / 'tests/lammps' / test)],
                               env=sb.env(ECCE_TEST_PARSERS_DIR=str(folder), PATH='/nonexistent'),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)

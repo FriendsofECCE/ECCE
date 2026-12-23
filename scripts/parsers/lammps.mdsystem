@@ -1,0 +1,11 @@
+# How a LAMMPS run reaches ECCE's own MD analyses (#1484): the trajectory and
+# input kept with a calculation, the analyses offered for it, and the script
+# beside this file that prints the description (ecce-mdsystem 1) of the input.
+# Launch fetches the trajectory by this file, and the MD Analysis panel offers
+# what "analyses" lists.
+code LAMMPS
+trajectory lammps.lammpstrj
+input lammps.lmpin
+analyses rdf density
+describe lammps_mdsystem.py
+novelocities This run saved no velocities (vx vy vz in the dump command), so there is no speed distribution.

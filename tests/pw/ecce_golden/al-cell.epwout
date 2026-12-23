@@ -1,0 +1,234 @@
+ecce-pw: plane-wave density functional theory with norm-conserving pseudopotentials
+Program version      9.7.0
+test
+
+Lattice vectors (bohr)
+      0.00000000     3.81724677     3.81724677
+      3.81724677     0.00000000     3.81724677
+      3.81724677     3.81724677     0.00000000
+Cell volume 111.245052 bohr^3 = 16.484816 Angstrom^3
+
+Atoms (fractional; cartesian, bohr)
+  Al     0.00000000   0.00000000   0.00000000       0.000000     0.000000     0.000000
+
+Pseudopotentials
+  Al  3 electrons, core correction  Al.upf
+
+Functional           PBE
+Cutoff, waves        40.0000 Ry (20.0000 Hartree)
+Cutoff, density      160.0000 Ry (80.0000 Hartree)
+FFT grid             24 x 24 x 24, 3839 plane waves for the density
+k-points             4 x 4 x 4 grid, shift 0.5 0.5 0.5: 32 points (k and -k count as one)
+Electrons            3, 6 bands calculated
+Smearing             Gaussian, width 0.02000 Ry (0.2721 eV)
+Mixing               0.7, kerker 0.8 1/bohr
+SCF limit            1.0e-10 Hartree for the error
+Relaxation           cell and atoms, until the energy changes by 1.0e-05 Hartree and forces are 5.0e-04 Hartree/bohr
+Target pressure      15.000 kbar, each component of the stress within 0.500 kbar
+Threads              2
+
+Self-consistent field; error: electrostatic energy of the change of the density
+ iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
+    1         -2.3164207658            2.910e-03            4.7       0.17
+    2         -2.3165346094            5.186e-04            2.8       0.09
+    3         -2.3165465978            3.962e-07            2.4       0.08
+    4         -2.3165468420            2.573e-09            2.6       0.09
+    5         -2.3165468424            9.022e-11            1.7       0.06
+
+Relaxation step     1  accepted
+  energy                  -2.3165468424 Hartree
+  enthalpy                -2.3108751286 Hartree
+  change                   0.0000000000 Hartree
+  largest force            0.0000000000 Hartree/bohr
+  pressure                     1.434586 kbar
+  largest stress              13.565421 kbar from the target
+  volume                   111.24505245 bohr^3
+  lattice (bohr)
+        0.0000000000     3.8172467717     3.8172467717
+        3.8172467717     0.0000000000     3.8172467717
+        3.8172467717     3.8172467717     0.0000000000
+  atoms (fractional; force, Hartree/bohr)
+    Al     0.0000000000   0.0000000000   0.0000000000     0.00000000    0.00000000    0.00000000
+End of step
+
+Self-consistent field; error: electrostatic energy of the change of the density
+ iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
+    1         -2.3164434153            5.117e-06            5.5       0.20
+    2         -2.3164436299            7.537e-07            1.3       0.05
+    3         -2.3164436669            2.222e-09            1.3       0.05
+    4         -2.3164436678            2.212e-11            1.8       0.06
+
+Relaxation step     2  accepted
+  energy                  -2.3164436678 Hartree
+  enthalpy                -2.3109285418 Hartree
+  change                  -0.0000534131 Hartree
+  largest force            0.0000000000 Hartree/bohr
+  pressure                    27.098252 kbar
+  largest stress              12.098447 kbar from the target
+  volume                   108.17373906 bohr^3
+  lattice (bohr)
+       -0.0621609802     3.7509660530     3.7509660016
+        3.7509649152    -0.0621598899     3.7509649114
+        3.7509655183     3.7509655658    -0.0621604930
+  atoms (fractional; force, Hartree/bohr)
+    Al     0.0000000000   0.0000000000   0.0000000000     0.00000000    0.00000000    0.00000000
+End of step
+
+Self-consistent field; error: electrostatic energy of the change of the density
+ iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
+    1         -2.3165786392            8.688e-07            4.6       0.16
+    2         -2.3165786797            1.280e-07            1.3       0.04
+    3         -2.3165786860            4.134e-10            1.3       0.04
+    4         -2.3165786861            3.347e-12            1.8       0.06
+
+Relaxation step     3  accepted
+  energy                  -2.3165786861 Hartree
+  enthalpy                -2.3109876328 Hartree
+  change                  -0.0000590910 Hartree
+  largest force            0.0000000000 Hartree/bohr
+  pressure                    14.004993 kbar
+  largest stress               1.116232 kbar from the target
+  volume                   109.66297868 bohr^3
+  lattice (bohr)
+       -0.0355894868     3.7813554652     3.7813557215
+        3.7813528769    -0.0355863923     3.7813526270
+        3.7813545885     3.7813540823    -0.0355881039
+  atoms (fractional; force, Hartree/bohr)
+    Al     0.0000000000   0.0000000000   0.0000000000     0.00000000    0.00000000    0.00000000
+End of step
+
+Self-consistent field; error: electrostatic energy of the change of the density
+ iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
+    1         -2.3165748010            1.254e-08            2.4       0.08
+    2         -2.3165748126            1.848e-09            1.9       0.07
+    3         -2.3165748127            3.965e-12            1.4       0.05
+
+Relaxation step     4  accepted
+  energy                  -2.3165748127 Hartree
+  enthalpy                -2.3109883339 Hartree
+  change                  -0.0000007011 Hartree
+  largest force            0.0000000000 Hartree/bohr
+  pressure                    14.797635 kbar
+  largest stress               0.204474 kbar from the target
+  volume                   109.57325333 bohr^3
+  lattice (bohr)
+       -0.0387804501     3.7787451963     3.7787467182
+        3.7787350738    -0.0387675417     3.7787338098
+        3.7787422069     3.7787394210    -0.0387746748
+  atoms (fractional; force, Hartree/bohr)
+    Al     0.0000000000   0.0000000000   0.0000000000     0.00000000    0.00000000    0.00000000
+End of step
+
+Self-consistent field; error: electrostatic energy of the change of the density
+ iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
+    1         -2.3164502504            2.901e-03            4.8       0.18
+    2         -2.3165624409            5.141e-04            2.7       0.09
+    3         -2.3165738276            3.666e-07            2.4       0.09
+    4         -2.3165741231            1.581e-09            2.6       0.10
+    5         -2.3165741234            1.642e-10            1.8       0.06
+    6         -2.3165741235            1.538e-12            1.3       0.04
+
+Relaxed in 4 steps with the plane waves of the starting cell; what follows is the relaxed cell with its own
+Fresh plane waves: 3719 for the density instead of 3839; energy +0.00000069 Hartree (+0.00000069 per atom), pressure 14.781 kbar
+converged in 6 iterations
+
+Band energies (eV); k in units of the reciprocal lattice vectors
+k     1    0.125000   0.125000   0.125000   weight 0.03125000
+   -2.71380   16.85443   19.67744   19.67757   22.85522   23.83604
+k     2    0.125000   0.125000   0.375000   weight 0.03125000
+   -0.44883   10.24145   15.08581   19.90915   21.88576   21.90589
+k     3    0.125000   0.125000  -0.375000   weight 0.03125000
+    2.81272    5.05370   15.97941   16.95343   18.80036   22.97869
+k     4    0.125000   0.125000  -0.125000   weight 0.03125000
+   -1.60007   13.38685   16.88886   18.51466   19.90498   22.77427
+k     5    0.125000   0.375000   0.125000   weight 0.03125000
+   -0.44882   10.24151   15.08580   19.90910   21.88569   21.90585
+k     6    0.125000   0.375000   0.375000   weight 0.03125000
+    0.69147   11.57811   13.68510   14.90765   16.43672   20.71764
+k     7    0.125000   0.375000  -0.375000   weight 0.03125000
+    5.02815    7.06097    9.52237   11.93937   20.18385   24.01773
+k     8    0.125000   0.375000  -0.125000   weight 0.03125000
+    1.73418    8.15532   12.72116   14.89686   21.30311   23.28727
+k     9    0.125000  -0.375000   0.125000   weight 0.03125000
+    2.81274    5.05374   15.97940   16.95335   18.80030   22.97862
+k    10    0.125000  -0.375000   0.375000   weight 0.03125000
+    5.02818    7.06099    9.52234   11.93937   20.18383   24.01770
+k    11    0.125000  -0.375000  -0.375000   weight 0.03125000
+    3.89010    8.51483   10.43218   13.95500   15.40287   19.93862
+k    12    0.125000  -0.375000  -0.125000   weight 0.03125000
+    1.73417    8.15534   12.72112   14.89688   21.30309   23.28731
+k    13    0.125000  -0.125000   0.125000   weight 0.03125000
+   -1.60007   13.38692   16.88879   18.51462   19.90498   22.77428
+k    14    0.125000  -0.125000   0.375000   weight 0.03125000
+    1.73417    8.15527   12.72123   14.89688   21.30315   23.28726
+k    15    0.125000  -0.125000  -0.375000   weight 0.03125000
+    1.73415    8.15531   12.72114   14.89693   21.30310   23.28735
+k    16    0.125000  -0.125000  -0.125000   weight 0.03125000
+   -1.60008   13.38679   16.88892   18.51470   19.90498   22.77425
+k    17    0.375000   0.125000   0.125000   weight 0.03125000
+   -0.44884   10.24140   15.08582   19.90920   21.88583   21.90593
+k    18    0.375000   0.125000   0.375000   weight 0.03125000
+    0.69147   11.57814   13.68515   14.90752   16.43666   20.71778
+k    19    0.375000   0.125000  -0.375000   weight 0.03125000
+    5.02817    7.06092    9.52236   11.93943   20.18395   24.01756
+k    20    0.375000   0.125000  -0.125000   weight 0.03125000
+    1.73414    8.15526   12.72119   14.89694   21.30313   23.28734
+k    21    0.375000   0.375000   0.125000   weight 0.03125000
+    0.69147   11.57812   13.68512   14.90759   16.43669   20.71771
+k    22    0.375000   0.375000   0.375000   weight 0.03125000
+    0.73850    7.43539   18.79971   18.79981   20.81177   20.81185
+k    23    0.375000   0.375000  -0.375000   weight 0.03125000
+    4.04915    6.24820   10.55441   15.91752   17.77698   25.64068
+k    24    0.375000   0.375000  -0.125000   weight 0.03125000
+    3.89011    8.51483   10.43221   13.95494   15.40283   19.93866
+k    25    0.375000  -0.375000   0.125000   weight 0.03125000
+    5.02818    7.06097    9.52233   11.93940   20.18388   24.01762
+k    26    0.375000  -0.375000   0.375000   weight 0.03125000
+    4.04917    6.24819   10.55445   15.91746   17.77693   25.64067
+k    27    0.375000  -0.375000  -0.375000   weight 0.03125000
+    4.04914    6.24820   10.55437   15.91758   17.77703   25.64069
+k    28    0.375000  -0.375000  -0.125000   weight 0.03125000
+    5.02814    7.06094    9.52239   11.93940   20.18390   24.01767
+k    29    0.375000  -0.125000   0.125000   weight 0.03125000
+    1.73416    8.15524   12.72124   14.89692   21.30316   23.28729
+k    30    0.375000  -0.125000   0.375000   weight 0.03125000
+    3.89012    8.51483   10.43226   13.95487   15.40279   19.93871
+k    31    0.375000  -0.125000  -0.375000   weight 0.03125000
+    5.02815    7.06091    9.52238   11.93943   20.18396   24.01758
+k    32    0.375000  -0.125000  -0.125000   weight 0.03125000
+    2.81270    5.05366   15.97942   16.95349   18.80041   22.97874
+Fermi level          8.14844 eV
+
+Energy per cell                 Hartree              Ry
+  kinetic                    0.8661574852       1.7323149703
+  local potential            0.2403006784       0.4806013568
+  nonlocal potential         0.3779263670       0.7558527340
+  Hartree                    0.0040150576       0.0080301152
+  exchange-correlation      -1.0877862618      -2.1755725236
+  Ewald                     -2.7160437724      -5.4320875448
+  smearing                  -0.0011436775      -0.0022873549
+  TOTAL ENERGY              -2.3165741235      -4.6331482469
+  without smearing          -2.3160022847      -4.6320045694
+  per atom                  -2.3165741235      -4.6331482469
+Same from the band energies (Harris-Foulkes): -2.3165741235 Hartree
+
+Time (s): setup 0.11, bands 0.52, density 0.03, potential 0.03
+
+Forces (Hartree/bohr)
+      1 Al      0.0000000000    0.0000000000    0.0000000000
+End of forces
+Largest force        0.000000 Hartree/bohr = 0.000000 eV/Angstrom
+Net force removed    -0.0000000154 0.0000000023 0.0000000142 Hartree/bohr
+Largest correction for the density not fully converged: 1.94e-09 Hartree/bohr
+Time for the forces 0.08 s
+
+Stress (Hartree/bohr^3, then kbar; positive where the cell pushes outwards)
+  x   0.000050246677   0.000000046721   0.000000013785       14.783       0.014       0.004
+  y   0.000000046721   0.000050232944   0.000000073228        0.014      14.779       0.022
+  z   0.000000013785   0.000000073228   0.000050240419        0.004       0.022      14.781
+End of stress
+Pressure             14.781 kbar = 1.4781 GPa
+Largest correction for the density not fully converged: 2.39e-04 kbar
+Time for the stress 0.12 s
+Wall time 4.01 s
+ecce-pw finished normally

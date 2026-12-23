@@ -4,6 +4,8 @@
 pack G03
 version 1.0.0
 min_ecce 9.7.0
+# Not for new calculations: stored ones, outputs and imports only.
+retired yes
 codes Gaussian-03 Gaussian-98
 fragment Gaussian-03 Gaussian-98
 cap Gaussian-03.edml Gaussian-98.edml

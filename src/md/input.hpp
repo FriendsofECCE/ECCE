@@ -10,6 +10,10 @@
 //                                  the geometric mean in both)
 //   ewald_accuracy <x>             default 1e-5, see ewald.hpp
 //   timestep <ps> (0.002), steps <n> (1000)
+//   equilibration_steps <n> (0)    steps before those of `steps`, on the same time
+//                                  axis; the averages leave them out
+//   equilibration_ensemble <nvt|npt>   default npt before npt, nvt otherwise
+//   equilibration_tau <ps>         thermostat_tau of that part (default the same)
 //   temperature <K>                starting velocities, and the thermostat
 //   velocities <draw|keep>         default draw if there is a temperature, but
 //                                  keep after read_restart
@@ -33,8 +37,22 @@
 //     <name> <mass> <charge> <sigma> <epsilon>
 //   pairs                          sigma and epsilon in place of the mixing rule
 //     <name> <name> <sigma> <epsilon>
-//   atoms                          one line per atom, then end
+//   model <name>                   built-in types and molecules: noble-gases, spce,
+//                                  tip3p, spcfw, nacl-spce, nacl-tip3p, trappe
+//   molecule <name>                a molecule, described once, then end; atoms
+//                                  count from 1 within it
+//     atom <type> <x> <y> <z>      a geometry, for fill
+//     bond <i> <j> <r0> <k>        k/2 (r-r0)^2, kJ/mol/nm^2; or 'rigid' for k
+//     angle <i> <j> <k> <theta0> <k>   k/2 (theta-theta0)^2, degrees and
+//                                  kJ/mol/rad^2; or 'rigid', between rigid bonds
+//     exclude <n>                  pairs up to n bonds apart do not interact
+//                                  otherwise (default 2: bonds and angles)
+//   atoms [<molecule>]             one line per atom, then end; with a name, whole
+//                                  molecules of it, as many as there are
 //     <type> <x> <y> <z> [<vx> <vy> <vz>]
+//   fill <molecule or type> <n>    n more in the free places of a lattice, turned
+//                                  at random (seed): minimise before md
+//   minimize_first <yes|no>        minimise before the velocities are drawn (no)
 #pragma once
 #include <istream>
 #include <string>
@@ -53,9 +71,15 @@ struct Input {
   MinimizeOptions min;
   double timestep = 0.002;
   long steps = 1000, first_step = 0;
+  long equilibration_steps = 0;    // before steps
+  long production_start() const { return first_step + equilibration_steps; }
+  double time_at(long step) const { return start_time + static_cast<double>(step - first_step) * timestep; }
   double temperature = -1;         // K; < 0: not given
-  bool draw_velocities = false;
+  bool draw_velocities = false, minimize_first = false;
+  std::vector<std::string> models;   // name and source
+  double snapped = 0;              // nm, longest move that made rigid molecules exact
   EnsembleOptions ensemble;        // with the temperature above
+  EnsembleOptions equilibration;   // as ensemble, but its own kind and tau
   uint64_t seed = 1;
   bool remove_momentum = true, print_forces = false;
   long restart_every = 0;

@@ -37,7 +37,7 @@ class ReactionPanel : public PropertyPanel
             const wxString& name="ReactionPanel");
       virtual ~ReactionPanel();
 
-      /** Only for a QST or NEB-TS job. */
+      /** Only for a job that searches from two ends. */
       virtual bool isRelevant(IPropCalculation *propCalc) const;
       virtual int minimumHeight() const { return 380; }
       virtual int openingHeight() const { return 460; }

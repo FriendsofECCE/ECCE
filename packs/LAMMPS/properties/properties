@@ -1,0 +1,4 @@
+# Property keys of the LAMMPS pack, as data/client/config/properties: tab
+# separated class, name, key, units, storage.  Not class Process: Run
+# Statistics lists those as single numbers.
+Dynamics	Molecules Present	SPECIESTAB	NA	PropTable<Time,Species>

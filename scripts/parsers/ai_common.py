@@ -108,7 +108,17 @@ class Generator:
             if not any(other != key and other.endswith(b'.' + key) for other in keys):
                 self.debug(b'    %-46s = \'%s\'' % (key, self.d[key]))
 
+    # In a fragment beads (#1202) are dummy atoms with a type of their own; a
+    # generator that knows none must not write them as dummies.
+    takes_beads = False
+
+    def check_beads(self, data):
+        self.has_beads = re.search(rb'^bead_list:', data, re.M) is not None
+        if self.has_beads and not self.takes_beads:
+            self.error(b'the structure is made of beads, not atoms, and this code cannot take them')
+
     def read_frag(self, data):
+        self.check_beads(data)
         lines = iter(data.split(b'\n'))
         next(lines, b'')
         symbols, count = False, 0
@@ -316,6 +326,7 @@ class Generator:
             return
         base = values.get('n') or ''
         self.fragfile = base + '.frag' if 'f' in flags else ''
+        self.confile = base + '.con' if 'c' in flags else ''
         files = [base + '.param' if 'p' in flags else '', self.fragfile]
         data = []
         for filename in files:

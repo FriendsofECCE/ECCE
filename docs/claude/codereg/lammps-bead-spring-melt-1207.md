@@ -1,6 +1,6 @@
 ---
 type: map
-title: "LAMMPS bead-spring melt: chains made in the generator, reduced values under their own keys, beads not shown (#1207, needs #1202)"
+title: "LAMMPS bead-spring melt: chains made in the generator, reduced values under their own keys, the launch stores them as the structure (#1207, #1202)"
 area: codereg
 paths: ["scripts/parsers/lammps_beads.py", "scripts/parsers/ai.lammps", "scripts/parsers/lammps.thermo", "data/client/config/properties", "tests/lammps/beads_test.py"]
 issues: [1207, 1202]
@@ -15,11 +15,14 @@ issues: [1207, 1202]
   would be labelled kJ/mol or K by the MD Summary panel. The Progress box plots
   no temperature either, because it labels one K. A new view of an MD run must
   not assume the physical keys.
-- **The beads are not shown.** What is missing for that (#1202): an atom kind
-  that is no element (name, radius, colour, mass), a structure whose length unit
-  is not Angstrom (measurements, scale and `GEOMTRACE` all say Angstrom), and
-  bonds longer than a covalent one. The dump is kept in the run directory; its
-  frames have no `element` column, which makes `lammps.geomtrace` skip them.
+- **The structure is the melt from the launch on** (#1202): `lammps.launchpp`
+  turns the deck's data section into `ecce-structure.mvm` and
+  `Launch::adoptMadeStructure` stores it, keeping the state (storing a structure
+  resets it to "created"). Another code that makes its own structure can use the
+  same file. The frames go to `BEADTRACE`, class NA, in sigma.
+- Beads reach no code that does not say `SupportsBeads`: `DeckWriter::generate`,
+  `MdTask::fragment`, NWChemMD's writer and `ai_common.check_beads` refuse, the
+  last one also for a generator run by hand.
 - The calculation still needs a structure, which the generator ignores.
 - Checked: bond 0.97, pressure about 5, <R^2>/(N-1)b^2 between a free walk and
   the long-chain value.

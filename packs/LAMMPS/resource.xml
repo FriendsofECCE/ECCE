@@ -5,6 +5,9 @@
   <ResourceType name="lammps_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="LAMMPS">
     <SortPriority>72</SortPriority>
+    <ListPlace group="md" order="25"/>
+    <CodeEntry colour="#c2185b" state="experimental"
+               text="Classical and reactive molecular dynamics and minimisation with many force fields."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>calclammps.xpm</Normal>

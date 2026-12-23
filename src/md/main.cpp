@@ -1,5 +1,6 @@
 // ecce-md: command line driver.
 //   ecce-md [-o OUT] [--threads N] input.md
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -9,6 +10,7 @@
 #ifdef _OPENMP
 #include <omp.h>
 #endif
+#include "constraints.hpp"
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
@@ -58,12 +60,18 @@ int main(int argc, char** argv) {
     std::ostream& os = outp.empty() ? std::cout : fout;
     md::System& s = in.system;
     const bool dynamics = in.runtype == md::RunType::Dynamics;
+    md::ForceField ff(s, in.force);
+    md::write_header(os, in, md::max_threads());
+    if (dynamics && in.minimize_first && in.read_restart.empty()) {
+      const md::MinimizeResult r = md::minimize(s, ff, in.min, [](int, double) {});
+      os << "minimised first: " << r.steps << " steps to " << ff.last().e.total() << " kJ/mol, largest force " << r.fmax
+         << " kJ/mol/nm" << (r.converged ? "" : " (NOT converged)") << "\n\n";
+      md::constrain_velocities(s);
+    }
     if (in.draw_velocities) s.draw_velocities(in.temperature, in.seed);
     // Not again after a restart: it would change the last digits.
     if (in.remove_momentum && s.removed_dof == 0) s.remove_momentum();
 
-    md::ForceField ff(s, in.force);
-    md::write_header(os, in, md::max_threads());
     std::ofstream traj;
     if (!in.trajectory.empty()) traj = create(in.trajectory);
     auto save = [&](long at, double t, double exchanged) {
@@ -81,38 +89,52 @@ int main(int argc, char** argv) {
 
     if (in.runtype == md::RunType::Minimize) {
       os << "      step        potential             fmax\n";
-      auto report = [&](int n, double fmax) {
-        if (n % in.thermo_every == 0) {
+      const auto show = [&](int n, double fmax, bool line, bool frame) {
+        if (line) {
           char b[80];
           std::snprintf(b, sizeof b, "%10d %16.6f %16.6f\n", n, ff.last().e.total(), fmax);
           os << b << std::flush;
         }
-        if (traj.is_open() && n % in.trajectory_every == 0)
-          md::write_frame(traj, s, in.title, n, in.trajectory_decimals);
+        if (traj.is_open() && frame) md::write_frame(traj, s, in.title, n, in.trajectory_decimals);
       };
-      const md::MinimizeResult r = md::minimize(s, ff, in.min, report);
+      const md::MinimizeResult r = md::minimize(s, ff, in.min, [&](int n, double fmax) {
+        show(n, fmax, n % in.thermo_every == 0, n % in.trajectory_every == 0);
+      });
+      // The result itself, whatever the intervals.
+      show(r.steps, r.fmax, r.steps % in.thermo_every != 0, r.steps % in.trajectory_every != 0);
       converged = r.converged;
       os << "\nminimisation " << (r.converged ? "converged" : "NOT converged") << " after " << r.steps
          << " steps, largest force " << r.fmax << " kJ/mol/nm\n";
     } else {
       ff.compute(s);
       const md::Ensemble kind = in.ensemble.kind;
-      md::write_thermo_head(os, s.periodic, kind);
+      const long production = dynamics ? in.production_start() : step;
+      const bool equilibrate = step < production;
+      // One table, so one set of columns: those of the ensemble with more.
+      const md::Ensemble columns = equilibrate ? std::max(kind, in.equilibration.kind) : kind;
+      md::write_thermo_head(os, s, columns);
       md::Averages avg(kind);
-      const long last = dynamics ? step + in.steps : step;
+      const long last = dynamics ? production + in.steps : step;
       std::unique_ptr<md::Integrator> run;
-      if (kind == md::Ensemble::NVE) run.reset(new md::VelocityVerlet(in.timestep));
-      else run.reset(new md::EnsembleVerlet(in.timestep, in.ensemble, in.seed, step, in.exchanged));
+      const auto start = [&](const md::EnsembleOptions& o, double exchanged) {
+        if (o.kind == md::Ensemble::NVE) run.reset(new md::VelocityVerlet(in.timestep, exchanged));
+        else run.reset(new md::EnsembleVerlet(in.timestep, o, in.seed, step, exchanged));
+      };
+      start(equilibrate ? in.equilibration : in.ensemble, in.exchanged);
       for (;; ++step) {
-        time = in.start_time + static_cast<double>(step - in.first_step) * in.timestep;
+        time = in.time_at(step);
+        if (equilibrate && step == production) {
+          start(in.ensemble, run->exchanged());
+          md::write_production(os, in);
+        }
         if (in.restart_every > 0 && step % in.restart_every == 0 && step > in.first_step) {
           ff.compute_afresh(s);
           save(step, time, run->exchanged());
         }
         const md::Thermo t = md::measure(s, ff.last(), step, time, run->exchanged());
-        avg.add(t);
-        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s.periodic, kind);
-        if (traj.is_open() && (step % in.trajectory_every == 0))
+        if (step >= production) avg.add(t);
+        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s, columns);
+        if (traj.is_open() && (step % in.trajectory_every == 0 || (dynamics && step == last)))
           md::write_frame(traj, s, in.title, time, in.trajectory_decimals);
         if (step >= last) break;
         run->step(s, ff);
@@ -133,7 +155,7 @@ int main(int argc, char** argv) {
                   ff.neighbors().builds(), static_cast<double>(ff.neighbors().pairs()) / static_cast<double>(s.size()), sec);
     os << b;
     if (dynamics && sec > 0) {
-      std::snprintf(b, sizeof b, ", %.0f steps/s", static_cast<double>(in.steps) / sec);
+      std::snprintf(b, sizeof b, ", %.0f steps/s", static_cast<double>(in.equilibration_steps + in.steps) / sec);
       os << b;
     }
     os << "\n" << (converged ? "ecce-md finished normally" : "ecce-md stopped without converging") << "\n";

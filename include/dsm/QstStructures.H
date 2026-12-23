@@ -15,6 +15,21 @@ class ICalculation;
 class PropertyTask;
 class Fragment;
 
+/** How a run type hands two ends to the input generator: as Gaussian's
+ *  .qst<k>.frag files with the ES.Runtype.GeomOpt.QST* keys, or as
+ *  neb_product.xyz/neb_guess.xyz with the ES.Runtype.NEB.* keys.  By run type
+ *  name, which a stored calculation keeps, not by code: a code pack that uses
+ *  "Transition State (Two Ends)" gets the .xyz files. */
+enum TsEnds { TS_ENDS_NONE, TS_ENDS_QST, TS_ENDS_XYZ };
+inline TsEnds tsEndsOf(const std::string& runtype)
+{
+   if (runtype.compare(0, 22, "Transition State (QST)") == 0) return TS_ENDS_QST;
+   if (runtype.compare(0, 25, "Transition State (NEB-TS)") == 0 ||
+       runtype.compare(0, 27, "Transition State (Two Ends)") == 0)
+      return TS_ENDS_XYZ;
+   return TS_ENDS_NONE;
+}
+
 struct QstEntry
 {
    std::string name;
@@ -71,7 +86,7 @@ void qstWriteXyzText(std::ostream& os, const std::string& title,
                      const std::vector<std::string>& el,
                      const std::vector<double>& xyz);
 
-/** ORCA NEB-TS: writes neb_product.xyz (and neb_guess.xyz when picked) in
+/** ORCA NEB-TS and ECCE-QM: writes neb_product.xyz (and neb_guess.xyz when picked) in
  *  the working directory, each mapped and aligned onto self's structure,
  *  which is the reactant.  Same status/warning contract as above. */
 bool nebWriteStructureFiles(ICalculation* self, std::string& status,

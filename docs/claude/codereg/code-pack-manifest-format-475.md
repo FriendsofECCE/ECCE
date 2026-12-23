@@ -3,11 +3,12 @@ type: map
 title: "Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)"
 area: codereg
 section: "Code packs"
-paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
-issues: [475, 1171]
+paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/GROMACS/pack.txt", "src/dsm/xml/ResourceDescriptor.C", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md", "src/apps/builder/TablePlotPropertyPanel.C", "src/apps/builder/PropertyPanelFactory.C", "src/dsm/edsiimpl/PropFactory.C"]
+issues: [475, 1171, 1177]
 ---
 Preview format: free to change until it is announced (#475, 2026-10-23).
-Everything is behind CMake `ECCE_CODE_PACKS` (default OFF).
+Everything is behind CMake `ECCE_CODE_PACKS` (default ON; OFF has every code
+but the `pack_only` ones built in).
 
 **Zip layout** (also the installed folder `<packdir>/<name>/`). The parts
 mirror the built-in tree, so one lookup can try a pack and then the install:
@@ -20,7 +21,38 @@ mirror the built-in tree, so one lookup can try a pack and then the install:
 | `pixmaps/` | `data/client/pixmaps/` |
 | `verify/` | `data/client/config/verify/` |
 | `help/` | `doc/help/` (HTML; `help <page>.md...` in `pack.txt` names pages of `packs/<name>/help/`, rendered with `help/render.py`; the Help window lists them after its own, #1176) |
-| `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks |
+| `properties/` | none: `properties` and `panels.xml`, below |
+| `examples/<set>/` | `data/client/examples/<set>/`, below |
+| `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks; its `<ListPlace>` is the code's place in the lists (`place-of-a-code-in-the-lists-475.md`) |
+
+**A new result and its plot, without C++ (#1177).** `pack.txt` says
+`properties properties panels.xml`; the files are in `packs/<name>/properties/`.
+- `properties`: lines as in `data/client/config/properties` (tab separated:
+  class, name, key, units, storage). `PropFactory::initialize` adds them after
+  the install's; a key the install has is skipped. Not class `Process`:
+  Calculation Summary prints every one of those as a single number.
+- `panels.xml`: `<PropertyPanel>` elements as in `PropertyPanelDescriptor.xml`,
+  read by `PropertyPanelFactory`. For a `PropTable`, class `TablePlotPropertyPanel`
+  plots a curve per column against the row labels; `<xAxis>` and `<yAxis>` are
+  the titles, with the unit. Row labels that are not numbers give the row number.
+- The code's `.desc` names the key and the script that prints the table.
+
+`build_pack.py` refuses a malformed line, a key or panel name ECCE has, and a
+panel of an unknown key; ECCE itself only skips what is faulty. Do not put
+`panels.xml` in `config/`: every `.xml` there is read as resource types.
+Without the pack the key is unknown and the table is not shown.
+
+**Example sets.** `examples <set>...` in `pack.txt` names folders of
+`packs/<name>/examples/`, in the form of `data/client/examples`: `set.txt` (title,
+description, then `<folder>|<topic>` lines), and per example a folder with the
+output, `stored/stamp` and one `stored/<calculation>/`; a `gromacs-*` run folder
+needs no `stored/`. `build_pack.py` refuses a set without these, a folder or title
+ECCE has, a stamp that fits no file, a link, and home or run folders in `stored/`.
+There is no size limit, as for the other parts. `exampleSets()` in `CalcMgr.C`
+lists ECCE's own sets, then the packs' as "<title> (pack <name>)"; a second set of
+the same folder or title is skipped, with a line in the log. An output whose
+extension is not listed there is found by the stamp. Sets are read once per
+process: after an install or removal ECCE must be restarted. Opened calculations stay.
 
 **`manifest.json`** at the zip root:
 `{"format":1, "name":"G09", "version":"1.0.0", "min_ecce":"9.7.0",
@@ -40,10 +72,15 @@ outside those two folders.
 **Job side.** gensub puts a pack's `parsers/` on `sys.path` ahead of the install's;
 `Launch` stages the parse descriptor from the layered lookup; the C++ process
 puts pack `parsers/` and `codereg/` on `PYTHONPATH` (so a pack's scripts still
-import the install's `templates.py`, `ai_common.py`) and pack `parsers/` on `PATH`.
+import the install's `templates.py`, `ai_common.py`); on Windows, whose bundled
+Python ignores it, `sitecustomize.py` (`bundle-tools.ps1`) does the same. Only
+`DeckWriter` puts pack `parsers/` on `PATH`: run every other script by the full
+path from `Ecce::codeFile`, never by name. Do not tell a pack's file from the
+install's by an `ecceHome()` prefix: the packs that come with ECCE are below it.
 `scripts/ecce_codefiles.py` is the Python twin of `Ecce::codeFile`.
 
-**Search path** (first hit wins): user > system > built in. `ECCE_PACK_DIRS`
+**Search path** (first hit wins): user > system > packs that come with ECCE
+(`packs-that-come-with-ecce-475.md`) > built in. `ECCE_PACK_DIRS`
 replaces the first two layers, `os.pathsep`-separated: first entry is the
 user layer, second the system layer. Defaults: Linux `~/.local/share/ecce/packs`
 and `/opt/ecce/packs`. A pack file shadows the built-in file of the same part
@@ -66,7 +103,8 @@ missing or unlisted file), 5 needs a newer ECCE, 6 permission, 7 conflict,
 
 **Which files a pack takes** is one file per pack, `packs/<name>/pack.txt`
 (`pack`, `version`, `min_ecce`, `codes`, `fragment`, then `<part> <glob>...`
-over the built-in tree). `codes` and `fragment` may name several codes: G03 carries
+over `packs/<name>/<part>/`, else the built-in tree; a new code uses its own folder,
+`docs/adding-a-code.md`). `codes` and `fragment` may name several codes: G03 carries
 Gaussian-03 and Gaussian-98, since Gaussian-98's parsers call Gaussian-03
 scripts; its `config/G03.xml` then holds both `<ResourceType>` blocks. CMake reads it for the flag-ON install's PATTERN
 excludes; `tools/packs/build_pack.py` reads it for the zip (fixed times,
@@ -112,6 +150,41 @@ install takes those instead of the tree's. The pack's fragment then lists
 every former holder (project, workflow) as `<ContainedByResource>`, since the
 merge adds a block only to the `<Contains>` of the types it names. A
 `<ContainsResource>` quoted inside a comment is not a holder.
+
+**A pack that is not `pack_only` may have a `resource.xml`** (CP2K, Gaussian 16,
+Quantum ESPRESSO):
+the block is then in no tree descriptor, `build_pack.py` takes it from there,
+and a flag-OFF install puts it into `data/client/config/codes/`, which
+`Ecce::codeFragments` reads only in that build. A program run by hand with
+`ECCE_HOME` the source tree sees the code only with `ECCE_PACK_DIRS` set.
+`resource.xml` may hold several blocks of the one `applicationType`, a comment
+before each (GROMACS: the MD study, its five tasks, the calculation from files);
+the pack and its stand-in take them all. The study lists its tasks itself, so the
+merge skips an entry the holder has: twice, each task stood twice in New.
+
+**What the Gaussian packs share stays in the install**, never copied into
+several packs: `gaussian_16_parse.py` (packs G16, G09 and G03, and `NWChem.expt`,
+`GAMESS-UK.expt`), `gaussian_retired_expt.py` (G09, G03), `rdGaussianGBS.py`,
+`gaussian-942std`, `templates.py`, the mimetypes. So `packs/G16/pack.txt` has the
+glob `gaussian-16*`, which leaves `gaussian_16_parse.py` out; `packs_g16` runs
+the G09 and G03 importers without the G16 files.
+
+**`gromacs.md` stays in the install**: `lammps.desc` and `eccemd.desc` run it on
+`ecce-parse-md.txt`. So `packs/GROMACS/pack.txt` names the `gromacs.*` files one by
+one, and a new `gromacs.<x>` must be added there. An MD task's input generator
+(`<TaskInputGenerator>`) is run by `Ecce::codeFile`, in three places: `MDEdBase.C`,
+`UmbrellaWindows.C`, `GmxPrepare.C`.
+
+**NWChem and its MD are one pack**: `fragment NWChem MDStudy NWChemMD`, since the
+study has a type of its own (`MDStudy`, no `.edml`). `wrNWChemGBS.py` stays for
+`gaussian-942std`. Metadynamics stays in the install though it runs `nwchem.*` and
+`nwch.tpl`: `MDPrep.C` and `MetaInputController.C` look these up by `Ecce::codeFile`.
+
+**A file C++ or gensub opens under `ECCE_HOME` stays in the install too**, as
+`$ECCE_HOME/scripts/...` never looks in a pack: `orca-ri.defaults`
+(`OrcaRIFitting.H`, `ai.orca`; the glob `orca.*` leaves it out), `ecce-mlp`,
+`ecce-mlp-setup`, the MLP driver. In a pack it would be missed silently: the
+editor's RI defaults would come out empty.
 
 **Tests in a flag-ON build** need the packaged codes back: the fixture test
 `packs_install_built` installs every built zip into `<build>/test-packs`, and

@@ -15,15 +15,17 @@ class Integrator {
   virtual double exchanged() const { return 0; }
 };
 
-// Velocity Verlet, NVE.  Thermostat and barostat: ensemble.hpp.  Constraints act after drift() and after the second kick().
+// Velocity Verlet, NVE, with constraints.  Thermostat and barostat: ensemble.hpp.
 class VelocityVerlet : public Integrator {
  public:
-  explicit VelocityVerlet(double dt) : dt_(dt) {}
+  // exchanged: what an equilibration before it took in.
+  explicit VelocityVerlet(double dt, double exchanged = 0) : dt_(dt), exchanged_(exchanged) {}
+  double exchanged() const override { return exchanged_; }
   void step(System& s, ForceField& ff) override;
  protected:
   void kick(System& s, const std::vector<Vec3>& f, double h);
   void drift(System& s, double h);
-  double dt_;
+  double dt_, exchanged_;
 };
 
 enum class Minimizer { Fire, SteepestDescent };

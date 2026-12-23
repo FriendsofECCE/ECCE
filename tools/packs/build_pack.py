@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a code pack from the built-in tree (#475).
+"""Build a code pack from its own folder and the built-in tree (#475).
 
     build_pack.py SPEC OUTDIR            OUTDIR/<pack>-<version>.zip and .zip.sha256
     build_pack.py SPEC --stub OUTDIR     OUTDIR/<code>.edml, the read-side stand-in
@@ -8,7 +8,7 @@
     build_pack.py OUTDIR --descriptors SPEC...
                                          OUTDIR/ResourceDescriptor*.xml without those packs' codes
 
-SPEC is packs/<name>/pack.txt.  The zip is byte-reproducible (fixed times,
+SPEC is the pack's pack.txt; how to write one: docs/adding-a-code.md.  The zip is byte-reproducible (fixed times,
 sorted members), so CI and a developer build the same file.  Layout and
 manifest: docs/claude/codereg/code-pack-manifest-format-475.md.
 """
@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -31,25 +32,28 @@ PARTS = {
     'pixmaps': 'data/client/pixmaps',
     'verify': 'data/client/config/verify',
 }
+# Parts whose files lie in packs/<name>/<part>/, not in the built-in tree.
+OWN_PARTS = ('help', 'properties', 'examples')
 # What an old calculation needs from the .edml when the pack is absent: the
 # stored files' types, the AO order of its orbitals, its basis rules.
 STUB_KEEP = ('DataFiles', 'MOOrdering', 'GaussianBasisSetRules')
 
 
 def read_spec(path):
-    spec = {'parts': {}, 'folder': Path(path).resolve().parent, 'pack_only': False}
+    spec = {'parts': {}, 'folder': Path(path).resolve().parent, 'pack_only': False,
+            'retired': False}
     for line in Path(path).read_text().splitlines():
         words = line.split('#', 1)[0].split()
         if not words:
             continue
         key, values = words[0], words[1:]
-        if key in PARTS or key == 'help':
+        if key in PARTS or key in OWN_PARTS:
             spec['parts'].setdefault(key, []).extend(values)
         elif key in ('codes', 'fragment'):
             spec[key] = values
-        elif key == 'pack_only':
+        elif key in ('pack_only', 'retired'):
             spec[key] = values == ['yes']
-        elif key in ('pack', 'version', 'min_ecce'):
+        elif key in ('pack', 'version', 'min_ecce', 'potentials', 'offer'):
             spec[key] = values[0]
         else:
             raise ValueError('%s: unknown key %s' % (path, key))
@@ -60,12 +64,17 @@ def tree_files(spec):
     """[(pack-relative path, tree Path)] in pack order; a glob matching nothing is an error."""
     out = []
     for part, patterns in spec['parts'].items():
-        if part == 'help':
-            continue                      # packs/<name>/help, rendered by collect()
+        if part in OWN_PARTS:
+            continue                      # collect() takes them
         for pattern in patterns:
-            hits = sorted(p for p in (REPO / PARTS[part]).glob(pattern) if p.is_file())
+            # The pack's own folder first: a pack need not have files in ECCE's tree.
+            for base in (spec['folder'] / part, REPO / PARTS[part]):
+                hits = sorted(p for p in base.glob(pattern) if p.is_file())
+                if hits:
+                    break
             if not hits:
-                raise RuntimeError('%s: no file matches %s/%s' % (spec['pack'], PARTS[part], pattern))
+                raise RuntimeError('%s: no file matches %s in %s/ of the pack or in %s' %
+                                   (spec['pack'], pattern, part, PARTS[part]))
             out += [('%s/%s' % (part, hit.name), hit) for hit in hits]
     return out
 
@@ -95,23 +104,26 @@ def _holders(name, text):
 
 
 def live(spec):
-    """True when the code is still registered in ResourceDescriptor.xml (not archived)."""
+    """True when the code is still registered (not archived): in ResourceDescriptor.xml
+    or, for a code that is a pack and not pack_only, in its resource.xml."""
+    if (spec['folder'] / 'resource.xml').exists():
+        return not spec['pack_only']
     text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
     return any(_block(app, text) is not None for app in spec.get('fragment', []))
 
 
 def _fragment_block(app, spec):
-    """One code's <ResourceType> block: from ResourceDescriptor.xml, listing
+    """A code's <ResourceType> block or blocks: from ResourceDescriptor.xml, listing
     as its parents every type that contains it there (the merge adds a block
-    only to those), else from the archive for a retired code.  A pack_only
-    code is in neither: its block is packs/<name>/resource.xml."""
-    if spec['pack_only']:
-        match = re.search(r'^  <!--(?:(?!-->).)*-->\n  <ResourceType [^>]*applicationType="%s".*?</ResourceType>\n'
-                          % re.escape(app), (spec['folder'] / 'resource.xml').read_text(encoding='latin-1'),
-                          re.S | re.M)
-        if not match:
+    only to those), else from the archive for a retired code.  A pack with a
+    resource.xml has its block there and nowhere else."""
+    if (spec['folder'] / 'resource.xml').exists():
+        blocks = re.findall(r'^  <!--(?:(?!-->).)*-->\n  <ResourceType [^>]*applicationType="%s".*?</ResourceType>\n'
+                            % re.escape(app), (spec['folder'] / 'resource.xml').read_text(encoding='latin-1'),
+                            re.S | re.M)
+        if not blocks:
             raise RuntimeError('%s: no block for %s in resource.xml' % (spec['pack'], app))
-        return match.group(0)
+        return ''.join(blocks)            # GROMACS: the study, its tasks, the lone calculation
     text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
     match = _block(app, text)
     if match:
@@ -132,6 +144,10 @@ def fragment(spec):
     """The <ResourceType> blocks of the pack's codes, in one <ResourceDescriptor>
     (G03 carries Gaussian-98 too: its parsers call Gaussian-03 scripts)."""
     blocks = ''.join(_fragment_block(app, spec) for app in spec['fragment'])
+    # ECCE offers a type for new calculations by its MenuItem, and opens and
+    # imports calculations of one without it.
+    if spec['retired']:
+        blocks = re.sub(r'[ \t]*<MenuItem>New [^<]*</MenuItem>\n', '', blocks)
     return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % blocks).encode('latin-1')
 
 
@@ -169,7 +185,119 @@ def collect(spec):
     if spec.get('fragment'):
         files['config/%s.xml' % spec['pack']] = fragment(spec)
     files.update(help_pages(spec))
+    files.update(properties(spec))
+    files.update(example_sets(spec))
     return files, modes
+
+
+def properties(spec):
+    """The pack's property keys and panels, checked: ECCE only skips a faulty one."""
+    folder = spec['folder'] / 'properties'
+    out = {'properties/' + n: (folder / n).read_bytes() for n in spec['parts'].get('properties', [])}
+    keys = _property_keys(CONFIG / 'properties')
+    if 'properties/properties' in out:
+        own = _property_keys(folder / 'properties')
+        if own & keys:
+            raise RuntimeError('%s: ECCE has the property %s already' % (spec['pack'], ', '.join(sorted(own & keys))))
+        keys |= own
+    if 'properties/panels.xml' in out:
+        names = [e.text for e in ET.parse(str(CONFIG / 'PropertyPanelDescriptor.xml')).iterfind('PropertyPanel/name')]
+        for panel in ET.fromstring(out['properties/panels.xml']).iterfind('PropertyPanel'):
+            name = panel.findtext('name')
+            unknown = [p.get('name') for p in panel.iterfind('property') if p.get('name') and p.get('name') not in keys]
+            if not name or not panel.findtext('class') or name in names or unknown:
+                raise RuntimeError('%s: panel %s needs a name of its own, a class and known properties %s' % (
+                    spec['pack'], name, unknown))
+    return out
+
+
+MACHINE_PATH = re.compile(rb'/home/|/Users/|/tmp/ecce_')
+
+
+def example_sets(spec):
+    """{examples/<set>/...: bytes} of the folders `examples` names, checked:
+    ECCE only leaves out what it cannot open. The form is that of
+    data/client/examples (code-pack-manifest-format-475.md)."""
+    out = {}
+    names = spec['parts'].get('examples', [])
+    taken = {}
+    for text in sorted((REPO / 'data/client/examples').glob('*/set.txt')):
+        taken[text.parent.name] = _project(text)
+    for name in names:
+        folder = spec['folder'] / 'examples' / name
+        where = '%s: examples/%s' % (spec['pack'], name)
+        lines = (folder / 'set.txt').read_text(encoding='utf-8').splitlines() if (folder / 'set.txt').is_file() else []
+        if '/' in name or len(lines) < 2 or not lines[0].strip() or not lines[1].strip():
+            raise RuntimeError('%s needs a set.txt: title, description, then <folder>|<topic> lines' % where)
+        if name in taken or _project(folder / 'set.txt') in taken.values():
+            raise RuntimeError('%s: ECCE or this pack has a set of that folder or title already' % where)
+        taken[name] = _project(folder / 'set.txt')
+        topics = [l.split('|', 1)[0] for l in lines[2:] if '|' in l and not l.startswith('#')]
+        examples = [d for d in _folders(folder) if d.name not in topics]
+        for topic in topics:
+            examples += _folders(folder / topic)
+        if not examples:
+            raise RuntimeError('%s holds no example' % where)
+        for example in examples:
+            _check_example(example, where)
+        for path in sorted(folder.rglob('*')):
+            if path.is_symlink():
+                raise RuntimeError('%s: %s is a link' % (where, path.name))
+            if path.is_file() and '__pycache__' not in path.parts:
+                out['examples/' + path.relative_to(folder.parent).as_posix()] = path.read_bytes()
+    return out
+
+
+def _project(set_txt):
+    """The name of the project ECCE makes of a set (treeName in CalcMgr.C)."""
+    return set_txt.read_text(encoding='utf-8').splitlines()[0].replace(' ', '_')
+
+
+def _folders(folder):
+    if not folder.is_dir():
+        raise RuntimeError('%s is not a folder' % folder)
+    return sorted(p for p in folder.iterdir() if p.is_dir())
+
+
+def _check_example(folder, where):
+    """An example is the output and stored/: the calculation ECCE made of it."""
+    if folder.name.startswith('gromacs-'):
+        return                            # a run folder, which ECCE imports as it is
+    stored = folder / 'stored'
+    calcs = _folders(stored) if stored.is_dir() else []
+    if len(calcs) != 1 or not (stored / 'stamp').is_file() or not (calcs[0] / '.ecce-meta').is_file():
+        raise RuntimeError('%s: %s has no stored calculation (stored/stamp and one stored/<name>/.ecce-meta)'
+                           % (where, folder.name))
+    stamp = (stored / 'stamp').read_text().splitlines()[:1]
+    # The size, last in the stamp, saves hashing every file.
+    size = stamp[0].split()[-1] if stamp and stamp[0].split() else ''
+    if not any(str(p.stat().st_size) == size and _stamp(p.read_bytes()) == stamp[0]
+               for p in folder.iterdir() if p.is_file()):
+        raise RuntimeError('%s: %s: no file beside stored/ is the output of its stamp' % (where, folder.name))
+    for path in sorted(stored.rglob('*')):
+        # A copy of a file beside stored/ is the program's own text.
+        if path.is_file() and not (folder / path.name).exists() and MACHINE_PATH.search(path.read_bytes()):
+            raise RuntimeError('%s: %s holds a path of the machine it was made on'
+                               % (where, path.relative_to(folder.parent)))
+
+
+def _stamp(data):
+    """StoredCalcCopy::stampOf: 64-bit FNV-1a with ECCE's own start value, and the size."""
+    value = 1469598103934665603
+    for byte in data:
+        value = ((value ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return '1 %x %d' % (value, len(data))
+
+
+def _property_keys(path):
+    keys = set()
+    for line in path.read_text(encoding='latin-1').splitlines():
+        if line.strip() and not line.startswith('#'):
+            fields = [f for f in line.split('\t') if f.strip()]
+            if len(fields) < 5:
+                raise RuntimeError('%s: not a property: %s' % (path, line))
+            keys.add(fields[2].strip())
+    return keys
 
 
 def help_pages(spec):
@@ -199,8 +327,23 @@ def manifest(spec, files, **override):
     obj = {'format': 1, 'name': spec['pack'], 'version': spec['version'],
            'min_ecce': spec['min_ecce'], 'codes': spec['codes'],
            'files': [{'path': p, 'sha256': sha256(d)} for p, d in sorted(files.items())]}
+    if 'potentials' in spec:
+        obj['potentials'] = potentials(spec, files)
     obj.update(override)
     return obj
+
+
+POTENTIAL_KEYS = ('file', 'elements', 'source', 'licence', 'origin', 'package')
+
+
+def potentials(spec, files):
+    """The data files the pack uses and does not carry, from its own list."""
+    entries = json.loads(files['parsers/' + spec['potentials']].decode('utf-8'))
+    for entry in entries:
+        lost = [k for k in POTENTIAL_KEYS if not entry.get(k)]
+        if lost:
+            raise RuntimeError('%s: potential %s has no %s' % (spec['pack'], entry.get('file'), ', '.join(lost)))
+    return [{k: e[k] for k in POTENTIAL_KEYS} for e in entries]
 
 
 def write_zip(path, members, modes, manifest_obj=None, raw_manifest=None):
@@ -229,6 +372,34 @@ def build(spec, outdir):
                       files, modes, manifest(spec, files))
     (outdir / (zpath.name + '.sha256')).write_text('%s  %s\n' % (sha256(zpath.read_bytes()), zpath.name))
     return zpath
+
+
+def preinstalled(path=REPO / 'packs/preinstalled.txt'):
+    """The names in the list of packs that come with ECCE."""
+    lines = Path(path).read_text().splitlines()
+    return [name for name in (line.split('#', 1)[0].strip() for line in lines) if name]
+
+
+def unpacked(outdir, also=()):
+    """OUTDIR/<name>/ for every pack that comes with ECCE, and those of ALSO, as `ecce-pack
+    install` would leave it. OUTDIR is made anew: a pack taken off the list
+    must not stay in a build tree and so in the packages."""
+    outdir = Path(outdir)
+    shutil.rmtree(str(outdir), ignore_errors=True)
+    made = []
+    for name in preinstalled() + list(also):
+        spec = read_spec(REPO / 'packs' / name / 'pack.txt')
+        files, modes = collect(spec)
+        folder = outdir / spec['pack']
+        for rel, data in files.items():
+            path = folder / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            path.chmod(0o755 if modes.get(rel, 0) & 0o111 else 0o644)
+        (folder / 'manifest.json').write_bytes(
+            json.dumps(manifest(spec, files), indent=1, sort_keys=True).encode('utf-8') + b'\n')
+        made.append(folder)
+    return made
 
 
 def index(outdir):
@@ -288,11 +459,20 @@ def main():
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--index', action='store_true',
                     help='write OUTDIR (here the first argument)/packs-index.json for its zips')
+    ap.add_argument('--preinstalled', action='store_true',
+                    help='unpack to OUTDIR (here the first argument) the packs of packs/preinstalled.txt')
+    ap.add_argument('--also', nargs='+', default=[], metavar='NAME',
+                    help='with --preinstalled: these packs too (an "offer" switch that is on)')
     ap.add_argument('--descriptors', nargs='+', metavar='SPEC',
                     help='write to OUTDIR (here the first argument) the descriptors without these specs\' codes')
-    args = ap.parse_args()
+    # Older Pythons (3.9) take "SPEC --stub OUTDIR" for one argument too many.
+    args = ap.parse_intermixed_args()
     if args.index:
         print(index(args.spec))
+        return 0
+    if args.preinstalled:
+        for path in unpacked(args.spec, args.also):
+            print(path)
         return 0
     if args.descriptors:
         for path in descriptors([read_spec(s) for s in args.descriptors], args.spec):

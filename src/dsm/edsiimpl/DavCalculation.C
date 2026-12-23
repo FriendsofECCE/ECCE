@@ -2274,6 +2274,8 @@ void DavCalculation::processImportParameters(const Preferences& params)
       {"ES.Theory.ECCEQM.MK", toggle},
       {"ES.Theory.ECCEQM.Localise", toggle},
       {"ES.Theory.ECCEQM.Virtuals", menu},
+      {"ES.Theory.ECCEQM.MaxIterations", whole},
+      {"ES.Runtype.ECCEQM.MaxSteps", whole},
       {"ES.Runtype.GeomOpt.SearchFor", menu},
       {"ES.Runtype.GeomOpt.ConvergenceGradient", menu},
       {"ES.Runtype.GeomOpt.InitialHessian", menu},
@@ -2288,13 +2290,24 @@ void DavCalculation::processImportParameters(const Preferences& params)
       {"ES.Runtype.TS.HessianEvery", whole},
       {"ES.Runtype.PointOrbitals", toggle},
       {"ES.Runtype.Vibration.UseRaman", toggle}};
-   for (const auto& k : kept) {
-      const char *key = k.key;
+   vector<std::pair<string, string>> fields;
+   for (const auto& k : kept) fields.emplace_back(k.key, k.type);
+   // An importer can name its own fields, as "key=menu|toggle|float|integer|text",
+   // so that a code pack needs no entry in the table above.
+   vector<string> named;
+   params.getStringList("EditorFields", named);
+   for (const string& entry : named) {
+      const size_t at = entry.find('=');
+      if (at != string::npos)
+         fields.emplace_back(entry.substr(0, at), entry.substr(at + 1) + "_input");
+   }
+   for (const auto& field : fields) {
+      const string& key = field.first;
       string value;
       if (!params.getString(key, value) || value.empty()) continue;
       GUIValue *entry = new GUIValue();
       entry->m_key = key;
-      entry->m_type = k.type;
+      entry->m_type = field.second;
       entry->m_sensitive = true;
       entry->m_write = true;
       entry->setValue(value);

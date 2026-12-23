@@ -9,14 +9,14 @@
 #   "trjconv -pbc mol", keeps at most 100 frames, and writes them to
 #   ecce-parse-traj.txt as
 #
-#     ECCE-TRAJ frame <n> atoms <N>
+#     ECCE-TRAJ frame <n> atoms <N> time <t>             (ps; older runs have none)
 #     ECCE-TRAJ box <a> <b> <c> <alpha> <beta> <gamma>   (CRYST1; older runs have none)
 #     <element> <x> <y> <z>        (Angstrom, one line per atom)
 #     ECCE-TRAJ end
 #
 #   gromacs.desc ships that file whole (File=), one record per frame here:
 #   GEOMTRACE, and LATTICEVEC when the frame has its box, so that the two
-#   stay the same length and GTStepCmd draws each frame's cell.
+#   stay the same length and GTStepCmd draws each frame's cell, and FRAMETIME.
 #
 ################################################################################
 
@@ -27,7 +27,7 @@ from xtb_parse import configure_streams, number
 
 configure_streams()
 DEG = 3.14159265358979 / 180.0
-coords, labels, box = [], [], []
+coords, labels, box, times = [], [], [], []
 
 
 def flush():
@@ -58,19 +58,25 @@ def flush():
             print(" %.6f %.6f %.6f" % tuple(0 if abs(value) < 5e-7 else value
                                              for value in vectors[k:k + 3]))
         print("units:\nAngstrom\nEND")
+    if times:
+        print("key: FRAMETIME\nsize:\n1\nvalues:\n {}\nunits:\nps\nEND".format(times[0]))
     coords.clear()
     labels.clear()
     box.clear()
+    times.clear()
 
 
 line_number = 0
 for raw in sys.stdin.buffer:
     line_number += 1
     line = raw.decode("utf-8", "replace")
+    start = re.search(r"^ECCE-TRAJ frame .* time (-?\d+(?:\.\d+)?)\s*$", line, re.ASCII)
     end = re.search(r"^ECCE-TRAJ end", line, re.ASCII)
     cell = re.search(r"^ECCE-TRAJ box\s+(.*?)\s*$", line, re.ASCII)
     atom = re.search(r"^\s*([A-Za-z]{1,2})\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*$", line, re.ASCII)
-    if end:
+    if start:
+        times[:] = [start.group(1)]
+    elif end:
         flush()
     elif cell:
         # split(/\s+/) retains a leading empty item, unlike split(' ').

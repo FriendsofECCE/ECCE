@@ -44,7 +44,10 @@
 #include "util/TempStorage.H"
 #include "util/Diag3.H"
 #include "util/EcceException.H"
+#include "util/InvalidException.H"
+#include "util/StringConverter.H"
 
+#include "tdat/BeadTypes.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/CompactCell.H"
 #include "tdat/Fragment.H"
@@ -230,6 +233,7 @@ Fragment& Fragment::operator=(const Fragment& frag)
 
       name(frag.name());
       charge(frag.charge());
+      lengthUnit(frag.lengthUnit());
       fragmentStates(frag.fragmentStates());
       pointGroup(frag.pointGroup());
       useSymmetry(frag.useSymmetry());
@@ -394,6 +398,7 @@ bool Fragment::operator<(const Fragment& rhs) const
 void Fragment::merge(const Fragment& frag)
 {
   int numAtoms = this->numAtoms();              // Save For the Bond Offset
+  joinLengthUnit(frag);
 
   addAtoms(frag.p_atoms);
   if (numAtoms == 0) {
@@ -414,6 +419,28 @@ void Fragment::merge(const Fragment& frag)
   delete bondIndices;
 }
 
+int Fragment::numBeads() const
+{
+  int n = 0;
+  for (const TAtm* atom : p_atoms) if (atom->isBead()) n++;
+  return n;
+}
+
+// No factor turns one unit into the other.
+void Fragment::checkLengthUnit(const Fragment& added) const
+{
+  if (numAtoms() > 0 && added.numAtoms() > 0 && p_lengthUnit != added.p_lengthUnit)
+    throw InvalidException("One structure is in Angstrom and the other in "
+        "reduced units (sigma), so they cannot be put together.", WHERE);
+}
+
+// An empty fragment takes the unit of what is added.
+void Fragment::joinLengthUnit(const Fragment& added)
+{
+  checkLengthUnit(added);
+  if (numAtoms() == 0) p_lengthUnit = added.p_lengthUnit;
+}
+
 /**
  * Take the atoms and bonds from frag and merge them into this.  If
  * specified, clear the original frag.  This is much faster than merge
@@ -422,6 +449,7 @@ void Fragment::merge(const Fragment& frag)
 void Fragment::absorbAtoms(Fragment& frag, bool clear)
 {
 
+  joinLengthUnit(frag);
   if (numAtoms() == 0) {
     p_fragmentStates = frag.p_fragmentStates;
   } else {
@@ -449,6 +477,7 @@ void Fragment::absorbAtoms(Fragment& frag, bool clear)
 void Fragment::absorb(Fragment& frag, bool clear)
 {
 
+  joinLengthUnit(frag);
   if (numAtoms() == 0) {
     p_fragmentStates = frag.p_fragmentStates;
   } else {
@@ -491,6 +520,7 @@ void Fragment::absorb(Fragment& frag, bool clear)
 void Fragment::absorb(Fragment& tmpfrag,
                       TAtm *at, bool normalOrder)
 {
+  joinLengthUnit(tmpfrag);
   if (numAtoms() == 0) {
     p_fragmentStates = tmpfrag.p_fragmentStates;
   } else {
@@ -688,6 +718,9 @@ string Fragment::generateEmpiricalFormula(void)
   vector<TTagCountPair>* tc = tagCounts();
   ret =  TFormula::empiricalFormula(*tc,charge());
   delete tc;
+  if (const int beads = numBeads())
+    ret += (ret.empty() ? "" : " + ") + StringConverter::toString(beads) +
+           (beads == 1 ? " bead" : " beads");
   return ret;
 }
 
@@ -1142,8 +1175,9 @@ void Fragment::deleteResidues(vector<int>& resList)
 
          conatm = (*conAtoms)[cdx];
          // TODO this is too slow - need order(1) lookup
-         if (atomsToDelete[conatm->index()] == true) {
-            // The bond between these atoms can be eliminated
+         if (atomsToDelete[conatm->index()] == true || conatm->isBead()) {
+            // The bond between these atoms can be eliminated; a bead has no
+            // open sites, so it gets no nub either
             // do nothing - bonds go away with atom later.
          } else {
             // The bond between these atoms must be exchanged for a
@@ -1674,6 +1708,71 @@ static void bondLooseNubs(Fragment& frag)
 
 
 /**
+ * makeMoleculesWhole for a structure of beads only.  Their bonds are all
+ * known, so no pair is searched and there is no limit on the size.
+ */
+bool Fragment::makeChainsWhole(bool foldIntoCell)
+{
+  const int n = numAtoms();
+  vector<MPoint> *vecs = getLattice()->toVectors();
+  MPoint basis[3], inv[3];
+  for (int k = 0; k < 3; k++) basis[k].xyz((*vecs)[k]);
+  delete vecs;
+  const double volume = (basis[0].crossProduct1(basis[1])).dotProduct(basis[2]);
+  if (fabs(volume) < 1.e-8) return false;
+  inv[0] = basis[1].crossProduct1(basis[2]);
+  inv[1] = basis[2].crossProduct1(basis[0]);
+  inv[2] = basis[0].crossProduct1(basis[1]);
+  for (int k = 0; k < 3; k++) inv[k].scale(1.0 / volume);
+  const MPoint origin = getLattice()->getLatticeCorner();
+
+  map<const TAtm*, int> at;
+  for (int i = 0; i < n; i++) at[p_atoms[i]] = i;
+  vector<MPoint> pos(n);
+  for (int i = 0; i < n; i++) pos[i].xyz(p_atoms[i]->coordinates());
+
+  vector<char> seen(n, 0);
+  for (int s = 0; s < n; s++) {
+    if (seen[s]) continue;
+    vector<int> chain(1, s);
+    seen[s] = 1;
+    for (size_t h = 0; h < chain.size(); h++) {
+      const int i = chain[h];
+      for (const TBond* b : p_atoms[i]->bondList()) {
+        const int j = at[b->atom1() == p_atoms[i] ? b->atom2() : b->atom1()];
+        if (seen[j]) continue;
+        MPoint d = pos[j];
+        d.subtract(pos[i]);
+        for (int k = 0; k < 3; k++) {
+          const double f = floor(d.dotProduct(inv[k]) + 0.5);
+          if (f != 0.) { MPoint t = basis[k]; t.scale(f); d.subtract(t); }
+        }
+        pos[j] = pos[i];
+        pos[j].add(d);
+        seen[j] = 1;
+        chain.push_back(j);
+      }
+    }
+    if (!foldIntoCell) continue;
+    MPoint c(0., 0., 0.);
+    for (int i : chain) c.add(pos[i]);
+    c.scale(1.0 / chain.size());
+    c.subtract(origin);
+    MPoint shift(0., 0., 0.);
+    for (int k = 0; k < 3; k++) {
+      MPoint t = basis[k];
+      t.scale(floor(c.dotProduct(inv[k])));
+      shift.add(t);
+    }
+    for (int i : chain) pos[i].subtract(shift);
+  }
+  for (int i = 0; i < n; i++)
+    p_atoms[i]->coordinates(pos[i].x(), pos[i].y(), pos[i].z());
+  return true;
+}
+
+
+/**
  * Makes every molecule contiguous in Cartesian space under the periodic
  * lattice: atoms are connected by existing bonds or by the covalent-radius
  * test taken at the minimum image, and each connected set is rebuilt around
@@ -1686,7 +1785,9 @@ bool Fragment::makeMoleculesWhole(bool foldIntoCell)
 {
   LatticeDef *lattice = getLattice();
   const int n = numAtoms();
-  if (!lattice || n == 0 || n > 6000) return false;
+  if (!lattice || n == 0) return false;
+  if (numBeads() == n) return makeChainsWhole(foldIntoCell);
+  if (n > 6000) return false;
 
   vector<MPoint> *vecs = lattice->toVectors();
   MPoint basis[3], inv[3];
@@ -3043,7 +3144,8 @@ void Fragment::deleteBond(int index1, int index2)
 ///////////////////////////////////////////////////////////////////////////////
 //
 // Description
-//    Delete all bonds.
+//    Delete the bonds addCovalentBonds() can find again.  The bonds of nubs
+//    and beads stay: they do not follow from a distance.
 //
 ///////////////////////////////////////////////////////////////////////////////
 void Fragment::deleteAllBonds(void)
@@ -3054,6 +3156,7 @@ void Fragment::deleteAllBonds(void)
     bond = (*bonds)[idx];
     if (bond->atom1()->atomicSymbol() == "Nub" ||
         bond->atom2()->atomicSymbol() == "Nub") continue;
+    if (bond->atom1()->isBead() || bond->atom2()->isBead()) continue;
     bonds->pop_back();
     delete bond; 
   }
@@ -4127,6 +4230,7 @@ void Fragment::clearState()
   p_chains.clearChainID();
   p_name = "";
   p_charge = 0;
+  p_lengthUnit = ANGSTROM;
   p_fragmentStates.clear();
   p_pointGroup = "C1";
   p_useSymmetry = false;
@@ -5341,6 +5445,8 @@ bool Fragment::wrapIntoCompactCell(bool rebond)
   if (!p_lattice) return false;
   const int n = (int)numAtoms();
   if (n == 0) return false;
+  // Beads belong together by their bonds, not by residue and distance.
+  if (numBeads() == n) return makeChainsWhole(true);
   vector<MPoint>* v = p_lattice->toVectors();
   double cell[3][3];
   const bool ok = v && v->size() == 3;
@@ -5858,6 +5964,8 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
        }
        delete vecs;
     }
+    // Before the atoms, so that a reader can refuse to mix units.
+    if (p_lengthUnit == REDUCED) outfile << "length_unit: sigma\n";
     outfile << "num_atoms: " << cnt << "\n";
     outfile << "atom_info: symbol cart\n";
 
@@ -5995,7 +6103,7 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
       } else {
         rnum = 0.0;
       }
-      if (rnum != atm->getMass()) writeMass = true;
+      if (rnum != atm->getMass() && !atm->isBead()) writeMass = true;
 
       if (TAtm::UNSPECIFIED != atm->getBehaviorType()) writeBehavior = true;
 
@@ -6159,6 +6267,27 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
           outfile << bond->order() << "\n";
         }
       }
+    }
+
+    // Bead types and the type of each atom, last: an ECCE without beads skips
+    // both and shows dummy atoms.
+    if (numBeads() > 0) {
+      map<int, int> number;
+      vector<int> used;
+      for (const TAtm* atom : p_atoms)
+        if (atom->isBead() && number.insert(std::make_pair(atom->bead(),
+                                            (int)used.size() + 1)).second)
+          used.push_back(atom->bead());
+      outfile << "bead_types: " << used.size() << "\n";
+      char num[64];
+      for (int type : used) {
+        const BeadType& t = BeadTypes::get(type);
+        snprintf(num, sizeof num, "%.10g %.10g ", t.radius, t.mass);
+        outfile << num << t.color << " " << t.name << "\n";
+      }
+      outfile << "bead_list:\n";
+      for (const TAtm* atom : p_atoms)
+        outfile << (atom->isBead() ? number[atom->bead()] : 0) << "\n";
     }
 
     outfile.flags(callerFlags);
@@ -6457,6 +6586,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   int atomNum, atmCnt = 0, ijunk1;
   int numBonds=0;
   int offset = numAtoms();
+  LengthUnit unit = ANGSTROM;
+  vector<int> beadTypes;
   int fragmentOffset = 0;
   for (const auto& state : p_fragmentStates)
     fragmentOffset = std::max(fragmentOffset, state.first);
@@ -6507,8 +6638,13 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
          } else {
             delete lattice;
          }
+      } else if (STLUtil::compareString(key,"length_unit") == 0) {
+        if (STLUtil::compareString(line,"sigma") == 0) unit = REDUCED;
+        else if (STLUtil::compareString(line,"angstrom") != 0) error = true;
       } else if (STLUtil::compareString(key,"num_atoms") == 0) {
         atmCnt = atoi(line.c_str());
+        if (offset > 0 && unit != p_lengthUnit) error = true;
+        else p_lengthUnit = unit;
       } else if (STLUtil::compareString(key,"atom_info") == 0) {
         StringTokenizer next(line);
         string token;
@@ -6822,6 +6958,29 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
             p_atoms[offset + i]->fragmentId(id ? id + fragmentOffset : 0);
           }
         }
+      } else if (STLUtil::compareString(key,"bead_types") == 0) {
+        const int count = atoi(line.c_str());
+        if (count <= 0) error = true;
+        for (int i = 0; i < count && !error; ++i) {
+          BeadType t;
+          if (!readRecordLine(infile, bufStore, 1023)) { error = true; break; }
+          std::istringstream typeLine(bufStore.data());
+          typeLine >> t.radius >> t.mass >> t.color >> t.name;
+          const int type = typeLine ? BeadTypes::add(t) : 0;
+          if (type == 0) error = true;
+          beadTypes.push_back(type);
+        }
+      } else if (STLUtil::compareString(key,"bead_list") == 0) {
+        for (int i = 0; i < atmCnt && !error; ++i) {
+          if (!readRecordLine(infile, bufStore, 120)) { error = true; break; }
+          int t = -1;
+          std::istringstream atomLine(bufStore.data());
+          atomLine >> t;
+          if (t < 0 || t > (int)beadTypes.size() || offset + i >= numAtoms())
+            error = true;
+          else if (t > 0)
+            p_atoms[offset + i]->bead(beadTypes[t - 1]);
+        }
       } else if (STLUtil::compareString(key,"num_bonds") == 0) {
         numBonds = atoi(line.c_str());
       } else if (STLUtil::compareString(key,"bond_info") == 0) {
@@ -6922,7 +7081,7 @@ bool Fragment::generateFullMolecule(void)
 
       // create command line -- resolved against $ECCE_HOME/bin because
       // the applications no longer run from there (#134)
-      string cmd = Ecce::ecceBinCommand("genmol") + " <\"" + inFile->path() +
+      string cmd = SymmetryOps::helperCommand("genmol", true) + " <\"" + inFile->path() +
                    "\" >\"" + outFile->path() + "\"";
       int istatus = Ecce::runCommand(cmd);
       inFile->remove();
@@ -7109,8 +7268,9 @@ void Fragment::centerOfMass(double& cmx, double& cmy, double& cmz)
   TAtm* atom;
   for (int i=0; i<natoms; i++) {
     atom = atomRef(i);
-    if (atom->atomicNumber()>0) {
-      mass = (double)pertab.atomicWeight(atom->atomicNumber());
+    if (atom->atomicNumber()>0 || atom->isBead()) {
+      mass = atom->isBead() ? atom->getMass()
+                            : (double)pertab.atomicWeight(atom->atomicNumber());
       mtot += mass;
       coords = atom->coordinates();
       cmx += mass*coords[0];
@@ -7141,7 +7301,8 @@ void Fragment::residueCenterOfMass(int idx, double& x, double& y, double &z)
   int i;
   for (i=0; i<natoms; i++) {
     const double *coords = atoms[i]->coordinates(); 
-    tmass = pertab.atomicWeight(atoms[i]->atomicNumber());
+    tmass = atoms[i]->isBead() ? atoms[i]->getMass()
+                               : pertab.atomicWeight(atoms[i]->atomicNumber());
     x += ((double)tmass)*coords[0];
     y += ((double)tmass)*coords[1];
     z += ((double)tmass)*coords[2];
@@ -7974,13 +8135,14 @@ Fragment* Fragment::createSubFragment(vector<int> list, bool complement)
   int nsize = list.size();
   int i;
   int acnt = 0;
+  map<const TAtm*, int> copied;
   if (nsize > 0) {
     if (!complement) {
       for (i=0; i<nsize; i++) {
         if (list[i] >= 0 && list[i] <natoms) {
           TAtm* atm = new TAtm(*(*atoms)[list[i]]);
           ret->addAtom(atm);
-          acnt++;
+          copied[(*atoms)[list[i]]] = acnt++;
         }
       }
     } else {
@@ -7993,7 +8155,7 @@ Fragment* Fragment::createSubFragment(vector<int> list, bool complement)
         if (index.find(i) == index.end()) {
           TAtm* atm = new TAtm(*(*atoms)[i]);
           ret->addAtom(atm);
-          acnt++;
+          copied[(*atoms)[i]] = acnt++;
         }
       }
     }
@@ -8001,9 +8163,20 @@ Fragment* Fragment::createSubFragment(vector<int> list, bool complement)
     delete ret;
     ret = (Fragment*)0;
   }
+  // A distance does not give the bonds of beads, so they are copied.
+  for (const TAtm* atom : p_atoms) {
+    const auto from = copied.find(atom);
+    if (!atom->isBead() || from == copied.end()) continue;
+    for (const TBond* b : atom->bondList()) {
+      const auto to = copied.find(b->atom2());
+      if (b->atom1() == atom && to != copied.end())
+        ret->addBond(from->second, to->second, b->order());
+    }
+  }
   if (atoms) {
     delete atoms;
   }
+  ret->lengthUnit(lengthUnit());
   if (acnt > 0) {
     ret->addCovalentBonds();
   }
@@ -8024,6 +8197,7 @@ Fragment* Fragment::clipFragment(vector<int> atoms)
 
 
   Fragment *ret = new Fragment;
+  ret->lengthUnit(lengthUnit());
   if (numCopyAtoms > 0) {
     int idx;
 
@@ -8122,6 +8296,8 @@ Fragment* Fragment::clipFragment(vector<int> atoms)
         ret->addBond(ibat1,ibat2,bond->order());
         TBond* bufbond = ret->bond(ibat1,ibat2);
         bufbond->displayStyle(bond->displayStyle());
+      } else if (atom1->isBead() || atom2->isBead()) {
+        // A bead has no open sites: a chain simply ends where it is cut.
       } else if (fragtobuf.count(iat1) ==1 && fragtobuf.count(iat2) == 0) {
         // Create nub for atom 1
         TAtm* nub = new TAtm("Nub",atom2->coordinates());

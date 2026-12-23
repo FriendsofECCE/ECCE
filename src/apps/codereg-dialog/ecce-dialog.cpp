@@ -88,17 +88,16 @@ private:
       fprintf(stderr, "ecce-dialog: %s\n", err.c_str());
       exit(2);
     }
-    wxFrame *f = new wxFrame(0, wxID_ANY, "", wxDefaultPosition, wxDefaultSize,
-        wxDEFAULT_FRAME_STYLE & ~(wxRESIZE_BORDER | wxMAXIMIZE_BOX));
-    f->SetFont(themeFont());
+    wxFrame *f = DetailsPanel::newFrame();
     DetailsPanel *p = new DetailsPanel(f, *model_);
     model_->attach(udp_, p);
     f->Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent&) { model_->close(); });
     model_->initialize();
     if (par_.restoreFlag == "NO_GUIValues") return;   // closed already
-    f->Fit();
+    p->fitFrame();
     placeOverEditor(f);
     f->Show(true);
+    p->SetFocus();   // as the Python dialogs do: typing goes to the first field
   }
 
   static void placeOverEditor(wxFrame *f)

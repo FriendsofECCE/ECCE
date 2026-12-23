@@ -32,6 +32,10 @@ class SymmetryOps
       static void addGhosts(Fragment& frag);
       static void removeGhosts(Fragment& frag);
 
+      // Command of a symmetry helper: the C++ port or the Fortran program, as
+      // ECCE_CXX_SYMMETRY says and else cppByDefault (#1458).
+      static string helperCommand(const string& name, bool cppByDefault);
+
    protected:
 
       static SFile dumpCoordinates(const Fragment& frag, int nGhosts, 

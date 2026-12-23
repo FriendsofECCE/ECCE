@@ -22,18 +22,60 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 using std::string;
 using std::vector;
+
+namespace {
+
+// The properties a final energy is made of, read only where they can exist.
+// Every folder row asks for them, and a missing one costs a failed read and,
+// for a path's energies, a copy of the whole results.h5 (#1299).
+class EnergyReader
+{
+  public:
+    explicit EnergyReader(PropertyTask *task)
+      : p_task(task), p_stored(task->storedPropertyNames())
+    {
+      // No listing, or the one "scalars" document of an old calculation.
+      p_askAll = p_stored.empty() || p_stored.count("scalars");
+      // results.h5 alone holds a scan or IRC only where the traces were
+      // taken out of the store, and never for a single-structure run type.
+      static const std::set<string> noPath = {"Energy", "Gradient",
+          "Vibration", "Polarizability", "Magnetic", "Property", "ESP"};
+      const string type = task->getProp(VDoc::getEcceNamespace() + ":runtype");
+      p_pathInFile = type == "IRC" ||
+          (!noPath.count(type) && !p_stored.count("GEOMTRACE") &&
+           !p_stored.count("TEVEC"));
+    }
+    TProperty *value(const char *key) const
+    {
+      return p_askAll || p_stored.count(key) ? p_task->getProperty(key) : 0;
+    }
+    PropVector *path(const char *key) const
+    {
+      return dynamic_cast<PropVector*>(
+          p_pathInFile ? p_task->getProperty(key) : value(key));
+    }
+
+  private:
+    PropertyTask *p_task;
+    std::set<string> p_stored;
+    bool p_askAll, p_pathInFile;
+};
+
+}
 
 FinalEnergy finalEnergyOf(PropertyTask *task)
 {
   FinalEnergy r;
   if (!task) return r;
+  const EnergyReader read(task);
   // An IRC's result is its TS: the energy at reaction coordinate 0 (the
   // last SCF is an arbitrary end of the path, and G16 prints no TE).
-  PropVector *ircE = dynamic_cast<PropVector*>(task->getProperty("IRCENERGY"));
-  PropVector *ircC = dynamic_cast<PropVector*>(task->getProperty("IRCCOORD"));
+  PropVector *ircE = read.path("IRCENERGY");
+  PropVector *ircC = read.path("IRCCOORD");
   if (ircE && ircC && !ircE->values().empty() &&
       ircE->values().size() == ircC->values().size()) {
     size_t at = 0;
@@ -46,11 +88,11 @@ FinalEnergy finalEnergyOf(PropertyTask *task)
     return r;
   }
   // MOPAC's TE is its heat of formation, so it is named as such.
-  TProperty *hof = task->getProperty("HFENERGY");
-  TProperty *te = hof ? 0 : task->getProperty("TE");
+  TProperty *hof = read.value("HFENERGY");
+  TProperty *te = hof ? 0 : read.value("TE");
   // In a relaxed scan TE is whichever SCF the code printed last; the
   // result is the last point's optimised energy.
-  PropVector *scan = dynamic_cast<PropVector*>(task->getProperty("SCANENERGY"));
+  PropVector *scan = read.path("SCANENERGY");
   const bool scanned = scan && !scan->values().empty();
   TProperty *e = hof ? hof : te;
   if (!e && !scanned) return r;

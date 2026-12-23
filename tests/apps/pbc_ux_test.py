@@ -46,13 +46,13 @@ def readState(path):
     for line in open(path):
         m = re.match(r'tool "([^"]+)" (\d) shown (\d) floating (\d) close (\d) '
                      r'child (\d) ticked (\d) rect (-?\d+) (-?\d+) (\d+) (\d+) '
-                     r'need (\d+) have (\d+)', line)
+                     r'need (\d+) have (\d+)(?: pin \d folded (\d))?', line)
         if m:
-            g = [int(v) for v in m.groups()[1:]]
+            g = [int(v or 0) for v in m.groups()[1:]]
             out["tools"][m.group(1)] = dict(
                 exists=g[0], shown=g[1], floating=g[2], close=g[3], child=g[4],
                 ticked=g[5], x=g[6], y=g[7], w=g[8], h=g[9], need=g[10],
-                have=g[11])
+                have=g[11], folded=g[12])
         elif line.startswith("shown "):
             out["shown"].append(line.split('"')[1]); out.setdefault("raw", []).append(line.strip())
         elif line.startswith("client "):

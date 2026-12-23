@@ -1,0 +1,47 @@
+# expt-eccepw-si-bands
+# ECCE-PW.expt ../../pw/ecce_golden/si-bands.epwout
+# Golden record of what the importer DOES, not of what it
+# should do -- see expt_cases.NOTES before changing one.
+
+=== .frag
+title:	si-bands
+type:	molecule
+charge:	0
+lattice_vectors:
+  0.000000   2.733000   2.733000
+  2.733000   0.000000   2.733000
+  2.733000   2.733000   0.000000
+num_atoms:	2
+atom_info:	symbol cart
+atom_list:
+ Si 0.00000000 0.00000000 0.00000000
+ Si 1.36650000 1.36650000 1.36650000
+
+=== .param
+title:	si-bands
+version:	9.7.0
+Category:	PW
+Theory:	PW
+RunType:	Energy
+Charge:	0
+ES.ChemSys.Multiplicity:	1
+EditorFields:	ES.Theory.ECCEPW.Functional=menu ES.Theory.ECCEPW.CutoffLevel=menu ES.Theory.PW.EcutWfc=float ES.Theory.PW.KPointScheme=menu ES.Theory.PW.KPointsNk1=integer ES.Theory.PW.KPointsSk1=integer ES.Theory.PW.KPointsNk2=integer ES.Theory.PW.KPointsSk2=integer ES.Theory.PW.KPointsNk3=integer ES.Theory.PW.KPointsSk3=integer ES.Runtype.PW.PrintForces=toggle ES.Runtype.PW.PrintStress=toggle ES.Runtype.ECCEPW.Bands=toggle ES.Runtype.ECCEPW.BandPath=text ES.Runtype.ECCEPW.BandSteps=integer ES.Runtype.ECCEPW.Dos=toggle
+ES.Theory.ECCEPW.Functional:	PBE
+ES.Theory.ECCEPW.CutoffLevel:	Own value
+ES.Theory.PW.EcutWfc:	36
+ES.Theory.PW.KPointScheme:	Monkhorst-Pack grid
+ES.Theory.PW.KPointsNk1:	4
+ES.Theory.PW.KPointsSk1:	0
+ES.Theory.PW.KPointsNk2:	4
+ES.Theory.PW.KPointsSk2:	0
+ES.Theory.PW.KPointsNk3:	4
+ES.Theory.PW.KPointsSk3:	0
+ES.Runtype.PW.PrintForces:	1
+ES.Runtype.PW.PrintStress:	0
+ES.Runtype.ECCEPW.Bands:	1
+ES.Runtype.ECCEPW.BandPath:	L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5; W 0.5 0.25 0.75; K 0.375 0.375 0.75; G 0 0 0
+ES.Runtype.ECCEPW.BandSteps:	10
+ES.Runtype.ECCEPW.Dos:	0
+
+=== .gbs
+(not produced)

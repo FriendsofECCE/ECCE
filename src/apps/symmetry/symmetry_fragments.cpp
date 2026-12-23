@@ -1,10 +1,7 @@
 #include "symmetry_cpp.h"
 
-#include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <limits>
-#include <map>
 
 namespace ecce_symmetry {
 namespace {
@@ -57,40 +54,6 @@ bool samePeriodic(const Point& a, const Point& b, double tolerance,
   return true;
 }
 } // namespace
-
-bool molecularGroupOperations(const std::string& requested,
-                             std::vector<Matrix>& operations) {
-  std::string group = requested;
-  std::transform(group.begin(), group.end(), group.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-  std::vector<Matrix> generators;
-  if (!generatorSetFor(group, generators)) return false;
-  operations = generateOperations(generators);
-  // gensym emits an established order that is different from a generic
-  // breadth-first closure for several non-cyclic groups. Keep that order for
-  // the migrated atom generators, whose serialized atom order is observable.
-  static const std::map<std::string, std::vector<int>> legacyOrder = {
-    {"C4V", {2,0,5,1,6,3,4}},
-    {"C5H", {5,1,7,3,4,0,6,2,8}},
-    {"D2D", {2,0,5,1,6,3,4}},
-    {"D3D", {9,4,0,6,7,8,1,5,10,3,2}},
-    {"D4H", {3,0,8,1,9,4,6,2,10,5,13,7,14,11,12}},
-    {"D5H", {17,2,12,9,13,0,16,5,8,1,15,6,7,14,18,3,11,10,4}},
-    {"D6H", {19,7,0,21,10,1,12,13,3,16,17,14,2,11,18,4,15,20,6,5,22,9,8}},
-    {"OH", {32,10,13,16,43,45,11,4,34,28,31,0,36,17,7,23,35,38,6,8,41,20,39,9,42,37,40,1,24,18,21,25,22,5,19,12,46,44,33,3,15,27,30,26,14,2,29}},
-    {"S4", {1,0,2}},
-    {"TD", {19,13,11,0,15,18,12,2,16,8,17,22,1,6,14,21,7,3,9,20,4,10,5}},
-    {"TH", {0,21,22,13,14,15,16,4,6,7,8,9,10,11,12,1,2,3,5,17,18,19,20}}
-  };
-  const auto ordering = legacyOrder.find(group);
-  if (ordering != legacyOrder.end() && ordering->second.size() == operations.size()) {
-    std::vector<Matrix> compatible;
-    compatible.reserve(operations.size());
-    for (int index : ordering->second) compatible.push_back(operations.at(index));
-    operations.swap(compatible);
-  }
-  return !operations.empty() || group == "C1";
-}
 
 // Greedily select the atom nearest the origin, then repeatedly choose the
 // unaccounted atom nearest the current fragment. Each selected atom's orbit
@@ -150,7 +113,8 @@ std::vector<Atom> findIrreducible(const std::vector<Atom>& atoms,
 
 // Apply each non-identity operation to each input atom. The identity image is
 // retained first; later images are filtered against earlier coordinates. For
-// molecular inputs, already-present atoms are kept in their supplied order.
+// molecules, input atoms that are images of earlier ones are skipped, and
+// originalOrder gets the 1-based places of the others (dosymops iasym_order).
 std::vector<Atom> applyOperations(const std::vector<Atom>& input,
                                   const std::vector<Matrix>& operations,
                                   int systemType, double tolerance,
@@ -164,7 +128,9 @@ std::vector<Atom> applyOperations(const std::vector<Atom>& input,
     if (systemType == 0) {
       bool duplicate = false;
       for (const Atom& old : result)
-        if (closeCoordinate(atoms[i].xyz, old.xyz, tolerance)) { duplicate = true; break; }
+        // The sum, as dosymops.f; the images below are compared per axis.
+        if (std::abs(atoms[i].xyz[0] - old.xyz[0]) + std::abs(atoms[i].xyz[1] - old.xyz[1]) +
+            std::abs(atoms[i].xyz[2] - old.xyz[2]) <= 3 * tolerance) { duplicate = true; break; }
       if (duplicate) continue;
     }
     order.push_back(static_cast<int>(result.size() + 1));
@@ -186,19 +152,7 @@ std::vector<Atom> applyOperations(const std::vector<Atom>& input,
       result.push_back(generated);
     }
   }
-  // Map the asymmetric input atoms back to the output positions. This is used
-  // by the builder to retain the original fragment selection.
-  if (originalOrder) {
-    originalOrder->clear();
-    for (const Atom& atom : input) {
-      int found = 0;
-      for (std::size_t i = 0; i < result.size(); ++i)
-        if (closeCoordinate(atom.xyz, result[i].xyz, tolerance)) {
-          found = static_cast<int>(i + 1); break;
-        }
-      originalOrder->push_back(found);
-    }
-  }
+  if (originalOrder) *originalOrder = order;
   return result;
 }
 

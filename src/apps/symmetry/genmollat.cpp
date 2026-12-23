@@ -46,8 +46,9 @@ int main() {
   int systemType = -1;
   int groupIndex = -1;
   if (!ecce_symmetry::groupIndicesFor(group, systemType, groupIndex)) {
-    std::cerr << "genmollat_cpp: unsupported group name: " << group << '\n';
-    return 3;
+    // As genmollat.f: status 3 would be reported as an unsupported POINT group.
+    std::cout << " Could not match group name: " << group << '\n';
+    return 255;
   }
   std::vector<ecce_symmetry::SeitzOperation> generators;
   std::vector<ecce_symmetry::Point> centering, originOffsets;

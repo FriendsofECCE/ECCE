@@ -6,6 +6,9 @@ section: "New-code checklist (gotchas found integrating ORCA, issue #38)"
 paths: ["data/client/config/ResourceDescriptor.xml", "data/client/config/ResourceDescriptorRxn.xml", "src/dsm/xml/ResourceDescriptor.C", "src/dsm/xml/CodeFactory.C", "src/apps/organizer/SessionContextPanel.C", "src/apps/organizer/CalcMgr.C"]
 issues: [38]
 ---
+Only for types still in these two files. A new code is in neither: its block is
+`resource.xml` in its pack (`docs/adding-a-code.md`).
+
 **Keep `ResourceDescriptor.xml` and `ResourceDescriptorRxn.xml` in
 step.** Each needs the new code's full `<ResourceType>` block *and* a
 `<ContainsResource name="..._es"/>` entry on `project`; missing either

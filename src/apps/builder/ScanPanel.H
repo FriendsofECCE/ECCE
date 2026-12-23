@@ -19,6 +19,7 @@ class wxStaticText;
 class PlaybackControl;
 class PlaybackExtras;
 class XYPlotCanvas;
+class OptionsFold;
 
 /**
  * Relaxed scan (#393): energy of each optimised scan point, relative to the
@@ -74,6 +75,8 @@ class ScanPanel : public VizPropertyPanel
 
       /** The points shown by <ticks> playback ticks from the first, without timers. */
       std::vector<int> playOrder(int ticks);
+      /** Play or Stop, as clicked (for tests). */
+      void pressPlay(bool on);
 
       /** The selected point (plot marker, table row, playback), -1 if none. */
       int selectedPoint() const { return p_selected; }
@@ -83,6 +86,8 @@ class ScanPanel : public VizPropertyPanel
 
       /** The plot marker's point, -1 if none. */
       int markerPoint() const;
+      /** The row marked as the one the one-point results are of, -1 if none. */
+      int propertiesMark() const;
 
       /** The row selected in the table, -1 if none. */
       int selectedRow() const;
@@ -142,6 +147,7 @@ class ScanPanel : public VizPropertyPanel
       void markPoint(int index);
       virtual void receiveFocus();
       virtual void loseFocus();
+      virtual bool isPlaying() const override;
       int showPoint(int index);
       /** Show point <index> and move the plot marker, table row and playback to it. */
       int selectPoint(int index);
@@ -165,6 +171,7 @@ class ScanPanel : public VizPropertyPanel
       std::string p_coordUnit;
       std::vector<int> p_frame; // plot point -> SCANGEOM frame, -1 if none
       int p_selected;           // last clicked point, -1 if none
+      OptionsFold *p_options = nullptr;   // parent of the less-used controls
       wxChoice *p_unit;
       XYPlotCanvas *p_plot;
       wxGrid *p_grid;

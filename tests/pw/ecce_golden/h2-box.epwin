@@ -1,0 +1,17 @@
+title test
+functional pbe
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo H H.upf
+cutoff 64 ry
+kpoints 1 1 1
+forces yes
+stress no
+lattice angstrom
+  6.00000000 0.00000000 0.00000000
+  0.00000000 6.00000000 0.00000000
+  0.00000000 0.00000000 6.00000000
+end
+atoms angstrom
+  H 0.00000000 0.00000000 0.00000000
+  H 0.00000000 0.00000000 0.75000000
+end

@@ -77,6 +77,7 @@ class NModePanel : public NModesGUI,
       bool togglePause();
       bool isAnimating() const { return p_animating; }
       bool isPaused() const { return p_paused; }
+      virtual bool isPlaying() const override { return p_animating || p_paused; }
       int animationDelay();
       bool isGraphShown();
 

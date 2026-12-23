@@ -78,7 +78,10 @@ def switchedOff(value):
 
 
 # Deck keywords the output does not echo -> editor setting.
-DECK = {b'irc_max_points': (b'ES.Runtype.IRC.MaximumStepsValue', count),
+DECK = {b'maxiter': (b'ES.Theory.ECCEQM.MaxIterations', count),
+        b'maxsteps': (b'ES.Runtype.ECCEQM.MaxSteps', count),
+        b'irc_max_points': (b'ES.Runtype.IRC.MaximumStepsValue', count),
+        b'ts_images': (b'ES.Runtype.TS.Images', count),
         b'irc_step': (b'ES.Runtype.IRC.StepSize', number),
         b'irc_direction': (b'ES.Runtype.IRC.Direction', direction),
         b'irc_hessian_every': (b'ES.Runtype.IRC.HessianEvery', count),
@@ -139,6 +142,9 @@ title = os.fsencode(root)
 charge = kv.get(b'charge', b'0')
 runtype = {b'gradient': b'Gradient', b'optimize': b'Geometry', b'frequency': b'Vibration', b'optfreq': b'GeoVib',
            b'ts': b'Transition State (Opt-TS)', b'irc': b'IRC'}
+# Only a search from a reactant and a product says how it started.
+if b'ts_start' in kv or b'ts_no_barrier' in kv:
+    runtype[b'ts'] = b'Transition State (Two Ends)'
 deck, shells = readDeck(root + '.qmin') if os.path.isfile(root + '.qmin') else ({}, [])
 # A deck of another run that happens to share the name says nothing about this one.
 ran = deck.get(b'runtype', b'energy').lower()

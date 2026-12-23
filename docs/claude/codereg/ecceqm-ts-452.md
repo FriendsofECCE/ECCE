@@ -2,8 +2,8 @@
 type: map
 title: "ECCE-QM transition-state search (#452): runtype ts, P-RFO with mode following, run type name"
 area: codereg
-paths: ["src/qm/optimizer.cpp", "src/qm/main.cpp", "src/qm/input.cpp", "scripts/parsers/ai.ecceqm", "scripts/parsers/verifyinput", "data/client/cap/ECCE-QM.edml", "tests/qm/ts_test.py"]
-issues: [452, 419, 509, 1474]
+paths: ["src/qm/optimizer.cpp", "src/qm/tspath.cpp", "src/qm/main.cpp", "src/qm/input.cpp", "scripts/parsers/ai.ecceqm", "scripts/parsers/verifyinput", "data/client/cap/ECCE-QM.edml", "tests/qm/ts_test.py", "tests/qm/ts_two_ends_test.py"]
+issues: [452, 419, 509, 1474, 1480]
 ---
 `runtype ts` in the engine input is `optimize_ts` (partitioned RFO from a
 computed Hessian, Bofill updates, `ts_hessian_every n` to recompute) followed
@@ -18,11 +18,12 @@ finite differences otherwise), now behind the `derivatives` lambda in
   imaginary mode.
 * The run type in the Calculation Editor is `Transition State (Opt-TS)`
   (`ECCE-QM.edml`, `RunType()` in `ai.ecceqm`). The existing "Transition
-  State (QST)" and "(NEB-TS)" names are not reused: they are the experimental
-  #419 flow (`ECCE_EXPERIMENTAL_TS`, reactant and product structures picked
+  State (QST)" and "(NEB-TS)" names are not reused for it: they belong to
+  the #419 flow (reactant and product structures picked
   from other calculations, `CalcEd::tsRuntypeSelected`), which ORCA and
   Gaussian use to build their own guess; a search from the editor's own
-  structure needs none of it. A single atom is not offered the run type
+  structure needs none of it. ECCE-QM's search from two ends does use that
+  flow, as `Transition State (Two Ends)` (#1480). A single atom is not offered the run type
   (the exclusion list in `CalcEd.C`).
 * No constraints and no dummy atoms (input error; `ai.ecceqm` and
   `verifyinput` say so too).
@@ -53,3 +54,10 @@ finite differences otherwise), now behind the `derivatives` lambda in
   the bend is rounding noise, so runs differ in when and which way they leave
   the axis. Judge any change to the search on many starts moved by 1e-7
   angstrom, not on one; one run passes or fails by luck.
+* Search from two ends (#1480, `tspath.cpp`): the pair potential of the path is
+  blind to rotation and to handedness. For an inversion the two ends have the
+  same distances, and without `remove_turns` the images fall onto the ends and
+  the path becomes a rotation that the last superposition removes: no barrier,
+  for some orientations only. Test with randomly turned ends.
+* An end that is no minimum at the level of the run optimises to the other one
+  (F- + CH3Cl in HF/3-21G gives CH3F + Cl-); "the same structure" is then right.

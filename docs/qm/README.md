@@ -88,6 +88,41 @@ restricted-open otherwise.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 
+### Free atoms (#797)
+
+* The energy of an atom with an open p or d shell hardly changes when the shell
+  is turned (only through the grid), so an ordinary SCF drifts at a gradient of
+  1e-6, and rounding decides which members of the shell are filled.
+  `solve_atom` (`scf.cpp`, `atom.cpp`) removes both: every orbital is kept even
+  or odd in x, y and z, which no rotation does. For p^n, and mostly for
+  d^n, the lowest high-spin determinants can be written that way.
+* It starts every distinct occupation of the valence shell (4s and 3d together:
+  66 for triplet Ti) from the orbitals of the spherically averaged atom and
+  keeps the occupied orbitals by overlap. A 60 x 194 grid sorts them, and the
+  best (up to four) are converged on the full grid.
+* 4s and 3d orbitals of one symmetry can mix, which none of these starts holds.
+  For 10 to 14 electrons of one spin, two more sets of starts therefore go
+  downhill in energy (`descend`, L-BFGS on orbital rotations) on the small grid:
+  the solutions above with an even orbital turned by 45 degrees into an empty
+  one, and determinants with a threefold axis (D3d, `trigonal_frame`: a1
+  orbitals and whole e pairs), in which PBE puts Co 4 mEh, Fe (ROKS) 3 mEh and
+  Ti 0.3 mEh lower than with fixed parity (def2-SVP).
+* An atom uses the grid without pruning: a 3d shell has its maximum where the
+  pruned grid has 50 points, and its energy then depends on its direction by
+  1e-4 Eh.
+* Output: `atom_configuration 1s2 ... 3d2 4s2` (from the overlap with the averaged
+  shells) and `atom_configurations_compared N` (occupations; the 4s-3d mixtures are not
+  counted). No second start follows.
+* Not for ghosts, a field, `guess_mix`, more than 18 electrons of one spin (Kr)
+  or given orbitals without this symmetry: those take the ordinary SCF.
+* Check of the result: 60 random 4s-3d determinants per case, taken downhill
+  without any symmetry, found nothing lower by more than 0.014 mEh, the noise of
+  the small grid (Sc, Ti, V, Mn to Cu; HF, B3LYP, PBE; restricted and unrestricted;
+  def2-SVP, ground-state multiplicity). Other basis sets, ions and spin states
+  were not searched this way.
+* `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, `=all` converges every start
+  on the full grid (`-v` prints each energy).
+
 ### Second start at a small gap (#1476)
 
 * `run_scf`, started from the atomic densities, starts again from the converged
@@ -303,10 +338,46 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   message on stderr) when the final frequencies do not show exactly one
   imaginary mode.
 * The Calculation Editor offers it as the run type `Transition State
-  (Opt-TS)`; the structure in the editor is the guess. The QST and NEB-TS run
-  types (reactant/product structures, #419) are not offered for ECCE-QM.
+  (Opt-TS)`; the structure in the editor is the guess. For a
+  search from reactant and product see the next section.
 * Tests: `tests/qm/ts_test.py` (HCN to HNC against ORCA 6.1.1 `OptTS`,
   `ts_oracle.json` from `gen_ts_oracle.py`).
+
+### Transition state from reactant and product (#1480)
+
+* `runtype ts` with a `reactant ... end` and a `product ... end` block, lines
+  and units as in `geometry`, the same atoms in the same order (else exit 2
+  with the first atom that differs). `geometry` is then the optional guess.
+* The product is laid on the reactant by a mass-weighted rotation, never a
+  reflection. `ts_warning` names two like atoms whose exchange would shorten
+  the way much, unless the exchange gives back the reactant itself (an
+  inversion, Cl- + CH3Cl); nothing is renumbered. Only single pairs are tried, so a
+  cyclic exchange of three hydrogens is not noticed.
+* Without a guess: `ts_images` points (default 9, both ends included) from an
+  image dependent pair potential (`tspath.cpp`), the energy of each at the
+  level of the run from its own starting orbitals; the start is the top of the
+  parabola through the highest point and its neighbours. Output: `progress
+  path point=k/n`, the blocks `ts_path` and `ts_path_geometry`, `ts_start`.
+* The images are laid on each other in every cycle of the relaxation: pair
+  distances leave their orientation free, and an image that turns would
+  otherwise count as progress along the path.
+* Ends that are far apart (a complex 6 angstrom from closing) give a high top
+  of the path, 138 kcal/mol for the Diels-Alder reaction whose barrier is 34;
+  the search then walks down first. Ends closer to the reaction save steps.
+* If the highest point is an end, or nothing rises above both ends, the run
+  writes `ts_no_barrier`, says so on stderr and stops with exit 1.
+* The first mode followed is the one along the path (`ts_mode` and `ts_follow`
+  still go first); the rest is the search above. If it ends on a point with
+  several imaginary modes, it steps off along those that are not the reaction
+  and searches again, at most twice (`ts_restart`).
+* At the end `ts_direction_overlap x` and either `ts_note the imaginary mode
+  leads from reactant to product` (x at least 0.3) or a `ts_warning`. No IRC
+  is run; the overlap is an indication, an IRC the proof.
+* The Calculation Editor offers it as `Transition State (Two Ends)`: `ai.ecceqm`
+  writes the calculation's structure as `reactant` and the staged
+  `neb_product.xyz` and `neb_guess.xyz` as `product` and `geometry`.
+* Tests: `qm_ts_path` (geometry only), `qm_ts_two_ends`; ten starts and the
+  Diels-Alder reaction with `tests/qm/ts_two_ends_test.py ecce-qm --full`.
 
 ## Frequencies, IR intensities, thermochemistry (stage 3)
 
@@ -458,6 +529,7 @@ Progress box, #284), written and flushed as the run goes:
 `progress scf cycle=N energy=E dE=x/target grad=g/target [converged=yes|no]`,
 `progress opt step=N energy=E maxgrad=a/t rmsgrad=a/t maxstep=a/t
 rmsstep=a/t [dE=a/t]` and `progress opt step=N converged=yes|no` at the end,
+`progress path point=k/n` for the path of a two-ended TS search,
 `progress freq point=k/n` and finally `progress freq point=n/n done=yes
 real=R imaginary=I zpe=Z`. ECCE reads MO coefficients from a code's
 output text (`scripts/parsers/orca.mo` for ORCA); stage 4 adds a parser for this

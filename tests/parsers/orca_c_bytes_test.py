@@ -18,7 +18,7 @@ from eccejobmonitor_sim import read_desc, replay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-PARSERS = REPO / 'scripts/parsers'
+PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 SCRIPTS = {'orca.' + n for n in 'mo ptmo scanmos vibfreq vibir vibram vib orbsym'.split()}
 ARGS = ['.', 'GeoVib', 'Hartree Fock', 'RHF', '0']
 DECOYS = [('nbsp', b'\xc2\xa0'), ('digit', b'\xd9\xa3'), ('word', b'\xc3\x85'),

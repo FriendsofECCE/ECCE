@@ -86,6 +86,14 @@ class TAtm
       char*         cAtomType(void) const;     // return atom type with no blanks
       string        atomicSymbol(void) const;
       bool          isNub(void) const;
+      // A bead of a coarse-grained structure (BeadTypes.H): the number of its
+      // type, 0 for an atom.  A bead's symbol is X, as a dummy atom's.
+      int           bead(void) const { return p_bead; }
+      bool          isBead(void) const { return p_bead != 0; }
+      // The X a user places in a molecule; not a bead.
+      bool          isDummy(void) const;
+      // The element symbol, or the name of the bead type: for display only.
+      string        shownName(void) const;
       int              atomicNumber(void) const;
       double           partialCharge(void) const;
       short            assembly(void) const;
@@ -125,6 +133,9 @@ class TAtm
       void index(const int& value);
       void atomicSymbol(const string& symbol);
       void atomicNumber(short atomicNumber);
+      // Makes this a bead of that type.  Setting a symbol or an atomic number
+      // afterwards makes it an atom again.
+      void bead(int type);
       void atomName(const char *name);
       void atomType(const char *name);
       void assembly(short value);
@@ -224,6 +235,7 @@ class TAtm
       /** See BehaviorType description. */
       BehaviorType p_behavior;
       int p_fragmentId = 0;
+      int p_bead = 0;
 
       /** The bonds for this atom. */
       vector<TBond*> p_bonds;

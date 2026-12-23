@@ -27,6 +27,7 @@
 #include <wx/menu.h>
 
 #include "KeyValuePropertyPanel.H"
+#include "MdAverage.H"
 
 #include "wx/dcclient.h"
 
@@ -108,13 +109,13 @@ bool KeyValuePropertyPanel::Create(IPropCalculation *calculation,
     return false;
   }
 
-  if (!GetSizer()) {
-    SetSizer(new wxFlexGridSizer(3, 0, 5)); // three columns
-  }
+  // The rows sit in a grid of their own so that a note can stand above them.
+  SetSizer(new wxBoxSizer(wxVERTICAL));
+  p_grid = new wxFlexGridSizer(3, 0, 5); // three columns
+  GetSizer()->Add(p_grid, 1, wxEXPAND);
   //  The label column takes the slack and gives way first (ellipsis), so
   //  the value and its unit are never what a narrow pane cuts off.
-  if (wxFlexGridSizer *grid = dynamic_cast<wxFlexGridSizer*>(GetSizer()))
-    if (!grid->IsColGrowable(0)) grid->AddGrowableCol(0, 1);
+  p_grid->AddGrowableCol(0, 1);
 
   return true;
 }
@@ -180,8 +181,9 @@ const PropVector *vectorOf(IPropCalculation *calc, const string& key)
 }
 
 //  The MD Summary rows (#334): a minimisation has only its end state; a
-//  dynamics run adds the run average and s.d. of each quantity.
-void mdSummaryRows(IPropCalculation *calc, vector<Row>& rows)
+//  dynamics run adds the average and s.d. of each quantity, over production
+//  only if the run has stages (#1483).  AVERAGED names those steps.
+void mdSummaryRows(IPropCalculation *calc, vector<Row>& rows, string& averaged)
 {
   struct Q { const char *label, *vec, *avg; };
   static const Q QS[] = {
@@ -193,6 +195,14 @@ void mdSummaryRows(IPropCalculation *calc, vector<Row>& rows)
     {"Volume", "MDVOLVEC", "MDVOLAVG"},
     {"Density", "MDDENSVEC", "MDDENSAVG"}};
   const bool dynamics = vectorOf(calc, "MDKEVEC") != 0;
+  double start = 0;
+  const double *production = 0;
+  if (TProperty *p = calc->getProperty("MDPRODSTART")) {
+    start = p->scalarize();
+    production = &start;
+  }
+  const PropVector *timeVec = vectorOf(calc, "TIMEVEC");
+  const vector<double> times = timeVec ? timeVec->values() : vector<double>();
   size_t order = 0;
   for (int pass = 0; pass < 2; pass++) {
     if (pass == 1 && !dynamics) break;
@@ -214,17 +224,33 @@ void mdSummaryRows(IPropCalculation *calc, vector<Row>& rows)
       } else {
         row.group = GROUPS[1];
         double mean = 0, sd = 0;
-        const size_t n = vals.size();
-        for (double x : vals) mean += x;
-        mean /= n;
-        if (n > 1) {
-          for (double x : vals) sd += (x - mean) * (x - mean);
-          sd = std::sqrt(sd / (n - 1));
-        }
-        if (TProperty *avg = calc->getProperty(q.avg)) mean = avg->scalarize();
-        row.value = meanSd(mean, sd);
+        const mdaverage::Range range = mdaverage::over(times, vals.size(), production);
+        if (averaged.empty()) averaged = range.title;
+        mdaverage::meanSd(vals, range.first, mean, sd);
+        //  The code's own average is over the whole run.
+        TProperty *avg = range.stages ? 0 : calc->getProperty(q.avg);
+        if (avg) mean = avg->scalarize();
+        row.value = range.first < vals.size() ? meanSd(mean, sd) : "-";
       }
       rows.push_back(row);
+    }
+    //  The slope of the stress-strain curve (#1483); its range is that of the
+    //  parsers' md_stretch.py.
+    if (pass == 0 && dynamics) {
+      static const struct { const char *key, *label; } SLOPES[] = {
+        {"MDYOUNG", "Young's Modulus (to 1 % strain)"},
+        {"MDSTIFF", "Stiffness, Sides Fixed (to 1 % strain)"}};
+      for (const auto& s : SLOPES) {
+        TProperty *slope = calc->getProperty(s.key);
+        if (!slope) continue;
+        Row row;
+        row.key = s.label;
+        row.value = sigFigs(slope->scalarize(), 3);
+        row.units = "GPa";
+        row.group = "Final value";
+        row.order = order++;
+        rows.push_back(row);
+      }
     }
     if (pass == 0 && !dynamics) {
       if (TProperty *f = calc->getProperty("FMAX")) {
@@ -279,12 +305,12 @@ void KeyValuePropertyPanel::refresh()
 {
   //  Clear(true), not DestroyChildren(): the headings' spacers are not
   //  windows, and left in the sizer they shift every later row by a cell.
-  GetSizer()->Clear(true);
+  p_grid->Clear(true);
   p_rows.clear();
   p_rowWindows.clear();
 
   vector<Row> rows;
-  string thermoTemp, thermoPres, solvModel;
+  string thermoTemp, thermoPres, solvModel, averaged;
   bool grouped = false;
   set<string> names = getPropertyNames();
   // MOPAC publishes its heat of formation as TE too; listing that number
@@ -297,7 +323,7 @@ void KeyValuePropertyPanel::refresh()
       names.erase("TE");
   }
   if (getName() == "MD Summary") {
-    mdSummaryRows(getCalculation(), rows);
+    mdSummaryRows(getCalculation(), rows, averaged);
     grouped = true;
     names.clear();
   }
@@ -364,7 +390,7 @@ void KeyValuePropertyPanel::refresh()
     });
   }
 
-  wxSizer *sizer = GetSizer();
+  wxSizer *sizer = p_grid;
   const long left = wxALIGN_LEFT|wxALIGN_CENTER_VERTICAL;
   //  The panel's own sizer has no border, so values touched the edge.
   const int PAD = 8;
@@ -393,6 +419,9 @@ void KeyValuePropertyPanel::refresh()
         if (!thermoPres.empty()) conds += (conds.empty() ? "" : ", ") + thermoPres;
         title += " (" + conds + ")";
       }
+      //  The group's own name stays the key its fold is stored under.
+      if (name == GROUPS[1] && !averaged.empty())
+        title = averaged + " (\xC2\xB1 s.d.)";
       if (name == "Solvation" && !solvModel.empty())
         title += " (" + solvModel + ")";
       string text = (folded ? "\xE2\x96\xB8 " : "\xE2\x96\xBE ") + title;
@@ -446,8 +475,8 @@ void KeyValuePropertyPanel::refresh()
     if (!grouped) break;
   }
 
-  sizer->Fit(this);
-  sizer->SetSizeHints(this);
+  GetSizer()->Fit(this);
+  GetSizer()->SetSizeHints(this);
 }
 
 

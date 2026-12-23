@@ -16,6 +16,8 @@ using namespace xercesc;
 
 #include "dsm/JCode.H"
 #include "dsm/CodeFactory.H"
+#include "dsm/ResourceDescriptor.H"
+#include "dsm/ResourceType.H"
 
 #include <vector>
 
@@ -201,7 +203,10 @@ vector<string> CodeFactory::getMachineCodeNames()
 
 string CodeFactory::displayName(const string& codeName)
 {
-  if (codeName == "MLP") return "MLP (MACE)";
+  for (ResourceType *t :
+       ResourceDescriptor::getResourceDescriptor().getResourceTypes())
+    if (t->getApplicationType() == codeName && t->getCodeEntry().given)
+      return t->getCodeEntry().title;
   return codeName;
 }
 
@@ -223,7 +228,14 @@ bool CodeFactory::isRegistered(const string& codeName)
       text += buf.str();
     }
   }
-  return text.find("applicationType=\"" + codeName + "\"") != string::npos;
+  // A type without a "New ..." entry (a retired code, a missing pack's
+  // stand-in) only opens what exists: not a code to register or offer.
+  const string key = "applicationType=\"" + codeName + "\"";
+  for (size_t at = text.find(key); at != string::npos; at = text.find(key, at + 1)) {
+    const size_t end = text.find("</ResourceType>", at);
+    if (text.find("<MenuItem>New ", at) < end) return true;
+  }
+  return false;
 }
 
 vector<const JCode*> *CodeFactory::getBasisCodes()

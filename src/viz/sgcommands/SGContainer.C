@@ -32,6 +32,7 @@
 #include "util/STLUtil.H"   
 #include "util/CompareOps.H"
 
+#include "tdat/BeadTypes.H"
 #include "tdat/SingleGrid.H"
 #include "tdat/PropGrids.H"
 #include "tdat/PropVecGrid.H"
@@ -213,6 +214,7 @@ void SGContainer::constructor()
    p_cellImages = new SoSeparator;
    p_cellImages->setName("cellimages");
    p_numCellImages = 0;
+   p_frameBox = 0;
    latticeswitch->addChild(p_cellImages);
    p_polyhedra = new CoordPolyhedra;
    latticeswitch->addChild(p_polyhedra->imagesRoot());
@@ -1366,6 +1368,7 @@ SGContainer::~SGContainer()
   if (p_dynamicStyles) p_dynamicStyles->unref();
   if (p_display) p_display->unref();
   delete p_polyhedra;
+  delete p_frameBox;
 }
 
 
@@ -2101,7 +2104,7 @@ void SGContainer::updateCellImages()
    for (int i = 0; i < n; i++) {
       TAtm *atm = frag->atomRef(i);
       double radius = displayedSphereRadius(i);
-      if (radius <= 0.0 || atm->atomicNumber() <= 0) continue;
+      if (radius <= 0.0 || (atm->atomicNumber() <= 0 && !atm->isBead())) continue;
       const double *r = atm->coordinates();
       // On the lower face of an axis the image is one cell up, on the
       // upper face one cell down; atoms outside the cell get none.
@@ -2130,7 +2133,7 @@ void SGContainer::updateCellImages()
             if (!p_displayDescs[d].isSphereRQAutomatic())
                quality = p_displayDescs[d].getSphereRQ() / 100.0f;
          }
-      int z = atm->atomicNumber();
+      int z = frag->getAtomIndex(i);
       const ChemColor *src = p_colors;
       int ci = z;
       if (cc && cc->atomColor.getNum() > 0) {
@@ -2177,6 +2180,24 @@ void SGContainer::updateCellImages()
 }
 
 
+void SGContainer::setFrameBox(const LatticeDef *box)
+{
+   const bool had = p_frameBox != 0;
+   LatticeDef *next = box ? new LatticeDef(*box) : 0;
+   delete p_frameBox;
+   p_frameBox = next;
+   SGFragment *frag = getFragment();
+   SGLattice *sgl = (SGLattice*)findNode("lattice");
+   SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
+   // A structure with a lattice draws that one, by touchLattice().
+   if ((!had && !p_frameBox) || !sgl || !sw || (frag && frag->getLattice()))
+      return;
+   sgl->setLattice(p_frameBox);
+   // Only the first frame turns it on: Show Lattice off stays off.
+   if (had != (p_frameBox != 0))
+      sw->whichChild.setValue(p_frameBox ? SO_SWITCH_ALL : SO_SWITCH_NONE);
+}
+
 /**
  * recomputes the fragment center for use by the lattice and
  * sets the lattice to force a redraw.
@@ -2207,7 +2228,7 @@ void SGContainer::touchLattice()
          TAtm* atom;
          for (int i=0; i<natoms; i++) {
             atom = frag->atomRef(i);
-            if (atom->atomicNumber()>0) {
+            if (atom->atomicNumber()>0 || atom->isBead()) {
                mtot += weight; // all equal weight
                coords = atom->coordinates();
                cmx += weight*coords[0];
@@ -2222,10 +2243,13 @@ void SGContainer::touchLattice()
          }
          lattice->setFragCenter(cmx,cmy,cmz);
       }
+      delete p_frameBox;
+      p_frameBox = 0;
       // Could just do sgl->touch() if we overload to redo setLattice??
       sgl->setLattice(lattice);
       updateCellImages();
    } else {
+      if (p_frameBox && sgl) sgl->setLattice(p_frameBox);
       // The cell was deleted: its images and periodic polyhedra go too.
       updateCellImages();
    }
@@ -2260,7 +2284,7 @@ double SGContainer::displayedSphereRadius(int idx)
          if (s == DisplayStyle::STICK)
             return p_displayParams[k]->bondCylinderRadius.getValue();
          ChemRadii *radii = (s == DisplayStyle::CPK) ? p_CPK_radii : p_radii;
-         int z = atm->atomicNumber();
+         int z = frag->getAtomIndex(idx);
          if (z < 0 || z >= radii->atomRadii.getNum()) return 0.0;
          return radii->atomRadii[z] * p_displayParams[k]->atomRadiiScaleFactor.getValue();
       }
@@ -2373,6 +2397,30 @@ void  SGContainer::touchChemDisplay()
 }
 
 
+void SGContainer::loadBeadRows()
+{
+   // A panel that colours atom by atom has the colour table to itself.
+   const bool byAtom =
+      p_colors->atomColorBinding.getValue() == ChemColor::ATOM_PER_ATOM;
+   for (int type = 1; type <= BeadTypes::count(); type++) {
+      const float radius = (float)BeadTypes::get(type).radius;
+      for (int c = 0; c < SGFragment::BEAD_COLOURS; c++) {
+         const int row = SGFragment::beadRow(type, c);
+         if (row >= p_radii->atomRadii.getNum() || p_radii->atomRadii[row] != radius)
+            p_radii->atomRadii.set1Value(row, radius);
+         if (row >= p_CPK_radii->atomRadii.getNum() ||
+             p_CPK_radii->atomRadii[row] != radius)
+            p_CPK_radii->atomRadii.set1Value(row, radius);
+         if (byAtom) continue;
+         const Color rgb(string(SGFragment::beadColour(type, c)));
+         const SbColor want(rgb.red(), rgb.green(), rgb.blue());
+         if (row >= p_colors->atomColor.getNum() || p_colors->atomColor[row] != want)
+            p_colors->atomColor.set1Value(row, want);
+      }
+   }
+}
+
+
 /**
  * Update mapping of atoms to ChemDisplay nodes.
  * Each atom and bond has a DisplayStyle with a name that should match 
@@ -2380,6 +2428,8 @@ void  SGContainer::touchChemDisplay()
  */
 void  SGContainer::touchChemDisplay(SGFragment* frag)
 {
+   frag->updateBeadColours();
+   if (frag->numBeads() > 0) loadBeadRows();
    updateNMVecStarts();
 #ifdef timertests
   ETimer t,T;

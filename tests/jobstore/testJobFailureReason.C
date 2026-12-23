@@ -156,6 +156,17 @@ int main(int argc, char** argv)
     expectShortSingleLine("N2-1 reason is short", reason);
   }
 
+  // ECCE-QM, no barrier between reactant and product (#1480).
+  {
+    vector<string> files;
+    files.push_back(fx + "/ecceqm-no-barrier/ecceqm.qmout");
+    const string reason = JobFailureReason::extractReason(files);
+    expectContains("ECCE-QM no barrier", reason,
+                   "ECCE-QM: no barrier on the path from reactant to product");
+    expectContains("ECCE-QM no barrier, what to do", reason, "give a TS guess");
+    expectShortSingleLine("ECCE-QM no barrier is short", reason);
+  }
+
   // Synthetic: Slurm time-limit cancellation, read from a stderr file
   // alongside an (absent) primary output.
   {

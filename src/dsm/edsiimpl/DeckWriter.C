@@ -191,12 +191,10 @@ bool writeESP(ICalculation *calc, const string& file, bool& flag)
   return status;
 }
 
-bool writeConstraints(ICalculation *calc, const string& code,
+bool writeConstraints(ICalculation *calc, const JCode *code,
                       const string& file, bool& flag)
 {
-  if (GeomConstraintModel::useBy(code, calc->runtype().name()) ==
-      GeomConstraintModel::IGNORED)
-    return true;
+  if (!code->constraintUse().usedBy(calc->runtype().name())) return true;
   flag = false;
   Fragment *frag = calc->fragment();
   bool status = true;
@@ -429,8 +427,11 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
   // saved (a code with one fixed theory, Vina) stores none.
   if (!theory && !opt.theory.empty())
     theory.reset(new TTheory(opt.category, opt.theory));
+  std::unique_ptr<Fragment> structure(calc->fragment());
   if (codecap == (JCode*)0)
     message = "Input files could not be generated--code does not exist";
+  else if (!refusesBeads(codecap, structure.get()).empty())
+    message = refusesBeads(codecap, structure.get());
   else if (!theory)
     message = "Input files could not be generated--no theory yet";
   else if (!localconn.isOpen())
@@ -465,8 +466,9 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
     {
       GUIValues *g = calc->guiparams();
       const string rt = calc->runtype().name();
-      const bool neb = rt.compare(0, 25, "Transition State (NEB-TS)") == 0;
-      if (g && (neb || rt.compare(0, 22, "Transition State (QST)") == 0)) {
+      const TsEnds ends = tsEndsOf(rt);
+      const bool neb = ends == TS_ENDS_XYZ;
+      if (g && ends != TS_ENDS_NONE) {
         string status, warning;
         qstOk = neb ? nebWriteStructureFiles(calc, status, warning,
                                              &r.qstDetail, &r.qstTable)
@@ -474,7 +476,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                                              &r.qstDetail, &r.qstTable);
         r.qstStatus = status;
         if (!warning.empty())
-          r.warnings.push_back(std::make_pair(string(neb ? "NEB-TS" : "Opt"),
+          r.warnings.push_back(std::make_pair(string(neb ? "TS search" : "Opt"),
                                               warning));
       }
     }
@@ -489,7 +491,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                 "the QST structures";
     else if (!writeESP(calc, espFile, espFlag))
       message = "Input files could not be generated--failed writing ESP file";
-    else if (!writeConstraints(calc, codecap->name(), conFile, conFlag))
+    else if (!writeConstraints(calc, codecap, conFile, conFlag))
       message = "Input files could not be generated--failed writing "
                 "chemical system constraints";
     else if (!writeGbs(calc, theory.get(), basisFile, opt.useExpCoeff, basisFlag, ecp,
@@ -601,7 +603,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                              "copy to DAV failed";
               ifs.close();
 
-              // NEB-TS product / guess: inputs of the calculation.
+              // The product / guess of a two-ended TS search: inputs of the calculation.
               const char *neb[2] = {"neb_product.xyz", "neb_guess.xyz"};
               for (int k = 0; k < 2 && r.ok; k++) {
                 std::ifstream in(neb[k]);
@@ -673,10 +675,20 @@ bool DeckWriter::missingCell(const JCode *code, const Fragment *frag)
 }
 
 
+string DeckWriter::refusesBeads(const JCode *code, const Fragment *frag)
+{
+  if (!frag || frag->numBeads() == 0 || (code && code->supportsBeads()))
+    return "";
+  return "The structure is made of beads, which " +
+         (code ? code->name() : string("this code")) + " cannot take.";
+}
+
+
 bool DeckWriter::setupComplete(Fragment *frag, TGBSConfig *basis,
                                const JCode *code, const TTheory *theory)
 {
-  if (!frag || frag->containsNubs() || missingCell(code, frag)) return false;
+  if (!frag || frag->containsNubs() || missingCell(code, frag) ||
+      !refusesBeads(code, frag).empty()) return false;
   // Without a code the editor assumes the theory needs a basis.
   if (code && theory && !code->theoryNeedsBasis(*theory)) return true;
   return basis && GBSRules::isConsistent(frag, basis, code, theory) &&
