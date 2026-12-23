@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+# SCF iterations and convergence of one CP2K geometry step, for the
+# Geometry Step Plots (#706).  An outer SCF loop has several inner runs:
+# their iterations are summed, and the last word on convergence counts.
+#   *** SCF run converged in   191 steps ***
+#   Leaving inner SCF loop after reaching    40 steps.
+#   *** outer SCF loop converged in   3 iterations or  45 steps ***
+
+import re
+import sys
+
+from xtb_parse import configure_streams, scalar
+
+configure_streams()
+
+total, converged = 0, None
+for line in sys.stdin:
+    m = re.search(r"(\*\*\* SCF run converged in|Leaving inner SCF loop after reaching)"
+                  r"\s+(\d+) steps", line, re.ASCII)
+    if m:
+        converged = m.group(1).startswith("*")
+        total += int(m.group(2))
+        continue
+    m = re.search(r"outer SCF loop (FAILED to converge|converged)", line, re.I)
+    if m:
+        converged = m.group(1) == "converged"
+if converged is not None:
+    scalar("SCFITERVEC", total, "NA")
+    scalar("SCFCONVVEC", "1" if converged else "0", "NA")

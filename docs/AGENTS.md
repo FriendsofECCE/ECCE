@@ -401,7 +401,9 @@ checks a hand-computed tensor and the tensile QE Al cell example;
 and logs for visual review. Run with a private installed tree and the
 test harness as described below.
 
-`ECCE_BUILDER_SCRIPT` drives Geometry Constraints with `constraints show`,
+Tools > Geometry Constraints is a panel of the Builder's side column. Deleting an atom removes
+its constraints; undo restores both. `ECCE_BUILDER_SCRIPT` drives it with `constraints show`,
+`constraints text` (shown or not, and the text the panel displays),
 `constraints select I J ..` (1-based atoms), `constraints press constrain|restrain|fix yes|no`,
 `constraints scan <steps> <step> [yes]` (the selected 2-4 atoms, step in Angstrom for a
 bond and degrees for an angle or torsion, steps 1-500, step not zero; the same code
@@ -1419,6 +1421,15 @@ The Offset row sits under **Options**; `dmlayout W` also reports `optionsrow`,
 
 For each task: what the user does in the GUI, and what you run.
 
+**Find a structure in the library.** User: **Search all libraries** above the
+list of the Structure Library panel (name, folder, or start of the formula; all
+words must match; #327). You: search the files under
+`data/client/StructureLibrary`, or in `ECCE_BUILDER_SCRIPT` `libsearch TEXT`,
+which prints `BUILDER: libsearch "TEXT" rows=N` and one `BUILDER: libsearch row
+Name  Formula  (Folder)` per structure; `library FOLDER NAME` then selects it.
+A new library file must pass `tests/structlib/library_check.py`;
+`tests/structlib/assign_orders.py -w FILE` sets its bond orders.
+
 **Build or import a structure.** User: the Builder, a structure file or the Structure Library (`importing-a-structure`); a calculation
 from a finished output: **File > Import Calculation from Output File...**
 (`importing-a-calculation`), or right-click a recognised output file in a
@@ -2066,6 +2077,17 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   machine gives "Could not look for <Code> on <machine>" as information.
   `LAUNCHJOB_WARNING=cancel` stops the launch at it; test
   `tests/launch/code_missing_test.py` (`launch_code_missing`).
+- **Check of the input on the machine (GROMACS):** when `gmx` is not on the
+  launching machine, Launch runs `gmx grompp` in the run directory after the
+  transfer and before the submission, with the modules, set-up and environment
+  of the job, for at most 30 s (`ECCE_REMOTE_CHECK_TIMEOUT`, seconds). An
+  error, or a warning the job would stop at, is asked about like the local
+  check (Cancel / Launch anyway); other warnings are printed. When it cannot
+  run there: "GROMACS input was not checked on <machine> before the
+  submission: ..." and the launch goes on. `ECCE_REMOTE_CHECK=1` asks for it
+  although `gmx` is here too. Not for a Prepare task or a ready `.tpr`. Any
+  code can have one: `<RemoteCheck>`, see `docs/adding-a-code.md`. Tests:
+  `tests/gromacs_md/remote_check_test.py`, `tests/launch/gromacs_run_test.py`.
 - **Environment variables:** `NAME value` per line; names containing `PATH`
   are appended to, others replace. Stored as `<Code>Environment { }`.
 - Gaussian 16: `g16root` and a scratch directory (`GAUSS_SCRDIR`); ECCE sets
@@ -3202,6 +3224,15 @@ must fail.
   scans); IRCCOORD, IRCENERGY, IRCGEOM (IRC path). The Builder lists
   Geometry Trace when GEOMTRACE is stored, and Geometry Step Plots (per-step
   vectors such as TEVEC, PRESSVEC) only when it is not (GROMACS tasks).
+- SCF per step (#706): SCFITERVEC (SCF iterations of each geometry step) and
+  SCFCONVVEC (1 = that step's SCF converged, 0 = not), unit NA, same length
+  as TEVEC when both are stored. Written for ORCA, CP2K (all inner SCF runs
+  of a step added up), Quantum ESPRESSO and ECCE-QM (`scf_iterations N` and
+  `scf_converged 1|0` after `energy_step`). A script reads them as it reads
+  TEVEC: `Props/SCFITERVEC` and `Props/SCFCONVVEC` are vector files (layout:
+  `scripts/ecce-check-props`); there is no `ecce props` command in this
+  tree. The Geometry Trace and Geometry Step Plots list both as series and
+  name the steps with SCFCONVVEC 0 under the plot.
 - Gradient: EGRAD, EGRADVEC.
 - Comparing spectra (#562): in the Spectrum window, Compare... opens a window
   beside the plot; tick up to five other calculations of the folder to draw
@@ -3424,6 +3455,11 @@ the stored output; use the same tool for any other long run.
 One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`Hartree`,
 `kcal/mol` or `kJ/mol`; absent until a choice is made, then each panel keeps
 its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometry
+- Geometry Step Plots derives cell lengths, angles and volume from LATTICEVEC when it has
+  more than one step (`src/apps/builder/CellStepSeries.H`, keys `cell:a` ...), and shows a
+  start/final/reference table (reference step chosen by the user). CP2K: `cp2k.latvec` reads the
+  "CELL|" block per step (synthetic fixture only). Per-step pressure exists for GROMACS, LAMMPS
+  and ECCE-MD (PRESSVEC); QE and ECCE-PW store only the final STRESS/PRESSURE.
 Trace and Step Plots (absolute Hartree, or relative to step 1) read and write
 it. No script command: stored property units are unchanged.
 

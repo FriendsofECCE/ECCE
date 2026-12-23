@@ -329,14 +329,14 @@ class Gensub:
         # Make the job name the tail of the submit file path
         ##&listOptions();
         opts = {}
-        flags, _ = options(':p:f:H:Q:q:c:a:n:N:K:t:T:w:r:s:i:o:S:C:m:x:R:G:g:U:hv', argv, opts)
+        flags, _ = options(':p:f:H:Q:q:c:a:n:N:K:t:T:w:r:s:i:o:S:C:m:x:R:G:g:U:k:hv', argv, opts)
         self.v.update(submitFile='submit__', nodes=1, totalprocs=1, threads=1)
         mapping = dict(H='host', Q='qMgr', q='queue', c='code', a='account',
                        N='nodes', n='totalprocs', K='threads', t='cpuTime',
                        T='wallTime', w='wallHrMin', r='runDir', s='scratchDir',
                        i='inFile', o='outFile', m='memory', x='scratchSpace',
                        f='submitFile', S='mdSystemName', C='mdCalcName', R='requestLines',
-                       G='gpus', g='gpuType', U='gpuRequest')
+                       G='gpus', g='gpuType', U='gpuRequest', k='checkScript')
         for opt, name in mapping.items():
             if opts.get(opt) is not None:
                 self.v[name] = os.fsencode(opts[opt]).decode('latin-1')
@@ -2637,11 +2637,13 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         self.emit(self.t(
             '\n@CC@ Exit status and ECCE states...\n'
         )+self.defineStatusSymbols())
+        checkEnv = ''
         modules = self.config[self.v['lccode']+'modules']
         if self.gpuBuild('modules'):
             modules = self.gpuBuild('modules')
         if re.search(r'\S',modules,re.ASCII) and modules != '-':
             modules = re.sub(r'\s*\n\s*',' ',modules.strip(WS),flags=re.ASCII)
+            checkEnv = self.t('module load @modules@\n',modules=modules)
             self.emit(self.t('\n@CC@ Load the modules registered for this code\nmodule load @modules@\n',modules=modules))
         out = ''
         for suffix, generic, part in [('_setup','setup','before')]:
@@ -2649,10 +2651,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             key = key if key in self.config else generic
             if key in self.config:
                 out = self.shSnippet(key,self.config[key])
+                checkEnv += self.provideVariables(out)+'\n'
                 self.emit(self.mark(part,key)+self.provideVariables(out)+'\n'+self.mark('ecce'))
         self.emit(self.t(
             '\n@CC@ Setting environment variables...\n'
         )+self.mark('environment',self.v['lccode']+'environment')+self.doEnvironment()+self.mark('ecce'))
+        checkEnv += self.doEnvironment()
         if number(pstr(self.v['threads'])) > 1:
             self.emit(self.t(
             '\n@CC@ Threads per MPI rank\n'
@@ -2738,6 +2742,56 @@ Fix these entries (line numbers count within the entry) in the config file that 
             os.chmod(self.v['submitFile'].encode('latin-1'), 0o744)
         else:
             subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
+        if self.v.get('checkScript'):
+            self.writeCheck(checkEnv)
+
+    def writeCheck(self, environment):
+        # ecce-check.sh: the code's own check of its input, which Launch runs in
+        # the run directory before the job is submitted.  It gets the
+        # environment the job gets, or it would look for a program the machine
+        # only has after "module load".
+        code = self.v['lccode']
+        program = self.gpuBuild() or self.config[code]
+        logfile, self.v['logfile'] = self.v['logfile'], '/dev/null'
+        environment = self.addModulePrologue(environment)
+        self.v['logfile'] = logfile
+        # The time limit takes the whole process group: ending the shell alone
+        # would leave the program running on a login node.  timeout is not
+        # everywhere (macOS); perl or python3 is, as the monitor needs one.
+        text = self.t(r"""#!/bin/sh
+# Made by ECCE: checks the input on this machine before the job is submitted.
+cd @qRunDir@ || exit 1
+if [ "$1" != run ]; then
+  limit=${1:-30}
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 2 "$limit" sh ./ecce-check.sh run > ecce-check.out 2>&1 < /dev/null
+  elif command -v perl >/dev/null 2>&1; then
+    perl -e '$t = shift; $p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+      $SIG{ALRM} = sub { kill "KILL", -$p; exit 124 }; alarm $t; waitpid $p, 0;
+      exit($? & 127 ? 1 : $? >> 8)' "$limit" sh ./ecce-check.sh run > ecce-check.out 2>&1 < /dev/null
+  else
+    python3 -c 'import os, signal, subprocess, sys
+p = subprocess.Popen(sys.argv[2:], preexec_fn=os.setpgrp)
+try: sys.exit(p.wait(float(sys.argv[1])))
+except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL); sys.exit(124)' "$limit" sh ./ecce-check.sh run > ecce-check.out 2>&1 < /dev/null
+  fi
+  status=$?
+  # timeout reports 137 when only its second, hard signal ended the check.
+  [ $status -eq 137 ] && status=124
+  echo ECCE-CHECK-BEGIN
+  cat ecce-check.out
+  echo
+  echo "ECCE-CHECK-END $status"
+  rm -rf ecce-check.sh ecce-check.out ecce-check.d
+  exit 0
+fi
+""")+environment
+        text += self.pathVar('program', program, 'ECCE_'+re.sub(r'\W','_',code.upper(),flags=re.ASCII))
+        text += 'input='+self.shWord(self.v['inFile'])+'\n'
+        text += 'echo ECCE-CHECK-READY\n'
+        text += read(self.v['checkScript'])
+        folder = os.path.dirname(self.v['submitFile'])
+        write((folder+'/' if folder else '')+'ecce-check.sh', text)
 
     def emit(self, text):
         self.output.write(text.encode('latin-1'))

@@ -32,6 +32,12 @@ gmx editconf -f structure.pdb -o structure.gro
 
 ## Run it
 
+Before the job is submitted, ECCE tries the input with `gmx grompp`: on your computer
+if GROMACS is installed there, otherwise on the machine the job goes to. If the job
+would stop, the Launcher shows the message of grompp and you choose **Cancel** or
+**Launch anyway**. If the input cannot be tried within 30 seconds, or `gmx` is not
+found there, the Launcher says that it was not checked and submits the job.
+
 Launch it as any calculation. The job runs `gmx grompp` and then `gmx mdrun`;
 with a `.tpr` there is no grompp step, and the `.mdp` (if you gave one) is
 only stored for reference. The energies, the trajectory and the final

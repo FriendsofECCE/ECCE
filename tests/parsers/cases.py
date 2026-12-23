@@ -1264,6 +1264,20 @@ CASES = [
         },
     ),
     dict(
+        # A real ORCA 6.1.1 NEB-CI run of the same path (#471); its images are
+        # read in orca_polar_neb_test.py from hcn_nebci_MEP_trj.xyz.
+        name='orca-nebci-path',
+        desc='orca.desc',
+        fixture='orca/hcn_nebci.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Transition State (NEB-CI)', 'SCF', 'RHF', '0'),
+        expect={
+            'IRCCOORD][IRCENERGY': dict(keys={
+                'IRCENERGY': {'size': '6', 'values': '-92.34348 -92.27487 '
+                              '-92.25260 -92.24604 -92.25596 -92.28429'}}),
+        },
+    ),
+    dict(
         # CH4/def2-SVP Freq with Raman -- degenerate modes (7/8, 9/10,
         # 12/13/14 are triply/doubly degenerate). ORCA's RAMAN SPECTRUM
         # lists every degenerate mode individually (unlike MOPAC's
@@ -1985,6 +1999,22 @@ CASES = [
                 'CPUSEC': {}, 'ETIME': {}}),
         },
     ),
+    # #706: h2o_relax with the second SCF not converging (derived, see
+    # fixtures/README.md).
+    dict(
+        name='qe-h2o-relax-scf-failed',
+        desc='qe.desc',
+        fixture='qe/h2o_relax_scf_failed.pwout',
+        parse_args=('.', 'GeomOpt', 'PW', 'PW', '0'),
+        silent_ok={
+            'GEOMTRACE': 'Stashed; qe.energy publishes it with the energy.',
+            'LATTICEVEC': 'Stashed; qe.energy publishes it with the energy.'},
+        expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
+        },
+    ),
     dict(
         #  The only QE fixture that is an OPTIMISATION rather than a single
         #  point, and therefore the only one that exercises [GEOMTRACE].
@@ -2010,6 +2040,9 @@ CASES = [
             'GEOMTRACE': 'Stashed; qe.energy publishes it with the energy.',
             'LATTICEVEC': 'Stashed; qe.energy publishes it with the energy.'},
         expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'values': '3', 'units': 'NA'},
+                'SCFCONVVEC': {'values': '1', 'units': 'NA'}}),
             'VERSION': dict(keys={'VERSION': {'values': 'PWSCF 6.7MaX'}}),
             #  4 energies, 4 blocks: 3 frames, each with the next energy
             #  (the last block repeats the final geometry, no SCF follows).
@@ -2579,6 +2612,20 @@ CASES = [
                 'EGRADVEC': {'size': '3 3', 'units': 'Hartree/Bohr'}}),
         },
     ),
+    # #706: h2o_opt with the scf_iterations / scf_converged lines write_opt_step
+    # adds after energy_step (derived, see fixtures/README.md).
+    dict(
+        name='ecceqm-h2o-opt-scf',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_opt_scf.qmout',
+        parse_args=('.', 'Geometry', 'SCF', 'HF', '0'),
+        expect={
+            'SCFITERVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'values': '4', 'units': 'NA'}}),
+            'SCFCONVVEC': dict(blocks=4, keys={
+                'SCFCONVVEC': {'values': '1', 'units': 'NA'}}),
+        },
+    ),
     dict(
         # Optimisation followed by frequencies (runtype optfreq).  Like
         # ORCA's, VIBFREQ/VIBIR/VIB hold all 3N modes with the six
@@ -3034,6 +3081,19 @@ CASES = [
         },
     ),
     dict(
+        #  Synthetic excerpt, not genuine CP2K output: the "CELL|" block as a
+        #  CELL_OPT run prints it after each cell update (three cells, the
+        #  volume shrinking); checked against no real CELL_OPT run.
+        name='cp2k-cell-opt',
+        desc='cp2k.desc',
+        fixture='cp2k/cell_opt_synthetic.cp2kout',
+        parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
+        expect={
+            'LATTICEVEC': dict(blocks=3, keys={'LATTICEVEC': {
+                'size': '1 3 3', 'columnlabels': 'X Y Z', 'units': 'Angstrom'}}),
+        },
+    ),
+    dict(
         #  The same cell without OT (diagonalisation, Broyden mixing, 300 K
         #  smearing, no forces): the SCF table's method column is one word
         #  (NoMix/Diag., Broy./Diag.) and its first row has no mixing.
@@ -3067,6 +3127,22 @@ CASES = [
             'MULLIKEN][SPINMOM': dict(blocks=1, keys={
                 'MULLIKEN': {'size': '2', 'units': 'e'},
                 'SPINMOM': {'size': '2', 'units': 'e'}}),
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
+        },
+    ),
+    # #706: nio_u_opt with step 2 not converged and step 3 run as two inner
+    # SCFs under an outer loop (derived, see fixtures/README.md).
+    dict(
+        name='cp2k-nio-u-opt-scf-failed',
+        desc='cp2k.desc',
+        fixture='cp2k/nio_u_opt_scf_failed.cp2kout',
+        parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
+        expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
         },
     ),
     dict(

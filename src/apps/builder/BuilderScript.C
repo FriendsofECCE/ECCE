@@ -14,6 +14,9 @@
 //    pbc ...                     Periodic Builder, see PBC::scriptCommand
 //    library PATH [ENTRY]        the Structure Library pane: open the folder
 //                                PATH (Teaching/Diatomics), select ENTRY
+//    libsearch [TEXT]            type TEXT into the library's search field; the
+//                                rows go to stderr ("BUILDER: libsearch"), no
+//                                TEXT empties it
 //    mode atom|select|bond|structlib  Mode menu
 //    popup NAME                  the element chooser: its place and size
 //    key viewer|text cut|copy|paste|undo|selectall
@@ -196,7 +199,7 @@
 #include "Builder.H"
 #include "util/Command.H"
 #include "ContextPanel.H"
-#include "GeomConstraintsDialog.H"
+#include "GeomConstraintsPanel.H"
 #include "inv/SoWx/SoWxRenderArea.H"
 #include "inv/nodes/SoCamera.H"
 #include "inv/nodes/SoOrthographicCamera.H"
@@ -612,6 +615,16 @@ void Builder::runBuilderScript(const std::string& file)
         GetEventHandler()->ProcessEvent(modeEv);
         if (!p_structLib->openFolder(w[1], w.size() > 2 ? w[2] : ""))
           outcome = "FAIL: not found in the Structure Library";
+      } else if (w[0] == "libsearch") {
+        p_modeMenu->Check(ID_MODE_STRUCTLIB, true);
+        wxCommandEvent modeEv(wxEVT_MENU, ID_MODE_STRUCTLIB);
+        GetEventHandler()->ProcessEvent(modeEv);
+        std::string text;
+        for (size_t i = 1; i < w.size(); i++) text += (i > 1 ? " " : "") + w[i];
+        const std::vector<std::string> rows = p_structLib->search(text);
+        fprintf(stderr, "BUILDER: libsearch \"%s\" rows=%d\n", text.c_str(), (int)rows.size());
+        for (const std::string& row : rows)
+          fprintf(stderr, "BUILDER: libsearch row %s\n", row.c_str());
       } else if (w[0] == "key" && w.size() == 3 &&
                  (w[1] == "viewer" || w[1] == "text")) {
         //  Ctrl+X/C/V/Z as the frame's accelerator delivers it, with the
@@ -1826,8 +1839,10 @@ void Builder::runBuilderScript(const std::string& file)
       } else if (w[0] == "constraints" && w.size() >= 2) {
         //  Geometry Constraints (#306): "show", "select I J ..", "press
         //  constrain|restrain|fix yes|no", "scan N STEP [yes]", "delete I J [K [L]]", "list", "stored".
-        if (!p_constraintsDialog) showConstraints();
-        GeomConstraintsDialog *dlg = p_constraintsDialog;
+        //  The panel need not be shown for them; a hidden one is not kept
+        //  up to date.  "text" is what the user reads.
+        GeomConstraintsPanel *dlg = p_constraintsPanel;
+        dlg->refresh();
         if (w[1] == "show") {
           showConstraints();
           fprintf(stderr, "BUILDER: constraints shown=%d\n", dlg->IsShown() ? 1 : 0);
@@ -1838,6 +1853,7 @@ void Builder::runBuilderScript(const std::string& file)
           } else {
             frag->m_atomHighLight = atoms;
             publishSelection();
+            dlg->refresh();
             fprintf(stderr, "BUILDER: constraints pick: %s\n", dlg->selectionText().c_str());
           }
         } else if (w[1] == "press" && w.size() == 4) {
@@ -1864,6 +1880,11 @@ void Builder::runBuilderScript(const std::string& file)
             fprintf(stderr, "BUILDER: constraint row: %s\n", rows[i].c_str());
           fprintf(stderr, "BUILDER: constraints rows=%d note: %s\n",
                   (int)rows.size(), dlg->noteText().c_str());
+        } else if (w[1] == "text") {
+          std::string text = dlg->shownText();
+          std::replace(text.begin(), text.end(), '\n', ' ');
+          fprintf(stderr, "BUILDER: constraints shown=%d text: %s\n",
+                  dlg->IsShown() ? 1 : 0, text.c_str());
         } else if (w[1] == "stored") {
           //  What the calculation itself holds, read back as the input
           //  writers read it.

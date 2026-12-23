@@ -149,6 +149,7 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     XYPlotCanvas     *p_plotCtrl;
     PlaybackControl *p_playback;
     wxChoice        *p_energyUnit;   // the shared energy unit
+    wxStaticText    *p_scfNote;      // steps whose SCF did not converge
     wxChoice        *p_propChoice;   // every logged series, above the plot
 
     int p_delay;

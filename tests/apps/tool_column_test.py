@@ -30,7 +30,7 @@ import pbc_ux_test  # noqa: E402
 SIZES = ("1024x600", "1366x768", "1400x900")
 MODES = ("classic", "detail")
 TOOLS = ["Open_structures", "Build", "Coordinates", "Selection", "Symmetry",
-         "Atom_Table"]
+         "Atom_Table", "Geometry_Constraints"]
 MIN_HEIGHT = 30
 
 
@@ -44,12 +44,13 @@ def rects(st):
     return out
 
 
-def problems(st, label):
+def problems(st, label, symmetry=True):
+    """symmetry: False when another tool may have closed it for room."""
     if st is None:
         return ["%s: no state written" % label]
     found = []
     sym = st["tools"].get("Symmetry")
-    if not sym or not sym["shown"]:
+    if symmetry and (not sym or not sym["shown"]):
         found.append("%s: Symmetry not shown (%s)"
                      % (label, ", ".join(st["shown"])))
     cw, ch = st["client"]
@@ -116,21 +117,33 @@ def main():
                     auth = fixture.authFile(
                         os.path.join(fixture.stateHome(), ".ECCE",
                                      "auth.pipe"), user=fixture.USER)
-                    for mode in MODES:
+                    for mode, panel in [(m, p) for m in MODES
+                                        for p in (False, True)]:
                         checks += 1
                         label = "%s, %s layout" % (size, mode)
                         script = ["columntab 0"]
+                        if panel:
+                            label += ", Geometry Constraints open"
+                            script += ["constraints show", "wait 1000"]
                         if args.png:
                             os.makedirs(args.png, exist_ok=True)
                             script.append("xshot " + os.path.join(
-                                args.png, "tools-%s-%s.png" % (size, mode)))
+                                args.png, "tools-%s-%s%s.png" % (
+                                    size, mode, "-constraints" * panel)))
                         script.append("panestate state " + " ".join(TOOLS))
                         work, found, out = pbc_ux_test.runScene(
-                            display, "tools-%s-%s" % (size, mode), script,
+                            display, "tools-%s-%s%s" % (
+                                size, mode, "-constraints" * panel), script,
                             url, ("-pipe", auth, "-context", url),
                             env={"ECCE_PANEL_MODE": mode})
-                        found += problems(pbc_ux_test.readState(
-                            os.path.join(work, "state.txt")), label)
+                        state = pbc_ux_test.readState(
+                            os.path.join(work, "state.txt"))
+                        found += problems(state, label, not panel)
+                        tool = (state or {"tools": {}})["tools"].get(
+                            "Geometry_Constraints")
+                        if state and bool(tool and tool["shown"]) != panel:
+                            found.append(label + ": Geometry Constraints %s" % (
+                                "not shown" if panel else "shown unasked"))
                         print("%s  %s" % ("FAIL" if found else "ok  ", label))
                         for p in found:
                             print("      " + p)

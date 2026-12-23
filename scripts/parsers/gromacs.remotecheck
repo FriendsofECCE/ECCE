@@ -1,0 +1,32 @@
+#!/bin/sh
+# Runs on the compute machine before the job is submitted (<RemoteCheck> in
+# GROMACS.edml), after the environment of the job.  $program is gmx, $input
+# the run-control file.  Exit 125: could not be checked here.
+# Everything is made in ecce-check.d: the run directory stays as it was sent.
+command -v "$program" >/dev/null 2>&1 || { echo "$program was not found"; exit 125; }
+[ -s "$input" ] && [ -s topol.top ] && [ -s conf.gro ] || { echo "the inputs are not there yet"; exit 125; }
+rm -rf ecce-check.d
+mkdir ecce-check.d || exit 125
+for f in *; do
+  [ -f "$f" ] || continue
+  d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
+  case "/$d/" in */../*|//*) continue ;; esac
+  case "$d" in */*) mkdir -p "ecce-check.d/`dirname "$d"`" ;; esac
+  # A copy where links are not possible (a run directory on a Windows disk).
+  ln -s "$PWD/$f" "ecce-check.d/$d" 2>/dev/null || cp "$f" "ecce-check.d/$d"
+done
+cd ecce-check.d || exit 125
+ndx=
+for f in *.ndx; do
+  [ -f "$f" ] && [ "$f" != ecce_groups.ndx ] && { ndx=$f; break; }
+done
+[ -z "$ndx" ] && [ -f ecce_groups.ndx ] && ndx=ecce_groups.ndx
+grep -q ECCE-NETCHARGE-INTENDED topol.top && echo ECCE-NETCHARGE-INTENDED
+echo "command: $program grompp -f $input -c conf.gro -r conf.gro -p topol.top ${ndx:+-n $ndx}"
+# The warnings are sorted on the user's machine; none may stop grompp here.
+"$program" grompp -f "$input" -c conf.gro -r conf.gro -p topol.top ${ndx:+-n "$ndx"} \
+  -o ecce-check.tpr -po ecce-check.mdp -maxwarn 999 2>&1
+rc=$?
+# No library, wrong processor, killed: the program did not judge the input.
+[ $rc -ge 126 ] && exit 125
+exit $rc

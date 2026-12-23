@@ -195,6 +195,15 @@ End=^\s+Writing output data file
 # their record in a side file and qe.energy publishes it with the energy
 # that follows.  A run of n energies gives n-1 frames and n-1 TEVEC; md
 # (runtype Dynamics) publishes at once.
+# SCF iterations and convergence per SCF (#706).  pw.x stops when an SCF does
+# not converge, so the failure form is the last block.
+[SCFITERVEC][SCFCONVVEC]
+Script=qe.scfhist
+Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+Frequency=all
+Skip=0
+Lines=1
+[END]
 [GEOMTRACE]
 Script=qe.geomtrace
 Begin=^ATOMIC_POSITIONS

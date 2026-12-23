@@ -25,6 +25,23 @@ Skip=0
 Lines=1
 [END]
 
+# SCF iterations and whether the SCF converged, per geometry (#706).
+[SCFITERVEC]
+Script=ecceqm.parse
+Begin=^scf_iterations\s
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+[SCFCONVVEC]
+Script=ecceqm.parse
+Begin=^scf_converged\s
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
 [GEOMTRACE]
 Script=ecceqm.parse
 Begin=^begin geometry\b

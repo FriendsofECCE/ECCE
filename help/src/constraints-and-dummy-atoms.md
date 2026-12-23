@@ -20,8 +20,8 @@ the Builder at any time, and ECCE keeps them with the calculation when you
 save it. A calculation uses them only when its run type does (Geometry and
 GeoVib); for any other run type they are kept and left out of the input.
 
-The Calculation Editor tells you which case you are in. Beside its
-**Geometry Constraints...** button it shows, for example:
+The Calculation Editor tells you which case you are in. Its
+notes line shows, for example:
 
 > 2 constraints defined: used only by geometry optimisations
 
@@ -31,20 +31,25 @@ again.
 
 ## Define a constraint
 
-1. In the Builder, choose **Tools > Geometry Constraints...**. You can also
+1. In the Builder, choose **Tools > Geometry Constraints**. A panel opens in
+   the side column; the same menu item hides it. You can also
    right-click in the 3D view while atoms are selected and choose
-   **Constrain Selected Atoms...**, or press **Geometry Constraints...** in
-   the Calculation Editor.
+   **Constrain Selected Atoms...**.
 2. Select atoms in the 3D view. Click the first, then add the others with
    **Shift+click** or **Ctrl+click**. Shift+click or Ctrl+click on a selected
    atom takes it out again.
-3. The dialog says what the selection would make, for example
+3. The text at the bottom of the panel says what the selection would make, for example
    `Angle H2-N1-X5 (centre N1)`. Press **Constrain**.
 
 Two atoms make a bond length, three an angle and four a torsion.
 **Constrain** holds the value the geometry has now. **Restrain** pulls
 towards it with a spring instead of holding it exactly. **Fix Atoms** holds
 the selected atoms where they are; any number of atoms will do.
+
+The panel can stay open while you edit the structure. If you delete an atom,
+the constraints on it are removed and the panel says so; **Undo** brings the
+atom and its constraints back. The other constraints stay on their atoms when
+the atom numbers change.
 
 The constraints made are listed in the dialog. Double-click one, or select it
 and press **Edit Value...**, to change the number it holds. **Remove** drops
@@ -333,7 +338,7 @@ others, and in the centre mode otherwise.
 3. Choose element H, and click three of the open sites.
 4. Choose element `X` and click the fourth open site. The dummy atom lies on
    the axis of the molecule, opposite the three hydrogens.
-5. Choose **Tools > Geometry Constraints...**. Select `X`, then `N`, then one
+5. Choose **Tools > Geometry Constraints**. Select `X`, then `N`, then one
    hydrogen, and press **Constrain**. Do the same for the other two hydrogens.
    Each of the three X-N-H angles is now listed.
 6. Double-click an angle and give it a value, for example 100. Give the other

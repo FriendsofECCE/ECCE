@@ -102,6 +102,7 @@ GeomTracePropertyPanel::GeomTracePropertyPanel()
     p_plotCtrl(NULL),
     p_playback(NULL),
     p_energyUnit(NULL),
+    p_scfNote(NULL),
     p_propChoice(NULL),
     p_delay(500),
     p_repeat(NULL),
@@ -127,6 +128,7 @@ GeomTracePropertyPanel::GeomTracePropertyPanel(IPropCalculation *calculation,
     p_plotCtrl(NULL),
     p_playback(NULL),
     p_energyUnit(NULL),
+    p_scfNote(NULL),
     p_propChoice(NULL),
     p_delay(500),
     p_repeat(NULL),
@@ -282,6 +284,10 @@ void GeomTracePropertyPanel::initialize()
   p_plotCtrl = new XYPlotCanvas(this);
   p_plotCtrl->setPointHandler([this](int, int index) { OnPointClick(0, index); });
   GetSizer()->Add(p_plotCtrl, 1, wxEXPAND);
+  // Its own line under the plot, not among the controls; hidden when empty.
+  p_scfNote = new wxStaticText(this, wxID_ANY, wxEmptyString);
+  p_scfNote->Hide();
+  GetSizer()->Add(p_scfNote, 0, wxEXPAND | wxLEFT | wxRIGHT, 5);
 
   sizer = new wxBoxSizer(wxHORIZONTAL);
   // delay
@@ -421,6 +427,19 @@ void GeomTracePropertyPanel::fillPlot()
   //  leaves nothing to plot.  Asking for a property named "" fetches the
   //  whole Props folder, and the answer crashed the parser.
   if (p_currentProp.empty()) return;
+
+  if (p_scfNote) {
+    PropVector *conv = dynamic_cast<PropVector*>(
+        getCalculation()->getProperty("SCFCONVVEC"));
+    const wxString note = conv ? StepPlotAxes::scfNote(conv->values())
+                               : wxString();
+    if (note != p_scfNote->GetLabel()) {
+      p_scfNote->SetLabel(note);
+      p_scfNote->Show(!note.empty());
+      p_scfNote->Wrap(GetClientSize().GetWidth() - 10);
+      Layout();
+    }
+  }
 
   PropVector *prop = dynamic_cast<PropVector*>(
           ResultsFromCalc::property(getCalculation(), p_currentProp));

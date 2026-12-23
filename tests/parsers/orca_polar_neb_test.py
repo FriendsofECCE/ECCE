@@ -52,4 +52,11 @@ for rt, kw in (("Transition State (NEB)", "NEB"), ("Transition State (NEB-CI)", 
     check(rt + ": keyword", ("! " in d) and (" %s\n" % kw in d or " %s " % kw in d))
     check(rt + ": %neb block with images", "NEB_End_XYZFile" in d and "Nimages 6" in d)
     check(rt + ": TS guess only for NEB-TS", ("NEB_TS_XYZFile" in d) == (kw == "NEB-TS"))
+with open(os.path.join(REPO, "tests/parsers/fixtures/orca/hcn_nebci_MEP_trj.xyz")) as f:
+    trj = f.read()
+p = subprocess.run(["python3", os.path.join(PARSERS, "orca.nebgeom"), ".", "Transition State (NEB-CI)",
+                    "SCF", "RHF", "0"], input=trj, capture_output=True, text=True)
+check("a real NEB-CI path: 6 images of 3 atoms", p.stdout.count("key: IRCGEOM") == 6)
+check("the images' coordinates are the file's",
+      all(" ".join(line.split()[1:]) in p.stdout for line in trj.split("\n") if len(line.split()) == 4))
 sys.exit(1 if fails else 0)
