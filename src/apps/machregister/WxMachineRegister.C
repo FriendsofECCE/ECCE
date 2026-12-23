@@ -1879,7 +1879,8 @@ void WxMachineRegister::growToFitSizer(bool fitWholeForm)
     if (fitWholeForm)
     {
         wxRect area = wxGetClientDisplayRect();
-        full.x = wxMax(full.x, 860);
+        //  No width floor: the pages' own minimum decides, so the window
+        //  can be narrow when fields are hidden.
         full.y = wxMax(full.y, 600);
         full.x = wxMin(full.x, wxMax(860, area.width * 8 / 10));
         full.y = wxMin(full.y, wxMax(600, area.height * 8 / 10));
