@@ -30,6 +30,8 @@ class PlaybackExtras
       bool showMo() const;
       /** Greys the box out, with <why> as its tooltip (no per-point orbitals). */
       void disableMo(const std::string& why);
+      /** The box as it was before disableMo(). */
+      void enableMo();
       bool moEnabled() const;
 
       /** Milliseconds per step, 1 to 10000; false for anything else. */

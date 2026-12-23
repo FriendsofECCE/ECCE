@@ -370,6 +370,7 @@ void IRCPanel::fill()
                                  : wxString("Coordinate"));
   p_grid->SetColLabelValue(2, unit);
   if (p_isJoined && p_grid->GetNumberCols() == 3) p_grid->AppendCols(1);
+  if (!p_isJoined && p_grid->GetNumberCols() > 3) p_grid->DeleteCols(3);
   if (p_grid->GetNumberCols() > 3) p_grid->SetColLabelValue(3, "Step, point");
   for (size_t i = 0; i < n; i++) {
     if (p_isJoined && p_grid->GetNumberCols() > 3)
@@ -869,6 +870,12 @@ bool IRCPanel::removeStep(std::string& message)
   if (!p_isJoined || !ircjoin::removeLast(p_joined)) {
     message = "No step has been added.";
     return false;
+  }
+  //  One step left is the panel's own path, with its own coordinate and MOs.
+  if (p_joined.stepNames.size() < 2) {
+    p_isJoined = false;
+    p_joined = ircjoin::Joined();
+    if (p_extras) p_extras->enableMo();   // fill() greys it out again if there are none
   }
   p_selected = -1;
   fill();
