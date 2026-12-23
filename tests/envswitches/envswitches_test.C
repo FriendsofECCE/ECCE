@@ -41,23 +41,23 @@ int main()
   mkdir((home + "/.ECCE").c_str(), 0755);
   setenv("ECCE_REALUSERHOME", home.c_str(), 1);
   setenv("ECCE_HOME", home.c_str(), 1);
-  const char* vars[] = {"ECCE_NATIVE_DIALOGS", "ECCE_GL_PERPIXEL",
+  const char* vars[] = {"ECCE_PYTHON_DIALOGS", "ECCE_GL_PERPIXEL",
       "ECCE_NO_PROGRESS_BACKFILL", "ECCE_DEBUG_GL", "ECCE_DEBUG_MOSYM_LOG",
       "ECCE_PREF_ENV"};
   for (const char* v : vars) unsetenv(v);
 
   // Nothing ticked: nothing set.
   EnvSwitches::apply();
-  CHECK(childSees("ECCE_NATIVE_DIALOGS") == "UNSET");
+  CHECK(childSees("ECCE_PYTHON_DIALOGS") == "UNSET");
   CHECK(childSees("ECCE_GL_PERPIXEL") == "UNSET");
 
   // Ticked: set here and seen by a child.
-  setPref("Advanced.NativeDialogs", true);
+  setPref("Advanced.PythonDialogs", true);
   setPref("Advanced.PerPixelOff", true);
   setPref("Advanced.NoProgressBackfill", true);
   setPref("Advanced.DebugGL", true);
   EnvSwitches::apply();
-  CHECK(childSees("ECCE_NATIVE_DIALOGS") == "1");
+  CHECK(childSees("ECCE_PYTHON_DIALOGS") == "1");
   CHECK(childSees("ECCE_GL_PERPIXEL") == "0");
   CHECK(childSees("ECCE_NO_PROGRESS_BACKFILL") == "1");
   CHECK(childSees("ECCE_DEBUG_GL") == "1");
@@ -73,22 +73,22 @@ int main()
 
   // Unticked later in the same environment (a program started after the
   // change inherits the old values): they go away again.
-  setPref("Advanced.NativeDialogs", false);
+  setPref("Advanced.PythonDialogs", false);
   setPref("Advanced.MoSymLog", false);
   EnvSwitches::apply();
-  CHECK(childSees("ECCE_NATIVE_DIALOGS") == "UNSET");
+  CHECK(childSees("ECCE_PYTHON_DIALOGS") == "UNSET");
   CHECK(childSees("ECCE_DEBUG_MOSYM_LOG") == "UNSET");
   CHECK(childSees("ECCE_GL_PERPIXEL") == "0");
 
   // A variable set by hand wins, ticked or not, and is never removed.
   for (const char* v : vars) unsetenv(v);
   setenv("ECCE_GL_PERPIXEL", "1", 1);
-  setenv("ECCE_NATIVE_DIALOGS", "yes", 1);
-  setPref("Advanced.NativeDialogs", false);
+  setenv("ECCE_PYTHON_DIALOGS", "yes", 1);
+  setPref("Advanced.PythonDialogs", false);
   EnvSwitches::apply();
   CHECK(childSees("ECCE_GL_PERPIXEL") == "1");
   CHECK(EnvSwitches::setExplicitly("ECCE_GL_PERPIXEL"));
-  CHECK(childSees("ECCE_NATIVE_DIALOGS") == "yes");
+  CHECK(childSees("ECCE_PYTHON_DIALOGS") == "yes");
 
   // OpenGL drawing choice (#566): a preference value becomes ECCE_GL_PATH,
   // automatic removes it again, a variable set by hand wins.

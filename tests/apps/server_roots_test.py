@@ -39,7 +39,7 @@ def run(display, steps, extra, label, after=None):
         with open(cmds, "w") as handle:
             handle.write("".join(c + "\n" for c, _ in steps))
         env = {"ECCE_TEST_ORGANIZER": cmds, "ECCE_LOCAL_DATA": data,
-               "ECCE_NATIVE_DIALOGS": "explicit",
+               "ECCE_PYTHON_DIALOGS": "explicit",
                "ECCE_TEST_ALLOW_HTTP_SERVER": "1"}
         env.update(extra)
         result = apps.run(display, "organizer", windowTimeout=60, settle=40, env=env)

@@ -1019,7 +1019,7 @@ ecce_app(solvate src/apps/solvate WX
 # next to scripts/codereg/*.py.  The engine is src/wxgui/details: a wx-free
 # core (parser, rules, model; unit-tested by details_unit) and a wx view.  It
 # links nothing else of ECCE's; JCode::getTheoryRunTypeEditorNames starts it
-# when ECCE_NATIVE_DIALOGS is set.  Not in ECCE_GUI_APPS: no wrapper script,
+# unless ECCE_PYTHON_DIALOGS is set.  Not in ECCE_GUI_APPS: no wrapper script,
 # it is never run by hand.
 add_library(ecce-details-core STATIC
   src/wxgui/details/DetailsRules.cpp src/wxgui/details/DetailsModel.cpp)

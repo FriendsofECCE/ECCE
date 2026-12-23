@@ -130,7 +130,7 @@ def main():
         os.makedirs(control, mode=0o700, exist_ok=True)
         genv = s.env({"DISPLAY": display.name,
                       "PATH": wrappers + os.pathsep + s.env()["PATH"],
-                      "ECCE_NATIVE_DIALOGS": "explicit",
+                      "ECCE_PYTHON_DIALOGS": "explicit",
                       "ECCE_SSH_CONTROL_DIR": control,
                       "ECCE_ASKPASS": "/bin/false"})
         cmds = os.path.join(s.state, "organizer-commands")
