@@ -23,7 +23,7 @@ import build_pack                                    # noqa: E402
 PACK = 'GROMACS'
 TASKS = ['gromacs_md_prepare', 'gromacs_md_optimize', 'gromacs_md_energy',
          'gromacs_md_equilibrate', 'gromacs_md_dynamics']
-TYPES = {'gromacs_md_study': ['project'], 'gromacs_md_run': ['project'],
+TYPES = {'gromacs_md_study': ['project'], 'gromacs_md_run': ['project', 'workflow'],
          **{t: ['gromacs_md_study'] for t in TASKS}}
 check = Checker()
 

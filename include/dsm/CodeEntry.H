@@ -61,10 +61,12 @@ struct CodeEntry
     return e;
   }
 
-  // Only a calculation is a workflow step; an MD study is a session.
+  // Only a calculation, or a single run made from files, is a workflow
+  // step; an MD study is a session.
   bool workflowStep(const std::string& contentType) const
   {
-    return contentType == "ecceCalculation" && noWorkflow.empty();
+    return (contentType == "ecceCalculation" || contentType == "ecceMdRun") &&
+           noWorkflow.empty();
   }
 
   bool preferencesRow(const std::string& contentType) const

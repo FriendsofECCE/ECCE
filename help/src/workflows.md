@@ -12,6 +12,15 @@ A periodic structure keeps its cell through a geometry arrow, so a MACE
 step can relax candidates and a Quantum ESPRESSO or CP2K step refine the
 result. A step that has not run yet gives its input structure.
 
+A GROMACS run and a LAMMPS calculation can be steps too. A GROMACS step is
+a copy of an earlier GROMACS step: its topology and settings come with it, and
+it starts from the last structure of that run (equilibration, then
+production). An xTB, ORCA or ECCE-QM step takes the last structure of a
+GROMACS step, for a single point or a cut-out. A GROMACS step cannot start
+from another code's structure, because that gives no topology; ECCE says so
+and makes nothing. To start from your own files, use File > New > GROMACS
+Calculation from Files and copy that run into the workflow.
+
 ## Making a workflow
 
 1. Select a project in the tree.

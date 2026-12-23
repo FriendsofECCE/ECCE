@@ -36,6 +36,8 @@ WANT = {
                  'MOPAC'),
     'gromacs_md_study': ('-', 'GROMACS|Classical molecular dynamics of liquids, solids and '
                          'biomolecules.|', 'GROMACS'),
+    # A run from files is a workflow step, not a row of its own in Preferences.
+    'gromacs_md_run': ('GROMACS ' + GREY, '-', 'GROMACS'),
     # New with the element: LAMMPS had neither; ECCE-MD is offered in neither.
     'lammps_es': ('LAMMPS #c2185b', 'LAMMPS|Classical and reactive molecular dynamics and '
                   'minimisation with many force fields.|experimental', 'LAMMPS'),

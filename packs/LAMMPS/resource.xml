@@ -6,6 +6,7 @@
     applicationType="LAMMPS">
     <SortPriority>72</SortPriority>
     <ListPlace group="md" order="25"/>
+    <ListPlace list="workflow" order="120"/>
     <CodeEntry colour="#c2185b" state="experimental"
                text="Classical and reactive molecular dynamics and minimisation with many force fields."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
