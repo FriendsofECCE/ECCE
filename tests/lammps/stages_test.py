@@ -37,7 +37,8 @@ def decks(top):
     text, err = commands(top, **ALL)
     order = re.findall(r'(?m)^(?:# ecce-stage|minimize|dump trajectory|velocity|run) ?.*', text)
     check([w.split()[0] if w[0] != '#' else w[13:] for w in order] ==
-          ['minimisation', 'minimize', 'dump', 'velocity', 'heating', 'run', 'equilibration', 'run', 'production from step 500', 'run'],
+          ['minimisation', 'minimize', 'dump', 'velocity', 'heating before step 500', 'run',
+           'equilibration before step 500', 'run', 'production from step 500', 'run'],
           'the order of the stages', err or order)
     check(re.findall(r'(?m)^run (.*)', text) == ['300 upto', '500 upto', '900 upto'], 'the steps add up')
     check(re.findall(r'(?m)^fix integrate all (\S+ temp \S+ \S+)', text) == ['nvt temp 10 60', 'npt temp 60 60', 'nvt temp 60 80'],
@@ -64,6 +65,13 @@ def real(top):
     times = [v[0] for _, v, _ in found['TIMEVEC']]
     check(times[0] == 0 and abs(times[-1] - 1.8) < 1e-9 and times == sorted(times), 'one clock from the heating on', times)
     check(min(v[0] for _, v, _ in found['TEMPVEC']) > 0, 'no 0 K rows from the minimisation')
+    start = found['MDPRODSTART']
+    check(all(abs(v[0] - 1.0) < 1e-9 and unit == 'ps' for _, v, unit in start) and len(start) == 3,
+          'production starts at 1 ps, and each stage says so', start)
+    # The Progress box: the 9 rows of steps 500 to 900, by the real monitor.
+    production = [v[0] for (_, v, _), t in zip(found['TEMPVEC'], times) if t >= 1.0][1:]
+    results_test.progress(folder, ['gmx-temp step=900'],
+                          r'gmx-temp step=900 .*avg=%.6g sd=\S+ n=9\b' % (sum(production) / len(production)))
     frames = [v[0] for _, v, _ in found['FRAMETIME']]
     check(len(frames) == 19 and frames == [round(0.1 * i, 10) for i in range(19)], 'the frames have the same clock', frames)
     loops = [float(x) for x in re.findall(r'Loop time of (\S+)', log)]

@@ -438,7 +438,7 @@ class Lammps(Generator):
         if not self.ensemble or self.stages[0].name != 'minimisation':
             return []
         every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
-        return [md_stages.MARK.encode() + b'minimisation',
+        return [md_stages.mark(self.stages, self.stages[0]),
                 b'thermo_style custom step pe press fnorm fmax',
                 b'thermo %d' % every] + self.minimise(b'cg') + [b'reset_timestep 0 time 0.0']
 
@@ -478,9 +478,7 @@ class Lammps(Generator):
         end = 0
         for s in stages:
             end += s.steps
-            lines.append((md_stages.MARK + s.name).encode())
-            if s.name == 'production':
-                lines[-1] += b' from step %d' % md_stages.production_start(self.stages)
+            lines.append(md_stages.mark(self.stages, s))
             # "upto" counts from step 0, as the steps in the table do.
             lines += [self.integrator(s), b'run %d upto' % end]
             if s is not stages[-1]:

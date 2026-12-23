@@ -44,3 +44,12 @@ def read(ai, prefix):
 def production_start(stages):
     """The step production begins at; a minimisation takes no time."""
     return sum(s.steps for s in stages[:-1] if s.ensemble)
+
+
+def mark(stages, stage):
+    """The comment before STAGE.  Each one of the dynamics names the step where
+    production begins; the averages are taken from there (MDPRODSTART)."""
+    text = MARK + stage.name
+    if stage.ensemble:
+        text += ' %s step %d' % ('from' if stage is stages[-1] else 'before', production_start(stages))
+    return text.encode()

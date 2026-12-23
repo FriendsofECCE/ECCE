@@ -28,6 +28,16 @@ Skip=0
 Lines=1
 [END]
 
+# Where production starts, in a run of several stages: named with every stage, so
+# that a run stopped in the heating is not averaged either.
+[MDPRODSTART]
+Script=lammps.prodstart
+Begin=^# ecce-stage \w+ (?:before|from) step \d+
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
 # One row of the thermo table ai.lammps asks for: step, time, temperature,
 # potential, kinetic and total energy, pressure, volume, density and the six
 # numbers of the box.  A melt in reduced units goes to the LJ... keys.  A run prints fifteen numbers on a line nowhere else.
@@ -103,12 +113,6 @@ Value=cg
 [END]
 
 [PROGRESS]
-Begin=^minimize\s
-Remember=heat
-Value=-
-[END]
-
-[PROGRESS]
 Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
 Progress={stage} point=$1/{nsteps}
 [END]
@@ -120,10 +124,17 @@ Begin=^\s*(\d+)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){4}\s*$
 Progress={stage} point=$1/{nsteps}
 [END]
 
-# The energy and pressure are left out: the box labels them in kJ/mol and bar,
-# and a pattern cannot convert LAMMPS' units.
+# The average temperature is that of production.
 [PROGRESS]
-Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
+Begin=^# ecce-stage production from step (\d+)
+Remember=average_from
+[END]
+
+# The energy and pressure are left out: the box labels them in kJ/mol and bar,
+# and a pattern cannot convert LAMMPS' units.  A temperature of 0 is that of a
+# minimisation, which has none.
+[PROGRESS]
+Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(?!0\s)(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
 Progress={heat} step=$1 temp=$2
 History=temp
 Average=temp

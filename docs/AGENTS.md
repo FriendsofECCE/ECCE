@@ -2410,9 +2410,13 @@ default, not for KremerGrest): `StageMinimise` (`MaxSteps`, `ForceTolerance`),
 `StageEquilibrate` (`EquilibrationEnsemble` NVT or NPT, `EquilibrationSteps`), then
 production (`Ensemble`, `Steps`). `TemperatureRamp` with `FinalTemperature` changes
 the temperature during production (NVT, NPT). The deck marks each stage with
-`# ecce-stage <name>`; production's mark ends in `from step N`. Steps and time run
+`# ecce-stage <name>`, those of the dynamics with the step production starts at
+(`before step N`, production's own `from step N`). Steps and time run
 through all stages, the minimisation excepted; `MDSPEED` and `MDMSD` use production
-only, MD Summary's averages everything. `scripts/parsers/md_stages.py` decides what
+only, and so do MD Summary's averages: `MDPRODSTART` (ps) is where production starts,
+and a run without that property is averaged whole. The per-step vectors hold all
+stages: leave out the rows with `TIMEVEC` before `MDPRODSTART` before you average
+them. `scripts/parsers/md_stages.py` decides what
 the stages are, for any MD code. `WriteRestart` with `RestartEvery` (steps) writes
 `lammps.restart.1`/`.2` in turn and `lammps.restart.end`; `ContinueFrom` is a run
 directory (its newest restart file is taken) or a restart file on the compute

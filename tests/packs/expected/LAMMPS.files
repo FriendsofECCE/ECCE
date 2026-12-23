@@ -12,6 +12,7 @@ parsers/lammps.fmax
 parsers/lammps.geomtrace
 parsers/lammps.launchpp
 parsers/lammps.mdsystem
+parsers/lammps.prodstart
 parsers/lammps.species
 parsers/lammps.thermo
 parsers/lammps.time
