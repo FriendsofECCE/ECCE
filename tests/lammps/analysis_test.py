@@ -213,6 +213,10 @@ def test_reduced(program, top):
     everyone = list(range(N))
     compare_rdf(program, folder, 'atom:bead', 'all', everyone, everyone, x, cells, 'σ', 0.03)
     compare_profile(program, folder, 'all', everyone, 0, x, cells, [np.zeros(3)] * frames, 1, 'm σ⁻³')
+    # With an equilibration of 20 frames, the average is that of the other 20.
+    text = (folder / 'lammps.lmpin').read_text()
+    (folder / 'lammps.lmpin').write_text(text.replace('run 1000', '# ecce-stage production from step 2000, 500 steps\nrun 1000'))
+    compare_rdf(program, folder, 'atom:bead', 'all', everyone, everyone, x[20:], cells[20:], 'σ', 0.03)
 
 
 def test_refusals(program, top):

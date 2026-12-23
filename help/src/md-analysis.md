@@ -43,6 +43,8 @@ averages) and the GROMACS commands that were run, and can be copied.
   at short distances and add to cn(r); `gmx rdf` does the same by default.
   **Cut-off** is the largest r (empty: half the shortest box edge), **Bin
   width** the resolution, 0.002 nm unless set.
+  With **From** empty, this analysis and the density profile leave out the
+  equilibration of an ECCE-MD or LAMMPS run; 0 includes it.
 - **Energy terms**: `gmx energy`. Every term of the energy file is listed;
   tick those to plot against time. For each the numbers give the average, the
   error estimate, the RMSD and the total drift (the change of a straight line

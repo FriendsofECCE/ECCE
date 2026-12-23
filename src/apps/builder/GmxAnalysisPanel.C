@@ -254,7 +254,7 @@ void GmxAnalysisPanel::build()
   p_timeLabel = label("From (ps):");
   wxBoxSizer *times = new wxBoxSizer(wxHORIZONTAL);
   p_begin = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
-  p_begin->SetToolTip("First time used; empty: the start of the run.");
+  p_begin->SetToolTip("First time used; empty: the start of the run, for RDF and density that of its production.");
   times->Add(p_begin, 0, MID | wxRIGHT, 4);
   times->Add(new wxStaticText(this, wxID_ANY, "to"), 0, MID | wxRIGHT, 4);
   p_end = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);

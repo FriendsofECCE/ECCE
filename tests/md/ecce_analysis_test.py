@@ -233,6 +233,14 @@ def test_argon(program, top):
           'argon: mean and rms speed are numpy\'s')
     check(abs(float(s[4]) / mean_speed(AR, t) - 1) < 0.02, 'argon: and those of Maxwell and Boltzmann')
     check_rdf(program, top / 'argon', 'element:Ar', x, boxes, 'argon')
+    # Production from 30 ps; the last frame, at 79.5 ps, stays.
+    (top / 'argon/eccemd.mdout').write_text('averages from step 15000, 30.000000 ps\n\nstep time\n')
+    check_rdf(program, top / 'argon', 'element:Ar', x[30:], boxes[30:], 'argon, equilibrated')
+    for begin, frames in (((), 51), (('--begin', '0'), 81), (('--begin', '40'), 41)):
+        res = tool(program, top / 'argon', 'density', '--group', 'element:Ar', *begin)
+        said = ' '.join(res.get('notes') or [])
+        check('%d frames from' % frames in said and ('equilibration' in said) == (not begin),
+              'argon, equilibrated: %d frames in the density' % frames, res.get('error') or said)
 
 
 def test_water(program, top):
