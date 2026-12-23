@@ -126,6 +126,21 @@ vector<Plane> principalPlanes(const vector<double>& c)
   return planes;
 }
 
+//  Any plane through the axis will do for a linear molecule; take the one
+//  that holds the Cartesian axis least parallel to it, so that it is
+//  reproducible.
+static void linearSideVector(const double *axis, V3 w)
+{
+  int best = 0;
+  for (int k = 1; k < 3; k++)
+    if (fabs(axis[k]) < fabs(axis[best])) best = k;
+  V3 e = {0,0,0};
+  e[best] = 1;
+  const double d = dot(e, axis);
+  for (int k = 0; k < 3; k++) w[k] = e[k] - d*axis[k];
+  normalise(w);
+}
+
 static bool makePlaneBase(PlaneKind kind, const vector<double>& c,
                const vector<string>& labels, int a, int b, int cc,
                Plane& p, string& why)
@@ -144,19 +159,10 @@ static bool makePlaneBase(PlaneKind kind, const vector<double>& c,
   if (kind == MOLECULAR) {
     const bool linear = sqrt(lam[1]) < 0.05;
     if (linear) {
-      //  Any plane through the axis will do; take the one that holds the
-      //  Cartesian axis least parallel to it, so that it is reproducible.
-      double *axis = ev[2];
-      int best = 0;
-      for (int k = 1; k < 3; k++)
-        if (fabs(axis[k]) < fabs(axis[best])) best = k;
-      V3 e = {0,0,0}, w;
-      e[best] = 1;
-      const double d = dot(e, axis);
-      for (int k = 0; k < 3; k++) w[k] = e[k] - d*axis[k];
-      normalise(w);
+      V3 w;
+      linearSideVector(ev[2], w);
       for (int k = 0; k < 3; k++) {
-        p.origin[k] = centroid[k]; p.u[k] = axis[k]; p.v[k] = w[k];
+        p.origin[k] = centroid[k]; p.u[k] = ev[2][k]; p.v[k] = w[k];
       }
       cross(p.u, p.v, p.n);
       p.description = "plane through the molecular axis";
@@ -207,9 +213,12 @@ static bool makePlaneBase(PlaneKind kind, const vector<double>& c,
   if (!normalise(u)) { why = "The two atoms coincide."; return false; }
   const bool linear = sqrt(lam[1]) < 0.05;
   if (linear) {
-    why = "A linear molecule has no molecular plane to stand on.";
-    return false;
-  }
+    //  The plane through the axis turned by 90 degrees: the one in which the
+    //  orbital that vanishes in the molecular-axis plane is not zero.
+    V3 w;
+    linearSideVector(ev[2], w);
+    cross(ev[2], w, ref);
+  } else
   for (int k = 0; k < 3; k++) ref[k] = ev[0][k];
   const double d = dot(ref, u);
   V3 v;
@@ -222,7 +231,8 @@ static bool makePlaneBase(PlaneKind kind, const vector<double>& c,
   }
   cross(p.u, p.v, p.n);
   p.description = "plane containing the line " + name(a) + "-" + name(b) +
-                  ", perpendicular to the molecular plane";
+                  (linear ? ", turned 90 degrees from the first plane"
+                          : ", perpendicular to the molecular plane");
   return true;
 }
 

@@ -136,6 +136,8 @@ def main():
                   'scanlayout overlay', 'scanpng %s/overlay.png 1000 560' % png,
                   'scancompare %s' % invalid.as_uri(), 'scancsv %s/after-invalid.csv' % out,
                   'scancompare %s' % missing.as_uri(), 'scancsv %s/missing.csv' % out,
+                  'scanxaxis step', 'scanpng %s/step-axis.png 1000 560' % png,
+                  'scanxaxis coordinate',
                   'scancompare none', 'scanjoin off', 'scanzero lowest',
                   'scancsv %s/clear.csv' % out, 'scanclick 1',
                   'scanview graph', 'scanview table', 'scanrow 1', 'scanview graph', 'quit']
@@ -145,6 +147,7 @@ def main():
         (png / 'builder.log').write_text(text)
         assert 'segmentation' not in text.lower(), text[-3000:]
         assert 'scancsv points=3 ok' in text, text[-3000:]
+        assert 'use scanxaxis' not in text and (png / 'step-axis.png').exists(), text[-3000:]
         separate = [(x, e, e[0]) for x, e in (a, b, c)]
         pairs = sorted(zip(a[0] + b[0][1:], a[1] + b[1][1:]))
         def ordered(curve):

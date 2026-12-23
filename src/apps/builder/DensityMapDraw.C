@@ -61,6 +61,14 @@ wxColour diverging(double t)
   return wxColour(mix(c.Red()), mix(c.Green()), mix(c.Blue()));
 }
 
+//  The name; an atom off the plane also gives its distance from it.
+wxString atomLabelText(const Mark& k)
+{
+  wxString t = wxString::FromUTF8(k.label.c_str());
+  if (fabs(k.off) >= 0.3) t += wxString::Format(wxString::FromUTF8(" (%.1f \xC3\x85)"), fabs(k.off));
+  return t;
+}
+
 //  Named in the picture when within this distance of the plane (A).
 const double LABEL_DIST = 1.5;
 bool isLabelled(const Mark& k) { return fabs(k.off) <= LABEL_DIST; }
@@ -194,7 +202,7 @@ static void placeAtomLabels(wxDC& dc, const Map& m, const vector<wxPoint>& mark,
   for (size_t a = 0; a < m.atoms.size(); a++)
     if (isLabelled(m.atoms[a])) named.push_back(a);
   auto extent = [&](size_t a) {
-    return dc.GetTextExtent(wxString::FromUTF8(m.atoms[a].label.c_str()));
+    return dc.GetTextExtent(atomLabelText(m.atoms[a]));
   };
   auto hits = [](const wxRect& r, const vector<wxRect>& all) {
     for (const wxRect& o : all) if (r.Intersects(o)) return true;
@@ -399,13 +407,23 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
     dc.SetPen(wxPen(inPlane ? *wxBLACK : wxColour(190, 190, 190), 1));
     dc.SetBrush(inPlane ? wxBrush(*wxBLACK) : wxBrush(wxColour(235, 235, 235)));
     dc.DrawCircle(mark[a], inPlane ? 4 : 3);
+    //  The atoms the plane was picked through get a ring and a bold name.
+    if (k.defines) {
+      dc.SetBrush(*wxTRANSPARENT_BRUSH);
+      dc.SetPen(wxPen(*wxBLACK, 1));
+      dc.DrawCircle(mark[a], 7);
+    }
   }
   placeAtomLabels(dc, m, mark, where);
   for (size_t q = 0; q < where.labels.size(); q++) {
     const size_t a = std::find_if(m.atoms.begin(), m.atoms.end(), [&](const Mark& k) {
       return k.label == where.labelled[q]; }) - m.atoms.begin();
     dc.SetTextForeground(fabs(m.atoms[a].off) < 0.3 ? *wxBLACK : wxColour(110, 110, 110));
-    dc.DrawText(wxString::FromUTF8(where.labelled[q].c_str()), where.labels[q].GetPosition());
+    wxFont font = dc.GetFont();
+    const wxFont plain = font;
+    if (m.atoms[a].defines) dc.SetFont(font.Bold());
+    dc.DrawText(atomLabelText(m.atoms[a]), where.labels[q].GetPosition());
+    dc.SetFont(plain);
   }
   dc.DestroyClippingRegion();
   const bool zero = !(fabs(m.zmax) + fabs(m.zmin) > 0);

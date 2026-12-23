@@ -83,10 +83,11 @@ available for ECCE-QM, ORCA and Gaussian 16 calculations.
    click **Export...** to save the table.
 
 The panel shows the plot or the table (**Show**), **New calculation from this
-point** and the playback row. The other controls (energy unit, **Zero**,
+point** and the playback row. The other controls (energy unit, **Zero**, **X axis**,
 **Join**, **Small multiples**, **Fit Morse** and its **Window**, **Compare...**,
 **Clear comparisons**, **Counterpoise single points** and **Export...**) are
-under **Options ▸**; its settings apply also while it is closed, and whether it
+under **Options ▸**. **X axis** chooses the scanned coordinate or the step
+number; the table is always in step order. Its settings apply also while it is closed, and whether it
 is open is remembered. The **IRC Path** panel has the same layout, with the
 energy unit and **Export .csv...** under **Options ▸**.
 

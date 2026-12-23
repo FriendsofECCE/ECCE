@@ -529,6 +529,9 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
 - `scanzero lowest|largest|first` chooses each curve's reference energy.
   Default `lowest`; `largest` is the energy at the largest sampled coordinate,
   not an extrapolation. `first` means stored first point, even after joining.
+- `scanxaxis coordinate|step` chooses the plot's x axis: the scanned coordinate
+  (default) or the step number, which is the table row. Selection, table and
+  playback are in step order either way.
 - `scanjoin on|off` merges matching first-point geometries (same atom order
   and elements, pair distances within 1e-4 Å), first coordinates (1e-5) and
   first energies (1e-6 hartree). Missing structures or unmatched starts stay
@@ -1382,7 +1385,12 @@ IRC point; the selected orbital is kept); then `mowait done` and `mosurf <name>`
 panel. `dmstate` prints `draw3d 0|1`, `mo N alpha|beta`, `maps N` (maps
 computed so far) and `why3d` (why the last step drew nothing in 3-D: a panel is
 playing, or the MOs panel is set to a surface or to localised orbitals; those
-are left alone). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
+are left alone). `dmperp` presses **Show the perpendicular plane**, offered under the
+map when the orbital is zero in the whole plane (a nodal plane); `dmstate` prints
+`perpbutton 0|1`, `status` (the message) and `defining` (the atoms the plane
+was picked through, drawn with a ring and a bold name; off-plane atoms show their
+distance from the plane). For a linear molecule the plane
+through A-B is the molecular-axis plane turned 90 degrees (#511). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
 coarse map until `dmrefine` or a short rest. Test: `tests/apps/densitymap_3d_test.py`.
 A molecule more than twice as long as wide fills the panel: its long axis runs
 along the panel's longer side, the key goes under the map in an upright panel,

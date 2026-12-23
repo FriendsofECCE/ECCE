@@ -51,7 +51,7 @@ const wxWindowID ID_SHOW = wxNewId(), ID_SPIN = wxNewId(), ID_MO = wxNewId(),
                  ID_PLANE = wxNewId(), ID_ATOM = wxNewId(),
                  ID_PNG = wxNewId(), ID_CSV = wxNewId(), ID_FILL = wxNewId(), ID_DRAW3D = wxNewId(),
                  ID_OFFSET = wxNewId(), ID_VIEW = wxNewId(),
-                 ID_FIELD = wxNewId(), ID_RESET = wxNewId(), ID_PLANETOGGLE = wxNewId(), ID_ZOOMRESET = wxNewId(), ID_DIFF = wxNewId();
+                 ID_FIELD = wxNewId(), ID_RESET = wxNewId(), ID_PLANETOGGLE = wxNewId(), ID_ZOOMRESET = wxNewId(), ID_DIFF = wxNewId(), ID_PERP = wxNewId();
 
 const char *PLANE_NAME = "DensityMapPlane";
 const double MARGIN = 1.5;            // A beyond the atoms' extent
@@ -326,14 +326,15 @@ void DensityMapPanel::build()
     const bool flat = isPlanar(p_eval->coordsAng);
     const bool standing = hasMolecularPlane(p_eval->coordsAng);
     p_plane->Enable(0, flat || standing);
-    p_plane->Enable(2, standing);
+    const bool linear = isLinear(p_eval->coordsAng);
+    p_plane->Enable(2, standing || linear);
     const wxString why = labels.size() == 1
         ? wxString("One atom has no molecular plane: the map lies in the plane of the screen; turn the molecule and press \"Update from view\".")
         : wxString("This molecule is not planar: the molecular plane is the best-fit plane through all atoms.");
     if (!flat) p_plane->SetItemToolTip(0, why);
-    if (!standing) p_plane->SetItemToolTip(2, flat
-        ? wxString("A linear molecule has no molecular plane to stand on: use \"Through three atoms\" or the molecular plane.")
-        : why);
+    if (linear) p_plane->SetItemToolTip(2,
+        "Through the line A-B, turned 90 degrees from the plane through the axis (the plane in which the other pi orbital of a pair is not zero)");
+    else if (!standing) p_plane->SetItemToolTip(2, why);
     p_plane->SetSelection(flat || standing ? 0 : 1);
     //  A lone atom has no molecular plane: start from the screen plane (the
     //  unrotated camera when the viewer is not there yet).
@@ -378,6 +379,8 @@ void DensityMapPanel::build()
   //  of the plane description at the bottom of the panel.
   p_caption = new wxStaticText(p_body, wxID_ANY, wxEmptyString);
   p_status = new wxStaticText(p_body, wxID_ANY, wxEmptyString);
+  p_perp = new wxButton(p_body, ID_PERP, "Show the perpendicular plane");
+  p_perp->Hide();
   //  The four actions in one grid of equal widths (as "Mode in the viewer"
   //  in the Vibrational Frequencies panel); height is what the map lacks.
   //  One Options toggle; the rarely used actions sit inside it with the
@@ -452,6 +455,8 @@ void DensityMapPanel::build()
   top->Add(p_canvas, 1, wxEXPAND);
   top->Add(p_caption, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 6);
   top->Add(p_status, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
+  top->Add(p_perp, 0, wxLEFT | wxRIGHT | wxBOTTOM, 6);
+  Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { showPerpendicular(); }, ID_PERP);
 
   Bind(wxEVT_CHOICE, &DensityMapPanel::onControl, this);
   Bind(wxEVT_RADIOBOX, &DensityMapPanel::onControl, this);
@@ -1074,12 +1079,24 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
   if (!done) return;
   if (p_zoomed) out.levelTop = p_levelTop;
   p_map = out;
+  //  The atoms picked for the plane are marked in the picture.
+  if (const int kind = p_plane->GetSelection(); kind == 1 || kind == 2) {
+    const int picked[3] = { p_atomA->GetSelection(), p_atomB->GetSelection(),
+                            kind == 1 ? p_atomC->GetSelection() : -1 };
+    for (int i : picked)
+      if (i >= 0 && i < (int)p_map.atoms.size()) p_map.atoms[i].defines = true;
+  }
   p_mapCount++;
   p_haveMap = true;
   p_stale = false;
   p_mapCoarse = coarse;
   p_canvas->show(p_map);
   std::string lev;
+  //  Both extremes at rounding level over the whole plane: a nodal plane
+  //  (the second component of a pi pair in the plane of the first).
+  const bool nodal = !p_map.difference && p_map.quantity == ORBITAL &&
+      std::max(fabs(p_map.zmin), fabs(p_map.zmax)) < 1e-6 && perpendicularPlane() >= 0;
+  if (p_perp) p_perp->Show(nodal);
   {
     bool scaled = false;
     vector<double> lv = mapLevels(p_map, scaled);
@@ -1106,11 +1123,29 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
   } else
   p_statusText = coarse ? (p_dragging ? "Coarse grid while dragging"
                                        : "Coarse grid while zooming or stepping")
+      : nodal ? "Orbital " + std::to_string(p_mo->GetValue()) +
+                " has a nodal plane here: it is zero in the drawn plane. "
+                "Use the perpendicular plane."
       : lev.empty() ? std::string("No contour level is reached in this plane")
       : "Contours at " + lev + " (each twice the previous)" +
         (p_map.quantity == ORBITAL ? "; dashed: negative" : "");
   relayout();
   drawPlaneInViewer();
+}
+
+//  The other of the two planes that stand on the molecular axis or plane,
+//  or -1 when the current plane is neither or the other is not available.
+int DensityMapPanel::perpendicularPlane() const
+{
+  const int now = p_plane ? p_plane->GetSelection() : -1;
+  const int to = now == 0 ? 2 : now == 2 ? 0 : -1;
+  return to >= 0 && p_plane->IsItemEnabled(to) ? to : -1;
+}
+
+bool DensityMapPanel::showPerpendicular()
+{
+  const int to = perpendicularPlane();
+  return to >= 0 && choosePlane(to);
 }
 
 bool DensityMapPanel::setView(int orbital, bool beta, int plane, int a, int b,
@@ -1349,6 +1384,8 @@ string DensityMapPanel::state() const
          (p_spin->GetSelection() == 1 ? " beta\n" : " alpha\n");
   s += "why3d " + p_why3D + "\n";
   s += "maps " + std::to_string(p_mapCount) + "\n";
+  s += "perpbutton " + string(p_perp && p_perp->IsShown() ? "1" : "0") + "\n";
+  s += "status " + p_statusText + "\n";
   s += "planeinviewer " + string(p_inViewer ? "1" : "0") + "\n";
   snprintf(buf, sizeof buf, "panel %d %d\ncanvas %d %d\n", GetSize().x, GetSize().y,
            p_canvas ? p_canvas->GetSize().x : 0, p_canvas ? p_canvas->GetSize().y : 0);
@@ -1363,6 +1400,9 @@ string DensityMapPanel::state() const
            p_map.difference ? 1 : 0, (int)p_fragments.size(), p_map.colourLimit);
   s += buf;
   s += "plane " + p_map.plane.description + "\n";
+  s += "defining";
+  for (const auto& k : p_map.atoms) if (k.defines) s += " " + k.label;
+  s += "\n";
   s += "labelled";
   for (const string& l : densityMapLabelled(p_map)) s += " " + l;
   s += "\n";
