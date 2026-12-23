@@ -60,6 +60,11 @@ class JobParser
       // Whether the script of this parse type reads several blocks at once.
       static bool takesBatch(const string& codeName, const string& propKey);
 
+      // The parse type has Replace=yes and this block is the whole file or the
+      // start of a followed one: its steps replace the stored ones.
+      void replaceSteps(const string& codeName, const string& propKey,
+                        bool fromFile);
+
       // False when the script failed; nothing is stored then.
       bool storeProperty(RCommand* localconn,
             const string& codeName,

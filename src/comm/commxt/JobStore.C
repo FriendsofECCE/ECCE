@@ -849,6 +849,8 @@ bool calcStoreData(string parseType, int callCount,
   propertyMapPairToValue properties;
   pair < string, int > mapPair;
   const size_t logged = eccejoblog.length();
+  if (data == NULL || fromFile)
+    jobparser->replaceSteps(cpCodeName, parseType, fromFile);
   const bool ok =
       jobparser->storeProperty(localconn, cpCodeName.c_str(),
                                parseType.c_str(), properties, callCount, data,

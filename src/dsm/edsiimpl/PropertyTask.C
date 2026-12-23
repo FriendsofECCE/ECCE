@@ -46,6 +46,7 @@ static void warnShape(const std::string& calc, const std::string& prop,
 #include "dsm/ScanPoint.H"
 #include "dsm/Session.H"
 #include "dsm/VDoc.H"
+#include "dsm/IPropCache.H"
 
 #include "tdat/PropString.H"
 #include "tdat/ResultsFromCalc.H"
@@ -307,10 +308,12 @@ TProperty* PropertyTask::updateProperty(const string& name, const string& value)
            // This can happen especially at applications startup time where
            // an updated came in, which forced getting the property which by
            // then has the data in the message.  So just return
-           if (currentCount >= step) return property;
+           const bool replaced =
+              value.find(IPropCache::replacedMark()) != string::npos;
+           if (currentCount >= step && !replaced) return property;
 
 
-           if (currentCount+1 < step) {
+           if (replaced || currentCount+1 < step) {
               // have to erase or getProperty fails....
               map<string, TProperty* , less<string> >::iterator cur =
                  p_properties.find(name);

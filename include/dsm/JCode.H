@@ -104,6 +104,9 @@ class JCode
   string parseScript(const string& key) const;
   // Batch=yes in the .desc: the script takes several blocks in one input.
   bool parseBatch(const string& key) const;
+  // Replace=yes: a File= block, or a followed file read from its start, takes
+  // the place of the steps stored so far instead of adding to them.
+  bool parseReplace(const string& key) const;
   string launchPPScript() const;
   // The check of the input that runs on the compute machine before the
   // submission, and the script that reads its output here; "" for none.
@@ -192,7 +195,7 @@ class JCode
   string getValue(const string& key) const;
 
   private:
-  string parseEntry(const string& key, bool batch) const;
+  string parseEntry(const string& key, const string& what) const;
   void cacheTheories();
 
   
