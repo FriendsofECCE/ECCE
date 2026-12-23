@@ -1,0 +1,15 @@
+title Formaldehyde, B3LYP/def2-SVP, optimisation, then singlet and triplet excited states (TDA)
+charge 0
+multiplicity 1
+method b3lyp
+basis def2-SVP
+runtype optimize
+opt_conv tight
+excited_states 6
+excited_spin both
+geometry
+ C      0.0000000000     0.0000000000    -0.5296000000
+ O      0.0000000000     0.0000000000     0.6754000000
+ H      0.0000000000     0.9359000000    -1.1123000000
+ H      0.0000000000    -0.9359000000    -1.1123000000
+end

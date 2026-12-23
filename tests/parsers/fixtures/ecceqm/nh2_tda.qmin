@@ -1,0 +1,11 @@
+charge 0
+multiplicity 2
+method ub3lyp
+basis def2-SVP
+runtype energy
+excited_states 3
+geometry
+N 0.0000000000 0.0000000000 0.1415000000
+H 0.0000000000 0.8038000000 -0.4953000000
+H 0.0000000000 -0.8038000000 -0.4953000000
+end
