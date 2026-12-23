@@ -34,6 +34,7 @@ bool CodePrograms::described(const string& code, Description& d)
     jcode->get_string("ProgramEnvironmentExample", d.environmentExample);
     jcode->get_string("ProgramCommandExample", d.commandExample);
     jcode->get_string_list("ProgramRows", d.rows);
+    jcode->get_string("ProgramTest", d.test);
     return !d.names.empty();
 }
 

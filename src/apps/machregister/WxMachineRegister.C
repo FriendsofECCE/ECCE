@@ -161,6 +161,9 @@ WxMachineRegister::WxMachineRegister(wxWindow* parent, const bool admin)
     p_rawDlg = NULL;
     p_toolDlg = NULL;
     p_addBusy = false;
+    p_testBtn = NULL;
+    p_testTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { this->testTick(); }, p_testTimer.GetId());
     p_wordsDlg = NULL;
     p_wordsList = NULL;
     p_wordsInsert = NULL;
@@ -803,8 +806,14 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
     add->SetToolTip("Add a program to this machine: look for it there, check "
                     "it, and put it in the form");
     add->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { this->addCode(); });
-    left->Add(add, wxSizerFlags().Expand().Border(wxTOP, 4));
+    p_testBtn = new ewxButton(page, wxID_ANY, "Test job");
+    p_testBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { this->testJob(); });
+    wxBoxSizer* addRow = new wxBoxSizer(wxHORIZONTAL);
+    addRow->Add(add, wxSizerFlags(1).Expand());
+    addRow->Add(p_testBtn, wxSizerFlags(1).Expand().Border(wxLEFT, 4));
+    left->Add(addRow, wxSizerFlags().Expand().Border(wxTOP, 4));
     reg("code:add", add);
+    reg("code:test", p_testBtn);
     //  Codes unticked in Preferences > Codes stay out of the list unless
     //  asked for; registering one turns it on there (save()).
     p_showHidden = new wxCheckBox(page, wxID_ANY, "Show hidden codes");
@@ -1233,6 +1242,7 @@ void WxMachineRegister::selectCode(int index)
     bool was = p_inCtrlUpdate;
     p_inCtrlUpdate = true;
     showCode();
+    updateTestButton();
     blocksToControls();
     p_inCtrlUpdate = was;
     updateDirty();

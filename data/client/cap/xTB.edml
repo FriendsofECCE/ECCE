@@ -104,6 +104,7 @@
 
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->
 <ProgramNames>xtb</ProgramNames>
+<ProgramTest>Examples/Getting_Started/water_xtb</ProgramTest>
 <ProgramSignature>xtb</ProgramSignature>
 <ProgramVersion>--version</ProgramVersion>
 <ProgramExample>/usr/bin/xtb</ProgramExample>

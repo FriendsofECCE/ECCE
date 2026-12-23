@@ -325,6 +325,7 @@
 
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->
 <ProgramNames>nwchem</ProgramNames>
+<ProgramTest>Examples/Getting_Started/methane</ProgramTest>
 <ProgramSignature>NWChem</ProgramSignature>
 <ProgramExample>/usr/bin/nwchem</ProgramExample>
 <ProgramCommand>$nwchem $inFile &gt; $outFile 2&gt;&amp;1

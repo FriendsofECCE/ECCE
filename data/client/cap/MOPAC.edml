@@ -249,6 +249,7 @@
 
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->
 <ProgramNames>MOPAC2016.exe mopac</ProgramNames>
+<ProgramTest>Examples/Getting_Started/ammonia</ProgramTest>
 <ProgramSignature>MOPAC</ProgramSignature>
 <ProgramVersion>--version</ProgramVersion>
 <ProgramExample>/opt/mopac/MOPAC2016.exe /usr/bin/mopac</ProgramExample>
