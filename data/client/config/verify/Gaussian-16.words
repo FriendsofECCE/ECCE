@@ -3,6 +3,7 @@
 #p
 $theory
 %-2s%3d
+%.6f
 %.6f\n
 %.8f
 %16.8f
@@ -20,6 +21,7 @@ $theory
 %s\n
 %s\nepsinf
 ****\n
+--link1--\n
 -demon\n
 .0
 .basis
@@ -92,6 +94,7 @@ $theory
 \w*
 \w+\
 ^[-+]?\d+$
+^[cds]
 ^\d+$
 ^\s*<group>
 ^\s*<scan\s+steps
@@ -153,6 +156,7 @@ basis
 basis"
 bb1k
 bb95
+be
 becke
 becke88
 becke89
@@ -231,6 +235,7 @@ coarse
 coarsegrid
 coefficient
 computeraman
+computevcd
 constraint>
 continuous
 convergencealgorithm
@@ -303,6 +308,7 @@ dunning
 dunning-hay
 dz
 dzp
+ecce-rigid-scan
 ecp
 efieldstepsize
 else
@@ -541,6 +547,7 @@ or
 orbitalguesscards
 orbitals
 origin
+orthogonal
 os.fsencode
 out
 p
@@ -597,6 +604,7 @@ revision:
 revtpss
 rexponent
 rhf
+rigid
 rmp2
 rmp3
 rmp4
@@ -616,6 +624,7 @@ s8
 savenbos
 savenormalmodes
 scalar
+scan
 scf
 scf.convergencealgorithm
 scf.convergencedensity.value
@@ -679,6 +688,7 @@ temperature
 th
 thcth
 thcthhyb
+the
 theory
 theory:
 tight
@@ -718,6 +728,7 @@ ump4
 undefined
 unknown
 unrecognized
+up:
 uqcisd
 useaim
 usehirshfeld
@@ -730,6 +741,7 @@ usesymmetry
 v
 value
 value>\s*$
+vcd
 vdz
 very
 verytight

@@ -46,8 +46,10 @@
 >\s*$
 ?[5-8][+z]
 ?aug-.*v\
+?|c[78][vh]|c9.*|d[79].*|d8d?
 [a-z][a-z]?
 [b
+[cds]
 \d+
 \n
 \nend\ntask
@@ -428,6 +430,7 @@ mod.
 moddir
 model
 modified
+molecule
 mp
 mp2
 mp_usetightconvergence
@@ -583,8 +586,10 @@ stepsizerms
 suffix
 suffix_list:
 symbol
+symmetry
 system
 t
+tables
 take
 task
 tce
