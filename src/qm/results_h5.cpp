@@ -85,8 +85,15 @@ bool write_results_h5(const std::string& path, const Input& in, const Basis& b, 
     m.label.push_back(element_symbol(a.Z));
     for (int k = 0; k < 3; ++k) m.coord.push_back(a.x[k]);
   }
-  if (!b.ecps().empty())
+  if (!b.ecps().empty()) {
     for (const Atom& a : at.atoms) m.nuclearCharge.push_back(a.nuclear_charge());
+    m.ecp.kind = "ECP";
+    for (const auto& e : b.ecps()) {
+      m.ecp.atom.push_back(e.first);
+      m.ecp.name.push_back(in.basis);
+      m.ecp.ncore.push_back(e.second.ncore);
+    }
+  }
   m.geomEnergy.push_back(r.energy);
   m.nelectron[0] = at.nalpha();
   m.nelectron[1] = at.nbeta();
