@@ -46,13 +46,16 @@ static string p_dcQualifierNamespace = "http://purl.org/dc/terms/";
  * 
  * @param url Address of VDoc
  * @param createVdoc If true, indicates that a new VDoc should be created.
+ * @param known The url's own properties, the empty ones too, when the caller
+ *              has just read them: saves two requests to the server.
  *        Otherwise, load the VDoc located at the provided Url. 
  *
  * @throw DavException Indicates problem with access to DAV server.
  * @throw InvalidException  Url is not recognized as a valid VDoc.
  *
  */
-VDoc::VDoc(const EcceURL& url, bool createVdoc)
+VDoc::VDoc(const EcceURL& url, bool createVdoc,
+           const vector<MetaDataResult> *known)
   : p_loadingMetaData(false)
 {
   // Set base URL
@@ -72,10 +75,16 @@ VDoc::VDoc(const EcceURL& url, bool createVdoc)
       // The name loaders all read the base resource. Share one snapshot
       // while constructing it, then discard it so later reads stay fresh.
       vector<MetaDataRequest> requests;
-      if (!p_edsi->getMetaData(requests, p_loadValues, false))
+      if (known != 0) {
+        p_loadNames = *known;
+        for (const MetaDataResult& item : *known)
+          if (!item.value.empty()) p_loadValues.push_back(item);
+      } else if (!p_edsi->getMetaData(requests, p_loadValues, false))
         throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
       // An SSH folder is read by the file code as well (SftpEDSI).
-      if (p_base.getProtocol() == "file" || p_base.getProtocol() == "sftp") {
+      if (known != 0) {
+        // The names came with the values.
+      } else if (p_base.getProtocol() == "file" || p_base.getProtocol() == "sftp") {
         p_loadNames = p_loadValues;
       } else if (!p_edsi->describeMetaData(p_loadNames)) {
         throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);

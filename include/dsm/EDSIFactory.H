@@ -59,7 +59,8 @@ class EDSIFactory {
     // specific interface getters
     ///////////////////////////////
     static EDSI* getEDSI(const EcceURL& url);
-    static VDoc* getVdoc(const EcceURL& url);
+    static VDoc* getVdoc(const EcceURL& url,
+                         const std::vector<MetaDataResult> *known = 0);
     static IPropCache* getIPropCache(const EcceURL& url, 
                                      const bool storage = true, 
                                      const int maxStorageFailure = 10);

@@ -154,8 +154,8 @@ class VDoc {
 
     // Only EDSIFactory can create a VDoc
     VDoc(const EcceURL& url, 
-         bool createVdoc = false) 
-;
+         bool createVdoc = false,
+         const vector<MetaDataResult> *known = 0);
 
   private:
 

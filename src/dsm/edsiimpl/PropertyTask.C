@@ -196,21 +196,47 @@ std::set<string> PropertyTask::storedPropertyNames()
     }
     // A redrawn folder table asks every row again: on a server that would be
     // a round trip per calculation.
-    p_storedNames.clear();
-    // A list without an energy is not kept: another program may be about to
-    // parse the calculation again, which this one is not told of.
-    if (!getURL().isLocal() && getState() >= ResourceDescriptor::STATE_COMPLETED &&
-        (names.count("TE") || names.count("HFENERGY") ||
-         names.count("SCANENERGY") || names.count("IRCENERGY"))) {
-      p_storedNames = names;
-      p_storedNamesState = state;
-    }
+    keepStoredNames(names);
   }
   // Without a listing the caller cannot tell what is missing.
   if (!names.empty())
     for (const auto& loaded : p_properties)
       if (loaded.second) names.insert(loaded.first);
   return names;
+}
+
+
+void PropertyTask::keepStoredNames(const std::set<string>& names)
+{
+  p_storedNames.clear();
+  // A list without an energy is not kept: another program may be about to
+  // parse the calculation again, which this one is not told of.
+  if (!getURL().isLocal() && getState() >= ResourceDescriptor::STATE_COMPLETED &&
+      (names.count("TE") || names.count("HFENERGY") ||
+       names.count("SCANENERGY") || names.count("IRCENERGY"))) {
+    p_storedNames = names;
+    p_storedNamesState = getProp(VDoc::getEcceNamespace() + ":state");
+  }
+}
+
+
+void PropertyTask::adoptListing(const ResourceMetaDataResult& own,
+                        const vector<const ResourceMetaDataResult*>& below)
+{
+  ChemistryTask::adoptListing(own, below);
+  string props = getURL().getFile();
+  if (!props.empty() && props.back() == '/') props.pop_back();
+  props += "/Props/";
+  std::set<string> names;
+  for (const ResourceMetaDataResult *member : below) {
+    string path = member->url.getFile();
+    if (!path.empty() && path.back() == '/') path.pop_back();
+    if (path.size() > props.size() &&
+        path.compare(0, props.size(), props) == 0 &&
+        path.find('/', props.size()) == string::npos)
+      names.insert(path.substr(props.size()));
+  }
+  keepStoredNames(names);
 }
 
 

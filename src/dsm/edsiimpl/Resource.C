@@ -7,6 +7,7 @@
 #include "dsm/SftpEDSI.H"
 
 #include <iostream>
+#include <map>
   using std::cout;
   using std::cerr;
   using std::endl;
@@ -417,6 +418,85 @@ bool Resource::move(EcceURL& target)
 
 
 
+namespace {
+
+string pathOf(const EcceURL& url)
+{
+  string path = url.getFile();
+  while (path.size() > 1 && path.back() == '/') path.pop_back();
+  return path;
+}
+
+
+/**
+ * The calculations of a folder with everything below them.  On a data server
+ * each request is a round trip, so a folder that holds calculations only is
+ * read with one request; one with sub-folders with one per calculation, since
+ * a single one would read the sub-folders' calculations as well.
+ */
+class TreeListing
+{
+  public:
+    struct Entry {
+      const ResourceMetaDataResult *own = 0;
+      vector<const ResourceMetaDataResult*> below;
+    };
+
+    TreeListing(EDSI *edsi, const EcceURL& folder,
+                const vector<ResourceMetaDataResult>& children)
+      : p_edsi(edsi), p_folder(folder)
+    {
+      int calculations = 0;
+      bool folders = false;
+      for (const ResourceMetaDataResult& child : children) {
+        if (child.resourcetype == ResourceDescriptor::RT_VIRTUAL_DOCUMENT)
+          calculations++;
+        else if (child.resourcetype == ResourceDescriptor::RT_COLLECTION)
+          folders = true;
+      }
+      // The answer is held in memory as a whole, hence the upper limit.
+      p_whole = calculations > 1 && calculations <= 300 && !folders &&
+                read(folder);
+    }
+
+    /** 0 when the calculation has to be asked for itself. */
+    const Entry *of(const EcceURL& url)
+    {
+      if (!p_whole && !read(url)) return 0;
+      auto found = p_entries.find(pathOf(url));
+      return found != p_entries.end() && found->second.own ? &found->second : 0;
+    }
+
+  private:
+    bool read(const EcceURL& top)
+    {
+      p_entries.clear();
+      p_edsi->setURL(top);
+      const bool ok = p_edsi->listTree(p_results);
+      p_edsi->setURL(p_folder);
+      if (!ok) return false;
+      const string prefix = pathOf(p_folder) + "/";
+      for (const ResourceMetaDataResult& item : p_results) {
+        const string path = pathOf(item.url);
+        if (path.compare(0, prefix.size(), prefix) != 0) continue;
+        const size_t slash = path.find('/', prefix.size());
+        Entry& entry = p_entries[path.substr(0, slash)];
+        if (slash == string::npos) entry.own = &item;
+        else entry.below.push_back(&item);
+      }
+      return true;
+    }
+
+    EDSI *p_edsi;
+    EcceURL p_folder;
+    bool p_whole = false;
+    vector<ResourceMetaDataResult> p_results;
+    std::map<string, Entry> p_entries;
+};
+
+}
+
+
 /**
  * Returns the children resources of a resource, if any.  This is
  * the default implementation for a resource.  Other resource
@@ -461,6 +541,7 @@ vector<Resource*> * Resource::getChildren(bool refresh)
       p_children = new vector<Resource*>;
 
       int cnt = children.size();
+      TreeListing below(getEDSI(), url, children);
       Resource *resource = 0;
       string name = "";
       for (idx=0; idx<cnt; idx++) {
@@ -472,8 +553,10 @@ vector<Resource*> * Resource::getChildren(bool refresh)
         resource = EDSIFactory::getResource(children[idx].url,
                                             children[idx]);  
         if (resource != 0) {
-          if (dynamic_cast<TaskJob*>(resource)) {
-            resource->updateProps();
+          if (TaskJob *task = dynamic_cast<TaskJob*>(resource)) {
+            const TreeListing::Entry *entry = below.of(children[idx].url);
+            if (entry) task->adoptListing(*entry->own, entry->below);
+            else task->updateProps();
           }
           else {
             resource->cacheProps(children[idx].metaData);

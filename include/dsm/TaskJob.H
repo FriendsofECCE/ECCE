@@ -6,6 +6,7 @@
 #ifndef _TASKJOB_HH
 #define _TASKJOB_HH
 
+#include <chrono>
 #include <iostream>
  using std::istream;
 
@@ -27,6 +28,7 @@
 
 #include "tdat/ITaskModel.H"
 
+#include "dsm/EDSI.H"
 #include "dsm/Job.H"
 #include "dsm/JCode.H"
 #include "dsm/Resource.H"
@@ -248,6 +250,14 @@ class TaskJob : public Job,
       virtual bool setURL(const EcceURL& url);
       virtual void updateProps();
 
+      /**
+       * What updateProps() reads, taken from a listing of the calculation and
+       * all below it (EDSI::listTree) instead of requests of its own.
+       */
+      friend class Resource;
+      virtual void adoptListing(const ResourceMetaDataResult& own,
+                        const vector<const ResourceMetaDataResult*>& below);
+
       virtual void   processImportParameters(const Preferences& params)
 ;
 
@@ -258,6 +268,11 @@ class TaskJob : public Job,
       VDoc *getVDoc() const;
   
       VDoc *p_vdoc;        /**< Ecce Virtual Document */
+
+      // The calculation's own properties from the listing, for the first
+      // getVDoc() after it: a folder's table asks for that at once.
+      vector<MetaDataResult> p_listed;
+      std::chrono::steady_clock::time_point p_listedAt;
 
 };
 
