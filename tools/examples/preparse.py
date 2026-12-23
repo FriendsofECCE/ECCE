@@ -13,6 +13,12 @@ the output it came from (StoredCalcCopy::stampOf).  Run it when an example
 or a parser changes; tests/apps/examples_preparsed_test.py fails when a stored
 copy no longer agrees with a parse.
 
+    preparse.py [--wait SECONDS] [--allow-loss] [SET ...]
+
+--wait: how long a set's import may take (default 3600).  A calculation that
+would lose a file its stored copy has is reported and its set is left as it
+was, unless --allow-loss is given.  The other sets go on; exit 1 at the end.
+
 It may regenerate only the sets whose stored copy IS a parse of the output:
 every set except Docking.  A Docking example's stored/ is a copy of a real
 launched run (Inputs/vina.vinain, Inputs/vina.vinafrag, Outputs/vina.vinaout
@@ -22,6 +28,7 @@ when such a set is named, and skips it with a warning in a run over all
 sets.  Regenerate those by launching the calculation through ECCE and
 storing the result (#1393).
 """
+import argparse
 import gzip
 import os
 import re
@@ -189,16 +196,35 @@ def runArms(setId):
     return found
 
 
+def filesOf(calcDir):
+    """Files of a stored calculation, a compressed output by its plain name."""
+    found = set()
+    for base, _dirs, names in os.walk(calcDir):
+        for n in names:
+            if n.startswith("Thumbnail") or n.endswith(".lock"):
+                continue
+            rel = os.path.relpath(os.path.join(base, n), calcDir)
+            found.add(rel[:-3] if rel.endswith(".gz") else rel)
+    return found
+
+
 def main():
     SETS = setsOnDisk()
     # PREPARSE_SETS: for runners that cannot pass arguments (run-offload apptest)
-    named = sys.argv[1:] or os.environ.get("PREPARSE_SETS", "").split()
+    args = argparse.ArgumentParser(description="Regenerate the pre-parsed "
+                                   "copies of the shipped examples.")
+    args.add_argument("--wait", type=int, default=3600, metavar="SECONDS")
+    args.add_argument("--allow-loss", action="store_true")
+    args.add_argument("sets", nargs="*", metavar="SET")
+    args = args.parse_args()
+    named = args.sets or os.environ.get("PREPARSE_SETS", "").split()
     #  A named set may arrive with the trailing slash shell completion adds;
     #  without this it misses SETS and walks past the refusal below.
     named = [n.rstrip("/") for n in named]
     sets = named or sorted(SETS)
     arm = os.path.join(ROOT, "tests", "apps", "examples_arm.py")
-    env = dict(os.environ, ECCE_NO_PREPARSED="1")
+    env = dict(os.environ, ECCE_NO_PREPARSED="1", ECCE_ARM_WAIT=str(args.wait))
+    failed = []
     refused = False
     #  Iterate a copy: the loop drops skipped sets from `sets` itself, and
     #  removing from the list being walked would step over the next entry --
@@ -232,8 +258,18 @@ def main():
         rc = subprocess.run([sys.executable, arm, out, setId, SETS[setId],
                              str(len(outputs))], env=env).returncode
         if rc != 0:
-            return rc
+            failed.append(setId)
+            continue
         project = os.path.join(out, SETS[setId])
+
+        def places(example, output):
+            """(calculation name, its import, its stored/ folder)"""
+            plain = output[:-3] if output.endswith(".gz") else output
+            calc = os.path.splitext(plain)[0]
+            topic = topicsOf(setId).get(example.split("/")[0], "")
+            return (calc, os.path.join(project, topic if "/" in example else "",
+                                       calc),
+                    os.path.join(EXAMPLES, setId, example, "stored"))
         #  Checked before anything is stored, so a refused set is left whole.
         for calc, path in sorted(calcDirs(project).items()):
             other = wrongVersion(path)
@@ -243,19 +279,26 @@ def main():
                       % (calc, other, apps.treeVersion(), setId),
                       file=sys.stderr)
                 return 1
+        lost = {}
+        for example, output in outputs.items():
+            calc, parsed, dest = places(example, output)
+            gone = filesOf(os.path.join(dest, calc)) - filesOf(parsed)
+            if gone:
+                lost[example] = sorted(gone)
+        for example in sorted(lost):
+            print("preparse.py: %s %s: the parse has no %s"
+                  % (setId, example, ", ".join(lost[example])), file=sys.stderr)
+        if lost and not args.allow_loss:
+            print("preparse.py: set %r not stored" % setId, file=sys.stderr)
+            failed.append(setId)
+            continue
         for example, output in outputs.items():
             plain = output[:-3] if output.endswith(".gz") else output
-            calc = os.path.splitext(plain)[0]
-            topic = topicsOf(setId).get(example.split("/")[0], "")
-            if "/" in example:
-                parent = os.path.join(project, topic)
-            else:
-                parent = project
-            dest = os.path.join(EXAMPLES, setId, example, "stored")
+            calc, parsed, dest = places(example, output)
             oldH5 = os.path.join(dest, calc, "Outputs", "results.h5")
             kept = open(oldH5, "rb").read() if os.path.exists(oldH5) else None
             shutil.rmtree(dest, ignore_errors=True)
-            shutil.copytree(os.path.join(parent, calc),
+            shutil.copytree(parsed,
                             os.path.join(dest, calc), symlinks=True,
                             ignore=shutil.ignore_patterns("Thumbnail*", "*.lock"))
             neutralPaths(os.path.join(dest, calc))
@@ -284,7 +327,9 @@ def main():
                         + "\n")
             print("stored", setId, example)
         shutil.rmtree(out, ignore_errors=True)
-    return 0
+    if failed:
+        print("preparse.py: not stored: " + ", ".join(failed), file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

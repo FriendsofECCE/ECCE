@@ -11,6 +11,7 @@ the import time the Organizer logged, and how many examples were copied from
 a pre-parsed copy and how many were parsed.  ECCE_NO_PREPARSED=1 in the
 environment forces the parse.  Used by examples_preparsed_test.py and by
 tools/examples/preparse.py.  Exit 77 (skip) without an install or Xvfb.
+ECCE_ARM_WAIT sets the longest wait in seconds (default 900).
 """
 import os
 import re
@@ -44,10 +45,25 @@ def propsOf(project):
     return found
 
 
-def waitStable(project, count, seconds=900, seen=None):
-    """The property files of all `count` calculations stopped changing.
+def storing(state):
+    """How many of this state's parse jobs still run.  The import returns
+    before they end, and a slow parser writes nothing for longer than any
+    settle time: quiet files alone would accept half a calculation."""
+    listed = subprocess.run(["ps", "-axww", "-o", "args="], text=True,
+                            errors="replace", stdout=subprocess.PIPE).stdout
+    return sum(1 for line in listed.splitlines()
+               if state in line and "/bin/eccejobstore " in line
+               and not line.startswith("sh "))
+
+
+def waitStable(project, count, seconds=None, seen=None):
+    """The property files of all `count` calculations stopped changing and
+    no parse job is left.
     SEEN gets the last calculations found and those annotated, for the
     failure message."""
+    if seconds is None:
+        seconds = float(os.environ.get("ECCE_ARM_WAIT") or 900)
+    state0 = os.environ.get("ECCE_REALUSERHOME")
     end = time.time() + seconds
     last, stable, changed = None, 0, time.time()
     while time.time() < end:
@@ -76,7 +92,12 @@ def waitStable(project, count, seconds=900, seen=None):
         if len(now) == count and annotated == count and state == last:
             stable += 1
             if stable >= 20:
-                return changed
+                jobs = storing(state0) if state0 else 0
+                if seen is not None:
+                    seen["jobs"] = jobs
+                if not jobs:
+                    return changed
+                stable = 10
         else:
             stable = 0
             changed = time.time()
@@ -141,9 +162,13 @@ def main():
         for c in found:
             topics[c.split(os.sep)[0]] = topics.get(c.split(os.sep)[0], 0) + 1
         print("%s\nFAIL: the first-start import did not settle: %d of %d "
-              "calculations found (by topic %s), %d without their note %s"
+              "calculations found (by topic %s), %d without their note %s; "
+              "%s; parse jobs still running at the last look: %s"
               % (log[-2000:], len(found), count, topics,
-                 len(seen.get("bare", [])), seen.get("bare", [])[:20]))
+                 len(seen.get("bare", [])), seen.get("bare", [])[:20],
+                 "the Organizer crashed" if result.crashed
+                 else "the wait ended (ECCE_ARM_WAIT)",
+                 seen.get("jobs", "not looked at")))
         return 1
     took = re.findall(r"Organizer: examples %s imported in ([0-9.]+) s" % setId, log)
     copied = len(re.findall(r"Organizer: example copied:", log))
