@@ -17,6 +17,9 @@ from eccepw_tables import PBE, TABLES  # noqa: F401
 
 FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 LEVELS = {'Low': 1, 'Normal': 2, 'High': 3}
+# Bohr magnetons per atom to start from when the dialog does not say; 0 means "per element".
+START = {'Fe': 3.0, 'Co': 2.0, 'Ni': 1.0, 'Mn': 4.0, 'Cr': 3.0, 'O': 1.0}
+OTHER_START = 0.5
 SMEARINGS = {'Marzari-Vanderbilt (cold)': 'cold', 'Gaussian': 'gaussian', 'Methfessel-Paxton': 'methfessel-paxton'}
 
 
@@ -107,10 +110,28 @@ class EccePw(Generator):
             self.refuse('ECCE-PW calculates neutral cells only: set the charge to 0')
         self.metal = self.choice('ES.Theory.PW.Occupations', 'Fixed (insulator)',
                                  ('Fixed (insulator)', 'Smearing (metal)')) == 'Smearing (metal)'
-        # A doublet is what ECCE sets for any odd number of electrons, a metal's too.
-        if numeric(self.value('Multiplicity') or b'1') > 2:
-            self.refuse('ECCE-PW has no spin polarisation: set the multiplicity to singlet, or use another code')
         count = sum(TABLES[self.functional][s][0] for s, _ in self.atoms)
+        # A doublet is what ECCE sets for any odd number of electrons, a metal's too:
+        # alone it does not mean a magnetic metal, so it stays unpolarised.
+        mult = int(numeric(self.value('Multiplicity') or b'1'))
+        wanted = self.flag('ES.Theory.ECCEPW.Spin', 0)
+        self.spin = wanted or mult > 2 or (mult == 2 and not (self.metal and count % 2))
+        self.total = None
+        if self.spin:
+            if mult > 1:
+                self.total = mult - 1
+                if (self.total - count) % 2:
+                    self.refuse('multiplicity %d needs %d unpaired electrons, but the cell has %d valence electrons '
+                                '(%s number): change the multiplicity' % (mult, self.total, count,
+                                                                         'an odd' if count % 2 else 'an even'))
+            elif self.flag('ES.Theory.ECCEPW.FixMoment', 0):
+                self.total = self.number('ES.Theory.ECCEPW.TotalMoment', '0', 'the total moment', positive=False)
+            if self.total is None and not self.metal:
+                self.refuse('an insulator with spin polarisation needs a total moment: tick Fix total moment in '
+                            'Theory Details (or set the multiplicity), or choose Smearing (metal) under Occupations')
+            if self.runtype == 'Energy' and self.flag('ES.Runtype.ECCEPW.Dos', 0):
+                self.refuse('ECCE-PW does not calculate the density of states with spin polarisation: '
+                            'untick Density of states under Run Details, or untick Spin polarised')
         if count % 2 and not self.metal:
             self.refuse('the cell has %d valence electrons, an odd number: choose Smearing (metal) under Occupations '
                         'in Theory Details' % count)
@@ -136,7 +157,7 @@ class EccePw(Generator):
                  '# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job']
         lines += ['pseudo %s %s.upf' % (k, k) for k in self.kinds]
         magnetic = [k for k in self.kinds if k in ('Fe', 'Ni')]
-        if magnetic:
+        if magnetic and not self.spin:
             lines.append('# %s: calculated as if not magnetic' % ', '.join(magnetic))
         lines.append('cutoff %.10g ry' % self.cutoff)
         scheme = self.choice('ES.Theory.PW.KPointScheme', 'Monkhorst-Pack grid',
@@ -154,6 +175,13 @@ class EccePw(Generator):
             kind = self.choice('ES.Theory.PW.Smearing', 'Marzari-Vanderbilt (cold)', tuple(SMEARINGS))
             lines += ['smearing ' + SMEARINGS[kind],
                       'smearing_width %.10g ry' % self.number('ES.Theory.PW.Degauss', '0.02', 'the smearing width')]
+        if self.spin:
+            lines.append('spin yes')
+            given = self.number('ES.Theory.ECCEPW.StartMoment', '0', 'the start moment', positive=False)
+            for k in self.kinds:
+                lines.append('start_moment %s %g' % (k, given if given and k in START else START.get(k, OTHER_START)))
+            if self.total is not None:
+                lines.append('total_moment %g' % self.total)
         return self.put(lines)
 
     def Run(self, *args):

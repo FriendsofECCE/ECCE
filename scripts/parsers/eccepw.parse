@@ -49,15 +49,27 @@ def levels(lines, head, stop):
 
 
 def result(lines):
+    # With spin the k-points come twice, spin up first; only spin up is stored (the
+    # majority spin for a positive moment), the Fermi level is that of the spin up.
+    fermi = r'Fermi level +(-?\d+\.\d+) eV'
+    if 'Spin down' in lines:
+        down = lines.index('Spin down')
+        end = next((i for i in range(down, len(lines)) if re.match(r'Fermi level|Highest filled|WARNING', lines[i])),
+                   len(lines))
+        lines = lines[:down] + lines[end:]
+        fermi = r'Fermi levels? +(-?\d+\.\d+) eV'
+    lines = [l for l in lines if l != 'Spin up']
     heads, bands = levels(lines, r'k +\d', r'Fermi level|Highest filled|WARNING|\s*$')
     points = rows([' '.join(h[2:5] + h[6:]) for h in heads], 0, 4, 4)
     if points:
         names = [h[1] for h in heads]
         table('KPOINTS', points, 'NA', names, ('K1', 'K2', 'K3', 'Weight'), '%.8f')
         table('KEIGEN', bands, 'eV', names, [str(b + 1) for b in range(len(bands[0]))], '%.5f')
-    for key, form, units in (('EFERMI', r'Fermi level +(-?\d+\.\d+) eV', 'eV'),
+    for key, form, units in (('EFERMI', fermi, 'eV'),
                              ('HLGAP', r'Gap at these k +(-?\d+\.\d+) eV', 'eV'),
-                             ('TE', r'  TOTAL ENERGY +(-?\d+\.\d+)', 'Hartree')):
+                             ('TE', r'  TOTAL ENERGY +(-?\d+\.\d+)', 'Hartree'),
+                             ('TOTALMAG', r'Total magnetisation +(-?\d+\.\d+) Bohr', 'muB'),
+                             ('ABSMAG', r'Absolute magnetisation +(\d+\.\d+) Bohr', 'muB')):
         for line in lines:
             m = re.match(form, line)
             if m:
@@ -88,7 +100,7 @@ def relaxation(lines):
 
 def path(lines):
     # A metal has no filled count ("Fermi level" in its place); BANDFILL then stays absent.
-    m = re.match(r'Band structure: .*?(\d+) filled', lines[0])
+    m = re.match(r'Band structure(?:, spin up)?: .*?(\d+) filled', lines[0])
     if m:
         print('key: BANDFILL\nsize:\n1\nvalues:\n%s\nEND' % m[1])
     heads, bands = levels(lines[1:], r'path +\d', r'End of|WARNING|\s*$')
@@ -114,7 +126,7 @@ def main():
         result(lines)
     elif first.startswith('Relaxation step'):
         relaxation(lines)
-    elif first.startswith('Band structure:'):
+    elif re.match(r'Band structure(, spin up)?:', first):
         path(lines)
     elif first.startswith('Density of states:'):
         dos(lines)

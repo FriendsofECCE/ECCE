@@ -14,7 +14,7 @@ Lines=1
 # every other table of numbers.
 [EWVEC][DELTAE]
 Script=eccepw.parse
-Begin=^\s*\d+\s+-?\d+\.\d{10}\s+\d\.\d{3}e[-+]\d+\s+\d+\.\d\s+\d+\.\d\d\s*$
+Begin=^\s*\d+\s+-?\d+\.\d{10}\s+\d\.\d{3}e[-+]\d+\s+\d+\.\d\s+\d+\.\d\d(?:\s+-?\d+\.\d+)?\s*$
 Frequency=all
 Skip=0
 Lines=1
@@ -23,7 +23,7 @@ Lines=1
 # Levels, Fermi level or gap, and energy of the finished SCF. "NOT CONVERGED"
 # heads the same tables otherwise, and those are not read. The End line follows
 # the total energy in every run.
-[TE][KPOINTS][KEIGEN][EFERMI][HLGAP]
+[TE][KPOINTS][KEIGEN][EFERMI][HLGAP][TOTALMAG][ABSMAG]
 Script=eccepw.parse
 Begin=^converged in \d+ iterations
 Frequency=all
@@ -67,7 +67,7 @@ Lines=1
 
 [BANDPATH][BANDS][BANDFILL]
 Script=eccepw.parse
-Begin=^Band structure:
+Begin=^Band structure(, spin up)?:
 Frequency=last
 Skip=0
 End=^End of band structure
@@ -128,7 +128,7 @@ Remember=slimit
 [END]
 
 [PROGRESS]
-Begin=^\s*(\d+)\s+(-?\d+\.\d{10})\s+(\d\.\d{3}e[-+]\d+)\s+\d+\.\d\s+\d+\.\d\d\s*$
+Begin=^\s*(\d+)\s+(-?\d+\.\d{10})\s+(\d\.\d{3}e[-+]\d+)\s+\d+\.\d\s+\d+\.\d\d(?:\s+-?\d+\.\d+)?\s*$
 Progress=scf cycle=$1 energy=$2 scferr=$3/{scflimit}
 History=scferr
 [END]
