@@ -3270,7 +3270,59 @@ def MsgSendPort(port):
     MsgSend(MSG_SEP_B.join((MSG_TYPE_PORT.encode('ascii'), _encode_meta(str(port)))))
 
 
+# A run folder that is a marked copy of the calculation (#1083) shows the
+# job's state without the job store; the store's upload at the end replaces
+# it with the stored state.  Same record format and lock as the SSH folder.
+def CopyMetaState(status):
+    m = re.match(r'\s*(\d+)', str(status))
+    if not m:
+        return
+    code = int(m.group(1))
+    if code == MSG_VAL_STAT_RUNNING:
+        state = 'Running'
+    elif code == 0:
+        state = 'Complete'
+    elif code == MSG_VAL_STAT_CANCELLED:
+        state = 'Killed'
+    elif code in (MSG_VAL_STAT_UNAVAIL, MSG_VAL_STAT_IMPORTED):
+        return
+    else:
+        state = 'Failed'
+    meta = '.ecce-meta'
+    if not os.path.isfile(meta):
+        return
+    lock = meta + '.lockdir'
+    try:
+        os.mkdir(lock)
+    except OSError:
+        return
+    try:
+        with open(meta) as f:
+            lines = f.readlines()
+        key = 'http://www.emsl.pnl.gov/ecce:state'
+        if any(re.match(r'\.\t[^\t]*:copyOf\t', l) for l in lines):
+            done = False
+            for i, l in enumerate(lines):
+                m = re.match(r'\.\t' + re.escape(key) + r'\t([^\t]*)\t', l)
+                if m:
+                    lines[i] = '.\t%s\t%s\t%s\n' % (key, m.group(1), state)
+                    done = True
+            if not done:
+                lines.append('.\t%s\t\t%s\n' % (key, state))
+            with open(meta + '.new', 'w') as f:
+                f.writelines(lines)
+            os.rename(meta + '.new', meta)
+    except OSError:
+        pass
+    finally:
+        try:
+            os.rmdir(lock)
+        except OSError:
+            pass
+
+
 def MsgSendStatus(status):
+    CopyMetaState(status)
     MsgSend(MSG_SEP_B.join((MSG_TYPE_STATUS.encode('ascii'), _encode_meta(str(status)))))
 
 
