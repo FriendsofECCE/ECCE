@@ -133,6 +133,18 @@ Details** tick **Density of states**.
 - **Show it:** open **Band Structure** in the Properties list. The curve stands
   beside the bands, or alone if you asked for no bands.
 
+## The number of valence electrons
+
+pw.x treats only the valence electrons; the pseudopotential file of each
+element says how many it has. After **Save**, the notes line of the
+Calculation Editor gives the number for the whole run, for example:
+
+> Valence electrons in this run: 8 (Si 4 per atom, from the pseudopotentials)
+
+The charge is counted. Use the number to check the occupations: an odd
+number needs smearing or a spin-polarized run. The line is missing when the
+pseudopotential files are only on the compute machine.
+
 ## Metals: smearing
 
 A metal has partly filled bands, and a sharp occupation makes the

@@ -112,6 +112,7 @@ class Qe(Generator):
         self.warnOnOddElectronCount()
         self.resolveBands()
         self.resolveDos()
+        self.reportValence()
 
     def emit(self, lines):
         self.line = b'\n'.join(lines)
@@ -595,17 +596,32 @@ class Qe(Generator):
         occupied = not re.search(rb'tetrahedra|smearing', self.value('ES.Theory.PW.Occupations'), re.I)
         return b' moment %d' % self.moment() if spin and occupied else b''
 
-    def valence(self, sym):
+    # Shown in the Calculation Editor's notes.  Files that are only on the
+    # compute machine cannot be read here: then there is nothing to report.
+    def reportValence(self):
+        each = [(self.readValence(sym), sum(self.normalizeSymbol(s) == sym for s, _ in self.atoms), sym) for sym in self.species]
+        if not each or any(z is None for z, _, _ in each):
+            return
+        charge = numeric(self.value('Charge'))
+        text = b'Valence electrons in this run: %.10g (' % (sum(z * n for z, n, _ in each) - charge)
+        text += b', '.join(b'%s %.10g' % (sym, z) for z, _, sym in each) + b' per atom, from the pseudopotentials'
+        sys.stderr.buffer.write(b'ai.qe fact: ' + text + (b'; charge %+.10g' % charge if charge else b'') + b')\n')
+
+    def readValence(self, sym):
         try:
             with open(os.path.join(os.fsdecode(self.pseudoDir()), os.fsdecode(self.pseudoFile[sym])), 'rb') as stream:
                 text = stream.read()
         except OSError:
             text = b''
         m = re.search(rb'\bz_valence\s*=\s*"\s*([^"\s]+)', text) or re.search(rb'^\s*(\S+)\s+Z valence', text, re.M)
-        if not m:
+        return numeric(m[1].replace(b'D', b'E').replace(b'd', b'e')) if m else None
+
+    def valence(self, sym):
+        z = self.readValence(sym)
+        if z is None:
             self.error(b'the number of valence electrons cannot be read from ' + self.pseudoFile[sym] +
                        b';\n  the band structure and the density of states need it for the number of bands.\n', 255)
-        return numeric(m[1].replace(b'D', b'E').replace(b'd', b'e'))
+        return z
 
     def QEBands(self, *args):
         if not self.bandPath:

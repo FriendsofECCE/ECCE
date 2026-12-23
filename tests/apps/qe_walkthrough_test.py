@@ -429,7 +429,7 @@ CASES = {
             "wait 3000", "ready", "shot calced-start", "info",
             "details theory", "wait 4000", "shot calced-theory",
             "close-details", "wait 1000",
-            "button save", "wait 5000", "info", "shot calced-final", "quit"],
+            "button save", "wait 5000", "info", "notes", "shot calced-final", "quit"],
         panels=("Energies",)),
     "h2o-relax": dict(
         project="qe-tutorial", prefix="h2o",
@@ -498,6 +498,11 @@ def walk(display, tmp, outdir, org, authArgs, name):
         fail("%s: Launch is not enabled before the first Save (%s)" % (name, infos[:1]))
     else:
         ok("%s: Launch is enabled before the first Save" % name)
+    if "CALCED: notes " in clog:      # the pseudopotentials' electrons (#395)
+        if "Valence electrons in this run: " in clog:
+            ok("%s: the notes give the number of valence electrons" % name)
+        else:
+            fail("%s: no number of valence electrons in the notes" % name)
     deck = findDeck(project, name)
     deckText = open(deck).read() if deck else ""
     say("deck:\n" + deckText)

@@ -561,6 +561,9 @@ class CalcEd: public CalcEdGUI,
      *  written; Verify shows these, anchored on the first deck line
      *  containing the anchor.  Cleared on every generation. */
     vector<pair<string, string> > p_inputGenWarnings;
+    /** The generator's facts about the last input file: the code's name on
+        the first line, so that another code chosen since hides them. */
+    string p_inputFacts;
 
     /** What the QST structure mapping did, from the last generation; empty
      *  for any other run type. */

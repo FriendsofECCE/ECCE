@@ -2058,6 +2058,10 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   GNOME screen reader, not ORCA.
 - **Modules:** `module load` names for that code only; machine-wide ones go
   on the Job script tab.
+- **Valence electrons** (Quantum ESPRESSO): after a save the Calculation Editor's notes give the number,
+  from each UPF's `z_valence` less the charge, when the files can be read on this machine. Any code's
+  generator can report such a line: `ai.<code> fact: <text>` on stderr (kept in the calculation's
+  `inputfacts` property; shown in the notes, not in Verify). `ECCE_CALCED_SCRIPT` `notes` prints it.
 - **Pseudopotential directory** (Quantum ESPRESSO only; a script writes
   `QuantumESPRESSOPseudoDir: /cluster/pseudo` in `CONFIG.<name>`): at launch,
   Launcher and `launchjob` alike, the deck's `pseudo_dir` becomes this folder.
