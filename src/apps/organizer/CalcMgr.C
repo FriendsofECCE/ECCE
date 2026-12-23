@@ -3812,6 +3812,19 @@ void CalcMgr::runTestCommand(const string& line)
       p_reconnectNote = "no such calculation";
       if (node) reconnectJob(node);
       outcome = p_reconnectNote;
+    } else if (command == "terminatejob" || command == "checkonmachine") {
+      // "terminatejob URL", "checkonmachine URL": Run Mgmt > Terminate and
+      // > Check Job on Machine, without a question; answers what they say.
+      const EcceURL url(calcName);
+      WxResourceTreeItemData *node = findNode(url, true, true);
+      if (!node) outcome = "no such calculation";
+      else if (command == "terminatejob") outcome = terminateCalc(node);
+      else {
+        checkJobOnMachine(node);
+        outcome = "";
+        for (const string& line : p_machineCheck[progressKey(url)])
+          outcome += (outcome.empty() ? "" : "; ") + line;
+      }
     } else if (command == "launchselectionrows") {
       // "launchselectionrows URL...": selects those rows in the project table
       // with the focus on the tree, then reports what Launch Selected would
