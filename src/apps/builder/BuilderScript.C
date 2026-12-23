@@ -695,7 +695,7 @@ void Builder::runBuilderScript(const std::string& file)
         std::string ln;
         if (text.str().empty()) outcome = "FAIL: no data for " + w[1];
         while (std::getline(text, ln))
-          fprintf(stderr, "BUILDER: element %s %s\n", w[1].c_str(), ln.c_str());
+          fprintf(stderr, "BUILDER: elementdata %s %s\n", w[1].c_str(), ln.c_str());
       } else if (w[0] == "pertab" && w.size() == 2) {
         //  The Build panel's periodic-table button, then a pick in the
         //  table it opens: the Build element must follow.

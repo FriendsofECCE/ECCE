@@ -45,6 +45,7 @@ may not leave the machine.
 
 ## Unknown script lines
 
+The script command `quit` ends the Builder and discards edits without asking.
 `ECCE_BUILDER_SCRIPT` skips a line it does not know and logs
 `ECCE_BUILDER_SCRIPT: <line>: unknown command`. `display` is a scene-script
 (`ECCE_VIEWER_SCENE`) command only, and `zoom F` is inverted between the two.
@@ -70,7 +71,7 @@ electronegativity, ionisation energy, electron affinity, three radii; a dash
 where no good value exists). The data file is `config/ElementData`, one `|`
 separated line per element with the source of each column in its header.
 `ECCE_BUILDER_SCRIPT` command `elementdata Fe` prints that text, one line each as
-`BUILDER: element Fe <Label>: <value>`. `tests/builder/elementdata_check.py`
+`BUILDER: elementdata Fe <Label>: <value>`. `tests/builder/elementdata_check.py`
 compares the file with python3-periodictable, ase and openbabel and lists
 every difference above 1 %.
 
