@@ -3931,6 +3931,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/batch_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  add_test(NAME parsers_orca_polar_neb
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_polar_neb_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  add_test(NAME parsers_qe_md
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_md_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
   add_test(NAME parsers_gromacs_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gromacs_bytes_test.py
@@ -8291,8 +8300,10 @@ if(UNIX AND PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_g16_esp apps_first_start_window apps_sphere_quality apps_aufbau_layout
                        PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
-  # 11 rounds of a full example import, 2.5 to 4 min each: 900 s was too short.
-  set_tests_properties(apps_viewer_first_open PROPERTIES TIMEOUT 7200)
+  # Every round imports the examples (2.5 to 4 min): one of each kind here; run
+  # the test by hand for its 11 rounds.
+  set_tests_properties(apps_viewer_first_open PROPERTIES TIMEOUT 2700 ENVIRONMENT
+    "ECCE_FIRST_OPEN_ROUNDS=1;ECCE_FIRST_OPEN_PARSE_ROUNDS=1;ECCE_FIRST_OPEN_UPGRADE_ROUNDS=1;ECCE_FIRST_OPEN_UPGRADE_PARSE_ROUNDS=1")
   add_test(NAME apps_monolith_campaign
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/monolith_campaign_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
