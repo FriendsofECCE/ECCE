@@ -4,7 +4,8 @@
     tests/modecomp/ped_test.py --cli build-cmake/vibanalysis_cli
 
 ped/*.hess are ORCA's Hessian files (HF/def2-SVP, own minimum; nh3planar the
-planar saddle point), cut to the blocks read here.  What is checked against
+planar saddle point; nma PBE0, the calculation of nma_trans_freq.out), cut to
+the blocks read here.  What is checked against
 something other than the code itself: the frequencies against ORCA's, water
 against the textbook G matrix of a bent XY2 molecule (Wilson, Decius, Cross),
 N-methylacetamide against the amide assignments cited in run_tests.py.
@@ -275,10 +276,25 @@ def main():
         a1 = max(ped.vib(), key=lambda m: ped.share(m, "C2–O3 stretch"))
         check(ped.share(a1, "C2–O3 stretch") > 60 and a1[0] > 1700,
               "amide I %.0f cm-1: %s" % (a1[0], ped.show(a1)))
-        a2 = max((m for m in ped.vib() if 1450 < m[0] < a1[0]),
-                 key=lambda m: ped.share(m, "N4–H9 in-plane bend"))
-        nh, cn = ped.share(a2, "N4–H9 in-plane bend"), ped.share(a2, "C2–N4 stretch")
-        check(nh > 30 and cn > 15 and nh > cn, "amide II %.0f cm-1: %s" % (a2[0], ped.show(a2)))
+        #  In the harmonic gas-phase molecule the N-H bend is spread over
+        #  several modes with the methyl deformations, so amide II is the pair
+        #  C-N stretch + N-H bend but the N-H bend is not its largest part.
+        def pair(m):
+            return (ped.share(m, "N4\u2013H9 in-plane bend"),
+                    ped.share(m, "C2\u2013N4 stretch"))
+        a2 = [m for m in ped.vib() if m[0] < a1[0] - 1][-1]
+        nh, cn = pair(a2)
+        check(min(nh, cn) > 15 and nh + cn > 40,
+              "amide II %.0f cm-1: %s" % (a2[0], ped.show(a2)))
+        #  CD3 in place of CH3 moves those deformations away: the textbook band.
+        mol = read_hess("nma")
+        mol.freqs, mol.modes = [], []
+        mol.mass = [2.014 if e == "H" and i != 8 else w
+                    for i, (e, w) in enumerate(zip(mol.el, mol.mass))]
+        ped = Ped(cli, env, mol)
+        a2 = [m for m in ped.vib() if m[0] < 1700][-1] if ped.ok else None
+        check(a2 and min(pair(a2)) > 30 and sum(pair(a2)) > 65,
+              "amide II with CD3 groups: %s" % (a2 and "%.0f cm-1: %s" % (a2[0], ped.show(a2))))
 
         #  Frequencies of another calculation: refused, and the composition
         #  that needs no Hessian follows.
