@@ -22,7 +22,7 @@ sys.path[:0] = [str(HERE.parent / 'lammps'), str(HERE.parent / 'parsers'), str(H
 from systems import Checker                                              # noqa: E402
 from eccejobmonitor_sim import read_desc, replay, run_parser  # noqa: E402
 
-CASES = ('si-energy', 'si-bands', 'si-relax', 'al-cell')
+CASES = ('si-energy', 'si-bands', 'si-dos', 'si-relax', 'al-cell')
 BOHR = 0.529177210903
 check = Checker()
 
@@ -111,6 +111,15 @@ def output_checks(name, path):
         same('BANDS', [float(v) for row in re.findall(r'^ +(-?\d+\.\d{5}(?: +-?\d+\.\d{5})*)$', part, re.M) for v in row.split()])
     else:
         check('BANDS' not in found, name + ': no path')
+
+    part = re.search(r'^Density of states: [^\n]*\n[^\n]*\n(.*?)^End of density of states', text, re.M | re.S)
+    if part:
+        rows = [[float(v) for v in r.split()] for r in part[1].splitlines()]
+        got = last(found, 'DOS')
+        check(near(got, [v for r in rows for v in r], 1e-6) and got, name + ': DOS', (got[:6], rows[:2]))
+        check(found['DOS'][-1][1].count('Density') == 1, name + ': DOS columns')
+    else:
+        check('DOS' not in found, name + ': no DOS')
 
     # The Progress entries: each regular line is there, with its limits.
     lines = (PARSERS / 'eccepw.desc').read_text().split('[PROGRESS]')[1:]
