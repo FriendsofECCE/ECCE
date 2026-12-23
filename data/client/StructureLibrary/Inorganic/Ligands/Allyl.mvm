@@ -1,0 +1,25 @@
+# Allyl, a pi ligand (eta3, anion), no nubs: bonded with the Metal order, as
+# Cyclopentadienyl. Geometry: GFN2-xTB optimisation.
+title:          Allyl
+type:           molecule
+num_atoms:      8
+atom_info:      symbol cart
+atom_list:
+  C     1.16868   -0.29097   -0.10500
+  C     2.51282   -0.03516    0.02156
+  C     3.26024    1.00538   -0.47513
+  H     0.70032   -1.14294    0.37764
+  H     0.50459    0.37646   -0.64175
+  H     3.07575   -0.77697    0.60595
+  H     2.82199    1.79134   -1.07921
+  H     4.33353    1.06261   -0.32428
+num_bonds:      7
+bond_info:     order
+bond_list:
+ 1  2  2.00000
+ 1  4  1.00000
+ 1  5  1.00000
+ 2  3  1.00000
+ 2  6  1.00000
+ 3  7  1.00000
+ 3  8  1.00000

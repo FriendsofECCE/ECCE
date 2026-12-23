@@ -6360,6 +6360,10 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary/Teaching/Diatomics)
   set_tests_properties(structlib_diatomics PROPERTIES ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
+  # Every entry of the library: geometry, bond lengths, valences (no build needed).
+  add_test(NAME structlib_all
+           COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/structlib/library_check.py
+                   ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary)
   add_test(NAME structlib_pom
            COMMAND structlib_pom
                    ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary/Inorganic/Polyoxometalates)

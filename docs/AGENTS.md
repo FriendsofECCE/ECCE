@@ -1419,6 +1419,15 @@ The Offset row sits under **Options**; `dmlayout W` also reports `optionsrow`,
 
 For each task: what the user does in the GUI, and what you run.
 
+**Find a structure in the library.** User: **Search all libraries** above the
+list of the Structure Library panel (name, folder, or start of the formula; all
+words must match; #327). You: search the files under
+`data/client/StructureLibrary`, or in `ECCE_BUILDER_SCRIPT` `libsearch TEXT`,
+which prints `BUILDER: libsearch "TEXT" rows=N` and one `BUILDER: libsearch row
+Name  Formula  (Folder)` per structure; `library FOLDER NAME` then selects it.
+A new library file must pass `tests/structlib/library_check.py`;
+`tests/structlib/assign_orders.py -w FILE` sets its bond orders.
+
 **Build or import a structure.** User: the Builder, a structure file or the Structure Library (`importing-a-structure`); a calculation
 from a finished output: **File > Import Calculation from Output File...**
 (`importing-a-calculation`), or right-click a recognised output file in a

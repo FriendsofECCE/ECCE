@@ -7,7 +7,8 @@ Each .mvm under data/client/StructureLibrary/Inorganic/Ligands must carry a Nub 
 every donor atom (the file is read here, not by the Builder).  The Builder's
 ECCE_BUILDER_SCRIPT then adds an octahedral Fe, picks its first nub, picks
 the ligand's first nub in Add Structure mode and clicks: the Fe must end up
-bonded to the donor element, and to nothing else of the ligand.
+bonded to the donor element, and to nothing else of the ligand.  Then the
+search field above the list is tried with a formula, names and a folder.
 
 Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
@@ -40,7 +41,7 @@ EXPECT = {
     "Oxalate": ("O", 2),
 }
 # pi ligands carry no nubs (bonded with the Metal order, builder_metal_test)
-PI = ("Cyclopentadienyl",)
+PI = ("Cyclopentadienyl", "Benzene", "Butadiene", "Allyl", "Ethene")
 
 failures = []
 
@@ -76,6 +77,17 @@ def nubFile(name):
     return nubs[0] - 1, ""
 
 
+# text typed into the search field -> (number of rows or None, rows among them);
+# an exact formula (c6h6) must come first.  Empty: the folder opened last.
+SEARCH = {
+    "c6h6": (None, ["Benzene  C6H6  (Arenes)", "Benzene  C6H6  (Ligands)"]),
+    "fumaric acid": (1, ["Fumaric_Acid  C4H4O4  (Alcohols_ethers_carbonyls_and_acids)"]),
+    "steroids c27h46o": (1, ["Cholesterol  C27H46O  (Steroids_and_hormones)"]),
+    "no such molecule": (0, []),
+    "": (len([f for f in os.listdir(LIGANDS) if f.endswith(".mvm")]), ["Benzene"]),
+}
+
+
 def script(path, jobs):
     """One Builder session: a fresh Fe for every ligand, the Fe's first nub
     and the ligand's first nub picked, then a click."""
@@ -84,9 +96,28 @@ def script(path, jobs):
         lines += ["select -1", "add Fe Octahedral %d 0 0" % (8 * i), "selectnub Fe",
                   "library Inorganic/Ligands " + name, "libatom %d" % nubIndex, "click",
                   "bonds Fe " + donor, "bonds Fe Nub"]
+    lines += ["libsearch" + (" " + text if text else "") for text in SEARCH]
     lines += ["info", "quit"]
     with open(path, "w") as handle:
         handle.write("\n".join(lines) + "\n")
+
+
+def checkSearch(log):
+    """The rows the search field left in the list, for every text of SEARCH."""
+    for text, (count, rows) in SEARCH.items():
+        found = re.search(r'BUILDER: libsearch "%s" rows=(\d+)\n((?:BUILDER: libsearch row .*\n)*)'
+                          % re.escape(text), log)
+        if not found:
+            fail("search", "no result for '%s'" % text, log)
+            continue
+        listed = re.findall(r"libsearch row (.*)", found.group(2))
+        missing = [r for r in rows if r not in (listed[:len(rows)] if text == "c6h6" else listed)]
+        if missing:
+            fail("search", "'%s' does not list %s" % (text, missing))
+        elif count is not None and len(listed) != count:
+            fail("search", "'%s' lists %d rows, expected %d" % (text, len(listed), count))
+        else:
+            print("ok    search '%s': %d rows" % (text, len(listed)), flush=True)
 
 
 def attach(display, work, calcUrl, jobs):
@@ -102,6 +133,7 @@ def attach(display, work, calcUrl, jobs):
            if re.search(r"ECCE_BUILDER_SCRIPT: .*: (?!ok)\S", l)]
     if bad:
         fail("script", "step failed: %s" % bad[0], log)
+    checkSearch(log)
     counts = re.findall(r"BUILDER: bonds Fe-(\w+)=(\d+)", log)
     if len(counts) != 2 * len(jobs):
         return fail("script", "%d bond counts for %d ligands"
