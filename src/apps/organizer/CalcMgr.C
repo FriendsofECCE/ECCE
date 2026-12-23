@@ -8728,7 +8728,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "53";
+const char *const kExampleSetVersion = "54";
 
 string treeName(string s)
 {
@@ -9336,6 +9336,28 @@ static const struct { const char *name, *text; } kNotes[] = {
      "alised. This calculation shows the E2 products ethene, HF and Cl- toge"
      "ther (C-C 1.343 Å, H-F 0.952 Å), at -638.932459 Eh, 54.6 kJ/mol below "
      "the reactant complex."},
+    // Chirality (#858): enantiomers and a diastereomer
+    {"dichlorobutane_ss",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This cal"
+     "culation shows (2S,3S)-2,3-dichlorobutane, at -1077.054642 Eh with no "
+     "imaginary frequency. Compare it with the (2R,3R) calculation, its mirr"
+     "or image: the energy, the 36 vibrational frequencies and the dipole m"
+     "oment of 0.580 D are the same to the last digit; only the dipole point"
+     "s to the mirror-image side (x changes sign)."},
+    {"dichlorobutane_rr",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This cal"
+     "culation shows (2R,3R)-2,3-dichlorobutane, the mirror image of the (2S"
+     ",3S) calculation, at -1077.054642 Eh. Enantiomers have the same energy"
+     ", frequencies and dipole moment (0.580 D); the Cl-C-C-Cl torsion is -1"
+     "67.3 degrees here and +167.3 in the (2S,3S) molecule."},
+    {"dichlorobutane_meso",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This cal"
+     "culation shows meso-(2R,3S)-2,3-dichlorobutane, a diastereomer of the "
+     "other two. It is not their mirror image, and it differs: -1077.054179 "
+     "Eh (1.2 kJ/mol above them), other frequencies (lowest mode 69.3 agains"
+     "t 94.4 cm-1) and an almost zero dipole moment (0.005 D against 0.580 D"
+     "), because the molecule has a centre of inversion (Cl-C-C-Cl 179.8 deg"
+     "rees)."},
     // Keto-enol tautomerism (#1098)
     {"acetone_keto",
      "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation, orbitals localised. This"
