@@ -384,6 +384,20 @@ string JCode::launchPPScript() const
   return script;
 }
 
+string JCode::remoteCheckScript() const
+{
+  string script;
+  get_string("RemoteCheck", script);
+  return script;
+}
+
+string JCode::remoteCheckReader() const
+{
+  string script;
+  get_string("RemoteCheckReader", script);
+  return script;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 ///  man
 //

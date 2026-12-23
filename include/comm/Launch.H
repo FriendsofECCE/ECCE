@@ -172,6 +172,8 @@ private:
         string                  p_lastMessage;
         string                  p_infoMessage;
         string                  p_launchWarning;
+        // The launch script asked for the code's check on the compute machine.
+        bool                    p_remoteCheck = false;
         CalcInfo               *p_cache;
         string                  p_inputFile;
 
@@ -192,6 +194,7 @@ private:
   // The Operations
         bool validateCalculation(void);
         bool validateRemoteInterpreter(void);
+        bool checkInputRemotely(void);
         // Warns (never blocks) when the code's registered program is not
         // there on the machine, or none is registered at all (#1422).
         bool validateCodeProgram(void);

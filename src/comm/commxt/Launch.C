@@ -265,6 +265,9 @@ const LaunchData Launch::p_opData[] = {
   // Local=>Remote copy before submit
   {  "Transferring files...",
      (launchOperation)&Launch::moveFiles},
+  // Left out by nextOperation() unless the launch script asked for it.
+  {  "Checking the input on the machine...",
+     (launchOperation)&Launch::checkInputRemotely},
 
   // Remote submit
   {  "Running submit script...\nStarting eccejobstore...",
@@ -726,8 +729,12 @@ cout << "operation: " << p_ops[p_curOp].description << endl;
     p_lastMessage = "";
     p_infoMessage = "";
     p_valid = (this->*p_ops[p_curOp].operation)();
-    if (p_valid)
+    if (p_valid) {
       p_curOp++;
+      if (!p_remoteCheck && p_curOp < p_numOps &&
+          p_ops[p_curOp].operation == (launchOperation)&Launch::checkInputRemotely)
+        p_curOp++;
+    }
   }
 
   return p_valid;
@@ -1671,6 +1678,85 @@ bool Launch::validateRemoteInterpreter(void)
 }
 
 
+//  The code's own check of its input (<RemoteCheck>), on the machine and in
+//  the environment of the job.  What it finds is the user's decision, like
+//  the launch script's own check; a check that cannot run there (no program
+//  on a login node, too slow) never holds the launch up.
+bool Launch::checkInputRemotely(void)
+{
+  int limit = 30;
+  if (getenv("ECCE_REMOTE_CHECK_TIMEOUT") != NULL)
+    limit = (int)strtol(getenv("ECCE_REMOTE_CHECK_TIMEOUT"), (char**)NULL, 10);
+  if (limit < 1) limit = 30;
+
+  std::ostringstream cmd;
+  cmd << "sh ./ecce-check.sh " << limit;
+  string output;
+  //  The script ends itself at the limit; the margin is for a slow answer.
+  bool ran = p_connection->cd(p_cache->remoteDir) &&
+             p_connection->execout(cmd.str(), output, "", limit + 15);
+  output.erase(std::remove(output.begin(), output.end(), '\r'), output.end());
+
+  int status = 125;
+  const string begin = "ECCE-CHECK-BEGIN\n", ready = "ECCE-CHECK-READY\n",
+               finish = "ECCE-CHECK-END ";
+  const size_t from = output.find(begin), to = output.rfind(finish);
+  ran = ran && from != string::npos && to != string::npos && to > from;
+  if (ran) {
+    status = atoi(output.c_str() + to + finish.size());
+    output = output.substr(from + begin.size(), to - from - begin.size());
+    //  Without it the machine's environment lines ended the script.
+    const size_t start = output.find(ready);
+    ran = start != string::npos;
+    if (ran) output.erase(0, start + ready.size());
+  }
+
+  const string where = p_cache->codeName + " input was not checked on " +
+                       p_cache->machineName + " before the submission: ";
+  if (status == 124) {
+    std::ostringstream why;
+    why << where << "the check took more than " << limit << " s.";
+    p_infoMessage = why.str();
+    return true;
+  }
+  if (!ran || (status >= 125 && status <= 127)) {
+    p_infoMessage = where + "the check could not be run there.";
+    return true;
+  }
+
+  const string reader = p_taskjob->application()->remoteCheckReader();
+  if (!reader.empty()) {
+    const string file = p_cache->directory + "/ecce-check.txt";
+    ofstream os(file.c_str(), ios::out | ios::trunc | ios::binary);
+    os << status << "\n" << output;
+    os.close();
+    changeWD(p_cache->directory);
+    string said;
+    const bool read = p_localconn->execout(RCommand::quotePath(
+        Ecce::codeFile(Ecce::CodeParsers, reader)) + " -r ecce-check.txt", said);
+    (void)std::remove(file.c_str());
+    said.erase(std::remove(said.begin(), said.end(), '\r'), said.end());
+    const string marker = "ECCE-LAUNCH-WARNING\n";
+    const size_t mark = said.find(marker);
+    if (read && mark == string::npos) {
+      p_infoMessage = said.substr(0, said.find_last_not_of("\n ") + 1);
+      return true;
+    }
+    //  A reader that failed must not hide what the check itself reported.
+    if (read) output = said.substr(mark + marker.size());
+    else if (status == 0) return true;
+  }
+  else if (status == 0) {
+    p_infoMessage = output.substr(0, output.find_last_not_of("\n ") + 1);
+    return true;
+  }
+  if (output.find_first_not_of("\n ") == string::npos)
+    output = "The check of the input on " + p_cache->machineName + " failed.";
+  p_launchWarning = p_launchWarning.empty() ? output : p_launchWarning + "\n" + output;
+  return true;
+}
+
+
 //  A job submitted to a machine where the code is not installed is accepted
 //  by the queue and fails there, with nothing said before the submit (#1422).
 //  The program registered for this machine is therefore looked for on it.
@@ -2317,6 +2403,7 @@ bool Launch::moveFiles(void)
         ifstream groups((p_cache->directory + "/ecce_groups.ndx").c_str());
         if (groups.good()) auxvec.push_back("ecce_groups.ndx");
       }
+      if (p_remoteCheck) auxvec.push_back("ecce-check.sh");
     }
     vector<string> invec;
     if (prvec.size() > 0) {
@@ -3595,6 +3682,8 @@ bool Launch::postProcessInput(void)
            p_launchWarning.erase(cr, 1);
          p_launchWarning.erase(0, p_launchWarning.find_first_not_of('\n'));
        }
+       p_remoteCheck = output.find("ECCE-REMOTE-CHECK") != string::npos &&
+                       !p_cache->reparse && !jcode->remoteCheckScript().empty();
        if (!pseudoDir.empty() && !p_cache->reparse)
          checkPseudoFiles(pseudoDir);
        if (!p_cache->reparse) adoptMadeStructure(made);
@@ -3831,6 +3920,10 @@ bool Launch::instanceScript(EcceMap& kv)
     // options += "-m " + "
 
     os << " -f " + p_cache->directory + "/" + p_cache->scriptName << "\n";
+
+    if (p_remoteCheck)
+      os << " -k " + Ecce::codeFile(Ecce::CodeParsers,
+                       p_taskjob->application()->remoteCheckScript()) << "\n";
 
     if (p_cache->isMd) {
       os << " -S " + p_cache->mdSystemName << "\n";
