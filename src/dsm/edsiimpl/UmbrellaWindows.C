@@ -71,8 +71,7 @@ static bool writeInput(MdTask *task, GromacsMDModel& model, string *why)
     std::ofstream o(in->path().c_str());
     o << task->serializeModel(&model);
   }
-  const string cmd = Ecce::scriptCommand(string(Ecce::ecceDataControllersPath()) +
-                                         "/" + gen) +
+  const string cmd = Ecce::scriptCommand(Ecce::codeFile(Ecce::CodeParsers, gen)) +
                      " < \"" + in->path() + "\" > \"" + out->path() + "\" 2> \"" + err->path() + "\"";
   bool ok = Ecce::runCommand(cmd) == 0;
   if (ok) {

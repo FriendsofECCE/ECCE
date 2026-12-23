@@ -28,7 +28,6 @@ CASES = {
     "mopac": ("mopactheory.py", "mopacruntype.py", "SE", "RPM7", "Energy"),
     "qe": ("qetheory.py", "qeruntype.py", "PW", "PW", "Energy"),
     "cp2k": ("cp2ktheory.py", "cp2kruntype.py", "QS", "GPW", "Geometry"),
-    "gromacs": ("gromacstheory.py", "gromacsruntype.py", "MD", "MD", "Energy"),
     "ecceqm": ("ecceqmtheory.py", "ecceqmruntype.py", "DFT", "DFT", "Energy"),
     "ecceqm-irc": ("ecceqmtheory.py", "ecceqmruntype.py", "DFT", "DFT", "IRC"),
 }

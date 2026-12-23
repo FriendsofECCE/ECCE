@@ -8,6 +8,7 @@ ecceMdEquilibrate had no views.  Checks both resource descriptors.
 
     tests/gromacs_md/tool_views_test.py
 """
+import glob
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -19,6 +20,8 @@ FILES = ("ResourceDescriptor.xml", "ResourceDescriptorRxn.xml")
 
 def gaps(path):
     root = ET.parse(path).getroot()
+    for pack in glob.glob(os.path.join(REPO, "packs", "*", "resource.xml")):
+        root.extend(ET.parse(pack).getroot().findall("ResourceType"))
     views = set((v.get("tool"), v.get("contentType") or "")
                 for v in root.iter("ToolPropertyView"))
     found = []

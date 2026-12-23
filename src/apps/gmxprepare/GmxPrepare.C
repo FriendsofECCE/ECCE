@@ -268,8 +268,8 @@ string GmxPrepare::recipeText(MdTask *task)
 
    SFile *tmpInput = TempStorage::getTempFile();
    SFile *tmpErr = TempStorage::getTempFile();
-   string cmd = Ecce::scriptCommand(string(Ecce::ecceDataControllersPath()) +
-                                    "/" + RECIPE_GENERATOR) +
+   string cmd = Ecce::scriptCommand(Ecce::codeFile(Ecce::CodeParsers,
+                                                    RECIPE_GENERATOR)) +
                 " < \"" + tmpModel->path() + "\" > \"" + tmpInput->path() +
                 "\" 2> \"" + tmpErr->path() + "\"";
    int istatus = Ecce::runCommand(cmd);

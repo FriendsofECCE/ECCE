@@ -107,17 +107,17 @@ def live(spec):
 
 
 def _fragment_block(app, spec):
-    """One code's <ResourceType> block: from ResourceDescriptor.xml, listing
+    """A code's <ResourceType> block or blocks: from ResourceDescriptor.xml, listing
     as its parents every type that contains it there (the merge adds a block
     only to those), else from the archive for a retired code.  A pack with a
     resource.xml has its block there and nowhere else."""
     if (spec['folder'] / 'resource.xml').exists():
-        match = re.search(r'^  <!--(?:(?!-->).)*-->\n  <ResourceType [^>]*applicationType="%s".*?</ResourceType>\n'
-                          % re.escape(app), (spec['folder'] / 'resource.xml').read_text(encoding='latin-1'),
-                          re.S | re.M)
-        if not match:
+        blocks = re.findall(r'^  <!--(?:(?!-->).)*-->\n  <ResourceType [^>]*applicationType="%s".*?</ResourceType>\n'
+                            % re.escape(app), (spec['folder'] / 'resource.xml').read_text(encoding='latin-1'),
+                            re.S | re.M)
+        if not blocks:
             raise RuntimeError('%s: no block for %s in resource.xml' % (spec['pack'], app))
-        return match.group(0)
+        return ''.join(blocks)            # GROMACS: the study, its tasks, the lone calculation
     text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
     match = _block(app, text)
     if match:

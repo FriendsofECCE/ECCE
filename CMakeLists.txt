@@ -4129,7 +4129,6 @@ if(PYTHON3_EXECUTABLE)
              lammpstheory lammpsruntype cp2ktheory cp2kruntype
              qetheory qeruntype
              eccemdtheory eccemdruntype
-             gromacstheory gromacsruntype
              nedtheory nedruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
@@ -7425,6 +7424,11 @@ if(PYTHON3_EXECUTABLE)
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g16_pack_test.py)
     set_tests_properties(packs_g16 PROPERTIES TIMEOUT 900 LABELS packs
                          ENVIRONMENT "ECCE_G16_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G16-1.0.0.zip")
+    add_test(NAME packs_gromacs
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gromacs_pack_test.py)
+    set_tests_properties(packs_gromacs PROPERTIES TIMEOUT 900 LABELS packs
+                         ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/GROMACS-1.0.0.zip")
     foreach(_pack xTB CREST MLP ORCA)
       string(TOLOWER ${_pack} _lc)
       add_test(NAME packs_${_lc}

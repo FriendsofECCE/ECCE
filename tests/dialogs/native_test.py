@@ -159,20 +159,9 @@ EXTRA_RUNTYPES = {"cresttheory.py": ("Solvation Shell",),
                   "ged16theory.py": ("Geometry", "Vibration", "Polarizability",
                                      "Magnetic")}
 
-#  No .edml names the GROMACS dialogs (a GROMACS calculation is an MD study
-#  task), so what they branch on is listed here.
-UNREGISTERED = {
-    "gromacstheory.py": [("MD", "ClassicalMD", "Energy")],
-    "gromacsruntype.py": [("MD", "ClassicalMD", rt)
-                          for rt in ("Energy", "Geometry", "Dynamics")],
-}
-
-
 def contexts(py):
     """(category, theory, runtype) the codes using this dialog can open it in."""
     base = os.path.basename(py)
-    if base in UNREGISTERED:
-        return UNREGISTERED[base]
     found = []
     for code in codes.allCodes():
         theoryDlg = base == code.theoryDialog

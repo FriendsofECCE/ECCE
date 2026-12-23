@@ -3,7 +3,7 @@ type: map
 title: "Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)"
 area: codereg
 section: "Code packs"
-paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md", "src/apps/builder/TablePlotPropertyPanel.C", "src/apps/builder/PropertyPanelFactory.C", "src/dsm/edsiimpl/PropFactory.C"]
+paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/GROMACS/pack.txt", "src/dsm/xml/ResourceDescriptor.C", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md", "src/apps/builder/TablePlotPropertyPanel.C", "src/apps/builder/PropertyPanelFactory.C", "src/dsm/edsiimpl/PropFactory.C"]
 issues: [475, 1171, 1177]
 ---
 Preview format: free to change until it is announced (#475, 2026-10-23).
@@ -156,6 +156,10 @@ the block is then in no tree descriptor, `build_pack.py` takes it from there,
 and a flag-OFF install puts it into `data/client/config/codes/`, which
 `Ecce::codeFragments` reads only in that build. A program run by hand with
 `ECCE_HOME` the source tree sees the code only with `ECCE_PACK_DIRS` set.
+`resource.xml` may hold several blocks of the one `applicationType`, a comment
+before each (GROMACS: the MD study, its five tasks, the calculation from files);
+the pack and its stand-in take them all. The study lists its tasks itself, so the
+merge skips an entry the holder has: twice, each task stood twice in New.
 
 **What the Gaussian packs share stays in the install**, never copied into
 several packs: `gaussian_16_parse.py` (packs G16, G09 and G03, and `NWChem.expt`,
@@ -163,6 +167,12 @@ several packs: `gaussian_16_parse.py` (packs G16, G09 and G03, and `NWChem.expt`
 `gaussian-942std`, `templates.py`, the mimetypes. So `packs/G16/pack.txt` has the
 glob `gaussian-16*`, which leaves `gaussian_16_parse.py` out; `packs_g16` runs
 the G09 and G03 importers without the G16 files.
+
+**`gromacs.md` stays in the install**: `lammps.desc` and `eccemd.desc` run it on
+`ecce-parse-md.txt`. So `packs/GROMACS/pack.txt` names the `gromacs.*` files one by
+one, and a new `gromacs.<x>` must be added there. An MD task's input generator
+(`<TaskInputGenerator>`) is run by `Ecce::codeFile`, in three places: `MDEdBase.C`,
+`UmbrellaWindows.C`, `GmxPrepare.C`.
 
 **A file C++ or gensub opens under `ECCE_HOME` stays in the install too**, as
 `$ECCE_HOME/scripts/...` never looks in a pack: `orca-ri.defaults`

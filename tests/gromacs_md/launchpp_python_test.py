@@ -12,7 +12,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-PARSERS = REPO / 'scripts/parsers'
+PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 PERL_DIR = HERE / 'perl'
 sys.path.insert(0, str(PARSERS))
 import gmx_ions
