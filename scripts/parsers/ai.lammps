@@ -30,6 +30,11 @@ from lammps_data import MASSES, UNITS, Box
 from lammps_topology import TopologyError, assign
 
 BENDS = {b'none': 'none', b'Pouvreau 2017 (Al, Mg)': 'moh', b'Cygan 2004 (all metals)': 'moh2004'}
+# The place of the user's own lines, and the commands they cannot have: ECCE's
+# job script and parsers read the run, the clock and the table as ECCE writes them.
+OWN = b'# ecce-own-lines '
+RESERVED = (b'run', b'minimize', b'min_style', b'rerun', b'quit', b'clear', b'log', b'echo', b'units', b'timestep', b'reset_timestep',
+            b'thermo', b'thermo_style', b'thermo_modify', b'read_data', b'read_restart', b'include', b'jump')
 FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 
 
@@ -447,7 +452,7 @@ class Lammps(Generator):
         if self.relax:
             pressure = numeric(self.value('ES.Runtype.LAMMPS.MinPressure') or b'0') * self.factor['pressure']
             lines.append(b'fix cell all box/relax ' + self.coupling + b' ' + num(pressure) + b' vmax 0.001')
-        return lines + self.minimise(self.minimizer)
+        return lines + self.own_lines() + self.minimise(self.minimizer)
 
     def minimise(self, minimizer):
         etol = self.positive('ES.Runtype.LAMMPS.EnergyTolerance', b'1e-8', b'the energy tolerance', True)
@@ -471,6 +476,7 @@ class Lammps(Generator):
         if stages[0].start > 0 and not self.resume:
             lines.append(b'velocity all create ' + num(stages[0].start) + b' %d mom yes rot %s dist gaussian' % (
                 seed, b'no' if self.box else b'yes'))
+        lines += self.own_lines()
         if len(self.stages) == 1:
             # The step goes on from the restart file's.
             run = b'run $(step+%d) upto' if self.resume else b'run %d'
@@ -484,6 +490,21 @@ class Lammps(Generator):
             if s is not stages[-1]:
                 lines.append(b'unfix integrate')
         return lines + self.last_restart()
+
+    def own_lines(self):
+        """The user's own commands, apart by ";" outside quotes."""
+        text = self.value('ES.Runtype.LAMMPS.OwnLines').strip()
+        if text.count(b'"') % 2 or text.count(b"'") % 2:
+            self.error(b'the own input lines have a quote that is not closed')
+        lines = [x.strip() for x in re.findall(rb"""(?:"[^"]*"|'[^']*'|[^;"'])+""", text) if x.strip()]
+        for line in lines:
+            command = line.split()[0]
+            if command in RESERVED or line.split()[:2] == [b'fix', b'integrate']:
+                self.error(b"the own input line '" + line + b"' would change what ECCE itself writes or reads (the run, its clock or its output); "
+                           b'use the settings, or edit the finished input')
+            if line.startswith(b'#') or line.endswith(b'&') or re.search(rb'[^\x20-\x7e]', line):
+                self.error(b"the own input line '" + line + b"' is a comment, ends in & or has a character LAMMPS does not read")
+        return [OWN + b'begin'] + lines + [OWN + b'end'] if lines else []
 
     def last_restart(self):
         return [b'write_restart lammps.restart.end'] if self.flag('ES.Runtype.LAMMPS.WriteRestart') else []

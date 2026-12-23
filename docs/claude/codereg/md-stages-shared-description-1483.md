@@ -24,5 +24,8 @@ issues: [1483]
   In a `.desc`, `Remember=average_from` starts the Progress box's `Average=` over.
 - **`Remember=heat Value=-` at `minimize` hid the temperature of the dynamics after
   it**; the Progress entry leaves out rows of exactly 0 K instead.
+- **Own input lines** (`OwnLines`, `;` between them) stand between
+  `# ecce-own-lines begin/end`, after the velocities. `run`, `timestep` and the
+  like are refused: the job script counts them to put a time on the frames.
 - A row at a stage border is printed twice (end of one, start of the next).
 - "Stopping criterion = max iterations" fails the job only if no `run` follows.

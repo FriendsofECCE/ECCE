@@ -57,6 +57,10 @@ check name=ES.Runtype.LAMMPS.WriteRestart label=" Write restart files" default=0
 int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1
 text name=ES.Runtype.LAMMPS.ContinueFrom label="Continue from (folder or file on the compute machine):" default="" export=1
 
+# Kept with the settings, where an edit of the finished input would be lost.
+box label="Own input lines" when="theory!=KremerGrest"
+text name=ES.Runtype.LAMMPS.OwnLines label="LAMMPS commands, with ; between them:" default="" export=1
+
 box label="Output"
 int name=ES.Runtype.LAMMPS.ThermoEvery label="Energies every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
 int name=ES.Runtype.LAMMPS.FrameEvery label="Trajectory frame every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1

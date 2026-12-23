@@ -102,6 +102,25 @@ runs LAMMPS; the last restart file there is taken. Naming one file works too.
 left out, the velocities are kept, and the step numbers and the time go on. The
 structure and the force field must be those of the first run.
 
+### Own input lines
+
+A LAMMPS command ECCE has no setting for goes into **Own input lines** in Runtype
+Details, several with `;` between them. They stay when other settings change, which an
+edit of the finished input does not. To hold the lowest layer of a slab still, for
+example:
+
+    region low block INF INF INF INF INF 3; group low region low; fix hold low setforce 0 0 0; velocity low set 0 0 0
+
+ECCE writes them at one place, between two marked lines: after the starting velocities
+and before the first stage of the dynamics, so they act in every stage from there on,
+but not in a minimisation before it. In a geometry calculation they come just before
+the minimisation. Lengths, times and energies are in the units the input names in its
+first lines. ECCE does not check that the commands are right: LAMMPS stops with a
+message in the output if they are not. Commands that would change the run,
+its clock or its table of energies (`run`, `timestep`, `thermo_style` and the like) are
+refused. In a run that continues another, `velocity` in these lines changes the
+velocities it goes on from. The bead model has no own lines.
+
 ## Reactions with a reactive force field
 
 In the other force fields a bond is a spring that never breaks. **ReaxFF**
