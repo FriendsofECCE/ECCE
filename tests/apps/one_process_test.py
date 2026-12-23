@@ -1367,12 +1367,44 @@ def runSetupTab(display):
         url2, url3, hiUrl = ("file://" + calc2, "file://" + calc3,
                              "file://" + hi)
         url4, hi2Url = "file://" + calc4, "file://" + hi2
+        # #1105: a set on H1 of water, kept with that atom through Save,
+        # opening a copy (what Duplicate makes) and an atom deleted
+        atomCalc = extra("water-h1", "NWChem", water.replace(
+            "num_bonds:", "pdb_list: \n" + names + "num_bonds:", 1))
+        atomCopy = os.path.join(project, "water-h1-copy")
+        atomGone = os.path.join(project, "water-h1-gone")
+        goneMolecule = (
+            "title: water\ntype: molecule\nnum_atoms: 2\n"
+            "atom_info: symbol cart\natom_list: \n"
+            "O 0.00000 0.00000 0.00000\nH -0.766044 0.642788 0.00000\n"
+            "attr_list:\n 0.000000   1   0   0   0\n"
+            " 0.000000   1   0   0   0\natom_type_list:\n"
+            "        6   2\n        1   2\npdb_list: \n" +
+            "".join("M %-4s HOH      1        A\n" % n
+                    for n in ("O1", "H2")) +
+            "num_bonds: 1\nbond_list: \n1 2 1.00000 2\n")
+
+        def deckOf(path):
+            deck = ""
+            for root, _dirs, files in os.walk(path):
+                for n in files:
+                    if n in ("BasisSet.ecce_basisset", ".ecce-meta",
+                             "chemsys.mvm") or n.endswith(".meta"):
+                        continue
+                    try:
+                        deck += open(os.path.join(root, n),
+                                     errors="replace").read()
+                    except OSError:
+                        pass
+            return deck
+
         # #1063 stage 3: the per-element mix must reach every code's deck
         mixes = {code: extra("mix-" + code.lower(), code, None, theory)
                  for code, theory in (("ORCA", None), ("Gaussian-16", None),
                                       ("NWChem", None),
                                       ("ECCE-QM", "SCF/HF"))}
         cmds = os.path.join(work, "commands")
+        decks = {}
         open(cmds, "w").close()
 
         def append(line, wait):
@@ -1452,6 +1484,23 @@ def runSetupTab(display):
             append("setup basis assign def2-tzvp", 15)             # n4
             append("setup basis ecp def2-tzvp-ecp", 15)            # n5
             shot("setup-basis-atoms.png")
+            append("start CalculationEditor file://" + atomCalc, 25)
+            append("setup basis assign def2-svp @ H", 15)
+            append("setup basis assign def2-tzvp @ H1", 15)
+            append("setup save", 10)
+            decks["saved"] = deckOf(atomCalc)
+            shutil.copytree(atomCalc, atomCopy, symlinks=True)
+            shutil.copytree(atomCalc, atomGone, symlinks=True)
+            with open(os.path.join(atomGone, "Parameters", "chemsys.mvm"),
+                      "w") as h:
+                h.write(goneMolecule)
+            append("start CalculationEditor file://" + atomCopy, 25)
+            append("setup save", 10)
+            decks["copy"] = deckOf(atomCopy)
+            append("start CalculationEditor file://" + atomGone, 25)
+            append("setup save", 10)
+            append("setup text", 3)                                # atom note
+            decks["gone"] = deckOf(atomGone)
             for mixCalc in mixes.values():
                 append("start CalculationEditor file://" + mixCalc, 25)
                 append("setup basis assign def2-tzvp @ O ; def2-svp @ H", 15)
@@ -1645,6 +1694,21 @@ def runSetupTab(display):
                                     deck),
                   code + ": the input carries O def2-TZVP and H def2-SVP",
                   str(used) + "\n" + deck[:1500])
+        def onH1(deck):
+            return (re.search(r'(?im)^\s*H1\s+library\s+"?def2-?tzvp', deck)
+                    and not re.search(r'(?im)^\s*H2\s+library\s+"?def2-?tzvp',
+                                      deck))
+        check(onH1(decks.get("saved", "")),
+              "NWChem: def2-TZVP on H1 of water reaches H1 only",
+              decks.get("saved", "")[:1500])
+        check(onH1(decks.get("copy", "")),
+              "the same after the calculation is copied and opened (what "
+              "Duplicate gives)", decks.get("copy", "")[:1500])
+        check(not re.search(r'(?im)^\s*H\d?\s+library\s+"?def2-?tzvp',
+                            decks.get("gone", ""))
+              and any("basis set of atom H1 was dropped" in a for a in allSu),
+              "H1 deleted: no atom takes its def2-TZVP, and the editor says "
+              "which atom's set was dropped", decks.get("gone", "")[:1500])
         hiPick = [a for a in allSu if "picked=def2-tzvp-ecp" in a
                   and "checked=H,I" in a]
         check(hiPick and " covered=I uncovered=H " in hiPick[0],
