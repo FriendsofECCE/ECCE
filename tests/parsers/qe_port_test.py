@@ -44,11 +44,13 @@ def inputs(work):
         bridge = work / "replay.txt"
         bridge.write_text(data.decode("latin1"), encoding="utf-8")
         result = replay(desc, str(bridge))
+        # qe.bands never was a Perl script: qe_bands_test.py has it.
         blocks = sorted(((b.begin_line, e, b) for e in desc.live_entries()
                          for b in result.delivered_for(e)), key=lambda row: row[0])
         assert blocks, name
         args = (".", "Dynamics" if name == "si_md" else "GeomOpt", "PW", "PW", "0")
-        yield "real/" + name, [(e.script, b.text.encode("latin1"), args, {}) for _, e, b in blocks]
+        yield "real/" + name, [(e.script, b.text.encode("latin1"), args, {}) for _, e, b in blocks
+                               if e.script != "qe.bands"]
 
     templates = (
         ("accuracy", "deltae", b" estimated scf accuracy < 0.06133256D-02 Ry\n", b"", b""),
@@ -160,6 +162,8 @@ def main():
         artifacts(args.artifacts / "python", actual)
         artifacts(args.artifacts / "perl", expected)
     assert actual and actual.keys() == expected.keys(), "case inventory differs"
+    for row in actual.values():
+        row["result"]["files"].pop("qeStash.TIME", None)    # newer than the Perl script
     differences = [name for name in actual if actual[name] != expected[name]]
     for name in differences[:20]:
         print("FAIL", name, "\nPerl:", expected[name], "\nPython:", actual[name])

@@ -30,7 +30,7 @@
 ################################################################################
 
 import sys
-from qe_parse import configure_streams, search, number, scalar
+from qe_parse import configure_streams, search, number, scalar, read_file, write_file
 
 configure_streams()
 key, runtype = (sys.argv[1:] + ["", ""])[:2]
@@ -51,5 +51,11 @@ def to_seconds(text):
 
 m = search(rb'^\s*PWSCF\s*:\s*(.+?)\s+CPU\s+(.+?)\s+WALL', sys.stdin.buffer.readline())
 if m:
-    scalar("CPUSEC", to_seconds(m[1]), None)
-    scalar("ETIME", to_seconds(m[2]), None)
+    # A band structure is a second pw.x run in the same output: give the sum.
+    # qe.version removes the stash when a parse starts.
+    stash = key + "/qeStash.TIME"
+    before = [float(v) for v in read_file(stash).split()] or [0, 0]
+    cpu, wall = before[0] + to_seconds(m[1]), before[1] + to_seconds(m[2])
+    write_file(stash, ("%r %r" % (cpu, wall)).encode("ascii"))
+    scalar("CPUSEC", cpu, None)
+    scalar("ETIME", wall, None)

@@ -3855,6 +3855,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/nwchem_basis_forms_test.py)
   set_tests_properties(parsers_nwchem_basis_forms PROPERTIES TIMEOUT 60)
 
+  # #153: levels at the SCF's k-points and along a band path.
+  add_test(NAME parsers_qe_bands
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_bands_test.py)
+
   add_test(NAME parsers_qe_port
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_port_test.py)
