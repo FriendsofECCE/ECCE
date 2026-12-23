@@ -3822,13 +3822,13 @@ void Builder::updateAtomResidueText()
   // NOTE counting non-nubs much more costly than counting atoms
   if (frag->numAtoms() > 0) {
     if (frag->numResidues() > 0) {
-      sprintf(buf,"%zu atoms %zu residues",
-              frag->numNonNubs(), frag->numResidues());
+      sprintf(buf,"%zu %s %zu residues", frag->numNonNubs(),
+              frag->numBeads() > 0 ? "beads" : "atoms", frag->numResidues());
     } else if (frag->pointGroup() != "C1") {
       sprintf(buf,"%zu atoms, %s",
               frag->numNonNubs(), frag->pointGroup().c_str());
     } else {
-      sprintf(buf,"%zu atoms", frag->numNonNubs());
+      sprintf(buf,"%zu %s", frag->numNonNubs(), frag->numBeads() > 0 ? "beads" : "atoms");
     }
   }
   // The selection's details take the corner while one or two atoms are selected.
@@ -3850,7 +3850,7 @@ void Builder::updateSelectionText()
       if (frag->atomRef(frag->m_atomHighLight[idx])->atomicSymbol() != "Nub")
         nonnubs++;
     }
-    sprintf(buf,"%d atoms selected",nonnubs);
+    sprintf(buf,"%d %s selected",nonnubs, frag->numBeads() > 0 ? "beads" : "atoms");
   }
   p_viewer->setLRightText(buf);
   updateAtomResidueText();
