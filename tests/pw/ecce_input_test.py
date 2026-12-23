@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE.parent / 'lammps'), str(PARSERS), str(REPO / 'tools/packs')]
 from systems import Checker, frag    # noqa: E402
 import build_pack                    # noqa: E402
-import eccepw_lattice                # noqa: E402
+import pw_lattice                # noqa: E402
 import eccepw_check                  # noqa: E402
 
 loader = SourceFileLoader('ai_eccepw', str(PARSERS / 'ai.eccepw'))
@@ -112,10 +112,10 @@ def tables():
         check(there == {k: v[0] for k, v in table.items()}, name + ': elements and electrons are those of the files', there)
     for name, vectors, count in (('face-centred cubic', fcc(4), 6), ('body-centred cubic', bcc(3), 6),
                                  ('simple cubic', cube(4), 6)):
-        found = eccepw_lattice.path(vectors)
+        found = pw_lattice.path(vectors)
         check(found and found[0] == name and len(found[1]) == count, name + ' is recognised', found)
     # X and L of fcc are known in the vectors of this primitive cell, up to symmetry.
-    corners = dict(eccepw_lattice.path(fcc(4))[1])
+    corners = dict(pw_lattice.path(fcc(4))[1])
     check(sorted(round(abs(x), 6) for x in corners['X']) == [0, .5, .5] and
           [round(x, 6) for x in corners['L']] == [.5, .5, .5], 'X and L of fcc', corners)
 
@@ -123,7 +123,7 @@ def tables():
 def registered():
     spec = build_pack.read_spec(REPO / 'packs/ECCE-PW/pack.txt')
     files = [path for _, path in build_pack.tree_files(spec)]
-    check(len(files) == 14 and all(f.is_file() for f in files), 'the files of the pack', files)
+    check(len(files) == 13 and all(f.is_file() for f in files), 'the files of the pack', files)
     check(spec.get('offer') == 'ECCE_OFFER_PW' and 'ECCE-PW' not in build_pack.preinstalled(), 'behind its switch')
     edml = (REPO / 'data/client/cap/ECCE-PW.edml').read_text()
     source = (PARSERS / 'ai.eccepw').read_text()

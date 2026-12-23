@@ -89,6 +89,29 @@ def named_files(sb, home, layer, names):
     shutil.rmtree(str(home / 'scripts'))
 
 
+def imports_from_other_packs(names):
+    """Modules a preinstalled pack's scripts import from the parsers or codereg of
+    a pack that need not be there: what two codes share stays in the install."""
+    owner = {}
+    for path in sorted(REPO.glob('packs/*/pack.txt')):
+        spec = build_pack.read_spec(path)
+        for part, file in build_pack.tree_files(spec):
+            if file.suffix == '.py':
+                owner.setdefault(file.stem, set()).add(spec['pack'])
+    found = []
+    for name in names:
+        for part, file in build_pack.tree_files(build_pack.read_spec(REPO / 'packs' / name / 'pack.txt')):
+            if part.split('/')[0] not in ('parsers', 'codereg'):
+                continue
+            text = file.read_text(encoding='latin-1')
+            if file.suffix != '.py' and not re.match('#!.*python', text):
+                continue
+            for module in re.findall(r'^\s*(?:from|import)\s+(\w+)', text, re.M):
+                if module in owner and name not in owner[module]:
+                    found.append('%s: %s imports %s of %s' % (name, file.name, module, sorted(owner[module])))
+    return found
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--program')
@@ -102,6 +125,8 @@ def main():
     build_pack.descriptors([build_pack.read_spec(p) for p in sorted(REPO.glob('packs/*/pack.txt'))],
                            home / 'data/client/config')
     names = build_pack.preinstalled()
+    foreign = imports_from_other_packs(names)
+    check(not foreign, 'no script of a pack needs a module that only another pack has', foreign)
     # 9.7.0 lacks what these packs use (labels from <CodeEntry>, md_stages.py, ...).
     release = (REPO / 'data/client/config/Version').read_text().split()[0]
     old = [n for n in names if release != '9.7.0' and

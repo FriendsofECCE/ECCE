@@ -93,7 +93,7 @@ import re
 import sys
 
 from ai_common import Generator, GeneratorError, WS, main, numeric, scalar
-from eccepw_lattice import route
+from pw_lattice import route
 from qe_functional import canonical, of_file
 
 

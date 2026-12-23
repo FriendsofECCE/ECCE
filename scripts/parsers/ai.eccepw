@@ -12,7 +12,7 @@
 import re
 
 from ai_common import Generator, main, numeric
-from eccepw_lattice import det, route
+from pw_lattice import det, route
 from eccepw_tables import PBE, TABLES  # noqa: F401
 
 FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
