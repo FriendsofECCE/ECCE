@@ -48,11 +48,11 @@ Skip=0
 Lines=1
 [END]
 
-# "Total wall time" is missing after quit; the loop time is the run's own.
+# "Total wall time" is missing after quit; the loop times of the stages are added.
 [ETIME]
 Script=lammps.time
 Begin=^Loop time of\s
-Frequency=last
+Frequency=all
 Skip=0
 Lines=1
 [END]
@@ -72,7 +72,7 @@ Begin=lammps.species
 [END]
 
 # The Progress box.  The stage is the echoed command's: "md" counts the steps
-# of a run, "cg" (titled Minimisation) those of a minimisation.
+# of a run (with several stages, from the first to the end of this one), "cg" (titled Minimisation) those of a minimisation.
 [PROGRESS]
 Begin=^run\s+(\d+)
 Remember=nsteps
@@ -110,6 +110,13 @@ Value=-
 
 [PROGRESS]
 Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
+Progress={stage} point=$1/{nsteps}
+[END]
+
+# The table of the minimisation before the dynamics: step, energy, pressure and
+# the norm and largest component of the force.
+[PROGRESS]
+Begin=^\s*(\d+)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){4}\s*$
 Progress={stage} point=$1/{nsteps}
 [END]
 

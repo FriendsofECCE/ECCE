@@ -30,14 +30,26 @@ float name=ES.Runtype.LAMMPS.ReactiveTimeStep label="Time step:" unit=fs default
 box label="Time" when="runtype in @MD && theory!=KremerGrest && theory!=ReaxFF"
 float name=ES.Runtype.LAMMPS.TimeStep label="Time step:" unit=fs default=1.0 hard="(0..)" soft="[0.1..5]" export=1
 
+box label="Stages before production" when="runtype in @MD && theory!=KremerGrest"
+check name=ES.Runtype.LAMMPS.StageMinimise label=" Minimisation" default=0 export=1
+int name=ES.Runtype.LAMMPS.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1 enable_if="ES.Runtype.LAMMPS.StageMinimise"
+check name=ES.Runtype.LAMMPS.StageHeating label=" Heating (NVT, to the temperature below)" default=0 export=1
+float name=ES.Runtype.LAMMPS.HeatingFrom label="From the temperature:" unit=K default=10.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="ES.Runtype.LAMMPS.StageHeating"
+int name=ES.Runtype.LAMMPS.HeatingSteps label="Heating steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.StageHeating"
+check name=ES.Runtype.LAMMPS.StageEquilibrate label=" Equilibration" default=0 export=1
+combo name=ES.Runtype.LAMMPS.EquilibrationEnsemble label="Equilibration ensemble:" choices="NVT|NPT" default=NVT export=1 enable_if="ES.Runtype.LAMMPS.StageEquilibrate"
+int name=ES.Runtype.LAMMPS.EquilibrationSteps label="Equilibration steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.StageEquilibrate"
+
 box label="Molecular Dynamics" when="runtype in @MD && theory!=KremerGrest"
 combo name=ES.Runtype.LAMMPS.Ensemble label="Ensemble:" choices="NVE|NVT|NPT" default=NVT export=1
 float name=ES.Runtype.LAMMPS.Temperature label="Temperature (NVE: at the start):" unit=K default=300.0 hard="[0..)" soft="[1..3000]" export=1
+check name=ES.Runtype.LAMMPS.TemperatureRamp label=" Change the temperature during production" default=0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE"
+float name=ES.Runtype.LAMMPS.FinalTemperature label="Temperature at the end:" unit=K default=300.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp"
 int name=ES.Runtype.LAMMPS.Steps label="Steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1
-float name=ES.Runtype.LAMMPS.TempDamp label="Thermostat time:" unit=fs default=100.0 hard="(0..)" soft="[10..10000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE"
-float name=ES.Runtype.LAMMPS.Pressure label="Pressure:" unit=bar default=1.0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT"
-float name=ES.Runtype.LAMMPS.PressDamp label="Barostat time:" unit=fs default=1000.0 hard="(0..)" soft="[100..100000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT"
-combo name=ES.Runtype.LAMMPS.CellShape label="Cell changes:" choices="isotropic|anisotropic|triclinic" default=isotropic export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT"
+float name=ES.Runtype.LAMMPS.TempDamp label="Thermostat time:" unit=fs default=100.0 hard="(0..)" soft="[10..10000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE || ES.Runtype.LAMMPS.StageHeating || ES.Runtype.LAMMPS.StageEquilibrate"
+float name=ES.Runtype.LAMMPS.Pressure label="Pressure:" unit=bar default=1.0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
+float name=ES.Runtype.LAMMPS.PressDamp label="Barostat time:" unit=fs default=1000.0 hard="(0..)" soft="[100..100000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
+combo name=ES.Runtype.LAMMPS.CellShape label="Cell changes:" choices="isotropic|anisotropic|triclinic" default=isotropic export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
 int name=ES.Runtype.LAMMPS.Seed label="Random seed for the velocities:" default=12345 hard="[1..)" soft="[1..1000000]" export=1
 
 box label="Output"

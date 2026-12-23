@@ -63,6 +63,31 @@ A time step of 0.5 fs suits structures with O-H bonds, 1 to 5 fs heavier atoms.
 
 **Geometry** is a minimisation, with the cell fixed or relaxed.
 
+### Several stages in one run
+
+A structure from the Builder is seldom ready for a production run: atoms may be
+too close, and the temperature and the density are not yet those you ask for.
+**Stages before production** in Runtype Details prepares it in the same run. Each
+stage is optional and they run in this order, as in a GROMACS study:
+
+1. **Minimisation** removes the largest forces.
+2. **Heating** (NVT) raises the temperature steadily from the one you give to
+   the temperature of the run.
+3. **Equilibration** (NVT or NPT) lets the system settle at that temperature.
+   Choose NPT if the density has to adjust; it needs a periodic cell.
+4. Production is the run itself, with the ensemble and the steps under
+   **Molecular Dynamics**.
+
+**Change the temperature during production** goes steadily from **Temperature**
+to **Temperature at the end**, to melt or cool a sample for example. It
+needs a thermostat, so NVE does not offer it.
+
+The energies and the trajectory start at the heating and share one time axis; the
+minimisation has no time and is only in the output file. **Speed Distribution** and
+**Displacement** use the production stage only. The averages in **MD Summary**
+are over all stages: for averages of production alone, run it as a calculation
+of its own.
+
 ## Reactions with a reactive force field
 
 In the other force fields a bond is a spring that never breaks. **ReaxFF**

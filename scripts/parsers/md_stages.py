@@ -1,0 +1,44 @@
+"""The stages of a molecular dynamics run, for every MD code ECCE writes.
+
+The order and the ensembles are those of a GROMACS study (Optimize, Equilibrate,
+Dynamics): minimise, NVT to reach the temperature, NVT or NPT to settle, then
+production.  A code's ai.* gives its key prefix ("ES.Runtype.LAMMPS.") and
+writes the stages in its own language; what they mean is decided here only."""
+from collections import namedtuple
+
+# ensemble is '' for the minimisation.  start and end are kelvin, the target of
+# the thermostat; for NVE start is the temperature the velocities are made at.
+Stage = namedtuple('Stage', 'name steps ensemble start end')
+MARK = '# ecce-stage '      # the line before each stage in a deck of several
+
+
+def read(ai, prefix):
+    """The stages AI's settings ask for, production last.  AI is a Generator
+    with value, flag, choice, positive and count."""
+    final = ai.choice(prefix + 'Ensemble', b'NVT', (b'NVE', b'NVT', b'NPT'))
+    target = ai.positive(prefix + 'Temperature', b'300.0', b'the temperature', final == b'NVE')
+    stages = []
+    if ai.flag(prefix + 'StageMinimise'):
+        stages.append(Stage('minimisation', ai.count(prefix + 'MaxSteps', b'5000', b'the maximum number of steps'), b'', 0.0, 0.0))
+    if ai.flag(prefix + 'StageHeating'):
+        steps = ai.count(prefix + 'HeatingSteps', b'10000', b'the number of heating steps')
+        begin = ai.positive(prefix + 'HeatingFrom', b'10.0', b'the temperature the heating starts from')
+        if target <= 0:
+            ai.error(b'heating needs a temperature above 0 K to heat to')
+        stages.append(Stage('heating', steps, b'NVT', begin, target))
+    if ai.flag(prefix + 'StageEquilibrate'):
+        steps = ai.count(prefix + 'EquilibrationSteps', b'10000', b'the number of equilibration steps')
+        ensemble = ai.choice(prefix + 'EquilibrationEnsemble', b'NVT', (b'NVT', b'NPT'))
+        if target <= 0:
+            ai.error(b'equilibration needs a temperature above 0 K')
+        stages.append(Stage('equilibration', steps, ensemble, target, target))
+    end = target
+    if final != b'NVE' and ai.flag(prefix + 'TemperatureRamp'):
+        end = ai.positive(prefix + 'FinalTemperature', b'300.0', b'the temperature at the end')
+    stages.append(Stage('production', ai.count(prefix + 'Steps', b'10000', b'the number of steps'), final, target, end))
+    return stages
+
+
+def production_start(stages):
+    """The step production begins at; a minimisation takes no time."""
+    return sum(s.steps for s in stages[:-1] if s.ensemble)

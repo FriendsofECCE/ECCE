@@ -16,7 +16,7 @@ file instead: `parsers/<lccode without ->_job.py`, imported from the layered
 parsers path. It defines `job(gensub)`, returning the sh text built with
 gensub's own `pathVar` (which quotes the registered path), `userCmd` and `t`,
 and optionally `NORMAL_END` (a line printed only on success) and
-`NOT_CONVERGED` (a tuple of lines); a marker holding `"`, `$`, a backquote, a
+`NOT_CONVERGED` (a tuple of lines, or of (line, context, family)); a marker holding `"`, `$`, a backquote, a
 backslash or a newline is refused, because it goes into the job script. Write
 the program variable quoted (`"$lmp"`). A built-in code cannot be replaced
 this way. Test: `gensub_code_step`.

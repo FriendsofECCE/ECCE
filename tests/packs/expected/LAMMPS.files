@@ -31,6 +31,7 @@ parsers/lammps_reaxff.py
 parsers/lammps_topology.py
 parsers/lammps_units.py
 parsers/md_forcefield.py
+parsers/md_stages.py
 pixmaps/calclammps.xpm
 properties/panels.xml
 properties/properties
