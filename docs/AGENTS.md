@@ -135,7 +135,8 @@ time the placed set changes. Test: `tests/apps/residue_label_colour_test.py`.
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
-Lattice boxes (an error without a lattice; `showlattice` also works on the box
+Lattice boxes, and `pbc equal on|off` its "b and c equal a" box (b and c then
+follow a (an error without a lattice; `showlattice` also works on the box
 of an MD frame, below). A CIF imported by a script has
 its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
 are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`
@@ -528,6 +529,9 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
 - `scanzero lowest|largest|first` chooses each curve's reference energy.
   Default `lowest`; `largest` is the energy at the largest sampled coordinate,
   not an extrapolation. `first` means stored first point, even after joining.
+- `scanxaxis coordinate|step` chooses the plot's x axis: the scanned coordinate
+  (default) or the step number, which is the table row. Selection, table and
+  playback are in step order either way.
 - `scanjoin on|off` merges matching first-point geometries (same atom order
   and elements, pair distances within 1e-4 Å), first coordinates (1e-5) and
   first energies (1e-6 hartree). Missing structures or unmatched starts stay
@@ -1197,6 +1201,14 @@ marked (experimental) are newer and less tested.
 | MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |
 | Vina | Receptor and Ligand docking | AutoDock Vina poses and scores | `vina` |
 
+Quantum ESPRESSO: `verifyinput -c QuantumESPRESSO` (rules in `scripts/parsers/qe_check.py`, a file of the
+QuantumESPRESSO pack) marks each known keyword line GOOD and reports BAD for a keyword in the wrong namelist, a
+wrong value type, `nat`/`ntyp` against the cards, an atom without a species line, no `ecutwfc`, smearing without
+`degauss`, no or empty `K_POINTS`, `CELL_PARAMETERS` against `ibrav`, relax/md without `&IONS` (vc-* also `&CELL`);
+UNSURE for an unknown keyword, `ecutwfc` under 10 Ry, `ecutrho` < 4 x `ecutwfc`, spin without
+`starting_magnetization`. The band-structure part after `! ecce-bands` is checked as its own input. Test cases
+`qe-*.qein` in `tests/verify`.
+
 `data/client/cap/` also holds older codes (Gaussian 98, 03 and 09, GAMESS-UK,
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 
@@ -1373,7 +1385,12 @@ IRC point; the selected orbital is kept); then `mowait done` and `mosurf <name>`
 panel. `dmstate` prints `draw3d 0|1`, `mo N alpha|beta`, `maps N` (maps
 computed so far) and `why3d` (why the last step drew nothing in 3-D: a panel is
 playing, or the MOs panel is set to a surface or to localised orbitals; those
-are left alone). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
+are left alone). `dmperp` presses **Show the perpendicular plane**, offered under the
+map when the orbital is zero in the whole plane (a nodal plane); `dmstate` prints
+`perpbutton 0|1`, `status` (the message) and `defining` (the atoms the plane
+was picked through, drawn with a ring and a bold name; off-plane atoms show their
+distance from the plane). For a linear molecule the plane
+through A-B is the molecular-axis plane turned 90 degrees (#511). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
 coarse map until `dmrefine` or a short rest. Test: `tests/apps/densitymap_3d_test.py`.
 A molecule more than twice as long as wide fills the panel: its long axis runs
 along the panel's longer side, the key goes under the map in an upright panel,
@@ -2607,7 +2624,8 @@ The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosin
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
-in a build with `-DECCE_OFFER_MD=ON`, until its results are read. It is the
+in a build with `-DECCE_OFFER_MD=ON` (the pack `packs/ECCE-MD`). `importfile` of its
+`eccemd.mdout` needs `ecce-parse-traj.txt`, or `eccemd.mdin` and `eccemd.gro`, in the same folder. It is the
 built-in classical MD engine for teaching: noble gases, water, NaCl, methane,
 ethane, propane, methanol and mixtures. Theory `FF/BuiltIn`, run types Molecular
 Dynamics and Geometry, on `localhost` with nothing to register. A structure with
@@ -3370,3 +3388,11 @@ other input generators.  Parity with the Perl they replace is held by
 `parsers_ai_inputs` (24 `vina/*` cases: every deck, side file, stdout, stderr
 and exit code) and `parsers_vina_port` (17 cases for the two helpers, run
 against the originals kept in `tests/parsers/perl/` whenever perl is there).
+
+## Example set of the LAMMPS pack: Reactive Molecular Dynamics (#1177)
+
+`packs/LAMMPS/examples/reactive-dynamics/lammps-hydrogen-burning`, a stored ReaxFF
+run (SPECIESTAB, TEVEC, GEOMTRACE). It was made with
+`tools/examples/make_launched_example.py --build BUILD packs/LAMMPS/examples/hydrogen-burning`,
+which launches the example's own deck through ECCE with a program that replays
+the stored output; use the same tool for any other long run.

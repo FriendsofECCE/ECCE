@@ -75,7 +75,7 @@ def main():
     parser.add_argument('--program', required=True)
     program = parser.parse_args().program
 
-    apart = [REPO / 'src/md/offer/ECCE-MD.xml'] + sorted(REPO.glob('packs/*/resource.xml'))
+    apart = sorted(REPO.glob('packs/*/resource.xml'))
     for name in ('ResourceDescriptor.xml', 'ResourceDescriptorRxn.xml'):
         types = [t for f in [CONFIG / name] + apart for t in ET.parse(str(f)).getroot().iter('ResourceType')
                  if t.get('applicationType') and

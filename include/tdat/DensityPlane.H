@@ -92,7 +92,8 @@ namespace DensityPlane
   /** ORBITAL_SET: the sum of psi^2 over the orbitals degenerate with `mo`. */
   enum Quantity { DENSITY, ORBITAL, ORBITAL_SET };
 
-  struct Mark { string label; double u, v, off; };   // off: distance to the plane
+  // off: distance to the plane; defines: one of the atoms the plane was picked through
+  struct Mark { string label; double u, v, off; bool defines = false; };
 
   struct Map
   {

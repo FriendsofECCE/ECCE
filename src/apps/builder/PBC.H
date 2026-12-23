@@ -75,6 +75,8 @@ class PBC : public PBCGUI,
       virtual    void OnSpinctrlPbcZrepTextUpdated( wxCommandEvent& event );
       virtual    void OnCheckboxPbcShowlatticeClick( wxCommandEvent& event );
       virtual    void OnCheckboxPbcCenterClick( wxCommandEvent& event );
+      virtual    void OnCheckboxPbcEqualClick( wxCommandEvent& event );
+      void       syncEqualCell();
       virtual    void OnButtonPbcReplicateClick( wxCommandEvent& event );
       virtual    void OnButtonPbcFoldClick( wxCommandEvent& event );
       virtual    void OnButtonPbcSuperClick( wxCommandEvent& event );

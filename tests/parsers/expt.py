@@ -41,7 +41,7 @@ class ExptError(Exception):
     pass
 
 
-def run(script, outputPath):
+def run(script, outputPath, beside=()):
     """Run one .expt against one output file in a scratch directory.
 
     Copies the output file first: these scripts write their products next to
@@ -60,6 +60,8 @@ def run(script, outputPath):
     try:
         local = os.path.join(workdir, os.path.basename(outputPath))
         shutil.copyfile(outputPath, local)
+        for name in beside:
+            shutil.copy(os.path.join(os.path.dirname(outputPath), name), workdir)
         env = dict(os.environ)
         env.setdefault("ECCE_HOME", REPO)
         with open(path, 'rb') as handle:

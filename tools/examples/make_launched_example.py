@@ -94,6 +94,12 @@ def neutral(calc, state, names):
             line = re.sub(re.escape(str(state)) + r"[^\s\"'<>&]*|" + re.escape(str(REPO)) + r"\b", ecce, line)
             lines.append(line)
         path.write_text("\n".join(lines), errors="surrogateescape")
+    #  The job script writes where the program is into the output.
+    for path in (calc / "Outputs").glob("*"):
+        data = path.read_bytes() if path.is_file() else b""
+        clean = re.sub(rb"(?m)^(Using \S+ path: )/.*$", rb"\1<ecce>", data)
+        if clean != data:
+            path.write_bytes(clean)
     preparse.neutralPaths(str(calc))
     for path in calc.rglob("*"):
         if path.name == ".ecce-meta" or path.name.endswith(".ecce_run_log"):
@@ -105,8 +111,14 @@ def neutral(calc, state, names):
 def leaks(folder, names):
     """Files with a word or path of this computer, results.h5 too."""
     bad = re.compile(b"/home/|/Users/|" + re.escape(str(REPO)).encode() + b"|" + words(names).pattern.encode())
-    return sorted({"%s: %s" % (p.relative_to(folder), m.group().decode(errors="replace"))
-                   for p in folder.rglob("*") if p.is_file() for m in [bad.search(p.read_bytes())] if m})
+    found = set()
+    for p in folder.rglob("*"):
+        data = p.read_bytes() if p.is_file() else b""
+        m = bad.search(data)
+        if m:
+            near = data[max(0, m.start() - 80):m.end() + 100].decode(errors="replace")
+            found.add("%s: %s, in: %r" % (p.relative_to(folder), m.group().decode(errors="replace"), near))
+    return sorted(found)
 
 
 def target(spec):
@@ -118,7 +130,7 @@ def place(calc, output, dst, name):
     """DST with the output and stored/, in the form of the shipped examples."""
     import preparse
     shutil.rmtree(str(dst), ignore_errors=True)
-    shutil.copytree(str(calc), str(dst / "stored" / name))
+    shutil.copytree(str(calc), str(dst / "stored" / name), ignore=shutil.ignore_patterns("*.lock"))
     out = dst / (name + output.suffix)
     shutil.copyfile(str(output), str(out))
     (dst / "stored/stamp").write_text(preparse.stamp(str(out)) + "\n")

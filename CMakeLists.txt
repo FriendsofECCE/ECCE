@@ -244,6 +244,8 @@ file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
 # until its results are read. A pack with "offer SWITCH" in its pack.txt is
 # neither built nor installed while that switch is off.
 option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code (results are not read yet)" OFF)
+# ECCE-MD, the built-in MD engine (#1181), in the same way.
+option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code" OFF)
 set(ECCE_PACK_ALSO)
 foreach(_spec ${_pack_specs})
   file(STRINGS ${_spec} _offer REGEX "^offer[ \t]")
@@ -327,24 +329,9 @@ if(ECCE_PACK_SPECS OR ECCE_PACK_LEFT_OUT)
   endforeach()
 endif()
 
-# ECCE-MD, the built-in MD engine, as a code in the menus (#1181). OFF until
-# its results are read: a run would end without any. Its files then stay out
-# of the install, and with them the code out of every list.
 option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
-option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code (results are not read yet)" OFF)
-if(ECCE_OFFER_MD)
-  if(NOT ECCE_BUILD_MD)
-    message(FATAL_ERROR "ECCE_OFFER_MD needs ECCE_BUILD_MD")
-  endif()
-  install(FILES ${CMAKE_SOURCE_DIR}/src/md/offer/ECCE-MD.xml
-          DESTINATION data/client/config COMPONENT client)
-  # ai.eccemd needs it, but it leaves the install with the LAMMPS pack's files.
-  install(FILES ${CMAKE_SOURCE_DIR}/scripts/parsers/md_stages.py
-          DESTINATION scripts/parsers COMPONENT client)
-else()
-  list(APPEND ECCE_PACK_EXCLUDE_client PATTERN "ECCE-MD.edml" EXCLUDE PATTERN "calceccemd.xpm" EXCLUDE)
-  list(APPEND ECCE_PACK_EXCLUDE_parsers PATTERN "ai.eccemd" EXCLUDE PATTERN "eccemd.*" EXCLUDE PATTERN "eccemd_*.py" EXCLUDE)
-  list(APPEND ECCE_PACK_EXCLUDE_codereg PATTERN "eccemdtheory.*" EXCLUDE PATTERN "eccemdruntype.*" EXCLUDE)
+if(ECCE_OFFER_MD AND NOT ECCE_BUILD_MD)
+  message(FATAL_ERROR "ECCE_OFFER_MD needs ECCE_BUILD_MD")
 endif()
 
 # --- src/util -> libecceutil.a ---
@@ -4888,6 +4875,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/tab_close_blank_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_tab_close_blank PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Closing the window asks Quit ECCE whatever tab is in front (#1291).
+  add_test(NAME apps_close_asks
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/close_asks_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_close_asks PROPERTIES TIMEOUT 1800
                        SKIP_RETURN_CODE 77)
   # The basis panel's contraction editor and exponents view (#1063).
   add_test(NAME apps_basis_contractions

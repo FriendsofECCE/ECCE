@@ -555,6 +555,10 @@ void PBC::refresh()
          txt->SetValue(cellText(beta));
          txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_GAMMA);
          txt->SetValue(cellText(gamma));
+         //  A cell loaded from elsewhere that is not a = b = c drops the tie.
+         wxCheckBox *eq = (wxCheckBox*)FindWindow(ID_CHECKBOX_PBC_EQUAL);
+         if (eq != 0 && eq->GetValue() && (b != a || c != a)) eq->SetValue(false);
+         syncEqualCell();
 
          vector<MPoint> *vecs = lattice->toVectors();
          MPoint a1 = (*vecs)[0];
@@ -757,6 +761,7 @@ void PBC::unitCellChanged()
          ewxTextCtrl *txt;
          ewxCheckBox *lock;
          double a,b,c,alpha,beta,gamma;
+         syncEqualCell();
          //TODO turn this into a command so it can be undone
          txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_A);
          sscanf(txt->GetValue().c_str(), "%lf",&a);
@@ -1111,6 +1116,30 @@ void PBC::OnCheckboxPbcShowlatticeClick( wxCommandEvent& event )
    event.Skip();
 }
 
+//  With "b and c equal a" ticked, b and c follow a and cannot be typed.
+void PBC::syncEqualCell()
+{
+   wxCheckBox *eq = (wxCheckBox*)FindWindow(ID_CHECKBOX_PBC_EQUAL);
+   const bool on = eq != 0 && eq->GetValue();
+   wxTextCtrl *a = (wxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_A);
+   wxTextCtrl *b = (wxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_B);
+   wxTextCtrl *c = (wxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_C);
+   if (a == 0 || b == 0 || c == 0) return;
+   if (on) {
+      b->SetValue(a->GetValue());
+      c->SetValue(a->GetValue());
+   }
+   b->Enable(!on);
+   c->Enable(!on);
+}
+
+void PBC::OnCheckboxPbcEqualClick( wxCommandEvent& event )
+{
+   syncEqualCell();
+   unitCellChanged();
+   event.Skip();
+}
+
 void PBC::OnCheckboxPbcCenterClick( wxCommandEvent& event )
 {
    center(event.IsChecked());
@@ -1268,13 +1297,14 @@ string PBC::scriptCommand(const vector<string>& w)
       }
       return "";
    }
-   if ((what == "center" || what == "showlattice") && w.size() == 2) {
+   if ((what == "center" || what == "showlattice" || what == "equal") && w.size() == 2) {
       // Center Lattice / Show Lattice, ticked or cleared as a click does.
       SGFragment *frag = getFW().getSceneGraph().getFragment();
       const bool box = what == "showlattice" && getFW().getSceneGraph().frameBox();
       if (!box && (!frag || !frag->getLattice())) return what + ": no lattice";
       const wxWindowID id = what == "center" ? ID_CHECKBOX_PBC_CENTER
-                                             : ID_CHECKBOX_PBC_SHOWLATTICE;
+                          : what == "equal" ? ID_CHECKBOX_PBC_EQUAL
+                                            : ID_CHECKBOX_PBC_SHOWLATTICE;
       wxCheckBox *tick = (wxCheckBox*)FindWindow(id);
       if (!tick) return what + ": no check box";
       tick->SetValue(w[1] == "on");

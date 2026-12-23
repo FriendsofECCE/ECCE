@@ -4483,21 +4483,34 @@ void CalcMgr::syncServerRoots()
       own.insert((*mount)[i].getEcceUrl().getRef());
     delete mount;
   }
-  p_treeCtrl->removeServerRoots();
   ServerList::clearAdded();
   vector<ServerEntry> list = ServerList::load();
+  vector<string> keys;
+  for (const ServerEntry& e : list) {
+    if (e.type == "ssh")
+      keys.push_back(WxResourceTreeCtrl::sshRootKey(e.name, e.address,
+          !ServerList::loginFor(e.address).empty(), p_sshConnecting.count(e.address) > 0));
+    else if (e.type == "ecce") {
+      const string ref = ServerList::refOf(e.address);
+      if (!ref.empty() && !own.count(ref))
+        keys.push_back(WxResourceTreeCtrl::serverRootKey(e.name, ref, ServerList::loginFor(ref)));
+    }
+  }
+  wxTreeItemId after = p_treeCtrl->pruneServerRoots(keys);
   for (size_t i = 0; i < list.size(); i++) {
     if (list[i].type == "ssh") {
-      p_treeCtrl->addSshRoot(list[i].name, list[i].address,
-                             !ServerList::loginFor(list[i].address).empty(),
-                             p_sshConnecting.count(list[i].address) > 0);
+      after = p_treeCtrl->addSshRoot(list[i].name, list[i].address,
+                                     !ServerList::loginFor(list[i].address).empty(),
+                                     p_sshConnecting.count(list[i].address) > 0,
+                                     after)->GetId();
       continue;
     }
     if (list[i].type != "ecce") continue;
     string ref = ServerList::refOf(list[i].address);
     if (ref.empty() || own.count(ref)) continue;
     ServerList::markAdded(ref);
-    p_treeCtrl->addServerRoot(list[i].name, ref, ServerList::loginFor(ref));
+    after = p_treeCtrl->addServerRoot(list[i].name, ref, ServerList::loginFor(ref),
+                                      after)->GetId();
   }
 }
 
@@ -13988,6 +14001,9 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
 {
   TaskJob *calc = itemData ? dynamic_cast<TaskJob*>(itemData->getResource()) : 0;
   if (!calc) return;
+  // The tree item can be gone once the login has answered or timed out (#780).
+  const EcceURL url = itemData->getUrl();
+  const string name = itemData->getName();
   vector<string> lines;
   {
     ReconnectSelected::DeferMessages defer;
@@ -14000,10 +14016,10 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
   char at[32];
   strftime(at, sizeof at, "%H:%M", localtime(&now));
   lines.insert(lines.begin(), string("Checked at ") + at + ":");
-  p_machineCheck[progressKey(itemData->getUrl())] = lines;
+  p_machineCheck[progressKey(url)] = lines;
   for (size_t i = 1; i < lines.size(); i++)
-    setMessage(itemData->getName() + ": " + lines[i], WxFeedback::INFO);
-  contactChanged(itemData->getUrl());
+    setMessage(name + ": " + lines[i], WxFeedback::INFO);
+  contactChanged(url);
 }
 
 
@@ -14125,6 +14141,14 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
     delete msg;
     if (!stopOldMonitor(url)) {
       p_reconnectNote = "previous monitor still running";
+      setMessage(p_reconnectNote, WxFeedback::ERROR);
+      return;
+    }
+    // The wait handled events; the folder may have been read again.
+    WxResourceTreeItemData *now = findNode(url, false, true);
+    calc = now ? dynamic_cast<PropertyTask*>(now->getResource()) : 0;
+    if (!calc) {
+      p_reconnectNote = "not reconnected: the calculation is no longer there";
       setMessage(p_reconnectNote, WxFeedback::ERROR);
       return;
     }

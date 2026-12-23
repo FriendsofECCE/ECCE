@@ -892,6 +892,12 @@ def espresso():
     else:
         finding("BAD", 0, "species", "There is no ATOMIC_SPECIES block, so no pseudopotential is named for any element.")
     espressoOptions(L)
+    try:
+        import qe_check
+    except ImportError:
+        return
+    qe_check.DECK = opt_f
+    qe_check.check(L, 0, finding)
 
 
 # The checker exposes text; the shared UPF helper keeps the generator's bytes.
@@ -1659,9 +1665,12 @@ def main(argv):
     atoms = firstAtom = lastAtom = prevAtom = 0
     runs = []
     atomPattern = r'^\s*([A-Z][a-z]?|x)\d*(?:_\w+)?\s+' + NUM + r'\s+' + NUM + r'\s+' + NUM + r'(\s|$)'
+    # ai.qe appends the band run as a second input; its atoms are the same ones
     for i, line in enumerate(lines):
         if i in solventLine:
             continue
+        if code == 'QuantumESPRESSO' and re.search(r'^\s*!\s*ecce-bands\b', line):
+            break
         if re.search(atomPattern, line, re.ASCII):
             if re.search(r'^\s*[BADLX]\s+\d+\s+\d+(\s+\d+){0,2}(\s+[A-Z]\b|\s+[-+]?\d*\.\d+|\s*$)', line, re.ASCII):
                 continue
@@ -1720,6 +1729,8 @@ def main(argv):
     elements, atomSymbols = [], []
     for i, line in enumerate(stripped):
         if qstWanted and runs and i + 1 >= firstAtom + runs[0]:
+            break
+        if code == 'QuantumESPRESSO' and re.search(r'^\s*!\s*ecce-bands\b', line):
             break
         if i in solventLine:
             continue

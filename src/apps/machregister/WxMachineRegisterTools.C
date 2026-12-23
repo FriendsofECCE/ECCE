@@ -35,6 +35,7 @@
 #include "comm/RCommand.H"
 #include "dsm/MachinePreferences.H"
 
+#include "wxgui/WxJMSSubscriber.H"
 #include "wxgui/ewxButton.H"
 #include "wxgui/ewxCheckBox.H"
 #include "wxgui/ewxChoice.H"
@@ -80,6 +81,10 @@ static void runBusy(wxWindow* parent, const wxString& title,
         try { work(); } catch (...) {}
         done = true;
     });
+    //  A quit handled in here would delete the window and the dialog, which
+    //  this function and its callers still use.
+    WxJMSSubscriber* app = dynamic_cast<WxJMSSubscriber*>(wxTheApp);
+    if (app) app->deferMessages(true);
     wxBusyCursor busy;
     wxWindowDisabler disabler;
     wxProgressDialog* dlg = NULL;
@@ -96,6 +101,7 @@ static void runBusy(wxWindow* parent, const wxString& title,
     }
     worker.join();
     delete dlg;
+    if (app) app->deferMessages(false);
 }
 
 //  A tint of `base` over the window colour, readable in a dark theme too.

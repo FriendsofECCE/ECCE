@@ -321,6 +321,10 @@
   <BasisTranslationScript>std2ORCA</BasisTranslationScript>
   <LaunchPreprocessor>orca.launchpp</LaunchPreprocessor>
   <RetainAuxiliaryOutput>yes</RetainAuxiliaryOutput>
+  <!-- A .gbw may not be readable by another ORCA major version: the launch
+       compares the version in the source output with the registered path. -->
+  <OrbitalVersionOutputPattern>Program Version +([0-9]+)</OrbitalVersionOutputPattern>
+  <OrbitalVersionPathPattern>orca[_-]([0-9]+)[._]</OrbitalVersionPathPattern>
 </IntegrationFiles>
 
 <!-- The run type of a Workflow step made from a reactant and a product.  Its

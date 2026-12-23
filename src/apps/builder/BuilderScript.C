@@ -2582,7 +2582,7 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: scan cpcolumn\n%s", sp->counterpoiseColumn().c_str());
         } else outcome = "use scan cpsingle [launch] or scan cpcolumn";
       } else if (w[0] == "scanmorse" || w[0] == "scancompare" || w[0] == "scanpng" ||
-                 w[0] == "scanzero" || w[0] == "scanjoin" || w[0] == "scanlayout") {
+                 w[0] == "scanzero" || w[0] == "scanxaxis" || w[0] == "scanjoin" || w[0] == "scanlayout") {
         //  scanmorse on|off [window]: the Fit Morse check and window (the
         //  panel's unit); logs the fit and the text box (#858).
         //  scancompare [none|NAME...]: lists the scans beside this one, or
@@ -2603,6 +2603,8 @@ void Builder::runBuilderScript(const std::string& file)
                   state.c_str(), text.utf8_str().data());
         } else if (w[0] == "scanzero") {
           if (w.size() != 2 || !sp->setZero(w[1])) outcome = "use scanzero lowest|largest|first";
+        } else if (w[0] == "scanxaxis") {
+          if (w.size() != 2 || !sp->setXAxis(w[1])) outcome = "use scanxaxis coordinate|step";
         } else if (w[0] == "scanjoin") {
           if (w.size() != 2 || (w[1] != "on" && w[1] != "off")) outcome = "use scanjoin on|off";
           else sp->setJoin(w[1] == "on");
