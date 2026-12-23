@@ -214,6 +214,7 @@ void SGContainer::constructor()
    p_cellImages = new SoSeparator;
    p_cellImages->setName("cellimages");
    p_numCellImages = 0;
+   p_frameBox = 0;
    latticeswitch->addChild(p_cellImages);
    p_polyhedra = new CoordPolyhedra;
    latticeswitch->addChild(p_polyhedra->imagesRoot());
@@ -1367,6 +1368,7 @@ SGContainer::~SGContainer()
   if (p_dynamicStyles) p_dynamicStyles->unref();
   if (p_display) p_display->unref();
   delete p_polyhedra;
+  delete p_frameBox;
 }
 
 
@@ -2178,6 +2180,24 @@ void SGContainer::updateCellImages()
 }
 
 
+void SGContainer::setFrameBox(const LatticeDef *box)
+{
+   const bool had = p_frameBox != 0;
+   LatticeDef *next = box ? new LatticeDef(*box) : 0;
+   delete p_frameBox;
+   p_frameBox = next;
+   SGFragment *frag = getFragment();
+   SGLattice *sgl = (SGLattice*)findNode("lattice");
+   SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
+   // A structure with a lattice draws that one, by touchLattice().
+   if ((!had && !p_frameBox) || !sgl || !sw || (frag && frag->getLattice()))
+      return;
+   sgl->setLattice(p_frameBox);
+   // Only the first frame turns it on: Show Lattice off stays off.
+   if (had != (p_frameBox != 0))
+      sw->whichChild.setValue(p_frameBox ? SO_SWITCH_ALL : SO_SWITCH_NONE);
+}
+
 /**
  * recomputes the fragment center for use by the lattice and
  * sets the lattice to force a redraw.
@@ -2223,10 +2243,13 @@ void SGContainer::touchLattice()
          }
          lattice->setFragCenter(cmx,cmy,cmz);
       }
+      delete p_frameBox;
+      p_frameBox = 0;
       // Could just do sgl->touch() if we overload to redo setLattice??
       sgl->setLattice(lattice);
       updateCellImages();
    } else {
+      if (p_frameBox && sgl) sgl->setLattice(p_frameBox);
       // The cell was deleted: its images and periodic polyhedra go too.
       updateCellImages();
    }

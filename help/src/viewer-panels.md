@@ -179,6 +179,15 @@ sets the color of the unit cell edges.
 **Labels** has the Atom Labels choice, bond, residue and summary text labels,
 the axes, and the a/b/c labels on the unit cell.
 
+**The box of a molecular dynamics run**: when the run made the box itself around
+a structure without a unit cell, **Geometry Trace** draws it with the lines of
+the unit cell. It is the box of the frame shown, so at constant pressure it
+grows and shrinks as you step or play. To hide it, choose
+**Tools > Periodic Builder** and untick **Show Lattice**, as for a unit cell.
+The box is not part of the structure: atoms outside it stay there, and it is
+not saved. A run of a structure with a unit cell shows that cell as before.
+Results without a stored box show none.
+
 **Coordination polyhedra** draws, around each chosen centre atom, the
 polyhedron spanned by its coordinating atoms: semi-transparent faces in the
 centre's element color with thin edges, so octahedral and tetrahedral sites,

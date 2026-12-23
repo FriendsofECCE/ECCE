@@ -451,8 +451,9 @@ void PBC::indicateHaveLattice()
    SGLattice *sgl = (SGLattice*)getFW().getSceneGraph().findNode("lattice");
    LatticeDef *lattice = frag->getLattice();
    bool enable = frag && lattice && sgl;
+   onlyShowLattice(false);
    indicateHaveLattice(enable);
-
+   onlyShowLattice(!enable && getFW().getSceneGraph().frameBox());
 
 }
 
@@ -526,6 +527,7 @@ void PBC::refresh()
    // when the PBC toolkit is irrelevent
    //if (!IsShownOnScreen()) return;
 
+   onlyShowLattice(false);
    updateReadOnly();
    if (!p_noStashFlag) stashFragment();
    //showReplication();
@@ -609,7 +611,7 @@ void PBC::refresh()
 
    indicateHaveLattice();
    wxCheckBox *show = (wxCheckBox*)FindWindow(ID_CHECKBOX_PBC_SHOWLATTICE);
-   showLattice(lattice && show->IsChecked());
+   showLattice((lattice || getFW().getSceneGraph().frameBox()) && show->IsChecked());
 }
 
 
@@ -681,6 +683,19 @@ void PBC::OnChoicePbcTypeSelected( wxCommandEvent& event )
    }
    refit();
    event.Skip();
+}
+
+void PBC::onlyShowLattice(bool only)
+{
+   for (wxWindow *w : p_offForBox) w->Enable(true);
+   p_offForBox.clear();
+   if (!only) return;
+   p_latticePanel->Enable(true);
+   for (wxWindow *w : p_latticePanel->GetChildren())
+      if (w->GetId() != ID_CHECKBOX_PBC_SHOWLATTICE && w->IsThisEnabled()) {
+         w->Enable(false);
+         p_offForBox.push_back(w);
+      }
 }
 
 /**
@@ -1256,14 +1271,15 @@ string PBC::scriptCommand(const vector<string>& w)
    if ((what == "center" || what == "showlattice") && w.size() == 2) {
       // Center Lattice / Show Lattice, ticked or cleared as a click does.
       SGFragment *frag = getFW().getSceneGraph().getFragment();
-      if (!frag || !frag->getLattice()) return what + ": no lattice";
+      const bool box = what == "showlattice" && getFW().getSceneGraph().frameBox();
+      if (!box && (!frag || !frag->getLattice())) return what + ": no lattice";
       const wxWindowID id = what == "center" ? ID_CHECKBOX_PBC_CENTER
                                              : ID_CHECKBOX_PBC_SHOWLATTICE;
-      wxCheckBox *box = (wxCheckBox*)FindWindow(id);
-      if (!box) return what + ": no check box";
-      box->SetValue(w[1] == "on");
+      wxCheckBox *tick = (wxCheckBox*)FindWindow(id);
+      if (!tick) return what + ": no check box";
+      tick->SetValue(w[1] == "on");
       wxCommandEvent ev(wxEVT_CHECKBOX, id);
-      ev.SetEventObject(box);
+      ev.SetEventObject(tick);
       ev.SetInt(w[1] == "on" ? 1 : 0);
       GetEventHandler()->ProcessEvent(ev);
       return "";

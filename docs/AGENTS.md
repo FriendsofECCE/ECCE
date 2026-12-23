@@ -132,7 +132,8 @@ time the placed set changes. Test: `tests/apps/residue_label_colour_test.py`.
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
-Lattice boxes (an error without a lattice). A CIF imported by a script has
+Lattice boxes (an error without a lattice; `showlattice` also works on the box
+of an MD frame, below). A CIF imported by a script has
 its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
 are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`
 (`--png DIR` photographs, with peeling forced on under Xvfb).
@@ -557,6 +558,16 @@ points that many ticks of play show, and the reply carries `repeat=<word>`.
 `gtrepeat [off|start|backforth]` sets the Geometry Trace choice and logs
 `GTSTRESS: repeat=<word> frames=<n> order: ...` (two passes). Test:
 `tests/apps/irc_panel_test.py`.
+
+### The box of an MD run in Geometry Trace (#1181)
+
+A run whose structure has no cell but whose results have LATTICEVEC (GROMACS,
+LAMMPS and ECCE-MD store one per frame) shows that box, frame by frame, with
+the unit cell's lines, from (0,0,0). The structure gets no lattice: nothing is
+replicated, folded, wrapped or saved. **Show Lattice** in the Periodic Builder
+(`pbc showlattice on|off`) hides it. Viewer scene: `gtinview` logs
+`GTSTRESS: framebox shown=0|1 <low corner> to <high corner>` when there is one.
+Tests: `tests/md/box_test.py`, `tests/viz/frame_box_test.C`.
 
 ## Checking the Basis Set Tool window
 
