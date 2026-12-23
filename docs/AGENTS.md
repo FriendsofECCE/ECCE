@@ -815,8 +815,11 @@ There is no separate window any more (#1145): `start Basistool URL`, the
 calculation's Basis Set button and the editor's basis button open the
 Calculation Editor at its basis panel (the start message carries
 `actiontopic=basis`), and the Organizer's Tools menu has no Basis Set Tool
-item. In a Windowed editor with no Set-up tab the button says so in the
-editor's message area; use the window's **Window > Move to Tabs**.
+item. An editor in a window (Windowed layout, or opened in a window) has no
+Set-up tab: the button opens the same panel in a frame "Basis Set: <calculation>"
+that belongs to that editor (one per editor, size remembered); `setup basis`
+then answers `area=basis frame=shown title=... ` and takes `filter`, `pick`,
+`all`, `clear` and `about`.
 
 `tests/apps/basis_tool_size_test.py` (ctest `apps_basis_tool_size`) checks
 content sizing, selection-row growth and saved geometry on a private

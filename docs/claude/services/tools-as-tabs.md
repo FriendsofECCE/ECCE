@@ -152,13 +152,13 @@ and that stop working once its windows are in the page:
   `Fit()` after a content change becomes `ToolTabs::layout`.
 - `WxBasisTool::Iconize` does nothing while hosted: `Iconize(false)` on the
   hidden frame is a gtk deiconify and would map it.
-- The Basis Set Tool's menu bar has no File menu (first menu "Molecular
-  Basis"); the test checks that name.
-- Retired (#1063): `CalcMgr::startApp` and `CalcEd::startApp` turn a
-  Basistool start into the editor's basis panel (`actiontopic=basis`,
-  shown via `CallAfter` once the tab exists) unless `ECCE_FULL_BASIS_TOOL`
-  is set or tabs are off. Tests of the old window must set it, or
-  `start Basistool` silently opens the editor instead.
+- The Basis Set Tool is gone (#1145): `CalcMgr::startApp` and
+  `CalcEd::startApp` turn a Basistool start into the editor's basis panel
+  (`actiontopic=basis`, shown via `CallAfter` once the editor exists): the
+  Set-up tab's panel, or for an editor in a window a frame "Basis Set: <calc>"
+  with the same `BasisPanel` (`CalcEd::showBasisFrame`, size kept in
+  `wxcalcedbasis.ini`). `setup basis` answers `area=basis frame=shown ...`
+  there.
 
 ## Editor tab: scrolling and children made later
 

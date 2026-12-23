@@ -684,6 +684,9 @@ def runLayouts(display):
             append("tabs", 2)
             append("start Builder " + url, 25)
             append("inprocess", 2)
+            append("start CalculationEditor " + url, 25)
+            append("start Basistool " + url, 8)     # opens the basis frame
+            append("setup basis", 3)
             append("close", 3)
             append("answer", 3)
             append("answer no", 20)
@@ -701,6 +704,10 @@ def runLayouts(display):
         inproc = pb.answers(log, "inprocess")
         check(len(inproc) == 1 and toolShown(inproc[0], "Builder") == "window",
               "Windowed: the Builder opens in a window", str(inproc))
+        wb = [a for a in pb.answers(log, "setup") if a.startswith("area=basis")]
+        check(wb and "frame=shown" in wb[0] and 'title="Basis Set: ' in wb[0],
+              "Windowed: the editor's Basis Set button opens the basis panel "
+              "in a frame of its own", str(wb))
         check(not result.crashed and result.returncode == 0,
               "Windowed: the Organizer ends cleanly", log[-1500:])
 
