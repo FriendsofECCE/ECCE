@@ -599,6 +599,35 @@ double Evaluator::electrons() const
   return n;
 }
 
+double Evaluator::integral() const
+{
+  const size_t n = p_basis->size();
+  vector<double> S(n*n, 0.0);
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j <= i; j++) {
+      const EspBasisFunction& a = (*p_basis)[i];
+      const EspBasisFunction& b = (*p_basis)[j];
+      if (!a.empty() && !b.empty()) S[i*n + j] = S[j*n + i] = EspField::overlapOf(a, b);
+    }
+  double sum = 0;
+  auto add = [&](const vector< vector<double> >& c, const vector<double>& f) {
+    for (size_t m = 0; m < c.size() && m < f.size(); m++) {
+      if (f[m] == 0) continue;
+      double norm = 0;
+      const size_t size = std::min(n, c[m].size());
+      for (size_t i = 0; i < size; i++) {
+        double x = 0;
+        for (size_t j = 0; j < size; j++) x += S[i*n + j]*c[m][j];
+        norm += c[m][i]*x;
+      }
+      sum += f[m]*norm;
+    }
+  };
+  add(p_c, occ);
+  add(p_cBeta, occBeta);
+  return sum;
+}
+
 bool Evaluator::subtractFreeAtoms(string& why)
 {
   clearFragments();
@@ -618,6 +647,18 @@ bool Evaluator::subtractFreeAtoms(string& why)
              "potential (look at %s first) or left out by the method, so there is no "
              "complete free atom to subtract. Use a basis set with all electrons.",
              electrons(), expected, symbols[heaviest].c_str());
+    why = buf;
+    return false;
+  }
+  //  Coefficients in another order or sign than the basis functions give a
+  //  picture that looks plausible and is wrong; the norm shows it.
+  const double found = integral();
+  if (!(fabs(found - expected) <= 0.05)) {
+    char buf[300];
+    snprintf(buf, sizeof buf,
+             "The deformation density is not offered here: the stored orbitals add up "
+             "to %.2f electrons in the stored basis set instead of %.0f, so they do not "
+             "belong together.", found, expected);
     why = buf;
     return false;
   }

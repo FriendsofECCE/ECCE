@@ -169,9 +169,10 @@ static double threeJ2(int a, int b, int c)
   return f(j-2*a)*f(j-2*b)*f(j-2*c)/f(j+1)*t*t;
 }
 
-//  Logarithmic radial grid; integrals over ln r.
-static const double GRID_STEP = 0.02, GRID_FIRST = 1e-5;
-static const int GRID_SIZE = 790;    // to 70 bohr
+//  Logarithmic radial grid; integrals over ln r.  Of the nuclear attraction
+//  about 4 Z^4 r^2 Eh lies inside the first point: 0.1 mEh for Cr at 1e-5.
+static const double GRID_STEP = 0.02, GRID_FIRST = 1e-7;
+static const int GRID_SIZE = 1020;   // to 70 bohr
 
 struct Grid
 {

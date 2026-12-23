@@ -239,8 +239,14 @@ namespace DensityPlane
       bool isDeformation() const { return !p_free.empty(); }
       /** The density of the free atoms alone, at a point (A). */
       double freeAtomDensity(double x, double y, double z) const;
-      /** Electrons in the orbitals. */
+      /** Electrons in the orbitals: the sum of the occupations. */
       double electrons() const;
+      /**
+       * The molecule's density integrated over all space (analytic).  Equals
+       * electrons() only when the coefficients belong to this basis, in this
+       * order, sign and normalisation of the functions.
+       */
+      double integral() const;
 
       /** "Density difference: complex - H_a - H_b", or DEFORMATION_NAME. */
       string differenceTitle() const;

@@ -2906,6 +2906,17 @@ add_test(NAME densitydifference
 set_tests_properties(densitydifference PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=densitydifference;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/densitydifference-home")
 
+# tests/tdat/deformation_test (#801): molecule minus spherical free atoms.
+add_executable(deformation_test tests/tdat/deformation_test.C)
+target_include_directories(deformation_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(deformation_test PRIVATE
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+add_test(NAME deformation
+  COMMAND deformation_test ${CMAKE_SOURCE_DIR}/tests)
+set_tests_properties(deformation PROPERTIES TIMEOUT 300
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=deformation;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/deformation-home")
+
 # tests/tdat/radialdist_test: quadrature on analytic functions, and the
 # stored H, Ne, Ar, H2, N2 calculations: spherical averages and line profiles.
 add_executable(radialdist_test tests/tdat/radialdist_test.C)

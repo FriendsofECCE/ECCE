@@ -46,7 +46,7 @@ Commands that work on the stored data directly (no running ECCE needed for local
 | `ecce-morse <calc> [--json]` | Morse fit of a stored bond-length scan. |
 | `ecce-gmxanalysis <calc> groups\|rdf\|energy\|rms\|gyrate\|density\|hbond` | GROMACS analysis of a stored GROMACS calculation (needs `gmx`). |
 | `ecce-mocomp CALC --mo N\|--list\|--spin` | Atomic-orbital composition of a molecular orbital, orbital list, spin populations. |
-| `ecce-density-field CALC --field elf\|lol\|rdg\|signl2rho\|density -o out.cube` | Field cube file from stored orbitals; `--at X,Y,Z` gives values at points. |
+| `ecce-density-field CALC --field elf\|lol\|rdg\|signl2rho\|density\|deformation -o out.cube` | Field cube file from stored orbitals; `--at X,Y,Z` gives values at points. |
 | `ecce-pdbqt --frag\|--ligand\|--receptor ... -o OUT.pdbqt` | AutoDock PDBQT preparation for docking. |
 | `ecce-site-screen make\|results ...` | Interstitial or vacancy site screening of a periodic host. |
 | `ecce-fragorb analyse\|dos ...` | Fragment-orbital analysis and PDOS/OPDOS from results.h5 files. |
