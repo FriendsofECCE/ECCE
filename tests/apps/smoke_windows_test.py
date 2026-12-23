@@ -159,7 +159,8 @@ def details(display, code, url):
 
 # (name, hook command, what must be seen afterwards)
 #   tool    the start feedback ends as "up"
-#   modal   a modal dialog is open; it is cancelled
+#   modal   a modal dialog is open; it is cancelled (or the hook answers ok:
+#           the window was not modal)
 #   answer  the hook itself answers ok
 def organizerSteps(urls, work):
     tools = [("Builder", ""), ("CalculationViewer", urls["hf"]),
@@ -214,13 +215,14 @@ def organizer(display, wanted):
 
 def step(org, command, kind):
     ended = "the Organizer ended"
-    if kind == "answer":
-        got = org.ask(command, WINDOW)
-        time.sleep(0.7)
-        if org.proc.poll() is not None:
-            return ended
-        return None if (got or "").startswith("ok") or command == "prefs open" and got \
-            else "it answered %r" % got
+    seen = len(org.text())
+
+    def reply():
+        """The rest of the hook's answer line; its arguments may hold colons."""
+        m = re.search(r"^ECCE_TEST_ORGANIZER: %s\b(.*)\n" % command.split()[0],
+                      org.text()[seen:], re.M)
+        return m and m.group(1)
+
     org.send(command)
     deadline = time.time() + WINDOW
     state = ""
@@ -231,7 +233,13 @@ def step(org, command, kind):
             state = org.ask("toolstate", 5) or ""
             if "state=up" in state and "pending=0" in state:
                 return None
-        else:
+        elif reply():
+            time.sleep(0.7)
+            if org.proc.poll() is not None:
+                return ended
+            return None if ": ok" in reply() or command == "prefs open" \
+                else "it answered" + reply()
+        elif kind == "modal":
             state = org.ask("dialoginfo", 5) or ""
             if state.startswith("modal"):
                 org.ask("answer cancel", 5)
@@ -255,8 +263,9 @@ def main():
         return summary(sys.argv[2])
     began = time.time()
     why = apps.versionMismatch()
+    # The Organizer has its own part; the gateway shows no window (#93).
     names = [n for n in apps.guiBinaries()
-             if n not in cases.HELPERS and n != "organizer"] if not why else []
+             if n not in cases.HELPERS and n not in ("organizer", "gateway")] if not why else []
     if not names or not xdisplay.findXvfb():
         print(why or "SKIP: no installed ECCE under %s, or no Xvfb" % apps.INSTALL)
         return 77
