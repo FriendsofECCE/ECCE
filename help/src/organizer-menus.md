@@ -72,7 +72,9 @@ Editor...**, Ctrl+E), its basis panel and the Viewer are opened from the
 toolbar and the **Tools** menu; while a tool starts the Organizer shows a busy
 cursor and "Opening the Viewer for ..." in its status line, a small
 "Starting ..." window if that takes more than a moment, and a second click on the
-same tool for the same calculation does not start a second copy.
+same tool for the same calculation does not start a second copy; the status
+line then says that the tool is already opening. A finished calculation without
+a stored structure opens an empty Viewer, and the Viewer's message line says so.
 
 ## A task of an MD study
 

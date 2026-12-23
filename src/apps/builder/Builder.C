@@ -1867,6 +1867,21 @@ private:
 
 }
 
+// Results are opened to be looked at: an empty view alone looks as if the
+// request had failed. A calculation still being set up may be empty.
+void Builder::noteEmptyStructure()
+{
+  if (!p_calculation || dynamic_cast<DefaultCalculation*>(p_calculation) ||
+      !(p_viewerApp || isReadOnly()) || !getSG() ||
+      getSG()->getFragment()->numAtoms() > 0)
+    return;
+  string name = p_calculation->getURL().toString();
+  while (!name.empty() && name.back() == '/') name.pop_back();
+  showMessage("There is no structure to show: none is stored for " +
+              name.substr(name.rfind('/') + 1) + ".");
+}
+
+
 /**
  * Main url context method.
  * Doesn't matter whether the current context has changed since we're not
@@ -1888,6 +1903,7 @@ void Builder::setContext(const string& url, const bool& force)
   if (p_calculation) {
     if (p_calculation->getURL()==url && !force) {
       // Bail if already in context
+      noteEmptyStructure();
       return;
     }
     // unset focus of all viz prop panels, if we have any for the last context
@@ -2033,6 +2049,7 @@ void Builder::setContext(const string& url, const bool& force)
                 std::to_string(getSG()->getFragment()->numAtoms()) +
                 (getSG()->getFragment()->numBeads() > 0 ? " beads" : " atoms") +
                 "). Options > Show Water shows it.");
+  noteEmptyStructure();
 
   // Refresh the GUI based on the current IPropCalculation/Job contexts
 
