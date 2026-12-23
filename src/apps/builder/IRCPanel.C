@@ -27,6 +27,7 @@
 #include "util/EcceURL.H"
 #include "util/EventDispatcher.H"
 #include "util/Event.H"
+#include "EnergyUnitPref.H"
 #include "wxgui/PlaybackControl.H"
 #include "wxgui/OptionsFold.H"
 #include "XYPlotCanvas.H"
@@ -161,9 +162,7 @@ bool IRCPanel::Create(IPropCalculation *calculation,
   unitRow->Add(new wxStaticText(p_options, wxID_ANY, "Energy unit:"), 0,
                wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
   p_unit = new wxChoice(p_options, ID_UNIT);
-  p_unit->Append("kJ/mol");
-  p_unit->Append("kcal/mol");
-  p_unit->SetSelection(0);
+  EnergyUnitPref::fill(p_unit, EnergyUnitChoice::relativeChoices(), EnergyUnitChoice::KJ);
   unitRow->Add(p_unit, 0, wxALIGN_CENTER_VERTICAL);
   more->Add(unitRow, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, 6);
   more->Add(new wxButton(p_options, ID_EXPORT, "Export .csv..."), 0,
@@ -646,6 +645,7 @@ void IRCPanel::OnNewCalc(wxCommandEvent&)
 
 void IRCPanel::OnUnit(wxCommandEvent&)
 {
+  EnergyUnitPref::set(p_unit->GetSelection() == 1 ? EnergyUnitChoice::KCAL : EnergyUnitChoice::KJ);
   fill();
 }
 

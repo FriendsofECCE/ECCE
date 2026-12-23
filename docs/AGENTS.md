@@ -3396,3 +3396,11 @@ run (SPECIESTAB, TEVEC, GEOMTRACE). It was made with
 `tools/examples/make_launched_example.py --build BUILD packs/LAMMPS/examples/hydrogen-burning`,
 which launches the example's own deck through ECCE with a program that replays
 the stored output; use the same tool for any other long run.
+
+### Energy unit (#520)
+
+One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`Hartree`,
+`kcal/mol` or `kJ/mol`; absent until a choice is made, then each panel keeps
+its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometry
+Trace and Step Plots (absolute Hartree, or relative to step 1) read and write
+it. No script command: stored property units are unchanged.

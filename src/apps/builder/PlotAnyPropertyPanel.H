@@ -51,6 +51,7 @@ class PlotAnyPropertyPanel : public PropertyPanel
     XYPlotCanvas *p_plotCtrl;
     ewxChoice *p_xaxis;
     ewxChoice *p_yaxis;
+    ewxChoice *p_energyUnit;  // the shared energy unit, for an energy series
     wxString p_timeUnit;   // set while the step axis is simulation time
 };
 

@@ -226,3 +226,14 @@ at once to every open Builder and Viewer.
 
 **Reset to defaults** returns the style, background and surface colors,
 opacity, surface type, cell and polyhedra settings to their original values.
+
+## Energy unit
+
+The Relaxed Scan, IRC and Reaction panels, the Geometry Trace and the
+Geometry and Wave Step Plots share one energy unit, remembered for you.
+Changing it in one panel changes it in the others the next time they are
+drawn or opened. Hartree shows the absolute energy of a step plot; kJ/mol
+and kcal/mol show it relative to step 1. The scan, IRC and reaction panels
+show relative energies only and offer the two per-mole units; with Hartree
+chosen they keep the unit they showed before. The Geometry Trace has the
+same **Plot:** choice of series as the Step Plots, with playback unchanged.

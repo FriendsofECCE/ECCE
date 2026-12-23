@@ -98,6 +98,7 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
 
     void OnToolClick(wxCommandEvent& event);
     void OnPropChoice(wxCommandEvent& event);
+    void OnEnergyUnit(wxCommandEvent& event);
     void selectProp(const string& key);
     void OnPlaybackTick(wxCommandEvent& event);
     void OnPlaybackLoop(wxCommandEvent& event);
@@ -147,6 +148,7 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     wxListCtrl      *p_patterns;     // CREST ensembles: pattern table
     XYPlotCanvas     *p_plotCtrl;
     PlaybackControl *p_playback;
+    wxChoice        *p_energyUnit;   // the shared energy unit
     wxChoice        *p_propChoice;   // every logged series, above the plot
 
     int p_delay;
