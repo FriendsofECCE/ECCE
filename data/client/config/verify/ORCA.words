@@ -257,6 +257,7 @@ es.runtype.neb.images
 es.runtype.neb.levelsdiffer
 es.runtype.neb.preoptends
 es.runtype.orca.use
+es.runtype.orca.usepolarizability
 es.runtype.vibration.method
 es.runtype.vibration.useraman
 es.theory.dft.grid
@@ -347,6 +348,7 @@ n
 n_core
 name_gbs
 nbo
+neb
 neb-ts
 neb_end_xyzfile
 neb_guess.xyz
