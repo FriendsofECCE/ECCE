@@ -840,7 +840,8 @@ class Gensub:
         # module <code>_job.py among its parsers/ files (a code pack). It has
         # job(gensub), which returns the sh text and uses pathVar, userCmd and
         # t as the methods here do, and may set NORMAL_END (a line the code
-        # prints only on success) and NOT_CONVERGED (a tuple of lines).
+        # prints only on success) and NOT_CONVERGED (a tuple of lines, or of
+        # (line, context, family) as in the table of the codes above).
         name = self.v['lccode'].replace('-', '')
         if hasattr(type(self), name) or not re.fullmatch(r'[a-z0-9_]+', name):
             return None
@@ -855,7 +856,7 @@ class Gensub:
         # They go between double quotes into the job script, for grep.
         value = getattr(step, attribute, '')
         markers = (value,) if isinstance(value, str) else tuple(value)
-        for marker in markers:
+        for marker in (m for entry in markers for m in (entry if isinstance(entry, tuple) else (entry,)) if m):
             if re.search(r'["$`\\\r\n]', marker):
                 self.fail('%s of %s has a character the shell would act on: %r\n' % (attribute, step.__name__, marker))
         return markers

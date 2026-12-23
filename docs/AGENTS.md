@@ -2404,6 +2404,21 @@ per step under the keys a GROMACS run has (kJ/mol, K, bar, nm^3, kg/m^3, ps),
 the trajectory as `GEOMTRACE` and `LATTICEVEC` (at most 101 frames; all of them
 stay in `lammps.lammpstrj` in the run directory) and `results.h5`.
 
+Stages in one LAMMPS run (#1483; `ES.Runtype.LAMMPS.` before each key, all off by
+default, not for KremerGrest): `StageMinimise` (`MaxSteps`, `ForceTolerance`),
+`StageHeating` (`HeatingFrom` K, `HeatingSteps`; NVT up to `Temperature`),
+`StageEquilibrate` (`EquilibrationEnsemble` NVT or NPT, `EquilibrationSteps`), then
+production (`Ensemble`, `Steps`). `TemperatureRamp` with `FinalTemperature` changes
+the temperature during production (NVT, NPT). The deck marks each stage with
+`# ecce-stage <name>`; production's mark ends in `from step N`. Steps and time run
+through all stages, the minimisation excepted; `MDSPEED` and `MDMSD` use production
+only, MD Summary's averages everything. `scripts/parsers/md_stages.py` decides what
+the stages are, for any MD code. `WriteRestart` with `RestartEvery` (steps) writes
+`lammps.restart.1`/`.2` in turn and `lammps.restart.end`; `ContinueFrom` is a run
+directory (its newest restart file is taken) or a restart file on the compute
+machine, `Steps` then counts the steps to add and no other stage runs. ECCE does
+not check that the restart file has the calculation's atoms. Test: `lammps_stages`.
+
 `FF/KremerGrest` is a bead-spring polymer melt in reduced Lennard-Jones units:
 `ES.Theory.LAMMPS.Chains`, `ChainLength`, `BeadDensity`, and
 `ES.Runtype.LAMMPS.ReducedTemperature`, `ReducedTimeStep`, `ReducedDamp`. The

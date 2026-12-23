@@ -44,11 +44,12 @@ def table(key, rows, labels, unit='Angstrom'):
 def main():
     lines = iter(sys.stdin)
     shift, count = {}, None
-    picoseconds, step = None, 0
+    picoseconds, offset, step = None, 0.0, 0
     bounds, periodic, tilted = [], False, False
     for line in lines:
         if line.startswith('ECCE-TRAJ timestep'):
-            picoseconds = float(line.split()[2])
+            numbers = [float(x) for x in line.split()[2:]]
+            picoseconds, offset = numbers[0], sum(numbers[1:])
         elif line.startswith('ITEM: TIMESTEP'):
             step = int(next(lines))
         elif line.startswith('ITEM: NUMBER OF ATOMS'):
@@ -93,7 +94,7 @@ def main():
             if periodic:
                 table('LATTICEVEC', v, '0 1 2')
             if picoseconds:
-                print('key: FRAMETIME\nsize:\n1\nvalues:\n %.10g\nunits:\nps\nEND' % (step * picoseconds))
+                print('key: FRAMETIME\nsize:\n1\nvalues:\n %.10g\nunits:\nps\nEND' % (step * picoseconds + offset))
 
 
 main()

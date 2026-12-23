@@ -7343,6 +7343,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/results_test.py)
     set_tests_properties(lammps_results PROPERTIES TIMEOUT 300)
+    add_test(NAME lammps_stages
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/stages_test.py)
+    set_tests_properties(lammps_stages PROPERTIES TIMEOUT 300)
     add_test(NAME lammps_reaxff
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/reaxff_test.py)

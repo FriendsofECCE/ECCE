@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # "Loop time of 4.20648 on 1 procs for 2000 steps with 256 atoms", in seconds.
+# Each stage prints one: the sum so far is kept in the job store's folder, and
+# lammps.units, which reads the first lines of the log, clears it.
+import os
 import re
 import sys
 
@@ -7,4 +10,11 @@ from lammps_units import emit
 
 found = re.search(r'Loop time of (\S+)', sys.stdin.read())
 if found:
-    emit('ETIME', float(found.group(1)))
+    path = os.path.join(sys.argv[1] if len(sys.argv) > 1 else '.', 'lammpsLoopTime')
+    seconds = float(found.group(1))
+    if os.path.exists(path):
+        with open(path) as handle:
+            seconds += float(handle.read())
+    with open(path, 'w') as handle:
+        handle.write('%.10g\n' % seconds)
+    emit('ETIME', seconds)

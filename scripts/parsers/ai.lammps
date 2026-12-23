@@ -6,7 +6,8 @@
 #
 # PURPOSE:
 #       Take an ECCE dictionary (.param) and fragment (.frag) and write a
-#       LAMMPS input: a minimisation, or NVE, NVT or NPT dynamics.
+#       LAMMPS input: a minimisation, or NVE, NVT or NPT dynamics, with the
+#       stages of md_stages.py before it.
 #
 #       The deck is one file. LAMMPS reads the atoms from a data file, so that
 #       file follows the "quit" line, where LAMMPS never reads, between
@@ -24,6 +25,7 @@ from ai_common import Generator, WS, main, numeric
 import lammps_beads
 import lammps_metals
 import lammps_reaxff
+import md_stages
 from lammps_data import MASSES, UNITS, Box
 from lammps_topology import TopologyError, assign
 
@@ -44,6 +46,7 @@ class Lammps(Generator):
         self.lj, self.charges, self.mineral, self.beads = {}, {}, None, []
         self.reactive = None        # the entry of the ReaxFF file
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
+        self.resume = b''           # the restart file or folder of an earlier run
         self.files = []             # (name, text) of the user's own files
 
     def read_frag(self, data):
@@ -122,8 +125,10 @@ class Lammps(Generator):
         self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
         self.ensemble = b''
         if self.runtype == b'Molecular Dynamics':
-            self.ensemble = self.choice('ES.Runtype.LAMMPS.Ensemble', b'NVT', (b'NVE', b'NVT', b'NPT'))
-            if self.ensemble == b'NPT' and not self.box:
+            self.stages = md_stages.read(self, 'ES.Runtype.LAMMPS.')
+            self.resume = self.value('ES.Runtype.LAMMPS.ContinueFrom').strip()
+            self.ensemble = self.stages[-1].ensemble
+            if any(s.ensemble == b'NPT' for s in self.stages) and not self.box:
                 self.error(b'constant pressure (NPT) needs a periodic cell; add one in the Periodic Builder or use NVT')
         else:
             self.minimizer = self.choice('ES.Runtype.LAMMPS.Minimizer', b'cg', (b'cg', b'sd', b'fire'))
@@ -326,6 +331,35 @@ class Lammps(Generator):
         return self.put(lines)
 
     def Interactions(self, *args):
+        self.interactions()
+        if self.resume:
+            # Before the styles, which would be lost; a new bond_style forgets
+            # its coefficients, and here no data file gives them again.
+            at = b'read_data lammps.data'
+            lines = self.line.split(b'\n')
+            coefficients = [b'bond_coeff ' + t.encode() for t in self.bondCoefficients()] + \
+                [b'angle_coeff ' + t.encode() for t in self.angleCoefficients()]
+            i = lines.index(at)
+            self.put([b'# ecce-restart-from ' + self.resume, b'read_restart lammps.continue'] + lines[:i] + coefficients + lines[i + 1:])
+        return self.line
+
+    def bondTypes(self):
+        kinds = dict.fromkeys((style, p) for _, _, style, p in self.mineral.bonds) if self.mineral else {}
+        return {k: i for i, k in enumerate(kinds, 1)}
+
+    def angleTypes(self):
+        kinds = dict.fromkeys(p for _, _, _, p in self.mineral.angles) if self.mineral else {}
+        return {k: i for i, k in enumerate(kinds, 1)}
+
+    def bondCoefficients(self):
+        hybrid, energy = len(self.bondStyles()) > 1, self.factor['energy']
+        return [' '.join(['%d' % i] + [style] * hybrid + ['%.8g' % (p[0] * energy)] + ['%.8g' % x for x in p[1:]])
+                for (style, p), i in self.bondTypes().items()]
+
+    def angleCoefficients(self):
+        return ['%d %.8g %.8g' % (i, p[0] * self.factor['energy'], p[1]) for p, i in self.angleTypes().items()]
+
+    def interactions(self):
         if self.beads:
             return self.put([])
         if self.reactive:
@@ -380,7 +414,8 @@ class Lammps(Generator):
         # lists less often, which fast reactive atoms do not stand.
         species = [b'fix species all reaxff/species 1 1 %d lammps.species' % frames] if (
             self.reactive and self.ensemble) else []
-        return self.put(species + [
+        # Before the dump, so that the trajectory and its clock start with the dynamics.
+        return self.put(self.first_minimisation() + species + [
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
             b'thermo_modify format float %.10g flush yes',
             b'thermo %d' % every,
@@ -397,45 +432,75 @@ class Lammps(Generator):
             return self.put([])
         return self.put(self.dynamics() if self.ensemble else self.minimisation())
 
+    def first_minimisation(self):
+        """The minimisation before the dynamics, with a table of its own: it has
+        no time or temperature, and lammps.desc keeps rows of 15 numbers only."""
+        if not self.ensemble or self.stages[0].name != 'minimisation':
+            return []
+        every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
+        return [md_stages.MARK.encode() + b'minimisation',
+                b'thermo_style custom step pe press fnorm fmax',
+                b'thermo %d' % every] + self.minimise(b'cg') + [b'reset_timestep 0 time 0.0']
+
     def minimisation(self):
         lines = []
         if self.relax:
             pressure = numeric(self.value('ES.Runtype.LAMMPS.MinPressure') or b'0') * self.factor['pressure']
             lines.append(b'fix cell all box/relax ' + self.coupling + b' ' + num(pressure) + b' vmax 0.001')
+        return lines + self.minimise(self.minimizer)
+
+    def minimise(self, minimizer):
         etol = self.positive('ES.Runtype.LAMMPS.EnergyTolerance', b'1e-8', b'the energy tolerance', True)
         ftol = self.positive('ES.Runtype.LAMMPS.ForceTolerance', b'1e-4', b'the force tolerance', True) * self.factor['energy']
         steps = self.count('ES.Runtype.LAMMPS.MaxSteps', b'5000', b'the maximum number of steps')
-        if self.minimizer == b'fire':
-            lines.append(b'timestep ' + num(self.factor['time']))
-        lines += [b'min_style ' + self.minimizer,
-                  b'minimize ' + num(etol) + b' ' + num(ftol) + b' %d %d' % (steps, 10 * steps)]
-        return lines
+        lines = [b'timestep ' + num(self.factor['time'])] if minimizer == b'fire' else []
+        return lines + [b'min_style ' + minimizer,
+                        b'minimize ' + num(etol) + b' ' + num(ftol) + b' %d %d' % (steps, 10 * steps)]
 
     def dynamics(self):
-        temperature = self.positive('ES.Runtype.LAMMPS.Temperature', b'300.0', b'the temperature', self.ensemble == b'NVE')
         # A key of its own: 1 fs left from another theory would break ReaxFF.
         step = self.positive('ES.Runtype.LAMMPS.ReactiveTimeStep', b'0.25', b'the time step') if self.reactive else \
             self.positive('ES.Runtype.LAMMPS.TimeStep', b'1.0', b'the time step')
-        steps = self.count('ES.Runtype.LAMMPS.Steps', b'10000', b'the number of steps')
         seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
-        time = self.factor['time']
-        lines = [b'timestep ' + num(step * time)]
-        if temperature > 0:
-            lines.append(b'velocity all create ' + num(temperature) + b' %d mom yes rot %s dist gaussian' % (
+        lines = [b'timestep ' + num(step * self.factor['time'])]
+        stages = [s for s in self.stages if s.ensemble]
+        if self.flag('ES.Runtype.LAMMPS.WriteRestart'):
+            every = self.count('ES.Runtype.LAMMPS.RestartEvery', b'10000', b'the interval between restart files')
+            # Two files in turn: one is whole if the run stops while writing.
+            lines.append(b'restart %d lammps.restart.1 lammps.restart.2' % every)
+        if stages[0].start > 0 and not self.resume:
+            lines.append(b'velocity all create ' + num(stages[0].start) + b' %d mom yes rot %s dist gaussian' % (
                 seed, b'no' if self.box else b'yes'))
-        t = num(temperature)
+        if len(self.stages) == 1:
+            # The step goes on from the restart file's.
+            run = b'run $(step+%d) upto' if self.resume else b'run %d'
+            return lines + [self.integrator(stages[0]), run % stages[0].steps] + self.last_restart()
+        end = 0
+        for s in stages:
+            end += s.steps
+            lines.append((md_stages.MARK + s.name).encode())
+            if s.name == 'production':
+                lines[-1] += b' from step %d' % md_stages.production_start(self.stages)
+            # "upto" counts from step 0, as the steps in the table do.
+            lines += [self.integrator(s), b'run %d upto' % end]
+            if s is not stages[-1]:
+                lines.append(b'unfix integrate')
+        return lines + self.last_restart()
+
+    def last_restart(self):
+        return [b'write_restart lammps.restart.end'] if self.flag('ES.Runtype.LAMMPS.WriteRestart') else []
+
+    def integrator(self, stage):
+        time = self.factor['time']
         damp = num(self.positive('ES.Runtype.LAMMPS.TempDamp', b'100.0', b'the thermostat time') * time)
-        thermostat = b' temp ' + t + b' ' + t + b' ' + damp
-        if self.ensemble == b'NVE':
-            lines.append(b'fix integrate all nve')
-        elif self.ensemble == b'NVT':
-            lines.append(b'fix integrate all nvt' + thermostat)
-        else:
-            p = num(numeric(self.value('ES.Runtype.LAMMPS.Pressure') or b'1') * self.factor['pressure'])
-            pdamp = num(self.positive('ES.Runtype.LAMMPS.PressDamp', b'1000.0', b'the barostat time') * time)
-            lines.append(b'fix integrate all npt' + thermostat + b' ' + self.coupling + b' ' + p + b' ' + p + b' ' + pdamp)
-        lines.append(b'run %d' % steps)
-        return lines
+        thermostat = b' temp ' + num(stage.start) + b' ' + num(stage.end) + b' ' + damp
+        if stage.ensemble == b'NVE':
+            return b'fix integrate all nve'
+        if stage.ensemble == b'NVT':
+            return b'fix integrate all nvt' + thermostat
+        p = num(numeric(self.value('ES.Runtype.LAMMPS.Pressure') or b'1') * self.factor['pressure'])
+        pdamp = num(self.positive('ES.Runtype.LAMMPS.PressDamp', b'1000.0', b'the barostat time') * time)
+        return b'fix integrate all npt' + thermostat + b' ' + self.coupling + b' ' + p + b' ' + p + b' ' + pdamp
 
     def DataSection(self, *args):
         if self.beads:
@@ -451,13 +516,7 @@ class Lammps(Generator):
             box = ['%.10f %.10f %slo %shi' % (min(r[k] for _, r in atoms) - m, max(r[k] for _, r in atoms) + m, n, n)
                    for k, n in enumerate('xyz')]
         rows, m = self.atomRows(), self.mineral
-        energy = self.factor['energy']
-        bonds, angles = {}, {}
-        if m:
-            for _, _, style, p in m.bonds:
-                bonds.setdefault((style, p), len(bonds) + 1)
-            for _, _, _, p in m.angles:
-                angles.setdefault(p, len(angles) + 1)
+        bonds, angles = self.bondTypes(), self.angleTypes()
         text = ['quit', '# ecce-data begin', 'LAMMPS data file written by ECCE', '', '%d atoms' % len(atoms)]
         if bonds:
             text.append('%d bonds' % len(m.bonds))
@@ -474,11 +533,10 @@ class Lammps(Generator):
         if bonds:
             hybrid = len(self.bondStyles()) > 1
             text += ['', 'Bond Coeffs # ' + ('hybrid' if hybrid else self.bondStyles()[0]), '']
-            for (style, p), i in bonds.items():
-                text.append(' '.join(['%d' % i] + [style] * hybrid + ['%.8g' % (p[0] * energy)] + ['%.8g' % x for x in p[1:]]))
+            text += self.bondCoefficients()
         if angles:
             text += ['', 'Angle Coeffs # harmonic', '']
-            text += ['%d %.8g %.8g' % (i, p[0] * energy, p[1]) for p, i in angles.items()]
+            text += self.angleCoefficients()
         text += ['', 'Atoms # ' + ('full' if m else 'charge'), '']
         for i, ((_, r), (t, q, molecule)) in enumerate(zip(atoms, rows), 1):
             text.append(('%d ' % i) + ('%d ' % molecule if m else '') +

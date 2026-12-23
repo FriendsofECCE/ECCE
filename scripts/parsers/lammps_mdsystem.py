@@ -53,13 +53,14 @@ def deck(lines):
 
 
 def temperature(fixes):
-    """The end temperature of the thermostat; 0 without one."""
+    """The temperature the thermostat holds; 0 without one, or when it ramps."""
     for words in fixes.values():
         try:
             if words[0] == 'langevin':
                 return float(words[2])
             if words[0].startswith(('nvt', 'npt')) and 'temp' in words:
-                return float(words[words.index('temp') + 2])
+                start, end = (float(x) for x in words[words.index('temp') + 1:][:2])
+                return end if start == end else 0.0
         except (IndexError, ValueError):
             stop('the temperature of the thermostat is not a number')
     return 0.0

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Several stages in one LAMMPS run (#1483): what the deck says, and a real run
+through gensub's job script and lammps.desc.
+
+    tests/lammps/stages_test.py        (without lmp the decks only)
+"""
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import results_test                                               # noqa: E402
+from systems import ARGON, deck, fcc                              # noqa: E402
+
+check = results_test.check
+MD = 'Molecular Dynamics'
+CRYSTAL = fcc(['Ar'], 5.4, 3)
+BASE = dict(LJParameters=ARGON, Cutoff=8, Temperature=60, TimeStep=2, Steps=400, ThermoEvery=50, FrameEvery=50)
+ALL = dict(BASE, StageMinimise=1, StageHeating=1, HeatingSteps=300, StageEquilibrate=1, EquilibrationSteps=200,
+           EquilibrationEnsemble='NPT', TemperatureRamp=1, FinalTemperature=80)
+REAL = (4.184, 1e-3, 1.01325)
+
+
+def commands(folder, structure=CRYSTAL, **settings):
+    folder = Path(tempfile.mkdtemp(dir=str(folder))) / 'deck'
+    text, err = deck(folder, structure[0], structure[1], MD, **settings)
+    return (text or '').split('\nquit\n')[0], err
+
+
+def decks(top):
+    plain, _ = commands(top, **BASE)
+    off, _ = commands(top, **dict(BASE, StageMinimise=0, StageHeating=0, StageEquilibrate=0, HeatingSteps=7, FinalTemperature=5))
+    check(plain and plain == off, 'stages switched off leave the deck as it was')
+    text, err = commands(top, **ALL)
+    order = re.findall(r'(?m)^(?:# ecce-stage|minimize|dump trajectory|velocity|run) ?.*', text)
+    check([w.split()[0] if w[0] != '#' else w[13:] for w in order] ==
+          ['minimisation', 'minimize', 'dump', 'velocity', 'heating', 'run', 'equilibration', 'run', 'production from step 500', 'run'],
+          'the order of the stages', err or order)
+    check(re.findall(r'(?m)^run (.*)', text) == ['300 upto', '500 upto', '900 upto'], 'the steps add up')
+    check(re.findall(r'(?m)^fix integrate all (\S+ temp \S+ \S+)', text) == ['nvt temp 10 60', 'npt temp 60 60', 'nvt temp 60 80'],
+          'ensemble and temperatures of each stage', text)
+    text, _ = commands(top, **dict(ALL, Ensemble='NVE'))
+    check('fix integrate all nve\nrun 900 upto' in text, 'NVE production takes no ramp', text)
+    for what, structure, change, words in (
+            ('NPT equilibration without a cell', (CRYSTAL[0], None), {}, 'needs a periodic cell'),
+            ('heating from nothing', CRYSTAL, dict(HeatingFrom=0), 'the heating starts from'),
+            ('an ensemble equilibration has not', CRYSTAL, dict(EquilibrationEnsemble='NVE'), 'not offered'),
+            ('heating to 0 K', CRYSTAL, dict(Ensemble='NVE', Temperature=0), 'above 0 K')):
+        text, err = commands(top, structure, **dict(ALL, **change))
+        check(not text and words in err, 'refused: ' + what, err or text)
+
+
+def real(top):
+    results_test.RUNS['stages'] = (CRYSTAL, MD, dict(ALL, MaxSteps=1, ForceTolerance=0, EnergyTolerance=0), REAL)
+    folder = top / 'stages'
+    if not results_test.job(folder, 'stages'):
+        return
+    log = (folder / 'lammps.lmpout').read_text()
+    check('Stopping criterion = max iterations' in log, 'the minimisation ran out of steps, and the run is still complete', log)
+    found = results_test.properties(folder, MD)
+    times = [v[0] for _, v, _ in found['TIMEVEC']]
+    check(times[0] == 0 and abs(times[-1] - 1.8) < 1e-9 and times == sorted(times), 'one clock from the heating on', times)
+    check(min(v[0] for _, v, _ in found['TEMPVEC']) > 0, 'no 0 K rows from the minimisation')
+    frames = [v[0] for _, v, _ in found['FRAMETIME']]
+    check(len(frames) == 19 and frames == [round(0.1 * i, 10) for i in range(19)], 'the frames have the same clock', frames)
+    loops = [float(x) for x in re.findall(r'Loop time of (\S+)', log)]
+    check(len(loops) == 4 and abs(found['ETIME'][-1][1][0] - sum(loops)) < 1e-6, 'the elapsed time is that of all stages')
+
+    # The job hands the analysis program production only.
+    script = (folder / 'submit__lammps').read_text()
+    cut = script[script.index('  first=$('):script.index('  if [ -z "$mda" ] ||')]
+    done = results_test.subprocess.run(['sh', '-c', 'traj=lammps.lammpstrj\n' + cut + 'grep -A1 "ITEM: TIMESTEP" $traj'],
+                                       cwd=str(folder), stdout=results_test.subprocess.PIPE, universal_newlines=True)
+    steps = [int(x) for x in re.findall(r'(?m)^(\d+)$', done.stdout)]
+    check(steps == list(range(500, 901, 50)), 'the analysis gets the production frames', steps)
+
+
+def restart(top):
+    """200 + 200 steps give the energy of 400 at once, in new folders."""
+    clay = results_test.KAOLINITE
+    base = dict(theory='ClayFF', Ensemble='NVT', Temperature=300, TimeStep=0.5, Steps=200, ThermoEvery=50, FrameEvery=50)
+    for name, structure, settings in (('argon', CRYSTAL, dict(BASE, Steps=200)), ('clay', clay, base)):
+        last, times = {}, []
+        for part, change in (('whole', dict(Steps=400)), ('first', dict(WriteRestart=1, RestartEvery=80)),
+                             ('second', dict(ContinueFrom=str(top / (name + '-first')), StageHeating=1))):
+            results_test.RUNS[part] = (structure, MD, dict(settings, **change), REAL)
+            folder = top / (name + '-' + part)
+            if not results_test.job(folder, part):
+                return
+            found = results_test.properties(folder, MD)
+            last[part] = found['TEVEC'][-1][1][0]
+            times = [v[0] for _, v, _ in found['FRAMETIME']], [v[0] for _, v, _ in found['TIMEVEC']]
+        check(abs(last['second'] - last['whole']) < 1e-4 * abs(last['whole']), name + ': two halves equal the whole', last)
+        check(times[0] == times[1] and abs(times[0][-1] - 0.4 * settings['TimeStep']) < 1e-9, name + ': the clock goes on', times)
+    files = sorted(p.name for p in (top / 'argon-first').glob('lammps.restart.*'))
+    check(files == ['lammps.restart.1', 'lammps.restart.2', 'lammps.restart.end'], 'the restart files', files)
+
+
+def main():
+    top = Path(tempfile.mkdtemp(prefix='lammps-stages-'))
+    try:
+        decks(top)
+        if shutil.which('lmp'):
+            real(top)
+            restart(top)
+        else:
+            print('note  lmp is not installed: the decks only')
+    finally:
+        shutil.rmtree(str(top), ignore_errors=True)
+    return check.finish()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -127,6 +127,66 @@ class LammpsRunTypePanel(EccePanel):
                                            export=1)
             timeSizer.AddWidget(self.timeStep)
             self.panelSizer.Add(timeSizer)
+            stageSizer = EcceBoxSizer(self, label="Stages before production", cols=1)
+            self.stageMinimise = EcceCheckBox(self,
+                                              name="ES.Runtype.LAMMPS.StageMinimise",
+                                              default=False,
+                                              label=" Minimisation",
+                                              export=1)
+            stageSizer.AddWidget(self.stageMinimise)
+            self.maxSteps = EcceSpinCtrl(self,
+                                         name="ES.Runtype.LAMMPS.MaxSteps",
+                                         default=5000,
+                                         hardRange="[1..)",
+                                         softRange="[1..100000]",
+                                         label="Maximum steps:",
+                                         export=1)
+            stageSizer.AddWidget(self.maxSteps)
+            self.stageHeating = EcceCheckBox(self,
+                                             name="ES.Runtype.LAMMPS.StageHeating",
+                                             default=False,
+                                             label=" Heating (NVT, to the temperature below)",
+                                             export=1)
+            stageSizer.AddWidget(self.stageHeating)
+            self.heatingFrom = EcceFloatInput(self,
+                                              name="ES.Runtype.LAMMPS.HeatingFrom",
+                                              unit="K",
+                                              default=10.0,
+                                              hardRange="(0..)",
+                                              softRange="[1..3000]",
+                                              label="From the temperature:",
+                                              export=1)
+            stageSizer.AddWidget(self.heatingFrom)
+            self.heatingSteps = EcceSpinCtrl(self,
+                                             name="ES.Runtype.LAMMPS.HeatingSteps",
+                                             default=10000,
+                                             hardRange="[1..)",
+                                             softRange="[100..10000000]",
+                                             label="Heating steps:",
+                                             export=1)
+            stageSizer.AddWidget(self.heatingSteps)
+            self.stageEquilibrate = EcceCheckBox(self,
+                                                 name="ES.Runtype.LAMMPS.StageEquilibrate",
+                                                 default=False,
+                                                 label=" Equilibration",
+                                                 export=1)
+            stageSizer.AddWidget(self.stageEquilibrate)
+            self.equilibrationEnsemble = EcceComboBox(self,
+                                                      name="ES.Runtype.LAMMPS.EquilibrationEnsemble",
+                                                      choices=["NVT", "NPT"],
+                                                      default=0,
+                                                      label="Equilibration ensemble:",
+                                                      export=1)
+            stageSizer.AddWidget(self.equilibrationEnsemble)
+            self.equilibrationSteps = EcceSpinCtrl(self,
+                                                   name="ES.Runtype.LAMMPS.EquilibrationSteps",
+                                                   default=10000,
+                                                   hardRange="[1..)",
+                                                   softRange="[100..10000000]",
+                                                   label="Equilibration steps:",
+                                                   export=1)
+            stageSizer.AddWidget(self.equilibrationSteps)
+            self.panelSizer.Add(stageSizer)
             mdSizer = EcceBoxSizer(self, label="Molecular Dynamics", cols=1)
             self.ensemble = EcceComboBox(self,
                                          choices=["NVE", "NVT", "NPT"],
@@ -144,6 +204,21 @@ class LammpsRunTypePanel(EccePanel):
                                               label="Temperature (NVE: at the start):",
                                               export=1)
             mdSizer.AddWidget(self.temperature)
+            self.ramp = EcceCheckBox(self,
+                                     name="ES.Runtype.LAMMPS.TemperatureRamp",
+                                     default=False,
+                                     label=" Change the temperature during production",
+                                     export=1)
+            mdSizer.AddWidget(self.ramp)
+            self.finalTemperature = EcceFloatInput(self,
+                                                   name="ES.Runtype.LAMMPS.FinalTemperature",
+                                                   unit="K",
+                                                   default=300.0,
+                                                   hardRange="(0..)",
+                                                   softRange="[1..3000]",
+                                                   label="Temperature at the end:",
+                                                   export=1)
+            mdSizer.AddWidget(self.finalTemperature)
             self.steps = EcceSpinCtrl(self,
                                       name="ES.Runtype.LAMMPS.Steps",
                                       default=10000,
@@ -193,6 +268,28 @@ class LammpsRunTypePanel(EccePanel):
                                      export=1)
             mdSizer.AddWidget(self.seed)
             self.panelSizer.Add(mdSizer)
+            restartSizer = EcceBoxSizer(self, label="Restart", cols=1)
+            self.writeRestart = EcceCheckBox(self,
+                                             name="ES.Runtype.LAMMPS.WriteRestart",
+                                             default=False,
+                                             label=" Write restart files",
+                                             export=1)
+            restartSizer.AddWidget(self.writeRestart)
+            self.restartEvery = EcceSpinCtrl(self,
+                                             name="ES.Runtype.LAMMPS.RestartEvery",
+                                             default=10000,
+                                             hardRange="[1..)",
+                                             softRange="[100..10000000]",
+                                             label="Restart file every (steps):",
+                                             export=1)
+            restartSizer.AddWidget(self.restartEvery)
+            self.continueFrom = EcceTextInput(self,
+                                              name="ES.Runtype.LAMMPS.ContinueFrom",
+                                              default="",
+                                              label="Continue from (folder or file on the compute machine):",
+                                              export=1)
+            restartSizer.AddWidget(self.continueFrom)
+            self.panelSizer.Add(restartSizer)
 
         outSizer = EcceBoxSizer(self, label="Output", cols=1)
         self.thermoEvery = EcceSpinCtrl(self,
@@ -224,10 +321,19 @@ class LammpsRunTypePanel(EccePanel):
             self.cellShape.Enable(relax)
         elif EcceGlobals.RunType == "Molecular Dynamics":
             ensemble = self.ensemble.GetValue()
-            self.tempDamp.Enable(ensemble != "NVE")
-            self.pressure.Enable(ensemble == "NPT")
-            self.pressDamp.Enable(ensemble == "NPT")
-            self.cellShape.Enable(ensemble == "NPT")
+            heating, settling = self.stageHeating.GetValue(), self.stageEquilibrate.GetValue()
+            pressure = ensemble == "NPT" or (settling and self.equilibrationEnsemble.GetValue() == "NPT")
+            self.maxSteps.Enable(self.stageMinimise.GetValue())
+            self.heatingFrom.Enable(heating)
+            self.heatingSteps.Enable(heating)
+            self.equilibrationEnsemble.Enable(settling)
+            self.equilibrationSteps.Enable(settling)
+            self.ramp.Enable(ensemble != "NVE")
+            self.finalTemperature.Enable(ensemble != "NVE" and self.ramp.GetValue())
+            self.tempDamp.Enable(ensemble != "NVE" or heating or settling)
+            self.pressure.Enable(pressure)
+            self.pressDamp.Enable(pressure)
+            self.cellShape.Enable(pressure)
 
 
 frame = LammpsRunTypeFrame(None,
