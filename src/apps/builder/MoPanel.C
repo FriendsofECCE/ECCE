@@ -3998,6 +3998,22 @@ static void hideShown(wxSizer *sizer, const std::vector<wxWindow*>& keep,
    }
 }
 
+bool MoPanel::chooseField(const string& key)
+{
+   auto *choice = (ewxChoice*)FindWindow(ID_CHOICE_MO_TYPE);
+   if (!choice) return false;
+   for (unsigned i = 0; i < choice->GetCount(); i++) {
+      if (fieldKey(choice->GetString(i).ToStdString()) != key) continue;
+      choice->SetSelection(i);
+      wxCommandEvent ev(wxEVT_CHOICE, choice->GetId());
+      ev.SetEventObject(choice);
+      ev.SetInt(i);
+      onFieldTypeChanged(ev);
+      return true;
+   }
+   return false;
+}
+
 void MoPanel::showGeometricSurface(bool on)
 {
    if (on) {

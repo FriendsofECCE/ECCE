@@ -47,6 +47,15 @@ class MolSurfaceView : public wxPanel
     /** Remove a surface whose panel is gone from the Builder's scene. */
     static void dropOrphan(Builder *builder);
 
+    //  Scripting: the view that belongs to a calculation (or null), and its controls.
+    static MolSurfaceView *of(IPropCalculation *calculation);
+    bool setProbe(double angstrom);
+    /** "one", "element" or "charge" (n-th charge set, from 1). */
+    bool setColour(const std::string& how, int n = 1);
+    bool busy() const { return p_job != nullptr; }
+    /** One line: shown, kind, probe, colour, area, volume, atoms, busy. */
+    std::string info() const;
+
   private:
     struct Job;
     SGContainer *scene() const;

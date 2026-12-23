@@ -3604,3 +3604,11 @@ for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run typ
 `Transition State (NEB)` and `(NEB-CI)` beside `(NEB-TS)`; the final PATH SUMMARY
 (`orca.nebpath`) and `orca.orcain_MEP_trj.xyz` (`orca.nebgeom`) fill IRCCOORD,
 IRCENERGY and IRCGEOM, so the IRC Path panel shows the path.
+
+Molecular and solvent-accessible surface (#969): the Surfaces list has "Molecular surface"
+and "Solvent-accessible surface" for every calculation, no wavefunction needed. Builder
+script: `molsurface show molecular|accessible`, `molsurface hide`, `molsurface probe <A>`
+(0 to 5, default 1.4), `molsurface colour one|element|charge [n]`, `molsurface wait`
+(returns when the surface is computed), `molsurface state`. `state` (and every command but
+`show`) prints `BUILDER: molsurface shown=<0|1> kind=<name> probe=<A> colour=<one|element|chargeN>
+area=<A^2> volume=<A^3> atoms=<N> busy=<0|1>`. Drive it: `show`, `wait`, `state`.

@@ -214,6 +214,7 @@
 #include "NModePanel.H"
 #include "tdat/PropVecString.H"
 #include "MoPanel.H"
+#include "MolSurfaceView.H"
 #include "ScanPanel.H"
 #include <wx/stattext.h>
 #include "IRCPanel.H"
@@ -3074,6 +3075,48 @@ void Builder::runBuilderScript(const std::string& file)
                  w[0] == "vinaligandinfo" ||
                  w[0] == "findpockets" || w[0] == "pockets") {
         outcome = vinaScriptCommand(w);
+      } else if (w[0] == "molsurface" && w.size() >= 2) {
+        //  molsurface show molecular|accessible | hide | probe <A> |
+        //  colour one|element|charge [n] | wait | state.  Area and volume
+        //  come from the finished surface; "wait" returns when it is done.
+        MoPanel *mp = 0;
+        SurfacesPanel *sp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            if (!mp) mp = dynamic_cast<MoPanel*>(p);
+            if (!sp) sp = dynamic_cast<SurfacesPanel*>(p);
+          }
+        MolSurfaceView *mv = MolSurfaceView::of(p_calculation);
+        if (w[1] == "show" && w.size() == 3) {
+          const std::string kind = w[2] == "molecular" ? MolSurfaceView::MOLECULAR :
+              w[2] == "accessible" ? MolSurfaceView::ACCESSIBLE : "";
+          if (kind.empty()) outcome = "FAIL: molecular or accessible";
+          else if (mp) { mp->ensureInitialized(); if (!mp->chooseField(kind)) outcome = "FAIL: not in the Surfaces list"; }
+          else if (sp) sp->select(kind);
+          else outcome = "FAIL: no Surfaces panel";
+        } else if (!mv) {
+          outcome = "FAIL: no surface panel";
+        } else if (w[1] == "hide") {
+          mv->hide();
+        } else if (w[1] == "probe" && w.size() == 3) {
+          if (!mv->setProbe(atof(w[2].c_str()))) outcome = "FAIL: probe radius 0 to 5";
+        } else if (w[1] == "colour" && w.size() >= 3) {
+          if (!mv->setColour(w[2], w.size() > 3 ? atoi(w[3].c_str()) : 1))
+            outcome = "FAIL: colour one, element or charge [n]";
+        } else if (w[1] == "wait") {
+          for (int i = 0; i < 600; i++) {      // 60 s at most
+            wxTheApp->Yield(true);
+            if (!mv->busy() && mv->info().find("area=0.00") == std::string::npos) break;
+            wxMilliSleep(100);
+          }
+        } else if (w[1] != "state") {
+          outcome = "FAIL: molsurface show|hide|probe|colour|wait|state";
+        }
+        if (outcome == "ok" && w[1] != "show") {
+          mv = MolSurfaceView::of(p_calculation);
+          fprintf(stderr, "BUILDER: molsurface %s\n", mv ? mv->info().c_str() : "none");
+        }
       } else if (w[0] == "receptor") {
         outcome = receptorScriptCommand(w);
       } else if (w[0].compare(0, 4, "gten") == 0 && w[0] != "gtenkind") {
