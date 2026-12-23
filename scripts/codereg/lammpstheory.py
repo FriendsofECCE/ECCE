@@ -173,7 +173,7 @@ class LammpsTheoryPanel(EccePanel):
                                             export=1)
             molSizer.AddWidget(self.constraints)
             molSizer.AddWidget(wx.StaticText(self,
-                label="Not converted: CHARMM proteins (CMAP), four-site water (TIP4P)."))
+                label="Not converted: four-site water (TIP4P)."))
             self.panelSizer.Add(molSizer)
 
         if EcceGlobals.Theory == "KremerGrest":

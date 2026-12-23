@@ -41,13 +41,11 @@ FORMS = {
 ATOMS = {'bonds': 2, 'pairs': 2, 'angles': 3, 'dihedrals': 4}
 VIRTUAL = ' (virtual sites). Prepare the system with a water model of three sites (SPC/E, TIP3P), not TIP4P'
 REFUSED = {
-    'cmap': ' (torsion maps (CMAP) of CHARMM). '
-            'Prepare the protein with an AMBER or OPLS force field',
     'position_restraints': ' (position restraints). Use the folder of a run without them',
     'virtual_sites2': VIRTUAL, 'virtual_sites3': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
 }
 # Without a meaning for the energy of the molecules that are read.
-IGNORED = {'system', 'cmaptypes', 'constrainttypes', 'implicit_genborn_params'}
+IGNORED = {'system', 'constrainttypes', 'implicit_genborn_params'}
 
 
 class ForceFieldError(Exception):
@@ -63,6 +61,7 @@ class Molecule:
         self.name, self.nrexcl = name, nrexcl
         self.atoms, self.bonds, self.angles, self.dihedrals, self.pairs = [], [], [], [], []
         self.exclusions = set()      # (i, j), i < j, beyond those from nrexcl
+        self.cmaps = []              # Term: five atoms, the map row by row from -180 degrees
         self.water = None            # rigid three-site water
 
     def distances(self, limit):
@@ -164,6 +163,7 @@ class _Reader:
         self.ff = ForceField()
         self.parameters = {}         # (section, function group) -> [(types, [values, ...])]
         self.pairtypes = {}
+        self.maps = {}
         self.raw = {}
         rows, section, name = [], None, None
         for line in lines(path, {}):
@@ -184,6 +184,12 @@ class _Reader:
                 self.pairtypes[frozenset(w[:2])] = self.sigmaEpsilon(w[3:5], ' '.join(w[:2]))
             elif section in ('bondtypes', 'angletypes', 'dihedraltypes'):
                 self.parameter(section[:-5] + 's', w)
+            elif section == 'cmaptypes':
+                self.known('cmaptypes', w[5])
+                size = int(w[6]) * int(w[7])
+                if w[6] != w[7] or len(w) != 8 + size:
+                    raise ForceFieldError('the torsion map (CMAP) of %s is incomplete' % ' '.join(w[:5]))
+                self.maps[tuple(w[:5])] = tuple(float(x) for x in w[8:])
             elif section == 'moleculetype':
                 name = w[0]
                 self.raw[name] = [('moleculetype', w)]
@@ -294,6 +300,13 @@ class _Reader:
                 self.known(where, w[1])
                 o = int(w[0]) - 1
                 m.water = Water((o, o + 1, o + 2), float(w[2]), float(w[3]))
+            elif section == 'cmap':
+                self.known(where, w[5])
+                atoms = tuple(int(x) - 1 for x in w[:5])
+                types = tuple(ff.types[m.atoms[i].type].bonded for i in atoms)
+                if types not in self.maps:
+                    raise ForceFieldError('%s: the force field has no torsion map (CMAP) for %s' % (where, '-'.join(types)))
+                m.cmaps.append(Term(atoms, 'cmap', self.maps[types]))
             elif section in ATOMS:
                 n = ATOMS[section]
                 atoms = tuple(int(x) - 1 for x in w[:n])
@@ -387,6 +400,7 @@ class Settings:
         self.coulomb = 'pme'            # or 'cut-off'
         self.rcoulomb = self.rvdw = 1.0
         self.rswitch = None             # where a switching function of the LJ term begins
+        self.switch = 'force'           # what it acts on; or 'potential'
         self.shift = True               # LJ energy zero at the cutoff
         self.tail = False               # dispersion correction
         self.constraints = 'none'       # or 'h-bonds'; rigid water always is
@@ -417,9 +431,10 @@ def read_mdp(path):
     s.rcoulomb, s.rvdw = float(mdp.get('rcoulomb', 1)), float(mdp.get('rvdw', 1))
     modifier = one('vdw-modifier', 'potential-shift', {
         'potentialshift': 'shift', 'potentialshiftverlet': 'shift', 'none': '',
-        'forceswitch': 'switch', 'potentialswitch': 'switch'})
+        'forceswitch': 'force', 'potentialswitch': 'potential'})
     s.shift = modifier == 'shift'
-    s.rswitch = float(mdp.get('rvdw-switch', 0)) if modifier == 'switch' else None
+    if modifier in ('force', 'potential'):
+        s.rswitch, s.switch = float(mdp.get('rvdw-switch', 0)), modifier
     s.tail = one('dispcorr', 'no', {'no': False, 'ener': True, 'enerpres': True})
     s.constraints = one('constraints', 'none', {'none': 'none', 'hbonds': 'h-bonds'})
     return s

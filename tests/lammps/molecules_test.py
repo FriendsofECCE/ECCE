@@ -11,7 +11,8 @@ only the reader and the refusals are tested.
 --update makes the fixtures again from ECCE's examples and GROMACS' own files
 (needs gmx): water, SPC/E in the box of spc216.gro; decane, OPLS-AA, 20 of the
 example's molecules; trpcage, the example's protein (AMBER99SB-ILDN) with its
-ions and 300 of its waters; tryptophan, the zwitterion in CHARMM27.  terms.top,
+ions and 300 of its waters; tryptophan, the zwitterion in CHARMM27;
+peptide, residues 10 to 20 of the same protein in CHARMM27 with TIP3P water.  terms.top,
 which has the functions those do not, is written by hand.
 """
 import argparse
@@ -37,13 +38,19 @@ FIXTURES = HERE / 'fixtures/molecules'
 EXAMPLES = REPO / 'data/client/examples'
 CUTOFF = 0.9
 # System -> what its run differs in.
-SYSTEMS = {'water': {}, 'decane': {'DispCorr': 'Ener'}, 'trpcage': {'constraints': 'h-bonds'}, 'tryptophan': {}, 'terms': {}}
+SWITCH, SHIFT = {'vdw-modifier': 'Force-switch', 'rvdw-switch': 0.7}, {'vdw-modifier': 'Potential-shift'}
+SYSTEMS = {'water': {}, 'decane': {'DispCorr': 'Ener'}, 'trpcage': {'constraints': 'h-bonds'}, 'tryptophan': {}, 'terms': {},
+           'peptide': {'DispCorr': 'Ener', 'constraints': 'h-bonds'},
+           # "fixture, what is done otherwise"
+           'peptide, force switch': SWITCH, 'peptide, shift': SHIFT, 'water, force switch': SWITCH, 'water, shift': SHIFT,
+           'peptide, potential switch': dict(SWITCH, **{'vdw-modifier': 'Potential-switch'})}
 # Term -> its names in GROMACS, its columns in LAMMPS' (thermo_style).
 TERMS = {
     'bond': (['Bond'], ['E_bond']),
     'angle': (['Angle', 'U-B'], ['E_angle']),
     'dihedral': (['Proper Dih.', 'Ryckaert-Bell.', 'Fourier Dih.'], ['E_dihed']),
     'improper': (['Per. Imp. Dih.', 'Improper Dih.'], ['E_impro']),
+    'cmap': (['CMAP Dih.'], ['f_cmap']),
     'LJ': (['LJ-14', 'LJ (SR)'], ['E_vdwl']),
     'Coulomb': (['Coulomb-14', 'Coulomb (SR)', 'Coul. recip.'], ['E_coul', 'E_long']),
     'tail': (['Disper. corr.'], ['E_tail']),
@@ -68,6 +75,11 @@ def command(argv, folder, said=''):
         raise RuntimeError('%s: %s' % (' '.join(argv[:2]), done.stdout[-1500:]))
 
 
+def files(name):
+    fixture = name.split(',')[0]
+    return FIXTURES / (fixture + '.top'), FIXTURES / (fixture + '.gro')
+
+
 def gromacs(gmx, folder, top, gro, settings):
     """GROMACS' terms in kJ/mol."""
     (folder / 'x.mdp').write_text(settings)
@@ -85,11 +97,13 @@ def lammps(lmp, folder, field, gro):
     """LAMMPS' terms in kJ/mol."""
     positions, velocities, cell = read_gro(gro)
     (folder / 'lammps.data').write_text(field.data(positions, cell, velocities))
-    (folder / 'x.lmpin').write_text(field.input() + 'thermo_style custom step ebond eangle edihed eimp evdwl ecoul elong etail\n'
+    (folder / 'lammps.cmap').write_text(field.cmap())
+    maps = ' f_cmap' if field.maps else ''
+    (folder / 'x.lmpin').write_text(field.input() + 'thermo_style custom step ebond eangle edihed eimp evdwl ecoul elong etail' + maps + '\n'
                                     'thermo_modify format float %.8f\nrun 0\n')
     command([lmp, '-in', 'x.lmpin', '-log', 'x.log', '-screen', 'none'], folder)
     row = thermo((folder / 'x.log').read_text())[0]
-    found = {term: sum(row[c] for c in columns) * KJ_PER_KCAL for term, (_, columns) in TERMS.items()}
+    found = {term: sum(row.get(c, 0.0) for c in columns) * KJ_PER_KCAL for term, (_, columns) in TERMS.items()}
     found['LJ'] -= found['tail']        # E_vdwl includes it
     return found
 
@@ -111,7 +125,7 @@ def compare(name, field, want, got):
 def prune(text):
     """A processed topology without the parameters of types it does not use."""
     rows, section = [], ''
-    for raw in text.splitlines():
+    for raw in text.replace('\\\n', ' ').splitlines():
         line = raw.split(';')[0].strip()
         if line.startswith('['):
             section = line.strip('[] ')
@@ -128,8 +142,10 @@ def prune(text):
         w = line.split()
         n = {'atomtypes': 1, 'bondtypes': 2, 'constrainttypes': 2, 'pairtypes': 2, 'nonbond_params': 2, 'angletypes': 3,
              'dihedraltypes': 4, 'cmaptypes': 5, 'implicit_genborn_params': 1}.get(s, 0)
-        if line.startswith('[') or (s not in ('cmaptypes', 'implicit_genborn_params') and set(w[:n]) <= bonded | {'X'}):
-            out.append(line)
+        if line.startswith('[') or (s != 'implicit_genborn_params' and set(w[:n]) <= bonded | {'X'}):
+            # GROMACS reads lines of 4095 characters.
+            out.append(line if s != 'cmaptypes' or line.startswith('[') else
+                       '\\\n'.join(' '.join(w[i:i + 8]) for i in range(0, len(w), 8)))
     return '\n'.join(out) + '\n'
 
 
@@ -170,6 +186,21 @@ def update(gmx, folder):
     rows = (folder / 'trp.gro').read_text().splitlines()
     chain = re.search(r'(?s)\[ molecules \].*?\n(\w+) +1', (folder / 'trp.top').read_text()).group(1)
     keep('tryptophan', folder / 'trp.top', 'tryptophan, CHARMM27', rows[2:-1], '   3.0 3.0 3.0', chain + ' 1\n')
+    # CHARMM27 with its torsion maps.
+    pdb = [r for r in (cage / '1-prepare/1l2y.pdb').read_text().split('ENDMDL')[0].splitlines()
+           if r.startswith('ATOM') and int(r[22:26]) >= 10]
+    (folder / 'pep.pdb').write_text('\n'.join(pdb) + '\nTER\nEND\n')
+    command([gmx, 'pdb2gmx', '-f', 'pep.pdb', '-ff', 'charmm27', '-water', 'tip3p', '-ignh', '-o', 'pep.gro', '-p', 'pep.top',
+             '-i', 'pepre.itp'], folder)
+    command([gmx, 'editconf', '-f', 'pep.gro', '-o', 'box.gro', '-c', '-box', '2.6', '2.2', '2.2'], folder)
+    command([gmx, 'solvate', '-cp', 'box.gro', '-cs', 'spc216.gro', '-p', 'pep.top', '-o', 'wet.gro'], folder)
+    rows = (folder / 'wet.gro').read_text().splitlines()
+    atoms = [r for r in rows[2:-1] if r[5:10].strip() != 'SOL']
+    water = [r for r in rows[2:-1] if r[5:10].strip() == 'SOL']
+    ion = '%5dCL      CL%s' % (999, water[-3][15:])
+    chain = re.search(r'(?s)\[ molecules \].*?\n(\w+) +1', (folder / 'pep.top').read_text()).group(1)
+    keep('peptide', folder / 'pep.top', 'residues 10 to 20 of 1L2Y, CHARMM27, TIP3P', atoms + water[:-3] + [ion], rows[-1],
+         chain + ' 1\nSOL %d\nCL 1\n' % (len(water) // 3 - 1))
     # Six bent, twisted chains, each its own geometry.
     atoms = []
     for m in range(6):
@@ -181,7 +212,7 @@ def update(gmx, folder):
     (FIXTURES / 'terms.gro').write_text('\n'.join(['every function', '%5d' % len(atoms)] + atoms + ['   3.0 3.0 3.0']) + '\n')
     found = {}
     for name, more in SYSTEMS.items():
-        found[name] = gromacs(gmx, folder, FIXTURES / (name + '.top'), FIXTURES / (name + '.gro'), mdp(**more))
+        found[name] = gromacs(gmx, folder, *files(name), settings=mdp(**more))
     (FIXTURES / 'references.json').write_text(json.dumps(found, indent=1, sort_keys=True) + '\n')
 
 
@@ -198,7 +229,7 @@ def reader():
     field = LammpsForceField(read_gromacs(FIXTURES / 'trpcage.top'), Settings(constraints='h-bonds'))
     check('special_bonds lj 0 0 0.5 coul 0 0 0.8333' in field.before, 'AMBER: 1-4 terms through special_bonds', field.before)
     field = LammpsForceField(read_gromacs(FIXTURES / 'tryptophan.top'), Settings())
-    check('special_bonds lj 0 0 0 coul 0 0 0' in field.before and field.notes, 'CHARMM: 1-4 terms with the dihedrals', field.before)
+    check('special_bonds lj 0 0 0 coul 0 0 0' in field.before and 'lj/charmm/coul/charmm 0.1 0.2' in field.before[2], 'CHARMM: 1-4 terms with the dihedrals', field.before)
 
 
 def refusals(folder):
@@ -209,7 +240,7 @@ def refusals(folder):
         ('dihedral function 8', text.replace('1 2 3 4 1 -45.0 2.5 2', '1 2 3 4 8 1 2'), 'function 8 is not converted'),
         ('pair function 2', text.replace('[ pairs ]\n1 4 1', '[ pairs ]\n1 4 2 0.5 0.1 0.1 0.3 0.1'), 'function 2'),
         ('Buckingham', text.replace('1 1 yes', '2 1 yes'), 'Buckingham'),
-        ('cmap', text.replace('[ system ]', '[ cmap ]\n1 2 3 4 5 1\n[ system ]'), '[ cmap ]'),
+        ('an unknown cmap', text.replace('[ system ]', '[ cmap ]\n1 2 3 4 1 1\n[ system ]'), 'no torsion map (CMAP) for'),
         ('virtual sites', text.replace('[ system ]', '[ virtual_sites3 ]\n4 1 2 3 1 0.1 0.1\n[ system ]'), '[ virtual_sites3 ]'),
         ('missing parameters', text.replace('BA BB 1 0.145 250000\n', ''), 'no parameters for BA-BB'),
         ('a fifth power', text.replace('-5.0 0.0', '-5.0 1.0'), 'C5'),
@@ -230,7 +261,8 @@ def refusals(folder):
                ''.join('%d hc 1 CH4 H%d 1 0\n' % (i, i) for i in range(2, 6)) + '[ bonds ]\n' +
                ''.join('1 %d 1 0.109 280000\n' % i for i in range(2, 6)) + '[ molecules ]\nCH4 1\n')
     (folder / 'bad.top').write_text(methane)
-    ff, said = read_gromacs(folder / 'bad.top'), ''
+    ff = read_gromacs(folder / 'bad.top')
+    said = ''
     try:
         LammpsForceField(ff, Settings(constraints='h-bonds'))
     except ForceFieldError as e:
@@ -265,11 +297,11 @@ def main():
         for name, more in SYSTEMS.items():
             settings = mdp(**more)
             (top / 'x.mdp').write_text(settings)
-            files = FIXTURES / (name + '.top'), FIXTURES / (name + '.gro')
-            field = LammpsForceField(read_gromacs(files[0]), read_mdp(top / 'x.mdp'), accuracy=1e-8)
-            compare(name, field, stored[name], lammps(lmp, top, field, files[1]))
+            top_gro = files(name)
+            field = LammpsForceField(read_gromacs(top_gro[0]), read_mdp(top / 'x.mdp'), accuracy=1e-8)
+            compare(name, field, stored[name], lammps(lmp, top, field, top_gro[1]))
             if gmx and not args.update:
-                now = gromacs(gmx, top, files[0], files[1], settings)
+                now = gromacs(gmx, top, *top_gro, settings=settings)
                 check(all(abs(now[t] - stored[name][t]) <= max(0.01, 1e-4 * abs(now[t])) for t in TERMS),
                       '%s: GROMACS gives the stored numbers' % name, now)
     finally:

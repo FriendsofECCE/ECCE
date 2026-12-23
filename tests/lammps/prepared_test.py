@@ -15,6 +15,7 @@ from pathlib import Path
 from systems import PARSERS, REPO, Checker, deck, run, thermo    # noqa: E402
 
 sys.path.insert(0, str(PARSERS))
+import lammps_job    # noqa: E402
 import md_forcefield    # noqa: E402
 
 FIXTURES = Path(__file__).parent / 'fixtures/molecules'
@@ -53,11 +54,36 @@ def refusals(top):
     for name, where, said in (
             ('no folder named', '', 'name the folder'), ('a folder without a topology', empty, 'no GROMACS topology'),
             ('a force field that is not here', lost, 'Install GROMACS here'), ('another structure', other, 'no .gro structure'),
-            ('CMAP', system(top, 'tryptophan', '[ cmap ]\n1 2 3 4 5 1\n'), 'torsion maps (CMAP)'),
+            ('a torsion map that is not there', system(top, 'tryptophan', '[ cmap ]\n1 2 3 4 5 1\n'), 'no torsion map (CMAP)'),
             ('4-site water', system(top, 'water', '[ virtual_sites3 ]\n4 1 2 3 1 0.1 0.1\n'), 'three sites (SPC/E, TIP3P)'),
             ('position restraints', system(top, 'decane', '[ position_restraints ]\n1 1 1000 1000 1000\n'), 'position restraints')):
         text, err = make(top / ('no-' + re.sub(r'\W', '-', name)), MIN, where)
         check(text is None and said in err, 'refused: ' + name, err)
+
+
+def charmm(top, lmp):
+    """CHARMM27 with torsion maps: the energy, dynamics and a restart, which
+    has to be given the maps and the hybrid's coefficients again."""
+    peptide = system(top, 'peptide')
+    text, err = make(top / 'maps', MD, peptide, Ensemble='NVE', Temperature=300, TimeStep=2, Steps=300, ThermoEvery=50,
+                     StageMinimise=1, MaxSteps=100, StageEquilibrate=1, EquilibrationSteps=300, WriteRestart=1)
+    check(text and 'fix cmap all cmap lammps.cmap' in text, 'a deck with torsion maps', err)
+    (top / 'maps/files').mkdir()
+    done = subprocess.run(['sh', '-c', 'lmp=lmp\n' + lammps_job.POTENTIAL.replace('@inFile@', '../lammps.lmpin') + 'echo "$lmpMissing"; ls'],
+                          cwd=str(top / 'maps/files'), stdout=subprocess.PIPE, universal_newlines=True)
+    check(done.stdout.split() == ['lammps.cmap'], 'the job takes the maps from the deck and looks for no other file', done.stdout)
+    code, log, out = run(lmp, top / 'maps', text)
+    check((top / 'maps/files/lammps.cmap').read_text() == (top / 'maps/lammps.cmap').read_text(), 'the same file')
+    rows = thermo(log)[-6:]
+    drift = KCAL * (rows[-1]['TotEng'] - rows[0]['TotEng']) if code == 0 else 1e9
+    check(rows[-1].get('Step') == 600 and abs(drift) < 15, 'the CHARMM peptide keeps its energy, 0.5 ps NVE', (drift, out[-500:]))
+    text, err = make(top / 'maps-on', MD, peptide, Ensemble='NVE', Temperature=300, TimeStep=2, Steps=10, ThermoEvery=10, ContinueFrom='x')
+    shutil.copy(str(top / 'maps/lammps.restart.end'), str(top / 'maps-on/lammps.continue'))
+    code, log, out = run(lmp, top / 'maps-on', text)
+    again = thermo(log)
+    check(code == 0 and abs(again[0]['PotEng'] - rows[-1]['PotEng']) < 0.05, 'a restart with torsion maps goes on where it ended',
+          (again[:1], rows[-1], out[-500:], log[-500:]))
+    print('CHARMM peptide: drift %.2f kJ/mol in 0.5 ps' % drift)
 
 
 def main():
@@ -117,6 +143,7 @@ def main():
         rows = thermo(log)[-11:]
         drift = KCAL * (rows[-1]['TotEng'] - rows[0]['TotEng']) if code == 0 else 1e9
         check(rows[-1]['Step'] == 900 and abs(drift) < 15, 'Trp-cage in water keeps its energy, 1 ps NVE', (drift, out[-500:]))
+        charmm(top, lmp)
         # Under fix shake this minimisation blew up within 100 steps.
         text, err = make(top / 'geometry', 'Geometry', top / 'gmx-trpcage', MaxSteps=200)
         code, log, out = run(lmp, top / 'geometry', text)

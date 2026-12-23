@@ -3,7 +3,7 @@
 
     lammps_molecules.py processed.top conf.gro run.mdp folder
 
-writes lammps.data and forcefield.lmpin, the lines a run needs before its own
+writes lammps.data (and lammps.cmap, CHARMM's torsion maps) and forcefield.lmpin, the lines a run needs before its own
 (LAMMPS: include forcefield.lmpin), from the description in md_forcefield.py.
 Units are real.  A term LAMMPS has no form for is refused by name.
 """
@@ -17,6 +17,9 @@ from md_forcefield import KJ_PER_KCAL, ForceFieldError, read_gromacs, read_mdp
 
 # Stiffer than flexible water models, so that the minimum is close to the rigid shape (kcal/mol, Angstrom, radian).
 WATER_BOND, WATER_ANGLE = 2000.0, 200.0
+# Has a table of 1-4 parameters for dihedral charmm; with a cutoff below any distance nothing else.
+HOLDER = 'lj/charmm/coul/charmm'
+MAPS, GRID = 6, 24           # what the file of fix cmap holds, no more and no less
 
 
 def num(*values):
@@ -73,10 +76,11 @@ class LammpsForceField:
 
     def __init__(self, ff, settings, accuracy=1e-5):
         self.ff, self.settings, self.accuracy = ff, settings, accuracy
-        self.notes = []
+        self.notes, self.fixes = [], []
         self.kinds = {k: Types() for k in ('bond', 'angle', 'dihedral', 'improper')}
         self.shake_bonds, self.shake_angles = set(), set()
         self.used = [ff.molecules[name] for name, count in ff.system if count]
+        self.maps = {}               # values of a torsion map -> its number
         # A LAMMPS atom type has one mass; repartitioned hydrogens differ in it.
         self.atomtypes = sorted({(a.type, a.mass) for m in self.used for a in m.atoms})
         self.charged = any(a.charge for m in self.used for a in m.atoms)
@@ -85,6 +89,10 @@ class LammpsForceField:
         self.lj14 = self.onefour()
         self.terms = {m.name: self.molecule(m) for m in self.used}
         self.before, self.after = self.styles()
+        self.reading = ''            # what read_data has to know besides the file
+        if self.maps:
+            self.reading = ' fix cmap crossterm CMAP'
+            self.fixes = ['fix cmap all cmap lammps.cmap']
 
     # -- nonbonded -------------------------------------------------------
     def exclusions(self, m):
@@ -122,16 +130,16 @@ class LammpsForceField:
         return factors[0] if all(same(f, factors[0]) for f in factors) else None
 
     def paircoeffs(self):
-        """(data lines, input lines).  With 1-4 parameters of their own the
-        epsilon there is divided by the Coulomb factor: the weight of dihedral
-        charmm multiplies both terms."""
-        def coeff(a, b, row):
+        """(data lines, input lines) of the only pair style, or no data lines
+        and those of a hybrid."""
+        def coeff(a, b):
             sigma, epsilon = self.ff.lj(a, b)
-            out = [epsilon / KJ_PER_KCAL, sigma * 10]
-            if self.lj14 is None:
-                sigma, epsilon = row.get(frozenset((a, b)), (sigma, epsilon))
-                out += [epsilon / KJ_PER_KCAL / self.weight(), sigma * 10]
-            return num(*out)
+            return num(epsilon / KJ_PER_KCAL, sigma * 10)
+
+        def coeff14(a, b):
+            # The weight of dihedral charmm multiplies both terms.
+            sigma, epsilon = own.get(frozenset((a, b))) or self.ff.lj(a, b)
+            return '0 %s %s' % (num(sigma * 10), num(epsilon / KJ_PER_KCAL / self.weight(), sigma * 10))
         own = {}
         for m in self.used if self.lj14 is None else ():
             for p in m.pairs:
@@ -140,11 +148,20 @@ class LammpsForceField:
                 if not (same(have[0], p.sigma) and same(have[1], p.epsilon)):
                     raise ForceFieldError('%s: the 1-4 pairs of the types %s have different parameters' % (
                         m.name, '-'.join(sorted(key))))
-        data = ['%d %s' % (i, coeff(a, a, own)) for i, (a, _) in enumerate(self.atomtypes, 1)]
-        cross = ['pair_coeff %d %d %s' % (i, j, coeff(a, b, own))
-                 for i, (a, _) in enumerate(self.atomtypes, 1) for j, (b, _) in enumerate(self.atomtypes, 1)
-                 if i < j and (frozenset((a, b)) in own or frozenset((a, b)) in self.ff.overrides)]
-        return data, cross
+        types = list(enumerate(self.atomtypes, 1))
+        if len(self.pairstyles) == 1:
+            return ['%d %s' % (i, coeff(a, a)) for i, (a, _) in types], \
+                ['pair_coeff %d %d %s' % (i, j, coeff(a, b)) for i, (a, _) in types for j, (b, _) in types
+                 if i < j and frozenset((a, b)) in self.ff.overrides]
+        rows = []
+        for style in (p.split()[0] for p in self.pairstyles):
+            if not style.startswith('lj/'):
+                rows.append('pair_coeff * * ' + style)
+                continue
+            # Every pair: a hybrid mixes none of its styles where one has a line of its own.
+            get = coeff14 if style == HOLDER else coeff
+            rows += ['pair_coeff %d %d %s %s' % (i, j, style, get(a, b)) for i, (a, _) in types for j, (b, _) in types if i <= j]
+        return [], rows
 
     def weight(self):
         if not 0 < self.ff.fudge_qq <= 1:
@@ -154,7 +171,7 @@ class LammpsForceField:
     # -- bonded ----------------------------------------------------------
     def molecule(self, m):
         """{kind: [(type number, atoms)]} of one molecule."""
-        out = {k: [] for k in self.kinds}
+        out = {k: [] for k in list(self.kinds) + ['cmap']}
 
         def add(kind, atoms, style, values, tag=''):
             number = self.kinds[kind].number(style, values, tag)
@@ -191,6 +208,11 @@ class LammpsForceField:
                 add('angle', t.atoms, 'harmonic', (v[1] / 2 / KJ_PER_KCAL, v[0]))
         for t in m.dihedrals:
             self.dihedral(m, t, add)
+        for t in m.cmaps:
+            number = self.maps.setdefault(t.values, len(self.maps) + 1)
+            if len(t.values) != GRID ** 2 or number > MAPS:
+                raise ForceFieldError('%s: fix cmap takes at most %d torsion maps (CMAP), of %d x %d points' % (m.name, MAPS, GRID, GRID))
+            out['cmap'].append((number, t.atoms))
         if self.lj14 is None:
             links = m.distances(1)
             near = {i: [k for pair in links if i in pair for k in pair if k != i] for i in range(len(m.atoms))}
@@ -230,23 +252,22 @@ class LammpsForceField:
     def styles(self):
         s = self.settings
         lj, coul = s.rvdw * 10, s.rcoulomb * 10
-        own = self.lj14 is None
-        if own and not (self.charged and s.coulomb == 'pme'):
-            raise ForceFieldError('1-4 parameters of their own need charges and PME')
+        own, pme = self.lj14 is None, s.coulomb == 'pme'
         inner = s.rswitch
-        if own and inner is None:
-            inner = s.rvdw - 0.1
-            self.notes.append('pair lj/charmm switches the Lennard-Jones term off from %g to %g A; GROMACS cuts it' % (inner * 10, lj))
-        elif inner is not None:
-            self.notes.append('the switching function of LAMMPS (CHARMM) is not the polynomial of GROMACS')
+        # lj/gromacs and lj/mdf are GROMACS' own switched force and switched potential.
         if inner is not None:
-            if not (self.charged and s.coulomb == 'pme'):
-                raise ForceFieldError('a switched Lennard-Jones term needs charges and PME here')
-            pair = 'lj/charmm/coul/long ' + num(inner * 10, lj, coul)
-        elif not self.charged:
-            pair = 'lj/cut ' + num(lj)
+            pairs = ['%s %s' % ('lj/gromacs' if s.switch == 'force' else 'lj/mdf', num(inner * 10, lj))]
+            if self.charged:
+                pairs.append('coul/%s %s' % ('long' if pme else 'cut', num(coul)))
+        elif self.charged:
+            pairs = ['lj/cut/coul/%s %s' % ('long' if pme else 'cut', num(lj, coul))]
         else:
-            pair = 'lj/cut/coul/%s ' % ('long' if s.coulomb == 'pme' else 'cut') + num(lj, coul)
+            pairs = ['lj/cut ' + num(lj)]
+        if own:
+            pairs.append(HOLDER + ' 0.1 0.2')
+        self.pairstyles = pairs
+        hybrid = len(pairs) > 1
+        pair = ' '.join(['hybrid/overlay'] * hybrid + pairs)
         before = ['units real', 'atom_style full', 'pair_style ' + pair]
         before += ['%s_style %s' % (k, t.style()) for k, t in self.kinds.items() if t.rows]
         lj14 = 0.0 if own else self.lj14
@@ -261,20 +282,40 @@ class LammpsForceField:
                 self.notes.append('pair_modify shift also shifts the 1-4 terms: a constant energy, no force')
         elif s.tail:
             raise ForceFieldError('a dispersion correction with a switched Lennard-Jones term is not converted')
-        before.append('pair_modify ' + ' '.join(modify))
+        elif lj14:
+            self.notes.append('the switching function also shifts the 1-4 terms: a constant energy, no force')
+        modify = 'pair_modify ' + ' '.join(modify)
         self.pairdata, after = self.paircoeffs()
-        if self.charged and s.coulomb == 'pme':
+        # A restart file has no coefficients of a hybrid and not its tail correction: with the lines read again there.
+        if hybrid:
+            after.insert(0, modify)
+        else:
+            before.append(modify)
+        for k, t in self.kinds.items():
+            if len(t.styles()) > 1:
+                after += ['%s_coeff %s' % (k, line) for line in t.lines()]
+        if self.charged and pme:
             after.append('kspace_style pppm ' + num(self.accuracy))
         if self.shake_bonds:
             after.append('fix constraints all shake 1.0e-6 100 0 b ' + ' '.join(map(str, sorted(self.shake_bonds))) +
                          (' a ' + ' '.join(map(str, sorted(self.shake_angles))) if self.shake_angles else ''))
         return before, after
 
+    def cmap(self):
+        """The text of lammps.cmap, or ''."""
+        out = ['# torsion maps (CMAP), kcal/mol, by the shared force field description of ECCE']
+        for values in list(self.maps) + [(0.0,) * GRID ** 2] * (MAPS - len(self.maps)):
+            for row in range(GRID):
+                out += ['', '# %d' % (row * 360 // GRID - 180)]
+                points = [num(v / KJ_PER_KCAL) for v in values[row * GRID:(row + 1) * GRID]]
+                out += [' '.join(points[i:i + 5]) for i in range(0, GRID, 5)]
+        return '\n'.join(out) + '\n' if self.maps else ''
+
     def data(self, positions, cell, velocities=None):
         """The text of the data file."""
         box = Box(cell)
         numbers = {t: i for i, t in enumerate(self.atomtypes, 1)}
-        atoms, moving, terms = [], [], {k: [] for k in self.kinds}
+        atoms, moving, terms = [], [], {k: [] for k in list(self.kinds) + ['cmap']}
         total = sum(count * len(self.ff.molecules[name].atoms) for name, count in self.ff.system)
         if total != len(positions):
             raise ForceFieldError('the structure has %d atoms, the topology %d' % (len(positions), total))
@@ -294,7 +335,7 @@ class LammpsForceField:
                                 for n, (number, members) in enumerate(rows, 1))
                 first += len(m.atoms)
         out = ['LAMMPS data file from the shared force field description of ECCE', '', '%d atoms' % total]
-        out += ['%d %ss' % (len(terms[k]), k) for k in terms if terms[k]]
+        out += ['%d %ss' % (len(terms[k]), 'crossterm' if k == 'cmap' else k) for k in terms if terms[k]]
         out += ['%d atom types' % len(self.atomtypes)]
         out += ['%d %s types' % (len(t.rows), k) for k, t in self.kinds.items() if t.rows]
         out += [''] + box.lines()
@@ -305,16 +346,16 @@ class LammpsForceField:
         section('Masses', ['%d %s # %s' % (i, num(mass), t) for i, (t, mass) in enumerate(self.atomtypes, 1)])
         section('Pair Coeffs', self.pairdata)
         for k, t in self.kinds.items():
-            section(k.capitalize() + ' Coeffs', t.lines())
+            section(k.capitalize() + ' Coeffs', [] if len(t.styles()) > 1 else t.lines())
         section('Atoms # full', atoms)
         section('Velocities', moving)
         for k in terms:
-            section(k.capitalize() + 's', terms[k])
+            section('CMAP' if k == 'cmap' else k.capitalize() + 's', terms[k])
         return '\n'.join(out) + '\n'
 
     def input(self, data='lammps.data'):
         """The lines before the run's own."""
-        return '\n'.join(['# ' + n for n in self.notes] + self.before + ['read_data ' + data] + self.after) + '\n'
+        return '\n'.join(['# ' + n for n in self.notes] + self.before + self.fixes + ['read_data ' + data + self.reading] + self.after) + '\n'
 
 
 def main(argv):
@@ -329,6 +370,8 @@ def main(argv):
         sys.exit('lammps_molecules.py: %s' % e)
     Path(folder).mkdir(parents=True, exist_ok=True)
     (Path(folder) / 'lammps.data').write_text(text)
+    if field.maps:
+        (Path(folder) / 'lammps.cmap').write_text(field.cmap())
     (Path(folder) / 'forcefield.lmpin').write_text(field.input())
     for note in field.notes:
         print('note: ' + note)

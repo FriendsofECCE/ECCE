@@ -191,6 +191,10 @@ with the same force field.
 5. In **Runtype Details**, switch on **Minimisation** if the folder is that of a
    Prepare, and launch.
 
+CHARMM proteins run with their torsion maps (CMAP). The Lennard-Jones term is cut
+off at the cutoff, as in the other force fields; CHARMM is often used with a force
+switch in GROMACS, and the energies then differ a little.
+
 At the launch the calculation gets the atoms, bonds and cell of the prepared
 system, so the Viewer shows what is run. Residue names are not taken over.
 In a minimisation the constraints are off, and stiff springs hold the water:
@@ -201,9 +205,8 @@ ECCE writes no input, and says why, when
 - the folder has no topology, or no structure with the same number of atoms;
 - the force field files are neither in the folder nor on this machine: install
   GROMACS here, or name the folder of a run made after the Prepare;
-- the topology has a term that is not converted: the CMAP term of CHARMM
-  proteins, water with four sites (TIP4P), position restraints that are switched
-  on, or a second state for free energies;
+- the topology has a term that is not converted: water with four sites
+  (TIP4P), position restraints that are switched on, or a second state for free energies;
 - a carbon with four hydrogens (methane) has constrained bonds: choose `none`.
 
 ## Reactions with a reactive force field

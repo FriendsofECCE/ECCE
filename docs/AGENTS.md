@@ -2526,12 +2526,13 @@ The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).
 
 Theory `Molecular` (#1482) runs a system prepared for GROMACS (AMBER, GAFF, OPLS-AA,
-CHARMM without CMAP). `ES.Theory.LAMMPS.PreparedSystem` is the folder of a GROMACS
+CHARMM with its CMAP torsion maps). `ES.Theory.LAMMPS.PreparedSystem` is the folder of a GROMACS
 Prepare, Optimize or Dynamics on the machine ECCE runs on (topology and `.gro`; force
 field files from there or from an installed GROMACS); `ES.Theory.LAMMPS.Constraints` is
 `h-bonds` (default, for 2 fs) or `none`; water is always rigid, except while minimising.
 The calculation's own structure is ignored and replaced by the prepared atoms at the
-launch. CMAP, four-site water, active position restraints and free-energy states are
+launch. The deck has a plain Lennard-Jones cutoff; GROMACS' force switch, potential
+switch and shift are taken over from the `.mdp` only by the command below. Four-site water, active position restraints and free-energy states are
 refused by name. Test: `lammps_prepared`.
 
 Without ECCE's editor, after `gmx grompp ... -pp processed.top`:
