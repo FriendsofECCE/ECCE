@@ -1639,7 +1639,6 @@ MDPEOF
     fi
   fi
   cp ion.gro @@RESTART@@ || exit 1
-  [ "$SOURCE" = box ] && BOX=cell
   # An unticked "Neutralise" is a decision; the MD tasks' grompp reads the
   # marker and lets the net-charge warning through instead of stopping.
   [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
