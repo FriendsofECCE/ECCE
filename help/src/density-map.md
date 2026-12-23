@@ -156,7 +156,9 @@ the density of the π electrons above the ring.
 - The tick marks are 1, 2, 5 or 10 Å apart, depending on the scale.
 - Atoms lying in the plane are black and labelled. Atoms off the plane are
   faint; every atom within 1.5 Å of the plane is labelled, in every plane
-  including the one parallel to the screen and after an offset. Atoms that fall
+  including the one parallel to the screen and after an offset; an atom off the
+  plane also gives its distance from it, as "H12 (0.9 Å)". The atoms you picked
+  for the plane have a ring and a bold name. Atoms that fall
   on the same point of the map, one behind the other, have their labels stacked.
   Where the names would run into each other, some are left out, those of
   hydrogen atoms first; zoom in to see them.

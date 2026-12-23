@@ -1079,6 +1079,13 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
   if (!done) return;
   if (p_zoomed) out.levelTop = p_levelTop;
   p_map = out;
+  //  The atoms picked for the plane are marked in the picture.
+  if (const int kind = p_plane->GetSelection(); kind == 1 || kind == 2) {
+    const int picked[3] = { p_atomA->GetSelection(), p_atomB->GetSelection(),
+                            kind == 1 ? p_atomC->GetSelection() : -1 };
+    for (int i : picked)
+      if (i >= 0 && i < (int)p_map.atoms.size()) p_map.atoms[i].defines = true;
+  }
   p_mapCount++;
   p_haveMap = true;
   p_stale = false;
@@ -1393,6 +1400,9 @@ string DensityMapPanel::state() const
            p_map.difference ? 1 : 0, (int)p_fragments.size(), p_map.colourLimit);
   s += buf;
   s += "plane " + p_map.plane.description + "\n";
+  s += "defining";
+  for (const auto& k : p_map.atoms) if (k.defines) s += " " + k.label;
+  s += "\n";
   s += "labelled";
   for (const string& l : densityMapLabelled(p_map)) s += " " + l;
   s += "\n";

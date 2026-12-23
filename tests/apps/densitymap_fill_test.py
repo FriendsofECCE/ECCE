@@ -118,6 +118,9 @@ def checkNodal(log):
         p.append("MO 4 should be zero in exactly one of the planes")
     if zero[1] == zero[2]:
         p.append("MO 5 should be zero in exactly one of the planes")
+    defining = re.findall(r"^defining(.*)$", log, re.M)
+    if not any(len(d.split()) == 2 for d in defining):
+        p.append("the two atoms of the plane through A-B are not marked as defining it: %s" % defining[-4:])
     if "has a nodal plane here" not in log:
         p.append("no nodal-plane message")
     return p
