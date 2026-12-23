@@ -3171,6 +3171,10 @@ set_tests_properties(gmxanalysis_hbond_oracle PROPERTIES TIMEOUT 600 SKIP_RETURN
 add_test(NAME gmxanalysis_rdf_density_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/rdf_density_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_rdf_density_oracle PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# #483: residence time in the first shell against a numpy script, on the stored NaCl run.
+add_test(NAME gmxanalysis_residence_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/residence_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_residence_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_executable(pull_analysis_test tests/pull/pull_analysis_test.C src/apps/builder/PullAnalysis.C)
 target_include_directories(pull_analysis_test PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME pull_analysis COMMAND pull_analysis_test)

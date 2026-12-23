@@ -168,6 +168,32 @@ one file. For a large liquid and a long run the trajectory is read several times
 and C(t) is taken over a part of the hydrogens, which the notes at the bottom
 then say, so that the memory needed stays limited (about 300 MB).
 
+## Residence time in a shell
+
+Choose **Residence time in a shell**, the centre as Reference (for example
+`atom:NA`) and one atom of each solvent molecule as Selection (the water
+oxygen, `atom:OW`). **Shell radius** is the cut-off; empty, the first minimum
+of g(r) is used. **t\*** is how long a molecule may be away from the shell
+without the stay being counted as ended (2 ps is the usual choice); 0 counts
+every absence as the end. The plot is C(t), the share of the molecules that
+were in the shell at one moment and are still there a time t later; the mean
+residence time comes from an exponential fitted to it where C(t) is at least
+0.135, and the text area gives the fit range, the number of molecules that
+visited the shell and the mean number in it. It says so when the frames are
+too far apart for the time found (under three frames) or the run is too short
+for it (the time is more than a third of the run).
+
+For a student: the residence time says how long a water molecule stays next to
+the ion before it is replaced by another, so a long time means a tightly held
+shell and a short one a loosely held shell. It is not the time a molecule is
+inside the cut-off at all: a molecule that steps out and back at once counts
+as staying only if t\* allows it, so compare times only when t\* and the
+cut-off are the same.
+
+**Add to plot** (g(r) only) runs the analysis again and keeps the curves
+already drawn, each named by its two selections, for example Na-O, Cl-O and
+Na-Cl in one plot; **Export .csv** then has all of them.
+
 ## When the files are missing
 
 A run fetches its `traj.xtc`, `ener.edr` and `topol.tpr` when it ends. The
