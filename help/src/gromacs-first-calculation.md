@@ -99,8 +99,11 @@ from about -19 000 to -86 000 kJ/mol in 200 steps, as the water relaxes
 around the protein.
 
 While a GROMACS job is still running, the **Geometry Trace** panel can be
-played over the frames written so far; it is refreshed about every 30
-seconds.
+played over the frames computed so far. New frames are added about once a
+minute, and the step you are looking at stays. At most about 100 frames, or
+20 MB, are sent while the job runs, spread over the whole run, so a large
+system shows fewer of them. When the job ends, the full set of up to 100
+frames takes their place.
 
 ## 4. Equilibrate
 

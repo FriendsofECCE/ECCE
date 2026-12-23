@@ -35,7 +35,7 @@ def function():
     class Self:
         @staticmethod
         def t(text):
-            return text.replace('@inFile@', 'md.mdp')
+            return text
     lines = '\n'.join(line.strip() if line.strip().startswith(('retval', '#')) else line
                       for line in source[start:end].rstrip().split('\n'))
     scope = {'self': Self, 'retval': ''}
@@ -59,7 +59,7 @@ def run_job(top, name, planned, atoms, parts, cap=None):
     folder.mkdir()
     (folder / 'gmx').write_text('#!/bin/sh\nfor a; do last=$a; done\ncp ecce_traj_new.xtc "$last"\n')
     (folder / 'gmx').chmod(0o755)
-    (folder / 'md.mdp').write_text('nsteps = %d\nnstxout_compressed = 10 ; frames\n' % (10 * (planned - 1)))
+    (folder / 'mdout.mdp').write_text('nsteps = %d\nnstxout-compressed       = 10\n' % (10 * (planned - 1)))
     (folder / 'topol.tpr').write_text('x')
     text = function()
     if cap:

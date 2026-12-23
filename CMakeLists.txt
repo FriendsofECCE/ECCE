@@ -4177,6 +4177,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_monitor_release
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_release_test.py)
+  add_test(NAME parsers_live_frames
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/live_frames_test.py)
   add_test(NAME parsers_monitor_follow
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py

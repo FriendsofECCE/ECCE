@@ -686,6 +686,15 @@ accepts a step whose end meets neither end of the path) and logs
 the plot as a picture (`ircpng ok|failed`). `ircremove` is "Remove last step"
 (logs `ircremove ok|failed steps=<n> marks=...`). Test: `tests/apps/irc_join_test.py`.
 
+### The frames of a running GROMACS job (#752)
+
+While the job runs, its script adds new frames to `ecce-live-traj.txt` in the
+run directory (every K-th of the planned run, about 100 frames and 20 MB at
+most), and GEOMTRACE, LATTICEVEC and FRAMETIME grow in the calculation about once
+a minute. At the end `ecce-parse-traj.txt` replaces them. Read a trajectory for
+analysis only after the job has ended. LAMMPS and ECCE-MD still give their
+frames at the end.
+
 ### The box of an MD run in Geometry Trace (#1181)
 
 A run whose structure has no cell but whose results have LATTICEVEC (GROMACS,

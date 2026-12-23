@@ -1781,7 +1781,8 @@ prepStatus=$?
             #  While mdrun runs, the new frames are also added to ecce-live-traj.txt,
             #  which the monitor follows: every K-th frame of the planned run, the
             #  same ones as at the end, or fewer so that they fit in 20 MB.
-            retval += self.t("  liveMdp() { tr 'A-Z_' 'a-z-' < @inFile@ | sed -n \"s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p\" | tail -n 1; }\n")
+            #  grompp's mdout.mdp has every setting, the defaults too.
+            retval += "  liveMdp() { tr 'A-Z_' 'a-z-' < mdout.mdp | sed -n \"s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p\" | tail -n 1; }\n"
             retval += '  liveSteps=`liveMdp nsteps`; liveEvery=`liveMdp nstxout-compressed`; live=\n'
             retval += '  ecceTraj() {\n'
             retval += '    [ -s traj.xtc ] && [ -s topol.tpr ] || return 1\n'
