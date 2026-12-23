@@ -324,6 +324,28 @@ when the structure has a cell.
 - A plane that only touches an edge or a corner of the cell is listed as
   "none cuts it".
 
+## Fractional coordinates, occupancy and formula units
+
+For a structure with a cell the **Atom Table** (basic view) has four more
+columns: **x/a**, **y/b**, **z/c** and **Occ.** They are not there without a
+cell.
+
+- x/a, y/b, z/c are the position as a fraction of the cell vectors, r = (x/a) a
+  + (y/b) b + (z/c) c, so 0.5 0.5 0.5 is the middle of any cell. They can be
+  edited like X, Y and Z: the value you type is turned into the Cartesian
+  position, and one Undo takes it back.
+- Occ. is the site occupancy from the PDB or CIF file. A file that gives none
+  counts as 1. It is only written to a file when it is not 1.
+- **Formula units per cell** is under the cell fields of the Periodic Builder.
+  The program adds the occupancies of each element and divides by the greatest
+  whole number that fits: Z = gcd of the atom counts. An atom that a file
+  draws on a face, edge or corner of the cell carries 1/2, 1/4 or 1/8, so a
+  cell of NaCl with every one of those atoms drawn gives 4 Na and 4 Cl, that is
+  NaCl, Z = 4, the same as the four-and-four of the plain cell. If the counts
+  are not whole numbers (3.5 Na), the box says so and gives no Z. The
+  elements are listed in the order of the atoms. For a replicated cell
+  the counts are those of one cell.
+
 A reflection can be **systematically absent**: the centring of the cell, a
 screw axis or a glide plane makes the atoms cancel for every crystal of that
 symmetry. The text then names the reason. For NaCl, 110 is absent because the
