@@ -9,7 +9,7 @@ dialog title="ECCE-PW Editor: Theory Details"
 
 box label="Functional"
 combo name=ES.Theory.ECCEPW.Functional label="Functional:" choices="PBE|LDA" default="PBE" export=1
-note label="LDA is there for silicon only.  No spin polarisation."
+note label="LDA is there for silicon only."
 
 box label="Plane-Wave Basis"
 combo name=ES.Theory.ECCEPW.CutoffLevel label="Wavefunction cutoff:" choices="Low|Normal|High|Own value" default="Normal" export=1
@@ -31,3 +31,12 @@ box label="Occupations"
 combo name=ES.Theory.PW.Occupations label="Occupations:" choices="Fixed (insulator)|Smearing (metal)" default="Fixed (insulator)" export=1
 combo name=ES.Theory.PW.Smearing label="Smearing:" choices="Marzari-Vanderbilt (cold)|Gaussian|Methfessel-Paxton" default="Marzari-Vanderbilt (cold)" enable_if="ES.Theory.PW.Occupations in @SMEAR" export=1
 float name=ES.Theory.PW.Degauss label="Width:" unit=Ry default=0.02 hard="(0..)" soft="[0.001..0.1]" enable_if="ES.Theory.PW.Occupations in @SMEAR" export=1
+
+# One start moment for the magnetic atoms (Fe, Co, Ni, Mn, Cr, O); 0 keeps the value per element
+# (Fe 3, Co 2, Ni 1, Mn 4, Cr 3, O 1, others 0.5).  A multiplicity above 1 switches spin on by itself.
+box label="Spin"
+check name=ES.Theory.ECCEPW.Spin label=" Spin polarised" default=0 export=1
+float name=ES.Theory.ECCEPW.StartMoment label="Start moment:" unit="muB per atom" default=0.0 hard="[0..)" soft="[0..6]" enable_if="ES.Theory.ECCEPW.Spin" export=1
+check name=ES.Theory.ECCEPW.FixMoment label=" Fix the total moment" default=0 export=1 enable_if="ES.Theory.ECCEPW.Spin"
+float name=ES.Theory.ECCEPW.TotalMoment label="Total moment:" unit="muB per cell" default=0.0 hard="(..)" enable_if="ES.Theory.ECCEPW.FixMoment" export=1
+note label="Start moment 0: the value per element.  A multiplicity above 1 sets the total moment to multiplicity - 1.  No density of states with spin."

@@ -92,6 +92,19 @@ def settings(text, runtype):
         put('ES.Theory.PW.Occupations', 'menu', 'Smearing (metal)')
         put('ES.Theory.PW.Smearing', 'menu', SMEARINGS[m[1]])
         put('ES.Theory.PW.Degauss', 'float', '%g' % float(m[2]))
+    m = line(r'Spin +collinear, start moments (.*) Bohr magnetons per atom')
+    put('ES.Theory.ECCEPW.Spin', 'toggle', int(bool(m)))
+    if m:
+        # One number for the magnetic atoms: that of the first of them in the list.
+        moments = [(w[0], w[1]) for w in (item.split() for item in m[1].split(',')) if len(w) == 2]
+        magnetic = [v for k, v in moments if k in ('Fe', 'Co', 'Ni', 'Mn', 'Cr', 'O')]
+        defaults = {'Fe': 3, 'Co': 2, 'Ni': 1, 'Mn': 4, 'Cr': 3, 'O': 1}
+        first = [(k, v) for k, v in moments if k in defaults and float(v) != defaults[k]]
+        put('ES.Theory.ECCEPW.StartMoment', 'float', first[0][1] if first and magnetic else '0')
+        t = line(r'Total moment +fixed at (\S+) Bohr')
+        put('ES.Theory.ECCEPW.FixMoment', 'toggle', int(bool(t)))
+        if t:
+            put('ES.Theory.ECCEPW.TotalMoment', 'float', t[1])
     if runtype == 'Geometry':
         m = line(r'Relaxation +.* forces are (\S+) Hartree/bohr')
         if m:
