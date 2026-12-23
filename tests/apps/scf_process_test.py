@@ -37,7 +37,7 @@ def document(out, key):
         return ('<vector name="%s" rows="%s" units="%s" rowLabel="Orbital" rowLabels="%s">%s</vector>\n'
                 % (key, size[0], get("units"), get("rowlabels"), get("values")))
     return table(key, get("units"), get("rowlabels").split(), get("columnlabels").split(),
-                 [l.split() for l in get("values").splitlines()], "Component")
+                 [[float(v) for v in l.split()] for l in get("values").splitlines()], "Component")
 
 
 def table(name, units, rowlabels, columns, rows, collabel):
