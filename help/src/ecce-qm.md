@@ -276,9 +276,10 @@ lower. If none is lower, the closed-shell result is kept and the output says so
   of the broken-symmetry singlet, E_T and <S2>_T those of the triplet at the same
   geometry. J in hartree is negative when the singlet lies lower. Treat it as a
   hint, never as the only proof.
-- A run that is an optimisation, scan, frequency calculation or reaction path
-  keeps the solution it began with; the check is made at the first geometry only
-  The output says if a lower one exists where an optimisation ends.
+- An optimisation, a frequency calculation and a reaction path keep the solution
+  they began with. The output says if a lower one exists where an optimisation
+  ends. In a scan every point looks again, so the curve of a bond that is pulled
+  apart changes from closed shell to broken symmetry where the bond breaks.
 
 **What it cannot do.** It mixes one pair of orbitals, HOMO and LUMO: one
 broken pair only. Several unpaired electrons on each centre (Fe2 and other

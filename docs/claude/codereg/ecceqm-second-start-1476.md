@@ -44,4 +44,4 @@ issues: [1476, 1472]
   grid must not decide the state (`qm_grid_speed` caught it).
 * An SCF that does not converge gets no second start.
 
-* **guess_mix is the other start** (#1198): `broken_symmetry_scf` runs the closed-shell search first, then the polarised one; `look` in `main.cpp` decides once per run (not per scan point), so a path never jumps between them. The second-start check is not made for it.
+* **guess_mix is the other start** (#1198): `broken_symmetry_scf` runs the closed-shell search first, then the polarised one; `look` in `main.cpp` decides at the start of a run, of each scan point and of a path's other side, so an optimisation or a path never jumps between them. The second-start check is not made for it.
