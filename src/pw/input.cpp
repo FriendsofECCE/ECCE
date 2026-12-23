@@ -123,7 +123,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
   std::map<std::string, std::string> files;
   std::string block, pseudoFolder, text;
   double latticeUnit = 0, atomUnit = 0;
-  bool functionalGiven = false, pressureGiven = false, inFractions = false, gridGiven = false;
+  bool functionalGiven = false, pressureGiven = false, inFractions = false, gridGiven = false, symmetry = true;
   std::array<int, 3> grid{};
   std::string dosDetail;
   int no = 0;
@@ -249,6 +249,11 @@ Input parseInput(std::istream& is, const std::string& folder) {
     } else if (key == "max_iterations") {
       o.maxIterations = l.integer(1, 1);
       l.noMore(2);
+    } else if (key == "symmetry") {
+      const std::string v = lower(l.word(1));
+      if (v != "yes" && v != "no") l.fail("symmetry is yes or no");
+      symmetry = v == "yes";
+      l.noMore(2);
     } else if (key == "mixing") {
       o.mixing = l.positive(1);
       if (o.mixing > 1) l.fail("the mixing factor is between 0 and 1");
@@ -351,6 +356,8 @@ Input parseInput(std::istream& is, const std::string& folder) {
     in.relax.fixed.push_back(a.fixed);
     c.atoms.push_back({static_cast<int>(s), inFractions ? c.cell.cartesian(a.x) : Vector3d(atomUnit * a.x)});
   }
+  // An atom held fixed cannot take the place of one that moves.
+  if (symmetry) o.operations = symmetryOperations(c, in.relax.atoms ? in.relax.fixed : std::vector<bool>());
   if (pressureGiven && !in.relax.cell) throw Error("a pressure is given but the cell is not relaxed: add 'relax cell'");
   if (in.relax.atoms && !in.relax.cell && std::count(in.relax.fixed.begin(), in.relax.fixed.end(), false) == 0)
     throw Error("relax atoms, but every atom is fixed");

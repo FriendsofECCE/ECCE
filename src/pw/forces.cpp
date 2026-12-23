@@ -66,7 +66,7 @@ Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
   // The bands are exact in the potential they were solved in, not in that of their own density.
   out.scf = structureForces(system, coefficients(system, v.v - scf.potential), [](const Species& s, double q) { return s.form->rhoAtom(q); });
 
-  const std::vector<KPoint>& k = system.options().kpoints;
+  const std::vector<KPoint>& k = system.kpoints();
   const int nk = static_cast<int>(k.size());
   out.nonlocal.assign(n, Vector3d::Zero());
 #pragma omp parallel for schedule(dynamic) if (nk >= threads())
@@ -86,6 +86,9 @@ Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
   ewaldEnergy(crystal.cell, r, z, 0, &ewald);
   out.ewald = ewald.forces;
 
+  // The irreducible k-points alone give the nonlocal part of one member of each star.
+  for (std::vector<Vector3d>* part : {&out.local, &out.nonlocal, &out.core, &out.ewald, &out.scf})
+    symmetrise(system.operations(), crystal.cell, *part);
   for (std::size_t a = 0; a < n; ++a) {
     out.total.push_back(out.local[a] + out.nonlocal[a] + out.core[a] + out.ewald[a] + out.scf[a]);
     out.net += out.total.back();

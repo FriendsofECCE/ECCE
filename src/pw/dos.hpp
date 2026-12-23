@@ -27,7 +27,7 @@ struct Dos {
   double top = 0, bottom = 0;              // the gap on this grid, insulators only
   double atZero = 0;                       // states below the Fermi level of the SCF, or below the middle of the gap
   double complete = 0;                     // above it bands that were not calculated are missing
-  int points = 0, bands = 0, unconverged = 0;
+  int points = 0, calculated = 0, bands = 0, unconverged = 0;
   double seconds = 0;
 };
 
