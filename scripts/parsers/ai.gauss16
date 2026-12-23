@@ -11,6 +11,7 @@ import sys
 from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
 from cpfrag import cpPlan
 from pertab import symbol_to_number
+import rigidscan
 from xtb_parse import options
 
 
@@ -33,6 +34,7 @@ class Gaussian16(Generator):
     def __init__(self):
         super().__init__('gauss16')
         self.geo_zcoords = []
+        self.rigid, self.rigid_values, self.point = None, [], 0
         self.behavior = []
         self.cp_fragments = []
         self.cp_tags = []
@@ -69,9 +71,10 @@ class Gaussian16(Generator):
     # calculation name; the stored g16.chk is what the next duplicate reads.
     def CheckpointFile(self, *args):
         result = b''
-        if self.OrbitalGuessFile() and not self.OrbitalGuessCards():
+        if self.OrbitalGuessFile() and not self.OrbitalGuessCards() and not self.point:
             result = b'%OldChk=' + self.OrbitalGuessFile() + b'\n'
-        if numeric(self.value('CreateCheckpoint')) == 1:
+        # A rigid scan hands each point's orbitals on through the checkpoint.
+        if numeric(self.value('CreateCheckpoint')) == 1 or self.rigid:
             result += b'%Chk=g16.chk'
         self.line = result.rstrip(b'\n')
         return self.line
@@ -123,7 +126,7 @@ class Gaussian16(Generator):
         route += self.RunType(self.value('RunType')) + self.SCFOptions() + (self.SCRFOptions() or b'') + self.TDOptions()
         route += b'NoSymm ' if self.isQstRunType(self.value('RunType')) else self.Symmetry(self.value('UseSymmetry'), self.value('Symmetry'))
         route += b'GFInput ' + self.IntOptions()
-        route += (b'Guess=Cards ' if self.OrbitalGuessCards() else b'Guess=Read ' if self.OrbitalGuessFile() else self.InitialGuess(self.d.get(b'SCF.InitialGuess')))
+        route += (b'Guess=Read ' if self.point else b'Guess=Cards ' if self.OrbitalGuessCards() else b'Guess=Read ' if self.OrbitalGuessFile() else self.InitialGuess(self.d.get(b'SCF.InitialGuess')))
         route += self.MaxDisk(self.d.get(b'DiskSize'))
         if self.value('Category') != b'SE':
             route += b' Punch=(MO)'
@@ -550,11 +553,38 @@ class Gaussian16(Generator):
             sys.stdout.buffer.write(b'Constraints may interact with automatic symmetry recognition to give unexpected results. You may want to turn off automatic symmetry recognition or make sure that all symmetry-equivalent constraints have been specified.')
         return b''
 
-    # A constraint with a positive step count is a relaxed coordinate scan.
+    # The title carries the coordinate's value, which the scan parser reads back.
+    def annotation(self, value=UNDEFINED):
+        if not self.rigid:
+            raise UndefinedResolver()
+        return value + b' ecce-rigid-scan ' + self.rigid[0].encode() + b' %.6f' % self.rigid_values[self.point]
+
+    # A constraint with a positive step count is a relaxed coordinate scan;
+    # on an Energy run it is a rigid scan instead.
     def isRelaxedScan(self, *args):
         if self.value('RunType') not in (b'Geometry', b'GeoVib'):
             return False
         return any(int(n) > 0 for n in re.findall(rb'<Scan\s+steps="(\d+)"', self.constraints, re.I))
+
+    # One single point per structure, in one input: each further job follows
+    # a --Link1-- line and starts from the orbitals of the one before.
+    def rigidPoints(self, template):
+        kind, group, start, step, count = self.rigid
+        self.rigid_values = [start + k * step for k in range(count)]
+        zs = [symbol_to_number.get(symbol.decode('latin1'), 0) for symbol, _ in self.atoms]
+        xyz = [[numeric(c) for c in coords] for _, coords in self.atoms]
+        symbols = [symbol for symbol, _ in self.atoms]
+        try:
+            moved = rigidscan.structures(kind, zs, xyz, group, start, step, count)
+        except (ValueError, IndexError) as exc:
+            self.fail(b'ai.gauss16 error: the rigid scan cannot be set up: ' + str(exc).encode())
+        decks = []
+        for k, points in enumerate(moved):
+            self.point = k
+            self.atoms = [(symbols[i], [b'%.8f' % c for c in points[i]]) for i in range(len(symbols))]
+            self.modify(template)
+            decks.append(Path('tmpfile').read_bytes().rstrip(b'\n') + b'\n\n')
+        Path('tmpfile').write_bytes(b'--Link1--\n'.join(decks))
 
     def ZcoordConstraints(self, *args):
         return b'ModRedundant ' if self.geo_zcoords else b''
@@ -1037,7 +1067,15 @@ class Gaussian16(Generator):
         except OSError:
             template = b''
         self.perl_status = errno.ENOTTY
-        self.modify(template)
+        if self.value('RunType') == b'Energy':
+            try:
+                self.rigid = rigidscan.find_scan(self.constraints)
+            except ValueError as exc:
+                self.fail(b'ai.gauss16 error: ' + str(exc).encode())
+        if self.rigid:
+            self.rigidPoints(template)
+        else:
+            self.modify(template)
         if self.SCRFInput() or self.OrbitalGuessCards():
             text = Path('tmpfile').read_bytes()
             for pattern in (rb'\n(?:[ \t]*\n){2,}(?=Eps=)', rb'\n(?:[ \t]*\n){2,}(?=\@guess\.)'):
