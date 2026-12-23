@@ -453,6 +453,14 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>SCF Process</name>
+    <group>Orbitals</group>
+    <class>ScfProcessPanel</class>
+    <consumer>true</consumer>
+    <property name="SCFSTEPS"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Band Structure</name>
     <group>Orbitals</group>
     <class>BandPanel</class>

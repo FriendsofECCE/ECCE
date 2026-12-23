@@ -1152,7 +1152,7 @@ def mopac():
 ECCEQM_KEYWORDS = set(('title charge multiplicity method basis spherical grid grid_prune '
                    'charges localise localize units maxiter conv_energy conv_grad molden runtype maxsteps opt_conv '
                    'hessian_step temperature pressure symmetry_number '
-                   'polarizability polarisability raman field_step parallel_points guess_mix '
+                   'polarizability polarisability raman field_step parallel_points guess_mix trace '
                    'excited_states excited_spin excited_method '
                    'numeric_hessian ts_hessian_every ts_mode ts_follow ts_images irc_step irc_max_points irc_direction irc_hessian_every point_orbitals read_orbitals write_orbitals virtuals solvent epsilon cavity_scale dispersion density_fitting').split())
 # Orbital basis sets with a fitting set: kPairings in src/qm/df.cpp.
@@ -1423,6 +1423,11 @@ def ecceqm():
         elif k == 'guess_mix':
             if re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
                 wantsMix = n
+        elif k == 'trace':
+            if not re.search(r'^(true|false|yes|no|on|off|1|0)$', rest, re.I | re.ASCII):
+                finding('BAD', n, 'keywords', "'trace' takes true or false, and this reads \"{}\"; "
+                        'ecce-qm stops on it.'.format(rest))
+                bad += 1
         elif k == 'density_fitting':
             if not re.search(r'^(true|false|yes|no|on|off|1|0)$', rest, re.I | re.ASCII):
                 finding('BAD', n, 'keywords', "'density_fitting' takes true or false, and this reads \"{}\"; "

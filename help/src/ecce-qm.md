@@ -319,6 +319,27 @@ The setting is grey for an open shell or a broken-symmetry singlet, with a
 solvent, and with improved (IVO) virtual orbitals, because ECCE-QM cannot
 calculate excited states for them. It is not shown for a reaction path (IRC).
 
+## The SCF step by step
+
+For teaching. Tick **Keep every SCF step (teaching)** in **Theory Details** and
+run the calculation. The results do not change. Then open **Properties**,
+**Orbitals**, **SCF Process** in the Builder.
+
+* The slider and the play buttons go through the steps. A click on a point of a
+  plot goes to its step.
+* The text says what the shown step does, with its energy, its change from the
+  step before, the largest orbital gradient and the HOMO-LUMO gap. Below it the
+  energy terms are added up to the total.
+* The upper plot shows each energy term, measured from its last value, so all
+  lines end at zero. The terms move far more than their sum.
+* The lower plot shows up to five occupied and four empty orbitals next to the
+  gap. Deep core levels are left out.
+
+A geometry optimisation or scan keeps the steps of its last geometry. These start
+from the orbitals of the geometry before, so there are few of them: a single-point
+energy shows more. If the program started the SCF a second time (see above), you
+see the start that was kept.
+
 ## Density fitting
 
 **Theory Details** has a **Density fitting** tick box under **Speed**, off by

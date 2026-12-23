@@ -915,6 +915,16 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       c.by_plateau = plateau;
       if (opt.on_cycle) opt.on_cycle(c);
     }
+    auto keep_step = [&] {
+      if (!opt.keep_steps) return;
+      ScfStep s;
+      s.e_one = E1; s.e_coulomb = EJ; s.e_exchange_hf = EK; s.e_xc = Exc;
+      s.e_nuc = R.e_nuc; s.e_solvent = Esolv; s.e_disp = R.e_disp;
+      s.energy = E; s.dE = last_cycle.dE; s.grad = gmax;
+      s.eps_a = eps_a; s.eps_b = eps_b;
+      if (n <= kStepOrbitals) { s.C_a = Ca; s.C_b = Cb; }
+      R.steps.push_back(s);
+    };
     if (done) {
       R.converged = true;
       R.convergence_note.clear();
@@ -941,6 +951,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
         const double viol = mom ? aufbau_violation(eps_a, na, nb) : 0.0;
         if (opt.verbose && mom) std::cerr << "converged under maximum overlap, aufbau violation " << viol << "\n";
         if (mom && !atom && viol > order_tol) {
+          keep_step();   // before the copy, which may be the result
           // An empty or singly occupied orbital below an occupied one: MOM may
           // hold an excited configuration.  Relax with aufbau from here for a
           // few cycles and keep whichever converged energy is lower.  (An
@@ -953,7 +964,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
           if (opt.verbose) std::cerr << "relaxing with aufbau occupations from cycle " << it + 1 << "\n";
         }
       }
-      if (R.converged) break;
+      if (R.converged) { keep_step(); break; }
     }
     if (settled && full_grid && it > 1 && gmax < 1e-5 && E > *settled - kLowerState) {
       R.iterations = it;
@@ -1001,6 +1012,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       Da = Da_new;
       Db = Db_new;
     }
+    if (!done) keep_step();
     R.iterations = it;
     R.energy = E;
     if (mom_result && --relax_left <= 0) break;

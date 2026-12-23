@@ -561,6 +561,14 @@ Skip=0
 End=^end counterpoise
 [END]
 
+[SCFSTEPS][SCFLEVELS][SCFLEVELOCC][SCFLEVELSBETA][SCFLEVELOCCBETA]
+Script=ecceqm.parse
+Begin=^begin scf_trace\b
+Frequency=last
+Skip=0
+End=^end scf_trace
+[END]
+
 [BONDORDER]
 Script=ecceqm.parse
 Begin=^begin bond_orders\b

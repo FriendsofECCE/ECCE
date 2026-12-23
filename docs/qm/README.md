@@ -559,6 +559,15 @@ wall_seconds threads`. Blocks: `atoms` (index symbol Z x y z[angstrom] mulliken)
 `ao_labels` (index label), `orbitals SPIN` (index energy occupation; SPIN is
 `restricted` with total occupation 0/1/2, or `alpha` and `beta`),
 `mo_coefficients SPIN` (one line per MO: index then nbf coefficients).
+With `trace true` (off by default) a block `scf_trace` of the last SCF: per step
+the energy terms, whose sum is the total, the change and the largest orbital
+gradient; the energies and occupations of up to five occupied and four empty
+orbitals next to the gap. The energy is that of the density the step began with,
+the orbitals are those its Fock matrix gives. `results.h5` holds the same as
+`tensors/scf_step_energy`, `scf_step_orbital_energy` (all orbitals) and, up to
+30 basis functions, `scf_step_orbital` (step, orbital, function), with `_beta`
+for the second spin. If the SCF was started again, only the start that was kept
+is there. Test: `tests/qm/scf_trace_test.py`.
 The file ends with `end_of_output`.
 Lines starting `progress ` are for ECCE's job monitor (the Organizer's
 Progress box, #284), written and flushed as the run goes:

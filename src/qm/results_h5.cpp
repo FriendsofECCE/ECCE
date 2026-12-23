@@ -137,6 +137,34 @@ bool write_results_h5(const std::string& path, const Input& in, const Basis& b, 
         for (size_t i = 0; i < n3; ++i) v.mode.push_back(fo->vib.modes(i, k));
     if (!v.frequency.empty()) m.vib.push_back(v);
   }
+  if (!r.steps.empty()) {  // keyword trace; orbitals in the order of basis_mos
+    const long long n = static_cast<long long>(r.steps.size());
+    auto add = [&](const char* name, std::vector<long long> dims, auto fill) {
+      resultsh5::Tensor t;
+      t.name = name;
+      t.dims.assign(dims.begin(), dims.end());
+      for (const ScfStep& s : r.steps) fill(s, t.data);
+      m.tensor.push_back(t);
+    };
+    add("scf_step_energy", {n, 9}, [](const ScfStep& s, std::vector<double>& d) {
+      d.insert(d.end(), {s.e_one, s.e_coulomb, s.e_exchange_hf, s.e_xc, s.e_nuc, s.e_solvent, s.e_disp, s.energy, s.grad});
+    });
+    const std::vector<int> perm = canonicalOrder(b);
+    for (int spin = 0; spin < (r.reference == Reference::Unrestricted ? 2 : 1); ++spin) {
+      const std::string end = spin ? "_beta" : "";
+      const Vec ScfStep::*eps = spin ? &ScfStep::eps_b : &ScfStep::eps_a;
+      const Mat ScfStep::*C = spin ? &ScfStep::C_b : &ScfStep::C_a;
+      const long long nmo = (r.steps[0].*eps).size(), nao = b.nbf();
+      add(("scf_step_orbital_energy" + end).c_str(), {n, nmo}, [&](const ScfStep& s, std::vector<double>& d) {
+        d.insert(d.end(), (s.*eps).data(), (s.*eps).data() + (s.*eps).size());
+      });
+      if ((r.steps[0].*C).size() > 0)
+        add(("scf_step_orbital" + end).c_str(), {n, nmo, nao}, [&](const ScfStep& s, std::vector<double>& d) {
+          for (long long i = 0; i < nmo; ++i)
+            for (long long k = 0; k < nao; ++k) d.push_back((s.*C)(perm[k], i));
+        });
+    }
+  }
   if (excited && !excited->states.empty()) {
     const std::vector<ExcitedState>& st = excited->states;
     const long long n = static_cast<long long>(st.size());

@@ -124,6 +124,11 @@ class EcceqmTheoryPanel(EccePanel):
                                         default=150,
                                         label="Max. SCF iterations:",
                                         export=1))
+        scfSizer.AddWidget(EcceCheckBox(self,
+                                        label=" Keep every SCF step (teaching)",
+                                        name="ES.Theory.ECCEQM.Trace",
+                                        default=False,
+                                        export=1))
         self.panelSizer.Add(scfSizer)
         # Mulliken charges are always printed; these add to them.
         chgSizer = EcceBoxSizer(self, label="Extra atomic charges", cols=2)
