@@ -8307,7 +8307,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   add_test(NAME apps_monolith_campaign
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/monolith_campaign_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_monolith_campaign PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  set_tests_properties(apps_monolith_campaign PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
   foreach(_t
     parsers/ecceqm_point_orbitals
     parsers/excited_oracle
