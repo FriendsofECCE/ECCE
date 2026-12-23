@@ -234,7 +234,8 @@ def qe_cases():
 
 def orca_cases():
     # Fixtures made after the Perl was retired have no Perl golden.
-    newer = {'h2o_opt_scf_failed.out', 'h2_scan_mos.out', 'hcn_nebci.out', 'nebts.out'}
+    newer = {'h2o_opt_scf_failed.out', 'h2_scan_mos.out', 'hcn_nebci.out', 'nebts.out',
+             'h2_rigid_scan.out'}
     paths = sorted(p for p in (HERE / 'fixtures/orca').glob('*.out') if p.name not in newer)
     paths += sorted((REPO / 'data/client/examples').rglob('*.out'))
     paths += sorted((REPO / 'data/client/examples').rglob('*.out.gz'))

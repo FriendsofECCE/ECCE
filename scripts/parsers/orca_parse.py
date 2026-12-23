@@ -174,6 +174,50 @@ def orca_scan(key, runtype, data):
              b"\n".join(values) + b"\nunits:\n" + units + b"\nEND\n")
 
 
+def orca_rigidscan(key, runtype, data):
+    """Rigid scan (#818): one job per structure, each echoed with a
+    "# ecce-rigid-scan <kind> <value>" comment. Energy and structure of every
+    finished job."""
+    if not search(r"Energy", runtype, re.I):
+        return
+    # ORCA echoes every job's input before the first one runs, so the echoed
+    # values come first; energies and structures follow in job order.
+    values, kind, jobs, atoms = [], None, [], None
+    for line in lines(data):
+        m = search(rb"^\|\s*\d+>\s*#\s*ecce-rigid-scan\s+(\w+)\s+(\S+)", line)
+        if m and not any(j[1] for j in jobs):
+            kind = m.group(1).lower()
+            values.append(("%.5f" % numeric(m.group(2))).encode("ascii"))
+            continue
+        if not values or search(rb"^\|\s*\d+>", line):
+            continue
+        if not jobs or jobs[-1][0] is not None:
+            jobs.append([None, []])
+        if search(rb"^CARTESIAN COORDINATES \(ANGSTROEM\)", line):
+            atoms = not jobs[-1][1]
+            continue
+        if atoms:
+            m = search(rb"^\s*[A-Za-z]\w*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", line)
+            if m:
+                jobs[-1][1].append(b" " + b" ".join(m.groups()))
+            elif jobs[-1][1]:
+                atoms = False
+            continue
+        m = search(rb"^FINAL SINGLE POINT ENERGY\s+(-?\d+\.\d+)", line)
+        if m:
+            jobs[-1][0] = m.group(1)
+    points = [[values[i], j[0], j[1]] for i, j in enumerate(jobs) if i < len(values) and j[0] is not None]
+    if not points:
+        return
+    units = b"Angstrom" if kind == b"bond" else b"Degree"
+    for name, column, unit in ((b"SCANCOORD", 0, units), (b"SCANENERGY", 1, b"Hartree")):
+        emit(b"key: " + name + b"\nsize: \n%d\nvalues: \n" % len(points) +
+             b"\n".join(p[column] for p in points) + b"\nunits:\n" + unit + b"\nEND\n")
+    for p in points:
+        if p[2]:
+            frame(b"SCANGEOM", p[2], units=True)
+
+
 def orca_irc(key, runtype, data):
     if not search(r"IRC", runtype, re.I):
         return

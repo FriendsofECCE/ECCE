@@ -41,6 +41,7 @@ parsers/orca.pntgrp
 parsers/orca.polar
 parsers/orca.ptmo
 parsers/orca.quadpole
+parsers/orca.rigidscan
 parsers/orca.s2
 parsers/orca.scan
 parsers/orca.scangeom

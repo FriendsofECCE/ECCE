@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+# Rigid scan (#818): scanned value, energy and structure of each point, from
+# the one output of the jobs ai.orca wrote with $new_job (called by orca.wholeout).
+from orca_parse import main
+
+main("orca.rigidscan")
