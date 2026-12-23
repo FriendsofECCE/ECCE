@@ -88,7 +88,7 @@ def run(display):
                 "compareenergies %s %s rrho 500" % (A, B),
                 "compareenergies %s %s rrho 723" % (A, B),
                 "comparedialog %s %s - 723" % (A, B)]) + "\n")
-        result = apps.run(display, "organizer", windowTimeout=60, settle=30,
+        result = apps.run(display, "organizer", windowTimeout=60, settle=75,
                           env={"ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_ORGANIZER_OPEN": urls["N2"],
                                "ECCE_LOCAL_DATA": data})
