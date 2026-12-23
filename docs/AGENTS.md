@@ -2575,8 +2575,9 @@ words of LAMMPS: `StageMinimise` (1) with `MaxSteps` (5000), `StageEquilibrate` 
 `EquilibrationSteps` (0 or absent: a fifth of `Steps`) and `EquilibrationEnsemble` (`NVT`;
 absent: `NPT` if `Ensemble` is). They come on top of `Steps`; `MDPRODSTART` (ps) is where
 production, and every average, starts. `StageEquilibrate` 0 averages from the start.
-`ecce-gmxanalysis` `rdf` and `density` start there too, of ECCE-MD and LAMMPS runs; `--begin 0`
-includes the equilibration, `energy` takes the whole table. A molecule without
+`ecce-gmxanalysis` `rdf` and `density` start there too, of ECCE-MD and LAMMPS runs, and so do the averages of
+`energy` of an ECCE-MD run (JSON `begin`, `averages_from`; the series stays whole); `--begin 0`
+includes the equilibration. A molecule without
 parameters is an error that names it, never a guess. Class examples (#1183; argon
 as gas, liquid and solid, water, speeds of four noble gases) with input, purpose
 text and results are in the source tree, `src/md/examples`, not in the example

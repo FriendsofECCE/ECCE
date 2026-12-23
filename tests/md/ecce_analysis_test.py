@@ -340,6 +340,16 @@ def test_energy(program, top):
     res = tool(program, folder.parent, 'energy', '--terms', 'Density', '--begin', '0.2')
     check(0 < late.sum() < len(late) and near(res['summary'][0]['average'], 1000 * table['density'][late].mean(), 1e-9),
           'constant pressure: from a given time')
+    # With a production start the curve keeps the whole run, the averages start there.
+    stage = re.sub(r'^(\s*step\s+time)', r'averages from step 100, 0.200000 ps\n\1', text, count=1, flags=re.M)
+    (folder / 'eccemd.mdout').write_text(stage)
+    res = tool(program, folder.parent, 'energy', '--terms', 'Density')
+    check(len(res['series'][0]['values']) == len(late) and res.get('begin') == 0.2 and res.get('averages_from') == 0.2
+          and near(res['summary'][0]['average'], 1000 * table['density'][late].mean(), 1e-9),
+          'production: whole curve, averages from its start', res)
+    res = tool(program, folder.parent, 'energy', '--terms', 'Density', '--begin', '0')
+    check(near(res['summary'][0]['average'], 1000 * table['density'].mean(), 1e-9) and 'begin' not in res,
+          'production: the start time 0 averages the whole run')
 
 
 def job(top, name, mda, source, status=0):

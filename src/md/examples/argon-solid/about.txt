@@ -28,8 +28,7 @@ At the start every atom sits exactly on its place in the crystal, and the energy
 its lowest, -2118 kJ/mol. Within the first 2 ps the atoms begin to shake, and it rises
 to about -2000 kJ/mol and stays there. The first 40 ps are the equilibration. They are
 in this plot, but not in the averages in MD Summary, because at the very start the atoms
-do not shake yet. To leave the first part out of the numbers under the plot too, set
-From to 40 ps.
+do not shake yet. The numbers under the plot in Energy terms start there too: the field From shows the start. A From of 0 takes in the whole run.
 
 What it does not show. No melting: a small perfect crystal without a surface stays solid
 well above the melting point. Real crystals have gaps, through which atoms do move, very

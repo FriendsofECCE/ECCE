@@ -45,6 +45,9 @@ averages) and the GROMACS commands that were run, and can be copied.
   width** the resolution, 0.002 nm unless set.
   With **From** empty, this analysis and the density profile leave out the
   equilibration of an ECCE-MD or LAMMPS run; 0 includes it.
+  The energy terms of an ECCE-MD run show the whole run, but their averages start
+  at production: **From** then shows that start and the line of averages says it
+  ("Averages from 20 ps"); 0 averages the whole run.
 - **Energy terms**: `gmx energy`. Every term of the energy file is listed;
   tick those to plot against time. For each the numbers give the average, the
   error estimate, the RMSD and the total drift (the change of a straight line

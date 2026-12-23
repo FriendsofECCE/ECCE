@@ -26,8 +26,7 @@ The atoms start evenly spread, and the potential energy is close to zero. When s
 them have met it falls, to about -140 kJ/mol within the first 5 ps and then slowly to
 about -160 during the first 50 ps. After that it goes up and down but keeps no
 direction. The first 100 ps are the equilibration. They are in this plot, but not in the
-speeds, because they still depend on the start that we chose. To leave the first part
-out of the numbers under the plot too, set From to 100 ps.
+speeds, because they still depend on the start that we chose. The numbers under the plot in Energy terms start there too: the field From shows the start. A From of 0 takes in the whole run.
 
 What it does not show. Not how fast a gas spreads through a room: collisions turn the
 atoms round all the time, and the displacement is far shorter than speed times time. The

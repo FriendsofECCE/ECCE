@@ -35,8 +35,8 @@ when the equilibration ends, here at 20 ps. If it does, the equilibration was to
 The first part is left out of the averages in MD Summary because it belongs to the start
 and not to the liquid. This matters: 125 water molecules that started in a loose box
 (0.55 g/cm3) gave 0.89 g/cm3 over 20 ps without equilibration, and 1.00 with 16 ps of
-it, because the box was still shrinking while the average was taken. To leave the first
-part out of the numbers under the plot too, set From to 20 ps.
+it, because the box was still shrinking while the average was taken. The numbers under the plot in Energy terms start there too: the field From shows the
+start. A From of 0 takes in the whole run.
 
 What it does not show. The molecules are rigid and keep their atoms: no vibrations, and
 no H3O+ or OH-. The hydrogen bonds come from fixed charges on the atoms, chosen so that
