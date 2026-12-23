@@ -6207,6 +6207,21 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
       }
     }
 
+// Site labels of a crystal; residues carry their atom names in pdb_list.
+
+    if (p_lattice && !writePDB) {
+      bool any = false;
+      for (idx=0; idx<cnt && !any; idx++)
+        any = !STLUtil::trim(p_atoms[idx]->atomName()).empty();
+      if (any) {
+        outfile << "site_label_list:\n";
+        for (idx=0; idx<cnt; idx++) {
+          string label = STLUtil::trim(p_atoms[idx]->atomName());
+          outfile << (label.empty() ? "-" : label) << "\n";
+        }
+      }
+    }
+
 // Print out atomic mass list
 
     if (writeMass) {
@@ -6825,6 +6840,13 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
             string suffix = buf;
             suffix.erase(suffix.find_last_not_of(" \t\r") + 1);
             atm->suffixHack(suffix);
+          }
+        }
+      } else if (STLUtil::compareString(key,"site_label_list") == 0) {
+        for (index=0; index<atmCnt && !error && infile.good();index++) {
+          if (readRecordLine(infile, bufStore, 120)) {
+            string label = STLUtil::trim(string(bufStore.data()));
+            if (label != "-") p_atoms[index]->atomName(label.c_str());
           }
         }
       } else if (STLUtil::compareString(key,"attr_list") == 0) {

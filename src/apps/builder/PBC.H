@@ -118,11 +118,13 @@ class PBC : public PBCGUI,
       class LatticePlaneBox *planeBox() const { return p_planeBox; }
       /// The text of the formula-units box (#992), for the script.
       std::string formulaUnitsText() const;
+      class SiteBox *siteBox() const { return p_siteBox; }
    private:
       class LatticePlaneBox *p_planeBox = nullptr;
       // Formula units per cell, from the site occupancies (#992).
       class wxTextCtrl *p_unitsText = nullptr;
       void showFormulaUnits();
+      class SiteBox *p_siteBox = nullptr;
 
 };
 

@@ -179,6 +179,22 @@ rotation and zoom. With `ECCE_RESIDUE_LABEL_TRACE=1` the viewer prints
 time the placed set changes. Test: `tests/apps/residue_label_colour_test.py`.
 
 `select N ...` (Builder script) selects atoms N, ... (from 1).
+
+`pbc sites ACTION key=value ...` (Builder script; `pbcsites ...` in a viewer
+scene) is the **Sites** fold of the Periodic Builder. Actions: `replace`
+(`new=Ti`), `remove`, `add` (`new=H|F|OH|OH2|NH3|CH3`), `select`, `voids`,
+`fill` (`new=Na`). Keys: `sites=Al1,O` (site labels or elements, `any`),
+`n=4|25%|all` (default 1), `near=Ti min=2.5 max=6` (distance in Å of the
+nearest such atom, periodic images included), `spread=off` (random instead of
+as far apart as possible), `seed=2`, `radius=1.2` (smallest void, Å, between
+van der Waals surfaces). A key left out has its default, not the last value.
+The answer is printed after `SITES:`; a refusal is an error of the line. Each
+action is one undo step. A replicated cell becomes the cell. Labels come from
+the CIF, are kept in the saved structure and have at most four characters; a
+replaced atom's label follows its element (Al1 to Ga1). Example:
+`pbc sites replace sites=Nb1 new=Ti n=25% near=Na min=3`. Geometry without a
+window: `tdat/SiteOps.H`. Tests: `site_ops`, `site_labels`, `apps_pbc_sites`.
+
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
