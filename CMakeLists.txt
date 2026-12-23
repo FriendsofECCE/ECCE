@@ -6004,6 +6004,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_density_fields_3d PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # #801, #802: deformation density and Fukui functions in the Surfaces panel.
+  add_test(NAME apps_fukui_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/fukui_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_fukui_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # #362: xtb results in the Builder (MOs, MO Diagram, Density Map,
   # vibrations, charges) from real Launch runs; skipped without xtb or Xvfb.
   add_test(NAME apps_xtb_viewer

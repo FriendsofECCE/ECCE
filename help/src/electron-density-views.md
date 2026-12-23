@@ -81,3 +81,50 @@ sheet, and a strained ring as a red patch in its middle.
 
 The colour bar also repeats the words above, and the surface and the colours
 update when the isovalue or the cut-off changes.
+
+## Deformation density: what bonding does
+
+The deformation density is the density of the molecule minus that of its free
+atoms, put at the same places. Blue: the molecule has more electrons there
+than the free atoms have. Red: it has fewer. The surface starts at
+0.02 electrons/bohr³.
+
+Example: in N₂ there is blue between the two atoms, the bond, and blue behind
+each atom, the lone pairs. The red rings around the atoms show where those
+electrons came from.
+
+The free atoms are neutral and spherical, calculated with Hartree-Fock in the
+calculation's own basis set. The view is not available when the basis set
+replaces the core electrons of an atom by a potential; the panel then says so.
+
+## Fukui functions: where an electron goes in, and where it comes out
+
+- **Fukui f+** shows where the molecule takes up an electron. A nucleophile
+  tends to attack there.
+- **Fukui f-** shows where the molecule gives an electron away. An
+  electrophile tends to attack there.
+- **Dual descriptor** is f+ minus f-. Blue takes up an electron rather than
+  giving one away; red is the opposite.
+
+Example: formaldehyde, H₂C=O. The dual descriptor is blue above and below
+the carbon and red beside the oxygen: carbon takes up the electron, oxygen
+gives it away. Nucleophiles do add to the carbon of a carbonyl group, and
+acids do bind to the oxygen.
+
+**Fukui f+ (from the LUMO)** and **Fukui f- (from the HOMO)** need nothing
+more than the calculation itself. They are an estimate, the frontier orbital
+approximation: the other orbitals are taken not to change.
+
+The other three compare three calculations at one geometry:
+
+1. In the Organizer, right-click the finished calculation and choose
+   **New from This > Create Fukui Calculations**. This makes two single points
+   beside it, `<name>_electron_added` and `<name>_electron_removed`.
+2. Launch both. Keep their names and their folder: the Viewer finds them by
+   name.
+3. When they are finished, open the first calculation and choose **Fukui f+**,
+   **Fukui f-** or **Dual descriptor** under **Surfaces**.
+
+The text under the list gives the values per atom, from the atomic charges of
+the three calculations. The values of f+ add up to one electron, and so do
+those of f-. The surfaces start at 0.005 electrons/bohr³.
