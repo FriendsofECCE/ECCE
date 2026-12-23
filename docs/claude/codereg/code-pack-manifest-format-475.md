@@ -72,7 +72,11 @@ outside those two folders.
 **Job side.** gensub puts a pack's `parsers/` on `sys.path` ahead of the install's;
 `Launch` stages the parse descriptor from the layered lookup; the C++ process
 puts pack `parsers/` and `codereg/` on `PYTHONPATH` (so a pack's scripts still
-import the install's `templates.py`, `ai_common.py`) and pack `parsers/` on `PATH`.
+import the install's `templates.py`, `ai_common.py`); on Windows, whose bundled
+Python ignores it, `sitecustomize.py` (`bundle-tools.ps1`) does the same. Only
+`DeckWriter` puts pack `parsers/` on `PATH`: run every other script by the full
+path from `Ecce::codeFile`, never by name. Do not tell a pack's file from the
+install's by an `ecceHome()` prefix: the packs that come with ECCE are below it.
 `scripts/ecce_codefiles.py` is the Python twin of `Ecce::codeFile`.
 
 **Search path** (first hit wins): user > system > packs that come with ECCE
