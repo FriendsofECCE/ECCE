@@ -56,6 +56,27 @@ bool ligandFormalCharges(const std::vector<int>& el, const std::vector<int>& lig
         why = "bond orders missing at " + label(i);
         return false;
       }
+      //  A correctly drawn sulfonate or phosphate leaves its hypervalent centre
+      //  neutral: S(=O)(=O)(O-) sums to 6, P(=O)(O-)(O-) to 5.  A sulfone drawn
+      //  with one S=O and one S-O sums to 5, which is no valence of sulfur, and
+      //  the resonance rule above would read the single-bonded O as a real -1
+      //  (#1371).  Refuse the group instead of answering from a bad drawing.
+      if (el[nb] == 15 || el[nb] == 16) {
+        double total = 0;
+        for (const std::pair<int, double>& e : adj[nb]) total += e.second;
+        const int sum = (int)std::lround(total);
+        bool fits = std::fabs(total - sum) < 0.01;
+        if (fits) {
+          fits = false;
+          for (int v : DockProtonator::allowedValences(el[nb])) if (v == sum) fits = true;
+        }
+        if (!fits) {
+          why = "the bonds at ligand atom " + label(nb) + " do not add up to a "
+                "valence it has (a sulfonyl drawn with one double and one single "
+                "bond to oxygen, most often)";
+          return false;
+        }
+      }
     }
   }
 
