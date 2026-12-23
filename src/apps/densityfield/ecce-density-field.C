@@ -2,12 +2,14 @@
 // sign(lambda2)rho from a calculation's stored orbitals, written as a Gaussian
 // cube file over a box around the molecule (#798, #799, #800).
 //
-//   ecce-density-field CALC --field elf|lol|rdg|signl2rho|density
+//   ecce-density-field CALC --field elf|lol|rdg|signl2rho|density|deformation
 //        [--spacing A] [--margin A] [--threads N] -o out.cube
-//   ecce-density-field CALC --at X,Y,Z [--at ...]     all fields at points (A)
+//   ecce-density-field CALC --at X,Y,Z [--at ...]     all fields at points (A);
+//        with --field deformation: it, the density and that of the free atoms
 //   Fukui functions (#802): --field fplus-lumo|fminus-homo|fplus|fminus|dual and
 //        --condensed, with --added CALC and --removed CALC
 //
+// deformation is the density minus that of the free atoms (#801).
 // CALC is a calculation folder in local data mode.  Cube lengths are bohr, as
 // the format has it; --spacing and --margin are Angstrom.
 #include <algorithm>
@@ -39,9 +41,9 @@ using DensityPlane::FieldPoint;
 
 static void usage()
 {
-  cerr << "usage: ecce-density-field CALC --field elf|lol|rdg|signl2rho|density\n"
+  cerr << "usage: ecce-density-field CALC --field elf|lol|rdg|signl2rho|density|deformation\n"
           "          [--spacing A] [--margin A] [--threads N] -o out.cube\n"
-          "       ecce-density-field CALC --at X,Y,Z [--at X,Y,Z ...]   (Angstrom)\n"
+          "       ecce-density-field CALC --at X,Y,Z [--at X,Y,Z ...] [--field deformation]   (Angstrom)\n"
           "  Fukui functions (where an electron is taken up, f+, or given away, f-):\n"
           "       --field fplus-lumo|fminus-homo           from CALC's own orbitals\n"
           "       --field fplus|fminus|dual [--added CALC] [--removed CALC]\n"
@@ -126,7 +128,7 @@ int main(int argc, char **argv)
     return 2;
   }
   if (grid && !condensed && !fukui && field != "elf" && field != "lol" && field != "rdg" &&
-      field != "signl2rho" && field != "density") {
+      field != "signl2rho" && field != "density" && field != "deformation") {
     cerr << "ecce-density-field: unknown field " << field << "\n";
     return 2;
   }
@@ -165,6 +167,21 @@ int main(int argc, char **argv)
 
   fprintf(stderr, "ecce-density-field: orbitals from %s\n",
           ev.fromResults ? "results.h5" : "the stored properties");
+  const bool deformation = field == "deformation";
+  if (deformation) {
+    string why;
+    if (!ev.subtractFreeAtoms(why)) { cerr << "ecce-density-field: " << why << endl; return 1; }
+    cerr << "ecce-density-field: " << DensityPlane::DEFORMATION_ATOMS << endl;
+  }
+  if (!grid && deformation) {
+    printf("# x_A y_A z_A deformation rho rho_free_atoms  (atomic units)\n");
+    for (size_t k = 0; k < at.size(); k += 3) {
+      const double d = ev.density(at[k], at[k+1], at[k+2]),
+                   f = ev.freeAtomDensity(at[k], at[k+1], at[k+2]);
+      printf("%.6f %.6f %.6f %.10e %.10e %.10e\n", at[k], at[k+1], at[k+2], d, d + f, f);
+    }
+    return 0;
+  }
   if (!grid) {
     printf("# x_A y_A z_A rho gradx grady gradz rho_alpha rho_beta tau_alpha tau_beta"
            " lambda1 lambda2 lambda3 elf lol rdg signl2rho  (atomic units)\n");
@@ -207,6 +224,7 @@ int main(int argc, char **argv)
           const double x = lo[0] + i*spacing, y = lo[1] + j*spacing, z = lo[2] + k*spacing;
           double& v = values[((size_t)i*n[1] + j)*n[2] + k];
           if (fukui) { v = fk.value(x, y, z); continue; }
+          if (deformation) { v = ev.density(x, y, z); continue; }
           FieldPoint p;
           ev.fieldsAt(x, y, z, p);
           v = fieldValue(field, p);
@@ -216,6 +234,12 @@ int main(int argc, char **argv)
   for (int t = 1; t < threads; t++) pool.emplace_back(work, t);
   work(0);
   for (auto& t : pool) t.join();
+  if (deformation) {
+    double sum = 0;
+    for (double v : values) sum += v;
+    fprintf(stderr, "ecce-density-field: integral over the box %.5f electrons (exact: %d)\n",
+            sum*pow(spacing/0.52917721092, 3), -ev.charge);
+  }
 
   if (fukui) {
     double sum = 0;
