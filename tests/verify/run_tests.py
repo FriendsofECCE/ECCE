@@ -221,7 +221,7 @@ CASES = [
                                                       ("GOOD", "geometry"),
                                                       ("GOOD", "basis"),
                                                       ("GOOD", "electrons")]),
-    ("ecceqm-ecp.qmin",          "ECCE-QM",        3, [("GOOD", "keywords"),
+    ("ecceqm-ecp.qmin",          "ECCE-QM",        5, [("GOOD", "keywords"),
                                                       ("GOOD", "basis"),
                                                       ("GOOD", "electrons")]),
     ("ecceqm-ecp-frequency.qmin", "ECCE-QM",       0, [("BAD", "keywords")]),
