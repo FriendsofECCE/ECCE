@@ -3972,7 +3972,7 @@ if(PYTHON3_EXECUTABLE)
   foreach(_d orcatheory orcaruntype ged16theory ged16runtype ecceqmruntype
              xtbtheory xtbruntype mopactheory mopacruntype
              vinatheory vinaruntype
-             crestruntype mlpruntype
+             crestruntype mlpruntype mlptheory
              lammpstheory lammpsruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a

@@ -1,0 +1,15 @@
+# ECCE MLP (MACE) Theory Details for the native engine; keep the keys, choices
+# and defaults in step with mlptheory.py.
+
+dialog title="ECCE MLP (MACE) Editor: Theory Details"
+
+# The ASL models carry an Academic Software License notice when chosen; ai.mlp
+# drops the " (ASL)" tag from the menu entry.
+list ASL = medium-omat-0 (ASL)|small-omat-0 (ASL)|mace-matpes-pbe-0 (ASL)|mace-matpes-r2scan-0 (ASL)
+
+box label="Model"
+combo name=ES.Theory.MLP.Model label="MACE model:" choices="medium-mpa-0|medium-0b3|small|medium|large|medium-omat-0 (ASL)|small-omat-0 (ASL)|mace-matpes-pbe-0 (ASL)|mace-matpes-r2scan-0 (ASL)" default=medium-mpa-0 export=1
+note label="This model is under the Academic Software License:" show_if="ES.Theory.MLP.Model in @ASL"
+note label="no commercial use." show_if="ES.Theory.MLP.Model in @ASL"
+combo name=ES.Theory.MLP.Precision label="Precision:" choices="float32|float64" default=float32 export=1
+check name=ES.Theory.MLP.Dispersion label=" D3 dispersion (needs torch-dftd)" default=0 export=1
