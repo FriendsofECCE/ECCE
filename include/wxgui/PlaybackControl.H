@@ -79,6 +79,8 @@ class PlaybackControl : public ewxPanel
     long GetCurrentStep() const { return *p_currentStep; }
 
     void Pause();
+    /** What a click on Play or Stop does, for scripted tests. */
+    void PressPlay(bool on);
 
   protected:
     void ClearPlayToggles(wxWindow * keep=NULL);

@@ -277,7 +277,9 @@ class MoPanel : public MoGUI,
       wxString p_drawCutoff;          // "Ignore |coef|" of the cached grids
       bool p_drawPending = false;
       bool p_drawForced = false;
-      bool p_drawOnShow = false;      // picked while hidden or interrupted
+      //  Picked while hidden, interrupted, or drawn at the previous point.
+      bool p_drawOnShow = false;
+      void drawAtNewPoint();
       bool p_fromClick = false;
       bool p_fromStep = false;        // asked for by stepTo(): no dialogs
       bool p_keepRow = false;         // a rebuild keeps this orbital:
