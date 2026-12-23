@@ -22,3 +22,16 @@ atoms on the same grid. Ar and Ne at 12 Å, where no atom has a core potential,
 give 1.7e-5, Kr and Ne 1.9e-5: this is the error of the DFT grid for two distant
 atoms, not of the potential. The test allows 3e-5 for it; Hartree-Fock (-3e-10)
 checks the potential at that distance.
+
+LANL2DZ, whose potentials have r^-2 and r^-1 terms, Hartree-Fock, the basis and
+the potential of the library written into ORCA's input:
+
+| System | Distance (Å) | ORCA | ECCE-QM minus ORCA |
+|---|---|---|---|
+| NaF | 1.926 | -99.672408229377 | -3e-9 |
+| MgO | 1.749 | -75.516841053331 | 2e-9 |
+| IF | 1.91 | -110.553297145920 | -2.9e-7 |
+| AgCl | 2.28 | -159.644102244118 | 7e-10 |
+
+Turning these molecules changes the energy by less than 1e-10. Halving the
+radial step (0.025) changes IF by 2e-9 and AlF by 1.6e-8.

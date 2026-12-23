@@ -8,11 +8,11 @@
 2. an input with basis_data and an ecp block gives the energy of the library's
    set to 1e-9 Eh, also as the editor's basis writer makes them; without the
    ecp block it is refused;
-3. the analytic gradient against five-point differences of the energy, and no
-   net force on the molecule;
+3. the analytic gradient (HF, B3LYP) against five-point differences of the
+   energy, and no net force on the molecule; --all adds CH3I;
 4. runs that need second derivatives are refused before they start;
-5. a potential with r^-2 and r^-1 terms (LANL2DZ) runs and is as invariant to
-   a turn of the molecule as the quadrature should be.
+5. potentials with r^-2 and r^-1 terms (LANL2DZ) agree with ORCA, and the
+   energy does not depend on how the molecule is turned.
 """
 import os, re, subprocess, sys, tempfile
 
@@ -33,6 +33,19 @@ TOL = 1e-5
 # potential (README.md); Hartree-Fock is the check of the far screening.
 DFT_TOL = {("xe-ne", "b3lyp"): 3e-5}
 BOHR = 0.529177210903
+# molecule, basis, atoms, moved (atom, direction), slow
+GRADIENTS = [
+    ("HI", "def2-SVP", [["I", 0.0, 0.0, 0.0], ["H", 0.3, 0.5, 1.45]], [(1, 2)], False),
+    ("AgH", "def2-SVP", [["Ag", 0.0, 0.0, 0.0], ["H", 0.4, 0.6, 1.45]], [(1, 2), (0, 0)], False),
+    ("NaF", "LANL2DZ", [["Na", 0.0, 0.0, 0.0], ["F", 0.4, 0.9, 1.65]], [(1, 2)], False),
+    ("CH3I", "def2-SVP", [["C", 0.0, 0.0, 0.0], ["I", 0.1, 0.2, 2.13], ["H", 1.03, 0.0, -0.34],
+                          ["H", -0.52, 0.89, -0.34], ["H", -0.52, -0.89, -0.34]], [(0, 2), (1, 2), (2, 0)], True),
+]
+# Potentials with r^-2 and r^-1 terms beside an atom with steep functions:
+# distance (angstrom), Hartree-Fock energy from ORCA with the same basis and
+# potential given in its input.
+LANL2DZ = [("Na", "F", 1.926, -99.672408229377), ("Mg", "O", 1.749, -75.516841053331),
+           ("I", "F", 1.91, -110.553297145920), ("Ag", "Cl", 2.28, -159.644102244118)]
 bad = []
 
 
@@ -106,28 +119,33 @@ def main():
     p, out = run(geom, extra=basis)
     check(p.returncode != 0 and "needs an effective core potential for Xe" in p.stderr, "basis_data without its ecp block is refused")
 
-    atoms = [["I", 0.0, 0.0, 0.0], ["H", 0.3, 0.5, 1.45]]
     text = lambda a: "\n".join("%s %.10f %.10f %.10f" % tuple(x) for x in a)
-    for method, extra, tol in (("hf", "", 1e-6), ("b3lyp", "", 5e-6)):
-        g = gradient(run(text(atoms), method, runtype="gradient", extra=extra)[1])
-        net = max(abs(g[0][c] + g[1][c]) for c in range(3))
-        h, es = 0.01, []
-        for k in (-2, -1, 1, 2):
-            moved = [list(a) for a in atoms]
-            moved[1][3] += k * h * BOHR
-            es.append(energy(*run(text(moved), method, extra=extra)))
-        num = (es[0] - 8 * es[1] + 8 * es[2] - es[3]) / (12 * h)
-        check(abs(g[1][2] - num) < tol, "%s gradient %.8f, differences %.8f" % (method, g[1][2], num))
-        check(net < tol, "%s net force %.1e" % (method, net))
+    for name, basis, atoms, moves, slow in GRADIENTS:
+        if slow and "--all" not in sys.argv:
+            continue
+        for method, tol in (("hf", 1e-6), ("b3lyp", 5e-6)):
+            g = gradient(run(text(atoms), method, basis=basis, runtype="gradient")[1])
+            net = max(abs(sum(row[c] for row in g)) for c in range(3))
+            check(net < tol, "%s %s %s net force %.1e" % (name, basis, method, net))
+            for atom, c in moves:
+                h, es = 0.01, []
+                for k in (-2, -1, 1, 2):
+                    moved = [list(x) for x in atoms]
+                    moved[atom][c + 1] += k * h * BOHR
+                    es.append(energy(*run(text(moved), method, basis=basis)))
+                num = (es[0] - 8 * es[1] + 8 * es[2] - es[3]) / (12 * h)
+                check(abs(g[atom][c] - num) < tol, "%s %s %s gradient of %s along %s: %.8f, differences %.8f, off by %.1e"
+                      % (name, basis, method, atoms[atom][0], "xyz"[c], g[atom][c], num, g[atom][c] - num))
 
     for rt in ("frequency", "ts"):
         p, out = run(CASES["hi"][1], runtype=rt)
         check(p.returncode != 0 and "not available with core potentials" in p.stderr, "runtype %s is refused" % rt)
 
-    a = energy(*run("Ag 0 0 0\nCl 0 0 2.28", basis="LANL2DZ"))
-    s = 2.28 / 3 ** 0.5
-    b = energy(*run("Ag 0 0 0\nCl %.12f %.12f %.12f" % (s, s, s), basis="LANL2DZ"))
-    check(abs(a - b) < 1e-8, "LANL2DZ AgCl turned: difference %.1e" % (a - b))
+    for x, y, d, ref in LANL2DZ:
+        es = [energy(*run("%s 0 0 0\n%s %.12f %.12f %.12f" % (x, y, d * u[0], d * u[1], d * u[2]), basis="LANL2DZ"))
+              for u in ((0, 0, 1), (0.6, 0, 0.8), (0.36, 0.48, 0.8))]
+        check(max(es) - min(es) < 1e-8, "LANL2DZ %s%s turned: the energy moves by %.1e" % (x, y, max(es) - min(es)))
+        check(abs(es[0] - ref) < 1e-6, "LANL2DZ %s%s: %.9f, ORCA %.9f, difference %.1e" % (x, y, es[0], ref, es[0] - ref))
 
     p, out = run("Pu 0 0 0", mult=7, basis="LANL2DZ")
     check(p.returncode != 0 and "element Pu is not supported" in p.stderr, "plutonium is not taken for phosphorus")
