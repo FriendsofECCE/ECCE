@@ -54,7 +54,7 @@ def monitor(desc, name, data):
     try:
         # The BONDORDER entry alone: the other scripts have tests of their own.
         with open(os.path.join(PARSERS, desc)) as f:
-            entry = re.search(r"^\[\w+\]\[BONDORDER\]\n.*?^\[END\]\n", f.read(), re.M | re.S)[0]
+            entry = re.search(r"^(?:\[\w+\])*\[BONDORDER\](?:\[\w+\])*\n.*?^\[END\]\n", f.read(), re.M | re.S)[0]
         script = re.search(r"^Script=(.*)$", entry, re.M)[1]
         for part in (script,):
             shutil.copy(os.path.join(PARSERS, part), work)
@@ -118,7 +118,7 @@ check(parse("gaussian-16.bondorder", wide) == {"C%d-C%d" % (i, i + 1): (1.0, 1.5
 # --- through the monitor
 for desc, name, data in (("orca.desc", "orca.orcaout", read("orca", "h2o_sym.out")),
                          ("gaussian-16.desc", "g16.g16out", log)):
-    check(re.search(r"jmFILE\0prop\0\w+\]\[BONDORDER\0[^\0]*\0" + re.escape(name), monitor(desc, name, data)), "%s: the monitor sends it" % desc)
+    check(re.search(r"jmFILE\0prop\0[\w\]\[]*BONDORDER[\w\]\[]*\0[^\0]*\0" + re.escape(name), monitor(desc, name, data)), "%s: the monitor sends it" % desc)
 with open(os.path.join(PARSERS, "ecceqm.desc")) as f:
     entry = re.search(r"^\[BONDORDER\]\n(.*?)^\[END\]", f.read(), re.M | re.S)[1]
 begin = re.search(r"^Begin=(.*)$", entry, re.M)[1]
