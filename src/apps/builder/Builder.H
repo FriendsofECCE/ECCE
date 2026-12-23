@@ -57,6 +57,7 @@ class AtomMeasureTorsion;
 class ChemistryTask;
 class ContextHistory;
 class GeomConstraintModel;
+class GeomConstraintUse;
 class GeomConstraintsDialog;
 class TearableContent;
 class ContextPanel;
@@ -371,6 +372,7 @@ class Builder: public BuilderGUI,
       std::string constraintRunType() const;
       std::string constraintCodeName() const;
       bool constraintsSupportedByCode() const;
+      GeomConstraintUse constraintUse() const;
       bool dummyAtomsSupported(string& codeName) const;
       void startInMode(int modeId);
       int p_pendingMode = 0;   // mode queued by startInMode, 0 if none

@@ -14,6 +14,7 @@
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
 <Periodic>true</Periodic>
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <Editor theorydialog="eccemdtheory.py" runtypedialog="eccemdruntype.py">
   <Theory category="FF" name="BuiltIn" needsBasis="false">

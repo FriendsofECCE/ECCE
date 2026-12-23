@@ -6014,6 +6014,14 @@ bool Builder::constraintsSupportedByCode() const
 }
 
 
+GeomConstraintUse Builder::constraintUse() const
+{
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_calculation);
+  const JCode *code = task ? task->application() : 0;
+  return code ? code->constraintUse() : GeomConstraintUse();
+}
+
+
 /**
  * Stores the constraints with the calculation, with the structure they
  * describe; a run type that cannot use them leaves them out of the input.

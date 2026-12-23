@@ -24,6 +24,7 @@
 <appdescriptor>
 
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <!-- xtb's orbitals (the molden option) are in a Cartesian, non-orthonormal STO-nG
      basis; each Cartesian d component is unit-normalised (Gaussian's

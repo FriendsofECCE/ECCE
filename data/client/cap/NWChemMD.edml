@@ -5,6 +5,7 @@
 -->
 
 <appdescriptor codeName="NWChem">
+<ConstraintKinds>none</ConstraintKinds>
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
 
 <!-- Raw File Naming Conventions

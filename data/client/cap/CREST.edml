@@ -22,6 +22,7 @@
 <appdescriptor>
 
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <Editor theorydialog="cresttheory.py" runtypedialog="crestruntype.py">
   <Theory category="SE" name="GFN2-xTB" needsBasis="false">

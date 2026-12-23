@@ -25,6 +25,7 @@ using std::vector;
 #include "dsm/QstStructures.H"
 #include "tdat/ESPConstraintModel.H"
 #include "tdat/GeomConstraintModel.H"
+#include "tdat/GeomConstraintUse.H"
 
 #include "wxgui/WxFeedback.H"
 #include "wxgui/FeedbackSaveHandler.H"
@@ -289,7 +290,8 @@ class CalcEd: public CalcEdGUI,
     void refreshConstraintCount();
     string constraintNote() const;
     /// What this code's input does with them for the chosen run type.
-    GeomConstraintModel::Use constraintUse() const;
+    GeomConstraintUse constraintUse() const;
+    bool constraintsUsed() const;
     void updateESPModel();
     void clearESPModel();
 
@@ -512,6 +514,7 @@ class CalcEd: public CalcEdGUI,
     int p_constraintCount;
     /** of those, the ones that are not a scan, and each scan as text. */
     int p_fixedCount = 0;
+    int p_kindCounts[4] = {0, 0, 0, 0};  ///< fixed, bond, angle, torsion
     vector<string> p_scanTexts;
 
     /** the partial charge dialog. */

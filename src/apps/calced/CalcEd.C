@@ -2565,7 +2565,7 @@ bool CalcEd::symmetryMustBreak() const
       || rt.find("TS") != string::npos || rt.find("NEB") != string::npos
       || rt.compare(0, 3, "IRC") == 0)
     return true;
-  return p_constraintCount > 0 && constraintUse() == GeomConstraintModel::USED;
+  return p_constraintCount > 0 && constraintsUsed();
 }
 
 
@@ -2599,12 +2599,16 @@ void CalcEd::refreshConstraintCount()
 {
   p_constraintCount = 0;
   p_fixedCount = 0;
+  for (int i = 0; i < 4; i++) p_kindCounts[i] = 0;
   p_scanTexts.clear();
   ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
   if (task && p_frag) {
     GeomConstraintModel model(*p_frag, GeomConstraintRules());
     task->getGeomConstraintModel(model);
     p_constraintCount = model.size();
+    vector<GeomConstraint*> *fixed = model.getAtomConstraints();
+    p_kindCounts[0] = fixed->size();
+    delete fixed;
 
     // A scan constraint is a coordinate stepped from its value; the rest are
     // held.
@@ -2612,6 +2616,7 @@ void CalcEd::refreshConstraintCount()
       vector<GeomConstraint*> *list = kind == 2 ? model.getBondConstraints()
           : kind == 3 ? model.getAngleConstraints()
           : model.getTorsionConstraints();
+      p_kindCounts[kind - 1] = list->size();
       for (size_t i = 0; i < list->size(); i++) {
         const GeomConstraint *c = (*list)[i];
         if (c->getScanSteps() <= 0) continue;
@@ -2635,9 +2640,15 @@ void CalcEd::refreshConstraintCount()
 }
 
 
-GeomConstraintModel::Use CalcEd::constraintUse() const
+GeomConstraintUse CalcEd::constraintUse() const
 {
-  return GeomConstraintModel::useBy(p_codeName, getRuntypeName().ToStdString());
+  return p_code ? p_code->constraintUse() : GeomConstraintUse();
+}
+
+
+bool CalcEd::constraintsUsed() const
+{
+  return constraintUse().usedBy(getRuntypeName().ToStdString());
 }
 
 
@@ -2651,7 +2662,7 @@ void CalcEd::updateNotes()
   if (p_code) p_code->get_bool("SupportsConstraints", supportsConstraints);
   // The constraints line is for run types that apply the constraints and
   // scan; for the others Verify says they are left out (#306).
-  string note = supportsConstraints && constraintUse() == GeomConstraintModel::USED
+  string note = supportsConstraints && constraintsUsed()
       ? constraintNote() : string();
   if (symmetryMustBreak() && !useSymmetryBox())
     note += string(note.empty() ? "" : "\n") +
@@ -2765,9 +2776,9 @@ string CalcEd::constraintNote() const
   if (p_code) p_code->get_bool("SupportsConstraints", supported);
   const string rt = getRuntypeName().ToStdString();
   const string fate = !supported ? "not used by " + p_codeName
-      : constraintUse() == GeomConstraintModel::USED
+      : constraintsUsed()
           ? "used by this " + rt + " run"
-          : GeomConstraintModel::notUsedText(p_codeName, rt);
+          : constraintUse().notUsedText(rt);
   string note;
   if (p_fixedCount > 0) {
     char buf[96];
@@ -2777,6 +2788,10 @@ string CalcEd::constraintNote() const
   }
   for (size_t i = 0; i < p_scanTexts.size(); i++)
     note += string(note.empty() ? "" : "\n") + p_scanTexts[i] + ", " + fate;
+  const string left = supported && constraintsUsed()
+      ? constraintUse().leftOut(p_kindCounts) : string();
+  if (!left.empty())
+    note += "\n" + p_codeName + " does not take these kinds, they are left out: " + left;
   return note;
 }
 
@@ -3148,7 +3163,7 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
   //  Constraints the input leaves out because the run type cannot use them
   //  (#306): said here, since the deck itself cannot show what is missing.
   if (p_constraintCount > 0 &&
-      constraintUse() == GeomConstraintModel::IGNORED) {
+      !constraintsUsed()) {
     VerifyFinding note;
     note.level = VerifyFinding::UNSURE;
     note.line = 0;

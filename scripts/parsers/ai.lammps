@@ -20,6 +20,7 @@
 import os
 import re
 import sys
+from pathlib import Path
 
 from ai_common import Generator, WS, main, numeric
 import lammps_beads
@@ -56,6 +57,7 @@ class Lammps(Generator):
         self.reactive = None        # the entry of the ReaxFF file
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
         self.stretch = None         # md_stretch.Stretch of the production
+        self.held = []              # the atoms the Builder holds fixed, from 1
         self.resume = b''           # the restart file or folder of an earlier run
         self.files = []             # (name, text) of the user's own files
 
@@ -87,6 +89,7 @@ class Lammps(Generator):
 
     # Everything that can refuse the deck happens here, before the template.
     def _prepare(self):
+        self.read_held()
         if self.value('Theory') == b'KremerGrest':
             self.read_beads()
             return
@@ -136,6 +139,7 @@ class Lammps(Generator):
         shapes = {b'isotropic': b'iso', b'anisotropic': b'aniso', b'triclinic': b'tri'}
         self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
         self.ensemble = b''
+        self.relax = False
         if self.runtype == b'Molecular Dynamics':
             self.stages = md_stages.read(self, 'ES.Runtype.LAMMPS.')
             self.resume = self.value('ES.Runtype.LAMMPS.ContinueFrom').strip()
@@ -154,6 +158,59 @@ class Lammps(Generator):
                 self.error(b'relaxing the cell needs a periodic cell; add one in the Periodic Builder')
             if self.relax and self.minimizer == b'fire':
                 self.error(b'LAMMPS cannot relax the cell with the fire minimiser; choose cg or sd')
+        self.check_held()
+
+    def read_held(self):
+        """The fixed atoms of the Builder's constraints; LAMMPS.edml says that
+        the other kinds are left out."""
+        try:
+            data = Path(self.confile).read_bytes() if self.confile else b''
+        except OSError:
+            return
+        held = set()
+        for text in re.findall(rb'<Constraint\s[^>]*type\s*=\s*"\s*fixed\s*".*?</Constraint>', data, re.I | re.S):
+            for group in re.findall(rb'<Group>(.*?)</Group>', text, re.I | re.S):
+                held.update(int(i) + 1 for i in group.split())
+        self.held = sorted(held)
+        if self.held and self.value('Theory') in (b'Molecular', b'KremerGrest'):
+            self.error(b'atoms are held fixed in the Builder, but the theory ' + self.value('Theory') +
+                       b' takes its atoms from elsewhere than the structure; remove the constraints or choose another theory')
+
+    def check_held(self):
+        if not self.held:
+            return
+        if self.held[-1] > len(self.atoms):
+            self.error(b'the constraints name atom %d, and the structure has %d' % (self.held[-1], len(self.atoms)))
+        if len(self.held) == len(self.atoms):
+            self.error(b'every atom is held fixed; nothing can move')
+        # A cell that changes either carries the held atoms along or strains
+        # them against their periodic images.
+        change = (b'relaxing the cell' if self.relax else b'stretching the cell' if self.stretch else
+                  b'constant pressure (NPT)' if self.ensemble and any(s.ensemble == b'NPT' for s in self.stages) else b'')
+        if change:
+            self.error(change + b' changes the cell, and the atoms held fixed in the Builder would not stay where they are; '
+                       b'keep the cell (NVT, NVE or a plain minimisation) or remove the constraints')
+
+    def holding(self):
+        """The groups and the zero force of the held atoms."""
+        if not self.held:
+            return []
+        runs = []
+        for i in self.held:
+            if runs and runs[-1][1] == i - 1:
+                runs[-1][1] = i
+            else:
+                runs.append([i, i])
+        ids = [b'%d' % a if a == b else b'%d:%d' % (a, b) for a, b in runs]
+        lines = [b'# %d atoms held fixed in the Builder: no force, no velocity, no part in the temperature.' % len(self.held)]
+        lines += [b'group ecce_held id ' + b' '.join(ids[k:k + 12]) for k in range(0, len(ids), 12)]
+        lines += [b'group ecce_moving subtract all ecce_held', b'fix ecce_held ecce_held setforce 0 0 0']
+        if self.ensemble:
+            # The held atoms take up momentum: no degree of freedom is lost to
+            # a centre of mass at rest.
+            lines += [b'velocity ecce_held set 0 0 0', b'compute ecce_temp ecce_moving temp',
+                      b'compute_modify ecce_temp extra/dof 0']
+        return lines
 
     def time_step(self):
         """In fs.  ReaxFF has a key of its own: 1 fs left from another theory would break it."""
@@ -476,9 +533,9 @@ class Lammps(Generator):
         species = [b'fix species all reaxff/species 1 1 %d lammps.species' % frames] if (
             self.reactive and self.ensemble) else []
         # Before the dump, so that the trajectory and its clock start with the dynamics.
-        return self.put(self.first_minimisation() + species + [
+        return self.put(self.holding() + self.first_minimisation() + species + [
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
-            b'thermo_modify format float %.10g flush yes',
+            b'thermo_modify format float %.10g flush yes' + (b' temp ecce_temp' if self.held and self.ensemble else b''),
             b'thermo %d' % every,
             b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral or self.molecular else b'') + b'element xu yu zu' + (b' vx vy vz' if self.ensemble else b''),
             b'dump_modify trajectory sort id first yes format float %.5f element ' + b' '.join(self.elements())] + speeds)
@@ -533,19 +590,19 @@ class Lammps(Generator):
             # Two files in turn: one is whole if the run stops while writing.
             lines.append(b'restart %d lammps.restart.1 lammps.restart.2' % every)
         if stages[0].start > 0 and not self.resume:
-            lines.append(b'velocity all create ' + num(stages[0].start) + b' %d mom yes rot %s dist gaussian' % (
+            lines.append(b'velocity ' + self.mobile() + b' create ' + num(stages[0].start) + b' %d mom yes rot %s dist gaussian' % (
                 seed, b'no' if self.box else b'yes'))
         lines += self.own_lines()
         if len(self.stages) == 1:
             # The step goes on from the restart file's.
             run = b'run $(step+%d) upto' if self.resume else b'run %d'
-            return lines + [self.integrator(stages[0])] + self.deformation() + [run % stages[0].steps] + self.last_restart()
+            return lines + self.integrate(stages[0]) + self.deformation() + [run % stages[0].steps] + self.last_restart()
         end = 0
         for s in stages:
             end += s.steps
             lines.append(md_stages.mark(self.stages, s))
             # "upto" counts from step 0, as the steps in the table do.
-            lines += [self.integrator(s)] + (self.deformation() if s is stages[-1] else []) + [b'run %d upto' % end]
+            lines += self.integrate(s) + (self.deformation() if s is stages[-1] else []) + [b'run %d upto' % end]
             if s is not stages[-1]:
                 lines.append(b'unfix integrate')
         return lines + self.last_restart()
@@ -567,6 +624,16 @@ class Lammps(Generator):
 
     def last_restart(self):
         return [b'write_restart lammps.restart.end'] if self.flag('ES.Runtype.LAMMPS.WriteRestart') else []
+
+    def mobile(self):
+        return b'ecce_moving' if self.held else b'all'
+
+    def integrate(self, stage):
+        line = self.integrator(stage)
+        if not self.held:
+            return [line]
+        line = line.replace(b'fix integrate all', b'fix integrate ecce_moving')
+        return [line] + ([b'fix_modify integrate temp ecce_temp'] if b' temp ' in line else [])
 
     def integrator(self, stage):
         time = self.factor['time']
