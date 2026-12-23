@@ -26,6 +26,7 @@
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceType.H"
 #include "dsm/Session.H"
+#include "util/Spawn.H"
 #include "util/Ecce.H"
 #include "util/MdAnalysisRun.H"
 
@@ -116,26 +117,15 @@ ResourceType* typeNamed(const string& name)
   return 0;
 }
 
-string shellArg(const string& s)
-{
-#ifdef _WIN32
-  return Ecce::winArg(s);
-#else
-  string o = "'";
-  for (char c : s) o += c == '\'' ? string("'\\''") : string(1, c);
-  return o + "'";
-#endif
-}
-
 int runProgram(const vector<string>& argv, string& out)
 {
-  string cmd;
-  for (size_t i = 0; i < argv.size(); i++) cmd += (i ? " " : "") + shellArg(argv[i]);
-#ifdef _WIN32
-  return Ecce::readCommand(cmd, out, false);
-#else
-  return Ecce::readCommand(cmd + " 2>&1", out);
+  Spawn::Options o;
+#ifndef _WIN32
+  o.err = Spawn::WITH_OUTPUT;
 #endif
+  Spawn::Result r = Spawn::run(argv, o);
+  out = r.out;
+  return r.status;
 }
 
 // A run imported without ecce-parse-md.txt gets one as a live run's job

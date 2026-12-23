@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "tdat/SiteRequest.H"
+#include "util/Spawn.H"
 #include "util/ProcessMachine.H"
 
 using std::string;
@@ -196,21 +197,11 @@ bool SiteRequest::decode(const string& data, string& err)
 // Runs argv with no shell; its output goes where ours does.
 static int runProgram(const vector<string>& args)
 {
-  vector<char*> argv;
-  for (const string& a : args) argv.push_back(const_cast<char*>(a.c_str()));
-  argv.push_back(nullptr);
   fflush(stdout);
   fflush(stderr);
-  pid_t pid = fork();
-  if (pid < 0) return -1;
-  if (pid == 0) {
-    execv(argv[0], argv.data());
-    _exit(127);
-  }
-  int status = 0;
-  while (waitpid(pid, &status, 0) < 0)
-    if (errno != EINTR) return -1;
-  return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  Spawn::Options o;
+  o.out = Spawn::INHERIT;
+  return Spawn::run(args, o).status;
 }
 
 static string whoAmI()

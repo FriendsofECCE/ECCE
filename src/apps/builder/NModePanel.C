@@ -1,3 +1,4 @@
+#include "util/Spawn.H"
 #include "util/UnitDisplay.H"
 #include <thread>
 #include "util/VibFrequency.H"
@@ -1493,19 +1494,17 @@ bool NModePanel::matchBands(const string& otherName, const string& atoms,
       const char *home = getenv("ECCE_HOME");
       string script = home && *home ? string(home) + "/bin/ecce-bandshift"
                                     : string("ecce-bandshift");
-      string args = "'" + (tmp / "a").string() + "' '" + (tmp / "b").string() +
-                    "' --lines --name-a '" +
-                    self->getURL().getFilePathTail() + "' --name-b '" +
-                    otherName + "'" +
-                    (atoms.empty() ? string() : " --atoms '" + atoms + "'");
-#ifdef _WIN32
-      fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-      string pyExe = fs::exists(py) ? py.string() : string("python.exe");
-      string cmd = "\"" + pyExe + "\" \"" + script + "\" " + args;
-#else
-      string cmd = "'" + script + "' " + args + " 2>&1";
-#endif
-      status = Ecce::readCommand(cmd, text);
+      vector<string> args = {(tmp / "a").string(), (tmp / "b").string(), "--lines",
+                             "--name-a", self->getURL().getFilePathTail(),
+                             "--name-b", otherName};
+      if (!atoms.empty()) args.insert(args.end(), {"--atoms", atoms});
+      vector<string> cmd = Spawn::script(script);
+      cmd.insert(cmd.end(), args.begin(), args.end());
+      Spawn::Options how;
+      how.err = Spawn::WITH_OUTPUT;
+      const Spawn::Result ran = Spawn::run(cmd, how);
+      status = ran.status;
+      text = ran.out;
    } else {
       fs::remove_all(tmp, ec);
       return false;
@@ -1660,17 +1659,14 @@ bool NModePanel::importExperimental(const string& path, const string& kind,
    const char *home = getenv("ECCE_HOME");
    string script = home && *home ? string(home) + "/bin/ecce-spectrum"
                                  : string("ecce-spectrum");
-   string args = "--parse-exp '" + path + "' --exp-kind " + (kind.empty() ? "auto" : kind);
-#ifdef _WIN32
-   namespace fs = ecce::fs;
-   fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-   string pyExe = fs::exists(py) ? py.string() : string("python.exe");
-   string cmd = "\"" + pyExe + "\" \"" + script + "\" " + args;
-#else
-   string cmd = "'" + script + "' " + args + " 2>&1";
-#endif
-   string text;
-   if (Ecce::readCommand(cmd, text) != 0) {
+   vector<string> args = {"--parse-exp", path, "--exp-kind", kind.empty() ? "auto" : kind};
+   vector<string> cmd = Spawn::script(script);
+   cmd.insert(cmd.end(), args.begin(), args.end());
+   Spawn::Options how;
+   how.err = Spawn::WITH_OUTPUT;
+   const Spawn::Result ran = Spawn::run(cmd, how);
+   const string text = ran.out;
+   if (ran.status != 0) {
       if (error) *error = wxString::FromUTF8(text.c_str());
       return false;
    }
@@ -2491,19 +2487,23 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
    //  0: ecce-displace picks it (larger for a soft mode, #1072).
    std::ostringstream amp;
    if (amplitude > 0) amp << " --amplitude " << amplitude;
-   string args = "'" + (tmp / "modes").string() + "' " +
-                 (mode < 0 ? string("--imaginary") : "--mode " + std::to_string(mode + 1)) +
-                 amp.str() + " --sign '" + sign + "' --source '" +
-                 res->getName() + "' --lines";
-#ifdef _WIN32
-   fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-   string pyExe = fs::exists(py) ? py.string() : string("python.exe");
-   string cmd = "\"" + pyExe + "\" \"" + script + "\" " + args;
-#else
-   string cmd = "'" + script + "' " + args + " 2>/dev/null";
-#endif
+   vector<string> args = {(tmp / "modes").string()};
+   if (mode < 0) args.push_back("--imaginary");
+   else args.insert(args.end(), {"--mode", std::to_string(mode + 1)});
+   {
+      std::istringstream words(amp.str());
+      string word;
+      while (words >> word) args.push_back(word);
+   }
+   args.insert(args.end(), {"--sign", sign, "--source", res->getName(), "--lines"});
+   vector<string> cmd = Spawn::script(script);
+   cmd.insert(cmd.end(), args.begin(), args.end());
+   Spawn::Options how;
+   how.err = Spawn::DISCARD;
    string text;
-   int status = Ecce::readCommand(cmd, text);
+   const Spawn::Result ran = Spawn::run(cmd, how);
+   const int status = ran.status;
+   text = ran.out;
    fs::remove_all(tmp, ec);
    if (status != 0)
       return mode < 0 ? "This calculation has no imaginary mode."

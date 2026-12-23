@@ -14,6 +14,7 @@
 #include <string.h>
 #include <unistd.h>               // access()
 
+#include "util/Spawn.H"
 #include "util/Ecce.H"
 #ifdef _WIN32
 #include <shellapi.h>
@@ -289,7 +290,9 @@ void BrowserHelp::displayURL(const string& url, bool new_window)
 #endif
    string cmd = browserCommand();
    if (new_window && supportsNewWindowFlag(cmd)) cmd += " --new-window";
-   cmd += " '" + noQuoteUrl + "' 2> /dev/null &";
+   // A shell on purpose: the browser is a command the user may give with
+   // options.  The address is one word, whatever it holds.
+   cmd += " " + Spawn::shellWord(noQuoteUrl) + " 2> /dev/null &";
    system(cmd.c_str());
 }
 

@@ -4,6 +4,7 @@
  *  See JobPreview.H.
  */
 
+#include "util/Spawn.H"
 #include "util/TempStorage.H"
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,36 +47,12 @@ static int runProgram(const vector<string>& argv,
                       const vector<std::pair<string, string> >& env,
                       string& output)
 {
-    int fd[2];
-    if (pipe(fd) != 0)
-        return -1;
-    pid_t pid = fork();
-    if (pid < 0)
-        return -1;
-    if (pid == 0)
-    {
-        close(fd[0]);
-        dup2(fd[1], 1);
-        dup2(fd[1], 2);
-        close(fd[1]);
-        for (size_t i = 0; i < env.size(); i++)
-            setenv(env[i].first.c_str(), env[i].second.c_str(), 1);
-        vector<char*> a;
-        for (size_t i = 0; i < argv.size(); i++)
-            a.push_back(const_cast<char*>(argv[i].c_str()));
-        a.push_back(NULL);
-        execvp(a[0], &a[0]);
-        _exit(127);
-    }
-    close(fd[1]);
-    char buf[4096];
-    ssize_t n;
-    while ((n = read(fd[0], buf, sizeof buf)) > 0)
-        output.append(buf, (size_t)n);
-    close(fd[0]);
-    int status = 0;
-    waitpid(pid, &status, 0);
-    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    Spawn::Options o;
+    o.env = env;
+    o.err = Spawn::WITH_OUTPUT;
+    Spawn::Result r = Spawn::run(argv, o);
+    output += r.out;
+    return r.status;
 }
 
 bool generate(const Request& r, vector<Line>& lines, string& err)

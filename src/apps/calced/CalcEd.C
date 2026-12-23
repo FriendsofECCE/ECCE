@@ -1,3 +1,4 @@
+#include "util/Spawn.H"
 #include "util/LiveCount.H"
 #ifdef _WIN32
 #include <algorithm>
@@ -6239,7 +6240,7 @@ string CalcEd::buildTheoryRuntypeArgs(const bool& isTheory) const
   args += getTheoryCategory() + "\"";
   args += " \"" + getTheoryName() + "\"";
   args += " \"" + getRuntypeName() + "\"";
-  args += " \"" + p_iCalc->getName() + "\"";
+  args += " " + Spawn::shellWord(p_iCalc->getName());
 
   Resource *parent = EDSIFactory::getResource(p_iCalc->getURL().getParent());
   if (parent->getApplicationType() == ResourceDescriptor::AT_REACTION_STUDY) {
