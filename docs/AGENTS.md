@@ -3823,3 +3823,14 @@ It has no Properties panel and is not written above 200 atoms. Readers:
 ORCA `<job>.hess`, NWChem `<name>.hess`, Gaussian 16 archive force constants,
 ECCE-QM `begin hessian` block. `tests/parsers/hessian_test.py` checks that the
 projected, mass-weighted matrix gives the printed frequencies within 0.5 cm-1.
+
+The Vibrational Frequencies panel uses it (#486): with `HESSIAN` stored,
+**Composition...**, the Mode column and the amber highlight of selected atoms
+all show the potential energy distribution of `VibPed` (shares are the
+diagonal terms, not renormalised; a "Cross terms %" column and the first
+sentence of the window say so). Without it, or when `VibPed` refuses the
+structure, they show the kinetic energy distribution and the window says why.
+A calculation stored before `HESSIAN` existed has none until its output is read
+again. Builder hooks for scripts and tests: `ECCE_NMODE_COMPOSITION_GRID`
+(adds a `note` line with that sentence), `ECCE_NMODE_TABLE_DUMP`,
+`ECCE_NMODE_HIGHLIGHT`; `tests/apps/nmode_ped_test.py` runs them.

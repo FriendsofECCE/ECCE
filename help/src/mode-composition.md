@@ -18,13 +18,11 @@ window and grows with it; hold the pointer over a cell to read all of it.
 Atoms are numbered as in the structure, starting at 1, so `C2-O3` is the bond
 between atoms 2 and 3.
 
-There is nothing to type. The set of coordinates is every bond, the bends at
-every atom other than hydrogen, and one torsion about each bond (through the
-heaviest neighbour at each end), the same torsions the Mode column uses, so a
-torsion is called a torsion in both. The Mode column also uses every bend and
-the out-of-plane motions, grouped by equivalence, so its percentages differ.
+There is nothing to type. Without a stored Hessian the set of
+coordinates is every bond, the bends at every atom other than hydrogen, and
+one torsion about each bond (through the heaviest neighbour at each end).
 
-**Include C-H bends** adds the bends that move a hydrogen on carbon (H-C-X and
+**Include C-H bends** (only for the older measure, without a Hessian) adds the bends that move a hydrogen on carbon (H-C-X and
 H-C-H) to the set. They overlap the stretches and bends around that carbon,
 so with them the shares of the other coordinates become smaller; the choice
 is remembered.
@@ -46,19 +44,49 @@ selects the mode.
 
 ## What the percentages are
 
-For each mode ECCE finds how its atoms move along each chosen coordinate and
-shares the mode's kinetic energy out over the coordinates, taking into account
-that coordinates which overlap (the C=O stretch and the neighbouring C-C-N
-bend, say) move together. The shares add up to 100 % over the chosen set, so
-they change when the set changes (for example with the C-H bends).
+When the calculation has its Hessian (the force constants of the frequency
+run), the numbers are a **potential energy distribution (PED)**. ECCE builds a
+complete set of internal coordinates for the molecule (stretches, bends,
+torsions, out-of-plane motions and ring deformations, as many as there are
+vibrations) and gives each coordinate its **diagonal share**: the part of the
+mode's potential energy that lies in that coordinate on its own. Rows of the
+same kind, such as the six C-H stretches of a ring, are added up and written
+`C-H stretch (x6)`.
 
-This is **not a full potential energy distribution (PED)**. A PED needs a
-complete, non-redundant set of coordinates and the force constants of the
-calculation, and ECCE uses neither. The percentages show which motions
-dominate a mode and are good for naming a band; do not expect them to match a
-published PED to the percent, and treat shares of a few percent as noise. A
-full PED may follow later.
+The shares are **not scaled to 100 %**. What is left over is the **cross
+terms**: the energy that two coordinates share when they move together. It is
+shown in the **Cross terms %** column and in the Mode column's tooltip when it
+is above 10 %. It can be negative, and the shares can add up to more than
+100 %. The out-of-plane modes of an aromatic ring are the usual case: a mode
+of benzene near 780 cm⁻¹ has about 200 % in the ring torsion and about -140 %
+in cross terms. That is the definition of the PED, not an error. A share can
+also be negative for an imaginary mode.
 
+Example, N-methylacetamide (PBE0): amide I, near 1850 cm⁻¹, is 90 % C=O
+stretch. Amide II, 1514 cm⁻¹, is 26 % C-N stretch and 19 % N-H bend, together
+with 28 % and 14 % in methyl bends: the N-H bend is spread over four modes, so
+"amide II is mostly N-H bend" is not what the numbers say for the ordinary
+molecule. With CD3 groups instead of CH3 the methyl bends move away and amide
+II is 41 % C-N stretch and 38 % N-H bend.
+
+The **Mode column** of the frequency table uses the same numbers: its two
+largest contributions in full, all the rest in the tooltip. The amber
+highlight in the spectrum uses them as well: the share of a mode in the
+coordinates that lie entirely within the selected atoms.
+
+The first sentence of the window says which measure it shows and why.
+Without a stored Hessian, or when the structure has no complete set (more than
+four bonds at an atom, as in metal complexes, cages, several separate
+molecules, a straight ring) or the frequencies do not belong to this Hessian,
+the window gives the older measure: the share of each mode's kinetic energy
+along bond stretches, bends and torsions, normalised to 100 % over that set,
+and says in one sentence why. That measure is a good guide for naming a band
+but is not a PED. For a molecule of more than about 40 atoms the PED takes a
+few seconds; until it is ready the older measure is shown and the window
+updates by itself.
+
+A calculation made before ECCE stored the Hessian has none until its output is
+read again (import it again or rerun it).
 
 ## Where else a mode is described
 

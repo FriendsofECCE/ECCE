@@ -38,6 +38,8 @@ struct VibPedResult
        share a degenerate mode between them is arbitrary, their sum is not. */
    vector<string> names;
    vector<int>    members;  // how many coordinates each row holds
+   vector<string> kinds;    // the name without atom numbers: rows of one kind add up in merged()
+   vector< vector<int> > atoms;   // per row, the atoms (0-based) its coordinates move
    int ncoords;             // 3N-6, or 3N-5 for a linear molecule
    /** One per entry of VibInput::freqs in its order, or, when that is empty,
        the 3N-6 vibrations by ascending frequency. */
@@ -46,6 +48,19 @@ struct VibPedResult
    /** The rows of one mode with at least minPercent (in magnitude), largest
        first; the name and the percent. */
    vector< pair<string, double> > parts(size_t mode, double minPercent) const;
+
+   /** As parts, but rows of one kind (six C-H stretches of a ring) added up
+       and named "C-H stretch (x6)". */
+   vector< pair<string, double> > merged(size_t mode, double minPercent) const;
+
+   /** "name 90 %": one contribution as every view writes it. */
+   static string item(const pair<string, double>& part);
+
+   /** The Mode cell: the two largest merged contributions in full, "name 90 %; name 4 %". */
+   string cell(size_t mode) const;
+   /** The rest for the tooltip: the other merged contributions of 1 % or
+       more, then the cross terms when they are above 10 %. */
+   string rest(size_t mode) const;
 };
 
 class VibPed
@@ -60,6 +75,11 @@ class VibPed
     * 3N x 3N numbers, or the upper triangle row by row (the stored HESSIAN).
     * False, with out.message set, when there is no table.
     */
+   /** Percent of each mode (by the order of r.modes) in the coordinates that
+       lie entirely within `atoms`; the measure of the spectrum's highlight. */
+   static bool selectionShare(const VibPedResult& r, const vector<int>& atoms,
+                              vector<double>& share);
+
    static bool compute(const VibInput& in, const vector<double>& masses,
                        const vector<double>& hessian, VibPedResult& out);
 };
