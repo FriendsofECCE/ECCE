@@ -99,6 +99,29 @@ energy unit and **Export .csv...** under **Options ▸**.
 For a diatomic molecule nothing else can relax, so the scan of its bond is
 the plain (rigid) energy curve.
 
+### Rigid scan: a scan on an Energy run
+
+Choose the run type **Energy** instead of **Geometry** and the scan becomes a
+**rigid scan**. The coordinate is set to each value in turn, the part of the
+molecule beyond it moves along as one piece, and nothing else is relaxed: one
+energy per structure. It is much faster than a relaxed scan. The Calculation
+Editor says "Rigid scan", and the result is in **Properties > Rigid Scan**,
+the same panel as the Relaxed Scan panel. A held coordinate is not used by a
+rigid scan. At present ECCE-QM does it; the codes that cannot say so in the
+Calculation Editor.
+
+A rigid scan is the right choice for:
+
+- a diatomic molecule, where nothing else can relax anyway;
+- a van der Waals curve between two molecules, with each molecule kept as it is;
+- the barrier of a torsion as a first look.
+
+It overestimates barriers and the energy at short distances, because the
+molecule cannot adjust: bond lengths and angles next to a torsion would
+relax, and the neighbours of a squeezed bond would move away. Take the shape of
+the curve from it, then use a relaxed scan for numbers.
+
+
 ### Orbitals at a scan point
 
 For ECCE-QM, ORCA and Gaussian 16 scans with orbitals stored at every point, selecting a
