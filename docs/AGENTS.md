@@ -2140,10 +2140,16 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
 - `xrd set KEY VALUE` changes a real control (additional values simulate a
   typing burst through the same text events). Text keys: wavelength, min, max,
   step, width, B, distance, film, length, misalignment, repeat, gamma, layer,
-  resolution, osc. Choice keys use zero-based indices: view (fibre, powder,
+  resolution, osc, species, ions. Choice keys use zero-based indices: view (fibre, powder,
   single crystal, frame, Debye), source (Cu, Mo, Co, Other), scaling (log, sqrt,
   linear), scheme (Film, Dark), transform (Auto, Helical, Finite model), axis,
-  zone. `phi` sets the released start-angle slider.
+  zone, curve (powder: Pattern, f, LP). `phi` sets the released start-angle slider.
+- Powder view, **Show** = f or LP (#992): the plot shows the numbers of
+  `ecce-xrd factors` (f of the atoms or ions in **f of**, empty = those of the
+  structure with the **Ions** setting; or both Lorentz-polarisation factors)
+  against 2θ, with sin θ/λ on a second axis. `xrd export` then writes that CSV.
+  **Ions** (`xrd set ions auto|K=1,Cl=-1`) also goes to the powder pattern, the
+  layer, the frame and the reflection text.
 - `xrd breakout 1|0` opens/closes Pattern; opening calculates only if the
   pattern is missing or out of date. Choosing a view (`xrd set view N`)
   always calculates at once, also for a slow structure.
@@ -3443,7 +3449,8 @@ Organizer, so ECCE has to be running. Output: `ok: <workflow URL>` or
 
     ecce-xrd fibre STRUCTURE [--select LIST] [--axis auto|selection|x,y,z] [--transform auto|helical|finite] [--map film|rz] [--out FILE]... [--json] ...
     ecce-xrd powder STRUCTURE [--source cu|mo|co] [--tt-min D] [--tt-max D] [--fwhm D] [--measured FILE] [--table FILE.csv] [--out FILE]... [--json] ...
-    ecce-xrd reflection STRUCTURE H K L [--source cu|mo|co] [--wavelength A] [--B A2] [--out FILE] [--json]
+    ecce-xrd reflection STRUCTURE H K L [--source cu|mo|co] [--wavelength A] [--B A2] [--ions none|auto|K=1,Cl=-1] [--out FILE] [--json]
+    ecce-xrd factors [--species Na+,Cl-,O2-] [--source cu|mo|co] [--wavelength A] [--tt-min D] [--tt-max D] [--step D] [--out FILE.csv] [--json]
     ecce-xrd debye STRUCTURE [--select LIST] [--source cu|mo|co] [--wavelength A] [--no-doublet] [--tt-min D] [--tt-max D] [--step D] [--B A2] [--measured FILE] [--out FILE]... [--json]
     ecce-xrd layer STRUCTURE (--zone h=N|k=N|l=N | --normal U V W [--offset N]) [--resolution D] [--out FILE]... [--json] ...
     ecce-xrd frame STRUCTURE [--source cu|mo|co] [--phi D] [--osc D] [--distance MM] [--label N] [--out FILE]... [--json] ...
@@ -3472,6 +3479,20 @@ forbids it (`reason` in `--json`), found from the atoms, so a structure without
 a space group works too; `absent` true with `reason` null means that the atoms
 cancel without such an operation (222 of diamond). h k l belong to the cell in
 the file: a primitive cell has other indices than the conventional one.
+
+`--ions` (powder, reflection, layer, frame) swaps the neutral-atom form factors
+for those of ions: `auto` reads the charge from the file (CIF type symbol such
+as `Na1+`, `O2-`; PDB columns 79-80), `K=1,Cl=-1` types it, `none` is the default.
+Table: Li+, Na+, K+, Mg2+, Ca2+, O2-, F-, Cl-, Br- (IT92 via gemmi); any other
+charge falls back to the neutral atom. With K+/Cl- the KCl 111 line is below 0.5 %
+of 200.
+
+`ecce-xrd factors` prints f(2θ) and sin θ/λ for atoms or ions (`Na+`, `Cl-`, `O2-`,
+`Mg2+`, `Fe`; an ion missing from the table falls back to the neutral atom with a
+note on stderr) and the Lorentz-polarisation factors: single crystal
+(1 + cos² 2θ)/sin 2θ, powder (1 + cos² 2θ)/(sin² θ cos θ), the latter exactly the
+LP of the powder table. `--json` gives `columns` and `rows`; `--out F.csv` the same
+as CSV. 2θ must lie between 0 and 180 (exclusive).
 
 `debye` needs no lattice. It calculates the orientational average
 `I(q) = sum_i f_i(q)^2 + 2 sum_{i<j} f_i(q) f_j(q) sinc(q r_ij)`, with

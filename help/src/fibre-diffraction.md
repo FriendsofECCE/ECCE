@@ -209,6 +209,23 @@ apart the larger the angle: the doublet is hardly visible at low 2θ and is
 resolved as two peaks at high angle. The peak list has one row per line, marked
 Ka1 or Ka2. Other sources (synchrotron, a typed wavelength) have no doublet.
 
+## f and LP: the factors behind the pattern
+
+In the Powder view, **Options > Geometry > Show** chooses what the plot draws.
+**Pattern** is the powder pattern. **f** draws the atomic scattering factor f of
+the atoms or ions named in **f of** (for example `Na+,Cl-`; empty means the
+atoms of the structure, with the **Ions** setting) against 2θ, and sin θ/λ is
+marked on a second axis below. f starts at the number of electrons at 2θ = 0 and
+falls as the angle grows, because the electrons are spread over the size of the
+atom. **LP** draws the Lorentz-polarisation factor of a rotating single crystal,
+(1 + cos² 2θ)/sin 2θ, and of a powder line,
+(1 + cos² 2θ)/(sin² θ cos θ), on a logarithmic scale. The powder one is the factor
+the pattern multiplies each line by; it is why the lines at low angle are strong.
+The polarisation part (1 + cos² 2θ) is the same in both; the rest is geometry.
+The pointer reads the values at its 2θ. Save CSV writes the numbers. In a
+terminal, `ecce-xrd factors --species Na+,Cl-` prints the same table.
+The f of an ion not in the table is the neutral atom's, and the program says so.
+
 ## One reflection step by step
 
 **Reflection ▸**, in the three crystal views, shows how the position and the
@@ -239,8 +256,16 @@ where they sit, as for 222 of diamond.
 
 Try NaCl and KCl. For 200 the two kinds of atom scatter in step, and for 111
 against each other. K⁺ and Cl⁻ have the same number of electrons, so 111 of KCl
-nearly vanishes. It does not become exactly zero here, because the form factors
-are those of neutral atoms.
+is very weak, below 0.5 % of 200. It does not become exactly zero, because the
+two ions fall off differently with sin θ/λ.
+
+The program uses the form factors of neutral atoms unless you give charges.
+`ecce-xrd` takes `--ions auto` (the charges written in the file, such as Na1+
+in a CIF) or `--ions K=1,Cl=-1` (typed). Ions in the table: Li⁺, Na⁺, K⁺, Mg²⁺,
+Ca²⁺, O²⁻, F⁻, Cl⁻, Br⁻; an atom with another charge keeps its neutral factor.
+The coefficients are the four-Gaussian fit of International Tables for
+Crystallography, Vol. C, Table 6.1.1.4, as held by the gemmi library (licence
+MPL-2.0 or LGPL-3).
 
 The indices h k l belong to the cell of the structure shown. A primitive cell
 has other indices than the conventional cell of the same crystal.

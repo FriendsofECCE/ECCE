@@ -65,6 +65,13 @@ def main():
                  "xrd breakout 0", "wait 300", "xrd state",
                  "xrd set view 2", "wait 1200", "xrd wait", "xrd hover 2 0 0",
                  "xrd set view 3", "wait 1200", "xrd wait", "xrd hover 2 0 -1",
+                 "xrd set view 1", "wait 1200", "xrd wait",
+                 "xrd set species Na+,Cl-", "xrd set curve 1", "wait 1200", "xrd wait", "xrd hover 40",
+                 "xrd export %s %s" % (path("curve-f.png"), path("curve-f.csv")),
+                 "xrd options", "wait 500", "xrd screen " + path("992-pane-curve-f.png"),
+                 "xrd set curve 2", "wait 1200", "xrd wait",
+                 "xrd export %s %s" % (path("curve-lp.png"), path("curve-lp.csv")),
+                 "xrd set curve 0", "xrd set ions K=1,Cl=-1", "wait 1200", "xrd wait", "xrd state",
                  "quit"]
         text, _ = bo.runScript(s, display, env, wrappers, ["-context", url], lines, png, "pane",
                                {"ECCE_PANEL_MODE": "detail"})
@@ -95,6 +102,13 @@ def main():
         bo.check("pinned=1 selected=2 0 0" in text, "click pins the readout and selects the reflection row")
         bo.check("|F| =" in text, "precession spot hover includes the structure factor")
         bo.check("refused:" not in text and "Unhandled" not in text, "pane hooks finish without exceptions")
+        cf, cl = path("curve-f.csv"), path("curve-lp.csv")
+        bo.check(os.path.isfile(cf) and open(cf).readline().startswith("two_theta,sin_theta_over_lambda,f_Na+,f_Cl-"),
+                 "Show f draws the f of Na+ and Cl- from ecce-xrd factors (#992)")
+        bo.check(os.path.isfile(cl) and "LP_single,LP_powder" in open(cl).readline(),
+                 "Show LP draws both Lorentz-polarisation factors (#992)")
+        bo.check("sin " in text and "f of Na+" in text, "the pointer reads f and sin theta/lambda (#992)")
+        bo.check(os.path.isfile(path("992-pane-curve-f.png")), "the f curve is on screen at 1366 x 768 (#992)")
         bo.check("BUILDER: xrd: debye:1 fibre:1 powder:1 single:1 detector:1" in text,
                  "a crystal offers every view, Debye first (#1230)")
         bo.check(bool(states) and states[0].startswith("1 "), "a crystal opens on Powder")

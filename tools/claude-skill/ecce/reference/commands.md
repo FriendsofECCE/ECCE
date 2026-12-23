@@ -41,6 +41,7 @@ Commands that work on the stored data directly (no running ECCE needed for local
 | `ecce-fetch-structure search\|get pdb\|cod ...` | Find and download a structure from the Protein Data Bank or the Crystallography Open Database (`--json`); cite what it names. |
 | `ecce-xrd fibre\|powder\|layer\|frame <structure> [--out FILE]...` | Calculated diffraction patterns; `--measured FILE` overlays a measured powder pattern. |
 | `ecce-xrd reflection <structure> H K L [--source cu] [--json]` | Bragg's law and the structure factor of one reflection, atom by atom, and why it is absent. |
+| `ecce-xrd factors [--species Na+,Cl-] [--source cu] [--json]` | Form factor f of atoms or ions and the Lorentz-polarisation factors against 2 theta and sin theta/lambda. |
 | `ecce-workflow make\|move\|create ...` | Make or extend a workflow from calculations of a folder. Asks the running Organizer, so ECCE must be open. |
 | `ecce-morse <calc> [--json]` | Morse fit of a stored bond-length scan. |
 | `ecce-gmxanalysis <calc> groups\|rdf\|energy\|rms\|gyrate\|density\|hbond` | GROMACS analysis of a stored GROMACS calculation (needs `gmx`). |

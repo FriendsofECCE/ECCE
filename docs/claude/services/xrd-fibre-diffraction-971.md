@@ -84,3 +84,7 @@ issues: [971, 1233]
 - The pane runs `ecce-xrd reflection --out FILE` as a second process beside the
   pattern's; `processEnded` tells them apart by process id. The text goes through
   a file because a full pipe would stall the tool.
+- Ions: `_FF` holds neutral atoms and nine ions keyed "Cl-", "Mg2+" (IT92 as in
+  gemmi). `read_periodic(path, ions)` relabels the atoms; every other part sees
+  just another symbol. KCl 111 is weak with neutral atoms too (F 6.4 vs 5.8 with
+  ions, against 100 for 200), so a test must compare against 200, not expect 0.

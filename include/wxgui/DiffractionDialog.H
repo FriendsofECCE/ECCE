@@ -219,6 +219,16 @@ private:
   const Spot *p_pick;           // first spot of a measurement
   wxTextCtrl *p_pwave, *p_ptmin, *p_ptmax, *p_pfwhm, *p_pb;
   wxChoice *p_source;
+  // Powder view: Pattern, f or LP against 2 theta (#992), and the ions' charges.
+  wxChoice *p_curve = nullptr;
+  wxTextCtrl *p_species = nullptr, *p_ions = nullptr;
+  int p_curveShown = 0;   // 0 pattern, 1 f, 2 LP: what the loaded numbers are
+  std::vector<std::string> p_cnames;
+  std::vector<std::vector<double>> p_cy;
+  std::vector<double> p_cs;   // sin(theta)/lambda
+  int curveMode() const { return p_powder && !p_debye && p_curve ? p_curve->GetSelection() : 0; }
+  void addIons(std::vector<std::string>& args) const;
+  void paintCurves(wxGraphicsContext *gc, double w, double h) const;
   PowderPanel *p_plot;
   wxListCtrl *p_list;
   wxSizer *p_left;
