@@ -3481,6 +3481,21 @@ if(XVFB_RUN_FOR_GRIDVIEW)
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:xyplot_clamp_test>)
 endif()
 
+# tests/apps -- the Organizer's start feedback when the tool's up notice comes
+# while the status line is drawn, and for repeated requests (#528).
+add_executable(tool_startup_unit tests/apps/tool_startup_unit.C
+  src/apps/organizer/ToolStartup.C)
+target_compile_definitions(tool_startup_unit PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(tool_startup_unit PRIVATE ${wxWidgets_INCLUDE_DIRS}
+  ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/apps/organizer)
+target_link_libraries(tool_startup_unit PRIVATE ${wxWidgets_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME tool-startup
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:tool_startup_unit>)
+  set_tests_properties(tool-startup PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
+    ENVIRONMENT "GDK_BACKEND=x11")
+endif()
+
 # tests/plots -- the MD plots' moving average (#518), without wx.
 add_executable(moving_average_test tests/plots/moving_average_test.C)
 target_include_directories(moving_average_test PRIVATE
@@ -4070,6 +4085,11 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_neb_test.py)
   set_tests_properties(parsers_cp2k_neb PROPERTIES TIMEOUT 60)
+
+  add_test(NAME parsers_cp2k_old_forces
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_old_forces_test.py)
+  set_tests_properties(parsers_cp2k_old_forces PROPERTIES TIMEOUT 60)
 
   add_test(NAME parsers_hessian
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -6548,6 +6568,22 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME viz_frame_box COMMAND viz_frame_box)
   set_tests_properties(viz_frame_box PROPERTIES TIMEOUT 40
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=framebox;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/framebox-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/framebox-cache")
+  # #1430: a geometry trace on a replicated cell.
+  add_executable(viz_trace_replicated tests/viz/trace_replicated_test.C)
+  target_compile_definitions(viz_trace_replicated PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(viz_trace_replicated PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(viz_trace_replicated PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(viz_trace_replicated PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME viz_trace_replicated COMMAND viz_trace_replicated)
+  set_tests_properties(viz_trace_replicated PROPERTIES TIMEOUT 40
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=tracereplicated;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/tracereplicated-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/tracereplicated-cache")
   # tests/beads (#1202): the commands that rebuild bonds, on a melt.
   add_executable(beads_commands_test tests/beads/beads_commands_test.C)
   target_compile_definitions(beads_commands_test PRIVATE ${wxWidgets_DEFINITIONS})
@@ -8565,6 +8601,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/vib_frame_builder
     apps/viewer_cell
     apps/viewer_first_open
+    apps/viewer_md_rerun
     apps/workflow_gromacs
     apps/workflow_paste
     apps/xdisplay)

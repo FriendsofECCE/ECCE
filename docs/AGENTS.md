@@ -370,6 +370,8 @@ DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
 and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names an original
 `cpfrag.pl`.
 
+CP2K forces are read from both CP2K block forms (`FORCES| Atomic forces` and, for 2023.1 and earlier, `ATOMIC FORCES in [a.u.]`) into `EGRADVEC`; `tests/parsers/cp2k_old_forces_test.py`.
+
 GROMACS and CP2K parity is registered as `parsers_ai_gromacs` and
 `parsers_ai_cp2k`. Run `ctest --test-dir build-cmake -R
 '^parsers_ai_(gromacs|cp2k)$' --output-on-failure`.
@@ -1102,7 +1104,9 @@ URL` run Terminate and Check Job on Machine without a question.
 Start feedback (#1071, `ECCE_TEST_ORGANIZER`): `start TOOL [URL]` shows a busy
 cursor, "Opening the <tool> for <calculation>..." in the status line, a "Starting
 the <tool>..." window after 1.5 s and a "has not started" note after 30 s; a
-second `start` of the same tool and URL meanwhile is dropped. `toolstate` answers
+second `start` of the same tool and URL meanwhile is dropped, and the status line
+then reads "The <tool> for <calculation> is already opening, so this second
+request is not needed." `toolstate` answers
 `state=starting|up|timed out|none status="..." busy=0|1 window=shown|none
 launches=N`. The tool sends `ecce_tool_up` when its invoke is handled;
 `ECCE_TEST_TOOL_DELAY=<ms>` holds that signal back for a slow-start test.
@@ -1253,7 +1257,7 @@ the tool's **Window > Move to Tabs** puts it back. With
 `ECCE_ONE_PROCESS=0` every tool opens in a window whatever the setting. Test
 hooks: `tabs` (tabs, `*` = active, tools in windows, the menu bar's menus;
 `tabs dots` also appends what each tab draws as `dots=0:role:#3060B0 1:state:running ...`, after looking the states up; `tabs drawn` gives it as last painted), `statenotice URL STATE` (sends the notice a job's state change sends),
-`launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 title=...`, the atoms its scene draws and whether the structure has a cell; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ... iconized=0|1 xid=0x...` (its X window), or `host=none`
+`launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 note='...' title=...`, the atoms its scene draws, whether the structure has a cell and the last line of its message log, e.g. `There is no structure to show: none is stored for <calculation>.`; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ... iconized=0|1 xid=0x...` (its X window), or `host=none`
 when the Organizer is its own window), `menu exit|about|preferences|minimize|<id>` and `hostclose` (a menu command, or the window
 manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; tab labels are the tool's name only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|windowed|KEY=tab|window`
 (prints `preset=... rows=builder:tab,...`), `tabmenu N` (the tab's

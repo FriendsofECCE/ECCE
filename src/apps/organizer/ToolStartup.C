@@ -85,16 +85,27 @@ bool ToolStartup::begin(const string& app, const string& label,
 {
   string key = normal(url);
   if (!forceNew)
-    for (const Entry& e : p_entries)
-      if (e.app == app && e.url == key && !e.timedOut) return false;
+    for (size_t i = 0; i < p_entries.size(); i++) {
+      Entry& e = p_entries[i];
+      if (e.app != app || e.url != key) continue;
+      if (!e.timedOut) {
+        e.askedAgain = true;
+        refresh();
+        return false;
+      }
+      // Replaced by this request: left in, it would take the new one's up
+      // notice, and the new one would then be reported as not started.
+      p_entries.erase(p_entries.begin() + i);
+      break;
+    }
 
   Entry e{app, label, key, calcName(url), wxGetLocalTimeMillis().GetValue(),
-          false, false};
+          false, false, false};
   p_entries.push_back(e);
   p_launches++;
   setBusy(true);
   refresh();
-  if (!p_timer.IsRunning()) p_timer.Start(100);
+  if (!p_entries.empty() && !p_timer.IsRunning()) p_timer.Start(100);
   return true;
 }
 
@@ -160,13 +171,22 @@ void ToolStartup::refresh()
   for (const Entry& e : p_entries) if (e.timedOut) dead = &e;
 
   string status;
-  if (cur)
-    status = "Opening the " + cur->label +
-             (cur->calc.empty() ? "" : " for " + cur->calc) + "\xE2\x80\xA6";
+  const string what = !cur ? "" : cur->label +
+                      (cur->calc.empty() ? "" : " for " + cur->calc);
+  if (cur && cur->askedAgain)
+    status = "The " + what + " is already opening, so this second request "
+             "is not needed.";
+  else if (cur)
+    status = "Opening the " + what + "\xE2\x80\xA6";
   else if (dead)
     status = "The " + dead->label + " has not started.";
   p_status = status;
+  // The status line draws at once by running the event loop: the tool's up
+  // notice can arrive in there, remove the entries cur and dead point to and
+  // refresh by itself. This call is then out of date.
+  const int serial = ++p_refreshes;
   p_setStatus(status);
+  if (serial != p_refreshes) return;
 
   long now = wxGetLocalTimeMillis().GetValue();
   if (cur && now - cur->started >= SHOW_AFTER) {

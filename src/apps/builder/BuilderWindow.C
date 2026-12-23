@@ -5,6 +5,8 @@
  * BuilderApp::OnInit does for a start from the Organizer, without the
  * once-per-process part (login, preferences, the app's own listeners).
  */
+#include "wx/textctrl.h"
+
 #include "dsm/EDSIFactory.H"
 #include "dsm/PropertyTask.H"
 #include "dsm/ResourceDescriptor.H"
@@ -73,9 +75,13 @@ void registerBuilderInProcess()
       }
     }
     //  "lattice": the structure has a cell (a periodic calculation's Viewer).
-    return wxString::Format("atoms=%d inscene=%d lattice=%d title=%s",
+    //  "note": the last line of the tool's message log.
+    wxTextCtrl *log = dynamic_cast<wxTextCtrl*>(
+        b->auiManager()->GetPane(Builder::NAME_TOOL_LOG).window);
+    const wxString note = log ? log->GetValue().Trim().AfterLast('\n') : "";
+    return wxString::Format("atoms=%d inscene=%d lattice=%d note='%s' title=%s",
                             frag ? (int)frag->numAtoms() : -1, inScene,
-                            frag && frag->getLattice() ? 1 : 0, b->GetTitle());
+                            frag && frag->getLattice() ? 1 : 0, note, b->GetTitle());
   });
   InProcessTools::add(BUILDER, openBuilder);
   InProcessTools::add(CALCVIEWER, openViewer);
