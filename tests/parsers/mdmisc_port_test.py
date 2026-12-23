@@ -18,7 +18,7 @@ import tempfile
 from eccejobmonitor_sim import read_desc, replay
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 HERE = Path(__file__).resolve().parent
 FIX = HERE / 'fixtures/mdmisc'
 GOLDEN = HERE / 'expected/mdmisc-port.json'

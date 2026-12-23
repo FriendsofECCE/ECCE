@@ -41,7 +41,7 @@ def named_files(sb, home, layer, names):
         for edml in (layer / name / 'cap').glob('*.edml'):
             root = ET.parse(str(edml)).getroot()
             for tag in ('Template', 'InputGenerator', 'Importer', 'ParseSpecification',
-                        'LaunchPreprocessor', 'BasisTranslationScript'):
+                        'LaunchPreprocessor', 'TaskInputGenerator', 'BasisTranslationScript'):
                 wanted |= {'parsers/' + e.text.strip() for e in root.iter(tag)}
             for editor in root.iter('Editor'):
                 wanted |= {'codereg/' + editor.get(k) for k in ('theorydialog', 'runtypedialog')}

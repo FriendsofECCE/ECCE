@@ -836,6 +836,15 @@ static void mergeCodeFragments(DOMDocument* doc)
           delete [] containsTag;
           if (lists->getLength() == 0) break;
           XMLCh* entryTag = XMLString::transcode("ContainsResource");
+          // A holder from the same fragment (GROMACS's study) lists it itself.
+          DOMNodeList* entries = ((DOMElement*) lists->item(0))->getElementsByTagName(entryTag);
+          bool listed = false;
+          for (XMLSize_t n = 0; n < entries->getLength() && !listed; n++)
+            listed = attributeOf((DOMElement*) entries->item(n), "name") == name;
+          if (listed) {
+            delete [] entryTag;
+            break;
+          }
           XMLCh* nameKey = XMLString::transcode("name");
           XMLCh* nameValue = XMLString::transcode(name.c_str());
           DOMElement* entry = doc->createElement(entryTag);
