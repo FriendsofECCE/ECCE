@@ -323,7 +323,6 @@ class LammpsRunTypePanel(EccePanel):
             ensemble = self.ensemble.GetValue()
             heating, settling = self.stageHeating.GetValue(), self.stageEquilibrate.GetValue()
             pressure = ensemble == "NPT" or (settling and self.equilibrationEnsemble.GetValue() == "NPT")
-            self.restartEvery.Enable(self.writeRestart.GetValue())
             self.maxSteps.Enable(self.stageMinimise.GetValue())
             self.heatingFrom.Enable(heating)
             self.heatingSteps.Enable(heating)

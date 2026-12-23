@@ -54,7 +54,7 @@ int name=ES.Runtype.LAMMPS.Seed label="Random seed for the velocities:" default=
 
 box label="Restart" when="runtype in @MD && theory!=KremerGrest"
 check name=ES.Runtype.LAMMPS.WriteRestart label=" Write restart files" default=0 export=1
-int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.WriteRestart"
+int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1
 text name=ES.Runtype.LAMMPS.ContinueFrom label="Continue from (folder or file on the compute machine):" default="" export=1
 
 box label="Output"
