@@ -79,10 +79,28 @@ bool fill(const std::vector<std::string>& soluteSymbols,
           const SolventBox& box, const Options& opt, Result& out,
           std::string* err = 0);
 
+/// A shell of whole solvent molecules round the solute, no cell: a molecule
+/// is kept when its nearest atom lies within `thickness` of a solute atom
+/// (and it overlaps nothing).  Coordinates are in the solute's own frame.
+bool shell(const std::vector<std::string>& soluteSymbols,
+           const std::vector<Vec>& soluteXyz, double thickness,
+           const SolventBox& box, const Options& opt, Result& out,
+           std::string* err = 0);
+
+/// Put `count` molecules (random orientation, from the first molecule of the
+/// template) where they overlap nothing.  With a cell they go anywhere in
+/// it; with cell == 0 they go evenly through the shell of opt.margin round
+/// the solute.  The same seed gives the same result.  `fitted` is how many
+/// found a place (at most count); false only on an error.
+bool insert(const std::vector<std::string>& soluteSymbols,
+            const std::vector<Vec>& soluteXyz, const Cell* cell, int count,
+            const SolventBox& box, const Options& opt, unsigned seed,
+            Result& out, int& fitted, std::string* err = 0);
+
 /// Mass density (g/cm3) of the given atoms in the cell.
 double density(const std::vector<std::string>& symbols, const Cell cell);
 
-/// Water template (O, H, H per molecule)?
+/// Water template (O, H, H per molecule, virtual sites aside)?
 bool isWater(const SolventBox& box);
 
 }  // namespace solvate

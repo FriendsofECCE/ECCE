@@ -4,6 +4,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <random>
 #include <sstream>
 #include <dirent.h>
 
@@ -320,6 +321,199 @@ bool fill(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
   return true;
 }
 
+namespace {
+// Largest distance from the centroid of the real atoms of the first molecule.
+double moleculeRadius(const SolventBox& box)
+{
+  Vec c = {{0, 0, 0}};
+  int n = 0;
+  for (int a = 0; a < box.molSize; ++a) {
+    if (box.virt[a]) continue;
+    for (int k = 0; k < 3; ++k) c[k] += box.xyz[a][k];
+    ++n;
+  }
+  double r = 0.0;
+  for (int a = 0; a < box.molSize; ++a) {
+    if (box.virt[a] || n == 0) continue;
+    double s = 0.0;
+    for (int k = 0; k < 3; ++k) { const double d = box.xyz[a][k] - c[k] / n; s += d * d; }
+    r = std::max(r, std::sqrt(s));
+  }
+  return r;
+}
+}  // namespace
+
+bool shell(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
+           double thickness, const SolventBox& box, const Options& opt,
+           Result& out, string* err)
+{
+  out = Result();
+  if (soluteXyz.empty()) {
+    if (err) *err = "a shell needs a solute to surround";
+    return false;
+  }
+  if (!(thickness > 0.0)) {
+    if (err) *err = "the shell thickness must be above zero";
+    return false;
+  }
+  if (box.molSize <= 0 || box.xyz.empty()) {
+    if (err) *err = "the solvent box is empty";
+    return false;
+  }
+  vector<Vec> x = soluteXyz;
+  Cell cell;
+  Vec shift;
+  marginCell(x, thickness + moleculeRadius(box) + 1.0, cell, shift);
+  for (Vec& p : x)
+    for (int k = 0; k < 3; ++k) p[k] += shift[k];
+  Result all;
+  if (!fill(soluteSymbols, x, cell, box, opt, all, err)) return false;
+  const double t2 = thickness * thickness;
+  for (int m = 0; m < all.molecules; ++m) {
+    bool near = false;
+    for (int a = 0; !near && a < box.molSize; ++a) {
+      const int i = m * box.molSize + a;
+      if (all.virt[i]) continue;
+      for (const Vec& p : x) {
+        double s = 0.0;
+        for (int k = 0; k < 3; ++k) { const double d = all.xyz[i][k] - p[k]; s += d * d; }
+        if (s <= t2) { near = true; break; }
+      }
+    }
+    if (!near) continue;
+    for (int a = 0; a < box.molSize; ++a) {
+      const int i = m * box.molSize + a;
+      Vec p = all.xyz[i];
+      for (int k = 0; k < 3; ++k) p[k] -= shift[k];
+      out.symbols.push_back(all.symbols[i]);
+      out.types.push_back(all.types[i]);
+      out.xyz.push_back(p);
+      out.virt.push_back(all.virt[i]);
+    }
+    ++out.molecules;
+  }
+  return true;
+}
+
+bool insert(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
+            const Cell* cellIn, int count, const SolventBox& box,
+            const Options& opt, unsigned seed, Result& out, int& fitted,
+            string* err)
+{
+  out = Result();
+  fitted = 0;
+  if (box.molSize <= 0 || box.xyz.empty()) {
+    if (err) *err = "the solvent box is empty";
+    return false;
+  }
+  Cell cell, inv;
+  Vec shift = {{0, 0, 0}};
+  vector<Vec> sol = soluteXyz;
+  if (cellIn) {
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j) cell[i][j] = (*cellIn)[i][j];
+    if (!invert(cell, inv)) {
+      if (err) *err = "the cell has no volume";
+      return false;
+    }
+  } else {
+    if (soluteXyz.empty()) {
+      if (err) *err = "without a cell there must be a solute to put molecules round";
+      return false;
+    }
+    marginCell(sol, opt.margin, cell, shift);
+    for (Vec& p : sol)
+      for (int k = 0; k < 3; ++k) p[k] += shift[k];
+    invert(cell, inv);
+  }
+  TPerTab tpt;
+  auto rad = [&](const string& s) {
+    const int z = tpt.atomicNumber(s);
+    const double r = z > 0 ? tpt.vwr(z) : 1.5;
+    return r > 0.0 ? r : 1.5;
+  };
+  vector<Vec> px = sol;                 // everything placed, real atoms only
+  vector<double> pr;
+  for (const string& s : soluteSymbols) pr.push_back(rad(s));
+  // Template molecule centred on its real atoms.
+  Vec c0 = {{0, 0, 0}};
+  int nreal = 0;
+  for (int a = 0; a < box.molSize; ++a)
+    if (!box.virt[a]) { for (int k = 0; k < 3; ++k) c0[k] += box.xyz[a][k]; ++nreal; }
+  for (int k = 0; k < 3; ++k) c0[k] /= std::max(1, nreal);
+
+  std::mt19937 gen(seed);
+  auto u01 = [&]() { return (gen() >> 5) / 134217728.0; };   // 27 bits, [0,1)
+  const int tries = 500;
+  const double m2 = opt.margin * opt.margin;
+  for (int n = 0; n < count; ++n) {
+    bool placed = false;
+    for (int t = 0; t < tries && !placed; ++t) {
+      Vec f = {{u01(), u01(), u01()}};
+      const Vec cen = times(f, cell);
+      if (!cellIn) {   // the shell of opt.margin round the solute
+        bool near = false;
+        for (const Vec& p : sol) {
+          double s = 0.0;
+          for (int k = 0; k < 3; ++k) { const double d = cen[k] - p[k]; s += d * d; }
+          if (s <= m2) { near = true; break; }
+        }
+        if (!near) continue;
+      }
+      // Random rotation from a unit quaternion.
+      double q[4], norm = 0.0;
+      for (int i = 0; i < 4; ++i) {
+        q[i] = std::sqrt(-2.0 * std::log(1.0 - u01())) * std::cos(6.283185307179586 * u01());
+        norm += q[i] * q[i];
+      }
+      norm = std::sqrt(norm);
+      for (int i = 0; i < 4; ++i) q[i] /= norm;
+      const double R[3][3] = {
+        {1-2*(q[2]*q[2]+q[3]*q[3]), 2*(q[1]*q[2]-q[0]*q[3]), 2*(q[1]*q[3]+q[0]*q[2])},
+        {2*(q[1]*q[2]+q[0]*q[3]), 1-2*(q[1]*q[1]+q[3]*q[3]), 2*(q[2]*q[3]-q[0]*q[1])},
+        {2*(q[1]*q[3]-q[0]*q[2]), 2*(q[2]*q[3]+q[0]*q[1]), 1-2*(q[1]*q[1]+q[2]*q[2])}};
+      vector<Vec> at(box.molSize);
+      for (int a = 0; a < box.molSize; ++a)
+        for (int i = 0; i < 3; ++i) {
+          at[a][i] = cen[i];
+          for (int j = 0; j < 3; ++j) at[a][i] += R[i][j] * (box.xyz[a][j] - c0[j]);
+        }
+      bool ok = true;
+      for (int a = 0; ok && a < box.molSize; ++a) {
+        if (box.virt[a]) continue;
+        const double ra = rad(box.symbols[a]);
+        for (size_t p = 0; p < px.size(); ++p) {
+          Vec d;
+          for (int k = 0; k < 3; ++k) d[k] = at[a][k] - px[p][k];
+          if (cellIn) {
+            Vec df = times(d, inv);
+            for (int k = 0; k < 3; ++k) df[k] -= std::round(df[k]);
+            d = times(df, cell);
+          }
+          const double dist = std::sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
+          const double s = p < soluteXyz.size() ? opt.scale : opt.solventScale;
+          if (dist < s * (ra + pr[p])) { ok = false; break; }
+        }
+      }
+      if (!ok) continue;
+      for (int a = 0; a < box.molSize; ++a) {
+        Vec p = at[a];
+        out.symbols.push_back(box.symbols[a]);
+        out.types.push_back(box.types[a]);
+        out.virt.push_back(box.virt[a]);
+        if (!box.virt[a]) { px.push_back(p); pr.push_back(rad(box.symbols[a])); }
+        for (int k = 0; k < 3; ++k) p[k] -= shift[k];
+        out.xyz.push_back(p);
+      }
+      placed = true;
+    }
+    if (!placed) break;   // the space is full: later molecules would not fit either
+    ++out.molecules;
+    ++fitted;
+  }
+  return true;
+}
+
 double density(const vector<string>& symbols, const Cell cell)
 {
   TPerTab tpt;
@@ -338,7 +532,7 @@ double density(const vector<string>& symbols, const Cell cell)
 
 bool isWater(const SolventBox& box)
 {
-  return box.molSize == 3 && box.symbols.size() >= 3 &&
+  return box.realAtoms() == 3 && box.symbols.size() >= 3 &&
          box.symbols[0] == "O" && box.symbols[1] == "H" && box.symbols[2] == "H";
 }
 
