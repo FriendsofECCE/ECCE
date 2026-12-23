@@ -88,7 +88,7 @@ def main():
     scratch = tempfile.mkdtemp(prefix="details-resize-")
     driver = os.path.join(scratch, "driver.py")
     open(driver, "w").write(DRIVER)
-    xv = subprocess.Popen(["Xvfb", ":97", "-screen", "0",
+    xv = subprocess.Popen(["Xvfb", ":97", "-noreset", "-screen", "0",
                            "%dx%dx24" % SCREEN, "-nolisten", "tcp"],
                           stderr=subprocess.DEVNULL)
     failed = []
