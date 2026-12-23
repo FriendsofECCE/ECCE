@@ -13,6 +13,7 @@ parsers/gromacs.mdavg
 parsers/gromacs.mkndx
 parsers/gromacs.prepare
 parsers/gromacs.pull
+parsers/gromacs.remotecheck
 parsers/gromacs.time
 parsers/gromacs.tpl
 parsers/grompp_warn.py

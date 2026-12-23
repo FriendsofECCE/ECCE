@@ -208,6 +208,34 @@ def main():
             check("not made" in ans and "same order" in ans and not new,
                   "refused, with the reason: %s" % ans)
 
+        #  #371: grompp tried on the compute machine, as when the launching one
+        #  has no gmx.  The stand-ins act on that check only, so the job runs.
+        def checked_there(url):
+            standin = os.path.join(s.state, "gmx-standin")
+
+            def attempt(body, answer):
+                with open(standin, "w") as h:
+                    h.write("#!/bin/sh\ncase \"$*\" in *ecce-check.tpr*)\n%s\n;; esac\n"
+                            "exec %s \"$@\"\n" % (body, gmx))
+                os.chmod(standin, 0o755)
+                s.registerMachine("localhost", "Shell", {"GROMACS": standin})
+                return s.driver("launch", url, extra={
+                    "ECCE_REMOTE_CHECK": "1", "ECCE_REMOTE_CHECK_TIMEOUT": "5",
+                    "LAUNCHJOB_WARNING": answer})
+
+            rc, out = attempt('echo "Fatal error:"; echo "No such moleculetype SOX"; exit 1',
+                              "cancel")
+            if not check("launch warning:" in out and "No such moleculetype SOX" in out
+                         and "launch cancelled" in out,
+                         "grompp's error on the machine is shown before the submission"):
+                say(out)
+            check(s.state_of(url) == "ready", "and nothing was submitted")
+            rc, out = attempt("sleep 60", "cancel")
+            if not check("was not checked on localhost" in out and "more than 5 s" in out,
+                         "a check that takes too long is said so and the launch goes on"):
+                say(out)
+            return rc, out
+
         def run_it(case, args_, expect_inputs, name, url=None):
             if url is None:
                 ans = send("gmxrun %s %s" % (proj, args_))
@@ -228,7 +256,7 @@ def main():
             rundir = os.path.join(s.state, "run-" + case)
             rc, out = s.driver("mdsetup", url, "localhost", rundir, s.user())
             check(rc == 0, "%s: launch settings stored" % case)
-            rc, out = s.launch(url)
+            rc, out = checked_there(url) if case == "files" else s.launch(url)
             check(rc == 0, "%s: Launch accepted the run: %s"
                   % (case, out.strip().splitlines()[-3:]))
             state = s.waitState(url, 600)

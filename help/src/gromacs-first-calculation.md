@@ -71,7 +71,8 @@ itself. Nothing is attached by hand.
    chloride.
 4. Click **Verify...** to read the commands the job will run: `pdb2gmx`,
    `editconf`, `solvate` and `genion`.
-5. Click **Launch...**, then **Launch** in the Launcher window that opens.
+5. Click **Launch...**, then **Launch** in the Launcher window that opens. ECCE tries
+   the input with `gmx grompp` first and shows its message if the job would stop.
    **Machine:** is `localhost`.
 
 The task turns to **completed** after a short while. The protein

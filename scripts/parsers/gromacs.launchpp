@@ -193,8 +193,37 @@ def check_prepare(mdp, gmx):
     return 0
 
 
+def judge(status, out, command, intended):
+    """Report what stops the job; return the warnings that do not."""
+    if status:
+        msg = diagnostic(out, r'^(ERROR|WARNING|Fatal error)')
+        named = grompp_warn.translate(msg)
+        warn_and_exit('grompp', command + '\n\n' + named, msg if named != msg else '')
+    warnings = grompp_warn.parse(out, intended)
+    stop = [w for w in warnings if not w['harmless']]
+    if stop:
+        body = '\n\n'.join(grompp_warn.explain(w) or grompp_warn.translate(w['text']) for w in stop)
+        original = '\n\n'.join(w['head'] + '\n  ' + w['text'] for w in stop) if body != '\n\n'.join(
+            w['text'] for w in stop) else ''
+        warn_and_exit('grompp', body, original)
+    return warnings
+
+
+def read_remote(path):
+    """What gromacs.remotecheck printed on the compute machine, after a line with its status."""
+    first, _, out = read(path).replace('\r', '').partition('\n')
+    command = re.search(r'^command: .*$', out, re.M)
+    out = out.replace(command[0] + '\n', '', 1) if command else out
+    intended = out.startswith('ECCE-NETCHARGE-INTENDED\n')
+    warnings = judge(int(first), out, command[0] if command else 'grompp', intended)
+    emit('grompp accepted the inputs on the compute machine.\n')
+    for w in warnings:
+        emit('Warning from grompp, which does not stop the job: ' + w['text'] + '\n')
+    return 0
+
+
 def main(args):
-    params_path, version = None, False
+    params_path, remote, version = None, None, False
     # Getopt::Std accepts clustered flags and stops at the first non-option.
     while args and args[0].startswith('-') and args[0] != '-':
         arg = args.pop(0)[1:]
@@ -207,11 +236,16 @@ def main(args):
             elif key == 'p':
                 params_path = arg or (args.pop(0) if args else None)
                 arg = ''
+            elif key == 'r':
+                remote = arg or (args.pop(0) if args else None)
+                arg = ''
             else:
                 emit('Unknown option: ' + key + '\n', sys.stderr)
     if version:
         emit('gromacs.launchpp 2.0\n')
         return 0
+    if remote is not None:
+        return read_remote(remote)
     try:
         contents = read(params_path) if params_path is not None else ''
         if params_path is None:
@@ -242,8 +276,11 @@ def main(args):
         return 1
     adopt_beads(mdp)
     ndx = index_file(mdp)
-    if not gmx:
-        emit("gmx is not on this machine, so the inputs are not checked here; grompp runs on the job's machine.\n")
+    if not gmx or os.environ.get('ECCE_REMOTE_CHECK'):
+        # Launch then runs gromacs.remotecheck on the job's machine.  The variable
+        # asks for that although gmx is here (another version, or a test).
+        emit("ECCE-REMOTE-CHECK\ngmx is not on this machine, so the inputs are not checked here; "
+             "grompp runs on the job's machine.\n")
         return 0
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
         work = os.path.join(tmp, 'run')
@@ -255,18 +292,8 @@ def main(args):
             cmd += ['-n', ndx]
         cmd += ['-o', tmp + '/check.tpr', '-po', tmp + '/mdout.mdp', '-maxwarn', '999']
         status, out = run(cmd, work)
-        if status:
-            msg = diagnostic(out, r'^(ERROR|WARNING|Fatal error)')
-            named = grompp_warn.translate(msg)
-            warn_and_exit('grompp', 'command: ' + ' '.join(cmd) + '\n\n' + named,
-                          msg if named != msg else '')
         intended = 'ECCE-NETCHARGE-INTENDED' in read(os.path.join(work, 'topol.top'))
-        stop = [w for w in grompp_warn.parse(out, intended) if not w['harmless']]
-        if stop:
-            body = '\n\n'.join(grompp_warn.explain(w) or grompp_warn.translate(w['text']) for w in stop)
-            original = '\n\n'.join(w['head'] + '\n  ' + w['text'] for w in stop) if body != '\n\n'.join(
-                w['text'] for w in stop) else ''
-            warn_and_exit('grompp', body, original)
+        judge(status, out, 'command: ' + ' '.join(cmd), intended)
     emit('grompp accepted the inputs.\n')
     return 0
 
