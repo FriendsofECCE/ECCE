@@ -44,6 +44,8 @@
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
 //    info                       atoms and lattice, on stderr
+//    replacegrouplib [N]         Replace Group from the library selection
+//                                (N: library atom from 1, a hydrogen; default one)
 //    libatom I                   select atom (a Nub) I of the library structure
 //    select N                    select atom (or Nub) number N (from 1), as a click
 //                                does; 0 or less none
@@ -1918,6 +1920,13 @@ void Builder::runBuilderScript(const std::string& file)
             ? addFromSmiles(w[1], w.size() > 2 && w[2] == "extended")
             : replaceGroupFromSmiles(w[1]);
         fprintf(stderr, "BUILDER: %s: %s charge=%g\n", w[0].c_str(),
+                err.empty() ? "done" : ("refused: " + err).c_str(),
+                frag ? frag->getTotalCharge() : 0.0);
+      } else if (w[0] == "replacegrouplib") {
+        //  "replacegrouplib [N]": Replace Group > From the Structure
+        //  Library, with library atom N (a hydrogen) as the join.
+        std::string err = replaceGroupFromLibrary(w.size() > 1 ? atoi(w[1].c_str()) - 1 : -1);
+        fprintf(stderr, "BUILDER: replacegrouplib: %s charge=%g\n",
                 err.empty() ? "done" : ("refused: " + err).c_str(),
                 frag ? frag->getTotalCharge() : 0.0);
       } else if (w[0] == "symmetry") {

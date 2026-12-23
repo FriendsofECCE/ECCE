@@ -67,6 +67,19 @@ std::vector<Vec> graft(const std::vector<Vec>& frag, int attach, int dummy,
                        const std::vector<Vec>& rest, double stepDeg,
                        double *bestAngle = 0, double *bestMinDist = 0);
 
+/// The structure of a library entry or calculation as plain text (one
+/// "El charge x y z" line per atom, "b i j order" per bond, "h N" for the
+/// hydrogen that stands for the attachment point), so it can travel as a
+/// command parameter.  Mol::dummy is that hydrogen.
+std::string molToText(const Mol& mol);
+bool molFromText(const std::string& text, Mol& mol, std::string& err);
+
+/// The hydrogens of `mol` that can be the join (each bonded to one atom).
+std::vector<int> joinHydrogens(const Mol& mol);
+/// The hydrogen to take when the user does not choose: the only one, else
+/// the first on a carbon, else the first; -1 if there is none.
+int defaultJoinHydrogen(const Mol& mol);
+
 }
 
 #endif
