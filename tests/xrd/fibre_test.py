@@ -244,6 +244,40 @@ def test_helix():
     check(abs(zb - 1 / 1.5) < 0.03, "meridional reflection near 1/1.5 A^-1 (Z=%.3f)" % zb, zb)
 
 
+def test_pattern_values():
+    """The pattern point by point as the plain sums gave it (no quadrant
+    mirroring, no selection of orders), so a faster loop cannot change it."""
+    small = os.path.join(os.path.dirname(os.path.dirname(LIB)), "Small_organic_molecules",
+                         "Hydrocarbons", "Ethene.mvm")
+    at = ((3, 5), (12, 20), (20, 33), (30, 8), (38, 40))
+    stored = (
+        ("ethene", small, (
+            ({}, (2.768042423, 79.98634049, 84.25949625, 25.97944178, 2.445405735)),
+            ({"tilt": 12.0}, (5.189601583, 86.48361761, 84.07404305, 23.04254691, 1.498540843)),
+            ({"map_kind": "rz"}, (.6715539053, 41.86979234, 47.39243742, 6.217365922, .3422473539)))),
+        ("alpha helix", os.path.join(LIB, "Alpha-helix_polyAla.mvm"), (
+            ({}, (16550.86305, .1552714143, 60892.56729, 39201.42845, 15518.35912)),
+            ({"tilt": 12.0}, (13430.80943, 5.081862178, 59528.3504, 36025.77375, 15582.79056)),
+            ({"map_kind": "rz"}, (2945.681835, 17184.57383, 54380.66846, 12520.02908, 1383.06463)))))
+    for name, path, cases in stored:
+        m = xrd.Model(*xrd.read_structure(path))
+        for kw, want in cases:
+            got = [xrd.fibre_pattern(m, pixels=41, **kw)["I"][k] for k in at]
+            err = float(np.max(np.abs(np.array(got) / want - 1)))
+            check(err < 1e-7, "%s %s: stored pattern values (worst relative %.1e)" % (name, kw or "film", err), got)
+    # Points past the grid edge, against the plain lookup.
+    rng = np.random.RandomState(3)
+    g = xrd.Grid(rng.uniform(size=(30, 40)), .01)
+    r, z = rng.uniform(0, .4, 500), rng.uniform(-.5, .5, 500)
+    turn, w = np.linspace(-.4, .4, 9), rng.uniform(size=9)
+    s, a = np.hypot(r, z), np.arctan2(r, z)
+    plain = sum(wk * g.at(s * np.sin(a + t), s * np.cos(a + t)) for t, wk in zip(turn, w))
+    check(np.allclose(g.smeared(r, z, turn, w, chunk=128), plain, rtol=1e-10),
+          "smeared lookup in blocks equals the plain sum, also past the grid edge")
+    pat = xrd.fibre_pattern(xrd.Model(*xrd.read_structure(small)), pixels=40)["I"]
+    check(pat.shape == (40, 40) and np.array_equal(pat, pat[::-1, ::-1]), "even pixel count mirrored whole")
+
+
 def test_cli():
     with tempfile.TemporaryDirectory() as d:
         png, csv = os.path.join(d, "p.png"), os.path.join(d, "p.csv")
@@ -269,6 +303,7 @@ def main():
     test_form_factors()
     test_bdna()
     test_helix()
+    test_pattern_values()
     test_cli()
     print("FAIL: %s" % ", ".join(failures) if failures else "PASS: xrd fibre")
     return 1 if failures else 0
