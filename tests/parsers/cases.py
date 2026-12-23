@@ -285,38 +285,6 @@ CASES = [
             }),
         },
     ),
-    # Rigid scans (#818): one job per structure, the title carries
-    # "ecce-rigid-scan <kind> <value>"; the energy is each job's SCF Done.
-    dict(
-        name='g16-rigid-scan-bond',
-        desc='gaussian-16.desc',
-        fixture='gaussian-16/rigid_scan_h2.log',
-        parse_args=('.', 'Energy', 'SCF', 'RHF', '0'),
-        silent_ok={'SCANCOORD][SCANENERGY': 'delivered by the whole-output script',
-                   'SCANGEOM][BONDORDER': 'no bond-order block in this log'},
-        expect={
-            'SCANGEOM][BONDORDER': dict(min_blocks=1, keys={'SCANCOORD': {
-                'values': '0.50000 0.70000 0.90000 1.10000 1.30000 1.50000',
-                'units': 'Angstrom'}, 'SCANENERGY': {
-                'values': '-1.05080141 -1.12199496 -1.10836350 -1.07204568 '
-                          '-1.03154819 -0.99221713', 'units': 'Hartree'},
-                'SCANGEOM': {}}),
-        },
-    ),
-    dict(
-        name='g16-rigid-scan-torsion',
-        desc='gaussian-16.desc',
-        fixture='gaussian-16/rigid_scan_eth.log',
-        parse_args=('.', 'Energy', 'SCF', 'RHF', '0'),
-        silent_ok={'SCANCOORD][SCANENERGY': 'delivered by the whole-output script',
-                   'SCANGEOM][BONDORDER': 'no bond-order block in this log'},
-        expect={
-            'SCANGEOM][BONDORDER': dict(min_blocks=1, keys={'SCANCOORD': {
-                'values': '-60.00000 -30.00000 0.00000 30.00000 60.00000 '
-                          '90.00000 120.00000', 'units': 'Degree'},
-                'SCANENERGY': {'units': 'Hartree'}, 'SCANGEOM': {}}),
-        },
-    ),
     dict(
         name='g16-hcn-irc',
         desc='gaussian-16.desc',
@@ -3434,6 +3402,35 @@ MOFILE_CASES = [
         fixture='gaussian-16/h2o2_dihedral_scan.log',
         parse_args=('.', 'Geometry', 'SCF', 'RHF', '0'),
         expect={'SCANGEOM': {'size': '1 4 3', 'columnlabels': 'X Y Z'}},
+    ),
+    # Rigid scans (#818): one job per structure, the title carries
+    # "ecce-rigid-scan <kind> <value>"; the energy is each job's SCF Done.
+    dict(
+        name='g16-rigid-scan-bond',
+        script='gaussian-16.rigidscan',
+        fixture='gaussian-16/rigid_scan_h2.log',
+        parse_args=('.', 'Energy', 'SCF', 'RHF', '0'),
+        expect={
+            'SCANCOORD': {'size': '6', 'units': 'Angstrom',
+                          'values': '0.50000 0.70000 0.90000 1.10000 1.30000 1.50000'},
+            'SCANENERGY': {'size': '6', 'units': 'Hartree',
+                           'values': '-1.05080141 -1.12199496 -1.10836350 '
+                                     '-1.07204568 -1.03154819 -0.99221713'},
+            'SCANGEOM': {'size': '1 2 3', 'columnlabels': 'X Y Z'},
+        },
+    ),
+    dict(
+        name='g16-rigid-scan-torsion',
+        script='gaussian-16.rigidscan',
+        fixture='gaussian-16/rigid_scan_eth.log',
+        parse_args=('.', 'Energy', 'SCF', 'RHF', '0'),
+        expect={
+            'SCANCOORD': {'size': '7', 'units': 'Degree',
+                          'values': '-60.00000 -30.00000 0.00000 30.00000 '
+                                    '60.00000 90.00000 120.00000'},
+            'SCANENERGY': {'size': '7', 'units': 'Hartree'},
+            'SCANGEOM': {'size': '1 8 3', 'columnlabels': 'X Y Z'},
+        },
     ),
     # A plain optimisation has one "Optimization completed" too, but no
     # coordinate marked Scan: no frames, so no Relaxed Scan panel.
