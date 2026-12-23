@@ -1,0 +1,20 @@
+title Isopropyl cation, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies
+charge 1
+multiplicity 1
+method b3lyp
+dispersion d3bj
+basis def2-SVP
+runtype optfreq
+opt_conv tight
+geometry
+ C     -1.14439007     0.61327094    -0.07916374
+ C      0.18097352     0.14879287    -0.39552970
+ C      0.99962511    -0.73204197     0.39570308
+ H     -0.89929446     1.73923129     0.20868586
+ H     -1.64052182     0.11523663     0.78051147
+ H     -1.80668667     0.78366331    -1.01866489
+ H      0.61457360     0.50439344    -1.34531928
+ H      0.63672971    -0.93687802     1.42551668
+ H      2.14061244    -0.52154136     0.28891242
+ H      0.91017333    -1.72513322    -0.25611665
+end

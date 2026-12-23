@@ -84,7 +84,8 @@ QM_MIN = ["TE", "GEOMTRACE", "MO", "LOCMO", "LOCMOLABEL"]
 QM_TS = VIBS + ["GEOMTRACE", "MO", "LOCMO", "LOCMOLABEL"]
 # The IRCs ran with point_orbitals no, which keeps the example set small.
 QM_IRC = ["TE", "IRCCOORD", "IRCENERGY", "IRCGEOM"]
-NOT_HELD = {"f_etcl_sn2_irc": ["PTORB", "PTMO"], "f_etcl_e2_irc": ["PTORB", "PTMO"]}
+NOT_HELD = {"f_etcl_sn2_irc": ["PTORB", "PTMO"], "f_etcl_e2_irc": ["PTORB", "PTMO"],
+            "hydride_shift_irc": ["PTORB", "PTMO"]}
 ORGANIC.update({
     "f_etcl_complex": QM_MIN, "f_etcl_sn2_product": QM_MIN,
     "f_etcl_e2_product": QM_MIN, "f_etcl_sn2_ts": QM_TS, "f_etcl_e2_ts": QM_TS,
@@ -95,7 +96,13 @@ ORGANIC.update({
     # #858, enantiomers and a diastereomer: minima with frequencies.
     "dichlorobutane_ss": VIBS + ["GEOMTRACE", "MO"], "dichlorobutane_rr": VIBS + ["GEOMTRACE", "MO"],
     "dichlorobutane_meso": VIBS + ["GEOMTRACE", "MO"],
+    # SN1 and E1: minima with frequencies, the hydride shift and its path.
+    "hydride_shift_ts": QM_TS, "hydride_shift_irc": QM_IRC,
 })
+ORGANIC.update({c: QM_TS for c in (
+    "methyl_cation", "ethyl_cation", "isopropyl_cation", "tert_butyl_cation",
+    "methane_opt", "ethane_opt", "propane_opt", "isobutane_opt",
+    "butene_1", "butene_2_E", "butene_2_Z", "methylpropene")})
 SPECTROSCOPY = {c: ORCA_RAMAN for c in (
     "formaldehyde", "acetaldehyde", "acetone", "acetic_acid", "acetate_anion",
     "methyl_acetate", "ethyl_acetate", "methyl_propionate",
