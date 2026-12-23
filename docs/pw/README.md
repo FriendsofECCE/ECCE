@@ -65,6 +65,7 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `density_cutoff E UNIT` | the same for the density | 4 times `cutoff` |
 | `fft_grid N1 N2 N3` | FFT grid | smallest that holds the density, as Quantum ESPRESSO chooses it |
 | `kpoints N1 N2 N3 [shift S1 S2 S3]` | Monkhorst-Pack grid, each shift 0 or 0.5 of a step | this or `kpoint_list` required |
+| `symmetry yes\|no` | calculate only the k-points that the crystal's symmetry leaves different, and take the mean of density, forces and stress over the operations; those that do not fit the FFT grid or the k-points are left out. A relaxation keeps the symmetry of its start: displace an atom or say `no` to let it break | yes |
 | `kpoint_list` ... `end` | lines `k1 k2 k3 weight`, in reciprocal lattice vectors; weights are scaled to the sum 1 | |
 | `kpath` ... `end` | band structure, see below | none |
 | `path_bands N` | bands along the path, at least one empty | half the electrons + 4, or `bands` if larger |
@@ -145,7 +146,7 @@ two energies. After the block follows one line for an insulator, `highest filled
 level on this grid`, `lowest empty level` and `gap` (eV, over the k-points of the
 density of states) with the number of states below the gap, or for a metal the Fermi level on this grid and the density of states
 there. A warning names the energy above which bands were not calculated.
-Only k and -k are taken as equal, so a grid of N x N x N costs about N^3/2 points.
+Only points that symmetry leaves different are calculated: 47 of 1000 for silicon on 10 x 10 x 10. The points of a band path are all calculated.
 
 ### Forces
 

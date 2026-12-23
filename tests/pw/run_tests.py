@@ -657,7 +657,8 @@ def bands(exe, pseudo):
     """A path without stored numbers: same bands as the SCF where they share a
     k-point, distances, labels, degeneracies, the gap of Si, and wrong input."""
     si = reference_case("si_pbe", bands=6, cutoff=24, grid=[2, 2, 2], shift=[0, 0, 0])
-    r = scf(exe, scf_input(si, pseudo, path_block(L_G_X)))
+    # Every point: the one kept of the X star need not be the X of the path.
+    r = scf(exe, scf_input(si, pseudo, "symmetry no\n" + path_block(L_G_X)))
     points, gap, rest = read_path(r["text"])
     good = True
 
