@@ -7273,6 +7273,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME eccemd_results
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_results_test.py ${_md_program})
+  add_test(NAME md_frame_times
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/frame_times_test.py ${CMAKE_CXX_COMPILER})
   add_test(NAME eccemd_analysis
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_analysis_test.py

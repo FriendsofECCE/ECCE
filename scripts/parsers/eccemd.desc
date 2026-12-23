@@ -37,7 +37,7 @@ Lines=1
 [END]
 
 # The input and at most 101 frames of eccemd.gro (eccemd_job.py).
-[GEOMTRACE][LATTICEVEC]
+[GEOMTRACE][LATTICEVEC][FRAMETIME]
 Script=eccemd.geomtrace
 File=ecce-parse-traj.txt
 Begin=ecce-parse-traj.txt

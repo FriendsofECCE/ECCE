@@ -82,7 +82,7 @@ def geomtrace(text):
     for record in sim.parse_parser_output(done.stdout):
         part = record['sections']
         rows = [[float(x) for x in row.split()] for row in part['values']]
-        out.setdefault(record['key'], []).append((rows, ' '.join(part['rowlabels']).split()))
+        out.setdefault(record['key'], []).append((rows, ' '.join(part.get('rowlabels', [])).split()))
     return out, done.stderr
 
 

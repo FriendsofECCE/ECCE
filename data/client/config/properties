@@ -168,6 +168,7 @@ Energy		Total Energy Vector			TEVEC		Energy		PropTSVector<Geometry Step>
 Energy		Kinetic Energy Vector			KEVEC		Energy		PropTSVector<Geometry Step>
 Energy		Potential Energy Vector			PEVEC		Energy		PropTSVector<Geometry Step>
 Energy		TimeStep Vector				TIMEVEC		Time		PropTSVector<Geometry Step>
+Geometry	Frame Time				FRAMETIME	NA		PropTSVector<Trajectory Frame>
 Energy		Temperature Vector			TEMPVEC		Temperature	PropTSVector<Geometry Step>
 Energy		Pressure Vector				PRESSVEC	Pressure	PropTSVector<Geometry Step>
 Energy		MD Potential Energy Vector			MDPEVEC	Energy	PropTSVector<Geometry Step>

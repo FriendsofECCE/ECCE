@@ -41,6 +41,9 @@ def gensub_constant(name):
 
 
 DIVERGENCES = (
+    # A stored frame of a GROMACS run has its time (#1181).
+    ('B', br'''/^CRYST1/{box=sprintf(''', br'''/^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf('''),
+    ('B', br'''printf "ECCE-TRAJ frame %d atoms %d\n%s%sECCE-TRAJ end\n",f,n,box,buf; n=0; buf=""; box=""}''', br'''printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}'''),
     # #868: the IRC end-point step runs on python3 3.6+ when the compute host
     # has it, else on the Perl original (both are written into the job script;
     # tests/parsers/ircend_parity_test.py compares them). %pal is stripped with

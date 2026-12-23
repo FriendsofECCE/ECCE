@@ -51,6 +51,7 @@
 #include "wxgui/ewxConfig.H"
 #include "wxgui/ewxNonBoldLabel.H"
 #include "XYPlotCanvas.H"
+#include "tdat/FrameTimes.H"
 #include "StepPlotAxes.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -572,13 +573,17 @@ void GeomTracePropertyPanel::OnPlaybackLoop(wxCommandEvent& event)
 }
 
 
-// An MD run stores at most 100 frames spread evenly over the whole run, but
-// one plot point per logged energy step, so the click is mapped by position
-// along the run, not by index.  Other trace plots have one point per frame.
+// An MD run stores at most 101 frames but one plot point per logged energy
+// step: they are matched by time, or by position along the run when the
+// frames were stored without their times.  Other trace plots have one point per frame.
 int GeomTracePropertyPanel::frameOfPlotPoint(int index, int points) const
 {
   const int frames = numSteps();
   if (frames <= 0) return 0;
+  std::vector<double> t, stored;
+  if (index >= 0 && index < points &&
+      StepPlotAxes::frameTimes(getCalculation(), points, frames, t, stored))
+    return FrameTimes::nearest(stored, t[index]);
   if (points == frames || points < 2 || frames < 2 ||
       !getCalculation()->getProperty("TIMEVEC"))
     return std::max(0, std::min(index, frames - 1));
@@ -590,6 +595,10 @@ int GeomTracePropertyPanel::frameOfPlotPoint(int index, int points) const
 int GeomTracePropertyPanel::plotPointOfFrame(int frame, int points) const
 {
   const int frames = numSteps();
+  std::vector<double> t, stored;
+  if (frame >= 0 && frame < frames &&
+      StepPlotAxes::frameTimes(getCalculation(), points, frames, t, stored))
+    return FrameTimes::nearest(t, stored[frame]);
   if (points == frames || points < 2 || frames < 2 ||
       !getCalculation()->getProperty("TIMEVEC"))
     return frame;
@@ -617,7 +626,10 @@ void GeomTracePropertyPanel::showPlotPoint(int index, int points)
   if (p_playback) p_playback->SetCurrentStep((long)frame);
   processStep(frame);
   const int shownPoint = plotPointOfFrame(frame, points);
-  if (shownPoint == index) return;
+  std::vector<double> at, stored;
+  const bool timed = StepPlotAxes::frameTimes(getCalculation(), points, numSteps(), at, stored) &&
+      index >= 0 && index < points && frame < (int)stored.size();
+  if (timed ? FrameTimes::same(at[index], stored[frame]) : shownPoint == index) return;
 
   // No stored structure at this point: say which one is shown.
   std::vector<double> t;
@@ -625,7 +637,8 @@ void GeomTracePropertyPanel::showPlotPoint(int index, int points)
   wxString where;
   if (StepPlotAxes::mdTime(getCalculation(), points, t, unit) &&
       index < (int)t.size() && shownPoint < (int)t.size())
-    where = wxString::Format(" (%.4g %s) for the one at %.4g %s", t[shownPoint],
+    where = wxString::Format(" (%.4g %s) for the one at %.4g %s",
+                             timed ? stored[frame] * (unit == "ns" ? 0.001 : 1.0) : t[shownPoint],
                              unit, t[index], unit);
   getFW().showMessage(std::string(wxString::Format(
       "No structure is stored at that point; showing the nearest in time, "

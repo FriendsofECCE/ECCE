@@ -3042,7 +3042,9 @@ must fail.
   appear. Q1..Q3 use ORCA's printed spin-Hamiltonian prefactor and eta.
   Import or reparse an ORCA output containing EPR sections to populate them.
   See the help page `orca-epr` for conventions and the required input.
-- Other: DIPOLE, S2; for MD TIMEVEC, TEMPVEC, PRESSVEC, MDPEVEC, MDKEVEC.
+- Other: DIPOLE, S2; for MD TIMEVEC, TEMPVEC, PRESSVEC, MDPEVEC, MDKEVEC (one
+  value per energy row, at TIMEVEC) and FRAMETIME (ps, one per GEOMTRACE frame):
+  pair energies and frames by time, never by number.
 
 The full list with units is `data/client/config/properties` in the ECCE
 source. `ecce-results` converts orbitals and Hessians from Molden, fchk and

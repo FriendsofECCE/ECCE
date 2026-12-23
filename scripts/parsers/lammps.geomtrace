@@ -3,6 +3,9 @@
 # a periodic box, LATTICEVEC, one record of each per frame.  Beads (a type and no
 # element) go to BEADTRACE, in sigma; their box is the structure's.
 #
+# The job script (lammps_job.py) puts the time step in ps first; a frame of
+# dynamics then has its time, FRAMETIME.
+#
 # The coordinates are LAMMPS' unwrapped ones, so the first frame is the
 # structure the job was made from.  A molecule (or an atom of none) that has
 # drifted out of the box is brought back whole; the margin keeps one that
@@ -41,9 +44,14 @@ def table(key, rows, labels, unit='Angstrom'):
 def main():
     lines = iter(sys.stdin)
     shift, count = {}, None
+    picoseconds, step = None, 0
     bounds, periodic, tilted = [], False, False
     for line in lines:
-        if line.startswith('ITEM: NUMBER OF ATOMS'):
+        if line.startswith('ECCE-TRAJ timestep'):
+            picoseconds = float(line.split()[2])
+        elif line.startswith('ITEM: TIMESTEP'):
+            step = int(next(lines))
+        elif line.startswith('ITEM: NUMBER OF ATOMS'):
             count = int(next(lines))
         elif line.startswith('ITEM: BOX BOUNDS'):
             words = line.split()[3:]
@@ -84,6 +92,8 @@ def main():
             table('GEOMTRACE', atoms, labels)
             if periodic:
                 table('LATTICEVEC', v, '0 1 2')
+            if picoseconds:
+                print('key: FRAMETIME\nsize:\n1\nvalues:\n %.10g\nunits:\nps\nEND' % (step * picoseconds))
 
 
 main()
