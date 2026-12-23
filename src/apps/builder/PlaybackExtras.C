@@ -40,8 +40,7 @@ PlaybackExtras::PlaybackExtras(wxWindow *parent, wxSizer *sizer, int *delay,
   if (withMo) {
     row->AddSpacer(8);
     p_mo = new wxCheckBox(parent, wxID_ANY, "Show MO while playing");
-    p_mo->SetToolTip("Show the orbital selected in the MOs panel on every "
-                     "point, following it by its character from point to point");
+    enableMo();
     row->Add(p_mo, 0, wxALIGN_CENTER_VERTICAL);
   }
   sizer->Add(row, 0, wxLEFT | wxRIGHT, 4);
@@ -90,6 +89,14 @@ void PlaybackExtras::disableMo(const std::string& why)
   p_mo->SetValue(false);
   p_mo->Enable(false);
   p_mo->SetToolTip(wxString::FromUTF8(why.c_str()));
+}
+
+void PlaybackExtras::enableMo()
+{
+  if (!p_mo) return;
+  p_mo->Enable(true);
+  p_mo->SetToolTip("Show the orbital selected in the MOs panel on every "
+                   "point, following it by its character from point to point");
 }
 
 bool PlaybackExtras::moEnabled() const { return p_mo && p_mo->IsEnabled(); }

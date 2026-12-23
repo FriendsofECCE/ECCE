@@ -15,6 +15,7 @@
 
 #endif
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -179,6 +180,8 @@ private:
   wxSpinCtrl *p_centre;
   wxSpinCtrlDouble *p_radius;
   wxStaticText *p_clusterInfo;
+  std::shared_ptr<Fragment> p_frame;   // read once: the fields ask at every key
+  bool p_frameRead = false;
   wxStaticText *p_problem;
   wxButton *p_create;
 };

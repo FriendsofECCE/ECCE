@@ -59,7 +59,8 @@ class UvVisPanel : public PropertyPanel, public SpectrumClickTarget
   protected:
     void load();
     void fillCompare();
-    void setCompare(const wxString& name);
+    /// By value: the caller may pass p_otherName, which this clears.
+    void setCompare(wxString name);
     void fillTable();
     void showTransitions(int row);
     void applyWidth();

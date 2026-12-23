@@ -257,32 +257,19 @@ bool WorkflowSteps::offersCluster(Resource *source, ResourceType *toType)
 }
 
 
-int WorkflowSteps::lastFrameAtoms(Resource *source)
+Fragment *WorkflowSteps::lastFrame(Resource *source)
 {
   PropertyTask *task = dynamic_cast<PropertyTask*>(source);
-  if (!task || !isComplete(source)) return -1;
-  Fragment *f = finalGeometry(task);
-  const int n = f ? (int)f->numAtoms() : -1;
-  delete f;
-  return n;
+  return task && isComplete(source) ? finalGeometry(task) : 0;
 }
 
 
-bool WorkflowSteps::clusterSize(Resource *source, int centre, double radius,
+bool WorkflowSteps::clusterSize(const Fragment& frame, int centre, double radius,
                                 int& atoms, int& molecules, string& why)
 {
   atoms = molecules = 0;
-  PropertyTask *task = dynamic_cast<PropertyTask*>(source);
-  if (!task || !isComplete(source)) {
-    why = "the source has not run yet";
-    return false;
-  }
-  Fragment *frag = finalGeometry(task);
-  if (!frag) {
-    why = "the source has no structure";
-    return false;
-  }
-  const bool ok = cutClusterOf(frag, centre, radius, why);
+  std::unique_ptr<Fragment> frag(GromacsCalc::clusterFragment(frame, centre, radius, why));
+  const bool ok = frag != 0;
   if (ok) {
     atoms = (int)frag->numAtoms();
     // Molecules are the connected parts of the bond graph.
@@ -298,7 +285,6 @@ bool WorkflowSteps::clusterSize(Resource *source, int centre, double radius,
     for (int i = 0; i < atoms; i++)
       if (find(i) == i) molecules++;
   }
-  delete frag;
   return ok;
 }
 
