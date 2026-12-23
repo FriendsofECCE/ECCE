@@ -1,0 +1,39 @@
+[ defaults ]
+1	2	yes	1.0	1.0
+[ atomtypes ]
+OWT4	8	15.999400	0.0	A	3.15365e-01	6.48520e-01
+HWT4	1	1.008000	0.52	A	0.0	0.0
+MWT4	0	0.000000	-1.04	D	0.0	0.0
+[ pairtypes ]
+[ bondtypes ]
+[ constrainttypes ]
+[ angletypes ]
+[ dihedraltypes ]
+[ dihedraltypes ]
+[ cmaptypes ]
+[ atomtypes ]
+[ pairtypes ]
+[ bondtypes ]
+[ angletypes ]
+[ dihedraltypes ]
+[ dihedraltypes ]
+[ moleculetype ]
+SOL		2
+[ atoms ]
+1          OWT4        1       SOL      OW     1       0.0
+2          HWT4        1       SOL     HW1     1       0.52
+3          HWT4        1       SOL     HW2     1       0.52
+4          MWT4        1       SOL      MW     1      -1.04
+[ settles ]
+1       1       0.09572    0.15139
+[ exclusions ]
+1	2	3	4
+2	1	3	4
+3	1	2	4
+4	1	2	3
+[ virtual_sites3 ]
+4	1	2	3	1	0.128012065	0.128012065
+[ system ]
+TIP4P
+[ molecules ]
+SOL 216

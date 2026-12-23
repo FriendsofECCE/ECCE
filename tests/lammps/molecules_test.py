@@ -11,8 +11,7 @@ only the reader and the refusals are tested.
 --update makes the fixtures again from ECCE's examples and GROMACS' own files
 (needs gmx): water, SPC/E in the box of spc216.gro; decane, OPLS-AA, 20 of the
 example's molecules; trpcage, the example's protein (AMBER99SB-ILDN) with its
-ions and 300 of its waters; tryptophan, the zwitterion in CHARMM27;
-peptide, residues 10 to 20 of the same protein in CHARMM27 with TIP3P water.  terms.top,
+ions and 300 of its waters; tryptophan, the zwitterion in CHARMM27.  terms.top,
 which has the functions those do not, is written by hand.
 """
 import argparse
@@ -40,7 +39,7 @@ CUTOFF = 0.9
 # System -> what its run differs in.
 SWITCH, SHIFT = {'vdw-modifier': 'Force-switch', 'rvdw-switch': 0.7}, {'vdw-modifier': 'Potential-shift'}
 SYSTEMS = {'water': {}, 'decane': {'DispCorr': 'Ener'}, 'trpcage': {'constraints': 'h-bonds'}, 'tryptophan': {}, 'terms': {},
-           'peptide': {'DispCorr': 'Ener', 'constraints': 'h-bonds'},
+           'tip4p': {'DispCorr': 'Ener'}, 'peptide': {'DispCorr': 'Ener', 'constraints': 'h-bonds'},
            # "fixture, what is done otherwise"
            'peptide, force switch': SWITCH, 'peptide, shift': SHIFT, 'water, force switch': SWITCH, 'water, shift': SHIFT,
            'peptide, potential switch': dict(SWITCH, **{'vdw-modifier': 'Potential-switch'})}
@@ -187,6 +186,10 @@ def update(gmx, folder):
     chain = re.search(r'(?s)\[ molecules \].*?\n(\w+) +1', (folder / 'trp.top').read_text()).group(1)
     keep('tryptophan', folder / 'trp.top', 'tryptophan, CHARMM27', rows[2:-1], '   3.0 3.0 3.0', chain + ' 1\n')
     # CHARMM27 with its torsion maps.
+    rows = (share / 'tip4p.gro').read_text().splitlines()
+    (folder / 'tip4p.top').write_text('#include "charmm27.ff/forcefield.itp"\n#include "charmm27.ff/tip4p.itp"\n'
+                                      '[ system ]\nTIP4P\n[ molecules ]\nSOL 216\n')
+    keep('tip4p', folder / 'tip4p.top', 'TIP4P water', rows[2:2 + 864], rows[-1], 'SOL 216\n')
     pdb = [r for r in (cage / '1-prepare/1l2y.pdb').read_text().split('ENDMDL')[0].splitlines()
            if r.startswith('ATOM') and int(r[22:26]) >= 10]
     (folder / 'pep.pdb').write_text('\n'.join(pdb) + '\nTER\nEND\n')
@@ -262,12 +265,8 @@ def refusals(folder):
                ''.join('1 %d 1 0.109 280000\n' % i for i in range(2, 6)) + '[ molecules ]\nCH4 1\n')
     (folder / 'bad.top').write_text(methane)
     ff = read_gromacs(folder / 'bad.top')
-    said = ''
-    try:
-        LammpsForceField(ff, Settings(constraints='h-bonds'))
-    except ForceFieldError as e:
-        said = str(e)
-    check('fix shake' in said, 'refused by name: four constrained bonds on one atom', said)
+    field = LammpsForceField(ff, Settings(constraints='h-bonds'))
+    check(not field.shake_bonds and 'CH4, atoms 1-2-3-4-5' in field.notes[0], 'four bonds with H on one atom stay flexible, with a note', field.notes)
     check(LammpsForceField(ff, Settings()).before[2] == 'pair_style lj/cut 10', 'no Coulomb sum without charges')
     for line, words in (('constraints = all-bonds', 'all-bonds'), ('coulombtype = Reaction-Field', 'reaction-field')):
         (folder / 'bad.mdp').write_text(line + '\n')

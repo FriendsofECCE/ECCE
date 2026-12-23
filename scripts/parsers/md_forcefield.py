@@ -25,6 +25,8 @@ Atom = namedtuple('Atom', 'type name residue charge mass')
 Term = namedtuple('Term', 'atoms form values')
 Pair = namedtuple('Pair', 'atoms sigma epsilon')
 Water = namedtuple('Water', 'atoms oh hh')
+# A charge without mass at O + a (OH1 + OH2): the fourth site of TIP4P water.
+Site = namedtuple('Site', 'atom a')
 
 # Section and GROMACS function -> form, how many parameters.
 FORMS = {
@@ -39,10 +41,10 @@ FORMS = {
     ('dihedrals', '5'): ('fourier', 4),            # F1 ... F4 of OPLS
 }
 ATOMS = {'bonds': 2, 'pairs': 2, 'angles': 3, 'dihedrals': 4}
-VIRTUAL = ' (virtual sites). Prepare the system with a water model of three sites (SPC/E, TIP3P), not TIP4P'
+VIRTUAL = ' (virtual sites). Prepare the system with water of three or four sites (SPC/E, TIP3P, TIP4P) and without virtual hydrogens'
 REFUSED = {
     'position_restraints': ' (position restraints). Use the folder of a run without them',
-    'virtual_sites2': VIRTUAL, 'virtual_sites3': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
+    'virtual_sites2': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
 }
 # Without a meaning for the energy of the molecules that are read.
 IGNORED = {'system', 'constrainttypes', 'implicit_genborn_params'}
@@ -62,7 +64,8 @@ class Molecule:
         self.atoms, self.bonds, self.angles, self.dihedrals, self.pairs = [], [], [], [], []
         self.exclusions = set()      # (i, j), i < j, beyond those from nrexcl
         self.cmaps = []              # Term: five atoms, the map row by row from -180 degrees
-        self.water = None            # rigid three-site water
+        self.water = None            # rigid water; three atoms
+        self.site = None             # and the fourth site, if it has one
 
     def distances(self, limit):
         """{(i, j): bonds between them}, i < j, up to LIMIT bonds."""
@@ -300,6 +303,10 @@ class _Reader:
                 self.known(where, w[1])
                 o = int(w[0]) - 1
                 m.water = Water((o, o + 1, o + 2), float(w[2]), float(w[3]))
+            elif section == 'virtual_sites3':
+                m.site = Site(int(w[0]) - 1, float(w[5])) if w[4] == '1' and len(w) > 6 and w[5] == w[6] else None
+                if not m.site or [int(x) for x in w[1:4]] != [1, 2, 3]:
+                    raise ForceFieldError('%s: the section [ %s ] is not converted%s' % (where, section, VIRTUAL))
             elif section == 'cmap':
                 self.known(where, w[5])
                 atoms = tuple(int(x) - 1 for x in w[:5])
@@ -325,8 +332,12 @@ class _Reader:
                 getattr(m, section).extend(Term(atoms, form, self.values(v, count, form, where)) for v in sets)
             else:
                 raise ForceFieldError('%s: the section [ %s ] is not converted%s' % (m.name, section, REFUSED.get(section, '')))
-        if m.water and len(m.atoms) != 3:
-            raise ForceFieldError('%s: only water with three sites is converted, this one has %d' % (m.name, len(m.atoms)))
+        if m.site and not (m.water and m.site.atom == 3):
+            raise ForceFieldError('%s: a virtual site is converted in rigid four-site water only' % m.name)
+        if m.water and len(m.atoms) != (4 if m.site else 3):
+            raise ForceFieldError('%s: only water with three or four sites is converted, this one has %d' % (m.name, len(m.atoms)))
+        if m.site and (m.water.atoms != (0, 1, 2) or m.atoms[0].charge or ff.types[m.atoms[3].type].epsilon):
+            raise ForceFieldError('%s: this is not TIP4P water: O without charge, a fourth site with nothing but charge' % m.name)
         return m
 
     def values(self, words, count, form, where):
