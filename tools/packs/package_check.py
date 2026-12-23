@@ -38,12 +38,14 @@ def problems(home):
                   if p.name not in names]
     for path in sorted((build_pack.REPO / 'packs').glob('*/pack.txt')):
         spec = build_pack.read_spec(path)
+        # Behind a build switch that is off for every package.
+        always = 'offer' not in spec
         for rel, _ in build_pack.tree_files(spec):
             part, name = rel.split('/', 1)
             if (home / build_pack.PARTS[part] / name).exists():
                 found.append('%s: %s is built in too' % (spec['pack'], rel))
         for code in spec['codes']:
-            if not (home / 'data/client/config/missing-packs' / (code + '.edml')).is_file():
+            if always and not (home / 'data/client/config/missing-packs' / (code + '.edml')).is_file():
                 found.append('%s: no stand-in for %s' % (spec['pack'], code))
     return found
 

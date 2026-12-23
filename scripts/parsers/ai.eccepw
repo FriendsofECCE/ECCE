@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+################################################################################
+# FILENAME:  ai.eccepw
+#
+# SYNTAX: ai.eccepw -p -f -n <basename> -t <template> [-h] [-v]
+#
+# PURPOSE:
+#       Take an ECCE dictionary (.param) and fragment (.frag) and write an
+#       ecce-pw input: energy with or without bands, or relaxation of the atoms
+#       or of atoms and cell.
+################################################################################
+import re
+
+from ai_common import Generator, main, numeric
+from eccepw_lattice import det, path
+
+FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+# third_party/pseudodojo/pbe: valence electrons, and the cutoffs (Hartree) that
+# PseudoDojo 0.4 recommends as low, normal and high.
+PBE = {
+    'H': (1, 32, 36, 42), 'Li': (3, 33, 37, 41), 'C': (4, 37, 41, 45), 'N': (5, 36, 42, 48),
+    'O': (6, 36, 42, 48), 'F': (7, 36, 42, 48), 'Na': (9, 38, 44, 48), 'Mg': (10, 38, 42, 48),
+    'Al': (3, 16, 20, 26), 'Si': (4, 14, 18, 24), 'P': (5, 18, 22, 28), 'S': (6, 20, 26, 32),
+    'Cl': (7, 25, 29, 33), 'Ar': (8, 29, 33, 37), 'K': (9, 33, 37, 43), 'Ca': (10, 28, 34, 38),
+    'Ti': (12, 38, 42, 46), 'Fe': (16, 41, 45, 53), 'Ni': (18, 45, 49, 55), 'Cu': (19, 42, 46, 52),
+    'Zn': (20, 38, 42, 48), 'Ga': (13, 36, 40, 46), 'Ge': (14, 35, 39, 45), 'As': (15, 38, 42, 48),
+    'Ag': (19, 37, 41, 47), 'Cs': (9, 19, 25, 29), 'Au': (19, 32, 38, 44), 'Po': (16, 28, 32, 38),
+}
+TABLES = {'PBE': PBE, 'LDA': {'Si': (4, 12, 16, 22)}}
+LEVELS = {'Low': 1, 'Normal': 2, 'High': 3}
+SMEARINGS = {'Marzari-Vanderbilt (cold)': 'cold', 'Gaussian': 'gaussian', 'Methfessel-Paxton': 'methfessel-paxton'}
+
+
+class EccePw(Generator):
+    def __init__(self):
+        super().__init__('eccepw')
+        self.cell = None
+
+    def read_frag(self, data):
+        super().read_frag(data)
+        lines = data.split(b'\n')
+        for i, line in enumerate(lines):
+            if line.startswith(b'lattice_vectors:'):
+                self.cell = [[numeric(x) for x in row.split()[:3]] for row in lines[i + 1:i + 4]]
+
+    def refuse(self, text):
+        self.error(text.encode())
+
+    def text(self, key, default):
+        return (self.value(key) or default.encode()).decode('latin-1').strip()
+
+    def choice(self, key, default, offered):
+        value = self.text(key, default)
+        if value not in offered:
+            self.refuse("'%s' is not offered for %s (%s)" % (value, key, ', '.join(offered)))
+        return value
+
+    def number(self, key, default, what, positive=True):
+        text = self.text(key, default)
+        if not re.fullmatch(FLOAT, text.encode()) or (positive and float(text) <= 0):
+            self.refuse("%s must be a %snumber, not '%s'" % (what, 'positive ' if positive else '', text))
+        return float(text)
+
+    def count(self, key, default, what, least=1):
+        text = self.text(key, default)
+        if not re.fullmatch(r'\d+', text) or int(text) < least:
+            self.refuse("%s must be a whole number of at least %d, not '%s'" % (what, least, text))
+        return int(text)
+
+    # Everything that can refuse the input happens here, before the template.
+    def _prepare(self):
+        if not self.atoms:
+            self.refuse('Fragment has no atoms!')
+        if self.value('Theory') not in (b'PW', b''):
+            self.refuse("unsupported theory '%s' (PW is)" % self.text('Theory', ''))
+        self.runtype = self.text('RunType', 'Energy')
+        if self.runtype not in ('Energy', 'Geometry'):
+            self.refuse("unsupported runtype '%s' (Energy and Geometry are)" % self.runtype)
+        if not self.cell:
+            self.refuse('the structure has no lattice. ECCE-PW calculates periodic structures: give it a cell in the '
+                        "Builder's Periodic Builder (a molecule: a box with some 5 Angstrom of vacuum)")
+        if len(self.cell) != 3 or any(len(v) != 3 for v in self.cell) or abs(det(self.cell)) < 1e-3:
+            self.refuse('the three lattice vectors of the structure do not span a cell')
+        self.atoms = [(s.decode('latin-1').capitalize(), [numeric(c) for c in xyz]) for s, xyz in self.atoms]
+        self.kinds = list(dict.fromkeys(s for s, _ in self.atoms))
+        self.functional = self.choice('ES.Theory.ECCEPW.Functional', 'PBE', tuple(TABLES))
+        table = TABLES[self.functional]
+        missing = [k for k in self.kinds if k not in table]
+        if missing:
+            self.refuse('no %s pseudopotential for %s comes with ECCE-PW; it has %s. Use %sQuantum ESPRESSO or CP2K' % (
+                self.functional, ', '.join(missing), ', '.join(sorted(table)),
+                'PBE, ' if all(k in PBE for k in missing) else ''))
+        level = self.choice('ES.Theory.ECCEPW.CutoffLevel', 'Normal', tuple(LEVELS) + ('Own value',))
+        self.cutoff = (2.0 * max(table[k][LEVELS[level]] for k in self.kinds) if level in LEVELS else
+                       self.number('ES.Theory.PW.EcutWfc', '40.0', 'the cutoff'))
+        self.electrons()
+        if self.runtype == 'Energy' and self.flag('ES.Runtype.ECCEPW.Bands', 0):
+            self.steps = self.count('ES.Runtype.ECCEPW.BandSteps', '20', 'the points per line of the band path')
+            self.route = self.corners()
+        else:
+            self.route = []
+
+    def electrons(self):
+        if numeric(self.value('Charge') or b'0') != 0:
+            self.refuse('ECCE-PW calculates neutral cells only: set the charge to 0')
+        self.metal = self.choice('ES.Theory.PW.Occupations', 'Fixed (insulator)',
+                                 ('Fixed (insulator)', 'Smearing (metal)')) == 'Smearing (metal)'
+        # A doublet is what ECCE sets for any odd number of electrons, a metal's too.
+        if numeric(self.value('Multiplicity') or b'1') > 2:
+            self.refuse('ECCE-PW has no spin polarisation: set the multiplicity to singlet, or use another code')
+        count = sum(TABLES[self.functional][s][0] for s, _ in self.atoms)
+        if count % 2 and not self.metal:
+            self.refuse('the cell has %d valence electrons, an odd number: choose Smearing (metal) under Occupations '
+                        'in Theory Details' % count)
+
+    def corners(self):
+        """[(label or None, k)] of the band path."""
+        typed = self.text('ES.Runtype.ECCEPW.BandPath', '')
+        if not typed:
+            found = path(self.cell)
+            if not found:
+                self.refuse('no path is known for this lattice: type one under Band Structure in Runtype Details, '
+                            'for example  G 0 0 0; X 0.5 0 0')
+            self.lattice = found[0]
+            return found[1]
+        self.lattice, out = None, []
+        for part in filter(str.strip, typed.split(';')):
+            words = part.split()
+            if len(words) != 4 or not all(re.fullmatch(FLOAT, w.encode()) for w in words[1:]):
+                self.refuse("the band path has '%s'; a label and three numbers are needed, as in  X 0.5 0 0.5" %
+                            part.strip())
+            out.append((words[0], [float(w) for w in words[1:]]))
+        if len(out) < 2:
+            self.refuse('the band path needs at least two points, with ; between them')
+        return out
+
+    def put(self, lines):
+        self.line = '\n'.join(lines).encode('ascii', 'replace')
+        return self.line
+
+    def Header(self, *args):
+        title = re.sub(rb'[^\x20-\x7e]', b'?', self.TitleLine()).replace(b'#', b'?').decode().strip()
+        return self.put(['title ' + (title or 'ECCE-PW')])
+
+    def Theory(self, *args):
+        lines = ['functional ' + self.functional.lower(),
+                 '# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job']
+        lines += ['pseudo %s %s.upf' % (k, k) for k in self.kinds]
+        magnetic = [k for k in self.kinds if k in ('Fe', 'Ni')]
+        if magnetic:
+            lines.append('# %s: calculated as if not magnetic' % ', '.join(magnetic))
+        lines.append('cutoff %.10g ry' % self.cutoff)
+        scheme = self.choice('ES.Theory.PW.KPointScheme', 'Monkhorst-Pack grid',
+                             ('Monkhorst-Pack grid', 'Gamma point only'))
+        if scheme == 'Gamma point only':
+            lines.append('kpoints 1 1 1')
+        else:
+            grid = [self.count('ES.Theory.PW.KPointsNk%d' % i, '4', 'k-point grid n%d' % i) for i in (1, 2, 3)]
+            offset = [self.count('ES.Theory.PW.KPointsSk%d' % i, '0', 'offset s%d' % i, 0) for i in (1, 2, 3)]
+            if max(offset) > 1:
+                self.refuse('an offset of the k-point grid must be 0 or 1')
+            lines.append('kpoints %d %d %d' % tuple(grid) +
+                         (' shift %g %g %g' % tuple(s / 2 for s in offset) if any(offset) else ''))
+        if self.metal:
+            kind = self.choice('ES.Theory.PW.Smearing', 'Marzari-Vanderbilt (cold)', tuple(SMEARINGS))
+            lines += ['smearing ' + SMEARINGS[kind],
+                      'smearing_width %.10g ry' % self.number('ES.Theory.PW.Degauss', '0.02', 'the smearing width')]
+        return self.put(lines)
+
+    def Run(self, *args):
+        if self.runtype == 'Geometry':
+            cell = self.flag('ES.Runtype.PW.OptimizeCell', 0)
+            lines = ['relax ' + ('cell' if cell else 'atoms'),
+                     'relax_force %.10g ry/bohr' % self.number('ES.Runtype.PW.ForcConvThr', '0.001', 'the largest force'),
+                     'relax_steps %d' % self.count('ES.Runtype.PW.NStep', '50', 'the maximum of steps')]
+            if cell:
+                lines.append('pressure %.10g gpa' %
+                             self.number('ES.Runtype.ECCEPW.Pressure', '0.0', 'the pressure', positive=False))
+            return self.put(lines)
+        lines = ['forces ' + ('yes' if self.flag('ES.Runtype.PW.PrintForces', 1) else 'no'),
+                 'stress ' + ('yes' if self.flag('ES.Runtype.PW.PrintStress', 0) else 'no')]
+        if self.route:
+            if self.lattice:
+                lines.append('# path of the %s lattice' % self.lattice)
+            lines.append('kpath')
+            for i, (label, k) in enumerate(self.route):
+                last = i == len(self.route) - 1
+                # + 0.0: no "-0" in the input
+                lines.append('  %.8f %.8f %.8f %s' % (tuple(round(x, 8) + 0.0 for x in k) + (label,)) +
+                             ('' if last else ' %d' % self.steps))
+            lines.append('end')
+        return self.put(lines)
+
+    def System(self, *args):
+        return self.put(['lattice angstrom'] + ['  %.8f %.8f %.8f' % tuple(v) for v in self.cell] +
+                        ['end', 'atoms angstrom'] + ['  %s %.8f %.8f %.8f' % ((s,) + tuple(r)) for s, r in self.atoms] +
+                        ['end'])
+
+
+if __name__ == '__main__':
+    main(EccePw())

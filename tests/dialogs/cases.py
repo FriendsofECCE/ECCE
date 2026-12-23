@@ -589,6 +589,8 @@ RETIRED = {
 
 
 NOT_IN_MENU = {
+    "ECCE-PW": "Not offered until its results are read (#1189): its pack is "
+               "built with ECCE_OFFER_PW.",
     "ECCE-MD": "Not offered until its results are read (#1181): its menu entry "
                "is src/md/offer/ECCE-MD.xml, installed with ECCE_OFFER_MD.",
     "Gaussian-03": "Disconnected 2026-08-30 (issue #11).",

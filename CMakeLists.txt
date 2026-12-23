@@ -240,6 +240,25 @@ set(ECCE_PACK_EXCLUDE_codereg)
 set(ECCE_PACK_SPECS)
 set(ECCE_PACK_LEFT_OUT)
 file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
+# ECCE-PW, the built-in plane-wave code, as a code in the menus (#1189). OFF
+# until its results are read. A pack with "offer SWITCH" in its pack.txt is
+# neither built nor installed while that switch is off.
+option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code (results are not read yet)" OFF)
+set(ECCE_PACK_ALSO)
+foreach(_spec ${_pack_specs})
+  file(STRINGS ${_spec} _offer REGEX "^offer[ \t]")
+  if(_offer)
+    string(REGEX REPLACE "^offer[ \t]+([A-Za-z0-9_]+).*" "\\1" _offer "${_offer}")
+    if(${_offer})
+      get_filename_component(_name ${_spec} DIRECTORY)
+      get_filename_component(_name ${_name} NAME)
+      list(APPEND ECCE_PACK_ALSO ${_name})
+    else()
+      list(REMOVE_ITEM _pack_specs ${_spec})
+      list(APPEND ECCE_PACK_LEFT_OUT ${_spec})
+    endif()
+  endif()
+endforeach()
 if(ECCE_CODE_PACKS)
   set(ECCE_PACK_SPECS ${_pack_specs})
   # A packaged code still registered there (MOPAC) must leave the installed
@@ -1631,6 +1650,10 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
   # open read-only while its pack is absent (JCode looks there).
   if(PYTHON3_EXECUTABLE)
     set(_packcmds)
+    set(_also)
+    if(ECCE_PACK_ALSO)
+      set(_also --also ${ECCE_PACK_ALSO})
+    endif()
     foreach(_spec ${ECCE_PACK_SPECS})
       list(APPEND _packcmds
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
@@ -1642,7 +1665,7 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs --index
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
-                 ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled
+                 ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled ${_also}
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs/descriptors --descriptors ${ECCE_PACK_SPECS})
     add_custom_target(code_packs ALL ${_packcmds}
@@ -7603,12 +7626,31 @@ if(ECCE_BUILD_QM)
   install(TARGETS ecce-qm RUNTIME DESTINATION bin COMPONENT client)
 endif()
 # ecce-pw: the built-in plane-wave code (#1032), docs/pw/README.md.  Built and
-# tested only: no install rule, so no package has it, until ECCE offers it.
+# tested, and installed with its pseudopotentials only with ECCE_OFFER_PW.
 # It needs libxc and Eigen as ecce-qm does, so a build without ecce-qm, which
 # downloads nothing, stays that way unless ecce-pw is asked for.
 option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code (not installed)" ${ECCE_BUILD_QM})
 if(ECCE_BUILD_PW)
   add_subdirectory(src/pw)
+endif()
+if(ECCE_OFFER_PW)
+  if(NOT ECCE_BUILD_PW)
+    message(FATAL_ERROR "ECCE_OFFER_PW needs ECCE_BUILD_PW")
+  endif()
+  install(TARGETS ecce-pw RUNTIME DESTINATION bin COMPONENT client)
+  install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/pseudodojo
+          DESTINATION data/client COMPONENT client)
+endif()
+# ECCE-PW as a code (#1189), from the tree whether it is offered or not.
+if(PYTHON3_EXECUTABLE)
+  set(_pw_program)
+  if(ECCE_BUILD_PW)
+    set(_pw_program --program $<TARGET_FILE:ecce-pw>)
+  endif()
+  add_test(NAME eccepw_input
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/ecce_input_test.py ${_pw_program})
+  set_tests_properties(eccepw_input PROPERTIES TIMEOUT 300)
 endif()
 # ecce-md: the built-in classical MD engine (#1031), docs/md/README.md; as a
 # code of ECCE only with ECCE_OFFER_MD.

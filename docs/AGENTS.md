@@ -2482,6 +2482,14 @@ Tests: `lammps_molecules`, `lammps_input`, `lammps_results`, `lammps_beads`, `la
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 
+**ECCE-PW (#1189) is not offered yet**: the plane-wave code (`docs/pw/README.md`)
+is a code only in a build with `-DECCE_OFFER_PW=ON`. Settings: `ES.Theory.PW.*`
+as for Quantum ESPRESSO (k-points, `Occupations`, `Smearing`, `Degauss`,
+`EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
+Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
+`.BandPath`, `.BandSteps`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
+`ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, no spin, neutral cells.
+
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
 in a build with `-DECCE_OFFER_MD=ON`, until its results are read. It is the

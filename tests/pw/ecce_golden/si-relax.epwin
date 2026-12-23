@@ -1,0 +1,18 @@
+title test
+functional pbe
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo Si Si.upf
+cutoff 28 ry
+kpoints 4 4 4
+relax atoms
+relax_force 0.001 ry/bohr
+relax_steps 50
+lattice angstrom
+  0.00000000 2.73300000 2.73300000
+  2.73300000 0.00000000 2.73300000
+  2.73300000 2.73300000 0.00000000
+end
+atoms angstrom
+  Si 0.00000000 0.00000000 0.00000000
+  Si 1.42000000 1.36650000 1.36650000
+end

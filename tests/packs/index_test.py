@@ -27,6 +27,8 @@ def status(sb, index):
 def main():
     sb = Sandbox()
     specs = [build_pack.read_spec(p) for p in sorted(REPO.glob('packs/*/pack.txt'))]
+    # Packs behind a build switch are not in a build where it is off.
+    specs = [s for s in specs if 'offer' not in s]
     built = os.environ.get('ECCE_PACK_BUILT')
     if built:
         folder = Path(built)

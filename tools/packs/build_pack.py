@@ -52,7 +52,7 @@ def read_spec(path):
             spec[key] = values
         elif key == 'pack_only':
             spec[key] = values == ['yes']
-        elif key in ('pack', 'version', 'min_ecce', 'potentials'):
+        elif key in ('pack', 'version', 'min_ecce', 'potentials', 'offer'):
             spec[key] = values[0]
         else:
             raise ValueError('%s: unknown key %s' % (path, key))
@@ -370,14 +370,14 @@ def preinstalled(path=REPO / 'packs/preinstalled.txt'):
     return [name for name in (line.split('#', 1)[0].strip() for line in lines) if name]
 
 
-def unpacked(outdir):
-    """OUTDIR/<name>/ for every pack that comes with ECCE, as `ecce-pack
+def unpacked(outdir, also=()):
+    """OUTDIR/<name>/ for every pack that comes with ECCE, and those of ALSO, as `ecce-pack
     install` would leave it. OUTDIR is made anew: a pack taken off the list
     must not stay in a build tree and so in the packages."""
     outdir = Path(outdir)
     shutil.rmtree(str(outdir), ignore_errors=True)
     made = []
-    for name in preinstalled():
+    for name in preinstalled() + list(also):
         spec = read_spec(REPO / 'packs' / name / 'pack.txt')
         files, modes = collect(spec)
         folder = outdir / spec['pack']
@@ -451,6 +451,8 @@ def main():
                     help='write OUTDIR (here the first argument)/packs-index.json for its zips')
     ap.add_argument('--preinstalled', action='store_true',
                     help='unpack to OUTDIR (here the first argument) the packs of packs/preinstalled.txt')
+    ap.add_argument('--also', nargs='+', default=[], metavar='NAME',
+                    help='with --preinstalled: these packs too (an "offer" switch that is on)')
     ap.add_argument('--descriptors', nargs='+', metavar='SPEC',
                     help='write to OUTDIR (here the first argument) the descriptors without these specs\' codes')
     args = ap.parse_args()
@@ -458,7 +460,7 @@ def main():
         print(index(args.spec))
         return 0
     if args.preinstalled:
-        for path in unpacked(args.spec):
+        for path in unpacked(args.spec, args.also):
             print(path)
         return 0
     if args.descriptors:

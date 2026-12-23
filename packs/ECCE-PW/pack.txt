@@ -1,0 +1,14 @@
+# ECCE-PW, the built-in plane-wave code (src/pw, docs/pw/README.md), as a code
+# (#1189); format as in packs/G09/pack.txt.  "offer": in a build only with that
+# CMake switch, and then it comes with ECCE like those of preinstalled.txt.  The
+# program and its pseudopotentials are ECCE's own, not in the pack.
+pack ECCE-PW
+version 1.0.0
+min_ecce 9.7.0
+offer ECCE_OFFER_PW
+codes ECCE-PW
+fragment ECCE-PW
+cap ECCE-PW.edml
+codereg eccepw*
+parsers ai.eccepw eccepw.* eccepw_*.py
+pixmaps calceccepw.svg

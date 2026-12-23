@@ -1,0 +1,20 @@
+title test
+functional pbe
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo Al Al.upf
+cutoff 40 ry
+kpoints 4 4 4 shift 0.5 0.5 0.5
+smearing gaussian
+smearing_width 0.02 ry
+relax cell
+relax_force 0.001 ry/bohr
+relax_steps 50
+pressure 1.5 gpa
+lattice angstrom
+  0.00000000 2.02000000 2.02000000
+  2.02000000 0.00000000 2.02000000
+  2.02000000 2.02000000 0.00000000
+end
+atoms angstrom
+  Al 0.00000000 0.00000000 0.00000000
+end

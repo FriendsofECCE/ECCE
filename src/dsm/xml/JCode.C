@@ -625,9 +625,11 @@ vector<TRunType> *JCode::runTypes(const TTheory* theory) const
 // and the fallback for every dialog that has no .dlg yet.
 static string nativeDialogCommand(const string& pyfile, const string& pythonCmd)
 {
-  const char *on = getenv("ECCE_NATIVE_DIALOGS");
+  // A dialog named x.dlg in the .edml has no Python form to fall back to.
+  const bool only = pyfile.size() > 4 && pyfile.compare(pyfile.size() - 4, 4, ".dlg") == 0;
+  const char *on = only ? "1" : getenv("ECCE_NATIVE_DIALOGS");
   if (!on || !*on || string(on) == "0" || pyfile.size() < 3) return pythonCmd;
-  string dlg = pyfile.substr(0, pyfile.size() - 3) + ".dlg";
+  string dlg = only ? pyfile : pyfile.substr(0, pyfile.size() - 3) + ".dlg";
   string exe = string(Ecce::ecceHome()) + "/bin/ecce-dialog";
 #ifdef _WIN32
   exe += ".exe";

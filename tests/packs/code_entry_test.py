@@ -40,6 +40,7 @@ WANT = {
     'lammps_es': ('LAMMPS #c2185b', 'LAMMPS|Classical and reactive molecular dynamics and '
                   'minimisation with many force fields.|experimental', 'LAMMPS'),
     'eccemd_es': ('-', '-', 'ECCE-MD'),
+    'eccepw_es': ('-', '-', 'ECCE-PW'),
 }
 KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences'}
 failures = []

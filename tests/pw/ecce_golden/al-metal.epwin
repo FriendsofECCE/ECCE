@@ -1,0 +1,18 @@
+title test
+functional pbe
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo Al Al.upf
+cutoff 40 ry
+kpoints 8 8 8
+smearing cold
+smearing_width 0.02 ry
+forces yes
+stress no
+lattice angstrom
+  0.00000000 2.02000000 2.02000000
+  2.02000000 0.00000000 2.02000000
+  2.02000000 2.02000000 0.00000000
+end
+atoms angstrom
+  Al 0.00000000 0.00000000 0.00000000
+end

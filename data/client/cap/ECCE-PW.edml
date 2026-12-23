@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+   ECCE-PW: the plane-wave DFT code shipped with ECCE (src/pw, program ecce-pw,
+   docs/pw/README.md), for teaching (#1032, #1189).
+
+     * Not offered until its results are read: CMakeLists.txt, ECCE_OFFER_PW.
+     * Settings that mean the same as in Quantum ESPRESSO have its names
+       (ES.Theory.PW.*); ES.*.ECCEPW.* are this code's own.
+     * "Optimize cell" and "Band structure" are settings of Geometry and Energy,
+       because ECCE's run types have no name for them.
+     * Bundled: no registration, see RefMachine::bundledCode().
+     * The dialogs exist only as .dlg.
+-->
+
+<appdescriptor>
+<SupportsDummyAtoms>false</SupportsDummyAtoms>
+<Periodic>true</Periodic>
+<SupportsConstraints>false</SupportsConstraints>
+
+<Editor theorydialog="eccepwtheory.dlg" runtypedialog="eccepwruntype.dlg">
+  <RequiresPeriodic>true</RequiresPeriodic>
+  <Theory category="PW" name="PW" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+
+  <TheorySummary>
+    <item key="ES.Theory.ECCEPW.Functional" label="Functional"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.ECCEPW.CutoffLevel" label="Cutoff"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.PW.KPointScheme" label="k-points"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.PW.Occupations" label="Occupations"></item>
+  </TheorySummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.ECCEPW.Bands" label="Band Structure"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.PW.OptimizeCell" label="Optimize Cell"></item>
+  </RuntypeSummary>
+</Editor>
+
+<DataFiles>
+  <Input  type="primary" mimetype="chemical/x-eccepw-input" comment="true" commentstring="#">eccepw.epwin</Input>
+  <Output type="primary" mimetype="chemical/x-eccepw-output">eccepw.epwout</Output>
+  <Output type="parse" verifypattern="ecce-pw" mimetype="chemical/x-eccepw-output">eccepw.epwout</Output>
+</DataFiles>
+
+<IntegrationFiles>
+  <Template>eccepw.tpl</Template>
+  <InputGenerator>ai.eccepw</InputGenerator>
+  <ParseSpecification>eccepw.desc</ParseSpecification>
+  <LaunchPreprocessor>eccepw.launchpp</LaunchPreprocessor>
+</IntegrationFiles>
+
+</appdescriptor>
