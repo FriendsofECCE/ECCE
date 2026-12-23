@@ -3812,6 +3812,19 @@ void CalcMgr::runTestCommand(const string& line)
       p_reconnectNote = "no such calculation";
       if (node) reconnectJob(node);
       outcome = p_reconnectNote;
+    } else if (command == "terminatejob" || command == "checkonmachine") {
+      // "terminatejob URL", "checkonmachine URL": Run Mgmt > Terminate and
+      // > Check Job on Machine, without a question; answers what they say.
+      const EcceURL url(calcName);
+      WxResourceTreeItemData *node = findNode(url, true, true);
+      if (!node) outcome = "no such calculation";
+      else if (command == "terminatejob") outcome = terminateCalc(node);
+      else {
+        checkJobOnMachine(node);
+        outcome = "";
+        for (const string& line : p_machineCheck[progressKey(url)])
+          outcome += (outcome.empty() ? "" : "; ") + line;
+      }
     } else if (command == "launchselectionrows") {
       // "launchselectionrows URL...": selects those rows in the project table
       // with the focus on the tree, then reports what Launch Selected would
@@ -6981,6 +6994,9 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
       chk = RunMgmt::checkOnMachine(task,
           [this](const RCommandLogin& l, RCommand*& c, string& why) {
             return ReconnectSelected::openLogin(this, 0, l, c, why);
+          },
+          [this](const string& what, const std::function<bool()>& work, bool& res) {
+            return ReconnectSelected::runRemote(this, 0, what, work, res);
           });
     }
     if (!chk.reached) {
@@ -7284,8 +7300,19 @@ bool CalcMgr::terminateForCommand(const vector<EcceURL>& urls,
     // Before the request: the job store records it when the job ends.
     if (!reason.empty()) job->killReason(reason);
     const EcceURL url = n->getUrl();
-    const string msg = terminateCalc(n);
+    bool cancelled = false;
+    const string msg = terminateCalc(n, &cancelled);
     updateUrl(url);
+    // The wait handled events; the folder may have been read again.
+    n = findNode(url, false, true);
+    job = n ? dynamic_cast<TaskJob*>(n->getResource()) : 0;
+    if (cancelled || !job) {
+      lines.push_back(name + "\tno\t" + msg);
+      if (!cancelled) continue;
+      for (size_t k = i + 1; k < urls.size(); k++)
+        lines.push_back(urls[k].toString() + "\tno\tnot tried: cancelled in the Organizer");
+      break;
+    }
     const bool issued = id.empty() ||
         msg.find("has been issued") != string::npos ||
         msg.find("process not found") != string::npos;
@@ -7491,10 +7518,20 @@ void CalcMgr::OnTerminateSelectedClick( wxCommandEvent& event )
   ewxMessageDialog dlg(this, msg, "Terminate?", wxOK | wxCANCEL | wxICON_QUESTION,
                        wxDefaultPosition);
   if (dlg.ShowModal() == wxID_CANCEL) return;
-  for (size_t i = 0; i < live.size(); i++) {
-    const EcceURL url = live[i]->getUrl();
-    terminateCalc(live[i]);
-    updateUrl(url);
+  // By address: each terminate handles events while it waits.
+  vector<EcceURL> jobs;
+  for (WxResourceTreeItemData *n : live) jobs.push_back(n->getUrl());
+  size_t tried = 0;
+  bool cancelled = false;
+  while (tried < jobs.size() && !cancelled) {
+    terminateCalc(findNode(jobs[tried], false, true), &cancelled);
+    updateUrl(jobs[tried]);
+    if (!cancelled) tried++;
+  }
+  if (cancelled) {
+    setMessage("Cancelled: " + std::to_string(tried) + " of " +
+               std::to_string(jobs.size()) + " jobs terminated", WxFeedback::WARNING);
+    return;
   }
   snprintf(msg, sizeof msg, "Terminated %d job%s%s", (int)live.size(),
            live.size() == 1 ? "" : "s",
@@ -13549,10 +13586,12 @@ void CalcMgr::terminateCalc()
       }
 
   if (doit) {
-    vector<EcceURL>::iterator itor = p_currentSelection.begin();
-    for (; itor != p_currentSelection.end(); itor++) {
-      terminateCalc(findNode(*itor, false, true));
-      updateUrl(*itor);
+    // A copy: each terminate handles events while it waits.
+    const vector<EcceURL> urls = p_currentSelection;
+    bool cancelled = false;
+    for (size_t i = 0; i < urls.size() && !cancelled; i++) {
+      terminateCalc(findNode(urls[i], false, true), &cancelled);
+      updateUrl(urls[i]);
     }
   }
 }
@@ -14176,8 +14215,10 @@ void CalcMgr::manageFiles(WxResourceTreeItemData *itemData)
  *
  * @param itemData  the tree node containing the calculation to terminate
  */
-string CalcMgr::terminateCalc(WxResourceTreeItemData *itemData)
+string CalcMgr::terminateCalc(WxResourceTreeItemData *itemData, bool *cancelled)
 {
+  if (cancelled) *cancelled = false;
+  if (!itemData) return "the calculation is no longer there";
   // Get URL
   EcceURL url = itemData->getUrl();
 
@@ -14194,7 +14235,17 @@ string CalcMgr::terminateCalc(WxResourceTreeItemData *itemData)
     delete msg;
     return "";
   }
-  string msg = RunMgmt::terminate(calc);
+  string msg;
+  {
+    ReconnectSelected::DeferMessages defer;
+    msg = RunMgmt::terminate(calc,
+        [this](const RCommandLogin& l, RCommand*& c, string& why) {
+          return ReconnectSelected::openLogin(this, 0, l, c, why);
+        },
+        [this](const string& what, const std::function<bool()>& work, bool& res) {
+          return ReconnectSelected::runRemote(this, 0, what, work, res);
+        }, cancelled);
+  }
   setMessage(msg, WxFeedback::INFO);
   return msg;
 }
@@ -14236,6 +14287,9 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
     lines = RunMgmt::checkOnMachine(calc,
         [this](const RCommandLogin& l, RCommand*& c, string& why) {
           return ReconnectSelected::openLogin(this, 0, l, c, why);
+        },
+        [this](const string& what, const std::function<bool()>& work, bool& res) {
+          return ReconnectSelected::runRemote(this, 0, what, work, res);
         }).describe();
   }
   time_t now = time(0);

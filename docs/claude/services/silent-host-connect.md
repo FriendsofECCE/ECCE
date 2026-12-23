@@ -46,7 +46,8 @@ Both are `RCommand::connectTimeout()` (60 s, `ECCE_SSH_CONNECT_TIMEOUT`).
   (`SshTransport::runImpl`: an idle deadline of the RCommand timeout, 30 s;
   sftp by `SSH_OPTIONS_TIMEOUT`), so a slow login node cost minutes on the
   GUI thread, in `ssh_select` (the loop's 50 ms poll), not a hang.
-  Check Job on Machine still runs its status commands on the GUI thread.
+  Check Job on Machine and Terminate do the same since #628
+  (window-pauses-628.md).
 - **AuthCache stays on the GUI thread** (#780). It has no lock and a change
   publishes over JMS, but `RCommand`'s login looks up and stores the ssh
   password there (`getPassCache`, `setPassCache`, the forget after a

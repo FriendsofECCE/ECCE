@@ -1,0 +1,39 @@
+---
+type: pitfall
+title: "Where the window stops answering: ECCE_STALL_LOG and the pauses found"
+area: services
+paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py]
+issues: [628]
+---
+`ECCE_STALL_LOG=<file>` (any ewxApp program) logs every pause of the event
+loop over 0.3 s with the GUI thread's calls, taken every 0.5 s by SIGURG. The
+signal interrupts poll/sleep in the GUI thread (EINTR), so set it only to
+measure. No calls on Windows. Programs have no exported names: the log says
+`organizer+0x1234`; `nm -C` on the unstripped program gives the function
+(`addr2line` takes minutes on it).
+
+Measured with 300 calculations and 5 s per remote command:
+
+| Action | Pause before | After | Call |
+|---|---|---|---|
+| Terminate | 25.6 s | < 0.3 s | `RunMgmt::terminate`: login and 4 commands |
+| Check Job on Machine | 5.2 s | 0.3 s | `RunMgmt::checkOnMachine`: `execout` |
+| Start | 2.0-2.5 s | same | `ResourceDescriptor::parseResourceDescriptorFile` (DOM node lists walked by index), `registerLocalMachine` (`ProcessMachine::run`) |
+| Reconnect | under 2 s | 1.7 s | `PropertyTask::deleteProperties`: one rename per property; login and copy already run on a worker |
+| Open a project | 0.7-0.95 s | same | table fill: `Ecce::serverUser` reads the preferences per icon |
+| Open the editor | 0.4-0.5 s | same | `InputVerifier::run`, building the panels |
+
+- `RunMgmt::terminate` and `checkOnMachine` take the same login and remote
+  functions as `JobCatchUp`. The worker holds copies only; `killRequested` is
+  written on the GUI thread, between the look at the run directory and the
+  request. After a Cancel during the request it stays set, since the request
+  may still take effect.
+- The wait handles events: look the tree item up by address again after
+  `terminateCalc`. A Cancel ends the whole batch.
+- Not measured, but still ssh on the GUI thread by reading the code:
+  `MachineBrowser.C`, `LaunchPanel.C` (the `RCommand` near line 600),
+  `RunMgmt::cleanServerDirs`, `updateCacheFromComputeHost`.
+- A control socket path over 108 bytes silently turns the fake ssh of a test
+  off (ECCE uses its built-in client): keep `ECCE_SSH_CONTROL_DIR` short.
+
+Test: `apps_organizer_stalls`.

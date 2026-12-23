@@ -23,7 +23,19 @@ class RunMgmt
 {
    public:
 
-      static string terminate(const TaskJob *calc);
+      // As in JobCatchUp: a LoginFn opens the connection and a RemoteFn runs
+      // work off the GUI thread; false means the user cancelled the wait.
+      using LoginFn = std::function<bool(const RCommandLogin&, RCommand*&,
+                                         string&)>;
+      using RemoteFn = std::function<bool(const string& what,
+                                          const std::function<bool()>& work,
+                                          bool& result)>;
+
+      // Without the functions everything runs on the calling thread.
+      static string terminate(const TaskJob *calc,
+                              const LoginFn& login = nullptr,
+                              const RemoteFn& remote = nullptr,
+                              bool *cancelled = 0);
       static string cleanServerDirs(const TaskJob *calc);
       static bool jobStoreRunning(const string& jobID);
 
@@ -47,10 +59,9 @@ class RunMgmt
         // Plain sentences, one per line, for the Progress box and tests.
         vector<string> describe() const;
       };
-      // login, when given, opens the connection (off the GUI thread).
       static MachineCheck checkOnMachine(const TaskJob *calc,
-        const std::function<bool(const RCommandLogin&, RCommand*&, string&)>&
-          login = nullptr);
+                                         const LoginFn& login = nullptr,
+                                         const RemoteFn& remote = nullptr);
 
       /**
        * Register the local machine if not already registered.

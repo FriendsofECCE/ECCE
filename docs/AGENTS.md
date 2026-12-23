@@ -1046,6 +1046,12 @@ existing login is used and no password is asked. Hooks: `listing` answers
 `idle` or `loading URL`, then `bar=0|1 applied=N`; `listingcancel` presses
 Cancel.
 
+`ECCE_STALL_LOG=<file> ecce` finds out why a window does not answer: each
+pause over 0.3 s is appended with the time, the program, its length and the
+calls it was in (`organizer+0x1234` where the program has no names; no calls
+on Windows). Organizer test commands `terminatejob URL` and `checkonmachine
+URL` run Terminate and Check Job on Machine without a question.
+
 Start feedback (#1071, `ECCE_TEST_ORGANIZER`): `start TOOL [URL]` shows a busy
 cursor, "Opening the <tool> for <calculation>..." in the status line, a "Starting
 the <tool>..." window after 1.5 s and a "has not started" note after 30 s; a
