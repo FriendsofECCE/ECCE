@@ -10,6 +10,10 @@
 //                                  the geometric mean in both)
 //   ewald_accuracy <x>             default 1e-5, see ewald.hpp
 //   timestep <ps> (0.002), steps <n> (1000)
+//   equilibration_steps <n> (0)    steps before those of `steps`, on the same time
+//                                  axis; the averages leave them out
+//   equilibration_ensemble <nvt|npt>   default npt before npt, nvt otherwise
+//   equilibration_tau <ps>         thermostat_tau of that part (default the same)
 //   temperature <K>                starting velocities, and the thermostat
 //   velocities <draw|keep>         default draw if there is a temperature, but
 //                                  keep after read_restart
@@ -67,11 +71,15 @@ struct Input {
   MinimizeOptions min;
   double timestep = 0.002;
   long steps = 1000, first_step = 0;
+  long equilibration_steps = 0;    // before steps
+  long production_start() const { return first_step + equilibration_steps; }
+  double time_at(long step) const { return start_time + static_cast<double>(step - first_step) * timestep; }
   double temperature = -1;         // K; < 0: not given
   bool draw_velocities = false, minimize_first = false;
   std::vector<std::string> models;   // name and source
   double snapped = 0;              // nm, longest move that made rigid molecules exact
   EnsembleOptions ensemble;        // with the temperature above
+  EnsembleOptions equilibration;   // as ensemble, but its own kind and tau
   uint64_t seed = 1;
   bool remove_momentum = true, print_forces = false;
   long restart_every = 0;

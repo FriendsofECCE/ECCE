@@ -36,7 +36,7 @@ double StepRandom::sum_of_squares(int n) {
 }
 
 EnsembleVerlet::EnsembleVerlet(double dt, const EnsembleOptions& o, uint64_t seed, long step, double exchanged)
-    : VelocityVerlet(dt), o_(o), seed_(seed), step_(step), exchanged_(exchanged), kt_(kBoltzmann * o.temperature) {}
+    : VelocityVerlet(dt, exchanged), o_(o), seed_(seed), step_(step), kt_(kBoltzmann * o.temperature) {}
 
 void EnsembleVerlet::step(System& s, ForceField& ff) {
   VelocityVerlet::step(s, ff);

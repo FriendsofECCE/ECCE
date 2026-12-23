@@ -41,7 +41,6 @@ class EnsembleVerlet : public VelocityVerlet {
   // step: number of the step the system is at; exchanged: as saved.
   EnsembleVerlet(double dt, const EnsembleOptions& o, uint64_t seed, long step, double exchanged);
   void step(System& s, ForceField& ff) override;
-  double exchanged() const override { return exchanged_; }
   double barostat_acceptance() const { return tried_ ? static_cast<double>(accepted_) / static_cast<double>(tried_) : 1.0; }
 
  private:
@@ -50,7 +49,7 @@ class EnsembleVerlet : public VelocityVerlet {
   EnsembleOptions o_;
   uint64_t seed_;
   long step_, tried_ = 0, accepted_ = 0, refused_ = 0;
-  double exchanged_, kt_;
+  double kt_;
 };
 
 }  // namespace md
