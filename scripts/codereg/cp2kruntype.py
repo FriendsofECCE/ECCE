@@ -1,5 +1,7 @@
 from templates import *
 
+NEB_RUNTYPES = ("Transition State (NEB)", "Transition State (NEB-CI)")
+
 # ECCE CP2K "Runtype Details" dialog.  Energy maps to RUN_TYPE ENERGY (or
 # ENERGY_FORCE with the Forces box, which also prints the forces) and
 # Geometry to GEO_OPT; ai.cp2k writes the &MOTION section from the second.
@@ -69,6 +71,44 @@ class Cp2kRunTypePanel(EccePanel):
                                         export=1)
             convSizer.AddWidget(self.maxDR)
             self.panelSizer.Add(convSizer)
+
+        # Reactant, product and an optional guess are picked in the Calculation
+        # Editor; the keys are the ones the other NEB dialogs use.
+        elif EcceGlobals.RunType in NEB_RUNTYPES:
+            nebSizer = EcceBoxSizer(self, label="Nudged Elastic Band", cols=1)
+            self.nebImages = EcceSpinCtrl(self,
+                                          hardRange="[1..)",
+                                          softRange="[1..32]",
+                                          name="ES.Runtype.NEB.Images",
+                                          default=8,
+                                          label="Images between the ends:",
+                                          export=1)
+            nebSizer.AddWidget(self.nebImages)
+            self.nebSpring = EcceFloatInput(self,
+                                            unit="Ha/bohr^2",
+                                            name="ES.Runtype.NEB.Spring",
+                                            default=0.02,
+                                            hardRange="(0..)",
+                                            softRange="[0.001..0.5]",
+                                            label="Spring constant:",
+                                            export=1)
+            nebSizer.AddWidget(self.nebSpring)
+            self.nebPreopt = EcceComboBox(self,
+                                          choices=["Automatic", "Yes", "No"],
+                                          name="ES.Runtype.NEB.PreoptEnds",
+                                          default=0,
+                                          label="Re-optimise the end points at this level:",
+                                          export=1)
+            nebSizer.AddWidget(self.nebPreopt)
+            self.nebMax = EcceSpinCtrl(self,
+                                       hardRange="[1..)",
+                                       softRange="[1..1000]",
+                                       name="ES.Runtype.NEB.MaxIter",
+                                       default=100,
+                                       label="Maximum Steps:",
+                                       export=1)
+            nebSizer.AddWidget(self.nebMax)
+            self.panelSizer.Add(nebSizer)
 
         self.AddButtons()
 

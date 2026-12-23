@@ -2,6 +2,8 @@
 # the maximum displacement and their RMS values are below their limits;
 # ai.cp2k sets the RMS limits from the two here at CP2K's own ratios.
 
+list NEB = Transition State (NEB)|Transition State (NEB-CI)
+
 dialog title="ECCE CP2K Editor: Runtype Details"
 
 box label="Properties" when="runtype==Energy"
@@ -14,3 +16,9 @@ int name=ES.Runtype.GPW.MaxIter label="Maximum Steps:" default=100 hard="[1..)" 
 box label="Convergence" when="runtype==Geometry"
 float name=ES.Runtype.GPW.MaxForce label="Maximum Force:" unit=Ha/bohr default=0.00045 hard="(0..)" soft="[0.00001..0.01]" export=1
 float name=ES.Runtype.GPW.MaxDR label="Maximum Displacement:" unit=bohr default=0.003 hard="(0..)" soft="[0.0001..0.05]" export=1
+
+box label="Nudged Elastic Band" cols=1 when="runtype in @NEB"
+int name=ES.Runtype.NEB.Images label="Images between the ends:" default=8 hard="[1..)" soft="[1..32]" export=1
+float name=ES.Runtype.NEB.Spring label="Spring constant:" unit="Ha/bohr^2" default=0.02 hard="(0..)" soft="[0.001..0.5]" export=1
+combo name=ES.Runtype.NEB.PreoptEnds label="Re-optimise the end points at this level:" choices="Automatic|Yes|No" default=Automatic export=1
+int name=ES.Runtype.NEB.MaxIter label="Maximum Steps:" default=100 hard="[1..)" soft="[1..1000]" export=1

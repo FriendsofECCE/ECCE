@@ -32,6 +32,7 @@
 ################################################################################
 
 
+import errno
 import os
 from pathlib import Path
 import re
@@ -84,8 +85,13 @@ class CP2K(Generator):
 
     def verifyRunType(self):
         rt = self.value('RunType')
-        if rt not in (b'Energy', b'Geometry'):
-            raise GeneratorError(b"Runtype '" + rt + b"' is not supported for CP2K.\n  Supported: Energy (ENERGY), Geometry (GEO_OPT).\n", 255)
+        if rt not in (b'Energy', b'Geometry') and not self.isBand():
+            raise GeneratorError(b"Runtype '" + rt + b"' is not supported for CP2K.\n  Supported: Energy (ENERGY), Geometry (GEO_OPT), Transition State (NEB, NEB-CI).\n", 255)
+        if self.isBand() and not os.access('neb_product.xyz', os.R_OK):
+            raise GeneratorError(b'The NEB run types need a product structure: pick the product calculation in the Calculation Editor.', errno.ENOENT)
+
+    def isBand(self):
+        return self.value('RunType') in (b'Transition State (NEB)', b'Transition State (NEB-CI)')
 
     def verifyDispersion(self):
         if self.dispersionType() and not self.functionalInfo()['d3']:
@@ -313,7 +319,7 @@ class CP2K(Generator):
         return rows
 
     def CP2KGlobal(self, *args):
-        run = b'GEO_OPT' if self.value('RunType') == b'Geometry' else (b'ENERGY_FORCE' if self.flag('ES.Runtype.GPW.PrintForces', 1) else b'ENERGY')
+        run = b'BAND' if self.isBand() else b'GEO_OPT' if self.value('RunType') == b'Geometry' else (b'ENERGY_FORCE' if self.flag('ES.Runtype.GPW.PrintForces', 1) else b'ENERGY')
         return b'\n'.join([b'&GLOBAL', b'  PROJECT ' + self.projectName(), b'  RUN_TYPE ' + run, b'  PRINT_LEVEL MEDIUM', b'  ECHO_INPUT', b'&END GLOBAL'])
 
     def needsForces(self):
@@ -425,6 +431,8 @@ class CP2K(Generator):
     # The optimiser criteria: CP2K wants all four, and its own defaults keep
     # the RMS values at 2/3 (forces) and 1/2 (displacements) of the maxima.
     def CP2KMotion(self, *args):
+        if self.isBand():
+            return self.bandSection()
         if self.value('RunType') != b'Geometry':
             self.line = b''
             return b''
@@ -438,6 +446,49 @@ class CP2K(Generator):
                            b'    MAX_DR ' + maxdr, b'    RMS_DR %.6g' % (numeric(maxdr) / 2.0),
                            b'  &END GEO_OPT', b'  &PRINT', b'    &TRAJECTORY', b'      FILENAME __STD_OUT__',
                            b'      FORMAT XYZ', b'    &END TRAJECTORY', b'  &END PRINT', b'&END MOTION'])
+
+    # Re-optimise the two ends inside the band: always when asked, never when
+    # refused, and for "Automatic" when they came from another level (the
+    # Calculation Editor sets LevelsDiffer), as for the other NEB codes.
+    def optimiseEnds(self):
+        choice = self.value('ES.Runtype.NEB.PreoptEnds')
+        return choice == b'Yes' or choice != b'No' and self.value('ES.Runtype.NEB.LevelsDiffer') == b'true'
+
+    def xyzRows(self, path):
+        rows = []
+        with open(path, 'rb') as f:
+            for line in f.read().splitlines()[2:]:
+                m = re.match(rb'\s*([A-Za-z]{1,2})\w*\s+(\S+)\s+(\S+)\s+(\S+)', line)
+                if m:
+                    rows.append((m[1], m[2], m[3], m[4]))
+        if len(rows) != len(self.atoms):
+            raise GeneratorError(b'%s has %d atoms, this structure has %d: both ends of a band need the same atoms in the same order.' % (path.encode(), len(rows), len(self.atoms)), 255)
+        return rows
+
+    # A replica lists positions only, in the atom order of &SUBSYS/&COORD.
+    # Given: this structure, an optional guess in between, the product.  CP2K
+    # spaces the other replicas between them; the count includes both ends.
+    def bandSection(self):
+        ci = self.value('RunType') == b'Transition State (NEB-CI)'
+        given = [[(t,) + tuple(x) for t, x in self.atoms]]
+        for name in ('neb_guess.xyz', 'neb_product.xyz'):
+            if os.access(name, os.R_OK):
+                given.append(self.xyzRows(name))
+        steps = self.intOr('ES.Runtype.NEB.MaxIter', b'100')
+        out = [b'&MOTION', b'  &BAND', b'    BAND_TYPE ' + (b'CI-NEB' if ci else b'IT-NEB'),
+               b'    NUMBER_OF_REPLICA %d' % (int(self.intOr('ES.Runtype.NEB.Images', b'8')) + 2),
+               b'    K_SPRING ' + self.numOr('ES.Runtype.NEB.Spring', b'0.02')]
+        if ci:
+            out += [b'    &CI_NEB', b'      NSTEPS_IT 5', b'    &END CI_NEB']
+        out += [b'    &OPTIMIZE_BAND', b'      OPT_TYPE DIIS',
+                b'      OPTIMIZE_END_POINTS ' + (b'T' if self.optimiseEnds() else b'F'),
+                b'      &DIIS', b'        MAX_STEPS ' + steps, b'      &END DIIS', b'    &END OPTIMIZE_BAND']
+        for rows in given:
+            out += [b'    &REPLICA', b'      &COORD']
+            for tag, x, y, z in rows:
+                out.append(b'        %16.10f %16.10f %16.10f' % (numeric(x), numeric(y), numeric(z)))
+            out += [b'      &END COORD', b'    &END REPLICA']
+        return b'\n'.join(out + [b'  &END BAND', b'&END MOTION'])
 
     def _prepare(self):
         self.collectSpecies()
