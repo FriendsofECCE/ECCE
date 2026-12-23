@@ -2,7 +2,7 @@
 type: map
 title: "One force field description for GROMACS and LAMMPS: md_forcefield.py, read from grompp -pp, written by lammps_molecules.py (#1482)"
 area: codereg
-paths: ["scripts/parsers/md_forcefield.py", "scripts/parsers/lammps_molecules.py", "scripts/parsers/lammps_topology.py", "tests/lammps/molecules_test.py", "packs/LAMMPS/pack.txt"]
+paths: ["scripts/parsers/md_forcefield.py", "scripts/parsers/lammps_molecules.py", "scripts/parsers/lammps_topology.py", "tests/lammps/molecules_test.py", "tests/lammps/prepared_test.py", "scripts/parsers/ai.lammps", "scripts/parsers/lammps.launchpp", "packs/LAMMPS/pack.txt"]
 issues: [1482, 1172]
 ---
 `md_forcefield.ForceField` holds atom types (LJ, charge, mass), overrides per
@@ -51,3 +51,15 @@ dependency was wanted.
 
 `lammps_molecules` compares every term with stored GROMACS numbers for water,
 decane, Trp-cage, a CHARMM tryptophan and a file with the remaining functions.
+
+## Theory Molecular
+
+- `ai.lammps` reads the folder (`md_forcefield.prepared()`) on the ECCE machine;
+  `lammps.launchpp` writes its atoms to `ecce-structure.mvm` and
+  `Launch::adoptMadeStructure` stores them, without residue names.
+- **Never minimise under `fix shake`.** LAMMPS then imitates the constraints by
+  springs: Trp-cage in water went to +1.8e8 kcal/mol, a water box stopped after 3
+  steps, and LAMMPS still ended normally. `minimise()` takes the fix off and
+  puts it back before dynamics. The water's bond and angle constants act only there.
+- Step-0 comparison with GROMACS needs `vdw-modifier=None` and
+  `coulomb-modifier=None`: GROMACS shifts both terms by default, the deck does not.

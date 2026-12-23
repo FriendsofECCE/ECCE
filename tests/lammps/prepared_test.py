@@ -2,7 +2,8 @@
 """ai.lammps with the theory Molecular (#1482): the folder of a GROMACS Prepare
 becomes a whole deck. The topology with its includes gives the same force
 field as grompp's expanded one, step 0 has GROMACS' stored energies, 1000 steps
-NVT with rigid water keep the temperature, a restart goes on where it ended."""
+NVT with rigid water keep the temperature, a restart goes on where it ended.
+A peptide in water keeps its energy at 2 fs; water keeps its density at 1 bar."""
 import json
 import re
 import shutil
@@ -109,6 +110,25 @@ def main():
         again = thermo(log)
         check(code == 0 and abs(again[0]['PotEng'] - rows[-1]['PotEng']) < 0.05, 'a restart goes on where it ended',
               (again[:1], rows[-1], out[-500:], log[-500:]))
+        # Dihedrals, constrained X-H bonds and rigid water together, in a tilted cell.
+        text, err = make(top / 'nve', MD, system(top, 'trpcage'), Ensemble='NVE', Temperature=300, TimeStep=2, Steps=600,
+                         ThermoEvery=50, StageMinimise=1, MaxSteps=100, StageEquilibrate=1, EquilibrationSteps=300)
+        code, log, out = run(lmp, top / 'nve', text)
+        rows = thermo(log)[-11:]
+        drift = KCAL * (rows[-1]['TotEng'] - rows[0]['TotEng']) if code == 0 else 1e9
+        check(rows[-1]['Step'] == 900 and abs(drift) < 15, 'Trp-cage in water keeps its energy, 1 ps NVE', (drift, out[-500:]))
+        # Under fix shake this minimisation blew up within 100 steps.
+        text, err = make(top / 'geometry', 'Geometry', top / 'gmx-trpcage', MaxSteps=200)
+        code, log, out = run(lmp, top / 'geometry', text)
+        ends = [r['PotEng'] for r in thermo(log)] if code == 0 else [0, 0]
+        check(ends[-1] < ends[0] - 100, 'a minimisation with rigid water goes downhill', (ends[0], ends[-1], out[-500:]))
+        text, err = make(top / 'npt', MD, water, Ensemble='NPT', Temperature=300, Pressure=1, TimeStep=2, Steps=1500,
+                         ThermoEvery=50, Cutoff=9, StageMinimise=1, MaxSteps=100, StageEquilibrate=1, EquilibrationSteps=300)
+        code, log, out = run(lmp, top / 'npt', text)
+        rows = thermo(log)[-20:]
+        density = sum(r.get('Density', 0) for r in rows) / len(rows)
+        check(code == 0 and 0.94 < density < 1.06, 'the density of water at 1 bar', (density, out[-500:]))
+        print('drift %.2f kJ/mol in 1 ps, density %.3f g/cm3' % (drift, density))
     finally:
         shutil.rmtree(str(top), ignore_errors=True)
     return check.finish()
