@@ -245,6 +245,11 @@ releases, and why each fix was made, are in `docs/HISTORY.md`.
      releases; drop the oldest minor when a new one is added. Everything
      older is on the releases page. -->
 
+- **v8.18.15** — The last release of ECCE 8. Launch no longer cuts an input
+  file at its first line of 254 or more characters. NWChem inputs with the
+  exponents of LANL2TZ, LANL08 or modified LANL2DZ get the right effective
+  core potential. Stepping through the geometry trace of a repeated cell no
+  longer crashes.
 - **v8.18.14** — A job that fails keeps its output: when a code stopped in the
   middle of a section ECCE reads (for example ORCA dying after printing its
   orbitals), the job monitor gave up before storing the output file, the
