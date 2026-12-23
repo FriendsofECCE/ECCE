@@ -1,6 +1,0 @@
-title: test
-Category: FF
-Theory: Molecular
-RunType: Molecular Dynamics
-Charge: 0
-ES.Theory.LAMMPS.PreparedSystem: /home/andy/tmp/ecce/wt-1484-viscosity/prepared-utf5g9mf/cage
