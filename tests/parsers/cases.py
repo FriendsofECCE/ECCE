@@ -3413,6 +3413,20 @@ MOFILE_CASES = [
         expect={},
         expect_no_keys={'SCANGEOM'},
     ),
+    # ORCA rigid scan (#818): the jobs ai.orca writes for H2 at six bond
+    # lengths (HF/3-21G), run with real ORCA 6.1.1.
+    dict(
+        name='orca-h2-rigid-scan',
+        script='orca.rigidscan',
+        fixture='orca/h2_rigid_scan.out',
+        parse_args=('.', 'Energy', 'SCF', 'RHF', '0'),
+        expect={
+            'SCANCOORD': {'values': '0.50000 0.70000 0.90000 1.10000 1.30000 1.50000', 'units': 'Angstrom'},
+            'SCANENERGY': {'values': '-1.050801398304 -1.121994953418 -1.108363487183 -1.072045646817 '
+                                     '-1.031548127625 -0.992217025127', 'units': 'Hartree'},
+            'SCANGEOM': {'size': '1 2 3', 'columnlabels': 'X Y Z'},
+        },
+    ),
     # ORCA relaxed scan structures (#410): real ORCA 6.1.1 .allxyz of the
     # h2o2 dihedral scan (7 points); the last frame is point 7.
     dict(

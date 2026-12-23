@@ -8,7 +8,7 @@ import sys
 data = sys.stdin.buffer.read()
 here = os.path.dirname(os.path.abspath(__file__))
 status = 0
-for script in ("orca.scanmos", "orca.bondorder"):
+for script in ("orca.scanmos", "orca.bondorder", "orca.rigidscan"):
     proc = subprocess.run([sys.executable, os.path.join(here, script)] + sys.argv[1:], input=data)
     status = status or proc.returncode
 sys.exit(status)

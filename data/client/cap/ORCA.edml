@@ -49,6 +49,7 @@
 <SupportsConstraints>true</SupportsConstraints>
 <ConstraintKinds>fixed, bond, angle, torsion</ConstraintKinds>
 <ConstraintRuntypes>Geometry, GeoVib</ConstraintRuntypes>
+<ScanRuntypes>Energy</ScanRuntypes>
 
 
 <GeometryConstraintRules>

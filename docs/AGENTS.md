@@ -551,7 +551,7 @@ the last geometry step, once per run.
 A scan constraint on an **Energy** run is a rigid scan: one energy per
 structure, the coordinate stepped, the far side of it moved as a rigid body,
 nothing relaxed. A code opts in with `<ScanRuntypes>Energy</ScanRuntypes>` in
-its `.edml` (ECCE-QM does). The results use the same keys (SCANCOORD,
+its `.edml` (ECCE-QM and ORCA do; ORCA writes one job per structure with `$new_job`, each reading the orbitals of the one before). The results use the same keys (SCANCOORD,
 SCANENERGY, SCANGEOM) and the panel opens as `ECCE_OPEN_PANEL=Rigid Scan`;
 the `scan*` script commands act on either. Engine input: a `scan` block with
 `runtype energy`. Test: `tests/qm/rigid_scan_test.py`.
