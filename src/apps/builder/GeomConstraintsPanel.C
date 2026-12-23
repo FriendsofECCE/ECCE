@@ -19,7 +19,7 @@
 #include "tdat/GeomRestraint.H"
 
 #include "Builder.H"
-#include "GeomConstraintsDialog.H"
+#include "GeomConstraintsPanel.H"
 #include <algorithm>
 #include <wx/checkbox.h>
 #include <wx/spinctrl.h>
@@ -96,91 +96,79 @@ string springOf(const GeomConstraint *c)
 }
 
 
-GeomConstraintsDialog::GeomConstraintsDialog(Builder *builder)
-  : wxDialog(builder, wxID_ANY, "Geometry Constraints", wxDefaultPosition,
-             wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
-    p_builder(builder)
+GeomConstraintsPanel::GeomConstraintsPanel(Builder *builder)
+  : wxPanel(builder, wxID_ANY), p_builder(builder)
 {
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
-  const int pad = 8;
+  const int pad = FromDIP(4);
 
-  wxStaticText *help = new wxStaticText(this, wxID_ANY, wxString::FromUTF8(
-      "Select 2, 3 or 4 atoms in the viewer (Shift+click adds one), then "
-      "press a button. Constrain holds the value; Restrain pulls towards it; "
-      "Scan steps it, relaxing the rest; Fix Atoms holds atoms in place."));
-  help->Wrap(440);
-  top->Add(help, 0, wxALL | wxEXPAND, pad);
-
-  p_pick = new wxStaticText(this, wxID_ANY, "");
-  p_pick->SetFont(p_pick->GetFont().Bold());
-  top->Add(p_pick, 0, wxLEFT | wxRIGHT | wxEXPAND, pad);
-
-  wxBoxSizer *act = new wxBoxSizer(wxHORIZONTAL);
+  //  Two by two: four in a row are wider than the side column.
+  wxGridSizer *act = new wxGridSizer(2, pad, pad);
   p_constrain = new wxButton(this, ID_CONSTRAIN, "Constrain");
+  p_constrain->SetToolTip("Hold the bond, angle or torsion of the selected "
+                          "atoms at its value");
   p_restrain = new wxButton(this, ID_RESTRAIN, "Restrain");
+  p_restrain->SetToolTip("Pull the bond, angle or torsion of the selected "
+                         "atoms towards its value with a spring");
   p_scan = new wxButton(this, ID_SCAN, "Scan...");
+  p_scan->SetToolTip("Step the bond, angle or torsion of the selected atoms, "
+                     "relaxing the rest");
   p_fix = new wxButton(this, ID_FIX, "Fix Atoms");
-  act->Add(p_constrain, 0, wxRIGHT, 4);
-  act->Add(p_restrain, 0, wxRIGHT, 4);
-  act->Add(p_scan, 0, wxRIGHT, 4);
-  act->Add(p_fix, 0);
-  top->Add(act, 0, wxALL, pad);
+  p_fix->SetToolTip("Hold the selected atoms in place");
+  act->Add(p_constrain, 0, wxEXPAND);
+  act->Add(p_restrain, 0, wxEXPAND);
+  act->Add(p_scan, 0, wxEXPAND);
+  act->Add(p_fix, 0, wxEXPAND);
+  top->Add(act, 0, wxALL | wxEXPAND, pad);
 
-  p_status = new wxStaticText(this, wxID_ANY, "");
-  top->Add(p_status, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, pad);
-
-  p_list = new wxListView(this, ID_LIST, wxDefaultPosition, wxSize(440, 150),
+  p_list = new wxListView(this, ID_LIST, wxDefaultPosition,
+                          FromDIP(wxSize(200, 90)),
                           wxLC_REPORT | wxBORDER_SUNKEN);
-  p_list->AppendColumn("Constraint", wxLIST_FORMAT_LEFT, 110);
-  p_list->AppendColumn("Atoms", wxLIST_FORMAT_LEFT, 170);
-  p_list->AppendColumn("Value", wxLIST_FORMAT_LEFT, 80);
-  p_list->AppendColumn("Spring", wxLIST_FORMAT_LEFT, 70);
-  top->Add(p_list, 1, wxLEFT | wxRIGHT | wxEXPAND, pad);
+  p_list->AppendColumn("Constraint", wxLIST_FORMAT_LEFT, FromDIP(85));
+  p_list->AppendColumn("Atoms", wxLIST_FORMAT_LEFT, FromDIP(110));
+  p_list->AppendColumn("Value", wxLIST_FORMAT_LEFT, FromDIP(75));
+  p_list->AppendColumn("Spring", wxLIST_FORMAT_LEFT, FromDIP(60));
+  top->Add(p_list, 2, wxLEFT | wxRIGHT | wxEXPAND, pad);
 
-  wxBoxSizer *edit = new wxBoxSizer(wxHORIZONTAL);
+  wxGridSizer *edit = new wxGridSizer(2, pad, pad);
   p_edit = new wxButton(this, ID_EDIT, "Edit Value...");
   p_remove = new wxButton(this, ID_REMOVE, "Remove");
   p_clear = new wxButton(this, ID_CLEAR, "Clear All");
-  edit->Add(p_edit, 0, wxRIGHT, 4);
-  edit->Add(p_remove, 0, wxRIGHT, 4);
-  edit->Add(p_clear, 0);
-  top->Add(edit, 0, wxALL, pad);
-
-  p_note = new wxStaticText(this, wxID_ANY, "");
-  top->Add(p_note, 0, wxLEFT | wxRIGHT | wxEXPAND, pad);
-
-  wxBoxSizer *bottom = new wxBoxSizer(wxHORIZONTAL);
   p_save = new wxButton(this, ID_SAVE, "Save");
   p_save->SetToolTip("Save the structure with its constraints");
-  bottom->AddStretchSpacer(1);
-  bottom->Add(p_save, 0, wxRIGHT, 4);
-  bottom->Add(new wxButton(this, wxID_CLOSE, "Close"), 0);
-  top->Add(bottom, 0, wxALL | wxEXPAND, pad);
+  edit->Add(p_edit, 0, wxEXPAND);
+  edit->Add(p_remove, 0, wxEXPAND);
+  edit->Add(p_clear, 0, wxEXPAND);
+  edit->Add(p_save, 0, wxEXPAND);
+  top->Add(edit, 0, wxALL | wxEXPAND, pad);
 
-  SetSizerAndFit(top);
+  //  A text control scrolls by itself: a long message moves no button.
+  p_text = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
+                          wxSize(FromDIP(200), 6 * GetCharHeight()),
+                          wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP);
+  top->Add(p_text, 1, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, pad);
 
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnConstrain, this, ID_CONSTRAIN);
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnRestrain, this, ID_RESTRAIN);
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnFix, this, ID_FIX);
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnScan, this, ID_SCAN);
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnSave, this, ID_SAVE);
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnEdit, this, ID_EDIT);
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnRemove, this, ID_REMOVE);
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnClearAll, this, ID_CLEAR);
-  Bind(wxEVT_BUTTON, &GeomConstraintsDialog::OnClose, this, wxID_CLOSE);
-  Bind(wxEVT_LIST_ITEM_ACTIVATED, &GeomConstraintsDialog::OnListActivated,
-       this, ID_LIST);
-  Bind(wxEVT_LIST_ITEM_SELECTED, &GeomConstraintsDialog::OnListSelected,
-       this, ID_LIST);
-  Bind(wxEVT_LIST_ITEM_DESELECTED, &GeomConstraintsDialog::OnListSelected,
-       this, ID_LIST);
-  Bind(wxEVT_CLOSE_WINDOW, &GeomConstraintsDialog::OnCloseWindow, this);
+  SetSizer(top);
 
-  refresh();
+  Bind(wxEVT_BUTTON, &GeomConstraintsPanel::OnConstrain, this, ID_CONSTRAIN);
+  Bind(wxEVT_BUTTON, &GeomConstraintsPanel::OnRestrain, this, ID_RESTRAIN);
+  Bind(wxEVT_BUTTON, &GeomConstraintsPanel::OnFix, this, ID_FIX);
+  Bind(wxEVT_BUTTON, &GeomConstraintsPanel::OnScan, this, ID_SCAN);
+  Bind(wxEVT_BUTTON, &GeomConstraintsPanel::OnSave, this, ID_SAVE);
+  Bind(wxEVT_BUTTON, &GeomConstraintsPanel::OnEdit, this, ID_EDIT);
+  Bind(wxEVT_BUTTON, &GeomConstraintsPanel::OnRemove, this, ID_REMOVE);
+  Bind(wxEVT_BUTTON, &GeomConstraintsPanel::OnClearAll, this, ID_CLEAR);
+  Bind(wxEVT_LIST_ITEM_ACTIVATED, &GeomConstraintsPanel::OnListActivated,
+       this, ID_LIST);
+  Bind(wxEVT_LIST_ITEM_SELECTED, &GeomConstraintsPanel::OnListSelected,
+       this, ID_LIST);
+  Bind(wxEVT_LIST_ITEM_DESELECTED, &GeomConstraintsPanel::OnListSelected,
+       this, ID_LIST);
+  Bind(wxEVT_SHOW, &GeomConstraintsPanel::OnShow, this);
 }
 
 
-void GeomConstraintsDialog::refresh()
+void GeomConstraintsPanel::refresh()
 {
   GeomConstraintModel *model = p_builder->constraintModel(true);
   if (model) model->cleanUnmatchedAtoms();
@@ -191,7 +179,8 @@ void GeomConstraintsDialog::refresh()
   if (!model) {
     text = "There is no structure to constrain.";
   } else if (n == 0) {
-    text = "No atoms selected. Click an atom in the viewer.";
+    text = "Select 2, 3 or 4 atoms in the viewer (Shift+click adds one), "
+           "then press a button.";
   } else if (n == 1) {
     text = "Selected " + constraintAtomName(model->getFragment(), sel[0]) +
            ". Add a second atom for a bond, a third for an angle, a fourth "
@@ -205,19 +194,36 @@ void GeomConstraintsDialog::refresh()
            "torsion needs 2, 3 or 4 atoms; Fix Atoms accepts any number.";
   }
   p_pickText = text;
-  p_pick->SetLabel(wxString::FromUTF8(text));
-  p_pick->Wrap(440);
-
   fillList();
   updateButtons();
-  p_note->SetLabel(wxString::FromUTF8(noteText()));
-  p_note->Wrap(440);
-  Layout();
-  Fit();
+  showText();
 }
 
 
-string GeomConstraintsDialog::noteText() const
+void GeomConstraintsPanel::showText()
+{
+  string text = p_statusText;
+  if (!text.empty()) text += "\n";
+  text += p_pickText + "\n" + noteText();
+  const wxString shown = wxString::FromUTF8(text);
+  if (p_text->GetValue() != shown) p_text->ChangeValue(shown);
+}
+
+
+string GeomConstraintsPanel::shownText() const
+{
+  return string(p_text->GetValue().ToUTF8());
+}
+
+
+void GeomConstraintsPanel::structureChanged(const string& news)
+{
+  if (!news.empty()) p_statusText = news;
+  refresh();
+}
+
+
+string GeomConstraintsPanel::noteText() const
 {
   GeomConstraintModel *model = p_builder->constraintModel(false);
   const int n = model ? model->size() : 0;
@@ -250,7 +256,7 @@ string GeomConstraintsDialog::noteText() const
 }
 
 
-vector<string> GeomConstraintsDialog::rowTexts() const
+vector<string> GeomConstraintsPanel::rowTexts() const
 {
   vector<string> rows;
   GeomConstraintModel *model = p_builder->constraintModel(false);
@@ -263,7 +269,7 @@ vector<string> GeomConstraintsDialog::rowTexts() const
 }
 
 
-void GeomConstraintsDialog::fillList()
+void GeomConstraintsPanel::fillList()
 {
   p_list->DeleteAllItems();
   p_rows.clear();
@@ -289,7 +295,7 @@ void GeomConstraintsDialog::fillList()
 }
 
 
-void GeomConstraintsDialog::updateButtons()
+void GeomConstraintsPanel::updateButtons()
 {
   const bool ro = p_builder->constraintsReadOnly();
   const size_t n = p_builder->constraintSelection().size();
@@ -305,16 +311,15 @@ void GeomConstraintsDialog::updateButtons()
 }
 
 
-void GeomConstraintsDialog::done(const string& message)
+void GeomConstraintsPanel::done(const string& message)
 {
   p_builder->constraintsEdited();
-  p_status->SetLabel(wxString::FromUTF8(message));
-  p_status->Wrap(440);
+  p_statusText = message;
   refresh();
 }
 
 
-string GeomConstraintsDialog::addFromSelection(bool restraint, bool ask,
+string GeomConstraintsPanel::addFromSelection(bool restraint, bool ask,
                                                bool confirm)
 {
   GeomConstraintModel *model = p_builder->constraintModel(true);
@@ -345,7 +350,7 @@ string GeomConstraintsDialog::addFromSelection(bool restraint, bool ask,
 }
 
 
-string GeomConstraintsDialog::fixSelection()
+string GeomConstraintsPanel::fixSelection()
 {
   GeomConstraintModel *model = p_builder->constraintModel(true);
   if (model) model->cleanUnmatchedAtoms();
@@ -363,7 +368,7 @@ string GeomConstraintsDialog::fixSelection()
 }
 
 
-string GeomConstraintsDialog::press(const string& what, bool confirm)
+string GeomConstraintsPanel::press(const string& what, bool confirm)
 {
   string msg;
   if (what == "fix") msg = fixSelection();
@@ -373,7 +378,7 @@ string GeomConstraintsDialog::press(const string& what, bool confirm)
 }
 
 
-string GeomConstraintsDialog::removeAtoms(const vector<int>& atoms)
+string GeomConstraintsPanel::removeAtoms(const vector<int>& atoms)
 {
   GeomConstraintModel *model = p_builder->constraintModel(false);
   string msg = "No constraint is defined on exactly these atoms.";
@@ -399,22 +404,22 @@ string GeomConstraintsDialog::removeAtoms(const vector<int>& atoms)
 }
 
 
-void GeomConstraintsDialog::OnConstrain(wxCommandEvent&)
+void GeomConstraintsPanel::OnConstrain(wxCommandEvent&)
 {
   done(addFromSelection(false, true, false));
 }
 
-void GeomConstraintsDialog::OnRestrain(wxCommandEvent&)
+void GeomConstraintsPanel::OnRestrain(wxCommandEvent&)
 {
   done(addFromSelection(true, true, false));
 }
 
-void GeomConstraintsDialog::OnFix(wxCommandEvent&)
+void GeomConstraintsPanel::OnFix(wxCommandEvent&)
 {
   done(fixSelection());
 }
 
-string GeomConstraintsDialog::applyScan(GeomConstraint *c, int steps, double step)
+string GeomConstraintsPanel::applyScan(GeomConstraint *c, int steps, double step)
 {
   if (steps < 1 || steps > 500) return "Scan steps must be from 1 to 500.";
   if (!(step != 0.0) || !std::isfinite(step)) return "The scan step size must not be zero.";
@@ -423,7 +428,7 @@ string GeomConstraintsDialog::applyScan(GeomConstraint *c, int steps, double ste
 }
 
 
-string GeomConstraintsDialog::scanSelection(int steps, double step, bool confirm)
+string GeomConstraintsPanel::scanSelection(int steps, double step, bool confirm)
 {
   string msg = applyScan(nullptr, steps, step);
   if (!msg.empty()) return msg;
@@ -440,7 +445,7 @@ string GeomConstraintsDialog::scanSelection(int steps, double step, bool confirm
 }
 
 
-void GeomConstraintsDialog::OnScan(wxCommandEvent&)
+void GeomConstraintsPanel::OnScan(wxCommandEvent&)
 {
   const vector<GeomConstraint*> before = p_rows;
   done(addFromSelection(false, true, false));
@@ -451,14 +456,15 @@ void GeomConstraintsDialog::OnScan(wxCommandEvent&)
     }
 }
 
-void GeomConstraintsDialog::OnSave(wxCommandEvent&)
+void GeomConstraintsPanel::OnSave(wxCommandEvent&)
 {
-  p_status->SetLabel(p_builder->saveFromConstraints() ? "Saved." : "Not saved.");
+  p_statusText = p_builder->saveFromConstraints() ? "Saved." : "Not saved.";
+  showText();
   updateButtons();
 }
 
 
-void GeomConstraintsDialog::OnRemove(wxCommandEvent&)
+void GeomConstraintsPanel::OnRemove(wxCommandEvent&)
 {
   GeomConstraintModel *model = p_builder->constraintModel(false);
   if (!model) return;
@@ -471,7 +477,7 @@ void GeomConstraintsDialog::OnRemove(wxCommandEvent&)
 }
 
 
-void GeomConstraintsDialog::OnClearAll(wxCommandEvent&)
+void GeomConstraintsPanel::OnClearAll(wxCommandEvent&)
 {
   GeomConstraintModel *model = p_builder->constraintModel(false);
   if (!model || model->size() == 0) return;
@@ -483,7 +489,7 @@ void GeomConstraintsDialog::OnClearAll(wxCommandEvent&)
 }
 
 
-void GeomConstraintsDialog::editRow(long row, bool scanOn)
+void GeomConstraintsPanel::editRow(long row, bool scanOn)
 {
   if (row < 0 || row >= (long)p_rows.size()) return;
   GeomConstraint *c = p_rows[row];
@@ -552,27 +558,24 @@ void GeomConstraintsDialog::editRow(long row, bool scanOn)
   done("Value changed.");
 }
 
-void GeomConstraintsDialog::OnEdit(wxCommandEvent&)
+void GeomConstraintsPanel::OnEdit(wxCommandEvent&)
 {
   editRow(p_list->GetFirstSelected());
 }
 
-void GeomConstraintsDialog::OnListActivated(wxListEvent& e)
+void GeomConstraintsPanel::OnListActivated(wxListEvent& e)
 {
   if (!p_builder->constraintsReadOnly()) editRow(e.GetIndex());
 }
 
-void GeomConstraintsDialog::OnListSelected(wxListEvent&)
+void GeomConstraintsPanel::OnListSelected(wxListEvent&)
 {
   updateButtons();
 }
 
-void GeomConstraintsDialog::OnClose(wxCommandEvent&)
+//  A hidden panel is not kept up to date, so it catches up here.
+void GeomConstraintsPanel::OnShow(wxShowEvent& e)
 {
-  Show(false);
-}
-
-void GeomConstraintsDialog::OnCloseWindow(wxCloseEvent&)
-{
-  Show(false);
+  e.Skip();
+  if (e.IsShown()) CallAfter([this]() { if (IsShown()) refresh(); });
 }

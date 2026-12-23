@@ -72,12 +72,13 @@ using std::vector;
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
 #include "tdat/GeomConstraintPick.H"
+#include "tdat/GeomRestraint.H"
 #include <wx/radiobut.h>
 #include "dsm/DavCalculation.H"
 #include "dsm/ICalculation.H"
 #include "EnsemblePropertyPanel.H"
 #include "dsm/JCode.H"
-#include "GeomConstraintsDialog.H"
+#include "GeomConstraintsPanel.H"
 #include "tdat/ShapeData.H"
 #include "tdat/TPerTab.H"
 #include "tdat/TBond.H"
@@ -398,6 +399,7 @@ const string Builder::NAME_TOOL_STRUCTLIB(_("Structure Library"));
 const string Builder::NAME_TOOL_PBC(_("Periodic Builder"));
 const string Builder::NAME_TOOL_LAYER(_("Layer Builder"));
 const string Builder::NAME_TOOL_SLICER(_("Slicer"));
+const string Builder::NAME_TOOL_CONSTRAINTS(_("Geometry Constraints"));
 
 const string Builder::NAME_TOOLBAR_FILE(_("File Toolbar"));
 const string Builder::NAME_TOOLBAR_MODE(_("Mode Toolbar"));
@@ -497,7 +499,7 @@ Builder::Builder()
     p_calculations(),
     p_constraintModels(),
     p_constraintsDirty(),
-    p_constraintsDialog(NULL),
+    p_constraintsPanel(NULL),
     p_calculation(NULL),
     p_commandManagers(),
     p_commandManager(NULL),
@@ -576,7 +578,7 @@ Builder::Builder( wxWindow* parent, bool standalone, wxWindowID id,
     p_calculations(),
     p_constraintModels(),
     p_constraintsDirty(),
-    p_constraintsDialog(NULL),
+    p_constraintsPanel(NULL),
     p_calculation(NULL),
     p_commandManagers(),
     p_commandManager(NULL),
@@ -1088,8 +1090,6 @@ void Builder::createMenus()
                      _("Return every floating panel to its dock"));
   Bind(wxEVT_MENU, &Builder::OnDockFloatingPanels, this,
        ID_DOCK_FLOATING_PANELS);
-  p_toolMenu->Append(ID_GEOM_CONSTRAINTS, _("Geometry Constraints..."),
-                     _("Fix atoms and constrain bonds, angles and torsions"));
   Bind(wxEVT_MENU, &Builder::OnGeomConstraints, this, ID_GEOM_CONSTRAINTS);
   p_toolMenu->Append(ID_ADD_DUMMY, _("Add Dummy Atom..."),
                      _("Place a dummy atom X from the selected atoms"));
@@ -1359,6 +1359,9 @@ void Builder::createToolPanels()
 
   p_clipPanel = new ClipPlanePanel(this, [this]() { return getSG(); });
   addToolPanel(p_clipPanel, "Clipping plane", false);
+
+  p_constraintsPanel = new GeomConstraintsPanel(this);
+  addToolPanel(p_constraintsPanel, NAME_TOOL_CONSTRAINTS, false, false);
 
   p_toolMenu->AppendSeparator();
 
@@ -1978,7 +1981,10 @@ void Builder::setContext(const string& url, const bool& force)
     if (dynamic_cast<ChemistryTask*>(p_calculation)) constraintModel(true);
   }
 
-  if (p_constraintsDialog) p_constraintsDialog->refresh();
+  //  The last message was about the structure shown before.
+  if (p_constraintsPanel) p_constraintsPanel->clearMessage();
+  if (p_constraintsPanel && p_constraintsPanel->IsShown())
+    p_constraintsPanel->refresh();
 
   p_contextPanel->SetContext(url);
   updateContextPane();
@@ -3603,6 +3609,7 @@ void Builder::eventMCB(const Event& event)
      setDirty(true);
      updateSave();
      updateForAnyEdit();
+     constraintsFollowStructure();
    }
    else if (name == "LatticeChange") {
      // Creating or editing a cell publishes only this event; without it
@@ -3620,8 +3627,8 @@ void Builder::eventMCB(const Event& event)
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
       refreshSelectionPolyhedra();
-      if (p_constraintsDialog && p_constraintsDialog->IsShown())
-        p_constraintsDialog->refresh();
+      if (p_constraintsPanel && p_constraintsPanel->IsShown())
+        p_constraintsPanel->refresh();
    }
    else if (name == "ElementChanged") {
      // @todo Update the elt button, shape button and
@@ -5602,10 +5609,12 @@ void Builder::OnGeomConstraints(wxCommandEvent& event)
 
 void Builder::showConstraints()
 {
-  if (!p_constraintsDialog) p_constraintsDialog = new GeomConstraintsDialog(this);
-  p_constraintsDialog->refresh();
-  p_constraintsDialog->Show(true);
-  p_constraintsDialog->Raise();
+  const int tool = p_toolMenu->FindItem(NAME_TOOL_CONSTRAINTS);
+  if (tool == wxNOT_FOUND) return;
+  p_toolMenu->Check(tool, true);
+  wxCommandEvent show(wxEVT_MENU, tool);
+  show.SetInt(1);
+  GetEventHandler()->ProcessEvent(show);
 }
 
 
@@ -5619,15 +5628,178 @@ GeomConstraintModel *Builder::constraintModel(bool create)
   if (!p_calculation) return 0;
   const string url = p_calculation->getURL().toString();
   map<string, GeomConstraintModel*>::iterator it = p_constraintModels.find(url);
-  if (it != p_constraintModels.end()) return it->second;
   SGFragment *frag = getSG()->getFragment();
+  if (it != p_constraintModels.end()) {
+    if (frag && &it->second->getFragment() != frag) adoptConstraints(url, *it->second);
+    return it->second;
+  }
   if (!create || !frag) return 0;
 
   GeomConstraintModel *model = new GeomConstraintModel(*frag, GeomConstraintRules());
   if (ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_calculation))
     task->getGeomConstraintModel(*model);
   p_constraintModels[url] = model;
+  p_constraintHistory.erase(url);
+  rememberConstraints(url, *model);
   return model;
+}
+
+
+vector<Builder::ConstraintRecord>
+Builder::constraintRecords(const GeomConstraintModel& model)
+{
+  vector<ConstraintRecord> records;
+  vector<GeomConstraint*> *groups[4] = {
+      model.getAtomConstraints(), model.getBondConstraints(),
+      model.getAngleConstraints(), model.getTorsionConstraints()};
+  for (int g = 0; g < 4; g++) {
+    for (GeomConstraint *c : *groups[g]) {
+      const GeomRestraint *spring = dynamic_cast<const GeomRestraint*>(c);
+      ConstraintRecord r = { vector<int>(), spring != 0,
+                             c->getNumAtoms() > 1 ? c->getConstraintValue() : 0.0,
+                             spring ? spring->getRestraintValue() : 0.0,
+                             c->getScanStep(), c->getScanSteps() };
+      vector<TAtm*> *atoms = c->getAtoms();
+      for (TAtm *atom : *atoms) r.atoms.push_back(atom->index());
+      delete atoms;
+      records.push_back(r);
+    }
+    delete groups[g];
+  }
+  return records;
+}
+
+
+//  Hashes of the elements in order, and of those with the coordinates.
+static void structureHashes(const Fragment& frag, size_t& elements,
+                            size_t& structure)
+{
+  auto mix = [](size_t h, size_t v) {
+    return h ^ (v + 0x9e3779b9 + (h << 6) + (h >> 2));
+  };
+  const int n = frag.numAtoms();
+  elements = structure = n;
+  for (int i = 0; i < n; i++) {
+    const TAtm *atom = frag.atomRef(i);
+    elements = mix(elements, atom->atomicNumber());
+    structure = mix(structure, atom->atomicNumber());
+    const double *x = atom->coordinates();
+    for (int k = 0; k < 3; k++) structure = mix(structure, std::hash<double>()(x[k]));
+  }
+}
+
+
+void Builder::rememberConstraints(const string& url,
+                                  const GeomConstraintModel& model)
+{
+  std::deque<ConstraintSnapshot>& history = p_constraintHistory[url];
+  //  Most structures have no constraints: hash nothing for them.
+  if (model.size() == 0 && history.empty()) return;
+  ConstraintSnapshot now;
+  now.records = constraintRecords(model);
+  structureHashes(model.getFragment(), now.elements, now.structure);
+  now.numbering = 0;
+  if (!history.empty()) {
+    const ConstraintSnapshot& last = history.back();
+    bool same = now.elements == last.elements;
+    if (same && now.records.size() == last.records.size())
+      for (size_t i = 0; same && i < now.records.size(); i++)
+        same = now.records[i].atoms == last.records[i].atoms;
+    now.numbering = last.numbering + (same ? 0 : 1);
+    if (now.structure == last.structure) history.pop_back();
+  }
+  history.push_back(now);
+  if (history.size() > 200) history.pop_front();
+}
+
+
+/**
+ * The structure's fragment was replaced (undo, redo): the model's atoms are
+ * freed.  Makes the constraints again on the atoms with the same numbers.
+ * After an edit that kept the numbering these are the latest constraints;
+ * after one that did not, those of the structure that has come back.
+ * @return what the user should know, or empty
+ */
+string Builder::adoptConstraints(const string& url, GeomConstraintModel& model)
+{
+  SGFragment *frag = getSG()->getFragment();
+  const int before = model.size();
+  model.clear();        // before setFragment: it touches no atom
+  model.setFragment(*frag);
+  std::deque<ConstraintSnapshot>& history = p_constraintHistory[url];
+  if (history.empty()) return "";
+
+  size_t elements, structure;
+  structureHashes(*frag, elements, structure);
+  const ConstraintSnapshot *from = 0;
+  for (size_t i = history.size(); !from && i-- > 0; )
+    if (history[i].structure == structure) from = &history[i];
+  const ConstraintSnapshot& last = history.back();
+  if (last.elements == elements && (!from || from->numbering == last.numbering))
+    from = &last;
+
+  if (from) {
+    for (const ConstraintRecord& r : from->records) {
+      try {
+        if (r.atoms.size() == 1) {
+          model.fixAtoms(r.atoms);
+          continue;
+        }
+        if (r.restraint ? model.addRestraint(r.atoms) : model.addConstraint(r.atoms))
+          continue;
+        vector<GeomConstraint*> *made = r.atoms.size() == 2 ? model.getBondConstraints()
+            : r.atoms.size() == 3 ? model.getAngleConstraints()
+            : model.getTorsionConstraints();
+        if (!made->empty()) {
+          GeomConstraint *c = made->back();
+          c->setConstraintValue(r.value);
+          if (r.scanSteps > 0) c->setScan(r.scanSteps, r.scanStep);
+          if (GeomRestraint *spring = dynamic_cast<GeomRestraint*>(c))
+            spring->setRestraintValue(r.spring);
+        }
+        delete made;
+      } catch (InvalidException&) {
+        // reported by the count below
+      }
+    }
+  }
+  rememberConstraints(url, model);
+  if (model.size() == before) return "";
+  p_constraintsDirty[url] = true;
+  return "The structure was replaced: it had " + std::to_string(before) +
+         " constraint(s), now " + std::to_string(model.size()) + ".";
+}
+
+
+/**
+ * After every edit of the atoms, whether or not the panel is open: a
+ * constraint on a deleted atom has to go now, since a new atom can get the
+ * freed address and would take the constraint over.
+ */
+void Builder::constraintsFollowStructure()
+{
+  if (!p_calculation) return;
+  const string url = p_calculation->getURL().toString();
+  map<string, GeomConstraintModel*>::iterator it = p_constraintModels.find(url);
+  if (it == p_constraintModels.end()) return;
+  GeomConstraintModel& model = *it->second;
+  string news;
+  if (&model.getFragment() != getSG()->getFragment()) {
+    news = adoptConstraints(url, model);
+  } else if (model.size() > 0 || !p_constraintHistory[url].empty()) {
+    const int gone = model.cleanUnmatchedAtoms();
+    if (gone > 0) {
+      p_constraintsDirty[url] = true;
+      news = std::to_string(gone) + (gone == 1 ? " constraint was" : " constraints were") +
+             " removed with the deleted atoms. Undo brings the atoms and the "
+             "constraints back.";
+    }
+    rememberConstraints(url, model);
+  }
+  if (p_constraintsPanel && p_constraintsPanel->IsShown())
+    p_constraintsPanel->structureChanged(news);
+  else if (!news.empty())
+    showMessage(news, false);
 }
 
 
@@ -5641,7 +5813,10 @@ vector<int> Builder::constraintSelection()
 void Builder::constraintsEdited()
 {
   if (!p_calculation) return;
-  p_constraintsDirty[p_calculation->getURL().toString()] = true;
+  const string url = p_calculation->getURL().toString();
+  p_constraintsDirty[url] = true;
+  if (GeomConstraintModel *model = constraintModel(false))
+    rememberConstraints(url, *model);
   setDirty(true);
   updateSave();
 }
@@ -6129,6 +6304,7 @@ void Builder::doClose(const string& context, const bool& autoOpen)
   delete p_constraintModels[contextToClose];
   p_constraintModels.erase(contextToClose);
   p_constraintsDirty.erase(contextToClose);
+  p_constraintHistory.erase(contextToClose);
   p_calculations.erase(contextToClose);
   delete p_commandManagers[contextToClose];
   p_commandManagers.erase(contextToClose);
