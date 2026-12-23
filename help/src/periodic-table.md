@@ -18,8 +18,8 @@ The text area shows, with units:
 - common oxidation states.
 - electronegativity on the Pauling scale (no unit).
 - first ionisation energy and electron affinity, in kJ/mol with the value in
-  eV. The values are NIST-type reference values kept only where an independent
-  table agrees within 1 %; where it does not, the area shows a dash.
+  eV: measured values (NIST). A dash for the electron affinity means that the
+  element forms no stable negative ion, or that nobody has measured it.
 - covalent radius (Cordero et al. 2008), van der Waals radius (Alvarez 2013)
   and ionic radius (Shannon 1976, six-coordinate, for the ion named), in Å.
 
