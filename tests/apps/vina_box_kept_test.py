@@ -8,9 +8,12 @@ start from empty values: the box the user had just placed was back at its
 defaults before it could be saved, and the editor still showed "the search
 box has not been placed".
 
-A shipped docking example (a run that was saved and completed) is opened in
-the Builder, the ligand is selected and a box placed round it; the editor is
-then opened on the same calculation and asked for the stored values.
+A copy of a shipped docking example is opened in the Builder, the ligand is
+selected and a box placed round it; the editor is then opened on the same
+calculation and asked for the stored values.  The copy is put back to Created
+first, as Duplicate would: the Builder edits nothing that has been submitted
+(PropertyTask::isReadOnly), so on the example as shipped the box is refused
+and what the Builder draws is the automatic one.
 
 Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install, Xvfb or the example.
@@ -43,6 +46,20 @@ def check(ok, what, detail=""):
         failures.append(what)
         if detail:
             print(detail)
+    return ok
+
+
+def makeEditable(calc):
+    """The copy back to Created, as the Organizer's Duplicate leaves it.
+
+    A box may be placed in a calculation that has not been submitted; the
+    shipped example is Complete, so without this the Builder refuses the
+    placement and the test measures the automatic box instead.
+    """
+    meta = os.path.join(calc, ".ecce-meta")
+    text = open(meta).read()
+    text = re.sub(r"(:state\t+)\S+", r"\1Created", text)
+    open(meta, "w").write(text)
 
 
 def run(display):
@@ -56,6 +73,7 @@ def run(display):
     folder = os.path.join(fixture.stateDir(), "vina-box-kept-localdata")
     urls = installLocal(folder, {"ache_huprine": EXAMPLE})
     url = urls["ache_huprine"]
+    makeEditable(os.path.join(folder, "users", "local", "qm", "ache_huprine"))
     os.environ["ECCE_LOCAL_DATA"] = folder
     restorePrefs = fixture.settleUpgradeNotices()
     try:

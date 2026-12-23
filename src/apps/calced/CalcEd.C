@@ -1059,7 +1059,9 @@ void CalcEd::doSetContext(const string& codeName)
   //  of the branches above that start from empty or theory-only values: the
   //  box the user had just placed was back at its defaults before it could be
   //  written (#1410).  The box and the ligand describe the structure, not the
-  //  deck, so they are carried over whichever branch ran.
+  //  deck, so they are carried over whichever branch ran -- and they replace
+  //  what that branch holds, which is the run's old deck or a default: the
+  //  stored box is the later of the two, placed after the run (#1471).
   if (p_code != NULL && p_code->name() == "Vina" && p_GUIValues != NULL) {
     GUIValues *stored = p_iCalc->guiparams();
     if (stored != NULL) {
@@ -1067,8 +1069,7 @@ void CalcEd::doSetContext(const string& codeName)
            it != stored->end(); ++it)
         if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
             it->first == "ES.Runtype.Docking.LigandAtoms")
-          if (p_GUIValues->get(it->first) == NULL)
-            p_GUIValues->set(it->first, new GUIValue(*it->second));
+          p_GUIValues->set(it->first, new GUIValue(*it->second));
       delete stored;
     }
   }
@@ -6782,8 +6783,29 @@ void CalcEd::processRuntypeInput(const char* databuf)
   cout << "processRuntypeInput (" << databuf << ")" << endl;
 #endif
 
+  //  The run type dialog is started with NO_GUIValues when the calculation
+  //  holds no run type values, and sends back its own defaults for every
+  //  field -- the box among them, centred on nothing and automatic again.
+  //  The box comes from the Builder and was carried over when the editor
+  //  opened, so keep it until the dialog is up (#1410, #1471); what the user
+  //  then does in the dialog is a real edit.  The test is the init flag, not
+  //  the hold flag: the hold flag is already clear once the dialog launched.
+  GUIValues *box = NULL;
+  if (!p_runtypeInitFlag && p_GUIValues != NULL) {
+    box = new GUIValues();
+    for (GUIValues::const_iterator it = p_GUIValues->begin();
+         it != p_GUIValues->end(); ++it)
+      if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+          it->first == "ES.Runtype.Docking.LigandAtoms")
+        box->set(it->first, new GUIValue(*it->second));
+  }
+
   if (p_GUIValues->append(databuf)) {
     p_runtypeInFlag = true;
+    if (box != NULL)
+      for (GUIValues::const_iterator it = box->begin();
+           it != box->end(); ++it)
+        p_GUIValues->set(it->first, new GUIValue(*it->second));
     if (strstr(databuf, "ES.Runtype.Vina.Box") ||
         strstr(databuf, "ES.Runtype.Docking.LigandAtoms"))
       publishVinaBox();
@@ -6801,6 +6823,7 @@ void CalcEd::processRuntypeInput(const char* databuf)
   } else if (strstr(databuf, "#READONLY") != NULL) {
     p_runtypeInFlag = true;
   }
+  delete box;
 
   // These comparisons are not mutually exclusive (else if...) because a single
   // getRuntypeInput invocation may contain multiple messages
