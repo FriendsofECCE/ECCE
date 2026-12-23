@@ -129,7 +129,7 @@ for _topic in sorted(os.listdir(_GC)):
         _name = _ex.split("-", 1)[1]
         _molecular = _topic in ("molecular-orbitals-of-diatomics",
                                 "polar-bonds-and-dipole-moments", "vsepr",
-                                "lewis-structures-and-resonance")
+                                "resonance-structures")
         GENCHEM[_name] = (["TE"] + QM_LOC[len(VIBS):] if _topic == "polar-bonds-and-dipole-moments"
                           else QM_LOC if _molecular and _name not in ("He2", "LiF")
                           else SCAN if _topic == "bond-formation"

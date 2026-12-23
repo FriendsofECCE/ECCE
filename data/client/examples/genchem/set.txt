@@ -1,5 +1,5 @@
 General Chemistry
-Atoms and periodicity, ionisation energies, Koopmans' theorem, how a chemical bond forms, orbitals of diatomic molecules, polar bonds, molecular shapes, Lewis structures and resonance (ECCE-QM), intermolecular interactions, molecular dynamics of gases, liquids and solids, the packing of metal atoms in crystals, molecular and covalent solids, and X-ray diffraction of crystals and fibres.
+Atoms and periodicity, ionisation energies, Koopmans' theorem, how a chemical bond forms, orbitals of diatomic molecules, polar bonds, molecular shapes, resonance structures (ECCE-QM), intermolecular interactions, molecular dynamics of gases, liquids and solids, the packing of metal atoms in crystals, molecular and covalent solids, and X-ray diffraction of crystals and fibres.
 atoms|Atoms
 ionisation-and-electron-affinity|Ionisation energies and electron affinities
 koopmans|Koopmans' theorem
@@ -7,7 +7,7 @@ bond-formation|How a chemical bond forms
 molecular-orbitals-of-diatomics|Molecular orbitals of diatomics
 polar-bonds-and-dipole-moments|Polar bonds and dipole moments
 vsepr|VSEPR
-lewis-structures-and-resonance|Lewis structures and resonance
+resonance-structures|Resonance structures
 intermolecular-interactions|Intermolecular interactions
 gases-liquids-solids|Gases, liquids and solids
 packing-in-solids|Packing in solids
