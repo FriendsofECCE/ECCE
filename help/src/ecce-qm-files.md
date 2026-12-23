@@ -396,7 +396,8 @@ output says so in an `excited_states_note` and has no states of that spin. Use
 - CIS usually puts the states too high, often by about 1 eV. States in which an
   electron moves far away come out too low with LDA and GGA functionals.
 - Diffuse (Rydberg) states need a basis set with diffuse functions.
-- The molecule must have a closed shell. A solvent and improved virtual
+- An open shell (a radical, a triplet ground state) needs the unrestricted
+  method, with `u` in front of its name; see below. A solvent and improved virtual
   orbitals (`virtuals ivo`) are refused, and so is `runtype irc`.
 - An energy of zero or below means that the closed shell is not the lowest
   solution. The output then has an `excited_states_note`.
@@ -405,6 +406,17 @@ The states are also in `results.h5`, as the tensors `excitation_energy`
 (hartree), `excited_multiplicity`, `oscillator_strength`, `transition_dipole`
 (states x 3) and `excitation_amplitude` (states x occupied x empty orbitals);
 with `excited_method full` also `deexcitation_amplitude`.
+
+An open shell, for example `multiplicity 2` and `method ub3lyp`, has one list of
+states, and `excited_spin` has no effect. The second column says `unrestricted`.
+Orbital numbers end in `a` (up spin) or `b` (down spin). The last column is
+<S²>, the square of the total spin: 0.75 for a pure doublet, 2 for a triplet and
+3.75 for a quartet. A value in between is a mixture, because single excitations
+alone cannot describe every state of an open shell; do not trust such a state
+too far. With `excited_method full` the output does not give <S²>. In `results.h5` the
+tensors are `excited_s2`, `excitation_amplitude_alpha` and
+`excitation_amplitude_beta` (the same for `deexcitation_amplitude`), and there is
+no `excited_multiplicity`. Energies of radicals agree with ORCA 6.1.1 to 2e-5 hartree.
 
 ### Orbital energies and occupations
 

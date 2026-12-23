@@ -80,6 +80,9 @@ def main():
             same = [g[0] for g in got] == [e[0] for e in exp]
             de = max(abs(g[1] - e[1]) for g, e in zip(got, exp)) if same else 9
             check(same and de <= TOL_E.get(CASES[name][2], TOL_E_DFT), "%s: energies within %.1e Eh" % (name, de))
+            if doublet and not full:
+                ds = max(abs(float(r[9]) - e[3]) for r, e in zip(block(p.stdout, "excited_states"), exp))
+                check(ds <= TOL_S2, "%s: <S^2> within %.1e" % (name, ds))
             gg, ge = groups(got), groups(exp)
             df = [abs(a[1] - b[1]) - TOL_F_REL * b[1] for a, b in zip(gg, ge)]
             rel = max([abs(a[1] - b[1]) / b[1] for a, b in zip(gg, ge) if b[1] > 1e-3] or [0])
@@ -106,8 +109,18 @@ def main():
             for extra, word in (("solvent water\n", "solvent"), ("virtuals ivo\n", "ivo"), ("excited_spin quartet\n", "singlet"), ("excited_method rpa\n", "tda or full")):
                 p = run(exe, work, "water_hf", "excited_states 2\n" + extra)
                 check(p.returncode != 0 and word in p.stderr, "refused: " + extra.strip())
-            p = run(exe, work, "water_hf", "excited_states 2\n", method="uhf")
-            check(p.returncode != 0 and "closed shell" in p.stderr, "refused: unrestricted")
+            p = run(exe, work, "water_hf", "excited_states 4\n", method="uhf")
+            check(p.returncode == 0, "an unrestricted closed shell runs")
+            both, u = block(run(exe, work, "water_hf", "excited_states 4\nexcited_spin both\n").stdout, "excited_states"), block(p.stdout, "excited_states")
+            lowest = sorted((float(r[2]), 2.0 if r[1] == "triplet" else 0.0) for r in both)[:4]
+            check(all(abs(e - float(r[2])) < 1e-6 and abs(s - float(r[9])) < 1e-3 for (e, s), r in zip(lowest, u)),
+                  "its states are the singlets and triplets, <S^2> 0 and 2")
+            p = run(exe, work, "nh2_uhf", "excited_states 2\n")
+            q = subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "..", "scripts", "parsers", "ecceqm.excited")],
+                               input=p.stdout, capture_output=True, text=True).stdout
+            check("S2=0.76" in q and re.search(r"\b4b>5b:0\.98", q), "UV/Vis panel: <S^2> as the label, orbitals with their spin")
+            p = run(exe, work, "nh2_uhf", "excited_states 2\n", method="rohf")
+            check(p.returncode != 0 and "unrestricted" in p.stderr, "refused: restricted open shell")
             p = run(exe, work, "butadiene_hf", "excited_states 2\nexcited_spin both\nexcited_method full\n")
             check(p.returncode == 0 and "no triplet states: the lowest has an imaginary energy" in p.stdout and
                   [r[1] for r in block(p.stdout, "excited_states")] == ["singlet"] * 2, "unstable for triplets: said, singlets given")

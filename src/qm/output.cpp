@@ -407,29 +407,42 @@ static void write_excited(std::ostream& os, const ExcitedOutput& x) {
   bool below = false;
   for (const ExcitedState& s : x.states) below = below || s.energy <= 0;
   if (below)
-    os << "excited_states_note a state lies below the closed-shell ground state: the closed shell is not the lowest "
-          "solution, so these energies are not to be trusted\n";
+    os << "excited_states_note a state lies below the " << (x.unrestricted ? "ground state found: that is" : "closed-shell ground state: the closed shell is")
+       << " not the lowest solution, so these energies are not to be trusted\n";
   for (const bool triplet : {false, true})
-    if (triplet ? x.unstable_triplet : x.unstable)
+    if (triplet ? x.unstable_triplet : x.unstable) {
+      if (x.unrestricted) {
+        os << "excited_states_note no states: the lowest has an imaginary energy, because the ground state found is not stable "
+              "and another solution lies lower; excited_method tda still gives states\n";
+        continue;
+      }
       os << "excited_states_note no " << (triplet ? "triplet" : "singlet")
          << " states: the lowest has an imaginary energy, because the closed-shell ground state is not stable and "
          << (triplet ? "an unrestricted one lies lower" : "another solution lies lower")
          << "; excited_method tda still gives states\n";
+    }
+  const bool s2 = x.unrestricted && !x.states.empty() && !std::isnan(x.states[0].s2);
+  if (x.unrestricted && !s2 && !x.states.empty())
+    os << "excited_states_note <S^2> of the states is not given with excited_method full\n";
   os << "begin excited_states  # index spin energy(hartree) energy(eV) wavelength(nm) oscillator_strength "
-        "transition_dipole x y z (a.u.)\n";
+        "transition_dipole x y z (a.u.)" << (s2 ? " <S^2>" : "") << "\n";
   int n = 0;
   auto zero = [](double d) { return std::fabs(d) < 5e-9 ? 0.0 : d; };  // no "-0.00000000"
-  for (const ExcitedState& s : x.states)
-    os << ++n << (s.triplet ? " triplet " : " singlet ") << std::setprecision(8) << s.energy << " "
+  for (const ExcitedState& s : x.states) {
+    os << ++n << (x.unrestricted ? " unrestricted " : s.triplet ? " triplet " : " singlet ") << std::setprecision(8) << s.energy << " "
        << std::setprecision(5) << s.energy * kHartreeToEv << " " << std::setprecision(2) << wavelength_nm(s.energy) << " "
-       << std::setprecision(8) << s.strength << " " << zero(s.dipole[0]) << " " << zero(s.dipole[1]) << " " << zero(s.dipole[2]) << "\n";
+       << std::setprecision(8) << s.strength << " " << zero(s.dipole[0]) << " " << zero(s.dipole[1]) << " " << zero(s.dipole[2]);
+    if (s2) os << " " << std::setprecision(4) << s.s2;
+    os << "\n";
+  }
   os << "end excited_states\n";
+  const char* const spin[] = {x.unrestricted ? "a" : "", "b"};  // after an orbital number
   os << "begin excited_transitions  # state from_orbital to_orbital coefficient weight, weights of 0.01 and above\n";
   n = 0;
   for (const ExcitedState& s : x.states) {
     ++n;
     for (const ExcitedPair& p : s.pairs)
-      os << n << " " << p.from + 1 << " " << p.to + 1 << " " << std::setprecision(6) << p.coefficient << " "
+      os << n << " " << p.from + 1 << spin[p.spin] << " " << p.to + 1 << spin[p.spin] << " " << std::setprecision(6) << p.coefficient << " "
          << p.coefficient * p.coefficient << "\n";
   }
   os << "end excited_transitions\n" << std::setprecision(12);

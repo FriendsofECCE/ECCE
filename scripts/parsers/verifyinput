@@ -1462,7 +1462,7 @@ def ecceqm():
                 (' (taken from the multiplicity)' if method == m else '') + '.')
         if states:
             clash = [why for refused, why in (
-                (mult != 1 or ref != 'restricted', 'they need a closed shell: multiplicity 1 and a method without u or ro in front'),
+                (ref == 'restricted open-shell', 'an open shell needs the unrestricted method, with u in front of its name'),
                 (solvent, 'they are not available with a solvent'),
                 (ivo, 'they are not available with improved virtual orbitals (virtuals ivo)'),
                 (runtypeGiven == 'irc', 'they are not available for runtype irc')) if refused]
@@ -1471,7 +1471,8 @@ def ecceqm():
                 bad += 1
             if not clash:
                 finding('GOOD', states, 'excited', (('TD-HF' if m == 'hf' else 'TD-DFT') if excitedFull else 'CIS' if m == 'hf' else 'TDA') +
-                        ' excited states are asked for.')
+                        ' excited states are asked for.' +
+                        (' An unrestricted calculation has one list of states; excited_spin is not used.' if ref == 'unrestricted' else ''))
         if wantsMix and (ref != 'unrestricted' or mult != 1):
             finding('UNSURE', wantsMix, 'method', "'guess_mix' looks for a broken-symmetry singlet: it does nothing "
                     'without multiplicity 1 and an unrestricted method (u in front).')

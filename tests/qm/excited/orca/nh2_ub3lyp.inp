@@ -1,0 +1,13 @@
+! UKS B3LYP def2-SVP NORI NoFrozenCore VeryTightSCF DEFGRID3
+%maxcore 1500
+%tddft
+  tda true
+  nroots 5
+  etol 1e-8
+  rtol 1e-7
+end
+* xyz 0 2
+N 0.0000000000 0.0000000000 0.1415000000
+H 0.0000000000 0.8038000000 -0.4953000000
+H 0.0000000000 -0.8038000000 -0.4953000000
+*

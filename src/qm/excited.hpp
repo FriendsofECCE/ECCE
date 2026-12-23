@@ -2,6 +2,7 @@
 // HF and TDA (the Tamm-Dancoff approximation of TD-DFT), or the full equations
 // with the de-excitations (TD-HF, TD-DFT).
 #pragma once
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,7 @@ struct ExcitedState {
   double energy = 0;             // above the ground state, hartree
   double dipole[3] = {0, 0, 0};  // transition dipole, a.u.; 0 for a triplet
   double strength = 0;           // oscillator strength, length gauge
+  double s2 = NAN;               // <S^2>, of an open shell by CIS or TDA only
   std::vector<ExcitedPair> pairs;  // the leading ones, largest first
   // Empty orbitals x occupied, one matrix per spin, or the first alone for a
   // closed shell; the squares add up to 1 together.  Y: the de-excitations of the
@@ -32,6 +34,7 @@ struct ExcitedState {
 };
 
 struct ExcitedOutput {
+  bool unrestricted = false;         // states of an open shell: neither singlets nor triplets
   std::string method;                // "CIS", "TDA", "TDHF" or "TDDFT"
   std::vector<ExcitedState> states;  // singlets, then triplets, by energy
   bool converged = true;
@@ -46,7 +49,8 @@ std::string excited_states_refusal(const ScfOptions& opt);
 
 // The n lowest states of each spin asked for (fewer when the basis has fewer),
 // at the geometry r was converged for, all electrons correlated.  full: with
-// the B matrix, else CIS or TDA.
+// the B matrix, else CIS or TDA.  An unrestricted reference has one list of
+// states, whatever spin says.
 ExcitedOutput excited_states(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult& r, int n,
                              ExcitedSpin spin, bool full);
 

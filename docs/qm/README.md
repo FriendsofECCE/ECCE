@@ -527,7 +527,7 @@ activities and depolarisation ratios. `field_step` (a.u., default 0.001).
 
 `excited_states N` with `excited_spin singlet|triplet|both`: the lowest roots
 of the single-excitation matrix A, CIS for HF and TDA for LDA, GGA and global
-hybrids, closed shell, all electrons.
+hybrids, all electrons.
 
 * `excited.cpp`: block Davidson from max(3N, N + 12) unit vectors, whole
   degenerate sets, because a state of a symmetry no start vector has is never
@@ -542,7 +542,10 @@ hybrids, closed shell, all electrons.
   one trial space (Stratmann, Scuseria and Frisch 1998); a residual of each per
   state and step. A or B not positive in that space means an unstable reference:
   a note, no states of that spin.
-* Not done: gradients, solvent.
+* Open shells: the reference must be unrestricted; a vector holds the alpha pairs,
+  then the beta pairs, and the states are the lowest of both spins together.
+  <S^2> is exact for CIS and TDA (`spin_squared`), not given for the full equations.
+* Not done: gradients, solvent, a restricted open-shell reference.
 * Tests: `tests/qm/excited` (ctest `qm_excited`), numbers in its README.
 
 ## Output format (version 1)

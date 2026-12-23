@@ -27,8 +27,15 @@ default for the SCF and 50 x 194 for the kernel.
 | formaldehyde HF, full (TD-HF) | 5 | 5.0e-7 | 0.01 % |
 | formaldehyde B3LYP, full | 5 | 1.8e-5 | 0.03 % |
 | butadiene B3LYP, full | 4 | 9.6e-6 | 0.02 % |
+| NH2 UHF (CIS) | 5 | 5.2e-7 | 0.01 % |
+| NH2 UPBE | 5 | 1.3e-5 | 0.10 % |
+| NH2 UB3LYP | 5 | 1.4e-5 | 0.02 % |
+| CH3 UB3LYP | 6 | 7.2e-6 | 0.00 % |
+| NH2 UHF, full (TD-HF) | 8 | 4.5e-7 | 0.01 % |
+| NH2 UB3LYP, full | 5 | 1.4e-5 | 0.01 % |
 
-"Full" is `excited_method full`. Butadiene in TD-HF has an imaginary triplet
+"Full" is `excited_method full`. The states of the radicals are
+unrestricted, and <S^2> agrees within 1e-4. Butadiene in TD-HF has an imaginary triplet
 root, in ORCA too; the test checks that this is said.
 
 Limits of the test: 1e-5 Eh for HF, 5e-5 Eh for DFT, 1 % for the strengths.

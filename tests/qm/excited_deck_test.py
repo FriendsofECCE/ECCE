@@ -22,8 +22,8 @@ CASES = [
     ("solvent", "Energy", 1, dict(USE, **{Q + "Solvent": "Water"}), None),
     ("IRC", "IRC", 1, USE, None)]
 # lines added to a good deck -> the checker says the engine stops
-REFUSED = ["multiplicity 3", "method uhf", "solvent water", "epsilon 4", "virtuals ivo", "runtype irc", "excited_states x"]
-ACCEPTED = ["", "solvent none", "virtuals canonical"]
+REFUSED = ["multiplicity 3", "method rohf", "solvent water", "epsilon 4", "virtuals ivo", "runtype irc", "excited_states x"]
+ACCEPTED = ["", "solvent none", "virtuals canonical", "method uhf", "multiplicity 3\nmethod uhf", "excited_method full"]
 
 
 def run(work, name, *args):
@@ -70,7 +70,7 @@ def main():
                 out.write(good.replace("write_orbitals", lines + "\nwrite_orbitals", 1))
             told = [l for l in run(work, "verifyinput", "-f", "c.qmin", "-c", "ECCE-QM").stdout.splitlines()
                     if l.startswith("BAD") and "excited_states" in l]
-            check(bool(told) == stops, "checker, %s: %s" % (lines or "as written", told))
+            check(bool(told) == stops, "checker, %s: %s" % (lines.replace("\n", ", ") or "as written", told))
     return 1 if fails else 0
 
 

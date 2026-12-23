@@ -337,10 +337,25 @@ Roots davidson_full(const SingleExcitations& A, int n, bool triplet) {
   }
 }
 
+// <S^2> of the state sum X_a |i -> a, alpha> + sum X_b |i -> a, beta>.  S: overlap
+// of the alpha orbitals with the beta ones, occupied before empty.
+double spin_squared(const Mat& Xa, const Mat& Xb, const Mat& S) {
+  const Index na = Xa.cols(), nb = Xb.cols(), va = Xa.rows(), vb = Xb.rows();
+  const Mat oo = S.topLeftCorner(na, nb), vo = S.bottomLeftCorner(va, nb), ov = S.topRightCorner(na, vb),
+            vv = S.bottomRightCorner(va, vb);
+  const double sz = 0.5 * static_cast<double>(na - nb);
+  double pairs = oo.squaredNorm();
+  pairs += (Xa.transpose() * vo).squaredNorm() - (Xa * oo).squaredNorm();
+  pairs += (ov * Xb).squaredNorm() - (Xb * oo.transpose()).squaredNorm();
+  pairs += 2 * (Xa * oo).cwiseProduct(vv * Xb).sum();
+  return sz * (sz + 1) + static_cast<double>(nb) - pairs;
+}
+
 }  // namespace
 
 std::string excited_states_refusal(const ScfOptions& opt) {
-  if (opt.reference != Reference::Restricted) return "they need a closed shell (multiplicity 1, reference restricted)";
+  if (opt.reference == Reference::RestrictedOpen)
+    return "an open shell needs the unrestricted method here; write u in front of it, as in method u" + opt.method;
   if (!xc_analytic_hessian_supported(functional_by_name(opt.method)))
     return "method " + opt.method + " has no response kernel here; use hf, svwn, pbe, b3lyp or pbe0";
   if (opt.ivo) return "improved virtual orbitals (ivo) replace the orbitals they start from; turn ivo off";
@@ -357,7 +372,10 @@ ExcitedOutput excited_states(Basis& basis, const Molecule& mol, const ScfOptions
   const SingleExcitations A(basis, mol, opt, r);
   if (n < 1 || A.dim() < 1) return out;
   const int ns = A.channels();
+  out.unrestricted = ns == 2;
   const OneElectron one = one_electron(basis);
+  Mat S;
+  if (ns == 2 && !full) S = r.C_a.transpose() * one.S * r.C_b;
   Mat dip[2][3];
   for (int s = 0; s < ns; ++s) {
     const Mat& C = s ? r.C_b : r.C_a;
@@ -365,7 +383,7 @@ ExcitedOutput excited_states(Basis& basis, const Molecule& mol, const ScfOptions
     for (int c = 0; c < 3; ++c) dip[s][c] = C.rightCols(C.cols() - no).transpose() * one.dip[c] * C.leftCols(no);
   }
   for (const bool triplet : {false, true}) {
-    if (spin == (triplet ? ExcitedSpin::Singlet : ExcitedSpin::Triplet)) continue;
+    if (ns == 2 ? triplet : spin == (triplet ? ExcitedSpin::Singlet : ExcitedSpin::Triplet)) continue;
     const Roots roots = full ? davidson_full(A, n, triplet) : davidson(A, n, triplet);
     (triplet ? out.unstable_triplet : out.unstable) = roots.unstable;
     out.converged = out.converged && (roots.converged || roots.unstable);
@@ -392,6 +410,7 @@ ExcitedOutput excited_states(Basis& basis, const Molecule& mol, const ScfOptions
       std::stable_sort(s.pairs.begin(), s.pairs.end(), [](const ExcitedPair& p, const ExcitedPair& q) {
         return std::fabs(p.coefficient) > std::fabs(q.coefficient);
       });
+      if (S.size()) s.s2 = spin_squared(s.X[0], s.X[1], S);
       if (!triplet) {
         double d2 = 0;
         for (int c = 0; c < 3; ++c) {
