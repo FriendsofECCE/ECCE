@@ -151,6 +151,8 @@ describe what you did and what happened.
    atomic speeds of a dynamics run against Maxwell-Boltzmann, and the
    mean-square displacement with the diffusion coefficient.
 
+24a2. [NWChem MD Plots](nwchem-md-plots.md): properties and PMF records of an NWChem MD run
+
 24b. [MD Analysis](md-analysis.md): GROMACS's g(r) and coordination numbers,
    energy terms, RMSD, RMSF, radius of gyration, density profiles and hydrogen
    bonds on a run's trajectory and energy file.

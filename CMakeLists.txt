@@ -1914,7 +1914,7 @@ endif()
 # The rest of that audit came back clean: everything else under scripts/
 # (ecce, ebuilder, eviewer, epmf, eprp, ecce_checks, ecce_env,
 # runtime_setup*, sysdir, gbsDAVConverter, gbsNWChemConverter,
-# gbsDescriber, pmf_gui.py, prp_gui.py) has zero references from any
+# gbsDescriber) has zero references from any
 # compiled C++ code -- they're either top-level launcher scripts this
 # build's own ecce-<app> wrappers already supersede (documented rationale
 # above), or manual/admin-only tooling invoked by a human, not by ECCE
@@ -2056,8 +2056,8 @@ endif()
 # which assume a vendored 3rdparty Python interpreter, multi-platform
 # ECCE_SYSDIR subdirectories, and (for the top-level "ecce" launcher) the
 # messaging gateway. Those, plus the Perl/Python helper
-# scripts in scripts/ (gbs*, eccejobmonitor, processmachine, pmf_gui.py/
-# prp_gui.py), are deliberately left out of this package for now - they're
+# scripts in scripts/ (gbs*, eccejobmonitor,
+# processmachine), are deliberately left out of this package for now - they're
 # exactly the peripheral Perl/Python pieces Andy's own forks have already
 # diverged on, so packaging this repo's copies would ship the wrong
 # version. Named "ecce-<app>" (not the bare old names like "builder") to
@@ -3158,6 +3158,12 @@ add_executable(bandplot_test tests/bands/bandplot_test.C)
 target_link_libraries(bandplot_test PRIVATE ecceutil ${XercesC_LIBRARIES})
 add_test(NAME bandplot COMMAND bandplot_test
          ${CMAKE_SOURCE_DIR}/tests/pw/ecce_golden/si-bands.epwout)
+# NWChem's own .prp and .pmf files (#869). The .prp is from a run, the .pmf
+# files are made from the columns the old plot script read.
+add_executable(nwchem_md_files_test tests/mdanalysis/nwchem_md_files_test.C)
+target_link_libraries(nwchem_md_files_test PRIVATE ecceutil ${XercesC_LIBRARIES})
+add_test(NAME nwchem_md_files COMMAND nwchem_md_files_test
+  ${CMAKE_SOURCE_DIR}/tests/parsers/fixtures/nwchem ${CMAKE_BINARY_DIR})
 add_executable(mdanalysis_test tests/mdanalysis/mdanalysis_test.C)
 
 target_link_libraries(mdanalysis_test PRIVATE ecceutil ${XercesC_LIBRARIES})
@@ -8245,6 +8251,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/md_plots
     apps/md_summary
     apps/md_trace_click
+    apps/nwchem_md_plots
     apps/orca_epr
     apps/orca_irc_orbitals
     apps/orca_scan_orbitals
