@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+# The monitor accepts one entry per file, so what needs the whole output
+# shares this one: each script reads the same bytes and prints its own blocks.
+import os
+import subprocess
+import sys
+
+data = sys.stdin.buffer.read()
+here = os.path.dirname(os.path.abspath(__file__))
+status = 0
+for script in ("gaussian-16.scangeom", "gaussian-16.bondorder"):
+    proc = subprocess.run([sys.executable, os.path.join(here, script)] + sys.argv[1:], input=data)
+    status = status or proc.returncode
+sys.exit(status)

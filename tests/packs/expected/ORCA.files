@@ -52,6 +52,7 @@ parsers/orca.vib
 parsers/orca.vibfreq
 parsers/orca.vibir
 parsers/orca.vibram
+parsers/orca.wholeout
 parsers/orca_parse.py
 parsers/std2ORCA
 parsers/wrORCAGBS.py

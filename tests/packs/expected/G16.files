@@ -54,6 +54,7 @@ parsers/gaussian-16.solvmodel
 parsers/gaussian-16.symmetry
 parsers/gaussian-16.thermo
 parsers/gaussian-16.vib
+parsers/gaussian-16.wholeout
 parsers/std2Gaussian-16
 parsers/wrGaussian16GBS.py
 pixmaps/calcgaussian16.xpm

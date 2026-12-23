@@ -63,8 +63,8 @@ Begin=orca.orcain.allxyz
 
 # Scan orbitals need the whole output to select the final evaluation after
 # convergence at each point, rather than every optimizer iteration's MOs.
-[SCANPTMO]
-Script=orca.scanmos
+[SCANPTMO][BONDORDER]
+Script=orca.wholeout
 File=orca.orcaout
 Begin=orca.orcaout
 [END]
@@ -817,11 +817,4 @@ Begin=^begin counterpoise\b
 Frequency=last
 Skip=0
 End=^end counterpoise
-[END]
-
-# The Mayer table has no distances: read with the coordinates before it.
-[BONDORDER]
-Script=orca.bondorder
-File=orca.orcaout
-Begin=orca.orcaout
 [END]

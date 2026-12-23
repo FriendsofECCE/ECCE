@@ -54,9 +54,9 @@ def monitor(desc, name, data):
     try:
         # The BONDORDER entry alone: the other scripts have tests of their own.
         with open(os.path.join(PARSERS, desc)) as f:
-            entry = re.search(r"^\[BONDORDER\]\n.*?^\[END\]\n", f.read(), re.M | re.S)[0]
+            entry = re.search(r"^\[\w+\]\[BONDORDER\]\n.*?^\[END\]\n", f.read(), re.M | re.S)[0]
         script = re.search(r"^Script=(.*)$", entry, re.M)[1]
-        for part in (script, "bondorders.py"):
+        for part in (script,):
             shutil.copy(os.path.join(PARSERS, part), work)
         with open(os.path.join(work, "t.desc"), "w") as f:
             f.write(entry)
@@ -83,7 +83,7 @@ check(parse("ecceqm.parse", block) == {"O1-H2": (0.97, 0.9681)}, "ECCE-QM: OH")
 check(parse("ecceqm.parse", b"begin bond_orders mayer\nend bond_orders\n") == {}, "ECCE-QM: no bonds, no property")
 
 # --- ORCA
-check(parse("orca.bondorder", read("orca", "oh_uhf.out")) == {"O1-H2": (0.97, 0.9681)}, "ORCA: OH")
+check(parse("orca.wholeout", read("orca", "oh_uhf.out"), ".", "Energy") == {"O1-H2": (0.97, 0.9681)}, "ORCA: OH")
 ethanol = read("orca", "ethanol_sym_optfreq.out")
 got = parse("orca.bondorder", ethanol)
 check({k: v[1] for k, v in got.items()} ==
@@ -103,7 +103,7 @@ check(parse("orca.bondorder", ethanol.replace(b"Mayer bond orders", b"no")) == {
 
 # --- Gaussian 16
 log = read("gaussian-16", "co_pop_all.log")
-check(parse("gaussian-16.bondorder", log) == {"C1-O2": (1.3751, 2.2997)}, "Gaussian 16: CO")
+check(parse("gaussian-16.wholeout", log, ".", "Energy") == {"C1-O2": (1.3751, 2.2997)}, "Gaussian 16: CO")
 # A matrix wider than the page comes in blocks of columns.
 wide = (b" Standard orientation:\n" + b"".join(b" %d 6 0 0.0 0.0 %d.0\n" % (i, i) for i in range(1, 9)) + b" ---\n"
         b" Atomic Valencies and Mayer Atomic Bond Orders:\n" +
@@ -118,7 +118,7 @@ check(parse("gaussian-16.bondorder", wide) == {"C%d-C%d" % (i, i + 1): (1.0, 1.5
 # --- through the monitor
 for desc, name, data in (("orca.desc", "orca.orcaout", read("orca", "h2o_sym.out")),
                          ("gaussian-16.desc", "g16.g16out", log)):
-    check(re.search(r"jmFILE\0prop\0BONDORDER\0[^\0]*\0" + re.escape(name), monitor(desc, name, data)), "%s: the monitor sends it" % desc)
+    check(re.search(r"jmFILE\0prop\0\w+\]\[BONDORDER\0[^\0]*\0" + re.escape(name), monitor(desc, name, data)), "%s: the monitor sends it" % desc)
 with open(os.path.join(PARSERS, "ecceqm.desc")) as f:
     entry = re.search(r"^\[BONDORDER\]\n(.*?)^\[END\]", f.read(), re.M | re.S)[1]
 begin = re.search(r"^Begin=(.*)$", entry, re.M)[1]
