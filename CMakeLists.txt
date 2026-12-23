@@ -3669,6 +3669,9 @@ set_tests_properties(xrd_powder PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_reflection
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/reflection_test.py)
 set_tests_properties(xrd_reflection PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+add_test(NAME xrd_ions
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/ions_test.py)
+set_tests_properties(xrd_ions PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_debye
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/debye_test.py)
 set_tests_properties(xrd_debye PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)

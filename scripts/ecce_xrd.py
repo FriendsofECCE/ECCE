@@ -112,6 +112,25 @@ _FF = {
           (0.6902, 2.3576, 8.618, 47.2579), 13.4118),
     "Po": ((34.6726, 15.4733, 13.1138, 7.02588),
           (0.700999, 3.55078, 9.55642, 47.0045), 13.677),
+    # Ions: the same table as above, as held by gemmi 0.6 (MPL-2.0 or LGPL-3).
+    "Li+": ((0.6968, 0.7888, 0.3414, 0.1563),
+           (4.6237, 1.9557, 0.6316, 10.0953), 0.0167),
+    "Na+": ((3.2565, 3.9362, 1.3998, 1.0032),
+           (2.6671, 6.1153, 0.2001, 14.039), 0.404),
+    "K+": ((7.9578, 7.4917, 6.359, 1.1915),
+          (12.6331, 0.7674, -0.002, 31.9128), -4.9978),
+    "Mg2+": ((3.4988, 3.8378, 1.3284, 0.8497),
+            (2.1676, 4.7542, 0.185, 10.1411), 0.4853),
+    "Ca2+": ((15.6348, 7.9518, 8.4372, 0.8537),
+            (-0.0074, 0.6089, 10.3116, 25.9905), -14.875),
+    "O2-": ((3.7504, 2.84294, 1.54298, 1.62091),
+           (16.5151, 6.59203, 0.319201, 43.3486), 0.24206),
+    "F-": ((3.6322, 3.51057, 1.26064, 0.940706),
+          (5.27756, 14.7353, 0.442258, 47.3437), 0.653396),
+    "Cl-": ((18.2915, 7.2084, 6.5337, 2.3386),
+           (0.0066, 1.1717, 19.5424, 60.4486), -16.378),
+    "Br-": ((17.1718, 6.3338, 5.5754, 3.7272),
+           (2.2059, 19.3345, 0.2871, 58.1535), 3.1776),
 }
 
 
@@ -134,6 +153,39 @@ def _norm_symbol(text):
         raise ValueError("no element in %r" % text)
     t = t[0].upper() + t[1:2].lower()
     return t if t in _FF else t[0]
+
+
+def ion_key(el, q):
+    """Table key of element el with formal charge q ("Cl-", "Mg2+"); the neutral
+    element when the table has no such ion."""
+    key = el + (str(abs(q)) if abs(q) > 1 else "") + ("+" if q > 0 else "-")
+    return key if q and key in _FF else el
+
+
+def _label_charge(text):
+    """Formal charge written in a type symbol or label: Na1+, O2-, Cl-, Fe+3."""
+    m = re.match(r"^[A-Za-z]{1,2}(?:(\d)([+-])|([+-])(\d?))$", text.strip())
+    if not m:
+        return 0
+    if m.group(1):
+        return int(m.group(1)) * (1 if m.group(2) == "+" else -1)
+    return (int(m.group(4) or 1)) * (1 if m.group(3) == "+" else -1)
+
+
+def parse_ions(text):
+    """--ions: "none" (neutral atoms), "auto" (charges written in the file) or
+    typed charges "K=1,Cl=-1" -> (mode, {element: charge})."""
+    text = (text or "none").strip()
+    if text.lower() in ("none", "auto"):
+        return text.lower(), {}
+    typed = {}
+    for part in text.split(","):
+        el, _, q = part.partition("=")
+        try:
+            typed[_norm_symbol(el.strip())] = int(q)
+        except ValueError:
+            raise ValueError("--ions: write none, auto or element=charge pairs such as K=1,Cl=-1 (got %r)" % part)
+    return "typed", typed
 
 
 def read_structure(path):
@@ -686,7 +738,7 @@ def _cif_float(v):
     return float(re.sub(r"\(.*?\)", "", v)) if v not in (".", "?") else 0.0
 
 
-def read_cif(path):
+def read_cif(path, ions="none"):
     """(lattice, symbols, fractional[n, 3], occupancy[n]) with the symmetry
     operations of the file applied (P1 when it lists none)."""
     with open(path) as f:
@@ -710,10 +762,16 @@ def read_cif(path):
         ops = [(np.eye(3), np.zeros(3))]
     tags, rows = atoms
     col = {t: tags.index(t) for t in tags}
+    mode, typed = parse_ions(ions)
     sym, frac, occ = [], [], []
     for r in rows:
-        el = _norm_symbol(r[col["_atom_site_type_symbol"]] if "_atom_site_type_symbol" in col
-                          else r[col["_atom_site_label"]])
+        raw = (r[col["_atom_site_type_symbol"]] if "_atom_site_type_symbol" in col
+               else r[col["_atom_site_label"]])
+        el = _norm_symbol(raw)
+        if mode == "auto":
+            el = ion_key(el, _label_charge(raw))
+        elif mode == "typed":
+            el = ion_key(el, typed.get(el, 0))
         x = np.array([_cif_float(r[col["_atom_site_fract_" + k]]) for k in "xyz"])
         o = _cif_float(r[col["_atom_site_occupancy"]]) if "_atom_site_occupancy" in col else 1.0
         mine = []
@@ -728,12 +786,12 @@ def read_cif(path):
     return lat, sym, np.array(frac), np.array(occ)
 
 
-def read_periodic(path):
+def read_periodic(path, ions="none"):
     """(lattice[3, 3] rows in Angstrom, symbols, fractional[n, 3], occupancy[n])
     of a .cif, or of an .xyz / .mvm / .pdb that carries a lattice."""
     ext = os.path.splitext(path)[1].lower()
     if ext == ".cif":
-        return read_cif(path)
+        return read_cif(path, ions)
     lat = None
     with open(path) as f:
         lines = f.read().splitlines()
@@ -756,6 +814,13 @@ def read_periodic(path):
     if lat is None:
         raise ValueError("%s is not periodic: no lattice in it" % path)
     sym, xyz = read_structure(path)
+    mode, typed = parse_ions(ions)
+    if mode == "typed":
+        sym = [ion_key(e, typed.get(e, 0)) for e in sym]
+    elif mode == "auto" and ext == ".pdb":
+        qs = [_label_charge("Xx" + ln[78:80].strip())
+              for ln in lines if ln.startswith(("ATOM", "HETATM"))]
+        sym = [ion_key(e, q) for e, q in zip(sym, qs)]
     return lat, sym, xyz @ np.linalg.inv(lat), np.ones(len(sym))
 
 
@@ -1090,7 +1155,7 @@ def reflection_text(r, most=200):
 
 
 def run_reflection(a):
-    lat, sym, frac, occ = read_periodic(a.structure)
+    lat, sym, frac, occ = read_periodic(a.structure, a.ions)
     wl = DOUBLETS[a.source][0] if a.source else a.wavelength
     r = reflection_steps(lat, sym, frac, occ, a.hkl, wl, a.B, a.dtol)
     text = json.dumps(r) if a.json else reflection_text(r)
@@ -1348,7 +1413,7 @@ def plot_powder(path, tt, y, measured=None, refl=None, size=(1000, 480)):
 
 
 def run_powder(a):
-    lat, sym, frac, occ = read_periodic(a.structure)
+    lat, sym, frac, occ = read_periodic(a.structure, a.ions)
     t0 = time.time()
     doublet = a.doublet
     if doublet is None:
@@ -1708,7 +1773,7 @@ def _zone_from_args(a):
 
 
 def run_layer(a):
-    lat, sym, frac, occ = read_periodic(a.structure)
+    lat, sym, frac, occ = read_periodic(a.structure, a.ions)
     zone, offset = _zone_from_args(a)
     t0 = time.time()
     lay = layer_reflections(lat, sym, frac, occ, zone, offset, a.resolution,
@@ -1959,7 +2024,7 @@ def frame_overlays(rgb, refl, size, distance, wavelength, label=0, rings=None, d
 
 
 def run_frame(a):
-    lat, sym, frac, occ = read_periodic(a.structure)
+    lat, sym, frac, occ = read_periodic(a.structure, a.ions)
     lam = a.wavelength or DOUBLETS[a.source or "mo"][0]
     if a.wavelength and a.source:
         raise ValueError("give --wavelength or --source, not both")
@@ -2111,6 +2176,7 @@ def build_parser():
     q.add_argument("--fwhm", type=float, default=0.1, help="peak width, degrees 2theta")
     q.add_argument("--eta", type=float, default=0.5, help="pseudo-Voigt mixing, 0 Gauss .. 1 Lorentz")
     q.add_argument("--B", type=float, default=0.0, help="isotropic B, Angstrom^2")
+    q.add_argument("--ions", default="none", help="none (neutral atoms), auto (charges written in the file) or typed charges such as K=1,Cl=-1")
     q.add_argument("--step", type=float, default=0.01, help="2theta grid, degrees")
     q.add_argument("--dtol", type=float, default=1e-4, help="reflections closer in d than this (A) are merged")
     q.add_argument("--min-intensity", type=float, default=1e-3,
@@ -2127,6 +2193,7 @@ def build_parser():
     r.add_argument("--wavelength", type=float, default=CU_KA1, help="Angstrom (Cu Ka1)")
     r.add_argument("--source", choices=sorted(DOUBLETS), help="Ka1 of a Cu, Mo or Co tube")
     r.add_argument("--B", type=float, default=0.0, help="isotropic B, Angstrom^2")
+    r.add_argument("--ions", default="none", help="none (neutral atoms), auto (charges written in the file) or typed charges such as K=1,Cl=-1")
     r.add_argument("--dtol", type=float, default=1e-4, help="reflections closer in d than this (A) are one line")
     r.add_argument("--out", help="write the text (or JSON) to this file instead")
     r.add_argument("--json", action="store_true")
@@ -2149,6 +2216,7 @@ def build_parser():
     d.set_defaults(func=run_debye)
 
     y = sub.add_parser("layer", help="single-crystal reciprocal-lattice layer (precession style)")
+    y.add_argument("--ions", default="none", help="none (neutral atoms), auto (charges written in the file) or typed charges such as K=1,Cl=-1")
     y.add_argument("structure", help=".cif, or .xyz/.mvm/.pdb with a lattice")
     g = y.add_mutually_exclusive_group()
     g.add_argument("--zone", help="h=N, k=N or l=N: hk0 is l=0, h0l is k=0, 0kl is h=0")
@@ -2173,6 +2241,7 @@ def build_parser():
     y.set_defaults(func=run_layer)
 
     r = sub.add_parser("frame", help="detector frame of a rotating single crystal")
+    r.add_argument("--ions", default="none", help="none (neutral atoms), auto (charges written in the file) or typed charges such as K=1,Cl=-1")
     r.add_argument("structure", help=".cif, or .xyz/.mvm/.pdb with a lattice")
     r.add_argument("--wavelength", type=float, help="Angstrom (default Mo Ka1)")
     r.add_argument("--source", choices=sorted(DOUBLETS), help="Cu, Mo or Co Ka1 wavelength")
