@@ -1,3 +1,4 @@
+#include "util/Spawn.H"
 #include "util/FrameTiming.H"
 #include <wx/checkbox.h>
 #include <wx/collpane.h>
@@ -932,13 +933,6 @@ bool writeTraceFolder(IPropCalculation *calc, const ecce::fs::path& dir)
   return (bool)f;
 }
 
-string shellQuote(const string& s)
-{
-  string q;
-  for (char c : s) if (c != '\'' && c != '"') q += c;
-  return "'" + q + "'";
-}
-
 }  // namespace
 
 
@@ -953,9 +947,9 @@ bool GeomTracePropertyPanel::runDisplacement()
       ("ecce-disp-" + std::to_string((long)ecce::fs::file_time_type::clock::now().time_since_epoch().count()) + "-" +
        std::to_string(serial++));
   std::error_code ec;
-  string cmdArgs;
+  vector<string> cmdArgs;
   bool ok = writeTraceFolder(calc, tmp / "a");
-  if (ok) cmdArgs = shellQuote((tmp / "a").string());
+  if (ok) cmdArgs.push_back((tmp / "a").string());
   if (ok && !p_dispCompare.empty()) {
     ok = false;
     vector<string> labels;
@@ -963,7 +957,7 @@ bool GeomTracePropertyPanel::runDisplacement()
     for (size_t i = 0; i < found.size() && !ok; i++)
       if (labels[i] == p_dispCompare)
         ok = writeTraceFolder(found[i], tmp / "b");
-    if (ok) cmdArgs += " " + shellQuote((tmp / "b").string());
+    if (ok) cmdArgs.push_back((tmp / "b").string());
   }
   if (!ok) {
     p_dispSummary = p_dispCompare.empty() ? "No geometry trace to analyse."
@@ -972,20 +966,19 @@ bool GeomTracePropertyPanel::runDisplacement()
     return false;
   }
   if (!p_dispSelection.empty())
-    cmdArgs += " --select " + shellQuote(p_dispSelection);
+    cmdArgs.insert(cmdArgs.end(), {"--select", p_dispSelection});
 
   const char *home = getenv("ECCE_HOME");
   string script = home && *home ? string(home) + "/bin/ecce-displacement"
                                 : string("ecce-displacement");
-#ifdef _WIN32
-  ecce::fs::path py = ecce::fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  string pyExe = ecce::fs::exists(py) ? py.string() : string("python.exe");
-  string cmd = "\"" + pyExe + "\" \"" + script + "\" " + cmdArgs + " --csv";
-#else
-  string cmd = "'" + script + "' " + cmdArgs + " --csv 2>/dev/null";
-#endif
-  string text;
-  int status = Ecce::readCommand(cmd, text);
+  vector<string> cmd = Spawn::script(script);
+  cmd.insert(cmd.end(), cmdArgs.begin(), cmdArgs.end());
+  cmd.push_back("--csv");
+  Spawn::Options how;
+  how.err = Spawn::DISCARD;
+  const Spawn::Result ran = Spawn::run(cmd, how);
+  const string text = ran.out;
+  const int status = ran.status;
   ecce::fs::remove_all(tmp, ec);
   if (status != 0) {
     p_dispSummary = "ecce-displacement could not be run (check the selection).";

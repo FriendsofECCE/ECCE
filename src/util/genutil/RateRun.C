@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <map>
 
-#include "util/Ecce.H"
+#include "util/Spawn.H"
 
 using std::string;
 using std::vector;
@@ -97,13 +97,6 @@ struct Parser
   }
 };
 
-string quote(const string& v)
-{
-  string o;
-  for (char c : v) o += c == '\'' ? string("'\\''") : string(1, c);
-  return "'" + o + "'";
-}
-
 string joined(const vector<string>& v)
 {
   string o;
@@ -129,12 +122,15 @@ RateResult runRate(const RateRequest& q)
 #else
   const char *home = getenv("ECCE_HOME");
   const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-rate";
-  string cmd = quote(exe) + " " + quote(joined(q.reactants)) + " " + quote(q.ts);
-  if (!q.products.empty()) cmd += " " + quote(joined(q.products));
-  cmd += " --T " + quote(q.temperatures) + " --standard-state " + quote(q.standardState) +
-         " --treatment " + quote(q.treatment) + " --json 2>&1";
-  string text;
-  const int status = Ecce::readCommand(cmd, text);
+  vector<string> argv = {exe, joined(q.reactants), q.ts};
+  if (!q.products.empty()) argv.push_back(joined(q.products));
+  argv.insert(argv.end(), {"--T", q.temperatures, "--standard-state", q.standardState,
+                           "--treatment", q.treatment, "--json"});
+  Spawn::Options o;
+  o.err = Spawn::WITH_OUTPUT;
+  const Spawn::Result run = Spawn::run(argv, o);
+  const int status = run.status;
+  const string& text = run.out;
   const size_t b = text.find("{\n");
   J j;
   if (status == 0 && b != string::npos) {
@@ -199,15 +195,17 @@ MorseResult runMorse(const string& calcFolder, double windowKj)
 #else
   const char *home = getenv("ECCE_HOME");
   const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-morse";
-  string cmd = quote(exe) + " " + quote(calcFolder) + " --json";
+  vector<string> argv = {exe, calcFolder, "--json"};
   if (windowKj > 0) {
     char buf[64];
-    snprintf(buf, sizeof buf, " --window %.6g", windowKj);
-    cmd += buf;
+    snprintf(buf, sizeof buf, "%.6g", windowKj);
+    argv.insert(argv.end(), {"--window", buf});
   }
-  cmd += " 2>/dev/null";
-  string text;
-  const int status = Ecce::readCommand(cmd, text);
+  Spawn::Options o;
+  o.err = Spawn::DISCARD;
+  const Spawn::Result run = Spawn::run(argv, o);
+  const int status = run.status;
+  const string& text = run.out;
   const size_t b = text.find('{');
   J j;
   if (b != string::npos) {
@@ -249,14 +247,17 @@ IsotopeResult runIsotopes(const string& formula, int charge, const string& adduc
 #else
   const char *home = getenv("ECCE_HOME");
   const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-isotopes";
-  char buf[160];
-  snprintf(buf, sizeof buf, " --charge %d --resolution %.10g --fwhm %.10g --json",
-           charge, resolution, fwhm);
-  string cmd = quote(exe) + " " + quote(formula) + buf;
-  if (!adduct.empty()) cmd += " --adduct " + quote(adduct);
-  cmd += " 2>/dev/null";
-  string text;
-  const int status = Ecce::readCommand(cmd, text);
+  char res[64], width[64];
+  snprintf(res, sizeof res, "%.10g", resolution);
+  snprintf(width, sizeof width, "%.10g", fwhm);
+  vector<string> argv = {exe, formula, "--charge", std::to_string(charge),
+                         "--resolution", res, "--fwhm", width, "--json"};
+  if (!adduct.empty()) argv.insert(argv.end(), {"--adduct", adduct});
+  Spawn::Options o;
+  o.err = Spawn::DISCARD;
+  const Spawn::Result run = Spawn::run(argv, o);
+  const int status = run.status;
+  const string& text = run.out;
   const size_t b = text.find('{');
   J j;
   if (b != string::npos) {

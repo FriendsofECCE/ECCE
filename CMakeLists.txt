@@ -2993,6 +2993,8 @@ add_test(NAME orca_grid COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_grid/run_
 add_test(NAME orca_epr COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_epr/run_tests.py)
 # Custom solvent (dielectric constant + refractive index) for ORCA and Gaussian 16 (#642).
 add_test(NAME custom_solvent COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/custom_solvent/run_tests.py)
+# Effective core potentials of the basis set library: channel order, LANL numbers.
+add_test(NAME ecplibrary COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/ecplibrary/run_tests.py)
 # BasisFlatten and the ORCA MO table against real ORCA output, incl. HF/cc-pVQZ
 # with a g shell: every MO c^T S c = 1, trace(PS) = N (#861).
 add_test(NAME basisflatten COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basisflatten/run_tests.py)
@@ -6357,6 +6359,15 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME queues_pmrun
            COMMAND pmrun ${CMAKE_CURRENT_SOURCE_DIR}/scripts/processmachine)
   set_tests_properties(queues_pmrun PROPERTIES TIMEOUT 60)
+  # tests/spawn: starting programs without a shell (#415), and which calls
+  # may still use one.
+  add_executable(spawn_check tests/spawn/spawn.C)
+  target_link_libraries(spawn_check PRIVATE ecceutil)
+  add_test(NAME spawn COMMAND spawn_check)
+  set_tests_properties(spawn PROPERTIES TIMEOUT 120)
+  add_test(NAME spawn_shell_calls
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/spawn/shell_calls_test.py)
   # tests/fragreaders: PDB/XYZ/CAR import through FragUtil::load, as the
   # Builder's Add Structure from File does.
   add_executable(fragreaders tests/fragreaders/fragreaders.C)
@@ -6384,8 +6395,8 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME cell_sites COMMAND cell_sites)
   add_executable(cell_files tests/celltable/cell_files.C)
   target_link_libraries(cell_files PRIVATE eccetdat ecceutil)
-  file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/cell_files)
-  add_test(NAME cell_files COMMAND cell_files ${CMAKE_BINARY_DIR}/cell_files)
+  file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/cell_files_work)
+  add_test(NAME cell_files COMMAND cell_files ${CMAKE_BINARY_DIR}/cell_files_work)
   # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
   add_executable(mmcif tests/cifio/mmcif.C)
   target_link_libraries(mmcif PRIVATE eccetdat ecceutil)

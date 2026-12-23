@@ -18,6 +18,7 @@
 #include <map>
 #include <sstream>
 
+#include "util/Filesystem.H"
 #include "util/ResourceUtils.H"
 #include "util/Preferences.H"
 #include "wxgui/ewxBitmap.H"
@@ -1159,8 +1160,9 @@ string WorkflowPanel::saveAsRecipe(const string &id, const string &title)
   string why;
   if (!WorkflowSteps::toRecipe(p_session, id, title, r, why)) return "error: " + why;
   const string dir = WorkflowSteps::userRecipeDir();
-  string mk = "mkdir -p '" + dir + "'";
-  if (system(mk.c_str()) != 0) return "error: cannot make " + dir;
+  std::error_code ec;
+  ecce::fs::create_directories(dir, ec);
+  if (ec) return "error: cannot make " + dir;
   const string file = dir + "/" + id + ".recipe";
   std::ofstream f(file.c_str());
   f << recipeText(r);

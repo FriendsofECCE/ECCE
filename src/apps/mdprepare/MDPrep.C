@@ -34,9 +34,10 @@
 #include "util/BadValueException.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
-#include "util/CommandWrapper.H"
 #include "util/Filesystem.H"
 #include "util/Ecce.H"
+#include "util/Spawn.H"
+#include "util/SystemCommandException.H"
 #include "util/EcceException.H"
 #include "util/JMSMessage.H"
 #include "util/JMSPublisher.H"
@@ -3567,11 +3568,13 @@ void MDPrep::generateInputFile(MdTask *task)
      throw IOException("Could not find prepare input generator file name", WHERE);
    }
    SFile *tmpInput = TempStorage::getTempFile();
-   string cmd = Ecce::scriptCommand(Ecce::codeFile(Ecce::CodeParsers, inputGenFile)) +
-                " < \"" + tmpModel->path() + "\" > \"" + tmpInput->path() + "\"";
-   int status = Ecce::runCommand(cmd);
+   const string script = Ecce::codeFile(Ecce::CodeParsers, inputGenFile);
+   Spawn::Options o;
+   o.inputFile = tmpModel->path();
+   o.outputFile = tmpInput->path();
+   int status = Spawn::run(Spawn::script(script), o).status;
    if (status != 0)
-     throw SystemCommandException(status, ("Error executing: " + cmd).c_str(),
+     throw SystemCommandException(status, ("Error executing: " + script).c_str(),
                                   WHERE);
 
    // copy input file to web server

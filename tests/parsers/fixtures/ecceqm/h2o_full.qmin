@@ -1,0 +1,13 @@
+charge 0
+multiplicity 1
+method b3lyp
+basis def2-SVP
+runtype energy
+excited_states 3
+excited_method full
+excited_spin both
+geometry
+O 0.0000000000 0.0000000000 0.1173000000
+H 0.0000000000 0.7572000000 -0.4692000000
+H 0.0000000000 -0.7572000000 -0.4692000000
+end

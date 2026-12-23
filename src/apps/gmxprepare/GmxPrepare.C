@@ -16,6 +16,7 @@
   using std::ofstream;
 
 #include "util/Ecce.H"
+#include "util/Spawn.H"
 #include "util/IOException.H"
 #include "util/JMSMessage.H"
 #include "util/SFile.H"
@@ -267,18 +268,16 @@ string GmxPrepare::recipeText(MdTask *task)
    outfile.close();
 
    SFile *tmpInput = TempStorage::getTempFile();
-   SFile *tmpErr = TempStorage::getTempFile();
-   string cmd = Ecce::scriptCommand(Ecce::codeFile(Ecce::CodeParsers,
-                                                    RECIPE_GENERATOR)) +
-                " < \"" + tmpModel->path() + "\" > \"" + tmpInput->path() +
-                "\" 2> \"" + tmpErr->path() + "\"";
-   int istatus = Ecce::runCommand(cmd);
+   Spawn::Options o;
+   o.inputFile = tmpModel->path();
+   o.outputFile = tmpInput->path();
+   o.err = Spawn::CAPTURE;
+   const Spawn::Result run = Spawn::run(
+      Spawn::script(Ecce::codeFile(Ecce::CodeParsers, RECIPE_GENERATOR)), o);
+   const int istatus = run.status;
    string err, recipe;
    if (istatus != 0) {
-      ifstream ef(tmpErr->path().c_str());
-      std::ostringstream es;
-      es << ef.rdbuf();
-      err = es.str();
+      for (char c : run.err) if (c != '\r') err += c;
    } else {
       ifstream ifs(tmpInput->path().c_str());
       std::ostringstream rs;
@@ -286,8 +285,8 @@ string GmxPrepare::recipeText(MdTask *task)
       recipe = rs.str();
    }
 
-   SFile *tmps[] = { tmpModel, tmpInput, tmpErr };
-   for (int i = 0; i < 3; i++) { tmps[i]->remove(); delete tmps[i]; }
+   SFile *tmps[] = { tmpModel, tmpInput };
+   for (int i = 0; i < 2; i++) { tmps[i]->remove(); delete tmps[i]; }
 
    if (istatus != 0) {
       throw IOException("Input file generation failed. " + err, WHERE);

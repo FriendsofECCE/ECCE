@@ -5,6 +5,7 @@
 
 #include <wx/combo.h>
 
+#include "util/Spawn.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
 #include "util/ErrMsg.H"
@@ -1633,7 +1634,7 @@ string MetaEd::buildTheoryRuntypeArgs(const bool& isTheory) const
   args += "NWPW\"";
   args += " \"PSPW\"";
   args += " \"Car-Parrinello\"";
-  args += " \"" + p_iCalc->getName() + "\"";
+  args += " " + Spawn::shellWord(p_iCalc->getName());
 
   // getResource() can legitimately return null (same class of gap
   // fixed elsewhere in run management this session) -- fall through to

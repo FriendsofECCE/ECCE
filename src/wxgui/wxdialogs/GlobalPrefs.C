@@ -24,6 +24,7 @@
 #include <thread>
 #include <atomic>
 
+#include "util/Spawn.H"
 #include "util/JMSMessage.H"
 #include "util/JMSPublisher.H"
 #include "util/Preferences.H"
@@ -1454,14 +1455,11 @@ void GlobalPrefs::OnRemoveServer(wxCommandEvent& event)
   } else if (r.kind == ServerRow::EARLIER) {
     //  The server an earlier start recorded: what the start window did
     //  for "this computer" (the folder, the server set aside).
-    wxString home = wxString::FromUTF8(Ecce::ecceHome());
-#ifdef __WXMSW__
-    wxString cmd = "\"" + home + "/python/python3w.exe\" \"" + home +
-                   "/bin/ecce-first-start\" --apply local";
-#else
-    wxString cmd = home + "/bin/ecce-first-start --apply local";
-#endif
-    wxExecute(cmd, wxEXEC_SYNC|wxEXEC_HIDE_CONSOLE);
+    std::vector<std::string> cmd =
+        Spawn::script(std::string(Ecce::ecceHome()) + "/bin/ecce-first-start");
+    cmd.push_back("--apply");
+    cmd.push_back("local");
+    Spawn::run(cmd);
     ewxMessageDialog dlg(this,
         "From the next start, ECCE keeps your calculations in\n    " +
         LocalData::prefFolder() + "\n\nNothing on the server is deleted.",

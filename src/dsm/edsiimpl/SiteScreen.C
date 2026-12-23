@@ -26,6 +26,7 @@
 #include "tdat/PropTSVecTable.H"
 #include "tdat/PropValue.H"
 #include "tdat/TAtm.H"
+#include "util/Spawn.H"
 #include "util/Ecce.H"
 #include "util/EcceURL.H"
 #include "util/Filesystem.H"
@@ -47,7 +48,6 @@ const string& noteProperty()
   return name;
 }
 
-string quote(const string& s) { return "'" + s + "'"; }
 
 // Why not an MLP calculation of a periodic structure, or "".
 string problem(const EcceURL& url, bool needMlp)
@@ -92,14 +92,6 @@ bool writeHost(PropertyTask *task, const string& path)
   delete v;
   delete frag;
   return (bool)f;
-}
-
-string slurp(const string& path)
-{
-  std::ifstream f(path);
-  std::ostringstream s;
-  s << f.rdbuf();
-  return s.str();
 }
 
 // The "screen=... site=..." part of an extxyz comment line.
@@ -188,17 +180,22 @@ SiteScreen::MadeSites SiteScreen::make(const EcceURL& templ, const Options& opt)
     return out;
   }
   char num[64];
-  string cmd = Ecce::ecceBinCommand("ecce-sites") + (opt.vacancy ? " vacancy " : " interstitial ") +
-               quote(host) + " --element " + quote(opt.element);
+  vector<string> cmd = {Spawn::tool("ecce-sites"), opt.vacancy ? "vacancy" : "interstitial",
+                        host, "--element", opt.element};
   if (!opt.vacancy) {
-    snprintf(num, sizeof num, " --min-host %g --min-sep %g", opt.minHost, opt.minSep);
-    cmd += num;
+    snprintf(num, sizeof num, "%g", opt.minHost);
+    cmd.insert(cmd.end(), {"--min-host", num});
+    snprintf(num, sizeof num, "%g", opt.minSep);
+    cmd.insert(cmd.end(), {"--min-sep", num});
   } else if (opt.maxDist > 0) {
-    snprintf(num, sizeof num, " --max-dist %g", opt.maxDist);
-    cmd += num;
+    snprintf(num, sizeof num, "%g", opt.maxDist);
+    cmd.insert(cmd.end(), {"--max-dist", num});
   }
-  cmd += " --out " + quote(sites) + " > " + quote(dir + "/log") + " 2>&1";
-  const int rc = system(cmd.c_str());
+  cmd.insert(cmd.end(), {"--out", sites});
+  Spawn::Options how;
+  how.err = Spawn::WITH_OUTPUT;
+  const Spawn::Result ran = Spawn::run(cmd, how);
+  const int rc = ran.status;
   vector<string> files;
   for (auto& e : ecce::fs::directory_iterator(sites, ec)) {
     const string n = e.path().filename().string();
@@ -207,7 +204,7 @@ SiteScreen::MadeSites SiteScreen::make(const EcceURL& templ, const Options& opt)
   }
   std::sort(files.begin(), files.end());
   if (rc != 0 || files.empty()) {
-    out.message = rc != 0 ? "The site search failed:\n" + slurp(dir + "/log")
+    out.message = rc != 0 ? "The site search failed:\n" + (ran.started ? ran.out : ran.problem)
                           : "No site was found. Lower the minimum distances.";
     ecce::fs::remove_all(tmp, ec);
     return out;

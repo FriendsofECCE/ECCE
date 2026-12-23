@@ -49,12 +49,13 @@ using std::vector;
 #include <wx/utils.h>
 
 #include "util/Ecce.H"
+#include "util/Spawn.H"
+#include "util/SystemCommandException.H"
 #include "util/MqttLink.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
 #include <wx/stopwatch.h>
 #include "util/CancelException.H"
-#include "util/CommandWrapper.H"
 #include "wxviz/ImageConverter.H"
 #include "util/Event.H"
   using ecce::Event;
@@ -6666,17 +6667,15 @@ bool Builder::writeFragmentToImageFile(SFile *file, wxString type, wxString ext)
 
       if (po.isDisplayChecked()) {
         SFile *tmpoutfile = TempStorage::getTempFile();
-        ostringstream os;
-        os << "povray";
-        os << " +W" << po.getWidth();
-        os << " +H" << po.getHeight();
-        os << " +A";
-        os << " +O" << tmpoutfile->path();
-        os << " " << file->path();
-        os << ends;
-        CommandWrapper cw(os.str());
+        const vector<string> argv = {
+            "povray", "+W" + std::to_string(po.getWidth()),
+            "+H" + std::to_string(po.getHeight()), "+A",
+            "+O" + tmpoutfile->path(), file->path()};
         try {
-            cw.execute();
+            const int status = Spawn::run(argv).status;
+            if (status != 0)
+              throw SystemCommandException(status,
+                  ("Error executing: povray " + file->path()).c_str(), WHERE);
             BrowserHelp().showPage("file:"+tmpoutfile->path()+".png");
         } catch (SystemCommandException& ce) {
             string msg = ce.what();

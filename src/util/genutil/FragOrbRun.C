@@ -4,8 +4,8 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "util/Ecce.H"
 #include "util/MiniJson.H"
+#include "util/Spawn.H"
 
 using std::string;
 using std::vector;
@@ -18,25 +18,23 @@ double num(const J& v)
   return v.type() == MiniJson::Number ? atof(v.str().c_str()) : NAN;
 }
 
-string quote(const string& v)
-{
-  string o;
-  for (char c : v) o += c == '\'' ? string("'\\''") : string(1, c);
-  return "'" + o + "'";
-}
-
 // Runs ecce-fragorb; the parsed JSON, or false with its message.
-bool run(const string& args, J& j, string& error)
+bool run(vector<string> argv, J& j, string& error)
 {
 #ifdef _WIN32
-  (void)args; (void)j;
+  (void)argv; (void)j;
   error = "Fragment orbitals are not available on this platform yet.";
   return false;
 #else
   const char *home = getenv("ECCE_HOME");
   const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-fragorb";
-  string text;
-  const int status = Ecce::readCommand(quote(exe) + " " + args + " --json 2>&1", text);
+  argv.insert(argv.begin(), exe);
+  argv.push_back("--json");
+  Spawn::Options o;
+  o.err = Spawn::WITH_OUTPUT;
+  const Spawn::Result done = Spawn::run(argv, o);
+  const int status = done.status;
+  const string& text = done.out;
   const size_t b = text.find('{');
   string err;
   if (status == 0 && b != string::npos && MiniJson::parse(text.substr(b), j, err) &&
@@ -49,10 +47,10 @@ bool run(const string& args, J& j, string& error)
 #endif
 }
 
-string files(const string& complex, const vector<string>& fragments)
+vector<string> args(const char *what, const string& complex, const vector<string>& fragments)
 {
-  string a = quote(complex);
-  for (const string& f : fragments) a += " " + quote(f);
+  vector<string> a = {what, complex};
+  a.insert(a.end(), fragments.begin(), fragments.end());
   return a;
 }
 
@@ -64,7 +62,9 @@ FragOrbResult runFragOrb(const string& complex, const vector<string>& fragments,
 {
   FragOrbResult r;
   J j;
-  if (!run("analyse " + files(complex, fragments) + " --method " + quote(method), j, r.error))
+  vector<string> a = args("analyse", complex, fragments);
+  a.insert(a.end(), {"--method", method});
+  if (!run(a, j, r.error))
     return r;
   r.method = j.get("method").str();
   r.threshold = num(j.get("threshold"));
@@ -110,7 +110,9 @@ FragDosResult runFragDos(const string& complex, const vector<string>& fragments,
   char w[32];
   snprintf(w, sizeof w, "%g", fwhm);
   J j;
-  if (!run("dos " + files(complex, fragments) + " --fwhm " + w, j, r.error)) return r;
+  vector<string> a = args("dos", complex, fragments);
+  a.insert(a.end(), {"--fwhm", w});
+  if (!run(a, j, r.error)) return r;
   r.fermi = num(j.get("fermi_ev"));
   for (const J& s : j.get("sets").items()) r.sets.push_back(s.str());
   for (const J& p : j.get("pairs").items()) r.pairs.push_back(p.str());
@@ -136,12 +138,14 @@ FragDiagramResult runFragDiagram(const string& complex, const vector<string>& fr
                                  double threshold)
 {
   FragDiagramResult r;
-  string args = "diagram " + files(complex, fragments);
-  for (const string& n : names) args += " --name " + quote(n);
-  char w[64];
-  snprintf(w, sizeof w, " --window %d,%d --threshold %g", occupied, virtuals, threshold);
+  vector<string> a = args("diagram", complex, fragments);
+  for (const string& n : names) a.insert(a.end(), {"--name", n});
+  char w[64], t[32];
+  snprintf(w, sizeof w, "%d,%d", occupied, virtuals);
+  snprintf(t, sizeof t, "%g", threshold);
+  a.insert(a.end(), {"--window", w, "--threshold", t});
   J j;
-  if (!run(args + w, j, r.error)) return r;
+  if (!run(a, j, r.error)) return r;
   r.method = j.get("method").str();
   r.threshold = num(j.get("threshold"));
   r.covered = num(j.get("covered"));

@@ -14,6 +14,7 @@
 #include "dsm/CTLSSocket.H"
 #include "wxgui/ewxButton.H"
 #include "wxgui/ewxChoice.H"
+#include "wxgui/ewxExecute.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxTextCtrl.H"
 #include "wxgui/AddServerDialog.H"
@@ -260,18 +261,15 @@ void AddServerDialog::OnTest(wxCommandEvent&)
     p_status->SetLabel(wxString::FromUTF8(certError.c_str()));
     return;
   }
-  wxString home = wxString::FromUTF8(Ecce::ecceHome());
+  const std::string home = Ecce::ecceHome();
+  std::vector<std::string> argv;
 #ifdef __WXMSW__
-  wxString cmd = "\"" + home + "/python/python3w.exe\" \"" + home +
-                 "/bin/ecce-first-start\" --test-server \"" +
-                 wxString::FromUTF8(a.c_str()) + "\"";
-#else
-  wxString cmd = "\"" + home + "/bin/ecce-first-start\" --test-server \"" +
-                 wxString::FromUTF8(a.c_str()) + "\"";
+  argv.push_back(home + "/python/python3w.exe");
 #endif
+  argv.insert(argv.end(), {home + "/bin/ecce-first-start", "--test-server", a});
   p_proc = new wxProcess(this);
   p_proc->Redirect();
-  if (wxExecute(cmd, wxEXEC_ASYNC|wxEXEC_HIDE_CONSOLE, p_proc) == 0) {
+  if (ewxExecute(argv, wxEXEC_ASYNC|wxEXEC_HIDE_CONSOLE, p_proc) == 0) {
     delete p_proc;
     p_proc = NULL;
     p_status->SetLabel(_("The connection test could not be started."));

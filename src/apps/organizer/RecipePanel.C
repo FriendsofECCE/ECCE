@@ -1,3 +1,4 @@
+#include "util/Filesystem.H"
 #include "wx/wxprec.h"
 
 #ifndef WX_PRECOMP
@@ -163,7 +164,8 @@ RecipePanel::RecipePanel(wxWindow *parent, WorkflowPanel *owner, Session *wf,
     p_applyAfter(after != 0), p_recipe(-1), p_variant(0), p_charge(0), p_fragMessage(false)
 {
   // The user's folder exists from the first use, ready for hand-written recipes.
-  if (system(("mkdir -p '" + WorkflowSteps::userRecipeDir() + "'").c_str()) != 0) {}
+  std::error_code ec;
+  ecce::fs::create_directories(WorkflowSteps::userRecipeDir(), ec);
   p_recipes = loadRecipes(recipeDirs(), &p_problems);
 
   // Facts for the rules from the selected box, when it has a structure.
