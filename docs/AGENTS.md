@@ -2294,9 +2294,12 @@ to. Other variables: the `ENVIRONMENT.md` file next to this one.
 
 ## Code packs: `ecce-pack` (preview, build option `ECCE_CODE_PACKS`)
 
+**To add a computational code, write a pack: `docs/adding-a-code.md`** (example and
+test: `tests/packs/example-foo`, `packs_example_foo`). Nothing in ECCE's own tree changes.
+
 On by default (`-DECCE_CODE_PACKS=OFF`: every code is built in except LAMMPS,
 which is then absent, and nothing below applies). **CP2K, CREST, Gaussian 16
-(pack `G16`), LAMMPS, MLP, MOPAC, NWChem, ORCA, Quantum ESPRESSO and xTB come with ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
+(pack `G16`), the retired Gaussian 09 and 03/98 (`G09`, `G03`), LAMMPS, MLP, MOPAC, NWChem, ORCA, Quantum ESPRESSO and xTB come with ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
 `ecce`; the list is `packs/preinstalled.txt`), so nothing has to be installed.
 Of such a pack one copy is used: the user's or the system's if it is newer,
 else ECCE's (`in_use` in `list`). `remove` refuses one (7) and removes only a
@@ -2322,6 +2325,18 @@ mismatch, 4 bad zip, manifest or layout, 5 needs a newer ECCE, 6 permission,
 rights). Nothing is written when a check fails; `remove` deletes only that
 pack's folder and never a calculation.
 
+**Changing a code that comes with ECCE** (site or user). A changed file put into
+`$ECCE_HOME/data/client/cap`, `scripts/parsers` or `scripts/codereg`, as in
+9.7.0, has no effect: the pack's file of that name is used, and ECCE writes
+"... is not used: the code pack has ..." to its log. Copy the pack instead, change
+the copy and raise `version` in its `manifest.json` above that of ECCE's:
+`cp -r $ECCE_HOME/data/client/packs/ORCA /opt/ecce/packs/` (all users of the
+machine; `~/.local/share/ecce/packs/` for one). `ecce-pack list` shows which copy
+is `in_use`; `verify` names the changed files, as their checksums are ECCE's. The
+whole copy is used, so after an update of ECCE make it again from the new pack: an
+update with a higher version takes over, one with a lower version does not.
+A code ECCE does not have may still be added to those folders of the install.
+
 A pack may hold only ECCE scripts (python3/sh/bash/perl shebang, under `parsers/` or
 `codereg/`) as executables; a native binary is refused (4). Scripts of your own that
 need a code's files use `scripts/ecce_codefiles.py` (`code_file('parsers', 'ai.gauss09')`).
@@ -2329,15 +2344,14 @@ need a code's files use `scripts/ecce_codefiles.py` (`code_file('parsers', 'ai.g
 A pack can bring example sets (`examples <folder>...` in its `pack.txt`). After a restart
 File > Open Example Calculations lists them after ECCE's own, as "<title> (pack <name>)".
 
-**Gaussian-09 is a pack** in a flag-ON build: the install has none of its
-files (the list is `packs/G09/pack.txt`), and the build writes
+**Gaussian-09 is a pack that comes with ECCE, not offered for new calculations**
+(`retired yes` in `pack.txt`; also G03, with Gaussian-98): old calculations open and
+re-parse, outputs import (the file list is `packs/G09/pack.txt`), and the build writes
 `<build>/packs/G09-1.0.0.zip` with its `.sha256` (target `code_packs`; or
-`tools/packs/build_pack.py packs/G09/pack.txt OUTDIR`). Install it with
-`ecce-pack install <build>/packs/G09-1.0.0.zip`; Gaussian-09 is then offered
-for new calculations. Without it, a stored Gaussian-09 calculation still lists,
+`tools/packs/build_pack.py packs/G09/pack.txt OUTDIR`). Without it, a stored Gaussian-09 calculation still lists,
 shows its summary and opens in the Viewer; the Calculation Editor opens it
-read-only with "Gaussian-09 is not installed: ... Install the G09 code pack
-(ecce-pack install G09)", and Launch stops with the same sentence before any
+read-only with "Gaussian-09 is not installed: ... download the G09 code
+pack (G09-<version>.zip) from <release page> and install it with "ecce-pack install <zip>"", and Launch stops with the same sentence before any
 login. Organizer hooks (`ECCE_TEST_ORGANIZER`): `packs codes` (the codes New
 offers, comma list) and `packs missing URL` (`none`, or `G09 | <sentence>`).
 Tests: `apps_packs_missing`, `apps_packs_offered`, `packs_g09`, `packs_g03`.
@@ -2456,7 +2470,8 @@ kJ/mol, K or bar. At launch
 `lammps.launchpp` writes the chains to `ecce-structure.mvm` and Launch stores
 them as the calculation's structure (#1202): atoms `X` with a bead type, lengths
 in sigma (`length_unit: sigma`, `bead_types:`, `bead_list:` in
-`Parameters/chemsys.mvm`). The frames are `BEADTRACE` (sigma), not `GEOMTRACE`.
+`Parameters/chemsys.mvm`). The frames are `BEADTRACE` (sigma), not `GEOMTRACE`; each has its box as
+`LATTICEVEC`, also in sigma (`tests/md/box_test.py`).
 `eccemd.launchpp` does the same for a box that ECCE-MD fills with copies (#1181):
 after the launch the structure is the whole box with its cell, not one molecule.
 Only a code whose `.edml` has `<SupportsBeads>true` takes such a structure; the
@@ -2517,16 +2532,16 @@ is a code only in a build with `-DECCE_OFFER_PW=ON`. Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
-`.BandPath`, `.BandSteps`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
+`.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra) and Geometry (`ES.Runtype.PW.OptimizeCell`,
 `ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, no spin, neutral cells.
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
 `PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
 the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners).
-`BANDFILL` is the number of filled bands on the path (absent for a metal).
-The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`,
+`BANDFILL` is the number of filled bands on the path (absent for a metal). `DOS` is a table (rows: energy points; columns: energy in eV, states per eV and cell, states below), no code name.
+The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`, `DOS`,
 `EFERMI`, `BANDFILL`, `BANDGAP`, no code name) plots them; Builder script commands
 `bandcsv <path>`, `bandpng <path>`, `bandwindow <from> <to>` (eV, relative to the plot's
-zero; `to` <= `from` shows all) export and set the window without a dialog.
+zero; `to` <= `from` shows all) export and set the window without a dialog. With a `DOS` the plot is drawn beside the bands on one energy axis, `bandcsv` writes it to `<name>-dos.csv` too, and a calculation with only `DOS` opens the panel too (the zero is `EFERMI`, else as stored).
 `VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
 imported; crystal and settings come from the output alone.
 The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,

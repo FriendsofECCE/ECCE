@@ -29,7 +29,7 @@ issues: [1032, 1189]
 - **Results**: `eccepw.desc`, one script `eccepw.parse`. The program prints the
   version of the ECCE it is built with (`data/client/config/Version`): `VERSION`. Keys are those of
   Quantum ESPRESSO; new ones, in eV: `EFERMI`, `BANDGAP` (on the path; `HLGAP` is
-  the gap at the k-points of the SCF), `KPOINTS`, `KEIGEN`, `BANDPATH`, `BANDS`.
+  the gap at the k-points of the SCF), `KPOINTS`, `KEIGEN`, `BANDPATH`, `BANDS`, `DOS` (energy, states per eV, states below; #1188).
   No panel shows the four tables, and QE's own parsers read no levels.
 - **Rejected relaxation steps are no frames**: the last frame becomes the
   structure of the calculation. After `relax cell`, `TE` belongs to the final

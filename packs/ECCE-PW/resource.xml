@@ -3,6 +3,7 @@
   <ResourceType name="eccepw_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ECCE-PW">
     <SortPriority>74</SortPriority>
+    <ListPlace group="solids" order="5"/>
     <CodeEntry noWorkflow="not offered for general use yet (#1189)"
                noPreferences="not offered for general use yet (#1189)"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>

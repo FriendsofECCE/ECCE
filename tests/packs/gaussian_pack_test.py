@@ -66,6 +66,12 @@ def main():
     check((built.parent / (built.name + '.sha256')).is_file() or built == fresh,
           'the build writes the zip\'s .sha256 beside it')
 
+    own = ET.fromstring(build_pack.fragment(spec))
+    check(spec['retired'] and pack in build_pack.preinstalled() and
+          [b.get('applicationType') for b in own] == spec['codes'] and
+          all(b.find('MenuItem') is None and b.find('CodeEntry') is None and
+              b.findtext('Icons/Normal', '').startswith('calcgaussian') for b in own),
+          'the pack comes with ECCE: its calculations have their type and icon, New never offers it')
     stubs = build_pack.stub(spec, sb.root / 'stub')
     for stub in stubs:
         root = ET.parse(str(stub)).getroot()

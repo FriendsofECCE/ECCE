@@ -49,6 +49,14 @@ The pseudopotentials are those of PseudoDojo, so ECCE chooses them for you.
 3. Launch, then open **Band Structure** from the **Properties** list; see
    [Band structure](band-structure.md).
 
+### Density of states
+
+Under **Density of States** in Runtype Details, tick **Density of states**. The
+k-point grid is empty by default, which means twice the grid of the SCF; a
+Gaussian width of 0 eV uses linear tetrahedra, a value above 0 broadens each
+level. The **Band Structure** panel then draws it beside the bands, or alone
+when the calculation has no path.
+
 ### Relaxation
 
 1. Make a calculation with the run type **Geometry**. In **Runtype Details**,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a code pack from the built-in tree (#475).
+"""Build a code pack from its own folder and the built-in tree (#475).
 
     build_pack.py SPEC OUTDIR            OUTDIR/<pack>-<version>.zip and .zip.sha256
     build_pack.py SPEC --stub OUTDIR     OUTDIR/<code>.edml, the read-side stand-in
@@ -8,7 +8,7 @@
     build_pack.py OUTDIR --descriptors SPEC...
                                          OUTDIR/ResourceDescriptor*.xml without those packs' codes
 
-SPEC is packs/<name>/pack.txt.  The zip is byte-reproducible (fixed times,
+SPEC is the pack's pack.txt; how to write one: docs/adding-a-code.md.  The zip is byte-reproducible (fixed times,
 sorted members), so CI and a developer build the same file.  Layout and
 manifest: docs/claude/codereg/code-pack-manifest-format-475.md.
 """
@@ -40,7 +40,8 @@ STUB_KEEP = ('DataFiles', 'MOOrdering', 'GaussianBasisSetRules')
 
 
 def read_spec(path):
-    spec = {'parts': {}, 'folder': Path(path).resolve().parent, 'pack_only': False}
+    spec = {'parts': {}, 'folder': Path(path).resolve().parent, 'pack_only': False,
+            'retired': False}
     for line in Path(path).read_text().splitlines():
         words = line.split('#', 1)[0].split()
         if not words:
@@ -50,7 +51,7 @@ def read_spec(path):
             spec['parts'].setdefault(key, []).extend(values)
         elif key in ('codes', 'fragment'):
             spec[key] = values
-        elif key == 'pack_only':
+        elif key in ('pack_only', 'retired'):
             spec[key] = values == ['yes']
         elif key in ('pack', 'version', 'min_ecce', 'potentials', 'offer'):
             spec[key] = values[0]
@@ -66,9 +67,14 @@ def tree_files(spec):
         if part in OWN_PARTS:
             continue                      # collect() takes them
         for pattern in patterns:
-            hits = sorted(p for p in (REPO / PARTS[part]).glob(pattern) if p.is_file())
+            # The pack's own folder first: a pack need not have files in ECCE's tree.
+            for base in (spec['folder'] / part, REPO / PARTS[part]):
+                hits = sorted(p for p in base.glob(pattern) if p.is_file())
+                if hits:
+                    break
             if not hits:
-                raise RuntimeError('%s: no file matches %s/%s' % (spec['pack'], PARTS[part], pattern))
+                raise RuntimeError('%s: no file matches %s in %s/ of the pack or in %s' %
+                                   (spec['pack'], pattern, part, PARTS[part]))
             out += [('%s/%s' % (part, hit.name), hit) for hit in hits]
     return out
 
@@ -138,6 +144,10 @@ def fragment(spec):
     """The <ResourceType> blocks of the pack's codes, in one <ResourceDescriptor>
     (G03 carries Gaussian-98 too: its parsers call Gaussian-03 scripts)."""
     blocks = ''.join(_fragment_block(app, spec) for app in spec['fragment'])
+    # ECCE offers a type for new calculations by its MenuItem, and opens and
+    # imports calculations of one without it.
+    if spec['retired']:
+        blocks = re.sub(r'[ \t]*<MenuItem>New [^<]*</MenuItem>\n', '', blocks)
     return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % blocks).encode('latin-1')
 
 

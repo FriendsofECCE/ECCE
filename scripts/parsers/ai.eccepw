@@ -88,6 +88,19 @@ class EccePw(Generator):
             self.route = self.corners()
         else:
             self.route = []
+        self.dos = []
+        if self.runtype == 'Energy' and self.flag('ES.Runtype.ECCEPW.Dos', 0):
+            self.dos = ['dos yes']
+            grid = self.text('ES.Runtype.ECCEPW.DosGrid', '').replace(',', ' ').split()
+            if grid:
+                if len(grid) != 3 or not all(re.fullmatch(r'[1-9]\d*', g) for g in grid):
+                    self.refuse("the k-point grid of the density of states is three whole numbers, not '%s'" % ' '.join(grid))
+                self.dos.append('dos_grid ' + ' '.join(grid))
+            width = self.number('ES.Runtype.ECCEPW.DosWidth', '0', 'the width of the density of states', positive=False)
+            if width < 0:
+                self.refuse('the width of the density of states cannot be negative')
+            if width > 0:
+                self.dos.append('dos_width %.10g ev' % width)
 
     def electrons(self):
         if numeric(self.value('Charge') or b'0') != 0:
@@ -165,7 +178,7 @@ class EccePw(Generator):
                 lines.append('  %.8f %.8f %.8f %s' % (tuple(round(x, 8) + 0.0 for x in k) + (label,)) +
                              ('' if last else ' %d' % self.steps))
             lines.append('end')
-        return self.put(lines)
+        return self.put(lines + self.dos)
 
     def System(self, *args):
         return self.put(['lattice angstrom'] + ['  %.8f %.8f %.8f' % tuple(v) for v in self.cell] +

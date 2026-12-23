@@ -94,7 +94,8 @@ def main():
     fragment = {s['pack']: build_pack.fragment(s) for s in (mopac, lammps)}
     # Codes whose block has left the two descriptors; every install has them.
     moved = [build_pack.fragment(s) for s in map(build_pack.read_spec, sorted(REPO.glob('packs/*/pack.txt')))
-             if (s['folder'] / 'resource.xml').exists() and not s['pack_only']]
+             if (s['folder'] / 'resource.xml').exists() and not s['pack_only']
+             and not s.get('offer')]     # behind a switch: in no list yet
 
     both = [{n: places(t) for n, t in types(ET.parse(str(CONFIG / f)).getroot()).items()
              if places(t)} for f in FILES]

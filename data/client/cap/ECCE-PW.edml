@@ -42,6 +42,9 @@
     <item key="ES.Runtype.ECCEPW.Bands" label="Band Structure"></item>
   </RuntypeSummary>
   <RuntypeSummary>
+    <item key="ES.Runtype.ECCEPW.Dos" label="Density of States"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
     <item key="ES.Runtype.PW.OptimizeCell" label="Optimize Cell"></item>
   </RuntypeSummary>
 </Editor>

@@ -8,11 +8,15 @@ The sentence above the plot gives the band gap, whether it is direct or indirect
 
 The zero of energy is the Fermi level when the calculation stored one, otherwise the top of the valence band, otherwise the energies as stored; the axis label says which.
 
+## Density of states
+
+When the calculation also stored a density of states (the ECCE plane-wave code, **Density of states** ticked in Runtype Details), it is drawn to the right of the bands on the same energy axis, with the states per eV and cell along its horizontal axis, so a band edge lines up with the step or peak it makes. A calculation that has only a density of states opens the panel with that plot alone; its zero is the Fermi level if one was stored, otherwise the energies as stored. The window, **All** and the exports apply to both plots.
+
 ## Controls
 
 - **From** and **To** (eV): the energy window, relative to the zero. Press Enter to apply. It opens on the valence bands and some empty bands, without deep semicore levels.
 - **All**: show every band.
-- **Export .csv** writes the energies of every point on the path, with k and the corner names. **Export .png** saves the plot.
+- **Export .csv** writes the energies of every point on the path, with k and the corner names. With a density of states, the .csv export writes it to a second file beside the first (`name-dos.csv`), and **Export .png** saves both plots side by side.
 
 ## How good is the gap
 

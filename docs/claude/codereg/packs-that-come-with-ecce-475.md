@@ -20,6 +20,12 @@ download must not outlive an update of ECCE. The rule is written twice,
 `packRoots` in `Ecce.C` and `pack_roots` in `ecce_codefiles.py`;
 `packs_preinstalled` compares them.
 
+**A retired code comes too** (G09, G03): `retired yes` in `pack.txt` leaves the
+"New ..." `<MenuItem>` out of its types. Its stored calculations open, re-parse and
+have their icon, its outputs import; New, the editor's code bar and Register
+Machines (`CodeFactory::isRegistered`) leave it out. Give no such type a
+`<CodeEntry>`: that is a row in Preferences > Codes.
+
 **`remove` is refused**, not turned into a hidden mark: a mark would be a user
 file both lookups must read, and it would make a calculation read-only on one
 account of a central installation for a reason nobody sees.

@@ -5349,6 +5349,7 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME apps_band_panel
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/band_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_band_panel PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
@@ -7481,6 +7482,10 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_gensub_staging
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gensub_staging_test.py)
+    add_test(NAME packs_example_foo
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/example_foo_test.py)
+    set_tests_properties(packs_example_foo PROPERTIES TIMEOUT 300 LABELS packs)
     add_test(NAME packs_mopac
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/mopac_pack_test.py)
@@ -7525,6 +7530,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/preinstalled_test.py
                      --program $<TARGET_FILE:packDirsTest>)
+    add_test(NAME packs_spaces
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/spaces_test.py)
+    set_tests_properties(packs_spaces PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME packs_examples
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/examples_pack_test.py
@@ -7550,6 +7559,13 @@ if(PYTHON3_EXECUTABLE)
       set_tests_properties(apps_packs_offered apps_packs_missing PROPERTIES TIMEOUT 600
                            SKIP_RETURN_CODE 77 LABELS packs)
     endif()
+  else()
+    # OFF install leaves out no file of a pack that is not pack_only (#475); reads
+    # this build's cmake_install.cmake.
+    add_test(NAME packs_off
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/packs_off_test.py ${CMAKE_BINARY_DIR})
+    set_tests_properties(packs_off PROPERTIES LABELS packs)
   endif()
 
   # RunMgmt::checkOnMachine output-stat snippet against original Perl stat (#868).

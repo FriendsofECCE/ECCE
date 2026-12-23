@@ -65,6 +65,9 @@ using std::ostrstream;
 #include "util/Preferences.H"
 #include "util/SessionLease.H"
 
+#include <iostream>
+#include <set>
+
 
 // ECCE_VERSION must be supplied by the Makefile.
 const char* Ecce::p_ecceVersion = ECCE_VERSION;
@@ -749,7 +752,15 @@ string Ecce::codeFile(CodePart part, const string& name)
   for (size_t i = 0; i + 1 < dirs.size(); i++) {   // the last is the built-in one
     string path = dirs[i] + "/" + name;
     struct stat st;
-    if (stat(path.c_str(), &st) == 0) return path;
+    if (stat(path.c_str(), &st) != 0) continue;
+    // A site that changed a code's file in the install, as before packs,
+    // would otherwise look in vain for why it has no effect.
+    const string hidden = dirs.back() + "/" + name;
+    static std::set<string> told;
+    if (stat(hidden.c_str(), &st) == 0 && told.insert(hidden).second)
+      std::cerr << "ECCE: " << hidden << " is not used: the code pack has "
+                << path << std::endl;
+    return path;
   }
   return dirs.back() + "/" + name;
 }

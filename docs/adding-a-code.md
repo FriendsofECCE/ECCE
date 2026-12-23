@@ -1,0 +1,136 @@
+# Adding a computational code
+
+A code is added to ECCE as a **code pack**: one folder with a few text files and
+small Python scripts, made into a zip. ECCE itself is not changed or compiled.
+You need to know Python and the input and output files of your program.
+
+The example is a pack for an invented program `foo`, which reads a charge, an
+accuracy and the atoms, and prints an energy. It is in
+[`tests/packs/example-foo`](../tests/packs/example-foo); copy that folder and change it.
+You also need the ECCE source (`git clone https://github.com/FriendsofECCE/ECCE`)
+for the script that makes the zip.
+
+## The files
+
+| File | What it does |
+|------|--------------|
+| `pack.txt` | name and version of the pack, and which files go into the zip |
+| `resource.xml` | the entry in the New menu: name, icon, place in the lists |
+| `cap/Foo.edml` | what the code can do: theories, run types, file names, the scripts below |
+| `codereg/footheory.dlg` | the Theory Details panel, one line per setting |
+| `parsers/foo.tpl` | the skeleton of the input file |
+| `parsers/ai.foo` | fills in the skeleton |
+| `parsers/foo_job.py` | the line of the job script that runs the program |
+| `parsers/foo.launchpp` | runs just before a launch; must exist, may do nothing |
+| `parsers/foo.desc` | which lines of the output go to which script |
+| `parsers/foo.energy` | reads the energy from those lines |
+| `parsers/foo.expt` | imports an output made outside ECCE |
+
+(`foo` in the folder is a stand-in for the program, used by the test only.)
+
+**Names.** The code is called `Foo` in `codes` and `fragment` of `pack.txt`,
+in `applicationType` of `resource.xml` and as the file name of `cap/Foo.edml`.
+These must be the same, capitals included. The job file is the same name in
+small letters without hyphens, plus `_job.py`.
+
+**`resource.xml`** is long because it lists the buttons for each state of a
+calculation. Change only the name (`foo_es`), `applicationType`, `<ListPlace>`,
+`<CodeEntry>`, the icon, `<MenuItem>` and `<DescriptorFile>`. The groups
+for `<ListPlace>` are `quantum`, `semiempirical`, `solids`, `md` and `tools`. Keep the comment
+before `<ResourceType>`: the zip cannot be made without it. An icon of your own goes in
+`pixmaps/`, with a line `pixmaps foo.xpm` in `pack.txt`.
+
+**File endings.** Give the input and output endings no other code uses
+(`.fooin`, `.fooout`). `verifypattern` in the `.edml` is a text that only your
+program prints; ECCE recognises an output by it.
+
+## A setting
+
+A setting is one line in the `.dlg` file:
+
+    float name=ES.Theory.SCF.Accuracy label="Energy accuracy:" unit=Hartree default=1e-6 hard="(0..)" export=1
+
+and the script reads it under the same name:
+
+    accuracy = self.value('ES.Theory.SCF.Accuracy') or b'1e-6'
+
+Values are bytes, and empty if the user has not opened the panel, so give the
+default here too. Each `##Name##` in `foo.tpl` calls the method `Name`
+of `ai.foo`. `self.atoms` holds the atoms as (symbol, (x, y, z)), in angstrom.
+All that can stand in a `.dlg` file: `docs/claude/codereg/dlg-grammar.md`.
+Ask for memory in GB, and convert in `ai.foo` to what the program wants.
+
+## A result
+
+An entry of `foo.desc` names a line of the output (`Begin`, a regular expression),
+how many lines to take (`Lines`) and the script that gets them on standard input.
+The script prints the result:
+
+    key: TE
+    size:
+    1
+    values:
+    -5.070544
+    units:
+    Hartree
+    END
+
+`TE` is the total energy. The other names and their units are in
+`data/client/config/properties`. A result ECCE has no name for can be
+defined in the pack, with a plot: `properties/`, described in
+`docs/claude/codereg/code-pack-manifest-format-475.md`. That page also says how to add
+help pages and example calculations.
+
+## Test it
+
+    python3 tools/packs/build_pack.py /path/to/my-pack/pack.txt /path/to/out
+    ecce-pack install /path/to/out/Foo-1.0.0.zip
+    ecce-pack list
+
+Restart ECCE. Register the program in Register Machines, then make a calculation,
+look at the input, run it, and import its output with
+"Import Calculation from Output File...".
+`ecce-pack remove Foo` takes the pack away; your calculations stay.
+
+To try the scripts without ECCE's windows, see `tests/packs/example_foo_test.py`. It
+makes the zip, installs it in a temporary folder, writes an input, makes
+and runs the job script, and reads the energy. It runs in seconds:
+
+    python3 tests/packs/example_foo_test.py
+
+Test with outputs of your own program too: one of every run type, one that
+failed, and one that stopped before it converged.
+
+## Give it to others
+
+Send the zip; they install it with `ecce-pack install Foo-1.0.0.zip`. Raise
+`version` in `pack.txt` for each new zip. A pack may not hold the program itself,
+only scripts (Python, shell or Perl).
+
+To have it in ECCE, put the folder in `packs/Foo` of the source, add a test like the
+one above, and open a pull request. The build finds every `packs/*/pack.txt`.
+Add the name to `packs/preinstalled.txt` if it shall come with ECCE.
+
+## Settings that come from an imported output
+
+The importer writes the settings it found into `<name>.param`. ECCE keeps those it
+knows; a setting of your own must be named in one more line, with the kind of its
+field (`menu`, `toggle`, `float`, `integer` or `text`), or it is dropped:
+
+    EditorFields:	ES.Theory.SCF.Accuracy=float
+
+## What a pack cannot do yet
+
+These need a change in ECCE's own source:
+
+- **Methods, solvent and basis sets in recipes** (a workflow saved to be used again) are
+  translated between codes in `src/apps/organizer/Recipe.C`.
+- **Orbitals of an earlier calculation as the start** of a new one:
+  `src/dsm/edsiimpl/OrbitalGuess.C`.
+- **Some options of the editor** are shown for named codes only:
+  `src/apps/calced/CalcEd.C`.
+- **The example path of the program on Windows** in Register Machines:
+  `src/apps/machregister/SchedulerQuery.C`.
+
+The check of the input before a launch does not need this: the pack may bring its rules as
+`parsers/foo_check.py`. Without it only the general checks are made.
