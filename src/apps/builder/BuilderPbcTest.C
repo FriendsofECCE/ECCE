@@ -93,10 +93,15 @@ bool Builder::pbcTestCommand(SceneScript& s, const vector<string>& w,
     return true;
   }
 
-  //  "pbcpress <create|generate|replicate|restore|super|fold|delete|save> [n]":
+  //  "pbcpress <create|generate|replicate|restore|super|fold|delete|save|discard> [n]":
   //  Press the Periodic Builder button; replicate first sets n x n x n.
-  //  Save uses File > Save so edited fixtures can close without a prompt.
+  //  Save uses File > Save so edited fixtures can close without a prompt;
+  //  discard drops the edit's unsaved mark, where a save would ask too.
   if (c == "pbcpress" && w.size() >= 2) {
+    if (w[1] == "discard") {
+      setDirty(false);
+      return true;
+    }
     if (w[1] == "save") {
       doSave();
       return true;
