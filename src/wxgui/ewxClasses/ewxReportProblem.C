@@ -15,6 +15,7 @@
 
 #include "util/Ecce.H"
 #include "util/GLPath.H"
+#include "wxgui/ewxExecute.H"
 #include "wxgui/ewxReportProblem.H"
 
 namespace {
@@ -127,8 +128,8 @@ void collectPosix(const wxString& dir, wxWindow *parent)
   }
   Finished *proc = new Finished;
   proc->Redirect();
-  wxString cmd = "/bin/bash \"" + diag + "\" -o \"" + dir + "\"";
-  long pid = wxExecute(cmd, wxEXEC_ASYNC | wxEXEC_MAKE_GROUP_LEADER, proc);
+  long pid = ewxExecute({"/bin/bash", string(diag.ToUTF8()), "-o", string(dir.ToUTF8())},
+                        wxEXEC_ASYNC | wxEXEC_MAKE_GROUP_LEADER, proc);
   if (!pid) {
     delete proc;
     writeText(dir + "/diagnose-stdout.txt",

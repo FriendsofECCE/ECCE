@@ -61,6 +61,7 @@ static std::string s_registerMessage;
 
 #include "util/LocalData.H"
 #include "util/ServerList.H"
+#include "wxgui/ewxExecute.H"
 #include "wxgui/ewxModalGuard.H"
 #include "wxgui/AddServerDialog.H"
 #include "wx/uiaction.h"
@@ -16278,20 +16279,19 @@ void CalcMgr::backfillProgress(const EcceURL & url)
     return;
   }
 
-  wxString cmd;
-  cmd << "python3 \"" << monitor << "\" -commType stdio -monitoringMode post"
-      << " -jobOutputFile \"" << (haveParse ? parse : out2) << "\"";
-  if (haveParse && haveOut) cmd << " -jobOutputFile2 \"" << out2 << "\"";
-  cmd << " -parseDescriptorFile \"" << desc << "\" -parseTypes NONE"
-      << " -outputFile \"" << base << ".res\" -calcName backfill"
-      << " -logFile \"" << work << "/monitor.log\" -filesToTransfer \"\""
-      << " -importDir \"" << work << "/\" -progress 1";
+  vector<string> argv = {"python3", monitor, "-commType", "stdio",
+      "-monitoringMode", "post", "-jobOutputFile", haveParse ? parse : out2};
+  if (haveParse && haveOut) argv.insert(argv.end(), {"-jobOutputFile2", out2});
+  argv.insert(argv.end(), {"-parseDescriptorFile", desc, "-parseTypes", "NONE",
+      "-outputFile", base + ".res", "-calcName", "backfill",
+      "-logFile", work + "/monitor.log", "-filesToTransfer", "",
+      "-importDir", work + "/", "-progress", "1"});
 
   wxProcess * proc = new wxProcess(this);
   proc->Redirect();
   wxExecuteEnv env;
   env.cwd = work;
-  const long pid = wxExecute(cmd, wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE, proc, &env);
+  const long pid = ewxExecute(argv, wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE, proc, &env);
   if (pid <= 0) {
     delete proc;
     wxRemoveFile(base);
