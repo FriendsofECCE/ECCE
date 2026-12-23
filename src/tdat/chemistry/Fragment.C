@@ -6255,15 +6255,19 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
     if (cnt > 0) {
       TBond *bond;
       outfile << "bond_list: \n"; 
+      // atomIndex() scans all atoms: for every bond end that is quadratic.
+      std::unordered_map<const TAtm*, int> number;
+      number.reserve(p_atoms.size());
+      for (size_t i = 0; i < p_atoms.size(); i++) number[p_atoms[i]] = i + 1;
       for (idx=0; idx<cnt; idx++) {
         bond = (*mybonds)[idx];
-        outfile << atomIndex(*bond->atom1())+1 << " ";
+        outfile << number[bond->atom1()] << " ";
         if (dumpAll) {
-          outfile << atomIndex(*bond->atom2())+1 << " ";
+          outfile << number[bond->atom2()] << " ";
           outfile << bond->order() << " ";
           outfile << (int)(bond->displayStyle().getStyle()) << "\n";
         } else {
-          outfile << atomIndex(*bond->atom2())+1 << " ";
+          outfile << number[bond->atom2()] << " ";
           outfile << bond->order() << "\n";
         }
       }
