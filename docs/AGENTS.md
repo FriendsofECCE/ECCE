@@ -2546,17 +2546,21 @@ comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 
 **ECCE-PW (#1189) is not offered yet**: the plane-wave code (`docs/pw/README.md`)
-is a code only in a build with `-DECCE_OFFER_PW=ON`. The program itself also does collinear spin
-(`spin yes`, `start_moment NAME M`, `total_moment M` in its input file); ECCE has no setting for it yet.
+is a code only in a build with `-DECCE_OFFER_PW=ON`. Collinear spin:
+`ES.Theory.ECCEPW.Spin` (0/1), `.StartMoment` (Bohr magnetons for Fe, Co, Ni, Mn, Cr, O; 0: Fe 3, Co 2,
+Ni 1, Mn 4, Cr 3, O 1, others 0.5), `.FixMoment` and `.TotalMoment`. A multiplicity above 1 switches spin on with
+total moment multiplicity - 1 (a doublet of an odd metal cell does not). The density of states with spin is
+refused when the input is made; the Input Checker finds a start moment for an absent element and a total moment
+of the wrong parity.
 Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 `.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra) and Geometry (`ES.Runtype.PW.OptimizeCell`,
-`ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, no spin, neutral cells.
+`ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, neutral cells.
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
 `PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
-the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners).
+the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners; with spin the spin-up block, the majority spin), and with spin `TOTALMAG`, `ABSMAG` (Bohr magnetons per cell, scalars).
 `BANDFILL` is the number of filled bands on the path (absent for a metal). `DOS` is a table (rows: energy points; columns: energy in eV, states per eV and cell, states below), no code name.
 The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`, `DOS`,
 `EFERMI`, `BANDFILL`, `BANDGAP`, no code name) plots them; Builder script commands

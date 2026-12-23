@@ -38,5 +38,5 @@ box label="Spin"
 check name=ES.Theory.ECCEPW.Spin label=" Spin polarised" default=0 export=1
 float name=ES.Theory.ECCEPW.StartMoment label="Start moment:" unit="muB per atom" default=0.0 hard="[0..)" soft="[0..6]" enable_if="ES.Theory.ECCEPW.Spin" export=1
 check name=ES.Theory.ECCEPW.FixMoment label=" Fix the total moment" default=0 export=1 enable_if="ES.Theory.ECCEPW.Spin"
-float name=ES.Theory.ECCEPW.TotalMoment label="Total moment:" unit="muB per cell" default=0.0 hard="(..)" enable_if="ES.Theory.ECCEPW.FixMoment" export=1
+float name=ES.Theory.ECCEPW.TotalMoment label="Total moment:" unit="muB per cell" default=0.0 hard="[0..)" enable_if="ES.Theory.ECCEPW.FixMoment" export=1
 note label="Start moment 0: the value per element.  A multiplicity above 1 sets the total moment to multiplicity - 1.  No density of states with spin."
