@@ -213,6 +213,31 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
     SbVec3f focal = cam->position.getValue() + dir * d;
     cam->focalDistance.setValue(d / f);
     cam->position.setValue(focal - dir * (d / f));
+  } else if (c == "scale" && w.size() == 2) {
+    //  "scale <px per A>": absolute scale, so a series has the same pixels
+    //  per Angstrom in every picture (#1133). Orthographic: everywhere;
+    //  perspective: in the focal plane (the molecule centre) only. The
+    //  camera's height covers the shorter window side.
+    SoCamera *cam = p_viewer->getCamera();
+    wxWindow *cv = findRenderArea(p_viewer);
+    const float ppa = (float)atof(w[1].c_str());
+    if (!cam || !cv) return fail("scale: no camera");
+    if (!(ppa > 0)) return fail("scale: pixels per Angstrom must be > 0");
+    wxSize sz = cv->GetClientSize();
+    const float extent = (float)std::min(sz.GetWidth(), sz.GetHeight()) / ppa;
+    if (cam->isOfType(SoOrthographicCamera::getClassTypeId())) {
+      ((SoOrthographicCamera*)cam)->height.setValue(extent);
+    } else if (cam->isOfType(SoPerspectiveCamera::getClassTypeId())) {
+      const float ang = ((SoPerspectiveCamera*)cam)->heightAngle.getValue();
+      const float d = extent / (2.0f * tanf(ang / 2.0f));
+      SbVec3f dir;
+      cam->orientation.getValue().multVec(SbVec3f(0, 0, -1), dir);
+      SbVec3f focal = cam->position.getValue() + dir * cam->focalDistance.getValue();
+      cam->focalDistance.setValue(d);
+      cam->position.setValue(focal - dir * d);
+    } else {
+      return fail("scale: unknown camera type");
+    }
   } else if (c == "ortho" && w.size() == 2 && (w[1] == "on" || w[1] == "off")) {
     //  "ortho on|off": the camera button's own handler, so the icon and the
     //  camera stay in step; frame again, the cameras size views differently.

@@ -516,7 +516,11 @@ in the PNG with or without `ECCE_VIEWER_SCENE_HOLD` (#1090). `depthcue on|off` r
 switches the camera between orthographic and perspective (then frames the
 scene), so a `saveimage` after it is an orthographic figure; `zoom <f>` scales
 the height of an orthographic camera, and `camera` prints `type orthographic|perspective`.
-A fixed Å-per-pixel scale is not available yet (#1133). Test:
+`scale <px per A>` sets an absolute scale (screen pixels per Å, the same
+in every picture of a series; `saveimage` factor N multiplies it by N): exact
+everywhere for the orthographic camera, in the focal plane only for the
+perspective one (it moves the camera along its axis); the shorter window side
+counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
 Layer Builder (`ECCE_BUILDER_SCRIPT`): `pbclayer <field> <value>` sets a field (layers, spacing, shifta, shiftb, ion1/ion2/ion3 with ion1n, ion1q, ion1min and likewise 2 and 3, water, watermin, seed); `pbcpress layers` presses Build Layers. Three ion rows. Test: `tests/apps/pbc_layers_test.py`.
