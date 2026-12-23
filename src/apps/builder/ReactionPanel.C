@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "EnergyUnitPref.H"
 #include <wx/button.h>
 #include <wx/choice.h>
 #include <wx/filedlg.h>
@@ -176,9 +177,7 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
   bar->Add(new wxStaticText(this, wxID_ANY, "Energy unit:"), 0,
            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   p_unit = new wxChoice(this, ID_UNIT);
-  p_unit->Append("kJ/mol");
-  p_unit->Append("kcal/mol");
-  p_unit->SetSelection(0);
+  EnergyUnitPref::fill(p_unit, EnergyUnitChoice::relativeChoices(), EnergyUnitChoice::KJ);
   bar->Add(p_unit, 0, wxRIGHT | wxBOTTOM, 12);
   bar->Add(new wxStaticText(this, wxID_ANY, "Diagram:"), 0,
            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
@@ -210,7 +209,10 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
       p_text->Wrap(std::max(100, GetClientSize().x - 16));
     }
   });
-  Bind(wxEVT_CHOICE, &ReactionPanel::OnChange, this, ID_UNIT);
+  Bind(wxEVT_CHOICE, [this](wxCommandEvent& e) {
+    EnergyUnitPref::set(p_unit->GetSelection() == 1 ? EnergyUnitChoice::KCAL : EnergyUnitChoice::KJ);
+    OnChange(e);
+  }, ID_UNIT);
   Bind(wxEVT_CHOICE, &ReactionPanel::OnChange, this, ID_QUANTITY);
   Bind(wxEVT_BUTTON, &ReactionPanel::OnExport, this, ID_EXPORT);
 

@@ -41,6 +41,7 @@
 #include "util/Event.H"
 #include "XYPlotCanvas.H"
 #include "PointCalc.H"
+#include "EnergyUnitPref.H"
 #include "wxgui/PlaybackControl.H"
 #include "util/EcceURL.H"
 #include "util/RateRun.H"
@@ -174,9 +175,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
     return row;
   };
   p_unit = new wxChoice(p_options, ID_UNIT);
-  p_unit->Append("kJ/mol");
-  p_unit->Append("kcal/mol");
-  p_unit->SetSelection(0);
+  EnergyUnitPref::fill(p_unit, EnergyUnitChoice::relativeChoices(), EnergyUnitChoice::KJ);
   pair("Energy unit:", p_unit);
   p_zero = new wxChoice(p_options, ID_ZERO);
   p_zero->Append("Lowest point");
@@ -652,6 +651,7 @@ void ScanPanel::OnNewCalc(wxCommandEvent&)
 
 void ScanPanel::OnUnit(wxCommandEvent&)
 {
+  EnergyUnitPref::set(p_unit->GetSelection() == 1 ? EnergyUnitChoice::KCAL : EnergyUnitChoice::KJ);
   // The window field is in the shown unit, so its value changes with it.
   double w = 0;
   if (p_window->GetValue().ToCDouble(&w) && w > 0)
