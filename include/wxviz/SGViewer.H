@@ -5,6 +5,8 @@
 #ifndef SGVIEWER_H
 #define SGVIEWER_H
 
+#include <memory>
+#include <wx/timer.h>
 #include "inv/actions/SoGLRenderAction.H"
 #include <stack>
 
@@ -62,6 +64,10 @@ public:
   void refreshRenderArea();
   /** SoWxRenderArea::skipDrawnScene() of the view. */
   void skipDrawnScene(bool on);
+  /** A step of a playing trajectory is about to be drawn: large systems get
+      fewer facets until `restAfter` ms pass without a new step, then the
+      view is drawn once more in full. */
+  void drawMoving(int restAfter);
 
   
   virtual void setSceneGraph(SoNode *); 
@@ -123,6 +129,7 @@ protected:
   SoGroup * p_newRoot;
   SoGroup * p_topRoot;
   SGSelection * p_ecceSel;
+  std::unique_ptr<wxTimer> p_restTimer;   // full drawing after playback
   SoSeparator * p_topMickey;
   SoSeparator * p_topAxis;
   VR3dXVSmouse * p_mouse3d;
