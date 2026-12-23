@@ -696,14 +696,17 @@ accepts a step whose end meets neither end of the path) and logs
 the plot as a picture (`ircpng ok|failed`). `ircremove` is "Remove last step"
 (logs `ircremove ok|failed steps=<n> marks=...`). Test: `tests/apps/irc_join_test.py`.
 
-### The frames of a running GROMACS job (#752)
+### The frames of a running GROMACS, LAMMPS or ECCE-MD job (#752)
 
 While the job runs, its script adds new frames to `ecce-live-traj.txt` in the
 run directory (every K-th of the planned run, about 100 frames and 20 MB at
-most), and GEOMTRACE, LATTICEVEC and FRAMETIME grow in the calculation about once
+most; 10 MB for LAMMPS and ECCE-MD), and GEOMTRACE, LATTICEVEC and FRAMETIME grow in the calculation about once
 a minute. At the end `ecce-parse-traj.txt` replaces them. Read a trajectory for
-analysis only after the job has ended. LAMMPS and ECCE-MD still give their
-frames at the end.
+analysis only after the job has ended. A terminated job keeps the frames it had
+sent; a rerun starts empty. `ECCE_LIVE_SECONDS` in the job's environment is the
+interval at which the LAMMPS and ECCE-MD job scripts look for new frames
+(default 30). Beads (BEADTRACE) come the same way. Tests:
+`tests/parsers/live_frames_md_test.py`, `tests/launch/live_store_test.py`.
 
 ### The box of an MD run in Geometry Trace (#1181)
 

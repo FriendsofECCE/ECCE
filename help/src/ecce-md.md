@@ -56,6 +56,12 @@ at most 101 times: 50000 steps with an interval of 500 for each. The trajectory 
 says how many box lengths each molecule has crossed, so the displacement of a gas is
 right however far apart the frames are.
 
+While the job runs, **Geometry Trace** plays the frames computed so far. New frames
+are added about once a minute, and the step you are looking at stays. At most about
+100 frames, or 10 MB, are sent then, spread over the whole run, so a large system
+shows fewer of them. When the job ends, the full set of up to 101 frames takes their
+place. A job you terminate keeps the frames that had arrived.
+
 ## What to look at
 
 | Panel | What it tells |

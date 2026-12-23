@@ -4191,6 +4191,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_live_frames
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/live_frames_test.py)
+  add_test(NAME parsers_live_frames_md
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/live_frames_md_test.py)
   add_test(NAME parsers_monitor_follow
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py
@@ -6643,6 +6646,13 @@ if(PYTHON3_EXECUTABLE)
                      --build ${CMAKE_BINARY_DIR}
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
     set_tests_properties(launch_lammps PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+    # #752: the frames of a running job in the job store, with a stand-in for lmp.
+    add_test(NAME launch_live_store
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/live_store_test.py
+                     --build ${CMAKE_BINARY_DIR}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+    set_tests_properties(launch_live_store PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
     # ECCE-PW (#1189), ECCE-MD (#1181) and a GROMACS preparation run by LAMMPS
     # (#1482); skipped (77) without ECCE_OFFER_PW, ECCE_OFFER_MD, lmp.
     foreach(_job eccepw eccemd lammps_prepared)

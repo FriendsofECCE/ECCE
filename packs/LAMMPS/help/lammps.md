@@ -355,7 +355,11 @@ take beads: the Calculation Editor says so and writes no input for them.
   written, the warm-up included.
 - **Geometry Step Plots** shows each of them against time.
 - **Geometry Trace** plays the trajectory with its cell. ECCE keeps at most 101
-  frames; every frame is in `lammps.lammpstrj` in the run directory.
+  frames; every frame is in `lammps.lammpstrj` in the run directory. While the
+  job runs, new frames are added about once a minute, and the step you are looking
+  at stays. At most about 100 frames, or 10 MB, are sent then, spread over the
+  whole run, so a large system shows fewer of them. When the job ends, the full
+  set takes their place. A job you terminate keeps the frames that had arrived.
 
 To let the first frame and the energies match one to one, use the same interval
 for energies and trajectory frames.

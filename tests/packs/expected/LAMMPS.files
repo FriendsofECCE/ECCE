@@ -42,6 +42,7 @@ parsers/lammps.desc
 parsers/lammps.fmax
 parsers/lammps.geomtrace
 parsers/lammps.launchpp
+parsers/lammps.livetrace
 parsers/lammps.mdsystem
 parsers/lammps.prodstart
 parsers/lammps.species

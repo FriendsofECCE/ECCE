@@ -52,7 +52,18 @@ Lines=1
 [GEOMTRACE][LATTICEVEC][FRAMETIME]
 Script=eccemd.geomtrace
 File=ecce-parse-traj.txt
+Replace=yes
 Begin=ecce-parse-traj.txt
+[END]
+
+# The frames so far, while the job runs (#752). The entry above replaces them
+# at the end.
+[TRAJLIVE][GEOMTRACE][LATTICEVEC][FRAMETIME]
+Script=eccemd.livetrace
+File=ecce-live-traj.txt
+Follow=yes
+Replace=yes
+Begin=ecce-live-traj.txt
 [END]
 
 # Speeds and mean square displacements, by mdanalysis in the job script.
