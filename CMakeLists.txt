@@ -4102,7 +4102,8 @@ if(PYTHON3_EXECUTABLE)
              lammpstheory lammpsruntype cp2ktheory cp2kruntype
              qetheory qeruntype
              eccemdtheory eccemdruntype
-             gromacstheory gromacsruntype)
+             gromacstheory gromacsruntype
+             nedtheory nedruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
     # release host orcaruntype reached 46 of its 49 contexts in 3600 s and
@@ -4110,7 +4111,7 @@ if(PYTHON3_EXECUTABLE)
     set(_timeout 7200)
     if(_d MATCHES "^ged16")
       set(_extra --dedupe --jobs 4)   # half of an 8-core desk machine
-    elseif(_d MATCHES "^mopac")
+    elseif(_d MATCHES "^(mopac|ned)")
       set(_extra --dedupe --jobs 3)
     elseif(_d MATCHES "^(crest|mlp)")
       set(_extra --jobs 3)

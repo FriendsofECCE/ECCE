@@ -110,7 +110,7 @@ def _theories(text):
     for match in re.finditer(
             r'<Theory\s+category="([^"]+)"\s+name="([^"]+)"[^>]*>(.*?)</Theory>',
             text, re.S):
-        runtypes = re.findall(r'<runtype>\s*([^<]+?)\s*</runtype>',
+        runtypes = re.findall(r'<runtype[^>]*>\s*([^<]+?)\s*</runtype>',
                               match.group(3))
         found.append((match.group(1), match.group(2), runtypes))
     return found

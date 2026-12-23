@@ -724,6 +724,10 @@ bool Model::build(string& error)
     } else if (c == "restored") {
       par_.vars[L.get("name")] = restoredValue(L.get("key"),
           substitute(L.get("default"), argv));
+    } else if (c == "envvar") {
+      const char *v = getenv(L.get("var").c_str());
+      par_.vars[L.get("name")] = v ? string(v)
+                                   : substitute(L.get("default"), argv);
     } else if (c == "filecount") {
       FileCount fc;
       fc.dir = L.get("dir");
