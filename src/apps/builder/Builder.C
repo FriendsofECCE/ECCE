@@ -3458,6 +3458,12 @@ void Builder::OnSize( wxSizeEvent& event )
    //  each size a window manager imposed (a half-screen tile) with a size
    //  request of our own, and the frame hopped between the two (#275).
    //  fitToolColumn() lays out by itself when a floor changes.
+   startFitTimer();
+}
+
+
+void Builder::startFitTimer()
+{
    if (!p_fitTimerBound) {
       p_fitTimerBound = true;
       p_fitTimer.SetOwner(this);

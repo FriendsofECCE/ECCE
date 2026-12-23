@@ -187,6 +187,8 @@ class Builder: public BuilderGUI,
     DECLARE_EVENT_TABLE()
 
    public:
+      // The Builder has been put in a tab: its tool column fits the tab.
+      void tabOpened();
     //  The Builder a window is in.  Hosted as a tab (#983) its windows sit
     //  in the tab page under the Organizer's frame, so neither GetParent()
     //  nor wxGetTopLevelParent() reaches it.
@@ -1085,6 +1087,10 @@ class Builder: public BuilderGUI,
       set<wxWindow*> p_contentFloored;
       wxTimer p_fitTimer;              // see OnSize()
       bool p_fitTimerBound = false;
+      void startFitTimer();
+      void watchTabSize();
+      void onTabSize(wxSizeEvent& event);
+      bool columnStarved();
       void toggleFold(wxWindow *win);
       void unfoldPane(wxAuiPaneInfo &pane);
       wxString paneInfoForSave(wxAuiPaneInfo &pane);

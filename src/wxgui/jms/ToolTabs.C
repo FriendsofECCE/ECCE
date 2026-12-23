@@ -1175,8 +1175,10 @@ bool ToolTabs::fold(const wxTopLevelWindow *tool, int how)
 void ToolTabs::allocate(wxWindow *w)
 {
   allocateChildren(w);
+  // Not into a hidden window: its pages still have wx's 20x20 default, and
+  // controls allocated at that size draw GTK warnings (#983).
   for (wxWindow *c : w->GetChildren())
-    if (!c->IsTopLevel()) allocate(c);
+    if (!c->IsTopLevel() && c->IsShown()) allocate(c);
 }
 
 
