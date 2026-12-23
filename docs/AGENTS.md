@@ -485,6 +485,16 @@ from sigma of the type, colour by type letters; frames are BEADTRACE in
 Angstrom). Any other GROMACS run is unchanged. Test:
 `tests/martini/beads_view_test.py`.
 
+Files with beads (#1202): a `.gro` or `.pdb` whose residues are all Martini ones
+(POPC, W, ... with bead atom names) or whose topology beside it (same name `.top`
+or `.itp`, else `topol.top`) lists masses 36, 45, 54, 72, opens as beads, never by
+element from names like C1 or W. With the topology the bead types, sizes and bonds
+come from it; without, from the names and there are no bonds. A message says which.
+Any other `.gro`/`.pdb` is read as before. A LAMMPS data file (`.data`,
+`.lmpdata`, `.lammps`) opens read only, one bead type per atom type, radius half
+the mean bond. Code: `BeadFile::apply` and `readLammpsData` in
+`src/tdat/chemistry/BeadFile.C`; test: `fragreaders`.
+
 Martini 3 membranes (#1201) are made by a script in the source tree; there is no
 dialog and no install yet: `packs/MARTINI/parsers/martini_bilayer.py --lipids
 POPC:45,CHOL:19 --out DIR` (number in each leaflet), or `--upper` and `--lower`

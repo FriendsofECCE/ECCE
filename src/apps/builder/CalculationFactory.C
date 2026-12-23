@@ -28,6 +28,7 @@ wxFORCE_LINK_MODULE(CubeCalculation)
 wxFORCE_LINK_MODULE(PdbCalculation)
 wxFORCE_LINK_MODULE(MvmCalculation)
 wxFORCE_LINK_MODULE(XyzCalculation)
+wxFORCE_LINK_MODULE(LmpDataCalculation)
 wxFORCE_LINK_MODULE(StructFileCalculation)
 
 

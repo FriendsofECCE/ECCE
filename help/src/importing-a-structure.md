@@ -43,6 +43,20 @@ reads the first structure it returns; a SMILES string, which has no
 coordinates, is given a 3D geometry with hydrogens by Open Babel. Without
 Open Babel, those formats are not offered.
 
+### Coarse-grained files
+
+A Martini `.gro` or `.pdb` (bead names such as P5, C1, W, NC3, PO4, residues
+POPC and W) opens as beads, with the sizes and colours of the bead types. If an
+`.itp` or `.top` of the same name (or `topol.top`) is beside the file, its bead
+types and bonds are used. Without one, the residue and atom names decide, and
+the beads have no bonds. A name such as C1 or W is never taken for carbon or
+tungsten. The message area says what was decided. A `.gro` or `.pdb` of a
+protein or of water opens as before. Saving writes the names back unchanged.
+
+A LAMMPS data file (`.data`, `.lmpdata`, `.lammps`) opens with each atom type as
+a bead of its own colour and with the bonds of the file; it cannot be saved
+back to that format.
+
 ### Start the Builder without a calculation
 
 1. In the Organizer, choose **File > New Structure...** (Ctrl+N).

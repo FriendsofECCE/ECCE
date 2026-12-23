@@ -289,4 +289,105 @@ string apply(Fragment& frag, const string& path)
   return s_message;
 }
 
+
+// Columns of the Atoms section by its "# style" comment: where type and x are.
+static bool atomColumns(const string& style, int& type, int& x)
+{
+  if (style == "atomic" || style == "dpd" || style == "") { type = 1; x = 2; }
+  else if (style == "full") { type = 2; x = 4; }
+  else if (style == "charge") { type = 1; x = 3; }
+  else if (style == "bond" || style == "angle" || style == "molecular") { type = 2; x = 3; }
+  else return false;
+  return true;
+}
+
+bool readLammpsData(std::istream& is, Fragment& frag)
+{
+  string line, section, style;
+  int natoms = 0, ntypes = 0;
+  std::map<int, std::pair<double, string> > masses;
+  struct Row { int id, type; double x[3]; };
+  vector<Row> rows;
+  vector<std::pair<int,int> > bonds;
+  bool sawAtoms = false;
+  std::getline(is, line);   // the first line is a title
+  while (std::getline(is, line)) {
+    string comment;
+    const size_t hash = line.find('#');
+    if (hash != string::npos) { comment = STLUtil::trim(line.substr(hash + 1)); line.erase(hash); }
+    std::istringstream ss(line);
+    vector<string> w;
+    for (string t; ss >> t;) w.push_back(t);
+    if (w.empty()) continue;
+    const bool header = w.size() >= 2 && isNumber(w[0]) && (section.empty());
+    if (header && w[1] == "atoms") { natoms = atoi(w[0].c_str()); continue; }
+    if (header && w.size() >= 3 && w[1] == "atom" && w[2] == "types") { ntypes = atoi(w[0].c_str()); continue; }
+    if (header) continue;
+    if (!isNumber(w[0])) {
+      section = w[0];
+      if (section == "Atoms") { style = comment; sawAtoms = true; }
+      continue;
+    }
+    if (section == "Masses" && w.size() >= 2)
+      masses[atoi(w[0].c_str())] = {atof(w[1].c_str()), comment};
+    else if (section == "Atoms") {
+      int tc, xc;
+      if (!atomColumns(style, tc, xc) || (int)w.size() < xc + 3) return false;
+      rows.push_back({atoi(w[0].c_str()), atoi(w[tc].c_str()),
+                      {atof(w[xc].c_str()), atof(w[xc + 1].c_str()), atof(w[xc + 2].c_str())}});
+    } else if (section == "Bonds" && w.size() >= 4)
+      bonds.push_back({atoi(w[2].c_str()), atoi(w[3].c_str())});
+  }
+  if (!sawAtoms || natoms <= 0 || (int)rows.size() != natoms || ntypes <= 0) return false;
+
+  std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.id < b.id; });
+  std::map<int, int> index;
+  std::ostringstream xyz;
+  xyz.precision(10);
+  xyz << rows.size() << "\n\n";
+  for (const Row& r : rows) {
+    const int next = (int)index.size();
+    index[r.id] = next;
+    xyz << "X " << r.x[0] << " " << r.x[1] << " " << r.x[2] << "\n";
+  }
+  std::istringstream xyzIn(xyz.str());
+  if (!frag.restoreXYZ(xyzIn, 1.0, false) || frag.numAtoms() != natoms) return false;
+  // A bead is about half a bond long (sigma of the model); no bonds, half a unit.
+  double sum = 0;
+  int counted = 0;
+  for (const auto& b : bonds) {
+    if (!index.count(b.first) || !index.count(b.second)) continue;
+    const double* p = frag.atomRef(index[b.first])->coordinates();
+    const double* q = frag.atomRef(index[b.second])->coordinates();
+    sum += std::sqrt((p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) + (p[2]-q[2])*(p[2]-q[2]));
+    counted++;
+  }
+  const double radius = counted ? std::round(500 * sum / counted) / 1000 : 0.5;
+  static const char* const palette[] = {"#e04040", "#3050f8", "#2f9e77", "#ff8000", "#8a4fc7",
+                                        "#8c8c4a", "#7fb2e5", "#b0b0a0"};
+  std::map<int, int> made;
+  for (const Row& r : rows) {
+    if (!made.count(r.type)) {
+      const auto m = masses.find(r.type);
+      string name = m != masses.end() && m->second.second.find(' ') == string::npos
+                      && !m->second.second.empty() ? m->second.second : "type" + std::to_string(r.type);
+      BeadType t;
+      t.name = name;
+      t.radius = radius > 0 ? radius : 0.5;
+      t.color = palette[(r.type - 1 + 8) % 8];
+      t.mass = m != masses.end() ? m->second.first : 1.0;
+      made[r.type] = BeadTypes::add(t);
+    }
+    TAtm* a = frag.atomRef(index[r.id]);
+    a->bead(made[r.type]);
+    a->atomName(BeadTypes::get(made[r.type]).name.substr(0, 4).c_str());
+  }
+  for (const auto& b : bonds)
+    if (index.count(b.first) && index.count(b.second) && b.first != b.second)
+      frag.addBond(index[b.first], index[b.second], 1.0);
+  s_message = "LAMMPS data file: every atom type is shown as a bead of its own size and colour (no elements in the file); "
+              + std::to_string(bonds.size()) + " bonds from the file. Lengths are shown as they are in the file.";
+  return true;
+}
+
 }  // namespace BeadFile

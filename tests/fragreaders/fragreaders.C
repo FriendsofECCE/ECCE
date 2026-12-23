@@ -473,6 +473,20 @@ int main(int argc, char **argv)
         delete frag;
       }
     }
+    // A LAMMPS data file: types become beads, bonds come from the file.
+    {
+      ifstream in((m + "/melt.data").c_str());
+      Fragment frag;
+      check(BeadFile::readLammpsData(in, frag), "melt.data reads");
+      check(frag.numAtoms() == 4 && frag.numBeads() == 4 && frag.numBonds() == 3, "melt.data: 4 beads, 3 bonds");
+      check(frag.atomRef(0)->bead() != frag.atomRef(1)->bead() && frag.atomRef(0)->bead() == frag.atomRef(3)->bead(),
+            "melt.data: two bead types");
+      const BeadType& t = BeadTypes::get(frag.atomRef(1)->bead());
+      check(t.name == "bead" && fabs(t.radius - 0.485) < 0.01, "melt.data: name and half a bond as radius");
+      Fragment notData;
+      istringstream junk("title\nnothing here\n");
+      check(!BeadFile::readLammpsData(junk, notData), "a file that is no data file is refused");
+    }
     // An atomistic water, a protein and a stored gro: nothing changes.
     for (const string& f : {m + "/popc_plain_water.gro", dir + "/layer_water_ions.gro"}) {
       if (Fragment *frag = load(f, "GRO")) {
