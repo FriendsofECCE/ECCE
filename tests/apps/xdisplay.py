@@ -121,7 +121,9 @@ class Display(object):
         """Start Xvfb on self.number; False if it exited without serving it
         (another run holds the number)."""
         reader, writer = os.pipe()
-        argv = [self.binary, ":%d" % self.number, "-displayfd", str(writer),
+        # Without -noreset the server restarts when its last client leaves, and
+        # refuses a window that connects just then (74 of 1000 in a trial).
+        argv = [self.binary, ":%d" % self.number, "-noreset", "-displayfd", str(writer),
                 "-screen", "0", self.screen, "-nolisten", "tcp"]
         #  A file, never a pipe nobody reads: Xvfb logs xkbcomp warnings
         #  for every keymap a client loads, and once 64 KiB of that has

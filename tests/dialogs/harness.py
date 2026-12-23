@@ -132,7 +132,9 @@ class Display(object):
         # display numbers and crashed about one dialog in 300 in CI.
         if shutil.which("Xvfb"):
             self._proc = subprocess.Popen(
-                ["Xvfb", "-displayfd", "1", "-nolisten", "tcp",
+                # Without -noreset the server restarts when its last client
+                # leaves, and refuses a dialog that connects just then.
+                ["Xvfb", "-noreset", "-displayfd", "1", "-nolisten", "tcp",
                  "-screen", "0", "1280x1024x24"],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             number = self._proc.stdout.readline().strip()
