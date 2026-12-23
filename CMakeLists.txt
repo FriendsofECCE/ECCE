@@ -3147,6 +3147,11 @@ add_test(NAME nmr_spectrum COMMAND nmr_spectrum_test)
 # tests/atommap -- atom mapping and alignment of reactant/product/guess (#419)
 add_executable(atommap_cli tests/atommap/atommap_cli.C)
 target_link_libraries(atommap_cli PRIVATE eccetdat ecceutil)
+# Band structure plot (#1188): zero of energy, gap in words, path labels.
+add_executable(bandplot_test tests/bands/bandplot_test.C)
+target_link_libraries(bandplot_test PRIVATE ecceutil ${XercesC_LIBRARIES})
+add_test(NAME bandplot COMMAND bandplot_test
+         ${CMAKE_SOURCE_DIR}/tests/pw/ecce_golden/si-bands.epwout)
 add_executable(mdanalysis_test tests/mdanalysis/mdanalysis_test.C)
 
 target_link_libraries(mdanalysis_test PRIVATE ecceutil ${XercesC_LIBRARIES})
