@@ -6,6 +6,7 @@ namespace pw {
 
 struct EwaldDerivatives {
   std::vector<Vector3d> forces;    // Hartree/bohr
+  Eigen::Matrix3d strain;          // dE/d(strain), Hartree
 };
 // Per cell, in Hartree.  splitting is the exponent of the Gaussian charges, 0 =
 // chosen from the volume; the energy does not depend on it.

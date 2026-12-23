@@ -21,7 +21,7 @@ int filledBands(double electrons) { return static_cast<int>(std::ceil(electrons 
 
 ScfOptions completed(ScfOptions o, const Crystal& c) {
   if (o.densityCutoff <= 0) o.densityCutoff = 4 * o.cutoff;
-  if (!o.grid[0]) o.grid = fftDimensions(c.cell, o.densityCutoff);
+  if (!o.grid[0]) o.grid = fftDimensions(o.waveCell ? *o.waveCell : c.cell, o.densityCutoff);
   const double electrons = c.electrons();
   const int half = filledBands(electrons);
   const bool metal = o.smearing != Smearing::None;
@@ -47,7 +47,7 @@ int threads() {
 
 PlaneWaveSystem::PlaneWaveSystem(Crystal crystal, ScfOptions options)
     : crystal_(std::move(crystal)), opt_(completed(std::move(options), crystal_)), fft_(opt_.grid),
-      g_(crystal_.cell, fft_, Vector3d::Zero(), opt_.densityCutoff) {
+      g_(crystal_.cell, fft_, Vector3d::Zero(), opt_.densityCutoff, opt_.waveCell ? *opt_.waveCell : crystal_.cell) {
   const double t0 = seconds();
   occupied_ = filledBands(crystal_.electrons());
   tables_ = tabulate(crystal_, std::sqrt(2 * opt_.cutoff));
@@ -75,7 +75,7 @@ PlaneWaveSystem::PlaneWaveSystem(Crystal crystal, ScfOptions options)
 }
 
 Hamiltonian PlaneWaveSystem::hamiltonian(const Vector3d& k) const {
-  return Hamiltonian(crystal_, tables_, fft_, PlaneWaves(crystal_.cell, fft_, k, opt_.cutoff));
+  return Hamiltonian(crystal_, tables_, fft_, PlaneWaves(crystal_.cell, fft_, k, opt_.cutoff, opt_.waveCell ? *opt_.waveCell : crystal_.cell));
 }
 
 Eigen::MatrixXcd PlaneWaveSystem::startingBands(const Hamiltonian& h, int bands) const {

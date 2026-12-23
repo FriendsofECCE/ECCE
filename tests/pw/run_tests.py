@@ -379,6 +379,28 @@ def forces_reference(exe, pseudo, *names):
     return good
 
 
+def stress_reference(exe, pseudo, *names):
+    """The stress against stored pw.x runs, kbar."""
+    stored = os.path.join(HERE, "forces_reference.json")
+    if not os.path.exists(stored):
+        print("no forces_reference.json: make it with make_forces_reference.py")
+        sys.exit(77)
+    with open(stored) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name in names or cases:
+        c = cases[name]
+        r = scf(exe, scf_input(c, pseudo, "stress yes"))
+        block = r["text"].split("\nStress (Hartree/bohr^3")[1].split("End of stress")[0]
+        mine = [float(x) for line in block.splitlines()[1:] for x in line.split()[1:4]]
+        want = [x for row in c["stress"] for x in row]
+        worst = 294210.157 * max(abs(x - y) for x, y in zip(mine, want))
+        ok = len(mine) == len(want) == 9 and worst < 0.5
+        print("%-11s largest difference from pw.x %.3f kbar (limit 0.5)%s" % (name, worst, "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
 def path_block(points):
     return "kpath\n" + "\n".join("  %.10g %.10g %.10g %s %s" % (*p[:4], "" if p[4] is None else p[4]) for p in points) + "\nend"
 
@@ -476,7 +498,7 @@ def bands_reference(exe, pseudo):
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors,
-             "forces": forces, "forces_reference": forces_reference, "bands": bands, "bands_reference": bands_reference}
+             "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "bands": bands, "bands_reference": bands_reference}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

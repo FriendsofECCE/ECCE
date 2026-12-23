@@ -5,12 +5,12 @@
 
 namespace pw {
 
-PlaneWaves::PlaneWaves(const Cell& cell, const Fft& fft, const Vector3d& kf, double cutoff)
+PlaneWaves::PlaneWaves(const Cell& cell, const Fft& fft, const Vector3d& kf, double cutoff, const Cell& choice)
     : k(cell.reciprocal(kf)) {
   const double qmax = std::sqrt(2 * cutoff);
   int lo[3], hi[3];
   for (int d = 0; d < 3; ++d) {
-    const double extent = qmax * cell.a.row(d).norm() / (2 * kPi);
+    const double extent = qmax * choice.a.row(d).norm() / (2 * kPi);
     lo[d] = static_cast<int>(std::floor(-extent - kf[d])) - 1;
     hi[d] = static_cast<int>(std::ceil(extent - kf[d])) + 1;
   }
@@ -19,7 +19,7 @@ PlaneWaves::PlaneWaves(const Cell& cell, const Fft& fft, const Vector3d& kf, dou
   for (int i = lo[0]; i <= hi[0]; ++i)
     for (int j = lo[1]; j <= hi[1]; ++j)
       for (int l = lo[2]; l <= hi[2]; ++l) {
-        const double q2 = cell.reciprocal(kf + Vector3d(i, j, l)).squaredNorm();
+        const double q2 = choice.reciprocal(kf + Vector3d(i, j, l)).squaredNorm();
         if (q2 / 2 <= cutoff) { found.emplace_back(i, j, l); length.push_back(q2); }
       }
   std::vector<std::size_t> order(found.size());
@@ -31,7 +31,7 @@ PlaneWaves::PlaneWaves(const Cell& cell, const Fft& fft, const Vector3d& kf, dou
     const Vector3i& g = found[order[n]];
     index.push_back(g);
     q.push_back(cell.reciprocal(kf + g.cast<double>()));
-    q2[static_cast<Eigen::Index>(n)] = length[order[n]];
+    q2[static_cast<Eigen::Index>(n)] = q.back().squaredNorm();
     for (int d = 0; d < 3; ++d) {
       reach[d] = std::max(reach[d], std::abs(g[d]));
       if (2 * reach[d] + 1 > fft.dims()[d]) throw Error("the FFT grid is too small for the cutoff");

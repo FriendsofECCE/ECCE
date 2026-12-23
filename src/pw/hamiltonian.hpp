@@ -33,8 +33,10 @@ class RadialTable {
  public:
   RadialTable(const std::function<double(double)>& f, double qmax);
   double operator()(double q) const;
+  double slope(double q) const;   // of the interpolating polynomial
  private:
   std::vector<double> y_;
+  std::ptrdiff_t first(double x) const;   // of the six points
 };
 
 // The radial parts of one species, tabulated.
@@ -45,6 +47,7 @@ std::vector<SpeciesTables> tabulate(const Crystal& crystal, double qmax);
 
 // Real spherical harmonic, m = 0 .. 2l, of the direction of q (l <= 3).
 double realHarmonic(int l, int m, const Vector3d& q);
+Vector3d realHarmonicGradient(int l, int m, const Vector3d& q);   // by the components of q; 0 at q = 0
 
 class Hamiltonian {
  public:
@@ -65,6 +68,9 @@ class Hamiltonian {
   double nonlocalEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const;
   // Forces of the nonlocal potential on the atoms.
   std::vector<Vector3d> nonlocalForces(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights, std::size_t atoms) const;
+  // dE/d(strain) of the nonlocal energy, Hartree.
+  Eigen::Matrix3d nonlocalStrain(const Crystal& crystal, const std::vector<SpeciesTables>& tables, const Eigen::MatrixXcd& psi,
+                                 const Eigen::VectorXd& weights) const;
   // Atomic orbitals of the files, one column each; may be none.
   Eigen::MatrixXcd atomicOrbitals(const Crystal& crystal, const std::vector<SpeciesTables>& tables) const;
 

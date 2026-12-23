@@ -75,6 +75,7 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `mixing X` | part of the new density taken in, 0 to 1 | 0.7 |
 | `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0; with smearing 0.8 |
 | `forces yes` or `no` | forces on the atoms, see below | `no` |
+| `stress yes` or `no` | stress tensor and pressure of the cell, see below | `no` |
 | `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
 | `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z` | required |
 
@@ -88,7 +89,7 @@ In a metal a band is filled in one part of the zone and empty in another. With a
 sharp step at the Fermi level the energy jumps as k-points cross it; a smearing
 spreads each level over the width. The output then has the Fermi level, the
 smearing term, the total energy with it (the quantity that is minimal, and the
-one forces belong to), and `without smearing`, the total extrapolated to zero
+one forces and stress belong to), and `without smearing`, the total extrapolated to zero
 width. Cold smearing is a good choice: its total energy hardly depends on the
 width. Use more k-points for a smaller width, and check both.
 
@@ -144,6 +145,30 @@ changes slightly when all atoms move against the FFT grid (3.5e-6 Ry/bohr in NaC
 at 88 Ry). The same share of this net force is taken off every atom, as Quantum
 ESPRESSO does, and `Net force removed` states it. Forces add 2 to 5 % to the time.
 
+### Stress
+
+`stress yes` adds after the energies the stress tensor in Hartree/bohr^3 and, in
+the last three columns, in kbar (10 kbar = 1 GPa), in cartesian axes:
+
+    Stress (Hartree/bohr^3, then kbar; positive where the cell pushes outwards)
+      x   0.000019120093  -0.000246912663  -0.000302280683        5.625     -72.644     -88.934
+      y  -0.000246912663   0.000006923161  -0.000180904558      -72.644       2.037     -53.224
+      z  -0.000302280683  -0.000180904558   0.000016849126      -88.934     -53.224       4.957
+    End of stress
+    Pressure             4.206 kbar = 0.4206 GPa
+
+It is minus the derivative of `TOTAL ENERGY` with respect to a strain of the cell
+and all atoms, divided by the volume: Quantum ESPRESSO's sign, so that a cell that
+wants to expand has a positive pressure, a third of the trace. The parts are the
+kinetic energy, the Hartree, exchange-correlation, local and nonlocal terms, the
+core correction, the Ewald sum, and a correction for an unconverged density as for
+the forces. The symmetry of the crystal is not used.
+
+The derivative is taken at a constant set of plane waves. Energies of cells of
+different size at one cutoff have different sets, so the pressure from an
+energy-volume curve differs until the cutoff is high enough (Pulay stress). Stress
+needs a higher cutoff than energy differences do. It adds 5 to 11 % to the time.
+
 ## What is calculated
 
 The Kohn-Sham equations in plane waves with separable norm-conserving
@@ -176,7 +201,7 @@ energies have no absolute zero either (the average potential is a convention).
   insulator or semiconductor; leave it out there.
 - No spin polarisation, no spin-orbit coupling, no Hubbard U, no hybrid
   functional, no dispersion correction.
-- No stress, and no geometry or cell optimisation.
+- No geometry or cell optimisation.
 - No restart file: each run starts from the atomic densities.
 
 ## Comparison with Quantum ESPRESSO
@@ -334,6 +359,12 @@ common materials.
   early, which must halve the error at least.
 - `pw_forces_reference`: the same crystals against pw.x, within 2e-5 Ry/bohr; skipped
   until `make_forces_reference.py` has made `forces_reference.json`.
+- `pw_stress`: strained Si (all six components), NaCl (xx, yz) and Al (4 atoms, cold
+  smearing, all six) against central differences of the total energy of cells
+  strained by 1e-3 with the plane waves of the unstrained one, limit 0.1 kbar (found:
+  0.0035 at most). Each term alone, with the bands held fixed, agrees within 0.0005 kbar.
+- `pw_stress_reference`: against pw.x's stress from the same file, within 0.5 kbar;
+  skipped until it has been made.
 - `pw_scf_invariance`: the energy does not change with the number of threads, the
   mixing, a shift of all atoms, or the choice of the 8-atom cell for 2 atoms.
 - `pw_scf_cutoff`: more plane waves lower the energy, in decreasing steps.

@@ -17,7 +17,7 @@ struct Func {
 }  // namespace
 
 XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft& fft, const PlaneWaves& g,
-                             const Eigen::VectorXcd& rhoG) {
+                             const Eigen::VectorXcd& rhoG, Eigen::Matrix3d* gradientStrain) {
   int ids[2];
   switch (functional) {
     case Functional::PBE: ids[0] = XC_GGA_X_PBE; ids[1] = XC_GGA_C_PBE; break;
@@ -64,6 +64,15 @@ XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft&
     }
   }
   out.energy = energy.sum() * cell.volume / static_cast<double>(n);
+
+  if (gradientStrain) {
+    gradientStrain->setZero();
+    if (gga)
+      for (int a = 0; a < 3; ++a)
+        for (int b = 0; b < 3; ++b)
+          (*gradientStrain)(a, b) = -2 * cell.volume / static_cast<double>(n) *
+                                    (vsigma.array() * field[a + 1].array() * field[b + 1].array()).sum();
+  }
 
   if (gga) {
     // v = de/drho - div(2 de/dsigma grad rho)

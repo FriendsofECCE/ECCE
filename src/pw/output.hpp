@@ -4,6 +4,7 @@
 
 #include "forces.hpp"
 #include "input.hpp"
+#include "stress.hpp"
 
 namespace pw {
 
@@ -14,6 +15,8 @@ void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResul
 
 // The block from "Forces" to "End of forces" is for programs to read.
 void writeForces(std::ostream& os, const PlaneWaveSystem& system, const Forces& f);
+// Likewise from "Stress" to "End of stress".
+void writeStress(std::ostream& os, const Stress& s);
 
 // The band structure and its gap.  The block from "Band structure" to "End of
 // band structure" is for programs to read; docs/pw/README.md describes it.
