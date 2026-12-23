@@ -1,6 +1,7 @@
 #ifndef __SOWXRENDERAREA_H
 #define __SOWXRENDERAREA_H
 
+#include "inv/SbColor.H"
 #include <wx/wx.h>
 #include <wx/glcanvas.h>
 

@@ -22,6 +22,7 @@
 #ifndef MODIAGRAMCANVAS_H_
 #define MODIAGRAMCANVAS_H_
 
+#include <wx/timer.h>
 #include <wx/dcmemory.h>
 #include <wx/dcsvg.h>
 #include <algorithm>
