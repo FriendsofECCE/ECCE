@@ -8,6 +8,8 @@
 #include <sstream>
 
 #include "melt.H"
+#include "tdat/BeadTypes.H"
+#include "tdat/LigandSelect.H"
 #include "tdat/SymmetryOps.H"
 #include "tdat/TTCPair.H"
 #include "util/InvalidException.H"
@@ -184,6 +186,26 @@ static void bonds()
   check(big.makeMoleculesWhole(true) && intact(big, 100, 80), "8000 beads");
 }
 
+void water()
+{
+  Fragment f;
+  for (int i = 0; i < 6; i++) {
+    const double r[3] = {2.0 * i, 0, 0};
+    f.addAtom("X", r);
+  }
+  const int w = BeadTypes::add({"W", 0.6, "#3070c0", 72}), c = BeadTypes::add({"C1", 0.6, "#c0c0c0", 72});
+  for (int i = 0; i < 6; i++) f.atomRef(i)->bead(i == 2 ? c : w);
+  f.addBond(0, 1, 1.0);
+  const std::vector<bool> is = LigandSelect::waterAtoms(f);
+  check(is == std::vector<bool>({false, false, false, true, true, true}),
+        "water: single beads named W, not those of a chain");
+  check(!LigandSelect::isWaterName("W"), "a residue W is tungsten");
+  Fragment dry;
+  const double r[3] = {0, 0, 0};
+  dry.addAtom("O", r);
+  check(LigandSelect::waterAtoms(dry).empty(), "no water: empty");
+}
+
 int main(int argc, char** argv)
 {
   types();
@@ -191,6 +213,7 @@ int main(int argc, char** argv)
   files();
   beadsAreNoDummies();
   bonds();
+  water();
   int same = 0;
   for (int i = 1; i < argc; i++) {
     std::ifstream in(argv[i]);
