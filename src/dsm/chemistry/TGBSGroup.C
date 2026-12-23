@@ -42,6 +42,7 @@ TGBSGroup::TGBSGroup()
   // p_gbsOrderedVector is empty
 
   p_ecp = (TGaussianBasisSet*) 0; // ecp is empty
+  p_atomIndex = -1;
 }
 
 /*******************************************************************
@@ -60,6 +61,8 @@ TGBSGroup::TGBSGroup(TGBSGroup& tgbsGroup)
     p_ecp = (TGaussianBasisSet*) 0;
 
   p_name = tgbsGroup.p_name;
+  p_atomIndex = tgbsGroup.p_atomIndex;
+  p_atomElement = tgbsGroup.p_atomElement;
 
   // Copy metadata maps  
   // (shouldnt have to do a deep copy because these dont contain pointers)

@@ -57,6 +57,13 @@ class TGBSGroup : public multimap<TGaussianBasisSet::GBSType,
      const OrbitalMap* getOrbitalGBSMappings(void) const;
 
      string name(void) const;
+
+     // The atom a single-atom set was given to (index in the molecule and
+     // element); -1 and empty for element and whole-molecule sets.
+     int atomIndex() const { return p_atomIndex; }
+     const string& atomElement() const { return p_atomElement; }
+     void atomIdentity(int index, const string& element)
+         { p_atomIndex = index; p_atomElement = element; }
      const TGaussianBasisSet* ecp(void) const;
 
      // returns ordered list of all basis sets EXCEPT the ecp and dft fittings
@@ -141,6 +148,8 @@ class TGBSGroup : public multimap<TGaussianBasisSet::GBSType,
      TGaussianBasisSet* p_ecp;  // null unless ecp part is added
 
      string             p_name; // do we need a name?
+     int                p_atomIndex;
+     string             p_atomElement;
   
      vector<TGaussianBasisSet*> p_gbsOrderedVector;  // ordered list of the
                                                      // unique basis sets in

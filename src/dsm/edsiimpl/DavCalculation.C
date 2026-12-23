@@ -380,6 +380,22 @@ void DavCalculation::parseConfigMapElement(
       group = repaired;
     }
 
+    // Single-atom sets carry the atom's index and element (absent in
+    // calculations saved before they were stored).
+    xStr = XMLString::transcode("Index");
+    DOMNode *idxNode = groupAttributes->getNamedItem(xStr);
+    delete [] xStr;
+    xStr = XMLString::transcode("Element");
+    DOMNode *elNode = groupAttributes->getNamedItem(xStr);
+    delete [] xStr;
+    if (idxNode && elNode) {
+      char *iStr = XMLString::transcode(idxNode->getNodeValue());
+      char *eStr = XMLString::transcode(elNode->getNodeValue());
+      group->atomIdentity(atoi(iStr), eStr);
+      delete [] iStr;
+      delete [] eStr;
+    }
+
     // add group to config:
 #ifdef DEBUG
     cout << "inserting " << group->name() << " for tag " << tag << endl;
@@ -1436,7 +1452,12 @@ void DavCalculation::writeConfigMapElement(TGBSConfig* config,
     else
       output << "";
 
-    output << "\">\n";
+    output << "\"";
+    if ((*configIt).second != (TGBSGroup*) 0 &&
+        (*configIt).second->atomIndex() >= 0)
+      output << " Index=\"" << (*configIt).second->atomIndex()
+             << "\" Element=\"" << (*configIt).second->atomElement() << "\"";
+    output << ">\n";
     output << "<OrderedList>\n";
     
     if ((*configIt).second != (TGBSGroup*) 0) {

@@ -48,6 +48,79 @@ using std::endl;
    new EDSIGaussianBasisSetLibrary(central.getDefaultBasisSetLibrary());
 
 
+namespace {
+
+bool isAtomTag(const string& tag)
+{
+  TGBSConfigTags sym(tag.c_str());
+  return sym.size() > 0 && sym[0] != tag;
+}
+
+string stripped(const string& in)
+{
+  string out = in;
+  STLUtil::stripLeadingAndTrailingWhiteSpace(out);
+  return out;
+}
+
+// A set given to one atom stays with that atom or goes: it is dropped when the
+// atom is gone or its element changed, never passed on to another atom.
+void dropStaleAtomGroups(Fragment* frag, TGBSConfig* config, string* note)
+{
+  vector<string> dropped;
+  vector<string> severalNote;
+  vector<string> keys;
+  for (TGBSConfig::iterator it = config->begin(); it != config->end(); ++it)
+    if (it->second && isAtomTag(it->first)) keys.push_back(it->first);
+
+  for (const string& key : keys) {
+    TGBSGroup *g = config->findGroup(key);
+    if (!g) continue;
+    TGBSConfigTags sym(key.c_str());
+    string element = g->atomElement().empty() ? string(sym[0])
+                                              : g->atomElement();
+    // atoms with this name
+    vector<int> same;
+    for (size_t i = 0; i < frag->numAtoms(); i++) {
+      TAtm *a = frag->atomRef(i);
+      if (a && stripped(a->atomName()) == key) same.push_back((int)i);
+    }
+    int found = -1;
+    if (g->atomIndex() >= 0) {
+      // the index is a hint: the atom keeps its name when others are
+      // inserted before it
+      for (int i : same)
+        if (frag->atomRef(i)->atomicSymbol() == element &&
+            (found < 0 || i == g->atomIndex())) found = i;
+    } else {
+      for (int i : same)
+        if (frag->atomRef(i)->atomicSymbol() == element) {
+          found = i;
+          break;
+        }
+      if (found >= 0 && same.size() > 1) severalNote.push_back(key);
+    }
+    if (found < 0) {
+      dropped.push_back(key);
+      config->removeGBSGroup(key);
+    } else {
+      g->atomIdentity(found, element);
+    }
+  }
+  if (!note) return;
+  string msg;
+  for (const string& d : dropped)
+    msg += (msg.empty() ? "" : " ") + string("The basis set of atom ") + d +
+           " was dropped: that atom is gone or is now another element.";
+  for (const string& d : severalNote)
+    msg += (msg.empty() ? "" : " ") + string("Several atoms are named ") + d +
+           "; its basis set was given to the first.";
+  if (!msg.empty()) *note = msg;
+}
+
+}
+
+
 /*******************************************************************
  Method : makeConsistent
  Summary: Make consistent does the following:
@@ -77,7 +150,8 @@ bool ICalcUtils::makeConsistent
   Fragment* frag,
   TGBSConfig*& config,
   const JCode* code,
-  TTheory* theory
+  TTheory* theory,
+  string* note
 )
 {
   // Verify preconditions:
@@ -92,6 +166,9 @@ bool ICalcUtils::makeConsistent
   if (config->name() == "Imported") {
     return true; 
   }
+
+  if (config->type() == TGBSConfig::atom)
+    dropStaleAtomGroups(frag, config, note);
 
   // First see if fragment has changed:
   string fragTag = frag->uniqueTagStr();
@@ -129,7 +206,10 @@ bool ICalcUtils::makeConsistent
     newConfig->name(config->name());
     newConfig->optimize(config->optimize());
 
-    newConfig->resetAllGroups(config->type(), fragTag, (TGBSGroup*) 0); 
+    // an atom config keeps one group per element besides the atom ones
+    newConfig->resetAllGroups(config->type() == TGBSConfig::atom ?
+                              TGBSConfig::element : config->type(),
+                              fragTag, (TGBSGroup*) 0);
 
     if (newConfig->type() == TGBSConfig::simple) {
 
@@ -166,6 +246,13 @@ bool ICalcUtils::makeConsistent
 	  delete newGroup;
 	}
       }
+    }
+    if (config->type() == TGBSConfig::atom) {
+      for (TGBSConfig::iterator it = config->begin(); it != config->end();
+           ++it)
+        if (isAtomTag(it->first) && it->second &&
+            newConfig->find(it->first) == newConfig->end())
+          newConfig->insertGBSGroup(it->first, new TGBSGroup(*it->second));
     }
     // change config to the new config:
 
