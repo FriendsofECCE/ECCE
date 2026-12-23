@@ -218,6 +218,8 @@ QE_BANDS = r"""
 qeStatus=$?
 if [ "$qeStatus" -ne 0 ] || ! grep -q 'JOB DONE' @outFile@ || grep -q 'convergence NOT achieved' @outFile@; then
   echo "The SCF calculation failed or did not converge: no band structure" >> @logfile@
+  # pw.x can stop early with status 0; an unconverged SCF gets its status below.
+  if [ "$qeStatus" -eq 0 ] && ! grep -q 'JOB DONE' @outFile@; then qeStatus=1; fi
 else
   sed -n 's/^! ecce-bands/ECCE band structure:/p' "$qeInput" >> @outFile@
 @run@  qeStatus=$?
@@ -2425,16 +2427,21 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         # second run overwrites the k-points in the save folder.
         def run(deck, out):
             if cmd != '':
-                if self.v['inFile'] not in cmd or self.v['outFile'] not in cmd:
+                # $inFile and $outFile are still variables here (provideVariables
+                # comes later); a file name typed out counts as well.
+                def swap(text, key, name):
+                    return re.subn(r'\$%s\b|%s' % (key, re.escape(self.v[key])), lambda m: name, text, flags=re.I | re.ASCII)
+                text, decks = swap(cmd, 'inFile', deck)
+                text, outs = swap(text, 'outFile', self.v['outFile'] if out == '>' else 'qe.bands.out')
+                if not decks or not outs:
                     self.fail('A band structure needs $inFile and $outFile in the QuantumESPRESSOCommand of this machine', 2800)
-                text = cmd.replace(self.v['inFile'], deck)
                 if out == '>>':
-                    text = '('+text.replace(self.v['outFile'], 'qe.bands.out')+'\n)\nqeStatus=$?\ncat qe.bands.out >> @outFile@\n(exit "$qeStatus")'
-                return self.t(text+'\n')
+                    text = '(\n'+text+'\n)\nqeStatus=$?\ncat qe.bands.out >> '+self.v['outFile']+'\n(exit "$qeStatus")'
+                return text+'\n'
             if number(pstr(self.v['totalprocs'])) <= 1:
                 return self.t('"$pw" -in @deck@ @out@ @outFile@ 2>&1\n', deck=deck, out=out)
             return self.t('mpirun -np @totalprocs@ "$pw" -in @deck@ @out@ @outFile@ 2>&1 < /dev/null\n', deck=deck, out=out)
-        return run('qe.scf.in', '>')+QE_SAVE+self.t(QE_BANDS.replace('@run@', run('qe.bands.in', '>>')))
+        return run('qe.scf.in', '>')+QE_SAVE+run('qe.bands.in', '>>').join(self.t(part) for part in QE_BANDS.split('@run@'))
 
     ###########################################################################
     # CP2K.  The sub name is lc(applicationType) of cp2k_es; the CONFIG key is

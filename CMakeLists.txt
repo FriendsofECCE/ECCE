@@ -6664,6 +6664,11 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/notconverged_gensub_test.py)
 
+  # #153: a QE band structure runs pw.x again only after a good SCF.
+  add_test(NAME qe_bands_gensub
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/qe_bands_gensub_test.py)
+
   # #1449: a node count of 0 is named, not a division by zero.
   add_test(NAME gensub_zero_nodes
            COMMAND ${PYTHON3_EXECUTABLE}
