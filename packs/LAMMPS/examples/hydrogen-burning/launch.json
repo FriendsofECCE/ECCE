@@ -27,6 +27,11 @@
   "results/lammps.species"
  ],
  "output": "lammps.lmpout",
+ "placeholders": {
+  "LAMMPS_POTENTIALS": [
+   "ffield.reax.cho"
+  ]
+ },
  "properties": [
   "SPECIESTAB",
   "TEVEC",

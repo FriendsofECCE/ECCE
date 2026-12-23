@@ -155,6 +155,13 @@ def launch(build, folder, spec, keep, prepare=None):
     s = None
     try:
         exe = standIn(fake / program, results)
+        #  Files the job script wants on the machine before it starts: nothing
+        #  is calculated here, so empty ones do.
+        for variable, names in spec.get("placeholders", {}).items():
+            (fake / variable).mkdir()
+            for name in names:
+                (fake / variable / name).touch()
+            os.environ[variable] = str(fake / variable)
         s = harness.Session(str(build), tag, {program: str(exe)}, local=True, keep=keep)
         state = Path(s.state)
         if spec.get("bundled"):
@@ -185,7 +192,8 @@ def launch(build, folder, spec, keep, prepare=None):
             raise SystemExit("%s\n%s\n%s" % (last, text[-2000:], s.driver("reason", url)[1][-3000:]))
         time.sleep(2)
         calc = Path(url.rstrip("/").replace("file://", "", 1))
-        if (calc / "Outputs" / output.name).read_bytes() != output.read_bytes():
+        #  A job script may add its own lines after the program's (LAMMPS: frames).
+        if not (calc / "Outputs" / output.name).read_bytes().startswith(output.read_bytes()):
             raise SystemExit("the stored output is not the example's: did another program run?")
         have = s.props("file://" + str(calc))
         missing = [p for p in spec["properties"] if p not in have]
