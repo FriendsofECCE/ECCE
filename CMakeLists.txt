@@ -7399,10 +7399,14 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/preinstalled_test.py
                      --program $<TARGET_FILE:packDirsTest>)
+    add_test(NAME packs_examples
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/examples_pack_test.py
+                     --program $<TARGET_FILE:packDirsTest>)
     add_test(NAME packs_index
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/index_test.py)
-    set_tests_properties(packs_cli packs_mopac packs_index packs_gensub_staging packs_preinstalled PROPERTIES
+    set_tests_properties(packs_cli packs_examples packs_mopac packs_index packs_gensub_staging packs_preinstalled PROPERTIES
                          TIMEOUT 900 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
     set_tests_properties(packs_mopac PROPERTIES

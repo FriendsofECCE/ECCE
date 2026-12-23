@@ -22,6 +22,7 @@ mirror the built-in tree, so one lookup can try a pack and then the install:
 | `verify/` | `data/client/config/verify/` |
 | `help/` | `doc/help/` (HTML; `help <page>.md...` in `pack.txt` names pages of `packs/<name>/help/`, rendered with `help/render.py`; the Help window lists them after its own, #1176) |
 | `properties/` | none: `properties` and `panels.xml`, below |
+| `examples/<set>/` | `data/client/examples/<set>/`, below |
 | `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks; its `<ListPlace>` is the code's place in the lists (`place-of-a-code-in-the-lists-475.md`) |
 
 **A new result and its plot, without C++ (#1177).** `pack.txt` says
@@ -40,6 +41,18 @@ mirror the built-in tree, so one lookup can try a pack and then the install:
 panel of an unknown key; ECCE itself only skips what is faulty. Do not put
 `panels.xml` in `config/`: every `.xml` there is read as resource types.
 Without the pack the key is unknown and the table is not shown.
+
+**Example sets.** `examples <set>...` in `pack.txt` names folders of
+`packs/<name>/examples/`, in the form of `data/client/examples`: `set.txt` (title,
+description, then `<folder>|<topic>` lines), and per example a folder with the
+output, `stored/stamp` and one `stored/<calculation>/`; a `gromacs-*` run folder
+needs no `stored/`. `build_pack.py` refuses a set without these, a folder or title
+ECCE has, a stamp that fits no file, a link, and home or run folders in `stored/`.
+There is no size limit, as for the other parts. `exampleSets()` in `CalcMgr.C`
+lists ECCE's own sets, then the packs' as "<title> (pack <name>)"; a second set of
+the same folder or title is skipped, with a line in the log. An output whose
+extension is not listed there is found by the stamp. Sets are read once per
+process: after an install or removal ECCE must be restarted. Opened calculations stay.
 
 **`manifest.json`** at the zip root:
 `{"format":1, "name":"G09", "version":"1.0.0", "min_ecce":"9.7.0",

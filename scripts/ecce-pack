@@ -35,6 +35,7 @@ BUILTIN_PARTS = {
     'verify': 'data/client/config/verify',
     'help': 'doc/help',
     'properties': 'data/client/config',
+    'examples': 'data/client/examples',
 }
 NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 SHA_RE = re.compile(r'^[0-9a-f]{64}$')
@@ -175,8 +176,16 @@ def describe(layer, folder, manifest):
     if manifest is None:
         return {'name': os.path.basename(folder), 'layer': layer, 'location': folder, 'broken': True,
                 'in_use': False}
+    def read(path):
+        with open(os.path.join(folder, *path.split('/')), 'rb') as handle:
+            return handle.read()
+    try:
+        examples = example_sets(manifest, read)
+    except (OSError, PackError):
+        examples = []       # `verify` says what is wrong
     return {'name': manifest['name'], 'version': manifest['version'], 'min_ecce': manifest['min_ecce'],
-            'codes': manifest['codes'], 'layer': layer, 'location': folder, 'in_use': folder in pack_roots()}
+            'codes': manifest['codes'], 'layer': layer, 'location': folder, 'in_use': folder in pack_roots(),
+            'examples': examples}
 
 
 # ---- index and download
@@ -311,8 +320,27 @@ def check_pack(ctx, archive):
             raise PackError(CHECKSUM, 'SHA-256 of %s differs from the manifest' % name, pack)
         contents[name] = data
         modes[name] = member_mode(name, data, (archive.getinfo(name).external_attr >> 16) & 0o777)
+    example_sets(manifest, contents.__getitem__)
     ctx.log('verify', '%s %s: %d files, manifest and checksums ok' % (pack, manifest['version'], len(contents)))
     return manifest, contents, modes
+
+
+def example_sets(manifest, read):
+    """[{id, title}] of the pack's example sets; raises 4 for a file in none.
+
+    read(path) gives a pack file's bytes. A set is examples/<id>/ with a
+    set.txt whose first two lines are the title and the description.
+    """
+    paths = [e['path'] for e in manifest['files'] if e['path'].startswith('examples/')]
+    sets = []
+    for name in sorted({p.split('/')[1] for p in paths}):
+        text = 'examples/%s/set.txt' % name
+        lines = read(text).decode('utf-8', 'replace').splitlines() if text in paths else []
+        if len(lines) < 2 or not lines[0].strip() or not lines[1].strip():
+            raise PackError(LAYOUT, 'examples/%s is not an example set: no set.txt with a title and a description'
+                            % name, manifest['name'])
+        sets.append({'id': name, 'title': lines[0].strip()})
+    return sets
 
 
 def writable_error(err, path):
@@ -573,6 +601,8 @@ def main(argv=None):
                 print('%-12s %-10s %-7s %s%s' % (
                     pack['name'], pack.get('version', '?'), pack['layer'], pack['location'],
                     '' if pack['in_use'] else '  (not used)'))
+                for one in pack.get('examples', []):
+                    print('%-12s example set: %s' % ('', one['title']))
         for f in result.get('files', []):
             print('%-8s %s' % (f['layer'], f['path']))
     else:

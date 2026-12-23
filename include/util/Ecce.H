@@ -116,7 +116,8 @@ class Ecce
       // same name. Packs are read once per process.
       enum CodePart { CodeCap, CodeCodereg, CodeParsers, CodePixmaps, CodeVerify,
                       CodeHelp,
-                      CodeProperties };  // a pack's property keys and panels
+                      CodeProperties,  // a pack's property keys and panels
+                      CodeExamples };  // example sets, a folder each
       // Search folders for a part, highest precedence first, built in last.
       static std::vector<string> codePartDirs(CodePart part);
       // Full path of `name` in the first folder that has it; the built-in
