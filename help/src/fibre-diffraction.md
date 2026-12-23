@@ -298,7 +298,7 @@ It opens on the strongest reflection. Only one of **Reflection** and
    sum over the line is used.
 
 **Show plane** beside the indices draws the planes of this reflection in the
-structure's cell (see below).
+structure's cell and opens the Periodic Builder, which lists them (see below).
 
 ## Lattice planes in the cell
 

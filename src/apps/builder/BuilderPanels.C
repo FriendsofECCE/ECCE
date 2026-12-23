@@ -98,9 +98,14 @@ void Builder::showLatticePlane(int h, int k, int l)
   PBC *pbc = pane.IsOk() ? dynamic_cast<PBC*>(pane.window) : nullptr;
   if (!pbc || !pbc->planeBox()) return;
   std::string why;
-  if (!pane.IsShown()) {
-    pane.Show(true);
-    p_mgr.Update();
+  // Opened as from the Tools menu: that also brings its tab forward and
+  // draws the cell. A bare Show() leaves both undone.
+  const int id = p_toolMenu->FindItem(NAME_TOOL_PBC);
+  if (!pane.IsShown() && id != wxNOT_FOUND) {
+    p_toolMenu->Check(id, true);
+    wxCommandEvent ev(wxEVT_MENU, id);
+    ev.SetInt(1);
+    GetEventHandler()->ProcessEvent(ev);
   }
   if (!pbc->planeBox()->add(h, k, l, false, why)) showMessage(why, false);
 }
