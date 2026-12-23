@@ -38,6 +38,7 @@
 #include <wx/panel.h>
 #include <wx/sizer.h>
 
+#include "tdat/MoAxis.H"
 #include "tdat/MoDiagram.H"
 
 using std::max;
@@ -462,24 +463,7 @@ class MoDiagramCanvas : public wxPanel
           const double v = cols[c]->levels[i].energy;
           if (v > p_lo && v < p_hi && !(p_stripRows > 0 && v >= p_stripLo - 1.0e-9)) e.push_back(v);
         }
-      std::sort(e.begin(), e.end());
-      vector<double> k;
-      for (size_t i = 0; i < e.size(); i++)
-        if (k.empty() || e[i] - k.back() > 1.0e-6) k.push_back(e[i]);
-      if (k.size() < 3) return;
-      vector<double> gaps;
-      for (size_t i = 1; i < k.size(); i++) gaps.push_back(k[i] - k[i-1]);
-      vector<double> sorted = gaps;
-      std::sort(sorted.begin(), sorted.end());
-      const double cap = 2.0*sorted[sorted.size()/2];
-      double total = 0.0;
-      vector<double> cum(1, 0.0);
-      for (size_t i = 0; i < gaps.size(); i++) {
-        total += gaps[i] <= cap ? gaps[i] : cap*(1.0 + 0.5*std::log(gaps[i]/cap));
-        cum.push_back(total);
-      }
-      p_kE = k;
-      for (size_t i = 0; i < cum.size(); i++) p_kF.push_back(cum[i]/total);
+      MoAxis::knots(e, MoAxis::EV, p_kE, p_kF);
     }
 
     //  A calculated level in the calculation column: where, how wide, which lane.
@@ -585,7 +569,7 @@ class MoDiagramCanvas : public wxPanel
       }
       if (p_cstripHi >= p_cstripLo) p_cstripH = p_stripH;
       if (lo > hi) { lo = 0.0; hi = 0.1; }
-      if (hi - lo < 1.0e-6) hi = lo + 0.1;
+      MoAxis::widen(lo, hi, 1.0);
       const double pad = 0.06*(hi - lo);
       p_clo = lo - pad; p_chi = hi + pad;
 
@@ -2182,7 +2166,7 @@ class MoDiagramCanvas : public wxPanel
             }
         }
       }
-      if (p_hi - p_lo < 1e-6) { p_hi = p_lo + 1.0; }
+      MoAxis::widen(p_lo, p_hi, MoAxis::EV);
       const double pad = 0.06*(p_hi - p_lo);
       p_lo -= pad;
       p_hi += pad;

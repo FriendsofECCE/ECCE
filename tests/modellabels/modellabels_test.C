@@ -11,6 +11,7 @@
 
 #include "tdat/FragmentOrbitals.H"
 #include "tdat/ModelDiagram.H"
+#include "tdat/MoAxis.H"
 
 static int failures = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; \
@@ -235,7 +236,8 @@ int main(int argc, char** argv)
             "LiH: %s", join(li, 0, li.size(), true).c_str());
    }
    {
-      double previous = 1e9;
+      //  The splitting as energy and as the share of the axis it is drawn over (#1126).
+      double previous = 1e9, previousShare = 1e9;
       const double R[6] = {0.74, 1.0, 1.5, 2.0, 3.0, 5.0};
       for (int k = 0; k < 6; k++) {
          const double he[6] = {0, 0, 0, 0, 0, R[k]};
@@ -244,8 +246,21 @@ int main(int argc, char** argv)
          printf("He2 %.2f A: %zu levels, splitting %.4f eV\n", R[k], l.size(), split);
          CHECK(split < previous, "He2 at %.2f A: %.4f eV", R[k], split);
          previous = split;
+         double lo = l[0].energy, hi = l.back().energy;
+         const double e0 = lo, e1 = l.size() > 1 ? l[1].energy : lo;
+         MoAxis::widen(lo, hi, MoAxis::EV);
+         const double share = (e1 - e0)/(hi - lo);
+         printf("   drawn over %.1f %% of the axis\n", 100.0*share);
+         CHECK(share <= previousShare && (R[k] < 3.0 || share < 0.03), "He2 at %.2f A: %.3f of the axis", R[k], share);
+         previousShare = share;
       }
       CHECK(previous < 1e-3, "He2 at 5 A: %.4f eV", previous);
+   }
+   {  //  two pairs 0.08 eV apart, 15 eV between them: the pairs stay narrow
+      const double ev = MoAxis::EV;
+      std::vector<double> kE, kF;
+      MoAxis::knots({-1.0*ev, 0, 0.04*ev, 0.08*ev, 15*ev, 15.04*ev, 15.08*ev, 16*ev}, ev, kE, kF);
+      CHECK(kF.size() == 8 && kF[3] - kF[1] < 0.05, "near-degenerate pair drawn over %.3f", kF.size() == 8 ? kF[3] - kF[1] : -1.0);
    }
    printf(failures ? "FAILED\n" : "ok\n");
    return failures ? 1 : 0;
