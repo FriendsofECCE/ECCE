@@ -4482,6 +4482,21 @@ void CalcMgr::showServersMenu()
 
 void CalcMgr::syncServerRoots()
 {
+  // Opening a server's folder can ask for a login, and a timer that comes here
+  // meanwhile would delete the item the next root is put after.
+  static bool running = false, again = false;
+  if (running) { again = true; return; }
+  running = true;
+  struct Done {
+    CalcMgr *self;
+    ~Done() {
+      running = false;
+      if (again) {
+        again = false;
+        self->CallAfter([mgr = self]() { mgr->syncServerRoots(); });
+      }
+    }
+  } done{this};
   struct stat st;
   p_serverListStamp = stat(ServerList::file().c_str(), &st) == 0
                       ? (long)st.st_mtime * 1000 + (st.st_mtime ? 1 : 0) + (long)st.st_size : 0;
