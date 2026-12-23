@@ -2294,6 +2294,9 @@ to. Other variables: the `ENVIRONMENT.md` file next to this one.
 
 ## Code packs: `ecce-pack` (preview, build option `ECCE_CODE_PACKS`)
 
+**To add a computational code, write a pack: `docs/adding-a-code.md`** (example and
+test: `tests/packs/example-foo`, `packs_example_foo`). Nothing in ECCE's own tree changes.
+
 On by default (`-DECCE_CODE_PACKS=OFF`: every code is built in except LAMMPS,
 which is then absent, and nothing below applies). **CP2K, CREST, Gaussian 16
 (pack `G16`), the retired Gaussian 09 and 03/98 (`G09`, `G03`), LAMMPS, MLP, MOPAC, NWChem, ORCA, Quantum ESPRESSO and xTB come with ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer

@@ -29,6 +29,8 @@ entry and all, if `panel->isRelevant(propCalc)` returns false**
 (`Builder.C`), which is why a missing menu item is not evidence that
 extraction failed.
 #### New-code checklist (gotchas found integrating ORCA, issue #38)
+
+A new code is a code pack; how to write one, with a tested example: [`docs/adding-a-code.md`](../../adding-a-code.md). The entries below are the traps inside its files.
 Six real bugs surfaced adding one new code, none obvious from reading
 `ai.<code>`/`*.expt` alone — check these explicitly for the next one
 (GAMESS-US, Dalton, ...) rather than re-discovering them live:
@@ -130,14 +132,14 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Native ecce-dialog engine (pilot): a .dlg per Details dialog, same wire protocol as the Python dialog](native-dialog-engine-pilot.md)
 - [.dlg grammar and the engine behind it (src/wxgui/details, #411): lines, expressions, build time vs live rules, oracle](dlg-grammar.md)
 - [`rdStandardGBS.py` accepts indented NameBasis lines and an optional `print`; do not re-fix the `*.expt` writers](rdstandardgbs-pms-namebasis-format-used-to-have.md)
-- [No `CMakeLists.txt install()` changes needed](no-cmakelists-txt-install-changes-needed.md)
+- [No `CMakeLists.txt install()` changes needed, and no file in the built-in tree](no-cmakelists-txt-install-changes-needed.md)
 - [An `.expt`'s `.param` keys and `.frag` attributes are read literally; a wrong key is dropped silently (#235)](expt-param-keys-are-read-literally.md)
 - [An importer's setting reaches the calculation only through the fixed key list in `DavCalculation`; what an ECCE-QM import keeps (#1110)](ecceqm-import-keeps-the-run-setup-1110.md)
 - [A spherical-only code must say `<SphericalOnly>` in its EDML, or its basis is recorded Cartesian (#239)](spherical-only-code-must-say-so-in-edml.md)
 
 ### Added from integrating MOPAC (issue #86) — the second code through
 
-- [`scripts/gensub` needs a `sub <lccode>()` per code](scripts-gensub-needs-a-sub-lccode-per.md)
+- [`scripts/gensub` needs the job step of each code: `<lccode>_job.py` in its pack](scripts-gensub-needs-a-sub-lccode-per.md)
 - [Let the *code* dictate the input filename, not the checklist](let-the-code-dictate-the-input-filename.md)
 - [Test the `.desc` against a molecule with degenerate vibrations](test-the-desc-against-a-molecule-with.md)
 - [Run *every* runtype's output through the simulation, not just the richest one](run-every-runtypes-output-through-the-simulation.md)

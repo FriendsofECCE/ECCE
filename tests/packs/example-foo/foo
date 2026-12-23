@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stands in for the program foo, so that the test can run the whole chain.
+echo " Foo program 1.0"
+awk '$1 == "charge" { print " Charge: " $2; next }
+     $1 == "accuracy" { print " Accuracy: " $2; next }
+     NF == 4 { print " Atom " $0 }' "$1"
+echo " Total energy = -5.070544 Hartree"
+echo " Foo ends normally"

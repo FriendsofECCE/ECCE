@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Writes the input file.  Each ##Name## of foo.tpl calls the method Name."""
+from ai_common import Generator, main
+
+
+class Foo(Generator):
+    def __init__(self):
+        super().__init__('foo')
+
+    def FooHeader(self, *args):
+        accuracy = self.value('ES.Theory.SCF.Accuracy') or b'1e-6'
+        return b'charge ' + self.Charge() + b'\naccuracy ' + accuracy
+
+    def chemsys(self, *args):
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!')
+        return b'\n'.join(b' '.join((symbol,) + tuple(xyz)) for symbol, xyz in self.atoms)
+
+
+if __name__ == '__main__':
+    main(Foo())

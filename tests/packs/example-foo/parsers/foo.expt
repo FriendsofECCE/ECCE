@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Imports an output: writes <name>.param (settings) and <name>.frag (geometry)."""
+import re
+import sys
+from pathlib import Path
+
+out = Path(sys.argv[-1])
+text = out.read_text(errors='replace')
+charge = re.search(r'^ Charge:\s+(\S+)', text, re.M)
+accuracy = re.search(r'^ Accuracy:\s+(\S+)', text, re.M)
+atoms = re.findall(r'^ Atom +([A-Z][a-z]?) +(\S+) +(\S+) +(\S+)', text, re.M)
+if not (charge and accuracy and atoms):
+    print('No molecular geometry found in %s' % out)
+    sys.exit(1)
+
+settings = [('title', out.stem), ('Category', 'SE'), ('Theory', 'Foo'), ('RunType', 'Energy'),
+            ('Charge', charge.group(1)), ('ES.ChemSys.Multiplicity', '1'),
+            ('ES.Theory.SCF.Accuracy', accuracy.group(1))]
+out.with_suffix('.param').write_text(''.join('%s:\t%s\n' % s for s in settings))
+out.with_suffix('.frag').write_text(
+    'title:\t%s\ntype:\tmolecule\ncharge:\t%s\nnum_atoms:\t%d\natom_info:\tsymbol cart\natom_list:\n%s'
+    % (out.stem, charge.group(1), len(atoms), ''.join(' %s\n' % ' '.join(a) for a in atoms)))
