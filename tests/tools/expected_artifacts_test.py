@@ -39,7 +39,7 @@ def main():
     push = ('--event', 'push')
     hand = ('--event', 'workflow_dispatch')
     rc, out = run(ALL + LOGS, *push)
-    check(rc == 0 and len(ALL) == 9, 'a push with all nine packages passes', out)
+    check(rc == 0 and len(ALL) == 10, 'a push with all ten packages passes', out)
     for name in ALL:
         rc, out = run([n for n in ALL if n != name] + LOGS, *push)
         check(rc == 1 and 'MISSING: %s.' % name in out, 'a push without %s fails and names it' % name, out)
