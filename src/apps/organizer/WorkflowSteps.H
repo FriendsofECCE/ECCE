@@ -52,8 +52,12 @@ namespace WorkflowSteps {
     /// Keep only these atoms (0-based) of the carried geometry, bonded
     /// afresh; empty takes all of it.  A pose carries its ligand alone.
     std::vector<int> atoms;
+    /// From a run in a box (GROMACS): keep the whole molecules with an atom
+    /// within clusterRadius (Angstrom) of atom clusterCentre (from 1); 0 = all.
+    int clusterCentre;
+    double clusterRadius;
     Carry() : geometry(true), chargeMult(true), best(0), perPattern(false),
-              hessian(false) {}
+              hessian(false), clusterCentre(0), clusterRadius(0) {}
   };
 
   /// The link name a step carries its geometry under.

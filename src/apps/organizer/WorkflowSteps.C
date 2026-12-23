@@ -205,9 +205,24 @@ namespace { void applyDefaultTheory(Resource *step); }
 namespace {
 // Set on a hand-made step whose source had not run when it was made.
 const char *const kCarryPendingProp = ":workflow.carry";
+// "centre radius" of the cluster a step takes from its source run.
+const char *const kClusterProp = ":workflow.cluster";
 // Marks the hand-made steps written and made Ready without their editor:
 // the xTB optimisation New step inserts before CREST, and that CREST step.
 const char *const kAutoReadyProp = ":workflow.auto";
+}
+
+namespace {
+// Replaces frag by the cluster of whole molecules around atom `centre`.
+bool cutClusterOf(Fragment *&frag, int centre, double radius, string& why)
+{
+  Fragment *cut = frag ? GromacsCalc::clusterFragment(*frag, centre, radius, why)
+                       : 0;
+  if (!cut) return false;
+  delete frag;
+  frag = cut;
+  return true;
+}
 }
 
 Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
@@ -224,6 +239,9 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
                                       carry.point, pwhy);
       if (!pointFrag) throw InvalidException(pwhy, WHERE);
     }
+    if (carry.clusterCentre > 0 && !(source && GromacsCalc::isRun(source)))
+      throw InvalidException("A cluster can only be cut from a GROMACS "
+          "step.", WHERE);
     if (rt && rt->getContentType() == "ecceMdRun") {
       // Its topology and settings are the user's files: they come only from
       // an earlier run of the same kind, as a copy.
@@ -269,6 +287,16 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
     if ((from || fromRun) && to && fromTask && toTask) {
       if (carry.geometry) {
         Fragment *frag = pointFrag ? pointFrag : finalGeometry(fromTask);
+        // Until the run is complete the step waits for its final frame.
+        if (carry.clusterCentre > 0 && isComplete(source)) {
+          string cwhy;
+          if (!cutClusterOf(frag, carry.clusterCentre, carry.clusterRadius, cwhy))
+            throw InvalidException("The cluster could not be cut: " + cwhy,
+                                   WHERE);
+        } else if (carry.clusterCentre > 0) {
+          delete frag;
+          frag = 0;
+        }
         // A docked pose carries its ligand alone: the receptor would make an
         // unrunnable calculation of the whole complex (#1408).
         if (frag && !carry.atoms.empty()) {
@@ -308,6 +336,10 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
     if (source && carry.geometry && !isComplete(source))
       made->addProp(VDoc::getEcceNamespace() + kCarryPendingProp,
                     carry.chargeMult ? "geometry+charge" : "geometry");
+    if (carry.clusterCentre > 0)
+      made->addProp(VDoc::getEcceNamespace() + kClusterProp,
+                    std::to_string(carry.clusterCentre) + " " +
+                    std::to_string(carry.clusterRadius));
     // A step nobody has opened yet still shows a theory and run type (#910).
     applyDefaultTheory(made);
   }
@@ -1361,6 +1393,7 @@ string WorkflowSteps::refreshFromSources(Session *wf, Resource *step, bool prepa
     const string pending = step->getProp(nsKey(kCarryPendingProp));
     if (!pending.empty() && !isLaunched(step)) {
       bool done = false;
+      string clusterWhy;
       for (Session::Link *l : wf->getLinks()) {
         if (l->linkType != Session::INPUT_PROVIDER || l->target != step ||
             !isComplete(l->source))
@@ -1376,6 +1409,17 @@ string WorkflowSteps::refreshFromSources(Session *wf, Resource *step, bool prepa
         Fragment *frag = point.empty() ? finalGeometry(fromTask)
                                        : ScanPoint::fragment(fromTask, point, w);
         const bool charge = pending.find("charge") != string::npos;
+        const string cluster = step->getProp(nsKey(kClusterProp));
+        if (frag && !cluster.empty()) {
+          int centre = 0;
+          double radius = 0;
+          std::istringstream in(cluster);
+          in >> centre >> radius;
+          if (!cutClusterOf(frag, centre, radius, w)) {
+            frag = 0;
+            clusterWhy = "The cluster could not be cut: " + w;
+          }
+        }
         TaskJob *toRun = dynamic_cast<TaskJob*>(step);
         if (frag && frag->numAtoms() > 0 && toRun && GromacsCalc::isRun(toRun)) {
           // The run's own .gro takes the coordinates; same atoms, same order.
@@ -1392,6 +1436,7 @@ string WorkflowSteps::refreshFromSources(Session *wf, Resource *step, bool prepa
         done = true;
       }
       if (done) step->addProp(nsKey(kCarryPendingProp), "");
+      if (!clusterWhy.empty()) return clusterWhy;
     }
     return prepare ? prepareStep(wf, step) : string();
   }

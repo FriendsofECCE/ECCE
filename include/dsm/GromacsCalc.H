@@ -50,6 +50,14 @@ namespace GromacsCalc {
   bool replaceCoordinates(const std::string& gro, const Fragment& frag,
                           std::string& out, std::string& why);
 
+  /** The whole molecules that have an atom within `radius` (Angstrom) of atom
+      `centre` (from 1) of `frag`, cut with its box by tdat/ClusterCut.H so
+      that a molecule the box wraps stays in one piece.  0 with `why` set when
+      the atom does not exist, the radius is not positive or there is no box.
+      The caller deletes the fragment. */
+  Fragment* clusterFragment(const Fragment& frag, int centre, double radius,
+                            std::string& why);
+
   /** Puts frag's coordinates into the run's starting .gro. */
   bool setStructure(TaskJob* run, const Fragment& frag, std::string& why);
 

@@ -1,3 +1,4 @@
+#include <array>
 #include <cstdio>
 #include <sstream>
 #include <vector>
@@ -9,7 +10,9 @@
 #include "dsm/JCode.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/TaskJob.H"
+#include "tdat/ClusterCut.H"
 #include "tdat/Fragment.H"
+#include "tdat/LatticeDef.H"
 #include "tdat/TAtm.H"
 
 using std::string;
@@ -121,6 +124,56 @@ Fragment* finalFragment(TaskJob* run)
     if (Fragment* f = groFragment(text)) return f;
   ChemistryTask* ct = dynamic_cast<ChemistryTask*>(run);
   return ct ? ct->fragment() : 0;
+}
+
+Fragment* clusterFragment(const Fragment& frag, int centre, double radius,
+                          string& why)
+{
+  Fragment& f = const_cast<Fragment&>(frag);
+  if (centre < 1 || centre > (int)f.numAtoms()) {
+    why = "atom " + std::to_string(centre) + " is not in the structure, which "
+          "has " + std::to_string(f.numAtoms()) + " atoms";
+    return 0;
+  }
+  if (radius <= 0) {
+    why = "the radius of the cluster must be larger than 0";
+    return 0;
+  }
+  LatticeDef* lattice = f.getLattice();
+  if (!lattice) {
+    why = "the structure has no box to cut a cluster from";
+    return 0;
+  }
+  std::array<std::array<double,3>,3> cell;
+  vector<MPoint>* vec = lattice->toVectors();
+  for (int k = 0; k < 3; ++k) {
+    cell[k][0] = (*vec)[k].x();
+    cell[k][1] = (*vec)[k].y();
+    cell[k][2] = (*vec)[k].z();
+  }
+  delete vec;
+  vector<string> symbols;
+  vector<std::array<double,3> > xyz;
+  for (size_t i = 0; i < f.numAtoms(); ++i) {
+    TAtm* a = f.atomRef(i);
+    const double* p = a->coordinates();
+    symbols.push_back(a->atomicSymbol());
+    xyz.push_back(std::array<double,3>{{p[0], p[1], p[2]}});
+  }
+  ClusterOptions opt;
+  opt.radius = radius;
+  opt.whole = ClusterOptions::WholeMolecules;
+  opt.cap = ClusterOptions::CapNone;
+  vector<ClusterAtom> cut = cutCluster(symbols, xyz, cell, xyz[centre - 1], opt);
+  if (cut.empty()) {
+    why = "the cluster holds no atoms";
+    return 0;
+  }
+  Fragment* out = new Fragment;
+  for (size_t i = 0; i < cut.size(); ++i)
+    out->addAtom(cut[i].symbol, cut[i].xyz);
+  out->addCovalentBonds();
+  return out;
 }
 
 bool replaceCoordinates(const string& gro, const Fragment& frag, string& out,

@@ -47,6 +47,8 @@ def run(display, data, work):
         "workflowstep %s xtb_es xtb-1 %s/gmx-1" % (wf, wf),
         "workflowstep %s gromacs_md_run gmx-3 %s/xtb-1" % (wf, wf),
         "workflowstep %s gromacs_md_run gmx-4 -" % wf,
+        "workflowstep %s xtb_es xtb-2 %s/gmx-1 cluster=1,4" % (wf, wf),
+        "workflowstep %s xtb_es xtb-3 %s/xtb-1 cluster=1,4" % (wf, wf),
         "workflowinfo %s" % wf,
     ]
     script = os.path.join(work, "commands")
@@ -66,7 +68,7 @@ def run(display, data, work):
     steps = answer("workflowstep")
     info = answer("workflowinfo")
     print("      step answers: %s" % steps)
-    if len(steps) != 4 or len(info) != 1:
+    if len(steps) != 6 or len(info) != 1:
         return wt.fail(what, "answers: steps %s info %s" % (steps, info), log)
     flow = os.path.join(root, "flows", "Workflow")
     wt.check("a GROMACS step from a GROMACS step is made",
@@ -83,11 +85,15 @@ def run(display, data, work):
              steps[2].startswith("error") and "topology" in steps[2], steps[2])
     wt.check("a GROMACS step with no source is refused, naming the topology",
              steps[3].startswith("error") and "topology" in steps[3], steps[3])
+    wt.check("a cluster step from a GROMACS step is made",
+             steps[4].startswith("ok"), steps[4])
+    wt.check("a cluster cut from a step that is not GROMACS is refused",
+             steps[5].startswith("error") and "GROMACS" in steps[5], steps[5])
     names = set(wt.steps(info[0][3:]))
     wt.check("the refused steps left nothing in the workflow",
-             names == {"gmx-1", "gmx-2", "xtb-1"}, str(sorted(names)))
+             names == {"gmx-1", "gmx-2", "xtb-1", "xtb-2"}, str(sorted(names)))
     wt.check("the links run from the first GROMACS step",
-             "gmx-1>gmx-2" in info[0] and "gmx-1>xtb-1" in info[0], info[0])
+             "gmx-1>gmx-2" in info[0] and "gmx-1>xtb-1" in info[0] and "gmx-1>xtb-2" in info[0], info[0])
 
 
 def main():
