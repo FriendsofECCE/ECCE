@@ -38,6 +38,33 @@ bool rmsf(const std::string& reference, const std::string& traj,
           const std::vector<RmsfAtom>& atoms, double from, double to,
           RmsfResult& out, std::string& error);
 
+/// What an RMSD is measured against.
+struct RmsdOptions
+{
+   enum Reference { File, Frame, Average };
+   Reference reference = File;  ///< File: the first frame of the reference file
+   double frameTime = 0;        ///< ps, for Frame: the first frame at or after it
+   double from = 1, to = 0;     ///< ps; from > to means every frame
+};
+
+struct RmsdResult
+{
+   std::vector<double> time;    ///< ps
+   std::vector<double> value;   ///< nm, one per frame
+   double referenceTime = 0;    ///< ps, of the frame used for Frame
+   int jumps = 0;
+};
+
+/**
+ * Mass-weighted RMSD of the "out" atoms after a mass-weighted fit on the "fit"
+ * atoms, in the conventions of rmsf() (molecules whole and followed across the
+ * box).  Average: the mean of the frames fitted on the reference file, which
+ * then also is the structure every frame is fitted on and compared with.
+ */
+bool rmsd(const std::string& reference, const std::string& traj,
+          const std::vector<RmsfAtom>& atoms, const RmsdOptions& opt,
+          RmsdResult& out, std::string& error);
+
 /** Lines "molecule residue mass fit(0|1) out(0|1)", one per atom. */
 bool readRmsfAtoms(const std::string& path, std::vector<RmsfAtom>& atoms,
                    std::string& error);

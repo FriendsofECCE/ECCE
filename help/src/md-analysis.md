@@ -53,9 +53,12 @@ averages) and the GROMACS commands that were run, and can be copied.
   error estimate, the RMSD and the total drift (the change of a straight line
   fitted to the term from start to end), as GROMACS prints them. Terms of
   different units share one axis, so plot those with similar values together.
-- **RMSD from the start**: `gmx rms`. The root-mean-square deviation of the
-  **Group** from the starting structure of the run, after a least-squares fit
-  on the same group.
+- **RMSD**: the mass-weighted root-mean-square deviation of the **Group** from
+  a reference, after a least-squares fit on the same group. **Compared with**
+  chooses the reference: the start of the run, a frame of the run (give its
+  time in ps), the average structure (the mean of the frames fitted on the
+  start), or the starting structure of another calculation with the same atoms
+  (give its folder). The plot and the CSV name the reference.
 - **RMSF per atom or residue**: how much each atom moves about its average
   position during the run (root-mean-square fluctuation). The RMSD above has
   one value per frame and tells whether the whole structure has drifted from

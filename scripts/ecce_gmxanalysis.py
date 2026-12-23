@@ -569,23 +569,92 @@ def selection_tool(a, calc, gmx, res, need_sel):
     return f, atoms
 
 
+def start_and_whole(gmx, tpr, traj, ndx, tag=""):
+    """start<tag>.trr and whole.trr: the run's starting structure and its frames
+    with molecules made whole along their bonds, only the atoms of group ecce_used."""
+    # trjconv crashes on a .g96 (gmx 2025.2), and a .gro is rounded to 0.001 nm.
+    gmx.run(["editconf", "-f", tpr, "-o", "start%s.g96" % tag])
+    gmx.run(["convert-trj", "-s", tpr, "-f", "start%s.g96" % tag, "-o", "cut%s.trr" % tag])
+    todo = [("cut%s.trr" % tag, "start%s.trr" % tag)]
+    if traj:
+        todo.append((traj, "whole.trr"))
+    for src, dest in todo:
+        gmx.run(["trjconv", "-s", tpr, "-f", src, "-n", ndx, "-pbc", "whole", "-o", dest],
+                "ecce_used\n")
+
+
+def write_atoms(gmx, atoms, used, infit, inout):
+    where = places(atoms)
+    with open(os.path.join(gmx.work, "atoms.txt"), "w") as h:
+        for i in used:
+            h.write("%d %d %.9g %d %d\n" % (where[i - 1][0], where[i - 1][1], atoms[i - 1][4],
+                                            i in infit, i in inout))
+
+
 def do_rms(a, calc, gmx, res):
     f, atoms = selection_tool(a, calc, gmx, res, True)
+    find_mdanalysis()    # before gmx rewrites the trajectory
     fit = a.fit or a.group
-    ndx, made = make_groups(atoms, gmx.work, [fit, a.group])
-    res["groups"] = made
-    gmx.run(["rms", "-s", f["topol.tpr"], "-f", f["traj.xtc"], "-n", ndx, "-tu", "ps",
-             "-o", "rmsd.xvg"] + time_args(a), "%s\n%s\n" % (made[0]["name"], made[1]["name"]))
-    cols, _, _, _ = read_xvg(os.path.join(gmx.work, "rmsd.xvg"))
-    res["x"] = {"name": "time", "unit": "ps", "values": cols[0]}
-    res["series"] = [{"name": "RMSD", "unit": "nm", "values": cols[1]}]
-    v = cols[1]
-    res["summary"] = [{"name": "mean RMSD", "value": sum(v) / len(v), "unit": "nm"},
+    infit, inout = set(select(atoms, fit)), set(select(atoms, a.group))
+    if len(infit) < 3:
+        raise Failure("the fit needs at least three atoms; '%s' has %d" % (fit, len(infit)))
+    used = sorted(infit | inout)
+    res["groups"] = [{"name": "fit", "selection": fit, "atoms": len(infit)},
+                     {"name": "group", "selection": a.group, "atoms": len(inout)}]
+    ndx = os.path.join(gmx.work, "ecce_groups.ndx")
+    write_index(ndx, [("ecce_used", used)])
+    write_atoms(gmx, atoms, used, infit, inout)
+
+    against = a.against
+    extra, label = [], "the starting structure"
+    if against == "calc":
+        if not a.refcalc:
+            raise Failure("--against calc needs --refcalc, the other calculation's folder")
+        other = calc_dir(a.refcalc)
+        of = need(other, "topol.tpr")
+        theirs = read_topology(gmx, of["topol.tpr"])
+        same = len(theirs) == len(atoms) and all(
+            theirs[i - 1][2] == atoms[i - 1][2] and abs(theirs[i - 1][4] - atoms[i - 1][4]) < 0.01
+            for i in used)
+        if not same:
+            raise Failure("%s does not have the same atoms as this calculation (%d against %d "
+                          "atoms, or other atom names or masses in the group)"
+                          % (a.refcalc, len(theirs), len(atoms)))
+        start_and_whole(gmx, of["topol.tpr"], None, ndx, "_other")
+        os.replace(os.path.join(gmx.work, "start_other.trr"), os.path.join(gmx.work, "ref.trr"))
+        label = "the starting structure of " + os.path.basename(other)
+        start_and_whole(gmx, f["topol.tpr"], f["traj.xtc"], ndx)
+    else:
+        start_and_whole(gmx, f["topol.tpr"], f["traj.xtc"], ndx)
+        shutil.copy(os.path.join(gmx.work, "start.trr"), os.path.join(gmx.work, "ref.trr"))
+        if against == "frame":
+            if a.refframe is None:
+                raise Failure("--against frame needs --refframe, its time in ps")
+            extra = ["--ref-frame", "%.10g" % a.refframe]
+            label = "the frame at %g ps" % a.refframe
+        elif against == "average":
+            extra = ["--ref-average"]
+            label = "the average structure"
+    rows = run_mdanalysis(gmx, ["--rmsd", "atoms.txt", "--ref", "ref.trr", "--traj", "whole.trr"]
+                          + extra + window(a))
+    t = [float(w[1]) for w in rows if w[0] == "rmsd"]
+    v = [float(w[2]) for w in rows if w[0] == "rmsd"]
+    said = dict((w[0], w[1:]) for w in rows if w[0] != "rmsd")
+    if against == "frame":
+        label = "the frame at %.6g ps" % float(said["reference"][0])
+    res["x"] = {"name": "time", "unit": "ps", "values": t}
+    res["series"] = [{"name": "RMSD from %s" % label, "unit": "nm", "values": v}]
+    res["summary"] = [{"name": "reference", "value": label, "unit": ""},
+                      {"name": "mean RMSD", "value": sum(v) / len(v), "unit": "nm"},
                       {"name": "final RMSD", "value": v[-1], "unit": "nm"},
                       {"name": "maximum RMSD", "value": max(v), "unit": "nm"}]
-    res["notes"].append("RMSD of %s from the starting structure (topol.tpr, the frame "
-                        "at the start of the run) after a least-squares fit on %s."
-                        % (a.group, fit))
+    res["notes"].append("Mass-weighted RMSD of %s from %s over %d frames (%g to %g ps), after a "
+                        "mass-weighted least-squares fit on %s; molecules were made whole and "
+                        "followed across the periodic box."
+                        % (a.group, label, len(t), t[0], t[-1], fit))
+    if against == "average":
+        res["notes"].append("The average is the mean of the frames fitted on the starting "
+                            "structure; the RMSD of a frame is then measured after a fit on it.")
 
 
 def find_mdanalysis():
@@ -665,18 +734,10 @@ def do_rmsf(a, calc, gmx, res):
                      {"name": "group", "selection": a.group, "atoms": len(inout)}]
     ndx = os.path.join(gmx.work, "ecce_groups.ndx")
     write_index(ndx, [("ecce_used", used)])
-    with open(os.path.join(gmx.work, "atoms.txt"), "w") as h:
-        for i in used:
-            h.write("%d %d %.9g %d %d\n" % (where[i - 1][0], where[i - 1][1], atoms[i - 1][4],
-                                            i in infit, i in inout))
+    write_atoms(gmx, atoms, used, infit, inout)
     # gmx makes molecules whole along their bonds, so a chain longer than half
     # the box is right too.  All frames: mdanalysis follows molecules from the start.
-    # trjconv crashes on a .g96 (gmx 2025.2), and a .gro is rounded to 0.001 nm.
-    gmx.run(["editconf", "-f", f["topol.tpr"], "-o", "start.g96"])
-    gmx.run(["convert-trj", "-s", f["topol.tpr"], "-f", "start.g96", "-o", "cut.trr"])
-    for src, dest in (("cut.trr", "start.trr"), (f["traj.xtc"], "whole.trr")):
-        gmx.run(["trjconv", "-s", f["topol.tpr"], "-f", src, "-n", ndx, "-pbc", "whole",
-                 "-o", dest], "ecce_used\n")
+    start_and_whole(gmx, f["topol.tpr"], f["traj.xtc"], ndx)
     got = {"atom": [], "residue": []}
     for w in run_mdanalysis(gmx, ["--rmsf", "atoms.txt", "--ref", "start.trr",
                                   "--traj", "whole.trr"] + window(a)):
@@ -1430,6 +1491,12 @@ def main(argv=None):
                     "molecule included, as gmx rdf does unless given -excl; hbond: second group")
     ap.add_argument("--group", help="rms, rmsf, gyrate, density: the group")
     ap.add_argument("--fit", help="rms, rmsf: the group to fit on (default --group)")
+    ap.add_argument("--against", choices=("start", "frame", "average", "calc"), default="start",
+                    help="rms: the reference: the start (default), a frame of the run "
+                    "(--refframe), the average structure, or the starting structure of "
+                    "another calculation with the same atoms (--refcalc)")
+    ap.add_argument("--refframe", type=float, help="rms --against frame: its time in ps")
+    ap.add_argument("--refcalc", help="rms --against calc: the other calculation's folder")
     ap.add_argument("--per", choices=("atom", "residue"), default="atom",
                     help="rmsf: a value per atom (default) or per residue")
     ap.add_argument("--terms", help="energy: comma-separated term names")

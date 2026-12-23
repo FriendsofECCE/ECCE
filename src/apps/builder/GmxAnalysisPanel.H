@@ -116,7 +116,8 @@ class GmxAnalysisPanel : public VizPropertyPanel
       wxFlexGridSizer *p_fields;
       wxComboBox *p_ref, *p_sel, *p_group;
       wxTextCtrl *p_rmax, *p_bin, *p_slices, *p_begin, *p_end, *p_distance, *p_angle;
-      wxChoice *p_axis, *p_dens, *p_show, *p_per;
+      wxChoice *p_axis, *p_dens, *p_show, *p_per, *p_against;
+      wxTextCtrl *p_againstText;
       wxCheckBox *p_colour;
       wxCheckListBox *p_terms;
       wxButton *p_run, *p_export;

@@ -110,7 +110,7 @@ IMPLEMENT_DYNAMIC_CLASS(GmxAnalysisPanel, VizPropertyPanel)
 GmxAnalysisPanel::GmxAnalysisPanel()
   : VizPropertyPanel(), p_analysis(0), p_offered(false), p_rmaxLabel(0), p_binLabel(0), p_timeLabel(0), p_fields(0), p_ref(0), p_sel(0), p_group(0),
     p_rmax(0), p_bin(0), p_slices(0), p_begin(0), p_end(0), p_distance(0), p_angle(0), p_axis(0), p_dens(0),
-    p_show(0), p_per(0), p_colour(0), p_terms(0), p_run(0), p_add(0), p_tstar(0), p_tstarLabel(0), p_adding(false), p_export(0), p_plot(0), p_table(0), p_results(0),
+    p_show(0), p_per(0), p_against(0), p_againstText(0), p_colour(0), p_terms(0), p_run(0), p_add(0), p_tstar(0), p_tstarLabel(0), p_adding(false), p_export(0), p_plot(0), p_table(0), p_results(0),
     p_status(0), p_showLabel(0), p_gauge(0), p_haveResult(false), p_started(0),
     p_painted(false), p_savedBinding(0)
 {
@@ -258,6 +258,22 @@ void GmxAnalysisPanel::build()
   p_angle->SetToolTip("Largest angle hydrogen-donor-acceptor; 0 is a straight bond");
   hbRow->Add(p_angle, 0, MID);
   p_fields->Add(hbRow, 0);
+  label("Compared with:");
+  wxBoxSizer *againstRow = new wxBoxSizer(wxHORIZONTAL);
+  wxArrayString against;
+  against.Add("the start");
+  against.Add("a frame of the run");
+  against.Add("the average structure");
+  against.Add("another calculation");
+  p_against = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, against);
+  p_against->SetSelection(0);
+  p_against->SetToolTip("The structure every frame is fitted on and compared with. "
+                        "Another calculation: its starting structure, with the same atoms.");
+  againstRow->Add(p_against, 0, MID | wxRIGHT, 8);
+  p_againstText = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(160, -1));
+  p_againstText->SetToolTip("A frame of the run: its time in ps. Another calculation: its folder.");
+  againstRow->Add(p_againstText, 1, MID);
+  p_fields->Add(againstRow, 1, wxEXPAND);
   p_timeLabel = label("From (ps):");
   wxBoxSizer *times = new wxBoxSizer(wxHORIZONTAL);
   p_begin = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
@@ -342,7 +358,7 @@ void GmxAnalysisPanel::showFields()
   const bool grp = a == "rms" || a == "rmsf" || a == "gyrate" || a == "density";
   //  Rows in Add order: label then control; index 2k and 2k+1.
   const bool rows[] = { rdf || hb, rdf || hb, grp, rdf, a == "density", en,
-                        a == "rmsf", hb, true };
+                        a == "rmsf", hb, a == "rms", true };
   for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++) {
     p_fields->Show(2 * k, rows[k]);
     p_fields->Show(2 * k + 1, rows[k]);
@@ -401,6 +417,13 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
   else if (name == "group") p_group->SetValue(v);
   else if (name == "rmax" || name == "cutoff") p_rmax->SetValue(v);
   else if (name == "tstar") p_tstar->SetValue(v);
+  else if (name == "against") {
+    const char *kinds[] = { "start", "frame", "average", "calc" };
+    int k = 0;
+    while (k < 4 && value != kinds[k]) k++;
+    if (k == 4) return "against is start, frame, average or calc";
+    p_against->SetSelection(k);
+  } else if (name == "againsttext") p_againstText->SetValue(v);
   else if (name == "bin") p_bin->SetValue(v);
   else if (name == "slices") p_slices->SetValue(v);
   else if (name == "distance") p_distance->SetValue(v);
@@ -822,6 +845,21 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
     const std::string g = trim(value(p_group));
     if (g.empty()) problem = "Choose the group.";
     args.push_back("--group"); args.push_back(g);
+  }
+  if (a == "rms") {
+    const char *kinds[] = { "start", "frame", "average", "calc" };
+    const int k = p_against->GetSelection();
+    const std::string t = trim(value(p_againstText));
+    args.push_back("--against"); args.push_back(kinds[k < 0 ? 0 : k]);
+    if (k == 1) {
+      char *end = 0;
+      strtod(t.c_str(), &end);
+      if (t.empty() || !end || *end) problem = "Give the time of the frame in ps.";
+      args.push_back("--refframe"); args.push_back(t);
+    } else if (k == 3) {
+      if (t.empty()) problem = "Give the folder of the other calculation.";
+      args.push_back("--refcalc"); args.push_back(t);
+    }
   }
   if (a == "rmsf") {
     args.push_back("--per");
