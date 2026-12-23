@@ -312,6 +312,9 @@ energies have no absolute zero either (the average potential is a convention).
 
 ## Comparison with Quantum ESPRESSO
 
+Twelve common crystals, with pressures, times and relaxed lattice constants, are in
+[validation.md](validation.md).
+
 Against pw.x 6.7 with the same files, cutoffs, FFT grids and k-points, without
 symmetry in either program (`tests/pw/scf_reference.json`, inputs included):
 

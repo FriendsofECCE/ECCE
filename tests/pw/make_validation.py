@@ -60,26 +60,26 @@ CRYSTALS = {
     "Si": dict(measured=[5.431], gap="1.1", lattice=fcc(5.431), atoms=pair("Si", "Si", .25), cutoff=36,
                grid=[8, 8, 8], bands=8, relax=True),
     "GaAs": dict(measured=[5.653], gap="1.4", lattice=fcc(5.653), atoms=pair("Ga", "As", .25), cutoff=84,
-                 grid=[6, 6, 6], bands=13),
+                 grid=[8, 8, 8], bands=18),
     "MgO": dict(measured=[4.212], gap="7.8", lattice=fcc(4.212), atoms=pair("Mg", "O", .5), cutoff=84,
-                grid=[4, 4, 4], bands=12, relax=True),
+                grid=[6, 6, 6], bands=12, relax=True),
     "NaCl": dict(measured=[5.640], gap="8.5 to 9", lattice=fcc(5.640), atoms=pair("Na", "Cl", .5), cutoff=88,
-                 grid=[4, 4, 4], bands=12, relax=True),
+                 grid=[6, 6, 6], bands=12, relax=True),
     "TiO2 (rutile)": dict(measured=[4.594, 2.959], gap="3.0", lattice=[[4.594, 0, 0], [0, 4.594, 0], [0, 0, 2.959]],
-                          atoms=RUTILE, cutoff=84, grid=[2, 2, 4], bands=28),
+                          atoms=RUTILE, cutoff=84, grid=[4, 4, 6], bands=28),
     "Al": dict(measured=[4.050], lattice=fcc(4.050), atoms=[["Al", 0, 0, 0]], cutoff=40, grid=[12, 12, 12], bands=8,
                metal=True, relax=True),
-    "Cu": dict(measured=[3.615], lattice=fcc(3.615), atoms=[["Cu", 0, 0, 0]], cutoff=92, grid=[8, 8, 8], bands=15,
+    "Cu": dict(measured=[3.615], lattice=fcc(3.615), atoms=[["Cu", 0, 0, 0]], cutoff=92, grid=[10, 10, 10], bands=15,
                metal=True, relax=True),
-    "Na": dict(measured=[4.291], lattice=bcc(4.291), atoms=[["Na", 0, 0, 0]], cutoff=88, grid=[8, 8, 8], bands=10,
+    "Na": dict(measured=[4.291], lattice=bcc(4.291), atoms=[["Na", 0, 0, 0]], cutoff=88, grid=[10, 10, 10], bands=10,
                metal=True),
     "Mg (hcp)": dict(measured=[3.209, 5.211], lattice=hexagonal(3.209, 5.211),
-                     atoms=[["Mg", 1 / 3, 2 / 3, .25], ["Mg", 2 / 3, 1 / 3, .75]], cutoff=84, grid=[8, 8, 4], bands=16,
+                     atoms=[["Mg", 1 / 3, 2 / 3, .25], ["Mg", 2 / 3, 1 / 3, .75]], cutoff=84, grid=[12, 12, 6], bands=16,
                      metal=True),
-    "Fe, no spin": dict(measured=[2.867], lattice=bcc(2.867), atoms=[["Fe", 0, 0, 0]], cutoff=90, grid=[8, 8, 8],
+    "Fe, no spin": dict(measured=[2.867], lattice=bcc(2.867), atoms=[["Fe", 0, 0, 0]], cutoff=90, grid=[10, 10, 10],
                         bands=14, metal=True),
     "graphite": dict(measured=[2.461, 6.708], lattice=hexagonal(2.461, 6.708), atoms=GRAPHITE, cutoff=82,
-                     grid=[6, 6, 2], bands=14, metal=True),
+                     grid=[9, 9, 3], bands=14, metal=True),
 }
 WIDTH = 0.02   # Ry, cold smearing
 
@@ -285,7 +285,7 @@ def table(args):
     for n, r in both.items():
         c = CRYSTALS[n]
         out.append(line([n, ", ".join(f"{x:.3f}" for x in c["measured"]),
-                         "metal" if c.get("metal") else f"{r['ecce']['gap']:.2f}", c.get("gap", "none")]))
+                         "none" if c.get("metal") else f"{r['ecce']['gap']:.2f}", c.get("gap", "none")]))
     first, last = "<!-- made by tests/pw/make_validation.py -->", "<!-- end of the tables -->"
     text = args.md.read_text()
     before, rest = text.split(first)
