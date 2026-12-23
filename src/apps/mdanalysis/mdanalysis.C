@@ -11,6 +11,7 @@
 #include "util/MdAnalysis.H"
 #include "util/MdHbond.H"
 #include "util/MdRdf.H"
+#include "util/MdResidence.H"
 #include "util/MdRmsf.H"
 #include "util/MdSystem.H"
 #include "util/MdTrajectory.H"
@@ -41,6 +42,9 @@ void usage()
     "         [--from ps] [--to ps]\n"
     "g(r) and coordination number, density along an axis.  groups.txt: \"atoms N\",\n"
     "\"ref atom...\" and \"sel atom...\", or \"weight atom w\"; atoms from 0.\n"
+    "       mdanalysis --residence groups.txt --traj file [--cutoff nm] [--tstar ps]\n"
+    "         [--from ps] [--to ps]\n"
+    "residence time of the molecules of sel (one atom each) in the shell of ref.\n"
     "       mdanalysis --rmsf atoms.txt --ref start.trr --traj file.trr|file.xtc\n"
     "         [--from ps] [--to ps]\n"
     "fluctuations (nm) after a fit on start.trr; molecules must be whole.\n"
@@ -93,6 +97,22 @@ int runRdf(const std::string& list, const MdSource& traj, double bin, double rma
   return 0;
 }
 
+int runResidence(const std::string& list, const MdSource& traj, const ResidenceOptions& opt)
+{
+  MdGroups g;
+  ResidenceResult r;
+  std::string err;
+  if (!readMdGroups(list, g, err) || !residenceTime(traj, g, opt, r, err)) return fail(err);
+  printf("frames %d %.10g %.10g\ninterval %.10g\nmolecules %d\nshell %.6g\n", r.frames, r.from,
+         r.to, r.dt, r.molecules, r.inShell);
+  for (size_t i = 0; i < r.lag.size(); i++) printf("lag %.10g %.6g\n", r.lag[i], r.correlation[i]);
+  if (r.state == ResidenceResult::Value)
+    printf("residence value %.6g\nfit %.10g %.10g\ncoarse %d\nshort %d\n", r.residence, r.fitFrom,
+           r.fitTo, r.coarse ? 1 : 0, r.shortRun ? 1 : 0);
+  else printf("residence none 0\n");
+  return 0;
+}
+
 int runProfile(const std::string& list, const MdSource& traj, int axis, int slices,
                double from, double to)
 {
@@ -126,10 +146,11 @@ int runRmsf(const std::string& list, const std::string& ref, const std::string& 
 static int run(int argc, char **argv)
 {
   std::string topPath, mdp, vel, traj, outPath, err;
-  std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, axis = "z";
+  std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, residenceList, axis = "z";
   double bin = 0.002, rmax = 0;
   int slices = 50;
   HbondOptions hb;
+  ResidenceOptions res;
   double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
   for (int i = 1; i < argc; i++) {
@@ -148,6 +169,9 @@ static int run(int argc, char **argv)
     else if (a == "--hbonds" && more) hbondList = argv[++i];
     else if (a == "--eccemd" && more) eccemd = argv[++i];
     else if (a == "--system" && more) system = argv[++i];
+    else if (a == "--residence" && more) residenceList = argv[++i];
+    else if (a == "--cutoff" && more) res.cutoff = atof(argv[++i]);
+    else if (a == "--tstar" && more) res.tstar = atof(argv[++i]);
     else if (a == "--rdf" && more) rdfList = argv[++i];
     else if (a == "--profile" && more) profileList = argv[++i];
     else if (a == "--bin" && more) bin = atof(argv[++i]);
@@ -177,6 +201,14 @@ static int run(int argc, char **argv)
   const bool described = !system.empty();
   if (described && (traj.empty() || !readMdSystem(system, traj, sys, err)))
     return traj.empty() ? (usage(), 2) : fail(err);
+  if (!residenceList.empty()) {
+    if (traj.empty()) { usage(); return 2; }
+    MdSource source = described ? sys.source : MdSource(traj);
+    source.order.clear();
+    res.from = from;
+    res.to = to;
+    return runResidence(residenceList, source, res);
+  }
   if (!rdfList.empty() || !profileList.empty()) {
     if (traj.empty()) { usage(); return 2; }
     MdSource source = described ? sys.source : MdSource(traj);
