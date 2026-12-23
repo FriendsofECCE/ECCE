@@ -1328,9 +1328,9 @@ genionRun() {
 }
 
 case "$WATER" in
-  tip3p|spc|spce|opc3|tip3p-fb) WBOX=spc216.gro;;
+  tip3p|tips3p|spc|spce|opc3|tip3p-fb) WBOX=spc216.gro;;
   tip4p|tip4pew|opc|tip4p-fb)   WBOX=tip4p.gro;;
-  tip5p)          WBOX=tip5p.gro;;
+  tip5p|tip5pe)   WBOX=tip5p.gro;;
   *) echo "No water box is known for the water model $WATER" >> @@OUT@@; WBOX="";;
 esac
 GENION_CONC=""

@@ -667,6 +667,14 @@ and the cell it leads to. Code: `src/tdat/chemistry/PolymerChain.C`,
 
 Builder opens (File > Open, Add Structure from File, `importfile PATH`, `ecce FILE`) **SDF/MOL (V2000), MOL2 and PDBQT** natively (`DockReader::readSdf/readMol2/readPdbqt`, first record only; bond orders from the file, MOL2 `ar` and SDF order 4 are aromatic = 1.5; PDBQT bonds are perceived; MOL2/PDBQT partial charges are kept) and, when `obabel` is found (`$ECCE_OBABEL`, then `PATH`), every other format `obabel -L formats read` lists (`.cml`, `.smi`, ...) and V3000 molfiles, by running `obabel -osdf -l 1` as a subprocess (nothing linked, GPL). 0D input (SMILES) is rerun with `--gen3d`. The file dialog has an extra "Other formats (Open Babel)" entry only with obabel. Without obabel a V3000 file fails with an error naming Open Babel. One shared code path: `DockFragmentIO` (tdat), used by `FragUtil::load` (Add Structure) and `StructFileCalculation` (Open). `tests/dock/structure_formats.py`: ctest `structure_formats_native|oracle|bridge` (the last two skip, 77, without obabel). Dumper: `dockread_dump FILE TYPE`.
 Builder File > Export Structure... writes `.gro` or `.pdb` with residues and the cell (`.xyz` without); Builder script `savegro PATH` / `savepdb PATH` (prints `BUILDER: savegro: done`). Atoms without a residue are written as HOH (water, OW/HW1/HW2) or as a residue named by the element (a lone ion). Test: ctest `fragreaders`.
+GROMACS Prepare, source **Box of molecules** (#543): one or two kinds (`BoxKIND1`, `BoxKIND2`: `lj`,
+`water`, `salt`, `mol`, `none`) packed at random in a cube with `gmx insert-molecules` on the compute
+machine. `BoxAMOUNT` `numbers` (`BoxN1`, `BoxN2`) or `fraction` (`BoxN1` in all, `BoxX2` of the second);
+`BoxSIZEBY` `density` (`BoxRHO`, g/cm³) or `edge` (`BoxEDGE`, nm); `BoxATOM1` = name, σ (nm), ε (kJ/mol),
+mass. Keys and checks: `scripts/parsers/gmx_box.py FILE` (KEY=value lines without `Box`) prints the box or
+what is wrong. If the last kind does not fit, the box is made with fewer and the output says so. Run
+Optimize next. Test: `gromacs_box_of_molecules`.
+
 GROMACS Prepare, Mineral source, **Mineral from: the Builder** (#1140): the Builder's whole structure (mineral, water, ions; e.g. a Layer Builder stack) is typed as it is by `minff_topology.py system STRUCTURE.gro -o DIR [--variant|--mineral|--angle-k|--water|--ion-set]` (MIN, then ion molecules, SOL last; summary in `minff.json`: `waters`, `ions`, `total_charge`). Editor hook `set mstruct builder|cell` (then `set mbuild 1`); `summary` shows `mstruct=`. The job adds no water layer and runs genion only for a non-zero total charge. Test: ctest `minff_prepare` (case "system-na", "system-charged").
 
 Clean assigns bond orders from element and neighbour count. When an atom is

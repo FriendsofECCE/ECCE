@@ -27,6 +27,7 @@ void GromacsPrepareModel::reset()
    p_mangle = 500;
    p_mrep = "1 1 1";
    p_msubs = "";
+   p_boxKeys.clear();
    p_mseed = "";
    p_mstruct = "cell";
    p_mcell = "";

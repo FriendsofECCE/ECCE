@@ -4,6 +4,7 @@
 #ifndef GROMACSPREPAREMODEL_HH
 #define GROMACSPREPAREMODEL_HH
 
+#include <map>
 #include <string>
   using std::string;
 
@@ -91,6 +92,15 @@ class GromacsPrepareModel : public ITaskModel
       void clayffBend(const string& v) { p_mbend = v; }
       void clayffRigidWater(bool v) { p_mrigid = v; }
 
+      // SOURCE box: the keys of scripts/parsers/gmx_box.py (KIND1, N1, RHO, ...),
+      // which has their defaults and meaning; an absent key is ""
+      const std::map<string, string>& boxKeys() const { return p_boxKeys; }
+      string boxKey(const string& k) const {
+        std::map<string, string>::const_iterator it = p_boxKeys.find(k);
+        return it == p_boxKeys.end() ? string() : it->second;
+      }
+      void boxKey(const string& k, const string& v) { p_boxKeys[k] = v; }
+
       /** The defaults; md.gmxprep and gensub carry the same ones. */
       void reset();
 
@@ -101,6 +111,7 @@ class GromacsPrepareModel : public ITaskModel
       string p_center, p_size, p_source, p_ff, p_water, p_his, p_box, p_pname, p_nname;
       string p_mvariant, p_mmineral, p_mrep, p_msubs, p_mseed, p_mcell, p_msummary, p_mions;
       string p_mff, p_mbend, p_mstruct;
+      std::map<string, string> p_boxKeys;
       int p_mangle;
       bool p_ignh, p_merge, p_neut, p_mrigid;
       double p_dist, p_conc, p_rmin;

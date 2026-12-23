@@ -3600,6 +3600,11 @@ add_test(NAME gromacs_remote_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/remote_check_test.py)
 set_tests_properties(gromacs_remote_check PROPERTIES TIMEOUT 120)
+# #543: boxes of atoms, water, ions and small molecules, packed and run.
+add_test(NAME gromacs_box_of_molecules
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/box_test.py)
+set_tests_properties(gromacs_box_of_molecules PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_grompp_warnings
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/grompp_warn_test.py)

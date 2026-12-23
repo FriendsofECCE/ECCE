@@ -7,6 +7,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <wx/timer.h>
 using std::vector;
 using std::string;
 
@@ -117,6 +119,14 @@ class GromacsPreparePanel : public ewxPanel
       void showIonNote();
       void markBuildNeeded(bool needed);
       void minffStale();
+      /** Source "Box of molecules": its box, and gmx_box.py's sentence. */
+      wxSizer *makeBoxOfMolecules();
+      bool isBox() const;
+      void showBox();
+      void checkBox();
+      void OnBoxField(wxCommandEvent& event);
+      void OnBoxFiles(wxCommandEvent& event);
+      bool boxFiles(int which, const string& itp, const string& gro, string& message);
       void showCellWarning();
       void detachMineral();
       bool buildMineral(bool withDialog, string& message);
@@ -152,6 +162,14 @@ class GromacsPreparePanel : public ewxPanel
       ewxCheckBox *p_mrigid;
       ewxButton *p_mcellBtn, *p_mbuild;
       wxPanel *p_mbuildFrame;
+      ewxChoice *p_bkind[2], *p_bamount, *p_bsizeby;
+      ewxTextCtrl *p_bn[2], *p_batom[2], *p_bsize;
+      ewxButton *p_bfiles[2];
+      ewxStaticText *p_bnLabel[2], *p_batomLabel[2], *p_bnote;
+      wxSizer *p_boxSizer, *p_waterSizer, *p_ionSizer;
+      vector<wxWindow*> p_ffFields;
+      wxTimer p_boxTimer;
+      string p_badBox;
       wxSizer *p_leftSizer, *p_rightSizer, *p_minffSizer;
 
       ewxChoice *p_source;

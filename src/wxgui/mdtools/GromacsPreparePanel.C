@@ -8,9 +8,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <vector>
+#include <wx/base64.h>
 #include <wx/filename.h>
 #include <wx/process.h>
 #include <wx/utils.h>
@@ -55,6 +57,9 @@ static const wxWindowID ID_MANGLE = wxNewId();
 static const wxWindowID ID_MCELL = wxNewId();
 static const wxWindowID ID_MSTRUCT = wxNewId();
 static const wxWindowID ID_MBUILD = wxNewId();
+static const wxWindowID ID_BFIELD = wxNewId();
+static const wxWindowID ID_BFILES1 = wxNewId();
+static const wxWindowID ID_BFILES2 = wxNewId();
 static const wxWindowID ID_FF = wxNewId();
 static const wxWindowID ID_OTHERFF = wxNewId();
 static const wxWindowID ID_FFIMPORT = wxNewId();
@@ -290,6 +295,7 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   wxArrayString src;
   src.Add(_("Protein (pdb2gmx)"));
   src.Add(_("Mineral"));
+  src.Add(_("Box of molecules"));
   p_source = new ewxChoice(box, ID_SOURCE, wxDefaultPosition, wxDefaultSize, src);
   p_source->SetSelection(0);
   g->Add(p_source, 0);
@@ -476,33 +482,36 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   p_rightSizer = right;
   p_minffSizer = sb;
 
+  p_boxSizer = makeBoxOfMolecules();
+  left->Add(p_boxSizer, 0, wxALL | wxEXPAND, 4);
+
   // ---- force field ----
   sb = new wxStaticBoxSizer(wxVERTICAL, this, _("Force field"));
   box = sb->GetStaticBox();
   p_ffBox = (wxStaticBox*)box;
   g = new wxFlexGridSizer(2, 6, 8);
   lab = label(box, _("Force field:"));
-  p_proteinOnly.push_back(lab);
+  p_ffFields.push_back(lab);
   g->Add(lab, 0, wxALIGN_CENTER_VERTICAL);
   p_ff = new ewxChoice(box, ID_FF);
   fillForceFields();
-  p_proteinOnly.push_back(p_ff);
+  p_ffFields.push_back(p_ff);
   p_ffImport = new ewxButton(box, ID_FFIMPORT, _("Import..."));
   p_ffImport->SetToolTip(_("Add a GROMACS force field folder (<name>.ff) or a "
                            ".zip holding one to this user's library. The files "
                            "travel with the job, so a server needs nothing installed."));
-  p_proteinOnly.push_back(p_ffImport);
+  p_ffFields.push_back(p_ffImport);
   wxBoxSizer *ffRow = new wxBoxSizer(wxHORIZONTAL);
   ffRow->Add(p_ff, 0, wxALIGN_CENTER_VERTICAL);
   ffRow->Add(p_ffImport, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, 6);
   g->Add(ffRow, 0);
   lab = label(box, _("Directory name:"));
-  p_proteinOnly.push_back(lab);
+  p_ffFields.push_back(lab);
   g->Add(lab, 0, wxALIGN_CENTER_VERTICAL);
   p_otherFf = new ewxTextCtrl(box, ID_OTHERFF, wxEmptyString);
   p_otherFf->SetToolTip(_("The name of a force field folder (without .ff) that "
                           "GROMACS finds in its library or in GMXLIB."));
-  p_proteinOnly.push_back(p_otherFf);
+  p_ffFields.push_back(p_otherFf);
   g->Add(p_otherFf, 1, wxEXPAND);
   g->Add(label(box, _("Water model:")), 0, wxALIGN_CENTER_VERTICAL);
   p_water = new ewxChoice(box, ID_WATER);
@@ -526,6 +535,7 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   sb = new wxStaticBoxSizer(wxVERTICAL, this, _("Box and water"));
   box = sb->GetStaticBox();
   p_waterBox = (wxStaticBox*)box;
+  p_waterSizer = sb;
   g = new wxFlexGridSizer(2, 6, 8);
   lab = label(box, _("Box type:"));
   p_proteinOnly.push_back(lab);
@@ -566,6 +576,7 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
 
   sb = new wxStaticBoxSizer(wxVERTICAL, this, _("Ions"));
   box = sb->GetStaticBox();
+  p_ionSizer = sb;
   p_neut = new ewxCheckBox(box, ID_NEUT, _("Neutralise with counter-ions"));
   p_neut->SetValue(true);
   p_neut->SetToolTip(_("genion -neutral. Unticked, only the salt below is added "
@@ -611,6 +622,11 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   Bind(wxEVT_BUTTON, &GromacsPreparePanel::OnMinffCell, this, ID_MCELL);
   Bind(wxEVT_CHOICE, &GromacsPreparePanel::OnMinffStructure, this, ID_MSTRUCT);
   Bind(wxEVT_BUTTON, &GromacsPreparePanel::OnMinffBuild, this, ID_MBUILD);
+  Bind(wxEVT_CHOICE, &GromacsPreparePanel::OnBoxField, this, ID_BFIELD);
+  Bind(wxEVT_TEXT, &GromacsPreparePanel::OnBoxField, this, ID_BFIELD);
+  Bind(wxEVT_BUTTON, &GromacsPreparePanel::OnBoxFiles, this, ID_BFILES1);
+  Bind(wxEVT_BUTTON, &GromacsPreparePanel::OnBoxFiles, this, ID_BFILES2);
+  p_boxTimer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) { checkBox(); });
   Bind(wxEVT_CHOICE, &GromacsPreparePanel::OnForceField, this, ID_FF);
   Bind(wxEVT_BUTTON, &GromacsPreparePanel::OnImportForceField, this, ID_FFIMPORT);
   Bind(wxEVT_TEXT, &GromacsPreparePanel::OnOtherForceField, this, ID_OTHERFF);
@@ -715,7 +731,7 @@ void GromacsPreparePanel::showFields()
   bool minff = isMinff();
   bool other = p_ff->GetSelection() == otherIndex();
   p_source->Enable(p_editable);
-  p_source->SetSelection(minff ? 1 : 0);
+  p_source->SetSelection(isBox() ? 2 : minff ? 1 : 0);
   p_structure->Enable(p_editable);
   p_browse->Enable(p_editable && p_structure->GetSelection() == 1);
   p_ff->Enable(p_editable);
@@ -761,7 +777,12 @@ void GromacsPreparePanel::showFields()
   p_mbuild->Enable(p_editable);
 
   // What does not apply to the source is hidden, not just greyed
-  for (size_t i = 0; i < p_proteinOnly.size(); i++) p_proteinOnly[i]->Show(!minff);
+  for (size_t i = 0; i < p_ffFields.size(); i++) p_ffFields[i]->Show(!minff);
+  p_leftSizer->Show(p_boxSizer, isBox(), true);
+  p_rightSizer->Show(p_waterSizer, !isBox(), true);
+  p_rightSizer->Show(p_ionSizer, !isBox(), true);
+  // Show() on a sizer shows all it holds
+  for (size_t i = 0; i < p_proteinOnly.size(); i++) p_proteinOnly[i]->Show(!minff && !isBox());
   p_leftSizer->Show(p_minffSizer, minff, true);
   // ClayFF has no variants, angle constants or ion sets; its own bend and
   // water choices show only for it
@@ -779,6 +800,7 @@ void GromacsPreparePanel::showFields()
           "mineral's cell as it is and adds no water; a charged mineral is then "
           "not neutralised, because there is no water to replace by ions.")
       : _("The distance from the solute to the box edge."));
+  if (isBox()) showBox();
   showIonNote();
   relayout();
 }
@@ -805,12 +827,12 @@ wxSize GromacsPreparePanel::bestSizeAllSources()
 {
   if (p_model == 0 || GetSizer() == 0) return GetBestSize();
   const string src = p_model->source(), mff = p_model->mineralForceField();
-  const char *states[3][2] = { { "protein", "minff" }, { "minff", "minff" },
+  const char *states[4][2] = { { "protein", "minff" }, { "box", "minff" }, { "minff", "minff" },
                                { "minff", "clayff" } };
   bool was = p_refreshing;
   p_refreshing = true;
   wxSize best(0, 0);
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     p_model->source(states[i][0]);
     p_model->mineralForceField(states[i][1]);
     showFields();
@@ -976,8 +998,10 @@ void GromacsPreparePanel::refreshGUI()
   p_badDistance.clear();
   p_badConcentration.clear();
   p_refreshing = false;
+  p_badBox.clear();
   showStructure();
   showMineral();
+  if (isBox()) checkBox();
   stageForceField(false);
 }
 
@@ -1295,6 +1319,7 @@ void GromacsPreparePanel::showCellWarning()
 
 bool GromacsPreparePanel::validate(string& why) const
 {
+  if (isBox() && !p_badBox.empty()) { why = p_badBox; return false; }
   if (!p_badDistance.empty()) { why = p_badDistance; return false; }
   if (!p_badCenter.empty()) { why = p_badCenter; return false; }
   if (!p_badSize.empty()) { why = p_badSize; return false; }
@@ -1332,6 +1357,7 @@ void GromacsPreparePanel::OnForceField(wxCommandEvent&)
   p_refreshing = false;
   showFields();
   stageForceField(false);
+  if (isBox()) p_boxTimer.StartOnce(400);
   changed();
 }
 
@@ -1340,6 +1366,7 @@ void GromacsPreparePanel::OnOtherForceField(wxCommandEvent&)
   if (p_refreshing || p_model == 0 || p_ff->GetSelection() != otherIndex()) return;
   string n(p_otherFf->GetValue().ToUTF8());
   if (!n.empty()) p_model->forceField(n);
+  if (isBox()) p_boxTimer.StartOnce(400);
   changed();
 }
 
@@ -1351,6 +1378,7 @@ void GromacsPreparePanel::OnWater(wxCommandEvent&)
   wxStringClientData *d = (wxStringClientData*)p_water->GetClientObject(sel);
   p_model->waterModel(string(d->GetData().ToUTF8()));
   minffStale();
+  if (isBox()) p_boxTimer.StartOnce(400);
   changed();
 }
 
@@ -1389,15 +1417,16 @@ void GromacsPreparePanel::OnSource(wxCommandEvent&)
 {
   if (p_refreshing || p_model == 0) return;
   bool minff = p_source->GetSelection() == 1;
-  p_model->source(minff ? "minff" : "protein");
+  const bool boxed = p_source->GetSelection() == 2;
+  p_model->source(minff ? "minff" : boxed ? "box" : "protein");
   // each source starts from its own defaults
   GromacsPrepareModel d;
   p_model->mineralForceField(d.mineralForceField());
-  p_model->waterModel(minff ? "opc3" : d.waterModel());
+  p_model->waterModel(minff ? "opc3" : boxed ? "spce" : d.waterModel());
   p_model->positiveIon(minff ? "Na" : d.positiveIon());
   p_model->negativeIon(minff ? "Cl" : d.negativeIon());
   p_model->boxDistance(minff ? 0.0 : d.boxDistance());
-  p_model->ionConcentration(minff ? 0.0 : d.ionConcentration());
+  p_model->ionConcentration(minff || boxed ? 0.0 : d.ionConcentration());
   refreshGUI();
   changed();
   fitToSource();
@@ -2023,6 +2052,28 @@ bool GromacsPreparePanel::testSet(const string& field, const string& value,
 {
   if (p_model == 0) { message = "no model"; return false; }
   wxCommandEvent ev;
+  if (field == "boxfiles1" || field == "boxfiles2") {
+    size_t bar = value.find('|');          // <itp>|<gro>
+    if (bar == string::npos) { message = "give <itp>|<gro>"; return false; }
+    if (!boxFiles(field == "boxfiles1" ? 0 : 1, value.substr(0, bar), value.substr(bar + 1), message))
+      return false;
+    checkBox();
+    return true;
+  } else if (field.compare(0, 4, "box:") == 0) {
+    // the choices by their label, the texts by their text
+    const string key = field.substr(4);
+    ewxChoice *c = key == "kind1" ? p_bkind[0] : key == "kind2" ? p_bkind[1]
+                 : key == "amount" ? p_bamount : key == "sizeby" ? p_bsizeby : 0;
+    ewxTextCtrl *t = key == "n1" ? p_bn[0] : key == "n2" ? p_bn[1] : key == "atom1" ? p_batom[0]
+                   : key == "atom2" ? p_batom[1] : key == "size" ? p_bsize : 0;
+    if (c != 0 && !c->SetStringSelection(U(value.c_str()))) { message = "no such choice"; return false; }
+    if (t != 0) t->ChangeValue(U(value.c_str()));
+    if (c == 0 && t == 0) { message = "no such field"; return false; }
+    ev.SetEventObject(c != 0 ? (wxObject*)c : (wxObject*)t);
+    OnBoxField(ev);
+    checkBox();
+    return true;
+  }
   if (field == "ff") {
     int ff = ffIndex(value);
     p_ff->SetSelection(ff);
@@ -2093,7 +2144,7 @@ bool GromacsPreparePanel::testSet(const string& field, const string& value,
     message = "not offered for this source";
     return false;
   } else if (field == "source") {
-    p_source->SetSelection(value == "minff" ? 1 : 0);
+    p_source->SetSelection(value == "box" ? 2 : value == "minff" ? 1 : 0);
     OnSource(ev);
   } else if (field == "mstruct") {
     p_mstruct->SetSelection(value == "builder" ? 1 : 0);
@@ -2173,6 +2224,7 @@ string GromacsPreparePanel::summary() const
      << " ignh=" << p_model->ignoreHydrogens()
      << " merge=" << p_model->mergeChains()
      << " source=" << p_model->source() << " built=" << (p_built ? 1 : 0)
+     << " box_note=" << (isBox() ? string(p_bnote->GetLabel().ToUTF8()) : string("-"))
      << " mineral=" << p_model->minffSummary()
      << " rmin=" << p_model->ionMinDistance()
      << " ionset=" << p_model->minffIonSet()
@@ -2189,4 +2241,232 @@ string GromacsPreparePanel::summary() const
      << " source_label=" << p_source->GetString(p_source->GetSelection()).ToUTF8()
      << " mineral_title=" << p_mineralBox->GetLabel().ToUTF8();
   return os.str();
+}
+
+// ---- Source "Box of molecules" (#543) ----
+// gmx_box.py has the defaults, the checks and the arithmetic; the panel only
+// keeps its keys and shows its sentence.
+struct BoxKindInfo { const char *label; const char *kind; const char *atom; const char *ion; };
+static const BoxKindInfo BOXKINDS[] = {
+  { "None", "none", "", "" },
+  { "Argon", "lj", "AR 0.3405 0.996 39.948", "" },
+  { "Helium", "lj", "HE 0.2556 0.0845 4.0026", "" },
+  { "Lennard-Jones atom", "lj", "", "" },
+  { "Water", "water", "", "" },
+  { "NaCl (ion pairs)", "salt", "", "NA" },
+  { "KCl (ion pairs)", "salt", "", "K" },
+  { "Molecule from files", "mol", "", "" },
+};
+static const int NBOXKIND = sizeof(BOXKINDS) / sizeof(BOXKINDS[0]);
+static const int BOX_OWN_ATOM = 3;
+
+// The second kind's choice has "None" first, the first kind's has not.
+static int boxRow(int which, int selection) { return selection + (which == 0 ? 1 : 0); }
+
+wxSizer *GromacsPreparePanel::makeBoxOfMolecules()
+{
+  wxStaticBoxSizer *sb = new wxStaticBoxSizer(wxVERTICAL, this, _("Box of molecules"));
+  wxWindow *box = sb->GetStaticBox();
+  wxFlexGridSizer *g = new wxFlexGridSizer(2, 6, 8);
+  g->AddGrowableCol(1);
+  for (int k = 0; k < 2; k++) {
+    g->Add(label(box, k == 0 ? _("First kind:") : _("Second kind:")), 0, wxALIGN_CENTER_VERTICAL);
+    wxArrayString kinds;
+    for (int i = 1 - k; i < NBOXKIND; i++) kinds.Add(U(BOXKINDS[i].label));
+    p_bkind[k] = new ewxChoice(box, ID_BFIELD, wxDefaultPosition, wxDefaultSize, kinds);
+    p_bkind[k]->SetSelection(0);
+    g->Add(p_bkind[k], 0);
+    p_batomLabel[k] = label(box, U("Name, σ, ε, mass:"));
+    g->Add(p_batomLabel[k], 0, wxALIGN_CENTER_VERTICAL);
+    p_batom[k] = new ewxTextCtrl(box, ID_BFIELD, wxEmptyString);
+    p_batom[k]->SetToolTip(U("Name, σ in nm, ε in kJ/mol and mass in g/mol, with spaces between: "
+                             "KR 0.3636 1.381 83.798"));
+    g->Add(p_batom[k], 1, wxEXPAND);
+    g->AddSpacer(0);
+    p_bfiles[k] = new ewxButton(box, k == 0 ? ID_BFILES1 : ID_BFILES2, _("Choose .itp and .gro..."));
+    p_bfiles[k]->SetToolTip(_("Select both files at once: the topology of one molecule (.itp) and "
+                              "its structure (.gro)."));
+    g->Add(p_bfiles[k], 0);
+    p_bnLabel[k] = label(box, _("Number:"));
+    g->Add(p_bnLabel[k], 0, wxALIGN_CENTER_VERTICAL);
+    p_bn[k] = new ewxTextCtrl(box, ID_BFIELD, wxEmptyString);
+    g->Add(shortField(p_bn[k]), 0);
+  }
+  g->Add(label(box, _("Amounts:")), 0, wxALIGN_CENTER_VERTICAL);
+  wxArrayString am;
+  am.Add(_("number of each kind"));
+  am.Add(_("total and mole fraction"));
+  p_bamount = new ewxChoice(box, ID_BFIELD, wxDefaultPosition, wxDefaultSize, am);
+  p_bamount->SetSelection(0);
+  g->Add(p_bamount, 0);
+  wxArrayString by;
+  by.Add(U("Density (g/cm³)"));
+  by.Add(_("Box edge (nm)"));
+  p_bsizeby = new ewxChoice(box, ID_BFIELD, wxDefaultPosition, wxDefaultSize, by);
+  p_bsizeby->SetSelection(0);
+  g->Add(p_bsizeby, 0, wxALIGN_CENTER_VERTICAL);
+  p_bsize = new ewxTextCtrl(box, ID_BFIELD, wxEmptyString);
+  g->Add(shortField(p_bsize), 0, wxALIGN_CENTER_VERTICAL);
+  sb->Add(g, 0, wxALL | wxEXPAND, 6);
+  p_bnote = label(box, wxEmptyString);
+  sb->Add(p_bnote, 0, wxALL | wxEXPAND, 6);
+  return sb;
+}
+
+bool GromacsPreparePanel::isBox() const
+{
+  return p_model != 0 && p_model->source() == "box";
+}
+
+/** The fields from the model, and those the chosen kinds need. */
+void GromacsPreparePanel::showBox()
+{
+  static const char *DEFAULTS[][2] = {      // gmx_box.py's own
+    { "KIND1", "lj" }, { "KIND2", "none" }, { "ATOM1", BOXKINDS[1].atom },
+    { "ATOM2", BOXKINDS[2].atom }, { "N1", "500" }, { "N2", "10" }, { "X2", "0.1" },
+    { "RHO", "1.40" }, { "EDGE", "3.0" }, { "AMOUNT", "numbers" }, { "SIZEBY", "density" } };
+  for (size_t i = 0; i < sizeof(DEFAULTS) / sizeof(DEFAULTS[0]); i++)
+    if (p_model->boxKeys().count(DEFAULTS[i][0]) == 0)
+      p_model->boxKey(DEFAULTS[i][0], DEFAULTS[i][1]);
+  const bool two = p_model->boxKey("KIND2") != "none";
+  const bool fraction = two && p_model->boxKey("AMOUNT") == "fraction";
+  const bool edge = p_model->boxKey("SIZEBY") == "edge";
+  for (int k = 0; k < 2; k++) {
+    const string n = k == 0 ? "1" : "2", kind = p_model->boxKey("KIND" + n);
+    int row = boxRow(k, p_bkind[k]->GetSelection());
+    const bool own = kind == "lj" && row == BOX_OWN_ATOM;   // chosen by hand: stays
+    for (int i = 0; i < NBOXKIND && !own; i++) {
+      if (kind != BOXKINDS[i].kind) continue;
+      if (kind == "lj" && i != BOX_OWN_ATOM && p_model->boxKey("ATOM" + n) != BOXKINDS[i].atom) continue;
+      if (kind == "salt" && p_model->positiveIon() != BOXKINDS[i].ion) continue;
+      row = i;
+      break;
+    }
+    p_bkind[k]->SetSelection(row - boxRow(k, 0));
+    // a field being typed in is not written again
+    const string number = p_model->boxKey(k == 1 && fraction ? "X2" : "N" + n);
+    if (p_bn[k]->GetValue() != U(number.c_str())) p_bn[k]->ChangeValue(U(number.c_str()));
+    if (p_batom[k]->GetValue() != U(p_model->boxKey("ATOM" + n).c_str()))
+      p_batom[k]->ChangeValue(U(p_model->boxKey("ATOM" + n).c_str()));
+    p_batomLabel[k]->Show(row == BOX_OWN_ATOM);
+    p_batom[k]->Show(row == BOX_OWN_ATOM);
+    p_bfiles[k]->Show(kind == "mol");
+    p_bfiles[k]->SetLabel(p_model->boxKey("MOL" + n).empty() ? _("Choose .itp and .gro...")
+                                                            : _("Files chosen; change..."));
+    p_bnLabel[k]->Show(k == 0 || two);
+    p_bn[k]->Show(k == 0 || two);
+    p_bkind[k]->Enable(p_editable);
+    p_bn[k]->Enable(p_editable);
+    p_batom[k]->Enable(p_editable);
+    p_bfiles[k]->Enable(p_editable);
+  }
+  p_bnLabel[0]->SetLabel(fraction ? _("Total number:") : _("Number:"));
+  p_bnLabel[1]->SetLabel(fraction ? _("Mole fraction:") : _("Number:"));
+  p_bamount->SetSelection(p_model->boxKey("AMOUNT") == "fraction" ? 1 : 0);
+  p_bamount->Enable(p_editable && two);
+  p_bsizeby->SetSelection(edge ? 1 : 0);
+  p_bsizeby->Enable(p_editable);
+  const wxString size = U(p_model->boxKey(edge ? "EDGE" : "RHO").c_str());
+  if (p_bsize->GetValue() != size) p_bsize->ChangeValue(size);
+  p_bsize->Enable(p_editable);
+}
+
+void GromacsPreparePanel::OnBoxField(wxCommandEvent& event)
+{
+  if (p_refreshing || !isBox()) return;
+  wxObject *from = event.GetEventObject();
+  const bool fraction = p_model->boxKey("KIND2") != "none" && p_model->boxKey("AMOUNT") == "fraction";
+  for (int k = 0; k < 2; k++) {
+    const string n = k == 0 ? "1" : "2";
+    if (from == p_bkind[k]) {
+      const BoxKindInfo& b = BOXKINDS[boxRow(k, p_bkind[k]->GetSelection())];
+      p_model->boxKey("KIND" + n, b.kind);
+      if (*b.atom) p_model->boxKey("ATOM" + n, b.atom);
+      if (*b.ion) p_model->positiveIon(b.ion);
+    }
+    string number(p_bn[k]->GetValue().ToUTF8()), atom(p_batom[k]->GetValue().ToUTF8());
+    if (from == p_bn[k])
+      p_model->boxKey(k == 1 && fraction ? "X2" : "N" + n, number);
+    if (from == p_batom[k]) {
+      // the model is stored as XML
+      for (size_t i = 0; i < atom.size(); i++)
+        if (strchr("<>&", atom[i]) != 0) atom[i] = ' ';
+      p_model->boxKey("ATOM" + n, atom);
+    }
+  }
+  if (from == p_bamount)
+    p_model->boxKey("AMOUNT", p_bamount->GetSelection() == 1 ? "fraction" : "numbers");
+  if (from == p_bsizeby)
+    p_model->boxKey("SIZEBY", p_bsizeby->GetSelection() == 1 ? "edge" : "density");
+  if (from == p_bsize)
+    p_model->boxKey(p_model->boxKey("SIZEBY") == "edge" ? "EDGE" : "RHO",
+                    string(p_bsize->GetValue().ToUTF8()));
+  showBox();
+  relayout();
+  p_boxTimer.StartOnce(400);
+  changed();
+}
+
+bool GromacsPreparePanel::boxFiles(int which, const string& itp, const string& gro, string& message)
+{
+  const string text = slurp(itp) + "\n=GRO=\n" + slurp(gro);
+  if (text.size() > 2000000) {
+    message = "These files are too large for one small molecule.";
+    return false;
+  }
+  p_model->boxKey(which == 0 ? "MOL1" : "MOL2",
+                  string(wxBase64Encode(text.data(), text.size()).ToUTF8()));
+  showBox();
+  relayout();
+  changed();
+  return true;
+}
+
+void GromacsPreparePanel::OnBoxFiles(wxCommandEvent& event)
+{
+  if (!isBox()) return;
+  wxFileDialog dlg(this, _("The molecule's .itp and .gro (select both)"), wxEmptyString, wxEmptyString,
+                   _("Topology and structure (*.itp;*.top;*.gro)|*.itp;*.top;*.gro"),
+                   wxFD_OPEN | wxFD_FILE_MUST_EXIST | wxFD_MULTIPLE);
+  if (dlg.ShowModal() != wxID_OK) return;
+  wxArrayString paths;
+  dlg.GetPaths(paths);
+  string itp, gro, message;
+  for (size_t i = 0; i < paths.GetCount(); i++)
+    (endsWith(string(paths[i].Lower().ToUTF8()), ".gro") ? gro : itp) = string(paths[i].ToUTF8());
+  if (itp.empty() || gro.empty())
+    message = "Select two files at once: the .itp and the .gro of the molecule.";
+  else if (boxFiles(event.GetId() == ID_BFILES1 ? 0 : 1, itp, gro, message))
+    checkBox();
+  if (!message.empty() && p_owner != 0) p_owner->getFeedback().setMessage(message, WxFeedback::ERROR);
+}
+
+/** gmx_box.py's sentence on the box: its edge, or what is wrong. */
+void GromacsPreparePanel::checkBox()
+{
+  p_boxTimer.Stop();
+  if (!isBox()) return;
+  wxString file = wxFileName::CreateTempFileName("ecce-box");
+  if (file.empty()) return;
+  {
+    std::ofstream out(file.fn_str());
+    for (std::map<string, string>::const_iterator it = p_model->boxKeys().begin();
+         it != p_model->boxKeys().end(); ++it)
+      out << it->first << "=" << it->second << "\n";
+    out << "FF=" << p_model->forceField() << "\nWATER=" << p_model->waterModel()
+        << "\nPNAME=" << p_model->positiveIon() << "\nNNAME=" << p_model->negativeIon() << "\n";
+  }
+  // on Windows it is an interpreter and a path, quoted already
+  string script =
+    Ecce::scriptCommand(string(Ecce::ecceHome()) + "/scripts/parsers/gmx_box.py");
+  if (script.find('"') == string::npos) script = "\"" + script + "\"";
+  wxArrayString said, err;
+  long rc = wxExecute(U(script.c_str()) + " \"" + file + "\"", said, err,
+                      wxEXEC_SYNC | wxEXEC_NOEVENTS);
+  wxRemoveFile(file);
+  wxString note = said.IsEmpty() ? _("The box could not be worked out (is python3 installed?).") : said[0];
+  p_badBox = rc == 1 && !said.IsEmpty() ? string(note.ToUTF8()) : string();
+  p_bnote->SetLabel(note);
+  p_bnote->Wrap(wrapPixels(p_bnote, 48));
+  relayout();
 }

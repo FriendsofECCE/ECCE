@@ -346,6 +346,14 @@ string GmxPrepare::verifyText()
    const bool sys = minff && m->minffStructure() == "builder";
    const bool water = !sys && (!minff || m->boxDistance() > 0);
    const string w = m->waterModel();
+   if (m->source() == "box")
+      // the amounts, the edge and the topology are lines of the recipe below
+      return "Source:      Box of molecules\n"
+             "Force field: " + m->forceField() + " (not used by Lennard-Jones atoms alone)\n"
+             "Water model: " + w + "\n\n"
+             "Each kind is packed with gmx insert-molecules -box <edge> on the compute "
+             "machine, ions first and water last. No solvate; genion only if a molecule "
+             "of your own leaves a charge and there is water to replace.\n\nRecipe:\n\n" + recipe;
    string wbox = "spc216.gro";
    if (w == "tip4p" || w == "tip4pew" || w == "opc" || w == "tip4p-fb") wbox = "tip4p.gro";
    else if (w == "tip5p") wbox = "tip5p.gro";
