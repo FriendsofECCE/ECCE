@@ -10,5 +10,5 @@ codes ECCE-PW
 fragment ECCE-PW
 cap ECCE-PW.edml
 codereg eccepw*
-parsers ai.eccepw eccepw.* eccepw_*.py
+parsers ECCE-PW.expt ai.eccepw eccepw.* eccepw_*.py
 pixmaps calceccepw.svg

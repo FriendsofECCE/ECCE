@@ -54,6 +54,7 @@
 <IntegrationFiles>
   <Template>eccepw.tpl</Template>
   <InputGenerator>ai.eccepw</InputGenerator>
+  <Importer>ECCE-PW.expt</Importer>
   <ParseSpecification>eccepw.desc</ParseSpecification>
   <LaunchPreprocessor>eccepw.launchpp</LaunchPreprocessor>
 </IntegrationFiles>

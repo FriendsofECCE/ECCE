@@ -2503,6 +2503,8 @@ Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
 `PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
 the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners).
+`VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
+imported; crystal and settings come from the output alone.
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
