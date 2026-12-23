@@ -36,6 +36,7 @@
 #include "wxgui/ewxApp.H"
 #include "wxgui/ewxModalGuard.H"
 #include "wxgui/ewxReportProblem.H"
+#include "wxgui/ewxStallLog.H"
 #include "wxgui/ewxBitmap.H"
 
 #ifdef __WXMAC__
@@ -246,6 +247,10 @@ bool ewxApp::OnInit()
    SetUseBestVisual(true);
 
    Ecce::initialize();
+   {
+      const wxString self(argv[0]);
+      ewxStallLog::start(self.AfterLast('/').AfterLast('\\').utf8_str());
+   }
 
    Bind(wxEVT_MENU, &ewxApp::OnAbout, this, wxID_ABOUT);
    Bind(wxEVT_MENU, &ewxApp::OnReportProblem, this, ID_REPORT_PROBLEM);
