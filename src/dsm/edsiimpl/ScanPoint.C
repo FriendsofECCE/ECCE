@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include "util/Spawn.H"
 #include "util/Filesystem.H"
 #include <fstream>
 
@@ -342,17 +343,13 @@ bool ScanPoint::ensemblePatterns(PropertyTask *calc, vector<Pattern>& out,
   const char *home = getenv("ECCE_HOME");
   string script = home && *home ? string(home) + "/bin/ecce-contacts"
                                 : string("ecce-contacts");
-#ifdef _WIN32
-  // The Windows package carries its own Python (as CalcEd's pythonw); the
-  // console python.exe is needed here, since the output is read back.
-  ecce::fs::path py = ecce::fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  string pyExe = ecce::fs::exists(py) ? py.string() : string("python.exe");
-  string cmd = "\"" + pyExe + "\" \"" + script + "\" \"" + file.string() + "\" --group";
-#else
-  string cmd = "'" + script + "' '" + file.string() + "' --group 2>/dev/null";
-#endif
-  string text;
-  int status = Ecce::readCommand(cmd, text);
+  vector<string> cmd = Spawn::script(script);
+  cmd.insert(cmd.end(), {file.string(), "--group"});
+  Spawn::Options how;
+  how.err = Spawn::DISCARD;
+  const Spawn::Result ran = Spawn::run(cmd, how);
+  const string text = ran.out;
+  const int status = ran.status;
   std::error_code ec;
   ecce::fs::remove(file, ec);
   if (status != 0) {

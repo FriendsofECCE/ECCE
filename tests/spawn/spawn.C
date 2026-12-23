@@ -178,6 +178,9 @@ int main(int argc, char **argv)
     check(Spawn::run(cmd({"cwd"}), o).out == "/usr/share", "working directory");
   o.dir = "/no/such/dir";
   check(!Spawn::run({"/bin/sh", "-c", "exit 0"}, o).started, "missing working directory");
+  string line = "printf '[%s]\\n'";
+  for (const string& w : odd) line += " " + Spawn::shellWord(w);
+  check(Spawn::run({"/bin/sh", "-c", line}).out == want, "words for a shell");
   check(Spawn::run(cmd({"die"})).status == 128 + SIGTERM, "killed by a signal");
 #endif
 

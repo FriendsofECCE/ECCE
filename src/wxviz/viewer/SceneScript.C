@@ -71,6 +71,7 @@
 #include "viz/TwoDMoveCmd.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
+#include "util/Filesystem.H"
 #include "util/SFile.H"
 #include "util/TempStorage.H"
 #include "wxviz/VizRender.H"
@@ -838,8 +839,10 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
     ChemistryTask *task = dynamic_cast<ChemistryTask *>(EDSIFactory::getResource(url));
     SFile *tmp = TempStorage::getTempFile();
     if (!task || !task->getThumbnail(tmp)) return fail("storedthumb: thumbnail not stored");
-    string cmd = "cp '" + tmp->path() + "' '" + p_outdir + "/" + w[1] + ".jpg'";
-    if (system(cmd.c_str()) != 0) return fail("storedthumb: copy failed");
+    std::error_code ec;
+    ecce::fs::copy_file(tmp->path(), p_outdir + "/" + w[1] + ".jpg",
+                        ecce::fs::copy_options::overwrite_existing, ec);
+    if (ec) return fail("storedthumb: copy failed");
   } else if (c == "redraws" && w.size() >= 3) {
     return countRedraws(w[1], vector<string>(w.begin() + 2, w.end()));
   } else if (c == "camera") {

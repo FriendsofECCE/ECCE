@@ -33,6 +33,8 @@
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/Job.H"
 #include "dsm/Resource.H"
+#include "util/Filesystem.H"
+#include "util/Spawn.H"
 #include "util/EcceURL.H"
 #include "util/Ecce.H"
 #include "util/LocalData.H"
@@ -86,34 +88,11 @@ static string lastLine(const string& s)
 //  Runs one ECCE command; its output (both streams) and exit status.
 static int runTool(const vector<string>& args, string& out)
 {
-    int fd[2];
-    if (pipe(fd) != 0)
-        return -1;
-    pid_t pid = fork();
-    if (pid < 0)
-        return -1;
-    if (pid == 0)
-    {
-        close(fd[0]);
-        dup2(fd[1], 1);
-        dup2(fd[1], 2);
-        close(fd[1]);
-        vector<char*> a;
-        for (const string& s : args)
-            a.push_back(const_cast<char*>(s.c_str()));
-        a.push_back(NULL);
-        execv(a[0], &a[0]);
-        _exit(127);
-    }
-    close(fd[1]);
-    char buf[2048];
-    ssize_t n;
-    while ((n = read(fd[0], buf, sizeof buf)) > 0)
-        out.append(buf, (size_t)n);
-    close(fd[0]);
-    int st = 0;
-    waitpid(pid, &st, 0);
-    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    Spawn::Options o;
+    o.err = Spawn::WITH_OUTPUT;
+    Spawn::Result r = Spawn::run(args, o);
+    out += r.out;
+    return r.status;
 }
 
 
@@ -293,22 +272,20 @@ static string outputTail(const string& calc)
         string dir = calc + sub;
         for (const char* ext : {".out", ".log", ".qmout", ".eprint"})
         {
-            //  A directory listing without extra libraries.
-            string cmd = "ls -1t '" + dir + "'/*" + ext + " 2>/dev/null | head -1";
-            FILE* p = popen(cmd.c_str(), "r");
-            char b[1024] = "";
-            if (p && fgets(b, sizeof b, p))
+            std::error_code ec;
+            for (const auto& e : ecce::fs::directory_iterator(dir, ec))
             {
-                string f = b;
-                while (!f.empty() && f.back() == '\n') f.pop_back();
+                const string f = e.path().string(), name = e.path().filename().string();
+                const size_t n = strlen(ext);
                 struct stat st;
-                if (stat(f.c_str(), &st) == 0 && st.st_mtime >= when)
+                if (name.size() > n && name[0] != '.' &&
+                    name.compare(name.size() - n, n, ext) == 0 &&
+                    stat(f.c_str(), &st) == 0 && st.st_mtime >= when)
                 {
                     when = st.st_mtime;
                     best = f;
                 }
             }
-            if (p) pclose(p);
         }
     }
     if (best.empty())

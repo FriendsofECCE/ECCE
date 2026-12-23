@@ -64,6 +64,10 @@ class Spawn
     // The start of argv for a script: the script itself, and on Windows,
     // which cannot run one, its interpreter before it.
     static std::vector<std::string> script(const std::string& path);
+
+    // One word of a command line that does go to a shell (on Windows: of a
+    // command line), whatever the text holds.
+    static std::string shellWord(const std::string& text);
 };
 
 #endif

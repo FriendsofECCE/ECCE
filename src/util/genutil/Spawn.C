@@ -36,6 +36,18 @@ string Spawn::tool(const string& name)
 }
 
 
+string Spawn::shellWord(const string& text)
+{
+#ifdef _WIN32
+  return Ecce::winArg(text);
+#else
+  string w;
+  for (char c : text) w += c == '\'' ? string("'\\''") : string(1, c);
+  return "'" + w + "'";
+#endif
+}
+
+
 vector<string> Spawn::script(const string& path)
 {
   vector<string> argv;

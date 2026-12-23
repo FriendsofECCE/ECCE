@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include "util/Spawn.H"
 #include "util/Filesystem.H"
 #include <fstream>
 
@@ -28,13 +29,6 @@ namespace fs = ecce::fs;
 namespace {
 
 const char *NS = "http://www.emsl.pnl.gov/ecce:";
-
-string quote(const string& s)
-{
-  string q;
-  for (char c : s) if (c != '\'' && c != '"') q += c;
-  return "'" + q + "'";
-}
 
 // Same names and file layout as a stored calculation, so the script reads
 // scratch folders and real ones alike.
@@ -156,7 +150,7 @@ bool writeFolder(PropertyTask *t, const fs::path& dir)
 }  // namespace
 
 // Scratch folders for `calcs`, then the script with `args` appended.
-static bool runScript(const vector<EcceURL>& calcs, const string& tail,
+static bool runScript(const vector<EcceURL>& calcs, const vector<string>& tail,
                       string& text, string& why,
                       const GatherProgress& progress = GatherProgress(),
                       const char *tool = "ecce-si-export", string *keyCsv = nullptr)
@@ -165,7 +159,7 @@ static bool runScript(const vector<EcceURL>& calcs, const string& tail,
   const fs::path tmp = fs::temp_directory_path() /
       ("ecce-chk-" + std::to_string((long)fs::file_time_type::clock::now().time_since_epoch().count()) + "-" + std::to_string(serial++));
   std::error_code ec;
-  string args;
+  vector<string> args;
   int n = 0;
   size_t seen = 0;
   for (const EcceURL& u : calcs) {
@@ -180,22 +174,22 @@ static bool runScript(const vector<EcceURL>& calcs, const string& tail,
     string name = t->getName();
     for (char& ch : name) if (ch == '/' || ch == '\\') ch = '_';
     if (!writeFolder(t, tmp / name)) continue;
-    args += " " + quote((tmp / name).string());
+    args.push_back((tmp / name).string());
     n++;
   }
   if (!n) { why = "No calculation with a structure to list."; return false; }
   const char *home = getenv("ECCE_HOME");
   string script = home && *home ? string(home) + "/bin/" + tool
                                 : string(tool);
-#ifdef _WIN32
-  fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  string pyExe = fs::exists(py) ? py.string() : string("python.exe");
-  string cmd = "\"" + pyExe + "\" \"" + script + "\"" + tail + args;
-#else
-  string cmd = "'" + script + "'" + tail + args + " 2>/dev/null";
-#endif
-  if (keyCsv) cmd += " --key-csv " + quote((tmp / "key.csv").string());
-  int status = Ecce::readCommand(cmd, text);
+  vector<string> cmd = Spawn::script(script);
+  cmd.insert(cmd.end(), tail.begin(), tail.end());
+  cmd.insert(cmd.end(), args.begin(), args.end());
+  if (keyCsv) cmd.insert(cmd.end(), {"--key-csv", (tmp / "key.csv").string()});
+  Spawn::Options how;
+  how.err = Spawn::DISCARD;
+  const Spawn::Result ran = Spawn::run(cmd, how);
+  text = ran.out;
+  const int status = ran.status;
   if (keyCsv && status == 0) {
     std::ifstream in(tmp / "key.csv", std::ios::binary);
     if (!in) { fs::remove_all(tmp, ec); why = "Cannot read the descriptor key."; return false; }
@@ -209,13 +203,13 @@ static bool runScript(const vector<EcceURL>& calcs, const string& tail,
 bool checksTable(const vector<EcceURL>& calcs, const string& format,
                  string& text, string& why)
 {
-  return runScript(calcs, " --checks " + format, text, why);
+  return runScript(calcs, {"--checks", format}, text, why);
 }
 
 bool qsarTable(const vector<EcceURL>& calcs, const string& groups, string& text,
                string& why, const GatherProgress& progress, string *keyCsv)
 {
-  return runScript(calcs, " table --groups " + quote(groups) + " --csv -", text, why,
+  return runScript(calcs, {"table", "--groups", groups, "--csv", "-"}, text, why,
                    progress, "ecce-qsar", keyCsv);
 }
 
@@ -223,8 +217,9 @@ bool rankTable(const vector<EcceURL>& calcs, const string& format,
                string& text, string& why, const GatherProgress& progress,
                const string& ref)
 {
-  return runScript(calcs, " --rank " + format +
-                   (ref.empty() ? string() : " --ref " + quote(ref)),
+  vector<string> words = {"--rank", format};
+  if (!ref.empty()) words.insert(words.end(), {"--ref", ref});
+  return runScript(calcs, words,
                    text, why, progress);
 }
 
@@ -235,7 +230,7 @@ bool siExport(const vector<EcceURL>& calcs, const string& xyzFile,
   const fs::path tmp = fs::temp_directory_path() /
       ("ecce-si-" + std::to_string((long)fs::file_time_type::clock::now().time_since_epoch().count()) + "-" + std::to_string(serial++));
   std::error_code ec;
-  string args;
+  vector<string> args;
   int n = 0;
   for (const EcceURL& u : calcs) {
     PropertyTask *t = EDSIFactory::getPropertyTask(u);
@@ -244,26 +239,24 @@ bool siExport(const vector<EcceURL>& calcs, const string& xyzFile,
     string name = t->getName();
     for (char& ch : name) if (ch == '/' || ch == '\\') ch = '_';
     if (!writeFolder(t, tmp / name)) continue;
-    args += " " + quote((tmp / name).string());
+    args.push_back((tmp / name).string());
     n++;
   }
   if (!n) { why = "None of the selected items is a calculation with a structure."; return false; }
-  args += " -o " + quote(xyzFile);
-  if (!table.empty()) args += " --table " + table;
-  if (includeExcluded) args += " --include-excluded";
+  args.insert(args.end(), {"-o", xyzFile});
+  if (!table.empty()) args.insert(args.end(), {"--table", table});
+  if (includeExcluded) args.push_back("--include-excluded");
 
   const char *home = getenv("ECCE_HOME");
   string script = home && *home ? string(home) + "/bin/ecce-si-export"
                                 : string("ecce-si-export");
-#ifdef _WIN32
-  fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  string pyExe = fs::exists(py) ? py.string() : string("python.exe");
-  string cmd = "\"" + pyExe + "\" \"" + script + "\"" + args;
-#else
-  string cmd = "'" + script + "'" + args + " 2>&1";
-#endif
-  string text;
-  int status = Ecce::readCommand(cmd, text);
+  vector<string> cmd = Spawn::script(script);
+  cmd.insert(cmd.end(), args.begin(), args.end());
+  Spawn::Options how;
+  how.err = Spawn::WITH_OUTPUT;
+  const Spawn::Result ran = Spawn::run(cmd, how);
+  const string text = ran.out;
+  const int status = ran.status;
   fs::remove_all(tmp, ec);
   if (status != 0) { why = "ecce-si-export failed: " + text; return false; }
   return true;
