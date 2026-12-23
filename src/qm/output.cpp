@@ -362,6 +362,16 @@ static void write_frequency_blocks(std::ostream& os, const FrequencyOutput& f, c
     os << "\n";
   }
   os << "end normal_modes\n";
+  // For the stored HESSIAN result; a larger system would make every output heavy.
+  if (n <= 3 * 200 && static_cast<int>(f.hessian.rows()) == n && static_cast<int>(f.hessian.cols()) == n) {
+    os << "begin hessian  # upper triangle row by row, hartree/bohr^2, atoms and orientation as the geometry of the run\n";
+    os << std::scientific << std::setprecision(10);
+    for (int i = 0; i < n; ++i) {
+      for (int j = i; j < n; ++j) os << (j > i ? " " : "") << f.hessian(i, j);
+      os << "\n";
+    }
+    os << "end hessian\n" << std::fixed << std::setprecision(8);
+  }
   if (!v.raman.empty()) {
     os << "begin raman  # index activity(A^4/amu) depolarization_ratio, rows as in vibrations\n";
     os << std::setprecision(6);

@@ -251,6 +251,13 @@ Frequency=last
 End=nmr%end%exit%1%char
 [END]
 
+# The Hessian of a frequency run, stored as HESSIAN for analyses (no panel).
+[HESSIAN]
+Script=nwchem.hessian
+File=##CalcName##.hess
+Begin=##CalcName##.hess
+[END]
+
 [ESP]
 Script=nwchem.esp
 File=##CalcName##.q

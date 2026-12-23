@@ -170,6 +170,12 @@ def main():
             vals = rows[0] + rows[1][1:] + rows[2][2:]
             write(b'key: POLARIZ\nsize:\n6\nrowlabels:\nXX XY XZ YY YZ ZZ\nvalues:\n' +
                   b' '.join(vals) + b'\nEND\n')
+    elif kind == b'hessian':
+        # upper triangle row by row (hartree/bohr^2); the unit is in the header comment
+        vals = [v for f in lines for v in f]
+        n3 = int(((8 * len(vals) + 1) ** 0.5 - 1) / 2 + 0.5)
+        if n3 % 3 == 0 and n3 * (n3 + 1) // 2 == len(vals):
+            vector(b'HESSIAN', vals, b'Hartree/Bohr**2')
     elif kind == b'normal_modes':
         # index then x y z per atom: one Cartesian displacement vector per mode
         rows = [f[1:] for f in lines if len(f) > 1]

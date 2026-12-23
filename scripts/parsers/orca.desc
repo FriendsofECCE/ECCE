@@ -78,6 +78,14 @@ File=orca.orcain.allxyz
 Begin=orca.orcain.allxyz
 [END]
 
+# The Hessian of a frequency run, stored as HESSIAN for analyses (no panel):
+# ORCA writes it to <job>.hess beside the output.
+[HESSIAN]
+Script=orca.hessian
+File=orca.orcain.hess
+Begin=orca.orcain.hess
+[END]
+
 # Scan orbitals need the whole output to select the final evaluation after
 # convergence at each point, rather than every optimizer iteration's MOs.
 [SCANPTMO][BONDORDER]
