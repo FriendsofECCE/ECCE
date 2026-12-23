@@ -68,6 +68,7 @@ using std::vector;
 #include "util/StringTokenizer.H"
 #include "util/TempStorage.H"
 
+#include "tdat/BeadFile.H"
 #include "tdat/FragUtil.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
@@ -1922,7 +1923,10 @@ void Builder::setContext(const string& url, const bool& force)
     // we'll get the default geometry.
     cmd = new ShowFragCmd("Load", getSG(), p_calculation);
     cmd->getParameter("index")->setInteger(-1);
+    BeadFile::takeMessage();
     execute(cmd);
+    const string beadNote = BeadFile::takeMessage();
+    if (!beadNote.empty()) showMessage(beadNote);
     if (getSG()->getFragment()->numAtoms() > 0) {
 
       solventFlag = createSolventSoluteStyles(*(getSG()->getFragment()));
@@ -6742,7 +6746,10 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
        cmd->getParameter("y")->setDouble(0.0);
        cmd->getParameter("z")->setDouble(0.0);
 
+       BeadFile::takeMessage();
        execute(cmd);
+       const string beadNote = BeadFile::takeMessage();
+       if (!beadNote.empty()) showMessage(beadNote);
 
        //  Only a Vina calculation: the added molecule is its ligand.
        if (atomsBefore > 0 && vinaJob()) vinaPlaceAddedLigand(atomsBefore);

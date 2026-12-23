@@ -39,6 +39,7 @@
 
 #include "tdat/BeadTypes.H"
 #include "tdat/FragUtil.H"
+#include "tdat/BeadFile.H"
 #include "tdat/CifIO.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/TBond.H"
@@ -2771,6 +2772,9 @@ void SGFragment::addFragment(const string& type,
 
          tmpfrag.name(sfile.filename());
          data.close();
+         if (loadStatus && (STLUtil::compareString(type, string("GRO")) == 0 ||
+                            STLUtil::compareString(type, string("PDB")) == 0))
+            BeadFile::apply(tmpfrag, filename);
       }
    } else {   // in memory stream
       istrstream data(memstream.c_str());

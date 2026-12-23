@@ -9,6 +9,7 @@
 #include "util/TempStorage.H"
 
 #include "tdat/Fragment.H"
+#include "tdat/BeadFile.H"
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
@@ -88,6 +89,7 @@ bool GroCalculation::getFragment(Fragment &frag)
   ifstream is(file->path().c_str());
 
   ret = frag.restoreGRO(is, true);
+  if (ret && p_url.isLocal()) BeadFile::apply(frag, p_url.getPath());
   
   // cleanup
   is.close();
