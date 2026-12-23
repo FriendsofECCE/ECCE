@@ -50,6 +50,7 @@ dmoffset 0.5
 dmstate
 dmreset
 dmstate
+dmshow 1
 dmplane 0
 dmstep 4
 dmstate
@@ -106,7 +107,10 @@ def checkNodal(log):
     the two planes through the axis; there the message and the button appear,
     and the plane turned 90 degrees (enabled for a linear molecule) shows it."""
     import re
-    got = re.findall(r"^perpbutton (\d)\n.*?^range (\S+) (\S+)", log, re.M | re.S)[-4:]
+    # Every dm command prints the state; only the dmstate reports count here.
+    states = [c for c in log.split("DENSITYMAP: ") if c.startswith("dmstate\n")]
+    got = [m.groups() for m in (re.search(r"^perpbutton (\d)\n.*?^range (\S+) (\S+)", c,
+                                          re.M | re.S) for c in states[-4:]) if m]
     if len(got) != 4:
         return ["%d nodal states, wanted 4" % len(got)]
     zero = [g[0] == "1" and max(abs(float(g[1])), abs(float(g[2]))) < 1e-6 for g in got]

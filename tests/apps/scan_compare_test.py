@@ -164,7 +164,7 @@ def main():
         assert 'compatible coordinate' in text, text[-3000:]
         verify(out / 'missing.csv', [ordered(p) for p in separate[:2]], 'first')
         verify(out / 'clear.csv', separate[:1], 'lowest')
-        assert text.count('BUILDER: scanpng saved') == 2, text[-3000:]
+        assert text.count('BUILDER: scanpng saved') == 3, text[-3000:]
         assert all((png / n).read_bytes().startswith(b'\x89PNG') for n in ('multiples.png', 'overlay.png'))
         assert 'scanclick 1 frame=1' in text, text[-3000:]
         views = re.findall(r'BUILDER: scanview table=(\d) plotShown=(\d) gridShown=(\d)', text)
