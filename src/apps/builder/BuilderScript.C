@@ -1553,6 +1553,15 @@ void Builder::runBuilderScript(const std::string& file)
       } else if (w[0] == "showh" && w.size() == 2) {
         //  Show Hydrogen Atoms in the View menu.
         getSG()->setShowHydrogens(w[1] == "on");
+      } else if (w[0] == "showwater" && w.size() == 2) {
+        //  Show Water in the Options menu; "?" only prints.
+        if (w[1] != "?") {
+          wxCommandEvent evt(wxEVT_COMMAND_MENU_SELECTED, ViewerEvtHandler::ID_SHOW_WATER);
+          evt.SetInt(w[1] == "on");
+          p_viewerEvtHandler->ProcessEvent(evt);
+        }
+        fprintf(stderr, "BUILDER: water hidden=%d of %d atoms\n",
+                getSG()->numHiddenWater(), (int)getSG()->getFragment()->numAtoms());
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.
         EventDispatcher::getDispatcher().publish(Event("ElementChanged", w[1]));

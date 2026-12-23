@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "util/STLUtil.H"
+#include "tdat/BeadTypes.H"
 #include "tdat/Fragment.H"
 #include "tdat/Residue.H"
 #include "tdat/TAtm.H"
@@ -35,6 +36,42 @@ bool isWaterName(const string& name)
       "TIP4", "TIP5", "TIP3P", "TIP4P", "SPC", "SPCE", "H2O", "T3P", "T4P",
       "DOD"};
   return names.count(name) > 0;
+}
+
+bool isWaterBeadName(const string& name)
+{
+  static const set<string> names = {"W", "SW", "TW", "WF", "PW"};
+  return names.count(name) > 0;
+}
+
+vector<bool> waterAtoms(const Fragment& frag)
+{
+  vector<bool> water;
+  const int n = frag.numAtoms();
+  // One look-up per residue and per bead type, not per atom.
+  map<const Residue*, bool> residues;
+  map<int, bool> beads;
+  for (int i = 0; i < n; i++) {
+    const TAtm *atom = frag.atomRef(i);
+    bool is = false;
+    if (const Residue *res = atom->getResidue()) {
+      auto known = residues.find(res);
+      if (known == residues.end())
+        known = residues.insert({res, isWaterName(residueKey(res))}).first;
+      is = known->second;
+    }
+    if (!is && atom->isBead() && atom->bondList().empty()) {
+      auto known = beads.find(atom->bead());
+      if (known == beads.end())
+        known = beads.insert({atom->bead(),
+            isWaterBeadName(BeadTypes::get(atom->bead()).name)}).first;
+      is = known->second;
+    }
+    if (!is) continue;
+    if (water.empty()) water.resize(n, false);
+    water[i] = true;
+  }
+  return water;
 }
 
 bool isIonName(const string& name)

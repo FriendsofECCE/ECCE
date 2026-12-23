@@ -27,6 +27,12 @@ struct Candidate {
 ResidueClass residueClass(const std::string& residueName);
 std::string residueKey(const Residue *res);
 bool isWaterName(const std::string& name);
+/// Coarse-grained water, by the name of the bead type.  Apart from
+/// isWaterName: in a PDB file W is a tungsten ion.
+bool isWaterBeadName(const std::string& name);
+/// Per atom, whether it is water: by its residue, or, for a bead without
+/// bonds, by its type.  Empty when there is no water.
+std::vector<bool> waterAtoms(const Fragment& frag);
 bool isIonName(const std::string& name);
 
 /// Non-polymer, non-water residues; the likely ligand first, then additives,

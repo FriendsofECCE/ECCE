@@ -347,6 +347,11 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
     cmd.getParameter("type")->setInteger(type);
     cmd.execute();
     p_sg->touchChemDisplay();
+  } else if (c == "water") {
+    if (rest != "on" && rest != "off" && rest != "auto")
+      return fail("water: on, off or auto");
+    p_sg->setWaterDisplay(rest == "on" ? SGContainer::WATER_SHOWN :
+                          rest == "off" ? SGContainer::WATER_HIDDEN : SGContainer::WATER_AUTO);
   } else if (c == "bondlabels" || c == "residuelabels") {
     if (rest != "on" && rest != "off") return fail(c + ": on or off");
     if (c == "bondlabels") p_sg->setBondLabels(rest == "on");

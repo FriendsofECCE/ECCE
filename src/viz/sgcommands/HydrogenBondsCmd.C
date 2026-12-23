@@ -178,7 +178,7 @@ bool HydrogenBondsCmd::execute()
    vector<char> acceptor(nAtoms, 0);
    for (int i = 0; i < nAtoms; i++) {
       TAtm *a = (*atoms)[i];
-      if (!a->displayStyle().isDisplayed()) continue;
+      if (!a->displayStyle().isDisplayed() || sg->isHiddenWater(i)) continue;
       int z = a->atomicNumber();
       if (acceptorElement(z)) acceptor[i] = 1;
       else if (p_halides && halideElement(z) && a->bondList().empty())
@@ -220,7 +220,8 @@ bool HydrogenBondsCmd::execute()
    vector<SbVec3f> pts;
    for (int i = 0; i < nAtoms; i++) {
       TAtm *h = (*atoms)[i];
-      if (h->atomicNumber() != 1 || !h->displayStyle().isDisplayed()) continue;
+      if (h->atomicNumber() != 1 || !h->displayStyle().isDisplayed() ||
+          sg->isHiddenWater(i)) continue;
 
       // The donor: the first single-or-higher bond to N, O, F or S.
       TAtm *donor = 0;
