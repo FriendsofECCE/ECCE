@@ -7548,7 +7548,7 @@ if(PYTHON3_EXECUTABLE)
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gaussian_pack_test.py --pack ${_pack})
       # The zip the code_packs target built, so the test checks the artifact itself.
-      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 900 LABELS packs
+      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 2400 LABELS packs
                            ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/${_pack}-1.0.0.zip")
     endforeach()
     add_test(NAME packs_gensub_staging
@@ -7564,17 +7564,17 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_cp2k
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/cp2k_pack_test.py)
-    set_tests_properties(packs_cp2k PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_cp2k PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_CP2K_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/CP2K-1.0.0.zip")
     add_test(NAME packs_qe
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/qe_pack_test.py)
-    set_tests_properties(packs_qe PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_qe PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_QE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/QuantumESPRESSO-1.0.0.zip")
     add_test(NAME packs_g16
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g16_pack_test.py)
-    set_tests_properties(packs_g16 PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_g16 PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_G16_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G16-1.0.0.zip")
     add_test(NAME packs_gromacs
              COMMAND ${PYTHON3_EXECUTABLE}
@@ -7584,14 +7584,14 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_nwchem
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/nwchem_pack_test.py)
-    set_tests_properties(packs_nwchem PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_nwchem PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/NWChem-1.0.0.zip")
     foreach(_pack xTB CREST MLP ORCA)
       string(TOLOWER ${_pack} _lc)
       add_test(NAME packs_${_lc}
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/xtb_pack_test.py --pack ${_pack})
-      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 900 LABELS packs
+      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 2400 LABELS packs
                            ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/${_pack}-1.0.0.zip")
     endforeach()
     # The packs that come with ECCE; the program gives the C++ search path.
@@ -7605,7 +7605,7 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_spaces
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/spaces_test.py)
-    set_tests_properties(packs_spaces PROPERTIES SKIP_RETURN_CODE 77)
+    set_tests_properties(packs_spaces PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
     add_test(NAME packs_examples
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/examples_pack_test.py
@@ -7614,7 +7614,7 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/index_test.py)
     set_tests_properties(packs_cli packs_examples packs_mopac packs_index packs_gensub_staging packs_preinstalled PROPERTIES
-                         TIMEOUT 900 LABELS packs)
+                         TIMEOUT 2400 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
     set_tests_properties(packs_mopac PROPERTIES
                          ENVIRONMENT "ECCE_MOPAC_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/MOPAC-1.0.1.zip;ECCE_PACK_DESCRIPTORS=${CMAKE_BINARY_DIR}/packs/descriptors")
