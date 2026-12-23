@@ -403,12 +403,13 @@ void JobParser::cacheParseArgs(const string& tmpDir)
 
 
 // A code pack's parse scripts (#475) are in no folder on the shell's PATH:
-// the full path when the layered lookup finds one outside the install, else "".
+// the full path when the layered lookup finds one, else "". Compared with the
+// built-in folder, not ecceHome(): the packs that come with ECCE, and
+// /opt/ecce/packs of an /opt/ecce install, lie below ecceHome() too.
 static string packedParser(const string& name)
 {
   string path = Ecce::codeFile(Ecce::CodeParsers, name);
-  if (path.compare(0, strlen(Ecce::ecceHome()), Ecce::ecceHome()) == 0) return "";
-  return path;
+  return path == Ecce::codePartDirs(Ecce::CodeParsers).back() + "/" + name ? "" : path;
 }
 
 
