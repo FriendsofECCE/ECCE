@@ -544,12 +544,21 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
             message += "\n(command: " + parserPath + ")";
           } else {
             // Form: ai.<code> warning [<anchor>]: <text>
+            //       ai.<code> fact: <text>
             size_t pos = 0;
             while (pos < out.size()) {
               size_t eol = out.find('\n', pos);
               if (eol == string::npos) eol = out.size();
               string line = out.substr(pos, eol - pos);
               pos = eol + 1;
+              const size_t fact = line.find(" fact: ");
+              if (line.compare(0, 3, "ai.") == 0 && fact != string::npos &&
+                  line.find(' ') == fact) {
+                const size_t last = line.find_last_not_of(" \t\r");
+                r.facts += (r.facts.empty() ? "" : "\n") +
+                           line.substr(fact + 7, last + 1 - (fact + 7));
+                continue;
+              }
               // "note [...]" is advice (Verify shows it as "?", never as
               // wrong); "warning [...]" is a problem that stops the run.
               // A note's text is kept with a "Note: " prefix, which the

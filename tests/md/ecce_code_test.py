@@ -21,10 +21,12 @@ from systems import Checker    # noqa: E402
 
 check = Checker()
 CONFIG = REPO / 'data/client/config'
-FILES = (['data/client/cap/ECCE-MD.edml', 'data/client/pixmaps/calceccemd.xpm', 'scripts/parsers/ai.eccemd'] +
+FILES = (['data/client/cap/ECCE-MD.edml', 'data/client/pixmaps/calceccemd.xpm', 'scripts/parsers/ai.eccemd',
+          'scripts/parsers/ECCE-MD.expt'] +
          ['scripts/parsers/eccemd' + x for x in ('.tpl', '.desc', '.launchpp', '.thermo', '.end', '.prodstart', '.geomtrace', '.mdsystem', '_job.py', '_check.py',
                                                  '_molecules.py')] +
          ['scripts/codereg/eccemd%s.%s' % (d, x) for d in ('theory', 'runtype') for x in ('py', 'dlg')])
+PACK = 'data/client/packs/ECCE-MD'
 PROGRAM = '''#!/bin/sh
 echo "threads $OMP_NUM_THREADS, args $*"
 cat "$1"
@@ -36,7 +38,7 @@ def files():
     check(all((REPO / f).is_file() for f in FILES), 'every file is there', [f for f in FILES if not (REPO / f).is_file()])
     for f in (REPO / 'scripts').glob('*/*eccemd*'):
         check(str(f.relative_to(REPO)) in FILES, f.name + ' is one this test knows',
-              'add it to FILES, and see that the patterns below ECCE_OFFER_MD in CMakeLists.txt match it')
+              'add it to FILES, and see that packs/ECCE-MD/pack.txt matches it')
     edml = ET.parse(str(REPO / FILES[0])).getroot()
     named = [e.text for e in edml.find('IntegrationFiles')]
     check(all('scripts/parsers/' + n in FILES for n in named), 'the descriptor names files that exist', named)
@@ -60,7 +62,7 @@ def files():
 
 
 def hidden():
-    block = ET.parse(str(REPO / 'src/md/offer/ECCE-MD.xml')).getroot().find('ResourceType')
+    block = ET.parse(str(REPO / 'packs/ECCE-MD/resource.xml')).getroot().find('ResourceType')
     check(block.get('applicationType') == 'ECCE-MD' and block.findtext('DescriptorFile') == 'ECCE-MD.edml' and
           block.findtext('MenuItem') and block.find('Icons').findtext('Normal') == 'calceccemd.xpm',
           'the menu entry fits the files')
@@ -70,8 +72,10 @@ def hidden():
     if not inst:
         print('note  no install to look at (ECCE_TEST_HOME)')
         return
-    offered = os.path.exists(os.path.join(inst, 'data/client/config/ECCE-MD.xml'))
-    there = [f for f in FILES if os.path.exists(os.path.join(inst, f))]
+    offered = os.path.exists(os.path.join(inst, PACK))
+    check(not any(os.path.exists(os.path.join(inst, f)) for f in FILES), 'no file of it is outside the pack')
+    # cap/, parsers/ ... of a pack are the last two parts of the path in the tree.
+    there = [f for f in FILES if os.path.exists(os.path.join(inst, PACK, *f.split('/')[-2:]))]
     check(there == (FILES if offered else []), 'the install has %s of the files' % ('all' if offered else 'none'), there)
 
 

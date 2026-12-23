@@ -16,7 +16,7 @@ for name in ("stdin", "stdout"):
         setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
                                            errors="replace", newline="\n"))
 
-charge, shape, inside, in_section = [], "GAUSSIAN", False, False
+charge, spin, shape, inside, in_section = [], [], "GAUSSIAN", False, False
 for line in sys.stdin:
     if re.search(r"^\s*&HIRSHFELD\b", line, re.ASCII):
         in_section = True
@@ -27,7 +27,7 @@ for line in sys.stdin:
         if match:
             shape = match[1].upper()
     if re.search(r"^\s*Hirshfeld Charges\s*$", line, re.ASCII):
-        charge, inside = [], True
+        charge, spin, inside = [], [], True
         continue
     if not inside:
         continue
@@ -42,8 +42,15 @@ for line in sys.stdin:
         continue
     if len(fields) >= 3:
         charge.append(fields[-1])
+        # Unrestricted: reference, alpha, beta, spin moment, net charge.
+        if len(fields) == 5:
+            spin.append(fields[3])
 
 if charge:
     print("key: {}\nsize:\n{}\nvalues:\n{}\nunits:\ne\nEND".format(
         "HIRSHFELD" if shape == "DENSITY" else "HIRSHFELDGAUSS",
         len(charge), " ".join(charge)), flush=True)
+    # Gaussian-shape spins are as unreliable as those charges: not stored.
+    if shape == "DENSITY" and len(spin) == len(charge):
+        print("key: HIRSHFELDSPIN\nsize:\n{}\nvalues:\n{}\nunits:\ne\nEND".format(
+            len(spin), " ".join(spin)), flush=True)

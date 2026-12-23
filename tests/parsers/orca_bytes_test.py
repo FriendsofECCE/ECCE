@@ -161,9 +161,13 @@ def run(scripts, interpreter, artifacts):
                 language = interpreter if script in NAMES else None
                 if language is None:
                     language = sys.executable
+                # A structure was printed before each energy; newer than the Perl.
+                step = Path(work, "orcaTraceStep")
+                step.touch()
                 proc = subprocess.run([language, str(path), ".", run_type, "SCF", "HF", "0"],
                                       input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       cwd=work, timeout=30)
+                step.unlink(missing_ok=True)
                 snapshot = {"stdout": proc.stdout, "stderr": proc.stderr,
                             "rc": str(proc.returncode).encode("ascii") + b"\n"}
                 snapshot.update({"files/" + p.name: p.read_bytes() for p in Path(work).iterdir() if p.is_file()})

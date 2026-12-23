@@ -41,10 +41,10 @@ of the License, or (at your option) any later version.
                            Berk Hess and Erik Lindahl
 
 GROMACS:      gmx mdrun, version 2024.3
-Executable:   /hpc2n/eb/software/GROMACS/2024.3-foss-2023b-CUDA-12.4.0/bin/gmx_mpi
-Data prefix:  /hpc2n/eb/software/GROMACS/2024.3-foss-2023b-CUDA-12.4.0
-Working dir:  /pfs/proj/nobackup/fs/projnb10/compchem5ke176/andy/md-genchem/water-vs-decane/decane
-Process ID:   530809
+Executable:   gmx_mpi
+Data prefix:  <rundir>
+Working dir:  <rundir>
+Process ID:   0
 Command line:
   gmx_mpi mdrun -ntomp 8 -nb gpu -pme gpu -bonded gpu -update gpu -deffnm prod -cpi prod.cpt
 
@@ -64,20 +64,20 @@ RDTSCP usage:        enabled
 TNG support:         enabled
 Hwloc support:       disabled
 Tracing support:     disabled
-C compiler:          /hpc2n/eb/software/OpenMPI/4.1.6-GCC-13.2.0/bin/mpicc GNU 13.2.0
+C compiler:          <path> GNU 13.2.0
 C compiler flags:    -fexcess-precision=fast -funroll-all-loops -march=skylake-avx512 -Wno-missing-field-initializers -O3 -DNDEBUG
-C++ compiler:        /hpc2n/eb/software/OpenMPI/4.1.6-GCC-13.2.0/bin/mpicxx GNU 13.2.0
+C++ compiler:        <path> GNU 13.2.0
 C++ compiler flags:  -fexcess-precision=fast -funroll-all-loops -march=skylake-avx512 -Wno-missing-field-initializers -Wno-cast-function-type-strict SHELL:-fopenmp -O3 -DNDEBUG
 BLAS library:        External - user-supplied
 LAPACK library:      External - user-supplied
-CUDA compiler:       /hpc2n/eb/software/CUDA/12.4.0/bin/nvcc nvcc: NVIDIA (R) Cuda compiler driver;Copyright (c) 2005-2024 NVIDIA Corporation;Built on Tue_Feb_27_16:19:38_PST_2024;Cuda compilation tools, release 12.4, V12.4.99;Build cuda_12.4.r12.4/compiler.33961263_0
+CUDA compiler:       <path> nvcc: NVIDIA (R) Cuda compiler driver;Copyright (c) 2005-2024 NVIDIA Corporation;Built on Tue_Feb_27_16:19:38_PST_2024;Cuda compilation tools, release 12.4, V12.4.99;Build cuda_12.4.r12.4/compiler.33961263_0
 CUDA compiler flags:-std=c++17;--generate-code=arch=compute_70,code=sm_70;--generate-code=arch=compute_80,code=sm_80;--generate-code=arch=compute_86,code=sm_86;--generate-code=arch=compute_89,code=sm_89;--generate-code=arch=compute_90,code=sm_90;-use_fast_math;-Xptxas;-warn-double-usage;-Xptxas;-Werror;-D_FORCE_INLINES;-Xcompiler;-fopenmp;-fexcess-precision=fast -funroll-all-loops -march=skylake-avx512 -Wno-missing-field-initializers -Wno-cast-function-type-strict SHELL:-fopenmp -O3 -DNDEBUG
 CUDA driver:         13.0
 CUDA runtime:        12.40
 
 
-Running on 1 node with total 8 cores, 8 processing units, 1 compatible GPU
-Hardware detected on host b-cn1715.hpc2n.umu.se (the node of MPI rank 0):
+Running with total 8 cores, 8 processing units, 1 compatible GPU
+Hardware detected on host <host> (the node of MPI rank 0):
   CPU info:
     Vendor: AMD
     Brand:  AMD EPYC 9334 32-Core Processor                

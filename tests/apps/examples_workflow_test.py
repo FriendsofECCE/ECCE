@@ -187,7 +187,7 @@ def run(display, data, work, shots):
           bool(rate) and rate[0].startswith("ok "),
           "workflowrate answered %r" % rate)
     check("ORCA IRC example: stored TS row is the energy at coordinate 0",
-          orca_ts_energy(data) == "-3073.683420", "got %r" % orca_ts_energy(data))
+          abs(float(orca_ts_energy(data) or 0) + 3073.683420) < 1e-5, "got %r" % orca_ts_energy(data))
     irc = os.path.join(root, "Examples", "Workflows", "SN2_Cl-_and_CH3Br",
                        "sn2_irc")
     props = os.listdir(os.path.join(irc, "Props")) \

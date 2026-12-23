@@ -110,6 +110,7 @@ const wxWindowID ViewerEvtHandler::ID_CAMERA_TYPE = wxNewId();
 const wxWindowID ViewerEvtHandler::ID_CLEAN_COORD = wxNewId();
 
 const wxWindowID ViewerEvtHandler::ID_SHOW_HYDROGEN = wxNewId();
+const wxWindowID ViewerEvtHandler::ID_SHOW_WATER = wxNewId();
 const wxWindowID ViewerEvtHandler::ID_SHOW_HYDROGEN_BOND = wxNewId();
 const wxWindowID ViewerEvtHandler::ID_HYDROGEN_BOND_SETTINGS = wxNewId();
 const wxWindowID ViewerEvtHandler::ID_LABEL_NONE = wxNewId();
@@ -273,6 +274,8 @@ BEGIN_EVENT_TABLE(ViewerEvtHandler, wxEvtHandler)
            ViewerEvtHandler::delHydrogen)
   EVT_MENU(ID_SHOW_HYDROGEN,
            ViewerEvtHandler::showHydrogen)
+  EVT_MENU(ID_SHOW_WATER,
+           ViewerEvtHandler::showWater)
   EVT_MENU(ID_SHOW_HYDROGEN_BOND,
            ViewerEvtHandler::showHydrogenBond)
   EVT_MENU(ID_HYDROGEN_BOND_SETTINGS,
@@ -924,6 +927,26 @@ void ViewerEvtHandler::showHydrogen(wxCommandEvent & event)
 }
 
 
+void ViewerEvtHandler::showWater(wxCommandEvent & event)
+{
+  WxVizToolFW& fw = getFW();
+  SGContainer& sg = fw.getSceneGraph();
+  const bool show = event.IsChecked();
+  sg.setWaterDisplay(show ? SGContainer::WATER_SHOWN : SGContainer::WATER_HIDDEN);
+  if (!show && sg.numHiddenWater() == 0)
+    fw.showMessage("This structure has no residue or bead named as water.", false);
+  // Their lines would hang in the air, or be missing.
+  wxFrame *frame = wxDynamicCast(p_parent, wxFrame);
+  wxMenuBar *bar = frame ? frame->GetMenuBar() : NULL;
+  if (bar && bar->FindItem(ID_SHOW_HYDROGEN_BOND) &&
+      bar->IsChecked(ID_SHOW_HYDROGEN_BOND)) {
+    Command *cmd = new HydrogenBondsCmd("Show Hydrogen Bond", &sg);
+    cmd->getParameter("switch")->setBoolean(true);
+    fw.execute(cmd);
+  }
+}
+
+
 void ViewerEvtHandler::showHydrogenBond(wxCommandEvent & event)
 {
   WxVizToolFW& fw = getFW();
@@ -1123,6 +1146,9 @@ void ViewerEvtHandler::createOptionMenu(wxMenu * menu)
 {
   menu->Append(ID_SHOW_HYDROGEN, _("Show Hydrogen Atoms"), _T(""), wxITEM_CHECK);
   menu->Check(ID_SHOW_HYDROGEN, true);
+  menu->Append(ID_SHOW_WATER, _("Show Water"),
+               _("Draw the water; hidden water stays in the structure"), wxITEM_CHECK);
+  menu->Check(ID_SHOW_WATER, true);
   menu->Append(ID_SHOW_HYDROGEN_BOND, _("Show Hydrogen Bonds"), _T(""), wxITEM_CHECK);
   menu->Append(ID_HYDROGEN_BOND_SETTINGS, _("Hydrogen Bond Settings..."), _T(""), wxITEM_NORMAL);
   wxMenu* labelMenu = new wxMenu;

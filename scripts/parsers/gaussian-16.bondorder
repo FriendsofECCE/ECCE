@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+# The last Mayer matrix of the output ("Do Mayer BO" in Theory Details), with
+# distances from the coordinates printed before it, hence File= in the .desc.
+import re
+
+from bondorders import LIMIT, NUMBER, distance, emit, lines
+
+ATOM = re.compile(r"\s*\d+\s+-?\d+\s+\d+" + NUMBER * 3 + r"\s*$", re.ASCII)
+ROW = re.compile(r"\s*(\d+)\s+([A-Z][A-Za-z]?)((?:\s+-?\d+\.\d+)+)\s*$", re.ASCII)
+atoms, rows, columns, mode = [], [], [], None
+for line in lines():
+    if re.search(r"(Standard|Input|Z-Matrix) orientation:", line):
+        atoms, mode = [], "atoms"
+    elif "Mayer Atomic Bond Orders:" in line:
+        rows, columns, symbols, mode = [], [], {}, "matrix"
+    elif mode == "atoms":
+        match = ATOM.match(line)
+        if match:
+            atoms.append([float(x) for x in match.groups()])
+        elif atoms:
+            mode = None
+    elif mode == "matrix":
+        match = ROW.match(line)
+        if match:
+            j = int(match[1]) - 1
+            symbols[j] = match[2]
+            for i, value in zip(columns, match[3].split()):
+                # The diagonal holds the valences.
+                if i < j and float(value) > LIMIT:
+                    rows.append((i, j, symbols.get(i, ""), match[2], distance(atoms, i, j), float(value)))
+        elif re.fullmatch(r"[\s\d]+", line):
+            columns = [int(x) - 1 for x in line.split()]
+        else:
+            mode = None
+emit(rows)

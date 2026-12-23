@@ -7,6 +7,7 @@
 #define FRAGMENT_HH
 
 
+#include <atomic>
 #include <iostream>
   using std::ostream;
   using std::istream;
@@ -74,6 +75,11 @@ class Fragment
 
       // Operators
       Fragment& operator=(const Fragment& simpleFrag);
+
+      /// Which set of atom objects this is: new for every fragment made or
+      /// assigned to.  An address does not tell, since a fragment made right
+      /// after another was freed (undo) usually gets the same one.
+      unsigned long atomsSerial() const { return p_atomsSerial; }
       bool      operator==(const Fragment& simpleFrag) const;
       bool      operator!=(const Fragment& simpleFrag) const;
       bool      operator<(const Fragment& rhs) const;
@@ -374,6 +380,11 @@ class Fragment
       string                         p_pointGroup;
       bool                           p_useSymmetry;
       vector<TAtm*>                  p_atoms;
+      static unsigned long nextAtomsSerial() {
+        static std::atomic<unsigned long> last(0);
+        return ++last;
+      }
+      unsigned long                  p_atomsSerial = nextAtomsSerial();
       vector<Residue*>               p_residueSequence;
       LatticeDef *                   p_lattice;
       int                            p_firstSolventAtomIndex;

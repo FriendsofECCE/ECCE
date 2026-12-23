@@ -8,8 +8,14 @@ double electrostaticNorm(const Cell& cell, const PlaneWaves& g, const Eigen::Vec
   return 2 * kPi * cell.volume * sum;
 }
 
-Mixer::Mixer(const Cell& cell, const PlaneWaves& g, double beta, double kerker, std::size_t history)
-    : metric_(g.q2.size()), step_(g.q2.size()), history_(history) {
+double magneticNorm(const Cell& cell, const Eigen::VectorXcd& d) {
+  return cell.volume / (2 * kPi) * d.squaredNorm();
+}
+
+Mixer::Mixer(const Cell& cell, const PlaneWaves& g, double beta, double kerker, bool spin, std::size_t history)
+    : metric_(g.q2.size() * (spin ? 2 : 1)), step_(metric_.size()), history_(history) {
+  metric_.setConstant(cell.volume / (2 * kPi));
+  step_.setConstant(beta);
   metric_[0] = step_[0] = 0;   // the number of electrons does not change
   for (Eigen::Index i = 1; i < g.q2.size(); ++i) {
     metric_[i] = 2 * kPi * cell.volume / g.q2[i];

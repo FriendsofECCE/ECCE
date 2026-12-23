@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hydrogen burning, the class example of ReaxFF (#1177), from a real run.
 
-  make_example.py --input       write hydrogen_burning.lmpin again (no LAMMPS)
+  make_example.py --input       write hydrogen_burning.lmpin and .xyz again (no LAMMPS)
   make_example.py OUTDIR        run it and put the results in OUTDIR (new)
   make_example.py OUTDIR --ps 1 a short trial; not the example
   make_example.py --store OUTDIR  thin the results in OUTDIR into results/ (no LAMMPS)
@@ -28,6 +28,7 @@ from reaxff_test import job                           # noqa: E402
 from systems import deck, thermo                      # noqa: E402
 
 INPUT = HERE / 'hydrogen_burning.lmpin'
+STRUCTURE = HERE / 'hydrogen_burning.xyz'   # for tools/examples/make_launched_example.py
 RESULTS = HERE / 'results'
 LIMIT = 1000000            # bytes, all of results/
 BOX = 17.0                 # Angstrom; 0.24 g/cm3
@@ -51,6 +52,12 @@ def gas():
         for sign in (-0.5, 0.5):
             atoms.append((symbol, [round(c + sign * bond * w, 4) for c, w in zip(centre, way)]))
     return atoms, [[BOX, 0, 0], [0, BOX, 0], [0, 0, BOX]]
+
+
+def structure():
+    atoms, cell = gas()
+    return '%d\nLattice="%s"\n' % (len(atoms), ' '.join('%.4f' % x for v in cell for x in v)) + ''.join(
+        '%s %.4f %.4f %.4f\n' % ((a,) + tuple(r)) for a, r in atoms)
 
 
 def makeInput(folder, ps=100.0):
@@ -186,6 +193,7 @@ def main():
     if args.input:
         with tempfile.TemporaryDirectory() as top:
             INPUT.write_text(makeInput(Path(top) / 'deck'))
+        STRUCTURE.write_text(structure())
         return 0
     if args.store:
         return store(Path(args.outdir).resolve())

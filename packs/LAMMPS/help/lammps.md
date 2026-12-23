@@ -191,6 +191,10 @@ with the same force field.
 5. In **Runtype Details**, switch on **Minimisation** if the folder is that of a
    Prepare, and launch.
 
+CHARMM proteins run with their torsion maps (CMAP). The Lennard-Jones term is cut
+off at the cutoff, as in the other force fields; CHARMM is often used with a force
+switch in GROMACS, and the energies then differ a little.
+
 At the launch the calculation gets the atoms, bonds and cell of the prepared
 system, so the Viewer shows what is run. Residue names are not taken over.
 In a minimisation the constraints are off, and stiff springs hold the water:
@@ -201,9 +205,8 @@ ECCE writes no input, and says why, when
 - the folder has no topology, or no structure with the same number of atoms;
 - the force field files are neither in the folder nor on this machine: install
   GROMACS here, or name the folder of a run made after the Prepare;
-- the topology has a term that is not converted: the CMAP term of CHARMM
-  proteins, water with four sites (TIP4P), position restraints that are switched
-  on, or a second state for free energies;
+- the topology has a term that is not converted: water with four sites
+  (TIP4P), position restraints that are switched on, or a second state for free energies;
 - a carbon with four hydrogens (methane) has constrained bonds: choose `none`.
 
 ## Reactions with a reactive force field
@@ -387,3 +390,11 @@ The cell stays within 1 % of the measured one, and within 0.6 % of the published
 ClayFF cell: the force field holds the crystal, and the set-up gives the
 published result. The pressure swings by thousands of bar from one step to the
 next, as it does in any crystal this small; only its average means something.
+
+## A finished run to look at: hydrogen burning
+
+The example set **Reactive Molecular Dynamics** has a finished ReaxFF run: 40 H2
+and 20 O2 molecules at 3500 K for 100 ps. Import it and open **Molecules Against
+Time**: hydrogen and oxygen are used up, and water appears (33 molecules at the
+end). Play the trajectory to see the bonds break and form. The run itself took
+about an hour and a half, so it is stored; you need no LAMMPS to look at it.

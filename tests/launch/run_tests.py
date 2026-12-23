@@ -221,6 +221,11 @@ MOPAC_WRAPPER = ("#!/bin/sh\nsleep $(cat \"$HOME/.mopac-delay\" 2>/dev/null "
                  "|| echo 0)\nexec %s \"$@\"\n"
                  % os.environ.get("ECCE_TEST_REMOTE_MOPAC_EXE", "/usr/bin/mopac"))
 
+#  Stands in for MOPAC on localhost: waits while the hold file exists (the
+#  check removes it once it has seen the monitor), at most 300 s.
+LOCAL_WRAPPER = ("#!/bin/sh\ni=0\nwhile [ -e '%s' ] && [ $i -lt 600 ]; do "
+                 "sleep 0.5; i=$((i+1)); done\nexec %s \"$@\"\n")
+
 
 # --- the run --------------------------------------------------------------
 
@@ -294,6 +299,15 @@ class Suite(object):
 
     def remote(self):
         return self.args.machine != "localhost"
+
+    def holdFile(self):
+        return os.path.join(self.state, "mopac-hold")
+
+    def releaseJob(self):
+        try:
+            os.unlink(self.holdFile())
+        except OSError:
+            pass
 
     def netctl(self, what):
         """Ask the host script to pause or resume the sshd container."""
@@ -451,6 +465,8 @@ class Suite(object):
             self.setMopacDelay(150 if kills else 45 if outage else 30 if drop or self.args.hold else 12)
             if os.path.exists(self.stubLog()):
                 os.unlink(self.stubLog())
+        if not self.remote():
+            open(self.holdFile(), "w").close()
         name = "mopac-ch4-%s-%d" % (label, int(time.time()))
         if self.args.odd_names:
             name = "vatten \u00e5\u00e4\u00f6 " + name
@@ -569,6 +585,8 @@ class Suite(object):
                 for _ in range(20):
                     stdin = stdin or monitorStdin()
                     time.sleep(0.05)
+                if stdin:
+                    self.releaseJob()
             rc, out = self.driver("state", url)
             if paused:
                 #  libssh's connect to a paused sshd takes its own timeout to
@@ -604,6 +622,7 @@ class Suite(object):
                            "unsuccessful") or (
                     state == "system_failure" and not wait and not kills):
                 break
+        self.releaseJob()
         say("  eccejobmonitor stdin: %s" % stdin)
         if self.remote():
             isPty = stdin is not None and stdin.startswith("/dev/pts/")
@@ -1179,7 +1198,13 @@ def main():
 
     if args.machine == "localhost":
         with open(os.path.join(state, ".ECCE", "CONFIG.localhost"), "w") as handle:
-            handle.write("MOPAC: %s\nNWChem: %s\n" % (shutil.which("mopac"),
+            #  The stand-in waits while the check looks for the monitor.
+            wrapper = os.path.join(state, "mopac-hold-wrapper")
+            with open(wrapper, "w") as script:
+                script.write(LOCAL_WRAPPER % (
+                    os.path.join(state, "mopac-hold"), shutil.which("mopac")))
+            os.chmod(wrapper, 0o755)
+            handle.write("MOPAC: %s\nNWChem: %s\n" % (wrapper,
                                                      shutil.which("nwchem") or ""))
     else:
         registerRemote(state, args.machine, args.remote_user, args.single_connect)

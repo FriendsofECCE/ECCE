@@ -61,7 +61,7 @@ args:    '.' 'Energy' 'SCF' 'RHF' '0'
 
 [MO][MOBETA][ORBENG][ORBENGBETA][ORBOCC][ORBOCCBETA][MOAOORDER]  Script=orca.mo  Freq=last  Skip=2  Lines=-
   Begin=MOLECULAR ORBITALS
-  End=MULLIKEN POPULATION ANALYSIS
+  End=MULLIKEN POPULATION ANALYSIS|^TIMINGS\s*$
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=598 fed=117 rc=0 first-fed='                      0         1         2         3         4         5'
     key: ORBENG
@@ -208,4 +208,17 @@ args:    '.' 'Energy' 'SCF' 'RHF' '0'
     key: ETIME
       size: 1
       values: 0
+
+[SCFITERVEC][SCFCONVVEC]  Script=orca.scfhist  Freq=all  Skip=0  Lines=2
+  Begin=^\s+\*\s+SUCCESS\s+\*\s*$|SCF NOT CONVERGED AFTER\s+\d+\s+CYCLES
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=533 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
 

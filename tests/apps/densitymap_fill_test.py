@@ -14,6 +14,7 @@ Same installed tree and isolation as densityprofile_pick_test.py
 """
 
 import os
+import re
 import shutil
 import sys
 
@@ -30,6 +31,8 @@ from ecceqm_builder_test import installLocal   # noqa: E402
 EX = os.path.join(REPO, "data", "client", "examples", "genchem",
                   "molecular-orbitals-of-diatomics", "ecceqm-HF", "stored")
 HF = os.path.join(EX, [x for x in os.listdir(EX) if os.path.isdir(os.path.join(EX, x))][0])
+WATER = os.path.join(REPO, "data", "client", "examples", "genchem", "vsepr",
+                     "ecceqm-H2O", "stored", "H2O")
 
 SCENE = """densitymap {t}-pi-off 800 600 4 alpha 0
 dmstate
@@ -49,6 +52,23 @@ dmcollapse 0
 dmoffset 0.5
 dmstate
 dmreset
+dmstate
+dmshow 1
+dmplane 0
+dmstep 4
+dmstate
+dmstep 5
+dmstate
+dmplane 2
+dmstate
+dmstep 4
+dmstate
+hold 1
+"""
+
+NODAL_SCENE = """densitymap {t}-1b1 800 600 5 alpha 0
+dmstate
+dmperp
 dmstate
 hold 1
 """
@@ -88,6 +108,47 @@ def check(out, t, log):
     if tot_on[3] != (255, 255, 255):
         p.append("total density far corner is %s, not white" % (tot_on[3],))
     p += checkLayout(log)
+    p += checkPiPair(log)
+    return p
+
+
+def orbitalStates(log, wanted):
+    """(button shown, largest |value|) of the last `wanted` dmstate reports."""
+    # Every dm command prints the state; only the dmstate reports count here.
+    states = [c for c in log.split("DENSITYMAP: ") if c.startswith("dmstate\n")]
+    got = [m.groups() for m in (re.search(r"^perpbutton (\d)\n.*?^range (\S+) (\S+)", c,
+                                          re.M | re.S) for c in states[-wanted:]) if m]
+    return [(g[0] == "1", max(abs(float(g[1])), abs(float(g[2])))) for g in got]
+
+
+def checkPiPair(log):
+    """The pi pair of HF: its orientation about the axis is arbitrary, so
+    neither need vanish, but turning the plane 90 degrees exchanges the two."""
+    got = orbitalStates(log, 4)
+    if len(got) != 4:
+        return ["%d orbital states, wanted 4" % len(got)]
+    p = []
+    # order: MO4 plane0, MO5 plane0, MO5 plane2, MO4 plane2
+    (_, a0), (_, b0), (_, b2), (_, a2) = got
+    if abs(a0 - b2) > 0.05 or abs(b0 - a2) > 0.05 or abs(a0 - b0) < 0.1:
+        p.append("turning the plane 90 degrees does not exchange the pi pair: %s" % got)
+    defining = re.findall(r"^defining(.*)$", log, re.M)
+    if not any(len(d.split()) == 2 for d in defining):
+        p.append("the two atoms of the plane through A-B are not marked as defining it: %s" % defining[-4:])
+    return p
+
+
+def checkNodal(log):
+    """Water's HOMO (1b1) is zero in the molecular plane: the message and the
+    button appear there, and the button leads to a plane where it is not."""
+    got = orbitalStates(log, 2)
+    p = []
+    if len(got) != 2 or not got[0][0] or got[0][1] > 1e-6:
+        p.append("water 1b1 in the molecular plane: %s, wanted zero and the button" % got[:1])
+    if len(got) != 2 or got[1][0] or got[1][1] < 0.1:
+        p.append("water 1b1 after the button: %s, wanted an orbital and no button" % got[1:])
+    if "has a nodal plane here" not in log:
+        p.append("no nodal-plane message")
     return p
 
 
@@ -107,7 +168,6 @@ def checkLayout(log):
         p.append("Options open: no Offset row")
     if "offsetrow hidden" not in chunks[1]:
         p.append("Options closed: Offset row shown")
-    import re
     resets = re.findall(r"^resetbutton (\d)", log, re.M)
     offs = re.findall(r"^offset (-?[\d.]+)", log, re.M)
     if resets[:1] != ["0"] or "1" not in resets or resets[-1] != "0":
@@ -122,7 +182,7 @@ def main():
 
     def checkApp(display, name, results, verbose=False):
         folder = os.path.join(fixture.stateDir(), "dmfill-localdata")
-        urls = installLocal(folder, {"hf": HF})
+        urls = installLocal(folder, {"hf": HF, "h2o": WATER})
         os.environ["ECCE_LOCAL_DATA"] = folder
         restore = fixture.settleUpgradeNotices()
         try:
@@ -138,6 +198,14 @@ def main():
                                    "ECCE_VIEWER_SCENE": scene,
                                    "ECCE_VIEWER_SCENE_OUT": out})
             problems = check(out, t, result.log or "")
+            with open(scene, "w") as h:
+                h.write(NODAL_SCENE.format(t=t))
+            result = apps.run(display, "builder", args=("-context", urls["h2o"]),
+                              windowTimeout=240, settle=300,
+                              env={"ECCE_PANEL_FULLSCREEN": "1",
+                                   "ECCE_VIEWER_SCENE": scene,
+                                   "ECCE_VIEWER_SCENE_OUT": out})
+            problems += checkNodal(result.log or "")
             if pngdir:
                 os.makedirs(pngdir, exist_ok=True)
                 for png in os.listdir(out):

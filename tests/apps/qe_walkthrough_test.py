@@ -421,7 +421,7 @@ CASES = {
             "add Si Lone 0 0 0", "wait 1500",
             "panel Periodic Builder", "wait 2000", "shot builder-atom",
             "pbc create", "wait 1000", "pbc type Lattice",
-            "pbc cell 5.43 5.43 5.43 90 90 90", "wait 1000",
+            "pbc equal on", "pbc cell 5.43 9 9 90 90 90", "wait 1000",
             "pbc spacegroup Fd-3m", "pbc generate", "wait 2000",
             "info", "expect atoms 8", "shot builder-generated",
             "save", "wait 4000", "quit"],
@@ -429,7 +429,7 @@ CASES = {
             "wait 3000", "ready", "shot calced-start", "info",
             "details theory", "wait 4000", "shot calced-theory",
             "close-details", "wait 1000",
-            "button save", "wait 5000", "info", "shot calced-final", "quit"],
+            "button save", "wait 5000", "info", "notes", "shot calced-final", "quit"],
         panels=("Energies",)),
     "h2o-relax": dict(
         project="qe-tutorial", prefix="h2o",
@@ -498,6 +498,11 @@ def walk(display, tmp, outdir, org, authArgs, name):
         fail("%s: Launch is not enabled before the first Save (%s)" % (name, infos[:1]))
     else:
         ok("%s: Launch is enabled before the first Save" % name)
+    if "CALCED: notes " in clog:      # the pseudopotentials' electrons (#395)
+        if "Valence electrons in this run: " in clog:
+            ok("%s: the notes give the number of valence electrons" % name)
+        else:
+            fail("%s: no number of valence electrons in the notes" % name)
     deck = findDeck(project, name)
     deckText = open(deck).read() if deck else ""
     say("deck:\n" + deckText)

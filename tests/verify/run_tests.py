@@ -138,6 +138,28 @@ CASES = [
     ("qe-nio-mixed-functionals.qein", "QuantumESPRESSO", 2, [("BAD", "functional")]),
     ("qe-nio-input-dft-blyp.qein", "QuantumESPRESSO", 2, [("UNSURE", "functional")]),
 
+    #  #349: line marks and the rules of qe_check.py.  Each broken deck is
+    #  qe-silicon.qein with one change.
+    ("qe-wrong-namelist.qein", "QuantumESPRESSO", 2, [("BAD", "keywords")]),
+    ("qe-unknown-keyword.qein", "QuantumESPRESSO", 2, [("UNSURE", "keywords")]),
+    ("qe-wrong-type.qein", "QuantumESPRESSO", 2, [("BAD", "values")]),
+    ("qe-nat-mismatch.qein", "QuantumESPRESSO", 2, [("BAD", "nat"), ("BAD", "ntyp")]),
+    ("qe-no-pseudo.qein", "QuantumESPRESSO", 2, [("BAD", "pseudopotential")]),
+    ("qe-no-ecutwfc.qein", "QuantumESPRESSO", 2, [("BAD", "cutoff")]),
+    ("qe-ecutrho-low.qein", "QuantumESPRESSO", 2, [("UNSURE", "cutoff")]),
+    ("qe-smearing-no-degauss.qein", "QuantumESPRESSO", 2, [("BAD", "occupations")]),
+    ("qe-no-kpoints.qein", "QuantumESPRESSO", 2, [("BAD", "k-points")]),
+    ("qe-kgrid-zero.qein", "QuantumESPRESSO", 2, [("BAD", "k-points")]),
+    ("qe-ibrav-and-cell.qein", "QuantumESPRESSO", 2, [("BAD", "cell")]),
+    ("qe-no-cell.qein", "QuantumESPRESSO", 2, [("BAD", "cell")]),
+    ("qe-relax-no-ions.qein", "QuantumESPRESSO", 2, [("BAD", "ions")]),
+    ("qe-spin-no-magnetization.qein", "QuantumESPRESSO", 2, [("UNSURE", "spin")]),
+    #  Working decks: relax with &IONS and spin set, and ECCE's SCF + band input.
+    ("qe-relax-with-ions.qein", "QuantumESPRESSO", 2, [("GOOD", "keywords"), ("GOOD", "k-points")]),
+    ("qe-bands-two-inputs.qein", "QuantumESPRESSO", 2, [("GOOD", "geometry"), ("GOOD", "cell")]),
+    #  The same for a density of states; settings beside &CONTROL and "/" behind one are legal.
+    ("qe-dos-two-inputs.qein", "QuantumESPRESSO", 2, [("GOOD", "geometry"), ("GOOD", "cell"), ("GOOD", "k-points")]),
+
     #  CP2K decks written by ai.cp2k and run by cp2k.psmp 2025.1.
     ("cp2k-silicon.cp2kin",   "CP2K",             2, [("GOOD", "sections"),
                                                       ("GOOD", "kinds"),

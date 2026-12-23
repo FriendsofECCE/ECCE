@@ -10,9 +10,11 @@
 #include "util/STLUtil.H"
 #include "util/TempStorage.H"
 
+#include "tdat/CifIO.H"
 #include "tdat/Fragment.H"
 #include "tdat/MmcifIO.H"
 
+#include "wxgui/WxCifPrompt.H"
 #include "wxgui/WxPDBPrompt.H"
 
 #include "dsm/EDSIFactory.H"
@@ -112,8 +114,13 @@ bool CifCalculation::getFragment(Fragment &frag)
     }
     is.clear();
     is.seekg(0, std::ios::beg);
+  } else {
+    ret = WxCifPrompt::askIfNeeded(NULL, is, altLoc);
   }
   if (ret) ret = frag.restoreCIF(is, true, model, altLoc, chain);
+  vector<string> notes = CifIO::takeWarnings();
+  for (size_t i = 0; i < notes.size(); i++)
+    wxLogWarning("%s", wxString::FromUTF8(notes[i]));
 
   // cleanup
   is.close();

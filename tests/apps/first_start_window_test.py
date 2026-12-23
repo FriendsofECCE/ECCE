@@ -74,11 +74,25 @@ def fresh(name):
     return env, user
 
 
+# Linux: a display of its own, never the one the test was started from.
+display = None
+if sys.platform.startswith("linux"):
+    import atexit
+    import xdisplay
+    try:
+        display = xdisplay.Display()
+        display.__enter__()
+    except xdisplay.DisplayUnavailable as exc:
+        print("SKIP: %s" % exc)
+        sys.exit(77)
+    atexit.register(display.__exit__, None, None, None)
+
+
 def window(env, answer, *args):
     # The plain start no longer asks (#767): the window is --change.
     if "--change" not in args:
         args += ("--change",)
-    env = dict(env, ECCE_FIRST_START_ANSWER=answer)
+    env = dict(display.env(env) if display else env, ECCE_FIRST_START_ANSWER=answer)
     return subprocess.run([sys.executable, SCRIPT, *args], env=env,
                           capture_output=True, text=True, timeout=180)
 

@@ -781,3 +781,79 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: 63
 
+[SCFITERVEC][SCFCONVVEC]  Script=orca.scfhist  Freq=all  Skip=0  Lines=2
+  Begin=^\s+\*\s+SUCCESS\s+\*\s*$|SCF NOT CONVERGED AFTER\s+\d+\s+CYCLES
+  begins=8 delivered=8 buffered_away=0
+  block 1: begin-line=570 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 11
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=1034 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=1378 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=1722 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 5: begin-line=2065 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 6: begin-line=2406 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 7
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 7: begin-line=2744 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 8: begin-line=3197 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 3
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+

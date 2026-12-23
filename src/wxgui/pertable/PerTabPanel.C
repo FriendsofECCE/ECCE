@@ -27,6 +27,7 @@ using std::ifstream;
 #include "wxgui/ewxMenu.H"
 #include "wxgui/PerTabPanel.H"
 #include "wxgui/PTDataFrame.H"
+#include "tdat/ElementData.H"
 
 using namespace ecce;
 
@@ -491,6 +492,22 @@ void PerTabPanel::setCurrentElement(int atomicNum)
 {
   p_currentElement = atomicNum;
   p_dataFrame->setContent(atomicNum);
+  showInfo(atomicNum);
+}
+
+void PerTabPanel::setInfoText(wxTextCtrl* text)
+{
+  p_infoText = text;
+}
+
+// The data area follows every click; ghost and unknown elements clear it.
+void PerTabPanel::showInfo(int atomicNum)
+{
+  if (!p_infoText) return;
+  static ElementData data;
+  const std::string text = data.describe(atomicNum);
+  p_infoText->SetValue(text.empty() ? wxString("Click an element to see its data.")
+                                    : wxString::FromUTF8(text.c_str()));
 }
 
 

@@ -3182,8 +3182,8 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
     //  The wall time field is hidden without TL, so say why none is sent.
     if (!p_slctPrefs->isOptionSupported("TL") && p_taskJob &&
         !LaunchBatch::noWallTime(p_taskJob->launchdata().maxwall))
-        say("This machine entry does not pass a time limit: "
-            "the stored wall time is not applied.", WxFeedback::WARNING);
+        say("This machine entry does not pass a time limit, "
+            "so the wall time is not sent. The queue's own limit applies.", WxFeedback::WARNING);
 
     //  A timed-out earlier submit may have queued the job: warn, never block.
     if (p_taskJob)
@@ -3916,7 +3916,7 @@ void LaunchPanel::buildThreadsRow()
     wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
 
     ewxStaticText *label = new ewxStaticText(p_threadsPanel, wxID_STATIC,
-        _("Threads per rank:"), wxDefaultPosition, FromDIP(wxSize(120, -1)), wxALIGN_LEFT);
+        _("Threads per MPI process:"), wxDefaultPosition, FromDIP(wxSize(170, -1)), wxALIGN_LEFT);
     row->Add(label, 0, wxALIGN_CENTER_VERTICAL, 3);
     row->AddSpacer(10);
     p_threadsSpin = new wxSpinCtrl(p_threadsPanel, wxID_ANY, "1",

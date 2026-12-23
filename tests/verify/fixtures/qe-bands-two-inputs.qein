@@ -1,0 +1,57 @@
+&CONTROL
+  calculation = 'scf'
+  prefix = 'silicon'
+  outdir = './'
+  pseudo_dir = './'
+/
+&SYSTEM
+  ibrav = 0
+  nat = 2
+  ntyp = 1
+  ecutwfc = 30.0
+/
+&ELECTRONS
+  conv_thr = 1.0d-8
+/
+ATOMIC_SPECIES
+  Si 28.0855 Si.pbe-n-kjpaw_psl.1.0.0.UPF
+ATOMIC_POSITIONS angstrom
+  Si 0.000000 0.000000 0.000000
+  Si 1.357500 1.357500 1.357500
+K_POINTS automatic
+  4 4 4 0 0 0
+CELL_PARAMETERS angstrom
+  0.000000 2.715000 2.715000
+  2.715000 0.000000 2.715000
+  2.715000 2.715000 0.000000
+! ecce-bands G 1 X 21
+&CONTROL
+  calculation = 'bands'
+  prefix = 'silicon'
+  outdir = './qe.scratch'
+  pseudo_dir = './'
+  verbosity = 'high'
+/
+&SYSTEM
+  ibrav = 0
+  nat = 2
+  ntyp = 1
+  ecutwfc = 30.0
+  nbnd = 12
+/
+&ELECTRONS
+  conv_thr = 1.0e-6
+/
+ATOMIC_SPECIES
+  Si 28.0855 Si.pbe-n-kjpaw_psl.1.0.0.UPF
+CELL_PARAMETERS angstrom
+  0.000000 2.715000 2.715000
+  2.715000 0.000000 2.715000
+  2.715000 2.715000 0.000000
+ATOMIC_POSITIONS angstrom
+  Si 0.000000 0.000000 0.000000
+  Si 1.357500 1.357500 1.357500
+K_POINTS crystal_b
+  2
+  0.00000000 0.00000000 0.00000000 20
+  0.50000000 0.00000000 0.50000000 1

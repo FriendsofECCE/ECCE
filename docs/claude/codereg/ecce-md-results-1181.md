@@ -27,3 +27,8 @@ issues: [1181]
   Progress box its end.
 - The box of a filled run is `SGContainer::setFrameBox`, not a lattice: see
   `wx-viewer/md-box-is-not-a-lattice-1181.md`.
+- **Import** (`ECCE-MD.expt`): `eccemd.mdout` has no coordinates and not the whole
+  setup, so the input and the frames must be in its folder. ECCE runs an importer
+  in a temporary folder with a link to the output only: the importer follows it
+  and links `ecce-parse-traj.txt` and `ecce-parse-md.txt` there for the parser. An
+  `sftp://` file is staged alone and is refused with a message.

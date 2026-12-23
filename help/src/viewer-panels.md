@@ -226,3 +226,30 @@ at once to every open Builder and Viewer.
 
 **Reset to defaults** returns the style, background and surface colors,
 opacity, surface type, cell and polyhedra settings to their original values.
+
+## SCF iterations and unconverged steps
+
+For ORCA, CP2K, Quantum ESPRESSO and ECCE-QM optimisations the Geometry Trace
+and the Geometry Step Plots offer two more series: **SCF Iterations per
+Step** and **SCF Converged per Step** (1 yes, 0 no). When the SCF of a step
+did not converge, a line under the plot names it, for example "The SCF did
+not converge at steps 3 and 4: their energies are not reliable." The line is
+absent when every step converged. For CP2K with an outer SCF loop the count
+of a step is the sum over all its inner runs.
+
+## Energy unit
+
+The Relaxed Scan, IRC and Reaction panels, the Geometry Trace and the
+When the cell changes from step to step (a variable-cell optimisation or an
+NPT run), Geometry Step Plots also offers the cell lengths a, b, c (Å), the
+angles alpha, beta, gamma (°) and the volume (Å³), and a table below the
+plot of start, final and reference cell with the change in per cent and the density
+(g/cm^3). The reference is the start structure unless you enter another step.
+
+Geometry and Wave Step Plots share one energy unit, remembered for you.
+Changing it in one panel changes it in the others the next time they are
+drawn or opened. Hartree shows the absolute energy of a step plot; kJ/mol
+and kcal/mol show it relative to step 1. The scan, IRC and reaction panels
+show relative energies only and offer the two per-mole units; with Hartree
+chosen they keep the unit they showed before. The Geometry Trace has the
+same **Plot:** choice of series as the Step Plots, with playback unchanged.

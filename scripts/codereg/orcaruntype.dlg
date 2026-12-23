@@ -3,7 +3,7 @@
 # what they send.
 
 list GEO = Geometry|GeoVib
-list NEB = Transition State (NEB-TS)|Transition State (NEB-TS) + Frequencies
+list NEB = Transition State (NEB)|Transition State (NEB-CI)|Transition State (NEB-TS)|Transition State (NEB-TS) + Frequencies
 list FREQ = Vibration|GeoVib|Transition State (NEB-TS) + Frequencies
 
 dialog title="ECCE ORCA Editor: Runtype Details" minwidth=380
@@ -23,7 +23,7 @@ box label="Convergence" cols=1 when="runtype in @GEO"
 combo name=ES.Runtype.GeomOpt.ConvergenceGradient label="Gradient:" choices="Loose|Normal|Tight|Very Tight" default=Normal export=1
 
 # Reactant, product and TS guess are picked in the Calculation Editor.
-box label="Transition State (NEB-TS)" cols=1 when="runtype in @NEB"
+box label="Nudged Elastic Band" cols=1 when="runtype in @NEB"
 int name=ES.Runtype.NEB.Images label="Images:" default=8 hard="[2..)" soft="[2..32]" export=1
 combo name=ES.Runtype.NEB.PreoptEnds label="Re-optimise the end points at this level:" choices="Automatic|Yes|No" default=Automatic export=1
 
@@ -45,3 +45,6 @@ check name=ES.Runtype.ORCA.UseCHELPG label=" CHELPG charges (ESP fit)" default=0
 check name=ES.Runtype.ORCA.UseHirshfeld label=" Hirshfeld charges" default=0 export=1
 check name=ES.Runtype.ORCA.UseMBIS label=" MBIS charges" default=0 export=1
 check name=ES.Runtype.ORCA.UseNBO label=" NBO analysis (natural charges)" default=0 export=1
+
+box label="Properties" cols=1
+check name=ES.Runtype.ORCA.UsePolarizability label=" Polarizability" default=0 export=1

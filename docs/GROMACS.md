@@ -52,7 +52,7 @@ temperature.
 | editors | `src/apps/mdenergy`, `mdoptimize`, `mddynamics` (one editor serves Equilibrate and Dynamics) on `src/wxgui/mdtools/MDEdBase` | chooses the model by the task's application type, hides controls (`applyGromacsProfile` in each panel, helpers in `GromacsProfile`) |
 | Inputs tab | `src/wxgui/mdtools/GromacsInputsPanel.C` | attaches, lists and removes the system's files; reads the `.gro` (`GromacsStructure`) so the Builder can show it |
 | `.mdp` | `scripts/parsers/md.gmxtask` (model XML to `.param` keys) and `ai.gromacs` + `gromacs.tpl` (the `.mdp` text) | one place per concern: the mapping is in `md.gmxtask`, `.mdp` syntax in `ai.gromacs` |
-| launch | `src/comm/commxt/Launch.C`, `scripts/parsers/gromacs.launchpp` | stages the inputs under fixed names (`gromacs.mdp`, `topol.top`, `conf.gro`, includes); `launchpp` runs `grompp` on the launching machine when `gmx` is there, so a mistake stops the launch and `grompp`'s own words are shown |
+| launch | `src/comm/commxt/Launch.C`, `scripts/parsers/gromacs.launchpp` | stages the inputs under fixed names (`gromacs.mdp`, `topol.top`, `conf.gro`, includes); `launchpp` runs `grompp` on the launching machine when `gmx` is there, so a mistake stops the launch and `grompp`'s own words are shown; without `gmx` there, `gromacs.remotecheck` does it on the compute machine before the submission |
 | job script | `sub gromacs()` in `scripts/gensub` | `grompp`, `mdrun`, `editconf` on the machine that runs the job; a failing `grompp` is copied into the output file |
 | results | `scripts/parsers/gromacs.desc`, `gromacs.energy`, `gromacs.null` | frames the log's energy blocks and publishes the properties |
 

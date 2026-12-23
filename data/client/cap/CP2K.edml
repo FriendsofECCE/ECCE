@@ -73,6 +73,7 @@
   <Output type="primary" mimetype="chemical/x-cp2k-output">cp2k.cp2kout</Output>
   <Output type="parse" verifypattern="CP2K\| version string" mimetype="chemical/x-cp2k-output">cp2k.cp2kout</Output>
   <Output type="auxiliary" mimetype="chemical/x-cp2k-wfn">cp2k-RESTART.wfn</Output>
+  <Output type="property" mimetype="chemical/x-gaussian-cube">CUBE</Output>
   <Input type="auxiliary" mimetype="chemical/x-cp2k-guess">guess.wfnin</Input>
 </DataFiles>
 

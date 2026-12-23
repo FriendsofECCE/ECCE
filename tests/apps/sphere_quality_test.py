@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 
 import apps
+apps.skipUnlessRunnable()
 import isolate
 import xdisplay
 

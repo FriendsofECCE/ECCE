@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """GROMACS descriptor blocks and malformed-byte sites against Perl goldens."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -30,12 +31,13 @@ def pipeline_cases():
                 data = block.text.encode('utf-8').replace(b'\xef\xbf\xbd', b'\xff')
                 yield '{}-{}-{}'.format(stem, entry.script, i), entry.script, data
     for script, path in [
-        ('gromacs.geomtrace', REPO / 'data/client/examples/genchem/gases-liquids-solids/gromacs-ar-liquid/1-dynamics/ecce-parse-traj.txt'),
+        ('gromacs.geomtrace', FIX / 'ar_liquid_26frames_ecce-parse-traj.txt.gz'),
         ('gromacs.md', FIX / 'nacl_dissolving_ecce-parse-md.txt'),
         ('gromacs.pull', FIX / 'pull.txt'),
     ]:
         assert any(e.script == script and 'file' in e.rules for e in desc.entries)
-        yield 'file-' + script, script, path.read_bytes()
+        data = path.read_bytes()
+        yield 'file-' + script, script, gzip.decompress(data) if path.suffix == '.gz' else data
 
 
 def site_cases():

@@ -8,7 +8,7 @@ of a crystal with density functional theory, on the computer you are sitting at,
 with nothing to install and nothing to register. It is meant for teaching: small
 cells of a few to a few tens of atoms, to see what a band structure is, how a
 crystal finds its lattice constant, and why a metal needs smearing. For larger
-cells, other elements, spin or anything that must run for hours, use Quantum
+cells, other elements, spin-orbit coupling or anything that must run for hours, use Quantum
 ESPRESSO or CP2K.
 
 ## What it does and does not do
@@ -18,7 +18,7 @@ ESPRESSO or CP2K.
 | PBE and LDA (LDA for silicon only) | hybrid functionals, dispersion corrections |
 | 28 elements: H, Li, C, N, O, F, Na, Mg, Al, Si, P, S, Cl, Ar, K, Ca, Ti, Fe, Ni, Cu, Zn, Ga, Ge, As, Ag, Cs, Au, Po | any other element |
 | neutral cells | charged cells |
-| non-magnetic calculations, also for Fe and Ni (the input says so) | spin: there is no spin polarisation |
+| collinear spin polarisation (spin up and down), non-magnetic calculations when it is off | spin-orbit coupling, non-collinear moments |
 | energy, forces, stress and pressure | vibrations, molecular dynamics |
 | bands along a path, relaxation of the atoms, or of atoms and cell at a given pressure | symmetry-reduced k-points: all are calculated |
 
@@ -66,6 +66,24 @@ when the calculation has no path.
 2. Displace one atom a little in the Builder first, or the atoms are already
    in their places and the first step ends the run.
 3. Launch. The steps of the relaxation are the trace in the Viewer.
+
+### Spin: iron
+
+1. Make a bcc iron cell (lattice constant 2.83 Å, one atom).
+2. In **Theory Details** choose **Smearing (metal)** under Occupations, tick
+   **Spin polarised** under Spin and set **Start moment** to 2.2 (Bohr magnetons
+   per atom; 0 keeps the value for each element: Fe 3, Co 2, Ni 1, Mn 4, Cr 3,
+   O 1, others 0.5). Set the k-point grid to 8 x 8 x 8: the moment needs it, on
+   4 x 4 x 4 it comes out as 2.47.
+3. Run it. The result is the moment of iron, about 2.2 Bohr magnetons per atom,
+   stored as the properties `TOTALMAG` (total) and `ABSMAG` (absolute) in
+   Bohr magnetons per cell.
+
+**Fix the total moment** holds the cell at a given moment. A multiplicity above 1
+in the calculation switches spin on by itself, with the total moment
+multiplicity - 1 (O2 as a triplet: 2). The density of states is not calculated
+with spin. Bands (and the k-point levels) are stored for spin up, the majority
+spin; the spin-down levels are in the output file.
 
 ## How long it takes
 

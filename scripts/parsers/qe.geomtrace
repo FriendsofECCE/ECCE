@@ -30,7 +30,7 @@
 ################################################################################
 
 import sys
-from qe_parse import configure_streams, search, number, write_file
+from qe_parse import configure_streams, search, number, write_file, read_file, remove
 
 configure_streams()
 key, runtype = (sys.argv[1:] + ["", ""])[:2]
@@ -67,5 +67,9 @@ if coordlines:
     # step vectors (qe.mdstep) and publishes at once.
     if search(rb'dynamics', runtype.encode("utf-8"), ignorecase=True):
         sys.stdout.buffer.write(rec)
+        # The frame's time (qe.frametime) goes out only with its positions, so a
+        # run stopped between the two cannot leave more times than frames.
+        sys.stdout.buffer.write(read_file(key + "/qeStash.FRAMETIME"))
+        remove(key + "/qeStash.FRAMETIME")
     else:
         write_file(key + "/qeStash.GEOMTRACE", rec)

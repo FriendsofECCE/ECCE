@@ -24,7 +24,7 @@ enum TsEnds { TS_ENDS_NONE, TS_ENDS_QST, TS_ENDS_XYZ };
 inline TsEnds tsEndsOf(const std::string& runtype)
 {
    if (runtype.compare(0, 22, "Transition State (QST)") == 0) return TS_ENDS_QST;
-   if (runtype.compare(0, 25, "Transition State (NEB-TS)") == 0 ||
+   if (runtype.compare(0, 21, "Transition State (NEB") == 0 ||
        runtype.compare(0, 27, "Transition State (Two Ends)") == 0)
       return TS_ENDS_XYZ;
    return TS_ENDS_NONE;

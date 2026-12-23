@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvector name="SCFITERVEC" rowLabel="Geometry Step" rows="1" units="NA">
+
+  <step number="1">19</step>
+  <step number="2">15</step>
+  <step number="3">13</step>
+  <step number="4">13</step>
+  <step number="5">13</step>
+  <step number="6">12</step>
+  <step number="7">13</step>
+  <step number="8">11</step>
+  <step number="9">9</step>
+  <step number="10">9</step>
+  <step number="11">9</step>
+  <step number="12">12</step>
+  <step number="13">12</step>
+  <step number="14">9</step>
+  <step number="15">11</step>
+  <step number="16">12</step>
+  <step number="17">11</step>
+  <step number="18">11</step>
+  <step number="19">9</step>
+  <step number="20">8</step>
+  <step number="21">10</step>
+  <step number="22">6</step>
+  <step number="23">12</step>
+  <step number="24">13</step>
+  <step number="25">9</step>
+  <step number="26">13</step>
+  <step number="27">8</step>
+  <step number="28">8</step>
+  <step number="29">8</step>
+  <step number="30">9</step>
+  <step number="31">8</step>
+  <step number="32">9</step>
+  <step number="33">8</step>
+  <step number="34">10</step>
+  <step number="35">10</step>
+  <step number="36">8</step>
+  <step number="37">8</step>
+  <step number="38">8</step>
+  <step number="39">7</step>
+  <step number="40">9</step>
+  <step number="41">9</step>
+  <step number="42">8</step>
+  <step number="43">10</step>
+  <step number="44">11</step>
+  <step number="45">9</step>
+  <step number="46">8</step>
+  <step number="47">8</step>
+  <step number="48">7</step>
+  <step number="49">8</step>
+  <step number="50">8</step>
+  <step number="51">7</step>
+  <step number="52">7</step>
+  <step number="53">7</step>
+  <step number="54">7</step>
+  <step number="55">3</step>
+
+</tsvector>

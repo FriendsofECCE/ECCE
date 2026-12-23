@@ -6,5 +6,7 @@ EWVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 KEIGEN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 KPOINTS	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 PRESSURE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCFCONVVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCFITERVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 STRESS	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

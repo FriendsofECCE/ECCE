@@ -2,6 +2,7 @@
 #include "wx/wx.h"
 #include "wx/listctrl.h"
 #include "wx/progdlg.h"
+#include "wx/weakref.h"
 
 #include <algorithm>
 #include <chrono>
@@ -127,19 +128,35 @@ ReconnectSelected::DeferMessages::~DeferMessages()
 }
 
 namespace {
-// Keeps the GUI answering until done() holds; false on Cancel.
+// The wait's own dialog. A quit handled during the wait deletes the window
+// and its child dialogs, so the dialog is only ours while it still exists.
+struct WaitDialog {
+  wxWeakRef<wxProgressDialog> dialog;
+  bool made = false;
+  ~WaitDialog() { if (dialog) delete dialog.get(); }
+  void make(const wxString& msg, wxWindow *parent) {
+    dialog = new wxProgressDialog("ECCE", msg, 100, parent,
+                                  wxPD_CAN_ABORT | wxPD_AUTO_HIDE | wxPD_SMOOTH);
+    made = true;
+  }
+};
+
+// Keeps the GUI answering until done() holds; false on Cancel or when the
+// window went away.
 bool pumpUntil(wxWindow *parent, wxProgressDialog *pd, const wxString& msg,
                const std::function<bool()>& done)
 {
   wxWindowDisabler off(pd);
-  std::unique_ptr<wxProgressDialog> own;
+  WaitDialog own;
+  wxWeakRef<wxWindow> window(parent);
   const auto t0 = std::chrono::steady_clock::now();
   while (!done()) {
-    if (!pd && !own && std::chrono::steady_clock::now() - t0 > std::chrono::seconds(1))
-      own.reset(new wxProgressDialog("ECCE", msg, 100, parent,
-                                     wxPD_CAN_ABORT | wxPD_AUTO_HIDE | wxPD_SMOOTH));
-    wxProgressDialog *d = pd ? pd : own.get();
-    if (d && !d->Pulse(msg)) return false;
+    const bool gone = parent && !window;
+    if (!gone && !pd && !own.made &&
+        std::chrono::steady_clock::now() - t0 > std::chrono::seconds(1))
+      own.make(msg, parent);
+    wxProgressDialog *d = gone ? 0 : pd ? pd : own.dialog.get();
+    if (gone || (d && !d->Pulse(msg))) return false;
     wxTheApp->Yield(true);
     wxMilliSleep(50);
   }
@@ -210,18 +227,20 @@ bool ReconnectSelected::openLogin(wxWindow *parent, wxProgressDialog *pd,
 
   const wxString msg = U("Connecting to " + login.machine + "...");
   wxWindowDisabler off(pd);
-  std::unique_ptr<wxProgressDialog> own;
+  WaitDialog own;
+  wxWeakRef<wxWindow> window(parent);
   const auto t0 = std::chrono::steady_clock::now();
   for (;;) {
     {
       std::lock_guard<std::mutex> lock(st->mu);
       if (st->done) break;
     }
-    if (!pd && !own && std::chrono::steady_clock::now() - t0 > std::chrono::seconds(1))
-      own.reset(new wxProgressDialog("ECCE", msg, 100, parent,
-                                     wxPD_CAN_ABORT | wxPD_AUTO_HIDE | wxPD_SMOOTH));
-    wxProgressDialog *d = pd ? pd : own.get();
-    if (d && !d->Pulse(msg)) {
+    const bool gone = parent && !window;
+    if (!gone && !pd && !own.made &&
+        std::chrono::steady_clock::now() - t0 > std::chrono::seconds(1))
+      own.make(msg, parent);
+    wxProgressDialog *d = gone ? 0 : pd ? pd : own.dialog.get();
+    if (gone || (d && !d->Pulse(msg))) {
       std::lock_guard<std::mutex> lock(st->mu);
       if (!st->done) {
         st->abandoned = true;

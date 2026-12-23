@@ -70,6 +70,11 @@ CASES = {
                                               'Theory.PW.KPointsSk3': 1, 'Runtype.ECCEPW.Pressure': 1.5})),
     'h2-box': (H2, 'Energy', {'Theory.PW.KPointScheme': 'Gamma point only', 'Theory.ECCEPW.CutoffLevel': 'Low'}),
     'fe-metal': (([('Fe', [0, 0, 0])], bcc(2.83)), 'Energy', dict(METAL, **BANDS)),
+    'fe-spin': (([('Fe', [0, 0, 0])], bcc(2.83)), 'Energy', dict(METAL, **{
+        'Theory.ECCEPW.Spin': 1, 'Theory.ECCEPW.StartMoment': 2.2, 'Theory.ECCEPW.CutoffLevel': 'Low',
+        'Theory.PW.KPointsNk1': 4, 'Theory.PW.KPointsNk2': 4, 'Theory.PW.KPointsNk3': 4})),
+    'o2-triplet': (([('O', [0, 0, 0]), ('O', [0, 0, 1.2])], cube(6.0)), 'Energy', {
+        'Multiplicity': 3, 'Theory.PW.KPointScheme': 'Gamma point only', 'Theory.ECCEPW.CutoffLevel': 'Low'}),
     'graphene-bands': (GRAPHENE, 'Energy', dict(BANDS, **{'Theory.PW.KPointsNk3': 1})),
 }
 REFUSED = [
@@ -80,7 +85,10 @@ REFUSED = [
     ('a flat cell', (SI[0], [[1, 0, 0], [0, 1, 0], [1, 1, 0]]), 'Energy', {}, 'do not span a cell'),
     ('an odd number of electrons', AL, 'Energy', {}, '3 valence electrons, an odd number: choose Smearing'),
     ('a charge', SI, 'Energy', {'Charge': 1}, 'neutral cells only'),
-    ('a triplet', SI, 'Energy', {'Multiplicity': 3}, 'no spin polarisation'),
+    ('a doublet of an even cell', SI, 'Energy', {'Multiplicity': 2}, 'needs 1 unpaired electrons'),
+    ('spin of an insulator without a moment', SI, 'Energy', {'Theory.ECCEPW.Spin': 1}, 'needs a total moment'),
+    ('a density of states with spin', SI, 'Energy', {'Theory.ECCEPW.Spin': 1, 'Theory.ECCEPW.FixMoment': 1,
+                                                    'Runtype.ECCEPW.Dos': 1}, 'density of states with spin'),
     ('a run type it has not', SI, 'Dynamics', {}, "unsupported runtype 'Dynamics'"),
     ('a lattice without a path', MONOCLINIC, 'Energy', BANDS, 'no path is known for this lattice'),
     ('a broken path', SI, 'Energy', dict(BANDS, **{'Runtype.ECCEPW.BandPath': 'L 0.5 0.5; G 0 0 0'}), "has 'L 0.5 0.5'"),
@@ -157,6 +165,7 @@ def checker(top):
         out = verify(top, golden.read_text())
         check('BAD' not in out and 'UNSURE' not in out and 'GOOD|0|input' in out, 'no note on ' + golden.name, out)
     si = (HERE / 'ecce_golden/si-energy.epwin').read_text()
+    al_spin = (HERE / 'ecce_golden/al-metal.epwin').read_text() + 'spin yes\ntotal_moment 0\n'
     cases = (
         ('an unknown keyword', si.replace('cutoff', 'cutof', 1), 'has no keyword "cutof"'),
         ('a pressure without cell relaxation', si + 'pressure 10 gpa\n', 'the cell is not relaxed'),
@@ -166,6 +175,9 @@ def checker(top):
         ('an element without pseudopotential', si.replace('  Si ', '  Xe ', 1), 'no pseudopotential for Xe'),
         ('an odd electron count', si.replace('  Si 1.', '  Al 1.', 1), '7 valence electrons'),
         ('a cutoff of zero', re.sub(r'^cutoff .*', 'cutoff 0 ry', si, flags=re.M), 'cutoff is missing or not above zero'),
+        ('a start moment of an element not there', si + 'spin yes\nstart_moment Fe 3\ntotal_moment 0\n', 'no atom called Fe'),
+        ('spin with an odd electron count', al_spin, 'cannot be made with 3 valence electrons'),
+        ('a density of states with spin', si + 'spin yes\ntotal_moment 0\ndos yes\n', 'density of states'),
     )
     for what, text, expected in cases:
         out = verify(top, text)

@@ -35,6 +35,23 @@ Frequency=last
 End=SUGGESTED CITATIONS FOR THIS RUN
 [END]
 
+# NEB, NEB-CI and NEB-TS (#471): the converged path in the IRC Path panel.
+# Energies from the last PATH SUMMARY (not "IRC PATH SUMMARY": the anchor keeps
+# the two apart); it ends where the next section starts.
+[IRCCOORD][IRCENERGY]
+Script=orca.nebpath
+Begin=^\s*PATH SUMMARY
+Frequency=last
+End=^(Straight line distance between images|STATISTICS)
+[END]
+
+# The images of that path; ORCA names the file after the input.
+[IRCGEOM]
+Script=orca.nebgeom
+File=orca.orcain_MEP_trj.xyz
+Begin=orca.orcain_MEP_trj.xyz
+[END]
+
 # IRC points as they are computed (#949): the direction banners and each row
 # of the iteration tables, one entry so the script sees them in output order.
 # The summary above replaces them at the end.
@@ -63,8 +80,8 @@ Begin=orca.orcain.allxyz
 
 # Scan orbitals need the whole output to select the final evaluation after
 # convergence at each point, rather than every optimizer iteration's MOs.
-[SCANPTMO]
-Script=orca.scanmos
+[SCANPTMO][BONDORDER]
+Script=orca.wholeout
 File=orca.orcaout
 Begin=orca.orcaout
 [END]
@@ -153,12 +170,18 @@ Lines=2
 # to text output at all. Deriving ORBENG/ORBOCC from this block instead of
 # the separate "ORBITAL ENERGIES" section since that section truncates to
 # the first 10 virtuals by default while this one prints every orbital.
+# An NEB run prints no population analysis: there the timings end the block.
+# Release (#602): with Opt+Freq the frequencies may run for hours after this
+# line, so the final geometry's orbitals and charges are delivered there.
+# ORCA prints the moments only after the response equations: they wait for
+# the Hessian's own heading.
 [MO][MOBETA][ORBENG][ORBENGBETA][ORBOCC][ORBOCCBETA][MOAOORDER]
 Script=orca.mo
 Begin=MOLECULAR ORBITALS
 Skip=2
 Frequency=last
-End=MULLIKEN POPULATION ANALYSIS
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
+End=MULLIKEN POPULATION ANALYSIS|^TIMINGS\s*$
 [END]
 
 # An IRC's orbitals per point (#751): gensub appends the TS block again and
@@ -197,6 +220,7 @@ Script=orca.orbsym
 Begin=ORBITAL ENERGIES
 Skip=2
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=^-{4,}\s*$
 [END]
 
@@ -230,6 +254,7 @@ Lines=1
 Script=orca.dipole
 Begin=Total Dipole Moment
 Frequency=last
+Release=^SCF HESSIAN\s*$
 End=Rotational spectrum
 [END]
 
@@ -240,6 +265,7 @@ End=Rotational spectrum
 Script=orca.quadpole
 Begin=QUADRUPOLE MOMENT
 Frequency=last
+Release=^SCF HESSIAN\s*$
 End=diagonalized tensor:
 [END]
 
@@ -248,6 +274,7 @@ Script=orca.mulliken
 Begin=MULLIKEN ATOMIC CHARGES
 Skip=2
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=Sum of atomic charges
 [END]
 
@@ -263,6 +290,7 @@ Script=orca.loewdin
 Begin=LOEWDIN ATOMIC CHARGES
 Skip=2
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=LOEWDIN REDUCED ORBITAL CHARGES
 [END]
 
@@ -270,6 +298,7 @@ End=LOEWDIN REDUCED ORBITAL CHARGES
 Script=orca.hirshfeld
 Begin=HIRSHFELD ANALYSIS
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=^  TOTAL
 [END]
 
@@ -277,6 +306,7 @@ End=^  TOTAL
 Script=orca.mbis
 Begin=MBIS ANALYSIS
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=^  TOTAL
 [END]
 
@@ -285,6 +315,7 @@ Script=orca.npa
 Begin=Summary of Natural Population Analysis
 Skip=1
 Frequency=last
+Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=\* Total \*
 [END]
 
@@ -366,6 +397,17 @@ Begin=IR SPECTRUM
 Skip=6
 Frequency=last
 End=The dipole moment derivative
+[END]
+
+# Static polarizability (#282), from "%elprop Polar 1" (Polarizability tick
+# or Raman activities). The raw tensor of the last such block; its row
+# order is the one of ecceqm.parse and gaussian-16.db.
+[POLARIZ]
+Script=orca.polar
+Begin=^The raw cartesian tensor
+Frequency=last
+Skip=0
+End=^diagonalized tensor
 [END]
 
 # Raman activities/depolarization ratios (issue #173), requested by
@@ -622,6 +664,18 @@ History=dE
 [PROGRESS]
 Begin=^\s+\*\s+SCF CONVERGED AFTER\s+\d+ CYCLES
 Progress=scf converged=yes
+[END]
+
+# SCF iterations and convergence per SCF (one per geometry step), for the
+# Geometry Step Plots (#706).  The success banner is matched on the SUCCESS
+# line, not its count line, which the Progress entry above has; a failed SCF
+# has its count on the matching line and the next line is harmless.
+[SCFITERVEC][SCFCONVVEC]
+Script=orca.scfhist
+Begin=^\s+\*\s+SUCCESS\s+\*\s*$|SCF NOT CONVERGED AFTER\s+\d+\s+CYCLES
+Frequency=all
+Skip=0
+Lines=2
 [END]
 
 # What "FINAL SINGLE POINT ENERGY" contains: the box names it (#826).

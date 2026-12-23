@@ -759,3 +759,32 @@ The run's slope assertion failed (0.0489 versus 0.030 nm/ps), but this
 fixture retains the actual output for parser compatibility, which does
 not depend on the slope assertion. Regenerate with the existing pull test
 and preserve the joined file before its temporary directory is removed.
+
+### Derived: `orca/h2o_opt_scf_failed.out` (#706)
+
+`orca/h2o_opt.out` with the success banner of its third SCF replaced by an
+ERROR / "SCF NOT CONVERGED AFTER 5 CYCLES" banner. Hand-edited on purpose, to
+exercise the failure branch of `orca.scfhist`; the wording of ORCA's failure
+banner is from its manual, not from a captured run.
+
+### Derived: `cp2k/nio_u_opt_scf_failed.cp2kout` (#706)
+
+`cp2k/nio_u_opt.cp2kout` with the "SCF run converged" line of step 2 replaced
+by "SCF run NOT converged" and step 3 given a second inner run plus an "outer
+SCF loop converged" line. Hand-edited to exercise `cp2k.scfhist`; the wording
+is from the CP2K source as remembered, not from a captured run.
+
+### Derived: `qe/h2o_relax_scf_failed.pwout` (#706)
+
+`qe/h2o_relax.pwout` with the "convergence has been achieved" line of its
+second SCF replaced by "convergence NOT achieved after 100 iterations:
+stopping" (pw.x's wording, kept; the run in reality ends there).
+
+### Derived: `ecceqm/h2o_opt_scf.qmout` (#706)
+
+`ecceqm/h2o_opt.qmout` with a `scf_iterations N` / `scf_converged 1` pair
+(invented counts 9, 7, 6, 4) after each `energy_step`, the lines
+`write_opt_step` now writes. Regenerate from a real run when a build exists.
+* `cp2k/nio_u_hirshfeld_density` -- derived: the Hirshfeld table of
+  `cp2k/nio_u_opt` under an echoed `SHAPE_FUNCTION DENSITY`. It tests the
+  column layout; the numbers are those of the Gaussian shape.

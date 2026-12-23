@@ -46,17 +46,19 @@ namespace {
 
 const wxWindowID ID_ANALYSIS = wxNewId();
 const wxWindowID ID_RUN = wxNewId();
+const wxWindowID ID_ADD = wxNewId();
 const wxWindowID ID_EXPORT = wxNewId();
 const wxWindowID ID_SHOW = wxNewId();
 const wxWindowID ID_COLOUR = wxNewId();
 
 //  Choice order of the Analysis control, and the CLI's names for them.
-const char *KEYS[] = { "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond" };
+const char *KEYS[] = { "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence" };
 const char *LABELS[] = { "Radial distribution g(r)", "Energy terms",
                          "RMSD from the start",
                          "RMSF per atom or residue", "Radius of gyration",
-                         "Density profile", "Hydrogen bonds" };
-const int NKEYS = 7;
+                         "Density profile", "Hydrogen bonds",
+                         "Residence time in a shell" };
+const int NKEYS = 8;
 
 //  Not GROMACS: the code's own <code>.mdsystem lists what it has (#1484).
 bool offerOf(IPropCalculation *calc, MdAnalysisRun::Offer& offer)
@@ -108,7 +110,7 @@ IMPLEMENT_DYNAMIC_CLASS(GmxAnalysisPanel, VizPropertyPanel)
 GmxAnalysisPanel::GmxAnalysisPanel()
   : VizPropertyPanel(), p_analysis(0), p_offered(false), p_rmaxLabel(0), p_binLabel(0), p_timeLabel(0), p_fields(0), p_ref(0), p_sel(0), p_group(0),
     p_rmax(0), p_bin(0), p_slices(0), p_begin(0), p_end(0), p_distance(0), p_angle(0), p_axis(0), p_dens(0),
-    p_show(0), p_per(0), p_colour(0), p_terms(0), p_run(0), p_export(0), p_plot(0), p_table(0), p_results(0),
+    p_show(0), p_per(0), p_colour(0), p_terms(0), p_run(0), p_add(0), p_tstar(0), p_tstarLabel(0), p_adding(false), p_export(0), p_plot(0), p_table(0), p_results(0),
     p_status(0), p_showLabel(0), p_gauge(0), p_haveResult(false), p_started(0),
     p_painted(false), p_savedBinding(0)
 {
@@ -205,7 +207,12 @@ void GmxAnalysisPanel::build()
   p_binLabel = new wxStaticText(this, wxID_ANY, "Bin width (nm):");
   rdfRow->Add(p_binLabel, 0, MID | wxRIGHT, 4);
   p_bin = new wxTextCtrl(this, wxID_ANY, "0.002", wxDefaultPosition, NUM);
-  rdfRow->Add(p_bin, 0, MID);
+  rdfRow->Add(p_bin, 0, MID | wxRIGHT, 8);
+  p_tstarLabel = new wxStaticText(this, wxID_ANY, "t* (ps):");
+  rdfRow->Add(p_tstarLabel, 0, MID | wxRIGHT, 4);
+  p_tstar = new wxTextCtrl(this, wxID_ANY, "0", wxDefaultPosition, NUM);
+  p_tstar->SetToolTip("An absence from the shell of up to t* ps does not end a stay (Impey et al. use 2 ps); 0: any absence ends it.");
+  rdfRow->Add(p_tstar, 0, MID);
   p_fields->Add(rdfRow, 0);
   label("Axis:");
   wxBoxSizer *densRow = new wxBoxSizer(wxHORIZONTAL);
@@ -266,9 +273,12 @@ void GmxAnalysisPanel::build()
   wxBoxSizer *bar = new wxBoxSizer(wxHORIZONTAL);
   p_run = new wxButton(this, ID_RUN, "Run");
   p_run->SetToolTip("Analyse the stored trajectory and energies");
+  p_add = new wxButton(this, ID_ADD, "Add to plot");
+  p_add->SetToolTip("Run again and keep the g(r) curves already drawn, to compare e.g. Na-O, Cl-O and Na-Cl");
   p_export = new wxButton(this, ID_EXPORT, "Export .csv...");
   p_export->Enable(false);
   bar->Add(p_run, 0, wxRIGHT, 4);
+  bar->Add(p_add, 0, wxRIGHT, 4);
   bar->Add(p_export, 0, wxRIGHT, 12);
   p_showLabel = new wxStaticText(this, wxID_ANY, "Plot:");
   bar->Add(p_showLabel, 0, MID | wxRIGHT, 4);
@@ -314,6 +324,7 @@ void GmxAnalysisPanel::build()
   Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { colourAtoms(p_colour->GetValue()); },
        ID_COLOUR);
   Bind(wxEVT_BUTTON, &GmxAnalysisPanel::onRun, this, ID_RUN);
+  Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { run(true); }, ID_ADD);
   Bind(wxEVT_BUTTON, &GmxAnalysisPanel::onExport, this, ID_EXPORT);
   p_timer.reset(new wxTimer(this));
   Bind(wxEVT_TIMER, &GmxAnalysisPanel::onTimer, this);
@@ -327,7 +338,7 @@ void GmxAnalysisPanel::build()
 void GmxAnalysisPanel::showFields()
 {
   const std::string a = analysis();
-  const bool rdf = a == "rdf", hb = a == "hbond", en = a == "energy";
+  const bool res = a == "residence", rdf = a == "rdf" || res, hb = a == "hbond", en = a == "energy";
   const bool grp = a == "rms" || a == "rmsf" || a == "gyrate" || a == "density";
   //  Rows in Add order: label then control; index 2k and 2k+1.
   const bool rows[] = { rdf || hb, rdf || hb, grp, rdf, a == "density", en,
@@ -342,10 +353,17 @@ void GmxAnalysisPanel::showFields()
     refLabel->GetWindow()->SetLabel(hb ? "Group:" : "Reference:");
   if (selLabel && selLabel->GetWindow())
     selLabel->GetWindow()->SetLabel(hb ? "Second group (optional):" : "Selection:");
-  p_showLabel->Show(rdf || hb);
-  p_show->Show(rdf || hb);
+  p_tstar->Show(res);
+  p_tstarLabel->Show(res);
+  p_add->Show(a == "rdf");
+  //  The field is shared with g(r); the unit in the label is the code's own.
+  wxString rmaxText = p_rmaxLabel->GetLabel();
+  if (rmaxText.Replace(res ? "Cut-off" : "Shell radius", res ? "Shell radius" : "Cut-off"))
+    p_rmaxLabel->SetLabel(rmaxText);
+  p_showLabel->Show((rdf && !res) || hb);
+  p_show->Show((rdf && !res) || hb);
   const wxString firstPlot = hb ? "number against time" : "g(r)";
-  if ((rdf || hb) && p_show->GetString(0) != firstPlot) {
+  if (((rdf && !res) || hb) && p_show->GetString(0) != firstPlot) {
     p_show->Clear();
     p_show->Append(firstPlot);
     p_show->Append(hb ? "correlation C(t)" : "cn(r), coordination number");
@@ -381,7 +399,8 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
   if (name == "ref") p_ref->SetValue(v);
   else if (name == "sel") p_sel->SetValue(v);
   else if (name == "group") p_group->SetValue(v);
-  else if (name == "rmax") p_rmax->SetValue(v);
+  else if (name == "rmax" || name == "cutoff") p_rmax->SetValue(v);
+  else if (name == "tstar") p_tstar->SetValue(v);
   else if (name == "bin") p_bin->SetValue(v);
   else if (name == "slices") p_slices->SetValue(v);
   else if (name == "distance") p_distance->SetValue(v);
@@ -607,6 +626,11 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
     p_begin->ChangeValue(p_autoBegin);
   }
   p_lastJson = last;
+  //  Add to plot: the curves of the result being replaced stay, with a key.
+  const bool same = p_haveResult && p_result.get("calc").str() == res.get("calc").str();
+  if (res.get("analysis").str() != "rdf" || !same || !p_adding) p_kept.clear();
+  else p_kept.push_back(p_result);
+  p_adding = false;
   p_result = res;
   p_haveResult = true;
   p_export->Enable(true);
@@ -774,16 +798,21 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
     args.push_back(opt);
     args.push_back(v);
   };
-  if (a == "rdf" || a == "hbond") {
+  if (a == "rdf" || a == "hbond" || a == "residence") {
     const std::string r = trim(value(p_ref)), s = trim(value(p_sel));
     if (r.empty()) problem = "Choose the reference group.";
-    else if (a == "rdf" && s.empty()) problem = "Choose the selection.";
+    else if ((a == "rdf" || a == "residence") && s.empty()) problem = "Choose the selection.";
     args.push_back("--ref"); args.push_back(r);
     if (!s.empty()) { args.push_back("--sel"); args.push_back(s); }
   }
   if (a == "hbond") {
     number(p_distance, "--distance", "The distance");
     number(p_angle, "--angle", "The angle");
+  }
+  if (a == "residence") {
+    number(p_rmax, "--cutoff", "The shell radius");
+    number(p_tstar, "--tstar", "t*");
+    number(p_bin, "--bin", "The bin width");
   }
   if (a == "rdf") {
     number(p_rmax, "--rmax", "The cut-off");
@@ -816,7 +845,7 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
   return args;
 }
 
-bool GmxAnalysisPanel::run()
+bool GmxAnalysisPanel::run(bool add)
 {
   if (p_job) {
     setStatus("Still running the last analysis.");
@@ -828,9 +857,19 @@ bool GmxAnalysisPanel::run()
     setStatus(U(problem));
     return false;
   }
+  p_adding = add && args[0] == "rdf" && p_haveResult && p_result.get("analysis").str() == "rdf";
   startJob(args, args[0] == "hbond" ? wxString("Finding the hydrogen bonds...")
            : wxString("Analysing the run..."), JOB_RUN);
   return (bool)p_job;
+}
+
+//  "Na - O": what a g(r) curve is of, from the two selections.
+static std::string keyOf(const MiniJson& res)
+{
+  std::string k;
+  for (const MiniJson& g : res.get("groups").items())
+    k += (k.empty() ? "" : " - ") + g.get("selection").str();
+  return k.empty() ? "g(r)" : k;
 }
 
 void GmxAnalysisPanel::redraw()
@@ -855,12 +894,13 @@ void GmxAnalysisPanel::redraw()
   std::vector<std::string> units;
   int drawn = 0;
   const auto& series = shown.get("series").items();
+  const std::string key = a == "rdf" ? keyOf(p_result) : std::string();
   for (size_t k = 0; k < series.size(); k++) {
     //  g(r) and cn(r) differ by orders of magnitude: one at a time.
     if (a == "rdf" && (int)k != p_show->GetSelection()) continue;
     std::vector<double> ys;
     for (const MiniJson& v : series[k].get("values").items()) ys.push_back(num(v));
-    const int c = p_plot->addCurve(xs, ys, U(series[k].get("name").str()), drawn,
+    const int c = p_plot->addCurve(xs, ys, U(key.empty() ? series[k].get("name").str() : key), drawn,
                                    XYPlotCanvas::LINE);
     p_plot->setCurveColour(c, p_plot->palette().series(drawn));
     p_plot->setCurveStyle(c, false, 2);
@@ -868,6 +908,17 @@ void GmxAnalysisPanel::redraw()
     if (std::find(units.begin(), units.end(), u) == units.end()) units.push_back(u);
     drawn++;
   }
+  if (a == "rdf")
+    for (const MiniJson& old : p_kept) {
+      const MiniJson& os = old.get("series").items()[p_show->GetSelection()];
+      std::vector<double> ox, oy;
+      for (const MiniJson& v : old.get("x").get("values").items()) ox.push_back(num(v));
+      for (const MiniJson& v : os.get("values").items()) oy.push_back(num(v));
+      const int c = p_plot->addCurve(ox, oy, U(keyOf(old)), drawn, XYPlotCanvas::LINE);
+      p_plot->setCurveColour(c, p_plot->palette().series(drawn));
+      p_plot->setCurveStyle(c, false, 2);
+      drawn++;
+    }
   std::string ylab;
   if (a == "rdf") ylab = p_show->GetSelection() == 1 ? "cn(r)" : "g(r)";
   else if (drawn == 1) ylab = series.empty() ? "" : series[0].get("name").str();
@@ -897,6 +948,8 @@ void GmxAnalysisPanel::redraw()
     text += g.get("selection").str() + ": " + g.get("atoms").str() + " atoms\n";
   for (const MiniJson& c : p_result.get("commands").items())
     text += c.str() + "\n";
+  if (a == "residence")
+    for (const MiniJson& n : p_result.get("notes").items()) text += n.str() + "\n";
   p_results->ChangeValue(U(text));
   p_plot->Refresh();
 }
@@ -1001,6 +1054,29 @@ bool GmxAnalysisPanel::exportCsv(const wxString& path)
       cols.push_back({ head(columns[c]) });
       for (const MiniJson& r : table.get("rows").items())
         cols.back().push_back(c < r.items().size() ? r.items()[c].str() : std::string());
+    }
+    size_t lines = 0;
+    for (const auto& c : cols) lines = std::max(lines, c.size());
+    for (size_t i = 0; i < lines; i++) {
+      for (size_t c = 0; c < cols.size(); c++)
+        out << (c ? "," : "") << (i < cols[c].size() ? cols[c][i] : std::string());
+      out << "\n";
+    }
+    return (bool)out;
+  }
+  if (!p_kept.empty() && p_result.get("analysis").str() == "rdf") {
+    //  Every curve kept and the last one: r, g(r) and cn(r) for each.
+    std::vector<const MiniJson*> all;
+    for (const MiniJson& k : p_kept) all.push_back(&k);
+    all.push_back(&p_result);
+    std::vector<std::vector<std::string>> cols;
+    for (const MiniJson *r : all) {
+      cols.push_back({ "r (nm) " + keyOf(*r) });
+      for (const MiniJson& v : r->get("x").get("values").items()) cols.back().push_back(v.str());
+      for (const MiniJson& se : r->get("series").items()) {
+        cols.push_back({ se.get("name").str() + " " + keyOf(*r) });
+        for (const MiniJson& v : se.get("values").items()) cols.back().push_back(v.str());
+      }
     }
     size_t lines = 0;
     for (const auto& c : cols) lines = std::max(lines, c.size());

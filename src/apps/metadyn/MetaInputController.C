@@ -7,6 +7,7 @@
   using std::ostrstream;
 #include <unistd.h> // for getcwd()
 
+#include "util/Filesystem.H"
 #include "util/Ecce.H"
 #include "util/EcceMap.H"
 #include "util/SDirectory.H"
@@ -244,11 +245,17 @@ bool MetaEd::write_template(RCommand& localconn, const string& templateFile,
     if (!templateFile.empty()) {
       string templatePathname(Ecce::codeFile(Ecce::CodeParsers, templateFile));
       if (localconn.exists(templatePathname)) {
-        string command = "/bin/cp " + RCommand::quotePath(templatePathname) + " " + RCommand::quotePath(outputFile);
-        status = localconn.exec(command);
+        std::error_code ec;
+        ecce::fs::copy_file(templatePathname, outputFile,
+                            ecce::fs::copy_options::overwrite_existing, ec);
+        status = !ec;
         if (status) {
-          command = "chmod 666 " + RCommand::quotePath(outputFile);
-          status = localconn.exec(command);
+          ecce::fs::permissions(outputFile,
+              ecce::fs::perms::owner_read | ecce::fs::perms::owner_write |
+              ecce::fs::perms::group_read | ecce::fs::perms::group_write |
+              ecce::fs::perms::others_read | ecce::fs::perms::others_write,
+              ec);
+          status = !ec;
         }
       }
     }

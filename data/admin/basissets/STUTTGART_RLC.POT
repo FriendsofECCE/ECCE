@@ -334,7 +334,7 @@ ecp_potential%l=1%shell=P-G POTENTIAL%num_exponents=2
 2 2.96880000 82.81110900
 2 1.48440000 3.37968200
 ecp_potential%l=2%shell=D-G POTENTIAL%num_exponents=2
-2 1.90660000 10.40327700
+2 1.90660000 10.30427700
 2 0.95330000 7.58803200
 ecp_potential%l=3%shell=F-G POTENTIAL%num_exponents=1
 2 2.30750000 -21.47793600

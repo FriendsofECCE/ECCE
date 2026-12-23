@@ -55,6 +55,7 @@
 # leave the scalar TE holding that average rather than the last step.
 [TE][TEVEC][PRESSURE][MDPEVEC][MDKEVEC][MDVOLVEC][MDDENSVEC]
 Script=gromacs.energy
+Batch=yes
 Begin=^\s*Energies \(kJ/mol\)
 Frequency=all
 Skip=0
@@ -65,6 +66,7 @@ End=^\s*$
 # before the energies marker, so the energies entry never sees it.
 [TIMEVEC]
 Script=gromacs.time
+Batch=yes
 Begin=^\s+\d+\s+-?\d+\.\d{5}\s*$
 Frequency=all
 Skip=0
@@ -97,7 +99,7 @@ Lines=1
 # The trajectory gensub leaves in ecce-parse-traj.txt (<= 100 frames), one
 # GEOMTRACE step per frame, with the frame's box as LATTICEVEC; a File= parse
 # like Gaussian's fort.7.
-[GEOMTRACE][LATTICEVEC][FRAMETIME]
+[GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
 Script=gromacs.geomtrace
 File=ecce-parse-traj.txt
 Begin=ecce-parse-traj.txt

@@ -348,6 +348,20 @@ ignored. Leave the element boxes empty for a calculation without U.
   starting magnetisation as well. **Verify** warns when U is set on a
   transition metal without spin polarisation.
 
+## What Verify checks
+
+**Verify** marks the line of every keyword pw.x knows with a valid value, and
+points at the line when something is wrong: a keyword in the wrong namelist or
+with the wrong type of value, `nat` or `ntyp` that disagrees with the cards, an
+atom without a pseudopotential line, a missing or very small `ecutwfc`,
+`ecutrho` below 4 x `ecutwfc`, smearing without `degauss`, fixed occupations
+with an odd number of electrons, a missing or empty `K_POINTS`, `CELL_PARAMETERS`
+together with `ibrav` other than 0 (or `ibrav = 0` without it), a relaxation
+without `&IONS` or `&CELL`, and spin without `starting_magnetization`. A word the
+checker does not know is shown as unsure, not wrong: pw.x versions differ. It
+only warns; you can still launch. A band-structure calculation is two inputs in
+one file, and each is checked on its own.
+
 The results list the Hubbard energy among the energy components, and the
 output file prints the occupation matrices of the corrected orbitals.
 

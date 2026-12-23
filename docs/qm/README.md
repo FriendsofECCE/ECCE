@@ -244,7 +244,8 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   TightOpt (1e-4, 3e-5; 1e-3, 6e-4; 1e-6). No redundant internal coordinates,
   so a floppy molecule needs more steps than ORCA's.
 * Output: one block per accepted geometry, written as soon as it is known:
-  `opt_step N`, `energy_step E`, `opt_criteria ...`, `begin geometry`
+  `opt_step N`, `energy_step E`, `scf_iterations N`, `scf_converged 1|0`,
+  `opt_criteria ...`, `begin geometry`
   (index symbol x y z, angstrom), `begin gradient` (hartree/bohr). Then the
   usual output for the final geometry, plus `runtype`, `opt_converged` and
   `opt_evaluations`. A gradient run has the one block. ECCE turns the blocks

@@ -2,6 +2,7 @@
 #define _BUILDER_H_
 
 namespace PocketFinder { struct Result; }
+#include <deque>
 #include <map>
 #include <memory>
   using std::map;
@@ -58,7 +59,7 @@ class ChemistryTask;
 class ContextHistory;
 class GeomConstraintModel;
 class GeomConstraintUse;
-class GeomConstraintsDialog;
+class GeomConstraintsPanel;
 class TearableContent;
 class ContextPanel;
 class ewxButton;
@@ -273,6 +274,7 @@ class Builder: public BuilderGUI,
     const static string NAME_TOOL_PBC;
     const static string NAME_TOOL_LAYER;
     const static string NAME_TOOL_SLICER;
+    const static string NAME_TOOL_CONSTRAINTS;
 
     const static string NAME_TOOLBAR_FILE;
     const static string NAME_TOOLBAR_MODE;
@@ -363,9 +365,11 @@ class Builder: public BuilderGUI,
       // and saved with the calculation when the structure is saved.
       void showConstraints();
       GeomConstraintModel *constraintModel(bool create);
+      /// Bring the constraints in line with the atoms; says what changed.
+      void constraintsFollowStructure();
       std::vector<int> constraintSelection();
       void constraintsEdited();
-      /// The constraints window's Save: saves the structure.
+      /// The constraints panel's Save: saves the structure.
       bool saveFromConstraints();
       bool constraintsUnsaved() const;
       bool constraintsReadOnly() const;
@@ -414,7 +418,14 @@ class Builder: public BuilderGUI,
       /// first atom) becomes the SMILES fragment, whose [*] is the
       /// attachment point.  @return why nothing changed, or empty
       string replaceGroupFromSmiles(const string& smiles);
-      GeomConstraintsDialog *constraintsDialog() { return p_constraintsDialog; }
+      /// The same with the structure selected in the Structure Library;
+      /// hydrogen is the library atom that is replaced by the bond, -1 for
+      /// the default (the only one, else the first on a carbon).
+      string replaceGroupFromLibrary(int hydrogen);
+      string replaceGroupWith(const string& smiles, const string& fragment);
+      string libraryFragmentText(int hydrogen, string& text,
+                                 vector<int>& choices, vector<string>& names);
+      GeomConstraintsPanel *constraintsPanel() { return p_constraintsPanel; }
       virtual void center();
       virtual bool isAutoCenter() const;
       virtual bool atomsOutsideView();
@@ -950,10 +961,29 @@ class Builder: public BuilderGUI,
       map<string, IPropCalculation*> p_calculations;
       map<string, GeomConstraintModel*> p_constraintModels;
       map<string, bool> p_constraintsDirty;
-      GeomConstraintsDialog *p_constraintsDialog;
+      GeomConstraintsPanel *p_constraintsPanel;
       class DistortBondsDialog *p_distortDlg = 0;
       wxPoint p_rightDownAt;
       void saveConstraints();
+
+      /// The constraints by atom number, so that they survive an undo, which
+      /// replaces the fragment and every atom in it.
+      struct ConstraintRecord {
+        vector<int> atoms;
+        bool restraint;
+        double value, spring, scanStep;
+        int scanSteps;
+      };
+      struct ConstraintSnapshot {
+        size_t elements;    ///< hash of the elements in order
+        size_t structure;   ///< the same with the coordinates
+        int numbering;      ///< changes when atoms come, go or are reordered
+        vector<ConstraintRecord> records;
+      };
+      map<string, std::deque<ConstraintSnapshot> > p_constraintHistory;
+      static vector<ConstraintRecord> constraintRecords(const GeomConstraintModel& model);
+      void rememberConstraints(const string& url, const GeomConstraintModel& model);
+      string adoptConstraints(const string& url, GeomConstraintModel& model);
       IPropCalculation *p_calculation;
       map<string, CommandManager*> p_commandManagers;
       // Executed commands no undo stack took; callers may still read them
@@ -994,6 +1024,10 @@ class Builder: public BuilderGUI,
       //  overlay -- only a real user click or tab into a panel can.
       //  See the comment on OnChildFocus() in Builder.C (#111).
       int p_panelBuildDepth;
+
+      //  Running calculations whose last geometry step was shown when
+      //  their first orbitals arrived (#602); reset below Submitted.
+      set<string> p_showedLastStep;
 
       //  The Periodic Builder was opened by the code, not the user: it is
       //  not saved as shown, so a non-periodic calculation opened next

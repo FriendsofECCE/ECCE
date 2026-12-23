@@ -165,7 +165,19 @@ def qmGeoVibCase(display, project):
     log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT",
                        ["wait 4000", "constraints show", "constraints select 1 2",
                         "constraints press constrain no", "constraints list",
+                        # The open panel follows a deletion and its undo (#381).
+                        "constraints select 3", "key delete", "wait 500",
+                        "constraints list", "undo", "wait 500", "constraints list",
+                        "constraints select 2", "key delete", "wait 500",
+                        "constraints text", "constraints list",
+                        "undo", "wait 500", "constraints list",
                         "wait 500", "quit"], "file://" + calc + "/")
+    counts = re.findall(r"constraints rows=(\d+)", log)
+    check(counts == ["1", "1", "1", "0", "1"],
+          "a constraint survives another atom's deletion and undo, goes with its "
+          "own atom and comes back: %s" % counts, log[-3000:])
+    check(re.search(r"constraints shown=1 text: 1 constraint was removed", log)
+          is not None, "the panel says that the constraint was removed", log[-3000:])
     m = re.search(r"constraints rows=(\d+) note: (.*)", log)
     check(m is not None and m.group(1) == "1" and
           "not used by a GeoVib run (frequencies need an unconstrained minimum)"

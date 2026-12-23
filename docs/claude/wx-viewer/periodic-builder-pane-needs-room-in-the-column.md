@@ -12,6 +12,8 @@ their window is then not moved or hidden, so it stays where it was created
 `Builder::makeRoomFor` (Tools menu click, and the Periodic Builder after its
 contents change size) renumbers the column's positions, gives the pane the
 spare height, and closes the least wanted tool panes until it fits.
+A tool whose floor already holds all its controls (`p_contentFloored`, e.g.
+Symmetry) gets no share of the spare height: it goes to Build.
 The Periodic Builder's controls sit in a `wxScrolledWindow` (it is built by
 `PBC::Create`, which bypasses `PBCGUI::Create`) and the panel must never
 `Fit()` or `Centre()` itself: it is AUI-managed.

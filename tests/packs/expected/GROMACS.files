@@ -2,6 +2,7 @@ cap/GROMACS.edml
 config/GROMACS.xml
 manifest.json
 parsers/ai.gromacs
+parsers/gmx_beads.py
 parsers/gmx_ions.py
 parsers/gromacs.desc
 parsers/gromacs.energy
@@ -12,6 +13,7 @@ parsers/gromacs.mdavg
 parsers/gromacs.mkndx
 parsers/gromacs.prepare
 parsers/gromacs.pull
+parsers/gromacs.remotecheck
 parsers/gromacs.time
 parsers/gromacs.tpl
 parsers/grompp_warn.py

@@ -19,7 +19,28 @@ class Fragment;
 class CifIO
 {
 public:
-  static bool read(Fragment& frag, std::istream& in, bool genBonds);
+  // Disorder as the file names it: of each assembly one group is there.
+  struct Group {
+    std::string id;
+    double occupancy = 0;                // mean over its sites
+    std::vector<std::string> labels;
+  };
+  struct Assembly {
+    std::string name;                    // "" when the file names none
+    std::vector<Group> groups;
+    size_t best = 0;                     // highest occupancy: the default
+  };
+  // What a file leaves open, for the question the import asks.
+  struct Choices {
+    std::vector<Assembly> assemblies;
+  };
+  static bool choices(std::istream& in, Choices& out);
+
+  // options: words "key=value".  disorder=A:2,B:1 keeps group 2 of assembly
+  // A and 1 of B (".:2" for an unnamed assembly, "2" for every assembly that
+  // has it); without it the group of the highest occupancy.
+  static bool read(Fragment& frag, std::istream& in, bool genBonds,
+                   const std::string& options = "");
   static bool write(Fragment& frag, std::ostream& out);
 
   // Why the last read() or write() returned false.

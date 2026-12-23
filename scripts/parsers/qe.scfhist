@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+# SCF iterations and convergence of every SCF pw.x runs (one per geometry
+# step of a relax or vc-relax), for the Geometry Step Plots (#706).
+#     convergence has been achieved in  10 iterations
+#     convergence NOT achieved after 100 iterations: stopping
+
+import re
+import sys
+
+from xtb_parse import configure_streams, scalar
+
+configure_streams()
+
+m = re.search(r"convergence (has been achieved in|NOT achieved after)\s+(\d+)\s+iterations",
+              sys.stdin.read(), re.ASCII)
+if m:
+    scalar("SCFITERVEC", m.group(2), "NA")
+    scalar("SCFCONVVEC", "1" if m.group(1).startswith("has") else "0", "NA")

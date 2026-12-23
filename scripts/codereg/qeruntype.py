@@ -101,6 +101,31 @@ class QeRunTypePanel(EccePanel):
             bandSizer.AddWidget(self.bandSteps)
             self.panelSizer.Add(bandSizer)
 
+            # Also one more pw.x run; the parser makes the curve from its levels.
+            dosSizer = EcceBoxSizer(self, label="Density of States", cols=1)
+            self.dos = EcceCheckBox(self,
+                                    label=" Density of states",
+                                    name="ES.Runtype.PW.Dos",
+                                    default=False,
+                                    export=1)
+            dosSizer.AddWidget(self.dos)
+            self.dosGrid = EcceTextInput(self,
+                                         name="ES.Runtype.PW.DosGrid",
+                                         default="",
+                                         label="k-point grid (empty: twice the SCF's):",
+                                         export=1)
+            dosSizer.AddWidget(self.dosGrid)
+            self.dosWidth = EcceFloatInput(self,
+                                           unit="eV",
+                                           name="ES.Runtype.PW.DosWidth",
+                                           default=0.0,
+                                           hardRange="[0..)",
+                                           softRange="[0..1]",
+                                           label="Gaussian width (0: tetrahedra):",
+                                           export=1)
+            dosSizer.AddWidget(self.dosWidth)
+            self.panelSizer.Add(dosSizer)
+
         elif EcceGlobals.RunType == "Geometry":
 
             # calculation='relax'.  Forces are NOT offered as a choice
@@ -229,6 +254,8 @@ class QeRunTypePanel(EccePanel):
         if EcceGlobals.RunType == "Energy":
             self.bandPath.Enable(self.bands.GetValue())
             self.bandSteps.Enable(self.bands.GetValue())
+            self.dosGrid.Enable(self.dos.GetValue())
+            self.dosWidth.Enable(self.dos.GetValue())
         if EcceGlobals.RunType == "Dynamics":
             c = self.thermostat.GetValue()
             self.mdTemperature.Enable(not c.startswith("Constant energy (no"))

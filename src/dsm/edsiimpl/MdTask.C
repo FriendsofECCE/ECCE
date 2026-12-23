@@ -4,11 +4,13 @@
 *
 */
 
+#include <memory>
 #include <strstream>
   using std::istrstream;
   using std::ostrstream;
   using std::ends;
 
+#include "tdat/LatticeDef.H"
 #include "util/DavException.H"
 #include "util/EcceURL.H"
 #include "util/InvalidException.H"
@@ -73,9 +75,12 @@ bool MdTask::getFragment(Fragment& frag)
 {
   bool ret = false; 
 
+  //  A calculation made from files stands in a plain project, without a study
+  //  (session): its own structure needs none, only the search before it does.
+  ret = getTaskFragment(frag);
   Session *session = getSession();
-  if (session != 0) {
-    MdTask *searchTask = this;
+  if (!ret && session != 0) {
+    MdTask *searchTask = dynamic_cast<MdTask*>(getInputProvider(session));
     while ( (!ret) && (searchTask != 0) ) {
       ret = searchTask->getTaskFragment(frag);
       
@@ -103,9 +108,10 @@ bool MdTask::getFragmentSummary(FragmentSummary& fragSum)
 {
   bool ret = false; 
 
+  ret = getTaskFragmentSummary(fragSum);
   Session *session = getSession();
-  if (session != 0) {
-    MdTask *searchTask = this;
+  if (!ret && session != 0) {
+    MdTask *searchTask = dynamic_cast<MdTask*>(getInputProvider(session));
     while ( (!ret) && (searchTask != 0) ) {
       
       ret = searchTask->getTaskFragmentSummary(fragSum);
@@ -229,11 +235,27 @@ bool MdTask::fragment(Fragment* frag)
   }
   EcceURL moleculeUrl;
 
-  // A PDB file would hold beads as atoms without an element.
+  // A PDB file would hold beads as atoms without an element, so a bead
+  // structure (a Martini run, #1201) is kept as chemsys.mvm text of its own
+  // beside the PDB files, and read before them.
   if (frag && frag->numBeads() > 0) {
-    p_msgStack->add("BEADS", "The structure is made of beads, which this "
-                    "code cannot take.");
-    return false;
+    ostrstream os;
+    frag->dumpMVM(os, true);
+    os << ends;
+    try {
+      istrstream is(os.str());
+      getVDoc()->addConfiguration(getBeadsName(), &is);
+    }
+    catch (DavException& davException) {
+      p_msgStack->add("UNABLE_TO_COMPLETE_REQUEST", davException.what());
+      return false;
+    }
+    return true;
+  }
+  // A structure of atoms replaces any beads left by an earlier launch.
+  {
+    getEDSI()->setURL(getVDoc()->getConfiguration(getBeadsName()));
+    if (getEDSI()->exists()) getEDSI()->removeResource();
   }
 
   if (frag && frag->numAtoms()>0) { // save fragment to file
@@ -370,6 +392,28 @@ bool MdTask::getTaskFragment(Fragment& frag)
 {
   bool ret = false;
   istream *is = 0;
+
+  // Beads first (#1201); the output PDB of a finished run gives their place.
+  getEDSI()->setURL(getVDoc()->getConfiguration(getBeadsName()));
+  if (getEDSI()->exists()) {
+    std::unique_ptr<istream> bis(getEDSI()->getDataSet());
+    if (bis && frag.restoreMVM(*bis, 1.0, false)) {
+      istream *pdb = getDataFile(JCode::FRAGMENT_OUTPUT);
+      if (pdb) {
+        Fragment last;
+        if (last.restorePDB(*pdb, 1.0, false) && last.numAtoms() == frag.numAtoms()) {
+          frag.coordinates(last.coordinates(), last.numAtoms());
+          //  A run at constant pressure ends in another box than it began.
+          if (last.getLattice()) frag.setLattice(new LatticeDef(*last.getLattice()));
+        }
+        delete pdb;
+        frag.wrapIntoCompactCell(false);
+      }
+      frag.useSymmetry(false);
+      return true;
+    }
+    frag.clear();
+  }
 
   // Get output fragment, if exists
   is = getDataFile(JCode::FRAGMENT_OUTPUT);
@@ -830,6 +874,13 @@ string MdTask::getCalcName() const
 string MdTask::getOriginalFragmentName() const
 {
   return getVDoc()->getOriginalMoleculeName();
+}
+
+
+// The bead structure of the task (#1201), stored as chemsys.mvm text.
+string MdTask::getBeadsName() const
+{
+  return getInputFragmentName() + ".beads";
 }
 
 

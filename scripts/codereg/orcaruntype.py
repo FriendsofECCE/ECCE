@@ -1,8 +1,10 @@
 from templates import *
 
-NEB_RUNTYPES = ("Transition State (NEB-TS)",
+NEB_RUNTYPES = ("Transition State (NEB)",
+                "Transition State (NEB-CI)",
+                "Transition State (NEB-TS)",
                 "Transition State (NEB-TS) + Frequencies")
-FREQ_RUNTYPES = ("Vibration", "GeoVib", NEB_RUNTYPES[1])
+FREQ_RUNTYPES = ("Vibration", "GeoVib", NEB_RUNTYPES[3])
 
 # ECCE ORCA "Runtype Details" dialog (issue #38, reduced scope).
 #
@@ -107,7 +109,7 @@ class OrcaRunTypePanel(EccePanel):
 
         # Reactant, product and TS guess are picked in the Calculation Editor.
         if EcceGlobals.RunType in NEB_RUNTYPES:
-            nebSizer = EcceBoxSizer(self, label="Transition State (NEB-TS)",
+            nebSizer = EcceBoxSizer(self, label="Nudged Elastic Band",
                                     cols=1)
             self.nebImages = EcceSpinCtrl(self,
                                           hardRange="[2..)",
@@ -231,6 +233,16 @@ class OrcaRunTypePanel(EccePanel):
                                    export=1)
         chargeSizer.AddWidget(self.useNbo)
         self.panelSizer.Add(chargeSizer)
+
+        # "%elprop Polar 1" for any run type; ai.orca writes it, orca.polar reads it.
+        polarSizer = EcceBoxSizer(self, label="Properties", cols=1)
+        self.usePolar = EcceCheckBox(self,
+                                     label=" Polarizability",
+                                     name="ES.Runtype.ORCA.UsePolarizability",
+                                     default=False,
+                                     export=1)
+        polarSizer.AddWidget(self.usePolar)
+        self.panelSizer.Add(polarSizer)
 
         self.AddButtons()
 

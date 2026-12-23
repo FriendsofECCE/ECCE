@@ -22,6 +22,7 @@ for the script that makes the zip.
 | `parsers/ai.foo` | fills in the skeleton |
 | `parsers/foo_job.py` | the line of the job script that runs the program |
 | `parsers/foo.launchpp` | runs just before a launch; must exist, may do nothing |
+| `parsers/foo.remotecheck` | optional: checks the input on the compute machine (see below) |
 | `parsers/foo.desc` | which lines of the output go to which script |
 | `parsers/foo.energy` | reads the energy from those lines |
 | `parsers/foo.expt` | imports an output made outside ECCE |
@@ -80,6 +81,40 @@ The script prints the result:
 defined in the pack, with a plot: `properties/`, described in
 `docs/claude/codereg/code-pack-manifest-format-475.md`. That page also says how to add
 help pages and example calculations.
+
+A stage that takes hours after the results you want (frequencies after an optimisation)
+can be told to deliver them early: `Release=<regex>` in the entry, see
+`docs/claude/codereg/release-delivers-last-blocks-before-the-frequencies-602.md`.
+
+## A check on the compute machine
+
+A program that can check its own input can do so before the job is submitted,
+also when it is not installed where ECCE runs. In `cap/Foo.edml`, next to
+`<LaunchPreprocessor>`:
+
+```xml
+<RemoteCheck>foo.remotecheck</RemoteCheck>
+```
+
+and in `parsers/foo.launchpp`, for the inputs to be checked, print the line
+`ECCE-REMOTE-CHECK`. Without that line the check is not run.
+
+`foo.remotecheck` is a `sh` script. It runs in the run directory, after the files
+have arrived, with the modules, set-up and environment of the job. `$program` is
+the registered program and `$input` the input file. Make files only in
+`ecce-check.d`, which ECCE deletes. ECCE ends the script after 30 s.
+
+| Exit status | What the user sees |
+|---|---|
+| 0 | the output, as information |
+| 125, 126, 127, or over 30 s | that the input was not checked; the launch goes on |
+| any other | the output, and Cancel or Launch anyway |
+
+When the output needs explaining, name a script in `<RemoteCheckReader>`. ECCE runs
+it on the user's machine as `script -r FILE`; the first line of FILE is the exit
+status, the rest is the output. What it prints after a line `ECCE-LAUNCH-WARNING` is
+the question to the user; without that line all it prints is information. GROMACS
+does this (`gromacs.remotecheck`, `gromacs.launchpp`).
 
 ## Test it
 

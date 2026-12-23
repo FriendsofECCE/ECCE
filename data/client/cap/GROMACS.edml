@@ -73,6 +73,10 @@
   <TaskInputGenerator>md.gmxtask</TaskInputGenerator>
   <ParseSpecification>gromacs.desc</ParseSpecification>
   <LaunchPreprocessor>gromacs.launchpp</LaunchPreprocessor>
+  <!-- Without gmx on the launching machine the preprocessor asks for this
+       check on the compute machine, before the job is submitted. -->
+  <RemoteCheck>gromacs.remotecheck</RemoteCheck>
+  <RemoteCheckReader>gromacs.launchpp</RemoteCheckReader>
 </IntegrationFiles>
 
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->

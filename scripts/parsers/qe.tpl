@@ -9,3 +9,4 @@
 ##QEKPoints##
 ##QEHubbard##
 ##QEBands##
+##QEDos##

@@ -116,7 +116,8 @@ void EDSIMessage::add(const EDSIMessage& stack)
 
 void EDSIMessage::add(const char *key...)
 {
-  static char str[1024];
+  static char str[1024];  // numbers only: a %s has no length limit
+  string text;
 
   string msg;
   string msgstackkey(key);
@@ -158,7 +159,7 @@ void EDSIMessage::add(const char *key...)
             EE_RT_ASSERT(false, EE_FATAL,
                          "Null pointer passed in var args -- doomed to die!");
           } else {
-            sprintf(str, "%s", cptr);
+            text = cptr;
           }
         } else {
           string msg = "Invalid format type: '";
@@ -168,8 +169,9 @@ void EDSIMessage::add(const char *key...)
         }
 
         // Replace the printf()-like substring with the corresponding string
-        msg = msg.replace(idx, type.length(), str);
-        idx += strlen(str);
+        if (type != "%s") text = str;
+        msg = msg.replace(idx, type.length(), text);
+        idx += text.length();
       }
       va_end(ap);
 

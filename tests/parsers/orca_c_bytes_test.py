@@ -177,9 +177,9 @@ def real_cases(all_outputs=False):
                 path = Path(scratch, 'output')
                 path.write_bytes(raw)
                 result = replay(desc, str(path))
-            for i, block in enumerate(result.blocks):
-                if not block.delivered or block.entry.script not in SCRIPTS:
-                    continue
+            # Numbered among the blocks of these scripts: a new entry in orca.desc must not shift them.
+            wanted = [b for b in result.blocks if b.delivered and b.entry.script in SCRIPTS]
+            for i, block in enumerate(wanted):
                 data = block.text.encode('utf-8').replace(b'\xef\xbf\xbd', b'\xff')
                 name = 'real-{}-{}-{}-{}'.format(fixture_no, fixture.stem, i, 'decoy' if decoy else 'clean')
                 yield (name, block.entry.script, data, ARGS, {})

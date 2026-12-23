@@ -86,7 +86,7 @@ def bands_checks(script, cases):
                 (directory / n).write_bytes(base64.b64decode(data))
             (directory / 'Si.pbe-rrkjus.UPF').write_text('<PP_HEADER z_valence="4.0"/>\n')
             with open(str(directory / 'deck.tpl'), 'a') as tpl:
-                tpl.write('##QEBands##\n')
+                tpl.write('##QEBands##\n##QEDos##\n')
             (directory / 'x.param').write_text(BASE + param)
             (directory / 'x.frag').write_text(frag)
             r = subprocess.run([sys.executable, str(script), '-p', '-f', '-n', 'x', '-t', 'deck.tpl'], cwd=str(directory),
@@ -99,6 +99,12 @@ def bands_checks(script, cases):
 
     rc, deck, err = run('ES.Runtype.PW.Bands: 0\n')
     expect('off', rc == 0 and 'ecce-bands' not in deck and "'bands'" not in deck, 'a band run without the box')
+    # What the Calculation Editor shows of the pseudopotentials (#395).
+    atoms = deck.split('ATOMIC_POSITIONS')[1].count('\n  Si')
+    expect('valence', atoms > 0 and 'ai.qe fact: Valence electrons in this run: %d (Si 4 per atom, from the pseudopotentials)\n' % (4 * atoms) in err,
+           '%d atoms: %s' % (atoms, err[:200]))
+    rc, deck, err = run('ES.Runtype.PW.Bands: 0\nCharge: 1\n')
+    expect('valence of an ion', 'this run: %d (Si 4 per atom, from the pseudopotentials; charge +1)' % (4 * atoms - 1) in err, err[:200])
     rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.BandSteps: 10\n')
     expect('default path', rc == 0, 'rc %d %s' % (rc, err[:200]))
     expect('default path', deck.count("calculation = 'bands'") == 1 and 'K_POINTS crystal_b' in deck, 'no bands input')
@@ -112,8 +118,28 @@ def bands_checks(script, cases):
     expect('broken path', rc == 255 and 'L 0.5 0.5' in err, 'rc %d %s' % (rc, err[:200]))
     rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.BandSteps: 0\n')
     expect('zero steps', rc == 255 and 'points per line' in err, 'rc %d %s' % (rc, err[:200]))
-    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Theory.PW.SpinType: Unrestricted\n')
-    expect('spin', rc == 255 and 'without spin polarization' in err, 'rc %d %s' % (rc, err[:200]))
+    dos = 'ES.Runtype.PW.Dos: 1\n'
+    rc, deck, err = run(dos)
+    if rc or '! ecce-dos ' not in deck or "calculation = 'nscf'" not in deck or '  nbnd = ' not in deck or not deck.rstrip().endswith(' 0 0 0'):
+        problems.append('dos: rc %d %s' % (rc, err))
+    rc, deck, err = run(dos + 'ES.Runtype.PW.DosGrid: 6, 6 4\nES.Runtype.PW.DosWidth: 0.15\nES.Runtype.PW.Bands: 1\n')
+    if rc or '! ecce-dos 6 6 4 0.15\n' not in deck or not deck.rstrip().endswith('K_POINTS automatic\n  6 6 4 0 0 0') or \
+            not 0 < deck.find('! ecce-bands') < deck.find('! ecce-dos'):
+        problems.append('dos with a grid: rc %d %s' % (rc, err))
+    for bad in ('ES.Runtype.PW.DosGrid: 6 6\n', 'ES.Runtype.PW.DosGrid: 6 0 6\n', 'ES.Runtype.PW.DosWidth: -1\n'):
+        rc, deck, err = run(dos + bad)
+        if not rc or not err:
+            problems.append('dos accepts ' + bad)
+    # Spin: both runs are written, with the moment on the marker line for the count of filled bands.
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.Dos: 1\nES.Theory.PW.SpinType: Unrestricted\n')
+    marks = [l for l in deck.splitlines() if l.startswith('! ecce-')]
+    expect('spin', rc == 0 and len(marks) == 2 and all(l.endswith(' moment 0') for l in marks), 'rc %d %s %s' % (rc, err[:200], marks))
+    expect('spin', deck.count('nspin = 2') == 3, 'nspin in every input')
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.Dos: 1\nChemSys.Multiplicity: 3\n')
+    marks = [l for l in deck.splitlines() if l.startswith('! ecce-')]
+    expect('triplet', rc == 0 and all(l.endswith(' moment 2') for l in marks), 'marks %s' % marks)
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\n')
+    expect('no spin', ' moment' not in deck, 'moment without spin')
     rc, deck, err = run('ES.Runtype.PW.Bands: 1\n', 'fragment\nnum_atoms: 1\natom_info: symbol cart\natom_list:\nH 0 0 0\n')
     expect('no cell', rc != 0 and 'ecce-bands' not in deck, 'molecule accepted, rc %d' % rc)
     return problems

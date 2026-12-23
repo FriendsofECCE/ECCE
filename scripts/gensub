@@ -208,23 +208,22 @@ fi
 (exit "$qeStatus")
 """
 
-# ai.qe puts the input of a band structure run behind the SCF input (#153).
-QE_BANDS_SPLIT = r"""
-sed '/^! ecce-bands/,$d' "$qeInput" > qe.scf.in
-sed '1,/^! ecce-bands/d' "$qeInput" > qe.bands.in
-"""
-# The header line gives the parser the labels, which pw.x does not print.
-QE_BANDS = r"""
+# ai.qe puts the inputs of a band structure and of a density of states behind
+# the SCF input (#153); each begins with its mark.
+QE_MARK = re.compile('^! ecce-(bands|dos)', re.M)
+QE_TITLES = {'bands': 'band structure', 'dos': 'density of states'}
+# The header line gives the parser what pw.x does not print: labels, or grid and width.
+QE_LEVELS = r"""
 qeStatus=$?
 if [ "$qeStatus" -ne 0 ] || ! grep -q 'JOB DONE' @outFile@ || grep -q 'convergence NOT achieved' @outFile@; then
-  echo "The SCF calculation failed or did not converge: no band structure" >> @logfile@
+  echo "@before@ failed or did not converge: no @title@" >> @logfile@
   # pw.x can stop early with status 0; an unconverged SCF gets its status below.
   if [ "$qeStatus" -eq 0 ] && ! grep -q 'JOB DONE' @outFile@; then qeStatus=1; fi
 else
-  sed -n 's/^! ecce-bands/ECCE band structure:/p' "$qeInput" >> @outFile@
+  sed -n 's/^! ecce-@kind@/ECCE @title@:/p' "$qeInput" >> @outFile@
 @run@  qeStatus=$?
-  if [ "$qeStatus" -eq 0 ] && [ "$(grep -c 'JOB DONE' @outFile@)" -lt 2 ]; then
-    echo "The band structure calculation did not end normally" >> @logfile@
+  if [ "$qeStatus" -eq 0 ] && [ "$(grep -c 'JOB DONE' @outFile@)" -lt @runs@ ]; then
+    echo "The @title@ calculation did not end normally" >> @logfile@
     qeStatus=1
   fi
 fi
@@ -330,14 +329,14 @@ class Gensub:
         # Make the job name the tail of the submit file path
         ##&listOptions();
         opts = {}
-        flags, _ = options(':p:f:H:Q:q:c:a:n:N:K:t:T:w:r:s:i:o:S:C:m:x:R:G:g:U:hv', argv, opts)
+        flags, _ = options(':p:f:H:Q:q:c:a:n:N:K:t:T:w:r:s:i:o:S:C:m:x:R:G:g:U:k:hv', argv, opts)
         self.v.update(submitFile='submit__', nodes=1, totalprocs=1, threads=1)
         mapping = dict(H='host', Q='qMgr', q='queue', c='code', a='account',
                        N='nodes', n='totalprocs', K='threads', t='cpuTime',
                        T='wallTime', w='wallHrMin', r='runDir', s='scratchDir',
                        i='inFile', o='outFile', m='memory', x='scratchSpace',
                        f='submitFile', S='mdSystemName', C='mdCalcName', R='requestLines',
-                       G='gpus', g='gpuType', U='gpuRequest')
+                       G='gpus', g='gpuType', U='gpuRequest', k='checkScript')
         for opt, name in mapping.items():
             if opts.get(opt) is not None:
                 self.v[name] = os.fsencode(opts[opt]).decode('latin-1')
@@ -1783,7 +1782,9 @@ prepStatus=$?
             retval += '    [ -s traj.xtc ] && [ -s topol.tpr ] || return 1\n'
             retval += '    cp traj.xtc ecce_traj_new.xtc && echo 0 | "$gmx" trjconv -s topol.tpr -f ecce_traj_new.xtc -pbc mol -ur compact -o ecce_traj_new.pdb || { rm -f ecce_traj_new.xtc ecce_traj_new.pdb; return 1; }\n'
             retval += "    nfr=`grep -c '^ENDMDL' ecce_traj_new.pdb`\n"
-            retval += r"""    awk -v nfr="$nfr" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
+            #  gromacs.launchpp marks a system of beads: they have no element to guess.
+            retval += "    bead=; grep -qs '^; ECCE-BEADS' *.mdp && bead=X\n"
+            retval += r"""    awk -v nfr="$nfr" -v bead="$bead" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(bead!="")e=bead; if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
 """
             retval += '    mv ecce-parse-traj.new ecce-parse-traj.txt && mv ecce_traj_new.pdb ecce_traj.pdb\n'
             retval += '    rm -f ecce_traj_new.xtc ecce_traj_new.pdb\n'
@@ -2408,11 +2409,11 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         retval += 'qeInput='+self.shWord(self.v['inFile'])+'\n'
         retval += QE_RESTART
         try:
-            bands = re.search('^! ecce-bands', read(self.v['inFile']), re.M)
+            kinds = QE_MARK.findall(read(self.v['inFile']))
         except OSError:
-            bands = None
-        if bands:
-            return retval+QE_BANDS_SPLIT+self.qeBands(cmd)
+            kinds = []
+        if kinds:
+            return retval+self.qeLevels(cmd, kinds)
         if cmd != '':
             retval += cmd+'\n'
         elif number(pstr(self.v['totalprocs'])) <= 1:
@@ -2422,26 +2423,36 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
                              'mpirun -np @totalprocs@ "$pw" -in @inFile@ > @outFile@ 2>&1 < /dev/null\n')
         return retval+QE_SAVE
 
-    def qeBands(self, cmd):
-        # Two runs of pw.x with one outdir; the density is kept before the
+    def qeLevels(self, cmd, kinds):
+        # Runs of pw.x with one outdir; the density is kept before the
         # second run overwrites the k-points in the save folder.
-        def run(deck, out):
+        def run(deck, out, more=''):
             if cmd != '':
                 # $inFile and $outFile are still variables here (provideVariables
                 # comes later); a file name typed out counts as well.
                 def swap(text, key, name):
                     return re.subn(r'\$%s\b|%s' % (key, re.escape(self.v[key])), lambda m: name, text, flags=re.I | re.ASCII)
                 text, decks = swap(cmd, 'inFile', deck)
-                text, outs = swap(text, 'outFile', self.v['outFile'] if out == '>' else 'qe.bands.out')
+                text, outs = swap(text, 'outFile', self.v['outFile'] if out == '>' else more)
                 if not decks or not outs:
-                    self.fail('A band structure needs $inFile and $outFile in the QuantumESPRESSOCommand of this machine', 2800)
+                    self.fail('A '+QE_TITLES[kinds[0]]+' needs $inFile and $outFile in the QuantumESPRESSOCommand of this machine', 2800)
                 if out == '>>':
-                    text = '(\n'+text+'\n)\nqeStatus=$?\ncat qe.bands.out >> '+self.v['outFile']+'\n(exit "$qeStatus")'
+                    text = '(\n'+text+'\n)\nqeStatus=$?\ncat '+more+' >> '+self.v['outFile']+'\n(exit "$qeStatus")'
                 return text+'\n'
             if number(pstr(self.v['totalprocs'])) <= 1:
                 return self.t('"$pw" -in @deck@ @out@ @outFile@ 2>&1\n', deck=deck, out=out)
             return self.t('mpirun -np @totalprocs@ "$pw" -in @deck@ @out@ @outFile@ 2>&1 < /dev/null\n', deck=deck, out=out)
-        return run('qe.scf.in', '>')+QE_SAVE+run('qe.bands.in', '>>').join(self.t(part) for part in QE_BANDS.split('@run@'))
+        text = '\nsed \'/^! ecce-%s/,$d\' "$qeInput" > qe.scf.in\n' % kinds[0]
+        for i, kind in enumerate(kinds):
+            text += 'sed \'1,/^! ecce-%s/d\' "$qeInput" %s> qe.%s.in\n' % (
+                kind, "| sed '/^! ecce-%s/,$d' " % kinds[i+1] if i+1 < len(kinds) else '', kind)
+        text += run('qe.scf.in', '>')+QE_SAVE
+        for i, kind in enumerate(kinds):
+            head, tail = QE_LEVELS.split('@run@')
+            words = {'kind': kind, 'title': QE_TITLES[kind], 'runs': str(i+2),
+                     'before': 'The '+(QE_TITLES[kinds[i-1]] if i else 'SCF')+' calculation'}
+            text += self.t(head, **words)+run('qe.%s.in' % kind, '>>', 'qe.%s.out' % kind)+self.t(tail, **words)
+        return text
 
     ###########################################################################
     # CP2K.  The sub name is lc(applicationType) of cp2k_es; the CONFIG key is
@@ -2626,11 +2637,13 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         self.emit(self.t(
             '\n@CC@ Exit status and ECCE states...\n'
         )+self.defineStatusSymbols())
+        checkEnv = ''
         modules = self.config[self.v['lccode']+'modules']
         if self.gpuBuild('modules'):
             modules = self.gpuBuild('modules')
         if re.search(r'\S',modules,re.ASCII) and modules != '-':
             modules = re.sub(r'\s*\n\s*',' ',modules.strip(WS),flags=re.ASCII)
+            checkEnv = self.t('module load @modules@\n',modules=modules)
             self.emit(self.t('\n@CC@ Load the modules registered for this code\nmodule load @modules@\n',modules=modules))
         out = ''
         for suffix, generic, part in [('_setup','setup','before')]:
@@ -2638,10 +2651,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             key = key if key in self.config else generic
             if key in self.config:
                 out = self.shSnippet(key,self.config[key])
+                checkEnv += self.provideVariables(out)+'\n'
                 self.emit(self.mark(part,key)+self.provideVariables(out)+'\n'+self.mark('ecce'))
         self.emit(self.t(
             '\n@CC@ Setting environment variables...\n'
         )+self.mark('environment',self.v['lccode']+'environment')+self.doEnvironment()+self.mark('ecce'))
+        checkEnv += self.doEnvironment()
         if number(pstr(self.v['threads'])) > 1:
             self.emit(self.t(
             '\n@CC@ Threads per MPI rank\n'
@@ -2727,6 +2742,56 @@ Fix these entries (line numbers count within the entry) in the config file that 
             os.chmod(self.v['submitFile'].encode('latin-1'), 0o744)
         else:
             subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
+        if self.v.get('checkScript'):
+            self.writeCheck(checkEnv)
+
+    def writeCheck(self, environment):
+        # ecce-check.sh: the code's own check of its input, which Launch runs in
+        # the run directory before the job is submitted.  It gets the
+        # environment the job gets, or it would look for a program the machine
+        # only has after "module load".
+        code = self.v['lccode']
+        program = self.gpuBuild() or self.config[code]
+        logfile, self.v['logfile'] = self.v['logfile'], '/dev/null'
+        environment = self.addModulePrologue(environment)
+        self.v['logfile'] = logfile
+        # The time limit takes the whole process group: ending the shell alone
+        # would leave the program running on a login node.  timeout is not
+        # everywhere (macOS); perl or python3 is, as the monitor needs one.
+        text = self.t(r"""#!/bin/sh
+# Made by ECCE: checks the input on this machine before the job is submitted.
+cd @qRunDir@ || exit 1
+if [ "$1" != run ]; then
+  limit=${1:-30}
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 2 "$limit" sh ./ecce-check.sh run > ecce-check.out 2>&1 < /dev/null
+  elif command -v perl >/dev/null 2>&1; then
+    perl -e '$t = shift; $p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+      $SIG{ALRM} = sub { kill "KILL", -$p; exit 124 }; alarm $t; waitpid $p, 0;
+      exit($? & 127 ? 1 : $? >> 8)' "$limit" sh ./ecce-check.sh run > ecce-check.out 2>&1 < /dev/null
+  else
+    python3 -c 'import os, signal, subprocess, sys
+p = subprocess.Popen(sys.argv[2:], preexec_fn=os.setpgrp)
+try: sys.exit(p.wait(float(sys.argv[1])))
+except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL); sys.exit(124)' "$limit" sh ./ecce-check.sh run > ecce-check.out 2>&1 < /dev/null
+  fi
+  status=$?
+  # timeout reports 137 when only its second, hard signal ended the check.
+  [ $status -eq 137 ] && status=124
+  echo ECCE-CHECK-BEGIN
+  cat ecce-check.out
+  echo
+  echo "ECCE-CHECK-END $status"
+  rm -rf ecce-check.sh ecce-check.out ecce-check.d
+  exit 0
+fi
+""")+environment
+        text += self.pathVar('program', program, 'ECCE_'+re.sub(r'\W','_',code.upper(),flags=re.ASCII))
+        text += 'input='+self.shWord(self.v['inFile'])+'\n'
+        text += 'echo ECCE-CHECK-READY\n'
+        text += read(self.v['checkScript'])
+        folder = os.path.dirname(self.v['submitFile'])
+        write((folder+'/' if folder else '')+'ecce-check.sh', text)
 
     def emit(self, text):
         self.output.write(text.encode('latin-1'))

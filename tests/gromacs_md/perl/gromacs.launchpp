@@ -83,7 +83,7 @@ if (@missing) {
 my $ndx = indexFile();
 
 if ($gmx eq "") {
-  print "gmx is not on this machine, so the inputs are not checked here; grompp runs on the job's machine.\n";
+  print "ECCE-REMOTE-CHECK\ngmx is not on this machine, so the inputs are not checked here; grompp runs on the job's machine.\n";
   exit 0;
 }
 

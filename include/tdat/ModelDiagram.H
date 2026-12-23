@@ -104,7 +104,7 @@ class ModelDiagram
     /**
      * The construction label of one model level (#458): sigma/pi/delta, the
      * parent orbitals and "*" for the out-of-phase combination; "nb" when the
-     * other fragment has under NONBONDING_SHARE of it.  Empty where no bond
+     * other fragment has under NONBONDING_SHARE of it or overlapSign is 0.  Empty where no bond
      * axis exists (two polyatomic fragments).
      */
     struct ConstructLabel
@@ -116,17 +116,35 @@ class ModelDiagram
       bool   nonbonding, antibonding;
       double otherShare;        // the smaller fragment's share of the level
       double sigmaShare;        // central-atom levels: share of the ligand density with no nodal plane containing the bond; -1 if not given
-      string split;             // hover text of that split
+      string split;             // text on a click: that split, or why the level is nb
+      double overlap;           // overlap population between the two sides, two electrons in the level
+      double overlapParts;      // the sum of its |shell-pair contributions|
       int    nodal;             // nodal planes containing the bond axis: 0 sigma, 1 pi, 2 delta; -1 if not given
-      ConstructLabel() : energy(0), nonbonding(false), antibonding(false), otherShare(0), sigmaShare(-1), nodal(-1) {}
+      ConstructLabel() : energy(0), nonbonding(false), antibonding(false), otherShare(0), sigmaShare(-1), overlap(0), overlapParts(0), nodal(-1) {}
     };
 
     /** A level with less than this on one fragment is non-bonding by construction. */
     static constexpr double NONBONDING_SHARE = 0.05;
 
     /**
+     * The sign of a level between the two sides: +1 bonding, -1 antibonding,
+     * 0 non-bonding.  Zero when the total overlap population is under
+     * CANCELLING of the sum of its absolute shell-pair parts, or under
+     * HARDLY_ANY electrons.
+     */
+    static constexpr double CANCELLING = 0.30;
+    static constexpr double HARDLY_ANY = 0.035;
+    static int overlapSign(double total, double parts)
+    {
+      const double size = total < 0.0 ? -total : total;
+      if (size < HARDLY_ANY || size < CANCELLING*parts) return 0;
+      return total < 0.0 ? -1 : 1;
+    }
+
+    /**
      * The construction labels of the model's levels in energy order, from the
-     * extended-Hueckel model alone (no calculation).  Diatomics are named by
+     * extended-Hueckel model alone (no calculation).  "*" is a negative overlap
+     * population between the two sides.  Homonuclear diatomics are named by
      * correlation with the same model run without s-p coupling, so the order
      * of N2's 2sigma_u and 3sigma_g levels does not depend on a composition
      * threshold.

@@ -13,8 +13,11 @@ parsers/cp2k.ewvec
 parsers/cp2k.geomtrace
 parsers/cp2k.hirshfeldfile
 parsers/cp2k.hlgap
+parsers/cp2k.latvec
 parsers/cp2k.launchpp
 parsers/cp2k.mulliken
+parsers/cp2k.pressure
+parsers/cp2k.scfhist
 parsers/cp2k.time
 parsers/cp2k.tpl
 parsers/cp2k.version

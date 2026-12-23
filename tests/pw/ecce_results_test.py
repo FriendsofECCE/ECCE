@@ -22,7 +22,7 @@ sys.path[:0] = [str(HERE.parent / 'lammps'), str(HERE.parent / 'parsers'), str(H
 from systems import Checker                                              # noqa: E402
 from eccejobmonitor_sim import read_desc, replay, run_parser  # noqa: E402
 
-CASES = ('si-energy', 'si-bands', 'si-dos', 'si-relax', 'al-cell')
+CASES = ('si-energy', 'si-bands', 'si-dos', 'si-relax', 'al-cell', 'fe-spin')
 BOHR = 0.529177210903
 check = Checker()
 
@@ -75,14 +75,21 @@ def output_checks(name, path):
         check(near([r[0][0] for r in found.get(key, [])], [float(t[column]) for t in table]) and table,
               '%s: %s has every iteration' % (name, key))
     same('ETIME', numbers(text, r'^Wall time (\S+)'))
-    same('EFERMI', numbers(text, r'^Fermi level +(\S+)'))
+    same('EFERMI', numbers(text, r'^Fermi levels? +(\S+)'))
     same('HLGAP', numbers(text, r'^Gap at these k +(\S+)'))
     same('BANDGAP', numbers(text, r'^  band gap +(\S+)'))
     same('PRESSURE', numbers(text, r'^Pressure +(\S+)'))
+    edges = re.findall(r'^  highest filled level on this grid +(\S+) eV, lowest empty level +(\S+) eV', text, re.M)
+    same('VALENCETOP', [float(e[0]) for e in edges])
+    same('CONDUCTIONBOTTOM', [float(e[1]) for e in edges])
     stress = re.findall(r'^  [xyz] +\S+ +\S+ +\S+ +(\S+) +(\S+) +(\S+)$', text, re.M)
     same('STRESS', [float(v) for row in stress for v in row])
     forces = re.search(r'^Forces \(Hartree.*?\n(.*?)End of forces', text, re.M | re.S)
     same('EGRADVEC', [-float(v) for row in forces[1].splitlines() for v in row.split()[2:5]] if forces else [])
+    same('TOTALMAG', numbers(text, r'^Total magnetisation +(\S+)'))
+    same('ABSMAG', numbers(text, r'^Absolute magnetisation +(\S+)'))
+    # With spin the levels are stored for spin up only.
+    text = re.sub(r'^Spin down\n.*?(?=^Fermi level|^Highest filled|^WARNING)', '', text, flags=re.M | re.S).replace('Spin up\n', '')
     weights = numbers(text, r'^k +\d+ .*weight +(\S+)')
     same('KPOINTS', [float(v) for row in re.findall(r'^k +\d+ +(\S+) +(\S+) +(\S+) +weight +(\S+)', text, re.M) for v in row])
     part = text[text.index('\nBand energies'):text.index('\nEnergy per cell')]

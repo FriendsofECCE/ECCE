@@ -162,6 +162,16 @@ CASES = [
          output="../../pw/ecce_golden/al-cell.epwout",
          expect=dict(natoms=1, symbols=["Al"], RunType="Geometry",
                      **{"ES.Runtype.PW.OptimizeCell": "1", "ES.ChemSys.Multiplicity": "2"})),
+    # The input and the frames are read from beside the output; the structure
+    # is the last frame of the filled box, with the bonds of its waters.
+    dict(name="expt-eccemd-water-npt", script="ECCE-MD.expt", no_gbs=True,
+         output="../../md/ecce_results/water-npt/eccemd.mdout", beside=("ecce-parse-traj.txt",),
+         expect=dict(RunType="Molecular Dynamics", Theory="BuiltIn", Category="FF", Charge="0",
+                     **{"ES.Runtype.ECCEMD.Ensemble": "NPT", "ES.Runtype.ECCEMD.TimeStep": "2",
+                        "ES.Theory.ECCEMD.Cutoff": "6", "ES.Theory.ECCEMD.WaterModel": "SPC/E (rigid)"})),
+    dict(name="expt-eccemd-minimise", script="ECCE-MD.expt", no_gbs=True,
+         output="../../md/ecce_results/minimise/eccemd.mdout", beside=("ecce-parse-traj.txt",),
+         expect=dict(RunType="Geometry")),
 ]
 
 # ---------------------------------------------------------------------------

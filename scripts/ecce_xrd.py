@@ -230,14 +230,17 @@ def bessel_table(x, nmax):
     exact up to J_{n+K}, which is negligible for K well beyond n + x.
     """
     x = np.asarray(x, dtype=float)
-    k = 1 << int(math.ceil(math.log2(2 * (nmax + float(np.max(np.abs(x))) + 16))))
-    return _jn_from_fft(x, 2 * np.pi * np.arange(k) / k, k, nmax)
-
-
-def _jn_from_fft(x, t, k, nmax):
-    spec = np.fft.fft(np.exp(1j * x[:, None] * np.sin(t)[None, :]), axis=1) / k
-    cols = np.concatenate([np.arange(0, nmax + 1), np.arange(k - nmax, k)])
-    return spec[:, cols].real
+    need = 2 * (nmax + float(np.max(np.abs(x))) + 16)
+    k = min(m << max(0, math.ceil(math.log2(need / m))) for m in (4, 12, 20))
+    # The integrand is even about t = pi/2 and conjugate under t -> -t: a
+    # quarter of the period gives the rest, and its transform is real.
+    arg = x[:, None] * np.sin(2 * np.pi * np.arange(k // 4 + 1) / k)[None, :]
+    half = np.empty((len(x), k // 2 + 1), complex)
+    half[:, :k // 4 + 1].real = np.cos(arg)
+    half[:, :k // 4 + 1].imag = np.sin(arg)
+    half[:, k // 4 + 1:] = half[:, k // 4 - 1::-1]
+    spec = np.fft.hfft(half, k, axis=1)
+    return np.concatenate([spec[:, :nmax + 1], spec[:, k - nmax:]], axis=1) / k
 
 
 def _orders(xmax):
@@ -249,20 +252,30 @@ def intensity_rz(model, rs, zs, bfactor=0.0):
     [len(rs), len(zs)]:  I = sum_n |sum_j f_j J_n(2 pi R r_j) e^{-i n phi_j}
     e^{2 pi i Z z_j}|^2.  The form factor depends on |S| = sqrt(R^2 + Z^2)."""
     rs, zs = np.asarray(rs, float), np.asarray(zs, float)
-    ez = np.exp(2j * np.pi * zs[:, None] * model.z[None, :])
+    # With g_n = sum_j f J_n e^{-i n phi} (c + i s) and J_-n = (-1)^n J_n, the
+    # orders n and -n together are twice the sum of four real squares.
+    arg = 2 * np.pi * zs[:, None] * model.z[None, :]
+    trig_z = np.cos(arg), np.sin(arg)
     out = np.empty((len(rs), len(zs)))
     rmax = float(model.r.max()) if len(model.r) else 0.0
+    top = _orders(2 * np.pi * float(np.max(np.abs(rs))) * rmax) if len(rs) else 0
+    arg = model.phi[:, None] * np.arange(top + 1)[None, :]
+    trig_n = np.cos(arg), np.sin(arg)
     for ir, rr in enumerate(rs):
         n = _orders(2 * np.pi * rr * rmax)
-        jn = bessel_table(2 * np.pi * rr * model.r, n)
-        norders = np.concatenate([np.arange(0, n + 1), np.arange(-n, 0)])
-        a = jn * np.exp(-1j * norders[None, :] * model.phi[:, None])
+        jn = bessel_table(2 * np.pi * rr * model.r, n)[:, :n + 1]
+        jn[:, 1:] *= math.sqrt(2)
         s = 0.5 * np.hypot(rr, zs)
-        g = 0
-        for el, idx in zip(model.elements, model.groups):
-            f = form_factor(el, s) * np.exp(-bfactor * s * s / 2.0)
-            g = g + f[:, None] * (ez[:, idx] @ a[idx, :])
-        out[ir] = np.sum(np.abs(g) ** 2, axis=1)
+        damp = np.exp(-bfactor * s * s / 2.0)
+        parts = [(idx, (form_factor(el, s) * damp)[:, None])
+                 for el, idx in zip(model.elements, model.groups)]
+        total = np.zeros(len(zs))
+        for tn in trig_n:
+            a = jn * tn[:, :n + 1]
+            for tz in trig_z:
+                g = sum(f * (tz[:, idx] @ a[idx]) for idx, f in parts)
+                total += np.einsum("ij,ij->i", g, g)
+        out[ir] = total
     return out
 
 
@@ -343,20 +356,30 @@ def helical_lines(helix, rs, layers, bfactor=0.0):
     m = helix["motif"]
     rs, layers = np.asarray(rs, float), np.asarray(layers, int)
     zs = layers / helix["repeat"]
-    ez = np.exp(2j * np.pi * zs[:, None] * m.z)
     out = np.zeros((len(rs), len(layers)))
+    if not len(rs):
+        return out
+    ez = np.exp(2j * np.pi * zs[:, None] * m.z)
+    radius = float(m.r.max())
+    top = _orders(2 * np.pi * float(np.max(np.abs(rs))) * radius)
+    phase = np.exp(-1j * np.arange(-top, top + 1)[None, :] * m.phi[:, None])
+    # Layers of one residue l mod u share their allowed orders; only those are
+    # summed, 1/u of all.
+    units = helix["units"]
+    classes = [(k, [ez[np.ix_(k, idx)] for idx in m.groups])
+               for k in (np.flatnonzero(layers % units == c) for c in range(units)) if len(k)]
     for ir, rr in enumerate(rs):
-        nmax = _orders(2 * np.pi * rr * float(m.r.max()))
+        nmax = _orders(2 * np.pi * rr * radius)
         ns = np.concatenate([np.arange(nmax + 1), np.arange(-nmax, 0)])
         jn = bessel_table(2 * np.pi * rr * m.r, nmax)
-        a = jn * np.exp(-1j * ns[None, :] * m.phi[:, None])
         s = 0.5 * np.hypot(rr, zs)
-        amp = np.zeros((len(layers), len(ns)), complex)
-        for el, idx in zip(m.elements, m.groups):
-            f = form_factor(el, s) * np.exp(-bfactor * s * s / 2)
-            amp += f[:, None] * (ez[:, idx] @ a[idx])
-        allowed = (layers[:, None] - helix["turns"] * ns) % helix["units"] == 0
-        out[ir] = np.sum(np.abs(amp) ** 2 * allowed, axis=1) * helix["weight"] ** 2
+        damp = np.exp(-bfactor * s * s / 2)
+        fs = [form_factor(el, s) * damp for el in m.elements]
+        for k, ezk in classes:
+            cols = np.flatnonzero((layers[k[0]] - helix["turns"] * ns) % units == 0)
+            a = jn[:, cols] * phase[:, ns[cols] + top]
+            amp = sum(f[k, None] * (e @ a[idx]) for f, e, idx in zip(fs, ezk, m.groups))
+            out[ir, k] = np.sum(amp.real ** 2 + amp.imag ** 2, axis=1) * helix["weight"] ** 2
     return out
 
 
@@ -432,6 +455,51 @@ class Grid:
         d = self.data
         return ((1 - u) * (1 - v) * d[i, j] + u * (1 - v) * d[i + 1, j] +
                 (1 - u) * v * d[i, j + 1] + u * v * d[i + 1, j + 1])
+
+    def smeared(self, r, z, angles, weights, chunk=8192):
+        """sum_k weights[k] * at((r, z) turned by angles[k]) for flat r, z.
+
+        Runs in blocks that stay in the cache, with the arrays reused: this
+        loop over points x angles is nearly the whole cost of a small model."""
+        nr, nz = self.data.shape
+        d = self.data
+        # The bilinear form d00 + u dr + v (dz + u drz), one record per cell.
+        dr, dz = np.zeros_like(d), np.zeros_like(d)
+        dr[:-1] = d[1:] - d[:-1]
+        dz[:, :-1] = d[:, 1:] - d[:, :-1]
+        drz = np.zeros_like(d)
+        drz[:-1] = dz[1:] - dz[:-1]
+        tables = [t.ravel() for t in (drz, dz, dr, d)]
+        out = np.zeros(len(r))
+        turns = [(math.cos(t) / self.h, math.sin(t) / self.h, w)
+                 for t, w in zip(angles, weights)]
+        for lo in range(0, len(r), chunk):
+            rc, zc = r[lo:lo + chunk], z[lo:lo + chunk]
+            u, v, t, acc = (np.empty(len(rc)) for _ in range(4))
+            i, j = np.empty(len(rc), np.intp), np.empty(len(rc), np.intp)
+            total = out[lo:lo + chunk]
+            for c, s, w in turns:
+                for q, a, b, qa, qb, idx, n in ((u, rc, zc, c, s, i, nr), (v, zc, rc, c, -s, j, nz)):
+                    np.multiply(a, qa, out=q)
+                    np.multiply(b, qb, out=t)
+                    q += t
+                    np.abs(q, out=q)
+                    np.minimum(q, n - 1.000001, out=q)
+                    np.copyto(idx, q, casting="unsafe")
+                    q -= idx
+                i *= nz
+                i += j
+                np.take(tables[0], i, out=acc, mode="clip")
+                acc *= u
+                acc += np.take(tables[1], i, out=t, mode="clip")
+                acc *= v
+                np.take(tables[2], i, out=t, mode="clip")
+                t *= u
+                acc += t
+                acc += np.take(tables[3], i, out=t, mode="clip")
+                acc *= w
+                total += acc
+        return out
 
 
 def film_coordinates(nx, ny, size_x, size_y, distance, wavelength, tilt=0.0):
@@ -522,10 +590,14 @@ def fibre_pattern(model, wavelength=1.5418, distance=30.0, film=40.0, pixels=400
         count = max(31, int(math.ceil(12 * sig * float(np.hypot(r, z).max()) / step)) + 1)
         d = np.linspace(-3 * sig, 3 * sig, count)
         w = np.exp(-0.5 * (d / sig) ** 2)
-        s = np.hypot(r, z)
-        a = np.arctan2(r, z)
-        inten = sum(wk * g.at(s * np.sin(a + dk), s * np.cos(a + dk))
-                    for dk, wk in zip(d, w)) / w.sum()
+        # The pattern is even in x and, untilted, in y: calculate one quadrant
+        # (or the left half) and mirror it.
+        ny, nx = r.shape
+        cx = (nx + 1) // 2
+        cy = (ny + 1) // 2 if map_kind != "film" or tilt == 0 else ny
+        part = g.smeared(r[:cy, :cx].ravel(), z[:cy, :cx].ravel(), d, w / w.sum()).reshape(cy, cx)
+        part = np.concatenate([part, part[:, :nx - cx][:, ::-1]], axis=1)
+        inten = np.concatenate([part, part[:ny - cy][::-1]])
     else:
         inten = g.at(r, z)
     return {"x": x, "y": y, "R": r, "Z": z, "I": inten, "helix": helix}
@@ -1707,11 +1779,12 @@ def run_fibre(a):
         elif ext == ".npy":
             np.save(out, pat["I"])
         elif ext == ".csv":
+            # One format per image row: csv.writer took a second for 600 x 600.
             with open(out, "w", newline="") as f:
-                w = csv.writer(f)
-                w.writerow(["x", "y", "R", "Z", "I"])
-                for row in zip(*(pat[k].ravel() for k in ("x", "y", "R", "Z", "I"))):
-                    w.writerow(["%.6g" % v for v in row])
+                f.write("x,y,R,Z,I\r\n")
+                line = "%.6g,%.6g,%.6g,%.6g,%.6g\r\n" * pat["x"].shape[1]
+                for row in np.stack([pat[k] for k in ("x", "y", "R", "Z", "I")], axis=-1):
+                    f.write(line % tuple(row.ravel().tolist()))
         else:
             raise ValueError("--out: unknown extension %r (png, npy, csv)" % ext)
     info = {"atoms": int(len(idx)), "axis": [round(float(v), 6) for v in model.axis],

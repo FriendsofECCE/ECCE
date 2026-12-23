@@ -98,6 +98,8 @@ class CalcEd: public CalcEdGUI,
     void setContext(const string& url, const string& codeName="");
     string getContext() const;
     void setEditStatus(WxFeedback::EditStatus status);
+    /** The user changed something that is not saved. */
+    bool hasUnsavedEdits() const;
     Fragment *getFrag() const;
     WxFeedback *getFeedback();
     ESPConstraintModel *getESPConstraintModel();
@@ -178,6 +180,7 @@ class CalcEd: public CalcEdGUI,
     void setCurrentCodeButton(const string& currentCode);
 
     void doSetContext(const string& codeName);
+    void enableSaveForDefaults();
     void setContextTheoryRuntype();
     void freeContext();
 
@@ -524,6 +527,8 @@ class CalcEd: public CalcEdGUI,
 
     string p_context;
     bool   p_startUp;
+    /** MODIFIED was set by opening the calculation, not by an edit. */
+    bool   p_markedOnOpen = false;
     int    p_holdDepth = 0;
     bool   p_refitPending = false;
     bool   p_revealSettings = true; // next refit scrolls Settings into view
@@ -557,6 +562,9 @@ class CalcEd: public CalcEdGUI,
      *  written; Verify shows these, anchored on the first deck line
      *  containing the anchor.  Cleared on every generation. */
     vector<pair<string, string> > p_inputGenWarnings;
+    /** The generator's facts about the last input file: the code's name on
+        the first line, so that another code chosen since hides them. */
+    string p_inputFacts;
 
     /** What the QST structure mapping did, from the last generation; empty
      *  for any other run type. */

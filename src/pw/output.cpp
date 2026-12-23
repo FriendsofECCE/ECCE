@@ -48,11 +48,27 @@ void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
   print(os, "Cutoff, waves        %.4f Ry (%.4f Hartree)\n", 2 * o.cutoff, o.cutoff);
   print(os, "Cutoff, density      %.4f Ry (%.4f Hartree)\n", 2 * o.densityCutoff, o.densityCutoff);
   print(os, "FFT grid             %d x %d x %d, %zu plane waves for the density\n", o.grid[0], o.grid[1], o.grid[2], system.density().size());
-  print(os, "k-points             %s: %zu points (k and -k count as one)\n", in.kpointText.c_str(), o.kpoints.size());
+  print(os, "k-points             %s: %zu points (k and -k count as one), %zu calculated\n", in.kpointText.c_str(),
+        o.kpoints.size(), system.kpoints().size() / system.spins());
+  if (o.operations.empty()) os << "Symmetry             not used\n";
+  else {
+    print(os, "Symmetry             %zu operations", o.operations.size());
+    if (system.operations().size() < o.operations.size())
+      print(os, ", %zu used: the others do not fit the FFT grid or the k-points", system.operations().size());
+    os << "\n";
+  }
   if (system.metal()) {
     print(os, "Electrons            %g, %d bands calculated\n", c.electrons(), o.bands);
     print(os, "Smearing             %s, width %.5f Ry (%.4f eV)\n", smearingName(o.smearing), 2 * o.width, o.width * kHartreeEv);
+  } else if (o.spin) {
+    print(os, "Electrons            %g, %d bands of spin up filled and %d of spin down, %d calculated\n", c.electrons(), system.occupied(0), system.occupied(1), o.bands);
   } else print(os, "Electrons            %d in %d filled bands, %d bands calculated\n", 2 * system.occupied(), system.occupied(), o.bands);
+  if (o.spin) {
+    os << "Spin                 collinear, start moments";
+    for (std::size_t s = 0; s < c.species.size(); ++s) print(os, "%s %s %g", s ? "," : "", c.species[s].name.c_str(), o.startMoments[s]);
+    os << " Bohr magnetons per atom\n";
+    if (o.totalMoment) print(os, "Total moment         fixed at %g Bohr magnetons\n", *o.totalMoment);
+  }
   print(os, "Mixing               %g, kerker %g 1/bohr\n", o.mixing, o.kerker);
   print(os, "SCF limit            %.1e Hartree for the error\n", o.tolerance);
   if (in.relax.atoms)
@@ -63,34 +79,45 @@ void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
   print(os, "Threads              %d\n", threads);
 }
 
-void writeIterationHead(std::ostream& os) {
+void writeIterationHead(std::ostream& os, bool spin) {
+  if (spin) {
+    os << "\nSelf-consistent field; error: electrostatic energy of the change of the density, and the like for the magnetisation;\n"
+          "moment: Bohr magnetons per cell\n"
+          " iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)     moment\n";
+    return;
+  }
   os << "\nSelf-consistent field; error: electrostatic energy of the change of the density\n"
         " iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)\n";
 }
 
 void writeIteration(std::ostream& os, const Iteration& i) {
-  print(os, "%5d %21.10f %20.3e %14.1f %10.2f\n", i.number, i.total, i.error, i.applications, i.seconds);
+  print(os, "%5d %21.10f %20.3e %14.1f %10.2f", i.number, i.total, i.error, i.applications, i.seconds);
+  if (i.moment) print(os, " %10.4f", *i.moment);
+  os << "\n";
   os.flush();
 }
 
 void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResult& r) {
-  const std::vector<KPoint>& k = system.options().kpoints;
+  const std::vector<KPoint>& k = system.kpoints();
   if (r.converged) print(os, "converged in %d iterations\n", r.iterations);
   else print(os, "NOT CONVERGED after %d iterations: the numbers below are not a result\n", r.iterations);
 
   os << "\nBand energies (eV); k in units of the reciprocal lattice vectors\n";
   double top = -1e300, bottom = 1e300;
   for (std::size_t i = 0; i < k.size(); ++i) {
-    print(os, "k %5zu  %10.6f %10.6f %10.6f   weight %.8f\n", i + 1, k[i].f[0], k[i].f[1], k[i].f[2], k[i].weight);
+    if (system.spins() == 2 && i % (k.size() / 2) == 0) os << (i ? "Spin down\n" : "Spin up\n");
+    print(os, "k %5zu  %10.6f %10.6f %10.6f   weight %.8f\n", i + 1, k[i].f[0], k[i].f[1], k[i].f[2], k[i].weight * system.spins());
     const Eigen::VectorXd& e = r.bands[i];
     for (Eigen::Index b = 0; b < e.size(); ++b)
       print(os, "%11.5f%s", e[b] * kHartreeEv, (b % 8 == 7 || b + 1 == e.size()) ? "\n" : "");
     if (system.metal()) continue;
-    top = std::max(top, e[r.occupied - 1]);
-    if (e.size() > r.occupied) bottom = std::min(bottom, e[r.occupied]);
+    const int filled = system.occupied(system.spinOf(i));
+    if (filled) top = std::max(top, e[filled - 1]);
+    if (e.size() > filled) bottom = std::min(bottom, e[filled]);
   }
   if (system.metal()) {
-    print(os, "Fermi level          %.5f eV\n", r.fermi * kHartreeEv);
+    if (r.fermi != r.fermiDown) print(os, "Fermi levels         %.5f eV spin up, %.5f eV spin down\n", r.fermi * kHartreeEv, r.fermiDown * kHartreeEv);
+    else print(os, "Fermi level          %.5f eV\n", r.fermi * kHartreeEv);
     double last = 0;
     for (const Eigen::VectorXd& f : r.occupations) last = std::max(last, std::fabs(f[f.size() - 1]));
     if (last > 1e-4)
@@ -99,7 +126,8 @@ void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResul
   if (bottom < 1e299) {
     print(os, "Lowest empty band    %.5f eV\n", bottom * kHartreeEv);
     print(os, "Gap at these k       %.5f eV\n", (bottom - top) * kHartreeEv);
-    if (bottom <= top)
+    if (bottom <= top && system.spins() == 2) os << "WARNING: an empty band lies below a filled one: another total_moment or a smearing would lower the energy\n";
+    else if (bottom <= top)
       os << "WARNING: an empty band lies below a filled one. This is a metal, or nearly one,\n"
             "and filling the same number of bands at every k-point is wrong for it: the\n"
             "energy above is not that of the ground state. Add 'smearing cold' to the input.\n";
@@ -119,6 +147,10 @@ void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResul
   if (system.metal()) term("without smearing", r.zeroWidth);
   print(os, "  per atom             %18.10f %18.10f\n", e.total() / static_cast<double>(system.crystal().atoms.size()),
         2 * e.total() / static_cast<double>(system.crystal().atoms.size()));
+  if (system.spins() == 2) {
+    print(os, "Total magnetisation    %.6f Bohr magnetons per cell\n", r.moment);
+    print(os, "Absolute magnetisation %.6f Bohr magnetons per cell\n", r.absoluteMoment);
+  }
   print(os, "Same from the band energies (Harris-Foulkes): %.10f Hartree\n", r.harris);
   print(os, "\nTime (s): setup %.2f, bands %.2f, density %.2f, potential %.2f\n", r.times.setup, r.times.bands, r.times.density,
         r.times.potential);
@@ -218,10 +250,12 @@ void writeEdges(std::ostream& os, const Input& in, const BandPath& path, int occ
 
 }  // namespace
 
-void writePath(std::ostream& os, const Input& in, const PlaneWaveSystem& system, const ScfResult& scf, const BandPath& path) {
-  const int occupied = system.occupied();
-  print(os, "\nBand structure: %zu points, %d bands, ", path.points.size(), static_cast<int>(path.bands[0].size()));
-  if (system.metal()) print(os, "Fermi level %.5f eV\n", scf.fermi * kHartreeEv);
+void writePath(std::ostream& os, const Input& in, const PlaneWaveSystem& system, const ScfResult& scf, const BandPath& path, int spin) {
+  const int occupied = system.occupied(spin);
+  const double fermi = spin ? scf.fermiDown : scf.fermi;
+  const char* which = system.spins() == 1 ? "" : spin ? ", spin down" : ", spin up";
+  print(os, "\nBand structure%s: %zu points, %d bands, ", which, path.points.size(), static_cast<int>(path.bands[0].size()));
+  if (system.metal()) print(os, "Fermi level %.5f eV\n", fermi * kHartreeEv);
   else print(os, "%d filled\n", occupied);
   os << "Per point: number, distance (1/bohr), k in units of the reciprocal lattice vectors, label; then energies (eV)\n";
   for (std::size_t k = 0; k < path.points.size(); ++k) {
@@ -234,22 +268,22 @@ void writePath(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
   }
   os << "End of band structure\n";
 
-  os << "\nOn this path\n";
+  os << "\nOn this path" << which << "\n";
   int below = 0;          // bands that lie below the Fermi level everywhere
   if (system.metal()) {
     std::vector<int> crossing;
     for (Eigen::Index b = 0; b < path.bands[0].size(); ++b) {
       double low = 1e300, high = -1e300;
       for (const Eigen::VectorXd& e : path.bands) { low = std::min(low, e[b]); high = std::max(high, e[b]); }
-      if (high <= scf.fermi) ++below;
-      else if (low < scf.fermi) crossing.push_back(static_cast<int>(b) + 1);
+      if (high <= fermi) ++below;
+      else if (low < fermi) crossing.push_back(static_cast<int>(b) + 1);
     }
     os << "  bands that cross the Fermi level:";
     for (const int b : crossing) os << " " << b;
     os << (crossing.empty() ? " none\n" : "\n");
   }
   // Without a crossing the smeared crystal has a gap like any other.
-  if (!system.metal() || (std::fabs(2 * below - system.crystal().electrons()) < 1e-6 && below < path.bands[0].size()))
+  if ((!system.metal() && occupied) || (system.spins() == 1 && std::fabs(2 * below - system.crystal().electrons()) < 1e-6 && below < path.bands[0].size()))
     writeEdges(os, in, path, system.metal() ? below : occupied);
   const auto bad = std::count(path.converged.begin(), path.converged.end(), false);
   if (bad) print(os, "WARNING: the bands of %ld points did not converge\n", static_cast<long>(bad));
@@ -258,7 +292,8 @@ void writePath(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
 
 void writeDos(std::ostream& os, const Input& in, const PlaneWaveSystem& system, const ScfResult& scf, const Dos& d) {
   const auto& n = in.dos.grid;
-  print(os, "\nDensity of states: %zu energies, %d x %d x %d k-points, %d bands, ", d.energy.size(), n[0], n[1], n[2], d.bands);
+  print(os, "\nDensity of states: %zu energies, %d x %d x %d k-points (%d calculated), %d bands, ", d.energy.size(), n[0], n[1], n[2],
+        d.calculated, d.bands);
   if (in.dos.width > 0) print(os, "Gaussian width %.4f eV\n", in.dos.width * kHartreeEv);
   else os << "linear tetrahedra\n";
   os << "Energy (eV), states per eV and cell (both spins), states below the energy\n";
@@ -270,8 +305,9 @@ void writeDos(std::ostream& os, const Input& in, const PlaneWaveSystem& system, 
           system.crystal().electrons());
     print(os, "  Fermi level on this grid  %.5f eV, density of states there %.6f per eV\n", d.fermi * kHartreeEv, d.atFermi / kHartreeEv);
   } else if (d.bottom > d.top) {
-    print(os, "  gap on this grid  %.5f eV, from %.5f to %.5f eV; %.6f states below it for %g electrons\n",
-          (d.bottom - d.top) * kHartreeEv, d.top * kHartreeEv, d.bottom * kHartreeEv, d.atZero, system.crystal().electrons());
+    // One regular line: the zero of a density of states without a path or a Fermi level.
+    print(os, "  highest filled level on this grid %.5f eV, lowest empty level %.5f eV, gap %.5f eV; %.6f states below it for %g electrons\n",
+          d.top * kHartreeEv, d.bottom * kHartreeEv, (d.bottom - d.top) * kHartreeEv, d.atZero, system.crystal().electrons());
   } else os << "  no gap on this grid: a metal or nearly one, which needs a smearing\n";
   if (d.energy.back() > d.complete + in.dos.step)
     print(os, "WARNING: above %.3f eV bands are missing that were not calculated; raise 'dos_bands'\n", d.complete * kHartreeEv);

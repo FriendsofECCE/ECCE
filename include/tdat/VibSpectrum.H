@@ -183,7 +183,7 @@ class VibSpectrum
     void   setScale(double scale)
     {
       p_scale = scale > 0 ? scale : 1.0;
-      if (p_cmp) p_cmp->p_scale = p_scale;
+      for (Other& o : p_cmp) o.spec->p_scale = p_scale;
     }
     double scale() const { return p_scale; }
 
@@ -194,13 +194,13 @@ class VibSpectrum
     void   setFwhm(double fwhm)
     {
       p_fwhm = fwhm > 0 ? fwhm : 0.0;
-      if (p_cmp) p_cmp->p_fwhm = p_fwhm;
+      for (Other& o : p_cmp) o.spec->p_fwhm = p_fwhm;
     }
     double fwhm() const { return p_fwhm; }
     void      setLineShape(LineShape shape)
     {
       p_shape = shape;
-      if (p_cmp) p_cmp->p_shape = shape;
+      for (Other& o : p_cmp) o.spec->p_shape = shape;
     }
     LineShape lineShape() const { return p_shape; }
 
@@ -256,30 +256,48 @@ class VibSpectrum
     const string& label() const { return p_label; }
 
     /**
-     * A second spectrum of another calculation, drawn and exported beside
-     * this one (#173).  It takes this one's scaling factor, line width and
-     * shape, so the two curves differ only in what was calculated.  Where
+     * Spectra of other calculations, drawn and exported beside this one
+     * (#173, #562), in the order added.  Each takes this one's scaling factor, line width and
+     * shape, so the curves differ only in what was calculated.  Where
      * one of them has a known unit and the other only relative numbers,
      * the other is scaled so its tallest stick matches (compareFactor).
      */
-    void setCompare(const VibSpectrum& other, const string& label);
-    void clearCompare() { p_cmp.reset(); }
-    /** True when a second spectrum is set and has this kind. */
-    bool hasCompare(VibKind kind) const { return p_cmp && p_cmp->p_has[kind]; }
-    const string& compareLabel() const { return p_cmpLabel; }
-    /** Sticks / envelope of the second spectrum, in this one's scale. */
-    vector<VibStick> compareSticks(VibKind kind) const;
-    double compareEnvelope(VibKind kind, double wavenumber) const;
-    double compareFactor(VibKind kind) const;
+    static const int MAX_COMPARE = 5;
+    /** The only other spectrum, replacing any there. */
+    void setCompare(const VibSpectrum& other, const string& label,
+                    const string& code = string());
+    /** One more; false when there are MAX_COMPARE already. */
+    bool addCompare(const VibSpectrum& other, const string& label,
+                    const string& code = string());
+    void clearCompare() { p_cmp.clear(); }
+    int  compareCount() const { return (int)p_cmp.size(); }
+    /** True when any other spectrum / the i-th one has this kind. */
+    bool hasCompare(VibKind kind) const { return differenceIndex(kind) >= 0; }
+    bool hasCompare(VibKind kind, int i) const
+    { return i >= 0 && i < compareCount() && p_cmp[i].spec->p_has[kind]; }
+    string compareLabel(int i = 0) const
+    { return i >= 0 && i < compareCount() ? p_cmp[i].label : string(); }
+    string compareCode(int i = 0) const
+    { return i >= 0 && i < compareCount() ? p_cmp[i].code : string(); }
+    /** Sticks / envelope of the i-th other spectrum, in this one's scale. */
+    vector<VibStick> compareSticks(VibKind kind, int i = 0) const;
+    double compareEnvelope(VibKind kind, double wavenumber, int i = 0) const;
+    double compareFactor(VibKind kind, int i = 0) const;
 
     /**
-     * The difference curve (#707): the second spectrum's envelope minus this
-     * one's, at a position.  Shown and exported only when switched on.
+     * The difference curve (#707): the envelope of the first other spectrum
+     * with this kind (differenceIndex, -1 for none) minus this one's, at a position.  Shown and exported only when switched on.
      */
     void setDifference(bool on) { p_diff = on; }
-    bool difference() const { return p_diff && p_cmp; }
+    bool difference() const { return p_diff && !p_cmp.empty(); }
+    int  differenceIndex(VibKind kind) const
+    {
+      for (int i = 0; i < compareCount(); i++)
+        if (p_cmp[i].spec->p_has[kind]) return i;
+      return -1;
+    }
     double differenceEnvelope(VibKind kind, double x) const
-    { return compareEnvelope(kind, x) - envelope(kind, x); }
+    { return compareEnvelope(kind, x, differenceIndex(kind)) - envelope(kind, x); }
 
     /**
      * An experimental spectrum (#707), absorbance against wavenumber in
@@ -316,10 +334,11 @@ class VibSpectrum
     string         p_units[2];
     double         p_scale, p_fwhm;
     LineShape      p_shape;
-    string         p_label, p_cmpLabel, p_expLabel;
+    string         p_label, p_expLabel;
     bool           p_diff = false;
     vector<double> p_expX, p_expY;
-    std::shared_ptr<VibSpectrum> p_cmp;
+    struct Other { std::shared_ptr<VibSpectrum> spec; string label, code; };
+    vector<Other>  p_cmp;
 };
 
 /** What the CSV header says about where the spectrum came from. */
@@ -327,7 +346,6 @@ struct SpectrumCsvInfo
 {
     string calculation;
     string code;
-    string compareCode;     // of the second spectrum, if one is set
 };
 
 /**
@@ -335,9 +353,9 @@ struct SpectrumCsvInfo
  * mode, scaled wavenumber, the intensities present, symmetry), a blank line,
  * then the broadened curve of `kind` as x, y on a grid of `step` cm-1 from
  * lo to hi (no curve when the width is 0).  Numbers are written in the C
- * locale, so a decimal comma never splits a field.  With a second spectrum
- * set (VibSpectrum::setCompare) its sticks follow in a block of their own and
- * its curve is a third column, headed by the two calculations' names.
+ * locale, so a decimal comma never splits a field.  With other
+ * spectra set (VibSpectrum::addCompare) the sticks of each follow in a block
+ * of their own and each curve is a further column, headed by the names.
  */
 string vibSpectrumCsv(const VibSpectrum& spectrum, VibKind kind,
                       const SpectrumCsvInfo& info,

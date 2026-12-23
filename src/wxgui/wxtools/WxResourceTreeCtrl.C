@@ -17,6 +17,7 @@
  * is no usage of wxTreeItemId in this interface.
  *
  */
+#include <algorithm>
 #include <chrono>
 
 #if 000
@@ -252,8 +253,10 @@ WxResourceTreeItemData * WxResourceTreeCtrl::addRoot(const string& name,
 
 
 WxResourceTreeItemData * WxResourceTreeCtrl::addServerRoot(const string& name,
-    const string& ref, const string& user)
+    const string& ref, const string& user, const wxTreeItemId& after)
 {
+  const string key = serverRootKey(name, ref, user);
+  if (WxResourceTreeItemData *kept = serverRootWithKey(key)) return kept;
   string label = name + " (ECCE server)";
   WxResourceTreeItemData * node = 0;
   if (!user.empty()) {
@@ -267,7 +270,10 @@ WxResourceTreeItemData * WxResourceTreeCtrl::addServerRoot(const string& name,
     label += " (not connected)";
   }
   node->setServer(name, ref);
-  wxTreeItemId itemId = AppendItem(GetRootItem(), label, -1, -1, node);
+  node->setRootKey(key, !user.empty());
+  wxTreeItemId itemId = after.IsOk()
+      ? InsertItem(GetRootItem(), after, label, -1, -1, node)
+      : PrependItem(GetRootItem(), label, -1, -1, node);
   styleServerRoot(itemId, node, false);
   SetItemHasChildren(itemId);
   return node;
@@ -277,8 +283,11 @@ WxResourceTreeItemData * WxResourceTreeCtrl::addServerRoot(const string& name,
 // An added SSH folder: its tree starts at the folder itself.  ref is its
 // sftp:// address; connected is whether this session has logged in to it.
 WxResourceTreeItemData * WxResourceTreeCtrl::addSshRoot(const string& name,
-    const string& address, bool connected, bool connecting)
+    const string& address, bool connected, bool connecting,
+    const wxTreeItemId& after)
 {
+  const string key = sshRootKey(name, address, connected, connecting);
+  if (WxResourceTreeItemData *kept = serverRootWithKey(key)) return kept;
   string label = name + " (SSH)";
   WxResourceTreeItemData * node = 0;
   if (connected) {
@@ -290,7 +299,10 @@ WxResourceTreeItemData * WxResourceTreeCtrl::addSshRoot(const string& name,
     label += connecting ? " (connecting...)" : " (not connected)";
   }
   node->setServer(name, address);
-  wxTreeItemId itemId = AppendItem(GetRootItem(), label, -1, -1, node);
+  node->setRootKey(key, connected);
+  wxTreeItemId itemId = after.IsOk()
+      ? InsertItem(GetRootItem(), after, label, -1, -1, node)
+      : PrependItem(GetRootItem(), label, -1, -1, node);
   styleServerRoot(itemId, node, true);
   SetItemHasChildren(itemId);
   return node;
@@ -341,17 +353,60 @@ void WxResourceTreeCtrl::inkFolders(const wxTreeItemId& child,
 }
 
 
-void WxResourceTreeCtrl::removeServerRoots()
+string WxResourceTreeCtrl::serverRootKey(const string& name, const string& ref,
+                                         const string& user)
 {
-  vector<wxTreeItemId> gone;
+  return "ecce\n" + name + "\n" + ref + "\n" + user;
+}
+
+
+string WxResourceTreeCtrl::sshRootKey(const string& name, const string& address,
+                                      bool connected, bool connecting)
+{
+  return "ssh\n" + name + "\n" + address + "\n" +
+         (connected ? "1" : "0") + (connecting ? "1" : "0");
+}
+
+
+WxResourceTreeItemData * WxResourceTreeCtrl::serverRootWithKey(const string& key)
+{
   wxTreeItemIdValue cookie;
   for (wxTreeItemId id = GetFirstChild(GetRootItem(), cookie); id.IsOk();
        id = GetNextChild(GetRootItem(), cookie)) {
     WxResourceTreeItemData * d =
       dynamic_cast<WxResourceTreeItemData *>(GetItemData(id));
-    if (d && !d->serverRef().empty()) gone.push_back(id);
+    if (d && d->rootKey() == key) return d;
   }
-  for (size_t i = 0; i < gone.size(); i++) Delete(gone[i]);
+  return 0;
+}
+
+
+// This runs from timers, also inside the wait for another machine's login,
+// whose caller holds the item of the calculation it is for (#780): only the
+// roots that changed may go.
+wxTreeItemId WxResourceTreeCtrl::pruneServerRoots(const vector<string>& keys)
+{
+  vector<wxTreeItemId> all, gone;
+  wxTreeItemId before;
+  size_t next = 0;          // where in keys the last kept root is, plus one
+  bool ordered = true;
+  wxTreeItemIdValue cookie;
+  for (wxTreeItemId id = GetFirstChild(GetRootItem(), cookie); id.IsOk();
+       id = GetNextChild(GetRootItem(), cookie)) {
+    WxResourceTreeItemData * d =
+      dynamic_cast<WxResourceTreeItemData *>(GetItemData(id));
+    if (!d || d->serverRef().empty()) { before = id; continue; }
+    all.push_back(id);
+    const size_t at = std::find(keys.begin(), keys.end(), d->rootKey()) - keys.begin();
+    // A login whose folder could not be read is tried again.
+    const bool unread = !d->getResource() && at < keys.size() &&
+      d->wantsResource();
+    if (at == keys.size() || unread) { gone.push_back(id); continue; }
+    if (at < next) ordered = false;
+    next = at + 1;
+  }
+  for (const wxTreeItemId& id : ordered ? gone : all) Delete(id);
+  return before;
 }
 
 

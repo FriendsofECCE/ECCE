@@ -12,6 +12,8 @@ MULLIKEN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 NNREPUL	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 ONEELEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 PE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCFCONVVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCFITERVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TWOELEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

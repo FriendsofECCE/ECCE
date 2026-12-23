@@ -97,8 +97,9 @@ To plot the bands of a crystal along a path, choose the run type `Energy`, and i
   calculation does not converge. The job's time is the sum of the two runs.
   The machine's Quantum ESPRESSO command must contain `$inFile` and
   `$outFile`; without them the job stops with a message saying so.
-- **Refused:** a spin-polarised calculation (multiplicity above 1 or
-  `Unrestricted` spin), a path with a corner that is not a label and three
+- **Spin:** with multiplicity above 1 or `Unrestricted` spin both spins are
+  calculated; the plot shows spin up solid and spin down dashed.
+- **Refused:** a path with a corner that is not a label and three
   numbers, fewer than 1 point per line, and a pseudopotential file from which
   the number of valence electrons cannot be read. The message appears when the
   input is made, before any job starts.
@@ -108,6 +109,41 @@ To plot the bands of a crystal along a path, choose the run type `Energy`, and i
 - **The gap is too small.** The gap of an ordinary DFT calculation is smaller
   than the real one. For silicon it is 0.60 eV against the measured 1.1 eV. Read
   the shape of the bands, not the size of the gap.
+
+## Density of states
+
+The density of states says how many electron states the crystal has at each
+energy. To calculate it, choose the run type `Energy`, and in **Runtype
+Details** tick **Density of states**.
+
+- **k-point grid:** three whole numbers, as in `16 16 16`. Leave it empty for
+  twice the grid of the normal calculation. A curve with spikes that have no
+  physical cause needs a denser grid.
+- **Gaussian width:** 0 joins the energies between the k-points (linear
+  tetrahedra), which keeps edges sharp. A width in eV, such as 0.2, makes a
+  smoother curve and blurs the edges.
+- **One job:** `pw.x` runs once more with the density of the first calculation,
+  after the band run if you asked for both. ECCE makes the curve from the
+  energies, so `dos.x` is not needed.
+- **Spin:** a spin-polarised run gives the density of states of both spins: the
+  plot has one curve for spin up (solid) and one for spin down (dashed), and the
+  stored `DOS` is their sum.
+- **Refused:** a grid that is not three whole
+  numbers above 0, and a negative width.
+- **Show it:** open **Band Structure** in the Properties list. The curve stands
+  beside the bands, or alone if you asked for no bands.
+
+## The number of valence electrons
+
+pw.x treats only the valence electrons; the pseudopotential file of each
+element says how many it has. After **Save**, the notes line of the
+Calculation Editor gives the number for the whole run, for example:
+
+> Valence electrons in this run: 8 (Si 4 per atom, from the pseudopotentials)
+
+The charge is counted. Use the number to check the occupations: an odd
+number needs smearing or a spin-polarized run. The line is missing when the
+pseudopotential files are only on the compute machine.
 
 ## Metals: smearing
 

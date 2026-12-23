@@ -1,0 +1,43 @@
+#ifndef _WXCIFPROMPT_H_
+#define _WXCIFPROMPT_H_
+
+#include <string>
+#include <vector>
+
+#include "wx/dialog.h"
+
+#include "tdat/CifIO.H"
+
+class wxChoice;
+
+/**
+ * What a small-molecule CIF leaves open, asked once when it is imported
+ * (#595): which disorder group to keep.
+ */
+class WxCifPrompt : public wxDialog
+{
+public:
+  WxCifPrompt(wxWindow *parent, const std::string& cif,
+              const CifIO::Choices& choices);
+
+  /// The answers, as CifIO::read takes them.
+  std::string options() const;
+
+  /**
+   * Asks only when the file has something to choose.  Returns false when the
+   * user cancels.  A Builder script gets no window: ECCE_CIF_OPTIONS holds
+   * the answers, or the defaults apply.
+   */
+  static bool askIfNeeded(wxWindow *parent, std::istream& cif,
+                          std::string& options);
+
+private:
+  std::string disorderOption() const;
+
+  std::string            p_cif;
+  CifIO::Choices         p_choices;
+  std::vector<wxChoice*> p_groups;       // one per assembly with a choice
+  std::vector<size_t>    p_assembly;     // its index in p_choices
+};
+
+#endif

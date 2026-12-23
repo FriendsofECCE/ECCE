@@ -2,24 +2,26 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ORCA, B3LYP-D3BJ/ma-def2-SVP. Optimisation and frequencies. This calculation shows the substrate of the SN2 reaction, with an electronic energy of -2613.589298 Eh. Cl- plus CH3Br lies 49.7 kJ/mol above the reactant complex (computed).
 .	http://www.emsl.pnl.gov/ecce:application		ORCA
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Mon, 14 Dec 2026 16:18:06 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 12:38:37 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
-.	http://www.emsl.pnl.gov/ecce:createdWith		9.6.1
-.	http://www.emsl.pnl.gov/ecce:creationdate		Mon, 14 Dec 2026 16:17:49 GMT
-.	http://www.emsl.pnl.gov/ecce:currentVersion		9.6.1
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
+.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 12:38:18 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
 .	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
 .	http://www.emsl.pnl.gov/ecce:inputCollection		Inputs
-.	http://www.emsl.pnl.gov/ecce:job_clienthost		nerdegg
+.	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
-.	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
+.	http://www.emsl.pnl.gov/ecce:job_path		<home>/ecce-offload/tmp/pp7/src/../home<rundir>
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
-.	http://www.emsl.pnl.gov/ecce:launch_machine		nerdegg
+.	http://www.emsl.pnl.gov/ecce:launch_gpus		0
+.	http://www.emsl.pnl.gov/ecce:launch_gputype		
+.	http://www.emsl.pnl.gov/ecce:launch_machine		localhost
 .	http://www.emsl.pnl.gov/ecce:launch_maxmemory		0
 .	http://www.emsl.pnl.gov/ecce:launch_maxwall		
 .	http://www.emsl.pnl.gov/ecce:launch_minscratch		0
@@ -38,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1797265071.315 idle=0 at=1797265083\nopt step=5 energy=-2613.589550906 dE=0.0000024251/0.0000010000 rmsgrad=0.0000161633/0.0000300000 maxgrad=0.0000476399/0.0001000000 rmsstep=0.0000861739/0.0006000000 maxstep=0.0002708592/0.0010000000 converged=yes\nopt~ rmsgrad=0.0042579267,0.0003029990,0.0001829579,0.0000465363,0.0000161633\nopt~ maxgrad=0.0077627893,0.0004011545,0.0002312001,0.0001418823,0.0000476399\nscf cycle=3 energy=-2613.5852209744307402 dE=2.49e-10/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-1.95e-09,2.49e-10\nresult disp=D3\nfreq kind=analytic point=15/15 last=Van real=9 imaginary=0 done=yes zpe=0.03688322\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=4 sent=1798029512.019 idle=0 at=1798029515\nopt step=5 energy=-2613.589550906 dE=0.0000024251/0.0000010000 rmsgrad=0.0000161633/0.0000300000 maxgrad=0.0000476399/0.0001000000 rmsstep=0.0000861739/0.0006000000 maxstep=0.0002708592/0.0010000000 converged=yes\nopt~ rmsgrad=0.0042579267,0.0003029990,0.0001829579,0.0000465363,0.0000161633\nopt~ maxgrad=0.0077627893,0.0004011545,0.0002312001,0.0001418823,0.0000476399\nscf cycle=3 energy=-2613.5852209744307402 dE=2.49e-10/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-1.95e-09,2.49e-10\nresult disp=D3\nfreq kind=analytic point=15/15 last=Van real=9 imaginary=0 done=yes zpe=0.03688322\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -50,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		GeoVib
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Mon, 14 Dec 2026 16:17:50 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 12:38:22 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1797265069
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798029499
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/RDFT

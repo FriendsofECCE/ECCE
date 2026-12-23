@@ -11,6 +11,7 @@
 
 #include "tdat/FragmentOrbitals.H"
 #include "tdat/ModelDiagram.H"
+#include "tdat/MoAxis.H"
 
 static int failures = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; \
@@ -107,8 +108,11 @@ int main(int argc, char** argv)
       CHECK(join(o2, 0, 6, true) == N2, "O2: %s", join(o2, 0, 6, true).c_str());
       const double co[6] = {0, 0, 0, 0, 0, 1.128};
       Labels c = run({"C", "O"}, vec(co, 6), a, b, rot);
-      CHECK(join(c, 0, 6, true) == "\xCF\x83(C 2s/O 2s) \xCF\x83*(C 2s/O 2s) \xCF\x80(C 2p/O 2p) \xCF\x83(C 2p/O 2p) "
-                                   "\xCF\x80*(C 2p/O 2p) \xCF\x83*(C 2p/O 2p)", "CO: %s", join(c, 0, 6, true).c_str());
+      //  4 and 5 sigma: opposing contributions cancel, so neither has a sign.
+      CHECK(join(c, 0, 6, true) == "\xCF\x83(C 2s/O 2s) nb (C 2s/O 2p) \xCF\x80(C 2p/O 2p) nb (C 2s+2p/O 2p) "
+                                   "\xCF\x80*(C 2p/O 2p) \xCF\x83*(C 2s+2p/O 2s)", "CO: %s", join(c, 0, 6, true).c_str());
+      CHECK(c.size() > 1 && c[1].split == "C 2s/O 2s antibonding and C 2s/O 2p bonding nearly cancel.",
+            "CO 4 sigma: %s", c.size() > 1 ? c[1].split.c_str() : "");
       printf("N2 rot %d: %s\nC2 rot %d: %s\nCO rot %d: %s\n", rot, join(n2, 0, 6, true).c_str(),
              rot, join(c2, 0, 6, true).c_str(), rot, join(c, 0, 6, true).c_str());
    }
@@ -222,6 +226,64 @@ int main(int argc, char** argv)
          if (l[i].full == d3s) { deltaStar++; CHECK(l[i].orbitals.size() == 2 && l[i].nodal == 2, "delta* set"); }
       }
       CHECK(delta == 1 && deltaStar == 1, "%s2: %d delta, %d delta* levels", mo ? "Mo" : "Cr", delta, deltaStar);
+   }
+   //  Heteronuclear levels are named from their own overlap populations (#828).
+   for (int rot = 0; rot < 2; rot++) {
+      const double hf[6] = {0, 0, 0, 0, 0, 0.917}, lih[6] = {0, 0, 0, 0, 0, 1.595};
+      Labels h = run({"H", "F"}, vec(hf, 6), a, b, rot), li = run({"Li", "H"}, vec(lih, 6), a, b, rot);
+      printf("HF: %s\nLiH: %s\n", join(h, 0, h.size(), true).c_str(), join(li, 0, li.size(), true).c_str());
+      CHECK(join(h, 0, 4, true) == "\xCF\x83(H 1s/F 2s) \xCF\x83(H 1s/F 2p) nb (F 2p) \xCF\x83*(H 1s/F 2s+2p)",
+            "HF: %s", join(h, 0, h.size(), true).c_str());
+      CHECK(!li.empty() && li[0].full == "\xCF\x83(Li 2s+2p/H 1s)" && li.back().antibonding,
+            "LiH: %s", join(li, 0, li.size(), true).c_str());
+   }
+   //  The bond length a method gives must not change sigma/pi/*/nb: +-3 %.  (Without
+   //  BF, whose pi level sits on the 5 % share limit.)
+   {
+      struct { const char *l, *r; double R; } d[] = {{"C","O",1.128}, {"H","F",0.917}, {"Li","H",1.595}, {"C","N",1.177},
+         {"N","O",1.151}, {"C","H",1.12}, {"O","H",0.97}, {"H","Cl",1.275}, {"C","S",1.535}};
+      for (size_t m = 0; m < sizeof(d)/sizeof(d[0]); m++) {
+         std::string first;
+         for (int k = 0; k < 3; k++) {
+            const double xyz[6] = {0, 0, 0, 0, 0, d[m].R*(0.97 + 0.03*k)};
+            Labels l = run({d[m].l, d[m].r}, vec(xyz, 6), a, b, false);
+            const std::string now = join(l, 0, l.size(), false);
+            if (!k) first = now;
+            CHECK(now == first, "%s%s: %s / %s", d[m].l, d[m].r, first.c_str(), now.c_str());
+         }
+      }
+   }
+   //  The same rule on populations of the stored B3LYP/6-31G* CO, from its own
+   //  coefficients (total, sum of |parts|): 3 sigma, 4 sigma, 5 sigma.
+   CHECK(ModelDiagram::overlapSign(0.612, 0.692) == 1, "CO 3 sigma, B3LYP");
+   CHECK(ModelDiagram::overlapSign(-0.036, 1.218) == 0, "CO 4 sigma, B3LYP");
+   CHECK(ModelDiagram::overlapSign(-0.228, 0.845) == 0, "CO 5 sigma, B3LYP");
+   {
+      //  The splitting as energy and as the share of the axis it is drawn over (#1126).
+      double previous = 1e9, previousShare = 1e9;
+      const double R[6] = {0.74, 1.0, 1.5, 2.0, 3.0, 5.0};
+      for (int k = 0; k < 6; k++) {
+         const double he[6] = {0, 0, 0, 0, 0, R[k]};
+         Labels l = run({"He", "He"}, vec(he, 6), a, b, false);
+         const double split = l.size() > 1 ? 27.2114*(l[1].energy - l[0].energy) : 0.0;
+         printf("He2 %.2f A: %zu levels, splitting %.4f eV\n", R[k], l.size(), split);
+         CHECK(split < previous, "He2 at %.2f A: %.4f eV", R[k], split);
+         previous = split;
+         double lo = l[0].energy, hi = l.back().energy;
+         const double e0 = lo, e1 = l.size() > 1 ? l[1].energy : lo;
+         MoAxis::widen(lo, hi, MoAxis::EV);
+         const double share = (e1 - e0)/(hi - lo);
+         printf("   drawn over %.1f %% of the axis\n", 100.0*share);
+         CHECK(share <= previousShare && (R[k] < 3.0 || share < 0.03), "He2 at %.2f A: %.3f of the axis", R[k], share);
+         previousShare = share;
+      }
+      CHECK(previous < 1e-3, "He2 at 5 A: %.4f eV", previous);
+   }
+   {  //  two pairs 0.08 eV apart, 15 eV between them: the pairs stay narrow
+      const double ev = MoAxis::EV;
+      std::vector<double> kE, kF;
+      MoAxis::knots({-1.0*ev, 0, 0.04*ev, 0.08*ev, 15*ev, 15.04*ev, 15.08*ev, 16*ev}, ev, kE, kF);
+      CHECK(kF.size() == 8 && kF[3] - kF[1] < 0.05, "near-degenerate pair drawn over %.3f", kF.size() == 8 ? kF[3] - kF[1] : -1.0);
    }
    printf(failures ? "FAILED\n" : "ok\n");
    return failures ? 1 : 0;

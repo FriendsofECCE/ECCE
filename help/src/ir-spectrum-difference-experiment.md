@@ -12,8 +12,11 @@ before.
 
 ## Difference spectrum
 
-1. Click **Compare...** and choose a second calculation marked **(overlay spectrum)**. Its curve is drawn
-   with the same line width and the same **Scale factor** as the first.
+1. Click **Compare...**. A window opens beside the plot and stays open; tick the calculations
+   whose spectra you want (up to five). Each curve is drawn at once, with the same line width and
+   the same **Scale factor** as the first, and unticking removes it. **Match modes with** in the
+   same window pairs the bands with another calculation's modes. Clicking **Compare...** again
+   brings the window to the front.
 2. Tick **Difference**. A pane under the plot, with the same wavenumber axis and zoom,
    shows the second calculation's curve minus the first's on its own signed
    axis, with a solid zero line. A band that moved shows as a peak at its new

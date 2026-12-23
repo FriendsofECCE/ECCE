@@ -107,6 +107,8 @@ int main(int argc, char** argv) {
       if (!r.converged) qm::write_progress_scf_failed(os, r.iterations);
       qm::OptEval e;
       e.energy = r.energy;
+      e.scf_iterations = r.iterations;
+      e.scf_converged = r.converged;
       if (!energy_only) {
         if (!r.converged) throw qm::Error("SCF did not converge");
         const std::vector<double> g = qm::scf_gradient(*basis, m, in.scf, r);
@@ -475,11 +477,17 @@ int main(int argc, char** argv) {
       qm::write_progress_opt_end(os, last_step, res.converged);
       if (!same(at_full, res.mol)) evaluate(res.mol);  // the last trial was turned down
       std::unique_ptr<qm::FrequencyOutput> fo;
-      if (qm::does_frequencies(in.runtype) && res.converged) fo.reset(new qm::FrequencyOutput(frequencies(res.mol.without_dummies(), res.grad)));
+      const bool freqs = qm::does_frequencies(in.runtype) && res.converged;
       auto cs = extra_charges();
       auto po = polar_output();
-      qm::write_text_output(os, in, *basis, r, seconds(), &res, fo.get(), cs.get(), &at_full, po.get());
+      // The optimised structure's orbitals, charges and energies are known
+      // before the frequencies, which may take hours (#602).
+      qm::write_text_output(os, in, *basis, r, seconds(), &res, nullptr, cs.get(), &at_full, po.get(), freqs);
       keep_orbitals();
+      if (freqs) {
+        fo.reset(new qm::FrequencyOutput(frequencies(res.mol.without_dummies(), res.grad)));
+        qm::write_frequency_tail(os, *fo, *basis, r, seconds());
+      }
       if (!molden.empty()) {
         std::ofstream f(molden);
         qm::write_molden(f, in, *basis, r, fo.get());
@@ -521,6 +529,8 @@ int main(int argc, char** argv) {
       st.index = 1;
       st.mol = in.mol;
       st.energy = e.energy;
+      st.scf_iterations = e.scf_iterations;
+      st.scf_converged = e.scf_converged;
       st.grad = e.grad;
       for (double v : e.grad) st.max_grad = std::max(st.max_grad, std::fabs(v));
       st.rms_grad = std::sqrt(std::inner_product(e.grad.begin(), e.grad.end(), e.grad.begin(), 0.0) / e.grad.size());

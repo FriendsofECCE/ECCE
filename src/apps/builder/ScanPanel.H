@@ -118,6 +118,8 @@ class ScanPanel : public VizPropertyPanel
 
       /** Zero mode: lowest, largest or first; false for an unknown mode. */
       bool setZero(const std::string& mode);
+      /** The plot's x axis: "coordinate" (default) or "step"; false if neither. */
+      bool setXAxis(const std::string& mode);
       void setJoin(bool on);
       void setSmallMultiples(bool on);
 
@@ -188,6 +190,7 @@ class ScanPanel : public VizPropertyPanel
       std::string p_morseState;  // the hook's line for the last fit
       std::vector<double> p_fitR, p_fitE;   // fitted curve, A and Hartree
       wxChoice *p_zero = nullptr;
+      wxChoice *p_xaxis = nullptr;
       wxCheckBox *p_join = nullptr, *p_small = nullptr;
       wxWindow *p_plotArea = nullptr;
       std::vector<XYPlotCanvas*> p_plots;
@@ -198,6 +201,8 @@ class ScanPanel : public VizPropertyPanel
         double firstEnergy = 0;
         bool interaction = false;
       };
+      double plotX(const Compared& c, size_t j) const;
+      bool byStepAxis() const;
       Compared readScan(IPropCalculation *calc) const;
       double referenceEnergy(const Compared& c) const;
       std::vector<Compared> p_curves;

@@ -97,6 +97,38 @@ int main()
    for (int c : mq.charge) q += c;
    check(mq.el.size() == 14 && q == 1, "trimethylammonium: 14 atoms, charge +1");
    check(smilesTo3D("C[N+H2]C", mq, err) && mq.el.size() == 11, "[N+H2]: 11 atoms");
+   // A library structure as the join: text round trip and the hydrogen choice (#866).
+   Mol lm;
+   check(smilesTo3D("c1ccccc1", lm, err), "benzene builds");
+   check(joinHydrogens(lm).size() == 6, "benzene has six hydrogens to join by");
+   int jh = defaultJoinHydrogen(lm);
+   check(jh >= 0 && lm.el[jh] == "H", "the default join is a hydrogen");
+   lm.dummy = jh;
+   Mol back;
+   check(molFromText(molToText(lm), back, err) && back.el == lm.el &&
+         back.bonds.size() == lm.bonds.size() && back.dummy == jh &&
+         fabs(back.xyz[3][1] - lm.xyz[3][1]) < 1e-6, "molToText/molFromText round trip");
+   Mol water;
+   check(smilesTo3D("O", water, err) && defaultJoinHydrogen(water) >= 0,
+         "water: a hydrogen is found");
+   Mol he;
+   he.el = {"He"};
+   he.xyz = {Vec{0, 0, 0}};
+   he.charge = {0};
+   check(defaultJoinHydrogen(he) == -1, "no hydrogen: -1");
+   lm.dummy = 0;
+   check(!molFromText(molToText(lm), back, err), "a non-hydrogen join is refused");
+   // Grafting the library piece: the join hydrogen goes, its carbon bonds at L.
+   {
+      Mol p;
+      smilesTo3D("c1ccccc1", p, err);
+      int h = defaultJoinHydrogen(p), c = -1;
+      for (const Bond& bd : p.bonds) { if (bd.a == h) c = bd.b; if (bd.b == h) c = bd.a; }
+      vector<Vec> rest = {Vec{-3, 0, 0}};
+      vector<Vec> o = graft(p.xyz, c, h, Vec{0, 0, 0}, Vec{1, 0, 0}, 1.5, rest, 10.0);
+      check(fabs(o[c][0] - 1.5) < 1e-9 && fabs(o[c][1]) < 1e-9, "library carbon sits 1.5 A along u");
+   }
+
    Mol b;
    check(smilesTo3D("CCCCCCCC", b, err), "octane from SMILES");
    extendTorsions(b);

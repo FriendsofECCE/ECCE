@@ -19,6 +19,7 @@ using std::istream;
 #include "util/TempStorage.H"
 #include "util/SFile.H"
 
+#include "dsm/DavDebug.H"
 #include "dsm/EDSI.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/DavEDSI.H"
@@ -364,10 +365,7 @@ void EDSIExporter::initializeExport()
 
 void EDSIExporter::logExport()
 {
-  char *logFile = 0; 
-
-  logFile = strdup("/tmp/davexport");
-  ofstream log(logFile,ios::app);
+  ofstream log(DavDebug::defaultPath("davexport").c_str(), ios::app);
 
   log << "\n";
   log << "---------------------------------- \n";
@@ -388,10 +386,6 @@ void EDSIExporter::logExport()
   log << "\n";
   log.flush();
   log.close();
-
-  if (logFile) {
-    free(logFile);
-  }
 
 }
 

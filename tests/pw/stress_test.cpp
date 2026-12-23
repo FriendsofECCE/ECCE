@@ -23,6 +23,7 @@ struct Case {
   Smearing smearing;
   int bands;
   std::vector<int> directions;                            // of the converged differences: xx yy zz yz xz xy
+  double moment = 0;           // start moment of every atom; not 0 = with spin, the total stress alone is compared
 };
 
 static const int kA[6] = {0, 1, 2, 1, 0, 0}, kB[6] = {0, 1, 2, 2, 2, 1};
@@ -94,6 +95,8 @@ static void run(const Case& c, const std::string& folder) {
   o.width = 0.01;
   o.bands = c.bands;
   o.waveCell = crystal.cell;
+  o.spin = c.moment != 0;
+  if (o.spin) o.startMoments.assign(crystal.species.size(), c.moment);
   const PlaneWaveSystem system(crystal, o);
   const ScfResult r = system.run({});
   const Stress s = stress(system, r);
@@ -105,7 +108,7 @@ static void run(const Case& c, const std::string& folder) {
   const Matrix3d* const parts[7] = {&s.kinetic, &s.hartree, &s.xc, &s.local, &s.nonlocal, &s.core, &s.ewald};
   double worst[7] = {}, size[7] = {};
   const double small = 1e-4;   // no noise of an SCF here
-  for (int d = 0; d < 6; ++d) {
+  for (int d = 0; d < 6 && !o.spin; ++d) {
     const PlaneWaveSystem up(strained(crystal, symmetric(d, small)), o), down(strained(crystal, symmetric(d, -small)), o);
     const Terms p = fixedBands(up, system, r), m = fixedBands(down, system, r);
     const double diff[7] = {p.kinetic - m.kinetic, p.hartree - m.hartree, p.xc - m.xc, p.local - m.local,
@@ -116,7 +119,7 @@ static void run(const Case& c, const std::string& folder) {
       size[t] = std::max(size[t], std::fabs(got));
     }
   }
-  for (int t = 0; t < 7; ++t) {
+  for (int t = 0; t < 7 && !o.spin; ++t) {
     const bool ok = worst[t] < 0.1;
     failures += !ok;
     std::printf("  %-9s largest %10.2f kbar, against differences with fixed bands %.1e kbar%s\n", names[t], size[t], worst[t], ok ? "" : "  FAIL");
@@ -148,8 +151,9 @@ static void run(const Case& c, const std::string& folder) {
 
 int main(int argc, char** argv) {
   if (argc < 2) { std::fprintf(stderr, "usage: pw_stress_test PSEUDODOJO_DIR [CASE ...]\n"); return 2; }
-  Matrix3d fcc, shear;
+  Matrix3d fcc, bcc, shear;
   fcc << 0, .5, .5, .5, 0, .5, .5, .5, 0;
+  bcc << -.5, .5, .5, .5, -.5, .5, .5, .5, -.5;
   shear << 0.010, 0.015, -0.008, 0.015, -0.012, 0.020, -0.008, 0.020, 0.005;
   const Matrix3d one = Matrix3d::Identity();
   const std::vector<Case> cases = {
@@ -157,6 +161,7 @@ int main(int argc, char** argv) {
       {"nacl", 10.75 * fcc, {{"Na", {0, 0, 0}}, {"Cl", {0.52, 0.49, 0.505}}}, 88, {2, 2, 2}, Smearing::None, 9, {0, 3}},
       {"al4", 7.63 * one, {{"Al", {0.02, 0.01, -0.015}}, {"Al", {0, .5, .5}}, {"Al", {.5, 0, .5}}, {"Al", {.5, .5, 0}}},
        30, {2, 2, 2}, Smearing::Cold, 12, {0, 1, 2, 3, 4, 5}},
+      {"fe_spin", 5.42 * (one + shear) * bcc, {{"Fe", {0, 0, 0}}}, 80, {2, 2, 2}, Smearing::Gaussian, 14, {0, 1, 2, 3, 4, 5}, 3},
   };
   for (const Case& c : cases) {
     bool wanted = argc == 2;

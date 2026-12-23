@@ -17,7 +17,7 @@ import harness
 import scan_panel_test as sp
 import xdisplay
 sys.path.insert(0, str(REPO / 'tests/parsers'))
-from propinterp_test import buildDriver
+import propinterp_test
 
 
 def main():
@@ -59,7 +59,8 @@ def main():
         for path in props.iterdir():
             path.unlink()
         driver = str(Path(s.state) / 'propinterp')
-        assert buildDriver(driver), 'build the application libraries first'
+        propinterp_test.BUILD = build
+        assert propinterp_test.buildDriver(driver), 'build the application libraries first'
         stream = subprocess.run([sys.executable, str(REPO / 'scripts/parsers/orca.epr')],
                     input=(REPO / 'tests/parsers/fixtures/orca/nh2_epr.out').read_text(),
                     text=True, capture_output=True, check=True).stdout

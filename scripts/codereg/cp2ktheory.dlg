@@ -66,6 +66,7 @@ int name=ES.Theory.GPW.NGrids label="Number of Grids:" default=4 hard="[1..10]" 
 # A multiplicity above 1 forces UKS in ai.cp2k whatever is chosen here.
 box label="Spin Polarization" cols=1
 combo name=ES.Theory.GPW.SpinType label="Spin:" choices="Restricted|Unrestricted (UKS)" default=Restricted export=1
+check name=ES.Theory.GPW.SpinDensityCube label=" Spin density (cube file)" default=0 export=1
 
 # The elements are typed: the dialog is never told the structure's.
 # dep_before here and under SCF: the order cp2ktheory.py greys them in,

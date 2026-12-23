@@ -23,6 +23,16 @@ struct ChargeSets {
 // Net atomic charges from S^1/2 P S^1/2 (P the total density matrix).
 std::vector<double> loewdin_charges(const Molecule& mol, const Basis& basis, const ScfResult& r);
 
+// Mayer bond order of atoms a < b (indices of the molecule):
+// 2 sum_mu,nu [(Pa S)_mu,nu (Pa S)_nu,mu + the same for beta].
+struct BondOrder {
+  int a = 0, b = 0;
+  double order = 0;
+};
+// The pairs above the threshold, sorted by a, then b.
+std::vector<BondOrder> mayer_bond_orders(const Molecule& mol, const Basis& basis, const ScfResult& r,
+                                         double threshold = 0.1);
+
 // Points (bohr) the fits sample.  CHELPG: a cubic grid of 0.3 A spacing,
 // outside every CHELPG radius and within 2.8 A of some atom.  Merz-Kollman:
 // quasi-uniform points, about one per square Angstrom, on the surfaces at

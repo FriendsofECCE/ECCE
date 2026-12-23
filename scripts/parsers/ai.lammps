@@ -446,9 +446,12 @@ class Lammps(Generator):
             # its coefficients, and here no data file gives them again.
             at = b'read_data lammps.data'
             lines = self.line.split(b'\n')
+            if self.molecular and self.molecular.maps:
+                # The restart file has the terms of the torsion maps for a fix of the same name.
+                lines[lines.index(at + os.fsencode(self.molecular.reading))] = at
             if self.molecular:
                 # The restart file has the styles with their coefficients.
-                lines = lines[:1] + lines[lines.index(at):]
+                lines = lines[:1] + [m.encode() for m in self.molecular.fixes] + lines[lines.index(at):]
             coefficients = [b'bond_coeff ' + t.encode() for t in self.bondCoefficients()] + \
                 [b'angle_coeff ' + t.encode() for t in self.angleCoefficients()]
             i = lines.index(at)
@@ -482,7 +485,7 @@ class Lammps(Generator):
             m = self.molecular
             # The header has the first two, the units and the atom style.
             lines = ['# force field and atoms: ' + re.sub(r'[^\x20-\x7e]', '?', self.source)] + ['# ' + n for n in m.notes]
-            lines += m.before[2:] + ['read_data lammps.data'] + m.after + ['neighbor 2.0 bin', 'neigh_modify delay 0 every 1 check yes']
+            lines += m.before[2:] + m.fixes + ['read_data lammps.data' + m.reading] + m.after + ['neighbor 2.0 bin', 'neigh_modify delay 0 every 1 check yes']
             return self.put([line.encode() for line in lines])
         mix = self.choice('ES.Theory.LAMMPS.Mixing', b'arithmetic', (b'arithmetic', b'geometric'))
         tail = b' tail yes' if self.box and self.flag('ES.Theory.LAMMPS.TailCorrection', 1) else b' tail no'
@@ -679,6 +682,8 @@ class Lammps(Generator):
             return self.put([])
         if self.molecular:
             text = ['quit', '# ecce-data begin'] + self.molecular_data.splitlines() + ['# ecce-data end']
+            if self.molecular.maps:
+                text += ['# ecce-file begin lammps.cmap'] + self.molecular.cmap().splitlines() + ['# ecce-file end']
             return self.put([t.encode('latin-1') for t in text])
         atoms = [(s, [numeric(c) for c in xyz]) for s, xyz in self.atoms]
         if self.box:

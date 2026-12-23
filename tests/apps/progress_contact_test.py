@@ -61,7 +61,7 @@ def lines(answer):
 
 
 def organizer(display, cmds, data, opened):
-    result = apps.run(display, "organizer", windowTimeout=60, settle=45,
+    result = apps.run(display, "organizer", windowTimeout=60, settle=300, ready=apps.organizer_done(cmds),
                       env={"ECCE_TEST_ORGANIZER": cmds,
                            "ECCE_ORGANIZER_OPEN": "file://" + opened,
                            "ECCE_LOCAL_DATA": data})

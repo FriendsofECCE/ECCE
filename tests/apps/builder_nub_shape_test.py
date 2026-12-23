@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import apps       # noqa: E402
+apps.skipUnlessRunnable()
 import fixture    # noqa: E402
 
 STRUCTURE = os.path.join(ROOT, "tests", "fragreaders", "data", "benzene.car")

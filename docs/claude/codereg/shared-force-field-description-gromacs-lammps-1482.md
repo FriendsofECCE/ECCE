@@ -23,26 +23,35 @@ dependency was wanted.
 | bond 1, angle 1 / 5 | harmonic / charmm |
 | dihedral 1, 9 | charmm, weight 0 |
 | dihedral 3 / 5 | multi/harmonic (odd powers change sign) / opls |
+| cmap 1 | fix cmap |
 | dihedral 4 / 2 | improper cvff / harmonic |
 | SETTLE, h-bonds | fix shake; water bonds and angle with K = 0 |
 | PME, DispCorr | pppm, pair_modify tail |
 
 - **1-4 terms**: when every 1-4 pair is in `[ pairs ]` and its LJ term is one
   fixed fraction of the ordinary one (AMBER, GAFF, OPLS), `special_bonds`.
-  Otherwise (CHARMM) `lj/charmm/coul/long` with one `dihedral charmm` of K = 0
-  per pair; its weight multiplies LJ and Coulomb, so epsilon14 is divided by
+  Otherwise (CHARMM) one `dihedral charmm` of K = 0 per pair, which takes its
+  parameters from `lj/charmm/coul/charmm 0.1 0.2` in a `hybrid/overlay`: with a
+  cutoff below any distance that style is only a table; its weight multiplies LJ and Coulomb, so epsilon14 is divided by
   fudgeQQ.
+- **CMAP**: `fix cmap`; its file `lammps.cmap` must hold exactly six 24 x 24 maps
+  (zeros fill up), and travels in the deck as an `# ecce-file`.
+- **Switching**: `lj/gromacs` is GROMACS' force switch and `lj/mdf` its potential
+  switch, exactly; `lj/charmm` is neither.
+- **Hybrid styles**: `pair hybrid` mixes no pair of types for which one style has a
+  line of its own, so every pair is written. A restart file has no coefficients
+  of any hybrid (pair, angle, dihedral): they stand after `read_data` in the
+  input, which a restart reads again.
 - **Debian's lmp has no EXTRA-MOLECULE**: no dihedral fourier, nharmonic or
   quadratic. Hence whole-degree phases and no C5.
-- **Refused by name**: any other function, `[ cmap ]` (so CHARMM proteins),
+- **Refused by name**: any other function,
   virtual sites (4-site water), `[ constraints ]`, position restraints,
   Buckingham, a second state, impropers with a minimum other than 0,
   exclusions that are not "three bonds or fewer", more than three constrained
   bonds on an atom (methane), all-bonds, reaction field.
 - **Where the programs differ**: GROMACS' dispersion correction uses one mean
-  C6 and no r^-12 part (0.5 % for decane); `pair_modify shift` also shifts the
-  1-4 terms (a constant); the LJ switching functions are not the same. The last
-  two are written as a note into the input and are not covered by the test.
+  C6 and no r^-12 part (0.5 % for decane); with 1-4 terms through `special_bonds`
+  a shift or switch moves those too (a constant, noted in the input, not tested).
 - **Comparing**: `md.log` has six digits, too few for the Coulomb terms: use
   `gmx energy`. LAMMPS' `pppm 1e-5` alone moves decane's Coulomb energy by
   0.4 kJ/mol; the test uses 1e-8.
@@ -50,7 +59,8 @@ dependency was wanted.
   GROMACS uses it, take it out of `pack.txt` and raise the pack's `min_ecce`.
 
 `lammps_molecules` compares every term with stored GROMACS numbers for water,
-decane, Trp-cage, a CHARMM tryptophan and a file with the remaining functions.
+decane, Trp-cage, a CHARMM tryptophan, a CHARMM peptide in water (also with force
+switch, potential switch and shift) and a file with the remaining functions.
 
 ## Theory Molecular
 

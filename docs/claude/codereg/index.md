@@ -101,9 +101,11 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Most property keys are deliberately *not* panel triggers](most-property-keys-are-deliberately-not-panel.md)
 - [The Energies panel groups its rows by a column of the properties file](energies-panel-groups-283.md)
 - [QE molecular dynamics: the step vectors trail the printed positions by one step, and an md run always ends on the step limit](qe-md-step-vectors-trail-the-positions-by-one-step.md)
+- [QE molecular dynamics: FRAMETIME is stashed at the time line and published by qe.geomtrace; a .desc entry cannot span the blocks that follow it](qe-md-frame-time-is-stashed-for-the-positions-block.md)
 - [QE before 7.1 ignores the HUBBARD card with a one-line warning and runs without U](qe-hubbard-card-is-ignored-by-pw-x-before-7-1.md)
 - [QE dispersion (vdw_corr): one output label per method, all read into EDISP](qe-dispersion-correction-prints-a-different-label-per-method.md)
 - [Per-atom charge schemes: one parser helper, one panel class](atomic-charge-schemes-share-one-panel-class.md)
+- [Bond orders: BONDORDER is a table on TablePanel; ORCA and Gaussian 16 read the whole output for the distances](bond-orders-576.md)
 - [ECCE-QM extra charge sets: input keyword, output blocks, three ECCE keys](ecceqm-extra-charges-are-a-keyword.md)
 - [ECCE-QM D3(BJ): C++ code, upstream data converted at build time, where it is wired](ecceqm-d3bj-dispersion-453.md)
 - [ECCE-QM analytic RHF Hessian: libcint derivative sign, ordered-pair double counting, scope](ecceqm-analytic-hessian-conventions.md)
@@ -171,12 +173,14 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Verify keywords, basis names and output formats by running the code, not by reading its manual](verify-by-running-the-code.md)
 - [A code's theory NAME must not equal its CATEGORY](a-codes-theory-name-must-not-equal.md)
 - [CalcEd used to discard the input generator's error message](calced-used-to-discard-the-input-generators.md)
+- [A generator's fact line reaches the Calculation Editor's notes: ai.<code> fact: text (#395)](generator-facts-in-the-notes-395.md)
 - [A parser with nothing able to request its input is dead code, and the suite will not tell you](a-parser-with-nothing-able-to-request.md)
 - [ORCA double hybrids pass the input check and need a `<basis>/C` auxiliary basis to run](the-code-accepted-the-keyword-is-not.md)
 - [`ai.<code>`'s template engine silently swallows `die()`](ai-code-s-template-engine-silently-swallows.md)
 - [Never point an `ai.<code>` script's `-t` at the repo's own template](never-point-an-ai-code-scripts-t.md)
 - [Codereg dialogs are never told which elements the structure contains](codereg-dialogs-are-never-told-which-elements.md)
 - [CalcEd's own ES.Theory.UseSymmetry key is lost whenever p_GUIValues is replaced](calced-owns-use-symmetry-key.md)
+- [CalcEd: MODIFIED after opening is not an edit; ask before closing only on hasUnsavedEdits()](calced-modified-on-opening-is-not-an-edit-1291.md)
 - [ORCA final orbitals as the next job's guess (#75): five silent traps on the way from the .gbw to MORead](orca-final-orbitals-as-the-next-jobs-guess-75.md)
 - [Gaussian 16 final orbitals as the next job's guess (#407): the checkpoint travels as guess.chkin with %OldChk](g16-final-orbitals-checkpoint-as-guess-407.md)
 - [genmol is handed the whole molecule after the Builder's Find, and must return it unchanged](genmol-is-handed-the-whole-molecule.md)
@@ -249,6 +253,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM IRC (#452 stage 2): Gonzalez-Schlegel, panel keys, oracle](ecceqm-irc-452.md)
 - [Example sets and topics are folders plus set.txt; tree Examples/<Set>/<Topic>/<calc>](example-sets-and-topics-are-data.md) — adding an example is data-only; version 9 upgrade
 - [File= properties (GEOMTRACE, MDMSD) are stored last; a long GROMACS log delays them by minutes (#544)](file-parse-properties-are-stored-last.md)
+- [Batch=yes: many blocks of a long log in one script run (#545)](batch-yes-blocks-stored-together-545.md)
 - [Allocation profiles (#541): Default is the MachPrefs line, the rest are in MachProfiles, each calculation stores its own](allocation-profiles-541.md)
 - [results.h5: internal results format (format_version 1), canonical AO order, converters, gates](results-h5-format.md) — layout, units, why the AO order is not the viewer's per-code order
 - [results.h5 written from the Props at the end of the job store; the views switch in one place](results-h5-written-from-props.md) — where it hooks in, checks, `ResultsFromCalc::stored`, what is not switched
@@ -256,6 +261,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [G16 traces: one structure per energy point (#947)](g16-irc-and-opt-traces-line-up-with-energies-947.md) — IRC TS frame added, signed-zero repeats, TS-search TEVEC; `parsers_g16_trace_align`
 - [ORCA IRC points and structures live (#949)](orca-irc-points-arrive-live-949.md) — frames from the followed _F/_B trajectories; vectors in run order once frames come
 - [Follow=yes: the monitor reads a File= entry as it grows (#949)](monitor-follows-growing-files-949.md) — #ECCE-FOLLOW header with byte offset; live only
+- [Release=: a last block delivered before the frequencies (#602)](release-delivers-last-blocks-before-the-frequencies-602.md) — ORCA and G16 Opt+Freq; live only, sent again at the end
 - [G16 IRC points live in run order (#948)](g16-irc-points-arrive-live-in-run-order-948.md) — PropTS* append, PropVector replace; views/results.h5 sort by coordinate and fit the TS
 - [NWChem eprint MO coefficients have 3 decimals; results.h5 reads nwchem.movecs](nwchem-eprint-coefficients-have-three-decimals.md) — why NWChem orbitals failed tr(PS) (#944) and when the movecs is used
 - [ORCA's built-in cc-pVXZ is segmented, ECCE stores the general contraction](orca-library-basis-is-segmented-not-eccees-general-contraction.md) — why ORCA cc-pVXZ results.h5 fail their check (#942)
@@ -300,3 +306,5 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A structure change must not reset Theory Details values](structure-change-keeps-theory-values-1379.md) — Builder save wiped D3BJ/grid at the next editor save (#1379)
 - [A molecule stored from an XYZ has no residues, so Poses said "0 of 0 contacting" for every Docking example (#1414)](example-molecules-made-from-xyz-have-no-residues-1414.md) - regenerate with `redo_docking.py structure`; atom order and alternate locations must come back unchanged.
 - [QE band structure: two pw.x inputs in one file, split at `! ecce-bands`; qe.desc blocks must not overlap (#153)](qe-band-structure-two-runs-in-one-input-153.md)
+- [A GROMACS Martini run is shown as beads (#1201)](martini-run-shown-as-beads-1201.md) - ECCE-BEADS mark, gmx_beads.py, MdTask stores chemsys.mvm as `.beads`; atoms path unchanged.
+- [ORCA NEB-TS prints partial charges, the parser reads the TS block (#465)](orca-neb-ts-prints-and-parses-partial-charges-465.md) — checked with ORCA 6.1.1; options stay in NEB-TS.

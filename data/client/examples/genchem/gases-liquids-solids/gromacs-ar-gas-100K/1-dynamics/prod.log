@@ -44,10 +44,10 @@ of the License, or (at your option) any later version.
                            Berk Hess and Erik Lindahl
 
 GROMACS:      gmx mdrun, version 2025.2-Debian_2025.2_1
-Executable:   /usr/bin/gmx
-Data prefix:  /usr
-Working dir:  /home/andy/jobs/md-genchem/ar-phases/T100
-Process ID:   103208
+Executable:   gmx
+Data prefix:  <rundir>
+Working dir:  <rundir>
+Process ID:   0
 Command line:
   gmx mdrun -nt 2 -deffnm prod -cpi prod.cpt
 
@@ -65,16 +65,16 @@ RDTSCP usage:        enabled
 TNG support:         enabled
 Hwloc support:       hwloc-2.12.0
 Tracing support:     disabled
-C compiler:          /usr/bin/cc GNU 14.2.0
+C compiler:          <path> GNU 14.2.0
 C compiler flags:    -fexcess-precision=fast -funroll-all-loops -msse4.1 -Wno-missing-field-initializers -O3 -DNDEBUG
-C++ compiler:        /usr/bin/c++ GNU 14.2.0
+C++ compiler:        <path> GNU 14.2.0
 C++ compiler flags:  -fexcess-precision=fast -funroll-all-loops -msse4.1 -Wno-missing-field-initializers -Wno-cast-function-type-strict SHELL:-fopenmp -O3 -DNDEBUG
 BLAS library:        External - detected on the system
 LAPACK library:      External - detected on the system
 
 
-Running on 1 node with total 6 cores, 12 processing units
-Hardware detected on host nerdegg:
+Running with total 6 cores, 12 processing units
+Hardware detected on host <host>:
   CPU info:
     Vendor: Intel
     Brand:  Intel(R) Core(TM) i7-4930K CPU @ 3.40GHz
