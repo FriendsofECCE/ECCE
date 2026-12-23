@@ -395,6 +395,7 @@ it.\n
 itself
 job
 keyword
+l-sort
 label
 legacy
 line
@@ -488,6 +489,7 @@ previous
 print[p_mos]
 print[p_orben]
 product
+puts
 pvdz
 pwpb95
 quadrupole
@@ -593,6 +595,7 @@ wb2plyp
 wb97m-v
 wb97x-d3
 wb97x-v
+where
 will
 with
 writing
