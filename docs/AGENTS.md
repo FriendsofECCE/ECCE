@@ -2518,6 +2518,9 @@ The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`,
 zero; `to` <= `from` shows all) export and set the window without a dialog.
 `VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
 imported; crystal and settings come from the output alone.
+The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,
+missing or wrong k-points, an element without a pseudopotential, an odd electron count without smearing
+and a zero cutoff; its help page is `ecce-pw.md`.
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only

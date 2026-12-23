@@ -28,6 +28,7 @@ sys.path[:0] = [str(HERE.parent / 'lammps'), str(PARSERS), str(REPO / 'tools/pac
 from systems import Checker, frag    # noqa: E402
 import build_pack                    # noqa: E402
 import eccepw_lattice                # noqa: E402
+import eccepw_check                  # noqa: E402
 
 loader = SourceFileLoader('ai_eccepw', str(PARSERS / 'ai.eccepw'))
 ai = importlib.util.module_from_spec(importlib.util.spec_from_loader('ai_eccepw', loader))
@@ -118,7 +119,7 @@ def tables():
 def registered():
     spec = build_pack.read_spec(REPO / 'packs/ECCE-PW/pack.txt')
     files = [path for _, path in build_pack.tree_files(spec)]
-    check(len(files) == 12 and all(f.is_file() for f in files), 'the files of the pack', files)
+    check(len(files) == 14 and all(f.is_file() for f in files), 'the files of the pack', files)
     check(spec.get('offer') == 'ECCE_OFFER_PW' and 'ECCE-PW' not in build_pack.preinstalled(), 'behind its switch')
     edml = (REPO / 'data/client/cap/ECCE-PW.edml').read_text()
     source = (PARSERS / 'ai.eccepw').read_text()
@@ -132,6 +133,42 @@ def registered():
     offered = {re.sub(r'(KPoints[NS]k)[123]$', r'\1', k) for k in offered}
     check(offered == read, 'the generator reads every setting and no other', sorted(offered ^ read))
     check(set(re.findall(r'key="(ES[^"]+)"', edml)) <= offered, 'the summary shows settings that exist')
+
+
+def verify(folder, text):
+    folder.mkdir(exist_ok=True)
+    path = folder / 'check.epwin'
+    path.write_text(text)
+    proc = subprocess.run([sys.executable, str(PARSERS / 'verifyinput'), '-f', str(path), '-c', 'ECCE-PW', '-a', '2'],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    return proc.stdout
+
+
+def checker(top):
+    cpp = (REPO / 'src/pw/input.cpp').read_text()
+    real = set(re.findall(r'key == "([a-z_]+)"', cpp[cpp.index('key == "title"'):cpp.index('unknown keyword')]))
+    check(len(real) > 20 and real == eccepw_check.KEYWORDS, 'the checker knows the keywords of input.cpp',
+          sorted(real ^ eccepw_check.KEYWORDS))
+    for golden in sorted((HERE / 'ecce_golden').glob('*.epwin')):
+        out = verify(top, golden.read_text())
+        check('BAD' not in out and 'UNSURE' not in out and 'GOOD|0|input' in out, 'no note on ' + golden.name, out)
+    si = (HERE / 'ecce_golden/si-energy.epwin').read_text()
+    cases = (
+        ('an unknown keyword', si.replace('cutoff', 'cutof', 1), 'has no keyword "cutof"'),
+        ('a pressure without cell relaxation', si + 'pressure 10 gpa\n', 'the cell is not relaxed'),
+        ('no k-points', re.sub(r'^kpoints .*\n', '', si, flags=re.M), 'There are no k-points'),
+        ('k-points twice', si + 'kpoints 2 2 2\n', 'given twice'),
+        ('a wrong shift', re.sub(r'^kpoints .*', 'kpoints 4 4 4 shift 0.3 0 0', si, flags=re.M), 'is 0 or 0.5'),
+        ('an element without pseudopotential', si.replace('  Si ', '  Xe ', 1), 'no pseudopotential for Xe'),
+        ('an odd electron count', si.replace('  Si 1.', '  Al 1.', 1), '7 valence electrons'),
+        ('a cutoff of zero', re.sub(r'^cutoff .*', 'cutoff 0 ry', si, flags=re.M), 'cutoff is missing or not above zero'),
+    )
+    for what, text, expected in cases:
+        out = verify(top, text)
+        check('BAD|' in out and expected in out, 'the checker finds ' + what, out)
+    metal = (HERE / 'ecce_golden/al-metal.epwin').read_text()
+    check('electrons' in verify(top, re.sub(r'^smearing .*\n', '', metal, flags=re.M)),
+          'an odd count without smearing is found')
 
 
 def job(top, program):
@@ -200,6 +237,7 @@ def main():
     registered()
     top = Path(tempfile.mkdtemp(prefix='eccepw_'))
     try:
+        checker(top / 'verify')
         for name, (structure, runtype, settings) in CASES.items():
             text, said = deck(top / name, structure, runtype, settings)
             golden = HERE / 'ecce_golden' / (name + '.epwin')
