@@ -23,6 +23,7 @@
 #define MODIAGRAMCANVAS_H_
 
 #include <wx/dcmemory.h>
+#include <wx/dcsvg.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -1975,6 +1976,37 @@ class MoDiagramCanvas : public wxPanel
 
   public:
 
+    /**
+     * Write the model diagram alone (no "Your calculation" column, no hint
+     * or description lines) as SVG, text kept as text, or as a PNG on
+     * white, scale times the window size.  False when there is no model diagram or the file fails.
+     */
+    bool exportModel(const wxString& path, bool svg, const wxSize& size, int scale = 1)
+    {
+      if (p_centre.levels.empty() || !p_centre.levels[0].model) return false;
+      p_modelOnly = true;
+      bool ok;
+      if (svg) {
+        wxSVGFileDC dc(path, size.x, size.y);
+        dc.SetBackground(*wxWHITE_BRUSH);
+        dc.Clear();
+        paintOnto(dc, size);
+        ok = dc.IsOk();
+      } else {
+        wxBitmap bmp(size.x*scale, size.y*scale, 24);
+        wxMemoryDC dc(bmp);
+        dc.SetUserScale(scale, scale);
+        dc.SetBackground(*wxWHITE_BRUSH);
+        dc.Clear();
+        paintOnto(dc, size);
+        dc.SelectObject(wxNullBitmap);
+        ok = bmp.SaveFile(path, wxBITMAP_TYPE_PNG);
+      }
+      p_modelOnly = false;
+      Refresh();
+      return ok;
+    }
+
     void onPaint(wxPaintEvent&)
     {
       wxAutoBufferedPaintDC dc(this);
@@ -2172,7 +2204,7 @@ class MoDiagramCanvas : public wxPanel
       dc.SetFont(*wxSMALL_FONT);
       const int lineHeight = dc.GetTextExtent(wxT("Xg")).y + 1;
       const vector<wxString> noteLines = wrapNote(dc, size.x - 16);
-      const vector<wxString> infoLines = p_showDescription
+      const vector<wxString> infoLines = (p_showDescription && !p_modelOnly)
           ? wrapText(dc, p_info, size.x - 16) : vector<wxString>();
       vector<wxString> warnLines;
       for (size_t i = 0; i < p_warnings.size(); i++) {
@@ -2180,7 +2212,7 @@ class MoDiagramCanvas : public wxPanel
         warnLines.insert(warnLines.end(), w.begin(), w.end());
       }
       const wxString hintSentence = wxT("Click a level to show its orbital.");
-      const bool hint = p_owner != 0;
+      const bool hint = p_owner != 0 && !p_modelOnly;
       //  Only the click hint is permanent; the rest is in the About text.
       //  A diagram that could not be drawn keeps its reasons on screen.
       const bool refused = !p_headline.empty();
@@ -2333,7 +2365,7 @@ class MoDiagramCanvas : public wxPanel
 
       vector<CalcItem> calcItems;
       int calcAxisX = 0;
-      const int calcWidth = model ? layoutCalc(dc, plot, size.x, calcItems, calcAxisX) : 0;
+      const int calcWidth = (model && !p_modelOnly) ? layoutCalc(dc, plot, size.x, calcItems, calcAxisX) : 0;
       const int usable  = size.x - calcWidth;
       const int xLeft   = usable/6 - (leftWidth - levelWidth)/2;
       const int xRight  = (5*usable)/6 - levelWidth
@@ -2453,7 +2485,7 @@ class MoDiagramCanvas : public wxPanel
         if (haveR) dc.DrawText(tr, xr, top - 38);
         //  Not over the banner of a diagram that could not be drawn.
         if (p_headline.empty() || p_haveFragments) dc.DrawText(tc, xCentre, top - 38);
-        if (model) {
+        if (model && !p_modelOnly) {
           dc.DrawText(wxString::FromUTF8(p_calcHeader.c_str()), xCalc, top - 38);
           dc.SetPen(wxPen(wxColour(210, 210, 210), 1));
           dc.DrawLine(xCalc - 12, top - 40, xCalc - 12, plot.y + plot.height);
@@ -2601,7 +2633,7 @@ class MoDiagramCanvas : public wxPanel
                       -1, true);
 
       //  THE CALCULATION: its own column, axis and scale (see layoutCalc).
-      if (model) drawCalc(dc, plot, calcItems, calcAxisX);
+      if (model && !p_modelOnly) drawCalc(dc, plot, calcItems, calcAxisX);
       drawCoreBand(dc, plot, xLeft, leftWidth, xCentre, centreWidth, xRight,
                    rightWidth, xCalc, calcWidth, model);
 
@@ -2981,6 +3013,7 @@ class MoDiagramCanvas : public wxPanel
     string p_summary, p_about;
     string p_verdict;
     bool p_verdictOk = true;
+    bool p_modelOnly = false;   // set only while exporting
     vector<string> p_warnings;
     mutable double p_lo, p_hi;
     mutable double p_stripLo, p_stripHi;   // the levels above the axis break

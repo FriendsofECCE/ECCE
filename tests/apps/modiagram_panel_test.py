@@ -104,6 +104,7 @@ def main():
             for n in range(0, 8):
                 scene += "modiagram tip%d tip %d\n" % (n, n)
                 scene += "modiagram ctip%d ctip %d\n" % (n, n)
+            scene += "modiagram xsvg exportsvg 1\nmodiagram xpng exportpng 2\n"
             scene += "modiagram click click 4\nmogrid grid\n"
             result = base.runBuilder(display, url, out, scene,
                                      panel="MO Diagram")
@@ -118,6 +119,13 @@ def main():
                   "first (%s)" % click.strip())
             check("cannot be computed" not in log,
                   "no 'cannot be computed' message")
+            svg = open(os.path.join(out, "xsvg.svg")).read() if os.path.exists(
+                os.path.join(out, "xsvg.svg")) else ""
+            check("<svg" in svg and "<text" in svg and "Your calculation" not in svg,
+                  "Export SVG: vector, text kept as text, no calculation column")
+            png = os.path.join(out, "xpng.png")
+            check(os.path.exists(png) and open(png, "rb").read(8) == b"\x89PNG\r\n\x1a\n",
+                  "Export PNG: a PNG file is written")
             tips = [text(out, "ctip%d" % n) or "" for n in range(0, 8)]
             mtips = [text(out, "tip%d" % n) or "" for n in range(0, 8)]
             check(any("Made of:" in t and "Matches MO" in t for t in mtips),

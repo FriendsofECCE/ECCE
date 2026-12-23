@@ -3296,6 +3296,11 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 - `ctest -R apps_checks_helper` (`tests/apps/checks_test.py`) covers the
   helper; it needs no install, display or services.
 
+Builder script: `modiagram <name> exportsvg|exportpng <n>` writes the MO
+diagram's model part alone (no calculation column) to `<name>.svg` or
+`<name>.png`; for PNG, `n` (1 to 4) is the size as a multiple of the window.
+The panel's **Export...** button does the same.
+
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.

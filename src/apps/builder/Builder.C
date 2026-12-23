@@ -8110,6 +8110,8 @@ void Builder::updatePropertyMenus()
         //  "modiagram <name> aufbau|aufbaupng 0|1": a one-atom calculation's aufbau
         //  view in drawing B (0) or A, energies to scale (1): what it draws
         //  -> <name>.txt, and for aufbaupng the picture -> <name>.png.
+        //  "modiagram <name> exportsvg|exportpng <n>": the model diagram alone -> <name>.svg / <name>.png
+        //  (n = the PNG scale, 1 to 4).
         //  "modiagram <name> tip|click|overlaps|links|status <n>": the diagram's text for molecular
         //  level <n> (the tooltip), or a click on orbital <n> (0-based ORBENG
         //  index); -> <name>.txt, with whether a surface was computed.
@@ -8141,6 +8143,12 @@ void Builder::updatePropertyMenus()
           } else if (w[2] == "corehits") {
             //  The core band's click targets: one per bar, with its tip.
             out << md->coreHitsText();
+          } else if (w[2] == "exportsvg" || w[2] == "exportpng") {
+            //  The model diagram alone to <name>.svg, or to <name>.png at n times the window.
+            const bool svg = w[2] == "exportsvg";
+            if (!md->exportModel(outdir + "/" + w[1] + (svg ? ".svg" : ".png"), n))
+              return s.fail("modiagram: no model diagram to export");
+            out << "exported " << (svg ? "svg" : "png") << "\n";
           } else if (w[2] == "status") {
             out << "status " << md->statusText() << "\n";
           } else if (w[2] == "aufbau" || w[2] == "aufbaupng") {

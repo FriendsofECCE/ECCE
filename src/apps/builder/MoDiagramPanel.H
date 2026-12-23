@@ -120,6 +120,8 @@ class MoDiagramPanel : public VizPropertyPanel,
       string hitsText();
       bool showCoreChecked() const { return p_showCore != 0 && p_showCore->GetValue(); }
       void setShowCore(bool on);
+      /** Save the model diagram alone: SVG by the .svg ending, else PNG at scale x the window. */
+      bool exportModel(const string& path, int scale);
       bool exportAufbau(const string& path, bool toScale, int width, int height);
       /** What the aufbau view draws, line by line (empty for a molecule). */
       string aufbauText() const;
@@ -244,6 +246,8 @@ class MoDiagramPanel : public VizPropertyPanel,
       wxCheckBox      *p_showCore = 0;     // core levels below an axis break (#827)
       wxCheckBox      *p_ligandField;
       wxButton        *p_about;
+      wxButton        *p_export;
+      void onExport(wxCommandEvent& event);
       wxChoice        *p_pickFirst;
       wxChoice        *p_pickSecond;
       wxButton        *p_compute;
