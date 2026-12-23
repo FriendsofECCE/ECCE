@@ -27,6 +27,7 @@ import lammps_metals
 import lammps_reaxff
 import md_forcefield
 import md_stages
+import md_stretch
 from lammps_data import MASSES, UNITS, Box
 from lammps_molecules import LammpsForceField, read_gro
 from lammps_topology import TopologyError, assign
@@ -54,6 +55,7 @@ class Lammps(Generator):
         self.molecular = None       # the prepared system's force field, for LAMMPS
         self.reactive = None        # the entry of the ReaxFF file
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
+        self.stretch = None         # md_stretch.Stretch of the production
         self.resume = b''           # the restart file or folder of an earlier run
         self.files = []             # (name, text) of the user's own files
 
@@ -140,6 +142,11 @@ class Lammps(Generator):
             self.ensemble = self.stages[-1].ensemble
             if any(s.ensemble == b'NPT' for s in self.stages) and not self.box:
                 self.error(b'constant pressure (NPT) needs a periodic cell; add one in the Periodic Builder or use NVT')
+            ps = self.time_step() * self.stages[-1].steps / 1000
+            self.stretch = md_stretch.read(self, 'ES.Runtype.LAMMPS.', self.ensemble, self.box, self.leans, ps)
+            if self.stretch and self.box.rotated:
+                self.error(b'LAMMPS needs this cell turned, and its x, y and z would not be those of the structure; '
+                           b'to stretch it, use a cell with a along x and b in the xy plane')
         else:
             self.minimizer = self.choice('ES.Runtype.LAMMPS.Minimizer', b'cg', (b'cg', b'sd', b'fire'))
             self.relax = self.flag('ES.Runtype.LAMMPS.RelaxCell')
@@ -147,6 +154,15 @@ class Lammps(Generator):
                 self.error(b'relaxing the cell needs a periodic cell; add one in the Periodic Builder')
             if self.relax and self.minimizer == b'fire':
                 self.error(b'LAMMPS cannot relax the cell with the fire minimiser; choose cg or sd')
+
+    def time_step(self):
+        """In fs.  ReaxFF has a key of its own: 1 fs left from another theory would break it."""
+        return self.positive('ES.Runtype.LAMMPS.ReactiveTimeStep', b'0.25', b'the time step') if self.reactive else \
+            self.positive('ES.Runtype.LAMMPS.TimeStep', b'1.0', b'the time step')
+
+    def leans(self, axis):
+        xy, xz, yz = self.box.tilt
+        return any(((xy, xz), (yz,), ())[axis])
 
     # The beads are made here from their number; the structure is not used.
     def read_beads(self):
@@ -508,9 +524,7 @@ class Lammps(Generator):
         return [b'unfix constraints'] * len(rigid) + lines + rigid
 
     def dynamics(self):
-        # A key of its own: 1 fs left from another theory would break ReaxFF.
-        step = self.positive('ES.Runtype.LAMMPS.ReactiveTimeStep', b'0.25', b'the time step') if self.reactive else \
-            self.positive('ES.Runtype.LAMMPS.TimeStep', b'1.0', b'the time step')
+        step = self.time_step()
         seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
         lines = [b'timestep ' + num(step * self.factor['time'])]
         stages = [s for s in self.stages if s.ensemble]
@@ -525,13 +539,13 @@ class Lammps(Generator):
         if len(self.stages) == 1:
             # The step goes on from the restart file's.
             run = b'run $(step+%d) upto' if self.resume else b'run %d'
-            return lines + [self.integrator(stages[0]), run % stages[0].steps] + self.last_restart()
+            return lines + [self.integrator(stages[0])] + self.deformation() + [run % stages[0].steps] + self.last_restart()
         end = 0
         for s in stages:
             end += s.steps
             lines.append(md_stages.mark(self.stages, s))
             # "upto" counts from step 0, as the steps in the table do.
-            lines += [self.integrator(s), b'run %d upto' % end]
+            lines += [self.integrator(s)] + (self.deformation() if s is stages[-1] else []) + [b'run %d upto' % end]
             if s is not stages[-1]:
                 lines.append(b'unfix integrate')
         return lines + self.last_restart()
@@ -557,6 +571,13 @@ class Lammps(Generator):
     def integrator(self, stage):
         time = self.factor['time']
         damp = num(self.positive('ES.Runtype.LAMMPS.TempDamp', b'100.0', b'the thermostat time') * time)
+        stretch = self.stretch if stage is self.stages[-1] else None
+        if stretch and stretch.free:
+            pdamp = num(self.positive('ES.Runtype.LAMMPS.PressDamp', b'1000.0', b'the barostat time') * time)
+            free = b''.join(b' %c 0 0 ' % c + pdamp for i, c in enumerate(b'xyz') if i != stretch.axis)
+            if stage.ensemble == b'NVE':
+                return b'fix integrate all nph' + free
+            return b'fix integrate all npt temp ' + num(stage.start) + b' ' + num(stage.end) + b' ' + damp + free
         thermostat = b' temp ' + num(stage.start) + b' ' + num(stage.end) + b' ' + damp
         if stage.ensemble == b'NVE':
             return b'fix integrate all nve'
@@ -565,6 +586,26 @@ class Lammps(Generator):
         p = num(numeric(self.value('ES.Runtype.LAMMPS.Pressure') or b'1') * self.factor['pressure'])
         pdamp = num(self.positive('ES.Runtype.LAMMPS.PressDamp', b'1000.0', b'the barostat time') * time)
         return b'fix integrate all npt' + thermostat + b' ' + self.coupling + b' ' + p + b' ' + p + b' ' + pdamp
+
+    def deformation(self):
+        """The stretching, and its strain, lengths and pressure tensor in a file
+        of their own: averages over the interval of the energies, since one
+        sample of the stress has mostly thermal noise."""
+        if not self.stretch:
+            return []
+        axis = b'xyz'[self.stretch.axis:self.stretch.axis + 1]
+        every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
+        samples = max(n for n in range(1, 11) if every % n == 0)
+        rate = num(self.stretch.rate / (1000 * self.factor['time']))
+        names = [b'strain', b'lx', b'ly', b'lz']
+        return [b'variable stretch_start equal $(l' + axis + b')',
+                b'variable stretch_strain equal l' + axis + b'/v_stretch_start-1'] + [
+                b'variable stretch_' + n + b' equal ' + n for n in names[1:]] + [
+                b'fix stretch all deform 1 ' + axis + b' erate ' + rate + b' units box',
+                b'fix stress all ave/time %d %d %d ' % (every // samples, samples, every) +
+                b' '.join([b'v_stretch_' + n for n in names] + [b'c_thermo_press[%d]' % i for i in range(1, 7)]) +
+                b' file lammps.stretch title1 "# ecce-stretch ' + axis + b' ' + (b'free' if self.stretch.free else b'fixed') +
+                b' ' + self.units + b'" title2 "# step strain lx ly lz pxx pyy pzz pxy pxz pyz"']
 
     def DataSection(self, *args):
         if self.beads:

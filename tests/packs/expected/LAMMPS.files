@@ -14,6 +14,7 @@ parsers/lammps.launchpp
 parsers/lammps.mdsystem
 parsers/lammps.prodstart
 parsers/lammps.species
+parsers/lammps.stretch
 parsers/lammps.thermo
 parsers/lammps.time
 parsers/lammps.timestep
@@ -33,6 +34,7 @@ parsers/lammps_topology.py
 parsers/lammps_units.py
 parsers/md_forcefield.py
 parsers/md_stages.py
+parsers/md_stretch.py
 pixmaps/calclammps.xpm
 properties/panels.xml
 properties/properties
