@@ -1143,6 +1143,52 @@ void Builder::runBuilderScript(const std::string& file)
             }
           }
         }
+      } else if (w[0] == "watershell" && frag) {
+        //  watershell N [distance A] [ion I]: N waters round atom I (from 1).
+        int waters = 0, ion = 0;
+        double distance = 0;
+        bool valid = w.size() % 2 == 0 && fragmentInteger(w[1], waters) &&
+                     waters >= 1 && waters <= 12;
+        for (size_t i = 2; valid && i + 1 < w.size(); i += 2)
+          if (w[i] == "distance") {
+            distance = atof(w[i + 1].c_str());
+            valid = distance >= 1.0 && distance <= 5.0;
+          } else if (w[i] == "ion")
+            valid = fragmentInteger(w[i + 1], ion) && ion >= 1 && ion <= (int)frag->numAtoms();
+          else valid = false;
+        std::string message;
+        const int at = ion ? ion - 1 : shellIon();
+        if (!valid) outcome = "FAIL: watershell N(1-12) [distance A(1-5)] [ion I]";
+        else if (at < 0) outcome = "FAIL: watershell: select one metal ion";
+        else if (!completeShell(at, waters, distance, message))
+          outcome = "FAIL: watershell: " + message;
+      } else if (w[0] == "rotamers" && frag) {
+        //  rotamers [use N] [forcefield]: finds them all and takes the N-th
+        //  (0: none; default 1, the lowest).
+        int take = 1;
+        bool field = false, valid = true;
+        for (size_t i = 1; i < w.size(); i++)
+          if (w[i] == "forcefield") field = true;
+          else if (w[i] == "use" && i + 1 < w.size() && fragmentInteger(w[i + 1], take)) i++;
+          else valid = false;
+        rotamers::Molecule mol;
+        std::string message;
+        if (!valid || take < 0) outcome = "FAIL: rotamers [use N] [forcefield]";
+        else if (!rotamerMolecule(mol, message)) outcome = "FAIL: rotamers: " + message;
+        else {
+          //  Finding them lets timers run: this script must not go on.
+          const auto due = st->notBefore;
+          st->notBefore = wxGetLocalTimeMillis() + 3600000;
+          const auto groups = rotamers::findGroups(mol);
+          std::vector<rotamers::Rotamer> found;
+          if (groups.empty()) message = "no end group that can turn";
+          else found = findRotamers(mol, groups, field, this, message);
+          st->notBefore = due;
+          if (found.empty() || take > (int)found.size())
+            outcome = "FAIL: rotamers: " + message;
+          else if (take > 0 && !useRotamer(found[take - 1]))
+            outcome = "FAIL: rotamers: the structure was not changed";
+        }
       } else if (w[0] == "solvate" && frag) {
         //  solvate [solvent NAME|FILE.xyz] [margin A] [scale S]
         //          [fill box|shell|number] [thickness A] [count N] [seed N]
