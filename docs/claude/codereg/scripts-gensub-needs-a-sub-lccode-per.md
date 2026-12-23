@@ -19,7 +19,8 @@ this way. Test: `gensub_code_step`.
 Register Machines and the first-start registration take the program names of
 a code from its `.edml`: `<ProgramNames>` (space-separated on one line, best
 first; only letters, digits and `._+-`), `<ProgramSignature>` (text found in
-the program file), `<ProgramExample>` (paths, best first) and
+the program file), `<ProgramVersion>` (the option that prints the version;
+run by "Add code..." only when the signature matched), `<ProgramExample>` (paths, best first) and
 `<ProgramCommand>` (the command shown, never run; keep it in step with the
 code's sub in gensub). Hints: `<ProgramEnvironmentExample>` and
 `<ProgramCommandExample>`, without the "e.g. ". `<ProgramRows>` names the rows

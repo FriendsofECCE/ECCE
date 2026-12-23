@@ -76,6 +76,7 @@
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->
 <ProgramNames>crest</ProgramNames>
 <ProgramSignature>crest</ProgramSignature>
+<ProgramVersion>--version</ProgramVersion>
 <ProgramExample>/usr/local/bin/crest</ProgramExample>
 <ProgramCommand>$crest crest.xyz &lt;options from line 1 of $inFile&gt; --xnam $xtb -T $totalprocs &gt; $outFile 2&gt;&amp;1
 # gensub first splits $inFile into the options and crest.xyz; $xtb is the path registered for xTB on this machine</ProgramCommand>

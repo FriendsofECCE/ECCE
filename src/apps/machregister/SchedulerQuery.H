@@ -80,6 +80,9 @@ namespace SchedulerQuery
         /// A byte string the real program's file contains; "" when no
         /// copy was available to choose one, so the code is never checked.
         string signature;
+        /// The option that makes the program print its version, or "" when
+        /// it has none; run only on a file that has the signature.
+        string version;
     };
     /// `windows`: the machine is this Windows computer, so the examples
     /// are Windows paths (the names Find looks for are the same).
@@ -125,6 +128,21 @@ namespace SchedulerQuery
     /// The paths in the output of that script (login-script chatter ignored),
     /// without duplicates, in order.
     vector<string> parseFound(const string& output);
+
+    /// findInstallDirsScript with the folders `machine`'s programs usually
+    /// are in; `windows`: this Windows computer's own.
+    string usualPlacesScript(const ProgramHelp& h, const string& code,
+                             const string& machine, bool windows);
+    /// sh text that prints one "ECCE-MODULE-NAME:<name>" line for each
+    /// module of the machine that is named after the code or its program.
+    string findModulesScript(const ProgramHelp& h, const string& code);
+    vector<string> parseModules(const string& output);
+    /// sh text that runs `path` with h.version, in an empty folder, with no
+    /// input and at most 15 s; parseVersion gives the line that names the
+    /// version, or "".
+    string versionScript(const ProgramHelp& h, const string& path,
+                         const string& modules);
+    string parseVersion(const string& output);
 
     /// True when `qmgr` (as named on the Queues tab) can be asked for queues.
     bool canDiscover(const string& qmgr);

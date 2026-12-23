@@ -219,6 +219,22 @@ code loaded with **Modules** is not looked for, since the module provides
 it only once the job script runs, and a machine ECCE cannot reach says
 "Could not look for ...".
 
+## Add a code to a machine
+
+Use this when a program was installed on a machine you have already
+registered.
+
+1. Select the machine, open the **Codes** tab and press **Add code...**.
+2. Choose the code. The list has the codes with no program on this machine.
+3. Press **Look for it**. ECCE searches the machine's PATH, the usual folders
+   and its list of modules, for at most about 60 s. If it finds only a module,
+   click the module: ECCE loads it and looks again. If you know the path, type
+   it and press **Check** instead.
+4. Read the answer. It says what was found, with the version if the program
+   prints one, or what is missing. A path that could not be confirmed can still
+   be added.
+5. Press **Add**, then **Save**.
+
 ## Set the environment for Gaussian 16
 
 Gaussian 16 needs `g16root` and a scratch directory before it starts. Set

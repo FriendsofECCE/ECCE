@@ -204,6 +204,7 @@ static ProgramHelp baseHelp(const string& code)
         if (h.examples.empty())
             h.examples.push_back("/usr/bin/" + n0);
         h.signature = d.signature;
+        h.version = d.version;
         if (code == "ORCA")
             h.note = "ORCA needs the full path for parallel runs.";
     }
@@ -434,6 +435,144 @@ vector<string> parseFound(const string& output)
             out.push_back(l);
     }
     return out;
+}
+
+string usualPlacesScript(const ProgramHelp& h, const string& code,
+                         const string& machine, bool windows)
+{
+    vector<string> roots;
+    if (windows)
+    {
+        //  Windows installers put programs in folders not on PATH, and an
+        //  unpacked ORCA often sits right below the drive.
+        const char* vars[] = { "USERPROFILE", "LOCALAPPDATA", "ProgramFiles",
+                               "ProgramFiles(x86)", "SystemDrive" };
+        for (const char* v : vars)
+        {
+            const char* val = getenv(v);
+            if (val && *val)
+                roots.push_back(localProgramPath(
+                    string(val) + (string(v) == "SystemDrive" ? "/" : "")));
+        }
+        if (getenv("LOCALAPPDATA"))
+            roots.push_back(localProgramPath(getenv("LOCALAPPDATA")) +
+                            "/Programs");
+        return findInstallDirsScript(h, code, roots, true);
+    }
+    //  Codes unpacked by hand (ORCA, MOPAC) are usually below these.
+    roots.push_back("$HOME");
+    roots.push_back("/opt");
+    roots.push_back("/usr/local");
+#ifdef __APPLE__
+    if (!RCommand::localityNote(machine, "ssh", "").empty())
+        roots.push_back("/Applications");
+#else
+    (void)machine;
+#endif
+    return findInstallDirsScript(h, code, roots, false);
+}
+
+string findModulesScript(const ProgramHelp& h, const string& code)
+{
+    //  "quantum-espresso", "QuantumESPRESSO" and "Gaussian-16" are compared
+    //  as "quantumespresso" and "gaussian": letters only, no version.
+    string word;
+    for (size_t i = 0; i < code.size() && !isdigit((unsigned char)code[i]); i++)
+        if (isalpha((unsigned char)code[i]))
+            word += (char)tolower((unsigned char)code[i]);
+    vector<string> keys;
+    if (word.size() > 2)
+        keys.push_back(word);
+    for (size_t i = 0; i < h.names.size(); i++)
+        if (h.names[i].size() > 2 &&
+            h.names[i].find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789")
+                == string::npos && h.names[i] != word)
+            keys.push_back(h.names[i]);
+    if (keys.empty())
+        return "";
+    string test;
+    for (size_t i = 0; i < keys.size(); i++)
+        test += (i ? " || " : "") + ("index(n, \"" + keys[i] + "\") == 1");
+    //  Lmod's avail leaves out what needs a compiler module first.
+    return string(modulePrologueText()) +
+        "{ if [ -n \"$LMOD_CMD\" ]; then module -t spider; "
+        "else module -t avail; fi; } 2>&1 | awk '"
+        "{ m = $1; sub(/\\(.*/, \"\", m) } "
+        "m == \"\" || m ~ /^\\// || m ~ /[:\\/]$/ { next } "
+        "{ k = split(m, a, \"/\"); n = tolower(k > 1 ? a[k-1] : m); "
+        "gsub(/[-_]/, \"\", n); "
+        "if ((" + test + ") && !(m in seen) && ++c <= 30) "
+        "{ seen[m] = 1; print \"ECCE-MODULE-NAME:\" m } }'\n";
+}
+
+vector<string> parseModules(const string& output)
+{
+    static const string mark = "ECCE-MODULE-NAME:";
+    vector<string> out;
+    vector<string> ls = lines(output);
+    for (size_t i = 0; i < ls.size(); i++)
+    {
+        string l = trim(ls[i]);
+        if (l.compare(0, mark.size(), mark) == 0 && l.size() > mark.size())
+            out.push_back(l.substr(mark.size()));
+    }
+    return out;
+}
+
+string versionScript(const ProgramHelp& h, const string& path,
+                     const string& modules)
+{
+    if (h.version.empty())
+        return "";
+    //  An old release may take the option for an input file and write
+    //  beside it, hence the empty folder.  macOS has no `timeout`.
+    return moduleLoadScript(modules) +
+        "_ecce_d=$(mktemp -d 2>/dev/null) && ( cd \"$_ecce_d\" && "
+        "t=; command -v timeout >/dev/null 2>&1 && t='timeout 15'; "
+        "echo ECCE-VERSION; $t " + quote(path) + " " + quote(h.version) +
+        " </dev/null 2>&1 | head -n 60; echo ECCE-VERSION-END )\n"
+        "[ -z \"$_ecce_d\" ] || rm -rf \"$_ecce_d\"\n";
+}
+
+string parseVersion(const string& output)
+{
+    vector<string> ls = lines(output);
+    bool in = false;
+    string first;
+    for (size_t i = 0; i < ls.size(); i++)
+    {
+        string l = trim(ls[i]);
+        if (l == "ECCE-VERSION") { in = true; continue; }
+        if (l == "ECCE-VERSION-END") break;
+        if (!in)
+            continue;
+        size_t a = l.find_first_not_of("*#|=- \t");
+        if (a == string::npos)
+            continue;
+        l = l.substr(a, l.find_last_not_of("*#|=- \t") - a + 1);
+        if (l.size() > 120 || l.find_first_of("0123456789") == string::npos)
+            continue;
+        //  "Program Version 6.1.1", "GROMACS version:    2024.1"
+        size_t v = lower(l).find("version");
+        if (v != string::npos)
+        {
+            size_t d = l.find_first_not_of(" :\t", v + 7);
+            if (d != string::npos && (l[d] == 'v' || l[d] == 'V'))
+                d++;
+            if (d < l.size() && isdigit((unsigned char)l[d]))
+                return l;
+        }
+        if (first.empty())
+            first = l;
+    }
+    //  Without such a line, one that at least calls itself something
+    //  ("... Parallel Simulator - 29 Aug 2024"); an error text does not count.
+    const string f = lower(first);
+    for (const char* bad : { "error", "fail", "denied", "not found", "unknown",
+                             "invalid", "cannot", "no such" })
+        if (f.find(bad) != string::npos)
+            return "";
+    return first;
 }
 
 //  ---- connection ---------------------------------------------------------

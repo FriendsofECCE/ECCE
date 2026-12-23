@@ -105,6 +105,7 @@
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->
 <ProgramNames>xtb</ProgramNames>
 <ProgramSignature>xtb</ProgramSignature>
+<ProgramVersion>--version</ProgramVersion>
 <ProgramExample>/usr/bin/xtb</ProgramExample>
 <ProgramCommand>$xtb xtb.xyz &lt;options from line 1 of $inFile&gt; &gt; $outFile 2&gt;&amp;1
 # gensub first splits $inFile into the options and xtb.xyz; threads come from OMP_NUM_THREADS=$totalprocs</ProgramCommand>

@@ -343,6 +343,7 @@
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->
 <ProgramNames>orca</ProgramNames>
 <ProgramSignature>ORCA_</ProgramSignature>
+<ProgramVersion>--version</ProgramVersion>
 <ProgramExample>/opt/orca/&lt;version&gt;/orca</ProgramExample>
 <ProgramCommand>$orca $inFile &gt; $outFile 2&gt;&amp;1
 # more than one process:

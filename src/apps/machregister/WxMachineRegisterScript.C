@@ -436,6 +436,31 @@ int MachRegScript::runCommand(const vector<string>& w)
         }
         fprintf(stderr, "[MACHREG] ok program hints checked\n");
     }
+    else if (cmd == "pick-row" && n == 3)
+    {
+        //  Selects a row of a list, as a click would.
+        wxListBox* l = dynamic_cast<wxListBox*>(f->field(w[1]));
+        int row = atoi(w[2].c_str());
+        if (l == NULL || row < 0 || row >= (int)l->GetCount())
+        {
+            fail("pick-row " + w[1] + " " + w[2]);
+            return 100;
+        }
+        l->SetSelection(row);
+        wxCommandEvent ev(wxEVT_LISTBOX, l->GetId());
+        ev.SetEventObject(l);
+        ev.SetInt(row);
+        l->GetEventHandler()->ProcessEvent(ev);
+    }
+    else if (cmd == "wait-add")
+    {
+        //  Until Add code has the machine's answer.
+        if (f->p_addBusy)
+        {
+            p_cmds.push_front("wait-add");
+            return 200;
+        }
+    }
     else if (cmd == "wait" && n == 2)
         return atoi(w[1].c_str());
     else if (cmd == "dump")

@@ -81,6 +81,7 @@ class WxMachineRegister: public ewxFrame
 
     private:
         friend class MachRegScript;
+        friend class AddCodeDialog;
 
         struct Row { string name, from; };
 
@@ -263,6 +264,16 @@ class WxMachineRegister: public ewxFrame
         void discoverQueues();
         void findProgram();
         string checkProgram();
+        static string programCheckText(const string& code,
+                                       const string& machine,
+                                       const string& path,
+                                       const SchedulerQuery::ProgramCheck& c,
+                                       string& text);
+        //  "Add code..." (WxMachineRegisterAddCode.C)
+        void addCode();
+        void addCodeToForm(const string& code, const string& path,
+                           const string& modules);
+        bool codeOffered(const string& name) const;
         void showProgramCheck(const string& text);
         string crestNeedsXtb() const;
         void browseProgram();
@@ -356,6 +367,7 @@ class WxMachineRegister: public ewxFrame
         wxDialog            *p_wordsDlg;
         wxDialog            *p_rawDlg;     // Advanced: edit file
         wxDialog            *p_toolDlg;    // discover / preview / test
+        bool                 p_addBusy;    // Add code is asking the machine
         wxCheckBox          *p_jobsCheck[3];   // [1] interactive, [2] files only
         wxStaticText        *p_jobsTag, *p_jobsMode;
         wxStaticBitmap      *p_jobsIcon;
