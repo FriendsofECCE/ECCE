@@ -1348,7 +1348,7 @@ marked (experimental) are newer and less tested.
 
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
-| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
+| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient, Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `first-calculation` |
@@ -1415,8 +1415,11 @@ a `.qm` deck (prefix `u` or `ro` as for the others). Energy, gradient, optimisat
 and scans; frequencies and Raman by finite differences (slow). Memory is twice
 that of B3LYP. `density_fitting true`, `excited_states` and `dispersion d3bj` stop
 the run with a message. `lc-wpbe` is libxc's `HYB_GGA_XC_LC_WPBE_WHS`; other
-programs may mean the older form, a few mEh away. The three are not in Theory
-Details yet, so edit the deck.
+programs may mean the older form, a few mEh away. Theory Details offers the three
+(`ES.Theory.DFT.XCFunctionals` = `CAM-B3LYP`, `wB97X`, `LC-wPBE`) and greys density
+fitting, D3(BJ) and excited states for them; `ai.ecceqm` drops a stale tick, the input
+checker (`verifyinput`) warns on the three, and `ECCE-QM.expt` reads the name back.
+ORCA's list also has `wB97X` and `LC-BLYP`.
 
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
