@@ -109,6 +109,26 @@ To plot the bands of a crystal along a path, choose the run type `Energy`, and i
   than the real one. For silicon it is 0.60 eV against the measured 1.1 eV. Read
   the shape of the bands, not the size of the gap.
 
+## Density of states
+
+The density of states says how many electron states the crystal has at each
+energy. To calculate it, choose the run type `Energy`, and in **Runtype
+Details** tick **Density of states**.
+
+- **k-point grid:** three whole numbers, as in `16 16 16`. Leave it empty for
+  twice the grid of the normal calculation. A curve with spikes that have no
+  physical cause needs a denser grid.
+- **Gaussian width:** 0 joins the energies between the k-points (linear
+  tetrahedra), which keeps edges sharp. A width in eV, such as 0.2, makes a
+  smoother curve and blurs the edges.
+- **One job:** `pw.x` runs once more with the density of the first calculation,
+  after the band run if you asked for both. ECCE makes the curve from the
+  energies, so `dos.x` is not needed.
+- **Refused:** a spin-polarised calculation, a grid that is not three whole
+  numbers above 0, and a negative width.
+- **Show it:** open **Band Structure** in the Properties list. The curve stands
+  beside the bands, or alone if you asked for no bands.
+
 ## Metals: smearing
 
 A metal has partly filled bands, and a sharp occupation makes the

@@ -3868,6 +3868,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_qe_bands
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_bands_test.py)
+  add_test(NAME parsers_qe_dos
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_dos_test.py)
 
   add_test(NAME parsers_qe_port
            COMMAND ${PYTHON3_EXECUTABLE}

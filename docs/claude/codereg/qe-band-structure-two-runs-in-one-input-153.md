@@ -13,7 +13,13 @@ line as `ECCE band structure:` in front of it, which is where the `BANDPATH`/`BA
   Calculation" or "End of self-consistent calculation", or the second run is read as the first. `^!`
   serves as an End only when no Fermi energy is printed.
 - `CPUSEC`/`ETIME` are summed over both runs.
+- `ES.Runtype.PW.Dos` adds a third part, `! ecce-dos n1 n2 n3 width` (`calculation = 'nscf'`), after the bands. `qe.bands`
+  makes the curve itself (no `dos.x`). Tetrahedra need the whole grid: it is unfolded with the `cryst. s( n)` matrices that
+  `verbosity = 'high'` prints (rows times k), where a second bracket on a row is a fractional translation. If the weights
+  do not agree with the unfolding there is no curve, only a line on stderr.
 - The user's `QuantumESPRESSOCommand` must contain `$inFile` and `$outFile`; gensub fails with a sentence if not.
 - An SCF that stops early with status 0 must fail the job, or the second run reads a missing density.
 - Not tried without a real pw.x: tetrahedra occupations, a Gamma-only SCF followed by bands, other pw.x versions.
-- Tests: `tests/parsers/ai_qe_test.py` (input), `tests/parsers/qe_bands_test.py`, `tests/launch/qe_bands_gensub_test.py`.
+- Tests: `tests/parsers/ai_qe_test.py` (input), `tests/parsers/qe_bands_test.py`, `tests/launch/qe_bands_gensub_test.py`,
+  `tests/parsers/qe_dos_test.py` (also against dos.x 6.7).
+- `dos.x` with tetrahedra cuts the cells along another diagonal than ECCE (the shortest), so the curves differ on a coarse grid.

@@ -163,6 +163,15 @@ Skip=0
 End=^\s+Writing output data file
 [END]
 
+# The last run of a density of states, likewise.
+[DOS][VALENCETOP][CONDUCTIONBOTTOM]
+Script=qe.bands
+Begin=^ECCE density of states:
+Frequency=last
+Skip=0
+End=^\s+Writing output data file
+[END]
+
 # Geometry-optimisation trace, from pw.x 'relax' / 'vc-relax'.  Without
 # this a QE optimisation could not be stepped through or animated in the
 # viewer at all -- the property simply did not exist for this code.

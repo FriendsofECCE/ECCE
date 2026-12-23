@@ -86,7 +86,7 @@ def bands_checks(script, cases):
                 (directory / n).write_bytes(base64.b64decode(data))
             (directory / 'Si.pbe-rrkjus.UPF').write_text('<PP_HEADER z_valence="4.0"/>\n')
             with open(str(directory / 'deck.tpl'), 'a') as tpl:
-                tpl.write('##QEBands##\n')
+                tpl.write('##QEBands##\n##QEDos##\n')
             (directory / 'x.param').write_text(BASE + param)
             (directory / 'x.frag').write_text(frag)
             r = subprocess.run([sys.executable, str(script), '-p', '-f', '-n', 'x', '-t', 'deck.tpl'], cwd=str(directory),
@@ -112,6 +112,19 @@ def bands_checks(script, cases):
     expect('broken path', rc == 255 and 'L 0.5 0.5' in err, 'rc %d %s' % (rc, err[:200]))
     rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.BandSteps: 0\n')
     expect('zero steps', rc == 255 and 'points per line' in err, 'rc %d %s' % (rc, err[:200]))
+    dos = 'ES.Runtype.PW.Dos: 1\n'
+    rc, deck, err = run(dos)
+    if rc or '! ecce-dos ' not in deck or "calculation = 'nscf'" not in deck or '  nbnd = ' not in deck or not deck.rstrip().endswith(' 0 0 0'):
+        problems.append('dos: rc %d %s' % (rc, err))
+    rc, deck, err = run(dos + 'ES.Runtype.PW.DosGrid: 6, 6 4\nES.Runtype.PW.DosWidth: 0.15\nES.Runtype.PW.Bands: 1\n')
+    if rc or '! ecce-dos 6 6 4 0.15\n' not in deck or not deck.rstrip().endswith('K_POINTS automatic\n  6 6 4 0 0 0') or \
+            not 0 < deck.find('! ecce-bands') < deck.find('! ecce-dos'):
+        problems.append('dos with a grid: rc %d %s' % (rc, err))
+    for bad in ('ES.Runtype.PW.DosGrid: 6 6\n', 'ES.Runtype.PW.DosGrid: 6 0 6\n', 'ES.Runtype.PW.DosWidth: -1\n',
+                'ES.Theory.PW.SpinType: Unrestricted\n'):
+        rc, deck, err = run(dos + bad)
+        if not rc or not err:
+            problems.append('dos accepts ' + bad)
     rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Theory.PW.SpinType: Unrestricted\n')
     expect('spin', rc == 255 and 'without spin polarization' in err, 'rc %d %s' % (rc, err[:200]))
     rc, deck, err = run('ES.Runtype.PW.Bands: 1\n', 'fragment\nnum_atoms: 1\natom_info: symbol cart\natom_list:\nH 0 0 0\n')

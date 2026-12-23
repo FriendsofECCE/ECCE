@@ -19,11 +19,14 @@ PARSERS = os.path.join(REPO, "scripts", "parsers")
 STORED = os.path.join(REPO, "tests", "parsers", "fixtures", "qe", "si_bands.pwout")
 HEADER = "ECCE band structure: L 1 G 11 X 21 W 31 K 41 G 51"
 
+DOS = "! ecce-dos 4 4 4 0\n&CONTROL\n  calculation = 'nscf'\n/\n"
+
 PWX = r"""#!/bin/sh
 # pw.x -in <deck>; FAKE says how the run ends.
 deck=$2
 kind=scf
 grep -q "calculation = 'bands'" "$deck" && kind=bands
+grep -q "calculation = 'nscf'" "$deck" && kind=dos
 echo "$kind $(grep -c '^&CONTROL' "$deck")" >> "$CALLS"
 mkdir -p qe.scratch/ecce.save
 if [ $kind = scf ]; then
@@ -166,6 +169,18 @@ def main():
             kept = subprocess.run(["tar", "-xOf", "qe.qesave", "data-file-schema.xml"], cwd=run,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
             check(kept == b"first\n", "%s: the density kept is the SCF's" % what)
+
+        # A density of states, alone and behind the bands.
+        header = "ECCE density of states: 4 4 4 0"
+        for text, names in ((deck.replace("! ecce-bands L 1 G 11 X 21 W 31 K 41 G 51", "! ecce-dos 4 4 4 0")
+                             .replace("'bands'", "'nscf'"), ["dos"]), (None, ["bands", "dos"])):
+            both = text or deck.rstrip("\n") + "\n" + DOS
+            for config in ("", USER, USER_LINES):
+                status, calls, output, log, run = bench.run(both, config=config)
+                check(status == 0 and calls == ["scf 1"] + [n + " 1" for n in names] and header in output and
+                      (HEADER in output) == ("bands" in names), "SCF, %s (%s, %s)" % (", ".join(names), status, calls))
+        status, calls, output, log, run = bench.run(deck.rstrip("\n") + "\n" + DOS, "bandcrash")
+        check(status == 3 and calls == good and "no density of states" in log, "failed bands: no density of states, the job fails")
 
         for config in ("", USER, USER_LINES):
             how = "user's command" if config else "serial"
