@@ -99,6 +99,14 @@ static double read_double(const std::string& tok) {
   return std::strtod(t.c_str(), nullptr);
 }
 
+// Z of an element named in a library file, 0 for one this program does not
+// know.  Not atomic_number(): it would read Np as a label of N.
+static int file_element(const std::string& s) {
+  for (int Z = 1; Z <= 86; ++Z)
+    if (s == element_symbol(Z)) return Z;
+  return 0;
+}
+
 const BasisLibrary::Table& BasisLibrary::load_file(const std::string& base) {
   auto it = cache_.find(base);
   if (it != cache_.end()) return it->second;
@@ -112,7 +120,7 @@ const BasisLibrary::Table& BasisLibrary::load_file(const std::string& base) {
     if (line.compare(0, 5, "atom=") == 0) {
       std::string s = line.substr(5);
       s.erase(s.find_last_not_of(" \t\r\n") + 1);
-      Z = atomic_number(s);
+      Z = file_element(s);
     } else if (line.compare(0, 12, "contraction ") == 0) {
       size_t p = line.find("shell=");
       std::string letters = line.substr(p + 6, line.find(' ', p) - p - 6);
@@ -187,7 +195,9 @@ static std::map<int, EcpDef> read_pot(const std::string& path) {
     if (line.compare(0, 5, "atom=") == 0) {
       std::string s = line.substr(5, line.find(' ') - 5);
       s.erase(s.find_last_not_of(" \t\r\n") + 1);
-      cur = &t[atomic_number(s)];
+      const int Z = file_element(s);
+      cur = Z ? &t[Z] : nullptr;
+      if (!cur) continue;
       *cur = EcpDef();
       const size_t p = line.find("ncore=");
       if (p == std::string::npos || std::sscanf(line.c_str() + p, "ncore=%d lmax=%d", &cur->ncore, &lmax) != 2)

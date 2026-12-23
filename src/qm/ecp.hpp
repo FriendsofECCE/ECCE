@@ -13,7 +13,7 @@ namespace qm {
 
 struct EcpQuadrature {
   double step = 0.05;  // spacing of the radial points in the exponential map
-  int angular = 590;   // Lebedev points on each sphere
+  int angular = 974;   // Lebedev points on each sphere
 };
 
 // Matrix of all core potentials of the basis; zero when it has none.

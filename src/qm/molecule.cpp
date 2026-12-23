@@ -31,6 +31,8 @@ int atomic_number(const std::string& s) {
   }
   for (int z = 1; z < kNSym; ++z)
     if (t == kSymbols[z]) return z;
+  for (const char* heavy : {"Fr", "Ra", "Ac", "Th", "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr"})
+    if (t == heavy) throw Error("element " + t + " is not supported (elements up to Rn)");
   // "CA" in a label is calcium only when the user meant it; try the first letter.
   if (t.size() > 1) {
     std::string one(1, t[0]);

@@ -102,7 +102,7 @@ restricted-open otherwise.
 ### Effective core potentials (#1197)
 
 `src/qm/ecp.cpp`: semilocal ECPs, `U_L(r) + sum_lm |lm>(U_l - U_L)<lm|`, on
-spheres about each centre (590 Lebedev points; radial map r = exp(t - exp(-t)),
+spheres about each centre (974 Lebedev points; radial map r = exp(t - exp(-t)),
 step 0.05). `Atom::core` holds the electrons replaced, `nuclear_charge()` is
 what the SCF, gradient, charges and solvent see; `Z` keeps naming the element
 (grid, radii, D3, masses). The gradient differentiates the same quadrature.

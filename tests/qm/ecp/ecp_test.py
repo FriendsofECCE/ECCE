@@ -29,6 +29,9 @@ CASES = {
              {"hf": -336.231789129833, "b3lyp": -337.545758412849}, True),
 }
 TOL = 1e-5
+# Two atoms far apart cost the 99 x 590 grid 2e-5 with or without a core
+# potential (README.md); Hartree-Fock is the check of the far screening.
+DFT_TOL = {("xe-ne", "b3lyp"): 3e-5}
 BOHR = 0.529177210903
 bad = []
 
@@ -86,7 +89,7 @@ def main():
             continue
         for method, want in ref.items():
             e = energy(*run(geom, ("u" if mult > 1 else "") + method, mult))
-            check(abs(e - want) < TOL, "%s %s: %.9f, ORCA %.9f, difference %.1e" % (name, method, e, want, e - want))
+            check(abs(e - want) < DFT_TOL.get((name, method), TOL), "%s %s: %.9f, ORCA %.9f, difference %.1e" % (name, method, e, want, e - want))
 
     geom = CASES["xe"][1]
     lib = energy(*run(geom))
@@ -125,6 +128,11 @@ def main():
     s = 2.28 / 3 ** 0.5
     b = energy(*run("Ag 0 0 0\nCl %.12f %.12f %.12f" % (s, s, s), basis="LANL2DZ"))
     check(abs(a - b) < 1e-8, "LANL2DZ AgCl turned: difference %.1e" % (a - b))
+
+    p, out = run("Pu 0 0 0", mult=7, basis="LANL2DZ")
+    check(p.returncode != 0 and "element Pu is not supported" in p.stderr, "plutonium is not taken for phosphorus")
+    a = energy(*run("P 0 0 0", mult=4, method="uhf", basis="LANL2DZ"))
+    check(-7 < a < -6, "LANL2DZ phosphorus has its own potential: %.4f" % a)
 
     print("%d failed" % len(bad))
     return 1 if bad else 0

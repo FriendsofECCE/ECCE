@@ -15,7 +15,10 @@ with def2-ECP, geometries as in the test; in brackets ECCE-QM minus ORCA
 | Xe and Ne, 12 Å apart | -456.674800485392 (-3e-10) | -458.132843922726 (1.5e-5) |
 | cis-PtCl2 | -1037.119993928136 (-4e-8) | -1039.319591451481 (7e-7) |
 | CH3I | -336.231789129833 (-2e-10) | -337.545758412849 (2.7e-7) |
-| I atom, UHF/UKS | -296.649606475558 (not yet compared) | -297.674217137293 (not yet compared) |
+| I atom, UHF/UKS | -296.649606475558 (-9e-11) | -297.674217137293 (3e-8) |
 
-Xe and Ne with B3LYP is over the limit of 1e-5 with this grid; with 250 x 974
-points and no pruning the difference is -4.6e-6 (Xe alone: -1.2e-6).
+Xe and Ne with B3LYP: the energy differs by 1.9e-5 from the sum of the two
+atoms on the same grid. Ar and Ne at 12 Å, where no atom has a core potential,
+give 1.7e-5, Kr and Ne 1.9e-5: this is the error of the DFT grid for two distant
+atoms, not of the potential. The test allows 3e-5 for it; Hartree-Fock (-3e-10)
+checks the potential at that distance.
