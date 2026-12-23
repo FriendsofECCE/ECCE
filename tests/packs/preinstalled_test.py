@@ -12,9 +12,11 @@ the same as the Python one in every state.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,6 +26,57 @@ import build_pack                                    # noqa: E402
 import package_check                                 # noqa: E402
 
 check = Checker()
+
+
+def named_files(sb, home, layer, names):
+    """Every file a pack's .edml and .desc name is found with no copy in the
+    install; its importer runs from there, and the checker has its words."""
+    env = sb.env(ECCE_HOME=str(home))
+    env['PYTHONPATH'] = str(REPO / 'scripts/parsers')
+    code = ('import sys; sys.path.insert(0, %r); import ecce_codefiles as c\n'
+            'for w in sys.argv[1:]: print(c.code_file(*w.split("/", 1)))' % str(REPO / 'scripts'))
+    in_packs = {p.name for p in layer.glob('*/parsers/*')}
+    for name in names:
+        wanted = set()
+        for edml in (layer / name / 'cap').glob('*.edml'):
+            root = ET.parse(str(edml)).getroot()
+            for tag in ('Template', 'InputGenerator', 'Importer', 'ParseSpecification',
+                        'LaunchPreprocessor', 'BasisTranslationScript'):
+                wanted |= {'parsers/' + e.text.strip() for e in root.iter(tag)}
+            for editor in root.iter('Editor'):
+                wanted |= {'codereg/' + editor.get(k) for k in ('theorydialog', 'runtypedialog')}
+        for desc in (layer / name / 'parsers').glob('*.desc'):
+            wanted |= {'parsers/' + s for s in re.findall(r'^Script *= *(\S+)', desc.read_text(encoding='latin-1'), re.M)}
+        # A script of the install that a pack borrows (LAMMPS: gromacs.md) stays there.
+        wanted = sorted(w for w in wanted if w.split('/')[1] in in_packs or
+                        not (REPO / 'scripts' / w).exists() or w.startswith('codereg/'))
+        found = subprocess.run([sys.executable, '-c', code] + wanted, env=env, stdout=subprocess.PIPE,
+                               universal_newlines=True).stdout.split('\n')[:-1]
+        bad = [w for w, p in zip(wanted, found) if not p.startswith(str(layer / name)) or not os.path.isfile(p)]
+        plain = [p for p in found if '/parsers/' in p and not p.endswith(('.tpl', '.desc')) and not os.access(p, os.X_OK)]
+        check(len(found) == len(wanted) > 5 and not bad, '%s: the %d files its .edml and .desc name are found' % (name, len(wanted)), bad)
+        check(os.name == 'nt' or not plain, name + ': its scripts are executable', plain)
+
+    for name, script, fixture in (('MOPAC', 'MOPAC.expt', 'mopac/ch4_opt.out'),
+                                  ('G16', 'Gaussian-16.expt', 'gaussian-16/co_freq.log')):
+        run_dir = sb.root / ('import-' + name)
+        run_dir.mkdir()
+        shutil.copy(str(REPO / 'tests/parsers/fixtures' / fixture), str(run_dir))
+        proc = subprocess.run([sys.executable, str(layer / name / 'parsers' / script), os.path.basename(fixture)],
+                              cwd=str(run_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        check(proc.returncode == 0 and len(list(run_dir.iterdir())) > 1, name + ': its importer reads an output', proc.stdout)
+
+    # The checker as installed: the word list is in the pack only.
+    tools = home / 'scripts/parsers'
+    tools.mkdir(parents=True)
+    shutil.copy(str(REPO / 'scripts/ecce_codefiles.py'), str(home / 'scripts'))
+    shutil.copy(str(REPO / 'scripts/parsers/verifyinput'), str(tools))
+    deck = sb.root / 'deck.mop'
+    deck.write_text('PM7 NOTAWORD\ntitle\n\nH 0 0 0\nH 0 0 0.74\n')
+    out = subprocess.run([sys.executable, str(tools / 'verifyinput'), '-f', str(deck), '-c', 'MOPAC'], env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout
+    check('"NOTAWORD"' in out and '"PM7"' not in out, "the input check uses the pack's word list", out)
+    shutil.rmtree(str(home / 'scripts'))
 
 
 def main():
@@ -59,6 +112,7 @@ def main():
 
     check(names and not package_check.problems(home), 'the package check passes on the layer',
           package_check.problems(home))
+    named_files(sb, home, layer, names)
     rc, obj, out = run('list')
     check(rc == 0 and [(p['name'], p['layer'], p['in_use']) for p in obj['packs']] ==
           [(n, 'ecce', True) for n in sorted(names)], 'list shows them, in use', out)

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "util/Ecce.H"
 #include "util/EcceMap.H"
 #include "util/StringTokenizer.H"
 #include "util/EcceURL.H"
@@ -304,7 +305,8 @@ void refreshImportSetup(TaskJob* calc, const std::string& stage,
   if (!sh.isOpen() || !sh.cd(sub) ||
       !sh.exec("ln -s " + RCommand::quotePath("../" + file) + " " +
                RCommand::quotePath(file)) ||
-      !sh.execout(script + " " + RCommand::quotePath(file), out))
+      !sh.execout(RCommand::quotePath(Ecce::codeFile(Ecce::CodeParsers, script)) +
+                  " " + RCommand::quotePath(file), out))
     return;
   //  The import step also resets the run state and dates; they stay.
   const ResourceDescriptor::RUNSTATE state = calc->getState();

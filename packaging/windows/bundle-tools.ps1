@@ -64,6 +64,16 @@ $pth = Get-ChildItem $py -Filter "python*._pth" | Select-Object -First 1
 # (rdStandardGBS.py, #868) and the scripts' own modules are found only
 # because they are listed here.
 Set-Content -Encoding ascii $pth.FullName @("python313.zip", ".", "Lib\site-packages", "..\scripts\codereg", "..\scripts\parsers", "..\scripts", "import site")
+# The folders of code packs (#475) are known only at run time, and PYTHONPATH
+# is ignored here: without this a pack's script cannot import its own modules
+# (qe.energy: qe_parse.py). No ecce_codefiles in a build without packs.
+Set-Content -Encoding ascii "$site\sitecustomize.py" @"
+try:
+    from ecce_codefiles import extend_sys_path
+    extend_sys_path('codereg', 'parsers')
+except Exception:
+    pass
+"@
 Copy-Item "$py\python.exe" "$py\python3.exe"
 Copy-Item "$py\pythonw.exe" "$py\python3w.exe"
 & "$py\python.exe" -c "import numpy; print('numpy', numpy.__version__)"

@@ -1396,7 +1396,10 @@ bool RCommand::which(const string& filename, string& path)
   bool ret = true;
   path = filename;
 
-  if (path[0] != '/') {
+  // A code pack's script comes with its full path, "C:/..." on Windows.
+  const bool drive = path.size() > 2 && path[1] == ':' &&
+                     (path[2] == '/' || path[2] == '\\');
+  if (path[0] != '/' && !drive) {
     string pathvar;
     if (execout("echo $PATH", pathvar)) {
       // drop the trailing CR LF
