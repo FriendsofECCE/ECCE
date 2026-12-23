@@ -256,8 +256,8 @@ const EcpDef* BasisLibrary::library_ecp(const std::string& name, int Z) {
     if (c == ecp_cache_.end()) c = ecp_cache_.emplace(pot, read_pot(pot)).first;
     const auto e = c->second.find(Z);
     if (e == c->second.end() || e->second.ncore == 0) continue;
-    // Several files of the library (LANL2TZ, lanl08, def2-svp.POT ...) have an
-    // empty local part and every potential one angular momentum too high.
+    // A file whose potentials all stand one angular momentum too high shows it
+    // by an empty local part.
     if (e->second.local.empty())
       throw Error("the core potential of " + std::string(element_symbol(Z)) + " in " + pot +
                   " has no local part: its potentials are stored under the wrong angular momentum");

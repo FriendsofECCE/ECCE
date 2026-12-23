@@ -181,10 +181,7 @@ int main(int argc, char** argv) {
       if (b.ecps().count(0)) held = b.ecps().at(0).ncore;
       core = b.molecule().atoms[0].core;
     } catch (const std::exception& e) { said = e.what(); }
-    if (std::string(bname) == "LANL2TZ")
-      check(said.find("core potential of Ag") != std::string::npos, "Ag LANL2TZ refused, its potential is damaged");
-    else
-      check(said.empty() && held == 28 && core == 28, std::string("Ag has its potential of 28 electrons: ") + bname);
+    check(said.empty() && held == 28 && core == 28, std::string("Ag has its potential of 28 electrons: ") + bname);
   }
   valence_only_sets(bdir);
   check(lib.ecp("def2-SVP", 36) == nullptr, "Kr has no core potential in def2-SVP");
