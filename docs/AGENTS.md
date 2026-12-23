@@ -466,6 +466,14 @@ from sigma of the type, colour by type letters; frames are BEADTRACE in
 Angstrom). Any other GROMACS run is unchanged. Test:
 `tests/martini/beads_view_test.py`.
 
+Options > Show Water (#1201) draws or hides water; it never changes the
+structure, and is kept per open structure, not as a preference. Water is a
+residue named as water, or a bead without bonds of type W, SW, TW, WF or PW
+(`LigandSelect::waterAtoms`, the one list). A bead system with more than half
+water opens with it hidden, and a message says so. Scene script
+(`ECCE_VIEWER_SCENE`): `water on|off|auto`; Builder script
+(`ECCE_BUILDER_SCRIPT`): `showwater on|off|?`, which prints the number hidden.
+
 `saveimage <path.png> <factor> [white]` (scene script, `ECCE_VIEWER_SCENE`)
 is File > Save Image...: a PNG of the 3-D view at `factor` (1, 2, 4) times
 its size, drawn with blended transparency (not the on-screen screen-door
