@@ -1,10 +1,8 @@
 // PDB (CRYST1) and CIF files of rock-salt crystals open with their cells (#992).
 // Small files are written from the space group Fm-3m (fcc centring, cation at
 // 0 0 0, anion at 1/2 1/2 1/2) and read back.
-// Cell lengths: Wyckoff, Crystal Structures 1 (1963), room temperature, as
-// tabulated in textbooks.  The test checks that a file keeps what it was
-// given, not the values themselves.
-// Usage: cell_files <work directory>
+// The cell lengths are close to the room-temperature ones, not checked against a source:
+// the test only asks that a file keeps what it was given.
 #include <cmath>
 #include <fstream>
 #include <iostream>
