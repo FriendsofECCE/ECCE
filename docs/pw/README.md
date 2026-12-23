@@ -76,8 +76,12 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0; with smearing 0.8 |
 | `forces yes` or `no` | forces on the atoms, see below | `no` |
 | `stress yes` or `no` | stress tensor and pressure of the cell, see below | `no` |
+| `relax atoms` or `no` | moves the atoms to the nearest minimum of the energy, see below | `no` |
+| `relax_force F UNIT` | largest force allowed at the end; `ry/bohr`, `hartree/bohr` or `ev/angstrom` | 2e-4 hartree/bohr |
+| `relax_energy E UNIT` | largest change of the energy in the last step | 1e-5 hartree |
+| `relax_steps N` | most geometries calculated | 100 |
 | `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
-| `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z` | required |
+| `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z`, and `fixed` after them for an atom that `relax` may not move | required |
 
 ### Metals
 
@@ -168,6 +172,38 @@ The derivative is taken at a constant set of plane waves. Energies of cells of
 different size at one cutoff have different sets, so the pressure from an
 energy-volume curve differs until the cutoff is high enough (Pulay stress). Stress
 needs a higher cutoff than energy differences do. It adds 5 to 11 % to the time.
+
+### Relaxation
+
+`relax atoms` moves the atoms in the given cell until the largest force and the
+change of the energy in the last step are both below their limits. The output has
+one block per geometry, always of this form:
+
+    Relaxation step     2  accepted
+      energy                  -7.8720345678 Hartree, change -0.0012345678
+      largest force            0.0012345678 Hartree/bohr
+      lattice (bohr)
+        (three lines)
+      atoms (fractional; force, Hartree/bohr)
+        Si     0.0100000000   0.0000000000   0.0000000000     0.00123457   0.00012346  -0.00001235  fixed
+    End of step
+
+The largest force is that of the atoms that may move. `rejected` is a step that
+raised the energy; the next one starts again from the best geometry. After `Relaxed
+in N steps` the bands, energies and forces of the last geometry follow, and the
+stress and band structure if asked for. A run that does not get there writes `NOT
+RELAXED` with the reason, the results of the best geometry, and ends with status 241.
+
+Steps come from a BFGS model of the second derivatives, limited to a length (at
+first 0.3 bohr over all atoms) that grows or shrinks with how well the model
+foretold the energy. Each SCF starts from the bands of the best geometry and its
+density, of which the free atoms' part is moved with the atoms.
+
+A relaxation finds the nearest minimum, and an atom without a force by symmetry is
+not moved, even from a saddle point. Check the k-points before trusting small
+displacements: aluminium with 4 atoms and 2 x 2 x 2 k-points leaves the fcc
+places. A shifted grid may also lack the symmetry of the crystal (a shifted grid
+in the primitive fcc cell does) and gives small forces where there should be none.
 
 ## What is calculated
 
@@ -357,6 +393,8 @@ common materials.
   against central differences of the total energy, step 1e-4 bohr, limit 1e-5
   Ry/bohr (found: 9e-7 at most). `pw_scf_unit` has the correction for a run stopped
   early, which must halve the error at least.
+- `pw_relax_unit`: the minimiser on functions with a known minimum; `pw_relax`: a
+  moved atom in Si2 and Al4 returns to its place, symmetric and fixed atoms stay
 - `pw_forces_reference`: the same crystals against pw.x, within 2e-5 Ry/bohr; skipped
   until `make_forces_reference.py` has made `forces_reference.json`.
 - `pw_stress`: strained Si (all six components), NaCl (xx, yz) and Al (4 atoms, cold

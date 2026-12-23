@@ -109,21 +109,32 @@ static int calculate(int argc, char** argv) {
 #endif
   try {
     const Input in = parseInput(is, folderOf(input));
-    const PlaneWaveSystem system(in.crystal, in.scf);
-    writeHead(os, in, system, threads);
-    writeIterationHead(os);
-    const ScfResult r = system.run([&](const Iteration& i) { writeIteration(os, i); });
+    auto first = std::make_unique<PlaneWaveSystem>(in.crystal, in.scf);
+    writeHead(os, in, *first, threads);
+    const auto iteration = [&](const Iteration& i) { writeIteration(os, i); };
+    Relaxation done;
+    if (in.relax.atoms) {
+      done = relax(std::move(first), in.relax, {[&] { writeIterationHead(os); }, iteration, [&](const RelaxStep& s) { writeRelaxStep(os, in, s); }});
+      writeRelaxEnd(os, in, done);
+    } else {
+      writeIterationHead(os);
+      done.scf = first->run(iteration);
+      done.system = std::move(first);
+      done.converged = done.scf.converged;
+    }
+    const PlaneWaveSystem& system = *done.system;
+    const ScfResult& r = done.scf;
     writeResult(os, system, r);
-    if (in.forces) writeForces(os, system, forces(system, r));
+    if (in.forces || (in.relax.atoms && r.converged)) writeForces(os, system, forces(system, r));
     if (in.stress) writeStress(os, stress(system, r));
-    bool good = r.converged;
+    bool good = done.converged;
     if (!in.path.empty() && r.converged) {
       const int least = system.occupied() + 1;
       const int bands = in.pathBands ? in.pathBands : std::max(system.occupied() + 4, system.bands());
       if (bands < least) throw Error("path_bands: " + std::to_string(least) + " are needed, one of them empty");
       const BandPath path = bandsAlong(system, r.potential, in.path, bands);
       writePath(os, in, system, r, path);
-      good = std::count(path.converged.begin(), path.converged.end(), false) == 0;
+      good = good && std::count(path.converged.begin(), path.converged.end(), false) == 0;
     } else if (!in.path.empty()) os << "\nNo band structure: the self-consistent field did not converge\n";
     char b[80];
     std::snprintf(b, sizeof b, "Wall time %.2f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
