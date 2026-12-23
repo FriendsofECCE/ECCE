@@ -3,7 +3,7 @@ type: pitfall
 title: "Geometry constraints are edited in the Builder and stored with the calculation; the input uses them only for Geometry/GeoVib"
 area: codereg
 section: "Input writers"
-paths: ["include/tdat/GeomConstraintUse.H", "src/apps/builder/GeomConstraintsDialog.C", "src/apps/builder/Builder.C", "src/apps/calced/CalcEd.C", "src/apps/calced/ESInputController.C", "src/tdat/chemistry/GeomConstraintModel.C", "src/tdat/chemistry/GeomConstraintPick.C", "tests/apps/builder_constraints_test.py", "tests/apps/calced_constraints_line_test.py", "scripts/parsers/ai.ecceqm"]
+paths: ["include/tdat/GeomConstraintUse.H", "src/apps/builder/GeomConstraintsPanel.C", "src/apps/builder/Builder.C", "src/apps/calced/CalcEd.C", "src/apps/calced/ESInputController.C", "src/tdat/chemistry/GeomConstraintModel.C", "src/tdat/chemistry/GeomConstraintPick.C", "tests/apps/builder_constraints_test.py", "tests/apps/calced_constraints_line_test.py", "scripts/parsers/ai.ecceqm"]
 issues: [306, 456, 461, 1483]
 ---
 The constraint model (`GeomConstraintModel`) holds `TAtm*`, so it follows the atoms
@@ -12,6 +12,10 @@ keeps one per open context (`Builder::constraintModel`), loads it from the calcu
 when the context opens, drops atoms that no longer exist (`cleanUnmatchedAtoms`) and
 writes it back only in `doSave` (`saveConstraints`). The Calculation Editor has no
 model: it counts the stored constraints for its note and opens the Builder.
+
+Undo and redo (`FragCloneCmd::restoreFrag`) replace the fragment and free its atoms: get the model only
+through `constraintModel()`, which makes the constraints again from the atom numbers in
+`p_constraintHistory`. `constraintsFollowStructure()` runs on every `GeomChange`, panel open or not (#381).
 
 Two traps found on the way:
 - `CalcEd::subjectMCB` (run when the Builder saves) used to call `clearGeomModel()`,

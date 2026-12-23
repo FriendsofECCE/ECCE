@@ -199,7 +199,7 @@
 #include "Builder.H"
 #include "util/Command.H"
 #include "ContextPanel.H"
-#include "GeomConstraintsDialog.H"
+#include "GeomConstraintsPanel.H"
 #include "inv/SoWx/SoWxRenderArea.H"
 #include "inv/nodes/SoCamera.H"
 #include "inv/nodes/SoOrthographicCamera.H"
@@ -1839,8 +1839,10 @@ void Builder::runBuilderScript(const std::string& file)
       } else if (w[0] == "constraints" && w.size() >= 2) {
         //  Geometry Constraints (#306): "show", "select I J ..", "press
         //  constrain|restrain|fix yes|no", "scan N STEP [yes]", "delete I J [K [L]]", "list", "stored".
-        if (!p_constraintsDialog) showConstraints();
-        GeomConstraintsDialog *dlg = p_constraintsDialog;
+        //  The panel need not be shown for them; a hidden one is not kept
+        //  up to date.  "text" is what the user reads.
+        GeomConstraintsPanel *dlg = p_constraintsPanel;
+        dlg->refresh();
         if (w[1] == "show") {
           showConstraints();
           fprintf(stderr, "BUILDER: constraints shown=%d\n", dlg->IsShown() ? 1 : 0);
@@ -1851,6 +1853,7 @@ void Builder::runBuilderScript(const std::string& file)
           } else {
             frag->m_atomHighLight = atoms;
             publishSelection();
+            dlg->refresh();
             fprintf(stderr, "BUILDER: constraints pick: %s\n", dlg->selectionText().c_str());
           }
         } else if (w[1] == "press" && w.size() == 4) {
@@ -1877,6 +1880,11 @@ void Builder::runBuilderScript(const std::string& file)
             fprintf(stderr, "BUILDER: constraint row: %s\n", rows[i].c_str());
           fprintf(stderr, "BUILDER: constraints rows=%d note: %s\n",
                   (int)rows.size(), dlg->noteText().c_str());
+        } else if (w[1] == "text") {
+          std::string text = dlg->shownText();
+          std::replace(text.begin(), text.end(), '\n', ' ');
+          fprintf(stderr, "BUILDER: constraints shown=%d text: %s\n",
+                  dlg->IsShown() ? 1 : 0, text.c_str());
         } else if (w[1] == "stored") {
           //  What the calculation itself holds, read back as the input
           //  writers read it.

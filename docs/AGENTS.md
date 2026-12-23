@@ -401,7 +401,9 @@ checks a hand-computed tensor and the tensile QE Al cell example;
 and logs for visual review. Run with a private installed tree and the
 test harness as described below.
 
-`ECCE_BUILDER_SCRIPT` drives Geometry Constraints with `constraints show`,
+Tools > Geometry Constraints is a panel of the Builder's side column. Deleting an atom removes
+its constraints; undo restores both. `ECCE_BUILDER_SCRIPT` drives it with `constraints show`,
+`constraints text` (shown or not, and the text the panel displays),
 `constraints select I J ..` (1-based atoms), `constraints press constrain|restrain|fix yes|no`,
 `constraints scan <steps> <step> [yes]` (the selected 2-4 atoms, step in Angstrom for a
 bond and degrees for an angle or torsion, steps 1-500, step not zero; the same code
