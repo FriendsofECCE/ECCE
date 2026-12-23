@@ -81,6 +81,15 @@ from the sum of the covalent radii, and is turned about that bond to keep as
 far as possible from the rest of the structure. A bond in a ring has no
 terminal group and is refused.
 
+Instead of SMILES the fragment can be a structure of the Structure Library:
+select it there (Mode > Add Structure shows the library; its search box finds
+a structure by name), then press **From the Structure Library...** in the
+dialog. The hydrogen of the library structure that is replaced by the bond is
+the only one, or the first on a carbon; if there are several you choose one
+from a list by atom name. The piece keeps its own geometry, is placed the same
+way as a SMILES group, and **Edit > Undo** takes the whole replacement back in
+one step.
+
 ## Distorting the bonds to one atom
 
 To start a small distortion, such as a Jahn-Teller elongation or a polaron
