@@ -26,7 +26,8 @@ issues: [1032, 1189]
 - **Band path**: cubic lattices are recognised in any primitive cell; tetragonal,
   orthorhombic and hexagonal ones only from a primitive cell along the axes.
   Others need a typed path. Of a supercell it is the path of the supercell.
-- **Results**: `eccepw.desc`, one script `eccepw.parse`. Keys are those of
+- **Results**: `eccepw.desc`, one script `eccepw.parse`. The program prints the
+  version of the ECCE it is built with (`data/client/config/Version`): `VERSION`. Keys are those of
   Quantum ESPRESSO; new ones, in eV: `EFERMI`, `BANDGAP` (on the path; `HLGAP` is
   the gap at the k-points of the SCF), `KPOINTS`, `KEIGEN`, `BANDPATH`, `BANDS`.
   No panel shows the four tables, and QE's own parsers read no levels.

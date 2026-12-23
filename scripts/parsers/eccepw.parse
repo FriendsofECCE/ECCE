@@ -124,6 +124,9 @@ def main():
             m = re.match(form, first)
             if m:
                 scalar(key, m[1], units)
+        m = re.match(r'Program version +(\S+)', first)
+        if m:                                     # no units
+            print('key: VERSION\nsize:\n1\nvalues:\necce-pw %s\nEND' % m[1])
         m = re.match(r'Wall time +(\d+\.\d+) s', first)
         if m:                                     # seconds go without a units line
             print('key: ETIME\nsize:\n1\nvalues:\n%s\nEND' % m[1])

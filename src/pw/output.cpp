@@ -26,7 +26,8 @@ void print(std::ostream& os, const char* format, ...) {
 void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system, int threads) {
   const Crystal& c = system.crystal();
   const ScfOptions& o = system.options();
-  os << "ecce-pw: plane-wave density functional theory with norm-conserving pseudopotentials\n";
+  os << "ecce-pw: plane-wave density functional theory with norm-conserving pseudopotentials\n"
+     << "Program version      " << ECCE_PW_VERSION << "\n";
   if (!in.title.empty()) os << in.title << "\n";
   os << "\nLattice vectors (bohr)\n";
   for (int d = 0; d < 3; ++d) print(os, "  %14.8f %14.8f %14.8f\n", c.cell.a(d, 0), c.cell.a(d, 1), c.cell.a(d, 2));

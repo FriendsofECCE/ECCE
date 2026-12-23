@@ -40,6 +40,9 @@ def properties(output):
             text = run_parser(str(PARSERS), entry, block)
             text = text[0] if isinstance(text, tuple) else text
             for m in re.finditer(r'^key: (\S+)\nsize:\n(.*?)\n(.*?)values:\n(.*?)\n(?:units:.*?)?END$', text, re.M | re.S):
+                if m[1] == 'VERSION':
+                    found.setdefault(m[1], []).append((m[4], m[3]))
+                    continue
                 values = [float(v) for v in m[4].replace('units:', '').split()]
                 size = 1
                 for n in m[2].split():
@@ -63,6 +66,9 @@ def output_checks(name, path):
     def same(key, expected, limit=1e-6):
         check(near(last(found, key), expected, limit), '%s: %s' % (name, key), (last(found, key)[:9], expected[:9]))
 
+    version = re.findall(r'^Program version +(\S+)$', text, re.M)
+    check([v for v, _ in found.get('VERSION', [])] == ['ecce-pw ' + v for v in version] and version,
+          name + ': VERSION', (found.get('VERSION'), version))
     same('TE', numbers(text, r'^  TOTAL ENERGY +(\S+)')[-1:])
     table = re.findall(r'^ +\d+ +(-\d+\.\d{10}) +(\d\.\d{3}e\S+) ', text, re.M)
     for key, column in (('EWVEC', 0), ('DELTAE', 1)):

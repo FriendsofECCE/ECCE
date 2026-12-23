@@ -1,4 +1,5 @@
 ecce-pw: plane-wave density functional theory with norm-conserving pseudopotentials
+Program version      9.7.0
 test
 
 Lattice vectors (bohr)
@@ -26,13 +27,13 @@ Threads              2
 
 Self-consistent field; error: electrostatic energy of the change of the density
  iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
-    1         -8.4530185938            3.031e-02            4.0       0.70
-    2         -8.4556910072            1.254e-03            2.7       0.51
-    3         -8.4557860494            1.702e-05            3.1       0.62
-    4         -8.4557886312            1.822e-07            3.1       0.59
-    5         -8.4557886988            1.611e-08            3.1       0.53
-    6         -8.4557887012            8.234e-10            2.5       0.42
-    7         -8.4557887013            1.972e-11            2.7       0.48
+    1         -8.4530185938            3.031e-02            4.0       0.24
+    2         -8.4556910072            1.254e-03            2.7       0.17
+    3         -8.4557860494            1.702e-05            3.1       0.19
+    4         -8.4557886312            1.822e-07            3.1       0.19
+    5         -8.4557886988            1.611e-08            3.1       0.19
+    6         -8.4557887012            8.234e-10            2.5       0.15
+    7         -8.4557887013            1.972e-11            2.7       0.16
 converged in 7 iterations
 
 Band energies (eV); k in units of the reciprocal lattice vectors
@@ -123,7 +124,7 @@ Energy per cell                 Hartree              Ry
   per atom                  -4.2278943506      -8.4557887013
 Same from the band energies (Harris-Foulkes): -8.4557887013 Hartree
 
-Time (s): setup 0.21, bands 3.38, density 0.35, potential 0.24
+Time (s): setup 0.07, bands 1.15, density 0.12, potential 0.05
 
 Forces (Hartree/bohr)
       1 Si      0.0000000004    0.0000000060    0.0000000202
@@ -132,6 +133,6 @@ End of forces
 Largest force        0.000000 Hartree/bohr = 0.000001 eV/Angstrom
 Net force removed    0.0000000135 0.0000000122 -0.0000000015 Hartree/bohr
 Largest correction for the density not fully converged: 9.84e-08 Hartree/bohr
-Time for the forces 0.16 s
-Wall time 4.36 s
+Time for the forces 0.05 s
+Wall time 1.45 s
 ecce-pw finished normally
