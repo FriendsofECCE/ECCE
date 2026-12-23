@@ -23,3 +23,8 @@ tests/containers/logs/
 # internal session notes, not part of the source
 knowledge/
 STATUS.md
+
+# folders some tests make in the source tree
+/.mdmisc-port-*/
+/.gensub-parity-*/
+/prepared-*/
