@@ -26,7 +26,10 @@ class wxButton;
 class OptionsFold : public wxScrolledWindow
 {
    public:
-      OptionsFold(wxWindow *panel, const char *key, const wxString& tip);
+      /** <buttonStyle>: that of the buttons beside it; wxBU_EXACTFIT ones
+          are lower than standard ones. */
+      OptionsFold(wxWindow *panel, const char *key, const wxString& tip,
+                  long buttonStyle = 0);
 
       wxButton *button() const { return p_button; }
 
