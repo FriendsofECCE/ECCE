@@ -182,6 +182,21 @@ int main()
     expect(r.saltBridgeNote.find("bond orders missing at O" + std::to_string(o1 + 1)) != std::string::npos,
            "all-single sulfonyl names the O: " + r.saltBridgeNote);
   }
+  { // A sulfone drawn with one S=O and one S-O (#1371): the single O looks like a
+    // sulfonate's -1, but S then sums to 5, which is no valence of sulfur.  Refused,
+    // where it used to answer -1 from the bad drawing.
+    Sys s = receptor(false); acetyl(s, false, false, true);
+    const int su = s.add(16, 6.0, -1.0, 0.0, "S1", -1, true);
+    const int o1 = s.add(8, 6.5, -2.0, 0.0, "OS1", -1, true);
+    const int o2 = s.add(8, 6.8, -0.4, 1.0, "OS2", -1, true);
+    s.bond(methyl(s, 5.5, -1.5, 0.0), su, 1); s.bond(su, o1, 2); s.bond(su, o2, 1);
+    s.bond(su, methyl(s, 6.8, -2.4, -1.0), 1);
+    RC::Result r = run(s);
+    expect(r.saltBridges == RC::SaltBridges::NotJudged, "mixed sulfonyl: not judged");
+    expect(r.saltBridgeNote.find("S" + std::to_string(su + 1)) != std::string::npos,
+           "mixed sulfonyl names the S: " + r.saltBridgeNote);
+    (void)o2;
+  }
   { // Phosphate drawn all-single: unjudged, not a guessed charge.
     Sys s = receptor(false); acetyl(s, false, false, true);
     const int o = s.add(8, 6.0, -1.0, 0.0, "OP", -1, true);
