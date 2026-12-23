@@ -63,8 +63,9 @@ spherical top that came out as TH, T or C1 for I and IH. `anyGroupOperations`
 in `gensym.cpp` generates C7V, C7H, D7(H,D), C8V, C8H, D8, D8D and the C9/D9
 groups; autosym checks with it, and cleansym, genmol and getfrag_cpp accept
 them. `molecularGroups()` keeps the 46 of the Fortran, so symops, the Fortran
-getfrag and the group menu do not know the generated ones. There is no
-character table for I, Ih or these: the MO diagram says so and is drawn in C1.
+getfrag and the group menu do not know the generated ones. I and IH
+have character tables, D8H and the generated ones have none: the MO diagram
+says so and is drawn in C1.
 **NWChem stops at `autosym` for a group outside its 46** ("autosym: invalid
 group"), so `ai.nwchem` writes `noautosym` and a message; Ih runs there as Th.
 In `ai.gauss16` a name without a digit is left out of `PG=` (syntax error).

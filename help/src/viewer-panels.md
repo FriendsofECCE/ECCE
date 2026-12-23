@@ -25,8 +25,8 @@ Some groups cannot be used everywhere:
 - NWChem has no tables for D7h, D8d and most other groups with a sevenfold
   or higher axis. The calculation then runs without symmetry, and a message
   says so. NWChem runs Ih molecules in the lower group Th.
-- The MO diagram has no symmetry labels for I, Ih, D7h, D8h and D8d. It says
-  so and is drawn without symmetry.
+- The MO diagram has no symmetry labels for D7h, D8h and D8d. It says so and
+  is drawn without symmetry.
 
 ## Surfaces
 
