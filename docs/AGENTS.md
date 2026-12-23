@@ -2407,6 +2407,13 @@ the job skips grompp. A `.pdb` structure is refused (convert with `gmx
 editconf`). The calculation is left Ready; launch it as any calculation
 (`launchjob mdsetup`, `launch`).
 
+Your own files can also be a task of a GROMACS study, instead of Prepare:
+File > Import Files into Study... (with the study selected) asks for the task
+(Minimisation, Equilibrate, Dynamics) and the .mdp, .gro and .top; the hook is
+`gmxstudyfiles STUDY-URL optimize|equilibrate|dynamics MDP GRO TOP` (prints
+`ok <url>`). The task is Ready and follows the study's last task; a .tpr is
+not accepted there.
+
 Hand-offs: New from This > Duplicate and Continue from Last Geometry (hook
 `duplicate URL [last]`; with `last` the copy's starting .gro is the run's
 final frame, Ready), Continue in Another Code from it to another code (hook

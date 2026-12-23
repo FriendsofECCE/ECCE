@@ -2213,6 +2213,22 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = !parentNode ? "error: no parent node"
               : made.empty() ? "error: " + message
               : "ok " + made + (message.empty() ? "" : " " + message);
+    } else if (command == "gmxstudyfiles") {
+      // "gmxstudyfiles STUDY-URL KIND MDP GRO TOP": File > Import Files into
+      // Study... with STUDY selected and its dialogs answered.
+      std::istringstream args(calcName);
+      string studyUrl, kind, mdp, gro, top, message;
+      args >> studyUrl >> kind >> mdp >> gro >> top;
+      WxResourceTreeItemData *node = findNode(EcceURL(studyUrl), true, true);
+      WxResourceTreeItemData *study = gromacsStudyNode();
+      string made;
+      if (study)
+        made = createGromacsRun(study->getResource(), mdp, gro, top, "",
+                                message, "", kind);
+      if (study) p_treeCtrl->refresh(study);
+      outcome = !node || !study ? "error: not in a GROMACS study"
+              : made.empty() ? "error: " + message
+              : "ok " + made + (message.empty() ? "" : " " + message);
     } else if (command == "gmximportsel") {
       // "gmximportsel PROJECT-URL RUN-DIR": File > Import GROMACS Run...
       // with PROJECT selected and RUN-DIR chosen.
@@ -8598,6 +8614,52 @@ void CalcMgr::OnNewGromacsRunClick( wxCommandEvent& event )
 }
 
 
+WxResourceTreeItemData * CalcMgr::gromacsStudyNode()
+{
+  WxResourceTreeItemData *node = p_treeCtrl->getSelection();
+  while (node) {
+    Resource *r = node->getResource();
+    if (r && r->getDescriptor() &&
+        r->getDescriptor()->getName() == "gromacs_md_study")
+      return node;
+    WxResourceTreeItemData *up = p_treeCtrl->getParent(node);
+    node = (up == node) ? 0 : up;
+  }
+  return 0;
+}
+
+
+void CalcMgr::OnStudyFilesClick( wxCommandEvent& event )
+{
+  WxResourceTreeItemData *study = gromacsStudyNode();
+  if (!study) {
+    setMessage("Select a GROMACS study first.", WxFeedback::INFO);
+    return;
+  }
+  wxArrayString kinds;
+  kinds.Add(_("Minimisation"));
+  kinds.Add(_("Equilibrate"));
+  kinds.Add(_("Dynamics"));
+  wxSingleChoiceDialog pick(this, _("The files become this task of the study:"),
+                            _("Import Files into Study"), kinds);
+  if (pick.ShowModal() != wxID_OK) return;
+  static const char *names[] = { "optimize", "equilibrate", "dynamics" };
+  string mdp, gro, top, tpr;
+  if (!askGromacsFiles(false, mdp, gro, top, tpr)) return;
+  startDisabler();
+  string message;
+  string made = createGromacsRun(study->getResource(), mdp, gro, top, "",
+                                 message, "", names[pick.GetSelection()]);
+  p_treeCtrl->refresh(study);
+  if (made.empty())
+    setMessage(message, WxFeedback::ERROR);
+  else
+    setMessage("The files are a task of the study, Ready to launch after the "
+               "task before it. " + message, WxFeedback::INFO);
+  stopDisabler();
+}
+
+
 void CalcMgr::OnImportGromacsClick( wxCommandEvent& event )
 {
   wxDirDialog dlg(this, _("Choose the directory of the GROMACS run"));
@@ -12524,6 +12586,9 @@ void CalcMgr::getFileMenu(wxMenu & menu, WxResourceTreeItemData * itemData)
               _T(""), wxITEM_NORMAL);
   menu.Append(wxID_IMPORTGROMACS, _("Import &GROMACS Run..."),
               _T(""), wxITEM_NORMAL);
+  if (gromacsStudyNode())
+    menu.Append(wxID_STUDYFILES, _("Import &Files into Study..."),
+                _T(""), wxITEM_NORMAL);
   menu.Append(wxID_OPENEXAMPLES, _("Open &Example Calculations"),
               _T(""), wxITEM_NORMAL);
   menu.AppendSeparator();

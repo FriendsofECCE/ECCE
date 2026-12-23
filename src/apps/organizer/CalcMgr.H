@@ -159,6 +159,10 @@ public:
   /// File > Import GROMACS Run...
   void OnImportGromacsClick( wxCommandEvent& event );
   void OnNewGromacsRunClick( wxCommandEvent& event );
+  /// File > Import Files into Study...: the user's .mdp, .gro and .top as a task.
+  void OnStudyFilesClick( wxCommandEvent& event );
+  /// The GROMACS study at or above the selection, or null.
+  WxResourceTreeItemData * gromacsStudyNode();
   /// Imports runDir into the selection's project; "" with message on failure.
   string importGromacsFrom(const string& runDir, string& message);
   string newGromacsRunFrom(const string& mdp, const string& structure,

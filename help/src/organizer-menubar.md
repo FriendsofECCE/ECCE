@@ -24,6 +24,9 @@ on its run state.
   [Importing a calculation](importing-a-calculation.md).
 - **Import GROMACS Run...**: makes a GROMACS study from the run directory of
   a GROMACS simulation made outside ECCE.
+- **Import Files into Study...**: with a GROMACS study selected, makes one of
+  its tasks (Minimisation, Equilibrate or Dynamics) from your own `.mdp`,
+  `.gro` and `.top` files instead of Prepare.
 - **Open Example Calculations**: shows the example calculations that come
   with ECCE; see [Example calculations](example-calculations.md).
 - **Export > Supporting Information...**: writes the selected calculations

@@ -361,10 +361,20 @@ string dirName(const string& path)
 string createGromacsRun(Resource* parent, const string& mdp,
                         const string& structure, const string& top,
                         const string& tpr, string& message,
-                        const string& wanted)
+                        const string& wanted, const string& studyKind)
 {
   message.clear();
-  ResourceType* type = typeNamed("gromacs_md_run");
+  //  In a study the files become one of its tasks (optimize, equilibrate or
+  //  dynamics), chained after the last; otherwise a free-standing run.
+  Session* study = studyKind.empty() ? 0 : dynamic_cast<Session*>(parent);
+  ResourceType* type = typeNamed(studyKind.empty() ? "gromacs_md_run"
+                                                   : "gromacs_md_" + studyKind);
+  if (!studyKind.empty() && (!study || !tpr.empty())) {
+    message = !study ? "Select a GROMACS study."
+                     : "A ready .tpr cannot be a study task: give a .mdp, "
+                       "a structure and a topology.";
+    return "";
+  }
   if (!parent || !type) {
     message = "no parent or no GROMACS task type";
     return "";
@@ -406,7 +416,7 @@ string createGromacsRun(Resource* parent, const string& mdp,
   for (size_t i = 0; i < name.size(); i++)
     if (!isalnum((unsigned char)name[i]) && name[i] != '_' && name[i] != '-')
       name[i] = '_';
-  if (name.empty()) name = "GROMACS_Run";
+  if (name.empty()) name = studyKind.empty() ? "GROMACS_Run" : studyKind;
   EDSI* edsi = EDSIFactory::getEDSI(parent->getURL());
   name = edsi->uniqueName(name, "_%d");
   delete edsi;
@@ -417,6 +427,7 @@ string createGromacsRun(Resource* parent, const string& mdp,
     message = "could not create the GROMACS run";
     return "";
   }
+  if (study) study->addMemberAsTarget(task, 0);
   const string url = md->getURL().toString();
   bool ok = true;
   string note;

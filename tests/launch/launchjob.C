@@ -396,6 +396,20 @@ static int doGromacsAddPrepare(const vector<string>& a)
   return 0;
 }
 
+//  An empty GROMACS study in its own project: gromacsnewstudy PARENT NAME.
+static int doGromacsNewStudy(const vector<string>& a)
+{
+  if (a.size() != 2) { cerr << "gromacsnewstudy: wrong argument count" << endl; return 2; }
+  Resource* parent = EDSIFactory::getResource(EcceURL(a[0]));
+  ResourceType* studyType = typeNamed("gromacs_md_study");
+  ResourceType* projType = typeNamed("project");
+  Resource* project = parent && projType ? parent->createChild(a[1] + "-project", projType) : 0;
+  Resource* study = project && studyType ? project->createChild(a[1], studyType) : 0;
+  if (!study) { cerr << "could not create the study" << endl; return 1; }
+  cout << study->getURL().toString() << endl;
+  return 0;
+}
+
 static int doGromacsPrepStudy(const vector<string>& a)
 {
   if (a.size() < 3) { cerr << "gromacsprepstudy: wrong argument count" << endl; return 2; }
@@ -892,6 +906,7 @@ int main(int argc, char** argv)
   if (mode == "mdpull") return doMdPull(a);
   if (mode == "plan") return doPlan(a);
   if (mode == "gromacsstudy") return doMdStudy(a, true);
+  if (mode == "gromacsnewstudy") return doGromacsNewStudy(a);
   if (mode == "gromacsaddprepare") return doGromacsAddPrepare(a);
   if (mode == "gromacsprepstudy") return doGromacsPrepStudy(a);
   if (mode == "apptype" && a.size() == 1) {
