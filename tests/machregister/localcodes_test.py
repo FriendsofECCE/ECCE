@@ -66,6 +66,26 @@ def dataWithCode(home):
                              "</appdescriptor>"))
 
 
+def systemPrograms(tmp):
+    """The system's programs without its own codes: a real /usr/bin/gmx is
+    GROMACS's first name and would be found before a stub of the second."""
+    codes = {"nwchem", "orca"}
+    for edml in (glob.glob(os.path.join(REPO, "data", "client", "cap", "*.edml"))
+                 + glob.glob(os.path.join(REPO, "packs", "**", "*.edml"), recursive=True)):
+        codes.add(os.path.basename(edml)[:-len(".edml")].lower())
+        with open(edml, encoding="latin-1") as h:
+            for names in re.findall(r"<ProgramNames>(.*?)</ProgramNames>", h.read(), re.S):
+                codes.update(names.replace(";", " ").split())
+    codes.discard("python3")     # a code's program, but ECCE's scripts need it
+    d = os.path.join(tmp, "system")
+    os.makedirs(d)
+    for real in ("/usr/bin", "/bin"):
+        for n in os.listdir(real):
+            if n not in codes and not os.path.lexists(os.path.join(d, n)):
+                os.symlink(os.path.join(real, n), os.path.join(d, n))
+    return d
+
+
 def run(exe, groups, code=False):
     """groups: one list of stub names per PATH directory, in PATH order."""
     tmp = tempfile.mkdtemp(prefix="localcodes_")
@@ -88,7 +108,7 @@ def run(exe, groups, code=False):
     # A relative PATH entry must be ignored, whatever the working directory holds.
     path = ":".join(bins + ["rel"])
     env = dict(os.environ, ECCE_HOME=home, HOME=user, ECCE_REALUSERHOME=user,
-               ECCE_REALUSER="tester", PATH=path + ":/usr/bin:/bin")
+               ECCE_REALUSER="tester", PATH=path + ":" + systemPrograms(tmp))
     for k in ("ECCE_REMOTE_SERVER", "ECCE_SERVER_LOGIN"):
         env.pop(k, None)
     r = subprocess.run([exe], env=env, cwd=tmp, stdout=subprocess.PIPE,
