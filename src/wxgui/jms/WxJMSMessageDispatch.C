@@ -504,27 +504,13 @@ void WxJMSMessageDispatch::getAppMCB(JMSMessage& startMsg)
   packet.invokeStarted = false;
   
   // Add request to Q if an app of the same name isn't already being started:
-  //  A packet stays in the queue until the app it started exits, so while a
-  //  long-running app of that name is up every further request for it was
-  //  dropped here without a word.  A packet whose app has answered is
-  //  finished as far as starting goes: drop the packet, not the request, and
-  //  let the poll below find the live app and invoke it again.
   bool match = false;
-  for (size_t i = 0; i < p_startups.size(); i++) {
-    if (p_startups[i].appName != packet.appName) continue;
-    if (!p_startups[i].appID.empty()) {
-      if (getenv("ECCE_JMS_DEBUG"))
-        std::cerr << "dispatch: " << packet.appName << " is already up ("
-                  << p_startups[i].appID << "); its start is done" << std::endl;
-      p_startups.erase(p_startups.begin() + i);
-      continue;
+  for (int i = 0; i < p_startups.size(); i++) {
+    if (p_startups[i].appName == packet.appName) {
+      match = true;
+      break;
     }
-    match = true;
-    break;
   }
-  if (match && getenv("ECCE_JMS_DEBUG"))
-    std::cerr << "dispatch: " << packet.appName
-              << " is still starting; this request is dropped" << std::endl;
   if (!match) {
     p_startups.push_back(packet);
     
