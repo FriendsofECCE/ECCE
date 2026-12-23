@@ -69,3 +69,9 @@ not atoms. The sphere size follows the bead type: regular beads (for example
 4.1 and tiny ones (`T...`) about 3.4. Water is light blue, choline blue,
 phosphate orange, polar beads green or red, tails grey. The structure in the
 Viewer is the one written at launch; after the run it takes the last frame.
+
+Water that would cover the rest starts hidden: when more than half of the beads
+are water, and not all of them. A line in the message panel says so.
+**Options > Show Water** shows and hides the water, for atoms as well as beads.
+It changes the picture only, also while Geometry Trace plays: saving, counting
+and analysis keep the water.

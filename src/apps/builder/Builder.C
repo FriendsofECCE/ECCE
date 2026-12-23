@@ -1052,6 +1052,12 @@ void Builder::createMenus()
     event.Enable(frag && (frag->getLattice() || frag->numAtoms() > 0));
   }, ID_SOLVATE);
 
+  // The choice belongs to the structure, and there are several in one window.
+  Bind(wxEVT_UPDATE_UI, [this](wxUpdateUIEvent& event) {
+    SGContainer *sg = p_sgMgr ? getSG() : NULL;
+    event.Check(!sg || !sg->waterIsOff());
+  }, ViewerEvtHandler::ID_SHOW_WATER);
+
   p_modeMenu = GetMenuBar()->GetMenu(GetMenuBar()->FindMenu(_("Mode")));
   p_modeMenu->AppendRadioItem(ID_MODE_SELECT,
                               NAME_MODE_SELECT    + "\tCTRL+1");
@@ -1978,6 +1984,13 @@ void Builder::setContext(const string& url, const bool& force)
   updateContextPane();
 
   applySceneGraphSettings();
+
+  if ((newContext || force) && getSG()->numHiddenWater() > 0)
+    showMessage("Water is hidden so that the rest can be seen (" +
+                std::to_string(getSG()->numHiddenWater()) + " of " +
+                std::to_string(getSG()->getFragment()->numAtoms()) +
+                (getSG()->getFragment()->numBeads() > 0 ? " beads" : " atoms") +
+                "). Options > Show Water shows it.");
 
   // Refresh the GUI based on the current IPropCalculation/Job contexts
 

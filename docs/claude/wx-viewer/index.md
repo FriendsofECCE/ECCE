@@ -143,6 +143,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [ELF, LOL and NCI are MoPanel field types computed by ComputeMoCmd::computeFieldView; NCI rides the ESP colour-field path with its own ramp, and its density cut-off is applied when the surface is built](elf-lol-nci-3d-views-share-the-esp-colour-path.md)
 - [Four places map geometry-trace rows onto a fragment (#912, #920)](trace-rows-onto-fragment-four-places.md)
 - [A second key for a panel: the first by name is not the stored one (#1202)](panel-with-two-trace-keys-1202.md)
+- [Show Water hides in SGContainer, not in the display style (#1201)](hidden-water-is-not-a-style-1201.md)
 - [Generic wx dialogs size to the longest message line: break it with \n (#905)](generic-dialogs-size-to-longest-line.md)
 - [Workflow table and boxes: one selection, multi-select (#951, #931)](workflow-table-and-boxes-one-selection-951.md)
 - [Context panel matched to its tree node by address; Make Workflow selects the step in the workflow view (#1010)](context-panel-node-pointer-and-make-workflow-selection-1010.md)
