@@ -905,9 +905,9 @@ jobs:
           $env:Path = "$r\bin;$r\usr\bin;$r\python;$env:SystemRoot\System32;$env:SystemRoot"
           $py = "$r\python\python3.exe"
           $rc = 0
-          & $py tests\apps\first_start_test.py "$r\bin\ecce-localdata.exe" "$env:RUNNER_TEMP\fs-matrix" 2>&1 | Tee-Object -Append firststart.log
+          & $py tests\apps\first_start_test.py "$r\bin\ecce-localdata.exe" "$env:RUNNER_TEMP\fs-matrix" "$r\bin\ecce-first-start.exe" 2>&1 | Tee-Object -Append firststart.log
           if ($LASTEXITCODE -ne 0) { $rc = 1 }
-          & $py tests\apps\first_start_window_test.py "$r\bin\ecce-localdata.exe" "$env:RUNNER_TEMP\fs-window" "$r\bin\ecce-first-start" 2>&1 | Tee-Object -Append firststart.log
+          & $py tests\apps\first_start_window_test.py "$r\bin\ecce-localdata.exe" "$env:RUNNER_TEMP\fs-window" "$r\bin\ecce-first-start.exe" 2>&1 | Tee-Object -Append firststart.log
           if ($LASTEXITCODE -ne 0) { $rc = 1 }
           & $py tests\windows\ecce_cmd_test.py $r "$env:RUNNER_TEMP\fs-cmd" 2>&1 | Tee-Object -Append firststart.log
           if ($LASTEXITCODE -ne 0) { $rc = 1 }

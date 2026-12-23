@@ -3,7 +3,7 @@ type: rule
 title: "The per-user data server is deprecated (9.7.1) and removed in 9.8; a central server's account is exempt"
 area: services
 section: "The two background services (\"the server\")"
-paths: ["packaging/dataserver/ecce-dataserver-start", "src/apps/gateway/GatewayApp.C", "src/util/genutil/ServerList.C", "help/src/per-user-data-server.md", "tests/dataserver/deprecation_notice_test.py", "tests/apps/isolate.py", "packaging/dataserver/ecce-dataserver-notice", "packaging/gateway/ecce-first-start", "tests/packaging/install_matrix.py"]
+paths: ["packaging/dataserver/ecce-dataserver-start", "src/apps/gateway/GatewayApp.C", "src/util/genutil/ServerList.C", "help/src/per-user-data-server.md", "tests/dataserver/deprecation_notice_test.py", "tests/apps/isolate.py", "packaging/dataserver/ecce-dataserver-notice", "src/apps/firststart/ecce-first-start.C", "tests/packaging/install_matrix.py"]
 issues: [1455, 1460, 1465]
 ---
 `ecce-dataserver-notice LISTEN TLS` (run by `ecce-dataserver-start` after

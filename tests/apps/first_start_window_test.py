@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The first-start window itself (#240), answered by its test hook.
 
-    first_start_window_test.py <ecce-localdata binary> <scratch dir> [<ecce-first-start>]
+    first_start_window_test.py <ecce-localdata binary> <scratch dir> <ecce-first-start binary>
 
-Runs the real window (wxPython, a display) with ECCE_FIRST_START_ANSWER, as
+Runs the real window (a display) with ECCE_FIRST_START_ANSWER, as
 `ecce-first-start --change` starts it, for both answers and
 checks what is left on disk: local = the data folder and the preference on;
 server = ~/.ECCE/RemoteServer written against a stub data server (an HTTP
-listener).  Linux, macOS and Windows; exit 77 without wxPython.
+listener).  Linux, macOS and Windows; exit 77 without a display.
 """
 import http.server
 import os
@@ -19,14 +19,9 @@ import threading
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 localdata, scratch = os.path.abspath(sys.argv[1]), sys.argv[2].replace("\\", "/")
-SCRIPT = sys.argv[3] if len(sys.argv) > 3 else os.path.join(REPO, "packaging", "gateway", "ecce-first-start")
+SCRIPT = sys.argv[3]   # the ecce-first-start program
 WIN = sys.platform == "win32"
 failures = []
-
-if subprocess.run([sys.executable, "-c", "import wx"], capture_output=True).returncode:
-    print("no wxPython")
-    sys.exit(77)
-
 
 def check(ok, what):
     print(("PASS  " if ok else "FAIL  ") + what, flush=True)
@@ -93,7 +88,7 @@ def window(env, answer, *args):
     if "--change" not in args:
         args += ("--change",)
     env = dict(display.env(env) if display else env, ECCE_FIRST_START_ANSWER=answer)
-    return subprocess.run([sys.executable, SCRIPT, *args], env=env,
+    return subprocess.run([SCRIPT, *args], env=env,
                           capture_output=True, text=True, timeout=180)
 
 
@@ -142,7 +137,7 @@ check(r.returncode == 0 and os.path.exists(ds) and pref(env) == "off",
 env, user = fresh("perusersrv")
 os.makedirs(os.path.join(user, ".ECCE", "dataserver"))
 open(os.path.join(env["ECCE_HOME"], "bin", "ecce-dataserver-start"), "w").close()
-r = subprocess.run([sys.executable, SCRIPT, "--check"], env=env, capture_output=True,
+r = subprocess.run([SCRIPT, "--check"], env=env, capture_output=True,
                    text=True, timeout=60)
 check(r.stdout.strip().startswith("skip"),
       "per-user data server user is left alone at start (%s)" % r.stdout.strip())
@@ -214,7 +209,7 @@ check(r.returncode == 4 and "message broker" in r.stderr
 # #767: the plain start asks nothing. Unconfigured: local at once, with no
 # window (the hook line says "local by default" and no preselection).
 def plain(env):
-    return subprocess.run([sys.executable, SCRIPT], env=dict(env, ECCE_FIRST_START_ANSWER="local", DISPLAY=":99"),
+    return subprocess.run([SCRIPT], env=dict(env, ECCE_FIRST_START_ANSWER="local", DISPLAY=":99"),
                           capture_output=True, text=True, timeout=60)
 
 env, user = fresh("plain-fresh")

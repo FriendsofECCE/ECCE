@@ -3,7 +3,7 @@ type: map
 title: "The first-start question: where a user keeps their work"
 area: services
 section: "The Gateway window and session end"
-paths: ["packaging/gateway/ecce-first-start", "packaging/ecce.in", "packaging/gateway/ecce-session-lib.sh", "packaging/dataserver/ecce-remote-setup", "include/util/RemoteServerDir.H", "packaging/windows/ecce.cmd", "packaging/macos/ecce.sh", "tests/apps/first_start_window_test.py", "tests/windows/ecce_cmd_test.py", "src/apps/organizer/CalcMgr.C", "tests/apps/first_start_test.py", "tests/tls/first_connect_test.py"]
+paths: ["src/apps/firststart/ecce-first-start.C", "packaging/ecce.in", "packaging/gateway/ecce-session-lib.sh", "packaging/dataserver/ecce-remote-setup", "include/util/RemoteServerDir.H", "packaging/windows/ecce.cmd", "packaging/macos/ecce.sh", "tests/apps/first_start_window_test.py", "tests/windows/ecce_cmd_test.py", "src/apps/organizer/CalcMgr.C", "tests/apps/first_start_test.py", "tests/tls/first_connect_test.py"]
 issues: [240, 216]
 ---
 `ecce` runs `ecce-first-start` before it makes the session id. Since #767
@@ -27,8 +27,9 @@ the window's answer hook.
 - The choice is stored as state ECCE already reads: local = the LocalData
   preference (`ecce-localdata pref on`) plus `~/.ECCE-local`; server =
   `~/.ECCE/RemoteServer/` (same layout as `siteconfig/RemoteServer`),
-  written by `remote_setup()` in `ecce-first-start` (Python, so Windows and
-  macOS need no curl/openssl; same result as `ecce-remote-setup HOST --user
+  written by `remoteSetup()` in `ecce-first-start` (C++ with OpenSSL, wx
+  only for the window, started after the question-free modes, so a plain
+  start stays quick; Windows and macOS need no curl/openssl; same result as `ecce-remote-setup HOST --user
   --auto`, whose own TLS pin/CA tests are `tests/tls/first_connect_test.py`,
   now run against the Python code). Choosing local moves
   that folder to `RemoteServer.off`; choosing a server turns the preference

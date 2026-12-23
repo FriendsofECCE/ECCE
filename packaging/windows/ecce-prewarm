@@ -28,7 +28,7 @@ HOME = os.environ.get("ECCE_REALUSERHOME") or os.path.expanduser("~")
 MARK = os.path.join(HOME, ".ECCE", "prewarmed")
 # What a session needs first: the Organizer, the first-start window's helper,
 # then the tools in about the order they are opened.
-FIRST = ["organizer", "ecce-localdata",
+FIRST = ["organizer", "ecce-localdata", "ecce-first-start",
          "builder", "eccejobmaster", "eccejobstore", "vizthumbnail", "calced",
          "launcher", "basistool", "machregister", "ecce-qm"]
 WORKERS = 1

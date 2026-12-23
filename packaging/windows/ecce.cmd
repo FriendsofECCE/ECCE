@@ -42,8 +42,8 @@ rem Where the user keeps their work is asked once, at the first start (#240):
 rem the exit status 3 is "Quit" in that window; any other failure goes on.
 rem ECCE_SWITCHED_LOCAL: the Organizer starts this again after the login
 rem window's "Use this computer instead"; that start is local and not asked.
-if not defined ECCE_NO_FIRST_START if not defined ECCE_SWITCHED_LOCAL if exist "%ECCE_ROOT%\python\python3w.exe" (
-  start /wait "" "%ECCE_ROOT%\python\python3w.exe" "%ECCE_ROOT%\bin\ecce-first-start"
+if not defined ECCE_NO_FIRST_START if not defined ECCE_SWITCHED_LOCAL if exist "%ECCE_ROOT%\bin\ecce-first-start.exe" (
+  start /wait "" "%ECCE_ROOT%\bin\ecce-first-start.exe"
   if errorlevel 3 if not errorlevel 4 exit /b 0
 )
 >>"%ECCE_STARTLOG%" echo %DATE% %TIME% ecce.cmd: past the first-start window

@@ -2,7 +2,7 @@
 type: pitfall
 title: "Windows: some antivirus holds every program it has not seen for 5-16 s at its first start"
 area: services
-paths: ["packaging/windows/ecce.cmd", "packaging/windows/ecce-prewarm", "packaging/windows/ecce-splash", "packaging/gateway/ecce-first-start"]
+paths: ["packaging/windows/ecce.cmd", "packaging/windows/ecce-prewarm", "packaging/windows/ecce-splash", "src/apps/firststart/ecce-first-start.C"]
 issues: [522, 444]
 ---
 Measured on caesium (managed Windows 11, WithSecure Elements with Defender
@@ -23,8 +23,9 @@ own splash could show, `builder.exe` ~8 s at the first Viewer, each
 (signed), MSYS2 and Strawberry programs were not held; the python tree is
 not compiled at start (stdlib in `python313.zip`, wx writes 3 `.pyc` once).
 
-- `ecce-first-start` reads the LocalData preference itself; keep any ECCE
-  program out of the path before a first window.
+- `ecce-first-start` (C++, in `ecce-prewarm`'s list) reads the LocalData
+  preference in-process; keep any other ECCE program out of the path before
+  a first window.
 - `ecce-prewarm` (started first by `ecce.cmd`) creates each `bin\*.exe`
   suspended and ends it, Organizer first, once per install
   (`~/.ECCE/prewarmed`). One at a time: the antivirus checks one program

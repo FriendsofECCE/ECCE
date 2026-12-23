@@ -44,7 +44,7 @@ install -m 755 "$HERE/ecce.sh" "$RES/ecce.sh"
 cc -O2 -Wall -fobjc-arc -framework AppKit -o "$APP/Contents/MacOS/ecce" "$HERE/launcher.m"
 "$HERE/make-icns.sh" "$RES/ecce.icns"
 
-# The Python the Details dialogs and the first-start window run on.
+# The Python the Details dialogs run on.
 "$HERE/bundle-python.sh" "$RES/python"
 
 # Each wx program becomes its own small app (Dock icon, name, menu bar).
