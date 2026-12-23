@@ -111,6 +111,14 @@ Clicking a level also writes its description under the diagram. Untick
 as a tip. On the right-hand column, labels of levels that lie close together
 are moved apart vertically and joined to their level by a thin line.
 
+## Saving the diagram
+
+**Export...** saves the model diagram as SVG or PNG for a report or a slide.
+Only the model is saved: the "Your calculation" column and the text under the
+diagram are left out. In an SVG the text stays text and the colours are those
+on screen. A PNG has a white background; you choose its size as one, two or
+three times the window. The result, or an error, is written under the diagram.
+
 ## A single atom
 
 For a calculation on one atom there is nothing to correlate, so the panel
