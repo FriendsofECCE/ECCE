@@ -26,7 +26,7 @@ text name=ES.Theory.LAMMPS.PreparedSystem label="Prepared system (folder):" defa
 note label="The folder of a GROMACS Prepare, Optimize or Dynamics on this machine."
 note label="Atoms, water, ions and force field come from there; the structure shown is not used."
 combo name=ES.Theory.LAMMPS.Constraints label="Constrained bonds (water is always rigid):" choices="h-bonds|none" default=h-bonds export=1
-note label="Not converted: CHARMM proteins (CMAP), four-site water (TIP4P)."
+note label="Not converted: four-site water (TIP4P)."
 
 box label="Bead-Spring Melt (Kremer-Grest)" when="theory==KremerGrest"
 int name=ES.Theory.LAMMPS.Chains label="Chains:" default=50 hard="[1..)" soft="[10..5000]" export=1
