@@ -48,7 +48,8 @@ time axis, and the averages in MD Summary, the Progress box and the output, the
 speeds and the displacements are of the production after it. A fifth of the run is not always enough: 125
 water molecules started at 0.55 g/cm³ (300 K, 1 bar, 20 ps of production) averaged
 0.89 g/cm³ without equilibration, 0.96 after 4 ps of it and 1.00 after 16 ps. Look at the
-density against time, and lengthen the equilibration until production starts level.
+density against time (MD Analysis, Energy terms), and lengthen the equilibration until
+production starts level.
 
 For the energies to be stored with the trajectory, save both equally often and
 at most 101 times: 50000 steps with an interval of 500 for each. The trajectory also
@@ -70,24 +71,26 @@ to the next. Only its mean over the run has a meaning.
 
 ## Five runs for a class
 
-Each took between 5 and 70 seconds on two processor cores. The three argon runs have the
-same 256 atoms.
+Each starts with a minimisation and an equilibration of a quarter of the steps in the
+table (set it: the default is a fifth), which come on top of them. The times are for a computer with 4 cores, using 2 of
+them. The three argon runs have the same 256 atoms. The numbers are means of eight runs
+that differ only in the random start.
 
-| Run | Set up | What came out |
-|---|---|---|
-| Argon gas | one Ar atom; 256 copies, 0.032 g/cm³, 300 K, 200000 steps | g(r) has one low peak (1.5 at 3.8 Å), then 1; the displacement curves up, then straightens; 19.7 bar (ideal gas: 20.0) |
-| Liquid argon | one Ar atom; 256 copies, 1.38 g/cm³, 90 K, 50000 steps | peak of 2.8 at 3.7 Å with 12 neighbours, no order far away; straight line, D = 2.1 × 10⁻⁵ cm²/s |
-| Solid argon | cubic close-packed crystal, edge 5.33 Å, 4 × 4 × 4 cells; 40 K, 50000 steps | separate peaks to the edge of the box, 12 neighbours; flat line, atoms move 0.4 Å |
-| Liquid water | one H₂O; 216 copies, NPT, 298 K, 1 bar, 25000 steps | 1.00 g/cm³; O to O 2.8 Å with 4 neighbours; D = 2.4 × 10⁻⁵ cm²/s |
-| Four noble gases | Ne, Ar, Kr and Xe, 6 Å apart; 256 copies, 0.055 g/cm³, 300 K, 200000 steps | mean speeds 565, 400, 273 and 220 m/s: the lighter, the faster, by the square root of the mass |
+| Run | Set up | Time | What came out |
+|---|---|---|---|
+| Argon gas | one Ar atom; 256 copies, 0.032 g/cm³, 300 K, 200000 steps | 5 s | g(r) has one low peak (1.6 at 3.9 Å), then 1; the displacement curves up, then straightens; 19.6 bar (ideal gas: 20.0) |
+| Liquid argon | one Ar atom; 256 copies, 1.38 g/cm³, 90 K, 80000 steps | 8 s | peak of 2.8 at 3.7 Å with 12 neighbours, no order far away; straight line, D = 2.1 × 10⁻⁵ cm²/s |
+| Solid argon | cubic close-packed crystal, edge 5.33 Å, 4 × 4 × 4 cells; 40 K, 80000 steps | 10 s | separate peaks to the edge of the box, 12 neighbours; flat line, atoms move 0.4 Å |
+| Liquid water | one H₂O; 216 copies, NPT, 298 K, 1 bar, 40000 steps | 2 min | 1.00 g/cm³; O to O 2.8 Å with 4 to 5 neighbours; D = 2.5 × 10⁻⁵ cm²/s |
+| Four noble gases | Ne, Ar, Kr and Xe, 6 Å apart; 256 copies, 0.055 g/cm³, 300 K, 200000 steps | 14 s | mean speeds 558, 399, 276 and 220 m/s: the lighter, the faster, by the square root of the mass |
 
 Together the argon runs show what gas, liquid and solid mean for atoms: use
 **Compare...** in the Displacement panel to draw one over another. The speeds
 do not tell the three apart: they depend on temperature and mass alone.
 
 For the teacher: another random seed gives another run, with the same picture. In
-three runs the diffusion coefficient of the gas and of the liquid varied by about
-10 %. The runs show neither boiling nor melting: the box repeats
+eight runs the diffusion coefficient of the gas, of the liquid and of water varied by
+about 5 % from run to run. The runs show neither boiling nor melting: the box repeats
 itself and has no surface, and with NVT its size is fixed.
 
 ## What it leaves out

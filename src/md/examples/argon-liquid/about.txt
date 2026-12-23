@@ -1,23 +1,36 @@
 Argon as a liquid
 
-ECCE-MD, Lennard-Jones argon, 256 atoms, 90 K, 1.38 g/cm3, 100 ps.
-This calculation shows a liquid: atoms that touch their neighbours, as in a solid,
-but change places all the time. Argon boils at 87 K at 1 atm, so this is a liquid
-just above its boiling point, held together by the fixed density.
+ECCE-MD, Lennard-Jones argon, 256 atoms, 90 K, 1.38 g/cm3, 160 ps after 40 ps of
+equilibration.
+This calculation shows a liquid: atoms that touch their neighbours, as in a solid, but
+change places all the time. Argon boils at 87 K at 1 atm, so this is a liquid just above
+its boiling point, held together by the fixed density.
+The run takes about 8 seconds on a computer with 4 cores, using 2 of them. Numbers with
+"mean of 8 runs" come from eight runs that differ only in the random start; the number
+after +- says how far one such run typically lies from the mean.
 
 What to look at.
 - The trajectory: the box is full, and nothing in it is regular. Follow one atom: it
   rattles among its neighbours and slowly wanders off.
-- Radial distribution, Ar to Ar: a high peak at 0.37 nm (2.8), the nearest neighbours,
-  about 12 of them; a second, lower and wider one near 0.72 nm, and a third that is hardly
-  seen. Close by there is order, far away there is none.
-- Displacement (MSD): a straight line. The slope gives a diffusion coefficient
-  of about 2 x 10^-5 cm2/s: in 50 ps an atom moves about 0.8 nm, two atoms' width.
-  Use Compare to draw the gas and the solid with it.
-- Speed Distribution: mean speed 217 m/s. The speeds depend on the temperature and the mass
-  alone, not on whether the argon is a gas or a liquid.
+- Radial distribution, Ar to Ar: a high peak at 0.37 nm (2.84 +- 0.02), the nearest
+  neighbours, 11.9 +- 0.2 of them (means of 8 runs); a second, lower and wider one near
+  0.72 nm, and a third that is hardly seen. Close by there is order, far away there is
+  none.
+- Displacement (MSD): a straight line. The slope gives a diffusion coefficient of 2.1 x
+  10^-5 cm2/s (mean of 8 runs, +- 0.1; this run: 2.3): in 50 ps an atom moves about 0.8
+  nm, two atoms' width. Use Compare to draw the gas and the solid with it.
+- Speed Distribution: mean speed 218 +- 1 m/s (mean of 8 runs); Maxwell-Boltzmann gives
+  218. The speeds depend on the temperature and the mass alone, not on whether the argon
+  is a gas or a liquid.
+
+Is it equilibrated? In MD Analysis, choose Energy terms and plot Potential against time.
+The atoms start on a regular lattice with an energy of about -1650 kJ/mol. The lattice
+melts within the first few ps, and the energy rises to about -1450 kJ/mol. From there on
+it goes up and down around one value: the first and the second half of the run have the
+same mean. The first 40 ps are the equilibration. They are in this plot, but not in the
+averages in MD Summary, because a lattice that is melting is not a liquid. To leave the
+first part out of the numbers under the plot too, set From to 40 ps.
 
 What it does not show. No surface and no boiling: the box repeats itself in all
-directions and its size is fixed. The atoms start on a regular lattice, which melts within
-the first few ps. Another random seed changes the diffusion
-coefficient by about 10 %.
+directions and its size is fixed. Another random start changes the diffusion coefficient
+by about 5 %.

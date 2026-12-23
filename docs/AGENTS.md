@@ -2581,7 +2581,8 @@ parameters is an error that names it, never a guess. Class examples (#1183; argo
 as gas, liquid and solid, water, speeds of four noble gases) with input, purpose
 text and results are in the source tree, `src/md/examples`, not in the example
 sets; `make_examples.py OUTDIR --program ecce-md --mdanalysis mdanalysis` runs and
-checks them. After the velocities each line of `eccemd.gro` has the box lengths the
+checks them (`--seeds 8`: eight starts of each, with mean and spread, as quoted in the
+texts). After the velocities each line of `eccemd.gro` has the box lengths the
 molecule has crossed (`x + n * box` is its path), so D of a gas is right at any
 `FrameEvery`. GROMACS trajectories do not say this: `mdanalysis` prints `warning, ...
 probably too small` when more than 0.5 % of the steps between frames exceed 0.4 of the
