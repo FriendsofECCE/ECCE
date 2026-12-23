@@ -7391,6 +7391,14 @@ if(PYTHON3_EXECUTABLE)
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g16_pack_test.py)
     set_tests_properties(packs_g16 PROPERTIES TIMEOUT 900 LABELS packs
                          ENVIRONMENT "ECCE_G16_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G16-1.0.0.zip")
+    foreach(_pack xTB CREST)
+      string(TOLOWER ${_pack} _lc)
+      add_test(NAME packs_${_lc}
+               COMMAND ${PYTHON3_EXECUTABLE}
+                       ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/xtb_pack_test.py --pack ${_pack})
+      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 900 LABELS packs
+                           ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/${_pack}-1.0.0.zip")
+    endforeach()
     # The packs that come with ECCE; the program gives the C++ search path.
     add_executable(packDirsTest tests/packs/pack_dirs.C)
     target_include_directories(packDirsTest PRIVATE ${XercesC_INCLUDE_DIRS})

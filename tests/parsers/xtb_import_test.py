@@ -20,8 +20,9 @@ sys.path.insert(0, HERE)
 from eccejobmonitor_sim import read_desc, replay  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
-EXPT = os.path.join(REPO, "scripts", "parsers", "xtb.expt")
-DESC = os.path.join(REPO, "scripts", "parsers", "xtb.desc")
+PARSERS = os.environ.get('ECCE_TEST_PARSERS_DIR') or os.path.join(REPO, "scripts", "parsers")
+EXPT = os.path.join(PARSERS, "xtb.expt")
+DESC = os.path.join(PARSERS, "xtb.desc")
 FIX = os.path.join(HERE, "fixtures", "xtb")
 EXT = os.path.join(FIX, "external")
 

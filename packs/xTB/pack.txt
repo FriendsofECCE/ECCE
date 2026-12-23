@@ -1,0 +1,14 @@
+# xtb (GFN-xTB) as a code pack (#475); format as in packs/G09/pack.txt.  Its
+# ResourceType block is resource.xml here, not in the tree's
+# ResourceDescriptor*.xml; an install with the pack option off gets it as
+# data/client/config/codes/xTB.xml.  Stays in the install, as others use it:
+# xtb_parse.py (gensub, ecce_checks and most codes' scripts), ecce-confsearch,
+# the mimetypes, the svg icon, the help page.
+pack xTB
+version 1.0.0
+min_ecce 9.7.0
+codes xTB
+fragment xTB
+cap xTB.edml
+codereg xtb*
+parsers ai.xtb xtb.*
