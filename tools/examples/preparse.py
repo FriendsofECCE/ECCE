@@ -272,6 +272,13 @@ def main():
                     os.remove(fresh)
                 else:
                     os.replace(fresh, oldH5)
+            #  The account and the machine it was made with are nobody's business.
+            meta = os.path.join(dest, ".ecce-meta")
+            text = open(meta, encoding="utf-8").read()
+            text = re.sub(r"(ecce:owner\t\t).*", r"\1ecce", text)
+            text = re.sub(r"(ecce:(?:launch_machine|job_clienthost)\t\t).+", r"\1localhost", text)
+            with open(meta, "w", encoding="utf-8") as f:
+                f.write(text)
             with open(os.path.join(dest, "stamp"), "w") as f:
                 f.write(stamp(os.path.join(EXAMPLES, setId, example, output))
                         + "\n")
