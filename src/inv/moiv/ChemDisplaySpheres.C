@@ -582,7 +582,9 @@ printf ("In ChemDisplay::renderAtomsAsSpheres\n");
 	//  the LOD styles draw unlit points.  (clipAtoms only culls.)  Small
 	//  atoms keep Gouraud: there it looks the same, and per-pixel cost the
 	//  5184-atom water box a fifth more frame time on software GL.
-	const bool perPixel = atomPixelRadius >= ChemPerPixel::minAtomPixels &&
+	//  While a trajectory plays the fill rate is what costs: Gouraud then.
+	const bool perPixel = !(isMoving() && globalNumberOfAtoms > 1000) &&
+		atomPixelRadius >= ChemPerPixel::minAtomPixels &&
 		(displayStyle == ChemDisplayParam::ATOMSPHERE_HEMISPHERES ||
 		 displayStyle == ChemDisplayParam::ATOMSPHERE_FULLSPHERES ||
 		 displayStyle == ChemDisplayParam::ATOMSPHERE_ARRAY_HEMISPHERES ||

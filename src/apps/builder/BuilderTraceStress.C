@@ -36,6 +36,7 @@
 
 #include "XYPlotCanvas.H"
 #include "wxgui/PlaybackControl.H"
+#include "util/FrameTiming.H"
 #include "PlaybackLoop.H"
 #include <wx/checkbox.h>
 #include "wxgui/ThingToggle.H"
@@ -304,6 +305,12 @@ bool Builder::traceStressCommand(SceneScript& s, const vector<string>& w)
       gt->GetEventHandler()->ProcessEvent(ev);
       spin(5);
     }
+    return true;
+  }
+
+  //  "gtmark <name>": a marker line in the ECCE_FRAME_TIMING file.
+  if (c == "gtmark" && w.size() >= 2) {
+    frametiming::mark(w[1].c_str());
     return true;
   }
 

@@ -46,6 +46,7 @@
 #include "wxviz/ViewerEvtHandler.H"
 #include "wxviz/VizRender.H"
 #include "wxviz/DefaultStyle.H"
+#include "inv/ChemKit/ChemDisplay.H"
 
 SbViewportRegion    * VizRender::p_viewport  = NULL;
 SoOffscreenRenderer * VizRender::p_renderer  = NULL;
@@ -220,6 +221,7 @@ bool VizRender::file(SoNode *root, SFile *file, string type,
     }
     p_renderer->setBackgroundColor(SbColor(r,g,b));
 
+    ChemDisplay::FullQuality fullQuality;
     if (p_renderer->render(root)) {
       // Generate RGB and write it to the given file
       myFile = fopen(file->path().c_str(), "wb");
@@ -313,6 +315,7 @@ bool VizRender::image(SoNode *root, const string& pngPath, int width,
   rend->setComponents(SoOffscreenRenderer::RGB);
   rend->setBackgroundColor(SbColor(r, g, b));
   rend->getGLRenderAction()->setTransparencyType(SoGLRenderAction::SORTED_OBJECT_BLEND);
+  ChemDisplay::FullQuality fullQuality;
   if (rend->render(root) && rend->getBuffer()) {
     const unsigned char *src = rend->getBuffer();
     unsigned char *px = (unsigned char *)malloc((size_t)ow * oh * 3);

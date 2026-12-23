@@ -12,6 +12,7 @@ namespace frametiming {
   void add(const char *phase, double ms);       // accumulates into the frame
   void begin(int step);
   void end();
+  void mark(const char *name);                  // a line "mark <name>"
 
   // Adds the time of its scope to a phase.
   class Scope {

@@ -5,6 +5,7 @@
 
 #include "wxgui/ThingToggle.H"
 #include "wxgui/PlaybackControl.H"
+#include "wxgui/PlaybackMotion.H"
 #include "wxgui/ewxImage.H"
 
 
@@ -106,6 +107,7 @@ PlaybackControl::PlaybackControl(wxWindow* parent, wxWindowID id,
 
 PlaybackControl::~PlaybackControl()
 {
+  if (IsAnimating()) playbackmotion::report(-1);
   // A one-shot is pending for as long as playback runs; one that fired
   // after the panel was destroyed would deliver its tick to freed memory.
   delete p_timer;
@@ -266,6 +268,7 @@ void PlaybackControl::SetCurrentStep(const long& val)
 
 void PlaybackControl::Pause()
 {
+  if (IsAnimating()) playbackmotion::report(-1);
   ClearPlayToggles();
   p_timer->Stop();
 }
@@ -295,6 +298,8 @@ void PlaybackControl::SendTickEvent()
   event.SetEventObject(this);
   event.SetInt(*p_stepSize > 0 ? 1 : 0); // indicates direction
   event.SetExtraLong(*p_currentStep);
+  // A recorded frame is a picture: it keeps the full drawing.
+  playbackmotion::report(IsAnimating() && !IsRecording() ? *p_delay + 500 : 0);
   GetEventHandler()->ProcessEvent(event);
 }
 
@@ -305,6 +310,7 @@ void PlaybackControl::SendLoopEvent(const bool& isForward)
   event.SetEventObject(this);
   event.SetInt(isForward ? 1 : 0);
   event.SetExtraLong(*p_currentStep);
+  playbackmotion::report(IsAnimating() && !IsRecording() ? *p_delay + 500 : 0);
   GetEventHandler()->ProcessEvent(event);
 }
 

@@ -398,7 +398,8 @@ printf ("In ChemDisplay::renderBondsAsCylinders\n");
 	//  The LOD styles are left to fixed-function lighting, and thin bonds
 	//  as small atoms are (see renderAtomsAsSpheres).
 	const int cylStyle = cdp->bondCylinderDisplayStyle.getValue();
-	const bool perPixel = bondPixelRadius >= ChemPerPixel::minBondPixels &&
+	const bool perPixel = !(isMoving() && globalNumberOfAtoms > 1000) &&
+		bondPixelRadius >= ChemPerPixel::minBondPixels &&
 		cylStyle != ChemDisplayParam::BONDCYLINDER_LOD_NOCAP &&
 		cylStyle != ChemDisplayParam::BONDCYLINDER_LOD_FLATCAP &&
 		cylStyle != ChemDisplayParam::BONDCYLINDER_LOD_ROUNDCAP &&
