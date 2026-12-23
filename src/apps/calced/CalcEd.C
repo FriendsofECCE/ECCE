@@ -6784,11 +6784,13 @@ void CalcEd::processRuntypeInput(const char* databuf)
 
   //  The run type dialog is started with NO_GUIValues when the calculation
   //  holds no run type values, and sends back its own defaults for every
-  //  field.  The search box is not one of its fields in that sense: it comes
-  //  from the Builder and was carried over when the editor opened, so the
-  //  defaults arriving now would undo the placement (#1410, #1471).
+  //  field -- the box among them, centred on nothing and automatic again.
+  //  The box comes from the Builder and was carried over when the editor
+  //  opened, so keep it until the dialog is up (#1410, #1471); what the user
+  //  then does in the dialog is a real edit.  The test is the init flag, not
+  //  the hold flag: the hold flag is already clear once the dialog launched.
   GUIValues *box = NULL;
-  if (p_runtypeHoldFlag && p_GUIValues != NULL) {
+  if (!p_runtypeInitFlag && p_GUIValues != NULL) {
     box = new GUIValues();
     for (GUIValues::const_iterator it = p_GUIValues->begin();
          it != p_GUIValues->end(); ++it)
