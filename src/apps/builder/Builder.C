@@ -8075,6 +8075,9 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
 {
         //  First: a prefix below ("vib...") would take the Builder script's names.
         if (isTabCommand(w[0])) return runTabCommand(s, w, outdir);
+        if ("quit" == w[0])
+          return s.fail("unknown command: quit (the Builder script's; a scene "
+                        "ends with its last line)");
         //  "hold <seconds>": keep the event loop running, so the windows
         //  can be captured from outside while the script waits.
         if (w[0] == "hold" && w.size() == 2) {
