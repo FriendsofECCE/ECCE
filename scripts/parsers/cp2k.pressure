@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+# "OPT| Internal pressure [bar]": printed for the start and for each step of a
+# CELL_OPT.  The start is left out, as in cp2k.latvec: the geometries begin
+# with step 1.
+import io
+import os
+import re
+import sys
+
+for name in ("stdin", "stdout"):
+    stream = getattr(sys, name)
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+    else:
+        setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
+                                           errors="replace", newline="\n"))
+
+match = re.search(r"OPT\|\s+Internal pressure \[bar\]\s+(-?\d+\.\d+)\s*$", sys.stdin.readline(), re.ASCII)
+state = os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "cp2kPressure.start")
+if match and not os.path.exists(state):
+    open(state, "w").close()
+elif match:
+    print("key: PRESSVEC\nsize:\n1\nvalues:\n{}\nunits:\nBar\nEND".format(match[1]), flush=True)

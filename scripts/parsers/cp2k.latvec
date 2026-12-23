@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-# One cell of CP2K's "CELL|" block as a LATTICEVEC step: a CELL_OPT run prints
-# the block again after each cell update, so each block is one geometry step.
+# One cell of CP2K's "CELL|" block as a LATTICEVEC step.  A CELL_OPT prints
+# the start cell twice and then one block for each step.  Its geometries
+# (GEOMTRACE) begin with step 1, and the Viewer needs one cell for each, so
+# the start cell is remembered and not stored.
+import os
 import io
 import re
 import sys
@@ -21,5 +24,12 @@ for line in sys.stdin:
         rows.append(" ".join(m.groups()))
 # Exactly three vectors or nothing: a partial cell would be read past its end.
 if len(rows) == 3:
-    print("key: LATTICEVEC\nsize:\n1 3 3\nrowlabels:\n0 1 2\ncolumnlabels:\nX Y Z\nvalues:\n" +
-          "\n".join(" " + r for r in rows) + "\nunits:\nAngstrom\nEND", flush=True)
+    cell = "\n".join(rows)
+    state = os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "cp2kCell.start")
+    seen = open(state).read().split("\n\n") if os.path.exists(state) else []
+    if not seen or seen == [cell]:
+        with open(state, "w") as f:
+            f.write("\n\n".join(seen + [cell]))
+    else:
+        print("key: LATTICEVEC\nsize:\n1 3 3\nrowlabels:\n0 1 2\ncolumnlabels:\nX Y Z\nvalues:\n" +
+              "\n".join(" " + r for r in rows) + "\nunits:\nAngstrom\nEND", flush=True)

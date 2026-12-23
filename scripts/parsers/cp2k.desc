@@ -72,14 +72,24 @@ Skip=2
 End=FORCES\| Sum
 [END]
 
-# The cell block, one per step of a CELL_OPT (printed again after each cell
-# update); Skip=0 because the vectors are in the block's own lines.
+# The cell block of each step of a CELL_OPT (printed again after each cell
+# update; the start cell twice, which cp2k.latvec drops); Skip=0 because the
+# vectors are in the block's own lines.
 [LATTICEVEC]
 Script=cp2k.latvec
 Begin=^\s*CELL\| Vector a \[angstrom\]
 Frequency=all
 Skip=0
 End=^\s*CELL\| Vector c \[angstrom\]
+[END]
+
+# "OPT| Internal pressure [bar]  146481.9", once per step of a CELL_OPT.
+[PRESSVEC]
+Script=cp2k.pressure
+Begin=OPT\| Internal pressure \[bar\]
+Frequency=all
+Skip=0
+Lines=1
 [END]
 
 # The Mulliken table; unrestricted runs add the alpha and beta populations
