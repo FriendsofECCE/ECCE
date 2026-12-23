@@ -1,24 +1,44 @@
 Liquid water
 
-ECCE-MD, SPC/E water, 216 molecules, 298 K, 1 bar, 50 ps.
+ECCE-MD, SPC/E water, 216 molecules, 298 K, 1 bar, 80 ps after 20 ps of equilibration.
 This calculation shows how hydrogen bonds arrange the molecules of a liquid. The
-pressure is given and not the density, so the box finds its own size: the
-density is a result.
+pressure is given and not the density, so the box finds its own size: the density is a
+result.
+The run takes about 2 minutes on a computer with 4 cores, using 2 of them. Numbers with
+"mean of 8 runs" come from eight runs that differ only in the random start; the number
+after +- says how far one such run typically lies from the mean.
 
 What to look at.
-- Density (Energy): it settles at 1.00 g/cm3, the density of real water, and
-  goes on varying by one or two per cent, because the box is so small.
+- Density (Energy): 1.000 +- 0.003 g/cm3 (mean of 8 runs; this run: 0.999). Real water
+  has 0.997 at 25 C. From one moment to the next the density varies by one or two per
+  cent, because the box is so small. ECCE plots it in kg/m3: 1000 kg/m3 is 1 g/cm3.
 - Radial distribution, O to O: a narrow peak at 0.28 nm, the distance of a hydrogen
-  bond, with about 4 neighbours; in liquid argon there are 12. Water molecules leave much
-  empty space between them, to have their hydrogen bonds. The second peak is at 0.45 nm, the
-  distance between two neighbours of the same molecule in a tetrahedron, as in ice.
+  bond, with 4 to 5 neighbours (4.6 +- 0.2, mean of 8 runs); in liquid argon there are
+  12. Water molecules leave much empty space between them, to have their hydrogen bonds.
+  The second peak is at 0.45 nm, the distance between two neighbours of the same
+  molecule in a tetrahedron, as in ice.
 - Radial distribution, O to H: the peak near 0.18 nm is the hydrogen bond itself.
-- Displacement (MSD): a straight line; the diffusion coefficient is about 2.4 x 10^-5
-  cm2/s. Measured for water at 25 C: 2.3 x 10^-5.
-- Speed Distribution: whole molecules, mean 593 m/s, faster than argon at the same
-  temperature because a water molecule is lighter.
+- Displacement (MSD): a straight line; the diffusion coefficient is 2.5 x 10^-5 cm2/s
+  (mean of 8 runs, +- 0.1). Measured for water at 25 C: 2.3 x 10^-5.
+- Speed Distribution: whole molecules, mean 591 +- 2 m/s (mean of 8 runs;
+  Maxwell-Boltzmann: 592), faster than argon at the same temperature because a water
+  molecule is lighter.
+- Temperature (Energy): 298.4 K in this run, but 296.8 K as the mean of 8 runs, which is
+  1.2 K below the 298 K that were set; single runs lie 1.6 K from their mean, so eight
+  runs are too few to say whether this is chance or a small error of the method.
+
+Is it equilibrated? In MD Analysis, choose Energy terms and plot Density and then
+Potential against time, one at a time. The potential energy starts at about -12000
+kJ/mol, where the molecules lie still, and rises within the first ps or two to about
+-10100 kJ/mol. The density goes up and down. Look whether a curve still climbs or falls
+when the equilibration ends, here at 20 ps. If it does, the equilibration was too short.
+The first part is left out of the averages in MD Summary because it belongs to the start
+and not to the liquid. This matters: 125 water molecules that started in a loose box
+(0.55 g/cm3) gave 0.89 g/cm3 over 20 ps without equilibration, and 1.00 with 16 ps of
+it, because the box was still shrinking while the average was taken. To leave the first
+part out of the numbers under the plot too, set From to 20 ps.
 
 What it does not show. The molecules are rigid and keep their atoms: no vibrations, and
-no H3O+ or OH-. The hydrogen bonds come from fixed charges on the atoms, chosen so that the
-liquid comes out right. The pressure varies by several hundred bar from one moment
+no H3O+ or OH-. The hydrogen bonds come from fixed charges on the atoms, chosen so that
+the liquid comes out right. The pressure varies by several hundred bar from one moment
 to the next; that is normal for so few molecules, and only its mean has a meaning.

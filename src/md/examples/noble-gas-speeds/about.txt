@@ -1,22 +1,35 @@
 Speeds of neon, argon, krypton and xenon at one temperature
 
-ECCE-MD, Lennard-Jones atoms, 256 each of Ne, Ar, Kr and Xe in one box, 300 K,
-about 20 bar, 400 ps.
-This calculation shows what temperature means: at one temperature the atoms of all
-gases have the same mean kinetic energy, so the light ones are fast and the
-heavy ones slow. The four gases are mixed, so they do have the same temperature.
+ECCE-MD, Lennard-Jones atoms, 256 each of Ne, Ar, Kr and Xe in one box, 300 K, about 20
+bar, 400 ps after 100 ps of equilibration.
+This calculation shows what temperature means: at one temperature the atoms of all gases
+have the same mean kinetic energy, so the light ones are fast and the heavy ones slow.
+The four gases are mixed, so they do have the same temperature.
+The run takes about 14 seconds on a computer with 4 cores, using 2 of them. Numbers with
+"mean of 8 runs" come from eight runs that differ only in the random start; the number
+after +- says how far one such run typically lies from the mean.
 
 What to look at.
 - Speed Distribution: one histogram for each gas, each on its own Maxwell-Boltzmann
-  curve. The mean speeds are 565, 400, 273 and 220 m/s for Ne, Ar, Kr and Xe
-  (Maxwell-Boltzmann: 561, 399, 275 and 220).
-- The square root: neon is 6.5 times lighter than xenon and 2.5 times faster,
-  the square root of 6.5.
+  curve. The mean speeds are 558 +- 6, 399 +- 2, 276 +- 2 and 220 +- 2 m/s for Ne, Ar,
+  Kr and Xe (means of 8 runs; Maxwell-Boltzmann: 561, 399, 275 and 220). In this run
+  they are 562, 399, 273 and 220.
+- The square root: neon is 6.5 times lighter than xenon and 2.5 times faster, the square
+  root of 6.5.
 - The width: some neon atoms are slower than most xenon atoms. A temperature belongs to
   many atoms, not to one.
-- The trajectory: pick a neon and a xenon atom and see how far each goes from frame to frame.
+- The trajectory: pick a neon and a xenon atom and see how far each goes from frame to
+  frame.
+
+Is it equilibrated? In MD Analysis, choose Energy terms and plot Potential against time.
+The atoms start evenly spread, and the potential energy is close to zero. When some of
+them have met it falls, to about -140 kJ/mol within the first 5 ps and then slowly to
+about -160 during the first 50 ps. After that it goes up and down but keeps no
+direction. The first 100 ps are the equilibration. They are in this plot, but not in the
+speeds, because they still depend on the start that we chose. To leave the first part
+out of the numbers under the plot too, set From to 100 ps.
 
 What it does not show. Not how fast a gas spreads through a room: collisions turn the
-atoms round all the time, and the displacement is far shorter than speed times time.
-The displacement curves of the heavy gases are not yet straight lines here, and ECCE says
+atoms round all the time, and the displacement is far shorter than speed times time. The
+displacement curves of krypton and xenon are not yet straight lines here, and ECCE says
 so. Helium is missing because ECCE-MD has no parameters for it.

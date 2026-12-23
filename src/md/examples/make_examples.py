@@ -6,10 +6,13 @@
   make_examples.py OUTDIR --program ecce-md --mdanalysis mdanalysis [NAME...]
                                            run them in OUTDIR/<example> (new), as
                                            ECCE's job does, and check the numbers
+  make_examples.py OUTDIR ... --seeds 6    six starts of each, in <example>-seed<n>:
+                                           how much a number varies from run to run
   make_examples.py --thin eccemd.gro       keep evenly spaced frames, below 0.55 MB
 
---check needs Python only; the runs need numpy, take at most 2 minutes each on
-two cores (--threads), and fail when a number is out of its range.
+--check needs Python only; the runs need numpy, take 10 s to about 2 minutes each
+on two cores (--threads), and fail when a number is out of its range or still
+drifts: the first and the second half of production must agree.
 """
 import argparse
 import os
@@ -33,18 +36,19 @@ CRYSTAL = fcc(['Ar'], 5.33, 4)
 
 
 def every(steps, **settings):
-    """101 frames, and an energy line with each: ECCE then draws both.  The stored
-    results were run without an equilibration."""
-    return dict(settings, StageEquilibrate=0, Steps=steps, ThermoEvery=steps // 100, FrameEvery=steps // 100)
+    """An equilibration of a quarter of the steps, then the steps; 101 frames in all,
+    and an energy line with each: ECCE then draws both."""
+    interval = steps // 80
+    return dict(settings, EquilibrationSteps=steps // 4, Steps=steps, ThermoEvery=interval, FrameEvery=interval)
 
 
 # name: title, atoms, cell, settings of Theory and Runtype Details
 EXAMPLES = {
     'argon-gas': ('Argon gas', ARGON, None, every(200000, Copies=256, Density=0.032, Temperature=300)),
-    'argon-liquid': ('Liquid argon', ARGON, None, every(50000, Copies=256, Density=1.38, Temperature=90)),
-    'argon-solid': ('Solid argon', CRYSTAL[0], CRYSTAL[1], every(50000, Temperature=40)),
+    'argon-liquid': ('Liquid argon', ARGON, None, every(80000, Copies=256, Density=1.38, Temperature=90)),
+    'argon-solid': ('Solid argon', CRYSTAL[0], CRYSTAL[1], every(80000, Temperature=40)),
     'water-liquid': ('Liquid water', WATER, None,
-                     every(25000, Copies=216, Density=1.0, Ensemble='NPT', Temperature=298, Pressure=1)),
+                     every(40000, Copies=216, Density=1.0, Ensemble='NPT', Temperature=298, Pressure=1)),
     'noble-gas-speeds': ('Speeds of four noble gases', NOBLE, None,
                          every(200000, Copies=256, Density=0.055, Temperature=300)),
 }
@@ -77,6 +81,22 @@ def thin(path, limit=550000):
     print('%s: %d of %d frames' % (path, len(frames[::n]), len(frames)))
 
 
+def run(name, folder, seed, a):
+    """One example as ECCE's job runs it; the seconds the simulation took."""
+    folder.mkdir(parents=True)
+    text = (HERE / name / 'eccemd.mdin').read_text()
+    (folder / 'eccemd.mdin').write_text(text.replace('\nseed 1\n', '\nseed %d\n' % seed))
+    start = time.time()
+    with open(folder / 'eccemd.mdout', 'w') as out:
+        subprocess.run([str(a.program.resolve()), '--threads', str(a.threads), 'eccemd.mdin'],
+                       cwd=str(folder), stdout=out, stderr=subprocess.STDOUT, check=True)
+    seconds = time.time() - start
+    with open(folder / 'ecce_md.out', 'w') as out:
+        subprocess.run([str(a.mdanalysis.resolve()), '--eccemd', 'eccemd.mdin', '--traj', 'eccemd.gro',
+                        '--out', 'ecce-parse-md.txt'], cwd=str(folder), stdout=out, stderr=subprocess.STDOUT, check=True)
+    return seconds
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('outdir', nargs='?', type=Path)
@@ -87,6 +107,7 @@ def main():
     p.add_argument('--program', type=Path)
     p.add_argument('--mdanalysis', type=Path)
     p.add_argument('--threads', type=int, default=2)
+    p.add_argument('--seeds', type=int, default=1)
     a = p.parse_args()
     if a.thin:
         return thin(a.thin)
@@ -108,19 +129,16 @@ def main():
     import check_examples
     bad = 0
     for name in a.names or EXAMPLES:
-        folder = a.outdir / name
-        folder.mkdir(parents=True)
-        (folder / 'eccemd.mdin').write_bytes((HERE / name / 'eccemd.mdin').read_bytes())
-        start = time.time()
-        with open(folder / 'eccemd.mdout', 'w') as out:
-            subprocess.run([str(a.program.resolve()), '--threads', str(a.threads), 'eccemd.mdin'],
-                           cwd=str(folder), stdout=out, stderr=subprocess.STDOUT, check=True)
-        seconds = time.time() - start
-        with open(folder / 'ecce_md.out', 'w') as out:
-            subprocess.run([str(a.mdanalysis.resolve()), '--eccemd', 'eccemd.mdin', '--traj', 'eccemd.gro',
-                            '--out', 'ecce-parse-md.txt'], cwd=str(folder), stdout=out, stderr=subprocess.STDOUT, check=True)
-        print('%s: %.0f s' % (name, seconds))
-        bad += check_examples.check(name, folder, a.mdanalysis.resolve())
+        runs = []
+        for seed in range(1, a.seeds + 1):
+            folder = a.outdir / (name if a.seeds == 1 else '%s-seed%d' % (name, seed))
+            print('%s: %.0f s' % (folder.name, run(name, folder, seed, a)))
+            wrong, found = check_examples.check(name, folder, a.mdanalysis.resolve())
+            bad += wrong
+            runs.append(found)
+            sys.stdout.flush()
+        if a.seeds > 1:
+            check_examples.spread(name, runs)
     return 1 if bad else None
 
 

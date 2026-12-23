@@ -4,13 +4,15 @@ ensemble npt
 temperature 298
 pressure 1
 timestep 0.002
-steps 25000
+equilibration_steps 10000
+equilibration_ensemble npt
+steps 40000
 minimize_first yes
 min_steps 5000
-thermo_every 250
+thermo_every 500
 trajectory eccemd.gro
 trajectory_decimals 4
-trajectory_every 250
+trajectory_every 500
 write_restart eccemd.rst
 seed 1
 box 1.862580 1.862580 1.862580

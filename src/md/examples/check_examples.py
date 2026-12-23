@@ -1,6 +1,8 @@
 """The numbers the purpose texts of the ECCE-MD examples rest on, from the files
-of a run: structure (g(r)), movement, speeds, temperature, density."""
+of a run: structure (g(r)), movement, speeds, temperature, density; all of
+production, the part after the equilibration."""
 import math
+import statistics
 import subprocess
 
 R = 8.314462618
@@ -23,28 +25,46 @@ EXPECT = {
 
 
 def table(folder):
-    """The energy lines after the first fifth of the run: {column: mean}."""
-    names, rows = None, []
+    """The energy lines of production, {column: values}, and the time (ps) it starts."""
+    names, rows, start = None, [], None
     for line in (folder / 'eccemd.mdout').read_text().splitlines():
         words = line.split()
         if words[:2] == ['step', 'time']:
             names, rows = words, []
+        elif words[:3] == ['production', 'starts', 'at']:
+            start = float(words[5])
         elif names and len(words) == len(names) and words[0].isdigit():
             rows.append([float(w) for w in words])
-    rows = rows[len(rows) // 5:]
-    return {n: sum(r[i] for r in rows) / len(rows) for i, n in enumerate(names)}
+    if start is None:
+        raise SystemExit('%s: no line says where production starts' % folder)
+    rows = [r for r in rows if r[1] > start + 1e-6]
+    return {n: [r[i] for r in rows] for i, n in enumerate(names)}, start
 
 
-def rdf(name, folder, mdanalysis):
+def blocks(values, n=8):
+    """Mean and its standard error from the means of n blocks."""
+    size = len(values) // n
+    means = [statistics.mean(values[i * size:(i + 1) * size]) for i in range(n)]
+    return statistics.mean(means), statistics.stdev(means) / math.sqrt(n)
+
+
+def rdf(folder, mdanalysis, start, end=None):
     """r, g(r) and neighbours of the atoms, or of the oxygens of water."""
     lines = (folder / 'eccemd.gro').read_text().splitlines()
     n = int(lines[1])
     sites = ' '.join(str(i) for i in range(n) if not lines[2 + i][10:15].strip().startswith('HW'))
     (folder / 'groups.txt').write_text('atoms %d\nref %s\nsel %s\n' % (n, sites, sites))
-    start = 0.2 * float(lines[-(n + 3)].split('t=')[1].split()[0])
     out = subprocess.run([str(mdanalysis), '--rdf', 'groups.txt', '--traj', 'eccemd.gro', '--bin', '0.01',
-                          '--from', str(start)], cwd=str(folder), stdout=subprocess.PIPE, universal_newlines=True, check=True)
+                          '--from', str(start)] + (['--to', str(end)] if end else []),
+                         cwd=str(folder), stdout=subprocess.PIPE, universal_newlines=True, check=True)
     return [tuple(map(float, x.split()[1:])) for x in out.stdout.splitlines() if x.startswith('rdf ')]
+
+
+def shell(g):
+    """The first peak of g(r): place, height, neighbours up to the minimum after it, that minimum."""
+    top = max(g, key=lambda x: x[1])
+    low = min((x for x in g if top[0] < x[0] < top[0] + 0.16), key=lambda x: x[1])
+    return top[0], top[1], low[2], low[0]
 
 
 def slope(times, msd, first, last):
@@ -54,11 +74,20 @@ def slope(times, msd, first, last):
 
 
 def check(name, folder, mdanalysis):
-    mean = table(folder)
-    found = {'T': mean['temperature'], 'pressure': mean['pressure']}
-    if 'density' in mean:
-        found['density'] = mean['density']
-    bad = 0
+    columns, start = table(folder)
+    found, bad = {}, 0
+    for key, column in (('T', 'temperature'), ('pressure', 'pressure'), ('density', 'density'), ('potential', 'potential')):
+        if column not in columns:
+            continue
+        values = columns[column]
+        found[key], error = blocks(values)
+        half = len(values) // 2
+        (first, e1), (second, e2) = blocks(values[:half], 4), blocks(values[half:], 4)
+        # Four blocks give a rough error, so ask for a difference well above it.
+        steady = abs(second - first) <= 5 * math.hypot(e1, e2)
+        bad += not steady
+        print('  %s %s %.5g +- %.2g; first half %.5g +- %.2g, second %.5g +- %.2g'
+              % ('ok ' if steady else 'BAD', key, found[key], error, first, e1, second, e2))
     for line in (folder / 'ecce-parse-md.txt').read_text().splitlines():
         kind, _, rest = line.partition(' ')
         field = rest.split(';')
@@ -68,6 +97,7 @@ def check(name, folder, mdanalysis):
             # Of N molecules at one instant the mean varies by 0.42/sqrt(N); frames help.
             fine = abs(speed / theory - 1) < 0.04
             bad += not fine
+            found['speed ' + field[0]] = speed
             print('  %s mean speed of %s %.0f m/s, Maxwell-Boltzmann %.0f' % ('ok' if fine else 'BAD', field[0], speed, theory))
         elif kind == 'ECCE-MDMSD' and name != 'noble-gas-speeds':
             times, msd = [[float(x) for x in f.split(',')] for f in field[2:4]]
@@ -76,16 +106,25 @@ def check(name, folder, mdanalysis):
         if line.startswith('msd ') and 'D =' in line:
             found['D'] = float(line.split('D =')[1].split()[0])
     if name != 'noble-gas-speeds':
-        g = rdf(name, folder, mdanalysis)
-        top = max(g, key=lambda x: x[1])
-        shell = [x for x in g if top[0] < x[0] < top[0] + 0.16]
-        low = min(shell, key=lambda x: x[1])
+        g = rdf(folder, mdanalysis, start)
         far = [x[1] for x in g if x[0] > 0.8 * g[-1][0]]
-        found.update(peak=top[0], height=top[1], near=low[2], minimum=low[0], far=sum(far) / len(far))
+        found.update(zip(('peak', 'height', 'near', 'minimum'), shell(g)), far=sum(far) / len(far))
+        middle = (start + columns['time'][-1]) / 2
+        print('      first peak of g(r), nm, height, neighbours: first half %.3f %.3f %.2f, second %.3f %.3f %.2f'
+              % (shell(rdf(folder, mdanalysis, start, middle))[:3] + shell(rdf(folder, mdanalysis, middle))[:3]))
     for key, value in found.items():
         low, high = EXPECT[name].get(key, (None, None))
         fine = low is None or low <= value <= high
         bad += not fine
         print('  %s %s %.4g%s' % ('ok ' if fine and low is not None else '   ' if fine else 'BAD', key, value,
                                   '' if low is None else ' (%g to %g)' % (low, high)))
-    return bad
+    return bad, found
+
+
+def spread(name, runs):
+    """How much each number varies between runs that differ in the seed only."""
+    print('%s, %d seeds: mean, standard deviation of one run' % (name, len(runs)))
+    for key in runs[0]:
+        values = [r[key] for r in runs if key in r]
+        if len(values) > 1:
+            print('  %s %.5g %.2g' % (key, statistics.mean(values), statistics.stdev(values)))
