@@ -284,6 +284,33 @@ def run(display):
     check("Slow" not in out.get("cancellater", "Slow"), "cancelled: the root stays away",
           str(out.get("cancellater")))
 
+    # A second host that does not answer must leave the other folder's items
+    # alone: code waiting for a login may hold them (#780).
+    def kept(org):
+        org.command("server connect Slow")
+        org.watch(connected)
+        out["selected"] = org.command("select %s/d01" % org.address)
+        open(org.path("fail"), "w").close()
+        out["dead"] = org.command("server connect Dead")
+        out["keptroots"] = org.command("server roots")
+        out["keptsel"] = org.command("selection")
+        out["keptkids"] = org.command("treechildren %s/" % org.address)
+
+    dead = "ssh\tDead\tsftp://nobody@dead.invalid:22/data\t0\n"
+    org = Organizer(display, 0, before=dead)
+    org.env = {"FAKE_SSH_FAIL_FILE": org.path("fail")}
+    result = org.run(kept)
+    roots = out.get("keptroots", "")
+    check(out.get("selected") == "ok" and out.get("dead") == "not connected"
+          and "Dead (SSH) (not connected)" in roots and "Slow (SSH) (" not in roots
+          and roots.find("Dead") < roots.find("Slow") and not result.crashed,
+          "kept: one folder connects, the other does not, in the list's order",
+          "%s %s %s" % (out.get("selected"), out.get("dead"), roots))
+    check(out.get("keptsel", "").rstrip("/").endswith("/d01")
+          and "d01" in out.get("keptkids", ""),
+          "kept: a failed connect leaves the other folder's tree items",
+          "%s %s" % (out.get("keptsel"), out.get("keptkids")))
+
     def closed(org):
         org.watch(lambda a: "(connecting...)" in a)
         org.command("close", 5)
