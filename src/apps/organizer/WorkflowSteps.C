@@ -24,6 +24,7 @@
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/ICalculation.H"
+#include "dsm/GromacsCalc.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/TaskJob.H"
 #include "comm/Launch.H"
@@ -107,6 +108,13 @@ static Fragment *finalGeometry(PropertyTask *task, bool *fromResult = 0)
 {
   if (fromResult) *fromResult = false;
   if (!task) return 0;
+  // A run from files ends in the .gro it wrote.
+  if (TaskJob *run = dynamic_cast<TaskJob*>(task))
+    if (GromacsCalc::isRun(run)) {
+      Fragment *f = GromacsCalc::finalFragment(run);
+      if (f && fromResult) *fromResult = !GromacsCalc::finalGro(run).empty();
+      return f;
+    }
   if (ScanPoint::ensembleSize(task) > 0) {
     string w;
     Fragment *f = ScanPoint::fragment(task, "c1", w);
@@ -156,7 +164,10 @@ bool WorkflowSteps::hasResultGeometry(Resource *step)
 ResourceDescriptor::RUNSTATE WorkflowSteps::stateOf(Resource *step)
 {
   ICalculation *calc = dynamic_cast<ICalculation*>(step);
-  return calc ? calc->getState() : ResourceDescriptor::STATE_ILLEGAL;
+  if (calc) return calc->getState();
+  // A run made from files is a task, not a calculation with a theory.
+  TaskJob *run = dynamic_cast<TaskJob*>(step);
+  return run ? run->getState() : ResourceDescriptor::STATE_ILLEGAL;
 }
 
 
@@ -213,6 +224,35 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
                                       carry.point, pwhy);
       if (!pointFrag) throw InvalidException(pwhy, WHERE);
     }
+    if (rt && rt->getContentType() == "ecceMdRun") {
+      // Its topology and settings are the user's files: they come only from
+      // an earlier run of the same kind, as a copy.
+      if (!source || !GromacsCalc::isRun(source))
+        throw InvalidException("This step needs a topology, which only an "
+            "earlier GROMACS step can give. To start from your own files, "
+            "make the run with File > New > GROMACS Calculation from Files.",
+            WHERE);
+      EcceURL target = wf->getURL().getChild(name);
+      if (!source->copy(target))
+        throw InvalidException("The GROMACS step could not be copied", WHERE);
+      made = EDSIFactory::getResource(target);
+      TaskJob *run = dynamic_cast<TaskJob*>(made);
+      if (!run) throw InvalidException("The step could not be created", WHERE);
+      // Before the reset, which removes the outputs the final frame is in.
+      string cw;
+      if (carry.geometry && isComplete(source))
+        GromacsCalc::continueFromFinal(run, cw);
+      run->resetForRerun(ResourceDescriptor::STATE_READY);
+      run->setState(ResourceDescriptor::STATE_READY);
+      wf->addMember(made);
+      wf->addLink(source, made, Session::INPUT_PROVIDER,
+                  linkName(kGeometryLink, carry.point));
+      wf->saveLinkbase();
+      if (carry.geometry && !isComplete(source))
+        made->addProp(VDoc::getEcceNamespace() + kCarryPendingProp,
+                      "geometry");
+      return made;
+    }
     made = wf->createChild(name, rt);
     if (!made) throw InvalidException("The step could not be created", WHERE);
     wf->addMember(made);
@@ -225,7 +265,8 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
     ICalculation *to = dynamic_cast<ICalculation*>(made);
     PropertyTask *fromTask = dynamic_cast<PropertyTask*>(source);
     ChemistryTask *toTask = dynamic_cast<ChemistryTask*>(made);
-    if (from && to && fromTask && toTask) {
+    const bool fromRun = fromTask && GromacsCalc::isRun(source);
+    if ((from || fromRun) && to && fromTask && toTask) {
       if (carry.geometry) {
         Fragment *frag = pointFrag ? pointFrag : finalGeometry(fromTask);
         // A docked pose carries its ligand alone: the receptor would make an
@@ -248,7 +289,7 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
           delete frag;
         }
       }
-      if (carry.chargeMult) {
+      if (carry.chargeMult && from) {
         to->spinMultiplicity(from->spinMultiplicity());
         to->openShells(from->openShells());
       }
@@ -1335,7 +1376,11 @@ string WorkflowSteps::refreshFromSources(Session *wf, Resource *step, bool prepa
         Fragment *frag = point.empty() ? finalGeometry(fromTask)
                                        : ScanPoint::fragment(fromTask, point, w);
         const bool charge = pending.find("charge") != string::npos;
-        if (frag && frag->numAtoms() > 0 && toTask) {
+        TaskJob *toRun = dynamic_cast<TaskJob*>(step);
+        if (frag && frag->numAtoms() > 0 && toRun && GromacsCalc::isRun(toRun)) {
+          // The run's own .gro takes the coordinates; same atoms, same order.
+          GromacsCalc::setStructure(toRun, *frag, w);
+        } else if (frag && frag->numAtoms() > 0 && toTask) {
           if (!charge) frag->charge(0);
           toTask->fragment(frag);
         }

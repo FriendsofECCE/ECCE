@@ -1367,6 +1367,7 @@
     contentType="ecceMdRun" applicationType="GROMACS">
     <SortPriority>30</SortPriority>
     <ListPlace group="md" order="20"/>
+    <ListPlace list="workflow" order="110"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/task-gmx-dynamics.svg</Normal>
@@ -1389,6 +1390,7 @@
         </Contains>
         <ContainedBy>
           <ContainedByResource name="project"/>
+          <ContainedByResource name="workflow"/>
         </ContainedBy>
       </Containment>
     </Relationships>
