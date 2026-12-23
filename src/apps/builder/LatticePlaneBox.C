@@ -56,7 +56,7 @@ LatticePlaneBox::LatticePlaneBox(wxWindow *parent, std::function<SGContainer*()>
     else note("Select a plane in the list first.");
   });
   rmAll->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { removeAll(); });
-  sync();
+  // No sync() here: the panel is not connected to the scene yet.
 }
 
 void LatticePlaneBox::note(const wxString& text) { p_note->ChangeValue(text); }

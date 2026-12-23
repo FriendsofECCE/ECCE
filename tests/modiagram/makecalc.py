@@ -59,6 +59,9 @@ MOLECULES = {
             ("H", -0.9917, 0.0, 0.4223)],
     "co2": [("C", 0.0, 0.0, 0.0), ("O", 0.0, 0.0, 1.16),
             ("O", 0.0, 0.0, -1.16)],
+    #  Formaldehyde, C2v, C=O along z, experimental geometry.
+    "h2co": [("C", 0.0, 0.0, 0.0), ("O", 0.0, 0.0, 1.2050),
+             ("H", 0.0, 0.9429, -0.5876), ("H", 0.0, -0.9429, -0.5876)],
     #  Ethene, D2h, C=C along x, molecule in the xy plane.
     "c2h4": [("C", 0.6695, 0.0, 0.0), ("C", -0.6695, 0.0, 0.0),
              ("H", 1.2321, 0.9289, 0.0), ("H", 1.2321, -0.9289, 0.0),
@@ -105,6 +108,7 @@ for _k in range(3):
 METHOD = "b3lyp"
 BASIS = "6-31G*"
 MULTIPLICITY = 1
+CHARGE = 0
 VIRTUALS = ""   # ecceqm: "ivo" for improved virtual orbitals
 
 #  Single atoms (radial distributions,).
@@ -195,9 +199,9 @@ def deck(code, atoms, opt):
                    "optimize" if opt else "energy"))
     if code == "ecceqm":
         return ("ecceqm.qmin", "ecceqm.qmout",
-                "title MO diagram fixture\ncharge 0\nmultiplicity %d\n"
+                "title MO diagram fixture\ncharge %d\nmultiplicity %d\n"
                 "method %s\nspherical true\n%sbasis %s\n"
-                "geometry\n%send\n" % (MULTIPLICITY, METHOD,
+                "geometry\n%send\n" % (CHARGE, MULTIPLICITY, METHOD,
                                          "virtuals %s\n" % VIRTUALS if VIRTUALS else "",
                                          BASIS, xyzLines(atoms)))
     raise SystemExit("unknown code " + code)
@@ -399,6 +403,8 @@ def main():
     ap.add_argument("--basis", default="6-31G*", help="ecceqm only")
     ap.add_argument("--multiplicity", type=int, default=1,
                     help="ecceqm only; above 1 with hf gives ROHF")
+    ap.add_argument("--charge", type=int, default=0, help="ecceqm only")
+    ap.add_argument("--props", default="", help="further properties to keep, KEY,KEY")
     ap.add_argument("--virtuals", default="", help="ecceqm only: ivo")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--save-output", help="copy the code's output here")
@@ -406,10 +412,11 @@ def main():
     #  The parser scripts find pertab.pl and friends through ECCE_HOME.
     os.environ["ECCE_HOME"] = ROOT
 
-    global METHOD, BASIS, MULTIPLICITY, VIRTUALS
+    global METHOD, BASIS, MULTIPLICITY, VIRTUALS, CHARGE
     METHOD = a.method
     BASIS = a.basis
     MULTIPLICITY = a.multiplicity
+    CHARGE = a.charge
     VIRTUALS = a.virtuals
     atoms = geometry(a.molecule, a.noise, a.seed, not a.no_rotate)
     deckName, outName, text = deck(a.code, atoms, a.opt)
@@ -444,7 +451,7 @@ def main():
         shutil.copytree(os.path.join(template, "Parameters", ".DAV"),
                         os.path.join(a.outdir, "Parameters", ".DAV"))
         davProp = os.path.join(template, "Props", ".DAV", "ORBENG")
-        for key in KEEP:
+        for key in KEEP + tuple(k for k in a.props.split(",") if k):
             if key in props:
                 open(os.path.join(a.outdir, "Props", key), "w").write(
                     propXml(key, props[key], len(atoms)))

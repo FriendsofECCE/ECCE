@@ -56,9 +56,23 @@ int main(int argc, char **argv)
     else if (a.compare(0, 6, "basis=") == 0) basis = a.substr(6);
     else args.push_back(a);
   }
+  if (args.size() == 2 && args[0] == "--fukui") {
+    //  The two ions of a finished calculation, for its Fukui functions (#802).
+    Ecce::initialize();
+    string url, why;
+    if (!toUrl(args[1], url, why)) { std::cout << args[1] << ": " << why << std::endl; return 2; }
+    bool ok = true;
+    for (const Series::Outcome& o : Series::makeFukui(EcceURL(url))) {
+      std::cout << o.name << (o.ok ? ": made " + o.url + " (" + o.note + ")"
+                                   : ": not made: " + o.note) << std::endl;
+      ok = ok && o.ok;
+    }
+    return ok ? 0 : 1;
+  }
   if (args.size() < 3) {
     std::cerr << "usage: ecce-series [--charge N] [--mult M] [basis=EL:SET,...] <template calculation> "
-                 "<folder> <structure.xyz or calculation>..." << std::endl;
+                 "<folder> <structure.xyz or calculation>...\n"
+                 "       ecce-series --fukui <finished calculation>" << std::endl;
     return 64;
   }
   Ecce::initialize();

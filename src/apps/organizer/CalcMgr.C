@@ -3699,6 +3699,11 @@ void CalcMgr::runTestCommand(const string& line)
       }
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
+    } else if (command == "fukui") {
+      // "fukui URL": Create Fukui Calculations; newlines as " | ".
+      createFukui(EcceURL(calcName), &outcome);
+      for (size_t p; (p = outcome.find('\n')) != string::npos;)
+        outcome.replace(p, 1, " | ");
     } else if (command == "newseries") {
       // "newseries TEMPLATE_URL SOURCE...": New Series without dialogs; the
       // answer is the report, newlines as " | ".
@@ -7957,6 +7962,34 @@ void CalcMgr::finishAnotherCode(string *outcome)
   if (outcome) *outcome = report;
 }
 
+
+
+void CalcMgr::createFukui(const EcceURL& url, string *outcome)
+{
+  string report, notes;
+  int made = 0;
+  {
+    wxBusyCursor busy;
+    for (const Series::Outcome& o : Series::makeFukui(url)) {
+      if (o.ok) {
+        made++;
+        p_treeCtrl->addToTree(EcceURL(o.url));
+        notifyCreate(o.url);
+      }
+      notes += "\n" + o.name + (o.ok ? ": " : ": not made: ") + o.note;
+    }
+    if (made)
+      if (WxResourceTreeItemData *container = findNode(url.getParent(), true, true))
+        p_treeCtrl->refresh(container);
+  }
+  report = made ? "Made for the Fukui functions of " + url.getFilePathTail() +
+                  ", ready, not launched:" + notes +
+                  "\nLaunch them and keep their names. When they are finished, open " +
+                  url.getFilePathTail() + " in the Viewer and choose Surfaces."
+                : "No Fukui calculations made:" + notes;
+  setMessage(report, made ? WxFeedback::INFO : WxFeedback::WARNING);
+  if (outcome) *outcome = report;
+}
 
 
 void CalcMgr::screenSites(const EcceURL& templ, bool dialog, bool vacancy,
@@ -12426,6 +12459,20 @@ void CalcMgr::getContextMenu(wxMenu & menu)
         menu.Bind(wxEVT_MENU, [this, turl](wxCommandEvent&) {
           CallAfter([this, turl]() { screenSites(turl, true, false, "", 1.6, 1.0, 0, 0); });
         }, sid);
+      } else if (dynamic_cast<ICalculation*>(itemData->getResource())) {
+        TaskJob *done = dynamic_cast<TaskJob*>(itemData->getResource());
+        IPropCalculation *orbitals = dynamic_cast<IPropCalculation*>(itemData->getResource());
+        const bool ready = done && orbitals &&
+            done->getState() == ResourceDescriptor::STATE_COMPLETED &&
+            orbitals->getProperty("MO");
+        const int fid = wxWindow::NewControlId();
+        from->Append(fid, _("Create Fukui Calculations"),
+            ready ? _("The same molecule with one electron more and with one "
+                      "fewer: where it takes up and gives away an electron")
+                  : _("Needs a finished calculation with orbitals"))->Enable(ready);
+        menu.Bind(wxEVT_MENU, [this, turl](wxCommandEvent&) {
+          CallAfter([this, turl]() { createFukui(turl, 0); });
+        }, fid);
       }
     }
     menu.AppendSubMenu(from, _("New from This"));

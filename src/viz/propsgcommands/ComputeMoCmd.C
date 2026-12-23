@@ -62,6 +62,7 @@
 #include "tdat/EspField.H"
 #include "tdat/DensityPlane.H"
 #include "tdat/DensityFields.H"
+#include "tdat/Fukui.H"
 #include "tdat/BasisFlatten.H"
 #include "tdat/MoAoOrder.H"
 #include "tdat/PropTable.H"
@@ -250,6 +251,9 @@ void ComputeMoCmd::init(void)
    addParameter(new CommandParameter("CoefWidth", 0));
    //  Set to 1 when an ELF/LOL/NCI compute failed or was cancelled.
    addParameter(new CommandParameter("FieldFailed", 0));
+   //  Out: why a view could not be made, or one fact about it, for the user.
+   addParameter(new CommandParameter("FieldComplaint", ""));
+   addParameter(new CommandParameter("FieldFact", ""));
    addParameter(new CommandParameter("BasisWidth", 0));
    //  Set when the orbital was drawn with the basis as stored because only
    //  that one has the output's number of functions (#265): the width of
@@ -451,26 +455,41 @@ bool ComputeMoCmd::execute()
 
   bool doComputation = false;
 
+  Fukui::Kind fukuiKind;
+  const bool deformation = fieldType == DEFORMATION_FIELD_TYPE;
+  const bool fieldView = fieldType == ELF_FIELD_TYPE ||
+                         fieldType == LOL_FIELD_TYPE ||
+                         fieldType == NCI_FIELD_TYPE || deformation ||
+                         Fukui::kindOf(fieldType, fukuiKind);
+
   SingleGrid *grid = cvsg->getMOGrid(key);
   if (grid == 0) {
     doComputation = true;
     grid = new SingleGrid();
     grid->name(key);
   } else {
-    //  ELF, LOL and NCI grids are refined past the requested size
-    //  (computeFieldView).
+    //  These grids are refined past the requested size (computeFieldView).
+    //  The panel enlarges the box of a deformation density that is cut at
+    //  its faces, so there the box counts too.
+    bool sameBox = true;
+    if (deformation) {
+      const char *const from[3] = {"fromX", "fromY", "fromZ"};
+      const char *const to[3] = {"toX", "toY", "toZ"};
+      for (int k = 0; k < 3; k++)
+        if (fabs(grid->origin()[k] - getParameter(from[k])->getDouble()) > 1e-4 ||
+            fabs(grid->corner()[k] - getParameter(to[k])->getDouble()) > 1e-4)
+          sameBox = false;
+    }
     const bool refined = (fieldType == NCI_FIELD_TYPE ||
                           fieldType == ELF_FIELD_TYPE ||
-                          fieldType == LOL_FIELD_TYPE) &&
+                          fieldType == LOL_FIELD_TYPE || deformation) &&
                          grid->gridSize() > getRequestedGridSize();
-    if (grid->gridSize() != getRequestedGridSize() && !refined) {
+    if ((grid->gridSize() != getRequestedGridSize() && !refined) || !sameBox) {
       doComputation = true;
     }
   }
 
-  if (doComputation &&
-      (fieldType == ELF_FIELD_TYPE || fieldType == LOL_FIELD_TYPE ||
-       fieldType == NCI_FIELD_TYPE)) {
+  if (doComputation && fieldView) {
     //  Computed into a grid of its own and published only on success: a
     //  cancelled recompute at a higher resolution must not leave the cached
     //  grid with new dimensions on its old, smaller arrays.
@@ -497,9 +516,7 @@ bool ComputeMoCmd::execute()
     cvsg->setCurrentGrid(fresh);
     return true;
   }
-  if (!doComputation && (fieldType == ELF_FIELD_TYPE ||
-                         fieldType == LOL_FIELD_TYPE ||
-                         fieldType == NCI_FIELD_TYPE)) {
+  if (!doComputation && fieldView) {
     //  A valid cached grid is a success: repeating "field elf" must work.
     cvsg->setCurrentGrid(grid);
     return true;
@@ -1313,8 +1330,8 @@ bool ComputeMoCmd::execute()
 
 /////////////////////////////////////////////////////////////////////////////
 // Description
-//   ELF, LOL and NCI on the grid the density views use.  The evaluator
-//   returns all three from one pass over the basis, so the planes are just
+//   ELF, LOL, NCI, the deformation density and the Fukui functions on the
+//   grid the density views use.  Every point stands alone, so the planes are just
 //   dealt out to threads as the exact ESP does; only this thread talks to
 //   the progress monitor.
 /////////////////////////////////////////////////////////////////////////////
@@ -1324,18 +1341,34 @@ bool ComputeMoCmd::computeFieldView(SingleGrid *grid, const string& fieldType,
   *failed = true;
   IPropCalculation *calc = getCalculation();
   DensityPlane::Evaluator ev;
-  if (calc == 0 || !ev.build(calc, shown)) {
-    cerr << fieldType << ": " << (calc ? ev.complaint : string("no calculation"))
-         << endl;
+  Fukui::Function fk;
+  Fukui::Kind kind = Fukui::PLUS_LUMO;
+  const bool fukui = Fukui::kindOf(fieldType, kind);
+  const bool deformation = fieldType == DEFORMATION_FIELD_TYPE;
+  string why;
+  if (calc == 0) why = "no calculation";
+  else if (fukui) {
+    if (fk.build(kind, calc,
+                 Fukui::needsAdded(kind) ? Fukui::addedOf(calc) : 0,
+                 Fukui::needsRemoved(kind) ? Fukui::removedOf(calc) : 0, shown))
+      getParameter("FieldFact")->setString(fk.orbitalText());
+    else why = fk.complaint;
+  }
+  else if (!ev.build(calc, shown)) why = ev.complaint;
+  else if (deformation) ev.subtractFreeAtoms(why);
+  if (!why.empty() || (deformation && !ev.isDeformation())) {
+    getParameter("FieldComplaint")->setString(why);
+    cerr << fieldType << ": " << why << endl;
     return true;
   }
 
   //  An NCI region is thin: s falls below 0.5 only within about 0.1 A of the
   //  critical point of a hydrogen bond, so the grid the Density views use
   //  (0.2 A) misses it.  ELF and LOL change between shells, which that grid
-  //  cannot follow either (torn surfaces).  Refine to 0.1 A, but not past a
-  //  few million points.
-  {
+  //  cannot follow either (torn surfaces), and a deformation density changes
+  //  sign close to the nuclei.  Refine to 0.1 A, but not past a few million
+  //  points.  The Fukui functions are smooth where they are drawn.
+  if (!fukui) {
     double want = 0.1;
     if (const char *env = getenv("ECCE_NCI_SPACING")) want = atof(env);
     double len[3], points = 1.0;
@@ -1384,7 +1417,11 @@ bool ComputeMoCmd::computeFieldView(SingleGrid *grid, const string& fieldType,
         unsigned long idx = (unsigned long)plane*resX*resY;
         for (int j = 0; j < resY; j++)
           for (int i = 0; i < resX; i++, idx++) {
-            ev.fieldsAt(xStart + i*dx, yStart + j*dy, zStart + plane*dz, p);
+            const double x = xStart + i*dx, y = yStart + j*dy,
+                         z = zStart + plane*dz;
+            if (fukui) { field[idx] = (float)fk.value(x, y, z); continue; }
+            if (deformation) { field[idx] = (float)ev.density(x, y, z); continue; }
+            ev.fieldsAt(x, y, z, p);
             if (nci) {
               field[idx] = (float)DensityFields::rdg(p);
               colour[idx] = (float)DensityFields::signL2Rho(p);
@@ -1432,7 +1469,7 @@ bool ComputeMoCmd::computeFieldView(SingleGrid *grid, const string& fieldType,
 
   grid->setFieldData(field);
   grid->findMinMax();
-  grid->absFieldMax(grid->fieldMax());
+  if (!fukui && !deformation) grid->absFieldMax(grid->fieldMax());
   if (nci) {
     grid->setColorFieldData(colour);
     grid->colorFieldMin(NCI_COLOR_MIN);

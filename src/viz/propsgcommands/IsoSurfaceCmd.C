@@ -19,6 +19,7 @@ static bool espDebug() { static const bool on = getenv("ECCE_ESP_DEBUG") != 0; r
 
 #include "util/ErrMsg.H"
 
+#include "tdat/Fukui.H"
 #include "tdat/SingleGrid.H"
 
 #include "inv/ChemKit/SFVec3i.H"
@@ -99,6 +100,11 @@ bool IsoSurfaceCmd::execute()
                           fieldType == LOL_FIELD_TYPE ||
                           fieldType == ESP_FIELD_TYPE ||
                           fieldType == ESP_CHARGES_FIELD_TYPE);
+      Fukui::Kind kind;
+      const bool fukui = Fukui::kindOf(fieldType, kind);
+      //  One squared orbital has no negative lobe either.
+      if (fukui && (kind == Fukui::PLUS_LUMO || kind == Fukui::MINUS_HOMO))
+        densityLike = true;
       unsigned int resX = gridStruct->dimensions()[0];
       unsigned int resY = gridStruct->dimensions()[1];
       unsigned int resZ = gridStruct->dimensions()[2];
@@ -242,6 +248,8 @@ bool IsoSurfaceCmd::execute()
                                                              : 0.05f;
       if (fieldType == ELF_FIELD_TYPE) isovalue = 0.8f;
       if (fieldType == LOL_FIELD_TYPE || nci) isovalue = 0.5f;
+      if (fieldType == DEFORMATION_FIELD_TYPE) isovalue = (float)DEFORMATION_ISOVALUE;
+      if (fukui) isovalue = (float)Fukui::ISOVALUE;
 
       //  Scale the colour ramp to the potential ON THIS SURFACE.
       //

@@ -54,6 +54,9 @@ discarding it.
 - **NCI**: reduced density gradient at low density, coloured by
   sign(λ2)ρ: blue hydrogen bonds and other attraction, green weak contacts
   with little density overlap, red steric repulsion.
+- **Deformation density** and the **Fukui** functions: what bonding does to
+  the density, and where the molecule takes up or gives away an electron.
+  See [the density views](electron-density-views.md).
 - **Molecular surface** and **Solvent-accessible surface**: the shape of
   the molecule as a neighbour sees it. They need no wavefunction, only the
   atoms, so every calculation offers them, also one that has not run. The

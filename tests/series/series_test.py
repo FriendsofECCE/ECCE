@@ -95,6 +95,44 @@ def main():
         env.pop("ECCE_REMOTE_SERVER", None)
         env.pop("ECCE_SESSION_ID", None)
 
+        def fukui(code, tpl, ext):
+            """--fukui: the two ions of a finished calculation (#802)."""
+            r = subprocess.run([exe, "--fukui", tpl], env=env,
+                               capture_output=True, text=True, timeout=300)
+            print(r.stdout + r.stderr)
+            check(r.returncode == 0, "%s: --fukui exits 0 (%d)" % (code, r.returncode))
+            check(r.stdout.count("multiplicity 2 (doublet)") == 2 and
+                  "charge -1" in r.stdout and "charge +1" in r.stdout,
+                  "%s: the report names the charges and doublets" % code)
+            for suffix, charge in (("_electron_added", -1), ("_electron_removed", 1)):
+                ion = tpl + suffix
+                meta = open(os.path.join(ion, ".ecce-meta"), errors="replace").read() \
+                    if os.path.isdir(ion) else ""
+                check(re.search(r"ecce:state\t\tReady", meta) is not None,
+                      "%s: Ready" % os.path.basename(ion))
+                inp = os.path.join(ion, "Inputs")
+                decks = [f for f in os.listdir(inp) if f.endswith(ext)] \
+                    if os.path.isdir(inp) else []
+                deck = open(os.path.join(inp, decks[0]), errors="replace").read() \
+                    if decks else ""
+                check(bool(deck), "%s: a deck was generated" % os.path.basename(ion))
+                if code == "orca":
+                    check(re.search(r"(?m)^\s*\*\s*xyz\s+%d\s+2" % charge, deck) is not None,
+                          "%s: charge %d and a doublet in the deck" % (os.path.basename(ion), charge))
+                if code == "g16":
+                    check(re.search(r"(?m)^\s*%d[ ,]+2\s*$" % charge, deck) is not None,
+                          "%s: charge %d and a doublet in the deck" % (os.path.basename(ion), charge))
+                check(not re.search(r"(?i)\bopt\b", deck),
+                      "%s: no optimisation" % os.path.basename(ion))
+            r = subprocess.run([exe, "--fukui", tpl], env=env,
+                               capture_output=True, text=True, timeout=300)
+            check(r.returncode == 1 and r.stdout.count("exists in the folder") == 2,
+                  "%s: a second --fukui overwrites nothing" % code)
+            r = subprocess.run([exe, "--fukui", tpl + "_electron_added"], env=env,
+                               capture_output=True, text=True, timeout=300)
+            check(r.returncode == 1 and "not finished" in r.stdout,
+                  "%s: --fukui refuses an unfinished calculation" % code)
+
         for code, (source, ext, cases) in SETS.items():
             print(code)
             tpl = os.path.join(project, "tpl-" + code)
@@ -124,6 +162,7 @@ def main():
             if os.path.isdir(tin):
                 tdeck = " ".join(open(os.path.join(tin, f), errors="replace").read()
                                  for f in os.listdir(tin))
+            fukui(code, tpl, ext)
             for name, body, _, charge, mult in cases:
                 calcname = code + "-" + name
                 calc = os.path.join(folder, calcname)
