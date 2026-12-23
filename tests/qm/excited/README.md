@@ -53,7 +53,7 @@ programs. Largest change of a state of formaldehyde against converged grids:
 | ECCE-QM 75 x 302 | 7.1e-5 |
 | ECCE-QM 60 x 434 (used for wB97X) | 4e-6 |
 | ORCA, own TDDFT grid (194 directions, also with DEFGRID3) | 2.3e-4 |
-| ORCA, `GridXC 7`, `IntAccXC 6.0` in `%tddft` (used for `oracle.json`) | 1e-6 |
+| ORCA, `GridXC 7`, `IntAccXC 6.0` in `%tddft` (used for `oracle.json`) | 8e-6, from the SCF grid |
 
 With both grids converged the programs agree to 4e-6 Eh. ORCA's own wB97X and the
 one from libxc give the same states within 1e-6 Eh.
