@@ -2470,7 +2470,8 @@ kJ/mol, K or bar. At launch
 `lammps.launchpp` writes the chains to `ecce-structure.mvm` and Launch stores
 them as the calculation's structure (#1202): atoms `X` with a bead type, lengths
 in sigma (`length_unit: sigma`, `bead_types:`, `bead_list:` in
-`Parameters/chemsys.mvm`). The frames are `BEADTRACE` (sigma), not `GEOMTRACE`.
+`Parameters/chemsys.mvm`). The frames are `BEADTRACE` (sigma), not `GEOMTRACE`; each has its box as
+`LATTICEVEC`, also in sigma (`tests/md/box_test.py`).
 `eccemd.launchpp` does the same for a box that ECCE-MD fills with copies (#1181):
 after the launch the structure is the whole box with its cell, not one molecule.
 Only a code whose `.edml` has `<SupportsBeads>true` takes such a structure; the
