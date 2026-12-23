@@ -3347,7 +3347,8 @@ and, when available, `.gbs` beside the output. `gaussian-942std` remains a
 separate translator invoked by path. `ctest --test-dir build-cmake -R
 '^parsers_expt_g16_bytes$'` replays real outputs, the #107 partial-output
 fractions and crafted route, theory, geometry, GEN-basis and byte cases
-against original-Perl goldens. To audit with an original script directory:
+against original-Perl goldens.
+The Gaussian 16 route `/GEN` always carries `5D 7F` or `6D 10F` (the d/f choice), also when every set is named (#856); `tests/parsers/g16_name_vs_exponents_test.py` runs g16 (skips without it) and checks that a set by its built-in name and ECCE's exponents agree to 1e-7 Eh in both conventions (Pople, Dunning, def2, def2 with an ECP on I). To audit with an original script directory:
 `python3 tests/parsers/expt_port_test.py --code g16 --oracle-dir DIR
 --artifacts DIR2`; each stdout, stderr, status and written file is compared
 with `cmp` and `sha256sum`. `--self-test` deliberately corrupts stdout and

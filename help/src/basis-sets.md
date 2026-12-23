@@ -42,3 +42,7 @@ several atoms have that name.
 
 Single-atom sets are written into the input for NWChem, Gaussian 16 and
 ORCA. For the other codes ECCE writes no input and says so.
+
+For Gaussian 16 the input always says whether d and f functions are spherical
+(5D 7F) or Cartesian (6D 10F), also for a set Gaussian already has by name, so
+that the energy does not depend on a default of Gaussian's.
