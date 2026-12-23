@@ -1062,6 +1062,9 @@ void Builder::createMenus()
   p_buildMenu->Append(ID_WATER_SHELL, _("Complete Shell with Water..."),
                       _("Add water molecules in the free positions round a metal ion"));
   Bind(wxEVT_MENU, &Builder::OnWaterShell, this, ID_WATER_SHELL);
+  p_buildMenu->Append(ID_ION_LIGANDS, _("Ligands round an Ion..."),
+                      _("Put n ligands round a metal ion from random starts and find the lowest arrangement"));
+  Bind(wxEVT_MENU, &Builder::OnIonLigands, this, ID_ION_LIGANDS);
   p_buildMenu->Append(ID_ROTAMERS, _("Rotamers..."),
                       _("Turn OH, NH2, OCH3 and similar groups and find the lowest arrangement"));
   Bind(wxEVT_MENU, &Builder::OnRotamers, this, ID_ROTAMERS);
@@ -1518,6 +1521,7 @@ void Builder::createReadOnlyIds()
   p_readOnlyDisabledIds.insert(ID_SOLVATE);
   p_readOnlyDisabledIds.insert(ID_ROTAMERS);
   p_readOnlyDisabledIds.insert(ID_WATER_SHELL);
+  p_readOnlyDisabledIds.insert(ID_ION_LIGANDS);
 
   p_readOnlyDisabledIds.insert(ViewerEvtHandler::ID_CLEAN_COORD);
   p_readOnlyDisabledIds.insert(ViewerEvtHandler::ID_ADD_H);

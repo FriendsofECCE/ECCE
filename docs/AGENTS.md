@@ -415,6 +415,19 @@ donors=D waters=N distance=A atoms=T`, with ` tight` if a water is too close to
 another atom. The geometry is in the wx-free `tdat/WaterShell.H`; tests: ctest
 `watershell`, `tests/apps/builder_rotamers_test.py`.
 
+Build > Ligands round an Ion (#643) puts n copies of the one molecule drawn
+beside a metal ion (of water when the ion is alone) round it from random starts,
+donor towards the ion, optimises each with xtb (GFN2-xTB; GFN-FF above 100 atoms,
+beyond a total charge of +-3, or with `gfnff`) and lists the different ones.
+Builder script: `ligands N [donor I] [distance A] [ioncharge Q] [ligandcharge Q]
+[starts N] [seed N] [gfnff] [use N]` (20 starts, seed 1, `use 1` = the lowest,
+`use 0` only lists; I is the atom number in the drawing). It prints `BUILDER:
+ligands ion=M donor=X count=N charge=Q starts=.. optimised=.. different=..
+method=..` and one `BUILDER: ligands E kJ/mol 4 O at 1.88 A` line each, and sets
+the total charge. Geometry: wx-free `tdat/IonStarts.H`; the xtb runs and the
+window it shares with Rotamers: `src/apps/builder/StartsRun.H`; tests: ctest
+`ionstarts` (`ionstarts_test --xtb /usr/bin/xtb` for the whole search).
+
 Build > Solvate (#1118) fills the periodic cell, or a rectangular cell of
 the structure's extent plus a margin (structure centred), with a shipped
 solvent box (`data/client/solvents/*.xyz`), on the client, for any code.

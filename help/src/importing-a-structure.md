@@ -335,6 +335,31 @@ build a square-planar complex from the library instead. A message says so when a
 water comes too close to another atom. Add the ion's charge under **Charge**,
 and optimise the structure before you use it.
 
+## Put ligands round an ion
+
+**Build > Ligands round an Ion...** builds a whole complex: it places the
+ligands round a bare ion many times at random, optimises each start and lists
+the arrangements it finds. One drawn start often ends in an arrangement that is
+not the lowest.
+
+1. Draw the metal ion, and beside it one molecule of the ligand with all its
+   hydrogens, or one chloride. With the ion alone, water is used.
+2. Set the number of **Ligands**, the **Donor atom** that faces the ion and the
+   **Distance** between them in Å. If you bonded an atom of the ligand to the
+   ion, that atom is the donor.
+3. Check the **Charge of the ion** and the **Charge of one ligand**.
+4. Press **Find Arrangements**, select one in the list and press **Use
+   Selected**. **Edit > Undo** takes it back.
+
+The list gives the energy above the lowest in kJ/mol, and which atoms touch the
+ion at what distance. A ligand that is not counted there has moved to the second
+shell. The program xtb must be on this computer. It optimises in the gas phase
+with GFN2-xTB. Above 100 atoms, or with a total charge beyond ±3, it uses the
+force field GFN-FF. More **Random starts** or another **Seed** show whether the
+lowest one was found. The energies are for choosing starting structures:
+optimise the lowest few again with the method of your study. Set the spin
+multiplicity of an open-shell ion yourself.
+
 ## Find the lowest rotamer
 
 A drawing or a SMILES string gives an OH or OCH3 group one direction, not

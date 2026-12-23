@@ -65,6 +65,7 @@ std::string WxHelpViewer::pageForKey(const std::string& key)
         {"GROMACSMDPrepare", "gromacs-prepare.html"},
         {"BuilderRotamers", "importing-a-structure.html#find-the-lowest-rotamer"},
         {"BuilderWaterShell", "importing-a-structure.html#complete-the-shell-of-an-ion"},
+        {"BuilderIonLigands", "importing-a-structure.html#put-ligands-round-an-ion"},
         {"BuilderSolvate", "importing-a-structure.html#fill-a-box-with-solvent"},
         //  The page for setting up codes on the platform ECCE runs on.
 #if defined(__APPLE__)
