@@ -9,6 +9,7 @@ import shutil
 import sys
 
 from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
+from atom_basis import gaussianAtomBasis
 from cpfrag import cpPlan
 from pertab import symbol_to_number
 from xtb_parse import options
@@ -1022,6 +1023,7 @@ class Gaussian16(Generator):
                 if b'ECP' in row:
                     self.has_ecps = True
         self.readChemSys(inputs[1])
+        self.basis_data = gaussianAtomBasis(self.basis_data, [symbol for symbol, _ in self.atoms])
         self.perl_status = 255
         cp_options = dict(self.d)
         cp_options[b'ES.Runtype.CounterpoiseOwn'] = b'0'

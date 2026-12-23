@@ -11,6 +11,7 @@ import shutil
 import sys
 
 from ai_common import Generator, GeneratorError, main, numeric, scalar
+from atom_basis import atomSets
 from xtb_parse import options
 
 
@@ -41,6 +42,7 @@ class NWChem(Generator):
         self.geo_constraints, self.geo_zcoords, self.geo_restraints = [], [], []
         self.esp_constraints = []
         self.mass, self.behavior, self.charge, self.suffix = [], [], [], []
+        self.basis_text = b''
         self.chemsys_name = b''
         self.gbs = iter(())
 
@@ -298,6 +300,7 @@ class NWChem(Generator):
             for row in self.cell:
                 self.output.write(b'      ' + b' '.join(row) + b'\n')
             self.output.write(b'  end\n')
+        own = atomSets(self.basis_text, [symbol for symbol, _ in self.atoms])
         for i in range(int(numeric(self.count_text))):
             symbol, coords = self.atoms[i] if i < len(self.atoms) else (b'', [b'', b'', b''])
             charge = b''
@@ -310,6 +313,9 @@ class NWChem(Generator):
                     self.bq.add(symbol.lower().capitalize())
                 symbol = b'bq' + symbol
             suffix = self.suffix[i] if self.suffix else b''
+            if i in own:
+                # NWChem gives an atom the set whose tag equals its own.
+                suffix = b'%d' % (i + 1)
             self.output.write(b' ' + symbol + suffix + b'     ' + b'     '.join(coords) + charge + b'\n')
         if self.geo_zcoords:
             self.output.write(b' zcoord\n' + b''.join(self.geo_zcoords) + b' end\n')
@@ -722,6 +728,7 @@ class NWChem(Generator):
         self.readESP(data['esp'])
         self.readConstraints(data['con'])
         self.gbs = iter(records(data['basis']))
+        self.basis_text = data['basis']
         target = values['t']
         try:
             template = Path(target).read_bytes()

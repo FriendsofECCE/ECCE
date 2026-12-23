@@ -33,6 +33,7 @@ import shutil
 import sys
 
 from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
+from atom_basis import orcaAtomBasis
 from cpfrag import cpPlan, cpWriteDecks
 from pertab import number_to_symbol
 from xtb_parse import options
@@ -45,6 +46,7 @@ class Orca(Generator):
         self.title = b''
         self.basis = b''
         self.explicit, self.basis_name = True, b''
+        self.atom_basis = {}
         self.perl_status = errno.ENOTTY
 
     def error(self, message, status=None):
@@ -596,8 +598,10 @@ class Orca(Generator):
     def chemsys(self, *args):
         if not self.atoms:
             self.error(b'Fragment has no atoms!')
-        for symbol, coords in self.atoms:
+        for i, (symbol, coords) in enumerate(self.atoms):
             self.output.write(b' ' + (b'DA' if symbol == b'X' else symbol) + b'     ' + b'     '.join(coords) + b'\n')
+            if not self.IsComposite3c():
+                self.output.write(self.atom_basis.get(i, b''))
         self.line = b''
         return b''
 
@@ -671,6 +675,7 @@ class Orca(Generator):
             if match:
                 self.explicit, self.basis_name = False, match[1]
         self.read_frag(fragment)
+        self.basis, self.atom_basis = orcaAtomBasis(self.basis, [symbol for symbol, _ in self.atoms])
         for line in fragment.split(b'\n')[1:]:
             if line.startswith(b'title:'):
                 self.title = re.sub(rb'^title:\s*', b'', line)
