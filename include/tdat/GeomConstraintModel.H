@@ -50,6 +50,9 @@ class GeomConstraintModel : public Serializable
 
       int setFragment(const Fragment& frag);
       const Fragment& getFragment() const;
+      /// False when the constraints' atoms were freed with their fragment,
+      /// also if the new fragment has the old one's address.
+      bool follows(const Fragment& frag) const;
 
       void setRules(GeomConstraintRules *rules);
       const GeomConstraintRules& getRules() const;
@@ -92,6 +95,7 @@ class GeomConstraintModel : public Serializable
 
       /** * The system the user is operating on. */
       const Fragment *p_frag;
+      unsigned long p_atomsSerial = 0;
 
       /**
        * The logic rules that indicate which type of constraints can

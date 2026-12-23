@@ -15,7 +15,10 @@ model: it counts the stored constraints for its note and opens the Builder.
 
 Undo and redo (`FragCloneCmd::restoreFrag`) replace the fragment and free its atoms: get the model only
 through `constraintModel()`, which makes the constraints again from the atom numbers in
-`p_constraintHistory`. `constraintsFollowStructure()` runs on every `GeomChange`, panel open or not (#381).
+`p_constraintHistory`. The new fragment usually gets the freed one's address, so compare `Fragment::atomsSerial()`
+(`GeomConstraintModel::follows`), never the pointer. `constraintsFollowStructure()` runs on every `GeomChange`, panel
+open or not (#381); it is the only place that may drop constraints for the structure. A delete publishes
+`SelectionChanged` before `GeomChange`: the panel's refresh calls it too instead of `cleanUnmatchedAtoms()`.
 
 Two traps found on the way:
 - `CalcEd::subjectMCB` (run when the Builder saves) used to call `clearGeomModel()`,

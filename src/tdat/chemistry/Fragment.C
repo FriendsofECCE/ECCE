@@ -230,6 +230,7 @@ Fragment& Fragment::operator=(const Fragment& frag)
    if (this != &frag) {
 
       clearState();  // clears *current* atom and residue lists
+      p_atomsSerial = nextAtomsSerial();
 
       name(frag.name());
       charge(frag.charge());
