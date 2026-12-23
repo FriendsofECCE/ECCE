@@ -285,6 +285,38 @@ lower. If none is lower, the closed-shell result is kept and the output says so
 broken pair only. Several unpaired electrons on each centre (Fe2 and other
 metal pairs) are not covered, and you cannot say which atom carries which spin.
 
+## Excited states
+
+Tick **Calculate excited states** under **Excited States** in **Theory
+Details** to get the lowest excited states of the final geometry. Choose the
+**Number of states** and the **Spin**: singlets, triplets, or both. With both,
+the number applies to each spin.
+
+The result is under **Properties > Electronic spectra > UV/Vis Spectrum** in
+the Viewer: the absorption spectrum and a table with the energy, wavelength and
+oscillator strength of each state. Select a state to see which orbitals the
+electron leaves and enters.
+
+The method follows from the theory you chose:
+
+- **Hartree-Fock gives CIS** (configuration interaction with single
+  excitations). It is good for learning which excitations a molecule has, and
+  for states where an electron moves far; its energies are often about 1 eV too
+  high.
+- **DFT gives TDA** (the Tamm-Dancoff approximation of time-dependent DFT). It is
+  the better choice for comparing with a measured UV/Vis spectrum, best with
+  B3LYP or PBE0; states where an electron moves far come out too low.
+
+Only singlets absorb light here: the oscillator strength of a triplet is 0, so
+triplets are in the table and give no peak. The energies are vertical, which means
+that the atoms do not move. A state with an oscillator strength near 0, such as
+n->pi\* in formaldehyde, is forbidden by symmetry and is seen only weakly in an
+experiment.
+
+The setting is grey for an open shell or a broken-symmetry singlet, with a
+solvent, and with improved (IVO) virtual orbitals, because ECCE-QM cannot
+calculate excited states for them. It is not shown for a reaction path (IRC).
+
 ## Density fitting
 
 **Theory Details** has a **Density fitting** tick box under **Speed**, off by
@@ -377,7 +409,9 @@ as their origin. Cite F. Weigend, J. Comput. Chem. 2008, 29, 167
 - for Vibration and GeoVib, the frequencies, IR spectrum, normal modes,
   zero-point energy, thermal energy, enthalpy,
   entropy and Gibbs energy, and with **Raman activities** ticked, the Raman
-  spectrum and the polarizability.
+  spectrum and the polarizability;
+- with **Calculate excited states** ticked, the UV/Vis spectrum and the excited
+  states.
 
 ## Practical limits
 
