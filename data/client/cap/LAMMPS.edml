@@ -16,8 +16,9 @@
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
 <SupportsBeads>true</SupportsBeads>
 <Periodic>true</Periodic>
-<SupportsConstraints>false</SupportsConstraints>
-<ConstraintKinds>none</ConstraintKinds>
+<SupportsConstraints>true</SupportsConstraints>
+<ConstraintKinds>fixed</ConstraintKinds>
+<ConstraintRuntypes>Geometry, Molecular Dynamics</ConstraintRuntypes>
 
 <Editor theorydialog="lammpstheory.py" runtypedialog="lammpsruntype.py">
   <Theory category="FF" name="LJ" needsBasis="false">

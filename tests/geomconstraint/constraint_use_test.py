@@ -19,7 +19,12 @@ TAKES = {'ECCE-QM', 'GAMESS-UK', 'Gaussian-03', 'Gaussian-09', 'Gaussian-16',
          'Gaussian-98', 'MetaDyn', 'NWChem', 'ORCA'}
 # Codes whose answer is meant to differ from the old rule: run types, kinds
 # left out.
-NEW = {}
+NEW = {'LAMMPS': (('Geometry', 'Molecular Dynamics'), 'bond, angle, torsion')}
+
+
+def not_used_text(runtype):
+    return 'not used by %s %s run' % ('an' if runtype[0] in 'AEIOUaeiou' else 'a',
+                                      runtype)
 
 
 def old_answer(code, runtype):
@@ -31,8 +36,7 @@ def old_answer(code, runtype):
         return 'used'
     if code == 'ECCE-QM' and runtype.startswith('Transition State'):
         return 'not used by a transition-state search'
-    return 'not used by %s %s run' % ('an' if runtype[0] in 'AEIOUaeiou' else 'a',
-                                      runtype)
+    return not_used_text(runtype)
 
 
 def main():
@@ -60,7 +64,7 @@ def main():
                       text('ConstraintsNotUsed'), names)
         runtypes, left = NEW.get(code, (None, ''))
         want = {n: old_answer(code, n) if runtypes is None else
-                'used' if n in runtypes else old_answer('', n) for n in names}
+                'used' if n in runtypes else not_used_text(n) for n in names}
         want['leftOut'] = left
         kinds = text('ConstraintKinds')
         if not kinds:
