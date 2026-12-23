@@ -3216,7 +3216,8 @@ must fail.
   See the help page `orca-epr` for conventions and the required input.
 - Other: DIPOLE, S2; for MD TIMEVEC, TEMPVEC, PRESSVEC, MDPEVEC, MDKEVEC (one
   value per energy row, at TIMEVEC) and FRAMETIME (ps, one per GEOMTRACE frame):
-  pair energies and frames by time, never by number.
+  pair energies and frames by time, never by number. Quantum ESPRESSO `Dynamics`
+  also stores FRAMETIME (the `time =` line of pw.x, published with each frame).
 
 The full list with units is `data/client/config/properties` in the ECCE
 source. `ecce-results` converts orbitals and Hessians from Molden, fchk and

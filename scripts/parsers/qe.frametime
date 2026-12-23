@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # The time of a molecular-dynamics frame (FRAMETIME, ps): pw.x prints it a few
-# lines before the ATOMIC_POSITIONS it belongs to. The last "Entering Dynamics"
-# has a time but no positions, so without them nothing is published and the
-# frames and their times stay equal in number.
+# lines before the ATOMIC_POSITIONS it belongs to. It is only stashed here;
+# qe.geomtrace publishes it with those positions, so times and frames stay equal
+# in number (FrameTimes.H drops all times otherwise). A geometry optimisation
+# prints no such line.
 import re
 import sys
 
-from qe_parse import configure_streams, scalar
+from qe_parse import configure_streams, write_file
 
 configure_streams()
-text = sys.stdin.buffer.read()
-m = re.match(rb'\s*time\s*=\s*(\S+)\s+pico-seconds', text)
-if m and re.search(rb'^ATOMIC_POSITIONS', text, re.M):
-    scalar("FRAMETIME", m[1], "ps")
+key = (sys.argv[1:] + ["."])[0]
+m = re.match(rb'\s*time\s*=\s*(\S+)\s+pico-seconds', sys.stdin.buffer.read())
+if m:
+    write_file(key + "/qeStash.FRAMETIME", b"key: FRAMETIME\nsize:\n1\nvalues:\n" + m[1] + b"\nunits:\nps\nEND\n")
