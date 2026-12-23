@@ -7872,6 +7872,12 @@ set(ECCE_COMMAND_WRAPPERS
 if(TARGET ecce-qm)
   list(APPEND ECCE_COMMAND_WRAPPERS ecce-qm=bin/ecce-qm)
 endif()
+if(TARGET ecce-md)
+  list(APPEND ECCE_COMMAND_WRAPPERS ecce-md=bin/ecce-md)
+endif()
+if(TARGET ecce-pw AND ECCE_OFFER_PW)  # installed only with that option
+  list(APPEND ECCE_COMMAND_WRAPPERS ecce-pw=bin/ecce-pw)
+endif()
 if(TARGET ecce-results)
   list(APPEND ECCE_COMMAND_WRAPPERS ecce-results=bin/ecce-results)
 endif()

@@ -8,7 +8,7 @@ dialog title="ECCE LAMMPS Editor: Theory Details"
 
 box label="Lennard-Jones and Charges" when="theory==LJ"
 text name=ES.Theory.LAMMPS.LJParameters label="Parameters:" default="" export=1
-note label="Element, epsilon (kcal/mol), sigma (A); next element"
+note label="Element, epsilon (kcal/mol), sigma (Å); next element"
 combo name=ES.Theory.LAMMPS.Mixing label="Mixing of sigma:" choices="arithmetic|geometric" default=arithmetic export=1
 text name=ES.Theory.LAMMPS.Charges label="Charges (e), or none:" default="" export=1
 note label="No bonds: every pair of atoms interacts through these terms."
@@ -33,7 +33,7 @@ int name=ES.Theory.LAMMPS.Chains label="Chains:" default=50 hard="[1..)" soft="[
 int name=ES.Theory.LAMMPS.ChainLength label="Beads per chain:" default=20 hard="[2..)" soft="[5..1000]" export=1
 float name=ES.Theory.LAMMPS.BeadDensity label="Bead density (reduced):" default=0.85 hard="(0..)" soft="[0.3..1]" export=1
 note label="The beads are made from these numbers; the structure in the Builder is not used."
-note label="Reduced Lennard-Jones units: no kcal/mol, Angstrom or K."
+note label="Reduced Lennard-Jones units: no kcal/mol, Å or K."
 
 box label="Reactive Force Field (ReaxFF)" when="theory==ReaxFF"
 combo name=ES.Theory.LAMMPS.Potential label="Force field:" choices="choose one|ffield.reax.cho: C H O (C/H/O combustion)|ffield.reax.AB: H O N B (ammonia borane)|ffield.reax.AuO: H O Au (gold and water)|ffield.reax.FC: C H O N S F Pt Cl Ni (fluorographene)|ffield.reax.Fe_O_C_H: C H O Fe (iron oxides, water)|ffield.reax.V_O_C_H: C H O V (vanadium oxide catalysts)|ffield.reax.ZnOH: H O Zn (zinc oxide and water)|ffield.reax.budzien: C H O N (PETN)|ffield.reax.lg: C H O N (nitramines, with dispersion)|ffield.reax.mattsson: C H O N S (hydrocarbon polymers)|ffield.reax.rdx: C H O N (nitramines)|my own file" default="choose one" export=1
