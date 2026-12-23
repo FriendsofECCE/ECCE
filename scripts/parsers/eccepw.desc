@@ -56,7 +56,7 @@ Skip=0
 Lines=1
 [END]
 
-[BANDPATH][BANDS]
+[BANDPATH][BANDS][BANDFILL]
 Script=eccepw.parse
 Begin=^Band structure:
 Frequency=last
