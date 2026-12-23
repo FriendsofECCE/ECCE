@@ -108,9 +108,11 @@ int main(int argc, char** argv)
       CHECK(join(o2, 0, 6, true) == N2, "O2: %s", join(o2, 0, 6, true).c_str());
       const double co[6] = {0, 0, 0, 0, 0, 1.128};
       Labels c = run({"C", "O"}, vec(co, 6), a, b, rot);
-      //  By overlap population: 4 sigma is held by C 2s/O 2p (+0.23) against C 2s/O 2s (-0.17).
-      CHECK(join(c, 0, 6, true) == "\xCF\x83(C 2s/O 2s) \xCF\x83(C 2s/O 2p) \xCF\x80(C 2p/O 2p) \xCF\x83(C 2p/O 2p) "
+      //  4 and 5 sigma: opposing contributions cancel, so neither has a sign.
+      CHECK(join(c, 0, 6, true) == "\xCF\x83(C 2s/O 2s) nb (C 2s/O 2p) \xCF\x80(C 2p/O 2p) nb (C 2s+2p/O 2p) "
                                    "\xCF\x80*(C 2p/O 2p) \xCF\x83*(C 2s+2p/O 2s)", "CO: %s", join(c, 0, 6, true).c_str());
+      CHECK(c.size() > 1 && c[1].split == "C 2s/O 2s antibonding and C 2s/O 2p bonding nearly cancel.",
+            "CO 4 sigma: %s", c.size() > 1 ? c[1].split.c_str() : "");
       printf("N2 rot %d: %s\nC2 rot %d: %s\nCO rot %d: %s\n", rot, join(n2, 0, 6, true).c_str(),
              rot, join(c2, 0, 6, true).c_str(), rot, join(c, 0, 6, true).c_str());
    }
@@ -235,6 +237,27 @@ int main(int argc, char** argv)
       CHECK(!li.empty() && li[0].full == "\xCF\x83(Li 2s+2p/H 1s)" && li.back().antibonding,
             "LiH: %s", join(li, 0, li.size(), true).c_str());
    }
+   //  The bond length a method gives must not change sigma/pi/*/nb: +-3 %.  (Without
+   //  BF, whose pi level sits on the 5 % share limit.)
+   {
+      struct { const char *l, *r; double R; } d[] = {{"C","O",1.128}, {"H","F",0.917}, {"Li","H",1.595}, {"C","N",1.177},
+         {"N","O",1.151}, {"C","H",1.12}, {"O","H",0.97}, {"H","Cl",1.275}, {"C","S",1.535}};
+      for (size_t m = 0; m < sizeof(d)/sizeof(d[0]); m++) {
+         std::string first;
+         for (int k = 0; k < 3; k++) {
+            const double xyz[6] = {0, 0, 0, 0, 0, d[m].R*(0.97 + 0.03*k)};
+            Labels l = run({d[m].l, d[m].r}, vec(xyz, 6), a, b, false);
+            const std::string now = join(l, 0, l.size(), false);
+            if (!k) first = now;
+            CHECK(now == first, "%s%s: %s / %s", d[m].l, d[m].r, first.c_str(), now.c_str());
+         }
+      }
+   }
+   //  The same rule on populations of the stored B3LYP/6-31G* CO, from its own
+   //  coefficients (total, sum of |parts|): 3 sigma, 4 sigma, 5 sigma.
+   CHECK(ModelDiagram::overlapSign(0.612, 0.692) == 1, "CO 3 sigma, B3LYP");
+   CHECK(ModelDiagram::overlapSign(-0.036, 1.218) == 0, "CO 4 sigma, B3LYP");
+   CHECK(ModelDiagram::overlapSign(-0.228, 0.845) == 0, "CO 5 sigma, B3LYP");
    {
       //  The splitting as energy and as the share of the axis it is drawn over (#1126).
       double previous = 1e9, previousShare = 1e9;
