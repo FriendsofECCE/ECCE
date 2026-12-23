@@ -105,18 +105,20 @@ def main():
             a, b = run(exe, work, name, extra), run(exe, work, name, extra + "density_fitting true\n")
             d = max(abs(float(x[2]) - float(y[2])) for x, y in zip(block(a.stdout, "excited_states"), block(b.stdout, "excited_states")))
             check(d < 2e-4, "density fitting, full: energies within %.1e Eh of the exact integrals" % d)
-        if want.search("lc-wpbe"):
-            # ORCA has another form of this functional.  All states together give the
-            # static polarizability, sum f / E^2, which the SCF in a field gives too.
-            p = run(exe, work, "water_hf", "excited_states 95\nexcited_method full\nruntype frequency\nraman true\n", method="lc-wpbe")
+        # All states together give the static polarizability, sum f / E^2, which the
+        # SCF in a field gives without the kernel.  ORCA has another form of LC-wPBE.
+        for method, name, n in (("lc-wpbe", "water_hf", 95), ("wb97x", "formaldehyde_hf", 240)):
+            if not want.search(method):
+                continue
+            p = run(exe, work, name, "excited_states %d\nexcited_method full\npolarizability true\n" % n, method=method)
             found = re.search(r"^polarizability_isotropic (\S+)", p.stdout, re.M)
             if p.returncode or not found:
-                check(False, "lc-wpbe: " + p.stderr[-300:])
+                check(False, method + ": " + p.stderr[-300:])
             else:
                 rows = block(p.stdout, "excited_states")
                 alpha = sum(float(r[5]) / float(r[2]) ** 2 for r in rows)
-                check(len(rows) == 95 and abs(alpha / float(found[1]) - 1) < 1e-3,
-                      "lc-wpbe: polarizability %.5f from %d states, %s from the energy in a field" % (alpha, len(rows), found[1]))
+                check(len(rows) == n and abs(alpha / float(found[1]) - 1) < 1e-4,
+                      "%s: polarizability %.5f from %d states, %s from the energy in a field" % (method, alpha, len(rows), found[1]))
         if want.search("refusals"):
             for extra, word in (("solvent water\n", "solvent"), ("virtuals ivo\n", "ivo"), ("excited_spin quartet\n", "singlet"), ("excited_method rpa\n", "tda or full")):
                 p = run(exe, work, "water_hf", "excited_states 2\n" + extra)

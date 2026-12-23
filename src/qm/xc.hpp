@@ -19,6 +19,7 @@ struct FunctionalSpec {
   double omega = 0.0;         // 1/bohr
   bool range_separated() const { return lr != 0.0; }
   bool gga = false;
+  bool fine_kernel = false;   // second derivatives that 194 directions do not integrate
   bool is_hf() const { return libxc_ids.empty(); }
 };
 

@@ -4,6 +4,8 @@
   tda true
   nroots 5
   triplets true
+  GridXC 7
+  IntAccXC 6.0
   etol 1e-8
   rtol 1e-7
 end

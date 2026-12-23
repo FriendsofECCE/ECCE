@@ -539,7 +539,8 @@ electrons.
 * Range separation: the same K once more from the integrals over erf(omega r)/r
   (`long_range_store`, two sets in memory), times `lr` of the functional.
 * `XcIntegrator::kernel` as in the CPKS equations, on the same small grid
-  (50 x 194). A triplet calls it with two spins and opposite densities.
+  (50 x 194; wB97X 60 x 434, its states move by up to 2.8e-4 Eh on the smaller
+  one). A triplet calls it with two spins and opposite densities.
 * `excited_method full`: X + Y and X - Y from (A + B)(A - B), both expanded in
   one trial space (Stratmann, Scuseria and Frisch 1998); a residual of each per
   state and step. A or B not positive in that space means an unstable reference:

@@ -7,6 +7,9 @@ import json, os, re, subprocess, sys
 from cases import CASES, MOLECULES, options
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# ORCA's own grid for the kernel (194 directions) moves the states of wB97X by
+# up to 2.3e-4 Eh from the converged ones.
+KERNEL_GRID = {"wb97x": "  GridXC 7\n  IntAccXC 6.0\n"}
 # No resolution of the identity, all electrons excited (ORCA freezes the core
 # by default), ORCA's finest grid.
 DECK = """! %s %s NORI NoFrozenCore VeryTightSCF DEFGRID3
@@ -63,7 +66,7 @@ def main():
         block = "%cis" if method in ("hf", "uhf") and not full else "%tddft\n  tda " + ("false" if full else "true")
         deck = os.path.join(HERE, "orca", name + ".inp")
         with open(deck, "w") as f:
-            f.write(DECK % (key, basis, block, n, "" if doublet else "  triplets true\n", 2 if doublet else 1, xyz))
+            f.write(DECK % (key, basis, block, n, ("" if doublet else "  triplets true\n") + KERNEL_GRID.get(method, ""), 2 if doublet else 1, xyz))
         d = os.path.join(work, name)
         os.makedirs(d, exist_ok=True)
         with open(deck) as f, open(os.path.join(d, name + ".inp"), "w") as g:
