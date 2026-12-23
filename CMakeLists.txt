@@ -3035,6 +3035,12 @@ target_link_libraries(gromacs_cluster_test PRIVATE eccedsi eccedav eccecipc ecce
 add_test(NAME gromacs_cluster COMMAND gromacs_cluster_test)
 set_tests_properties(gromacs_cluster PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
+# #1193: the same cut after a LAMMPS step, box from the stored LATTICEVEC.
+add_executable(lammps_cluster_test tests/workflow/lammps_cluster_test.C)
+target_link_libraries(lammps_cluster_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil ${XercesC_LIBRARIES})
+add_test(NAME lammps_cluster COMMAND lammps_cluster_test)
+set_tests_properties(lammps_cluster PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 # tests/beads (#1202): beads in the data model and chemsys.mvm; the stored
 # examples are written without a word about beads.
 add_executable(beads_data_test tests/beads/beads_data_test.C)

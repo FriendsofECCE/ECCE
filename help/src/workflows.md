@@ -21,7 +21,7 @@ from another code's structure, because that gives no topology; ECCE says so
 and makes nothing. To start from your own files, use File > New > GROMACS
 Calculation from Files and copy that run into the workflow.
 
-**Cluster for a quantum step.** A step that follows a GROMACS step can take
+**Cluster for a quantum step.** A step that follows a GROMACS or a LAMMPS step can take
 a cluster instead of the whole box: the whole molecules that have an atom
 within a radius (in &Aring;) of one atom of the run, for example a solute or one
 water with its first shell. Molecules are never cut, and one that the box
@@ -34,6 +34,11 @@ in the workflow view shows &ldquo;cluster round atom 1, 4 &Aring;&rdquo;. The st
 radius; until the GROMACS step is Complete the step waits for its last frame.
 The box of the run is needed, so a run without one gives a message and no
 structure.
+
+After a LAMMPS step the last frame is that of its stored trajectory, with the
+box of that frame, and the same choice is offered for a quantum step. A
+following LAMMPS step takes the whole last frame; no cluster is offered for it,
+since a LAMMPS run needs its box.
 
 **What travels between two GROMACS steps.** The next step starts from the
 last frame, a .gro file, and that file holds the velocities as well as the

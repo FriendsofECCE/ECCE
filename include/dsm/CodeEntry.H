@@ -24,6 +24,9 @@ struct CodeEntry
   std::string title;     // editor and Register Machines; the code's name
   std::string text;      // one line on what the code does
   bool experimental = false;
+  // The code stores an MD trajectory (GEOMTRACE and LATTICEVEC frames): a
+  // workflow step may take its last frame, or a cluster round an atom.
+  bool mdTrajectory = false;
   unsigned char r = 0x86, g = 0x8e, b = 0x96;  // a step without a colour
 
   // Not empty: why the code has no workflow button or no row in Preferences.
@@ -48,6 +51,7 @@ struct CodeEntry
     e.title = text("title", code);
     e.text = text("text", "");
     e.experimental = text("state", "") == "experimental";
+    e.mdTrajectory = text("mdTrajectory", "") == "true";
     e.noWorkflow = text("noWorkflow", "");
     e.noPreferences = text("noPreferences", "");
     const std::string c = text("colour", "");
