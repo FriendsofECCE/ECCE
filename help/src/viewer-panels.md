@@ -230,6 +230,12 @@ opacity, surface type, cell and polyhedra settings to their original values.
 ## Energy unit
 
 The Relaxed Scan, IRC and Reaction panels, the Geometry Trace and the
+When the cell changes from step to step (a variable-cell optimisation or an
+NPT run), Geometry Step Plots also offers the cell lengths a, b, c (Angstrom), the
+angles alpha, beta, gamma (degree) and the volume (Angstrom^3), and a table below the
+plot of start, final and reference cell with the change in per cent and the density
+(g/cm^3). The reference is the start structure unless you enter another step.
+
 Geometry and Wave Step Plots share one energy unit, remembered for you.
 Changing it in one panel changes it in the others the next time they are
 drawn or opened. Hartree shows the absolute energy of a step plot; kJ/mol

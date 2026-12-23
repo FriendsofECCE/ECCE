@@ -3446,6 +3446,11 @@ the stored output; use the same tool for any other long run.
 One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`Hartree`,
 `kcal/mol` or `kJ/mol`; absent until a choice is made, then each panel keeps
 its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometry
+- Geometry Step Plots derives cell lengths, angles and volume from LATTICEVEC when it has
+  more than one step (`src/apps/builder/CellStepSeries.H`, keys `cell:a` ...), and shows a
+  start/final/reference table (reference step chosen by the user). CP2K: `cp2k.latvec` reads the
+  "CELL|" block per step (synthetic fixture only). Per-step pressure exists for GROMACS, LAMMPS
+  and ECCE-MD (PRESSVEC); QE and ECCE-PW store only the final STRESS/PRESSURE.
 Trace and Step Plots (absolute Hartree, or relative to step 1) read and write
 it. No script command: stored property units are unchanged.
 

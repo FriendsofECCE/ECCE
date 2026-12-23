@@ -7,6 +7,7 @@
 #include "PropertyPanel.H"
 
 class XYPlotCanvas;
+namespace CellStepSeries { class Box; }
 
 class PlotAnyPropertyPanel : public PropertyPanel
 {
@@ -46,12 +47,14 @@ class PlotAnyPropertyPanel : public PropertyPanel
     std::string getSelectionKey(ewxChoice *axis);
     std::string getSelectionUnits(ewxChoice *axis);
     void refreshAxisLabel(ewxChoice *axis);
+    void addCellChoices(map<wxString,wxString>& axisNames);
 
   private:
     XYPlotCanvas *p_plotCtrl;
     ewxChoice *p_xaxis;
     ewxChoice *p_yaxis;
     ewxChoice *p_energyUnit;  // the shared energy unit, for an energy series
+    CellStepSeries::Box *p_cellBox;  // cell table, shown for a changing cell
     wxString p_timeUnit;   // set while the step axis is simulation time
 };
 
