@@ -8205,6 +8205,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_receptor_surface PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
+  # #969: molecular and solvent-accessible surface: area, volume, controls, picture.
+  add_test(NAME apps_mol_surface
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/mol_surface_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_mol_surface PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # #1244: the Runtype Details list of ligand candidates.
   add_test(NAME apps_vina_molecules
            COMMAND ${PYTHON3_EXECUTABLE}

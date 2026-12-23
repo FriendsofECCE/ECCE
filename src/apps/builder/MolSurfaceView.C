@@ -223,12 +223,14 @@ string MolSurfaceView::info() const
 {
   const int by = p_colour->GetSelection();
   const string colour = by == 0 ? "one" : by == 1 ? "element" : "charge" + std::to_string(by - 1);
-  char buf[256];
+  char buf[320];
+  SGContainer *sg = scene();
+  const int drawn = sg ? sg->getPropertySwitch(SWITCH)->getNumChildren() : 0;
   const bool have = p_mesh && !p_mesh->failed;
-  snprintf(buf, sizeof buf, "shown=%d kind=%s probe=%.2f colour=%s area=%.2f volume=%.2f atoms=%d busy=%d",
+  snprintf(buf, sizeof buf, "shown=%d kind=%s probe=%.2f colour=%s area=%.2f volume=%.2f atoms=%d busy=%d drawn=%d controls=%d",
       p_show->GetValue() ? 1 : 0, p_kind.c_str(), p_probe->GetValue(), colour.c_str(),
       have ? p_mesh->mesh.area : 0.0, have ? p_mesh->mesh.volume : 0.0,
-      have ? (int)p_mesh->atom.size() : 0, p_job ? 1 : 0);
+      have ? (int)p_mesh->atom.size() : 0, p_job ? 1 : 0, drawn, IsShown() ? 1 : 0);
   return buf;
 }
 

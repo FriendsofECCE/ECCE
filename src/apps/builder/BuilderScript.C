@@ -3076,7 +3076,7 @@ void Builder::runBuilderScript(const std::string& file)
                  w[0] == "findpockets" || w[0] == "pockets") {
         outcome = vinaScriptCommand(w);
       } else if (w[0] == "molsurface" && w.size() >= 2) {
-        //  molsurface show molecular|accessible | hide | probe <A> |
+        //  molsurface show molecular|accessible|density | hide | close | probe <A> |
         //  colour one|element|charge [n] | wait | state.  Area and volume
         //  come from the finished surface; "wait" returns when it is done.
         MoPanel *mp = 0;
@@ -3090,15 +3090,18 @@ void Builder::runBuilderScript(const std::string& file)
         MolSurfaceView *mv = MolSurfaceView::of(p_calculation);
         if (w[1] == "show" && w.size() == 3) {
           const std::string kind = w[2] == "molecular" ? MolSurfaceView::MOLECULAR :
-              w[2] == "accessible" ? MolSurfaceView::ACCESSIBLE : "";
-          if (kind.empty()) outcome = "FAIL: molecular or accessible";
+              w[2] == "accessible" ? MolSurfaceView::ACCESSIBLE :
+              w[2] == "density" ? "Density" : "";
+          if (kind.empty()) outcome = "FAIL: molecular, accessible or density";
           else if (mp) { mp->ensureInitialized(); if (!mp->chooseField(kind)) outcome = "FAIL: not in the Surfaces list"; }
-          else if (sp) sp->select(kind);
+          else if (sp && kind != "Density") sp->select(kind);
           else outcome = "FAIL: no Surfaces panel";
         } else if (!mv) {
           outcome = "FAIL: no surface panel";
         } else if (w[1] == "hide") {
           mv->hide();
+        } else if (w[1] == "close") {        // as closing the pane does
+          if (mp) mp->closedByUser(); else if (sp) sp->closedByUser();
         } else if (w[1] == "probe" && w.size() == 3) {
           if (!mv->setProbe(atof(w[2].c_str()))) outcome = "FAIL: probe radius 0 to 5";
         } else if (w[1] == "colour" && w.size() >= 3) {
