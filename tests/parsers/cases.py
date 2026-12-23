@@ -3077,6 +3077,7 @@ CASES = [
         name='cp2k-si-scf',
         desc='cp2k.desc',
         fixture='cp2k/si_scf.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
         expect={
             'VERSION': dict(keys={'VERSION': {'values': 'CP2K 2025.1'}}),
@@ -3118,6 +3119,7 @@ CASES = [
         name='cp2k-si-diag',
         desc='cp2k.desc',
         fixture='cp2k/si_diag.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
         expect={
             'EWVEC][DELTAE': dict(blocks=8, keys={
@@ -3134,6 +3136,7 @@ CASES = [
         name='cp2k-nio-u-opt',
         desc='cp2k.desc',
         fixture='cp2k/nio_u_opt.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
         expect={
             'GEOMTRACE][TEVEC': dict(blocks=3, keys={
@@ -3156,6 +3159,7 @@ CASES = [
         name='cp2k-nio-u-opt-scf-failed',
         desc='cp2k.desc',
         fixture='cp2k/nio_u_opt_scf_failed.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
         expect={
             'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
@@ -3574,9 +3578,6 @@ KNOWN_COLLISIONS = {
 
 # Parse types that fire but whose script legitimately emits no property.
 KNOWN_SILENT_SCRIPTS = {
-    'cp2k.latvec': 'The start cell is remembered, not stored; a run with a '
-                   'fixed cell prints no other (#702).',
-    'cp2k.pressure': 'The start pressure is left out as the start cell is (#702).',
     'qe.frametime': 'Only stashes the time of an MD frame; qe.geomtrace '
                     'publishes it with the positions (#153).',
     'gaussian-16.routeflag': 'Only leaves a flag file for gaussian-16.excited '
