@@ -8,6 +8,7 @@ namespace pw {
 struct XcResult {
   double energy = 0;       // per cell
   Eigen::VectorXd v;       // on the grid
+  Eigen::VectorXd vDown;   // with spin only; v is then that of spin up
 };
 
 // rho(G): valence density plus core density, on the density set.  The gradients
@@ -16,5 +17,10 @@ struct XcResult {
 // gradientStrain: dE/d(strain) by the change of the G in the gradients alone; 0 for LDA.
 XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft& fft, const PlaneWaves& g,
                              const Eigen::VectorXcd& rho, Eigen::Matrix3d* gradientStrain = nullptr);
+
+// The same with spin: rho as above, magnetisation rho up - rho down.  The core
+// density in rho is shared evenly by the two spins.
+XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft& fft, const PlaneWaves& g, const Eigen::VectorXcd& rho,
+                             const Eigen::VectorXcd& magnetisation, Eigen::Matrix3d* gradientStrain = nullptr);
 
 }  // namespace pw

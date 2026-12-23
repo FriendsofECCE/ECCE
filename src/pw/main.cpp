@@ -114,10 +114,10 @@ static int calculate(int argc, char** argv) {
     const auto iteration = [&](const Iteration& i) { writeIteration(os, i); };
     Relaxation done;
     if (in.relax.atoms) {
-      done = relax(std::move(first), in.scf, in.relax, {[&] { writeIterationHead(os); }, iteration, [&](const RelaxStep& s) { writeRelaxStep(os, in, s); }});
+      done = relax(std::move(first), in.scf, in.relax, {[&] { writeIterationHead(os, in.scf.spin); }, iteration, [&](const RelaxStep& s) { writeRelaxStep(os, in, s); }});
       writeRelaxEnd(os, in, done);
     } else {
-      writeIterationHead(os);
+      writeIterationHead(os, in.scf.spin);
       done.scf = first->run(iteration);
       done.system = std::move(first);
       done.converged = done.scf.converged;
@@ -132,12 +132,14 @@ static int calculate(int argc, char** argv) {
     else if (in.stress) writeStress(os, stress(system, r));
     bool good = done.converged;
     if (!in.path.empty() && r.converged) {
-      const int least = system.occupied() + 1;
-      const int bands = in.pathBands ? in.pathBands : std::max(system.occupied() + 4, system.bands());
+      const int most = std::max(system.occupied(0), system.occupied(1)), least = most + 1;
+      const int bands = in.pathBands ? in.pathBands : std::max(most + 4, system.bands());
       if (bands < least) throw Error("path_bands: " + std::to_string(least) + " are needed, one of them empty");
-      const BandPath path = bandsAlong(system, r.potential, in.path, bands);
-      writePath(os, in, system, r, path);
-      good = good && std::count(path.converged.begin(), path.converged.end(), false) == 0;
+      for (int s = 0; s < system.spins(); ++s) {
+        const BandPath path = bandsAlong(system, s ? r.potentialDown : r.potential, in.path, bands);
+        writePath(os, in, system, r, path, s);
+        good = good && std::count(path.converged.begin(), path.converged.end(), false) == 0;
+      }
     } else if (!in.path.empty()) os << "\nNo band structure: the self-consistent field did not converge\n";
     if (in.dos.wanted && r.converged) {
       const int least = system.occupied() + 1;

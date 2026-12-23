@@ -36,12 +36,16 @@ struct ScfOptions {
   double mixing = 0.7, kerker = -1;          // kerker -1 = 0 without smearing, else kKerkerMetal
   Smearing smearing = Smearing::None;
   double width = 0;                          // of the smearing, Hartree; 0 = kWidth
+  bool spin = false;
+  std::vector<double> startMoments;          // per species, Bohr magnetons per atom
+  std::optional<double> totalMoment;         // fixed, Bohr magnetons per cell; without it one Fermi level for both spins
 };
 
 struct Iteration {
   int number = 0;
   double total = 0, error = 0, seconds = 0;
   double applications = 0;                   // of H per band and k-point
+  std::optional<double> moment;              // with spin only, Bohr magnetons per cell
 };
 
 struct Times { double setup = 0, bands = 0, density = 0, potential = 0; };
@@ -54,12 +58,17 @@ struct ScfResult {
                         // equal to energy.total() at self-consistency
   int occupied = 0;     // filled bands; with smearing as PlaneWaveSystem::occupied()
   double fermi = 0;                          // Hartree, with smearing only
-  std::vector<Eigen::VectorXd> occupations;  // per k-point, 1 = filled with two electrons
+  double fermiDown = 0;                      // another level than fermi with a fixed total moment only
+  std::vector<Eigen::VectorXd> occupations;  // per k-point, 1 = filled: with two electrons, with spin one
   double zeroWidth = 0;                      // total energy extrapolated to no smearing
   std::vector<Eigen::VectorXd> bands;        // per k-point, Hartree
   std::vector<Eigen::MatrixXcd> psi;         // per k-point, columns are bands
   Eigen::VectorXcd rho;                      // valence density rho(G)
   Eigen::VectorXd potential;                 // the local potential the bands were solved in, on the grid
+  // With spin only; potential is then that of spin up.
+  Eigen::VectorXd potentialDown;
+  Eigen::VectorXcd magnetisation;            // rho up - rho down, in G
+  double moment = 0, absoluteMoment = 0;     // its integral and that of its size, Bohr magnetons per cell
   Times times;
 };
 
@@ -86,17 +95,27 @@ class PlaneWaveSystem {
   const Eigen::VectorXcd& coreDensity() const { return rhoCore_; }
   // The operations that also fit the FFT grid and the k-points, and the irreducible points.
   const std::vector<SymmetryOperation>& operations() const { return operations_; }
+  // With spin the points are there twice, all of spin up first, each with half its
+  // weight: 2 weight occupation is the number of electrons with and without spin.
   const std::vector<KPoint>& kpoints() const { return kpoints_; }
+  int spins() const { return opt_.spin ? 2 : 1; }
+  int spinOf(std::size_t k) const { return opt_.spin && 2 * k >= kpoints_.size() ? 1 : 0; }
   bool metal() const { return opt_.smearing != Smearing::None; }
-  int occupied() const { return occupied_; }   // half the electrons, rounded up
+  // Half the electrons, rounded up; the bands of one spin with a fixed total moment.
+  int occupied(int spin = 0) const { return occupied_[spin]; }
   int bands() const { return opt_.bands; }
 
   Hamiltonian hamiltonian(const Vector3d& kFractional) const;
   // Atomic orbitals and some noise, enough to start davidson().
   Eigen::MatrixXcd startingBands(const Hamiltonian& h, int bands) const;
   // The local potential on the grid of a density, and its Hartree and xc energies.
-  struct Potential { Eigen::VectorXd v, vhxc; double hartree = 0, xc = 0; };
-  Potential potential(const Eigen::VectorXcd& rho) const;
+  struct Potential {
+    Eigen::VectorXd v, vhxc;
+    Eigen::VectorXd vDown, vhxcDown;   // with spin only; the others are then those of spin up
+    double hartree = 0, xc = 0;
+  };
+  // magnetisation: empty without spin.
+  Potential potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation = {}) const;
 
   ScfResult run(const std::function<void(const Iteration&)>& report, const ScfStart* from = nullptr) const;
 
@@ -107,9 +126,9 @@ class PlaneWaveSystem {
   PlaneWaves g_;
   std::vector<SymmetryOperation> operations_;
   std::vector<KPoint> kpoints_;
-  int occupied_ = 0;
+  std::array<int, 2> occupied_{};
   std::vector<SpeciesTables> tables_;
-  Eigen::VectorXcd vlocal_, rhoCore_, rhoStart_;
+  Eigen::VectorXcd vlocal_, rhoCore_, rhoStart_, magnetisationStart_;
   double ewald_ = 0, setupSeconds_ = 0;
 };
 

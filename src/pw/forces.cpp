@@ -51,7 +51,14 @@ Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
   const PlaneWaves& g = system.density();
   const std::size_t n = crystal.atoms.size();
   Forces out;
-  const PlaneWaveSystem::Potential v = system.potential(scf.rho);
+  PlaneWaveSystem::Potential v = system.potential(scf.rho, scf.magnetisation);
+  Eigen::VectorXd change = v.v - scf.potential;
+  if (system.spins() == 2) {
+    // The core density is shared evenly by the two spins, so its force is that of their mean potential.
+    // The correction takes the free atoms as without spin: their moment is only a guess.
+    v.vhxc = 0.5 * (v.vhxc + v.vhxcDown);
+    change = 0.5 * (change + v.vDown - scf.potentialDown);
+  }
 
   out.local = structureForces(system, scf.rho, [](const Species& s, double q) { return s.form->local(q); });
 
@@ -64,7 +71,7 @@ Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
   } else out.core.assign(n, Vector3d::Zero());
 
   // The bands are exact in the potential they were solved in, not in that of their own density.
-  out.scf = structureForces(system, coefficients(system, v.v - scf.potential), [](const Species& s, double q) { return s.form->rhoAtom(q); });
+  out.scf = structureForces(system, coefficients(system, change), [](const Species& s, double q) { return s.form->rhoAtom(q); });
 
   const std::vector<KPoint>& k = system.kpoints();
   const int nk = static_cast<int>(k.size());
