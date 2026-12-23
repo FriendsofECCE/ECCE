@@ -97,6 +97,11 @@ int main()
   Options acc;
   acc.acceptGap = true;
   check(add(j3, g, acc, l) && !l.matched && j3.hartree.size() == 15, "an accepted gap joins all points");
+  // Remove the last step again.
+  check(removeLast(j3) && j3.hartree.size() == 9 && j3.stepNames.size() == 1 && j3.links.empty() &&
+        j3.x.size() == 9 && j3.stepOf.back() == 0 && j3.mark.size() == 9, "the last step comes off again");
+  check(names(j3).back() == "Product" && !removeLast(j3), "its end is the product again; one step is not removed");
+  check(add(j3, g, acc, l) && j3.hartree.size() == 15, "and it can be added anew");
   // Other atoms.
   Step h = a;
   h.symbols[0] = "N";

@@ -59,6 +59,7 @@ const wxWindowID ID_NEWCALC = wxNewId();
 const wxWindowID ID_VIEW = wxNewId();
 const wxWindowID ID_PLAYBACK = wxNewId();
 const wxWindowID ID_ADDSTEP = wxNewId();
+const wxWindowID ID_REMOVESTEP = wxNewId();
 const wxWindowID ID_PICTURE = wxNewId();
 
 double factor(bool kcal) { return kcal ? HARTREE_KCAL : HARTREE_KJ; }
@@ -219,6 +220,9 @@ bool IRCPanel::Create(IPropCalculation *calculation,
   wxButton *addStep = new wxButton(this, ID_ADDSTEP, "Add next step...");
   addStep->SetToolTip("Join another IRC of this project after this path (reactant, intermediate, product)");
   bar->Add(addStep, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  wxButton *removeStep = new wxButton(this, ID_REMOVESTEP, "Remove last step");
+  removeStep->SetToolTip("Take the step added last off the joined path");
+  bar->Add(removeStep, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   p_options = new OptionsFold(this, "/IRCPanel/OptionsOpen", "Energy unit and export");
   bar->Add(p_options->button(), 0, wxALIGN_CENTER_VERTICAL);
   GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
@@ -282,6 +286,7 @@ bool IRCPanel::Create(IPropCalculation *calculation,
   Bind(wxEVT_BUTTON, &IRCPanel::OnExport, this, ID_EXPORT);
   Bind(wxEVT_BUTTON, &IRCPanel::OnNewCalc, this, ID_NEWCALC);
   Bind(wxEVT_BUTTON, &IRCPanel::OnAddStep, this, ID_ADDSTEP);
+  Bind(wxEVT_BUTTON, &IRCPanel::OnRemoveStep, this, ID_REMOVESTEP);
   Bind(wxEVT_BUTTON, &IRCPanel::OnPicture, this, ID_PICTURE);
   Bind(wxEVT_RADIOBOX, &IRCPanel::OnView, this, ID_VIEW);
 
@@ -857,6 +862,33 @@ bool IRCPanel::addStep(const std::string& name, bool acceptGap, std::string& mes
   p_joinInfo->Wrap(std::max(200, GetClientSize().x - 30));
   Layout();
   return true;
+}
+
+bool IRCPanel::removeStep(std::string& message)
+{
+  if (!p_isJoined || !ircjoin::removeLast(p_joined)) {
+    message = "No step has been added.";
+    return false;
+  }
+  p_selected = -1;
+  fill();
+  wxString info;
+  for (size_t i = 0; i < p_joined.stepNames.size(); i++)
+    info += (i ? " + " : "Joined: ") + wxString::FromUTF8(p_joined.stepNames[i].c_str());
+  if (p_joined.stepNames.size() < 2) info = "";
+  p_joinInfo->SetLabel(info);
+  p_joinInfo->Show(!info.empty());
+  p_joinInfo->Wrap(std::max(200, GetClientSize().x - 30));
+  Layout();
+  message = "Removed the last step.";
+  return true;
+}
+
+void IRCPanel::OnRemoveStep(wxCommandEvent&)
+{
+  std::string why;
+  if (!removeStep(why))
+    wxMessageBox(wxString::FromUTF8(why.c_str()), "Remove last step", wxOK | wxICON_INFORMATION, this);
 }
 
 void IRCPanel::OnAddStep(wxCommandEvent&)

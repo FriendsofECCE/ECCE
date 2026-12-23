@@ -639,6 +639,14 @@ points that many ticks of play show, and the reply carries `repeat=<word>`.
 `GTSTRESS: repeat=<word> frames=<n> order: ...` (two passes). Test:
 `tests/apps/irc_panel_test.py`.
 
+IRC Path, several steps joined (#1147): `ircadd <calculation> [gap]` does
+"Add next step..." (a name beside the open one, a path or a URL; `gap`
+accepts a step whose end meets neither end of the path) and logs
+`ircadd ok|failed steps=<n> marks=<point:name; ...>: <message>`.
+`ircpath` logs `steps=` and `marks=` as well. `ircpng <file> [W H]` writes
+the plot as a picture (`ircpng ok|failed`). `ircremove` is "Remove last step"
+(logs `ircremove ok|failed steps=<n> marks=...`). Test: `tests/apps/irc_join_test.py`.
+
 ### The box of an MD run in Geometry Trace (#1181)
 
 A run whose structure has no cell but whose results have LATTICEVEC (GROMACS,

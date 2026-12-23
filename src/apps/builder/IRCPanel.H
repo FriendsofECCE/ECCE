@@ -113,6 +113,9 @@ class IRCPanel : public VizPropertyPanel
        */
       bool addStep(const std::string& calc, bool acceptGap, std::string& message);
 
+      /** Takes the last joined step off again; false (and why) if none is left to remove. */
+      bool removeStep(std::string& message);
+
       /** Steps joined so far (1: this calculation only). */
       int steps() const { return p_isJoined ? (int)p_joined.stepNames.size() : 1; }
 
@@ -134,6 +137,7 @@ class IRCPanel : public VizPropertyPanel
       void OnExport(wxCommandEvent& event);
       void OnNewCalc(wxCommandEvent& event);
       void OnAddStep(wxCommandEvent& event);
+      void OnRemoveStep(wxCommandEvent& event);
       void OnPicture(wxCommandEvent& event);
       void OnRow(wxGridEvent& event);
       void OnView(wxCommandEvent& event);
