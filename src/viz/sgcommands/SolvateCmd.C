@@ -49,9 +49,10 @@ bool SolvateCmd::execute()
    solvate::SolventBox box;
    string err;
    const string solvent = getParameter("solvent")->getString();
-   if (solvent.empty() || solvent.find('/') != string::npos ||
-       !solvate::readSolventBox(string(Ecce::ecceDataPath()) +
-                                "/client/solvents/" + solvent + ".xyz", box, &err)) {
+   // A name is a shipped box; anything with a slash is a file of the user's.
+   const string path = solvent.find('/') != string::npos ? solvent :
+       string(Ecce::ecceDataPath()) + "/client/solvents/" + solvent + ".xyz";
+   if (solvent.empty() || !solvate::readSolventBox(path, box, &err)) {
       setErrorMessage(err.empty() ? "unknown solvent " + solvent : err);
       return false;
    }

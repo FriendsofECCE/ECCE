@@ -1135,7 +1135,7 @@ void Builder::runBuilderScript(const std::string& file)
           }
         }
       } else if (w[0] == "solvate" && frag) {
-        //  solvate [solvent NAME] [margin A] [scale S]: Build > Solvate.
+        //  solvate [solvent NAME|FILE.xyz] [margin A] [scale S]: Build > Solvate.
         std::string solvent = "water216";
         double margin = 10.0, scale = 1.0;
         bool valid = (w.size() % 2) == 1;
@@ -1146,7 +1146,7 @@ void Builder::runBuilderScript(const std::string& file)
           else valid = false;
         }
         if (!valid || !(margin >= 1.0 && margin <= 50.0) || !(scale >= 0.3 && scale <= 2.0))
-          outcome = "FAIL: solvate [solvent NAME] [margin 1-50] [scale 0.3-2]";
+          outcome = "FAIL: solvate [solvent NAME|FILE.xyz] [margin 1-50] [scale 0.3-2]";
         else {
           std::string message;
           if (!solvateStructure(solvent, margin, scale, message))

@@ -129,6 +129,27 @@ int main(int argc, char** argv) {
     CHECK(!fill({}, {}, flat, w, opt, res, &err), "flat cell accepted");
   }
 
+  // 5. A solvent box of the user's own, read from any path.
+  {
+    const string f = "solvate_custom_test.xyz";
+    FILE *o = fopen(f.c_str(), "w");
+    fprintf(o, "27 1\n12.0 12.0 12.0\n");
+    for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) for (int k = 0; k < 3; ++k)
+      fprintf(o, "Ar %.2f %.2f %.2f\n", 2.0 + 4.0*i, 2.0 + 4.0*j, 2.0 + 4.0*k);
+    fclose(o);
+    SolventBox a;
+    CHECK(readSolventBox(f, a, &err) && a.name == "solvate_custom_test" &&
+          a.molecules() == 27 && a.symbols[0] == "Ar", "custom box: %s", err.c_str());
+    Cell c;
+    cube(c, 24.0);
+    Result res;
+    CHECK(fill({}, {}, c, a, opt, res, &err) && res.molecules == 8 * 27,
+          "custom box fills %d molecules", res.molecules);
+    remove(f.c_str());
+    CHECK(!readSolventBox("/nonexistent/none.xyz", a, &err) && !err.empty(),
+          "a missing file is not reported");
+  }
+
   printf(failures ? "solvate_test: %d failure(s)\n" : "solvate_test: all passed\n", failures);
   return failures ? 1 : 0;
 }

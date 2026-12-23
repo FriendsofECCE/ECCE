@@ -4054,9 +4054,21 @@ void Builder::OnSolvate(wxCommandEvent&)
   wxChoice *solvent = new wxChoice(&dlg, wxID_ANY);
   for (const string& n : names) solvent->Append(n);
   int sel = solvent->FindString(last);
+  if (sel == wxNOT_FOUND && last.Contains("/") && wxFileExists(last))
+    sel = solvent->Append(last);
   solvent->SetSelection(sel == wxNOT_FOUND ? 0 : sel);
   grid->Add(solvent, 0);
-  grid->AddSpacer(0);
+  wxButton *other = new wxButton(&dlg, wxID_ANY, _("File..."));
+  other->SetToolTip(_("A solvent box of your own: an XYZ file in the same format as the shipped ones"));
+  other->Bind(wxEVT_BUTTON, [&dlg, solvent](wxCommandEvent&) {
+    wxFileDialog fd(&dlg, _("Solvent box"), "", "", "XYZ (*.xyz)|*.xyz",
+                    wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    if (fd.ShowModal() != wxID_OK) return;
+    int at = solvent->FindString(fd.GetPath());
+    if (at == wxNOT_FOUND) at = solvent->Append(fd.GetPath());
+    solvent->SetSelection(at);
+  });
+  grid->Add(other, 0);
   const bool cell = frag->getLattice() != 0;
   grid->Add(new wxStaticText(&dlg, wxID_ANY, _("Margin:")), 0, wxALIGN_CENTER_VERTICAL);
   wxSpinCtrlDouble *marg = new wxSpinCtrlDouble(&dlg, wxID_ANY, "",

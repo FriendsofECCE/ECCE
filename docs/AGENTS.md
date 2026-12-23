@@ -396,8 +396,10 @@ caps=M`; undo restores the periodic structure. The geometry is in the wx-free
 Build > Solvate (#1118) fills the periodic cell, or a rectangular cell of
 the structure's extent plus a margin (structure centred), with a shipped
 solvent box (`data/client/solvents/*.xyz`), on the client, for any code.
-Builder script: `solvate [solvent NAME] [margin A] [scale S]` (defaults
-water216, 10 A, 1.0; scale times the sum of vdW radii is the solute-solvent
+Builder script: `solvate [solvent NAME|FILE.xyz] [margin A] [scale S]` (defaults
+water216, 10 A, 1.0; a solvent with a `/` is read as a file of the same
+format as the shipped ones: first line "natoms atoms-per-molecule", second
+the box edges in A; scale times the sum of vdW radii is the solute-solvent
 cut-off). It prints `BUILDER: solvate molecules=N added=M atoms=T cell=A B C
 density=D`; undo removes the solvent. Waters are HOH residues (OW, HW1, HW2),
 and GROMACS Prepare skips `gmx solvate` for a structure that has them
