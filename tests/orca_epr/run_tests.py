@@ -46,14 +46,14 @@ def main():
         d = deck(work, "ES.Theory.EPR.Use: 0\nES.Theory.EPR.GTensor: 1\n")
         check("%eprnmr" not in d, "EPR off: no block even with options stored")
         d = deck(work, "ES.Theory.EPR.Use: 1\nES.Theory.EPR.GTensor: 1\nES.Theory.EPR.Hyperfine: 1\nES.Theory.EPR.Elements: N, O\n")
-        check("%eprnmr\n  gtensor 1\n  Nuclei = all N { aiso, adip, aorb }\n  Nuclei = all O { aiso, adip, aorb }\nend\n" in d,
+        check("%eprnmr\n  gtensor true\n  Nuclei = all N { aiso, adip, aorb }\n  Nuclei = all O { aiso, adip, aorb }\nend\n" in d,
               "g tensor + hyperfine for N and O")
         d = deck(work, "ES.Theory.EPR.Use: 1\nES.Theory.EPR.GTensor: 1\nES.Theory.EPR.Hyperfine: 1\nES.Theory.EPR.Elements:\n")
         check("Nuclei = all { aiso, adip, aorb }" in d, "no elements: all nuclei")
         d = deck(work, "ES.Theory.EPR.Use: 1\nES.Theory.EPR.GTensor: 0\nES.Theory.EPR.Hyperfine: 1\nES.Theory.EPR.Elements: n\n")
         check("gtensor" not in d and "all N {" in d, "hyperfine only; symbol capitalised")
         d = deck(work, "ES.Theory.EPR.Use: 1\nES.Theory.EPR.GTensor: 1\nES.Theory.EPR.Hyperfine: 0\n")
-        check("gtensor 1" in d and "Nuclei" not in d, "g tensor only")
+        check("gtensor true" in d and "Nuclei" not in d, "g tensor only")
     print("FAILED: %d" % fails if fails else "all passed")
     return 1 if fails else 0
 

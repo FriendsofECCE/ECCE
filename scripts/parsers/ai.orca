@@ -300,7 +300,7 @@ class Orca(Generator):
             return b''
         result = b'%eprnmr\n'
         if v('ES.Theory.EPR.GTensor') != b'0':
-            result += b'  gtensor 1\n'
+            result += b'  gtensor true\n'
         if v('ES.Theory.EPR.Hyperfine') == b'1':
             elements = re.findall(rb'[A-Za-z]{1,2}', v('ES.Theory.EPR.Elements')) or [b'all']
             for el in elements:
