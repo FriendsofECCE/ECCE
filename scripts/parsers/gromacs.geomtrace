@@ -11,7 +11,7 @@
 #
 #     ECCE-TRAJ frame <n> atoms <N> time <t>             (ps; older runs have none)
 #     ECCE-TRAJ box <a> <b> <c> <alpha> <beta> <gamma>   (CRYST1; older runs have none)
-#     <element> <x> <y> <z>        (Angstrom, one line per atom)
+#     <element> <x> <y> <z>        (Angstrom, one line per atom; X for a bead)
 #     ECCE-TRAJ end
 #
 #   gromacs.desc ships that file whole (File=), one record per frame here:
@@ -33,7 +33,9 @@ coords, labels, box, times = [], [], [], []
 def flush():
     if not coords:
         return
-    print("key: GEOMTRACE\nsize:\n1 {} 3\nrowlabels:\n{}".format(len(coords), "".join(labels)))
+    # Beads have no element: a frame of X only.
+    key = "BEADTRACE" if all(label.endswith("-X") for label in labels) else "GEOMTRACE"
+    print("key: {}\nsize:\n1 {} 3\nrowlabels:\n{}".format(key, len(coords), "".join(labels)))
     print("columnlabels:\nX Y Z\nvalues:")
     for coord in coords:
         print(" " + coord)

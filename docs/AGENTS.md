@@ -459,6 +459,13 @@ writes `<name>.pov` as File > Save does. `viewer-scenes <outdir> <script>
 <file.mvm>` runs a script on a stored structure without the Builder. Test:
 `tests/beads/beads_viewer_test.py` (`--time` for frame times of 5000 beads).
 
+A GROMACS run whose particles are all Martini beads (masses 36, 45, 54, 72) is
+stored and shown as beads (#1201): launch writes `ecce-structure.mvm`, marks the
+.mdp `; ECCE-BEADS`, and the Viewer and Geometry Trace use the beads (radius
+from sigma of the type, colour by type letters; frames are BEADTRACE in
+Angstrom). Any other GROMACS run is unchanged. Test:
+`tests/martini/beads_view_test.py`.
+
 `saveimage <path.png> <factor> [white]` (scene script, `ECCE_VIEWER_SCENE`)
 is File > Save Image...: a PNG of the 3-D view at `factor` (1, 2, 4) times
 its size, drawn with blended transparency (not the on-screen screen-door
