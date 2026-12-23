@@ -1,0 +1,12 @@
+ CP2K| version string:                    CP2K version 2023.1
+ CP2K| source code revision number:                          git:3b4a3a1
+
+ ENERGY| Total FORCE_EVAL ( QS ) energy (a.u.):               -17.152634508923402
+
+ ATOMIC FORCES in [a.u.]
+
+ # Atom   Kind   Element          X              Y              Z
+      1      1      O         0.00000000    -0.00000000     0.04382016
+      2      2      H        -0.02843191     0.00000000    -0.02191008
+      3      2      H         0.02843191     0.00000000    -0.02191008
+ SUM OF ATOMIC FORCES           0.00000000    -0.00000000     0.00000000     0.00000000

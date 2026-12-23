@@ -23,10 +23,14 @@ def _num(value):
 
 values, labels = [], []
 for line in sys.stdin:
-    if re.search(r"FORCES\|\s+Sum", line, re.ASCII):
+    if re.search(r"FORCES\|\s+Sum|SUM OF ATOMIC FORCES", line, re.ASCII):
         break
     match = re.search(r"FORCES\|\s+(\d+)\s+(-?\d\S*)\s+(-?\d\S*)\s+(-?\d\S*)\s+\d\S*\s*$",
                       line, re.ASCII)
+    if not match:
+        # CP2K 2023.1 and earlier: "atom kind element x y z", in a.u. as well.
+        match = re.search(r"^\s*(\d+)\s+\d+\s+[A-Za-z]{1,2}\d*\s+(-?\d\S*)\s+(-?\d\S*)\s+(-?\d\S*)\s*$",
+                          line, re.ASCII)
     if not match:
         continue
     labels.append(match[1])

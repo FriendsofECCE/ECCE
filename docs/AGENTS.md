@@ -370,6 +370,8 @@ DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
 and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names an original
 `cpfrag.pl`.
 
+CP2K forces are read from both CP2K block forms (`FORCES| Atomic forces` and, for 2023.1 and earlier, `ATOMIC FORCES in [a.u.]`) into `EGRADVEC`; `tests/parsers/cp2k_old_forces_test.py`.
+
 GROMACS and CP2K parity is registered as `parsers_ai_gromacs` and
 `parsers_ai_cp2k`. Run `ctest --test-dir build-cmake -R
 '^parsers_ai_(gromacs|cp2k)$' --output-on-failure`.
