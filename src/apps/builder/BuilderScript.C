@@ -2547,6 +2547,8 @@ void Builder::runBuilderScript(const std::string& file)
         if (!ip) {
           outcome = "no IRC Path panel";
         } else {
+          fprintf(stderr, "BUILDER: ircpath steps=%d marks=%s\n", ip->steps(),
+                  ip->markText().c_str());
           fprintf(stderr, "BUILDER: ircpath points=%d %s\n", ip->points(),
                   ip->exportCsv(wxString::FromUTF8(w[1].c_str()),
                                 w.size() > 2 && w[2] == "kcal")
@@ -2739,6 +2741,27 @@ void Builder::runBuilderScript(const std::string& file)
           if (ip)
             fprintf(stderr, "BUILDER: ircplayopt mobox enabled=%d on=%d\n",
                     ip->showMoAvailable() ? 1 : 0, ip->showMo() ? 1 : 0);
+        }
+      } else if ((w[0] == "ircadd" || w[0] == "ircpng") && w.size() >= 2) {
+        //  ircadd <calculation> [gap]: IRC Path panel, "Add next step..."
+        //  without the dialog; ircpng <file> [W H]: the plot as a picture.
+        IRCPanel *ip = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((ip = dynamic_cast<IRCPanel*>(p)) != 0) break;
+        if (!ip) {
+          outcome = "no IRC Path panel";
+        } else if (w[0] == "ircadd") {
+          std::string msg;
+          const bool ok = ip->addStep(w[1], w.size() > 2 && w[2] == "gap", msg);
+          fprintf(stderr, "BUILDER: ircadd %s steps=%d marks=%s: %s\n",
+                  ok ? "ok" : "failed", ip->steps(), ip->markText().c_str(), msg.c_str());
+        } else {
+          const int pw = w.size() > 3 ? atoi(w[2].c_str()) : 900;
+          const int ph = w.size() > 3 ? atoi(w[3].c_str()) : 600;
+          fprintf(stderr, "BUILDER: ircpng %s\n",
+                  ip->savePng(wxString::FromUTF8(w[1].c_str()), pw, ph) ? "ok" : "failed");
         }
       } else if (w[0] == "ircaxes" && w.size() >= 2) {
         //  ircaxes <i>: the IRC Path axis labels, table headers and hover text
