@@ -222,6 +222,10 @@ if [ -f "$c2s_tpl" ] \
   mkdir -p "$c2s_dir" 2>/dev/null && cp "$c2s_tpl" "$c2s_dir/CONFIG.localhost" 2>/dev/null || true
 fi
 
+# Before the first window: over ssh it could wait 25 s (#372).
+. "$ECCE_HOME/bin/ecce-session-lib.sh" || exit 1
+ecce_portal_env
+
 # The start window asks where the user keeps their work (#240); only
 # explicit configuration skips it. 3 is "Quit" in it; any other failure
 # goes on as if it had not been there. The tools it runs (ecce-localdata)
@@ -235,7 +239,6 @@ fi
 # Every `ecce` is a session of its own (#233), even when started from a
 # shell that inherited another session's id; every process it starts
 # inherits this one.
-. "$ECCE_HOME/bin/ecce-session-lib.sh" || exit 1
 ecce_ssh_timing "ecce: start window done"
 ECCE_SESSION_ID="$(ecce_new_session_id)"
 export ECCE_SESSION_ID

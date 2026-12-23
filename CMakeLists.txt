@@ -2128,6 +2128,7 @@ ecce_ssh_timing \"ecce-${_app}: broker start done\"")
     # The user's own server choice (#240) makes this a -remote session.
     set(_usermode ". \"$ECCE_HOME/bin/ecce-session-lib.sh\" || exit 1
 ecce_ssh_timing \"ecce-${_app}: starts\"
+ecce_portal_env
 ecce_user_server_mode")
     set(_datamode "# Data mode for the whole session (#216): ECCE_LOCAL_DATA when set (empty
 # means a data server), else the LocalData preference. Exported, so every
@@ -2309,6 +2310,7 @@ if [ -z \"\${ECCE_LOCAL_DATA+x}\" ] && [ -z \"$ECCE_REMOTE_SERVER\" ] && [ -x \"
   if [ -n \"$ECCE_LOCAL_DATA\" ]; then export ECCE_LOCAL_DATA_FROM_PREF=1; fi
 fi
 . \"$ECCE_HOME/bin/ecce-session-lib.sh\" || exit 1
+ecce_portal_env
 ecce_session_ensure
 if [ -z \"$ECCE_STARTED_BY_GATEWAY\" ]; then
   if [ -z \"$ECCE_NO_MESSAGING\" ]; then
@@ -3473,6 +3475,8 @@ add_test(NAME session-display-gate COMMAND bash
          ${CMAKE_SOURCE_DIR}/tests/session/display_gate.sh ${CMAKE_SOURCE_DIR})
 set_tests_properties(session-display-gate PROPERTIES SKIP_RETURN_CODE 77)
 if(NOT WIN32 AND NOT APPLE)
+  add_test(NAME session-portal-env COMMAND bash
+           ${CMAKE_SOURCE_DIR}/tests/session/portal_env.sh ${CMAKE_SOURCE_DIR})
   add_test(NAME session-lock-holder COMMAND bash
            ${CMAKE_SOURCE_DIR}/tests/session/gateway_lock_holder.sh ${CMAKE_SOURCE_DIR})
   add_test(NAME session-control-dir-claim COMMAND bash
