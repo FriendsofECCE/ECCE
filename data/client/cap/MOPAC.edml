@@ -54,6 +54,7 @@
   rather than advertising a capability the input generator drops.
 -->
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 
 <!-- Angular momentum ordering of the molecular orbital coefficients.

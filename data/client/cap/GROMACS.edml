@@ -24,6 +24,7 @@
    lookup by type then cannot find it.
 -->
 <appdescriptor>
+<ConstraintKinds>none</ConstraintKinds>
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
 
 <DataFiles>

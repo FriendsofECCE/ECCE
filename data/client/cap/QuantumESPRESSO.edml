@@ -84,6 +84,7 @@
   than advertising a capability the input generator drops.
 -->
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 
 <!-- One plane-wave theory, one runtype.  "PW" is the plane-wave

@@ -17,6 +17,7 @@
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
 <Periodic>true</Periodic>
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <Editor theorydialog="eccepwtheory.dlg" runtypedialog="eccepwruntype.dlg">
   <RequiresPeriodic>true</RequiresPeriodic>

@@ -17,6 +17,7 @@
 <SupportsBeads>true</SupportsBeads>
 <Periodic>true</Periodic>
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <Editor theorydialog="lammpstheory.py" runtypedialog="lammpsruntype.py">
   <Theory category="FF" name="LJ" needsBasis="false">

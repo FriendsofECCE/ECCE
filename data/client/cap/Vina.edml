@@ -19,6 +19,7 @@
 <appdescriptor>
 
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 <!-- No Charge, Spin Mult. or Open Shells in the editor: Vina ignores them
      (the ligand charge is a Runtype Details setting). -->
 <ChargeAndSpin>false</ChargeAndSpin>

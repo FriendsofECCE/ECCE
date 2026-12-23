@@ -5,6 +5,7 @@
 -->
 
 <appdescriptor>
+<ConstraintKinds>none</ConstraintKinds>
 
 <GaussianBasisSetRules>
   <MaxLValue>6</MaxLValue>

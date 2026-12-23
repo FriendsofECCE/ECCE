@@ -2726,6 +2726,11 @@ add_test(NAME bonddistort COMMAND bonddistort_test)
 set_tests_properties(bonddistort PROPERTIES ENVIRONMENT
   "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 
+# What each code does with the Builder's constraints, from its .edml (#1483).
+add_executable(constraint_use_test tests/geomconstraint/constraint_use_test.C)
+add_test(NAME constraint_use COMMAND python3
+  ${CMAKE_SOURCE_DIR}/tests/geomconstraint/constraint_use_test.py $<TARGET_FILE:constraint_use_test>)
+
 # CoordCombine: take some atoms' coordinates from another structure (#620).
 add_executable(coordcombine_test tests/tdat/coordcombine_test.C)
 target_link_libraries(coordcombine_test PRIVATE eccetdat ecceutil)

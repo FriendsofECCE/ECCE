@@ -23,6 +23,7 @@
 <appdescriptor>
 
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <Editor theorydialog="mlptheory.py" runtypedialog="mlpruntype.py">
   <Theory category="SE" name="MACE" needsBasis="false">

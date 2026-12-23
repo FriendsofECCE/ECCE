@@ -47,6 +47,8 @@
   Enables Geometry and Partial Charge sub dialogs if runtype is appropriate
 -->
 <SupportsConstraints>true</SupportsConstraints>
+<ConstraintKinds>fixed, bond, angle, torsion</ConstraintKinds>
+<ConstraintRuntypes>Geometry, GeoVib</ConstraintRuntypes>
 
 
 <GeometryConstraintRules>
