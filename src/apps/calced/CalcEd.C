@@ -789,8 +789,7 @@ void CalcEd::setContext(const string& url, const string& codeName)
   if (IsShown() || ToolTabs::hosts(this)) Raise();
 
   // A calculation with unsaved changes?
-  if (p_iCalc && url != p_context
-          && p_feedback->getEditStatus() == WxFeedback::MODIFIED) {
+  if (p_iCalc && url != p_context && hasUnsavedEdits()) {
     ewxMessageDialog *dialog = new ewxMessageDialog(this,
             "The current calculation has unsaved changes!  Do you "
             "want to save changes before changing context?",
@@ -853,6 +852,11 @@ void CalcEd::setContext(const string& url, const string& codeName)
     updateNotes();
     verifyInput();
     enableLaunch();
+    //  A code asked for that is not the stored one is the user's choice.
+    const JCode *stored = p_iCalc->application();
+    p_markedOnOpen =
+        p_feedback->getEditStatus() == WxFeedback::MODIFIED &&
+        (codeName == "" || (stored && stored->name() == codeName));
     if (msgFlag) {
       p_feedback->setMessage("Calculation context set to " + p_iCalc->getName()
                              + ".", WxFeedback::INFO);
@@ -1209,8 +1213,30 @@ string CalcEd::getContext() const
 
 void CalcEd::setEditStatus(WxFeedback::EditStatus status)
 {
+  p_markedOnOpen = false;
   p_feedback->setEditStatus(status);
   if (p_setupArea) p_setupArea->statusChanged();
+}
+
+
+//  MODIFIED also means "the input file has to be made (again)", which the
+//  opening of a new or duplicated calculation sets by itself so that Save
+//  and Launch write it.  Closing loses nothing then: the next opening marks
+//  it again, so there is nothing to ask about (#1291).
+bool CalcEd::hasUnsavedEdits() const
+{
+  return p_feedback->getEditStatus() == WxFeedback::MODIFIED &&
+         !p_markedOnOpen;
+}
+
+
+//  The details' default values arrive after the opening: Save is enabled for
+//  them, but they are no edit unless the user made one before.
+void CalcEd::enableSaveForDefaults()
+{
+  const bool edited = hasUnsavedEdits();
+  enableSave();
+  p_markedOnOpen = !edited;
 }
 
 
@@ -5932,7 +5958,7 @@ wxWindowID CalcEd::doClose(const bool& allowCancel)
 {
   wxWindowID answer = wxID_ANY;
 
-  if (p_feedback->getEditStatus() == WxFeedback::MODIFIED) {
+  if (hasUnsavedEdits()) {
     long buttonFlags = wxYES_NO | wxYES_DEFAULT | wxICON_QUESTION;
     buttonFlags |= allowCancel ? wxCANCEL : 0;
     ewxMessageDialog *dialog = new ewxMessageDialog(this,
@@ -6775,7 +6801,7 @@ void CalcEd::processTheoryInput(const char* databuf)
         populateSummaryField("TheorySummary");
       }
       if (p_feedback->getEditStatus() != WxFeedback::READONLY) {
-        enableSave();
+        enableSaveForDefaults();
       }
     }
     //  Readiness depends on these details; codes without a basis choice
@@ -6868,7 +6894,7 @@ void CalcEd::processRuntypeInput(const char* databuf)
         populateSummaryField("RuntypeSummary");
       }
       if (p_feedback->getEditStatus() != WxFeedback::READONLY) {
-        enableSave();
+        enableSaveForDefaults();
       }
     }
     //  Readiness depends on these details; codes without a basis choice

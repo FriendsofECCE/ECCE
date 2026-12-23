@@ -6,6 +6,10 @@ The main window's close asks before quitting whatever tab is in front
 The Quit question belongs to the window, not to the Organizer's tab: a
 close with a clean Builder or Calculation Editor tab selected must ask
 exactly as a close with the Organizer tab selected does.
+
+The editor marks a calculation whose input file has to be made (again) as
+modified when it opens it.  That is no edit, so nothing may ask about
+unsaved changes then; after a real edit the Save question must come.
 """
 
 import os
@@ -36,10 +40,13 @@ def check(ok, what, detail=""):
     sys.stdout.flush()
 
 
-def closeWithTab(display, tool, url, label):
+def closeWithTab(display, tool, url, label, edit=()):
     """Start `tool` (nothing edited), then close the window: the Quit
-    question must come up, and Cancel must leave the session running."""
-    one.setLayout(display, "small")
+    question must come up, and Cancel must leave the session running.  With
+    `edit` (commands that change the calculation) Quit is followed by the
+    tool's Save question, whose Cancel also keeps the session."""
+    # Only the normal layout has the Set-up area that `edit` works in.
+    one.setLayout(display, "normal" if edit else "small")
     data = tempfile.mkdtemp(prefix="ecce-close-data-")
     work = tempfile.mkdtemp(prefix="ecce-close-")
     try:
@@ -58,12 +65,21 @@ def closeWithTab(display, tool, url, label):
         def inspect(_display):
             if tool:
                 append("start %s %s" % (tool, calc if url else ""), 25)
+            for line in edit:
+                append(line, 6)
             append("tabsel", 2)
             append("hostclose", 4)
             append("answer cancel", 4)   # Quit ECCE: Cancel, still running
             append("inprocess", 3)
             append("hostclose", 4)
             append("answer", 4)          # Quit
+            if edit:
+                append("answer cancel", 4)   # Save changes?: Cancel
+                append("inprocess", 3)
+                append("hostclose", 4)
+                append("answer", 4)
+                append("answer no", 4)
+            append("dialoginfo", 2)      # names a question left standing
             time.sleep(20)
 
         result = apps.run(display, "organizer", windowTimeout=60, settle=20,
@@ -74,13 +90,25 @@ def closeWithTab(display, tool, url, label):
         log = result.log or ""
         for line in re.findall(r"^ECCE close:.*$", log, re.M):
             print("     " + line)
-        check(pb.answers(log, "answer cancel") == ["answered Quit ECCE"],
+        if edit:
+            check("ConvergenceIterations 37: no" not in log, "%s: the edit was made" % label,
+                  str(re.findall(r"^ECCE_TEST_ORGANIZER: setup.*$", log, re.M)))
+        save = "answered Save NWChem Editor Changes?"
+        check(pb.answers(log, "answer cancel") ==
+              ["answered Quit ECCE"] + ([save] if edit else []),
               "%s: closing the window asks Quit ECCE" % label,
               str(pb.answers(log, "answer cancel")) +
               "\n" + "\n".join(re.findall(r"^ECCE close:.*$", log, re.M)))
-        check(len(pb.answers(log, "inprocess")) == 1,
+        check(len(pb.answers(log, "inprocess")) == (2 if edit else 1),
               "%s: Cancel leaves the session running" % label,
               str(pb.answers(log, "inprocess")))
+        asked = (save in pb.answers(log, "answer") or
+                 "modal title=Save" in log)
+        check(asked == bool(edit),
+              "%s: %s" % (label, "an edit is asked about" if edit
+                          else "nothing edited, no Save question"),
+              str(pb.answers(log, "answer")) +
+              str(re.findall(r"modal title=.*", log)))
         check(result.returncode == 0 and "Aborted" not in log,
               "%s: the second close ends the process cleanly" % label,
               "returncode %s\n%s" % (result.returncode, log[-800:]))
@@ -94,6 +122,10 @@ def main():
         closeWithTab(display, None, False, "Organizer tab")
         closeWithTab(display, "Builder", True, "clean Builder tab")
         closeWithTab(display, "CalculationEditor", True, "Calculation Editor tab")
+        closeWithTab(display, "CalculationEditor", True,
+                     "edited Calculation Editor tab",
+                     ["setup theory",
+                      "setup set ES.Theory.SCF.ConvergenceIterations 37"])
         if failures:
             results.fail("close-asks", "; ".join(failures))
     run_tests.checkApp = checkApp
