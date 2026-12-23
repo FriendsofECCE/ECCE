@@ -4,7 +4,7 @@
     gen_oracle.py ORCA_EXE WORK_DIR [CASE ...]
 """
 import json, os, re, subprocess, sys
-from cases import CASES, MOLECULES
+from cases import CASES, MOLECULES, options
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # No resolution of the identity, all electrons excited (ORCA freezes the core
@@ -13,34 +13,35 @@ DECK = """! %s %s NORI NoFrozenCore VeryTightSCF DEFGRID3
 %%maxcore 1500
 %s
   nroots %d
-  triplets true
-  etol 1e-8
+%s  etol 1e-8
   rtol 1e-7
 end
-* xyz 0 1
+* xyz 0 %d
 %s*
 """
 
 
 def parse(out):
-    """[spin, hartree, strength (null for a triplet)] in the order ORCA prints."""
+    """[spin, hartree, strength (null for a triplet), <S^2> of an open shell], as ORCA orders them."""
     states, spin = [], None
     for line in out.splitlines():
         m = re.search(r"EXCITED STATES \((SINGLETS|TRIPLETS)\)", line)
         if m:
             spin = m.group(1)[:-1].lower()
-        m = re.match(r"STATE\s+\d+:\s+E=\s+(-?[\d.]+) au", line)
+        m = re.match(r"STATE\s+\d+:\s+E=\s+(-?[\d.]+) au(?:.*<S\*\*2>\s*=\s*([\d.]+))?", line)
         if m:
-            states.append([spin, float(m.group(1)), None])
+            states.append([spin or "unrestricted", float(m.group(1)), None])
+            if spin is None:
+                states[-1].append(float(m.group(2)))
     block = out.split("ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS", 1)[1]
     rows = []
     for line in block.splitlines()[1:]:
         if "SPECTRUM" in line:
             break
         m = re.search(r"->\s+(\d+)-(\d)A\w*\s+([\d.]+)\s+[\d.]+\s+[\d.]+\s+([\d.]+)", line)
-        if m and m.group(2) == "1":
+        if m and m.group(2) != "3":
             rows.append((float(m.group(3)) / 27.211386, float(m.group(4))))
-    singlets = [s for s in states if s[0] == "singlet"]
+    singlets = [s for s in states if s[0] != "triplet"]
     if len(rows) != len(singlets):
         raise SystemExit("spectrum rows: %d, singlets: %d" % (len(rows), len(singlets)))
     for s, (e, f) in zip(singlets, rows):
@@ -56,12 +57,13 @@ def main():
     ref = json.load(open(path)) if os.path.exists(path) else {}
     os.makedirs(os.path.join(HERE, "orca"), exist_ok=True)
     for name in sys.argv[3:] or CASES:
-        mol, basis, method, n, key = CASES[name]
+        mol, basis, method, n, key = CASES[name][:5]
+        full, doublet = options(name)
         xyz = "".join("%s %.10f %.10f %.10f\n" % a for a in MOLECULES[mol])
-        block = "%cis" if method == "hf" else "%tddft\n  tda true"
+        block = "%cis" if method in ("hf", "uhf") and not full else "%tddft\n  tda " + ("false" if full else "true")
         deck = os.path.join(HERE, "orca", name + ".inp")
         with open(deck, "w") as f:
-            f.write(DECK % (key, basis, block, n, xyz))
+            f.write(DECK % (key, basis, block, n, "" if doublet else "  triplets true\n", 2 if doublet else 1, xyz))
         d = os.path.join(work, name)
         os.makedirs(d, exist_ok=True)
         with open(deck) as f, open(os.path.join(d, name + ".inp"), "w") as g:

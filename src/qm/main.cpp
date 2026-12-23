@@ -176,7 +176,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<qm::ExcitedOutput> excited;
     auto excite = [&]() -> const qm::ExcitedOutput* {
       if (in.excited_states > 0 && r.converged)
-        excited.reset(new qm::ExcitedOutput(qm::excited_states(*basis, at, in.scf, r, in.excited_states, in.excited_spin)));
+        excited.reset(new qm::ExcitedOutput(qm::excited_states(*basis, at, in.scf, r, in.excited_states, in.excited_spin, in.excited_full)));
       return excited.get();
     };
     qm::ResultsTraces traces;

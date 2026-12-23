@@ -51,6 +51,7 @@ names the line.
 | `field_step` | number, in atomic units: electric field of the finite-field polarizability | 0.001 |
 | `excited_states` | whole number: how many excited states of each spin to calculate at the final geometry (see below) | 0 (none) |
 | `excited_spin` | `singlet`, `triplet` or `both` | `singlet` |
+| `excited_method` | `tda` or `full`: the approximation for the excited states (see below) | `tda` |
 | `hessian_step` | number, in bohr: displacement for the finite-difference frequencies | 0.005 |
 | `numeric_hessian` | `true` or `false`: Hartree-Fock and LDA, GGA and global-hybrid DFT frequencies (closed shell or unrestricted) use the analytic Hessian; `true` forces the finite-difference one (used anyway for restricted open shell, other functionals, solvent, D3 and Raman) | `false` |
 | `temperature` | number, in K: for the thermochemistry | 298.15 |
@@ -373,6 +374,20 @@ single excitations) with Hartree-Fock, and TDA (the Tamm-Dancoff approximation
 of time-dependent DFT) with a DFT method. Energies agree with ORCA 6.1.1 to
 1e-6 hartree (CIS) and 4e-5 hartree (TDA), oscillator strengths to 0.1 %.
 
+`excited_method full` solves the complete equations instead: time-dependent
+Hartree-Fock (`TDHF` in the output) or time-dependent DFT (`TDDFT`). They also
+count the opposite step, an electron moved back from an empty to an occupied
+orbital. Oscillator strengths are better this way, which matters for the height
+of a band; energies of singlets are often a little lower than with `tda`. Each step
+takes about the same time as with `tda`, but more steps are needed. The weight of
+a pair is then the square of its excitation less that of its de-excitation, and
+the coefficient is the root of the weight.
+
+The full equations fail when the ground state is not stable, which is common for
+triplets with Hartree-Fock: the lowest energy is then an imaginary number. The
+output says so in an `excited_states_note` and has no states of that spin. Use
+`excited_method tda` for them.
+
 - The energies are vertical: the atoms do not move.
 - The oscillator strength says how strongly the state absorbs light. It is
   calculated from the transition dipole (length form). It is 0 for a triplet,
@@ -388,7 +403,8 @@ of time-dependent DFT) with a DFT method. Energies agree with ORCA 6.1.1 to
 
 The states are also in `results.h5`, as the tensors `excitation_energy`
 (hartree), `excited_multiplicity`, `oscillator_strength`, `transition_dipole`
-(states x 3) and `excitation_amplitude` (states x occupied x empty orbitals).
+(states x 3) and `excitation_amplitude` (states x occupied x empty orbitals);
+with `excited_method full` also `deexcitation_amplitude`.
 
 ### Orbital energies and occupations
 

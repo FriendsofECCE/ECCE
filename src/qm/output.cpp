@@ -409,6 +409,12 @@ static void write_excited(std::ostream& os, const ExcitedOutput& x) {
   if (below)
     os << "excited_states_note a state lies below the closed-shell ground state: the closed shell is not the lowest "
           "solution, so these energies are not to be trusted\n";
+  for (const bool triplet : {false, true})
+    if (triplet ? x.unstable_triplet : x.unstable)
+      os << "excited_states_note no " << (triplet ? "triplet" : "singlet")
+         << " states: the lowest has an imaginary energy, because the closed-shell ground state is not stable and "
+         << (triplet ? "an unrestricted one lies lower" : "another solution lies lower")
+         << "; excited_method tda still gives states\n";
   os << "begin excited_states  # index spin energy(hartree) energy(eV) wavelength(nm) oscillator_strength "
         "transition_dipole x y z (a.u.)\n";
   int n = 0;
@@ -619,7 +625,7 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
       os << polar->alpha(i, 0) << " " << polar->alpha(i, 1) << " " << polar->alpha(i, 2) << "\n";
     os << "end polarizability\n";
   }
-  if (excited && !excited->states.empty()) write_excited(os, *excited);
+  if (excited && (!excited->states.empty() || excited->unstable || excited->unstable_triplet)) write_excited(os, *excited);
   if (more_follows) {
     os.flush();   // a running job shows these before the frequencies start
     return;

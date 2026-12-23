@@ -44,6 +44,51 @@
    ]
   ]
  },
+ "butadiene_b3lyp_full": {
+  "scf_energy": -155.7710193141584,
+  "states": [
+   [
+    "singlet",
+    0.219717,
+    0.66944898
+   ],
+   [
+    "singlet",
+    0.26143,
+    0.0
+   ],
+   [
+    "singlet",
+    0.267366,
+    0.000560125
+   ],
+   [
+    "singlet",
+    0.275074,
+    6.7646e-05
+   ],
+   [
+    "triplet",
+    0.103073,
+    null
+   ],
+   [
+    "triplet",
+    0.181432,
+    null
+   ],
+   [
+    "triplet",
+    0.25302,
+    null
+   ],
+   [
+    "triplet",
+    0.256815,
+    null
+   ]
+  ]
+ },
  "butadiene_hf": {
   "scf_energy": -154.80917997982417,
   "states": [
@@ -144,6 +189,61 @@
    ]
   ]
  },
+ "formaldehyde_b3lyp_full": {
+  "scf_energy": -114.3557816264989,
+  "states": [
+   [
+    "singlet",
+    0.147099,
+    0.0
+   ],
+   [
+    "singlet",
+    0.302298,
+    0.137314105
+   ],
+   [
+    "singlet",
+    0.333607,
+    0.001614294
+   ],
+   [
+    "singlet",
+    0.349498,
+    0.000517407
+   ],
+   [
+    "singlet",
+    0.378023,
+    0.0
+   ],
+   [
+    "triplet",
+    0.118355,
+    null
+   ],
+   [
+    "triplet",
+    0.199894,
+    null
+   ],
+   [
+    "triplet",
+    0.277548,
+    null
+   ],
+   [
+    "triplet",
+    0.285525,
+    null
+   ],
+   [
+    "triplet",
+    0.335161,
+    null
+   ]
+  ]
+ },
  "formaldehyde_hf": {
   "scf_energy": -113.77847377792835,
   "states": [
@@ -195,6 +295,61 @@
    [
     "triplet",
     0.392382,
+    null
+   ]
+  ]
+ },
+ "formaldehyde_hf_full": {
+  "scf_energy": -113.77847377792835,
+  "states": [
+   [
+    "singlet",
+    0.162175,
+    0.0
+   ],
+   [
+    "singlet",
+    0.354371,
+    0.000670494
+   ],
+   [
+    "singlet",
+    0.35722,
+    0.180224068
+   ],
+   [
+    "singlet",
+    0.392748,
+    0.252324864
+   ],
+   [
+    "singlet",
+    0.426503,
+    0.0
+   ],
+   [
+    "triplet",
+    0.064376,
+    null
+   ],
+   [
+    "triplet",
+    0.126324,
+    null
+   ],
+   [
+    "triplet",
+    0.298783,
+    null
+   ],
+   [
+    "triplet",
+    0.337685,
+    null
+   ],
+   [
+    "triplet",
+    0.387223,
     null
    ]
   ]
@@ -309,6 +464,61 @@
    ]
   ]
  },
+ "water_b3lyp_full": {
+  "scf_energy": -76.3209920344121,
+  "states": [
+   [
+    "singlet",
+    0.278668,
+    0.018171937
+   ],
+   [
+    "singlet",
+    0.349556,
+    0.0
+   ],
+   [
+    "singlet",
+    0.362159,
+    0.078325641
+   ],
+   [
+    "singlet",
+    0.436508,
+    0.061252842
+   ],
+   [
+    "singlet",
+    0.5134,
+    0.273242148
+   ],
+   [
+    "triplet",
+    0.253728,
+    null
+   ],
+   [
+    "triplet",
+    0.327066,
+    null
+   ],
+   [
+    "triplet",
+    0.331525,
+    null
+   ],
+   [
+    "triplet",
+    0.39861,
+    null
+   ],
+   [
+    "triplet",
+    0.470854,
+    null
+   ]
+  ]
+ },
  "water_hf": {
   "scf_energy": -75.96098398673506,
   "states": [
@@ -364,6 +574,61 @@
    ]
   ]
  },
+ "water_hf_full": {
+  "scf_energy": -75.96098398673416,
+  "states": [
+   [
+    "singlet",
+    0.339516,
+    0.02360292
+   ],
+   [
+    "singlet",
+    0.404379,
+    0.0
+   ],
+   [
+    "singlet",
+    0.433112,
+    0.097848725
+   ],
+   [
+    "singlet",
+    0.497857,
+    0.086579447
+   ],
+   [
+    "singlet",
+    0.552747,
+    0.292300905
+   ],
+   [
+    "triplet",
+    0.304481,
+    null
+   ],
+   [
+    "triplet",
+    0.375904,
+    null
+   ],
+   [
+    "triplet",
+    0.380055,
+    null
+   ],
+   [
+    "triplet",
+    0.434293,
+    null
+   ],
+   [
+    "triplet",
+    0.500933,
+    null
+   ]
+  ]
+ },
  "water_pbe": {
   "scf_energy": -76.27201488054554,
   "states": [
@@ -415,6 +680,61 @@
    [
     "triplet",
     0.469064,
+    null
+   ]
+  ]
+ },
+ "water_pbe_full": {
+  "scf_energy": -76.27201488054554,
+  "states": [
+   [
+    "singlet",
+    0.26844,
+    0.017928225
+   ],
+   [
+    "singlet",
+    0.340827,
+    0.0
+   ],
+   [
+    "singlet",
+    0.350246,
+    0.077755913
+   ],
+   [
+    "singlet",
+    0.427004,
+    0.061256154
+   ],
+   [
+    "singlet",
+    0.50792,
+    0.262831485
+   ],
+   [
+    "triplet",
+    0.244978,
+    null
+   ],
+   [
+    "triplet",
+    0.316193,
+    null
+   ],
+   [
+    "triplet",
+    0.323033,
+    null
+   ],
+   [
+    "triplet",
+    0.389755,
+    null
+   ],
+   [
+    "triplet",
+    0.467435,
     null
    ]
   ]

@@ -6,8 +6,7 @@ calculations of `cases.py`, singlets and triplets, and compares them with
 file from the decks in `orca/`.
 
 Settings that make the two comparable: no resolution of the identity (`NORI`),
-all electrons excited (`NoFrozenCore`; ORCA freezes the core otherwise), the
-Tamm-Dancoff approximation, VWN5 in B3LYP and in the LDA (`LSD`), fixed
+all electrons excited (`NoFrozenCore`; ORCA freezes the core otherwise), VWN5 in B3LYP and in the LDA (`LSD`), fixed
 geometries. The grids are each program's own: ORCA's DEFGRID3, ECCE-QM's
 default for the SCF and 50 x 194 for the kernel.
 
@@ -22,7 +21,16 @@ default for the SCF and 50 x 194 for the kernel.
 | formaldehyde B3LYP | 5 | 1.7e-5 | 0.09 % |
 | butadiene HF (CIS) | 4 | 5.4e-7 | 0.00 % |
 | butadiene B3LYP | 4 | 5.1e-6 | 0.00 % |
+| water HF, full (TD-HF) | 5 | 5.8e-7 | 0.00 % |
+| water PBE, full | 5 | 9.1e-6 | 0.02 % |
+| water B3LYP, full | 5 | 3.1e-5 | 0.02 % |
+| formaldehyde HF, full (TD-HF) | 5 | 5.0e-7 | 0.01 % |
+| formaldehyde B3LYP, full | 5 | 1.8e-5 | 0.03 % |
+| butadiene B3LYP, full | 4 | 9.6e-6 | 0.02 % |
 
-Limits of the test: 1e-5 Eh for CIS, 1e-4 Eh for TDA, 1 % for the strengths.
+"Full" is `excited_method full`. Butadiene in TD-HF has an imaginary triplet
+root, in ORCA too; the test checks that this is said.
+
+Limits of the test: 1e-5 Eh for HF, 5e-5 Eh for DFT, 1 % for the strengths.
 ORCA prints the energies to 1e-6 Eh. The test also checks density fitting
 against the exact integrals and the inputs that are refused.

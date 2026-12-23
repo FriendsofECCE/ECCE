@@ -138,7 +138,7 @@ bool write_results_h5(const std::string& path, const Input& in, const Basis& b, 
   }
   if (excited && !excited->states.empty()) {
     const std::vector<ExcitedState>& st = excited->states;
-    const long long n = static_cast<long long>(st.size()), nv = st[0].X.rows(), no = st[0].X.cols();
+    const long long n = static_cast<long long>(st.size()), nv = st[0].X[0].rows(), no = st[0].X[0].cols();
     const std::string names[] = {"excitation_energy", "excited_multiplicity", "oscillator_strength", "transition_dipole",
                                  "excitation_amplitude"};
     resultsh5::Tensor t[5];
@@ -150,9 +150,16 @@ bool write_results_h5(const std::string& path, const Input& in, const Basis& b, 
       t[1].data.push_back(s.triplet ? 3 : 1);
       t[2].data.push_back(s.strength);
       t[3].data.insert(t[3].data.end(), s.dipole, s.dipole + 3);
-      t[4].data.insert(t[4].data.end(), s.X.data(), s.X.data() + s.X.size());
+      t[4].data.insert(t[4].data.end(), s.X[0].data(), s.X[0].data() + s.X[0].size());
     }
     m.tensor.insert(m.tensor.end(), t, t + 5);
+    if (st[0].Y[0].size() > 0) {
+      resultsh5::Tensor y;
+      y.name = "deexcitation_amplitude";
+      y.dims = t[4].dims;
+      for (const ExcitedState& s : st) y.data.insert(y.data.end(), s.Y[0].data(), s.Y[0].data() + s.Y[0].size());
+      m.tensor.push_back(y);
+    }
   }
   if (traces.scan.size() > 0) {
     resultsh5::Trace t = traceOf("scan", traces.scan, at.atoms.size());
