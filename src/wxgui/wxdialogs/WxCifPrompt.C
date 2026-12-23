@@ -31,6 +31,7 @@ bool WxCifPrompt::askIfNeeded(wxWindow *parent, std::istream& cif,
   bool ask = false;
   for (size_t a = 0; a < choices.assemblies.size(); a++)
     if (choices.assemblies[a].groups.size() > 1) ask = true;
+  if (!choices.orderings.empty()) ask = true;
   if (!ask) return true;
 
   WxCifPrompt prompt(parent, text, choices);
@@ -74,7 +75,25 @@ WxCifPrompt::WxCifPrompt(wxWindow *parent, const string& cif,
     p_groups.push_back(choice);
     p_assembly.push_back(a);
   }
+  if (!choices.orderings.empty()) {
+    grid->Add(new wxStaticText(this, wxID_ANY, "Partly occupied sites:"), 0,
+              wxALIGN_CENTER_VERTICAL);
+    p_order = new wxChoice(this, wxID_ANY);
+    p_order->Append("Majority species at every site");
+    for (size_t k = 0; k < choices.orderings.size(); k++)
+      p_order->Append(wxString::FromUTF8(choices.orderings[k]));
+    p_order->SetSelection(0);
+    p_order->SetToolTip("An ordered cell of several unit cells in which each "
+                        "site holds one of its species, lowest energy first.");
+    grid->Add(p_order, 1, wxEXPAND);
+  }
   top->Add(grid, 0, wxEXPAND | wxALL, 12);
+  if (!choices.orderNote.empty()) {
+    wxStaticText *note = new wxStaticText(this, wxID_ANY,
+                                          wxString::FromUTF8(choices.orderNote));
+    note->Wrap(460);
+    top->Add(note, 0, wxLEFT | wxRIGHT | wxBOTTOM, 12);
+  }
 
   top->Add(CreateSeparatedButtonSizer(wxOK | wxCANCEL), 0,
            wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
@@ -97,5 +116,9 @@ string WxCifPrompt::disorderOption() const
 
 string WxCifPrompt::options() const
 {
-  return disorderOption();
+  string out = disorderOption();
+  if (p_order && p_order->GetSelection() > 0)
+    out += (out.empty() ? "" : " ") + string("arrangement=") +
+           std::to_string(p_order->GetSelection());
+  return out;
 }

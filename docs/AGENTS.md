@@ -1728,6 +1728,18 @@ an error, and the messages (`CifIO::takeWarnings()`) name what was kept.
 disorder=A:2` answers it, and `ECCE_CIF_OPTIONS="disorder=A:2"` answers for
 `ecce FILE`. D and T in a CIF become H, with a message (`TAtm`'s mass is
 neither saved nor written to an input, so there is no isotope to keep).
+Partly occupied sites (several elements on one position, or total occupancy
+below 0.99): `arrangement=K` (1 = lowest) builds an ordered cell of up to 8 unit
+cells, ranked by a point-charge Ewald energy (`CifOrder`, no wx;
+`CifIO::Choices::orderings` lists up to 5 arrangements and `orderNote` says
+how they were ranked or why there are none). Charges: `_atom_type_oxidation_number`,
+else the type symbol (`Na1+`); without a charge for every species, or with equal
+charges on one site, like species are spread evenly (no unit). More than 20000
+arrangements: 300 seeded random starts. Disorder-group sites and files with only
+a space-group name are not ordered. Script: `import FILE arrangement=2`
+(combine with `disorder=...`); the Builder message names the cell, K and the
+energy above the lowest. Tests: `cif_order` (Madelung constants of NaCl and
+CsCl, small cells), `cif_choices`.
 Test: `cif_choices`.
 
 **PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks

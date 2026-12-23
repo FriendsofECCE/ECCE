@@ -6246,6 +6246,9 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(cif_choices PRIVATE eccetdat ecceutil)
   add_test(NAME cif_choices COMMAND cif_choices
            ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cif/partial)
+  add_executable(cif_order tests/cifio/cif_order.C)
+  target_link_libraries(cif_order PRIVATE eccetdat ecceutil)
+  add_test(NAME cif_order COMMAND cif_order)
   # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
   add_executable(mmcif tests/cifio/mmcif.C)
   target_link_libraries(mmcif PRIVATE eccetdat ecceutil)

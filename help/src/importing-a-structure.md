@@ -141,6 +141,28 @@ A molecule can also lie across a symmetry element, so that the symmetry
 operations put its images on top of each other. If the file marks this with a
 negative group number, ECCE keeps one orientation and says so.
 
+### Partly occupied sites in a CIF
+
+Some sites hold two elements, or are occupied only part of the time (a site at
+50 %, or 25 % vacancies). By default ECCE keeps the species of the highest
+occupancy at every such site and says so. The window **ECCE CIF Reader** also
+offers **Partly occupied sites**: an ordered cell in which every site holds one
+species. ECCE builds the smallest cell of up to 8 unit cells that fits the
+occupancies (for example 2 x 1 x 1 for a site at 50 %) and lists the
+arrangements with the lowest energy, first the lowest. Each entry gives the
+cell, the energy above the lowest in eV, and how many arrangements have that
+energy.
+
+The energy is that of point charges (Ewald sum). ECCE takes the charges from
+the CIF's oxidation numbers, or from the type symbol (Na1+, O2-), and shows them
+in the message area. If a species has no charge, or two species on one site have
+the same, ECCE spreads like species as evenly as it can and gives no unit. The
+ranking is a guide for choosing which arrangement to calculate, not a
+calculated energy. If there are more than 20000 arrangements, ECCE tries 300
+random starting points and lists the best it found. If no cell of up to 8 unit
+cells fits, ECCE says so and keeps the highest occupancy. A file that gives only
+a space-group name cannot be ordered.
+
 Neutron structures often list deuterium (D). ECCE reads it as hydrogen, since
 the calculation codes know it as a hydrogen atom, and says so in the message
 area. Isotopes are not kept, so calculated frequencies are those of ordinary
