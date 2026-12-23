@@ -455,7 +455,8 @@ def main():
                     help='with --preinstalled: these packs too (an "offer" switch that is on)')
     ap.add_argument('--descriptors', nargs='+', metavar='SPEC',
                     help='write to OUTDIR (here the first argument) the descriptors without these specs\' codes')
-    args = ap.parse_args()
+    # Older Pythons (3.9) take "SPEC --stub OUTDIR" for one argument too many.
+    args = ap.parse_intermixed_args()
     if args.index:
         print(index(args.spec))
         return 0

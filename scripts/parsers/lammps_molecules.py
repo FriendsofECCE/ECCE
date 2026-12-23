@@ -15,6 +15,10 @@ from lammps_data import Box
 from md_forcefield import KJ_PER_KCAL, ForceFieldError, read_gromacs, read_mdp
 
 
+# Stiffer than flexible water models, so that the minimum is close to the rigid shape (kcal/mol, Angstrom, radian).
+WATER_BOND, WATER_ANGLE = 2000.0, 200.0
+
+
 def num(*values):
     return ' '.join('%.10g' % v for v in values)
 
@@ -174,11 +178,11 @@ class LammpsForceField:
                                       'atom and at most three on it (methane has four). Use no constraints for this system' % (m.name, i + 1, len(joined)))
         if m.water:
             o, h1, h2 = m.water.atoms
-            # Without a stiffness in the topology they carry no energy.
+            # fix shake switches these terms off; they hold the water in a minimisation, which runs without it.
             for h in (h1, h2):
-                self.shake_bonds.add(add('bond', (o, h), 'harmonic', (0.0, m.water.oh * 10), 'shake'))
+                self.shake_bonds.add(add('bond', (o, h), 'harmonic', (WATER_BOND, m.water.oh * 10), 'shake'))
             angle = 2 * math.degrees(math.asin(m.water.hh / 2 / m.water.oh))
-            self.shake_angles.add(add('angle', (h1, o, h2), 'harmonic', (0.0, angle), 'shake'))
+            self.shake_angles.add(add('angle', (h1, o, h2), 'harmonic', (WATER_ANGLE, angle), 'shake'))
         for t in m.angles:
             v = t.values
             if t.form == 'urey-bradley':

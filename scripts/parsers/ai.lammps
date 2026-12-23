@@ -501,8 +501,11 @@ class Lammps(Generator):
         ftol = self.positive('ES.Runtype.LAMMPS.ForceTolerance', b'1e-4', b'the force tolerance', True) * self.factor['energy']
         steps = self.count('ES.Runtype.LAMMPS.MaxSteps', b'5000', b'the maximum number of steps')
         lines = [b'timestep ' + num(self.factor['time'])] if minimizer == b'fire' else []
-        return lines + [b'min_style ' + minimizer,
-                        b'minimize ' + num(etol) + b' ' + num(ftol) + b' %d %d' % (steps, 10 * steps)]
+        lines += [b'min_style ' + minimizer, b'minimize ' + num(etol) + b' ' + num(ftol) + b' %d %d' % (steps, 10 * steps)]
+        # fix shake only imitates its constraints with springs in a minimisation, and those stop it after a few
+        # steps or blow the system up; the force field's own bonds do that better.
+        rigid = [os.fsencode(line) for line in self.molecular.after if line.startswith('fix constraints ')] if self.molecular else []
+        return [b'unfix constraints'] * len(rigid) + lines + rigid
 
     def dynamics(self):
         # A key of its own: 1 fs left from another theory would break ReaxFF.

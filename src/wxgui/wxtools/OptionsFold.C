@@ -35,10 +35,13 @@ wxString controlName(wxWindow *w)
 }
 
 //  Not a wxCollapsiblePane: that resizes the docked frame when it toggles.
-OptionsFold::OptionsFold(wxWindow *panel, const char *key, const wxString& tip)
+OptionsFold::OptionsFold(wxWindow *panel, const char *key, const wxString& tip,
+                         long buttonStyle)
   : wxScrolledWindow(panel, wxID_ANY, wxDefaultPosition, wxDefaultSize,
                      wxVSCROLL | wxTAB_TRAVERSAL),
-    p_panel(panel), p_button(new wxButton(panel, wxID_ANY, foldLabel(false))),
+    p_panel(panel),
+    p_button(new wxButton(panel, wxID_ANY, foldLabel(false), wxDefaultPosition,
+                          wxDefaultSize, buttonStyle)),
     p_key(key)
 {
   p_button->SetToolTip(tip);

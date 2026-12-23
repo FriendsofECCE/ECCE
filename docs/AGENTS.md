@@ -2481,8 +2481,16 @@ LAMMPS folder of potentials; `--write` updates them. Example:
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).
 
-Molecules with a bonded force field (AMBER, GAFF, OPLS-AA, CHARMM without CMAP) are
-not in the editor yet. From a GROMACS set-up, `gmx grompp ... -pp processed.top`, then
+Theory `Molecular` (#1482) runs a system prepared for GROMACS (AMBER, GAFF, OPLS-AA,
+CHARMM without CMAP). `ES.Theory.LAMMPS.PreparedSystem` is the folder of a GROMACS
+Prepare, Optimize or Dynamics on the machine ECCE runs on (topology and `.gro`; force
+field files from there or from an installed GROMACS); `ES.Theory.LAMMPS.Constraints` is
+`h-bonds` (default, for 2 fs) or `none`; water is always rigid, except while minimising.
+The calculation's own structure is ignored and replaced by the prepared atoms at the
+launch. CMAP, four-site water, active position restraints and free-energy states are
+refused by name. Test: `lammps_prepared`.
+
+Without ECCE's editor, after `gmx grompp ... -pp processed.top`:
 
     python3 $ECCE_HOME/scripts/parsers/lammps_molecules.py processed.top conf.gro run.mdp folder
 
@@ -2510,6 +2518,9 @@ The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`,
 zero; `to` <= `from` shows all) export and set the window without a dialog.
 `VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
 imported; crystal and settings come from the output alone.
+The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,
+missing or wrong k-points, an element without a pseudopotential, an odd electron count without smearing
+and a zero cutoff; its help page is `ecce-pw.md`.
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only

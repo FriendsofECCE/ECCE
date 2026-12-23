@@ -92,6 +92,11 @@ def main():
     build_pack.descriptors([build_pack.read_spec(p) for p in sorted(REPO.glob('packs/*/pack.txt'))],
                            home / 'data/client/config')
     names = build_pack.preinstalled()
+    # 9.7.0 lacks what these packs use (labels from <CodeEntry>, md_stages.py, ...).
+    release = (REPO / 'data/client/config/Version').read_text().split()[0]
+    old = [n for n in names if release != '9.7.0' and
+           build_pack.read_spec(REPO / 'packs' / n / 'pack.txt')['min_ecce'] == '9.7.0']
+    check(not old, 'no pack of a later ECCE claims to work with 9.7.0: raise min_ecce', old)
     for spec in sorted(REPO.glob('packs/*/pack.txt')):
         build_pack.stub(build_pack.read_spec(spec), home / 'data/client/config/missing-packs')
 

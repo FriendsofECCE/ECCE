@@ -238,6 +238,8 @@ Reference:
   built-in engine's input, and what its output file contains.
 - [ECCE-MD](ecce-md.md): the built-in molecular dynamics program for teaching
   (not offered in the menus yet).
+- [ECCE-PW](ecce-pw.md): the built-in plane-wave program for crystals: bands,
+  energy, relaxation (not offered in the menus yet).
 
 - [Register Machines](register-machines.md): the window's tabs, the site
   and user layers of each setting, and examples of common changes.

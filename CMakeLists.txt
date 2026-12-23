@@ -2428,6 +2428,10 @@ if(RPMBUILD_EXECUTABLE)
   #  wrong on both distributions.
   set(CPACK_RPM_PACKAGE_AUTOREQ ON)
   set(CPACK_RPM_PACKAGE_AUTOPROV OFF)
+  #  rpmbuild rewrites "#!/usr/bin/env python3"; in a code pack that breaks the
+  #  checksums of its manifest, and ecce-pack calls every pack changed (#475).
+  set(CPACK_RPM_SPEC_MORE_DEFINE
+      "%global __brp_mangle_shebangs_exclude_from data/client/packs/")
   #  With AutoProv off, nothing provides what the package requires of
   #  itself: config(ecce) for the %config files. dnf then refuses the
   #  install (#199). rpm adds the config() requirement itself, so provide it.
