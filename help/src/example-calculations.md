@@ -61,6 +61,9 @@ The original output and input files are in the folder
 `data/client/examples` of the ECCE installation, one folder for each set
 and in it one for each example. Gaussian is not among them, because its output may not be shipped.
 
+A code pack can bring example sets of its own. They are listed after the sets
+of ECCE, with the name of the pack, once ECCE has been restarted.
+
 ## How the examples were made
 
 The programs were run with the inputs in the example folders and nothing in

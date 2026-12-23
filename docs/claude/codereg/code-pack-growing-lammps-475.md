@@ -39,29 +39,17 @@ without file, elements, source, licence, origin or package. `ecce-pack` ignores
 keys it does not know, so older ones still install the pack.
 
 Not done:
-- `examples <folder>`, below.
+- a stored hydrogen-burning example, below.
 - `requires <pack> <version>`: only if a second code needs LAMMPS's files.
   `ecce-pack install` would then refuse with 7 and name the missing pack.
 
-**Examples: in the source only, a user cannot open them from ECCE.**
-`packs/LAMMPS/examples/hydrogen-burning` has the input, the text and `results/`,
-which `make_example.py --store OUTDIR` thins from a finished run; copper-expansion
-has no results stored. The zip and the preinstalled layer leave `examples/` out:
-files there would not be found by File > Open Example Calculations. What it takes:
-1. *A stored calculation.* `collectExamples()` in `CalcMgr.C` takes a folder with an
-   output it can import (`.qmout`, `.eprint`, `.pwout`, `.out`) or a `gromacs-*` run.
-   There is no `lammps.expt`, so `stored/` must be a copy of a run launched from ECCE,
-   as for Docking (`tools/examples/redo_docking.py`), and `.lmpout` joins the list.
-   `results/` here is not such a copy. This is the larger part: a build and a run.
-2. *Sets in packs.* `exampleSets()`, `openExampleSet()` and `unpackedExample()` build
-   every path from the one folder `examplesDir()`. `ExampleSet` needs its own folder,
-   and the scan a new `Ecce::CodeExamples` part (`Ecce.H`, `ecce_codefiles.py`,
-   `ecce-pack`, `package_check.py`). Smallest form: the pack brings a whole set with
-   its own `set.txt`; topics added to an existing set would need a merge.
-3. *The pack.* `examples` in `pack.txt` as an own part of `build_pack.py`, with
-   subfolders (the parts so far are flat), and `tests/packs/expected/LAMMPS.files`.
-   A set must disappear from the dialog when the pack is removed; calculations
-   already copied into the user's Examples project stay.
+**Examples: a pack can bring sets, LAMMPS has none yet.** The format is in
+`code-pack-manifest-format-475.md`. `packs/LAMMPS/examples/hydrogen-burning` has the
+input, the text and `results/`, which `make_example.py --store OUTDIR` thins from a
+finished run; copper-expansion has no results stored. Neither is a set, so
+`pack.txt` does not name them. There is no `lammps.expt`, so nothing can be parsed
+from the output: `stored/` must be a copy of a run launched from ECCE, as for
+Docking (`tools/examples/redo_docking.py`). `results/` here is not such a copy.
 
 **A LAMMPS package** (REAXFF, MANYBODY, MEAM) belongs to the program on the
 compute host, not to the pack, so installing cannot check it. LAMMPS stops at the

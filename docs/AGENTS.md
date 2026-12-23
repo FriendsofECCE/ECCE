@@ -2301,7 +2301,8 @@ code's files: user, then system, then `ecce`, then built in.
     ecce-pack update NAME | remove NAME | list | available | verify [NAME] | paths [--code NAME]
 
 `--json` prints one object (`result`, `code`, `pack`, `version`, `location`,
-`message`; `list` adds `packs`, `paths` adds `files` with the layer of each
+`message`; `list` adds `packs`, each with its example sets in `examples` (`id`,
+`title`), `paths` adds `files` with the layer of each
 file; `available` adds `index` and `packs`, each with `name`, `version`,
 `min_ecce`, `codes`, `size`, `installed` (version or null), `layer` and
 `status`: `not-installed`, `installed`, `update` or `needs-newer-ecce`). Exit codes: 0 ok, 1 usage, 2 network or not in the index, 3 SHA-256
@@ -2313,6 +2314,9 @@ pack's folder and never a calculation.
 A pack may hold only ECCE scripts (python3/sh/bash/perl shebang, under `parsers/` or
 `codereg/`) as executables; a native binary is refused (4). Scripts of your own that
 need a code's files use `scripts/ecce_codefiles.py` (`code_file('parsers', 'ai.gauss09')`).
+
+A pack can bring example sets (`examples <folder>...` in its `pack.txt`). After a restart
+File > Open Example Calculations lists them after ECCE's own, as "<title> (pack <name>)".
 
 **Gaussian-09 is a pack** in a flag-ON build: the install has none of its
 files (the list is `packs/G09/pack.txt`), and the build writes
