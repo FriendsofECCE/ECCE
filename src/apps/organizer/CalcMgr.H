@@ -323,6 +323,11 @@ public:
   // ecce-fetch: run-directory files into the Outputs (or a listing).
   bool fetchForCommand(const EcceURL& url, const vector<string>& patterns,
                        bool listOnly, vector<string>& lines);
+  bool remoteForCommand(const EcceURL& url, const string& mode, bool force,
+                        const string& to, const vector<string>& files,
+                        const string& command, int seconds,
+                        vector<string>& lines, const string& machine = string(),
+                        bool mkdir = false);
   // A Launch Selected batch is submitting (#640): the calculations in it
   // must not be deleted, moved, launched or stopped meanwhile.
   bool batchRunning() const { return p_batch != 0; }

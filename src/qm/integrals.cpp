@@ -173,6 +173,10 @@ EriStore::EriStore(Basis& b, double max_bytes) : n_(b.nbf()) {
 }
 
 void EriStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const {
+  contract(D, static_cast<int>(D.size()), J, K, want_k);
+}
+
+void EriStore::contract(const std::vector<Mat>& D, int nsym, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const {
   Timed tm("J/K from stored 4c");
   const int nd = static_cast<int>(D.size());
   const size_t np = static_cast<size_t>(n_) * (n_ + 1) / 2;
@@ -206,7 +210,7 @@ void EriStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Ma
     }
     for (int d = 0; d < nd; ++d) {
       J[d] = (J[d] + J[d].transpose()).eval();
-      if (want_k) K[d] = (K[d] + K[d].transpose()).eval();
+      if (want_k) K[d] = d < nsym ? Mat(K[d] + K[d].transpose()) : Mat(K[d] - K[d].transpose());
     }
     return;
   }
@@ -249,7 +253,7 @@ void EriStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Ma
     Mat Jd = J[d] + J[d].transpose();
     J[d] = Jd;
     if (want_k) {
-      Mat Kd = K[d] + K[d].transpose();
+      Mat Kd = d < nsym ? Mat(K[d] + K[d].transpose()) : Mat(K[d] - K[d].transpose());
       K[d] = Kd;
     }
   }

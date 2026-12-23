@@ -516,8 +516,10 @@ class Builder: public BuilderGUI,
       bool selectWithin(double radius, bool molecules, bool keep);
       // Build > Cut Cluster (#1033); whole 0 none/1 molecules/2 units, cap 0/1 H/2 OH
       bool cutCluster(double radius, int whole, int cap, string& message);
+      // fill: "box", "shell" (thickness, A) or "number" (count, seed)
       bool solvateStructure(const string& solvent, double margin, double scale,
-                            string& message);
+                            const string& fill, double thickness, int count,
+                            int seed, string& message);
       virtual void OnSelectMoleculeClick( wxCommandEvent& event );
       virtual void OnSelectSolventClick( wxCommandEvent& event );
       virtual void OnSelectIonsClick( wxCommandEvent& event );

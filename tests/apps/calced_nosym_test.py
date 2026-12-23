@@ -28,16 +28,17 @@ FIX = os.path.join(HERE, "fixtures")
 WHY = "Symmetry off: a transition-state search / scan must be able to break"
 
 # label, fixture, constraints?, [(step, box expected afterwards)]; the
-# fixtures open on a run type that ignores the constraints
+# fixtures open on a run type that ignores the constraints: frequencies, since
+# an energy run with a scan is a rigid scan (#818)
 CASES = [
     ("ECCE-QM-TS", os.path.join(REPO, "tests", "ecceqm", "fixtures", "h2o-geometry"), False, [
         (None, 1), ("runtype Transition State (Opt-TS)", 0), ("symmetry 1", 1),
         ("runtype Energy", 1), ("runtype Transition State (Opt-TS)", 0)]),
     ("G16-scan", os.path.join(FIX, "calc-polar-h2o-g16"), True, [
         (None, 1), ("runtype Geometry", 0), ("symmetry 1", 1),
-        ("runtype Energy", 1), ("runtype Geometry", 0)]),
+        ("runtype Vibration", 1), ("runtype Geometry", 0), ("runtype Energy", 0)]),
     ("ORCA-scan", os.path.join(FIX, "calc-orca-water-ccpvdz"), True, [
-        (None, 1), ("runtype Geometry", 0), ("runtype Energy", 0)]),
+        (None, 1), ("runtype Geometry", 0), ("runtype Vibration", 0)]),
 ]
 
 
@@ -54,10 +55,10 @@ def main():
             for label, source, constrained, steps in CASES:
                 calc = cl.makeCalc(project, label, source)
                 # makeCalc stores Geometry (#502), which uses the constraints
-                # and so opens with symmetry off; these cases start on Energy.
+                # and so opens with symmetry off.
                 meta = os.path.join(calc, ".ecce-meta")
                 text = open(meta, errors="surrogateescape").read()
-                text = re.sub(r"(ecce:runtype\t\t)[^\n]*", r"\g<1>Energy", text)
+                text = re.sub(r"(ecce:runtype\t\t)[^\n]*", r"\g<1>" + ("Vibration" if constrained else "Energy"), text)
                 open(meta, "w", errors="surrogateescape").write(text)
                 if not constrained:
                     os.remove(os.path.join(calc, "Parameters", "GeomConstraintModel.gcst"))
@@ -76,9 +77,9 @@ def main():
                     sym.check(int(box) == want and int(stored) == want,
                               "%s after %s: box %d (got %s/%s)"
                               % (label, step or "open", want, box, stored))
-                    sym.check((WHY in note) == (want == 0 and step != "runtype Energy"),
+                    sym.check((WHY in note) == (want == 0 and step != "runtype Vibration"),
                               "%s after %s: the note %s" % (label, step or "open",
-                              "says why" if want == 0 and step != "runtype Energy"
+                              "says why" if want == 0 and step != "runtype Vibration"
                               else "is absent"))
         finally:
             restorePrefs()

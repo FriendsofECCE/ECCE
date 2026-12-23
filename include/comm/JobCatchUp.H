@@ -34,6 +34,9 @@ using LoginFn = std::function<bool(const RCommandLogin&, RCommand*& login,
 // What opens the login of the calculation's machine; false if unregistered.
 bool loginFor(const TaskJob* calc, RCommandLogin& login, std::string& why);
 
+// The same for a machine registered in ECCE, by name.
+bool loginForMachine(const std::string& machine, RCommandLogin& login, std::string& why);
+
 // Runs the remote work after the login (copying the job monitor, its
 // commands); the Organizer runs it off its GUI thread. work owns what it
 // uses, so an abandoned one finishes alone. False: cancelled.
@@ -89,6 +92,23 @@ std::vector<Result> run(
 bool fetchFiles(TaskJob* calc, const std::vector<std::string>& patterns,
                 bool listOnly, const LoginFn& login, const RemoteFn& remote,
                 std::vector<std::string>& lines);
+
+// ecce-remote: put local files into the run directory (mode "put"; `to` is a
+// folder inside it) or run `command` there (mode "run"; `seconds` is the time
+// limit). Only inside the run directory, nothing overwritten and no running
+// job touched without `force`; every request goes into the calculation's run
+// log. Lines: "name\tok\tbytes" (put); "calc\tok\texit code" followed by
+// "\tout\tbase64" and "\terr\tbase64" (run), "\ttimeout\t1" if the limit
+// stopped it; "name\tno\treason" otherwise.
+bool remoteAction(TaskJob* calc, const std::string& mode, bool force,
+                  const std::string& to, const std::vector<std::string>& files,
+                  const std::string& command, int seconds,
+                  const LoginFn& login, const RemoteFn& remote,
+                  std::vector<std::string>& lines,
+                  const std::string& machine = std::string(), bool mkdir = false);
+// With calc == 0 the same on a registered machine: `to` is the directory on
+// it (put; made with `mkdir`) and run starts in the login's home. Nothing
+// else limits where; each use goes into ~/.ECCE/machine_remote.log.
 
 }
 

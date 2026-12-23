@@ -307,6 +307,8 @@ Each copied example calculation records the shipped `stored/stamp` as `ecce:exam
 
 The shipped Docking examples are regenerated with `tools/examples/redo_docking.py run --build BUILD --out STAGE` (real Launch through the test harness; needs vina and a built tree) and `install --out STAGE` (merges the result and rewrites `stored/stamp`). Never run `tools/examples/preparse.py` on docking: its `stored/` copy is a launched run. `preparse.py` exits 1 without storing anything when the install it runs (`ECCE_TEST_HOME`, else /opt/ecce) is another version than the tree, or when an imported calculation's `createdWith` is not the tree's version.
 
+ORCA Theory Details sets `ES.Theory.SCF.Relativistic` (None, ZORA, DKH2, X2C: a route keyword; the basis is not changed) and EPR properties (`ES.Theory.EPR.Use`, `.GTensor`, `.Hyperfine`, `.Elements`: element symbols or empty for all nuclei, written as `%eprnmr` with `aiso, adip, aorb`). Test: `tests/orca_epr`.
+
 ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `tests/parsers/{fixtures,expected}/ai-orca.json`. Run
 `ctest --test-dir build-cmake -R '^parsers_ai_(orca|cpfrag)$' --output-on-failure`.
@@ -396,8 +398,16 @@ caps=M`; undo restores the periodic structure. The geometry is in the wx-free
 Build > Solvate (#1118) fills the periodic cell, or a rectangular cell of
 the structure's extent plus a margin (structure centred), with a shipped
 solvent box (`data/client/solvents/*.xyz`), on the client, for any code.
-Builder script: `solvate [solvent NAME|FILE.xyz] [margin A] [scale S]` (defaults
-water216, 10 A, 1.0; a solvent with a `/` is read as a file of the same
+Builder script: `solvate [solvent NAME|FILE.xyz] [margin A] [scale S] [fill
+box|shell|number] [thickness A] [count N] [seed N]` (defaults
+water216, 10 A, 1.0, box, 5 A, 50, 1; `fill shell` puts whole molecules whose
+nearest atom lies within `thickness` of a solute atom round the structure and
+adds no cell, for a cluster in a quantum code; `fill number` inserts `count`
+molecules at random orientation with `seed` (same seed, same result) into the
+cell, or without one evenly through the `margin` shell round the structure,
+and says "N of the M molecules fitted" in `note=` when not all do;
+`SolvateCmd` parameters fill/thickness/count/seed, library `solvate::shell`,
+`solvate::insert`; a solvent with a `/` is read as a file of the same
 format as the shipped ones: first line "natoms atoms-per-molecule", second
 the box edges in A; scale times the sum of vdW radii is the solute-solvent
 cut-off). Solvents tip4p216 and tip5p216 carry virtual sites (atom types MW,
@@ -694,6 +704,15 @@ accepts a step whose end meets neither end of the path) and logs
 `ircpath` logs `steps=` and `marks=` as well. `ircpng <file> [W H]` writes
 the plot as a picture (`ircpng ok|failed`). `ircremove` is "Remove last step"
 (logs `ircremove ok|failed steps=<n> marks=...`). Test: `tests/apps/irc_join_test.py`.
+
+### The frames of a running GROMACS job (#752)
+
+While the job runs, its script adds new frames to `ecce-live-traj.txt` in the
+run directory (every K-th of the planned run, about 100 frames and 20 MB at
+most), and GEOMTRACE, LATTICEVEC and FRAMETIME grow in the calculation about once
+a minute. At the end `ecce-parse-traj.txt` replaces them. Read a trajectory for
+analysis only after the job has ended. LAMMPS and ECCE-MD still give their
+frames at the end.
 
 ### The box of an MD run in Geometry Trace (#1181)
 
@@ -1333,6 +1352,14 @@ the full DFT grid in every SCF cycle. If a number looks wrong, run it once with
 the last two: the results must agree. `ecce-qm -v` names the loops and the grid
 of each cycle; the output has `threads N`, and `hessian_note` when a frequency
 run had to use finite differences.
+
+ECCE-QM excited states (#454): add `excited_states N` (and `excited_spin
+singlet|triplet|both`) to a `.qm` input and run `ecce-qm FILE`: CIS with `hf`,
+TDA with LDA, GGA and global hybrids, closed shells only, no solvent. Read the
+blocks `excited_states` and `excited_transitions`, or the tensors
+`excitation_energy`, `oscillator_strength`, ... of `results.h5`
+(`help/src/ecce-qm-files.md`). The Calculation Editor has no setting for it yet
+and the UV-vis panel does not read it.
 
 ECCE-QM second SCF start (#1476): from atomic densities, a run that ends with a
 small gap (below 0.40 Eh with Hartree-Fock, 0.05 + 0.3 x the fraction of exact exchange with DFT) is
@@ -2013,6 +2040,10 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
 - `xrd breakout 1|0` opens/closes Pattern; opening calculates only if the
   pattern is missing or out of date. Choosing a view (`xrd set view N`)
   always calculates at once, also for a slow structure.
+- `xrd reflection [H K L]` opens the **Reflection ▸** fold (crystal views only)
+  for H K L, or for the reflection chosen last, and prints its text: the same
+  as `ecce-xrd reflection`. `xrd close-reflection` closes it. It and Options
+  are never open together (#992).
 - `xrd canvas-shot FILE` saves the shown pattern canvas as on screen.
   `xrd options` and `xrd close-options` open and close the **Options ▸** fold
   under the pattern (closed by default, remembered, #1223); `xrd defaults`
@@ -3082,6 +3113,46 @@ fetched (or listed) and nothing refused.
     ecce-fetch --list proj/calc-1
     ecce-fetch proj/calc-1 '*.hess'
 
+### ecce-remote
+
+    ecce-remote put [--force] [--to FOLDER] <calculation> <file> ...
+    ecce-remote run [--force] [--timeout SECONDS] <calculation> -- <command> [arg ...]
+
+Puts local files into the calculation's run directory on its compute machine,
+or runs a command there (#1002); the way to fill a machine's pseudopotential
+or basis folder is a calculation on that machine, not a separate login. Use
+it only when the user asked for the action. Same login as `ecce-fetch`
+(a password is asked for in the Organizer). Everything stays inside the run
+directory: `--to` names a folder in it, a path with `..`, an absolute path or
+a symbolic link that leads out is refused. `put` never replaces a file and
+`run`/`put` never touch a Submitted, Running or Waiting job unless `--force`
+is given (`--force` also replaces a file, but never a symbolic link). `run`
+starts `sh -c` on the arguments joined with spaces (quote for the remote
+shell), prints the command's output and error output unchanged on stdout and
+stderr and exits with its exit code; the time limit is 60 s by default
+(`--timeout`), exit 124 then. Output is cut at 256 KiB each. Refusals go to
+stderr, exit 65; 2: no ECCE; 3, 4, 5 as for `ecce-fetch`; 64: usage. Each
+request, and each refusal, is added to the calculation's run log.
+
+    ecce-machine-put [--force] [--mkdir] <machine> <file> ... <directory>
+    ecce-machine-run [--timeout SECONDS] <machine> <command> [arg ...]
+
+The same on a machine registered in ECCE (#1002), outside any calculation: for
+example to fill the pseudopotential directory named in a machine's setup
+(`ecce-remote put --machine M ...` and `ecce-remote run --machine M -- ...`
+are the same commands). **Use them only when the user asked for the action.**
+They act only on machines registered in ECCE, with the login ECCE holds (a
+password is asked for in the Organizer). `put` puts the files in `<directory>`
+(the last argument; `~/x` starts at the login's home) and refuses a directory
+that does not exist unless `--mkdir`, and a file that exists unless `--force`
+(never a symbolic link). `run` starts `sh -c` in the home directory with the
+same output, exit code (124: time limit, 60 s default) and refusal rules as
+`ecce-remote run`. Every use and refusal is added to
+`~/.ECCE/machine_remote.log` (there is no run log without a calculation).
+
+    ecce-remote put proj/calc-1 --to Inputs data.dat
+    ecce-remote run proj/calc-1 -- ls -l
+
 ### ecce-exclude-nodes
 
     ecce-exclude-nodes <machine> [<list> | --none | --site]
@@ -3258,6 +3329,7 @@ Organizer, so ECCE has to be running. Output: `ok: <workflow URL>` or
 
     ecce-xrd fibre STRUCTURE [--select LIST] [--axis auto|selection|x,y,z] [--transform auto|helical|finite] [--map film|rz] [--out FILE]... [--json] ...
     ecce-xrd powder STRUCTURE [--source cu|mo|co] [--tt-min D] [--tt-max D] [--fwhm D] [--measured FILE] [--table FILE.csv] [--out FILE]... [--json] ...
+    ecce-xrd reflection STRUCTURE H K L [--source cu|mo|co] [--wavelength A] [--B A2] [--out FILE] [--json]
     ecce-xrd debye STRUCTURE [--select LIST] [--source cu|mo|co] [--wavelength A] [--no-doublet] [--tt-min D] [--tt-max D] [--step D] [--B A2] [--measured FILE] [--out FILE]... [--json]
     ecce-xrd layer STRUCTURE (--zone h=N|k=N|l=N | --normal U V W [--offset N]) [--resolution D] [--out FILE]... [--json] ...
     ecce-xrd frame STRUCTURE [--source cu|mo|co] [--phi D] [--osc D] [--distance MM] [--label N] [--out FILE]... [--json] ...
@@ -3276,6 +3348,16 @@ detector frame of a rotating crystal. `--out` takes `.png`, `.csv` or, for
 `fibre` and `frame`, `.npy`, and may be repeated. Wavelengths and cell
 lengths are in Å, angles in degrees. `ecce-xrd <subcommand> --help` lists
 every option; the help page **Diffraction** describes the views.
+
+`ecce-xrd reflection` works one reflection out step by step (#992): d from the
+cell, sin θ/λ and 2θ with the numbers filled in; for each atom of the cell the
+form factor f, hx + ky + lz, the phase and the parts A and B; their sum, |F|²,
+the multiplicity, the Lorentz-polarisation factor and the powder intensity.
+For an absent reflection it names the centring, screw axis or glide plane that
+forbids it (`reason` in `--json`), found from the atoms, so a structure without
+a space group works too; `absent` true with `reason` null means that the atoms
+cancel without such an operation (222 of diamond). h k l belong to the cell in
+the file: a primitive cell has other indices than the conventional one.
 
 `debye` needs no lattice. It calculates the orientational average
 `I(q) = sum_i f_i(q)^2 + 2 sum_{i<j} f_i(q) f_j(q) sinc(q r_ij)`, with
@@ -3315,6 +3397,7 @@ The DNA fourth layer is suppressed by motif interference, not forced to zero.
 
     ecce-xrd fibre helix.mvm --map rz --rmax 0.7 --zmax 0.7 --out rz.png
     ecce-xrd powder nacl.cif --source cu --measured scan.xy --out powder.png
+    ecce-xrd reflection nacl.cif 1 1 1 --source cu
     ecce-xrd debye molecule.xyz --source cu --out debye.csv --out debye.png --json
 
 ### Other command-line tools

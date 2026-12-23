@@ -30,7 +30,7 @@ file is 1.
 | `hessian/<n>` | Cartesian Hessian, upper triangle row by row, hartree/bohr2; attributes `geometry`, `method` |
 | `gradient/<n>`, `charges/<scheme>`, `multipoles/<n>` | gradient, atomic charges (Mulliken, ESP, ...), dipole and quadrupole |
 | `vib/<n>` | `frequency`, `ir_intensity`, `reduced_mass`, `mode` (modes x 3N) |
-| `tensors/<name>` | polarizability, Raman and other tensors |
+| `tensors/<name>` | polarizability, Raman and other tensors; excited states of ECCE-QM (`excitation_energy`, `excited_multiplicity`, `oscillator_strength`, `transition_dipole`, `excitation_amplitude`) |
 | `bands` | plane-wave codes: k-points, weights, band energies and occupations, Fermi energy |
 | `trajectory/<n>`, `series/<n>` | molecular dynamics: a reference to the trajectory file (name, checksum, frames, time step; the coordinates are not copied) and time series such as energy and temperature |
 

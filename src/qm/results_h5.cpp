@@ -12,7 +12,7 @@ namespace qm {
 
 #ifndef ECCE_QM_RESULTS_H5
 bool write_results_h5(const std::string&, const Input&, const Basis&, const Molecule&, const ScfResult&,
-                      const FrequencyOutput*, const ResultsTraces&, std::string& why) {
+                      const FrequencyOutput*, const ExcitedOutput*, const ResultsTraces&, std::string& why) {
   why = "ecce-qm was built without HDF5";
   return false;
 }
@@ -75,7 +75,8 @@ resultsh5::Trace traceOf(const std::string& name, const std::vector<TracePoint>&
 }  // namespace
 
 bool write_results_h5(const std::string& path, const Input& in, const Basis& b, const Molecule& at,
-                      const ScfResult& r, const FrequencyOutput* fo, const ResultsTraces& traces,
+                      const ScfResult& r, const FrequencyOutput* fo, const ExcitedOutput* excited,
+                      const ResultsTraces& traces,
                       std::string& why) {
   resultsh5::Model m;
   for (const Atom& a : at.atoms) {
@@ -134,6 +135,24 @@ bool write_results_h5(const std::string& path, const Input& in, const Basis& b, 
       for (int k = 0; k < fo->vib.modes.cols(); ++k)
         for (size_t i = 0; i < n3; ++i) v.mode.push_back(fo->vib.modes(i, k));
     if (!v.frequency.empty()) m.vib.push_back(v);
+  }
+  if (excited && !excited->states.empty()) {
+    const std::vector<ExcitedState>& st = excited->states;
+    const long long n = static_cast<long long>(st.size()), nv = st[0].X.rows(), no = st[0].X.cols();
+    const std::string names[] = {"excitation_energy", "excited_multiplicity", "oscillator_strength", "transition_dipole",
+                                 "excitation_amplitude"};
+    resultsh5::Tensor t[5];
+    for (int k = 0; k < 5; ++k) { t[k].name = names[k]; t[k].dims = {n}; }
+    t[3].dims = {n, 3};
+    t[4].dims = {n, no, nv};
+    for (const ExcitedState& s : st) {
+      t[0].data.push_back(s.energy);
+      t[1].data.push_back(s.triplet ? 3 : 1);
+      t[2].data.push_back(s.strength);
+      t[3].data.insert(t[3].data.end(), s.dipole, s.dipole + 3);
+      t[4].data.insert(t[4].data.end(), s.X.data(), s.X.data() + s.X.size());
+    }
+    m.tensor.insert(m.tensor.end(), t, t + 5);
   }
   if (traces.scan.size() > 0) {
     resultsh5::Trace t = traceOf("scan", traces.scan, at.atoms.size());

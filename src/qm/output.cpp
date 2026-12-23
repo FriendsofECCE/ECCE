@@ -386,9 +386,43 @@ static void write_frequency_blocks(std::ostream& os, const FrequencyOutput& f, c
      << "\nentropy_electronic " << t.s_elec << "\n";
 }
 
+// Wavelength of an excitation; 0 when the state is not above the ground state.
+static double wavelength_nm(double hartree) {
+  return hartree > 0 ? 1239.841984 / (hartree * kHartreeToEv) : 0.0;
+}
+
+static void write_excited(std::ostream& os, const ExcitedOutput& x) {
+  os << "excited_states_method " << x.method << "\n";
+  os << "excited_states_converged " << (x.converged ? "yes" : "no") << "\n";
+  bool below = false;
+  for (const ExcitedState& s : x.states) below = below || s.energy <= 0;
+  if (below)
+    os << "excited_states_note a state lies below the closed-shell ground state: the closed shell is not the lowest "
+          "solution, so these energies are not to be trusted\n";
+  os << "begin excited_states  # index spin energy(hartree) energy(eV) wavelength(nm) oscillator_strength "
+        "transition_dipole x y z (a.u.)\n";
+  int n = 0;
+  auto zero = [](double d) { return std::fabs(d) < 5e-9 ? 0.0 : d; };  // no "-0.00000000"
+  for (const ExcitedState& s : x.states)
+    os << ++n << (s.triplet ? " triplet " : " singlet ") << std::setprecision(8) << s.energy << " "
+       << std::setprecision(5) << s.energy * kHartreeToEv << " " << std::setprecision(2) << wavelength_nm(s.energy) << " "
+       << std::setprecision(8) << s.strength << " " << zero(s.dipole[0]) << " " << zero(s.dipole[1]) << " " << zero(s.dipole[2]) << "\n";
+  os << "end excited_states\n";
+  os << "begin excited_transitions  # state from_orbital to_orbital coefficient weight, weights of 0.01 and above\n";
+  n = 0;
+  for (const ExcitedState& s : x.states) {
+    ++n;
+    for (const ExcitedPair& p : s.pairs)
+      os << n << " " << p.from + 1 << " " << p.to + 1 << " " << std::setprecision(6) << p.coefficient << " "
+         << p.coefficient * p.coefficient << "\n";
+  }
+  os << "end excited_transitions\n" << std::setprecision(12);
+}
+
 void write_text_output(std::ostream& os, const Input& in, const Basis& b, const ScfResult& r, double seconds,
                        const OptResult* opt, const FrequencyOutput* freq, const ChargeSets* charges,
-                       const Molecule* full_mol, const PolarOutput* polar, bool more_follows) {
+                       const Molecule* full_mol, const PolarOutput* polar, bool more_follows,
+                       const ExcitedOutput* excited) {
   const bool dft = in.scf.method != "hf";
   const bool restricted = r.reference != Reference::Unrestricted;
   const Molecule& mol = b.molecule();
@@ -575,6 +609,7 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
       os << polar->alpha(i, 0) << " " << polar->alpha(i, 1) << " " << polar->alpha(i, 2) << "\n";
     os << "end polarizability\n";
   }
+  if (excited && !excited->states.empty()) write_excited(os, *excited);
   if (more_follows) {
     os.flush();   // a running job shows these before the frequencies start
     return;

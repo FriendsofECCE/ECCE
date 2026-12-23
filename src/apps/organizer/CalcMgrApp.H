@@ -47,6 +47,7 @@ DECLARE_CLASS(CalcMgrApp)
   void workflowRequestMCB(JMSMessage& msg);
   void reconnectRequestMCB(JMSMessage& msg);
   void fetchRequestMCB(JMSMessage& msg);
+  void remoteRequestMCB(JMSMessage& msg);
   void reparseRequestMCB(JMSMessage& msg);
   void miscPrefChangeMCB(JMSMessage& msg);
   void invokeMCB(JMSMessage& msg);

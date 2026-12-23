@@ -361,6 +361,8 @@ bool CalcMgrApp::OnInit()
   subscribe("ecce_reconnect_request", (wxJmsCBFunc)&CalcMgrApp::reconnectRequestMCB);
   // ecce-fetch
   subscribe("ecce_fetch_request", (wxJmsCBFunc)&CalcMgrApp::fetchRequestMCB);
+  // ecce-remote
+  subscribe("ecce_remote_request", (wxJmsCBFunc)&CalcMgrApp::remoteRequestMCB);
   // ecce-reparse
   subscribe("ecce_reparse_request", (wxJmsCBFunc)&CalcMgrApp::reparseRequestMCB);
   
@@ -728,6 +730,41 @@ void CalcMgrApp::fetchRequestMCB(JMSMessage& msg)
   vector<string> lines;
   if (!p_calcMgr->fetchForCommand(EcceURL(msg.getProperty("url")), patterns,
                                   msg.getProperty("list") == "1", lines))
+    reply("busy", lines);
+  else
+    reply("done", lines);
+}
+
+
+// ecce-remote: as fetchRequestMCB, answered on ecce_remote_reply.
+void CalcMgrApp::remoteRequestMCB(JMSMessage& msg)
+{
+  if (!p_calcMgr || p_calcMgr->IsBeingDeleted()) return;
+  const string id = msg.getProperty("reply_id");
+  auto reply = [this, &id](const string& kind, const vector<string>& lines) {
+    JMSMessage* r = newMessage();
+    r->addProperty("reply_id", id);
+    r->addProperty("kind", kind);
+    r->addIntProperty("n", (int)lines.size());
+    for (size_t i = 0; i < lines.size(); i++)
+      r->addProperty("line" + std::to_string(i), lines[i]);
+    publish("ecce_remote_reply", *r);
+    delete r;
+  };
+  vector<string> files;
+  int n = msg.getIntProperty("n");
+  for (int i = 0; i < n; i++)
+    files.push_back(msg.getProperty("file" + std::to_string(i)));
+
+  vector<string> lines;
+  if (!p_calcMgr->remoteForCommand(EcceURL(msg.getProperty("url")),
+                                   msg.getProperty("mode"),
+                                   msg.getProperty("force") == "1",
+                                   msg.getProperty("to"), files,
+                                   msg.getProperty("command"),
+                                   msg.getIntProperty("seconds"), lines,
+                                   msg.getProperty("machine"),
+                                   msg.getProperty("mkdir") == "1"))
     reply("busy", lines);
   else
     reply("done", lines);

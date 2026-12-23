@@ -107,6 +107,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Per-atom charge schemes: one parser helper, one panel class](atomic-charge-schemes-share-one-panel-class.md)
 - [Bond orders: BONDORDER is a table on TablePanel; ORCA and Gaussian 16 read the whole output for the distances](bond-orders-576.md)
 - [ECCE-QM extra charge sets: input keyword, output blocks, three ECCE keys](ecceqm-extra-charges-are-a-keyword.md)
+- [ECCE-QM excited states (CIS, TDA): exchange of a density that is not symmetric, weights by label](ecceqm-excited-states-454.md)
 - [ECCE-QM D3(BJ): C++ code, upstream data converted at build time, where it is wired](ecceqm-d3bj-dispersion-453.md)
 - [ECCE-QM analytic RHF Hessian: libcint derivative sign, ordered-pair double counting, scope](ecceqm-analytic-hessian-conventions.md)
 - [ECCE-QM analytic RKS Hessian: fixed grid, what it agrees with, which functionals](ecceqm-analytic-rks-hessian.md)
@@ -263,6 +264,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [G16 traces: one structure per energy point (#947)](g16-irc-and-opt-traces-line-up-with-energies-947.md) — IRC TS frame added, signed-zero repeats, TS-search TEVEC; `parsers_g16_trace_align`
 - [ORCA IRC points and structures live (#949)](orca-irc-points-arrive-live-949.md) — frames from the followed _F/_B trajectories; vectors in run order once frames come
 - [Follow=yes: the monitor reads a File= entry as it grows (#949)](monitor-follows-growing-files-949.md) — #ECCE-FOLLOW header with byte offset; live only
+- [Frames of a running MD job: live file, Follow=yes, Replace=yes (#752)](live-trajectory-frames-752.md) — the end trajectory replaces the live frames; no awk sprintf of a frame
 - [Release=: a last block delivered before the frequencies (#602)](release-delivers-last-blocks-before-the-frequencies-602.md) — ORCA and G16 Opt+Freq; live only, sent again at the end
 - [G16 IRC points live in run order (#948)](g16-irc-points-arrive-live-in-run-order-948.md) — PropTS* append, PropVector replace; views/results.h5 sort by coordinate and fit the TS
 - [NWChem eprint MO coefficients have 3 decimals; results.h5 reads nwchem.movecs](nwchem-eprint-coefficients-have-three-decimals.md) — why NWChem orbitals failed tr(PS) (#944) and when the movecs is used

@@ -1742,7 +1742,7 @@ prepStatus=$?
             #  A rerun reuses the directory: the last run's log and frames must go
             #  before the symlink is made, or the monitor opens the old log and keeps
             #  reading it after mdrun moves it aside.
-            retval += self.t('  rm -f @outFile@ @log@ ecce-parse-traj.txt ecce_traj.pdb ecce-parse-pull.txt ecce-parse-md.txt\n', log=log)
+            retval += self.t('  rm -f @outFile@ @log@ ecce-parse-traj.txt ecce-live-traj.txt ecce_traj.pdb ecce-parse-pull.txt ecce-parse-md.txt\n', log=log)
             retval += self.t('  ln -s @log@ @outFile@\n', log=log)
             #  A minimiser prints Epot and Fmax per step only with -v; the monitor
             #  plots them (gromacs.desc).  Dynamics gets no -v: it would only add
@@ -1778,20 +1778,32 @@ prepStatus=$?
             #  its box (CRYST1, Angstrom and degrees), so the cell follows the
             #  pressure coupling when the trace plays, and its time (TITLE), which
             #  pairs it with the log's energies.
+            #  While mdrun runs, the new frames are also added to ecce-live-traj.txt,
+            #  which the monitor follows: every K-th frame of the planned run, the
+            #  same ones as at the end, or fewer so that they fit in 20 MB.
+            #  grompp's mdout.mdp has every setting, the defaults too.
+            retval += "  liveMdp() { tr 'A-Z_' 'a-z-' < mdout.mdp | sed -n \"s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p\" | tail -n 1; }\n"
+            retval += '  liveSteps=`liveMdp nsteps`; liveEvery=`liveMdp nstxout-compressed`; live=\n'
             retval += '  ecceTraj() {\n'
             retval += '    [ -s traj.xtc ] && [ -s topol.tpr ] || return 1\n'
+            retval += '    if [ -n "$live" ]; then\n'
+            retval += '      rm -f "$live"; : >> ecce-live-traj.txt\n'
+            retval += '      liveUsed=`wc -c < ecce-live-traj.txt`\n'
+            retval += "      liveLast=`sed -n 's/^ECCE-TRAJ frame \\([0-9]*\\) .*/\\1/p' ecce-live-traj.txt | tail -n 1`\n"
+            retval += '    fi\n'
             retval += '    cp traj.xtc ecce_traj_new.xtc && echo 0 | "$gmx" trjconv -s topol.tpr -f ecce_traj_new.xtc -pbc mol -ur compact -o ecce_traj_new.pdb || { rm -f ecce_traj_new.xtc ecce_traj_new.pdb; return 1; }\n'
             retval += "    nfr=`grep -c '^ENDMDL' ecce_traj_new.pdb`\n"
             #  gromacs.launchpp marks a system of beads: they have no element to guess.
             retval += "    bead=; grep -qs '^; ECCE-BEADS' *.mdp && bead=X\n"
-            retval += r"""    awk -v nfr="$nfr" -v bead="$bead" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(bead!="")e=bead; if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
+            retval += r"""    awk -v nfr="$nfr" -v bead="$bead" -v live="$live" -v steps="$liveSteps" -v every="$liveEvery" -v last="$liveLast" -v used="$liveUsed" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1; cap=20000000} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(bead!="")e=bead; if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ rec=sprintf("ECCE-TRAJ frame %d atoms %d%s\n",f,n,t) box buf "ECCE-TRAJ end\n"; if((f-1)%k==0||f==nfr) printf "%s",rec; if(live!=""){ if(f==1){m=(every+0>0)?int(steps/every)+1:1; K=int((m+99)/100); j=int(m*length(rec)/cap)+1; if(j>K)K=j} if(f>last+0&&(f-1)%K==0&&used+length(rec)<=cap){printf "%s",rec > live; used+=length(rec)} } n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
 """
             retval += '    mv ecce-parse-traj.new ecce-parse-traj.txt && mv ecce_traj_new.pdb ecce_traj.pdb\n'
             retval += '    rm -f ecce_traj_new.xtc ecce_traj_new.pdb\n'
+            retval += '    [ -z "$live" ] || [ ! -s "$live" ] || cat "$live" >> ecce-live-traj.txt\n'
             retval += '  }\n'
             retval += '  trajPid=\n'
             retval += '  me=$$\n'
-            retval += '  ( while kill -0 $me 2>/dev/null; do sleep 30; ecceTraj > /dev/null 2>&1; done ) &\n'
+            retval += '  ( live=ecce-live-traj.new; while kill -0 $me 2>/dev/null; do sleep 30; ecceTraj > /dev/null 2>&1; done ) &\n'
             retval += '  trajPid=$!\n'
             run = self.t('mdrun $verbose -s topol.tpr -g @log@ -c @restart@ -e ener.edr -x traj.xtc', log=log, restart=restart)
             #  mdrun refuses to start when OMP_NUM_THREADS differs from -ntomp, and

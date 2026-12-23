@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iostream>
+#include <sstream>
   using namespace std;
 
 #include "util/Ecce.H"
@@ -19,7 +20,7 @@ using namespace ecce;
 
 SolvateCmd::SolvateCmd(const string& name, Receiver * receiver,
                        SGFragment *base)
-    : PBCCmd(name, receiver, base), p_molecules(0), p_atoms(0), p_density(0.0)
+    : PBCCmd(name, receiver, base), p_molecules(0), p_atoms(0), p_density(0.0), p_cell(true)
 {
    init();
 }
@@ -33,6 +34,12 @@ void SolvateCmd::init()
    addParameter(new CommandParameter("solvent", string("water216")));
    addParameter(new CommandParameter("margin", 10.0));
    addParameter(new CommandParameter("scale", 1.0));
+   // fill: box (the cell), shell (thickness A round the solute, no cell) or
+   // number (count molecules, seeded so a run can be repeated)
+   addParameter(new CommandParameter("fill", string("box")));
+   addParameter(new CommandParameter("thickness", 5.0));
+   addParameter(new CommandParameter("count", 50));
+   addParameter(new CommandParameter("seed", 1));
 }
 
 bool SolvateCmd::execute()
@@ -57,6 +64,12 @@ bool SolvateCmd::execute()
       return false;
    }
 
+   const string mode = getParameter("fill")->getString();
+   if (mode != "box" && mode != "shell" && mode != "number") {
+      setErrorMessage("fill is box, shell or number");
+      return false;
+   }
+   p_note.clear();
    vector<string> symbols;
    vector<solvate::Vec> xyz;
    for (size_t i = 0; i < frag->numAtoms(); ++i) {
@@ -70,7 +83,10 @@ bool SolvateCmd::execute()
    solvate::Cell cell;
    solvate::Vec shift = {{0, 0, 0}};
    LatticeDef *lattice = frag->getLattice();
-   if (lattice) {
+   // box and number-with-a-cell work in the periodic cell; shell and
+   // number-without-one leave the structure and add no cell.
+   const bool useCell = mode == "box" || (mode == "number" && lattice);
+   if (lattice && useCell) {
       vector<MPoint> *vec = lattice->toVectors();
       for (int k = 0; k < 3; ++k) {
          cell[k][0] = (*vec)[k].x();
@@ -78,7 +94,7 @@ bool SolvateCmd::execute()
          cell[k][2] = (*vec)[k].z();
       }
       delete vec;
-   } else {
+   } else if (mode == "box") {
       if (xyz.empty()) {
          setErrorMessage("an empty structure needs a periodic cell to fill");
          return false;
@@ -86,24 +102,53 @@ bool SolvateCmd::execute()
       solvate::marginCell(xyz, getParameter("margin")->getDouble(), cell, shift);
       for (solvate::Vec& p : xyz)
          for (int k = 0; k < 3; ++k) p[k] += shift[k];
+   } else if (xyz.empty()) {
+      setErrorMessage("this needs a structure to put the solvent round");
+      return false;
    }
+   const bool newCell = mode == "box" && !lattice;
 
    solvate::Options opt;
    opt.scale = getParameter("scale")->getDouble();
    opt.margin = getParameter("margin")->getDouble();
    solvate::Result res;
-   if (!solvate::fill(symbols, xyz, cell, box, opt, res, &err)) {
+   int requested = 0;
+   bool ok;
+   if (mode == "shell") {
+      ok = solvate::shell(symbols, xyz, getParameter("thickness")->getDouble(),
+                          box, opt, res, &err);
+   } else if (mode == "number") {
+      requested = getParameter("count")->getInteger();
+      if (requested < 1) {
+         setErrorMessage("the number of molecules must be at least 1");
+         return false;
+      }
+      int fitted = 0;
+      ok = solvate::insert(symbols, xyz, lattice ? &cell : 0, requested, box,
+                           opt, static_cast<unsigned>(getParameter("seed")->getInteger()),
+                           res, fitted, &err);
+      if (ok && fitted < requested) {
+         std::ostringstream m;
+         m << fitted << " of the " << requested << " molecules fitted; there "
+           << "is no room for more at this overlap scale.";
+         p_note = m.str();
+      }
+   } else {
+      ok = solvate::fill(symbols, xyz, cell, box, opt, res, &err);
+   }
+   if (!ok) {
       setErrorMessage(err);
       return false;
    }
    if (res.molecules == 0) {
-      setErrorMessage("no solvent molecule fits in the box");
+      setErrorMessage(mode == "box" ? "no solvent molecule fits in the box" :
+                      "no solvent molecule fits round the structure");
       return false;
    }
 
    cloneFragment(frag);   // for undo
 
-   if (!lattice) {
+   if (newCell) {
       for (size_t i = 0; i < frag->numAtoms(); ++i) {
          TAtm *a = frag->atomRef(i);
          const double *p = a->coordinates();
@@ -150,22 +195,24 @@ bool SolvateCmd::execute()
    }
    if (firstSolvent) frag->setFirstSolventAtomIndex(start);
    frag->setSolventNumAtoms(box.realAtoms());
+   p_cell = frag->getLattice() != 0;
    p_molecules = res.molecules;
    p_atoms = static_cast<int>(frag->numAtoms()) - start;
-   p_density = solvate::density(res.symbols, cell);   // sites weigh nothing
+   p_density = useCell ? solvate::density(res.symbols, cell) : 0.0;   // sites weigh nothing
 
    frag->addCovalentBonds();
    frag->touchNumbers();
    sg->touchChemDisplay();
    sg->touchLattice();
    EventDispatcher::getDispatcher().publish(Event("GeomChange"));
-   EventDispatcher::getDispatcher().publish(Event("LatticeChange"));
+   if (frag->getLattice()) EventDispatcher::getDispatcher().publish(Event("LatticeChange"));
    return true;
 }
 
 bool SolvateCmd::shouldAutoReplicate() const
 {
-   return true;
+   // A shell or a cluster of inserted molecules has no cell to replicate.
+   return p_cell;
 }
 
 bool SolvateCmd::shouldAutoReplicateOnUndo() const

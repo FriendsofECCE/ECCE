@@ -172,12 +172,19 @@ int main(int argc, char** argv) {
       }
       return po;
     };
+    // Excited states of that geometry, kept for results.h5 too.
+    std::unique_ptr<qm::ExcitedOutput> excited;
+    auto excite = [&]() -> const qm::ExcitedOutput* {
+      if (in.excited_states > 0 && r.converged)
+        excited.reset(new qm::ExcitedOutput(qm::excited_states(*basis, at, in.scf, r, in.excited_states, in.excited_spin)));
+      return excited.get();
+    };
     qm::ResultsTraces traces;
     // Never fails the run: the job store writes the file from the output then.
     auto write_results = [&](const qm::FrequencyOutput* fo) {
       if (results.empty() || !r.converged) return;
       std::string why;
-      if (!qm::write_results_h5(results, in, *basis, at, r, fo, traces, why))
+      if (!qm::write_results_h5(results, in, *basis, at, r, fo, excited.get(), traces, why))
         std::cerr << "ecce-qm: results.h5 not written: " << why << "\n";
     };
     auto trace_point = [](const qm::OptStep& st) {
@@ -401,7 +408,7 @@ int main(int argc, char** argv) {
       }
       auto cs = extra_charges();
       auto po = polar_output();
-      qm::write_text_output(os, in, *basis, r, seconds(), rigid ? nullptr : &res, nullptr, cs.get(), &at_full, po.get());
+      qm::write_text_output(os, in, *basis, r, seconds(), rigid ? nullptr : &res, nullptr, cs.get(), &at_full, po.get(), false, excite());
       keep_orbitals();
       if (!molden.empty()) {
         std::ofstream f(molden);
@@ -526,7 +533,7 @@ int main(int argc, char** argv) {
       auto po = polar_output();
       // The optimised structure's orbitals, charges and energies are known
       // before the frequencies, which may take hours (#602).
-      qm::write_text_output(os, in, *basis, r, seconds(), &res, nullptr, cs.get(), &at_full, po.get(), freqs);
+      qm::write_text_output(os, in, *basis, r, seconds(), &res, nullptr, cs.get(), &at_full, po.get(), freqs, excite());
       keep_orbitals();
       if (freqs) {
         fo.reset(new qm::FrequencyOutput(frequencies(res.mol.without_dummies(), res.grad)));
@@ -584,7 +591,7 @@ int main(int argc, char** argv) {
     if (in.runtype == qm::RunType::Frequency && r.converged) fo.reset(new qm::FrequencyOutput(frequencies(in.mol.without_dummies(), e.grad)));
     auto cs = extra_charges();
     auto po = polar_output();
-    qm::write_text_output(os, in, *basis, r, seconds(), nullptr, fo.get(), cs.get(), &at_full, po.get());
+    qm::write_text_output(os, in, *basis, r, seconds(), nullptr, fo.get(), cs.get(), &at_full, po.get(), false, excite());
     keep_orbitals();
     if (!molden.empty()) {
       std::ofstream f(molden);

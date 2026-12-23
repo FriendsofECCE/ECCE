@@ -209,6 +209,42 @@ apart the larger the angle: the doublet is hardly visible at low 2θ and is
 resolved as two peaks at high angle. The peak list has one row per line, marked
 Ka1 or Ka2. Other sources (synchrotron, a typed wavelength) have no doublet.
 
+## One reflection step by step
+
+**Reflection ▸**, in the three crystal views, shows how the position and the
+intensity of one reflection are worked out. Click a peak or a spot, or type
+h k l and press Enter; type the indices to see a reflection that is absent.
+It opens on the strongest reflection. Only one of **Reflection** and
+**Options** is open at a time.
+
+1. **Bragg's law.** The distance d between the planes comes from the cell. For
+   a cubic cell 1/d² = (h² + k² + l²)/a². Then sin θ = λ/(2d) for the chosen
+   wavelength gives 2θ. With a Kα doublet, λ is that of Kα₁.
+2. **Structure factor.** Each atom of the cell scatters with a strength f, its
+   form factor, in electrons. f falls as sin θ/λ grows. The atom's place gives
+   the phase φ = 2π(hx + ky + lz). The table lists f, φ, A = f cos φ and
+   B = f sin φ for every atom, and |F|² = (sum of A)² + (sum of B)². When the
+   cell has a centre of symmetry at its origin, B is zero.
+3. **Powder line.** The multiplicity m counts the reflections with the same d,
+   which fall on one ring. The intensity is I = m |F|² LP, with the
+   Lorentz-polarisation factor LP = (1 + cos² 2θ)/(sin² θ cos θ). Reflections
+   with the same d can have different |F|², as 101 and 011 of quartz; then the
+   sum over the line is used.
+
+A reflection can be **systematically absent**: the centring of the cell, a
+screw axis or a glide plane makes the atoms cancel for every crystal of that
+symmetry. The text then names the reason. For NaCl, 110 is absent because the
+cell is face-centred. If no such reason is found, the atoms cancel because of
+where they sit, as for 222 of diamond.
+
+Try NaCl and KCl. For 200 the two kinds of atom scatter in step, and for 111
+against each other. K⁺ and Cl⁻ have the same number of electrons, so 111 of KCl
+nearly vanishes. It does not become exactly zero here, because the form factors
+are those of neutral atoms.
+
+The indices h k l belong to the cell of the structure shown. A primitive cell
+has other indices than the conventional cell of the same crystal.
+
 ## Experimental pattern
 
 **Experimental...** (Powder view) opens a measured powder pattern and draws it
@@ -333,6 +369,10 @@ For B-DNA with a 34 Å repeat the layer lines lie at multiples of 1/34 Å⁻¹, 
 reflection of the 3.4 Å stacking is on layer line 10, and layer line 4 is weak.
 The alpha-helix has its 5.4 Å pitch layer line and the 1.5 Å rise reflection on
 the meridian.
+
+    ecce-xrd reflection nacl.cif 1 1 1 --source cu
+
+prints one reflection step by step.
 
 ## Interactive pattern tooltips
 

@@ -273,6 +273,16 @@ with explicit solvent for ORCA, xTB or ECCE-QM. It needs no other program.
   stay where they are. Otherwise a rectangular cell is made that is the
   structure's extent plus the **Margin** (Å) on each side, and the structure
   is moved to its centre.
+- **Fill** says what to fill, with the one field that belongs to it. **Box**
+  is the above and is the default. **Shell round the structure** puts
+  whole solvent molecules round it, every one with its nearest atom within
+  the **Thickness** (Å) of an atom of the structure; no cell is made, which is
+  what a cluster for a quantum code needs. **Number of molecules** inserts
+  that many solvent molecules in random orientations: into the periodic cell
+  if there is one, otherwise evenly through the layer of **Margin** Å (10 Å
+  unless you used another) round the structure, no cell made. The **Seed**
+  makes it repeatable: the same seed gives the same placement. When not all
+  the molecules fit at this overlap scale, a message says how many did.
 - A solvent molecule is left out when one of its atoms is closer to an atom
   of the structure than the **Overlap scale** times the sum of the two van
   der Waals radii (1.0 by default; a smaller value packs the solvent closer).

@@ -494,6 +494,12 @@ bool DavPropCache::bufferProperty( PropertyDoc *entry,
  *
  * If this is not called, no memeory is leaked.
  */
+void DavPropCache::replaceSteps(const vector<string>& names)
+{
+  p_replace.insert(names.begin(), names.end());
+}
+
+
 bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties,  string& log) {
   
 //#define timertest
@@ -513,6 +519,7 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
   const std::streamoff together = 1024*1024;
   std::streamoff pending = 0;
   PropEntryReader entries(propStream);
+  std::set<string> replaced;
   while (entries.next(token, text)) {
       pending += text.length();
 
@@ -540,6 +547,21 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
         continue;
       }
       key = token;
+      if (isStepProperty(propRef) && p_replace.erase(key)) {
+        // Steps still queued are old ones too.
+        deque<QueueEntry> rest;
+        for (size_t i = 0; i < p_entries.size(); i++) {
+          if (p_entries[i].document->reference() == propRef)
+            delete p_entries[i].document;
+          else
+            rest.push_back(p_entries[i]);
+        }
+        p_entries.swap(rest);
+        p_tspropsteps.erase(key);
+        p_tsstarted.erase(key);
+        p_overwrite.insert(key);
+        replaced.insert(key);
+      }
       step = stepToken(key, propRef);
       std::istringstream entryStream(text);
       entry = pi.parse(entryStream, token, log, step);
@@ -618,6 +640,18 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
 #endif
   }
   flush(properties, log);
+  // Only the last step is announced: at the first one the store held a single
+  // frame, and a playing panel would fall back to it.
+  std::set<string>::const_iterator name;
+  for (name = replaced.begin(); name != replaced.end(); ++name) {
+    propertyMapPairToValue::iterator it, last = properties.end();
+    for (it = properties.begin(); it != properties.end(); ) {
+      if (it->first.first != *name) { ++it; continue; }
+      if (last != properties.end()) properties.erase(last);
+      last = it++;
+    }
+    if (last != properties.end()) last->second += replacedMark();
+  }
   //This false return value will send a message to the application that
   //the maxStorageFailures has been exceeded.  The application will probably
   //need to bail at this point.
@@ -1029,7 +1063,7 @@ bool DavPropCache::putTSProp(PropertyDoc& entry) {
   string propName = entry.reference()->short_name;
   EcceURL* tSUrl = new EcceURL(p_vdoc->getProperty(propName));
   p_edsi->setURL(*tSUrl);
-  if (!p_edsi->exists()) {
+  if (p_overwrite.count(propName) || !p_edsi->exists()) {
     BasicDOMWriter::write(*(entry.container()),os,false,true);
     os << ends;
     char *cptr = os.str();
@@ -1049,6 +1083,7 @@ bool DavPropCache::putTSProp(PropertyDoc& entry) {
     // The step itself is stored; reporting a failure here would have it
     // appended a second time.
     if (ret) {
+      p_overwrite.erase(propName);
       (void)p_edsi->putMetaData(results);
     }
   } else {

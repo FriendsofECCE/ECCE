@@ -428,6 +428,29 @@ bool JobParser::takesBatch(const string& codeName, const string& propKey)
 }
 
 
+void JobParser::replaceSteps(const string& codeName, const string& propKey,
+                             bool fromFile)
+{
+  const JCode* jcode = CodeFactory::lookup(codeName.c_str());
+  if (!p_propcache || !jcode || !jcode->parseReplace(scriptKey(propKey)))
+    return;
+  if (!fromFile) {
+    ifstream block(p_absoluteParseIn.c_str());
+    string word, file, offset;
+    block >> word >> file >> offset;
+    if (word != "#ECCE-FOLLOW" || offset != "0") return;
+  }
+  // "TRAJLIVE][GEOMTRACE][LATTICEVEC"
+  vector<string> names;
+  for (size_t at = 0; at != string::npos; ) {
+    const size_t end = propKey.find("][", at);
+    names.push_back(propKey.substr(at, end == string::npos ? end : end - at));
+    at = end == string::npos ? end : end + 2;
+  }
+  p_propcache->replaceSteps(names);
+}
+
+
 bool JobParser::storeProperty(RCommand* localconn, const string& codeName,
                               const string& propKey,
                               propertyMapPairToValue& properties,

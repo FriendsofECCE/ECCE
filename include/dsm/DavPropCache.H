@@ -58,6 +58,8 @@ class DavPropCache : public IPropCache {
                    propertyMapPairToValue& properties,  
                    string& log);
 
+   void        replaceSteps(const vector<string>& names);
+
    void        storePending(propertyMapPairToValue& properties,
                             vector<string>& notStored, string& log);
 
@@ -127,6 +129,8 @@ class DavPropCache : public IPropCache {
                    propertyMapPairToValue& properties, string& log);
    bool appendSteps(const vector<PropertyDoc*>& docs);
 
+   std::set<string> p_replace;          // see IPropCache::replaceSteps
+   std::set<string> p_overwrite;        // first new step not yet stored
    std::set<string> p_tsstarted;        // step properties that are stored
    vector<string> p_tsproperties;       // Time series data is appended to
                                         // in storage.  As a result the cache

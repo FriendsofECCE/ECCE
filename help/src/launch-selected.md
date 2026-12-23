@@ -190,6 +190,32 @@ bytes)`, for a pattern that matched nothing `pattern: no file matched`, and
 0 when at least one file was fetched (or listed) and nothing was refused. Paths, URLs and the message
 without a running ECCE session are as for `ecce-launch`.
 
+### Putting files into the run directory and running a command there
+
+    ecce-remote put [--force] [--to FOLDER] <calculation> <file> ...
+    ecce-remote run [--force] [--timeout SECONDS] <calculation> -- <command> [arg ...]
+
+`put` copies local files into the calculation's run directory on its compute
+machine; `run` runs a command there and prints its output and error output
+unchanged, with its exit code as the exit status (60 s time limit, 124 when it
+is reached). Both use the login Reconnect uses and act only inside the run
+directory: a path with `..`, an absolute path or a symbolic link that leads
+out is refused. A file is not replaced, and a job that is still running is not
+touched, unless you add `--force`. Each request is added to the calculation's
+run log. Other refusals exit 65 with the reason on the error output.
+
+The same on a machine registered in ECCE, not in a calculation:
+
+    ecce-machine-put [--force] [--mkdir] <machine> <file> ... <directory>
+    ecce-machine-run [--timeout SECONDS] <machine> <command> [arg ...]
+
+(also `ecce-remote put --machine <machine> ...` and `ecce-remote run --machine
+<machine> -- ...`). `ecce-machine-put` puts the files in the directory on the
+machine, which must exist unless you add `--mkdir`; a file is replaced only
+with `--force`. `ecce-machine-run` runs the command in your home directory
+there. Both use the login ECCE already holds and each use is added to
+`~/.ECCE/machine_remote.log`.
+
 ## Scripted large ECCE-QM launches
 
 The stand-alone Launcher asks **Large ECCE-QM calculation** in a wx modal

@@ -73,6 +73,10 @@
 //   raman <true|false>           frequency/optfreq: Raman activities and
 //                                depolarisation ratios (polarisability at every
 //                                displaced geometry, about 7x the cost)
+//   excited_states <n>           the n lowest excited states of each spin asked
+//                                for, by CIS (hf) or TDA (DFT), at the final
+//                                geometry; closed shells only (0: none)
+//   excited_spin <singlet|triplet|both>  default singlet
 //   parallel_points <true|false>  frequency: run displaced points concurrently
 //                                when memory allows (default true; also off
 //                                with ECCE_QM_SERIAL in the environment)
@@ -115,6 +119,7 @@
 #include <vector>
 #include "basislib.hpp"
 #include "charges.hpp"
+#include "excited.hpp"
 #include "irc.hpp"
 #include "molecule.hpp"
 #include "optimizer.hpp"
@@ -165,6 +170,8 @@ struct Input {
   double hessian_step = 0.005, temperature = 298.15, pressure = 1.0;
   int symmetry_number = 0;
   bool polarizability = false, raman = false;
+  int excited_states = 0;  // number per spin
+  ExcitedSpin excited_spin = ExcitedSpin::Singlet;
   bool parallel_points = true;
   bool numeric_hessian = false;  // frequency: finite differences even where the analytic Hessian applies
   double field_step = 0.001;   // a.u.

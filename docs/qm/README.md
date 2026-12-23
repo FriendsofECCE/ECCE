@@ -514,6 +514,24 @@ activities and depolarisation ratios. `field_step` (a.u., default 0.001).
   in its response driver on these inputs, so Raman has no NWChem reference.
   O2 UHF polarisability agrees with ORCA to 1e-4 bohr^3; ORCA has no ROHF one.
 
+## Excited states (#454, first stage)
+
+`excited_states N` with `excited_spin singlet|triplet|both`: the lowest roots
+of the single-excitation matrix A, CIS for HF and TDA for LDA, GGA and global
+hybrids, closed shell, all electrons.
+
+* `excited.cpp`: block Davidson from max(3N, N + 12) unit vectors, whole
+  degenerate sets, because a state of a symmetry no start vector has is never
+  found; residual norm 1e-5.
+* The exchange takes W C^T alone, not the symmetrised density of the CPHF
+  equations (that would give A + B). Stored integrals: K of the symmetric and
+  the antisymmetric part (`EriStore::jk_mixed`). Fitted: directly from the
+  half-transformed three-index integrals.
+* `XcIntegrator::kernel` as in the CPKS equations, on the same small grid
+  (50 x 194). A triplet calls it with two spins and opposite densities.
+* Not done: open shells, full TD-DFT (the B matrix), gradients, solvent.
+* Tests: `tests/qm/excited` (ctest `qm_excited`), numbers in its README.
+
 ## Output format (version 1)
 
 Line oriented text, key value pairs, then blocks

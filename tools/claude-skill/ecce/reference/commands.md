@@ -19,6 +19,9 @@ Exit codes: 0 all done; 1 something not done (or no answer in time); 2 no runnin
 | `ecce-reconnect <calc>...` | Re-attaches the monitor to a job that is Waiting for Login, or Submitted/Running with nothing following it (after an ECCE restart or a lost connection). |
 | `ecce-reparse [--json] <calc>...` | Re-Parse Outputs: runs the current parsers over the stored output of finished calculations (picks up a parser fix); waits; `name: done`, `name: failed: reason` or `name: refused: reason` (running jobs, GROMACS/NWChemMD, no stored output). Exit 0 only if all done. |
 | `ecce-fetch [--list] <calc> [pattern ...]` | Copies files from the run directory into `Outputs/`; default `*.cube *.cub *.pdos`. Works on finished jobs too. `--list` only lists the files. |
+| `ecce-remote put [--force] [--to FOLDER] <calc> <file> ...` / `ecce-remote run [--force] [--timeout S] <calc> -- <command>` | Puts local files into the calculation's run directory on its machine, or runs a command there; output, error output and exit code come back unchanged. Only when the user asked. |
+| `ecce-machine-put [--force] [--mkdir] <machine> <file> ... <dir>` | Puts files in a directory on a machine registered in ECCE (e.g. the pseudopotential folder, #989); no overwrite without `--force`, no new directory without `--mkdir`. Only when the user asked; each use is in `~/.ECCE/machine_remote.log`. |
+| `ecce-machine-run [--timeout S] <machine> <command> [arg ...]` | Runs a command on a registered machine, in the home directory (`sh -c`; 60 s limit, exit 124); output, error output and exit code unchanged. Only when the user asked. |
 | `ecce-exclude-nodes <machine> [<list> \| --none \| --site]` | Shows or sets the compute nodes that jobs on a Slurm machine must not run on, e.g. `'cn[101-104],cn200'`. Works without a running ECCE. |
 | `ecce-annotate <calc>... "text"` | Sets the Annotation; `""` clears it. Works without a running ECCE for local data. |
 | `ecce-move <calc or folder>... <folder>` | Moves within the same data store. Refuses Submitted, Running or Waiting jobs, and never overwrites. |
@@ -36,6 +39,7 @@ Commands that work on the stored data directly (no running ECCE needed for local
 | `ecce-qsar table\|pca\|pls\|predict\|columns\|groups ...` | Descriptor table of a folder of calculations, PCA and PLS models of it. `ecce-qsar --help`. |
 | `ecce-umbrella windows\|extract\|wham <calc>...` | Umbrella-sampling windows from a GROMACS pull run, and WHAM (needs `gmx`). |
 | `ecce-xrd fibre\|powder\|layer\|frame <structure> [--out FILE]...` | Calculated diffraction patterns; `--measured FILE` overlays a measured powder pattern. |
+| `ecce-xrd reflection <structure> H K L [--source cu] [--json]` | Bragg's law and the structure factor of one reflection, atom by atom, and why it is absent. |
 | `ecce-workflow make\|move\|create ...` | Make or extend a workflow from calculations of a folder. Asks the running Organizer, so ECCE must be open. |
 | `ecce-morse <calc> [--json]` | Morse fit of a stored bond-length scan. |
 | `ecce-gmxanalysis <calc> groups\|rdf\|energy\|rms\|gyrate\|density\|hbond` | GROMACS analysis of a stored GROMACS calculation (needs `gmx`). |

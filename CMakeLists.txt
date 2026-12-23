@@ -809,6 +809,16 @@ target_link_libraries(ecce-reparse PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES
 add_executable(ecce-fetch src/apps/launch/ecce-fetch.C)
 target_include_directories(ecce-fetch PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(ecce-fetch PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
+
+add_executable(ecce-remote src/apps/launch/ecce-remote.C)
+target_include_directories(ecce-remote PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(ecce-remote PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
+# ecce-machine-put and ecce-machine-run: the same program under two names (#1002).
+foreach(_n ecce-machine-put ecce-machine-run)
+  add_executable(${_n} src/apps/launch/ecce-remote.C)
+  target_include_directories(${_n} PRIVATE ${XercesC_INCLUDE_DIRS})
+  target_link_libraries(${_n} PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
+endforeach()
 # The compute nodes a machine's jobs must not run on (#1401).
 add_executable(ecce-exclude-nodes src/apps/launch/ecce-exclude-nodes.C)
 target_include_directories(ecce-exclude-nodes PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -1525,7 +1535,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis)
 if(LIBSSH_FOUND)
@@ -2958,6 +2968,7 @@ set_tests_properties(tddft_setup PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 add_test(NAME orca_dispersion COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_dispersion/run_tests.py)
 # ORCA integration grid setting (DefGrid1/2/3) and grid keywords in legacy functional names (#644).
 add_test(NAME orca_grid COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_grid/run_tests.py)
+add_test(NAME orca_epr COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_epr/run_tests.py)
 # Custom solvent (dielectric constant + refractive index) for ORCA and Gaussian 16 (#642).
 add_test(NAME custom_solvent COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/custom_solvent/run_tests.py)
 # BasisFlatten and the ORCA MO table against real ORCA output, incl. HF/cc-pVQZ
@@ -3625,6 +3636,9 @@ set_tests_properties(xrd_fibre PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_powder
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/powder_test.py)
 set_tests_properties(xrd_powder PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+add_test(NAME xrd_reflection
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/reflection_test.py)
+set_tests_properties(xrd_reflection PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_debye
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/debye_test.py)
 set_tests_properties(xrd_debye PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
@@ -4170,6 +4184,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_monitor_release
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_release_test.py)
+  add_test(NAME parsers_live_frames
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/live_frames_test.py)
   add_test(NAME parsers_monitor_follow
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py
@@ -6797,6 +6814,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(ecce_fetch PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # ecce-remote puts files into and runs commands in a run directory; skipped
+  # (77) without Xvfb.
+  add_test(NAME ecce_remote
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/ecce_remote_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(ecce_remote PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # #75: an ORCA job's final orbitals as the guess of the next (local data,
   # then a data server); skipped (77) without ORCA 6 under /opt/orca.
   add_test(NAME launch_orca_guess
@@ -7986,6 +8012,9 @@ set(ECCE_COMMAND_WRAPPERS
   ecce-reconnect=bin/ecce-reconnect
   ecce-reparse=bin/ecce-reparse
   ecce-fetch=bin/ecce-fetch
+  ecce-remote=bin/ecce-remote
+  ecce-machine-put=bin/ecce-machine-put
+  ecce-machine-run=bin/ecce-machine-run
   ecce-exclude-nodes=bin/ecce-exclude-nodes
   ecce-localdata=bin/ecce-localdata
   ecce-thermo=bin/ecce-thermo

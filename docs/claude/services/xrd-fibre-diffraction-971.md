@@ -74,3 +74,13 @@ issues: [971, 1233]
   dark `--dark` is not used by the dialog), so exposure and colour scheme apply
   in the dialog without recomputing. Script hooks: `calcmeasure`, and
   `calcdiffraction ... EXPOSURE SCHEME` (tests/apps/diffraction_examples_test.py).
+
+## One reflection step by step (#992)
+
+- `absence_reason` finds the forbidding operation from the atoms (the Builder's
+  .xyz has no space group): F(h) = F(hR) exp(2 pi i h.t), so only rotations with
+  hR = h matter. It is asked only when |F| is about zero; a reflection can vanish
+  without one (diamond 222).
+- The pane runs `ecce-xrd reflection --out FILE` as a second process beside the
+  pattern's; `processEnded` tells them apart by process id. The text goes through
+  a file because a full pipe would stall the tool.

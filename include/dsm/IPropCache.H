@@ -68,6 +68,15 @@ class IPropCache {
    virtual void setURL(const EcceURL& url) = 0; 
    virtual bool put(istream& propStream, propertyMapPairToValue& properties,  string& log) = 0;
 
+   // The next steps put() for these properties take the place of the stored
+   // ones: the frames of a running job give way to the trajectory of the
+   // finished one.
+   virtual void replaceSteps(const std::vector<std::string>& names) = 0;
+
+   // In the value of a replaced property: a viewer reads it again whatever
+   // its number of steps.
+   static const char* replacedMark() { return "<?ecce-replaced?>"; }
+
    // Try once more to store what earlier put() calls could not.  What still
    // fails is dropped and named in notStored, as "NAME (reason)".
    virtual void storePending(propertyMapPairToValue& properties,
