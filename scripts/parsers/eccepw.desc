@@ -1,1 +1,155 @@
-# Parse descriptor for the ecce-pw output (eccepw.epwout); no results are read yet (#1189).
+# Parse descriptor for the ecce-pw output (eccepw.epwout; docs/pw/README.md, #1189).
+# One script reads every block and tells them apart by their first line, so Skip=0.
+
+# Energy, error of each SCF iteration. The width of the error column keeps out
+# every other table of numbers.
+[EWVEC][DELTAE]
+Script=eccepw.parse
+Begin=^\s*\d+\s+-?\d+\.\d{10}\s+\d\.\d{3}e[-+]\d+\s+\d+\.\d\s+\d+\.\d\d\s*$
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+# Levels, Fermi level or gap, and energy of the finished SCF. "NOT CONVERGED"
+# heads the same tables otherwise, and those are not read. The End line follows
+# the total energy in every run.
+[TE][KPOINTS][KEIGEN][EFERMI][HLGAP]
+Script=eccepw.parse
+Begin=^converged in \d+ iterations
+Frequency=all
+Skip=0
+End=^Same from the band energies
+[END]
+
+# One frame per accepted step. A rejected step is a trial the program went back
+# from; as the last frame it would become the structure of the calculation.
+[TEVEC][GEOMTRACE][LATTICEVEC]
+Script=eccepw.parse
+Begin=^Relaxation step\s+\d+\s+accepted
+Frequency=all
+Skip=0
+End=^\s*End of step
+[END]
+
+[EGRADVEC]
+Script=eccepw.parse
+Begin=^Forces \(Hartree/bohr\)
+Frequency=last
+Skip=0
+End=^End of forces
+[END]
+
+[STRESS]
+Script=eccepw.parse
+Begin=^Stress \(Hartree/bohr
+Frequency=last
+Skip=0
+End=^End of stress
+[END]
+
+[PRESSURE]
+Script=eccepw.parse
+Begin=^Pressure\s+-?\d
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[BANDPATH][BANDS]
+Script=eccepw.parse
+Begin=^Band structure:
+Frequency=last
+Skip=0
+End=^End of band structure
+[END]
+
+[BANDGAP]
+Script=eccepw.parse
+Begin=^\s+band gap\s+-?\d
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[ETIME]
+Script=eccepw.parse
+Begin=^Wall time\s
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+# Progress box: SCF cycles with their limit, relaxation steps with theirs. A
+# rejected step counts as well. "stress" and its limit are there with "relax cell".
+[PROGRESS]
+Begin=^SCF limit\s+(\S+) Hartree
+Remember=scflimit
+[END]
+
+[PROGRESS]
+Begin=^Relaxation\s.*energy changes by (\S+) Hartree
+Remember=elimit
+[END]
+
+[PROGRESS]
+Begin=^Relaxation\s.*forces are (\S+) Hartree/bohr
+Remember=flimit
+[END]
+
+[PROGRESS]
+Begin=^Target pressure\s.*stress within (\S+) kbar
+Remember=slimit
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+(-?\d+\.\d{10})\s+(\d\.\d{3}e[-+]\d+)\s+\d+\.\d\s+\d+\.\d\d\s*$
+Progress=scf cycle=$1 energy=$2 scferr=$3/{scflimit}
+History=scferr
+[END]
+
+[PROGRESS]
+Begin=^converged in \d+ iterations
+Progress=scf converged=yes
+[END]
+
+[PROGRESS]
+Begin=^NOT CONVERGED after
+Progress=scf converged=no
+[END]
+
+[PROGRESS]
+Begin=^Relaxation step\s+(\d+)\s
+Progress=opt step=$1
+[END]
+
+[PROGRESS]
+Begin=^\s+energy\s+(-?\d+\.\d+) Hartree
+Progress=opt energy=$1
+[END]
+
+[PROGRESS]
+Begin=^\s+change\s+(-?\d+\.\d+) Hartree
+Progress=opt dE=$1/{elimit}
+[END]
+
+[PROGRESS]
+Begin=^\s+largest force\s+(\d+\.\d+) Hartree/bohr
+Progress=opt maxgrad=$1/{flimit}
+History=maxgrad
+[END]
+
+[PROGRESS]
+Begin=^\s+largest stress\s+(\d+\.\d+) kbar
+Progress=opt stress=$1/{slimit}
+[END]
+
+[PROGRESS]
+Begin=^Relaxed in \d+ steps
+Progress=opt converged=yes
+[END]
+
+[PROGRESS]
+Begin=^NOT RELAXED:
+Progress=opt converged=no
+[END]

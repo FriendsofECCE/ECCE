@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Properties of the ecce-pw output, one block of eccepw.desc per call.
+
+The first line tells which block it is. ecce-pw prints Hartree, bohr and kbar;
+lengths become Angstrom, forces gradients, levels stay in eV. Keys and units are
+those of the Quantum ESPRESSO parsers wherever these have the property.
+"""
+import re
+import sys
+from xtb_parse import configure_streams, scalar
+
+BOHR = 0.529177210903
+
+
+def rows(lines, first, last, count):
+    """Columns first to last of the lines, or nothing if one is short or not a number."""
+    try:
+        values = [[float(v) for v in line.split()[first:last]] for line in lines]
+    except ValueError:
+        return []
+    return values if values and all(len(r) == count for r in values) else []
+
+
+def table(key, values, units, rowlabels, columns, form='%.10f', step=False):
+    # Eight to a line: long property lines are cut.
+    print('key: %s\nsize:\n%s%d %d\nrowlabels:\n%s\ncolumnlabels:\n%s\nvalues:' % (
+        key, '1 ' if step else '', len(values), len(values[0]), ' '.join(rowlabels), ' '.join(columns)))
+    for row in values:
+        for i in range(0, len(row), 8):
+            print(' '.join(form % v for v in row[i:i + 8]))
+    print('units:\n%s\nEND' % units)
+
+
+def levels(lines, head, stop):
+    """Header lines and the energies under each; both empty unless all are complete."""
+    heads, bands = [], []
+    try:
+        for line in lines:
+            if re.match(stop, line):
+                break
+            if re.match(head, line):
+                heads.append(line.split())
+                bands.append([])
+            elif heads:
+                bands[-1] += [float(v) for v in line.split()]
+    except ValueError:
+        return [], []
+    return (heads, bands) if bands and bands[0] and len({len(b) for b in bands}) == 1 else ([], [])
+
+
+def result(lines):
+    heads, bands = levels(lines, r'k +\d', r'Fermi level|Highest filled|WARNING|\s*$')
+    points = rows([' '.join(h[2:5] + h[6:]) for h in heads], 0, 4, 4)
+    if points:
+        names = [h[1] for h in heads]
+        table('KPOINTS', points, 'NA', names, ('K1', 'K2', 'K3', 'Weight'), '%.8f')
+        table('KEIGEN', bands, 'eV', names, [str(b + 1) for b in range(len(bands[0]))], '%.5f')
+    for key, form, units in (('EFERMI', r'Fermi level +(-?\d+\.\d+) eV', 'eV'),
+                             ('HLGAP', r'Gap at these k +(-?\d+\.\d+) eV', 'eV'),
+                             ('TE', r'  TOTAL ENERGY +(-?\d+\.\d+)', 'Hartree')):
+        for line in lines:
+            m = re.match(form, line)
+            if m:
+                scalar(key, m[1], units)
+
+
+def relaxation(lines):
+    energy = lattice = atoms = None
+    for i, line in enumerate(lines):
+        if re.match(r'  energy ', line):
+            energy = line.split()[1]
+        elif line.startswith('  lattice (bohr)'):
+            lattice = rows(lines[i + 1:i + 4], 0, 3, 3)
+        elif line.startswith('  atoms (fractional'):
+            atoms = [a for a in lines[i + 1:] if a.startswith('    ')]
+    places = rows(atoms or [], 1, 4, 3)
+    # A frame without its energy or cell would shift all later ones.
+    if energy is None or not lattice or len(lattice) != 3 or not places:
+        return
+    cell = [[v * BOHR for v in row] for row in lattice]
+    names = ['%d-%s' % (i + 1, re.match('[A-Za-z]+', a.split()[0])[0]) for i, a in enumerate(atoms)]
+    table('GEOMTRACE', [[sum(f[k] * cell[k][j] for k in range(3)) for j in range(3)] for f in places],
+          'Angstrom', names, 'XYZ', step=True)
+    table('LATTICEVEC', cell, 'Angstrom', '012', 'XYZ', '%.15e', step=True)
+    scalar('TEVEC', energy)
+    scalar('TE', energy)
+
+
+def path(lines):
+    heads, bands = levels(lines[1:], r'path +\d', r'End of|WARNING|\s*$')
+    points = rows([' '.join(h) for h in heads], 2, 6, 4)
+    if points:
+        names = [h[6] if len(h) > 6 else '-' for h in heads]
+        table('BANDPATH', points, 'NA', names, ('Distance', 'K1', 'K2', 'K3'), '%.6f')
+        table('BANDS', bands, 'eV', [h[1] for h in heads], [str(b + 1) for b in range(len(bands[0]))], '%.5f')
+
+
+def main():
+    configure_streams()
+    lines = sys.stdin.read().splitlines()
+    first = lines[0] if lines else ''
+    if first.startswith('converged in'):
+        result(lines)
+    elif first.startswith('Relaxation step'):
+        relaxation(lines)
+    elif first.startswith('Band structure:'):
+        path(lines)
+    elif first.startswith('Forces'):
+        atoms = [line for line in lines[1:] if re.match(r' +\d', line)]
+        forces = rows(atoms, 2, 5, 3)
+        if forces:                                # ECCE keeps the gradient; no "-0"
+            table('EGRADVEC', [[0.0 - f for f in row] for row in forces], 'Hartree/Bohr',
+                  [a.split()[0] for a in atoms], 'XYZ')
+    elif first.startswith('Stress'):
+        tensor = rows([line for line in lines if re.match(r'  [xyz] ', line)], 4, 7, 3)
+        if len(tensor) == 3:
+            print('key: STRESS\nsize:\n9\nrowlabels:\nXX XY XZ YX YY YZ ZX ZY ZZ\nvalues:')
+            print('\n'.join('%.3f %.3f %.3f' % tuple(row) for row in tensor) + '\nunits:\nkbar\nEND')
+    else:
+        for key, form, units in (('EWVEC', r' *\d+ +(-?\d+\.\d+) ', 'Hartree'),
+                                 ('DELTAE', r' *\d+ +-?\d+\.\d+ +(\S+) ', 'Hartree'),
+                                 ('PRESSURE', r'Pressure +(-?\d+\.\d+) kbar', 'kbar'),
+                                 ('BANDGAP', r'  band gap +(-?\d+\.\d+) eV', 'eV')):
+            m = re.match(form, first)
+            if m:
+                scalar(key, m[1], units)
+        m = re.match(r'Wall time +(\d+\.\d+) s', first)
+        if m:                                     # seconds go without a units line
+            print('key: ETIME\nsize:\n1\nvalues:\n%s\nEND' % m[1])
+
+
+main()
