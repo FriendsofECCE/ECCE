@@ -11,6 +11,7 @@
 
 #include <wx/wx.h>
 #include <wx/scrolwin.h>
+#include <wx/spinctrl.h>
 
 class VizStyleChooser;
 
@@ -57,6 +58,7 @@ private:
   void applyLobes(const double pos[3], const double neg[3]);
   void applyPreset(int i);
   void applySurfaceType(int t);
+  void applyCloudDots(int count);
   void applyOpacity(int percent);
   void applyCell(const double rgb[3]);
   void applyCellLabels(bool on);
@@ -72,7 +74,8 @@ private:
   wxStaticText *p_val[5];
   wxCheckBox *p_auto[2];   // sphere, cylinder
   Swatch *p_bg, *p_fg, *p_pos, *p_neg, *p_cell;
-  wxRadioButton *p_surf[3];
+  wxRadioButton *p_surf[4];   // the last is the cloud of dots
+  wxSpinCtrl *p_dots;
   wxSlider *p_opacity;
   wxStaticText *p_opacityVal;
   wxCheckBox *p_bond, *p_res, *p_sum, *p_axes, *p_cellLabels;

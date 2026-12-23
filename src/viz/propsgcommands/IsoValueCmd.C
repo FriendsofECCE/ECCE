@@ -12,6 +12,7 @@
 #include "inv/ChemKit/ChemContour.H"
 
 #include "viz/SGContainer.H"
+#include "viz/DotCloudNode.H"
 #include "viz/IsoValueCmd.H"
 
 IsoValueCmd::IsoValueCmd(const string& name,Receiver *receiver,
@@ -155,6 +156,12 @@ bool IsoValueCmd::execute()
          if (numLevels==2) {
             contours->levels.set1Value(1, -isoval);
             contours->orderedRGBA.set1Value(1, negativeLobeColor);
+         }
+
+         // ----- Cloud of dots: the colours only, it has no isovalue
+         if (SoNode *cloud = DotCloudNode::find(isoSwitch)) {
+            const double pos[3] = {posR, posG, posB}, neg[3] = {negR, negG, negB};
+            DotCloudNode::setColors(cloud, pos, neg);
          }
       }
    }

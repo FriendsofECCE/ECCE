@@ -1,11 +1,14 @@
 #include "SurfaceStyle.H"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
 #include "wxgui/ewxConfig.H"
 #include "viz/SGLattice.H"
 #include "viz/CoordPolyhedra.H"
+#include "viz/DotCloudNode.H"
+#include "tdat/DotCloud.H"
 #include <wx/wx.h>
 #include "tdat/PropVector.H"
 #include "tdat/PropVecString.H"
@@ -25,6 +28,8 @@ const double PRESETS[4][6] = {
   {1.0, 0.0, 0.0,   0.0, 0.2, 1.0},
   {0.0, 0.2, 1.0,   1.0, 1.0, 0.0},
   {0.95, 0.95, 0.95, 0.2, 0.2, 0.2}};
+
+const char *K_DOTS = "Display/CloudDots";
 
 ewxConfig *cfg() { return ewxConfig::getConfig(INIFILE); }
 
@@ -122,16 +127,34 @@ int surfaceType()
 {
   int id;
   cfg()->Read("MO/Surface", &id, MoPanel::surfaceId(0));
-  int i = id - MoPanel::surfaceId(0);
-  return i < 0 || i > 2 ? 0 : i;
+  for (int i = 0; i < SURFACE_TYPES; i++)
+    if (id == MoPanel::surfaceId(i)) return i;
+  return 0;
+}
+
+const char *surfaceTypeName(int type)
+{
+  return type == 1 ? "Mesh" : type == 2 ? "Contour"
+       : type == 3 ? DotCloudNode::STYLE : "Solid";
+}
+
+int cloudDots()
+{
+  const long n = cfg()->Read(K_DOTS, (long)DotCloud::DEFAULT_DOTS);
+  return (int)std::max<long>(DotCloud::MIN_DOTS, std::min<long>(DotCloud::MAX_DOTS, n));
+}
+
+void setCloudDots(int count)
+{
+  cfg()->Write(K_DOTS, (long)count);
+  cfg()->Flush();
 }
 
 void setSurfaceType(int type)
 {
-  static const char *cubeNames[3] = {"Solid", "Mesh", "Contour"};
-  if (type < 0 || type > 2) return;
+  if (type < 0 || type >= SURFACE_TYPES) return;
   cfg()->Write("MO/Surface", MoPanel::surfaceId(type));
-  cfg()->Write("/CUBE/Surface", cubeNames[type]);
+  cfg()->Write("/CUBE/Surface", surfaceTypeName(type));
   cfg()->Flush();
 }
 
@@ -200,6 +223,7 @@ void reset()
   clearOpacity();
   setPreset(0);
   setSurfaceType(0);
+  cfg()->DeleteEntry(K_DOTS);
   cfg()->DeleteEntry(K_CELL);
   cfg()->DeleteEntry(K_CELLLABELS);
   cfg()->DeleteEntry(K_POLY);

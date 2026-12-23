@@ -3,7 +3,8 @@
 //    display open | info <name> | reset
 //    display style <name> | scheme <name> | slider <sphscl|cylrad|sphrq|cylrq|opacity> <n>
 //    display auto <sphrq|cylrq> <on|off> | background r g b | foreground r g b
-//    display lobes r g b r g b | preset 0-3 | surface solid|mesh|contour
+//    display lobes r g b r g b | preset 0-3 | surface solid|mesh|contour|cloud
+//    display dots <number>   (in the cloud)
 //    display opacity <percent> | cell r g b | celllabels on|off
 //    display atomlabels <0-6> | bondlabels|residuelabels|summary|axes on|off
 //    display polyhedra on|off | polyhedra centres <El.. TM selection>
