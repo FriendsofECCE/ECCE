@@ -5,8 +5,11 @@
 
 #include "tdat/Fukui.H"
 
+#include "dsm/EDSIFactory.H"
 #include "dsm/IPropCalculation.H"
+#include "dsm/Resource.H"
 #include "tdat/PropVector.H"
+#include "util/EcceURL.H"
 
 using DensityPlane::Evaluator;
 
@@ -56,8 +59,20 @@ std::shared_ptr<Evaluator> partner(IPropCalculation *calc, const Evaluator& n,
   }
   return e;
 }
+IPropCalculation *ion(IPropCalculation *calc, const char *suffix)
+{
+  Resource *self = dynamic_cast<Resource*>(calc);
+  if (!self) return 0;
+  const EcceURL url = self->getURL();
+  IPropCalculation *c = dynamic_cast<IPropCalculation*>(EDSIFactory::getResource(
+      url.getParent().getChild(url.getFilePathTail() + suffix)));
+  return c && c->getProperty("MO") && c->getProperty("ORBOCC") ? c : 0;
+}
 }  // namespace
 
+
+IPropCalculation *addedOf(IPropCalculation *calc) { return ion(calc, ADDED_SUFFIX); }
+IPropCalculation *removedOf(IPropCalculation *calc) { return ion(calc, REMOVED_SUFFIX); }
 
 const vector<Name>& names()
 {

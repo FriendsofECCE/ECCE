@@ -40,6 +40,14 @@ namespace Fukui
   bool needsAdded(Kind kind);
   bool needsRemoved(Kind kind);
 
+  /** The calculations with one electron more and one fewer are named after
+   *  the calculation, with these endings, in its folder. */
+  const char *const ADDED_SUFFIX = "_electron_added";
+  const char *const REMOVED_SUFFIX = "_electron_removed";
+  /** Those calculations, once they have orbitals; 0 where there is none. */
+  IPropCalculation *addedOf(IPropCalculation *calc);
+  IPropCalculation *removedOf(IPropCalculation *calc);
+
   /** Multiplicity after one electron is added or removed: the lowest that is
    *  one step away, so a singlet gives a doublet and a doublet a singlet. */
   int ionMultiplicity(int multiplicity);

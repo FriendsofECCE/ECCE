@@ -8,6 +8,7 @@
 #include "dsm/EDSIFactory.H"
 #include "dsm/GromacsCalc.H"
 #include "dsm/ICalculation.H"
+#include "dsm/JCode.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceType.H"
 #include "dsm/Series.H"
@@ -15,11 +16,13 @@
 #include "dsm/TaskJob.H"
 #include "dsm/VDoc.H"
 #include "tdat/Fragment.H"
+#include "tdat/Fukui.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/SpinMult.H"
 #include "tdat/TAtm.H"
+#include "tdat/TRunType.H"
 #include "tdat/TTheory.H"
 #include "util/EcceURL.H"
 
@@ -160,12 +163,41 @@ Fragment *loadStructure(const string& source, int defaultCharge, int defaultMult
 }  // namespace
 
 
-vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder,
-                                     const vector<string>& sources,
-                                     int defaultCharge, int defaultMult,
-                                     const string& nameSuffix,
-                                     const string& basis)
+namespace {
+
+// A single point of the calculation with its electron count changed; the
+// theory's unrestricted form where the code has one and the ion is open shell.
+bool toSinglePoint(TaskJob *job, ICalculation *calc, int mult, string& why)
 {
+  const JCode *code = job->application();
+  TTheory *have = calc->theory();
+  if (!code || !have) { delete have; why = "the calculation has no theory"; return false; }
+  TTheory use(*have);
+  delete have;
+  if (mult > 1 && use.name().compare(0, 1, "R") == 0 && use.name().compare(0, 2, "RO") != 0) {
+    const string open = "U" + use.name().substr(1);
+    vector<TTheory> *theories = code->theories();
+    for (size_t i = 0; theories && i < theories->size(); i++)
+      if ((*theories)[i].category() == use.category() && (*theories)[i].name() == open) {
+        use = (*theories)[i];
+        if (!calc->theory(&use)) { why = "the theory could not be stored"; return false; }
+        break;
+      }
+  }
+  vector<TRunType> *types = code->runTypes(&use);
+  for (size_t i = 0; types && i < types->size(); i++)
+    if ((*types)[i].name() == "Energy") return calc->runtype((*types)[i]);
+  why = "the code has no single point (run type Energy) for " + use.name();
+  return false;
+}
+
+vector<Series::Outcome> makeAll(const EcceURL& templ, const EcceURL& folder,
+                                const vector<string>& sources,
+                                int defaultCharge, int defaultMult,
+                                const string& nameSuffix, const string& basis,
+                                int electrons)   // added; not 0: makeFukui
+{
+  using Series::Outcome;
   vector<Outcome> results;
   Resource *tres = EDSIFactory::getResource(templ);
   ICalculation *tcalc = dynamic_cast<ICalculation*>(tres);
@@ -196,6 +228,17 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
     Fragment *frag = loadStructure(sources[i], defaultCharge, defaultMult,
                                    nameSuffix, o.name, charge, mult, why);
     if (!frag) { o.note = why; results.push_back(o); continue; }
+    if (electrons != 0) {
+      charge -= electrons;
+      mult = Fukui::ionMultiplicity(mult);
+      if (frag->nuclearCharge() - charge < 1) {
+        o.note = "no electron would be left";
+        delete frag;
+        results.push_back(o);
+        continue;
+      }
+      frag->charge(charge);
+    }
 
     EcceURL target = folder.getChild(o.name);
     if (EDSIFactory::getResource(target)) {
@@ -241,6 +284,10 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
              calc->openShells(mult - 1);
       if (!good) o.note = "the structure could not be stored";
     } else o.note = "the copy is not a calculation";
+    if (good && electrons != 0 && !toSinglePoint(job, calc, mult, why)) {
+      o.note = why;
+      good = false;
+    }
     if (good && !basisName.empty() && frag->uniqueTagStr() != templateTags) {
       if (!DeckWriter::rebuildBasis(calc, basisName, why)) {
         o.note = why;
@@ -285,6 +332,55 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
     results.push_back(o);
   }
   return results;
+}
+
+}  // namespace
+
+
+vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder,
+                                     const vector<string>& sources,
+                                     int defaultCharge, int defaultMult,
+                                     const string& nameSuffix,
+                                     const string& basis)
+{
+  return makeAll(templ, folder, sources, defaultCharge, defaultMult, nameSuffix,
+                 basis, 0);
+}
+
+
+vector<Series::Outcome> Series::makeFukui(const EcceURL& url)
+{
+  vector<Outcome> made;
+  TaskJob *job = dynamic_cast<TaskJob*>(EDSIFactory::getResource(url));
+  if (!job || job->getState() != ResourceDescriptor::STATE_COMPLETED) {
+    Outcome o;
+    o.name = url.getFilePathTail();
+    o.note = "the calculation is not finished";
+    made.push_back(o);
+    return made;
+  }
+  for (int electrons = 1; electrons >= -1; electrons -= 2) {
+    vector<Outcome> one = makeAll(url, url.getParent(), vector<string>(1, url.toString()), 0, 0,
+        electrons > 0 ? Fukui::ADDED_SUFFIX : Fukui::REMOVED_SUFFIX, "", electrons);
+    for (Outcome& o : one) {
+      ICalculation *calc = o.ok ? dynamic_cast<ICalculation*>(
+          EDSIFactory::getResource(EcceURL(o.url))) : 0;
+      Fragment *frag = calc ? calc->fragment() : 0;
+      if (frag) {
+        const int mult = (int)calc->spinMultiplicity();
+        static const char *const names[] = {"", "singlet", "doublet", "triplet", "quartet",
+                                            "quintet"};
+        char text[160];
+        snprintf(text, sizeof text, "one electron %s: charge %+d, multiplicity %d%s%s%s",
+                 electrons > 0 ? "more" : "fewer", (int)frag->charge(), mult,
+                 mult < 6 ? " (" : "", mult < 6 ? names[mult] : "", mult < 6 ? ")" : "");
+        o.note = text + (o.note.empty() ? string() : "; " + o.note);
+      }
+      delete frag;
+      made.push_back(o);
+    }
+  }
+  return made;
 }
 
 
