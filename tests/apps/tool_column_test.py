@@ -124,7 +124,7 @@ def main():
                         script = ["columntab 0"]
                         if panel:
                             label += ", Geometry Constraints open"
-                            script += ["constraints show", "wait 1000"]
+                            script += ["toolmenu Geometry_Constraints on", "hold 1"]
                         if args.png:
                             os.makedirs(args.png, exist_ok=True)
                             script.append("xshot " + os.path.join(
