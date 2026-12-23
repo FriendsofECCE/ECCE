@@ -3041,6 +3041,17 @@ add_executable(layer_stack_test tests/layerstack/layer_stack_test.C)
 target_link_libraries(layer_stack_test PRIVATE eccetdat ecceutil)
 add_test(NAME layer_stack COMMAND layer_stack_test)
 
+# tests/polymer (#694): polymer crystals from a repeat unit, wx-free.  A
+# space-group name goes through genmollat, found on PATH.
+add_executable(polymer_crystal_test tests/polymer/polymer_crystal_test.C)
+target_link_libraries(polymer_crystal_test PRIVATE eccetdat ecceutil)
+add_dependencies(polymer_crystal_test genmollat genmollat_cpp)
+add_test(NAME polymer_crystal
+  COMMAND polymer_crystal_test ${CMAKE_SOURCE_DIR}/data/client/polymers)
+set_tests_properties(polymer_crystal PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=polymer;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/polymer-home"
+  ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
+
 # tests/solvate (#1118): solvent placement for the Builder's Solvate, wx-free.
 add_executable(solvate_test tests/solvate/solvate_test.C)
 target_link_libraries(solvate_test PRIVATE eccetdat ecceutil)

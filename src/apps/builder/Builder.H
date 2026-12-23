@@ -273,6 +273,7 @@ class Builder: public BuilderGUI,
     const static string NAME_TOOL_STRUCTLIB;
     const static string NAME_TOOL_PBC;
     const static string NAME_TOOL_LAYER;
+    const static string NAME_TOOL_POLYMER;
     const static string NAME_TOOL_SLICER;
     const static string NAME_TOOL_CONSTRAINTS;
 
