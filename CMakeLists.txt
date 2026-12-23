@@ -6357,6 +6357,15 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME queues_pmrun
            COMMAND pmrun ${CMAKE_CURRENT_SOURCE_DIR}/scripts/processmachine)
   set_tests_properties(queues_pmrun PROPERTIES TIMEOUT 60)
+  # tests/spawn: starting programs without a shell (#415), and which calls
+  # may still use one.
+  add_executable(spawn_check tests/spawn/spawn.C)
+  target_link_libraries(spawn_check PRIVATE ecceutil)
+  add_test(NAME spawn COMMAND spawn_check)
+  set_tests_properties(spawn PROPERTIES TIMEOUT 120)
+  add_test(NAME spawn_shell_calls
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/spawn/shell_calls_test.py)
   # tests/fragreaders: PDB/XYZ/CAR import through FragUtil::load, as the
   # Builder's Add Structure from File does.
   add_executable(fragreaders tests/fragreaders/fragreaders.C)
