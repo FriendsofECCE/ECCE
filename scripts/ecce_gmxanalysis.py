@@ -1101,7 +1101,8 @@ class EcceMd(object):
                            {"name": "t* (absence allowed)", "value": a.tstar, "unit": tu},
                            {"name": "molecules that were in the shell", "value": int(said["molecules"][0]),
                             "unit": ""},
-                           {"name": "mean number in the shell", "value": float(said["shell"][0]),
+                           {"name": "mean number in the shell of one centre",
+                            "value": float(said["shell"][0]) / len(ref),
                             "unit": ""}]
         res["notes"].append("Residence of %s atoms in the shell of %s: C(t) is the share of those "
                             "in the shell at one time still there a time t later, leaving for "
