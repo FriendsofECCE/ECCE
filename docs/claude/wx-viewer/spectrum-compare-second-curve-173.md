@@ -35,8 +35,17 @@ Unit test: `vibspectrum_test` (`testCompare`).
 
 Since #845 the settings and the other-spectra actions live only in the
 Spectrum window (`createWindowControls`; hook names `spectrum-compare`,
-`-remove`, `-export-csv`, ...). "Compare..." is one list: each calculation as
-"(overlay spectrum)" or "(match modes)" (the old Match bands), "(none)" removes.
+`-remove`, `-export-csv`, ...). "Compare..." (#562) is a non-modal
+wxDialog child of the panel's top window (`p_compareWin`, weak ref, destroyed in
+`~NModePanel`): a wxCheckListBox of calculations with a spectrum (up to
+`VibSpectrum::MAX_COMPARE` ticks, each tick calls `compareWith(names)` at once)
+and a "Match modes with" choice (the old Match bands). Only names are kept;
+a failing `compareWith` (calculation deleted) rebuilds the list from the folder.
+`syncCompareWindow` re-ticks after `compareWith`/Remove. The window hook
+`ECCE_SPECTRUM_WINDOW_ACTIONS=<name>` ticks that item in the window (list
+`spectrum-compare-list`). Script `vibspectrum <csv> <a,b,c|-> ...` takes several
+names; `tests/apps/nmode_spectrum_test.py` checks three spectra against
+ecce-spectrum.
 "Remove" clears compare, difference and experimental (`removeOtherSpectra`).
 `ECCE_SPECTRUM_REMOVE_COMPARE=1` calls it from the dump hook and writes
 `remove-button before/after` lines; `capture.py --compare` checks them

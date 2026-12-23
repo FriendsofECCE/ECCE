@@ -3194,6 +3194,10 @@ must fail.
   Geometry Trace when GEOMTRACE is stored, and Geometry Step Plots (per-step
   vectors such as TEVEC, PRESSVEC) only when it is not (GROMACS tasks).
 - Gradient: EGRAD, EGRADVEC.
+- Comparing spectra (#562): in the Spectrum window, Compare... opens a window
+  beside the plot; tick up to five other calculations of the folder to draw
+  their spectra (scripts: `vibspectrum <csv> <calc1,calc2,...|-> <diff> <file|-> <zoom|->`
+  takes several comma-separated names; none or all of them are applied).
 - Vibrational spectrum files (#986): the Spectrum panel's Experimental...
   (script `vibspectrum <csv> <calc|-> <diff> <file|-> <zoom|->`,
   `ECCE_SPECTRUM_EXPERIMENTAL=<file>`) accepts JCAMP-DX besides text columns.
