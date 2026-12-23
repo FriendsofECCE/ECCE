@@ -96,7 +96,7 @@ Benzoxazole:C7H5NO Carbazole:C12H9N Furan:C4H4O Imidazole:C3H4N2 Indole:C8H7N Is
 Oxazole:C3H3NO Piperidine:C5H11N Purine:C5H4N4 Pyrazine:C4H4N2 Pyrazole:C3H4N2 Pyridazine:C4H4N2
 Pyridine:C5H5N Pyrimidine:C4H4N2 Pyrrole:C4H5N Pyrrolidine:C4H9N Quinoline:C9H7N
 Tetrahydropyran:C5H10O Thiazole:C3H3NS Thiophene:C4H4S Butadiene:C4H6 Ethane:C2H6 Ethene:C2H4
-Ethyne:C2H2 Isobutane:C4H10 Isobutene:C4H8 Isoprene:C5H10 Methane:CH4 Methylallene:C4H6
+Ethyne:C2H2 Isobutane:C4H10 Isobutene:C4H8 Isoprene:C5H8 Methane:CH4 Methylallene:C4H6
 Propane:C3H8 Propene:C3H6
 """.split())
 
