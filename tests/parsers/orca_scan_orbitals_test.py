@@ -5,6 +5,7 @@ The fixture keeps the geometry, orbital and scan-result sections verbatim;
 SCF iterations, populations, timings and the program banner are trimmed.
 The companion input and allxyz are from the same one-core run.
 """
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -17,7 +18,7 @@ sys.path.insert(0, str(HERE))
 import eccejobmonitor_sim as sim
 
 FIXTURE = HERE / 'fixtures/orca/h2_scan_mos.out'
-PARSERS = REPO / 'scripts/parsers'
+PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 
 
 def records(output=FIXTURE, legacy=False):

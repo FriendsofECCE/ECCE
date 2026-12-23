@@ -2284,8 +2284,8 @@ to. Other variables: the `ENVIRONMENT.md` file next to this one.
 ## Code packs: `ecce-pack` (preview, build option `ECCE_CODE_PACKS`)
 
 On by default (`-DECCE_CODE_PACKS=OFF`: every code is built in except LAMMPS,
-which is then absent, and nothing below applies). **CP2K, Gaussian 16
-(pack `G16`), LAMMPS, MOPAC and Quantum ESPRESSO come with ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
+which is then absent, and nothing below applies). **CP2K, CREST, Gaussian 16
+(pack `G16`), LAMMPS, MLP, MOPAC, ORCA, Quantum ESPRESSO and xTB come with ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
 `ecce`; the list is `packs/preinstalled.txt`), so nothing has to be installed.
 Of such a pack one copy is used: the user's or the system's if it is newer,
 else ECCE's (`in_use` in `list`). `remove` refuses one (7) and removes only a

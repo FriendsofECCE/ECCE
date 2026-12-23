@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xTB and CREST as packs (#475): the zip (ECCE_PACK_ZIP, else built here) holds exactly
+"""xTB, CREST, MLP and ORCA as packs (#475): the zip (ECCE_PACK_ZIP, else built here) holds exactly
 expected/<pack>.files; the ResourceType is the pack's alone; the stand-ins keep
 the read side; installed, the pack's scripts give the goldens' bytes, and so
 does gensub; removed, no pack provides the code.  xtb_parse.py, which most
@@ -27,6 +27,14 @@ import build_pack                                    # noqa: E402
 PACKS = {
     'CREST': ('crest_es', (('crest_mlp_bytes_test.py', 'the scripts and the importer'),
                            ('crest_hostguest_test.py', 'the host and guest scripts'))),
+    'MLP': ('mlp_es', (('crest_mlp_bytes_test.py', 'the scripts and the importer'),)),
+    'ORCA': ('orca_es', (('ai_orca_test.py', 'input generation (ai.orca)'),
+                         ('orca_bytes_test.py', 'the parse scripts, part a'),
+                         ('orca_port_test.py', 'the parse scripts, part b'),
+                         ('orca_c_bytes_test.py', 'the parse scripts, part c'),
+                         ('orca_irc_orbitals_test.py', 'the orbitals along an IRC'),
+                         ('orca_scan_orbitals_test.py', 'the orbitals along a scan'),
+                         ('expt_port_test.py --code orca', 'the importer'))),
     'xTB': ('xtb_es', (('xtb_bytes_test.py', 'the parse scripts and the importer'),
                        ('xtb_import_test.py', 'the import of a run with its companion files'),
                        ('xtb_trace_ps_test.py', 'the orbitals'))),
@@ -55,7 +63,7 @@ def main():
 
     parents = sorted(p.get('name') for p in block.iter('ContainedByResource'))
     check(block.get('name') == rtype and block.get('applicationType') == pack and
-          block.findtext('MenuItem') == 'New %s Calculation...' % pack,
+          block.findtext('MenuItem') == 'New %s Calculation...' % block.find('CodeEntry').get('label', pack),
           'the fragment is the code\'s ResourceType, offered in New')
     check(block.find('ListPlace') is not None and block.find('CodeEntry') is not None,
           'it says its place in the lists and its texts')
@@ -93,12 +101,16 @@ def main():
     users = [p.name for p in folder.iterdir() if p.is_file() and mine &
              set(re.findall(r'^Script=(\S+)', p.read_text(encoding='latin-1'), re.M))]
     check(not users, 'no other code\'s .desc runs a script of the pack', users)
+    modules = {Path(n).stem for n in mine if n.endswith('.py')}
+    users = [p.name for p in folder.iterdir() if p.is_file() and modules &
+             set(re.findall(r'^\s*(?:from|import) (\w+)', p.read_text(encoding='latin-1'), re.M))]
+    check(not users, 'no script outside the pack imports a module of the pack', users)
     for (part, name), path in resolved.items():
         if part == 'parsers':
             shutil.copy2(path, str(folder / name))
     env = sb.env(ECCE_TEST_PARSERS_DIR=str(folder))
     for script, what in tests:
-        rc, out = parity(env, script)
+        rc, out = parity(env, *script.split())
         check(rc in (0, 77), '%s from the pack match the goldens%s' %
               (what, ' (SKIPPED)' if rc == 77 else ''), out)
     rc, out = parity(sb.env(), 'gensub_parity_test.py', '--only', pack)
