@@ -553,6 +553,9 @@ string parseVersion(const string& output)
         if (l.size() > 120 || l.find_first_of("0123456789") == string::npos)
             continue;
         //  "Program Version 6.1.1", "GROMACS version:    2024.1"
+        //  The version of a library in the program (LAMMPS names fmt's) is none.
+        if (lower(l).find("library") != string::npos)
+            continue;
         size_t v = lower(l).find("version");
         if (v != string::npos)
         {
