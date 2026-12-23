@@ -11,6 +11,7 @@ NOT_REGISTERED = {
     "tests/launch/": "needs the chemistry code or an ssh host; run by hand",
     "tests/containers/": "needs podman and systemd; manual by design",
     "tests/windows/": "needs an unpacked Windows install; manual",
+    "tests/parsers/g16_name_vs_exponents_test.py": "runs Gaussian 16; run by hand",
     "tests/parsers/orca_epr_test.py": "needs the built libraries, takes no --build",
 
 

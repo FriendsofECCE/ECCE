@@ -4005,6 +4005,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_neb_test.py)
   set_tests_properties(parsers_cp2k_neb PROPERTIES TIMEOUT 60)
 
+  add_test(NAME parsers_hessian
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/hessian_test.py)
+  set_tests_properties(parsers_hessian PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+
   add_test(NAME parsers_retired_bytes
     COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/retired_bytes_test.py)
@@ -8267,6 +8272,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR} --case displaced
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_viewer_displaced PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+
+  # #1147: several IRC steps joined to one path in the panel
+  add_test(NAME apps_irc_join
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/irc_join_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_irc_join PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
   # #1295: salt bridges from a ligand with hydrogens and bond orders (an SDF
   # added in the Builder), docked and read back through `poses contacts 1`.
