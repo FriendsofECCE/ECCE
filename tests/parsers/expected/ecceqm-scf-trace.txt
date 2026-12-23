@@ -1,0 +1,29 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    ecceqm-scf-trace
+desc:    ecceqm.desc
+fixture: ecceqm/water_scf_trace.qmout (26 lines)
+args:    '.' 'Energy' 'SCF' 'RHF' '1'
+
+[SCFSTEPS][SCFLEVELS][SCFLEVELOCC][SCFLEVELSBETA][SCFLEVELOCCBETA]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
+  Begin=^begin scf_trace\b
+  End=^end scf_trace
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=1 fed=26 rc=0 first-fed='begin scf_trace  # hartree; step one_electron coulomb exact_exchange xc nuclear solvent dispersion total change max_gradient'
+    key: SCFSTEPS
+      size: 11 10
+      rowlabels: 1 2 3 4 5 6 7 8 9 10 11
+      columnlabels: One-electron Coulomb Exchange XC Nuclear Solvent Dispersion Total Change Gradient
+      values: -121.0418323226 44.4777188829 -8.5955066288 0.0000000000 9.1895337626 0.0000000000 0.0000000000 -75.9700863058 0.0000e+00 5.7561e-01 -124.4001961724 48.3876055800 -9.1291845968 0.0000000000 9.1895337626 0.0000000000 0.0000000000 -75.9522414265 1.7845e-02 1.0178e-01 -122.2514804551 45.9140550491 -8.8478426361 0.0000000000 9.1895337626 0.0000000000 0.0000000000 -75.9957342794 -4.3493e-02 7.4763e-02  ...[1471 chars]
+      units: Hartree
+    key: SCFLEVELS
+      size: 11 9
+      rowlabels: 1 2 3 4 5 6 7 8 9 10 11
+      columnlabels: 1 2 3 4 5 6 7 8 9
+      values: -20.916079 -1.694575 -0.794781 -0.632033 -0.527132 0.083439 0.198770 0.927680 1.012066 -20.257924 -1.261645 -0.643322 -0.473942 -0.393055 0.217232 0.307697 1.040906 1.176359 -20.568063 -1.346091 -0.715020 -0.574312 -0.499610 0.209678 0.297414 1.015472 1.152523 -20.552878 -1.339964 -0.706270 -0.570246 -0.495401 0.214998 0.304125 1.022450 1.164310 -20.554728 -1.340918 -0.706499 -0.570712 -0.497112 0 ...[956 chars]
+      units: Hartree
+    key: SCFLEVELOCC
+      size: 9
+      rowlabels: 1 2 3 4 5 6 7 8 9
+      values: 2 2 2 2 2 0 0 0 0
+      units: e
+
