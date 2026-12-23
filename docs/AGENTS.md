@@ -539,6 +539,25 @@ counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
 Layer Builder (`ECCE_BUILDER_SCRIPT`): `pbclayer <field> <value>` sets a field (layers, spacing, shifta, shiftb, ion1/ion2/ion3 with ion1n, ion1q, ion1min and likewise 2 and 3, water, watermin, seed); `pbcpress layers` presses Build Layers. Three ion rows. Test: `tests/apps/pbc_layers_test.py`.
+
+**Polymer crystals (#694).** Builder > Tools > Polymer Crystal: a repeat unit in
+fractional coordinates becomes a crystal with whole chains, or one chain with H
+on both ends. Input: a ready-made file (`data/client/polymers/*.txt`; a new file
+there appears in the list), typed text, a text file or CIF, or (empty text) the
+structure in the window with its cell. Text: `cell a b c alpha beta gamma` (Å,
+degrees), `spacegroup NAME` or one `symmetry x,y,z` line per operation (all of
+them; needed for non-standard settings such as Pnam), then `ELEMENT x y z`
+(`1/4` is read), `#` comments. Script (`ECCE_BUILDER_SCRIPT`):
+`polymer choose NAME`, `polymer file PATH`, `polymer text LINE;LINE;...`,
+`polymer crystal NA NB NC`, `polymer oligomer N`, `polymer info` (prints the
+report as `POLYMER: ...`: number and direction of the endless chains, bonds
+through the cell faces, density, shortest H bond, warnings). A bond through the
+outer cell face is counted, not drawn: a Fragment has no bonds to images. The
+oligomer is cut at a bond that opens the chain, never in a ring, at a C-C bond if
+there is one. No chain is built from torsions. Code:
+`src/tdat/chemistry/PolymerCrystal.C` (no wx), `src/viz/sgcommands/PolymerCmd.C`,
+`src/apps/builder/PolymerPanel.C`. Tests: `polymer_crystal`, `apps_polymer_panel`.
+
 Builder opens (File > Open, Add Structure from File, `importfile PATH`, `ecce FILE`) **SDF/MOL (V2000), MOL2 and PDBQT** natively (`DockReader::readSdf/readMol2/readPdbqt`, first record only; bond orders from the file, MOL2 `ar` and SDF order 4 are aromatic = 1.5; PDBQT bonds are perceived; MOL2/PDBQT partial charges are kept) and, when `obabel` is found (`$ECCE_OBABEL`, then `PATH`), every other format `obabel -L formats read` lists (`.cml`, `.smi`, ...) and V3000 molfiles, by running `obabel -osdf -l 1` as a subprocess (nothing linked, GPL). 0D input (SMILES) is rerun with `--gen3d`. The file dialog has an extra "Other formats (Open Babel)" entry only with obabel. Without obabel a V3000 file fails with an error naming Open Babel. One shared code path: `DockFragmentIO` (tdat), used by `FragUtil::load` (Add Structure) and `StructFileCalculation` (Open). `tests/dock/structure_formats.py`: ctest `structure_formats_native|oracle|bridge` (the last two skip, 77, without obabel). Dumper: `dockread_dump FILE TYPE`.
 Builder File > Export Structure... writes `.gro` or `.pdb` with residues and the cell (`.xyz` without); Builder script `savegro PATH` / `savepdb PATH` (prints `BUILDER: savegro: done`). Atoms without a residue are written as HOH (water, OW/HW1/HW2) or as a residue named by the element (a lone ion). Test: ctest `fragreaders`.
 GROMACS Prepare, Mineral source, **Mineral from: the Builder** (#1140): the Builder's whole structure (mineral, water, ions; e.g. a Layer Builder stack) is typed as it is by `minff_topology.py system STRUCTURE.gro -o DIR [--variant|--mineral|--angle-k|--water|--ion-set]` (MIN, then ion molecules, SOL last; summary in `minff.json`: `waters`, `ions`, `total_charge`). Editor hook `set mstruct builder|cell` (then `set mbuild 1`); `summary` shows `mstruct=`. The job adds no water layer and runs genion only for a non-zero total charge. Test: ctest `minff_prepare` (case "system-na", "system-charged").

@@ -8330,6 +8330,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/orca_epr
     apps/orca_irc_orbitals
     apps/orca_scan_orbitals
+    apps/polymer_panel
     apps/pull_panel
     apps/scan_panel_live
     apps/traj_playback_timing
