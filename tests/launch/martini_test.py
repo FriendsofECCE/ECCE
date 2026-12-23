@@ -44,7 +44,7 @@ def bilayer(gmx, folder):
         good = call(sys.executable, parser, "--lipids", "POPC:%d" % (LIPIDS // 2), "--water", str(WATERS // LIPIDS),
                     "--out", ".") and \
             call(gmx, "grompp", "-f", "minimise.mdp", "-c", "conf.gro", "-p", "topol.top", "-n", "index.ndx",
-                 "-o", "minimise.tpr", "-po", "minimise.out") and \
+                 "-o", "minimise.tpr", "-po", "out.mdp") and \
             call(gmx, "mdrun", "-nt", "2", "-pin", "off", "-deffnm", "minimise")
     if not check(good, "the bilayer was built and minimised"):
         say(open(out.name, errors="replace").read()[-2000:])
@@ -191,17 +191,17 @@ def verify(s, url):
     check(long and max(long) < 7, "no bond crosses the cell", "%.1f Angstrom" % max(long or [0]))
 
 
-def pictures(s, env, wrappers, url, shots):
-    import builder_edit_bugs_test as eb
+def pictures(s, display, env, wrappers, url, shots):
+    import builder_overlay_test as bo
     os.makedirs(shots, exist_ok=True)
     side, above = (os.path.join(shots, "martini-%s.png" % n) for n in ("side", "above"))
-    log = eb.runBuilder(s, env, wrappers, "bilayer", [
-        "wait 3000", "context " + url, "wait 6000", "info", "property Geometry Trace", "wait 3000", "style CPK",
+    log, _ = bo.runScript(s, display, env, wrappers, ["-context", url], [
+        "wait 6000", "info", "property Geometry Trace", "wait 3000", "style CPK",
         "viewall", "wait 1000", "saveimage %s 2 white" % above, "rotatex 90", "viewall", "wait 1000",
-        "saveimage %s 2 white" % side, "shot martini-window", "quit"], shots, structure=None)
+        "saveimage %s 2 white" % side, "shot martini-window", "quit"], shots, "bilayer")
     counts = re.findall(r"BUILDER: atoms=(\d+) lattice=(\w+)", log)
-    check(counts and set(counts) == {(str(BEADS), "yes")}, "the Builder shows the beads and the cell", counts)
-    if not check(os.path.exists(side) and os.path.exists(above), "pictures in " + shots):
+    good = check(counts and set(counts) == {(str(BEADS), "yes")}, "the Builder shows the beads and the cell", counts)
+    if not check(os.path.exists(side) and os.path.exists(above), "pictures in " + shots) or not good:
         say("\n".join("  | " + l for l in log.splitlines()[-30:]))
 
 
@@ -248,7 +248,7 @@ def main():
             if url and launched(s, url):
                 verify(s, url)
                 if args.shots:
-                    pictures(s, env, wrappers, url, os.path.abspath(args.shots))
+                    pictures(s, display, env, wrappers, url, os.path.abspath(args.shots))
     finally:
         s.stop()
     return finish()
