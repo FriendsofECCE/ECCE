@@ -11,6 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from cases import CASES, MOLECULES
 
+ENV = dict(os.environ)
+ENV.setdefault("ECCE_BASIS_DIR", os.path.join(HERE, "..", "..", "..", "data", "admin", "basissets"))
 TOL_E = {"hf": 1e-5}     # hartree
 TOL_E_DFT = 1e-4
 TOL_F_REL, TOL_F_ABS = 0.01, 1e-5
@@ -26,7 +28,7 @@ def run(exe, work, name, extra="", mol=None, method=None, basis=None):
         for a in MOLECULES[mol or c[0]]:
             f.write("%s %.10f %.10f %.10f\n" % a)
         f.write("end\n")
-    return subprocess.run([exe, path], capture_output=True, text=True, cwd=work)
+    return subprocess.run([exe, path], capture_output=True, text=True, cwd=work, env=ENV)
 
 
 def block(out, name):
