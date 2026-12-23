@@ -1648,6 +1648,11 @@ column definitions, or the current columns when given calculation paths or
 Measured/user columns identify their input filename (or pasted text);
 older stored values without provenance say `unknown source (not recorded)`.
 Definitions and the checked help key come from `scripts/ecce_qsar_chem.py`.
+`ecce-qsar table` also gives MOE-named `a_IC`, `a_ICM`, `zagreb`, `chi*_C`,
+`VAdjMa/Eq`, `VDistMa/Eq` (equal to MOE on the course table). PCA components
+are sign-fixed (largest loading positive); a column with a missing value is
+dropped, not imputed. `tests/qsar/sklearn_test.py` checks PCA/PLS against
+scikit-learn.
 QSAR Analysis defaults to unit variance (autoscaling); full scaling names and
 transformation tooltips explain the choices. Its report gives variance and
 prediction percentages, measured-unit errors and warnings for weak validation

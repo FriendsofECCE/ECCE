@@ -372,12 +372,16 @@ def chiral_centres(m):
 # ---- counts ----------------------------------------------------------------
 
 def _rotatable(m):
+    return len(_rotatable_bonds(m))
+
+
+def _rotatable_bonds(m):
     """Single, acyclic bonds between non-terminal atoms, not at a triple bond
     and not the N-C bond of an amide N-H (the Open Babel pattern)."""
     ringb = set()
     for ring in m.rings:
         ringb.update(_ring_bonds(m, ring))
-    n = 0
+    found = []
 
     def ok(i):
         a = m.atoms[i]
@@ -397,8 +401,8 @@ def _rotatable(m):
 
     for k, (i, j, o, ar) in enumerate(m.bonds):
         if o == 1 and not ar and k not in ringb and ok(i) and ok(j):
-            n += 1
-    return n
+            found.append(k)
+    return found
 
 
 def counts(m):
@@ -424,6 +428,15 @@ def counts(m):
                          if all(m.bonds[k][3] for k in _ring_bonds(m, r)))
     d["chiral"] = chiral_centres(m)
     d["FCharge"] = sum(a.charge for a in m.atoms)
+    # Shannon entropy of the element distribution, implicit hydrogens included
+    el = {}
+    for a in m.atoms:
+        el[a.sym] = el.get(a.sym, 0) + 1
+    if d["a_nH"]:
+        el["H"] = d["a_nH"]
+    tot = float(sum(el.values()))
+    d["a_ICM"] = -sum(v / tot * math.log2(v / tot) for v in el.values()) if tot else 0.0
+    d["a_IC"] = d["a_ICM"] * tot
     d["lip_don"] = sum(1 for a in m.atoms if a.sym in ("N", "O") and a.h > 0)
     d["lip_acc"] = sum(1 for a in m.atoms if a.sym in ("N", "O"))
     return d
@@ -445,6 +458,21 @@ def _delta_v(m, i):
     return (zv - h) / (z - zv - 1.0)
 
 
+def _vdist(D, n):
+    ent = [D[i][j] for i in range(n) for j in range(n) if D[i][j]]
+    msum = float(sum(ent))
+    if msum <= 1:
+        return 0.0, 0.0
+    ma = math.log2(msum) - sum(x * math.log2(x) for x in ent if x) / msum
+    cnt = {}
+    for x in ent:
+        if x:
+            cnt[x] = cnt.get(x, 0) + 1
+    tot = float(len(ent))
+    eq = -sum(c / tot * math.log2(c / tot) for c in cnt.values())
+    return ma, eq
+
+
 def topology(m):
     n = len(m.atoms)
     d = {}
@@ -463,6 +491,20 @@ def topology(m):
     d["petitjean"] = (d["diameter"] - d["radius"]) / float(d["radius"]) if d["radius"] else 0.0
     d["zagreb1"] = sum(x * x for x in dd)
     d["zagreb2"] = sum(dd[i] * dd[j] for i, j, _, _ in m.bonds)
+    d["zagreb"] = d["zagreb1"]
+    car = [a.sym == "C" for a in m.atoms]
+    d["chi0_C"] = sum(1 / math.sqrt(dd[i]) for i in range(n) if car[i] and dd[i] > 0)
+    d["chi0v_C"] = sum(1 / math.sqrt(dv[i]) for i in range(n) if car[i] and dv[i] > 0)
+    d["chi1_C"] = sum(1 / math.sqrt(dd[i] * dd[j]) for i, j, _, _ in m.bonds
+                      if car[i] and car[j] and dd[i] * dd[j] > 0)
+    d["chi1v_C"] = sum(1 / math.sqrt(dv[i] * dv[j]) for i, j, _, _ in m.bonds
+                       if car[i] and car[j] and dv[i] * dv[j] > 0)
+    # vertex adjacency and distance-matrix information (Bonchev, as MOE defines them)
+    mb = len(m.bonds)
+    d["VAdjMa"] = 1 + math.log2(mb) if mb else 0.0
+    f = (n * n - 2.0 * mb) / (n * n)  # m counts adjacency-matrix entries, both directions
+    d["VAdjEq"] = -(1 - f) * math.log2(1 - f) - f * math.log2(f) if 0 < f < 1 else 0.0
+    d["VDistMa"], d["VDistEq"] = _vdist(D, n)
     d["chi0"] = sum(1 / math.sqrt(x) for x in dd if x > 0)
     d["chi0v"] = sum(1 / math.sqrt(x) for x in dv if x > 0)
     d["chi1"] = sum(1 / math.sqrt(dd[i] * dd[j]) for i, j, _, _ in m.bonds
@@ -1066,10 +1108,10 @@ GROUPS = {
     "counts": ["weight", "a_count", "a_heavy", "a_nH", "a_nC", "a_nN", "a_nO", "a_nF",
                "a_nCl", "a_nBr", "a_nI", "a_nS", "a_nP", "a_nB", "a_nSi", "a_aro",
                "b_count", "b_heavy", "b_ar", "b_single", "b_double", "b_triple",
-               "b_rotN", "b_rotR", "rings", "aro_rings", "chiral", "FCharge",
+               "b_rotN", "b_rotR", "a_IC", "a_ICM", "rings", "aro_rings", "chiral", "FCharge",
                "lip_don", "lip_acc", "lip_violation"],
     "topology": ["weinerPath", "weinerPol", "diameter", "radius", "petitjean", "zagreb1",
-                 "zagreb2", "chi0", "chi0v", "chi1", "chi1v", "balabanJ", "Kier1",
+                 "zagreb2", "zagreb", "chi0", "chi0v", "chi1", "chi1v", "chi0_C", "chi0v_C", "chi1_C", "chi1v_C", "VAdjMa", "VAdjEq", "VDistMa", "VDistEq", "balabanJ", "Kier1",
                  "Kier2", "Kier3", "KierA1", "KierA2", "KierA3", "KierFlex", "ic0"],
     "models": ["SlogP", "SMR", "TPSA", "LabuteASA"],
     "charges": ["Q_PC+", "Q_PC-", "Q_RPC+", "Q_RPC-", "Q_max", "Q_min"],
@@ -1117,6 +1159,8 @@ for _name, _text in {
     "aro_rings": "Number of perceived rings whose atoms are all aromatic",
     "chiral": "Number of atoms with four topologically different substituents",
     "FCharge": "Total formal charge of the molecule",
+    "a_ICM": "Atom information content, mean: Shannon entropy of the element distribution, implicit hydrogens included",
+    "a_IC": "Atom information content, total: a_ICM times the number of atoms including hydrogens",
     "lip_don": "Hydrogen-bond donor count: N or O atoms bearing hydrogen",
     "lip_acc": "Hydrogen-bond acceptor proxy: count of N and O atoms",
     "lip_violation": "Number of Lipinski rule violations: weight > 500, SlogP > 5, donors > 5, acceptors > 10",
@@ -1138,6 +1182,15 @@ for _name, _text in {
     "petitjean": "Petitjean shape index: (diameter - radius) / radius, or zero when radius is zero",
     "zagreb1": "First Zagreb index: sum of squared heavy-atom degrees",
     "zagreb2": "Second Zagreb index: sum of products of endpoint degrees over heavy-atom bonds",
+    "zagreb": "Zagreb index in MOE's name: the same as zagreb1",
+    "chi0_C": "Carbon connectivity index, order 0: as chi0 over carbon atoms only",
+    "chi1_C": "Carbon connectivity index, order 1: as chi1 over bonds between carbon atoms only",
+    "chi0v_C": "Carbon valence connectivity index, order 0",
+    "chi1v_C": "Carbon valence connectivity index, order 1",
+    "VAdjMa": "Vertex adjacency information, magnitude: 1 + log2 of the number of heavy-atom bonds",
+    "VAdjEq": "Vertex adjacency information, equality: binary entropy of f = (n^2 - m)/n^2, n heavy atoms, m = twice the number of bonds",
+    "VDistMa": "Distance-matrix information, magnitude: log2 M - (sum of d log2 d)/M over the entries d of the distance matrix, M their sum",
+    "VDistEq": "Distance-matrix information, equality: Shannon entropy of the distribution of the distance-matrix entries (diagonal left out)",
     "chi0": "Zero-order connectivity index: sum of inverse square roots of heavy-atom degrees",
     "chi1": "First-order connectivity index: sum of inverse square roots of endpoint degree products over heavy-atom bonds",
     "chi0v": "Zero-order valence connectivity index using Hall-Kier valence deltas",
