@@ -70,6 +70,7 @@ public:
 	                       float &xmax, float &ymax, float &zmax);
 
 
+    virtual void resize(int size);
     virtual void addAtom(const string& tag, const double* newCoords);
     virtual void addAtom(TAtm* atom);
     virtual void addAtom(TAtm* atom,TAtm *parent);
