@@ -28,10 +28,12 @@ Input parse_input(std::istream& in) {
   int lineno = 0;
   std::vector<std::string> geom_lines, reactant_lines, product_lines;
   std::vector<std::string>* in_geom = nullptr;   // the block being read
-  bool in_basis = false, in_cons = false, in_scan = false;
+  bool in_basis = false, in_ecp = false, in_cons = false, in_scan = false;
   struct RawCon { std::string kind; std::vector<std::string> args; int line; };
   std::vector<RawCon> raw_cons, raw_scan;
   ShellDef* cur_shell = nullptr;
+  EcpDef* cur_ecp = nullptr;
+  std::vector<EcpTerm>* cur_terms = nullptr;
   while (std::getline(in, line)) {
     ++lineno;
     auto h = line.find('#');
@@ -77,6 +79,36 @@ Input parse_input(std::istream& in) {
       cur_shell->coefs.push_back(c);
       continue;
     }
+    if (in_ecp) {
+      if (k == "end") { in_ecp = false; cur_ecp = nullptr; cur_terms = nullptr; continue; }
+      if (k == "core") {
+        std::string el;
+        int n;
+        if (!(ss >> el >> n) || n < 0 || n % 2) throw bad("core needs an element and the even number of electrons replaced");
+        cur_ecp = &r.explicit_ecp[atomic_number(el)];
+        *cur_ecp = EcpDef();
+        cur_ecp->ncore = n;
+        cur_terms = nullptr;
+        continue;
+      }
+      if (k == "potential") {
+        std::string w;
+        if (!cur_ecp || !(ss >> w)) throw bad("potential needs a core line before it, and local or a letter s, p, d, f, g, h, i");
+        w = lower(w);
+        const auto l = w.size() == 1 ? std::string("spdfghi").find(w[0]) : std::string::npos;
+        if (w == "local") cur_terms = &cur_ecp->local;
+        else if (l != std::string::npos) cur_terms = &cur_ecp->semilocal[static_cast<int>(l)];
+        else throw bad("unknown potential '" + w + "' (local, s, p, d, f, g, h, i)");
+        continue;
+      }
+      EcpTerm t;
+      std::stringstream row(line);
+      if (!cur_terms || !(row >> t.n >> t.exp >> t.coef) || t.n < 0 || t.n > 4 || t.exp <= 0)
+        throw bad("expected 'core <El> <electrons>', 'potential <local|s|p|...>' or a 'power exponent coefficient' row");
+      cur_terms->push_back(t);
+      continue;
+    }
+    if (k == "ecp") { in_ecp = true; continue; }
     if (k == "basis_data") { in_basis = true; continue; }
     if (k == "geometry") { in_geom = &geom_lines; continue; }
     if (k == "reactant") { in_geom = &reactant_lines; continue; }
@@ -295,6 +327,9 @@ Input parse_input(std::istream& in) {
                   "may not be a minimum at this level; if the reaction exchanges equal atoms, number them differently in the product");
   }
   if (r.mol.atoms.empty()) throw Error("no geometry given");
+  for (const auto& e : r.explicit_ecp)
+    if (e.second.local.empty())
+      throw Error("ecp: " + std::string(element_symbol(e.first)) + " has no 'potential local' (give one row '2 1.0 0.0' if it is zero)");
   if (r.mol.without_dummies().atoms.empty()) throw Error("the geometry holds only dummy atoms");
   {
     bool real = false;

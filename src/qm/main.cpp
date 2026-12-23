@@ -57,6 +57,13 @@ int main(int argc, char** argv) {
     if (verbose) std::cerr << "grid loops: " << qm::kernels().name << "\n";
     qm::BasisLibrary lib(bdir);
     for (auto& kv : in.explicit_basis) lib.set_explicit(kv.first, kv.second);
+    for (auto& kv : in.explicit_ecp) lib.set_explicit_ecp(kv.first, kv.second);
+    for (qm::Molecule* m : {&in.mol, &in.reactant, &in.product}) lib.set_cores(in.basis, *m);
+    in.mol.check();
+    for (const auto& a : in.mol.atoms)
+      if (a.core && (qm::does_frequencies(in.runtype) || in.runtype == qm::RunType::IRC || in.raman))
+        throw qm::Error("the basis '" + in.basis + "' puts an effective core potential on " + qm::element_symbol(a.Z) +
+                        ": frequencies, transition states, reaction paths and Raman intensities are not available with core potentials yet");
     std::ofstream fout;
     if (!outp.empty()) fout.open(outp);
     std::ostream& os = outp.empty() ? std::cout : fout;

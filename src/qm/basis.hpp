@@ -10,6 +10,7 @@
 // Contracted functions are normalised to 1 (spherical).  Cartesian d and
 // higher are normalised like x^l (so xy has norm 1/sqrt(3) of xx's).
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 #include "basislib.hpp"
@@ -42,6 +43,8 @@ class Basis {
   BasisLibrary& library() const { return *lib_; }
   bool spherical() const { return sph_; }
   const std::vector<Shell>& shells() const { return shells_; }
+  // Core potentials by atom index; empty for an all-electron calculation.
+  const std::map<int, EcpDef>& ecps() const { return ecps_; }
   const Molecule& molecule() const { return mol_; }
   std::string ao_label(int ao) const;  // e.g. "O 1s" style: "0O  2pz"
 
@@ -61,6 +64,7 @@ class Basis {
   bool sph_ = true;
   int nbf_ = 0;
   std::vector<Shell> shells_;
+  std::map<int, EcpDef> ecps_;
   std::vector<int> atm_, bas_;
   std::vector<double> env_;
 };

@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Effective core potentials in ecce-qm (#1197).
+
+    ecp_test.py ECCE_QM_EXE BASIS_DIR [--all]
+
+1. energies with def2-SVP and its ECP against ORCA (README.md), within 1e-5 Eh;
+   --all adds the slower molecules;
+2. an input with basis_data and an ecp block gives the energy of the library's
+   set to 1e-9 Eh; without the block it is refused;
+3. the analytic gradient against five-point differences of the energy, and no
+   net force on the molecule;
+4. runs that need second derivatives are refused before they start;
+5. a potential with r^-2 and r^-1 terms (LANL2DZ) runs and is as invariant to
+   a turn of the molecule as the quadrature should be.
+"""
+import os, re, subprocess, sys, tempfile
+
+# molecule: multiplicity, atoms (angstrom), ORCA energies in hartree, slow
+CASES = {
+    "xe": (1, "Xe 0 0 0", {"hf": -328.298393675531, "b3lyp": -329.368109787972}, False),
+    "i": (2, "I 0 0 0", {"hf": -296.649606475558, "b3lyp": -297.674217137293}, False),
+    "hi": (1, "I 0 0 0\nH 0 0 1.609", {"hf": -297.231531663264, "b3lyp": -298.294835483009}, False),
+    "agh": (1, "Ag 0 0 0\nH 0 0 1.618", {"hf": -146.624342584448, "b3lyp": -147.504842579810}, False),
+    "i2": (1, "I 0 0 0\nI 0 0 2.666", {"hf": -593.316181878783, "b3lyp": -595.411736681615}, False),
+    "xe-ne": (1, "Xe 0 0 0\nNe 0 0 12.0", {"hf": -456.674800485392, "b3lyp": -458.132843922726}, False),
+    "ptcl2": (1, "Pt 0 0 0\nCl 0 0 2.15\nCl 2.15 0 0", {"hf": -1037.119993928136, "b3lyp": -1039.319591451481}, True),
+    "ch3i": (1, "C 0 0 0\nI 0.1 0.2 2.13\nH 1.03 0 -0.34\nH -0.52 0.89 -0.34\nH -0.52 -0.89 -0.34",
+             {"hf": -336.231789129833, "b3lyp": -337.545758412849}, True),
+}
+TOL = 1e-5
+BOHR = 0.529177210903
+bad = []
+
+
+def check(ok, text):
+    print(("ok   " if ok else "FAIL ") + text)
+    if not ok:
+        bad.append(text)
+
+
+def run(geom, method="hf", mult=1, basis="def2-SVP", runtype="energy", extra=""):
+    d = tempfile.mkdtemp(prefix="ecp_", dir=TMP)
+    inp, out = os.path.join(d, "a.qm"), os.path.join(d, "a.qmout")
+    with open(inp, "w") as f:
+        f.write("charge 0\nmultiplicity %d\nmethod %s\nbasis %s\nruntype %s\nconv_energy 1e-10\nconv_grad 1e-7\n%sgeometry\n%s\nend\n"
+                % (mult, method, basis, runtype, extra, geom))
+    p = subprocess.run([EXE, "--basis-dir", BDIR, "-o", out, inp], capture_output=True, text=True,
+                       env=dict(os.environ, OMP_NUM_THREADS="2"))
+    return p, open(out).read() if os.path.exists(out) else ""
+
+
+def energy(p, out):
+    m = re.search(r"^energy_total\s+(\S+)", out, re.M)
+    if not m:
+        print(p.stderr.strip()[:300])
+    return float(m.group(1)) if m else float("nan")
+
+
+def gradient(out):
+    rows = re.search(r"^begin gradient[^\n]*\n(.*?)^end gradient", out, re.M | re.S).group(1)
+    return [[float(x) for x in l.split()[-3:]] for l in rows.splitlines()]
+
+
+def library_blocks(el):
+    """basis_data and ecp blocks for one element from the library's files."""
+    def part(name):
+        t = open(os.path.join(BDIR, name)).read()
+        return re.search(r"^atom=%s\b[^\n]*\n(.*?)(?=^atom=|\Z)" % el, t, re.M | re.S)
+    b = ["basis_data"]
+    for l in part("def2-svp.BAS").group(1).splitlines():
+        m = re.match(r"contraction shell=(\w)", l)
+        b.append("shell %s %s" % (el, m.group(1)) if m else l)
+    m = part("DEF2_ECP.POT")
+    head = re.search(r"ncore=(\d+) lmax=(\d+)", m.group(0))
+    e = ["ecp", "core %s %s" % (el, head.group(1))]
+    for l in m.group(1).splitlines():
+        k = re.match(r"ecp_potential%l=(\d+)", l)
+        e.append("potential " + ("local" if k.group(1) == head.group(2) else "spdfg"[int(k.group(1))]) if k else l)
+    return "\n".join(b) + "\nend\n", "\n".join(e) + "\nend\n"
+
+
+def main():
+    for name, (mult, geom, ref, slow) in CASES.items():
+        if slow and "--all" not in sys.argv:
+            continue
+        for method, want in ref.items():
+            e = energy(*run(geom, ("u" if mult > 1 else "") + method, mult))
+            check(abs(e - want) < TOL, "%s %s: %.9f, ORCA %.9f, difference %.1e" % (name, method, e, want, e - want))
+
+    geom = CASES["xe"][1]
+    lib = energy(*run(geom))
+    basis, ecp = library_blocks("Xe")
+    e = energy(*run(geom, extra=basis + ecp))
+    check(abs(e - lib) < 1e-9, "ecp block against the library: difference %.1e" % (e - lib))
+    p, out = run(geom, extra=basis)
+    check(p.returncode != 0 and "needs an effective core potential for Xe" in p.stderr, "basis_data without its ecp block is refused")
+
+    atoms = [["I", 0.0, 0.0, 0.0], ["H", 0.3, 0.5, 1.45]]
+    text = lambda a: "\n".join("%s %.10f %.10f %.10f" % tuple(x) for x in a)
+    for method, extra, tol in (("hf", "", 1e-6), ("b3lyp", "", 5e-6)):
+        g = gradient(run(text(atoms), method, runtype="gradient", extra=extra)[1])
+        net = max(abs(g[0][c] + g[1][c]) for c in range(3))
+        h, es = 0.01, []
+        for k in (-2, -1, 1, 2):
+            moved = [list(a) for a in atoms]
+            moved[1][3] += k * h * BOHR
+            es.append(energy(*run(text(moved), method, extra=extra)))
+        num = (es[0] - 8 * es[1] + 8 * es[2] - es[3]) / (12 * h)
+        check(abs(g[1][2] - num) < tol, "%s gradient %.8f, differences %.8f" % (method, g[1][2], num))
+        check(net < tol, "%s net force %.1e" % (method, net))
+
+    for rt in ("frequency", "ts"):
+        p, out = run(CASES["hi"][1], runtype=rt)
+        check(p.returncode != 0 and "not available with core potentials" in p.stderr, "runtype %s is refused" % rt)
+
+    a = energy(*run("Ag 0 0 0\nCl 0 0 2.28", basis="LANL2DZ"))
+    s = 2.28 / 3 ** 0.5
+    b = energy(*run("Ag 0 0 0\nCl %.12f %.12f %.12f" % (s, s, s), basis="LANL2DZ"))
+    check(abs(a - b) < 1e-8, "LANL2DZ AgCl turned: difference %.1e" % (a - b))
+
+    print("%d failed" % len(bad))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    EXE, BDIR = os.path.abspath(sys.argv[1]), sys.argv[2]
+    with tempfile.TemporaryDirectory(prefix="ecp_test_") as TMP:
+        sys.exit(main())

@@ -42,7 +42,7 @@ int atomic_number(const std::string& s) {
 
 int Molecule::nelectrons() const {
   int n = -charge;
-  for (const auto& a : atoms) n += a.Z;
+  for (const auto& a : atoms) n += a.nuclear_charge();
   return n;
 }
 int Molecule::nalpha() const { return (nelectrons() + multiplicity - 1) / 2; }
@@ -89,7 +89,7 @@ double Molecule::nuclear_repulsion() const {
     for (size_t j = 0; j < i; ++j) {
       double dx = atoms[i].x[0] - atoms[j].x[0], dy = atoms[i].x[1] - atoms[j].x[1],
              dz = atoms[i].x[2] - atoms[j].x[2];
-      e += atoms[i].Z * atoms[j].Z / std::sqrt(dx * dx + dy * dy + dz * dz);
+      e += atoms[i].nuclear_charge() * atoms[j].nuclear_charge() / std::sqrt(dx * dx + dy * dy + dz * dz);
     }
   return e;
 }

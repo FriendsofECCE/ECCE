@@ -1568,6 +1568,16 @@ deck keyword `guess_mix true` (with an unrestricted method). Output lines
 (a closed-shell optimisation that ends where a lower one exists), `s_squared` and
 `s_squared_ideal`. One HOMO/LUMO pair only. Test: `qm_broken_symmetry`, `qm_broken_symmetry_deck`.
 
+ECCE-QM effective core potentials: a `.qm` input whose `basis` comes from the
+library (no `basis_data`) uses the set's own ECP, e.g. def2-SVP on I, Ag, Pt.
+With `basis_data`, add a block `ecp` ... `end`: `core I 28`, then `potential
+local` and `potential s|p|d|f`, each followed by `power exponent coefficient`
+rows (difference potentials, as in the library's `.POT` files). The output then
+has `begin core_potentials`. Energy, gradient, optimisation and scans only;
+`frequency`, `optfreq`, `ts`, `irc` and `raman` are refused. ECCE's editor does
+not write the block yet, so run such inputs with `ecce-qm FILE`. Format:
+`help/src/ecce-qm-files.md`.
+
 ECCE-QM ghost centres (counterpoise): in a `.qmin` geometry block a fifth
 column `ghost` after the coordinates (` O 2.91 0.0 0.0 ghost`) makes that atom
 a ghost: the element's basis functions, no nucleus, no electrons. Single-point

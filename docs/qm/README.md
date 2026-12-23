@@ -56,7 +56,9 @@ ECCE stores polarisation sets as separate files, so `6-31G*` means
 explicitly. `+` and `*` in a name are written P and S in the library, so
 `6-31+G*` is `6-31PGS-AGG.BAS`; where a whole-set `-AGG` file exists it is
 preferred (the plain `AUG-CC-PVDZ.BAS` holds only the diffuse functions), and
-an augmented name with no complete set is refused. ECPs (the def2 heavy elements) are not supported.
+an augmented name with no complete set is refused. A set
+that the library's index `ECPOrbital` pairs with a `.POT` file (def2 with
+`DEF2_ECP.POT`) brings its ECPs.
 Without a prefix the reference is restricted for multiplicity 1 and
 restricted-open otherwise.
 
@@ -96,6 +98,17 @@ restricted-open otherwise.
   variables are for tests and diagnosis.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
+
+### Effective core potentials (#1197)
+
+`src/qm/ecp.cpp`: semilocal ECPs, `U_L(r) + sum_lm |lm>(U_l - U_L)<lm|`, on
+spheres about each centre (590 Lebedev points; radial map r = exp(t - exp(-t)),
+step 0.05). `Atom::core` holds the electrons replaced, `nuclear_charge()` is
+what the SCF, gradient, charges and solvent see; `Z` keeps naming the element
+(grid, radii, D3, masses). The gradient differentiates the same quadrature.
+Definition: the library's `.POT`, or an `ecp` block when the input has
+`basis_data` (format in `src/qm/input.hpp`). Not yet: Hessians (frequencies,
+`ts`, `irc`), Raman. Reference numbers: `tests/qm/ecp/README.md`.
 
 ### Free atoms (#797)
 

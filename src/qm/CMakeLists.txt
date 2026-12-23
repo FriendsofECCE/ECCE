@@ -45,7 +45,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc
 
 # --- the library and the command line tool ---------------------------------
 add_library(eccems STATIC
-  molecule.cpp basislib.cpp basis.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
+  molecule.cpp basislib.cpp basis.cpp ecp.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
   scf.cpp charges.cpp gradient.cpp hessian.cpp optimizer.cpp tscheck.cpp tspath.cpp irc.cpp vibration.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
@@ -145,6 +145,9 @@ if(QM_PYTHON3)
   add_test(NAME qm_ghost COMMAND ${QM_PYTHON3} ${_qm_tests}/ghost_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_ghost PROPERTIES TIMEOUT 600)
+  add_test(NAME qm_ecp COMMAND ${QM_PYTHON3} ${_qm_tests}/ecp/ecp_test.py
+           $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
+  set_tests_properties(qm_ecp PROPERTIES TIMEOUT 900)
   add_test(NAME qm_charges COMMAND ${QM_PYTHON3} ${_qm_tests}/charges_test.py $<TARGET_FILE:ecce-qm>)
   add_test(NAME qm_scf_trace COMMAND ${QM_PYTHON3} ${_qm_tests}/scf_trace_test.py $<TARGET_FILE:ecce-qm>)
   add_test(NAME qm_scf_trace_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/scf_trace_deck_test.py)
