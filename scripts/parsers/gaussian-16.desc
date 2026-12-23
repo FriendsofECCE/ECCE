@@ -8,10 +8,13 @@ Frequency=last
 End=basis functions,
 [END]
 
+# Release (#602): Opt Freq runs as two job steps.  What the first one printed is
+# delivered when the second starts, not hours later when the job ends.
 [ORBOCC1][ORBOCCBETA]
 Script=gaussian-16.orbocc
 Begin=Orbital symmetries
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 End=Condensed to atoms
 [END]
 
@@ -19,6 +22,7 @@ End=Condensed to atoms
 Script=gaussian-16.orbocc
 Begin=Molecular Orbital Coefficients
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 End=Condensed to atoms
 [END]
 
@@ -237,6 +241,7 @@ Lines=1
 Script=gaussian-16.dipole
 Begin=Dipole moment\=
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 Lines=1
 [END]
 
@@ -244,6 +249,7 @@ Lines=1
 Script=gaussian-16.dipole
 Begin=Dipole moment \(field\-independent basis\, Debye\)\:
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 Lines=1
 Skip=1
 [END]
@@ -252,6 +258,7 @@ Skip=1
 Script=gaussian-16.quadpole
 Begin=Quadrupole moment \(field\-independent basis\, Debye\-Ang\)\:
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 End=Traceless
 Skip=1
 [END]
@@ -260,6 +267,7 @@ Skip=1
 Script=gaussian-16.octapole
 Begin=Octapole moment \(field\-independent basis\, Debye\-Ang\*\*2\)\:
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 Lines=3
 Skip=1
 [END]
@@ -268,6 +276,7 @@ Skip=1
 Script=gaussian-16.hexpole
 Begin=Hexadecapole moment \(field\-independent basis\, Debye\-Ang\*\*3\)\:
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 Lines=4
 Skip=1
 [END]
@@ -320,6 +329,7 @@ Script=gaussian-16.espfit
 Begin= ESP charges\:
 Skip=2
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 End= Sum of ESP
 [END]
 
@@ -328,6 +338,7 @@ Script=gaussian-16.hirshfeld
 Begin= Hirshfeld charges, spin densities
 Skip=2
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 End=^\s+Tot\s
 [END]
 
@@ -357,6 +368,7 @@ Script=gaussian-16.npa
 Begin= Summary of Natural Population Analysis
 Skip=1
 Frequency=last
+Release=Link1:  Proceeding to internal job step number
 End=\* Total \*
 [END]
 
