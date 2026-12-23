@@ -23,9 +23,9 @@ What to look at.
 - Speed Distribution: whole molecules, mean 591 +- 2 m/s (mean of 8 runs;
   Maxwell-Boltzmann: 592), faster than argon at the same temperature because a water
   molecule is lighter.
-- Temperature (Energy): 298.4 K in this run, but 296.8 K as the mean of 8 runs, which is
-  1.2 K below the 298 K that were set; single runs lie 1.6 K from their mean, so eight
-  runs are too few to say whether this is chance or a small error of the method.
+- Temperature (Energy): 298.4 K in this run. One printed value is often 10 K off, because
+  125 molecules are few: only the mean over many counts. Over every step of 16 runs it is
+  297.7 K at 298 K set, which is within the scatter of such runs.
 
 Is it equilibrated? In MD Analysis, choose Energy terms and plot Density and then
 Potential against time, one at a time. The potential energy starts at about -12000

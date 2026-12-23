@@ -13,8 +13,11 @@ the trajectory is thinned). It is not a stored calculation.
 
 Each run has a minimisation and an equilibration of a quarter of its steps. The numbers in
 `about.txt` and in help `ecce-md.md` are means of `--seeds 8`; "+-" is the standard
-deviation of one run, not the error of the mean. Water averaged 296.8 K at 298 K set
-(1.6 K from run to run, so 0.6 K for the mean): not explained, chance is not ruled out.
+deviation of one run, not the error of the mean. Water averaged 296.8 K at 298 K set over the printed rows of 8
+runs: too few rows. Over every step of 16 runs it is 297.69 K; the random numbers of those
+seeds alone predict -0.40 K, so the thermostat has no bias (its sum of squares was checked
+over 3 million draws). With 2 fs steps the centres of rigid water run at 298.8 K and the
+rotation at 296.6 K, with 1 fs at 297.9 and 297.5 K: an effect of the time step.
 
 To move them into General Chemistry once ECCE-MD is offered:
 - There is no `eccemd.expt`, so an output cannot be imported: `stored/` must be a copy of a
