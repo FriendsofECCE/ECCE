@@ -219,7 +219,7 @@ case $cmd in
   ctest)    inner='configure; ${BUILDWRAP:-} ninja -C $BLD/b -j'$JOBS' -k 0 && cd $BLD/b && ctest -j${CTEST_JOBS:-2} --no-tests=error --output-on-failure "$@"' ;;
   # GUI tests (apps_*) use /opt/ecce without an install (the examples tests
   # skip when its Version differs); ctesti gives them this ref's.
-  ctesti)   inner='install_tree && cd $BLD/bi && ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin ctest -j${CTEST_JOBS:-2} --no-tests=error --output-on-failure "$@"' ;;
+  ctesti)   inner='install_tree && cd $BLD/bi && export ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin && smoke_first && ctest -j${CTEST_JOBS:-2} --no-tests=error --output-on-failure "$@"' ;;
   teaching) inner='configure; ${BUILDWRAP:-} ninja -C $BLD/b -j'$JOBS' -k 0 && cd $SRC && tests/teaching/run_tests.py --build $BLD/b --jobs 4 "$@"' ;;
   apps)     inner='install_tree; cd $SRC && ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin tests/apps/run_tests.py "$@"' ;;
   clip)     inner='install_tree; cd $SRC && ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin tests/apps/clip_test.py "$@"' ;;
@@ -258,6 +258,18 @@ install_tree() {
     -DECCE_WRAPPER_DESTINATION=$BLD/install-bin -DECCE_REQUIRE_LIBSSH=ON $FAST || return 1
   ${BUILDWRAP:-} ninja -C $BLD/bi -j'$JOBS' -k 0 && ninja -C $BLD/bi install
 }
+# Do the windows open at all?  Known in a minute, before hours of GUI tests;
+# those run whatever it says.  A ref without the test gives no result.  With
+# the result in ECCE_SMOKE_LOG a full ctest repeats it and starts nothing.
+smoke_first() {
+  ctest -R "^smoke_windows\$" -V >$BLD/smoke.log 2>&1 || true
+  grep -E "windows do not open: |every window opens|SKIP: " $BLD/smoke.log |
+    head -n 1 | sed "s/^[0-9]*: //" >$BLD/smoke.new
+  if [ -s $BLD/smoke.new ]; then
+    cat $BLD/smoke.log; export ECCE_SMOKE_LOG=$BLD/smoke.log
+    mv $BLD/smoke.new $BLD/smoke.txt
+  fi
+}
 # run/runraw: a `bash -c CMD` gets pipefail in that shell only.
 withpipefail() {
   if [ "${1:-}" = bash ] && [ "${2:-}" = -c ]; then shift; bash -o pipefail "$@"
@@ -294,6 +306,13 @@ start=$(date +%s)
 # The work runs in its own session; the launcher records the group id, so a
 # cancel kills exactly this job's processes.
 launch() { setsid -w bash -c 'echo $$ >"$1"; shift; exec "$@" 3>&-' launcher "$pgfile" "$@"; }
+rm -f "$bdir/smoke.txt"
+smokewatch=
+if [ "$cmd" = ctesti ]; then
+    ( while [ ! -s "$bdir/smoke.txt" ]; do sleep 2; done
+      say "smoke_windows: $(cat "$bdir/smoke.txt")" ) 8>&- 9>&- &
+    smokewatch=$!
+fi
 if [ "$MODE" = container ]; then
     launch podman run --rm --memory 12g --memory-swap 12g --userns=keep-id --shm-size 1g \
         -e HOME=/work/home -e USER="$(id -un)" -e LOGNAME="$(id -un)" -e SRC=/work/src -e BLD=/work/build -e TERM=dumb \
@@ -309,12 +328,17 @@ $inner" bash "$@" </dev/null
 fi
 rc=$?
 secs=$(( $(date +%s) - start ))
+[ -z "$smokewatch" ] || kill "$smokewatch" 2>/dev/null || true
 echo "temperatures at end: $(temps)"
 
 say "---- last lines of the log ----"
 tail -n 25 "$log" >&3
 if [ $rc -eq 0 ]; then verdict=PASS; elif [ $rc -eq 77 ]; then verdict=SKIP; else verdict=FAIL; fi
 summary="$verdict: $cmd $* on $ref (${sha:0:10}) exit $rc, ${secs}s  (log: $(hostname):$log)"
+if grep -qs "windows do not open" "$bdir/smoke.txt"; then
+    summary="$(cat "$bdir/smoke.txt")
+$summary"
+fi
 say "$summary"
 echo "$summary"          # in the log as well: a reconnected client reads it there
 exit $rc

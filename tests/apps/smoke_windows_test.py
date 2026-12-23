@@ -2,7 +2,6 @@
 """Every program and every tool of the Organizer opens its window (first test).
 
   smoke_windows_test.py [NAME ...]     only the parts whose name holds NAME
-  smoke_windows_test.py --summary LOG  one line for the summary of a ctest log
 
 A fault in a constructor ends a program at its start, and the GUI tests then
 fail one by one, hours later, as if they had nothing in common.  This starts
@@ -15,7 +14,8 @@ and fails with the name, the exit status or signal and the last 15 lines of
 output.  It looks no further: what a window does is the other tests' business.
 No data server; a broker only for the Organizer, whose tools report through it
 that they are up.  Private Xvfb displays.  Exit 77 without an
-install of this tree or without Xvfb.
+install of this tree or without Xvfb.  ECCE_SMOKE_LOG=<log of a run just made>
+repeats that result instead (tools/offload runs this test before the others).
 """
 
 import concurrent.futures
@@ -71,7 +71,8 @@ def verdict(name, started, problem=None, log="", status=None):
             name, problem or "its window opened, but its output names a fault",
             "" if status is None else ", exit status %s" % status,
             " [%s]" % ", ".join(faults) if faults else ""))
-        lines = [l for l in log.splitlines() if l.strip()][-15:]
+        lines = [l for l in log.splitlines() if l.strip() and
+                 not re.match(r"ECCE_TEST_ORGANIZER: (toolstate|dialoginfo):", l)][-15:]
         print("\n".join("      | " + l[:300] for l in lines) or
               "      | (no output)", flush=True)
         return False
@@ -233,6 +234,8 @@ def step(org, command, kind):
             state = org.ask("toolstate", 5) or ""
             if "state=up" in state and "pending=0" in state:
                 return None
+            if any(re.search(rx, org.text()[seen:]) for _, rx in FAULTS):
+                return "it did not open"      # and it will not: no need to wait
         elif reply():
             time.sleep(0.7)
             if org.proc.poll() is not None:
@@ -248,19 +251,17 @@ def step(org, command, kind):
     return "not open within %d s: %s" % (WINDOW, state.split(" busy")[0])
 
 
-def summary(path):
-    """The line for a run's summary from the ctest log, if this test failed."""
+def earlier(path):
+    """The result in the log of a run just made, printed again."""
     with open(path, errors="replace") as handle:
-        for line in handle:
-            if MARK in line:
-                print(line[line.index(MARK):].strip())
-                return 0
-    return 1
+        text = handle.read()
+    print(text)
+    return 1 if MARK in text else 0 if "every window opens" in text else 77
 
 
 def main():
-    if sys.argv[1:2] == ["--summary"]:
-        return summary(sys.argv[2])
+    if os.environ.get("ECCE_SMOKE_LOG"):
+        return earlier(os.environ["ECCE_SMOKE_LOG"])
     began = time.time()
     why = apps.versionMismatch()
     # The Organizer has its own part; the gateway shows no window (#93).

@@ -13,7 +13,7 @@ pushed to GitHub**: the host fetches from GitHub, not from this machine.
 | --- | --- |
 | `build` | configure (first time only) and `ninja -k 0` |
 | `ctest [-R re ...]` | build, then `ctest -j --no-tests=error --output-on-failure` (a `-R` that matches nothing fails) |
-| `ctesti [-R re ...]` | as ctest, with this ref installed for the GUI tests (`apps_*` skip without an install) |
+| `ctesti [-R re ...]` | as ctest, with this ref installed for the GUI tests (`apps_*` skip without an install). `smoke_windows` runs first and its result is printed at once; when a window does not open, the summary begins with `windows do not open: <names>` |
 | `teaching [args]` | build, then `tests/teaching/run_tests.py --jobs 4 [args]` |
 | `apps [args]` | build and install into the build dir, then `tests/apps/run_tests.py` |
 | `apptest <script.py [args] ...>` | the same install, then each named GUI test script against it, with the arguments that follow it (e.g. `tests/apps/examples_preparsed_test.py genchem`); the job fails when any script fails or skips. Scripts with a `--build` option need `--build /home/andy/ecce-offload/build/<hash>/bi` (their default, `build-cmake`, does not exist there) |

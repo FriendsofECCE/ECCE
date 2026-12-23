@@ -8736,6 +8736,17 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   add_test(NAME tools_tests_registered
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/tests_registered_test.py)
   set_tests_properties(tools_tests_registered PROPERTIES TIMEOUT 60)
+  # A panel must not ask for the scene in its constructor; the text of src/ only.
+  add_test(NAME tools_getfw_in_constructor
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/getfw_in_constructor_test.py)
+  # Every program and tool opens its window. The highest cost makes a parallel
+  # ctest start it before all others: hours later its fault looks like many.
+  # Not a fixture: the other GUI tests must still run when it fails.
+  add_test(NAME smoke_windows
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/smoke_windows_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(tools_getfw_in_constructor PROPERTIES TIMEOUT 300 COST 99999)
+  set_tests_properties(smoke_windows PROPERTIES TIMEOUT 700 SKIP_RETURN_CODE 77 COST 100000)
 endif()
 
 # Tests that repeat what shorter ones cover, at a cost of 15-50 min each: run
