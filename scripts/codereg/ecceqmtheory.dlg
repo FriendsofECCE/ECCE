@@ -10,7 +10,10 @@ combo name=ES.Theory.DFT.XCFunctionals label="Functional:" choices="SVWN|PBE|B3L
 # Open-shell systems use restricted orbitals unless "Unrestricted" is chosen.
 box label="Open shells"
 radiopair name=ES.Theory.ECCEQM.Unrestricted first="Restricted open-shell (ROHF/ROKS)" second="Unrestricted (UHF/UKS)" enable_if="mult>1"
-note label="Closed shell: RHF/RKS, no choice." show_if="mult<=1"
+note label="Closed shell (RHF/RKS), unless a lower open one is looked for:" show_if="mult<=1"
+# ai.ecceqm writes guess_mix; a singlet stays closed-shell otherwise.
+check name=ES.Theory.ECCEQM.BrokenSymmetry label=" Broken-symmetry singlet (diradical, stretched bond)" default=0 export=1 enable_if="mult<=1" show_if="mult<=1"
+note label="Keeps an unrestricted (UHF/UKS) solution if it is lower in energy." show_if="mult<=1"
 
 box label="SCF"
 int name=ES.Theory.ECCEQM.MaxIterations label="Max. SCF iterations:" default=150 hard="[1..)" soft="[1..1000]" export=1

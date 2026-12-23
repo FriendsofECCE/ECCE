@@ -1179,6 +1179,7 @@ def ecceqm():
     badKeyword = 0
     wantsRaman, runtypeGiven = 0, 'energy'
     wantsFit = 0
+    wantsMix = 0
     ends = {}  # reactant and product: [first line, last line or 0, symbols]
     end, guessSymbols = None, []
     kwLines = []
@@ -1359,6 +1360,9 @@ def ecceqm():
                 bad += 1
             elif k == 'raman' and re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
                 wantsRaman = n
+        elif k == 'guess_mix':
+            if re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
+                wantsMix = n
         elif k == 'density_fitting':
             if not re.search(r'^(true|false|yes|no|on|off|1|0)$', rest, re.I | re.ASCII):
                 finding('BAD', n, 'keywords', "'density_fitting' takes true or false, and this reads \"{}\"; "
@@ -1398,6 +1402,9 @@ def ecceqm():
                'restricted' if mult == 1 else 'restricted open-shell')
         finding('GOOD', 0, 'method', ('Hartree-Fock' if m == 'hf' else m.upper()) + ', ' + ref +
                 (' (taken from the multiplicity)' if method == m else '') + '.')
+        if wantsMix and (ref != 'unrestricted' or mult != 1):
+            finding('UNSURE', wantsMix, 'method', "'guess_mix' looks for a broken-symmetry singlet: it does nothing "
+                    'without multiplicity 1 and an unrestricted method (u in front).')
         if re.search(r'^r.', method, re.ASCII) and method != m and not re.search(r'^ro', method, re.ASCII) and mult != 1:
             finding('UNSURE', 0, 'method', 'A closed-shell (restricted) reference was asked for with '
                     'multiplicity {}; use an open-shell reference (u or '

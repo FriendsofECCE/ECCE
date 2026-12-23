@@ -81,7 +81,8 @@ class EcceqmTheoryPanel(EccePanel):
             self.panelSizer.Add(dftSizer)
 
         # Open-shell systems use restricted open-shell orbitals (ROHF/ROKS)
-        # unless "Unrestricted" is chosen; a closed shell has no choice.
+        # unless "Unrestricted" is chosen; a singlet is closed-shell unless
+        # the broken-symmetry box is ticked (ai.ecceqm writes guess_mix).
         # Two radio buttons so the default is visible, not an unticked box.
         orbSizer = EcceBoxSizer(self, label="Open shells", cols=1)
         self.restricted = wx.RadioButton(self,
@@ -91,10 +92,19 @@ class EcceqmTheoryPanel(EccePanel):
                                                   label="Unrestricted (UHF/UKS)",
                                                   name="ES.Theory.ECCEQM.Unrestricted")
         self.closedNote = wx.StaticText(self,
-                                        label="Closed shell: RHF/RKS, no choice.")
+                                        label="Closed shell (RHF/RKS), unless a lower open one is looked for:")
+        self.broken = EcceCheckBox(self,
+                                   label=" Broken-symmetry singlet (diradical, stretched bond)",
+                                   name="ES.Theory.ECCEQM.BrokenSymmetry",
+                                   default=False,
+                                   export=1)
+        self.brokenNote = wx.StaticText(self,
+                                        label="Keeps an unrestricted (UHF/UKS) solution if it is lower in energy.")
         orbSizer.AddWidget(self.restricted)
         orbSizer.AddWidget(self.unrestricted)
         orbSizer.AddWidget(self.closedNote)
+        orbSizer.AddWidget(self.broken)
+        orbSizer.AddWidget(self.brokenNote)
         self.panelSizer.Add(orbSizer)
         #  Own keys here and in ecceqmruntype.py: another code's limit, with
         #  that code's default, must not come along when the code is changed.
@@ -166,7 +176,9 @@ class EcceqmTheoryPanel(EccePanel):
         openShell = EcceGlobals.SpinMultiplicity > 1
         self.restricted.Enable(openShell)
         self.unrestricted.Enable(openShell)
-        self.closedNote.Show(not openShell)
+        self.broken.Enable(not openShell)
+        for widget in (self.closedNote, self.broken, self.brokenNote):
+            widget.Show(not openShell)
         solvent = self.solvent.GetValue()
         self.epsilon.Enable(solvent == "Custom")
         svwn = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() == "SVWN"

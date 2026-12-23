@@ -174,6 +174,9 @@ if(QM_PYTHON3)
   # first geometry only.
   add_test(NAME qm_second_start COMMAND ${QM_PYTHON3} ${_qm_tests}/second_start_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_second_start PROPERTIES TIMEOUT 1200 PROCESSORS 4)
+  # guess_mix: the broken-symmetry singlet where it is lower, also along a run.
+  add_test(NAME qm_broken_symmetry COMMAND ${QM_PYTHON3} ${_qm_tests}/broken_symmetry_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_broken_symmetry PROPERTIES TIMEOUT 900 PROCESSORS 4)
   # Frequencies, IR intensities and thermochemistry against ORCA
   # (tests/qm/freq_oracle.json), ROHF O2 against its energy curvature.
   add_test(NAME qm_freq_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/freq_test.py $<TARGET_FILE:ecce-qm> --quick)
