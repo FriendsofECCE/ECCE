@@ -8,6 +8,7 @@ manifest.json
 parsers/ORCA.expt
 parsers/ai.orca
 parsers/orca.basispattern
+parsers/orca.bondorder
 parsers/orca.deltae
 parsers/orca.desc
 parsers/orca.dipole
@@ -51,6 +52,7 @@ parsers/orca.vib
 parsers/orca.vibfreq
 parsers/orca.vibir
 parsers/orca.vibram
+parsers/orca.wholeout
 parsers/orca_parse.py
 parsers/std2ORCA
 parsers/wrORCAGBS.py

@@ -97,9 +97,11 @@ void TablePanel::fillTable()
      TProperty *prop = (TProperty*) expt->getProperty(*it);
      PropTable *tab = dynamic_cast<PropTable*>(prop);
      if (tab != (PropTable*)0) {
-       // EPR can contain selected nuclei only. Put their identities in a
-       // column so they remain visible and accompany copied table values.
-       const int labelCols = (*it == "EPRA" || *it == "EPRQ") ? 1 : 0;
+       // EPR can contain selected nuclei only, bond orders are per atom pair.
+       // Put their identities in a column so they remain visible and
+       // accompany copied table values.
+       const bool pairs = (*it == "BONDORDER");
+       const int labelCols = (pairs || *it == "EPRA" || *it == "EPRQ") ? 1 : 0;
        p_grid->InsertCols(0, tab->columns() + labelCols);
        p_grid->InsertRows(0, tab->rows());
 
@@ -107,7 +109,7 @@ void TablePanel::fillTable()
        int rows = tab->rows();
        vector<string>* colLabs = tab->colLabels();
        int ic, ir;
-       if (labelCols) p_grid->SetColLabelValue(0, "Nucleus");
+       if (labelCols) p_grid->SetColLabelValue(0, pairs ? "Atoms" : "Nucleus");
        for (ic=0; ic<cols; ic++) {
          p_grid->SetColLabelValue(ic + labelCols, (*colLabs)[ic].c_str());
        }

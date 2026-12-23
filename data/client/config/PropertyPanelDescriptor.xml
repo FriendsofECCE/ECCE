@@ -331,6 +331,14 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Bond Orders</name>
+    <group>Charges</group>
+    <class>TablePanel</class>
+    <consumer>true</consumer>
+    <property name="BONDORDER"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Mulliken Spin Moments</name>
     <group>Charges</group>
     <class>MullikenPanel</class>

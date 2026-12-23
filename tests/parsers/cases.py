@@ -2343,6 +2343,17 @@ CASES = [
         },
     ),
     dict(
+        name='ecceqm-oh-bond-orders',
+        desc='ecceqm.desc',
+        fixture='bondorders/oh_uhf.qmout',
+        parse_args=('.', 'Energy', 'SCF', 'UHF', '1'),
+        expect={
+            'BONDORDER': dict(blocks=1, keys={'BONDORDER': {
+                'size': '1 2', 'rowlabels': 'O1-H2', 'units': 'NA',
+                'values': '0.9700 0.9681'}}),
+        },
+    ),
+    dict(
         name='ecceqm-h2o-hf',
         desc='ecceqm.desc',
         fixture='ecceqm/h2o_hf.qmout',

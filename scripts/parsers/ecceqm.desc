@@ -477,3 +477,11 @@ Frequency=last
 Skip=0
 End=^end counterpoise
 [END]
+
+[BONDORDER]
+Script=ecceqm.parse
+Begin=^begin bond_orders\b
+Frequency=last
+Skip=0
+End=^end bond_orders
+[END]

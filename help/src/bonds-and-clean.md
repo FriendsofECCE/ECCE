@@ -129,3 +129,14 @@ acceptor is used; a line to an image is drawn to the acceptor in the cell.
 
 **Options > Hydrogen Bond Settings...** changes the distance and the angle.
 The values are remembered by the Builder.
+
+## Bond orders from a calculation
+
+**Bond Orders** (Properties, under Charges) lists the Mayer bond order of each
+pair of atoms: roughly, how many electron pairs the two atoms share in the
+computed wave function. A single bond gives about 1, a double bond about 2, and
+a C–C bond in benzene about 1.4. Compare similar bonds computed with the same
+method and basis set. A bond order is not a bond energy, it is not measured,
+and it changes with the basis set, most of all with diffuse functions. Polar
+bonds often come out lower than the number of lines in the Lewis structure,
+since the electrons are shared unequally. Pairs below 0.1 are left out.

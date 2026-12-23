@@ -477,6 +477,14 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
     block("chelpg", charges->chelpg, charges->chelpg_points);
     block("mk", charges->mk, charges->mk_points);
   }
+  os << "begin bond_orders mayer  # index index symbol symbol distance(angstrom) order, orders above 0.1\n";
+  for (const BondOrder& o : mayer_bond_orders(mol, b, r)) {
+    const Atom &p = mol.atoms[o.a], &q = mol.atoms[o.b];
+    const double d = std::hypot(p.x[0] - q.x[0], p.x[1] - q.x[1], p.x[2] - q.x[2]);
+    os << real[o.a] << " " << real[o.b] << " " << element_symbol(p.basis_Z()) << " " << element_symbol(q.basis_Z())
+       << " " << d * kBohrToAngstrom << " " << o.order << "\n";
+  }
+  os << "end bond_orders\n";
   auto labels = ao_labels(b, full_mol);
   os << "begin ao_labels  # index label, order of the MO coefficients\n";
   for (int i = 0; i < b.nbf(); ++i) os << i + 1 << " " << labels[i] << "\n";
