@@ -18,15 +18,17 @@ def read(ai, prefix):
     final = ai.choice(prefix + 'Ensemble', b'NVT', (b'NVE', b'NVT', b'NPT'))
     target = ai.positive(prefix + 'Temperature', b'300.0', b'the temperature', final == b'NVE')
     stages = []
-    if ai.flag(prefix + 'StageMinimise'):
+    # A run that continues another one is past the stages before production.
+    fresh = not ai.value(prefix + 'ContinueFrom').strip()
+    if fresh and ai.flag(prefix + 'StageMinimise'):
         stages.append(Stage('minimisation', ai.count(prefix + 'MaxSteps', b'5000', b'the maximum number of steps'), b'', 0.0, 0.0))
-    if ai.flag(prefix + 'StageHeating'):
+    if fresh and ai.flag(prefix + 'StageHeating'):
         steps = ai.count(prefix + 'HeatingSteps', b'10000', b'the number of heating steps')
         begin = ai.positive(prefix + 'HeatingFrom', b'10.0', b'the temperature the heating starts from')
         if target <= 0:
             ai.error(b'heating needs a temperature above 0 K to heat to')
         stages.append(Stage('heating', steps, b'NVT', begin, target))
-    if ai.flag(prefix + 'StageEquilibrate'):
+    if fresh and ai.flag(prefix + 'StageEquilibrate'):
         steps = ai.count(prefix + 'EquilibrationSteps', b'10000', b'the number of equilibration steps')
         ensemble = ai.choice(prefix + 'EquilibrationEnsemble', b'NVT', (b'NVT', b'NPT'))
         if target <= 0:

@@ -46,6 +46,7 @@ class Lammps(Generator):
         self.lj, self.charges, self.mineral, self.beads = {}, {}, None, []
         self.reactive = None        # the entry of the ReaxFF file
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
+        self.resume = b''           # the restart file or folder of an earlier run
         self.files = []             # (name, text) of the user's own files
 
     def read_frag(self, data):
@@ -125,6 +126,7 @@ class Lammps(Generator):
         self.ensemble = b''
         if self.runtype == b'Molecular Dynamics':
             self.stages = md_stages.read(self, 'ES.Runtype.LAMMPS.')
+            self.resume = self.value('ES.Runtype.LAMMPS.ContinueFrom').strip()
             self.ensemble = self.stages[-1].ensemble
             if any(s.ensemble == b'NPT' for s in self.stages) and not self.box:
                 self.error(b'constant pressure (NPT) needs a periodic cell; add one in the Periodic Builder or use NVT')
@@ -329,6 +331,35 @@ class Lammps(Generator):
         return self.put(lines)
 
     def Interactions(self, *args):
+        self.interactions()
+        if self.resume:
+            # Before the styles, which would be lost; a new bond_style forgets
+            # its coefficients, and here no data file gives them again.
+            at = b'read_data lammps.data'
+            lines = self.line.split(b'\n')
+            coefficients = [b'bond_coeff ' + t.encode() for t in self.bondCoefficients()] + \
+                [b'angle_coeff ' + t.encode() for t in self.angleCoefficients()]
+            i = lines.index(at)
+            self.put([b'# ecce-restart-from ' + self.resume, b'read_restart lammps.continue'] + lines[:i] + coefficients + lines[i + 1:])
+        return self.line
+
+    def bondTypes(self):
+        kinds = dict.fromkeys((style, p) for _, _, style, p in self.mineral.bonds) if self.mineral else {}
+        return {k: i for i, k in enumerate(kinds, 1)}
+
+    def angleTypes(self):
+        kinds = dict.fromkeys(p for _, _, _, p in self.mineral.angles) if self.mineral else {}
+        return {k: i for i, k in enumerate(kinds, 1)}
+
+    def bondCoefficients(self):
+        hybrid, energy = len(self.bondStyles()) > 1, self.factor['energy']
+        return [' '.join(['%d' % i] + [style] * hybrid + ['%.8g' % (p[0] * energy)] + ['%.8g' % x for x in p[1:]])
+                for (style, p), i in self.bondTypes().items()]
+
+    def angleCoefficients(self):
+        return ['%d %.8g %.8g' % (i, p[0] * self.factor['energy'], p[1]) for p, i in self.angleTypes().items()]
+
+    def interactions(self):
         if self.beads:
             return self.put([])
         if self.reactive:
@@ -433,11 +464,17 @@ class Lammps(Generator):
         seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
         lines = [b'timestep ' + num(step * self.factor['time'])]
         stages = [s for s in self.stages if s.ensemble]
-        if stages[0].start > 0:
+        if self.flag('ES.Runtype.LAMMPS.WriteRestart'):
+            every = self.count('ES.Runtype.LAMMPS.RestartEvery', b'10000', b'the interval between restart files')
+            # Two files in turn: one is whole if the run stops while writing.
+            lines.append(b'restart %d lammps.restart.1 lammps.restart.2' % every)
+        if stages[0].start > 0 and not self.resume:
             lines.append(b'velocity all create ' + num(stages[0].start) + b' %d mom yes rot %s dist gaussian' % (
                 seed, b'no' if self.box else b'yes'))
         if len(self.stages) == 1:
-            return lines + [self.integrator(stages[0]), b'run %d' % stages[0].steps]
+            # The step goes on from the restart file's.
+            run = b'run $(step+%d) upto' if self.resume else b'run %d'
+            return lines + [self.integrator(stages[0]), run % stages[0].steps] + self.last_restart()
         end = 0
         for s in stages:
             end += s.steps
@@ -448,7 +485,10 @@ class Lammps(Generator):
             lines += [self.integrator(s), b'run %d upto' % end]
             if s is not stages[-1]:
                 lines.append(b'unfix integrate')
-        return lines
+        return lines + self.last_restart()
+
+    def last_restart(self):
+        return [b'write_restart lammps.restart.end'] if self.flag('ES.Runtype.LAMMPS.WriteRestart') else []
 
     def integrator(self, stage):
         time = self.factor['time']
@@ -476,13 +516,7 @@ class Lammps(Generator):
             box = ['%.10f %.10f %slo %shi' % (min(r[k] for _, r in atoms) - m, max(r[k] for _, r in atoms) + m, n, n)
                    for k, n in enumerate('xyz')]
         rows, m = self.atomRows(), self.mineral
-        energy = self.factor['energy']
-        bonds, angles = {}, {}
-        if m:
-            for _, _, style, p in m.bonds:
-                bonds.setdefault((style, p), len(bonds) + 1)
-            for _, _, _, p in m.angles:
-                angles.setdefault(p, len(angles) + 1)
+        bonds, angles = self.bondTypes(), self.angleTypes()
         text = ['quit', '# ecce-data begin', 'LAMMPS data file written by ECCE', '', '%d atoms' % len(atoms)]
         if bonds:
             text.append('%d bonds' % len(m.bonds))
@@ -499,11 +533,10 @@ class Lammps(Generator):
         if bonds:
             hybrid = len(self.bondStyles()) > 1
             text += ['', 'Bond Coeffs # ' + ('hybrid' if hybrid else self.bondStyles()[0]), '']
-            for (style, p), i in bonds.items():
-                text.append(' '.join(['%d' % i] + [style] * hybrid + ['%.8g' % (p[0] * energy)] + ['%.8g' % x for x in p[1:]]))
+            text += self.bondCoefficients()
         if angles:
             text += ['', 'Angle Coeffs # harmonic', '']
-            text += ['%d %.8g %.8g' % (i, p[0] * energy, p[1]) for p, i in angles.items()]
+            text += self.angleCoefficients()
         text += ['', 'Atoms # ' + ('full' if m else 'charge'), '']
         for i, ((_, r), (t, q, molecule)) in enumerate(zip(atoms, rows), 1):
             text.append(('%d ' % i) + ('%d ' % molecule if m else '') +

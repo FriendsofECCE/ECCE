@@ -268,6 +268,28 @@ class LammpsRunTypePanel(EccePanel):
                                      export=1)
             mdSizer.AddWidget(self.seed)
             self.panelSizer.Add(mdSizer)
+            restartSizer = EcceBoxSizer(self, label="Restart", cols=1)
+            self.writeRestart = EcceCheckBox(self,
+                                             name="ES.Runtype.LAMMPS.WriteRestart",
+                                             default=False,
+                                             label=" Write restart files",
+                                             export=1)
+            restartSizer.AddWidget(self.writeRestart)
+            self.restartEvery = EcceSpinCtrl(self,
+                                             name="ES.Runtype.LAMMPS.RestartEvery",
+                                             default=10000,
+                                             hardRange="[1..)",
+                                             softRange="[100..10000000]",
+                                             label="Restart file every (steps):",
+                                             export=1)
+            restartSizer.AddWidget(self.restartEvery)
+            self.continueFrom = EcceTextInput(self,
+                                              name="ES.Runtype.LAMMPS.ContinueFrom",
+                                              default="",
+                                              label="Continue from (folder or file on the compute machine):",
+                                              export=1)
+            restartSizer.AddWidget(self.continueFrom)
+            self.panelSizer.Add(restartSizer)
 
         outSizer = EcceBoxSizer(self, label="Output", cols=1)
         self.thermoEvery = EcceSpinCtrl(self,
@@ -301,6 +323,7 @@ class LammpsRunTypePanel(EccePanel):
             ensemble = self.ensemble.GetValue()
             heating, settling = self.stageHeating.GetValue(), self.stageEquilibrate.GetValue()
             pressure = ensemble == "NPT" or (settling and self.equilibrationEnsemble.GetValue() == "NPT")
+            self.restartEvery.Enable(self.writeRestart.GetValue())
             self.maxSteps.Enable(self.stageMinimise.GetValue())
             self.heatingFrom.Enable(heating)
             self.heatingSteps.Enable(heating)

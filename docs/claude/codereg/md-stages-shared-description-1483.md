@@ -14,6 +14,9 @@ issues: [1483]
   clock; the job script knows that line and keeps the frame times.
 - **`run N upto`** makes N the last step of the stage, so Progress and the table
   count alike.
+- **A continued run** reads `lammps.continue` before the styles, and the deck
+  repeats the bond and angle coefficients: a new `bond_style` forgets those of the
+  restart file. Frame times take their offset from the log's first table row.
 - `# ecce-stage production from step N` is what the job script cuts the
   trajectory at for mdanalysis. MD Summary averages everything: it has
   no property that says where production starts.

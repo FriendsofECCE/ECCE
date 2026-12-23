@@ -78,12 +78,34 @@ def real(top):
     check(steps == list(range(500, 901, 50)), 'the analysis gets the production frames', steps)
 
 
+def restart(top):
+    """200 + 200 steps give the energy of 400 at once, in new folders."""
+    clay = results_test.KAOLINITE
+    base = dict(theory='ClayFF', Ensemble='NVT', Temperature=300, TimeStep=0.5, Steps=200, ThermoEvery=50, FrameEvery=50)
+    for name, structure, settings in (('argon', CRYSTAL, dict(BASE, Steps=200)), ('clay', clay, base)):
+        last, times = {}, []
+        for part, change in (('whole', dict(Steps=400)), ('first', dict(WriteRestart=1, RestartEvery=80)),
+                             ('second', dict(ContinueFrom=str(top / (name + '-first')), StageHeating=1))):
+            results_test.RUNS[part] = (structure, MD, dict(settings, **change), REAL)
+            folder = top / (name + '-' + part)
+            if not results_test.job(folder, part):
+                return
+            found = results_test.properties(folder, MD)
+            last[part] = found['TEVEC'][-1][1][0]
+            times = [v[0] for _, v, _ in found['FRAMETIME']], [v[0] for _, v, _ in found['TIMEVEC']]
+        check(abs(last['second'] - last['whole']) < 1e-4 * abs(last['whole']), name + ': two halves equal the whole', last)
+        check(times[0] == times[1] and abs(times[0][-1] - 0.4 * settings['TimeStep']) < 1e-9, name + ': the clock goes on', times)
+    files = sorted(p.name for p in (top / 'argon-first').glob('lammps.restart.*'))
+    check(files == ['lammps.restart.1', 'lammps.restart.2', 'lammps.restart.end'], 'the restart files', files)
+
+
 def main():
     top = Path(tempfile.mkdtemp(prefix='lammps-stages-'))
     try:
         decks(top)
         if shutil.which('lmp'):
             real(top)
+            restart(top)
         else:
             print('note  lmp is not installed: the decks only')
     finally:

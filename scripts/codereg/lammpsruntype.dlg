@@ -52,6 +52,11 @@ float name=ES.Runtype.LAMMPS.PressDamp label="Barostat time:" unit=fs default=10
 combo name=ES.Runtype.LAMMPS.CellShape label="Cell changes:" choices="isotropic|anisotropic|triclinic" default=isotropic export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
 int name=ES.Runtype.LAMMPS.Seed label="Random seed for the velocities:" default=12345 hard="[1..)" soft="[1..1000000]" export=1
 
+box label="Restart" when="runtype in @MD && theory!=KremerGrest"
+check name=ES.Runtype.LAMMPS.WriteRestart label=" Write restart files" default=0 export=1
+int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.WriteRestart"
+text name=ES.Runtype.LAMMPS.ContinueFrom label="Continue from (folder or file on the compute machine):" default="" export=1
+
 box label="Output"
 int name=ES.Runtype.LAMMPS.ThermoEvery label="Energies every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
 int name=ES.Runtype.LAMMPS.FrameEvery label="Trajectory frame every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1

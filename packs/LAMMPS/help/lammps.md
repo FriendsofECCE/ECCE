@@ -88,6 +88,19 @@ minimisation has no time and is only in the output file. **Speed Distribution** 
 are over all stages: for averages of production alone, run it as a calculation
 of its own.
 
+### Restart files, and continuing a run
+
+**Write restart files** in Runtype Details keeps the state of the run in its run
+directory: `lammps.restart.1` and `lammps.restart.2` in turn while it runs, and
+`lammps.restart.end` when it has finished.
+
+To continue a finished or stopped run, duplicate the calculation and put the run
+directory of the first one into **Continue from**, as a path on the machine that
+runs LAMMPS; the newest restart file there is taken. Naming one file works too.
+**Steps** is then the number of steps to add. The stages before production are
+left out, the velocities are kept, and the step numbers and the time go on. The
+structure and the force field must be those of the first run.
+
 ## Reactions with a reactive force field
 
 In the other force fields a bond is a spring that never breaks. **ReaxFF**

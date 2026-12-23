@@ -15,13 +15,16 @@ NOT_CONVERGED = (('Stopping criterion = max iterations', None, LAST), ('Stopping
 # (ps) goes first, if the input has one constant step in physical units.  The exit status is LAMMPS' own.
 FRAMES = """lmpStatus=$?
 if [ -s lammps.lammpstrj ]; then
-  awk '$1 == "units" { ps = $2 == "real" ? 0.001 : $2 == "metal" ? 1 : 0 }
+  awk 'FNR != NR && NF != 15 { next }
+    $1 == "units" { ps = $2 == "real" ? 0.001 : $2 == "metal" ? 1 : 0; unit = ps }
     $1 == "timestep" { n++; ps *= $2 }
     $1 == "run" { run = 1 }
     $1 == "reset_timestep" && $2 == 0 && $3 == "time" && !run { off = 0; next }
     $1 == "minimize" { off = 1 }
-    $1 == "reset_timestep" || $1 == "read_restart" { ps = 0 }
-    END { if (run && n == 1 && !off && ps > 0) printf "ECCE-TRAJ timestep %.10g\\n", ps }' @inFile@ > ecce-parse-traj.txt
+    $1 == "reset_timestep" { ps = 0 }
+    # The first row of the table: a continued run has steps and a time behind it.
+    FNR != NR && !row && $1 ~ /^[0-9]+$/ { row = 1; step0 = $1; time0 = $2 }
+    END { if (run && n == 1 && !off && ps > 0) printf "ECCE-TRAJ timestep %.10g %.10g\\n", ps, time0 * unit - step0 * ps }' @inFile@ @outFile@ > ecce-parse-traj.txt
   frames=$(grep -c '^ITEM: TIMESTEP' lammps.lammpstrj)
   awk -v n="$frames" 'BEGIN { every = n > 101 ? int((n - 2) / 100) + 1 : 1 }
     /^ITEM: TIMESTEP/ { i++; keep = (i - 1) % every == 0 || i == n }
@@ -88,6 +91,23 @@ for potential in $potentials; do
 done
 """
 
+# The state a run continues from: the file named in the deck, or the newest
+# restart file of the folder named there.  Copied first: the folder may be this one.
+RESUME = r"""lmpFrom=$(sed -n 's/^# ecce-restart-from //p' @inFile@ | head -n 1)
+if [ -n "$lmpFrom" ]; then
+  case "$lmpFrom" in "~/"*) lmpFrom="$HOME/${lmpFrom#??}" ;; esac
+  [ ! -d "$lmpFrom" ] || lmpFrom=$(ls -t "$lmpFrom"/lammps.restart.* 2>/dev/null | head -n 1)
+  rm -f lammps.continue
+  if [ -n "$lmpFrom" ] && [ -f "$lmpFrom" ]; then
+    cp "$lmpFrom" lammps.continue
+    echo "Continuing from $lmpFrom" >> @logfile@
+  else
+    lmpMissing="ERROR: ECCE: there is no restart file to continue from. Name a folder of this machine with lammps.restart files, or one such file."
+  fi
+fi
+rm -f lammps.restart.*
+"""
+
 # LAMMPS names the package a style needs; what to do about it is added.
 PACKAGE = r"""lmpStatus=$?
 lmpPackage=$(sed -n 's/^ERROR: .* is part of the \([A-Z0-9-]*\) package which is not enabled.*/\1/p' @outFile@ 2>/dev/null | head -n 1)
@@ -115,7 +135,7 @@ def job(gensub):
         '\n@CC@ The atoms are the part of the input between the ecce-data lines\n'
         "sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' @inFile@ | sed '1d;$d' > lammps.data\n")
     text += 'rm -f lammps.lammpstrj ecce-parse-traj.txt ecce-parse-md.txt lammps.species\n'
-    text += gensub.t(POTENTIAL)
+    text += gensub.t(POTENTIAL) + gensub.t(RESUME)
     command = gensub.userCmd('lammpscommand')
     if command != '':
         return text + guarded(gensub, command + '\n') + analysis(gensub)
