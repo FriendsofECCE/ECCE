@@ -8521,6 +8521,23 @@ void Builder::updatePropertyMenus()
         //  "modiagram <name> tip|click|overlaps|links|status <n>": the diagram's text for molecular
         //  level <n> (the tooltip), or a click on orbital <n> (0-based ORBENG
         //  index); -> <name>.txt, with whether a surface was computed.
+        //  "modiagram <name> export <path> [scale]": the model diagram alone to <path>
+        //  (.svg, or .png at scale 1 to 4 times the window).
+        if (w[0] == "modiagram" && w.size() >= 4 && w.size() <= 5 && w[2] == "export") {
+          MoDiagramPanel *md = 0;
+          set<PropertyPanel*> dp =
+              PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this);
+          for (set<PropertyPanel*>::iterator it = dp.begin();
+               it != dp.end() && !md; ++it)
+            md = dynamic_cast<MoDiagramPanel*>(*it);
+          if (!md) return s.fail("modiagram: no MO diagram panel");
+          md->ensureInitialized();
+          const int scale = w.size() == 5 ? atoi(w[4].c_str()) : 1;
+          if (!md->exportModel(w[3], scale))
+            return s.fail("modiagram: no model diagram to export");
+          std::ofstream(outdir + "/" + w[1] + ".txt") << "exported " << w[3] << "\n";
+          return true;
+        }
         if (w[0] == "modiagram" && w.size() == 4) {
           MoDiagramPanel *md = 0;
           set<PropertyPanel*> dp =

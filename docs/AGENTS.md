@@ -3631,7 +3631,9 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 Builder script: `modiagram <name> exportsvg|exportpng <n>` writes the MO
 diagram's model part alone (no calculation column) to `<name>.svg` or
 `<name>.png`; for PNG, `n` (1 to 4) is the size as a multiple of the window.
-The panel's **Export...** button does the same.
+`modiagram <name> export <path> [scale]` writes to any path (`.svg`, or `.png`
+at `scale` 1 to 4, default 1). The panel's **Export...** button does the same
+and remembers the last folder.
 
 Builder script: `modiagram <name> zoom <n>` opens the enlarged phase sketch
 (#370) of the n-th small sketch drawn (0-based; `-1` closes it),

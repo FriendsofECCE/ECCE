@@ -131,8 +131,8 @@ Click a small phase sketch beside a ligand or fragment orbital to see it larger,
 **Export...** saves the model diagram as SVG or PNG for a report or a slide.
 Only the model is saved: the "Your calculation" column and the text under the
 diagram are left out. In an SVG the text stays text and the colours are those
-on screen. A PNG has a white background; you choose its size as one, two or
-three times the window. The result, or an error, is written under the diagram.
+on screen. A PNG has a white background; you choose its size as one to
+four times the window. The dialog opens in the folder you used last. The result, or an error, is written under the diagram.
 
 ## A single atom
 
