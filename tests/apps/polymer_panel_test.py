@@ -67,16 +67,30 @@ def main():
                  "polymer oligomer 5", "polymer info", "wait 1000", "info",
                  "shot polymer-oligomer",
                  "polymer text cell 1 2; C 0 0 0", "polymer crystal 1 1 1",
-                 "polymer info", "info", "quit"]
+                 "polymer info", "info",
+                 # Ethane, its end H atoms the last two, as a repeat unit.
+                 "polymer choose polyethylene", "polymer oligomer 1", "info",
+                 "select 7 8", "polymer torsions 180 density=1.0 chains=2",
+                 "polymer info", "wait 1500", "info", "shot polymer-torsions",
+                 "polymer torsions density=0.9", "polymer info", "info",
+                 "polymer torsions 180 60 60", "polymer info", "info", "quit"]
         text = eb.runBuilder(s, env, wrappers, "polymer", lines, shots)
         states = re.findall(r"BUILDER: atoms=(\d+) lattice=(\w+)", text)
-        want = [("144", "yes"), ("12", "no"), ("32", "no"), ("32", "no")]
-        ok = check(states == want, "crystal, undo, decane, refused text "
+        want = [("144", "yes"), ("12", "no"), ("32", "no"), ("32", "no"),
+                ("8", "no"), ("12", "yes"), ("12", "yes"), ("12", "yes")]
+        ok = check(states == want, "crystal, undo, decane, refused text, "
+                   "ethane, crystals from torsions, refused torsions "
                    "leave %s (%s)" % (want, states))
         ok = check("8 endless chains along [0 0 1]" in text and
                    "Density 1.008" in text, "the panel reports the crystal") and ok
         ok = check("POLYMER: Line 1: cell needs" in text,
                    "a wrong cell line is explained in the panel") and ok
+        ok = check(len(re.findall(r"c = 2\.5[34]\d \u00c5", text)) >= 2 and
+                   "Density 1.000" in text and "Density 0.900" in text and
+                   "drew before is used again" in text,
+                   "ethane becomes polyethylene, then with another density") and ok
+        ok = check("but 3 torsions were given" in text,
+                   "a wrong number of torsions is explained") and ok
         if not ok:
             say("\n".join("      | " + l for l in text.splitlines()[-40:]))
     finally:

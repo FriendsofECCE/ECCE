@@ -601,9 +601,24 @@ report as `POLYMER: ...`: number and direction of the endless chains, bonds
 through the cell faces, density, shortest H bond, warnings). A bond through the
 outer cell face is counted, not drawn: a Fragment has no bonds to images. The
 oligomer is cut at a bond that opens the chain, never in a ring, at a C-C bond if
-there is one. No chain is built from torsions. Code:
+there is one. **From torsions**: draw one repeat unit (no cell), select the
+two end H (or leave exactly two Nubs), then `polymer torsions T1 T2 ... [density=D]
+[units=N] [chains=1|2|anti]`, e.g. `select 7 8`, `polymer torsions 180 density=1.0
+chains=2`. One torsion (degrees) per backbone bond outside a ring, the bond to the
+next unit last, from the end atom with the lower number; a shorter list is
+repeated, a k times longer one makes k units the repeating one. Values not given
+stay as they are in the panel; `units=0` finds the number of units along c (up to
+15). Closure changes torsions by at most 5 and angles by at most 3 degrees (three
+times that when `units` is given), the least change first; the report gives the
+helix (units/turns), c, the rise, the largest changes and the cell. The bond to the
+next unit gets a standard length, sp3 C at the ends at least 112.5 degrees (CF2
+116). Setting angles and shifts come from a contact and H-bond search, not from
+an energy method: optimize before using energies. With a cell in the window the
+last drawn unit is used again. The report lists each kind of H bond with its angle
+and the cell it leads to. Code: `src/tdat/chemistry/PolymerChain.C`,
 `src/tdat/chemistry/PolymerCrystal.C` (no wx), `src/viz/sgcommands/PolymerCmd.C`,
-`src/apps/builder/PolymerPanel.C`. Tests: `polymer_crystal`, `apps_polymer_panel`.
+`src/apps/builder/PolymerPanel.C`. Tests: `polymer_crystal`, `polymer_chain`,
+`apps_polymer_panel`.
 
 Builder opens (File > Open, Add Structure from File, `importfile PATH`, `ecce FILE`) **SDF/MOL (V2000), MOL2 and PDBQT** natively (`DockReader::readSdf/readMol2/readPdbqt`, first record only; bond orders from the file, MOL2 `ar` and SDF order 4 are aromatic = 1.5; PDBQT bonds are perceived; MOL2/PDBQT partial charges are kept) and, when `obabel` is found (`$ECCE_OBABEL`, then `PATH`), every other format `obabel -L formats read` lists (`.cml`, `.smi`, ...) and V3000 molfiles, by running `obabel -osdf -l 1` as a subprocess (nothing linked, GPL). 0D input (SMILES) is rerun with `--gen3d`. The file dialog has an extra "Other formats (Open Babel)" entry only with obabel. Without obabel a V3000 file fails with an error naming Open Babel. One shared code path: `DockFragmentIO` (tdat), used by `FragUtil::load` (Add Structure) and `StructFileCalculation` (Open). `tests/dock/structure_formats.py`: ctest `structure_formats_native|oracle|bridge` (the last two skip, 77, without obabel). Dumper: `dockread_dump FILE TYPE`.
 Builder File > Export Structure... writes `.gro` or `.pdb` with residues and the cell (`.xyz` without); Builder script `savegro PATH` / `savepdb PATH` (prints `BUILDER: savegro: done`). Atoms without a residue are written as HOH (water, OW/HW1/HW2) or as a residue named by the element (a lone ion). Test: ctest `fragreaders`.

@@ -735,7 +735,7 @@ bool polymer::buildFromTorsions(Fragment& frag, const ChainSpec& spec,
       for (size_t j = 0; j < x.size(); j++) {
         if ((int)j == u.path.front() || (int)j == u.path.back() ||
             bondsTo.count(make_pair((int)j, k))) continue;
-        const double need = 0.75 * (Packing::size(u.atom[i].z) + Packing::size(u.atom[j].z));
+        const double need = 0.7 * (Packing::size(u.atom[i].z) + Packing::size(u.atom[j].z));
         const double d = len(rotate(turnZ, x[j]) + V{0, 0, rise * k} - x[i]);
         if (d < need && d < close) {
           close = d;
