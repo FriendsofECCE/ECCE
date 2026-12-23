@@ -63,6 +63,7 @@
 <IntegrationFiles>
   <Template>eccemd.tpl</Template>
   <InputGenerator>ai.eccemd</InputGenerator>
+  <Importer>ECCE-MD.expt</Importer>
   <ParseSpecification>eccemd.desc</ParseSpecification>
   <LaunchPreprocessor>eccemd.launchpp</LaunchPreprocessor>
 </IntegrationFiles>
