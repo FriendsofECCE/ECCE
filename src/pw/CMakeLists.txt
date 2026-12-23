@@ -16,7 +16,7 @@ include(FetchContent)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
 
 add_library(eccepw STATIC xml.cpp upf.cpp radial.cpp formfactor.cpp
-  cell.cpp fft.cpp basis.cpp ewald.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp smearing.cpp scf.cpp bandpath.cpp
+  cell.cpp fft.cpp basis.cpp ewald.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp smearing.cpp scf.cpp forces.cpp bandpath.cpp
   input.cpp output.cpp)
 target_include_directories(eccepw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # System headers: no warnings of ours from them.
@@ -46,12 +46,14 @@ if(PW_PYTHON3)
   # files: every bundled file; reference: the local potential of Si and Cu
   # crystals against stored Quantum ESPRESSO values; scf_reference: energies and
   # bands against stored pw.x runs; the other scf tests: see run_tests.py.
-  foreach(_t files reference scf_reference scf_invariance scf_cutoff scf_input bands bands_reference metals metals_reference)
+  foreach(_t files reference scf_reference scf_invariance scf_cutoff scf_input bands bands_reference metals metals_reference
+             forces forces_reference)
     add_test(NAME pw_${_t} COMMAND ${PW_PYTHON3} ${_pw_root}/tests/pw/run_tests.py
              $<TARGET_FILE:ecce-pw> ${_pw_pseudo} ${_t})
   endforeach()
-  # 77: tests/pw/bands_reference.json has not been made yet
-  set_tests_properties(pw_bands_reference PROPERTIES SKIP_RETURN_CODE 77)
-  set_tests_properties(pw_scf_reference pw_scf_invariance pw_scf_cutoff pw_scf_input pw_bands pw_bands_reference pw_metals pw_metals_reference PROPERTIES
+  # 77: the file of pw.x numbers has not been made yet
+  set_tests_properties(pw_bands_reference pw_forces_reference PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(pw_scf_reference pw_scf_invariance pw_scf_cutoff pw_scf_input pw_bands pw_bands_reference pw_metals pw_metals_reference
+    pw_forces pw_forces_reference PROPERTIES
     TIMEOUT 600 ENVIRONMENT "OMP_NUM_THREADS=2" PROCESSORS 2)
 endif()

@@ -114,6 +114,7 @@ static int calculate(int argc, char** argv) {
     writeIterationHead(os);
     const ScfResult r = system.run([&](const Iteration& i) { writeIteration(os, i); });
     writeResult(os, system, r);
+    if (in.forces) writeForces(os, system, forces(system, r));
     bool good = r.converged;
     if (!in.path.empty() && r.converged) {
       const int least = system.occupied() + 1;

@@ -4,7 +4,8 @@
 
 namespace pw {
 
-double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& r, const std::vector<double>& z, double eta) {
+double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& r, const std::vector<double>& z, double eta,
+                   EwaldDerivatives* d) {
   // Equal effort in both sums; both stop where exp(-x^2) reaches 1e-17.
   if (eta <= 0) eta = kPi / std::pow(cell.volume, 2.0 / 3.0);
   const double root = std::sqrt(eta), x = 6.3;
@@ -13,6 +14,7 @@ double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& r, const std::
   double total = 0, square = 0, sum = 0;
   for (double q : z) { square += q * q; sum += q; }
 
+  if (d) d->forces.assign(n, Vector3d::Zero());
   // Pairs taken to their nearest images (in fractional coordinates) first.
   int m[3];
   for (int d = 0; d < 3; ++d) m[d] = static_cast<int>(std::ceil(rmax * cell.b.row(d).norm() / (2 * kPi) + 0.5));
@@ -25,9 +27,13 @@ double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& r, const std::
         for (int b = -m[1]; b <= m[1]; ++b)
           for (int c = -m[2]; c <= m[2]; ++c) {
             if (i == j && !a && !b && !c) continue;
-            const double s = cell.cartesian(f + Vector3d(a, b, c)).norm();
+            const Vector3d v = cell.cartesian(f + Vector3d(a, b, c));
+            const double s = v.norm();
             if (s < 1e-6) throw Error("two atoms sit at the same place");
-            if (s < rmax) pair += std::erfc(root * s) / s;
+            if (s >= rmax) continue;
+            const double w = std::erfc(root * s) / s;
+            pair += w;
+            if (d) d->forces[i] += z[i] * z[j] * (w + 2 * root / std::sqrt(kPi) * std::exp(-eta * s * s)) / (s * s) * v;
           }
       total += 0.5 * z[i] * z[j] * pair;
     }
@@ -43,7 +49,11 @@ double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& r, const std::
         if ((!a && !b && !c) || g2 > gmax * gmax) continue;
         cplx s = 0;
         for (std::size_t i = 0; i < n; ++i) s += z[i] * std::polar(1.0, v.dot(r[i]));
-        recip += std::norm(s) * std::exp(-g2 / (4 * eta)) / g2;
+        const double w = std::exp(-g2 / (4 * eta)) / g2;
+        recip += std::norm(s) * w;
+        if (d)
+          for (std::size_t i = 0; i < n; ++i)
+            d->forces[i] += 4 * kPi / cell.volume * w * z[i] * (std::conj(s) * std::polar(1.0, v.dot(r[i]))).imag() * v;
       }
   total += 2 * kPi / cell.volume * recip;
   return total - std::sqrt(eta / kPi) * square - kPi * sum * sum / (2 * cell.volume * eta);

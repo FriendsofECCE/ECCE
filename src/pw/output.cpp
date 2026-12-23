@@ -117,6 +117,22 @@ void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResul
         r.times.potential);
 }
 
+void writeForces(std::ostream& os, const PlaneWaveSystem& system, const Forces& f) {
+  const Crystal& c = system.crystal();
+  os << "\nForces (Hartree/bohr)\n";
+  double largest = 0, missing = 0;
+  for (std::size_t a = 0; a < f.total.size(); ++a) {
+    print(os, "  %5zu %-4s %15.10f %15.10f %15.10f\n", a + 1, c.species[c.atoms[a].species].name.c_str(), f.total[a][0], f.total[a][1], f.total[a][2]);
+    largest = std::max(largest, f.total[a].norm());
+    missing = std::max(missing, f.scf[a].norm());
+  }
+  os << "End of forces\n";
+  print(os, "Largest force        %.6f Hartree/bohr = %.6f eV/Angstrom\n", largest, largest * kHartreeEv / kBohrAngstrom);
+  print(os, "Net force removed    %.10f %.10f %.10f Hartree/bohr\n", f.net[0], f.net[1], f.net[2]);
+  print(os, "Largest correction for the density not fully converged: %.2e Hartree/bohr\n", missing);
+  print(os, "Time for the forces %.2f s\n", f.seconds);
+}
+
 namespace {
 
 // "L", or "between Gamma and X" with the coordinates.
