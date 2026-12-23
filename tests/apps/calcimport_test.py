@@ -82,6 +82,26 @@ def methaneRunLog():
     return None
 
 
+# Results that a File= entry of the .desc reads from the whole standard
+# output: an import has it under a name of its own.
+WHOLEOUT = {"orca/h2o_sym.out": "BONDORDER", METHANE: "EGIBBS"}
+
+
+def wholeoutMissing(name):
+    """The WHOLEOUT property the import of this case did not store, or None."""
+    for case, key in WHOLEOUT.items():
+        if not name.endswith(case):
+            continue
+        calc = os.path.splitext(os.path.basename(case))[0]
+        root = os.path.join(fixture.stateDir(), "htdocs", "Ecce", "users")
+        for top, _dirs, files in os.walk(root):
+            if os.path.basename(top) == "Props" and key in files and \
+                    "/calcimport-test/" + calc in top:
+                return None
+        return key
+    return None
+
+
 def methaneChecks():
     """The results.h5 line of the imported methane's stored run log."""
     m = H5CHECKS.search(methaneRunLog() or "")
@@ -148,6 +168,8 @@ def check(display, name, expected):
     elif name.endswith(METHANE) and "checks passed" not in (methaneChecks() or ""):
         problem = "orbital checks not passed: %s\n%s" % (methaneChecks(),
                                                           methaneWhy())
+    elif wholeoutMissing(name):
+        problem = "%s, read from the whole output, not stored" % wholeoutMissing(name)
     elif expected is not None and resetCheck(log):
         problem = resetCheck(log)
     elif expected is not None and not re.search(
