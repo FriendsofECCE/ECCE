@@ -2875,6 +2875,18 @@ add_test(NAME densityfields_cli
 set_tests_properties(densityfields_cli PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=densityfields;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/densityfields-home")
 
+# #802: Fukui functions of formaldehyde from three ECCE-QM runs.
+add_executable(fukui_test tests/tdat/fukui_test.C)
+target_include_directories(fukui_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(fukui_test PRIVATE
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+add_test(NAME fukui
+  COMMAND fukui_test ${CMAKE_SOURCE_DIR}/tests/tdat/fukui-fixtures
+          ${CMAKE_SOURCE_DIR}/tests/tdat/densityfields-fixtures/n2)
+set_tests_properties(fukui PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fukui;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fukui-home")
+
 # tests/tdat/planeintegral_test (#749): lineprofile's plane integral against an
 # analytic oracle read from the molden file of the same wavefunction.
 add_test(NAME planeintegral
@@ -5990,6 +6002,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/density_fields_3d_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_density_fields_3d PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # #801, #802: deformation density and Fukui functions in the Surfaces panel.
+  add_test(NAME apps_fukui_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/fukui_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_fukui_panel PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
   # #362: xtb results in the Builder (MOs, MO Diagram, Density Map,
