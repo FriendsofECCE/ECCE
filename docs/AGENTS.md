@@ -2489,6 +2489,9 @@ as for Quantum ESPRESSO (k-points, `Occupations`, `Smearing`, `Degauss`,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 `.BandPath`, `.BandSteps`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
 `ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, no spin, neutral cells.
+Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
+`PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
+the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners).
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
