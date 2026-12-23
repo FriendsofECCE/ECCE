@@ -263,8 +263,8 @@ install_tree() {
 # the result in ECCE_SMOKE_LOG a full ctest repeats it and starts nothing.
 smoke_first() {
   ctest -R "^smoke_windows\$" -V >$BLD/smoke.log 2>&1 || true
-  grep -E "windows do not open: |every window opens|SKIP: " $BLD/smoke.log |
-    head -n 1 | sed "s/^[0-9]*: //" >$BLD/smoke.new
+  grep -E "^[0-9]+: (windows do not open: |every window opens|SKIP: )" $BLD/smoke.log |
+    head -n 1 | sed "s/^[0-9]*: //" >$BLD/smoke.new || true
   if [ -s $BLD/smoke.new ]; then
     cat $BLD/smoke.log; export ECCE_SMOKE_LOG=$BLD/smoke.log
     mv $BLD/smoke.new $BLD/smoke.txt
