@@ -644,7 +644,8 @@ IRC Path, several steps joined (#1147): `ircadd <calculation> [gap]` does
 accepts a step whose end meets neither end of the path) and logs
 `ircadd ok|failed steps=<n> marks=<point:name; ...>: <message>`.
 `ircpath` logs `steps=` and `marks=` as well. `ircpng <file> [W H]` writes
-the plot as a picture (`ircpng ok|failed`). Test: `tests/apps/irc_join_test.py`.
+the plot as a picture (`ircpng ok|failed`). `ircremove` is "Remove last step"
+(logs `ircremove ok|failed steps=<n> marks=...`). Test: `tests/apps/irc_join_test.py`.
 
 ### The box of an MD run in Geometry Trace (#1181)
 

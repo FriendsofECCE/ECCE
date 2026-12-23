@@ -107,6 +107,8 @@ def main():
                  "ircadd calc-irc-d",         # gap: refused
                  "ircadd calc-irc-d gap",     # gap: accepted
                  "ircpath %s" % csv,
+                 "ircremove",                 # d off again
+                 "ircremove", "ircremove", "ircremove",   # to one step, then nothing to remove
                  "ircpng %s" % os.path.join(s.state, "join.png"),
                  "quit"]
         text, _ = bo.runScript(
@@ -138,6 +140,9 @@ def main():
                   "no jump in the structure across the junction (%.3f, %.3f)" % (d("5", "6"), d("6", "7")))
         else:
             check(False, "clicks across the junction gave structures")
+        rem = re.findall(r"BUILDER: ircremove (ok|failed) steps=(\d+)", text)
+        check(rem == [("ok", "3"), ("ok", "2"), ("ok", "1"), ("failed", "1")],
+              "Remove last step takes the steps off one by one (%s)" % (rem,))
         if not os.path.exists(csv):
             check(False, "the CSV was written")
             return 1

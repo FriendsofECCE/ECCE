@@ -376,6 +376,22 @@ inline bool add(Joined& j, const Step& next, const Options& opt, Link& link)
   return true;
 }
 
+// Takes the last step off again; false if only one is left.  The point it
+// shared with the step before becomes that step's end.
+inline bool removeLast(Joined& j)
+{
+  if (j.stepNames.size() < 2) return false;
+  const int last = (int)j.stepNames.size() - 1;
+  while (!j.stepOf.empty() && j.stepOf.back() == last) {
+    j.x.pop_back(); j.hartree.pop_back(); j.frames.pop_back();
+    j.mark.pop_back(); j.stepOf.pop_back();
+  }
+  if (!j.mark.empty()) j.mark.back() = "";
+  j.stepNames.pop_back();
+  j.links.pop_back();
+  return true;
+}
+
 }
 
 #endif
