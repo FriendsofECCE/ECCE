@@ -255,6 +255,11 @@ sub setupBasisTranslation {
   #  Derived from def2-SVP (tools/basissets/make_ma_basis.py); nbf matches
   #  ORCA's counts for the shipped organic/reactions outputs.
   $NameToBasis{"ma-def2-svp"} = "ma-def2-SVP";               # nbf 5 (H), 18 (C)
+  $NameToBasis{"x2c-svpall"} = "x2c-SVPall";
+  $NameToBasis{"x2c-tzvpall"} = "x2c-TZVPall";
+  $NameToBasis{"x2c-tzvppall"} = "x2c-TZVPPall";
+  $NameToBasis{"sarc-zora-tzvp"} = "SARC-ZORA-TZVP";
+  $NameToBasis{"sarc-dkh-tzvp"} = "SARC-DKH-TZVP";
 
   #  Added for #118 from tests/basisload/named_basis_check.py: each keyword
   #  gave the same function count and an RHF energy within 1e-5 Eh of
