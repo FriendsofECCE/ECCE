@@ -3,11 +3,11 @@
 MOs panel: spin density, the stored virtual-orbital note, and an atom's
 orbitals named by shell.  Headless Builder scene commands, no input events.
 
-  * O2 triplet (restricted open shell): "Spin Density" is offered, its grid
-    has both signs; closed-shell Ne offers none and says why in a tooltip;
+  * O2 triplet (restricted open shell): "Spin Density" is offered under
+    Surfaces, its grid is positive; closed-shell Ne offers none and says why in a tooltip;
   * Ne with improved virtual orbitals: the panel reports "Virtual orbitals:
     improved (IVO)", the table names 1s 2s 2p and "3s (virtual)";
-  * Ne MO Diagram levels carry the same names.
+  * the MO Diagram of an atom (F, Ne) names its subshells the same way.
 
     ECCE_SPINAO_PNG=<dir>   also copy the window pictures there
 
@@ -37,6 +37,21 @@ O2 = os.path.join(REPO, "tests", "ecceqm", "fixtures", "o2-roks-loc")
 def text(out, name):
     path = os.path.join(out, name + ".txt")
     return open(path).read() if os.path.exists(path) else ""
+
+
+def levels(dump):
+    """Subshell -> (orbitals, electrons) of an atom's MO Diagram dump, the
+    subshells whose name is also drawn."""
+    found, name = {}, None
+    for line in dump.splitlines():
+        m = re.match(r"shell (\S+) core=\d+ electrons=(\d+)", line)
+        if m:
+            name = m.group(1)
+            if re.search(r"^rect text .* %s$" % name, dump, re.M):
+                found[name] = (0, int(m.group(2)))
+        elif line.startswith("  orbital ") and name in found:
+            found[name] = (found[name][0] + 1, found[name][1])
+    return found
 
 
 def main():
@@ -86,8 +101,9 @@ def main():
             ivo = base.makeCalc(data, "neivo", source=os.path.join(RD, "ne-ivo"))
 
             out = run(display, o2, "o2",
-                      "hold 2\nmotable t\nmofield Spin Density\nbackground 1 1 1\n"
-                      "mopanel s\nmogrid g\nrotate 90\nviewall\nhold 2\n", shot=True)
+                      "hold 2\nlist Surfaces\nhold 1\nmotable t\n"
+                      "mofield Spin Density\nbackground 1 1 1\n"
+                      "mopanel p\nmogrid g\nrotate 90\nviewall\nhold 2\n", shot=True)
             t = text(out, "t")
             check(re.search(r"^fieldTypes .*Spin Density", t, re.M) is not None,
                   "O2 triplet offers Spin Density: %s" % t[:300])
@@ -96,12 +112,13 @@ def main():
             check(m is not None and float(m.group(2)) > 0.05 and float(m.group(1)) > -1e-6,
                   "the O2 ROKS spin density is positive (pi* electrons only): %s" % g.strip())
 
-            out = run(display, ne, "ne", "hold 2\nmotable t\nhold 1\n", shot=True)
-            t = text(out, "t")
-            check("Spin Density" not in t.split("\n", 12)[-1] and
-                  re.search(r"^fieldTypes .*Spin", t, re.M) is None,
-                  "closed-shell Ne offers no Spin Density")
-            check(re.search(r"^fieldTypeTip .*open-shell", t, re.M) is not None,
+            out = run(display, ne, "ne", "hold 2\nmotable t\nlist Surfaces\nhold 1\n"
+                                         "motable s\nhold 1\n", shot=True)
+            t, s = text(out, "t"), text(out, "s")
+            check("| Density" in s.replace("fieldTypes ", "| ") and
+                  re.search(r"^fieldTypes .*Spin", s, re.M) is None,
+                  "closed-shell Ne offers the density and no Spin Density")
+            check(re.search(r"^fieldTypeTip .*open-shell", t + s, re.M) is not None,
                   "the field-type choice says why")
             check(re.search(r"^virtNote *$", t, re.M) is not None,
                   "no virtual-orbital note for a canonical run")
@@ -121,8 +138,9 @@ def main():
             run(display, f, "df", "hold 2\n", panel="MO Diagram",
                 env={"ECCE_MODIAGRAM_DUMP": dump})
             d = open(dump).read() if os.path.exists(dump) else ""
-            check("label=2p" in d and "label=3p" not in d,
-                  "open-shell F: the diagram has no 3p level")
+            check(levels(d).get("2p") == (3, 5) and levels(d).get("3p", (3, 0))[1] == 0,
+                  "open-shell F: the diagram has its five p electrons in 2p, none in 3p: %s"
+                  % levels(d))
 
             out = run(display, ivo, "neivo", "hold 2\nmotable t\nhold 1\n", shot=True)
             t = text(out, "t")
@@ -137,9 +155,11 @@ def main():
                 run(display, url, name, "hold 2\n", panel="MO Diagram",
                     shot=True, env={"ECCE_MODIAGRAM_DUMP": dump})
                 d = open(dump).read() if os.path.exists(dump) else ""
-                check("label=2p" in d, "%s: the diagram names its 2p level" % name)
+                check(levels(d).get("2p") == (3, 6),
+                      "%s: the diagram names its full 2p level: %s" % (name, levels(d)))
                 if name == "divo":
-                    check("3s (virtual)" in d, "divo: diagram names 3s (virtual)")
+                    check(levels(d).get("3s") == (1, 0) and levels(d).get("3p") == (3, 0),
+                          "divo: the diagram names the empty 3s and 3p levels")
         finally:
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
                            env=display.env(), timeout=120)
