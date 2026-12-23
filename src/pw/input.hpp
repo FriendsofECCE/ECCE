@@ -4,6 +4,7 @@
 #include <iosfwd>
 
 #include "bandpath.hpp"
+#include "relax.hpp"
 
 namespace pw {
 
@@ -13,6 +14,7 @@ struct Input {
   Crystal crystal;
   ScfOptions scf;
   bool forces = false, stress = false;
+  RelaxOptions relax;
   std::vector<PathCorner> path;  // empty = no band structure
   int pathBands = 0;             // 0 = four above half the electrons, or as many as the SCF has
 };

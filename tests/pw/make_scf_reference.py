@@ -54,8 +54,13 @@ def qe_input(c, folder):
     occupations = (f"occupations='smearing', smearing='{c['smearing']}', degauss={c['width']}" if "smearing" in c
                    else "occupations='fixed'")
     rows = lambda m: "\n".join(" ".join(f"{x:.10f}" for x in r) for r in m)
+    kind = c.get("relax", "scf")
+    limits = ", etot_conv_thr=1e-8, forc_conv_thr=1e-5" if kind != "scf" else ""
+    moves = "&ions\n/\n" if kind != "scf" else ""
+    if kind == "vc-relax":
+        moves += f"&cell\n  press={c.get('pressure', 0)}, press_conv_thr=0.02\n/\n"
     return f"""&control
-  calculation='scf', prefix='x', outdir='.', pseudo_dir='{folder}', verbosity='high'{', tprnfor=.true., tstress=.true.' if c.get('forces') else ''}
+  calculation='{kind}'{limits}, prefix='x', outdir='.', pseudo_dir='{folder}', verbosity='high'{', tprnfor=.true., tstress=.true.' if c.get('forces') else ''}
 /
 &system
   ibrav=0, nat={len(c['atoms'])}, ntyp={len(kinds)}, ecutwfc={c['cutoff']}, ecutrho={4 * c['cutoff']}
@@ -64,7 +69,7 @@ def qe_input(c, folder):
 &electrons
   conv_thr=1e-12, diago_full_acc=.true.
 /
-ATOMIC_SPECIES
+{moves}ATOMIC_SPECIES
 {chr(10).join(f'{k} {MASS[k]} {k}.upf' for k in kinds)}
 CELL_PARAMETERS bohr
 {rows(c['lattice'])}
@@ -103,6 +108,10 @@ def run(name, c, pseudo, work):
     if c.get("forces"):      # Hartree/bohr per atom, Hartree/bohr^3; a positive pressure has a positive stress
         three = lambda x: [x[i:i + 3] for i in range(0, len(x), 3)]
         c = dict(c, forces=three(numbers(out.find("forces").text)), stress=three(numbers(out.find("stress").text)))
+    if "relax" in c:         # the energy is that of the last SCF, for vc-relax with fresh plane waves
+        c = dict(c, relaxed_lattice=cell, relaxed_atoms=[numbers(a.text) for a in out.findall("atomic_structure/atomic_positions/atom")])
+        if c["relax"] == "vc-relax":
+            c["enthalpy"] = float(re.search(r"Final enthalpy\s*=\s*(\S+)", (d / "out").read_text()).group(1)) / 2
     # QE's one-electron term: kinetic, local and nonlocal together.
     return dict(c, qe_input=text.replace(str(pseudo), "PSEUDODOJO"),
                 fft=[int(grid.get(f"nr{i}")) for i in (1, 2, 3)],

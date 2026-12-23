@@ -61,6 +61,14 @@ struct ScfResult {
   Times times;
 };
 
+class PlaneWaveSystem;
+
+// A finished run of the same atoms and plane waves in a slightly different geometry.
+struct ScfStart {
+  const PlaneWaveSystem* system = nullptr;
+  const ScfResult* result = nullptr;
+};
+
 // Everything that does not change during the SCF.  A later step (bands along a
 // path) makes a Hamiltonian at any k with hamiltonian(k) and the potential above.
 class PlaneWaveSystem {
@@ -85,7 +93,7 @@ class PlaneWaveSystem {
   struct Potential { Eigen::VectorXd v, vhxc; double hartree = 0, xc = 0; };
   Potential potential(const Eigen::VectorXcd& rho) const;
 
-  ScfResult run(const std::function<void(const Iteration&)>& report) const;
+  ScfResult run(const std::function<void(const Iteration&)>& report, const ScfStart* from = nullptr) const;
 
  private:
   Crystal crystal_;

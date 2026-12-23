@@ -15,6 +15,9 @@ void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResul
 
 // The block from "Forces" to "End of forces" is for programs to read.
 void writeForces(std::ostream& os, const PlaneWaveSystem& system, const Forces& f);
+// One block per step, from "Relaxation step" to "End of step", always of the same form.
+void writeRelaxStep(std::ostream& os, const Input& in, const RelaxStep& s);
+void writeRelaxEnd(std::ostream& os, const Input& in, const Relaxation& r);
 // Likewise from "Stress" to "End of stress".
 void writeStress(std::ostream& os, const Stress& s);
 

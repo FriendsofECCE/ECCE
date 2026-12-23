@@ -401,6 +401,199 @@ def stress_reference(exe, pseudo, *names):
     return good
 
 
+def read_steps(text):
+    """The blocks of a relaxation: number, accepted, energy, largest force, lattice, atoms (fractional), forces."""
+    steps = []
+    for block in text.split("\nRelaxation step")[1:]:
+        lines = block.split("End of step")[0].splitlines()
+        number = lambda key: float(re.search(r"^%s +(\S+)" % re.escape(key), block, re.M).group(1))
+        at = lines.index("  lattice (bohr)")
+        atoms = [line.split() for line in lines[lines.index("  atoms (fractional; force, Hartree/bohr)") + 1:]]
+        steps.append(dict(number=int(lines[0].split()[0]), accepted=lines[0].split()[1] == "accepted",
+                          energy=number("  energy"), force=number("  largest force"), block=block,
+                          lattice=[[float(x) for x in line.split()] for line in lines[at + 1:at + 4]],
+                          atoms=[[a[0]] + [float(x) for x in a[1:4]] for a in atoms],
+                          forces=[[float(x) for x in a[4:7]] for a in atoms]))
+    return steps
+
+
+def bohr(lattice, difference):
+    """Length in bohr of a difference in fractions, the nearest image."""
+    d = [x - round(x) for x in difference]
+    return sum(sum(f * a[i] for f, a in zip(d, lattice)) ** 2 for i in range(3)) ** 0.5
+
+
+SI2 = dict(functional="pbe", lattice=[[0, 5.165, 5.165], [5.165, 0, 5.165], [5.165, 5.165, 0]], atoms=[["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]],
+           cutoff=24, grid=[2, 2, 2], shift=[0, 0, 0], bands=5)
+AL4 = dict(functional="pbe", lattice=[[7.63, 0, 0], [0, 7.63, 0], [0, 0, 7.63]],
+           atoms=[["Al", 0, 0, 0], ["Al", 0, .5, .5], ["Al", .5, 0, .5], ["Al", .5, .5, 0]],
+           cutoff=20, grid=[3, 3, 3], shift=[0, 0, 0], bands=12, smearing="marzari-vanderbilt", width=0.02)
+# With 2 x 2 x 2 k-points the ideal places of Al4 are not even a minimum.
+TIGHT = "relax_force 1e-5 hartree/bohr\nrelax_energy 1e-8 hartree\n"
+
+
+def relax(exe, pseudo):
+    """Moved atoms return to the ideal places; symmetric ones and fixed ones stay."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-86s %s" % (what, "ok" if ok else "FAIL"))
+        good &= ok
+
+    for name, c, moved in (("Si2", SI2, [0.27, 0.24, 0.255]), ("Al4", AL4, [0.03, 0.01, -0.02])):
+        r = scf(exe, scf_input(c, pseudo, "relax atoms\n" + TIGHT))
+        s = read_steps(r["text"])
+        off = max(bohr(c["lattice"], [x - y for x, y in zip(a[1:], b[1:])]) for a, b in zip(s[-1]["atoms"], c["atoms"]))
+        check("%s, ideal start: %d step, atoms %.1e bohr from it" % (name, len(s), off), len(s) == 1 and off < 1e-8)
+        ideal = r["energy"]["TOTAL ENERGY"]
+        atoms = [list(a) for a in c["atoms"]]
+        atoms[1 if name == "Si2" else 0][1:] = moved
+        r = scf(exe, scf_input(dict(c, atoms=atoms), pseudo, "relax atoms\n" + TIGHT))
+        s = read_steps(r["text"])
+        # Relative to the first atom: nothing holds the crystal as a whole.
+        off = max(bohr(c["lattice"], [x - x0 - y + y0 for x, x0, y, y0 in zip(a[1:], s[-1]["atoms"][0][1:], b[1:], c["atoms"][0][1:])])
+                  for a, b in zip(s[-1]["atoms"], c["atoms"]))
+        cycles = [int(x) for x in re.findall(r"converged in (\d+)", r["text"])] or [0]
+        rows = [len(re.findall(r"^ +\d+ +-\d+\.\d{10} ", part, re.M)) for part in r["text"].split("End of step")[:len(s)]]
+        check("%s, moved atom: %d steps (SCF iterations %s, %.1f s), atoms %.1e bohr from ideal, energy %+.1e"
+              % (name, len(s), " ".join(map(str, rows)), r["wall"], off, r["energy"]["TOTAL ENERGY"] - ideal),
+              off < 1e-3 and abs(r["energy"]["TOTAL ENERGY"] - ideal) < 1e-7 and len(s) <= 12 and cycles[0] > 0)
+        accepted = [x["energy"] for x in s if x["accepted"]]
+        check("%s: accepted steps go down, the last one is the energy printed" % name,
+              all(b <= a + 1e-9 for a, b in zip(accepted, accepted[1:])) and abs(accepted[-1] - r["energy"]["TOTAL ENERGY"]) < 1e-9)
+        one = scf(exe, scf_input(dict(c, atoms=s[-1]["atoms"]), pseudo))["energy"]["TOTAL ENERGY"]
+        check("%s: the last geometry from scratch, energy %+.1e" % (name, one - accepted[-1]), abs(one - accepted[-1]) < 1e-9)
+
+    held = [["Si", 0.01, 0, 0, "fixed"], ["Si", 0.27, 0.24, 0.255]]
+    s = read_steps(scf(exe, scf_input(dict(SI2, atoms=held), pseudo, "relax atoms\n" + TIGHT))["text"])
+    off = bohr(SI2["lattice"], [x - y - 0.25 for x, y in zip(s[-1]["atoms"][1][1:], held[0][1:4])])
+    check("a fixed atom stays, the other goes to it (%.1e bohr)" % off,
+          all(x["atoms"][0][1:] == held[0][1:4] for x in s) and "fixed" in s[-1]["block"] and off < 1e-3)
+
+    for what, atoms, extra, status, message in (
+            ("too few steps", held, "relax atoms\nrelax_steps 2\n", 241, "NOT RELAXED: the limits were not reached in 2 steps"),
+            ("all fixed", [a[:4] + ["fixed"] for a in held], "relax atoms\n", 1, "every atom is fixed"),
+            ("force without unit", held, "relax atoms\nrelax_force 1e-3\n", 1, "give the unit: ry/bohr")):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as f:
+                f.write(scf_input(dict(SI2, atoms=atoms), pseudo, extra))
+            out = run(exe, path)
+        check(what, out.returncode == status and message in out.stdout + out.stderr)
+    return good
+
+
+def relax_cell(exe, pseudo):
+    """The relaxed cell of Si and Al against energy-volume curves, a target pressure, a sheared cell."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-100s %s" % (what, "ok" if ok else "FAIL"))
+        good &= ok
+
+    tight = TIGHT + "relax_pressure 0.02 kbar\n"
+    fcc = lambda a: [[0, a / 2, a / 2], [a / 2, 0, a / 2], [a / 2, a / 2, 0]]
+    volume = lambda m: abs(sum(m[0][i] * (m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3]) for i in range(3)))
+    side = lambda m, cells: (cells * volume(m)) ** (1 / 3)
+    si = dict(SI2, cutoff=30)
+    al = dict(AL4, atoms=[["Al", 0, 0, 0]], bands=6, cutoff=30, grid=[4, 4, 4])
+    found = {}
+    for name, c, start, centre in (("Si", si, 10.4, 10.62), ("Al", al, 7.8, 7.65)):
+        r = scf(exe, scf_input(dict(c, lattice=fcc(start)), pseudo, "relax cell\n" + tight))
+        s = read_steps(r["text"])
+        a = found[name] = side(s[-1]["lattice"], 4)
+        skew = max(abs(x - y) for p, q in zip(s[-1]["lattice"], fcc(a)) for x, y in zip(p, q))
+        check("%s from a = %.2f: %d steps, %.1f s, a = %.4f bohr, off cubic by %.1e" % (name, start, len(s), r["wall"], a, skew),
+              len(s) <= 12 and skew < 1e-4 and "Fresh plane waves" in r["text"])
+        # Parabola through energies with a new set of waves at each volume but one FFT grid.
+        h = 0.15
+        e = [scf(exe, scf_input(dict(c, lattice=fcc(centre + d)), pseudo))["energy"]["TOTAL ENERGY"] for d in (-h, -h / 2, 0, h / 2, h)]
+        minimum = curve_minimum([-h, -h / 2, 0, h / 2, h], e) + centre
+        check("%s: minimum of the energy-volume curve %.4f bohr (%+.2f %%)" % (name, minimum, 100 * (a / minimum - 1)), abs(a / minimum - 1) < 5e-3)
+
+    # The pressure of an energy-volume curve at one set of waves is the stress: V must fall by P/K.
+    r = scf(exe, scf_input(dict(si, lattice=fcc(10.5)), pseudo, "relax cell\npressure 5 gpa\n" + tight))
+    s = read_steps(r["text"])
+    k = 50 / -math.log(volume(s[-1]["lattice"]) * 4 / found["Si"] ** 3)
+    check("Si at 50 kbar: a = %.4f bohr, bulk modulus %.0f kbar" % (side(s[-1]["lattice"], 4), k), 800 < k < 1300)
+
+    a = 10.6
+    bent = [[0.1, a / 2, a / 2 - 0.15], [a / 2, 0.05, a / 2 + 0.2], [a / 2 + 0.1, a / 2, -0.1]]
+    r = scf(exe, scf_input(dict(si, lattice=bent, atoms=[["Si", 0, 0, 0], ["Si", 0.26, 0.24, 0.255]]), pseudo, "relax cell\n" + tight))
+    s = read_steps(r["text"])
+    m = s[-1]["lattice"]
+    lengths = [sum(x * x for x in v) ** 0.5 * 2 ** 0.5 for v in m] + [sum((x - y) ** 2 for x, y in zip(m[i], m[j])) ** 0.5 * 2 ** 0.5 for i, j in ((0, 1), (0, 2), (1, 2))]
+    off = bohr(m, [x - y - 0.25 for x, y in zip(s[-1]["atoms"][1][1:], s[-1]["atoms"][0][1:])])
+    check("Si sheared, atom moved: %d steps, six edges %.4f to %.4f bohr, atom %.1e off" % (len(s), min(lengths), max(lengths), off),
+          max(lengths) - min(lengths) < 0.02 and off < 5e-3 and abs(sum(lengths) / 6 - found["Si"]) < 0.02)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "in")
+        with open(path, "w") as f:
+            f.write(scf_input(si, pseudo, "relax atoms\npressure 5 gpa\n"))
+        out = run(exe, path)
+    check("a pressure at a fixed cell is refused", out.returncode == 1 and "add 'relax cell'" in out.stderr)
+    return good
+
+
+def relax_reference(exe, pseudo, *names):
+    """Relaxed atoms and cells against stored pw.x runs."""
+    stored = os.path.join(HERE, "relax_reference.json")
+    if not os.path.exists(stored):
+        print("no relax_reference.json: make it with make_relax_reference.py")
+        sys.exit(77)
+    with open(stored) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name in names or cases:
+        c = cases[name]
+        cell = c["relax"] == "vc-relax"
+        extra = ("relax cell\nrelax_pressure 0.02 kbar\npressure %g kbar\n" % c.get("pressure", 0) if cell else "relax atoms\n") + TIGHT
+        r = scf(exe, scf_input(c, pseudo, extra))
+        s = read_steps(r["text"])[-1]
+        cart = lambda m, a: [sum(f * v[i] for f, v in zip(a[1:], m)) for i in range(3)]
+        mine, his = [cart(s["lattice"], a) for a in s["atoms"]], c["relaxed_atoms"]
+        dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+        minus = lambda a, b: [x - y for x, y in zip(a, b)]
+
+        def shape(lattice, atoms):
+            """Lengths of the edges and of the atoms' distances from the first: the same if the crystal is turned."""
+            edges = lattice + [minus(lattice[i], lattice[j]) for i, j in ((0, 1), (0, 2), (1, 2))]
+            return [dot(v, v) ** 0.5 for v in edges], [dot(v, v) ** 0.5 for v in (minus(a, atoms[0]) for a in atoms[1:])]
+
+        a, b = shape(s["lattice"], mine), shape(c["relaxed_lattice"], his)
+        edge, atom = (max([abs(x - y) for x, y in zip(p, q)] or [0]) for p, q in zip(a, b))
+        energy = r["energy"]["TOTAL ENERGY"] - c["energy"]["total"]
+        text = "%-11s edges %.1e bohr, distances %.1e bohr, energy %+.1e Hartree" % (name, edge, atom, energy)
+        ok = len(a[1]) == len(b[1]) and edge < 3e-3 and atom < 3e-3 and abs(energy) < 1e-5
+        if cell:
+            enthalpy = float(re.search(r"^  enthalpy +(\S+)", s["block"], re.M).group(1)) - c["enthalpy"]
+            text += ", enthalpy %+.1e" % enthalpy
+            ok &= abs(enthalpy) < 1e-5
+        print(text + ("" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
+def curve_minimum(x, y):
+    """Of the cubic fitted to the points by least squares."""
+    n = 4
+    m = [[sum(v ** (i + j) for v in x) for j in range(n)] + [sum(w * v ** i for v, w in zip(x, [q - y[len(y) // 2] for q in y]))] for i in range(n)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda r: abs(m[r][i]))
+        m[i], m[p] = m[p], m[i]
+        for r in range(n):
+            if r != i:
+                f = m[r][i] / m[i][i]
+                m[r] = [u - f * v for u, v in zip(m[r], m[i])]
+    c = [m[i][n] / m[i][i] for i in range(n)]
+    at = 0.0
+    for _ in range(50):
+        at -= (c[1] + 2 * c[2] * at + 3 * c[3] * at * at) / (2 * c[2] + 6 * c[3] * at)
+    return at
+
+
 def path_block(points):
     return "kpath\n" + "\n".join("  %.10g %.10g %.10g %s %s" % (*p[:4], "" if p[4] is None else p[4]) for p in points) + "\nend"
 
@@ -498,7 +691,9 @@ def bands_reference(exe, pseudo):
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors,
-             "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "bands": bands, "bands_reference": bands_reference}
+             "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "relax": relax, "relax_cell": relax_cell, "relax_reference": relax_reference,
+            
+             "bands": bands, "bands_reference": bands_reference}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

@@ -50,7 +50,10 @@ PlaneWaveSystem::PlaneWaveSystem(Crystal crystal, ScfOptions options)
       g_(crystal_.cell, fft_, Vector3d::Zero(), opt_.densityCutoff, opt_.waveCell ? *opt_.waveCell : crystal_.cell) {
   const double t0 = seconds();
   occupied_ = filledBands(crystal_.electrons());
-  tables_ = tabulate(crystal_, std::sqrt(2 * opt_.cutoff));
+  // In a compressed cell the waves chosen in another one are shorter than the cutoff says.
+  double shortest = 1;
+  if (opt_.waveCell) shortest = (crystal_.cell.b.transpose() * opt_.waveCell->b.transpose().inverse()).operatorNorm();
+  tables_ = tabulate(crystal_, shortest * std::sqrt(2 * opt_.cutoff));
   const Eigen::Index n = static_cast<Eigen::Index>(g_.size());
   vlocal_ = rhoCore_ = rhoStart_ = Eigen::VectorXcd::Zero(n);
   for (std::size_t s = 0; s < crystal_.species.size(); ++s) {
@@ -113,7 +116,7 @@ PlaneWaveSystem::Potential PlaneWaveSystem::potential(const Eigen::VectorXcd& rh
   return p;
 }
 
-ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& report) const {
+ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& report, const ScfStart* from) const {
   ScfResult r;
   double t = seconds();
   const int nk = static_cast<int>(opt_.kpoints.size());
@@ -131,16 +134,18 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
 #pragma omp parallel for schedule(dynamic) if (overK)
   for (int k = 0; k < nk; ++k) {
     h[k] = std::make_unique<Hamiltonian>(hamiltonian(opt_.kpoints[k].f));
-    r.psi[k] = startingBands(*h[k], opt_.bands);
+    r.psi[k] = from ? from->result->psi[k] : startingBands(*h[k], opt_.bands);
   }
   r.times.setup = setupSeconds_ + seconds() - t;
 
   Mixer mixer(crystal_.cell, g_, opt_.mixing, opt_.kerker);
   Eigen::VectorXcd in = rhoStart_;
+  // The free atoms' part of the density moves with the atoms; the rest keeps its coefficients.
+  if (from) in += (from->result->rho - from->system->rhoStart_) * (from->system->crystal_.cell.volume / crystal_.cell.volume);
   t = seconds();
   Potential vin = potential(in);
   r.times.potential += seconds() - t;
-  double accuracy = 1e-3;                                          // of the bands, as |residual|^2
+  double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
     const double start = seconds();

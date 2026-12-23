@@ -1,0 +1,108 @@
+// The minimiser on functions with a known minimum, then the relaxed cell of Si
+// against the energies of strained cells with the same plane waves.
+//   pw_relax_test PSEUDODOJO_DIR
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+#include "relax.hpp"
+
+using namespace pw;
+
+static int failures = 0;
+static void check(const char* what, bool ok) {
+  std::printf("%-60s %s\n", what, ok ? "ok" : "FAIL");
+  if (!ok) ++failures;
+}
+
+// Without the cubic symmetry of the k-points nothing but the energy says where the minimum is.
+static void constantSet(const std::string& pseudo) {
+  Crystal c;
+  const double a = 10.45;
+  Eigen::Matrix3d rows;
+  rows << 0, a / 2, a / 2, a / 2, 0, a / 2, a / 2, a / 2, 0;
+  c.cell = Cell(rows);
+  Species si;
+  si.name = "Si";
+  si.pseudo = readUpf(pseudo + "/pbe/Si.upf");
+  si.form = std::make_shared<FormFactors>(si.pseudo);
+  c.species.push_back(si);
+  for (const double f : {0.0, 0.25}) c.atoms.push_back({0, c.cell.cartesian(Vector3d(f, f, f))});
+  ScfOptions o;
+  o.cutoff = 8;
+  o.kpoints = monkhorstPack({2, 2, 2}, Vector3d(0.5, 0.5, 0.5));
+  o.tolerance = 1e-11;
+  RelaxOptions options;
+  options.atoms = options.cell = true;
+  options.energy = 1e-8;
+  options.force = 1e-6;
+  options.pressure = 0.005 / kHartreeBohr3Kbar;
+  options.target = 20 / kHartreeBohr3Kbar;
+  Crystal best;
+  const Relaxation r = relax(std::make_unique<PlaneWaveSystem>(c, o), o, options, {{}, {}, [&](const RelaxStep& s) {
+    if (s.accepted) best = *s.crystal;
+  }});
+  std::printf("Si at 20 kbar: %d steps, volume %.4f from %.4f bohr^3\n", r.steps, best.cell.volume, c.cell.volume);
+  check("the cell relaxes", r.converged && r.fresh);
+  auto enthalpy = [&](const Eigen::Matrix3d& e) {
+    Crystal x = best;
+    const Eigen::Matrix3d m = Eigen::Matrix3d::Identity() + e;
+    x.cell = Cell(best.cell.a * m);
+    for (Atom& at : x.atoms) at.r = m.transpose() * at.r;
+    ScfOptions same = o;
+    same.waveCell = c.cell;
+    return PlaneWaveSystem(x, same).run({}).energy.total() + options.target * x.cell.volume;
+  };
+  const double h = 0.004, middle = enthalpy(Eigen::Matrix3d::Zero());
+  check("its energy is that of a run from scratch", std::fabs(middle - r.constantSet - options.target * best.cell.volume) < 1e-9);
+  // Vertex of the parabola through -h, 0, h along a volume strain, a stretch and a shear.
+  double worst = 0;
+  for (int k = 0; k < 3; ++k) {
+    Eigen::Matrix3d e = Eigen::Matrix3d::Zero();
+    if (k == 0) e = Eigen::Matrix3d::Identity() * h;
+    else if (k == 1) e(2, 2) = h;
+    else e(0, 1) = e(1, 0) = h;
+    const double up = enthalpy(e), down = enthalpy(-e);
+    const double vertex = h * (down - up) / (2 * (up + down - 2 * middle));
+    std::printf("  strain %d: minimum of three energies at %+.1e\n", k, vertex);
+    worst = std::max(worst, std::fabs(vertex));
+  }
+  check("no strained cell with the same waves is lower", worst < 1e-4);
+}
+
+int main(int argc, char** argv) {
+  if (argc != 2) { std::fprintf(stderr, "usage: pw_relax_test PSEUDODOJO_DIR\n"); return 2; }
+  {
+    // A curved valley: many rejected steps, a model that must not lose its convexity.
+    TrustBfgs m(Eigen::Vector2d(-1.2, 1), Eigen::Vector2d(1, 1), 0.3, 0.6, 1e-14);
+    int steps = 0;
+    double best = 1e300, last = 0;
+    bool falls = true;
+    for (; steps < 200; ++steps) {
+      const Eigen::Vector2d x = m.trial();
+      const double u = x[1] - x[0] * x[0], v = 1 - x[0];
+      last = 100 * u * u + v * v;
+      const bool better = m.report(last, Eigen::Vector2d(-400 * x[0] * u - 2 * v, 200 * u));
+      if (better) { falls = falls && last <= best + 1e-14; best = last; }
+      if (best < 1e-16) break;
+    }
+    std::printf("Rosenbrock: %d steps, %.1e\n", steps, best);
+    check("Rosenbrock's valley is followed to its end", best < 1e-16 && falls);
+  }
+  {
+    TrustBfgs m(Eigen::Vector3d(0.1, 0, 0.2), Eigen::Vector3d(0.3, 0.3, 0.3), 0.3, 0.6, 1e-14);
+    Eigen::Vector3d x;
+    int steps = 0;
+    for (; steps < 30; ++steps) {
+      x = m.trial();
+      const Eigen::Vector3d g(2 * (x[0] - 1), 0, 0.02 * x[2]);
+      if (g.norm() < 1e-8) break;
+      m.report((x[0] - 1) * (x[0] - 1) + 0.01 * x[2] * x[2], g);
+    }
+    std::printf("Quadratic: %d steps\n", steps);
+    check("a stiff and a soft direction", steps < 30 && std::fabs(x[0] - 1) < 1e-7);
+    check("a direction without force is never moved", x[1] == 0);
+  }
+  constantSet(argv[1]);
+  return failures ? 1 : 0;
+}
