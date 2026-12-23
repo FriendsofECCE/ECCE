@@ -29,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import apps       # noqa: E402
+apps.skipUnlessRunnable()
 import run_tests  # noqa: E402
 import progress_box_test as pb  # noqa: E402
 

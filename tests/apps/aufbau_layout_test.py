@@ -12,6 +12,11 @@ import sys
 import tempfile
 
 import xdisplay
+try:
+    xdisplay.findXvfb()
+except xdisplay.DisplayUnavailable as exc:
+    print("SKIP: %s" % exc)
+    sys.exit(77)
 
 REPO = Path(__file__).resolve().parents[2]
 

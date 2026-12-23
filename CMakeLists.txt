@@ -8107,6 +8107,152 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_vina_save_timing PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 endif()
 
+# Tests that no earlier block registered (#1217).  Each takes ~3x its usual
+# run time as TIMEOUT; the GUI ones start their own Xvfb and SKIP (77) without
+# an install or Xvfb.  tests/tools/tests_registered_test.py keeps this complete.
+if(UNIX AND PYTHON3_EXECUTABLE)
+  foreach(_t
+    apps/atom_numbers
+    apps/atom_opacity
+    apps/aufbau_layout
+    apps/nmode_edit
+    apps/bond_dipoles
+    apps/builder_click_camera
+    apps/builder_edit
+    apps/builder_hbonds
+    apps/builder_import_formats
+    apps/builder_log_fold
+    apps/builder_metal
+    apps/builder_mode
+    apps/builder_nub_shape
+    apps/builder_o2
+    apps/builder_panes
+    apps/builder_scan_script
+    apps/builder_select_style
+    apps/calced_basis_box
+    apps/calced_constraints_line
+    apps/calced_neb
+    apps/calced_no_basis
+    apps/calced_qst
+    apps/calced_raman_carry
+    apps/calced_theory_layout
+    apps/calced_ts_reopen
+    apps/calced_ts_warnings
+    apps/clipplane
+    apps/densityprofile_panel
+    apps/densityprofile_pick
+    apps/dipole_poles
+    apps/display_panel
+    apps/display_style
+    apps/docked_panels
+    apps/ecceqm_density
+    apps/ecceqm_mo_large
+    apps/ecceqm_motable
+    apps/examples_topup
+    apps/first_start_window
+    apps/help
+    apps/layout2
+    apps/local_file
+    apps/modiagram_aufbau
+    apps/modiagram_degenerate_click
+    apps/modiagram_mopac
+    apps/modiagram_panel
+    apps/organizer_context_import
+    apps/organizer_duplicate
+    apps/organizer_local_tree
+    apps/organizer_thumbnail
+    apps/organizer_tree_icons
+    apps/pbc_edit
+    apps/pbc_layers
+    apps/saveas
+    apps/saveimage
+    apps/sphere_quality
+    apps/spin_ao
+    apps/surface_closed
+    apps/surface_faces
+    apps/surface_nuclei
+    apps/symmetry_find
+    apps/vib_frame_builder
+    apps/viewer_first_open
+    apps/workflow_paste
+    apps/xdisplay)
+
+    string(REPLACE "/" "_" _name ${_t})
+    if(TEST ${_name})
+      set(_name ${_name}_file)
+    endif()
+    add_test(NAME ${_name}
+             COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${_t}_test.py
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+    set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  endforeach()
+  foreach(_t
+    apps/builder_coord_noise
+    apps/builder_measure_label
+    apps/diffraction_modes
+    apps/ecceqm_point_orbitals
+    apps/g16_esp
+    apps/irc_panel
+    apps/md_plots
+    apps/md_summary
+    apps/md_trace_click
+    apps/orca_epr
+    apps/orca_irc_orbitals
+    apps/orca_scan_orbitals
+    apps/pull_panel
+    apps/scan_panel_live
+    apps/traj_playback_timing
+    apps/vib_arrows_builder
+    apps/vib_autoplay_builder
+    apps/viewer_cell
+    apps/vina_poses_large
+    vibanalysis/mode_view)
+    string(REPLACE "/" "_" _name ${_t})
+    if(TEST ${_name})
+      set(_name ${_name}_file)
+    endif()
+    add_test(NAME ${_name}
+             COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${_t}_test.py
+                     --build ${CMAKE_BINARY_DIR}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+    set_tests_properties(${_name} PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  endforeach()
+  add_test(NAME apps_monolith_campaign
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/monolith_campaign_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_monolith_campaign PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  foreach(_t
+    parsers/ecceqm_point_orbitals
+    parsers/excited_oracle
+    parsers/g16_trace_frames
+    parsers/g16_trace_port
+    parsers/import_sibling
+    parsers/orca_c_bytes
+    parsers/orca_irc_orbitals
+    parsers/orca_irc_run
+    parsers/orca_mo_split
+    parsers/orca_neb_run
+    parsers/orca_scan_orbitals
+    parsers/xtb_trace_ps
+    basis/gaussian_python_port dialogs/probe
+    parsers/propinterp
+    gromacs_md/pull gromacs_md/umbrella)
+    string(REPLACE "/" "_" _name ${_t})
+    if(TEST ${_name})
+      set(_name ${_name}_file)
+    endif()
+    add_test(NAME ${_name}
+             COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${_t}_test.py)
+    set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  endforeach()
+  add_test(NAME filedsi_localdata
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
+  set_tests_properties(filedsi_localdata PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  add_test(NAME tools_tests_registered
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/tests_registered_test.py)
+  set_tests_properties(tools_tests_registered PROPERTIES TIMEOUT 60)
+endif()
+
 # Tests that repeat what shorter ones cover, at a cost of 15-50 min each: run
 # before a release, left out of the pre-merge run with `ctest -LE long`.
 foreach(_t apps_clip_1920x1080 apps_clip_1366x768 apps_clip_1024x600

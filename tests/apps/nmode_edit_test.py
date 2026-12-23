@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import apps                                                   # noqa: E402
+apps.skipUnlessRunnable()
 import fixture                                                # noqa: E402
 
 FIXTURE = "nmode-edit-water"
