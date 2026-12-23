@@ -947,11 +947,6 @@ target_link_libraries(eccejobstore PRIVATE
   ${XercesC_LIBRARIES})
 
 # --- wx apps ---
-set(ECCE_BASISTOOL_LINK eccewxguibasis eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
-ecce_tool_objects(basistool-objs src/apps/basistool EXCLUDE WxBasisToolApp.C
-  LINK ${ECCE_BASISTOOL_LINK})
-ecce_app(basistool src/apps/basistool WX MAIN WxBasisToolApp.C OBJECTS basistool-objs
-  LINK ${ECCE_BASISTOOL_LINK})
 set(ECCE_CALCED_LINK eccewxguibasis ecce-details-wx eccecomm eccercmd eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
 ecce_tool_objects(calced-objs src/apps/calced EXCLUDE CalcEdApp.C
   LINK ${ECCE_CALCED_LINK})
@@ -1060,7 +1055,7 @@ target_include_directories(builder PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/organize
 # its own process with ECCE_ONE_PROCESS=1 (#983), so it links their objects.
 ecce_app(organizer src/apps/organizer WX GL MAIN CalcMgrApp.C
   OBJECTS organizer-objs organizer-shared-objs builder-objs calced-objs
-    mddynamics-objs mdenergy-objs mdoptimize-objs gmxprepare-objs basistool-objs mdprepare-objs launcher-objs
+    mddynamics-objs mdenergy-objs mdoptimize-objs gmxprepare-objs mdprepare-objs launcher-objs
     pertable-objs machbrowser-objs machregister-objs
   LINK eccewxguimd eccewxguibasis ecce-details-wx ${ECCE_BUILDER_LINK})
 target_include_directories(organizer PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/builder)
@@ -1543,7 +1538,7 @@ install(PROGRAMS ${_jobcontrol_wrapper}
 # them without a lot of path-handling surgery this session hasn't done.
 # ------------------------------------------------------------------------
 set(ECCE_GUI_APPS
-  basistool calced gateway launcher machbrowser machregister
+  calced gateway launcher machbrowser machregister
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
@@ -5990,14 +5985,6 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/tool_column_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_tool_column PROPERTIES TIMEOUT 900
-                       SKIP_RETURN_CODE 77)
-
-  # Basis Set Tool starts compact, follows its rows and restores geometry.
-  add_test(NAME apps_basis_tool_size
-           COMMAND ${PYTHON3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/basis_tool_size_test.py
-           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_basis_tool_size PROPERTIES TIMEOUT 300
                        SKIP_RETURN_CODE 77)
 
   # Every app's main window and every codereg Theory/Runtype dialog fits a

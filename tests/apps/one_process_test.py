@@ -115,7 +115,7 @@ def run(display):
         calced = os.path.join(work, "calced-script")
         open(cmds, "w").close()
         with open(calced, "w") as handle:
-            # The editor's Basis Set Tool button, from the in-process editor.
+            # The editor's Basis Set button shows its panel: no tool window.
             handle.write("wait 5000\ntool Basistool\n")
         with open(script, "w") as handle:
             handle.write("save\n")
@@ -141,8 +141,6 @@ def run(display):
         extra = {"ECCE_TEST_GDB": "1"} if GDB else {}
         result = apps.run(display, "organizer", windowTimeout=60, settle=20,
                           env={**extra, "ECCE_ONE_PROCESS": "1",
-                               # the retired window (#1063)
-                               "ECCE_FULL_BASIS_TOOL": "1",
                                "ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_TEST_MESSAGES": "1",
                                "ECCE_CALCED_SCRIPT": calced,
@@ -161,10 +159,9 @@ def run(display):
                          inproc[0])
             pid = m.group(1) if m else None
             check(m and m.group(2) == "2" and m.group(3) == "1"
-                  and "MDEnergy=1 BasisTool=1 MDPrepare=1" in inproc[0],
-                  "two Builders, one editor, MD Energy, MD Prepare and the "
-                  "Basis Set Tool (from the editor's button) open in the "
-                  "Organizer",
+                  and "MDEnergy=1 BasisTool=0 MDPrepare=1" in inproc[0],
+                  "two Builders, one editor, MD Energy and MD Prepare open in "
+                  "the Organizer; the editor's Basis Set button opens no window",
                   inproc[0])
             check("Builder=0 CalculationEditor=0 MDEnergy=0 BasisTool=0 "
                   "MDPrepare=0" in inproc[1],
@@ -225,10 +222,6 @@ def runQuit(display, gateway=False):
             append("start Builder " + url, 25)
             if not gateway:
                 append("start MDEnergy", 15)   # Quit with these open
-                append("start Basistool " + url, 15)
-                with open(basis, "a") as handle:
-                    handle.write("changed\n")
-                time.sleep(2)
             append("inprocess", 2)
             if gateway:
                 # The session's ecce_quit: forced, the Builder still asks
@@ -260,11 +253,8 @@ def runQuit(display, gateway=False):
         result = apps.run(display, "organizer", windowTimeout=60, settle=20,
                           env={**({"ECCE_TEST_GDB": "1"} if GDB else {}),
                                "ECCE_ONE_PROCESS": "1",
-                               # the retired window (#1063)
-                               "ECCE_FULL_BASIS_TOOL": "1",
                                "ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_BUILDER_SCRIPT": script,
-                               "ECCE_TEST_BASISTOOL": basis,
                                "ECCE_LOCAL_DATA": data},
                           inspect=inspect)
         log = result.log or ""
@@ -282,8 +272,8 @@ def runQuit(display, gateway=False):
                   "ecce_quit ends the process cleanly",
                   "returncode %s\n%s" % (result.returncode, log[-1500:]))
         else:
-            check("MDEnergy=1 BasisTool=1" in inproc[0],
-                  "an MD editor and the Basis Set Tool opened in the Organizer",
+            check("MDEnergy=1" in inproc[0],
+                  "an MD editor opened in the Organizer",
                   inproc[0])
             check(len(inproc) == 2 and
                   "Builder=1 CalculationEditor=0" in inproc[1],
@@ -291,11 +281,6 @@ def runQuit(display, gateway=False):
                   str(inproc))
             # Which questions were answered (titles), for the record.
             print("      answers: " + str(pb.answers(log, "answer")))
-            # The Basis Set Tool only opened the calculation, so it has
-            # nothing to save and must not ask (#1088).
-            check("BASISTOOL: changed=0" in log,
-                  "the Basis Set Tool has no changes",
-                  "\n".join(l for l in log.splitlines() if "BASISTOOL" in l))
             asked = pb.answers(log, "answer no")
             check(pb.answers(log, "answer cancel") ==
                   ["answered Save Builder Changes?"] and
@@ -699,6 +684,9 @@ def runLayouts(display):
             append("tabs", 2)
             append("start Builder " + url, 25)
             append("inprocess", 2)
+            append("start CalculationEditor " + url, 25)
+            append("start Basistool " + url, 8)     # opens the basis frame
+            append("setup basis", 3)
             append("close", 3)
             append("answer", 3)
             append("answer no", 20)
@@ -716,6 +704,10 @@ def runLayouts(display):
         inproc = pb.answers(log, "inprocess")
         check(len(inproc) == 1 and toolShown(inproc[0], "Builder") == "window",
               "Windowed: the Builder opens in a window", str(inproc))
+        wb = [a for a in pb.answers(log, "setup") if a.startswith("area=basis")]
+        check(wb and "frame=shown" in wb[0] and 'title="Basis Set: ' in wb[0],
+              "Windowed: the editor's Basis Set button opens the basis panel "
+              "in a frame of its own", str(wb))
         check(not result.crashed and result.returncode == 0,
               "Windowed: the Organizer ends cleanly", log[-1500:])
 
@@ -1530,7 +1522,7 @@ def runSetupTab(display):
                 append("start CalculationEditor file://" + mixCalc, 25)
                 append("setup basis assign def2-tzvp @ O ; def2-svp @ H", 15)
                 append("setup basis pick def2-tzvp-ecp", 3)
-            # The retired Basis Set Tool: its start opens the editor's panel.
+            # The Basis Set Tool start opens the editor's panel.
             append("start Basistool " + url, 15)
             append("setup info", 2)
             append("inprocess", 2)
@@ -1930,13 +1922,6 @@ def runTabsTools(display):
             append("tabs", 2)                  # 2: MD Prepare
             append("tabinfo Run Local,Save", 2)
             shot("tabs-mdprepare.png")
-            append("start Basistool " + url, 20)
-            append("tabs", 2)                  # 3: Basis Set Tool
-            append("tabinfo Details...,Add to Table", 2)
-            shot("tabs-basistool.png")
-            append("towindow 3", 8)
-            shot("tabs-basistool-window.png")
-            append("totabs Basis", 8)
             append("towindow 2", 8)
             append("totabs Prepare", 8)
             append("inprocess", 2)
@@ -1950,8 +1935,6 @@ def runTabsTools(display):
         result = apps.run(display, "organizer", windowTimeout=60, settle=20,
                           env={**({"ECCE_TEST_GDB": "1"} if GDB else {}),
                                "ECCE_ONE_PROCESS": "1",
-                               # the retired window (#1063)
-                               "ECCE_FULL_BASIS_TOOL": "1",
                                "ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_LOCAL_DATA": data},
                           inspect=inspect)
@@ -1992,12 +1975,12 @@ def runTabsTools(display):
               "Open in Window gives each tool a shown window with its menus",
               str(tw))
         tt = pb.answers(log, "totabs")
-        check(len(tt) >= 2 and all("window:" not in t for t in tt),
+        check(len(tt) >= 1 and all("window:" not in t for t in tt),
               "Move to Tabs puts each tool back as a tab", str(tt))
         inproc = pb.answers(log, "inprocess")
         check(len(inproc) == 1 and "MDEnergy=1" in inproc[0]
-              and "BasisTool=1" in inproc[0] and "MDPrepare=1" in inproc[0],
-              "the same three tools throughout", str(inproc))
+              and "MDPrepare=1" in inproc[0],
+              "the same two tools throughout", str(inproc))
         check(not result.crashed and result.returncode == 0
               and "Aborted" not in log,
               "the Organizer with MD and Basis Set Tool tabs ends cleanly",
@@ -2035,8 +2018,6 @@ def runTabs1088(display):
             for _ in range(2):
                 append("start Builder " + url, 25)
                 append("closetools", 8)
-                append("start Basistool " + url, 20)
-                append("closetools", 8)
             append("start CalculationEditor " + url, 25)
             append("start Builder " + url, 25)
             append("tabs", 2)                  # 1: editor, 2: Builder
@@ -2054,11 +2035,7 @@ def runTabs1088(display):
             append("start CalculationViewer " + url, 25)   # item 1: a tab
             append("start CalculationViewer " + url, 10)   # item 2: reused
             append("inprocess", 2)             # inprocess[1]
-            append("start Basistool " + url, 20)
-            append("start Basistool " + url, 10)           # item 2: reused
-            append("tabs", 2)                  # tabs[2]: Organizer, Builder, Viewer, Basis
-            append("tabclose 3", 8)            # item 4: closes only that tool
-            append("answer no", 4)             # nothing was changed: no question
+            append("tabs", 2)                  # tabs[2]: Organizer, Builder, Viewer
             append("tabs", 2)                  # tabs[3]
             append("inprocess", 2)             # inprocess[2]
             append("start Builder " + runUrl, 25)
@@ -2072,8 +2049,6 @@ def runTabs1088(display):
         result = apps.run(display, "organizer", windowTimeout=60, settle=20,
                           env={**({"ECCE_TEST_GDB": "1"} if GDB else {}),
                                "ECCE_ONE_PROCESS": "1",
-                               # the retired window (#1063)
-                               "ECCE_FULL_BASIS_TOOL": "1",
                                "ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_LOCAL_DATA": data},
                           inspect=inspect)
@@ -2087,7 +2062,7 @@ def runTabs1088(display):
         print("      tabsel: " + str(sel))
         check(len(tabs) >= 1 and re.search(r"1:.*Editor", tabs[0])
               and re.search(r"2:.*Builder.*\* ", tabs[0]),
-              "after Builder and Basis Set Tool tabs came and went, a Builder "
+              "after a Builder tab came and went, a Builder "
               "opens beside the editor", str(tabs) + log[-3000:])
         check(sel[:1] == ["selected=2"],
               "Save in the Builder tab keeps the Builder tab in front", str(sel))
@@ -2103,15 +2078,6 @@ def runTabs1088(display):
         check(len(inp) >= 3 and " Builder=1 " in inp[1] and " Viewer=1 " in inp[1],
               "the Viewer opens in this process, and a second click on Builder "
               "or Viewer for the same calculation opens no second one", str(inp))
-        check(len(tabs) >= 3 and re.search(r"3:.*Basis", tabs[2])
-              and "4:" not in tabs[2],
-              "a second click on Basis Set Tool for the same calculation opens "
-              "no second tab", str(tabs))
-        check(len(tabs) >= 4 and "Basis" not in tabs[3] and "2:" in tabs[3]
-              and len(inp) >= 3 and " BasisTool=0 " in inp[2]
-              and " Viewer=1 " in inp[2],
-              "closing the Basis Set Tool's tab closes only that tool",
-              str(tabs) + str(inp))
         asked = pb.answers(log, "answer no")
         check(asked[:1] == ["no dialog"],
               "closing a Basis Set Tool tab nobody changed asks no save "

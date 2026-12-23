@@ -89,7 +89,6 @@ BasisPanel::BasisPanel(wxWindow *parent, CalcEd *editor)
   wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
   p_use = new wxButton(this, wxID_ANY, "Use for all atoms");
   p_assign = new wxButton(this, wxID_ANY, "Assign to checked elements");
-  wxButton *full = new wxButton(this, wxID_ANY, "Full Basis Set Tool...");
   p_elements = new wxCheckListBox(this, wxID_ANY, wxDefaultPosition,
                                   wxSize(-1, 70));
   top->Add(new wxStaticText(this, wxID_ANY, "Elements"), 0, wxLEFT | wxTOP, 4);
@@ -99,9 +98,6 @@ BasisPanel::BasisPanel(wxWindow *parent, CalcEd *editor)
   top->Add(p_atoms, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
   row->Add(p_assign, 0, wxRIGHT, 6);
   row->Add(p_use, 0, wxRIGHT, 6);
-  row->Add(full, 0);
-  // The old window is retired (#1063); Preferences > Advanced brings it back.
-  full->Show(getenv("ECCE_FULL_BASIS_TOOL") != 0);
   top->Add(row, 0, wxALL, 4);
   wxBoxSizer *editRow = new wxBoxSizer(wxHORIZONTAL);
   wxButton *contractions = new wxButton(this, wxID_ANY, "Edit contractions...");
@@ -205,9 +201,6 @@ BasisPanel::BasisPanel(wxWindow *parent, CalcEd *editor)
   p_offerButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { acceptEcp(); });
   p_elements->Bind(wxEVT_CHECKLISTBOX, [this](wxCommandEvent&) { chosen(); });
   p_atoms->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { chosen(); });
-  full->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    p_ed->openBasisSetTool();
-  });
   fillElements();
   fill();
   refresh();

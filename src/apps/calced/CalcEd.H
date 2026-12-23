@@ -51,6 +51,7 @@ class PartialCharge;
 
 class CalcEdMessages;
 class SetupArea;
+class BasisPanel;
 class CalcEd: public CalcEdGUI,
               public WxDavAuth,
               public JMSPublisher,
@@ -455,10 +456,13 @@ class CalcEd: public CalcEdGUI,
     // it covers; "" when there is none or it covers none of them.
     string matchingEcp(const string& basis, const vector<string>& elements,
                        vector<string>& covered);
-    void openBasisSetTool();
     // The basis panel in the Set-up tab, a window moved to tabs first;
     // false without tabs.
     bool showBasisPanel();
+    // An editor in a window has no Set-up tab: the same panel in a frame of
+    // its own, one per editor.
+    bool showBasisFrame();
+    wxString basisFrameCommand(const wxString& rest);
     // The Launch panel in the Set-up tab (saves first, as the Launch...
     // button does); without one, the Launcher tool for this calculation.
     void showLaunchPanel();
@@ -498,6 +502,8 @@ class CalcEd: public CalcEdGUI,
     // run by the Organizer; answer "yes"/"cancel" or "" to ask.
     string resultsAction(const string& action, const string& answer);
     EcceTool   *p_basisSetTool;
+    wxFrame    *p_basisFrame = nullptr;
+    BasisPanel *p_basisFramePanel = nullptr;
 
     string                  p_codeName;
     const JCode            *p_code;

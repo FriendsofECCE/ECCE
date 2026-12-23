@@ -125,7 +125,6 @@ void registerMDOptimizeInProcess();
 void registerMDEnergyInProcess();
 void registerMDDynamicsInProcess();
 void registerGmxPrepareInProcess();
-void registerBasisToolInProcess();
 void registerPerTabInProcess();
 void registerMachBrowserInProcess();
 void registerMachRegisterInProcess();
@@ -416,7 +415,6 @@ bool CalcMgrApp::OnInit()
     registerMDEnergyInProcess();
     registerMDDynamicsInProcess();
     registerGmxPrepareInProcess();
-    registerBasisToolInProcess();
     registerMDPrepInProcess();
     registerLauncherInProcess();
     registerPerTabInProcess();

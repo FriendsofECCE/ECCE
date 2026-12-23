@@ -81,7 +81,7 @@ if ($Msys -eq "") {
 $bin = "$Stage\ecce\bin"
 Get-ChildItem $bin -Filter *.exe | ForEach-Object { $_.Name } | Out-File "$Out\logs\bin.txt"
 $glycine = (Resolve-Path "$PSScriptRoot\..\fragreaders\data\glycine.pdb").Path
-foreach ($a in "organizer", "builder", "calced", "basistool", "pertable", "machbrowser", "machregister", "launcher") {
+foreach ($a in "organizer", "builder", "calced", "pertable", "machbrowser", "machregister", "launcher") {
   $arg = ""
   if ($a -eq "builder") { $arg = $glycine }
   RunApp $a "$bin\$a.exe" $arg

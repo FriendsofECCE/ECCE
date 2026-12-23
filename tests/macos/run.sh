@@ -62,7 +62,7 @@ backtrace() {
 kill_ecce() {
   pkill -f "$ECCE_HOME/bin/" 2>/dev/null
   pkill -f "/Contents/Helpers/ECCE .*\.app/Contents/MacOS/" 2>/dev/null
-  pkill -f "^\./(organizer|builder|calced|basistool|machregister|machbrowser|pertable|launcher|gateway|viewer)( |\$)" 2>/dev/null
+  pkill -f "^\./(organizer|builder|calced|machregister|machbrowser|pertable|launcher|gateway|viewer)( |\$)" 2>/dev/null
   pkill -f "$ECCE_REALUSERHOME" 2>/dev/null
 }
 
@@ -128,7 +128,7 @@ sleep 2
 # 2. Each app on its own with no broker and no data server, so a window
 #    (or a crash at start-up) shows even where the services cannot run.
 export ECCE_NO_MESSAGING=1 ECCE_NO_DATASERVER=1
-for app in organizer machregister machbrowser builder pertable basistool calced launcher; do
+for app in organizer machregister machbrowser builder pertable calced launcher; do
   if [ -x "$STAGE/bin/ecce-$app" ]; then
     run_app "$app" 30 "$STAGE/bin/ecce-$app"
   else

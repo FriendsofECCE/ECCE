@@ -77,6 +77,7 @@
 #include "wxgui/ewxCheckBox.H"
 #include "wxgui/ewxChoice.H"
 #include "wxgui/ewxConfig.H"
+#include "BasisPanel.H"
 #include "wxgui/ewxComboBox.H"
 #include "wxgui/ewxMessageDialog.H"
 #include "wxgui/ewxNonBoldLabel.H"
@@ -1403,6 +1404,8 @@ std::string CalcEd::watchCommand(const std::string& arg)
 //  setup [info] | text | theory | runtype | basis [filter T|pick N|all|assign N [@ E,E]|ecp [N] [@ E,E]|fit N [@ E,E]] | input | fold | unfold | save | preview
 wxString CalcEd::setupCommand(const wxString& arg)
 {
+  if (!p_setupArea && (arg == "basis" || arg.StartsWith("basis ")))
+    return basisFrameCommand(arg.Mid(5).Trim(false));
   if (!p_setupArea) return "no set-up area";
   if (arg == "theory" || arg == "runtype") {
     wxWindow *b = FindWindow(arg == "theory" ? ID_BUTTON_CALCED_THEORY
@@ -1707,13 +1710,13 @@ void CalcEd::processEditCompletion(const EditEvent& ee)
  */
 void CalcEd::OnToolClick(wxCommandEvent &event)
 {
-  // In the Set-up tab the basis button shows the basis panel; the full
-  // tool is that panel's button.
+  // The basis button shows the basis panel in the Set-up tab.
   ResourceTool *basis =
       ResourceDescriptor::getResourceDescriptor().getTool(BASISTOOL);
-  if (basis && event.GetId() == basis->getId() &&
-      (p_setupArea || !getenv("ECCE_FULL_BASIS_TOOL")) && showBasisPanel())
+  if (basis && event.GetId() == basis->getId()) {
+    showBasisPanel();
     return;
+  }
   // ... and the Launch... button shows the Launcher's panel.
   ResourceTool *launcher =
       ResourceDescriptor::getResourceDescriptor().getTool(LAUNCHER);
@@ -1739,22 +1742,62 @@ void CalcEd::showLaunchPanel()
 }
 
 
-void CalcEd::openBasisSetTool()
+bool CalcEd::showBasisPanel()
 {
-  ResourceTool *basis =
-      ResourceDescriptor::getResourceDescriptor().getTool(BASISTOOL);
-  if (!basis) return;
-  doSave();
-  startApp(basis->getId(), 0, p_context);
+  if (!p_setupArea) return showBasisFrame();
+  p_setupArea->showBasis();
+  return true;
 }
 
 
-bool CalcEd::showBasisPanel()
+bool CalcEd::showBasisFrame()
 {
-  if (!p_setupArea && ToolTabs::enabled()) ToolTabs::moveToTabs(this);
-  if (!p_setupArea) return false;
-  p_setupArea->showBasis();
+  if (!p_iCalc) return false;
+  if (!p_basisFrame) {
+    p_basisFrame = new wxFrame(this, wxID_ANY, wxString::FromUTF8(
+        ("Basis Set: " + p_iCalc->getName()).c_str()), wxDefaultPosition,
+        wxSize(560, 640));
+    p_basisFramePanel = new BasisPanel(p_basisFrame, this);
+    wxBoxSizer *sizer = new wxBoxSizer(wxVERTICAL);
+    sizer->Add(p_basisFramePanel, 1, wxEXPAND);
+    p_basisFrame->SetSizer(sizer);
+    ewxConfig *config = ewxConfig::getConfig("wxcalcedbasis.ini");
+    ewxWindowUtils::restoreWindowSettings(p_basisFrame, config, true);
+    // Closing hides it: the panel keeps its filter and picks, and goes
+    // with the editor.
+    p_basisFrame->Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& e) {
+      ewxConfig *c = ewxConfig::getConfig("wxcalcedbasis.ini");
+      ewxWindowUtils::saveWindowSettings(p_basisFrame, c, true);
+      c->Flush();
+      if (e.CanVeto()) { p_basisFrame->Hide(); e.Veto(); }
+      else { p_basisFrame = nullptr; p_basisFramePanel = nullptr; e.Skip(); }
+    });
+  }
+  p_basisFrame->Show();
+  p_basisFrame->Raise();
   return true;
+}
+
+
+// The test hooks of "setup basis ..." for an editor without a Set-up tab.
+wxString CalcEd::basisFrameCommand(const wxString& rest)
+{
+  if (!showBasisFrame()) return "no calculation";
+  BasisPanel *bp = p_basisFramePanel;
+  string val(rest.AfterFirst(' ').utf8_str());
+  if (rest.StartsWith("filter")) bp->setFilter(val);
+  else if (rest.StartsWith("pick")) { if (!bp->pick(val)) return "no such basis set"; }
+  else if (rest == "all") { if (!bp->useForAll()) return "not possible"; }
+  else if (rest == "clear") { if (!bp->clearAll()) return "nothing to clear"; }
+  else if (rest == "about") {
+    string text = bp->aboutText();
+    if (text.empty()) return "no description";
+    for (char& c : text) if (c == '\n') c = '|';
+    return "about=" + wxString::FromUTF8(text.c_str());
+  }
+  return wxString::Format("area=basis frame=%s title=\"%s\" %s",
+      p_basisFrame->IsShown() ? "shown" : "hidden", p_basisFrame->GetTitle(),
+      wxString::FromUTF8(bp->describe().c_str()));
 }
 
 
@@ -6127,11 +6170,11 @@ void CalcEd::startApp(int id, int force, const string& url) const
 
 void CalcEd::startApp(const string& app, int force, const string& url) const
 {
-  // The retired Basis Set Tool (#1063): the basis panel instead, as the
-  // Organizer does.
-  if (app == BASISTOOL && !getenv("ECCE_FULL_BASIS_TOOL") &&
-      const_cast<CalcEd*>(this)->showBasisPanel())
+  // The Basis Set Tool is the basis panel.
+  if (app == BASISTOOL) {
+    const_cast<CalcEd*>(this)->showBasisPanel();
     return;
+  }
   // A tool that opens in this process (#983, the editor is a window of the
   // Organizer): the gateway would start a program instead.
   if (InProcessTools::handles(app)) {
