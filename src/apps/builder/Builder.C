@@ -5078,7 +5078,7 @@ wxString Builder::paneInfoForSave(wxAuiPaneInfo &pane)
     copy.Show(true);
   }
   copy.BestSize(it->second.best).MinSize(it->second.min)
-      .Resizable(it->second.resizable);
+      .Resizable(it->second.resizable).Row(it->second.row);
   copy.dock_proportion = it->second.proportion;
   return p_mgr.SavePaneInfo(copy);
 }
