@@ -17,6 +17,8 @@ molecules or larger systems use GROMACS.
 - A structure **without a cell** is copied into a box. Build one molecule, and
   give the number of copies and the density in Theory Details. For a mixture,
   build one molecule or more of each kind: the whole structure is copied.
+  Launching stores the filled box as the calculation's structure. It has a cell
+  then, so for another number of copies start again from the molecule.
 
 The force field parameters follow from the molecules; only the water model is a
 choice. If ECCE-MD has no parameters for a molecule, ECCE names it and does not

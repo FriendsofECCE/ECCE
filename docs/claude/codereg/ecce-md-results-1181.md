@@ -14,6 +14,11 @@ issues: [1181]
   comments, the job script puts the input before the frames, and
   `eccemd.geomtrace` returns the atoms in the structure's order, copy after copy
   in a filled box. An input without those lines gives no frames.
+- **A filled box is stored at launch** through `ecce-structure.mvm`
+  (`eccemd.launchpp`, `md_structure.py`, shared with LAMMPS), in the frames'
+  order. Only the lattice is like ecce-md's: it draws places and orientations
+  itself. The calculation then has a cell, so `Copies` no longer counts when
+  its input is generated again.
 - **Hydrogens on united-atom carbons are placed, not simulated**, with the
   structure's shape. No analysis may use them (RDF, speeds, diffusion).
 - **Stopped inside a frame**: that frame is left out. The job script must reach

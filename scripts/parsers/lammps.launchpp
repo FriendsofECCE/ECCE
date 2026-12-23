@@ -6,8 +6,7 @@
 # for GROMACS, which Launch stores as the
 # calculation's structure.
 ###############################################################################
-import sys
-from xtb_parse import configure_streams, options
+from md_structure import main, mvm
 
 BEAD = '0.5 1 #3070c0 bead'         # radius (sigma), mass, colour, name
 
@@ -35,34 +34,9 @@ def structure(deck):
     if not beads:
         kinds = next(line.split(' element ')[1].split() for line in head.splitlines() if ' element ' in line and line.startswith('dump_modify'))
         symbols = [kinds[int(a[2]) - 1] for a in atoms]
-    out = ['title: ' + ('melt' if beads else 'prepared system'), 'type: molecule'] + ['length_unit: sigma'] * beads + ['lattice_vectors:']
-    out += [' '.join('%.10f' % x for x in row) for row in cell]
-    out += ['num_atoms: %d' % len(atoms), 'atom_info: symbol cart', 'atom_list:']
     first = 3 if beads else 4
-    out += ['%s %.10f %.10f %.10f' % ((s,) + tuple(float(x) - o for x, o in zip(a[first:first + 3], low)))
-            for s, a in zip(symbols, atoms)]
-    out += ['num_bonds: %d' % len(bonds), 'bond_list:'] + ['%s %s 1' % (b[2], b[3]) for b in bonds]
-    if beads:
-        out += ['bead_types: 1', BEAD, 'bead_list:'] + ['1'] * len(atoms)
-    return '\n'.join(out) + '\n'
+    placed = [(s, [float(x) - o for x, o in zip(a[first:first + 3], low)]) for s, a in zip(symbols, atoms)]
+    return mvm('melt' if beads else 'prepared system', cell, placed, [b[2:4] for b in bonds], [BEAD] if beads else ())
 
 
-def main():
-    configure_streams()
-    values = {}
-    opts, args = options("p:v", sys.argv[1:], values)
-    if "v" in opts:
-        print("Revision: 1.0")
-        return
-    if not values.get('p'):
-        return
-    with open(values['p'], encoding='latin-1') as f:
-        name = next((line.split(':', 1)[1].strip() for line in f if line.startswith('inputFile:')), '')
-    with open(name, encoding='latin-1') as f:
-        made = structure(f.read())
-    if made:
-        with open('ecce-structure.mvm', 'w', encoding='latin-1') as f:
-            f.write(made)
-
-
-main()
+main(structure)
