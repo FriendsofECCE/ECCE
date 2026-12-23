@@ -1,0 +1,14 @@
+title Methyl cation, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies
+charge 1
+multiplicity 1
+method b3lyp
+dispersion d3bj
+basis def2-SVP
+runtype optfreq
+opt_conv tight
+geometry
+ C      0.28595865     0.00475229    -0.00182924
+ H     -0.11107618    -0.39437295     0.94901951
+ H     -0.09575210    -0.62111771    -0.82251654
+ H     -0.07913038     1.01073837    -0.12467373
+end

@@ -1,0 +1,15 @@
+title Methane, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies
+charge 0
+multiplicity 1
+method b3lyp
+dispersion d3bj
+basis def2-SVP
+runtype optfreq
+opt_conv tight
+geometry
+ C     -0.00000400     0.00000200     0.00000200
+ H      1.09219600     0.00000200     0.00000200
+ H     -0.36406400    -0.86537800    -0.55810800
+ H     -0.36406400     0.91602200    -0.47038800
+ H     -0.36406400    -0.05064800     1.02849200
+end

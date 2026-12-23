@@ -1,0 +1,18 @@
+title Ethane, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies
+charge 0
+multiplicity 1
+method b3lyp
+dispersion d3bj
+basis def2-SVP
+runtype optfreq
+opt_conv tight
+geometry
+ C     -0.75603500     0.00000250     0.00000000
+ C      0.75603500     0.00000250     0.00000000
+ H     -1.14030500    -0.66414750    -0.77990000
+ H     -1.14030500     1.00748250    -0.18522000
+ H     -1.14030500    -0.34333750     0.96511000
+ H      1.14030500     0.34334250    -0.96511000
+ H      1.14030500    -1.00748750     0.18522000
+ H      1.14030500     0.66414250     0.77990000
+end
