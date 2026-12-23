@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # One cell of CP2K's "CELL|" block as a LATTICEVEC step: a CELL_OPT run prints
-# the block again after each cell update, so each block is one geometry step.
+# the start cell twice and then the block again after each cell update.  A
+# block equal to the one before it is skipped, so the steps are start, 1, 2, ...
+# like the energies; a single-point run keeps its one cell.
+import os
 import io
 import re
 import sys
@@ -20,6 +23,10 @@ for line in sys.stdin:
     if m:
         rows.append(" ".join(m.groups()))
 # Exactly three vectors or nothing: a partial cell would be read past its end.
-if len(rows) == 3:
+prev = (sys.argv[1] if len(sys.argv) > 1 else ".") + "/cp2kCell.prev"
+last = open(prev).read() if os.path.exists(prev) else None
+if len(rows) == 3 and "\n".join(rows) != last:
+    with open(prev, "w") as f:
+        f.write("\n".join(rows))
     print("key: LATTICEVEC\nsize:\n1 3 3\nrowlabels:\n0 1 2\ncolumnlabels:\nX Y Z\nvalues:\n" +
           "\n".join(" " + r for r in rows) + "\nunits:\nAngstrom\nEND", flush=True)

@@ -3048,16 +3048,19 @@ CASES = [
         },
     ),
     dict(
-        #  Synthetic excerpt, not genuine CP2K output: the "CELL|" block as a
-        #  CELL_OPT run prints it after each cell update (three cells, the
-        #  volume shrinking); checked against no real CELL_OPT run.
+        #  A real CP2K 2025.1 CELL_OPT (silicon, 8 atoms, 3 steps, MAX_ITER
+        #  reached).  The start cell is printed twice, then once per step: 5
+        #  blocks, 4 stored cells (start, 1, 2, 3) like the 4 energies.
         name='cp2k-cell-opt',
         desc='cp2k.desc',
-        fixture='cp2k/cell_opt_synthetic.cp2kout',
+        fixture='cp2k/si8_cellopt.cp2kout',
         parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
         expect={
-            'LATTICEVEC': dict(blocks=3, keys={'LATTICEVEC': {
+            'TE': dict(blocks=4, keys={}),
+            'LATTICEVEC': dict(blocks=5, keys={'LATTICEVEC': {
                 'size': '1 3 3', 'columnlabels': 'X Y Z', 'units': 'Angstrom'}}),
+            'PRESSVEC': dict(blocks=4, keys={'PRESSVEC': {
+                'size': '1', 'units': 'Bar'}}),
         },
     ),
     dict(

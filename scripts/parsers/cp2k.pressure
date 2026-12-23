@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+# "OPT| Internal pressure [bar]": printed once per step of a CELL_OPT, the
+# stress of that step's cell, so the vector has one entry per step.
+import io
+import re
+import sys
+
+for name in ("stdin", "stdout"):
+    stream = getattr(sys, name)
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+    else:
+        setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
+                                           errors="replace", newline="\n"))
+
+match = re.search(r"OPT\|\s+Internal pressure \[bar\]\s+(-?\d+\.\d+)\s*$", sys.stdin.readline(), re.ASCII)
+if match:
+    print("key: PRESSVEC\nsize:\n1\nvalues:\n{}\nunits:\nBar\nEND".format(match[1]), flush=True)

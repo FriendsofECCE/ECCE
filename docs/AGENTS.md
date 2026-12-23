@@ -3449,7 +3449,10 @@ its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometr
 - Geometry Step Plots derives cell lengths, angles and volume from LATTICEVEC when it has
   more than one step (`src/apps/builder/CellStepSeries.H`, keys `cell:a` ...), and shows a
   start/final/reference table (reference step chosen by the user). CP2K: `cp2k.latvec` reads the
-  "CELL|" block per step (synthetic fixture only). Per-step pressure exists for GROMACS, LAMMPS
+  "CELL|" block per step (a block equal to the one before is dropped: CELL_OPT prints the start
+  cell twice; a single point keeps its one cell; fixture `si8_cellopt.cp2kout`, a real run) and
+  `cp2k.pressure` reads "OPT| Internal pressure [bar]" as PRESSVEC (Bar, one per step, the
+  start included). Per-step pressure also exists for GROMACS, LAMMPS
   and ECCE-MD (PRESSVEC); QE and ECCE-PW store only the final STRESS/PRESSURE.
 Trace and Step Plots (absolute Hartree, or relative to step 1) read and write
 it. No script command: stored property units are unchanged.
