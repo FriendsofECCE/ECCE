@@ -83,12 +83,26 @@ string PropertyInterpreter::processSize(istream &propStream, PropertyDoc* entry 
   // Fill container array with dimension values parsed from the input stream.
   //
   propStream >> token;
-  while ((token.rfind("values") == string::npos) && (token.rfind("label") == string::npos))
+  while (propStream.good() && (token.rfind("values") == string::npos) && (token.rfind("label") == string::npos))
   {
     containerDim.push_back(token);
     propStream >> token;
   }  
-
+  // Too few dimensions: "" has the entry refused.
+  size_t wanted = 0;
+  switch (entry->reference()->classType) {
+    case TProperty::PROPVECTOR      :
+    case TProperty::PROPVECSTRING   :
+    case TProperty::PROPTSVECTOR    :
+    case TProperty::PROPTSVECSTRING : wanted = 1; break;
+    case TProperty::PROPTSVECVECTOR :
+    case TProperty::PROPTABLE       : wanted = 2; break;
+    case TProperty::PROPTSTABLE     :
+    case TProperty::PROPTSVECTABLE  :
+    case TProperty::PROPVECTABLE    : wanted = 3; break;
+    default                         : break;
+  }
+  if (containerDim.size() < wanted) return "";
 
    //
    //  Set size and size label attributes based on the tokens read from the stream.
@@ -909,6 +923,15 @@ PropertyDoc* PropertyInterpreter::processProperty(
   //Process sizes
   //
     lastToken = processSize(propStream, ret);
+  if (lastToken.rfind("label") == string::npos &&
+      lastToken.rfind("values") == string::npos) {
+    TDateTime date;
+    os += ActivityLog::entry(ActivityLog::ERROR, "Parsing", date,
+        (string("Property ") + propref->short_name +
+         " has no values or too few dimensions").c_str());
+    delete ret;
+    return NULL;
+  }
 
   //
   //Process labels  

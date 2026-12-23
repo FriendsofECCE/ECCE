@@ -428,13 +428,14 @@ bool JobParser::takesBatch(const string& codeName, const string& propKey)
 }
 
 
-void JobParser::storeProperty(RCommand* localconn, const string& codeName,
+bool JobParser::storeProperty(RCommand* localconn, const string& codeName,
                               const string& propKey,
                               propertyMapPairToValue& properties,
                               unsigned long callCount, const char* strmBuf,
                               string& log , bool fromFile)
 {
   const string realPropKey = scriptKey(propKey);
+  bool ret = false;
 
   const JCode* jcode = CodeFactory::lookup(codeName.c_str());
   string command = jcode->parseScript(realPropKey);
@@ -449,6 +450,13 @@ void JobParser::storeProperty(RCommand* localconn, const string& codeName,
         ofstream input(p_absoluteParseIn.c_str(), (ios::out | ios::trunc));
         input << strmBuf;
         input.close();
+        if (!input) {
+          TDateTime date;
+          log += ActivityLog::entry(ActivityLog::ERROR, "Parser", date,
+              ("Could not write " + p_absoluteParseIn + ": " + realPropKey +
+               " block " + std::to_string(callCount) + " lost").c_str());
+          return false;
+        }
       }
       command += p_parseIn;
     } else {
@@ -497,6 +505,7 @@ dbTimer.start();
 
       ifstream output(p_absoluteParseOut.c_str());
       if (output) {
+        ret = true;
         if (p_propcache)  
           p_propcache->put(output, properties, log); 
         output.close();
@@ -516,6 +525,7 @@ dbTimer.start();
       msg += "\nCommand [" + command;
       msg += "] Codename [" + codeName;
       msg += "] PropKey [" + realPropKey;
+      msg += "] Block [" + std::to_string(callCount);
       msg += "]";
       TDateTime date;
       log += ActivityLog::entry(ActivityLog::ERROR, "Parser", date,msg.c_str());
@@ -531,6 +541,7 @@ dbTimer.start();
 #ifdef JSDBTIMER
 dbTimer.stop();
 #endif
+  return ret;
 }
 
 

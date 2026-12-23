@@ -17,3 +17,9 @@ and stores them after 200 ms without input or before any other result.
 - `DavPropCache::flush` appends the steps of one property in one write, keeps
   only the last value of a scalar, and announces only the last step: a viewer
   that sees a gap reads the property again (`PropertyTask::updateProperty`).
+
+When the script fails on a batch, `PropBatch::store` runs its blocks one by
+one, so only the block it cannot read is lost (named in the log). A script
+that exits non-zero must therefore not depend on output it already wrote: that
+output is dropped. The bookmark is written before the scripts run, since steps
+are appended and a second reading would store them twice.

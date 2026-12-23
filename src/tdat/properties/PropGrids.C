@@ -91,6 +91,9 @@ void PropGrids::addGrid(SingleGrid *grid)
   }
 }
 
+// Rounding of a rotated cell leaves 1e-6 or so off the axis.
+static bool tilted(const char *step) { return fabs(atof(step)) > 1e-5; }
+
 ////////////////////////////////////////////////////////////////////////////////
 // Description:
 //   Read a Gaussian format cube file
@@ -152,7 +155,7 @@ bool PropGrids::readCubeFile(istream &infile)
     if (words.size() == 4) {
       x_dim = atoi(words[0].c_str());
       x_inc = bohr_to_ang*(double)atof(words[1].c_str());
-      skewed = skewed || atof(words[2].c_str()) != 0 || atof(words[3].c_str()) != 0;
+      skewed = skewed || tilted(words[2].c_str()) || tilted(words[3].c_str());
     } else {
       throw IOException("Incorrect number of items in line containing"
                             " X dimension and x direction vector", WHERE);
@@ -167,7 +170,7 @@ bool PropGrids::readCubeFile(istream &infile)
     if (words.size() == 4) {
       y_dim = atoi(words[0].c_str());
       y_inc = bohr_to_ang*(double)atof(words[2].c_str());
-      skewed = skewed || atof(words[1].c_str()) != 0 || atof(words[3].c_str()) != 0;
+      skewed = skewed || tilted(words[1].c_str()) || tilted(words[3].c_str());
     } else {
       throw IOException("Incorrect number of items in line containing"
                             " Y dimension and y direction vector", WHERE);
@@ -182,7 +185,7 @@ bool PropGrids::readCubeFile(istream &infile)
     if (words.size() == 4) {
       z_dim = atoi(words[0].c_str());
       z_inc = bohr_to_ang*(double)atof(words[3].c_str());
-      skewed = skewed || atof(words[1].c_str()) != 0 || atof(words[2].c_str()) != 0;
+      skewed = skewed || tilted(words[1].c_str()) || tilted(words[2].c_str());
     } else {
       throw IOException("Incorrect number of items in line containing"
                             " Z dimension and z direction vector", WHERE);
