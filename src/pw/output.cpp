@@ -256,4 +256,27 @@ void writePath(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
   print(os, "Time for the band structure %.2f s\n", path.seconds);
 }
 
+void writeDos(std::ostream& os, const Input& in, const PlaneWaveSystem& system, const ScfResult& scf, const Dos& d) {
+  const auto& n = in.dos.grid;
+  print(os, "\nDensity of states: %zu energies, %d x %d x %d k-points, %d bands, ", d.energy.size(), n[0], n[1], n[2], d.bands);
+  if (in.dos.width > 0) print(os, "Gaussian width %.4f eV\n", in.dos.width * kHartreeEv);
+  else os << "linear tetrahedra\n";
+  os << "Energy (eV), states per eV and cell (both spins), states below the energy\n";
+  for (std::size_t i = 0; i < d.energy.size(); ++i)
+    print(os, "%12.5f %14.6f %14.6f\n", d.energy[i] * kHartreeEv, d.dos[i] / kHartreeEv, d.integral[i]);
+  os << "End of density of states\n\n";
+  if (system.metal()) {
+    print(os, "  states below the Fermi level of the SCF, %.5f eV: %.6f for %g electrons\n", scf.fermi * kHartreeEv, d.atZero,
+          system.crystal().electrons());
+    print(os, "  Fermi level on this grid  %.5f eV, density of states there %.6f per eV\n", d.fermi * kHartreeEv, d.atFermi / kHartreeEv);
+  } else if (d.bottom > d.top) {
+    print(os, "  gap on this grid  %.5f eV, from %.5f to %.5f eV; %.6f states below it for %g electrons\n",
+          (d.bottom - d.top) * kHartreeEv, d.top * kHartreeEv, d.bottom * kHartreeEv, d.atZero, system.crystal().electrons());
+  } else os << "  no gap on this grid: a metal or nearly one, which needs a smearing\n";
+  if (d.energy.back() > d.complete + in.dos.step)
+    print(os, "WARNING: above %.3f eV bands are missing that were not calculated; raise 'dos_bands'\n", d.complete * kHartreeEv);
+  if (d.unconverged) print(os, "WARNING: the bands of %d points did not converge\n", d.unconverged);
+  print(os, "Time for the density of states %.2f s\n", d.seconds);
+}
+
 }  // namespace pw
