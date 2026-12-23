@@ -25,6 +25,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tests", "parsers"))
 
 import apps                                                   # noqa: E402
+apps.skipUnlessRunnable()
 import fixture                                                # noqa: E402
 import vib_frame_test as parsed                               # noqa: E402
 

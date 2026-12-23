@@ -462,3 +462,14 @@ def _drain(proc, chunks=None):
         if data == b"":           # real EOF
             break
         chunks.append(data)
+
+
+def skipUnlessRunnable():
+    """Exit 77 (ctest SKIP) unless an install and Xvfb are here."""
+    import shutil
+    if not os.path.isdir(WRAPPERS) or not installed("builder"):
+        print("SKIP: no ecce-builder under %s" % WRAPPERS)
+        sys.exit(77)
+    if not shutil.which("Xvfb"):
+        print("SKIP: no Xvfb")
+        sys.exit(77)
