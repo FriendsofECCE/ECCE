@@ -694,6 +694,7 @@ Same niobium, same versions, scratch paths and user/host names replaced.
 
 * `h2o_hf` — water, HF/STO-3G, restricted.
 * `h2o_cpcm` — water, HF/6-31G*, `solvent water` (CPCM; 2026-10-25, with the tree build): the `solvation_energy` and `solvent_model` lines.
+* `h2co_tda` — formaldehyde, B3LYP/def2-SVP, `excited_states 3`, `excited_spin both` (TDA; 2026-12-23, ecce-qm alone).
 * `o2_roks` — O2 triplet, B3LYP/STO-3G, restricted open-shell (one orbital set,
   occupations 2, 1, 0).
 * `o2_uks` — the same unrestricted (alpha and beta sets).

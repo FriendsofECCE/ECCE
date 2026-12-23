@@ -1,0 +1,190 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    ecceqm-h2co-tda
+desc:    ecceqm.desc
+fixture: ecceqm/h2co_tda.qmout (212 lines)
+args:    '.' 'Energy' 'DFT' 'B3LYP' '0'
+
+[TE]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^energy_total\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=31 fed=1 rc=0 first-fed='energy_total -114.355782224521'
+    key: TE
+      size: 1
+      values: -114.355782224521
+      units: Hartree
+
+[NNREPUL]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^energy_nuclear\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=32 fed=1 rc=0 first-fed='energy_nuclear 31.317795256294'
+    key: NNREPUL
+      size: 1
+      values: 31.317795256294
+      units: Hartree
+
+[ONEELEC]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^energy_one_electron\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=33 fed=1 rc=0 first-fed='energy_one_electron -217.428564418292'
+    key: ONEELEC
+      size: 1
+      values: -217.428564418292
+      units: Hartree
+
+[COULOMB]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^energy_coulomb\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=34 fed=1 rc=0 first-fed='energy_coulomb 86.397032706393'
+    key: COULOMB
+      size: 1
+      values: 86.397032706393
+      units: Hartree
+
+[EXCHANGE]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^energy_exchange_hf\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=35 fed=1 rc=0 first-fed='energy_exchange_hf -2.810746060949'
+    key: EXCHANGE
+      size: 1
+      values: -2.810746060949
+      units: Hartree
+
+[EXCORR]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^energy_xc\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=36 fed=1 rc=0 first-fed='energy_xc -11.831299707967'
+    key: EXCORR
+      size: 1
+      values: -11.831299707967
+      units: Hartree
+
+[ETIME]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^wall_seconds\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=41 fed=1 rc=0 first-fed='wall_seconds 0.41'
+    key: ETIME
+      size: 1
+      values: 0.41
+
+[DIPOLE]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^dipole_debye\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=39 fed=1 rc=0 first-fed='dipole_debye -0.000000000000 0.000000000000 -2.165983142274 2.165983142274'
+    key: DIPOLE
+      size: 3
+      rowlabels: X Y Z
+      values: -0.000000000000 0.000000000000 -2.165983142274
+      units: Debye
+
+[DIPOLEORIGIN]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=1
+  Begin=^dipole_origin\s
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=40 fed=1 rc=0 first-fed='dipole_origin independent 0.000000000000 0.000000000000 0.000000000000  # angstrom'
+    key: DIPOLEORIGIN
+      size: 1
+      values: independent
+      units: NA
+
+[MULLIKEN]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
+  Begin=^begin atoms\b
+  End=^end atoms
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=43 fed=6 rc=0 first-fed='begin atoms  # index symbol Z x y z (angstrom) mulliken_net_charge [ghost]'
+    key: MULLIKEN
+      size: 4
+      values: 0.177745802534 -0.210018140178 0.016136168822 0.016136168822
+      units: e
+
+[ORBENG][ORBOCC]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
+  Begin=^begin orbitals (restricted|alpha)
+  End=^end orbitals
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=94 fed=40 rc=0 first-fed='begin orbitals restricted  # index energy(hartree) occupation'
+    key: ORBENG
+      size: 38
+      values: -19.148559764572 -10.283554320340 -1.046164363211 -0.627229341041 -0.495790496051 -0.446507260443 -0.400171179045 -0.267075650752 -0.044035294208 0.073372262885 0.136393874838 0.198973662745 0.438941465476 0.455473931313 0.551172030772 0.598116095305 0.619630816185 0.658531885994 0.886022464670 0.988696101144 1.099085178209 1.162887642131 1.290596267744 1.437003783257 1.549378752575 1.620921788244 ...[580 chars]
+      units: Hartree
+    key: ORBOCC
+      size: 38
+      values: 2.000000000000 2.000000000000 2.000000000000 2.000000000000 2.000000000000 2.000000000000 2.000000000000 2.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.000000000000 0.00000000 ...[569 chars]
+      units: electrons
+
+[MO][MOAOORDER]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
+  Begin=^begin mo_coefficients (restricted|alpha)
+  End=^end mo_coefficients
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=134 fed=40 rc=0 first-fed='begin mo_coefficients restricted  # one line per MO: index then nbf coefficients'
+    key: MO
+      size: 38 38
+      rowlabels: MO-1 MO-2 MO-3 MO-4 MO-5 MO-6 MO-7 MO-8 MO-9 MO-10 MO-11 MO-12 MO-13 MO-14 MO-15 MO-16 MO-17 MO-18 MO-19 MO-20 MO-21 MO-22 MO-23 MO-24 MO-25 MO-26 MO-27 MO-28 MO-29 MO-30 MO-31 MO-32 MO-33 MO-34 MO-35 MO-36 MO-37 MO-38
+      columnlabels: BasFun-1 BasFun-2 BasFun-3 BasFun-4 BasFun-5 BasFun-6 BasFun-7 BasFun-8 BasFun-9 BasFun-10 BasFun-11 BasFun-12 BasFun-13 BasFun-14 BasFun-15 BasFun-16 BasFun-17 BasFun-18 BasFun-19 BasFun-20 BasFun-21 BasFun-22 BasFun-23 BasFun-24 BasFun-25 BasFun-26 BasFun-27 BasFun-28 BasFun-29 BasFun-30 BasFun-31 BasFun-32 BasFun-33 BasFun-34 BasFun-35 BasFun-36 BasFun-37 BasFun-38
+      values: 0.0003222335 0.0009475175 0.0112528096 0.0000000000 -0.0000000000 -0.0011969778 -0.0000000000 -0.0000000000 0.0072278619 0.0000000000 0.0000000000 -0.0022939131 -0.0000000000 -0.0006187670 -0.9887302429 0.0414047754 -0.0272830511 -0.0000000000 -0.0000000000 -0.0030631302 0.0000000000 0.0000000000 0.0058312589 -0.0000000000 0.0000000000 0.0005909029 -0.0000000000 0.0000170742 -0.0006629664 -0.00047 ...[19515 chars]
+    key: MOAOORDER
+      size: 1
+      values: angular-momentum
+
+[LOCMOENG][LOCMOOCC][LOCMOLABEL]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
+  Begin=^begin localised_orbitals (restricted|alpha)
+  End=^end localised_orbitals
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=174 fed=10 rc=0 first-fed='begin localised_orbitals restricted  # index energy(hartree) occupation label'
+    key: LOCMOENG
+      size: 8
+      values: -10.239766744148 -18.979736088709 -0.966117791751 -0.400171179045 -0.546869878113 -0.546869878078 -0.715681347934 -0.319839467677
+      units: Hartree
+    key: LOCMOOCC
+      size: 8
+      values: 2 2 2 2 2 2 2 2
+      units: electrons
+    key: LOCMOLABEL
+      size: 8
+      rowlabels: 1 2 3 4 5 6 7 8
+      values: core_C1 core_O2 sigma_C1-O2_(sp2.1/sp1.3) pi_C1-O2 sigma_C1-H3_(sp2.1/s) sigma_C1-H4_(sp2.1/s) lone_pair_O2_(sp0.8) lone_pair_O2_(p)
+
+[LOCMO]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
+  Begin=^begin localised_mo_coefficients (restricted|alpha)
+  End=^end localised_mo_coefficients
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=184 fed=10 rc=0 first-fed='begin localised_mo_coefficients restricted  # one line per localised MO: index then nbf coefficients'
+    key: LOCMO
+      size: 8 38
+      rowlabels: LMO-1 LMO-2 LMO-3 LMO-4 LMO-5 LMO-6 LMO-7 LMO-8
+      columnlabels: BasFun-1 BasFun-2 BasFun-3 BasFun-4 BasFun-5 BasFun-6 BasFun-7 BasFun-8 BasFun-9 BasFun-10 BasFun-11 BasFun-12 BasFun-13 BasFun-14 BasFun-15 BasFun-16 BasFun-17 BasFun-18 BasFun-19 BasFun-20 BasFun-21 BasFun-22 BasFun-23 BasFun-24 BasFun-25 BasFun-26 BasFun-27 BasFun-28 BasFun-29 BasFun-30 BasFun-31 BasFun-32 BasFun-33 BasFun-34 BasFun-35 BasFun-36 BasFun-37 BasFun-38
+      values: -1.0035581827 -0.0124126550 0.0278029402 -0.0000000000 0.0000000000 0.0001261893 0.0000000000 0.0000000000 -0.0094709278 0.0000000000 0.0000000000 -0.0010937523 -0.0000000000 0.0023804297 0.0024340929 0.0033239796 0.0049480221 0.0000000000 0.0000000000 -0.0197979580 -0.0000000000 0.0000000000 -0.0154369435 -0.0000000000 -0.0000000000 0.0021512935 -0.0000000000 -0.0001905347 0.0171620637 -0.0046519 ...[4101 chars]
+
+[EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS]  Script=ecceqm.excited  Freq=last  Skip=0  Lines=-
+  Begin=^excited_states_method\s
+  End=^end excited_transitions
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=194 fed=18 rc=0 first-fed='excited_states_method TDA'
+    key: EXCIENERGY
+      size: 6
+      rowlabels: 1 2 3 4 5 6
+      values: 4.02576 8.25661 9.16342 3.29089 5.86837 7.59527
+      units: eV
+    key: EXCIOSC
+      size: 6
+      rowlabels: 1 2 3 4 5 6
+      values: 0.00000000 0.15270246 0.00231506 0.00000000 0.00000000 0.00000000
+      units: f
+    key: EXCISYM
+      size: 6
+      rowlabels: 1 2 3 4 5 6
+      values: singlet singlet singlet triplet triplet triplet
+    key: EXCITRANS
+      size: 6
+      rowlabels: 1 2 3 4 5 6
+      values: 8>9:0.999009 8>10:0.997630 6>9:0.996436 8>9:0.998411 7>9:0.996957 8>10:0.993313
+
+[BONDORDER]  Script=ecceqm.parse  Freq=last  Skip=0  Lines=-
+  Begin=^begin bond_orders\b
+  End=^end bond_orders
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=49 fed=5 rc=0 first-fed='begin bond_orders mayer  # index index symbol symbol distance(angstrom) order, orders above 0.1'
+    key: BONDORDER
+      size: 3 2
+      rowlabels: C1-O2 C1-H3 C1-H4
+      columnlabels: Distance/Angstrom Order
+      values: 1.2050 2.1382 1.1025 0.9190 1.1025 0.9190
+      units: NA
+

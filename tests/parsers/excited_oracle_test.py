@@ -83,6 +83,12 @@ def g16_oracle(path):
     return blocks[-1]
 
 
+def ecceqm_oracle(path):
+    text = open(path).read()
+    block = re.search(r"^begin excited_states\b[^\n]*\n(.*?)^end excited_states", text, re.M | re.S)
+    return [tuple(float(row.split()[i]) for i in (3, 4, 5)) for row in block.group(1).splitlines()]
+
+
 def compare(name, found, rows, nm_tol):
     ev = floats(found["EXCIENERGY"])
     f = floats(found["EXCIOSC"])
@@ -121,6 +127,13 @@ def main():
     # State 8 mixes two pairs, listed in the output's order.
     t = found["EXCITRANS"]["values"].split()
     check(len(t) == 10, "g16 one transition item per root")
+
+    # ecce-qm prints eV to five decimals and nm to two; its squared coefficients
+    # add up to 1, so no label may start with the "Singlet" that doubles them.
+    path = os.path.join(fx, "ecceqm", "h2co_tda.qmout")
+    found = pipeline("ecceqm/h2co_tda.qmout", "ecceqm.desc")
+    compare("ecceqm-h2co-tda", found, ecceqm_oracle(path), 0.01)
+    check(not re.search("Singlet|Triplet", found["EXCISYM"]["values"]), "ecce-qm labels in lower case")
 
     print("%d checks, %d failures" % (checks, failures))
     return 1 if failures else 0

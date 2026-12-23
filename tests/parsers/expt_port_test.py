@@ -22,7 +22,7 @@ TOKENS = [('nbsp', b'\xc2\xa0'), ('digit', b'\xd9\xa3'), ('word', b'\xc3\x85'),
 
 def ecceqm_cases():
     # Fixtures made after the Perl was retired have no Perl golden.
-    newer = {'h2o_opt_scf.qmout', 'h2o_optfreq_early.qmout'}
+    newer = {'h2o_opt_scf.qmout', 'h2o_optfreq_early.qmout', 'h2co_tda.qmout'}
     paths = sorted(p for p in (HERE / 'fixtures/ecceqm').glob('*.qmout') if p.name not in newer)
     paths += sorted((REPO / 'data/client/examples').rglob('*.qmout'))
     paths += sorted((REPO / 'data/client/examples').rglob('*.qmout.gz'))
