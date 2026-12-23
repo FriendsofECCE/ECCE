@@ -54,9 +54,13 @@ class Descriptor(object):
             held = [c.get("name") for c
                     in element.findall(".//Contains/ContainsResource")]
             self.contains[name] = [h for h in held if h]
-        # A code pack's block is merged in at run time (#475).
+        # A code pack's block is merged in at run time (#475); one behind an
+        # "offer" switch is not in a default build.
+        hidden = CODES.notOffered()
         for path in sorted(glob.glob(os.path.join(CODES.REPO, "packs", "*", "resource.xml"))):
             for element in ET.parse(path).getroot().iter("ResourceType"):
+                if os.path.splitext(element.findtext("DescriptorFile") or "")[0].strip() in hidden:
+                    continue
                 self.types[element.get("name")] = (element.findtext("DescriptorFile") or "").strip()
                 for parent in element.iter("ContainedByResource"):
                     self.contains.setdefault(parent.get("name"), []).append(element.get("name"))

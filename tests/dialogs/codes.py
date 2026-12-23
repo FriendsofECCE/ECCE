@@ -120,5 +120,16 @@ def allCodes():
     return [Code(p) for p in sorted(glob.glob(os.path.join(CAP, "*.edml")))]
 
 
+def notOffered():
+    """Codes a default build keeps from the user, by .edml name: packs with an
+    "offer" switch in pack.txt, and the blocks of src/md/offer."""
+    blocks = glob.glob(os.path.join(REPO, "src", "*", "offer", "*.xml"))
+    for spec in glob.glob(os.path.join(REPO, "packs", "*", "pack.txt")):
+        if re.search(r"^offer\s", open(spec, errors="replace").read(), re.M):
+            blocks.append(os.path.join(os.path.dirname(spec), "resource.xml"))
+    return {os.path.splitext(name.strip())[0] for path in blocks
+            for name in re.findall(r"<DescriptorFile>([^<]+)", open(path, errors="replace").read())}
+
+
 def checkableCodes():
     return [c for c in allCodes() if c.checkable]
