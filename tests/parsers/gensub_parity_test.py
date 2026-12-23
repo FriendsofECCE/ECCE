@@ -41,6 +41,10 @@ def gensub_constant(name):
 
 
 DIVERGENCES = (
+    # The frames of a system of beads carry X, not a guessed element (#1201).
+    ('B', br'''    awk -v nfr="$nfr" 'BEGIN{n=0;''', br'''    bead=; grep -qs '^; ECCE-BEADS' *.mdp && bead=X
+    awk -v nfr="$nfr" -v bead="$bead" 'BEGIN{n=0;'''),
+    ('B', br'''if(e==""){e=substr($0,13,2); gsub''', br'''if(bead!="")e=bead; if(e==""){e=substr($0,13,2); gsub'''),
     # A stored frame of a GROMACS run has its time (#1181).
     ('B', br'''/^CRYST1/{box=sprintf(''', br'''/^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf('''),
     ('B', br'''printf "ECCE-TRAJ frame %d atoms %d\n%s%sECCE-TRAJ end\n",f,n,box,buf; n=0; buf=""; box=""}''', br'''printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}'''),
