@@ -1,7 +1,7 @@
 #!/bin/bash
 # bundle-python.sh <dest>: a relocatable CPython with wxPython in <dest>
 # (ECCE.app/Contents/Resources/python), for the machine's own architecture.
-# The Theory/Runtype Details dialogs, the first-start window and the other
+# The Theory/Runtype Details dialogs and the other
 # Python helpers run on it, so a Mac needs no Python of its own (#133).
 # python-build-standalone x86_64 builds target macOS 10.9 only up to release
 # 20241206; later ones need 10.15, so a deployment target below 10.15 pins

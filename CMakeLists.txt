@@ -743,6 +743,19 @@ target_link_libraries(eccejobcontrol PRIVATE
 add_executable(ecce-localdata src/apps/localdata/ecce-localdata.C)
 target_include_directories(ecce-localdata PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(ecce-localdata PRIVATE ecceutil ${XercesC_LIBRARIES})
+# The start question and Edit > Change Server... window (#240, #1155). Its
+# question-free modes run before wx starts, so a plain start stays quick.
+add_executable(ecce-first-start src/apps/firststart/ecce-first-start.C)
+target_compile_definitions(ecce-first-start PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(ecce-first-start PRIVATE ${XercesC_INCLUDE_DIRS}
+                           ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(ecce-first-start PRIVATE ecceutil ${XercesC_LIBRARIES}
+                      OpenSSL::SSL OpenSSL::Crypto ${wxWidgets_LIBRARIES})
+if(WIN32)
+  target_link_libraries(ecce-first-start PRIVATE ws2_32)
+  set_target_properties(ecce-first-start PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
+install(TARGETS ecce-first-start RUNTIME DESTINATION bin COMPONENT client)
 # Launches Ready calculations inside the running session (#687).
 add_executable(ecce-launch src/apps/launch/ecce-launch.C)
 target_include_directories(ecce-launch PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -1305,7 +1318,6 @@ install(PROGRAMS
           ${CMAKE_SOURCE_DIR}/packaging/gateway/ecce-gateway-status
           ${CMAKE_SOURCE_DIR}/packaging/gateway/ecce-gateway-reap
           ${CMAKE_SOURCE_DIR}/packaging/gateway/ecce-find-mosquitto
-          ${CMAKE_SOURCE_DIR}/packaging/gateway/ecce-first-start
           ${CMAKE_SOURCE_DIR}/packaging/windows/ecce-broker-win
           ${CMAKE_SOURCE_DIR}/packaging/nwchem/ecce-nwchem-datadir
         DESTINATION bin
@@ -3856,11 +3868,12 @@ set_tests_properties(tls_client PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 # The first-start window's connection step and when the question is asked (#240).
 add_test(NAME tls_first_connect
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/tls/first_connect_test.py
-                 ${CMAKE_BINARY_DIR}/tls-first-connect)
+                 ${CMAKE_BINARY_DIR}/tls-first-connect $<TARGET_FILE:ecce-first-start>)
 set_tests_properties(tls_first_connect PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 add_test(NAME first_start_question
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/first_start_test.py
-                 $<TARGET_FILE:ecce-localdata> ${CMAKE_BINARY_DIR}/first-start-test)
+                 $<TARGET_FILE:ecce-localdata> ${CMAKE_BINARY_DIR}/first-start-test
+                 $<TARGET_FILE:ecce-first-start>)
 set_tests_properties(first_start_question PROPERTIES TIMEOUT 60)
 add_test(NAME server_list
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/serverlist_test.py
@@ -8504,6 +8517,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   add_test(NAME apps_first_start_window
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/first_start_window_test.py
                    ${CMAKE_BINARY_DIR}/ecce-localdata ${CMAKE_BINARY_DIR}/first-start-window-scratch
+                   $<TARGET_FILE:ecce-first-start>
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   add_test(NAME apps_sphere_quality
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/sphere_quality_test.py

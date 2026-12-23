@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Connecting to a server from the first-start window (#240), no GUI.
 
-    first_connect_test.py <scratch dir>
+    first_connect_test.py <scratch dir> <ecce-first-start binary>
 
 `ecce-first-start --apply server:HOST:PORT` (the window's own connection step) against throwaway loopback https
 servers: a certificate the system trusts (a private CA, given to curl as
@@ -20,8 +20,8 @@ import sys
 import threading
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SETUP = os.path.join(REPO, "packaging", "gateway", "ecce-first-start")
 scratch = sys.argv[1]
+SETUP = sys.argv[2]   # the ecce-first-start program
 if not shutil.which("openssl") or not shutil.which("curl"):
     sys.exit(77)
 shutil.rmtree(scratch, ignore_errors=True)
@@ -115,7 +115,7 @@ def connect(name, port, **extra):
     for v in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
         if v not in extra:
             env.pop(v, None)
-    r = sh(sys.executable, SETUP, "--apply", f"server:localhost:{port}", env=env)
+    r = sh(SETUP, "--apply", f"server:localhost:{port}", env=env)
     return r, user + "/.ECCE/RemoteServer"
 
 
@@ -135,21 +135,21 @@ good.shutdown()
 # The per-user data server is plain http on this computer (#1465).
 p = free_port()
 plain = serve(p)
-r = sh(sys.executable, SETUP, "--test-server", f"http://localhost:{p}")
+r = sh(SETUP, "--test-server", f"http://localhost:{p}")
 check(r.returncode == 0 and "answers" in r.stdout,
       "dialog test reaches a plain http server on this computer: " + r.stdout + r.stderr)
 plain.shutdown()
 plain.server_close()
-r = sh(sys.executable, SETUP, "--test-server", f"http://localhost:{p}")
+r = sh(SETUP, "--test-server", f"http://localhost:{p}")
 check(r.returncode != 0 and "ecce-dataserver-start" in r.stdout,
       "nothing answering on this computer says how to start it: " + r.stdout)
-r = sh(sys.executable, SETUP, "--test-server", "http://ecce.example.edu:8096")
+r = sh(SETUP, "--test-server", "http://ecce.example.edu:8096")
 check(r.returncode != 0 and "only for this computer" in r.stdout,
       "plain http to another host is refused: " + r.stdout)
 
 p = free_port()
 first = serve(p, *cert("self1"))
-r = sh(sys.executable, SETUP, "--test-server", f"https://localhost:{p}")
+r = sh(SETUP, "--test-server", f"https://localhost:{p}")
 check(r.returncode == 0 and "not from a trusted authority" in r.stdout,
       "dialog test accepts a self-signed TLS server: " + r.stdout + r.stderr)
 r, d = connect("pinned", p)

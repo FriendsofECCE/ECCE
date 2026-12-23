@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """First start (#240, #767): when ECCE sets up local data and when it leaves things be.
 
-    first_start_test.py <ecce-localdata binary> <scratch dir>
+    first_start_test.py <ecce-localdata binary> <scratch dir> <ecce-first-start binary>
 
 Runs `ecce-first-start --check` (no window) against a private $ECCE_HOME and
 user home.  A fresh client works on this computer ("local", nothing is
@@ -20,8 +20,8 @@ import sys
 import threading
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SCRIPT = os.path.join(REPO, "packaging", "gateway", "ecce-first-start")
 localdata, scratch = sys.argv[1], sys.argv[2].replace("\\", "/")
+SCRIPT = sys.argv[3]   # the ecce-first-start program
 failures = []
 
 
@@ -55,7 +55,7 @@ def fresh(name, server_install=False):
 
 
 def verdict(env):
-    r = subprocess.run([sys.executable, SCRIPT, "--check"], env=env,
+    r = subprocess.run([SCRIPT, "--check"], env=env,
                        capture_output=True, text=True, timeout=30)
     return r.returncode, r.stdout.strip()
 
@@ -131,7 +131,7 @@ case("switch", "ECCE_NO_FIRST_START is set (tests, scripts)",
 # The plain start (what `ecce` runs) makes the fresh client local, without
 # a window, then leaves it alone.
 def start(env):
-    r = subprocess.run([sys.executable, SCRIPT], env=env, capture_output=True,
+    r = subprocess.run([SCRIPT], env=env, capture_output=True,
                        text=True, timeout=60)
     return r.returncode
 
@@ -182,7 +182,7 @@ brk.listen(5)
 
 
 def apply(env, answer):
-    r = subprocess.run([sys.executable, SCRIPT, "--apply", answer], env=env,
+    r = subprocess.run([SCRIPT, "--apply", answer], env=env,
                        capture_output=True, text=True, timeout=120)
     return r.returncode, (r.stdout + r.stderr).strip()
 
