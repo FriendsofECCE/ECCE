@@ -16,8 +16,10 @@ def writeORCAShell(shell, rows, col):
         return
     sys.stdout.write(' %s %d\n' % (shell.upper(), len(selected)))
     for idx, (exponent, coefficient) in enumerate(selected, 1):
-        sys.stdout.write(' %3d%17.8f%16.8f\n' %
-                         (idx, perl_number(exponent), perl_number(coefficient)))
+        # An exponent of 1e7 or more (SARC sets) fills the field and would fuse with the index.
+        sep = ' ' if perl_number(exponent) >= 1e7 else ''
+        sys.stdout.write(' %3d%s%17.8f%16.8f\n' %
+                         (idx, sep, perl_number(exponent), perl_number(coefficient)))
 
 
 def writeORCA(bs):
@@ -96,6 +98,11 @@ NameToBasis = {
     'def2-mtzvpp': 'def2-mTZVPP',
     'vdzp': 'vDZP',
     'ma-def2-svp': 'ma-def2-SVP',
+    'x2c-svpall': 'x2c-SVPall',
+    'x2c-tzvpall': 'x2c-TZVPall',
+    'x2c-tzvppall': 'x2c-TZVPPall',
+    'sarc-zora-tzvp': 'SARC-ZORA-TZVP',
+    'sarc-dkh-tzvp': 'SARC-DKH-TZVP',
     '3-21gsp': '3-21GSP',
     '4-22gsp': '4-22GSP',
     'ahlrichs tzv': 'TZV',
