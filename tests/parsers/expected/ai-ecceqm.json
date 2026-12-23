@@ -360,7 +360,7 @@
     "file-x.frag": "IyBmcmFnCm51bV9hdG9tczogNAp0aXRsZTogaDJvMgphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6Ck8gMC4wIDAuNzMgMC4wCk8gMC4wIC0wLjczIDAuMApIIDAuODUgMC45IDAuMwpYIC0wLjg1IC0wLjkgMC4zCg==",
     "file-x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IEhGClJ1blR5cGU6IEdlb21ldHJ5Cg==",
     "rc": "MjU1Cg==",
-    "stderr": "YWkuZWNjZXFtIGVycm9yOiBhIHJlbGF4ZWQgc2NhbiBzY2FucyBvbmUgY29vcmRpbmF0ZTsgMiBhcmUgbWFya2VkIGluIHRoZSBCdWlsZGVyCg==",
+    "stderr": "YWkuZWNjZXFtIGVycm9yOiBhIHNjYW4gc2NhbnMgb25lIGNvb3JkaW5hdGU7IDIgYXJlIG1hcmtlZCBpbiB0aGUgQnVpbGRlcgo=",
     "stdout": ""
   },
   "craft-nbsp": {
@@ -1475,7 +1475,7 @@
     "stdout": ""
   },
   "deck-scan_deck_test-004": {
-    "file-t.tpl": "dGl0bGUgaDJvMgpydW50eXBlIGVuZXJneQpjaGFyZ2UgMAptdWx0aXBsaWNpdHkgMQptZXRob2QgaGYKc3BoZXJpY2FsIHRydWUKd3JpdGVfb3JiaXRhbHMgZWNjZXFtLnFtb3JiCgpiYXNpcyBTVE8tM0cKZ2VvbWV0cnkKIE8gICAgIDAuMCAgICAgMC43MyAgICAgMC4wCiBPICAgICAwLjAgICAgIC0wLjczICAgICAwLjAKIEggICAgIDAuODUgICAgIDAuOSAgICAgMC4zCiBIICAgICAtMC44NSAgICAgLTAuOSAgICAgMC4zCmVuZAo=",
+    "file-t.tpl": "dGl0bGUgaDJvMgpydW50eXBlIGVuZXJneQpjaGFyZ2UgMAptdWx0aXBsaWNpdHkgMQptZXRob2QgaGYKc3BoZXJpY2FsIHRydWUKd3JpdGVfb3JiaXRhbHMgZWNjZXFtLnFtb3JiCgpiYXNpcyBTVE8tM0cKZ2VvbWV0cnkKIE8gICAgIDAuMCAgICAgMC43MyAgICAgMC4wCiBPICAgICAwLjAgICAgIC0wLjczICAgICAwLjAKIEggICAgIDAuODUgICAgIDAuOSAgICAgMC4zCiBIICAgICAtMC44NSAgICAgLTAuOSAgICAgMC4zCmVuZApzY2FuCiAgdG9yc2lvbiAzIDEgMiA0IDE0MS4xMTk5MyAyMDEuMTE5OTMgMwplbmQK",
     "file-w.basis": "YmFzaXMgU1RPLTNHCg==",
     "file-w.con": "PEdlb21Db25zdHJhaW50TW9kZWw+CjxDb25zdHJhaW50IHR5cGU9InRvcnNpb24iPgogIDxHcm91cD4yIDAgMSAzPC9Hcm91cD4KICA8VmFsdWU+MTQxLjExOTkzPC9WYWx1ZT4KICA8U2NhbiBzdGVwcz0iMiIgc3RlcD0iMzAuMCIvPgo8L0NvbnN0cmFpbnQ+CjwvR2VvbUNvbnN0cmFpbnRNb2RlbD4K",
     "file-w.frag": "IyBmcmFnCm51bV9hdG9tczogNAp0aXRsZTogaDJvMgphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6Ck8gMC4wIDAuNzMgMC4wCk8gMC4wIC0wLjczIDAuMApIIDAuODUgMC45IDAuMwpIIC0wLjg1IC0wLjkgMC4zCg==",
@@ -1502,7 +1502,7 @@
     "file-w.frag": "IyBmcmFnCm51bV9hdG9tczogNAp0aXRsZTogaDJvMgphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6Ck8gMC4wIDAuNzMgMC4wCk8gMC4wIC0wLjczIDAuMApIIDAuODUgMC45IDAuMwpIIC0wLjg1IC0wLjkgMC4zCg==",
     "file-w.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IEhGClJ1blR5cGU6IEdlb21ldHJ5CkNoYXJnZTogMApDaGVtU3lzLk11bHRpcGxpY2l0eTogMQo=",
     "rc": "MjU1Cg==",
-    "stderr": "YWkuZWNjZXFtIGVycm9yOiBhIHJlbGF4ZWQgc2NhbiBzY2FucyBvbmUgY29vcmRpbmF0ZTsgMiBhcmUgbWFya2VkIGluIHRoZSBCdWlsZGVyCg==",
+    "stderr": "YWkuZWNjZXFtIGVycm9yOiBhIHNjYW4gc2NhbnMgb25lIGNvb3JkaW5hdGU7IDIgYXJlIG1hcmtlZCBpbiB0aGUgQnVpbGRlcgo=",
     "stdout": ""
   },
   "deck-titles-030": {
