@@ -2,6 +2,7 @@
 """Build > Rotamers (#643): 2-methoxyphenol from SMILES. The rotamer with
 O-H...OCH3 comes first with xtb (skipped without xtb), is put into the Builder,
 and undo brings the drawn one back; the force field of Clean gives a list too.
+Also Complete Shell with Water, Ligands round an Ion and Ion Sites on a Cluster.
 Exit status 77 (skip) without Xvfb or the built Builder.
 """
 import argparse
@@ -22,6 +23,73 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 
 check = eb.check
+
+
+def atoms(path):
+    rows = [l.split() for l in open(path).read().splitlines()[2:] if l.split()]
+    return [(r[0], tuple(float(v) for v in r[1:4])) for r in rows]
+
+
+def ligands(s, env, wrappers, out):
+    """Build > Ligands round an Ion: two waters on a lone Li+."""
+    ion = os.path.join(s.state, "lithium.xyz")
+    with open(ion, "w") as handle:
+        handle.write("1\n\nLi 0 0 0\n")
+    text = eb.runBuilder(
+        s, env, wrappers, "ligands",
+        ["wait 3000", "ligands 2 starts 4", "wait 500", "savexyz " + out + ".5",
+         "key viewer undo", "wait 500", "savexyz " + out + ".6", "quit"],
+        None, structure=ion)
+    check(re.search(r"BUILDER: ligands ion=Li donor=O count=2 charge=1 starts=4 "
+                    r"optimised=[1-4] different=[1-4] method=GFN2-xTB", text),
+          "the search with two waters on Li+ reported")
+    check(re.search(r"BUILDER: ligands 0\.0 kJ/mol 2 O at 1\.[789]", text),
+          "both waters touch Li+ in the lowest one")
+    rows = atoms(out + ".5")
+    li = [p for e, p in rows if e == "Li"]
+    gaps = [math.dist(li[0], p) for e, p in rows if e == "O"]
+    check(len(rows) == 7 and len(gaps) == 2 and all(1.7 < g < 2.0 for g in gaps),
+          "Li(H2O)2 is in the Builder (%s)" % gaps)
+    check(len(atoms(out + ".6")) == 1, "undo leaves the ion alone")
+    return text
+
+
+def ion_sites(s, env, wrappers, out):
+    """Build > Ion Sites on a Cluster: Na+ goes to the pocket of [Mo6O19]2-,
+    over a face of the octahedron."""
+    rows = [("O", (0.0, 0.0, 0.0))]
+    for r, element in ((2.32, "Mo"), (4.0, "O")):
+        for k in range(3):
+            for v in (r, -r):
+                rows.append((element, tuple(v if i == k else 0.0 for i in range(3))))
+    for a in (1.87, -1.87):
+        for b in (1.87, -1.87):
+            rows += [("O", (a, b, 0.0)), ("O", (a, 0.0, b)), ("O", (0.0, a, b))]
+    cluster = os.path.join(s.state, "hexamolybdate.xyz")
+    with open(cluster, "w") as handle:
+        handle.write("%d\n\n" % len(rows) + "".join(
+            "%s %.4f %.4f %.4f\n" % ((e,) + p) for e, p in rows))
+    text = eb.runBuilder(
+        s, env, wrappers, "ionsites",
+        ["wait 3000", "ionsites Na clustercharge -2 starts 8", "wait 500",
+         "savexyz " + out + ".7", "key viewer undo", "wait 500", "savexyz " + out + ".8",
+         "ionsites Na clustercharge -2 starts 8 use pocket", "wait 500",
+         "savexyz " + out + ".9", "quit"],
+        None, structure=cluster)
+    check(len(re.findall(r"BUILDER: ionsites ion=Na charge=1 cluster=-2 starts=8 "
+                         r"settled=[78] .*different=1\b", text)) == 2,
+          "the scan found one kind of site, twice")
+    check(re.search(r"BUILDER: ionsite 0\.0 kJ/mol starts=\d pocket: 3 O at 3\.", text),
+          "the pocket touches three O")
+    after = atoms(out + ".7")
+    centre = [p for e, p in after if e == "Mo"]
+    centre = [sum(p[k] for p in centre) / 6 for k in range(3)]
+    na = [[abs(p[k] - centre[k]) for k in range(3)] for e, p in after if e == "Na"]
+    check(len(after) == 26 and len(na) == 1 and max(na[0]) - min(na[0]) < 0.05,
+          "Na+ is over a face (%s)" % na)
+    check(len(atoms(out + ".8")) == 25, "undo takes the ion away")
+    check(len(atoms(out + ".9")) == 26, "the lowest pocket was put in again")
+    return text
 
 
 def main():
@@ -107,6 +175,9 @@ def main():
         check(len(gaps) == 4 and all(abs(g - 2.06) < 0.002 for g in gaps),
               "at 2.06 A (%s)" % gaps)
         check(open(out + ".4").read().split()[0] == "3", "undo takes them away")
+        if shutil.which("xtb"):
+            text += ligands(s, env, wrappers, out)
+            text += ion_sites(s, env, wrappers, out)
         check("FAIL" not in "\n".join(l for l in text.splitlines()
                                        if "ECCE_BUILDER_SCRIPT" in l),
               "no script step failed")

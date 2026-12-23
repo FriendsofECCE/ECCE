@@ -1,7 +1,8 @@
-/// Build > Ligands round an Ion (#643): random starts of tdat/IonStarts.H, run
+/// Build > Ligands round an Ion and Ion Sites on a Cluster (#643): random starts of tdat/IonStarts.H, run
 /// and listed as the rotamers are (StartsRun.H).
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 
@@ -286,4 +287,155 @@ void Builder::OnIonLigands(wxCommandEvent&)
       return lines;
     });
   if (row >= 0 && row < (int)found.size()) useIonLigands(job, found[row]);
+}
+
+namespace {
+
+bool sameCluster(const rotamers::Molecule& a, const rotamers::Molecule& b)
+{
+  if (a.symbols != b.symbols || a.bonds != b.bonds) return false;
+  for (size_t i = 0; i < a.xyz.size(); i++)
+    for (int k = 0; k < 3; k++) if (fabs(a.xyz[i][k] - b.xyz[i][k]) > 1.e-4) return false;
+  return true;
+}
+
+string siteText(const Builder::IonSites& job, const ionstarts::Site& site)
+{
+  const rotamers::Molecule all = ionstarts::withIon(job.cluster, job.symbol, site.at);
+  return site.kind + ": " + ionstarts::contacts(all, all.xyz, (int)job.cluster.xyz.size(),
+                                                ionstarts::SITE_REACH);
+}
+
+} // namespace
+
+bool Builder::ionSites(IonSites& job, string& message)
+{
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  if (!frag || frag->numAtoms() < 2) { message = "Draw or open the cluster first."; return false; }
+  if (frag->getLattice()) {
+    message = "This is for single clusters; this structure is periodic.";
+    return false;
+  }
+  for (size_t i = 0; i < frag->numAtoms(); i++) {
+    TAtm *a = frag->atomRef(i);
+    if (a->atomicSymbol() == "Nub" || a->atomicNumber() < 1) {
+      message = "Some atoms still have open bonds or are dummies. Add the hydrogens first.";
+      return false;
+    }
+    const double *c = a->coordinates();
+    job.cluster.symbols.push_back(a->atomicSymbol());
+    job.cluster.xyz.push_back(rotamers::Vec{{c[0], c[1], c[2]}});
+  }
+  std::unique_ptr<vector<TBond*> > bonds(frag->bonds());
+  for (TBond *b : *bonds)
+    job.cluster.bonds.push_back(std::make_pair(b->atom1()->index(), b->atom2()->index()));
+  job.clusterCharge = frag->charge();
+  if (sameCluster(job.cluster, p_ionSites.cluster)) {
+    job.symbol = p_ionSites.symbol;
+    job.ionCharge = p_ionSites.ionCharge;
+    job.starts = p_ionSites.starts;
+    job.seed = p_ionSites.seed;
+  }
+  return true;
+}
+
+void Builder::findIonSites(IonSites& job, wxWindow *parent, string& message)
+{
+  const IonSites& last = p_ionSites;
+  if (!last.scan.sites.empty() && !last.scan.stopped && last.symbol == job.symbol &&
+      last.ionCharge == job.ionCharge && last.clusterCharge == job.clusterCharge &&
+      last.starts == job.starts && last.seed == job.seed &&
+      sameCluster(last.cluster, job.cluster)) {
+    job.scan = last.scan;
+    job.note = last.note;
+  } else {
+    job.scan = ionstarts::SiteScan();
+    job.note.clear();
+    const string xtb = startsrun::xtbHere();
+    if (xtb.empty()) { message = NO_XTB; return; }
+    wxWindowDisabler disabler;
+    Progress progress(parent, _("Ion Sites on a Cluster"), job.starts);
+    job.scan = startsrun::scanIonSites(xtb, job.cluster, job.symbol, job.clusterCharge,
+                                       job.ionCharge, job.starts, job.seed, progress, job.note);
+    p_ionSites = job;
+  }
+  const ionstarts::SiteScan& scan = job.scan;
+  message = "GFN-FF in the gas phase, the cluster kept rigid. The ion settled from " +
+            std::to_string(scan.settled) + " of " + std::to_string(scan.starts) +
+            " starts, " + std::to_string(scan.sites.size()) + " different sites.";
+  if (scan.away) message += " It left the cluster from " + std::to_string(scan.away) + ".";
+  if (scan.fused)
+    message += " From " + std::to_string(scan.fused) + " it fell onto an atom, which is an "
+               "error of the force field; these are left out.";
+  if (scan.failed) message += " " + std::to_string(scan.failed) + " did not settle.";
+  if (scan.stopped) message += " Stopped before the end.";
+  if (!job.note.empty()) message += " " + job.note;
+  fprintf(stderr, "BUILDER: ionsites ion=%s charge=%d cluster=%d starts=%d settled=%d "
+          "away=%d fused=%d failed=%d different=%d\n", job.symbol.c_str(), job.ionCharge,
+          job.clusterCharge, scan.starts, scan.settled, scan.away, scan.fused, scan.failed,
+          (int)scan.sites.size());
+  for (const ionstarts::Site& s : scan.sites)
+    fprintf(stderr, "BUILDER: ionsite %.1f kJ/mol starts=%d %s\n", s.energy, s.found,
+            siteText(job, s).c_str());
+}
+
+bool Builder::useIonSite(const IonSites& job, const ionstarts::Site& site)
+{
+  AddAtomsCmd::Change change;
+  change.symbols.push_back(job.symbol);
+  change.added.push_back(site.at);
+  change.charge = job.clusterCharge + job.ionCharge;
+  return execute(new AddAtomsCmd("Ion Site", getSG(), change));
+}
+
+void Builder::OnIonSites(wxCommandEvent&)
+{
+  IonSites job;
+  string message;
+  if (!ionSites(job, message)) {
+    wxMessageBox(wxString::FromUTF8(message.c_str()), _("Ion Sites on a Cluster"),
+                 wxOK | wxICON_INFORMATION, this);
+    return;
+  }
+  wxChoice *ion = 0;
+  wxSpinCtrl *ionCharge = 0, *clusterCharge = 0, *starts = 0, *seed = 0;
+  const int row = startsrun::choose(this, _("Ion Sites on a Cluster"), _("Find Sites"),
+                                    "BuilderIonSites",
+    [&](wxWindow *dlg, wxSizer *top) {
+      top->Add(new wxStaticText(dlg, wxID_ANY,
+          _("Puts one ion beside the drawn cluster, which stays rigid.")), 0, wxALL, 8);
+      wxFlexGridSizer *grid = new wxFlexGridSizer(4, 6, 10);
+      grid->Add(new wxStaticText(dlg, wxID_ANY, _("Ion:")), 0, wxALIGN_CENTER_VERTICAL);
+      ion = new wxChoice(dlg, wxID_ANY);
+      for (const char *s : {"Li", "Na", "K", "Rb", "Cs", "Mg", "Ca", "Sr", "Ba", "Al",
+                            "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ag", "Cd", "Pb", "Y",
+                            "La", "Ce", "F", "Cl", "Br", "I"}) ion->Append(s);
+      if (!ion->SetStringSelection(wxString::FromUTF8(job.symbol.c_str())))
+        ion->SetSelection(ion->Append(wxString::FromUTF8(job.symbol.c_str())));
+      grid->Add(ion);
+      ionCharge = addSpin(dlg, grid, _("Charge of the ion:"), -3, 6, job.ionCharge);
+      clusterCharge = addSpin(dlg, grid, _("Charge of the cluster:"), -60, 60, job.clusterCharge);
+      starts = addSpin(dlg, grid, _("Random starts:"), 1, 500, job.starts);
+      seed = addSpin(dlg, grid, _("Seed:"), 1, 9999, (int)job.seed);
+      top->Add(grid, 0, wxLEFT | wxRIGHT | wxBOTTOM, 8);
+      ion->Bind(wxEVT_CHOICE, [ion, ionCharge](wxCommandEvent&) {
+        const int usual = ionstarts::usualCharge(ion->GetStringSelection().ToStdString());
+        ionCharge->SetValue(usual ? usual : -1);
+      });
+    },
+    [&](wxWindow *dlg, string& text) {
+      job.symbol = ion->GetStringSelection().ToStdString();
+      job.ionCharge = ionCharge->GetValue();
+      job.clusterCharge = clusterCharge->GetValue();
+      job.starts = starts->GetValue();
+      job.seed = (unsigned)seed->GetValue();
+      findIonSites(job, dlg, text);
+      vector<string> lines;
+      for (const ionstarts::Site& s : job.scan.sites)
+        lines.push_back(startsrun::energyText(s.energy) + siteText(job, s) + ", " +
+                        std::to_string(s.found) + (s.found == 1 ? " start" : " starts") +
+                        (s.first ? ", lowest " + s.kind + " site" : ""));
+      return lines;
+    }, 40);
+  if (row >= 0 && row < (int)job.scan.sites.size()) useIonSite(job, job.scan.sites[row]);
 }

@@ -216,6 +216,7 @@ class Builder: public BuilderGUI,
       ID_ROTAMERS,
       ID_WATER_SHELL,
       ID_ION_LIGANDS,
+      ID_ION_SITES,
       ID_VINA_BOX,
       ID_FIND_POCKETS,
       ID_RECEPTOR_SURFACE,
@@ -557,6 +558,19 @@ class Builder: public BuilderGUI,
       vector<rotamers::Rotamer> findIonLigands(IonLigand& job, wxWindow *parent,
                                                string& message);
       bool useIonLigands(const IonLigand& job, const rotamers::Rotamer& result);
+      /// Build > Ion Sites on a Cluster: the drawing, one ion and what was found.
+      struct IonSites {
+        rotamers::Molecule cluster;
+        string symbol = "Na";
+        int ionCharge = 1, clusterCharge = 0, starts = 100;
+        unsigned seed = 1;
+        ionstarts::SiteScan scan;
+        string note;
+      };
+      bool ionSites(IonSites& job, string& message);
+      void findIonSites(IonSites& job, wxWindow *parent, string& message);
+      bool useIonSite(const IonSites& job, const ionstarts::Site& site);
+      IonSites p_ionSites;                  // the last scan: one site after another
       bool solvateStructure(const string& solvent, double margin, double scale,
                             const string& fill, double thickness, int count,
                             int seed, string& message);
@@ -607,6 +621,7 @@ class Builder: public BuilderGUI,
       void OnRotamers( wxCommandEvent& event );
       void OnWaterShell( wxCommandEvent& event );
       void OnIonLigands( wxCommandEvent& event );
+      void OnIonSites( wxCommandEvent& event );
       void OnVinaBoxFromSelection(wxCommandEvent& event);
       void OnFindPockets(wxCommandEvent& event);
       void OnReceptorSurface(wxCommandEvent& event);

@@ -428,6 +428,21 @@ the total charge. Geometry: wx-free `tdat/IonStarts.H`; the xtb runs and the
 window it shares with Rotamers: `src/apps/builder/StartsRun.H`; tests: ctest
 `ionstarts` (`ionstarts_test --xtb /usr/bin/xtb` for the whole search).
 
+Build > Ion Sites on a Cluster (#643) puts one ion at random places round the
+drawn cluster, which stays rigid, lets it settle with GFN-FF (xtb) and lists the
+sites that differ by symmetry: terminal, bridging, pocket (1, 2, 3 or more atoms
+touched) or loose. Builder script: `ionsites ION [ioncharge Q] [clustercharge Q]
+[starts N] [seed N] [use N|terminal|bridging|pocket|loose]` (100 starts, seed 1,
+the cluster charge of the drawing; `use 1` = the lowest, a kind = its lowest,
+`use 0` only lists). It adds the ion without bonds and sets the total charge.
+Repeated after an undo it uses the last scan again, so one script can save a
+structure per kind. It prints `BUILDER: ionsites ion=Na charge=1 cluster=-2
+starts=.. settled=.. away=.. fused=.. failed=.. different=..` (fused: the ion
+fell onto an atom, an error of the force field) and one `BUILDER: ionsite E
+kJ/mol starts=N pocket: 3 O at 3.13 A` line each. The energies are for screening
+only. Code: `tdat/IonStarts.H` (`scanSites`), `scanIonSites` in `StartsRun.H`;
+tests: ctest `ionstarts`, `tests/apps/builder_rotamers_test.py`.
+
 Build > Solvate (#1118) fills the periodic cell, or a rectangular cell of
 the structure's extent plus a margin (structure centred), with a shipped
 solvent box (`data/client/solvents/*.xyz`), on the client, for any code.

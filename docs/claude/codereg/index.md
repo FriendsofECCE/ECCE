@@ -81,6 +81,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [xtb (xTB) is registered like MOPAC/CP2K: a one-file deck split by gensub, geometries appended to the output, orbitals, charges, vibrations and import of outside runs (#362)](xtb-code-registration-stage-1-362.md)
 - [CREST is registered like xtb: a two-part deck split by gensub, the ensemble appended to the output, relative energies as CONFREL (#682)](crest-code-registration-stage-1-682.md)
 - [CREST host and guest (#1469): the split is ecce-docksplit's, the parts are relaxed in gensub, and CREST 3.0.2 cannot hold the host](crest-host-guest-1469.md)
+- [xtb and a lone ion beside a rigid cluster (#643): $fix never moves it, --chrg gives it charge 0](xtb-lone-ion-beside-rigid-cluster-643.md)
 - [Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)](code-pack-manifest-format-475.md)
 - [Packs that come with ECCE: one list, a read-only layer in the install, only a newer copy replaces one (#475)](packs-that-come-with-ecce-475.md)
 - [The place of a code in ECCE's lists is its <ListPlace>, not a name in C++ (#475)](place-of-a-code-in-the-lists-475.md)

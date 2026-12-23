@@ -1207,6 +1207,53 @@ void Builder::runBuilderScript(const std::string& file)
           else if (take > 0 && !useIonLigands(job, found[take - 1]))
             outcome = "FAIL: ligands: the structure was not changed";
         }
+      } else if (w[0] == "ionsites" && frag) {
+        //  ionsites ION [ioncharge Q] [clustercharge Q] [starts N] [seed N]
+        //  [use N|terminal|bridging|pocket|loose]: a kind takes its lowest.
+        IonSites job;
+        std::string message, use = "1";
+        const bool drawn = ionSites(job, message);
+        bool valid = w.size() > 1 && !w[1].empty() && isupper((unsigned char)w[1][0]);
+        int take = 1, seed = 1;
+        if (valid) {
+          job.symbol = w[1];
+          job.ionCharge = ionstarts::usualCharge(w[1]);
+          if (!job.ionCharge) job.ionCharge = -1;
+          job.starts = IonSites().starts;
+        }
+        for (size_t i = 2; valid && i < w.size(); i++) {
+          if (i + 1 >= w.size()) { valid = false; break; }
+          const std::string key = w[i], value = w[++i];
+          if (key == "use") { use = value; continue; }
+          int *to = key == "ioncharge" ? &job.ionCharge :
+                    key == "clustercharge" ? &job.clusterCharge :
+                    key == "starts" ? &job.starts : key == "seed" ? &seed : 0;
+          valid = to && fragmentInteger(value, *to);
+        }
+        job.seed = (unsigned)seed;
+        const bool kind = use == "terminal" || use == "bridging" || use == "pocket" ||
+                          use == "loose";
+        if (valid && !kind) valid = fragmentInteger(use, take) && take >= 0;
+        if (!drawn) outcome = "FAIL: ionsites: " + message;
+        else if (!valid || job.starts < 1 || job.starts > 500)
+          outcome = "FAIL: ionsites ION [ioncharge Q] [clustercharge Q] [starts N(1-500)] "
+                    "[seed N] [use N|terminal|bridging|pocket|loose]";
+        else {
+          const auto due = st->notBefore;
+          st->notBefore = wxGetLocalTimeMillis() + 3600000;
+          findIonSites(job, this, message);
+          st->notBefore = due;
+          const auto& sites = job.scan.sites;
+          if (kind) {
+            take = (int)sites.size() + 1;
+            for (size_t i = 0; i < sites.size(); i++)
+              if (sites[i].kind == use && sites[i].first) take = (int)i + 1;
+          }
+          if (sites.empty() || take > (int)sites.size())
+            outcome = "FAIL: ionsites: " + message;
+          else if (take > 0 && !useIonSite(job, sites[take - 1]))
+            outcome = "FAIL: ionsites: the structure was not changed";
+        }
       } else if (w[0] == "rotamers" && frag) {
         //  rotamers [use N] [forcefield]: finds them all and takes the N-th
         //  (0: none; default 1, the lowest).
