@@ -1,0 +1,202 @@
+#  Timestep    No_Moles    No_Specs          H2          O2
+          0          60           2          40          20
+#  Timestep    No_Moles    No_Specs          H2          O2
+      10000          60           2          40          20
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO           H          O2
+      20000          60           5          38           1           1           1          19
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          O2
+      30000          58           4          37           2           2          17
+#  Timestep    No_Moles    No_Specs          H2          HO           H         H2O          O2
+      40000          59           5          36           1           1           3          18
+#  Timestep    No_Moles    No_Specs          H2         H2O          O2
+      50000          58           3          36           4          18
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O         HO2           H        H2O2          O2
+      60000          55           7          32           3           1           4           1           1          13
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2        H2O2          HO           H          O2
+      70000          54           7          29           6           1           3           2           1          12
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2        H2O2           H         H3O          O2
+      80000          52           7          26           8           3           1           1           2          11
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2        H2O2           H          O2
+      90000          52           6          25          12           3           1           1          10
+#  Timestep    No_Moles    No_Specs          H2         H2O           H         HO2        H2O2          O2
+     100000          51           6          23          12           2           2           3           9
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO        H2O2         H3O         HO2          O2
+     110000          51           7          23          13           2           1           1           1          10
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O4          HO         HO2          O2
+     120000          50           6          23          15           1           1           1           9
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2         HO2           H          O2
+     130000          51           6          22          16           1           1           1          10
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2           H          HO          O2
+     140000          51           6          21          17           1           1           1          10
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          O2
+     150000          50           4          21          18           2           9
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          O2
+     160000          50           4          21          18           2           9
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          HO          O2
+     170000          50           5          20          18           2           2           8
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO         HO2          O2
+     180000          49           5          19          19           1           3           7
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          HO           H          O2
+     190000          50           6          19          19           2           1           1           8
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2        H4O3          HO         HO2          O2
+     200000          47           7          18          18           1           1           1           1           7
+#  Timestep    No_Moles    No_Specs         H3O         H2O          H2        H2O2           H          O2
+     210000          47           6           1          21          15           2           1           7
+#  Timestep    No_Moles    No_Specs          H2         H2O           H         HO2          O2
+     220000          48           5          16          22           1           3           6
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          HO          O2
+     230000          48           5          17          21           3           1           6
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          HO          O2
+     240000          48           5          17          21           3           1           6
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2        H3O2          O2
+     250000          47           5          17          20           3           1           6
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O          HO         HO2          O2
+     260000          46           6          14          21           2           1           3           5
+#  Timestep    No_Moles    No_Specs          H2         H2O           H         HO2          O2           O
+     270000          48           6          13          25           2           2           5           1
+#  Timestep    No_Moles    No_Specs          H2         H3O         H2O          HO           H         HO2        H2O2          O2
+     280000          46           8          11           1          24           3           1           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          HO          O2
+     290000          45           5          11          26           4           2           2
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          HO         HO2          O2
+     300000          45           6          11          27           1           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O        H3O2        H2O2         HO2          O2
+     310000          44           6          11          26           1           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2        H2O2          O2
+     320000          44           5          10          28           2           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO         HO2          O2
+     330000          45           5          10          28           2           2           3
+#  Timestep    No_Moles    No_Specs          H2        H3O2         H2O        H4O2         HO2          O2
+     340000          42           6          10           2          24           1           2           3
+#  Timestep    No_Moles    No_Specs          H2         H2O          H3         HO2          O2
+     350000          44           5           8          30           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO         HO2          O2
+     360000          45           5          10          29           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO         HO2          O2
+     370000          45           5          10          29           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO         HO2          O2
+     380000          45           5          10          29           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O          HO          O2
+     390000          45           5          10          28           1           1           5
+#  Timestep    No_Moles    No_Specs          H2         H2O           H          HO          O2
+     400000          46           5          10          29           1           1           5
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O          HO          O2
+     410000          45           5          10          28           1           1           5
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO          O2
+     420000          46           4          11          28           2           5
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO          O2
+     430000          46           4          11          28           2           5
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO           H          O2
+     440000          46           5          10          29           1           1           5
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO        H2O2          O2
+     450000          45           5          10          28           2           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO         HO2        H2O2          O2
+     460000          44           6           9          29           1           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2        H2O2          HO          O2
+     470000          44           6           9          29           1           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2           H        H2O2          O2
+     480000          44           6           8          30           1           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O        H3O4          O2
+     490000          42           5           8          29           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2         H3O         HO2          O2
+     500000          43           6           8          29           1           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2         H3O         HO2          O2
+     510000          43           6           8          29           1           1           1           3
+#  Timestep    No_Moles    No_Specs         H3O         H2O          H2        H2O2         HO2          O2
+     520000          43           6           1          29           8           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2        H3O3          HO          O2
+     530000          43           6           9          28           1           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          O2
+     540000          44           4           9          30           2           3
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     550000          44           4           9          30           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     560000          44           4           9          30           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     570000          44           4           9          30           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     580000          44           4           9          30           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     590000          44           4           9          30           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     600000          44           4           9          30           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O          O2           O
+     610000          45           4           9          31           4           1
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O           H          O2
+     620000          44           5           7          31           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O           H          HO          O2
+     630000          45           5           8          31           1           1           4
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          HO          O2
+     640000          44           5           8          31           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO         HO2          O2
+     650000          44           5           8          31           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          O2
+     660000          43           4           7          32           2           2
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     670000          43           4           7          32           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O           H          O2
+     680000          44           4           5          34           2           3
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO          O2
+     690000          44           4           7          32           2           3
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO          O2
+     700000          44           4           7          32           2           3
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO          O2
+     710000          44           4           7          32           2           3
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O          HO          O2
+     720000          43           5           6          32           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O        H3O2          O2
+     730000          42           5           6          31           1           1           3
+#  Timestep    No_Moles    No_Specs          H2         H2O        H3O2         HO2          O2
+     740000          42           5           6          32           1           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O         HO2          HO          O2
+     750000          43           5           6          33           1           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O        H2O2          O2
+     760000          41           5           4          32           2           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     770000          41           4           4          34           2           1
+#  Timestep    No_Moles    No_Specs          H2         H2O        H2O2          O2
+     780000          41           4           4          34           2           1
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO        H2O2          O2
+     790000          42           5           4          34           2           1           1
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O        H2O2          HO          O2
+     800000          42           6           4          32           1           1           3           1
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO           H         HO2          O2
+     810000          43           6           4          34           2           1           1           1
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO        H3O2         HO2           H          O2
+     820000          42           7           4          33           1           1           1           1           1
+#  Timestep    No_Moles    No_Specs          H2         H2O           H          HO          O2
+     830000          43           5           4          35           1           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O          HO        H4O2          O2
+     840000          42           6           5          30           1           3           1           2
+#  Timestep    No_Moles    No_Specs          H2        H3O2         H2O          HO          O2
+     850000          42           5           6           2          30           2           2
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO           H          O2
+     860000          44           5           5          33           3           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO          O2
+     870000          44           4           6          32           4           2
+#  Timestep    No_Moles    No_Specs          H2          HO         H2O          O2
+     880000          44           4           6           4          32           2
+#  Timestep    No_Moles    No_Specs          H2        H4O3         H2O        H3O2          HO          O2
+     890000          41           6           6           1          30           1           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO          O2
+     900000          44           4           6          32           4           2
+#  Timestep    No_Moles    No_Specs          H2          HO         H2O        H3O2          O2
+     910000          42           5           6           2          30           2           2
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO        H3O2          O2
+     920000          43           5           6          31           3           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO        H5O3          O2
+     930000          42           5           6          30           3           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O         H3O          HO          O2
+     940000          42           5           4          34           1           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O          O2
+     950000          42           3           4          36           2
+#  Timestep    No_Moles    No_Specs          H2         H2O           H          O2
+     960000          43           4           3          36           2           2
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO         HO2          O2
+     970000          42           5           4          35           1           1           1
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO          O2
+     980000          43           4           5          34           2           2
+#  Timestep    No_Moles    No_Specs          H2         H2O          HO        H3O2          O2
+     990000          42           5           5          33           1           1           2
+#  Timestep    No_Moles    No_Specs          H2         H2O        H3O2          HO          O2
+    1000000          42           5           5          33           1           1           2

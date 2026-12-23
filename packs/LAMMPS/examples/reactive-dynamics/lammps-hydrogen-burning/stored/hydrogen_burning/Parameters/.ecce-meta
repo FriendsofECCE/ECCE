@@ -1,0 +1,7 @@
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:charge		0
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:empiricalFormula		H80O40
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:fragmentName		Lattice="17.0000 0.0000 0.0000 0.0000 17.0000 0.0000 0.0000 0.0000 17.0000"
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:numAtoms		120
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:numElectrons		400
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:symmetrygroup		C1
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:useSymmetry		false

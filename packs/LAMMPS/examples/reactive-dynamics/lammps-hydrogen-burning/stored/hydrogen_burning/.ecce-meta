@@ -1,0 +1,59 @@
+.	http://purl.oclc.org/NET/cmcs/schema/:hasConfigurations		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Parameters/chemsys.mvm" xlink:type="simple"></rdf:href></rdf:li><rdf:li><rdf:href xlink:href="Parameters/SetupParams" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
+.	http://www.emsl.pnl.gov/ecce:annotation		Hydrogen burning, ReaxFF: 40 H2 and 20 O2 at 3500 K for 100 ps. Look at Molecules Against Time: H2 and O2 are used up and H2O appears (33 at the end); the potential energy falls as water forms. The run took 97 minutes with LAMMPS; it is stored with every tenth line of its energies.
+.	http://www.emsl.pnl.gov/ecce:application		LAMMPS
+.	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
+.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 06:32:26 GMT
+.	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
+.	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
+.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 06:32:22 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
+.	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
+.	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
+.	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
+.	http://www.emsl.pnl.gov/ecce:hasinputs		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Inputs/lammps.lmpin" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
+.	http://www.emsl.pnl.gov/ecce:inputCollection		Inputs
+.	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
+.	http://www.emsl.pnl.gov/ecce:job_clientid		
+.	http://www.emsl.pnl.gov/ecce:job_jobid		
+.	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
+.	http://www.emsl.pnl.gov/ecce:killreason		
+.	http://www.emsl.pnl.gov/ecce:killrequested		
+.	http://www.emsl.pnl.gov/ecce:launch_account		
+.	http://www.emsl.pnl.gov/ecce:launch_gpus		0
+.	http://www.emsl.pnl.gov/ecce:launch_gputype		
+.	http://www.emsl.pnl.gov/ecce:launch_machine		localhost
+.	http://www.emsl.pnl.gov/ecce:launch_maxmemory		0
+.	http://www.emsl.pnl.gov/ecce:launch_maxwall		0 0:0
+.	http://www.emsl.pnl.gov/ecce:launch_minscratch		0
+.	http://www.emsl.pnl.gov/ecce:launch_nodes		1
+.	http://www.emsl.pnl.gov/ecce:launch_priority		
+.	http://www.emsl.pnl.gov/ecce:launch_profile		
+.	http://www.emsl.pnl.gov/ecce:launch_queue		
+.	http://www.emsl.pnl.gov/ecce:launch_remoteShell		ssh
+.	http://www.emsl.pnl.gov/ecce:launch_rundir		
+.	http://www.emsl.pnl.gov/ecce:launch_scratchdir		
+.	http://www.emsl.pnl.gov/ecce:launch_threads		0
+.	http://www.emsl.pnl.gov/ecce:launch_totalprocs		1
+.	http://www.emsl.pnl.gov/ecce:launch_user		ecce
+.	http://www.emsl.pnl.gov/ecce:metaPotentialsDocument		MetaPotentialModel.mpot
+.	http://www.emsl.pnl.gov/ecce:moleculeDocument		chemsys.mvm
+.	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
+.	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
+.	http://www.emsl.pnl.gov/ecce:owner		ecce
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=23 sent=1798007570.691 idle=0 at=1798007585\nmd point=1000000/1000000 done=yes\ngmx-temp step=1000000 temp=3877.119533 avg=3507.34 sd=262.7 n=1001\ngmx-temp~ temp=3179.16012,3482.718076,3960.598174,3719.367176,3293.200776,3371.885674,3473.821371,3406.17207,3845.844278,3756.369152,3514.920318,3332.301308,3693.336798,3851.462785,3572.690784,3346.16467,3373.923346,3654.826277,3758.720278,3506.20492,3316.361414,3477.9793,3402.331715,3685.114455,3446.929961,4238.409564,3603.561765,3142.253127,3324.291924,3562.536233,3978.050228,3572.367722,3353.206141,3439.03552,3887.353645,3708.624911,3314.889711,3214.560351,3412.568269,3467.095687,3719.741081,3256.488755,3346.938373,3205.047838,3511.290471,3867.109516,3504.35333,3488.107179,3372.19463,3598.866222,3422.052083,3451.328557,3386.075392,3427.130413,3743.591046,3662.805918,3430.179671,3299.320653,3741.458306,3877.119533\n
+.	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
+.	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
+.	http://www.emsl.pnl.gov/ecce:rerun		false
+.	http://www.emsl.pnl.gov/ecce:resourcetype		virtual_document
+.	http://www.emsl.pnl.gov/ecce:reviewed		false
+.	http://www.emsl.pnl.gov/ecce:reviewedDate		
+.	http://www.emsl.pnl.gov/ecce:runLogDocument		eccejobstorelog.ecce_run_log
+.	http://www.emsl.pnl.gov/ecce:runStatusReason		
+.	http://www.emsl.pnl.gov/ecce:runtype		Molecular Dynamics
+.	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
+.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 06:32:23 GMT
+.	http://www.emsl.pnl.gov/ecce:state		Complete
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798007543
+.	http://www.emsl.pnl.gov/ecce:theory		FF/ReaxFF
+.	http://www.emsl.pnl.gov/ecce:version		22 Jul 2025 - Update 6

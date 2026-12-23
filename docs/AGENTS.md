@@ -3374,3 +3374,11 @@ other input generators.  Parity with the Perl they replace is held by
 `parsers_ai_inputs` (24 `vina/*` cases: every deck, side file, stdout, stderr
 and exit code) and `parsers_vina_port` (17 cases for the two helpers, run
 against the originals kept in `tests/parsers/perl/` whenever perl is there).
+
+## Example set of the LAMMPS pack: Reactive Molecular Dynamics (#1177)
+
+`packs/LAMMPS/examples/reactive-dynamics/lammps-hydrogen-burning`, a stored ReaxFF
+run (SPECIESTAB, TEVEC, GEOMTRACE). It was made with
+`tools/examples/make_launched_example.py --build BUILD packs/LAMMPS/examples/hydrogen-burning`,
+which launches the example's own deck through ECCE with a program that replays
+the stored output; use the same tool for any other long run.

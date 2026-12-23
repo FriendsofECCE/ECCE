@@ -1,0 +1,9 @@
+ES.Runtype.LAMMPS.Ensemble|NVT||1|1|menu_input
+ES.Runtype.LAMMPS.FrameEvery|10000||1|1|integer_input
+ES.Runtype.LAMMPS.ReactiveTimeStep|0.1|fs|1|1|float_input
+ES.Runtype.LAMMPS.Seed|1177||1|1|integer_input
+ES.Runtype.LAMMPS.Steps|1000000||1|1|integer_input
+ES.Runtype.LAMMPS.TempDamp|100|fs|1|1|float_input
+ES.Runtype.LAMMPS.Temperature|3500|K|1|1|float_input
+ES.Runtype.LAMMPS.ThermoEvery|100||1|1|integer_input
+ES.Theory.LAMMPS.Potential|ffield.reax.cho: C H O (C/H/O combustion)||1|1|menu_input

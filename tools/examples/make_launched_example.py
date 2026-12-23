@@ -130,7 +130,7 @@ def place(calc, output, dst, name):
     """DST with the output and stored/, in the form of the shipped examples."""
     import preparse
     shutil.rmtree(str(dst), ignore_errors=True)
-    shutil.copytree(str(calc), str(dst / "stored" / name))
+    shutil.copytree(str(calc), str(dst / "stored" / name), ignore=shutil.ignore_patterns("*.lock"))
     out = dst / (name + output.suffix)
     shutil.copyfile(str(output), str(out))
     (dst / "stored/stamp").write_text(preparse.stamp(str(out)) + "\n")
