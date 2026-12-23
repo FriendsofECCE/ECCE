@@ -1488,7 +1488,9 @@ wxWindow* WxMachineRegister::createJobScriptPage(wxWindow* parent)
     adv->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { this->editFile(); });
 
     p_cshTimer = new wxTimer(this);
-    this->Bind(wxEVT_TIMER, [this](wxTimerEvent&) { this->blocksCheckCsh(); });
+    // by its id: without one this handler takes the test job's timer too
+    this->Bind(wxEVT_TIMER, [this](wxTimerEvent&) { this->blocksCheckCsh(); },
+               p_cshTimer->GetId());
     return page;
 }
 
