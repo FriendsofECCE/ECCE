@@ -108,12 +108,10 @@ class Gaussian16(Generator):
         if self.value('Category') == b'SE':
             source = b' '
         elif self.explicit:
-            ds, fs = self.checkForDsAndFs()
-            source = b'/GEN '
-            if ds:
-                source += b'5D ' if 's' in self.flags else b'6D '
-            if fs:
-                source += b'7F ' if 's' in self.flags else b'10F '
+            self.checkForDsAndFs()
+            # Sets that Gaussian names inside /GEN bring their own default,
+            # so the choice is written whether or not an explicit d or f occurs.
+            source = b'/GEN ' + (b'5D 7F ' if 's' in self.flags else b'6D 10F ')
         else:
             source = b'/' + self.basis_name + (b' 5D 7F ' if 's' in self.flags else b' 6D 10F ')
         if self.has_ecps:
