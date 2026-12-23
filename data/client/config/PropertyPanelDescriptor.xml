@@ -420,6 +420,14 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Band Structure</name>
+    <group>Orbitals</group>
+    <class>BandPanel</class>
+    <consumer>true</consumer>
+    <property name="BANDS"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>MO Diagram</name>
     <group>Orbitals</group>
     <class>MoDiagramPanel</class>

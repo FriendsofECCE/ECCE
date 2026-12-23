@@ -96,6 +96,8 @@ def output_checks(name, path):
               name + ': a frame is that of its step')
 
     corners = re.findall(r'^path +\d+ +\S+ +\S+ +\S+ +\S+ +(\S+)$', text, re.M)
+    filled = re.findall(r'^Band structure: .*?(\d+) filled', text, re.M)
+    check(last(found, 'BANDFILL') == [float(v) for v in filled], name + ': BANDFILL', (last(found, 'BANDFILL'), filled))
     if '-bands' in name:
         labels = found['BANDPATH'][-1][1].split('rowlabels:\n')[1].split('\n')[0].split()
         check(labels == corners and 'Gamma' in ' '.join(labels).replace('G ', 'Gamma '), name + ': labels of the path', labels[:12])

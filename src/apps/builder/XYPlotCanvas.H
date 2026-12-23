@@ -203,6 +203,16 @@ class XYPlotCanvas : public wxPanel
     /** Cut the y axis at `top` (0: show everything), for tall peaks that
      *  would flatten the rest of the curve. */
     void setYLimit(double top) { p_yLimit = top; p_zoomed = false; p_whole = false; Refresh(); }
+    /** Fix the y axis to [lo, hi] whatever the data (a chosen energy window);
+     *  hi <= lo gives the data range back. */
+    void setYRange(double lo, double hi)
+    {
+      p_yFixed = hi > lo; p_yFixLo = lo; p_yFixHi = hi;
+      p_zoomed = false; p_whole = false; Refresh();
+    }
+    /** The line labels take the place of the numeric x ticks and the x grid
+     *  (a path through the Brillouin zone has corners, not an x scale). */
+    void setLinesAsXTicks(bool on) { p_linesAsTicks = on; Refresh(); }
 
     /** Axis transforms.  The data stay in real units; only where they are
      *  drawn changes, and the ticks stay in real units.  Points a scale
@@ -470,8 +480,10 @@ class XYPlotCanvas : public wxPanel
         vRows = std::max(1, (int)edge.size());
       }
       const int vRow = haveV ? (ch + 4) * vRows : 0;
+      const bool vAsTicks = haveV && p_linesAsTicks;
+      const int labelTop = vAsTicks ? 6 : ch + 8;   // below the frame
       const int bottom = p_showXAxis
-          ? ch + 12 + vRow + (xTitle ? th + 12 : 0) : 8;
+          ? (haveV ? labelTop + 4 : ch + 12) + vRow + (xTitle ? th + 12 : 0) : 8;
       const int plotW = std::max(40, size.x - left - right);
       const int plotH = std::max(30, size.y - top - bottom);
       p_plot = wxRect(left, top, plotW, plotH);
@@ -481,6 +493,7 @@ class XYPlotCanvas : public wxPanel
       makeTicks(true, ylo, yhi, plotH, std::max(3, plotH / 45), yv, ys);
       p_yTickVals = yv;
       makeTicks(false, xlo, xhi, plotW, std::max(3, plotW / 80), xv, xs);
+      if (vAsTicks) { xv.clear(); xs.clear(); }
 
       //  Grid.
       dc.SetBrush(*wxTRANSPARENT_BRUSH);
@@ -589,7 +602,7 @@ class XYPlotCanvas : public wxPanel
           for (int r = 0; r < vRows && row < 0; r++)
             if (x - e.x / 2 >= edge[r] + 4) row = r;
           if (row < 0) continue;
-          dc.DrawText(name, x - e.x / 2, p_plot.GetBottom() + ch + 8 + row * (ch + 4));
+          dc.DrawText(name, x - e.x / 2, p_plot.GetBottom() + labelTop + row * (ch + 4));
           edge[row] = x + e.x / 2;
           p_vlinesShown.push_back(name);
         }
@@ -599,7 +612,7 @@ class XYPlotCanvas : public wxPanel
       if (xTitle) {
         const wxSize e = dc.GetTextExtent(p_xLabel);
         dc.DrawText(p_xLabel, p_plot.x + (p_plot.width - e.x) / 2,
-                    std::min(p_plot.GetBottom() + ch + 10 + vRow, size.y - e.y - 4));
+                    std::min(p_plot.GetBottom() + (haveV ? labelTop + 2 : ch + 10) + vRow, size.y - e.y - 4));
       }
       if (yTitle) drawVerticalText(dc, p_yLabel, 6, p_plot.y + p_plot.height / 2,
                                    p_plot.height);
@@ -624,6 +637,9 @@ class XYPlotCanvas : public wxPanel
     bool p_shadeOn = false;
     double p_shadeLo = 0, p_shadeHi = 0;
     double p_yLimit = 0.0;
+    bool p_yFixed = false;
+    double p_yFixLo = 0.0, p_yFixHi = 0.0;
+    bool p_linesAsTicks = false;
     bool p_whole = false;
     XScale p_xScale = X_LINEAR;
     bool p_yLog = false;
@@ -848,6 +864,7 @@ class XYPlotCanvas : public wxPanel
         *ylo = y0 - 0.06 * (lim - y0);
       }
       if (x1 == x0) { *xlo = x0 - dx / 2; *xhi = x0 + dx / 2; }
+      if (p_yFixed && !p_yLog) { *ylo = ty(p_yFixLo); *yhi = ty(p_yFixHi); }
       return true;
     }
 
