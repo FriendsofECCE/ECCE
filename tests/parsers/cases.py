@@ -2655,6 +2655,21 @@ CASES = [
         },
     ),
     dict(
+        # A real run of the same input with the results of the optimised
+        # structure written before the frequencies start (#602): at the end
+        # the stored results are the same as above.
+        name='ecceqm-h2o-optfreq-early',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_optfreq_early.qmout',
+        parse_args=('.', 'GeoVib', 'SCF', 'HF', '0'),
+        expect={
+            'TE': dict(keys={'TE': {'values': '-74.965901191978'}}),
+            'VIBFREQ][VIBIR': dict(keys={
+                'VIBFREQ': {'size': '9', 'units': 'cm-1'},
+                'VIBIR': {'size': '9', 'units': 'KM/Mole'}}),
+        },
+    ),
+    dict(
         #  Vibration with "raman true": VIBRAM/VIBRAMDEPOL row-aligned with
         #  VIBFREQ (translations and rotations at 0) and the polarisability.
         name='ecceqm-h2o-raman',
