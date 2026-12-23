@@ -14,3 +14,4 @@ changing a reader: the formats look interchangeable and are not.
 
 - [A picker that needs a name and a thumbnail writes to the project before the user agrees to anything (#1416)](opening-a-file-writes-to-the-project.md)
 - [`.cif` is two formats; which one decides whether residues survive (#1415)](cif-is-two-formats.md)
+- [The COD drops connections and has no row limit; the PDB answers "nothing" with 204 (#959)](fetching-from-pdb-and-cod-959.md)

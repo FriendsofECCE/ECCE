@@ -8385,6 +8385,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/help
     apps/layout2
     apps/local_file
+    apps/fetch_dialog
     apps/modiagram_aufbau
     apps/modiagram_degenerate_click
     apps/modiagram_mopac

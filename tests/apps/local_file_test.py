@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builder File > Add Structure from File and Open use the platform's file
+"""Builder File > Add Structure > From This Computer and Open use the platform's file
 chooser (#342); ECCE_TEST_LOCAL_FILE stands in for the pick, since a native
 dialog cannot be driven.
 
@@ -29,7 +29,7 @@ H   0.000 -0.757 -0.467
 """
 
 CASES = (
-    ("add", ["wait 2000", "cmd clear", "menu File|Add Structure from File...",
+    ("add", ["wait 2000", "cmd clear", "menu File|From This Computer...",
              "wait 2000", "info"], "BuilderAddStructure"),
     ("open", ["wait 2000", "menu File|Open...", "wait 3000", "info"],
      "BuilderOpen"),

@@ -38,6 +38,7 @@ Commands that work on the stored data directly (no running ECCE needed for local
 | `ecce-batch-smiles [--template CALC] [--dry-run] [--replace] [--launch] [--json] <folder> <table.csv\|.tsv\|->` | One calculation per row of a table of names, SMILES and measured values (Batch Add from SMILES). `--launch` needs a running ECCE. |
 | `ecce-qsar table\|pca\|pls\|predict\|columns\|groups ...` | Descriptor table of a folder of calculations, PCA and PLS models of it. `ecce-qsar --help`. |
 | `ecce-umbrella windows\|extract\|wham <calc>...` | Umbrella-sampling windows from a GROMACS pull run, and WHAM (needs `gmx`). |
+| `ecce-fetch-structure search\|get pdb\|cod ...` | Find and download a structure from the Protein Data Bank or the Crystallography Open Database (`--json`); cite what it names. |
 | `ecce-xrd fibre\|powder\|layer\|frame <structure> [--out FILE]...` | Calculated diffraction patterns; `--measured FILE` overlays a measured powder pattern. |
 | `ecce-xrd reflection <structure> H K L [--source cu] [--json]` | Bragg's law and the structure factor of one reflection, atom by atom, and why it is absent. |
 | `ecce-workflow make\|move\|create ...` | Make or extend a workflow from calculations of a folder. Asks the running Organizer, so ECCE must be open. |

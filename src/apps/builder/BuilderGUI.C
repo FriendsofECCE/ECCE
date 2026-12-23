@@ -41,6 +41,7 @@ const wxWindowID BuilderGUI::ID_FRAME_Builder = wxNewId();
 const wxWindowID BuilderGUI::ID_UNSELECT = wxNewId();
 const wxWindowID BuilderGUI::ID_IMPORT = wxNewId();
 const wxWindowID BuilderGUI::ID_IMPORT_REMOTE = wxNewId();
+const wxWindowID BuilderGUI::ID_IMPORT_DATABASE = wxNewId();
 const wxWindowID BuilderGUI::ID_OPEN_REMOTE = wxNewId();
 const wxWindowID BuilderGUI::ID_SELECT_REVERSE = wxNewId();
 const wxWindowID BuilderGUI::ID_SELECT_WITHIN = wxNewId();
@@ -80,6 +81,7 @@ BEGIN_EVENT_TABLE( BuilderGUI, ewxTool )
 
     EVT_MENU( ID_IMPORT, BuilderGUI::OnImportChemsysClick )
     EVT_MENU( ID_IMPORT_REMOTE, BuilderGUI::OnImportRemoteClick )
+    EVT_MENU( ID_IMPORT_DATABASE, BuilderGUI::OnImportDatabaseClick )
     EVT_MENU( ID_OPEN_REMOTE, BuilderGUI::OnOpenRemoteClick )
 
     EVT_MENU( ID_IMPORTCALC, BuilderGUI::OnImportCalcClick )
@@ -194,8 +196,11 @@ void BuilderGUI::CreateControls()
 
     ewxMenuBar* menuBar = new ewxMenuBar;
     wxMenu* itemMenu3 = new wxMenu;
-    itemMenu3->Append(ID_IMPORT, _("Add Structure from File..."), _T(""), wxITEM_NORMAL);
-    itemMenu3->Append(ID_IMPORT_REMOTE, _("Add Structure from Remote Machine..."), _T(""), wxITEM_NORMAL);
+    wxMenu* addMenu = new wxMenu;
+    addMenu->Append(ID_IMPORT, _("From This Computer..."), _T(""), wxITEM_NORMAL);
+    addMenu->Append(ID_IMPORT_REMOTE, _("From a Remote Machine..."), _T(""), wxITEM_NORMAL);
+    addMenu->Append(ID_IMPORT_DATABASE, _("From a Database..."), _T(""), wxITEM_NORMAL);
+    itemMenu3->Append(wxID_ANY, _("Add Structure"), addMenu);
     itemMenu3->Append(ID_IMPORTCALC, _("Import Calculation from Output File..."), _T(""), wxITEM_NORMAL);
     itemMenu3->Append(wxID_NEW, _("New\tCtrl+n"), _T(""), wxITEM_NORMAL);
     itemMenu3->Append(wxID_OPEN, _("Open...\tCtrl+o"), _T(""), wxITEM_NORMAL);

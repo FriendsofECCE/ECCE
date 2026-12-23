@@ -1704,15 +1704,38 @@ the first. The key can still be typed. The same ranking and range formatter
 are `LigandSelect::ligandCandidates`/`atomRangeString` (`include/tdat/LigandSelect.H`).
 In the Organizer's editor tab Runtype Details opens in the Set-up area (`setup runtype`; `setup info` reports `ligandpick=N`, the candidates listed, and `setup set ES.Runtype.Docking.LigandAtoms 10-15` sets the key); the standalone editor runs the Python dialog. `ECCE_VINA_TRACE=1` makes the Python dialog print how it chose the default (`VINADLG:` lines on the editor's stderr).
 
-**Local file chooser (#342).** Builder File > Open... and Add Structure from
-File... use the platform's file dialog (`ecceLocalFile`,
+**Local file chooser (#342).** Builder File > Open... and Add Structure > From This
+Computer... use the platform's file dialog (`ecceLocalFile`,
 `include/wxgui/LocalFileDialog.H`, last folder per use in
-`LocalFileDialog.ini`); "... from Remote Machine..." keeps ECCE's dialog for
+`LocalFileDialog.ini`); "From a Remote Machine..." keeps ECCE's dialog for
 registered machines and data servers. A native dialog cannot be driven, so
 `ECCE_TEST_LOCAL_FILE=<path>` makes the chooser return that path without
 showing (stderr `LOCALFILE: <key> -> <path>`); Builder script
-`menu File|Add Structure from File...` then reads it. `ECCE_TEST_OPEN` drives
+`menu File|From This Computer...` then reads it. `ECCE_TEST_OPEN` drives
 the remote item. Test: `tests/apps/local_file_test.py`.
+
+**Structures from databases (#959).** `ecce-fetch-structure` searches and
+downloads from the Protein Data Bank (`pdb`) and the Crystallography Open
+Database (`cod`), one structure per call:
+
+    ecce-fetch-structure search pdb|cod [TEXT] [--formula C10H10Fe] [--elements Na,Cl [--only]] [--limit N] [--json] [--out FILE]
+    ecce-fetch-structure get pdb|cod ID [--assembly N] [--out FILE | --dir DIR] [--json]
+
+TEXT is a name, words or an identifier. `--formula` in the PDB is a ligand's;
+`--elements` is COD only. `search --json` gives `total` (-1: more than shown,
+number unknown) and `results` (`id`, `title`, `citation`, `year`, `coordinates`,
+and `method`, `resolution`, `assemblies` for the PDB or `formula`, `space_group`
+for the COD); `get --json` gives `file`, `citation`, `licence`, `page`. The file
+is mmCIF (PDB) or CIF (COD) with source, citation and licence as comments at the
+top; pass the citation on to the user. Exit codes: 0 done, 1 wrong arguments,
+2 nothing found, 3 no connection, 4 service error, 5 time limit (`--timeout`,
+60 s), 6 file not written. The proxy is the one of `https_proxy` or the system.
+Do not loop over many entries: the databases have their own bulk downloads.
+In the Builder: File > Add Structure > From a Database...; script `fetchdlg
+open|source pdb/cod|by text/formula/elements/only|search WORDS|select ID|assembly
+N|get|stop|state|close` (a search runs beside the program: `wait`, then `state`,
+until `busy=0`). Tests: `fetch_structure`, `apps_fetch_dialog`;
+`tests/fetch/fetch_test.py --live` asks the real services.
 
 **Vina scoring (#1278).** Theory Details key `ES.Theory.Vina.Scoring`,
 `vina` (default) or `vinardo` (`setup set ES.Theory.Vina.Scoring vinardo`).
@@ -3457,6 +3480,7 @@ launcher, without command wrappers for these tools.
 | `ecce-rate` | TST rate constants with Wigner/Eckart tunnelling from reactant, TS and product calculations |
 | `ecce-force-compare` | Compare stored forces (command line only) |
 | `ecce-mlp` | Run an ML potential job from its input file |
+| `ecce-fetch-structure` | Find and download structures from the PDB and the COD |
 | `ecce-confsearch` | Run a simple conformer search from its input file |
 | `ecce-qm` | Run the bundled quantum chemistry program, when built |
 | `ecce-results` | Convert and inspect results files, when built with HDF5 |

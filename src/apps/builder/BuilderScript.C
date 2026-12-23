@@ -242,6 +242,7 @@
 #include "StressPanel.H"
 #include "NmrPanel.H"
 #include "DistortBondsDialog.H"
+#include "StructureFetchDialog.H"
 #include "wxgui/ewxModalGuard.H"
 
 namespace {
@@ -1871,6 +1872,18 @@ void Builder::runBuilderScript(const std::string& file)
         bool ok = takeCoordinates(w[2] == "selected" ? "" : w[2], el, xyz,
                                   w.size() > 3 && w[3] == "align", &rmsd);
         fprintf(stderr, "BUILDER: takefrom %s rmsd=%.6g\n", ok ? "ok" : "refused", rmsd);
+      } else if (w[0] == "fetchdlg" && w.size() >= 2) {
+        //  fetchdlg open|source pdb|cod|by text|formula|elements|only|search WORDS|
+        //  select ID|assembly N|get|stop|state|close: Add Structure from a Database.
+        if (w[1] == "open") {
+          wxCommandEvent ev(wxEVT_MENU, ID_IMPORT_DATABASE);
+          OnImportDatabaseClick(ev);
+        } else if (!p_fetchDlg || !p_fetchDlg->scriptCommand(w)) {
+          outcome = "FAIL: fetchdlg " + w[1];
+        }
+        if (p_fetchDlg)
+          fprintf(stderr, "BUILDER: fetchdlg shown=%d %s\n",
+                  p_fetchDlg->IsShown() ? 1 : 0, p_fetchDlg->state().c_str());
       } else if (w[0] == "distortdlg" && w.size() >= 2) {
         //  distortdlg open|fill <dr>|apply|state|close: the modeless dialog.
         if (w[1] == "open") {

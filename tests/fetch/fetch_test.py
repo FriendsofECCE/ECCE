@@ -64,6 +64,10 @@ class Server(http.server.BaseHTTPRequestHandler):
         query = dict(urllib.parse.parse_qsl(url.query))
         if url.path == '/cod/result':
             text = query.get('text', '')
+            if query.get('id') == '9008667':
+                row = dict(json.loads(stored('cod_ferrocene.json'))[0], file='9008667',
+                           title='rocksalt structure', formula='- F Li -', sg='F m -3 m')
+                return self.reply(200, json.dumps([row]).encode())
             if text == 'slow':
                 time.sleep(3)
             if text == 'nothinghere':
@@ -98,12 +102,17 @@ def check(ok, what):
         failures.append(what)
 
 
-def local(work):
+def serve():
+    """Start the server; its address."""
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Server)
     server.daemon_threads = True
     server.handle_error = lambda *a: None       # the program hung up: wanted
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    here = {'ECCE_FETCH_SERVER': 'http://127.0.0.1:%d' % server.server_port}
+    return 'http://127.0.0.1:%d' % server.server_port
+
+
+def local(work):
+    here = {'ECCE_FETCH_SERVER': serve()}
 
     rc, out, err = run('search', 'pdb', 'crambin', '--json', **here)
     found = json.loads(out)
@@ -201,7 +210,8 @@ def live(work):
         check(rc == 0, 'live: COD file')
 
 
-with tempfile.TemporaryDirectory(dir=os.environ.get('ECCE_TEST_TMP')) as folder:
-    (live if '--live' in sys.argv else local)(folder)
-print('%d failures' % len(failures))
-sys.exit(1 if failures else 0)
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(dir=os.environ.get('ECCE_TEST_TMP')) as folder:
+        (live if '--live' in sys.argv else local)(folder)
+    print('%d failures' % len(failures))
+    sys.exit(1 if failures else 0)

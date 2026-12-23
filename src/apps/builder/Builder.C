@@ -174,6 +174,7 @@ using std::vector;
 #include "viz/CenterCmd.H"
 #include "viz/DistortBondsCmd.H"
 #include "DistortBondsDialog.H"
+#include "StructureFetchDialog.H"
 #include "viz/SelectWithinCmd.H"
 #include "viz/ClusterCutCmd.H"
 #include "viz/SolvateCmd.H"
@@ -1511,6 +1512,7 @@ void Builder::createToolPanels()
 void Builder::createReadOnlyIds()
 {
   p_readOnlyDisabledIds.insert(ID_IMPORT);
+  p_readOnlyDisabledIds.insert(ID_IMPORT_DATABASE);
   p_readOnlyDisabledIds.insert(ID_ADD_DUMMY);
   p_readOnlyDisabledIds.insert(ID_ADD_SMILES);
   p_readOnlyDisabledIds.insert(ID_REPLACE_GROUP);
@@ -2937,6 +2939,23 @@ void Builder::OnImportRemoteClick(wxCommandEvent& event)
   if (dialog.ShowModal() == wxID_CANCEL) return;
   importChemicalSystem(dialog.GetPath().ToStdString(), dialog.getType(),
                        dialog.getExt());
+}
+
+
+void Builder::OnImportDatabaseClick(wxCommandEvent& event)
+{
+  if (!p_fetchDlg)
+    p_fetchDlg = new StructureFetchDialog(this, [this](const string& path) {
+      //  Another calculation may have been opened during the download.
+      if (!GetMenuBar()->IsEnabled(ID_IMPORT_DATABASE)) {
+        wxLogWarning("This calculation is read-only: the structure was not "
+                     "added. The file is kept as %s.", wxString::FromUTF8(path.c_str()));
+        return;
+      }
+      importChemicalSystem(path, "", "cif");
+    });
+  p_fetchDlg->Show();
+  p_fetchDlg->Raise();
 }
 
 
@@ -8874,6 +8893,9 @@ void Builder::updateReadOnly(const bool& loadPaneFlag)
       menuBar->EnableTop(menuIdx, !isReadOnly);
     }
   }
+  // These two are in the submenu File > Add Structure, which the loop skips.
+  for (int id : { (int)ID_IMPORT, (int)ID_IMPORT_DATABASE })
+    if (wxMenuItem *item = menuBar->FindItem(id)) item->Enable(!isReadOnly);
   // Iterate through all toolbars looking for disabled ones
   // There is no way to determine if an all toolbar children were disabled 
   vector<wxToolBar*>::iterator toolbarIter;
