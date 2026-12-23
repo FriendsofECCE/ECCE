@@ -55,7 +55,7 @@ def qe_input(c, folder):
                    else "occupations='fixed'")
     rows = lambda m: "\n".join(" ".join(f"{x:.10f}" for x in r) for r in m)
     return f"""&control
-  calculation='scf', prefix='x', outdir='.', pseudo_dir='{folder}', verbosity='high'
+  calculation='scf', prefix='x', outdir='.', pseudo_dir='{folder}', verbosity='high'{', tprnfor=.true., tstress=.true.' if c.get('forces') else ''}
 /
 &system
   ibrav=0, nat={len(c['atoms'])}, ntyp={len(kinds)}, ecutwfc={c['cutoff']}, ecutrho={4 * c['cutoff']}
@@ -100,6 +100,9 @@ def run(name, c, pseudo, work):
     metal = "smearing" in c
     if metal:
         c = dict(c, fermi=float(out.find("band_structure/fermi_energy").text))
+    if c.get("forces"):      # Hartree/bohr per atom, Hartree/bohr^3; a positive pressure has a positive stress
+        three = lambda x: [x[i:i + 3] for i in range(0, len(x), 3)]
+        c = dict(c, forces=three(numbers(out.find("forces").text)), stress=three(numbers(out.find("stress").text)))
     # QE's one-electron term: kinetic, local and nonlocal together.
     return dict(c, qe_input=text.replace(str(pseudo), "PSEUDODOJO"),
                 fft=[int(grid.get(f"nr{i}")) for i in (1, 2, 3)],

@@ -12,6 +12,7 @@ struct Input {
   std::string kpointText;        // as asked for, for the output
   Crystal crystal;
   ScfOptions scf;
+  bool forces = false;
   std::vector<PathCorner> path;  // empty = no band structure
   int pathBands = 0;             // 0 = four above half the electrons, or as many as the SCF has
 };

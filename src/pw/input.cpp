@@ -218,6 +218,11 @@ Input parseInput(std::istream& is, const std::string& folder) {
       else if (v == "methfessel-paxton") o.smearing = Smearing::MethfesselPaxton;
       else if (v != "none") l.fail("the smearing must be gaussian, cold (or marzari-vanderbilt), methfessel-paxton or none");
       l.noMore(2);
+    } else if (key == "forces") {
+      const std::string v = lower(l.word(1));
+      if (v != "yes" && v != "no") l.fail(key + " is yes or no");
+      in.forces = v == "yes";
+      l.noMore(2);
     } else if (key == "smearing_width") {
       o.width = l.energy(1);
     } else if (key == "lattice") {

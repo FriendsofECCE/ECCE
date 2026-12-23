@@ -74,6 +74,7 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `max_iterations N` | of the SCF | 60 |
 | `mixing X` | part of the new density taken in, 0 to 1 | 0.7 |
 | `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0; with smearing 0.8 |
+| `forces yes` or `no` | forces on the atoms, see below | `no` |
 | `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
 | `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z` | required |
 
@@ -118,6 +119,31 @@ gap follows only when none does. ECCE has no view for
 band structures yet; the `bands` group of `results.h5` has room for the k-points
 and energies, not for labels.
 
+### Forces
+
+`forces yes` adds after the energies, in Hartree/bohr and cartesian axes, one line
+per atom in the order of the input:
+
+    Forces (Hartree/bohr)
+          1 Si     -0.0061959731    0.0192568600    0.0077964023
+          2 Si      0.0061959731   -0.0192568600   -0.0077964023
+    End of forces
+
+They are minus the derivative of `TOTAL ENERGY`; for a metal that is the total
+with the smearing term, not `without smearing`. The parts are those of the local
+and the nonlocal potential, the core correction and the Ewald sum. A fifth
+corrects for the density of the last iteration not being fully self-consistent:
+the potential still changes by dV, and the density missing is taken to move with
+the atoms as the free atoms' densities do. It vanishes with convergence. In a
+silicon and an aluminium cell it took away between 40 and 95 % of the error of
+runs stopped after 3 or 4 iterations, but not every time: forces need a converged
+SCF all the same.
+
+The forces do not quite add up to zero, because the exchange-correlation energy
+changes slightly when all atoms move against the FFT grid (3.5e-6 Ry/bohr in NaCl
+at 88 Ry). The same share of this net force is taken off every atom, as Quantum
+ESPRESSO does, and `Net force removed` states it. Forces add 2 to 5 % to the time.
+
 ## What is calculated
 
 The Kohn-Sham equations in plane waves with separable norm-conserving
@@ -150,7 +176,7 @@ energies have no absolute zero either (the average potential is a convention).
   insulator or semiconductor; leave it out there.
 - No spin polarisation, no spin-orbit coupling, no Hubbard U, no hybrid
   functional, no dispersion correction.
-- No forces or stress, so no geometry or cell optimisation.
+- No stress, and no geometry or cell optimisation.
 - No restart file: each run starts from the atomic densities.
 
 ## Comparison with Quantum ESPRESSO
@@ -302,6 +328,12 @@ common materials.
   level within 1 meV; for Cu 2.5e-5 Ry, see the comparison.
 - `pw_metals`: Al with 1 and 4 threads, energy against width for the three
   smearings, a path through the Fermi level, Si with a narrow smearing.
+- `pw_forces`: forces on a moved atom in Si, NaCl and Al (4 atoms, cold smearing)
+  against central differences of the total energy, step 1e-4 bohr, limit 1e-5
+  Ry/bohr (found: 9e-7 at most). `pw_scf_unit` has the correction for a run stopped
+  early, which must halve the error at least.
+- `pw_forces_reference`: the same crystals against pw.x, within 2e-5 Ry/bohr; skipped
+  until `make_forces_reference.py` has made `forces_reference.json`.
 - `pw_scf_invariance`: the energy does not change with the number of threads, the
   mixing, a shift of all atoms, or the choice of the 8-atom cell for 2 atoms.
 - `pw_scf_cutoff`: more plane waves lower the energy, in decreasing steps.

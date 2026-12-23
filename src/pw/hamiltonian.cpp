@@ -123,6 +123,8 @@ Hamiltonian::Hamiltonian(const Crystal& crystal, const std::vector<SpeciesTables
             d_(first[i] + m, first[j] + m) = d_(first[j] + m, first[i] + m) = pp.dij(i, j) / volume_;
     }
   }
+  for (std::size_t a = 0; a < crystal.atoms.size(); ++a)
+    for (const Projector& p : crystal.species[crystal.atoms[a].species].pseudo.projectors) owner_.insert(owner_.end(), 2 * p.l + 1, a);
   nonlocalDiagonal_ = Eigen::VectorXd::Zero(n);
   if (total) nonlocalDiagonal_ = (beta_ * d_).cwiseProduct(beta_.conjugate()).rowwise().sum().real();
 }
@@ -181,6 +183,20 @@ double Hamiltonian::nonlocalEnergy(const Eigen::MatrixXcd& psi, const Eigen::Vec
   if (!beta_.cols()) return 0;
   const Eigen::MatrixXcd overlap = beta_.adjoint() * psi;
   return overlap.conjugate().cwiseProduct(d_ * overlap).colwise().sum().real().dot(weights);
+}
+
+std::vector<Vector3d> Hamiltonian::nonlocalForces(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights, std::size_t atoms) const {
+  std::vector<Vector3d> out(atoms, Vector3d::Zero());
+  if (!beta_.cols()) return out;
+  const Eigen::MatrixXcd scaled = d_ * (beta_.adjoint() * psi) * weights.asDiagonal();
+  for (int c = 0; c < 3; ++c) {
+    Eigen::VectorXcd iq(psi.rows());
+    for (Eigen::Index g = 0; g < iq.size(); ++g) iq[g] = cplx(0, waves_.q[g][c]);
+    const Eigen::MatrixXcd slope = beta_.adjoint() * (iq.asDiagonal() * psi);
+    const Eigen::VectorXd each = scaled.conjugate().cwiseProduct(slope).rowwise().sum().real();
+    for (Eigen::Index p = 0; p < each.size(); ++p) out[owner_[p]][c] -= 2 * each[p];
+  }
+  return out;
 }
 
 Eigen::MatrixXcd Hamiltonian::atomicOrbitals(const Crystal& crystal, const std::vector<SpeciesTables>& tables) const {

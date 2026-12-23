@@ -4,9 +4,12 @@
 
 namespace pw {
 
+struct EwaldDerivatives {
+  std::vector<Vector3d> forces;    // Hartree/bohr
+};
 // Per cell, in Hartree.  splitting is the exponent of the Gaussian charges, 0 =
 // chosen from the volume; the energy does not depend on it.
 double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& cartesian, const std::vector<double>& charge,
-                   double splitting = 0);
+                   double splitting = 0, EwaldDerivatives* derivatives = nullptr);
 
 }  // namespace pw

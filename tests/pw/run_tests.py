@@ -320,6 +320,65 @@ def metals(exe, pseudo):
     return good
 
 
+def read_forces(r):
+    """Forces and the net force taken off them, Hartree/bohr."""
+    block = r["text"].split("\nForces (Hartree/bohr)\n")[1].split("End of forces")[0]
+    net = re.search(r"Net force removed +(\S+) (\S+) (\S+)", r["text"]).groups()
+    return [[float(x) for x in line.split()[2:]] for line in block.splitlines()], [float(x) for x in net]
+
+
+def forces(exe, pseudo, *names):
+    """Forces against central differences of the total energy, all three directions of the moved atom."""
+    from make_forces_reference import CASES
+    good = True
+    step = 1e-4                                                 # bohr
+    for name in names or CASES:
+        c = CASES[name]
+        moved = 0 if name == "al4_moved" else 1
+        r = scf(exe, scf_input(c, pseudo, "forces yes"))
+        f, net = read_forces(r)
+        time = float(re.search(r"Time for the forces (\S+)", r["text"]).group(1))
+        cell = c["lattice"]
+        det = lambda m: sum(m[0][i] * (m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3]) for i in range(3))
+        worst = 0.0
+        for axis in range(3):
+            unit = [step * (i == axis) for i in range(3)]
+            change = [det([unit if i == j else cell[i] for i in range(3)]) / det(cell) for j in range(3)]
+            e = []
+            for sign in (1, -1):
+                atoms = [list(a) for a in c["atoms"]]
+                atoms[moved][1:] = [x + sign * d for x, d in zip(atoms[moved][1:], change)]
+                e.append(scf(exe, scf_input(dict(c, atoms=atoms), pseudo))["energy"]["TOTAL ENERGY"])
+            # The energy knows the net force, which the output has taken off.
+            got = 2 * (f[moved][axis] + net[axis] / len(f))
+            want = -2 * (e[0] - e[1]) / (2 * step)
+            print("%-11s %s: force %+.7f, difference of the energy %+.7f Ry/bohr (%+.1e)" % (name, "xyz"[axis], got, want, got - want))
+            worst = max(worst, abs(got - want))
+        zero = max(abs(sum(x[i] for x in f)) for i in range(3))
+        ok = worst < 1e-5 and zero < 1e-8
+        print("%-11s net %.1e Ry/bohr; forces %.2f s of %.2f s%s" % (name, 2 * max(map(abs, net)), time, r["wall"], "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
+def forces_reference(exe, pseudo, *names):
+    """Forces against stored pw.x runs, which take off the net force too."""
+    stored = os.path.join(HERE, "forces_reference.json")
+    if not os.path.exists(stored):
+        print("no forces_reference.json: make it with make_forces_reference.py")
+        sys.exit(77)
+    with open(stored) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name in names or cases:
+        c = cases[name]
+        f = read_forces(scf(exe, scf_input(c, pseudo, "forces yes")))[0]
+        worst = 2 * max(abs(x - y) for a, b in zip(f, c["forces"]) for x, y in zip(a, b))
+        print("%-11s largest difference from pw.x %.1e Ry/bohr (limit 2e-5)" % (name, worst))
+        good &= worst < 2e-5
+    return good
+
+
 def path_block(points):
     return "kpath\n" + "\n".join("  %.10g %.10g %.10g %s %s" % (*p[:4], "" if p[4] is None else p[4]) for p in points) + "\nend"
 
@@ -417,7 +476,7 @@ def bands_reference(exe, pseudo):
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors,
-             "bands": bands, "bands_reference": bands_reference}
+             "forces": forces, "forces_reference": forces_reference, "bands": bands, "bands_reference": bands_reference}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

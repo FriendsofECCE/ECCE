@@ -63,6 +63,8 @@ class Hamiltonian {
   // Sums over the columns, each with its weight.
   double kineticEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const;
   double nonlocalEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const;
+  // Forces of the nonlocal potential on the atoms.
+  std::vector<Vector3d> nonlocalForces(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights, std::size_t atoms) const;
   // Atomic orbitals of the files, one column each; may be none.
   Eigen::MatrixXcd atomicOrbitals(const Crystal& crystal, const std::vector<SpeciesTables>& tables) const;
 
@@ -73,6 +75,7 @@ class Hamiltonian {
   Eigen::VectorXd kinetic_, nonlocalDiagonal_;
   Eigen::MatrixXcd beta_;
   Eigen::MatrixXd d_;               // D / V
+  std::vector<std::size_t> owner_;  // the atom of each column of beta_
   const Eigen::VectorXd* v_ = nullptr;
   double mean_ = 0;
 };
