@@ -392,7 +392,7 @@ void jobstore_main(RCommand* rconn, const string& jobId,
   Ecce::initialize();
 
   // initialize everything but DB
-  DavDebug::setDebugContext("/tmp/davjobstore");
+  DavDebug::setDebugContext(DavDebug::defaultPath("davjobstore").c_str());
 
   DefaultDavAuth authhandler;
   EDSIFactory::addAuthEventListener(&authhandler);
@@ -1333,7 +1333,7 @@ int cleanup(int exitStatus)
     } else if (remoteconn != (RCommand*)0 && remoteconn->isOpen()) {
       // The monitor stream may still hold the login (a kill message).
       remoteconn->stopStream();
-      (void)remoteconn->exec("/bin/rm -f eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf "
+      (void)remoteconn->exec("\\rm -f eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf "
                              "eccejobmonitor.propbuf *.desc");
       delete remoteconn;
     }
@@ -2108,7 +2108,7 @@ void interactGetFiles(void)
       string base = fileStrs[it];
       base = base.substr(base.rfind('/') + 1);
       string listing;
-      bool matched = localconn->execout(string("/bin/ls -d -- ") + base,
+      bool matched = localconn->execout(string("\\ls -d -- ") + base,
                                         listing);
       string line;
       if (matched && !listing.empty()) {
@@ -2183,7 +2183,7 @@ void interactGetFiles(void)
   string lsout, fileName;
   string storedExtra;
   auto storeMatches = [&](const char* pattern) {
-    if (!localconn->execout(string("/bin/ls -d -- ") + pattern, lsout)) return;
+    if (!localconn->execout(string("\\ls -d -- ") + pattern, lsout)) return;
     StringTokenizer files(lsout, "\n\r");
     while (!(fileName=files.next()).empty()) {
       calcPutOutFileName(fileName, "");
@@ -2228,7 +2228,7 @@ void interactGetFiles(void)
     bool uploadTrj = false;
     bool uploadRst = false;
     bool uploadPmf = false;
-    if (localconn->execout("/bin/ls *.trj", lsout)) {
+    if (localconn->execout("\\ls *.trj", lsout)) {
       StringTokenizer trjFiles(lsout, " \t\n\r");
       while (!(fileName=trjFiles.next()).empty()) {
         if (cpMdStoreTrj == "server")
@@ -2238,7 +2238,7 @@ void interactGetFiles(void)
       }
     }
 
-    if (localconn->execout("/bin/ls *.rst", lsout)) {
+    if (localconn->execout("\\ls *.rst", lsout)) {
       StringTokenizer rstFiles(lsout, " \t\n\r");
       while (!(fileName=rstFiles.next()).empty()) {
         if (cpMdStoreTrj == "server")
@@ -2248,7 +2248,7 @@ void interactGetFiles(void)
       }
     }
 
-    if (localconn->execout("/bin/ls *.pmf", lsout)) {
+    if (localconn->execout("\\ls *.pmf", lsout)) {
       StringTokenizer pmfFiles(lsout, " \t\n\r");
       while (!(fileName=pmfFiles.next()).empty()) {
         if (cpMdStoreTrj == "server")

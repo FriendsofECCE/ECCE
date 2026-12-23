@@ -4,6 +4,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <vector>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "dock/DockPrep.H"
 #include "tdat/Fragment.H"
@@ -68,8 +72,18 @@ bool DockFragmentIO::read(Fragment& frag, std::istream& in,
   // pass, so any temporary name will do.
   const char* d = getenv("TMPDIR");
   if (!d) d = getenv("TEMP");
-  std::string tmp = std::string(d ? d : "/tmp") + "/ecce-structure-" +
+  std::string tmp = std::string(d && *d ? d : "/tmp") + "/ecce-structure-" +
                     std::to_string((long)rand()) + "." + type;
+#ifndef _WIN32
+  {
+    // mkstemps creates the file exclusively, so no link can be waiting there
+    std::string t = std::string(d && *d ? d : "/tmp") + "/ecce-structure-XXXXXX." + type;
+    std::vector<char> buf(t.begin(), t.end());
+    buf.push_back('\0');
+    int fd = mkstemps(&buf[0], (int)type.size() + 1);
+    if (fd >= 0) { close(fd); tmp = &buf[0]; }
+  }
+#endif
   {
     std::ofstream os(tmp.c_str(), std::ios::binary);
     if (!os) { s_error = "cannot write " + tmp; return false; }

@@ -23,6 +23,7 @@
 using namespace std;
 
 // application includes
+#include "util/Filesystem.H"
 #include "util/Ecce.H"
 #include "util/ErrMsg.H"
 #include "util/Host.H"
@@ -507,8 +508,8 @@ string RunMgmt::cleanServerDirs(const TaskJob *calc)
     // With the changed model, just look to see of jobpath is set.
     if (remoteDir != "") {
       string output;
-      string cmd1 = "/bin/rm -f " + remoteDir + "/{*,.ecce.status}";
-      string cmd2 = "/bin/rmdir " + remoteDir;
+      string cmd1 = "\\rm -f " + RCommand::quotePath(remoteDir) + "/{*,.ecce.status}";
+      string cmd2 = "\\rmdir " + RCommand::quotePath(remoteDir);
       RefMachine* refMachine = RefMachine::refLookup(launch.machine);
 
       EE_ASSERT(refMachine,EE_WARNING,"No RefMachine object");
@@ -845,7 +846,7 @@ vector<string> RunMgmt::updateCacheFromComputeHost(const TaskJob* job,
             }
 
             string lloutput;
-            if (rcmd->execout("/bin/ls -l " + filePattern, lloutput)) {
+            if (rcmd->execout("\\ls -l " + filePattern, lloutput)) {
               string rname, rsize;
               string::size_type rpos;
               EcceMap fileMap;
@@ -893,7 +894,7 @@ vector<string> RunMgmt::updateCacheFromComputeHost(const TaskJob* job,
               // file with the same name and size
               RCommand lcmd("system");
               if (lcmd.cd(cacheDir)) {
-                if (lcmd.execout("/bin/ls -l "+filePattern, lloutput)) {
+                if (lcmd.execout("\\ls -l "+filePattern, lloutput)) {
                   string lname, lsize;
                   string::size_type lpos;
                   string lline = lloutput;
@@ -961,7 +962,7 @@ vector<string> RunMgmt::updateCacheFromComputeHost(const TaskJob* job,
                 if (hopMachine != "") {
                   string cmd;
                   for (idx=0; idx < baseFiles.size(); idx++) {
-                    cmd = "/bin/cp -f " + RCommand::quotePath(baseFiles[idx]) + " " +
+                    cmd = "\\cp -f " + RCommand::quotePath(baseFiles[idx]) + " " +
                           RCommand::quotePath(jdata.jobpath);
                     (void)rcmd->exec(cmd);
                   }
@@ -1012,9 +1013,10 @@ vector<string> RunMgmt::updateCacheFromComputeHost(const TaskJob* job,
                    // rename the files with the pid prepended to
                    // guarantee unique names per calcviewer session
                    for (idx = 0; idx < baseFiles.size(); idx++) {
-                     cmd = "/bin/mv -f " + RCommand::quotePath(baseFiles[idx]) + " " +
-                                           RCommand::quotePath(key + baseFiles[idx]);
-                     (void)lcmd.exec(cmd);
+                     std::error_code mvec;
+                     ecce::fs::rename(ecce::fs::path(cacheDir) / baseFiles[idx],
+                                      ecce::fs::path(cacheDir) / (key + baseFiles[idx]),
+                                      mvec);
                    }
                 } else {
                    // could not get files
@@ -1074,7 +1076,7 @@ vector<string> RunMgmt::updateCacheFromDataArchive(const TaskJob* job,
       RCommand lcmd("system");
       if (lcmd.cd(cacheDir)) {
         string lsoutput;
-        if (lcmd.execout("/bin/ls -1 " + filePattern, lsoutput)) {
+        if (lcmd.execout("\\ls -1 " + filePattern, lsoutput)) {
           // Surprisingly, data has \r character
           StringTokenizer tokenizer(lsoutput, " \n\r\t");
           string file;

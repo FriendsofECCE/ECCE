@@ -29,7 +29,7 @@ using namespace std;
 #include "util/WaitingJobs.H"
 
 /**
- * The system's temporary directory: /tmp, or on Windows the user's temp
+ * The system's temporary directory: $TMPDIR or /tmp, or on Windows the user's temp
  * folder (GetTempPath) with forward slashes.
  */
 string TempStorage::systemTempDir()
@@ -44,7 +44,8 @@ string TempStorage::systemTempDir()
       return dir;
    }
 #endif
-   return "/tmp";
+   const char *td = getenv("TMPDIR");   // not "/tmp" on macOS or when set
+   return td && *td ? string(td) : string("/tmp");
 }
 
 

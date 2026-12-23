@@ -2731,6 +2731,9 @@ add_executable(convexhull_test tests/util/convexhull_test.C)
 target_link_libraries(convexhull_test PRIVATE ecceutil)
 add_test(NAME convexhull COMMAND convexhull_test)
 
+# No new literal /tmp or /bin/rm|cp|ls|mv in the C++ sources (#413).
+add_test(NAME literal_paths COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/literal_paths/run_tests.py)
+
 # The ECCE_HIDE_MO_DIAGRAM site setting (#280).
 add_executable(sitehide_test tests/systemfolder/sitehide_test.C)
 target_link_libraries(sitehide_test PRIVATE ecceutil)

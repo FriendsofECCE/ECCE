@@ -3,6 +3,8 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <vector>
 #include <fstream>
 #include <sstream>
 
@@ -75,6 +77,14 @@ std::string tempName(const char* suffix)
   const char* d = getenv("TMPDIR");
   if (!d) d = getenv("TEMP");
   if (!d) d = getenv("TMP");
+#ifndef _WIN32
+  // mkstemps creates the file exclusively: nobody can have put a link there.
+  std::string t = std::string(d && *d ? d : "/tmp") + "/ecce-obabel-XXXXXX" + suffix;
+  std::vector<char> buf(t.begin(), t.end());
+  buf.push_back('\0');
+  int fd = mkstemps(&buf[0], (int)strlen(suffix));
+  if (fd >= 0) { close(fd); return std::string(&buf[0]); }
+#endif
   std::ostringstream o;
   o << (d ? d : "/tmp") << ECCE_DIRSEP << "ecce-obabel-" << (long)getpid()
     << "-" << ++n << suffix;
