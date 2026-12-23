@@ -98,7 +98,9 @@ def closeWithTab(display, tool, url, label, edit=()):
         check(len(pb.answers(log, "inprocess")) == (2 if edit else 1),
               "%s: Cancel leaves the session running" % label,
               str(pb.answers(log, "inprocess")))
-        check((save in pb.answers(log, "answer")) == bool(edit),
+        asked = (save in pb.answers(log, "answer") or
+                 "modal title=Save" in log)
+        check(asked == bool(edit),
               "%s: %s" % (label, "an edit is asked about" if edit
                           else "nothing edited, no Save question"),
               str(pb.answers(log, "answer")) +
