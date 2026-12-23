@@ -10,6 +10,7 @@
   using std::ostrstream;
   using std::ends;
 
+#include "tdat/LatticeDef.H"
 #include "util/DavException.H"
 #include "util/EcceURL.H"
 #include "util/InvalidException.H"
@@ -400,8 +401,11 @@ bool MdTask::getTaskFragment(Fragment& frag)
       istream *pdb = getDataFile(JCode::FRAGMENT_OUTPUT);
       if (pdb) {
         Fragment last;
-        if (last.restorePDB(*pdb) && last.numAtoms() == frag.numAtoms())
+        if (last.restorePDB(*pdb, 1.0, false) && last.numAtoms() == frag.numAtoms()) {
           frag.coordinates(last.coordinates(), last.numAtoms());
+          //  A run at constant pressure ends in another box than it began.
+          if (last.getLattice()) frag.setLattice(new LatticeDef(*last.getLattice()));
+        }
         delete pdb;
         frag.wrapIntoCompactCell(false);
       }
