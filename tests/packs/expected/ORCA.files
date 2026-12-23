@@ -33,15 +33,19 @@ parsers/orca.loewdin
 parsers/orca.mbis
 parsers/orca.mo
 parsers/orca.mulliken
+parsers/orca.nebgeom
+parsers/orca.nebpath
 parsers/orca.npa
 parsers/orca.orbsym
 parsers/orca.pntgrp
+parsers/orca.polar
 parsers/orca.ptmo
 parsers/orca.quadpole
 parsers/orca.s2
 parsers/orca.scan
 parsers/orca.scangeom
 parsers/orca.scanmos
+parsers/orca.scfhist
 parsers/orca.shieldtensor
 parsers/orca.solv
 parsers/orca.solvmodel
@@ -58,6 +62,3 @@ parsers/std2ORCA
 parsers/wrORCAGBS.py
 pixmaps/calcorca.xpm
 verify/ORCA.words
-parsers/orca.polar
-parsers/orca.nebgeom
-parsers/orca.nebpath
