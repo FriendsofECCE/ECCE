@@ -199,3 +199,14 @@ for key, values, unit in (('VIBFREQ', frequencies, b'cm-1'),
     if unit:
         write(b'units:\n' + unit + b'\n')
     write(b'END\n')
+
+# Freq=VCD.  An anharmonic job repeats the modes, so only the first set counts.
+rotatory = [value for row in kept if match(rb'^\s*Rot\. str\.\s+--', row)
+            for value in row.split(b'--', 1)[1].split()][:len(symmetries)]
+if rotatory and len(rotatory) == len(symmetries):
+    header('VIBROT', str(len(symmetries)))
+    write(b'rowlabels:\n')
+    wrapped(labels)
+    write(b'values:\n')
+    wrapped(rotatory)
+    write(b'units:\n10^-44cgs\nEND\n')

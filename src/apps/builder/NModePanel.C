@@ -510,7 +510,7 @@ bool NModePanel::scriptSpectrumClick(int mode, double *mismatch,
    if (!p_isValid || !isGraphShown()) return false;
    *mismatch = p_spectrum->screenMismatch();
    const VibSpectrum& s = p_spectrum->spectrum();
-   const VibKind kind = s.has(VIB_IR) ? VIB_IR : VIB_RAMAN;
+   const VibKind kind = s.firstKind();
    wxPoint at;
    if (!p_spectrum->stickPosition(kind, mode, &at)) return false;
    //  The press and release of a left click, a few pixels below the top
@@ -1062,7 +1062,7 @@ bool NModePanel::exportSpectrumCsv(const wxString& path, VibKind kind)
    IPropCalculation *calc = getCalculation();
    if (p_spectrum == 0 || calc == 0) return false;
    const VibSpectrum& spec = p_spectrum->spectrum();
-   if (!spec.has(kind)) kind = spec.has(VIB_IR) ? VIB_IR : VIB_RAMAN;
+   if (!spec.has(kind)) kind = spec.firstKind();
 
    SpectrumCsvInfo info;
    info.calculation = calc->getURL().getFilePathTail();
@@ -1207,18 +1207,20 @@ static bool spectrumOf(IPropCalculation *expt, VibSpectrum& spectrum,
   PropVector *vec =  (PropVector*) ResultsFromCalc::property(expt, "VIBFREQ");
   PropVector *ivec = (PropVector*) ResultsFromCalc::property(expt, "VIBIR");
   PropVector *rvec = (PropVector*) ResultsFromCalc::property(expt, "VIBRAM");
+  PropVector *cvec = dynamic_cast<PropVector*>(expt->getProperty("VIBROT"));
   PropVecString *symvec = (PropVecString*) expt->getProperty("VIBSYM");
   if (vec == 0) return false;
 
   //  A property the code did not produce gets no pane, rather than a
   //  flat set of unit spikes standing in for it (see fillTable()).
-  vector<double> freq, ir, raman;
+  vector<double> freq, ir, raman, cd;
   vector<string> irrep;
   const int n = vec->rows();
   for (int i = 0; i < n; i++) {
     freq.push_back(vec->value(i));
     if (ivec != 0 && i < ivec->rows()) ir.push_back(ivec->value(i));
     if (rvec != 0 && i < rvec->rows()) raman.push_back(rvec->value(i));
+    if (cvec != 0 && i < cvec->rows()) cd.push_back(cvec->value(i));
     irrep.push_back(symvec != 0 && i < symvec->rows() ? symvec->value(i)
                                                       : string());
   }
@@ -1226,6 +1228,7 @@ static bool spectrumOf(IPropCalculation *expt, VibSpectrum& spectrum,
   spectrum.setModes(freq, irrep);
   if (ivec != 0) spectrum.setIntensities(VIB_IR, ir, ivec->units());
   if (rvec != 0) spectrum.setIntensities(VIB_RAMAN, raman, rvec->units());
+  if (cvec != 0) spectrum.setIntensities(VIB_CD, cd, cvec->units());
   if (hasIntensities != 0) *hasIntensities = ivec != 0 || rvec != 0;
   return true;
 }
@@ -1282,7 +1285,8 @@ bool NModePanel::compareWith(const vector<string>& names)
       if (c->getURL().getFilePathTail() == name) calc = c;
     Compared one = { std::make_shared<VibSpectrum>(), name, string() };
     if (calc == 0 || !spectrumOf(calc, *one.spec) ||
-        !(one.spec->has(VIB_IR) || one.spec->has(VIB_RAMAN))) return false;
+        !(one.spec->has(VIB_IR) || one.spec->has(VIB_RAMAN) ||
+          one.spec->has(VIB_CD))) return false;
     ChemistryTask *task = dynamic_cast<ChemistryTask*>(calc);
     const JCode *code = task ? task->application() : 0;
     if (code) one.code = code->name();
@@ -1815,14 +1819,14 @@ void NModePanel::dumpSpectrumIfRequested()
               s.scale());
       for (int k = 0; k < 2; k++) {
          if (!s.has((VibKind)k)) continue;
-         fprintf(out, "axis %s %s\n", k == VIB_IR ? "ir" : "raman",
+         fprintf(out, "axis %s %s\n", k == VIB_IR ? "ir" : k == VIB_CD ? "vcd" : "raman",
                  s.axisLabel((VibKind)k).c_str());
          const vector<VibStick> st = s.sticks((VibKind)k);
          for (size_t i = 0; i < st.size(); i++) {
             wxPoint at(-1, -1);
             p_spectrum->stickPosition((VibKind)k, st[i].mode, &at);
             fprintf(out, "stick %s %d %.8f %.10g %s %d %d%s\n",
-                    k == VIB_IR ? "ir" : "raman", st[i].mode + 1,
+                    k == VIB_IR ? "ir" : k == VIB_CD ? "vcd" : "raman", st[i].mode + 1,
                     st[i].wavenumber, st[i].intensity,
                     st[i].irrep.empty() ? "-" : st[i].irrep.c_str(), at.x,
                     at.y, st[i].imaginary ? " imaginary" : "");
@@ -1834,7 +1838,7 @@ void NModePanel::dumpSpectrumIfRequested()
             const vector<VibStick> cs = s.compareSticks((VibKind)k);
             for (size_t i = 0; i < cs.size(); i++)
                fprintf(out, "compare-stick %s %d %.8f %.10g\n",
-                       k == VIB_IR ? "ir" : "raman", cs[i].mode + 1,
+                       k == VIB_IR ? "ir" : k == VIB_CD ? "vcd" : "raman", cs[i].mode + 1,
                        cs[i].wavenumber, cs[i].intensity);
          }
       }
@@ -1872,7 +1876,7 @@ void NModePanel::dumpSpectrumIfRequested()
       //  ECCE_SPECTRUM_HOVER=<mode>: the hover box's text for that mode.
       if (const char *hv = getenv("ECCE_SPECTRUM_HOVER")) {
          const int mode = atoi(hv) - 1;
-         const VibKind kind = s.has(VIB_IR) ? VIB_IR : VIB_RAMAN;
+         const VibKind kind = s.firstKind();
          const std::vector<wxString> lines = p_spectrum->readoutLines(kind, mode);
          for (size_t i = 0; i < lines.size(); i++)
             fprintf(out, "hover %zu %s\n", i + 1, (const char*)lines[i].utf8_str());
@@ -1880,7 +1884,7 @@ void NModePanel::dumpSpectrumIfRequested()
       if (click != 0) {
          const int mode = atoi(click) - 1;
          wxPoint at;
-         const VibKind kind = s.has(VIB_IR) ? VIB_IR : VIB_RAMAN;
+         const VibKind kind = s.firstKind();
          if (clicker->stickPosition(kind, mode, &at)) {
             clicker->clickAt(wxPoint(at.x, at.y + 3));
             fprintf(out, "click mode %d: panel mode %d, table row %d, "
@@ -1896,7 +1900,7 @@ void NModePanel::dumpSpectrumIfRequested()
          wxBitmap shot(1000, 700, 24);
          wxMemoryDC wdc(shot);
          wxPoint at;
-         const VibKind kind = s.has(VIB_IR) ? VIB_IR : VIB_RAMAN;
+         const VibKind kind = s.firstKind();
          const int sel = p_spectrumPop->selected();
          if (const char *hv = getenv("ECCE_SPECTRUM_HOVER")) {
             const int hm = atoi(hv) - 1;

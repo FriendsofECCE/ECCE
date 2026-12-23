@@ -178,7 +178,7 @@ Skip=0
 Lines=1
 [END]
 
-[VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM]
+[VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM][VIBROT]
 Script=gaussian-16.vib
 Begin=reduced masses \(AMU\), force constants \(mDyne\/A\)
 Frequency=first
@@ -350,6 +350,16 @@ Begin= I\. ATTRACTORS
 Skip=0
 Frequency=last
 End=^ Total\s+\d+\.\d+\s+\d+\.\d+
+[END]
+
+# Rotatory strengths of the excited states, printed before the states; the
+# velocity table comes first.  End is the electric-only table after both.
+[EXCIROTVEL][EXCIROTLEN]
+Script=gaussian-16.rotatory
+Begin=Rotatory Strengths \(R\) in cgs
+Skip=0
+Frequency=last
+End=<0\|del\|b> \* <b\|r\|0>
 [END]
 
 # TD-DFT/CIS excited states.  One block per geometry, so an Opt+TD job

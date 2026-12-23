@@ -22,3 +22,11 @@ def emit_excited(states):
         if units is not None:
             print(f"units:\n{units}")
         print("END", flush=True)
+
+
+# Circular dichroism: one signed rotatory strength per state, 10^-40 cgs.
+def emit_rotatory(key, values):
+    labels = " ".join(str(index) for index in range(1, len(values) + 1))
+    print(f"key: {key}\nsize:\n{len(values)}\nrowlabels:\n{labels}\nvalues:")
+    print(" ".join(values))
+    print("units:\n10^-40cgs\nEND", flush=True)

@@ -607,6 +607,8 @@
     <consumer>true</consumer>
     <property name="EXCIENERGY"/>
     <property name="EXCIOSC"/>
+    <property name="EXCIROTLEN"/>
+    <property name="EXCIROTVEL"/>
     <property name="EXCISYM"/>
     <property name="EXCITRANS"/>
   </PropertyPanel>

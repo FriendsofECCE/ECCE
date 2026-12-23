@@ -58,6 +58,8 @@ class UvVisPanel : public PropertyPanel, public SpectrumClickTarget
 
   protected:
     void load();
+    void fillCompare();
+    void setCompare(const wxString& name);
     void fillTable();
     void showTransitions(int row);
     void applyWidth();
@@ -71,6 +73,10 @@ class UvVisPanel : public PropertyPanel, public SpectrumClickTarget
     wxTextCtrl *p_detail;
     wxTextCtrl *p_width;
     wxChoice *p_axis;
+    wxChoice *p_rotForm;             // ECD from the velocity or length form
+    wxChoice *p_compare;
+    ExcitedStates p_other;           // the compared calculation's states
+    wxString p_otherName;
     ExcitedStates p_states;
     SpectrumXUnit p_unit;
     double p_fwhm;

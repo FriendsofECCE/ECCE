@@ -636,15 +636,14 @@ End=Hyperfine and quadrupole coupling calculation done in
 # SCF: the energy tolerance is printed once per SCF in its settings (the
 # geometry block's own "Energy Change TolE" has no leading space).
 # TD-DFT/CIS excited states (#383).  One block from the first "EXCITED
-# STATES" header through the electric-dipole absorption table, so both the
-# state listing and the spectrum rows reach orca.excited.  End is the velocity
-# table's header, which no other entry begins on.
-[EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS]
+# STATES" header through the CD tables to the module's run time, so the state
+# listing and every spectrum row reach orca.excited, which lines them up.
+[EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS][EXCIROTLEN][EXCIROTVEL]
 Script=orca.excited
 Begin=^TD-DFT(/TDA)? EXCITED STATES
 Skip=0
 Frequency=last
-End=ABSORPTION SPECTRUM VIA TRANSITION VELOCITY DIPOLE MOMENTS
+End=^Total run time:
 [END]
 
 [PROGRESS]

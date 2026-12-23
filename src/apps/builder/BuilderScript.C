@@ -2183,6 +2183,7 @@ void Builder::runBuilderScript(const std::string& file)
           outcome = "no Vibrational Frequencies panel";
         } else {
           const VibKind kind = w.size() > 2 && w[2] == "raman" ? VIB_RAMAN
+                             : w.size() > 2 && w[2] == "vcd" ? VIB_CD
                                                               : VIB_IR;
           fprintf(stderr, "BUILDER: spectrumcsv %s\n",
                   nm->exportSpectrumCsv(wxString::FromUTF8(w[1].c_str()), kind)
