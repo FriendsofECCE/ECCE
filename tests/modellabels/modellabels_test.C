@@ -107,8 +107,9 @@ int main(int argc, char** argv)
       CHECK(join(o2, 0, 6, true) == N2, "O2: %s", join(o2, 0, 6, true).c_str());
       const double co[6] = {0, 0, 0, 0, 0, 1.128};
       Labels c = run({"C", "O"}, vec(co, 6), a, b, rot);
-      CHECK(join(c, 0, 6, true) == "\xCF\x83(C 2s/O 2s) \xCF\x83*(C 2s/O 2s) \xCF\x80(C 2p/O 2p) \xCF\x83(C 2p/O 2p) "
-                                   "\xCF\x80*(C 2p/O 2p) \xCF\x83*(C 2p/O 2p)", "CO: %s", join(c, 0, 6, true).c_str());
+      //  By overlap population: 4 sigma is held by C 2s/O 2p (+0.23) against C 2s/O 2s (-0.17).
+      CHECK(join(c, 0, 6, true) == "\xCF\x83(C 2s/O 2s) \xCF\x83(C 2s/O 2p) \xCF\x80(C 2p/O 2p) \xCF\x83(C 2p/O 2p) "
+                                   "\xCF\x80*(C 2p/O 2p) \xCF\x83*(C 2s+2p/O 2s)", "CO: %s", join(c, 0, 6, true).c_str());
       printf("N2 rot %d: %s\nC2 rot %d: %s\nCO rot %d: %s\n", rot, join(n2, 0, 6, true).c_str(),
              rot, join(c2, 0, 6, true).c_str(), rot, join(c, 0, 6, true).c_str());
    }
@@ -222,6 +223,29 @@ int main(int argc, char** argv)
          if (l[i].full == d3s) { deltaStar++; CHECK(l[i].orbitals.size() == 2 && l[i].nodal == 2, "delta* set"); }
       }
       CHECK(delta == 1 && deltaStar == 1, "%s2: %d delta, %d delta* levels", mo ? "Mo" : "Cr", delta, deltaStar);
+   }
+   //  Heteronuclear levels are named from their own overlap populations (#828).
+   for (int rot = 0; rot < 2; rot++) {
+      const double hf[6] = {0, 0, 0, 0, 0, 0.917}, lih[6] = {0, 0, 0, 0, 0, 1.595};
+      Labels h = run({"H", "F"}, vec(hf, 6), a, b, rot), li = run({"Li", "H"}, vec(lih, 6), a, b, rot);
+      printf("HF: %s\nLiH: %s\n", join(h, 0, h.size(), true).c_str(), join(li, 0, li.size(), true).c_str());
+      CHECK(join(h, 0, 4, true) == "\xCF\x83(H 1s/F 2s) \xCF\x83(H 1s/F 2p) nb (F 2p) \xCF\x83*(H 1s/F 2s+2p)",
+            "HF: %s", join(h, 0, h.size(), true).c_str());
+      CHECK(!li.empty() && li[0].full == "\xCF\x83(Li 2s+2p/H 1s)" && li.back().antibonding,
+            "LiH: %s", join(li, 0, li.size(), true).c_str());
+   }
+   {
+      double previous = 1e9;
+      const double R[6] = {0.74, 1.0, 1.5, 2.0, 3.0, 5.0};
+      for (int k = 0; k < 6; k++) {
+         const double he[6] = {0, 0, 0, 0, 0, R[k]};
+         Labels l = run({"He", "He"}, vec(he, 6), a, b, false);
+         const double split = l.size() > 1 ? 27.2114*(l[1].energy - l[0].energy) : 0.0;
+         printf("He2 %.2f A: %zu levels, splitting %.4f eV\n", R[k], l.size(), split);
+         CHECK(split < previous, "He2 at %.2f A: %.4f eV", R[k], split);
+         previous = split;
+      }
+      CHECK(previous < 1e-3, "He2 at 5 A: %.4f eV", previous);
    }
    printf(failures ? "FAILED\n" : "ok\n");
    return failures ? 1 : 0;
