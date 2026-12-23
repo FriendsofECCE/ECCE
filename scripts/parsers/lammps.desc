@@ -161,3 +161,9 @@ Script=gromacs.md
 File=ecce-parse-md.txt
 Begin=ecce-parse-md.txt
 [END]
+
+[STRESSSTRAIN][MDYOUNG][MDSTIFF]
+Script=lammps.stretch
+File=lammps.stretch
+Begin=lammps.stretch
+[END]

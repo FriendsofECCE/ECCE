@@ -268,6 +268,49 @@ class LammpsRunTypePanel(EccePanel):
                                      export=1)
             mdSizer.AddWidget(self.seed)
             self.panelSizer.Add(mdSizer)
+            stretchSizer = EcceBoxSizer(self, label="Stretch the cell during production", cols=1)
+            self.stretch = EcceCheckBox(self,
+                                        name="ES.Runtype.LAMMPS.Stretch",
+                                        default=False,
+                                        label=" Stretch or compress the cell",
+                                        export=1)
+            stretchSizer.AddWidget(self.stretch)
+            self.stretchAxis = EcceComboBox(self,
+                                            name="ES.Runtype.LAMMPS.StretchAxis",
+                                            choices=["x", "y", "z"],
+                                            default=0,
+                                            label="Along:",
+                                            export=1)
+            stretchSizer.AddWidget(self.stretchAxis)
+            self.stretchBy = EcceComboBox(self,
+                                          name="ES.Runtype.LAMMPS.StretchBy",
+                                          choices=["final strain", "rate"],
+                                          default=0,
+                                          label="Set by:",
+                                          export=1)
+            stretchSizer.AddWidget(self.stretchBy)
+            self.stretchStrain = EcceFloatInput(self,
+                                                name="ES.Runtype.LAMMPS.StretchStrain",
+                                                unit="%",
+                                                default=3.0,
+                                                label="Final strain (negative: compression):",
+                                                export=1)
+            stretchSizer.AddWidget(self.stretchStrain)
+            self.stretchRate = EcceExpInput(self,
+                                            name="ES.Runtype.LAMMPS.StretchRate",
+                                            unit="1/ps",
+                                            default=0.001,
+                                            label="Rate, fraction of the length:",
+                                            export=1)
+            stretchSizer.AddWidget(self.stretchRate)
+            self.stretchSides = EcceComboBox(self,
+                                             name="ES.Runtype.LAMMPS.StretchSides",
+                                             choices=["free", "fixed"],
+                                             default=0,
+                                             label="Other two directions (free: zero pressure):",
+                                             export=1)
+            stretchSizer.AddWidget(self.stretchSides)
+            self.panelSizer.Add(stretchSizer)
             restartSizer = EcceBoxSizer(self, label="Restart", cols=1)
             self.writeRestart = EcceCheckBox(self,
                                              name="ES.Runtype.LAMMPS.WriteRestart",
@@ -343,7 +386,13 @@ class LammpsRunTypePanel(EccePanel):
             self.finalTemperature.Enable(ensemble != "NVE" and self.ramp.GetValue())
             self.tempDamp.Enable(ensemble != "NVE" or heating or settling)
             self.pressure.Enable(pressure)
-            self.pressDamp.Enable(pressure)
+            stretch, by_rate = self.stretch.GetValue(), self.stretchBy.GetValue() == "rate"
+            self.stretchAxis.Enable(stretch)
+            self.stretchBy.Enable(stretch)
+            self.stretchStrain.Enable(stretch and not by_rate)
+            self.stretchRate.Enable(stretch and by_rate)
+            self.stretchSides.Enable(stretch)
+            self.pressDamp.Enable(pressure or (stretch and self.stretchSides.GetValue() == "free"))
             self.cellShape.Enable(pressure)
 
 

@@ -12,7 +12,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+PARSERS = HERE.parents[1] / 'scripts/parsers'
+sys.path.insert(1, str(PARSERS))
+import md_stretch                                                 # noqa: E402
 import results_test                                               # noqa: E402
+from metals_test import crystal                                   # noqa: E402
 from systems import ARGON, deck, fcc                              # noqa: E402
 
 check = results_test.check
@@ -89,6 +93,37 @@ def own_lines(top):
         check(low and max(low) < 1e-6 and min(high) > 1e-3, 'the held layer stays through all stages, the rest moves', (max(low), min(high)))
 
 
+def stretching(top):
+    """Stretching (last part): the input, the refusals, the curve's slope and a run of copper."""
+    plain, _ = commands(top, **BASE)
+    check(commands(top, **dict(BASE, StretchAxis='y', StretchStrain=9))[0] == plain, 'no stretching unless it is asked for')
+    text, err = commands(top, **dict(BASE, Ensemble='NVT', Stretch=1, StretchAxis='y', StretchBy='rate', StretchRate=0.002))
+    check(text and 'fix stretch all deform 1 y erate 2e-06 units box' in text and re.search(r'fix integrate all npt temp .* x 0 0 1000 z 0 0 1000\n', text),
+          'a rate per ps in the time unit of the deck, the other two directions at zero pressure', err or text)
+    text, err = commands(top, **dict(ALL, Ensemble='NVE', Stretch=1, StretchSides='fixed'))
+    check(text and text.count('fix stretch') == 1 and text.index('production from') < text.index('fix stretch') and
+          'fix integrate all nve\nvariable' in text, 'only production is stretched, sides held', err or text)
+    for more, words in (({'Ensemble': 'NPT'}, 'barostat'), ({'StretchStrain': 0}, 'other than 0'), ({'StretchStrain': -60}, 'half its length'),
+                        ({'StretchAxis': 'w'}, 'not offered')):
+        text, err = commands(top, **dict(BASE, Stretch=1, **{**{'Ensemble': 'NVT'}, **more}))
+        check(not text and words in err, 'refused: %s' % more, err or text)
+    text, err = deck(Path(tempfile.mkdtemp(dir=str(top))) / 'deck', CRYSTAL[0], None, MD, LJParameters=ARGON, Stretch=1)
+    check(not text and 'periodic cell' in err, 'refused without a cell', err or text)
+    line = [(0.001 * i, 0.5 + 70 * 0.001 * i + (5 if i > 10 else 0)) for i in range(30)]
+    check(abs(md_stretch.slope(line) - 70) < 1e-9 and md_stretch.slope(line[:4]) is None, 'the slope up to 1 %, none from 4 points')
+    if not shutil.which('lmp') or not Path('/usr/share/lammps/potentials/Cu_mishin1.eam.alloy').exists():
+        return
+    results_test.RUNS['stretch'] = (crystal(['Cu'], 'fcc', 3.615, 4), MD, dict(
+        theory='EAM', Potential='Cu_mishin1.eam.alloy', Temperature=10, TimeStep=2, Steps=15000, ThermoEvery=100,
+        FrameEvery=5000, Stretch=1), (96.48533212, 1.0, 1.0))
+    if results_test.job(top / 'stretch', 'stretch'):
+        done = results_test.subprocess.run([sys.executable, str(PARSERS / 'lammps.stretch')], stdin=open(str(top / 'stretch/lammps.stretch')),
+                                           stdout=results_test.subprocess.PIPE, universal_newlines=True).stdout
+        modulus = float(re.search(r'key: MDYOUNG\nsize:\n1\nvalues:\n(\S+)', done).group(1))
+        # C11 = 169.9, C12 = 122.6 GPa for this potential: 67.1 at zero strain.
+        check(abs(modulus - 67.1) < 5, "Young's modulus of copper along <100>", modulus)
+
+
 def real(top):
     results_test.RUNS['stages'] = (CRYSTAL, MD, dict(ALL, MaxSteps=1, ForceTolerance=0, EnergyTolerance=0), REAL)
     folder = top / 'stages'
@@ -147,6 +182,7 @@ def main():
     try:
         decks(top)
         own_lines(top)
+        stretching(top)
         if shutil.which('lmp'):
             real(top)
             restart(top)

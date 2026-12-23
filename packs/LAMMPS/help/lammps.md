@@ -106,6 +106,35 @@ runs LAMMPS; the last restart file there is taken. Naming one file works too.
 left out, the velocities are kept, and the step numbers and the time go on. The
 structure and the force field must be those of the first run.
 
+### Stretching the cell
+
+**Stretch or compress the cell** changes the length of the cell at a constant rate
+during production; the stages before it are as usual. Set:
+
+- **Along**: x, y or z.
+- **Set by**: *final strain*, in per cent of the length at the start of production
+  (negative: compression), or *rate*, the fraction of that length per ps.
+- **Other two directions**: *free* keeps them at zero pressure, *fixed* keeps their
+  lengths.
+
+The ensemble is NVT or NVE; the barostat of NPT would work against the stretching and is
+refused. So are a structure without a periodic cell, a cell that leans along the chosen
+axis, and a cell LAMMPS needs turned.
+
+**Stress against Strain** (Properties) shows the stress along the axis in GPa, positive
+when the cell pulls back. Each point is an average over the interval of the energies. The
+file `lammps.stretch` in the run directory has the same averages with the cell lengths and
+the whole pressure tensor. **MD Summary** gives the slope of a straight line through the
+points up to 1 % strain: Young's modulus with the other directions free. With them fixed
+the slope is a stiffness, which is larger, and it is named so. Fewer than five points in
+that range give no slope: write energies more often.
+
+Example: copper (EAM, `Cu_mishin1.eam.alloy`, 256 atoms, 10 K, 30 ps to 3 % along x) gives
+70 GPa. The published elastic constants of this potential, C11 = 169.9 and C12 = 122.6 GPa,
+give 67 GPa. The difference is the bend of the curve: up to 0.3 % strain the slope is 67 GPa,
+and in compression the slope up to 1 % is 64 GPa. At 300 K a cell this small is noisy: use
+more atoms and a slower run. The rates of a simulation are far above those of a measurement.
+
 ### Own input lines
 
 A LAMMPS command ECCE has no setting for goes into **Own input lines** in Runtype
