@@ -53,6 +53,7 @@ void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
     print(os, "Smearing             %s, width %.5f Ry (%.4f eV)\n", smearingName(o.smearing), 2 * o.width, o.width * kHartreeEv);
   } else print(os, "Electrons            %d in %d filled bands, %d bands calculated\n", 2 * system.occupied(), system.occupied(), o.bands);
   print(os, "Mixing               %g, kerker %g 1/bohr\n", o.mixing, o.kerker);
+  print(os, "SCF limit            %.1e Hartree for the error\n", o.tolerance);
   if (in.relax.atoms)
     print(os, "Relaxation           %s, until the energy changes by %.1e Hartree and forces are %.1e Hartree/bohr\n", in.relax.cell ? "cell and atoms" : "atoms", in.relax.energy, in.relax.force);
   if (in.relax.cell)

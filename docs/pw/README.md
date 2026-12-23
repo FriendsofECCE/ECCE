@@ -123,7 +123,8 @@ line. Below follow the highest filled and the lowest empty level with their
 places, the smallest direct gap, and the band gap, called direct or indirect.
 These are the extremes on the path, not of the whole zone. With smearing the
 heading has the Fermi level, and the summary names the bands that cross it; the
-gap follows only when none does. ECCE has no view for
+gap follows only when none does. ECCE reads the
+path with its labels and the energies (`BANDPATH`, `BANDS`) but has no view for
 band structures yet; the `bands` group of `results.h5` has room for the k-points
 and energies, not for labels.
 
@@ -244,6 +245,16 @@ not moved, even from a saddle point. Check the k-points before trusting small
 displacements: aluminium with 4 atoms and 2 x 2 x 2 k-points leaves the fcc
 places. A shifted grid may also lack the symmetry of the crystal (a shifted grid
 in the primitive fcc cell does) and gives small forces where there should be none.
+
+### What ECCE reads
+
+`scripts/parsers/eccepw.desc` names the lines and `eccepw.parse` reads them:
+energy and error of each iteration, k-points with their energies, Fermi level or
+gap, total energy, forces (kept as the gradient), stress, pressure, the accepted
+steps of a relaxation with cell and places, the band path, the wall time. The
+tables under `NOT CONVERGED` are not read. A change of these lines needs a change
+there; `tests/pw/ecce_results_test.py` checks it (`--program` with a new run). `SCF limit`
+in the heading is the limit for the error, shown in ECCE's Progress box.
 
 ## What is calculated
 
