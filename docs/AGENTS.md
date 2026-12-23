@@ -3642,7 +3642,7 @@ CP2K (#591): the same two run types, `Transition State (NEB)` (IT-NEB) and
 CP2K gets Images + 2 replicas), `.Spring` (Ha/bohr^2), `.PreoptEnds`
 (Automatic/Yes/No, as for ORCA) and `.MaxIter`; reactant, product and guess as above,
 `ai.cp2k` writes `RUN_TYPE BAND` and `&MOTION/&BAND` with the structures as `&REPLICA`.
-`cp2k.bandpath` takes the last frame of each `<project>-pos-Replica_nr_N-*.xyz` into
+`cp2k.bandpath` (through `cp2k.wholeout`) takes the last frame of each `<project>-pos-Replica_nr_N-*.xyz` into
 IRCCOORD, IRCENERGY and IRCGEOM. `verifyinput -c CP2K` checks that every replica has
 the atoms of the structure.
 
