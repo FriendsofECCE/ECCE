@@ -75,7 +75,10 @@ def main():
              "display slider sphrq 60\ndisplay info i2\n"
              "display auto sphrq on\ndisplay info i3\n"
              "display background 1 1 1\nhold 2\nsnap s_white\n"
-             "display info i4\nhold 2\n")
+             "display info i4\nhold 2\n"
+             "display surface cloud\nhold 2\nmosurf m_cloud\nsnap s_cloud\n"
+             "display dots 5000\nhold 1\nmosurf m_few\ndisplay info i5\n"
+             "display surface solid\nhold 1\nmosurf m_solid\n")
     shotpath = os.path.join(work, "run", "panel.png")
     try:
         with xdisplay.Display() as display:
@@ -112,6 +115,18 @@ def main():
         check(info(out, "i3")["sphrq"].endswith("auto 1"),
               "ticking Automatic again")
         check(info(out, "i1")["opacity"] == "100", "opacity set")
+        #  The cloud of dots (#786).
+        dots = lambda m: int(m["cloud_positive"]) + int(m["cloud_negative"])
+        m = info(out, "m_cloud")
+        check(m["cloud_shown"] == "1" and dots(m) == 20000,
+              "cloud of 20000 dots shown: %s" % m)
+        m = info(out, "m_few")
+        check(m["cloud_shown"] == "1" and dots(m) == 5000,
+              "number of dots changed: %s" % m)
+        check(info(out, "i5")["surface"] == "3" and
+              info(out, "i5")["dots"] == "5000", "the panel holds both")
+        check(info(out, "m_solid")["cloud_shown"] == "0",
+              "a surface chosen hides the cloud")
         ini = [os.path.join(d, f) for d, _, fs in
                os.walk(os.environ["ECCE_REALUSERHOME"])
                for f in fs if f == "wxbuilder.ini"]
@@ -123,6 +138,7 @@ def main():
         if pngdir and os.path.exists(shotpath):
             os.makedirs(pngdir, exist_ok=True)
             shutil.copy(shotpath, pngdir)
+            shutil.copy(os.path.join(out, "s_cloud.ppm"), pngdir)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if failures:
