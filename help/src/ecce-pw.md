@@ -73,7 +73,7 @@ Measured with two threads on a desktop computer, at the default settings:
 
 | Calculation | Time |
 |---|---|
-| Silicon, energy | 1 s |
+| Silicon, energy | 2 s |
 | Silicon, bands | 6 s |
 | Silicon, relaxation | 4 s |
 | Aluminium, relaxation of the cell | 4 s |

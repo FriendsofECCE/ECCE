@@ -190,7 +190,7 @@ and all atoms, divided by the volume: Quantum ESPRESSO's sign, so that a cell th
 wants to expand has a positive pressure, a third of the trace. The parts are the
 kinetic energy, the Hartree, exchange-correlation, local and nonlocal terms, the
 core correction, the Ewald sum, and a correction for an unconverged density as for
-the forces. The symmetry of the crystal is not used.
+the forces.
 
 The derivative is taken at a constant set of plane waves. Energies of cells of
 different size at one cutoff have different sets, so the pressure from an
