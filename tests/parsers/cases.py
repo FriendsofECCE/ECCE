@@ -3559,6 +3559,9 @@ KNOWN_COLLISIONS = {
 
 # Parse types that fire but whose script legitimately emits no property.
 KNOWN_SILENT_SCRIPTS = {
+    'cp2k.latvec': 'The start cell is remembered, not stored; a run with a '
+                   'fixed cell prints no other (#702).',
+    'cp2k.pressure': 'The start pressure is left out as the start cell is (#702).',
     'qe.frametime': 'Only stashes the time of an MD frame; qe.geomtrace '
                     'publishes it with the positions (#153).',
     'gaussian-16.routeflag': 'Only leaves a flag file for gaussian-16.excited '
