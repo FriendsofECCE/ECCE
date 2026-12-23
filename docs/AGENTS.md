@@ -1357,7 +1357,13 @@ server state.
   `cluster=N,R` (`workflowstep WF xtb_es NAME SOURCE cluster=1,4`) it takes only
   the whole molecules with an atom within R Angstrom of atom N (from 1), cut
   with the run's box (`GromacsCalc::clusterFragment`, which uses
-  `tdat/ClusterCut.H`); a source that is not a GROMACS step is refused. Between two GROMACS
+  `tdat/ClusterCut.H`); a source that is not a GROMACS step is refused. The
+  New step dialog offers the same choice ("Whole last frame" / "Cluster round
+  atom N within R Angstrom") only for a GROMACS source and a non-MD new step,
+  with the atom and molecule count when the source has run and a warning above
+  300 atoms (never a block); a step with a cluster shows "cluster round atom N,
+  R Å" in its box tooltip. Hook: `workflowdialogcluster WF TYPE SOURCE N R`
+  answers `ok shown=1|0 carry=N,R info=...`. Between two GROMACS
   steps the .gro carries positions and velocities; the thermostat state (.cpt)
   does not travel. Tests: `tests/apps/workflow_gromacs_test.py`,
   `gromacs_cluster_test`. The inputs and commands of the water example
