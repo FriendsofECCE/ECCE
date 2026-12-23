@@ -129,6 +129,8 @@ def activate(key, values, files):
         changes['ES.Theory.SCF.RIMode'] = 'RIJCOSX'
     if key == 'ES.Runtype.NEB.PreoptEnds':
         changes['ES.Runtype.NEB.LevelsDiffer'] = 'false'
+    if key.endswith('.EquilibrationEnsemble'):
+        changes[key.rsplit('.', 1)[0] + '.StageEquilibrate'] = '1'
     if key == 'ES.Theory.PW.Smearing':
         changes['ES.Theory.PW.Occupations'] = 'Smearing (metal)'
     if key in ('ES.Theory.SCF.LinearAlgorithm', 'ES.Theory.SCF.MixingAlgorithm',
