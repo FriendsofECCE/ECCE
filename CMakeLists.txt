@@ -8295,6 +8295,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/vib_frame_builder
     apps/viewer_cell
     apps/viewer_first_open
+    apps/workflow_gromacs
     apps/workflow_paste
     apps/xdisplay)
 

@@ -1212,6 +1212,13 @@ server state.
   one as a tree, with **Launch Ready Steps** (help page `workflows`). A
   **recipe** is a workflow template for a kind of study (`recipes`,
   `writing-a-recipe`).
+  GROMACS runs made from files and LAMMPS calculations are workflow steps
+  (#1193). A GROMACS step is made only from a GROMACS step (`workflowstep WF
+  gromacs_md_run NAME SOURCE` in the Organizer test hook): the copy keeps the
+  topology and settings and starts from the source's final frame; from another
+  code or no source it answers `error:` with a sentence naming the topology.
+  A step of another code takes a GROMACS step's last structure. Test:
+  `tests/apps/workflow_gromacs_test.py`.
 
 Read-only workflow folders can be opened in the Organizer to view their
 stored steps and links. Opening does not rewrite step indices; use a writable
