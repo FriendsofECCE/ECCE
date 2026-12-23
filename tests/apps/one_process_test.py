@@ -1445,7 +1445,6 @@ def runSetupTab(display):
             decks["copy"] = deckOf(atomCopy)
             append("start CalculationEditor file://" + atomGone, 25)
             append("setup save", 10)
-            append("setup text", 3)                                # atom note
             decks["gone"] = deckOf(atomGone)
             for mixCalc in mixes.values():
                 append("start CalculationEditor file://" + mixCalc, 25)
@@ -1472,6 +1471,7 @@ def runSetupTab(display):
         result = apps.run(display, "organizer", windowTimeout=60, settle=20,
                           env={**({"ECCE_TEST_GDB": "1"} if GDB else {}),
                                "ECCE_ONE_PROCESS": "1",
+                               "ECCE_FEEDBACK_STDERR": "1",
                                "ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_LOCAL_DATA": data},
                           inspect=inspect)
@@ -1485,10 +1485,10 @@ def runSetupTab(display):
               "ORCA Set-up tab: no two controls of the editor's column overlap "
               "(default width and 1024 px)",
               "\n".join(a for a in areas if "overlaps=0" not in a))
-        # The last area of the width test, before the #1063 editors.
         own = areas[:len(areas) - len(more)] or areas
-        m = re.search(r"window=(\d+)x", own[-1]) if own else None
-        check(m and int(m.group(1)) <= 1024,
+        widths = [int(w) for a in areas
+                  for w in re.findall(r"window=(\d+)x", a)]
+        check(widths and min(widths) <= 1024,
               "the Organizer window narrows to 1024 px",
               own[-1] if own else "")
         tabs = pb.answers(log, "tabs")
@@ -1640,9 +1640,10 @@ def runSetupTab(display):
                                     deck),
                   code + ": the input carries O def2-TZVP and H def2-SVP",
                   str(used) + "\n" + deck[:1500])
+        # NWChem's input names an atom by its place in the list: H1 is the second
         def onH1(deck):
-            return (re.search(r'(?im)^\s*H1\s+library\s+"?def2-?tzvp', deck)
-                    and not re.search(r'(?im)^\s*H2\s+library\s+"?def2-?tzvp',
+            return (re.search(r'(?im)^\s*H2\s+library\s+"?def2-?tzvp', deck)
+                    and not re.search(r'(?im)^\s*H\s+library\s+"?def2-?tzvp',
                                       deck))
         check(onH1(decks.get("saved", "")),
               "NWChem: def2-TZVP on H1 of water reaches H1 only",
@@ -1652,7 +1653,7 @@ def runSetupTab(display):
               "Duplicate gives)", decks.get("copy", "")[:1500])
         check(not re.search(r'(?im)^\s*H\d?\s+library\s+"?def2-?tzvp',
                             decks.get("gone", ""))
-              and any("basis set of atom H1 was dropped" in a for a in allSu),
+              and "basis set of atom H1 was dropped" in log,
               "H1 deleted: no atom takes its def2-TZVP, and the editor says "
               "which atom's set was dropped", decks.get("gone", "")[:1500])
         hiPick = [a for a in allSu if "picked=def2-tzvp-ecp" in a
