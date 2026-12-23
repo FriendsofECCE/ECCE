@@ -155,7 +155,7 @@ End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
 [END]
 
 # The second run of a band structure; the job script writes the first line (#153).
-[BANDPATH][BANDS][BANDFILL][BANDGAP]
+[BANDPATH][BANDS][BANDSBETA][BANDFILL][BANDFILLBETA][BANDGAP]
 Script=qe.bands
 Begin=^ECCE band structure:
 Frequency=last
@@ -164,7 +164,7 @@ End=^\s+Writing output data file
 [END]
 
 # The last run of a density of states, likewise.
-[DOS][VALENCETOP][CONDUCTIONBOTTOM]
+[DOS][DOSALPHA][DOSBETA][VALENCETOP][CONDUCTIONBOTTOM]
 Script=qe.bands
 Begin=^ECCE density of states:
 Frequency=last

@@ -120,13 +120,20 @@ def bands_checks(script, cases):
     if rc or '! ecce-dos 6 6 4 0.15\n' not in deck or not deck.rstrip().endswith('K_POINTS automatic\n  6 6 4 0 0 0') or \
             not 0 < deck.find('! ecce-bands') < deck.find('! ecce-dos'):
         problems.append('dos with a grid: rc %d %s' % (rc, err))
-    for bad in ('ES.Runtype.PW.DosGrid: 6 6\n', 'ES.Runtype.PW.DosGrid: 6 0 6\n', 'ES.Runtype.PW.DosWidth: -1\n',
-                'ES.Theory.PW.SpinType: Unrestricted\n'):
+    for bad in ('ES.Runtype.PW.DosGrid: 6 6\n', 'ES.Runtype.PW.DosGrid: 6 0 6\n', 'ES.Runtype.PW.DosWidth: -1\n'):
         rc, deck, err = run(dos + bad)
         if not rc or not err:
             problems.append('dos accepts ' + bad)
-    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Theory.PW.SpinType: Unrestricted\n')
-    expect('spin', rc == 255 and 'without spin polarization' in err, 'rc %d %s' % (rc, err[:200]))
+    # Spin: both runs are written, with the moment on the marker line for the count of filled bands.
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.Dos: 1\nES.Theory.PW.SpinType: Unrestricted\n')
+    marks = [l for l in deck.splitlines() if l.startswith('! ecce-')]
+    expect('spin', rc == 0 and len(marks) == 2 and all(l.endswith(' moment 0') for l in marks), 'rc %d %s %s' % (rc, err[:200], marks))
+    expect('spin', deck.count('nspin = 2') == 3, 'nspin in every input')
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.Dos: 1\nChemSys.Multiplicity: 3\n')
+    marks = [l for l in deck.splitlines() if l.startswith('! ecce-')]
+    expect('triplet', rc == 0 and all(l.endswith(' moment 2') for l in marks), 'marks %s' % marks)
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\n')
+    expect('no spin', ' moment' not in deck, 'moment without spin')
     rc, deck, err = run('ES.Runtype.PW.Bands: 1\n', 'fragment\nnum_atoms: 1\natom_info: symbol cart\natom_list:\nH 0 0 0\n')
     expect('no cell', rc != 0 and 'ecce-bands' not in deck, 'molecule accepted, rc %d' % rc)
     return problems

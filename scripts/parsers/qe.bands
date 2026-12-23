@@ -91,7 +91,7 @@ def scf_levels(lines):
     if bands:
         table('KEIGEN', bands, 'eV', [str(i + 1) for i in range(len(bands))],
               [str(b + 1) for b in range(len(bands[0]))], '%.5f')
-    m = re.match(r'\s+the Fermi energy is\s+(%s)' % NUMBER, lines[-1])
+    m = re.match(r'\s+(?:the Fermi energy is|the spin up/dw Fermi energies are)\s+(%s)' % NUMBER, lines[-1])
     if m:
         value('EFERMI', m[1], 'eV')
     if lines[-1].startswith('!'):
@@ -119,17 +119,22 @@ def run(lines):
         return None
     # A partly filled band has no filled count, as for a metal of ECCE-PW.
     total = float(electrons[1])
-    filled = [total / 2] if len(spins) == 1 else []
+    # pw.x does not print the moment of a fixed-occupation run; ai.qe puts it on the marker line.
+    moment = re.search(r'\bmoment (\S+)', lines[0])
+    if len(spins) == 1:
+        filled = [total / 2]
+    else:
+        filled = [(total + float(moment[1])) / 2, (total - float(moment[1])) / 2] if moment else []
     if re.search('smearing|tetrahedr', count[2]) or any(abs(f - round(f)) > 1e-3 for f in filled):
         filled = []
     return float(alat[1]), recip, found, spins, [int(round(f)) for f in filled]
 
 
 def path(lines):
-    words = lines[0].split(':', 1)[1].split()
+    words = re.sub(r'\s+moment \S+\s*$', '', lines[0].split(':', 1)[1]).split()
     corners = {int(n): label for label, n in zip(words[::2], words[1::2]) if n.isdigit()}
     known = run(lines)
-    if not known or len(known[3]) != 1:
+    if not known:
         return
     alat, recip, found, spins, filled = known
     k, bands = [p for p, _ in found], spins[0]
@@ -140,10 +145,15 @@ def path(lines):
         distance.append(distance[-1] + math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b))))
     if filled:
         value('BANDFILL', filled[0])
+    if filled and len(spins) == 2:
+        value('BANDFILLBETA', filled[1])
     table('BANDPATH', [[d] + p for d, p in zip(distance, k)], 'NA',
           [corners.get(i + 1, '-') for i in range(len(k))], ('Distance', 'K1', 'K2', 'K3'), '%.6f')
     table('BANDS', bands, 'eV', [str(i + 1) for i in range(len(bands))],
           [str(b + 1) for b in range(len(bands[0]))], '%.5f')
+    if len(spins) == 2:     # spin down beside the plain BANDS of spin up (#153)
+        table('BANDSBETA', spins[1], 'eV', [str(i + 1) for i in range(len(spins[1]))],
+              [str(b + 1) for b in range(len(spins[1][0]))], '%.5f')
     top, bottom = edges(spins, filled)
     if top is not None and bottom > top:
         value('BANDGAP', '%.5f' % (bottom - top), 'eV')
@@ -231,7 +241,6 @@ def dos(lines):
         return
     n, width = [int(v) for v in m.groups()[:3]], float(m[4])
     _, recip, found, spins, filled = known
-    electrons = 2.0 / len(spins)
     levels_of = [b for bands in spins for b in bands]
     # Whole multiples of the step, so that the tables of two runs have the same energies.
     first = math.floor((min(b[0] for b in levels_of) - max(1, 4 * width)) / STEP)
@@ -239,39 +248,52 @@ def dos(lines):
     if count < 2:
         return
     half = [(first + 0.5 * (i - 1)) * STEP for i in range(2 * count + 1)]
-    states, full = [0.0] * len(half), [0.0] * (len(half) + 1)
+    where = grid_stars(lines, found, n) if width <= 0 else None
+    if width <= 0 and not where:
+        sys.stderr.write('qe.bands: the k-points do not fill the %d x %d x %d grid; no density of states\n' % tuple(n))
+        return
+    cut = tetrahedra(recip, n, where) if width <= 0 else None
 
-    def add(weight, low, high, part):
-        # part(e) between low and high, all of it above
-        i = max(0, math.ceil((low - half[0]) / (0.5 * STEP)))
-        while i < len(half) and half[i] < high:
-            states[i] += weight * part(half[i])
-            i += 1
-        full[min(i, len(half))] += weight
+    def curve(chosen, electrons):
+        states, full = [0.0] * len(half), [0.0] * (len(half) + 1)
 
-    if width > 0:
-        total = sum(w for _, w in found)
-        for bands in spins:
-            for (_, w), b in zip(found, bands):
-                for level in b:
-                    add(electrons * w / total, level - 6 * width, level + 6 * width,
-                        lambda e, at=level: 0.5 * math.erfc((at - e) / width))
+        def add(weight, low, high, part):
+            # part(e) between low and high, all of it above
+            i = max(0, math.ceil((low - half[0]) / (0.5 * STEP)))
+            while i < len(half) and half[i] < high:
+                states[i] += weight * part(half[i])
+                i += 1
+            full[min(i, len(half))] += weight
+
+        if width > 0:
+            total = sum(w for _, w in found)
+            for bands in chosen:
+                for (_, w), b in zip(found, bands):
+                    for level in b:
+                        add(electrons * w / total, level - 6 * width, level + 6 * width,
+                            lambda e, at=level: 0.5 * math.erfc((at - e) / width))
+        else:
+            each = electrons / sum(cut.values())
+            for bands in chosen:
+                for corners, often in cut.items():
+                    for c in zip(*(bands[i] for i in corners)):
+                        c = sorted(c)
+                        add(each * often, c[0] + 1e-9, c[3], lambda e, at=c: below(at, e))
+        sums = [s + f for s, f in zip(states, itertools.accumulate(full))]
+        # The mean over a step: no narrow band can fall between two energies.
+        return [[(first + i) * STEP, (sums[2 * i + 2] - sums[2 * i]) / STEP, sums[2 * i + 1]] for i in range(count)]
+
+    def put(key, rows):
+        table(key, rows, 'eV', ['-'] * len(rows), ('Energy', 'Density', 'Integral'), '%.6f')
+
+    if len(spins) == 2:
+        # DOS is the sum, as for a run without spin; the spins are the same rows apart (#153).
+        up, down = curve(spins[:1], 1.0), curve(spins[1:], 1.0)
+        put('DOS', [[u[0], u[1] + d[1], u[2] + d[2]] for u, d in zip(up, down)])
+        put('DOSALPHA', up)
+        put('DOSBETA', down)
     else:
-        where = grid_stars(lines, found, n)
-        if not where:
-            sys.stderr.write('qe.bands: the k-points do not fill the %d x %d x %d grid; no density of states\n' % tuple(n))
-            return
-        cut = tetrahedra(recip, n, where)
-        each = electrons / sum(cut.values())
-        for bands in spins:
-            for corners, often in cut.items():
-                for c in zip(*(bands[i] for i in corners)):
-                    c = sorted(c)
-                    add(each * often, c[0] + 1e-9, c[3], lambda e, at=c: below(at, e))
-    sums = [s + f for s, f in zip(states, itertools.accumulate(full))]
-    # The mean over a step: no narrow band can fall between two energies.
-    table('DOS', [[(first + i) * STEP, (sums[2 * i + 2] - sums[2 * i]) / STEP, sums[2 * i + 1]] for i in range(count)],
-          'eV', ['-'] * count, ('Energy', 'Density', 'Integral'), '%.6f')
+        put('DOS', curve(spins, 2.0))
     top, bottom = edges(spins, filled)
     if top is not None and bottom > top:        # the zero of a panel without a path
         value('VALENCETOP', '%.5f' % top, 'eV')

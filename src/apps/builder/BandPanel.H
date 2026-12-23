@@ -40,6 +40,8 @@ class BandPanel : public PropertyPanel
       int points() const { return p_band ? p_band->points() : 0; }
       int bands() const { return p_band ? p_band->bands() : 0; }
       /** Energies of the density of states, 0 without one. */
+      /** Both spins are stored. */
+      bool spinPolarized() const { return !p_dwBands.empty() || !p_dosDw.empty(); }
       int dosPoints() const { return (int)p_dosE.size(); }
       /** The sentence above the plot. */
       wxString text() const;
@@ -63,6 +65,10 @@ class BandPanel : public PropertyPanel
       XYPlotCanvas *p_canvas, *p_dosCanvas;
       //  Density of states as stored: energy, states per eV, states below.
       std::vector<double> p_dosE, p_dosD, p_dosN;
+      //  Spin polarised runs: spin down beside the spin up of BANDS and the DOS parts
+      //  of both spins; empty without spin.  p_dwBands is points x bands, as BANDS.
+      std::vector<double> p_dwBands, p_dosUp, p_dosDw;
+      int p_dwFilled = 0;
       double p_dosGap = -1;        // on the grid of the density of states, if stored; else < 0
       double p_zero = 0;           // the zero of both plots, as stored
       std::string p_axis;

@@ -97,8 +97,9 @@ To plot the bands of a crystal along a path, choose the run type `Energy`, and i
   calculation does not converge. The job's time is the sum of the two runs.
   The machine's Quantum ESPRESSO command must contain `$inFile` and
   `$outFile`; without them the job stops with a message saying so.
-- **Refused:** a spin-polarised calculation (multiplicity above 1 or
-  `Unrestricted` spin), a path with a corner that is not a label and three
+- **Spin:** with multiplicity above 1 or `Unrestricted` spin both spins are
+  calculated; the plot shows spin up solid and spin down dashed.
+- **Refused:** a path with a corner that is not a label and three
   numbers, fewer than 1 point per line, and a pseudopotential file from which
   the number of valence electrons cannot be read. The message appears when the
   input is made, before any job starts.
@@ -124,7 +125,10 @@ Details** tick **Density of states**.
 - **One job:** `pw.x` runs once more with the density of the first calculation,
   after the band run if you asked for both. ECCE makes the curve from the
   energies, so `dos.x` is not needed.
-- **Refused:** a spin-polarised calculation, a grid that is not three whole
+- **Spin:** a spin-polarised run gives the density of states of both spins: the
+  plot has one curve for spin up (solid) and one for spin down (dashed), and the
+  stored `DOS` is their sum.
+- **Refused:** a grid that is not three whole
   numbers above 0, and a negative width.
 - **Show it:** open **Band Structure** in the Properties list. The curve stands
   beside the bands, or alone if you asked for no bands.

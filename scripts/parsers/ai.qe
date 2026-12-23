@@ -549,7 +549,6 @@ class Qe(Generator):
         self.bandPath = []
         if self.value('RunType') != b'Energy' or self.value('ES.Runtype.PW.Bands') != b'1':
             return
-        self.refuseSpin(b'Bands along a path are', b'Band Structure')
         try:
             self.bandPath = route([[numeric(v) for v in row] for row in self.cell],
                                   self.value('ES.Runtype.PW.BandPath').decode('utf-8', 'replace'))[1]
@@ -560,18 +559,12 @@ class Qe(Generator):
             self.error(b'the points per line of the band path must be 1 or more\n', 255)
         self.bandCount = self.emptyBands()
 
-    def refuseSpin(self, what, box):
-        if self.multiplicity() > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I):
-            self.error(what + b' calculated without spin polarization only: set the\n'
-                       b'  multiplicity to 1 and Spin Polarization to Restricted, or untick ' + box + b'.\n', 255)
-
     # Density of states (#153): a third input, for the levels on a denser grid;
     # qe.bands makes the curve from them, so dos.x is not needed.
     def resolveDos(self):
         self.dosGrid = []
         if self.value('RunType') != b'Energy' or self.value('ES.Runtype.PW.Dos') != b'1':
             return
-        self.refuseSpin(b'The density of states is', b'Density of States')
         grid = self.value('ES.Runtype.PW.DosGrid').replace(b',', b' ').split()
         if grid and (len(grid) != 3 or not all(re.match(rb'[1-9]\d*$', g) for g in grid)):
             self.error(b"the k-point grid of the density of states is three whole numbers, not '" + b' '.join(grid) + b"'\n", 255)
@@ -588,7 +581,19 @@ class Qe(Generator):
     # pw.x calculates only the filled bands of an insulator unless told.
     def emptyBands(self):
         electrons = sum(self.valence(self.normalizeSymbol(sym)) for sym, _ in self.atoms) - numeric(self.value('Charge'))
-        return max(int((electrons + 1) // 2) + 4, int(0.6 * electrons + 0.999))
+        # The spin with more electrons sets the count of filled bands.
+        return max(int((electrons + self.moment() + 1) // 2) + 4, int(0.6 * electrons + 0.999))
+
+    # Moment pw.x is told of (tot_magnetization), for qe.bands' count of filled bands per spin.
+    def moment(self):
+        if re.search(rb'tetrahedra', self.value('ES.Theory.PW.Occupations'), re.I):
+            return 0
+        return self.multiplicity() - 1
+
+    def spinMark(self):
+        spin = self.multiplicity() > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I)
+        occupied = not re.search(rb'tetrahedra|smearing', self.value('ES.Theory.PW.Occupations'), re.I)
+        return b' moment %d' % self.moment() if spin and occupied else b''
 
     def valence(self, sym):
         try:
@@ -609,7 +614,7 @@ class Qe(Generator):
         last = len(self.bandPath) - 1
         marks = ['%s %d' % (label, i * self.bandSteps + 1) for i, (label, _) in enumerate(self.bandPath)]
         # + 0.0: no "-0" in the input
-        return self.emit(self.levelsInput(b'! ecce-bands ' + ' '.join(marks).encode('ascii', 'replace'), b'bands') +
+        return self.emit(self.levelsInput(b'! ecce-bands ' + ' '.join(marks).encode('ascii', 'replace') + self.spinMark(), b'bands') +
                          [b'K_POINTS crystal_b', b'  %d' % (last + 1)] +
                          [b'  %.8f %.8f %.8f %d' % (tuple(round(x, 8) + 0.0 for x in k) + (1 if i == last else self.bandSteps,))
                           for i, (_, k) in enumerate(self.bandPath)])
@@ -619,7 +624,7 @@ class Qe(Generator):
             self.line = b''
             return b''
         grid = b' '.join(scalar(n) for n in self.dosGrid)
-        return self.emit(self.levelsInput(b'! ecce-dos %s %.10g' % (grid, self.dosWidth), b'nscf') +
+        return self.emit(self.levelsInput(b'! ecce-dos %s %.10g' % (grid, self.dosWidth) + self.spinMark(), b'nscf') +
                          [b'K_POINTS automatic', b'  ' + grid + b' 0 0 0'])
 
     # A run for the levels in the density of the SCF, up to its K_POINTS card.

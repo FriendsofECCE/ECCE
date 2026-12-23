@@ -318,8 +318,14 @@ EStruct		Band Energies				KEIGEN		NA		PropTable<K Point,Band>
 EStruct		Band Path				BANDPATH	NA		PropTable<Path Point,Component>
 EStruct		Band Energies on the Path		BANDS		NA		PropTable<Path Point,Band>
 EStruct		Filled Bands on the Path		BANDFILL	NA		PropValue
+#  Spin polarised: BANDS, BANDFILL are spin up (alpha), the *BETA keys spin down; same shapes.
+EStruct		Band Energies on the Path (beta)	BANDSBETA	NA		PropTable<Path Point,Band>
+EStruct		Filled Bands on the Path (beta)	BANDFILLBETA	NA		PropValue
 #  Density of states of a crystal: energy in eV, states per eV and cell, states below.
 EStruct		Density of States			DOS		NA		PropTable<Energy Point,Component>
+#  Spin polarised: DOS is the sum of both spins; these are the spin up (alpha) and spin down (beta) parts.
+EStruct		Density of States (alpha)		DOSALPHA	NA		PropTable<Energy Point,Component>
+EStruct		Density of States (beta)		DOSBETA		NA		PropTable<Energy Point,Component>
 EStruct		MO Energies				ORBENG		Energy		PropVector<Basis Function>
 EStruct		MO Energies (beta)			ORBENGBETA	Energy		PropVector<Basis Function>
 EStruct		MO Occupations				ORBOCC		Charge		PropVector<Basis Function>
