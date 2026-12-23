@@ -108,7 +108,7 @@ class EcceqmTheoryPanel(EccePanel):
                                         export=1))
         self.panelSizer.Add(scfSizer)
         # Mulliken charges are always printed; these add to them.
-        chgSizer = EcceBoxSizer(self, label="Extra atomic charges", cols=1)
+        chgSizer = EcceBoxSizer(self, label="Extra atomic charges", cols=2)
         for label, name in ((" Löwdin", "ES.Theory.ECCEQM.Loewdin"),
                             (" CHELPG (fitted to the electrostatic potential)",
                              "ES.Theory.ECCEQM.CHELPG"),
