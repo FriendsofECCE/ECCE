@@ -2767,6 +2767,17 @@ CASES = [
             'POLARIZ': dict(keys={'POLARIZ': {'size': '6', 'rowlabels': 'XX XY XZ YY YZ ZZ'}}),
         },
     ),
+    dict(
+        #  RHF/STO-3G water, frequencies only.  The numbers of the HESSIAN are
+        #  checked against the printed frequencies in hessian_test.py.
+        name='ecceqm-h2o-hessian',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_hessian.qmout',
+        parse_args=('.', 'Vibration', 'SCF', 'HF', '0'),
+        expect={
+            'HESSIAN': dict(keys={'HESSIAN': {'size': '45', 'units': 'Hartree/Bohr**2'}}),
+        },
+    ),
     # -----------------------------------------------------------------
     # Partial charges beyond Mulliken (#272).  Every value below is read off
     # the printed block; 'sum' is the molecule's total charge (0).
