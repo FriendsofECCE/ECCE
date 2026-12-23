@@ -3937,7 +3937,10 @@ diagram's model part alone (no calculation column) to `<name>.svg` or
 `<name>.png`; for PNG, `n` (1 to 4) is the size as a multiple of the window.
 `modiagram <name> export <path> [scale]` writes to any path (`.svg`, or `.png`
 at `scale` 1 to 4, default 1). The panel's **Export...** button does the same
-and remembers the last folder.
+and remembers the last folder. In a low or narrow window close levels share a
+label line ("7a1g, 5eu"), `+N` stands for N labels that did not fit and `σ(…)`
+for a construction label without its orbitals: enlarge the window before
+reading labels from a picture. `tests/look/modiagramlabels.py` checks this.
 
 Builder script: `modiagram <name> zoom <n>` opens the enlarged phase sketch
 (#370) of the n-th small sketch drawn (0-based; `-1` closes it),
