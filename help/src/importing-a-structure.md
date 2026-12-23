@@ -392,6 +392,37 @@ lowest one was found. The energies are for choosing starting structures:
 optimise the lowest few again with the method of your study. Set the spin
 multiplicity of an open-shell ion yourself.
 
+## Find the sites of an ion on a cluster
+
+**Build > Ion Sites on a Cluster...** shows where a counter-ion can sit on a
+cluster, for example Na⁺ on a polyoxometalate. It puts one ion beside the drawn
+cluster many times at random, lets it settle and lists the different sites. You
+get a starting structure for each kind of site, not only for the one you thought
+of.
+
+1. Draw or open the cluster, with all its hydrogens and without the ion.
+2. Choose the **Ion**, and check the **Charge of the ion** and the **Charge of
+   the cluster**.
+3. Press **Find Sites**, select one in the list and press **Use Selected**. The
+   ion is added and the total charge is set. The search can take a few minutes.
+4. For the next site, save the structure, choose **Edit > Undo** and open the
+   window again. **Find Sites** then shows the same list at once.
+
+The list gives the energy above the lowest site in kJ/mol, the kind of site, the
+atoms the ion touches and how many starts ended there. A **terminal** site
+touches one atom, a **bridging** site two and a **pocket** three or more; a
+**loose** one touches none. Sites that are equal by symmetry are listed once. The
+lowest site of each kind is marked: take these on to your own method.
+
+The program xtb must be on this computer. It uses the force field GFN-FF in the
+gas phase, and the cluster does not move. This is only a first screening. The
+ion often stays further out than in a real structure, and the order of the sites
+can change when you optimise them. It suits ions such as Na⁺, K⁺ or Cs⁺ best. A
+small, highly charged ion can fall onto an atom of a charged cluster. This is an
+error of the force field, and the window tells how many starts were left out for
+it. If the cluster already has separate ions or molecules, single ions get their
+usual charge and the largest piece the rest.
+
 ## Find the lowest rotamer
 
 A drawing or a SMILES string gives an OH or OCH3 group one direction, not

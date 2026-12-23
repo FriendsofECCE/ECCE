@@ -7316,7 +7316,7 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_builder_cut_cluster PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   # Build > Rotamers: 2-methoxyphenol, with xtb and with Clean's force field;
-  # Complete Shell with Water (#643).
+  # Complete Shell with Water, Ligands round an Ion, Ion Sites on a Cluster (#643).
   add_test(NAME apps_builder_rotamers
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_rotamers_test.py

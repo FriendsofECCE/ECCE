@@ -39,11 +39,15 @@ class XtbProcess : public wxProcess
     void drain()
     {
       char buf[4096];
-      while (IsInputAvailable()) GetInputStream()->Read(buf, sizeof buf);
+      while (IsInputAvailable()) {
+        GetInputStream()->Read(buf, sizeof buf);
+        output.append(buf, GetInputStream()->LastRead());
+      }
       while (IsErrorAvailable()) GetErrorStream()->Read(buf, sizeof buf);
     }
     bool done;
     int status;
+    string output;
 };
 
 struct ScratchDir
@@ -71,7 +75,7 @@ string xtbHere()
 }
 
 bool runXtb(const string& xtb, const string& arguments, const wxString& dir,
-            Progress& progress, int& status)
+            Progress& progress, int& status, const char *outputFile)
 {
   wxExecuteEnv env;
   env.cwd = dir;
@@ -93,7 +97,10 @@ bool runXtb(const string& xtb, const string& arguments, const wxString& dir,
     wxTheApp->Yield(true);
     wxMilliSleep(5);
   }
+  process.drain();
   status = process.status;
+  if (outputFile)
+    std::ofstream((dir + "/" + outputFile).ToStdString()) << process.output;
   return !cancelled;
 }
 
@@ -136,6 +143,72 @@ bool relaxStarts(const string& xtb, const rotamers::Molecule& mol,
   return true;
 }
 
+ionstarts::SiteScan scanIonSites(const string& xtb, const rotamers::Molecule& cluster,
+                                 const string& ion, int clusterCharge, int ionCharge,
+                                 int starts, unsigned seed, Progress& progress, string& note)
+{
+  ionstarts::SiteScan scan;
+  ScratchDir scratch;
+  if (scratch.path.empty()) { note = "No directory for the runs could be made."; return scan; }
+  const string dir = scratch.path.ToStdString() + "/";
+  bool cancelled = false;
+  ionstarts::Force force = [&](const rotamers::Vec& at, double& energy, rotamers::Vec& g) {
+    const rotamers::Molecule all = ionstarts::withIon(cluster, ion, at);
+    std::ofstream(dir + "site.xyz") << rotamers::xyzText(all, all.xyz);
+    for (const char *old : {"energy", "gradient"})
+      if (wxFileExists(scratch.path + "/" + old)) wxRemoveFile(scratch.path + "/" + old);
+    int status = 0;
+    if (!runXtb(xtb, "site.xyz --gfnff --grad", scratch.path, progress, status, "xtb.out"))
+      cancelled = true;
+    return !cancelled && status == 0 &&
+           ionstarts::readXtbGradient(dir + "energy", dir + "gradient", energy, g);
+  };
+  //  The first run, with the ion far away, makes the topology all others read.
+  //  The charge of each piece goes into .CHRG: with --chrg the free ion gets 0.
+  auto prepare = [&](const vector<int>& charges) {
+    for (const char *old : {"gfnff_topo", "gfnff_charges", "gfnff_adjacency"})
+      if (wxFileExists(scratch.path + "/" + old)) wxRemoveFile(scratch.path + "/" + old);
+    std::ofstream file(dir + ".CHRG");
+    file << clusterCharge + ionCharge << "\n";
+    for (int q : charges) file << q << " ";
+    file << ionCharge << "\n";
+    file.close();
+    double energy;
+    rotamers::Vec g;
+    const bool ran = force(ionstarts::farAway(cluster), energy, g);
+    std::ifstream out(dir + "xtb.out");
+    string line;
+    const string words = "#fragments for EEQ constrain:";
+    while (std::getline(out, line)) {
+      const size_t at = line.find(words);
+      if (at == string::npos) continue;
+      //  With charges for another number of pieces the run fails after this line.
+      const int seen = atoi(line.c_str() + at + words.size()) - 1;
+      if (ran || (!cancelled && seen != (int)charges.size())) return seen;
+    }
+    return ran ? (int)charges.size() : -1;
+  };
+  vector<int> charges = ionstarts::pieceCharges(cluster, clusterCharge);
+  int pieces = prepare(charges);
+  if (pieces > 0 && pieces != (int)charges.size()) {
+    charges.assign(pieces, 0);
+    charges[0] = clusterCharge;
+    if (pieces > 1)
+      note = "The force field sees the cluster as " + std::to_string(pieces) +
+             " separate pieces and the charge was put on the first: check the bonds.";
+    pieces = prepare(charges);
+  }
+  if (pieces < 0) {
+    if (cancelled) scan.stopped = true;
+    else note = "The force field could not treat this cluster. Check the charges.";
+    return scan;
+  }
+  return ionstarts::scanSites(cluster, ion, starts, seed, force, [&](int start) {
+    progress.at(start);
+    return !cancelled && !progress.cancelled();
+  });
+}
+
 string energyText(double kJ)
 {
   char text[40];
@@ -146,7 +219,8 @@ string energyText(double kJ)
 int choose(wxWindow *parent, const wxString& title, const wxString& button,
            const string& helpKey,
            const std::function<void(wxWindow*, wxSizer*)>& controls,
-           const std::function<vector<string>(wxWindow*, string&)>& search)
+           const std::function<vector<string>(wxWindow*, string&)>& search,
+           size_t most)
 {
   ewxDialog dlg(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
                 wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
@@ -172,9 +246,9 @@ int choose(wxWindow *parent, const wxString& title, const wxString& button,
     note->Update();
     string text;
     const vector<string> lines = search(&dlg, text);
-    for (size_t i = 0; i < lines.size() && i < 10; i++)
+    for (size_t i = 0; i < lines.size() && i < most; i++)
       list->Append(wxString::FromUTF8(lines[i].c_str()));
-    if (lines.size() > 10) text += " The first 10 are listed.";
+    if (lines.size() > most) text += " The first " + std::to_string(most) + " are listed.";
     note->SetValue(wxString::FromUTF8(text.c_str()));
     if (!lines.empty()) list->SetSelection(0);
     if (use) use->Enable(!lines.empty());

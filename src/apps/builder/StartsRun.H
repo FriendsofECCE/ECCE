@@ -12,6 +12,7 @@
 #include <wx/progdlg.h>
 #include <wx/string.h>
 
+#include "tdat/IonStarts.H"
 #include "tdat/Rotamers.H"
 
 class wxSizer;
@@ -39,9 +40,10 @@ class Progress
 /// The xtb of this computer; empty without one.
 std::string xtbHere();
 
-/// One xtb run in `dir`, one core.  False when the user cancelled.
+/// One xtb run in `dir`, one core, its output kept in `outputFile` if given.  False when the user cancelled.
 bool runXtb(const std::string& xtb, const std::string& arguments,
-            const wxString& dir, Progress& progress, int& status);
+            const wxString& dir, Progress& progress, int& status,
+            const char *outputFile = 0);
 
 /// Optimises every start, with GFN2-xTB or, asked for or above 100 atoms,
 /// GFN-FF; a start that fails is left out.  False when the user cancelled.
@@ -50,14 +52,23 @@ bool relaxStarts(const std::string& xtb, const rotamers::Molecule& mol,
                  int unpaired, bool forceField, Progress& progress,
                  std::vector<rotamers::Rotamer>& found, std::string& method);
 
+/// Lets one ion settle round the rigid cluster with GFN-FF; the note tells of
+/// anything odd.  A cancelled scan keeps what it has.
+ionstarts::SiteScan scanIonSites(const std::string& xtb, const rotamers::Molecule& cluster,
+                                 const std::string& ion, int clusterCharge, int ionCharge,
+                                 int starts, unsigned seed, Progress& progress,
+                                 std::string& note);
+
 std::string energyText(double kJ);
 
 /// The window: `controls` on top, a button that runs `search` (it returns the
-/// lines of the list and sets the note), the list.  The chosen row or -1.
+/// lines of the list and sets the note), the list with the first `most` of them.
+/// The chosen row or -1.
 int choose(wxWindow *parent, const wxString& title, const wxString& button,
            const std::string& helpKey,
            const std::function<void(wxWindow*, wxSizer*)>& controls,
-           const std::function<std::vector<std::string>(wxWindow*, std::string&)>& search);
+           const std::function<std::vector<std::string>(wxWindow*, std::string&)>& search,
+           size_t most = 10);
 
 } // namespace startsrun
 
