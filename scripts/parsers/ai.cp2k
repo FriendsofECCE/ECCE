@@ -403,6 +403,11 @@ class CP2K(Generator):
         dft += [b'  &PRINT', b'    &HIRSHFELD', b'      SHAPE_FUNCTION DENSITY', b'    &END HIRSHFELD']
         if self.flag('ES.Theory.GPW.PrintHomoLumoGap', 0) and not self.flag('ES.Theory.GPW.UseOT', 1):
             dft += [b'    &MO', b'      EIGENVALUES T', b'    &END MO']
+        # Spin and total density of the last structure only: 0 is "no step on
+        # the way", and ADD_LAST still writes the last one.
+        if self.unrestricted() and self.flag('ES.Theory.GPW.SpinDensityCube', 0):
+            dft += [b'    &E_DENSITY_CUBE', b'      ADD_LAST NUMERIC', b'      &EACH', b'        QS_SCF 0',
+                    b'        GEO_OPT 0', b'      &END EACH', b'    &END E_DENSITY_CUBE']
         dft.append(b'  &END PRINT')
         dft.append(b'&END DFT')
         sub = [b'&SUBSYS', b'  &CELL']

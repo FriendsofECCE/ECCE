@@ -785,3 +785,6 @@ stopping" (pw.x's wording, kept; the run in reality ends there).
 `ecceqm/h2o_opt.qmout` with a `scf_iterations N` / `scf_converged 1` pair
 (invented counts 9, 7, 6, 4) after each `energy_step`, the lines
 `write_opt_step` now writes. Regenerate from a real run when a build exists.
+* `cp2k/nio_u_hirshfeld_density` -- derived: the Hirshfeld table of
+  `cp2k/nio_u_opt` under an echoed `SHAPE_FUNCTION DENSITY`. It tests the
+  column layout; the numbers are those of the Gaussian shape.

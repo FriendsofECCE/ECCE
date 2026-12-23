@@ -56,10 +56,13 @@ bool CubeCalculation::getFragment(Fragment& frag)
     istream *is = resource->getDocument();
     if (is) {
       PropGrids propGrids;
-      if (propGrids.readCubeFile(*is)) {
-        ret = true;
-        frag = propGrids.getFrag();
-      } else {
+      try {
+        if (propGrids.readCubeFile(*is)) {
+          ret = true;
+          frag = propGrids.getFrag();
+        }
+      } catch (EcceException &ex) {
+        wxLogError("Cube: %s", ex.what());
       }
       delete is;
     }
