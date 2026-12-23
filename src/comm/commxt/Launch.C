@@ -69,6 +69,7 @@
 #include "dsm/NWChemMDModel.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/TaskJob.H"
+#include "util/TypedFile.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/GromacsCalc.H"
 #include "dsm/ICalculation.H"
@@ -2014,6 +2015,15 @@ bool Launch::generateJobMonitoringFiles(void)
     if (p_cache->importDir != "") {
       monitorConfigFile << "monitoringMode post" << endl;
       monitorConfigFile << "importDir " << p_cache->importDir << endl;
+      //  A File= entry may read the code's standard output by the name a run
+      //  gives it; the monitor reads the imported output instead.
+      const JCode* code = p_taskjob->application();
+      string names;
+      if (code != 0)
+        for (const TypedFile& f : code->getCodeFiles(JCode::PRIMARY_OUTPUT))
+          if (!f.name().empty()) names += " " + f.name();
+      if (!names.empty())
+        monitorConfigFile << "standardOutputNames" << names << endl;
     } else
       monitorConfigFile << "monitoringMode live" << endl;
 
