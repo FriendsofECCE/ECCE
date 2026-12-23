@@ -72,6 +72,7 @@ class MiniPerTab;
 class MoPanel;
 class PropertyIndexPanel;
 class PropertyPanel;
+#include "tdat/IonStarts.H"
 #include "tdat/Rotamers.H"
 
 class SFile;
@@ -214,6 +215,7 @@ class Builder: public BuilderGUI,
       ID_SOLVATE,
       ID_ROTAMERS,
       ID_WATER_SHELL,
+      ID_ION_LIGANDS,
       ID_VINA_BOX,
       ID_FIND_POCKETS,
       ID_RECEPTOR_SURFACE,
@@ -528,11 +530,33 @@ class Builder: public BuilderGUI,
                                              const vector<rotamers::Group>& groups,
                                              bool forceField, wxWindow *parent,
                                              string& message);
+      /// Of the calculation when it fits this many electrons, else 0 or 1.
+      int unpairedElectrons(int electrons);
       bool useRotamer(const rotamers::Rotamer& rotamer);
       /// The one selected metal, or the only one there is; -1 without.
       int shellIon();
       int shellDonors(int ion);
       bool completeShell(int ion, int waters, double distance, string& message);
+      /// Build > Ligands round an Ion: what is drawn and what to do with it.
+      struct IonLigand {
+        string symbol;                      // the ion
+        int ion = 0;                        // among the atoms without `nubs`
+        rotamers::Vec ionAt;
+        vector<int> nubs;                   // open bonds of the ion
+        rotamers::Molecule ligand;
+        vector<double> orders;              // of its bonds
+        bool drawn = false;                 // else water
+        int donor = -1, count = 4, starts = 20;
+        int ionCharge = 0, ligandCharge = 0;
+        double distance = 0;
+        unsigned seed = 1;
+        bool fast = false;
+        rotamers::Molecule placed;          // the ion, then every ligand
+      };
+      bool ionLigand(IonLigand& job, string& message);
+      vector<rotamers::Rotamer> findIonLigands(IonLigand& job, wxWindow *parent,
+                                               string& message);
+      bool useIonLigands(const IonLigand& job, const rotamers::Rotamer& result);
       bool solvateStructure(const string& solvent, double margin, double scale,
                             const string& fill, double thickness, int count,
                             int seed, string& message);
@@ -582,6 +606,7 @@ class Builder: public BuilderGUI,
       void OnSolvate( wxCommandEvent& event );
       void OnRotamers( wxCommandEvent& event );
       void OnWaterShell( wxCommandEvent& event );
+      void OnIonLigands( wxCommandEvent& event );
       void OnVinaBoxFromSelection(wxCommandEvent& event);
       void OnFindPockets(wxCommandEvent& event);
       void OnReceptorSurface(wxCommandEvent& event);

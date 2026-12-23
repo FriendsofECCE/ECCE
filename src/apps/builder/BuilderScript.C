@@ -1162,6 +1162,51 @@ void Builder::runBuilderScript(const std::string& file)
         else if (at < 0) outcome = "FAIL: watershell: select one metal ion";
         else if (!completeShell(at, waters, distance, message))
           outcome = "FAIL: watershell: " + message;
+      } else if (w[0] == "ligands" && frag) {
+        //  ligands N [donor I] [distance A] [ioncharge Q] [ligandcharge Q]
+        //  [starts N] [seed N] [gfnff] [use N]: N of the molecule beside the
+        //  ion, or of water, round it; donor I counts in the drawing, from 1.
+        IonLigand job;
+        std::string message;
+        int take = 1, donor = 0, seed = 1;
+        const bool drawn = ionLigand(job, message);
+        bool valid = w.size() > 1 && fragmentInteger(w[1], job.count) &&
+                     job.count >= 1 && job.count <= 12;
+        for (size_t i = 2; valid && i < w.size(); i++) {
+          if (w[i] == "gfnff") { job.fast = true; continue; }
+          if (i + 1 >= w.size()) { valid = false; break; }
+          const std::string key = w[i], value = w[++i];
+          if (key == "distance") job.distance = atof(value.c_str());
+          else {
+            int *to = key == "donor" ? &donor : key == "ioncharge" ? &job.ionCharge :
+                      key == "ligandcharge" ? &job.ligandCharge :
+                      key == "starts" ? &job.starts : key == "seed" ? &seed :
+                      key == "use" ? &take : 0;
+            valid = to && fragmentInteger(value, *to);
+          }
+        }
+        job.seed = (unsigned)seed;
+        if (drawn && donor) {
+          job.donor = donor - 1 - (donor - 1 > job.ion ? 1 : 0);
+          valid = valid && job.drawn && job.nubs.empty() && donor - 1 != job.ion &&
+                  donor > 0 && job.donor < (int)job.ligand.symbols.size();
+        }
+        if (!drawn) outcome = "FAIL: ligands: " + message;
+        else if (!valid || take < 0 || job.starts < 1 || job.starts > 100 ||
+                 job.distance < 1 || job.distance > 5)
+          outcome = "FAIL: ligands N(1-12) [donor I] [distance A(1-5)] [ioncharge Q] "
+                    "[ligandcharge Q] [starts N(1-100)] [seed N] [gfnff] [use N]";
+        else {
+          //  The search lets timers run: this script must not go on.
+          const auto due = st->notBefore;
+          st->notBefore = wxGetLocalTimeMillis() + 3600000;
+          const auto found = findIonLigands(job, this, message);
+          st->notBefore = due;
+          if (found.empty() || take > (int)found.size())
+            outcome = "FAIL: ligands: " + message;
+          else if (take > 0 && !useIonLigands(job, found[take - 1]))
+            outcome = "FAIL: ligands: the structure was not changed";
+        }
       } else if (w[0] == "rotamers" && frag) {
         //  rotamers [use N] [forcefield]: finds them all and takes the N-th
         //  (0: none; default 1, the lowest).
