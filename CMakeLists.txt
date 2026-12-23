@@ -3481,6 +3481,21 @@ if(XVFB_RUN_FOR_GRIDVIEW)
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:xyplot_clamp_test>)
 endif()
 
+# tests/apps -- the Organizer's start feedback when the tool's up notice comes
+# while the status line is drawn, and for repeated requests (#528).
+add_executable(tool_startup_unit tests/apps/tool_startup_unit.C
+  src/apps/organizer/ToolStartup.C)
+target_compile_definitions(tool_startup_unit PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(tool_startup_unit PRIVATE ${wxWidgets_INCLUDE_DIRS}
+  ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/apps/organizer)
+target_link_libraries(tool_startup_unit PRIVATE ${wxWidgets_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME tool-startup
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:tool_startup_unit>)
+  set_tests_properties(tool-startup PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
+    ENVIRONMENT "GDK_BACKEND=x11")
+endif()
+
 # tests/plots -- the MD plots' moving average (#518), without wx.
 add_executable(moving_average_test tests/plots/moving_average_test.C)
 target_include_directories(moving_average_test PRIVATE
@@ -8565,6 +8580,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/vib_frame_builder
     apps/viewer_cell
     apps/viewer_first_open
+    apps/viewer_md_rerun
     apps/workflow_gromacs
     apps/workflow_paste
     apps/xdisplay)
