@@ -850,6 +850,7 @@ void CalcEd::setContext(const string& url, const string& codeName)
     //  be -- doSetContext() above already ran it once, against
     //  whatever the previous calculation (or nothing) had left there.
     loadInputGenWarnings();
+    updateNotes();
     verifyInput();
     enableLaunch();
     if (msgFlag) {
@@ -1147,6 +1148,7 @@ void CalcEd::freeContext()
   p_inputGenFailed = false;
   p_inputGenError = "";
   p_inputGenWarnings.clear();
+  p_inputFacts.clear();
 
   if (p_frag) {
     delete p_frag;
@@ -1628,6 +1630,7 @@ void CalcEd::processEditCompletion(const EditEvent& ee)
     // that is now on disk.
     p_inputGenFailed = false;
     p_inputGenWarnings.clear();
+    p_inputFacts.clear();
     storeInputGenWarnings();
   }
   ifs.close();
@@ -2711,6 +2714,9 @@ void CalcEd::updateNotes()
         getSpinMult() > SpinMult::singlet)
       note += "\nMACE-MP has no charge or spin; this result ignores both.";
   }
+  if (p_inputFacts.compare(0, p_codeName.size() + 1, p_codeName + "\n") == 0)
+    note += string(note.empty() ? "" : "\n") +
+        p_inputFacts.substr(p_codeName.size() + 1);
   if (!p_notReadyWhy.empty())
     note += string(note.empty() ? "" : "\n") + p_notReadyWhy;
   if (!p_testNote.empty())
@@ -5838,14 +5844,18 @@ void CalcEd::storeInputGenWarnings()
 
   if (p_iCalc->getProp(TaskJob::inputWarningsProp()) != value)
     p_iCalc->addProp(TaskJob::inputWarningsProp(), value);
+  if (p_iCalc->getProp(TaskJob::inputFactsProp()) != p_inputFacts)
+    p_iCalc->addProp(TaskJob::inputFactsProp(), p_inputFacts);
 }
 
 
 void CalcEd::loadInputGenWarnings()
 {
   p_inputGenWarnings.clear();
+  p_inputFacts.clear();
   if (!p_iCalc) return;
 
+  p_inputFacts = p_iCalc->getProp(TaskJob::inputFactsProp());
   string value = p_iCalc->getProp(TaskJob::inputWarningsProp());
   struct NoteAfter {
     const CalcEd *c;
@@ -5884,6 +5894,7 @@ bool CalcEd::generateInput(const bool& paramFlag)
     // stored warnings still describe it, so put them back.
     if (success) storeInputGenWarnings();
     else         loadInputGenWarnings();
+    updateNotes();      // the generator's facts are among them
 
     if (!success && !message.empty()) {
       //  One line, not the generator's whole session transcript -- the

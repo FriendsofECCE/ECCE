@@ -173,6 +173,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Verify keywords, basis names and output formats by running the code, not by reading its manual](verify-by-running-the-code.md)
 - [A code's theory NAME must not equal its CATEGORY](a-codes-theory-name-must-not-equal.md)
 - [CalcEd used to discard the input generator's error message](calced-used-to-discard-the-input-generators.md)
+- [A generator's fact line reaches the Calculation Editor's notes: ai.<code> fact: text (#395)](generator-facts-in-the-notes-395.md)
 - [A parser with nothing able to request its input is dead code, and the suite will not tell you](a-parser-with-nothing-able-to-request.md)
 - [ORCA double hybrids pass the input check and need a `<basis>/C` auxiliary basis to run](the-code-accepted-the-keyword-is-not.md)
 - [`ai.<code>`'s template engine silently swallows `die()`](ai-code-s-template-engine-silently-swallows.md)
