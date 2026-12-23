@@ -34,7 +34,8 @@ What exists (Quickstep/GPW, ENERGY, ENERGY_FORCE, GEO_OPT; stages 1 to 4 of #329
   typed in the dialog is written in full.
 - **Nothing for memory**: CP2K has no input keyword for it.
 - **Not yet**: CELL_OPT and its per-step cell (LATTICEVEC), MD, several kinds of one element
-  (antiferromagnetic Fe up/down), `ELEMENT` kinds, k-points, hybrid functionals, restart.
+  (antiferromagnetic Fe up/down), `ELEMENT` kinds, k-points, restart.
+- **Hybrids (#589).** PBE0 and HSE06 are `functionalInfo()` entries with a `hybrid` operator; `hfLines()`, `admmLines()` and `resolveAdmm()` in `ai.cp2k` write `&HF`, the ADMM section and `BASIS_SET AUX_FIT` per element (the name is looked up in `BASIS_ADMM` then `BASIS_ADMM_MOLOPT`, and no one name covers Ni and O). The truncation radius must be less than half the smallest cell width: a warning only (generator stderr and `verifyinput` `hfx_radius`).
 - **Test**: `tests/cp2k_features/run_tests.py` (ctest `cp2k_features`) writes decks with the real
   generator, runs `cp2k --check` and the input checker on them, runs silicon and a NiO+U
   optimisation for real and compares the parsed properties with values read from CP2K's output

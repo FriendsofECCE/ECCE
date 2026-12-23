@@ -1271,7 +1271,7 @@ marked (experimental) are newer and less tested.
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |
 | CREST | Conformer Search, Solvation Shell, Protonation Sites, Tautomers | Conformer ensembles (needs `xtb`) | `crest` |
 | Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
-| CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential` |
+| CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential`, `cp2k-hybrid` |
 | GROMACS (experimental) | Prepare, Minimisation, Equilibrate, Dynamics (a study); MD Analysis, umbrella sampling | Biomolecular and condensed-phase MD | `gromacs-first-calculation`, `gromacs-prepare`, `gromacs-md-settings`, `md-analysis`, `umbrella-sampling` |
 | MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |
 | Vina | Receptor and Ligand docking | AutoDock Vina poses and scores | `vina` |
@@ -2230,6 +2230,15 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   potentials the input names; an older CP2K can lack ones a newer local CP2K
   has. Check the data files of the version that will run. Locally, the
   data directory is `CP2K_DATA_DIR`.
+  Hybrid functionals: `ES.Theory.GPW.Functional` `PBE0` or `HSE06` writes `&HF`
+  from `ES.Theory.GPW.HFXFraction` (0.25), `HFXCutoffRadius` (A, PBE0 only, 0 =
+  0.9 x half the smallest cell width), `HFXOmega` (1/bohr, HSE06 only),
+  `HFXScreening` (`EPS_SCHWARZ`) and `HFXMemory` (GB per process, written as MB).
+  `UseADMM` (1) with `ADMMBasis` (`cFIT3`, ...) adds
+  `&AUXILIARY_DENSITY_MATRIX_METHOD` and `BASIS_SET AUX_FIT` per element from
+  `BASIS_ADMM` or `BASIS_ADMM_MOLOPT`; an element without that name stops the
+  generator with a sentence. A radius not below half the cell only warns
+  (generator stderr, input check `hfx_radius`).
   The generated input asks for Hirshfeld charges with `SHAPE_FUNCTION DENSITY`
   (atomic reference densities) and sets `ECHO_INPUT`, so the output names the
   shape. They are the property `HIRSHFELD`. CP2K's default shape (Gaussian

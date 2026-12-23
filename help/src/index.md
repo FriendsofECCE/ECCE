@@ -58,6 +58,7 @@ describe what you did and what happened.
    SCF loop.
    [CP2K: basis sets and potentials](cp2k-basis-potential.md) explains the
    basis level, the library files and the per-element overrides.
+   [CP2K: hybrid functionals](cp2k-hybrid.md) explains PBE0, HSE06 and ADMM.
    [xTB: tight-binding calculations with xtb](xtb.md): GFN2-xTB, GFN1-xTB and
    GFN-FF energies, optimisations and molecular dynamics.
    [CREST: conformer search and related run types](crest.md): the low-energy
