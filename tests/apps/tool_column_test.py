@@ -140,7 +140,7 @@ def main():
                             os.path.join(work, "state.txt"))
                         found += problems(state, label, not panel)
                         tool = (state or {"tools": {}})["tools"].get(
-                            "Geometry_Constraints")
+                            "Geometry Constraints")
                         if state and bool(tool and tool["shown"]) != panel:
                             found.append(label + ": Geometry Constraints %s" % (
                                 "not shown" if panel else "shown unasked"))
