@@ -20,6 +20,7 @@
 #include <deque>
 #include <set>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +29,7 @@
 
 #include "wx/frame.h"
 #include "wx/msgdlg.h"
+#include "wx/timer.h"
 
 #include "tdat/MachineConfigDraft.H"
 #include "tdat/RefMachine.H"
@@ -269,7 +271,11 @@ class WxMachineRegister: public ewxFrame
                                        const string& path,
                                        const SchedulerQuery::ProgramCheck& c,
                                        string& text);
-        //  "Add code..." (WxMachineRegisterAddCode.C)
+        //  "Test job" (WxMachineRegisterTestJob.C)
+        void testJob();
+        void updateTestButton();
+        void testTick();
+        struct TestRun;
         void addCode();
         void addCodeToForm(const string& code, const string& path,
                            const string& modules);
@@ -367,6 +373,9 @@ class WxMachineRegister: public ewxFrame
         wxDialog            *p_wordsDlg;
         wxDialog            *p_rawDlg;     // Advanced: edit file
         wxDialog            *p_toolDlg;    // discover / preview / test
+        ewxButton           *p_testBtn;
+        wxTimer              p_testTimer;
+        std::shared_ptr<TestRun> p_test;
         bool                 p_addBusy;    // Add code is asking the machine
         wxCheckBox          *p_jobsCheck[3];   // [1] interactive, [2] files only
         wxStaticText        *p_jobsTag, *p_jobsMode;

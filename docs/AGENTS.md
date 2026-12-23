@@ -2035,6 +2035,14 @@ Tabs:
   fields `add:code`, `add:modules`, `add:path`, `add:look`, `add:check`,
   `add:found`, `add:report`, `add:ok`, `add:close`; `wait-add` waits for the
   answer, `pick-row add:found N` clicks a row.
+  **Test job** (#857; `click code:test`; the result is in `code:check` and on
+  stderr as `[MACHREG] testjob: ...`) needs a saved machine and a running
+  session: it makes the project `Machine_tests`, copies the code's stored
+  example (`<ProgramTest>` in the `.edml`, the example's path in the Organizer
+  tree, for example `Examples/Getting_Started/ammonia`) into
+  `Machine_tests/<code>_on_<machine>` with `ecce-copy`, and runs `ecce-rerun
+  on=<machine> cores=1 launch` on it (a queue machine: `wall=0:10`, after a
+  question). The state is followed on a timer; a rerun makes `<name>_r2`, `_r3`.
 - **Job script:** the scheduler request lines, **Excluded nodes** (Slurm; #1401)
   and commands before and after the program; **Preview job script...**, **Advanced: edit file...**.
 - **Queues:** **Queue manager**, **Allocation accounts used**, queues with

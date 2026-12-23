@@ -24,6 +24,7 @@ namespace CodePrograms
     struct Description {
         std::vector<std::string> names, examples, rows;
         std::string signature, version, command, environmentExample, commandExample;
+        std::string test;   // <ProgramTest>: a stored example calculation, as the Organizer's tree names it
     };
     /// False for a code without <ProgramNames>.  Names go into a shell
     /// script, so one with other characters than letters, digits and ._+- is

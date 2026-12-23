@@ -342,6 +342,7 @@
 
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->
 <ProgramNames>orca</ProgramNames>
+<ProgramTest>Examples/Getting_Started/benzene</ProgramTest>
 <ProgramSignature>ORCA_</ProgramSignature>
 <ProgramVersion>--version</ProgramVersion>
 <ProgramExample>/opt/orca/&lt;version&gt;/orca</ProgramExample>

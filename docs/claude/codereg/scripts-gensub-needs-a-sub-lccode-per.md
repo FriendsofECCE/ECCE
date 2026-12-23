@@ -23,7 +23,7 @@ the program file), `<ProgramVersion>` (the option that prints the version;
 run by "Add code..." only when the signature matched), `<ProgramExample>` (paths, best first) and
 `<ProgramCommand>` (the command shown, never run; keep it in step with the
 code's sub in gensub). Hints: `<ProgramEnvironmentExample>` and
-`<ProgramCommandExample>`, without the "e.g. ". `<ProgramRows>` names the rows
+`<ProgramCommandExample>`, without the "e.g. ". `<ProgramTest>` names a stored example calculation as the Organizer's tree has it (`Examples/Getting_Started/ammonia`; Register Machines' "Test job" copies and launches it; without it the button is grey). `<ProgramRows>` names the rows
 of the Codes page only some codes have (`pseudodir`, `gpuprog`, `gpumodules`).
 Without `<ProgramNames>`, or for a code no descriptor registers, none of the
 other keys is read and the lower-case code name is looked for. Still in C++:
