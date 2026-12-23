@@ -69,5 +69,17 @@ with tempfile.TemporaryDirectory(dir=str(HERE)) as tmp:
             print('FAIL  %s: %d of 10001 frames' % (script, n))
             fails += 1
     print('      10001 frames, energies and times: %.2f s' % (time.time() - start))
+
+# The job store's own batch and entry reader, with a script that fails.
+with tempfile.TemporaryDirectory(dir=str(HERE)) as tmp:
+    exe = str(Path(tmp, 'batchstore'))
+    try:
+        built = subprocess.run(['g++', '-std=c++17', '-I' + str(HERE.parents[1] / 'include'),
+                                '-o', exe, str(HERE / 'batchstore.C')]).returncode == 0
+    except FileNotFoundError:
+        built = None
+        print('skip  batchstore: no g++')
+    if built is not None and (not built or subprocess.run([exe, tmp]).returncode):
+        fails += 1
 print('%d failure(s)' % fails)
 sys.exit(1 if fails else 0)

@@ -60,7 +60,8 @@ class JobParser
       // Whether the script of this parse type reads several blocks at once.
       static bool takesBatch(const string& codeName, const string& propKey);
 
-      void storeProperty(RCommand* localconn,
+      // False when the script failed; nothing is stored then.
+      bool storeProperty(RCommand* localconn,
             const string& codeName,
             const string& propKey,
             propertyMapPairToValue&   properties,

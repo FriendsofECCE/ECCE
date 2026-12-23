@@ -3,6 +3,7 @@
 #include <stdio.h>  // sprintf
 
 #include <strstream>
+#include <sstream>
   using std::ostrstream;
   using std::istrstream;
 
@@ -44,6 +45,7 @@ using namespace xercesc;
 #include "dsm/DavPropCache.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/PropertyInterpreter.H"
+#include "dsm/PropEntryReader.H"
 #include "dsm/BasicDOMWriter.H"
 
 #include "tdat/Fragment.H"
@@ -500,8 +502,7 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
   timer.start();
 #endif
   bool ret = true;
-  string newvalue;
-  string token, key, value;
+  string token, key, text;
   PropertyDoc *entry = 0;
 
   unsigned long step = 0;
@@ -510,21 +511,18 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
   properties.clear();
   // Steps are stored together, but a long trajectory not all in memory.
   const std::streamoff together = 1024*1024;
-  std::streamoff flushed = 0;
-  while (propStream.good()) {
-  
-    while (propStream.good() && (token.rfind("key:") == string::npos)) propStream >> token;
-    if (propStream.good()) {
-      propStream >> token;
-      newvalue = token;
+  std::streamoff pending = 0;
+  PropEntryReader entries(propStream);
+  while (entries.next(token, text)) {
+      pending += text.length();
 
 //  If value is a size, label, key from the script 
 //  instead of a property key abort. 
 
-      if (newvalue.find(":") != string::npos) 
+      if (token.empty() || token.find(":") != string::npos) 
       {
         message = "Missing property name in stream token value is (";
-        message += newvalue; 
+        message += token; 
         message += ")";
         appendToLog(ActivityLog::ERROR, "Cache parsing", message.c_str(), log);
 
@@ -543,7 +541,8 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
       }
       key = token;
       step = stepToken(key, propRef);
-      entry = pi.parse(propStream, token, log, step);
+      std::istringstream entryStream(text);
+      entry = pi.parse(entryStream, token, log, step);
 #ifdef timertest
   timer.stop();
   cout << "time to parse " << timer.elapsedTime() << endl;
@@ -561,7 +560,7 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
         message += ")"; 
         appendToLog(ActivityLog::ERROR, "Cache parsing", message.c_str(), log);
         restoreStepToken(key, propRef);
-        break; 
+        continue;
       }
 
       if (key.find("PNTGRP") != string::npos)
@@ -607,10 +606,9 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
   cout << "time to buffer " << timer.elapsedTime() << endl;
   timer.start();
 #endif
-    }
 
-    if (propStream.good() && propStream.tellg() - std::streampos(flushed) > together) {
-      flushed = propStream.tellg();
+    if (pending > together) {
+      pending = 0;
       flush(properties, log);
     }
 #ifdef timertest
