@@ -1197,6 +1197,14 @@ marked (experimental) are newer and less tested.
 | MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |
 | Vina | Receptor and Ligand docking | AutoDock Vina poses and scores | `vina` |
 
+Quantum ESPRESSO: `verifyinput -c QuantumESPRESSO` (rules in `scripts/parsers/qe_check.py`, a file of the
+QuantumESPRESSO pack) marks each known keyword line GOOD and reports BAD for a keyword in the wrong namelist, a
+wrong value type, `nat`/`ntyp` against the cards, an atom without a species line, no `ecutwfc`, smearing without
+`degauss`, no or empty `K_POINTS`, `CELL_PARAMETERS` against `ibrav`, relax/md without `&IONS` (vc-* also `&CELL`);
+UNSURE for an unknown keyword, `ecutwfc` under 10 Ry, `ecutrho` < 4 x `ecutwfc`, spin without
+`starting_magnetization`. The band-structure part after `! ecce-bands` is checked as its own input. Test cases
+`qe-*.qein` in `tests/verify`.
+
 `data/client/cap/` also holds older codes (Gaussian 98, 03 and 09, GAMESS-UK,
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 

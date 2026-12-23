@@ -23,6 +23,7 @@ parsers/qe.stress
 parsers/qe.time
 parsers/qe.tpl
 parsers/qe.version
+parsers/qe_check.py
 parsers/qe_functional.py
 parsers/qe_parse.py
 pixmaps/calcqe.xpm
