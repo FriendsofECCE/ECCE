@@ -74,7 +74,7 @@ def neutralLog(text):
     text = re.sub(r"(?m)^(Executable:\s+)\S*/", r"\1", text)
     text = re.sub(r"(?m)^(Process ID:\s+).*$", r"\g<1>0", text)
     text = re.sub(r"Running on 1 node with", "Running with", text)
-    text = re.sub(r"(?m)^(\s*Host(name)?:?\s+).*$", r"\1<host>", text)
+    text = re.sub(r"(?m)^(Hardware detected on host )[^ :]+", r"\1<host>", text)
     text = re.sub(r"(?<![\w.])/(home|pfs|proj|hpc2n|cvmfs|scratch|tmp|usr|opt)/[^\s:;,\"')]*", "<path>", text)
     return text
 

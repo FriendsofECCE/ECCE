@@ -74,7 +74,7 @@ LAPACK library:      External - detected on the system
 
 
 Running with total 6 cores, 12 processing units
-Hardware detected on host nerdegg:
+Hardware detected on host <host>:
   CPU info:
     Vendor: Intel
     Brand:  Intel(R) Core(TM) i7-4930K CPU @ 3.40GHz

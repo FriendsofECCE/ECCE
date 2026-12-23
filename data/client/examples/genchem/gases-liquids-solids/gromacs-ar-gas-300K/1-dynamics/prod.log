@@ -72,7 +72,7 @@ LAPACK library:      External - user-supplied
 
 
 Running with total 4 cores, 4 processing units
-Hardware detected on host b-cn1440.hpc2n.umu.se (the node of MPI rank 0):
+Hardware detected on host <host> (the node of MPI rank 0):
   CPU info:
     Vendor: Intel
     Brand:  Intel(R) Xeon(R) Gold 6132 CPU @ 2.60GHz

@@ -77,7 +77,7 @@ CUDA runtime:        12.40
 
 
 Running with total 8 cores, 8 processing units, 1 compatible GPU
-Hardware detected on host b-cn1715.hpc2n.umu.se (the node of MPI rank 0):
+Hardware detected on host <host> (the node of MPI rank 0):
   CPU info:
     Vendor: AMD
     Brand:  AMD EPYC 9334 32-Core Processor                
