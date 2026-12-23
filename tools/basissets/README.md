@@ -71,6 +71,18 @@ ECCE writes `ncore`/`lmax` on the atom line and labels the same components
 `d`, `s-d`, `p-d`. Both order them the same way and both store the same
 triple per row -- r exponent, gaussian exponent, coefficient.
 
+Checking the effective core potentials
+--------------------------------------
+`ecp_library.py compare DIR` prints every difference between the .POT files
+and JSON files saved from the BSE; `ecp_library.py lower NAME` corrects a file
+that has an empty local channel and everything else one angular momentum too
+high, as the exports of 2015 have. An import made with `bse2bas.py --ecp` has
+the right order. `tests/ecplibrary` checks the order in every file.
+
+Known and left alone: LANL2MB is Gaussian's own set, so its Tl has the exponent
+0.9812915 where the BSE's LANL2DZ ECP has 0.9512915; iodine in
+STUTTGART-MCDHF-RSC (cc-pVnZ-PP) is an earlier fit than the BSE's.
+
 What a full re-sourcing still needs
 ------------------------------------
 1. Aggregate assembly -- `merge_aggregates.py` writes each orbital-only
