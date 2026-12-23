@@ -115,8 +115,10 @@ string JCode::missingPackMessage(void) const
 {
   if (p_missingPack.empty()) return "";
   return p_name + " is not installed: this calculation is read-only. "
-         "Install the " + p_missingPack + " code pack to edit or run it "
-         "(ecce-pack install " + p_missingPack + ").";
+         "To edit or run it, download the " + p_missingPack + " code pack (" +
+         p_missingPack + "-<version>.zip) from "
+         "https://github.com/FriendsofECCE/ECCE/releases and install it with "
+         "\"ecce-pack install <zip>\".";
 }
 
 

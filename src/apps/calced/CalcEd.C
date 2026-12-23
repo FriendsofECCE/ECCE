@@ -662,6 +662,9 @@ void CalcEd::createCodeButtons()
     // A hidden code gets no button, except the one this calculation is in.
     if (!CodeChoice::shown(codes[it]) && codes[it] != p_codeName) continue;
     rt = rd.getResourceType("virtual_document", "ecceCalculation", codes[it]);
+    // Nor does a retired code, which has no "New ..." entry.
+    if (rt!=(ResourceType*)0 && rt->getMenuItem().empty() && codes[it] != p_codeName)
+      continue;
     if (rt!=(ResourceType*)0 && rt->getFactoryCategory()=="EsCalculation") {
       // add the index into the list of supported codes as a way of
       // retrieving which code button was hit in the callback
