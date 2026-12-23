@@ -300,7 +300,7 @@ Derived		Electric Field Gradient Eigenvalues	EFIELDEIGVAL	EFieldGrad	PropVector<
 #							   		     
 EStruct		MOs					MO		Electrons	PropTable<Basis Function,Basis Function>
 EStruct		MOs (Beta)				MOBETA		Electrons	PropTable<Basis Function,Basis Function>
-#  Bands of a crystal in eV (class NA), without a panel of their own yet: one row
+#  Bands of a crystal in eV (class NA), shown by the Band Structure panel: one row
 #  per k-point.  KPOINTS: k in reciprocal lattice vectors, weight.  BANDPATH:
 #  distance along the path in 1/bohr, then k; its row labels are the corners' names.
 #  BANDFILL: number of filled bands (absent for a metal).
