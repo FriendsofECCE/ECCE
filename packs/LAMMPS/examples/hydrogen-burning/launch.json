@@ -1,0 +1,38 @@
+{
+ "pack": "LAMMPS",
+ "set": "reactive-dynamics",
+ "example": "lammps-hydrogen-burning",
+ "calculation": "hydrogen_burning",
+ "code": "LAMMPS",
+ "resource": "lammps_es",
+ "deck": "hydrogen_burning.lmpin",
+ "deck_name": "lammps.lmpin",
+ "structure": "hydrogen_burning.xyz",
+ "theory": "FF:ReaxFF",
+ "runtype": "Molecular Dynamics",
+ "settings": [
+  "ES.Theory.LAMMPS.Potential|ffield.reax.cho: C H O (C/H/O combustion)||1|1|menu_input",
+  "ES.Runtype.LAMMPS.Ensemble|NVT||1|1|menu_input",
+  "ES.Runtype.LAMMPS.Temperature|3500|K|1|1|float_input",
+  "ES.Runtype.LAMMPS.ReactiveTimeStep|0.1|fs|1|1|float_input",
+  "ES.Runtype.LAMMPS.Steps|1000000||1|1|integer_input",
+  "ES.Runtype.LAMMPS.TempDamp|100|fs|1|1|float_input",
+  "ES.Runtype.LAMMPS.Seed|1177||1|1|integer_input",
+  "ES.Runtype.LAMMPS.ThermoEvery|100||1|1|integer_input",
+  "ES.Runtype.LAMMPS.FrameEvery|10000||1|1|integer_input"
+ ],
+ "results": [
+  "results/lammps.lmpout",
+  "results/lammps.lammpstrj",
+  "results/lammps.species"
+ ],
+ "output": "lammps.lmpout",
+ "properties": [
+  "SPECIESTAB",
+  "TEVEC",
+  "MDPEVEC",
+  "TEMPVEC",
+  "GEOMTRACE"
+ ],
+ "annotation": "Hydrogen burning, ReaxFF: 40 H2 and 20 O2 at 3500 K for 100 ps. Look at Molecules Against Time: H2 and O2 are used up and H2O appears (33 at the end); the potential energy falls as water forms. The run took 97 minutes with LAMMPS; it is stored with every tenth line of its energies."
+}
