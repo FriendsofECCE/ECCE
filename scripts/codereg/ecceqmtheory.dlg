@@ -30,6 +30,13 @@ combo name=ES.Theory.ECCEQM.Virtuals label="Virtual orbitals:" choices="Canonica
 box label="Dispersion correction"
 check name=ES.Theory.ECCEQM.Dispersion label=" D3(BJ) (Grimme, Becke-Johnson damping)" default=0 export=1 enable_if="ES.Theory.DFT.XCFunctionals!=SVWN"
 
+# CIS with Hartree-Fock, TDA with DFT.  Greyed where ecce-qm refuses them.
+box label="Excited States" cols=2 when="runtype!=IRC"
+check name=ES.Theory.TDDFT.Use label=" Calculate excited states" default=0 export=1 enable_if="mult<=1 && ES.Theory.ECCEQM.BrokenSymmetry!=1 && ES.Theory.ECCEQM.Virtuals==Canonical && ES.Theory.ECCEQM.Solvent==None"
+int name=ES.Theory.TDDFT.NStates label="Number of states:" default=10 hard="[1..)" soft="[1..50]" export=1 enable_if="mult<=1 && ES.Theory.ECCEQM.BrokenSymmetry!=1 && ES.Theory.ECCEQM.Virtuals==Canonical && ES.Theory.ECCEQM.Solvent==None && ES.Theory.TDDFT.Use==1"
+combo name=ES.Theory.TDDFT.Spin label="Spin:" choices="Singlets|Triplets|Singlets and triplets" default=Singlets export=1 enable_if="mult<=1 && ES.Theory.ECCEQM.BrokenSymmetry!=1 && ES.Theory.ECCEQM.Virtuals==Canonical && ES.Theory.ECCEQM.Solvent==None && ES.Theory.TDDFT.Use==1"
+note label="Closed shell only, no solvent, no IVO orbitals."
+
 # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set without a
 # suitable fitting set.
 box label="Speed"

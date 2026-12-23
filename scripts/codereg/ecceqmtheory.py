@@ -128,12 +128,13 @@ class EcceqmTheoryPanel(EccePanel):
                                             default=False, export=1))
         self.panelSizer.Add(chgSizer)
         locSizer = EcceBoxSizer(self, label="Orbitals", cols=1)
-        locSizer.AddWidget(EcceComboBox(self,
-                                        choices=["Canonical", "Improved (IVO)"],
-                                        name="ES.Theory.ECCEQM.Virtuals",
-                                        default=0,
-                                        label="Virtual orbitals:",
-                                        export=1))
+        self.virtuals = EcceComboBox(self,
+                                     choices=["Canonical", "Improved (IVO)"],
+                                     name="ES.Theory.ECCEQM.Virtuals",
+                                     default=0,
+                                     label="Virtual orbitals:",
+                                     export=1)
+        locSizer.AddWidget(self.virtuals)
         self.panelSizer.Add(locSizer)
         # Grimme D3(BJ); there are no published parameters for SVWN.
         dispSizer = EcceBoxSizer(self, label="Dispersion correction", cols=1)
@@ -142,6 +143,33 @@ class EcceqmTheoryPanel(EccePanel):
                                        default=False, export=1)
         dispSizer.AddWidget(self.dispersion)
         self.panelSizer.Add(dispSizer)
+        # CIS with Hartree-Fock, TDA with DFT.  Greyed where ecce-qm refuses them.
+        self.excited = None
+        if EcceGlobals.RunType != "IRC":
+            excSizer = EcceBoxSizer(self, label="Excited States", cols=2)
+            self.excited = EcceCheckBox(self, label=" Calculate excited states",
+                                        name="ES.Theory.TDDFT.Use",
+                                        default=False, export=1)
+            excSizer.AddWidget(self.excited)
+            self.nStates = EcceSpinCtrl(self,
+                                        hardRange="[1..)",
+                                        softRange="[1..50]",
+                                        name="ES.Theory.TDDFT.NStates",
+                                        default=10,
+                                        label="Number of states:",
+                                        export=1)
+            excSizer.AddWidget(self.nStates)
+            self.stateSpin = EcceComboBox(self,
+                                          choices=["Singlets", "Triplets",
+                                                   "Singlets and triplets"],
+                                          name="ES.Theory.TDDFT.Spin",
+                                          default=0,
+                                          label="Spin:",
+                                          export=1)
+            excSizer.AddWidget(self.stateSpin)
+            excSizer.AddWidget(wx.StaticText(self,
+                                             label="Closed shell only, no solvent, no IVO orbitals."))
+            self.panelSizer.Add(excSizer)
         # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set
         # without a suitable fitting set.
         fitSizer = EcceBoxSizer(self, label="Speed", cols=1)
@@ -180,6 +208,13 @@ class EcceqmTheoryPanel(EccePanel):
         for widget in (self.closedNote, self.broken, self.brokenNote):
             widget.Show(not openShell)
         solvent = self.solvent.GetValue()
+        if self.excited:
+            closed = (not openShell and not self.broken.GetValue() and
+                      self.virtuals.GetValue() == "Canonical" and
+                      solvent == "None")
+            self.excited.Enable(closed)
+            self.nStates.Enable(closed and self.excited.GetValue())
+            self.stateSpin.Enable(closed and self.excited.GetValue())
         self.epsilon.Enable(solvent == "Custom")
         svwn = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() == "SVWN"
         self.dispersion.Enable(not svwn)

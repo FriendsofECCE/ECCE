@@ -1,0 +1,39 @@
+# expt-ecceqm-h2co-tda
+# ECCE-QM.expt ecceqm/h2co_tda.qmout
+# Golden record of what the importer DOES, not of what it
+# should do -- see expt_cases.NOTES before changing one.
+
+=== .frag
+title:	h2co_tda
+type:	molecule
+charge:	0
+num_atoms:	4
+atom_info:	symbol cart
+atom_list:
+ C 0.000000000000 0.000000000000 -0.529600000000
+ O 0.000000000000 0.000000000000 0.675400000000
+ H 0.000000000000 0.935900000000 -1.112300000000
+ H 0.000000000000 -0.935900000000 -1.112300000000
+
+=== .param
+title:	h2co_tda
+Category:	DFT
+Theory:	DFT
+RunType:	Energy
+Charge:	0
+ES.ChemSys.Multiplicity:	1
+ES.Theory.DFT.XCFunctionals:	B3LYP
+ES.Theory.TDDFT.Use:	1
+ES.Theory.TDDFT.NStates:	3
+ES.Theory.TDDFT.Spin:	Singlets and triplets
+EditorFields:	ES.Theory.TDDFT.Use=toggle ES.Theory.TDDFT.NStates=integer ES.Theory.TDDFT.Spin=menu
+SphericalBasis:	TRUE
+
+=== .gbs
+NameBasis
+basis "ao basis" spherical print
+C library "def2-SVP"
+H library "def2-SVP"
+O library "def2-SVP"
+END
+EndNameBasis

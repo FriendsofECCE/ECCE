@@ -1213,6 +1213,7 @@ def ecceqm():
     wantsRaman, runtypeGiven = 0, 'energy'
     wantsFit = 0
     wantsMix = 0
+    states, solvent, ivo = 0, 0, 0
     ends = {}  # reactant and product: [first line, last line or 0, symbols]
     end, guessSymbols = None, []
     kwLines = []
@@ -1398,6 +1399,14 @@ def ecceqm():
                 finding('BAD', n, 'keywords', "'excited_states' takes a number of states, and this reads \"{}\"; "
                         'ecce-qm stops on it.'.format(rest))
                 bad += 1
+            elif int(rest) > 0:
+                states = n
+        elif k in ('solvent', 'epsilon'):
+            if not re.search(r'^(none|vacuum)?$', rest, re.I):
+                solvent = n
+        elif k == 'virtuals':
+            if rest.lower() == 'ivo':
+                ivo = n
         elif k == 'excited_spin':
             if not re.search(r'^(singlet|triplet|both)$', rest, re.I | re.ASCII):
                 finding('BAD', n, 'keywords', "'excited_spin' takes singlet, triplet or both, and this reads \"{}\"; "
@@ -1445,6 +1454,17 @@ def ecceqm():
                'restricted' if mult == 1 else 'restricted open-shell')
         finding('GOOD', 0, 'method', ('Hartree-Fock' if m == 'hf' else m.upper()) + ', ' + ref +
                 (' (taken from the multiplicity)' if method == m else '') + '.')
+        if states:
+            clash = [why for refused, why in (
+                (mult != 1 or ref != 'restricted', 'they need a closed shell: multiplicity 1 and a method without u or ro in front'),
+                (solvent, 'they are not available with a solvent'),
+                (ivo, 'they are not available with improved virtual orbitals (virtuals ivo)'),
+                (runtypeGiven == 'irc', 'they are not available for runtype irc')) if refused]
+            for why in clash:
+                finding('BAD', states, 'excited', "'excited_states' is set, but " + why + '; ecce-qm stops on it.')
+                bad += 1
+            if not clash:
+                finding('GOOD', states, 'excited', ('CIS' if m == 'hf' else 'TDA') + ' excited states are asked for.')
         if wantsMix and (ref != 'unrestricted' or mult != 1):
             finding('UNSURE', wantsMix, 'method', "'guess_mix' looks for a broken-symmetry singlet: it does nothing "
                     'without multiplicity 1 and an unrestricted method (u in front).')

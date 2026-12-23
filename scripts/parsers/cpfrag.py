@@ -90,7 +90,7 @@ def cpWriteDecks(abi, runs, code):
                     out.write(b'# ecce-run ' + prefix + name + b'\n')
                 geom, atom = False, 0
                 for line in base:
-                    if code == 'ecceqm' and (mode or snapshot) and re.match(rb'(write_orbitals|read_orbitals|charges)\b', line):
+                    if code == 'ecceqm' and (mode or snapshot) and re.match(rb'(write_orbitals|read_orbitals|charges|excited_states|excited_spin)\b', line):
                         # The complex starts from the scan point's own orbitals:
                         # a fresh guess can end in another SCF state (#1109).
                         if stored and mode is None and line.startswith(b'write_orbitals'):
