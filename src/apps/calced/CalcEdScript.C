@@ -374,6 +374,7 @@ void CalcEd::runCalcEdScript(const string& file)
         } else {
           ok = clickButton(w[1] == "verify" ? ID_BUTTON_CALCED_VERIFY
                            : w[1] == "launch" ? ID_BUTTON_CALCED_LAUNCH
+                           : w[1] == "constraints" ? ID_BUTTON_CALCED_CONSTRAINTS
                            : ID_BUTTON_CALCED_FINAL_EDIT);
         }
         if (!ok) outcome = "FAIL: " + w[1] + " not available";
@@ -441,6 +442,8 @@ void CalcEd::runCalcEdScript(const string& file)
         fprintf(stderr, "CALCED: constraintsline shown=%d text=%s\n",
                 p_notesPanel->IsShown() ? 1 : 0,
                 oneLine(std::string(p_notesText.ToUTF8().data())).c_str());
+        fprintf(stderr, "CALCED: constraintsbutton shown=%d\n",
+                p_constraintsEdit->IsShown() ? 1 : 0);
         {
           //  and what Verify says about them
           std::vector<VerifyFinding> findings;

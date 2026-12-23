@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
+import apps       # noqa: E402
 import fixture    # noqa: E402
 import run_tests  # noqa: E402
 import symmetry_find_test as sym  # noqa: E402
@@ -106,6 +107,32 @@ def photographer(display, pngDir, names, stop):
         time.sleep(0.5)
 
 
+def inOneProgram(display, calc):
+    """The editor's button as tabs of one program: the Builder's log."""
+    import one_process_test as op
+    op.setLayout(display, "normal")
+    state = fixture.stateDir()
+    cmds, editor, builder = [os.path.join(state, "constraints." + n)
+                             for n in ("cmds", "calced", "builder")]
+    with open(editor, "w") as h:
+        h.write("wait 6000\nruntype Geometry\nwait 3000\nbutton constraints\n")
+    with open(builder, "w") as h:
+        h.write("wait 5000\nconstraints text\n")
+    open(cmds, "w").close()
+
+    def inspect(_display):
+        with open(cmds, "a") as h:
+            h.write("start CalculationEditor file://" + calc + "\n")
+        time.sleep(50)
+
+    result = apps.run(display, "organizer", windowTimeout=60, settle=15,
+                      env={"ECCE_ONE_PROCESS": "1", "ECCE_TEST_ORGANIZER": cmds,
+                           "ECCE_CALCED_SCRIPT": editor, "ECCE_BUILDER_SCRIPT": builder,
+                           "ECCE_LOCAL_DATA": os.environ["ECCE_LOCAL_DATA"]},
+                      inspect=inspect)
+    return result.log or ""
+
+
 def main():
     def checkApp(display, name, results, verbose=False):
         folder = os.path.join(fixture.stateDir(), "constraintsline-localdata")
@@ -134,6 +161,10 @@ def main():
                     if shot:
                         shots.append(shot)
                         steps += ["wait 1500", "shot " + shot]
+                if label == "ORCA":
+                    # The way to them: here through the gateway, below in one program.
+                    steps += ["runtype Geometry", "wait 3000",
+                              "button constraints", "wait 1000"]
                 steps.append("quit")
                 if shots and not stop.is_set() and not any(
                         t.name == "photo" for t in threading.enumerate()):
@@ -141,6 +172,16 @@ def main():
                                      args=(display, pngDir, shots, stop)).start()
                 log = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT", steps,
                                    "file://" + calc + "/")
+                buttons = re.findall(r"CALCED: constraintsbutton shown=(\d)", log)
+                for (runtype, template), seen in zip(runtypes, buttons[1:]):
+                    sym.check((seen == "1") == (template == USED),
+                              "%s, %s: 'Edit in the Builder' is there only with the "
+                              "line (shown=%s)" % (label, runtype, seen))
+                if label == "ORCA":
+                    sym.check("asks the gateway for Builder action=constraints" in log,
+                              "the button asks for the Builder with its constraints panel",
+                              run_tests._tail(log, 30))
+                    orca = calc
                 lines = LINE.findall(log)
                 shown = SHOWN.findall(log)
                 sym.check(len(lines) == len(runtypes) + 1,
@@ -175,6 +216,10 @@ def main():
                               "%s, %s: the Settings line is %s (shown=%s)"
                               % (label, runtype,
                                  "shown" if template == USED else "hidden", vis))
+            log = inOneProgram(display, orca)
+            sym.check(re.search(r"BUILDER: constraints shown=1", log) is not None,
+                      "one program: the button opens the Builder's tab with the panel",
+                      run_tests._tail(log, 30))
             #  The Notes row holds the constraint line and why the calculation
             #  is not ready, in one place (#461).
             other = os.path.join(fixture.stateDir(), "constraintsline-nobasis")

@@ -66,6 +66,7 @@ const wxWindowID CalcEdGUI::ID_STATIC_CALCED_SPIN_MULT = wxNewId();
 const wxWindowID CalcEdGUI::ID_BUTTON_CALCED_FINAL_EDIT = wxNewId();
 const wxWindowID CalcEdGUI::ID_BUTTON_CALCED_VERIFY = wxNewId();
 const wxWindowID CalcEdGUI::ID_BUTTON_CALCED_GUESS_DEFAULT = wxNewId();
+const wxWindowID CalcEdGUI::ID_BUTTON_CALCED_CONSTRAINTS = wxNewId();
 const wxWindowID CalcEdGUI::ID_STATICTEXT_CALCED_VERIFY_LIGHT = wxNewId();
 const wxWindowID CalcEdGUI::ID_STATICTEXT_CALCED_OPEN_SHELLS = wxNewId();
 const wxWindowID CalcEdGUI::ID_STATIC_CALCED_OPEN_SHELLS = wxNewId();
@@ -177,6 +178,7 @@ bool CalcEdGUI::Create( wxWindow* parent, wxWindowID id, const wxString& caption
     p_chemSysMark = p_chemSysInner = p_basisMark = p_basisInner = NULL;
     p_notes = NULL;
     p_notesPanel = NULL;
+    p_constraintsEdit = NULL;
     p_theoryDetailsSizer = NULL;
     p_runtypeDetailsSizer = NULL;
     p_buttonRow = NULL;
@@ -498,8 +500,13 @@ void CalcEdGUI::CreateControls()
     p_notes->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT));
     p_notes->SetFont(p_notes->GetFont().Smaller());   // short status text; small screens
     p_notes->SetMinSize(wxSize(1, -1));
-    wxBoxSizer* notesSizer = new wxBoxSizer(wxVERTICAL);
-    notesSizer->Add(p_notes, 0, wxEXPAND|wxALL, FromDIP(4));
+    wxBoxSizer* notesSizer = new wxBoxSizer(wxHORIZONTAL);
+    notesSizer->Add(p_notes, 1, wxALIGN_CENTER_VERTICAL|wxALL, FromDIP(4));
+    //  Beside the text, only while the note tells of constraints or a scan.
+    p_constraintsEdit = new ewxButton( p_notesPanel, ID_BUTTON_CALCED_CONSTRAINTS, _("Edit in the Builder"), wxDefaultPosition, wxDefaultSize, 0 );
+    p_constraintsEdit->SetToolTip(_("Opens this structure in the Builder with the Geometry Constraints panel."));
+    notesSizer->Add(p_constraintsEdit, 0, wxALIGN_CENTER_VERTICAL|wxALL, FromDIP(4));
+    p_constraintsEdit->Hide();
     p_notesPanel->SetSizer(notesSizer);
     p_notesPanel->SetMinSize(wxSize(1, -1));
     p_notesPanel->Hide();

@@ -178,6 +178,7 @@ public:
     wxPanel* p_basisInner;
     ewxStaticText* p_notes;
     wxPanel* p_notesPanel;
+    wxButton* p_constraintsEdit;
     wxBoxSizer* p_guessRow;
     wxBoxSizer* p_guessColumn;
     ewxStaticText* p_guessText;
@@ -206,6 +207,7 @@ public:
     static const wxWindowID ID_BUTTON_CALCED_FINAL_EDIT;
     static const wxWindowID ID_BUTTON_CALCED_VERIFY;
     static const wxWindowID ID_BUTTON_CALCED_GUESS_DEFAULT;
+    static const wxWindowID ID_BUTTON_CALCED_CONSTRAINTS;
     static const wxWindowID ID_STATICTEXT_CALCED_VERIFY_LIGHT;
     static const wxWindowID ID_STATICTEXT_CALCED_OPEN_SHELLS;
     static const wxWindowID ID_STATIC_CALCED_OPEN_SHELLS;

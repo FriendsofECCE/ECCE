@@ -401,7 +401,9 @@ checks a hand-computed tensor and the tensile QE Al cell example;
 and logs for visual review. Run with a private installed tree and the
 test harness as described below.
 
-Tools > Geometry Constraints is a panel of the Builder's side column. Deleting an atom removes
+Tools > Geometry Constraints is a panel of the Builder's side column. The Calculation
+Editor's note about used constraints has a button, `Edit in the Builder`, that opens it there
+(`ECCE_CALCED_SCRIPT`: `button constraints`; `constraints` prints `constraintsbutton shown=0|1`). Deleting an atom removes
 its constraints; undo restores both. `ECCE_BUILDER_SCRIPT` drives it with `constraints show`,
 `constraints text` (shown or not, and the text the panel displays),
 `constraints select I J ..` (1-based atoms), `constraints press constrain|restrain|fix yes|no`,

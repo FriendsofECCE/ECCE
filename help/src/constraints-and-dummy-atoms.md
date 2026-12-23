@@ -25,6 +25,10 @@ notes line shows, for example:
 
 > 2 constraints defined: used only by geometry optimisations
 
+When the run uses the constraints, **Edit in the Builder** beside the note
+opens the structure in the Builder with the constraints panel shown. Save
+in the Builder to bring the change back to the calculation.
+
 **Verify** repeats the note, and the input does not contain the constraints.
 Change the run type to Geometry later and they apply, without being set
 again.

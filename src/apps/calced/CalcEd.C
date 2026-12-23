@@ -1677,6 +1677,15 @@ void CalcEd::OnToolClick(wxCommandEvent &event)
 }
 
 
+/// The Builder on this structure, with its Geometry Constraints panel shown.
+/// Saved first, as for the Builder button: the Builder reads the stored one.
+void CalcEd::editConstraints()
+{
+  doSave();
+  startApp("Builder", 0, p_context, "constraints");
+}
+
+
 void CalcEd::showLaunchPanel()
 {
   if (p_iCalc && p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED)
@@ -2668,6 +2677,7 @@ void CalcEd::updateNotes()
   // scan; for the others Verify says they are left out (#306).
   string note = supportsConstraints && constraintsUsed()
       ? constraintNote() : string();
+  const bool constraintLine = !note.empty();
   if (symmetryMustBreak() && !useSymmetryBox())
     note += string(note.empty() ? "" : "\n") +
         "Symmetry off: a transition-state search / scan must be able to "
@@ -2721,6 +2731,7 @@ void CalcEd::updateNotes()
   p_notesText = text;
   p_notesWidth = -1;
   p_notes->SetToolTip(text);
+  p_constraintsEdit->Show(constraintLine);
   mainSizer()->Show(p_notesPanel, !note.empty());
   //  The row gets its width from this layout, and its height from the text
   //  wrapped to that width; later widths arrive as size events.
@@ -2738,7 +2749,9 @@ bool CalcEd::wrapNotes()
   if (!p_notesPanel->IsShown()) return false;
   //  2 more than the borders: at a scale factor the text can come out a
   //  fraction of a pixel wider than it was measured.
-  const int width = p_notesPanel->GetClientSize().x - 2*FromDIP(4) - 2;
+  int width = p_notesPanel->GetClientSize().x - 2*FromDIP(4) - 2;
+  if (p_constraintsEdit->IsShown())
+    width -= p_constraintsEdit->GetBestSize().x + 2*FromDIP(4);
   if (width < FromDIP(50) || width == p_notesWidth) return false;
   p_notesWidth = width;
   const int before = p_notes->GetBestSize().y;
@@ -3663,6 +3676,8 @@ void CalcEd::CreateControls()
   p_feedback->setSaveHandler(this);
   mainSizer()->Add(p_notesPanel, 0, wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM, FromDIP(5));
   mainSizer()->Show(p_notesPanel, false);
+  Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { editConstraints(); },
+       ID_BUTTON_CALCED_CONSTRAINTS);
   //  The height is changed after this layout, not inside it.
   p_notesPanel->Bind(wxEVT_SIZE, [this](wxSizeEvent& ev) {
     ev.Skip();
@@ -6241,7 +6256,8 @@ void CalcEd::startApp(int id, int force, const string& url) const
 }
 
 
-void CalcEd::startApp(const string& app, int force, const string& url) const
+void CalcEd::startApp(const string& app, int force, const string& url,
+                      const string& action) const
 {
   // The retired Basis Set Tool (#1063): the basis panel instead, as the
   // Organizer does.
@@ -6255,10 +6271,14 @@ void CalcEd::startApp(const string& app, int force, const string& url) const
     req->addProperty("appname", app);
     req->addIntProperty("forcenew", force);
     req->addProperty("calcurl", url);
+    if (!action.empty()) req->addProperty("actiontopic", action);
     InProcessTools::open(*req);
     delete req;
     return;
   }
+
+  if (getenv("ECCE_CALCED_SCRIPT"))
+    cerr << "CALCED: asks the gateway for " << app << " action=" << action << endl;
 
   JMSMessage *msg = newMessage();
   msg->addProperty("action", "start");
@@ -6270,6 +6290,7 @@ void CalcEd::startApp(const string& app, int force, const string& url) const
   msg->addProperty("appname", app);
   msg->addIntProperty("forcenew", force);
   msg->addProperty("calcurl", url);
+  if (!action.empty()) msg->addProperty("actiontopic", action);
   publish("ecce_get_app", *msg);
   delete msg;
 }

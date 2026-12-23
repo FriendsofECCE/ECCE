@@ -45,3 +45,7 @@ without doing anything for a Lone shape, so X could not be put on an open site;
 Theory/Runtype row) holds the constraint/scan line, "Symmetry off" and the "Not ready: ..." reason together and is
 replaced on every change. It has a minimum width of 1 and is wrapped at the grid's width, so a long scan line never
 widens the editor. The message pane stays the log.
+
+`CalcEd::startApp` takes an optional action, sent as `actiontopic` both by `InProcessTools::open` and in the
+gateway's start message (the whole message becomes the `ecce_invoke`): the note's "Edit in the Builder" sends
+`constraints`, which `BuilderMessages::invokeMCB` answers with the panel.

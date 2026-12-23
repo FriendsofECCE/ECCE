@@ -296,7 +296,11 @@ class CalcEd: public CalcEdGUI,
     void clearESPModel();
 
     void startApp(int id, int force, const string& url) const;
-    void startApp(const string& app, int force, const string& url) const;
+    /// action: what the tool does once it is open ("constraints" for the
+    /// Builder); empty for just opening it.
+    void startApp(const string& app, int force, const string& url,
+                  const string& action = "") const;
+    void editConstraints();
     
     string buildTheoryRuntypeArgs(const bool& isTheory) const;
     void getOrbitalParams(int &electrons, int &spin, int &frozenOrbs,
