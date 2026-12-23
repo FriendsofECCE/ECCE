@@ -213,7 +213,7 @@ def deck_tests():
     cube = ["ES.Theory.GPW.SpinDensityCube: 1"]
     text3, _, _ = deck(SI, "Energy", CHEAP + cube + ["ES.Theory.GPW.SpinType: Unrestricted (UKS)"])
     each = section(section(text3, "DFT") or "", "E_DENSITY_CUBE") or ""
-    check("ADD_LAST NUMERIC" in each and re.search(r"GEO_OPT\s+0", each)
+    check("ADD_LAST NUMERIC" in each and re.search(r"GEO_OPT\s+0", each) and re.search(r"CELL_OPT\s+0", each)
           and cp2k_check(text3) in (True, None), "UKS and the tick: &E_DENSITY_CUBE, last structure only")
     check("E_DENSITY_CUBE" not in deck(SI, "Energy", CHEAP + cube)[0], "restricted: no cube")
 
