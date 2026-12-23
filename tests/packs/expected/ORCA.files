@@ -57,3 +57,5 @@ parsers/wrORCAGBS.py
 pixmaps/calcorca.xpm
 verify/ORCA.words
 parsers/orca.polar
+parsers/orca.nebgeom
+parsers/orca.nebpath

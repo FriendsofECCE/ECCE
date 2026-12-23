@@ -35,6 +35,23 @@ Frequency=last
 End=SUGGESTED CITATIONS FOR THIS RUN
 [END]
 
+# NEB, NEB-CI and NEB-TS (#471): the converged path in the IRC Path panel.
+# Energies from the last PATH SUMMARY (not "IRC PATH SUMMARY": the anchor keeps
+# the two apart); it ends where the next section starts.
+[IRCCOORD][IRCENERGY]
+Script=orca.nebpath
+Begin=^\s*PATH SUMMARY
+Frequency=last
+End=^(Straight line distance between images|STATISTICS)
+[END]
+
+# The images of that path; ORCA names the file after the input.
+[IRCGEOM]
+Script=orca.nebgeom
+File=orca.orcain_MEP_trj.xyz
+Begin=orca.orcain_MEP_trj.xyz
+[END]
+
 # IRC points as they are computed (#949): the direction banners and each row
 # of the iteration tables, one entry so the script sees them in output order.
 # The summary above replaces them at the end.

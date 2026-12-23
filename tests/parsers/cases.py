@@ -1234,6 +1234,21 @@ CASES = [
             }),
         },
     ),
+    # #471: the converged NEB-TS path (PATH SUMMARY FOR NEB-TS) as IRCCOORD /
+    # IRCENERGY, 6 images; the interpolated TS row is not one of them.
+    dict(
+        name='orca-nebts-path',
+        desc='orca.desc',
+        fixture='orca/nebts.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Transition State (NEB-TS)', 'SCF', 'RHF', '0'),
+        expect={
+            'IRCCOORD][IRCENERGY': dict(keys={
+                'IRCCOORD': {'size': '6', 'values': '0 1 2 3 4 5'},
+                'IRCENERGY': {'size': '6', 'values': '-92.34348 -92.27462 '
+                              '-92.25214 -92.24605 -92.25656 -92.28429'}}),
+        },
+    ),
     dict(
         # CH4/def2-SVP Freq with Raman -- degenerate modes (7/8, 9/10,
         # 12/13/14 are triply/doubly degenerate). ORCA's RAMAN SPECTRUM

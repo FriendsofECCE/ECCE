@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from orca_parse import main
+
+main("orca.nebpath")
