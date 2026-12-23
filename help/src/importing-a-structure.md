@@ -295,6 +295,33 @@ Each water becomes its own HOH residue with atoms OW, HW1 and HW2, so
 keeps the cell, and its output says so. The result is one step, and
 **Edit > Undo** removes the solvent again.
 
+## Find the lowest rotamer
+
+A drawing or a SMILES string gives an OH or OCH3 group one direction, not
+always the best one. In 2-methoxyphenol the O–H may point away from the OCH3
+group; turned towards it, it forms a hydrogen bond and the energy is about
+16 kJ/mol lower. An optimisation does not find this by itself.
+
+1. Choose **Build > Rotamers...**. The end groups that can turn are listed:
+   OH, SH, NH2, OCH3, CHO, COOH and the like.
+2. Leave the ticks, or take away those of the groups that must stay, and press
+   **Find Rotamers**.
+3. Choose a line and press **Use Selected**. **Edit > Undo** brings the drawn
+   structure back.
+
+A group on a flat atom, such as a ring carbon, is set to 0° and 180°, any
+other to 60°, 180° and −60°. Arrangements in which atoms come too close
+are left out, and equal ones are kept once. A mirror image counts as equal. At most 40 are
+optimised; after two seconds a bar with **Cancel** appears.
+
+Each start is optimised in the gas phase with the charge and spin of the
+calculation, with GFN2-xTB if xtb is found on this computer, or GFN-FF for more
+than 100 atoms. Without xtb ECCE uses its own force field. That one has no
+hydrogen bonds, so its order is only a rough guide. The text at the bottom of
+the window says which was used. The energies are for choosing a start: optimise
+the lowest few with your own method. For long flexible chains use the xTB run type
+**Conformer search (simple)** or CREST instead.
+
 ## Select within a distance
 
 **Edit > Select Within Distance...** extends a selection to nearby atoms.

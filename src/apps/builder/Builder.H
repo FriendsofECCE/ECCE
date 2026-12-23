@@ -72,6 +72,8 @@ class MiniPerTab;
 class MoPanel;
 class PropertyIndexPanel;
 class PropertyPanel;
+#include "tdat/Rotamers.H"
+
 class SFile;
 class SGContainer;
 class SGContainerManager;
@@ -210,6 +212,7 @@ class Builder: public BuilderGUI,
       ID_REPLACE_GROUP,
       ID_CUT_CLUSTER,
       ID_SOLVATE,
+      ID_ROTAMERS,
       ID_VINA_BOX,
       ID_FIND_POCKETS,
       ID_RECEPTOR_SURFACE,
@@ -517,6 +520,14 @@ class Builder: public BuilderGUI,
       // Build > Cut Cluster (#1033); whole 0 none/1 molecules/2 units, cap 0/1 H/2 OH
       bool cutCluster(double radius, int whole, int cap, string& message);
       // fill: "box", "shell" (thickness, A) or "number" (count, seed)
+      /// The structure as Build > Rotamers takes it; false and why if it can't.
+      bool rotamerMolecule(rotamers::Molecule& mol, string& message);
+      /// Lowest first; the message says how they were optimised.
+      vector<rotamers::Rotamer> findRotamers(const rotamers::Molecule& mol,
+                                             const vector<rotamers::Group>& groups,
+                                             bool forceField, wxWindow *parent,
+                                             string& message);
+      bool useRotamer(const rotamers::Rotamer& rotamer);
       bool solvateStructure(const string& solvent, double margin, double scale,
                             const string& fill, double thickness, int count,
                             int seed, string& message);
@@ -564,6 +575,7 @@ class Builder: public BuilderGUI,
       void OnReplaceGroup( wxCommandEvent& event );
       void OnCutCluster( wxCommandEvent& event );
       void OnSolvate( wxCommandEvent& event );
+      void OnRotamers( wxCommandEvent& event );
       void OnVinaBoxFromSelection(wxCommandEvent& event);
       void OnFindPockets(wxCommandEvent& event);
       void OnReceptorSurface(wxCommandEvent& event);

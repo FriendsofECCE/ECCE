@@ -395,6 +395,17 @@ Angstrom, N from 1; without `center` the selection is the centre). It prints one
 caps=M`; undo restores the periodic structure. The geometry is in the wx-free
 `tdat/ClusterCut.H`; test `tests/apps/builder_cut_cluster_test.py`.
 
+Build > Rotamers (#643) turns the OH, SH, NH2, OMe, CHO, COOH and similar end
+groups of a molecule to 0/180 (flat neighbour) or 60/180/-60 degrees, optimises
+at most 40 starts with xtb on this computer (GFN2-xTB, GFN-FF above 100 atoms)
+or else with Clean's force field, and lists the different ones. Use it before a
+DFT optimisation of a molecule built from SMILES. Builder script: `rotamers
+[use N] [forcefield]` (default `use 1`, the lowest; `use 0` only lists). It
+prints `BUILDER: rotamers starts=N optimised=M different=K method=...` and one
+`BUILDER: rotamer E kJ/mol GROUP TORSION, ...` line each. The geometry is in the
+wx-free `tdat/Rotamers.H`; tests: ctest `rotamers`,
+`tests/apps/builder_rotamers_test.py`.
+
 Build > Solvate (#1118) fills the periodic cell, or a rectangular cell of
 the structure's extent plus a margin (structure centred), with a shipped
 solvent box (`data/client/solvents/*.xyz`), on the client, for any code.
