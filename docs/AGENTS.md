@@ -2481,8 +2481,16 @@ LAMMPS folder of potentials; `--write` updates them. Example:
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).
 
-Molecules with a bonded force field (AMBER, GAFF, OPLS-AA, CHARMM without CMAP) are
-not in the editor yet. From a GROMACS set-up, `gmx grompp ... -pp processed.top`, then
+Theory `Molecular` (#1482) runs a system prepared for GROMACS (AMBER, GAFF, OPLS-AA,
+CHARMM without CMAP). `ES.Theory.LAMMPS.PreparedSystem` is the folder of a GROMACS
+Prepare, Optimize or Dynamics on the machine ECCE runs on (topology and `.gro`; force
+field files from there or from an installed GROMACS); `ES.Theory.LAMMPS.Constraints` is
+`h-bonds` (default, for 2 fs) or `none`; water is always rigid, except while minimising.
+The calculation's own structure is ignored and replaced by the prepared atoms at the
+launch. CMAP, four-site water, active position restraints and free-energy states are
+refused by name. Test: `lammps_prepared`.
+
+Without ECCE's editor, after `gmx grompp ... -pp processed.top`:
 
     python3 $ECCE_HOME/scripts/parsers/lammps_molecules.py processed.top conf.gro run.mdp folder
 

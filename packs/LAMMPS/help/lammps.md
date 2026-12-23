@@ -40,6 +40,10 @@ field does not know, ECCE says which type is missing and writes no input.
 - **KremerGrest**: a melt of coarse-grained polymer chains; see
   [below](#a-bead-spring-polymer-melt).
 
+- **Molecular**: molecules, water and ions with a force field such as AMBER, GAFF
+  or OPLS-AA, prepared for GROMACS; see
+  [below](#a-system-prepared-for-gromacs).
+
 - **ReaxFF**: a reactive force field; see [below](#reactions-with-a-reactive-force-field).
 - **EAM**, **MEAM**, **Tersoff** and **StillingerWeber**: potentials for metals
   and semiconductors; see [below](#metals-and-semiconductors).
@@ -120,6 +124,39 @@ message in the output if they are not. Commands that would change the run,
 its clock or its table of energies (`run`, `timestep`, `thermo_style` and the like) are
 refused. In a run that continues another, `velocity` in these lines changes the
 velocities it goes on from. The bead model has no own lines.
+
+## A system prepared for GROMACS
+
+LAMMPS can run the molecules, water and ions that a GROMACS **Prepare** made,
+with the same force field.
+
+1. Prepare the system with GROMACS; see
+   [Your first GROMACS calculation](gromacs-first-calculation.md). An Optimize
+   or Dynamics made after it will do as well.
+2. Make a LAMMPS calculation and choose the theory **Molecular**. It needs some
+   structure, but the one shown is not used.
+3. In **Theory Details**, give the folder of the GROMACS run under **Prepared
+   system (folder)**. The folder has to be on the machine ECCE runs on; copy it
+   there if GROMACS ran elsewhere.
+4. Leave **Constrained bonds** at `h-bonds` for a time step of 2 fs. With
+   `none`, use 1 fs or less. Water is rigid in both cases.
+5. In **Runtype Details**, switch on **Minimisation** if the folder is that of a
+   Prepare, and launch.
+
+At the launch the calculation gets the atoms, bonds and cell of the prepared
+system, so the Viewer shows what is run. Residue names are not taken over.
+In a minimisation the constraints are off, and stiff springs hold the water:
+its bond lengths can differ a little from the rigid ones.
+
+ECCE writes no input, and says why, when
+
+- the folder has no topology, or no structure with the same number of atoms;
+- the force field files are neither in the folder nor on this machine: install
+  GROMACS here, or name the folder of a run made after the Prepare;
+- the topology has a term that is not converted: the CMAP term of CHARMM
+  proteins, water with four sites (TIP4P), position restraints that are switched
+  on, or a second state for free energies;
+- a carbon with four hydrogens (methane) has constrained bonds: choose `none`.
 
 ## Reactions with a reactive force field
 
