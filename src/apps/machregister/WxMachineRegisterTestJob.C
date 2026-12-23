@@ -130,8 +130,7 @@ static string projectArg(const string& tail)
     if (!LocalData::dir().empty())
         return LocalData::userHome() + "/" + tail;
     EDSIServerCentral central;
-    return central.getDefaultUserHome().getChild(kProject).toString() +
-           tail.substr(string(kProject).size());
+    return central.getDefaultUserHome().toString() + "/" + tail;
 }
 
 
@@ -211,7 +210,7 @@ void WxMachineRegister::testJob()
             out.clear();
             vector<string> cp = {toolPath("ecce-copy"), source, folder};
             rc = runTool(cp, out);
-            if (rc != 0 && out.find("already exists") == string::npos)
+            if (rc != 0 && out.find("already something named") == string::npos)
                 t->failure = "The example " + t->example + " could not be "
                     "copied (" + lastLine(out) + "). Open it once with File "
                     "> Open Example Calculations.";
@@ -222,7 +221,7 @@ void WxMachineRegister::testJob()
             vector<string> rr = {toolPath("ecce-rerun"), "on=" + t->machine,
                                  "cores=1"};
             if (t->cluster)
-                rr.push_back("wall=0:10");
+                rr.push_back("wall=0 0:10");
             rr.push_back("launch");
             rr.push_back(folder + "/" + t->name);
             runTool(rr, out);
@@ -247,15 +246,24 @@ static string stateOf(const string& calc)
 {
     if (!LocalData::dir().empty())
     {
+        // A line is "." TAB <namespace>:state TAB type TAB value, the value
+        // as the Organizer writes it ("Complete", "Failed", ...).
         std::ifstream in(calc + "/.ecce-meta");
-        string l;
+        string l, state;
+        const std::regex re("^\\.\t[^\t]*:state\t[^\t]*\t(.*)$");
         while (std::getline(in, l))
         {
             std::smatch m;
-            if (std::regex_search(l, m, std::regex("^ecce:state\\t+([^\\t]+)")))
-                return m[1].str();
+            if (std::regex_search(l, m, re))
+                state = m[1].str();
         }
-        return "";
+        if (state == "Complete")
+            return "completed";
+        if (state == "System")
+            return "system_failure";
+        for (char& c : state)
+            c = (char)tolower((unsigned char)c);
+        return state;
     }
     Job* job = dynamic_cast<Job*>(EDSIFactory::getResource(EcceURL(calc)));
     if (job == NULL)
