@@ -580,6 +580,10 @@ bool Builder::densityProfileCommand(SceneScript& s, const vector<string>& w,
     ok = dp->setShift(atof(w[1].c_str()), w.size() < 3 || w[2] != "in");
   } else if (cmd == "dpzoom" && w.size() == 2) {
     ok = dp->zoom(w[1]);
+  } else if (cmd == "dpmark" && w.size() >= 2) {
+    //  dpmark CURVE INDEX: as a click on that point; dpmark off removes the marker.
+    if (w[1] == "off") { dp->clearMarker(); ok = true; }
+    else ok = w.size() == 3 && dp->markPoint(atoi(w[1].c_str()), atoi(w[2].c_str()));
   } else if (cmd == "dplayout" && w.size() == 2) {
     //  The visible controls at that panel width (Options folded or open).
     const std::string report = dp->layoutReport(atoi(w[1].c_str()));
