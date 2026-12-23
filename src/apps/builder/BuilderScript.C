@@ -213,6 +213,7 @@
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
 #include "PullPanel.H"
+#include "BandPanel.H"
 #include "MdAnalysisPanels.H"
 #include "GmxAnalysisPanel.H"
 #include "XYPlotCanvas.H"
@@ -2158,6 +2159,25 @@ void Builder::runBuilderScript(const std::string& file)
                   sp->exportCsv(wxString::FromUTF8(w[1].c_str()),
                                 w.size() > 2 && w[2] == "kcal")
                       ? "ok" : "failed");
+        }
+      } else if ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2) {
+        //  bandcsv <path>; bandpng <path>; bandwindow <from> <to>: the Band
+        //  Structure panel's exports and energy window without a dialog.
+        BandPanel *bp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((bp = dynamic_cast<BandPanel*>(p)) != 0) break;
+        if (!bp) {
+          outcome = "no Band Structure panel";
+        } else if (w[0] == "bandwindow") {
+          bp->setWindow(atof(w[1].c_str()), w.size() > 2 ? atof(w[2].c_str()) : 0.0);
+          fprintf(stderr, "BUILDER: bandwindow ok\n");
+        } else {
+          const wxString file = wxString::FromUTF8(w[1].c_str());
+          fprintf(stderr, "BUILDER: %s points=%d bands=%d %s | %s\n", w[0].c_str(), bp->points(), bp->bands(),
+                  (w[0] == "bandcsv" ? bp->exportCsv(file) : bp->exportPng(file)) ? "ok" : "failed",
+                  bp->text().utf8_str().data());
         }
       } else if (w[0] == "pullcsv" && w.size() >= 2) {
         //  pullcsv <path>: the Pull Force panel's Export .csv without the
