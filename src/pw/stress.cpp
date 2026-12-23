@@ -61,16 +61,26 @@ Stress stress(const PlaneWaveSystem& system, const ScfResult& scf) {
     return c;
   };
   const Eigen::VectorXcd all = scf.rho + system.coreDensity();
-  const XcResult xc = exchangeCorrelation(system.options().functional, crystal.cell, fft, g, all, &out.xc);
-  const Eigen::VectorXcd vxc = coefficients(xc.v);
-  out.xc += (xc.energy - volume * vxc.dot(all).real()) * one;
+  const PlaneWaveSystem::Potential v = system.potential(scf.rho, scf.magnetisation);
+  Eigen::VectorXd change = v.v - scf.potential;
+  Eigen::VectorXcd vxc;    // with spin the mean of the two: both core and free atoms count as unpolarised
+  if (system.spins() == 2) {
+    const XcResult xc = exchangeCorrelation(system.options().functional, crystal.cell, fft, g, all, scf.magnetisation, &out.xc);
+    vxc = coefficients(0.5 * (xc.v + xc.vDown));
+    out.xc += (xc.energy - volume * vxc.dot(all).real() - volume * coefficients(0.5 * (xc.v - xc.vDown)).dot(scf.magnetisation).real()) * one;
+    change = 0.5 * (change + v.vDown - scf.potentialDown);
+  } else {
+    const XcResult xc = exchangeCorrelation(system.options().functional, crystal.cell, fft, g, all, &out.xc);
+    vxc = coefficients(xc.v);
+    out.xc += (xc.energy - volume * vxc.dot(all).real()) * one;
+  }
 
   bool core = false;
   for (const Species& s : crystal.species) core = core || s.pseudo.coreCorrection;
   if (core) out.core = shapeStrain(system, vxc, [](const Species& s, double q) { return s.pseudo.coreCorrection ? s.form->rhoCoreSlope(q) : 0.0; });
   else out.core.setZero();
 
-  out.scf = shapeStrain(system, coefficients(system.potential(scf.rho).v - scf.potential),
+  out.scf = shapeStrain(system, coefficients(change),
                         [](const Species& s, double q) { return s.form->rhoAtomSlope(q); });
 
   const std::vector<KPoint>& k = system.kpoints();

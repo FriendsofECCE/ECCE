@@ -104,7 +104,11 @@ def run(name, c, pseudo, work):
     grid = out.find("basis_set/fft_grid")
     metal = "smearing" in c
     if metal:
-        c = dict(c, fermi=float(out.find("band_structure/fermi_energy").text))
+        level = out.find("band_structure/fermi_energy")
+        c = dict(c, fermi=float(level.text)) if level is not None else dict(
+            c, fermi=numbers(out.find("band_structure/two_fermi_energies").text))
+    if "start" in c:         # with spin; the bands stored are those of spin up
+        c = dict(c, moment=float(out.find("magnetization/total").text), absolute=float(out.find("magnetization/absolute").text))
     if c.get("forces"):      # Hartree/bohr per atom, Hartree/bohr^3; a positive pressure has a positive stress
         three = lambda x: [x[i:i + 3] for i in range(0, len(x), 3)]
         c = dict(c, forces=three(numbers(out.find("forces").text)), stress=three(numbers(out.find("stress").text)))

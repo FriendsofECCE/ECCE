@@ -2546,7 +2546,9 @@ comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 
 **ECCE-PW (#1189) is not offered yet**: the plane-wave code (`docs/pw/README.md`)
-is a code only in a build with `-DECCE_OFFER_PW=ON`. Settings: `ES.Theory.PW.*`
+is a code only in a build with `-DECCE_OFFER_PW=ON`. The program itself also does collinear spin
+(`spin yes`, `start_moment NAME M`, `total_moment M` in its input file); ECCE has no setting for it yet.
+Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,

@@ -121,6 +121,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
   std::vector<Placed> atoms;
   std::vector<Vector3d> lattice;
   std::map<std::string, std::string> files;
+  std::map<std::string, double> startMoments;
   std::string block, pseudoFolder, text;
   double latticeUnit = 0, atomUnit = 0;
   bool functionalGiven = false, pressureGiven = false, inFractions = false, gridGiven = false, symmetry = true;
@@ -274,6 +275,17 @@ Input parseInput(std::istream& is, const std::string& folder) {
       if (v != "yes" && v != "no") l.fail(key + " is yes or no");
       (key == "forces" ? in.forces : in.stress) = v == "yes";
       l.noMore(2);
+    } else if (key == "spin") {
+      const std::string v = lower(l.word(1));
+      if (v != "yes" && v != "no") l.fail("spin is yes or no");
+      o.spin = v == "yes";
+      l.noMore(2);
+    } else if (key == "start_moment") {
+      startMoments[l.word(1)] = l.real(2);
+      l.noMore(3);
+    } else if (key == "total_moment") {
+      o.totalMoment = l.real(1);
+      l.noMore(2);
     } else if (key == "relax") {
       const std::string v = lower(l.word(1));
       if (v != "atoms" && v != "cell" && v != "no") l.fail("relax is atoms, cell (the atoms too) or no");
@@ -356,6 +368,20 @@ Input parseInput(std::istream& is, const std::string& folder) {
     in.relax.fixed.push_back(a.fixed);
     c.atoms.push_back({static_cast<int>(s), inFractions ? c.cell.cartesian(a.x) : Vector3d(atomUnit * a.x)});
   }
+  if (!o.spin && (o.totalMoment || !startMoments.empty())) throw Error("start_moment and total_moment need 'spin yes'");
+  if (o.spin) {
+    if (in.dos.wanted) throw Error("no density of states with spin yet: leave out 'dos' or 'spin'");
+    // Without a word on it every atom starts with a moment: from zero none would ever appear.
+    const double each = !startMoments.empty() ? 0 : o.totalMoment ? *o.totalMoment / static_cast<double>(c.atoms.size()) : 1;
+    for (const Species& sp : c.species) o.startMoments.push_back(std::max(-sp.pseudo.zValence, std::min(sp.pseudo.zValence, each)));
+    for (const auto& m : startMoments) {
+      std::size_t s = 0;
+      while (s < c.species.size() && c.species[s].name != m.first) ++s;
+      if (s == c.species.size()) throw Error("start_moment for " + m.first + ", but there is no such atom");
+      o.startMoments[s] = m.second;
+    }
+  }
+  // Atoms with different start moments have different names, hence are different here too.
   // An atom held fixed cannot take the place of one that moves.
   if (symmetry) o.operations = symmetryOperations(c, in.relax.atoms ? in.relax.fixed : std::vector<bool>());
   if (pressureGiven && !in.relax.cell) throw Error("a pressure is given but the cell is not relaxed: add 'relax cell'");
