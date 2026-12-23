@@ -7,6 +7,9 @@
 //   bonds B                    optional bond list: 0-based a b order
 //   modes M
 //   <freq>                     then N lines "dx dy dz", per mode
+//   masses                     optional, N numbers, amu
+//   hessian K                  optional, K numbers, hartree/bohr^2: 3N x 3N, or
+//                              the upper triangle row by row
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -14,6 +17,7 @@
 #include <string>
 
 #include "tdat/VibAnalysis.H"
+#include "tdat/VibPed.H"
 
 int main(int argc, char **argv)
 {
@@ -29,6 +33,7 @@ int main(int argc, char **argv)
       in.coords.push_back(x); in.coords.push_back(y); in.coords.push_back(z);
    }
    std::string word;
+   std::vector<double> masses, hessian;
    while (f >> word) {
       if (word == "bonds") {
          size_t nb; f >> nb;
@@ -36,6 +41,12 @@ int main(int argc, char **argv)
             VibBond b; f >> b.a >> b.b >> b.order;
             in.bonds.push_back(b);
          }
+      } else if (word == "masses" || word == "hessian") {
+         std::vector<double>& v = word == "masses" ? masses : hessian;
+         size_t k = n;
+         if (word == "hessian") f >> k;
+         v.resize(k <= 9*n*n ? k : 0);
+         for (size_t i = 0; i < v.size(); i++) f >> v[i];
       } else if (word == "modes") {
          size_t nm; f >> nm;
          for (size_t m = 0; m < nm; m++) {
@@ -47,11 +58,36 @@ int main(int argc, char **argv)
          }
       }
    }
-   if (!f.eof() && f.fail() && in.modes.empty()) { std::cerr << "bad modes file\n"; return 2; }
+   if (!f.eof() && f.fail() && in.modes.empty() && hessian.empty()) { std::cerr << "bad modes file\n"; return 2; }
+
+   //  "ped": potential energy distribution (#486) from the Hessian; without
+   //  one the reason, then the composition that needs no Hessian.
+   if (argc > 2 && std::string(argv[2]) == "ped") {
+      VibPedResult r;
+      if (VibPed::compute(in, masses, hessian, r)) {
+         std::printf("ncoords\t%d\ncoords", r.ncoords);
+         for (size_t i = 0; i < r.names.size(); i++) std::printf("\t%s", r.names[i].c_str());
+         std::printf("\nmembers");
+         for (size_t i = 0; i < r.members.size(); i++) std::printf("\t%d", r.members[i]);
+         std::printf("\n");
+         //  mode, cm-1, kind, cross terms, then one share per coordinate
+         for (size_t m = 0; m < r.modes.size(); m++) {
+            const VibPedMode& v = r.modes[m];
+            std::printf("%zu\t%.3f\t%s\t%.2f", m + 1, v.freq,
+                        v.rigid ? "rigid" : v.imaginary ? "imaginary" : "real", v.cross);
+            for (size_t i = 0; i < v.percent.size(); i++) std::printf("\t%.2f", v.percent[i]);
+            std::printf("\n");
+         }
+         return 0;
+      }
+      std::printf("message\t%s\n", r.message.c_str());
+      if (in.modes.empty()) return 1;
+      argc = 3;
+   }
 
    //  "comp [a-b[-c[-d]] ...]" (1-based atoms): mode composition (#486) over
    //  those coordinates, or the automatic set.
-   if (argc > 2 && std::string(argv[2]) == "comp") {
+   if (argc > 2 && (std::string(argv[2]) == "comp" || std::string(argv[2]) == "ped")) {
       std::vector<VibCoordSpec> chosen;
       for (int i = 3; i < argc; i++) {
          VibCoordSpec c = { 0, { -1, -1, -1, -1 } };
