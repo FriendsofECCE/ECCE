@@ -46,6 +46,10 @@ std::vector<Atom> applyOperations(const std::vector<Atom>& atoms,
                                   std::vector<int>* originalOrder = nullptr);
 bool molecularGroupOperations(const std::string& group,
                              std::vector<Matrix>& operations);
+// As molecularGroupOperations, and also the groups of a seven-, eight- or
+// ninefold axis that spgen has no table for (D7H, D7D, C7V, D8D, C8V ...).
+bool anyGroupOperations(const std::string& group,
+                        std::vector<Matrix>& operations);
 
 // Full spnames/spgen table interface. systemType matches the historic codes:
 // 0 molecular, 1 line, 2 layer, 3 three-dimensional space group.

@@ -123,4 +123,44 @@ bool molecularGroupOperations(const std::string& requested,
   return !operations.empty() || group == "C1";
 }
 
+// Placed as spgen places D5, D5H, D5D, D8H and C5V: a twofold axis on y for D7
+// and D7H, on x for the others; a plane through x in CnV.
+bool anyGroupOperations(const std::string& group,
+                        std::vector<Matrix>& operations) {
+  if (molecularGroupOperations(group, operations)) return true;
+  operations.clear();
+  if (group.size() < 2 || group.size() > 3 || (group[0] != 'C' && group[0] != 'D') ||
+      group[1] < '7' || group[1] > '9')
+    return false;
+  const bool dihedral = group[0] == 'D';
+  const char suffix = group.size() == 3 ? group[2] : ' ';
+  if (suffix != ' ' && suffix != 'H' && suffix != (dihedral ? 'D' : 'V')) return false;
+
+  const int n = group[1] - '0';
+  const double pi = 4.0 * std::atan(1.0);
+  const double first = dihedral && n % 2 == 1 && suffix != 'D' ? pi / 2.0 : 0.0;
+  const auto turn = [](double a, double z) {
+    return Matrix{{{std::cos(a), -std::sin(a), 0.0}, {std::sin(a), std::cos(a), 0.0},
+                   {0.0, 0.0, z}}};
+  };
+  // z = 1: the plane through the direction a; z = -1: the twofold axis along it.
+  const auto across = [](double a, double z) {
+    return Matrix{{{std::cos(2.0 * a), std::sin(2.0 * a), 0.0},
+                   {std::sin(2.0 * a), -std::cos(2.0 * a), 0.0}, {0.0, 0.0, z}}};
+  };
+  for (int k = 0; k < n; ++k) {
+    const double a = 2.0 * pi * k / n, half = first + pi * k / n;
+    if (k > 0) operations.push_back(turn(a, 1.0));
+    if (dihedral) operations.push_back(across(half, -1.0));
+    if (suffix == 'V') operations.push_back(across(half, 1.0));
+    if (suffix == 'H') operations.push_back(turn(a, -1.0));
+    if (suffix == 'H' && dihedral) operations.push_back(across(half, 1.0));
+    if (suffix == 'D') {
+      operations.push_back(turn(a + pi / n, -1.0));
+      operations.push_back(across(half + pi / (2.0 * n), 1.0));
+    }
+  }
+  return true;
+}
+
 } // namespace ecce_symmetry

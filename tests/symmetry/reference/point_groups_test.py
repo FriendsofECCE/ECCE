@@ -157,6 +157,12 @@ MOLECULES = [
     ("uranocene, staggered", "D8D", sandwich(8, 1.842, 2.93, 1.93, 22.5, "U")),
     # Moved by less than the tolerance.
     ("C60, one atom 0.004 off", "IH", moved(C60, 5, (.002, .003, -.002))),
+    ("uranocene, twisted by 10 degrees", "D8", sandwich(8, 1.842, 2.93, 1.93, 10, "U")),
+    ("C8H8 ring and a cap atom", "C8V", 
+     ring("C", 8, 1.842, 1.93) + ring("H", 8, 2.93, 1.93) + [("U", 0, 0, 0)]),
+    ("two C7H7 rings, twisted by 10 degrees", "D7", sandwich(7, 1.612, 2.70, 1.7, 10, "Fe")),
+    ("two C9H9 rings, eclipsed", "D9H", sandwich(9, 2.05, 3.13, 1.7, 0, "U")),
+    ("two C9H9 rings, staggered", "D9D", sandwich(9, 2.05, 3.13, 1.7, 20, "U")),
     ("uranocene, one atom 0.004 off", "D8H",
      moved(sandwich(8, 1.842, 2.93, 1.93, 0, "U"), 3, (.002, .003, -.002))),
     # Only the lower symmetry.
@@ -175,8 +181,8 @@ MOLECULES = [
 def generated(group):
     """The operations of a group the tables lack, from generators written here.
 
-    Twofold axes lie at k*pi/n from x (from y for odd n in D7 and D7H, as the
-    table of D5 has them); the planes of C7V at k*pi/n from x, those of Dnd
+    Twofold axes lie at k*pi/n from x (from y for odd n in Dn and Dnh, as the
+    table of D5 has them); the planes of Cnv at k*pi/n from x, those of Dnd
     between the axes."""
     kind, n, suffix = group[0], int(group[1]), group[2:]
     odd = n % 2 == 1
@@ -215,7 +221,7 @@ def main():
     rng, failed = random.Random(1478), 0
     for name, group, kinds in MOLECULES:
         atoms = [[tag, CHARGE[tag], list(xyz)] for tag, *xyz in kinds]
-        ops, wrong = (generated(group) if group in ("D7H", "D7D", "D8D", "C7V")
+        ops, wrong = (generated(group) if group[1:2] in ("7", "8", "9") and group != "D8H"
                       else C.operations(a.impl, "symops_cpp", group)), {}
         for _ in range(a.turns):
             atoms = C.turned(rng, atoms)
