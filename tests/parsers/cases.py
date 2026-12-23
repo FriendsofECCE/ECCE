@@ -1924,6 +1924,18 @@ CASES = [
         },
     ),
     dict(
+        # SCF and density of states run of silicon in one output (#153);
+        # values are checked against dos.x in qe_dos_test.py.
+        name='qe-si-dos',
+        desc='qe.desc',
+        fixture='qe/si_dos.pwout',
+        parse_args=('.', 'Energy', 'PW', 'PW', '0'),
+        expect={
+            'DOS][DOSALPHA][DOSBETA][VALENCETOP][CONDUCTIONBOTTOM': dict(blocks=1, keys={
+                'DOS': {}}),
+        },
+    ),
+    dict(
         # fcc ALUMINIUM -- a METAL, with occupations='smearing' and
         # Marzari-Vanderbilt smearing.  docs/QE_ROADMAP.md section 7
         # calls for this explicitly: QE's output differs between a metal

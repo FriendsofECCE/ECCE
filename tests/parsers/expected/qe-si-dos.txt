@@ -1,0 +1,158 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    qe-si-dos
+desc:    qe.desc
+fixture: qe/si_dos.pwout (2026 lines)
+args:    '.' 'Energy' 'PW' 'PW' '0'
+
+[VERSION]  Script=qe.version  Freq=first  Skip=0  Lines=1
+  Begin=Program PWSCF
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2 fed=1 rc=0 first-fed='     Program PWSCF v.6.7MaX starts on 23Dec2026 at  7:15:20'
+    key: VERSION
+      size: 1
+      values: PWSCF 6.7MaX
+
+[TE][GEOMTRACE][LATTICEVEC][TEVEC]  Script=qe.energy  Freq=all  Skip=0  Lines=1
+  Begin=^!\s*total energy
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=831 fed=1 rc=0 first-fed='!    total energy              =     -22.82575881 Ry'
+    key: TE
+      size: 1
+      values: -11.412879405
+      units: Hartree
+
+[EWVEC]  Script=qe.ewvec  Freq=all  Skip=0  Lines=1
+  Begin=^\s+total energy\s*=
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=717 fed=1 rc=0 first-fed='     total energy              =     -22.82316614 Ry'
+    key: EWVEC
+      size: 1
+      values: -11.41158307
+      units: Hartree
+  block 2: begin-line=726 fed=1 rc=0 first-fed='     total energy              =     -22.82499922 Ry'
+    key: EWVEC
+      size: 1
+      values: -11.41249961
+      units: Hartree
+  block 3: begin-line=735 fed=1 rc=0 first-fed='     total energy              =     -22.82568677 Ry'
+    key: EWVEC
+      size: 1
+      values: -11.412843385
+      units: Hartree
+  block 4: begin-line=744 fed=1 rc=0 first-fed='     total energy              =     -22.82575400 Ry'
+    key: EWVEC
+      size: 1
+      values: -11.412877
+      units: Hartree
+  block 5: begin-line=753 fed=1 rc=0 first-fed='     total energy              =     -22.82575855 Ry'
+    key: EWVEC
+      size: 1
+      values: -11.412879275
+      units: Hartree
+  block 6: begin-line=762 fed=1 rc=0 first-fed='     total energy              =     -22.82575878 Ry'
+    key: EWVEC
+      size: 1
+      values: -11.41287939
+      units: Hartree
+
+[DELTAE]  Script=qe.deltae  Freq=all  Skip=0  Lines=1
+  Begin=estimated scf accuracy
+  begins=7 delivered=7 buffered_away=0
+  block 1: begin-line=718 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.05956218 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.02978109
+      units: Hartree
+  block 2: begin-line=727 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00319300 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.0015965
+      units: Hartree
+  block 3: begin-line=736 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00009989 Ry'
+    key: DELTAE
+      size: 1
+      values: 4.9945e-05
+      units: Hartree
+  block 4: begin-line=745 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000728 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.64e-06
+      units: Hartree
+  block 5: begin-line=754 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000055 Ry'
+    key: DELTAE
+      size: 1
+      values: 2.75e-07
+      units: Hartree
+  block 6: begin-line=763 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000020 Ry'
+    key: DELTAE
+      size: 1
+      values: 1e-07
+      units: Hartree
+  block 7: begin-line=832 fed=1 rc=0 first-fed='     estimated scf accuracy    <          1.4E-09 Ry'
+    key: DELTAE
+      size: 1
+      values: 7e-10
+      units: Hartree
+
+[CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
+  Begin=^\s*PWSCF\s*:
+  begins=2 delivered=2 buffered_away=0
+  block 1: begin-line=907 fed=1 rc=0 first-fed='     PWSCF        :      0.24s CPU      1.07s WALL'
+    key: CPUSEC
+      size: 1
+      values: 0.24
+    key: ETIME
+      size: 1
+      values: 1.07
+  block 2: begin-line=2015 fed=1 rc=0 first-fed='     PWSCF        :      0.50s CPU      0.58s WALL'
+    key: CPUSEC
+      size: 1
+      values: 0.74
+    key: ETIME
+      size: 1
+      values: 1.65
+
+[KPOINTS]  Script=qe.bands  Freq=first  Skip=0  Lines=-
+  Begin=^\s+crystal axes: \(cart
+  End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=57 fed=596 rc=0 first-fed='     crystal axes: (cart. coord. in units of alat)'
+    key: KPOINTS
+      size: 8 4
+      rowlabels: 1 2 3 4 5 6 7 8
+      columnlabels: K1 K2 K3 Weight
+      values: 0.00000000 0.00000000 0.00000000 0.01562500 0.00000000 0.00000000 0.25000000 0.12500000 0.00000000 0.00000000 -0.50000000 0.06250000 0.00000000 0.25000000 0.25000000 0.09375000 0.00000000 0.25000000 -0.50000000 0.37500000 0.00000000 0.25000000 -0.25000000 0.18750000 0.00000000 -0.50000000 -0.50000000 0.04687500 0.25000000 -0.50000000 -0.25000000 0.09375000
+      units: NA
+
+[KEIGEN][EFERMI]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^\s+End of self-consistent calculation
+  End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=771 fed=59 rc=0 first-fed='     End of self-consistent calculation'
+    key: KEIGEN
+      size: 8 4
+      rowlabels: 1 2 3 4 5 6 7 8
+      columnlabels: 1 2 3 4
+      values: -5.72300 6.25030 6.25030 6.25030 -4.92270 2.31430 5.48580 5.48580 -3.38820 -0.73330 5.04570 5.04570 -4.64030 2.73040 4.35040 4.35040 -3.00210 -0.14110 2.70280 4.03480 -3.67720 0.76280 2.48270 4.91540 -1.57480 -1.57480 3.38570 3.38570 -1.40990 -1.40990 2.38170 2.38170
+      units: eV
+
+[DOS][DOSALPHA][DOSBETA][VALENCETOP][CONDUCTIONBOTTOM]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^ECCE density of states:
+  End=^\s+Writing output data file
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=919 fed=1043 rc=0 first-fed='ECCE density of states: 8 8 8 0.2'
+    key: DOS
+      size: 328 3
+      rowlabels: - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -  ...[655 chars]
+      columnlabels: Energy Density Integral
+      values: -6.750000 0.000000 0.000000 -6.700000 0.000000 0.000000 -6.650000 0.000000 0.000000 -6.600000 0.000000 0.000000 -6.550000 0.000000 0.000000 -6.500000 0.000000 0.000000 -6.450000 0.000000 0.000000 -6.400000 0.000000 0.000000 -6.350000 0.000001 0.000000 -6.300000 0.000003 0.000000 -6.250000 0.000012 0.000000 -6.200000 0.000040 0.000001 -6.150000 0.000126 0.000005 -6.100000 0.000349 0.000016 -6.05000 ...[9001 chars]
+      units: eV
+    key: VALENCETOP
+      size: 1
+      values: 6.25010
+      units: eV
+    key: CONDUCTIONBOTTOM
+      size: 1
+      values: 6.85060
+      units: eV
+
