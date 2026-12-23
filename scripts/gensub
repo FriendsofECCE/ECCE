@@ -208,6 +208,27 @@ fi
 (exit "$qeStatus")
 """
 
+# ai.qe puts the input of a band structure run behind the SCF input (#153).
+QE_BANDS_SPLIT = r"""
+sed '/^! ecce-bands/,$d' "$qeInput" > qe.scf.in
+sed '1,/^! ecce-bands/d' "$qeInput" > qe.bands.in
+"""
+# The header line gives the parser the labels, which pw.x does not print.
+QE_BANDS = r"""
+qeStatus=$?
+if [ "$qeStatus" -ne 0 ] || ! grep -q 'JOB DONE' @outFile@ || grep -q 'convergence NOT achieved' @outFile@; then
+  echo "The SCF calculation failed or did not converge: no band structure" >> @logfile@
+else
+  sed -n 's/^! ecce-bands/ECCE band structure:/p' "$qeInput" >> @outFile@
+@run@  qeStatus=$?
+  if [ "$qeStatus" -eq 0 ] && [ "$(grep -c 'JOB DONE' @outFile@)" -lt 2 ]; then
+    echo "The band structure calculation did not end normally" >> @logfile@
+    qeStatus=1
+  fi
+fi
+(exit "$qeStatus")
+"""
+
 # Counterpoise points of a scan: the scan's orbitals come in one guess file,
 # a "# ecce-point N" line before each set (#1109).
 QM_POINT_GUESS = r"""if grep -q '^# ecce-point ' guess.qmorbin 2>/dev/null; then
@@ -2384,6 +2405,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         # Archive members have fixed names: never extract paths supplied by a tar.
         retval += 'qeInput='+self.shWord(self.v['inFile'])+'\n'
         retval += QE_RESTART
+        try:
+            bands = re.search('^! ecce-bands', read(self.v['inFile']), re.M)
+        except OSError:
+            bands = None
+        if bands:
+            return retval+QE_BANDS_SPLIT+self.qeBands(cmd)
         if cmd != '':
             retval += cmd+'\n'
         elif number(pstr(self.v['totalprocs'])) <= 1:
@@ -2392,6 +2419,22 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             retval += self.t('\n@CC@ - pw.x is a plain MPI program; mpirun wraps it.\n'
                              'mpirun -np @totalprocs@ "$pw" -in @inFile@ > @outFile@ 2>&1 < /dev/null\n')
         return retval+QE_SAVE
+
+    def qeBands(self, cmd):
+        # Two runs of pw.x with one outdir; the density is kept before the
+        # second run overwrites the k-points in the save folder.
+        def run(deck, out):
+            if cmd != '':
+                if self.v['inFile'] not in cmd or self.v['outFile'] not in cmd:
+                    self.fail('A band structure needs $inFile and $outFile in the QuantumESPRESSOCommand of this machine', 2800)
+                text = cmd.replace(self.v['inFile'], deck)
+                if out == '>>':
+                    text = '('+text.replace(self.v['outFile'], 'qe.bands.out')+'\n)\nqeStatus=$?\ncat qe.bands.out >> @outFile@\n(exit "$qeStatus")'
+                return self.t(text+'\n')
+            if number(pstr(self.v['totalprocs'])) <= 1:
+                return self.t('"$pw" -in @deck@ @out@ @outFile@ 2>&1\n', deck=deck, out=out)
+            return self.t('mpirun -np @totalprocs@ "$pw" -in @deck@ @out@ @outFile@ 2>&1 < /dev/null\n', deck=deck, out=out)
+        return run('qe.scf.in', '>')+QE_SAVE+self.t(QE_BANDS.replace('@run@', run('qe.bands.in', '>>')))
 
     ###########################################################################
     # CP2K.  The sub name is lc(applicationType) of cp2k_es; the CONFIG key is

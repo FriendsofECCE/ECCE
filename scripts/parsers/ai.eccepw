@@ -12,7 +12,7 @@
 import re
 
 from ai_common import Generator, main, numeric
-from eccepw_lattice import det, path
+from eccepw_lattice import det, route
 
 FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 # third_party/pseudodojo/pbe: valence electrons, and the cutoffs (Hartree) that
@@ -115,24 +115,11 @@ class EccePw(Generator):
 
     def corners(self):
         """[(label or None, k)] of the band path."""
-        typed = self.text('ES.Runtype.ECCEPW.BandPath', '')
-        if not typed:
-            found = path(self.cell)
-            if not found:
-                self.refuse('no path is known for this lattice: type one under Band Structure in Runtype Details, '
-                            'for example  G 0 0 0; X 0.5 0 0')
-            self.lattice = found[0]
-            return found[1]
-        self.lattice, out = None, []
-        for part in filter(str.strip, typed.split(';')):
-            words = part.split()
-            if len(words) != 4 or not all(re.fullmatch(FLOAT, w.encode()) for w in words[1:]):
-                self.refuse("the band path has '%s'; a label and three numbers are needed, as in  X 0.5 0 0.5" %
-                            part.strip())
-            out.append((words[0], [float(w) for w in words[1:]]))
-        if len(out) < 2:
-            self.refuse('the band path needs at least two points, with ; between them')
-        return out
+        try:
+            self.lattice, points = route(self.cell, self.text('ES.Runtype.ECCEPW.BandPath', ''))
+        except ValueError as why:
+            self.refuse(str(why))
+        return points
 
     def put(self, lines):
         self.line = '\n'.join(lines).encode('ascii', 'replace')
