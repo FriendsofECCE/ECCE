@@ -335,7 +335,8 @@ def main():
             for st in ("ready", "submitted", "completed"):
                 rc, out = s.driver("setstate", cu, st)
                 check(rc == 0 and s.state_of(cu) == st,
-                      "states: set to %s, reads %s" % (st, s.state_of(cu)))
+                      "states: set to %s, reads %s (%s %s)"
+                      % (st, s.state_of(cu), rc, out.strip()))
                 if st == "submitted":
                     rc, out = s.driver("delete", cu)
                     check(rc != 0 and "refused" in out and os.path.isdir(task),

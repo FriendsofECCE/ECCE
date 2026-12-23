@@ -939,6 +939,16 @@ int main(int argc, char** argv)
     cout << t->getProp(VDoc::getEcceNamespace() + ":" + a[1]) << endl;
     return 0;
   }
+  if (mode == "setstate" && a.size() == 2) {
+    //  The stored state a job monitor would leave.
+    TaskJob* t = getTask(a[0]);
+    if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
+    int found = -1;
+    for (int i = 0; i <= (int)ResourceDescriptor::STATE_SYSTEM_FAILURE; i++)
+      if (stateName((ResourceDescriptor::RUNSTATE)i) == a[1]) found = i;
+    if (found < 0) { cerr << "no such state: " << a[1] << endl; return 1; }
+    return t->setState((ResourceDescriptor::RUNSTATE)found) ? 0 : 1;
+  }
   if (a.size() != 1) { cerr << mode << ": needs a calculation URL" << endl; return 2; }
   if (mode == "launch") return doLaunch(a[0]);
   if (mode == "reconnect") {
@@ -972,16 +982,6 @@ int main(int argc, char** argv)
     if (!allowed) { cout << "refused: " << msg << endl; return 1; }
     cout << (r->remove() ? "deleted" : "not deleted") << endl;
     return 0;
-  }
-  if (mode == "setstate" && a.size() == 2) {
-    //  The stored state a job monitor would leave.
-    TaskJob* t = getTask(a[0]);
-    if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
-    int found = -1;
-    for (int i = 0; i <= (int)ResourceDescriptor::STATE_SYSTEM_FAILURE; i++)
-      if (stateName((ResourceDescriptor::RUNSTATE)i) == a[1]) found = i;
-    if (found < 0) { cerr << "no such state: " << a[1] << endl; return 1; }
-    return t->setState((ResourceDescriptor::RUNSTATE)found) ? 0 : 1;
   }
   if (mode == "rerun") {
     TaskJob* t = getTask(a[0]);
