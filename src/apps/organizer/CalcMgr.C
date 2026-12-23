@@ -7359,6 +7359,33 @@ bool CalcMgr::fetchForCommand(const EcceURL& url, const vector<string>& patterns
 }
 
 
+//  ecce-remote: put files into the run directory or run a command there, over
+//  the login Reconnect uses; false while a batch submits.
+bool CalcMgr::remoteForCommand(const EcceURL& url, const string& mode, bool force,
+                               const string& to, const vector<string>& files,
+                               const string& command, int seconds,
+                               vector<string>& lines)
+{
+  lines.clear();
+  if (p_batch) return false;
+  WxResourceTreeItemData *n = findNodeFresh(url, false);
+  TaskJob *task = n ? dynamic_cast<TaskJob*>(n->getResource()) : 0;
+  if (!task) {
+    lines.push_back(url.toString() + "\tno\tnot a calculation in this session");
+    return true;
+  }
+  OpenSshTransport::forgetMasterAttempts();
+  JobCatchUp::remoteAction(task, mode, force, to, files, command, seconds,
+      [this](const RCommandLogin& l, RCommand*& c, string& why) {
+        return ReconnectSelected::openLogin(this, 0, l, c, why);
+      },
+      [this](const string& what, const std::function<bool()>& work, bool& res) {
+        return ReconnectSelected::runRemote(this, 0, what, work, res);
+      }, lines);
+  return true;
+}
+
+
 string CalcMgr::launchBatchStatus() const
 {
   if (p_batch)

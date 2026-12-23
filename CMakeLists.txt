@@ -809,6 +809,10 @@ target_link_libraries(ecce-reparse PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES
 add_executable(ecce-fetch src/apps/launch/ecce-fetch.C)
 target_include_directories(ecce-fetch PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(ecce-fetch PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
+
+add_executable(ecce-remote src/apps/launch/ecce-remote.C)
+target_include_directories(ecce-remote PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(ecce-remote PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
 # The compute nodes a machine's jobs must not run on (#1401).
 add_executable(ecce-exclude-nodes src/apps/launch/ecce-exclude-nodes.C)
 target_include_directories(ecce-exclude-nodes PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -1525,7 +1529,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis)
 if(LIBSSH_FOUND)
@@ -6793,6 +6797,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(ecce_fetch PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # ecce-remote puts files into and runs commands in a run directory; skipped
+  # (77) without Xvfb.
+  add_test(NAME ecce_remote
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/ecce_remote_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(ecce_remote PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # #75: an ORCA job's final orbitals as the guess of the next (local data,
   # then a data server); skipped (77) without ORCA 6 under /opt/orca.
   add_test(NAME launch_orca_guess
@@ -7982,6 +7995,7 @@ set(ECCE_COMMAND_WRAPPERS
   ecce-reconnect=bin/ecce-reconnect
   ecce-reparse=bin/ecce-reparse
   ecce-fetch=bin/ecce-fetch
+  ecce-remote=bin/ecce-remote
   ecce-exclude-nodes=bin/ecce-exclude-nodes
   ecce-localdata=bin/ecce-localdata
   ecce-thermo=bin/ecce-thermo
