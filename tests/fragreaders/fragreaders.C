@@ -14,6 +14,8 @@
 
 #include "util/Ecce.H"
 #include "tdat/FragUtil.H"
+#include "tdat/BeadFile.H"
+#include "tdat/BeadTypes.H"
 #include "tdat/LatticeDef.H"
 #include "util/Transformations.H"
 #include "tdat/Fragment.H"
@@ -419,6 +421,84 @@ int main(int argc, char **argv)
         if (frag->atomRef(i)->getResidue()->name()
             != frag->atomRef(n0 + i)->getResidue()->name()) names = false;
       check(names, tag + ": copies keep the residue names");
+      delete frag;
+    }
+  }
+
+  // Coarse-grained files (#1202): beads by the topology beside the file, by
+  // names without one, and the plain atomistic file as before.
+  {
+    const string m = dir + "/martini";
+    for (const char* ext : {"gro", "pdb"}) {
+      const string t = string("martini ") + ext;
+      for (int withTop = 1; withTop >= 0; withTop--) {
+        const string path = m + (withTop ? "" : "/notop") + "/popc." + ext;
+        Fragment *frag = load(path, ext[1] == 'r' ? "GRO" : "PDB");
+        if (!frag) continue;
+        const string tag = t + (withTop ? " with topology" : " by names");
+        const string said = BeadFile::apply(*frag, path);
+        check(!said.empty() && said.find("not elements") != string::npos, tag + ": says what it decided");
+        check(frag->numAtoms() == 14 && frag->numBeads() == 14, tag + ": 14 beads");
+        check(frag->atomRef(4)->atomicNumber() == 0 && string(frag->atomRef(4)->atomName()) == "C1A",
+              tag + ": C1A is a bead and keeps its name");
+        check(frag->atomRef(13)->isBead() && string(frag->atomRef(13)->atomName()) == "W", tag + ": W is a bead");
+        check(withTop ? frag->numBonds() == 11 : frag->numBonds() == 0,
+              tag + ": bonds " + to_string(frag->numBonds()));
+        const BeadType& q = BeadTypes::get(frag->atomRef(0)->bead());
+        check(q.radius > 2 && q.color == "#ff8000", tag + ": choline bead size and colour");
+        if (withTop) check(BeadTypes::get(frag->atomRef(4)->bead()).name == "C1", tag + ": type from the topology");
+        if (ext[1] == 'r') {
+          ostringstream out;
+          frag->dumpGRO(out);
+          istringstream in(out.str());
+          Fragment back;
+          check(back.restoreGRO(in, false), tag + ": written .gro reads back");
+          bool same = back.numAtoms() == 14;
+          ifstream orig(path.c_str());
+          string a, b;
+          getline(orig, a); getline(orig, a);
+          istringstream inAgain(out.str());
+          getline(inAgain, b); getline(inAgain, b);
+          for (int i = 0; same && i < 14; i++) {
+            getline(orig, a); getline(inAgain, b);
+            same = a.substr(5, 10) == b.substr(5, 10);
+          }
+          check(same, tag + ": .gro round trip keeps residue and atom names");
+        } else {
+          ostringstream out;
+          frag->dumpPDB(out, false);
+          check(out.str().find(" NC3 POPC") != string::npos && out.str().find(" C1A ") != string::npos,
+                tag + ": written .pdb keeps the names");
+        }
+        delete frag;
+      }
+    }
+    // A LAMMPS data file: types become beads, bonds come from the file.
+    {
+      ifstream in((m + "/melt.data").c_str());
+      Fragment frag;
+      check(BeadFile::readLammpsData(in, frag), "melt.data reads");
+      check(frag.numAtoms() == 4 && frag.numBeads() == 4 && frag.numBonds() == 3, "melt.data: 4 beads, 3 bonds");
+      check(frag.atomRef(0)->bead() != frag.atomRef(1)->bead() && frag.atomRef(0)->bead() == frag.atomRef(3)->bead(),
+            "melt.data: two bead types");
+      const BeadType& t = BeadTypes::get(frag.atomRef(1)->bead());
+      check(t.name == "bead" && fabs(t.radius - 0.485) < 0.01, "melt.data: name and half a bond as radius");
+      Fragment notData;
+      istringstream junk("title\nnothing here\n");
+      check(!BeadFile::readLammpsData(junk, notData), "a file that is no data file is refused");
+    }
+    // An atomistic water, a protein and a stored gro: nothing changes.
+    for (const string& f : {m + "/popc_plain_water.gro", dir + "/layer_water_ions.gro"}) {
+      if (Fragment *frag = load(f, "GRO")) {
+        BeadFile::apply(*frag, f);
+        check(frag->numBeads() == 0 && frag->numAtoms() > 0, "atomistic " + f.substr(f.rfind('/') + 1) + " stays atoms");
+        delete frag;
+      }
+    }
+    if (Fragment *frag = load(dir + "/glycine.pdb", "PDB")) {
+      const string before = frag->atomRef(0)->atomicSymbol();
+      BeadFile::apply(*frag, dir + "/glycine.pdb");
+      check(frag->numBeads() == 0 && frag->atomRef(0)->atomicSymbol() == before, "glycine.pdb stays atoms");
       delete frag;
     }
   }

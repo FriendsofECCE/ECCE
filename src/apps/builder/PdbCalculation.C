@@ -12,6 +12,7 @@
 #include "util/TempStorage.H"
 
 #include "tdat/Fragment.H"
+#include "tdat/BeadFile.H"
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
@@ -124,6 +125,7 @@ bool PdbCalculation::getFragment(Fragment &frag)
   string altLoc = " ", chain = " ";
   if (WxPDBPrompt::askIfNeeded(NULL, is, model, altLoc, chain))
     ret = frag.restorePDB(is, 1.0, true, model, altLoc, true, false, chain, false);
+  if (ret && p_url.isLocal()) BeadFile::apply(frag, p_url.getPath());
 
   is.close();
   file->remove();
