@@ -2138,6 +2138,28 @@ int TGBSConfig::count
    Methods for GBS Export
    ============================================================== */
 
+// The text of one element's contractions or potential with another name for
+// the centre: it is the first word of its lines, the others start in a number.
+static string withDeckTag(const string& text, const string& element,
+                          const string& deckTag)
+{
+  if (deckTag.empty()) return text;
+  string out;
+  for (size_t at = 0; at < text.size();) {
+    size_t end = text.find('\n', at);
+    end = end == string::npos ? text.size() : end + 1;
+    string line = text.substr(at, end - at);
+    const size_t word = line.find_first_not_of(' ');
+    if (word != string::npos && line.compare(word, element.size() + 1,
+                                             element + " ") == 0)
+      line.replace(word, element.size(), deckTag);
+    out += line;
+    at = end;
+  }
+  return out;
+}
+
+
 /*******************************************************************
  Method : dump
  Summary: Prints out exponents and coefficients in format specified
@@ -2146,7 +2168,8 @@ int TGBSConfig::count
           User is responsible to free memory from return pointer.
 *******************************************************************/
 // top level export method - public
-const char* TGBSConfig::dump(const char* code_name, bool useNames) 
+const char* TGBSConfig::dump(const char* code_name, bool useNames,
+                             const map<string, string>* deckTags) 
 {
   ostrstream orbital_os;
   ostrstream orbitalName_os;
@@ -2178,6 +2201,12 @@ const char* TGBSConfig::dump(const char* code_name, bool useNames)
 
     // Get list of elements in group
     TGBSConfigTags tags((*conf_it).first.c_str());
+    // Sets are looked up by element; the text names the single atom.
+    string deckTag;
+    if (deckTags) {
+      map<string, string>::const_iterator dt = deckTags->find((*conf_it).first);
+      if (dt != deckTags->end()) deckTag = dt->second;
+    }
 
    
     // for every element in the group's tag
@@ -2191,19 +2220,19 @@ const char* TGBSConfig::dump(const char* code_name, bool useNames)
         if((*gbsList)[i]->p_type == TGaussianBasisSet::exchange) {
           gbs_os = 
             print_contraction((*gbsList)[i],(*tag_it).c_str(), code);
-          exchange_os << gbs_os->str();
+          exchange_os << withDeckTag(gbs_os->str(), *tag_it, deckTag);
           delete gbs_os;
           
-          exchangeName_os << *tag_it << " library \"" 
+          exchangeName_os << (deckTag.empty() ? *tag_it : deckTag) << " library \"" 
                           << (*gbsList)[i]->p_name << "\"" << endl;
 
         } else if((*gbsList)[i]->p_type == TGaussianBasisSet::charge) {
           gbs_os = 
             print_contraction((*gbsList)[i],(*tag_it).c_str(), code);
-          charge_os << gbs_os->str();
+          charge_os << withDeckTag(gbs_os->str(), *tag_it, deckTag);
           delete gbs_os;
 
-          chargeName_os << *tag_it << " library \"" 
+          chargeName_os << (deckTag.empty() ? *tag_it : deckTag) << " library \"" 
                         << (*gbsList)[i]->p_name << "\"" << endl;
 
         } else if((*gbsList)[i]->p_type == TGaussianBasisSet::polarization ||
@@ -2213,7 +2242,7 @@ const char* TGBSConfig::dump(const char* code_name, bool useNames)
             (*gbsList)[i]->p_type == TGaussianBasisSet::appended_tight) {
           gbs_os = 
             print_contraction((*gbsList)[i],(*tag_it).c_str(), code);
-          taiorbital_os << gbs_os->str();
+          taiorbital_os << withDeckTag(gbs_os->str(), *tag_it, deckTag);
           delete gbs_os;
 
           // Don't print the aux basis set name here, as we are printing
@@ -2223,7 +2252,7 @@ const char* TGBSConfig::dump(const char* code_name, bool useNames)
         } else { // it is an orbital basis set
           gbs_os = 
             print_contraction((*gbsList)[i],(*tag_it).c_str(), code);
-          orbital_os << gbs_os->str();
+          orbital_os << withDeckTag(gbs_os->str(), *tag_it, deckTag);
           delete gbs_os;
 
           // Don't print the basis set name here, as we are printing
@@ -2237,7 +2266,7 @@ const char* TGBSConfig::dump(const char* code_name, bool useNames)
       for (orbitalMapIt = orbitalMappings->begin();
            orbitalMapIt != orbitalMappings->end(); orbitalMapIt++) {
         
-        orbitalName_os << *tag_it << " library \"" 
+        orbitalName_os << (deckTag.empty() ? *tag_it : deckTag) << " library \"" 
                        << (*orbitalMapIt).first << "\"" << endl;
       }
 
@@ -2251,11 +2280,11 @@ const char* TGBSConfig::dump(const char* code_name, bool useNames)
           print_potential(
               (*conf_it).second->ecp(),
               (*tag_it).c_str());
-        ecp_os <<  gbs_os->str();
+        ecp_os <<  withDeckTag(gbs_os->str(), *tag_it, deckTag);
 
         // Only print the name if the ecp has data for that element:
         if (strcmp(gbs_os->str(), "") != 0) {
-          ecpName_os << *tag_it << " library \"" 
+          ecpName_os << (deckTag.empty() ? *tag_it : deckTag) << " library \"" 
                      << (*conf_it).second->ecp()->p_name << "\"" << endl;
         }
         delete gbs_os;
