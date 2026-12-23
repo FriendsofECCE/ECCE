@@ -373,6 +373,11 @@ def main():
                 print("  %-20s skipped: ecce-docksplit is not built" % code.name)
                 notRun.add(code.name)
                 continue
+            if code.theoryDialog.endswith(".dlg") and not harness.nativeProgram():
+                print("  %-20s skipped: its dialogs are read by ecce-dialog, "
+                      "which is not built" % code.name)
+                notRun.add(code.name)
+                continue
             print("  %-20s %s" % (code.name, code.theoryDialog), flush=True)
             checkCode(display, code, results, verbose=args.verbose)
         ran = set(c.name for c in selected) - notRun

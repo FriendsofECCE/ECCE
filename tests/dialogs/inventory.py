@@ -69,8 +69,12 @@ def collect(display, code, verbose=False):
             if extra.get("runType"):
                 context += "/" + extra["runType"]
             try:
-                inv = harness.runDialog(display, path, category=category,
-                                        theory=theory, **extra)
+                if path.endswith(".dlg"):
+                    inv = harness.runNative(path, category=category,
+                                            theory=theory, **extra)
+                else:
+                    inv = harness.runDialog(display, path, category=category,
+                                            theory=theory, **extra)
             except harness.DialogError as exc:
                 failures.append("%s %s dialog [%s]: %s"
                                 % (code.name, kind, context, exc))

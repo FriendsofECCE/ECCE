@@ -45,7 +45,7 @@ def fixture(code, special=''):
         if files is not None:
             break
     if files is None:
-        if short not in ('pw.metadyn', 'vina', 'lammps', 'eccemd') or special:
+        if short not in ('pw.metadyn', 'vina', 'lammps', 'eccemd', 'eccepw') or special:
             raise RuntimeError('%s: no deck fixture for %s' % (code.name, special or source))
         # Same minimal molecule contract as tests/inputgen/title_test.py.
         files = {'x.frag': b'title: water\nnum_atoms: 3\natom_info: symbol cart\natom_list:\nO 0 0 0\nH 0 .76 .59\nH 0 -.76 .59\n',
@@ -59,6 +59,9 @@ def fixture(code, special=''):
     if short == 'lammps':
         # Cell settings need a cell.
         files['x.frag'] = files['x.frag'].replace(b'num_atoms', b'lattice_vectors:\n9 0 0\n0 9 0\n0 0 9\nnum_atoms')
+    if short == 'eccepw':
+        files['x.frag'] = (b'title: silicon\nlattice_vectors:\n0 2.733 2.733\n2.733 0 2.733\n2.733 2.733 0\n'
+                           b'num_atoms: 2\natom_info: symbol cart\natom_list:\nSi 0 0 0\nSi 1.3665 1.3665 1.3665\n')
     if short == 'vina':
         # The explicit split is the six-atom fixture in vina_boxmark_test.py.
         files['x.param'] += b'ES.Runtype.Docking.LigandAtoms: 4-6\n'

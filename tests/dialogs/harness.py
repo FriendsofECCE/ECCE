@@ -342,6 +342,38 @@ def runDialog(display, script, restore=None, timeout=90, environ=None,
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+def nativeProgram():
+    """The ecce-dialog of this build, "" without one."""
+    path = (os.environ.get("ECCE_DIALOG") or
+            os.path.join(REPO, "build-cmake", "bin", "ecce-dialog"))
+    return path if os.path.exists(path) else ""
+
+
+def runNative(path, **overrides):
+    """The inventory of a dialog that exists only as a .dlg, from ecce-dialog,
+    in the shape runDialog() returns. Needs no display."""
+    values = buildArgv(restoreFile=os.devnull, port=0,
+                       restoreFlag="NO_GUIValues", **overrides)
+    try:
+        proc = subprocess.run([nativeProgram(), "--inventory", path] + values,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise DialogError("ecce-dialog --inventory: %s" % exc)
+    if proc.returncode != 0:
+        raise DialogError("ecce-dialog --inventory failed: %s"
+                          % proc.stderr.decode("utf-8", "replace").strip())
+    widgets = []
+    for w in json.loads(proc.stdout.decode("utf-8"))["widgets"]:
+        live = {k: w.get(k) for k in ("name", "choices", "default", "value")}
+        if w["choices"]:
+            live["selection"] = (w["choices"].index(w["value"])
+                                 if w["value"] in w["choices"] else -1)
+        widgets.append({"widget": w["kind"], "live": live,
+                        "args": {"name": w["name"], "label": w["label"]}})
+    return {"widgets": widgets}
+
+
 def _drain(sock):
     lines = []
     while True:
