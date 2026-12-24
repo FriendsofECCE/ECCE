@@ -2120,7 +2120,7 @@ the output, `Props/`.
 **Fetch files** the run directory holds and ECCE did not copy back (ORCA
 `.hess`, cube files, PDOS): `ecce-fetch`.
 
-**Rerun.** User: a calculation's right-click menu, **New from This > Duplicate** (a copy), or **Run > Reset for Rerun** (the calculation itself), then Launch.
+**Rerun.** User: a calculation's right-click menu, **New from This > Duplicate** (a copy; when the calculation changed the geometry the menu item asks: **Starting Structure** or **Last Geometry**; `ecce-rerun` and the Results box never ask and take the starting structure), or **Run > Reset for Rerun** (the calculation itself), then Launch.
 You: `ecce-rerun <calc>` (an identical copy) or `ecce-rerun --last-geometry`
 (continue from the last geometry).
 
@@ -3108,7 +3108,7 @@ File > Import Files into Study... (with the study selected) asks for the task
 not accepted there.
 
 Hand-offs: New from This > Duplicate and Continue from Last Geometry (hook
-`duplicate URL [last]`; with `last` the copy's starting .gro is the run's
+`duplicate URL [last|ask:start|ask:last|ask:cancel]`; with `last` the copy's starting .gro is the run's
 final frame, Ready), Continue in Another Code from it to another code (hook
 `anothercode TYPE SUFFIX FOLDER|- URL`: the final frame, charge 0,
 multiplicity from the electron count), and to GROMACS from any calculation:

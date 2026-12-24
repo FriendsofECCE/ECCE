@@ -52,7 +52,7 @@ def fail(what, why, log=""):
 
 def run(display, data, work):
     root = os.path.join(data, "users", "local")
-    for name in ("alpha", "beta"):
+    for name in ("alpha", "beta", "delta"):
         project = os.path.join(root, name)
         os.makedirs(project)
         shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
@@ -71,6 +71,9 @@ def run(display, data, work):
                 "duplicate %s/alpha/water" % url,
                 "duplicate %s/alpha/water last" % url]
     commands += ["duplicate %s/gamma/%s" % (url, n) for n in sorted(EXPECTED)]
+    # The calculation moved the atoms: the menu item asks which structure.
+    commands += ["duplicate %s/delta/water ask:%s" % (url, answer)
+                 for answer in ("cancel", "start", "last")]
     script = os.path.join(work, "commands")
     with open(script, "w") as handle:
         handle.write("\n".join(commands) + "\n")
@@ -82,6 +85,7 @@ def run(display, data, work):
     if result.crashed:
         return fail(what, "CRASHED (%s)" % result.signalName, log)
     check_states(gamma, log)
+    check_structures(os.path.join(root, "delta"), log)
     got = re.findall(r"ECCE_TEST_ORGANIZER: (duplicate \S+/alpha/.+?): (ok.*)$",
                      log, re.M)
     if len(got) < 2:
@@ -106,6 +110,32 @@ def run(display, data, work):
             fail(what + " " + command, "; ".join(problems), log)
         else:
             print("ok    %s: %s" % (command, events.strip() or "no events"))
+
+
+def bond_length(calc):
+    """O-H distance of the stored structure, in Angstrom."""
+    atoms = {}
+    with open(os.path.join(calc, "Parameters", "chemsys.mvm")) as handle:
+        for line in handle:
+            found = re.match(r"\s*(?:\d+\s+)?(O|H)\w*((?:\s+-?\d+\.\d+){3})", line)
+            if found:
+                atoms.setdefault(found.group(1),
+                                 [float(x) for x in found.group(2).split()])
+    return sum((a - b) ** 2 for a, b in zip(atoms["O"], atoms["H"])) ** 0.5
+
+
+def check_structures(delta, log):
+    """Cancel makes no copy; the others have the first and the last geometry
+    (1.000 and 0.948 Angstrom in the fixture)."""
+    copies = sorted(set(os.listdir(delta)) - {"water", ".ecce-meta"})
+    lengths = sorted(round(bond_length(os.path.join(delta, c)), 3)
+                     for c in copies)
+    if len(lengths) != 2 or abs(lengths[0] - 0.948) > 0.002 \
+            or abs(lengths[1] - 1.000) > 0.002:
+        fail("the question which structure", "O-H of the copies: %s, expected "
+             "0.948 and 1.000" % lengths, log)
+    else:
+        print("ok    cancel, starting structure, last geometry: %s" % lengths)
 
 
 def state_of(calc):

@@ -40,7 +40,8 @@ on its run state.
 - **New from This**: the same three items as **New from This** in the
   right-click menu.
   - **Duplicate**: a copy of the selected calculation with the same structure and
-    settings, ready to launch.
+    settings, ready to launch. When the calculation changed the geometry, it asks
+    whether the copy gets the **Starting Structure** or the **Last Geometry**.
   - **Continue from Last Geometry**: a copy that starts from the geometry the
     calculation ended on.
   - **Continue from Final Orbitals**: as the previous item, and the copy also

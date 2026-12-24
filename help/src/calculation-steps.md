@@ -338,7 +338,8 @@ calculation:
 2. In the Electronic Structure Editor, choose `GeoVib` in **Runtype:**.
    `GeoVib` optimises the geometry and then computes the frequencies.
    **Edit > New from This > Duplicate** copies the calculation with its structure and
-   settings and resets it, ready to launch.
+   settings and resets it, ready to launch. After an optimisation it asks which
+   structure the copy gets; to go on from the result choose **Last Geometry**.
 3. Save and launch as before.
 4. In the Viewer, choose **Properties > Vibrational Frequencies**.
 5. Use the **Table** and **Graph** tabs to see the three frequencies.

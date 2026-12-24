@@ -39,7 +39,9 @@ as a downloaded editor copy.
 - **New from This** makes a new calculation from this one. Its first three
   items are the same as **Edit > New from This**:
   - **Duplicate**: a copy with the
-    same structure and settings, reset and ready to launch.
+    same structure and settings, reset and ready to launch. When the calculation
+    changed the geometry, it asks whether the copy gets the **Starting
+    Structure** or the **Last Geometry**.
   - **Continue from Last Geometry**: a copy that starts from the geometry the
     calculation ended on.
   - **Continue from Final Orbitals**: as the previous item, and the new calculation also
