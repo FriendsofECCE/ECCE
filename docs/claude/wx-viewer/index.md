@@ -154,6 +154,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Four places map geometry-trace rows onto a fragment (#912, #920)](trace-rows-onto-fragment-four-places.md)
 - [A second key for a panel: the first by name is not the stored one (#1202)](panel-with-two-trace-keys-1202.md)
 - [Show Water hides in SGContainer, not in the display style (#1201)](hidden-water-is-not-a-style-1201.md)
+- [A child panel that keeps its size is not laid out by the outer sizer (#564)](inner-panel-keeps-its-size-and-is-not-laid-out-564.md)
 - [Generic wx dialogs size to the longest message line: break it with \n (#905)](generic-dialogs-size-to-longest-line.md)
 - [Workflow table and boxes: one selection, multi-select (#951, #931)](workflow-table-and-boxes-one-selection-951.md)
 - [A resize also sends SASH_POS_CHANGED: store only a drag; ask a least height when it is used (#951)](splitter-resize-sends-sash-changed-951.md)

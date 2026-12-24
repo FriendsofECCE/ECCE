@@ -88,6 +88,16 @@ def main():
                                    url(calc))
                 sym.check(box(log) == want, "%s: Basis Set box %s (got %s)"
                           % (calc, want, box(log)), run_tests._tail(log, 30))
+            # A basis set chosen from the menu is readable at once (#564).
+            log = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT",
+                               ["wait 3000", "basisfits", "basis 6-31G*",
+                                "basisfits", "wait 500", "basisfits", "quit"],
+                               url("proj-g16/w-c2v"))
+            fits = re.findall(r"CALCED: basisfits name=(.*?) misplaced:(.*)", log)
+            sym.check(len(fits) == 3 and fits[1][0] == "6-31G*" and
+                      not any(m.strip() for _, m in fits),
+                      "6-31G* and the menu button have their place (%s)" % fits,
+                      run_tests._tail(log, 30))
             os.environ["ECCE_TEST_DIALOG_CLOSE"] = "2"
             os.environ["ECCE_TEST_DIALOG_ANSWER"] = "yes"
             log = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT",

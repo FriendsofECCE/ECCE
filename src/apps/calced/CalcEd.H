@@ -85,6 +85,7 @@ class CalcEd: public CalcEdGUI,
     wxMenuBar *GetMenuBar() const;
     /// The frame's sizer, also while it is in the tab's page.
     wxSizer *mainSizer() const;
+    void layoutBoxes();
     // Parent for controls made after the window moved into a tab: a child
     // of the hidden frame would never show.
     wxWindow *clientParent();

@@ -29,6 +29,7 @@
 //    width N                  make the window (in a tab: the editor's pane) N pixels wide
 //    notesize                 sizes of the note, its row and the window
 //    enabled                  which main controls are enabled, and the state
+//    basisfits                texts of the Basis Set box without their place
 //    code-state               selected code, stored application and descriptor
 //    info                     the current choices, GUI values and the
 //                             Verify lamp ("verify="), on stderr
@@ -485,6 +486,25 @@ void CalcEd::runCalcEdScript(const string& file)
                 p_codeName.c_str(), storedCode ? storedCode->name().c_str() : "<none>",
                 descriptor ? descriptor->getName().c_str() : "<none>",
                 p_builderTool->GetId());
+      } else if (w[0] == "basisfits") {
+        //  Whether what the Basis Set box shows has its place in it: each
+        //  text as large as it needs, none over another.
+        std::vector<wxWindow*> shown;
+        for (wxWindow *k : p_basisInner->GetChildren())
+          if (k->IsShown() && !dynamic_cast<wxStaticBox*>(k) &&
+              !k->GetLabel().IsEmpty()) shown.push_back(k);
+        wxString bad;
+        for (size_t i = 0; i < shown.size(); i++) {
+          const wxRect r = shown[i]->GetRect();
+          const wxSize need = shown[i]->GetBestSize();
+          bool ok = r.width >= need.x && r.height >= need.y &&
+                    wxRect(p_basisInner->GetClientSize()).Contains(r);
+          for (size_t k = 0; k < i && ok; k++) ok = !r.Intersects(shown[k]->GetRect());
+          if (!ok) bad += " \"" + shown[i]->GetLabel() + "\"";
+        }
+        fprintf(stderr, "CALCED: basisfits name=%s misplaced:%s\n",
+                FindWindow(ID_STATICTEXT_CALCED_BASIS_NAME)->GetLabel()
+                    .utf8_str().data(), bad.utf8_str().data());
       } else if (w[0] == "info") {
         auto label = [this](wxWindowID id) {
           wxWindow *w = FindWindow(id);
