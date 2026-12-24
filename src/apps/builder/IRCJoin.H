@@ -35,6 +35,7 @@ struct Options {
 struct Link {
   bool matched = false;                  // the ends agree
   bool reversed = false;                 // the step was turned round
+  bool first = false;                    // it went before the path so far
   double dE = 0, rmsd = 0;               // at the end used
   std::string text;                      // for the user
 };
@@ -318,8 +319,47 @@ inline std::vector<std::string> names(const Joined& j)
   return out;
 }
 
-// Adds <next> after the path so far.  Not added (false) if neither of its
-// ends meets the end of the path and the gap is not accepted; <link> says why.
+namespace detail {
+// Two halves of one IRC meet at their highest point, the transition state;
+// two whole IRCs, with one of their own, meet at a minimum between them.
+inline std::string junctionMark(const Joined& j, int at, int stepA, int stepB)
+{
+  for (size_t i = 0; i < j.hartree.size(); i++)
+    if ((j.stepOf[i] == stepA || j.stepOf[i] == stepB) &&
+        (j.mark[i] == "TS" || j.hartree[i] > j.hartree[at] + 1e-6)) return "Intermediate";
+  return "TS";
+}
+
+// Puts <s>, whose last structure is the path's first, before the path.
+inline void prepend(Joined& j, const Step& s, const std::vector<int>& perm, int ts)
+{
+  Joined k;
+  k.symbols = j.symbols;
+  k.links = j.links;
+  k.stepNames.push_back(s.name);
+  k.stepNames.insert(k.stepNames.end(), j.stepNames.begin(), j.stepNames.end());
+  append(k, s, 0, perm, 0, ts);
+  // The path keeps its place in space: the new structures are fitted to it.
+  const Frame *to = &j.frames[0];
+  for (size_t i = 0; to->empty() && i < j.frames.size(); i++) to = &j.frames[i];
+  for (int i = (int)k.frames.size() - 1; i >= 0; i--)
+    if (!k.frames[i].empty()) {
+      k.frames[i] = applied(fit(*to, k.frames[i]), k.frames[i]);
+      to = &k.frames[i];
+    }
+  const double x0 = k.x.back();
+  const int at = (int)k.x.size() - 1;
+  for (size_t i = 1; i < j.x.size(); i++)
+    place(k, j.frames[i], x0 + j.x[i], j.hartree[i], j.stepOf[i] + 1, j.mark[i]);
+  k.mark.front() = "Reactant";
+  k.mark[at] = junctionMark(k, at, 0, 1);
+  j = k;
+}
+}
+
+// Adds <next> to the path so far: after it, or before it when it only meets
+// the start (the halves of one IRC in the other order).  Not added (false) if
+// it meets neither and the gap is not accepted; <link> says why.
 inline bool add(Joined& j, const Step& next, const Options& opt, Link& link)
 {
   link = Link();
@@ -342,6 +382,28 @@ inline bool add(Joined& j, const Step& next, const Options& opt, Link& link)
   if (t[0].perm.empty() && t[1].perm.empty()) {
     link.text = "The atoms of " + next.name + " are not the atoms of the path so far.";
     return false;
+  }
+  if (!t[0].ok && !t[1].ok && !j.frames.front().empty()) {
+    for (int r = 0; r < 2; r++) {
+      const Step s = r ? next : detail::reversedStep(next);   // read from its end
+      const int fi = detail::firstWith(s);
+      double rmsd = 0;
+      const std::vector<int> perm =
+          atomOrder(j.symbols, j.frames.front(), s.symbols, s.frames[fi], &rmsd);
+      const double dE = s.hartree.front() - j.hartree.front();
+      if (perm.empty() || std::fabs(dE) > opt.energyTol || rmsd > opt.rmsdTol) continue;
+      link.matched = link.first = true;
+      link.reversed = r == 1;
+      link.dE = dE;
+      link.rmsd = rmsd;
+      link.text = std::string(r ? "Turned round and joined: " : "Joined: ") + next.name +
+                  " ends where the path so far starts, so it comes first.";
+      j.links.push_back(link);
+      int ts = detail::tsPoint(next);
+      if (r && ts >= 0) ts = (int)next.coord.size() - 1 - ts;
+      detail::prepend(j, r ? detail::reversedStep(next) : next, perm, ts);
+      return true;
+    }
   }
   int use = t[0].ok && t[1].ok ? (t[1].rmsd < t[0].rmsd) : t[1].ok ? 1 : t[0].ok ? 0 : -1;
   link.matched = use >= 0;
@@ -371,17 +433,34 @@ inline bool add(Joined& j, const Step& next, const Options& opt, Link& link)
   const int stepNo = (int)j.stepNames.size();
   j.stepNames.push_back(next.name);
   j.links.push_back(link);
-  j.mark.back() = "Intermediate";
+  const int at = (int)j.mark.size() - 1;
   // The shared point is in the path already.
   detail::append(j, s, link.matched ? 1 : 0, t[use].perm, stepNo, ts);
+  j.mark[at] = detail::junctionMark(j, at, stepNo - 1, stepNo);
   return true;
 }
 
-// Takes the last step off again; false if only one is left.  The point it
+// Takes the step added last off again; false if only one is left.  The point it
 // shared with the step before becomes that step's end.
 inline bool removeLast(Joined& j)
 {
   if (j.stepNames.size() < 2) return false;
+  if (j.links.back().first) {
+    int n = 0;
+    while (j.stepOf[n + 1] == 0) n++;       // the shared point stays
+    const double x0 = j.x[n];
+    j.x.erase(j.x.begin(), j.x.begin() + n);
+    j.hartree.erase(j.hartree.begin(), j.hartree.begin() + n);
+    j.frames.erase(j.frames.begin(), j.frames.begin() + n);
+    j.mark.erase(j.mark.begin(), j.mark.begin() + n);
+    j.stepOf.erase(j.stepOf.begin(), j.stepOf.begin() + n);
+    for (double& x : j.x) x -= x0;
+    for (int& s : j.stepOf) s = s > 0 ? s - 1 : 0;
+    j.mark.front() = "Reactant";
+    j.stepNames.erase(j.stepNames.begin());
+    j.links.pop_back();
+    return true;
+  }
   const int last = (int)j.stepNames.size() - 1;
   while (!j.stepOf.empty() && j.stepOf.back() == last) {
     j.x.pop_back(); j.hartree.pop_back(); j.frames.pop_back();

@@ -1,4 +1,5 @@
 // Joining IRC steps into one path (#1147), without wx.
+#include <algorithm>
 #include <cstdio>
 #include <cmath>
 #include "IRCJoin.H"
@@ -106,6 +107,42 @@ int main()
   Step h = a;
   h.symbols[0] = "N";
   check(!add(j3, h, acc, l), "other elements are refused");
+  // Two halves from one transition state, in both orders (#1499).
+  Step whole = makeStep("whole", 1.0, 2.0, -10.0, -10.02, 17);
+  for (int i = 0; i < 17; i++)
+    whole.hartree[i] = -10.0 - 0.02 * i / 16 + 0.03 * std::sin(3.14159 * i / 16);
+  int top = 0;
+  for (int i = 0; i < 17; i++) if (whole.hartree[i] > whole.hartree[top]) top = i;
+  for (double& c : whole.coord) c -= -1.0 + 2.0 * top / 16;    // 0 at the top
+  Step back = whole, forth = whole;         // back: to the reactant, forth: to the product
+  back.name = "back";
+  forth.name = "forth";
+  back.coord.resize(top + 1); back.hartree.resize(top + 1); back.frames.resize(top + 1);
+  forth.coord.erase(forth.coord.begin(), forth.coord.begin() + top);
+  forth.hartree.erase(forth.hartree.begin(), forth.hartree.begin() + top);
+  forth.frames.erase(forth.frames.begin(), forth.frames.begin() + top);
+  for (int k = 0; k < 3; k++) {
+    // k = 2: the half to the reactant is stored from the transition state on.
+    const Step half = k == 2 ? detail::reversedStep(back) : back;
+    Joined h2;
+    start(h2, k == 0 ? half : forth);
+    const bool added = add(h2, k == 0 ? forth : half, Options(), l);
+    check(added && l.matched && h2.hartree.size() == 17, "the halves of an IRC join in either order");
+    if (!added) continue;
+    check(std::fabs(h2.hartree.front() - whole.hartree.front()) < 1e-12 &&
+          std::fabs(h2.hartree.back() - whole.hartree.back()) < 1e-12 &&
+          h2.stepNames.front() == "back" && h2.stepOf.front() == 0 && h2.stepOf.back() == 1,
+          "the joined path runs from reactant to product");
+    const std::vector<std::string> hn = names(h2);
+    check(hn[top] == "TS" && std::count(hn.begin(), hn.end(), "Intermediate") == 0,
+          "the point they share is the transition state");
+    check(jump(h2) < 0.6 && h2.x.front() == 0, "no jump at the joint");
+    const std::string opened = k == 0 ? "back" : "forth";
+    check(removeLast(h2) && h2.stepNames.size() == 1 && h2.stepNames[0] == opened &&
+          h2.stepOf.front() == 0 && h2.stepOf.back() == 0 && h2.x.front() == 0 &&
+          (int)h2.x.size() == (k == 0 ? top + 1 : 17 - top) && names(h2).front() == "Reactant",
+          "taking the added half off leaves the half that was opened");
+  }
   // Same ends on both: nearest by structure wins.
   std::printf("%s\n", fails ? "FAILED" : "all passed");
   return fails ? 1 : 0;
