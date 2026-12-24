@@ -451,25 +451,34 @@ bool JobCatchUp::fetchFiles(TaskJob* calc, const vector<string>& patterns,
     if (why.empty()) why = "could not log in to " + ld.machine;
     return refuse(why);
   }
-  std::shared_ptr<RCommand> c(conn);
+  //  The remote work can outlive a Cancel (RemoteFn): it holds copies and this,
+  //  read here only once the work has ended.
+  struct Shared {
+    std::unique_ptr<RCommand> c;
+    string tmp, err, listing;
+    vector<string> each;                   // names matched per pattern
+    bool copied = true;
+    ~Shared() {
+      std::error_code ec;
+      if (!tmp.empty()) ecce::fs::remove_all(tmp, ec);
+    }
+  };
+  auto s = std::make_shared<Shared>();
+  s->c.reset(conn);
 
   string tmp = TempStorage::systemTempDir() + "/ecce-fetch-XXXXXX";
   vector<char> tbuf(tmp.begin(), tmp.end());
   tbuf.push_back(0);
   if (!listOnly && !mkdtemp(&tbuf[0])) return refuse("cannot create a scratch folder");
   tmp = &tbuf[0];
-  auto cleanup = [&]() {
-    std::error_code ec;
-    if (!listOnly) ecce::fs::remove_all(tmp, ec);
-  };
-
-  string err, listing;
-  vector<string> each(patterns.size());    // names matched per pattern
-  bool copied = true;
-  std::function<bool()> work = [&]() {
+  if (!listOnly) s->tmp = tmp;
+  s->each.resize(patterns.size());
+  std::function<bool()> work = [s, dir, listOnly, patterns, args]() {
+    RCommand *c = s->c.get();
+    string& err = s->err;
     string q = RCommand::quotePath(dir);
     if (listOnly) {
-      if (!c->execout("ls -la -- " + q, listing)) { err = "cannot list " + dir; return false; }
+      if (!c->execout("ls -la -- " + q, s->listing)) { err = "cannot list " + dir; return false; }
       return true;
     }
     vector<string> found;
@@ -479,30 +488,31 @@ bool JobCatchUp::fetchFiles(TaskJob* calc, const vector<string>& patterns,
       StringTokenizer t(out, "\n\r");
       string f;
       while (!(f = t.next()).empty()) {
-        each[i] += f + "\n";
+        s->each[i] += f + "\n";
         if (std::find(found.begin(), found.end(), f) == found.end()) found.push_back(f);
       }
     }
     if (found.empty()) return true;
     vector<string> full;
     for (size_t i = 0; i < found.size(); i++) full.push_back(dir + "/" + found[i]);
-    if (c->sshBackend() != "") copied = c->copyOnLogin(false, full, tmp, err);
-    else copied = RCommand::get(err, args.machine, args.remShell, args.user, "", full, tmp);
+    if (c->sshBackend() != "") s->copied = c->copyOnLogin(false, full, s->tmp, err);
+    else s->copied = RCommand::get(err, args.machine, args.remShell, args.user, "", full, s->tmp);
     return true;
   };
   bool ok = true;
   if (!remote) ok = work();
   else if (!remote("Fetching files from " + ld.machine + "...", work, ok))
     return refuse("cancelled while fetching from " + ld.machine);
-  if (!ok) { cleanup(); return refuse(err); }
+  if (!ok) return refuse(s->err);
 
   if (listOnly) {
-    StringTokenizer t(listing, "\n\r");
+    StringTokenizer t(s->listing, "\n\r");
     string l;
     while (!(l = t.next()).empty()) lines.push_back("\tls\t" + l);
     return true;
   }
-  if (!copied) { cleanup(); return refuse("copy failed: " + err); }
+  if (!s->copied) return refuse("copy failed: " + s->err);
+  const vector<string>& each = s->each;
 
   //  The code's suffix mapping, as the job store applies it, so that the
   //  file is stored under the name the job store would have given it.
@@ -540,7 +550,6 @@ bool JobCatchUp::fetchFiles(TaskJob* calc, const vector<string>& patterns,
       }
     }
   }
-  cleanup();
   return all;
 }
 
@@ -686,10 +695,21 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
     if (why.empty()) why = "could not log in to " + ld.machine;
     return refuse(why);
   }
-  std::shared_ptr<RCommand> c(conn);
-
-  bool all = true;
-  std::function<bool()> work = [&]() {
+  //  As in fetchFiles: the work may outlive a Cancel and this call.
+  struct Shared {
+    std::unique_ptr<RCommand> c;
+    vector<string> lines;
+    string summary;
+    bool all = true;
+  };
+  auto s = std::make_shared<Shared>();
+  s->c.reset(conn);
+  std::function<bool()> work = [s, mode, force, to, files, command, seconds, mkdir,
+                                onMachine, name, ld, dir, folder, args]() {
+    RCommand *c = s->c.get();
+    vector<string>& lines = s->lines;
+    string& summary = s->summary;
+    bool& all = s->all;
     if (mode == "run") {
       const int limit = seconds > 0 ? seconds : 60;
       //  Output and error go to files so that they come back apart, with the
@@ -797,12 +817,17 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
     for (size_t i = 0; i < done.size(); i++) summary += (i ? "; " : "") + done[i];
     return true;
   };
-  bool ok = true;
-  if (!remote) ok = work();
-  else if (!remote((mode == "put" ? "Putting files on " : "Running a command on ") + ld.machine + "...", work, ok)) {
+  bool ok = true, all = false;
+  auto finished = [&]() {
+    lines.insert(lines.end(), s->lines.begin(), s->lines.end());
+    summary = s->summary;
+    all = s->all;
+  };
+  if (!remote) { ok = work(); finished(); }
+  else if (remote((mode == "put" ? "Putting files on " : "Running a command on ") + ld.machine + "...", work, ok)) finished();
+  else {
     lines.push_back(name + "\tno\tcancelled while working on " + ld.machine);
     summary = "cancelled";
-    all = false;
   }
   record();
   return all && ok;

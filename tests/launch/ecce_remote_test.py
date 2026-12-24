@@ -201,6 +201,10 @@ def main():
         rc, out, err = run("put", "--force", "--machine", "localhost", local, mdir)
         check(rc == 0 and open(os.path.join(mdir, "data file.txt")).read() == "m2\n",
               "machine put: --force replaces (rc=%s)" % rc)
+        r = subprocess.run([os.path.join(build, "launchjob"), "cancelremote", "localhost"],
+                           env=s.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        check(r.returncode == 0 and r.stdout.startswith(b"cancelled lines=1,1"),
+              "after a cancel the work ends by itself (rc=%s %r)" % (r.returncode, r.stdout))
         newdir = os.path.join(s.state, "made", "deeper")
         rc, out, err = run("put", "--machine", "localhost", local, newdir)
         check(rc == 65 and b"--mkdir" in err and not os.path.exists(newdir),
