@@ -6492,6 +6492,15 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(launchjob PRIVATE
     eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
     eccetdat ecceutil ${XercesC_LIBRARIES})
+  # Where an uploaded file goes: line breaks in folder names (no login).
+  add_executable(put_target_test tests/launch/put_target_test.C)
+  target_include_directories(put_target_test PRIVATE ${XercesC_INCLUDE_DIRS})
+  target_link_libraries(put_target_test PRIVATE
+    eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
+    eccetdat ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME put_target COMMAND put_target_test ${CMAKE_BINARY_DIR}/put-target-files)
+  set_tests_properties(put_target PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
   # #720: the copy-back wildcards a CP2K deck's sections ask for.
   add_executable(testCp2kPatterns tests/launch/testCp2kPatterns.C)
   target_include_directories(testCp2kPatterns PRIVATE ${XercesC_INCLUDE_DIRS})
