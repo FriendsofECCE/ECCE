@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
-        with: {msystem: UCRT64, install: mingw-w64-ucrt-x86_64-binutils}
+        with: {msystem: UCRT64, install: 'mingw-w64-ucrt-x86_64-binutils python'}
       - name: get
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
@@ -30,13 +30,8 @@ jobs:
         shell: msys2 {0}
         run: |
           R="$(cygpath -u "$RUNNER_TEMP")/un/ecce/bin"; ls -l $R/organizer.exe
-          sed -n '/first=0/,$p' dbg/dbg.log > last.txt; [ -s last.txt ] || tail -300 dbg/dbg.log > last.txt
-          B=$(objdump -p $R/organizer.exe | awk '/^ImageBase/{print $2}'); echo base $B
-          grep -oE '(organizer\.exe|[a-zA-Z0-9_.+-]+\.dll)\+0x[0-9a-f]+' last.txt | sort -u | while IFS=+ read m a; do
-            [ -f "$R/$m" ] || continue
-            b=$(objdump -p "$R/$m" | awk '/^ImageBase/{print $2}')
-            echo "$m+$a $(addr2line -Cfie "$R/$m" $(printf 0x%x $((0x$b + a - 1))) | paste -sd' ')"; done | cut -c1-400 > sym.txt
-          while read -r l; do k=$(echo "$l" | grep -oE '[^ ]+\+0x[0-9a-f]+' | head -1); s=$([ -n "$k" ] && grep -F "$k " sym.txt | head -1 | cut -d' ' -f2-); echo "$l   $s"; done < last.txt | cut -c1-330 | head -300
+          sed -n '/EXC c00000fd/,/EXC c000041d/p' dbg/dbg.log > last.txt; [ -s last.txt ] || tail -300 dbg/dbg.log > last.txt
+          python3 tests/windows/tmpdbg/sym.py "$R" last.txt | cut -c1-260 | head -420
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: dbg, path: "dbg/dbg.log\ndbg/probe/*.txt"}
+        with: {name: dbg, path: dbg}

@@ -29,7 +29,7 @@ def name(a):
     for b,(s,n) in mods.items():
         if b<=a<b+s: return '%s+0x%x'%(os.path.basename(n),a-b)
     return '?0x%x'%a
-def stack(tid,maxn=60):
+def stack(tid,maxn=6000):
     th=k.OpenThread(0x1FFFFF,0,tid)
     raw=C.create_string_buffer(1232+16+64); p=(C.addressof(raw)+15)&~15
     C.c_uint32.from_address(p+0x30).value=0x10000F|0x100000
@@ -40,11 +40,16 @@ def stack(tid,maxn=60):
     struct.pack_into('<QHxxI',sf,0,g(0xf8),0,3)
     struct.pack_into('<QHxxI',sf,32,g(0xa0),0,3)
     struct.pack_into('<QHxxI',sf,48,g(0x98),0,3)
+    out=[]
     for i in range(maxn):
         if not d.StackWalk64(0x8664,hp,th,sf,p,None,C.cast(d.SymFunctionTableAccess64,V),C.cast(d.SymGetModuleBase64,V),None): break
         pc=struct.unpack_from('<Q',sf,0)[0]
         if not pc: break
-        log.write('  #%d %s\n'%(i,name(pc)))
+        sp=struct.unpack_from('<Q',sf,48)[0]; out.append((i,name(pc),sp))
+    log.write('  frames %d, rsp %x..%x = %d bytes\n'%(len(out),out[0][2],out[-1][2],out[-1][2]-out[0][2]))
+    for j,(i,nm,sp) in enumerate(out):
+        size=sp-out[j-1][2] if j else 0
+        if j<40 or j>len(out)-130 or size>=0x1000 or 'libCoin' not in nm: log.write('  #%d %s size %d\n'%(i,nm,size))
     k.CloseHandle(th)
 ev=C.create_string_buffer(256); first=True; n=0
 while k.WaitForDebugEvent(ev,0xFFFFFFFF):
