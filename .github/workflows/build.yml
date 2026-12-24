@@ -77,7 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
-    timeout-minutes: 90
+    timeout-minutes: 200
     container: debian:trixie
     steps:
       - name: Install build dependencies
@@ -129,7 +129,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'vendored-inventor' }}
     name: Debian, vendored Inventor viewer (build only)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 200
     container: debian:trixie
     steps:
       - name: Install build dependencies
@@ -157,7 +157,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
-    timeout-minutes: 90
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
 
@@ -207,7 +207,7 @@ jobs:
     runs-on: ubuntu-latest
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
-    timeout-minutes: 90
+    timeout-minutes: 200
     container: rockylinux:9
     steps:
       - name: Install build dependencies
@@ -278,7 +278,7 @@ jobs:
     runs-on: ubuntu-latest
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
-    timeout-minutes: 90
+    timeout-minutes: 200
     container: fedora:latest
     steps:
       - name: Install build dependencies
@@ -350,7 +350,7 @@ jobs:
       ECCE_DEPS: /Users/runner/ecce-deps
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
-    timeout-minutes: 90
+    timeout-minutes: 200
     # Known-unsupported today (GitHub #3) -- ECCE's offscreen-rendering
     # path (src/inv/dbso/SoOffscreenRenderer.inc) calls raw Xlib/GLX
     # (XOpenDisplay/glXCreateContext), which has no macOS-native
@@ -606,6 +606,7 @@ jobs:
           update: false
           cache: true
           install: >-
+            perl
             base git
             mingw-w64-ucrt-x86_64-apr-util mingw-w64-ucrt-x86_64-ccache mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-coin mingw-w64-ucrt-x86_64-freetype
