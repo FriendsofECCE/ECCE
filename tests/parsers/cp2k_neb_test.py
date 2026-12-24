@@ -61,6 +61,23 @@ def main():
             frame = open(os.path.join(FIX, "nh3-pos-Replica_nr_%d-1.xyz" % n)).read().split("i = ")[-1].splitlines()[1:5]
             got = recs[2 + n - 1].split("values:\n")[1].split()
             check(got == " ".join(" ".join(l.split()[1:]) for l in frame).split(), "replica %d structure is its last frame" % n)
+        first = run(work)
+        name = os.path.join(work, "nh3-pos-Replica_nr_%d-%d.xyz")
+        # One replica a step ahead, cut short: the band is the step all have.
+        kept = open(name % (2, 1)).read()
+        cut = "       4\n i =     9999, E =       -1.0000000000\n  N         4.0000000000        4.0000000000        4.2000000000\n"
+        open(name % (2, 1), "w").write(kept + cut)
+        check(run(work) == first, "an unfinished frame of one replica is left out")
+        open(name % (2, 1), "w").write(kept + cut + "".join("  H  %d.0 0.0 0.0\n" % i for i in range(3)))
+        check(run(work) == first, "a step the other replicas have not reached is left out")
+        open(name % (2, 1), "w").write(kept)
+        # A second run with fewer replicas: never a band of both.
+        for n in range(1, 4):
+            shutil.copy(name % (n, 1), name % (n, 2))
+        check(run(work) == "", "replicas of two runs do not make a band")
+        for n in range(4, 6):
+            shutil.copy(name % (n, 1), name % (n, 2))
+        check(run(work) == first, "a complete second run does")
         shutil.rmtree(work)
         work = tempfile.mkdtemp(prefix="ecce-cp2kneb-")
         shutil.copy(os.path.join(FIX, "cp2k.cp2kout"), work)
