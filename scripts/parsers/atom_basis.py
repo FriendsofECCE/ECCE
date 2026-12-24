@@ -23,6 +23,51 @@ def atomSets(data, symbols):
     return {atomIndex(symbol, number, symbols) for symbol, number in tags}
 
 
+def ecpAtoms(basis, ecp, symbols):
+    """Per element with a set for a single atom, {position: has a potential}.
+
+    basis and ecp are the centres the input names, in upper case.
+    """
+    found = {}
+    for i, symbol in enumerate(symbols):
+        element = symbol.upper()
+        tag = element + b'%d' % (i + 1)
+        found.setdefault(element, {})[i] = (tag if tag in basis else element) in ecp
+    own = {re.sub(rb'\d+$', b'', tag) for tag in basis if tag[-1:].isdigit()}
+    return {element: atoms for element, atoms in found.items() if element in own}
+
+
+def nwchemEcp(data, symbols):
+    """NWChem gives the potential of any atom to all atoms of the element that
+    have none of their own, so an element mixing both kinds is refused."""
+    block = re.search(rb'^ECP\n(.*?)^END\n', data, re.M | re.S)
+    if not block:
+        return data
+    centre = rb'^ *([A-Za-z]{1,2}\d*) +(?:library\b|nelec\b)'
+    ecp = {tag.upper() for tag in re.findall(centre, block[1], re.M)}
+    basis = {tag.upper() for tag in re.findall(
+        rb'^ *([A-Za-z]{1,2}\d*) +(?:library\b|[A-Za-z]+\s*$)', data[:block.start()], re.M)}
+    text = block[1]
+    for element, atoms in ecpAtoms(basis, ecp, symbols).items():
+        if len(set(atoms.values())) == 2:
+            # The atom that differs from its element, or from the others' own sets.
+            i = next(i for i in atoms if element + b'%d' % (i + 1) in basis and
+                     atoms[i] != (element in ecp))
+            name = symbols[i].capitalize()
+            raise GeneratorError(
+                b'Atom %s%d (number %d in the atom list) has a basis set %s a core potential while '
+                b"other %s atoms have %s; NWChem can't calculate that. Give all %s atoms a potential, "
+                b'or none.\n' % (name, i + 1, i + 1, b'with' if atoms[i] else b'without',
+                                name, b'none' if atoms[i] else b'one', name), 255)
+        if element in ecp and not any(atoms.values()):
+            # Every atom has a set of its own: the element's potential is unused.
+            text = re.sub(rb'^ *' + element + rb' +(?:library\b[^\n]*\n|nelec\b.*?(?=^ *\w+ +nelec\b|\Z))',
+                          b'', text, flags=re.M | re.S | re.I)
+    if text == block[1]:
+        return data
+    return data[:block.start()] + (b'ECP\n' + text + b'END\n' if text.strip() else b'') + data[block.end():]
+
+
 def orcaAtomBasis(data, symbols):
     """The %basis block without the atoms' own sets, and those by position:
     ORCA takes them after the atom's coordinates."""
@@ -35,6 +80,10 @@ def orcaAtomBasis(data, symbols):
 
     data = re.sub(rb'^(New(?:GTO|ECP)) ([A-Za-z]{1,2})(\d+)\b((?: "[^"\n]*" end|.*?\nend))\n',
                   take, data, flags=re.M | re.S)
+    for i in own:
+        # The element's potential would go to this atom too.
+        if b'NewECP' not in own[i] and re.search(rb'^NewECP ' + symbols[i] + rb'$', data, re.M | re.I):
+            own[i] = b'  DelECP\n' + own[i]
     return data, own
 
 

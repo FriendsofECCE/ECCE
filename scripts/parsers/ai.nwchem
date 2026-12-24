@@ -11,7 +11,7 @@ import shutil
 import sys
 
 from ai_common import Generator, GeneratorError, main, numeric, scalar
-from atom_basis import atomSets
+from atom_basis import atomSets, nwchemEcp
 from xtb_parse import options
 
 
@@ -727,8 +727,8 @@ class NWChem(Generator):
         self.readFrag(data['frag'])
         self.readESP(data['esp'])
         self.readConstraints(data['con'])
-        self.gbs = iter(records(data['basis']))
-        self.basis_text = data['basis']
+        self.basis_text = nwchemEcp(data['basis'], [symbol for symbol, _ in self.atoms])
+        self.gbs = iter(records(self.basis_text))
         target = values['t']
         try:
             template = Path(target).read_bytes()

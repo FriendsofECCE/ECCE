@@ -1029,6 +1029,7 @@ class Gaussian16(Generator):
         basis_text = gaussianAtomBasis(self.basis_data, [symbol for symbol, _ in self.atoms])
         self.atom_basis = basis_text != self.basis_data
         self.basis_data = basis_text
+        self.has_ecps = self.has_ecps and b'ECP' in basis_text
         self.perl_status = 255
         cp_options = dict(self.d)
         cp_options[b'ES.Runtype.CounterpoiseOwn'] = b'0'

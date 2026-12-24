@@ -43,6 +43,11 @@ several atoms have that name.
 Single-atom sets are written into the input for NWChem, Gaussian 16 and
 ORCA. For the other codes ECCE writes no input and says so.
 
+If one atom's set has an effective core potential and the other atoms of that
+element have none, or the other way round, use ORCA or Gaussian 16. NWChem
+would give the potential to all atoms of the element, so ECCE writes no input
+and names the atom. Give all atoms of the element a potential, or none.
+
 ## "This calculation has a wrong effective core potential from an older ECCE"
 
 In ECCE 9.7.0 and earlier, the effective core potentials of LANL2TZ, LANL2TZ+,
