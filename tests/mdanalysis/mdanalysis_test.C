@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "util/MdAnalysis.H"
+#include "util/MdConductivity.H"
 #include "util/MdHbond.H"
 #include "util/MdRmsf.H"
 #include "util/MdTrajectory.H"
@@ -401,6 +402,46 @@ static void testCutFiles(const std::string& dir, const std::string& xtcFixture)
   remove(path.c_str());
 }
 
+//  Cations of two charges: the Nernst-Einstein sum is of q^2 D over the ions.  A
+//  +1 ion and a +2 ion twice as fast (D four times as large) against an anion at
+//  rest give 1*1 + 4*4 = 17 times the conductivity of the +1 ion alone.
+static void testConductivityCharges(const std::string &dir)
+{
+  const std::string path = dir + "/mdtest_ions.gro";
+  {
+    std::ofstream f(path.c_str());
+    for (int i = 0; i < 40; i++) {
+      char b[200];
+      snprintf(b, sizeof b, "ions t= %d.0\n3\n    1NA      NA    1%8.3f%8.3f%8.3f\n    2CA      CA    2%8.3f%8.3f%8.3f\n"
+               "    3CL      CL    3%8.3f%8.3f%8.3f\n   5.00000   5.00000   5.00000\n",
+               i, 1 + 0.01 * i, 1., 1., 1., 2 + 0.02 * i, 2., 3., 3., 3.);
+      f << b;
+    }
+  }
+  MdSource src(path);
+  MdGroups g;
+  g.natoms = 3;
+  g.ref = {0, 1};
+  g.sel = {2};
+  auto run = [&](std::vector<ConductivityOptions::Ion> ions) {
+    ConductivityOptions opt;
+    opt.temperature = 300;
+    opt.ions = ions;
+    opt.ions.push_back({1, -1, {2}, {1}});
+    ConductivityResult r;
+    std::string err;
+    const bool done = ionConductivity(src, g, opt, r, err);
+    check(done, ("conductivity of the ions " + err).c_str());
+    return r;
+  };
+  const ConductivityOptions::Ion na = {0, 1, {0}, {1}}, ca = {0, 2, {1}, {1}};
+  const double one = run({na}).nernstEinstein, two = run({ca}).nernstEinstein;
+  const ConductivityResult both = run({na, ca});
+  check(one > 0 && std::fabs(two / one - 16) < 1e-3, "a +2 ion twice as fast conducts 16 times as much");
+  check(std::fabs(both.nernstEinstein / one - 17) < 1e-3, "and both together 17 times as much");
+  check(std::fabs(both.transference[0] - 1) < 1e-9, "the cations carry it all");
+}
+
 int main(int argc, char **argv)
 {
   const std::string dir = argc > 1 ? argv[1] : ".";
@@ -511,6 +552,7 @@ int main(int argc, char **argv)
   DiffusionFit line = fitDiffusion({0, 1, 2, 3, 4}, {0, 6, 12, 18, 24}, 0, 4);
   check(line.ok && std::fabs(line.D - 1) < 1e-12, "fit of an exact line: D = slope/6");
   testRmsf(dir);
+  testConductivityCharges(dir);
   testHbondTable(dir);
   testHbondLifetime(dir);
   testCutFiles(dir, argc > 2 ? argv[2] : "");

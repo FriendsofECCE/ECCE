@@ -12,6 +12,7 @@ const double kElementary = 1.602176634e-19, kBoltzmann = 1.380649e-23;
 struct Curves
 {
    std::vector<double> lag, ion[2], charge;
+   std::vector<double> squared[2];   ///< ion[], each ion weighted by its charge squared
 };
 
 //  pos[f][3*i]: unwrapped paths of the ions, ion i has charge q[i] (e).
@@ -20,13 +21,13 @@ Curves meanSquares(const std::vector<std::vector<float>>& pos, int f0, int f1, d
 {
    Curves c;
    const int n = f1 - f0, nion = (int)kind.size(), maxLag = n / 2;
-   double q2 = 0;
+   double q2 = 0, w[2] = {0, 0};
    int cnt[2] = {0, 0};
-   for (int i = 0; i < nion; i++) { q2 += q[i] * q[i]; cnt[kind[i]]++; }
+   for (int i = 0; i < nion; i++) { q2 += q[i] * q[i]; w[kind[i]] += q[i] * q[i]; cnt[kind[i]]++; }
    const int stride = std::max(1, maxLag / 100);
    for (int lag = stride; lag <= maxLag; lag += stride) {
       const int norg = n - lag, ostep = std::max(1, norg / 2000);
-      double acc[2] = {0, 0}, col = 0;
+      double acc[2] = {0, 0}, accQ[2] = {0, 0}, col = 0;
       long used = 0;
       for (int o = 0; o < norg; o += ostep, used++) {
          const float *a = &pos[f0 + o][0], *b = &pos[f0 + o + lag][0];
@@ -39,11 +40,15 @@ Curves meanSquares(const std::vector<std::vector<float>>& pos, int f0, int f1, d
                j[k] += q[i] * d;
             }
             acc[kind[i]] += s;
+            accQ[kind[i]] += q[i] * q[i] * s;
          }
          col += j[0] * j[0] + j[1] * j[1] + j[2] * j[2];
       }
       c.lag.push_back(lag * dt);
-      for (int s = 0; s < 2; s++) c.ion[s].push_back(cnt[s] ? acc[s] / (used * cnt[s]) : 0);
+      for (int s = 0; s < 2; s++) {
+         c.ion[s].push_back(cnt[s] ? acc[s] / (used * cnt[s]) : 0);
+         c.squared[s].push_back(w[s] > 0 ? accQ[s] / (used * w[s]) : 0);
+      }
       c.charge.push_back(col / (used * q2));
    }
    return c;
@@ -66,18 +71,25 @@ Fits conductivities(const Curves& c, const std::vector<int>& kind, const std::ve
    if (c.lag.size() < 3) return r;
    //  nm^2/ps to m^2/s is 1e-6, nm^3 to m^3 is 1e-27.
    const double factor = kElementary * kElementary * 1e-6 / (volume * 1e-27 * kBoltzmann * T);
-   double sumD = 0;
+   //  Nernst-Einstein sums q^2 D over the ions: Na+ and Ca2+ are both cations,
+   //  and their mean D times their summed q^2 would be another number.
+   double part[2] = {0, 0}, sumD = 0;
    for (int s = 0; s < 2; s++) {
       DiffusionFit f = fitDiffusion(c.lag, c.ion[s], 0, 0);
       if (!f.ok) return r;
       r.d[s] = f.D;
-      sumD += w[s] * f.D;
+      if (w[s] > 0) {
+         f = fitDiffusion(c.lag, c.squared[s], 0, 0);
+         if (!f.ok) return r;
+      }
+      part[s] = w[s] * f.D;
+      sumD += part[s];
    }
    r.fitCharge = fitDiffusion(c.lag, c.charge, 0, 0);
    if (!r.fitCharge.ok) return r;
    r.ne = factor * sumD;
    r.coll = factor * q2 * r.fitCharge.D;
-   for (int s = 0; s < 2; s++) r.tNe[s] = sumD > 0 ? w[s] * r.d[s] / sumD : 0;
+   for (int s = 0; s < 2; s++) r.tNe[s] = sumD > 0 ? part[s] / sumD : 0;
    r.ok = true;
    return r;
 }
