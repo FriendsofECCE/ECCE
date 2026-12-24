@@ -26,8 +26,8 @@ import fixture    # noqa: E402
 import run_tests  # noqa: E402
 
 CASES = [
-    ("organizer", "first-calculation.html#1-create-a-project", ()),
-    ("builder", "first-calculation.html#3-build-the-molecule", "pipe"),
+    ("organizer", "calculation-steps.html#1-create-a-project", ()),
+    ("builder", "calculation-steps.html#3-build-the-molecule", "pipe"),
 ]
 
 failures = []

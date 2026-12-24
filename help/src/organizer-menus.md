@@ -46,7 +46,7 @@ as a downloaded editor copy.
     starts from the final orbitals. It is grey when the code or the stored
     results cannot give a starting guess; the tooltip says why. Supported
     codes are ORCA, Gaussian 16, NWChem, ECCE-QM, MOPAC, CP2K and Quantum ESPRESSO. See
-    [Starting from earlier orbitals](first-calculation.md#starting-from-the-orbitals-of-an-earlier-calculation)
+    [Starting from earlier orbitals](calculation-steps.md#starting-from-the-orbitals-of-an-earlier-calculation)
     for basis and atom compatibility.
   - **Continue in Another Code...** (in the project table only): one new calculation
     in another code from each selected calculation, with a setup you make

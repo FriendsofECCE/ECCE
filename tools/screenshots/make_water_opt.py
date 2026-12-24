@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the calculation the first-calculation tutorial runs: water, NWChem,
+"""Make the calculation the calculation-steps help page runs: water, NWChem,
 RHF/6-31G*, geometry optimisation, on `localhost`, in local data mode.
 
     tools/screenshots/make_water_opt.py --build <build dir> --out DIR \\

@@ -1624,7 +1624,7 @@ marked (experimental) are newer and less tested.
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient, Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
-| NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `first-calculation` |
+| NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
 | MOPAC | Energy, Geometry, GeoVib, Vibration | Semi-empirical | `running-codes-on-linux` |
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |
 | CREST | Conformer Search, Solvation Shell, Protonation Sites, Tautomers | Conformer ensembles (needs `xtb`) | `crest` |
@@ -1948,7 +1948,8 @@ multiplicity in the comment line as `charge=-1 mult=2`.
 
 **Set up one calculation.** User: select a project, File > New, choose the
 code, then Builder (structure) and Calculation Editor (theory, basis, run
-type, Theory Details); the first calculation is `first-calculation`. You
+type, Theory Details); `first-calculation` leads to a short walkthrough
+per code, `calculation-steps` explains every field, `input-and-output` the files. You
 cannot do this step; ask the user to make a template calculation. The input
 is generated when the calculation reaches Ready; check it in `Inputs/`.
 

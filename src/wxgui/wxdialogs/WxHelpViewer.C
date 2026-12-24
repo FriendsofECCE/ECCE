@@ -56,11 +56,11 @@ std::string WxHelpViewer::helpRef(const std::string& version)
 std::string WxHelpViewer::pageForKey(const std::string& key)
 {
     static const struct { const char* key; const char* page; } chapters[] = {
-        {"Organizer", "first-calculation.html#1-create-a-project"},
-        {"WxBuilder", "first-calculation.html#3-build-the-molecule"},
-        {"Builder", "first-calculation.html#3-build-the-molecule"},
-        {"CalculationEditor", "first-calculation.html#4-set-up-the-calculation"},
-        {"Launcher", "first-calculation.html#5-launch"},
+        {"Organizer", "calculation-steps.html#1-create-a-project"},
+        {"WxBuilder", "calculation-steps.html#3-build-the-molecule"},
+        {"Builder", "calculation-steps.html#3-build-the-molecule"},
+        {"CalculationEditor", "calculation-steps.html#4-set-up-the-calculation"},
+        {"Launcher", "calculation-steps.html#5-launch"},
         {"MachineBrowser", "machines.html"},
         {"GROMACSMDPrepare", "gromacs-prepare.html"},
         {"BuilderRotamers", "importing-a-structure.html#find-the-lowest-rotamer"},
