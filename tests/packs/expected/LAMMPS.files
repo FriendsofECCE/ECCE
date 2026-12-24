@@ -11,12 +11,12 @@ examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outpu
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outputs/lammps.lammpstrj
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outputs/lammps.lmpout
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outputs/lammps.species
-examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outputs/results.h5
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Parameters/.ecce-meta
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Parameters/SetupParams
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Parameters/chemsys.mvm
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/.ecce-meta
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/ETIME
+examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/FRAMEBONDS
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/FRAMETIME
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/GEOMTRACE
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/LATTICEVEC
@@ -56,6 +56,7 @@ parsers/lammps.tpl
 parsers/lammps.units
 parsers/lammps.version
 parsers/lammps_beads.py
+parsers/lammps_bonds.py
 parsers/lammps_check.py
 parsers/lammps_data.py
 parsers/lammps_elastic.py
@@ -64,6 +65,7 @@ parsers/lammps_job.py
 parsers/lammps_martini.py
 parsers/lammps_mdsystem.py
 parsers/lammps_metals.py
+parsers/lammps_ml.py
 parsers/lammps_molecules.py
 parsers/lammps_potentials.json
 parsers/lammps_pressures.py

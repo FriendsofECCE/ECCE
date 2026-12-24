@@ -157,6 +157,8 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     int p_delay;
     wxChoice *p_repeat;
     bool p_recompute;
+    bool p_frameBonds;   // the run has the bonds of each frame
+    int p_bondsAsked;    // number of frames when that was looked up
     bool p_fold;
 
     mutable string p_traceKey;   // once found stored: see traceKeyIn()

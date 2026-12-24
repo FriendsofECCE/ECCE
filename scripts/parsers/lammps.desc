@@ -69,7 +69,7 @@ Lines=1
 [END]
 
 # The trajectory, at most 101 frames of lammps.lammpstrj (lammps_job.py).
-[GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
+[GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE][FRAMEBONDS]
 Script=lammps.geomtrace
 File=ecce-parse-traj.txt
 Replace=yes
@@ -78,7 +78,7 @@ Begin=ecce-parse-traj.txt
 
 # The frames so far, while the job runs (#752). The entry above replaces them
 # at the end.
-[TRAJLIVE][GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
+[TRAJLIVE][GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE][FRAMEBONDS]
 Script=lammps.livetrace
 File=ecce-live-traj.txt
 Follow=yes

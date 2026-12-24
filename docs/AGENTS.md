@@ -3222,13 +3222,27 @@ put into the deck. The time step is `ES.Runtype.LAMMPS.ReactiveTimeStep` (fs,
 0.25), not `TimeStep`; the units are always `real`. The job looks for LAMMPS's own
 files in `LAMMPS_POTENTIALS` and the usual folders of the compute host. Dynamics
 writes `lammps.species`; property `SPECIESTAB` is molecules against time (rows ps,
-columns formulas), plotted in the panel `Molecules Against Time`. A code pack brings
+columns formulas), plotted in the panel `Molecules Against Time`. It writes `lammps.bonds` too:
+property `FRAMEBONDS` has the bonded pairs of each `GEOMTRACE` frame (two atom
+numbers from 1 a row, rows of 0 0 behind them), which Geometry Trace draws; without
+that file the pairs come from the distances. Any code may write `FRAMEBONDS`
+(test `lammps_frame_bonds`). A code pack brings
 such a key and panel as data (`properties/` in the pack, no C++; see
 `docs/claude/codereg/code-pack-manifest-format-475.md`). `lmp` needs the REAXFF package, which
 Debian's lacks. Test: `lammps_reaxff`. Class example with its results:
 `packs/LAMMPS/examples/hydrogen-burning` (source tree only, not in the example sets);
 `make_example.py OUTDIR` runs it, `make_example.py --store OUTDIR` thins the run into
 `results/`. Test: `lammps_example`.
+
+Theory `MachineLearned` (#1177): `ES.Theory.LAMMPS.Potential` is a `.snapcoeff` or
+`.ace` file of `lammps_potentials.json`, or `my own file` with `PotentialFile`:
+`.snapcoeff` (its `.snapparam` beside it; `ES.Theory.LAMMPS.SnapCore`, two distances
+in Angstrom, for the ZBL repulsion it was fitted with), `.yace`/`.ace`, or a MACE
+`.pt` already converted (`mace_create_lammps_model FILE --format=mliap`), an absolute or `~/` path on the
+compute host, written as `# ecce-model NAME PATH` and linked by the job. The job stops
+before the run when `lmp -h` lacks the pair style. Debian's `lmp` has none of
+them, conda-forge's has `snap` and `pace`. MACE has not been run. The list is made by
+`tools/packs/lammps_potentials.py --write`. Test: `lammps_learned`.
 
 Theories `EAM`, `MEAM`, `Tersoff` and `StillingerWeber` (#1481) take
 `ES.Theory.LAMMPS.Potential` in the same way (`Cu_mishin1.eam.alloy`, `*_u3.eam`,

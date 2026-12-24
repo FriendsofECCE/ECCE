@@ -174,3 +174,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [OptionsFold: the shared "Options" fold of a property panel, and why it measures its own height (#1232, #1223)](options-fold-in-a-property-panel-1232.md)
 - [`VibPed`: potential energy distribution from the Hessian, and why it refuses rather than guesses (#486)](potential-energy-distribution-486.md)
 - [A bond stub (Nub) is an atom of the fragment: its ball and style must be set apart (#506)](bond-stubs-are-handles-not-atoms.md)
+- [FRAMEBONDS: the bonds of each frame of a reactive run, and why folding undid them (#1177)](bonds-of-each-frame-1177.md)

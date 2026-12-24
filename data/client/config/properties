@@ -241,6 +241,9 @@ ESP		ESP Grid Dimensions     		ESPDIM		NA		PropVector<Grid>
 ESP		Electro Static Potential		ESPVEC		Energy		PropVector<Grid>
 #
 Geometry	GeometryTrace				GEOMTRACE	Length		PropTSVecTable<Geometry Step,Atom,Coordinate>
+# Pairs of bonded atoms (from 1) of each GEOMTRACE frame, for runs in which bonds
+# form and break; rows of zeros fill a frame up.  The Viewer draws these bonds.
+Geometry	Bonds of Each Frame			FRAMEBONDS	NA		PropTSVecTable<Geometry Step,Bond,Atom>
 Geometry	Scan Coordinate				SCANCOORD	NA		PropVector<Scan Point>
 Geometry	Scan Energy				SCANENERGY	Energy		PropVector<Scan Point>
 Geometry	Scan CP Interaction Energy		SCANCP		Energy		PropVector<Scan Point>

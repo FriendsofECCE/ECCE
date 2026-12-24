@@ -41,6 +41,27 @@ void GTStepCmd::init()
 {
   addParameter(new CommandParameter("Index", 0));
   addParameter(new CommandParameter("PropKey", "GEOMTRACE"));
+  // The property with the bonds of each frame; empty keeps the bonds there are.
+  addParameter(new CommandParameter("BondKey", ""));
+}
+
+
+// The bonds of a run in which they form and break: rows of two atoms, from 1,
+// and rows of zeros behind them.
+static void bondsOfStep(SGFragment& frag, const PropTSVecTable& bonds, int step)
+{
+  if (bonds.columns() < 2) return;
+  const int natoms = frag.numAtoms();
+  frag.deleteAllBonds();
+  for (int r = 0; r < bonds.rows(); r++) {
+    const int a = (int)bonds.value(step, r, 0) - 1;
+    const int b = (int)bonds.value(step, r, 1) - 1;
+    if (a < 0 || b < 0) break;
+    if (a < natoms && b < natoms && a != b) frag.addBond(a, b, 1.0);
+  }
+  frag.touchNumbers();
+  // Marked bonds are kept by number, and the numbers are new.
+  frag.m_bondHighLight.clear();
 }
 
 
@@ -112,6 +133,13 @@ bool GTStepCmd::execute()
       sgfrag->atomRef(j)->coordinates(coords);
     }
     if (frametiming::enabled()) frametiming::add("coords", frametiming::now() - tCoords);
+    const string bondKey = getParameter("BondKey")->getString();
+    if (!bondKey.empty()) {
+      frametiming::Scope t("bonds");
+      PropTSVecTable *bonds = dynamic_cast<PropTSVecTable*>(calc->getProperty(bondKey));
+      // While a job runs the bonds of the newest frame can still be on their way.
+      if (bonds && bonds->nearestTable(step) == step) bondsOfStep(*sgfrag, *bonds, step);
+    }
     std::vector<double> cell;
     if (MdTrace::cellOfStep(latticeprop, step, cell)) {
          MPoint v[3];

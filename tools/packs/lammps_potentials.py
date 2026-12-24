@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List the EAM, MEAM, Tersoff and Stillinger-Weber files of a LAMMPS (#1481).
+"""List the EAM, MEAM, Tersoff, Stillinger-Weber, SNAP and ACE files of a LAMMPS (#1481).
 
 lammps_potentials.py [FOLDER]          tell what differs from the lists in the tree (exit 1)
 lammps_potentials.py --write [FOLDER]  write them: scripts/parsers/lammps_potentials.json
@@ -16,6 +16,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'scripts/parsers'))
 import lammps_metals as metals                                  # noqa: E402
+import lammps_ml                                                # noqa: E402
 from lammps_reaxff import CHOOSE, LIST, OWN, PotentialError     # noqa: E402
 
 FOLDER = '/usr/share/lammps/potentials'
@@ -35,12 +36,18 @@ def short(source):
     return '%s %s' % (words[-1], year.group(0)) if year and words else 'no paper named'
 
 
-def finish(entry, text):
+PACKAGES = {'meam': 'MEAM', 'snap': 'ML-SNAP', 'pace': 'ML-PACE'}
+# Their citations have no year or no author.
+CALLED = {'Cu-PBE-core-rep.ace': 'Lysogorskiy 2021', 'W_2940_2017_2.snapcoeff': 'Wood 2017'}
+
+
+def finish(entry, text, source=''):
     units, paper = metals.header(text)
-    entry.update(package='MEAM' if entry['pair_style'] == 'meam' else 'MANYBODY', units=units or 'metal',
+    paper = source or paper
+    entry.update(package=PACKAGES.get(entry['pair_style'], 'MANYBODY'), units=units or 'metal',
                  source=paper or 'no paper named in the file', origin='LAMMPS potentials folder',
                  licence='GPL-2.0, as LAMMPS')
-    entry['use'] = short(entry['source'])
+    entry['use'] = CALLED.get(entry['file']) or short(entry['source'])
     return entry
 
 
@@ -71,6 +78,27 @@ def meam(folder):
         yield entry
 
 
+def learned(folder):
+    """The linear SNAP potentials and the ACE one.  The .snap file beside a SNAP
+    potential tells whether a ZBL repulsion belongs to it; without that the
+    energies are wrong."""
+    for path in sorted(folder.glob('*.snap')):
+        text = path.read_text(encoding='latin-1')
+        if 'quadratic' in path.name or '_He_' in path.name:
+            continue
+        coeff = path.with_suffix('.snapcoeff')
+        entry = lammps_ml.read(coeff.read_text(encoding='latin-1'), coeff.name)
+        entry['parameters'] = path.with_suffix('.snapparam').name
+        zbl = re.findall(r'variable zblcut(?:inner|outer) \w+ ([\d.]+)', text)
+        if zbl:
+            entry['zbl'] = [float(x) for x in zbl]
+        source = metals.header(text)[1] or entry['source']
+        yield finish(entry, coeff.read_text(encoding='latin-1'), source)
+    for path in sorted(folder.glob('*.ace')):
+        text = path.read_text(encoding='latin-1')
+        yield finish(lammps_ml.read(text, path.name), text)
+
+
 def entries(folder):
     found, universal = [], {}
     for path in sorted(folder.iterdir()):
@@ -96,7 +124,7 @@ def entries(folder):
                      each={e: u['file'] for e, u in universal.items()})
         entry['use'] = 'and their alloys, ' + entry['use']
         found.insert(0, entry)
-    return found + list(meam(folder))
+    return found + list(meam(folder)) + list(learned(folder))
 
 
 def theory_of(entry):

@@ -4,6 +4,7 @@
 import re
 from itertools import product
 
+import lammps_ml
 from lammps_data import MASSES
 from lammps_reaxff import PotentialError
 
@@ -12,9 +13,11 @@ STYLES = {
     'MEAM': ('meam',),
     'Tersoff': ('tersoff', 'tersoff/mod', 'tersoff/mod/c', 'tersoff/zbl'),
     'StillingerWeber': ('sw',),
+    lammps_ml.THEORY: lammps_ml.STYLES,
 }
 TITLES = {'EAM': 'embedded atom (EAM)', 'MEAM': 'modified embedded atom (MEAM)',
-          'Tersoff': 'Tersoff', 'StillingerWeber': 'Stillinger-Weber'}
+          'Tersoff': 'Tersoff', 'StillingerWeber': 'Stillinger-Weber',
+          lammps_ml.THEORY: 'machine-learned'}
 SYMBOLS = """H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr
 Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu
 Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu""".split()
@@ -116,6 +119,8 @@ def library(text):
 
 def read(text, name, theory):
     """The entry of a file of the user's own."""
+    if theory == lammps_ml.THEORY:
+        return lammps_ml.read(text, name)
     units, paper = header(text)
     entry = {'file': name, 'missing': [], 'source': paper or 'no paper named in the file'}
     if theory == 'EAM':
@@ -137,6 +142,8 @@ def read(text, name, theory):
 
 def uncovered(entry, have):
     """What of the elements HAVE the file cannot describe, as text, or ''."""
+    if entry['elements'] is None:       # a model only the compute machine can read
+        return ''
     lost = [e for e in have if e not in entry['elements']]
     if lost:
         return 'has no parameters for %s (it has %s)' % (', '.join(lost), ', '.join(entry['elements']))
@@ -148,6 +155,8 @@ def uncovered(entry, have):
 
 def commands(entry, types):
     """(pair_style line, [pair_coeff lines]) for the elements of the types."""
+    if entry['pair_style'] in lammps_ml.STYLES:
+        return lammps_ml.commands(entry, types, [SYMBOLS.index(e) + 1 for e in types])
     if 'each' in entry:
         return 'pair_style eam', ['pair_coeff %d %d %s' % (i, i, entry['each'][e]) for i, e in enumerate(types, 1)]
     if entry['pair_style'] == 'eam':

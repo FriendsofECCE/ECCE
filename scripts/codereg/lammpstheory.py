@@ -70,12 +70,29 @@ METALS = {
         "Si.sw: Si (Stillinger 1985)",
         "my own file",
     ],
+    "MachineLearned": [
+        "choose one",
+        "Cu_Zuo_JPCA2020.snapcoeff: Cu (Zuo 2020)",
+        "Ge_Zuo_JPCA2020.snapcoeff: Ge (Zuo 2020)",
+        "InP_JCPA2020.snapcoeff: In P (Cusentino 2020)",
+        "Li_Zuo_JPCA2020.snapcoeff: Li (Zuo 2020)",
+        "Mo_Chen_PRM2017.snapcoeff: Mo (Chen 2017)",
+        "Mo_Zuo_JPCA2020.snapcoeff: Mo (Zuo 2020)",
+        "Ni_Zuo_JPCA2020.snapcoeff: Ni (Zuo 2020)",
+        "Si_Zuo_JPCA2020.snapcoeff: Si (Zuo 2020)",
+        "Ta06A.snapcoeff: Ta (Thompson 2014)",
+        "WBe_Wood_PRB2019.snapcoeff: W Be (Wood 2019)",
+        "W_2940_2017_2.snapcoeff: W (Wood 2017)",
+        "Cu-PBE-core-rep.ace: Cu (Lysogorskiy 2021)",
+        "my own file",
+    ],
 }
 TITLES = {
     "EAM": "Embedded Atom Potential (EAM)",
     "MEAM": "Modified Embedded Atom Potential (MEAM)",
     "Tersoff": "Tersoff Potential",
     "StillingerWeber": "Stillinger-Weber Potential",
+    "MachineLearned": "Machine-Learned Potential (SNAP, ACE, MACE)",
 }
 
 
@@ -272,6 +289,23 @@ class LammpsTheoryPanel(EccePanel):
                                               label="Its parameter file:",
                                               export=1)
                 metalSizer.AddWidget(self.meamFile)
+            if EcceGlobals.Theory == "MachineLearned":
+                metalSizer.AddWidget(wx.StaticText(self,
+                    label="SNAP: .snapcoeff, with .snapparam beside it. ACE: .yace. MACE: the .pt file converted"))
+                metalSizer.AddWidget(wx.StaticText(self,
+                    label="for LAMMPS, as a path on the machine that runs the calculation."))
+                self.snapCore = EcceTextInput(self,
+                                              size=(120, -1),
+                                              name="ES.Theory.LAMMPS.SnapCore",
+                                              default="",
+                                              label="ZBL repulsion of my SNAP (Å), or empty:",
+                                              export=1)
+                metalSizer.AddWidget(self.snapCore)
+                metalSizer.AddWidget(wx.StaticText(self,
+                    label="Not every LAMMPS has these: see the help page. Use a potential only for what it was fitted to."))
+                self.panelSizer.Add(metalSizer)
+                self.AddButtons()
+                return
             metalSizer.AddWidget(wx.StaticText(self,
                 label="The potential must have every element of the structure; without a choice the"))
             metalSizer.AddWidget(wx.StaticText(self,
@@ -327,6 +361,8 @@ class LammpsTheoryPanel(EccePanel):
             self.potentialFile.Enable(own)
             if EcceGlobals.Theory == "MEAM":
                 self.meamFile.Enable(own)
+            if EcceGlobals.Theory == "MachineLearned":
+                self.snapCore.Enable(own)
 
 
 frame = LammpsTheoryFrame(None,

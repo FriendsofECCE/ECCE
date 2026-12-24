@@ -1,5 +1,6 @@
 ETIME	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 FRAMETIME	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+FRAMEBONDS	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 GEOMTRACE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 LATTICEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 MDDENSVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

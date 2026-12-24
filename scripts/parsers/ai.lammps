@@ -25,6 +25,7 @@ from pathlib import Path
 from ai_common import Generator, WS, main, numeric
 import lammps_beads
 import lammps_metals
+import lammps_ml
 import lammps_reaxff
 import md_forcefield
 import md_stages
@@ -148,7 +149,7 @@ class Lammps(Generator):
         elif self.theory == b'ReaxFF':
             self.read_reactive()
         else:
-            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF, Molecular, ReaxFF, EAM, MEAM, Tersoff, StillingerWeber and KremerGrest are)")
+            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF, Molecular, ReaxFF, EAM, MEAM, Tersoff, StillingerWeber, MachineLearned and KremerGrest are)")
         if self.martini:
             shapes = {b'semi-isotropic': b'semi', b'isotropic': b'iso', b'anisotropic': b'aniso'}
             self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.BeadCellShape', b'semi-isotropic', tuple(shapes))]
@@ -215,7 +216,7 @@ class Lammps(Generator):
             # potential and no long-range charges; compute stress/atom is wrong for the former.
             if self.reactive or self.metal and self.theory != b'EAM':
                 self.error(b'LAMMPS has no correct heat flux for potentials of three and more atoms (Tersoff, Stillinger-Weber, '
-                           b'MEAM, ReaxFF); choose the temperature gradient')
+                           b'MEAM, ReaxFF, machine-learned); choose the temperature gradient')
             if self.long_range():
                 self.error(b'LAMMPS has no correct heat flux for molecules with long-range charges, and ECCE has not tested the one '
                            b'for ions; choose the temperature gradient')
@@ -542,8 +543,35 @@ class Lammps(Generator):
         self.reactive = self.potential(lammps_reaxff.known(), 'ReaxFF force field', lambda text, _: lammps_reaxff.read(text),
                                        lammps_metals.uncovered)
 
+    def read_learned(self):
+        """An own machine-learned potential; its file name tells the kind."""
+        path = self.value('ES.Theory.LAMMPS.PotentialFile').decode('utf-8', 'replace').strip()
+        if not path:
+            self.error(b'name your own machine-learned potential file in Theory Details')
+        try:
+            if lammps_ml.kind(path) == 'model':
+                self.metal = lammps_ml.model(path)
+                return
+            entry = self.own_file('ES.Theory.LAMMPS.PotentialFile', '', lammps_ml.read)[2]
+            if entry['pair_style'] == 'snap':
+                beside = os.path.expanduser(path)[:-len('coeff')] + 'param'
+                with open(beside, encoding='latin-1') as handle:
+                    self.files.append((entry['file'][:-len('coeff')] + 'param', handle.read()))
+                entry['parameters'] = self.files[-1][0]
+                entry['zbl'] = lammps_ml.core(self.value('ES.Theory.LAMMPS.SnapCore').decode('utf-8', 'replace'))
+        except lammps_reaxff.PotentialError as exc:
+            self.error(os.fsencode(path) + b': ' + str(exc).encode())
+        except OSError:
+            self.error(os.fsencode(path) + b': its second file ' + os.fsencode(os.path.basename(beside)) + b' must be in the same folder')
+        lost = lammps_metals.uncovered(entry, [t.decode() for t in self.types])
+        if lost:
+            self.error((entry['file'] + ' ' + lost).encode())
+        self.metal = entry
+
     def read_metal(self):
         theory = self.theory.decode()
+        if theory == lammps_ml.THEORY and self.value('ES.Theory.LAMMPS.Potential').decode('utf-8', 'replace').strip() == lammps_reaxff.OWN:
+            return self.read_learned()
         self.metal = self.potential(lammps_reaxff.known(lammps_metals.STYLES[theory]), lammps_metals.TITLES[theory] + ' potential',
                                     lambda text, name: lammps_metals.read(text, name, theory), lammps_metals.uncovered)
         if theory != 'MEAM' or not self.files:
@@ -561,7 +589,9 @@ class Lammps(Generator):
         entry = self.metal
         style, pairs = lammps_metals.commands(entry, [t.decode() for t in self.types])
         source = re.sub(r'[^\x20-\x7e]', '?', entry['source'])[:200]
-        lines = ['# potential ' + lammps_metals.TITLES[self.theory.decode()] + ', ' + entry['file'] + ': ' + source,
+        # Where the job finds a model too large to travel in the deck.
+        model = ['# ecce-model %s %s' % (entry['file'], entry['path'])] if 'path' in entry else []
+        lines = ['# potential ' + lammps_metals.TITLES[self.theory.decode()] + ', ' + entry['file'] + ': ' + source] + model + [
                  style, 'read_data lammps.data'] + pairs + ['neighbor 2.0 bin', 'neigh_modify delay 0 every 1 check yes']
         return self.put([line.encode() for line in lines])
 
@@ -707,7 +737,8 @@ class Lammps(Generator):
         speeds = [b'dump_modify trajectory ' + b' '.join(b'format %d %%.8f' % k for k in range(first + 1, first + 4))] if self.ensemble else []
         # One sample per line: averaging would make LAMMPS rebuild its neighbour
         # lists less often, which fast reactive atoms do not stand.
-        species = [b'fix species all reaxff/species 1 1 %d lammps.species' % frames] if (
+        species = [b'fix species all reaxff/species 1 1 %d lammps.species' % frames,
+                   b'fix bonds all reaxff/bonds %d lammps.bonds' % frames] if (
             self.reactive and self.ensemble) else []
         # Before the dump, so that the trajectory and its clock start with the dynamics.
         # A cell can only be made one that leans before the dump exists.
