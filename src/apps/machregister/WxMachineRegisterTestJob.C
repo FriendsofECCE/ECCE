@@ -345,13 +345,13 @@ void WxMachineRegister::testTick()
                    (tail.empty() ? "." : ": " + tail);
             end = true;
         }
-        //  A job that runs is followed to its end, however long it takes.
-        else if (state != "running" &&
+        //  A job that runs is followed to its end, however long it takes; so
+        //  is one on a machine without a queue, which has nothing to wait for.
+        else if (t->cluster && state != "running" &&
                  difftime(time(NULL), t->started) > queueWait())
         {
-            text = "The test job of " + who + (t->cluster ?
-                   " is still waiting; it stays in the queue. See " :
-                   " has not started yet. See ") + t->copy + " in ECCE.";
+            text = "The test job of " + who + " is still waiting; it stays "
+                   "in the queue. See " + t->copy + " in ECCE.";
             end = true;
         }
         else
