@@ -26,7 +26,9 @@ A calculation's files are looked for in its Outputs folder, then in the folder
 itself.  The pull coordinate comes from pullx.xvg/pullf.xvg, else from the
 stored properties PULLTIME, PULLDIST and PULLFORCE.
 
-gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
+windows and extract read the trajectory with ECCE's own mdanalysis, and the names
+of the atoms from ecce_pp.top; gmx is asked only for a run without that file, and
+by wham.  gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
 """
 import argparse
 import csv
@@ -114,26 +116,22 @@ def interp(ts, xs, t):
     return xs[lo] + w * (xs[hi] - xs[lo])
 
 
-def frame_times(gmx, calc):
-    """The times of the frames in traj.xtc, from gmx check."""
-    xtc = GA.find_file(calc, "traj.xtc")
-    if not xtc:
-        raise Failure("%s has no trajectory (traj.xtc): tick Write trajectory "
-                      "in the pull run's settings" % calc)
-    work = tempfile.mkdtemp(prefix="ecce-umbrella-")
-    try:
-        out, err = GA.Gmx(gmx, work, 1).run(["check", "-f", xtc])
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    text = out + err
-    m = re.search(r"Coords\s+(\d+)\s+(\S+)", text)
-    n = int(m.group(1)) if m else 0
-    dt = float(m.group(2)) if m else 0.0
-    m0 = re.search(r"Reading frame\s+0\s+time\s+(\S+)", text)
-    t0 = float(m0.group(1)) if m0 else 0.0
-    if n < 1:
-        raise Failure("gmx check found no frames in %s" % xtc)
-    return xtc, [t0 + i * dt for i in range(n)]
+def trajectory(calc):
+    for n in ("traj.xtc", "traj.trr"):
+        p = GA.find_file(calc, n)
+        if p:
+            return p
+    if GA.find_file(calc, "pullx.xvg"):
+        raise Failure(GA.why_missing(calc, "traj.xtc"))
+    raise Failure("%s has no trajectory (traj.xtc): tick Write trajectory "
+                  "in the pull run's settings" % calc)
+
+
+def frame_times(calc):
+    """The trajectory of the run and the times of its frames that have positions."""
+    path = trajectory(calc)
+    rows = GA.run_mdanalysis(GA.Gmx(None, None, 1), ["--frames", "--traj", path])
+    return path, [float(w[2]) for w in rows if w[0] == "frame"]
 
 
 def pick_windows(times, dists, spacing, lo=None, hi=None):
@@ -158,10 +156,10 @@ def pick_windows(times, dists, spacing, lo=None, hi=None):
     return picks
 
 
-def do_windows(a, gmx):
+def do_windows(a, gmx=None):
     calc = GA.calc_dir(a.calc)
     t, x, _ = pull_series(calc)
-    xtc, ft = frame_times(gmx, calc)
+    xtc, ft = frame_times(calc)
     fd = [interp(t, x, v) for v in ft]
     picks = pick_windows(ft, fd, a.spacing, a.lo, a.hi)
     return {"analysis": "windows", "calc": calc, "trajectory": xtc,
@@ -169,20 +167,27 @@ def do_windows(a, gmx):
             "pull": {"time": t, "distance": x}}
 
 
-def do_extract(a, gmx):
-    res = do_windows(a, gmx)
-    calc = res["calc"]
-    tpr = GA.find_file(calc, "topol.tpr")
-    if not tpr:
-        raise Failure("%s has no topol.tpr" % calc)
-    os.makedirs(a.out, exist_ok=True)
-    g = GA.Gmx(gmx, a.out, 1)
-    for i, w in enumerate(res["windows"]):
-        name = "window_%02d.gro" % (i + 1)
-        # 0 = System: the window starts from the whole box, solvent included
-        g.run(["trjconv", "-s", tpr, "-f", res["trajectory"], "-dump",
-               "%.10g" % w["time"], "-o", name], stdin="0\n")
-        w["file"] = os.path.join(os.path.abspath(a.out), name)
+def do_extract(a, gmx=None):
+    res = do_windows(a)
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    g = GA.Gmx(a.gmx, out, 1)
+    atoms = GA.topology(res["calc"], g)
+    names = os.path.join(out, "ecce_names.txt")
+    picks = []
+    try:
+        with open(names, "w") as h:
+            for at, (_, _, number) in zip(atoms, GA.places(atoms)):
+                h.write("%d %s %s\n" % (number, at[1], at[2]))
+        for i, w in enumerate(res["windows"]):
+            name = "window_%02d.gro" % (i + 1)
+            picks.append("%d:%s" % (w["frame"], name))
+            w["file"] = os.path.join(out, name)
+        if picks:
+            GA.run_mdanalysis(g, ["--gro", "ecce_names.txt", "--traj", res["trajectory"]] + picks)
+    finally:
+        if os.path.exists(names):
+            os.remove(names)
     res["analysis"] = "extract"
     return res
 
@@ -634,7 +639,7 @@ def main(argv=None):
     s.add_argument("--threads", type=int, default=1)
     a = p.parse_args(argv)
     try:
-        gmx = GA.find_gmx(a.gmx) if a.cmd != "pack" else None
+        gmx = GA.find_gmx(a.gmx) if a.cmd == "wham" else None
         res = {"windows": do_windows, "extract": do_extract, "pack": do_pack, "wham": do_wham}[a.cmd](a, gmx)
     except Failure as e:
         if a.json:

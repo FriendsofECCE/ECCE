@@ -111,8 +111,6 @@ def main():
         sh(["editconf", "-f", os.path.join(other, "Outputs", "topol.tpr"), "-o", "other.gro"], 0)
         sh(["trjconv", "-f", "other.gro", "-s", os.path.join(other, "Outputs", "topol.tpr"),
             "-pbc", "whole", "-o", "otherw.gro"], 0)
-        sh(["editconf", "-f", tpr, "-o", "start.gro"], 0)
-        sh(["trjconv", "-f", "start.gro", "-s", tpr, "-pbc", "whole", "-o", "startw.gro"], 0)
         gro = open(os.path.join(FIX, "pull", "conf.gro")).read().split("\n")[2:3160]
         names = [l[10:15].strip() for l in gro]
         mol = []
@@ -124,9 +122,9 @@ def main():
         use = [i for i, n in enumerate(names) if n in ("OW", "HW1", "HW2")]
         m = np.array([MASS[names[i]] for i in use])
         fr = follow(frames(os.path.join(work, "fr.gro")), [[0], [1]] + mol[2:])
-        start_x = read_gro(os.path.join(work, "startw.gro"))[use]
         t = np.array([f[0] for f in fr])
         xs = [f[1][use] for f in fr]
+        start_x = xs[0]    # the frame at 0 ps is the structure the run started from
         other_x = read_gro(os.path.join(work, "otherw.gro"))[use]
         base = ["--group", "residue:SOL", "--keep"]
         cases = [
