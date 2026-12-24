@@ -5,9 +5,10 @@ charges, write .itp and .gro.  Python's standard library only (.cif: gemmi).
 
 Derived from atomipy 1.1 (https://pypi.org/project/atomipy/1.1/).
 The parts ECCE uses were rewritten without numpy; types, charges and files are
-the same as atomipy's, also where atomipy is at fault: see
+the same as atomipy's but for three repaired faults in the bonds and angles: see
 docs/claude/codereg/ecce-minerals-replaces-atomipy-1167.md before "correcting"
-something here.  tests/minff/minerals_test.py compares the two.
+something here.  tests/minff/minerals_test.py compares the two,
+tests/minff/topology_test.py checks bonds and angles on their own terms.
 
 atomipy's licence:
 
@@ -490,11 +491,11 @@ def neighbours(atoms, box, cutoff, cutoff_h=None):
     box, cell = _normalize(box)
     lx, ly, lz = box[:3]
     xy, xz, yz = (box[5], box[7], box[8]) if len(box) == 9 else (0.0, 0.0, 0.0)
-    # Rows of the inverse of the lattice vectors, by which atomipy counts images
-    # (in a skewed cell these are not the reciprocal vectors; kept as it is).
+    # The distances between opposite faces of the cell, from the reciprocal
+    # vectors; atomipy takes other ones and misses images in oblique cells.
     widths = [1.0 / _norm(row) for row in
-              ((1 / lx, 0.0, 0.0), (-xy / (lx * ly), 1 / ly, 0.0),
-               ((xy * yz - xz * ly) / (lx * ly * lz), -yz / (ly * lz), 1 / lz))]
+              ((1 / lx, -xy / (lx * ly), (xy * yz - xz * ly) / (lx * ly * lz)),
+               (0.0, 1 / ly, -yz / (ly * lz)), (0.0, 0.0, 1 / lz))]
     skewed = any(abs(v) > 1e-6 for v in (xy, xz, yz))
     if len(atoms) < 3000 and not skewed and min(widths) >= 2 * reach:
         return _nearest_images(atoms, box, cell, widths, cutoff, cutoff_h)
@@ -512,9 +513,9 @@ def _nearest_images(atoms, box, cell, widths, cutoff, cutoff_h):
         d = []
         for k in range(3):
             r = f(x[i][k] - x[j][k])
-            if r > box[k] / 2:
+            while r > box[k] / 2:      # an atom may be several cells away
                 r = f(r - box[k])
-            if r < -box[k] / 2:
+            while r < -box[k] / 2:
                 r = f(r + box[k])
             d.append(r)
         r = f(math.sqrt(f(f(f(d[0] * d[0]) + f(d[1] * d[1])) + f(d[2] * d[2]))))
@@ -996,11 +997,8 @@ def _angle_term(names, degrees, k):
 
 
 def _count_from_one(terms):
-    # atomipy shifts the numbers only if atom 0 is among the first atoms, so
-    # a list without it is one off; kept, see docs/claude.
-    if terms and min(t[0] for t in terms) == 0:
-        return [tuple(v + 1 for v in t[:-1]) + (t[-1],) for t in terms]
-    return terms
+    # Always, unlike atomipy: atom 1 need not be in any bond.
+    return [tuple(v + 1 for v in t[:-1]) + (t[-1],) for t in terms]
 
 
 def _ion_type(atom):
@@ -1015,7 +1013,7 @@ def write_itp(atoms, box, path, molecule="MIN", angle_k=500):
     bonds, angles = bonds_and_angles(atoms, box)
     bonds, angles = _count_from_one(bonds), _count_from_one(angles)
     types = [a["type"] for a in atoms]
-    names = types[-1:] + types      # from 1; atom 0 only by the fault above
+    names = [""] + types      # counted from 1
     bonds = [b for b in bonds if names[b[0]][:1] == "H" or names[b[1]][:1] == "H"]
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("; Gromacs topology file\n; %s\n" % _header())

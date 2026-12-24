@@ -518,8 +518,7 @@ def clayff_itp(path, atoms):
     the O-H bonds stay, as harmonic or, inside CLAYFF_MOH, Morse bonds, and
     the M-O-H angles are listed only inside CLAYFF_MOH (Al, Mg) and
     CLAYFF_MOH_2004 (any metal); their parameters are clayff.ff's angletypes.
-    The angles come from the neighbour lists of ATOMS, not from the file: when
-    the first atom is a water oxygen atomipy writes every angle one atom off."""
+    The angles come from the neighbour lists of ATOMS, not from the file."""
     lines = open(path, encoding="utf-8").readlines()
     cut = next((n for n, l in enumerate(lines) if l.lstrip().startswith("#ifdef POSRES")),
                len(lines))

@@ -4042,7 +4042,10 @@ add_test(NAME minff_minerals
 add_test(NAME minff_minerals_no_numpy
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/minff/minerals_test.py --stored)
-set_tests_properties(minff_minerals minff_minerals_no_numpy PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+add_test(NAME minff_minerals_topology
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/topology_test.py)
+set_tests_properties(minff_minerals minff_minerals_no_numpy minff_minerals_topology PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
 # tests/clayff -- ClayFF force field (third_party/clayff) and
 # minff_topology.py --forcefield clayff; the NPT comparison with the papers

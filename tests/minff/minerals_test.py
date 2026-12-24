@@ -7,7 +7,7 @@ and structures with substitutions, water, ions, broken edges and missing atoms.
     minerals_test.py --make     writes that output, minerals_reference.json.xz
 
 Types, charges, masses and the lists of bonds and angles are equal; so are the
-numbers, but for the last digit and the sign of a zero.  Above 179 degrees one
+numbers, but for the cases in ONE_OFF, the last digit and the sign of a zero.  Above 179 degrees one
 step of the single precision in which atomipy takes a cosine is up to 0.02
 degrees, and there its result depends on the processor."""
 import contextlib
@@ -187,6 +187,47 @@ def differs(want, got):
     return None
 
 
+# Here atom 1 (an ion) has no bond, and atomipy then numbers bonds and angles one
+# too low and takes the names of the wrong atoms: ECCE's differ on purpose.
+ONE_OFF = {" ".join((part, water, "first build") + clay)
+           for part in ("Kaolinite", "Pyrophyllite_trans", "Muscovite", "Brucite")
+           for water in ("water", "water2") for clay in ((), ("--forcefield clayff",))
+           } - {"Brucite water first build --forcefield clayff"}      # refused
+
+
+def section(text, name):
+    part = ("\n" + text).split("\n[ %s ]\n" % name)
+    return [l.split(";")[0].split() for l in part[1].split("\n[")[0].split("\n")
+            if l.split(";")[0].strip()] if len(part) > 1 else []
+
+
+def differs_one_off(want, got, clay):
+    """What differs besides atomipy's numbers being one too low, or None."""
+    if differs(want, got) is None:
+        return "no difference, but one is expected"
+    itp = want["min.itp"], got["min.itp"]
+    rest = [{k: v for k, v in files.items() if k != "min.itp"} for files in (want, got)]
+    # the wrong pairs also gave a false warning of a layer bonded to its image
+    for files in rest:
+        summary = json.loads(files["minff.json"])
+        summary["warnings"] = [w for w in summary["warnings"] if "own periodic image" not in w]
+        files["minff.json"] = json.dumps(summary, indent=2)
+    if differs(*rest):
+        return differs(*rest)
+    a, b = (section(t, "atoms") for t in itp)
+    if a != b or not a:
+        return "types or charges"
+    if clay:      # its lists are made from the neighbours: topology_test.py
+        return None
+    a, b = (section(t, "angles") for t in itp)
+    if not a or [[int(v) + 1 for v in t[:3]] for t in a] != [[int(v) for v in t[:3]] for t in b]:
+        return "angles"
+    for t, u in zip(a, b):      # 500: not an angle with H, in either's names
+        if t[5] == u[5] == "500.00" and abs(float(t[4]) - float(u[4])) > (0.031 if float(t[4]) > 179 else 0.011):
+            return "angle %s, %s and %s degrees" % ("-".join(u[:3]), t[4], u[4])
+    return None
+
+
 # ------------------------------------------------------------------ runs
 
 if "--stored" in sys.argv:
@@ -209,8 +250,11 @@ for case in todo:
     if "--stored" not in sys.argv:
         reference[case[0]] = result(atomipy_backend, *case[1:])
     if "--make" not in sys.argv:
-        what = differs(reference[case[0]], result(ecce_minerals, *case[1:]))
-        check(what is None, case[0] + (": " + what if what else ""))
+        got, off = result(ecce_minerals, *case[1:]), case[0] in ONE_OFF
+        what = (differs_one_off(reference[case[0]], got, "clayff" in case[0]) if off
+                else differs(reference[case[0]], got))
+        check(what is None, case[0] + (" (atomipy one off)" if off else "") + (": " + what if what else ""))
+check(ONE_OFF <= {c[0] for c in todo}, "every expected difference is a case")
 if "--make" in sys.argv:
     data = json.dumps({"structures": TEXTS, "results": reference}, sort_keys=True).encode()
     with open(STORED, "wb") as f:
