@@ -1744,6 +1744,8 @@ prepStatus=$?
             retval += self.t('@cmd@\n', cmd=cmd)
         elif re.search(r'\.gmxprep$', self.v['inFile'], re.ASCII):
             retval += self.gromacsPrepare()
+        elif re.search(r'\.gmxwin$', self.v['inFile'], re.ASCII):
+            retval += self.gromacsWindows(gmx)
         else:
             restart = self.v['mdSystemName']+'_'+self.v['mdCalcName']+'.gro'
             mpi = re.search(r'gmx_mpi[^/]*$', gmx, re.ASCII) is not None
@@ -1934,6 +1936,181 @@ prepStatus=$?
             retval += '  ( exit $mdrunStatus )\n'
             retval += 'fi\n'
         return retval
+
+    #  Umbrella windows (input gromacs.gmxwin, written by ecce-umbrella pack):
+    #  each window in its own folder wNN, equilibration and then production, one
+    #  after the other.  A window that fails does not stop the next one.  Its
+    #  state is one line in wNN/ecce-window, replaced whole, which the monitor
+    #  joins into ecce-windows.txt (gromacs.desc).  ecceWindow runs one window
+    #  given its number, so an array element can call it alone.
+    def gromacsWindows(self, gmx):
+        mpi = re.search(r'gmx_mpi[^/]*$', gmx, re.ASCII) is not None
+        gpu = ''
+        setup = ''
+        if self.v['gpus']:
+            setup = self.t('nvidia-smi -L >> @logfile@ 2>&1\n'
+                           'echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES" >> @logfile@\n')
+            gpu = ' -nb gpu -pme $gpuPme -bonded $gpuPme'
+        if mpi and not self.v['gpus']:
+            setup += 'OMP_NUM_THREADS=1; export OMP_NUM_THREADS\n'
+            run = self.t('mpirun -np @totalprocs@ "$gmx" mdrun "$@" -ntomp 1')
+        else:
+            setup += self.t('OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n')
+            #  Open MPI binds a lone rank to one core, and its threads with it.
+            run = self.t('mpirun -np 1 --bind-to none "$gmx" mdrun "$@" -ntomp @totalprocs@'
+                         if mpi else '"$gmx" mdrun "$@" -ntmpi 1 -ntomp @totalprocs@')+gpu
+        text = r"""
+@@CC@@ - Umbrella windows: equilibration and production of each, one after the other.
+unset CDPATH TAR_OPTIONS
+rm -rf w[0-9][0-9]* ecce-windows.txt
+rm -f @@OUT@@
+echo "GROMACS: umbrella windows, one after the other in this job" > @@OUT@@
+for f in *__SLASH__*; do
+  [ -f "$f" ] || continue
+  d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
+  mkdir -p "`dirname "$d"`" && mv "$f" "$d"
+done
+cat > ecce_gromppwarn.awk << 'ECCE_AWK_END'
+@@WARN@@ECCE_AWK_END
+winNdx=
+for f in *.ndx; do
+  [ -f "$f" ] && [ "$f" != ecce_groups.ndx ] && { winNdx=$f; break; }
+done
+[ -z "$winNdx" ] && [ -f ecce_groups.ndx ] && winNdx=ecce_groups.ndx
+winMarked=0
+grep -q ECCE-NETCHARGE-INTENDED topol.top && winMarked=1
+winArchive=`awk '$1=="%archive"{print $2; exit}' @@IN@@`
+winNumbers=`awk '$1=="%window"{print $2}' @@IN@@`
+winTotal=`echo "$winNumbers" | wc -w | tr -d ' '`
+winDone=0
+@@SETUP@@
+@@CC@@ winState FOLDER NUMBER DISTANCE STATE PHASE PS OF [REASON]: written, then renamed.
+winState() {
+  winFolder=$1; shift
+  echo "ECCE-WINDOW $*" > "$winFolder/ecce-window.new" && mv -f "$winFolder/ecce-window.new" "$winFolder/ecce-window"
+}
+@@CC@@ winSection NAME: that part of the input, a GROMACS .mdp.
+winSection() {
+  awk -v want="$1" '/^%/{on=($1=="%section" && $2==want); next} on' @@IN@@
+}
+winPs() {
+  awk -F= '{k=tolower($1); gsub(/[ \t]/,"",k); gsub(/_/,"-",k); v=$2; sub(/;.*/,"",v)} k=="nsteps"{n=v+0} k=="dt"{d=v+0} END{if(d==0)d=0.001; printf "%g", n*d}' "$1"
+}
+@@CC@@ winWhy FILE...: what GROMACS itself said, on one line.
+winWhy() {
+  cat "$@" 2>/dev/null | tr -d '\r' | awk '
+    function add(s){gsub(/^[ \t]+|[ \t]+$/,"",s); if(s!="") t=(t==""?s:t " " s)}
+    /^ERROR [0-9]+ \[/{if(first==""){on=1; t=""} next}
+    /^(Fatal error|Error in user input|Inconsistency in user input|Software inconsistency error|Input\/output error|File input\/output error|System I\/O error|Invalid command-line options):/{on=1; t=""; next}
+    on && (/^[ \t]*$/ || /^For more information/){on=0; if(first=="")first=t; next}
+    on{add($0)}
+    END{if(first=="")first=t; print substr(first,1,300)}'
+}
+@@CC@@ winGrompp FOLDER MDP CONF TPR [-t CPT]: stops on the warnings a single run stops on.
+winGrompp() {
+  ( cd -P "$1" || exit 1
+    m=$2; c=$3; o=$4; shift 4
+    set -- -f "$m" -c "$c" -r "$c" -p ../topol.top ${winNdx:+-n "../$winNdx"} -o "$o" -po "mdout_$m" "$@"
+    "$gmx" grompp "$@" -maxwarn 999 > grompp.out 2>&1 < /dev/null || exit 1
+    awk -v marked=$winMarked -f ../ecce_gromppwarn.awk grompp.out > grompp.warn
+    if [ "`sed -n 's/^stopping //p' grompp.warn`" != 0 ]; then
+      rm -f "$o"
+      "$gmx" grompp "$@" -maxwarn `sed -n 's/^harmless //p' grompp.warn` > grompp.out 2>&1 < /dev/null || exit 1
+    fi )
+}
+@@CC@@ winRun FOLDER MDP LOG arguments: mdrun, with the time reached in the state line.
+winRun() {
+  f=$1; m=$2; l=$3; shift 3
+  of=`winPs "$f/$m"`
+  winState "$f" $winN $winD running $winPhase 0 $of
+  gpuPme=`tr 'A-Z' 'a-z' < "$f/$m" | sed -n 's/^[[:space:]]*integrator[[:space:]]*=[[:space:]]*\([a-z-]*\).*/\1/p' | tail -1`
+  case "${gpuPme:-md}" in md) gpuPme=gpu ;; *) gpuPme=auto ;; esac
+  me=$$
+  ( while kill -0 $me 2>/dev/null; do
+      sleep 10
+      at=`tail -c 40000 "$f/$l" 2>/dev/null | awk 'NF==2 && /^ +[0-9]+ +[0-9.]+ *$/{t=$2} END{print t+0}'`
+      winState "$f" $winN $winD running $winPhase $at $of
+    done ) &
+  winWatch=$!
+  ( cd -P "$f" && @@RUN@@ -g "$l" ) > "$f/mdrun.out" 2>&1 < /dev/null
+  winStatus=$?
+  kill $winWatch 2>/dev/null; wait $winWatch 2>/dev/null
+  at=`tail -c 40000 "$f/$l" 2>/dev/null | awk 'NF==2 && /^ +[0-9]+ +[0-9.]+ *$/{t=$2} END{print t+0}'`
+}
+winFail() {
+  winState "$winF" $winN $winD failed $winPhase ${1:-0} ${of:-0} "$2"
+  echo "ECCE-WINDOWS failed: window $winN at $winD nm ($winPhase): $2" >> @@OUT@@
+  return 1
+}
+winFolderOf() { printf 'w%02d' "$1"; }
+@@CC@@ ecceWindow NUMBER: 0 when its production reached its last step.
+ecceWindow() {
+  winN=$1
+  winF=`winFolderOf $winN`
+  set -- `awk -v n="$winN" '$1=="%window" && $2==n{print $3, $4, $5, $6; exit}' @@IN@@`
+  winD=$1; member=$2; sum=$3; size=$4
+  winPhase=start; of=0; at=0
+  gzip -dc "$winArchive" 2>> @@LOG@@ | tar -xOf - "$member" > "$winF/start.gro" 2>> @@LOG@@
+  set -- `cksum < "$winF/start.gro"`
+  if [ "$1" != "$sum" ] || [ "$2" != "$size" ]; then
+    winFail 0 "the start structure did not arrive whole in the run directory"; return 1
+  fi
+  from=start.gro
+  winSection equilibration | sed "s/@ECCE_WINDOW_DISTANCE@/$winD/" > "$winF/eq.mdp"
+  winSection production | sed "s/@ECCE_WINDOW_DISTANCE@/$winD/" > "$winF/prod.mdp"
+  set --
+  if [ -s "$winF/eq.mdp" ]; then
+    winPhase=equilibration
+    winGrompp "$winF" eq.mdp $from eq.tpr || { winFail 0 "`winWhy "$winF/grompp.out"`"; return 1; }
+    winRun "$winF" eq.mdp eq.log -s eq.tpr -c eq.gro -e eq.edr -x eq.xtc -o eq.trr -cpo eq.cpt -px eq_pullx.xvg -pf eq_pullf.xvg
+    if [ ! -s "$winF/eq.gro" ]; then
+      why=`winWhy "$winF/mdrun.out" "$winF/eq.log"`
+      winFail $at "${why:-GROMACS stopped before the last step (exit status $winStatus)}"; return 1
+    fi
+    from=eq.gro
+    set -- -t eq.cpt
+  fi
+  winPhase=production
+  winGrompp "$winF" prod.mdp $from topol.tpr "$@" || { winFail 0 "`winWhy "$winF/grompp.out"`"; return 1; }
+  winRun "$winF" prod.mdp md.log -s topol.tpr -c confout.gro -e ener.edr -x traj.xtc -o traj.trr -cpo state.cpt -px pullx.xvg -pf pullf.xvg
+  if [ ! -s "$winF/confout.gro" ]; then
+    why=`winWhy "$winF/mdrun.out" "$winF/md.log"`
+    winFail $at "${why:-GROMACS stopped before the last step (exit status $winStatus)}"; return 1
+  fi
+  for f in topol.tpr pullf.xvg pullx.xvg confout.gro md.log; do
+    cp "$winF/$f" "${winF}_$f.new" && mv -f "${winF}_$f.new" "${winF}_$f" || { winFail $of "its results could not be copied: is the disk full?"; return 1; }
+  done
+  winState "$winF" $winN $winD "done" production $of $of
+  echo "ECCE-WINDOWS finished: window $winN at $winD nm" >> @@OUT@@
+}
+
+for n in $winNumbers; do
+  d=`winFolderOf $n`
+  mkdir "$d" || exit 1
+  rm -f "${d}"_*
+  winState "$d" $n `awk -v n="$n" '$1=="%window" && $2==n{print $3; exit}' @@IN@@` waiting - 0 0
+done
+echo "ECCE-WINDOWS done 0/$winTotal" >> @@OUT@@
+for n in $winNumbers; do
+  ecceWindow $n && winDone=`expr $winDone + 1`
+  echo "ECCE-WINDOWS done $winDone/$winTotal" >> @@OUT@@
+done
+cat w[0-9]*/ecce-window > ecce-windows.txt
+if [ "$winTotal" -gt 0 ] && [ "$winDone" -eq "$winTotal" ]; then
+  echo "All $winTotal windows are finished." >> @@OUT@@
+  true
+else
+  winMissing=`awk '$4!="done"{printf "%s%s (%s nm)", (n++?", ":""), $2, $3}' ecce-windows.txt`
+  echo "$winDone of $winTotal windows are finished; not finished: $winMissing" >> @@OUT@@
+  echo "$winDone of $winTotal windows are finished, not finished: window $winMissing - setting status to incomplete" >> @@LOG@@
+  ( exit $X_NOT_NORMAL )
+fi
+"""
+        for key, value in (('@@CC@@', self.v['CC']), ('@@WARN@@', self.warnAwk()), ('@@SETUP@@', setup),
+                           ('@@RUN@@', run), ('@@IN@@', self.v['inFile']),
+                           ('@@OUT@@', self.v['outFile']), ('@@LOG@@', self.v['logfile'])):
+            text = text.replace(key, value)
+        return text
 
     #  The Speed Distribution and Displacement panels read ecce-parse-md.txt
     #  (gromacs.md), which ECCE's mdanalysis program writes from the topology,

@@ -27,6 +27,7 @@ gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
 """
 import argparse
 import csv
+import gzip
 import importlib.machinery
 import importlib.util
 import io
@@ -36,7 +37,9 @@ import os
 import re
 import shutil
 import sys
+import tarfile
 import tempfile
+import zlib
 import xml.etree.ElementTree as ET
 
 _here = os.path.dirname(os.path.abspath(__file__))
@@ -182,6 +185,65 @@ def do_extract(a, gmx):
 
 
 # --- WHAM ----------------------------------------------------------------------
+
+DISTANCE = "@ECCE_WINDOW_DISTANCE@"
+_FLIP = bytes(int(format(b, "08b")[::-1], 2) for b in range(256))
+
+
+def cksum(data):
+    """The number the POSIX cksum command prints, which every job machine has."""
+    n, length = len(data), b""
+    while n:
+        length += bytes((n & 255,))
+        n >>= 8
+    crc = zlib.crc32((data + length).translate(_FLIP), 0xffffffff)
+    return int(format(crc, "032b")[::-1], 2)
+
+
+def window_mdp(path, target):
+    """The .mdp with the window's distance left open; nothing else is touched."""
+    with open(path, encoding="utf-8", errors="surrogateescape") as f:
+        text = f.read()
+    out, n = [], 0
+    for line in text.splitlines():
+        if line.startswith("%"):
+            raise Failure("a GROMACS setting may not begin with %: " + line)
+        m = re.match(r"(\s*pull[-_]coord1[-_]init\s*=\s*)" + re.escape(target) + r"\s*$", line, re.I)
+        if m:
+            line, n = m.group(1) + DISTANCE, n + 1
+        out.append(line)
+    if n != 1:
+        raise Failure("the windows would not differ: the pull run's extra lines set pull-coord1-init")
+    return "\n".join(out) + "\n"
+
+
+def do_pack(a, gmx):
+    """All windows as two input files of one calculation: the text the job
+    script reads and an archive with their starting structures."""
+    rows = []
+    with open(a.archive, "wb") as raw, \
+            gzip.GzipFile("", "wb", 6, raw, mtime=0) as z, \
+            tarfile.open(fileobj=z, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        for w in a.window:
+            number, target, path = w.split(":", 2)
+            with open(path, "rb") as f:
+                data = f.read()
+            member = "window_%02d.gro" % int(number)
+            info = tarfile.TarInfo(member)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+            rows.append("%%window %d %s %s %d %d" % (int(number), target, member, cksum(data), len(data)))
+    first = a.window[0].split(":", 2)[1]
+    # A line without "=" is an error for grompp, so an older ECCE, which takes
+    # this for one run's .mdp, stops there.
+    text = ["%windows 1", "%archive " + os.path.basename(a.archive)] + rows
+    if a.eq:
+        text += ["%section equilibration", window_mdp(a.eq, first).rstrip("\n")]
+    text += ["%section production", window_mdp(a.prod, first).rstrip("\n")]
+    with open(a.out, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
+        f.write("\n".join(text) + "\n")
+    return {"windows": len(rows), "archive_bytes": os.path.getsize(a.archive)}
+
 
 def _write_pullf(calc, path):
     """pullf.xvg from the stored PULLTIME/PULLFORCE, when the file was not kept."""
@@ -549,6 +611,12 @@ def main(argv=None):
         s.add_argument("--to", dest="hi", type=float, help="last distance, nm")
         if name == "extract":
             s.add_argument("--out", required=True)
+    s = sub.add_parser("pack")
+    s.add_argument("--out", required=True)
+    s.add_argument("--archive", required=True)
+    s.add_argument("--eq", help=".mdp of the first window's equilibration")
+    s.add_argument("--prod", required=True)
+    s.add_argument("window", nargs="+", help="number:distance:structure.gro")
     s = sub.add_parser("wham")
     s.add_argument("calcs", nargs="+")
     s.add_argument("--bins", type=int, default=200)
@@ -563,15 +631,17 @@ def main(argv=None):
     s.add_argument("--threads", type=int, default=1)
     a = p.parse_args(argv)
     try:
-        gmx = GA.find_gmx(a.gmx)
-        res = {"windows": do_windows, "extract": do_extract, "wham": do_wham}[a.cmd](a, gmx)
+        gmx = GA.find_gmx(a.gmx) if a.cmd != "pack" else None
+        res = {"windows": do_windows, "extract": do_extract, "pack": do_pack, "wham": do_wham}[a.cmd](a, gmx)
     except Failure as e:
         if a.json:
             print(json.dumps({"error": str(e)}))
         else:
             sys.stderr.write("error: %s\n" % e)
         return 1
-    if a.json:
+    if a.cmd == "pack":
+        print(json.dumps(res))
+    elif a.json:
         print(json.dumps(res, allow_nan=False, default=lambda v: None)
               if all(math.isfinite(v) for v in res.get("pmf_full", {}).get("pmf", [0]))
               else json.dumps(res).replace("Infinity", "null").replace("NaN", "null"))
