@@ -2,7 +2,9 @@
 """
 Bond Orders panel, "Show on the bonds in the Viewer" (#576): off when the
 panel opens, one number with two decimals per bond when ticked, the numbers
-follow the camera, and unticking or closing the panel takes them away.
+follow the camera, and unticking or closing the panel takes them away.  A
+number that would cover an atom's middle or another number is left out: the
+test works out from the structure which ones those are.
 
     ECCE_BONDORDER_PNG=<dir>   also copy the window pictures there
 
@@ -17,6 +19,8 @@ import sys
 import tempfile
 import time
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
@@ -28,8 +32,8 @@ import xdisplay               # noqa: E402
 REPO = os.path.dirname(os.path.dirname(HERE))
 EX = os.path.join(REPO, "data", "client", "examples")
 CASES = [
-    ("benzene", "organic/bonding-in-hydrocarbons/orca-benzene/stored/benzene", 12),
-    ("amide", "spectroscopy/amides-and-peptides/orca-n_methylacetamide/stored/n_methylacetamide", 11),
+    ("benzene", "organic/bonding-in-hydrocarbons/orca-benzene/stored/benzene"),
+    ("amide", "spectroscopy/amides-and-peptides/orca-n_methylacetamide/stored/n_methylacetamide"),
 ]
 SCRIPT = """wait 3000
 background 1 1 1
@@ -74,6 +78,52 @@ def stored(calc):
     values = [float(x) for x in re.search(r"<table[^>]*>([^<]*)<", text).group(1).split()]
     return {tuple(int(n) for n in re.findall(r"\d+", name)): values[2 * k + 1]
             for k, name in enumerate(names)}
+
+
+def onScreen(xyz, numbers):
+    """Window position of every atom, and the largest misfit: the unturned
+    camera, fitted to the numbers written on the middles of their bonds."""
+    best = None
+    for distance in np.arange(xyz[:, 2].max() + 2, xyz[:, 2].max() + 80, 0.1):
+        w = 1/(distance - xyz[:, 2])
+        rows, seen = [], []
+        for i, j, x, y in numbers:
+            for k, value in ((0, x), (1, y)):
+                rows.append([(xyz[i, k]*w[i] + xyz[j, k]*w[j])/2, (w[i] + w[j])/2*(k == 0),
+                             (w[i] + w[j])/2*(k == 1), k == 0, k == 1])
+                seen.append(value)
+        rows, seen = np.array(rows, float), np.array(seen, float)
+        c = np.linalg.lstsq(rows, seen, rcond=None)[0]
+        off = np.abs(rows @ c - seen).max()
+        if best is None or off < best[1]:
+            best = np.column_stack([c[0]*xyz[:, 0]*w + c[1]*w + c[3],
+                                    c[0]*xyz[:, 1]*w + c[2]*w + c[4]]), off
+    return best
+
+
+def misplaced(xyz, bonds, on):
+    """The bonds whose number breaks the rule of BondNumbers::place(), with
+    two pixels of doubt at the limits; None if the camera was not found."""
+    at = {(int(a) - 1, int(b) - 1): (int(x), int(y)) for a, b, _v, x, y in on}
+    atoms, off = onScreen(xyz, [k + v for k, v in at.items()])
+    if off > 1.5:
+        return None
+
+    def room(point, others, width, height):
+        """> 0: pixels free to the nearest of OTHERS; < 0: covered by that much."""
+        return min((max(abs(point[0] - x) - width, abs(point[1] - y) - height)
+                    for x, y in others), default=1e3)
+
+    wrong = []
+    for i, j in ((a - 1, b - 1) for a, b in bonds):
+        shown = (i, j) in at
+        middle = (atoms[i] + atoms[j])/2
+        # A number with its rim is 40 x 14 pixels, 9 more to an atom's middle.
+        free = min(room(middle, atoms, 29, 16),
+                   room(middle, [p for k, p in at.items() if k != (i, j)], 40, 14))
+        if free < -2 if shown else free > 2:
+            wrong.append("%d-%d %s, room %.0f" % (i + 1, j + 1, "shown" if shown else "left out", free))
+    return wrong
 
 
 def capture(display, png):
@@ -147,7 +197,7 @@ def main():
     with xdisplay.Display() as display:
         subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
                        env=display.env(), timeout=180)
-        for name, rel, bonds in CASES:
+        for name, rel in CASES:
             url = base.makeCalc(data, name, source=os.path.join(EX, rel))
             want = stored(url[len("file://"):].rstrip("/"))
             out = os.path.join(work, name)
@@ -165,7 +215,12 @@ def main():
                 continue
             before, on, labelled, turned, off, again, closed = seen
             check(not before, "%s: nothing is drawn when the panel opens" % name)
-            check(len(on) == bonds, "%s: %d numbers on %d bonds" % (name, len(on), bonds))
+            mvm = open(os.path.join(EX, rel, "Parameters", "chemsys.mvm")).read()
+            xyz = np.array([[float(v) for v in m] for m in re.findall(
+                r"^[A-Z][a-z]? +(-?\d+\.\d+) +(-?\d+\.\d+) +(-?\d+\.\d+)", mvm, re.M)])
+            wrong = misplaced(xyz, want, on) if len(on) > 5 else None
+            check(wrong == [], "%s: %d numbers on %d bonds, left out only where one would cover "
+                  "an atom or another number %s" % (name, len(on), len(want), wrong or ""))
             check(all("%.2f" % want[(int(a), int(b))] == v for a, b, v, _x, _y in on + turned),
                   "%s: they are the stored orders with two decimals" % name)
             check(labelled == on, "%s: the atoms' labels change nothing" % name)
