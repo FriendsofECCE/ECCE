@@ -197,6 +197,11 @@ def main():
         check(all(s == "0" for s, _ in prog), "each in a single packet")
         check(all(len(p) <= MSG_MAXLEN for _, p in prog),
               "each within %d bytes (%s)" % (MSG_MAXLEN, [len(p) for _, p in prog]))
+        #  What follows the first line keeps clear of the longest first line,
+        #  so the clock never decides how much history is kept.
+        longest = len("# seq=9999999 sent=1794515597.089 idle=99999\n")
+        check(all(len(p.split("\n", 1)[1]) + longest + len("jmPROG\0") <= MSG_MAXLEN
+                  for _, p in prog), "room for the longest first line")
         texts = [p.split("\0", 1)[1] for _, p in prog]
         heads = [dict(w.split("=") for w in t.splitlines()[0][2:].split()) for t in texts]
         check([h.get("seq") for h in heads] == ["1", "2"], "numbered 1, 2")

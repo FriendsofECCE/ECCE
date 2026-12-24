@@ -4005,7 +4005,9 @@ def ProgressFlush(force):
 
     stages = sorted(gProg, key=lambda s: gProg[s]['order'])
     keep = gProgOptHistMax
-    limit = MSG_MAXLEN - len(MSG_TYPE_PROG) - 1
+    # The first line has the room of its longest form: with its present length,
+    # the number of messages and the clock would decide how much history is kept.
+    limit = MSG_MAXLEN - len(MSG_TYPE_PROG) - 1 - 48
 
     while True:
         idle = (int(time.time()) - gLastOut) if gIdleAt else 0
@@ -4025,7 +4027,7 @@ def ProgressFlush(force):
                 lines.append('%s~ %s=%s\n'
                              % (stage, hs['key'], ','.join(str(x[1]) for x in h[start:])))
         text = ''.join(lines)
-        if len(text) <= limit or keep <= 0:
+        if len(text) - len(lines[0]) <= limit or keep <= 0:
             break
         keep = (keep - 10) if keep > 10 else 0
 

@@ -5238,11 +5238,14 @@ sub ProgressFlush
                  keys %gProg;
     my $keep = $gProgOptHistMax;
     my $text;
-    my $limit = $MSG_MAXLEN - length($MSG_TYPE_PROG) - 1;
+    #  The first line has the room of its longest form: with its present length,
+    #  the number of messages and the clock would decide how much history is kept.
+    my $limit = $MSG_MAXLEN - length($MSG_TYPE_PROG) - 1 - 48;
     for (;;)
     {
         $text = sprintf("# seq=%d sent=%.3f idle=%d\n", $gProgSeq,
                         $gProgLastSent, $gIdleAt ? time - $gLastOut : 0);
+        my $head = length($text);
         foreach my $stage (@stages)
         {
             my $st = $gProg{$stage};
@@ -5263,7 +5266,7 @@ sub ProgressFlush
                     . join(',', map { $$_[1] } @$h[$from .. $#$h]) . "\n";
             }
         }
-        last if (length($text) <= $limit || $keep <= 0);
+        last if (length($text) - $head <= $limit || $keep <= 0);
         $keep = $keep > 10 ? $keep - 10 : 0;
     }
 
