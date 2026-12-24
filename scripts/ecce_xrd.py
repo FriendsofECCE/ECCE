@@ -6,12 +6,14 @@
     ecce-xrd debye STRUCTURE [options]     Debye scattering of molecule/cell contents
     ecce-xrd powder STRUCTURE [options]    powder pattern of a periodic structure
     ecce-xrd reflection STRUCTURE H K L    one reflection worked out step by step
+    ecce-xrd layer STRUCTURE --zone l=0    reciprocal-lattice layer (hk0, h0l, 0kl) of a
+                                           periodic structure, spots sized by |F|^2 (#972)
 
 The structure is an .xyz, .pdb or .mvm file; --select takes atom numbers from
-1 ("1-40,57").  Standard library and ecce-numerics only.  Powder takes a .cif, an .mvm
-with lattice_vectors or an .xyz whose comment line has Lattice="ax ay az bx by
-bz cx cy cz" (extended xyz, as the Builder writes it).      ecce-xrd layer STRUCTURE --zone l=0      reciprocal-lattice layer (hk0, h0l, 0kl)
-of a periodic structure, spots sized by |F|^2 (#972).
+1 ("1-40,57").  Powder takes a .cif, an .mvm with lattice_vectors or an .xyz
+whose comment line has Lattice="ax ay az bx by bz cx cy cz" (extended xyz, as the
+Builder writes it).  The script needs Python's standard library only; the sums over
+atoms and pixels are done by ecce-numerics (src/util/numerics/Diffraction.C).
 
 Units: reciprocal space is S = 1/d in 1/Angstrom, with R the component
 perpendicular to the fibre axis and Z the component along it.  A flat film
@@ -409,10 +411,16 @@ def _centred(xyz):
 
 
 def fibre_axis(xyz):
-    """Principal axis of the atoms with the largest spread (the helix axis)."""
+    """Principal axis of the atoms with the largest spread (the helix axis).
+
+    Both directions describe the same axis and give the same pattern.  Printed is
+    the one with y negative; without a y component, the largest component is
+    positive."""
     cols = list(zip(*_centred(xyz)[1]))
     w, v = _eigen([[_dot(a, b) for b in cols] for a in cols])
-    return v[w.index(max(w))]
+    axis = v[w.index(max(w))]
+    turn = axis[1] > 0 if abs(axis[1]) > 1e-6 else max(axis, key=abs) < 0
+    return [-x for x in axis] if turn else axis
 
 
 def _across(axis):
