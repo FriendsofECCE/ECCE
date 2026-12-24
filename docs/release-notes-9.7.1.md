@@ -1,4 +1,4 @@
-**ECCE 9.7.1**: five bug fixes for 9.7.0, nothing new. Four of them concern wrong results, so please read them. Please report problems as [issues](https://github.com/FriendsofECCE/ECCE/issues).
+**ECCE 9.7.1**: bug fixes for 9.7.0, nothing new. Most of them concern wrong results, so please read them. Please report problems as [issues](https://github.com/FriendsofECCE/ECCE/issues).
 
 **Platforms.** Linux (Debian 13; Ubuntu, RHEL/Rocky 9 and Fedora packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
 
