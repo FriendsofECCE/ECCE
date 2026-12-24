@@ -53,6 +53,15 @@ bool ScfProcessPanel::Create(IPropCalculation *calculation,
     return false;
   }
   SetSizer(new wxBoxSizer(wxVERTICAL));
+  //  The step controls stay next to the plot when a low pane puts it first.
+  p_slider = new wxSlider(this, wxID_ANY, 1, 1, 2, wxDefaultPosition, wxDefaultSize, wxSL_HORIZONTAL);
+  GetSizer()->Add(p_slider, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
+  const wxWindowID playId = wxNewId();
+  p_playback = new PlaybackControl(this, playId);
+  p_playback->SetDelay(&p_delay);
+  GetSizer()->Add(p_playback, 0, wxLEFT | wxRIGHT, 4);
+  p_extras = new PlaybackExtras(this, GetSizer(), &p_delay, p_playback, playbackloop::OFF);
+
   p_wordsText = new wxStaticText(this, wxID_ANY, wxEmptyString);
   GetSizer()->Add(p_wordsText, 0, wxEXPAND | wxALL, 4);
   p_sumText = new wxStaticText(this, wxID_ANY, wxEmptyString);
@@ -68,14 +77,6 @@ bool ScfProcessPanel::Create(IPropCalculation *calculation,
   GetSizer()->Add(p_equationText, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
   p_equationText->Hide();
   p_fold->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { unfold(!p_equationText->IsShown()); });
-
-  p_slider = new wxSlider(this, wxID_ANY, 1, 1, 2, wxDefaultPosition, wxDefaultSize, wxSL_HORIZONTAL);
-  GetSizer()->Add(p_slider, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
-  const wxWindowID playId = wxNewId();
-  p_playback = new PlaybackControl(this, playId);
-  p_playback->SetDelay(&p_delay);
-  GetSizer()->Add(p_playback, 0, wxLEFT | wxRIGHT, 4);
-  p_extras = new PlaybackExtras(this, GetSizer(), &p_delay, p_playback, playbackloop::OFF);
 
   auto plot = [&](const char *title, const char *y) {
     XYPlotCanvas *c = new XYPlotCanvas(this);

@@ -25,6 +25,7 @@
 #include "wxviz/WxVizToolFW.H"
 #include "XYPlotCanvas.H"
 
+#include "wxgui/OptionsFold.H"
 #include "IsotopePanel.H"
 
 namespace {
@@ -71,55 +72,61 @@ bool IsotopePanel::Create(IPropCalculation *calculation,
   SetSizer(new wxBoxSizer(wxVERTICAL));
   const int ROW = wxALIGN_CENTER_VERTICAL | wxRIGHT;
 
-  //  Controls wrap in a narrow dock.
+  //  In view: what makes the ion, and the plot; the rest is folded.  Each
+  //  label wraps together with its field.
+  p_options = new OptionsFold(this, "/IsotopePanel/OptionsOpen",
+                              "Resolving power, sticks or peaks, export");
   wxWrapSizer *bar = new wxWrapSizer(wxHORIZONTAL);
-  auto label = [&](const char *text) {
-    bar->Add(new wxStaticText(this, wxID_ANY, text), 0, ROW, 3);
+  wxWrapSizer *more = new wxWrapSizer(wxHORIZONTAL);
+  auto pair = [&](wxSizer *row, wxWindow *parent, const char *text, wxWindow *field) {
+    wxBoxSizer *both = new wxBoxSizer(wxHORIZONTAL);
+    both->Add(new wxStaticText(parent, wxID_ANY, text), 0, ROW, 3);
+    both->Add(field, 0, wxALIGN_CENTER_VERTICAL);
+    row->Add(both, 0, wxRIGHT | wxBOTTOM, 6);
   };
-  label("Formula");
   p_formula = new wxTextCtrl(this, ID_FORMULA, "", wxDefaultPosition, wxSize(150, -1),
                              wxTE_PROCESS_ENTER);
   p_formula->SetToolTip("Brackets, isotopes (D, 13C) and a charge are read: [Fe(CN)6]3-");
-  bar->Add(p_formula, 0, ROW, 6);
-  bar->Add(new wxButton(this, ID_FROM, "From structure"), 0, ROW, 10);
-  label("Charge");
-  p_charge = new wxSpinCtrl(this, ID_FORMULA, "0", wxDefaultPosition, wxSize(64, -1),
+  pair(bar, this, "Formula", p_formula);
+  bar->Add(new wxButton(this, ID_FROM, "From structure"), 0, wxRIGHT | wxBOTTOM, 6);
+  p_charge = new wxSpinCtrl(this, ID_FORMULA, "0", wxDefaultPosition, wxDefaultSize,
                             wxSP_ARROW_KEYS, -9, 9, 0);
-  bar->Add(p_charge, 0, ROW, 8);
-  label("Adduct");
+  p_charge->SetMinSize(p_charge->GetSizeFromTextSize(p_charge->GetTextExtent("-9").x));
+  pair(bar, this, "Charge", p_charge);
   p_adduct = new wxChoice(this, ID_FORMULA);
   for (int i = 0; i < NADDUCTS; i++) p_adduct->Append(ADDUCT_NAMES[i]);
   p_adduct->SetSelection(0);
-  bar->Add(p_adduct, 0, ROW, 8);
-  label("Resolving power");
-  p_resolution = new wxTextCtrl(this, ID_FORMULA, "10000", wxDefaultPosition, wxSize(64, -1),
+  pair(bar, this, "Adduct", p_adduct);
+  bar->Add(p_options->button(), 0, wxBOTTOM, 6);
+  GetSizer()->Add(bar, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 4);
+
+  p_resolution = new wxTextCtrl(p_options, ID_FORMULA, "10000", wxDefaultPosition, wxSize(64, -1),
                                 wxTE_PROCESS_ENTER);
   p_resolution->SetToolTip("Lines closer than m/z divided by this are one line; 0 keeps them all");
-  bar->Add(p_resolution, 0, ROW, 8);
-  label("Show");
-  p_show = new wxChoice(this, ID_FORMULA);
+  pair(more, p_options, "Resolving power", p_resolution);
+  p_show = new wxChoice(p_options, ID_FORMULA);
   p_show->Append("Sticks");
   p_show->Append("Peaks");
   p_show->SetSelection(0);
-  bar->Add(p_show, 0, ROW, 6);
-  label("Peak width (Da)");
-  p_width = new wxTextCtrl(this, ID_FORMULA, "0.2", wxDefaultPosition, wxSize(56, -1),
+  pair(more, p_options, "Show", p_show);
+  p_width = new wxTextCtrl(p_options, ID_FORMULA, "0.2", wxDefaultPosition, wxSize(56, -1),
                            wxTE_PROCESS_ENTER);
   p_width->SetToolTip("Full width at half height of each Gaussian peak");
-  bar->Add(p_width, 0, ROW, 8);
-  bar->Add(new wxButton(this, ID_CSV, "Export .csv..."), 0, ROW, 6);
-  bar->Add(new wxButton(this, ID_PNG, "Export .png..."), 0, ROW, 6);
-  GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
-
-  p_message = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition, wxSize(-1, 58),
-                             wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP | wxBORDER_NONE);
-  p_message->SetBackgroundColour(GetBackgroundColour());
-  GetSizer()->Add(p_message, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
+  pair(more, p_options, "Peak width (Da)", p_width);
+  more->Add(new wxButton(p_options, ID_CSV, "Export .csv..."), 0, wxRIGHT | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_PNG, "Export .png..."), 0, wxBOTTOM, 6);
+  p_options->SetSizer(more);
+  GetSizer()->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
 
   p_canvas = new XYPlotCanvas(this);
   p_canvas->SetMinSize(wxSize(260, 200));
   p_canvas->setShowKey(false);
   GetSizer()->Add(p_canvas, 2, wxEXPAND);
+
+  p_message = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition, wxSize(-1, 58),
+                             wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP | wxBORDER_NONE);
+  p_message->SetBackgroundColour(GetBackgroundColour());
+  GetSizer()->Add(p_message, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 4);
 
   p_list = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 120),
                           wxLC_REPORT | wxLC_SINGLE_SEL);
@@ -136,6 +143,7 @@ bool IsotopePanel::Create(IPropCalculation *calculation,
   Bind(wxEVT_BUTTON, &IsotopePanel::OnExportCsv, this, ID_CSV);
   Bind(wxEVT_BUTTON, &IsotopePanel::OnExportPng, this, ID_PNG);
   Bind(wxEVT_SHOW, [this](wxShowEvent& e) { if (e.IsShown()) refresh(); e.Skip(); });
+  p_options->start(p_canvas);
   update();
   return true;
 }

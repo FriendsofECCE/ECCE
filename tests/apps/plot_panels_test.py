@@ -74,6 +74,11 @@ def prepared(work):
     makecalc.make_synthetic(rates)
     steps = os.path.join(work, "prepared_steps")
     makecalc.make("g16-h2o-optfreq", steps)
+    #  That base calculation holds its metadata for a WebDAV server only; a
+    #  local folder without .ecce-meta is no calculation and offers no panels.
+    for calc in (rates, steps):
+        shutil.copy(os.path.join(irc.BASE, ".ecce-meta"), calc)
+        shutil.copy(os.path.join(irc.BASE, "Parameters", ".ecce-meta"), os.path.join(calc, "Parameters"))
 
     calc = os.path.join(work, "prepared_rest")
     shutil.copytree(irc.BASE, calc, symlinks=True)

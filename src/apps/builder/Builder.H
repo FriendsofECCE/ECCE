@@ -743,6 +743,8 @@ class Builder: public BuilderGUI,
       void updateContextPane();
       void sizeIndexPane();
       bool p_indexSized = false;
+      int p_indexPressed = 0;   // the list's height when the mouse went down in the column
+      int p_indexWish = 0;      // the height the user dragged it to, 0 = none
       void addToolPanel(wxWindow *panel, const string& name,
                         const bool& readOnlyDisabled=true,
                         const bool& alwaysFixed=true);
