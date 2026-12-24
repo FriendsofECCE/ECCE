@@ -43,7 +43,7 @@ CASES = {
         props=("TEMPVEC", "PRESSVEC", "GEOMTRACE", "MDSPEED"),
         panels=("MD Analysis", "Geometry Trace")),
     "water": dict(
-        code="ECCE-MD", deck=".mdin", program="ecce-md",
+        code="ECCE-MD", deck=".mdin", program="ecce-md", polls=300,
         builder=["wait 4000", "smiles O", "wait 1500", "info", "expect atoms 3", "save", "wait 4000", "quit"],
         calced=["wait 3000", "ready", "info", "wait 1000", "button save", "wait 5000", "info", "notes", "shot editor", "quit"],
         props=("TEMPVEC", "PRESSVEC", "GEOMTRACE", "MDSPEED"),
@@ -118,7 +118,7 @@ def walk(display, tmp, outdir, org, name):
     if not check("script generation failed" not in text, name + ": Launch writes the job script", text[-400:]):
         return
     state = ""
-    for _ in range(100):
+    for _ in range(case.get("polls", 100)):
         state = org.send("state " + url)
         if re.search("(?i)complete|loaded|fail|unsuccess|kill", state):
             break

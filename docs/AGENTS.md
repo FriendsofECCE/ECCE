@@ -3322,8 +3322,9 @@ production, and every average, starts. `StageEquilibrate` 0 averages from the st
 includes the equilibration. A molecule without
 parameters is an error that names it, never a guess. Class examples (#1183; argon
 as gas, liquid and solid, water, speeds of four noble gases) with input, purpose
-text and results are in the source tree, `src/md/examples`, not in the example
-sets; `make_examples.py OUTDIR --program ecce-md --mdanalysis mdanalysis` runs and
+text and results are in the source tree, `src/md/examples`; the runs are in the
+General Chemistry set, topic Gases, liquids and solids (`argon_gas`, `argon_liquid`,
+`argon_solid`, `noble_gas_speeds`, `water_liquid`); `make_examples.py OUTDIR --program ecce-md --mdanalysis mdanalysis` runs and
 checks them (`--seeds 8`: eight starts of each, with mean and spread, as quoted in the
 texts). After the velocities each line of `eccemd.gro` has the box lengths the
 molecule has crossed (`x + n * box` is its path), so D of a gas is right at any

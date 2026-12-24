@@ -153,6 +153,9 @@ for _topic in sorted(os.listdir(_GC)):
 # the Quantum ESPRESSO crystals of Packing in solids: energy only
 GENCHEM.update({c: ["TE"] for c in ("po_sc", "na_bcc", "al_fcc", "cu_fcc",
                                     "mg_hcp", "nacl", "cscl")})
+# the ECCE-MD runs of Gases, liquids and solids
+GENCHEM.update({c: ["TE", "GEOMTRACE", "TEMPVEC", "MDMSD", "MDSPEED"]
+                for c in ("argon_gas", "argon_liquid", "argon_solid", "noble_gas_speeds", "water_liquid")})
 # Molecular and covalent solids: relaxations, sucrose a single point.  Diamond
 # and graphite have zero forces by symmetry, so their relax stops after 0 steps
 # and stores no trace.

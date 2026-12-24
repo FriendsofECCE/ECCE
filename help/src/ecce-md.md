@@ -89,7 +89,8 @@ to the next. Only its mean over the run has a meaning.
 Each starts with a minimisation and an equilibration of a quarter of the steps in the
 table (set it: the default is a fifth), which come on top of them. The times are for a computer with 4 cores, using 2 of
 them. The three argon runs have the same 256 atoms. The numbers are means of eight runs
-that differ only in the random start.
+that differ only in the random start. Finished runs come with ECCE: **File > Open Example
+Calculations > General Chemistry**, topic Gases, liquids and solids.
 
 | Run | Set up | Time | What came out |
 |---|---|---|---|

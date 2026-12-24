@@ -1,0 +1,7 @@
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:charge		0
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:empiricalFormula		Ar256Kr256Ne256Xe256
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:fragmentName		noble_gas_speeds
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:numAtoms		1024
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:numElectrons		30208
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:symmetrygroup		C1
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:useSymmetry		false

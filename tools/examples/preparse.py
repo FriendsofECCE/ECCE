@@ -61,7 +61,7 @@ def topicsOf(setId):
             folder, name = line.split("|", 1)
             topics[folder] = name.replace(" ", "_")
     return topics
-EXTENSIONS = (".qmout", ".eprint", ".pwout", ".out")   # the output of an example folder
+EXTENSIONS = (".qmout", ".eprint", ".pwout", ".out", ".mdout")   # the output of an example folder
 
 
 def outputOf(folder):
@@ -114,7 +114,7 @@ def examplesOf(setId):
 
 # The preparsing machine's paths must not ship in a stored copy (#888):
 # the run directory of the import and the home of its user.
-PATHS = ((re.compile(r"/tmp/ecce_[^/\s\"'<>]+(/[^\s\"'<>]*)?"), "<rundir>"),
+PATHS = ((re.compile(r"(?:/[^/\s\"'<>]+)*/tmp/ecce_[^/\s\"'<>]+(/[^\s\"'<>]*)?"), "<rundir>"),
          (re.compile(r"/home/[^/\s\"'<>]+/\.cache/ecce-[^/\s\"'<>]+/[^/\s\"'<>]+"),
           "<rundir>"),
          (re.compile(r"/home/[^/\s\"'<>]+"), "<home>"))
@@ -134,6 +134,8 @@ def neutralPaths(calcDir):
                 if n != ".ecce-meta":
                     to = to.replace("<", "&lt;").replace(">", "&gt;")
                 text = rx.sub(to, text)
+            #  The machine it was made on, in the run log.
+            text = re.sub(r'(running on client"[^>]*>)[^\s<]+', r"\1localhost", text)
             with open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
                 f.write(text)
 

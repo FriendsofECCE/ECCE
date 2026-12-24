@@ -8896,7 +8896,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "54";
+const char *const kExampleSetVersion = "55";
 
 string treeName(string s)
 {
@@ -10458,6 +10458,35 @@ static const struct { const char *name, *text; } kNotes[] = {
      "Quantum ESPRESSO, PBE-D3(BJ), plane waves (60 Ry), 10x10x4 k-points, atoms relaxed in the fixed cell. "
      "This calculation shows a solid that is covalent in two dimensions only: each carbon atom is bonded to three others in flat hexagonal sheets, and the sheets are held together by dispersion forces, so they slide over each other easily. "
      "Structure: graphite (P63/mmc, AB stacking), standard structure."},
+    {"argon_gas",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 300 K, 0.032 g/cm^3 (about 20 "
+     "bar), 400 ps after 100 ps of equilibration; a run of a few seconds. This "
+     "calculation shows argon as a gas. argon_liquid and argon_solid have the "
+     "same 256 atoms at another density and temperature: compare the "
+     "trajectories, and in MD Analysis the radial distribution and the "
+     "displacement."},
+    {"argon_liquid",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 90 K, 1.38 g/cm^3, 160 ps after "
+     "40 ps of equilibration; a run of a few seconds. This calculation shows "
+     "argon as a liquid. Compare the trajectory, the radial distribution and "
+     "the displacement with argon_gas and argon_solid."},
+    {"argon_solid",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 40 K, 1.75 g/cm^3, 160 ps after "
+     "40 ps of equilibration, from the crystal (face-centred cubic, edge 5.33 "
+     "Å); a run of a few seconds. This calculation shows argon as a solid. "
+     "Compare the trajectory, the radial distribution and the displacement "
+     "with argon_gas and argon_liquid."},
+    {"noble_gas_speeds",
+     "ECCE-MD, Lennard-Jones atoms, 256 each of Ne, Ar, Kr and Xe in one box, "
+     "300 K, about 20 bar, 400 ps after 100 ps of equilibration. This "
+     "calculation shows the speeds of four gases at one temperature: look at "
+     "the Speed Distribution of each element."},
+    {"water_liquid",
+     "ECCE-MD, SPC/E water, 216 molecules, 298 K, 1 bar, 80 ps after 20 ps of "
+     "equilibration; a run of a few minutes. This calculation shows liquid "
+     "water: look at the trajectory, the radial distribution of O to O and O "
+     "to H, and the density, which the run finds itself because the pressure "
+     "is given."},
     {"ar-gas-300K",
      "GROMACS, Lennard-Jones argon, 1000 atoms, 300 K, 20 bar, 2 ns. This "
      "calculation shows the Maxwell-Boltzmann distribution of atomic speeds "

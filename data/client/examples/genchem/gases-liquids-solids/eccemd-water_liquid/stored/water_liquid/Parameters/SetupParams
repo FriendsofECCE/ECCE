@@ -1,0 +1,16 @@
+ES.Runtype.ECCEMD.Ensemble|NPT||1|1|menu_input
+ES.Runtype.ECCEMD.EquilibrationEnsemble|NPT||1|1|menu_input
+ES.Runtype.ECCEMD.EquilibrationSteps|10000||1|1|integer_input
+ES.Runtype.ECCEMD.FrameEvery|500||1|1|integer_input
+ES.Runtype.ECCEMD.MaxSteps|5000||1|1|integer_input
+ES.Runtype.ECCEMD.Pressure|1||1|1|float_input
+ES.Runtype.ECCEMD.Seed|1||1|1|integer_input
+ES.Runtype.ECCEMD.StageEquilibrate|1||1|1|toggle_input
+ES.Runtype.ECCEMD.StageMinimise|1||1|1|toggle_input
+ES.Runtype.ECCEMD.Steps|40000||1|1|integer_input
+ES.Runtype.ECCEMD.Temperature|298||1|1|float_input
+ES.Runtype.ECCEMD.ThermoEvery|500||1|1|integer_input
+ES.Runtype.ECCEMD.TimeStep|2||1|1|float_input
+ES.Theory.ECCEMD.Cutoff|9||1|1|float_input
+ES.Theory.ECCEMD.TailCorrection|1||1|1|toggle_input
+ES.Theory.ECCEMD.WaterModel|SPC/E (rigid)||1|1|menu_input
