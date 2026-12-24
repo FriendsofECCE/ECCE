@@ -120,7 +120,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `residues` `rotamers` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
 `savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
 `scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
-`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep` `stepseries`
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
 `selectbonds` `selectelem` `selection` `selectnub` `showh` `showwater`
 `silentedit` `smiles` `solvate` `specclick` `specfactor` `spectrumcsv` `stamp`
@@ -576,7 +576,7 @@ Cell`, then `unitcell [step=N|cif=FILE|calc=URL|cell=5.43 or A,B,C,AL,BE,GA]
 
 `STRESSVEC` (kbar, compression positive, one 3x3 tensor per step of `TEVEC`) is
 written for Quantum ESPRESSO relaxations only; Geometry Step Plots shows it in
-GPa, tension positive. ECCE-PW and CP2K have `PRESSVEC` per step instead.
+GPa, tension positive (`stepseries Stress xx`). ECCE-PW and CP2K have `PRESSVEC` per step instead.
 
 ## Reading final periodic stress
 

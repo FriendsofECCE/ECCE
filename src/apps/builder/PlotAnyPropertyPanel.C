@@ -422,6 +422,14 @@ void PlotAnyPropertyPanel::addCellChoices(map<wxString,wxString>& axisNames)
 }
 
 
+bool PlotAnyPropertyPanel::showSeries(const wxString& name)
+{
+  if (!p_yaxis || !p_yaxis->SetStringSelection(name)) return false;
+  doAxisChoice();
+  return true;
+}
+
+
 int PlotAnyPropertyPanel::getSelectionSize(ewxChoice* axis)
 {
   int ret = -1;

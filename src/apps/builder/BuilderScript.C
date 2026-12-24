@@ -248,6 +248,7 @@
 #include "StructLib.H"
 #include "VizPropertyPanel.H"
 #include "MomentsPanel.H"
+#include "PlotAnyPropertyPanel.H"
 #include "StressPanel.H"
 #include "UnitCellPanel.H"
 #include "BondOrderPanel.H"
@@ -3359,6 +3360,15 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         for (size_t i = 1; cell && i < w.size(); i++)
           if (!cell->set(w[i])) outcome = "FAIL: " + w[i];
         if (cell) fprintf(stderr, "BUILDER: unitcell\n%sunitcell end\n", cell->text().c_str());
+      } else if (w[0] == "stepseries" && w.size() > 1) {
+        // stepseries <name>: that series on the y axis of Geometry Step Plots.
+        const std::string name = line.substr(line.find("stepseries") + 11);
+        bool shown = false;
+        for (PropertyPanel *panel : PropertyPanel::getPanels(
+                 p_calculation->getURL().toString(), "", this))
+          if (auto *any = dynamic_cast<PlotAnyPropertyPanel*>(panel))
+            shown = any->showSeries(name) || shown;
+        if (!shown) outcome = "FAIL: no series " + name;
       } else if (w[0] == "stressinfo") {
         bool found = false;
         for (PropertyPanel *panel : PropertyPanel::getPanels(

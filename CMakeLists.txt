@@ -4902,6 +4902,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_packing_cells PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The Unit Cell panel on a silicon cell relaxation: references, stress (#702).
+  add_test(NAME apps_unit_cell
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/unit_cell_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_unit_cell PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Coordination polyhedra: octahedral complex, silicate tetrahedra, a
   # perovskite cell with its boundary octahedra, a skewed cell, a tiny cell
   # two calculations in one Builder, Invert Selection and Nubs (#1432).
