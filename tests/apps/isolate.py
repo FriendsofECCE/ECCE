@@ -50,6 +50,7 @@ import socket
 import sys
 import tempfile
 import time
+import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
 import patience  # noqa: E402
@@ -290,6 +291,15 @@ def homeOverlay(install, state, dataserverPort):
     return home
 
 
+def unpackStored(folder):
+    """Turn an installed example set's stored.zip into plain stored/ folders."""
+    archive = os.path.join(folder, "stored.zip")
+    if os.path.exists(archive):
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(folder)
+        os.unlink(archive)
+
+
 def _faultExamples(install, home, kind):
     """Give `home` its own copy of the docking examples with a refusable
     stored/ tree ("stamp": wrong stamp; "calc": two stored calcs), so the
@@ -309,6 +319,7 @@ def _faultExamples(install, home, kind):
                 _link(os.path.join(target, e), os.path.join(cur, e))
     os.unlink(dst)
     shutil.copytree(os.path.join(install, rel), dst, symlinks=True)
+    unpackStored(os.path.join(dst, "docking"))
     for b, d, _f in os.walk(os.path.join(dst, "docking")):
         if "stored" not in d:
             continue

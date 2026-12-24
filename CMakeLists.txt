@@ -1594,9 +1594,25 @@ install(TARGETS eccejobcontrol eccejobmaster eccejobstore
 # ecce-dataserver-start (basis-set seed, the data-server seed tar, the
 # vendored help tarball/CGI source) to build the server's own document
 # root, and nothing else ever opens it, so it is server content.
+#
+# The examples' stored/ folders, 9,500 small files, go in as one archive per
+# set (#569): a virus scanner makes every file of an installation cost time.
 if(EXISTS ${CMAKE_SOURCE_DIR}/data/client)
+  set(_stored_exclude)
+  if(PYTHON3_EXECUTABLE)
+    set(_stored_exclude REGEX "/data/client/examples/.*/stored$" EXCLUDE)
+    add_custom_target(example_archives ALL
+                      COMMAND ${PYTHON3_EXECUTABLE}
+                              ${CMAKE_SOURCE_DIR}/tools/examples/pack_stored.py
+                              ${CMAKE_SOURCE_DIR}/data/client/examples
+                              ${CMAKE_BINARY_DIR}/example-archives
+                      COMMENT "Example sets: stored calculations in one archive per set"
+                      VERBATIM)
+    install(DIRECTORY ${CMAKE_BINARY_DIR}/example-archives/
+            DESTINATION data/client/examples COMPONENT client)
+  endif()
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/client DESTINATION data
-          COMPONENT client ${ECCE_PACK_EXCLUDE_client})
+          COMPONENT client ${ECCE_PACK_EXCLUDE_client} ${_stored_exclude})
 endif()
 # The commit an install was built from, beside Version: tests/apps refuses an
 # install of another commit instead of reporting its faults as this tree's
@@ -2855,6 +2871,15 @@ add_test(NAME elementlayout COMMAND elementlayout_test)
 add_executable(elementdata_test tests/builder/elementdata_test.C)
 target_link_libraries(elementdata_test PRIVATE eccetdat ecceutil)
 add_test(NAME elementdata COMMAND elementdata_test ${CMAKE_SOURCE_DIR}/data/client/config/ElementData)
+# The examples' archives read the same as the folders they are made from (#569).
+if(TARGET example_archives)
+  add_executable(stored_files_test tests/dsm/stored_files_test.C)
+  target_link_libraries(stored_files_test PRIVATE eccedsi ZLIB::ZLIB)
+  add_test(NAME stored_files COMMAND stored_files_test
+           ${CMAKE_SOURCE_DIR}/data/client/examples
+           ${CMAKE_BINARY_DIR}/example-archives
+           ${CMAKE_BINARY_DIR}/stored-files-test)
+endif()
 # The Density Map's picture of a calculation folder without the Builder (#215).
 add_executable(densitymap_shot tests/builder/densitymap_shot.C src/apps/builder/DensityMapDraw.C)
 target_include_directories(densitymap_shot PRIVATE src/apps/builder ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})

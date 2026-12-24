@@ -170,8 +170,8 @@ def check_name_collisions(display, data, work):
                 os.symlink(os.path.join(original, rel, name),
                            os.path.join(dest, name))
     examples = os.path.join(home, "data", "client", "examples")
-    source = os.path.join(original, "data", "client", "examples", "workflows",
-                          "aminopyridine-protonation")
+    # the source tree's: an install has the stored/ folders in one archive
+    source = os.path.join(SET, "aminopyridine-protonation")
     cases = (("collision-a", "Collision_A", "First", "geometry", True),
              ("collision-a", "Collision_A", "Second", "geometry.last", False),
              ("collision-b", "Collision_B", "Third", "geometry.max", False))

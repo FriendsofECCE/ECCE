@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 import apps
 
@@ -369,12 +370,24 @@ def staleInstall(root, setIds):
     problems = []
     base = os.path.join(root, "data", "client", "examples")
     for setId in setIds:
-        for b, d, _f in os.walk(os.path.join(base, setId)):
-            if "stored" not in d:
+        folder = os.path.join(base, setId)
+        packed = {}
+        archive = os.path.join(folder, "stored.zip")
+        if os.path.exists(archive):
+            with zipfile.ZipFile(archive) as z:
+                packed = {os.path.join(folder, n[:-len("/stored/stamp")]): z.read(n)
+                          for n in z.namelist() if n.endswith("/stored/stamp")}
+        elif not any("stored" in d for _b, d, _f in os.walk(folder)):
+            problems.append("%s: no stored calculations" % folder)
+        for b, d, _f in os.walk(folder):
+            if b not in packed and "stored" not in d:
                 continue
             try:
-                with open(os.path.join(b, "stored", "stamp")) as f:
-                    have = f.readline().rstrip("\n")
+                if b in packed:
+                    have = packed[b].decode().split("\n")[0]
+                else:
+                    with open(os.path.join(b, "stored", "stamp")) as f:
+                        have = f.readline().rstrip("\n")
             except OSError:
                 problems.append("%s: stored/stamp unreadable" % b)
                 continue
