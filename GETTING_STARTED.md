@@ -25,7 +25,8 @@ sudo apt-get install -y \
 
 `libxc-dev` and `libeigen3-dev` are for ecce-qm, the engine ECCE bundles (code
 ECCE-QM); without them the build downloads libxc and Eigen at configure time,
-as it always does for libcint. `-DECCE_BUILD_QM=OFF` leaves the engine out.
+as it always does for libcint. `-DECCE_BUILD_QM=OFF` leaves the engine out,
+and with it ecce-pw, the plane-wave code ECCE-PW, which needs the same two.
 
 On Rocky 9 (with EPEL and CRB enabled) and Fedora the Coin3D packages are
 `Coin4-devel` (runtime `Coin4`) and `mesa-libEGL-devel`; OpenSSL is

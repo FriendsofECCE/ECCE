@@ -3247,8 +3247,9 @@ calculation's outputs. Scene command `mdfiles <command>` (panel open): `state`;
 `csv <path>`, `png <path>`. Each logs `BUILDER: mdfiles plots=.. curves=.. points=..
 x=[label] y=[label] text`, or `failed: reason`.
 
-**ECCE-PW (#1189) is not offered yet**: the plane-wave code (`docs/pw/README.md`)
-is a code only in a build with `-DECCE_OFFER_PW=ON`. Collinear spin:
+**ECCE-PW (#1032) is the built-in plane-wave code for teaching** (`docs/pw/README.md`),
+the pack `packs/ECCE-PW` that comes with ECCE; it runs on `localhost` without
+registration (a build with `-DECCE_OFFER_PW=OFF` leaves it out). Collinear spin:
 `ES.Theory.ECCEPW.Spin` (0/1), `.StartMoment` (Bohr magnetons for Fe, Co, Ni, Mn, Cr, O; 0: Fe 3, Co 2,
 Ni 1, Mn 4, Cr 3, O 1, others 0.5), `.FixMoment` and `.TotalMoment`. A multiplicity above 1 switches spin on with
 total moment multiplicity - 1 (a doublet of an odd metal cell does not). The density of states with spin is
@@ -3289,9 +3290,9 @@ The panel draws spin down dashed and the DOS as two curves with a key; `EFERMI` 
 The names follow the `*BETA` keys of the open-shell codes, so ECCE-PW can use them later.
 The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
-**ECCE-MD (#1181) is not offered yet**: the program is installed
-(`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
-in a build with `-DECCE_OFFER_MD=ON` (the pack `packs/ECCE-MD`). `importfile` of its
+**ECCE-MD (#1031)**, the pack `packs/ECCE-MD` that comes with ECCE, runs on
+`localhost` without registration (`$ECCE_HOME/bin/ecce-md input`, keywords in
+`docs/md/README.md`; a build with `-DECCE_OFFER_MD=OFF` leaves the code out). `importfile` of its
 `eccemd.mdout` needs `ecce-parse-traj.txt`, or `eccemd.mdin` and `eccemd.gro`, in the same folder. It is the
 built-in classical MD engine for teaching: noble gases, water, NaCl, methane,
 ethane, propane, methanol and mixtures. Theory `FF/BuiltIn`, run types Molecular

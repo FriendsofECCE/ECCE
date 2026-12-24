@@ -1,13 +1,18 @@
 # ECCE-MD
 
-**Not offered yet.** ECCE-MD comes with ECCE but is not in the menus. This page
-describes how it will be used.
-
 ECCE-MD is a small program for classical molecular dynamics, meant for teaching:
 some hundred to a few thousand atoms on the computer you are sitting at, with
 nothing to install or register. It knows neon, argon, krypton, xenon, water,
-methane, ethane, propane, methanol, Na⁺ and Cl⁻, and mixtures of them. For other
-molecules or larger systems use GROMACS.
+methane, ethane, propane, methanol, Na⁺ and Cl⁻, and mixtures of them.
+
+Use it to see how a gas, a liquid and a solid differ, how fast molecules move,
+what surrounds a molecule in a liquid, and what temperature and pressure are in a
+simulation. **It is not a research code**: for other molecules, solutions of
+proteins, long runs or larger systems use GROMACS or LAMMPS.
+
+To start: **File > New > ECCE-MD Calculation...** in the Organizer, build one
+molecule or a crystal in the **Builder**, look at the settings in the **Editor**,
+and click **Launch**. The machine is this computer; nothing has to be registered.
 
 ## The box
 

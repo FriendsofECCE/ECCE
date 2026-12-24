@@ -1,11 +1,13 @@
 <ResourceDescriptor>
-  <!-- ECCE-PW (#1189), in the build only with ECCE_OFFER_PW (pack.txt, "offer"). -->
+  <!-- ECCE-PW (#1189), built in (src/pw); left out with ECCE_OFFER_PW off (pack.txt, "offer").
+       No place in the list "preferences": an older stored choice would hide it. -->
   <ResourceType name="eccepw_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ECCE-PW">
     <SortPriority>74</SortPriority>
     <ListPlace group="solids" order="5"/>
-    <CodeEntry noWorkflow="not offered for general use yet (#1189)"
-               noPreferences="not offered for general use yet (#1189)"/>
+    <ListPlace list="workflow" order="75"/>
+    <CodeEntry colour="#5c940d" state="core"
+               text="Built-in plane-wave DFT for teaching: crystals of a few atoms; nothing to install."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>calceccepw.svg</Normal>

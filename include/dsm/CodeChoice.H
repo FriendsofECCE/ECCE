@@ -9,7 +9,7 @@
 // Existing calculations of a hidden code are never affected.
 //
 // The choice is per user (EcceGlobal "Codes.Shown", a string list).  With no
-// stored choice the default is ECCE-QM plus every code registered on a
+// stored choice the default is the built-in codes plus every code registered on a
 // machine, or the site's list (siteconfig/Codes) when one exists.
 /////////////////////////////////////////////////////////////////////////////
 

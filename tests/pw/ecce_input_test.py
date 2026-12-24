@@ -132,7 +132,7 @@ def registered():
     spec = build_pack.read_spec(REPO / 'packs/ECCE-PW/pack.txt')
     files = [path for _, path in build_pack.tree_files(spec)]
     check(len(files) == 13 and all(f.is_file() for f in files), 'the files of the pack', files)
-    check(spec.get('offer') == 'ECCE_OFFER_PW' and 'ECCE-PW' not in build_pack.preinstalled(), 'behind its switch')
+    check(spec.get('offer') == 'ECCE_OFFER_PW' and 'ECCE-PW' in build_pack.preinstalled(), 'comes with ECCE, unless its switch is off')
     edml = (REPO / 'data/client/cap/ECCE-PW.edml').read_text()
     source = (PARSERS / 'ai.eccepw').read_text()
     read = {re.sub(r'%d$', '', k) for k in re.findall(r"'(ES\.[\w.%]+)'", source)}

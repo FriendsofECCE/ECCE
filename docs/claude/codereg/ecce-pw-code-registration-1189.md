@@ -1,15 +1,16 @@
 ---
 type: map
-title: "ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack behind ECCE_OFFER_PW (#1189)"
+title: "ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack that comes with ECCE (#1189)"
 area: codereg
 paths: ["packs/ECCE-PW/pack.txt", "packs/ECCE-PW/resource.xml", "data/client/cap/ECCE-PW.edml", "scripts/parsers/ai.eccepw", "scripts/parsers/eccepw.desc", "scripts/parsers/eccepw.parse", "scripts/parsers/ECCE-PW.expt", "scripts/parsers/pw_lattice.py", "scripts/parsers/eccepw_job.py", "scripts/codereg/eccepwtheory.dlg", "scripts/codereg/eccepwruntype.dlg", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/pw/ecce_input_test.py"]
 issues: [1032, 1189]
 ---
-- **Hidden**: `offer ECCE_OFFER_PW` in `pack.txt` keeps the pack out of the build
-  while that CMake switch is off; on, it is unpacked with the preinstalled packs
-  (`--also`), and the program and `third_party/pseudodojo` are installed. To
-  offer it for good: name in `packs/preinstalled.txt`, `offer` line out, the
-  `<CodeEntry>` filled, `NOT_IN_MENU` in `tests/dialogs/cases.py`.
+- **Offered** as a pack that comes with ECCE. With the CMake switch of `offer
+  ECCE_OFFER_PW` in `pack.txt` off (as with `ECCE_BUILD_QM=OFF`) the pack
+  (`--without`), the program and `third_party/pseudodojo` stay out.
+- **No `<ListPlace list="preferences">`**, as for ECCE-MD: a choice stored before
+  the record `Codes.Offered` would then hide the code. Both show unasked because
+  `CodeChoice::registeredCode` asks `RefMachine::bundledCode`, not for a path.
 - **Dialogs only as .dlg**: the `.edml` names `x.dlg`, and `JCode.C` then runs
   `ecce-dialog` whatever `ECCE_NATIVE_DIALOGS` says. There is no Python form.
 - **Keys**: `ES.*.PW.*` where the meaning is that of Quantum ESPRESSO, so a
