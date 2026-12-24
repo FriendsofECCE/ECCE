@@ -1,0 +1,19 @@
+ES.Runtype.ECCEPW.BandPath|L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5; W 0.5 0.25 0.75; K 0.375 0.375 0.75; G 0 0 0||1|1|text_input
+ES.Runtype.ECCEPW.BandSteps|20||1|1|integer_input
+ES.Runtype.ECCEPW.Bands|1||1|1|toggle_input
+ES.Runtype.ECCEPW.Dos|1||1|1|toggle_input
+ES.Runtype.ECCEPW.DosGrid|12 12 12||1|1|text_input
+ES.Runtype.ECCEPW.DosWidth|0||1|1|float_input
+ES.Runtype.PW.PrintForces|1||1|1|toggle_input
+ES.Runtype.PW.PrintStress|0||1|1|toggle_input
+ES.Theory.ECCEPW.CutoffLevel|Own value||1|1|menu_input
+ES.Theory.ECCEPW.Functional|PBE||1|1|menu_input
+ES.Theory.ECCEPW.Spin|0||1|1|toggle_input
+ES.Theory.PW.EcutWfc|88||1|1|float_input
+ES.Theory.PW.KPointScheme|Monkhorst-Pack grid||1|1|menu_input
+ES.Theory.PW.KPointsNk1|6||1|1|integer_input
+ES.Theory.PW.KPointsNk2|6||1|1|integer_input
+ES.Theory.PW.KPointsNk3|6||1|1|integer_input
+ES.Theory.PW.KPointsSk1|0||1|1|integer_input
+ES.Theory.PW.KPointsSk2|0||1|1|integer_input
+ES.Theory.PW.KPointsSk3|0||1|1|integer_input

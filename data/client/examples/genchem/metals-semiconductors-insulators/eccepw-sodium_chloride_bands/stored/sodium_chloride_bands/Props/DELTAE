@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvector name="DELTAE" rowLabel="Wave Step" rows="1" units="Hartree">
+
+  <step number="1">2.799e-02</step>
+  <step number="2">8.134e-03</step>
+  <step number="3">1.455e-04</step>
+  <step number="4">5.756e-06</step>
+  <step number="5">1.716e-07</step>
+  <step number="6">1.592e-07</step>
+  <step number="7">6.584e-10</step>
+  <step number="8">1.222e-11</step>
+
+</tsvector>

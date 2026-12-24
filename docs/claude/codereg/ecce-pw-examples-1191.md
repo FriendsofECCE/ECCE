@@ -8,7 +8,9 @@ issues: [1191, 1190, 1032]
 1. `tools/examples/make_pw_bands.py ECCE_PW [NAME]`: input by `ai.eccepw`, run, output and
    a new `stored/stamp` (the Organizer finds an `.epwout` by the stamp only).
 2. `ECCE_TEST_HOME=<installed tree> tools/examples/preparse.py genchem`; keep only the changed
-   example from the result.
+   example from the result. A new example needs an empty `stored/<calc>/` folder in the installed
+   tree first (git keeps none): without it the Organizer does not list the `.epwout`, and
+   preparse.py waits 15 minutes and stores nothing.
 
 - The three must stay comparable: one path (all face-centred cubic), one opening window. The
   window begins at a multiple of 5 eV, at the lowest -15 (`BandPlot::defaultRange`).
