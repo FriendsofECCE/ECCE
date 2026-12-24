@@ -51,7 +51,9 @@ def text(out, name):
 
 
 def views(display, url, out, wanted):
-    scene = "".join("mofield %s\nmopanel %s\nmosurf s_%s\n" % (label, tag, tag)
+    #  "mopanel" draws and logs the frames; "motable" writes the panel's texts.
+    scene = "".join("mofield %s\nmopanel d_%s\nmosurf s_%s\nmotable %s\n"
+                    % (label, tag, tag, tag)
                     for label, tag, _, _ in wanted)
     res = omo.runBuilder(display, url, out, scene)
     for label, tag, signed, words in wanted:
