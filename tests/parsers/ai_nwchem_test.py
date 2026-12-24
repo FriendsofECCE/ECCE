@@ -2,6 +2,8 @@
 """Replay original-Perl NWChem decks, all files, streams and exit statuses.
 
 Only --capture-perl writes answers; it requires the original Perl script.
+The four constraint cases with symmetry are the port's own answers: the Perl left autosym on
+beside held values, and NWChem then lets go of them (#1514).
 --artifacts preserves fresh run directories for independent cmp/sha256sum.
 """
 import os
