@@ -64,6 +64,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [ECCE's own ssh master (ECCE_SSH_CONTROL_DIR): one login per host per state directory](owned-ssh-master.md)
 - [The calculation summary shows the allocation and how much is left (#613)](allocation-left-613.md)
 - [Test suites get a per-run state directory, ports and X display](test-suites-isolate-per-run.md)
+- [Time limits in tests stretch with the machine; a broken program is a skip with its reason](test-limits-stretch-on-a-busy-machine.md)
 - [Full builds and long suites go to radium/tellurium via tools/offload](long-suites-go-to-offload-hosts.md)
 - [Windows local jobs: paths in sh scripts, the job id, Strawberry perl, the broker](windows-local-jobs-pitfalls.md)
 - [Windows stream pipes are always blocking: peek before read on the GUI thread](windows-stream-pipes-block.md)

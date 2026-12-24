@@ -445,6 +445,10 @@ distinct when generating decks. CP2K project names and QE prefixes still use
 their existing identifier filtering and 40-character limit. Regression test:
 `ctest -R inputgen_titles`.
 
+Every `ctest` run ends with a short list: failed, skipped with the reason, slow.
+For a log of a run: `tests/summary.py LOG`. Time limits stretch on a busy machine;
+`ECCE_TEST_PATIENCE=4` stretches them by hand.
+
 ## Input generator byte parity
 
 `tests/dialogs/run_tests.py` checks dialog fixed-choice values by running
