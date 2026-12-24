@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -161,7 +162,9 @@ def run(tree, interpreter, script, args, data, initial):
                               cwd=tmp, env=dict(os.environ, ECCE_HOME=str(tree)), timeout=60)
         files = {str(p.relative_to(work)): p.read_bytes().hex()
                  for p in sorted(work.rglob('*')) if p.is_file()}
-        return dict(stdout=proc.stdout.hex(), stderr=proc.stderr.hex(), rc=proc.returncode, files=files)
+        # The SCF iterations per step came after the Perl (#706); cases.py has them.
+        stdout = re.sub(rb'key: SCF(?:ITER|CONV)VEC\n(?:.*\n)*?END\n', b'', proc.stdout)
+        return dict(stdout=stdout.hex(), stderr=proc.stderr.hex(), rc=proc.returncode, files=files)
 
 
 def main():

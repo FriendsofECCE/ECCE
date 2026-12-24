@@ -531,6 +531,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58696731378142e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 2: begin-line=723 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -540,6 +548,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58702129949684e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 3: begin-line=1119 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -549,6 +565,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58713203303953e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 4: begin-line=1515 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -558,6 +582,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58719597708233e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 5: begin-line=1911 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -567,6 +599,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58721530627189e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 6: begin-line=2295 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -576,6 +616,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58721937060117e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 7: begin-line=2679 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -585,6 +633,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58722028283152e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 8: begin-line=3063 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -594,6 +650,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58722034347918e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 9: begin-line=3393 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -603,6 +667,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -5.58722034472978e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
   Begin=begin%total dipole

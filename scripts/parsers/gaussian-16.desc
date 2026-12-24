@@ -400,6 +400,16 @@ Skip=0
 Lines=4
 [END]
 
+# SCFITERVEC and SCFCONVVEC, the SCF iterations and convergence per step (#706),
+# come from gaussian-16.energy with ESCFVEC: the count is on the energy line, a failure on the line before it.
+[SCFNOTMET]
+Script=gaussian-16.scfnotmet
+Begin=Convergence criterion not met
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
 [ESCF1][ESCFVEC]
 Script=gaussian-16.energy
 Begin=SCF Done\:

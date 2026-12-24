@@ -556,6 +556,14 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       size: 1
       values: -74.9630723441
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 7
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -74.9630723441
@@ -573,6 +581,14 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       size: 1
       values: -74.9657580684
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -74.9657580684
@@ -590,6 +606,14 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       size: 1
       values: -74.9658664252
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 7
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -74.9658664252
@@ -607,6 +631,14 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       size: 1
       values: -74.9659011756
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -74.9659011756

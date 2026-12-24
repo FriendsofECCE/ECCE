@@ -770,6 +770,18 @@ ERROR / "SCF NOT CONVERGED AFTER 5 CYCLES" banner. Hand-edited on purpose, to
 exercise the failure branch of `orca.scfhist`; the wording of ORCA's failure
 banner is from its manual, not from a captured run.
 
+### Derived: `gaussian-16/nh3_opt_scf_failed.log` (#706)
+
+`nh3_dummy_zmat_opt.log` with the SCF of step 2 made to fail: the line
+` >>>>>>>>>> Convergence criterion not met.` put before its `SCF Done`, and the
+cycles set to 129.
+
+### `nwchem/h2o_dft_optfreq.eprint` + `.nw`, `nwchem/h2o_opt_scf_failed.eprint` + `.nw` (#706, #602)
+
+Real NWChem 7.2.3 runs of water: B3LYP/6-31G* `task dft optimize` followed by
+`task dft frequencies`, and an optimisation whose SCF is limited to 4
+iterations, which NWChem ends at the first step.
+
 ### Derived: `cp2k/nio_u_opt_scf_failed.cp2kout` (#706)
 
 `cp2k/nio_u_opt.cp2kout` with the "SCF run converged" line of step 2 replaced

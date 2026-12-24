@@ -286,6 +286,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -7.49630723104582e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 2: begin-line=636 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -295,6 +303,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -7.49658550712696e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 3: begin-line=992 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -304,6 +320,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -7.49659009962720e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
   block 4: begin-line=1293 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
     key: TE
       size: 1
@@ -313,6 +337,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -7.49659011909448e+01
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
   Begin=begin%total dipole

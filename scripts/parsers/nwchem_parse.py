@@ -155,7 +155,7 @@ def vib(source):
     write(b"units:\nAngstrom\nEND\n")
 
 
-def scalar(source, runtype):
+def scalar(source, runtype, directory=""):
     label = source.readline()
     key, unit = b"", None
     entries = ((b"begin%gradient norm", b"EGRAD", b"Hartree/Bohr"),
@@ -177,16 +177,39 @@ def scalar(source, runtype):
             break
     if key == b"EGRAD" and runtype not in ("Geometry", "GeoVib"):
         return
+    if key in (b"DELTAE", b"DEWVEC") and "Geo" in runtype and match(rb" (dft|scf)%", label):
+        with open(os.path.join(directory, "parseScf"), "ab") as count:
+            count.write(b".")
     emit(key, source.readline(), unit)
 
 
-def te(source, runtype):
+def scf_step(directory, converged):
+    # One geometry step: every SCF iteration since the last gradient, the line
+    # search included.  The trace has no total, so scalar() counts them (#706).
+    try:
+        count = os.path.getsize(os.path.join(directory, "parseScf"))
+        os.remove(os.path.join(directory, "parseScf"))
+    except OSError:
+        return
+    emit(b"SCFITERVEC", raw(count), b"NA")
+    emit(b"SCFCONVVEC", raw(converged), b"NA")
+
+
+def scffailed(source, directory):
+    # "failed" is repeated by every caller of the SCF; only the SCF's own counts.
+    source.readline()
+    if match(rb" (dft|scf)%end%exit", source.readline()):
+        scf_step(directory, 0)
+
+
+def te(source, runtype, directory=""):
     source.readline()
     value = source.readline()[:-1]
     geometry = "Geo" in runtype
     emit(b"TE", value + (b"\n" if geometry else b""), b"Hartree")
     if geometry:
         emit(b"TEVEC", value + b"\n", b"Hartree")
+        scf_step(directory, 1)
 
 
 def symmetry(source):
@@ -464,10 +487,10 @@ def main(kind):
         vector(kind, source)
     elif kind in ("nmr", "spindipole"):
         tensors(kind, source)
-    elif kind in ("symlab", "molab", "mdheader", "mdprop"):
+    elif kind in ("symlab", "molab", "mdheader", "mdprop", "scffailed"):
         globals()[kind](source, directory)
     elif kind in ("scalar", "te"):
-        globals()[kind](source, runtype)
+        globals()[kind](source, runtype, directory)
     elif kind == "version":
         value = next((line for line in source if b"begin" not in line), b"")
         emit(b"VERSION", value)

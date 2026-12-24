@@ -324,11 +324,21 @@ Frequency=last
 End=task
 [END]
 
+# SCF iterations and convergence per geometry step (#706) come with the energy
+# of the step's gradient; nwchem.scalar has counted the iterations.
 [TEVEC]
 Script=nwchem.te
 Begin=task_gradient%begin%total energy
 Frequency=all
 End=task
+[END]
+
+[SCFFAILED][SCFITERVEC][SCFCONVVEC]
+Script=nwchem.scffailed
+Begin=^failed\s*$
+Frequency=all
+Skip=0
+Lines=2
 [END]
 
 [EMP2]

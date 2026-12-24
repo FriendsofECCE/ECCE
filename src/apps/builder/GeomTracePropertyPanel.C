@@ -497,6 +497,10 @@ void GeomTracePropertyPanel::fillPlot()
     return;
   }
 
+  PropVector *conv = prop->rowLabel() == "Geometry Step"
+      ? dynamic_cast<PropVector*>(getCalculation()->getProperty("SCFCONVVEC")) : NULL;
+  if (conv) StepPlotAxes::markNotConverged(p_plotCtrl, stepData, arrayData, conv->values());
+
   p_plotCtrl->setIntegerX(true);
   p_plotCtrl->setXAxisLabel(StepPlotAxes::xAxisName(prop->rowLabel(), getCalculation()));
   p_plotCtrl->setReadout("Step", "", "", shaped.yName, shaped.yUnit);

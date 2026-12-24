@@ -189,7 +189,9 @@ def capture(tree, original, case, script, data, args, seeds, work, artifacts):
         cmd = (["perl", str(path)] if original else ["python3", str(path)]) + list(args)
         proc = subprocess.run(cmd, input=data, cwd=str(directory), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, timeout=10)
-        files = {p.name: p.read_bytes() for p in directory.iterdir() if p.is_file()}
+        files = {p.name: p.read_bytes() for p in directory.iterdir()
+                 # nwchem.scalar's iteration count came after the Perl (#706)
+                 if p.is_file() and p.name != 'parseScf'}
         values = dict(stdout=proc.stdout, stderr=proc.stderr, rc=str(proc.returncode).encode("ascii"),
                       files=b"".join(n.encode("ascii") + b"\0" + str(len(v)).encode("ascii") + b"\0" + v
                                      for n, v in sorted(files.items())))

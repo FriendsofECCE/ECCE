@@ -1,0 +1,287 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    g16-nh3-opt-scf-failed
+desc:    gaussian-16.desc
+fixture: gaussian-16/nh3_opt_scf_failed.log (701 lines)
+args:    '.' 'Geometry' 'SCF' 'RHF' '0'
+
+[ORBOCC1][ORBOCCBETA]  Script=gaussian-16.orbocc  Freq=last  Skip=-  Lines=-
+  Begin=Orbital symmetries
+  End=Condensed to atoms
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=638 fed=11 rc=0 first-fed=' Orbital symmetries:'
+    key: ORBOCC
+      size: 21
+      rowlabels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21
+      values: 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    key: ORBSYM
+      size: 21
+      rowlabels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21
+      values: A1 A1 E E A1 A1 E E E E A1 A1 E E A1 E E A1 E E A1
+
+[GEOMTRACE]  Script=gaussian-16.geomtrace-input  Freq=all  Skip=5  Lines=-
+  Begin=Input orientation\:
+  End=--------------------------------------
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=135 fed=5 rc=0 first-fed='      1          7           0        0.000000    0.000000    1.000000'
+    (script emitted no property)
+  block 2: begin-line=319 fed=5 rc=0 first-fed='      1          7           0        0.000000   -0.000000    0.981583'
+    (script emitted no property)
+  block 3: begin-line=456 fed=5 rc=0 first-fed='      1          7           0        0.000000   -0.000000    0.981911'
+    (script emitted no property)
+  block 4: begin-line=598 fed=5 rc=0 first-fed='      1          7           0        0.000000   -0.000000    0.981911'
+    (script emitted no property)
+
+[GEOMTRACE1]  Script=gaussian-16.geomtrace  Freq=all  Skip=5  Lines=-
+  Begin=Standard orientation\:
+  End=--------------------------------------
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=157 fed=5 rc=0 first-fed='      1          7           0        0.000000    0.000000    0.103632'
+    key: GEOMTRACE
+      size: 1 4 3
+      rowlabels: 1-N 2-H 3-H 4-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.103632 0.000000 0.949090 -0.241808 0.821936 -0.474545 -0.241808 -0.821936 -0.474545 -0.241808
+      units: Angstrom
+  block 2: begin-line=341 fed=5 rc=0 first-fed='      1          7           0        0.000000    0.000000    0.110989'
+    key: GEOMTRACE
+      size: 1 4 3
+      rowlabels: 1-N 2-H 3-H 4-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.110989 0.000000 0.929070 -0.258974 0.804598 -0.464535 -0.258974 -0.804598 -0.464535 -0.258974
+      units: Angstrom
+  block 3: begin-line=478 fed=5 rc=0 first-fed='      1          7           0        0.000000    0.000000    0.110858'
+    key: GEOMTRACE
+      size: 1 4 3
+      rowlabels: 1-N 2-H 3-H 4-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.110858 0.000000 0.931665 -0.258669 0.806846 -0.465833 -0.258669 -0.806846 -0.465833 -0.258669
+      units: Angstrom
+  block 4: begin-line=620 fed=5 rc=0 first-fed='      1          7           0        0.000000    0.000000    0.110858'
+    (script emitted no property)
+
+[EGRAD]  Script=gaussian-16.egrad  Freq=all  Skip=0  Lines=1
+  Begin=Cartesian Forces\:
+  begins=3 delivered=3 buffered_away=0
+  block 1: begin-line=270 fed=1 rc=0 first-fed=' Cartesian Forces:  Max     0.009272079 RMS     0.004643816'
+    key: EGRAD
+      size: 1
+      values: 0.009272079
+      units: Hartree/Bohr
+  block 2: begin-line=402 fed=1 rc=0 first-fed=' Cartesian Forces:  Max     0.002360488 RMS     0.001374614'
+    key: EGRAD
+      size: 1
+      values: 0.002360488
+      units: Hartree/Bohr
+  block 3: begin-line=529 fed=1 rc=0 first-fed=' Cartesian Forces:  Max     0.000355416 RMS     0.000143519'
+    key: EGRAD
+      size: 1
+      values: 0.000355416
+      units: Hartree/Bohr
+
+[EGRADVEC]  Script=gaussian-16.egradvec  Freq=last  Skip=3  Lines=-
+  Begin=             Forces
+  End=--------------------------------------
+  begins=3 delivered=1 buffered_away=2
+  block 1: begin-line=521 fed=5 rc=0 first-fed='      1        7          -0.000000000   -0.000000000   -0.000355416'
+    key: EGRADVEC
+      size: 4 3
+      rowlabels: 1 2 3 4
+      columnlabels: X Y Z
+      values: -0.000000000 -0.000000000 0.000355416 -0.000162015 0.000000000 -0.000118472 8.1007e-05 -0.000140309 -0.000118472 8.1007e-05 0.000140309 -0.000118472
+      units: Hartree/Bohr
+
+[KE][NNREPUL]  Script=gaussian-16.ke  Freq=all  Skip=0  Lines=1
+  Begin=N\-N\=
+  begins=2 delivered=2 buffered_away=0
+  block 1: begin-line=256 fed=1 rc=0 first-fed=' N-N= 1.196842192128D+01 E-N=-1.556869257729D+02  KE= 5.605078062503D+01'
+    key: NNREPUL
+      size: 1
+      values: 1.196842192128e+01
+      units: Hartree
+    key: KE
+      size: 1
+      values: 5.605078062503e+01
+      units: Hartree
+  block 2: begin-line=683 fed=1 rc=0 first-fed=' N-N= 1.207131186739D+01 E-N=-1.559145882661D+02  KE= 5.610288060177D+01'
+    key: NNREPUL
+      size: 1
+      values: 1.207131186739e+01
+      units: Hartree
+    key: KE
+      size: 1
+      values: 5.610288060177e+01
+      units: Hartree
+
+[DIPOLE2]  Script=gaussian-16.dipole  Freq=last  Skip=1  Lines=1
+  Begin=Dipole moment \(field\-independent basis\, Debye\)\:
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=666 fed=1 rc=0 first-fed='    X=             -0.0000    Y=             -0.0000    Z=             -1.9173  Tot=              1.9173'
+    key: DIPOLE
+      size: 3
+      rowlabels: X Y Z
+      values: -0.0000 -0.0000 -1.9173
+      units: Debye
+
+[QUADPOLE1]  Script=gaussian-16.quadpole  Freq=last  Skip=1  Lines=-
+  Begin=Quadrupole moment \(field\-independent basis\, Debye\-Ang\)\:
+  End=Traceless
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=668 fed=3 rc=0 first-fed='   XX=             -6.0591   YY=             -6.0591   ZZ=             -8.8781'
+    key: QUADPOLE
+      size: 6
+      rowlabels: XX XY XZ YY YZ ZZ
+      values: -6.0591 -0.0000 0.0000 -6.0591 0.0000 -8.8781
+
+[OCTAPOLE2]  Script=gaussian-16.octapole  Freq=last  Skip=1  Lines=3
+  Begin=Octapole moment \(field\-independent basis\, Debye\-Ang\*\*2\)\:
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=674 fed=3 rc=0 first-fed='  XXX=             -0.0000  YYY=              0.8653  ZZZ=             -1.8216  XYY=              0.0000'
+    key: OCTAPOLE
+      size: 10
+      rowlabels: XXX YYY ZZZ XYY XXY XXZ XZZ YZZ YYZ XYZ
+      values: -0.0000 0.8653 -1.8216 0.0000 -0.8653 -0.9518 0.0000 0.0000 -0.9518 0.0000
+
+[HEXPOLE]  Script=gaussian-16.hexpole  Freq=last  Skip=1  Lines=4
+  Begin=Hexadecapole moment \(field\-independent basis\, Debye\-Ang\*\*3\)\:
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=678 fed=4 rc=0 first-fed=' XXXX=             -9.0881 YYYY=             -9.0881 ZZZZ=             -9.6818 XXXY=              0.0000'
+    key: HEXPOLE
+      size: 15
+      rowlabels: XXXX YYYY ZZZZ XXXY XXXZ YYYX YYYZ ZZZX ZZZY XXYY XXZZ YYZZ XXYZ YYXZ ZZXY
+      values: -9.0881 -9.0881 -9.6818 0.0000 0.0000 0.0000 -0.3107 -0.0000 -0.0000 -3.0294 -3.1915 -3.1915 0.3107 -0.0000 0.0000
+
+[POLARIZ2][HYPERPOL1]  Script=gaussian-16.db  Freq=last  Skip=-  Lines=-
+  Begin= 1\\1\\GINC
+  End=Job cpu
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=687 fed=12 rc=0 first-fed=' 1\\1\\GINC-NIOBIUM\\FOpt\\RHF\\6-31G(d)\\H3N1\\ANDY\\27-Sep-2026\\0\\\\# HF/6-31G'
+    key: CPUSEC
+      size: 1
+      values: 2.8
+
+[MULLIKEN]  Script=gaussian-16.mulliken  Freq=all  Skip=2  Lines=-
+  Begin= Mulliken (atomic )?charges( and spin densities)?\:
+  End= Sum of Mulliken
+  begins=2 delivered=2 buffered_away=0
+  block 1: begin-line=227 fed=5 rc=0 first-fed='     1  N   -1.004454'
+    key: MULLIKEN
+      size: 4
+      values: -1.004454 0.334818 0.334818 0.334818
+      units: e
+  block 2: begin-line=654 fed=5 rc=0 first-fed='     1  N   -0.996257'
+    key: MULLIKEN
+      size: 4
+      values: -0.996257 0.332086 0.332086 0.332086
+      units: e
+
+[ROUTEFLAG]  Script=gaussian-16.routeflag  Freq=first  Skip=0  Lines=4
+  Begin=^ #
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=81 fed=4 rc=0 first-fed=' # HF/6-31G(d) Opt'
+    (script emitted no property)
+
+[SCFNOTMET]  Script=gaussian-16.scfnotmet  Freq=all  Skip=0  Lines=1
+  Begin=Convergence criterion not met
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=388 fed=1 rc=0 first-fed=' >>>>>>>>>> Convergence criterion not met.'
+    (script emitted no property)
+
+[ESCF1][ESCFVEC]  Script=gaussian-16.energy  Freq=all  Skip=0  Lines=1
+  Begin=SCF Done\:
+  begins=3 delivered=3 buffered_away=0
+  block 1: begin-line=202 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) =  -56.1839169250     A.U. after   10 cycles'
+    key: ESCF
+      size: 1
+      values: -56.1839169250
+      units: Hartree
+    key: ESCFVEC
+      size: 1
+      values: -56.1839169250
+      units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+    key: TE
+      size: 1
+      values: -56.1839169250
+      units: Hartree
+    key: TEVEC
+      size: 1
+      values: -56.1839169250
+      units: Hartree
+  block 2: begin-line=389 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) =  -56.1843385914     A.U. after  129 cycles'
+    key: ESCF
+      size: 1
+      values: -56.1843385914
+      units: Hartree
+    key: ESCFVEC
+      size: 1
+      values: -56.1843385914
+      units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 129
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 0
+      units: NA
+    key: TE
+      size: 1
+      values: -56.1843385914
+      units: Hartree
+    key: TEVEC
+      size: 1
+      values: -56.1843385914
+      units: Hartree
+  block 3: begin-line=516 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) =  -56.1843561033     A.U. after    8 cycles'
+    key: ESCF
+      size: 1
+      values: -56.1843561033
+      units: Hartree
+    key: ESCFVEC
+      size: 1
+      values: -56.1843561033
+      units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+    key: TE
+      size: 1
+      values: -56.1843561033
+      units: Hartree
+    key: TEVEC
+      size: 1
+      values: -56.1843561033
+      units: Hartree
+
+[PNTGRP]  Script=gaussian-16.symmetry  Freq=all  Skip=0  Lines=1
+  Begin= Full point group
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=154 fed=1 rc=0 first-fed=' Full point group                 C3V     NOp   6'
+    key: PNTGRP
+      size: 1
+      values: C3V
+  block 2: begin-line=338 fed=1 rc=0 first-fed=' Full point group                 C3V     NOp   6'
+    key: PNTGRP
+      size: 1
+      values: C3V
+  block 3: begin-line=475 fed=1 rc=0 first-fed=' Full point group                 C3V     NOp   6'
+    key: PNTGRP
+      size: 1
+      values: C3V
+  block 4: begin-line=617 fed=1 rc=0 first-fed=' Full point group                 C3V     NOp   6'
+    key: PNTGRP
+      size: 1
+      values: C3V
+

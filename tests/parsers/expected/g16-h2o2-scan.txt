@@ -2202,6 +2202,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.742305232
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.742305232
@@ -2219,6 +2227,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.762956163
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 11
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.762956163
@@ -2236,6 +2252,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.763224819
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.763224819
@@ -2253,6 +2277,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764890426
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764890426
@@ -2270,6 +2302,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764943425
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764943425
@@ -2287,6 +2327,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764950224
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764950224
@@ -2304,6 +2352,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764822830
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764822830
@@ -2321,6 +2377,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764884523
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764884523
@@ -2338,6 +2402,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764892849
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 11
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764892849
@@ -2355,6 +2427,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764897385
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764897385
@@ -2372,6 +2452,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764884329
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764884329
@@ -2389,6 +2477,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764991772
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764991772
@@ -2406,6 +2502,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764992420
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 7
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764992420
@@ -2423,6 +2527,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764412503
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764412503
@@ -2440,6 +2552,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764549181
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764549181
@@ -2457,6 +2577,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.764550161
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 7
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.764550161
@@ -2474,6 +2602,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.761521405
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.761521405
@@ -2491,6 +2627,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.761606843
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.761606843
@@ -2508,6 +2652,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.755360384
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 11
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.755360384
@@ -2525,6 +2677,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: -148.755574499
       units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
     key: TE
       size: 1
       values: -148.755574499

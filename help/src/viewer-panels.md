@@ -286,13 +286,26 @@ opacity, surface type, cell and polyhedra settings to their original values.
 
 ## SCF iterations and unconverged steps
 
-For ORCA, CP2K, Quantum ESPRESSO and ECCE-QM optimisations the Geometry Trace
-and the Geometry Step Plots offer two more series: **SCF Iterations per
+For ORCA, Gaussian 16, NWChem, CP2K, Quantum ESPRESSO and ECCE-QM
+optimisations the Geometry Trace and the Geometry Step Plots offer two more series: **SCF Iterations per
 Step** and **SCF Converged per Step** (1 yes, 0 no). When the SCF of a step
-did not converge, a line under the plot names it, for example "The SCF did
-not converge at steps 3 and 4: their energies are not reliable." The line is
-absent when every step converged. For CP2K with an outer SCF loop the count
-of a step is the sum over all its inner runs.
+did not converge, a large cross marks it on the curve, whatever series is
+plotted, and the key above the plot reads "SCF not converged". A line under the
+plot names the step too, for example "The SCF did not converge at steps 3 and
+4: their energies are not reliable." Cross and line are absent when every step
+converged.
+
+What is counted depends on the code:
+
+- **CP2K** with an outer SCF loop: the sum over all inner runs of the step.
+- **NWChem**: every SCF iteration since the last gradient, so the trial
+  structures of the line search are included. For Hartree-Fock the number can
+  be one or two larger than the iterations printed in the output, because
+  NWChem also reports steps it does not print. An SCF that fails ends an NWChem
+  optimisation: that step has an iteration count but no energy, so the cross
+  is on the SCF series only.
+- **Gaussian 16**: the cycles printed with each SCF energy. An optimisation
+  with frequencies has one more point, the SCF at the start of the frequencies.
 
 ## Relaxed scans
 
