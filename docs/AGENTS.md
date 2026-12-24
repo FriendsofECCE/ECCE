@@ -794,6 +794,8 @@ request). `VIBROT` holds those of the normal modes (10^-44 cgs), from a
 Gaussian 16 frequency run with the "VCD (circular dichroism)" run-type option
 (`ES.Runtype.Vibration.ComputeVCD`, `Freq=VCD`). The UV/Vis panel draws ECD
 below the absorption and has a Compare list; the vibrational panel draws VCD.
+Builder script: `uvvis form velocity|length`, `uvvis compare NAME|none`, `uvvis state`; a
+compared calculation without the chosen form is left out of the ECD spectrum, with a note.
 Two mirror-image molecules give opposite curves.
 
 On a relaxed scan or an IRC, a panel with the data of one structure (charges,

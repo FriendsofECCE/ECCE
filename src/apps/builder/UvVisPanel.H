@@ -54,6 +54,8 @@ class UvVisPanel : public PropertyPanel, public SpectrumClickTarget
     bool exportCsv(const wxString& path);
 
     const ExcitedStates& states() const { return p_states; }
+    /** uvvis form velocity|length | compare NAME|none | state */
+    std::string scriptCommand(const std::vector<std::string>& w);
     const SpectrumCanvas *canvas() const { return p_canvas; }
 
   protected:
@@ -78,6 +80,7 @@ class UvVisPanel : public PropertyPanel, public SpectrumClickTarget
     wxChoice *p_compare;
     ExcitedStates p_other;           // the compared calculation's states
     wxString p_otherName;
+    wxString p_note;                 // why the compared one lacks its ECD
     ExcitedStates p_states;
     SpectrumXUnit p_unit;
     double p_fwhm;
