@@ -62,13 +62,15 @@ def main():
             bounds = [[float(x) for x in next(lines).split()] for _ in range(3)]
         elif line.startswith('ITEM: ATOMS'):
             names = line.split()[2:]
-            beads = 'element' not in names
             rows = [row.split() for row in (next(lines, '') for _ in range(count))]
             if any(len(row) != len(names) for row in rows):
                 return                      # a frame cut short, by a killed job
             at = [names.index(n) for n in ('xu', 'yu', 'zu')]
             atoms = [[float(row[k]) for k in at] for row in rows]
-            element = ['bead' if beads else row[names.index('element')] for row in rows]
+            melt = 'element' not in names
+            element = ['bead' if melt else row[names.index('element')] for row in rows]
+            # Martini beads have the element X, and lengths in Angstrom as atoms.
+            beads = melt or all(e == 'X' for e in element)
             if periodic:
                 lo, v = cell(bounds, tilted)
                 atoms = [[x - o for x, o in zip(r, lo)] for r in atoms]
@@ -88,12 +90,12 @@ def main():
                         for i in members:
                             atoms[i] = [x + m for x, m in zip(atoms[i], move)]
             labels = ''.join(' %d-%s' % (i, e) for i, e in enumerate(element, 1))
-            if beads:
+            if melt:
                 table('BEADTRACE', atoms, labels, 'sigma')
                 if periodic:
                     table('LATTICEVEC', v, '0 1 2', 'sigma')
                 continue
-            table('GEOMTRACE', atoms, labels)
+            table('BEADTRACE' if beads else 'GEOMTRACE', atoms, labels)
             if periodic:
                 table('LATTICEVEC', v, '0 1 2')
             if picoseconds:

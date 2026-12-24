@@ -14,6 +14,8 @@ BEAD = '0.5 1 #3070c0 bead'         # radius (sigma), mass, colour, name
 def structure(deck):
     """chemsys.mvm text of the atoms the deck brings itself, or None."""
     head, _, data = deck.partition('# ecce-data begin\n')
+    # Martini beads: '# bead type radius mass colour name', written by lammps_martini.py.
+    martini = [line.split()[2:] for line in head.splitlines() if line.startswith('# bead ')]
     beads = any(line.split() == ['units', 'lj'] for line in head.splitlines())
     if not data or not (beads or '\n# force field and atoms: ' in head):
         return None
@@ -31,11 +33,16 @@ def structure(deck):
     atoms = rows('Atoms')
     bonds = rows('Bonds') if '\nBonds\n' in data else []
     symbols = ['X'] * len(atoms)
-    if not beads:
+    if not beads and not martini:
         kinds = next(line.split(' element ')[1].split() for line in head.splitlines() if ' element ' in line and line.startswith('dump_modify'))
         symbols = [kinds[int(a[2]) - 1] for a in atoms]
     first = 3 if beads else 4
     placed = [(s, [float(x) - o for x, o in zip(a[first:first + 3], low)]) for s, a in zip(symbols, atoms)]
+    if martini:
+        shown = next(line.split()[3:] for line in head.splitlines() if line.startswith('# bonds drawn:'))
+        styles = list(dict.fromkeys(' '.join(w[1:]) for w in martini))
+        kind = {w[0]: styles.index(' '.join(w[1:])) + 1 for w in martini}
+        return mvm('coarse-grained system', cell, placed, [b[2:4] for b in bonds if b[1] in shown], styles, [kind[a[2]] for a in atoms], '')
     return mvm('melt' if beads else 'prepared system', cell, placed, [b[2:4] for b in bonds], [BEAD] if beads else ())
 
 

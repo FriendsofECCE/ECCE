@@ -18,6 +18,7 @@ MartiniField is LammpsForceField (lammps_molecules.py) with what beads need:
 import math
 from itertools import combinations
 
+import md_structure
 from lammps_molecules import LammpsForceField, num
 from md_forcefield import KJ_PER_KCAL, ForceFieldError
 
@@ -167,13 +168,16 @@ class MartiniField(LammpsForceField):
             add('bond', t.atoms, 'harmonic', (t.values[1] / 2 / KJ_PER_KCAL / 100, t.values[0] * 10))
         cut = self.settings.rcoulomb * 10
         lengths = body.distances(m) if body else {}
+        # A site is drawn joined to the bead that places most of it, as in a GROMACS run.
+        shown = set(body.lengths) | {tuple(sorted((s.atom, max(zip((1 - s.values[0] - s.values[1],) + s.values[:2], s.frame))[1])))
+                                     for s in body.sites} if body else set()
         for i, j in sorted(m.excluded() | inside):
             qq = m.atoms[i].charge * m.atoms[j].charge
             if (i, j) in inside:
-                self.holding[add('bond', (i, j), 'harmonic', (0.0, lengths[i, j]), 'body')] = lengths[i, j]
+                self.holding[add('bond', (i, j), 'harmonic', (0.0, lengths[i, j]), 'body, drawn' if (i, j) in shown else 'body')] = lengths[i, j]
             elif not qq and (i, j) not in joined:
                 # LAMMPS excludes bonded pairs only.
-                add('bond', (i, j), 'harmonic', (0.0, cut), 'exclusion')
+                add('bond', (i, j), 'harmonic', (0.0, 5.0), 'exclusion')
             if qq:
                 add('bond', (i, j), 'harmonic', (COULOMB / self.settings.epsilon_r * qq / 2 / cut ** 3, cut), 'reaction field')
         for t in m.angles:
@@ -264,6 +268,15 @@ class MartiniField(LammpsForceField):
 
     def datacoefficients(self, types):
         return []
+
+    def drawing(self):
+        """Comments of the input from which lammps.launchpp and lammps_mdsystem.py know the beads."""
+        out = ['# molecules: ' + ' '.join('%s %d' % item for item in self.ff.system)]
+        for i, (kind, *_) in enumerate(self.atomtypes, 1):
+            sigma = self.ff.lj(kind, kind)[0]
+            out.append('# bead %d %g %g %s %s' % (i, round(sigma * 5, 3) or 1.7, self.ff.types[kind].mass, md_structure.beadColour(kind), kind))
+        drawn = [n for (_, _, tag), n in self.kinds['bond'].rows.items() if tag in ('', 'body, drawn')]
+        return out + ['# bonds drawn: ' + ' '.join(map(str, drawn))]
 
     def placed(self, positions, cell):
         first, positions = 0, [list(x) for x in positions]

@@ -74,10 +74,11 @@ def analysis(gensub):
 
 
 # The potential files a deck names (MEAM has two, an EAM alloy can have one for
-# each element) and the torsion maps of fix cmap: from the deck itself, else from LAMMPS' own folder.  LAMMPS
+# each element) and the torsion maps of fix cmap and tables of angles: from the deck itself, else from LAMMPS' own folder.  LAMMPS
 # would look only in LAMMPS_POTENTIALS, which is seldom set.
 POTENTIAL = r"""potentials=$(awk '$1 == "fix" && $4 == "cmap" { print $5 }
-  $1 == "pair_coeff" && $4 !~ /^(lj|coul)\// {
+  $1 ~ /^(angle|dihedral)_coeff$/ { for (i = 3; i <= 4; i++) if ($i == "lammps.tables" && !seen[$i]++) print $i }
+  $1 == "pair_coeff" && $4 !~ /^(lj|coul|harmonic)\// {
   for (i = 4; i <= NF && $i !~ /^#/; i++)
     if ($i ~ /^[A-Za-z]/ && (i == 4 || $i ~ /[.]/) && !seen[$i]++) print $i }' @inFile@)
 lmpMissing=""

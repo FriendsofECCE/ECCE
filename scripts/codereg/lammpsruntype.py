@@ -268,6 +268,44 @@ class LammpsRunTypePanel(EccePanel):
                                      export=1)
             mdSizer.AddWidget(self.seed)
             self.panelSizer.Add(mdSizer)
+            if EcceGlobals.Theory == "Molecular":
+                # Keys of their own: 1 fs or isotropic pressure would make a poor run of a bilayer of beads.
+                martiniSizer = EcceBoxSizer(self, label="If the prepared system is of Martini beads, used instead", cols=1)
+                self.beadStep = EcceFloatInput(self,
+                                               unit="fs",
+                                               name="ES.Runtype.LAMMPS.BeadTimeStep",
+                                               default=20.0,
+                                               hardRange="(0..)",
+                                               softRange="[1..30]",
+                                               label="Time step:",
+                                               export=1)
+                martiniSizer.AddWidget(self.beadStep)
+                self.beadTempDamp = EcceFloatInput(self,
+                                                   unit="fs",
+                                                   name="ES.Runtype.LAMMPS.BeadTempDamp",
+                                                   default=1000.0,
+                                                   hardRange="(0..)",
+                                                   softRange="[100..10000]",
+                                                   label="Thermostat time:",
+                                                   export=1)
+                martiniSizer.AddWidget(self.beadTempDamp)
+                self.beadPressDamp = EcceFloatInput(self,
+                                                    unit="fs",
+                                                    name="ES.Runtype.LAMMPS.BeadPressDamp",
+                                                    default=4000.0,
+                                                    hardRange="(0..)",
+                                                    softRange="[1000..100000]",
+                                                    label="Barostat time:",
+                                                    export=1)
+                martiniSizer.AddWidget(self.beadPressDamp)
+                self.beadShape = EcceComboBox(self,
+                                              choices=["semi-isotropic", "isotropic", "anisotropic"],
+                                              name="ES.Runtype.LAMMPS.BeadCellShape",
+                                              default=0,
+                                              label="Cell changes:",
+                                              export=1)
+                martiniSizer.AddWidget(self.beadShape)
+                self.panelSizer.Add(martiniSizer)
             stretchSizer = EcceBoxSizer(self, label="Stretch the cell during production", cols=1)
             self.stretch = EcceCheckBox(self,
                                         name="ES.Runtype.LAMMPS.Stretch",

@@ -28,7 +28,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from systems import PARSERS, REPO, Checker, thermo    # noqa: E402
 from molecules_test import command, gromacs    # noqa: E402
+from prepared_test import MD, make as deck, run    # noqa: E402
 sys.path.insert(0, str(PARSERS))
+import lammps_job    # noqa: E402
+from gmx_beads import structure    # noqa: E402
 from lammps_martini import COULOMB    # noqa: E402
 from lammps_molecules import field, read_gro    # noqa: E402
 from md_forcefield import KJ_PER_KCAL, ForceFieldError, martini, read_gromacs, read_mdp    # noqa: E402
@@ -276,6 +279,66 @@ def translation(folder):
     print('      e.g. ' + said)
 
 
+def decks(folder, lmp):
+    """The way through ECCE: deck, run, restart, structure and frames of beads, MD Analysis."""
+    prepared = folder / 'prepared'
+    prepared.mkdir()
+    top = make(prepared, 'cholesterol')
+    (prepared / 'conf.gro').unlink()
+    shutil.copy(str(FIXTURES / 'cholesterol.gro'), str(prepared))
+    md = dict(Ensemble='NPT', Temperature=303, Steps=300, ThermoEvery=50, FrameEvery=100, WriteRestart=1)
+    text, err = deck(folder / 'deck', MD, prepared, StageMinimise=1, MaxSteps=50, StageEquilibrate=1, EquilibrationSteps=100, **md)
+    check(text and 'timestep 20\n' in text and 'rigid/nvt/small molecule temp 303 303 1000' in text and
+          'fix integrate ecce_flexible npt temp 303 303 1000 x ' in text and ' couple xy\n' in text and 'pppm' not in text,
+          'Martini\'s time step, coupling and electrostatics without being asked for', err)
+    if not text:
+        return
+    where = folder / 'deck'
+    (where / 'lammps.lmpin').write_text(text)
+    said = subprocess.run([sys.executable, str(PARSERS / 'lammps_mdsystem.py'), str(where / 'lammps.lmpin')], check=True,
+                          stdout=subprocess.PIPE, universal_newlines=True).stdout
+    beads = 28 * 12 + 12 * 9 + 320
+    check(said.count(' POPC\n') == 336 and said.count(' CHOL\n') == 108 and said.count('\natom ') == beads, 'MD Analysis knows the molecules', said[:500])
+    (where / 'x.param').write_text('inputFile: lammps.lmpin\n')
+    subprocess.run([sys.executable, str(PARSERS / 'lammps.launchpp'), '-p', 'x.param'], cwd=str(where), check=True)
+    made = (where / 'ecce-structure.mvm').read_text()
+    text2 = structure(str(prepared / 'topol.top'), str(prepared / 'cholesterol.gro'), str(prepared / 'production.mdp'))
+
+    def block(text, key, columns):
+        rows = text.split(key)[1].split('\n')[1:]
+        rows = rows[1:] if rows[0].endswith(':') else rows
+        n = int(text.split(key)[1].split('\n')[0])
+        return [tuple(r.split()[c] for c in columns) for r in rows[:n]]
+
+    def drawn(text):
+        names = [r[0] for r in block(text, 'bead_types: ', (3,))]
+        size = {r[1]: r[0] for r in block(text, 'bead_types: ', (0, 3))}
+        rest = text.split('bead_list:\n')[1].split()[:beads]
+        return size, [names[int(k) - 1] for k in rest]
+    check(drawn(made) == drawn(text2), 'the same beads as for GROMACS: names and sizes')
+    pairs = [{tuple(sorted(map(int, b))) for b in block(t, 'num_bonds: ', (0, 1))} if 'num_bonds: ' in t else set() for t in (made, text2)]
+    check(pairs[0] and pairs[0] == pairs[1], 'and the same bonds drawn', [len(p) for p in pairs])
+    if not lmp:
+        return
+    (where / 'files').mkdir()
+    done = subprocess.run(['sh', '-c', 'lmp=lmp\n' + lammps_job.POTENTIAL.replace('@inFile@', '../lammps.lmpin') + 'echo "$lmpMissing"; ls'],
+                          cwd=str(where / 'files'), stdout=subprocess.PIPE, universal_newlines=True)
+    check(done.stdout.split() == ['lammps.tables'], 'the job takes the tables from the deck and looks for no other file', done.stdout)
+    code, log, out = run(lmp, where, text)
+    rows = thermo(log) if code == 0 else [{}]
+    check(code == 0 and rows[-1]['Step'] == 400 and abs(rows[-1]['Temp'] - 303) < 40, 'minimised, equilibrated and run', out[-900:])
+    if code:
+        return
+    frames = subprocess.run([sys.executable, str(PARSERS / 'lammps.geomtrace')], stdin=(where / 'lammps.lammpstrj').open(),
+                            cwd=str(where), stdout=subprocess.PIPE, universal_newlines=True).stdout
+    check(frames.count('key: BEADTRACE') >= 3 and 'GEOMTRACE' not in frames and 'sigma' not in frames, 'the frames are of beads, in Angstrom', frames[:200])
+    text, err = deck(folder / 'on', MD, prepared, ContinueFrom='x', **dict(md, Steps=10, ThermoEvery=10))
+    shutil.copy(str(where / 'lammps.restart.end'), str(folder / 'on/lammps.continue'))
+    code, log, out = run(lmp, folder / 'on', text)
+    check(code == 0 and abs(thermo(log)[0]['PotEng'] - rows[-1]['PotEng']) < 0.05, 'a restart goes on where it ended',
+          (thermo(log)[:1] if code == 0 else '', rows[-1], out[-600:]))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--update', action='store_true')
@@ -286,6 +349,7 @@ def main():
         if args.update:
             update(gmx, top)
         translation(top)
+        decks(top, lmp)
         if not lmp:
             print('note  lmp is not installed: no energies')
             return check.finish() or 77

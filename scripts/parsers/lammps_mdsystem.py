@@ -134,6 +134,9 @@ def describe(path, datafile=None):
     for kind in sorted(label):
         if [label[k] for k in label].count(label[kind]) > 1:
             label[kind] += '-%d' % kind
+    # Martini molecules have names, not a formula; ECCE's deck lists them in the order of the molecule numbers.
+    listed = next((line.split()[2:] for line in lines if line.startswith('# molecules: ')), [])
+    given = [name for name, count in zip(listed[::2], listed[1::2]) for _ in range(int(count))]
     members = {}
     for ident, kind, mol in atoms:
         if kind not in masses:
@@ -146,7 +149,7 @@ def describe(path, datafile=None):
             name = label[key[0]] if len(key) == 1 else 'chain%d' % len(key) if reduced else formula([symbol[k] for k in key])
             same = sum(re.sub(r'-\d+$', '', n) == name for n in taken.values())
             taken[key] = name + ('-%d' % (same + 1) if same and len(key) > 1 else '')
-        names[mol] = taken[key]
+        names[mol] = given[mol - 1] if 0 < mol <= len(given) else taken[key]
     for ident, kind, mol in atoms:
         out.append('atom %d %s %s %.10g %d %s' % (ident, label[kind], symbol[kind], masses[kind][0], mol or -ident, names[mol or -ident]))
     return '\n'.join(out)

@@ -111,6 +111,10 @@
   </RuntypeSummary>
   <RuntypeSummary>
     <item key="ES.Runtype.LAMMPS.ReactiveTimeStep" label="Time Step (fs)"></item>
+    <item key="ES.Runtype.LAMMPS.BeadTimeStep" label="Time Step, Martini (fs)"></item>
+    <item key="ES.Runtype.LAMMPS.BeadTempDamp" label="Thermostat Time, Martini (fs)"></item>
+    <item key="ES.Runtype.LAMMPS.BeadPressDamp" label="Barostat Time, Martini (fs)"></item>
+    <item key="ES.Runtype.LAMMPS.BeadCellShape" label="Cell Changes, Martini"></item>
   </RuntypeSummary>
   <RuntypeSummary>
     <item key="ES.Runtype.LAMMPS.Steps" label="MD Steps"></item>

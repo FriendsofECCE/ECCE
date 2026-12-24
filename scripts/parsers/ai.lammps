@@ -30,7 +30,7 @@ import md_forcefield
 import md_stages
 import md_stretch
 from lammps_data import MASSES, UNITS, Box
-from lammps_molecules import LammpsForceField, read_gro
+from lammps_molecules import field, read_gro
 from lammps_topology import TopologyError, assign
 
 BENDS = {b'none': 'none', b'Pouvreau 2017 (Al, Mg)': 'moh', b'Cygan 2004 (all metals)': 'moh2004'}
@@ -54,6 +54,7 @@ class Lammps(Generator):
         self.cell, self.box, self.types = None, None, []
         self.lj, self.charges, self.mineral, self.beads = {}, {}, None, []
         self.molecular = None       # the prepared system's force field, for LAMMPS
+        self.martini = False        # it is one of Martini beads
         self.reactive = None        # the entry of the ReaxFF file
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
         self.stretch = None         # md_stretch.Stretch of the production
@@ -98,10 +99,10 @@ class Lammps(Generator):
             self.read_prepared()
         if not self.atoms:
             self.error(b'Fragment has no atoms!')
-        if self.has_beads:
+        if self.has_beads and not self.martini:
             self.error(b'the structure is made of beads, not atoms; only the theory KremerGrest takes them')
         for symbol, _ in self.atoms:
-            if symbol not in MASSES:
+            if symbol not in MASSES and not self.martini:
                 self.error(b"'" + symbol + b"' is not an element LAMMPS can be given a mass for; remove dummy atoms and nubs")
         # ReaxFF exists in real units only; the setting may be another theory's.
         many = self.theory.decode() in lammps_metals.STYLES
@@ -136,8 +137,15 @@ class Lammps(Generator):
             self.read_reactive()
         else:
             self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF, Molecular, ReaxFF, EAM, MEAM, Tersoff, StillingerWeber and KremerGrest are)")
+        if self.martini:
+            shapes = {b'semi-isotropic': b'semi', b'isotropic': b'iso', b'anisotropic': b'aniso'}
+            self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.BeadCellShape', b'semi-isotropic', tuple(shapes))]
+            if self.runtype == b'Geometry':
+                # box/relax couples no two sides without its long form.
+                self.coupling = b'aniso' if self.coupling == b'semi' else self.coupling
         shapes = {b'isotropic': b'iso', b'anisotropic': b'aniso', b'triclinic': b'tri'}
-        self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
+        if not self.martini:
+            self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
         self.ensemble = b''
         self.relax = False
         if self.runtype == b'Molecular Dynamics':
@@ -214,6 +222,8 @@ class Lammps(Generator):
 
     def time_step(self):
         """In fs.  ReaxFF has a key of its own: 1 fs left from another theory would break it."""
+        if self.martini:
+            return self.positive('ES.Runtype.LAMMPS.BeadTimeStep', b'20.0', b'the time step of the beads')
         return self.positive('ES.Runtype.LAMMPS.ReactiveTimeStep', b'0.25', b'the time step') if self.reactive else \
             self.positive('ES.Runtype.LAMMPS.TimeStep', b'1.0', b'the time step')
 
@@ -260,13 +270,22 @@ class Lammps(Generator):
             constraints=self.choice('ES.Theory.LAMMPS.Constraints', b'h-bonds', (b'h-bonds', b'none')).decode())
         try:
             ff, top, gro = md_forcefield.prepared(where)
-            self.molecular = LammpsForceField(ff, settings, self.positive(
+            self.martini = ff.beads()
+            if self.martini:
+                # The beads were made for these settings and no others.
+                settings = md_forcefield.martini()
+            self.molecular = field(ff, settings, self.positive(
                 'ES.Theory.LAMMPS.KspaceAccuracy', b'1e-5', b'the accuracy of the long-range electrostatics'))
             positions, _, self.cell = read_gro(gro)
             self.molecular_data = self.molecular.data(positions, self.cell)
         except (md_forcefield.ForceFieldError, ValueError, OSError) as exc:
             self.error(str(exc).encode())
         self.source = '%s with %s, %s' % (os.path.abspath(top.parent), top.name, gro.name)
+        if self.martini:
+            # No element: this is how the trajectory's reader knows beads.
+            self.symbols = [b'X'] * len(self.molecular.atomtypes)
+            self.atoms = [(b'X', r) for r in positions]
+            return
         by_number = list(MASSES)
         self.symbols = [by_number[ff.numbers[t] - 1] if ff.numbers.get(t) else min(MASSES, key=lambda e: abs(MASSES[e] - mass))
                         for t, mass in self.molecular.atomtypes]
@@ -485,7 +504,9 @@ class Lammps(Generator):
             m = self.molecular
             # The header has the first two, the units and the atom style.
             lines = ['# force field and atoms: ' + re.sub(r'[^\x20-\x7e]', '?', self.source)] + ['# ' + n for n in m.notes]
-            lines += m.before[2:] + m.fixes + ['read_data lammps.data' + m.reading] + m.after + ['neighbor 2.0 bin', 'neigh_modify delay 0 every 1 check yes']
+            if self.martini:
+                lines += m.drawing()
+            lines += m.before[2:] + m.fixes + ['read_data lammps.data' + m.reading] + m.after + ['neighbor %s bin' % ('3.0' if self.martini else '2.0'), 'neigh_modify delay 0 every 1 check yes']
             return self.put([line.encode() for line in lines])
         mix = self.choice('ES.Theory.LAMMPS.Mixing', b'arithmetic', (b'arithmetic', b'geometric'))
         tail = b' tail yes' if self.box and self.flag('ES.Theory.LAMMPS.TailCorrection', 1) else b' tail no'
@@ -581,6 +602,8 @@ class Lammps(Generator):
         # fix shake only imitates its constraints with springs in a minimisation, and those stop it after a few
         # steps or blow the system up; the force field's own bonds do that better.
         rigid = [os.fsencode(line) for line in self.molecular.after if line.startswith('fix constraints ')] if self.molecular else []
+        if self.martini:
+            return [h.encode() for h in self.molecular.hold(True)] + lines + [h.encode() for h in self.molecular.hold(False)]
         return [b'unfix constraints'] * len(rigid) + lines + rigid
 
     def dynamics(self):
@@ -607,7 +630,7 @@ class Lammps(Generator):
             # "upto" counts from step 0, as the steps in the table do.
             lines += self.integrate(s) + (self.deformation() if s is stages[-1] else []) + [b'run %d upto' % end]
             if s is not stages[-1]:
-                lines.append(b'unfix integrate')
+                lines += [b'unfix integrate'] + [b'unfix constraints'] * self.rigid_bodies()
         return lines + self.last_restart()
 
     def own_lines(self):
@@ -633,17 +656,31 @@ class Lammps(Generator):
 
     def integrate(self, stage):
         line = self.integrator(stage)
+        if self.rigid_bodies():
+            # The bodies have a thermostat of their own; the barostat of the rest moves them with the cell.
+            heat = b'rigid/small molecule' if stage.ensemble == b'NVE' else \
+                b'rigid/nvt/small molecule temp ' + num(stage.start) + b' ' + num(stage.end) + b' ' + self.damping()
+            return [b'fix constraints ecce_rigid ' + heat, line.replace(b'fix integrate all', b'fix integrate ecce_flexible')]
         if not self.held:
             return [line]
         line = line.replace(b'fix integrate all', b'fix integrate ecce_moving')
         return [line] + ([b'fix_modify integrate temp ecce_temp'] if b' temp ' in line else [])
 
+    def rigid_bodies(self):
+        return bool(self.martini and self.molecular.bodies)
+
+    def damping(self, pressure=False):
+        """The time of the thermostat or barostat, in LAMMPS' unit; beads have keys of their own."""
+        kind, default, what = ('PressDamp', b'1000.0', b'the barostat time') if pressure else ('TempDamp', b'100.0', b'the thermostat time')
+        if self.martini:
+            kind, default = 'Bead' + kind, b'4000.0' if pressure else b'1000.0'
+        return num(self.positive('ES.Runtype.LAMMPS.' + kind, default, what) * self.factor['time'])
+
     def integrator(self, stage):
-        time = self.factor['time']
-        damp = num(self.positive('ES.Runtype.LAMMPS.TempDamp', b'100.0', b'the thermostat time') * time)
+        damp = self.damping()
         stretch = self.stretch if stage is self.stages[-1] else None
         if stretch and stretch.free:
-            pdamp = num(self.positive('ES.Runtype.LAMMPS.PressDamp', b'1000.0', b'the barostat time') * time)
+            pdamp = self.damping(True)
             free = b''.join(b' %c 0 0 ' % c + pdamp for i, c in enumerate(b'xyz') if i != stretch.axis)
             if stage.ensemble == b'NVE':
                 return b'fix integrate all nph' + free
@@ -654,7 +691,10 @@ class Lammps(Generator):
         if stage.ensemble == b'NVT':
             return b'fix integrate all nvt' + thermostat
         p = num(numeric(self.value('ES.Runtype.LAMMPS.Pressure') or b'1') * self.factor['pressure'])
-        pdamp = num(self.positive('ES.Runtype.LAMMPS.PressDamp', b'1000.0', b'the barostat time') * time)
+        pdamp = self.damping(True)
+        if self.coupling == b'semi':
+            sides = b''.join(b' %c ' % c + p + b' ' + p + b' ' + pdamp for c in b'xyz')
+            return b'fix integrate all npt' + thermostat + sides + b' couple xy'
         return b'fix integrate all npt' + thermostat + b' ' + self.coupling + b' ' + p + b' ' + p + b' ' + pdamp
 
     def deformation(self):
@@ -682,8 +722,8 @@ class Lammps(Generator):
             return self.put([])
         if self.molecular:
             text = ['quit', '# ecce-data begin'] + self.molecular_data.splitlines() + ['# ecce-data end']
-            if self.molecular.maps:
-                text += ['# ecce-file begin lammps.cmap'] + self.molecular.cmap().splitlines() + ['# ecce-file end']
+            for name, content in self.molecular.files.items():
+                text += ['# ecce-file begin ' + name] + content.splitlines() + ['# ecce-file end']
             return self.put([t.encode('latin-1') for t in text])
         atoms = [(s, [numeric(c) for c in xyz]) for s, xyz in self.atoms]
         if self.box:

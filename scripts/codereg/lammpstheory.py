@@ -165,6 +165,8 @@ class LammpsTheoryPanel(EccePanel):
                 label="The folder of a GROMACS Prepare, Optimize or Dynamics on this machine."))
             molSizer.AddWidget(wx.StaticText(self,
                 label="Atoms, water, ions and force field come from there; the structure shown is not used."))
+            molSizer.AddWidget(wx.StaticText(self,
+                label="Martini beads bring their own cutoffs and electrostatics; the settings below are not used for them."))
             self.constraints = EcceComboBox(self,
                                             choices=["h-bonds", "none"],
                                             name="ES.Theory.LAMMPS.Constraints",

@@ -8,17 +8,7 @@ import md_structure
 
 # Beads of a mapping of two to four heavy atoms; no element has one of these masses.
 MASSES = (36, 45, 54, 72)
-# By what the bead is, as the first letters of its type: water, ions, choline and
-# other charged beads, phosphate, polar, linker, tail.
-COLOURS = [('W', '#7fb2e5'), ('TQ', '#8a4fc7'), ('SQ', '#8a4fc7'), ('Q1', '#3050f8'), ('Q', '#ff8000'),
-           ('P', '#2f9e77'), ('N', '#e04040'), ('C1', '#b0b0a0'), ('C', '#8c8c4a'), ('X', '#40a040')]
 MARK = '; ECCE-BEADS: the particles are coarse-grained beads'
-
-
-def colour(kind):
-    # A small or tiny bead (S, T) has the colour of the regular one.
-    names = (kind, kind.lstrip('ST'))
-    return next((c for start, c in COLOURS if any(n.startswith(start) for n in names)), '#c0c0c0')
 
 
 def library(name, path):
@@ -193,7 +183,7 @@ def structure(top, gro, mdp):
         return None
     whole(atoms, box, bonds)
     names = list(kinds)
-    lines = ['%g %g %s %s' % (kinds[n] + (colour(n), n)) for n in names]
+    lines = ['%g %g %s %s' % (kinds[n] + (md_structure.beadColour(n), n)) for n in names]
     return md_structure.mvm('coarse-grained system', box, [('X', r) for r in atoms], bonds, lines,
                             [names.index(k) + 1 for k, _ in beads], '')
 
