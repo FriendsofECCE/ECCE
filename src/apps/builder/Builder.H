@@ -855,7 +855,8 @@ class Builder: public BuilderGUI,
       static bool isTabCommand(const std::string& command);
       bool runTabCommand(SceneScript& s, const vector<string>& w, const string& dir);
       bool sceneCommand(SceneScript& s, const vector<string>& w, const string& outdir);
-      void doSaveAs(const bool& imagesOnly=false);
+      // False when no structure was stored: Cancel, an image, or a failure.
+      bool doSaveAs(const bool& imagesOnly=false);
       void doSaveThumb();
       void doClose(const string& context="", const bool& autoOpen=true);
       bool traceStressCommand(SceneScript& s, const vector<string>& w);
