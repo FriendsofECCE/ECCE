@@ -2,15 +2,24 @@
 type: map
 title: "GROMACS Prepare SOURCE=built: a finished system from a pack, its settings as ; ECCE-RUN lines (#1204)"
 area: codereg
-paths: ["packs/MARTINI/", "scripts/parsers/md.gmxprep", "scripts/gensub", "scripts/parsers/gromacs.launchpp", "tests/martini/prepare_test.py"]
-issues: [1204, 1205]
+paths: ["packs/MARTINI/", "scripts/parsers/md.gmxprep", "scripts/gensub", "scripts/parsers/gromacs.launchpp", "tests/martini/prepare_test.py", "scripts/parsers/gmx_run_lines.py", "scripts/parsers/gmx_check.py", "src/wxgui/mdtools/MDEdBase.C", "src/wxgui/mdtools/GromacsPreparePack.C"]
+issues: [1204, 1205, 1206]
 ---
 - `SOURCE=built` stages like the mineral (`topol.gmxmin`, `conf.gmxmin`), but the job adds
   no water or ions and keeps the box. `; ECCE-WATER W 4` in the topology makes the summary
   count molecules, not beads.
 - `; ECCE-RUN <step> <mdp name> = <value>` lines are general. ECCE's own settings (PME, one
   temperature group, automatic list) are wrong for Martini, and grompp does not say so.
-  The task editors do not read the lines yet.
+  `gmx_run_lines.py` turns them into the editor's model; `MDEdBase::takeRunSettings` calls it.
+- The editor stores the model it took over: a launched task must show what it ran with. The
+  mark `GmxTaken` (a hash of the serialised model) tells "untouched since" from the user's own
+  settings, so a new build is followed. A code path that changes the model on opening
+  (as `gromacsStructureAttached` does) makes it look like the user's.
+- Temperature and groups must land in their fields, not in the extra .mdp lines: an extra
+  line wins, and the field would do nothing. Hence the `group` lines.
+- `source martini`: `<name>.gmxsource` in a pack's `parsers/` (label, dialog, builder) is an
+  entry in Prepare's Source. The bead structure wins over atoms in the Viewer: it is
+  removed when the task is saved with another source (`dropBuiltSystem`).
 - `tc-grps` Membrane and Solvent exist only in `index.ndx`: each later step needs it.
 - A pack without a code has no `.edml` and `.desc`; tests over all packs must allow that.
 - A new job line in gensub is declared in DIVERGENCES of `gensub_parity_test.py`; a changed

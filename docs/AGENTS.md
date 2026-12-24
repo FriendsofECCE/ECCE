@@ -777,7 +777,7 @@ the mean bond. Code: `BeadFile::apply` and `readLammpsData` in
 `src/tdat/chemistry/BeadFile.C`; test: `fragreaders`.
 
 Martini 3 membranes (#1201, #1204) are made by scripts of the pack MARTINI, which
-comes with ECCE; there is no dialog yet. P is `$ECCE_HOME/data/client/packs/MARTINI/parsers`
+comes with ECCE, and by GROMACS Prepare, source *Coarse-grained (Martini 3)*. P is `$ECCE_HOME/data/client/packs/MARTINI/parsers`
 (`packs/MARTINI/parsers` in the source tree).
 `P/martini_bilayer.py --lipids POPC:45,CHOL:19 --out DIR` (number in each leaflet), or
 `--upper` and `--lower` for two different leaflets; `--list` names the lipids (PC, PE, PG,
@@ -795,10 +795,18 @@ directory as `conf.gmxmin`, `topol.top` as `topol.gmxmin`, and the other files u
 names. It adds no water and no ions and keeps the box.
 
 The first lines of such a topology say how it must be run, for any force field:
-`; ECCE-RUN <all|optimize|equilibrate|dynamics> <mdp name> = <value>`. The task editors
-do not read them yet: put those of `all` and of the step among the extra .mdp lines
-(`GmxExtraMdp`), and give grompp `index.ndx`. `; ECCE-WATER W 4` says that one `W` stands for
+`; ECCE-RUN <all|optimize|equilibrate|dynamics> <mdp name> = <value>`, `; ECCE-RUN source =
+<force field>` and `; ECCE-RUN group <name> = mol:<molecule> ...`. Opening the Optimize,
+Equilibrate or Dynamics editor takes them into its fields and stores them, as long as the
+user has changed nothing (`<GmxTaken>` in the model is the mark; a new build is followed).
+Without the editor: `gmx_run_lines.py MODEL.xml topol.top NEW.xml` (MODEL with default
+settings), then `md.gmxtask < NEW.xml`. Verify and Launch warn about other values
+(`gmx_check.py`), never about run length, temperature or a shorter time step. `; ECCE-WATER W 4` says that one `W` stands for
 four water molecules.
+Prepare's editor by script (`ECCE_TEST_MDED`): `set source martini`, `set pack:Lipid2 CHOL`
+(the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`; `fields` has
+`pack=`, `packvalues=`, `packtext=`. A pack adds a source with `parsers/<name>.gmxsource`
+(label, dialog, builder). Tests: `prepare_pack_source`, `gromacs_run_lines`.
 Tests: `tests/martini/bilayer_test.py`, `gmx_test.py`, `prepare_test.py` (`martini_prepare`;
 `--long POPC --out DIR` makes real runs and compares area and thickness with published ones).
 

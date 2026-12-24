@@ -77,8 +77,9 @@ dropped.
 
 ## Make a Martini 3 membrane
 
-ECCE brings the Martini 3 force field and a program that builds a lipid
-membrane in water. There is no window for it yet; you run it in a terminal:
+The easy way is a **GROMACS MD Prepare** task with the source *Coarse-grained
+(Martini 3)*: see [Preparing a protein for GROMACS](gromacs-prepare.md). The
+program behind it also runs in a terminal and writes the `.mdp` files:
 
 ```
 python3 $ECCE_HOME/data/client/packs/MARTINI/parsers/martini_bilayer.py \

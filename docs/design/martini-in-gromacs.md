@@ -44,8 +44,8 @@ ECCE's usual GROMACS settings (PME, automatic list) must not replace these.
 and parameter files, the latter in the part `forcefield`. It comes with ECCE
 (`packs/preinstalled.txt`), so licence and version stay with the force field.
 GROMACS Prepare takes its system as `SOURCE=built` (#1204); the settings of the
-later steps travel as `; ECCE-RUN` lines at the top of the topology. The dialog
-is not written.
+later steps travel as `; ECCE-RUN` lines at the top of the topology, and the task
+editors take them over while the user has changed nothing.
 
 **Viewer.** `beads.json` gives name, radius (half of sigma of two equal beads, in
 Angstrom), colour and mass of each type, and the types and bonds of each molecule.
