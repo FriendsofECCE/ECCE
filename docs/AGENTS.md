@@ -111,10 +111,10 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
 `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key`
 `labelclick` `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands`
-`markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot`
-`measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal` `mode`
-`molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel`
-`paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
+`manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog`
+`mdplot` `measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal`
+`mode` `molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay`
+`panel` `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
 `pickatom` `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra`
 `polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
 `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues`
@@ -1084,7 +1084,9 @@ the question before the launch names it with its run type and can leave it out,
 auto-run names it in its message. Recipe steps and joins are not named. The hook
 `workflowstate` prints `untouched=RUNTYPE` for such a step.
 The numbers of measured distances and angles stay inside the view when their
-place is just outside it; `measurelabels` also prints the size of the view.
+place is just outside it; `measurelabels` also prints the size of the view and
+each measure's atom numbers and value. `manipulator sphere|wheel` puts the
+rotation sphere or bond wheel on the selected atoms.
 Displace... (`vibdisplace`) makes a GeoVib run where the code has one.
 Off a transition state (`SearchFor` Transition State) along its only imaginary
 mode, or along all of them, the new run has `SearchFor` Minimum.
