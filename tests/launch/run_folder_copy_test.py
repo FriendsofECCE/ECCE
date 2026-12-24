@@ -164,7 +164,13 @@ def main():
         send("server sync")
         ans = send("server connect Runs")
         check(ans == "connected", "the run folder's parent connects: %s" % ans)
+        #  Connecting makes the root only; its folders are read when it is opened.
+        send("select " + folder)
+        end = time.time() + 60
         ans = send("treechildren " + folder)
+        while name not in ans and time.time() < end:
+            time.sleep(2)
+            ans = send("treechildren " + folder)
         check(ans.startswith("ok ") and name in ans and "(copy of" in ans,
               "the Organizer labels the copy: %s" % ans)
         ans = send("summary " + copyUrl)
