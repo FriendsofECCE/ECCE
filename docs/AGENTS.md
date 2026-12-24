@@ -3237,6 +3237,17 @@ launch. The deck has a plain Lennard-Jones cutoff; GROMACS' force switch, potent
 switch and shift are taken over from the `.mdp` only by the command below. Four-site water, active position restraints and free-energy states are
 refused by name. Test: `lammps_prepared`.
 
+A folder of Martini 3 beads (every bead type has a mass of 36, 45, 54 or 72) takes the same
+route (#1207); the settings are then Martini's, whatever `Cutoff`, `KspaceAccuracy`,
+`TailCorrection` and `Constraints` say: Lennard-Jones shifted at 11 Angstrom, reaction field with epsilon_r 15.
+`ES.Runtype.LAMMPS.BeadTimeStep` (20 fs), `BeadTempDamp` (1000 fs), `BeadPressDamp`
+(4000 fs) and `BeadCellShape` (`semi-isotropic`, `isotropic`, `anisotropic`) replace `TimeStep`,
+`TempDamp`, `PressDamp` and `CellShape`. Make the folder with
+`python3 packs/MARTINI/parsers/martini_bilayer.py --lipids POPC:24,CHOL:8 --out DIR` (source tree);
+its positions are a grid, so minimise and start with a short step, or run its `run.sh` with GROMACS first.
+Cholesterol is one rigid body (`fix rigid/small`); hinged constraints, other virtual sites and
+bonds that are not harmonic are refused with the molecule's name. Test: `lammps_martini`.
+
 Without ECCE's editor, after `gmx grompp ... -pp processed.top`:
 
     python3 $ECCE_HOME/scripts/parsers/lammps_molecules.py processed.top conf.gro run.mdp folder

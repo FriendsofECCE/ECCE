@@ -211,6 +211,32 @@ ECCE writes no input, and says why, when
   (TIP4P), position restraints that are switched on, or a second state for free energies;
 - a carbon with four hydrogens (methane) has constrained bonds: choose `none`.
 
+### Martini beads
+
+A Martini 3 system prepared for GROMACS, such as a lipid bilayer with cholesterol,
+water and salt, runs in the same way: choose **Molecular** and give its folder. ECCE
+sees that the particles are beads and then uses the settings Martini was made with:
+
+- Lennard-Jones and reaction field up to 1.1 nm, with a relative permittivity of 15.
+  The cutoff, the accuracy and the constraints in **Theory Details** are not used;
+- a time step of 20 fs, a thermostat time of 1000 fs and a barostat time of 4000 fs;
+- at constant pressure, a cell whose x and y change together and whose z changes
+  alone (**semi-isotropic**), as a bilayer needs.
+
+The last two have a box of their own at the end of **Runtype Details**. For a system that
+GROMACS has not yet minimised, switch on **Minimisation** and **Equilibration**, and use a shorter
+time step (2 to 5 fs) for the first run. Ordinary phospholipids can then use 20 fs.
+
+The beads are drawn and named as for a GROMACS run, and the **MD Analysis** knows the
+molecules by name. The energy of a structure is the same in both programs, term by
+term. The total can differ by a constant for charged beads, which has no effect on the motion.
+
+Cholesterol is kept as one rigid body, apart from its last bead. Refused, with the name of the
+molecule: constraints that do not make one rigid body, virtual sites other than those
+on three beads of such a body, and bonds that are not harmonic. Run those with GROMACS.
+LAMMPS may warn that the "communication cutoff" is shorter than an estimate from the
+bonds; for these systems the warning means nothing.
+
 ## Reactions with a reactive force field
 
 In the other force fields a bond is a spring that never breaks. **ReaxFF**
