@@ -195,11 +195,7 @@ over the network shows the **Remote Machine Access** fields (**Username:**,
 On a batch-queue machine, **Processors:** is the total number of cores.
 **Threads per MPI process:** (default 1) splits them between MPI ranks and OpenMP
 threads: the number of ranks is **Processors** divided by **Threads per
-<<<<<<< ours
-MPI process**, and the Launcher shows it as **MPI ranks: N (M per node)**. If
-=======
 rank**, and the Launcher shows it as a line such as *8 cores = 4 MPI processes × 2 threads, on 1 node*. If
->>>>>>> theirs
 **Processors** is not a multiple of the threads, or the ranks do not divide
 evenly over the nodes, a warning appears in the Launcher's notes; the job
 can still be launched. With more than one thread the job script requests
