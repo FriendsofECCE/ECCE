@@ -21,7 +21,8 @@ namespace {
 std::mutex gAllocMu;
 AllocationLeft::Cache gAllocCache;
 bool gAllocLoaded = false;
-std::set<string> gAllocBusy;
+//  Being read, with everyone who waits for the answer.
+std::map<string, std::vector<std::function<void()> > > gAllocBusy;
 //  When a query last failed (no live shared login, or the command failed), per
 //  key. A failure is tried again after this, not after the 15 minutes of a
 //  good answer: a monitor may have logged in meanwhile.
@@ -126,9 +127,11 @@ AllocationQuery::Result AllocationQuery::check(const Target& t, bool force,
     if (!fresh && gAllocBusy.count(key))
       fresh = true;                       // being read
     else if (!fresh)
-      gAllocBusy.insert(key);
-    if (gAllocBusy.count(key))
+      gAllocBusy[key];
+    if (gAllocBusy.count(key)) {
       r.state = Result::Checking;
+      if (onDone) gAllocBusy[key].push_back(onDone);
+    }
   }
 
   if (!fresh) {
@@ -171,8 +174,10 @@ AllocationQuery::Result AllocationQuery::check(const Target& t, bool force,
       }
       if (ran)
         text = AllocationLeft::encode(out, account);
+      std::vector<std::function<void()> > waiting;
       {
         std::lock_guard<std::mutex> lock(gAllocMu);
+        waiting.swap(gAllocBusy[key]);
         gAllocBusy.erase(key);
         if (ran) {
           gAllocFailed.erase(key);
@@ -184,7 +189,7 @@ AllocationQuery::Result AllocationQuery::check(const Target& t, bool force,
           gAllocFailed[key] = std::make_pair((long)time(NULL), why);
         }
       }
-      if (onDone) onDone();
+      for (const std::function<void()>& told : waiting) told();
     });
     r.state = Result::Checking;
   }

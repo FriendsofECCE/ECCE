@@ -6196,6 +6196,16 @@ if(PYTHON3_EXECUTABLE)
                    $<TARGET_FILE:sessionReloadTest>)
   set_tests_properties(session_linkbase_reload PROPERTIES TIMEOUT 300)
 
+  # Tools > Allocations: every window that waits for a query is told.
+  add_executable(allocation_waiters_test tests/allocations/waiters_test.C)
+  target_link_libraries(allocation_waiters_test PRIVATE
+    eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME allocation_waiters
+           COMMAND allocation_waiters_test ${CMAKE_BINARY_DIR}/allocation-waiters-home)
+  set_tests_properties(allocation_waiters PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+
   # A moved, copied or renamed umbrella study keeps its windows (#762).
   add_executable(umbrellaMoveTest tests/filedsi/umbrellaMoveTest.C)
   target_link_libraries(umbrellaMoveTest PRIVATE
