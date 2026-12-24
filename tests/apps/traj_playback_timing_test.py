@@ -160,6 +160,9 @@ def main():
             os.path.join(s.state, "png"), "trajtiming",
             {"ECCE_PANEL_MODE": "detail", "ECCE_VIEWER_SCENE": scene,
              "ECCE_FRAME_TIMING": timing,
+             #  In the Builder's own view: without it the scene script opens a
+             #  second view of the same scene, and each frame is drawn in both.
+             "ECCE_VIEWER_SCENE_HOLD": "1",
              "ECCE_VIEWER_SCENE_OUT": os.path.join(s.state, "trajtiming-out")})
         check("crash" not in out.lower(), "no crash in the Builder log")
         parts = parse(timing) if os.path.exists(timing) else {}
