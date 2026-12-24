@@ -5708,9 +5708,9 @@ bool Builder::doSave()
       // Do after save so empirical formula is regenerated
       string formula = frag->formula();
       if (STLUtil::containsString(formula,string("Nub"))) {
-        showMessage("This chemical system still contains Nubs.  "
-            "Make sure you complete it before trying to run a calculation!",
-            false);
+        showMessage("Saved as it is. The structure has " + frag->openBondsText() +
+            ", drawn as stubs. A calculation needs them closed: Add H fills "
+            "them with hydrogen atoms, or select a stub and delete it.", false);
       }
       updateSave();
       updateResource();
