@@ -11,13 +11,13 @@
 #pragma implementation "CalcMgrApp.H"
 #endif
 
-#include <thread>
-
+#include "util/BackgroundWork.H"
 #include "util/TempStorage.H"
 #include <unistd.h>
 #include <stdio.h>
 #include "util/MqttBroker.H"
 #include "util/MqttLink.H"
+#include "wxgui/ewxConfig.H"
 #include "wxgui/InProcessTools.H"
 #include "wxgui/MainFrame.H"
 #include "wxgui/OneInstance.H"
@@ -340,7 +340,7 @@ bool CalcMgrApp::OnInit()
 
   // Job folders and temp files left by monitors that were stopped or failed
   // pile up in /tmp, which is RAM on Debian 13 (#924); off the start-up path.
-  std::thread([]() { TempStorage::sweepStale(3); }).detach();
+  BackgroundWork::start([]() { TempStorage::sweepStale(3); });
 
   // Desk Top Messages
   subscribe("ecce_quit", (wxJmsCBFunc)&CalcMgrApp::quitMCB);
@@ -451,6 +451,14 @@ int CalcMgrApp::OnExit()
   // the last of them, for 15 s at most: a separate tool that ignores
   // ecce_quit must not keep this process alive (#1106).
   MqttBroker::lingerForSession(10, 15);
+  // A connect or a long analysis can go on for minutes; destroying the
+  // static objects under it would crash.
+  if (!BackgroundWork::finish(1000)) {
+    ewxConfig::flushConfigs();
+    std::cout.flush();
+    fflush(0);
+    _exit(0);
+  }
   return 0;
 }
 

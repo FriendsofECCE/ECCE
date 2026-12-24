@@ -25,6 +25,7 @@
 #include "wx/msw/wrapwin.h"
 #endif
 
+#include "util/BackgroundWork.H"
 #include "util/MqttLink.H"
 #include "util/Filesystem.H"
 #include <fstream>
@@ -216,7 +217,6 @@ static string progressKey(const EcceURL & url);
 #include <set>
 #include <map>
 #include <mutex>
-#include <thread>
 #include <wx/gauge.h>
 #include <tuple>
 
@@ -4445,7 +4445,7 @@ bool CalcMgr::rememberedServer(const string& ref) const
 // lock: a connect or listing the user cancelled still runs to its end.
 static void disconnectSsh(const string& ref)
 {
-  if (SftpEDSI::loginBusy()) std::thread([ref]() { SftpEDSI::disconnect(ref); }).detach();
+  if (SftpEDSI::loginBusy()) BackgroundWork::start([ref]() { SftpEDSI::disconnect(ref); });
   else SftpEDSI::disconnect(ref);
 }
 
@@ -4807,7 +4807,7 @@ void CalcMgr::connectSshInBackground(const vector<string>& addresses)
   for (const string& key : order) groups.push_back(byLogin[key]);
   syncServerRoots();
   auto st = std::make_shared<SshStartConnect>();
-  std::thread([st, groups, known]() {
+  BackgroundWork::start([st, groups, known]() {
     ecceSshTiming("SSH folders: the connect's worker runs");
     RCommand::deferPassCache(known.get());
     for (const vector<string>& group : groups) {
@@ -4830,7 +4830,7 @@ void CalcMgr::connectSshInBackground(const vector<string>& addresses)
     RCommand::deferPassCache(0);
     std::lock_guard<std::mutex> lock(st->mu);
     st->done = true;
-  }).detach();
+  });
   wxTimer *timer = new wxTimer();   // deleted with this window
   p_hookTimers.push_back(timer);
   timer->Bind(wxEVT_TIMER, [this, st, timer](wxTimerEvent&) {
@@ -4906,13 +4906,13 @@ bool CalcMgr::startListing()
   if (p_contextPanel && p_contextPanel->getWidget()) p_contextPanel->getWidget()->Hide();
   setMessage("Listing " + n->getName() + "...", WxFeedback::INFO);
   updateSelectionMenus();
-  std::thread([job]() {
+  BackgroundWork::start([job]() {
     string raw, err;
     unsigned gen = 0;
     const bool ok = SftpEDSI::fillListing(EcceURL(job->url), raw, err, gen);
     std::lock_guard<std::mutex> lock(job->mu);
     job->ok = ok; job->raw.swap(raw); job->err = err; job->gen = gen; job->done = true;
-  }).detach();
+  });
   setListingMark(url, true);
   if (!p_listTimer) {
     p_listTimer = new wxTimer();   // deleted with this window

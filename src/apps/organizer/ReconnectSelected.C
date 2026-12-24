@@ -8,11 +8,11 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
-#include <thread>
 
 #include "ReconnectSelected.H"
 #include "comm/RCommand.H"
 #include "dsm/TaskJob.H"
+#include "util/BackgroundWork.H"
 #include "util/Ecce.H"
 #include "wxgui/WindowShot.H"
 #include "wxgui/WxJMSSubscriber.H"
@@ -174,7 +174,7 @@ bool ReconnectSelected::runRemote(wxWindow *parent, wxProgressDialog *pd,
   };
   auto st = std::make_shared<State>();
   //  Nothing for AuthCache to look up here; anything it would learn waits.
-  std::thread([st, work]() {
+  BackgroundWork::start([st, work]() {
     RCommand::PassCacheDeferral none;
     RCommand::deferPassCache(&none);
     bool ok = work();
@@ -182,7 +182,7 @@ bool ReconnectSelected::runRemote(wxWindow *parent, wxProgressDialog *pd,
     std::lock_guard<std::mutex> lock(st->mu);
     st->ok = ok;
     st->done = true;
-  }).detach();
+  });
   const bool finished = pumpUntil(parent, pd, U(what), [st]() {
     std::lock_guard<std::mutex> lock(st->mu);
     return st->done;
@@ -215,7 +215,7 @@ bool ReconnectSelected::openLogin(wxWindow *parent, wxProgressDialog *pd,
   if (!login.frontend.empty())
     RCommand::prefetchPassCache(*known, "ssh", login.frontend, who);
   //  Detached: a Cancel must not wait for a connect that may never return.
-  std::thread([st, login, known]() {
+  BackgroundWork::start([st, login, known]() {
     RCommand::deferPassCache(known.get());
     RCommand *c = login.open();
     RCommand::deferPassCache(0);
@@ -223,7 +223,7 @@ bool ReconnectSelected::openLogin(wxWindow *parent, wxProgressDialog *pd,
     if (st->abandoned) delete c;
     else st->conn = c;
     st->done = true;
-  }).detach();
+  });
 
   const wxString msg = U("Connecting to " + login.machine + "...");
   wxWindowDisabler off(pd);
