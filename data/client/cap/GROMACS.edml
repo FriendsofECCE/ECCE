@@ -73,6 +73,8 @@
   <TaskInputGenerator>md.gmxtask</TaskInputGenerator>
   <ParseSpecification>gromacs.desc</ParseSpecification>
   <LaunchPreprocessor>gromacs.launchpp</LaunchPreprocessor>
+  <!-- The same script with -c: the Verify button of the task editors. -->
+  <InputChecker>gromacs.launchpp</InputChecker>
   <!-- Without gmx on the launching machine the preprocessor asks for this
        check on the compute machine, before the job is submitted. -->
   <RemoteCheck>gromacs.remotecheck</RemoteCheck>

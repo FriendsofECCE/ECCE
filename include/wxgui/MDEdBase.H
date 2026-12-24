@@ -99,6 +99,13 @@ class MDEdBase: public MDEdBaseGUI,
       virtual void doQuit(bool force, bool notifyEditor);
       virtual void setContext(const string& url);
       virtual void generateInputFile(MdTask *task);
+      /** The input file for the settings on screen, saved or not. */
+      virtual string inputText(MdTask *task);
+      /** Puts what a launch would stage into dir. */
+      virtual void stageForCheck(MdTask *task, const string& dir);
+      /** What the code's <InputChecker> says of the run, for the user. */
+      string checkText();
+      virtual void OnVerifyClick(wxCommandEvent& event);
       virtual void saveModelAndInputFile(MdTask *task);
       virtual void resetPanel();
       void enableLaunch(bool flag);
@@ -204,6 +211,7 @@ class MDEdBase: public MDEdBaseGUI,
       vector<PageEntry> p_pages;
       GromacsInputsPanel *p_gmxInputs;
       GromacsRunPanel *p_gmxRun;
+      wxWindow *p_verify;   // shown for a code with checks
       bool p_launchWanted;
       bool p_inputsWarned = false;  // the message area shows the missing-inputs warning
 
