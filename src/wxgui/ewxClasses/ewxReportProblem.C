@@ -6,6 +6,9 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#ifndef __WXMSW__
+#include <csignal>
+#endif
 
 #include <wx/dir.h>
 #include <wx/ffile.h>
@@ -13,6 +16,7 @@
 #include <wx/log.h>
 #include <wx/process.h>
 #include <wx/progdlg.h>
+#include <wx/stopwatch.h>
 #include <wx/utils.h>
 #include <wx/wfstream.h>
 #include <wx/zipstrm.h>
@@ -65,29 +69,32 @@ bool writeText(const wxString& path, const wxString& text)
   return writeBytes(path, u.data(), u.length());
 }
 
-// Everything in the archive passes here, whatever collected it. A file that
-// cannot be masked is taken out.
-void maskFiles(const wxString& dir)
+// Masked into a new file that takes the old one's place: that works for a
+// read-only file too, and a program still writing to the old one no longer
+// reaches the archive. False: the unmasked file is still there.
+bool maskFile(const wxString& path, bool& leftOut)
 {
-  wxArrayString files;
-  wxDir::GetAllFiles(dir, &files);
   wxLogNull quiet;
-  for (const wxString& path : files) {
-    std::string text;
-    wxFFile in(path, "rb");
-    char buf[65536];
-    size_t n;
-    while (in.IsOpened() && (n = in.Read(buf, sizeof buf)) > 0)
-      text.append(buf, n);
-    const bool read = in.IsOpened() && !in.Error();
-    in.Close();
-    const std::string masked = SecretMask::mask(text);
-    if (read && masked == text) continue;
-    if (!read || !writeBytes(path, masked.data(), masked.size())) {
-      step("left out, cannot be checked for passwords: " + path);
-      wxRemoveFile(path);
-    }
+  const wxString masked = path + ".masked";
+  bool good = false;
+  try {
+    wxFFile in(path, "rb"), out(masked, "wb");
+    good = in.IsOpened() && out.IsOpened() &&
+           SecretMask::mask(in.fp(), out.fp()) && out.Flush();
+    good = out.IsOpened() && out.Close() && good;
+  } catch (std::exception& ex) {
+    step(path + ": " + ex.what());
+    good = false;
   }
+#ifdef __WXMSW__
+  // Windows does not delete a read-only file
+  wxFileName(path).SetPermissions(wxS_DEFAULT);
+#endif
+  const bool removed = wxRemoveFile(path);
+  good = good && removed && wxRenameFile(masked, path, false);
+  if (!good && wxFileExists(masked)) wxRemoveFile(masked);
+  leftOut = !good;
+  return removed;
 }
 
 // What the user is told when there is no archive. A folder with nothing in
@@ -125,7 +132,19 @@ void copyTail(const wxString& from, const wxString& to, wxFileOffset maxBytes)
   if (!out.IsOpened()) return;
   char buf[65536];
   size_t n;
-  while ((n = in.Read(buf, sizeof buf)) > 0) out.Write(buf, n);
+  // From the start of a line: the name that marks a secret may be in the
+  // half that is gone.
+  bool skip = len > maxBytes;
+  while ((n = in.Read(buf, sizeof buf)) > 0) {
+    size_t from = 0;
+    if (skip) {
+      const void *feed = memchr(buf, '\n', n);
+      if (!feed) continue;
+      from = (const char *)feed - buf + 1;
+      skip = false;
+    }
+    out.Write(buf + from, n - from);
+  }
 }
 
 // No shell on a Windows PC: logs under ~/.ECCE (never credential files)
@@ -226,8 +245,16 @@ void collectPosix(const wxString& dir, wxWindow *parent)
       text += wxString::Format("\n(ended with status %d)\n", proc->status);
     delete proc;
   } else {
-    wxProcess::Kill(pid, wxSIGTERM, wxKILL_CHILDREN);
     text += "\n(stopped after 300 s)\n";
+    // wx collects the ended process in its event loop
+    if (!ewxReportProblem::endProcessGroup(pid, 5000, [&]() {
+          dlg.Pulse();
+          drain(proc->GetInputStream(), text);
+          drain(proc->GetErrorStream(), errors);
+          wxYield();
+        }))
+      text += "(a part of it is still running)\n";
+    if (proc->done) delete proc;
   }
   if (!errors.empty()) text += "\nError output:\n" + errors;
   writeText(dir + "/diagnose-stdout.txt", text);
@@ -259,6 +286,44 @@ bool addDir(wxZipOutputStream& zip, const wxString& root, const wxString& rel)
 }
 
 }  // namespace
+
+
+#ifndef __WXMSW__
+bool ewxReportProblem::endProcessGroup(long pid, long wait,
+                                       const std::function<void()>& idle)
+{
+  for (int sig : {SIGTERM, SIGKILL}) {
+    kill(-pid, sig);
+    wxStopWatch watch;
+    while (watch.Time() < wait) {
+      idle();
+      if (kill(-pid, 0) != 0) return true;
+      wxMilliSleep(50);
+    }
+  }
+  return false;
+}
+#endif
+
+
+bool ewxReportProblem::maskFiles(const wxString& dir, wxArrayString& leftOut,
+                                 wxString& unmasked)
+{
+  wxArrayString files;
+  wxDir::GetAllFiles(dir, &files);
+  for (const wxString& path : files) {
+    bool out = false;
+    if (!maskFile(path, out)) {
+      unmasked = path;
+      return false;
+    }
+    if (out) {
+      step("left out, passwords in it cannot be masked: " + path);
+      leftOut.Add(wxFileName(path).GetFullName());
+    }
+  }
+  return true;
+}
 
 
 wxString ewxReportProblem::collect(wxString& error, wxWindow *parent)
@@ -303,7 +368,20 @@ wxString ewxReportProblem::collect(wxString& error, wxWindow *parent)
     writeText(dir + wxFILE_SEP_PATH + "stopped.txt",
               wxString("Collection stopped: ") + ex.what() + "\n");
   }
-  maskFiles(dir);
+  wxArrayString leftOut;
+  wxString unmasked;
+  if (!maskFiles(dir, leftOut, unmasked)) {
+    error = "No archive was made: the file\n\n" + unmasked +
+      "\n\nmay hold passwords and can neither be changed nor deleted. Look "
+      "through the files in that folder before sending any of them.";
+    step(error);
+    return "";
+  }
+  if (!leftOut.empty()) {
+    error = "Left out, because passwords in it could not be masked: " +
+            wxJoin(leftOut, ',') + ".";
+    writeText(dir + wxFILE_SEP_PATH + "left-out.txt", error + "\n");
+  }
 
   wxLogNull quiet;
   errno = 0;
@@ -345,6 +423,7 @@ void ewxReportProblem::run(wxWindow *parent)
     "\n\nPasswords, keys and tokens are masked in it, but it does contain "
     "host names, user names and paths: look through it before sending it. Nothing has been "
     "uploaded. Open the issue page and attach the archive there.";
+  if (!error.empty()) msg += "\n\n" + error;
   for (;;) {
     wxMessageDialog dlg(parent, msg, "Report a Problem",
                         wxYES_NO | wxCANCEL | wxICON_INFORMATION);
