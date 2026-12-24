@@ -5,6 +5,7 @@
 #include <wx/settings.h>
 
 #include "wxgui/ewxGrid.H"
+#include "wxgui/ewxWindowUtils.H"
 #include "wxgui/ewxHelpHandler.H"
 #include "wxgui/ExportTableDialog.H"
 #include "wxgui/ewxBitmap.H"
@@ -191,7 +192,7 @@ void ewxGrid::OnRightClick(wxGridEvent& event)
     p_clickCol = event.GetCol();
     wxMenu menu;
     getContextMenu(menu);
-    PopupMenu(&menu);
+    ewxPopupMenu(this, menu);
   }
   event.Skip();
 }

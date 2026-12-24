@@ -60,20 +60,20 @@ class WxJMSSubscriber : public wxEvtHandler {
     bool startSubscriber();
     void unsubscribe();
 
+    // Messages that arrive now are kept for later.
+    bool deferring() const { return p_deferring; }
     bool holdMessages();
     bool resumeMessaging();
     // On: callbacks wait instead of running (unlike holdMessages, nothing
     // is dropped); off: the waiting ones run, in order, from the event
-    // loop.  For an app object that outlives its event loop.
+    // loop, and are dropped if the subscriber is gone by then.
     void deferMessages(bool on);
     // See MqttEndpoint::answerAs.
     void answerAs(const string& alias, const string& topic);
 
   protected:
-    // A message arrived while deferring and is being kept for later.
     // Messaging thread, on arrival, before the GUI thread sees the message.
     virtual void messageArrived(const string& topic, JMSMessage& msg);
-    bool deferring() const { return p_deferring; }
 
   private:
 

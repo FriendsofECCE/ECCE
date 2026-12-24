@@ -17933,6 +17933,8 @@ void CalcMgr::autoRefreshJobsCheck()
 bool CalcMgr::autoRefreshIdle() const
 {
   if (p_disablerCount > 0 || p_disabler || p_uiBusy > 0 || p_batch) return false;
+  // A context panel's own menu: the reload would delete the table under it.
+  if (ewxPopupMenuOpen()) return false;
   // A reload deletes and rebuilds the folder's tree items and Resources.  The
   // example import (its progress dialog) and wxYield loops pump timers while
   // holding such pointers, so a reload from inside them is a use-after-free.

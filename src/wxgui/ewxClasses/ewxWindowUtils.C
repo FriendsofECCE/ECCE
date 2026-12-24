@@ -5,6 +5,7 @@
  */
 #include <iostream>
 
+#include "wxgui/WxJMSSubscriber.H"
 #include "wx/wxprec.h"
 
 
@@ -97,6 +98,29 @@ wxRect ewxToolRect(wxToolBar *bar, int toolId)
 }
 
 
+namespace {
+int s_popupsOpen = 0;
+
+//  An open menu runs events: a message (a job's state, a folder removed in
+//  another window) would replace the panel or refill the table whose event
+//  handler opened the menu.  Messages wait until that handler has returned.
+struct PopupHold {
+  WxJMSSubscriber *s;
+  PopupHold() : s(dynamic_cast<WxJMSSubscriber*>(wxTheApp)) {
+    s_popupsOpen++;
+    if (s && s->deferring()) s = 0;      // a launch holds them already
+    if (s) s->deferMessages(true);
+  }
+  ~PopupHold() {
+    s_popupsOpen--;
+    if (s) s->deferMessages(false);
+  }
+};
+}
+
+bool ewxPopupMenuOpen() { return s_popupsOpen > 0; }
+
+
 void ewxPopupMenu(wxWindow *win, wxMenu &menu)
 {
   // A test reads what a real right-click offered (#1221).
@@ -112,7 +136,11 @@ void ewxPopupMenu(wxWindow *win, wxMenu &menu)
       fclose(f);
     }
   }
-  const int id = win->GetPopupMenuSelectionFromUser(menu);
+  int id = wxID_NONE;
+  {
+    PopupHold hold;
+    id = win->GetPopupMenuSelectionFromUser(menu);
+  }
   if (id == wxID_NONE) return;
   wxCommandEvent ev(wxEVT_MENU, id);
   ev.SetEventObject(&menu);

@@ -1,4 +1,5 @@
 #include "EnergyProfile.H"
+#include "wxgui/ewxWindowUtils.H"
 
 #include <algorithm>
 #include <cmath>
@@ -329,7 +330,7 @@ EnergyProfileCanvas::EnergyProfileCanvas(wxWindow *parent)
         wxTheClipboard->Close();
       }
     }, id);
-    PopupMenu(&menu);
+    ewxPopupMenu(this, menu);
   });
 }
 
