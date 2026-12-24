@@ -83,6 +83,7 @@
 //    fragment N charge Q mult M  set fragment charge and spin multiplicity
 //    counterpoise orca DIR [MULT [ROUTE...]]  export complex and ghost monomers
 //    atomtable                   the shown text of each Atom Table row
+//    atomtable set ROW LABEL VAL  type VAL into the column headed LABEL
 //    cellunits                   the Periodic Builder's formula units per cell
 //    progress N                  the MO Compute progress dialog, N seconds
 //    property NAME               a click on Properties > NAME (toggles it)
@@ -2089,6 +2090,18 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         ewxGrid *g = win ? findGrid(win) : 0;
         if (!g) {
           outcome = "no table";
+        } else if (w.size() == 5 && w[1] == "set") {
+          const int r = atoi(w[2].c_str());
+          int c = 0;
+          while (c < g->GetNumberCols() && g->GetColLabelValue(c) != wxString(w[3])) c++;
+          if (r < 0 || r >= g->GetNumberRows() || c == g->GetNumberCols()) {
+            outcome = "no such cell";
+          } else {
+            //  What the grid does when its cell editor closes.
+            g->SetCellValue(r, c, w[4]);
+            wxGridEvent typed(g->GetId(), wxEVT_GRID_CELL_CHANGED, g, r, c);
+            g->ProcessWindowEvent(typed);
+          }
         } else {
           for (int r = 0; r < g->GetNumberRows(); r++) {
             wxString row;

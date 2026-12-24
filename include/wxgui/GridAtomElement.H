@@ -32,6 +32,9 @@ class GridAtomElement : public GridElement
     virtual int getDefaultWidth();
     virtual bool hasDefaultWidth();
 
+    /// The value as the atom has it now, in place.
+    void reread(TAtm *atom) { setValue(getAtomValue(atom)); }
+
     string getElement();
     int getIndex();
 

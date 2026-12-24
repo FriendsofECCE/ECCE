@@ -134,6 +134,8 @@ public:
     // Lattice planes (#992), rebuilt with the cell images.
     LatticePlanes *latticePlanes() { return p_planes; }
     void setLatticePlanes(const std::vector<LatticePlanes::Spec>& s);
+    /// The planes again, for the lattice and length unit the structure has now.
+    void updateLatticePlanes();
     // Planes a render traversal reaches: "faces=N".
     std::string latticePlanesScene();
     // Re-seat the normal-mode arrows on the spheres now drawn.

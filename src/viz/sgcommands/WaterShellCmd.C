@@ -81,7 +81,8 @@ bool WaterShellCmd::execute()
       frag->addBond(first, first + 2, 1.0);
       frag->addBond(ion->index(), first, 1.0);
       //  Atoms without a residue are dropped from a PDB file that has them.
-      if (number > 0) {
+      //  Residue numbers may be 0 or negative.
+      if (frag->numResidues() > 0) {
          Residue *r = new Residue("HOH ", ++number);
          frag->addResidue(r);
          const char *names[] = {"OW", "HW1", "HW2"};

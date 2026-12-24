@@ -15549,9 +15549,8 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
       }
 
       // A cell optimisation's last frame is in its last cell.
-      if (PropTSVecTable *cells = dynamic_cast<PropTSVecTable*>(calc->getProperty("LATTICEVEC")))
-        if (numSteps - 1 < cells->tables())
-          MdTrace::assignCell(frag, cells->values(numSteps - 1));
+      MdTrace::putInCellOfStep(frag, dynamic_cast<PropTSVecTable*>(
+                                         calc->getProperty("LATTICEVEC")), numSteps - 1);
 
       // Set the Fragment
       calc->fragment(frag);

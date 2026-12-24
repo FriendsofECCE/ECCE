@@ -13,9 +13,11 @@
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/MdTrace.H"
 #include "dsm/PropertyTask.H"
+#include "dsm/PropFactory.H"
 #include "dsm/Resource.H"
 #include "tdat/Fragment.H"
 #include "tdat/LatticeDef.H"
+#include "tdat/PropTSVecTable.H"
 #include "util/EcceURL.H"
 
 static int failures = 0;
@@ -76,6 +78,24 @@ int main(int argc, char **argv)
         std::fabs(a - 10.8) < 1e-6 && std::fabs(b - 10.8) < 1e-6 && std::fabs(c - 11.5) < 1e-6);
   Fragment molecule;
   check("a molecule has no cell to give", !MdTrace::assignCell(&molecule, last));
+  // "Continue from last geometry": the frame's cell also when fewer were stored
+  // than frames, and for a molecule the run put in a box.
+  std::unique_ptr<TProperty> stored(PropFactory::getProperty("LATTICEVEC"));
+  if (PropTSVecTable *cells = dynamic_cast<PropTSVecTable*>(stored.get())) {
+    check("no stored cell, none given", !MdTrace::putInCellOfStep(&molecule, cells, 2) && !molecule.getLattice());
+    cells->appendTable(3, 3, input);
+    cells->appendTable(3, 3, last);
+    frag.setLattice(MdTrace::boxFromVectors(input));
+    for (Fragment *f : {&frag, &molecule}) {
+      check("the nearest cell is given", MdTrace::putInCellOfStep(f, cells, 2) && f->getLattice());
+      if (!f->getLattice()) continue;
+      f->getLattice()->getLattice(a, b, c, al, be, ga);
+      check("it is the last one", std::fabs(a - 10.8) < 1e-6 && std::fabs(c - 11.5) < 1e-6);
+    }
+    std::vector<double> flat(9, 0.0);
+    cells->appendTable(3, 3, flat);
+    check("a cell without volume is none", !MdTrace::putInCellOfStep(&frag, cells, 2));
+  } else check("the property is known", false);
   check("eight numbers are no cell", !MdTrace::assignCell(&frag, std::vector<double>(8, 1.0)));
   if (argc > 1) {
     EDSIServerCentral central;

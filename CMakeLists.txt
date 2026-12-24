@@ -6744,6 +6744,22 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME viz_trace_replicated COMMAND viz_trace_replicated)
   set_tests_properties(viz_trace_replicated PROPERTIES TIMEOUT 40
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=tracereplicated;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/tracereplicated-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/tracereplicated-cache")
+  # The numbers behind surfaces, lattice planes, added atoms and frame cells.
+  add_executable(viz_viewer_numbers tests/viz/viewer_numbers_test.C)
+  target_compile_definitions(viz_viewer_numbers PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(viz_viewer_numbers PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(viz_viewer_numbers PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(viz_viewer_numbers PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME viz_viewer_numbers COMMAND viz_viewer_numbers ${CMAKE_SOURCE_DIR})
+  set_tests_properties(viz_viewer_numbers PROPERTIES TIMEOUT 120
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=viewernumbers;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/viewernumbers-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/viewernumbers-cache")
   # tests/beads (#1202): the commands that rebuild bonds, on a melt.
   add_executable(beads_commands_test tests/beads/beads_commands_test.C)
   target_compile_definitions(beads_commands_test PRIVATE ${wxWidgets_DEFINITIONS})
@@ -8824,6 +8840,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
   foreach(_t
+    apps/atom_table_cell
     apps/builder_coord_noise
     apps/builder_measure_label
     apps/diffraction_modes

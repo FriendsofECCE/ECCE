@@ -74,6 +74,7 @@ class AtomTable : public MoleculeDataTable,
     void sumCharges();
     int rowToAtomIndex(int row);
     void updateFragment(GridAtomElement *element);
+    void rereadRow(int atomIndex);
     void notifySelections(vector<GridAtomElement*> *selections,
                           bool sendNotification=false);
     void setSelections();
