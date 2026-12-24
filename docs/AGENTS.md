@@ -555,7 +555,8 @@ the panel's **Select Distinct...** button: it runs `ecce-ensemble pick
 `GTSTRESS: endistinct ranks=<r>... note=<n distinct of N; m merged within X Å>`. Output goes to stderr as `GTSTRESS: ...` lines; the same
 commands work under `ECCE_VIEWER_SCENE`. Test: `tests/apps/ensemble_patterns_test.py`.
 
-The **MOs** panel draws an orbital when its row is clicked or reached with the
+The **MOs** panel marks HOMO and LUMO (`motable`: `named HOMO <row>`), shows the
+isovalue as a number in au (`isoText <number> <log10>`), and draws an orbital when its row is clicked or reached with the
 arrow keys; the newest choice wins and there is no Compute button (the
 **Surfaces** entry keeps it). **Show surface** unticked hides the surface, and
 a click then only selects. Scene commands: `moclick <n>...` (rows clicked

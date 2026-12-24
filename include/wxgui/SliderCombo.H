@@ -25,6 +25,7 @@ class SliderComboPopup : public ewxSlider,
 
   private:
     bool p_isInt;
+    bool p_log = false;   // the text is 10^value, the slider holds the value
     friend class SliderCombo;  // to access p_isInt for text entry
 };
 
@@ -55,6 +56,10 @@ class SliderCombo : public wxComboCtrl
     void SetValue(double value);
     void SetRange(int min, int max);
     void SetRange(double min, double max);
+
+    /** Show 10^value and take a typed number as such; SetValue, SetRange and
+        GetFloatValue stay in log10 units. */
+    void SetLogarithmic();
 
     int GetIntValue() const;
     float GetFloatValue() const;

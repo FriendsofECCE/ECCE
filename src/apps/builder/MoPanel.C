@@ -224,6 +224,8 @@ void MoPanel::updateFieldNote()
    const string key = selectedFieldKey();
    for (const auto& field : surfaceFields)
       if (key == field.key) p_fieldDescription = wxString::FromUTF8(field.description);
+   if ((key == "MO" || key == "Localised MO") && p_drawnType.empty())
+      p_fieldDescription = _("Click an orbital to draw it.");
    const wxString facts = signedView(key) ? fieldFacts(key) : wxString();
    if (!facts.IsEmpty()) p_fieldDescription += "\n" + facts;
    auto *choice = (ewxChoice*)FindWindow(ID_CHOICE_MO_TYPE);
@@ -594,8 +596,21 @@ bool MoPanel::Create(IPropCalculation *calculation,
    p_slider->SetRange((float)-5.0, (float)5.0);
 
    //p_slider->setRange(-5, 5);
-   p_slider->SetValue(1.23);
-   p_slider->SetToolTip("Log Iso value:");
+   p_slider->SetLogarithmic();
+   p_slider->SetValue(-1.3);
+   const wxString isoTip = _("The surface is drawn where the orbital (or the "
+      "density) has this value, in atomic units. A smaller number gives a "
+      "larger surface. Type a number and press Enter, or use the slider.");
+   p_slider->SetToolTip(isoTip);
+   wxStaticText *isoLabel = new ewxStaticText(p, wxID_STATIC, _("Isovalue")),
+                *isoUnit = new ewxStaticText(p, wxID_STATIC, _("au"));
+   isoLabel->SetToolTip(isoTip);
+   isoUnit->SetToolTip(isoTip);
+   wxBoxSizer *isoRow = new wxBoxSizer(wxHORIZONTAL);
+   isoRow->Add(isoLabel, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 5);
+   isoRow->Add(p_slider, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 3);
+   isoRow->Add(isoUnit, 0, wxALIGN_CENTER_VERTICAL);
+   p->SetSizer(isoRow);
 
    buildEspRangeControls();
    buildFieldViewControls();
@@ -1023,6 +1038,13 @@ bool MoPanel::rebuildTable()
       fillCharacterColumn(showType);
    }
 
+   //  HOMO and LUMO stand before their rows; without occupations, or for
+   //  localised orbitals, that column stays away.
+   bool named = false;
+   for (int r = 0; r < p_mogrid->GetNumberRows(); r++)
+      named = named || !p_mogrid->GetRowLabelValue(r).empty();
+   p_mogrid->SetRowLabelSize(named ? p_mogrid->GetTextExtent("HOMO").x + 14 : 0);
+
    p_mogrid->AutoSize();
    //  One line of text plus a margin; the default label height wraps.
    p_mogrid->SetColLabelSize(p_mogrid->GetTextExtent("Ey").y + 10);
@@ -1196,6 +1218,10 @@ int  MoPanel::fillTable(const string& type,
          }
       }
    }
+
+   for (int row = startRow; row < startRow + (int)energy.size(); row++)
+      p_mogrid->SetRowLabelValue(row, keep || idxHOMO < 0 ? "" :
+            row == idxHOMO ? "HOMO" : row == idxHOMO - 1 ? "LUMO" : "");
 
    return idxHOMO;
 }
@@ -1540,6 +1566,10 @@ string MoPanel::tableState() const
    for (int c = 0; c < p_mogrid->GetNumberCols(); c++)
       s << (c ? " | " : " ") << p_mogrid->GetColLabelValue(c);
    s << "\n";
+   for (int r = 0; r < p_mogrid->GetNumberRows(); r++)
+      if (p_mogrid->GetRowLabelSize() > 0 && !p_mogrid->GetRowLabelValue(r).empty())
+         s << "named " << p_mogrid->GetRowLabelValue(r) << " " << r << "\n";
+   s << "isoText " << p_slider->GetValue() << " " << p_slider->GetFloatValue() << "\n";
    for (int r = 0; r < p_mogrid->GetNumberRows(); r++) {
       s << "row";
       for (int c = 0; c < p_mogrid->GetNumberCols(); c++)
@@ -2290,6 +2320,7 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
 
       p_espDrawnType = (espSurface || nciView) ? fieldtype : string();
       p_drawnType = fieldtype;
+      if (p_fieldDescription == _("Click an orbital to draw it.")) updateFieldNote();
       //  The composition describes the selected MO, not a density or ESP
       //  surface.
       const bool moDrawn = fieldtype == "MO" || fieldtype == "Localised MO";
