@@ -426,14 +426,17 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
     if (!found) return fail("select: atoms not in any display");
   } else if (c == "measure" && w.size() == 3) {
     //  "measure <i> <j>": the distance label of two atoms (from 1).
-    frag->m_atomHighLight.clear();
+    vector<int> ends;
     for (size_t i = 1; i < w.size(); i++) {
       const int a = atoi(w[i].c_str()) - 1;
       if (a < 0 || (size_t)a >= frag->numAtoms()) return fail("measure: no atom " + w[i]);
-      frag->m_atomHighLight.push_back(a);
+      ends.push_back(a);
     }
+    //  The command measures the selected atoms; the script's own selection,
+    //  which the viewer still shows, comes back after it.
+    ends.swap(frag->m_atomHighLight);
     MeasureDistCmd("Measure Distance", p_sg).execute();
-    frag->m_atomHighLight.clear();
+    ends.swap(frag->m_atomHighLight);
   } else if (c == "atomlook" && w.size() == 2) {
     //  "atomlook <name>": to <name>.txt, per atom, what the viewer's tables
     //  give it: name, label, x y z, drawn radius, colour.
