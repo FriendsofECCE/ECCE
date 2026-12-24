@@ -130,10 +130,6 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `umbrellawham` `undolabel` `uvvis` `vector` `vibnote` `viewer` `viewpos`
 `vinabox` `vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
 
-`hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
-PATH2|delete|close` opens a structure with that action already waiting.
-`ECCE_DEBUG_DRAW=1` prints one line per drawing of the view.
-
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
 `assigncharges` `atomlook` `atomnumbers` `bondlabels` `camera` `clear`
@@ -172,6 +168,10 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `vibstarts` `vibstate` `vibstep` `vibunfocus` `vibvector` `vizfile` `vizthumb`
 `water` `wheelburst` `windowsize` `wxpick` `xshot` `zoomburst`
 <!-- end of script commands -->
+
+`hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
+PATH2|delete|close` opens a structure with that action already waiting.
+`ECCE_DEBUG_DRAW=1` prints one line per drawing of the view.
 
 ## One Builder script per tab
 
