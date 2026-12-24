@@ -114,10 +114,12 @@ def verify(log, work, src):
             err = max(abs(a - b) for a, b in zip(exp, have)) if len(exp) == len(have) else 9
             check(tag + " #%d structure = ecce-displace" % k, err < 1e-5, err)
             check(tag + " #%d annotation" % k, note == chunk[0][5:], (note, chunk[0]))
-            check(tag + " #%d run type Geometry" % k, runtype == "Geometry", runtype)
+            check(tag + " #%d optimisation with frequencies" % k,
+                  runtype == "GeoVib", runtype)
             check(tag + " #%d next to the source" % k,
                   u.rsplit("/", 1)[0] == url.rsplit("/", 1)[0] and u != url, (u, url))
-            check(tag + " #%d no Vibration settings" % k, vibkeys == "0", vibkeys)
+            check(tag + " #%d keeps the settings of the frequencies" % k,
+                  vibkeys == "1", vibkeys)
 
 
 def main():
