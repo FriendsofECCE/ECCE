@@ -52,6 +52,5 @@
 ## Known issues of the beta
 
 - Submitting many jobs to a cluster is slow, about 25 seconds each (#1504).
-- The Band Structure plot is too small in the side column; make the window larger (#1505).
 - LAMMPS with a MACE model is written but was never run.
 - Not yet tried: a central server with packs, and most codes as packs on Windows and macOS.
