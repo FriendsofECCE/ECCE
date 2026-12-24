@@ -233,12 +233,15 @@ void MoPanel::updateFieldNote()
    if (!facts.IsEmpty()) p_fieldDescription += "\n" + facts;
    auto *choice = (ewxChoice*)FindWindow(ID_CHOICE_MO_TYPE);
    wxString tip = p_fieldDescription;
-   if (tip.IsEmpty()) {
-      const auto surfaces = surfaceEntries();
-      const bool haveSpin = std::any_of(surfaces.begin(), surfaces.end(),
-         [](const SurfaceEntry& entry) { return fieldKey(entry.label) == "Spin Density"; });
-      if (surfaces.size() > 2 && !haveSpin)
-         tip = _("Spin density is offered for open-shell calculations (UHF, ROHF, UKS).");
+   if (p_surfaceMode) {
+      bool haveDensity = false, haveSpin = false;
+      for (const auto& entry : surfaceEntries()) {
+         if (fieldKey(entry.label) == "Density") haveDensity = true;
+         if (fieldKey(entry.label) == "Spin Density") haveSpin = true;
+      }
+      if (haveDensity && !haveSpin)
+         tip += (tip.IsEmpty() ? "" : "\n") +
+            _("Spin density is offered for open-shell calculations (UHF, ROHF, UKS).");
    }
    choice->SetToolTip(tip);
    p_fieldNote->SetLabel(p_fieldDescription);
@@ -805,12 +808,6 @@ void MoPanel::updateUIOptions()
    p_ionsLooked = p_hasAdded = p_hasRemoved = false;
    p_atomLines.clear();
    p_fieldTold.clear();
-   const auto surfaces = surfaceEntries();
-   bool densityOk = false, spinOk = false;
-   for (const auto& entry : surfaces) {
-      if (fieldKey(entry.label) == "Density") densityOk = true;
-      if (fieldKey(entry.label) == "Spin Density") spinOk = true;
-   }
    ewxChoice *typewin = (ewxChoice*)FindWindow(ID_CHOICE_MO_TYPE);
    if (p_localised) tellDiagrams(getCalculation(), false, getOwner());
    p_localised = false;
@@ -828,8 +825,6 @@ void MoPanel::updateUIOptions()
    }
    typewin->SetSelection(0);
    p_virtNote.clear();
-   typewin->SetToolTip(spinOk || !densityOk ? wxString() :
-      _("Spin density is offered for open-shell calculations (UHF, ROHF, UKS)."));
    //  An improved-virtuals run says so; the table alone looks canonical.
    if (PropVecString *vn = dynamic_cast<PropVecString*>(expt->getProperty("MOVIRTNOTE"))) {
       if (vn->rows() > 0) {
