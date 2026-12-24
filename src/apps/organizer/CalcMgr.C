@@ -15726,11 +15726,13 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
         TRunType geo;
         geo.name("Geometry");
         oc->runtype(geo);
-        notifyCreate(opt->getURL().toString());
         opt->addProp(VDoc::getEcceNamespace() + ":workflow.auto", "1");
         preopt.reset(new EcceURL(opt->getURL()));
         source = opt;
+        // Already applied: CREST takes the optimised structure whole.
         carry.point.clear();
+        carry.clusterCentre = 0;
+        carry.clusterRadius = 0;
         preoptNote = "An xTB geometry optimisation was added before CREST, "
                      "which needs an optimised structure.";
       }
@@ -15750,6 +15752,8 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     for (Resource *s : all)
       s->addProp(VDoc::getEcceNamespace() + ":workflow.auto", "1");
   if (all.empty()) {
+    if (preopt)
+      if (Resource *opt = EDSIFactory::getResource(*preopt)) opt->remove();
     if (outcome) *outcome = why.empty() ? "not created" : why;
     if (ask) setMessage(why, WxFeedback::INFO);
     return 0;
@@ -15762,7 +15766,10 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     if (fresh) WorkflowSteps::prepareStep(wf, s);
   }
   Resource *made = all[0];
+  const string notReady = made->getProp(VDoc::getEcceNamespace() +
+                                        WorkflowSteps::kNotReadyProp);
   string urls;
+  if (preopt) notifyCreate(preopt->toString());
   for (size_t i = 0; i < all.size(); i++) {
     notifyCreate(all[i]->getURL().toString());
     urls += (i ? " " : "") + all[i]->getURL().toString();
@@ -15775,6 +15782,9 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     if (p_contextPanel) p_contextPanel->selectResource(newurl);
   }
   if (!preoptNote.empty()) setMessage(preoptNote, WxFeedback::INFO);
+  else if (!notReady.empty())
+    setMessage(newurl.getFilePathTail() + " is not Ready: " + notReady + ".",
+               WxFeedback::INFO);
   if (outcome) *outcome = urls;
   return made;
 }
