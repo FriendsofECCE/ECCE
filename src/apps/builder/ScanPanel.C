@@ -200,7 +200,9 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   p_xaxis->Append("Scanned coordinate");
   p_xaxis->Append("Step");
   p_xaxis->SetSelection(0);
-  p_xaxis->SetToolTip("Scanned coordinate: a dihedral angle is shown from -180 to 180 degrees, in the order of the angle. Step: the order in which the points were calculated, in the table and the CSV file too.");
+  p_xaxis->SetToolTip(wxString::FromUTF8(
+      "Scanned coordinate: a dihedral angle is shown from \u2212180\u00b0 to 180\u00b0, in the order of the angle. "
+      "Step: the order in which the points were calculated, in the table and the CSV file too."));
   pair("X axis:", p_xaxis);
   p_join = new wxCheckBox(p_options, ID_JOIN, "Join");
   p_join->SetToolTip("Merge scans with matching first structures and energies, sorted by coordinate");
