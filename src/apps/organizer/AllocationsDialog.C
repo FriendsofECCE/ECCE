@@ -5,7 +5,6 @@
 #include <wx/listctrl.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
-#include <wx/weakref.h>
 
 #include "dsm/AllocationLeft.H"
 #include "wxgui/WxHelpViewer.H"
@@ -84,6 +83,10 @@ AllocationsDialog::AllocationsDialog(wxWindow *parent)
     Layout();
   }
   update(false);
+  p_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+    if (*p_answers != p_answersShown) this->refresh(false);
+  });
+  p_timer.Start(200);
 }
 
 void AllocationsDialog::refresh(bool force)
@@ -93,12 +96,13 @@ void AllocationsDialog::refresh(bool force)
 
 void AllocationsDialog::update(bool force)
 {
-  wxWeakRef<AllocationsDialog> self(this);
+  p_answersShown = *p_answers;
+  std::shared_ptr<std::atomic<int> > answers = p_answers;
   p_results.clear();
   p_tips.clear();
   for (size_t i = 0; i < p_targets.size(); i++) {
-    AllocationQuery::Result r = AllocationQuery::check(p_targets[i], force, [self]() {
-      wxTheApp->CallAfter([self]() { if (self) self->refresh(false); });
+    AllocationQuery::Result r = AllocationQuery::check(p_targets[i], force, [answers]() {
+      ++*answers;
     });
     p_results.push_back(r);
     p_tips.push_back(r.when > 0 && r.used.empty() ? r.raw : string());

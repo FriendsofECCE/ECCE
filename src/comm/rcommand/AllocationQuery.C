@@ -4,7 +4,6 @@
 #include <mutex>
 #include <set>
 #include <sstream>
-#include <thread>
 #include <vector>
 
 #include "comm/AllocationQuery.H"
@@ -13,6 +12,7 @@
 #include "dsm/MachinePreferences.H"
 #include "tdat/QueueMgr.H"
 #include "tdat/RefQueueMgr.H"
+#include "util/BackgroundWork.H"
 #include "util/Ecce.H"
 
 using std::string;
@@ -139,7 +139,7 @@ AllocationQuery::Result AllocationQuery::check(const Target& t, bool force,
                  locShell = rgstn->shell(), libPath = rgstn->libPath(),
                  sourceFile = rgstn->sourceFile();
     const bool openLogin = force;
-    std::thread([=]() {
+    BackgroundWork::start([=]() {
       string out, text, why;
       bool ran = RCommand::execOnLiveLogin(machine, user, front, bypass,
                                            shellPath, command, out);
@@ -185,7 +185,7 @@ AllocationQuery::Result AllocationQuery::check(const Target& t, bool force,
         }
       }
       if (onDone) onDone();
-    }).detach();
+    });
     r.state = Result::Checking;
   }
   if (have) {
