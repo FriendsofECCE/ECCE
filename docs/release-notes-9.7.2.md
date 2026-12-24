@@ -4,6 +4,7 @@
 
 ## The faults
 - **Gaussian: held distances, angles and dihedrals were not held.** If you set a value under **Geometry Constraints** in the Builder, Gaussian started from that value and then optimised it freely. All versions of ECCE up to 9.7.1 did this, with Gaussian 16 and the older ones (#1514).
+- **Gaussian 16 and dummy atoms:** a value that involved a dummy atom, for example the distance to the centre of a ring, was held between two other atoms. Gaussian can't hold such a value, so ECCE now refuses to write the input and says why.
 - **NWChem** held values in the usual case, but not when symmetry was on and the hold broke it, when internal coordinates (AutoZ) were off, or with the Stepper optimiser. ECCE now writes such an input without symmetry, with internal coordinates and for the usual optimiser. In linear molecules NWChem still doesn't hold a distance; ECCE warns when it writes the input.
 - In Gaussian, fixed atoms and relaxed scans were right. ORCA and ECCE-QM held every value we tried, or stopped with an error.
 
