@@ -19,6 +19,7 @@ parsers/gromacs.pull
 parsers/gromacs.remotecheck
 parsers/gromacs.time
 parsers/gromacs.tpl
+parsers/gromacs.windows
 parsers/grompp_warn.py
 parsers/md.gmxprep
 parsers/md.gmxtask

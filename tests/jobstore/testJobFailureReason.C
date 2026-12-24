@@ -415,6 +415,27 @@ int main(int argc, char** argv)
     expectEmpty("hfx empty text", JobFailureReason::hfxMemoryNote(""));
   }
 
+  {
+    const string path = "windows_note_test.txt";
+    std::ofstream(path.c_str())
+        << "ECCE-WINDOW 1 0.25 done production 500 500\n"
+           "ECCE-WINDOW 2 0.30 failed equilibration 12 100 Too many LINCS warnings\n"
+           "ECCE-WINDOW 3 0.35 running production 140 500\n"
+           "ECCE-WINDOW 4 0.40 waiting - 0 0\n"
+           "ECCE-WINDOW 5 0.45 waiting - 0 0\n"
+           "ECCE-WINDOW 6 0.50 done production 500 500\n"
+           "ECCE-WINDOW 7 0.55 waiting - 0 0\n";
+    const string note = JobFailureReason::windowsNote(path);
+    std::remove(path.c_str());
+    if (note != "2 of 7 umbrella windows are finished; window 2 at 0.30 nm failed "
+                "(equilibration): Too many LINCS warnings; window 3 at 0.35 nm was "
+                "stopped in the production at 140 of 500 ps; windows 4-5, 7 were not run.") {
+      cerr << "windows note: " << note << endl;
+      failures++;
+    }
+    expectEmpty("windows note without a table", JobFailureReason::windowsNote(path));
+  }
+
   if (failures) {
     cerr << failures << " failure(s)" << endl;
     return 1;

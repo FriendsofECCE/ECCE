@@ -254,6 +254,7 @@ Geometry	Scan Structures				SCANGEOM	Length		PropTSVecTable<Scan Step,Atom,Coord
 Pull	Pull Time				PULLTIME	NA		PropVector<Pull Frame>
 Pull	Pull Coordinate				PULLDIST	NA		PropVector<Pull Frame>
 Pull	Pull Force				PULLFORCE	NA		PropVector<Pull Frame>
+Pull	Umbrella Windows			WINDOWSTATE	NA		PropString
 Geometry	IRC Coordinate				IRCCOORD	NA		PropVector<IRC Point>
 Geometry	IRC Energy				IRCENERGY	Energy		PropVector<IRC Point>
 Geometry	IRC Structures				IRCGEOM		Length		PropTSVecTable<IRC Step,Atom,Coordinate>

@@ -2095,7 +2095,7 @@ for n in $winNumbers; do
   ecceWindow $n && winDone=`expr $winDone + 1`
   echo "ECCE-WINDOWS done $winDone/$winTotal" >> @@OUT@@
 done
-cat w[0-9]*/ecce-window > ecce-windows.txt
+for n in $winNumbers; do cat "`winFolderOf $n`/ecce-window"; done > ecce-windows.txt
 if [ "$winTotal" -gt 0 ] && [ "$winDone" -eq "$winTotal" ]; then
   echo "All $winTotal windows are finished." >> @@OUT@@
   true

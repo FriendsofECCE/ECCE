@@ -370,6 +370,16 @@ static bool copyStoredFile(istream *is, ofstream &ofs, bool whole)
   return ok && !ofs.fail();
 }
 
+//  Binary inputs of a GROMACS task.  The stream form of a stored file stops
+//  at the first NUL byte, so these go straight to a file.
+static bool isBinaryInput(const string& name)
+{
+  const size_t dot = name.rfind('.');
+  if (dot == string::npos) return false;
+  const string ext = name.substr(dot);
+  return ext == ".gmxtgz" || ext == ".gmxtpr";
+}
+
 static string incompleteCopy(const string& path)
 {
   return "The copy of an input file is not complete (is the disk full?): " +
@@ -708,6 +718,26 @@ static void mdpOutputSteps(TaskJob *task, int& xtc, int& vel)
     else if (key == "nstvout") vel = n;
   }
   delete is;
+}
+
+//  The results of a job that runs all umbrella windows, by the names the job
+//  gives them (wNN_<file>); "" for any other input.
+static string windowResults(TaskJob *task)
+{
+  istream *is = task ? task->getDataFile(JCode::PRIMARY_INPUT) : 0;
+  if (!is) return "";
+  string line, names;
+  while (std::getline(*is, line)) {
+    if (line.compare(0, 9, "%section ") == 0) break;
+    int n = 0;
+    if (sscanf(line.c_str(), "%%window %d ", &n) != 1) continue;
+    char w[16];
+    snprintf(w, sizeof w, "w%02d_", n);
+    for (const char *f : {"topol.tpr", "pullf.xvg", "pullx.xvg", "confout.gro", "md.log"})
+      names += (names.empty() ? "" : " ") + string(w) + f;
+  }
+  delete is;
+  return names;
 }
 
 bool Launch::nextOperation(void)
@@ -1250,6 +1280,16 @@ bool Launch::validateCalculation(void)
                 ret = false;
                 p_lastMessage = "The orbital guess file could not be "
                                 "copied from the data server";
+                break;
+              }
+              continue;
+            }
+            if (isBinaryInput(basvec[ib].getFilePathTail())) {
+              inputFilePath = p_cache->directory + "/" + basvec[ib].getFilePathTail();
+              SFile dest(inputFilePath);
+              if (p_taskjob->getAnyFile(basvec[ib], &dest) == 0) {
+                ret = false;
+                p_lastMessage = incompleteCopy(inputFilePath);
                 break;
               }
               continue;
@@ -2134,7 +2174,9 @@ bool Launch::generateJobMonitoringFiles(void)
     const bool offered = mdCode != 0 && MdAnalysisRun::offer(mdCode->name(), offer);
     if (offered || (p_cache->isGromacs && !p_isPrepareTask)) {
       string gmx;
+      const string windows = offered ? string() : windowResults(p_taskjob);
       if (offered) gmx = offer.trajectory;
+      else if (!windows.empty()) gmx = windows;   // the trajectories stay there
       else if (!p_cache->mdLeaveTraj) {
         int xtc = 0, vel = 0;
         mdpOutputSteps(p_taskjob, xtc, vel);
@@ -2307,8 +2349,10 @@ bool Launch::generateDescriptorFile(const string& source, const string& target)
 static bool isGromacsSourcePdb(const EcceURL& url)
 {
   const string t = url.getFilePathTail();
-  // .gmxmin: a MINFF Prepare's mineral, likewise for that Prepare only
+  // .gmxmin: a MINFF Prepare's mineral; .gmxtgz: the start structures of one
+  // windows job.  Likewise for that task only.
   return t.size() > 7 && (t.compare(t.size() - 7, 7, ".gmxpdb") == 0 ||
+                          t.compare(t.size() - 7, 7, ".gmxtgz") == 0 ||
                           t.compare(t.size() - 7, 7, ".gmxmin") == 0);
 }
 

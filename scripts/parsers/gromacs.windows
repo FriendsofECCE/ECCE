@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+################################################################################
+# Purpose:
+# The windows of a job that runs all umbrella windows (gensub, gromacs.gmxwin):
+#     ECCE-WINDOW <number> <distance nm> <state> <phase> <ps> <of ps> [reason]
+# one line per window, joined by the monitor into ecce-windows.txt.  They become
+# WINDOWSTATE, one text with a window's fields after each other and "|" between
+# the windows, since a stored text has no line ends.
+################################################################################
+
+import re
+import sys
+
+rows = []
+for raw in sys.stdin.buffer:
+    line = raw.decode("utf-8", "replace")
+    match = re.match(r"ECCE-WINDOW (\d+ \S+ \S+ \S+ \S+ \S+)(?: (.*))?$", line.rstrip())
+    if match:
+        #  The property reader ends the value at "units:", and it is kept as XML.
+        reason = re.sub(r"[^ -~]|[<>&|]", " ", match.group(2) or "").replace("units:", "units")
+        rows.append((match.group(1) + " " + " ".join(reason.split())).strip())
+if rows:
+    print("key: WINDOWSTATE\nsize:\n1\nvalues:\n%s\nEND" % "|".join(rows))

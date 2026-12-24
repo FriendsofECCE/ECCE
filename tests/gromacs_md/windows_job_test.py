@@ -5,16 +5,19 @@ Na+ Cl- in TIP3P water: a short pull, four windows cut from it, run as today's
 window tasks and as one job from `ecce-umbrella pack`, both through
 md.gmxtask, gromacs.launchpp and the job script gensub writes.  A window's
 .mdp must be the same, the mean distances and the PMF agree within the noise;
-a damaged window must not stop the others.  Exit 77 (SKIP) without gmx.
+a damaged window must not stop the others, and a job stopped halfway keeps
+the finished windows.  Exit 77 (SKIP) without gmx.
 Environment: NTHREADS (4), KEEP=1 keeps the folder.
 """
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 import umbrella_test as ut
 from umbrella_test import K, NT, pull_inter, rt, umbrella
@@ -150,12 +153,39 @@ def main():
         xb, yb = b["pmf"]["distance"], b["pmf"]["pmf"]
         diff = []
         for x, y in pa.items():
-            if xb[0] <= x <= xb[-1]:
+            if max(FROM, xb[0]) <= x <= min(TO, xb[-1]):    # beyond the windows only the tails
                 j = min(range(len(xb)), key=lambda k: abs(xb[k] - x))
                 diff.append(y - yb[j])
         mean = sum(diff) / len(diff)
         rms = (sum((v - mean) ** 2 for v in diff) / len(diff)) ** 0.5
         check(rms < 2.5, "the two PMFs differ by %.2f kJ/mol (rms, under kT)" % rms)
+
+        print("== stopped in the second window, as by a time limit")
+        d = job(home, tmp, "stop", ws, eq, prod, npt["gro"], top)
+        p = subprocess.Popen(["sh", os.path.join(d, "submit__w")], cwd=d, start_new_session=True)
+        live = os.path.join(d, "w02", "ecce-window")
+        line = ""
+        until = time.time() + 600
+        while p.poll() is None and time.time() < until and " running production" not in line:
+            time.sleep(0.2)
+            if os.path.exists(live):
+                with open(live) as h:
+                    line = h.read()
+        time.sleep(1)
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait()
+        with open(os.path.join(d, ".ecce.status")) as h:
+            status = h.read().strip()
+        check(status not in ("", "0"), "the job is not Complete (status %s)" % status)
+        got = []
+        for i in range(len(ws)):
+            with open(os.path.join(d, "w%02d" % (i + 1), "ecce-window")) as h:
+                got.append(h.read().split()[3])
+        check(got == ["done", "running"] + ["waiting"] * (len(ws) - 2), "states left behind: %s" % got)
+        check(not os.path.exists(os.path.join(d, "w02", "confout.gro")),
+              "a stopped mdrun leaves no final structure")
+        check(os.path.exists(d + "/w01_pullf.xvg") and not os.path.exists(d + "/w02_pullf.xvg"),
+              "only the finished window's results are laid out to be fetched")
 
         print("== one window damaged on purpose")
         bad = [dict(w) for w in ws]

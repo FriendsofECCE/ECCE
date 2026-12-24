@@ -33,6 +33,8 @@ chemical/x-gromacs-prepare               .gmxprep
 chemical/x-gromacs-source-pdb            .gmxpdb
 chemical/x-gromacs-source-mineral        .gmxmin
 chemical/x-gromacs-forcefield            .gmxff
+chemical/x-gromacs-windows               .gmxwin
+chemical/x-gromacs-window-starts         .gmxtgz
 chemical/x-gaussian-checkpoint           .chk
 chemical/x-gaussian09-input              .g09in
 chemical/x-gaussian09-output             .g09out

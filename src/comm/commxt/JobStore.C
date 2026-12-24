@@ -1327,6 +1327,13 @@ int cleanup(int exitStatus)
         }
       }
 
+      //  A job of all umbrella windows: which are finished says more than
+      //  the job's own line, and is wanted beside the scheduler's verdict.
+      const string windows =
+          JobFailureReason::windowsNote(tmpStorage + "/ecce-windows.txt");
+      if (!windows.empty())
+        reason = (gUnsuccessfulStatus == 231 ? string() : reason + " ") + windows;
+
       if (gUnsuccessfulStatus != 305 && !gSchedulerErrFile.empty())
         reason += JobFailureReason::schedulerErrNote(
                       gSchedulerErrFile, tmpStorage + "/" + gSchedulerErrFile);
@@ -3458,6 +3465,11 @@ void interactError(char* errorData)
 // ------------------------------------------------------------------------- //
 static bool isMdResult(const string& name)
 {
+  //  wNN_<file>: one window of a job that runs all umbrella windows.
+  size_t digits = 1;
+  while (digits < name.size() && isdigit((unsigned char) name[digits])) digits++;
+  if (digits > 2 && name[0] == 'w' && name[digits] == '_') return true;
+
   MdAnalysisRun::Offer offer;
   return name == "traj.xtc" || name == "traj.trr" || name == "ener.edr" ||
          name == "topol.tpr" || name == "ecce_pp.top" ||
