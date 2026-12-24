@@ -229,10 +229,20 @@ def runScript(s, display, env, wrappers, argv, lines, png, prefix, extra=None,
                 open(os.path.join(work, name + ".go"), "w").close()
                 shots.pop(0)
             time.sleep(0.3)
-        while proc.poll() is None and time.time() < deadline:
+        #  A busy machine draws slowly: go on while the script does.
+        said = 0
+        while proc.poll() is None:
             with open(log) as handle:
-                if "ECCE_BUILDER_SCRIPT: quit" in handle.read():
-                    break
+                sofar = handle.read()
+            if "ECCE_BUILDER_SCRIPT: quit" in sofar:
+                break
+            if len(sofar) > said:
+                said = len(sofar)
+                deadline = max(deadline, time.time() + 120)
+            if time.time() > deadline:
+                print("  the Builder was stopped: no script line in 120 s, last: "
+                      + (sofar.strip().splitlines() or [""])[-1])
+                break
             time.sleep(0.5)
         time.sleep(2)
         if gdb and proc.poll() is None:

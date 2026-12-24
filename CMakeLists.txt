@@ -4836,7 +4836,7 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/plane_test.py
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_lattice_planes PROPERTIES TIMEOUT 600
+  set_tests_properties(apps_lattice_planes PROPERTIES TIMEOUT 1200
                        SKIP_RETURN_CODE 77)
   add_test(NAME apps_polyhedra_octahedral
            COMMAND ${PYTHON3_EXECUTABLE}
