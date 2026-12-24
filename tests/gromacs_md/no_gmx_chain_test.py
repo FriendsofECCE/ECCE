@@ -15,12 +15,6 @@ import subprocess
 import sys
 import tempfile
 
-try:
-    import numpy  # noqa: F401  (WHAM needs it)
-except ImportError:
-    print("SKIP: numpy is not installed")
-    sys.exit(77)
-
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIX = os.path.join(ROOT, "tests", "apps", "fixtures", "umbrella-nacl")
 CLI = os.path.join(ROOT, "scripts", "ecce_umbrella.py")

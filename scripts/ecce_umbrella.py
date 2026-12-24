@@ -45,10 +45,11 @@ import math
 import os
 import re
 import shutil
+import statistics
+import subprocess
 import sys
 import tarfile
 import tempfile
-import warnings
 import zlib
 import xml.etree.ElementTree as ET
 
@@ -304,24 +305,8 @@ def window_drift(calc, begin):
         t, x, _ = pull_series(calc)
     except Failure:
         return None
-    return drift_of(t, x, begin)
-
-
-def drift_of(t, x, begin):
-    np = _numpy()
-    t, x = np.asarray(t, float), np.asarray(x, float)
-    if not len(t):
-        return None
-    keep = t - t[0] >= begin - 1e-6
-    t, x = t[keep] - t[0], x[keep]
-    if len(t) < 4:
-        return None
-    late = t >= 0.5 * (t[0] + t[-1])
-    if late.all() or not late.any():
-        return None
-    spread, shift = float(x.std()), float(x[late].mean() - x[~late].mean())
-    return {"mean": float(x.mean()), "spread": spread, "shift": shift,
-            "time": float(t[-1] - t[0]), "moving": abs(shift) > spread}
+    with Numerics() as n:
+        return n.window(_table(t, x), b"", {}, begin)["drift"]
 
 
 def moving_sentence(drift):
@@ -466,38 +451,116 @@ def summarise(x, y, noise):
 # Two windows sharing less than this of their histograms share almost no data.
 NO_OVERLAP = 0.01
 BOOTSTRAPS = 100
+SEED = 1146
 # A block of a run holds at least this many correlation times, and a run is
 # cut into at least MIN_BLOCKS and at most MAX_BLOCKS of them.
 BLOCK_TAUS, MIN_BLOCKS, MAX_BLOCKS = 10, 5, 50
 
 
-def _numpy():
-    try:
-        import numpy
-    except ImportError:
-        raise Failure("WHAM needs numpy for Python (package python3-numpy)")
-    return numpy
+def find_numerics():
+    """ECCE's program for the numbers, beside this script in an installed ECCE."""
+    given = os.environ.get("ECCE_NUMERICS")
+    if given:
+        if shutil.which(given):
+            return shutil.which(given)
+        raise Failure("ecce-numerics not found at %s (ECCE_NUMERICS)" % given)
+    exe = "ecce-numerics.exe" if os.name == "nt" else "ecce-numerics"
+    dirs = [_here]
+    if os.environ.get("ECCE_HOME"):
+        dirs.insert(0, os.path.join(os.environ["ECCE_HOME"], "bin"))
+    for d in dirs:
+        if os.access(os.path.join(d, exe), os.X_OK):
+            return os.path.join(d, exe)
+    p = shutil.which("ecce-numerics")
+    if p:
+        return p
+    raise Failure("ECCE's ecce-numerics program is not installed; set ECCE_NUMERICS to its path")
 
 
-def read_table(path):
-    """The first two columns of an .xvg file; a last line cut short is dropped."""
-    np = _numpy()
-    with open(path, "rb") as f:
-        lines = f.read().splitlines()
-    rows = [l for l in lines if l.strip() and l.lstrip()[:1] not in (b"@", b"#", b"&")]
-    if not rows:
-        return np.zeros(0), np.zeros(0)
-    n = len(rows[0].split())
-    if len(rows[-1].split()) != n:
-        rows.pop()
-    try:
-        v = np.array(b" ".join(rows).split(), dtype=float).reshape(len(rows), n)
-    except ValueError:
-        raise Failure("%s cannot be read as a table of numbers" % os.path.basename(path))
-    if n < 2:
-        return np.zeros(0), np.zeros(0)
-    v = v[np.isfinite(v[:, 0]) & np.isfinite(v[:, 1])]
-    return v[:, 0], v[:, 1]
+def _table(t, v):
+    return "".join("%r %r\n" % r for r in zip(map(float, t), map(float, v))).encode()
+
+
+class Numerics:
+    """`ecce-numerics wham`: one window after the other, then WHAM on those it can use."""
+
+    WHY = {"nodata": "it has no pull data",
+           "moves": "its spring moves (the pull rate is not 0)",
+           "forces": "its spring is not known: the forces do not follow the distances",
+           "nodistance": "its spring is not known: there are no distances (pullx.xvg)"}
+
+    def __enter__(self):
+        self.said = tempfile.TemporaryFile()
+        self.p = subprocess.Popen([find_numerics(), "wham"], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=self.said)
+        return self
+
+    def __exit__(self, *failed):
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        self.p.stdout.close()
+        self.p.wait()
+        self.said.close()
+
+    def _send(self, *parts):
+        try:
+            for part in parts:
+                self.p.stdin.write(part)
+            self.p.stdin.flush()
+        except OSError:
+            pass                # it has stopped: _line says why
+
+    def _line(self):
+        line = self.p.stdout.readline().decode("ascii", "replace").split()
+        if not line:
+            self.p.wait()
+            self.said.seek(0)
+            why = self.said.read().decode("utf-8", "replace").strip().splitlines()
+            raise Failure(why[-1].replace("ecce-numerics: ", "") if why else "ecce-numerics failed")
+        return line
+
+    def window(self, x, f, mdp, begin):
+        """x, f: .xvg tables as bytes, empty where there is none.  "why" says
+        why the window cannot be used."""
+        def given(key):
+            v = _number(mdp, "pull-coord1-" + key)
+            return "nan" if v is None else repr(v)
+        self._send(("settings %s %s %s %d\n" % (
+            given("k"), given("init"), given("rate"),
+            mdp.get("pull-coord1-start", "no").lower() == "yes")).encode(),
+            b"x %d\n" % len(x), x, b"f %d\n" % len(f), f, b"window %r\n" % float(begin))
+        r = self._line()
+        if r[0] == "badtable":
+            raise Failure("pull%s.xvg cannot be read as a table of numbers" % r[1])
+        n, length = int(r[4]), float(r[5])
+        why = self.WHY.get(r[1], "")
+        if r[1] == "short":
+            why = ("nothing is left of it: it is %g ps long, and the first %g ps are to be "
+                   "left out" % (length, begin))
+        drift = None
+        if r[8] == "1":
+            mean, spread, shift, took = map(float, r[9:13])
+            drift = {"mean": mean, "spread": spread, "shift": shift, "time": took,
+                     "moving": abs(shift) > spread}
+        return {"why": why, "drift": drift, "mdp": mdp, "k": float(r[2]), "centre": float(r[3]),
+                "samples": n, "step": float(r[6]), "mean": float(r[7])}
+
+    def solve(self, kt, bins):
+        """PMFs in kT; one list per window in "counts", one per bootstrap in "replica"."""
+        self._send(b"solve %r %d %d %d %d %d %d\n" % (kt, bins, BOOTSTRAPS, BLOCK_TAUS, MIN_BLOCKS,
+                                                     MAX_BLOCKS, SEED))
+        out = {"counts": [], "replica": []}
+        while True:
+            r = self._line()
+            if r[0] == "end":
+                return out
+            v = [float(t) for t in r[1:]]
+            if r[0] in ("counts", "replica"):
+                out[r[0]].append(v)
+            else:
+                out[r[0]] = v
 
 
 def read_mdp(calc):
@@ -525,177 +588,31 @@ def _number(settings, key):
         return None
 
 
-def spring(tx, x, tf, f, mdp):
-    """-> (force constant, centre, reason it is not known).
-
-    The force is k (centre - x), so the run's own numbers give both; the .mdp
-    may leave the centre to grompp (pull-coord1-start = yes) or be edited
-    after the run, and is used only where there are no distances."""
-    np = _numpy()
-    if len(x) and len(f):
-        if len(tx) == len(tf) and np.allclose(tx, tf, atol=1e-3):
-            a, b = x, f
-        else:
-            _, i, j = np.intersect1d(np.round(tx, 3), np.round(tf, 3), return_indices=True)
-            a, b = x[i], f[j]
-        if len(a) > 2 and a.std() > 0 and b.std() > 0:
-            slope = ((a - a.mean()) * (b - b.mean())).mean() / a.var()
-            rest = b - b.mean() - slope * (a - a.mean())
-            if slope < 0 and rest.std() < 0.02 * b.std():
-                return -slope, a.mean() - b.mean() / slope, ""
-    if _number(mdp, "pull-coord1-rate"):
-        return None, None, "its spring moves (the pull rate is not 0)"
-    k, centre = _number(mdp, "pull-coord1-k"), _number(mdp, "pull-coord1-init")
-    if k and centre is not None and mdp.get("pull-coord1-start", "no").lower() != "yes":
-        return k, centre, ""
-    return None, None, ("its spring is not known: the forces do not follow the distances"
-                        if len(x) and len(f) else
-                        "its spring is not known: there are no distances (pullx.xvg)")
-
-
-def read_window(calc, begin):
+def read_window(numerics, calc, begin):
     """One window as a dict; "why" says why it cannot be used."""
-    np = _numpy()
-    none = np.zeros(0)
-    w = {"why": "", "x": none, "drift": None, "mdp": read_mdp(calc)}
+    x = f = b""
     px, pf = GA.find_file(calc, "pullx.xvg"), GA.find_file(calc, "pullf.xvg")
     if px or pf:
-        tx, x = read_table(px) if px else (none, none)
-        tf, f = read_table(pf) if pf else (none, none)
+        if px:
+            with open(px, "rb") as h:
+                x = h.read()
+        if pf:
+            with open(pf, "rb") as h:
+                f = h.read()
     else:
-        def prop(name):
-            return np.array(_prop_vector(calc, name) or [])
-        tx, x, f = prop("PULLTIME"), prop("PULLDIST"), prop("PULLFORCE")
-        tf = tx
-        x, f = [v if len(v) == len(tx) else none for v in (x, f)]
-        if not len(x):
-            tx = none
-    if not len(x) and not len(f):
-        w["why"] = "it has no pull data"
-        return w
-    k, centre, w["why"] = spring(tx, x, tf, f, w["mdp"])
-    if len(x):
-        w["drift"] = drift_of(tx, x, begin)
-    if w["why"]:
-        return w
-    t = tx
-    if not len(x):
-        t, x = tf, centre - f / k
-    keep = t - t[0] >= begin - 1e-6
-    if keep.sum() < 2:
-        w["why"] = ("nothing is left of it: it is %g ps long, and the first %g ps are to be "
-                    "left out" % (t[-1] - t[0], begin))
-        return w
-    w.update(k=k, centre=centre, x=x[keep], dt=(t[-1] - t[0]) / max(1, len(t) - 1))
-    return w
-
-
-def correlation_time(x, dt):
-    """Integrated correlation time, summed as far as five times itself."""
-    np = _numpy()
-    d = x - x.mean()
-    if not d.any():
-        return dt
-    size = 2 ** int(math.ceil(math.log(2 * len(d), 2)))
-    p = np.fft.rfft(d, size)
-    c = np.fft.irfft(p * p.conj(), size)[:len(d)]
-    c /= c[0]
-    tau = 0.5 + np.cumsum(c[1:])
-    enough = np.nonzero(np.arange(1, len(tau) + 1) >= 5 * tau)[0]
-    return dt * max(0.5, tau[enough[0]] if len(enough) else tau.max())
-
-
-def first_guess(windows, kt):
-    """The windows' free energies from the mean force of each spring."""
-    np = _numpy()
-    mean = np.array([w["x"].mean() for w in windows])
-    push = np.array([w["k"] * (w["centre"] - w["x"].mean()) for w in windows])
-    f = np.zeros(len(windows))
-    order = np.argsort(mean)
-    a = 0.0
-    for n, i in enumerate(order):
-        if n:
-            h = order[n - 1]
-            a += 0.5 * (push[h] + push[i]) * (mean[i] - mean[h])
-        f[i] = (a + 0.5 * push[i] ** 2 / windows[i]["k"]) / kt
-    return f - f[0]
-
-
-def solve_wham(counts, bias, f):
-    """The WHAM equations by Newton's method on their convex function.
-
-    counts: windows x bins; bias: the springs' energies in kT, same shape.
-    The usual repeated substitution slows down with the number of windows and
-    then stops before it is done.  -> (free energies, -ln P per bin, last
-    change in kT); nan where no window has data."""
-    np = _numpy()
-    total = counts.sum(0)
-    has = total > 0
-    c, u, n = total[has], bias[:, has], counts.sum(1)
-
-    def logsum(f):
-        e = f[:, None] - u + np.log(n)[:, None]
-        top = e.max(0)
-        return e, top + np.log(np.exp(e - top).sum(0))
-
-    def value(f, ls):
-        return (c * ls).sum() - (n * f).sum()
-
-    e, ls = logsum(f)
-    now, change = value(f, ls), float("inf")
-    for _ in range(200):
-        w = np.exp(e - ls)
-        wc = w * c
-        grad = wc.sum(1) - n
-        hess = np.diag(wc.sum(1)) - wc @ w.T
-        step = np.zeros(len(f))
-        step[1:] = np.linalg.lstsq(hess[1:, 1:], -grad[1:], rcond=1e-14)[0]
-        # far from the solution a full step can overshoot
-        size = min(1.0, 5.0 / max(np.abs(step).max(), 1e-300))
-        while True:
-            g = f + size * step
-            e, ls = logsum(g)
-            new = value(g, ls)
-            if new <= now + 1e-9 * abs(now) or size < 1e-6:
-                break
-            size *= 0.5
-        f, now, change = g, new, np.abs(step).max()
-        if change < 1e-6:
-            break
-    out = np.full(len(total), np.nan)
-    out[has] = ls - np.log(c)
-    return f, out, change
-
-
-def block_replicas(windows, bias, edges, f):
-    """PMFs in kT from runs put together again from randomly drawn blocks."""
-    np = _numpy()
-    bins = len(edges) - 1
-    rng = np.random.default_rng(1146)
-    blocks = []
-    for w in windows:
-        x, nb = w["x"], w["blocks"]
-        row = np.arange(len(x)) * nb // len(x)
-        blocks.append(np.bincount(row * bins + w["bin"], minlength=nb * bins)
-                      .reshape(nb, bins).astype(float))
-    out = []
-    for _ in range(BOOTSTRAPS):
-        # nb - 1 of nb blocks, scaled up: an unbiased spread also for few blocks
-        c = np.array([rng.multinomial(len(b) - 1, np.full(len(b), 1.0 / len(b))) @ b
-                      * (len(b) / (len(b) - 1.0)) for b in blocks])
-        out.append(solve_wham(c, bias, f)[1])
-    return np.array(out)
+        tx, vx, vf = [_prop_vector(calc, n) or [] for n in ("PULLTIME", "PULLDIST", "PULLFORCE")]
+        x, f = [_table(tx, v) if len(v) == len(tx) else b"" for v in (vx, vf)]
+    return numerics.window(x, f, read_mdp(calc), begin)
 
 
 def gap_notes(counts, means):
     """Groups of windows that share no data with each other, in words."""
-    np = _numpy()
-    p = counts / counts.sum(1)[:, None]
-    order = list(np.argsort(means))
+    p = [[v / total for v in c] for c, total in ((c, sum(c)) for c in counts)]
+    order = sorted(range(len(means)), key=means.__getitem__)
     group = {i: i for i in order}
     for a, i in enumerate(order):
         for j in order[a + 1:]:
-            if group[i] != group[j] and np.minimum(p[i], p[j]).sum() >= NO_OVERLAP:
+            if group[i] != group[j] and sum(map(min, p[i], p[j])) >= NO_OVERLAP:
                 old, new = group[j], group[i]
                 for m in order:
                     if group[m] == old:
@@ -715,12 +632,16 @@ def _list(numbers):
 
 
 def own_wham(a, calcs):
-    np = _numpy()
+    with Numerics() as numerics:
+        return _own_wham(a, calcs, numerics)
+
+
+def _own_wham(a, calcs, numerics):
     windows, notes = [], []
     for i, c in enumerate(calcs):
         if sys.stderr.isatty() or a.progress:
             sys.stderr.write("reading window %d of %d\n" % (i + 1, len(calcs)))
-        w = read_window(c, a.begin)
+        w = read_window(numerics, c, a.begin)
         w["number"] = i + 1
         windows.append(w)
         if w["why"]:
@@ -739,50 +660,37 @@ def own_wham(a, calcs):
         notes.append("The windows ran at %s K, and WHAM used %g K"
                      % (_list("%g" % v for v in ran), a.temp))
     kt = R_KJ * a.temp
-    lo, hi = min(w["x"].min() for w in used), max(w["x"].max() for w in used)
-    if not hi > lo:
-        raise Failure("the distance is the same in all windows")
-    edges = np.linspace(lo, hi, a.bins + 1)
-    mid = 0.5 * (edges[1:] + edges[:-1])
-    for w in used:
-        w["bin"] = np.minimum(((w["x"] - lo) / (hi - lo) * a.bins).astype(int), a.bins - 1)
-    counts = np.array([np.bincount(w["bin"], minlength=a.bins) for w in used], dtype=float)
-    bias = np.array([0.5 * w["k"] * (mid - w["centre"]) ** 2 / kt for w in used])
     if sys.stderr.isatty() or a.progress:
         sys.stderr.write("WHAM on %d windows\n" % len(used))
-    f, y, change = solve_wham(counts, bias, first_guess(used, kt))
+    got = numerics.solve(kt, a.bins)
+    change = got["change"][0]
     if change > 1e-4:
         notes.append("WHAM did not settle: the last change was %.2g kT" % change)
-    notes += gap_notes(counts, [w["x"].mean() for w in used])
+    notes += gap_notes(got["counts"], [w["mean"] for w in used])
 
-    for w in used:
-        w["tau"] = correlation_time(w["x"], w["dt"])
-        n = len(w["x"])
-        most = int(n * w["dt"] / (BLOCK_TAUS * w["tau"]))
-        w["short"] = most < MIN_BLOCKS
-        w["blocks"] = min(max(most, MIN_BLOCKS), MAX_BLOCKS)
     replicas, text = None, ""
-    if min(len(w["x"]) for w in used) >= 2 * MIN_BLOCKS:
-        replicas = kt * block_replicas(used, bias, edges, f)
-        size = [len(w["x"]) * w["dt"] / w["blocks"] for w in used]
+    if got["replica"]:
+        replicas = [[kt * v for v in r] for r in got["replica"]]
+        size = [w["samples"] * w["step"] / b for w, b in zip(used, got["blocks"])]
         def span(v, form):
             lo, hi = form % min(v), form % max(v)
             return lo if lo == hi else "%s to %s" % (lo, hi)
         text = ("one standard deviation, from %s blocks per window of %s ps; the distances are "
-                "correlated over up to %.3g ps" % (span([w["blocks"] for w in used], "%d"),
-                                                   span(size, "%.3g"), max(w["tau"] for w in used)))
-        short = [w["number"] for w in used if w["short"]]
+                "correlated over up to %.3g ps" % (span(got["blocks"], "%d"),
+                                                   span(size, "%.3g"), max(got["tau"])))
+        short = [w["number"] for w, few in zip(used, got["short"]) if few]
         if short:
             text += (". Window%s %s %s too short for independent blocks: the true error is larger"
                      % ("" if len(short) == 1 else "s", _list(short),
                         "is" if len(short) == 1 else "are"))
-    hists, rows = [], iter(counts.tolist())
+    hists, rows = [], iter(got["counts"])
     for w in windows:
         hists.append([0.0] * a.bins if w["why"] else next(rows))
-    return {"x": mid.tolist(), "y": (kt * (y - np.nanmin(y))).tolist(),
-            "hist": [mid.tolist()] + hists, "notes": notes, "replicas": replicas,
+    lowest = min(v for v in got["pmf"] if not math.isnan(v))
+    return {"x": got["mid"], "y": [kt * (v - lowest) for v in got["pmf"]],
+            "hist": [got["mid"]] + hists, "notes": notes, "replicas": replicas,
             "error_text": text, "drift": [w["drift"] for w in windows],
-            "springs": [None if w["why"] else {"k": float(w["k"]), "centre": float(w["centre"])}
+            "springs": [None if w["why"] else {"k": w["k"], "centre": w["centre"]}
                         for w in windows],
             "commands": ["ECCE's own WHAM on pullx.xvg and pullf.xvg of each window"]}
 
@@ -792,27 +700,29 @@ def add_errors(res, own, lo, hi, zero_bins, a):
 
     An error belongs to a difference: here to the profile's zero, for a
     barrier to the deepest minimum."""
-    np = _numpy()
     r = own["replicas"]
     if a.zero == "none":
         zero_bins = list(range(lo, hi + 1))
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)   # bins empty in every replica
-        r = r - np.nanmean(r[:, zero_bins], axis=1)[:, None]
 
-        def spread(v):
-            v = v[np.isfinite(v)]
-            return float(v.std(ddof=1)) if len(v) >= BOOTSTRAPS // 2 else float("nan")
-        err = [spread(r[:, i]) for i in range(len(own["x"]))]
-        res["pmf"]["error"] = err[lo:hi + 1]
-        res["pmf_full"]["error"] = [e if lo <= i <= hi else float("nan")
-                                    for i, e in enumerate(err)]
-        at = {x: i for i, x in enumerate(own["x"])}
-        g = res["global_minimum"]
-        for e in res["extrema"] + res["minima"] + res["maxima"] + ([g] if g else []):
-            e["error"] = err[at[e["distance"]]]
-        for b in res["barriers"]:
-            b["error"] = spread(r[:, at[b["distance"]]] - r[:, at[g["distance"]]])
+    def zeroed(row):
+        ref = [row[i] for i in zero_bins if not math.isnan(row[i])]
+        ref = sum(ref) / len(ref) if ref else float("nan")
+        return [v - ref for v in row]
+    r = [zeroed(row) for row in r]
+
+    def spread(v):
+        v = [d for d in v if math.isfinite(d)]
+        return statistics.stdev(v) if len(v) >= BOOTSTRAPS // 2 else float("nan")
+    err = [spread([row[i] for row in r]) for i in range(len(own["x"]))]
+    res["pmf"]["error"] = err[lo:hi + 1]
+    res["pmf_full"]["error"] = [e if lo <= i <= hi else float("nan") for i, e in enumerate(err)]
+    at = {x: i for i, x in enumerate(own["x"])}
+    g = res["global_minimum"]
+    for e in res["extrema"] + res["minima"] + res["maxima"] + ([g] if g else []):
+        e["error"] = err[at[e["distance"]]]
+    for b in res["barriers"]:
+        top, low = at[b["distance"]], at[g["distance"]]
+        b["error"] = spread([row[top] - row[low] for row in r])
     good = [e for e in res["pmf"]["error"] if math.isfinite(e)]
     if good:
         res["error_text"] = "Error of the PMF: up to %.2f kJ/mol (%s)" % (max(good), own["error_text"])
