@@ -2,24 +2,29 @@
 """Notices that arrive while the Organizer waits for a machine that never
 answers (#780).
 
-UNFINISHED: only the helpers are here, the scenarios are not written. It skips.
+    tests/apps/login_wait_notices_test.py [fetch|remote|quit|queued|button ...]
 
-    tests/apps/login_wait_notices_test.py [fetch|remote|quit|queued ...]
+fetch   ecce-fetch from a slow machine (the stand-in ssh of fakessh/: after a
+        failed login the calculation is not used again); another program
+        removes the calculation in the wait
+remote  ecce-remote put to a machine that never answers; the same removal
+quit    ecce-fetch from a machine that never answers; the session ends in the
+        wait. Not with ecce-remote: it uses nothing of the window afterwards.
+queued  the removal comes just before ecce-remote's wait and is still queued
+        when that begins
+button  the same before a click on Check Job on Machine in the progress box:
+        the box may not be deleted inside its own click
 
-A job runs on a machine whose login gives no answer. During the wait of
-ecce-fetch or ecce-remote the calculation is removed by another program (its
-notice comes over the session's broker), or the session ends. "queued": a removal notice came just before the wait of Check Job on
-Machine and was applied inside it.
+The machine that never answers is a local port that accepts and stays silent.
+Freed memory is overwritten (MALLOC_PERTURB_), so that its use shows.
 
 Same installed tree and isolation as run_tests.py (ECCE_TEST_HOME). Exit 77
-(skip) without an install, Xvfb or the mosquitto clients.
-ECCE_TEST_SSH_TARGET=refused|blackhole takes a closed port or an address that
-drops packets instead of the silent listener.
+(skip) without an install, Xvfb or mosquitto_pub.
 """
 import glob
 import os
+import re
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -36,54 +41,261 @@ import organizer_stalls_test as stalls  # noqa: E402
 import xdisplay   # noqa: E402
 
 SKIP = 77
-TARGET = os.environ.get("ECCE_TEST_SSH_TARGET", "silent")
-SCENARIOS = ("fetch", "remote", "quit", "queued")
-check = None     # checks.Checks(n, ...) once the scenarios exist
+# glibc leaves blocks in its thread cache as they were; without the cache all
+# freed memory is overwritten.
+FREED = {"MALLOC_PERTURB_": "165", "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
+HOLD = 6            # s the window is held while the notice and the request arrive
+# Checks per scenario; each runs in a session of its own.
+SCENARIOS = {"fetch": 4, "remote": 4, "quit": 4, "queued": 4, "button": 4}
 
 
-def target(work):
-    """An ssh that reaches only the unanswering address; (listener, dir)."""
+def silentMachine(work):
+    """(listener, dir with an ssh that reaches only a silent local port)."""
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
-    host, port = "127.0.0.1", listener.getsockname()[1]
-    if TARGET == "blackhole":
-        host, port = "192.0.2.1", 22
-    elif TARGET != "refused":
-        listener.listen(16)     # the kernel accepts; nobody writes a banner
+    listener.listen(64)     # the kernel accepts; nobody writes a banner
     bindir = os.path.join(work, "sshbin")
     os.makedirs(bindir)
     config = os.path.join(work, "ssh_config")
     with open(config, "w") as h:
-        h.write("Host *\n  HostName %s\n  Port %d\n  IdentityFile none\n"
+        h.write("Host *\n  HostName 127.0.0.1\n  Port %d\n  IdentityFile none\n"
                 "  UserKnownHostsFile %s/known_hosts\n"
-                "  StrictHostKeyChecking yes\n" % (host, port, work))
+                "  StrictHostKeyChecking yes\n" % (listener.getsockname()[1], work))
     with open(os.path.join(bindir, "ssh"), "w") as h:
-        h.write('#!/bin/sh\ncase " $* " in *" -N "*) echo login >>"%s/logins";; esac\n'
+        h.write('#!/bin/sh\ncase " $* " in *" -G "*|*" -O "*) ;;\n'
+                '*) echo login >>"%s/logins";; esac\n'
                 'exec /usr/bin/ssh -F "%s" "$@"\n' % (work, config))
     os.chmod(os.path.join(bindir, "ssh"), 0o755)
     return listener, bindir
 
 
-def brokerArgs(state):
-    """mosquitto_pub's arguments for the session's broker."""
-    for path in glob.glob(os.path.join(state, ".ECCE", "**", "*"), recursive=True):
-        if not os.path.isfile(path) or os.path.getsize(path) > 4096:
-            continue
+def broker(env):
+    """(mosquitto_pub's arguments, topic user, session key) for this session."""
+    state = os.path.join(env["ECCE_REALUSERHOME"], ".ECCE")
+    for path in glob.glob(os.path.join(state, "broker_*" + env["ECCE_SESSION_ID"])):
         values = dict(l.strip().split("=", 1) for l in open(path, errors="replace")
                       if "=" in l and not l.startswith("#"))
+        key = os.path.basename(path)[len("broker_"):]
         if values.get("socket"):
-            return ["--unix", values["socket"]]
+            return ["--unix", values["socket"]], values["user"], key
         if values.get("port") and values.get("password"):
             return ["-h", values.get("host", "127.0.0.1"), "-p", values["port"],
-                    "-u", values["user"], "-P", values["password"]]
-    return None
+                    "-u", values["user"], "-P", values["password"]], values["user"], key
+    return None, None, None
 
 
-def logins(work):
-    path = os.path.join(work, "logins")
+def lines(path):
     return len(open(path).read().splitlines()) if os.path.exists(path) else 0
 
 
+def until(done, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if done():
+            return True
+        time.sleep(0.05)
+    return bool(done())
+
+
+class Session(object):
+    """An Organizer with a job that runs on the machine, on its own display."""
+
+    def __init__(self, scenario, display, data, work):
+        self.name, self.work = scenario, work
+        project = os.path.join(data, "users", "local", "wait")
+        os.makedirs(project)
+        shutil.copy(stalls.PROJECT_META, os.path.join(project, ".ecce-meta"))
+        shutil.copytree(stalls.CALC, os.path.join(project, "other"))
+        rundir = os.path.join(work, "runs", "job")
+        os.makedirs(rundir)
+        shutil.copy(os.path.join(stalls.CALC, "Outputs", "nwch.nwout"), rundir)
+        stalls.runningCalc(os.path.join(project, "job"), rundir, 999999)
+        self.project = "file://" + project
+        self.job = self.project + "/job"
+        self.payload = os.path.join(work, "extra.txt")
+        for name, text in (("extra.txt", "text\n"), ("delay", "5"), ("commands", ""),
+                           ("logins", "")):
+            with open(os.path.join(work, name), "w") as h:
+                h.write(text)
+        stalls.register(os.path.join(display.env()["ECCE_REALUSERHOME"], ".ECCE"))
+        self.control = tempfile.mkdtemp(prefix="cm-")   # a socket path must be short
+        self.listener, sshdir = silentMachine(work)
+        if scenario == "fetch":
+            sshdir = os.path.join(HERE, "fakessh")
+        self.org = stalls.Organizer(work)
+        self.hold = os.path.join(work, "hold")
+        self.env = dict(display.env(), **{
+            "ECCE_TEST_ORGANIZER": self.org.path("commands"),
+            "ECCE_TEST_ORGANIZER_ANSWERS": self.org.path("answers"),
+            "ECCE_TEST_SLOW_REQUEST": self.hold,
+            "PATH": sshdir + os.pathsep + display.env()["PATH"],
+            "FAKE_SSH_DELAY_FILE": self.org.path("delay"),
+            "FAKE_SSH_LOG": self.org.path("logins"),
+            "ECCE_SSH_CONTROL_DIR": self.control, "ECCE_ASKPASS": "/bin/false",
+            "ECCE_SSH_ASK_TIMEOUT": "6", "ECCE_FEEDBACK_STDERR": "1"})
+        self.programs = []
+        self.log = os.path.join(work, "organizer.log")
+        self.app = self.start("ecce-organizer", log=self.log, **FREED)
+
+    def start(self, name, *args, log=None, **env):
+        out = open(log or os.path.join(self.work, name + ".log"), "w")
+        p = subprocess.Popen([os.path.join(apps.WRAPPERS, name)] + list(args),
+                             env=dict(self.env, **env), stdout=out,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+        out.close()
+        self.programs.append(p)
+        return p
+
+    def said(self, name):
+        path = self.log if name == "organizer" else os.path.join(self.work, name + ".log")
+        return open(path, errors="replace").read() if os.path.exists(path) else ""
+
+    def finish(self, p, seconds=150):
+        try:
+            return p.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def publish(self, topic, **items):
+        """Another program's message, sent through the session's broker."""
+        args, user, key = broker(self.env)
+        if not args:
+            return False
+        if topic == "ecce_quit":            # a topic of one session
+            topic = "session/%s/%s" % (key, topic)
+        body = "".join("NAMESTART%sNAMEENDVALUESTART%sVALUEEND" % i for i in items.items())
+        return subprocess.run(["mosquitto_pub", "-V", "5"] + args + ["-q", "1", "-t",
+                              "ecce/%s/%s" % (user, topic), "-m", body],
+                              env=self.env, timeout=20).returncode == 0
+
+    def removed(self):
+        return self.publish("ecce_url_removed", url=self.job)
+
+    def waiting(self, before):
+        """The Organizer has begun a login."""
+        return until(lambda: lines(self.org.path("logins")) > before, 40)
+
+    def held(self):
+        """The window is busy for HOLD seconds: what arrives now is taken in
+        one go afterwards, before any timer."""
+        with open(self.hold, "w") as h:
+            h.write(str(HOLD))
+        self.start("ecce-annotate", self.project + "/other", "a note")
+        return until(lambda: not os.path.exists(self.hold), 30)
+
+    def survived(self, check):
+        """The window still answers, and has taken the removal by now."""
+        time.sleep(2)
+        answer = self.org.command("counts", 60)
+        check(self.app.poll() is None and re.search(r"applied=[1-9]", answer),
+              self.name + ": the Organizer goes on and removes the calculation",
+              "%s, status %s\n%s" % (answer, self.app.poll(), self.said("organizer")[-900:]))
+
+    def close(self):
+        for p in self.programs:
+            if p.poll() is None:
+                apps._terminate(p)
+        self.listener.close()
+        shutil.rmtree(self.control, ignore_errors=True)
+
+
+def scenario(s, check):
+    s.org.command("treechildren " + s.project)
+    chosen = s.org.command("select " + s.job)
+    time.sleep(2)
+    s.org.command("counts")                 # resets them
+    before = lines(s.org.path("logins"))
+    ready = chosen == "ok"
+    start = "select %s\n%s" % (chosen, s.said("organizer")[-900:])
+    name = s.name
+
+    if name in ("fetch", "remote", "quit"):
+        tool = "ecce-remote" if name == "remote" else "ecce-fetch"
+        request = (s.start(tool, "put", "--force", s.job, s.payload) if name == "remote"
+                   else s.start(tool, s.job, "*.nwout"))
+        began = s.waiting(before)
+        check(ready and began, name + ": the wait for the machine begins", start)
+        if name == "quit":
+            sent = s.publish("ecce_quit", sendername="Gateway")
+        else:
+            sent = s.removed()
+        check(sent and request.poll() is None,
+              name + ": the notice is sent during the wait", s.said(tool))
+        status = s.finish(request)
+        check(status == {"fetch": 0, "remote": 65, "quit": 1}[name],
+              name + ": the command gets its answer", "%s: %s" % (status, s.said(tool)))
+        if name == "quit":
+            status = s.finish(s.app, 60)
+            check(status == 0, "quit: the Organizer ends without a crash",
+                  "%s: %s" % (status, s.said("organizer")))
+            return
+    else:
+        held = s.held()
+        sent = s.removed()
+        if name == "queued":
+            request = s.start("ecce-remote", "put", "--force", s.job, s.payload)
+        else:
+            with open(s.org.path("commands"), "a") as h:
+                h.write("progresspress 1\n")
+        check(ready and held and sent, name + ": the removal comes just before", start)
+        check(s.waiting(before), name + ": the wait for the machine begins",
+              s.said("organizer"))
+        if name == "queued":
+            status = s.finish(request)
+            check(status == 65, "queued: the command gets its answer",
+                  "%s: %s" % (status, s.said("ecce-remote")))
+        else:
+            until(lambda: s.app.poll() is not None or
+                  "FEEDBACK: job: " in s.said("organizer"), 90)
+            rows = open(s.org.path("answers")).read().splitlines()
+            pressed = [r for r in rows if r.startswith("progresspress")]
+            s.org.seen = len(rows)
+            check(pressed == ["progresspress 1: alive"],
+                  "button: the progress box outlives its own click",
+                  "%s\n%s" % (pressed, s.said("organizer")[-900:]))
+    s.survived(check)
+
+
+def main():
+    names = sys.argv[1:] or list(SCENARIOS)
+    if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-organizer")):
+        print("SKIP: no ecce-organizer under %s" % apps.WRAPPERS)
+        return SKIP
+    for tool in ("Xvfb", "mosquitto_pub"):
+        if not shutil.which(tool):
+            print("SKIP: no " + tool)
+            return SKIP
+    try:
+        settings = isolate.apply(apps.INSTALL)
+    except isolate.IsolationError as exc:
+        print("refusing to run: %s" % exc)
+        return 1
+    print(isolate.describe(settings))
+    os.environ["ECCE_NO_REAP"] = "1"
+    os.environ["GTK_THEME"] = "Adwaita"
+    check = checks.Checks(sum(SCENARIOS[n] for n in names), "login wait notices")
+    for name in names:
+        work = tempfile.mkdtemp(prefix="loginwait-",
+                                dir=os.environ.get("ECCE_REALUSERHOME"))
+        data = os.path.join(work, "data")
+        os.makedirs(os.path.join(data, "users", "local"))
+        os.environ["ECCE_LOCAL_DATA"] = data
+        with xdisplay.Display() as display:
+            tools = os.path.join(apps.INSTALL, "bin")
+            subprocess.run([os.path.join(tools, "ecce-gateway-start")],
+                           env=display.env(), timeout=180)
+            session = None
+            try:
+                session = Session(name, display, data, work)
+                scenario(session, check)
+            finally:
+                if session:
+                    session.close()
+                subprocess.run([os.path.join(tools, "ecce-gateway-stop")],
+                               env=display.env(), timeout=120)
+        shutil.rmtree(work, ignore_errors=True)
+    return check.report()
+
+
 if __name__ == "__main__":
-    print("SKIP: the scenarios are not written yet")
-    sys.exit(SKIP)
+    sys.exit(main())
