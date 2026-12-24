@@ -16,6 +16,7 @@ using std::endl;
 #include "tdat/FragmentSummary.H"
 #include "tdat/TAtm.H"
 #include "tdat/Fragment.H"
+#include "tdat/LigandSelect.H"
 
 /**
  * Initialize all values to something harmless
@@ -251,7 +252,7 @@ bool endlessMolecule(const std::vector<std::array<double, 3> >& xyz,
   const double a = cell[0], b = cell[1], c = cell[2];
   const double ca = cos(cell[3] * RAD), cb = cos(cell[4] * RAD),
                cg = cos(cell[5] * RAD), sg = sin(cell[5] * RAD);
-  if (a < 5 || b < 5 || c < 5 || fabs(sg) < 1e-3) return false;
+  if (a < 2 || b < 2 || c < 2 || fabs(sg) < 1e-3) return false;
   const double cy = c * (ca - cb * cg) / sg;
   const double cz2 = c * c * (1 - cb * cb) - cy * cy;
   if (cz2 <= 1) return false;
@@ -260,20 +261,21 @@ bool endlessMolecule(const std::vector<std::array<double, 3> >& xyz,
   const double volume = a * by * cz;
   const double height[3] = {volume / (b * c * fabs(sin(cell[3] * RAD))),
                             volume / (a * c * fabs(sin(cell[4] * RAD))), cz};
-  int n[3];
+  // A small unit cell is one bin wide: its neighbour bins are then its own
+  // images, so an atom also meets copies of itself and of one atom twice.
+  int n[3], reach[3];
   for (int k = 0; k < 3; k++) {
-    if (height[k] < 2 * BOND) return false;
-    n[k] = std::min(1000, (int)(height[k] / BOND));
+    if (height[k] < 1) return false;
+    n[k] = std::max(1, std::min(1000, (int)(height[k] / BOND)));
+    reach[k] = (int)ceil(BOND * n[k] / height[k]);
   }
 
   const size_t count = xyz.size();
   std::vector<std::array<double, 3> > frac(count);
   std::unordered_map<long, std::vector<size_t> > bins;
   auto binOf = [&](size_t i, int *q) {
-    for (int k = 0; k < 3; k++) {
-      const double f = frac[i][k] - floor(frac[i][k]);
-      q[k] = std::min(n[k] - 1, (int)(f * n[k]));
-    }
+    for (int k = 0; k < 3; k++)
+      q[k] = std::min(n[k] - 1, (int)(frac[i][k] * n[k]));
   };
   auto key = [&](int i, int j, int k) {
     return ((long)i * n[1] + j) * n[2] + k;
@@ -281,6 +283,7 @@ bool endlessMolecule(const std::vector<std::array<double, 3> >& xyz,
   for (size_t i = 0; i < count; i++) {
     const double w = xyz[i][2] / cz, v = (xyz[i][1] - w * cy) / by;
     frac[i] = {(xyz[i][0] - v * bx - w * cx) / a, v, w};
+    for (int k = 0; k < 3; k++) frac[i][k] -= floor(frac[i][k]);
     int q[3];
     binOf(i, q);
     bins[key(q[0], q[1], q[2])].push_back(i);
@@ -299,20 +302,23 @@ bool endlessMolecule(const std::vector<std::array<double, 3> >& xyz,
       stack.pop_back();
       int q[3];
       binOf(i, q);
-      for (int m = 0; m < 27; m++) {
-        const auto bin = bins.find(key((q[0] + m % 3 - 1 + n[0]) % n[0],
-                                       (q[1] + m / 3 % 3 - 1 + n[1]) % n[1],
-                                       (q[2] + m / 9 - 1 + n[2]) % n[2]));
+      int m[3];
+      for (m[0] = q[0] - reach[0]; m[0] <= q[0] + reach[0]; m[0]++)
+      for (m[1] = q[1] - reach[1]; m[1] <= q[1] + reach[1]; m[1]++)
+      for (m[2] = q[2] - reach[2]; m[2] <= q[2] + reach[2]; m[2]++) {
+        int walls[3], in[3];
+        for (int k = 0; k < 3; k++) {
+          walls[k] = (int)floor((double)m[k] / n[k]);
+          in[k] = m[k] - walls[k] * n[k];
+        }
+        const auto bin = bins.find(key(in[0], in[1], in[2]));
         if (bin == bins.end()) continue;
         for (size_t j : bin->second) {
-          if (j == i) continue;
           std::array<int, 3> at;
           double d[3];
           for (int k = 0; k < 3; k++) {
-            const double f = frac[j][k] - frac[i][k];
-            const int walls = (int)floor(f + 0.5);
-            d[k] = f - walls;
-            at[k] = image[i][k] - walls;
+            d[k] = frac[j][k] + walls[k] - frac[i][k];
+            at[k] = image[i][k] + walls[k];
           }
           const double x = d[0] * a + d[1] * bx + d[2] * cx,
                        y = d[1] * by + d[2] * cy, z = d[2] * cz;
@@ -329,6 +335,58 @@ bool endlessMolecule(const std::vector<std::array<double, 3> >& xyz,
     }
   }
   return false;
+}
+
+/** An atom record's columns [from, from + len) without blanks and digits. */
+string letters(const char *line, size_t from, size_t len)
+{
+  string out;
+  for (size_t i = from; i < from + len && i < strlen(line); i++)
+    if (isalpha((unsigned char)line[i])) out += toupper((unsigned char)line[i]);
+  return out;
+}
+
+string residueName(const char *line)
+{
+  string out = strlen(line) > 17 ? string(line + 17).substr(0, 4) : "";
+  STLUtil::stripLeadingAndTrailingWhiteSpace(out);
+  return out;
+}
+
+/** The element's column, or the atom's name in files that leave it out. */
+string elementOf(const char *line)
+{
+  const string element = letters(line, 76, 2);
+  return element.empty() ? letters(line, 12, 4) : element;
+}
+
+bool isCarbon(const char *line)
+{
+  const string element = elementOf(line);
+  return element[0] == 'C' && element != "CL" && element != "CS";
+}
+
+enum BondKind { NO_BONDS, ALKALI, BONDS };
+
+/**
+ * What an atom may add to an endless molecule.  Hydrogen, deuterium and the
+ * water models' extra sites would join molecules by their hydrogen bonds.
+ */
+BondKind bondKind(const char *line)
+{
+  const string name = letters(line, 12, 4);
+  const string element = elementOf(line);
+  if (element[0] == 'H' || element == "D" || element == "X") return NO_BONDS;
+  if (name == "DW" || name == "MW" || name == "LP" || name == "EP" ||
+      name == "EPW") return NO_BONDS;
+  // Without an element, D and a position is deuterium (DW1, DA, D2).
+  if (letters(line, 76, 2).empty() && name[0] == 'D' && name != "DY")
+    return NO_BONDS;
+  // A GROMACS file's lithium in a mineral arrives with the element L.
+  if (element == "L" && name.compare(0, 2, "LI") == 0) return ALKALI;
+  if (element == "LI" || element == "NA" || element == "K" ||
+      element == "RB" || element == "CS") return ALKALI;
+  return BONDS;
 }
 
 }  // namespace
@@ -435,13 +493,18 @@ bool FragmentSummary::scanPDB(istream& infile)
   if (!infile.good() || infile.eof()) return false;
  
   double cell[6] = {0, 0, 0, 90, 90, 90};
-  std::vector<std::array<double, 3> > heavy;
+  std::vector<std::array<double, 3> > heavy, alkali;
+  bool firstModel = true, liquid = false;
+  char altLocation = ' ';
   p_acrossCell = false;
 
   while (infile.getline(buf,1025)) {
     cptr = buf;
     strncpy(record,cptr,6);
     cptr += 6;
+
+    // Models and alternate locations lie on top of each other.
+    if (strncmp(record,"ENDMDL",6) == 0) firstModel = false;
 
     if (strncmp(record,"CRYST1",6) == 0 && atof(cptr) > 1.0) {
       p_periodic = true;
@@ -472,11 +535,21 @@ bool FragmentSummary::scanPDB(istream& infile)
         strncpy(d8,cptr,8);
         z = atof(d8);
         cptr += 8;
-        // The atom's name (columns 13-16) without digits: H first is hydrogen,
-        // whose hydrogen bonds would join molecules.
-        const char *name = buf + 12;
-        while (name < buf + 16 && (*name == ' ' || isdigit(*name))) name++;
-        if (*name != 'H' && *name != 'h') heavy.push_back({x, y, z});
+        if (firstModel) {
+          const char alt = strlen(buf) > 16 ? buf[16] : ' ';
+          // Capitals only: mineral files run names like Fet2 into this column.
+          const bool marked = isupper((unsigned char)alt);
+          if (marked && altLocation == ' ') altLocation = alt;
+          const bool other = marked && alt != altLocation;
+          if (LigandSelect::isWaterName(residueName(buf))) {
+            liquid = true;
+          } else if (!other) {
+            const BondKind kind = bondKind(buf);
+            if (kind == BONDS) heavy.push_back({x, y, z});
+            if (kind == ALKALI) alkali.push_back({x, y, z});
+            if (isCarbon(buf)) liquid = true;
+          }
+        }
         if (notFirst) {
           if (x < p_xmin) p_xmin = x;
           if (x > p_xmax) p_xmax = x;
@@ -495,6 +568,9 @@ bool FragmentSummary::scanPDB(istream& infile)
         }
     }
   }
+  // Li+ or Na+ in a brine or a polymer electrolyte links molecules that are
+  // not bonded; in a salt or an oxide it belongs to the crystal.
+  if (!liquid) heavy.insert(heavy.end(), alkali.begin(), alkali.end());
   if (p_periodic) p_acrossCell = endlessMolecule(heavy, cell);
 
   return ret;
