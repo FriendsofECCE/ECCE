@@ -80,6 +80,14 @@ def main():
     out = run(exe, deck(h2, "energy", 6))
     rows = [l.split() for l in blocks(out, "scan_table")[-1].splitlines()]
     check([round(float(r[1]), 4) for r in rows] == [0.5, 1.0, 1.5, 2.0, 2.5, 3.0], "H2 bond points")
+    # The points say whether their SCF converged, and so does the exit code.
+    with tempfile.TemporaryDirectory() as work:
+        f = os.path.join(work, "in.qm")
+        open(f, "w").write(deck(h2, "energy", 3) + "maxiter 1\n")
+        p = subprocess.run([exe, f], capture_output=True, text=True, cwd=work)
+    rows = [l.split() for l in blocks(p.stdout, "scan_table")[-1].splitlines()]
+    check(len(rows) == 3 and all(r[3] == "no" for r in rows), "points without a converged SCF are marked")
+    check(p.returncode == 1, "and the run ends with an error (exit code %d)" % p.returncode)
     print("FAILED" if fails else "ok")
     return 1 if fails else 0
 
