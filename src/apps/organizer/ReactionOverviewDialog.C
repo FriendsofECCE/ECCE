@@ -616,7 +616,8 @@ string ReactionOverviewDialog::buildDetailHtml(const string& treatment, const st
       h += "<p>" + warn + "\xE2\x9A\xA0 " + htmlEsc(r.reason) + "</font></p>\n";
       continue;
     }
-    h += "<p>\xCE\x94" "E<sub>el</sub> = " + num(r.dE, "%.2f") + ",  \xCE\x94G = " + num(r.dG, "%.2f") +
+    h += "<p>\xCE\x94" "E<sub>el</sub> = " + num(r.dE, "%.2f") + ",  \xCE\x94H = " + num(r.dH, "%.2f") +
+         ",  \xCE\x94S = " + num(r.dS, "%.2f") + " J/(mol K),  \xCE\x94G = " + num(r.dG, "%.2f") +
          ",  spread " + num(r.spread, "%.2f") + " (\xCE\x94G from " + num(r.lo, "%.2f") + " to " +
          num(r.hi, "%.2f") + " depending on the treatment of the soft modes)</p>\n";
     h += "<p><b>Soft modes</b> (&lt; 100 cm<sup>-1</sup>)</p>\n";
@@ -741,7 +742,7 @@ ReactionOverviewDialog::ReactionOverviewDialog(wxWindow *parent, const string& l
   top->Add(bar, 0, wxALL, 8);
 
   p_results = new wxPanel(body, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_THEME);
-  p_resSizer = new wxFlexGridSizer(9, 4, 16);
+  p_resSizer = new wxFlexGridSizer(11, 4, 12);
   p_resSizer->AddGrowableCol(1, 1);
   p_results->SetSizer(p_resSizer);
   top->Add(p_results, 0, wxEXPAND | wxLEFT | wxRIGHT, 8);
@@ -1040,12 +1041,13 @@ void ReactionOverviewDialog::update()
     while (std::getline(in, line)) {
       if (line.empty()) { modes = true; std::getline(in, line); continue; }
       const vector<string> f = csvFields(line);
-      if (!modes && f.size() >= 8) {
+      if (!modes && f.size() >= 10) {
         Row r;
         r.text = f[0]; r.status = f[1]; r.reason = f[7];
         if (r.status == "ok") {
           r.dE = atof(f[2].c_str()); r.dG = atof(f[3].c_str()); r.spread = atof(f[4].c_str());
           r.lo = atof(f[5].c_str()); r.hi = atof(f[6].c_str());
+          r.dH = atof(f[8].c_str()); r.dS = atof(f[9].c_str());
         }
         thermo.push_back(r);
         rawLines.push_back(line);
@@ -1107,7 +1109,7 @@ void ReactionOverviewDialog::update()
     table += ",dE_act_kJ_mol,dG_act_kJ_mol,T_K,kappa_wigner,kappa_eckart,k_tst,k_wigner,k_eckart,k_unit";
   for (const Row& r : p_rows) {
     string line = r.rawCsv;
-    if (line.empty()) line = csvq(r.text) + ",refused,,,,,," + csvq(r.reason);
+    if (line.empty()) line = csvq(r.text) + ",refused,,,,,," + csvq(r.reason) + ",,";
     else if (r.text != r.thermoText) line = csvq(r.text) + line.substr(csvq(r.thermoText).size());
     if (p_anyTs) {
       if (r.hasTs && r.rate.ok) {
@@ -1155,10 +1157,11 @@ void ReactionOverviewDialog::showResults()
         !r.rate.unit.empty()) { unit = r.rate.unit; break; }
   const string kU = unit == "s-1" ? string("s\xE2\x81\xBB\xC2\xB9") : unit;
   const string eU = " / kJ mol\xE2\x81\xBB\xC2\xB9";
-  const string heads[9] = {"#", "Reaction", "\xCE\x94" "E" + eU, "\xCE\x94" "G" + eU, "Spread" + eU,
+  const string heads[11] = {"#", "Reaction", "\xCE\x94" "E" + eU, "\xCE\x94" "H" + eU,
+                          "\xCE\x94" "S / J mol\xE2\x81\xBB\xC2\xB9 K\xE2\x81\xBB\xC2\xB9", "\xCE\x94" "G" + eU, "Spread" + eU,
                           "\xCE\x94" "E\xE2\x80\xA1" + eU, "\xCE\x94" "G\xE2\x80\xA1" + eU,
                           "k (TST) / " + kU, "k (Eckart) / " + kU};
-  for (int c = 0; c < 9; c++) cell(heads[c], true, c != 1);
+  for (int c = 0; c < 11; c++) cell(heads[c], true, c != 1);
   for (size_t i = 0; i < p_rows.size(); i++) {
     const Row& r = p_rows[i];
     const Spec sp = parseSpec(r.text);
@@ -1168,10 +1171,12 @@ void ReactionOverviewDialog::showResults()
     if (r.status != "ok") {
       name->SetToolTip(wxString::FromUTF8(r.reason.c_str()));
       cell(unbal ? "not balanced" : "refused", false, true);
-      for (int c = 3; c < 9; c++) cell(dash, false, true);
+      for (int c = 3; c < 11; c++) cell(dash, false, true);
       continue;
     }
     cell(kj(r.dE), false, true);
+    cell(kj(r.dH), false, true);
+    cell(kj(r.dS), false, true);
     cell(kj(r.dG), false, true);
     cell(num(r.spread, "%.2f"), false, true);
     const bool rate = r.hasTs && r.rate.ok && !r.rate.rows.empty();
@@ -1263,6 +1268,7 @@ string ReactionOverviewDialog::tableText() const
     if (r.status != "ok") continue;
     out += "reaction " + std::to_string(i + 1) + " " + num(r.dE) + " " + num(r.dG) + " " +
            num(r.lo) + " " + num(r.hi) + "\n";
+    out += "enthalpy " + std::to_string(i + 1) + " " + num(r.dH) + " " + num(r.dS) + "\n";
   }
   return out;
 }
@@ -1298,7 +1304,8 @@ string ReactionOverviewDialog::reactionText(int n) const
   const Row& r = p_rows[n - 1];
   d += std::to_string(n) + ": " + r.text + "\n";
   if (r.status != "ok") return d + "refused: " + r.reason + "\n";
-  d += "dE_el " + num(r.dE, "%.2f") + "   dG " + num(r.dG, "%.2f") + "   spread " +
+  d += "dE_el " + num(r.dE, "%.2f") + "   dH " + num(r.dH, "%.2f") + "   dS " +
+       num(r.dS, "%.2f") + " J/(mol K)   dG " + num(r.dG, "%.2f") + "   spread " +
        num(r.spread, "%.2f") + " kJ/mol (dG over the treatments " + num(r.lo, "%.2f") + " to " +
        num(r.hi, "%.2f") + ")\n";
   d += "Soft modes (< 100 cm\xE2\x81\xBB\xC2\xB9), share of the species' S and of its G correction:\n";

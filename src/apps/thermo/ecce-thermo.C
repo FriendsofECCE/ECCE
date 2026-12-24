@@ -356,6 +356,7 @@ string csvq(const string& s)
 struct ReactionOut {
   string text, status = "ok", reason;
   double dE = 0, dG = 0, lo = 0, hi = 0;
+  double dH = 0, dS = 0;   // chosen treatment; Eh and J/(mol K)
   vector<std::pair<string, double> > dgs;
   vector<Species> sp;
   vector<ThermoResult> chosen;   // per species, chosen treatment
@@ -454,7 +455,11 @@ int runReactions(const string& file, const vector<string>& urls, double T,
             break;
           }
           d += sp.coeff * r.G;
-          if (k + 1 == all.size()) ro.chosen.push_back(r);
+          if (k + 1 == all.size()) {
+            ro.chosen.push_back(r);
+            ro.dH += sp.coeff * r.H;
+            ro.dS += sp.coeff * r.S;
+          }
         }
         if (ro.status == "ok" && k + 1 < all.size()) ro.dgs.push_back(std::make_pair(all[k].cli, d));
         if (ro.status == "ok" && k + 1 == all.size()) ro.dG = d;
@@ -476,15 +481,15 @@ int runReactions(const string& file, const vector<string>& urls, double T,
   };
   if (csv) {
     std::printf("reaction,status,dE_el_kJ_mol,dG_kJ_mol,dG_spread_kJ_mol,dG_min_kJ_mol,"
-                "dG_max_kJ_mol,reason\n");
+                "dG_max_kJ_mol,reason,dH_kJ_mol,dS_J_mol_K\n");
     for (const ReactionOut& ro : outs) {
       if (ro.status == "ok")
-        std::printf("%s,ok,%.3f,%.3f,%.3f,%.3f,%.3f,\n", csvq(ro.text).c_str(),
+        std::printf("%s,ok,%.3f,%.3f,%.3f,%.3f,%.3f,,%.3f,%.3f\n", csvq(ro.text).c_str(),
                     ro.dE * KJ_PER_HARTREE, ro.dG * KJ_PER_HARTREE,
                     (ro.hi - ro.lo) * KJ_PER_HARTREE, ro.lo * KJ_PER_HARTREE,
-                    ro.hi * KJ_PER_HARTREE);
+                    ro.hi * KJ_PER_HARTREE, ro.dH * KJ_PER_HARTREE, ro.dS);
       else
-        std::printf("%s,refused,,,,,,%s\n", csvq(ro.text).c_str(), csvq(ro.reason).c_str());
+        std::printf("%s,refused,,,,,,%s,,\n", csvq(ro.text).c_str(), csvq(ro.reason).c_str());
     }
     std::printf("\nreaction,species,freq_cm1,S_J_mol_K,S_share,Gcorr_kJ_mol,Gcorr_share\n");
   } else if (json) {
@@ -503,10 +508,11 @@ int runReactions(const string& file, const vector<string>& urls, double T,
                   jstr(ro.text).c_str(), ro.status.c_str());
       if (ok) {
         std::printf("      \"dE_el_Eh\": %.6f,\n      \"dE_el_kJ\": %.3f,\n"
+                    "      \"dH_kJ\": %.3f,\n      \"dS_J_mol_K\": %.3f,\n"
                     "      \"dG_Eh\": %.6f,\n      \"dG_kJ\": %.3f,\n"
                     "      \"spread_kJ\": %.3f,\n      \"dG_min_kJ\": %.3f,\n"
                     "      \"dG_max_kJ\": %.3f,\n      \"deltaG\": {",
-                    ro.dE, ro.dE * KJ_PER_HARTREE, ro.dG, ro.dG * KJ_PER_HARTREE,
+                    ro.dE, ro.dE * KJ_PER_HARTREE, ro.dH * KJ_PER_HARTREE, ro.dS, ro.dG, ro.dG * KJ_PER_HARTREE,
                     (ro.hi - ro.lo) * KJ_PER_HARTREE, ro.lo * KJ_PER_HARTREE,
                     ro.hi * KJ_PER_HARTREE);
         for (size_t k = 0; k < ro.dgs.size(); k++)
@@ -518,8 +524,8 @@ int runReactions(const string& file, const vector<string>& urls, double T,
       std::printf("      \"species\": [");
     } else if (!csv) {
       if (ok)
-        std::printf("\n%s\n  dE_el = %.2f kJ/mol   dG = %.2f kJ/mol   spread = %.2f kJ/mol\n",
-                    ro.text.c_str(), ro.dE * KJ_PER_HARTREE, ro.dG * KJ_PER_HARTREE,
+        std::printf("\n%s\n  dE_el = %.2f kJ/mol   dH = %.2f kJ/mol   dS = %.2f J/(mol K)   dG = %.2f kJ/mol   spread = %.2f kJ/mol\n",
+                    ro.text.c_str(), ro.dE * KJ_PER_HARTREE, ro.dH * KJ_PER_HARTREE, ro.dS, ro.dG * KJ_PER_HARTREE,
                     (ro.hi - ro.lo) * KJ_PER_HARTREE);
       else
         std::printf("\n%s\n  refused: %s\n", ro.text.c_str(), ro.reason.c_str());

@@ -69,6 +69,7 @@ private:
   {
     std::string text, status, reason;
     double dE = 0, dG = 0, spread = 0, lo = 0, hi = 0;
+    double dH = 0, dS = 0;           ///< kJ/mol and J/(mol K)
     std::vector<Mode> modes;
     // A reaction written 'a -> [ts] -> c': the barrier from the second thermo
     // row 'a -> ts', the rate constants from ecce-rate.

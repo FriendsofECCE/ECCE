@@ -158,7 +158,7 @@ the comparison is what you intend.
 ## Reaction overview
 
 **Reaction overview...**, at the bottom of the Compare Energies window, lists
-ΔE and ΔG for one or more reactions and draws an energy profile for each
+ΔE, ΔH, ΔS and ΔG for one or more reactions and draws an energy profile for each
 reaction with a transition state. It starts with the reaction set up in the
 window: side A as the reactants and side B as the products.
 
@@ -188,7 +188,9 @@ window: side A as the reactants and side B as the products.
 - **G treatment** chooses the treatment of the low frequencies for ΔG (the
   default is Grimme's quasi-RRHO with omega0 = 100 cm⁻¹). **Update** redoes
   the numbers after the text is changed.
-- The text below the profile lists for each reaction ΔE, ΔG and the spread of
+- The results table has ΔE, ΔH and ΔG in kJ/mol and ΔS in J/(mol K); ΔG is
+  ΔH - TΔS at the temperature in **T / K**, with the same G treatment.
+- The text below the profile lists for each reaction ΔE, ΔH, ΔS, ΔG and the spread of
   ΔG over the six treatments listed under
   [G over treatments](#g-over-treatments), the soft modes (below 100 cm⁻¹) of
   each species with their share of its entropy and of G, the profile's

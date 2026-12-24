@@ -3538,6 +3538,10 @@ sets the dialog's T / K field; the table then has an `S (T K)` row,
     ecce-thermo proj/N2 --treatment rrho --T 723 --json
     ecce-thermo proj/N2 --treatment rrho --contributions
 
+`ecce-thermo --reactions FILE` (one `a + 2*b -> c` per line) gives dE, dH, dS and
+dG for each reaction; `--format csv|json`. The CSV has `dH_kJ_mol` and
+`dS_J_mol_K` as its last columns.
+
 ### ecce-batch-smiles
 
     ecce-batch-smiles [--template CALC] [--name COL] [--smiles COL] [--response COL]... [--no-responses] [--header yes|no] [--replace] [--dry-run] [--launch] [--json] <folder> <table.csv|.tsv|->
