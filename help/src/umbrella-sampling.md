@@ -72,7 +72,7 @@ On the **Umbrella sampling** page of the Pull Force panel (the **Pull run** page
    distance at 310 K, so windows 0.2 nm apart barely overlap and WHAM gets
    gaps. An ion pair needs about 0.05 nm. Leave
    **From** and **To** blank to cover the whole pull, or limit the range.
-2. Click **Find windows**. The list shows one row per window: the frame of
+2. Click **Find windows** (GROMACS need not be installed on this computer). The list shows one row per window: the frame of
    the trajectory, its time and its distance. A distance the pull passed
    too quickly to have a frame nearby is left out.
 3. Enter the **Equilibration steps** and **Production steps** per window and

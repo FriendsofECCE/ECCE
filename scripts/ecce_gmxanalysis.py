@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ecce-gmxanalysis (#877, #822): GROMACS analysis tools on a stored GROMACS calculation.
 
-Runs gmx or ECCE's mdanalysis on the calculation's traj.xtc, topol.tpr and ener.edr (in its Outputs
-folder) in a scratch directory and reports the .xvg data, as text, CSV or JSON.
+Runs ECCE's mdanalysis on the calculation's traj.xtc and ecce_pp.top, or gmx on its topol.tpr and
+ener.edr (in its Outputs folder), in a scratch directory and reports the .xvg data, as text, CSV or JSON.
 Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
 
   ecce-gmxanalysis <calc> groups                       molecule, residue, element and atom names
@@ -23,14 +23,13 @@ Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
 
 A selection SEL is one or more terms joined by "&" (all must hold), each
 kind:name[,name...] with kind molecule, residue, element or atom (atom name),
-or "all".  Examples: "residue:NA", "residue:SOL & element:O", "element:Na,K".
-The index groups are written from the run's topology (gmx dump of topol.tpr):
-gmx's own selection language has no element or molecule-type keyword.
+or "protein" or "all".  Examples: "residue:NA", "residue:SOL & element:O", "element:Na,K".
+The atoms are those of ecce_pp.top; without it gmx lists them from topol.tpr.
 
-rdf and density are computed by ECCE's own mdanalysis, the same for every MD code;
-gmx only lists the topology. gmx computes them for --surf and --dens charge, for a box
-that is not periodic in all directions, and where mdanalysis cannot read the run; a note
-says so. g(r) counts the atoms of the same molecule too, as gmx rdf does by default.
+gmx is needed only for that, for energy and viscosity (ener.edr), and for rdf and density
+with --surf or --dens charge, in a box that is not periodic in all directions, and where
+mdanalysis cannot read the run (a note says so). Without gmx, "groups" lists what cannot
+be done and why (JSON needs_gmx). g(r) counts the atoms of the same molecule too, as gmx rdf does by default.
 
 gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
 
