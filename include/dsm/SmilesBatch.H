@@ -79,6 +79,9 @@ namespace SmilesBatch {
     bool ok = false;
   };
 
+  /// A Vina template makes a docking series instead (#1373): the row's molecule is
+  /// the ligand of the template's receptor and is docked in the template's box,
+  /// which is never recomputed, since scores from different boxes do not compare.
   /// One calculation per row without a problem (rows with one come back as
   /// not made, with the problem as the note).  An empty template URL makes
   /// or reuses defaultTemplate; templateUrl gets the one used.  progress

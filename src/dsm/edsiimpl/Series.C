@@ -159,6 +159,122 @@ Fragment *loadStructure(const string& source, int defaultCharge, int defaultMult
 }  // namespace
 
 
+namespace {
+
+// The template copied to `target` with `frag` as its structure: the part of make()
+// that is the same whether the structure came from a file or the caller built it.
+// `frag` stays the caller's.
+Series::Outcome applyTemplate(Resource *tres, const string& basisName,
+                              const string& templateTags, int templateConstraints,
+                              EcceURL target, Fragment *frag, int mult)
+{
+  Series::Outcome o;
+  string why;
+  if (EDSIFactory::getResource(target)) {
+    o.note = "a calculation of that name exists in the folder";
+    return o;
+  }
+  if (!tres->copy(target)) {
+    o.note = "copy failed: " + tres->messages();
+    return o;
+  }
+  Resource *cres = EDSIFactory::getResource(target);
+  TaskJob *job = dynamic_cast<TaskJob*>(cres);
+  ICalculation *calc = dynamic_cast<ICalculation*>(cres);
+  ChemistryTask *ctask = dynamic_cast<ChemistryTask*>(cres);
+  bool good = job && calc && ctask;
+  if (good) {
+    job->resetForRerun(ResourceDescriptor::STATE_CREATED);
+    // The copied job_path is the template's run directory: a launch that
+    // reuses it runs two calculations in one directory, and Clean Run
+    // Directory on the copy would empty the template's.
+    job->jobdata(Jobdata());
+    // The template's annotation describes the template's own results.
+    if (!cres->getProp(VDoc::getEcceNamespace() + ":annotation").empty())
+      cres->addProp(VDoc::getEcceNamespace() + ":annotation", "");
+    // Remove the copied constraints; one stored without a configuration
+    // entry is not found by name, so delete its file if it is still read.
+    ctask->setGeomConstraintModel(0);
+    if (Fragment *f0 = ctask->fragment()) {
+      GeomConstraintModel left(*f0, GeomConstraintRules());
+      ctask->getGeomConstraintModel(left);
+      delete f0;
+      if (left.size() > 0)
+        if (Resource *file = EDSIFactory::getResource(
+                target.getChild("Parameters").getChild("GeomConstraintModel.gcst")))
+          file->remove();
+    }
+    good = ctask->fragment(frag) &&
+           calc->spinMultiplicity((SpinMult::SpinMultEnum)mult) &&
+           calc->openShells(mult - 1);
+    if (!good) o.note = "the structure could not be stored";
+  } else o.note = "the copy is not a calculation";
+  if (good && !basisName.empty() && frag->uniqueTagStr() != templateTags) {
+    if (!DeckWriter::rebuildBasis(calc, basisName, why)) {
+      o.note = why;
+      good = false;
+    }
+  }
+  if (good) {
+    DeckWriter::Result r = DeckWriter::generate(calc);
+    if (r.ok) job->setState(ResourceDescriptor::STATE_READY);
+    else o.note = r.message;
+    good = r.ok;
+    // No Verify dialog here, so the generator's warnings go in the note.
+    for (size_t w = 0; good && w < r.warnings.size(); w++) {
+      if (!o.note.empty()) o.note += "; ";
+      o.note += "warning [" + r.warnings[w].first + "]: " +
+                r.warnings[w].second;
+    }
+  }
+  // The template's restricted theory is kept as it is; say so, since the
+  // code will refuse or misread an open-shell structure under it.
+  if (good && mult > 1) {
+    TTheory *th = calc->theory();
+    const string tn = th ? th->name() : string();
+    if (tn.compare(0, 1, "R") == 0 && tn.compare(0, 2, "RO") != 0)
+      o.note = "warning: the template's theory " + tn +
+               " is restricted and the structure has multiplicity " +
+               std::to_string(mult) + "; use an unrestricted template";
+  }
+  if (good && templateConstraints > 0) {
+    if (!o.note.empty()) o.note += "; ";
+    o.note += "the template's " + std::to_string(templateConstraints) +
+              " geometry constraint(s) were not carried";
+  }
+  o.ok = good;
+  if (good) o.url = target.toString();
+  else if (cres) cres->remove();
+  return o;
+}
+
+// What of the template the copy has to be told about, read once per series.
+struct TemplateInfo {
+  string basisName, tags;
+  int constraints = 0;
+};
+
+TemplateInfo readTemplate(Resource *tres, ICalculation *tcalc)
+{
+  TemplateInfo t;
+  if (TGBSConfig *cfg = tcalc->gbsConfig()) t.basisName = cfg->name();
+  Fragment *tfrag = tcalc->fragment();
+  t.tags = tfrag ? tfrag->uniqueTagStr() : string();
+  // Constraints name atom indices of the template's structure.
+  if (tfrag) {
+    GeomConstraintModel gcon(*tfrag, GeomConstraintRules());
+    if (ChemistryTask *tt = dynamic_cast<ChemistryTask*>(tres)) {
+      tt->getGeomConstraintModel(gcon);
+      t.constraints = gcon.size();
+    }
+  }
+  delete tfrag;
+  return t;
+}
+
+}  // namespace
+
+
 vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder,
                                      const vector<string>& sources,
                                      int defaultCharge, int defaultMult,
@@ -172,20 +288,7 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
     results.push_back(o);
     return results;
   }
-  string basisName;
-  if (TGBSConfig *cfg = tcalc->gbsConfig()) basisName = cfg->name();
-  Fragment *tfrag = tcalc->fragment();
-  const string templateTags = tfrag ? tfrag->uniqueTagStr() : string();
-  // Constraints name atom indices of the template's structure.
-  int templateConstraints = 0;
-  if (tfrag) {
-    GeomConstraintModel gcon(*tfrag, GeomConstraintRules());
-    if (ChemistryTask *tt = dynamic_cast<ChemistryTask*>(tres)) {
-      tt->getGeomConstraintModel(gcon);
-      templateConstraints = gcon.size();
-    }
-  }
-  delete tfrag;
+  const TemplateInfo tinfo = readTemplate(tres, tcalc);
 
   for (size_t i = 0; i < sources.size(); i++) {
     Outcome o;
@@ -194,93 +297,34 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
     Fragment *frag = loadStructure(sources[i], defaultCharge, defaultMult,
                                    nameSuffix, o.name, charge, mult, why);
     if (!frag) { o.note = why; results.push_back(o); continue; }
-
-    EcceURL target = folder.getChild(o.name);
-    if (EDSIFactory::getResource(target)) {
-      o.note = "a calculation of that name exists in the folder";
-      delete frag;
-      results.push_back(o);
-      continue;
-    }
-    if (!tres->copy(target)) {
-      o.note = "copy failed: " + tres->messages();
-      delete frag;
-      results.push_back(o);
-      continue;
-    }
-    Resource *cres = EDSIFactory::getResource(target);
-    TaskJob *job = dynamic_cast<TaskJob*>(cres);
-    ICalculation *calc = dynamic_cast<ICalculation*>(cres);
-    ChemistryTask *ctask = dynamic_cast<ChemistryTask*>(cres);
-    bool good = job && calc && ctask;
-    if (good) {
-      job->resetForRerun(ResourceDescriptor::STATE_CREATED);
-      // The copied job_path is the template's run directory: a launch that
-      // reuses it runs two calculations in one directory, and Clean Run
-      // Directory on the copy would empty the template's.
-      job->jobdata(Jobdata());
-      // The template's annotation describes the template's own results.
-      if (!cres->getProp(VDoc::getEcceNamespace() + ":annotation").empty())
-        cres->addProp(VDoc::getEcceNamespace() + ":annotation", "");
-      // Remove the copied constraints; one stored without a configuration
-      // entry is not found by name, so delete its file if it is still read.
-      ctask->setGeomConstraintModel(0);
-      if (Fragment *f0 = ctask->fragment()) {
-        GeomConstraintModel left(*f0, GeomConstraintRules());
-        ctask->getGeomConstraintModel(left);
-        delete f0;
-        if (left.size() > 0)
-          if (Resource *file = EDSIFactory::getResource(
-                  target.getChild("Parameters").getChild("GeomConstraintModel.gcst")))
-            file->remove();
-      }
-      good = ctask->fragment(frag) &&
-             calc->spinMultiplicity((SpinMult::SpinMultEnum)mult) &&
-             calc->openShells(mult - 1);
-      if (!good) o.note = "the structure could not be stored";
-    } else o.note = "the copy is not a calculation";
-    if (good && !basisName.empty() && frag->uniqueTagStr() != templateTags) {
-      if (!DeckWriter::rebuildBasis(calc, basisName, why)) {
-        o.note = why;
-        good = false;
-      }
-    }
-    if (good) {
-      DeckWriter::Result r = DeckWriter::generate(calc);
-      if (r.ok) job->setState(ResourceDescriptor::STATE_READY);
-      else o.note = r.message;
-      good = r.ok;
-      // No Verify dialog here, so the generator's warnings go in the note.
-      for (size_t w = 0; good && w < r.warnings.size(); w++) {
-        if (!o.note.empty()) o.note += "; ";
-        o.note += "warning [" + r.warnings[w].first + "]: " +
-                  r.warnings[w].second;
-      }
-    }
-    // The template's restricted theory is kept as it is; say so, since the
-    // code will refuse or misread an open-shell structure under it.
-    if (good && mult > 1) {
-      TTheory *th = calc->theory();
-      const string tn = th ? th->name() : string();
-      if (tn.compare(0, 1, "R") == 0 && tn.compare(0, 2, "RO") != 0)
-        o.note = "warning: the template's theory " + tn +
-                 " is restricted and the structure has multiplicity " +
-                 std::to_string(mult) + "; use an unrestricted template";
-    }
-    if (good && templateConstraints > 0) {
-      if (!o.note.empty()) o.note += "; ";
-      o.note += "the template's " + std::to_string(templateConstraints) +
-                " geometry constraint(s) were not carried";
-    }
+    const string name = o.name;
+    o = applyTemplate(tres, tinfo.basisName, tinfo.tags, tinfo.constraints,
+                      folder.getChild(name), frag, mult);
+    o.name = name;
     delete frag;
-    o.ok = good;
-    if (good) o.url = target.toString();
-    else if (cres) cres->remove();
     results.push_back(o);
   }
   return results;
 }
 
+
+// A series member whose structure the caller built: the docking series (#1373)
+// keeps the template's receptor and box and only changes the ligand, so there is
+// no file to load the structure from.
+Series::Outcome Series::fromTemplate(const EcceURL& templ, const EcceURL& target,
+                                     Fragment *frag, int mult)
+{
+  Outcome o;
+  Resource *tres = EDSIFactory::getResource(templ);
+  ICalculation *tcalc = dynamic_cast<ICalculation*>(tres);
+  if (!tcalc) { o.note = "the template is not a calculation"; return o; }
+  if (!frag) { o.note = "no structure"; return o; }
+  const TemplateInfo tinfo = readTemplate(tres, tcalc);
+  o = applyTemplate(tres, tinfo.basisName, tinfo.tags, tinfo.constraints,
+                    target, frag, mult);
+  o.name = target.getFilePathTail();
+  return o;
+}
 
 // The first calculation of "In Another Code": a new calculation of the code
 // holding the source's structure, for the user to set up in the editor.

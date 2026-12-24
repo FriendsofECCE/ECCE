@@ -193,6 +193,64 @@ Complex splitComplex(const std::string& pdbPath)
   return c;
 }
 
+namespace {
+
+std::vector<DockSplitAtom> splitAtomsOf(const Fragment& f)
+{
+  const int n = (int)f.numAtoms();
+  std::vector<DockSplitAtom> atoms(n);
+  for (int i = 0; i < n; i++) {
+    TAtm *at = const_cast<Fragment&>(f).atomRef(i);
+    DockSplitAtom& a = atoms[i];
+    a.element = at->atomicSymbol();
+    a.x = at->coordinates()[0]; a.y = at->coordinates()[1]; a.z = at->coordinates()[2];
+    if (Residue *r = at->getResidue()) {
+      a.resName = r->name();
+      a.resNum = std::to_string(at->residueNumber());
+      a.chain = std::string(1, r->chain());
+    }
+  }
+  return atoms;
+}
+
+std::string guiValue(GUIValues *g, const std::string& key)
+{
+  GUIValue *v = g ? g->get(key) : 0;
+  return v ? v->getValueAsString() : std::string();
+}
+
+// The key's own type is kept where it has one: the editor draws the control from it,
+// and a spin control written out as a text_input comes back as the wrong widget.
+void storeValue(GUIValues *g, const std::string& key, const std::string& value,
+                const std::string& type)
+{
+  GUIValue v;
+  if (GUIValue *old = g->get(key)) v = *old;
+  v.m_key = key;
+  if (v.m_type.empty()) v.m_type = type;
+  v.m_sensitive = true;
+  v.m_write = true;
+  v.setValue(value);
+  g->set(key, new GUIValue(v));
+}
+
+// The template's box centre, when it has one that was placed on a site.  A box the
+// user never placed is no better than no box, and the ligand is then parked instead.
+bool placedBoxCentre(GUIValues *g, double centre[3])
+{
+  if (!g || guiValue(g, "ES.Runtype.Vina.BoxUnplaced") == "1") return false;
+  static const char *k[3] = {"ES.Runtype.Vina.BoxCenterX", "ES.Runtype.Vina.BoxCenterY",
+                             "ES.Runtype.Vina.BoxCenterZ"};
+  for (int i = 0; i < 3; i++) {
+    const std::string v = guiValue(g, k[i]);
+    if (v.empty()) return false;
+    centre[i] = atof(v.c_str());
+  }
+  return true;
+}
+
+}  // namespace
+
 Made create(const EcceURL& folder, const std::string& name,
             const std::string& receptorUrl, const std::string& ligandUrl)
 {
@@ -248,6 +306,96 @@ Made create(const EcceURL& folder, const std::string& name,
   delete g;
   m.ok = true;
   m.url = r->getURL().toString();
+  return m;
+}
+
+Made createFromTemplate(const EcceURL& folder, const std::string& name,
+                        const std::string& templateUrl, Fragment& ligand)
+{
+  Made m;
+  Resource *tres = EDSIFactory::getResource(EcceURL(templateUrl));
+  ICalculation *tcalc = dynamic_cast<ICalculation*>(tres);
+  if (!tcalc) { m.why = "the template is not a calculation"; return m; }
+  ResourceType *trt = tres->getDescriptor();
+  if (!trt || trt->getName() != "vina_es") {
+    m.why = "the template is not a Vina docking calculation";
+    return m;
+  }
+  std::unique_ptr<Fragment> tfrag(tcalc->fragment());
+  if (!tfrag || tfrag->numAtoms() == 0) {
+    m.why = "the template has no structure";
+    return m;
+  }
+  std::unique_ptr<GUIValues> g(tcalc->guiparams());
+  // The template's own ligand goes; its receptor is what every member shares.  The
+  // split is DockSplit's, so the receptor here is the one the job script would dock.
+  const DockSplitResult sp = DockSplit::split(splitAtomsOf(*tfrag),
+                                              guiValue(g.get(), "ES.Runtype.Docking.LigandAtoms"));
+  if (!sp.ok) { m.why = "the template: " + sp.error; return m; }
+  if (sp.receptor.empty()) { m.why = "the template is all ligand"; return m; }
+  std::unique_ptr<Fragment> rec(new Fragment(*tfrag));
+  for (std::vector<int>::const_reverse_iterator i = sp.ligand.rbegin();
+       i != sp.ligand.rend(); ++i)
+    rec->deleteAtom(*i, true);
+
+  int first = 0, count = 0;
+  std::unique_ptr<Fragment> both(DockSetup::combine(*rec, ligand, first, count));
+  if (!both || count == 0) { m.why = "the ligand could not be added"; return m; }
+  double centre[3];
+  if (placedBoxCentre(g.get(), centre)) {
+    // Vina searches the box wherever the ligand starts, but a member of a series
+    // drawn outside the site reads as a mistake, so it starts at the box centre.
+    double mid[3] = {0, 0, 0};
+    for (int i = 0; i < count; i++) {
+      const double *p = both->atomRef(first + i)->coordinates();
+      for (int k = 0; k < 3; k++) mid[k] += p[k];
+    }
+    for (int k = 0; k < 3; k++) mid[k] /= count;
+    for (int i = 0; i < count; i++) {
+      TAtm *at = both->atomRef(first + i);
+      const double *p = at->coordinates();
+      double q[3];
+      for (int k = 0; k < 3; k++) q[k] = p[k] - mid[k] + centre[k];
+      at->coordinates(q);
+    }
+  }
+  both->charge(0);
+  const int mult = ((both->nuclearCharge()) % 2 == 0) ? 1 : 2;
+  m.ligandAtoms = DockSetup::ligandAtomSpec(first, count);
+  m.summary = DockSetup::summaryLine(tres->getName(), rec.get(), name, &ligand);
+
+  const Series::Outcome o = Series::fromTemplate(EcceURL(templateUrl),
+                                                 folder.getChild(name), both.get(), mult);
+  if (!o.ok) { m.why = o.note.empty() ? "the calculation could not be created" : o.note; return m; }
+  m.url = o.url;
+  Resource *r = EDSIFactory::getResource(EcceURL(m.url));
+  ICalculation *calc = dynamic_cast<ICalculation*>(r);
+  if (!calc) { m.why = "the copy is not a calculation"; return m; }
+  GUIValues *ng = calc->guiparams();
+  if (!ng) ng = new GUIValues;
+  // The ligand is not the template's, so its atoms are not either; the deck the copy
+  // already carries names the template's, which is why it is written again below.
+  storeValue(ng, "ES.Runtype.Docking.LigandAtoms", m.ligandAtoms, "text_input");
+  // The charge is this ligand's, not the template's; where the bonding does not
+  // decide it the template's value stays and the summary says so, since a guessed
+  // charge changes the protonation Vina scores.
+  int net = 0;
+  std::string chargeWhy;
+  if (DockSetup::ligandNetCharge(ligand, net, chargeWhy))
+    storeValue(ng, "ES.Runtype.Docking.LigandCharge", std::to_string(net), "text_input");
+  else
+    m.summary += "; the ligand charge could not be decided (" + chargeWhy +
+                 "), so the template's is kept";
+  calc->guiparams(ng);
+  delete ng;
+  std::string why;
+  if (!Series::makeReady(EcceURL(m.url), why)) {
+    m.why = why.empty() ? "the deck could not be written for the new ligand" : why;
+    if (r) r->remove();
+    m.url.clear();
+    return m;
+  }
+  m.ok = true;
   return m;
 }
 

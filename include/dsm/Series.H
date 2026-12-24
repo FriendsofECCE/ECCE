@@ -37,6 +37,13 @@ namespace Series {
                             int defaultCharge = 0, int defaultMult = 0,
                             const std::string& nameSuffix = "");
 
+  /// The template copied to `target` with `frag` (the caller's) as its structure
+  /// and `mult` as its multiplicity, as make() does for one source.  For a series
+  /// whose structure is built rather than loaded: a docking series keeps the
+  /// template's receptor and search box and changes only the ligand (#1373).
+  Outcome fromTemplate(const EcceURL& templ, const EcceURL& target,
+                       Fragment *frag, int mult);
+
   /// "New from This > In Another Code": the first calculation, of the code
   /// with resource type typeName, from one source's final structure, charge
   /// and multiplicity, named source + suffix.  Not Ready: the user sets it up.

@@ -42,6 +42,15 @@ struct Made { bool ok = false; std::string url, summary, why, ligandAtoms; };
 Made create(const EcceURL& folder, const std::string& name,
             const std::string& receptorUrl, const std::string& ligandUrl);
 
+/// A member of a docking series (#1373): the Vina calculation `templateUrl` copied as
+/// `name` in `folder`, keeping its receptor, its search box and the rest of its set-up,
+/// with `ligand` in place of the template's ligand.  Sharing one box is the point --
+/// scores from different boxes do not compare -- so the box is never recomputed here;
+/// where the template's box is placed the ligand is moved to its centre, and where it
+/// is not the ligand is parked clear of the receptor as Create does.
+Made createFromTemplate(const EcceURL& folder, const std::string& name,
+                        const std::string& templateUrl, Fragment& ligand);
+
 }
 
 #endif
