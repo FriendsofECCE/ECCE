@@ -32,9 +32,11 @@ NACL = os.path.join(pack.PK, "qe-nacl", "nacl.pwout")
 
 def row(text, name):
     """The numbers of one line of the comparison."""
-    for line in text.splitlines():
-        if line.startswith(name):
-            return [float(x) for x in re.findall(r"[-+]?\d+\.\d+", line)]
+    lines = text.splitlines() + [""]
+    for line, after in zip(lines, lines[1:]):
+        if line.startswith(name):       # a long name has its numbers below it
+            return [float(x) for x in re.findall(r"[-+]?\d+\.\d+", line) or
+                    re.findall(r"[-+]?\d+\.\d+", after)]
     return []
 
 
@@ -44,14 +46,14 @@ def close(got, want, tol):
 
 def launched(url):
     """A copy of the imported relaxation as a run started in ECCE has it: the
-    state Completed, and the start cell (35.152 A^3) as its structure."""
+    state Complete, and the start cell (35.152 A^3) as its structure."""
     src = url.replace("file://", "").rstrip("/")
     new = src + "_run"
     shutil.copytree(src, new, symlinks=True)
     meta = os.path.join(new, ".ecce-meta")
     with open(meta) as handle:
         text = handle.read()
-    text, states = re.subn(r"(?m)(:state\s+)Loaded$", r"\1Completed", text)
+    text, states = re.subn(r"(?m)(:state\s+)Loaded$", r"\1Complete", text)
     with open(meta, "w") as handle:
         handle.write(text)
     mvm = os.path.join(new, "Parameters", "chemsys.mvm")
@@ -120,6 +122,9 @@ def main():
         if not bo.check(len(said) == 5, "five answers: %d" % len(said)):
             say(log[-3000:])
             return 1
+        bo.check(all(len(line) <= 47 for text in said[:4] for line in text.splitlines()
+                     if not re.match(r"Step|\d", line)), "the comparison fits the panel")
+        said = [re.sub(r"(?<=[a-z,]) *\n(?=[a-z])", " ", text) for text in said]
         first, imported, cif, typed, other = said
         # Volumes from the output: 237.2175 bohr^3 at the start, 38.82019 A^3 in
         # step 1 and 41.36388 A^3 at the end, 2 atoms.
@@ -145,7 +150,7 @@ def main():
                  "volume per formula unit")
         bo.check(close(row(typed, "a ("), row(cif, "a ("), 1e-9), "typed values")
         bo.check("another substance" in other, "NaCl as the reference is refused")
-        bo.check(re.search(r"^ +5( +-0\.035| +0\.035){3}.* -0\.035 +-0\.35$", cif, re.M) is not None,
+        bo.check(re.search(r"^5 +-0\.035 +-0\.35( +0\.035){3} ", cif, re.M) is not None,
                  "stress of step 5: 0.035 GPa of tension, p = -0.35 kbar")
         bo.check(log.count("stepseries") > 0 and "FAIL" not in log, "the pressure of the stress tensor is in the step plots")
         # -22.82437805 Ry / 2 / 2 atoms

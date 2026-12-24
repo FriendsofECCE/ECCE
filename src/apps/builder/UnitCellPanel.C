@@ -80,23 +80,20 @@ bool finalSide(IPropCalculation *calc, Side& out)
 std::string stressText(IPropCalculation *calc)
 {
   using CellCompare::number;
-  using CellCompare::pad;
   const std::vector<StressTensor::Result> all = CellStepSeries::stresses(calc);
   if (all.empty()) return std::string();
-  std::string t = "\nStress at each step (GPa, tension positive) and the pressure from its trace\n";
-  t += pad("Step", 4, false);
-  for (const char *h : {"xx", "yy", "zz", "xy", "xz", "yz", "p (GPa)", "p (kbar)"})
-    t += pad(h, 9, false);
-  t += "\n";
+  std::vector<std::vector<std::string> > rows =
+      {{"Step", "p/GPa", "p/kbar", "xx", "yy", "zz", "xy", "xz", "yz"}};
   for (size_t i = 0; i < all.size(); i++) {
     const StressTensor::Result& r = all[i];
-    t += pad(std::to_string(i + 1), 4, false);
+    rows.push_back({std::to_string(i + 1), number(r.pressure, 3), number(10 * r.pressure, 2)});
     for (double x : {r.sigma[0][0], r.sigma[1][1], r.sigma[2][2],
                      r.sigma[0][1], r.sigma[0][2], r.sigma[1][2]})
-      t += pad(number(x, 3), 9, false);
-    t += pad(number(r.pressure, 3), 9, false) + pad(number(10 * r.pressure, 2), 9, false) + "\n";
+      rows.back().push_back(number(x, 3));
   }
-  return t;
+  // The pressure first: the shear components may need the scroll bar.
+  return "\nPressure and stress of each step\n(stress in GPa, tension positive)\n" +
+         CellCompare::columns(rows, 6);
 }
 
 }
@@ -293,7 +290,7 @@ void UnitCellPanel::show()
   }
 
   const bool usable = why.empty() && ref.cell.volume > 0;
-  if (!u.text.empty()) t += "Contents of the cell: " + u.text + "\n";
+  if (!u.text.empty()) t += CellCompare::wrap("Contents of the cell: " + u.text) + "\n";
   if (usable) {
     t += "Final cell against " + ref.label + "\n\n";
     t += CellCompare::format(CellCompare::compare(p_now, ref, z, p_zref->GetValue()));
@@ -301,7 +298,7 @@ void UnitCellPanel::show()
     // The cell itself is worth seeing before there is a reference.
     using CellCompare::number;
     const CellCompare::Cell& c = p_now.cell;
-    t += why + "\n\na, b, c (Å)   " + number(c.a, 4) + "  " + number(c.b, 4) + "  " + number(c.c, 4) +
+    t += CellCompare::wrap(why) + "\n\na, b, c (Å)   " + number(c.a, 4) + "  " + number(c.b, 4) + "  " + number(c.c, 4) +
          "\nα, β, γ (°)   " + number(c.alpha, 3) + "  " + number(c.beta, 3) + "  " +
          number(c.gamma, 3) + "\nVolume (Å³)  " + number(c.volume, 3) +
          "\nVolume per formula unit (Å³)  " + number(c.volume / z, 3) +
