@@ -26,6 +26,8 @@ TIMESTEP = """ecceTimeStep() {
     # The first row of the table: a continued run has steps and a time behind it.
     FNR != NR && !row && $1 ~ /^[0-9]+$/ { row = 1; step0 = $1; time0 = $2 }
     END { if (run && n == 1 && !off && ps > 0) printf "ECCE-TRAJ timestep %.10g %.10g\\n", ps, time0 * unit - step0 * ps }' @inFile@ @outFile@
+  # Bonds form and break in such a run: each frame gets its own.
+  awk '$1 == "pair_style" && $2 ~ /^reax/ { print "ECCE-TRAJ reactive"; exit }' @inFile@
 }
 """
 
@@ -41,7 +43,13 @@ if [ -s lammps.lammpstrj ]; then
   frames=$(grep -c '^ITEM: TIMESTEP' lammps.lammpstrj)
   awk -v n="$frames" 'BEGIN { every = n > 101 ? int((n - 2) / 100) + 1 : 1 }
     /^ITEM: TIMESTEP/ { i++; keep = (i - 1) % every == 0 || i == n }
-    keep' lammps.lammpstrj >> ecce-parse-traj.txt
+    keep' lammps.lammpstrj > ecce-frames.txt
+  # The bonds LAMMPS found at the steps kept, each pair once, before the frames.
+  [ -s lammps.bonds ] && awk 'FNR == NR { if (time) { kept[$1] = 1; time = 0 }; if (/^ITEM: TIMESTEP/) time = 1; next }
+    /^# Timestep/ { on = $3 in kept; if (on) print "ECCE-TRAJ bonds", $3; next }
+    on && !/^#/ && NF { for (k = 4; k <= 3 + $3; k++) if ($k > $1) print $1, $k }' ecce-frames.txt lammps.bonds >> ecce-parse-traj.txt
+  cat ecce-frames.txt >> ecce-parse-traj.txt
+  rm -f ecce-frames.txt
 fi
 """
 
@@ -179,7 +187,7 @@ def job(gensub):
         'echo "Using LAMMPS path: $lmp" >> @logfile@\n'
         '\n@CC@ The atoms are the part of the input between the ecce-data lines\n'
         "sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' @inFile@ | sed '1d;$d' > lammps.data\n")
-    text += 'rm -f lammps.lammpstrj ecce-parse-traj.txt ecce-parse-md.txt lammps.species lammps.stretch ecce-parse-elastic.txt ecce-parse-heat.txt\n'
+    text += 'rm -f lammps.lammpstrj ecce-parse-traj.txt ecce-parse-md.txt lammps.species lammps.bonds lammps.stretch ecce-parse-elastic.txt ecce-parse-heat.txt\n'
     text += gensub.t(POTENTIAL) + gensub.t(RESUME)
     command = gensub.userCmd('lammpscommand')
     if command != '':

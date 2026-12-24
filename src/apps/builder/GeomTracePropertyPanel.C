@@ -108,6 +108,8 @@ GeomTracePropertyPanel::GeomTracePropertyPanel()
     p_delay(500),
     p_repeat(NULL),
     p_recompute(false),
+    p_frameBonds(false),
+    p_bondsAsked(-1),
     p_fold(true),
     p_currentProp(""),
     p_propChosen(false),
@@ -134,6 +136,8 @@ GeomTracePropertyPanel::GeomTracePropertyPanel(IPropCalculation *calculation,
     p_delay(500),
     p_repeat(NULL),
     p_recompute(false),
+    p_frameBonds(false),
+    p_bondsAsked(-1),
     p_fold(false),
     p_currentProp(""),
     p_propChosen(false),
@@ -744,6 +748,15 @@ void GeomTracePropertyPanel::processStep(int step)
   Command *cmd = new GTStepCmd("Trace Step", &sg, expt);
   cmd->getParameter("Index")->setInteger(step);
   cmd->getParameter("PropKey")->setString(getTracePropKey());
+  // Asked once for each number of frames: a property that is not stored is
+  // looked for on the disk every time.
+  if (steps != p_bondsAsked) {
+    p_bondsAsked = steps;
+    p_frameBonds = expt->getProperty("FRAMEBONDS") != 0;
+  }
+  const bool ownBonds = p_frameBonds && !p_recompute;
+  if (ownBonds)
+    cmd->getParameter("BondKey")->setString("FRAMEBONDS");
   cmd->execute();
   delete cmd;
 
@@ -758,7 +771,9 @@ void GeomTracePropertyPanel::processStep(int step)
      // to optimize.
      EventDispatcher::getDispatcher().publish(Event("StepChange"));
   }
-  if (p_fold && lattice) {
+  // Folding would find the bonds again from the distances.  The frames of a
+  // run with bonds of its own have their molecules in the cell already.
+  if (p_fold && lattice && !ownBonds) {
      // We don't want to add this to the undo so just execute directly
      Command *cmd = new PBCFoldCmd("Trace Fold", &sg, frag);
      cmd->execute();

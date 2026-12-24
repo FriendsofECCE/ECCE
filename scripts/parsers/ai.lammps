@@ -707,7 +707,8 @@ class Lammps(Generator):
         speeds = [b'dump_modify trajectory ' + b' '.join(b'format %d %%.8f' % k for k in range(first + 1, first + 4))] if self.ensemble else []
         # One sample per line: averaging would make LAMMPS rebuild its neighbour
         # lists less often, which fast reactive atoms do not stand.
-        species = [b'fix species all reaxff/species 1 1 %d lammps.species' % frames] if (
+        species = [b'fix species all reaxff/species 1 1 %d lammps.species' % frames,
+                   b'fix bonds all reaxff/bonds %d lammps.bonds' % frames] if (
             self.reactive and self.ensemble) else []
         # Before the dump, so that the trajectory and its clock start with the dynamics.
         # A cell can only be made one that leans before the dump exists.

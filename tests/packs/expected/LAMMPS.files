@@ -56,6 +56,7 @@ parsers/lammps.tpl
 parsers/lammps.units
 parsers/lammps.version
 parsers/lammps_beads.py
+parsers/lammps_bonds.py
 parsers/lammps_check.py
 parsers/lammps_data.py
 parsers/lammps_elastic.py

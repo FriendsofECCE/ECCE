@@ -3222,7 +3222,11 @@ put into the deck. The time step is `ES.Runtype.LAMMPS.ReactiveTimeStep` (fs,
 0.25), not `TimeStep`; the units are always `real`. The job looks for LAMMPS's own
 files in `LAMMPS_POTENTIALS` and the usual folders of the compute host. Dynamics
 writes `lammps.species`; property `SPECIESTAB` is molecules against time (rows ps,
-columns formulas), plotted in the panel `Molecules Against Time`. A code pack brings
+columns formulas), plotted in the panel `Molecules Against Time`. It writes `lammps.bonds` too:
+property `FRAMEBONDS` has the bonded pairs of each `GEOMTRACE` frame (two atom
+numbers from 1 a row, rows of 0 0 behind them), which Geometry Trace draws; without
+that file the pairs come from the distances. Any code may write `FRAMEBONDS`
+(test `lammps_frame_bonds`). A code pack brings
 such a key and panel as data (`properties/` in the pack, no C++; see
 `docs/claude/codereg/code-pack-manifest-format-475.md`). `lmp` needs the REAXFF package, which
 Debian's lacks. Test: `lammps_reaxff`. Class example with its results:

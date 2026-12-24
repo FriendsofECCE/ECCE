@@ -31,6 +31,5 @@ issues: [1030, 1171, 1173]
 - **ReaxFF** (#1177): an element can be listed in a force field file without any
   bond parameters (S in `ffield.reax.lg`); LAMMPS runs it and the atom never
   bonds, so `lammps_reaxff.read` does not count it as covered. The time step has its
-  own key, or 1 fs would stay from another theory. The Viewer must draw the bonds
-  of each frame from its distances (covalent radii, nearest image in a cell),
-  not from the structure; not done.
+  own key, or 1 fs would stay from another theory. The bonds
+  of each frame are `FRAMEBONDS`: docs/claude/wx-viewer/bonds-of-each-frame-1177.md.

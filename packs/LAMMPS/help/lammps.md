@@ -412,8 +412,14 @@ machine that runs the calculations.
 
 Dynamics also writes the molecules present, every so many steps as the
 trajectory frames, to `lammps.species` in the run directory. The property panel
-**Molecules Against Time** plots them: a curve for each kind of molecule. In the Viewer the
-bonds stay as they were drawn, although the molecules change.
+**Molecules Against Time** plots them: a curve for each kind of molecule.
+
+In **Geometry Trace** the 3-D view draws the bonds of each frame, so you see
+molecules break and form. LAMMPS writes these bonds itself (`lammps.bonds`): two
+atoms are bonded when their bond order is above 0.3, as in the table of
+molecules. A frame without them, for instance while the job runs, gets its bonds
+from the distances. **Recompute bonds at each step** in the menu of the panel uses
+ECCE's usual distance rule instead; it misses the stretched bonds of a hot gas.
 
 ## Metals and semiconductors
 
