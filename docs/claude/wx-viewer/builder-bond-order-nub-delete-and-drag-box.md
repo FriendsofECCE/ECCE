@@ -20,8 +20,14 @@ stayed and gained a nub of its own.
 
 Select mode (Builder): `SGSelection::chooseGesture` decides at the press.
 Empty space starts a box (`lassoType` DRAGGER for that press only), a
-selected atom may move the selection after the 333 ms drag delay, any other
-pick only click-selects (a drag from an unselected atom moves nothing).
+selected atom, or a bond that is selected or joins two selected atoms, may
+move the selection, any other pick only click-selects (a drag from an
+unselected atom moves nothing). The move starts at 5 pixels, or after 333 ms
+at the first pixel; less is a click (#1513).
+`ChemDisplay::generateIndices` resets the highlight indices when the data
+changed: it must then read the selection again even when that is equal to the
+last one drawn, or moved atoms lose their colour while the selection list
+(`selection drawn=`) still holds them. Only a picture shows that fault.
 `Builder::syncLassoType` turns this on in Select mode only; the View >
 Select Mode Action menu is gone and `/SelectModeDrag` is no longer read.
 The box is drawn by `SoWxRenderArea::drawRubberBand` in the GL frame after

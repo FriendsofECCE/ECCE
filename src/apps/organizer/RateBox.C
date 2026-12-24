@@ -80,7 +80,7 @@ RateBoxResult rateBox(const vector<KeyStep>& steps, const string& temperature,
   string waiting;
   b.applicable = rateRequest(steps, req, waiting);
   if (!b.applicable) return b;
-  b.level = treatment + ", " + (standardState == "1M" ? "1 M" : "1 atm") + " standard state";
+  b.level = thermoTreatmentLabel(treatment) + ", " + (standardState == "1M" ? "1 M" : "1 atm") + " standard state";
   if (!waiting.empty()) { b.note = waiting; return b; }
   b.data = runRate(req);
   if (!b.data.ok) { b.note = b.data.error; return b; }

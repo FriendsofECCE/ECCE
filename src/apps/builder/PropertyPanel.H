@@ -140,6 +140,9 @@ class PropertyPanel : public wxScrolledWindow, public ewxStyledWindow
      * read.  Other panels are laid out at the size of their pane.
      */
     virtual bool Layout() override;
+    /** Whether content higher than the pane is scrolled to when no plot shows;
+        otherwise it is squeezed into the pane. */
+    virtual bool scrollsWithoutPlot() const { return false; }
     virtual wxSize GetBestVirtualSize() const override;
     /** Height at which the first plot is in view without scrolling; -1 without one. */
     int plotRoomHeight() const { return p_plotRoom; }

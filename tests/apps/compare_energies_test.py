@@ -24,6 +24,7 @@ installed tree and isolation as run_tests.py.  Exit 77 (skip) without an
 install or Xvfb.
 """
 
+import math
 import os
 import re
 import shutil
@@ -107,12 +108,37 @@ def decimals(line):
     return [len(x.split(".")[1]) for x in re.findall(r"-?\d+\.\d+", line)]
 
 
+def gibbsByHand(freqs, kelvin, w0):
+    """The vibrational part of G in kJ/mol: harmonic, or (w0 > 0) with Grimme's
+    interpolation to a free rotor (Chem. Eur. J. 2012, 18, 9955)."""
+    h, k, c, na = 6.62607015e-34, 1.380649e-23, 2.99792458e10, 6.02214076e23
+    g = 0.0
+    for nu in freqs:
+        x = h * c * nu / (k * kelvin)
+        s = x / (math.exp(x) - 1) - math.log(1 - math.exp(-x))
+        if w0:
+            share = 1 / (1 + (w0 / nu) ** 4)
+            rotor = 0.5 + 0.5 * math.log(math.pi * k * kelvin / (h * c * nu))
+            s = share * s + (1 - share) * rotor
+        g += x / 2 + x / (math.exp(x) - 1) - s
+    return g * k * na * kelvin / 1000
+
+
+SOFT_A = [25.0, 60.0, 150.0, 1645.0, 3866.0, 3965.0]
+SOFT_B = [90.0, 130.0, 310.0, 1600.0, 3800.0, 3900.0]
+OWN_DG = 0.0015     # hartree: what the "program" of the two calculations found
+
+
 def thermoCase(display, project, data):
     """#692: G for a chosen treatment and its spread equal ecce-thermo's reaction mode."""
     sys.path.insert(0, os.path.join(ROOT, "tests", "launch"))
     import thermo_panel_test as tp
-    a = tp.makeThermoCalc(project, "soft-a", [25.0, 60.0, 150.0, 1645.0, 3866.0, 3965.0])
-    b = tp.makeThermoCalc(project, "soft-b", [90.0, 130.0, 310.0, 1600.0, 3800.0, 3900.0])
+    a = tp.makeThermoCalc(project, "soft-a", SOFT_A)
+    b = tp.makeThermoCalc(project, "soft-b", SOFT_B)
+    own = os.path.join(b, "Props", "EGIBBS")
+    text = open(own).read()
+    with open(own, "w") as handle:
+        handle.write(re.sub(r">\s*(-\d+\.\d+)", lambda m: ">%.8f" % (float(m.group(1)) + OWN_DG), text))
     ua, ub = "file://" + a, "file://" + b
     home = tempfile.mkdtemp(prefix="ecce-compare-home-")
     try:
@@ -139,6 +165,9 @@ def run(display, pngs):
         ua, ub, uc = ("file://" + p for p in (a, b, c))
         tua, tub, ref = thermoCase(display, project, data)
         uf, uf2 = makeFitted(project, "water-fitted"), makeFitted(project, "water-fitted-2")
+        reactions = os.path.join(work, "reactions.txt")
+        with open(reactions, "w") as handle:
+            handle.write("%s -> %s\n" % (tua, tub))
         cmds = os.path.join(work, "commands")
         with open(cmds, "w") as handle:
             handle.write("\n".join([
@@ -151,6 +180,14 @@ def run(display, pngs):
                 "compareenergies %s %s" % (ua, uf),
                 "compareenergies %s %s" % (uf, uf2),
                 "comparedialog %s %s %s" % (ua, uf, os.path.join(pngs, "compare-fitted.png")),
+                # One setting for all windows (#1512): the default, a choice made
+                # while the window is open, and the next window.
+                "gibbstreatment",
+                "comparedialog %s %s -" % (tua, tub),
+                "reactionoverview %s -" % reactions,
+                "comparedialog %s %s - - rrho" % (tua, tub),
+                "reactionoverview %s -" % reactions,
+                "gibbstreatment nonsense",
             ]) + "\n")
         result = apps.run(display, "organizer", windowTimeout=60, settle=300, ready=apps.organizer_done(cmds),
                           env={"ECCE_TEST_ORGANIZER": cmds,
@@ -164,7 +201,7 @@ def run(display, pngs):
         dlg = answers(log, "comparedialog")
         thermo, fitted = ab[3:5], ab[5:]
         ab = ab[:3]
-        if not check(len(ab) == 3 and len(dlg) == 2 and len(thermo) == 2 and len(fitted) == 2, "every command answered",
+        if not check(len(ab) == 3 and len(dlg) == 4 and len(thermo) == 2 and len(fitted) == 2, "every command answered",
                      run_tests._tail(log, 30)):
             return
         for line in ab + fitted + dlg:
@@ -215,6 +252,27 @@ def run(display, pngs):
                 check(abs(nums[2] - want) < 0.06,
                       "delta G of %s equals ecce-thermo's" % treatment,
                       "%.3f vs %.3f" % (nums[2], want))
+        shared, over = answers(log, "gibbstreatment"), answers(log, "reactionoverview")
+        check(len(shared) == 2 and shared[0].endswith("ok qrrho-grimme:100") and
+              "no treatment nonsense" in shared[1], "the default treatment is Grimme at 100 cm-1", shared)
+        if check(len(over) == 2, "Reaction overview answered twice", over):
+            for i, (w0, words) in enumerate(((100.0, "Grimme qRRHO"), (0, "treated with RRHO"))):
+                want = gibbsByHand(SOFT_B, 298.15, w0) - gibbsByHand(SOFT_A, 298.15, w0)
+                # The row has the spread as a sixth number.
+                line = next((l for l in dlg[2 + i].split(" | ") if l.startswith("G (")), "")
+                vals = [float(x) for x in re.findall(r"-?\d+\.\d+", line)]
+                check(len(vals) == 6 and abs(vals[2] - want) < 0.06,
+                      "Energy Calculator: delta G as computed by hand (w0 = %g)" % w0,
+                      "%s vs %.3f" % (line, want))
+                m = re.search(r"\bdG (-?\d+\.\d+)", over[i])
+                check(m is not None and abs(float(m.group(1)) - want) < 0.02,
+                      "Reaction overview: the same delta G (w0 = %g)" % w0,
+                      "%s vs %.3f" % (m and m.group(0), want))
+                own = OWN_DG * KJ
+                check(words in dlg[2 + i] and "own \u0394G is %.1f kJ/mol" % own in dlg[2 + i],
+                      "Energy Calculator says the treatment and the program's own value", dlg[2 + i])
+                check("The program's own dG %.2f" % own in over[i],
+                      "Reaction overview gives the program's own value", over[i][:600])
         png = os.path.join(pngs, "compare-energies.png")
         check(os.path.exists(png) and os.path.getsize(png) > 1000, "saved the dialog's capture")
     finally:

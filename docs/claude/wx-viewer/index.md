@@ -9,6 +9,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
+- [One treatment of low frequencies for every Gibbs energy shown (#1512)](gibbs-treatment-is-one-shared-setting-1512.md)
 - [One energy unit setting feeds every energy plot; a change redraws all followers (#520)](energy-unit-is-one-shared-setting-520.md)
 - [Coordination polyhedra (#1432): rebuilt with the cell images plus the paths that skip them; test hooks read the attached scene; exact snapped hull; pruned periodic search](coordination-polyhedra-1432.md)
 - [A list cell longer than its column is fitted with a "+n" tail (#1418)](list-cell-fitted-to-its-column.md)

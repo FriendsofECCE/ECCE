@@ -2,6 +2,7 @@
 #define REACTIONPANEL__H
 
 #include <string>
+#include <vector>
 #include <wx/string.h>
 #include "PropertyPanel.H"
 #include "util/EnergyUnitChoice.H"
@@ -54,7 +55,11 @@ class ReactionPanel : public PropertyPanel
       void OnExport(wxCommandEvent& event);
 
    private:
+      /** p_result from the states, G with the shared treatment. */
+      void analyse();
       RxnResult p_result;
+      RxnState p_states[3];
+      std::vector<std::string> p_urls;
       wxChoice *p_unit;
       wxChoice *p_quantity;
       wxStaticText *p_text;

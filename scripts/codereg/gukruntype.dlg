@@ -1,0 +1,14 @@
+# GAMESS-UK Runtype Details for the native engine (bin/ecce-dialog), the same
+# dialog as gukruntype.py: a retired code, whose stored calculations still
+# open and show their settings.  tests/dialogs/native_test.py compares the two.
+
+dialog title="ECCE GAMESS-UK Editor: Runtype Details" minwidth=380
+
+box label="Geometry Optimization" cols=1 when="runtype==Geometry"
+combo name=ES.Runtype.GeomOpt.SearchAlgorithm label="Search Algorithm:" choices="Optimise|Optxyz|Saddle" default=Optxyz default_if="rxn!=0 && calcname==Transition-State => Saddle" export=1
+
+box label="Convergence" cols=2 when="runtype==Geometry"
+combo name=ES.Runtype.GeomOpt.Convergence label="Tolerance:" choices="Tight|Default|Loose|Explicit" default=Default export=1
+float name=ES.Runtype.GeomOpt.StepSizeTol label="Max. Geometry Change:" default=0.003 soft="[1e-5..1e-2]" hard="[0..)" unit=Bohr export=1 enable_if="ES.Runtype.GeomOpt.Convergence==Explicit"
+int name=ES.Runtype.GeomOpt.MaxSteps label="Maximum Steps:" default=20 soft="[1..100]" hard="[0..)"
+float name=ES.Runtype.GeomOpt.StepSizeMax label="Max. Step Size:" default=0.2 soft="[1e-3..1]" hard="[0..)" unit=Bohr

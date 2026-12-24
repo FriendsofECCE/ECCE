@@ -166,8 +166,8 @@ bool PropertyPanel::Layout()
   p_inLayout = true;
   const std::vector<wxWindow*> plots = PlotRoom::plots(this);
   p_plotRoom = -1;
-  if (plots.empty()) {
-    p_order.restore();
+  if (plots.empty()) p_order.restore();
+  if (plots.empty() && !scrollsWithoutPlot()) {
     p_contentHeight = 0;
     int rx = 0, ry = 0;
     GetScrollPixelsPerUnit(&rx, &ry);
@@ -183,7 +183,7 @@ bool PropertyPanel::Layout()
   //  Again when the bar came or went: rows wrap at another width.
   for (int pass = 0; pass < 2; pass++) {
     const wxSize client = GetClientSize();
-    p_plotRoom = p_order.arrange(this, plots[0], client);
+    if (!plots.empty()) p_plotRoom = p_order.arrange(this, plots[0], client);
     p_contentHeight = GetSizer()->GetMinSize().y;
     SetVirtualSize(GetBestVirtualSize());
     AdjustScrollbars();

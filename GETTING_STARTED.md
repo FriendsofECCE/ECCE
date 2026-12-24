@@ -109,11 +109,11 @@ instances (below). It can be disabled with `sudo systemctl disable --now
 mosquitto` without affecting ECCE.
 
 On RHEL, Rocky and Fedora the client RPM requires `mosquitto`, `Coin4` (EPEL 9
-has 4.0.10, Fedora 4.0.10 and 4.0.7), `python3-wxpython4`, the wxGTK 3.2 and
+has 4.0.10, Fedora 4.0.10 and 4.0.7), the wxGTK 3.2 and
 xerces-c libraries and `curl`. On RHEL and Rocky all of these except `curl`
 are in EPEL, so run `sudo dnf install epel-release` before installing the
 RPMs (without it dnf stops with `nothing provides Coin4`, `mosquitto`,
-`python3-wxpython4`, ...); the server RPM requires
+...); the server RPM requires
 `httpd`, `httpd-tools`, `mosquitto` and `apr-util`. The Rocky 9 RPMs of
 9.0.0-alpha.3 were installed and run on RHEL 9 (local mode with only the
 client package, and server mode). The Fedora RPMs are built but not run.
@@ -133,7 +133,7 @@ instead):
   dialogs, the job-side scripts the Launcher copies to compute hosts
   (`gensub`, `eccejobmonitor`, `*.desc`), the scripts that start the
   per-user broker, `siteconfig/`, and `ecce-remote-setup`/`ecce-diagnose`.
-  Depends on `python3-wxgtk4.0`, `xterm`, `libmosquitto1`, `curl`
+  Depends on `xterm`, `libmosquitto1`, `curl`
   and Coin3D (every ECCE process links `libmosquitto`); Recommends
   `ecce-server`, `nwchem` and `openssh-client` (a local session runs
   ECCE's own broker, so the `mosquitto` program comes only with

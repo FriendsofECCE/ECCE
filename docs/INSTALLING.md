@@ -26,7 +26,7 @@ package; installing the new `ecce-server` removes it.
 
 The `./` matters: it tells apt these are local files, and apt then pulls
 in the dependencies itself. `ecce-client` depends on `xterm`,
-`curl`, `libmosquitto1`, wxPython (`python3-wxgtk4.0`) and Coin3D;
+`curl`, `libmosquitto1` and Coin3D;
 `ecce-server` on Apache (`apache2`, `apache2-utils`), `mosquitto`,
 `libaprutil1` and `python3-textual`. A machine that only connects to someone else's central
 server needs only `ecce-client`, and so does a computer that keeps its

@@ -28,6 +28,9 @@
 
 <appdescriptor>
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
+<!-- OpenMP threads in each MPI process: the Launcher shows the field, and
+     gensub's cp2k runs mpiRanks processes. -->
+<SupportsThreadsPerProcess>true</SupportsThreadsPerProcess>
 <Periodic>true</Periodic>
 <SupportsConstraints>false</SupportsConstraints>
 <ConstraintKinds>none</ConstraintKinds>

@@ -31,6 +31,9 @@ struct GeomConstraintPick
 GeomConstraintPick orderConstraintAtoms(const Fragment& frag,
                                         const std::vector<int>& picked);
 
+/** What to ask before a pick with needsConfirm is added. */
+std::string constraintQuestion(const GeomConstraintPick& p, bool restraint);
+
 /** "N1": the symbol and the 1-based index, as ECCE shows atoms. */
 std::string constraintAtomName(const Fragment& frag, int index);
 

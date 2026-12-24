@@ -121,7 +121,11 @@ class Ged98RunTypePanel(EccePanel):
             self.hessian = EcceComboBox(self,
                                         choices = self.hessianChoice,
                                         name = "ES.Runtype.GeomOpt.InitialHessian",
-                                        default = 1,
+                                        #  By name: "Calculate" is not offered for every
+                                        #  theory, and an index past the end opens blank.
+                                        default = (self.hessianChoice.index("Calculate")
+                                                   if "Calculate" in self.hessianChoice
+                                                   else 0),
                                         label = "Initial Source:")
             hessianSizer.AddWidget(self.hessian)
             

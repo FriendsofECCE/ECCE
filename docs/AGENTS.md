@@ -107,30 +107,30 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
 `emptyclick` `energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold`
-`fragment` `fragments` `gmxa` `hbonds` `hover` `import` `info` `inview`
-`ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt`
-`ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick`
-`labelcolors` `libatom` `library` `libsearch` `ligand` `ligands` `markclean`
-`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
-`menu` `menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface`
-`mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneoptions`
-`panesize` `pbc` `pertab` `pickatom` `plane` `plist` `plotheights` `pockets`
-`pointnotes` `polyhedra` `polymer` `popup` `poses` `progress` `propchange`
-`pullcsv` `quit` `receptor` `replacegroup` `replacegroupcalc`
-`replacegrouplib` `resatoms` `residues` `rotamers` `rows` `rxnenergies` `save`
-`saveimagemenu` `savemenu` `savestate` `savexyz` `scan` `scancalc` `scanclick`
-`scancompare` `scancsv` `scanjoin` `scanlayout` `scanmorse` `scanplayopt`
-`scanpng` `scanrow` `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero`
-`scfstep` `select_hetero` `select_ligand` `select_protein` `select_within`
-`selectatoms` `selectbonds` `selectelem` `selection` `selectnub` `showh`
-`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
-`spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
-`tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
-`umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
-`umbrellafind` `umbrellapage` `umbrellarunall` `umbrellaruns` `umbrellashot`
-`umbrellastate` `umbrellawham` `undolabel` `unitcell` `uvvis` `vector`
-`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
-`watershell` `xrd`
+`fragment` `fragments` `framesize` `gmxa` `hbonds` `hover` `import` `info`
+`inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
+`ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key`
+`labelclick` `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands`
+`markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot`
+`measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal` `mode`
+`molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel`
+`paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
+`pickatom` `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra`
+`polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
+`replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues`
+`rotamers` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu` `savestate`
+`savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv` `scanjoin`
+`scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus`
+`scanstep` `scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero`
+`select_ligand` `select_protein` `select_within` `selectatoms` `selectbonds`
+`selectelem` `selection` `selectnub` `showh` `showwater` `silentedit` `smiles`
+`solvate` `specclick` `specfactor` `spectrumcsv` `stamp` `stepseries`
+`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
+`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
+`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
+`umbrellarunall` `umbrellaruns` `umbrellashot` `umbrellastate` `umbrellawham`
+`undolabel` `unitcell` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
+`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -1460,11 +1460,14 @@ description; others open the Python dialog's window) or, with no detail
 chosen, the input file (after an unsaved change, a dry run of the generator
 with the editor's settings,
 500 ms after the last change; the calculation is not written). MOPAC now has
-both `.dlg` descriptions for this area. CREST and MLP (MACE) have native
-Runtype Details; their Theory Details still use Python. In layouts with
+both `.dlg` descriptions for this area, and so has every other code, the
+retired ones (Gaussian 98/03/09, GAMESS-UK) included. In layouts with
 separate Details windows, the native dialog is used wherever a `.dlg` exists, and
 `ECCE_PYTHON_DIALOGS=1` (Preferences > Advanced, or the old
-`ECCE_NATIVE_DIALOGS=0`) selects the Python dialogs for one release. They use the same
+`ECCE_NATIVE_DIALOGS=0`) selects the Python dialogs for one release. They need wxPython (Linux:
+`python3-wxgtk4.0`, only suggested by the packages); without it, and always on
+Windows and macOS, the `.dlg` window opens all the same. A code pack whose
+window exists in Python only says so in a message there. They use the same
 settings keys and units as the Python dialogs. The window
 is widened to 1100 px within the work area. Hook `setup info|theory|runtype|basis|launch|launch info|launch go|launch button|launch get WHAT|launch notify machreg|launch notify state STATE|results|results viewer|input|output|output editor|duplicate [geometry|orbitals]|rerun [yes|cancel]|terminate [yes|cancel]|fold|unfold|save|preview|text|width N|set KEY VALUE|find TEXT` on the
 active Set-up tab (`area=input|theory|runtype title=... folded=0|1
@@ -2120,7 +2123,7 @@ the output, `Props/`.
 **Fetch files** the run directory holds and ECCE did not copy back (ORCA
 `.hess`, cube files, PDOS): `ecce-fetch`.
 
-**Rerun.** User: a calculation's right-click menu, **New from This > Duplicate** (a copy), or **Run > Reset for Rerun** (the calculation itself), then Launch.
+**Rerun.** User: a calculation's right-click menu, **New from This > Duplicate** (a copy; when the calculation changed the geometry the menu item asks: **Starting Structure** or **Last Geometry**; `ecce-rerun` and the Results box never ask and take the starting structure), or **Run > Reset for Rerun** (the calculation itself), then Launch.
 You: `ecce-rerun <calc>` (an identical copy) or `ecce-rerun --last-geometry`
 (continue from the last geometry).
 
@@ -3108,7 +3111,7 @@ File > Import Files into Study... (with the study selected) asks for the task
 not accepted there.
 
 Hand-offs: New from This > Duplicate and Continue from Last Geometry (hook
-`duplicate URL [last]`; with `last` the copy's starting .gro is the run's
+`duplicate URL [last|ask:start|ask:last|ask:cancel]`; with `last` the copy's starting .gro is the run's
 final frame, Ready), Continue in Another Code from it to another code (hook
 `anothercode TYPE SUFFIX FOLDER|- URL`: the final frame, charge 0,
 multiplicity from the electron count), and to GROMACS from any calculation:
@@ -3340,6 +3343,8 @@ in sigma (`length_unit: sigma`, `bead_types:`, `bead_list:` in
 after the launch the structure is the whole box with its cell, not one molecule.
 Only a code whose `.edml` has `<SupportsBeads>true` takes such a structure; the
 Calculation Editor, `ecce-launch` and every `ai.<code>` refuse the others.
+The Launcher's **Threads per MPI process** needs `<SupportsThreadsPerProcess>true`
+in the `.edml` (CP2K has it); without it a job from the Launcher runs with 1.
 
 Theory `ReaxFF` (#1177) needs `ES.Theory.LAMMPS.Potential`: a file name of
 `scripts/parsers/lammps_potentials.json` (`ffield.reax.cho`; the text after the
@@ -3874,7 +3879,9 @@ the Builder script command `thermo <treatment> [T] [1atm|1M]` also prints
 Energy Calculator, the `ECCE_TEST_ORGANIZER` hook
 `compareenergies <A> <B> <treatment|stored> <T>` recomputes the H and G rows at
 T (with `stored`, Grimme qRRHO 100 cm-1), and `comparedialog <A> <B> <png|-> <T>`
-sets the dialog's T / K field; the table then has an `S (T K)` row,
+sets the dialog's T / K field (`-` leaves it). The dialog uses the shared
+treatment (below), `compareenergies` only the one it is given; both print how
+low frequencies were treated and the program's own delta G. The table then has an `S (T K)` row,
 (dH - dG)/T in J/(K mol).
 
     ecce-thermo proj/N2 --treatment rrho --T 723 --json
@@ -4439,7 +4446,10 @@ are waters it advises deleting the solvent first, then Tools > Add Hydrogens.
 
 The Calculation Editor's "Not ready" line for a structure with open bonds
 (nubs) names them: `Not ready: 6 open bonds (on HOH 401, LYS 23 NZ, and 4
-more); add hydrogens or remove them in the Builder.` (residue name and number,
+more), drawn as orange balls. In the Builder, close them with Add H, or select
+the balls and delete them.` It is the first note in the editor and part of the
+message after Save. The Organizer's summary has a **Not ready** row for a Created
+calculation, and `ecce-launch` gives the open bonds as its reason (residue name and number,
 plus the atom name except for water; element and index when there is no
 residue; five named at most). The same list ends the Builder script hook
 `addhydrogens` line (`BUILDER: addhydrogens h=H added=A nubs=N in <list>`);
@@ -4479,6 +4489,17 @@ run (SPECIESTAB, TEVEC, GEOMTRACE). It was made with
 `tools/examples/make_launched_example.py --build BUILD packs/LAMMPS/examples/hydrogen-burning`,
 which launches the example's own deck through ECCE with a program that replays
 the stored output; use the same tool for any other long run.
+
+### Low frequencies in Gibbs energies (#1512)
+
+One per-user setting (`Display/GibbsTreatment` in `wxbuilder.ini`, unset:
+`qrrho-grimme:100`) for Energy Calculator, Reaction overview, the
+Thermochemistry and Reaction Energies panels and a workflow's key data and rates;
+a change in one window redraws the others. Organizer script command
+`gibbstreatment [name]` prints it, after setting it when an `ecce-thermo` name is
+given. `ecce-thermo`, `ecce-rate` and `ecce-ensemble` do not read the setting: they
+default to `qrrho-grimme:100` and take `--treatment` (`--chosen` for a list of
+reactions). Properties, exports and `ecce-si-export` give the program's own G.
 
 ### Energy unit (#520)
 

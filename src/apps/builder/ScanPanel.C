@@ -679,6 +679,7 @@ std::string ScanPanel::newCalcFromPoint(int index)
 }
 
 //  The copy keeps the scan's run type, which is seldom the one wanted here.
+//  Run types by the names in the Calculation Editor's list.
 wxString ScanPanel::nextRunType(const std::string& url)
 {
   auto *made = dynamic_cast<ICalculation*>(EDSIFactory::getResource(EcceURL(url)));
@@ -686,9 +687,9 @@ wxString ScanPanel::nextRunType(const std::string& url)
   return (type.empty() ? wxString()
                        : "Its run type is " + wxString::FromUTF8(type.c_str()) + ". ") +
          "Before you launch it, choose the run type in the Calculation Editor: "
-         "Frequencies to see whether this point is a maximum (one imaginary "
-         "mode), Transition State to refine a maximum, Geometry to relax to "
-         "the nearest minimum.";
+         "Vibration to see whether this point is a maximum (one imaginary "
+         "mode), a Transition State type to refine a maximum, Geometry to "
+         "relax to the nearest minimum.";
 }
 
 void ScanPanel::OnNewCalc(wxCommandEvent&)

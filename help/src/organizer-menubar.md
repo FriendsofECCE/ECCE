@@ -40,7 +40,8 @@ on its run state.
 - **New from This**: the same three items as **New from This** in the
   right-click menu.
   - **Duplicate**: a copy of the selected calculation with the same structure and
-    settings, ready to launch.
+    settings, ready to launch. When the calculation changed the geometry, it asks
+    whether the copy gets the **Starting Structure** or the **Last Geometry**.
   - **Continue from Last Geometry**: a copy that starts from the geometry the
     calculation ended on.
   - **Continue from Final Orbitals**: as the previous item, and the copy also
@@ -482,7 +483,8 @@ They offer the same settings and defaults as the Python versions, including
 COSMO solvent and custom dielectric constant, SCF and thread settings,
 geometry steps and gradient norm (kcal/mol/Å), and thermochemistry.
 Energy and Gradient have no run type settings. To use the Python versions instead, set
-`ECCE_PYTHON_DIALOGS=1`.
+`ECCE_PYTHON_DIALOGS=1`. They need wxPython (Debian: `python3-wxgtk4.0`);
+without it, and always on Windows and macOS, the C++ versions open.
 
 #### CREST and MLP (MACE) native Runtype Details
 

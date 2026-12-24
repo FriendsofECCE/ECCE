@@ -154,6 +154,10 @@ by hand, or replaced it with one of your own, **Save** asks before it
 generates a new one: **Keep my input** saves the settings and leaves the
 file as it is, **Regenerate** replaces it with a file built from the
 settings (your edits are lost), and **Cancel** saves nothing.
+What a launch writes into the file, such as the number of processors, does
+not count as your change, and neither does a copy. For a file of an older ECCE
+version the question can say that it *may* have been edited: if you never
+edited it, choose **Regenerate**.
 
 ![The Electronic Structure Editor](img/calced-water.png)
 
@@ -193,7 +197,9 @@ over the network shows the **Remote Machine Access** fields (**Username:**,
 **Password:**, **Remote Shell:**).
 
 On a batch-queue machine, **Processors:** is the total number of cores.
-**Threads per MPI process:** (default 1) splits them between MPI processes and OpenMP
+**Threads per MPI process:** (default 1) appears for programs that can run
+OpenMP threads in each MPI process, such as CP2K. For the others the Launcher
+shows only the cores and nodes, as in *8 cores, 1 node*. The field splits the cores between MPI processes and OpenMP
 threads: the number of processes is **Processors** divided by **Threads per MPI
 process**, and the Launcher shows it as a line such as *8 cores = 4 MPI processes × 2 threads, on 1 node*. If
 **Processors** is not a multiple of the threads, or the ranks do not divide
@@ -338,7 +344,8 @@ calculation:
 2. In the Electronic Structure Editor, choose `GeoVib` in **Runtype:**.
    `GeoVib` optimises the geometry and then computes the frequencies.
    **Edit > New from This > Duplicate** copies the calculation with its structure and
-   settings and resets it, ready to launch.
+   settings and resets it, ready to launch. After an optimisation it asks which
+   structure the copy gets; to go on from the result choose **Last Geometry**.
 3. Save and launch as before.
 4. In the Viewer, choose **Properties > Vibrational Frequencies**.
 5. Use the **Table** and **Graph** tabs to see the three frequencies.

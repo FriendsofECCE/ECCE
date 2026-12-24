@@ -129,7 +129,8 @@ CalculationContextPanel::CalculationContextPanel( CalcMgr * calcMgr,
   p_inpProvProps(NULL),
   p_progressBox(NULL),
   p_progressSizer(NULL),
-  p_launchHolder(NULL)
+  p_launchHolder(NULL),
+  p_launchTool(NULL)
 {
   // set the scroll rate of the scrolled window
   SetScrollbars(10, 10, 0, 0);
@@ -405,7 +406,18 @@ void CalculationContextPanel::refreshLaunchInfo()
     if (!launch.machine.empty()) {
       in.allocation = AllocationQuery::account(launch);
     }
+    // An MD task's input is made in its own steps.
+    if (job->getState() == ResourceDescriptor::STATE_CREATED &&
+        dynamic_cast<ICalculation*>(job) && !dynamic_cast<MdTask*>(job)) {
+      string formula;
+      p_properties->findValue(VDoc::getEcceNamespace() + ":empiricalFormula",
+                              formula);
+      in.notReady = LaunchInfoRows::notReadyText(formula);
+    }
   }
+  if (p_launchTool)
+    p_launchTool->SetToolTip(in.notReady.empty() ? wxString()
+        : "Not ready: " + wxString::FromUTF8(in.notReady.c_str()));
   wxSizer *block = ewxLaunchInfoBlock(this, LaunchInfoRows::build(in));
   p_launchHolder->Add(block);
   // The values of every block start at one x (#657).
@@ -590,6 +602,7 @@ void CalculationContextPanel::createControls()
     // these variables help format the grid used to display the data
     int rows = 4;       // max number of rows to use in the grid
     const bool isLauncher = pairRT_TPV.first->getName() == "Launcher";
+    if (isLauncher) p_launchTool = toolButton;
     // The Launch Info block grows and shrinks with the rows it has; the
     // button stays level with its first row (#753).
     sizer->Add(toolButton,

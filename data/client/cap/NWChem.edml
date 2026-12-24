@@ -319,6 +319,7 @@
   <Importer>NWChem.expt </Importer>
   <ParseSpecification>nwchem.desc </ParseSpecification>
   <LaunchPreprocessor>nwchem.launchpp </LaunchPreprocessor>
+  <LaunchAdds>^scratch_dir .*$|^(ecce_print ).*/</LaunchAdds>
   <RetainOutputFile>nwchem.movecs</RetainOutputFile>
   <BasisTranslationScript>std2NWChem</BasisTranslationScript>
 </IntegrationFiles>

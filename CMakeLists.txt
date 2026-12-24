@@ -2424,17 +2424,15 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # dpkg-shlibdeps only catches linked .so's, not a spawned subprocess --
 # apache2 (the data server, see ecce-dataserver-start above) is invoked
 # as an external binary, not linked, so it has to be listed explicitly.
-# python3-wxgtk4.0 is the same story for scripts/codereg's Theory/Runtype
-# Details dialogs (see the scripts/codereg install() block above) -- a
-# spawned `python3 .../codereg/*.py`, not a linked dependency of any
-# ECCE binary, so dpkg-shlibdeps can't see it either.
+# python3-wxgtk4.0 is only suggested: ECCE's own Details dialogs are .dlg
+# files (#1157); a code pack made by others may still bring a Python one.
 # ECCE needs no Perl (#868).
 # openssl: ecce-remote-setup --tls makes and checks certificates with the
 # command line tool (#236); the libraries come from shlibdeps. Apache's
 # mod_ssl is in the apache2 package on Debian but its own package on RPM.
 # xterm: editing an input file with the default editor (vi) opens it in
 # an xterm (UserEditor.C).
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, python3-textual, mosquitto, libaprutil1, xterm, openssl")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-numpy, python3-tqdm, python3-gemmi, python3-textual, mosquitto, libaprutil1, xterm, openssl")
 # NWChem is a real Debian package (confirmed working: /usr/bin/nwchem,
 # symlinked to nwchem.openmpi by the package itself) and the auto-register-
 # this-machine flow (RunMgmt::registerLocalMachine()) defaults new machine
@@ -2447,7 +2445,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, pyth
 # a purely local install never uses it.
 # www-browser: the Help menu (BrowserHelp.C).
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel")
-set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser")
+set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser, python3-wxgtk4.0")
 # RelWithDebInfo keeps -g everywhere (useful while porting - see the
 # CMAKE_BUILD_TYPE default above), which makes for a needlessly huge .deb;
 # strip debug symbols out of the packaged copies only, not the build tree.
@@ -2489,8 +2487,8 @@ if(RPMBUILD_EXECUTABLE)
   set(CPACK_RPM_PACKAGE_LICENSE "ECL-2.0")
   set(CPACK_RPM_PACKAGE_GROUP "Applications/Engineering")
   set(CPACK_RPM_PACKAGE_URL "https://github.com/FriendsofECCE/ECCE")
-  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-wxpython4, python3-numpy, python3-tqdm, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
-  set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox")
+  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-numpy, python3-tqdm, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
+  set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox, python3-wxpython4")
   set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
   #  /opt/ecce is ours, but /opt itself is owned by filesystem(5).  Without
   #  this the package claims /opt and conflicts with it.
@@ -2613,7 +2611,7 @@ if(ECCE_SPLIT_PACKAGES)
   set(CPACK_DEBIAN_CLIENT_PACKAGE_DESCRIPTION
     "Extensible Computational Chemistry Environment - client (GUI apps, input generators/parsers, job-launch tooling)")
   # apache2/apache2-utils move to ecce-server; everything else is needed
-  # here (python3-wxgtk4.0 for scripts/codereg, xterm for the reason
+  # here (xterm for the reason
   # given beside the monolithic set above).
   #
   # libmosquitto1 is what every messaging process links. A local session
@@ -2621,7 +2619,7 @@ if(ECCE_SPLIT_PACKAGES)
   # program; ecce-server, which a central server's account needs, depends
   # on it.
   set(CPACK_DEBIAN_CLIENT_PACKAGE_DEPENDS
-      "python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, xterm, libmosquitto1, curl, openssl")
+      "python3-numpy, python3-tqdm, python3-gemmi, xterm, libmosquitto1, curl, openssl")
   # A client on the SAME machine as a server benefits from it (the
   # default "everything on one box" case this project still ships), but
   # a client of an already-central server (#167/#138 -- the teaching
@@ -2635,7 +2633,7 @@ if(ECCE_SPLIT_PACKAGES)
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
   # (#1343); the client works without it, so Suggests.
   set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client")
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, xtb, cp2k, autodock-vina, openbabel, www-browser")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, xtb, cp2k, autodock-vina, openbabel, www-browser, python3-wxgtk4.0")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
   # owns e.g. /opt/ecce/bin/organizer is a file-already-owned conflict,
@@ -2669,9 +2667,9 @@ if(ECCE_SPLIT_PACKAGES)
     # the client needs only the library (a local session runs ECCE's own
     # broker, #1007), but there is no package with the library alone.
     set(CPACK_RPM_CLIENT_PACKAGE_REQUIRES
-        "python3-wxpython4, python3-numpy, python3-tqdm, xterm, mosquitto, curl, openssl${_coin_rpm}")
+        "python3-numpy, python3-tqdm, xterm, mosquitto, curl, openssl${_coin_rpm}")
     set(CPACK_RPM_CLIENT_PACKAGE_SUGGESTS
-        "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox")
+        "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox, python3-wxpython4")
     # RPM has no direct Breaks/Replaces pair; Obsoletes+Provides is the
     # idiomatic equivalent for "this package supersedes an older one
     # that owned the same paths", and Conflicts blocks the two from
@@ -3035,6 +3033,10 @@ set_tests_properties(scan_xml PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 add_test(NAME gaussian_scan_decks
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/gaussian_scan/run_tests.py)
+# tests/held_values (#1514): each installed program is asked whether it holds what ECCE writes.
+add_test(NAME held_values
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/held_values/run_tests.py)
+set_tests_properties(held_values PROPERTIES TIMEOUT 1500)
 add_test(NAME opt_hessian_decks
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/opt_hessian/run_tests.py)
 # Reference test for the symmetry helpers (#422): runs the Fortran binaries of
@@ -4610,13 +4612,15 @@ if(PYTHON3_EXECUTABLE)
              lammpstheory lammpsruntype cp2ktheory cp2kruntype
              qetheory qeruntype
              eccemdtheory eccemdruntype
-             nedtheory nedruntype)
+             nedtheory nedruntype
+             ged98theory ged98runtype ged03theory ged03runtype
+             ged09theory ged09runtype guktheory gukruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
     # release host orcaruntype reached 46 of its 49 contexts in 3600 s and
     # was killed, which reads as a failure although nothing had failed.
     set(_timeout 7200)
-    if(_d MATCHES "^ged16")
+    if(_d MATCHES "^(ged|guk)")
       set(_extra --dedupe --jobs 4)   # half of an 8-core desk machine
     elseif(_d MATCHES "^(mopac|ned)")
       set(_extra --dedupe --jobs 3)
@@ -6822,6 +6826,17 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbscoordsys PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
+  # Which stored inputs count as edited, with the codes' own launch scripts.
+  add_executable(input_mark_test tests/input_mark/input_mark_test.C)
+  target_include_directories(input_mark_test PRIVATE ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(input_mark_test PRIVATE ${_gbs_libs} ${XercesC_LIBRARIES})
+  else()
+    target_link_libraries(input_mark_test PRIVATE
+      "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
+  endif()
+  add_test(NAME input_mark COMMAND input_mark_test ${CMAKE_CURRENT_SOURCE_DIR}
+           ${CMAKE_CURRENT_BINARY_DIR})
   add_executable(long_lines_deck tests/long_lines/deck_copy.C)
   add_test(NAME long_lines_deck COMMAND long_lines_deck)
   # Long records must neither truncate a reader nor leave it spinning on failbit.

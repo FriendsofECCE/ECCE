@@ -161,6 +161,8 @@ class TaskJob : public Job,
       static string inputFactsProp();
       // Fingerprint of the input file as ECCE last generated it (#622).
       static string inputFingerprintProp();
+      // The second mark of the same file, see InputMark.
+      static string inputMarkProp();
 
       /** Orbitals from an earlier calculation, kept as an input file so
           that this calculation's own regenerated deck does not remove

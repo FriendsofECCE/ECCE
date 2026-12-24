@@ -41,6 +41,7 @@ namespace LaunchInfoRows
         std::string wallTime;     // wallTimeText(), or ""
         std::string allocation;
         std::string queueWait;    // why a Submitted job waits (#641), or ""
+        std::string notReady;     // notReadyText(), or ""
         Input() : processors(0) {}
     };
 
@@ -148,6 +149,20 @@ namespace LaunchInfoRows
         }
     }
 
+    //  Why a Created calculation cannot be launched, from its stored formula:
+    //  the structure itself is not read for every selection.
+    inline std::string notReadyText(const std::string& formula)
+    {
+        if (formula.empty())
+            return "no structure yet; make one in the Builder.";
+        if (formula.find("Nub") != std::string::npos)
+            return "the structure has open bonds, drawn as orange balls. In "
+                   "the Builder, close them with Add H, or select the balls "
+                   "and delete them. Then save in the Calculation Editor.";
+        return "open it in the Calculation Editor, which says what is "
+               "missing, and save.";
+    }
+
     inline Columns build(const Input& in)
     {
         Columns c;
@@ -158,6 +173,7 @@ namespace LaunchInfoRows
         add(c.left, "Job ID:",
             showJobId(in.jobId, in.queue) ? in.jobId : std::string());
         add(c.full, "Queue state:", in.queueWait);
+        add(c.full, "Not ready:", in.notReady);
         add(c.right, "Start Date:", in.startDate);
         add(c.right, "Comp. Date:", in.completionDate);
         add(c.right, "Booked:", in.booked);

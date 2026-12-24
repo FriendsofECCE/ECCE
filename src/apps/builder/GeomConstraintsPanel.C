@@ -327,8 +327,8 @@ string GeomConstraintsPanel::addFromSelection(bool restraint, bool ask,
   GeomConstraintPick p = orderConstraintAtoms(model->getFragment(), sel);
   if (p.needsConfirm) {
     if (ask) {
-      wxMessageDialog q(this, wxString::FromUTF8(p.warning + "\n\nAdd " +
-                        p.description + " anyway?"), "Check the atoms",
+      wxMessageDialog q(this, wxString::FromUTF8(constraintQuestion(p, restraint)),
+                        "Check the atoms",
                         wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
       confirm = q.ShowModal() == wxID_YES;
     }

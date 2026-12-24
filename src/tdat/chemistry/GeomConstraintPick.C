@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -36,6 +37,15 @@ static string join(const Fragment& frag, const vector<int>& atoms)
     s += constraintAtomName(frag, atoms[i]);
   }
   return s;
+}
+
+string constraintQuestion(const GeomConstraintPick& p, bool restraint)
+{
+  string what = p.description;
+  if (!what.empty()) what[0] = tolower(what[0]);
+  return p.warning + "\n\n" + (restraint ? "Restrain" : "Constrain") + " the " + what +
+         " anyway? Only a " + (restraint ? "restraint" : "constraint") +
+         " is added; the bonds stay as they are.";
 }
 
 GeomConstraintPick orderConstraintAtoms(const Fragment& frag,
@@ -86,6 +96,7 @@ GeomConstraintPick orderConstraintAtoms(const Fragment& frag,
       r.warning = names + " do not form a torsion: each atom must be bonded to the next.";
   }
 
+  if (n == 2 && r.needsConfirm) kind = "Distance";   // there is no bond to name
   r.description = string(kind) + " " + join(frag, r.atoms);
   if (n == 3)
     r.description += " (centre " + constraintAtomName(frag, r.atoms[1]) + ")";

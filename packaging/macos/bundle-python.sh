@@ -1,12 +1,12 @@
 #!/bin/bash
-# bundle-python.sh <dest>: a relocatable CPython with wxPython in <dest>
+# bundle-python.sh <dest>: a relocatable CPython in <dest>
 # (ECCE.app/Contents/Resources/python), for the machine's own architecture.
-# The Theory/Runtype Details dialogs and the other
-# Python helpers run on it, so a Mac needs no Python of its own (#133).
+# The parsers, input generators and other Python helpers run on it, so a Mac
+# needs no Python of its own (#133).  No wxPython: no window needs it (#1157).
 # python-build-standalone x86_64 builds target macOS 10.9 only up to release
 # 20241206; later ones need 10.15, so a deployment target below 10.15 pins
-# that release. Apple silicon is 11.0; the wxPython wheels are 10.13 / 11.0
-# (minos.py checks the result).
+# that release. Apple silicon is 11.0 (minos.py checks
+# the result).
 set -euo pipefail
 DEST=$1
 PBS_TAG=20261003
@@ -15,7 +15,6 @@ case "$(uname -m):${MACOSX_DEPLOYMENT_TARGET:-}" in
   x86_64:10.[0-9]|x86_64:10.1[0-4]|x86_64:10.[0-9].*|x86_64:10.1[0-4].*)
     PBS_TAG=20241206; PY_VERSION=3.13.1 ;;
 esac
-WX_VERSION=4.2.4
 case "$(uname -m)" in
   arm64) triple=aarch64-apple-darwin ;;
   x86_64) triple=x86_64-apple-darwin ;;
@@ -36,11 +35,6 @@ rm -rf "$DEST"
 mkdir -p "$(dirname "$DEST")"
 mv "$W/python" "$DEST"
 
-# The wheel must be chosen for the macOS the interpreter was built for, not
-# for the runner's deployment target.
-env -u MACOSX_DEPLOYMENT_TARGET "$DEST/bin/python3" -m pip install \
-  --disable-pip-version-check --no-deps --no-compile --only-binary=:all: \
-  "wxPython==$WX_VERSION"
 # numpy for the QSAR PCA/PLS (ecce-qsar). The platform is pinned because pip
 # would otherwise take the runner's newest wheel (arm64: macOS 14 only).
 case "$(uname -m)" in
@@ -57,20 +51,18 @@ rm -rf "$DEST/lib/python3.13/site-packages/bin"
 sed -i '' 's|/Users/runner/work/numpy/numpy|numpy-build|g' \
   "$DEST/lib/python3.13/site-packages/numpy/__config__.py"
 
-# Not needed to run the dialogs: the package tools, Tk, docs, tests, headers.
+# Not needed to run the scripts: the package tools, Tk, docs, tests, headers.
 P=$DEST/lib/python3.13
 rm -rf "$DEST/include" "$DEST/share" "$DEST/lib/pkgconfig" \
   "$DEST"/lib/tcl* "$DEST"/lib/tk* "$DEST"/lib/itcl* "$DEST"/lib/thread* "$DEST"/lib/libtcl* \
   "$DEST"/bin/pip* "$DEST"/bin/idle* "$DEST"/bin/pydoc* "$DEST"/bin/*-config \
   "$P/ensurepip" "$P/idlelib" "$P/tkinter" "$P/turtledemo" "$P/pydoc_data" "$P/test" \
   "$P"/lib-dynload/_tkinter* \
-  "$P"/site-packages/pip "$P"/site-packages/pip-* "$P"/site-packages/setuptools* \
-  "$P"/site-packages/wx/*.pyi "$P"/site-packages/wx/include "$P"/site-packages/wx/py \
-  "$P"/site-packages/wxPython*/direct_url.json
-# wxPython's console scripts carry the build machine's path in their #! line.
+  "$P"/site-packages/pip "$P"/site-packages/pip-* "$P"/site-packages/setuptools*
+# Console scripts carry the build machine's path in their #! line.
 find "$DEST/bin" -type f ! -name 'python*' -delete
 find "$DEST" -name __pycache__ -type d -prune -exec rm -rf {} +
 
-# What the dialogs need, in the state they will run in.
-env -i PATH=/usr/bin:/bin "$DEST/bin/python3" -c 'import wx, numpy, sys; print("bundled", sys.version.split()[0], "wxPython", wx.version(), "numpy", numpy.__version__)'
+# What the scripts need, in the state they will run in.
+env -i PATH=/usr/bin:/bin "$DEST/bin/python3" -c 'import numpy, sys; print("bundled", sys.version.split()[0], "numpy", numpy.__version__)'
 du -sh "$DEST"

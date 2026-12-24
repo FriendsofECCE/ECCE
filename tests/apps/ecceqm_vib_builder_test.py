@@ -111,7 +111,10 @@ def softNoteCase(s, display, env, wrappers, png, urls):
         say("note on a small imaginary mode, %s" % name)
         text, _ = bo.runScript(
             s, display, env, wrappers, ["-context", urls[name]],
-            ["wait 4000", "vibnote", "quit"], png, name,
+            ["wait 4000", "vibnote"] +
+            (["framesize 900 560", "wait 800", "paneloverlaps",
+              "paneltoggle Table", "wait 800", "paneloverlaps", "shot low"]
+             if shown else []) + ["quit"], png, name,
             {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Vibrational Frequencies"})
         m = re.search(r"BUILDER: vibnote shown=(\d) text=(.*)", text)
         if not check(m is not None, "%s: the panel answered vibnote" % name):
@@ -121,6 +124,12 @@ def softNoteCase(s, display, env, wrappers, png, urls):
         if shown:
             check(m.group(2).startswith("1 small imaginary mode (\u221265 cm\u207b\u00b9): the optimisation "
                                         "stopped at a saddle") and "Displace..." in m.group(2), m.group(2))
+            # A low, narrow window: the note, the table and the controls stay
+            # beside each other and the panel scrolls (#1513).
+            low = re.findall(r"BUILDER: paneloverlaps (\d+) pane (\d+)x(\d+)", text)
+            check(len(low) == 2 and all(n == "0" for n, _, _ in low),
+                  "low window, spectrum and table: no control covers another (%s; %s)"
+                  % (low, re.findall(r"BUILDER: overlap (.*)", text)))
 
 
 def makeSoftVariants(urls, s):

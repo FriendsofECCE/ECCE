@@ -28,6 +28,20 @@ const vector<ThermoTreatmentInfo>& thermoTreatments()
   return t;
 }
 
+int thermoTreatmentIndex(const string& cli)
+{
+  const vector<ThermoTreatmentInfo>& t = thermoTreatments();
+  for (size_t i = 0; i < t.size(); i++)
+    if (cli == t[i].cli) return (int)i;
+  return -1;
+}
+
+string thermoTreatmentLabel(const string& cli)
+{
+  const int i = thermoTreatmentIndex(cli);
+  return i < 0 ? cli : string(thermoTreatments()[i].label);
+}
+
 double thermoHartreeToKJ(double hartree)
 {
   return hartree * 4.3597447222071e-18 * 6.02214076e23 / 1000.0;
@@ -154,4 +168,18 @@ bool runThermoReactions(const string& file, const string& treatment, string& csv
     return false;
   }
   return true;
+}
+
+bool thermoGibbs(const vector<string>& urls, const vector<double>& kelvin,
+                 const string& treatment, vector<double>& G)
+{
+  vector<double> out;
+  for (size_t i = 0; i < urls.size(); i++) {
+    const ThermoRunResult r = runThermo(urls[i], kelvin[i] > 0 ? kelvin[i] : 298.15, false);
+    const ThermoValue *v = r.ok ? r.find(treatment) : 0;
+    if (!v) return false;
+    out.push_back(v->G);
+  }
+  G = out;
+  return !G.empty();
 }

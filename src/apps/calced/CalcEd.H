@@ -281,7 +281,6 @@ class CalcEd: public CalcEdGUI,
     void urlChangeNotify(const string& topic) const;
     void publishVinaBox() const;
     bool generateInput(const bool& paramFlag);
-    bool inputEditedByHand();
     bool p_keepHandInput = false;   // set by doSave: leave the input alone
 
     wxWindowID doClose(const bool& allowCancel=true);

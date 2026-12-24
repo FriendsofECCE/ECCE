@@ -19,7 +19,9 @@ TAKES = {'ECCE-QM', 'GAMESS-UK', 'Gaussian-03', 'Gaussian-09', 'Gaussian-16',
          'Gaussian-98', 'MetaDyn', 'NWChem', 'ORCA'}
 # Codes whose answer is meant to differ from the old rule: run types, kinds
 # left out.
-NEW = {'LAMMPS': (('Geometry', 'Molecular Dynamics'), 'bond, angle, torsion')}
+# fixed atoms never reached the GAMESS-UK input
+NEW = {'LAMMPS': (('Geometry', 'Molecular Dynamics'), 'bond, angle, torsion'),
+       'GAMESS-UK': (('Geometry', 'GeoVib'), 'fixed')}
 
 
 def not_used_text(runtype):

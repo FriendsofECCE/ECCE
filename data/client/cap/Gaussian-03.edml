@@ -479,6 +479,7 @@
   <Importer>Gaussian-03.expt </Importer>
   <ParseSpecification>gaussian-03.desc </ParseSpecification>
   <LaunchPreprocessor>gaussian-03.launchpp </LaunchPreprocessor>
+  <LaunchAdds>^%nproc.*$</LaunchAdds>
   <BasisTranslationScript>std2Gaussian-03</BasisTranslationScript>
 </IntegrationFiles>
 
