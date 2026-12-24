@@ -1,0 +1,22 @@
+---
+type: rule
+title: Client scripts use no numpy; their numerics are in ecce-numerics
+area: services
+paths: [src/util/numerics, src/apps/numerics/ecce-numerics.C, scripts/ecce_umbrella.py, packaging/windows/bundle-tools.ps1, packaging/macos/bundle-python.sh]
+issues: [1167, 1028]
+---
+numpy's compiled files cannot be signed as ours, so no script that runs on the
+client may need it. Numbers beyond the standard library go into
+`src/util/numerics` (wx-free) and one program, `ecce-numerics <analysis>`: text
+in and out; files, words and options stay in the Python script.
+
+- The scripts look for it beside themselves, in `$ECCE_HOME/bin`, then on PATH;
+  a script run from the source tree needs `ECCE_NUMERICS` (ctest sets it for
+  every test at the end of `CMakeLists.txt`).
+- Random numbers: `std::mt19937_64` itself is fixed by the standard,
+  `std::uniform_*`, `normal_*`, `poisson_*` are not. Derive the draw from the
+  raw number, or the systems give different results for one seed.
+- Tables go in as counted bytes, so stdin is binary on Windows; nan is printed
+  without a sign.
+- WHAM's Newton matrix is singular where windows share no data; those
+  directions must stay at 0 (smallest-norm solution), as `lstsq` gave.

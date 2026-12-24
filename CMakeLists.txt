@@ -353,6 +353,7 @@ ecce_library(ecceutil
   src/util/genutil
   src/util/jms
   src/util/mdanalysis
+  src/util/numerics
   src/util/units
 )
 target_compile_definitions(ecceutil PRIVATE ECCE_VERSION=\"${ECCE_VERSION_RAW}\")
@@ -851,6 +852,9 @@ target_link_libraries(ecce-exclude-nodes PRIVATE eccetdat ecceutil ${XercesC_LIB
 add_executable(mdanalysis src/apps/mdanalysis/mdanalysis.C)
 
 target_link_libraries(mdanalysis PRIVATE ecceutil ${XercesC_LIBRARIES})
+# The numerics of the analysis scripts (WHAM), which so need no numpy (#1167).
+add_executable(ecce-numerics src/apps/numerics/ecce-numerics.C)
+target_link_libraries(ecce-numerics PRIVATE ecceutil ${XercesC_LIBRARIES})
 # An MO's atomic-orbital composition from a calculation folder (#161).
 # Installed as bin/mocomp; its wrapper is ecce-mocomp like every CLI app's.
 add_executable(mocomp src/apps/mocomp/mocomp.C)
@@ -1563,7 +1567,7 @@ set(ECCE_GUI_APPS
 set(ECCE_CLI_APPS
   load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-surface
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
-  cleansym cleansym_cpp symops symops_cpp mdanalysis)
+  cleansym cleansym_cpp symops symops_cpp mdanalysis ecce-numerics)
 if(LIBSSH_FOUND)
   list(APPEND ECCE_CLI_APPS eccesshmaster)
 endif()
@@ -3781,6 +3785,10 @@ add_test(NAME gromacs_own_wham
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/own_wham_test.py)
 set_tests_properties(gromacs_own_wham PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# #1167: the same with numpy hidden, against stored numbers.
+add_test(NAME gromacs_wham_no_numpy
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/wham_no_numpy_test.py)
 # #1146: windows, their start structures and WHAM with no gmx on the PATH.
 add_test(NAME gromacs_no_gmx_chain
          COMMAND ${PYTHON3_EXECUTABLE}
@@ -9274,4 +9282,12 @@ if(ECCE_CODE_PACKS AND PYTHON3_EXECUTABLE)
   set_property(TEST ${_alltests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
                "ECCE_PACK_DIRS=set:${_testpacks}")
   set_property(TEST ${_alltests} APPEND PROPERTY FIXTURES_REQUIRED built_packs)
+endif()
+
+# The scripts under test run from the source tree, where ecce-numerics is not
+# beside them.
+if(TEST gromacs_own_wham)
+  get_property(_alltests DIRECTORY PROPERTY TESTS)
+  set_property(TEST ${_alltests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+               "ECCE_NUMERICS=set:$<TARGET_FILE:ecce-numerics>")
 endif()

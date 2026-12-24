@@ -3963,7 +3963,8 @@ whole system, box included, molecules cut by the box as `gmx trjconv -dump`
 leaves them) into `DIR`; both need no gmx when the run has `ecce_pp.top` (#1146); `wham` prints the PMF
 (kJ/mol) and the histograms, with overlap warnings. It is ECCE's own WHAM on the
 windows' `pullx.xvg` and `pullf.xvg` (or the stored PULLTIME, PULLDIST,
-PULLFORCE) and needs numpy, not gmx. The spring comes from the forces against
+PULLFORCE) and needs neither gmx nor numpy: the numbers come from `ecce-numerics wham`
+(text in, text out; `ecce-numerics --help`; `ECCE_NUMERICS` names another copy). The spring comes from the forces against
 the distances (JSON `springs`: `k` in kJ/mol/nm², `centre` in nm), or from the
 window's `gromacs.mdp` when there are no distances. `--temp` is by default the
 `ref-t` of the windows' `.mdp`, else 300 K. The error is one standard deviation

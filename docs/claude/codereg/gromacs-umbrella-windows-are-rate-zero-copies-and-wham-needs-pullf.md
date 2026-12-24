@@ -21,7 +21,8 @@ issues: [762, 410, 1146]
   not pass there), and one frame serves at most one target.
 - `extract` cuts the whole system (group 0) with `trjconv -dump`; a pull
   run whose xtc holds only some groups would give windows without solvent.
-- WHAM is `own_wham` (numpy, no gmx; #1146). The spring is the straight line
+- WHAM is `own_wham` (no gmx, #1146); the numbers are `src/util/numerics/Wham.C`
+  through `ecce-numerics wham` (#1167). The spring is the straight line
   through force against distance, not the .mdp: `pull-coord1-start = yes`
   leaves the centre to grompp and an .mdp can be edited after the run. A
   test's made-up pullx.xvg must therefore fit its pullf.xvg.
