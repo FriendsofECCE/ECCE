@@ -33,6 +33,8 @@ sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 
 import builder_overlay_test as bo  # noqa: E402
 import harness  # noqa: E402
+sys.path.append(os.path.join(REPO, "tests", "gromacs_md"))
+import windows_script as ws  # noqa: E402
 from harness import say  # noqa: E402
 
 check = bo.check
@@ -118,11 +120,12 @@ def mdpLines(text):
     return [l.split(";")[0].split() for l in text.splitlines() if l.split(";")[0].strip()]
 
 
-def table(item, rows):
-    """The table the job keeps, as the job monitor stores it."""
+def table(item, joined):
+    """The state lines the job script wrote, through the parser the monitor
+    calls and into the property."""
     with open(os.path.join(item, "Props", "WINDOWSTATE"), "w") as f:
         f.write('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n'
-                '<string name="WINDOWSTATE" units="NA">%s</string>\n' % "|".join(rows))
+                '<string name="WINDOWSTATE" units="NA">%s</string>\n' % ws.stored(joined))
 
 
 def windowRun(w, to):
@@ -164,23 +167,51 @@ def runAll(s, org, display, env, wrappers, args, png, pull, sdir, base, wins, la
         diff = [x for x in a + b if (x in a) != (x in b)]
         check(a and not diff, "the %s has the settings of a window task: %s" % (name, diff))
 
-    #  the job runs, then ends: six windows done, one failed, the rest never run
+    #  The job's own script with a stand-in for gmx: the first windows finish,
+    #  the next one fails, one is stopped, the rest never run.
     outputs = os.path.join(item, "Outputs")
     os.makedirs(outputs, exist_ok=True)
     os.makedirs(os.path.join(item, "Props"), exist_ok=True)
-    done = len(wins)
-    for i, w in enumerate(wins):
-        windowRun(w, os.path.join(outputs, "w%02d_" % (last + 1 + i)))
-    waiting = ["%s %s waiting - 0 0" % (r[1], r[2]) for r in rows]
+    done = min(len(wins), n - 3)
+    if not check(done >= 2, "enough windows for every state: %d" % n):
+        return
+    rundir = os.path.join(s.state, "windowjob")
+    shutil.rmtree(rundir, ignore_errors=True)
+    os.makedirs(os.path.join(rundir, "run"))
+    home = ws.rt.Home(rundir, ws.fakeGmx(rundir))
+    run = os.path.join(rundir, "run")
+    for f in ("gromacs.gmxwin", "window_starts.gmxtgz"):
+        shutil.copy(os.path.join(item, "Inputs", f), run)
+    with open(os.path.join(run, "topol.top"), "w") as h:
+        h.write("[ system ]\n")
+    number = [int(r[1]) for r in rows]
+    with open(os.path.join(run, "fake.mode"), "w") as h:
+        h.write("w%02d eq hang\nw%02d prod term\nw%02d prod hang\n"
+                % (number[0], number[done], number[done + 1]))
+    script = ws.Job(home, run)
+    script.start()
+    check(script.until("running equilibration"), "the job script began")
+    begun = script.joined()
+    script.stop()
+    with open(os.path.join(run, "fake.mode"), "a") as h:
+        h.write("w%02d eq run\n" % number[0])
+    script.start()
+    check(script.until(r"ECCE-WINDOW %d \S+ running production" % number[done + 1]), "and came to window %d"
+          % number[done + 1])
+    script.stop()
+    ended = script.joined()
+    say("  " + ws.stored(ended)[:300])
+    for f in glob.glob(os.path.join(run, "w[0-9]*_*")):
+        shutil.copy(f, outputs)
+    for i, w in enumerate(wins[:done]):
+        windowRun(w, os.path.join(outputs, "w%02d_" % number[i]))
 
     def job():
         time.sleep(14)
-        table(item, ["%s %s running equilibration 1 1" % (rows[0][1], rows[0][2])] + waiting[1:])
+        table(item, begun)
         say("  setstate running: " + org.ask("setstate %s running" % url))
         time.sleep(12)
-        table(item, ["%s %s done production 4 4" % (r[1], r[2]) for r in rows[:done]] +
-              ["%s %s failed production 2 4 a &lt;constraint&gt; failed" % (rows[done][1], rows[done][2])] +
-              waiting[done + 1:])
+        table(item, ended)
         say("  setstate failed: " + org.ask("setstate %s failed" % url))
     import threading
     t = threading.Thread(target=job)
@@ -202,9 +233,10 @@ def runAll(s, org, display, env, wrappers, args, png, pull, sdir, base, wins, la
     states = [[r[2] for r in one if r[5] == base + "-windows"] for one in seen]
     check(states[0] == ["not started"] * n, "before the start: %s" % states[0])
     check(states[1] == ["running"] + ["waiting"] * (n - 1), "while it runs: %s" % states[1])
-    check(states[2] == ["done"] * done + ["failed"] + ["not run"] * (n - done - 1),
+    check(states[2] == ["done"] * done + ["failed", "stopped"] + ["not run"] * (n - done - 2),
           "at the end: %s" % states[2])
-    check(seen[2][done][3:5] == ["production 2 of 4 ps", "a <constraint> failed"],
+    half = "production %g of %g ps" % (PROD_STEPS * 0.001, PROD_STEPS * 0.002)
+    check(seen[2][done][3] == half and "stopped before the last step" in seen[2][done][4],
           "a failed window says how far and why: %s" % seen[2][done])
     check(len(seen[2]) == n + last, "the windows with a task of their own are listed too")
     wh = re.search(r"BUILDER: umbrellawham ok windows=\d+ pmf=1 hist=(\d+)", text)

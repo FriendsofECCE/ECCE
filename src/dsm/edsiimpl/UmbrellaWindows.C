@@ -417,10 +417,13 @@ vector<UmbrellaWindows::Row> UmbrellaWindows::rows(MdTask *pull)
       std::istringstream words(line);
       string of;
       if (table) {
-        if (!(words >> row.number >> row.distance >> row.state >> row.phase >> row.ps >> of >> row.length))
+        //  gensub's winState: number distance state phase ps of [reason]
+        if (!(words >> row.number >> row.distance >> row.state >> row.phase >> row.ps >> row.length))
           continue;
         std::getline(words, row.reason);
         row.reason.erase(0, row.reason.find_first_not_of(' '));
+        //  a finished window names the input it was made with, for the job script
+        if (row.reason.compare(0, 4, "key=") == 0) row.reason.clear();
         if (over && row.state == "running") row.state = "stopped";
         if (over && row.state == "waiting") row.state = "not run";
       } else {
