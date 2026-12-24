@@ -13,6 +13,9 @@
 #include "tdat/SpinMult.H"
 #include "dock/DockSplit.H"
 
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <set>
@@ -234,18 +237,57 @@ void storeValue(GUIValues *g, const std::string& key, const std::string& value,
   g->set(key, new GUIValue(v));
 }
 
-// The template's box centre, when it has one that was placed on a site.  A box the
-// user never placed is no better than no box, and the ligand is then parked instead.
-bool placedBoxCentre(GUIValues *g, double centre[3])
+// The search box the whole series shares.  A template whose box is automatic would
+// give every member a box centred on its own ligand, which is exactly what makes two
+// affinities incomparable, so the box is worked out once from the template's ligand
+// and frozen on each member.  The rule is ai.vina's search_box: the ligand's bounding
+// box plus twice the margin, never under 16 A, to a tenth of an Angstrom.
+double round1(double v) { return floor(v * 10.0 + (v < 0 ? -0.5 : 0.5)) / 10.0; }
+
+bool templateBox(GUIValues *g, const Fragment& frag, const std::vector<int>& ligand,
+                 double centre[3], double size[3], bool& frozen, std::string& why)
 {
-  if (!g || guiValue(g, "ES.Runtype.Vina.BoxUnplaced") == "1") return false;
-  static const char *k[3] = {"ES.Runtype.Vina.BoxCenterX", "ES.Runtype.Vina.BoxCenterY",
-                             "ES.Runtype.Vina.BoxCenterZ"};
-  for (int i = 0; i < 3; i++) {
-    const std::string v = guiValue(g, k[i]);
-    if (v.empty()) return false;
-    centre[i] = atof(v.c_str());
+  const std::string autoBox = guiValue(g, "ES.Runtype.Vina.BoxAuto");
+  const bool automatic = autoBox.empty() || autoBox == "1";
+  frozen = false;
+  if (!automatic && guiValue(g, "ES.Runtype.Vina.BoxUnplaced") != "1") {
+    static const char *kc[3] = {"ES.Runtype.Vina.BoxCenterX", "ES.Runtype.Vina.BoxCenterY",
+                                "ES.Runtype.Vina.BoxCenterZ"};
+    static const char *ks[3] = {"ES.Runtype.Vina.BoxSizeX", "ES.Runtype.Vina.BoxSizeY",
+                                "ES.Runtype.Vina.BoxSizeZ"};
+    bool whole = true;
+    for (int i = 0; i < 3; i++) {
+      const std::string c = guiValue(g, kc[i]), z = guiValue(g, ks[i]);
+      if (c.empty() || z.empty() || atof(z.c_str()) <= 0) { whole = false; break; }
+      centre[i] = atof(c.c_str());
+      size[i] = atof(z.c_str());
+    }
+    if (whole) return true;
   }
+  if (ligand.empty()) {
+    why = "the template's search box is automatic and it has no ligand to take it from: "
+          "place a box on the template first";
+    return false;
+  }
+  double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+  for (int i : ligand) {
+    if (i < 0 || i >= (int)frag.numAtoms()) continue;
+    const double *p = const_cast<Fragment&>(frag).atomRef(i)->coordinates();
+    for (int k = 0; k < 3; k++) {
+      if (p[k] < lo[k]) lo[k] = p[k];
+      if (p[k] > hi[k]) hi[k] = p[k];
+    }
+  }
+  if (lo[0] > hi[0]) { why = "the template's ligand has no coordinates"; return false; }
+  const std::string ms = guiValue(g, "ES.Runtype.Vina.BoxMargin");
+  double margin = ms.empty() ? 5.0 : atof(ms.c_str());
+  if (margin < 0) margin = 5.0;
+  for (int k = 0; k < 3; k++) {
+    centre[k] = round1((lo[k] + hi[k]) / 2.0);
+    size[k] = round1(hi[k] - lo[k] + 2 * margin);
+    if (size[k] < 16.0) size[k] = 16.0;
+  }
+  frozen = true;
   return true;
 }
 
@@ -338,26 +380,26 @@ Made createFromTemplate(const EcceURL& folder, const std::string& name,
        i != sp.ligand.rend(); ++i)
     rec->deleteAtom(*i, true);
 
+  double centre[3] = {0, 0, 0}, size[3] = {0, 0, 0};
+  bool frozen = false;
+  if (!templateBox(g.get(), *tfrag, sp.ligand, centre, size, frozen, m.why)) return m;
+
   int first = 0, count = 0;
   std::unique_ptr<Fragment> both(DockSetup::combine(*rec, ligand, first, count));
   if (!both || count == 0) { m.why = "the ligand could not be added"; return m; }
-  double centre[3];
-  if (placedBoxCentre(g.get(), centre)) {
-    // Vina searches the box wherever the ligand starts, but a member of a series
-    // drawn outside the site reads as a mistake, so it starts at the box centre.
-    double mid[3] = {0, 0, 0};
-    for (int i = 0; i < count; i++) {
-      const double *p = both->atomRef(first + i)->coordinates();
-      for (int k = 0; k < 3; k++) mid[k] += p[k];
-    }
-    for (int k = 0; k < 3; k++) mid[k] /= count;
-    for (int i = 0; i < count; i++) {
-      TAtm *at = both->atomRef(first + i);
-      const double *p = at->coordinates();
-      double q[3];
-      for (int k = 0; k < 3; k++) q[k] = p[k] - mid[k] + centre[k];
-      at->coordinates(q);
-    }
+  // Vina searches the box wherever the ligand starts, but a member drawn outside the
+  // site reads as a mistake, so it starts at the centre of the box it is docked in.
+  double mid[3] = {0, 0, 0};
+  for (int i = 0; i < count; i++) {
+    const double *p = both->atomRef(first + i)->coordinates();
+    for (int k = 0; k < 3; k++) mid[k] += p[k];
+  }
+  for (int i = 0; i < count; i++) {
+    TAtm *at = both->atomRef(first + i);
+    const double *p = at->coordinates();
+    double q[3];
+    for (int k = 0; k < 3; k++) q[k] = p[k] - mid[k] / count + centre[k];
+    at->coordinates(q);
   }
   both->charge(0);
   const int mult = ((both->nuclearCharge()) % 2 == 0) ? 1 : 2;
@@ -376,6 +418,22 @@ Made createFromTemplate(const EcceURL& folder, const std::string& name,
   // The ligand is not the template's, so its atoms are not either; the deck the copy
   // already carries names the template's, which is why it is written again below.
   storeValue(ng, "ES.Runtype.Docking.LigandAtoms", m.ligandAtoms, "text_input");
+  // The box is written out as a placed one even where the template left it automatic:
+  // automatic means "centred on this calculation's own ligand", and a series whose
+  // members each had their own box would be comparing affinities from different boxes.
+  static const char *kAxis[3] = {"X", "Y", "Z"};
+  for (int k = 0; k < 3; k++) {
+    char buf[32];
+    snprintf(buf, sizeof buf, "%.1f", centre[k]);
+    storeValue(ng, std::string("ES.Runtype.Vina.BoxCenter") + kAxis[k], buf, "text_input");
+    snprintf(buf, sizeof buf, "%.1f", size[k]);
+    storeValue(ng, std::string("ES.Runtype.Vina.BoxSize") + kAxis[k], buf, "text_input");
+  }
+  storeValue(ng, "ES.Runtype.Vina.BoxAuto", "0", "toggle_input");
+  storeValue(ng, "ES.Runtype.Vina.BoxUnplaced", "0", "toggle_input");
+  if (frozen)
+    m.summary += "; the template's box was automatic, so the series uses the one its "
+                 "own ligand gives";
   // The charge is this ligand's, not the template's; where the bonding does not
   // decide it the template's value stays and the summary says so, since a guessed
   // charge changes the protonation Vina scores.

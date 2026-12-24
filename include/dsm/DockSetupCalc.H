@@ -46,8 +46,10 @@ Made create(const EcceURL& folder, const std::string& name,
 /// `name` in `folder`, keeping its receptor, its search box and the rest of its set-up,
 /// with `ligand` in place of the template's ligand.  Sharing one box is the point --
 /// scores from different boxes do not compare -- so the box is never recomputed here;
-/// where the template's box is placed the ligand is moved to its centre, and where it
-/// is not the ligand is parked clear of the receptor as Create does.
+/// the ligand starts at the box centre.  A template whose box is automatic (the
+/// default: centred on the calculation's own ligand) would give every member a
+/// different box, so the box is worked out once from the template's ligand, by
+/// ai.vina's rule, and written on each member as a placed one.
 Made createFromTemplate(const EcceURL& folder, const std::string& name,
                         const std::string& templateUrl, Fragment& ligand);
 
