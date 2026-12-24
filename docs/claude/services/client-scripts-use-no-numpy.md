@@ -21,7 +21,7 @@ in and out; files, words and options stay in the Python script.
 - WHAM's Newton matrix is singular where windows share no data; those
   directions must stay at 0 (smallest-norm solution), as `lstsq` gave.
 - `ecce-xrd` sends and reads binary blocks (`numerics()` in the script: a line
-  NAME KIND COUNT, then the numbers), one process for each sum. A loop that calls
+  NAME COUNT in, NAME KIND COUNT out, then the numbers), one process for each sum. A loop that calls
   it per reflection or per pixel is slow; give it the whole list.
 - A panel that starts such a script needs no change: the script finds the program
   beside itself. It must end the script with `wxKILL_CHILDREN`, as the Diffraction
