@@ -42,6 +42,32 @@ def close(got, want, tol):
     return len(got) == len(want) and all(abs(g - w) <= tol for g, w in zip(got, want))
 
 
+def launched(url):
+    """A copy of the imported relaxation as a run started in ECCE has it: the
+    state Completed, and the start cell (35.152 A^3) as its structure."""
+    src = url.replace("file://", "").rstrip("/")
+    new = src + "_run"
+    shutil.copytree(src, new, symlinks=True)
+    meta = os.path.join(new, ".ecce-meta")
+    with open(meta) as handle:
+        text = handle.read()
+    text, states = re.subn(r"(?m)(:state\s+)Loaded$", r"\1Completed", text)
+    with open(meta, "w") as handle:
+        handle.write(text)
+    mvm = os.path.join(new, "Parameters", "chemsys.mvm")
+    with open(mvm) as handle:
+        lines = handle.read().split("\n")
+    at = [i for i, line in enumerate(lines) if line.startswith("lattice_vectors:")]
+    if states != 1 or len(at) != 1:
+        return None
+    scale = (35.152 / 41.36388) ** (1 / 3)
+    for i in range(at[0] + 1, at[0] + 4):
+        lines[i] = " ".join("%.8f" % (scale * float(x)) for x in lines[i].split())
+    with open(mvm, "w") as handle:
+        handle.write("\n".join(lines))
+    return "file://" + new
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
@@ -94,13 +120,24 @@ def main():
         if not bo.check(len(said) == 5, "five answers: %d" % len(said)):
             say(log[-3000:])
             return 1
-        first, start, cif, typed, other = said
+        first, imported, cif, typed, other = said
         # Volumes from the output: 237.2175 bohr^3 at the start, 38.82019 A^3 in
         # step 1 and 41.36388 A^3 at the end, 2 atoms.
         bo.check("Si, Z = 2" in first and close(row(first, "Volume ("),
                  [41.364, 38.820, 2.544, 6.55], 0.006), "against step 1")
-        bo.check(close(row(start, "Volume ("), [41.364, 35.152, 6.212, 17.67], 0.02),
-                 "against the input structure: %s" % row(start, "Volume ("))
+        # The importer stores the last structure: no comparison with itself.
+        bo.check("input structure is not stored" in imported and
+                 "Final cell against" not in imported,
+                 "an imported output has no input structure to compare with")
+        run = launched(si)
+        if bo.check(run is not None, "a copy as a run started in ECCE"):
+            text, _shots = bo.runScript(
+                s, display, env, wrappers, ["-context", run],
+                ["wait 4000", "list Unit Cell", "wait 1500", "unitcell step=0", "quit"], png, "run")
+            m = re.search(r"BUILDER: unitcell\n(.*?)unitcell end", text, re.S)
+            start = row(m.group(1), "Volume (") if m else []
+            bo.check(close(start, [41.364, 35.152, 6.212, 17.67], 0.02),
+                     "against the input structure: %s" % start)
         # Edge of the cubic cell: (4 * 41.36388)^(1/3) = 5.4898; CIF 5.4309.
         bo.check(close(row(cif, "a ("), [5.4898, 5.4309, 0.0589, 1.08], 0.011) and
                  "4 times as large" in cif, "primitive cell against the cubic CIF")
@@ -110,7 +147,7 @@ def main():
         bo.check("another substance" in other, "NaCl as the reference is refused")
         bo.check(re.search(r"^ +5( +-0\.035| +0\.035){3}.* -0\.035 +-0\.35$", cif, re.M) is not None,
                  "stress of step 5: 0.035 GPa of tension, p = -0.35 kbar")
-        bo.check("FAIL" not in log, "the pressure of the stress tensor is in the step plots")
+        bo.check(log.count("stepseries") > 0 and "FAIL" not in log, "the pressure of the stress tensor is in the step plots")
         # -22.82437805 Ry / 2 / 2 atoms
         bo.check("-5.706095 Hartree" in cif, "energy per formula unit")
     finally:

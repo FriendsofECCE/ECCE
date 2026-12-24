@@ -1,3 +1,4 @@
+#include <cmath>
 #include <fstream>
 #include <memory>
 
@@ -7,7 +8,9 @@
 #include <wx/stattext.h>
 #include <wx/wrapsizer.h>
 
+#include "dsm/ICalculation.H"
 #include "dsm/IPropCalculation.H"
+#include "dsm/ResourceDescriptor.H"
 #include "tdat/CifIO.H"
 #include "tdat/Fragment.H"
 #include "tdat/LatticeDef.H"
@@ -271,6 +274,12 @@ void UnitCellPanel::show()
       Fragment frag;
       if (getCalculation()->getFragment(frag)) fromFragment(frag, ref);
       ref.label = "the input structure";
+      // An imported output is stored with its last structure, not its first.
+      ICalculation *c = dynamic_cast<ICalculation*>(getCalculation());
+      if (c && c->getState() == ResourceDescriptor::STATE_LOADED &&
+          std::fabs(ref.cell.volume - cells.back().volume) < 1e-4 * ref.cell.volume)
+        why = "This calculation was imported from an output file, so its input structure "
+              "is not stored. Choose step 1 or later, a CIF file or typed values.";
     }
   } else if (k == TYPED) {
     const std::string typed(p_typed->GetValue().utf8_str());
