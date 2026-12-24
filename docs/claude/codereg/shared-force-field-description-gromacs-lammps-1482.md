@@ -82,6 +82,12 @@ switch, potential switch and shift), four-site waters alone and around both prot
   puts it back before dynamics. The water's bond and angle constants act only there.
 - Step-0 comparison with GROMACS needs `vdw-modifier=None` and
   `coulomb-modifier=None`: GROMACS shifts both terms by default, the deck does not.
+- **Mean energies of dynamics differ from GROMACS at 2 fs, and that is no fault of the deck.**
+  GROMACS `md` takes the temperature at half steps, LAMMPS at whole steps, where it is lower
+  (term in dt^2): 2.9 K for TIP3P, 3.3 K for TIP4P-Ew. At the same 300 K the potential of
+  LAMMPS is 156 and 208 kJ/mol higher (1000 waters). Compare with `integrator = md-vv`, which
+  measures as LAMMPS does: 13 +- 19 and -40 +- 36. `tests/lammps/dynamics_compare.py`
+  has both, and `frames` takes the same frames through both programs (1.5 kJ/mol, the mesh).
 
 ## Martini beads: lammps_martini.py (#1207)
 
