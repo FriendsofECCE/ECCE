@@ -252,7 +252,7 @@ def later(w, urls, folders):
         check(not any(taken in t for t in said(ed)), "and nothing is said of taking over")
         ed.cmd("run-set extra epsilon_r = 1")
         text = ed.cmd("verify-checks")
-        check("Martini 3" in text and "epsilon-r is 1, it asks for 15" in text, "Verify names what differs: " + text[:200])
+        check("Martini 3" in text and "epsilon-r is usually 15, this run has 1" in text, "Verify names what differs: " + text[:200])
         check("Prepare has not run yet" in text, "and says that the system is the one Prepare built")
         w.shot(ed, "changed")
     finally:

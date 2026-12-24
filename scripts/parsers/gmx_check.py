@@ -431,14 +431,26 @@ def system_checks(m, top, gro):
 
 
 def force_field_checks(m, top_path):
-    """Settings the force field needs, as its ; ECCE-RUN lines in the topology say."""
+    """Settings the force field was made with: its ; ECCE-RUN lines in the topology, or our table."""
     with open(top_path, encoding='latin-1') as f:
-        source, other = gmx_run_lines.differences(m, f.read())
+        text = f.read()
+    source, other = gmx_run_lines.differences(m, text)
+    if not source and not other and '; ECCE-RUN' not in text:
+        source, other = gmx_run_lines.differences(m, gmx_run_lines.known(text))
     if not other:
         return []
-    return [('The topology is made for other settings%s: %s. The results are not those of the force field.' % (
-        ' (%s)' % source if source else '',
-        '; '.join('%s is %s, it asks for %s' % (n, has or 'not set', wanted) for n, has, wanted in other)), False)]
+    say, cut = [], {n: (has, wanted) for n, has, wanted in other if n in ('rcoulomb', 'rvdw')}
+    if len({wanted for _, wanted in cut.values()}) == 1:
+        # one sentence for the usual case, both cut-offs changed together
+        has = sorted({'%g nm' % num(h, 1.0) for h, _ in cut.values()})
+        say.append('it was made for %s of %g nm, this run has %s' % (
+            'cut-offs' if len(cut) == 2 else {'rcoulomb': 'an electrostatic cut-off',
+                                             'rvdw': 'a van der Waals cut-off'}[list(cut)[0]],
+            num(list(cut.values())[0][1]), ' and '.join(has)))
+        other = [o for o in other if o[0] not in cut]
+    say += ['%s is usually %s, this run has %s' % (n, wanted, has or 'none') for n, has, wanted in other]
+    return [('%s: %s. The run can start, but density, structure and binding may differ from those of the '
+             'force field.' % (source or 'The force field of this topology', '; '.join(say)), False)]
 
 
 def check(work, mdp, index=''):

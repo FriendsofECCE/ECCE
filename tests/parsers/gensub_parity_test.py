@@ -223,6 +223,19 @@ genionRun() {
   set -- `sed -n 's/^; ECCE-WATER \([A-Za-z0-9]*\) \([0-9][0-9]*\).*/\1 \2/p' topol.top | head -n 1`
   [ -n "$2" ] && waters=`expr \`molcount "$1"\` '*' "$2"`
 '''),
+    # The settings the force field was made with, for the editors (#1507).
+    ('B', b'rm -f box.top box.mols box?.gro\n', b'rm -f box.top box.mols box?.gro run.lines\n'),
+    ('B', b'''>> "box${v%% *}.gro";;
+''', br'''>> "box${v%% *}.gro";;
+    RUN) printf '; ECCE-RUN %s\n' "$v" >> run.lines;;
+'''),
+    ('B', b'''  [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+''', b'''  [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+  # What the force field asks of a run: the editors read the leading comments.
+  if [ -s run.lines ]; then
+    cat run.lines topol.top > run.top && mv run.top topol.top || exit 1
+  fi
+'''),
 )
 
 

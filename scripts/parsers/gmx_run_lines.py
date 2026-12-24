@@ -7,13 +7,19 @@ A force field with settings of its own has them as comments in the topology:
     ; ECCE-RUN source = <name for the user>
     ; ECCE-RUN <all|optimize|equilibrate|dynamics> <.mdp name> = <value>
     ; ECCE-RUN group <name> = <residues or mol:molecule ...>
+    ; ECCE-RUN note = <a sentence for the user>
+gmx_force_fields.ini has them for the force fields of pdb2gmx; Prepare writes those
+into the topology (for_prepare), the checks also know the force field of a topology
+without such lines (known).
 MODEL is the editor's model with its default settings; NEWMODEL gets it with those
 of the topology, each in the field the user sees, the rest as extra .mdp lines.
 Prints one line for the message area; without such lines prints nothing and
 writes nothing.  Values are in GROMACS's own units.
 """
+import configparser
 import re
 import sys
+from fnmatch import fnmatchcase
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -52,7 +58,7 @@ def plain(value):
 class Lines:
     """The ; ECCE-RUN lines of a topology."""
     def __init__(self, text):
-        self.source, self.groups, self.steps = '', [], {}
+        self.source, self.note, self.groups, self.steps = '', '', [], {}
         for line in text.splitlines():
             m = LINE.match(line)
             if not m:
@@ -64,9 +70,43 @@ class Lines:
                 self.steps.setdefault(step, {})[key(name)] = value
             elif name == 'source':
                 self.source = value
+            elif name == 'note':
+                self.note = value
 
     def step(self, name):
         return dict(self.steps.get('all', {}), **self.steps.get(name, {}))
+
+
+TABLE = Path(__file__).resolve().parent / 'gmx_force_fields.ini'
+TEXTS = ('name', 'note', 'source', 'not found')
+INCLUDE = re.compile(r'(?m)^\s*#include\s+["<](?:[^">]*/)?([^"/>]+)\.ff/forcefield\.itp[">]')
+
+
+def for_prepare(ff):
+    """What follows "; ECCE-RUN " in the topology of a force field, named as pdb2gmx does; [] if not in the table."""
+    table = configparser.ConfigParser(interpolation=None, delimiters=('=',))
+    table.optionxform = str
+    table.read(TABLE, encoding='utf-8')
+    for section in table.sections():
+        if not any(fnmatchcase(ff.lower(), pattern) for pattern in section.split()):
+            continue
+        own = table[section]
+        out = ['source = ' + own['name'].replace('{set}', re.sub('^gromos', '', ff.lower()).upper())]
+        if own.get('note'):
+            out.append('note = ' + own['note'])
+        for name, value in own.items():
+            if name == 'constraints':       # a minimisation is not what the papers describe
+                out += ['%s %s = %s' % (step, name, value) for step in ('equilibrate', 'dynamics')]
+            elif name not in TEXTS:
+                out.append('all %s = %s' % (name, value))
+        return out
+    return []
+
+
+def known(text):
+    """The lines for the force field a topology without lines includes, as text."""
+    m = INCLUDE.search(text)
+    return ''.join('; ECCE-RUN %s\n' % line for line in (for_prepare(m[1]) if m else []))
 
 
 class Model:
@@ -123,9 +163,11 @@ def take(model, lines, step):
         model.set('Interaction', 'ShortRangeCutoff', plain(left.pop('rcoulomb')))
         left.pop('rvdw', None)
     number('nstlist', 'Interaction', 'ShortListUpdateFrequency')
-    bonds = pull('constraints', 'none', 'h-bonds')
+    bonds = pull('constraints', 'none', 'h-bonds', 'all-bonds')
     if bonds:
-        model.set('Constraints', 'UseSHAKE', 1 if plain(bonds) == 'h-bonds' else 0)
+        model.set('Constraints', 'UseSHAKE', 0 if plain(bonds) == 'none' else 1)
+        if plain(bonds) == 'all-bonds':
+            model.set('Interaction', 'GmxAllBonds', 1)
     if 'define' in left:
         model.set('Interaction', 'GmxDefines', left.pop('define'))
     if step == 'optimize':
@@ -198,6 +240,9 @@ def differences(mdp, text):
         if not asked:
             continue
         has = mdp.get(name, DEFAULTS.get(name, ''))
+        if name == 'rvdw-switch' and plain(mdp.get('vdw-modifier', '')) not in ('force-switch', 'potential-switch') \
+                and plain(mdp.get('vdwtype', '')) not in ('switch', 'shift'):
+            continue                        # not used, and the modifier is named already
         if name == 'dt':
             longest = max(asked, key=float)
             if float(plain(has) or 0) > float(longest) * 1.001:
@@ -218,8 +263,8 @@ def main():
     model = Model(text)
     take(model, lines, STEPS.get(task[1] if task else '', 'all'))
     Path(sys.argv[3]).write_text(model.text, encoding='utf-8')
-    print('The settings for %s were taken over from the topology. They are shown on the tabs, and you can change them.'
-          % (lines.source or 'this force field'))
+    print('The settings for %s were taken over from the topology. They are shown on the tabs, and you can change them.%s'
+          % (lines.source or 'this force field', ' ' + lines.note if lines.note else ''))
 
 
 if __name__ == '__main__':

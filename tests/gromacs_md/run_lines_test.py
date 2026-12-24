@@ -90,7 +90,7 @@ def main():
         check(got['tau-t'] == '1 1' and got['tc-grps'] == 'Membrane Solvent', 'one value for each group', got.get('tau-t'))
         default = mdp(folder, model('dynamics'))
         text = ' '.join(t for t, _ in gmx_check.force_field_checks(default, top))
-        check('Martini 3' in text and 'coulombtype is PME, it asks for reaction-field' in text,
+        check('Martini 3' in text and 'coulombtype is usually reaction-field, this run has PME' in text,
               'the default settings are told', text)
         check(all(not stop for _, stop in gmx_check.force_field_checks(default, top)), 'as a warning, not an error')
         slow = dict(got, dt='0.01', nsteps='500', **{'ref-t': '330 330'})

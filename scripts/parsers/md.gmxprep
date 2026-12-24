@@ -26,6 +26,7 @@
 
 import sys
 import gmx_box
+import gmx_run_lines
 from md_parse import WS, match, num, raw, write
 
 DEFAULT = dict(SOURCE=b'protein', FF=b'amber99sb-ildn', WATER=b'tip3p', HIS=b'auto',
@@ -130,3 +131,7 @@ for key in 'SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT P
     write(key.encode('ascii') + b'=' + R[key] + b'\n')
 for line in box:
     write(line.encode('utf-8') + b'\n')
+if R['SOURCE'] in (b'protein', b'box'):
+    # The settings the force field was made with; the job puts them in the topology.
+    for line in gmx_run_lines.for_prepare(R['FF'].decode('ascii')):
+        write(b'RUN=' + line.encode('utf-8') + b'\n')
