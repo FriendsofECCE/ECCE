@@ -44,6 +44,7 @@ using std::ofstream;
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sstream>
 
 #include "util/Ecce.H"
 #include "util/LocalData.H"

@@ -655,6 +655,8 @@ def run_method(display, data, work, shots):
         "workflowstep %s %s late %s/guess" % (wf, g16, wf),
         "workflowinfo %s" % wf,
         "workflowready %s" % wf,
+    ] + ["workflowstate %s %s/%s" % (wf, wf, n)
+         for n in ("react", "kept", "off", "other", "qst3")] + [
         "workflowdialogshot %s %s %s %s/react" %
         (os.path.join(shots, "new-step-method.png"), wf, g16, wf),
         "workflowdialogshot %s %s orca_es %s/react" %
@@ -723,6 +725,10 @@ def run_method(display, data, work, shots):
         check("%s does not take the method" % name,
               "B3LYP" not in table[name].get("method", ""), "%s" % table[name])
     now, waiting = (part.split() for part in ready[0][6:].split(" waiting:"))
+    untouched = ["untouched=" in l for l in answer("workflowstate")]
+    check("new steps keep a run type nobody chose, also with the source's method; "
+          "a copied run and a join do not",
+          untouched == [False, True, True, True, False], str(answer("workflowstate")))
     check("a join runs with a guess that has not run",
           "qst3" in now, "ready answered %r" % ready[0])
     check("a step made from the guess still waits for it, so the guess runs",
@@ -1528,6 +1534,7 @@ def run_autorun(display, data, work, shots):
                 "normal|runLimit: 1440\nnormal|memLimit: 0\nnormal|memUnits: MB\n")
     with open(os.path.join(prefs, "CONFIG.localhost"), "w") as h:
         h.write("xTB: %s\nperlPath: /usr/bin\n" % (shutil.which("xtb") or "/usr/bin/xtb"))
+    question = os.path.join(shots, "launch-untouched.png")
     setup = [
         "new %s workflow" % proj,
         "workflowcopy %s %s/water seed" % (wf, proj),
@@ -1538,11 +1545,36 @@ def run_autorun(display, data, work, shots):
         "workflowstep %s xtb_es e %s/b" % (wf, wf),
         "workflowstep %s xtb_es g %s/c" % (wf, wf),
     ] + ["workflowsetlaunch %s %s/%s localhost %s" % (wf, wf, n, rundir)
-         for n in ("a", "b", "c", "d", "e", "g")]
+         for n in ("a", "b", "c", "d", "e", "g")] + [
+        # The Calculation Editor's Save stores Ready; nobody has saved a (#564).
+        "setstate %s/d ready" % wf,
+        "idle 1000",
+        "workflowready %s" % wf,
+        "workflowstate %s %s/a" % (wf, wf),
+        "workflowstate %s %s/d" % (wf, wf),
+        "launchselectedshot %s %s/a %s/d" % (question, wf, wf),
+        "launchselectedshot %s %s/d" % (question + ".saved.png", wf),
+        "setstate %s/d created" % wf]
     with open(script, "w") as f:
         f.write("\n".join(setup) + "\n")
     result = run_script(display, script)
     check("autorun setup Organizer survives", not result.crashed, result.log or "")
+    said = [m.strip() for m in re.findall(
+        r"ECCE_TEST_ORGANIZER: (?:workflow(?:ready|state) .*?:|launch question)(.*)$",
+        result.log or "", re.M)]
+    check("a step nobody has saved is ready all the same",
+          len(said) > 0 and said[0].startswith("ok ready: a d waiting:"), str(said))
+    check("only the step nobody has saved has an untouched run type",
+          len(said) > 2 and " untouched=" in said[1] and
+          "untouched" not in said[2], str(said))
+    check("the question names it with its run type, and not the saved one",
+          len(said) > 3 and re.match(r"untouched: a \(\w[^)]*\)$", said[3]) and
+          said[-1] == "untouched:", str(said))
+    check("it can be left out of the launch",
+          len(said) == 6 and said[4].startswith("without them: Submit 1 calculation "),
+          str(said))
+    check("picture of the question",
+          os.path.exists(question) and os.path.getsize(question) > 5000, question)
     # The input deck the Calculation Editor would have written.
     for n in ("a", "b", "c", "d", "e", "g"):
         with open(os.path.join(project, "Workflow", n, "xtb.xtbin"), "w") as f:

@@ -76,6 +76,36 @@ int main(int argc, char **argv)
     ts->up("Viewer", url);
     check(has(ts->report(), "pending=0") && has(ts->report(), "busy=0"),
           "nothing is left waiting after that", ts->report());
+
+    // A slow tool: its signs of life keep it from being given up, and a tool
+    // that has ended is reported at once (#564).
+    ts->begin("Viewer", "Viewer", url, false);
+    for (int k = 0; k < 3; k++) { run(10500); ts->sign("Viewer", url, true); }
+    run(300);
+    check(has(ts->report(), "state=starting") &&
+          has(ts->report(), "is still starting") &&
+          has(ts->report(), "window=shown"),
+          "a slow tool with signs of life is still starting", ts->report());
+    ts->sign("Viewer", url, false);
+    check(has(ts->report(), "state=timed out") &&
+          has(ts->report(), "has not started"),
+          "a tool that has ended has not started", ts->report());
+    ts->sign("Viewer", url, true);
+    check(has(ts->report(), "state=starting"), "a late sign takes it back",
+          ts->report());
+    ts->up("Viewer", url);
+    check(has(ts->report(), "pending=0") && has(ts->report(), "window=none"),
+          "and its window ends it", ts->report());
+
+    // The program itself was busy opening the tool: no tick came meanwhile.
+    ts->begin("Viewer", "Viewer", url, false);
+    run(200);
+    wxSleep(31);
+    run(300);
+    check(!has(ts->report(), "has not started"),
+          "a blocked event loop is not a tool that has not started",
+          ts->report());
+    ts->up("Viewer", url);
     delete ts;
     frame->Destroy();
     wxYield();

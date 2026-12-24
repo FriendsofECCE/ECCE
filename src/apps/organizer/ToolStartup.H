@@ -2,9 +2,10 @@
  * @file
  *
  * Feedback in the Organizer while a tool starts (#1071): busy cursor and
- * status line at once, a small "Starting ..." window after 1.5 s, a "has not
- * started" note after 30 s, all cleared by up(), which is the one place that
- * says a tool's window is there.
+ * status line at once, a small "Starting ..." window after 1.5 s, "still
+ * starting" after 30 s, "has not started" after 30 s without a sign of life
+ * (sign()) or as soon as the tool has ended, all cleared by up(), which is the
+ * one place that says a tool's window is there.
  */
 #ifndef TOOLSTARTUP_HH
 #define TOOLSTARTUP_HH
@@ -41,6 +42,9 @@ public:
   // calls it when a tab appears.
   void up(const string& app, const string& url);
 
+  // The tool, not up yet, still runs (alive) or has ended.
+  void sign(const string& app, const string& url, bool alive);
+
   // Test hook: "starting", "up", "timed out" or "none", and the details.
   string state() const;
   string report() const;
@@ -55,9 +59,14 @@ private:
     bool timedOut;
     bool deferred;    // up arrived, held back by the test delay
     bool askedAgain;  // the same request came again while it starts
+    long quiet = 0;       // ms since the last sign of life
+    bool slow = false;    // told to be still starting
+    bool hushed = false;  // its window was closed by the user
   };
 
   void tick(wxTimerEvent&);
+  int find(const string& app, const string& key) const;
+  void giveUp(Entry& e);
   void finish(size_t i);
   void refresh();
   void showWindow();
@@ -76,6 +85,7 @@ private:
   bool p_busy = false;
   string p_last = "none";   // outcome of the latest tool that is not starting
   string p_status;          // what the status line shows
+  long p_lastTick = 0;
   int p_launches = 0;
   int p_refreshes = 0;
 };

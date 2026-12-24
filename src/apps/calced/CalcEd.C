@@ -4944,12 +4944,23 @@ void CalcEd::revealSettingsWhenShown(int tries)
 }
 
 
+// The two boxes are panels with a sizer of their own. The outer layout gives
+// a panel its size; one that keeps its size gets no size event, and so would
+// not place a new label or a button that has just been shown.
+void CalcEd::layoutBoxes()
+{
+  mainSizer()->Layout();
+  p_chemSysInner->Layout();
+  p_basisInner->Layout();
+}
+
+
 void CalcEd::updateAllFields()
 {
   refreshAllFields();
   enableAllFields();
   showAllFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 
@@ -4959,7 +4970,7 @@ void CalcEd::updateChemSysFields()
   refreshChemSysFields();
   enableChemSysFields();
   showChemSysFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 
@@ -4970,7 +4981,7 @@ void CalcEd::updateBasisSetFields()
   refreshBasisSetFields();
   enableBasisSetFields();
   showBasisSetFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 

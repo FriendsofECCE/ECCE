@@ -109,6 +109,8 @@ public:
 
   // A tool's window is up (#1071): ends its start feedback.
   void toolUp(const string& app, const string& url);
+  // The process of a tool that is not up yet still runs, or has ended.
+  void toolAlive(const string& app, const string& url, bool alive);
   // Structure files handed to ECCE from outside (second start with file
   // names, macOS open, Windows "Open with"): each opens in a Builder.
   void openStructureFiles(const std::vector<wxString>& paths);

@@ -1663,6 +1663,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             p_viewer->getCamera()->getViewVolume(vpr.getViewportAspectRatio());
         const SbVec2s sz = vpr.getViewportSizePixels();
         fprintf(stderr, "BUILDER: %d atoms\n", (int)frag->numAtoms());
+        fprintf(stderr, "BUILDER: view %d %d\n", (int)sz[0], (int)sz[1]);
         SoGroup *top = getSG()->getTopLabel();
         for (int i = 0; top && i < top->getNumChildren(); i++) {
           SoNode *m = ((SoSeparator*)top->getChild(i))->getChild(0);
@@ -2386,9 +2387,11 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           h = pc->heightAngle.getValue();
         else if (SoOrthographicCamera *oc = dynamic_cast<SoOrthographicCamera*>(cam))
           h = oc->height.getValue();
+        SbVec3f back;
+        cam->orientation.getValue().multVec(SbVec3f(0, 0, 1), back);
         fprintf(stderr, "BUILDER: camerastate %.5g %.5g %.5g focal=%.5g "
-                "height=%.5g\n", p[0], p[1], p[2],
-                cam->focalDistance.getValue(), h);
+                "height=%.5g back=%.5f,%.5f,%.5f\n", p[0], p[1], p[2],
+                cam->focalDistance.getValue(), h, back[0], back[1], back[2]);
       } else if (w[0] == "emptyclick") {
         //  What a click on empty space in Select mode runs.
         execute(new UnselectCmd("UnselectCmd", getSG()));

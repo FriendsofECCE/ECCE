@@ -285,6 +285,7 @@ using std::vector;
 #include "wx/stopwatch.h"
 #include "Builder.H"
 #include "BuilderMessages.H"
+#include "CameraFit.H"
 
 static const char *PERSP_SVG = "svg/view-persp.svg";
 static const char *ORTHO_SVG = "svg/view-ortho.svg";
@@ -6311,8 +6312,17 @@ string Builder::addFromSmiles(const string& smiles, bool extended)
   cmd->getParameter("mode")->setString("add");
   cmd->getParameter("smiles")->setString(smiles);
   cmd->getParameter("extended")->setBoolean(extended);
+  const bool wasEmpty = getSG()->getFragment()->numAtoms() == 0;
   // execute() reports a failure itself; the text is only for the script.
-  return execute(cmd) ? "" : "Nothing was added.";
+  if (!execute(cmd)) return "Nothing was added.";
+  if (wasEmpty) {
+    SGFragment *made = getSG()->getFragment();
+    std::vector<SbVec3f> atoms;
+    for (int i = 0; i < made->numAtoms(); i++)
+      atoms.push_back(made->getAtomCoordinates(i));
+    faceFlatStructure(*p_viewer, atoms);
+  }
+  return "";
 }
 
 

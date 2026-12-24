@@ -1053,6 +1053,15 @@ search, scan or IRC. `workflowstep ... nomethod` leaves it out; `workflowinfo`
 prints it as `method=B3LYP,_6-31G*,...`. A join is ready when reactant and
 product are Complete; its guess needs only a structure and is not launched by
 Launch Ready Steps. Test: `workflow_test.py --method-only`.
+Add from SMILES into an empty Builder turns the camera, not the atoms, to the
+face of a flat molecule (`faceFlatStructure`; test `apps_builder_smiles`).
+A step made by hand that was never saved in the Calculation Editor (state
+Created, the code's first run type, usually Energy) is launched like any other;
+the question before the launch names it with its run type and can leave it out,
+auto-run names it in its message. Recipe steps and joins are not named. The hook
+`workflowstate` prints `untouched=RUNTYPE` for such a step.
+The numbers of measured distances and angles stay inside the view when their
+place is just outside it; `measurelabels` also prints the size of the view.
 Displace... (`vibdisplace`) makes a GeoVib run where the code has one.
 
 IRC Path, several steps joined (#1147; halves of one IRC in either order, #1499): `ircadd <calculation> [gap]` does
@@ -1326,7 +1335,9 @@ URL` run Terminate and Check Job on Machine without a question.
 
 Start feedback (#1071, `ECCE_TEST_ORGANIZER`): `start TOOL [URL]` shows a busy
 cursor, "Opening the <tool> for <calculation>..." in the status line, a "Starting
-the <tool>..." window after 1.5 s and a "has not started" note after 30 s; a
+the <tool>..." window after 1.5 s, "is still starting" after 30 s and "has not
+started" after 30 s without a sign of life or when the tool has ended (the
+gateway sends `ecce_tool_alive` every 5 s, `alive=0` at the end); a
 second `start` of the same tool and URL meanwhile is dropped, and the status line
 then reads "The <tool> for <calculation> is already opening, so this second
 request is not needed." `toolstate` answers

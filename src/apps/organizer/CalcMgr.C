@@ -2018,9 +2018,13 @@ void CalcMgr::runTestCommand(const string& line)
       } else if (command == "workflowstate") {
         TaskJob *t = dynamic_cast<TaskJob*>(step(b));
         if (!t) outcome = "error: no such step";
-        else outcome = "ok state=" + ResourceUtils::stateToString(t->getState()) +
-                       " notready=" + t->getProp(VDoc::getEcceNamespace() +
-                                                 WorkflowSteps::kNotReadyProp);
+        else {
+          const string rt = WorkflowSteps::untouchedRunType(t);
+          outcome = "ok state=" + ResourceUtils::stateToString(t->getState()) +
+                    (rt.empty() ? "" : " untouched=" + rt) + " notready=" +
+                    t->getProp(VDoc::getEcceNamespace() +
+                               WorkflowSteps::kNotReadyProp);
+        }
       } else if (command == "workflowclose") {
         p_treeCtrl->SelectItem(wfNode->GetId());
         for (int i = 0; i < 5; i++) wxYield();
@@ -13731,6 +13735,12 @@ void CalcMgr::toolUp(const string& app, const string& url)
 }
 
 
+void CalcMgr::toolAlive(const string& app, const string& url, bool alive)
+{
+  if (p_toolStartup) p_toolStartup->sign(app, url, alive);
+}
+
+
 /**
  * Gets existing text property from selected url and sends to editing session.
  * It's used for annotations but could be used for any property the user might
@@ -16096,7 +16106,10 @@ void CalcMgr::autoRunWorkflow(Session *wf)
     p_autoLaunched.insert(key);
     WorkflowSteps::refreshFromSources(wf, ready[i]);
     urls.push_back(ready[i]->getURL());
-    names += (names.empty() ? "" : ", ") + ready[i]->getName();
+    // Nobody is asked here, so the message names a run type nobody chose.
+    const string rt = WorkflowSteps::untouchedRunType(ready[i]);
+    names += (names.empty() ? "" : ", ") + ready[i]->getName() +
+             (rt.empty() ? "" : " (run type still " + rt + ")");
   }
   if (urls.empty()) return;
   // No run log exists before a step runs, so the step carries the note.

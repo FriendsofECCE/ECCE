@@ -553,8 +553,11 @@ private:
     if (b && playRect(*b).Contains(at)) {
       const string why = playBlocker(*b);
       // Launchable but not as it stands (no deck or no machine): say why.
-      const string note = b->step->getProp(VDoc::getEcceNamespace() +
-                                           WorkflowSteps::kNotReadyProp);
+      string note = b->step->getProp(VDoc::getEcceNamespace() +
+                                     WorkflowSteps::kNotReadyProp);
+      const string rt = WorkflowSteps::untouchedRunType(b->step);
+      if (note.empty() && !rt.empty())
+        note = "its run type is still " + rt + ", as it was made";
       tip = !why.empty() ? wxString::FromUTF8(("Cannot launch: " + why).c_str())
           : note.empty() ? wxString("Launch this step")
                          : wxString::FromUTF8(("Launch this step; " + note).c_str());
