@@ -1043,13 +1043,22 @@ TransportResult OpenSshTransport::runImpl(const std::string& script, int timeout
   // The script is read from fd 3 and stdin is /dev/null, as in DirectTransport.
   std::string full = "exec 3<&-\n" + envp + (useDir ? withDir(script) : script);
   res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
-  if (wantsMaster(res) && openMaster())
-    res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
-                                      timeoutSec);
+  //  Another process can move the overflow index between the check of a master
+  //  and the command: its login may still be open then, and is joined here.
+  auto again = [&]() {
+    for (int n = 0; n <= kMaxOverflow; n++) {
+      const int checked = p_usedIdx;
+      res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
+                                        timeoutSec);
+      if (p_usedIdx == checked || !mentions(lower(res.err), kLoginText) ||
+          !wantsMaster(res) || !openMaster())
+        return;
+    }
+  };
+  if (wantsMaster(res) && openMaster()) again();
   noteForwardingRefused(res);
   for (int n = 0; n < kMaxOverflow && nextOverflowMaster(res); n++)
-    res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
-                                      timeoutSec);
+    again();
   explain(res);
   return res;
 }

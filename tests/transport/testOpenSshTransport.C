@@ -124,7 +124,10 @@ int main()
     // and ssh's own login after that is denied (BatchMode, password only).
     "  ownroom)\n"
     "    deny() { echo \"u@$host: Permission denied (publickey,password).\" >&2; exit 255; }\n"
-    "    if [ -n \"$op\" ]; then [ -e \"$cp\" ] && exit 0\n"
+    "    if [ -n \"$op\" ]; then\n"
+    // <cp>.move: another process moves to the first master just after this check.
+    "      [ ! -e \"$cp.move\" ] || { rm \"$cp.move\"; echo 0 > \"${cp%-*}.idx\"; }\n"
+    "      [ -e \"$cp\" ] && exit 0\n"
     "      echo \"Control socket connect($cp): No such file or directory\" >&2; exit 255; fi\n"
     "    if [ -n \"$master\" ]; then\n"
     "      ans=$(\"$SSH_ASKPASS\" \"u@$host's password: \") || deny\n"
@@ -564,6 +567,19 @@ int main()
           std::to_string(count(v, 1)) + " ok, " + std::to_string(lines(asklog)) + " dialogs");
     check("#684 the index came round to the first master", slurp(base + ".idx") == "0\n",
           slurp(base + ".idx"));
+
+    // Another process moves the index between this one's check and its command:
+    // it joins the login being opened there, not "Permission denied".
+    fullMasters(5);
+    spit(base + "-8.move", "");
+    {
+      OpenSshTransport* x = mk("ownroom", ans);
+      string e;
+      const bool ok = x->connect(e);
+      check("#684 index moved to a master not open yet: connects, one dialog",
+            ok && lines(asklog) == 1, e + ", " + std::to_string(lines(asklog)) + " dialogs");
+      delete x;
+    }
 
     // Every master full: no dialog, no "refused", and the caller is told so
     // (RCommand then neither falls back to libssh nor parks it as a login).
