@@ -2844,6 +2844,12 @@ add_test(NAME cpucores COMMAND cpucores_test)
 add_executable(envswitches_test tests/envswitches/envswitches_test.C)
 target_link_libraries(envswitches_test PRIVATE ecceutil)
 add_test(NAME envswitches COMMAND envswitches_test)
+# Help > Report a Problem...: the diagnostic script as on macOS (#1100).
+if(NOT WIN32)
+  add_test(NAME reportproblem_diagnose COMMAND ${PYTHON3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/reportproblem/diagnose_test.py
+    ${CMAKE_SOURCE_DIR}/packaging/ecce-diagnose)
+endif()
 
 # The viewer's software/hardware OpenGL path choice (#566).
 add_executable(glpath_test tests/glpath/glpath_test.C)
