@@ -3869,14 +3869,26 @@ table, `predict` applies a saved model, `columns` lists a table's columns and
 
     ecce-umbrella windows <pull calc> [--spacing 0.1] [--from D] [--to D]
     ecce-umbrella extract <pull calc> --out DIR [same choices]
-    ecce-umbrella wham <window calc>... [--bins 200] [--temp 300] [--begin PS] [--zero end|min|none] [--jacobian]
+    ecce-umbrella wham <window calc>... [--bins 200] [--temp K] [--begin PS] [--zero end|min|none] [--jacobian] [--engine own|gmx]
 
 Umbrella sampling from a stored GROMACS pull run; talks to no ECCE session.
 `windows` lists the frames of the pull trajectory at the chosen spacing of the
 pull coordinate (frame, time, distance); `extract` writes `window_NN.gro` (the
-whole system, box included) into `DIR`; `wham` runs `gmx wham` on the windows'
-`topol.tpr` and `pullf.xvg` and prints the PMF (kJ/mol) and the histograms,
-with overlap warnings. `--begin PS` leaves out the first PS ps of each window,
+whole system, box included) into `DIR`; `wham` prints the PMF
+(kJ/mol) and the histograms, with overlap warnings. It is ECCE's own WHAM on the
+windows' `pullx.xvg` and `pullf.xvg` (or the stored PULLTIME, PULLDIST,
+PULLFORCE) and needs numpy, not gmx. The spring comes from the forces against
+the distances (JSON `springs`: `k` in kJ/mol/nm², `centre` in nm), or from the
+window's `gromacs.mdp` when there are no distances. `--temp` is by default the
+`ref-t` of the windows' `.mdp`, else 300 K. The error is one standard deviation
+from blocks of the runs: JSON `pmf.error` beside `pmf.pmf` (null where not
+known), `error` of each minimum (against the zero) and barrier (against the
+deepest minimum), and `error_text` with the block lengths; CSV column
+`pmf_error_kJ_per_mol`. JSON `notes`: gaps (neighbours sharing under 1 %; the
+height across a gap is not known), windows not used and why, a temperature that
+differs from the runs'. `pmf.pmf` is null in bins without data. `--progress`
+names on stderr the window being read. `--engine gmx` runs `gmx wham` on
+`topol.tpr` and `pullf.xvg` instead, without errors. `--begin PS` leaves out the first PS ps of each window,
 counted from that window's own start whatever its clock (0, everything, by
 default). For each window it gives the mean distance, the spread (standard
 deviation) and the shift of the mean from the first half of the run to the

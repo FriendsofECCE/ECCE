@@ -53,7 +53,15 @@ const wxWindowID ID_TAB0 = wxNewId();
 const wxWindowID ID_TAB1 = wxNewId();
 
 wxString U8(const std::string& s) { return wxString::FromUTF8(s.c_str()); }
-double numOf(const MiniJson& v) { return atof(v.str().c_str()); }
+//  null is a number that is not known: no point in a plot
+double numOf(const MiniJson& v) { return v.isNull() ? std::nan("") : atof(v.str().c_str()); }
+
+//  " +- 0.50", or nothing where no error is known
+wxString errorOf(const MiniJson& v)
+{
+  const double e = numOf(v.get("error"));
+  return std::isfinite(e) ? U8(" \u00b1 ") + wxString::Format("%.2f", e) : wxString();
+}
 
 const std::vector<double> *valuesOf(IPropCalculation *calc, const char *key)
 {
@@ -485,7 +493,14 @@ bool PullPanel::umbrellaWham(bool jacobian)
     return v;
   };
   const MiniJson& pmf = j.get("pmf");
-  p_pmf->addCurve(column(pmf.get("distance")), column(pmf.get("pmf")), "PMF");
+  const std::vector<double> y = column(pmf.get("pmf")), err = column(pmf.get("error"));
+  const int curve = p_pmf->addCurve(column(pmf.get("distance")), y, "PMF");
+  if (err.size() == y.size()) {
+    //  a bar at every bin would hide the curve
+    std::vector<double> low(y.size(), std::nan("")), high(low);
+    for (size_t i = 5; i < y.size(); i += 10) { low[i] = y[i] - err[i]; high[i] = y[i] + err[i]; }
+    p_pmf->setCurveErrorBars(curve, low, high);
+  }
   const std::vector<double> hx = column(j.get("histograms").get("distance"));
   int w = 0;
   for (const MiniJson& c : j.get("histograms").get("counts").items())
@@ -505,13 +520,13 @@ bool PullPanel::umbrellaWham(bool jacobian)
   const double gmin = j.get("global_minimum").isNull() ? 0
                     : numOf(j.get("global_minimum").get("distance"));
   for (const MiniJson& m : j.get("minima").items())
-    text += wxString::Format("\nminimum %.3f nm  %.2f kJ/mol%s",
-                             numOf(m.get("distance")), numOf(m.get("pmf")),
+    text += wxString::Format("\nminimum %.3f nm  %.2f%s kJ/mol%s",
+                             numOf(m.get("distance")), numOf(m.get("pmf")), errorOf(m),
                              numOf(m.get("distance")) == gmin ? "  (deepest)" : "");
   for (const MiniJson& m : j.get("barriers").items())
-    text += wxString::Format("\nmaximum %.3f nm  %.2f kJ/mol: barrier %.2f kJ/mol "
+    text += wxString::Format("\nmaximum %.3f nm  %.2f kJ/mol: barrier %.2f%s kJ/mol "
                              "above the deepest minimum", numOf(m.get("distance")),
-                             numOf(m.get("pmf")), numOf(m.get("height")));
+                             numOf(m.get("pmf")), numOf(m.get("height")), errorOf(m));
   if (!j.get("depth").isNull())
     text += wxString::Format("\nhighest - lowest: %.2f kJ/mol", numOf(j.get("depth")));
   const int nwarn = (int)j.get("warnings").items().size();
@@ -520,6 +535,7 @@ bool PullPanel::umbrellaWham(bool jacobian)
                              nwarn == 1 ? "" : "s");
   const wxString moving = U8(j.get("moving").str());
   if (!moving.empty()) text += "\n" + moving + ".";
+  for (const MiniJson& m : j.get("notes").items()) text += "\n" + U8(m.str()) + ".";
 
   wxString d = wxString::Format("PMF from %d windows at %g K%s.\nProfile shown from %.3f "
       "to %.3f nm (the ends without histogram data are cut).\nExtrema are significant "
@@ -539,6 +555,8 @@ bool PullPanel::umbrellaWham(bool jacobian)
                           U8(o.get("from").str()), U8(o.get("to").str()),
                           numOf(o.get("at")), 100 * numOf(o.get("overlap")));
   for (const MiniJson& m : j.get("warnings").items()) d += "\nwarning: " + U8(m.str());
+  for (const MiniJson& m : j.get("notes").items()) d += "\n" + U8(m.str()) + ".";
+  if (!j.get("error_text").str().empty()) d += "\n\n" + U8(j.get("error_text").str()) + ".";
   d += "\n" + leftOut;
   d += "\nWindows: mean distance, its spread, and how far the mean moves from the\n"
        "first half of the run to the second (nm):";
@@ -553,12 +571,12 @@ bool PullPanel::umbrellaWham(bool jacobian)
                             numOf(m.get("shift")), name,
                             m.get("moving").boolean() ? "  still moving" : "");
     } else {
-      d += wxString::Format("\n%2d  no distances stored    %s", (int)wn + 1, name);
+      d += wxString::Format("\n%2d  no distances to use    %s", (int)wn + 1, name);
     }
     wn++;
   }
   if (!moving.empty()) d += "\n" + moving + ".";
-  d += "\n\nCommands:";
+  d += "\n\nMade with:";
   for (const MiniJson& c : j.get("commands").items()) d += "\n" + U8(c.str());
   p_details = d;
   if (p_detailsDlg) { p_detailsText->SetValue(p_details); p_detailsText->ShowPosition(0); }

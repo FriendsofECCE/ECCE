@@ -8,14 +8,14 @@ fixtures/umbrella-nacl.  Then
   1. the Organizer hook `umbrellawindows` makes the -eq and production tasks:
      names, links, each task's own window .gro, Ready, and an .mdp with
      pull-coord1-rate 0 and the step count asked for;
-  2. real window runs (the fixture's topol.tpr and pullf.xvg) go into the
-     first production tasks, which are set Complete;
+  2. real window runs (the fixture's pullf.xvg, and the distances that go
+     with it) go into the first production tasks, which are set Complete;
   3. the Builder's Umbrella sampling page finds windows, runs WHAM, exports
      the CSV and draws the PMF.
 
     tests/apps/umbrella_panel_test.py [--build build-cmake] [--png FILE]
 
-Exit status 77 (skip) without gmx, Xvfb, binaries or the fixture.
+Exit status 77 (skip) without gmx (for the frames), Xvfb, binaries or the fixture.
 """
 import argparse
 import glob
@@ -125,6 +125,20 @@ def table(item, rows):
                 '<string name="WINDOWSTATE" units="NA">%s</string>\n' % "|".join(rows))
 
 
+def windowRun(w, to):
+    """A stored window's results as a job sends them; the fixture keeps the
+    force only, and the spring in its .mdp gives the distance."""
+    shutil.copy(os.path.join(w, "pullf.xvg"), to + "pullf.xvg")
+    if os.path.exists(os.path.join(w, "pullx.xvg")):
+        shutil.copy(os.path.join(w, "pullx.xvg"), to + "pullx.xvg")
+        return
+    mdp = open(os.path.join(w, "gromacs.mdp")).read()
+    k, centre = [float(re.search(r"pull-coord1-%s\s*=\s*(\S+)" % x, mdp).group(1)) for x in ("k", "init")]
+    t, f = xvg(os.path.join(w, "pullf.xvg"))[:2]
+    with open(to + "pullx.xvg", "w") as h:
+        h.writelines("%.4f\t%.6g\n" % (a, centre - b / k) for a, b in zip(t, f))
+
+
 def runAll(s, org, display, env, wrappers, args, png, pull, sdir, base, wins, last):
     """`<pull>-windows`: its input against the .mdp of the window tasks made
     above, the table on the page while it runs, and WHAM over both kinds."""
@@ -156,8 +170,7 @@ def runAll(s, org, display, env, wrappers, args, png, pull, sdir, base, wins, la
     os.makedirs(os.path.join(item, "Props"), exist_ok=True)
     done = len(wins)
     for i, w in enumerate(wins):
-        for f in os.listdir(w):
-            shutil.copy(os.path.join(w, f), os.path.join(outputs, "w%02d_%s" % (last + 1 + i, f)))
+        windowRun(w, os.path.join(outputs, "w%02d_" % (last + 1 + i)))
     waiting = ["%s %s waiting - 0 0" % (r[1], r[2]) for r in rows]
 
     def job():
@@ -344,8 +357,7 @@ def main():
         for i, w in enumerate(wins):
             prod = os.path.join(sdir, names[2 * i + 1], "Outputs")
             os.makedirs(prod, exist_ok=True)
-            for f in os.listdir(w):
-                shutil.copy(os.path.join(w, f), prod)
+            windowRun(w, os.path.join(prod, ""))
             org.ask("setstate file://%s completed" % os.path.join(sdir, names[2 * i + 1]))
         check(len(wins) >= 4, "%d window runs stored" % len(wins))
 

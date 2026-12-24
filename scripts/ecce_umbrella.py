@@ -695,10 +695,13 @@ def gap_notes(counts, means):
                 for m in order:
                     if group[m] == old:
                         group[m] = new
-    return ["Gap between the windows at %.3f and %.3f nm: they share almost no data, so the height of "
-            "the PMF on one side against the other is not known. Add windows there"
-            % (means[i], means[j]) for i, j in zip(order, order[1:])
+    gaps = ["%.3f and %.3f nm" % (means[i], means[j]) for i, j in zip(order, order[1:])
             if group[i] != group[j]]
+    if not gaps:
+        return []
+    return ["Gap%s between the windows at %s: they share almost no data, so the height of the PMF "
+            "on one side against the other is not known. Add windows there"
+            % ("" if len(gaps) == 1 else "s", ", at ".join(gaps))]
 
 
 def _list(numbers):
@@ -757,10 +760,12 @@ def own_wham(a, calcs):
     if min(len(w["x"]) for w in used) >= 2 * MIN_BLOCKS:
         replicas = kt * block_replicas(used, bias, edges, f)
         size = [len(w["x"]) * w["dt"] / w["blocks"] for w in used]
-        text = ("one standard deviation, from %d to %d blocks per window of %.3g to %.3g ps; the "
-                "distances are correlated over up to %.3g ps"
-                % (min(w["blocks"] for w in used), max(w["blocks"] for w in used),
-                   min(size), max(size), max(w["tau"] for w in used)))
+        def span(v, form):
+            lo, hi = form % min(v), form % max(v)
+            return lo if lo == hi else "%s to %s" % (lo, hi)
+        text = ("one standard deviation, from %s blocks per window of %s ps; the distances are "
+                "correlated over up to %.3g ps" % (span([w["blocks"] for w in used], "%d"),
+                                                   span(size, "%.3g"), max(w["tau"] for w in used)))
         short = [w["number"] for w in used if w["short"]]
         if short:
             text += (". Window%s %s %s too short for independent blocks: the true error is larger"
