@@ -351,9 +351,12 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
   vector<string> label(ch.levels.size());
   vector<int> laneW(std::max<size_t>(nf, 1), 0);
   int moLabelW = 0;
+  int pitch = sh;                // of a label line, with its lowered subscript
   for (const FragDiagramLevel& l : ch.levels) {
     label[l.id] = levelLabel(d, l);
-    const int w = ext(label[l.id], true).x;
+    const wxSize e = ext(label[l.id], true);
+    const int w = e.x;
+    pitch = std::max(pitch, e.y);
     if (l.fragment < 0) moLabelW = std::max(moLabelW, w);
     else if (l.fragment < (int)nf) laneW[l.fragment] = std::max(laneW[l.fragment], w);
   }
@@ -363,7 +366,6 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
   vector<vector<int> > column(nf + 1);
   for (const FragDiagramLevel& l : ch.levels)
     column[l.fragment < 0 || l.fragment >= (int)nf ? 0 : l.fragment + 1].push_back(l.id);
-  const int pitch = sh + 1;
   int needPlot = 80;
   for (const vector<int>& c : column) needPlot = std::max(needPlot, ((int)c.size() + 1) * pitch);
 
@@ -492,7 +494,7 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
       for (int id : c) { cy.push_back((int)std::lround(ax.y(ch.levels[id].energy))); en.push_back(ch.levels[id].energy); }
       MoLabelRows::openRows(cy, [](size_t, size_t) { return BAR_H + 4; }, plotTop + 4, plotBottom - 4, &en);
       vector<MoLabelRows::LabelRow> rows;
-      MoLabelRows::labelRows(cy, en, sh, pitch, plotTop, plotBottom, rows);
+      MoLabelRows::labelRows(cy, en, pitch, pitch, plotTop, plotBottom, rows);
       for (size_t i = 0; i < c.size(); i++) ly[c[i]] = cy[i] + 0.5;
       for (const MoLabelRows::LabelRow& r : rows)
         for (int i : r.levels) labelY[c[i]] = r.y + 0.5;
