@@ -3152,6 +3152,8 @@ add_executable(site_label_test tests/siteops/site_label_test.C)
 target_include_directories(site_label_test PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(site_label_test PRIVATE eccetdat ecceutil)
 add_test(NAME site_labels COMMAND site_label_test)
+set_tests_properties(site_labels PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=sitelabels;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/sitelabels-home")
 
 # tests/polymer (#694): polymer crystals from a repeat unit, wx-free.  A
 # space-group name goes through genmollat, found on PATH.
@@ -6507,6 +6509,8 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(cell_files PRIVATE eccetdat ecceutil)
   file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/cell_files_work)
   add_test(NAME cell_files COMMAND cell_files ${CMAKE_BINARY_DIR}/cell_files_work)
+  set_tests_properties(cell_files PROPERTIES
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=cellfiles;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/cellfiles-home")
   # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
   add_executable(mmcif tests/cifio/mmcif.C)
   target_link_libraries(mmcif PRIVATE eccetdat ecceutil)
