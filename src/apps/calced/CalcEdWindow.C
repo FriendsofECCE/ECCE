@@ -37,6 +37,10 @@ void registerCalcEdInProcess()
 {
   ToolTabs::addCommand("setup", [](const wxString& arg) -> wxString {
     CalcEd *ed = dynamic_cast<CalcEd*>(ToolTabs::activeTool());
+    // Windowed: there are no tabs, the editor is a window of its own.
+    if (!ToolTabs::enabled())
+      for (wxWindow *w : wxTopLevelWindows)
+        if (CalcEd *c = dynamic_cast<CalcEd*>(w)) if (c->IsShown()) ed = c;
     return ed ? ed->setupCommand(arg) : wxString("not a set-up tab");
   });
   InProcessTools::add(CALCED, openCalcEd);
