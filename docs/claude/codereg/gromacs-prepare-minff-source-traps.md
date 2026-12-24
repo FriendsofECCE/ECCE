@@ -39,12 +39,11 @@ issues: [930, 241, 262]
   task's output structure among its *configurations*, never under Outputs, so
   a finished Prepare's `chemsys.pdb` was invisible and the .mdp said false.
   `getTaskFragmentSummary` now looks under Outputs first.
-- **Bundling.** `minff_topology.py` looks first for a bundled atomipy
-  (`<root>/lib/python/atomipy/`) and min.ff (`<root>/data/minff/min.ff/`),
+- **Bundling.** `minff_topology.py` looks first for a bundled min.ff
+  (`<root>/data/minff/min.ff/`),
   `<root>` being `$ECCE_HOME` or the tree the script sits in, then
-  `ECCE_ATOMIPY_PYTHON` / `ECCE_MINFF_DIR`, then the pinned download. A
-  bundled atomipy still needs numpy, scipy and tqdm from the python that runs
-  it.
+  `ECCE_MINFF_DIR`, then the pinned download. The typing is
+  `scripts/ecce_minerals.py` beside it, without numpy.
 - **genion -rmin.** The editor's "Minimum ion distance" is recipe key `RMIN`
   (model `ionMinDistance`, default 0.6 nm = genion's own); `gensub` passes
   `-rmin` only when it differs, and `GmxPrepare::verifyText` mirrors that. A

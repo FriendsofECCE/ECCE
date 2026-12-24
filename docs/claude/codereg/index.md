@@ -245,6 +245,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS Prepare: merged chains give one posre.itp; unmerged chains all restrain under POSRES (gensub adds POSRES_<id>); editconf -center needs -c](gromacs-prepare-per-chain-restraints-and-box-centre.md)
 - [GROMACS Prepare, mineral source with ClayFF: build flags, hidden MINFF rows, defines live in topol.top](gromacs-prepare-clayff-source.md)
 - [The Builder draws modes on the last GEOMTRACE step, so a code that reorients must deliver one (NWChem frequency-only runs did not)](geometry-and-normal-modes-share-the-codes-frame.md)
+- [Minerals are typed by ecce_minerals.py, not atomipy: where the two differ on purpose, float32 and order of sums (#1167)](ecce-minerals-replaces-atomipy-1167.md)
 - [Every release updates the bundled atomipy and min.ff](every-release-updates-bundled-atomipy-and-minff.md)
 - [ClayFF for GROMACS: unit conversions, the cao/cah R0 misprint, where atomipy's clayff() disagrees with Table 1](clayff-gromacs-conversions-and-cao-cah.md)
 - [Water already in a ClayFF input structure stays inside MIN: SPC terms in min.itp, atomipy's shifted angle list (#1470)](clayff-water-in-the-input-structure-1470.md)

@@ -25,7 +25,8 @@ in and out; files, words and options stay in the Python script.
   it per reflection or per pixel is slow; give it the whole list.
 - `ecce-qsar` uses the same blocks (`_numerics()` in `ecce_qsar_chemo.py`). Threads:
   `include/util/ParallelFor.H`.
-- Left on the client: `minff_topology.py` (the bundled atomipy). `ecce-mlp` uses
+- `minff_topology.py` types minerals with `ecce_minerals.py`, plain Python (see
+  codereg/ecce-minerals-replaces-atomipy-1167.md). `ecce-mlp` uses
   numpy on the compute machine only.
 - A panel that starts such a script needs no change: the script finds the program
   beside itself. It must end the script with `wxKILL_CHILDREN`, as the Diffraction
