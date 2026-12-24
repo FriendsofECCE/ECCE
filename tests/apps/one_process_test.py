@@ -842,7 +842,9 @@ def runTabs(display):
                 # "pending" until the window is mapped
                 orgAsks.append(ask_until_settled(append, _display, "orgwindowinfo"))
             append("windowmenu", 2)
+            append("walkmenus", 3)
             append("windowmenu 1", 3)          # Builder through the menu
+            append("walkmenus", 3)              # the Builder's own menus
             append("mainwindow", 2)
             append("windowmenu 0", 3)
             append("mainwindow", 2)
@@ -889,6 +891,11 @@ def runTabs(display):
               wm[2].startswith("0:Organizer* 1:"),
               "every bar has a Window menu listing the tabs; choosing an "
               "entry switches the tab", str(wm))
+        walks = pb.answers(log, "walkmenus")
+        check(len(walks) == 2 and all(re.match(r"\d+ menus [1-9]\d+ items", w)
+                                      for w in walks),
+              "the pointer can move over every item of the Organizer's and "
+              "the Builder's menus (#1239)", str(walks))
         check(len(mw) == 3 and "Organizer" in mw[1] and " \u2013 " in mw[1]
               and " \u2013 " not in mw[0] and " \u2013 " not in mw[2],
               "the window title names the active tab and keeps "

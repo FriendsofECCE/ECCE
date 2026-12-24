@@ -4119,7 +4119,7 @@ void CalcMgr::runTestCommand(const string& line)
                command == "greywatch" ||
                command == "tabtips" || command == "nexttab" ||
                command == "prevtab" || command == "tabkey" || command == "tabsteps" ||
-               command == "windowitems") {
+               command == "windowitems" || command == "walkmenus") {
       // Tools as tabs (#983): list, select, Open in Window, Move to Tabs,
       // the Windows and tabs setting, the tab's right-click menu.
       wxString result;
@@ -17933,6 +17933,8 @@ void CalcMgr::autoRefreshJobsCheck()
 bool CalcMgr::autoRefreshIdle() const
 {
   if (p_disablerCount > 0 || p_disabler || p_uiBusy > 0 || p_batch) return false;
+  // A context panel's own menu: the reload would delete the table under it.
+  if (ewxPopupMenuOpen()) return false;
   // A reload deletes and rebuilds the folder's tree items and Resources.  The
   // example import (its progress dialog) and wxYield loops pump timers while
   // holding such pointers, so a reload from inside them is a use-after-free.

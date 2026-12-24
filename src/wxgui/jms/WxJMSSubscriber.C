@@ -121,10 +121,12 @@ bool WxJMSSubscriber::resumeMessaging() {
 
 void WxJMSSubscriber::deferMessages(bool on) {
   p_deferring = on;
-  if (on || p_deferred.empty() || !wxTheApp) return;
+  if (on || p_deferred.empty()) return;
   auto waiting = std::make_shared<std::vector<std::pair<string, JMSMessage> > >();
   waiting->swap(p_deferred);
-  wxTheApp->CallAfter([this, waiting]() {
+  // Queued on this handler, not on wxTheApp: wx drops the call with the
+  // subscriber, which a tab closed right after its launch takes with it.
+  CallAfter([this, waiting]() {
     for (auto& m : *waiting) deliver(m.first, m.second);
   });
 }

@@ -35,7 +35,9 @@ class wxMenu;
 // Pops up a context menu and runs the chosen item after the menu has
 // closed, not from inside GTK's menu handling: a name prompt opened from
 // there under XWayland received typed text but did not draw it (#311).
+// The session's messages wait until the caller's event handler has returned.
 void ewxPopupMenu(wxWindow *win, wxMenu &menu);
+bool ewxPopupMenuOpen();
 
 class wxToolBar;
 // A tool's rectangle in its toolbar's client coordinates, empty when it

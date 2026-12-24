@@ -21,6 +21,7 @@
 #include "comm/JobFailureReason.H"
 #include "tdat/VibSpectrum.H"
 #include "wxgui/PlotStyle.H"
+#include "wxgui/ewxWindowUtils.H"
 #include "wxgui/ewxConfig.H"
 #include "wxgui/ewxSelectableText.H"
 #include "wxgui/ewxThemeColours.H"
@@ -387,7 +388,7 @@ void ProgressBox::OnContextMenu(wxContextMenuEvent&)
         wxTheClipboard->Close();
       }
   });
-  PopupMenu(&menu);
+  ewxPopupMenu(this, menu);
 }
 
 
