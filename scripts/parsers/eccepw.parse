@@ -77,10 +77,12 @@ def result(lines):
 
 
 def relaxation(lines):
-    energy = lattice = atoms = None
+    energy = lattice = atoms = pressure = None
     for i, line in enumerate(lines):
         if re.match(r'  energy ', line):
             energy = line.split()[1]
+        elif re.match(r'  pressure ', line):      # only with "relax cell"
+            pressure = line.split()[1]
         elif line.startswith('  lattice (bohr)'):
             lattice = rows(lines[i + 1:i + 4], 0, 3, 3)
         elif line.startswith('  atoms (fractional'):
@@ -95,6 +97,8 @@ def relaxation(lines):
           'Angstrom', names, 'XYZ', step=True)
     table('LATTICEVEC', cell, 'Angstrom', '012', 'XYZ', '%.15e', step=True)
     scalar('TEVEC', energy)
+    if pressure is not None:
+        scalar('PRESSVEC', pressure, 'kbar')
     scalar('TE', energy)
 
 

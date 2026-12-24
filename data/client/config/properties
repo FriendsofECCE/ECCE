@@ -307,6 +307,7 @@ Derived		Hexadecapole Moment			HEXPOLE		Hexadecapole	PropVector<Unknown>
 Derived		Polarizability				POLARIZ		Polariz		PropVector<Unknown>
 Derived		Stress Tensor				STRESS		Pressure	PropVector<Unknown>
 Derived		Pressure				PRESSURE	Pressure	PropValue
+Derived		Stress Tensor per Step			STRESSVEC	Pressure	PropTSVecTable<Geometry Step,Coordinate,Coordinate>
 Derived		Hyperpolarizability			HYPERPOL1	Hyperpolariz	PropVector<Unknown>
 #
 #

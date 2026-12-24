@@ -662,6 +662,13 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Unit Cell</name>
+    <group>Geometry</group>
+    <class>UnitCellPanel</class>
+    <consumer>false</consumer>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Stress Tensor</name>
     <group>Geometry</group>
     <class>StressPanel</class>

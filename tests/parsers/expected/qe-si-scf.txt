@@ -134,7 +134,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: 1
       units: NA
 
-[STRESS][PRESSURE]  Script=qe.stress  Freq=all  Skip=0  Lines=4
+[STRESS][PRESSURE][STRESSVEC]  Script=qe.stress  Freq=all  Skip=0  Lines=4
   Begin=total\s+stress
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=223 fed=4 rc=0 first-fed='          total   stress  (Ry/bohr**3)                   (kbar)     P=       29.66'

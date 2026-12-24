@@ -260,6 +260,7 @@ using std::vector;
 #include "MoDiagramPanel.H"
 #include "tdat/PropVector.H"
 #include "PropertyPanelFactory.H"
+#include "UnitCellPanel.H"
 #include "ShapeDropDown.H"
 #include "StructLib.H"
 #include "tdat/FragGraft.H"
@@ -7618,6 +7619,14 @@ void Builder::updatePropertyMenus()
   if (calcHasStructure() && !panelRedundant("Surfaces") &&
       !PropertyPanel::panelExists(urlstr, "Surfaces", this)) {
     createPropertyPanel("Surfaces");
+    needUpate = true;
+  }
+
+  // A periodic result has its cell, whichever code made it.
+  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Unit Cell", this) &&
+      (getSG()->getFragment()->getLattice() || p_calculation->getProperty("LATTICEVEC")) &&
+      UnitCellPanel::hasCell(p_calculation)) {
+    createPropertyPanel("Unit Cell");
     needUpate = true;
   }
 

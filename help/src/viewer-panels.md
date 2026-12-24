@@ -123,8 +123,8 @@ reading, not a prediction of strain without elastic constants.
 
 **Show in viewer** hides or restores the arrows; closing the panel or
 showing another result removes them. The tensor and arrows refer to the
-**final geometry only**, including for vc-relax. Selecting a trace step does
-not supply a stress tensor for that step. A directional stress surface is
+**final geometry only**, including for vc-relax. The stress of each step is in
+the Unit Cell panel and in Geometry Step Plots. A directional stress surface is
 not available.
 
 ## A panel in its own window
@@ -318,13 +318,50 @@ of the point and keeps its run type. Choose the run type you want in the
 Calculation Editor before you launch it: Frequencies to check a maximum (one
 imaginary mode), Transition State to refine it.
 
-## Cell and density along the steps
+## Cell and stress along the steps
 
 When the cell changes from step to step (a variable-cell optimisation or an
 NPT run), Geometry Step Plots also offers the cell lengths a, b, c (Å), the
-angles alpha, beta, gamma (°) and the volume (Å³), and a table below the
-plot of start, final and reference cell with the change in per cent and the density
-(g/cm^3). The reference is the start structure unless you enter another step.
+angles alpha, beta, gamma (°) and the volume (Å³).
+
+A Quantum ESPRESSO relaxation of the cell also has the stress of every step:
+Geometry Step Plots offers its six components and the pressure from its trace,
+in GPa, with tension positive as in the Stress Tensor panel. The start
+structure is not a step, so its stress is not in the plot. CP2K and ECCE-PW
+print the pressure of each step, not the tensor; choose the pressure series.
+
+## The unit cell against a reference
+
+**Properties > Geometry > Unit Cell** shows the final cell of any periodic
+result: a, b, c, the angles, the volume and the density. Choose a reference to
+see the differences, in the unit of the row and in per cent:
+
+- **Step**: a step of this calculation, the first one unless you choose
+  another; 0 is the input structure;
+- **CIF file**: for example the measured structure;
+- **Another calculation**: its final cell, from any of your projects;
+- **Typed values**: a b c α β γ in Å and degrees; one length is enough for a
+  cubic cell, three for a cell with right angles.
+
+A primitive cell and a conventional cell of the same crystal look different:
+silicon has 60° and 3.9 Å in the one, 90° and 5.4 Å in the other. ECCE sees
+this from the number of atoms, turns the smaller cell into the setting of the
+larger one and says so below the table. When the two cells have no common
+setting, only the volume per formula unit and the density are compared. A
+reference of another substance is not compared.
+
+**Formula units in this cell** comes from the composition (4 for the usual cell
+of NaCl). It is the smallest formula, so a molecular crystal can need another
+number: benzene C₆H₆ counts as CH, 24 in a cell of 4 molecules. Type 4 to get
+the volume and the energy per molecule. For typed values, also give the number
+of formula units in the typed cell.
+
+The energy per formula unit is in Hartree, the difference from another
+calculation in your energy unit. The difference means something only when
+both runs used the same program, method and settings.
+
+Below the comparison is the stress of each step, when the output has it, with
+the pressure in GPa and in kbar (1 GPa = 10 kbar).
 
 ## Energy unit
 

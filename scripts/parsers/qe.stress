@@ -37,8 +37,9 @@
 #
 ################################################################################
 
+import os
 import sys
-from qe_parse import configure_streams, search, scalar
+from qe_parse import configure_streams, remove, search, scalar
 
 configure_streams()
 key, runtype = (sys.argv[1:] + ["", ""])[:2]
@@ -64,3 +65,10 @@ if len(rows) == 3:
                             b"\n".join(rows) + b"\nunits:\nkbar\nEND\n")
     if pressure is not None:
         scalar("PRESSURE", pressure, "kbar")
+    # A step of a relaxation: one tensor per frame. The start structure is no
+    # frame, so its stress stays out and step n here is step n of TEVEC.
+    step = key + "/qeStash.STEP"
+    if os.path.exists(step):
+        remove(step)
+        sys.stdout.buffer.write(b"key: STRESSVEC\nsize:\n1 3 3\nrowlabels:\n0 1 2\ncolumnlabels:\nX Y Z\nvalues:\n" +
+                                b"\n".join(rows) + b"\nunits:\nkbar\nEND\n")
