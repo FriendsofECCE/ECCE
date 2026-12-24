@@ -12,6 +12,7 @@
 #include <iostream>
 #include "ao.hpp"
 #include "basis.hpp"
+#include "ecp.hpp"
 #include "grid.hpp"
 #include "gradient.hpp"
 #include "hessian.hpp"
@@ -159,6 +160,44 @@ static void valence_only_sets(const std::string& dir) {
   check(used > 1000, "potentials found for " + std::to_string(used) + " elements of the sets, " + std::to_string(refused) + " refused");
 }
 
+// The semilocal part against closed forms: one function on the potential's own
+// atom, c r^(n-2) exp(-z r^2) from diffuse to very steep.
+void semilocal_closed_forms(const std::string& bdir) {
+  for (int l = 0; l < 2; ++l)
+    for (int n = 0; n < 3; ++n) {
+      double worst = 0;
+      std::string at;
+      for (double z : {0.05, 1.0, 50.0, 5000.0, 1e6, 1e8}) {
+        const double a = 1, p = 2 * a + z, c = 10000;
+        BasisLibrary lib(bdir);
+        ShellDef s;
+        s.l = l;
+        s.exps = {a};
+        s.coefs = {1.0};
+        lib.set_explicit(4, {s});
+        EcpDef e;
+        e.ncore = 2;
+        e.local.push_back({2, 1.0, 0.0});
+        e.semilocal[l].push_back({n, z, c});
+        lib.set_explicit_ecp(4, e);
+        Molecule m;
+        Atom be;
+        be.Z = 4;
+        m.atoms.push_back(be);
+        const Mat V = ecp_matrix(Basis(m, lib, "test", true));
+        // <r^(n-2) exp(-z r^2)> of r^l exp(-a r^2).
+        const double k = l + 1.5, q = k + 0.5 * n - 1;
+        const double want = c * std::tgamma(q) / std::tgamma(k) * std::pow(2 * a, k) / std::pow(p, q);
+        for (int i = 0; i < V.rows(); ++i) {
+          const double off = std::fabs(V(i, i) / want - 1);
+          if (off > worst) worst = off, at = ", worst for the exponent " + std::to_string(z);
+        }
+      }
+      check(worst < 1e-7, "semilocal potential r^" + std::to_string(n - 2) + ", l = " + std::to_string(l) +
+                          ": relative error " + std::to_string(worst) + at);
+    }
+}
+
 int main(int argc, char** argv) {
   check_kernels(kernels_base);
 #ifdef ECCE_QM_AVX2
@@ -184,6 +223,7 @@ int main(int argc, char** argv) {
     check(said.empty() && held == 28 && core == 28, std::string("Ag has its potential of 28 electrons: ") + bname);
   }
   valence_only_sets(bdir);
+  semilocal_closed_forms(bdir);
   check(lib.ecp("def2-SVP", 36) == nullptr, "Kr has no core potential in def2-SVP");
   check(!lib.shells("def2-SVP", 36).empty(), "Kr has an all-electron def2-SVP");
 
