@@ -3184,7 +3184,8 @@ the pressure during production (NPT). `HoldSteps` (0 = none) adds steps at the e
 `TemperatureRamp` or `PressureRamp`; production, and with it the averages, is then the hold; refused with `ContinueFrom`.
 `Restrain` (0/1) puts springs to the start position on `RestrainAtoms`
 `all heavy atoms but water and ions` (theory Molecular only) or `atoms by number` (`RestrainNumbers`, `1-20, 45`), with `RestrainForce`
-(kJ/mol/nm2) and `RestrainRelease` `after equilibration`|`in four steps` (a quarter after each quarter of the equilibration)|`never`;
+(kJ/mol/nm2) and `RestrainRelease` `after equilibration`|`in four steps` (a quarter after each quarter of the equilibration)|`never`; the first two need a stage
+before production (`StageMinimise`, `StageHeating`, `StageEquilibrate`; the steps need the last);
 refused with `Stretch`; dynamics only; test `lammps_restraints`.
 GPUs (`launch_gpus`): gensub asks `lmp -h` and writes `-k on g N -sf kk` or `-sf gpu -pk gpu N`; a program without either
 fails with a sentence; `LAMMPSGpu`, `LAMMPSGpuModules` in CONFIG as for GROMACS. Atoms held with the Builder's Fix Atoms do

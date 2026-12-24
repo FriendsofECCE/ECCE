@@ -68,6 +68,25 @@ class LammpsRunTypePanel(EccePanel):
                                          export=1)
             minSizer.AddWidget(self.maxSteps)
             self.panelSizer.Add(minSizer)
+            elasticSizer = EcceBoxSizer(self, label="Elastic constants after the minimisation", cols=1)
+            self.elastic = EcceCheckBox(self,
+                                        name="ES.Runtype.LAMMPS.Elastic",
+                                        default=False,
+                                        label=" Elastic constants of the crystal",
+                                        export=1)
+            elasticSizer.AddWidget(self.elastic)
+            self.elasticStrain = EcceFloatInput(self,
+                                                unit="%",
+                                                name="ES.Runtype.LAMMPS.ElasticStrain",
+                                                default=0.1,
+                                                hardRange="(0..5]",
+                                                label="Strain, both ways:",
+                                                export=1)
+            elasticSizer.AddWidget(self.elasticStrain)
+            self.elasticNote = wx.StaticText(self, label="The relaxed cell is strained in six ways, both ways each, and minimised again.\n"
+                                 "For a periodic crystal; relax the cell as well.")
+            elasticSizer.AddWidget(self.elasticNote)
+            self.panelSizer.Add(elasticSizer)
 
         if EcceGlobals.Theory == "KremerGrest":
             beadSizer = EcceBoxSizer(self, label="Molecular Dynamics (reduced units)", cols=1)
@@ -112,23 +131,6 @@ class LammpsRunTypePanel(EccePanel):
                                      export=1)
             beadSizer.AddWidget(self.seed)
             self.panelSizer.Add(beadSizer)
-
-            elasticSizer = EcceBoxSizer(self, label="Elastic constants after the minimisation", cols=1)
-            self.elastic = EcceCheckBox(self,
-                                        name="ES.Runtype.LAMMPS.Elastic",
-                                        default=False,
-                                        label=" Elastic constants of the crystal",
-                                        export=1)
-            elasticSizer.AddWidget(self.elastic)
-            self.elasticStrain = EcceFloatInput(self,
-                                                unit="%",
-                                                name="ES.Runtype.LAMMPS.ElasticStrain",
-                                                default=0.1,
-                                                hardRange="(0..5]",
-                                                label="Strain, both ways:",
-                                                export=1)
-            elasticSizer.AddWidget(self.elasticStrain)
-            self.panelSizer.Add(elasticSizer)
 
         elif EcceGlobals.RunType == "Molecular Dynamics":
             # ReaxFF has a key of its own: 1 fs kept from another theory would break the run.
@@ -221,21 +223,6 @@ class LammpsRunTypePanel(EccePanel):
                                               label="Temperature (NVE: at the start):",
                                               export=1)
             mdSizer.AddWidget(self.temperature)
-            self.ramp = EcceCheckBox(self,
-                                     name="ES.Runtype.LAMMPS.TemperatureRamp",
-                                     default=False,
-                                     label=" Change the temperature during production",
-                                     export=1)
-            mdSizer.AddWidget(self.ramp)
-            self.finalTemperature = EcceFloatInput(self,
-                                                   name="ES.Runtype.LAMMPS.FinalTemperature",
-                                                   unit="K",
-                                                   default=300.0,
-                                                   hardRange="(0..)",
-                                                   softRange="[1..3000]",
-                                                   label="Temperature at the end:",
-                                                   export=1)
-            mdSizer.AddWidget(self.finalTemperature)
             self.steps = EcceSpinCtrl(self,
                                       name="ES.Runtype.LAMMPS.Steps",
                                       default=10000,
@@ -260,27 +247,6 @@ class LammpsRunTypePanel(EccePanel):
                                            label="Pressure:",
                                            export=1)
             mdSizer.AddWidget(self.pressure)
-            self.pressureRamp = EcceCheckBox(self,
-                                             name="ES.Runtype.LAMMPS.PressureRamp",
-                                             default=False,
-                                             label=" Change the pressure during production",
-                                             export=1)
-            mdSizer.AddWidget(self.pressureRamp)
-            self.finalPressure = EcceFloatInput(self,
-                                                name="ES.Runtype.LAMMPS.FinalPressure",
-                                                unit="bar",
-                                                default=1.0,
-                                                label="Pressure at the end:",
-                                                export=1)
-            mdSizer.AddWidget(self.finalPressure)
-            self.holdSteps = EcceSpinCtrl(self,
-                                          name="ES.Runtype.LAMMPS.HoldSteps",
-                                          default=0,
-                                          hardRange="[0..)",
-                                          softRange="[0..10000000]",
-                                          label="Steps to hold after the change (0: none):",
-                                          export=1)
-            mdSizer.AddWidget(self.holdSteps)
             self.pressDamp = EcceFloatInput(self,
                                             unit="fs",
                                             name="ES.Runtype.LAMMPS.PressDamp",
@@ -344,45 +310,112 @@ class LammpsRunTypePanel(EccePanel):
                                               export=1)
                 martiniSizer.AddWidget(self.beadShape)
                 self.panelSizer.Add(martiniSizer)
-            elasticSizer = EcceBoxSizer(self, label="Elastic constants during production", cols=1)
-            self.elastic = EcceCheckBox(self,
-                                        name="ES.Runtype.LAMMPS.Elastic",
-                                        default=False,
-                                        label=" Elastic constants of the crystal",
+
+        outSizer = EcceBoxSizer(self, label="Output", cols=1)
+        self.thermoEvery = EcceSpinCtrl(self,
+                                        name="ES.Runtype.LAMMPS.ThermoEvery",
+                                        default=100,
+                                        hardRange="[1..)",
+                                        softRange="[1..100000]",
+                                        label="Energies every (steps):",
                                         export=1)
-            elasticSizer.AddWidget(self.elastic)
-            self.elasticStrain = EcceFloatInput(self,
-                                                unit="%",
-                                                name="ES.Runtype.LAMMPS.ElasticStrainHot",
-                                                default=1.0,
-                                                hardRange="(0..5]",
-                                                label="Strain, both ways:",
-                                                export=1)
-            elasticSizer.AddWidget(self.elasticStrain)
-            self.panelSizer.Add(elasticSizer)
-            heatSizer = EcceBoxSizer(self, label="Thermal conductivity during production", cols=1)
-            self.heat = EcceComboBox(self,
-                                     choices=["no", "fluctuations", "gradient"],
-                                     name="ES.Runtype.LAMMPS.Heat",
-                                     default=0,
-                                     label="Thermal conductivity from:",
+        outSizer.AddWidget(self.thermoEvery)
+        self.frameEvery = EcceSpinCtrl(self,
+                                       name="ES.Runtype.LAMMPS.FrameEvery",
+                                       default=100,
+                                       hardRange="[1..)",
+                                       softRange="[1..100000]",
+                                       label="Trajectory frame every (steps):",
+                                       export=1)
+        outSizer.AddWidget(self.frameEvery)
+        self.panelSizer.Add(outSizer)
+
+        # The rest is for few runs: one row each until it is switched on.
+        if EcceGlobals.RunType == "Molecular Dynamics" and EcceGlobals.Theory != "KremerGrest":
+            rampSizer = EcceBoxSizer(self, label="Change the temperature or the pressure during production", cols=1)
+            self.ramp = EcceCheckBox(self,
+                                     name="ES.Runtype.LAMMPS.TemperatureRamp",
+                                     default=False,
+                                     label=" Change the temperature during production",
                                      export=1)
-            heatSizer.AddWidget(self.heat)
-            self.heatFluxEvery = EcceSpinCtrl(self,
-                                              hardRange="[1..)",
-                                              name="ES.Runtype.LAMMPS.HeatFluxEvery",
-                                              default=5,
-                                              label="Steps between heat fluxes:",
+            rampSizer.AddWidget(self.ramp)
+            self.finalTemperature = EcceFloatInput(self,
+                                                   name="ES.Runtype.LAMMPS.FinalTemperature",
+                                                   unit="K",
+                                                   default=300.0,
+                                                   hardRange="(0..)",
+                                                   softRange="[1..3000]",
+                                                   label="Temperature at the end:",
+                                                   export=1)
+            rampSizer.AddWidget(self.finalTemperature)
+            self.pressureRamp = EcceCheckBox(self,
+                                             name="ES.Runtype.LAMMPS.PressureRamp",
+                                             default=False,
+                                             label=" Change the pressure during production",
+                                             export=1)
+            rampSizer.AddWidget(self.pressureRamp)
+            self.finalPressure = EcceFloatInput(self,
+                                                name="ES.Runtype.LAMMPS.FinalPressure",
+                                                unit="bar",
+                                                default=1.0,
+                                                label="Pressure at the end:",
+                                                export=1)
+            rampSizer.AddWidget(self.finalPressure)
+            self.holdSteps = EcceSpinCtrl(self,
+                                          name="ES.Runtype.LAMMPS.HoldSteps",
+                                          default=0,
+                                          hardRange="[0..)",
+                                          softRange="[0..10000000]",
+                                          label="Steps to hold after the change (0: none):",
+                                          export=1)
+            rampSizer.AddWidget(self.holdSteps)
+            self.panelSizer.Add(rampSizer)
+            restrainSizer = EcceBoxSizer(self, label="Position restraints", cols=1)
+            self.restrain = EcceCheckBox(self,
+                                         name="ES.Runtype.LAMMPS.Restrain",
+                                         default=False,
+                                         label=" Hold atoms near their start with springs",
+                                         export=1)
+            restrainSizer.AddWidget(self.restrain)
+            self.noStageNote = wx.StaticText(self, label="No stage above is switched on, so there is nothing to hold the atoms in:\n"
+                                 "switch one on, or choose never.")
+            restrainSizer.AddWidget(self.noStageNote)
+            self.fourStepsNote = wx.StaticText(self, label="The four steps are parts of the equilibration: switch it on above.")
+            restrainSizer.AddWidget(self.fourStepsNote)
+            # Water and ions are known only in a system prepared as for GROMACS.
+            atoms = ["atoms by number"]
+            if EcceGlobals.Theory == "Molecular":
+                atoms.append("all heavy atoms but water and ions")
+            self.restrainAtoms = EcceComboBox(self,
+                                              name="ES.Runtype.LAMMPS.RestrainAtoms",
+                                              choices=atoms,
+                                              default=len(atoms) - 1,
+                                              label="Atoms:",
                                               export=1)
-            heatSizer.AddWidget(self.heatFluxEvery)
-            self.heatExchangeEvery = EcceSpinCtrl(self,
-                                                  hardRange="[1..)",
-                                                  name="ES.Runtype.LAMMPS.HeatExchangeEvery",
-                                                  default=100,
-                                                  label="Steps between exchanges:",
-                                                  export=1)
-            heatSizer.AddWidget(self.heatExchangeEvery)
-            self.panelSizer.Add(heatSizer)
+            restrainSizer.AddWidget(self.restrainAtoms)
+            self.restrainNumbers = EcceTextInput(self,
+                                                 name="ES.Runtype.LAMMPS.RestrainNumbers",
+                                                 default="",
+                                                 label="Atom numbers (as in 1-20, 45):",
+                                                 export=1)
+            restrainSizer.AddWidget(self.restrainNumbers)
+            self.restrainForce = EcceFloatInput(self,
+                                                name="ES.Runtype.LAMMPS.RestrainForce",
+                                                unit="kJ/mol/nm^2",
+                                                default=1000.0,
+                                                hardRange="(0..)",
+                                                softRange="[10..100000]",
+                                                label="Force constant:",
+                                                export=1)
+            restrainSizer.AddWidget(self.restrainForce)
+            self.restrainRelease = EcceComboBox(self,
+                                                name="ES.Runtype.LAMMPS.RestrainRelease",
+                                                choices=["after equilibration", "in four steps", "never"],
+                                                default=0,
+                                                label="Released (in four steps: during equilibration):",
+                                                export=1)
+            restrainSizer.AddWidget(self.restrainRelease)
+            self.panelSizer.Add(restrainSizer)
             stretchSizer = EcceBoxSizer(self, label="Stretch or shear the cell during production", cols=1)
             self.stretch = EcceCheckBox(self,
                                         name="ES.Runtype.LAMMPS.Stretch",
@@ -425,44 +458,65 @@ class LammpsRunTypePanel(EccePanel):
                                              label="Other directions (free: zero pressure):",
                                              export=1)
             stretchSizer.AddWidget(self.stretchSides)
+            self.stretchNote = wx.StaticText(self, label="The shape changes evenly over the whole production. Not together with\n"
+                                 "restraints, elastic constants or thermal conductivity.")
+            stretchSizer.AddWidget(self.stretchNote)
             self.panelSizer.Add(stretchSizer)
-            restrainSizer = EcceBoxSizer(self, label="Position restraints", cols=1)
-            self.restrain = EcceCheckBox(self,
-                                         name="ES.Runtype.LAMMPS.Restrain",
-                                         default=False,
-                                         label=" Hold atoms near their start with springs",
-                                         export=1)
-            restrainSizer.AddWidget(self.restrain)
-            self.restrainAtoms = EcceComboBox(self,
-                                              name="ES.Runtype.LAMMPS.RestrainAtoms",
-                                              choices=["all heavy atoms but water and ions", "atoms by number"],
-                                              default=0,
-                                              label="Atoms:",
+            elasticSizer = EcceBoxSizer(self, label="Elastic constants during production", cols=1)
+            self.elastic = EcceCheckBox(self,
+                                        name="ES.Runtype.LAMMPS.Elastic",
+                                        default=False,
+                                        label=" Elastic constants of the crystal",
+                                        export=1)
+            elasticSizer.AddWidget(self.elastic)
+            self.elasticStrain = EcceFloatInput(self,
+                                                unit="%",
+                                                name="ES.Runtype.LAMMPS.ElasticStrainHot",
+                                                default=1.0,
+                                                hardRange="(0..5]",
+                                                label="Strain, both ways:",
+                                                export=1)
+            elasticSizer.AddWidget(self.elasticStrain)
+            self.elasticNote = wx.StaticText(self, label="For a periodic crystal in NVT at one temperature. The production is shared by\n"
+                                 "13 cells of different strain, and each needs 13 energy lines or more: with energies\n"
+                                 "every 100 steps at least 16900 steps.")
+            elasticSizer.AddWidget(self.elasticNote)
+            self.panelSizer.Add(elasticSizer)
+            heatSizer = EcceBoxSizer(self, label="Thermal conductivity during production", cols=1)
+            # LAMMPS has no correct heat flux for many-body potentials and charged minerals.
+            ways = ["no", "gradient"]
+            if EcceGlobals.Theory in ("LJ", "EAM", "Molecular"):
+                ways.append("fluctuations")
+            self.heat = EcceComboBox(self,
+                                     choices=ways,
+                                     name="ES.Runtype.LAMMPS.Heat",
+                                     default=0,
+                                     label="Thermal conductivity from:",
+                                     export=1)
+            heatSizer.AddWidget(self.heat)
+            self.heatFluxEvery = EcceSpinCtrl(self,
+                                              hardRange="[1..)",
+                                              name="ES.Runtype.LAMMPS.HeatFluxEvery",
+                                              default=5,
+                                              label="Steps between heat fluxes:",
                                               export=1)
-            restrainSizer.AddWidget(self.restrainAtoms)
-            self.restrainNumbers = EcceTextInput(self,
-                                                 name="ES.Runtype.LAMMPS.RestrainNumbers",
-                                                 default="",
-                                                 label="Atom numbers (as in 1-20, 45):",
-                                                 export=1)
-            restrainSizer.AddWidget(self.restrainNumbers)
-            self.restrainForce = EcceFloatInput(self,
-                                                name="ES.Runtype.LAMMPS.RestrainForce",
-                                                unit="kJ/mol/nm^2",
-                                                default=1000.0,
-                                                hardRange="(0..)",
-                                                softRange="[10..100000]",
-                                                label="Force constant:",
-                                                export=1)
-            restrainSizer.AddWidget(self.restrainForce)
-            self.restrainRelease = EcceComboBox(self,
-                                                name="ES.Runtype.LAMMPS.RestrainRelease",
-                                                choices=["after equilibration", "in four steps", "never"],
-                                                default=0,
-                                                label="Released (in four steps: during equilibration):",
-                                                export=1)
-            restrainSizer.AddWidget(self.restrainRelease)
-            self.panelSizer.Add(restrainSizer)
+            heatSizer.AddWidget(self.heatFluxEvery)
+            self.heatExchangeEvery = EcceSpinCtrl(self,
+                                                  hardRange="[1..)",
+                                                  name="ES.Runtype.LAMMPS.HeatExchangeEvery",
+                                                  default=100,
+                                                  label="Steps between exchanges:",
+                                                  export=1)
+            heatSizer.AddWidget(self.heatExchangeEvery)
+            self.fluxNote = wx.StaticText(self, label="From the heat flux at equilibrium (Green-Kubo), in NVE or NVT. For atoms and\n"
+                                 "molecules without long-range charges. A good value needs 100 000 heat fluxes\n"
+                                 "or more.")
+            heatSizer.AddWidget(self.fluxNote)
+            self.gradientNote = wx.StaticText(self, label="Heat is carried from one layer to another (Müller-Plathe) and the temperature\n"
+                                 "between them is measured, in NVE or NVT. For cells with right angles, without\n"
+                                 "constrained bonds.")
+            heatSizer.AddWidget(self.gradientNote)
+            self.panelSizer.Add(heatSizer)
             restartSizer = EcceBoxSizer(self, label="Restart", cols=1)
             self.writeRestart = EcceCheckBox(self,
                                              name="ES.Runtype.LAMMPS.WriteRestart",
@@ -486,7 +540,6 @@ class LammpsRunTypePanel(EccePanel):
             restartSizer.AddWidget(self.continueFrom)
             self.panelSizer.Add(restartSizer)
 
-        # Kept with the settings, where an edit of the finished input would be lost.
         if EcceGlobals.Theory != "KremerGrest":
             ownSizer = EcceBoxSizer(self, label="Own input lines", cols=1)
             self.ownLines = EcceTextInput(self,
@@ -497,67 +550,68 @@ class LammpsRunTypePanel(EccePanel):
             ownSizer.AddWidget(self.ownLines)
             self.panelSizer.Add(ownSizer)
 
-        outSizer = EcceBoxSizer(self, label="Output", cols=1)
-        self.thermoEvery = EcceSpinCtrl(self,
-                                        name="ES.Runtype.LAMMPS.ThermoEvery",
-                                        default=100,
-                                        hardRange="[1..)",
-                                        softRange="[1..100000]",
-                                        label="Energies every (steps):",
-                                        export=1)
-        outSizer.AddWidget(self.thermoEvery)
-        self.frameEvery = EcceSpinCtrl(self,
-                                       name="ES.Runtype.LAMMPS.FrameEvery",
-                                       default=100,
-                                       hardRange="[1..)",
-                                       softRange="[1..100000]",
-                                       label="Trajectory frame every (steps):",
-                                       export=1)
-        outSizer.AddWidget(self.frameEvery)
-        self.panelSizer.Add(outSizer)
-
         self.AddButtons()
 
+    def ShowWhen(self, on, *widgets):
+        for widget in widgets:
+            self.panelSizer.Show(widget, on, recursive=True)
+
     def CheckDependency(self):
+        """Greys and folds the rows in the order of lammpsruntype.dlg: each
+        change of state is sent."""
         if EcceGlobals.Theory == "KremerGrest":
             return
         if EcceGlobals.RunType == "Geometry":
-            self.elasticStrain.Enable(self.elastic.GetValue())
-            relax = self.relaxCell.GetValue()
+            relax, elastic = self.relaxCell.GetValue(), self.elastic.GetValue()
             self.minPressure.Enable(relax)
             self.cellShape.Enable(relax)
+            self.elasticStrain.Enable(elastic)
+            self.ShowWhen(elastic, self.elasticStrain, self.elasticNote)
         elif EcceGlobals.RunType == "Molecular Dynamics":
             ensemble = self.ensemble.GetValue()
-            heating, settling = self.stageHeating.GetValue(), self.stageEquilibrate.GetValue()
+            minimise, heating, settling = (w.GetValue() for w in (self.stageMinimise, self.stageHeating, self.stageEquilibrate))
             pressure = ensemble == "NPT" or (settling and self.equilibrationEnsemble.GetValue() == "NPT")
-            self.maxSteps.Enable(self.stageMinimise.GetValue())
-            self.heatingFrom.Enable(heating)
-            self.heatingSteps.Enable(heating)
-            self.equilibrationEnsemble.Enable(settling)
-            self.equilibrationSteps.Enable(settling)
-            self.ramp.Enable(ensemble != "NVE")
-            self.finalTemperature.Enable(ensemble != "NVE" and self.ramp.GetValue())
+            stretch, by_rate = self.stretch.GetValue(), self.stretchBy.GetValue() == "rate"
+
+            def rows(on, *widgets):
+                for widget in widgets:
+                    widget.Enable(on)
+                self.ShowWhen(on, *widgets)
+
+            rows(minimise, self.maxSteps)
+            rows(heating, self.heatingFrom, self.heatingSteps)
+            rows(settling, self.equilibrationEnsemble, self.equilibrationSteps)
             self.tempDamp.Enable(ensemble != "NVE" or heating or settling)
             self.pressure.Enable(pressure)
-            self.pressureRamp.Enable(ensemble == "NPT")
-            self.finalPressure.Enable(ensemble == "NPT" and self.pressureRamp.GetValue())
-            self.holdSteps.Enable((ensemble != "NVE" and self.ramp.GetValue()) or (ensemble == "NPT" and self.pressureRamp.GetValue()))
-            self.elasticStrain.Enable(self.elastic.GetValue())
-            self.heatFluxEvery.Enable(self.heat.GetValue() == "fluctuations")
-            self.heatExchangeEvery.Enable(self.heat.GetValue() == "gradient")
-            stretch, by_rate = self.stretch.GetValue(), self.stretchBy.GetValue() == "rate"
-            self.stretchAxis.Enable(stretch)
-            self.stretchBy.Enable(stretch)
-            self.stretchStrain.Enable(stretch and not by_rate)
-            self.stretchRate.Enable(stretch and by_rate)
-            self.stretchSides.Enable(stretch)
-            restrain = self.restrain.GetValue()
-            self.restrainAtoms.Enable(restrain)
-            self.restrainNumbers.Enable(restrain and self.restrainAtoms.GetValue() == "atoms by number")
-            self.restrainForce.Enable(restrain)
-            self.restrainRelease.Enable(restrain)
             self.pressDamp.Enable(pressure or (stretch and self.stretchSides.GetValue() == "free"))
             self.cellShape.Enable(pressure)
+            self.ramp.Enable(ensemble != "NVE")
+            warmer = ensemble != "NVE" and self.ramp.GetValue()
+            rows(warmer, self.finalTemperature)
+            self.pressureRamp.Enable(ensemble == "NPT")
+            denser = ensemble == "NPT" and self.pressureRamp.GetValue()
+            rows(denser, self.finalPressure)
+            rows(warmer or denser, self.holdSteps)
+            restrain, release = self.restrain.GetValue(), self.restrainRelease.GetValue()
+            self.ShowWhen(restrain and release != "never" and not (minimise or heating or settling), self.noStageNote)
+            self.ShowWhen(restrain and release == "in four steps" and not settling and (minimise or heating), self.fourStepsNote)
+            rows(restrain, self.restrainAtoms)
+            rows(restrain and self.restrainAtoms.GetValue() == "atoms by number", self.restrainNumbers)
+            rows(restrain, self.restrainForce, self.restrainRelease)
+            rows(stretch, self.stretchAxis, self.stretchBy)
+            rows(stretch and not by_rate, self.stretchStrain)
+            rows(stretch and by_rate, self.stretchRate)
+            rows(stretch, self.stretchSides)
+            self.ShowWhen(stretch, self.stretchNote)
+            rows(self.elastic.GetValue(), self.elasticStrain)
+            self.ShowWhen(self.elastic.GetValue(), self.elasticNote)
+            fluctuations, gradient = self.heat.GetValue() == "fluctuations", self.heat.GetValue() == "gradient"
+            rows(fluctuations, self.heatFluxEvery)
+            rows(gradient, self.heatExchangeEvery)
+            self.ShowWhen(fluctuations, self.fluxNote)
+            self.ShowWhen(gradient, self.gradientNote)
+            self.ShowWhen(self.writeRestart.GetValue(), self.restartEvery)
+        self.Layout()
 
 
 frame = LammpsRunTypeFrame(None,

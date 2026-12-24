@@ -148,8 +148,14 @@ def activate(key, values, files):
     # The details of a stretched cell count only while it is stretched.
     if key.rsplit('.', 1)[-1] in ('StretchAxis', 'StretchBy', 'StretchSides'):
         changes[key.rsplit('.', 1)[0] + '.Stretch'] = '1'
+    # A restraint is released at the end of a stage; the dialog says so when none is on.
     if key.rsplit('.', 1)[-1] in ('RestrainAtoms', 'RestrainRelease'):
-        changes[key.rsplit('.', 1)[0] + '.Restrain'] = '1'
+        prefix = key.rsplit('.', 1)[0] + '.'
+        changes.update({prefix + 'Restrain': '1', prefix + 'StageEquilibrate': '1'})
+        changes[prefix + 'RestrainNumbers'] = '1-2'
+    # The heat flux at equilibrium is refused for charges; the dialog says so.
+    if key == 'ES.Runtype.LAMMPS.Heat':
+        changes['ES.Theory.LAMMPS.Charges'] = 'none'
     if key == 'ES.Theory.PW.Smearing':
         changes['ES.Theory.PW.Occupations'] = 'Smearing (metal)'
     if key in ('ES.Theory.SCF.LinearAlgorithm', 'ES.Theory.SCF.MixingAlgorithm',

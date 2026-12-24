@@ -120,15 +120,33 @@ def allCodes():
     return [Code(p) for p in sorted(glob.glob(os.path.join(CAP, "*.edml")))]
 
 
-def notOffered():
-    """Codes a default build keeps from the user, by .edml name: packs with an
-    "offer" switch in pack.txt."""
-    blocks = []
+def _defaultOn(switch, depth=0):
+    """Whether a CMake option is on in a default build; its default may be
+    another option."""
+    text = open(os.path.join(REPO, "CMakeLists.txt"), errors="replace").read()
+    m = re.search(r'option\(%s\s+"[^"]*"\s+(\S+?)\)' % switch, text)
+    if not m or depth > 5:
+        return False
+    other = re.match(r"\$\{(\w+)\}$", m.group(1))
+    return _defaultOn(other.group(1), depth + 1) if other else m.group(1) == "ON"
+
+
+def switched():
+    """Codes a build may leave out, by .edml name: {name: its "offer" switch
+    in pack.txt}."""
+    found = {}
     for spec in glob.glob(os.path.join(REPO, "packs", "*", "pack.txt")):
-        if re.search(r"^offer\s", open(spec, errors="replace").read(), re.M):
-            blocks.append(os.path.join(os.path.dirname(spec), "resource.xml"))
-    return {os.path.splitext(name.strip())[0] for path in blocks
-            for name in re.findall(r"<DescriptorFile>([^<]+)", open(path, errors="replace").read())}
+        m = re.search(r"^offer\s+(\w+)", open(spec, errors="replace").read(), re.M)
+        if m:
+            block = open(os.path.join(os.path.dirname(spec), "resource.xml"), errors="replace").read()
+            for name in re.findall(r"<DescriptorFile>([^<]+)", block):
+                found[os.path.splitext(name.strip())[0]] = m.group(1)
+    return found
+
+
+def notOffered():
+    """Codes a default build keeps from the user, by .edml name."""
+    return {name for name, switch in switched().items() if not _defaultOn(switch)}
 
 
 def checkableCodes():

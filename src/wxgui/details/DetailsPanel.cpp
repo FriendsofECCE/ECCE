@@ -227,6 +227,9 @@ void DetailsPanel::build()
         wxString shown = wxString::FromUTF8(it.unit);
         shown.Replace("Angstroms", wxString::FromUTF8("\xC3\x85"));
         shown.Replace("Angstrom", wxString::FromUTF8("\xC3\x85"));
+        if (shown == "A" || shown.EndsWith("/A"))
+          shown = shown.Left(shown.length() - 1) + wxString::FromUTF8("\xC3\x85");
+        shown.Replace("^2", wxString::FromUTF8("\xC2\xB2"));
         w.unitLab = new wxStaticText(this, wxID_ANY,
             "  " + shown + wxString::FromUTF8("\n   " + rng));
         // The Python dialog draws unit/range text one point smaller.
