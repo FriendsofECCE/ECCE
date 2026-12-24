@@ -3734,6 +3734,10 @@ add_test(NAME gromacs_input_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/input_check_test.py)
 set_tests_properties(gromacs_input_check PROPERTIES TIMEOUT 300)
+# #1497: the rigid waters of the bundled force fields.
+add_test(NAME minff_water_geometry
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/water_geometry_test.py)
 add_test(NAME gromacs_remote_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/remote_check_test.py)

@@ -7,3 +7,8 @@ permission to bundle it (October 2026).
 
 Please cite: Holmboe, Lavauzelle and Swai, "MINFF: A Family of Classical Force
 Fields for Minerals with Tunable Angle Terms", arXiv:2610.18220.
+
+Changed by ECCE: opc.itp, [ settles ]: the H-H distance is 0.13712 nm (it was
+0.142461 nm, an H-O-H angle of 109.47 degrees instead of OPC's 103.6). The copy
+in third_party/python/atomipy has the same change. A new min.ff must be
+checked for it: tests/minff/water_geometry_test.py.
