@@ -40,6 +40,8 @@ def mdp(steps, **more):
 
 def do(folder, *words, **more):
     env = dict(os.environ, GMX_MAXBACKUP='-1', OMP_NUM_THREADS='1')
+    if words[0] == 'gmx':
+        del env['OMP_NUM_THREADS']     # mdrun refuses a value other than its -ntomp
     with open(str(folder / 'commands.log'), 'a') as log:
         subprocess.run([str(w) for w in words], cwd=str(folder), env=env, stdout=log, stderr=subprocess.STDOUT, check=True,
                        universal_newlines=True, **more)
@@ -57,7 +59,8 @@ def run(folder, water, ps, cores):
     settle = round(SETTLING / STEP)
     model = PDB.read_text().split('ENDMDL')[0].splitlines()
     (folder / 'in.pdb').write_text('\n'.join(r for r in model if r.startswith('ATOM')) + '\nTER\nEND\n')
-    do(folder, 'gmx', 'pdb2gmx', '-f', 'in.pdb', '-ff', 'amber99sb-ildn', '-water', water, '-ignh', '-o', 'dry.gro')
+    do(folder, 'gmx', 'pdb2gmx', '-f', 'in.pdb', '-ff', 'amber99sb-ildn', '-water', 'select' if water == 'tip4pew' else water, '-ignh', '-o', 'dry.gro',
+       input='3\n')     # -water has no word for tip4pew: its number in watermodels.dat
     do(folder, 'gmx', 'editconf', '-f', 'dry.gro', '-o', 'box.gro', '-c', '-box', '3.3', '3.3', '3.3')
     do(folder, 'gmx', 'solvate', '-cp', 'box.gro', '-cs', 'tip4p.gro' if water.startswith('tip4p') else 'spc216.gro', '-p', 'topol.top',
        '-o', 'wet.gro')
