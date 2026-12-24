@@ -53,6 +53,10 @@ editor. On the run settings page:
 - Tick **Write trajectory (.xtc)** on the Files page and choose an interval small enough to give
   frames every few hundredths of a nanometre of the pull.
 
+Pull runs set up with ECCE 9.7.1 or older after an equilibration began with the
+spring already ahead by the rate times the equilibration time, so repeat them,
+with the input made anew, if you need their force curve.
+
 When the run is complete, its **Properties** list has **Pull Force**: the
 pull force and the centre-of-mass distance against time, with **Export
 .csv...**. **RMSD...** and **Radius of gyration...** open **MD Analysis** on

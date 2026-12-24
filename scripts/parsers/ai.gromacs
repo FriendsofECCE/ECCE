@@ -71,6 +71,8 @@ class Gromacs(Generator):
         note = self.setting('GroupsNote')
         if note:
             lines.append(b'; Note: ' + note + b' use the defined groups, but none is defined; System is used')
+        if self.setting('ClockNote'):
+            lines.append(b'; Note: ' + self.setting('ClockNote'))
         lines.append(b'integrator               = ' + self.Integrator())
         if rt == b'Energy':
             lines.append(b'nsteps                   = 0')
@@ -224,7 +226,8 @@ class Gromacs(Generator):
         return b'\n'.join(b'; ecce-group ' + group.replace(b'=', b' = ', 1) for group in groups)
 
     #  The pull code: one umbrella coordinate between the centres of mass of two
-    #  groups, starting from their present distance.  Positions and forces are
+    #  groups, starting from their present distance: the spring is at start +
+    #  rate*t of the run's clock, which md.gmxtask sets to 0 for it.  Positions and forces are
     #  written every 50 steps to pullx.xvg and pullf.xvg.
     #  A chain is often longer than half the box, and grompp then insists on a
     #  hand-picked pbc atom; the previous step's COM as reference needs none.
@@ -243,8 +246,12 @@ class Gromacs(Generator):
         if geom == b'direction':
             lines.append(b'pull-coord1-vec           = ' + self.value('ES.Runtype.MD.PullVec'))
         lines += [b'pull-coord1-dim           = ' + self.setting('PullDim', b'Y Y Y'), b'pull-coord1-groups        = 1 2']
-        init = self.setting('PullInit')
-        if init and numeric(init) >= 0:
+        #  PullReference: the spring of the pull this one goes on with; along a
+        #  direction it may be negative.
+        init = self.setting('PullReference')
+        if not init and numeric(self.setting('PullInit', b'-1')) >= 0:
+            init = self.setting('PullInit')
+        if init:
             lines += [b'pull-coord1-start         = no', b'pull-coord1-init          = ' + init]
         else:
             lines.append(b'pull-coord1-start         = yes')

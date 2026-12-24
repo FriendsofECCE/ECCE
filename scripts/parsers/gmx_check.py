@@ -289,11 +289,17 @@ def group_checks(m, groups, gro):
 
 
 def pull_checks(m, groups, gro):
-    """mdrun stops when a pulled distance passes 0.49 of the box along the pulled directions."""
+    """Where the spring of a pull begins and ends.
+
+    GROMACS puts it at init (plus the distance in conf.gro with start = yes) + rate*t,
+    t being the run's clock, and stops when the distance passes 0.49 of the box.
+    """
     say = []
     if m.get('pull', 'no').lower() != 'yes':
         return say
-    time = num(m.get('dt'), 0.001) * num(m.get('nsteps'))
+    dt = num(m.get('dt'), 0.001)
+    clock = num(m.get('tinit')) + dt * num(m.get('init-step'))
+    time = dt * num(m.get('nsteps'))
     for c in range(1, int(num(m.get('pull-ncoords'), 1)) + 1):
         own = lambda key, d='': m.get('pull-coord%d-%s' % (c, key), d)
         geometry = own('geometry', 'distance').lower()
@@ -305,20 +311,33 @@ def pull_checks(m, groups, gro):
         if not sides or min(sides) <= 0:
             continue
         far = 0.49 * min(sides)
-        begin = num(own('init', '0'))
+        begin, now, rate = num(own('init', '0')), None, num(own('rate', '0'))
+        measured = own('start', 'no').lower() == 'yes'
         atoms = [(groups or {}).get(m.get('pull-group%s-name' % g, '').lower()) for g in pair]
-        if own('start', 'no').lower() == 'yes' and all(atoms):
+        if all(atoms):
             d = [centre(gro, atoms[1])[k] - centre(gro, atoms[0])[k] for k in range(3)]
             for k in (2, 1, 0):
                 turns = round(d[k] / gro.box[k][k]) if gro.box[k][k] else 0
                 d = [x - turns * v for x, v in zip(d, gro.box[k])]
             if geometry == 'distance':
-                begin += math.sqrt(sum(d[k] ** 2 for k in dims))
+                now = math.sqrt(sum(d[k] ** 2 for k in dims))
             else:
                 vec = values(own('vec', '0 0 0'))
                 long = math.sqrt(sum(v * v for v in vec)) or 1
-                begin += sum(d[k] * vec[k] / long for k in dims) if len(vec) == 3 else 0
-        end = begin + num(own('rate', '0')) * time
+                now = sum(d[k] * vec[k] / long for k in dims) if len(vec) == 3 else None
+        if measured:
+            begin += now or 0
+        begin += rate * clock
+        end = begin + rate * time
+        # A pull that goes on with an earlier one keeps its spring, which is rightly
+        # ahead by the force; a window (rate 0) is drawn to its distance on purpose.
+        goes_on = not measured and clock > 0 and m.get('continuation', 'no').lower() == 'yes'
+        if rate and now is not None and not goes_on and abs(begin - now) > 0.05:
+            say.append(('The spring of the pull starts at %.2f nm, but the distance is %.2f nm now: the pull begins '
+                        'with a force of about %.0f kJ/(mol nm). %s' % (
+                            begin, now, abs(begin - now) * num(own('k', '0')),
+                            'Start the clock of the run at 0: leave the initial time empty.' if clock else
+                            'Start it at the present distance (pull-coord%d-start = yes, no init).' % c), False))
         if max(abs(begin), abs(end)) > far:
             if abs(end) > abs(begin):
                 say.append(('The pull goes from %.2f to %.2f nm, but the distance cannot pass half the box '

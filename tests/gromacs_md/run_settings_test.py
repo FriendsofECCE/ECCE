@@ -190,6 +190,56 @@ def text_tests():
     check(k["tinit"] == ["1.5"] and "init-step" not in k,
           "an explicit initial time restarts the step counter (no init-step)")
 
+    print("== the clock of a pull")
+    # GROMACS puts the spring at init + rate * clock.
+    def pull(rate=0.01, **kw):
+        s = tag("GmxGroups", "A = NA\nB = CL") + tag("GmxPull", 1) + tag("GmxPullGroup1", "A")
+        s += tag("GmxPullGroup2", "B") + tag("GmxPullRate", rate)
+        return s + "".join(tag("Gmx" + key, v) for key, v in kw.items())
+
+    def clock(what, want, interaction, after=None, point=None, resume=True, extra=""):
+        """want: tinit, init, start.  after: the .mdp of the task before, 100 ps, or None if it was no pull."""
+        top = tag("ProviderEndTime", "100") + tag("ProviderEndStep", "50000")
+        if after:
+            top += "<ProviderPull>%s</ProviderPull>\n" % after.replace("\n", "&#10;")
+        if point:
+            top += tag("ProviderPullPoint", point)
+        rc, mdp = mdp_of("ecceMdDynamics", interaction=interaction, top=top,
+                         dynamics=npt() + tag("ResumeOpt", int(resume)) + extra)
+        k = keys(mdp)
+        got = tuple(k.get(name, [None]) for name in ("tinit", "pull-coord1-init", "pull-coord1-start"))
+        check(rc == 0 and got == tuple([v] for v in want) and "init-step" not in k,
+              "%s (%s, init-step %s)" % (what, got, k.get("init-step")))
+        return mdp
+
+    def before(interaction, **change):
+        rc, mdp = mdp_of("ecceMdDynamics", interaction=interaction, dynamics=npt())
+        lines = [l for l in mdp.splitlines() if re.match("pull|dt |tinit", l) and l.split()[0] not in change]
+        return "\n".join(lines + ["nsteps = 50000"] + ["%s = %s" % c for c in change.items()])
+
+    clock("a pull after an equilibration starts at 0", ("0", None, "yes"), pull())
+    clock("so does one with a given start", ("0", "0.5", "no"), pull(PullInit=0.5))
+    clock("and one with new velocities", ("0", None, "yes"), pull(), before(pull()), "0 0.3 0", resume=False)
+    clock("an initial time of the user is kept", ("7", None, "yes"), pull(), extra=tag("InitialTime", 7))
+    #  x + f/k - rate * t = 0.32 + 180/1000 - 0.01 * 20
+    clock("a pull that goes on keeps clock and spring", ("100", "0.300000", "no"),
+          pull(), before(pull()), "20 0.32 180")
+    clock("the time of an older pull with an init-step", ("200", "0.300000", "no"),
+          pull(), before(pull(), **{"tinit": "50", "init-step": "25000"}), "20 0.32 180")
+    clock("its reference is copied when it was given", ("100", "0.5", "no"), pull(), before(pull(PullInit=0.5)))
+    clock("the same given start goes on", ("100", "0.5", "no"), pull(PullInit=0.5), before(pull(PullInit=0.5)))
+    clock("another given start does not", ("0", "0.9", "no"), pull(PullInit=0.9), before(pull(PullInit=0.5)))
+    clock("a pull the other way starts at 0", ("0", None, "yes"), pull(-0.01), before(pull()), "0 0.3 0")
+    clock("a pull along another direction starts at 0", ("0", None, "yes"), pull(PullDim="N N Y"),
+          before(pull()), "0 0.3 0")
+    mdp = clock("a pull before it without results: anew from the present distance", ("0", None, "yes"),
+                pull(), before(pull()))
+    check("; Note: the pull before" in mdp, "and the file says so")
+    clock("a rate among the extra lines counts", ("0", None, "yes"),
+          pull(0, GmxExtraMdp="pull_coord1_rate = 0.02").replace("GmxGmx", "Gmx"))
+    rc, mdp = mdp_of("ecceMdDynamics", interaction=pull(0, PullInit=0.5), dynamics=npt(), top=top)
+    check(keys(mdp)["tinit"] == ["2.0"], "a window with a resting spring goes on with the clock as any run")
+
 
 def ndx_groups(path):
     out, cur = {}, None

@@ -138,13 +138,15 @@ def generate(name, runtype, settings, stored):
 
 def mdp(text):
     """{key: value}.  The centre atoms of large pull groups and the start time
-    are filled in at launch, from the structure and the step before."""
+    are filled in at launch, from the structure and the step before; a pull
+    starts its clock at 0."""
     out = {}
     for line in text.splitlines():
         key, eq, value = line.split(";")[0].partition("=")
         if eq:
             out[key.strip().replace("_", "-")] = " ".join(value.split())
-    return {k: v for k, v in out.items() if "pbcatom" not in k and k != "tinit"}
+    return {k: v for k, v in out.items() if "pbcatom" not in k and
+            (k != "tinit" or float(out.get("pull-coord1-rate", 0)))}
 
 
 def md_inputs():
