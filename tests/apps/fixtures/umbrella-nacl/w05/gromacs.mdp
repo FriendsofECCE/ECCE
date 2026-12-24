@@ -1,0 +1,14 @@
+; the window's spring as in topol.tpr
+integrator               = md
+dt                       = 0.002
+ref-t                    = 300
+pull                     = yes
+pull-ncoords             = 1
+pull-coord1-type         = umbrella
+pull-coord1-geometry     = distance
+pull-coord1-dim          = Y Y Y
+pull-coord1-groups       = 1 2
+pull-coord1-start        = no
+pull-coord1-init         = 0.418108
+pull-coord1-rate         = 0
+pull-coord1-k            = 6000

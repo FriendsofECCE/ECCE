@@ -457,7 +457,7 @@ static string windowFolder(const UmbrellaWindows::Row& row, const ecce::fs::path
 {
   char tag[16];
   snprintf(tag, sizeof tag, "w%02d", row.number);
-  const vector<string> files = { "topol.tpr", "pullf.xvg", "pullx.xvg" };
+  const vector<string> files = { "pullf.xvg", "pullx.xvg" };
   vector<string> stored;
   for (const string& f : files) stored.push_back(string(tag) + "_" + f);
   const string from = UmbrellaWindows::localFolder(row.task, stored);
@@ -468,8 +468,7 @@ static string windowFolder(const UmbrellaWindows::Row& row, const ecce::fs::path
   for (size_t i = 0; i < files.size(); i++)
     ecce::fs::copy_file(ecce::fs::path(from) / "Outputs" / stored[i], to / "Outputs" / files[i], ec);
   //  while the job runs, a finished window's files are still on the machine
-  return readFile((to / "Outputs" / files[0]).string()).empty() ||
-         readFile((to / "Outputs" / files[1]).string()).empty() ? string() : to.string();
+  return readFile((to / "Outputs" / files[0]).string()).empty() ? string() : to.string();
 }
 
 //  The study's links (pull -> eq -> prod) decide: the stored name stays behind
@@ -617,7 +616,7 @@ bool UmbrellaWindows::wham(MdTask *pull, double temperature, bool jacobian, doub
   vector<const Row*> away;   // done, but its results are not here
   for (const Row& r : all) {
     if (r.state != "done") continue;
-    const string f = r.single ? localFolder(r.task, { "topol.tpr", "pullf.xvg", "pullx.xvg" })
+    const string f = r.single ? localFolder(r.task, { "pullf.xvg", "pullx.xvg" })
                               : windowFolder(r, dir);
     if (f.empty()) { away.push_back(&r); continue; }
     args.push_back(f);

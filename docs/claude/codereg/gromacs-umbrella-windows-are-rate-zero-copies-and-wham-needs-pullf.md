@@ -1,9 +1,9 @@
 ---
 type: pitfall
-title: "GROMACS umbrella sampling (#762): a window is the pull run with rate 0; WHAM reads tpr + pullf; the r^2 volume term is in gmx wham's PMF"
+title: "GROMACS umbrella sampling (#762): a window is the pull run with rate 0; WHAM is our own and reads pullx + pullf; the r^2 volume term is in its PMF as in gmx wham's"
 area: codereg
-paths: [scripts/ecce_umbrella.py, scripts/parsers/md.gmxtask, include/tdat/InteractionModel.H, src/dsm/xml/NWChemMDModelXMLizer.C, src/dsm/edsiimpl/UmbrellaWindows.C, src/comm/commxt/Launch.C, src/comm/commxt/JobStore.C, tests/gromacs_md/umbrella_test.py, scripts/parsers/ai.gromacs, src/apps/builder/PullPanel.C, tests/launch/umbrella_2beg_test.py, tests/apps/umbrella_panel_test.py]
-issues: [762, 410]
+paths: [scripts/ecce_umbrella.py, scripts/parsers/md.gmxtask, include/tdat/InteractionModel.H, src/dsm/xml/NWChemMDModelXMLizer.C, src/dsm/edsiimpl/UmbrellaWindows.C, src/comm/commxt/Launch.C, src/comm/commxt/JobStore.C, tests/gromacs_md/umbrella_test.py, tests/gromacs_md/own_wham_test.py, scripts/parsers/ai.gromacs, src/apps/builder/PullPanel.C, tests/launch/umbrella_2beg_test.py, tests/apps/umbrella_panel_test.py]
+issues: [762, 410, 1146]
 ---
 - A window is the pull task's model with `GmxPullRate` 0 and `GmxPullInit`
   at the window's target distance (`GromacsRun::pullInit`, < 0 = unset):
@@ -21,7 +21,15 @@ issues: [762, 410]
   not pass there), and one frame serves at most one target.
 - `extract` cuts the whole system (group 0) with `trjconv -dump`; a pull
   run whose xtc holds only some groups would give windows without solvent.
-- `gmx wham -it tpr.dat -if pullf.dat` needs, per window, its own tpr and
+- WHAM is `own_wham` (numpy, no gmx; #1146). The spring is the straight line
+  through force against distance, not the .mdp: `pull-coord1-start = yes`
+  leaves the centre to grompp and an .mdp can be edited after the run. A
+  test's made-up pullx.xvg must therefore fit its pullf.xvg.
+- `gmx wham` writes a made-up level in bins where no window has data; ours is
+  null there (`numOf` gives nan, the plot breaks the curve). Compare the two
+  only in bins with data and without a common shift, as `--zero end` averages
+  such bins. Across a gap one sample more or less moves the level by 0.3 kT.
+- `--engine gmx`: `gmx wham -it tpr.dat -if pullf.dat` needs, per window, its own tpr and
   pullf.xvg. When pullf.xvg is not stored, the CLI writes one from the
   PULLTIME/PULLFORCE properties (time, force: the default one-coordinate
   layout).

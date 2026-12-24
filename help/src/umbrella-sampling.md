@@ -12,8 +12,8 @@ or between two ions. The procedure has three steps, all done in ECCE:
    window's distance (0.4, 0.6, ... nm) by a harmonic spring. The spring's
    centre stays there for the whole window, also on a barrier, where the
    system would rather slide into the well beside it.
-3. **WHAM.** `gmx wham` combines the windows' histograms into the PMF. ECCE
-   plots the PMF and the histograms, and warns where neighbouring windows
+3. **WHAM** (weighted histogram analysis method) combines the windows'
+   histograms into the PMF. ECCE does this itself, without GROMACS. It plots the PMF and the histograms, and warns where neighbouring windows
    barely overlap.
 
 ## Before the pull run
@@ -121,8 +121,9 @@ by side on a cluster and be sent to different machines:
 When the windows are finished, click **Run WHAM** on the same
 panel. It takes every finished window, from **Run all windows** and from
 separate window calculations alike, and names the windows it had to leave out
-because they are not finished. ECCE runs `gmx wham` on each window's run input (`topol.tpr`) and pull
-force output (`pullf.xvg`). The text above the plots names the pull run whose
+because they are not finished. ECCE reads each window's distances
+(`pullx.xvg`) and pull forces (`pullf.xvg`); GROMACS need not be installed on
+this computer. The text above the plots names the pull run whose
 windows are used. A study may be renamed, moved or copied: its windows then
 belong to the pull run in the same study, never to the one in the original.
 WHAM shows:
@@ -139,6 +140,25 @@ WHAM shows:
   (empty: kT at the run temperature, 2.6 kJ/mol at 310 K), each maximum's
   barrier above the deepest minimum, and the highest minus the lowest PMF
   value. Smaller wiggles are statistical noise and are not listed.
+
+**The error of the PMF.** The bars on the curve and the numbers after ± are one
+standard deviation. ECCE cuts each window's run into blocks, draws blocks at
+random, makes 100 new PMFs from them and takes their spread. The error of a
+minimum is that against the zero of the PMF; the error of a barrier is that
+against the deepest minimum. A block must be longer than the time over which the
+distance remembers itself (the correlation time). **Details...** gives the
+length of the blocks and this time, and names the windows that are too short for
+independent blocks: the true error is then larger. The error does not show what
+the windows never sampled.
+
+**Gaps.** Where two neighbouring windows share almost no data (less than 1 %),
+the summary names the gap. The PMF on each side of it has the right shape, but
+the height of one side against the other is not known: a binding free energy
+across a gap means nothing. Where no window has any data, the curve is
+interrupted. Add windows there.
+
+A window without data, or shorter than the time left out, is not used, and the
+summary says which one and why. Windows may have different force constants.
 
 **Leave out the first ... ps of each window.** A window starts from a frame of
 the pull run, and its distance may drift before it settles. WHAM takes every
@@ -159,26 +179,26 @@ resized and from which text can be selected and copied: every minimum and
 maximum found (significant ones marked `*`), the range shown, the overlap of
 each pair of neighbouring windows in per cent, the warnings, the window
 calculations used (each with its mean distance, its spread and how far its mean
-moves from the first half to the second, in nm) and the `gmx wham` command. It has its own **Export
+moves from the first half to the second, in nm) and how the PMF was made. It has its own **Export
 .csv...**. The picture of the page (the PMF, the histograms and the short
 summary) leaves these details out.
 
 The PMF is shown only where the windows sampled: at the two ends, bins in
 which the summed histograms hold less than 1 % of the fullest bin are cut,
-since `gmx wham` extrapolates there and the profile shoots up.
+since the profile is only noise there.
 
 **Export .csv...** writes the whole PMF, including the cut ends (column
-`supported` is 0 there), every minimum and maximum found (`extremum`, with
+`supported` is 0 there), its error (`pmf_error_kJ_per_mol`), every minimum and maximum found (`extremum`, with
 `significant` 1 for those in the summary) and the histograms. The last six
 columns hold one row per window: `window`, `left_out_ps`, `mean_nm`,
 `spread_nm`, `shift_nm` and `still_moving` (1 or 0).
 
 **Remove the 2RT ln r volume term.** Along a distance between two centres of
 mass, more space is available at larger distances (a shell of radius r has
-an area proportional to r²). `gmx wham` leaves this term in its profile.
+an area proportional to r²). The PMF from WHAM holds this term.
 Ticking the box adds 2RT ln r, which gives the PMF of the pair itself: for
 an ion pair this is the curve usually published, flat at large distance.
-Leave it unticked to get the numbers `gmx wham` alone gives.
+Leave it unticked to get the same PMF as from `gmx wham`.
 
 ## An example: a sodium chloride ion pair
 
@@ -268,5 +288,9 @@ longer pull run) before extracting windows.
 ```
 ecce-umbrella windows <pull calc> [--spacing 0.1] [--from D] [--to D]
 ecce-umbrella extract <pull calc> --out DIR [--spacing 0.1]
-ecce-umbrella wham <window calc>... [--temp 300] [--bins 200] [--begin 500] [--jacobian]
+ecce-umbrella wham <window calc>... [--temp K] [--bins 200] [--begin 500] [--jacobian]
 ```
+
+`wham` takes the temperature from the windows' `.mdp` when `--temp` is not
+given. With `--engine gmx` it runs `gmx wham` instead, which needs GROMACS and
+each window's `topol.tpr`, and gives no errors.
