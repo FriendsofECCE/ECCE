@@ -402,6 +402,19 @@ bool BasisSteps::parseSpec(Fragment *frag, const string& spec,
       star.push_back(st);
       continue;
     }
+    // Set names are read in any case, so elements and atoms are too ("o:cc-pvdz").
+    // An exact spelling comes first: atoms may be called CA and Ca.
+    auto exact = [&](const vector<string>& all) {
+      return std::find(all.begin(), all.end(), target) != all.end(); };
+    if (!exact(system) && !exact(atoms)) {
+      bool matched = false;
+      for (const vector<string> *all : {&system, &atoms})
+        for (const string& known : *all)
+          if (!matched && lower(known) == lower(target)) {
+            target = known;
+            matched = true;
+          }
+    }
     bool isElement = std::find(system.begin(), system.end(), target) != system.end();
     if (!isElement && std::find(atoms.begin(), atoms.end(), target) == atoms.end()) {
       why = target + " is not in this chemical system" +
