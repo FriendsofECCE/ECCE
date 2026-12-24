@@ -1,5 +1,6 @@
 #include "tdat/CellSites.H"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -45,12 +46,21 @@ static string number(double v)
 Units formulaUnits(const vector<pair<string, double> >& atoms)
 {
   Units u;
+  //  A PDB file has two decimals: a corner atom's 1/8 is read as 0.12, and
+  //  eight of them are 0.96.  Each such share may be off by 0.005.
+  vector<double> slack;
   for (size_t i = 0; i < atoms.size(); i++) {
     double occ = atoms[i].second > 0 ? atoms[i].second : 1.0;
+    const bool rounded = fabs(occ * 100 - floor(occ * 100 + 0.5)) < 1e-6 &&
+                         fabs(occ * 4 - floor(occ * 4 + 0.5)) > 1e-6;
     size_t k = 0;
     while (k < u.counts.size() && u.counts[k].first != atoms[i].first) k++;
-    if (k == u.counts.size()) u.counts.push_back(make_pair(atoms[i].first, 0.0));
+    if (k == u.counts.size()) {
+      u.counts.push_back(make_pair(atoms[i].first, 0.0));
+      slack.push_back(0.01);
+    }
     u.counts[k].second += occ;
+    if (rounded) slack[k] = std::min(0.2, slack[k] + 0.005);
   }
   if (u.counts.empty()) return u;
 
@@ -58,7 +68,7 @@ Units formulaUnits(const vector<pair<string, double> >& atoms)
   int g = 0;
   for (size_t k = 0; k < u.counts.size(); k++) {
     double c = u.counts[k].second;
-    if (fabs(c - floor(c + 0.5)) > 0.01 || c < 0.5) u.whole = false;
+    if (fabs(c - floor(c + 0.5)) > slack[k] || c < 0.5) u.whole = false;
     else g = gcd(g, (int)floor(c + 0.5));
   }
   if (u.whole) {

@@ -63,6 +63,14 @@ int main()
   u = CellSites::formulaUnits(s);
   check(u.z == 32 && u.reduced == "NaCl", "supercell: " + u.text);
 
+  {
+    // Two decimals of a PDB file: 8 x 0.12 is one atom, one site at 0.96 is not.
+    Atoms a, b;
+    add(a, "Na", 0.12, 8); add(a, "Na", 0.5, 6); add(a, "Cl", 1.0, 4);
+    add(b, "Na", 0.96, 1); add(b, "Na", 1.0, 3); add(b, "Cl", 1.0, 4);
+    check(formulaUnits(a).z == 4, "eighths written as 0.12: " + formulaUnits(a).text);
+    check(!formulaUnits(b).whole, "one site at 0.96 is a vacancy: " + formulaUnits(b).text);
+  }
   // Half occupied sites that do not add up are said so, not rounded.
   Atoms p; add(p, "Na", 0.5, 7); add(p, "Cl", 1, 4);
   u = CellSites::formulaUnits(p);
