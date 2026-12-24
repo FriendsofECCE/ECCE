@@ -28,11 +28,27 @@ from harness import say  # noqa: E402
 
 check = eb.check
 
+# Two waters, atom 2 the hydrogen of the bond O1-H2...O4 (1.95 A, 175 degrees).
+DIMER = (("O", 0.000, 0.000, 0.0), ("H", 0.965, 0.000, 0.0),
+         ("H", -0.248, 0.932, 0.0), ("O", 2.908, 0.170, 0.0),
+         ("H", 3.230, -0.300, 0.770), ("H", 3.230, -0.300, -0.770))
+
+
+def dimerCar(path):
+    with open(path, "w") as f:
+        f.write("!BIOSYM archive 3\nPBC=OFF\ndimer\n!DATE Mon Oct 05 "
+                "12:00:00 2026\n")
+        for n, (sym, x, y, z) in enumerate(DIMER, 1):
+            f.write("%-6s %14.9f %14.9f %14.9f XXXX 1      %-2s      %-2s"
+                    "  0.000\n" % ("%s%d" % (sym, n), x, y, z, sym.lower(), sym))
+        f.write("end\nend\n")
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--shots", help="folder for pictures of the hydrogen bond")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
     if not shutil.which("Xvfb"):
@@ -101,6 +117,28 @@ def main():
         check(len(box) == 3 and not clash,
               "three numbers close together can all be read (%s, overlapping %s)"
               % (box, clash))
+
+        #  Distance and angle of one hydrogen bond: both numbers sit at the
+        #  hydrogen.  At three sizes of the view.
+        dimer = os.path.join(s.state, "dimer.car")
+        dimerCar(dimer)
+        for zoom in ("1", "1.5", "3"):
+            lines = ["wait 3000", "zoom " + zoom, "wait 500",
+                     "measure dist 2 4", "measure angle 1 2 4", "wait 1500",
+                     "measurelabels"]
+            if args.shots:
+                lines += ["background 1 1 1", "wait 1000", "shot hbond-" + zoom]
+            text = eb.runBuilder(s, env, wrappers, "hbond", lines + ["quit"],
+                                 args.shots, structure=dimer)
+            box = [tuple(map(int, m)) for m in re.findall(
+                r"measure label at (-?\d+) (-?\d+) width (\d+)", text)]
+            clash = len(box) == 2 and (
+                box[0][0] < box[1][0] + box[1][2] and
+                box[1][0] < box[0][0] + box[0][2] and
+                abs(box[0][1] - box[1][1]) < 15)
+            check(len(box) == 2 and not clash,
+                  "hydrogen bond at %s: distance and angle can be read (%s)"
+                  % (zoom, box))
     finally:
         if display:
             display.__exit__(None, None, None)
