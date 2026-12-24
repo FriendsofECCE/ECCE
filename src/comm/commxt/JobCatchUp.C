@@ -769,7 +769,8 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
         all = false;
         return true;
       }
-      if (rows.size() < 5 || rows[0].compare(0, 3, "RC ") != 0) {
+      if (rows.size() < 5 || rows[0].compare(0, 3, "RC ") != 0 ||
+          rows[1].size() < 4 || rows[3].size() < 4) {
         lines.push_back(name + "\tno\tunexpected answer from " + ld.machine);
         summary = "unexpected answer";
         all = false;

@@ -58,10 +58,12 @@ public:
    *  openLogin connects: `pd` pulses with `what`, or a dialog of its own
    *  shows after a second.  False on Cancel: the worker is abandoned and
    *  finishes alone, so `work` must own what it uses.  Else `result` is
-   *  what `work` returned. */
+   *  what `work` returned; work that throws has failed, and `problem` says
+   *  why (empty otherwise). */
   static bool runRemote(wxWindow *parent, wxProgressDialog *pd,
                         const std::string& what,
-                        const std::function<bool()>& work, bool& result);
+                        const std::function<bool()>& work, bool& result,
+                        std::string *problem = 0);
 
   /** Broker messages wait while this lives (as for Launch Selected). The
    *  subscriber counts, so these may overlap with any other wait. */

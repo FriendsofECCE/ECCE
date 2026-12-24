@@ -164,23 +164,39 @@ bool pumpUntil(wxWindow *parent, wxProgressDialog *pd, const wxString& msg,
 }
 }
 
+// Inside a catch: what was thrown, in words.
+static string thrownText()
+{
+  string text;
+  try { throw; }
+  catch (std::exception& e) { text = e.what(); }
+  catch (...) {}
+  return "Unexpected error" + (text.empty() ? string() : ": " + text);
+}
+
 bool ReconnectSelected::runRemote(wxWindow *parent, wxProgressDialog *pd,
                                   const string& what,
-                                  const std::function<bool()>& work, bool& result)
+                                  const std::function<bool()>& work, bool& result,
+                                  string *problem)
 {
   struct State {
     std::mutex mu;
     bool done = false, ok = false;
+    string problem;
   };
   auto st = std::make_shared<State>();
   //  Nothing for AuthCache to look up here; anything it would learn waits.
   BackgroundWork::start([st, work]() {
     RCommand::PassCacheDeferral none;
     RCommand::deferPassCache(&none);
-    bool ok = work();
+    //  A throw must still end the wait.
+    bool ok = false;
+    string thrown;
+    try { ok = work(); } catch (...) { thrown = thrownText(); }
     RCommand::deferPassCache(0);
     std::lock_guard<std::mutex> lock(st->mu);
     st->ok = ok;
+    st->problem = thrown;
     st->done = true;
   });
   const bool finished = pumpUntil(parent, pd, U(what), [st]() {
@@ -191,6 +207,7 @@ bool ReconnectSelected::runRemote(wxWindow *parent, wxProgressDialog *pd,
   if (st->done) RCommand::applyDeferredPassCache();
   if (!finished && !st->done) return false;
   result = st->ok;
+  if (problem) *problem = st->problem;
   return true;
 }
 
@@ -202,6 +219,7 @@ bool ReconnectSelected::openLogin(wxWindow *parent, wxProgressDialog *pd,
     std::mutex mu;
     bool done = false, abandoned = false;
     RCommand *conn = 0;
+    string problem;
   };
   auto st = std::make_shared<State>();
   conn = 0;
@@ -217,9 +235,12 @@ bool ReconnectSelected::openLogin(wxWindow *parent, wxProgressDialog *pd,
   //  Detached: a Cancel must not wait for a connect that may never return.
   BackgroundWork::start([st, login, known]() {
     RCommand::deferPassCache(known.get());
-    RCommand *c = login.open();
+    RCommand *c = 0;
+    string thrown;
+    try { c = login.open(); } catch (...) { thrown = thrownText(); }
     RCommand::deferPassCache(0);
     std::lock_guard<std::mutex> lock(st->mu);
+    st->problem = thrown;
     if (st->abandoned) delete c;
     else st->conn = c;
     st->done = true;
@@ -255,7 +276,11 @@ bool ReconnectSelected::openLogin(wxWindow *parent, wxProgressDialog *pd,
   }
   RCommand::applyDeferredPassCache();
   conn = st->conn;
-  if (!conn) { why = "Unable to connect to " + login.machine; return false; }
+  if (!conn) {
+    why = "Unable to connect to " + login.machine +
+          (st->problem.empty() ? string() : ": " + st->problem);
+    return false;
+  }
   if (!conn->isOpen()) {
     why = conn->commError();
     delete conn;
