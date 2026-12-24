@@ -2257,6 +2257,16 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = !node || !study ? "error: not in a GROMACS study"
               : made.empty() ? "error: " + message
               : "ok " + made + (message.empty() ? "" : " " + message);
+    } else if (command == "delete") {
+      // "delete URL": Edit > Delete with its question answered Yes; the
+      // answer has the question, or why it is not allowed.
+      Resource *res = EDSIFactory::getResource(EcceURL(calcName));
+      bool allowed = false;
+      string question;
+      if (res) res->getDeleteMessage(allowed, question);
+      std::replace(question.begin(), question.end(), '\n', ' ');
+      if (allowed) allowed = p_treeCtrl->removeFromTree(EcceURL(calcName), true);
+      outcome = (allowed ? "ok " : "error: ") + question;
     } else if (command == "gmximportsel") {
       // "gmximportsel PROJECT-URL RUN-DIR": File > Import GROMACS Run...
       // with PROJECT selected and RUN-DIR chosen.
@@ -15496,7 +15506,7 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
   // which becomes the copy's starting .gro; its files are complete, so Ready.
   if (calc && GromacsCalc::isRun(calc)) {
     string why;
-    const bool moved = GromacsCalc::continueFromFinal(calc, why);
+    const bool moved = GromacsCalc::continueFromFinal(calc, calc, why);
     calc->resetForRerun(ResourceDescriptor::STATE_READY);
     calc->setState(ResourceDescriptor::STATE_READY);
     p_feedback->clearMessage();
@@ -15725,11 +15735,13 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
         TRunType geo;
         geo.name("Geometry");
         oc->runtype(geo);
-        notifyCreate(opt->getURL().toString());
         opt->addProp(VDoc::getEcceNamespace() + ":workflow.auto", "1");
         preopt.reset(new EcceURL(opt->getURL()));
         source = opt;
+        // Already applied: CREST takes the optimised structure whole.
         carry.point.clear();
+        carry.clusterCentre = 0;
+        carry.clusterRadius = 0;
         preoptNote = "An xTB geometry optimisation was added before CREST, "
                      "which needs an optimised structure.";
       }
@@ -15749,6 +15761,8 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     for (Resource *s : all)
       s->addProp(VDoc::getEcceNamespace() + ":workflow.auto", "1");
   if (all.empty()) {
+    if (preopt)
+      if (Resource *opt = EDSIFactory::getResource(*preopt)) opt->remove();
     if (outcome) *outcome = why.empty() ? "not created" : why;
     if (ask) setMessage(why, WxFeedback::INFO);
     return 0;
@@ -15761,7 +15775,10 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     if (fresh) WorkflowSteps::prepareStep(wf, s);
   }
   Resource *made = all[0];
+  const string notReady = made->getProp(VDoc::getEcceNamespace() +
+                                        WorkflowSteps::kNotReadyProp);
   string urls;
+  if (preopt) notifyCreate(preopt->toString());
   for (size_t i = 0; i < all.size(); i++) {
     notifyCreate(all[i]->getURL().toString());
     urls += (i ? " " : "") + all[i]->getURL().toString();
@@ -15774,6 +15791,9 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     if (p_contextPanel) p_contextPanel->selectResource(newurl);
   }
   if (!preoptNote.empty()) setMessage(preoptNote, WxFeedback::INFO);
+  else if (!notReady.empty())
+    setMessage(newurl.getFilePathTail() + " is not Ready: " + notReady + ".",
+               WxFeedback::INFO);
   if (outcome) *outcome = urls;
   return made;
 }
@@ -15916,7 +15936,9 @@ void CalcMgr::launchReadySteps(Session *wf, bool interactive, string *outcome,
   vector<EcceURL> urls;
   for (size_t i = 0; i < ready.size(); i++) {
     // A recipe's steps get their sources' results now, not when made.
-    WorkflowSteps::refreshFromSources(wf, ready[i]);
+    const string why = WorkflowSteps::refreshFromSources(wf, ready[i]);
+    if (interactive && !why.empty())
+      setMessage(ready[i]->getName() + ": " + why + ".", WxFeedback::INFO);
     urls.push_back(ready[i]->getURL());
   }
   launchSelected(urls, interactive, outcome, shot);
@@ -15935,7 +15957,14 @@ void CalcMgr::launchStep(Session *wf, Resource *step, bool interactive,
     if (outcome) *outcome = "blocked " + why->second;
     return;
   }
-  WorkflowSteps::refreshFromSources(wf, step);
+  const string unready = WorkflowSteps::refreshFromSources(wf, step);
+  if (!unready.empty() && !WorkflowSteps::isLaunched(step) &&
+      WorkflowSteps::stateOf(step) != ResourceDescriptor::STATE_READY) {
+    const string msg = step->getName() + " cannot be launched: " + unready + ".";
+    if (interactive) setMessage(msg, WxFeedback::INFO);
+    if (outcome) *outcome = "blocked " + unready;
+    return;
+  }
   vector<EcceURL> urls(1, step->getURL());
   launchSelected(urls, interactive, outcome, "");
 }

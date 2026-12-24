@@ -61,9 +61,10 @@ namespace GromacsCalc {
   /** Puts frag's coordinates into the run's starting .gro. */
   bool setStructure(TaskJob* run, const Fragment& frag, std::string& why);
 
-  /** A copy of a finished run (outputs still present): its final frame
-      becomes its starting .gro, velocities included. */
-  bool continueFromFinal(TaskJob* copy, std::string& why);
+  /** The final frame `source` wrote becomes the starting .gro of `run`, whole:
+      box and velocities too.  Same atoms in the same order, else false with
+      why.  For a copy that still has its outputs, `source` is `run`. */
+  bool continueFromFinal(TaskJob* run, TaskJob* source, std::string& why);
 }
 
 #endif

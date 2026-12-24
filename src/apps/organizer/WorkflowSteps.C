@@ -237,6 +237,28 @@ const char *const kAutoReadyProp = ":workflow.auto";
 }
 
 namespace {
+// Records how the taking of a source's result went: only a success ends the
+// waiting, a failure is what the step's box says.
+void settleCarry(Resource *step, const string& why)
+{
+  if (why.empty())
+    step->addProp(VDoc::getEcceNamespace() + kCarryPendingProp, "");
+  if (step->getProp(VDoc::getEcceNamespace() + WorkflowSteps::kNotReadyProp) != why)
+    step->addProp(VDoc::getEcceNamespace() + WorkflowSteps::kNotReadyProp, why);
+}
+
+// A GROMACS step's files are complete once it has its source's final frame.
+string takeFinalFrame(TaskJob *run, Resource *source)
+{
+  string why;
+  const bool ok = GromacsCalc::continueFromFinal(run,
+                      dynamic_cast<TaskJob*>(source), why);
+  settleCarry(run, why);
+  run->setState(ok ? ResourceDescriptor::STATE_READY
+                   : ResourceDescriptor::STATE_CREATED);
+  return why;
+}
+
 // Replaces frag by the cluster of whole molecules around atom `centre`.
 bool cutClusterOf(Fragment *&frag, int centre, double radius, string& why)
 {
@@ -334,19 +356,18 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
       made = EDSIFactory::getResource(target);
       TaskJob *run = dynamic_cast<TaskJob*>(made);
       if (!run) throw InvalidException("The step could not be created", WHERE);
-      // Before the reset, which removes the outputs the final frame is in.
-      string cw;
-      if (carry.geometry && isComplete(source))
-        GromacsCalc::continueFromFinal(run, cw);
       run->resetForRerun(ResourceDescriptor::STATE_READY);
       run->setState(ResourceDescriptor::STATE_READY);
       wf->addMember(made);
       wf->addLink(source, made, Session::INPUT_PROVIDER,
                   linkName(kGeometryLink, carry.point));
       wf->saveLinkbase();
-      if (carry.geometry && !isComplete(source))
-        made->addProp(VDoc::getEcceNamespace() + kCarryPendingProp,
-                      "geometry");
+      // Set even when empty: the copy has the source's own marks.
+      settleCarry(made, "");
+      if (carry.geometry) {
+        made->addProp(VDoc::getEcceNamespace() + kCarryPendingProp, "geometry");
+        if (isComplete(source)) why = takeFinalFrame(run, source);
+      }
       return made;
     }
     made = wf->createChild(name, rt);
@@ -1470,8 +1491,7 @@ string WorkflowSteps::refreshFromSources(Session *wf, Resource *step, bool prepa
     // A hand-made step keeps what it was given unless its source had not run.
     const string pending = step->getProp(nsKey(kCarryPendingProp));
     if (!pending.empty() && !isLaunched(step)) {
-      bool done = false;
-      string clusterWhy;
+      string failed;
       for (Session::Link *l : wf->getLinks()) {
         if (l->linkType != Session::INPUT_PROVIDER || l->target != step ||
             !isComplete(l->source))
@@ -1479,6 +1499,10 @@ string WorkflowSteps::refreshFromSources(Session *wf, Resource *step, bool prepa
         string role, point;
         splitLinkName(l->linkName, role, point);
         if (role != "geometry") continue;
+        if (GromacsCalc::isRun(step)) {
+          failed = takeFinalFrame(dynamic_cast<TaskJob*>(step), l->source);
+          continue;
+        }
         PropertyTask *fromTask = dynamic_cast<PropertyTask*>(l->source);
         ChemistryTask *toTask = dynamic_cast<ChemistryTask*>(step);
         ICalculation *from = dynamic_cast<ICalculation*>(l->source);
@@ -1494,27 +1518,36 @@ string WorkflowSteps::refreshFromSources(Session *wf, Resource *step, bool prepa
           std::istringstream in(cluster);
           in >> centre >> radius;
           if (!cutClusterOf(frag, centre, radius, w)) {
+            delete frag;
             frag = 0;
-            clusterWhy = "The cluster could not be cut: " + w;
+            w = "The cluster could not be cut: " + w;
           }
         }
-        TaskJob *toRun = dynamic_cast<TaskJob*>(step);
-        if (frag && frag->numAtoms() > 0 && toRun && GromacsCalc::isRun(toRun)) {
-          // The run's own .gro takes the coordinates; same atoms, same order.
-          GromacsCalc::setStructure(toRun, *frag, w);
-        } else if (frag && frag->numAtoms() > 0 && toTask) {
+        bool stored = false;
+        if (frag && frag->numAtoms() > 0 && toTask) {
           if (!charge) frag->charge(0);
-          toTask->fragment(frag);
+          stored = toTask->fragment(frag);
+          if (!stored) w = "the structure could not be stored";
+        } else if (w.empty()) {
+          w = l->source->getName() + " gave no structure";
         }
         delete frag;
+        if (!stored) {
+          failed = w;
+          settleCarry(step, failed);
+          continue;
+        }
         if (charge && from && to) {
           to->spinMultiplicity(from->spinMultiplicity());
           to->openShells(from->openShells());
         }
-        done = true;
+        settleCarry(step, "");
       }
-      if (done) step->addProp(nsKey(kCarryPendingProp), "");
-      if (!clusterWhy.empty()) return clusterWhy;
+      if (!failed.empty()) {
+        // Still waiting: also takes back a Ready the editor gave.
+        if (prepare) prepareStep(wf, step);
+        return failed;
+      }
     }
     return prepare ? prepareStep(wf, step) : string();
   }
