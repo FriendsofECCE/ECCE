@@ -9,6 +9,7 @@
 /////////////////////////////////////////////////////////////////////////////
 
 #include "wxgui/ewxSplash.H"
+#include <sstream>
 #include <iomanip>
 using std::ios;
 #include <iostream>

@@ -21,7 +21,7 @@ int main(int argc, char **argv)
     Cell c;
     for (int i = 0; i < 9; i++) c[i / 3][i % 3] = atof(argv[1 + i]);
     int h = atoi(argv[10]), k = atoi(argv[11]), l = atoi(argv[12]), m = atoi(argv[13]);
-    Polygon p = clip(c, h, k, l, m);
+    LatticePlane::Polygon p = clip(c, h, k, l, m);
     printf("%.12g %.12g %d\n", p.area, dSpacing(c, h, k, l), (int)p.corners.size());
     return 0;
   }

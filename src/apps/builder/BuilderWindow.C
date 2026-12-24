@@ -80,9 +80,20 @@ void registerBuilderInProcess()
     wxTextCtrl *log = dynamic_cast<wxTextCtrl*>(
         b->auiManager()->GetPane(Builder::NAME_TOOL_LOG).window);
     const wxString note = log ? log->GetValue().Trim().AfterLast('\n') : "";
-    return wxString::Format("atoms=%d inscene=%d lattice=%d note='%s' title=%s",
+    //  "emptynotes": how often the log says so; more than once for one opening
+    //  means that the calculation was read again and again.
+    int emptyNotes = 0;
+    if (log) {
+      const wxString empty = "There is no structure to show";
+      const wxString all = log->GetValue();
+      for (size_t at = all.find(empty); at != wxString::npos;
+           at = all.find(empty, at + 1))
+        emptyNotes++;
+    }
+    return wxString::Format("atoms=%d inscene=%d lattice=%d emptynotes=%d note='%s' title=%s",
                             frag ? (int)frag->numAtoms() : -1, inScene,
-                            frag && frag->getLattice() ? 1 : 0, note, b->GetTitle());
+                            frag && frag->getLattice() ? 1 : 0, emptyNotes, note,
+                            b->GetTitle());
   });
   InProcessTools::add(BUILDER, openBuilder);
   InProcessTools::add(CALCVIEWER, openViewer);
