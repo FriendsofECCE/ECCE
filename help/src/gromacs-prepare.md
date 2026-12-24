@@ -152,6 +152,9 @@ Martini needs other settings than atoms do: longer time steps, other cut-offs
 and another treatment of charges. The Optimize, Equilibrate and Dynamics
 tasks take them from the topology (see *The tasks after it*).
 
+[A membrane, step by step](gromacs-membrane.md) takes a DPPC membrane through
+all tasks to its area per lipid and thickness.
+
 ## What the job does
 
 Launch runs four steps, and the output file tells which one is running

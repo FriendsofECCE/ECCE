@@ -39,6 +39,12 @@ atoms it moved: a hydrogen that belongs to a CH3 or CH4 site is not among them.
 A LAMMPS run (code pack) has groups, rdf and density in the same way, from
 lammps.lammpstrj; "atom" is the atom type of its force field (atom:Ob), and a run in
 reduced units stays in them.
+
+Code packs add analyses of GROMACS runs (parsers/<name>.mdanalysis); "groups" lists
+under "offers" those that fit the run. They need no gmx if the run stored ecce_pp.top.
+The Martini pack brings membrane: area per lipid and thickness of a membrane across z,
+coarse-grained or all-atom. All frames are in the curves; the averages start at --begin,
+without it after a third of the run.
 """
 import argparse
 import csv
@@ -1176,6 +1182,161 @@ def elastic(said, res):
                             "five blocks of each cell's run)" if said["hot"] else "at 0 K"))
 
 
+# --- analyses from code packs ---------------------------------------------------
+
+def pack_parsers():
+    """The parsers folders of the packs in use and ECCE's own, or [] without ecce_codefiles,
+    which an installed ECCE keeps in scripts/ and not beside this program in bin/."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    for d in (os.path.join(os.environ.get("ECCE_HOME") or here, "scripts"), os.path.join(here, "..", "scripts")):
+        if d not in sys.path:
+            sys.path.append(d)
+    try:
+        import ecce_codefiles
+        return ecce_codefiles.part_dirs("parsers")
+    except ImportError:
+        return []
+
+
+def pack_analyses():
+    """{key: (label, path of its module)} of the parsers/*.mdanalysis of the packs."""
+    out = {}
+    for d in pack_parsers():
+        for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if n.endswith(".mdanalysis"):
+                with open(os.path.join(d, n), encoding="utf-8") as h:
+                    said = dict(l.strip().split(None, 1) for l in h if l.strip() and l[0] != "#")
+                if said.keys() >= {"key", "label", "module"} and said["key"] not in ANALYSES:
+                    out.setdefault(said["key"], (said["label"], os.path.join(d, said["module"])))
+    return out
+
+
+def pack_module(path):
+    import importlib.util
+    folder = os.path.dirname(path)
+    if folder not in sys.path:              # what the module itself imports
+        sys.path.append(folder)
+    spec = importlib.util.spec_from_file_location(os.path.splitext(os.path.basename(path))[0], path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def named_atoms(calc, open_gmx):
+    """(molecule number, molecule name, residue, atom) of each atom of a GROMACS run:
+    from the topology grompp wrote out, else by gmx from topol.tpr."""
+    top = find_file(calc, "ecce_pp.top")
+    if not top:
+        extra = {}
+        atoms = read_topology(open_gmx(), need(calc, "topol.tpr")["topol.tpr"], extra)
+        return [(m, at[0], at[1], at[2]) for m, at in zip(extra["molecule"], atoms)]
+    types, section, one, out, number = {}, "", None, [], 0
+    with open(top, errors="replace") as h:
+        for line in h:
+            w = line.split(";", 1)[0].split()
+            if not w or w[0].startswith("#"):
+                continue
+            if w[0].startswith("["):
+                section = " ".join(w).strip("[ ]").lower()
+            elif section == "moleculetype":
+                one = types[w[0]] = []
+            elif section == "atoms" and one is not None:
+                one.append((w[3], w[4]))
+            elif section == "molecules":
+                if w[0] not in types:
+                    raise Failure("ecce_pp.top has no molecule %s" % w[0])
+                for _ in range(int(w[1])):
+                    out.extend((number, w[0], residue, name) for residue, name in types[w[0]])
+                    number += 1
+    if not out:
+        raise Failure("ecce_pp.top lists no molecules")
+    return out
+
+
+def heights(gmx, xtc, wanted, args):
+    """(ps, [Lx, Ly, Lz], [z of each wanted atom]) of the frames, read as they come:
+    a long run has too many numbers to keep them as text."""
+    path = os.path.join(gmx.work, "heights.txt")
+    with open(path, "w") as h:
+        h.write("\n".join(str(i) for i in wanted) + "\n")
+    argv = [find_mdanalysis(), "--heights", path, "--traj", xtc] + args
+    gmx.commands.append(argv)
+    with open(os.path.join(gmx.work, "heights.err"), "w+") as err:
+        run = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=err, encoding="utf-8")
+        box = None
+        with run.stdout:
+            for line in run.stdout:
+                if line.startswith("frame "):
+                    box = [float(x) for x in line.split()[1:]]
+                elif line.startswith("note: "):
+                    gmx.program_notes.append(line[6:].strip())
+                elif box:
+                    yield box[0], box[1:], [float(x) for x in line.split()]
+                    box = None
+        if run.wait() != 0:
+            err.seek(0)
+            why = err.read().strip().splitlines()
+            raise Failure(why[-1].replace("mdanalysis: ", "") if why else "mdanalysis failed")
+
+
+class Scratch(object):
+    """Stands in for Gmx, which is looked for only when it is needed."""
+
+    def __init__(self, a, work):
+        self.a, self.work, self.commands, self.program_notes = a, work, [], []
+
+    def gmx(self):
+        gmx = Gmx(find_gmx(self.a.gmx), self.work, self.a.threads)
+        gmx.commands = self.commands
+        return gmx
+
+
+def offers(a, calc, work):
+    """The analyses of packs that fit this run, told from its atoms and first frame."""
+    found = []
+    xtc = find_file(calc, "traj.xtc")
+    packs = pack_analyses() if xtc else {}
+    if not packs:
+        return found
+    run = Scratch(a, work)
+    try:
+        atoms = named_atoms(calc, run.gmx)
+        for key, (label, path) in packs.items():
+            module = pack_module(path)
+            picked = module.chosen(atoms)
+            if picked and any(module.offered(picked, box, z)
+                              for _, box, z in heights(run, xtc, picked, ["--frames", "1"])):
+                found.append({"key": key, "label": label})
+    except (Failure, OSError, ValueError, IndexError):
+        pass                                # the run has the analyses ECCE itself has
+    return found
+
+
+def do_pack(a, calc, run, res):
+    module = pack_module(pack_analyses()[a.analysis][1])
+    xtc = need(calc, "traj.xtc")["traj.xtc"]
+    atoms = named_atoms(calc, run.gmx)
+    picked = module.chosen(atoms)
+    if not picked:
+        raise Failure("this run has no molecules that the analysis '%s' is for" % a.analysis)
+    frames = heights(run, xtc, picked, ["--to", "%g" % a.end] if a.end is not None else [])
+    try:
+        said = module.result(atoms, picked, frames, a.begin)
+    except ValueError as e:
+        raise Failure(str(e))
+    begin, times = said["begin"], said["times"]
+    used = [k for k, t in enumerate(times) if t >= begin - 1e-6]
+    if not used:
+        raise Failure("the run ends at %g ps, before the start of the averages (%g ps)" % (times[-1], begin))
+    time = [times[k] for k in used]
+    res.update((k, said[k]) for k in ("x", "series", "plots", "begin"))
+    res["summary"] = [dict(name=s["name"], unit=s["unit"], **statistics(time, [s["values"][k] for k in used]))
+                      for s in said["series"]]
+    res["notes"].append("Averages over %d frames from %.4g to %.4g ns; the first %.4g ns are left out. Errors from five "
+                        "blocks." % (len(used), time[0] / 1000, time[-1] / 1000, begin / 1000))
+    res["notes"] += said["notes"]
+
+
 def box_volume(gmx, tpr):
     """nm^3; the energy file has no volume when the box is constant."""
     out, _ = gmx.run(["dump", "-s", tpr])
@@ -1900,11 +2061,7 @@ def described(calc):
     dirs = [os.path.join(here, "parsers"), os.path.join(here, "..", "scripts", "parsers")]
     if os.environ.get("ECCE_HOME"):
         dirs.insert(0, os.path.join(os.environ["ECCE_HOME"], "scripts", "parsers"))
-    try:                                    # a code from a pack has its own folder
-        import ecce_codefiles
-        dirs = ecce_codefiles.part_dirs("parsers") + dirs
-    except ImportError:
-        pass
+    dirs = pack_parsers() + dirs            # a code from a pack has its own folder
     for d in dirs:
         for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
             if n.endswith(".mdsystem"):
@@ -1952,6 +2109,8 @@ def text_report(res):
         for k in ("molecules", "residues", "elements", "atomnames"):
             out.write("%s: %s\n" % (k, ", ".join("%s (%d)" % (e["name"], e["atoms"])
                                                   for e in g[k])))
+        for o in res.get("offers", ()):
+            out.write("also for this run: %s (%s)\n" % (o["key"], o["label"]))
     if res["analysis"] == "energy" and "series" not in res:
         out.write("terms: %s\n" % ", ".join(res["terms"]))
     if res["analysis"] == "energy" and res.get("averages_from"):
@@ -2028,7 +2187,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ecce-gmxanalysis", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("calc", help="the calculation folder (or file:// URL)")
-    ap.add_argument("analysis", choices=ANALYSES)
+    ap.add_argument("analysis", choices=ANALYSES + tuple(pack_analyses()))
     ap.add_argument("--ref", help="rdf: reference group; hbond: first group")
     ap.add_argument("--sel", help="rdf: the group counted around --ref, atoms of the same "
                     "molecule included, as gmx rdf does unless given -excl; hbond: second group")
@@ -2098,8 +2257,14 @@ def main(argv=None):
                               % (a.analysis, gmx.title, " and ".join(gmx.analyses)))
             gmx.work = work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
             run(a, res)
+        elif a.analysis not in ANALYSES:
+            work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
+            gmx = Scratch(a, work)
+            do_pack(a, calc, gmx, res)
         else:
             work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
+            if a.analysis == "groups":
+                res["offers"] = offers(a, calc, work)
             gmx = Gmx(a.gmx, work, a.threads)
             globals()["do_" + a.analysis](a, calc, gmx, res)
             if gmx.exe:

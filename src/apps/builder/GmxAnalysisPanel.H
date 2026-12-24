@@ -54,7 +54,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
       std::string analysis() const;
       /** ref, sel, group, fit, rmax, bin, axis, slices, dens, terms, plot,
           per (atom|residue), colour (on|off), distance, angle, begin, end:
-          "ok" or why not. */
+          "ok" or why not. plot: cn, correlation or a name in the list. */
       std::string setField(const std::string& name, const std::string& value);
       /** Starts the command; false (status says why) if it cannot. */
       bool run(bool add = false);
@@ -94,6 +94,11 @@ class GmxAnalysisPanel : public VizPropertyPanel
                     int kind);
       void finish(std::shared_ptr<Job> job);
       void fillPickers(const MiniJson& groups);
+      /** Adds the analyses of code packs that fit this run to the choice. */
+      void addOffers(const MiniJson& offers);
+      /** An analysis of a code pack: its result says what to draw. */
+      bool fromPack(const std::string& key) const;
+      void showPlots();
       void showFields();
       /** Why the chosen analysis cannot run on this computer; empty if it can. */
       std::string blocked() const;
@@ -114,9 +119,11 @@ class GmxAnalysisPanel : public VizPropertyPanel
 
       wxChoice *p_analysis;
       std::vector<std::string> p_keys;     // the analyses offered, in its order
+      size_t p_ownKeys;                    // of them ECCE's own, before those of packs
       bool p_offered;                      // not GROMACS: p_offer says what there is
       MdAnalysisRun::Offer p_offer;
-      wxStaticText *p_rmaxLabel, *p_binLabel, *p_timeLabel;   // name the units
+      wxStaticText *p_rmaxLabel, *p_binLabel, *p_timeLabel, *p_toLabel;   // name the units
+      wxString p_timeText;                 // of p_timeLabel, for ECCE's own analyses
       wxFlexGridSizer *p_fields;
       wxComboBox *p_ref, *p_sel, *p_group;
       wxTextCtrl *p_rmax, *p_bin, *p_slices, *p_begin, *p_end, *p_distance, *p_angle;

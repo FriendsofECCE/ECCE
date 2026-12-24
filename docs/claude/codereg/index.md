@@ -326,6 +326,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A GROMACS Martini run is shown as beads (#1201)](martini-run-shown-as-beads-1201.md) - ECCE-BEADS mark, gmx_beads.py, MdTask stores chemsys.mvm as `.beads`; atoms path unchanged.
 - [GROMACS run settings that follow the force field (#1507)](gromacs-settings-follow-the-force-field-1507.md) - one table, two families used; the two comparisons of Verify; AllBonds beside UseSHAKE; an extra .mdp line shown in the field it replaces.
 - [GROMACS Prepare SOURCE=built and the ; ECCE-RUN lines (#1204)](gromacs-prepare-built-source-and-run-lines-1204.md) - a finished system from a pack, its settings in the topology; what grompp does not catch.
+- [An analysis from a pack: `<name>.mdanalysis` (#1205, #1208)](a-packs-own-md-analysis-mdanalysis-1205.md) - offered only if the run fits; ps on the command line, ns in the panel; why it can be missing without a message.
 - [ORCA NEB-TS prints partial charges, the parser reads the TS block (#465)](orca-neb-ts-prints-and-parses-partial-charges-465.md) — checked with ORCA 6.1.1; options stay in NEB-TS.
 - [GROMACS checks that need no GROMACS](gromacs-own-checks-are-one-script-for-verify-and-launch.md) - gmx_check.py, for Verify and Launch
 - [LAMMPS machine-learned potentials: SNAP needs its ZBL part, and what each LAMMPS can run (#1177)](lammps-machine-learned-potentials-1177.md)

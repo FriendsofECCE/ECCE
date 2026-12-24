@@ -8151,6 +8151,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME martini_bilayer
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/bilayer_test.py)
+  add_test(NAME martini_analysis
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/analysis_test.py $<TARGET_FILE:mdanalysis>)
   add_test(NAME martini_beads_view
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/beads_view_test.py)

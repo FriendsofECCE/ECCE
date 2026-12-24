@@ -157,6 +157,35 @@ field (`menu`, `toggle`, `float`, `integer` or `text`), or it is dropped:
 
     EditorFields:	ES.Theory.SCF.Accuracy=float
 
+## An analysis of GROMACS runs
+
+A pack can add an analysis to the MD Analysis panel and to `ecce-gmxanalysis`. It
+needs two files in `parsers/`, both named in the `parsers` line of `pack.txt`.
+`packs/MARTINI` is the example. The first, `foo.mdanalysis`, has three lines:
+
+    key     membrane
+    label   Membrane: area per lipid and thickness
+    module  martini_membrane.py
+
+`key` is the name on the command line and may not be one of ECCE's own analyses;
+`label` is the entry in the panel's list. `module` is a Python file with three functions:
+
+| Function | What it gives |
+|----------|---------------|
+| `chosen(atoms)` | `{atom index from 0: anything}` for the atoms the analysis needs, empty if the run is not for it. `atoms` has (molecule number, molecule name, residue, atom name) of each atom. |
+| `offered(picked, box, heights)` | True if the first frame fits; only then is the analysis in the list. |
+| `result(atoms, picked, frames, begin)` | The curves of all frames, as a dictionary (below). |
+
+`frames` gives (time in ps, box lengths in nm, heights) one after the other: read it
+once, do not make a list of it. `heights` are the z of the chosen atoms in nm, in the order of `picked`;
+x and y are not given. `begin` is in ps, or None if the user gave none; choose
+one then. A `ValueError` is shown to the user as the reason.
+
+The dictionary has `begin` and `times` (ps), `x` and each of `series` (`name`, `unit`,
+`values`), `plots` (`name`, and `series`: the numbers of the curves in it, one unit
+in each plot) and `notes`, sentences for the user. ECCE makes the averages from `begin`
+on and their errors.
+
 ## What a pack cannot do yet
 
 These need a change in ECCE's own source:
