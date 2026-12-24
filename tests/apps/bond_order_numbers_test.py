@@ -41,11 +41,11 @@ viewer Bond Orders
 wait 1000
 bondnumbers
 shot on
-labels 1
+labels element
 wait 1000
 bondnumbers
 shot labels
-labels 0
+labels none
 rotate 40
 wait 1000
 bondnumbers
