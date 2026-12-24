@@ -24,11 +24,13 @@ LatticePlanes::~LatticePlanes() { p_root->unref(); }
 
 void LatticePlanes::setSpecs(const std::vector<Spec>& s)
 {
-  p_specs.clear();
+  // Collected apart: s may be our own list, as specs() returns it.
+  std::vector<Spec> kept;
   for (const Spec& x : s) {
     if (!x.h && !x.k && !x.l) continue;
-    if ((int)p_specs.size() < MAX_PLANES) p_specs.push_back(x);
+    if ((int)kept.size() < MAX_PLANES) kept.push_back(x);
   }
+  p_specs.swap(kept);
 }
 
 // Magenta, lime, orange-brown and violet: none is an element colour.

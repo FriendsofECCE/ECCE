@@ -6161,6 +6161,7 @@ void Builder::OnDiffraction(wxCommandEvent& event)
   if (!err.empty()) { showMessage(err, true); return; }
   DiffractionDialog *dlg = new DiffractionDialog(this, xyz, selected);
   if (p_calculation) dlg->rememberViewFor(p_calculation->getURL().toString());
+  dlg->setPlaneHandler([this](int h, int k, int l) { showLatticePlane(h, k, l); });
   dlg->Show();
 }
 
