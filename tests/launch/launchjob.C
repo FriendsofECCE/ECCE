@@ -53,6 +53,7 @@
 //                                 leaves the calculation ready; an "annotation:" line in the
 //                                 .param is stored as the Annotation, annotation= overrides it
 //   launchjob launch <calcURL>                            exit 0 when submitted
+//   launchjob launchall [between=CMD] <calcURL>...        one batch with shared machine checks; CMD runs before each later launch
 //   launchjob kill   <calcURL>                            RunMgmt::terminate, as the Organizer's Kill
 //   launchjob killflag <calcURL> [set|clear]              prints whether a kill request is recorded
 //   launchjob reason <calcURL>                            runStatusReason and the run log
@@ -83,6 +84,7 @@
 // Credentials arrive as an AuthCache pipe file named by -pipe <file>,
 // exactly as ecmd and eccejobmaster receive them.
 
+#include <map>
 #include <cstdlib>
 #include <cstdio>
 #include <unistd.h>
@@ -642,7 +644,7 @@ static void buildArgs(TaskJob* task, EcceMap& kv)
   }
 }
 
-static int doLaunch(const string& url)
+static int doLaunch(const string& url, std::map<string,string> *checks = 0)
 {
   TaskJob* task = getTask(url);
   if (!task) { cerr << "not a calculation: " << url << endl; return 1; }
@@ -658,6 +660,7 @@ static int doLaunch(const string& url)
        << " parse=" << kv["##parse##"] << endl;
 
   Launch launch(task, kv, true);
+  launch.shareHostChecks(checks);
   bool valid = true;
   while (valid && !launch.done()) {
     cout << "launch: " << launch.description() << endl;
@@ -682,6 +685,22 @@ static int doLaunch(const string& url)
   cout << "state after launch: " << stateName(task->getState()) << endl;
   cout << "run directory: " << task->jobdata().jobpath << endl;
   return 0;
+}
+
+//  A batch as Launch Selected runs it: what is learnt about the machine is
+//  shared.  between=CMD runs before the second and every later launch.
+static int doLaunchAll(const vector<string>& a)
+{
+  std::map<string,string> checks;
+  string between;
+  int failed = 0, n = 0;
+  for (const string& u : a) {
+    if (u.compare(0, 8, "between=") == 0) { between = u.substr(8); continue; }
+    if (n++ > 0 && !between.empty() && system(between.c_str()) != 0) return 2;
+    cout << "=== launch " << n << endl;
+    failed += doLaunch(u, &checks) != 0;
+  }
+  return failed != 0;
 }
 
 static int doSetup(const vector<string>& a)
@@ -999,6 +1018,7 @@ int main(int argc, char** argv)
   }
   if (a.size() != 1) { cerr << mode << ": needs a calculation URL" << endl; return 2; }
   if (mode == "launch") return doLaunch(a[0]);
+  if (mode == "launchall") return doLaunchAll(a);
   if (mode == "reconnect") {
     TaskJob* t = getTask(a[0]);
     if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
