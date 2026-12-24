@@ -3819,6 +3819,11 @@ add_test(NAME gromacs_umbrella_windows_job
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/windows_job_test.py)
 set_tests_properties(gromacs_umbrella_windows_job PROPERTIES
                      TIMEOUT 3600 PROCESSORS 4 SKIP_RETURN_CODE 77)
+# The same job run again, with a stand-in for gmx.
+add_test(NAME gromacs_umbrella_windows_again
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/windows_again_test.py)
+set_tests_properties(gromacs_umbrella_windows_again PROPERTIES TIMEOUT 300)
 add_test(NAME gromacs_chain_clock
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/chain_clock_test.py)
