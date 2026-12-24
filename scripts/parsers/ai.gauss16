@@ -549,9 +549,15 @@ class Gaussian16(Generator):
             group = b'C4V'
         if re.match(rb'^D\(?(\*|INF|OO)\)?H$', group):
             group = b'D4H'
-        # Find gives an axis above C9 no digit ("D H"), a syntax error here;
+        # Find gives an axis above C10 no digit ("D H"), a syntax error here;
         # without PG Gaussian finds the group itself.
         if group and group != b'C1' and b'UNKNOWN' not in group and not re.match(rb'^[CDS]( .*)?$', group):
+            # A twofold group below the molecule's own crashes l202 for want of
+            # an axis, and naming one crashes it for the whole group.
+            if re.match(rb'^C2[VH]?$', group):
+                return b'Symmetry=Loose '
+            # The order has two digits: PG=D6H runs in D2H, PG=C3V in C1.
+            group = re.sub(rb'^([CDS])(\d)(?!\d)', rb'\g<1>0\2', group)
             return b'Symmetry=(PG=' + group + b',Loose) '
         if self.geo_zcoords:
             sys.stdout.buffer.write(b'Constraints may interact with automatic symmetry recognition to give unexpected results. You may want to turn off automatic symmetry recognition or make sure that all symmetry-equivalent constraints have been specified.')

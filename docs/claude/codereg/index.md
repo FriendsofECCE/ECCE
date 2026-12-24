@@ -188,6 +188,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Gaussian 16 final orbitals as the next job's guess (#407): the checkpoint travels as guess.chkin with %OldChk](g16-final-orbitals-checkpoint-as-guess-407.md)
 - [genmol is handed the whole molecule after the Builder's Find, and must return it unchanged](genmol-is-handed-the-whole-molecule.md)
 - [The Fortran symmetry helpers: how ECCE calls them, and which parts of their output are contract (#422)](symmetry-helpers-interface.md)
+- [Gaussian 16 reads the order in PG= as two digits: PG=D6H runs in D2h, PG=D06H in D6h (#1489)](gaussian-pg-needs-two-digits.md)
 - [A dialog's choice string must match the generator's expected string EXACTLY, or selecting it silently emits nothing](a-dialogs-choice-string-must-match-the.md)
 - [The basis-set writers decide *how* a basis reaches the deck, and every bug in them is silent](the-basis-set-writers-decide-how-a.md)
 - [A stored calculation keeps its ECP: old ones are one l too high, and a missing `ul` does not prove it (#1487)](a-stored-ecp-can-be-one-l-too-high-1487.md)

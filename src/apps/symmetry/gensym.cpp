@@ -123,20 +123,26 @@ bool molecularGroupOperations(const std::string& requested,
   return !operations.empty() || group == "C1";
 }
 
-// Placed as spgen places D5, D5H, D5D, D8H and C5V: a twofold axis on y for D7
-// and D7H, on x for the others; a plane through x in CnV.
-bool anyGroupOperations(const std::string& group,
+// Placed as spgen places D5, D5H, D5D, D8H and C5V: a twofold axis on y for Dn
+// and DnH with n odd, on x for the others; a plane through x in CnV.
+bool anyGroupOperations(const std::string& requested,
                         std::vector<Matrix>& operations) {
+  std::string group = requested;  // ECCE writes it as D7h
+  std::transform(group.begin(), group.end(), group.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
   if (molecularGroupOperations(group, operations)) return true;
   operations.clear();
-  if (group.size() < 2 || group.size() > 3 || (group[0] != 'C' && group[0] != 'D') ||
-      group[1] < '7' || group[1] > '9')
-    return false;
-  const bool dihedral = group[0] == 'D';
-  const char suffix = group.size() == 3 ? group[2] : ' ';
+  if (group.empty()) return false;
+  const bool ten = group.compare(1, 2, "10") == 0;
+  const std::size_t name = ten ? 3 : 2;  // the length without the suffix
+  if (group.size() < name || group.size() > name + 1) return false;
+  if (!ten && (group[1] < '7' || group[1] > '9')) return false;
+  const int n = ten ? 10 : group[1] - '0';
+  const bool dihedral = group[0] == 'D', improper = group == "S10";
+  if (!dihedral && group[0] != 'C' && !improper) return false;
+  const char suffix = group.size() > name ? group[name] : ' ';
   if (suffix != ' ' && suffix != 'H' && suffix != (dihedral ? 'D' : 'V')) return false;
 
-  const int n = group[1] - '0';
   const double pi = 4.0 * std::atan(1.0);
   const double first = dihedral && n % 2 == 1 && suffix != 'D' ? pi / 2.0 : 0.0;
   const auto turn = [](double a, double z) {
@@ -150,7 +156,7 @@ bool anyGroupOperations(const std::string& group,
   };
   for (int k = 0; k < n; ++k) {
     const double a = 2.0 * pi * k / n, half = first + pi * k / n;
-    if (k > 0) operations.push_back(turn(a, 1.0));
+    if (k > 0) operations.push_back(turn(a, improper && k % 2 == 1 ? -1.0 : 1.0));
     if (dihedral) operations.push_back(across(half, -1.0));
     if (suffix == 'V') operations.push_back(across(half, 1.0));
     if (suffix == 'H') operations.push_back(turn(a, -1.0));

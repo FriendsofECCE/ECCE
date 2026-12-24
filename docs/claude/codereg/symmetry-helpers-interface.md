@@ -3,7 +3,7 @@ type: map
 title: "The Fortran symmetry helpers: how ECCE calls them, and which parts of their output are contract (#422)"
 area: codereg
 paths: ["src/apps/symmetry/", "src/tdat/chemistry/SymmetryOps.C", "src/tdat/chemistry/Fragment.C", "src/tdat/chemistry/MoFragments.C", "tests/symmetry/reference/"]
-issues: [422, 1458, 1475, 1478]
+issues: [422, 1458, 1475, 1478, 1489]
 ---
 **Any port of `autosym`, `cleansym`, `symops`, `genmol`, `getfrag`,
 `genmollat` must keep this interface; `tests/symmetry/reference/run_tests.py
@@ -56,19 +56,20 @@ Three faults of the Fortran, the only deliberate differences:
   their results, `expected/` stays the Fortran's.
 
 Still too low: molecules with three equal moments but no cubic group (C1),
-and an axis above C9, whose name has no digit (`D H`).
+and an axis above C10, whose name has no digit (`D H`).
 
 **I and Ih, and groups without a table** (#1478). `checkedGroup` searches a
 spherical top that came out as TH, T or C1 for I and IH. `anyGroupOperations`
-in `gensym.cpp` generates C7V, C7H, D7(H,D), C8V, C8H, D8, D8D and the C9/D9
-groups; autosym checks with it, and cleansym, genmol and getfrag_cpp accept
+in `gensym.cpp` generates C7V, C7H, D7(H,D), C8V, C8H, D8, D8D, the C9/D9 and
+C10/D10 groups and S10, in any case (ECCE writes `D7h`); autosym checks with it, and cleansym, genmol and getfrag_cpp accept
 them. `molecularGroups()` keeps the 46 of the Fortran, so symops, the Fortran
 getfrag and the group menu do not know the generated ones. I and IH
 have character tables, D8H and the generated ones have none: the MO diagram
 says so and is drawn in C1.
 **NWChem stops at `autosym` for a group outside its 46** ("autosym: invalid
 group"), so `ai.nwchem` writes `noautosym` and a message; Ih runs there as Th.
-In `ai.gauss16` a name without a digit is left out of `PG=` (syntax error).
+For Gaussian see [gaussian-pg-needs-two-digits](gaussian-pg-needs-two-digits.md).
+`SymmetryOps::findIrreducible` takes getfrag_cpp for these groups.
 
 `cleansym_cpp` exits 4, writing nothing, when an atom would move by more than
 10 thresholds or 0.1 A, whichever is larger; after a right Find it is below 2.

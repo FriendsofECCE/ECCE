@@ -135,8 +135,9 @@ def group_size(group, table):
         return len(table[group])
     if group == "D1D":
         return 0
-    n = int(group[1]) if group[1:2].isdigit() else 12
-    return n * (2 if group[0] == "D" else 1) * (2 if group[2:] else 1)
+    digits = "".join(c for c in group if c.isdigit())
+    n = int(digits) if digits else 12
+    return n * (2 if group[0] == "D" else 1) * (2 if group[1 + len(digits):].strip() else 1)
 
 
 def has_axes(atoms):
@@ -295,7 +296,8 @@ def compare_autosym(a, rng):
                         why = "%s: operations do not hold" % key
                     elif stretch(before, g["xyz"]) > TOL:
                         why = "%s: distances change" % key
-                elif w["group"] != g["group"]:
+                elif g["group"] not in (w["group"], w["group"].replace(" ", "10")):
+                    # The Fortran leaves out the 10 of a tenfold axis.
                     why = "%s and %s" % (w["group"], g["group"])
                 elif shifted:
                     if stretch(before, g["xyz"]) > TOL:

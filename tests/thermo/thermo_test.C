@@ -152,7 +152,7 @@ int main()
 
   // Symmetry numbers from the point group.
   //  Every group: the number of its proper rotations (Cn* n, Dn* 2n, S2n n).
-  for (int n = 2; n <= 9; n++) {
+  for (int n = 2; n <= 10; n++) {
     const std::string N = std::to_string(n);
     for (const char* tail : {"", "v", "h"})
       check(symmetryNumberForPointGroup("C" + N + tail) == n, ("sigma of C" + N + tail).c_str());
@@ -160,8 +160,9 @@ int main()
       check(symmetryNumberForPointGroup("D" + N + tail) == 2*n, ("sigma of D" + N + tail).c_str());
   }
   check(symmetryNumberForPointGroup("S4") == 2 && symmetryNumberForPointGroup("S6") == 3 &&
-        symmetryNumberForPointGroup("S8") == 4, "sigma of S4, S6 and S8");
-  check(symmetryNumberForPointGroup("Ih") == 60 && symmetryNumberForPointGroup("Th") == 12,
+        symmetryNumberForPointGroup("S8") == 4 && symmetryNumberForPointGroup("S10") == 5,
+        "sigma of S4, S6, S8 and S10");
+  check(symmetryNumberForPointGroup("Ih") == 60 && symmetryNumberForPointGroup("I") == 60 && symmetryNumberForPointGroup("Th") == 12,
         "sigma of Ih and Th");
   check(symmetryNumberForPointGroup("C2v") == 2 &&
         symmetryNumberForPointGroup("C2V") == 2 &&
