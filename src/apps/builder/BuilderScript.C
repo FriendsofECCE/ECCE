@@ -7,6 +7,10 @@
 //    panel NAME                  Tools > NAME (shows the panel)
 //    panesize NAME               the docked pane's rectangle and height floor
 //    plist                       print the Properties list as GROUP/NAME lines (#1079)
+//    framesize W H               the Builder window's size (#1513)
+//    paneltoggle LABEL           press the toggle button LABEL of a shown property panel
+//    paneloverlaps               the controls of the shown property panels that cover
+//                                each other, and how many (#1513)
 //    vibnote                     print the Vibrations panel's small-imaginary-mode note (#1042)
 //    specfactor TEXT             type TEXT into the spectrum's Freq. factor (#604)
 //    specclick MODE              left click on a mode in the spectrum graph (#445)
@@ -134,6 +138,7 @@
 #include "wxviz/VizRender.H"
 #include <sys/stat.h>
 
+#include <wx/tglbtn.h>
 #include <wx/aui/aui.h>
 #include <wx/app.h>
 #include <wx/checkbox.h>
@@ -2561,6 +2566,56 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
               fprintf(stderr, "BUILDER: plotheight %d seen %d width %d pane %dx%d in %s\n",
                       plot->GetSize().y, PlotRoom::seen(plot, p), plot->GetSize().x,
                       p->GetSize().x, p->GetSize().y, p->getName().c_str());
+          }
+      } else if (w[0] == "framesize" && w.size() == 3) {
+        SetSize(atoi(w[1].c_str()), atoi(w[2].c_str()));
+      } else if (w[0] == "paneltoggle" && w.size() >= 2) {
+        const wxString label = wxString::FromUTF8(line.substr(line.find("paneltoggle") + 12).c_str());
+        outcome = "no such toggle button";
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            if (!p->IsShownOnScreen()) continue;
+            for (wxWindow *k : p->GetChildren()) {
+              wxToggleButton *b = dynamic_cast<wxToggleButton*>(k);
+              if (!b || b->GetLabel() != label) continue;
+              b->SetValue(true);
+              wxCommandEvent ev(wxEVT_TOGGLEBUTTON, b->GetId());
+              ev.SetEventObject(b);
+              ev.SetInt(1);
+              b->GetEventHandler()->ProcessEvent(ev);
+              outcome = "ok";
+              break;
+            }
+          }
+      } else if (w[0] == "paneloverlaps" && w.size() == 1) {
+        //  The controls of the shown property panels that cover each other.
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            if (!p->IsShownOnScreen()) continue;
+            int n = 0;
+            const wxWindowList& kids = p->GetChildren();
+            for (size_t i = 0; i < kids.size(); i++)
+              for (size_t j = i + 1; j < kids.size(); j++) {
+                wxWindow *a = kids[i], *b = kids[j];
+                if (!a->IsShown() || !b->IsShown() || a->IsTopLevel() ||
+                    b->IsTopLevel() || wxDynamicCast(a, wxStaticBox) ||
+                    wxDynamicCast(b, wxStaticBox)) continue;
+                const wxRect both = a->GetRect().Intersect(b->GetRect());
+                if (both.width < 2 || both.height < 2) continue;
+                n++;
+                fprintf(stderr, "BUILDER: overlap %s '%s' and %s '%s' by %dx%d\n",
+                        (const char*)a->GetName().utf8_str(),
+                        (const char*)a->GetLabel().BeforeFirst('\n').utf8_str(),
+                        (const char*)b->GetName().utf8_str(),
+                        (const char*)b->GetLabel().BeforeFirst('\n').utf8_str(),
+                        both.width, both.height);
+              }
+            fprintf(stderr, "BUILDER: paneloverlaps %d pane %dx%d content %d in %s\n",
+                    n, p->GetSize().x, p->GetSize().y,
+                    p->GetSizer() ? p->GetSizer()->GetMinSize().y : 0,
+                    p->getName().c_str());
           }
       } else if (w[0] == "plist" && w.size() == 1) {
         //  One "BUILDER: entry GROUP/NAME" line per row of the Properties list.
