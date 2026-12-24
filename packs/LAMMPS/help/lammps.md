@@ -3,8 +3,8 @@
 The **LAMMPS** code button runs classical simulations with LAMMPS: the atoms
 move by a force field, without electrons. Use it for simple liquids and
 crystals (Lennard-Jones, with charges if needed) and for clays and other
-minerals (ClayFF, MINFF). LAMMPS is a code pack: this page and the button are
-there while the pack is installed.
+minerals (ClayFF, MINFF). LAMMPS comes with ECCE as a code pack, new after ECCE
+9.7. If the button is missing, tick LAMMPS in **Edit > Preferences > Codes**.
 
 Biomolecules and water at surfaces with the common force fields are set up more
 completely for GROMACS; see [Your first GROMACS calculation](gromacs-first-calculation.md).
@@ -13,8 +13,10 @@ completely for GROMACS; see [Your first GROMACS calculation](gromacs-first-calcu
 
 ECCE does not contain LAMMPS. On Debian and Ubuntu, `apt install lammps`
 installs the program `lmp`. Then, under **Tools > Register Machines...**, select
-the machine, open the **Codes** tab, select **LAMMPS** and press **Find**; see
-[Machines](machines.md). ClayFF needs the LAMMPS packages KSPACE and MOLECULE,
+the machine, open the **Codes** tab, select **LAMMPS** (tick **Show hidden
+codes** if it is not in the list) and press **Find**; see
+[Machines](machines.md). A computer registered before LAMMPS was installed does
+not get it by itself. ClayFF needs the LAMMPS packages KSPACE and MOLECULE,
 which the Debian program has.
 
 ## Theory: which force field

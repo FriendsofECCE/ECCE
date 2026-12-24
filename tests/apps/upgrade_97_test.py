@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""A user of ECCE 9.7.0 starts this version, headless.
+
+    tests/apps/upgrade_97_test.py            (ECCE_TEST_HOME, ECCE_TEST_WRAPPERS)
+
+The user's state is made from the commit of 9.7.0 (tests/packs/old_97.py): a
+~/.ECCE with a registered machine, its paths and queue, and local data with one
+stored calculation of every code; those of codes 9.7.0 had no example of
+(CP2K, MLP, Gaussian 09 and 03) are another one relabelled.  Not GROMACS: its
+calculations are studies of several runs.
+
+  offered      the codes in New: those 9.7.0 offered, without and with a choice
+               in Preferences > Codes, and LAMMPS, which is new and in the
+               shipped list of machines as the others are
+  open         every calculation has its summary, and its code is there
+  properties   the Viewer lists its results
+  untouched    looking changes nothing in the user's folder or data
+  back         with ECCE_TEST_OLD_HOME and ECCE_TEST_OLD_WRAPPERS (an installed
+               9.7.0) that version then reads the same, listing the same results
+
+ECCE_UPGRADE_ONLY="orca mopac" takes these calculations only.
+What needs no program (inputs, job scripts, types) is in
+tests/packs/upgrade_97_test.py.  Exit 77 (skip) without an install, Xvfb or
+the history of the repository.
+"""
+import hashlib
+import os
+import re
+import shutil
+import socket
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "packs"))
+
+import apps       # noqa: E402
+import isolate    # noqa: E402
+import old_97     # noqa: E402
+import run_tests  # noqa: E402
+
+EX = old_97.EXAMPLES + "/"
+CALCS = [   # name, stored calculation, the code it is made to be
+    ("orca", EX + "getting-started/orca-benzene/stored/benzene", ""),
+    ("ecceqm", EX + "getting-started/ecceqm-water/stored/water", ""),
+    ("nwchem", EX + "getting-started/nwchem-methane/stored/methane", ""),
+    ("mopac", EX + "getting-started/mopac-ammonia/stored/ammonia", ""),
+    ("xtb", EX + "getting-started/xtb-water/stored/water_xtb", ""),
+    ("qe", EX + "genchem/diffraction/qe-kcl/stored/kcl", ""),
+    ("crest", EX + "test/code-icons/crest-zinc-aqua/stored/zinc_aqua_topology", ""),
+    ("vina", EX + "docking/acetylcholinesterase-huprine/stored/ache_huprine", ""),
+    ("g16", EX + "workflows/sn2-cl-ch3br/g16-irc/stored/sn2_irc", ""),
+    ("g09", EX + "workflows/sn2-cl-ch3br/g16-product/stored/sn2_product", "Gaussian-09"),
+    ("g03", EX + "workflows/sn2-cl-ch3br/g16-product/stored/sn2_product", "Gaussian-03"),
+    ("cp2k", EX + "genchem/diffraction/qe-kcl/stored/kcl", "CP2K"),
+    ("mlp", EX + "getting-started/xtb-water/stored/water_xtb", "MLP"),
+]
+REGISTERED = ("ORCA", "Gaussian-16", "MOPAC", "GROMACS", "Gaussian-09")
+THIS = socket.gethostname().split(".")[0]
+FILES = {   # with this computer, or the first start registers it and what is on the PATH
+    "MyMachines": "%s\t%s\tUnspecified\tUnspecified\tUnspecified\t4:1\tssh\t:ORCA\tMN:RD:SD:UN:PW\n" % (THIS, THIS) +
+                  "clusterbox\tclusterbox.invalid\tUnspecified\tUnspecified\tUnspecified\t8:2\tssh\t:%s\t"
+                  "MN:RD:SD:UN:PW:Q:TL:MM\n" % ":".join(REGISTERED),
+    "CONFIG.clusterbox": "".join("%s: /opt/codes/%s/exe\n" % (c, c) for c in REGISTERED) +
+                         "ORCAModules: GCC/12 ORCA/6\n",
+    "Queues": "Queues: clusterbox\nclusterbox|queueMgrName: Slurm\nclusterbox|queueMgrVersion: 2.0~\n"
+              "clusterbox|prefFile: clusterbox.Q\n",
+    "clusterbox.Q": "Queues: batch\nbatch|minProcessors: 1\nbatch|maxProcessors: 16\nbatch|runLimit: 600\n"
+                    "batch|memLimit: 0\nbatch|scratchLimit: 0\n",
+}
+failures = []
+
+
+def check(ok, what, detail=""):
+    print("%s  %s" % ("ok  " if ok else "FAIL", what), flush=True)
+    if not ok:
+        failures.append(what)
+        if detail:
+            print("      " + str(detail)[-1500:].replace("\n", "\n      "))
+    return ok
+
+
+def answer(log, command):
+    tag = "ECCE_TEST_ORGANIZER: %s: " % command
+    hits = [l.split(tag, 1)[1] for l in log.splitlines() if tag in l]
+    return hits[-1] if hits else None
+
+
+def digest(root):
+    found = {}
+    for base, _dirs, names in os.walk(root):
+        for name in names:
+            #  Two notes of open programs; the Viewer adds ECCE's own NPA charges
+            #  to the results file when they are shown first, as 9.7.0 did.
+            if name in (".ecce-in-use", ".ecce-meta.lock", "results.h5"):
+                continue
+            path = os.path.join(base, name)
+            with open(path, "rb") as handle:
+                data = handle.read()
+            if name == ".ecce-meta":        # the Viewer notes that it was looked at
+                data = re.sub(rb"(?m)^\.\t\S*:reviewed(Date)?\t.*\n", b"", data)
+            found[os.path.relpath(path, root)] = hashlib.sha1(data).hexdigest()
+    return found
+
+
+def changes(before, after):
+    return sorted(set(before.items()) ^ set(after.items()))[:12]
+
+
+def organizer(display, work, data, commands):
+    cmds = os.path.join(work, "commands")
+    with open(cmds, "w") as handle:
+        handle.write("\n".join(commands + ["probe"]) + "\n")
+    result = apps.run(display, "organizer", windowTimeout=90, settle=90,
+                      env={"ECCE_TEST_ORGANIZER": cmds, "ECCE_LOCAL_DATA": data, "ECCE_PACK_NO_NETWORK": "1"})
+    log = result.log or ""
+    check(not result.crashed and answer(log, "probe") is not None, "the Organizer ran through",
+          "%s\n%s" % (result.signalName if result.crashed else result.note, log[-2500:]))
+    return log
+
+
+def results(display, work, data, url):
+    """The rows of the Viewer's Properties list."""
+    script = os.path.join(work, "viewer")
+    with open(script, "w") as handle:
+        handle.write("wait 4000\nplist\nquit\n")
+    result = apps.run(display, "builder", ["-context", url], windowTimeout=60, settle=150,
+                      env={"ECCE_BUILDER_SCRIPT": script, "ECCE_PANEL_MODE": "detail", "ECCE_LOCAL_DATA": data})
+    rows = re.findall(r"^BUILDER: entry (.*)$", result.log or "", re.M)
+    return sorted(set(r.strip() for r in rows)), result
+
+
+def offered_by_970():
+    """Without a choice: ECCE-QM and the codes of a machine of the site or user."""
+    names = set(REGISTERED) | {"ECCE-QM"}
+    for line in old_97.text("siteconfig/Machines").split("\n"):
+        if line and not line.startswith("#"):
+            names |= set(line.split("\t")[7].split(":"))
+    return names & set(old_97.CODES)
+
+
+def offered(log):
+    codes = answer(log, "packs codes")
+    return None if codes is None else set(codes.split(",")) & (set(old_97.CODES) | {"LAMMPS", "Gaussian-09", "Gaussian-03"})
+
+
+def looked_at(display, work, data, urls, who):
+    seen = {}
+    log = organizer(display, work, data, ["packs codes"] + [c + " " + u for u in urls.values()
+                                                            for c in ("summary", "packs missing")])
+    for name, url in urls.items():
+        rows, result = results(display, work, data, url)
+        seen[name] = (answer(log, "summary " + url) or "", rows)
+        check(seen[name][0].startswith("ok") and "Formula=<none>" not in seen[name][0],
+              "%s: %s: the summary shows it" % (who, name), seen[name][0] or log[-1500:])
+        check(rows and not result.crashed, "%s: %s: %d results in the Viewer" % (who, name, len(rows)),
+              (result.log or "")[-1500:])
+    return log, seen
+
+
+def run(display):
+    state = os.environ["ECCE_REALUSERHOME"]
+    user = os.path.join(state, ".ECCE")
+    work = tempfile.mkdtemp(prefix="ecce-upg97-")
+    try:
+        for name, text in FILES.items():
+            with open(os.path.join(user, name), "w") as handle:
+                handle.write(text)
+        data = os.path.join(work, "data")
+        project = os.path.join(data, "users", "local", "MyWork")
+        os.makedirs(project)
+        with open(os.path.join(project, ".ecce-meta"), "w") as handle:
+            handle.write(".\t%scontenttype\t\tecceProject\n" % old_97.NAMESPACE)
+        urls = {}
+        only = os.environ.get("ECCE_UPGRADE_ONLY", "").split()
+        for name, stored, code in CALCS:
+            if only and name not in only:
+                continue
+            folder = old_97.write_stored(stored, os.path.join(project, name))
+            if code:
+                old_97.become(folder, code)
+            urls[name] = "file://" + str(folder)
+        before = digest(data)
+
+        log, seen = looked_at(display, work, data, urls, "9.7.0's data")
+        want = offered_by_970() | {"LAMMPS"}
+        check(offered(log) == want, "no choice made: the codes 9.7.0 offered, and LAMMPS",
+              (offered(log), want))
+        for name, url in urls.items():
+            got = answer(log, "packs missing " + url)
+            check(got == "none", "%s: its code came with ECCE" % name, got or log[-1500:])
+        check(digest(data) == before, "looking at them changed no calculation", changes(before, digest(data)))
+        now = {n: open(os.path.join(user, n)).read() for n in FILES}
+        check(now == FILES, "the registered machine is as it was", [n for n in FILES if now[n] != FILES[n]])
+
+        #  The line as 9.7.0 stores a choice: a marker, then the codes.
+        with open(os.path.join(user, "EcceGlobal"), "a") as handle:
+            handle.write("Codes.Shown:\t\\ chosen ORCA xTB CP2K\n")
+        log = organizer(display, work, data, ["packs codes"])
+        check(offered(log) == {"ORCA", "xTB", "CP2K", "LAMMPS"}, "a choice made in 9.7.0 stays, and LAMMPS",
+              offered(log))
+
+        old = [os.environ.get("ECCE_TEST_OLD_HOME"), os.environ.get("ECCE_TEST_OLD_WRAPPERS")]
+        if not all(old):
+            print("--    going back to 9.7.0: ECCE_TEST_OLD_HOME and ECCE_TEST_OLD_WRAPPERS not set")
+            return
+        keep = (apps.INSTALL, apps.WRAPPERS, dict(os.environ))
+        apps.stopServices(display)
+        try:
+            apps.INSTALL, apps.WRAPPERS = old
+            os.environ["ECCE_TEST_ANY_VERSION"] = os.environ["ECCE_TEST_ANY_BUILD"] = "1"
+            for port in ("ECCE_DATASERVER_PORT", "ECCE_BROKER_PORT"):
+                os.environ.pop(port, None)
+            isolate.apply(old[0], state)
+            #  9.7.0 has no type for the older Gaussians: plain documents there.
+            urls = {n: u for n, u in urls.items() if n not in ("g09", "g03")}
+            _log, back = looked_at(display, work, data, urls, "back in 9.7.0")
+            lost = {n: sorted(set(back[n][1]) - set(seen[n][1])) for n in urls if set(back[n][1]) - set(seen[n][1])}
+            check(not lost, "this version lists every result 9.7.0 lists", lost)
+        finally:
+            apps.INSTALL, apps.WRAPPERS = keep[:2]
+            os.environ.clear()
+            os.environ.update(keep[2])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def main():
+    if not old_97.available():
+        print("SKIP: the commit of 9.7.0 is not in this clone")
+        return 77
+
+    def checkApp(display, name, results_, verbose=False):
+        run(display)
+        if failures:
+            results_.fail("upgrade-97", "; ".join(failures))
+    run_tests.checkApp = checkApp
+    sys.argv = [sys.argv[0], "--app", "organizer"] + sys.argv[1:]
+    return run_tests.main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

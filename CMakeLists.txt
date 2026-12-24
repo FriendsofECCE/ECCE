@@ -4745,6 +4745,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_upgrade_94 PROPERTIES TIMEOUT 1200
                        SKIP_RETURN_CODE 77)
+  # A user of 9.7.0, before every code was a pack: the folder and data are made
+  # from its commit; going back needs an installed 9.7.0 (ECCE_TEST_OLD_HOME).
+  add_test(NAME apps_upgrade_97
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/upgrade_97_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_upgrade_97 PROPERTIES TIMEOUT 2400
+                       SKIP_RETURN_CODE 77)
   # The pre-parsed copies of the examples agree with a parse (#448).
   add_test(NAME apps_examples_preparsed
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -7992,6 +8000,13 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/preinstalled_test.py
                      --program $<TARGET_FILE:packDirsTest>)
+    # What a user of 9.7.0 has, against 9.7.0's own scripts from git; skips
+    # without the history.
+    add_test(NAME packs_upgrade_97
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/upgrade_97_test.py)
+    set_tests_properties(packs_upgrade_97 PROPERTIES TIMEOUT 900
+                         SKIP_RETURN_CODE 77 LABELS packs)
     add_test(NAME packs_spaces
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/spaces_test.py)

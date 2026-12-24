@@ -84,6 +84,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [xtb and a lone ion beside a rigid cluster (#643): $fix never moves it, --chrg gives it charge 0](xtb-lone-ion-beside-rigid-cluster-643.md)
 - [Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)](code-pack-manifest-format-475.md)
 - [Packs that come with ECCE: one list, a read-only layer in the install, only a newer copy replaces one (#475)](packs-that-come-with-ecce-475.md)
+- [Upgrade from 9.7.0, before the code packs, and going back: what is compared, what 9.7.0 cannot read](upgrade-from-9-7-and-back.md)
 - [The place of a code in ECCE's lists is its <ListPlace>, not a name in C++ (#475)](place-of-a-code-in-the-lists-475.md)
 - [A pack that grows: new LAMMPS theories live in the LAMMPS pack; potential files are named in the manifest, never carried (#475, #1177)](code-pack-growing-lammps-475.md)
 - [The shared docking layer (#682, #455): receptor/ligand split in the .param, a pose ensemble as GEOMTRACE + POSESCORE, best-N through ScanPoint](docking-layer-receptor-ligand-pose-ensemble-682.md)
