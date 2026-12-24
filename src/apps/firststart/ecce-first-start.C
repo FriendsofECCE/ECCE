@@ -30,6 +30,7 @@
  * The question-free modes run before wx starts, so a plain start stays quick.
  */
 #include <wx/wx.h>
+#include <wx/weakref.h>
 
 #include <openssl/err.h>
 #include <openssl/pem.h>
@@ -802,12 +803,14 @@ void FirstDialog::hooks()
     addr_->SetValue(wxString::FromUTF8(ans.substr(7)));
     finish();
   }
-  if (!ans.empty()) {
+  if (!ans.empty() && IsShown()) {
     // An answered window still open was refused: leave, so a test never
-    // waits for a click.
-    later(1500, [this] {
-      if (!IsShown()) return;
-      later(800, [this] {
+    // waits for a click. The window may be gone when the timer fires.
+    wxWeakRef<wxDialog> alive(this);
+    later(1500, [this, alive] {
+      if (!alive || !IsShown()) return;
+      later(800, [this, alive] {
+        if (!alive) return;
         res_.refused = string(status_->GetLabel().utf8_str());
         res_.hasRefused = true;
         EndModal(wxID_CANCEL);
@@ -818,7 +821,13 @@ void FirstDialog::hooks()
 
 class FirstApp : public wxApp {
 public:
-  bool OnInit() override { return true; }
+  bool OnInit() override
+  {
+    // Only GTK saves a PNG without them; the error window that follows
+    // outlives the dialog.
+    wxInitAllImageHandlers();
+    return true;
+  }
 };
 wxIMPLEMENT_APP_NO_MAIN(FirstApp);
 
