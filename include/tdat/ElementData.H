@@ -5,6 +5,7 @@
 #define ELEMENTDATA_HH
 
 #include <string>
+#include <utility>
 #include <vector>
 
 struct IsotopeRecord {
@@ -23,6 +24,7 @@ struct ElementRecord {
   double covalent, vdw;          // angstrom; negative = not available
   double ionic;                  // angstrom, six-coordinate
   int ionicCharge;
+  std::vector<std::pair<std::string, std::string> > couples;  // half-reaction, E in V
   std::vector<IsotopeRecord> isotopes;   // those found in nature, by mass number
 };
 

@@ -63,7 +63,8 @@ ElementData::ElementData(const std::string& path)
   // Isotopes (Z,symbol,A,mass,abundance %): the table of the isotope pattern
   // too, so both show the same abundances. It lies beside ElementData.
   const size_t slash = file.rfind('/');
-  std::ifstream iso(((slash == std::string::npos ? "" : file.substr(0, slash + 1)) + "IsotopeData.csv").c_str());
+  const std::string folder = slash == std::string::npos ? "" : file.substr(0, slash + 1);
+  std::ifstream iso((folder + "IsotopeData.csv").c_str());
   while (std::getline(iso, line)) {
     if (line.empty() || line[0] == '#') continue;
     std::vector<std::string> f = split(line, ',');
@@ -73,6 +74,16 @@ ElementData::ElementData(const std::string& path)
     if (z < 1 || z > (int)p_rec.size() || percent <= 0) continue;
     IsotopeRecord i = {atoi(f[2].c_str()), atof(f[3].c_str()), percent};
     p_rec[z-1].isotopes.push_back(i);
+  }
+
+  // Standard reduction potentials (symbol|half-reaction|E in V).
+  std::ifstream red((folder + "ReductionPotentials").c_str());
+  while (std::getline(red, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    std::vector<std::string> f = split(line, '|');
+    if (f.size() < 3) continue;
+    for (ElementRecord& r : p_rec)
+      if (r.symbol == f[0]) r.couples.push_back(std::make_pair(f[1], f[2]));
   }
 }
 
@@ -149,6 +160,14 @@ std::string ElementData::describe(int z) const
   for (size_t i = 0; i < r->isotopes.size(); i++)
     o << (i ? ", " : "") << r->symbol << "-" << r->isotopes[i].a << " "
       << fmt("%.4g", r->isotopes[i].percent) << " %";
+  o << "\n";
+  o << "Standard reduction potentials (25 \xC2\xB0""C, water): ";
+  if (r->couples.empty()) o << dash;
+  for (const std::pair<std::string, std::string>& c : r->couples) {
+    std::string e = c.second;
+    if (e[0] == '-') e.replace(0, 1, "\xE2\x88\x92");
+    o << "\n  " << c.first << "   " << e << " V";
+  }
   o << "\n";
   return o.str();
 }

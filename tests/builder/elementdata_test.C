@@ -1,5 +1,6 @@
 // The element data file (#988): 118 elements, every configuration adds up to
 // the atomic number, radii in range. Run as: elementdata_test [path].
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -53,6 +54,13 @@ int main(int argc, char** argv)
       failures++;
     }
   }
+  // reduction potentials: Cu2+/Cu follows from the two one-electron steps
+  CHECK(d.get(29)->couples.size() == 3);
+  if (d.get(29)->couples.size() == 3)
+    CHECK(fabs(atof(d.get(29)->couples[0].second.c_str()) - (atof(d.get(29)->couples[1].second.c_str()) +
+               atof(d.get(29)->couples[2].second.c_str())) / 2) < 0.002);
+  CHECK(d.describe(30).find("\n  Zn\xC2\xB2\xE2\x81\xBA + 2 e\xE2\x81\xBB \xE2\x86\x92 Zn   \xE2\x88\x92" "0.7618 V\n") != std::string::npos);
+  CHECK(d.describe(2).find("(25 \xC2\xB0" "C, water): \xE2\x80\x93\n") != std::string::npos);
   CHECK(d.get(17)->isotopes.size() == 2);
   CHECK(d.get(43)->isotopes.empty());                // Tc: none in nature
   CHECK(d.describe(9).find("Natural isotopes: F-19 100 %") != std::string::npos);
