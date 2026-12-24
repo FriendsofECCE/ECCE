@@ -487,7 +487,7 @@ def main():
         check(lines and lines[0].startswith("time (ps),hydrogen bonds,lag time (ps),C(t),donor,")
               and lines[1].split(",")[4:7] == hbRows[0][:3],
               "the exported hydrogen bonds: %s" % lines[:2])
-        check(len(shots) == 4, "panel screenshots: %s" % sorted(shots))
+        check(sorted(shots) == ["energy", "hbond", "rdf", "rmsf", "viscosity"], "panel screenshots: %s" % sorted(shots))
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for k, p in shots.items():
