@@ -277,7 +277,7 @@ for t in python3 httpd apache2 mosquitto ssh flock nohup env sed awk; do
                                    || note "$t -> NOT FOUND"
 done
 note ""
-have python3 && shell_run "python3 -c 'import wx; print(\"wxPython\", wx.version())' 2>&1 | tail -1"
+have python3 && shell_run "python3 -c 'import wx; print(\"wxPython\", wx.version())' 2>/dev/null || echo 'wxPython: none (only a code pack with a Python window needs it)'"
 note ""
 note "Computational codes on PATH:"
 for c in nwchem g16 orca mopac pw.x gmx cp2k; do

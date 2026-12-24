@@ -1460,11 +1460,14 @@ description; others open the Python dialog's window) or, with no detail
 chosen, the input file (after an unsaved change, a dry run of the generator
 with the editor's settings,
 500 ms after the last change; the calculation is not written). MOPAC now has
-both `.dlg` descriptions for this area. CREST and MLP (MACE) have native
-Runtype Details; their Theory Details still use Python. In layouts with
+both `.dlg` descriptions for this area, and so has every other code, the
+retired ones (Gaussian 98/03/09, GAMESS-UK) included. In layouts with
 separate Details windows, the native dialog is used wherever a `.dlg` exists, and
 `ECCE_PYTHON_DIALOGS=1` (Preferences > Advanced, or the old
-`ECCE_NATIVE_DIALOGS=0`) selects the Python dialogs for one release. They use the same
+`ECCE_NATIVE_DIALOGS=0`) selects the Python dialogs for one release. They need wxPython (Linux:
+`python3-wxgtk4.0`, only suggested by the packages); without it, and always on
+Windows and macOS, the `.dlg` window opens all the same. A code pack whose
+window exists in Python only says so in a message there. They use the same
 settings keys and units as the Python dialogs. The window
 is widened to 1100 px within the work area. Hook `setup info|theory|runtype|basis|launch|launch info|launch go|launch button|launch get WHAT|launch notify machreg|launch notify state STATE|results|results viewer|input|output|output editor|duplicate [geometry|orbitals]|rerun [yes|cancel]|terminate [yes|cancel]|fold|unfold|save|preview|text|width N|set KEY VALUE|find TEXT` on the
 active Set-up tab (`area=input|theory|runtype title=... folded=0|1

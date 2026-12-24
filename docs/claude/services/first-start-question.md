@@ -46,7 +46,7 @@ the window's answer hook.
   the certificate presented now (whole-certificate pin, `server.pem`), then
   plain http, and takes the first that answers; nothing answering writes
   nothing. `--apply local|server:HOST[:PORT]` does the same with no window
-  (tests; macOS CI, which has no wxPython to open it).
+  (tests; macOS CI).
 - All platforms ask (no darwin skip). On Windows the local folder is
   `~/ecce-local` (which `ecce.cmd` made unasked before the question);
   `ecce.cmd` runs the window with

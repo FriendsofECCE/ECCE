@@ -487,7 +487,7 @@ jobs:
 
       # The editor and terminal commands macOS gets by default (#133), and
       # when the first-start question is asked and what each answer writes
-      # (#240; its window needs wxPython, which the app does not bundle yet).
+      # (#240).
       # A CA-signed data server with no pinned certificate (#1385): the
       # bundled OpenSSL's own CA path is the build machine's, so the
       # client must find the macOS CA list itself.
@@ -595,9 +595,9 @@ jobs:
           appdir=$(tests/macos/dmg.sh copy dist)
           python3 tools/packs/package_check.py "$appdir/ECCE.app/Contents/Resources/ecce"
 
-      # The Python in the app (#133): the first-start window and a Theory
-      # Details dialog on the bundled Python and wxPython alone.
-      - name: Python and wxPython in the app
+      # The Python in the app (#133): the first-start window, and a Theory
+      # Details dialog without wxPython (#1157).
+      - name: Python in the app
         if: always() && steps.dmg.outputs.have == '1'
         timeout-minutes: 10
         run: |
@@ -767,7 +767,7 @@ jobs:
           packaging/windows/bundle-runtime.sh "$PWD/stage/ecce"
           cp packaging/windows/ecce.cmd packaging/windows/ecce.vbs packaging/windows/make-shortcuts.ps1 stage/ecce/
 
-      - name: Download cache (Python, wxPython)
+      - name: Download cache (Python, numpy)
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ecce-dl

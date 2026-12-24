@@ -62,6 +62,12 @@ Values are bytes, and empty if the user has not opened the panel, so give the
 default here too. Each `##Name##` in `foo.tpl` calls the method `Name`
 of `ai.foo`. `self.atoms` holds the atoms as (symbol, (x, y, z)), in angstrom.
 All that can stand in a `.dlg` file: `docs/claude/codereg/dlg-grammar.md`.
+
+A pack may still bring a window written in Python (`footheory.py`, based on
+`templates.py`), but it needs wxPython. ECCE for Windows and macOS does not include it, and
+on Linux the user has to install it (`python3-wxgtk4.0` on Debian,
+`python3-wxpython4` on Fedora). Without it the user gets a message that says so instead of the
+window. A `.dlg` file with the same name beside the `.py` is used first, everywhere. So write a `.dlg`.
 Ask for memory in GB, and convert in `ai.foo` to what the program wants.
 
 ## A result
