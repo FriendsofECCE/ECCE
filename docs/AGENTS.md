@@ -100,7 +100,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
 `bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
-`bondorders` `bonds` `calcdiffraction` `calcframe` `calclayer` `calcmeasure`
+`bondorders` `bonds` `calcdiffraction` `calcfragment` `calcframe` `calclayer` `calcmeasure`
 `calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser` `clean`
 `click` `comparewith` `constraints` `context` `coords` `coordsraw`
 `counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
@@ -116,7 +116,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneoptions`
 `panesize` `pbc` `pertab` `pickatom` `plane` `plist` `pockets` `pointnotes`
 `polyhedra` `polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit`
-`receptor` `replacegroup` `replacegrouplib` `resatoms` `residues` `rotamers`
+`receptor` `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
 `rows` `rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz`
 `scan` `scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
 `scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
@@ -1964,6 +1964,16 @@ the least crowded position; one undo step (#866). You: `ECCE_BUILDER_SCRIPT`
 `library FOLDER NAME`, then `replacegrouplib [N]` (N the library atom from 1,
 a hydrogen), which prints `BUILDER: replacegrouplib: done|refused: WHY`.
 Test: `tests/apps/builder_smiles_test.py`.
+
+**Replace a terminal group by a part of another calculation.** User: select
+the group as above, then **Tools > Replace Group... > From Another
+Calculation...**: choose the calculation in the tree (its last geometry is
+drawn), click or type the hydrogen or the first atom of the end group to leave
+out, OK. The rest of that molecule is joined there, same placement and one undo
+step; a charge, unpaired electrons or a cut double bond give a warning (#866).
+You: `ECCE_BUILDER_SCRIPT` `replacegroupcalc URL ATOM` (ATOM `H5` or `5`), which
+prints `BUILDER: replacegroupcalc: done|refused: WHY` and any warning as
+`BUILDER: replacegroupcalc note: ...`. Test: `tests/apps/builder_smiles_test.py`.
 
 **Build or import a structure.** User: the Builder, a structure file or the Structure Library (`importing-a-structure`); a calculation
 from a finished output: **File > Import Calculation from Output File...**

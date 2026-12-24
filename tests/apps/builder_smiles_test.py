@@ -55,6 +55,33 @@ def dmsCar(path):
         f.write("end\nend\n")
 
 
+def storedCalcs(s, calcs):
+    """Copies stored calculations into this session's local data; "open" is
+    the first one again, marked as a doublet.  Returns their URLs."""
+    folder = os.path.join(s.state, "fragments")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    urls = {}
+    first = next(iter(calcs.values()))
+    for name, source in dict(calcs, open=first).items():
+        shutil.copytree(source, os.path.join(folder, name), symlinks=True)
+        urls[name] = "file://" + os.path.join(folder, name) + "/"
+    meta = os.path.join(folder, "open", ".ecce-meta")
+    with open(meta, "rb") as f:
+        data = f.read()
+    with open(meta, "wb") as f:
+        f.write(data.replace(b"Singlet", b"Doublet"))
+    return urls
+
+
+def firstHydrogen(url):
+    """The first hydrogen of a stored structure, as H<number>."""
+    with open(os.path.join(url[7:], "Parameters", "chemsys.mvm")) as f:
+        lines = f.read().split("atom_list:")[1].split("attr_list:")[0].split("\n")
+    atoms = [l.split()[0] for l in lines if l.split()]
+    return "H%d" % (atoms.index("H") + 1)
+
+
 def dumps(text):
     out = []
     for m in re.finditer(r"BUILDER: atom (\d+) (\S+) (\S+) (\S+) (\S+)", text):
@@ -254,6 +281,66 @@ def main():
                   "undo restores the structure")
         else:
             say("\n".join("      | " + l for l in text.splitlines()[-30:]))
+
+        # 6. A part of another calculation (#866): its last geometry without a
+        # hydrogen, in one undo step, with the warnings a charge and unpaired
+        # electrons need.
+        organic = os.path.join(REPO, "data", "client", "examples", "organic")
+        urls = storedCalcs(s, {
+            "acetone": os.path.join(organic, "keto-enol-tautomerism",
+                                    "ecceqm-acetone_keto", "stored", "acetone_keto"),
+            "complex": os.path.join(organic, "reactions", "orca-product_complex",
+                                    "stored", "product_complex")})
+        text = eb.runBuilder(s, env, wrappers, "smiles6",
+                             ["wait 3000", "coords", "select 1",
+                              "replacegroupcalc %s H5" % urls["acetone"]] +
+                             white("calc", args) +
+                             ["coords", "key viewer undo", "coords", "select 1",
+                              "replacegroupcalc %s c4" % urls["acetone"], "coords",
+                              "key viewer undo", "select 1",
+                              "replacegroupcalc %s N5" % urls["acetone"],
+                              "replacegroupcalc %s 5" % urls["open"],
+                              "calcfragment %s 5 1" % urls["acetone"]] +
+                             (["calcfragment %s 4 12" % urls["acetone"]]
+                              if args.shots else []) + ["quit"],
+                             args.shots, structure=dms)
+        d = dumps(text)
+        if check([len(x) for x in d] == [9, 14, 9, 11],
+                 "calculation: 9, 14, undone 9, 11 atoms (%s)" % [len(x) for x in d]):
+            new = d[1][5:]                       # S, CH3 and then the acetonyl
+            syms = sorted(a[0] for a in new)
+            check(syms == sorted("C O C C H H H H H".split()),
+                  "the acetonyl group is added (%s)" % "".join(syms))
+            heavy = [a for a in new if a[0] != "H"]
+            check(abs(dist(heavy[0], heavy[1]) - 1.2102) < 1e-3,
+                  "its C=O length is that of the last geometry (%.4f A)"
+                  % dist(heavy[0], heavy[1]))
+            sulfur = [a for a in d[1] if a[0] == "S"][0]
+            near = min(dist(sulfur, a) for a in heavy if a[0] == "C")
+            check(1.6 < near < 2.0, "the new S-C bond is %.3f A" % near)
+            close = min(dist(a, b) for a in d[1][:5] for b in new if a is not sulfur)
+            check(close > 1.8, "no close contact with the rest (%.2f A)" % close)
+            check(all(dist(a[1:], b[1:]) < 1e-9 for a, b in zip(d[0], d[2])),
+                  "undo restores the structure")
+        else:
+            say("\n".join("      | " + l for l in text.splitlines()[-30:]))
+        res = re.findall(r"BUILDER: replacegroupcalc: (\w+)", text)
+        check(res == ["done", "done", "refused", "done"],
+              "a wrong atom name is refused (%s)" % res)
+        check("unpaired electrons (spin multiplicity 2)" in text,
+              "unpaired electrons give a warning")
+        m = re.search(r"BUILDER: calcfragment: (.*) size=(\d+)x(\d+)", text)
+        check(m and "Left out (dashed): H5." in m.group(1) and "joined at C3" in m.group(1),
+              "a click in the picture chooses H5 (%s)" % (m and m.group(1)))
+        check(m and int(m.group(2)) <= 1300 and int(m.group(3)) <= 700,
+              "the window fits a small screen")
+
+        text = eb.runBuilder(s, env, wrappers, "smiles7",
+                             ["wait 3000", "select 1",
+                              "replacegroupcalc %s %s" % (urls["complex"], firstHydrogen(urls["complex"])),
+                              "quit"], args.shots, structure=dms)
+        check(re.search(r"replacegroupcalc note: .*charge -1", text),
+              "a charged calculation gives a warning")
 
     finally:
         if display:

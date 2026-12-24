@@ -439,6 +439,10 @@ class Builder: public BuilderGUI,
       /// hydrogen is the library atom that is replaced by the bond, -1 for
       /// the default (the only one, else the first on a carbon).
       string replaceGroupFromLibrary(int hydrogen);
+      /// The same with another calculation's last geometry, without the
+      /// hydrogen or end group that starts at `atom` ("H5" or "5"); `notes`
+      /// gets the warnings (#866).
+      string replaceGroupFromCalc(const string& url, const string& atom, string& notes);
       string replaceGroupWith(const string& smiles, const string& fragment);
       string libraryFragmentText(int hydrogen, string& text,
                                  vector<int>& choices, vector<string>& names);

@@ -80,6 +80,20 @@ std::vector<int> joinHydrogens(const Mol& mol);
 /// the first on a carbon, else the first; -1 if there is none.
 int defaultJoinHydrogen(const Mol& mol);
 
+/// Make a whole molecule a fragment: the terminal group with first atom
+/// `first` (a hydrogen, or e.g. a methyl carbon) goes, and a hydrogen in the
+/// bond's direction stands for it in Mol::dummy.  `removed` gets the group's
+/// atoms and `join` the atom the fragment is bonded by, both as indices of
+/// `whole`; `order` is the order of the bond that was cut.  Other molecules
+/// in `whole` are left out.  False with a reason in `err`.
+bool cutGroup(const Mol& whole, int first, Mol& frag, std::vector<int>& removed,
+              int& join, double& order, std::string& err);
+
+/// The atom that "H5" or "5" names (numbers from 1, the element checked,
+/// case ignored); -1 with a reason in `err`.
+int atomNamed(const std::vector<std::string>& el, const std::string& text,
+              std::string& err);
+
 }
 
 #endif
