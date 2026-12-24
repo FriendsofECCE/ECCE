@@ -4,8 +4,8 @@
 #include <functional>
 #include <atomic>
 #include <memory>
-#include <thread>
 
+#include <wx/weakref.h>
 #include <wx/bitmap.h>
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -36,6 +36,7 @@
 #include "tdat/PropVecString.H"
 
 #include "tdat/Fragment.H"
+#include "util/BackgroundWork.H"
 #include "util/Event.H"
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
@@ -160,7 +161,6 @@ DensityProfilePanel::DensityProfilePanel()
     p_labelYAxis(0), p_labelA(0), p_labelB(0),
     p_labelCentre(0), p_labelMargin(0), p_list(0), p_combine(0), p_clip(0), p_text(0), p_plot(0)
 {
-  p_alive = std::make_shared<DensityProfilePanel*>(this);
   p_inProgressUpdate = false;
 }
 
@@ -174,7 +174,6 @@ DensityProfilePanel::DensityProfilePanel(IPropCalculation *calculation,
 
 DensityProfilePanel::~DensityProfilePanel()
 {
-  *p_alive = nullptr;
   clearMarker();
   cancelAverage();
   unsubscribe();
@@ -622,6 +621,7 @@ struct DensityProfilePanel::AverageJob
   std::atomic<bool> cancel{false};
   std::atomic<bool> userCancelled{false};
   std::atomic<double> fraction{0.0};
+  std::atomic<bool> done{false};     // set last: the rest is the panel's then
   bool ok = false;
   std::vector<RadialDist::Curve> curves;
   std::vector<double> axis;
@@ -884,7 +884,8 @@ void DensityProfilePanel::recompute()
 }
 
 //  The worker gets copies and a shared evaluator and never touches the panel;
-//  the result comes back through the app's event queue.
+//  the
+//  panel's timer sees `done` and takes the result.
 void DensityProfilePanel::startJob(const wxString& message,
     std::function<bool(AverageJob&)> work, std::function<void(AverageJob&)> finish)
 {
@@ -898,16 +899,15 @@ void DensityProfilePanel::startJob(const wxString& message,
     p_timer.reset(new wxTimer(this));
     Bind(wxEVT_TIMER, &DensityProfilePanel::onTimer, this);
   }
-  p_timer->Start(100);
-  std::shared_ptr<DensityProfilePanel*> alive = p_alive;
-  std::thread([job, work, alive]() {
+  p_timer->Start(20);            // most curves are ready at once
+  BackgroundWork::start([job, work]() {
     try {
       job->ok = work(*job);
     } catch (...) {
       job->ok = false;
     }
-    if (wxTheApp) wxTheApp->CallAfter([alive, job]() { deliver(alive, job); });
-  }).detach();
+    job->done = true;
+  });
 }
 
 void DensityProfilePanel::cancelAverage()
@@ -919,21 +919,9 @@ void DensityProfilePanel::cancelAverage()
   if (!p_inProgressUpdate) p_progress.reset();
 }
 
-void DensityProfilePanel::deliver(std::shared_ptr<DensityProfilePanel*> alive,
-                                  std::shared_ptr<AverageJob> job)
-{
-  if (DensityProfilePanel *panel = *alive) panel->finishAverage(job);
-}
-
 void DensityProfilePanel::finishAverage(const std::shared_ptr<AverageJob>& job)
 {
   if (job != p_job) return;                        // superseded: never drawn
-  //  Inside the dialog's Update: kept for onTimer.  Re-posting it would be
-  //  handled again by the same Yield, round and round, and the GUI would hang.
-  if (p_inProgressUpdate) {
-    p_deferred = job;
-    return;
-  }
   p_job.reset();
   p_timer->Stop();
   p_progress.reset();
@@ -951,27 +939,28 @@ void DensityProfilePanel::finishAverage(const std::shared_ptr<AverageJob>& job)
 void DensityProfilePanel::onTimer(wxTimerEvent&)
 {
   if (!p_job || p_inProgressUpdate) return;
+  if (p_job->done) {
+    const std::shared_ptr<AverageJob> ready = p_job;
+    if (ready->userCancelled) ready->ok = false;
+    finishAverage(ready);
+    return;
+  }
+  if (p_job->userCancelled) return;                // the worker is stopping
+  if (p_job->clock.Time() > 200 && p_timer->GetInterval() < 100) p_timer->Start(100);
   const double fraction = p_job->fraction;
-  //  Making and updating the dialog both yield; a result arriving then is
-  //  deferred to here (see finishAverage).
+  //  Making and updating the dialog both yield; the panel may go meanwhile.
+  wxWeakRef<wxWindow> self(this);
   p_inProgressUpdate = true;
   if (!p_progress && p_job->clock.Time() > 500 && fraction < 0.7)
     p_progress.reset(new wxProgressDialog("Density Profile",
         p_job->message, 100, this,
         wxPD_CAN_ABORT | wxPD_AUTO_HIDE | wxPD_REMAINING_TIME));
   const bool go = !p_progress || p_progress->Update((int)(100*fraction));
+  if (!self) return;
   p_inProgressUpdate = false;
   if (!go && p_job) {
     p_job->userCancelled = true;
     p_job->cancel = true;
-  }
-  if (p_deferred) {
-    std::shared_ptr<AverageJob> done;
-    done.swap(p_deferred);
-    if (done->userCancelled) done->ok = false;
-    finishAverage(done);
-  } else if (!go) {
-    p_timer->Stop();
   }
 }
 
@@ -984,7 +973,7 @@ void DensityProfilePanel::waitForCompute(long cancelAfterMs)
   while (p_job) {
     wxMilliSleep(5);
     if (wxTheApp) wxTheApp->ProcessPendingEvents();
-    if (p_job && p_timer && p_timer->IsRunning() && tick.Time() >= 100) {
+    if (p_job && p_timer && p_timer->IsRunning() && (p_job->done || tick.Time() >= 100)) {
       tick.Start();
       wxTimerEvent e(*p_timer);
       onTimer(e);
