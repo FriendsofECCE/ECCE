@@ -211,7 +211,7 @@ bool AddServerDialog::collect(ServerEntry& e) const
 
 struct AddServerDialog::SshTest
 {
-  std::string host, folder, message;
+  std::string address, user, host, folder, message;
   SftpEDSI::Probe probe = SftpEDSI::PROBE_NO_LOGIN;
   std::atomic<bool> done{false};    // set last
 };
@@ -219,7 +219,7 @@ struct AddServerDialog::SshTest
 
 // The login runs on a thread so the dialog stays alive while a password or
 // code is asked for; the answer is one sentence in the status line.
-void AddServerDialog::testSsh(bool create)
+void AddServerDialog::testSsh()
 {
   ServerEntry e;
   collect(e);
@@ -230,15 +230,24 @@ void AddServerDialog::testSsh(bool create)
     Fit();
     return;
   }
-  p_test->Disable();
-  p_status->SetLabel(_("Testing..."));
   auto test = std::make_shared<SshTest>();
+  test->address = e.address;
+  test->user = u;
   test->host = h;
   test->folder = f;
+  startSshTest(test, false);
+}
+
+
+void AddServerDialog::startSshTest(std::shared_ptr<SshTest> test, bool create)
+{
+  p_test->Disable();
+  p_status->SetLabel(_("Testing..."));
+  test->done = false;
   p_sshTest = test;
   p_sshTimer.Start(100);
-  BackgroundWork::start([test, u, create]() {
-    test->probe = SftpEDSI::probe(u, test->host, test->folder, create, test->message);
+  BackgroundWork::start([test, create]() {
+    test->probe = SftpEDSI::probe(test->user, test->host, test->folder, create, test->message);
     test->done = true;
   });
 }
@@ -251,14 +260,18 @@ void AddServerDialog::sshTested()
   p_sshTest.reset();
   p_sshTimer.Stop();
   p_test->Enable();
-  if (t->probe == SftpEDSI::PROBE_OK) {
+  ServerEntry now;
+  collect(now);
+  if (now.address != t->address) {     // the answer is not about what the form shows
+    p_status->SetLabel(_("The address was changed during the test. Press Test again."));
+  } else if (t->probe == SftpEDSI::PROBE_OK) {
     p_status->SetLabel(_("Connected: the folder exists and can be written."));
   } else {
     p_status->SetLabel(wxString::FromUTF8(t->message.c_str()));
     if (t->probe == SftpEDSI::PROBE_MISSING) {
       wxMessageDialog ask(this, wxString::FromUTF8(("Create the folder " + t->folder + " on " + t->host + "?").c_str()),
                           _("Create folder"), wxYES_NO | wxICON_QUESTION);
-      if (ask.ShowModal() == wxID_YES) { testSsh(true); return; }
+      if (ask.ShowModal() == wxID_YES) { startSshTest(t, true); return; }
     }
   }
   Layout();
@@ -268,7 +281,7 @@ void AddServerDialog::sshTested()
 
 void AddServerDialog::OnTest(wxCommandEvent&)
 {
-  if (p_type->GetSelection() == 0) { testSsh(false); return; }
+  if (p_type->GetSelection() == 0) { testSsh(); return; }
   if (p_proc) return;
   std::string a = p_address->GetValue().Trim().Trim(false).ToStdString();
   if (a.empty()) {

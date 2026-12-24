@@ -3745,7 +3745,8 @@ default table; name it: `--groups counts,models,surface`. `table` makes one row 
 by Batch Add from SMILES: name, state, measured values, descriptors computed
 from the SMILES, and the calculation's own results (HOMO, LUMO, dipole,
 charges); calculations whose optimisation did not converge are flagged in the
-columns `opt_converged` and `problems`. `pca` and `pls` fit a model to such a
+columns `opt_converged` and `problems`. A measured column with the name of a
+computed one becomes `measured NAME`. `pca` and `pls` fit a model to such a
 table, `predict` applies a saved model, `columns` lists a table's columns and
 `groups` the descriptor groups. `ecce-qsar --help` has the rest.
 

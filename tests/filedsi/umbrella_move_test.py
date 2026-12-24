@@ -55,6 +55,13 @@ def main():
         run("rename", "Moved", "Pull", "Slow")
         run("windows", "Moved", "Slow", both)
         run("windows", "Moved", "Pull2", "Pull2-w01")
+        # A new pull run takes the old name: the links tell the two apart.
+        run("again", "Moved", "Pull", "-w03")
+        run("windows", "Moved", "Slow", both)
+        run("windows", "Moved", "Pull", "Pull-w03")
+        shutil.copytree(os.path.join(proj, "Moved"), os.path.join(proj, "Copy2"))
+        run("windows", "Copy2", "Slow", both)
+        run("windows", "Copy2", "Pull", "Pull-w03")
         print("FAILED: " + "; ".join(bad) if bad else "ALL OK")
         return 1 if bad else 0
 

@@ -128,7 +128,12 @@ def script(png):
     lines += ["saveimage %s 1 white" % png,
               "molsurface show density", "molsurface state",
               "molsurface show accessible", "molsurface wait",
-              "molsurface close", "molsurface state", "quit"]
+              "molsurface close", "molsurface state",
+              # An atom more while the worker (slowed) runs, and while the surface
+              # is up: no surface or area of the structure before may stay.
+              "molsurface show molecular", "add He Terminal 0 0 9", "wait 2600", "molsurface state",
+              "molsurface wait", "add He Terminal 0 9 0", "wait 1000", "molsurface state",
+              "molsurface wait", "quit"]
     return "\n".join(lines) + "\n"
 
 
@@ -141,7 +146,7 @@ def run(display, data, work, name, source):
     open(path, "w").write(script(png))
     res = apps.run(display, "builder", args=("-context", url), windowTimeout=120,
                    settle=120, env={"ECCE_OPEN_PANEL": "MOs", "ECCE_BUILDER_SCRIPT": path,
-                                    "ECCE_TEST_BACKGROUND_MS": "300",
+                                    "ECCE_TEST_BACKGROUND_MS": "2000",
                                     "ECCE_TEST_DIALOG_CLOSE": "1"})
     return res, png
 
@@ -196,6 +201,13 @@ def main():
                     failures.append(name + ": crashed or incomplete")
                     continue
                 s = states(log)
+                n, moved = len(geom), s[-4:]
+                check(all(float(x["area"]) == 0 or int(x["atoms"]) > (n if i < 2 else int(moved[1]["atoms"]))
+                          for i, x in enumerate(moved)),
+                      name + ": no surface of the structure before a change")
+                check(float(moved[1]["area"]) > 0 and float(moved[3]["area"]) > 0,
+                      name + ": the changed structure gets its surface")
+                s = s[:-4]
                 seen = {(x["kind"]): x for x in s if x.get("shown") == "1" and x.get("busy") == "0"
                         and float(x.get("area", 0)) > 0}
                 for kind, key in (("molecular", "Molecular surface"), ("accessible", "Solvent-accessible surface")):

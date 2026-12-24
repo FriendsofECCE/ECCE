@@ -358,9 +358,11 @@ void ScanPanel::fill()
   readCounterpoise();
   rebuildCurves();
   drawCurves();
+  Compared asShown = readScan(getCalculation());
+  asShown.arrange(!byStepAxis() && p_coordUnit == "degree", false);
   const double zero = p_cp.empty()
       ? (p_curves.empty() ? lo : referenceEnergy(p_curves[0]))
-      : referenceEnergy(readScan(getCalculation()));
+      : referenceEnergy(asShown);
 
   // An emptied grid that gets rows again selects row 0 and sends the event of
   // a click there, which would move the selected point to the first one.
@@ -417,7 +419,7 @@ void ScanPanel::refresh()
   p_syncing = true;
   markPoint(p_selected);
   p_grid->SelectRow(rowOf(p_selected));
-  p_grid->GoToCell(p_selected, 0);
+  p_grid->GoToCell(rowOf(p_selected), 0);
   p_syncing = false;
   if (p_playback) p_playback->SetCurrentStep((long)p_selected);
   if (hasFocus()) showPoint(p_selected);
@@ -897,15 +899,17 @@ bool ScanPanel::exportCsv(const wxString& path, bool kcal)
         << (c.interaction ? "interaction_energy_" : "relative_energy_")
         << (kcal ? "kcal/mol" : "kJ/mol");
     if (c.interaction) out << ",scan_energy_hartree,cp_energy_hartree";
+    if (!c.source.empty()) out << ",calculation";
     out << "\n";
     const double zero = referenceEnergy(c);
     for (size_t i = 0; i < c.coord.size(); ++i) {
-      out << (c.step.empty() ? (int)i : c.step[i]) + 1 << ',' << c.coord[i] << ',' << c.hartree[i] << ','
+      out << c.step[i] + 1 << ',' << c.coord[i] << ',' << c.hartree[i] << ','
           << (c.hartree[i] - zero) * factor(kcal);
       if (c.interaction) {
         const int point = c.ownPoint[i];
         out << ',' << p_hartree[point] << ',' << p_cp[point];
       }
+      if (!c.source.empty()) out << ",\"" << c.source[i] << '"';
       out << "\n";
     }
     text += out.str() + "\n";
@@ -946,6 +950,8 @@ ScanPanel::Compared ScanPanel::readScan(IPropCalculation *calc) const
   c.url = calc->getURL().toString();
   c.name = calc->getURL().getFilePathTail();
   if (!c.hartree.empty()) c.firstEnergy = c.hartree.front();
+  c.step.resize(c.coord.size());
+  std::iota(c.step.begin(), c.step.end(), 0);
   c.ownPoint.assign(c.coord.size(), -1);
   if (calc->getURL() == getCalculation()->getURL()) std::iota(c.ownPoint.begin(), c.ownPoint.end(), 0);
   auto *g = dynamic_cast<PropTSVecTable*>(ResultsFromCalc::property(calc, "SCANGEOM"));
@@ -1002,6 +1008,9 @@ void ScanPanel::rebuildCurves()
     if (match == p_curves.end()) { p_curves.push_back(c); continue; }
     // Keep one copy of the common first point. Other overlaps are retained:
     // hysteresis can give different energies at the same coordinate.
+    if (match->source.empty()) match->source.assign(match->coord.size(), match->url);
+    match->source.insert(match->source.end(), c.coord.size() - 1, c.url);
+    match->step.insert(match->step.end(), c.step.begin() + 1, c.step.end());
     match->name += " + " + c.name;
     match->url += " | " + c.url;
     match->coord.insert(match->coord.end(), c.coord.begin() + 1, c.coord.end());
@@ -1009,24 +1018,10 @@ void ScanPanel::rebuildCurves()
     match->ownPoint.insert(match->ownPoint.end(), c.ownPoint.begin() + 1, c.ownPoint.end());
     ++merged;
   }
-  if (p_join->GetValue()) {
-    for (Compared& c : p_curves) {
-      std::vector<size_t> order(c.coord.size());
-      std::iota(order.begin(), order.end(), 0);
-      std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-        return c.coord[a] < c.coord[b];
-      });
-      Compared sorted = c;
-      for (size_t i = 0; i < order.size(); ++i) {
-        sorted.coord[i] = c.coord[order[i]];
-        sorted.hartree[i] = c.hartree[order[i]];
-        sorted.ownPoint[i] = c.ownPoint[order[i]];
-      }
-      c = sorted;
-    }
+  if (p_join->GetValue())
     setStatus(wxString::Format("Join: %d scan(s) merged; %d curve(s). Unmatched starts stay separate.",
                                merged, (int)p_curves.size()));
-  } else setStatus("");
+  else setStatus("");
   if (!p_cp.empty()) {
     Compared corrected = readScan(getCalculation());
     corrected.name += " ΔE (CP)";
@@ -1034,16 +1029,19 @@ void ScanPanel::rebuildCurves()
     corrected.interaction = true;
     p_curves.push_back(corrected);
   }
-  if (byStepAxis() || p_coordUnit != "degree") return;
-  for (Compared& c : p_curves) {
-    std::vector<size_t> order;
-    if (!dihedralOrder(c.coord, order)) continue;
-    const Compared was = c;
-    c.step.assign(order.begin(), order.end());
-    for (size_t i = 0; i < order.size(); i++) {
-      c.hartree[i] = was.hartree[order[i]];
-      if (i < c.ownPoint.size()) c.ownPoint[i] = was.ownPoint[order[i]];
-    }
+  for (Compared& c : p_curves) c.arrange(!byStepAxis() && p_coordUnit == "degree", p_join->GetValue());
+}
+
+//  Angle, energy, step number and stored point move together.
+void ScanPanel::Compared::arrange(bool degrees, bool sorted)
+{
+  const std::vector<size_t> order = curveOrder(coord, degrees, sorted);
+  const Compared was = *this;
+  for (size_t i = 0; i < order.size(); i++) {
+    hartree[i] = was.hartree[order[i]];
+    ownPoint[i] = was.ownPoint[order[i]];
+    step[i] = was.step[order[i]];
+    if (!source.empty()) source[i] = was.source[order[i]];
   }
 }
 

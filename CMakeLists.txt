@@ -3569,6 +3569,21 @@ if(XVFB_RUN_FOR_GRIDVIEW)
 endif()
 endif()
 
+# Add Server: the folder created is the one that was tested (no network).
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(add_server_ssh_test tests/dialogs/add_server_ssh_test.C)
+  target_compile_definitions(add_server_ssh_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(add_server_ssh_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(add_server_ssh_test PRIVATE eccewxgui eccewxplotctrl eccewxthings
+    ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
+    ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME add_server_ssh
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:add_server_ssh_test>)
+  set_tests_properties(add_server_ssh PROPERTIES TIMEOUT 120
+    ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # tests/plots -- the MD plots' moving average (#518), without wx.
 add_executable(moving_average_test tests/plots/moving_average_test.C)
 target_include_directories(moving_average_test PRIVATE
@@ -6207,6 +6222,16 @@ if(PYTHON3_EXECUTABLE)
                    $<TARGET_FILE:sessionReloadTest>)
   set_tests_properties(session_linkbase_reload PROPERTIES TIMEOUT 300)
 
+  # Tools > Allocations: every window that waits for a query is told.
+  add_executable(allocation_waiters_test tests/allocations/waiters_test.C)
+  target_link_libraries(allocation_waiters_test PRIVATE
+    eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME allocation_waiters
+           COMMAND allocation_waiters_test ${CMAKE_BINARY_DIR}/allocation-waiters-home)
+  set_tests_properties(allocation_waiters PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+
   # A moved, copied or renamed umbrella study keeps its windows (#762).
   add_executable(umbrellaMoveTest tests/filedsi/umbrellaMoveTest.C)
   target_link_libraries(umbrellaMoveTest PRIVATE
@@ -6478,6 +6503,15 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(launchjob PRIVATE
     eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
     eccetdat ecceutil ${XercesC_LIBRARIES})
+  # Where an uploaded file goes: line breaks in folder names (no login).
+  add_executable(put_target_test tests/launch/put_target_test.C)
+  target_include_directories(put_target_test PRIVATE ${XercesC_INCLUDE_DIRS})
+  target_link_libraries(put_target_test PRIVATE
+    eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
+    eccetdat ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME put_target COMMAND put_target_test ${CMAKE_BINARY_DIR}/put-target-files)
+  set_tests_properties(put_target PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
   # #720: the copy-back wildcards a CP2K deck's sections ask for.
   add_executable(testCp2kPatterns tests/launch/testCp2kPatterns.C)
   target_include_directories(testCp2kPatterns PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -8330,6 +8364,10 @@ add_executable(box_shape_test tests/boxshape/box_shape_test.C)
 target_link_libraries(box_shape_test PRIVATE eccetdat ecceutil)
 add_test(NAME box_shape COMMAND box_shape_test ${CMAKE_SOURCE_DIR}/tests/boxshape/fixtures)
 
+# HOMO and LUMO of the MO table, also with a hole below the highest orbital.
+add_executable(frontier_levels_test tests/frontier/frontier_levels_test.C)
+add_test(NAME frontier_levels COMMAND frontier_levels_test)
+
 # tests/dotcloud (#786): dots of an orbital cloud against 1s and 2p integrals.
 add_executable(dot_cloud_test tests/dotcloud/dot_cloud_test.C)
 target_link_libraries(dot_cloud_test PRIVATE eccetdat ecceutil)
@@ -8657,6 +8695,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/mol_surface_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_mol_surface PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # Scene commands after `context`; `mo spin` without occupations.
+  add_test(NAME apps_scene_context
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/scene_context_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_scene_context PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
   # #1244: the Runtype Details list of ligand candidates.
   add_test(NAME apps_vina_molecules

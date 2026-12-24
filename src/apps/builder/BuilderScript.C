@@ -3599,6 +3599,8 @@ bool Builder::runTabCommand(SceneScript& s, const vector<string>& w, const strin
     wxTheApp->Yield(true);
     wxMilliSleep(20);
   }
+  //  "context" opens another calculation: the next scene commands are for that one.
+  if (getSG()) s.setContext(getSG(), p_calculation);
   if (st.outcome == "unknown command") {
     fprintf(stderr, "ECCE_VIEWER_SCENE: %s is a Builder-script command "
             "(ECCE_BUILDER_SCRIPT), but not with these words\n", w[0].c_str());

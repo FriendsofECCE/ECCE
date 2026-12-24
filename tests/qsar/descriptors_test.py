@@ -18,6 +18,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import ecce_qsar as Q  # noqa: E402
 import ecce_qsar_chem as C  # noqa: E402
 
 fails = []
@@ -236,6 +237,19 @@ try:
           "measured unit comes from header")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
+
+
+# A measured column named like a computed one: both values are in the table.
+Q.surface_values = lambda calc: ({"SAS_area": 7.0, "SAS_polar": 1.0, "SES_volume": 3.0}, None)
+clash = C.GROUPS[list(C.GROUPS)[0]][0]
+recs = [{"name": "a", "path": "a", "smiles": "CCO", "measured": {"SAS_area": 42.0, clash: 43.0, "pIC50": 5.0}}]
+cols, rows = Q.build_table(recs, [list(C.GROUPS)[0]], qm=False, surface=True)
+row = rows[0]
+check(len(cols) == len(set(cols)), "each column once")
+check(row["SAS_area"] == 7.0 and row["measured SAS_area"] == 42.0, "measured and computed area")
+check(row["measured " + clash] == 43.0 and row[clash] == C.all_descriptors("CCO")[clash], "measured and computed " + clash)
+check(row["pIC50"] == 5.0, "a measured name of its own is kept")
+check(C.column_definition("measured SAS_area", ["t.csv"])["group"] == "measured", "it is defined as measured")
 
 
 # MOE's own values for five molecules of the course table (local course material,

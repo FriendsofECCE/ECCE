@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <stdexcept>
 
 #include "tdat/TPerTab.H"
@@ -137,9 +138,16 @@ Areas accessible(const vector<double>& xyz, const vector<double>& radii, double 
   out.atom.assign(n, 0);
   if (!n) return out;
   const vector<double> unit = sphere(points);
-  double mean[3] = {0, 0, 0}, centre[3] = {0, 0, 0};
+  double mean[3] = {0, 0, 0};
   for (size_t i = 0; i < unit.size(); i++) mean[i % 3] += unit[i] / points;
-  for (size_t i = 0; i < xyz.size(); i++) centre[i % 3] += xyz[i] / n;
+  //  Spheres that overlap, directly or through others, form one body.
+  vector<size_t> body(n);
+  std::iota(body.begin(), body.end(), size_t(0));
+  const auto root = [&body](size_t a) {
+    while (body[a] != a) a = body[a] = body[body[a]];
+    return a;
+  };
+  vector<double> flux(3 * n);
   const Cells cells(xyz, std::max(0.5, 2 * (*std::max_element(radii.begin(), radii.end()) + probe)));
   //  A point u on sphere a is inside sphere b when u.d > limit.
   struct Other { double d[3], limit; };
@@ -154,6 +162,7 @@ Areas accessible(const vector<double>& xyz, const vector<double>& radii, double 
       double d2 = 0;
       for (int k = 0; k < 3; k++) { o.d[k] = xyz[3 * b + k] - xyz[3 * a + k]; d2 += o.d[k] * o.d[k]; }
       if (d2 >= (R + S) * (R + S)) return;
+      body[root(b)] = root(a);
       const double d = std::sqrt(d2);
       //  Two equal spheres in one place count once, as the first.
       if (d + R < S || (d + R <= S + 1e-9 && b < a)) { buried = true; return; }
@@ -182,11 +191,21 @@ Areas accessible(const vector<double>& xyz, const vector<double>& radii, double 
     const double each = 4 * PI * R * R / points;
     out.atom[a] = free * each;
     out.area += out.atom[a];
-    //  Divergence theorem.  The distance from the centre multiplies the error of
-    //  the points, so it is kept short, and a free sphere adds exactly nothing.
-    double dot = 0;
-    for (int k = 0; k < 3; k++) dot += (sum[k] - free * mean[k]) * (xyz[3 * a + k] - centre[k]);
-    out.volume += each * (free * R + dot) / 3;
+    //  Divergence theorem; a free sphere has exactly no flux.
+    out.volume += each * free * R / 3;
+    for (int k = 0; k < 3; k++) flux[3 * a + k] = each * (sum[k] - free * mean[k]);
+  }
+  //  The distance from the origin multiplies the error of the points: each body
+  //  has its own, in its middle.
+  vector<double> centre(3 * n), size(n);
+  for (size_t a = 0; a < n; a++) {
+    const size_t r = root(a);
+    size[r]++;
+    for (int k = 0; k < 3; k++) centre[3 * r + k] += xyz[3 * a + k];
+  }
+  for (size_t a = 0; a < n; a++) {
+    const size_t r = root(a);
+    for (int k = 0; k < 3; k++) out.volume += flux[3 * a + k] * (xyz[3 * a + k] - centre[3 * r + k] / size[r]) / 3;
   }
   return out;
 }

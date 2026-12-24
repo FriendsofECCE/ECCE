@@ -29,5 +29,25 @@ int main()
   c = {180, 90, 0, -90, -180};
   const std::vector<double> was = c;
   check(!dihedralOrder(c, order) && c == was, "a scan within -180..180 is left alone");
+  //  Whatever the order asked for, each place keeps the angle of its own step,
+  //  and joining does not move the ends of a full turn.
+  for (const std::vector<double>& scan : { std::vector<double>({540, 450, 360, 270, 180}),
+       std::vector<double>({180, 270, 360, 450, 540}), std::vector<double>({60, 0, -60}) })
+    for (bool degrees : { false, true }) {
+      std::vector<double> plain = scan, joined = scan;
+      const std::vector<size_t> p = curveOrder(plain, degrees, false), j = curveOrder(joined, degrees, true);
+      bool same = true, rises = true;
+      for (size_t i = 0; i < scan.size(); i++) {
+        same = same && std::fabs(std::remainder(plain[i] - scan[p[i]], 360)) < 1e-9 &&
+               std::fabs(std::remainder(joined[i] - scan[j[i]], 360)) < 1e-9;
+        rises = rises && (i == 0 || joined[i] > joined[i - 1]);
+      }
+      check(same, "each place has the angle of its step");
+      check(rises, "a joined curve rises");
+      if (degrees && std::fabs(scan[0]) >= 180) check(plain == joined && p == j, "joined or not: the same ends");
+    }
+  std::vector<double> d = {540, 450, 360, 270, 180};
+  check(curveOrder(d, true, true) == std::vector<size_t>({0, 3, 2, 1, 4}) && d[0] == -180 && d[4] == 180,
+        "a descending turn: step 1 at -180, step 5 at 180");
   return failures ? 1 : 0;
 }

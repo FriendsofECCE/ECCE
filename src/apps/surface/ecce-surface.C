@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "tdat/Fragment.H"
+#include "tdat/LengthUnit.H"
 #include "tdat/LigandSelect.H"
 #include "tdat/Residue.H"
 #include "tdat/SurfaceArea.H"
@@ -82,6 +83,12 @@ void lastGeometry(const string& folder, Fragment& frag)
   for (double x; in >> x;) v.push_back(x);
   if (v.size() != 3 * frag.numAtoms())
     throw runtime_error("its geometry trace has another number of atoms than its structure");
+  const size_t unit = text.find(" units=\"");
+  string units;
+  if (unit < open) units = text.substr(unit + 8, text.find('"', unit + 8) - unit - 8);
+  const double f = angstromPer(units);
+  if (f == 0) throw runtime_error("its geometry trace is in an unknown unit (" + units + ")");
+  for (double& x : v) x *= f;
   for (size_t a = 0; a < frag.numAtoms(); a++)
     frag.atomRef((int)a)->coordinates(v[3 * a], v[3 * a + 1], v[3 * a + 2]);
 }

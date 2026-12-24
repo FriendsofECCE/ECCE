@@ -61,6 +61,12 @@ int main()
   a = accessible({0, 0, 0, 40, 0, 0}, {ra, rb}, p);
   near("two spheres far apart: area", a.area, 4 * M_PI * (A * A + B * B), 1e-6);
   near("two spheres far apart: volume", a.volume, 4 * M_PI * (A * A * A + B * B * B) / 3, 1e-6);
+  //  A pair and a third sphere: moving the third changes nothing.
+  const double by = accessible({0, 0, 0, 1.5, 0, 0, 10, 0, 0}, {ra, ra, ra}, p).volume;
+  near("a third sphere 10 A off: volume", by, accessible({0, 0, 0, 1.5, 0, 0}, {ra, ra}, p).volume +
+       4 * M_PI * A * A * A / 3, 1e-6);
+  near("a third sphere 100000 A off: volume", accessible({0, 0, 0, 1.5, 0, 0, 100000, 0, 0}, {ra, ra, ra}, p).volume,
+       by, 1e-6);
   a = accessible({0, 0, 0, 0, 0, 0}, {ra, ra}, p);
   near("the same sphere twice counts once", a.area, 4 * M_PI * A * A, 1e-6);
   a = accessible({0, 0, 0, 0.1, 0, 0}, {ra, 0.5}, p);

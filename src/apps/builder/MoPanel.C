@@ -26,6 +26,7 @@
 #include "util/NullPointerException.H"
 
 #include "dsm/ICalcUtils.H"
+#include "tdat/FrontierLevels.H"
 #include "tdat/MoAoBasis.H"
 #include "tdat/ShellLabel.H"
 #include "tdat/SpinTables.H"
@@ -1114,7 +1115,6 @@ int  MoPanel::fillTable(const string& type,
       bool showType)
 {
    // Declare all local variables here.
-   int idxHOMO = -1;
    vector<double> energy;
    vector<double> occ;
    vector<string> sym;
@@ -1192,9 +1192,6 @@ int  MoPanel::fillTable(const string& type,
       if (!occ.empty()) {
          p_mogrid->SetCellValue(row, col++,
                wxString::Format(_T("%.1f"), occ[idx]));
-         if (occ[idx] > 0.0 && idxHOMO < 0) { // Highest Occupied MO: first one met
-            idxHOMO = row;
-         }
       }
 
       // Col 4 - Symmetry label, or the localised label in three parts
@@ -1224,9 +1221,16 @@ int  MoPanel::fillTable(const string& type,
       }
    }
 
-   for (int row = startRow; row < startRow + (int)energy.size(); row++)
-      p_mogrid->SetRowLabelValue(row, keep || idxHOMO < 0 ? "" :
-            row == idxHOMO ? "HOMO" : row == idxHOMO - 1 ? "LUMO" : "");
+   vector<double> upward;                    // occupations from the lowest energy
+   if (!occ.empty())
+      for (size_t r = order.size(); r-- > 0;) upward.push_back(occ[order[r]]);
+   int homo, lumo;
+   frontierLevels(upward, homo, lumo);
+   const int last = startRow + (int)order.size() - 1;
+   for (int row = startRow; row <= last; row++)
+      p_mogrid->SetRowLabelValue(row, keep ? "" : last - row == homo ? "HOMO" :
+            last - row == lumo ? "LUMO" : "");
+   const int idxHOMO = homo < 0 ? -1 : last - homo;
 
    return idxHOMO;
 }
