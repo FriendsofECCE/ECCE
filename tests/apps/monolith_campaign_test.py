@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""One-program (#983) campaign scenarios A B C E F H I, headless.
+"""One-program (#983) campaign scenarios A B C E F H J I, headless.
 
-  monolith_campaign_test.py [SCENARIO ...]      (default: A B C E F H I)
+  monolith_campaign_test.py [SCENARIO ...]      (default: A B C E F H J I)
 
 Each scenario starts the Organizer with ECCE_ONE_PROCESS=1 and drives it
 through its ECCE_TEST_ORGANIZER hooks (and ECCE_VIEWER_SCENE for the
@@ -13,6 +13,7 @@ Viewer panels); see the shared scenario matrix of the #983 test campaign:
   F  Quit paths: no tools, all tools, unsaved Builder, Ctrl-Q, the window
      manager's close, a second Quit while the question is up
   H  soak: 30 tool tabs opened and closed; RSS, threads, fds sampled
+  J  a Viewer stays open while another calculation is built and viewed (#1122)
   I  log noise (Gtk-CRITICAL, assertions, "Debug:", wx log lines) in all
      of the above, as findings
 Every Organizer runs with its own marker in the environment, so the check
@@ -195,8 +196,10 @@ class Org(object):
                     os.killpg(self.proc.pid, 9)
                 except OSError:
                     pass
-        crashed = self.proc.returncode is not None and self.proc.returncode < 0 \
-            and self.proc.returncode != -15
+        # The wrapper script reports a signal as 128 + its number.
+        rc = self.proc.returncode
+        crashed = rc is not None and (rc < 0 or 128 < rc < 160) and \
+            rc not in (-15, 143)
         for pid in self.leftovers():
             try:
                 os.kill(int(pid.split(":")[0]), 9)
@@ -571,13 +574,50 @@ def scenarioI(_display):
           "Organizer logs (%d distinct)" % (len(LOGS), len(seen)))
 
 
+def scenarioJ(display, rounds=4):
+    """#1122: a Viewer tab stays open while another calculation is built,
+    edited and viewed; its tabs are then closed back to the first Viewer."""
+    data, urls = localData(["acala", "ecceqm"])
+    o = Org(display, data, env={"MALLOC_PERTURB_": "165"})
+    try:
+        if not check(o.ready, "J the Organizer answers its hooks"):
+            return
+        o.send("start CalculationViewer " + urls["acala"], 1)
+        first = o.ask("tabs", 90) or ""
+        check(first.count(":") >= 2, "J the first Viewer is a tab", first)
+        for r in range(rounds):
+            url = urls["ecceqm"]
+            o.send("tab 0", 1)
+            for tool in ("Builder", "CalculationEditor", "CalculationViewer"):
+                o.send("start %s %s" % (tool, url), 1)
+                if not check(o.ask("tabs", 90) is not None,
+                             "J round %d: %s opens" % (r + 1, tool), o.text()[-800:]):
+                    return
+                o.ask("menuwalk", 30)
+            count = len(re.findall(r"(?:^| )\d+:", (o.ask("tabs") or "").split("menus=")[0]))
+            for i in range(count - 1, 1, -1):
+                o.send("tabclose %d" % i, 2)
+                o.send("answer no", 1)
+            o.send("tab 1", 1)
+            walked = o.ask("menuwalk", 30)
+            tabs = (o.ask("tabs", 30) or "").split("menus=")[0]
+            check(o.proc.poll() is None and "items" in (walked or "") and
+                  len(re.findall(r"(?:^| )\d+:", tabs)) == 2,
+                  "J round %d: back on the first Viewer, still running" % (r + 1),
+                  tabs + o.text()[-800:])
+    finally:
+        text, crashed = o.stop()
+        check(not crashed, "J no crash", text[-1500:])
+        shutil.rmtree(data, ignore_errors=True)
+
+
 SCENARIOS = {"A": scenarioA, "B": scenarioB, "C": scenarioC, "E": scenarioE,
-             "F": scenarioF, "H": scenarioH, "I": scenarioI}
+             "F": scenarioF, "H": scenarioH, "I": scenarioI, "J": scenarioJ}
 
 
 def main():
     wanted = [a.upper() for a in sys.argv[1:] if a.upper() in SCENARIOS] or \
-        list("ABCEFHI")
+        list("ABCEFHJI")
     sys.argv = [a for a in sys.argv if a.upper() not in SCENARIOS]
     if "I" in wanted:           # last: it reads the others' logs
         wanted = [w for w in wanted if w != "I"] + ["I"]
