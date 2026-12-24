@@ -8058,6 +8058,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/gmx_test.py)
     set_tests_properties(martini_gmx PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 PROCESSORS 2)
+    add_test(NAME martini_prepare
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/prepare_test.py)
+    set_tests_properties(martini_prepare PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   endif()
 
   # The order of the codes in New, the editor, Workflows and Preferences, from

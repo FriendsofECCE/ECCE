@@ -3,7 +3,8 @@
 
     martini_source.py VALUES OUT
 
-VALUES has a line name=value for each setting (martini_membrane.dlg).  OUT gets
+VALUES has a line name=value for each setting (martini_membrane.dlg); Seed places
+the water and ions differently.  OUT gets
 conf.gro, topol.top with what it includes, index.ndx, and summary.txt, the text
 Prepare shows.  The first lines of topol.top say how the system must be run,
 for any force field that needs settings of its own:
@@ -98,7 +99,7 @@ def make(values, out):
     if values.get('Leaflets', '').startswith('each'):
         lower, more = leaflet(values, 'Lower', lipids)
         said += [n for n in more if n not in said]
-    system = mb.build(mb.FORCEFIELD, upper, water, salt, 1, lower)
+    system = mb.build(mb.FORCEFIELD, upper, water, salt, number(values, 'Seed', int, 1), lower)
     files, _, _ = mb.topology(system, mb.FORCEFIELD)
     sterol = any(mb.is_sterol(mol) for mol, _ in system['molecules'])
     files['topol.top'] = '\n'.join(run_lines(temperature, sterol) + ['; ECCE-WATER W %d' % mb.WATERS_PER_BEAD, '']) + '\n' + files['topol.top']
