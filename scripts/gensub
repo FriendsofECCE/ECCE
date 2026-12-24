@@ -1383,15 +1383,17 @@ GENION_RMIN=""
   fi
   case "$SOURCE" in
     minff) prepStep 1 minff;;
+    built) prepStep 1 built-system;;
     box) prepStep 1 insert-molecules;;
     *) prepStep 1 pdb2gmx;;
   esac
   case "$SOURCE" in
-    minff)
+    minff|built)
       # staged by Launch from what the editor built on the client; includes
       # in folders (min.ff/) arrive flat
       if [ ! -f topol.gmxmin ] || [ ! -f conf.gmxmin ]; then
-        echo "The mineral topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@
+        what=system; [ "$SOURCE" = minff ] && what=mineral
+        echo "The $what topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@
         exit 1
       fi
       for f in *__SLASH__*; do
@@ -1511,13 +1513,14 @@ GENION_RMIN=""
   KEEPBOX=0
   if [ "$PREBOX" = 1 ]; then
     case "$SOURCE" in
-      box) KEEPBOX=1;;
+      box|built) KEEPBOX=1;;
       minff) ;;
       *) [ "$PRESOLV" -gt 0 ] && KEEPBOX=1;;
     esac
   fi
   KEEPNOTE="Solvent already present in the structure; its cell is kept."
   [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."
+  [ "$SOURCE" = built ] && KEEPNOTE="The box is the one the system was built with."
   # A mineral typed with its water and ions (from the Builder, #1140): the
   # structure is the system; no water layer, and ions only to neutralise.
   MINFF_SYSTEM=0
@@ -1586,6 +1589,9 @@ GENION_RMIN=""
   if [ "$SOURCE" = box ]; then
     echo "The box is packed already; gmx solvate is not needed." >> @@OUT@@
     cp step2.gro step3.gro
+  elif [ "$SOURCE" = built ]; then
+    echo "The system was built with its water; gmx solvate is not needed." >> @@OUT@@
+    cp step2.gro step3.gro
   elif [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then
     echo "Solvent already present in the structure ($PRESOLV water molecules); gmx solvate skipped." >> @@OUT@@
     echo "Solvent already present in the structure; gmx solvate skipped." >> @@LOG@@
@@ -1639,7 +1645,10 @@ MDPEOF
   cp prep.step prep.grompp
   QSYS=`sed -n 's/.*System has non-zero total charge: *\([-0-9.eE+]*\).*/\1/p' prep.grompp | head -1`
   QSYS=${QSYS:-0}
-  if [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&
+  if [ "$SOURCE" = built ]; then
+    echo "The system was built with its ions (total charge $QSYS); genion adds none." >> @@OUT@@
+    cp step3.gro ion.gro
+  elif [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&
      { [ "$NEUT" = 0 ] || [ "`echo "$QSYS" | awk '{ print ($1 < 0.01 && $1 > -0.01) }'`" = 1 ]; }; then
     echo "The structure's ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@
     cp step3.gro ion.gro
@@ -1698,6 +1707,9 @@ MDPEOF
   [ -n "$resid" ] || resid=`sed -n 's/^.* and \([0-9]*\) residues with.*/\1/p' prep.pdb2gmx | tail -1`
   molcount() { awk -v m="$1" '/\[ *molecules *\]/{f=1;next} f && $1==m {n+=$2} END{print n+0}' topol.top; }
   waters=`molcount SOL`
+  # a bead may stand for several molecules; its topology says how many
+  set -- `sed -n 's/^; ECCE-WATER \([A-Za-z0-9]*\) \([0-9][0-9]*\).*/\1 \2/p' topol.top | head -n 1`
+  [ -n "$2" ] && waters=`expr \`molcount "$1"\` '*' "$2"`
   npos=`molcount "$PNAME"`
   nneg=`molcount "$NNAME"`
   chargeOf() { q=`sed -n 's/.*System has non-zero total charge: *\([-0-9.eE+]*\).*/\1/p' "$1" | head -1`; echo "${q:-0}"; }

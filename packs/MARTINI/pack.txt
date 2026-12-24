@@ -1,0 +1,10 @@
+# The Martini 3 force field for GROMACS (#1204): no code of its own, but a
+# source of GROMACS Prepare (parsers/*.gmxsource) with its builder, dialog and
+# parameter files.  Format as in packs/G09/pack.txt.
+pack MARTINI
+version 1.0.0
+min_ecce 9.8.0
+pack_only yes
+codes
+parsers martini_bilayer.py martini_membrane.py martini_source.py
+forcefield *

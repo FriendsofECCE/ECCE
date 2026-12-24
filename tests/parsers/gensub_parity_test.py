@@ -198,6 +198,31 @@ genionRun() {
 '''
           .replace(b'@@CAPS@@', '|'.join(gmx_caps.NAMES).encode())),
     ('B', b'      cp prep.step prep.pdb2gmx\n', b'      prepIn=/dev/null\n      cp prep.step prep.pdb2gmx\n'),
+    # #1204: Prepare's source "built", a complete system from a pack's builder.
+    ('B', b'    minff) prepStep 1 minff;;\n', b'    minff) prepStep 1 minff;;\n    built) prepStep 1 built-system;;\n'),
+    ('B', b'    minff)\n      # staged by Launch', b'    minff|built)\n      # staged by Launch'),
+    ('B', b'        echo "The mineral topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@\n',
+            b'        what=system; [ "$SOURCE" = minff ] && what=mineral\n'
+            b'        echo "The $what topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@\n'),
+    ('B', b'      box) KEEPBOX=1;;\n', b'      box|built) KEEPBOX=1;;\n'),
+    ('B', b'KEEPNOTE="The box keeps the edge it was packed with."\n',
+            b'KEEPNOTE="The box keeps the edge it was packed with."\n'
+            b'  [ "$SOURCE" = built ] && KEEPNOTE="The box is the one the system was built with."\n'),
+    ('B', b'gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n',
+            b'gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n'
+            b'  elif [ "$SOURCE" = built ]; then\n'
+            b'    echo "The system was built with its water; gmx solvate is not needed." >> @@OUT@@\n'
+            b'    cp step2.gro step3.gro\n'),
+    ('B', b'  if [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&\n',
+            b'  if [ "$SOURCE" = built ]; then\n'
+            b'    echo "The system was built with its ions (total charge $QSYS); genion adds none." >> @@OUT@@\n'
+            b'    cp step3.gro ion.gro\n'
+            b'  elif [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&\n'),
+    ('B', b'  waters=`molcount SOL`\n', br'''  waters=`molcount SOL`
+  # a bead may stand for several molecules; its topology says how many
+  set -- `sed -n 's/^; ECCE-WATER \([A-Za-z0-9]*\) \([0-9][0-9]*\).*/\1 \2/p' topol.top | head -n 1`
+  [ -n "$2" ] && waters=`expr \`molcount "$1"\` '*' "$2"`
+'''),
 )
 
 

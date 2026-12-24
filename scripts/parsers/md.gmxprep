@@ -14,6 +14,8 @@
 #   the task model XML.  Both front ends fill the same R; only read_xml
 #   knows the model's element names.
 #
+# SOURCE=built: a complete system from a pack's builder on the client, staged as
+# topol.gmxmin and conf.gmxmin; no other key applies.
 # SOURCE=box adds BOX + a key of gmx_box.py (BOXKIND1, BOXN1, ...).
 # Keys: SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT PNAME NNAME
 #   HIS=auto only: pdb2gmx has no non-interactive way to pick a histidine
@@ -88,7 +90,7 @@ def need(key, pattern, what):
     if not match(pattern, R[key]):
         die(key.encode('ascii') + b'=' + R[key] + b' is not ' + what + b'.')
 
-need('SOURCE', rb'^(protein|minff|box)$', b'a source this version prepares (protein, minff, box)')
+need('SOURCE', rb'^(protein|minff|box|built)$', b'a source this version prepares (protein, minff, box, built)')
 minff = R['SOURCE'] == b'minff'
 need('FF', rb'^[A-Za-z0-9][A-Za-z0-9_.+-]*$', b'a force field directory name')
 need('WATER', rb'^[a-z0-9-]+$', b'a water model name')

@@ -1,0 +1,6 @@
+# A source of GROMACS Prepare that a pack brings: the entry in "Source", the
+# dialog shown for it (codereg/) and the program that builds the system
+# (parsers/; called with the file of settings and the folder to fill).
+label   Coarse-grained (Martini 3)
+dialog  martini_membrane.dlg
+builder martini_source.py

@@ -28,6 +28,7 @@ REPO = Path(__file__).resolve().parents[2]
 PARTS = {
     'cap': 'data/client/cap',
     'codereg': 'scripts/codereg',
+    'forcefield': 'data/client/forcefield',   # parameter files, any type; only in packs
     'parsers': 'scripts/parsers',
     'pixmaps': 'data/client/pixmaps',
     'verify': 'data/client/config/verify',
