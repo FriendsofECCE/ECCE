@@ -29,6 +29,7 @@ import lammps_reaxff
 import md_forcefield
 import md_stages
 import md_elastic
+import md_heat
 import md_stretch
 from lammps_data import MASSES, UNITS, Box
 from lammps_molecules import field, read_gro
@@ -60,6 +61,7 @@ class Lammps(Generator):
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
         self.stretch = None         # md_stretch.Stretch of the production
         self.elastic = None         # md_elastic.Elastic
+        self.heat = None            # md_heat.Heat
         self.tied = set()           # the atoms on springs, from 1
         self.held = []              # the atoms the Builder holds fixed, from 1
         self.springs, self.release = 1, b'never'
@@ -179,6 +181,11 @@ class Lammps(Generator):
         self.elastic = md_elastic.read(self, 'ES.Runtype.LAMMPS.', bool(self.ensemble), self.ensemble, self.box)
         if self.elastic:
             self.check_elastic()
+        if self.ensemble:
+            self.heat = md_heat.read(self, 'ES.Runtype.LAMMPS.', self.box, self.stages[-1].steps, self.stages[-1],
+                                     b'the stretching of the cell' if self.stretch else b'the elastic constants' if self.elastic else b'')
+            if self.heat:
+                self.check_heat()
         self.check_held()
         if self.ensemble:
             self.read_restraints()
@@ -199,6 +206,57 @@ class Lammps(Generator):
             if self.stages[-1].steps // md_elastic.STATES < 13 * every:
                 self.error(b'the production is shared by %d cells and each needs 13 energy lines or more: use at least %d steps, '
                            b'or a shorter interval between energy lines' % (md_elastic.STATES, md_elastic.STATES * 13 * every))
+
+    def check_heat(self):
+        if self.held:
+            self.error(b'the thermal conductivity needs every atom free to move; %d atoms are held fixed' % len(self.held))
+        if self.heat.way == b'fluctuations':
+            # compute centroid/stress/atom, right for angles and constraints, takes no many-body
+            # potential and no long-range charges; compute stress/atom is wrong for the former.
+            if self.reactive or self.metal and self.theory != b'EAM':
+                self.error(b'LAMMPS has no correct heat flux for potentials of three and more atoms (Tersoff, Stillinger-Weber, '
+                           b'MEAM, ReaxFF); choose the temperature gradient')
+            if self.long_range():
+                self.error(b'LAMMPS has no correct heat flux for molecules with long-range charges, and ECCE has not tested the one '
+                           b'for ions; choose the temperature gradient')
+            return
+        if self.constrained() or self.rigid_bodies():
+            self.error(b'the temperature gradient exchanges the velocities of single atoms, which rigid bonds do not allow; '
+                       b"set Constraints to 'none' in Theory Details and use a time step of 0.5 fs or less")
+        if self.box.rotated or any(self.box.tilt):
+            self.error(b'the temperature gradient needs a cell with right angles')
+
+    def long_range(self):
+        if self.molecular:
+            return any('kspace_style' in x for x in self.molecular.before + self.molecular.after)
+        return self.charged()
+
+    def heat_flow(self, steps):
+        """The rows for the thermal conductivity, through fix print so that they are in the output."""
+        if self.heat.way == b'fluctuations':
+            stress = b'centroid/stress/atom' if self.molecular else b'stress/atom'
+            names = [b'time', b'vol', b'c_thermo_temp'] + [b'c_ecce_flux[%d]' % i for i in (1, 2, 3)]
+            lines = [b'# ecce-heat fluctuations' + (b' The electrons, which carry most of the heat in a metal, are not in this value: it is '
+                                                    b'the part of the atoms only.' if self.metal else b''),
+                     b'compute ecce_ke all ke/atom', b'compute ecce_pe all pe/atom',
+                     b'compute ecce_stress all ' + stress + b' NULL virial',
+                     b'compute ecce_flux all heat/flux ecce_ke ecce_pe ecce_stress']
+            word, every = md_heat.FLUX, self.heat.every
+        else:
+            axis = max(range(3), key=lambda k: self.box.lengths[k])
+            axis = b'xyz'[axis:axis + 1]
+            every = max(10, steps // 200 // 10 * 10)
+            n = md_heat.LAYERS
+            lines = [b'# ecce-heat gradient' + (b' The electrons, which carry most of the heat in a metal, are not in this value: it is '
+                                                b'the part of the atoms only.' if self.metal else b''),
+                     b'compute ecce_layers all chunk/atom bin/1d ' + axis + b' lower %.10g units reduced' % (1 / n),
+                     b'fix ecce_profile all ave/chunk 10 %d %d ecce_layers temp' % (every // 10, every),
+                     b'fix ecce_exchange all thermal/conductivity %d ' % self.heat.every + axis + b' %d' % n]
+            names = [b'time', b'f_ecce_exchange', b'vol', b'l' + axis] + [b'f_ecce_profile[%d][3]' % (k + 1) for k in range(n)]
+            word = md_heat.PROFILE
+        lines += [b'variable ecce_h%d equal ' % k + x for k, x in enumerate(names)]
+        return lines + [b'fix ecce_heat all print %d "' % every + word + b''.join(b' ${ecce_h%d}' % k for k in range(len(names))) +
+                        b'" screen yes']
 
     def read_held(self):
         """The fixed atoms of the Builder's constraints; LAMMPS.edml says that
@@ -774,6 +832,9 @@ class Lammps(Generator):
             if self.elastic:
                 return lines + self.integrate(stages[0]) + self.strained_runs(0, stages[0].steps, bool(self.resume)) + self.last_restart()
             run = b'run $(step+%d) upto' if self.resume else b'run %d'
+            if self.heat:
+                lines += self.integrate(stages[0]) + self.heat_flow(stages[0].steps)
+                return lines + [run % stages[0].steps] + self.last_restart()
             return lines + self.integrate(stages[0]) + self.deformation() + [run % stages[0].steps] + self.last_restart()
         end = 0
         springs = [b'unfix ecce_spring%d' % n for n in range(1, self.springs + 1)] if self.tied and self.release != b'never' else []
@@ -788,6 +849,8 @@ class Lammps(Generator):
             lines += self.integrate(s) + (self.deformation() if s is stages[-1] else [])
             if self.elastic and s is stages[-1]:
                 return lines + self.strained_runs(begin, s.steps, False) + self.last_restart()
+            if self.heat and s is stages[-1]:
+                lines += self.heat_flow(s.steps)
             for part in parts:
                 lines += [b'run %d upto' % part, springs.pop(0)]
             lines.append(b'run %d upto' % end)
