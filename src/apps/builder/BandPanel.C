@@ -2,11 +2,13 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 
 #include <wx/button.h>
 #include <wx/dcmemory.h>
 #include <wx/filename.h>
 #include <wx/filedlg.h>
+#include <wx/frame.h>
 #include <wx/image.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
@@ -16,6 +18,8 @@
 #include "tdat/PropTable.H"
 #include "tdat/PropValue.H"
 #include "dsm/IPropCalculation.H"
+#include "wxgui/OptionsFold.H"
+#include "wxgui/StableFrame.H"
 #include "XYPlotCanvas.H"
 
 #include "BandPanel.H"
@@ -46,6 +50,10 @@ BandPanel::BandPanel(IPropCalculation *calculation,
 
 BandPanel::~BandPanel()
 {
+  if (p_winFrame) {
+    p_winFrame->DestroyChildren();
+    p_winFrame->Destroy();
+  }
 }
 
 bool BandPanel::Create(IPropCalculation *calculation,
@@ -60,12 +68,21 @@ bool BandPanel::Create(IPropCalculation *calculation,
   p_text = new wxStaticText(this, wxID_ANY, wxEmptyString);
   GetSizer()->Add(p_text, 0, wxEXPAND | wxALL, 4);
 
-  //  Wraps in a narrow dock.
-  wxWrapSizer *bar = new wxWrapSizer(wxHORIZONTAL);
+  //  In view: the text, one row of buttons and the plots; the rest is folded.
+  p_options = new OptionsFold(this, "/BandPanel/OptionsOpen", "Energy window and export");
+  wxWrapSizer *top = new wxWrapSizer(wxHORIZONTAL);
+  top->Add(p_options->button(), 0, wxRIGHT | wxBOTTOM, 6);
+  wxButton *window = new wxButton(this, wxID_ANY, "Open in window...");
+  window->SetToolTip("The plot in a window of its own that follows the energy window set here");
+  window->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openWindow(); });
+  top->Add(window, 0, wxBOTTOM, 6);
+  GetSizer()->Add(top, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
+
+  wxWrapSizer *bar = new wxWrapSizer(wxHORIZONTAL);   // wraps in a narrow dock
   auto field = [&](const char *label, wxTextCtrl **out) {
     wxBoxSizer *pair = new wxBoxSizer(wxHORIZONTAL);
-    pair->Add(new wxStaticText(this, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
-    *out = new wxTextCtrl(this, ID_WINDOW, wxEmptyString, wxDefaultPosition,
+    pair->Add(new wxStaticText(p_options, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
+    *out = new wxTextCtrl(p_options, ID_WINDOW, wxEmptyString, wxDefaultPosition,
                           wxDefaultSize, wxTE_PROCESS_ENTER);
     (*out)->SetMinSize(wxSize((*out)->GetTextExtent("-00.00").x + 24, -1));
     pair->Add(*out, 0, wxLEFT, 3);
@@ -73,28 +90,13 @@ bool BandPanel::Create(IPropCalculation *calculation,
   };
   field("From (eV)", &p_from);
   field("To (eV)", &p_to);
-  bar->Add(new wxButton(this, ID_ALL, "All"), 0, wxRIGHT | wxBOTTOM, 6);
-  bar->Add(new wxButton(this, ID_CSV, "Export .csv..."), 0, wxRIGHT | wxBOTTOM, 6);
-  bar->Add(new wxButton(this, ID_PNG, "Export .png..."), 0, wxBOTTOM, 6);
-  GetSizer()->Add(bar, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
+  bar->Add(new wxButton(p_options, ID_ALL, "All"), 0, wxRIGHT | wxBOTTOM, 6);
+  bar->Add(new wxButton(p_options, ID_CSV, "Export .csv..."), 0, wxRIGHT | wxBOTTOM, 6);
+  bar->Add(new wxButton(p_options, ID_PNG, "Export .png..."), 0, wxBOTTOM, 6);
+  p_options->SetSizer(bar);
+  GetSizer()->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
 
-  //  Bands and density of states side by side on one energy axis; a canvas
-  //  without data is hidden and the other takes its room.
-  wxBoxSizer *plots = new wxBoxSizer(wxHORIZONTAL);
-  p_canvas = new XYPlotCanvas(this);
-  p_canvas->SetMinSize(wxSize(260, 220));
-  p_canvas->setShowKey(false);
-  p_canvas->setLinesAsXTicks(true);
-  plots->Add(p_canvas, 3, wxEXPAND);
-  p_dosCanvas = new XYPlotCanvas(this);
-  p_dosCanvas->alignBottomWith(p_canvas);   // one energy axis for both
-  p_dosCanvas->SetMinSize(wxSize(90, 220));
-  p_dosCanvas->setShowKey(false);
-  p_dosCanvas->setLinesAsXTicks(true);
-  p_dosCanvas->setZeroLine(true);
-  p_dosCanvas->Show(false);
-  plots->Add(p_dosCanvas, 1, wxEXPAND);
-  GetSizer()->Add(plots, 1, wxEXPAND);
+  GetSizer()->Add(makePlots(this, &p_canvas, &p_dosCanvas), 1, wxEXPAND);
 
   Bind(wxEVT_TEXT_ENTER, &BandPanel::OnWindow, this, ID_WINDOW);
   Bind(wxEVT_BUTTON, &BandPanel::OnAll, this, ID_ALL);
@@ -103,6 +105,69 @@ bool BandPanel::Create(IPropCalculation *calculation,
   //  The panel is filled before it has its width, and docks change it.
   Bind(wxEVT_SIZE, [this](wxSizeEvent& event) { wrapText(); event.Skip(); });
   load();
+  p_options->start(p_canvas->IsShown() ? p_canvas : p_dosCanvas);
+  return true;
+}
+
+//  Bands and density of states side by side on one energy axis; a canvas
+//  without data is hidden and the other takes its room.
+wxSizer *BandPanel::makePlots(wxWindow *parent, XYPlotCanvas **bands, XYPlotCanvas **dos)
+{
+  wxBoxSizer *plots = new wxBoxSizer(wxHORIZONTAL);
+  *bands = new XYPlotCanvas(parent);
+  (*bands)->SetMinSize(wxSize(260, 250));
+  *dos = new XYPlotCanvas(parent);
+  (*dos)->alignBottomWith(*bands);   // one energy axis for both
+  (*dos)->SetMinSize(wxSize(90, 250));
+  (*dos)->setZeroLine(true);
+  (*dos)->Show(false);
+  for (XYPlotCanvas *canvas : {*bands, *dos}) {
+    canvas->setShowKey(false);
+    canvas->setLinesAsXTicks(true);
+  }
+  plots->Add(*bands, 3, wxEXPAND);
+  plots->Add(*dos, 1, wxEXPAND);
+  return plots;
+}
+
+//  Second canvases drawn by the same code as the panel's.
+bool BandPanel::openWindow()
+{
+  if (!p_band && p_dosE.empty()) return false;
+  if (p_winFrame) {
+    p_winFrame->Raise();
+    return true;
+  }
+  wxFrame *frame = new StableFrame(wxGetTopLevelParent(this), wxID_ANY, "Band Structure",
+                                   wxDefaultPosition, wxSize(1000, 700));
+  wxPanel *panel = new wxPanel(frame);
+  wxBoxSizer *sizer = new wxBoxSizer(wxVERTICAL);
+  sizer->Add(makePlots(panel, &p_winCanvas, &p_winDos), 1, wxEXPAND | wxALL, 4);
+  wxBoxSizer *foot = new wxBoxSizer(wxHORIZONTAL);
+  foot->AddStretchSpacer(1);
+  auto button = [&](const char *label, const std::function<void(wxCommandEvent&)>& run) {
+    wxButton *b = new wxButton(panel, wxID_ANY, label);
+    b->Bind(wxEVT_BUTTON, run);
+    foot->Add(b, 0, wxALL, 4);
+  };
+  button("Export .csv...", [this](wxCommandEvent& e) { OnExportCsv(e); });
+  button("Export .png...", [this](wxCommandEvent& e) { OnExportPng(e); });
+  button("Close", [frame](wxCommandEvent&) { frame->Close(); });
+  sizer->Add(foot, 0, wxEXPAND);
+  panel->SetSizer(sizer);
+  wxBoxSizer *outer = new wxBoxSizer(wxVERTICAL);
+  outer->Add(panel, 1, wxEXPAND);
+  frame->SetSizer(outer);
+  //  The canvases go with the frame; the pointers must not outlive it.
+  frame->Bind(wxEVT_CLOSE_WINDOW, [this, frame](wxCloseEvent&) {
+    p_winCanvas = p_winDos = nullptr;
+    frame->Destroy();
+  });
+  p_winFrame = frame;
+  drawBands(p_winCanvas, p_winDos);
+  setWindow(p_lo, p_hi);
+  frame->Show(true);
+  frame->Layout();
   return true;
 }
 
@@ -139,6 +204,7 @@ void BandPanel::load()
     for (int i = 0; i < bdw->rows(); i++)
       for (int b = 0; b < bdw->columns(); b++) p_dwBands.push_back(bdw->value(i, b));
   p_band.reset();
+  p_down.reset();
   p_dosGap = -1;
   p_zero = 0;
   p_axis = "Energy (eV)";
@@ -183,6 +249,11 @@ void BandPanel::load()
   in.reportedGap = number("BANDGAP", NAN);
   p_band.reset(new BandPlot(in));
   p_zero = p_band->zeroEnergy();
+  if (!p_dwBands.empty()) {
+    in.energies = p_dwBands;
+    in.filled = p_dwFilled;
+    p_down.reset(new BandPlot(in));
+  }
   p_axis = p_band->axisLabel();
   double lo, hi;
   p_band->defaultRange(&lo, &hi);
@@ -206,21 +277,29 @@ void BandPanel::wrapText()
   if (p_axis.find("Fermi") != std::string::npos)
     words += " Energies are relative to the Fermi level EF.";
   else if (p_axis.find("valence") != std::string::npos)
-    words += " Energies are relative to the top of the valence band EV.";
+    words += p_down ? " Energies are relative to the top of the spin-up valence band EV."
+                    : " Energies are relative to the top of the valence band EV.";
   p_text->SetLabel(words);
   p_text->Wrap(width);
 }
 
 void BandPanel::draw(double lo, double hi)
 {
-  p_canvas->clearCurves();
-  p_canvas->clearVLines();
   p_wrapped = 0;
   wrapText();
+  drawBands(p_canvas, p_dosCanvas);
+  Layout();
+  setWindow(lo, hi);
+}
+
+void BandPanel::drawBands(XYPlotCanvas *canvas, XYPlotCanvas *dosCanvas)
+{
+  canvas->clearCurves();
+  canvas->clearVLines();
   const bool bands = p_band && p_band->problem().empty();
-  p_canvas->Show(p_band != NULL);
-  p_dosCanvas->Show(!p_dosE.empty());
-  p_canvas->setMessage(p_band && !bands ? U8(p_band->problem()) : wxString());
+  canvas->Show(p_band != NULL);
+  dosCanvas->Show(!p_dosE.empty());
+  canvas->setMessage(p_band && !bands ? U8(p_band->problem()) : wxString());
   if (bands) {
     const wxColour full(30, 90, 190), empty(210, 90, 30);
     const int filled = p_band->filled();
@@ -228,8 +307,8 @@ void BandPanel::draw(double lo, double hi)
       for (const BandPlot::Segment& s : p_band->segments()) {
         std::vector<double> x, y;
         for (int i = s.from; i <= s.to; i++) { x.push_back(p_band->x(i)); y.push_back(p_band->energy(i, b)); }
-        const int c = p_canvas->addCurve(x, y, wxString(), b, XYPlotCanvas::LINE);
-        p_canvas->setCurveColour(c, filled && b >= filled ? empty : full);
+        const int c = canvas->addCurve(x, y, wxString(), b, XYPlotCanvas::LINE);
+        canvas->setCurveColour(c, filled && b >= filled ? empty : full);
       }
     //  Spin down: the same bands, dashed, with the zero of spin up.
     if (!p_dwBands.empty()) {
@@ -238,30 +317,24 @@ void BandPanel::draw(double lo, double hi)
         for (const BandPlot::Segment& s : p_band->segments()) {
           std::vector<double> x, y;
           for (int i = s.from; i <= s.to; i++) { x.push_back(p_band->x(i)); y.push_back(p_dwBands[(size_t)i * nb + b] - p_zero); }
-          const int c = p_canvas->addCurve(x, y, wxString(), nb + b, XYPlotCanvas::LINE);
-          p_canvas->setCurveColour(c, p_dwFilled && b >= p_dwFilled ? empty : full);
-          p_canvas->setCurveStyle(c, true, 1);
+          const int c = canvas->addCurve(x, y, wxString(), nb + b, XYPlotCanvas::LINE);
+          canvas->setCurveColour(c, p_dwFilled && b >= p_dwFilled ? empty : full);
+          canvas->setCurveStyle(c, true, 1);
         }
     }
     for (const BandPlot::Corner& c : p_band->corners())
-      p_canvas->addVLine(c.x, U8(c.label));
-    p_canvas->setYAxisLabel(U8(shortAxis(p_axis)));
+      canvas->addVLine(c.x, U8(c.label));
+    canvas->setYAxisLabel(U8(shortAxis(p_axis)));
   }
-  p_dosCanvas->setYAxisLabel(bands ? wxString() : U8(shortAxis(p_axis)));
-  Layout();
-  setWindow(lo, hi);
-  if (p_from) {
-    p_from->ChangeValue(wxString::Format("%.2f", lo));
-    p_to->ChangeValue(wxString::Format("%.2f", hi));
-  }
+  dosCanvas->setYAxisLabel(bands ? wxString() : U8(shortAxis(p_axis)));
 }
 
 //  The curve of the rows inside the window only, so that x is scaled to what
 //  is in view; x goes back and forth, which the canvas draws in the order given.
-void BandPanel::drawDos(double lo, double hi)
+void BandPanel::drawDos(XYPlotCanvas *canvas, double lo, double hi)
 {
-  p_dosCanvas->clearCurves();
-  p_dosCanvas->clearVLines();
+  canvas->clearCurves();
+  canvas->clearVLines();
   if (p_dosE.empty()) return;
   std::vector<double> x, y;
   for (size_t i = 0; i < p_dosE.size(); i++) {
@@ -280,18 +353,24 @@ void BandPanel::drawDos(double lo, double hi)
       xu.push_back(p_dosUp[i]); xd.push_back(p_dosDw[i]); yy.push_back(e);
     }
     if (yy.size() < 2) return;
-    const int u = p_dosCanvas->addCurve(xu, yy, "spin up", 0, XYPlotCanvas::LINE);
-    p_dosCanvas->setCurveColour(u, wxColour(30, 90, 190));
-    const int d = p_dosCanvas->addCurve(xd, yy, "spin down", 1, XYPlotCanvas::LINE);
-    p_dosCanvas->setCurveColour(d, wxColour(190, 60, 30));
-    p_dosCanvas->setCurveStyle(d, true, 1);
-    p_dosCanvas->setShowKey(true);
-    p_dosCanvas->addVLine(0.0, "DOS");
+    const int u = canvas->addCurve(xu, yy, "spin up", 0, XYPlotCanvas::LINE);
+    canvas->setCurveColour(u, wxColour(30, 90, 190));
+    const int d = canvas->addCurve(xd, yy, "spin down", 1, XYPlotCanvas::LINE);
+    canvas->setCurveColour(d, wxColour(190, 60, 30));
+    canvas->setCurveStyle(d, true, 1);
+    canvas->setShowKey(true);
+    canvas->addVLine(0.0, "DOS");
     return;
   }
-  const int c = p_dosCanvas->addCurve(x, y, wxString(), 0, XYPlotCanvas::LINE);
-  p_dosCanvas->setCurveColour(c, wxColour(30, 90, 190));
-  p_dosCanvas->addVLine(0.0, "DOS");
+  const int c = canvas->addCurve(x, y, wxString(), 0, XYPlotCanvas::LINE);
+  canvas->setCurveColour(c, wxColour(30, 90, 190));
+  canvas->addVLine(0.0, "DOS");
+}
+
+int BandPanel::plotHeight() const
+{
+  const XYPlotCanvas *shown = p_canvas && p_canvas->IsShown() ? p_canvas : p_dosCanvas;
+  return shown ? shown->GetSize().y : 0;
 }
 
 wxString BandPanel::text() const
@@ -305,20 +384,22 @@ wxString BandPanel::text() const
   if (!p_band) return "No band structure in this calculation.";
   if (!p_band->problem().empty()) return U8(p_band->problem());
   wxString words = U8(p_band->words());
-  if (!p_dwBands.empty()) words += " Spin up solid, spin down dashed.";
+  if (p_down) words = "Spin up (solid): " + words + " Spin down (dashed): " + U8(p_down->words());
   return words;
 }
 
 void BandPanel::setWindow(double lo, double hi)
 {
   if (!p_canvas) return;
-  if (hi > lo) p_canvas->setYRange(lo, hi);
-  else p_canvas->setYRange(0, 0);
-  if (p_dosCanvas) {
-    drawDos(lo, hi);
-    if (hi > lo) p_dosCanvas->setYRange(lo, hi);
-    else p_dosCanvas->setYRange(0, 0);
-  }
+  p_lo = lo;
+  p_hi = hi;
+  for (XYPlotCanvas *canvas : {p_canvas, p_winCanvas})
+    if (canvas) canvas->setYRange(hi > lo ? lo : 0, hi > lo ? hi : 0);
+  for (XYPlotCanvas *canvas : {p_dosCanvas, p_winDos})
+    if (canvas) {
+      drawDos(canvas, lo, hi);
+      canvas->setYRange(hi > lo ? lo : 0, hi > lo ? hi : 0);
+    }
   if (p_from && hi > lo) {
     p_from->ChangeValue(wxString::Format("%.2f", lo));
     p_to->ChangeValue(wxString::Format("%.2f", hi));
@@ -353,6 +434,12 @@ bool BandPanel::exportCsv(const wxString& path)
     if (!out) return false;
     out << p_band->csv();
     ok = (bool)out;
+    if (p_down) {
+      std::ofstream down((wxFileName(path).GetPathWithSep() + wxFileName(path).GetName() +
+                          "-down.csv").ToStdString(), std::ios::binary);
+      down << p_down->csv();
+      ok = ok && (bool)down;
+    }
     //  The density of states goes to a second file beside it.
     dosPath = wxFileName(path).GetPathWithSep() + wxFileName(path).GetName() + "-dos.csv";
   }
@@ -381,18 +468,23 @@ bool BandPanel::exportPng(const wxString& path, int width, int height)
   if (!bands && p_dosE.empty()) return false;
   static bool handlers = false;
   if (!handlers) { wxInitAllImageHandlers(); handlers = true; }
-  wxBitmap bmp(width, height);
+  wxBitmap bmp(width, height, 24);
   {
     wxMemoryDC dc(bmp);
-    dc.SetBackground(*wxWHITE_BRUSH);
-    dc.Clear();
-    //  Three parts bands to one of density of states, as on the screen.
+    //  Three parts bands to one of density of states, as on the screen. Each on
+    //  its own bitmap: paintOnto clears the whole of what it draws on.
     const int split = bands && !p_dosE.empty() ? width * 3 / 4 : (bands ? width : 0);
-    if (bands) p_canvas->paintOnto(dc, wxSize(split, height));
-    if (!p_dosE.empty()) {
-      dc.SetDeviceOrigin(split, 0);
-      p_dosCanvas->paintOnto(dc, wxSize(width - split, height));
-    }
+    auto part = [&](XYPlotCanvas *canvas, int left, int w) {
+      const PlotPalette was = canvas->palette();
+      canvas->setPalette(PlotPalette::light());
+      wxBitmap half(w, height, 24);
+      wxMemoryDC to(half);
+      canvas->paintOnto(to, wxSize(w, height));
+      dc.Blit(left, 0, w, height, &to, 0, 0);
+      canvas->setPalette(was);
+    };
+    if (bands) part(p_canvas, 0, split);
+    if (!p_dosE.empty()) part(p_dosCanvas, split, width - split);
   }
   return bmp.SaveFile(path, wxBITMAP_TYPE_PNG);
 }

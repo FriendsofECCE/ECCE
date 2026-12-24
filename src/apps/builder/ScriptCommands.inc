@@ -11,6 +11,7 @@
 {"atomtable", TAB_SCRIPT},
 {"background", BOTH_SCRIPTS},
 {"bandcsv", TAB_SCRIPT},
+{"bandopen", TAB_SCRIPT},
 {"bandpng", TAB_SCRIPT},
 {"bandwindow", TAB_SCRIPT},
 {"bonddipoles", TAB_SCRIPT},

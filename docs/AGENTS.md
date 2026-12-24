@@ -99,7 +99,7 @@ Both scripts, but not the same thing (each script keeps its own meaning):
 Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `quit`:
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
-`bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
+`bandcsv` `bandopen` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
 `bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcfragment`
 `calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cell`
 `cellunits` `charge` `chooser` `clean` `click` `comparewith` `constraints`
@@ -3364,7 +3364,8 @@ the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners
 The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`, `DOS`,
 `EFERMI`, `BANDFILL`, `BANDGAP`, no code name) plots them; Builder script commands
 `bandcsv <path>`, `bandpng <path>`, `bandwindow <from> <to>` (eV, relative to the plot's
-zero; `to` <= `from` shows all) export and set the window without a dialog. With a `DOS` the plot is drawn beside the bands on one energy axis, `bandcsv` writes it to `<name>-dos.csv` too, and a calculation with only `DOS` opens the panel too (the zero is `EFERMI`, else as stored).
+zero; `to` <= `from` shows all) export and set the window without a dialog, `bandopen` is **Open in window...**
+(energy window and export are under **Options**). With two spins (`BANDSBETA`) spin down is dashed, and `bandcsv` writes it to `<name>-down.csv`. With a `DOS` the plot is drawn beside the bands on one energy axis, `bandcsv` writes it to `<name>-dos.csv` too, and a calculation with only `DOS` opens the panel too (the zero is `EFERMI`, else as stored).
 `VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
 imported; crystal and settings come from the output alone.
 The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,
