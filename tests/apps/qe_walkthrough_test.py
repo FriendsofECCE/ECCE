@@ -343,12 +343,18 @@ class Organizer(object):
         self.display = display
 
     def send(self, line, timeout=120):
+        #  Only what comes after the command: the same question asked again
+        #  ("state") must not find its first answer.
+        seen = os.path.getsize(self.logPath) if os.path.exists(self.logPath) else 0
         with open(self.cmds, "a") as handle:
             handle.write(line + "\n")
         end = time.time() + timeout
         want = "ECCE_TEST_ORGANIZER: %s: " % line
         while time.time() < end:
-            for text in open(self.logPath, errors="replace").read().splitlines():
+            with open(self.logPath, "rb") as log:
+                log.seek(seen)
+                text = log.read().decode(errors="replace")
+            for text in text.rpartition("\n")[0].splitlines():
                 if text.startswith(want):
                     return text[len(want):]
             time.sleep(0.5)
