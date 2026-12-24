@@ -99,7 +99,7 @@ static void bondOrders()
       Labels labels;
       std::string why;
       int up = 0, down = 0;
-      ModelDiagram::constructLabels(in, labels, why);
+      CHECK(ModelDiagram::constructLabels(in, labels, why), "%s2: no levels: %s", c.symbol, why.c_str());
       const bool ok = ModelDiagram::bondOrder(in, labels, up, down);
       CHECK(ok && 0.5*(up - down) == c.order, "%s2 charge %d: bond order (%d - %d)/2, expected %g",
             c.symbol, c.charge, up, down, c.order);
@@ -110,13 +110,17 @@ static void bondOrders()
 
 int main(int argc, char** argv)
 {
-   bondOrders();
    const std::string home = argc > 1 ? argv[1] : ".";
+   setenv("ECCE_HOME", "/nonexistent", 1);
+   std::string missing;
+   CHECK(!ModelDiagram::applicable({"N", "N"}, missing) && missing.find("could not be read") != std::string::npos,
+         "without its parameter file the model says: %s", missing.c_str());
    setenv("ECCE_HOME", home.c_str(), 1);   // FragmentOrbitals reloads from $ECCE_HOME
    if (!FragmentOrbitals::loadParameters(home + "/data/client/config/EHTParameters")) {
       printf("no EHT parameters under %s\n", home.c_str());
       return 1;
    }
+   bondOrders();
    const std::vector<int> a(1, 0), b(1, 1);
    const std::string N2 = "\xCF\x83" "2s \xCF\x83*2s \xCF\x80" "2p \xCF\x83" "2p \xCF\x80*2p \xCF\x83*2p";
    for (int rot = 0; rot < 2; rot++) {

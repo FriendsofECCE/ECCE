@@ -8,7 +8,8 @@ issues: [576]
 - One `SoCallback` in an `SoAnnotation` projects the atoms with the current GL
   matrices, so the numbers follow the camera without a sensor. `BondNumbers::place`
   drops a number that would cover an atom's middle (where labels are) or a nearer
-  number.
+  number. A bond needs about 58 pixels sideways (or 32 up and down); moving the number along a
+  shorter one only brings it nearer an end atom. The test derives from the structure which are left out.
 - Before each draw the distances of the table are compared with the structure in
   the scene. Geometry steps, animations and edits therefore never show numbers
   that belong to another geometry.

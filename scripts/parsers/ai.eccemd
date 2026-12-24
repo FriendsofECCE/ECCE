@@ -137,7 +137,7 @@ class EcceMd(Generator):
                               ('EquilibrationEnsemble', b'NPT' if self.ensemble == 'NPT' else b'NVT')):
             if not self.value(key + name):
                 self.d[(key + name).encode()] = default
-        for name in ('StageHeating', 'TemperatureRamp', 'ContinueFrom'):
+        for name in ('StageHeating', 'TemperatureRamp', 'PressureRamp', 'HoldSteps', 'ContinueFrom'):
             if self.value(key + name) not in (b'', b'0'):
                 self.refuse('ECCE-MD has no %s; it minimises, equilibrates and runs' % name)
         self.stages = {s.name: s for s in md_stages.read(self, key)}

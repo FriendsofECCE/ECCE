@@ -837,7 +837,10 @@ string joinNames(const vector<string>& v)
 bool ModelDiagram::applicable(const vector<string>& symbols, string& why)
 {
    why.clear();
-   FragmentOrbitals::loadParameters();
+   if (!FragmentOrbitals::loadParameters()) {
+      why = "The extended H\xC3\xBC" "ckel parameter file could not be read.";
+      return false;
+   }
    string missing;
    if (!FragmentOrbitals::canSolve(symbols, missing)) {
       why = "No extended H\xC3\xBC" "ckel parameters for " + missing + ".";
