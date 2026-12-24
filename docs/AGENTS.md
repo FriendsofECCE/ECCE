@@ -2003,6 +2003,12 @@ An MD study (GROMACS, NWChem MD) is a project-like folder whose tasks
 in the study holds the chain: a task takes its starting structure from the one
 before it, so it can only be launched after that one has completed.
 
+In a GROMACS study `periodic-molecules = yes` (and with it a mineral's
+compressibility, 2e-6 per bar) is for clays, crystals and endless polymers
+only. ECCE turns it on by itself for these; a study from 9.7.0 or earlier can
+have it on for a protein or a liquid, so check `gromacs.mdp` before trusting a
+density from constant pressure.
+
 A GROMACS calculation from the user's own files is its own type,
 `gromacs_md_run` (content type `ecceMdRun`, no MD editor; `launchjob apptype
 URL` prints `GROMACS ecceMdRun gromacs_md_run`). Make it with File > New >

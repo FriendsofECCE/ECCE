@@ -429,6 +429,7 @@ void MDEdBase::saveModelAndInputFile(MdTask *task)
         // can throw an exception
         generateInputFile(task);
       }
+      warnPeriodicMolecules();
    }
 }
 
@@ -455,6 +456,7 @@ void MDEdBase::enableLaunch(bool flag)
       //  check; a stale warning beside an enabled Launch misleads.
       p_feedback->clearMessage();
       p_inputsWarned = false;
+      p_periodicWarned = false;
     }
   }
 
@@ -473,16 +475,103 @@ void MDEdBase::gromacsInputsChanged()
 {
   if (p_gmxRun) p_gmxRun->refreshChains();
   enableLaunch(p_launchWanted);
+  updatePeriodicInput();
+  warnPeriodicMolecules();
 }
 
 
 void MDEdBase::gromacsStructureAttached(bool endless)
 {
+  p_endless = endless ? 1 : 0;
   InteractionModel *imodel = getMDModel().getInteractionModel();
-  if (endless && imodel && imodel->getPeriodicMolecules() ==
-                           InteractionModel::PERIODICMOL) {
-    imodel->setPeriodicMolecules(1);
-    refreshGUI();
+  if (imodel == 0) return;
+  const int before = imodel->getPeriodicMolecules();
+  if (!imodel->followStructure(endless) ||
+      imodel->getPeriodicMolecules() == before) return;
+  // Showing the new value is no unsaved change of the user's.
+  const bool ignore = p_ignoreCodeEventsFlag;
+  p_ignoreCodeEventsFlag = true;
+  refreshGUI();
+  if (p_isGromacs) applyCodeProfile(true);
+  p_ignoreCodeEventsFlag = ignore;
+}
+
+
+string MDEdBase::storedInput()
+{
+  MdTask *task =
+    dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
+  istream *is = task ? task->getDataFile(JCode::PRIMARY_INPUT) : 0;
+  string text;
+  if (is) StringConverter::streamToText(*is, text);
+  delete is;
+  return text;
+}
+
+
+void MDEdBase::warnPeriodicMolecules()
+{
+  if (!p_isGromacs || p_endless < 0) return;
+  InteractionModel *imodel = getMDModel().getInteractionModel();
+  if (imodel == 0) return;
+  bool on = imodel->getPeriodicMolecules() == 1;
+  const bool hasRun =
+    p_feedback->getRunState() >= ResourceDescriptor::STATE_SUBMITTED;
+  // Earlier versions set it in the input file without storing the choice.
+  if (hasRun) on = InteractionModel::periodicMoleculesInMdp(storedInput());
+  const string text = InteractionModel::periodicMoleculesWarning(
+                        on, p_endless == 1, hasRun);
+  if (!text.empty() && !p_periodicWarned)
+    p_feedback->setMessage(text, WxFeedback::WARNING);
+  p_periodicWarned = !text.empty();
+}
+
+
+/**
+ * An input file written before the structure was known, or for another one,
+ * still has the other setting, and Launch takes the file as it is.  A file
+ * that is not what the generator writes was edited by hand and is kept.
+ */
+void MDEdBase::updatePeriodicInput()
+{
+  if (!p_isGromacs || p_endless < 0 ||
+      p_feedback->getRunState() != ResourceDescriptor::STATE_READY ||
+      p_feedback->getEditStatus() == WxFeedback::MODIFIED) return;
+  InteractionModel *imodel = getMDModel().getInteractionModel();
+  const bool endless = p_endless == 1;
+  if (imodel == 0 || !imodel->followStructure(endless)) return;
+
+  MdTask *task =
+    dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
+  const string stored = storedInput();
+  if (task == 0 || stored.empty() ||
+      InteractionModel::periodicMoleculesInMdp(stored) == endless) return;
+
+  const string setting = endless ? "on" : "off";
+  try {
+    if (inputFromModel(task) == stored) return;   // the user's extra lines
+    imodel->followStructure(!endless);
+    const string old = inputFromModel(task);
+    imodel->followStructure(endless);
+    if (old == stored) {
+      saveModelAndInputFile(task);
+      p_feedback->setMessage("The input file was written anew: periodic "
+                             "molecules is " + setting +
+                             " for this structure." + (endless ? "" :
+                             " If a molecule is bonded through the cell wall "
+                             "all the same (long bead bonds are not seen), "
+                             "turn it on in the Interaction tab and save."),
+                             WxFeedback::INFO);
+    } else {
+      p_feedback->setMessage("Periodic molecules should be " + setting +
+        " for this structure, but the input file says otherwise. The file "
+        "was edited by hand or written by an earlier version and is left as "
+        "it is; to write it anew, change a setting and save.",
+        WxFeedback::WARNING);
+    }
+  } catch (EcceException& ex) {
+    imodel->followStructure(endless);
+    p_feedback->setMessage(ex.what(), WxFeedback::ERROR);
   }
 }
 
@@ -593,6 +682,29 @@ static string providerClockXml(MdTask *task)
  */
 void MDEdBase::generateInputFile(MdTask *task)
 {
+   const string text = inputFromModel(task);
+
+   // copy input file to web server
+   TypedFile inputFileType =
+      task->application()->getCodeFile(JCode::PRIMARY_INPUT);
+   string inputFile = inputFileType.name();
+   if (inputFile.empty()) {
+     throw IOException("Could not find primary input file name", WHERE);
+   }
+   std::istringstream in(text);
+   if (!task->putInputFile(inputFile, &in)) {
+      p_feedback->setMessage("Failed to save input file", WxFeedback::ERROR);
+   } else {
+     // Lisong 07/24/06: It wasn't sending message, now Task will.
+     // Would this cause problem?
+      task->setState(ResourceDescriptor::STATE_READY);
+      setRunState(ResourceDescriptor::STATE_READY);
+   }
+}
+
+
+string MDEdBase::inputFromModel(MdTask *task)
+{
    MDCompositeModel& model = getMDModel();
 
    const JCode *codecap = task->application();
@@ -634,21 +746,9 @@ void MDEdBase::generateInputFile(MdTask *task)
    }
 
 
-   // copy input file to web server
-   TypedFile inputFileType = codecap->getCodeFile(JCode::PRIMARY_INPUT);
-   string inputFile = inputFileType.name();
-   if (inputFile.empty()) {
-     throw IOException("Could not find primary input file name", WHERE);
-   }
    ifstream ifs(tmpInput->path().c_str());
-   if (!task->putInputFile(inputFile, &ifs)) {
-      p_feedback->setMessage("Failed to save input file", WxFeedback::ERROR);
-   } else {
-     // Lisong 07/24/06: It wasn't sending message, now Task will.
-     // Would this cause problem?
-      task->setState(ResourceDescriptor::STATE_READY);
-      setRunState(ResourceDescriptor::STATE_READY);
-   }
+   string text;
+   StringConverter::streamToText(ifs, text);
    ifs.close();
 
    tmpInput->remove();
@@ -656,6 +756,7 @@ void MDEdBase::generateInputFile(MdTask *task)
 
    tmpModel->remove();
    delete tmpModel;
+   return text;
 }
 
 
@@ -742,7 +843,12 @@ void MDEdBase::setContext(const string& urlstr)
         // molecule runs through the cell's wall: a protein or a liquid in its
         // box would get a mineral's compressibility.  Otherwise it is left
         // unchosen, as the structure is often attached after the editor opens.
-        if (fragSum.bondedAcrossCell()) gromacsStructureAttached(true);
+        // A finished run keeps what it ran with, also in the window.
+        p_periodicWarned = false;
+        p_endless = !fragSum.isPeriodic() ? -1 : fragSum.bondedAcrossCell() ? 1 : 0;
+        if (p_isGromacs && p_endless >= 0 &&
+            state <= ResourceDescriptor::STATE_READY)
+          getMDModel().getInteractionModel()->followStructure(p_endless == 1);
 
         // See if no input file exists yet - if not, then generate
         vector<EcceURL> files = mdTask->getDataFiles(JCode::PRIMARY_INPUT);
@@ -766,6 +872,7 @@ void MDEdBase::setContext(const string& urlstr)
         p_msgDispatcher->setPollContext(urlstr);
 
         if (p_isGromacs && p_gmxInputs != 0) {
+          setSaveState(false);
           p_gmxInputs->setContext(urlstr);
           gromacsInputsChanged();
         }

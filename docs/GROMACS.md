@@ -106,6 +106,7 @@ K, kJ/mol, Pa and 1/Pa; only the last two are converted (to bar and 1/bar).
 | Dynamics: remove centre of mass motion, interval | `comm-mode`, `nstcomm` |
 | Dynamics: constant temperature, temperature, relaxation time | `tcoupl = v-rescale`, `ref-t`, `tau-t` |
 | Dynamics: annealing | `annealing = single`, `annealing-time`, `annealing-temp` |
+| Interaction: periodic molecules | `periodic-molecules = yes`; on by itself only when a molecule runs through the cell and meets itself (a clay, a crystal, an endless polymer), and it follows a new structure until you tick or untick it. Bonds longer than 2.45 Å (coarse-grained beads, rock salt) are not seen: tick it yourself for an endless bead polymer. The message area warns when it is on without an endless molecule |
 | Dynamics: constant pressure, pressure, relaxation time, compressibility | `pcoupl = C-rescale`, `ref-p`, `tau-p`, `compressibility` (default 4.5e-5, or 2e-6 with periodic molecules) |
 | Dynamics: continue | `continuation = yes`, `gen-vel = no`; otherwise `gen-vel = yes`, `gen-temp` |
 | Run settings: defines, restrain positions + name | `define` (user flags, then `-D<name>`); `refcoord-scaling = com` when a barostat is on |

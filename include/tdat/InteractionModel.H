@@ -112,6 +112,12 @@ class InteractionModel
      int getShortListUpdateFreq() const;
      int getLongListUpdateFreq() const;
      int getPeriodicMolecules() const;
+     bool periodicMoleculesByProgram() const;
+     /** Empty, or a warning that the setting does not suit the structure. */
+     static string periodicMoleculesWarning(bool on, bool endlessMolecule,
+                                            bool hasRun);
+     /** Whether the text of an .mdp file turns periodic molecules on. */
+     static bool periodicMoleculesInMdp(const string& mdp);
      bool getTouched() const;
      const GromacsRun& getGromacsRun() const;
 
@@ -135,7 +141,11 @@ class InteractionModel
      void setLRCutoff(double cutoff);
      void setShortListUpdateFreq(int freq);
      void setLongListUpdateFreq(int freq);
-     void setPeriodicMolecules(int opt);
+     /** byProgram: taken from the structure, not chosen by the user. */
+     void setPeriodicMolecules(int opt, bool byProgram = false);
+     /** A new structure: sets what the user has not chosen.  False when the
+      *  user has chosen. */
+     bool followStructure(bool endlessMolecule);
      void setTouched(bool flag);
      void setGromacsRun(const GromacsRun& run);
 
@@ -167,6 +177,7 @@ class InteractionModel
      double p_sCut, p_lCut;
      int p_spFreq, p_lpFreq;
      int p_periodicMol;
+     bool p_periodicByProgram = false;
 
      int p_touched;
      GromacsRun p_gmxRun;

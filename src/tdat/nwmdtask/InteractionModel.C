@@ -3,6 +3,8 @@
  *
  *
  */
+#include <sstream>
+
 #include "util/NotImplementedException.H"
 #include "util/StringTokenizer.H"
 #include "util/STLUtil.H"
@@ -317,9 +319,51 @@ void InteractionModel::setShortListUpdateFreq(int freq)
   p_spFreq = freq;
 }
 
-void InteractionModel::setPeriodicMolecules(int opt)
+void InteractionModel::setPeriodicMolecules(int opt, bool byProgram)
 {
   p_periodicMol = opt;
+  p_periodicByProgram = byProgram && opt != PERIODICMOL;
+}
+
+bool InteractionModel::periodicMoleculesByProgram() const
+{
+  return p_periodicByProgram;
+}
+
+bool InteractionModel::followStructure(bool endlessMolecule)
+{
+  if (p_periodicMol != PERIODICMOL && !p_periodicByProgram) return false;
+  // Off is left unchosen: the structure is often attached later.
+  setPeriodicMolecules(endlessMolecule ? 1 : PERIODICMOL, true);
+  return true;
+}
+
+string InteractionModel::periodicMoleculesWarning(bool on, bool endlessMolecule,
+                                                  bool hasRun)
+{
+  if (endlessMolecule || !on) return "";
+  const string what = string("Periodic molecules ") + (hasRun ? "was" : "is") +
+    " on, but no endless molecule was found in the structure. It is meant for "
+    "clays and crystals; ";
+  return what + (hasRun ?
+    "a protein or a liquid run at constant pressure with it may not have "
+    "reached its density: take it off and repeat the run." :
+    "take it off for proteins and liquids.");
+}
+
+bool InteractionModel::periodicMoleculesInMdp(const string& mdp)
+{
+  std::istringstream in(mdp);
+  string line;
+  while (std::getline(in, line)) {
+    // grompp takes - and _ alike, in any case.
+    string text;
+    for (char c : line.substr(0, line.find(';')))
+      if (!isspace((unsigned char)c) && c != '-' && c != '_')
+        text += tolower((unsigned char)c);
+    if (text == "periodicmolecules=yes") return true;
+  }
+  return false;
 }
 
 void InteractionModel::setLongListUpdateFreq(int freq)

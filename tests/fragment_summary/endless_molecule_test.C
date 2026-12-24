@@ -12,6 +12,7 @@
 #include <string>
 
 #include "tdat/FragmentSummary.H"
+#include "tdat/InteractionModel.H"
 
 using std::string;
 
@@ -84,6 +85,39 @@ static void check(const string& pdb, bool expected, const char *what)
   if (!ok) failures++;
 }
 
+static void that(bool ok, const char *what)
+{
+  printf("%s %s\n", ok ? "PASS" : "FAIL", what);
+  if (!ok) failures++;
+}
+
+/** The setting that follows from the structure, and the warning. */
+static void setting()
+{
+  const int unset = InteractionModel::PERIODICMOL;
+  InteractionModel m;
+  that(m.followStructure(false) && m.getPeriodicMolecules() == unset,
+       "a liquid leaves periodic molecules unchosen");
+  that(m.followStructure(true) && m.getPeriodicMolecules() == 1 &&
+       m.periodicMoleculesByProgram(), "a mineral turns it on");
+  that(m.followStructure(false) && m.getPeriodicMolecules() == unset,
+       "a liquid put in the mineral's place turns it off");
+  m.setPeriodicMolecules(1);
+  that(!m.followStructure(false) && m.getPeriodicMolecules() == 1,
+       "on by the user stays on");
+  m.setPeriodicMolecules(0);
+  that(!m.followStructure(true) && m.getPeriodicMolecules() == 0,
+       "off by the user stays off");
+  that(InteractionModel::periodicMoleculesInMdp("nsteps = 5\nPeriodic_Molecules=yes ; x\n") &&
+       !InteractionModel::periodicMoleculesInMdp("; periodic-molecules = yes\nperiodic-molecules = no\n"),
+       "the setting is read from an input file");
+  that(!InteractionModel::periodicMoleculesWarning(true, false, false).empty() &&
+       !InteractionModel::periodicMoleculesWarning(true, false, true).empty() &&
+       InteractionModel::periodicMoleculesWarning(true, true, false).empty() &&
+       InteractionModel::periodicMoleculesWarning(false, false, false).empty(),
+       "a warning only when it is on without an endless molecule");
+}
+
 int main(int argc, char **argv)
 {
   if (argc > 1) {
@@ -93,6 +127,7 @@ int main(int argc, char **argv)
     printf("%d\n", s.bondedAcrossCell() ? 1 : 0);
     return 0;
   }
+  setting();
   string chain, half, bent;
   for (int i = 0; i < 20; i++) {
     chain += atom(i + 1, " C", i * 1.5, 5, 5 + (i % 2) * 0.5);

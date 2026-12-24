@@ -108,7 +108,8 @@ void NWChemMDModelXMLizer::deserialize(const string& data,
           }
           value = getTagValue(iroot, "PeriodicMolecules");
           if (value.length() > 0) {
-            imodel->setPeriodicMolecules(atoi(value.c_str()));
+            imodel->setPeriodicMolecules(atoi(value.c_str()),
+              getTagValue(iroot, "PeriodicMoleculesByProgram") == "1");
           }
           {
             GromacsRun run = imodel->getGromacsRun();
@@ -975,6 +976,9 @@ void NWChemMDModelXMLizer::dumpInteraction(InteractionModel *model, ostream &os)
   if (model->getPeriodicMolecules() != model->PERIODICMOL) {
     os << "    <PeriodicMolecules>" << model->getPeriodicMolecules()
        << "</PeriodicMolecules>" << endl;
+    if (model->periodicMoleculesByProgram())
+      os << "    <PeriodicMoleculesByProgram>1</PeriodicMoleculesByProgram>"
+         << endl;
   }
   {
     const GromacsRun& g = model->getGromacsRun();

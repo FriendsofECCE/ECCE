@@ -105,7 +105,8 @@ class MDEdBase: public MDEdBaseGUI,
 
       /** The GROMACS inputs (topology, structure) changed: recheck Launch. */
       void gromacsInputsChanged();
-      /** A structure was attached; an endless molecule defaults to periodic molecules. */
+      /** A structure was attached; an endless molecule defaults to periodic
+       *  molecules.  Call gromacsInputsChanged() afterwards. */
       void gromacsStructureAttached(bool endless);
 
       /**
@@ -196,6 +197,14 @@ class MDEdBase: public MDEdBaseGUI,
       wxScrolledWindow *scrollPage();
       wxWindow *putInScrollPage(wxWindow *panel);
 
+      /** The input file's text for the settings in the window. */
+      string inputFromModel(MdTask *task);
+      /** The text of the task's input file, empty without one. */
+      string storedInput();
+      /** Brings a generated input in line with what the structure decided. */
+      void updatePeriodicInput();
+      void warnPeriodicMolecules();
+
       struct PageEntry {
         wxWindow *win;
         wxString  title;
@@ -205,6 +214,8 @@ class MDEdBase: public MDEdBaseGUI,
       GromacsInputsPanel *p_gmxInputs;
       GromacsRunPanel *p_gmxRun;
       bool p_launchWanted;
+      int p_endless = -1;           // an endless molecule: 0, 1 or -1 (no cell seen)
+      bool p_periodicWarned = false;
       bool p_inputsWarned = false;  // the message area shows the missing-inputs warning
 
       /** The panels the current model carries, set by initializeModel(). */
