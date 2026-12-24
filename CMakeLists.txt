@@ -3054,7 +3054,7 @@ add_test(NAME orca_one_atom COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_one_a
 # Opt=QST2/QST3 decks for HCN<->HNC, run with Gaussian 16 when installed (#419)
 add_test(NAME gaussian_qst
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/gaussian_qst/run_tests.py ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR})
-set_tests_properties(gaussian_qst PROPERTIES TIMEOUT 1800)
+set_tests_properties(gaussian_qst PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
 # QM lab exercise 1 (Diels-Alder) set up for Gaussian 16 and ORCA (#564); decks only.
 add_test(NAME lab_qm_ex1 COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/lab_qm_ex1/run_tests.py)
@@ -8858,6 +8858,67 @@ foreach(_t transport_openssh)
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()
 endforeach()
+
+# The helpers every suite uses for its limits and its skips.
+add_test(NAME tests_patience COMMAND ${PYTHON3_EXECUTABLE}
+         ${CMAKE_CURRENT_SOURCE_DIR}/tests/patience_test.py)
+set_tests_properties(tests_patience PROPERTIES TIMEOUT 120)
+
+# These measure how long the program takes: a neighbour would be measured too.
+foreach(_t apps_traj_playback_timing apps_refresh_timing apps_builder_hbonds
+           apps_organizer_stalls apps_vina_save_timing)
+  if(TEST ${_t})
+    set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
+  endif()
+endforeach()
+
+# These give jobs to this machine's own Slurm; the job of one test would wait
+# in the queue behind the job of another.
+foreach(_t queues queues_slurm)
+  if(TEST ${_t})
+    set_property(TEST ${_t} APPEND PROPERTY RESOURCE_LOCK slurm)
+  endif()
+endforeach()
+
+# A time limit is there to end a test that hangs. On a machine with a slow disk
+# or other work a test took up to eleven times as long as usual and was called
+# failed. Tests whose own limits stretch (tests/patience.py) must come first.
+set(ECCE_TEST_TIMEOUT_FACTOR 4 CACHE STRING
+    "The tests' time limits are multiplied by this whole number")
+function(ecce_stretch_limits _dir)
+  set(_in)
+  if(NOT _dir STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    if(CMAKE_VERSION VERSION_LESS 3.28)   # no properties of tests elsewhere
+      return()
+    endif()
+    set(_in DIRECTORY ${_dir})
+  endif()
+  get_property(_tests DIRECTORY ${_dir} PROPERTY TESTS)
+  foreach(_t IN LISTS _tests)
+    get_property(_limit TEST ${_t} ${_in} PROPERTY TIMEOUT)
+    if(NOT _limit)
+      set(_limit 1500)      # what ctest takes when a test names none
+    endif()
+    math(EXPR _long "${_limit} * ${ECCE_TEST_TIMEOUT_FACTOR}")
+    if(_long GREATER 7200)
+      set(_long 7200)
+    endif()
+    if(_long GREATER _limit)
+      set_property(TEST ${_t} ${_in} PROPERTY TIMEOUT ${_long})
+    endif()
+  endforeach()
+endfunction()
+foreach(_d ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src/qm
+           ${CMAKE_CURRENT_SOURCE_DIR}/src/md ${CMAKE_CURRENT_SOURCE_DIR}/src/pw)
+  get_property(_known DIRECTORY PROPERTY SUBDIRECTORIES)
+  if(_d STREQUAL CMAKE_CURRENT_SOURCE_DIR OR _d IN_LIST _known)
+    ecce_stretch_limits(${_d})
+  endif()
+endforeach()
+
+# ctest runs this after the last test: failed, skipped with the reason, slow.
+file(WRITE ${CMAKE_BINARY_DIR}/CTestCustom.cmake
+"set(CTEST_CUSTOM_POST_TEST \"\\\"${PYTHON3_EXECUTABLE}\\\" \\\"${CMAKE_SOURCE_DIR}/tests/summary.py\\\" \\\"${CMAKE_BINARY_DIR}\\\"\")\n")
 
 # Code packs (#475): the source tree and the flag-ON install's built-in folders
 # lack every packaged code, and many

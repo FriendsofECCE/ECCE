@@ -47,6 +47,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tests"))
 
 import isolate        # noqa: E402
+import patience       # noqa: E402
 import run_tests as launch   # noqa: E402
 import buildtree  # noqa: E402
 import ecceqm_test as qm     # noqa: E402
@@ -150,12 +151,7 @@ class Run(object):
         return out
 
     def waitFor(self, test, seconds):
-        deadline = time.time() + seconds
-        while time.time() < deadline:
-            if test():
-                return True
-            time.sleep(0.5)
-        return False
+        return bool(patience.waitFor(test, seconds, 0.5))
 
     def contacts(self):
         return [c for _, _, c in self.messages() if c]
@@ -276,7 +272,8 @@ def caseStalled(run):
           "d: the monitor was never out of contact")
     signalAll(eng, signal.SIGCONT)
     check(run.waitFor(lambda: not stalled(), 60), "d: the note clears when output resumes")
-    check("Output resumed" in run.storeLog(), "d: the run log has the line for that")
+    #  The note goes first, the line in the log follows it.
+    check(run.waitFor(lambda: "Output resumed" in run.storeLog(), 60), "d: the run log has the line for that")
     status = run.s.driver("status", run.url)[1].strip().splitlines()[-1]
     check(not status.startswith("Running (stalled"), "d: and the status line (%r)" % status)
     state = run.finish()

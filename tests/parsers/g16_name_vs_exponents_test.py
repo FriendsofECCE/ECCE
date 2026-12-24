@@ -6,6 +6,8 @@ import contextlib, io, os, re, subprocess, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/parsers'))
+sys.path.insert(0, str(ROOT / 'tests'))
+import programs
 from wrGaussian16GBS import writeGaussian16
 G16 = '/opt/gaussian/g16/g16'
 LIMIT = 1e-7
@@ -87,9 +89,10 @@ def energy(com, tmp):
 
 
 def main():
-    if not os.access(G16, os.X_OK):
-        print('SKIP: no Gaussian 16')
-        return
+    why = programs.g16Problem(G16)
+    if why:
+        print('SKIP: ' + why)
+        sys.exit(77)
     with tempfile.TemporaryDirectory() as tmp:
         write_decks(tmp)
         groups = {}

@@ -40,6 +40,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tests", "apps"))
 
 import harness  # noqa: E402
+import programs  # noqa: E402
 from harness import say  # noqa: E402
 
 PARSERS = os.path.join(REPO, "scripts", "parsers")
@@ -234,6 +235,9 @@ def main():
     g16 = findG16()
     if not g16:
         harness.skip("Gaussian 16 is not installed under /opt/gaussian/g16")
+    why = programs.g16Problem(g16)
+    if why:
+        harness.skip(why)
     harness.prerequisites(build, ())
     if not os.access(harness.buildtree.exe(os.path.join(build, "launchjob")), os.X_OK):
         harness.buildtree.missing("launchjob is not built")

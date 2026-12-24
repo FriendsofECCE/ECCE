@@ -28,8 +28,12 @@ import select
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+import patience  # noqa: E402
 
 SCREEN = os.environ.get("ECCE_XVFB_SCREEN", "1280x1024x24")
 
@@ -413,9 +417,7 @@ def _load():
         return 0.0
 
 
-def _scaled(seconds):
-    """`seconds`, stretched when the machine is busier than it has CPUs."""
-    return seconds * max(1.0, _load() / (os.cpu_count() or 1))
+_scaled = patience.limit
 
 
 def _displayRange():

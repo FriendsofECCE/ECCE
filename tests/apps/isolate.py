@@ -47,8 +47,15 @@ import re
 import shutil
 import signal
 import socket
+import sys
 import tempfile
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+import patience  # noqa: E402
+
+#  Every suite that starts services comes through here.
+patience.install()
 
 #  Ports and state directories are per run, never fixed: two runs of a
 #  suite (two worktrees, or ctest beside a manual run) must not share

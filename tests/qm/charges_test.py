@@ -14,6 +14,8 @@ import glob, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+import programs
 from molecules import MOLECULES
 
 ORCA = (glob.glob("/opt/orca/orca_6*/orca") or [None])[0]
@@ -91,9 +93,10 @@ def main():
         print(__doc__)
         return 2
     exe = os.path.abspath(sys.argv[1])
-    have_g16 = os.path.exists(G16)
+    no_g16 = programs.g16Problem(G16)
+    have_g16 = not no_g16
     if not ORCA and not have_g16:
-        print("SKIP: neither ORCA nor Gaussian 16 found")
+        print("SKIP: no ORCA; %s" % no_g16)
         return 77
     keep = len(sys.argv) > 2
     work = os.path.abspath(sys.argv[2]) if keep else tempfile.mkdtemp(prefix="qmcharges-")
@@ -110,6 +113,8 @@ def main():
                 ref.update(run_g16(mol, meth, d))
             for scheme, tol, who in (("loewdin", TOL_LOEWDIN, "ORCA"), ("chelpg", TOL_FIT, "ORCA"),
                                      ("mk", TOL_FIT, "g16")):
+                if who == "g16" and no_g16:
+                    continue
                 if scheme not in ref or len(ref[scheme]) != len(q[scheme]):
                     print("MISSING %s/%s %s from %s" % (mol, meth, scheme, who))
                     fails += 1
@@ -122,6 +127,9 @@ def main():
     finally:
         if not keep:
             shutil.rmtree(work, ignore_errors=True)
+    if not fails and no_g16:
+        print("SKIP: Merz-Kollman charges not compared: %s" % no_g16)
+        return 77
     return 1 if fails else 0
 
 

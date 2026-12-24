@@ -10,6 +10,9 @@ frequency.
 """
 import os, re, shutil, subprocess, sys, tempfile
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+import programs
+
 ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.abspath(
     os.path.join(os.path.dirname(__file__), os.pardir, os.pardir))
 BUILD = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(ROOT, "build-cmake")
@@ -95,6 +98,7 @@ def main():
     ts = irc_points(True)[-1]   # converged TS of the log's Opt=TS stage
     work = tempfile.mkdtemp(prefix="ecce-qst-")
     fails = 0
+    no_g16 = programs.g16Problem(G16)
     try:
         # product and guess written H, N, C like a structure built elsewhere
         for name, a in (("prod", hnc), ("guess", ts)):
@@ -136,8 +140,8 @@ def main():
                     ok = False
             print("%-4s %s structure blocks and atom order" % ("ok" if ok else "FAIL", mode))
             fails += not ok
-            if not os.path.exists(G16):
-                print("SKIP running %s: no Gaussian 16 at %s" % (mode, G16))
+            if no_g16:
+                print("SKIP running %s: %s" % (mode, no_g16))
                 continue
             env = dict(os.environ, g16root="/opt/gaussian",
                        GAUSS_EXEDIR="/opt/gaussian/g16/bsd:/opt/gaussian/g16",
@@ -170,6 +174,9 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         else:
             print("kept", work)
+    if no_g16 and not fails:
+        print("SKIP: inputs right, none of them run: " + no_g16)
+        return 77
     return 1 if fails else 0
 
 
