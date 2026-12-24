@@ -2135,6 +2135,39 @@ static bool copyOutputs(const vector<string>& files, const string& calcdir,
 }
 
 
+// Whether a result file is still shorter than on the host after the second
+// copy: then it is named in the calculation's status and not stored, and an
+// earlier copy stays only when it is whole.  The code's own output is stored
+// all the same, since it shows how far the run came; cleanup() names it.
+static bool arrivedShort(const string& name)
+{
+  std::map<string, long long>::const_iterator h = gHostSize.find(name);
+  if (h == gHostSize.end() || h->second < 0) return false;
+  const long long host = h->second;
+  const long long local = OutputCopyCheck::localSize(tmpStorage + "/" + name);
+  if (!OutputCopyCheck::copyIsShort(local, host)) return false;
+  TypedFile out;
+  calculation->getDataFile(JCode::PRIMARY_OUTPUT, out);
+  if (name == out.name()) return false;
+
+  const string why = local < 0 ? string("did not arrive")
+      : "arrived short: " + std::to_string(local) + " of " + std::to_string(host) + " bytes";
+  logErr("File Copy", name + " not stored: " + why);
+  SFile *stored = TempStorage::getTempFile();
+  const EcceURL url = calculation->getURL().getChild("Outputs").getChild(name);
+  const bool had = calculation->getAnyFile(url, stored) != 0;
+  if (had && OutputCopyCheck::localSize(stored->path()) == host) {
+    forgetNotStored(name);
+  } else {
+    if (had) calculation->putOutputFile(name, 0);
+    noteNotStored(name, why);
+  }
+  stored->remove();
+  delete stored;
+  return true;
+}
+
+
 // ------------------------------------------------------------------------- //
 // Copy the files remembered via fileAdd() into the current directory.
 // ------------------------------------------------------------------------- //
@@ -2390,7 +2423,7 @@ void interactGetFiles(void)
                     fi->fileName.c_str(), true);
     }
 
-    if (fi->dbStoreName) {
+    if (fi->dbStoreName && !arrivedShort(fi->fileName)) {
       // store file name in database
       calcPutOutFileName(fi->fileName, fi->parseType);
     }

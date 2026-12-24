@@ -218,16 +218,19 @@ def window_mdp(path, target):
     """The .mdp with the window's distance left open; nothing else is touched."""
     with open(path, encoding="utf-8", errors="surrogateescape") as f:
         text = f.read()
-    out, n = [], 0
+    out, n, asked = [], 0, 0
     for line in text.splitlines():
         if line.startswith("%"):
             raise Failure("a GROMACS setting may not begin with %: " + line)
+        if re.match(r"\s*pull[-_]coord1[-_]init\s*=", line, re.I):
+            asked += 1
         m = re.match(r"(\s*pull[-_]coord1[-_]init\s*=\s*)" + re.escape(target) + r"\s*$", line, re.I)
         if m:
             line, n = m.group(1) + DISTANCE, n + 1
         out.append(line)
-    if n != 1:
-        raise Failure("the windows would not differ: the pull run's extra lines set pull-coord1-init")
+    if n != 1 or asked != 1:       # GROMACS takes the last of several
+        raise Failure("the extra .mdp lines of the pull run set pull-coord1-init, which holds every "
+                      "window at one distance: take that line out")
     return "\n".join(out) + "\n"
 
 

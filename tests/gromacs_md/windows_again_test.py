@@ -120,7 +120,7 @@ def main():
         for f in ws.glob.glob(os.path.join(d, "w0*")):
             shutil.rmtree(f) if os.path.isdir(f) else os.remove(f)
         with open(os.path.join(d, "ecce-windows.have"), "w") as h:
-            h.write("1 %s\n3 %s\n4 1-2\n" % (keys[0], keys[2]))
+            h.write("# finished windows that ECCE holds: number and input\n1 %s\n3 %s\n4 1-2\n" % (keys[0], keys[2]))
         check(j.run() == "0" and state(j) == ["done"] * 4, "all done: %s" % state(j))
         ran = steps(d)
         check([x[0] for x in ran] == ["w02", "w02", "w04", "w04"], "only 2 and 4 ran: %s" % ran)
@@ -160,6 +160,18 @@ def main():
         check(j.run() == "0", "the second job finished: %s" % j.status())
         ran = steps(d)
         check(ran[0] == ("w02", "prod", 0, PROD), "that part starts again, the equilibration does not: %s" % ran[:2])
+
+        print("== an extra .mdp line that holds every window at one distance")
+        for extra in ("pull-coord1-init = 0.5", "pull_coord1-init=0.3 ; again", "PULL-COORD1_INIT ="):
+            path = os.path.join(tmp, "extra.mdp")
+            with open(path, "w") as h:
+                h.write("integrator = md\npull-coord1-init = 0.3\n%s\n" % extra)
+            p = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "ecce_umbrella.py"), "--json", "pack",
+                                "--out", os.path.join(tmp, "x"), "--archive", os.path.join(tmp, "y"), "--prod", path,
+                                "1:0.3:" + path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            said = p.stdout.decode()
+            check("take that line out" in said and not os.path.exists(os.path.join(tmp, "x")),
+                  "%s is refused: %s" % (extra, said.strip()[-160:]))
 
         print("== the table")
         d, j = job("broken", broken=(3,))
