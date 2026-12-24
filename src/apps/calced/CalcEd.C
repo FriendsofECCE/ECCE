@@ -2598,6 +2598,9 @@ void CalcEd::updateNotes()
   // scan; for the others Verify says they are left out (#306).
   string note = supportsConstraints && constraintsUsed()
       ? constraintNote() : string();
+  // First: below longer notes it was not seen (#1513).
+  if (!p_notReadyWhy.empty())
+    note = p_notReadyWhy + (note.empty() ? "" : "\n") + note;
   if (symmetryMustBreak() && !useSymmetryBox())
     note += string(note.empty() ? "" : "\n") +
         "Symmetry off: a transition-state search / scan must be able to "
@@ -2644,8 +2647,6 @@ void CalcEd::updateNotes()
   if (p_inputFacts.compare(0, p_codeName.size() + 1, p_codeName + "\n") == 0)
     note += string(note.empty() ? "" : "\n") +
         p_inputFacts.substr(p_codeName.size() + 1);
-  if (!p_notReadyWhy.empty())
-    note += string(note.empty() ? "" : "\n") + p_notReadyWhy;
   if (!p_testNote.empty())
     note += string(note.empty() ? "" : "\n") + p_testNote;
   const wxString text = wxString::FromUTF8(note);
@@ -5400,8 +5401,9 @@ string CalcEd::notReadyReason(int *box) const
   }
   if (p_frag->containsNubs()) {
     *box = BOX_CHEMSYS;
-    return "Not ready: " + p_frag->openBondsText() + "; add hydrogens or "
-           "remove them in the Builder.";
+    return "Not ready: " + p_frag->openBondsText() + ", drawn as orange "
+           "balls. In the Builder, close them with Add H, or select the balls "
+           "and delete them.";
   }
   if (requiresMissingCell()) {
     *box = BOX_CHEMSYS;
@@ -6100,7 +6102,12 @@ void CalcEd::doSave()
     //  line that matters on screen -- the generator's own reason.
     //  Following it straight up with "Calculation saved" would bury
     //  that line and imply the deck is fine when it is not.
-    if (!p_inputGenFailed) {
+    const string blocked = isReady() ? string() : notReadyReason();
+    if (!blocked.empty()) {
+      p_feedback->setMessage("Calculation saved as " + p_iCalc->getName() +
+                             ", but it cannot be launched yet. " + blocked,
+                             WxFeedback::WARNING);
+    } else if (!p_inputGenFailed) {
       if (p_inputGenWarnings.empty()) {
         p_feedback->setMessage("Calculation saved as " + p_iCalc->getName() +
                                "." + (p_qstStatus.empty() ? string()

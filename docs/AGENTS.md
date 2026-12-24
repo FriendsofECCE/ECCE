@@ -4433,7 +4433,10 @@ are waters it advises deleting the solvent first, then Tools > Add Hydrogens.
 
 The Calculation Editor's "Not ready" line for a structure with open bonds
 (nubs) names them: `Not ready: 6 open bonds (on HOH 401, LYS 23 NZ, and 4
-more); add hydrogens or remove them in the Builder.` (residue name and number,
+more), drawn as orange balls. In the Builder, close them with Add H, or select
+the balls and delete them.` It is the first note in the editor and part of the
+message after Save. The Organizer's summary has a **Not ready** row for a Created
+calculation, and `ecce-launch` gives the open bonds as its reason (residue name and number,
 plus the atom name except for water; element and index when there is no
 residue; five named at most). The same list ends the Builder script hook
 `addhydrogens` line (`BUILDER: addhydrogens h=H added=A nubs=N in <list>`);

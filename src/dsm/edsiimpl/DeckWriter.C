@@ -721,7 +721,10 @@ bool DeckWriter::makeReadyIfComplete(ICalculation *calc, string& why)
     std::unique_ptr<TTheory> theory(calc->theory());
     if (!theory || !setupComplete(frag.get(), basis.get(),
                                   calc->application(), theory.get())) {
-      why = "its settings are not complete";
+      why = frag && frag->containsNubs()
+          ? "the structure has " + frag->openBondsText() +
+                "; in the Builder, close them with Add H or delete the orange balls"
+          : string("its settings are not complete");
       return false;
     }
   }

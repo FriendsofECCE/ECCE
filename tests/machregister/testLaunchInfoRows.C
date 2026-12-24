@@ -35,6 +35,13 @@ int main()
         w.queueWait = "";
         check(labels(build(w).left) == "Queue:" && build(w).full.empty(),
               "no queue wait: no row");
+        w.notReady = notReadyText("C6H4Nub2");
+        check(labels(build(w).full) == "Not ready:" &&
+                  w.notReady.find("Add H") != std::string::npos,
+              "open bonds: a row that says how to close them (#1513)");
+        check(notReadyText("C6H6").find("open bonds") == std::string::npos &&
+                  notReadyText("").find("no structure") == 0,
+              "other reasons are not called open bonds");
     }
     Input in;
     in.machine = "kebnekaise";

@@ -145,6 +145,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "dsm/Session.H"
 #include "dsm/VDoc.H"
 #include "dsm/ICalculation.H"
+#include "dsm/LaunchInfoRows.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/TGBSConfig.H"
@@ -7049,8 +7050,13 @@ bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
     WxResourceTreeItemData *item = findNodeFresh(urls[i], false);
     TaskJob *task = item ? dynamic_cast<TaskJob*>(item->getResource()) : 0;
     if (task && task->getState() == ResourceDescriptor::STATE_CREATED &&
-        !GromacsRunSettings::writtenAtLaunch(task))
-      lines.push_back(task->getName() + "\tno\tnot ready: state Created, open it in the Calculation Editor");
+        !GromacsRunSettings::writtenAtLaunch(task)) {
+      const string formula = task->getProp(VDoc::getEcceNamespace() + ":empiricalFormula");
+      lines.push_back(task->getName() + "\tno\tnot ready: state Created, " +
+          (formula.find("Nub") != string::npos
+               ? LaunchInfoRows::notReadyText(formula)
+               : string("open it in the Calculation Editor")));
+    }
     else if (task) tasks.push_back(task);
     else lines.push_back(urls[i].toString() + "\tno\tnot a calculation in this session");
   }
