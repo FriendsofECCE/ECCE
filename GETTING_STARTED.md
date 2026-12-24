@@ -4,13 +4,13 @@ This covers building, installing, and running this fork of ECCE on Debian
 13 ("trixie") — from a clean checkout to a working login. It documents
 `main` (the 9.x line, the recommended version) and its
 CMake/CPack packaging, not the old `build_ecce`/recursive-make workflow.
-For 8.x (branch `stable-8`), use that branch's copy of this file; its
-package is the single `ecce` package.
+ECCE 8 has ended with 8.18.15; its branch `stable-8` has its own copy of
+this file.
 
 CI also builds on Ubuntu, Fedora, and Rocky Linux (RHEL family) — the
 steps below apply there too, adjusted for the distro's package manager.
-Debian is the tested platform. There are no native Windows or macOS
-clients yet (#133, #232); until then ECCE runs on Linux only.
+Debian is the tested platform. The Windows and macOS clients are
+experimental; [Installing ECCE](docs/INSTALLING.md) covers them.
 
 ## 1. Install build dependencies
 

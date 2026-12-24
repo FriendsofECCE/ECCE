@@ -35,7 +35,7 @@ sudo apt-get install -y \
   libssl-dev python3 libcoin-dev libegl-dev
 
 git clone https://github.com/FriendsofECCE/ECCE.git
-cd ECCE                # main is 9.0 development; for 8.x: git checkout stable-8
+cd ECCE                # main is the 9.x line
 mkdir -p build-cmake && cd build-cmake
 cmake -G Ninja ..
 ninja
@@ -56,13 +56,12 @@ without root and running two builds side by side are in
 ## Branches and releases
 
 * **`main`** is the 9.x line — build from it and file PRs against it.
-* **`stable-8`** is the latest 8.x release (it moves to each new 8.18.x
-  tag). Build from it for the stable version; the packages on the
-  Releases page are built from the same tags.
+* **`stable-8`** is the last 8.x release, 8.18.15. ECCE 8 and the 9.4
+  line have ended: no more fixes go there.
 * **`release/X.Y.Z`** branches cut a patch release: each starts from the
   previous release's tag and takes the fixes from `main` as
   cherry-picks, so a patch carries fixes and nothing else. Releases are
-  tagged `vX.Y.Z`. 8.x patch releases (8.18.x) are made this way.
+  tagged `vX.Y.Z`.
 * **`wip/*`** branches hold work in progress until it is merged.
 * `archive/*` preserves old branches (`develop`, `stable`, `master`,
   `make`, and `v9`, merged into `main` for 9.0) for history only.
@@ -101,7 +100,7 @@ of work, not a schedule. Current work is tracked in the
 [issue tracker](https://github.com/FriendsofECCE/ECCE/issues); the 9.x
 plan as a whole is on [#186](https://github.com/FriendsofECCE/ECCE/issues/186).
 
-**8.x** receives bug fixes only, as 8.18.x patch releases.
+**8.x** and **9.4.x** have ended, with 8.18.15 and 9.4.17.
 
 **9.0** (previews: the 9.0.0-alpha releases). Done in the previews: the
 client and server packages ([#186](https://github.com/FriendsofECCE/ECCE/issues/186)),

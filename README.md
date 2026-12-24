@@ -30,9 +30,12 @@ Download from the [releases page](https://github.com/FriendsofECCE/ECCE/releases
   [9.7.0](https://github.com/FriendsofECCE/ECCE/releases/tag/v9.7.0)),
   for Linux, macOS and Windows: the recommended version. The macOS and
   Windows clients are experimental.
-* **ECCE 8.18.x** (latest
-  [8.18.14](https://github.com/FriendsofECCE/ECCE/releases/tag/v8.18.14)),
-  Linux only: the older line, which still gets bug fixes.
+* **Ended:** ECCE 8 (last release
+  [8.18.15](https://github.com/FriendsofECCE/ECCE/releases/tag/v8.18.15),
+  Linux only) and ECCE 9.4 (last release
+  [9.4.17](https://github.com/FriendsofECCE/ECCE/releases/tag/v9.4.17)) get
+  no more fixes. Coming from 8.x:
+  [Upgrading](GETTING_STARTED.md#upgrading-from-8x).
 
 | System | File | Install |
 |---|---|---|

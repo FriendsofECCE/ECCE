@@ -5,7 +5,7 @@ Full notes, and the packages, are on the [releases page](https://github.com/Frie
 ## What's new in 9.0
 
 9.0.0 is the first release of the 9 series (after the previews 9.0.0-alpha.1 to alpha.10,
-beta.1 and beta.2); 8.18.x continues with bug fixes only. 9.x does not interoperate with 8.x;
+beta.1 and beta.2). ECCE 8 ended with 8.18.15. 9.x does not interoperate with 8.x;
 see [Upgrading from 8.x](GETTING_STARTED.md#upgrading-from-8x).
 
 * **Two packages**, `ecce-client` and `ecce-server`
