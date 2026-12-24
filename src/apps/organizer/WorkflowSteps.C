@@ -922,37 +922,27 @@ vector<WorkflowSteps::Node> WorkflowSteps::tree(Session *wf)
 }
 
 
-bool WorkflowSteps::notSetUp(Resource *step)
+string WorkflowSteps::untouchedRunType(Resource *step)
 {
   ICalculation *calc = dynamic_cast<ICalculation*>(step);
   TaskJob *job = dynamic_cast<TaskJob*>(step);
   if (!calc || !job || job->getState() != ResourceDescriptor::STATE_CREATED)
-    return false;
+    return "";
   for (const char *prop : {":recipe.step", kAutoReadyProp, kSetUpProp})
-    if (!step->getProp(nsKey(prop)).empty()) return false;
-  // Any run type but the code's first one was chosen (a join, a copied run).
+    if (!step->getProp(nsKey(prop)).empty()) return "";
+  // Any run type but the code's first one was chosen (a join).
   const string rt = calc->runtype().name();
   const JCode *code = job->application();
-  if (rt.empty() || !code) return true;
   std::unique_ptr<TTheory> theory(calc->theory());
-  if (!theory) return true;
+  if (rt.empty() || !code || !theory) return "";
   std::unique_ptr<vector<TRunType> > types(code->runTypes(theory.get()));
-  return !types || types->empty() || (*types)[0].name() == rt;
-}
-
-
-string WorkflowSteps::launchNote(Resource *step)
-{
-  const string why = step->getProp(nsKey(kNotReadyProp));
-  return !why.empty() || !notSetUp(step) ? why
-      : "not set up yet (open it in the Calculation Editor and save it)";
+  return types && types->size() > 1 && (*types)[0].name() == rt ? rt : "";
 }
 
 
 vector<Resource*> WorkflowSteps::readySteps(Session *wf, vector<string> *waiting,
                                             vector<string> *excluded,
-                                            vector<string> *guesses,
-                                            vector<Resource*> *unset)
+                                            vector<string> *guesses)
 {
   vector<Resource*> ready;
   vector<Node> nodes = tree(wf);
@@ -978,7 +968,7 @@ vector<Resource*> WorkflowSteps::readySteps(Session *wf, vector<string> *waiting
       if (guesses) guesses->push_back(step->getName());
       continue;
     }
-    if (sourcesDone) (unset && notSetUp(step) ? *unset : ready).push_back(step);
+    if (sourcesDone) ready.push_back(step);
     else if (waiting) waiting->push_back(step->getName());
   }
   return ready;

@@ -2,12 +2,14 @@
 #include "inv/elements/SoViewVolumeElement.H"
 #include "inv/elements/SoViewportRegionElement.H"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
 #include "viz/MeasureLabels.H"
 
 namespace {
+const float NEAR_EDGE = 4 * MeasureLabels::HEIGHT;
 struct Box { float x, y, w; };
 std::vector<Box> placed;
 bool drawing = false;
@@ -36,23 +38,37 @@ SbVec3f MeasureLabels::place(SoGLRenderAction *action, const SbVec3f &wanted,
   const SbVec2s win = SoViewportRegionElement::get(state).getViewportSizePixels();
   // How many pixels up a small step along the view's up direction is; the
   // step stays in a plane parallel to the screen, so the ratio is constant.
-  const SbVec3f up = vv.getViewUp();
+  // From the near plane's corners: getViewUp() is Coin-only.
+  SbVec3f up = vv.ulf - vv.llf, right = vv.lrf - vv.llf;
+  up.normalize();
+  right.normalize();
   SbVec3f p, q;
   vv.projectToScreen(wanted, p);
   vv.projectToScreen(wanted + up, q);
   const float perUnit = (q[1] - p[1]) * win[1];
 
   Box b = {p[0] * win[0], p[1] * win[1], LETTER * letters};
-  float shift = 0;
+  const float x = b.x, y = b.y;
   if (perUnit > 1e-3f) {
+    // The middle of a short bond can lie just outside while its atoms show;
+    // far outside there is nothing of the measure to see, and no number.
+    const float maxX = win[0] - b.w, maxY = win[1] - HEIGHT;
+    const float inX = std::max(0.0f, std::min(x, maxX));
+    const float inY = std::max(0.0f, std::min(y, maxY));
+    const bool inside = maxX > 0 && maxY > 0 && std::fabs(inX - x) <= NEAR_EDGE &&
+                        std::fabs(inY - y) <= NEAR_EDGE;
+    if (inside) { b.x = inX; b.y = inY; }
     const float y0 = b.y, line = HEIGHT + 2;
+    bool found = false;
     static const int tries[] = {0, 1, -1, 2, -2, 3, -3};
     for (int t : tries) {
       b.y = y0 + t * line;
-      if (isFree(b)) { shift = t * line; break; }
+      if (inside && (b.y < 0 || b.y > maxY)) continue;
+      if (isFree(b)) { found = true; break; }
     }
-    b.y = y0 + shift;
+    if (!found) b.y = y0;
   }
   placed.push_back(b);
-  return shift == 0 ? wanted : wanted + (shift / perUnit) * up;
+  if (b.x == x && b.y == y) return wanted;
+  return wanted + ((b.x - x) / perUnit) * right + ((b.y - y) / perUnit) * up;
 }

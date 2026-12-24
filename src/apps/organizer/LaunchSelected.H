@@ -30,6 +30,7 @@ public:
     LaunchBatch::Plan plan;
     TaskJob *task;
     bool attempted, submitted;
+    std::string untouched;     // a workflow step's run type if nobody chose it
     std::string outcome;       // reason for a failure, check text, or ""
     Row() : task(0), attempted(false), submitted(false) {}
   };

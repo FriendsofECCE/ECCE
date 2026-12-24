@@ -1979,15 +1979,11 @@ void CalcMgr::runTestCommand(const string& line)
                   (Launch::crestFromOptimisation(t) ? "1" : "0");
       } else if (command == "workflowready") {
         vector<string> waiting;
-        vector<Resource*> unset;
-        vector<Resource*> ready =
-            WorkflowSteps::readySteps(wf, &waiting, 0, 0, &unset);
+        vector<Resource*> ready = WorkflowSteps::readySteps(wf, &waiting);
         outcome = "ok ready:";
         for (size_t i = 0; i < ready.size(); i++) outcome += " " + ready[i]->getName();
         outcome += " waiting:";
         for (size_t i = 0; i < waiting.size(); i++) outcome += " " + waiting[i];
-        for (size_t i = 0; i < unset.size(); i++)
-          outcome += (i ? " " : " unset: ") + unset[i]->getName();
       } else if (command == "workflowinfo") {
         outcome = "ok " + WorkflowSteps::info(wf);
       } else if (command == "workflowlaunch") {
@@ -2022,8 +2018,13 @@ void CalcMgr::runTestCommand(const string& line)
       } else if (command == "workflowstate") {
         TaskJob *t = dynamic_cast<TaskJob*>(step(b));
         if (!t) outcome = "error: no such step";
-        else outcome = "ok state=" + ResourceUtils::stateToString(t->getState()) +
-                       " notready=" + WorkflowSteps::launchNote(t);
+        else {
+          const string rt = WorkflowSteps::untouchedRunType(t);
+          outcome = "ok state=" + ResourceUtils::stateToString(t->getState()) +
+                    (rt.empty() ? "" : " untouched=" + rt) + " notready=" +
+                    t->getProp(VDoc::getEcceNamespace() +
+                               WorkflowSteps::kNotReadyProp);
+        }
       } else if (command == "workflowclose") {
         p_treeCtrl->SelectItem(wfNode->GetId());
         for (int i = 0; i < 5; i++) wxYield();
@@ -16005,9 +16006,8 @@ void CalcMgr::launchReadySteps(Session *wf, bool interactive, string *outcome,
   vector<string> waiting;
   vector<string> excluded;
   vector<string> guesses;
-  vector<Resource*> unset;
   vector<Resource*> ready =
-      WorkflowSteps::readySteps(wf, &waiting, &excluded, &guesses, &unset);
+      WorkflowSteps::readySteps(wf, &waiting, &excluded, &guesses);
   string note;
   if (!waiting.empty()) {
     note = "Waiting for their source step: ";
@@ -16022,9 +16022,6 @@ void CalcMgr::launchReadySteps(Session *wf, bool interactive, string *outcome,
   for (const string& n : guesses)
     note += (note.empty() ? "" : " ") + n + ": not launched, only its "
             "structure is needed (Launch this step runs it).";
-  for (Resource *s : unset)
-    note += (note.empty() ? "" : " ") + s->getName() + ": not set up yet. Open "
-            "it in the Calculation Editor, choose the run type and save it.";
   if (ready.empty()) {
     string msg = "No step is ready to launch." + (note.empty() ? "" : " " + note);
     if (interactive) setMessage(msg, WxFeedback::INFO);
@@ -16041,7 +16038,7 @@ void CalcMgr::launchReadySteps(Session *wf, bool interactive, string *outcome,
     urls.push_back(ready[i]->getURL());
   }
   launchSelected(urls, interactive, outcome, shot);
-  if (outcome && !(excluded.empty() && unset.empty())) *outcome += " " + note;
+  if (outcome && !excluded.empty()) *outcome += " " + note;
 }
 
 
@@ -16095,8 +16092,7 @@ void CalcMgr::autoRunWorkflow(Session *wf)
   for (size_t i = 0; i < members.size(); i++)
     if (WorkflowSteps::isLaunched(members[i]))
       p_autoLaunched.erase(members[i]->getURL().toString());
-  vector<Resource*> unset;
-  vector<Resource*> ready = WorkflowSteps::readySteps(wf, 0, 0, 0, &unset);
+  vector<Resource*> ready = WorkflowSteps::readySteps(wf);
   vector<EcceURL> urls;
   string names;
   for (size_t i = 0; i < ready.size(); i++) {
@@ -16105,17 +16101,12 @@ void CalcMgr::autoRunWorkflow(Session *wf)
     p_autoLaunched.insert(key);
     WorkflowSteps::refreshFromSources(wf, ready[i]);
     urls.push_back(ready[i]->getURL());
-    names += (names.empty() ? "" : ", ") + ready[i]->getName();
+    // Nobody is asked here, so the message names a run type nobody chose.
+    const string rt = WorkflowSteps::untouchedRunType(ready[i]);
+    names += (names.empty() ? "" : ", ") + ready[i]->getName() +
+             (rt.empty() ? "" : " (run type still " + rt + ")");
   }
-  if (urls.empty()) {
-    string left;
-    for (Resource *s : unset) left += (left.empty() ? "" : ", ") + s->getName();
-    if (!left.empty())
-      setMessage("Auto-run does not launch " + left + ": not set up yet. Open "
-                 "it in the Calculation Editor and save it, then choose "
-                 "Launch Ready Steps.", WxFeedback::INFO);
-    return;
-  }
+  if (urls.empty()) return;
   // No run log exists before a step runs, so the step carries the note.
   for (size_t i = 0; i < urls.size(); i++)
     for (size_t k = 0; k < ready.size(); k++)

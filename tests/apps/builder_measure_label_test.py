@@ -105,7 +105,7 @@ def main():
 
         #  An angle whose legs are short on the screen, with a distance along
         #  one of them and one across.
-        lines = ["wait 3000", "zoom 0.15", "wait 500",
+        lines = ["wait 3000", "zoom 3", "wait 500",
                  "measure dist 1 2", "measure angle 1 2 3", "measure dist 2 3",
                  "wait 1500", "measurelabels", "quit"]
         text = eb.runBuilder(s, env, wrappers, "overlap", lines)
@@ -117,6 +117,18 @@ def main():
         check(len(box) == 3 and not clash,
               "three numbers close together can all be read (%s, overlapping %s)"
               % (box, clash))
+
+        #  Zoomed in until a bond's middle is outside the view.
+        lines[1] = "zoom 0.15"
+        text = eb.runBuilder(s, env, wrappers, "edge", lines)
+        view = re.search(r"BUILDER: view (\d+) (\d+)", text)
+        box = [tuple(map(int, m)) for m in re.findall(
+            r"measure label at (-?\d+) (-?\d+) width (\d+)", text)]
+        check(bool(view and box) and
+              all(-1 <= x and x + w <= int(view.group(1)) + 1 and
+                  -1 <= y <= int(view.group(2)) - 14 for x, y, w in box),
+              "numbers near the edge stay inside the view (%s in %s)"
+              % (box, view and view.groups()))
 
         #  Distance and angle of one hydrogen bond: both numbers sit at the
         #  hydrogen.  At three sizes of the view.

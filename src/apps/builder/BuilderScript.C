@@ -1663,6 +1663,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             p_viewer->getCamera()->getViewVolume(vpr.getViewportAspectRatio());
         const SbVec2s sz = vpr.getViewportSizePixels();
         fprintf(stderr, "BUILDER: %d atoms\n", (int)frag->numAtoms());
+        fprintf(stderr, "BUILDER: view %d %d\n", (int)sz[0], (int)sz[1]);
         SoGroup *top = getSG()->getTopLabel();
         for (int i = 0; top && i < top->getNumChildren(); i++) {
           SoNode *m = ((SoSeparator*)top->getChild(i))->getChild(0);

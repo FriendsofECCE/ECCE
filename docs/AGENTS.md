@@ -1018,10 +1018,12 @@ Launch Ready Steps. Test: `workflow_test.py --method-only`.
 Add from SMILES into an empty Builder turns the camera, not the atoms, to the
 face of a flat molecule (`faceFlatStructure`; test `apps_builder_smiles`).
 A step made by hand that was never saved in the Calculation Editor (state
-Created, the code's first run type, usually Energy) is "not set up yet":
-Launch Ready Steps and auto-run leave it out and name it; its own play button
-still launches it. Recipe steps and joins are not affected. The hook
-`workflowready` lists such steps after `unset:`.
+Created, the code's first run type, usually Energy) is launched like any other;
+the question before the launch names it with its run type and can leave it out,
+auto-run names it in its message. Recipe steps and joins are not named. The hook
+`workflowstate` prints `untouched=RUNTYPE` for such a step.
+The numbers of measured distances and angles stay inside the view when their
+place is just outside it; `measurelabels` also prints the size of the view.
 Displace... (`vibdisplace`) makes a GeoVib run where the code has one.
 
 IRC Path, several steps joined (#1147; halves of one IRC in either order, #1499): `ircadd <calculation> [gap]` does

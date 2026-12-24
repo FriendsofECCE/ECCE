@@ -346,11 +346,12 @@ list and are not launched. Unless **Run the remaining steps automatically** is
 ticked, nothing is launched when a job finishes: choose **Launch Ready Steps**
 again when the steps before have completed.
 
-A step you have added yourself but not yet saved in the Calculation Editor is
-**not set up yet**: it still has the run type it was made with, usually Energy.
-It is named in the message and not launched. Open it, choose the run type, and
-save it; then choose **Launch Ready Steps** again. To run the step as it is,
-use its play button. Steps from a recipe need no such visit.
+A step you have added yourself but not yet saved in the Calculation Editor still
+has the run type it was made with, usually Energy. The question before the launch
+names such steps with their run type. If you want another run type, tick **Leave
+these steps out**, or press **Cancel**; then open the step, choose the run type
+and save it. If the run type is right, launch as usual. Auto-run does not ask: it
+launches such steps too, and names them in its message.
 
 ### Run the remaining steps automatically
 

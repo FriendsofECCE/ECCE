@@ -310,20 +310,16 @@ namespace WorkflowSteps {
   /// names of the other unlaunched ones, `excluded` those left out because
   /// they are marked excluded.  A guess for the transition state gives a
   /// join its structure, run or not; one that has not run and serves nothing
-  /// else is left out, in `guesses`.  With `unset` the steps nobody has set
-  /// up yet go there; without it they count as ready.
+  /// else is left out, in `guesses`.
   std::vector<Resource*> readySteps(Session *wf,
                                     std::vector<std::string> *waiting = 0,
                                     std::vector<std::string> *excluded = 0,
-                                    std::vector<std::string> *guesses = 0,
-                                    std::vector<Resource*> *unset = 0);
+                                    std::vector<std::string> *guesses = 0);
 
-  /// A step made by hand that still has the settings it was made with: its
-  /// run type was never chosen and it was never saved in the editor.
-  bool notSetUp(Resource *step);
-
-  /// What to know before launching the step ("" for nothing).
-  std::string launchNote(Resource *step);
+  /// The run type of a step made by hand that still has the one it was made
+  /// with and was never saved in the editor; "" for any other step.  Only a
+  /// reason to warn: that run type can be the one its user wants.
+  std::string untouchedRunType(Resource *step);
 
   /// Why each step cannot be launched now ("already run", "excluded",
   /// "waiting for A, B"); a ready step has no entry.
