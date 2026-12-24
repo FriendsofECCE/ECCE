@@ -17,6 +17,7 @@ Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
                                                        hydrogen bonds vs time, their lifetime
                                                        and the donor-acceptor table
   ecce-gmxanalysis <calc> elastic     elastic constants of a crystal whose run strained the cell (LAMMPS)
+  ecce-gmxanalysis <calc> heat [--plateau A,B]    thermal conductivity of a run set up for it (LAMMPS)
   ecce-gmxanalysis <calc> viscosity [--plateau A,B]    shear viscosity of a liquid from the
                                                        fluctuations of the pressure tensor
 
@@ -53,7 +54,7 @@ import sys
 import tempfile
 
 ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity",
-            "viscosity", "elastic")
+            "viscosity", "elastic", "heat")
 
 # Standard atomic masses, for atoms whose force field leaves the atomic number out.
 MASSES = [
@@ -919,6 +920,27 @@ def do_elastic(a, calc, gmx, res):
     raise Failure("ECCE sets up elastic constants for LAMMPS only")
 
 
+def do_heat(a, calc, gmx, res):
+    raise Failure("ECCE sets up the thermal conductivity for LAMMPS only")
+
+
+def heat_gradient(said, res):
+    """The temperature along the cell and the lines whose slope gives the value."""
+    res["x"] = {"name": "position along the cell", "unit": "nm", "values": said["position"]}
+    res["series"] = [{"name": "temperature", "unit": "K", "values": said["temperature"]},
+                     {"name": "straight lines fitted", "unit": "K", "values": said["fitted"]}]
+    unit = "W/(m K)"
+    res["summary"] = [{"name": "thermal conductivity (gradient)", "value": said["value"], "unit": unit},
+                      {"name": "error (5 blocks)", "value": said["error"], "unit": unit},
+                      {"name": "largest temperature difference", "value": said["difference"], "unit": "K"},
+                      {"name": "mean temperature", "value": said["mean"], "unit": "K"}]
+    res["notes"] += [w[0].upper() + w[1:] + "." for w in said["warnings"]] + said["notes"]
+    res["notes"].append("LAMMPS exchanged velocities between two layers half a cell apart, which moves a known heat. The value is "
+                        "that heat, per time and area, over the slope of the temperature between the layers, without the layers of the exchange "
+                        "and their neighbours. Used: %g to %g ps; the first 30 %% was left for the gradient to form. In a "
+                        "crystal the value still grows with the length of the cell." % (said["start"], said["end"]))
+
+
 def elastic(said, res):
     """The matrix as six curves over its rows, so that the .csv is the matrix with its errors."""
     names = ("xx", "yy", "zz", "yz", "xz", "xy")
@@ -963,8 +985,9 @@ def box_volume(gmx, tpr):
     return math.prod(float(rows[k].split(",")[k]) for k in range(3))
 
 
-def viscosity(a, run, res, time, unit):
-    """From pressures.txt in the scratch directory."""
+def viscosity(a, run, res, time, unit, heat=False):
+    """From pressures.txt in the scratch directory; HEAT: the thermal conductivity from fluxes.txt."""
+    name, of = ("thermal conductivity", "heat flux") if heat else ("viscosity", "pressure")
     chosen = []
     if a.plateau:
         try:
@@ -972,7 +995,7 @@ def viscosity(a, run, res, time, unit):
         except ValueError:
             raise Failure("--plateau needs two times, e.g. 5,10")
         chosen = ["--plateau-from", "%.10g" % lo, "--plateau-to", "%.10g" % hi]
-    rows = run_mdanalysis(run, ["--viscosity", "pressures.txt"] + chosen + window(a))
+    rows = run_mdanalysis(run, (["--thermal", "fluxes.txt"] if heat else ["--viscosity", "pressures.txt"]) + chosen + window(a))
     said = dict((w[0], w[1:]) for w in rows if w[0] not in ("lag", "warning"))
     lag = [[float(v) for v in w[1:]] for w in rows if w[0] == "lag"]
     value, error = (float(v) for v in said["green-kubo"])
@@ -980,26 +1003,27 @@ def viscosity(a, run, res, time, unit):
     res["x"] = {"name": "upper limit of the integral", "unit": time, "values": [r[0] for r in lag]}
     res["series"] = [{"name": "running integral", "unit": unit, "values": [r[1] for r in lag]}]
     res["plateau"] = [lo, hi]
-    res["summary"] = [{"name": "viscosity (Green-Kubo)", "value": value, "unit": unit}]
+    res["summary"] = [{"name": name + " (Green-Kubo)", "value": value, "unit": unit}]
     if error >= 0:
         res["summary"].append({"name": "error (5 blocks)", "value": error, "unit": unit})
     res["summary"] += [
-        {"name": "check: viscosity (Einstein)", "value": float(said["einstein"][0]), "unit": unit},
+        {"name": "check: %s (Einstein)" % name, "value": float(said["einstein"][0]), "unit": unit},
         {"name": "plateau from", "value": lo, "unit": time},
         {"name": "plateau to", "value": hi, "unit": time},
-        {"name": "correlation time of the pressure", "value": float(said["decay"][0]), "unit": time},
+        {"name": "correlation time of the " + of, "value": float(said["decay"][0]), "unit": time},
         {"name": "mean temperature", "value": float(said["temperature"][0]), "unit": "K" if time == "ps" else ""}]
     for w in rows:
         if w[0] == "warning":
             text = " ".join(w[1:])
             res["notes"].append(text[0].upper() + text[1:] + ".")
-    res["notes"].append("The viscosity is the mean of the running integral over the plateau, %g to %g %s%s. The "
-                        "integral is of the correlation of the pressure tensor with itself, averaged over its five "
-                        "independent shear components. The error is the spread of 5 blocks of the run."
+    res["notes"].append("The %s is the mean of the running integral over the plateau, %%g to %%g %%s%%s. The "
+                        "integral is of the correlation of the %s. The error is the spread of 5 blocks of the run."
+                        % (name, "heat flux with itself, averaged over x, y and z" if heat else
+                           "pressure tensor with itself, averaged over its five independent shear components")
                         % (lo, hi, time, "" if a.plateau else ", chosen from the correlation time"))
     n, start, end = said["values"]
-    res["notes"].append("%s pressures from %s to %s %s, one every %s %s."
-                        % (n, start, end, time, said["interval"][0], time))
+    res["notes"].append("%s %s from %s to %s %s, one every %s %s."
+                        % (n, "heat fluxes" if heat else "pressures", start, end, time, said["interval"][0], time))
 
 
 def do_hbond(a, calc, gmx, res):
@@ -1573,6 +1597,22 @@ class Described(EcceMd):
             why = r.stderr.decode("utf-8", "replace").strip().splitlines()
             raise Failure(why[-1] if why else "the output of this run cannot be read")
         elastic(json.loads(r.stdout.decode("utf-8")), res)
+
+    def do_heat(self, a, res):
+        r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["heat"]),
+                            self.need("output")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        text = r.stdout.decode("utf-8", "replace")
+        if r.returncode != 0:
+            why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise Failure(why[-1] if why else "the output of this run cannot be read")
+        if not text.startswith("fluxes\n"):
+            heat_gradient(json.loads(text), res)
+            return
+        lines = text.splitlines(True)[1:]
+        res["notes"] += [l[5:].strip() for l in lines if l.startswith("note ")]
+        with open(os.path.join(self.work, "fluxes.txt"), "w") as h:
+            h.writelines(l for l in lines if not l.startswith("note "))
+        viscosity(a, self, res, "ps", "W/(m K)", heat=True)
 
     def atoms(self):
         r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["describe"]),

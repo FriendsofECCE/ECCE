@@ -245,7 +245,9 @@ class Lammps(Generator):
         else:
             axis = max(range(3), key=lambda k: self.box.lengths[k])
             axis = b'xyz'[axis:axis + 1]
-            every = max(10, steps // 200 // 10 * 10)
+            # The exchange can be read at its own steps only.
+            unit = self.heat.every if self.heat.every % 10 == 0 else 10 * self.heat.every
+            every = max(1, steps // 200 // unit) * unit
             n = md_heat.LAYERS
             lines = [b'# ecce-heat gradient' + (b' The electrons, which carry most of the heat in a metal, are not in this value: it is '
                                                 b'the part of the atoms only.' if self.metal else b''),

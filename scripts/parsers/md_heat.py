@@ -37,6 +37,8 @@ def read(ai, prefix, box, steps, stage, other):
     every = ai.count(prefix + 'HeatExchangeEvery', b'100', b'the interval between exchanges')
     if steps // every < 100:
         ai.error(b'the temperature gradient needs 100 exchanges at the very least; make the production longer')
+    if every % 10 and steps // (10 * every) < 30:
+        ai.error(b'use a multiple of 10 for the steps between exchanges, or make the production longer')
     return Heat(way, every)
 
 
@@ -94,7 +96,7 @@ def analyse(rows, reduced=False):
     for start, s in ((0, up), (half, -down)):
         side = [start + k for k in range(2, half - 1)]
         x0, y0 = sum(side) / len(side), sum(mean[k] for k in side) / len(side)
-        for k in side:
+        for k in range(start, start + half):
             fitted[k] = y0 + s * (k - x0) * width
     warnings = []
     if error > 0.2 * value:

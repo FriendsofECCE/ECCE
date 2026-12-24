@@ -62,6 +62,10 @@ int name=ES.Runtype.LAMMPS.Seed label="Random seed for the velocities:" default=
 box label="Elastic constants during production" when="runtype in @MD && theory!=KremerGrest"
 check name=ES.Runtype.LAMMPS.Elastic label=" Elastic constants of the crystal" default=0 export=1
 float name=ES.Runtype.LAMMPS.ElasticStrainHot label="Strain, both ways:" unit=% default=1.0 hard="(0..5]" export=1 enable_if="ES.Runtype.LAMMPS.Elastic"
+box label="Thermal conductivity during production" when="runtype in @MD && theory!=KremerGrest"
+combo name=ES.Runtype.LAMMPS.Heat label="Thermal conductivity from:" choices="no|fluctuations|gradient" default=no export=1
+int name=ES.Runtype.LAMMPS.HeatFluxEvery label="Steps between heat fluxes:" default=5 hard="[1..)" export=1 enable_if="ES.Runtype.LAMMPS.Heat==fluctuations"
+int name=ES.Runtype.LAMMPS.HeatExchangeEvery label="Steps between exchanges:" default=100 hard="[1..)" export=1 enable_if="ES.Runtype.LAMMPS.Heat==gradient"
 box label="Stretch or shear the cell during production" when="runtype in @MD && theory!=KremerGrest"
 check name=ES.Runtype.LAMMPS.Stretch label=" Stretch, compress or shear the cell" default=0 export=1
 combo name=ES.Runtype.LAMMPS.StretchAxis label="Along (xy: shear, y slides along x):" choices="x|y|z|xy|xz|yz" default=x export=1 enable_if="ES.Runtype.LAMMPS.Stretch" dep_before=ES.Runtype.LAMMPS.PressDamp

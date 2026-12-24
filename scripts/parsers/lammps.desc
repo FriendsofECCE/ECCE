@@ -186,3 +186,11 @@ Script=lammps.elastic
 File=ecce-parse-elastic.txt
 Begin=ecce-parse-elastic.txt
 [END]
+
+# The temperature gradient (md_heat.py). The fluctuations are for MD Analysis only: their
+# integral is mdanalysis' and its plateau may need a choice.
+[MDKAPPA][MDKAPPAERR]
+Script=lammps.heat
+File=ecce-parse-heat.txt
+Begin=ecce-parse-heat.txt
+[END]
