@@ -681,8 +681,16 @@ def energy_terms(gmx, edr):
     return [(int(n), name) for n, name in terms]
 
 
+def say_if_missing(a, calc, gmx):
+    why = needs_gmx(calc, gmx.given)
+    key = a.analysis + (":" + a.dens if a.analysis == "density" else "")
+    if key in why or a.analysis in why:
+        raise Failure(why.get(a.analysis) or why[key])
+
+
 def do_energy(a, calc, gmx, res):
     f = need(calc, "ener.edr")
+    say_if_missing(a, calc, gmx)
     terms = energy_terms(gmx, f["ener.edr"])
     res["terms"] = [name for _, name in terms]
     if not a.terms:
@@ -1023,6 +1031,7 @@ def do_density(a, calc, gmx, res):
     atoms = topology(calc, gmx, extra)
     if a.dens != "charge" and shared(a, gmx, f, atoms, extra["pbc"], res):
         return
+    say_if_missing(a, calc, gmx)
     ndx, made = make_groups(atoms, gmx.work, [a.group])
     res["groups"] = made
     axis = a.axis.upper()
@@ -1088,6 +1097,7 @@ PRESSURES = ("Pres-XX", "Pres-YY", "Pres-ZZ", "Pres-XY", "Pres-XZ", "Pres-YZ")
 
 def do_viscosity(a, calc, gmx, res):
     f = need(calc, "ener.edr")
+    say_if_missing(a, calc, gmx)
     terms = dict((name, n) for n, name in energy_terms(gmx, f["ener.edr"]))
     if not all(p in terms for p in PRESSURES + ("Temperature",)):
         raise Failure("ener.edr has no pressure tensor (Pres-XX, Pres-XY, ...)")
@@ -1317,7 +1327,37 @@ def do_hbond(a, calc, gmx, res):
                             "memory used." % stride)
 
 
+# The analyses of the atoms' names and places; hbond and the others need no gmx for them.
+OF_TRAJECTORY = ("rdf", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity")
+
+
+def needs_gmx(calc, given):
+    """{analysis: why it cannot be done here}, empty where gmx is installed."""
+    try:
+        find_gmx(given)
+        return {}
+    except Failure:
+        pass
+    here = "GROMACS, which is not installed on this computer"
+    why = {"energy": "ener.edr can be read only with %s. Temperature, pressure, density and the "
+                     "energies against time are in the MD Summary panel." % here,
+           "viscosity": "The pressure tensor is in ener.edr, which can be read only with %s." % here,
+           "density:charge": "The charge density is computed by %s. Number and mass density "
+                             "need no GROMACS." % here}
+    if run_pbc(calc) != "xyz":
+        for k in ("rdf", "density"):
+            why[k] = "The box is not periodic in x, y and z: this needs %s." % here
+    if not find_file(calc, "ecce_pp.top"):
+        for k in OF_TRAJECTORY:
+            why[k] = ("The atoms of this run are listed only in topol.tpr, which can be read "
+                      "only with %s. Runs made with this version of ECCE need no GROMACS here." % here)
+    return why
+
+
 def do_groups(a, calc, gmx, res):
+    missing = needs_gmx(calc, gmx.given)
+    if missing:
+        res["needs_gmx"] = missing
     res["groups"] = group_names(topology(calc, gmx))
     for n in ("traj.xtc", "ener.edr"):
         if not find_file(calc, n):

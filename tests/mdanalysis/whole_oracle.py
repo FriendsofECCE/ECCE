@@ -161,6 +161,23 @@ def main(program):
         for n, pair in enumerate((("Rest", "Off"), ("Off", "Rest"))):
             compare("a start at 0.49 of the box, %s first" % pair[0],
                     calc("far%d" % n, far, pull % pair), far, env)
+        # What still needs gmx is said beforehand, and in plain words when asked for.
+        for n in ("ener.edr", "topol.tpr"):
+            open(os.path.join(d1, n), "w").write("x")
+
+        def says(*args):
+            r = subprocess.run([sys.executable, CLI, d1] + list(args) + ["--json"], env=env, stdout=subprocess.PIPE)
+            return json.loads(r.stdout)
+        got = says("groups")
+        check(got["groups"]["protein"] == CHAINS * LONG and len(got["groups"]["molecules"]) == CHAINS,
+              "the protein and its chains are listed")
+        check(sorted(got.get("needs_gmx", {})) == ["density:charge", "energy", "viscosity"],
+              "groups tells what needs gmx: %s" % sorted(got.get("needs_gmx", {})))
+        for args in (("energy",), ("viscosity",), ("density", "--group", "protein", "--dens", "charge")):
+            check("not installed on this computer" in says(*args).get("error", ""), " ".join(args) + ": says why not")
+        os.rename(os.path.join(d1, "ecce_pp.top"), os.path.join(d1, "kept"))
+        check("rms" in says("groups").get("needs_gmx", {}), "without ecce_pp.top RMSD needs gmx too")
+        os.rename(os.path.join(d1, "kept"), os.path.join(d1, "ecce_pp.top"))
         if shutil.which("gmx") and all(v is not None for v in a + b):
             against_gmx("five chains", d1, "cluster", *a)
             against_gmx("a chain pulled to 0.8 of the box", d2, "nojump", *b)

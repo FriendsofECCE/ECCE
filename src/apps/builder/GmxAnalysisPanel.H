@@ -1,6 +1,7 @@
 #ifndef GMXANALYSISPANEL__H
 #define GMXANALYSISPANEL__H
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -64,6 +65,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
       /** The donor-acceptor table shown, its cells "|"-separated, or empty. */
       std::string tableDump() const;
       wxString status() const;
+      bool canRun() const;
       wxString resultsText() const;
       /** The --json the last run printed. */
       const std::string& lastJson() const { return p_lastJson; }
@@ -93,6 +95,10 @@ class GmxAnalysisPanel : public VizPropertyPanel
       void finish(std::shared_ptr<Job> job);
       void fillPickers(const MiniJson& groups);
       void showFields();
+      /** Why the chosen analysis cannot run on this computer; empty if it can. */
+      std::string blocked() const;
+      /** Run is grey, and the message says why, while blocked(). */
+      void updateRun();
       void redraw();
       void fillTable();
       /** Ticks or unticks the colouring; false (status says why) if it cannot. */
@@ -137,6 +143,8 @@ class GmxAnalysisPanel : public VizPropertyPanel
       wxTextCtrl *p_qRef, *p_qSel;
       wxStaticText *p_qLabel, *p_qLabel2;
       bool p_haveResult;
+      std::map<std::string, std::string> p_needsGmx;   // analysis to why, where gmx is missing
+      bool p_saysWhy = false;                          // the message is one of those
       long p_started;
       wxString p_autoBegin;    // the production start put into "From" by a result
       bool p_painted;                      // atoms wear the RMSF colours

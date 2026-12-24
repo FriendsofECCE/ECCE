@@ -235,6 +235,7 @@ void GmxAnalysisPanel::build()
   if (!p_offered) dens.Add("charge");
   p_dens = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, dens);
   p_dens->SetSelection(0);
+  p_dens->Bind(wxEVT_CHOICE, [this](wxCommandEvent& e) { updateRun(); e.Skip(); });
   p_dens->SetToolTip(p_offered ? U("Number density or mass density")
       : U("Number density (nm⁻³), mass density (kg m⁻³) or charge density (e nm⁻³)"));
   densRow->Add(p_dens, 0, MID);
@@ -413,10 +414,38 @@ void GmxAnalysisPanel::showFields()
     if (p_haveResult) redraw();
   }
   p_colour->Show(a == "rmsf");
-  if (en && p_terms->IsEmpty() && !p_job)
+  if (en && p_terms->IsEmpty() && !p_job && blocked().empty())
     startJob({ "energy" }, "Reading the energy terms...", JOB_TERMS);
+  updateRun();
   Layout();
 }
+
+std::string GmxAnalysisPanel::blocked() const
+{
+  std::string key = analysis();
+  auto why = p_needsGmx.find(key);
+  if (why == p_needsGmx.end() && key == "density")
+    why = p_needsGmx.find(key + ":" + S(p_dens->GetStringSelection()));
+  return why == p_needsGmx.end() ? std::string() : why->second;
+}
+
+void GmxAnalysisPanel::updateRun()
+{
+  if (p_job) return;                 // finish() comes back here
+  const std::string why = blocked();
+  p_run->Enable(why.empty());
+  p_add->Enable(why.empty());
+  if (!why.empty()) {
+    wxString text = U(why);
+    text.Replace(". ", ".\n");       // the line does not wrap
+    setStatus(text);
+  } else if (p_saysWhy) {
+    setStatus("Choose the groups and press Run.");
+  }
+  p_saysWhy = !why.empty();
+}
+
+bool GmxAnalysisPanel::canRun() const { return p_run->IsEnabled(); }
 
 std::string GmxAnalysisPanel::analysis() const
 {
@@ -462,6 +491,7 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
     if (!p_axis->SetStringSelection(v)) return "no axis " + value;
   } else if (name == "dens") {
     if (!p_dens->SetStringSelection(v)) return "no density " + value;
+    updateRun();
   } else if (name == "per") {
     if (!p_per->SetStringSelection("per " + v)) return "no values per " + value;
   } else if (name == "colour") {
@@ -600,8 +630,12 @@ void GmxAnalysisPanel::startJob(const std::vector<std::string>& args,
 void GmxAnalysisPanel::onTimer(wxTimerEvent&)
 {
   if (!p_job) return;
-  if (p_job->done) finish(p_job);
-  else p_gauge->Pulse();
+  if (p_job->done) {
+    finish(p_job);
+    updateRun();
+  } else {
+    p_gauge->Pulse();
+  }
 }
 
 void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
@@ -624,6 +658,8 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
   }
   const std::string error = res.get("error").str();
   if (job->kind == JOB_GROUPS) {
+    p_needsGmx.clear();
+    for (const auto& w : res.get("needs_gmx").members()) p_needsGmx[w.first] = w.second.str();
     if (!error.empty()) setStatus(U(error));
     else {
       fillPickers(res.get("groups"));
@@ -640,7 +676,7 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
       for (const MiniJson& n : res.get("notes").items()) notes += (notes.empty() ? "" : " ") + n.str();
       setStatus(notes.empty() ? wxString("Choose the groups and press Run.") : U(notes));
     }
-    if (analysis() == "energy" && p_terms->IsEmpty())
+    if (analysis() == "energy" && p_terms->IsEmpty() && blocked().empty())
       startJob({ "energy" }, "Reading the energy terms...", JOB_TERMS);
     return;
   }
@@ -793,6 +829,8 @@ void GmxAnalysisPanel::fillPickers(const MiniJson& groups)
 {
   wxArrayString items;
   items.Add("all");
+  const bool protein = num(groups.get("protein")) > 0;
+  if (protein) items.Add("protein");
   const char *kinds[][2] = { { "molecules", "molecule" }, { "residues", "residue" },
                              { "elements", "element" }, { "atomnames", "atom" } };
   for (auto& k : kinds) {
@@ -824,7 +862,8 @@ void GmxAnalysisPanel::fillPickers(const MiniJson& groups)
       p_sel->SetValue(U(atom));
     }
   }
-  if (p_group->GetValue().IsEmpty() && !res.empty()) p_group->SetValue(U(first + res[0]));
+  if (p_group->GetValue().IsEmpty() && !res.empty())
+    p_group->SetValue(protein ? wxString("protein") : U(first + res[0]));
 }
 
 std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
@@ -927,6 +966,10 @@ bool GmxAnalysisPanel::run(bool add)
 {
   if (p_job) {
     setStatus("Still running the last analysis.");
+    return false;
+  }
+  if (!blocked().empty()) {
+    updateRun();
     return false;
   }
   std::string problem;

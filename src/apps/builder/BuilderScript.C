@@ -2786,7 +2786,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         //  The MD Analysis panel (#877): gmxa analysis <rdf|energy|...>;
         //  gmxa set <field> <value...>; gmxa run (the script waits for it,
         //  at most 10 min); gmxa wait (for the group/term listing);
-        //  gmxa state; gmxa dump <path> (the plotted curves, the table and,
+        //  gmxa state (run=0: Run is grey, status says why); gmxa dump <path> (the plotted curves, the table and,
         //  coloured by RMSF, the atom colours); gmxa csv <path>.
         GmxAnalysisPanel *gp = 0;
         if (p_calculation)
@@ -2815,9 +2815,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else if (w[1] == "state") {
           std::string res = std::string(gp->resultsText().ToUTF8());
           for (char& c : res) if (c == '\n') c = '|';
-          fprintf(stderr, "BUILDER: gmxa analysis=%s busy=%d curves=%d status=[%s] "
+          fprintf(stderr, "BUILDER: gmxa analysis=%s busy=%d run=%d curves=%d status=[%s] "
                   "groups=[%s] terms=[%s] results=[%s]\n", gp->analysis().c_str(),
-                  gp->busy() ? 1 : 0, gp->plot()->curveCount(),
+                  gp->busy() ? 1 : 0, gp->canRun() ? 1 : 0, gp->plot()->curveCount(),
                   std::string(gp->status().ToUTF8()).c_str(), gp->groupChoices().c_str(),
                   gp->energyTerms().c_str(), res.c_str());
         } else if (w[1] == "dump" && w.size() >= 3) {
