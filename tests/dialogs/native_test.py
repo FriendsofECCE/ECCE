@@ -41,6 +41,7 @@ import harness    # noqa: E402
 
 sys.path.insert(0, os.path.join(HERE, "..", "apps"))
 import xdisplay   # noqa: E402
+import patience   # noqa: E402
 
 FN = "ES.Theory.DFT.XCFunctionals"
 UR = "ES.Theory.ECCEQM.Unrestricted"
@@ -99,11 +100,33 @@ def run(cmd, env, cwd, restoreLines, ov, flag="GUIValues", timeout=40, shot=None
     failure to reach the shared Xvfb under load is retried, not reported."""
     for attempt in range(3):
         r = run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot)
-        if r[2] or not any(m in r[1] for m in (
+        #  A dialog that lost the display may also end without a word (#474).
+        #  One that fails for its own reason fails all three times.
+        silent = not r[0] and not r[1].strip()
+        if r[2] or not (silent or any(m in r[1] for m in (
                 "initialize GTK", "Unable to access the X Display",
-                "without a display connection")):
+                "without a display connection"))):
             break
+        print("start %d of %s: %s" % (attempt + 1, os.path.basename(cmd[-1]),
+                                      "no answer, no message" if silent else "no X display"))
     return r
+
+
+def settledShot(env, shot):
+    """A picture of the finished window: the first that two looks in a row,
+    a second and a half apart, agree on."""
+    last = None
+
+    def same():
+        nonlocal last
+        time.sleep(1.5)
+        subprocess.run(["import", "-window", "root", shot], env=env,
+                       capture_output=True)
+        r = subprocess.run(["convert", shot, "rgb:-"], capture_output=True)
+        now = r.stdout if r.returncode == 0 and len(set(r.stdout[::7])) > 1 else None
+        still, last = now is not None and now == last, now
+        return still
+    patience.waitFor(same, 20)
 
 
 def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
@@ -121,8 +144,8 @@ def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
         proc = subprocess.Popen(
             cmd + argv(ov, restore, sock.getsockname()[1], flag),
             env=env, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        lines, done, deadline = [], False, time.time() + timeout
-        while time.time() < deadline and not done:
+        lines, done, start = [], False, time.time()
+        while time.time() - start < patience.limit(timeout) and not done:
             try:
                 data = sock.recv(65536).decode()
             except socket.timeout:
@@ -139,9 +162,7 @@ def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
             else:
                 done = "#INITIALIZED" in lines
         if done and shot:
-            time.sleep(1.5)
-            subprocess.run(["import", "-window", "root", shot], env=env,
-                           capture_output=True)
+            settledShot(env, shot)
         proc.kill()
         try:
             err = proc.communicate(timeout=10)[1].decode(errors="replace")
@@ -500,7 +521,9 @@ def main():
     #  tests/apps' Display owns the display-number race (-displayfd), so a
     #  parallel apps test cannot end up on the same X server.
     try:
-        xserver = xdisplay.Display()
+        #  The pointer rests in the middle of the screen: large, so that it is
+        #  outside the dialog and no tooltip is in the picture.
+        xserver = xdisplay.Display(screen="3200x2400x24")
         xserver.__enter__()
     except xdisplay.DisplayUnavailable as exc:
         print("skip: %s" % exc)
