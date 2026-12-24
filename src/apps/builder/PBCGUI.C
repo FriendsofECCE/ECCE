@@ -356,7 +356,7 @@ void PBCGUI::CreateControls()
     ewxCheckBox* equalBox = new ewxCheckBox( p_latticePanel, ID_CHECKBOX_PBC_EQUAL, _("b and c equal a"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE );
     equalBox->SetValue(false);
     if (ShowToolTips())
-        equalBox->SetToolTip(_("Keeps b and c equal to a, for a cubic or tetragonal cell. Untick to type them separately."));
+        equalBox->SetToolTip(_("Keeps b and c equal to a, as in a cubic cell (all angles 90°). Untick to type them separately, for example for a tetragonal cell."));
     itemBoxSizer7->Add(equalBox, 0, wxALIGN_LEFT|wxALL, 2);
 
     wxBoxSizer* itemBoxSizer37Rows = new wxBoxSizer(wxVERTICAL);
