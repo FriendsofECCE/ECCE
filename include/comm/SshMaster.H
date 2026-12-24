@@ -14,7 +14,7 @@ class SshTransport;
 // processes use it, without fork(), which Windows lacks.  The endpoint is
 // reachable only by the same user: a socket in a 0700 directory on POSIX, a
 // named pipe whose DACL names only the user's SID on Windows.  Only channel
-// traffic crosses it, never a password.
+// traffic crosses it, and a password only in CACHE.
 //
 // Requests (one line, then bytes):
 //   HELLO                      -> "ECCE-SSH-MASTER 1"; held open as a client
@@ -25,6 +25,10 @@ class SshTransport;
 //                              ways (stdout and stderr merged)
 //   SIGNAL <id> <NAME>         -> "OK"
 //   MORE <n> ask|quiet         -> "OK" once login n serves, "ERR <msg>"
+//   CACHE <len> <jumplen>      + password + front end's -> "OK"; what login n
+//                              found out about them, "" for refused.  Taken
+//                              only while a login that login 1 started is
+//                              logging in; the connection stays open
 //   LINK                       held open by login n: login 1 stays with it
 // RUN and STREAM answer "FULL <msg>", and run nothing, when the server takes
 // no more sessions on this login (MaxSessions).  The client then asks login 1
@@ -66,6 +70,8 @@ bool idleGiven();   // it is set, not the default
 // The file eccesshmaster reports its outcome in: a line "started", then
 // "ok" or "cancelled|refused|unreachable|failed" and a message.
 std::string statusPath(const std::string& ep);
+// Follows the outcome when a password handed over was refused.
+const char* const kForgotten = " forgotten";
 void writeStatus(const std::string& path, const std::string& text);
 std::string readStatus(const std::string& path);
 
@@ -111,8 +117,14 @@ bool request(Conn& c, const std::string& ep, const std::string& req,
 
 struct Hooks {
   std::function<bool()> windowsOpen;
-  // Starts login n, which reports to statusFile; false with error.
-  std::function<bool(int n, const std::string& statusFile, std::string& error)> startLogin;
+  bool windowsSeen = false;   // a further login: what login 1 has seen
+  // Starts login n, which reports to statusFile; false with error.  quiet:
+  // nobody is there to ask, so it must neither ask nor send a password.
+  std::function<bool(int n, const std::string& statusFile, bool quiet,
+                     bool windowsSeen, std::string& error)> startLogin;
+  bool keyLogin = false;      // the login needed no answer: a quiet one can work
+  // The route's passwords as login n left them.
+  std::function<void(const std::string& pass, const std::string& jumpPass)> takeCache;
 };
 
 // Serves channels on t's session at ep for as long as the rule above says or

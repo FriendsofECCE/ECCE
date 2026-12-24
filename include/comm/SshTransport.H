@@ -40,6 +40,8 @@ public:
   void setHostKeyCallback(const HostKeyFn& f) { p_hostKey = f; }
   void setConnectTimeout(int sec) { p_connectTimeout = sec; }
   void setPasswordAttempts(int n) { p_passwordAttempts = n; }
+  // After connect() failed: the server answered and said no to the login.
+  bool authRefused() const { return p_authFailed; }
 
   // A front end (login node) the target is reached through.  FE_FORWARD
   // opens a direct-tcpip channel to the target's sshd over the front end's

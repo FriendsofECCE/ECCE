@@ -316,12 +316,18 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
 {
   const string theUser = userName == "" ? string(Ecce::realUser()) : userName;
   p_loginCancelled = p_loginPrompted = p_loginRefused = p_loginUnreachable = false;
+  p_loginAnswered = p_passwordForgotten = false;
 
   // The callbacks outlive this call: the monitor stream logs in again on
   // a session of its own, reusing the password that just worked.  Each host
   // keeps its own password state, since a front end and the machine behind
   // it need not share one.
-  struct Creds { string pass, cached; bool passTried; bool cancelled = false; };
+  // sent: pass went out without a question; refused: the server asked again.
+  struct Creds {
+    string pass, cached;
+    bool passTried = false, cancelled = false;
+    bool answered = false, sent = false, refused = false, shown = false;
+  };
   struct HostKey { string msg; };
   std::shared_ptr<HostKey> hk(new HostKey);
   const string shell = p_shell;
@@ -329,13 +335,14 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
   auto newCreds = [&password]() {
     std::shared_ptr<Creds> c(new Creds);
     c->pass = password;
-    c->passTried = false;
     return c;
   };
   auto promptFor = [shell, theUser](std::shared_ptr<Creds> c, const string& host) {
     return SshTransport::PromptFn([c, shell, host, theUser](const string& prompt,
                                                             bool echo, string& answer) {
+      c->answered = true;
       if (echo || looksLikeCode(prompt)) {
+        c->shown = true;
         if (RCommand::authPromptHook)
           return RCommand::authPromptHook(prompt, host, theUser, echo, answer);
         const bool given = askPassdialog("passcode", host, theUser, answer);
@@ -344,11 +351,12 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
       }
       if (!c->passTried && c->pass == "") c->pass = c->cached;
       if (!c->passTried && c->pass != "") {
-        c->passTried = true;
+        c->passTried = c->sent = true;
         answer = c->pass;
         return true;
       }
-      c->passTried = true;
+      if (c->sent) c->refused = true;
+      c->passTried = c->shown = true;
       const bool answered = RCommand::authPromptHook
         ? RCommand::authPromptHook(prompt, host, theUser, false, c->pass)
         : askPassdialog("password", host, theUser, c->pass);
@@ -403,14 +411,31 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
   if (!ok) {
     p_errMessage = hk->msg != "" ? hk->msg :
                    "Unable to open ssh connection to " + machine + ": " + error;
+    const bool denied = t->authRefused();
     if (c->cancelled || cj->cancelled)
       p_loginCancelled = p_loginPrompted = true;
+    else if (denied) {
+      p_loginRefused = true;
+      p_loginPrompted = c->shown || cj->shown;
+    }
+    // Refused once, a stored password is never sent again: servers lock an
+    // account after a few wrong ones.  The front end's was accepted if the
+    // machine behind it was sent one.
+    if (p_cachePassword && c->sent && (c->refused || denied)) {
+      RCommand::forgetPassCache(shell, passHost(machine), theUser);
+      p_passwordForgotten = true;
+    }
+    if (p_cachePassword && cj->sent && (cj->refused || (denied && !c->sent))) {
+      RCommand::forgetPassCache(shell, jumpHost, theUser);
+      p_passwordForgotten = true;
+    }
     delete t;
     return false;
   }
   // A later session starts from the password that was accepted.
-  c->passTried = false;
-  cj->passTried = false;
+  p_loginAnswered = c->answered || cj->answered;
+  c->passTried = c->sent = c->refused = false;
+  cj->passTried = cj->sent = cj->refused = false;
   const string thePass = c->pass, theJumpPass = cj->pass;
 
   adoptTransport(t);
@@ -754,7 +779,16 @@ bool RCommand::startSshMaster(const string& ep, const string& machine,
       return false;
     } else if (!st.empty() && st[st.size()-1] == '\n') {
       const size_t nl = st.find('\n');
-      const string kind = st.substr(0, nl);
+      string kind = st.substr(0, nl);
+      // The master forgot the password it was handed: so does this program.
+      const size_t mark = kind.find(SshMaster::kForgotten);
+      if (mark != string::npos) {
+        kind.erase(mark);
+        if (p_cachePassword) {
+          forgetPassCache(p_shell, passHost(machine), theUser);
+          if (jumpHost != "") forgetPassCache(p_shell, jumpHost, theUser);
+        }
+      }
       string msg = st.substr(nl + 1);
       while (!msg.empty() && (msg[msg.size()-1] == '\n' || msg[msg.size()-1] == '\r'))
         msg.erase(msg.size() - 1);

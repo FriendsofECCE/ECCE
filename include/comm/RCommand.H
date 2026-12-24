@@ -156,6 +156,20 @@ public:
     bool loginRefused(void) const { return p_loginRefused; }
     // The host did not answer (not a refused password): worth retrying later.
     bool loginUnreachable(void) const { return p_loginUnreachable; }
+
+    // Built-in client: the login needed a password or a code (false: a key
+    // was enough), and a stored password was refused and is forgotten.
+    bool loginAnswered(void) const { return p_loginAnswered; }
+    bool passwordForgotten(void) const { return p_passwordForgotten; }
+
+    // AuthCache key of the machine's ssh password: host, or host:port.
+    string passHost(const string& machine) const;
+    static const bool getPassCache(const string& shell, const string& machine,
+                                   const string& userName, string& passBuf);
+    static void  setPassCache(const string& shell, const string& machine,
+                              const string& userName, const string& password);
+    static void  forgetPassCache(const string& shell, const string& machine,
+                                 const string& userName);
     // The last execout() was stopped by its timeout.
     bool timedOut(void) const { return p_timedOut; }
 
@@ -299,12 +313,6 @@ private:
                           const vector<string>& files, const string& toFile);
     static bool globFiles(const char** inFiles, char**& outFiles,int& numFiles);
 
-    static const bool getPassCache(const string& shell, const string& machine,
-                                   const string& userName, string& passBuf);
-    static void  setPassCache(const string& shell, const string& machine,
-                              const string& userName, const string& password);
-    static void  forgetPassCache(const string& shell, const string& machine,
-                                 const string& userName);
 
 
     bool p_connected;
@@ -317,6 +325,8 @@ private:
     bool p_loginPrompted = false;
     bool p_loginRefused = false;
     bool p_loginUnreachable = false;
+    bool p_loginAnswered = false;
+    bool p_passwordForgotten = false;
     bool p_timedOut = false;
     bool p_shareLogin = false;
     string p_sharedLoginError;
@@ -344,7 +354,6 @@ private:
                            const string& jumpHost);
     void adoptTransport(Transport* t);
     void noteLogin(bool ok, const string& userName);
-    string passHost(const string& machine) const;
     bool sshHop(const string& hopMachine, const string& locShell,
                 const string& userName, const string& password,
                 const string& shellPath, const string& libPath,

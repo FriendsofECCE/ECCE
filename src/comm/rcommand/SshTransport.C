@@ -1,3 +1,4 @@
+#include "util/SecureWipe.H"
 #include "comm/SshTransport.H"
 
 #include <algorithm>
@@ -114,12 +115,7 @@ bool validName(const std::string& n)
   return true;
 }
 
-void wipe(std::string& s)
-{
-  volatile char* p = s.empty() ? 0 : &s[0];
-  for (size_t i = 0; i < s.size(); i++) p[i] = 0;
-  s.clear();
-}
+void wipe(std::string& s) { secureWipe(s); }
 
 // Seconds of silence before a keepalive (ECCE_SSH_KEEPALIVE; 0 = off).  A
 // link is called dead after three intervals without any traffic.

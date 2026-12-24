@@ -6,12 +6,16 @@
 #   unless a job is watched; a cancelled login is not asked for again by
 #   itself; a lost network costs one question; the password and the codes are
 #   in no file, log, environment or command line.
-#   shared_login_test.sh BINDIR     (holds eccesshmaster and testSharedLogin)
+#   shared_login_test.sh BINDIR [limit|faults]    (both without the second)
+#     BINDIR holds eccesshmaster and testSharedLogin
+#   faults: a changed password is sent wrong once and never again by itself; a
+#   job store asks nothing and sends no password; one unanswered request
+#   costs no watched job its login; a program that left holds no login open.
 # Needs podman and bwrap.  The Windows client takes the same path; its pipe is testWinPipe.C's.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
-bin=$(cd "$1" && pwd)
+bin=$(cd "$1" && pwd) part=${2:-all}
 pport=${ECCE_SHLOGIN_PW_PORT:-2251} cport=${ECCE_SHLOGIN_CODE_PORT:-2252}
 T=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/ecce-shlogin.XXXXXX")
 mkdir -p "$T"/{home/.ssh,home/.ECCE,run,tmp,eccehome/bin,secret,ctx}; chmod 700 "$T" "$T/run"
@@ -21,7 +25,7 @@ is() { [ "$1" = "$2" ]; say $? "$3 ($1, expected $2)"; }
 masters() { pgrep -u "$(id -u)" -f "^$T/eccehome/bin/eccesshmaster " | wc -l; }
 win= holder= sid=$(printf %016x $$)
 cleanup() {
-  for p in $win $holder $(pgrep -u "$(id -u)" -f "^$T/eccehome/bin/eccesshmaster "); do
+  for p in $win $holder $(cat "$T/hanging" 2>/dev/null) $(pgrep -u "$(id -u)" -f "^$T/eccehome/bin/eccesshmaster "); do
     kill "$p" 2>/dev/null; done
   podman unpause ecce-shl-code >/dev/null 2>&1
   podman rm -f -t 0 ecce-shl-pw ecce-shl-code >/dev/null 2>&1
@@ -62,6 +66,7 @@ cat > "$T/eccehome/bin/passdialog" <<D
 #!/bin/bash
 printf '%s\t%s\n' "\$1" "\${ECCE_PASSDIALOG_NOTE:-}" >> "$T/asked"
 [ ! -e "$T/cancel" ] || exit 1
+[ ! -e "$T/hang" ] || { echo \$\$ > "$T/hanging"; exec sleep 300; }
 if [ "\$1" = password ]; then cat "$T/secret/password"
 else n=\$(cat "$T/secret/code"); n=\$((n + 1)); echo \$n | tee "$T/secret/code"; fi
 D
@@ -101,6 +106,7 @@ secrets() { local n=0 f
 
 C rule || fail=1
 
+if [ $part != faults ]; then
 echo "=== a password"
 open_window
 hold a $pport 12
@@ -154,8 +160,91 @@ is "$(asked password),$(asked passcode)" 2,4 "one more login"
 
 is "$(secrets)" 0 "secrets found"
 kill $win; win=
+eval "exec $fd_b>&- $fd_c>&-"
 for i in $(seq 60); do [ "$(masters)" = 0 ] && break; sleep 1; done
 is "$(masters)" 0 "ECCE closed: no eccesshmaster is left"
 is "$(secrets)" 0 "secrets found after the end"
+fi
+
+if [ $part != limit ]; then
+store() { ECCE_SSH_MASTER_REQUIRE=x C run 127.0.0.1 $1 nobodyreal; }
+refusals() { podman logs ecce-shl-pw 2>&1 | grep -c 'Authentication failure'; }
+l0=$(logins pw)
+
+echo "=== a full login and a job store"
+: > "$T/asked"
+open_window
+hold d $pport 10
+store $pport > "$T/store.out" 2>&1
+is "$(grep -c 'needs your password' "$T/store.out")" 1 "a job store is told what is needed"
+is "$(($(logins pw) - l0)),$(asked password)" 1,1 "logins and questions: none for it"
+
+echo "=== the server is slow while jobs are watched"
+is "$(ping_all d)" 10 "jobs"
+podman pause ecce-shl-pw >/dev/null
+store $pport >/dev/null 2>&1 &            # finds the session unanswered
+sleep 26
+podman unpause ecce-shl-pw >/dev/null
+wait $!
+is "$(ping_all d),$(($(logins pw) - l0))" 10,1 "a request without an answer: jobs, logins"
+sleep 1
+podman pause ecce-shl-pw >/dev/null
+sleep 7
+store $pport >/dev/null 2>&1 &            # waits for a sign of life
+sleep 20
+podman unpause ecce-shl-pw >/dev/null
+wait $!
+is "$(ping_all d),$(($(logins pw) - l0))" 10,1 "20 s without the server: jobs, logins"
+
+echo "=== the password has changed"
+pass="pw$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+printf '%s\n' "$pass" > "$T/secret/password"
+for c in pw code; do
+  printf 'nobodyreal:%s\n' "$pass" | podman exec -i ecce-shl-$c chpasswd; done
+C run 127.0.0.1 $pport nobodyreal > "$T/changed.out" 2>&1
+C run 127.0.0.1 $pport nobodyreal > "$T/changed.out" 2>&1
+is "$(refusals),$(asked password)" 1,1 "the old one is refused once: refusals, questions"
+sleep 62
+is "$(C run 127.0.0.1 $pport nobodyreal)" ok "the user's next step"
+is "$(refusals),$(asked password)" 1,2 "asks and does not send the old one"
+hold e $pport 11
+is "$(grep -c '^up' "$T/e.out")" 11 "11 more sessions"
+is "$(($(logins pw) - l0)),$(refusals),$(asked password)" 3,1,2 "a third login has the new one"
+is "$(secrets)" 0 "secrets found"
+kill $win; win=
+eval "exec $fd_d>&- $fd_e>&-"
+for i in $(seq 60); do [ "$(masters)" = 0 ] && break; sleep 1; done
+is "$(masters)" 0 "ECCE closed: no eccesshmaster is left"
+
+echo "=== a key, and a further login after ECCE was closed"
+ssh-keygen -q -t ed25519 -N '' -f "$T/home/.ssh/id_ed25519"
+podman exec -i ecce-shl-pw sh -c 'd=/home/nobodyreal/.ssh; mkdir -p $d; cat > $d/authorized_keys; chown -R nobodyreal $d; chmod 700 $d' \
+  < "$T/home/.ssh/id_ed25519.pub"
+: > "$T/asked"; l0=$(logins pw)
+open_window
+hold f $pport 10
+sleep 4
+kill $win; win=
+sleep 6
+is "$(store $pport)" ok "a job store gets a further login with a key"
+is "$(($(logins pw) - l0)),$(asked password)" 2,0 "logins, questions"
+eval "exec $fd_f>&-"
+for i in $(seq 50); do [ "$(masters)" = 0 ] && break; sleep 1; done
+is "$(masters)" 0 "the last job ended: no eccesshmaster is left"
+
+echo "=== a question nobody answers"
+rm -f "$T/home/.ssh/id_ed25519"*
+open_window
+hold g $cport 10
+: > "$T/hang"
+C run 127.0.0.1 $cport nobodyreal >/dev/null 2>&1 &
+for i in $(seq 50); do [ -s "$T/hanging" ] && break; sleep 0.2; done
+[ -s "$T/hanging" ]; say $? "a dialog is open"
+kill $(pgrep -u "$(id -u)" -f "^$T/eccehome/bin/testSharedLogin run") $win; win=
+eval "exec $fd_g>&-"
+first() { pgrep -u "$(id -u)" -af "^$T/eccehome/bin/eccesshmaster " | grep -vc -e ' -first '; }
+for i in $(seq 50); do [ "$(first)" = 0 ] && break; sleep 1; done
+is "$(first)" 0 "ECCE closed: the first login has ended"
+fi
 [ $fail = 0 ] && echo "all passed" || for f in "$T"/lost.out "$T"/*.out; do echo "-- $(basename $f)"; sort "$f" | uniq -c | head -4; done
 exit $fail
