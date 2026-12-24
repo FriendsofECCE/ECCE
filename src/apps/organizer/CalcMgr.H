@@ -278,9 +278,11 @@ public:
   // ecce-launch (#687): Launch Selected without dialogs for a request from
   // another process. One line per calculation, "name\tok\tjob id" or
   // "name\tno\treason"; false, with lines empty, while a batch submits.
+  // onLines gets the lines of each calculation as soon as it is submitted.
   bool launchForCommand(const vector<EcceURL>& urls,
                         const LaunchBatch::Target& target,
-                        vector<string>& lines);
+                        vector<string>& lines,
+                        const std::function<void(const vector<string>&)>& onLines = nullptr);
   // lastGeom: end a running job first and start the copy from its last
   // stored geometry. cores > 0 and a non-empty wall ("D H:M" or H:M) are
   // stored as the copy's launch settings. A non-empty basis

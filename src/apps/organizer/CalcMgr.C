@@ -6945,7 +6945,8 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
 
 bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
                                const LaunchBatch::Target& target,
-                               vector<string>& lines)
+                               vector<string>& lines,
+                               const std::function<void(const vector<string>&)>& onLines)
 {
   lines.clear();
   if (p_batch) return false;
@@ -6960,9 +6961,8 @@ bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
   }
   if (tasks.empty()) return true;
   vector<LaunchSelected::Row> rows = LaunchSelected::plan(tasks, target);
-  LaunchSelected::run(rows);
-  for (size_t i = 0; i < rows.size(); i++) {
-    const LaunchSelected::Row& r = rows[i];
+  auto linesOf = [](const LaunchSelected::Row& r) {
+    vector<string> lines;
     //  What was filled in or dropped is said before the result, never blocks.
     if (!r.plan.notes.empty())
       lines.push_back(r.plan.name + "\twarn\t" + r.plan.notes);
@@ -6974,6 +6974,14 @@ bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
       line += "ok\t" + (id.empty() ? string("not reported") : id);
     } else line += "no\t" + r.outcome;
     lines.push_back(line);
+    return lines;
+  };
+  LaunchSelected::run(rows, [&](const LaunchSelected::Row& r) {
+    if (onLines) onLines(linesOf(r));
+  });
+  for (const LaunchSelected::Row& r : rows) {
+    const vector<string> l = linesOf(r);
+    lines.insert(lines.end(), l.begin(), l.end());
   }
   return true;
 }

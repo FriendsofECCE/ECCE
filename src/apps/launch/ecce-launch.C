@@ -16,6 +16,7 @@
  * ECCE session; 3: the Organizer is busy with a Launch Selected batch;
  * 64: usage.
  */
+#include <algorithm>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -47,11 +48,29 @@ const char *const kNoAnswer =
 const char *const kOrganizerEnded =
     "the Organizer ended before answering; the request may have been carried out — check before repeating";
 const int kAckSeconds = 8;          // an Organizer answers at once
-const int kBatchSeconds = 10 * 60;  // a batch submits one by one
+const int kBatchSeconds = 10 * 60;  // for one calculation, not the whole batch
 
 string gReplyId;
 bool gAck = false, gDone = false, gBusy = false, gQueued = false;
-vector<string> gLines;
+bool gProgress = false;   // a result came since the last look
+vector<string> gLines, gPrinted;
+
+// One answer line, "name<TAB>ok|no|warn<TAB>text"; false when it is a refusal.
+bool printLine(const string& line, bool move)
+{
+  size_t a = line.find('\t');
+  size_t b = a == string::npos ? a : line.find('\t', a + 1);
+  if (b == string::npos) { std::cout << line << std::endl; return false; }
+  const string name = line.substr(0, a), ok = line.substr(a + 1, b - a - 1),
+               text = line.substr(b + 1);
+  if (ok == "warn") std::cout << name << ": note: " << text << std::endl;
+  else if (ok == "ok") std::cout << name << ": job id " << text << std::endl;
+  else {
+    std::cout << name << (move ? ": not moved: " : ": not launched: ") << text << std::endl;
+    return false;
+  }
+  return true;
+}
 
 void replyCB(JMSMessage& msg)
 {
@@ -59,6 +78,14 @@ void replyCB(JMSMessage& msg)
   string kind = msg.getProperty("kind");
   if (kind == "ack") { gAck = true; if (msg.getProperty("queued") == "1") gQueued = true; return; }
   int n = msg.getIntProperty("n");
+  if (kind == "progress") {
+    gProgress = true;
+    for (int i = 0; i < n; i++) {
+      gPrinted.push_back(msg.getProperty("line" + std::to_string(i)));
+      (void)printLine(gPrinted.back(), false);
+    }
+    return;
+  }
   for (int i = 0; i < n; i++) gLines.push_back(msg.getProperty("line" + std::to_string(i)));
   gAck = true;
   if (kind == "busy") gBusy = true;
@@ -238,6 +265,10 @@ int main(int argc, char **argv)
     if (gDone) break;
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     if (gAck && !gDone && organizer.gone()) { organizerEnded = true; break; }
+    if (gProgress) {
+      gProgress = false;
+      end = clock::now() + std::chrono::seconds(kBatchSeconds);
+    }
     if (gAck && !gDone && !batchLimitSet) {
       // set once: resetting it every pass would make the limit never fire
       end = clock::now() + std::chrono::seconds(kBatchSeconds);
@@ -253,9 +284,14 @@ int main(int argc, char **argv)
   }
   if (timedOut) {
     if (!gAck) return notRunning();
-    for (size_t i = 0; i < urls.size(); i++)
+    for (size_t i = 0; i < urls.size(); i++) {
+      bool told = false;
+      for (const string& l : gPrinted)
+        if (l.compare(0, leafOf(urls[i]).size() + 1, leafOf(urls[i]) + "\t") == 0) told = true;
+      if (told) continue;
       std::cout << given[i] << ": " << kNoAnswer << " (job name submit__"
                 << leafOf(urls[i]) << ")" << std::endl;
+    }
     return 4;  // no answer: may have been carried out
   }
   if (gBusy) {
@@ -266,15 +302,15 @@ int main(int argc, char **argv)
 
   vector<string> answered;
   for (size_t i = 0; i < gLines.size(); i++) {
-    size_t a = gLines[i].find('\t');
-    size_t b = a == string::npos ? a : gLines[i].find('\t', a + 1);
-    if (b == string::npos) { std::cout << gLines[i] << std::endl; allOk = false; continue; }
-    string name = gLines[i].substr(0, a), ok = gLines[i].substr(a + 1, b - a - 1),
-           text = gLines[i].substr(b + 1);
-    if (ok != "warn") answered.push_back(name);
-    if (ok == "warn") std::cout << name << ": note: " << text << std::endl;
-    else if (ok == "ok") std::cout << name << ": job id " << text << std::endl;
-    else { std::cout << name << (move ? ": not moved: " : ": not launched: ") << text << std::endl; allOk = false; }
+    const size_t a = gLines[i].find('\t');
+    if (a != string::npos && gLines[i].compare(a, 6, "\twarn\t") != 0)
+      answered.push_back(gLines[i].substr(0, a));
+    vector<string>::iterator p = std::find(gPrinted.begin(), gPrinted.end(), gLines[i]);
+    if (p != gPrinted.end()) {          // told when it came
+      gPrinted.erase(p);
+      if (a == string::npos || gLines[i].compare(a, 4, "\tno\t") == 0) allOk = false;
+    }
+    else if (!printLine(gLines[i], move)) allOk = false;
   }
   //  The Organizer answers one line per calculation; match names only when
   //  some are missing, as a stored name need not equal its folder name.

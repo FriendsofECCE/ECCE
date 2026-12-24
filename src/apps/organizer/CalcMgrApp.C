@@ -538,7 +538,8 @@ void CalcMgrApp::launchRequestMCB(JMSMessage& msg)
   vector<string> lines;
   const bool moved = msg.getProperty("move") == "yes";
   if (!(moved ? p_calcMgr->moveLaunchForCommand(urls, target, lines)
-              : p_calcMgr->launchForCommand(urls, target, lines)))
+              : p_calcMgr->launchForCommand(urls, target, lines,
+                    [&reply](const vector<string>& l) { reply("progress", l); })))
     reply("busy", lines);
   else
     reply("done", lines);
