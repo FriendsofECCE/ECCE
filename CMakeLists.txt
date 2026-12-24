@@ -8840,6 +8840,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
   foreach(_t
+    apps/atom_table_cell
     apps/builder_coord_noise
     apps/builder_measure_label
     apps/diffraction_modes

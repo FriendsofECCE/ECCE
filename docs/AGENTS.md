@@ -266,12 +266,13 @@ reads what is drawn and never rebuilds it.
 
 Atom Table with a cell (#992): the basic view gains `x/a`, `y/b`, `z/c`
 (fractional, editable, one `SetCoordinatesCmd` = one undo step) and `Occ.`
-(read-only; 0 in a TAtm means none given and shows as 1; CIF import keeps an
+(read-only; 1 unless the file gives another, a 0 included; CIF import keeps an
 occupancy below 1 on the atom, `dumpPDB` and `CifIO::write` write it). The
 Periodic Builder shows "Formula units per cell: NaCl, Z = 4", from the
 occupancy sums (`include/tdat/CellSites.H`, `formulaUnits`; faces, edges and
 corners drawn as 1/2, 1/4, 1/8 count their share). `ECCE_BUILDER_SCRIPT`:
-`atomtable` prints the rows with the new columns, `cellunits` prints
+`atomtable` prints the rows with the new columns, `atomtable set ROW LABEL
+VALUE` types into a cell (row from 0, the column's heading), `cellunits` prints
 `BUILDER: cellunits <text>`. Tests: `cell_sites` (core, compiles alone),
 `cell_files` (PDB and CIF of NaCl, KCl, LiCl, NaBr, MgO and a NaCl supercell).
 
