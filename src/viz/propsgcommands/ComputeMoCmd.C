@@ -469,10 +469,10 @@ bool ComputeMoCmd::execute()
     grid->name(key);
   } else {
     //  These grids are refined past the requested size (computeFieldView).
-    //  The panel enlarges the box of a deformation density that is cut at
-    //  its faces, so there the box counts too.
+    //  Their name says nothing of the box, so another box of as many points
+    //  has to be computed again.
     bool sameBox = true;
-    if (deformation) {
+    if (fieldView) {
       const char *const from[3] = {"fromX", "fromY", "fromZ"};
       const char *const to[3] = {"toX", "toY", "toZ"};
       for (int k = 0; k < 3; k++)
