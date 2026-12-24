@@ -592,7 +592,7 @@ bool ComputeMoCmd::execute()
       // Get Beta MOs and orbital occupation values
       PropTable *moCoefsBeta = (PropTable*) calc->getProperty("MOBETA");
       bool uhfCalc = (moCoefsBeta != (PropTable*)0);
-      PropVector *orbOccBeta;
+      PropVector *orbOccBeta = 0;
       vector <double> occBeta;
       if (uhfCalc && (doingDensity||doingSpinDensity)) {
         orbOccBeta = (PropVector*) calc->getProperty("ORBOCCBETA");
@@ -624,19 +624,22 @@ bool ComputeMoCmd::execute()
       //  here left it with no MO range, no density array, and a null
       //  dereference on the first grid point.
       if (doingDensity || doingSpinDensity) {
-        startMO = 0;
-        // Find the HOMO
-        bool foundHOMO = false;
-        idx = 0;
-        int nrows = orbOcc->rows();
-        while ((!foundHOMO) && (idx<nrows)) {
-          if (occ[idx] == 0) { 
-            foundHOMO = true;
-            endMO = --idx;
-          } 
-          idx++;
+        //  Up to the highest orbital that holds electrons in either spin:
+        //  one below it may be empty.
+        if (uhfCalc) {
+          occ.resize(std::max(occ.size(), occBeta.size()), 0.0);
+          occBeta.resize(occ.size(), 0.0);
         }
-        if (!foundHOMO) endMO = --idx; // all orbitals are occupied
+        size_t filled = 0;
+        for (size_t i = 0; i < occ.size(); i++)
+          if (occ[i] > 0.0 || (uhfCalc && occBeta[i] > 0.0)) filled = i + 1;
+        if (orbOcc == 0 || (uhfCalc && orbOccBeta == 0) || filled == 0) {
+          cerr << "MO: " << fieldType << " needs the occupations of the orbitals, "
+               << "which this calculation does not have" << endl;
+          cvsg->removeMOGrid(key);
+          return false;
+        }
+        endMO = filled - 1;
 
         density = makeField(gridRes);
 
