@@ -17,7 +17,8 @@ import fetch_test                 # noqa: E402
 import fixture                    # noqa: E402
 import pbc_edit_test as pe        # noqa: E402
 
-SCRIPT = ["wait 2000", "cmd clear", "menu File|From a Database...", "wait 500",
+SCRIPT = ["wait 2000", "menuenabled File|From a Database...",
+          "menu File|From a Database...", "wait 500",
           "fetchdlg search crambin", "wait 4000", "fetchdlg select 1CRN", "fetchdlg state",
           "fetchdlg search nothinghere", "wait 4000", "fetchdlg state",
           "fetchdlg source cod", "fetchdlg search 9008667", "wait 4000",
@@ -32,6 +33,9 @@ def runCase(display, results, case, url, args, verbose, timeout):
     path = os.path.join(work, "fetch.script")
     with open(path, "w") as handle:
         handle.write("\n".join(SCRIPT + ["quit"]) + "\n")
+    #  The fixture is a finished calculation: read-only, where the menu entry
+    #  is grey and a download is not added. An empty Builder takes it.
+    args = args[:args.index("-context")]
     result = apps.run(display, "builder", args=args, windowTimeout=120, settle=timeout,
                       env={"ECCE_BUILDER_SCRIPT": path,
                            "ECCE_FEEDBACK_STDERR": "1",
@@ -45,6 +49,8 @@ def runCase(display, results, case, url, args, verbose, timeout):
     states = re.findall(r"BUILDER: fetchdlg (.*)", log)
     atoms = re.findall(r"BUILDER: atoms=(\d+) lattice=(\w+)", log)
     for what, ok in (
+            ("the menu entry can be chosen",
+             "menuenabled File|From a Database... top=1 item=1" in log),
             ("PDB list", any("rows=2 selected=1CRN assemblies=1" in s for s in states)),
             ("nothing found", any("rows=0" in s and "nothing that matches" in s for s in states)),
             ("COD list", any("rows=1 selected=9008667" in s for s in states)),
