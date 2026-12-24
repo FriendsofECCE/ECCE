@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <map>
+#include <mutex>
 #include <thread>
 
 #ifdef _WIN32
@@ -267,11 +268,22 @@ Spawn::Result launch(const vector<string>& argv, const Spawn::Options& o, bool w
 
 namespace {
 
+// A program started by another thread must never get a pipe's end from the
+// moment between pipe() and the flag: reading would then end with that program.
+#ifndef __linux__
+std::mutex s_starting;     // no pipe2: no program starts in that moment
+#endif
+
 // Both ends close on exec and lie above the standard streams: a dup2 of a
 // descriptor onto itself would keep the flag and close it in the child.
 bool makePipe(int fd[2])
 {
+#ifdef __linux__
+  if (pipe2(fd, O_CLOEXEC) != 0) return false;
+#else
+  std::lock_guard<std::mutex> lock(s_starting);
   if (pipe(fd) != 0) return false;
+#endif
   for (int i = 0; i < 2; i++) {
     const int up = fcntl(fd[i], F_DUPFD_CLOEXEC, 3);
     close(fd[i]);
@@ -364,7 +376,12 @@ int spawnChild(const vector<string>& argv, const Spawn::Options& o, bool wait,
     posix_spawnattr_setpgroup(&at, 0);
   }
   posix_spawnattr_setflags(&at, flags);
-  if (rc == 0) rc = posix_spawnp(&c.pid, av[0], &fa, &at, &av[0], &ev[0]);
+  if (rc == 0) {
+#ifndef __linux__
+    std::lock_guard<std::mutex> lock(s_starting);
+#endif
+    rc = posix_spawnp(&c.pid, av[0], &fa, &at, &av[0], &ev[0]);
+  }
   posix_spawnattr_destroy(&at);
   posix_spawn_file_actions_destroy(&fa);
   shut(in[0]); shut(out[1]); shut(err[1]);

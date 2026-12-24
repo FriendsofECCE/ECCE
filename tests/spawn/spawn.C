@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <atomic>
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -211,6 +212,32 @@ int main(int argc, char **argv)
 #ifndef _WIN32
   nap(200);
   check(waitpid(-1, 0, WNOHANG) < 0 && errno == ECHILD, "no zombie left");
+#endif
+#ifndef _WIN32
+  // Programs started side by side: one that lives on must not hold the pipe of
+  // another, whose output would then end only with it.
+  {
+    std::atomic<int> starting(2);
+    std::atomic<int> late(0), runs(0);
+    std::vector<std::thread> work;
+    for (int t = 0; t < 2; t++)
+      work.push_back(std::thread([&] {
+        for (int i = 0; i < 200; i++) Spawn::start({"sleep", "4"});
+        starting--;
+      }));
+    for (int t = 0; t < 4; t++)
+      work.push_back(std::thread([&] {
+        while (starting > 0) {
+          const auto from = std::chrono::steady_clock::now();
+          Spawn::run({"true"});
+          late += std::chrono::steady_clock::now() - from > std::chrono::seconds(2);
+          runs++;
+        }
+      }));
+    for (auto& t : work) t.join();
+    check(late == 0, "no output waits for another program's end (" + std::to_string(late) +
+                     " of " + std::to_string(runs) + " did)");
+  }
 #endif
   std::cout << (failures ? "FAILED" : "all ok") << std::endl;
   return failures ? 1 : 0;
