@@ -125,6 +125,7 @@ if not match(rb'^\s+1\s+2\s+3\s*$', line):
             break
 
 symmetries, frequencies, intensities, ramans, vectors = [], [], [], [], []
+has_raman = False
 modecount, natoms = 0, 0
 atomlabels = []
 while True:
@@ -148,6 +149,7 @@ while True:
             ir = spaces(line[:-1])[4:]
         elif b'Raman Activ' in line:
             raman = spaces(line[:-1])[4:]
+            has_raman = True
     intensities.extend(ir)
     ramans.extend(raman)
     natoms, atomlabels = 0, []
@@ -191,6 +193,9 @@ for key, values, unit in (('VIBFREQ', frequencies, b'cm-1'),
                            ('VIBIR', intensities, b'KM/Mole'),
                            ('VIBRAM', ramans, b'A^4/AMU'),
                            ('VIBSYM', symmetries, None)):
+    # Not asked for: no property, rather than a flat Raman spectrum of zeros.
+    if key == 'VIBRAM' and not has_raman:
+        continue
     header(key, str(len(symmetries)))
     write(b'rowlabels:\n')
     wrapped(labels)

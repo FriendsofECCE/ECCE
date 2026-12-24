@@ -352,11 +352,6 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       rowlabels: 1-A1 2-A1 3-B2
       values: 135.9769 25.8329 82.7658
       units: KM/Mole
-    key: VIBRAM
-      size: 3
-      rowlabels: 1-A1 2-A1 3-B2
-      values: 0 0 0
-      units: A^4/AMU
     key: VIBSYM
       size: 3
       rowlabels: 1-A1 2-A1 3-B2
