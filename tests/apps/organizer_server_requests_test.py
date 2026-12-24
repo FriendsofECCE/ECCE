@@ -4,7 +4,7 @@
 
     tests/apps/organizer_server_requests_test.py [N]
 
-A folder of N (100) copies of a stored calculation on a data server of its own
+A folder of N (320) copies of a stored calculation on a data server of its own
 is selected, once with one calculation and once with N, and the server's log
 tells how many requests each calculation added.  The table must show the same
 values as the calculation has.
@@ -28,10 +28,11 @@ import apps        # noqa: E402
 import fixture     # noqa: E402
 import run_tests   # noqa: E402
 
-N = 100
+#  More than 300: such a folder was once asked for calculation by calculation.
+N = 320
 CALC = os.path.join(HERE, "fixtures", "calc-water-vib")
-#  Requests one more calculation in the folder may add.
-LIMIT = float(os.environ.get("ECCE_REQUESTS_LIMIT", "2"))
+#  Requests one more calculation in the folder may add: its energy, no more.
+LIMIT = float(os.environ.get("ECCE_REQUESTS_LIMIT", "1.2"))
 failures = []
 
 
@@ -59,9 +60,16 @@ def folder(display, work, count):
     auth = fixture.authFile(
         os.path.join(fixture.stateHome(), ".ECCE", "auth.pipe"), user=user)
     start = os.path.getsize(accessLog())
-    # The tree fills after the table: what it asks for counts as well.
-    ready = lambda: (os.path.exists(snapshot) and
-                     time.time() - os.path.getmtime(snapshot) > 8)
+
+    def ready():
+        # The tree fills after the table: what it asks for counts as well.
+        if (not os.path.exists(snapshot) or
+                time.time() - os.path.getmtime(snapshot) < 8):
+            return False
+        # The table of the folder above is written there first.
+        with open(snapshot) as handle:
+            return sum("calc" in line for line in handle) == count
+
     try:
         result = apps.run(display, "organizer", windowTimeout=60, settle=120,
                           ready=ready,

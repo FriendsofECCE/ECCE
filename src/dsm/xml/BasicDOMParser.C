@@ -48,6 +48,13 @@ void BasicDOMParser::initialize()
 DOMDocument* BasicDOMParser::parse(const InputSource& is,
                              const bool& logErrors)
 {
+  return parse(is, logErrors, true);
+}
+
+
+DOMDocument* BasicDOMParser::parse(const InputSource& is,
+                             const bool& logErrors, bool copy)
+{
   initialize();
 
   XercesDOMParser parser;
@@ -64,11 +71,13 @@ DOMDocument* BasicDOMParser::parse(const InputSource& is,
                errs->isFatal()?ParseException::FATAL:ParseException::WARNING,
                errs->getMessages(), WHERE);
 
-  DOMDocument *pdoc = parser.getDocument();
-  pdoc = (DOMDocument *)pdoc->cloneNode(true);
+  DOMDocument *pdoc = copy
+      ? (DOMDocument *)parser.getDocument()->cloneNode(true)
+      : parser.adoptDocument();
 
   // Maybe we should be throwing an exception here...
   if ((pdoc == 0) || (pdoc && !pdoc->hasChildNodes())) {
+    if (pdoc) pdoc->release();
     throw ParseException( ParseException::WARNING,
                           "Document parsed but its empty", WHERE);
   }
@@ -161,4 +170,14 @@ DOMDocument* BasicDOMParser::parse(const string& data,
   delete memBufIS;
 
   return pdoc;
+}
+
+
+DOMDocument* BasicDOMParser::parseToRead(const string& data,
+                             const bool& logErrors)
+{
+  initialize();
+  MemBufInputSource source((const XMLByte*)data.c_str(), data.size(),
+                           "string", false);
+  return parse(source, logErrors, false);
 }
