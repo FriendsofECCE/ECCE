@@ -47,7 +47,7 @@ SYSTEMS = {'water': {}, 'decane': {'DispCorr': 'Ener'}, 'trpcage': {'constraints
 # Term -> its names in GROMACS, its columns in LAMMPS' (thermo_style).
 TERMS = {
     'bond': (['Bond'], ['E_bond']),
-    'angle': (['Angle', 'U-B'], ['E_angle']),
+    'angle': (['Angle', 'U-B', 'G96Angle', 'Restr. Angles'], ['E_angle']),
     'dihedral': (['Proper Dih.', 'Ryckaert-Bell.', 'Fourier Dih.'], ['E_dihed']),
     'improper': (['Per. Imp. Dih.', 'Improper Dih.'], ['E_impro']),
     'cmap': (['CMAP Dih.'], ['f_cmap']),
@@ -269,14 +269,15 @@ def refusals(folder):
         said = str(e)
     check('fix shake' in said, 'refused by name: four constrained bonds on one atom', said)
     check(LammpsForceField(ff, Settings()).before[2] == 'pair_style lj/cut 10', 'no Coulomb sum without charges')
-    for line, words in (('constraints = all-bonds', 'all-bonds'), ('coulombtype = Reaction-Field', 'reaction-field')):
+    for line, words in (('constraints = all-bonds', 'all-bonds'),
+                        ('coulombtype = Reaction-Field\nepsilon_rf = 78', 'epsilon-rf = 78')):
         (folder / 'bad.mdp').write_text(line + '\n')
         try:
             read_mdp(folder / 'bad.mdp')
             said = 'nothing'
         except ForceFieldError as e:
             said = str(e)
-        check(words in said, 'refused by name: ' + line, said)
+        check(words in said, 'refused by name: ' + line.replace('\n', ', '), said)
 
 
 def main():

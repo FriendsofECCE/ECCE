@@ -59,6 +59,7 @@ parsers/lammps_data.py
 parsers/lammps_job.py
 parsers/lammps_mdsystem.py
 parsers/lammps_metals.py
+parsers/lammps_martini.py
 parsers/lammps_molecules.py
 parsers/lammps_potentials.json
 parsers/lammps_pressures.py

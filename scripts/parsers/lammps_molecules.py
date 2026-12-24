@@ -3,7 +3,7 @@
 
     lammps_molecules.py processed.top conf.gro run.mdp folder
 
-writes lammps.data (and lammps.cmap, CHARMM's torsion maps) and forcefield.lmpin, the lines a run needs before its own
+writes lammps.data (and lammps.cmap, CHARMM's torsion maps, or a Martini molecule's tables) and forcefield.lmpin, the lines a run needs before its own
 (LAMMPS: include forcefield.lmpin), from the description in md_forcefield.py.
 Units are real.  A term LAMMPS has no form for is refused by name.
 """
@@ -80,9 +80,10 @@ class LammpsForceField:
         self.kinds = {k: Types() for k in ('bond', 'angle', 'dihedral', 'improper')}
         self.shake_bonds, self.shake_angles = set(), set()
         self.used = [ff.molecules[name] for name, count in ff.system if count]
+        self.files = {}              # name -> text of what the input reads besides the data
         self.maps = {}               # values of a torsion map -> its number
         # A LAMMPS atom type has one mass; repartitioned hydrogens differ in it.
-        self.atomtypes = sorted({(a.type, a.mass) for m in self.used for a in m.atoms})
+        self.atomtypes = sorted({self.atomtype(m, i) for m in self.used for i in range(len(m.atoms))})
         self.charged = any(a.charge for m in self.used for a in m.atoms)
         for m in self.used:
             self.exclusions(m)
@@ -93,6 +94,11 @@ class LammpsForceField:
         if self.maps:
             self.reading = ' fix cmap crossterm CMAP'
             self.fixes = ['fix cmap all cmap lammps.cmap']
+            self.files['lammps.cmap'] = self.cmap()
+
+    def atomtype(self, m, i):
+        """What makes a LAMMPS atom type: (type, mass) and what a derived class adds."""
+        return m.atoms[i].type, m.atoms[i].mass
 
     # -- nonbonded -------------------------------------------------------
     def exclusions(self, m):
@@ -148,7 +154,7 @@ class LammpsForceField:
                 if not (same(have[0], p.sigma) and same(have[1], p.epsilon)):
                     raise ForceFieldError('%s: the 1-4 pairs of the types %s have different parameters' % (
                         m.name, '-'.join(sorted(key))))
-        types = list(enumerate(self.atomtypes, 1))
+        types = [(i, t[:2]) for i, t in enumerate(self.atomtypes, 1)]
         if len(self.pairstyles) == 1:
             return ['%d %s' % (i, coeff(a, a)) for i, (a, _) in types], \
                 ['pair_coeff %d %d %s' % (i, j, coeff(a, b)) for i, (a, _) in types for j, (b, _) in types
@@ -204,8 +210,11 @@ class LammpsForceField:
             v = t.values
             if t.form == 'urey-bradley':
                 add('angle', t.atoms, 'charmm', (v[1] / 2 / KJ_PER_KCAL, v[0], v[3] / 2 / KJ_PER_KCAL / 100, v[2] * 10))
-            else:
+            elif t.form == 'harmonic':
                 add('angle', t.atoms, 'harmonic', (v[1] / 2 / KJ_PER_KCAL, v[0]))
+            else:
+                raise ForceFieldError('%s, [ angles ] %s: function %d is not converted for atomistic molecules' % (
+                    m.name, ' '.join(str(i + 1) for i in t.atoms), 2 if t.form == 'cosine-squared' else 10))
         for t in m.dihedrals:
             self.dihedral(m, t, add)
         for t in m.cmaps:
@@ -311,8 +320,16 @@ class LammpsForceField:
                 out += [' '.join(points[i:i + 5]) for i in range(0, GRID, 5)]
         return '\n'.join(out) + '\n' if self.maps else ''
 
+    def datacoefficients(self, types):
+        """The lines that stand in the data file and not in the input."""
+        return [] if len(types.styles()) > 1 else types.lines()
+
+    def placed(self, positions, cell):
+        return positions
+
     def data(self, positions, cell, velocities=None):
         """The text of the data file."""
+        positions = self.placed(positions, cell)
         box = Box(cell)
         numbers = {t: i for i, t in enumerate(self.atomtypes, 1)}
         atoms, moving, terms = [], [], {k: [] for k in list(self.kinds) + ['cmap']}
@@ -325,7 +342,7 @@ class LammpsForceField:
             for _ in range(count):
                 molecule += 1
                 for i, a in enumerate(m.atoms, first):
-                    atoms.append('%d %d %d %s %s' % (i + 1, molecule, numbers[a.type, a.mass], num(a.charge),
+                    atoms.append('%d %d %d %s %s' % (i + 1, molecule, numbers[self.atomtype(m, i - first)], num(a.charge),
                                                      ' '.join('%.6f' % x for x in box.place(positions[i]))))
                     if velocities:
                         moving.append('%d %s' % (i + 1, num(*box.place(velocities[i]))))
@@ -343,10 +360,10 @@ class LammpsForceField:
         def section(title, rows):
             if rows:
                 out.extend(['', title, ''] + rows)
-        section('Masses', ['%d %s # %s' % (i, num(mass), t) for i, (t, mass) in enumerate(self.atomtypes, 1)])
+        section('Masses', ['%d %s # %s' % (i, num(mass), t) for i, (t, mass) in enumerate((t[:2] for t in self.atomtypes), 1)])
         section('Pair Coeffs', self.pairdata)
         for k, t in self.kinds.items():
-            section(k.capitalize() + ' Coeffs', [] if len(t.styles()) > 1 else t.lines())
+            section(k.capitalize() + ' Coeffs', self.datacoefficients(t))
         section('Atoms # full', atoms)
         section('Velocities', moving)
         for k in terms:
@@ -358,22 +375,30 @@ class LammpsForceField:
         return '\n'.join(['# ' + n for n in self.notes] + self.before + self.fixes + ['read_data ' + data + self.reading] + self.after) + '\n'
 
 
+def field(ff, settings, accuracy=1e-5):
+    """The writer for these settings; a reaction field is Martini's."""
+    if settings.coulomb == 'reaction-field':
+        from lammps_martini import MartiniField
+        return MartiniField(ff, settings)
+    return LammpsForceField(ff, settings, accuracy)
+
+
 def main(argv):
     if len(argv) != 5:
         sys.exit(__doc__)
     top, gro, mdp, folder = argv[1:]
     try:
-        field = LammpsForceField(read_gromacs(top), read_mdp(mdp))
+        made = field(read_gromacs(top), read_mdp(mdp))
         positions, velocities, cell = read_gro(gro)
-        text = field.data(positions, cell, velocities)
+        text = made.data(positions, cell, velocities)
     except (ForceFieldError, ValueError, OSError) as e:
         sys.exit('lammps_molecules.py: %s' % e)
     Path(folder).mkdir(parents=True, exist_ok=True)
     (Path(folder) / 'lammps.data').write_text(text)
-    if field.maps:
-        (Path(folder) / 'lammps.cmap').write_text(field.cmap())
-    (Path(folder) / 'forcefield.lmpin').write_text(field.input())
-    for note in field.notes:
+    for name, content in made.files.items():
+        (Path(folder) / name).write_text(content)
+    (Path(folder) / 'forcefield.lmpin').write_text(made.input())
+    for note in made.notes:
         print('note: ' + note)
 
 
