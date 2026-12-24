@@ -2025,7 +2025,7 @@ const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
         g.elements, p_inNames, p_inResidueOf, p_inResidues, lig, p_inBonds);
     r = ResidueContacts::ligandContactsAddingH(g.elements, g.xyz, p_inResidueOf, p_inResidues,
           p_inNames, lig, HydrogenBondsCmd::maxDistance(), HydrogenBondsCmd::maxAngle(),
-          ResidueContacts::kDistance, &ch);
+          ResidueContacts::kDistance, &ch, &p_inBonds);
   }
   return p_contacts[rank] = r;
 }
@@ -2038,7 +2038,8 @@ std::vector<string> EnsemblePropertyPanel::contactTokens(int rank)
     string t;
     if (p_multiChain && c.residue.chain != ' ') t = string(1, c.residue.chain) + ":";
     t += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
-         (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "");
+         (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "") +
+         (c.piStack ? "=" : "") + (c.cationPi ? "^" : "") + (c.halogen ? "x" : "");
     out.push_back(t);
   }
   return out;
@@ -2129,6 +2130,8 @@ string EnsemblePropertyPanel::contactStatus(int rank)
   if (!legend.empty()) s += "; " + legend;
   const string sbLegend = ResidueContacts::saltBridgeLegend(r);
   if (!sbLegend.empty()) s += "; " + sbLegend;
+  const string ringLegend = ResidueContacts::ringLegend(r);
+  if (!ringLegend.empty()) s += "; " + ringLegend;
   return s;
 }
 
@@ -2151,8 +2154,12 @@ string EnsemblePropertyPanel::rmsdInfo()
 string EnsemblePropertyPanel::contactInfo(int rank)
 {
   const ResidueContacts::Result& r = contactsFor(rank);
-  int hb = 0, sb = 0;
-  for (const ResidueContacts::Contact& c : r.shown) { hb += c.hbond; sb += c.saltBridge; }
+  int hb = 0, sb = 0, pp = 0, cp = 0, xb = 0;
+  for (const ResidueContacts::Contact& c : r.shown) {
+    hb += c.hbond; sb += c.saltBridge;
+    pp += c.piStack; cp += c.cationPi; xb += c.halogen;
+  }
+  const bool rings = r.rings == ResidueContacts::Rings::Judged;
   char dmin[32];
   snprintf(dmin, sizeof dmin, "%.2f", r.saltBridgeMin);
   return "rank=" + std::to_string(rank) + " " + contactStatus(rank) + " hbonds=" +
@@ -2160,6 +2167,9 @@ string EnsemblePropertyPanel::contactInfo(int rank)
          " saltbridges=" + (r.saltBridges == ResidueContacts::SaltBridges::Judged
                             ? std::to_string(sb) : string("unjudged")) +
          " sbmin=" + (r.saltBridgeMin < 0 ? string("none") : string(dmin)) +
+         " pistack=" + (rings ? std::to_string(pp) : string("unjudged")) +
+         " cationpi=" + (rings ? std::to_string(cp) : string("unjudged")) +
+         " halogen=" + (rings ? std::to_string(xb) : string("unjudged")) +
          " residues=" + contactCell(rank);
 }
 
@@ -2255,15 +2265,22 @@ void EnsemblePropertyPanel::updateRefNote()
         "Receptor residues with a ligand heavy atom within 4.5 Å; the most "
         "contacting " + std::to_string(ResidueContacts::kMax) + " are labelled."));
     lines.push_back(std::make_pair(
-        string("Marks: * hydrogen bond, + salt bridge, ? not judged"),
+        string("Marks: * hydrogen bond, + salt bridge, = pi stack, ^ cation-pi, "
+               "x halogen bond, ? not judged"),
         "A salt bridge is a charged ligand atom within " +
         std::to_string((int)ResidueContacts::kSaltBridgeDistance) +
         " A of an opposite formal charge on the residue; ? marks a residue whose "
-        "charge could not be assigned."));
+        "charge could not be assigned.  = is two aromatic rings face to face or "
+        "edge to face, ^ a cation over a ring face, x a C-X...O/N/S along the "
+        "halogen's axis."));
     const string hyd = ResidueContacts::hydrogenShort(r);
     if (!hyd.empty())
       lines.push_back(std::make_pair("Hydrogens: " + hyd,
                                      ResidueContacts::hydrogenLegend(r) + "."));
+    const string rings = ResidueContacts::ringShort(r);
+    if (!rings.empty())
+      lines.push_back(std::make_pair("Rings: " + rings,
+                                     ResidueContacts::ringLegend(r) + "."));
     const string salt = ResidueContacts::saltBridgeShort(r);
     if (!salt.empty())
       lines.push_back(std::make_pair("Salt bridges: " + salt,
@@ -2302,7 +2319,7 @@ void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
     if (col == p_rmsdCol) tip = rmsdTip(rank);
     else if (col == p_contactCol)
       tip = "Receptor residues with a ligand heavy atom within 4.5 Å, most contacts first, at most " +
-            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 Å of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " +
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 Å of an opposite formal charge), = pi stack, ^ cation-pi, x halogen bond, ? = salt bridge not judged (no charge assignment). " +
             contactStatus(rank) + "\n" + contactCell(rank);
   }
   over->SetToolTip(wxString::FromUTF8(tip.c_str()));

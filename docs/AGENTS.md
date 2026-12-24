@@ -1863,6 +1863,21 @@ whole result is `unjudged` and the status says "salt bridges could not be judged
 hydrogens needs bond-order perception, which the panel does not do. A contacting residue that
 is not a standard amino acid (e.g. HEM) is unjudged on its own row only: it gets a `?`
 in `residues=` (e.g. `HEM401?`), the status names it, and the other rows stay judged.
+`pistack=<n>|unjudged cationpi=<n>|unjudged halogen=<n>|unjudged` (#1369): the three
+interaction types that need rings. All three are judged only when the ligand's bonds
+are in the pose; a pose read back from a PDBQT carries none, so they print `unjudged`
+and the status says "pi stacking, cation-pi and halogen bonds could not be judged:
+the ligand's bonds are not in the pose". The receptor's aromatic rings come from
+residue and atom names (PHE, TYR, TRP's two rings, HIS and its HID/HIE/HIP/HSD/HSE/HSP
+spellings), never perception; the ligand's are perceived from its bonds. `=` in
+`residues=` marks a pi stack: two ring planes within 30 degrees and centroids within
+5.5 A slipped by at most 2.0 A (face to face), or planes past 60 degrees with one
+ring's edge on the other's axis (edge to face). Angles in between get no mark, and two
+rings side by side in one plane are not a stack. `^` marks cation-pi: a Lys NZ or
+Arg NE/NH1/NH2, or a positive ligand atom, within 6.0 A of a ring centroid and within
+30 degrees of its normal, i.e. over the face and not in the plane. `x` marks a halogen
+bond: a ligand Cl, Br or I within 4.0 A of a receptor O, N or S with the C-X...A angle
+at least 140 degrees, so the acceptor is at the sigma hole.
 The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
 `contacts`, `contacts_total`. The key table's column is "RMSD to selected"; for a
 Poses ensemble it is "Ligand RMSD to selected" and the fit covers the ligand atoms

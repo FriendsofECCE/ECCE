@@ -25,6 +25,15 @@ std::vector<size_t> topByCount(const std::vector<int>& counts, size_t max)
 }
 
 namespace {
+std::string trim(const std::string& s)
+{
+  size_t a = s.find_first_not_of(' ');
+  if (a == std::string::npos) return "";
+  return s.substr(a, s.find_last_not_of(' ') - a + 1);
+}
+
+bool isHalogenZ(int z) { return z == 17 || z == 35 || z == 53; }
+
 double d2(const std::vector<double>& x, int a, int b)
 {
   double s = 0;
@@ -77,7 +86,9 @@ Charges makeCharges(const std::vector<int>& el, const std::vector<std::string>& 
 Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz,
                       const std::vector<int>& residueOf, const std::vector<Residue>& residues,
                       const std::vector<int>& ligand, double hbDist, double hbAngle,
-                      double distance, const Charges* charges)
+                      double distance, const Charges* charges,
+                      const std::vector<std::string>* names,
+                      const std::vector<LigandBond>* bonds)
 {
   Result out;
   const int n = (int)el.size();
@@ -182,8 +193,74 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
     }
   }
 
+  // Ring interactions and halogen bonds (#1369).  All three need the ligand's bonds:
+  // without them there is nothing to perceive a ring from and no neighbour to take the
+  // halogen's angle at, and a guess would put a named interaction on the picture.
+  std::vector<char> pipi(residues.size(), 0), catpi(residues.size(), 0),
+                    halo(residues.size(), 0);
+  if (bonds == NULL || bonds->empty())
+    out.ringNote = "the ligand's bonds are not in the pose "
+                   "(a PDBQT carries none, so rings cannot be perceived)";
+  else if (names == NULL || names->size() != (size_t)n)
+    out.ringNote = "the structure carries no PDB atom names, so the receptor's "
+                   "aromatic side chains cannot be identified";
+  if (out.ringNote.empty()) {
+    out.rings = Rings::Judged;
+    const std::vector<AromaticRing> lig = ligandRings(el, xyz, ligand, *bonds);
+    const std::vector<AromaticRing> rec = receptorRings(el, xyz, *names, residueOf, residues);
+    out.ligandAromaticRings = (int)lig.size();
+    for (size_t a = 0; a < rec.size(); a++) {
+      const int r = rec[a].residue;
+      if (r < 0 || !counts[r] || touch[r] == 0) continue;
+      for (size_t b = 0; b < lig.size(); b++)
+        if (Internal::piStacked(rec[a], lig[b])) { pipi[r] = 1; break; }
+    }
+    // Cation-pi, both ways round: a charged receptor atom over a ligand ring, and a
+    // charged ligand atom over an aromatic side chain.  The receptor's charges come
+    // from the residue table and are known even when the ligand's are not.
+    for (int j = 0; j < n; j++) {
+      const int r = residueOf[j];
+      if (isLig[j] || r < 0 || !counts[r] || touch[r] == 0 || catpi[r] || el[j] <= 1) continue;
+      int q = 0;
+      if (!receptorCharge(residues[r].name, trim((*names)[j]), q) || q <= 0) continue;
+      for (size_t b = 0; b < lig.size(); b++)
+        if (Internal::cationOverRing(lig[b], &xyz[3*j])) { catpi[r] = 1; break; }
+    }
+    if (out.saltBridges == SaltBridges::Judged) {
+      for (int i : ligand) {
+        if (i < 0 || i >= n || el[i] <= 1 || formal(i) <= 0) continue;
+        for (size_t a = 0; a < rec.size(); a++) {
+          const int r = rec[a].residue;
+          if (r < 0 || !counts[r] || touch[r] == 0 || catpi[r]) continue;
+          if (Internal::cationOverRing(rec[a], &xyz[3*i])) catpi[r] = 1;
+        }
+      }
+    }
+    // Halogen bonds: the ligand's halogen, its one heavy neighbour, and an O, N or S
+    // of the receptor.
+    std::map<int,int> neighbour;
+    for (const LigandBond& b : *bonds) {
+      if (b.i < 0 || b.j < 0 || b.i >= n || b.j >= n) continue;
+      if (isHalogenZ(el[b.i]) && el[b.j] > 1) neighbour[b.i] = b.j;
+      if (isHalogenZ(el[b.j]) && el[b.i] > 1) neighbour[b.j] = b.i;
+    }
+    for (int i : ligand) {
+      std::map<int,int>::const_iterator nb = neighbour.find(i);
+      if (nb == neighbour.end()) continue;
+      for (int j = 0; j < n; j++) {
+        const int r = residueOf[j];
+        if (isLig[j] || r < 0 || !counts[r] || touch[r] == 0 || halo[r]) continue;
+        if (el[j] != 7 && el[j] != 8 && el[j] != 16) continue;
+        if (Internal::halogenBond(&xyz[3*nb->second], &xyz[3*i], &xyz[3*j])) halo[r] = 1;
+      }
+    }
+  }
+
   for (size_t r : topByCount(touch)) {
     Contact c;
+    c.piStack = pipi[r] != 0;
+    c.cationPi = catpi[r] != 0;
+    c.halogen = halo[r] != 0;
     c.saltBridge = sb[r] != 0;
     c.saltBridgeUnjudged = sbUnjudged[r] != 0;
     c.residue = residues[r];
@@ -206,6 +283,22 @@ const char* hydrogensWord(const Result& r)
 const char* saltBridgesWord(const Result& r)
 {
   return r.saltBridges == SaltBridges::Judged ? "yes" : "no";
+}
+
+const char* ringsWord(const Result& r)
+{
+  return r.rings == Rings::Judged ? "yes" : "no";
+}
+
+std::string ringLegend(const Result& r)
+{
+  if (r.rings == Rings::Judged) return "";
+  return "pi stacking, cation-pi and halogen bonds could not be judged: " + r.ringNote;
+}
+
+std::string ringShort(const Result& r)
+{
+  return r.rings == Rings::Judged ? "" : "pi and halogen contacts not judged";
 }
 
 std::string saltBridgeLegend(const Result& r)
@@ -247,9 +340,11 @@ Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<doubl
                              const std::vector<Residue>& residues,
                              const std::vector<std::string>& names,
                              const std::vector<int>& ligand, double hbDist, double hbAngle,
-                             double distance, const Charges* charges)
+                             double distance, const Charges* charges,
+                             const std::vector<LigandBond>* bonds)
 {
-  Result r = ligandContacts(el, xyz, residueOf, residues, ligand, hbDist, hbAngle, distance, charges);
+  Result r = ligandContacts(el, xyz, residueOf, residues, ligand, hbDist, hbAngle, distance,
+                            charges, &names, bonds);
   if (r.hydrogens != Hydrogens::None) return r;
   const int n = (int)el.size();
   if (n == 0 || xyz.size() < (size_t)3 * n || residueOf.size() != (size_t)n) return r;
@@ -302,7 +397,12 @@ Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<doubl
     const int lo = std::min(b.i, b.j), hi = std::max(b.i, b.j);
     if (hi >= n && lo < n) res2[hi] = residueOf[lo];
   }
-  Result out = ligandContacts(el2, xyz2, res2, residues, ligand, hbDist, hbAngle, distance, charges);
+  // names2: the placed hydrogens get the name their heavy atom's residue would give
+  // them; nothing here reads a hydrogen's name, but the vector must match el2.
+  std::vector<std::string> names2 = names;
+  names2.resize(el2.size(), "H");
+  Result out = ligandContacts(el2, xyz2, res2, residues, ligand, hbDist, hbAngle, distance,
+                              charges, &names2, bonds);
   out.hydrogens = Hydrogens::Added;
   out.hydrogenNote = std::to_string(added) + " receptor hydrogens";
   return out;

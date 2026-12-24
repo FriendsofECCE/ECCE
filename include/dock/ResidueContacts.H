@@ -25,6 +25,9 @@ struct Residue { std::string name; int number = 0; char chain = ' '; };
 struct Contact {
   Residue residue; int contacts = 0; bool hbond = false; bool saltBridge = false;
   bool saltBridgeUnjudged = false;   ///< this residue has no charge assignment (e.g. HEM)
+  bool piStack = false;              ///< aromatic ring of this residue stacked on one of the ligand's
+  bool cationPi = false;             ///< a cation of one side over the other side's ring face
+  bool halogen = false;              ///< ligand C-X...acceptor of this residue, X = Cl, Br, I
 };
 
 /// Where the hydrogens behind the hydrogen-bond marks came from.
@@ -37,6 +40,16 @@ enum class Hydrogens {
 /// Whether a salt bridge could be looked for at all (#1295).  Formal charges default to 0,
 /// so 0 is not "neutral" unless the source said so: "none found" and "could not be
 /// judged" are different claims.
+/// Whether the ring-based interactions (pi-pi, cation-pi) and halogen bonds could be
+/// looked for (#1369).  All three need the ligand's bonds: rings have to be perceived,
+/// and a halogen bond is an angle at the halogen, so its neighbour must be known.  A
+/// pose read back from a PDBQT carries neither, and guessing gives labels that are
+/// confidently wrong -- worse in a teaching figure than an unlabelled contact.
+enum class Rings {
+  NotJudged,  ///< no bonds for the ligand (see ringNote); no mark is made either way
+  Judged      ///< looked for; the marks, possibly none, are the answer
+};
+
 enum class SaltBridges {
   NotJudged,  ///< the ligand's charges are unknown (see saltBridgeNote)
   Judged      ///< looked for; the marks (possibly none) are the answer, except on rows
@@ -82,6 +95,9 @@ struct Result {
   std::string hydrogenNote;      ///< why None, or what was added
   SaltBridges saltBridges = SaltBridges::NotJudged;
   std::string saltBridgeNote;    ///< why NotJudged
+  Rings rings = Rings::NotJudged;
+  std::string ringNote;          ///< why NotJudged
+  int ligandAromaticRings = 0;   ///< rings found on the ligand, for the hook line
   double saltBridgeMin = -1;     ///< shortest charged ligand atom to opposite receptor atom, A; -1 none
   std::string unjudgedResidues;  ///< "HEM401, ..." when Judged but some rows were not
   /// Why not one residue could be named: the structure carries no residue information
@@ -90,6 +106,56 @@ struct Result {
 };
 
 constexpr double kSaltBridgeDistance = 4.0;  ///< charged receptor atom to opposite ligand atom, Angstrom
+
+// Ring and halogen geometry (#1369).  The cut-offs are the ones LigPlot+, PLIP and
+// PoseView agree on; they are deliberately tight, since a mark claims a named
+// interaction rather than a contact.
+constexpr double kPiCentroidDistance = 5.5;  ///< ring centroid to ring centroid, Angstrom
+constexpr double kPiParallelAngle = 30.0;    ///< planes within this: face to face
+constexpr double kPiPerpendicularAngle = 60.0; ///< planes past this: edge to face (T-shaped)
+constexpr double kPiOffset = 2.0;            ///< face-to-face slip allowed, Angstrom
+constexpr double kCationPiDistance = 6.0;    ///< cation to ring centroid, Angstrom
+constexpr double kCationPiOffAxis = 30.0;    ///< cation off the ring normal, degrees
+constexpr double kHalogenDistance = 4.0;     ///< halogen to acceptor, Angstrom
+constexpr double kHalogenAngle = 140.0;      ///< C-X...A, degrees: the sigma hole is on the axis
+
+/// An aromatic ring for the geometry above: the atom indices, its centroid and the
+/// normal of its best plane.  Exposed so the tests can state a ring directly.
+struct AromaticRing {
+  std::vector<int> atoms;
+  double centre[3] = {0, 0, 0};
+  double normal[3] = {0, 0, 1};
+  int residue = -1;             ///< index into the residue list, -1 for the ligand
+};
+
+/// Aromatic rings of the receptor, from residue and atom names alone (PHE, TYR, TRP's
+/// two rings, HIS and its protonation spellings): no perception, so nothing to be
+/// wrong about.  Atoms of a residue the table does not name give no ring.
+std::vector<AromaticRing> receptorRings(const std::vector<int>& elements,
+                                        const std::vector<double>& xyz,
+                                        const std::vector<std::string>& names,
+                                        const std::vector<int>& residueOf,
+                                        const std::vector<Residue>& residues);
+
+/// The three geometry tests themselves, so a test can state a geometry and ask.
+namespace Internal {
+/// Two aromatic rings face to face (planes within kPiParallelAngle, slipped by at most
+/// kPiOffset) or edge to face (planes past kPiPerpendicularAngle, the edge on the
+/// other's axis).  The angles in between get no name.
+bool piStacked(const AromaticRing& a, const AromaticRing& b);
+/// A cation within kCationPiDistance of a ring centroid and within kCationPiOffAxis of
+/// its normal, i.e. over the face rather than in the plane.
+bool cationOverRing(const AromaticRing& ring, const double* cation);
+/// C-X...A within kHalogenDistance and at least kHalogenAngle at the halogen.
+bool halogenBond(const double* carbon, const double* halogen, const double* acceptor);
+}
+
+/// Aromatic rings of the ligand, perceived from its bonds (DockMol's smallest set of
+/// smallest rings, then its aromaticity).  Empty when @p bonds is empty.
+std::vector<AromaticRing> ligandRings(const std::vector<int>& elements,
+                                      const std::vector<double>& xyz,
+                                      const std::vector<int>& ligand,
+                                      const std::vector<LigandBond>& bonds);
 
 /// "yes" or "no" (could not be judged), as `poses contacts` prints it.
 const char* saltBridgesWord(const Result& r);
@@ -108,13 +174,26 @@ std::string hydrogenLegend(const Result& r);
 std::string hydrogenShort(const Result& r);
 std::string saltBridgeShort(const Result& r);
 
+/// "yes" or "no" (could not be judged), as `poses contacts` prints it.
+const char* ringsWord(const Result& r);
+/// Legend text: why pi stacking, cation-pi and halogen bonds carry no mark; empty when
+/// they were judged.
+std::string ringLegend(const Result& r);
+/// The same caveat in a few words, for a labelled line in a narrow panel (#1417).
+std::string ringShort(const Result& r);
+
 /// elements/xyz: every atom of a pose (3 doubles each); residueOf: per atom an index
 /// into residues or -1; ligand: atom indices.  Waters, ions and additives (LigandSelect::
 /// residueClass) never count.  hbondMaxDist/hbondMaxAngle: HydrogenBondsCmd's settings.
+/// names (PDB atom names) and bonds (the ligand's, as makeCharges takes them) are what
+/// the ring interactions and halogen bonds need; without either, rings stay NotJudged
+/// and no pi or halogen mark is made (#1369).
 Result ligandContacts(const std::vector<int>& elements, const std::vector<double>& xyz,
                       const std::vector<int>& residueOf, const std::vector<Residue>& residues,
                       const std::vector<int>& ligand, double hbondMaxDist, double hbondMaxAngle,
-                      double distance = kDistance, const Charges* charges = nullptr);
+                      double distance = kDistance, const Charges* charges = nullptr,
+                      const std::vector<std::string>* names = nullptr,
+                      const std::vector<LigandBond>* bonds = nullptr);
 
 /// As ligandContacts, but a structure without hydrogens gets polar receptor hydrogens
 /// (DockProtonator, the code behind ecce-pdbqt) on a COPY, for the marks only; the
@@ -126,7 +205,8 @@ Result ligandContactsAddingH(const std::vector<int>& elements, const std::vector
                              const std::vector<std::string>& names,
                              const std::vector<int>& ligand, double hbondMaxDist,
                              double hbondMaxAngle, double distance = kDistance,
-                             const Charges* charges = nullptr);
+                             const Charges* charges = nullptr,
+                             const std::vector<LigandBond>* bonds = nullptr);
 
 struct Box { bool valid = false; double centre[3] = {0, 0, 0}, size[3] = {0, 0, 0}; };
 
