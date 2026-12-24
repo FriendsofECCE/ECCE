@@ -46,7 +46,12 @@ positions. A short re-equilibration is therefore not needed: the production
 goes on at the temperature the equilibration reached. What does not travel is
 the state of the thermostat and barostat (the .cpt file), so these start
 afresh with the first steps; with the usual coupling times that is a few
-picoseconds at most.
+picoseconds at most. The same holds for a step you made before the first
+run had finished. A run made from a ready .tpr file has no .gro to replace: a
+step that is to continue it does not become Ready, and its box says why.
+
+**Deleting a step** deletes that step only. The steps after it stay and lose
+their link to it.
 
 ## Making a workflow
 

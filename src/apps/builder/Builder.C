@@ -2683,7 +2683,7 @@ void Builder::toggleModeButton(int modeId)
 
   //  Drawing here directly would run outside a paint, where macOS and
   //  Windows have no current GL context and Coin dereferences a null string.
-  p_viewer->getSceneManager()->scheduleRedraw();
+  p_viewer->requestRedraw();
 
   p_modeToolbar->ToggleTool(ID_MODE_SELECT, modeId == ID_MODE_SELECT);
   p_modeToolbar->ToggleTool(ID_MODE_ROTATE, modeId == ID_MODE_ROTATE);
@@ -10155,6 +10155,8 @@ void Builder::quit(const bool& allowCancel)
   //  which would run a close queued meanwhile while p_closing is still set
   //  ("close already in progress", the second Quit lost).
   if (ret != wxID_CANCEL) {
+    //  Winding down the panels would draw the scene again, unseen.
+    if (p_viewer) p_viewer->stopDrawing();
     // unset focus of all viz prop panels
     // this fixes seg fault if we're animating a trj, geom trace, vib, etc
     set<VizPropertyPanel*> panels = VizPropertyPanel::getPanels("", "", this);

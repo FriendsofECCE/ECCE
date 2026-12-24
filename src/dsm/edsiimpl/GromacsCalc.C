@@ -1,6 +1,7 @@
 #include <array>
 #include <cstdio>
 #include <sstream>
+#include <memory>
 #include <vector>
 
 #include "dsm/GromacsCalc.H"
@@ -258,29 +259,32 @@ bool setStructure(TaskJob* run, const Fragment& frag, string& why)
   return true;
 }
 
-bool continueFromFinal(TaskJob* copy, string& why)
+bool continueFromFinal(TaskJob* run, TaskJob* source, string& why)
 {
-  EcceURL u = startGro(copy);
+  EcceURL u = startGro(run);
   if (u.toString().empty()) {
     why = "a run made from a ready .tpr has no .gro to take the final "
-          "frame; the copy runs the same .tpr again";
+          "frame";
     return false;
   }
-  const string last = finalGro(copy);
-  if (last.empty()) {
-    why = "the run wrote no final frame; the copy keeps the starting "
-          "structure";
+  const string last = finalGro(source);
+  std::unique_ptr<Fragment> f(groFragment(last));
+  if (!f) {
+    why = "the run wrote no final frame";
     return false;
   }
-  if (!putInput(copy, u.getFilePathTail(), last)) {
+  string own, unused;
+  if (!readUrl(u, own)) {
+    why = "the .gro file to replace could not be read";
+    return false;
+  }
+  // Only for its check that the atoms are the same.
+  if (!replaceCoordinates(own, *f, unused, why)) return false;
+  if (!putInput(run, u.getFilePathTail(), last)) {
     why = "the final frame could not be stored";
     return false;
   }
-  if (ChemistryTask* ct = dynamic_cast<ChemistryTask*>(copy))
-    if (Fragment* f = groFragment(last)) {
-      ct->fragment(f);
-      delete f;
-    }
+  if (ChemistryTask* ct = dynamic_cast<ChemistryTask*>(run)) ct->fragment(f.get());
   return true;
 }
 

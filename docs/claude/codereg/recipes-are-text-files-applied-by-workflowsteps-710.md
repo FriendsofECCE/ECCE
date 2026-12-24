@@ -25,7 +25,8 @@ issues: [710, 674, 808, 847, 901, 902]
   and launched steps. `launchReadySteps` still refreshes at launch. Both
   paths act on recipe steps; a hand-made (New step) step is re-carried only
   when its source had not run when it was made (`ecce:workflow.carry`, set
-  in `create`, cleared once carried, #926): otherwise New step > CREST kept
+  in `create`, cleared once carried, #926; a carry that fails keeps it, with
+  the reason in `kNotReadyProp`, and the step stays Created): otherwise New step > CREST kept
   the inserted xTB step's *input* structure.
 - Ready is exact (#926): `prepareStep` handles hand-made steps that have a
   source, but writes input and sets Ready only for the xTB step New step

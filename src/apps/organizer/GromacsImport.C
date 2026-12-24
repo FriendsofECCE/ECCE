@@ -17,6 +17,7 @@
 #include "comm/JobParser.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSI.H"
+#include "util/InvalidException.H"
 #include "dsm/GromacsIncludes.H"
 #include "dsm/GromacsStructure.H"
 #include "dsm/TaskJob.H"
@@ -417,7 +418,15 @@ string createGromacsRun(Resource* parent, const string& mdp,
     message = "could not create the GROMACS run";
     return "";
   }
-  if (study) study->addMemberAsTarget(task, 0);
+  if (study)
+    try {
+      study->addMemberAsTarget(task, 0);
+    }
+    catch (InvalidException& ex) {
+      message = ex.what();
+      md->remove();
+      return "";
+    }
   const string url = md->getURL().toString();
   bool ok = true;
   string note;
@@ -434,7 +443,8 @@ string createGromacsRun(Resource* parent, const string& mdp,
   }
   if (!ok) {
     message = "could not store the files: " + md->messages();
-    return url;
+    md->remove();                            // leaves the study too
+    return "";
   }
 
   if (tpr.empty()) {

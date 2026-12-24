@@ -1,3 +1,7 @@
+#include <string>
+#include <unordered_set>
+
+#include <wx/dcclient.h>
 #include <algorithm>
 
 #include <wx/clipbrd.h>
@@ -257,4 +261,30 @@ void ewxGrid::closeCellText()
   wxTextCtrl *t = p_cellText;
   p_cellText = 0;
   t->Destroy();
+}
+
+
+void ewxGrid::autoSizeColumnsOfLongTable()
+{
+  wxClientDC dc(GetGridWindow());
+  for (int col = 0; col < GetNumberCols(); ++col) {
+    std::unordered_set<std::string> measured;
+    int width = 0;
+    for (int row = 0; row < GetNumberRows(); ++row) {
+      std::string text(GetCellValue(row, col).utf8_str());
+      for (char &c : text) if (c >= '0' && c <= '9') c = '0';
+      if (!measured.insert(text).second) continue;
+      wxGridCellAttr *attr = GetCellAttr(row, col);
+      wxGridCellRenderer *renderer = attr->GetRenderer(this, row, col);
+      width = wxMax(width, renderer->GetBestSize(*this, *attr, dc, row, col).x);
+      renderer->DecRef();
+      attr->DecRef();
+    }
+    dc.SetFont(GetLabelFont());
+    width = wxMax(width, dc.GetMultiLineTextExtent(GetColLabelValue(col)).x);
+    //  The same margin as wxGrid's own.
+    width = width ? width + 10 : GetDefaultColSize();
+    SetColMinimalWidth(col, width);
+    SetColSize(col, width);
+  }
 }

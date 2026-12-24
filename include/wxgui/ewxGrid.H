@@ -34,6 +34,9 @@ class ewxGrid : public wxGrid
     //  selection (else the cursor's cell).  What Copy/Copy all put on the
     //  clipboard (#408).
     wxString copyText(bool all) const;
+    //  AutoSizeColumns(true) for a table of many rows: cells that differ
+    //  only in their digits are as wide as each other and measured once.
+    void autoSizeColumnsOfLongTable();
     //  A read-only cell's text in a field over the cell, all selected, so
     //  part of it can be selected and copied (#408); a double-click opens it.
     wxTextCtrl *showCellText(int row, int col);
