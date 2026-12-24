@@ -3255,6 +3255,8 @@ in sigma (`length_unit: sigma`, `bead_types:`, `bead_list:` in
 after the launch the structure is the whole box with its cell, not one molecule.
 Only a code whose `.edml` has `<SupportsBeads>true` takes such a structure; the
 Calculation Editor, `ecce-launch` and every `ai.<code>` refuse the others.
+The Launcher's **Threads per MPI process** needs `<SupportsThreadsPerProcess>true`
+in the `.edml` (CP2K has it); without it a job from the Launcher runs with 1.
 
 Theory `ReaxFF` (#1177) needs `ES.Theory.LAMMPS.Potential`: a file name of
 `scripts/parsers/lammps_potentials.json` (`ffield.reax.cho`; the text after the

@@ -158,6 +158,8 @@ class LaunchPanel : public WxLauncherGUI,
         bool getAuthorization(AuthEvent& event);
         void setProcessors(int n);
         void setThreads(int n);
+        /** Tests: show the fields as for a calculation of this program. */
+        void setScriptCode(const string& name);
         void setGpus(int n, const string& type);
         void setWallTime(long minutes);
         void stageLaunchMenuItemClickCB(wxCommandEvent& event);
@@ -245,6 +247,8 @@ class LaunchPanel : public WxLauncherGUI,
         void showGpus(int n, const string& type);
         const Queue *selectedQueue() const;
         void refreshRanksInfo();
+        bool usesThreadsPerProcess() const;
+        int threadsPerProcess() const;
         string ranksWarning() const;
 
         void refreshPasswords(const string& shellName,
@@ -307,6 +311,8 @@ class LaunchPanel : public WxLauncherGUI,
         ewxStaticText       *p_coresWarnStaticText;
         ewxPanel            *p_threadsPanel;
         wxSpinCtrl          *p_threadsSpin;
+        wxSizer             *p_threadsRow;
+        string               p_scriptCode;
         ewxPanel            *p_gpuPanel;
         wxSpinCtrl          *p_gpuSpin;
         wxChoice            *p_gpuTypeChoice;

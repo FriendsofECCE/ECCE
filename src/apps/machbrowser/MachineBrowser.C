@@ -302,6 +302,15 @@ void MachineBrowser::refreshList()
     this->updateListModel();
     p_machView->update();
     p_slctElmt = (MachineTableElement *)(p_machView->getSelectedElement());
+
+    if (getenv("ECCE_TEST_ORGANIZER") != NULL)      // ecce_launch_test.py
+    {
+        string names;
+        for (int i = 0; i < MachinePreferences::countItems(); i++)
+            if (findTableElement(MachinePreferences::getItemAt(i)->getItemKey()))
+                names += " " + MachinePreferences::getItemAt(i)->getItemKey();
+        fprintf(stderr, "[MACHBROWSER] list:%s\n", names.c_str());
+    }
 }
 
 

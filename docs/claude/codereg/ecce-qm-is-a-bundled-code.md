@@ -34,6 +34,9 @@ next bundled code:
   `CalcEd::uncoveredElementsMessage()` before launch. The DFT functionals are
   `XC_FUNCTIONALS` in `ecceqmtheory.py` and `%XCKeyword` in `ai.ecceqm`
   (`tests/dialogs` compares the two).
+* **`<SupportsThreadsPerProcess>true</SupportsThreadsPerProcess>`** (any code;
+  default false) shows the Launcher's threads field (#806). Only for a code
+  whose gensub function starts `mpiRanks` processes, not `totalprocs`.
 * **`<SupportsMODiagram>false</SupportsMODiagram>`** (any code; default true)
   makes `MoDiagramPanel::isRelevant()` false, which drops the panel silently
   from the Properties menu. The MO list, energies, occupations and orbital
