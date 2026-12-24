@@ -37,7 +37,7 @@ Things that are easy to get wrong:
 - The Job script tab edits three text blocks (`BlockRow`): the header named
   after the Queues tab's queue manager (`slurm`, `pbs`, ...), `setup` and
   `wrapup`. A block's text *replaces* the inherited text (gensub never merges
-  them); the inherited text is summarised on the block's name row ("Site:"/
+  them); the inherited text is summarised in a row under the block's box ("Site:"/
   "Default:", full text in the tooltip and the hidden `blk:<id>:site`), from
   gensub's layers (`cppOnly` false, so `submit.site` counts); the box holds
   only the user's own, directly under the name (`check-block-layout`). An empty box inherits; "Use no text" writes `key: -`; copy
@@ -90,3 +90,5 @@ prints the binary and `$ECCE_HOME`. `snapshot <dir>` saves one PNG per tab. Sour
 from a `wxClientDC` of the frame instead. `tests/machregister/gui_test.py`
 (ctest `machregister_gui`) runs user, `-remote` and `-admin` scenarios and then
 reads the files back on its own.
+- No tab may ask for a wide window: scenario `layout` of gui_test.py holds the least
+  width under 900 px and every control whole on all five tabs (#652, #658).

@@ -2448,7 +2448,9 @@ def layout(tmp, display, build):
 expect min-width-under %(w)d
 select cluster
 wait 500
+tab codes
 click code:showhidden
+expect code-listed MLP 1
 expect min-width-under %(w)d
 expect list-whole 1
 %(tabs)s

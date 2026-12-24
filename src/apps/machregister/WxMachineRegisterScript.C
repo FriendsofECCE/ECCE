@@ -549,8 +549,16 @@ int MachRegScript::runCommand(const vector<string>& w)
             expectEq("title-star", f->GetTitle().StartsWith("*") ? "1" : "0", v);
         else if (what == "banner")
             expectEq("banner", f->p_info->IsShown() ? "1" : "0", v);
-        else if (what == "field" || what == "label")
+        else if (what == "field")
             expectEq(what + " " + w[2], get(w[2]), unescape(n > 3 ? w[3] : ""));
+        else if (what == "label")
+        {
+            // Where a label breaks its line depends on the page's width.
+            string got = get(w[2]), want = unescape(n > 3 ? w[3] : "");
+            std::replace(got.begin(), got.end(), '\n', ' ');
+            std::replace(want.begin(), want.end(), '\n', ' ');
+            expectEq(what + " " + w[2], got, want);
+        }
         else if (what == "contains" && n >= 4)
         {
             string got = get(w[2]), want = unescape(w[3]);
