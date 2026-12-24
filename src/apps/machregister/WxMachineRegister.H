@@ -65,6 +65,7 @@ class ewxScrolledWindow;
 class ewxSpinCtrl;
 class ewxStaticText;
 class ewxTextCtrl;
+class FlowText;
 class MachRegScript;
 
 class SiteRequest;
@@ -107,7 +108,8 @@ class WxMachineRegister: public ewxFrame
         struct BlockRow {
             string id;                    // header, setup, wrapup
             string key;                   // the CONFIG key now shown
-            wxStaticText *heading, *siteHead, *siteLabel, *yoursLabel, *tag, *note;
+            wxStaticText *heading, *siteHead, *siteLabel, *yoursLabel, *tag;
+            FlowText *note;
             wxTextCtrl *site, *user;
             wxCheckBox *none;
             wxButton *copy;
@@ -147,7 +149,11 @@ class WxMachineRegister: public ewxFrame
         void addCfgRow(wxWindow* page, wxFlexGridSizer* grid, const string& key,
                        const string& label, CfgKind kind, const string& tip);
         void addHeading(wxWindow* page, wxSizer* sizer, const string& text);
-        void addTabIntro(wxWindow* page, wxSizer* sizer, const string& text);
+        void addTabIntro(wxWindow* page, wxSizer* sizer, const string& text,
+                         int inset = 0);
+        FlowText* flowText(wxWindow* parent, const wxString& text,
+                           int inset = 0);
+        void fitMachineList();
 
         //  Event handlers
         void onClose(wxCloseEvent& event);
@@ -209,14 +215,15 @@ class WxMachineRegister: public ewxFrame
         void cfgTagInfo(const string& key, bool cppOnly,
                         MachineConfigDraft::Tag& tag, string& tip) const;
         void addBlock(wxWindow* page, wxSizer* sizer, const string& id,
-                      const string& title, wxWindow* scroll = NULL);
+                      const string& title, wxWindow* scroll = NULL,
+                      int beside = 0);
         void relayout(const BlockRow& b);
         wxStaticText* addBoxHint(wxTextCtrl* t);
         void setBoxHint(wxTextCtrl* t, const string& text);
         void refreshHints();
         string blockExample(const BlockRow& b) const;
         string blockKey(const string& id) const;
-        void addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
+        void addCodeLine(wxWindow* page, wxSizer* sizer, int beside,
                          const string& id, const string& label,
                          const string& suffix, const string& tip);
         CodeLine* codeLine(const string& id);
@@ -360,14 +367,15 @@ class WxMachineRegister: public ewxFrame
         wxNotebook          *p_book;
         wxListCtrl          *p_list;
         wxPanel             *p_info;
-        wxStaticText        *p_infoText;
+        vector<FlowText*>    p_flowTexts;   // wrapped to their page's width
+        FlowText            *p_infoText;
         wxStaticText        *p_storeNote;   // names the files Save writes
         vector<string>      p_pendingSkel;  // codes Save adds empty blocks for
-        wxStaticText        *p_jobNote;
+        FlowText            *p_jobNote;
         vector<CfgRow>       p_cfgRows;
         vector<BlockRow>     p_blocks;
         wxSizer             *p_condorGrid;
-        wxStaticText        *p_excludeNote;
+        FlowText            *p_excludeNote;
         wxWindow            *p_jobPage;
         wxTimer             *p_cshTimer;
         wxDialog            *p_wordsDlg;
@@ -385,7 +393,7 @@ class WxMachineRegister: public ewxFrame
         wxWindow            *p_cfgPage;
         wxPanel             *p_advanced;
         wxButton            *p_advBtn;
-        ewxStaticText       *p_localityText;
+        FlowText            *p_localityText;
         ewxTextCtrl         *p_fullName, *p_refName, *p_vendor, *p_model,
                             *p_proc, *p_queueName;
         ewxSpinCtrl         *p_procs, *p_nodes, *p_qMinProcs, *p_qMaxProcs,
@@ -411,11 +419,11 @@ class WxMachineRegister: public ewxFrame
         wxListBox           *p_codeList;
         wxCheckBox          *p_showHidden;   // #1049
         wxStaticText        *p_codeTitle;
-        wxStaticText        *p_codeExample;
+        FlowText            *p_codeExample;
         ewxButton           *p_mlpSetup;
-        wxStaticText        *p_codeCheck;
+        FlowText            *p_codeCheck;
         string              p_codeCheckText;
-        wxStaticText        *p_setupNote, *p_wrapupNote;
+        FlowText            *p_setupNote, *p_wrapupNote;
         std::set<string>     p_discovered;   // the scheduler's queues, last Discover
         ewxTextCtrl         *p_defAccount;     // per-user, in MachPrefs
         string               p_accountLoaded;
