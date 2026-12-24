@@ -2071,6 +2071,29 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
       if (wxMenuItem *item = it->second.menu->FindItem(s_windowBase + i))
         outcome += wxString::Format("%d:%s%s ", i, item->GetItemLabelText(),
                                     item->IsChecked() ? "*" : "");
+#ifdef __WXGTK__
+  } else if (cmd == "menuwalk") {
+    // Opens each menu of the active bar and selects its items one after the
+    // other through GTK, as the pointer moving down the menu does: an item
+    // deleted from inside that signal ends the program (#1239).
+    wxMenuBar *mb = s_hostFrame ? s_hostFrame->wxFrame::GetMenuBar() : 0;
+    int items = 0;
+    for (size_t m = 0; mb && m < mb->GetMenuCount(); m++) {
+      wxMenu *menu = mb->GetMenu(m);
+      gtk_menu_popup_at_widget(GTK_MENU(menu->m_menu), s_hostFrame->m_widget,
+                               GDK_GRAVITY_NORTH_WEST, GDK_GRAVITY_NORTH_WEST, 0);
+      for (size_t i = 0; i < menu->GetMenuItemCount(); i++) {
+        wxMenuItem *it = menu->FindItemByPosition(i);
+        if (it->IsSeparator()) continue;
+        gtk_menu_shell_select_item(GTK_MENU_SHELL(menu->m_menu),
+                                   GTK_WIDGET(it->GetMenuItem()));
+        items++;
+      }
+      gtk_menu_shell_deactivate(GTK_MENU_SHELL(menu->m_menu));
+    }
+    outcome = wxString::Format("%d menus %d items",
+                               mb ? (int)mb->GetMenuCount() : 0, items);
+#endif
   } else if (cmd == "menu" || cmd == "hostclose") {
     // A menu command (a number, or exit|about|preferences) or the window
     // manager's close, on the host, as the user does it; queued, since a
