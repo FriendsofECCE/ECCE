@@ -104,6 +104,10 @@ def main():
                for f in frames for g in lammps_bonds.molecules(120, f[1])[0]]
     check(all(-4.3 <= x <= 21.3 for c in centres for x in c), 'the molecules stay in the box')
 
+    shown = re.findall(r'<step number="\d+">([^<]*)', (STORED.parent / 'Props/FRAMEBONDS').read_text())
+    pairs = [list(zip(*[iter(int(x) - 1 for x in t.split() if x != '0')] * 2)) for t in shown]
+    check(pairs == [f[1] for f in frames], 'the stored example has these bonds')
+
     plain = parse('ECCE-TRAJ timestep 0.0001 0\n' + stored)
     check(all(f[1] is None for f in plain) and plain[0][0] == frames[0][0], 'another run has no table, and starts the same')
 

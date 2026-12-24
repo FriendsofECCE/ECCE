@@ -11,12 +11,12 @@ examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outpu
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outputs/lammps.lammpstrj
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outputs/lammps.lmpout
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outputs/lammps.species
-examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Outputs/results.h5
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Parameters/.ecce-meta
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Parameters/SetupParams
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Parameters/chemsys.mvm
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/.ecce-meta
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/ETIME
+examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/FRAMEBONDS
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/FRAMETIME
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/GEOMTRACE
 examples/reactive-dynamics/lammps-hydrogen-burning/stored/hydrogen_burning/Props/LATTICEVEC
