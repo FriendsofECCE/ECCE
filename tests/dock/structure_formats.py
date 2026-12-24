@@ -178,6 +178,7 @@ USER_CHARGES
         v = os.path.join(d, "charged_v3000.mol")
         open(v, "w").write("""x
 
+
   0  0  0     0  0            999 V3000
 M  V30 BEGIN CTAB
 M  V30 COUNTS 3 2 0 0 0
