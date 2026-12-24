@@ -12,3 +12,5 @@ PBE = {
     'Ag': (19, 37, 41, 47), 'Cs': (9, 19, 25, 29), 'Au': (19, 32, 38, 44), 'Po': (16, 28, 32, 38),
 }
 TABLES = {'PBE': PBE, 'LDA': {'Si': (4, 12, 16, 22)}}
+# A crystal of these alone conducts, but for CsAu, which is a semiconductor.
+METALS = set('Li Na Mg Al K Ca Ti Fe Ni Cu Zn Ga Ag Cs Au Po'.split())

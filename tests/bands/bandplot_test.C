@@ -72,7 +72,7 @@ int main(int argc, char **argv)
   check(si.filled() == 4 && near(si.energy(si.topAt(), 3), 0), "Si: band 4 ends at zero");
   double lo, hi;
   si.defaultRange(&lo, &hi);
-  check(lo < -11.9 && lo > -13 && hi <= 10 && hi > 5, "Si: opens with all valence bands");
+  check(lo == -15 && hi <= 10 && hi > 5, "Si: opens with all valence bands");
   const std::string csv = si.csv();
   int lines = 0;
   for (char c : csv) lines += c == '\n';
