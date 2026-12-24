@@ -6633,6 +6633,12 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME cell_files COMMAND cell_files ${CMAKE_BINARY_DIR}/cell_files_work)
   set_tests_properties(cell_files PROPERTIES
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=cellfiles;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/cellfiles-home")
+  # A cell against a reference: settings, per formula unit, per cent (#702).
+  add_executable(cell_compare tests/cellcompare/cell_compare_test.C)
+  target_link_libraries(cell_compare PRIVATE eccetdat ecceutil)
+  add_test(NAME cell_compare COMMAND cell_compare ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cif)
+  set_tests_properties(cell_compare PROPERTIES
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
   # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
   add_executable(mmcif tests/cifio/mmcif.C)
   target_link_libraries(mmcif PRIVATE eccetdat ecceutil)

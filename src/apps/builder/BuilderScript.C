@@ -249,6 +249,7 @@
 #include "VizPropertyPanel.H"
 #include "MomentsPanel.H"
 #include "StressPanel.H"
+#include "UnitCellPanel.H"
 #include "BondOrderPanel.H"
 #include "NmrPanel.H"
 #include "DistortBondsDialog.H"
@@ -3348,6 +3349,16 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         r.multVec(cam->position.getValue(), np);
         cam->position.setValue(np);
         cam->orientation.setValue(r * cam->orientation.getValue());
+      } else if (w[0] == "unitcell") {
+        // unitcell [step=N|cif=FILE|calc=URL|cell=A,B,C,AL,BE,GA] [z=N] [zref=N]
+        UnitCellPanel *cell = 0;
+        for (PropertyPanel *panel : PropertyPanel::getPanels(
+                 p_calculation->getURL().toString(), "", this))
+          if (auto *c = dynamic_cast<UnitCellPanel*>(panel)) cell = c;
+        if (!cell) outcome = "FAIL: no Unit Cell panel";
+        for (size_t i = 1; cell && i < w.size(); i++)
+          if (!cell->set(w[i])) outcome = "FAIL: " + w[i];
+        if (cell) fprintf(stderr, "BUILDER: unitcell\n%sunitcell end\n", cell->text().c_str());
       } else if (w[0] == "stressinfo") {
         bool found = false;
         for (PropertyPanel *panel : PropertyPanel::getPanels(

@@ -8,7 +8,6 @@
 
 class PropVector;
 class XYPlotCanvas;
-namespace CellStepSeries { class Box; }
 class wxStaticText;
 
 class PlotAnyPropertyPanel : public PropertyPanel
@@ -58,7 +57,6 @@ class PlotAnyPropertyPanel : public PropertyPanel
     ewxChoice *p_xaxis;
     ewxChoice *p_yaxis;
     ewxChoice *p_energyUnit;  // the shared energy unit, for an energy series
-    CellStepSeries::Box *p_cellBox;  // cell table, shown for a changing cell
     wxStaticText *p_scfNote;  // steps whose SCF did not converge
     wxString p_timeUnit;   // set while the step axis is simulation time
 };

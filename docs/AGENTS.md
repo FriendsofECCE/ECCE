@@ -124,7 +124,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
 `selectbonds` `selectelem` `selection` `selectnub` `showh` `showwater`
 `silentedit` `smiles` `solvate` `specclick` `specfactor` `spectrumcsv` `stamp`
-`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
+`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo` `unitcell`
 `thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
 `umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
 `umbrellashot` `umbrellastate` `umbrellawham` `undolabel` `uvvis` `vector`
@@ -561,6 +561,23 @@ Its cases include the launch records of the stored examples, all replayed on one
 made-up machine name, so regenerating examples on another computer changes no
 golden.
 
+## The unit cell against a reference (#702)
+
+**Properties > Geometry > Unit Cell** compares the final cell of a periodic
+result with a step (0 = the input structure), a CIF file, another calculation
+or typed values, and gives volume and energy per formula unit. The arithmetic
+is wx-free in `include/tdat/CellCompare.H`: the number of atoms gives the ratio
+of the cells, and the smaller lattice is turned into the setting of the larger
+(primitive to conventional); no common setting leaves volume per formula unit
+and density; another substance is refused. `ECCE_BUILDER_SCRIPT`: `list Unit
+Cell`, then `unitcell [step=N|cif=FILE|calc=URL|cell=5.43 or A,B,C,AL,BE,GA]
+[z=N] [zref=N]` prints the panel's text between `BUILDER: unitcell` and
+`unitcell end`. Tests: `cell_compare`, `apps_unit_cell`.
+
+`STRESSVEC` (kbar, compression positive, one 3x3 tensor per step of `TEVEC`) is
+written for Quantum ESPRESSO relaxations only; Geometry Step Plots shows it in
+GPa, tension positive. ECCE-PW and CP2K have `PRESSVEC` per step instead.
+
 ## Reading final periodic stress
 
 In the Builder, **Properties > Geometry > Stress Tensor** displays the
@@ -575,7 +592,7 @@ Blue arrows point away from the cell for tension; vermillion arrows point in
 towards the cell face for compression. They lie outside the cell, starting at
 the face crossed by each principal axis, with one common magnitude scale.
 Use **Show in viewer** to hide them. This uses final stress and geometry;
-per-step vc-relax stress, CP2K ingestion and directional surfaces are not
+CP2K ingestion and directional surfaces are not
 implemented. See [Viewer panels](../help/src/viewer-panels.md).
 
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
