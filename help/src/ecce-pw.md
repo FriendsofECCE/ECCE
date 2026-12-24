@@ -65,6 +65,21 @@ Gaussian width of 0 eV uses linear tetrahedra, a value above 0 broadens each
 level. The **Band Structure** panel then draws it beside the bands, or alone
 when the calculation has no path.
 
+### A metal: aluminium
+
+1. In the Builder, place one `Al` atom at 0, 0, 0, and make a lattice of `2.864` for
+   a, b and c and `60` for the three angles (4.05 Å divided by √2).
+2. In **Theory Details** choose **Smearing (metal)** under Occupations. Keep the
+   width of 0.02 Ry, and set the k-point grid to 16 x 16 x 16.
+3. Tick the bands and the density of states as above, and launch.
+
+**Fixed (insulator)** fills the same number of bands at every k-point, which is wrong
+for a metal. With one aluminium atom (three valence electrons) ECCE makes no input
+and says which setting to change. With the cubic cell of four atoms the number of
+electrons is even and the program can run, but its energy is 0.3 eV per atom too high
+and the bands are filled wrongly: ECCE warns when it makes the input of a cell that
+holds only metal atoms.
+
 ### Relaxation
 
 1. Make a calculation with the run type **Geometry**. In **Runtype Details**,
@@ -116,6 +131,27 @@ method behaves, not a fault of the calculation, and a larger cutoff or more
 k-points do not repair it. Use the gap to compare crystals calculated the same
 way, and the shape of the bands for what they show, but not as a number to
 quote against experiment.
+
+## A metal, a semiconductor and an insulator
+
+**File > Open Example Calculations > General Chemistry** has the topic Metals,
+semiconductors and insulators: finished runs of aluminium, silicon and sodium
+chloride at their measured lattice constants, each with bands and density of
+states. The Band Structure panel opens all three from -15 to 10 eV, so they can be
+put side by side.
+
+| Crystal | k-points | Cutoff | Time, two processors | Gap |
+|---|---|---|---|---|
+| Aluminium | 16 x 16 x 16, smearing 0.02 Ry | 40 Ry | 35 s | none |
+| Silicon | 8 x 8 x 8 | 36 Ry | 20 s | 0.57 eV, indirect |
+| Sodium chloride | 6 x 6 x 6 | 88 Ry | 60 s | 5.11 eV, direct |
+
+A coarser k-point grid (6 x 6 x 6 for silicon, 4 x 4 x 4 for sodium chloride)
+changes the gaps by less than 0.01 eV. PBE gaps are strongly underestimated
+(J. P. Perdew et al., *Understanding band gaps of solids in generalized Kohn-Sham
+theory*, [arXiv:1608.06715](https://arxiv.org/abs/1608.06715)): a published table has
+0.58 eV for silicon and 6.4 eV for lithium chloride, measured 1.17 and 9.4 eV
+(S. Jana et al., [arXiv:1707.01071](https://arxiv.org/abs/1707.01071), Table II).
 
 ## Checking the input
 

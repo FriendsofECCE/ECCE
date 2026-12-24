@@ -3282,7 +3282,11 @@ zero; `to` <= `from` shows all) export and set the window without a dialog. With
 imported; crystal and settings come from the output alone.
 The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,
 missing or wrong k-points, an element without a pseudopotential, an odd electron count without smearing
-and a zero cutoff; its help page is `ecce-pw.md`.
+and a zero cutoff; its help page is `ecce-pw.md`. A cell of metal atoms only with
+`Fixed (insulator)` occupations gets `ai.eccepw warning [kpoints]` when the input is made (an odd number of
+electrons is refused): set `ES.Theory.PW.Occupations` to `Smearing (metal)`. Finished runs with bands and density of
+states, `aluminium_bands`, `silicon_bands` and `sodium_chloride_bands`, are in General Chemistry, topic Metals,
+semiconductors and insulators; `tools/examples/make_pw_bands.py ECCE_PW` runs them again (stored copies: `preparse.py genchem`).
 
 **Quantum ESPRESSO band structure (#153)**: Energy run type, settings `ES.Runtype.PW.Bands` (0/1),
 `ES.Runtype.PW.BandPath` (empty: the lattice's usual path; else `L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5`,

@@ -14,7 +14,7 @@ When the calculation also stored a density of states (the ECCE plane-wave code o
 
 ## Controls
 
-- **From** and **To** (eV): the energy window, relative to the zero. Press Enter to apply. It opens on the valence bands and some empty bands, without deep semicore levels.
+- **From** and **To** (eV): the energy window, relative to the zero. Press Enter to apply. It opens on the valence bands and some empty bands, without deep semicore levels; for most crystals that is -15 to 10 eV, so that two of them can be compared side by side.
 - **All**: show every band.
 - **Export .csv** writes the energies of every point on the path, with k and the corner names. With a density of states, the .csv export writes it to a second file beside the first (`name-dos.csv`), and **Export .png** saves both plots side by side.
 
