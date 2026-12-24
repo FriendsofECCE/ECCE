@@ -25,6 +25,7 @@
 #include "wxgui/ewxBitmap.H"
 #include "wx/toolbar.h"
 
+#include "dsm/CodeEntry.H"
 #include "dsm/CodeChoice.H"
 #include "dsm/PropertyTask.H"
 #include "dsm/ResourceType.H"
@@ -57,7 +58,8 @@ const int kMargin = kWfMargin;
 
 wxColour codeColour(const WorkflowSteps::Code *c)
 {
-  return c ? wxColour(c->r, c->g, c->b) : wxColour(0x86, 0x8e, 0x96);
+  const CodeEntry plain;  // its colour is that of a code without one
+  return c ? wxColour(c->r, c->g, c->b) : wxColour(plain.r, plain.g, plain.b);
 }
 
 /// The Organizer tree's run-state icon: the image list is indexed by the

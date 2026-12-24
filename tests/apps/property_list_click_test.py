@@ -27,7 +27,7 @@ import xdisplay   # noqa: E402
 from orca_mo_test import makeCalc   # noqa: E402
 
 SKIP = 77
-STEPS = 5            # rows clicked, one per "ptree" after the first
+STEPS = 8            # rows clicked or wheel turns, one per "ptree" after the first
 #  ECCE_LIST_SEQUENCE="MOs,Surfaces,MOs" (or --sequence ...): click these rows in this order
 #  instead (no wheel step), and check the orbital panel's mode too (#965).
 if "--sequence" in sys.argv:
@@ -128,21 +128,33 @@ def main():
             #  Half the steps after a wheel scroll in the list, which is
             #  how a user reaches a row the list does not show.
             for n in range(1, STEPS + 1):
-                if n == 3 and not SEQUENCE:
-                    #  A wheel scroll instead of a click: the next step
-                    #  clicks on the rows as the list draws them after it.
-                    f = state["win"].split()
-                    ready = os.path.join(out, "s3.ready")
+                #  Only a row drawn inside the tree can be clicked: the
+                #  rectangles of a scrolled list run past its bottom edge.
+                f = state["win"].split()
+                top, height = int(f[2]), int(f[4])
+                #  Headings carry no panel, so a click on one opens or
+                #  closes the group instead of selecting: not this check.
+                others = [r for r in state["rows"]
+                          if r[0] != state["sel"] and r[0] in panels]
+                rows = [r for r in others
+                        if r[2] >= top and r[2] + r[4] <= top + height]
+                #  A wheel scroll instead of a click: the next step clicks on
+                #  the rows as the list draws them after it.  Also when the
+                #  few rows a low list shows are headings.
+                if not SEQUENCE and (n == 3 or not rows):
+                    below = [r for r in others if r[2] + r[4] > top + height]
+                    button = "5" if n == 3 or below else "4"
+                    ready = os.path.join(out, "s%d.ready" % n)
                     end = time.time() + 120
                     while not os.path.exists(ready) and time.time() < end:
                         time.sleep(0.3)
                     subprocess.run(["xdotool", "mousemove",
                                     str(int(f[1]) + 30), str(int(f[2]) + 40),
-                                    "click", "5", "click", "5"], env=env,
+                                    "click", button, "click", button], env=env,
                                    stderr=subprocess.DEVNULL)
                     time.sleep(1.5)
-                    open(os.path.join(out, "s3.go"), "w").close()
-                    state = waitFor(os.path.join(out, "p3.txt"),
+                    open(os.path.join(out, "s%d.go" % n), "w").close()
+                    state = waitFor(os.path.join(out, "p%d.txt" % n),
                                     time.time() + 60)
                     if state is None:
                         break
@@ -150,18 +162,6 @@ def main():
                     for r in state["rows"]:
                         print("      wheel row %-26s %4d %4d %3dx%-3d" % r)
                     continue
-                #  Only a row drawn inside the tree can be clicked: the
-                #  rectangles of a scrolled list run past its bottom edge.
-                f = state["win"].split()
-                top, height = int(f[2]), int(f[4])
-                #  Headings carry no panel, so a click on one opens or
-                #  closes the group instead of selecting: not this check.
-                rows = [r for r in state["rows"]
-                        if r[2] >= top and r[2] + r[4] <= top + height
-                        and r[0] != state["sel"] and r[0] in panels]
-                if not rows:
-                    clicked.append(("no row inside the tree", state["win"]))
-                    break
                 if SEQUENCE:
                     #  The click goes to the row's middle, which must lie in
                     #  the tree: past its edge it lands on the MO grid.
@@ -236,7 +236,7 @@ def main():
         print("      p0.txt:\n" + "".join("      | " + l for l in open(os.path.join(out, "p0.txt"))))
         for name, x, y, w, h in first["rows"]:
             print("      row %-28s %4d %4d %3dx%-3d" % (name, x, y, w, h))
-        check(len(clicked) >= 1, "clicks were made", clicked)
+        check(len(clicked) >= (len(SEQUENCE) or 4), "clicks were made", clicked)
         for name, mode in modes:
             if name in ("MOs", "Surfaces"):
                 check(mode == name, "after a click on %r the orbital panel "

@@ -658,6 +658,17 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
     return;
   }
   if (!error.empty()) {
+    //  The result of an earlier run would pass for this one's; the curves
+    //  that a new g(r) was to be added to stay.
+    if (!p_adding && p_haveResult) {
+      p_kept.clear();
+      p_haveResult = false;
+      p_result = MiniJson();
+      p_export->Enable(false);
+      redraw();
+      if (hasFocus()) setFocus(false);
+    }
+    p_adding = false;
     setStatus(U(error));
     return;
   }

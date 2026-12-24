@@ -181,8 +181,7 @@ def main():
                   "mean argon speed %.0f m/s, Maxwell-Boltzmann %.0f m/s at %g K"
                   % (mean, mb, REF_T))
 
-        runs = [os.path.dirname(p) for p in glob.glob(
-            os.path.join(rundir, "**", "traj.trr"), recursive=True)]
+        runs = [os.path.dirname(p) for p in harness.runFiles(rundir, "traj.trr")]
         if not check(len(runs) == 1, "the run directory: %s" % runs):
             return 1
         src = runs[0]

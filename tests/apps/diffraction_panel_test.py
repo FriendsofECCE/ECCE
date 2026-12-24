@@ -78,7 +78,8 @@ def main():
                  "xrd export %s %s" % (path("shape1.png"), path("shape1.csv")),
                  "xrd set pref 1,0,0", "xrd set prefr 0.5", "wait 1200", "xrd wait",
                  "xrd export %s %s" % (path("shape2.png"), path("shape2.csv")),
-                 "xrd set slit 1", "wait 1200", "xrd wait",
+                 # A 5 mm sample: the beam overflows it below 50 degrees, where NaCl has lines.
+                 "xrd set slit 1", "xrd set slitlength 5", "wait 1200", "xrd wait",
                  "xrd export %s %s" % (path("shape3.png"), path("shape3.csv")),
                  "xrd set keeparea 1", "wait 1200", "xrd wait",
                  "xrd export %s %s" % (path("shape4.png"), path("shape4.csv")),

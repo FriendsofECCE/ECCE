@@ -96,10 +96,7 @@ def main():
               "the job has finished (%s)" % st)
 
         #  The run directory is the folder that holds the deck's copy.
-        hits = []
-        for root, dirs, files in os.walk(rundir):
-            if "cp2k.cp2kin" in files:
-                hits.append(root)
+        hits = [os.path.dirname(p) for p in harness.runFiles(rundir, "cp2k.cp2kin")]
         if not check(len(hits) == 1, "one run directory found (%r)" % hits):
             return 1
         outputs = os.path.join(url[len("file://"):], "Outputs")

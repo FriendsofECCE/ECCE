@@ -44,7 +44,7 @@ WANT = {
     'eccemd_es': ('-', '-', 'ECCE-MD'),
     'eccepw_es': ('-', '-', 'ECCE-PW'),
 }
-KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences'}
+KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences', 'mdTrajectory'}
 failures = []
 
 

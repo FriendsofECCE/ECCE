@@ -14,6 +14,7 @@ structure, and "New calculation from this point" copies it.  Exit status 77
 """
 
 import argparse
+import math
 import os
 import re
 import shutil
@@ -156,7 +157,14 @@ def main():
         rows = [l.split(",") for l in open(kj).read().splitlines()
                 if l and not l.startswith("#")][1:]
         check(len(rows) == 7, "one row per scan point")
-        check(all(abs(float(r[1]) - c) < 1e-4 for r, c in zip(rows, coord)),
+        # Rows go by the angle, -180 to 180; the point number says which
+        # calculated point a row is (#508).
+        angles = [float(r[1]) for r in rows]
+        check(angles == sorted(angles) and -180 <= angles[0] and angles[-1] <= 180,
+              "the angles go from -180 to 180: %s" % angles)
+        check(sorted(int(r[0]) for r in rows) == list(range(1, 8)), "every point is there once")
+        rows.sort(key=lambda r: int(r[0]))
+        check(all(abs(math.remainder(float(r[1]) - c, 360)) < 1e-4 for r, c in zip(rows, coord)),
               "the panel's coordinates are the engine's")
         # scan_panel_test.vector writes five decimals
         check(all(abs(float(r[2]) - e) < 1e-5 for r, e in zip(rows, energy)),

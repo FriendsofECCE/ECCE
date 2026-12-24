@@ -55,6 +55,10 @@ void SGSelection::constructorCommon()
 
   clearRightClick();
 
+  //  A structure can be added before the first click in the view.
+  xyz_pick[0] = xyz_pick[1] = xyz_pick[2] = 0.0f;
+  pos_pick[0] = pos_pick[1] = 0;
+
   setDoubleClick(false);
   p_lastClickUpTime = 0;
   p_doubleClickAtom = -1;

@@ -82,7 +82,6 @@
 //
 //////////////////////////////////////////////////////////////////////////////
 
-class SoGLDisplayList;
 class ChemUnitSphere {
   public:
     ChemUnitSphere(float complexity = 0.4);
@@ -120,10 +119,6 @@ class ChemUnitSphere {
 
   private:
     void init(float complexity, int32_t theDepth);
-    void sendDisplay(SbBool doHemiSpheres, SbBool doNormals, SbBool doTextures,
-                     int atomSphereDisplayStyle, SoGLRenderAction *action);
-    SoGLDisplayList *list = NULL;   // the strips, in one GL context
-    int listKey = -1;
     int32_t depth;
     int32_t vertCount;
     SbVec3f *vertices;
