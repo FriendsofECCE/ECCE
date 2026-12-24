@@ -3735,6 +3735,10 @@ add_test(NAME gromacs_pull_clock
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/pull_clock_test.py)
 set_tests_properties(gromacs_pull_clock PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+add_test(NAME gromacs_chain_clock
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/chain_clock_test.py)
+set_tests_properties(gromacs_chain_clock PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_launchpp_python
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/launchpp_python_test.py)

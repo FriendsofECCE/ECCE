@@ -182,13 +182,22 @@ def text_tests():
     top = tag("ProviderEndTime", "2.0") + tag("ProviderEndStep", "1000")
     rc, mdp = mdp_of("ecceMdDynamics", dynamics=npt(), top=top)
     k = keys(mdp)
-    check(k["tinit"] == ["2.0"] and k["init-step"] == ["1000"],
-          "no initial time: tinit and init-step continue where the provider ended")
+    check(k["tinit"] == ["2.0"] and "init-step" not in k,
+          "no initial time: tinit alone continues where the provider ended (GROMACS adds init-step to it)")
     rc, mdp = mdp_of("ecceMdDynamics",
                      dynamics=npt() + tag("InitialTime", 1.5), top=top)
     k = keys(mdp)
     check(k["tinit"] == ["1.5"] and "init-step" not in k,
-          "an explicit initial time restarts the step counter (no init-step)")
+          "an explicit initial time wins")
+    rc, mdp = mdp_of("ecceMdDynamics", dynamics=npt(), top=top, interaction=tag("GmxExtraMdp", "init-step = 700"))
+    k = keys(mdp)
+    check(k["tinit"] == ["0"] and k["init-step"] == ["700"], "init-step under Extra .mdp lines is the whole clock")
+    anneal = tag("UseNVT", 1) + tag("UseAnnealing", 1) + tag("InitAnnealTime", 1) + tag("FinalAnnealTime", 5)
+    for what, begin, more, want in (("a first task", "", "", ["1 5"]), ("a chained task", top, "", ["3 7"]),
+                                    ("an initial time of 1.5 ps", top, tag("InitialTime", 1.5), ["2.5 6.5"])):
+        rc, mdp = mdp_of("ecceMdDynamics", dynamics=anneal + more, top=begin)
+        got = keys(mdp).get("annealing-time")
+        check(got == want, "annealing from 1 to 5 ps after the start, %s (%s)" % (what, got))
 
     print("== the clock of a pull")
     # GROMACS puts the spring at init + rate * clock.

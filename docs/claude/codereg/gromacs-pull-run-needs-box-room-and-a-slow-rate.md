@@ -3,7 +3,7 @@ type: pitfall
 title: "GROMACS COM pull: grompp wants a pbc atom for chain-sized groups, the distance cannot pass half the box, and 0.1 nm/ps drags a chain nowhere"
 area: codereg
 paths: [src/wxgui/mdtools/GromacsPreparePanel.C, include/dsm/GromacsPrepareModel.H, scripts/parsers/md.gmxprep, scripts/parsers/ai.gromacs, scripts/parsers/md.gmxtask, scripts/parsers/gromacs.pull, scripts/parsers/gromacs.desc, scripts/gensub, src/wxgui/mdtools/GromacsRunPanel.C, src/apps/builder/PullPanel.C, tests/gromacs_md/pull_test.py]
-issues: [410, 1345, 1501]
+issues: [410, 1345, 1501, 1502]
 ---
 - Settings live in `GromacsRun` (`GmxPull*` tags) -> `md.gmxtask`
   (`ES.Runtype.MD.Pull*`) -> `GMXPull` in `ai.gromacs`; dynamics tasks only.
@@ -51,5 +51,10 @@ issues: [410, 1345, 1501]
   rate * t of a stored point (#1501, `md.gmxtask`; `pull_clock_test.py`).
 - GROMACS's clock is tinit + (init-step + step) * dt. `tinit` and `init-step`
   both set to the provider's end count its time twice (gmx 2025: tinit 20 and
-  init-step 10000 at 2 fs start at 40 ps). A pull therefore gets no init-step;
-  other chained dynamics tasks still get both.
+  init-step 10000 at 2 fs start at 40 ps). ECCE writes tinit alone (#1502,
+  `chain_clock_test.py`). Older stored runs have both and keep their times, so
+  `providerClockXml` counts init-step and the next run joins their axis.
+- `annealing-time` is on that clock too: `md.gmxtask` adds the run's initial
+  time to the panel's times, which count from the start of the run. So is `-b`
+  of `gmx wham`: `ecce_umbrella.py --begin` skips nothing in a window whose
+  clock already starts later than that.
