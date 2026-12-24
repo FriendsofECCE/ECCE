@@ -21,7 +21,7 @@ Stages, each run once its predecessor has finished on the cluster:
 windows were made with 2), --wall H:M its wall time (default 6:00).
 
 Settings follow the lab (gromos53a6 + SPC, 0.1 M NaCl, box 6.560 x 4.362 x 12 nm
-with the fibril at a fifth of z, 310 K, pull 0.01 nm/ps with k 1000 for 400 ps,
+with the fibril at a fifth of z, 310 K, pull 0.01 nm/ps with k 1000 for 500 ps,
 100 ps NPT per window); spacing 0.2 nm.  SPRING_GPUS=1:a100 SPRING_PROCS=8 runs the MD on GPUs.
 
 Tasks are made and edited by headless ECCE apps on DISPLAY (an Xvfb) through
@@ -46,8 +46,9 @@ KINDS = ("prepare", "optimize", "equilibrate", "dynamics")
 CHAINS = "ABCDE"
 GPUS = os.environ.get("SPRING_GPUS", "")   # e.g. 1:a100; empty = CPUs only
 QUEUE = os.environ.get("SPRING_QUEUE", "")
-# 400 ps: chains 5.4 nm apart; 500 ps ran into half the box at 430 ps.
-RATE, K, PULL_STEPS = "0.01", "1000", "200000"
+# 500 ps bring the chains 5.3 nm apart. The pull's clock must start at 0 (#1501);
+# with the equilibration's 100 ps the spring starts 1 nm ahead.
+RATE, K, PULL_STEPS = "0.01", "1000", "250000"
 BOX_Z = 12.0
 # Windows stop well short of GROMACS's limit of 0.49 x box z for a pull
 # distance (5.9 nm here): an umbrella's spring lets the distance wander past
@@ -138,7 +139,7 @@ def study_dir():
 def tasks():
     """kind -> task folder; File > New names them Prepare, Optimize, Equilibrate, Dynamics."""
     s = study_dir()
-    names = dict(zip(KINDS, ("Prepare", "Optimize", "Equilibrate", "Dynamics")))
+    names = dict(zip(KINDS, ("Prepare", "Optimize", "Equilibrate", os.environ.get("SPRING_PULL", "Dynamics"))))
     return {k: os.path.join(s, n) for k, n in names.items() if os.path.isdir(os.path.join(s, n))}
 
 
