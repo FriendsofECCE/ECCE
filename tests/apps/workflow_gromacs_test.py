@@ -83,10 +83,15 @@ def run(display, data, work):
              steps[0].startswith("ok") and
              os.path.exists(os.path.join(flow, "gmx-2", ".ecce-meta")),
              steps[0])
+    def inputs(step):
+        folder = os.path.join(flow, step, "Inputs")
+        return {f: open(os.path.join(folder, f), "rb").read()
+                for f in (os.listdir(folder) if os.path.isdir(folder) else ())
+                if f.endswith(".gmxtop") or f == "gromacs.mdp"}
+
     wt.check("its topology and settings are copied",
-             any(f.endswith(".gmxtop") for f in os.listdir(os.path.join(flow, "gmx-2")))
-             and os.path.exists(os.path.join(flow, "gmx-2", "gromacs.mdp")),
-             str(os.listdir(os.path.join(flow, "gmx-2"))))
+             len(inputs("gmx-1")) == 2 and inputs("gmx-2") == inputs("gmx-1"),
+             "%s, %s" % (sorted(inputs("gmx-1")), sorted(inputs("gmx-2"))))
     wt.check("an xTB step from a GROMACS step is made with its structure",
              steps[1].startswith("ok"), steps[1])
     wt.check("a GROMACS step from an xTB step is refused, naming the topology",
