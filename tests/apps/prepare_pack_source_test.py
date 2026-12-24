@@ -183,6 +183,18 @@ def shots(w, ed, step):
             w.shot(ed, "%s-%s" % (step, tab.lower().replace(" ", "-")))
 
 
+def untouched(w, url):
+    """Without a topology that asks for something the editor is as it always was."""
+    ed = w.open("mddynamics", "MDDynamics", url)
+    try:
+        run = ed.cmd("run")
+        check("reaction" not in run and "Membrane" not in run, "before Build, Equilibrate has ECCE's own settings")
+        check(not any("taken over" in t for t in said(ed)), "and nothing is said of taking over")
+        check("asks for" not in ed.cmd("verify-checks"), "nor by Verify")
+    finally:
+        ed.close()
+
+
 def later(w, urls, folders):
     forces = dict(coulombtype="reaction-field", rcoulomb="1.1", rvdw="1.1", epsilon_r="15", nstlist="20", rlist="1.35")
     taken = "taken over from the topology"
@@ -266,6 +278,7 @@ def main():
         folders = {k: u.replace("file://", "").rstrip("/") for k, u in urls.items()}
         with xdisplay.Display(screen="1366x768x24") as display:
             w = Windows(s, build, display, args.png)
+            untouched(w, urls["equilibrate"])
             prepare(w, urls["prepare"], folders["prepare"])
             later(w, urls, folders)
     finally:

@@ -133,16 +133,20 @@ molecules switched on, because the mineral is bonded across the cell.
 heavy atoms are one bead, so a small computer can follow a membrane for tens of
 nanoseconds.
 
-1. Choose up to four lipids and the share of each. The shares are parts of the
-   whole; they need not add up to 100 %.
+1. Choose up to four lipids and the share of each. If the shares do not add up
+   to 100 %, the message area says so; ECCE then takes them as parts of the
+   whole.
 2. The two halves of a membrane are its leaflets. For a membrane whose leaflets
    differ, choose **The lower leaflet: each its own** and its lipids.
 3. Check the size, the water, the salt and the temperature. The membrane should
    be fluid: DPPC needs about 323 K.
-4. Press **Build**. **What was built** shows the number of lipids, water and
-   ions, and what to cite. The Viewer shows the beads.
-5. Save and launch. If you change a setting later, the text says so: build
-   again.
+4. Press **Build**, beside **Source**. **What was built**, below the settings,
+   shows the number of lipids, water and ions, and what to cite. In a wide
+   window it stands beside them. The Viewer shows the beads.
+5. Save and launch. If you change a setting later, the text says so and
+   **Build** gets a red frame: build again.
+
+![Prepare with a membrane of two lipids](img/gromacs-prepare-martini.png)
 
 Martini needs other settings than atoms do: longer time steps, other cut-offs
 and another treatment of charges. The Optimize, Equilibrate and Dynamics

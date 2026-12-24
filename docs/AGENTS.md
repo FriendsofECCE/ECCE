@@ -804,8 +804,10 @@ settings), then `md.gmxtask < NEW.xml`. Verify and Launch warn about other value
 (`gmx_check.py`), never about run length, temperature or a shorter time step. `; ECCE-WATER W 4` says that one `W` stands for
 four water molecules.
 Prepare's editor by script (`ECCE_TEST_MDED`): `set source martini`, `set pack:Lipid2 CHOL`
-(the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`; `fields` has
-`pack=`, `packvalues=`, `packtext=`. A pack adds a source with `parsers/<name>.gmxsource`
+(the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`, `frame 1366 768` (window size);
+`fields` has `pack=`, `packvalues=`, `packtext=`. A tool that replaces a task's structure sends
+`ecce_url_property` with the name `structure`: a Viewer open on the task reads it again, unless it has
+unsaved changes. A pack adds a source with `parsers/<name>.gmxsource`
 (label, dialog, builder). Tests: `prepare_pack_source`, `gromacs_run_lines`.
 Tests: `tests/martini/bilayer_test.py`, `gmx_test.py`, `prepare_test.py` (`martini_prepare`;
 `--long POPC --out DIR` makes real runs and compares area and thickness with published ones).
