@@ -517,7 +517,7 @@ string WorkflowSteps::methodNote(Resource *source, ResourceType *toType)
   if (canCarryMethod(source, toType)) return "From " + source->getName() + ": " + text + ".";
   if (source->getDescriptor() && source->getDescriptor()->getName() == toType->getName())
     return "";
-  return "Not taken over, because " + source->getName() + " is of another code: " +
+  return "The method is not taken over, because " + source->getName() + " is of another code: " +
          text + ". Choose the method in the Calculation Editor.";
 }
 

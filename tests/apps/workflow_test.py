@@ -634,10 +634,12 @@ def run_method(display, data, work, shots):
         "workflowstep %s %s late %s/guess" % (wf, g16, wf),
         "workflowinfo %s" % wf,
         "workflowready %s" % wf,
-        "workflowdialogshot %s %s %s/react %s" %
-        (wf, g16, wf, os.path.join(shots, "new-step-method.png")),
-        "workflowdialogshot %s orca_es %s/react %s" %
-        (wf, wf, os.path.join(shots, "new-step-other-code.png")),
+        "workflowdialogshot %s %s %s %s/react" %
+        (os.path.join(shots, "new-step-method.png"), wf, g16, wf),
+        "workflowdialogshot %s %s orca_es %s/react" %
+        (os.path.join(shots, "new-step-other-code.png"), wf, wf),
+        "workflowdialogshot %s %s %s %s/react,%s/prod,%s/guess" %
+        (os.path.join(shots, "new-join.png"), wf, g16, wf, wf, wf),
     ]
     script = os.path.join(work, "commands-method")
     with open(script, "w") as handle:
@@ -660,6 +662,13 @@ def run_method(display, data, work, shots):
         got = table.get(name, {})
         check("%s takes over functional, basis set, dispersion, solvent" % name,
               bool(want) and got.get("method") == want, "%s against %s" % (got, want))
+
+    for leaf in ("new-step-method.png", "new-step-other-code.png", "new-join.png"):
+        path = os.path.join(shots, leaf)
+        size = open(path, "rb").read(24)[16:] if os.path.exists(path) else b"\0" * 8
+        wide, high = (int.from_bytes(size[i:i + 4], "big") for i in (0, 4))
+        check("%s fits a 1366 x 768 screen" % leaf,
+              0 < wide <= 1366 and 0 < high <= 740, "%d x %d" % (wide, high))
 
     def stored(name, leaf):
         path = os.path.join(project, "Workflow", name, "Parameters", leaf)

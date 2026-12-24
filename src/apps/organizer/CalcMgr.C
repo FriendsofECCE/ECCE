@@ -1780,7 +1780,8 @@ void CalcMgr::runTestCommand(const string& line)
       //     the tree: "ok view=table|workflow selected=<url>" (#931)
       //   workflowstate WF STEP   the step's state and why it is not ready (#901)
       //   workflowshot PNG WF   the Organizer showing WF; the drawing's checks
-      //   workflowdialogshot PNG WF TYPE SOURCE   the New-step dialog
+      //   workflowdialogshot PNG WF TYPE SOURCE   the New-step dialog, or
+      //     the New-join dialog for sources joined by commas
       //   workflowdialogcluster WF TYPE SOURCE CENTRE RADIUS   the New-step
       //     dialog's cluster choice set: "ok shown=1|0 carry=N,R info=..."
       //   workflownew WF TYPE panel|tree SOURCE|-   a new step as the view's
@@ -2194,7 +2195,18 @@ void CalcMgr::runTestCommand(const string& line)
           if (rt && rt->getName() == WorkflowSteps::codes()[i].typeName)
             code = &WorkflowSteps::codes()[i];
         if (!rt || !code) outcome = "no resource type " + b;
-        else {
+        else if (c.find(',') != string::npos) {
+          vector<Resource*> sources;
+          std::istringstream list(c);
+          string one;
+          while (std::getline(list, one, ','))
+            if (Resource *r = step(one)) sources.push_back(r);
+          WorkflowJoinDialog dlg(this, wf, *code, rt, sources);
+          dlg.Show();
+          for (int i = 0; i < 5; i++) wxYield();
+          outcome = ecceWindowShot(&dlg, d) ? "ok" : "not saved";
+          dlg.Hide();
+        } else {
           WorkflowStepDialog dlg(this, wf, *code, rt, source);
           dlg.Show();
           for (int i = 0; i < 5; i++) wxYield();
