@@ -28,6 +28,7 @@ STEPS = [
     ("setup basis remove ecp", r"^nothing to remove$"),
     ("setup basis tight O 0 1", r" assigned=H:_6-31G\*\|O:_3-21G"),
     ("setup basis plot O 6-31G* ; d", r"^plot="),
+    ("setup basis plot H 6-31G ; d", r"^no d functions on H$"),
     ("setup basis polish", r"^no such basis command: polish$"),
     ("setup basis clear", r" assigned=$"),
 ]

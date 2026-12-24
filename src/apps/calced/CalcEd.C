@@ -1757,8 +1757,10 @@ wxString CalcEd::basisCommand(BasisPanel *bp, const wxString& rest)
     }
     if (el.empty() || sets.empty() || sets.size() > 2)
       return "usage: basis plot EL SET [; SET2] [; s|p|d|f] [; R] [; together]; SET can be current";
-    return "plot=" + wxString::FromUTF8(bp->plotFunctions(el, sets[0],
-        sets.size() > 1 ? sets[1] : string(), options).c_str());
+    const string text = bp->plotFunctions(el, sets[0],
+        sets.size() > 1 ? sets[1] : string(), options);
+    return wxString::FromUTF8(
+        ((text.compare(0, 3, "no ") == 0 ? "" : "plot=") + text).c_str());
   } else if (rest == "coefficients") {
     // One line: the text's line ends are shown as '|'.
     string text = bp->coefficients();

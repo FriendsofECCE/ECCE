@@ -693,7 +693,7 @@ string BasisPanel::plotFunctions(const string& element, const string& first, con
     else if (o == "R") squared = false;
     else shells = o;
   }
-  w->setShells(shells);
+  if (!w->setShells(shells)) return "no " + shells + " functions on " + element;
   w->setOverlaid(together);
   w->setSquared(squared);
   w->Show();
