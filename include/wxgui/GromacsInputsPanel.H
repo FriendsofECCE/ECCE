@@ -51,6 +51,9 @@ class GromacsInputsPanel : public ewxPanel
        */
       void stage(const string& dir);
 
+      /** The comment lines at the top of the topology a run will use. */
+      string topologyHead();
+
       /** The residue names of the task's starting structure, each once. */
       vector<string> residueNames();
 

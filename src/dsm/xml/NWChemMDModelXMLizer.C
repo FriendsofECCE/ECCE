@@ -154,6 +154,7 @@ void NWChemMDModelXMLizer::deserialize(const string& data,
             if (value.length() > 0) run.pullK = atof(value.c_str());
             value = getTagValue(iroot, "GmxPullInit");
             if (value.length() > 0) run.pullInit = atof(value.c_str());
+            run.taken = getTagValue(iroot, "GmxTaken");
             imodel->setGromacsRun(run);
           }
           value = getTagValue(iroot, "EwaldConvergence");
@@ -1022,6 +1023,8 @@ void NWChemMDModelXMLizer::dumpInteraction(InteractionModel *model, ostream &os)
       os << "    <GmxPullK>" << g.pullK << "</GmxPullK>" << endl;
     if (g.pullInit != d.pullInit)
       os << "    <GmxPullInit>" << g.pullInit << "</GmxPullInit>" << endl;
+    if (!g.taken.empty())
+      os << "    <GmxTaken>" << xmlText(g.taken) << "</GmxTaken>" << endl;
   }
   if (model->getEwaldConvergence() != model->EWALDCONVRG) {
     os << "    <EwaldConvergence>" << model->getEwaldConvergence()

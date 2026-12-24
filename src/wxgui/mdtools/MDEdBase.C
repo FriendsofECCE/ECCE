@@ -27,6 +27,7 @@
 #include "wxgui/WxHelpViewer.H"
 #include "wxgui/ToolTabs.H"
 #include "util/Ecce.H"
+#include "util/EcceMap.H"
 #include "util/Spawn.H"
 #include "util/JMSMessage.H"
 #include "util/JMSPublisher.H"
@@ -49,6 +50,7 @@
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/MdTask.H"
+#include "dsm/NWChemMDModelXMLizer.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceTool.H"
 
@@ -488,8 +490,118 @@ void MDEdBase::enableLaunch(bool flag)
 
 void MDEdBase::gromacsInputsChanged()
 {
+  if (takeRunSettings(true)) {
+    refreshGUI();
+    applyCodeProfile(true);
+    setSaveState(false);
+  }
   if (p_gmxRun) p_gmxRun->refreshChains();
   enableLaunch(p_launchWanted);
+}
+
+
+//  The settings of a model as text, without the mark of those taken over.
+static string settingsText(MdTask *task, MDCompositeModel& model)
+{
+  InteractionModel *im = model.getInteractionModel();
+  const GromacsRun run = im->getGromacsRun();
+  GromacsRun bare = run;
+  bare.taken = "";
+  im->setGromacsRun(bare);
+  const string xml = task->serializeModel(&model);
+  im->setGromacsRun(run);
+  const string::size_type from = xml.find("<Interaction>");
+  return from == string::npos ? xml : xml.substr(from, xml.rfind('>') + 1 - from);
+}
+
+//  The same on every platform, as it is stored with the task (FNV-1a).
+static string markOf(const string& text)
+{
+  unsigned long long h = 14695981039346656037ULL;
+  for (size_t i = 0; i < text.size(); i++) {
+    h ^= (unsigned char)text[i];
+    h *= 1099511628211ULL;
+  }
+  std::ostringstream o;
+  o << std::hex << h;
+  return o.str();
+}
+
+bool MDEdBase::takeRunSettings(bool store)
+{
+  if (!p_isGromacs || p_gmxInputs == 0 || p_model == 0) return false;
+  MDCompositeModel& model = getMDModel();
+  InteractionModel *im = model.getInteractionModel();
+  MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
+  if (task == 0 || im == 0 || task->getState() > ResourceDescriptor::STATE_READY)
+    return false;
+
+  const string head = p_gmxInputs->topologyHead();
+  if (head.find("ECCE-RUN") == string::npos) return false;
+
+  GromacsMDModel fresh(p_panelSet);
+  fresh.setUrl(p_model->getUrl());
+  FragmentSummary fragSum;
+  task->getFragmentSummary(fragSum);
+  fresh.getInteractionModel()->setDefaultGrid(fragSum);
+  const string now = settingsText(task, model), before = task->serializeModel(&model);
+  if (now != settingsText(task, fresh) && markOf(now) != im->getGromacsRun().taken)
+    return false;                          // the user's own settings stay
+
+  SDirectory *dir = TempStorage::getTempDirectory("ECCErunlines");
+  if (dir == 0) return false;
+  bool changed = false;
+  string said;
+  try {
+    const string old = dir->path() + "/model.xml", top = dir->path() + "/topol.top",
+                 next = dir->path() + "/new.xml";
+    {
+      const string xml = task->serializeModel(&fresh);
+      ofstream m(old.c_str(), std::ios::binary), t(top.c_str(), std::ios::binary);
+      m << xml.substr(0, xml.rfind('>') + 1) << "\n";
+      t << head;
+    }
+    vector<string> argv = Spawn::script(Ecce::codeFile(Ecce::CodeParsers, "gmx_run_lines.py"));
+    argv.push_back(old);
+    argv.push_back(top);
+    argv.push_back(next);
+    Spawn::Options o;
+    o.noInput = true;
+    o.timeout = 60;
+    Spawn::Result r = Spawn::run(argv, o);
+    string xml;
+    {
+      ifstream is(next.c_str(), std::ios::binary);
+      if (is) StringConverter::streamToText(is, xml);
+    }
+    if (!r.ok()) {
+      p_feedback->setMessage("The topology asks for settings of its own, and they could not be read: "
+                             "compare them with the tabs before you launch.", WxFeedback::WARNING);
+    } else if (!xml.empty()) {
+      said = r.out.substr(0, r.out.find('\n'));
+      model.reset();
+      im->setDefaultGrid(fragSum);
+      EcceMap props;
+      NWChemMDModelXMLizer().deserialize(xml, model, props);
+      GromacsRun run = im->getGromacsRun();
+      run.taken = markOf(settingsText(task, model));
+      im->setGromacsRun(run);
+      changed = task->serializeModel(&model) != before;
+      if (changed && store) {
+        task->setTaskModel(&model);
+        if (getMDModel().getDynamicsModel() == 0 ||
+            getMDModel().getDynamicsModel()->getDataSteps() > 0)
+          generateInputFile(task);
+      }
+    }
+  } catch (EcceException& ex) {
+    said = "";
+    p_feedback->setMessage(ex.what(), WxFeedback::ERROR);
+  }
+  dir->remove();
+  delete dir;
+  if (!said.empty()) p_feedback->setMessage(said, WxFeedback::INFO);
+  return changed;
 }
 
 
@@ -854,6 +966,11 @@ void MDEdBase::setContext(const string& urlstr)
 
         mdTask->getTaskModel(*p_model);
 
+        if (p_isGromacs && p_gmxInputs != 0) {
+          p_gmxInputs->setContext(urlstr);
+          takeRunSettings(true);
+        }
+
         // Until the user chooses, periodic molecules are on only where a
         // molecule runs through the cell's wall: a protein or a liquid in its
         // box would get a mineral's compressibility.  Otherwise it is left
@@ -882,7 +999,6 @@ void MDEdBase::setContext(const string& urlstr)
         p_msgDispatcher->setPollContext(urlstr);
 
         if (p_isGromacs && p_gmxInputs != 0) {
-          p_gmxInputs->setContext(urlstr);
           gromacsInputsChanged();
         }
       }
@@ -1523,6 +1639,7 @@ void MDEdBase::OnButtonResetaClick( wxCommandEvent& event )
   int status = prompt.ShowModal();
   if (status == wxID_YES) {
     getMDModel().reset();
+    takeRunSettings(false);
     refreshGUI();
   }
 }

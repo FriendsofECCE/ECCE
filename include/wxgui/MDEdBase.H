@@ -112,6 +112,12 @@ class MDEdBase: public MDEdBaseGUI,
 
       /** The GROMACS inputs (topology, structure) changed: recheck Launch. */
       void gromacsInputsChanged();
+      /**
+       * While the settings are the defaults, take those the topology asks for
+       * (its "; ECCE-RUN" lines) into the model, and say so.  True when the
+       * model changed.
+       */
+      bool takeRunSettings(bool store);
       /** A structure was attached; an endless molecule defaults to periodic molecules. */
       void gromacsStructureAttached(bool endless);
 

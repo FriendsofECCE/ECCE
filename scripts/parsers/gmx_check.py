@@ -12,6 +12,7 @@ import os
 import re
 
 import gmx_beads
+import gmx_run_lines
 
 # Force fields that come with GROMACS: not here is no error.
 OWN_FF = re.compile(r'^(amber[\w-]*|charmm27|gromos\d\d[ab]\d|oplsaa)\.ff/', re.I)
@@ -429,6 +430,17 @@ def system_checks(m, top, gro):
     return say
 
 
+def force_field_checks(m, top_path):
+    """Settings the force field needs, as its ; ECCE-RUN lines in the topology say."""
+    with open(top_path, encoding='latin-1') as f:
+        source, other = gmx_run_lines.differences(m, f.read())
+    if not other:
+        return []
+    return [('The topology is made for other settings%s: %s. The results are not those of the force field.' % (
+        ' (%s)' % source if source else '',
+        '; '.join('%s is %s, it asks for %s' % (n, has or 'not set', wanted) for n, has, wanted in other)), False)]
+
+
 def check(work, mdp, index=''):
     """Everything about a run whose files lie in work, under their folders."""
     path = lambda name: os.path.join(work, name)
@@ -448,6 +460,10 @@ def check(work, mdp, index=''):
         say.append(('The run continues an earlier one, but its starting structure has no velocities: run the '
                     'earlier dynamics task first, or start with new velocities.', False))
     say += box_checks(m, gro) + group_checks(m, groups, gro) + pull_checks(m, groups, gro)
+    try:
+        say += force_field_checks(m, path('topol.top'))
+    except OSError:
+        pass
     try:
         say += system_checks(m, Top(path('topol.top'), gmx_beads.mdp_defines(path(mdp))), gro)
     except (OSError, ValueError, IndexError):

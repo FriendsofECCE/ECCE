@@ -352,6 +352,32 @@ void GromacsInputsPanel::refresh()
   Layout();
 }
 
+string GromacsInputsPanel::topologyHead()
+{
+  string name;
+  bool own;
+  MdTask *t = provider(TOPOLOGY, name, own);
+  if (t == 0) {
+    //  A system built in Prepare whose job has not run yet.
+    t = task();
+    Session *session = t == 0 ? 0 : t->getSession();
+    name = "topol.gmxmin";
+    while (t != 0) {
+      const vector<string> files = t->getDataFileNames(JCode::AUXILIARY_INPUT);
+      if (std::find(files.begin(), files.end(), name) != files.end()) break;
+      t = session == 0 ? 0 : dynamic_cast<MdTask*>(t->getInputProvider(session));
+    }
+  }
+  if (t == 0) return "";
+  std::unique_ptr<istream> is(t->getAnyFile(name));
+  string head, line;
+  while (is && std::getline(*is, line)) {
+    if (line.find_first_not_of(" \t\r") != string::npos && line[0] != ';') break;
+    head += line + "\n";
+  }
+  return head;
+}
+
 vector<string> GromacsInputsPanel::moleculeNames()
 {
   vector<string> names;

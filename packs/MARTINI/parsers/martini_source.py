@@ -9,6 +9,7 @@ conf.gro, topol.top with what it includes, index.ndx, and summary.txt, the text
 Prepare shows.  The first lines of topol.top say how the system must be run,
 for any force field that needs settings of its own:
     ; ECCE-RUN <all|optimize|equilibrate|dynamics> <.mdp name> = <value>
+    ; ECCE-RUN group <name> = mol:<molecule> ...
     ; ECCE-WATER <molecule> <water molecules it stands for>
 """
 import sys
@@ -20,6 +21,7 @@ import martini_bilayer as mb          # noqa: E402
 NONE = '(none)'
 ROWS = 4
 OPTIMIZE_STEPS = 3000
+FRAMES = 300
 EQUILIBRATE = (0.01, 100000)      # ps, steps: 1 ns
 DYNAMICS = (0.02, 1500000)        # 30 ns
 CITE = ('Cite for the force field: P. C. T. Souza et al., Nat. Methods 2021, 18, 382, doi:10.1038/s41592-021-01098-3.',
@@ -69,8 +71,9 @@ def leaflet(values, side, lipids):
     return [(n, c) for n, c in counts.items() if c], note
 
 
-def run_lines(temperature, sterol):
-    """What every step after Prepare must use, from the authors' own .mdp."""
+def run_lines(temperature, sterol, system):
+    """What every step after Prepare must use, from the authors' own .mdp.  The groups
+    are those of index.ndx, named so that the editors show them as groups."""
     def lines(step, text):
         return ['; ECCE-RUN %s %s = %s' % (step, name, value) for name, value in pairs(text)]
     couple = {}
@@ -80,10 +83,13 @@ def run_lines(temperature, sterol):
             'compressibility', 'comm-mode', 'nstcomm', 'comm-grps', 'nstcalcenergy', 'lincs-order', 'lincs-iter')
     moving = '\n'.join('%s = %s' % (n, couple[n]) for n in keep if n in couple)
     out = ['; ECCE-RUN source = Martini 3'] + lines('all', mb.FORCES)
+    for name, members in (('Membrane', True), ('Solvent', False)):
+        out.append('; ECCE-RUN group %s = %s' % (name, ' '.join(dict.fromkeys(
+            'mol:' + mol.name for mol, _ in system['molecules'] if (mol.name in system['lipids']) == members))))
     out += lines('optimize', 'integrator = steep\nnsteps = %d\nemtol = 100\nemstep = 0.01\n%s' % (
         OPTIMIZE_STEPS, 'define = -DFLEXIBLE\n' if sterol else ''))
     for step, (dt, count) in (('equilibrate', EQUILIBRATE), ('dynamics', DYNAMICS)):
-        out += lines(step, 'integrator = md\ndt = %g\nnsteps = %d\n%s' % (dt, count, moving))
+        out += lines(step, 'integrator = md\ndt = %g\nnsteps = %d\nnstxout-compressed = %d\n%s' % (dt, count, max(100, count // FRAMES // 100 * 100), moving))
     return out
 
 
@@ -102,7 +108,7 @@ def make(values, out):
     system = mb.build(mb.FORCEFIELD, upper, water, salt, number(values, 'Seed', int, 1), lower)
     files, _, _ = mb.topology(system, mb.FORCEFIELD)
     sterol = any(mb.is_sterol(mol) for mol, _ in system['molecules'])
-    files['topol.top'] = '\n'.join(run_lines(temperature, sterol) + ['; ECCE-WATER W %d' % mb.WATERS_PER_BEAD, '']) + '\n' + files['topol.top']
+    files['topol.top'] = '\n'.join(run_lines(temperature, sterol, system) + ['; ECCE-WATER W %d' % mb.WATERS_PER_BEAD, '']) + '\n' + files['topol.top']
     files['conf.gro'] = mb.gro(system, 'Martini 3 bilayer of ' + ' '.join(system['lipids']))
     files['index.ndx'] = mb.index(system)
 
