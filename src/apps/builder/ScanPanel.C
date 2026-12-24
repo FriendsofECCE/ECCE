@@ -586,7 +586,10 @@ int ScanPanel::propertiesMark() const
 
 int ScanPanel::markerPoint() const
 {
-  return p_plot->selectedIndex();
+  // The curve may go by the angle, not by the point number.
+  const int at = p_plot->selectedIndex();
+  if (at < 0 || p_curves.empty() || at >= (int)p_curves[0].ownPoint.size()) return at;
+  return p_curves[0].ownPoint[at];
 }
 
 int ScanPanel::selectedRow() const
