@@ -5,7 +5,7 @@
 # icons stay in the install (their names include folders a pack part lacks).
 pack MOPAC
 version 1.0.1
-min_ecce 9.7.0
+min_ecce 9.8.0
 codes MOPAC
 fragment MOPAC
 cap MOPAC.edml

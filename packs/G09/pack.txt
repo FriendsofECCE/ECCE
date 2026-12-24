@@ -5,7 +5,7 @@
 # format (docs/claude/codereg/code-pack-manifest-format-475.md).
 pack G09
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 # Not for new calculations: stored ones, outputs and imports only.
 retired yes
 codes Gaussian-09

@@ -4,7 +4,7 @@
 # program and its pseudopotentials are ECCE's own, not in the pack.
 pack ECCE-PW
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 offer ECCE_OFFER_PW
 codes ECCE-PW
 fragment ECCE-PW
