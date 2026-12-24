@@ -3565,6 +3565,21 @@ if(XVFB_RUN_FOR_GRIDVIEW)
 endif()
 endif()
 
+# Add Server: the folder created is the one that was tested (no network).
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(add_server_ssh_test tests/dialogs/add_server_ssh_test.C)
+  target_compile_definitions(add_server_ssh_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(add_server_ssh_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(add_server_ssh_test PRIVATE eccewxgui eccewxplotctrl eccewxthings
+    ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
+    ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME add_server_ssh
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:add_server_ssh_test>)
+  set_tests_properties(add_server_ssh PROPERTIES TIMEOUT 120
+    ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # tests/plots -- the MD plots' moving average (#518), without wx.
 add_executable(moving_average_test tests/plots/moving_average_test.C)
 target_include_directories(moving_average_test PRIVATE
