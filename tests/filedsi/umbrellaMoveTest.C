@@ -1,10 +1,12 @@
 /*
  * umbrellaMoveTest setup <dir> | rename <dir> <study> <old> <new> |
+ *                  again <dir> <study> <pull> <tag> |
  *                  windows <dir> <study> <pull> <expected>     (#762)
  *
  * "setup" makes proj/Study with Prepare, the pull run Pull and two windows
  * (Pull-w01 with the pull run's name, Pull-w02 with its full address, as
  * older studies have), and Pull2 with one window.
+ * "again" makes another pull run with one window.
  * "windows" checks which production windows a pull run finds.
  */
 #include <iostream>
@@ -90,6 +92,12 @@ int main(int argc, char **argv)
   if (argc < 6) return 2;
   const EcceURL studyUrl = projUrl.getChild(argv[3]);
   Session *study = dynamic_cast<Session*>(EDSIFactory::getResource(studyUrl));
+  if (mode == "again" && study) {
+    Resource *made = add(study, argv[4], "gromacs_md_dynamics", 0);
+    if (made) window(study, made, argv[5], "1", argv[4]);
+    study->saveLinkbase();
+    return failures ? 1 : 0;
+  }
   MdTask *pull = dynamic_cast<MdTask*>(
       EDSIFactory::getResource(studyUrl.getChild(argv[4])));
   check(study && pull, string(argv[3]) + "/" + argv[4] + " opened");
