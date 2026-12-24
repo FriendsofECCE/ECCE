@@ -136,7 +136,11 @@ if ($Separate) {
   Say ("start Builder: " + (Ask "start Builder $calc"))
   Start-Sleep 10
   Check ((Mine builder).Count -eq 1) "the open Builder is reused, not started again"
-  foreach ($t in @(@("Basistool", "basistool"), @("Launcher", "launcher"), @("MachineRegister", "machregister"))) {
+  # Basistool is the Calculation Editor's basis panel here too (#1145).
+  Say ("start Basistool: " + (Ask "start Basistool $calc"))
+  Start-Sleep 5
+  Check ((Mine calced).Count -eq 1 -and (Mine basistool).Count -eq 0) "Basistool opens the editor's basis panel, not a second program"
+  foreach ($t in @(@("Launcher", "launcher"), @("MachineRegister", "machregister"))) {
     Say ("start $($t[0]): " + (Ask "start $($t[0]) $calc"))
     Check (WaitWindow $t[1]) "$($t[0]) opens from the Organizer"
   }

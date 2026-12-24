@@ -3298,7 +3298,9 @@ def CopyMetaState(status):
     except OSError:
         return
     try:
-        with open(meta) as f:
+        # UTF-8 on every system: a folder with a letter outside the code page
+        # of Windows ended the monitor.
+        with open(meta, encoding='utf-8', errors='surrogateescape', newline='\n') as f:
             lines = f.readlines()
         key = 'http://www.emsl.pnl.gov/ecce:state'
         if any(re.match(r'\.\t[^\t]*:copyOf\t', l) for l in lines):
@@ -3310,9 +3312,10 @@ def CopyMetaState(status):
                     done = True
             if not done:
                 lines.append('.\t%s\t\t%s\n' % (key, state))
-            with open(meta + '.new', 'w') as f:
+            with open(meta + '.new', 'w', encoding='utf-8', errors='surrogateescape',
+                      newline='\n') as f:
                 f.writelines(lines)
-            os.rename(meta + '.new', meta)
+            os.replace(meta + '.new', meta)
     except OSError:
         pass
     finally:
