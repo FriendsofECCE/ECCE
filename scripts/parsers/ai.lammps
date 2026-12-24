@@ -250,7 +250,7 @@ class Lammps(Generator):
         else:
             first = 1
             for name, count in self.molecular.ff.system:
-                m = self.molecular.ff.molecules[name]
+                m = self.molecular.molecules[name]
                 for k in range(count):
                     if not m.water and len(m.atoms) > 1:
                         self.tied.update(first + i for i, a in enumerate(m.atoms) if a.mass > 3.5)
@@ -361,8 +361,8 @@ class Lammps(Generator):
         self.symbols = [by_number[ff.numbers[t] - 1] if ff.numbers.get(t) else min(MASSES, key=lambda e: abs(MASSES[e] - mass))
                         for t, mass in self.molecular.atomtypes]
         element = dict(zip(self.molecular.atomtypes, self.symbols))
-        kinds = [element[a.type, a.mass] for name, n in ff.system for _ in range(n) for a in ff.molecules[name].atoms]
-        self.atoms = list(zip(kinds, positions))
+        kinds = [element[a.type, a.mass] for name, n in ff.system for _ in range(n) for a in self.molecular.molecules[name].atoms]
+        self.atoms = list(zip(kinds, self.molecular.kept(positions)))
 
     # "Ar 0.238 3.405; Kr 0.318 3.65": element, epsilon in kcal/mol, sigma in A.
     def read_lj(self):
@@ -681,6 +681,9 @@ class Lammps(Generator):
 
     def dynamics(self):
         step = self.time_step()
+        if self.molecular and self.molecular.loose and step > 1:
+            self.error(self.molecular.loose[0].encode() + b': LAMMPS holds at most three bonds with hydrogen on one atom, '
+                       b'so these stay flexible; use a time step of 1 fs or less')
         seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
         lines = [b'timestep ' + num(step * self.factor['time'])]
         stages = [s for s in self.stages if s.ensemble]

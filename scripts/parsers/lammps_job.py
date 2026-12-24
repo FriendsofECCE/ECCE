@@ -78,7 +78,7 @@ def analysis(gensub):
 # would look only in LAMMPS_POTENTIALS, which is seldom set.
 POTENTIAL = r"""potentials=$(awk '$1 == "fix" && $4 == "cmap" { print $5 }
   $1 ~ /^(angle|dihedral)_coeff$/ { for (i = 3; i <= 4; i++) if ($i == "lammps.tables" && !seen[$i]++) print $i }
-  $1 == "pair_coeff" && $4 !~ /^(lj|coul|harmonic)\// {
+  $1 == "pair_coeff" && $4 !~ /^(lj|coul|tip4p|harmonic)\// {
   for (i = 4; i <= NF && $i !~ /^#/; i++)
     if ($i ~ /^[A-Za-z]/ && (i == 4 || $i ~ /[.]/) && !seen[$i]++) print $i }' @inFile@)
 lmpMissing=""

@@ -43,10 +43,10 @@ FORMS = {
     ('dihedrals', '5'): ('fourier', 4),            # F1 ... F4 of OPLS
 }
 ATOMS = {'bonds': 2, 'pairs': 2, 'angles': 3, 'dihedrals': 4}
-VIRTUAL = ' (virtual sites). Prepare the system with a water model of three sites (SPC/E, TIP3P), not TIP4P'
+VIRTUAL = ' (virtual sites). Prepare the system with water of three or four sites (SPC/E, TIP3P, TIP4P) and without virtual hydrogens'
 REFUSED = {
     'position_restraints': ' (position restraints). Use the folder of a run without them',
-    'virtual_sites2': VIRTUAL, 'virtual_sites3': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
+    'virtual_sites2': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
 }
 # The masses of Martini's bead types (tiny, small, regular; 45 of its first set).
 BEAD_MASSES = (36, 45, 54, 72)
@@ -68,7 +68,7 @@ class Molecule:
         self.atoms, self.bonds, self.angles, self.dihedrals, self.pairs = [], [], [], [], []
         self.exclusions = set()      # (i, j), i < j, beyond those from nrexcl
         self.cmaps = []              # Term: five atoms, the map row by row from -180 degrees
-        self.water = None            # rigid three-site water
+        self.water = None            # rigid water; three atoms
         self.constraints = []        # Term: two atoms, 'bond' or 'no bond' (makes no exclusion), (length,)
         self.sites = []              # Site
 
@@ -319,7 +319,8 @@ class _Reader:
                 if types not in self.maps:
                     raise ForceFieldError('%s: the force field has no torsion map (CMAP) for %s' % (where, '-'.join(types)))
                 m.cmaps.append(Term(atoms, 'cmap', self.maps[types]))
-            elif section in ('constraints', 'virtual_sites3') and all(ff.types[a.type].mass in BEAD_MASSES for a in m.atoms):
+            elif (section == 'virtual_sites3' and m.water) or (
+                    section in ('constraints', 'virtual_sites3') and all(ff.types[a.type].mass in BEAD_MASSES for a in m.atoms)):
                 self.rigid(m, section, w, where)
             elif section in ATOMS:
                 n = ATOMS[section]
@@ -339,9 +340,22 @@ class _Reader:
                 getattr(m, section).extend(Term(atoms, form, self.values(v, count, form, where)) for v in sets)
             else:
                 raise ForceFieldError('%s: the section [ %s ] is not converted%s' % (m.name, section, REFUSED.get(section, '')))
-        if m.water and len(m.atoms) != 3:
-            raise ForceFieldError('%s: only water with three sites is converted, this one has %d' % (m.name, len(m.atoms)))
+        if m.water:
+            self.fourth(m)
         return m
+
+    def fourth(self, m):
+        """Refuses water that is neither three atoms nor these with the charge of O on a fourth site."""
+        if len(m.atoms) != 3 + len(m.sites) or len(m.sites) > 1:
+            raise ForceFieldError('%s: only water with three or four sites is converted, this one has %d' % (m.name, len(m.atoms)))
+        if not m.sites:
+            return
+        site = m.sites[0]
+        if (m.water.atoms != (0, 1, 2) or site.atom != 3 or site.frame != (0, 1, 2) or site.form != 1
+                or site.values[0] != site.values[1] or m.atoms[0].charge or m.atoms[3].mass
+                or self.ff.types[m.atoms[3].type].epsilon):
+            raise ForceFieldError('%s: this is not TIP4P water: O without charge, and a fourth site on the bisector '
+                                  'with nothing but charge' % m.name)
 
     def rigid(self, m, section, w, where):
         if section == 'constraints':

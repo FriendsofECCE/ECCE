@@ -174,8 +174,6 @@ class LammpsTheoryPanel(EccePanel):
                                             label="Constrained bonds (water is always rigid):",
                                             export=1)
             molSizer.AddWidget(self.constraints)
-            molSizer.AddWidget(wx.StaticText(self,
-                label="Not converted: four-site water (TIP4P)."))
             self.panelSizer.Add(molSizer)
 
         if EcceGlobals.Theory == "KremerGrest":

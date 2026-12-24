@@ -44,11 +44,20 @@ dependency was wanted.
   input, which a restart reads again.
 - **Debian's lmp has no EXTRA-MOLECULE**: no dihedral fourier, nharmonic or
   quadratic. Hence whole-degree phases and no C5.
+- **Four-site water**: `merged()` drops the site and puts its charge on O; `lj/cut/tip4p/long`
+  (`tip4p/long` beside a switched LJ) and `pppm/tip4p` place it from the distance a (OH1 + OH2).
+  So the deck has fewer atoms than the .gro: take atoms from `molecules` and `kept()`, never from `ff.molecules`.
+  **GROMACS uses the site of the .gro as it is at step 0** (`continuation = yes`); its three
+  decimals moved the Coulomb energy of 216 waters by 33 kJ/mol. Place it exactly before comparing;
+  `continuation = no` does not help, as SETTLE then moves the atoms.
+- **Methane, ammonium**: fix shake and rattle hold three bonds on an atom; `held()` leaves these
+  flexible (`loose`), and `ai.lammps` refuses more than 1 fs.
+- **Forces**: fix shake moves the atoms at the end of its setup, so a second `run 0` has other positions.
+  `molecules_test` reads the system again without it.
 - **Refused by name**: any other function,
-  virtual sites (4-site water), `[ constraints ]`, position restraints,
+  five-site water and other virtual sites, `[ constraints ]`, position restraints,
   Buckingham, a second state, impropers with a minimum other than 0,
-  exclusions that are not "three bonds or fewer", more than three constrained
-  bonds on an atom (methane), all-bonds, reaction field.
+  exclusions that are not "three bonds or fewer", all-bonds, reaction field.
 - **Where the programs differ**: GROMACS' dispersion correction uses one mean
   C6 and no r^-12 part (0.5 % for decane); with 1-4 terms through `special_bonds`
   a shift or switch moves those too (a constant, noted in the input, not tested).
@@ -60,7 +69,7 @@ dependency was wanted.
 
 `lammps_molecules` compares every term with stored GROMACS numbers for water,
 decane, Trp-cage, a CHARMM tryptophan, a CHARMM peptide in water (also with force
-switch, potential switch and shift) and a file with the remaining functions.
+switch, potential switch and shift), four-site waters alone and around both proteins, and a file with the remaining functions.
 
 ## Theory Molecular
 

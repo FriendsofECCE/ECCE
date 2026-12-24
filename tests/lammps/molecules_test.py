@@ -12,8 +12,9 @@ only the reader and the refusals are tested.
 (needs gmx): water, SPC/E in the box of spc216.gro; decane, OPLS-AA, 20 of the
 example's molecules; trpcage, the example's protein (AMBER99SB-ILDN) with its
 ions and 300 of its waters; tryptophan, the zwitterion in CHARMM27;
-peptide, residues 10 to 20 of the same protein in CHARMM27 with TIP3P water.  terms.top,
-which has the functions those do not, is written by hand.
+peptide, residues 10 to 20 of the same protein in CHARMM27 with TIP3P water;
+tip4p, 216 waters in CHARMM27.  Other four-site waters are put into the fixtures
+here.  terms.top, which has the functions those do not, is written by hand.
 """
 import argparse
 import json
@@ -40,10 +41,16 @@ CUTOFF = 0.9
 # System -> what its run differs in.
 SWITCH, SHIFT = {'vdw-modifier': 'Force-switch', 'rvdw-switch': 0.7}, {'vdw-modifier': 'Potential-shift'}
 SYSTEMS = {'water': {}, 'decane': {'DispCorr': 'Ener'}, 'trpcage': {'constraints': 'h-bonds'}, 'tryptophan': {}, 'terms': {},
-           'peptide': {'DispCorr': 'Ener', 'constraints': 'h-bonds'},
-           # "fixture, what is done otherwise"
+           'tip4p': {'DispCorr': 'Ener'}, 'tip4p; OPC': {}, 'tip4p; TIP4P/2005, force switch': SWITCH,
+           'trpcage; TIP4P-Ew': {'constraints': 'h-bonds'}, 'peptide; TIP4P-Ew': {'constraints': 'h-bonds'}, 'peptide': {'DispCorr': 'Ener', 'constraints': 'h-bonds'},
+           # "fixture; its water, what is done otherwise"
            'peptide, force switch': SWITCH, 'peptide, shift': SHIFT, 'water, force switch': SWITCH, 'water, shift': SHIFT,
            'peptide, potential switch': dict(SWITCH, **{'vdw-modifier': 'Potential-switch'})}
+# Four-site water -> sigma, epsilon, the charge of H, O-H, H-H, a of the site.
+WATERS = {'OPC': (0.3166552, 0.8903586, 0.6791, 0.08724, 0.13712, 0.147803),
+          'TIP4P/2005': (0.31589, 0.7749, 0.5564, 0.09572, 0.15139, 0.13193828),
+          'TIP4P-Ew': (0.316435, 0.680946, 0.52422, 0.09572, 0.15139, 0.106676721)}
+FORCES = ('water', 'trpcage', 'peptide', 'tip4p')     # the fixtures whose forces are compared as well
 # Term -> its names in GROMACS, its columns in LAMMPS' (thermo_style).
 TERMS = {
     'bond': (['Bond'], ['E_bond']),
@@ -62,22 +69,76 @@ def mdp(**more):
     values = {'integrator': 'md', 'nsteps': 0, 'continuation': 'yes', 'cutoff-scheme': 'Verlet',
               'verlet-buffer-tolerance': -1, 'rlist': CUTOFF, 'vdwtype': 'Cut-off', 'vdw-modifier': 'None',
               'rvdw': CUTOFF, 'coulombtype': 'PME', 'coulomb-modifier': 'None', 'rcoulomb': CUTOFF,
-              'ewald-rtol': 1e-6, 'fourierspacing': 0.08, 'pme-order': 8, 'nstenergy': 1}
+              'ewald-rtol': 1e-6, 'fourierspacing': 0.08, 'pme-order': 8, 'nstenergy': 1, 'nstfout': 1}
     values.update(more)
     return ''.join('%s = %s\n' % item for item in values.items())
 
 
-def command(argv, folder, said=''):
+def command(argv, folder, said='', out=None):
     env = dict(os.environ, GMX_MAXBACKUP='-1', OMP_NUM_THREADS='1')
     done = subprocess.run(argv, cwd=str(folder), env=env, input=said, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, universal_newlines=True, timeout=600)
+                          stderr=subprocess.DEVNULL if out else subprocess.STDOUT, universal_newlines=True, timeout=600)
     if done.returncode:
         raise RuntimeError('%s: %s' % (' '.join(argv[:2]), done.stdout[-1500:]))
+    if out:
+        (folder / out).write_text(done.stdout)
 
 
-def files(name):
-    fixture = name.split(',')[0]
-    return FIXTURES / (fixture + '.top'), FIXTURES / (fixture + '.gro')
+def files(name, folder):
+    """The topology and the structure of a system.  A fourth site goes where the
+    topology puts it: GROMACS uses it at step 0 as it stands in the file, and
+    three decimals there are 33 kJ/mol for 216 waters."""
+    fixture, _, water = name.split(',')[0].partition('; ')
+    top, gro = FIXTURES / (fixture + '.top'), FIXTURES / (fixture + '.gro')
+    text, rows = top.read_text(), gro.read_text().splitlines()
+    if water:
+        text, a = foursite(text, *WATERS[water]), WATERS[water][-1]
+    elif 'virtual_sites3' in text:
+        a = float(text.split('[ virtual_sites3 ]')[1].split()[6])
+    else:
+        return top, gro
+    positions, _, cell = read_gro(gro)
+    out = []
+    for row, x in zip(rows[2:-1], positions):
+        name = row[10:15].strip()
+        if row[5:10].strip() == 'SOL' and name[0] == 'M':
+            continue
+        out.append((row[:15], x))
+        if name == 'HW2':
+            o, h1, h2 = (r[1] for r in out[-3:])
+            near = [[u - v for u, v in zip(h, o)] for h in (h1, h2)]
+            for d in near:
+                for k in (2, 1, 0):         # the nearest image, along c, b, a
+                    n = round(d[k] / cell[k][k])
+                    d[:] = [u - n * v for u, v in zip(d, cell[k])]
+            out.append((row[:10] + '   MW', [u + a * (v + w) for u, v, w in zip(o, *near)]))
+    lines = [rows[0], '%5d' % len(out)] + ['%s%5d%s' % (head, (i + 1) % 100000, ''.join('%12.7f' % (u / 10) for u in x))
+                                           for i, (head, x) in enumerate(out)] + [rows[-1]]
+    (folder / 'four.top').write_text(text)
+    (folder / 'four.gro').write_text('\n'.join(lines) + '\n')
+    return folder / 'four.top', folder / 'four.gro'
+
+
+def foursite(text, sigma, epsilon, charge, oh, hh, a):
+    """TEXT, a processed topology, with this water in place of its own."""
+    text = re.sub(r'\[ moleculetype \]\nSOL.*?(?=\[ moleculetype \]|\[ system \])', """[ moleculetype ]
+SOL 2
+[ atoms ]
+1 OW4 1 SOL OW 1 0 15.9994
+2 HW4 1 SOL HW1 1 %g 1.008
+3 HW4 1 SOL HW2 1 %g 1.008
+4 MW4 1 SOL MW 1 %g 0
+[ settles ]
+1 1 %g %g
+[ virtual_sites3 ]
+4 1 2 3 1 %.9g %.9g
+[ exclusions ]
+1 2 3 4
+2 3 4
+3 4
+""" % (charge, charge, -2 * charge, oh, hh, a, a), text, flags=re.S)
+    at = text.index('[ atomtypes ]')
+    return text[:at] + '[ atomtypes ]\nOW4 8 15.9994 0 A %g %g\nHW4 1 1.008 0 A 0 0\nMW4 0 0 0 D 0 0\n' % (sigma, epsilon) + text[at:]
 
 
 def gromacs(gmx, folder, top, gro, settings):
@@ -90,7 +151,10 @@ def gromacs(gmx, folder, top, gro, settings):
     rows = (folder / 'x.xvg').read_text().splitlines()
     names = [re.search('"(.*)"', r).group(1) for r in rows if re.match(r'@ s\d+ legend', r)]
     found = dict(zip(names, map(float, rows[-1].split()[1:])))
-    return {term: sum(found.get(n, 0.0) for n in names) for term, (names, _) in TERMS.items()}
+    command([gmx, 'dump', '-f', 'x.trr'], folder, out='forces')
+    rows = re.findall(r' f\[ *\d+\]=\{([^}]*)\}', (folder / 'forces').read_text())
+    return ({term: sum(found.get(n, 0.0) for n in names) for term, (names, _) in TERMS.items()},
+            [[float(w) for w in row.split(',')] for row in rows])
 
 
 def lammps(lmp, folder, field, gro):
@@ -101,11 +165,34 @@ def lammps(lmp, folder, field, gro):
     maps = ' f_cmap' if field.maps else ''
     (folder / 'x.lmpin').write_text(field.input() + 'thermo_style custom step ebond eangle edihed eimp evdwl ecoul elong etail' + maps + '\n'
                                     'thermo_modify format float %.8f\nrun 0\n')
+    with open(str(folder / 'x.lmpin'), 'a') as deck:        # and the forces, without those of the constraints
+        # Again from the file: fix shake has moved the atoms onto its lengths.
+        deck.write('clear\n' + field.input())
+        if field.shake_bonds:
+            deck.write('unfix constraints\n')
+        for kind, held in (('bond', field.shake_bonds), ('angle', field.shake_angles)):
+            types = field.kinds[kind]
+            for line in types.lines():
+                n, *rest = line.split('#')[0].split()
+                if int(n) in held:
+                    style = [rest.pop(0)] if len(types.styles()) > 1 else []
+                    deck.write(' '.join(['%s_coeff' % kind, n] + style + ['0'] + rest[1:]) + '\n')
+        deck.write('run 0\nwrite_dump all custom x.forces fx fy fz modify sort id format float %.10g\n')
     command([lmp, '-in', 'x.lmpin', '-log', 'x.log', '-screen', 'none'], folder)
     row = thermo((folder / 'x.log').read_text())[0]
     found = {term: sum(row.get(c, 0.0) for c in columns) * KJ_PER_KCAL for term, (_, columns) in TERMS.items()}
     found['LJ'] -= found['tail']        # E_vdwl includes it
-    return found
+    rows = (folder / 'x.forces').read_text().split('fx fy fz', 1)[1].splitlines()[1:]
+    return found, [[float(w) * KJ_PER_KCAL * 10 for w in row.split()] for row in rows]
+
+
+def forces(name, field, want, got):
+    want = field.kept(want)
+    size = math.sqrt(sum(f * f for row in want for f in row) / len(want))
+    apart = [math.dist(a, b) for a, b in zip(want, got)]
+    rms = math.sqrt(sum(d * d for d in apart) / len(apart))
+    print('      force per atom %.0f, difference %.3f, largest %.3f kJ/mol/nm' % (size, rms, max(apart)))
+    check(len(want) == len(got) and rms < 2e-4 * size, '%s: every force as in GROMACS' % name, (rms, size))
 
 
 def compare(name, field, want, got):
@@ -186,6 +273,10 @@ def update(gmx, folder):
     rows = (folder / 'trp.gro').read_text().splitlines()
     chain = re.search(r'(?s)\[ molecules \].*?\n(\w+) +1', (folder / 'trp.top').read_text()).group(1)
     keep('tryptophan', folder / 'trp.top', 'tryptophan, CHARMM27', rows[2:-1], '   3.0 3.0 3.0', chain + ' 1\n')
+    rows = (share / 'tip4p.gro').read_text().splitlines()
+    (folder / 'tip4p.top').write_text('#include "charmm27.ff/forcefield.itp"\n#include "charmm27.ff/tip4p.itp"\n'
+                                      '[ system ]\nTIP4P\n[ molecules ]\nSOL 216\n')
+    keep('tip4p', folder / 'tip4p.top', 'TIP4P water', rows[2:2 + 864], rows[-1], 'SOL 216\n')
     # CHARMM27 with its torsion maps.
     pdb = [r for r in (cage / '1-prepare/1l2y.pdb').read_text().split('ENDMDL')[0].splitlines()
            if r.startswith('ATOM') and int(r[22:26]) >= 10]
@@ -212,7 +303,7 @@ def update(gmx, folder):
     (FIXTURES / 'terms.gro').write_text('\n'.join(['every function', '%5d' % len(atoms)] + atoms + ['   3.0 3.0 3.0']) + '\n')
     found = {}
     for name, more in SYSTEMS.items():
-        found[name] = gromacs(gmx, folder, *files(name), settings=mdp(**more))
+        found[name] = gromacs(gmx, folder, *files(name, folder), settings=mdp(**more))[0]
     (FIXTURES / 'references.json').write_text(json.dumps(found, indent=1, sort_keys=True) + '\n')
 
 
@@ -262,12 +353,8 @@ def refusals(folder):
                ''.join('1 %d 1 0.109 280000\n' % i for i in range(2, 6)) + '[ molecules ]\nCH4 1\n')
     (folder / 'bad.top').write_text(methane)
     ff = read_gromacs(folder / 'bad.top')
-    said = ''
-    try:
-        LammpsForceField(ff, Settings(constraints='h-bonds'))
-    except ForceFieldError as e:
-        said = str(e)
-    check('fix shake' in said, 'refused by name: four constrained bonds on one atom', said)
+    field = LammpsForceField(ff, Settings(constraints='h-bonds'))
+    check(not field.shake_bonds and 'CH4, atoms 1-2-3-4-5' in field.notes[0], 'four bonds with H on one atom stay flexible, with a note', field.notes)
     check(LammpsForceField(ff, Settings()).before[2] == 'pair_style lj/cut 10', 'no Coulomb sum without charges')
     for line, words in (('constraints = all-bonds', 'all-bonds'),
                         ('coulombtype = Reaction-Field\nepsilon_rf = 78', 'epsilon-rf = 78')):
@@ -298,13 +385,16 @@ def main():
         for name, more in SYSTEMS.items():
             settings = mdp(**more)
             (top / 'x.mdp').write_text(settings)
-            top_gro = files(name)
+            top_gro = files(name, top)
             field = LammpsForceField(read_gromacs(top_gro[0]), read_mdp(top / 'x.mdp'), accuracy=1e-8)
-            compare(name, field, stored[name], lammps(lmp, top, field, top_gro[1]))
+            terms, pull = lammps(lmp, top, field, top_gro[1])
+            compare(name, field, stored[name], terms)
             if gmx and not args.update:
-                now = gromacs(gmx, top, *top_gro, settings=settings)
+                now, there = gromacs(gmx, top, *top_gro, settings=settings)
                 check(all(abs(now[t] - stored[name][t]) <= max(0.01, 1e-4 * abs(now[t])) for t in TERMS),
                       '%s: GROMACS gives the stored numbers' % name, now)
+                if name.partition(';')[0].partition(',')[0] in FORCES:
+                    forces(name, field, there, pull)
     finally:
         shutil.rmtree(str(top), ignore_errors=True)
     return check.finish()

@@ -55,7 +55,7 @@ def refusals(top):
             ('no folder named', '', 'name the folder'), ('a folder without a topology', empty, 'no GROMACS topology'),
             ('a force field that is not here', lost, 'Install GROMACS here'), ('another structure', other, 'no .gro structure'),
             ('a torsion map that is not there', system(top, 'tryptophan', '[ cmap ]\n1 2 3 4 5 1\n'), 'no torsion map (CMAP)'),
-            ('4-site water', system(top, 'water', '[ virtual_sites3 ]\n4 1 2 3 1 0.1 0.1\n'), 'three sites (SPC/E, TIP3P)'),
+            ('a site on three-site water', system(top, 'water', '[ virtual_sites3 ]\n4 1 2 3 1 0.1 0.1\n'), 'this one has 3'),
             ('position restraints', system(top, 'decane', '[ position_restraints ]\n1 1 1000 1000 1000\n'), 'position restraints')):
         text, err = make(top / ('no-' + re.sub(r'\W', '-', name)), MIN, where)
         check(text is None and said in err, 'refused: ' + name, err)
@@ -86,12 +86,68 @@ def charmm(top, lmp):
     print('CHARMM peptide: drift %.2f kJ/mol in 0.5 ps' % drift)
 
 
+METHANE = '''[ defaults ]
+1 2 yes 0.5 0.8333
+[ atomtypes ]
+c3 6 12.01 0 A 0.34 0.45
+hc 1 1.008 0 A 0.26 0.07
+[ moleculetype ]
+CH4 3
+[ atoms ]
+1 c3 1 CH4 C 1 0
+%s[ bonds ]
+%s[ system ]
+methane
+[ molecules ]
+CH4 1
+''' % (''.join('%d hc 1 CH4 H%d 1 0\n' % (i, i) for i in range(2, 6)), ''.join('1 %d 1 0.109 280000\n' % i for i in range(2, 6)))
+
+
+def methane(top):
+    folder = top / 'methane'
+    folder.mkdir()
+    (folder / 'topol.top').write_text(METHANE)
+    ends = ((0, 0, 0), (1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1))
+    (folder / 'confout.gro').write_text('methane\n5\n' + ''.join('    1CH4  %5s%5d%8.3f%8.3f%8.3f\n' % (
+        'C' if i == 1 else 'H%d' % i, i, *(1 + 0.063 * u for u in x)) for i, x in enumerate(ends, 1)) + '   3.0 3.0 3.0\n')
+    text, err = make(top / 'methane-2', MD, folder, Ensemble='NVE', TimeStep=2, Steps=10, Cutoff=9)
+    check(text is None and 'CH4, atoms 1-2-3-4-5: LAMMPS holds at most three' in err, 'refused: methane at 2 fs', err)
+    text, err = make(top / 'methane-1', MD, folder, Ensemble='NVE', TimeStep=1, Steps=10, Cutoff=9)
+    check(text and 'fix constraints' not in text and '# bonds with hydrogen left flexible' in text, 'methane at 1 fs, flexible', err)
+
+
+def foursite(top, lmp):
+    """TIP4P: three atoms per water everywhere; a restart; the density."""
+    water = system(top, 'tip4p')
+    text, err = make(top / 'four', MD, water, Ensemble='NPT', Temperature=300, Pressure=1, TimeStep=2, Steps=1500, ThermoEvery=50,
+                     Cutoff=9, StageMinimise=1, MaxSteps=100, StageEquilibrate=1, EquilibrationSteps=500, WriteRestart=1)
+    check(text and 'pair_style lj/cut/tip4p/long 2 1 1 1 0.15' in text and 'kspace_style pppm/tip4p' in text and '\n648 atoms' in text,
+          'a deck with four-site water', err)
+    if not lmp:
+        return
+    code, log, out = run(lmp, top / 'four', text)
+    rows = thermo(log)[-20:]
+    density = sum(r.get('Density', 0) for r in rows) / len(rows)
+    print('TIP4P density %.3f g/cm3' % density)
+    check(code == 0 and 0.94 < density < 1.06, 'the density of TIP4P water at 1 bar', (density, out[-500:]))
+    text, err = make(top / 'four-on', MD, water, Ensemble='NVE', TimeStep=2, Steps=500, ThermoEvery=50, Cutoff=9, ContinueFrom='x')
+    shutil.copy(str(top / 'four/lammps.restart.end'), str(top / 'four-on/lammps.continue'))
+    code, log, out = run(lmp, top / 'four-on', text)
+    again = thermo(log)
+    check(code == 0 and abs(again[0]['PotEng'] - rows[-1]['PotEng']) < 0.05, 'a restart of four-site water goes on where it ended',
+          (again[:1], rows[-1], out[-500:]))
+    drift = KCAL * (again[-1]['TotEng'] - again[0]['TotEng'])
+    check(abs(drift) < 15, 'four-site water keeps its energy, 1 ps NVE', drift)
+
+
 def main():
     lmp = shutil.which('lmp')
     top = Path(tempfile.mkdtemp(prefix='ecce-lammps-prepared-'))
     top = top.resolve()
     try:
         refusals(top)
+        methane(top)
+        foursite(top, lmp)
         if any((d / 'amber99sb-ildn.ff').is_dir() for d in md_forcefield.library()):
             cage = top / 'cage'
             cage.mkdir()

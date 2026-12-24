@@ -248,9 +248,16 @@ ECCE writes no input, and says why, when
 - the folder has no topology, or no structure with the same number of atoms;
 - the force field files are neither in the folder nor on this machine: install
   GROMACS here, or name the folder of a run made after the Prepare;
-- the topology has a term that is not converted: water with four sites
-  (TIP4P), position restraints that are switched on, or a second state for free energies;
-- a carbon with four hydrogens (methane) has constrained bonds: choose `none`.
+- the topology has a term that is not converted: water with five sites
+  (TIP5P), hydrogens made virtual, position restraints that are switched on, or a second state for free energies;
+- the time step is above 1 fs and a carbon has four hydrogens (methane, ammonium): LAMMPS can hold
+  at most three bonds on one atom, so these bonds stay flexible.
+
+Water with four sites (TIP4P, TIP4P-Ew, TIP4P/2005, OPC) runs with the `tip4p` styles
+of LAMMPS. They place the fourth site themselves, so the calculation has three atoms per water,
+with the charge of the fourth site on the oxygen. Energies and forces are those of GROMACS.
+To compare the energy of one structure, give GROMACS the fourth site exactly: at step 0 it uses the
+site as it stands in the `.gro` file, whose three decimals change the energy by 0.3 %.
 
 ### Martini beads
 

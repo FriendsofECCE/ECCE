@@ -3242,8 +3242,11 @@ field files from there or from an installed GROMACS); `ES.Theory.LAMMPS.Constrai
 `h-bonds` (default, for 2 fs) or `none`; water is always rigid, except while minimising.
 The calculation's own structure is ignored and replaced by the prepared atoms at the
 launch. The deck has a plain Lennard-Jones cutoff; GROMACS' force switch, potential
-switch and shift are taken over from the `.mdp` only by the command below. Four-site water, active position restraints and free-energy states are
-refused by name. Test: `lammps_prepared`.
+switch and shift are taken over from the `.mdp` only by the command below. Four-site water (TIP4P, TIP4P-Ew, TIP4P/2005, OPC)
+uses LAMMPS' `tip4p` styles: three atoms per water in the deck and the trajectory, the site's charge on O.
+Five-site water, virtual hydrogens, active position restraints and free-energy states are
+refused by name; bonds with hydrogen on an atom that has four (methane) stay flexible, and a `TimeStep` above 1 fs is then refused.
+Test: `lammps_prepared`.
 
 A folder of Martini 3 beads (every bead type has a mass of 36, 45, 54 or 72) takes the same
 route (#1207); the settings are then Martini's, whatever `Cutoff`, `KspaceAccuracy`,

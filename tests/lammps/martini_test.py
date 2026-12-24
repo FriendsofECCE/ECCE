@@ -150,7 +150,7 @@ def make(folder, name):
 
 
 def reference(gmx, folder, top, gro):
-    found = gromacs(gmx, folder, top, gro, MDP)
+    found = gromacs(gmx, folder, top, gro, MDP)[0]
     found['torsion'] = found['dihedral'] + found['improper']
     return {t: found[t] for t in TERMS}
 
