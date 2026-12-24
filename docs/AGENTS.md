@@ -4062,6 +4062,13 @@ detector frame of a rotating crystal. `--out` takes `.png`, `.csv` or, for
 `fibre` and `frame`, `.npy`, and may be repeated. Wavelengths and cell
 lengths are in Å, angles in degrees. `ecce-xrd <subcommand> --help` lists
 every option; the help page **Diffraction** describes the views.
+The script needs no numpy: the sums come from `ecce-numerics xrd-...`, looked
+for beside the script, in `$ECCE_HOME/bin` and on PATH (`ECCE_NUMERICS` names
+another copy). `frame --seed N` (counting noise) and `--orient random:SEED` give
+the same result for the same seed on every system; versions before 9.8 gave
+other numbers for it. The axis `fibre` prints has y negative (without a y
+component, its largest component is positive); both directions of an axis give
+the same pattern.
 
 `ecce-xrd reflection` works one reflection out step by step (#992): d from the
 cell, sin θ/λ and 2θ with the numbers filled in; for each atom of the cell the

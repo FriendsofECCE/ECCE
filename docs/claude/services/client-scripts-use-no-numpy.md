@@ -2,7 +2,7 @@
 type: rule
 title: Client scripts use no numpy; their numerics are in ecce-numerics
 area: services
-paths: [src/util/numerics, src/apps/numerics/ecce-numerics.C, scripts/ecce_umbrella.py, packaging/windows/bundle-tools.ps1, packaging/macos/bundle-python.sh]
+paths: [src/util/numerics, src/apps/numerics/ecce-numerics.C, scripts/ecce_umbrella.py, scripts/ecce_xrd.py, packaging/windows/bundle-tools.ps1, packaging/macos/bundle-python.sh]
 issues: [1167, 1028]
 ---
 numpy's compiled files cannot be signed as ours, so no script that runs on the
@@ -20,3 +20,9 @@ in and out; files, words and options stay in the Python script.
   without a sign.
 - WHAM's Newton matrix is singular where windows share no data; those
   directions must stay at 0 (smallest-norm solution), as `lstsq` gave.
+- `ecce-xrd` sends and reads binary blocks (`numerics()` in the script: a line
+  NAME COUNT in, NAME KIND COUNT out, then the numbers), one process for each sum. A loop that calls
+  it per reflection or per pixel is slow; give it the whole list.
+- A panel that starts such a script needs no change: the script finds the program
+  beside itself. It must end the script with `wxKILL_CHILDREN`, as the Diffraction
+  panel does, or the calculation goes on after a cancel.

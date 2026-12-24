@@ -852,7 +852,11 @@ target_link_libraries(ecce-exclude-nodes PRIVATE eccetdat ecceutil ${XercesC_LIB
 add_executable(mdanalysis src/apps/mdanalysis/mdanalysis.C)
 
 target_link_libraries(mdanalysis PRIVATE ecceutil ${XercesC_LIBRARIES})
-# The numerics of the analysis scripts (WHAM), which so need no numpy (#1167).
+# The numerics of the analysis scripts (WHAM, diffraction), which so need no
+# numpy (#1167).  -O3: the sums over atoms rely on the vectoriser, off at -O2.
+if(NOT MSVC)
+  set_source_files_properties(src/util/numerics/Diffraction.C PROPERTIES COMPILE_OPTIONS -O3)
+endif()
 add_executable(ecce-numerics src/apps/numerics/ecce-numerics.C)
 target_link_libraries(ecce-numerics PRIVATE ecceutil ${XercesC_LIBRARIES})
 # An MO's atomic-orbital composition from a calculation folder (#161).
@@ -3962,6 +3966,10 @@ set_tests_properties(xrd_layer PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_frame
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/frame_test.py)
 set_tests_properties(xrd_frame PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# #1167: every kind of run with numpy hidden, against the stored output.
+add_test(NAME xrd_reference
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/xrd_reference.py)
+set_tests_properties(xrd_reference PROPERTIES TIMEOUT 900)
 
 add_test(NAME qsar_descriptors
          COMMAND ${PYTHON3_EXECUTABLE}

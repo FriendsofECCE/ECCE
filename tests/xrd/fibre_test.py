@@ -26,7 +26,7 @@ try:
 except ImportError:
     print("SKIP: numpy is not installed")
     sys.exit(77)
-import ecce_xrd as xrd  # noqa: E402
+import xrd_arrays as xrd  # noqa: E402
 
 LIB = os.path.join(ROOT, "data", "client", "StructureLibrary", "Teaching", "Fibres")
 failures = []
@@ -44,6 +44,39 @@ def jn_quadrature(n, x, k=20000):
     return float(np.mean(np.cos(n * t - x * np.sin(t))))
 
 
+def bruteforce(m, rs, zs, nangles=720, bfactor=0.0):
+    """The cylindrical average done directly: |F(S)|^2 of the atoms for S at
+    nangles azimuths about the axis, averaged.  No Bessel functions."""
+    out = np.zeros((len(rs), len(zs)))
+    psi = 2 * np.pi * np.arange(nangles) / nangles
+    r, phi, zj = np.array(m.r), np.array(m.phi), np.array(m.z)
+    x, y = r * np.cos(phi), r * np.sin(phi)
+    for ir, rr in enumerate(rs):
+        for iz, zz in enumerate(zs):
+            s = 0.5 * math.hypot(rr, zz)
+            ph = 2 * np.pi * (rr * (np.cos(psi)[:, None] * x + np.sin(psi)[:, None] * y) + zz * zj)
+            f = np.array([xrd.form_factor(el, s) for el in m.symbols]) * math.exp(-bfactor * s * s / 2.0)
+            out[ir, iz] = np.mean(np.abs(np.exp(1j * ph) @ f) ** 2)
+    return out
+
+
+def helical_grid(h, rs, zs, bfactor=0.0, length=100.0):
+    """The layer lines of a helix, each a Gaussian along Z, on the grid rs x zs."""
+    return np.array(xrd.script.numerics(
+        "lines", R=rs, Z=zs, B=bfactor, length=length, helix=xrd.script._helix_block(h),
+        **h["motif"].blocks())["I"]).reshape(len(rs), len(zs))
+
+
+def lookup(data, h, r, z):
+    """I(R, Z) on R, Z >= 0 with spacing h, bilinear; past the edge the last value."""
+    fr = np.clip(np.abs(r) / h, 0, data.shape[0] - 1.000001)
+    fz = np.clip(np.abs(z) / h, 0, data.shape[1] - 1.000001)
+    i, j = fr.astype(int), fz.astype(int)
+    u, v = fr - i, fz - j
+    return ((1 - u) * (1 - v) * data[i, j] + u * (1 - v) * data[i + 1, j] +
+            (1 - u) * v * data[i, j + 1] + u * v * data[i + 1, j + 1])
+
+
 def test_average():
     rng = np.random.RandomState(1)
     sym = list(rng.choice(["C", "N", "O", "P", "H"], 40))
@@ -52,11 +85,14 @@ def test_average():
     m = xrd.Model(sym, xyz, axis=[0, 0, 1])
     rs, zs = [0.0, 0.03, 0.11, 0.27, 0.45], [0.0, 0.05, 0.2, 0.37, 0.6]
     a = xrd.intensity_rz(m, rs, zs, bfactor=3.0)
-    b = xrd.intensity_rz_bruteforce(m, rs, zs, 720, bfactor=3.0)
+    b = bruteforce(m, rs, zs, 720, bfactor=3.0)
     worst = float(np.max(np.abs(a - b) / np.maximum(b, 1e-9 * b.max())))
     check(worst < 1e-6, "Bessel average equals the direct psi average (worst relative %.1e)" % worst, worst)
     x = np.array([0.0, 0.3, 7.5, 31.0])
-    t = xrd.bessel_table(x, 40)
+    t = np.array(xrd.script.numerics("bessel", x=x, nmax=40)["J"]).reshape(len(x), -1)
+    # The sums take each order -n together with n, as J_-n = (-1)^n J_n: held to
+    # the integral as well, in the order 0..40, -40..-1.
+    t = np.hstack([t, t[:, :0:-1] * (-1.0) ** np.arange(40, 0, -1)])
     ref = np.array([[jn_quadrature(n, v) for n in list(range(0, 41)) + list(range(-40, 0))]
                     for v in x])
     err = float(np.abs(t - ref).max())
@@ -112,12 +148,12 @@ def test_helical_transform():
     k = np.arange(units)
     xyz = np.stack([radius * np.cos(2 * np.pi * turns * k / units),
                     radius * np.sin(2 * np.pi * turns * k / units), k * rise], axis=1)
-    direct = xrd.intensity_rz_bruteforce(xrd.Model(["C"] * units, xyz, axis=[0, 0, 1]),
+    direct = bruteforce(xrd.Model(["C"] * units, xyz, axis=[0, 0, 1]),
                                        rs, ls / h["repeat"])
     check(np.allclose(got, direct, rtol=1e-9, atol=1e-8),
           "allowed-order transform equals direct angular average of one complete repeat")
     zz = np.arange(0, .12, .0001)
-    grid = xrd.helical_grid(h, [.13], zz, length=300)[0]
+    grid = helical_grid(h, [.13], zz, length=300)[0]
     centre = 1 / h["repeat"]
     sigma = 1 / (2.354820045 * 300)
     sel = abs(zz - centre) < 4 * sigma
@@ -183,7 +219,7 @@ def test_bdna():
           "B-DNA screw fit: 10 bp/turn, rise near 3.39 A", h["rise"])
     zs = np.arange(0.0, 0.34, 0.001)
     rs = np.arange(0.0, 0.40, 0.005)
-    g = xrd.helical_grid(xrd.helical_repeat(m), rs, zs, bfactor=20, length=300)
+    g = helical_grid(xrd.helical_repeat(m), rs, zs, bfactor=20, length=300)
     prof = (g * np.maximum(rs, 0.005)[:, None]).sum(axis=0)
     # layer lines: local maxima of the R-weighted profile (parabolic refinement)
     peaks = []
@@ -224,8 +260,8 @@ def test_helix():
     sym, xyz = xrd.read_structure(path)
     m = xrd.Model(sym, xyz)
     nit = [i for i, s in enumerate(sym) if s == "N"]
-    zn = m.z[nit]
-    ph = np.unwrap(m.phi[nit])
+    zn = np.array(m.z)[nit]
+    ph = np.unwrap(np.array(m.phi)[nit])
     rise = abs(float(np.polyfit(np.arange(len(nit)), zn, 1)[0]))
     turn = abs(float(np.polyfit(np.arange(len(nit)), ph, 1)[0]))
     pitch = rise * 2 * math.pi / turn
@@ -233,7 +269,7 @@ def test_helix():
           "model rise %.2f A, pitch %.2f A" % (rise, pitch), (rise, pitch))
     zs = np.arange(0.0, 0.85, 0.0025)
     rs = np.arange(0.0, 0.5, 0.005)
-    g = xrd.helical_grid(xrd.helical_repeat(m), rs, zs, bfactor=20, length=300)
+    g = helical_grid(xrd.helical_repeat(m), rs, zs, bfactor=20, length=300)
     prof = (g * np.maximum(rs, 0.005)[:, None]).sum(axis=0)
     peaks = [zs[i] for i in range(1, len(zs) - 1)
              if prof[i] > prof[i - 1] and prof[i] >= prof[i + 1] and zs[i] > 0.1]
@@ -262,20 +298,30 @@ def test_pattern_values():
     for name, path, cases in stored:
         m = xrd.Model(*xrd.read_structure(path))
         for kw, want in cases:
-            got = [xrd.fibre_pattern(m, pixels=41, **kw)["I"][k] for k in at]
+            pat = xrd.fibre_pattern(m, pixels=41, **kw)["I"].reshape(41, 41)
+            got = [pat[k] for k in at]
             err = float(np.max(np.abs(np.array(got) / want - 1)))
             check(err < 1e-7, "%s %s: stored pattern values (worst relative %.1e)" % (name, kw or "film", err), got)
-    # Points past the grid edge, against the plain lookup.
-    rng = np.random.RandomState(3)
-    g = xrd.Grid(rng.uniform(size=(30, 40)), .01)
-    r, z = rng.uniform(0, .4, 500), rng.uniform(-.5, .5, 500)
-    turn, w = np.linspace(-.4, .4, 9), rng.uniform(size=9)
+    # The smeared pattern against the plain lookup in the same grid.  In the corners
+    # of an (R, Z) map the turned points lie past the grid edge.
+    m, n, h, top = xrd.Model(*xrd.read_structure(small)), 41, .01, .4
+    pat = xrd.fibre_pattern(m, pixels=n, map_kind="rz", rmax=top, zmax=top, length=0, step=h, transform="finite")
+    r, z = pat["R"], pat["Z"]
+    k = np.arange(math.ceil(top / h) + 2) * h
+    grid = xrd.intensity_rz(m, k, k, bfactor=20.0)
+    sig = math.radians(8.0)
+    count = max(31, math.ceil(12 * sig * np.hypot(r, z).max() / h) + 1)
+    turn = np.linspace(-3 * sig, 3 * sig, count)
+    w = np.exp(-.5 * (turn / sig) ** 2)
     s, a = np.hypot(r, z), np.arctan2(r, z)
-    plain = sum(wk * g.at(s * np.sin(a + t), s * np.cos(a + t)) for t, wk in zip(turn, w))
-    check(np.allclose(g.smeared(r, z, turn, w, chunk=128), plain, rtol=1e-10),
-          "smeared lookup in blocks equals the plain sum, also past the grid edge")
+    check((s * np.cos(a + turn[0])).max() > k[-1], "some of the turned points lie past the grid edge")
+    plain = sum(wk * lookup(grid, h, s * np.sin(a + t), s * np.cos(a + t)) for t, wk in zip(turn, w / w.sum()))
+    check(np.allclose(pat["I"], plain, rtol=1e-10),
+          "smeared pattern equals the plain sum of lookups, also past the grid edge")
     pat = xrd.fibre_pattern(xrd.Model(*xrd.read_structure(small)), pixels=40)["I"]
-    check(pat.shape == (40, 40) and np.array_equal(pat, pat[::-1, ::-1]), "even pixel count mirrored whole")
+    check(pat.size == 40 * 40, "one value for each pixel")
+    pat = pat.reshape(40, 40)
+    check(np.array_equal(pat, pat[::-1, ::-1]), "even pixel count mirrored whole")
 
 
 def test_cli():
