@@ -10,7 +10,7 @@
 
 ## Results that were wrong before: please read
 
-- **Held distances, angles and dihedrals in Gaussian** (Geometry Constraints) were set but not held: Gaussian optimised them freely, and nothing said so. All versions so far. Repeat such runs. Scans were right.
+- **Held distances, angles and dihedrals in Gaussian** (Geometry Constraints) were set but not held: Gaussian optimised them freely, and nothing said so. All versions up to 9.7.1. Repeat such runs. Scans were right. NWChem let go too when symmetry was on, without AutoZ, or with Stepper (#1514).
 - **GROMACS pull runs** started with the spring already ahead by the pull rate times the length of the equilibration. The force curve was distorted. Repeat such runs; umbrella windows themselves have no moving spring (#1501).
 - **MINFF with OPC water** used a wrong geometry for the rigid water molecule. Repeat such runs (#1497).
 - **Entropy after an optimisation with frequencies** used the starting structure for the rotation. The error is small, below 1 J/(mol K) in our tests.
