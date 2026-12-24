@@ -132,6 +132,7 @@ private:
   void internalInvokeMCB(JMSMessage& msg);
   void completeStartupProcess(int pid, const string& status);
   void sendFailedStatusMessage(int pid, const char *status = "failed");
+  void sendToolSign(StartupPacket& packet, bool alive);
 
 
   JMSPublisher* p_publisher;

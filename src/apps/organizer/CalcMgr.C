@@ -13729,6 +13729,12 @@ void CalcMgr::toolUp(const string& app, const string& url)
 }
 
 
+void CalcMgr::toolAlive(const string& app, const string& url, bool alive)
+{
+  if (p_toolStartup) p_toolStartup->sign(app, url, alive);
+}
+
+
 /**
  * Gets existing text property from selected url and sends to editing session.
  * It's used for annotations but could be used for any property the user might

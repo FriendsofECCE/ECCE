@@ -73,7 +73,9 @@ toolbar and the **Tools** menu; while a tool starts the Organizer shows a busy
 cursor and "Opening the Viewer for ..." in its status line, a small
 "Starting ..." window if that takes more than a moment, and a second click on the
 same tool for the same calculation does not start a second copy; the status
-line then says that the tool is already opening. A finished calculation without
+line then says that the tool is already opening. On a busy computer it may say
+"is still starting"; only a tool that has ended, or gives no sign for half a
+minute, is reported as not started. A finished calculation without
 a stored structure opens an empty Viewer, and its message line says so; open it
 again once the results are stored and it shows them.
 

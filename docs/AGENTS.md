@@ -1295,7 +1295,9 @@ URL` run Terminate and Check Job on Machine without a question.
 
 Start feedback (#1071, `ECCE_TEST_ORGANIZER`): `start TOOL [URL]` shows a busy
 cursor, "Opening the <tool> for <calculation>..." in the status line, a "Starting
-the <tool>..." window after 1.5 s and a "has not started" note after 30 s; a
+the <tool>..." window after 1.5 s, "is still starting" after 30 s and "has not
+started" after 30 s without a sign of life or when the tool has ended (the
+gateway sends `ecce_tool_alive` every 5 s, `alive=0` at the end); a
 second `start` of the same tool and URL meanwhile is dropped, and the status line
 then reads "The <tool> for <calculation> is already opening, so this second
 request is not needed." `toolstate` answers
