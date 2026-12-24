@@ -97,6 +97,9 @@ def row(text, label):
         m = re.match(re.escape(label) + num * 5 + r"\s*$", line)
         if m:
             return [float(x) for x in m.groups()], line
+        m = re.match(re.escape(label) + num * 2 + r"\s+not balanced\s*$", line)
+        if m:
+            return [float(x) for x in m.groups()], line
     return None, ""
 
 
@@ -182,6 +185,8 @@ def run(display, pngs):
         vals, line = row(withTwo, "E")
         check(vals is not None and abs(vals[1] - 2 * E_B) < 1e-6,
               "A against 2*B: the coefficient is applied", withTwo)
+        check(vals is not None and len(vals) == 2 and "not balanced" in line,
+              "A against 2*B: 'not balanced' in place of an energy", withTwo)
         check("atoms on the two sides differ" in withTwo,
               "A against 2*B: not a balanced reaction", withTwo)
         check(row(withNone, "E")[0] is None and "water-c: it has no final energy" in withNone,

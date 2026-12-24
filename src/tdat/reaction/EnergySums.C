@@ -152,10 +152,20 @@ SumResult sumEnergies(const vector<EnergyTerm>& a, const vector<EnergyTerm>& b)
       if (e.atoms.empty()) atomsKnown = false;
   if (atomsKnown) {
     const std::map<string, int> aa = atomSum(a), ab = atomSum(b);
-    if (aa != ab)
-      r.warnings.push_back("The atoms on the two sides differ (not a balanced "
-                           "reaction): A " + atomFormula(aa) + ", B " +
-                           atomFormula(ab) + ".");
+    if (aa != ab) {
+      r.balanced = false;
+      string w = "The atoms on the two sides differ (not a balanced "
+                 "reaction): A " + atomFormula(aa) + ", B " +
+                 atomFormula(ab) + ".";
+      //  B - A is taken for the student: a minus of their own undoes it.
+      bool minus = false;
+      for (const vector<EnergyTerm> *side : {&a, &b})
+        for (const EnergyTerm& e : *side) minus = minus || e.coeff < 0;
+      if (minus)
+        w += " Use + for every calculation: the reactants on side A, the "
+             "products on side B.";
+      r.warnings.push_back(w);
+    }
   }
 
   SumRow e;
@@ -232,7 +242,7 @@ void applyStandardState(SumResult& r, const vector<EnergyTerm>& a,
 {
   StdState& s = r.stdState;
   s = StdState();
-  if (!r.ok || r.rows.size() < 4 || !r.rows[3].available ||
+  if (!r.ok || !r.balanced || r.rows.size() < 4 || !r.rows[3].available ||
       r.gTemperature <= 0)
     return;
   const double T = r.gTemperature;
@@ -256,10 +266,14 @@ string sumTable(const SumResult& r, bool full)
     return full ? num(hartreeTo(v, u), 10) : fmtDifference(v, u);
   };
   const size_t LW = 12, AW = 15, DW = full ? 18 : 11, EW = full ? 16 : 10;
-  string t = padRight("", LW) + padLeft("A (sum)", AW) + padLeft("B (sum)", AW) +
+  string t;
+  if (!r.balanced)
+    t = "Not balanced: the atoms of A and B differ, so there is no reaction "
+        "energy.\n\n";
+  t += padRight("", LW) + padLeft("A (sum)", AW) + padLeft("B (sum)", AW) +
              padLeft("B - A", DW);
   bool spread = false;
-  for (const SumRow& w : r.rows) spread = spread || (w.available && w.hasSpread);
+  for (const SumRow& w : r.rows) spread = spread || (w.available && w.hasSpread && r.balanced);
   t += string(spread ? string(DW + EW, ' ') + padLeft("G spread", 12) : string()) + "\n";
   t += padRight("", LW) + padLeft("Hartree", AW) + padLeft("Hartree", AW) +
        padLeft("kJ/mol", DW) + padLeft("kcal/mol", DW) + padLeft("eV", EW) +
@@ -270,8 +284,12 @@ string sumTable(const SumResult& r, bool full)
       t += w.reason + "\n";
       continue;
     }
-    t += padLeft(abs(w.a), AW) + padLeft(abs(w.b), AW) +
-         padLeft(diff(w.delta(), EU_KJ), DW) +
+    t += padLeft(abs(w.a), AW) + padLeft(abs(w.b), AW);
+    if (!r.balanced) {   // a difference would look like a reaction energy
+      t += "   not balanced\n";
+      continue;
+    }
+    t += padLeft(diff(w.delta(), EU_KJ), DW) +
          padLeft(diff(w.delta(), EU_KCAL), DW) +
          padLeft(diff(w.delta(), EU_EV), EW);
     if (w.hasSpread)
@@ -286,14 +304,14 @@ string sumTable(const SumResult& r, bool full)
     if (w.label.compare(0, 1, "H") == 0) hr = &w;
     if (w.label.compare(0, 1, "G") == 0) gr = &w;
   }
-  if (hr && gr && hr->available && gr->available && r.gTemperature > 0) {
+  if (r.balanced && hr && gr && hr->available && gr->available && r.gTemperature > 0) {
     const double dS = (hartreeTo(hr->delta(), EU_KJ) - hartreeTo(gr->delta(), EU_KJ)) *
                       1000.0 / r.gTemperature;
     t += padRight("S" + gr->label.substr(1), LW) + padLeft("", 2 * AW) +
          padLeft(full ? num(dS, 10) : num(dS, 1), DW) + "  J/(K mol)\n";
   }
   t += "Solvent: " + r.solventA + " / " + r.solventB + "\n";
-  if (!r.deltaLabel.empty()) t += "B - A is " + r.deltaLabel + ".\n";
+  if (!r.deltaLabel.empty() && r.balanced) t += "B - A is " + r.deltaLabel + ".\n";
   const StdState& s = r.stdState;
   if (s.available) {
     if (s.applied && s.dn == 0)

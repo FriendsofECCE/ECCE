@@ -2738,6 +2738,11 @@ add_executable(proptsvec_nearest_test tests/tdat/proptsvec_nearest_test.C)
 target_link_libraries(proptsvec_nearest_test PRIVATE eccetdat ecceutil)
 add_test(NAME proptsvec_nearest COMMAND proptsvec_nearest_test)
 
+# Energy Calculator: no energy for a reaction that is not balanced.
+add_executable(energysums_test tests/tdat/energysums_test.C)
+target_link_libraries(energysums_test PRIVATE eccetdat ecceutil)
+add_test(NAME energysums COMMAND energysums_test)
+
 add_executable(distance_selection_test tests/tdat/distance_selection_test.C)
 target_link_libraries(distance_selection_test PRIVATE eccetdat ecceutil)
 add_test(NAME distance_selection COMMAND distance_selection_test)
@@ -6149,11 +6154,6 @@ if(PYTHON3_EXECUTABLE)
                    $<TARGET_FILE:sessionReloadTest>)
   set_tests_properties(session_linkbase_reload PROPERTIES TIMEOUT 300)
 
-  # tests/filedsi -- FileEDSI (file:// storage, no Apache, #216) against a
-  # temp directory, linked from the static libraries of build-cmake.
-  #
-  #     cd build-cmake && ctest -R filedsi --output-on-failure
-  # Bounded local and SSH-side range reads, checked with strace (#1084).
   # A moved, copied or renamed umbrella study keeps its windows (#762).
   add_executable(umbrellaMoveTest tests/filedsi/umbrellaMoveTest.C)
   target_link_libraries(umbrellaMoveTest PRIVATE
@@ -6165,6 +6165,11 @@ if(PYTHON3_EXECUTABLE)
                    $<TARGET_FILE:umbrellaMoveTest>)
   set_tests_properties(umbrella_move PROPERTIES TIMEOUT 300)
 
+  # tests/filedsi -- FileEDSI (file:// storage, no Apache, #216) against a
+  # temp directory, linked from the static libraries of build-cmake.
+  #
+  #     cd build-cmake && ctest -R filedsi --output-on-failure
+  # Bounded local and SSH-side range reads, checked with strace (#1084).
   add_test(NAME filedsi_range
            COMMAND ${CMAKE_COMMAND} -E env ECCE_TEST_BUILD=${CMAKE_BINARY_DIR}
                    ${PYTHON3_EXECUTABLE}

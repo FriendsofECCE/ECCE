@@ -136,13 +136,16 @@ the code's own Gibbs energy is kept.
 ## Warnings and notes
 
 The **Notes** area, below the table, says when the sides are not directly
-comparable. Nothing is blocked; the numbers are still shown. There is a warning
-when
+comparable. Nothing is blocked; the numbers are still shown, except for a
+reaction that is not balanced. There is a warning when
 
 - the code, the method (theory), the basis set or the dispersion correction
   differs between any two of the calculations;
 - the solvent model differs (except for the gas phase / solvent case above);
-- the atoms on the two sides differ, so the sides are not a balanced reaction;
+- the atoms on the two sides differ, so the sides are not a balanced reaction.
+  The table then says "not balanced" instead of an energy. Use + for every
+  calculation, with the reactants on side A and the products on side B: the
+  table takes B - A itself;
 - the temperatures of the frequency calculations differ, so H and G are not
   comparable;
 - a calculation gives a heat of formation (MOPAC) instead of a total energy, or
