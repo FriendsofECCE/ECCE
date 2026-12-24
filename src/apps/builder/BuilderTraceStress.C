@@ -769,9 +769,11 @@ bool Builder::nmodeTestCommand(SceneScript& s, const vector<string>& w)
       }
       GUIValues *gv = ic ? ic->guiparams() : 0;
       const int vibkeys = gv && gv->get("ES.Runtype.Vibration.Method") ? 1 : 0;
+      GUIValue *search = gv ? gv->get("ES.Runtype.GeomOpt.SearchFor") : 0;
+      const string find = search ? search->getValueAsString() : "?";
       delete gv;
-      fprintf(stderr, "VIBDISPLACED: url=%s vibkeys=%d runtype=%s note=%s xyz=%s\n",
-              urls[i].c_str(), vibkeys,
+      fprintf(stderr, "VIBDISPLACED: url=%s vibkeys=%d find=%s runtype=%s note=%s xyz=%s\n",
+              urls[i].c_str(), vibkeys, find.substr(0, find.find(' ')).c_str(),
               ic ? ic->runtype().name().c_str() : "?",
               r ? r->getProp(VDoc::getEcceNamespace() + ":annotation").c_str() : "?",
               xyz.c_str());

@@ -1077,6 +1077,8 @@ auto-run names it in its message. Recipe steps and joins are not named. The hook
 The numbers of measured distances and angles stay inside the view when their
 place is just outside it; `measurelabels` also prints the size of the view.
 Displace... (`vibdisplace`) makes a GeoVib run where the code has one.
+Off a transition state (`SearchFor` Transition State) along its only imaginary
+mode, or along all of them, the new run has `SearchFor` Minimum.
 
 IRC Path, several steps joined (#1147; halves of one IRC in either order, #1499): `ircadd <calculation> [gap]` does
 "Add next step..." (a name beside the open one, a path or a URL; `gap`
