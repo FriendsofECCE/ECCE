@@ -106,6 +106,11 @@ WxJMSMessageDispatch *openMachBrowser()
 
 }
 
+string machBrowserTestStatus(const string& machine)
+{
+  return MachineBrowser::testStatus(machine);
+}
+
 void registerMachBrowserInProcess()
 {
   InProcessTools::add(MACHBROWSER, openMachBrowser);

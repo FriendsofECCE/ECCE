@@ -8,6 +8,7 @@
 #include <wx/textctrl.h>
 #include <wx/utils.h>
 
+#include "util/BackgroundWork.H"
 #include "wxgui/ewxButton.H"
 #include "wxgui/ewxPanel.H"
 #include "wxgui/ewxStaticText.H"
@@ -53,12 +54,21 @@ WxTailWindow* WxTailWindow::open(wxWindow* parent, const std::string& title,
                                  const std::string& path, std::string& error,
                                  int maxLines)
 {
-  WxTailWindow* w = new WxTailWindow(parent, title, path, maxLines);
-  if (!w->p_source.open(machineName, shell, user, path, maxLines, error,
-                        &w->p_missing)) {
-    w->Destroy();
+  auto source = std::make_shared<TailSource>();
+  bool missing = false;
+  if (!source->open(machineName, shell, user, path, maxLines, error, &missing))
     return 0;
-  }
+  return open(parent, title, path, source, missing, maxLines);
+}
+
+
+WxTailWindow* WxTailWindow::open(wxWindow* parent, const std::string& title,
+                                 const std::string& path,
+                                 const std::shared_ptr<TailSource>& source,
+                                 bool missing, int maxLines)
+{
+  WxTailWindow* w = new WxTailWindow(parent, title, path, maxLines, source,
+                                     missing);
   w->setStatus();
   w->Show();
   w->p_timer.Start(250);
@@ -67,11 +77,13 @@ WxTailWindow* WxTailWindow::open(wxWindow* parent, const std::string& title,
 
 
 WxTailWindow::WxTailWindow(wxWindow* parent, const std::string& title,
-                           const std::string& path, int maxLines)
+                           const std::string& path, int maxLines,
+                           const std::shared_ptr<TailSource>& source,
+                           bool missing)
   : ewxFrame(parent, wxID_ANY, wxString::FromUTF8(("Tail: " + title).c_str()),
              wxDefaultPosition, wxSize(760, 520)),
-    p_path(path), p_maxLines(maxLines < 1 ? 1 : maxLines), p_lines(0),
-    p_paused(false), p_ended(false), p_missing(false), p_timer(this)
+    p_source(source), p_path(path), p_maxLines(maxLines < 1 ? 1 : maxLines), p_lines(0),
+    p_paused(false), p_ended(false), p_missing(missing), p_timer(this)
 {
   ewxPanel* panel = new ewxPanel(this);
   wxBoxSizer* top = new wxBoxSizer(wxVERTICAL);
@@ -129,7 +141,7 @@ void WxTailWindow::OnTimer(wxTimerEvent&)
 {
   if (p_ended) return;
   std::string data;
-  if (!p_source.read(data)) {
+  if (!p_source || !p_source->read(data)) {
     p_ended = true;
     p_timer.Stop();
   }
@@ -190,7 +202,7 @@ void WxTailWindow::append(const std::string& data)
 
 void WxTailWindow::setStatus()
 {
-  wxString how = p_source.backend() == "local" ? _("on this computer")
+  wxString how = p_source->backend() == "local" ? _("on this computer")
                  : _("over this session's ssh login");
   const size_t slash = p_path.rfind('/');
   const wxString name = wxString::FromUTF8(
@@ -229,6 +241,22 @@ void WxTailWindow::OnCloseButton(wxCommandEvent&)
 void WxTailWindow::OnClose(wxCloseEvent&)
 {
   p_timer.Stop();
-  p_source.close();
+  closeSource();
   Destroy();
+}
+
+
+WxTailWindow::~WxTailWindow()
+{
+  closeSource();
+}
+
+
+// Ending tail on the machine and logging out wait for its answers, up to 3 s.
+void WxTailWindow::closeSource()
+{
+  if (!p_source) return;
+  std::shared_ptr<TailSource> source;
+  source.swap(p_source);
+  BackgroundWork::start([source]() { source->close(); });
 }

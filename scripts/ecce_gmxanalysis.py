@@ -1305,7 +1305,7 @@ def offers(a, calc, work):
             module = pack_module(path)
             picked = module.chosen(atoms)
             if picked and any(module.offered(picked, box, z)
-                              for _, box, z in heights(run, xtc, picked, ["--frames", "1"])):
+                              for _, box, z in heights(run, xtc, picked, ["--max-frames", "1"])):
                 found.append({"key": key, "label": label})
     except (Failure, OSError, ValueError, IndexError):
         pass                                # the run has the analyses ECCE itself has

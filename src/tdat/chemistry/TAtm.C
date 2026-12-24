@@ -11,6 +11,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 // system includes
+#include <atomic>
 #include <cstdint>
 #include <float.h>
 #include <math.h>           // angle calculations
@@ -184,9 +185,17 @@ TAtm::TAtm(short atomicNumber, const double* coord, const string& suffix)
  * Copy constructor.
  */
    TAtm::TAtm(const TAtm& atom)
-: p_displayStyle(DisplayStyle::BALLSTICK)
+: p_displayStyle(DisplayStyle::BALLSTICK), p_identity(atom.p_identity)
 { 
    *this = atom; 
+}
+
+
+//  Structures are also read in worker threads.
+unsigned long long TAtm::nextIdentity()
+{
+   static std::atomic<unsigned long long> last(0);
+   return ++last;
 }
 
  

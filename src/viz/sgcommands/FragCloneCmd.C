@@ -114,16 +114,12 @@ void FragCloneCmd::restoreFrag(SGFragment *frag, DisplayStyle ds)
 {
    SGContainer *sg = dynamic_cast<SGContainer*>(getReceiver());
 
-   sg->cleanAtomDeletes();
    for (const DisplayDescriptor& dd : p_undoStyles)
       if (!sg->styleExists(dd.getName())) sg->createStyle(dd);
 
-   sg->getCSTop()->removeAllChildren();
    SGFragment *sgfrag = new SGFragment(*frag);
    sgfrag->setMainDisplayStyle(ds);
-   sg->getCSTop()->addChild(sgfrag);
-   sg->touchChemDisplay();
+   sg->replaceFragment(sgfrag);
    sg->touchLattice();
-   sg->getCSTop()->addChild(sg->getDisplayGroup());
 }
 

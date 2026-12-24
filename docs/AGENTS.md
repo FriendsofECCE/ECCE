@@ -111,10 +111,10 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
 `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key`
 `labelclick` `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands`
-`markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot`
-`measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal` `mode`
-`molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel`
-`paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
+`manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog`
+`mdplot` `measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal`
+`mode` `molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay`
+`panel` `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
 `pickatom` `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra`
 `polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
 `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues`
@@ -708,6 +708,15 @@ unbonded atoms, e.g. a hydrogen-bond O...O distance),
 `constraints delete I J [K [L]]` (removes the constraint on exactly those atoms, as Remove does;
 FAIL when there is none), `constraints list` and `constraints stored`; `save` writes `Parameters/GeomConstraintModel.gcst`.
 
+Whether an optimisation held them: after a Geometry or GeoVib run, an import or a re-parse the job store compares
+the last GEOMTRACE table with the stored constraints (0.01 Angstrom, 0.5 degrees, fixed atoms 0.01 Angstrom after
+superposition). What was not held is in `ecce:runStatusReason` (the warning in the Progress box): the line
+`Geometry Constraints not held:`, then one line per value, "C1-C11 was to be held at 2.200 Å; the final structure has 1.536 Å".
+`ecce-check-props <folder>` prints them (`<calculation> <tab> not held <tab> <code> <tab> <line>`, exit 1), and the
+Checks table (`ecce-si-export --checks`) has "held values not held" under `problems`. Never use such a result as the held
+geometry. No line means held, except for a scan, a restraint, a run that ended early or did not converge, and a result read before this check
+existed: `ecce-reparse` it first (Gaussian input of ECCE 9.7.1 and earlier let go of distances, angles and dihedrals).
+
 `ECCE_BUILDER_SCRIPT` also accepts the Conformers-panel hooks `gtenselect
 <rank>...`, `gtenfit`, `gtenthumbs`, `gtenpng <file>`, `gtencsv <file>`,
 `gtenviewer on|off`, `gtensort <column> up|down` and `gtendistinct <rmsd>
@@ -1077,7 +1086,9 @@ the question before the launch names it with its run type and can leave it out,
 auto-run names it in its message. Recipe steps and joins are not named. The hook
 `workflowstate` prints `untouched=RUNTYPE` for such a step.
 The numbers of measured distances and angles stay inside the view when their
-place is just outside it; `measurelabels` also prints the size of the view.
+place is just outside it; `measurelabels` also prints the size of the view and
+each measure's atom numbers and value. `manipulator sphere|wheel` puts the
+rotation sphere or bond wheel on the selected atoms.
 Displace... (`vibdisplace`) makes a GeoVib run where the code has one.
 Off a transition state (`SearchFor` Transition State) along its only imaginary
 mode, or along all of them, the new run has `SearchFor` Minimum.
@@ -4152,7 +4163,7 @@ launcher, without command wrappers for these tools.
 |---|---|
 | `ecce-localdata` | Print the local data folder |
 | `ecce-series` | Work with a series of calculations (the Organizer does the same with Tools > New Calculations in Another Code) |
-| `ecce-check-props` | Check stored property dimensions |
+| `ecce-check-props` | Check stored property dimensions; list Geometry Constraints that an optimisation did not hold |
 | `ecce-si-export` | Export structures and a Supporting Information table; `--checks` makes the Checks table (with core-hours), `--rank` the Compare Energies table. Command line only |
 | `ecce-displacement` | Compare geometries and aligned RMSD |
 | `ecce-bandshift` | Match vibrational bands and report shifts |
@@ -4188,7 +4199,7 @@ calculation.
 
 | Command | Purpose |
 |---|---|
-| `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<host>-<time>.txt`; on macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`). Changes nothing and collects no passwords, but the file holds host names, user names and paths: read it before attaching it to an issue. `ecce --bug` runs it too |
+| `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<host>-<time>.txt`; on macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`); without an archive it says why and where the files are, and leaves no empty folder. Changes nothing; what looks like a password, key or token is replaced by `<masked>` (also in the Windows logs of Report a Problem), but the file holds host names, user names and paths: read it before attaching it to an issue. `ecce --bug` runs it too |
 | `ecce-remote-setup <server-host> [data-port]` | Points this client installation at a central server; run once per client installation, as the owner of the installation. Users then start `ecce -remote` |
 | `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it). A per-user data server is deprecated (removed in 9.8): the start prints a warning to stderr each time and leaves `~/.ECCE/dataserver-notice` for the Gateway to show once (marker `~/.ECCE/dataserver-notice-shown`; `ECCE_NO_DATASERVER_NOTICE=1` leaves no notice, as the isolated tests do). A central server (`~/.ECCE/mosquitto.server`, an 8.x `activemq/server`, a non-loopback listen setting or TLS) and a shared-broker install get neither, and the Gateway shows it only in a session on the per-user data server (#1465) |
 | `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts); `--passwd USER` changes an existing account's password from stdin or interactively |

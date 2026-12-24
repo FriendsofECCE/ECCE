@@ -2,7 +2,7 @@
 type: pitfall
 title: "Where the window stops answering: ECCE_STALL_LOG and the pauses found"
 area: services
-paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py]
+paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py, tests/apps/remote_stalls_test.py, src/apps/machbrowser/MachineBrowser.C, src/comm/commtools/TailSource.C, src/wxgui/comm/WxTailWindow.C]
 issues: [628]
 ---
 `ECCE_STALL_LOG=<file>` (any ewxApp program) logs every pause of the event
@@ -30,10 +30,15 @@ Measured with 300 calculations and 5 s per remote command:
   may still take effect.
 - The wait handles events: look the tree item up by address again after
   `terminateCalc`. A Cancel ends the whole batch.
-- Not measured, but still ssh on the GUI thread by reading the code:
-  `MachineBrowser.C`, `LaunchPanel.C` (the `RCommand` near line 600),
-  `RunMgmt::cleanServerDirs`, `updateCacheFromComputeHost`.
+- Tail (6.4 s with 3 s per answer), Clean Run Directory and the Machine
+  Browser's queries ran on the GUI thread too. Tail and Clean now wait as
+  Terminate does. The Machine Browser has no nested loop: the worker owns a
+  `Query`, a timer looks at it, and a closed window only drops it.
+- A Tail window's source is closed on a worker (up to 3 s of answers).
+- Still ssh on the GUI thread by reading the code: `LaunchPanel.C`
+  (`shellOpenButtonClickCB`), `EcceShell::sshTerminal` (Shell in Run
+  Directory, Tail in a terminal), `updateCacheFromComputeHost`.
 - A control socket path over 108 bytes silently turns the fake ssh of a test
   off (ECCE uses its built-in client): keep `ECCE_SSH_CONTROL_DIR` short.
 
-Test: `apps_organizer_stalls`.
+Tests: `apps_organizer_stalls`, `apps_remote_stalls_slow`, `apps_remote_stalls_silent`.

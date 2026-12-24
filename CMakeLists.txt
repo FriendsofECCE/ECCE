@@ -2842,6 +2842,19 @@ add_test(NAME cpucores COMMAND cpucores_test)
 add_executable(envswitches_test tests/envswitches/envswitches_test.C)
 target_link_libraries(envswitches_test PRIVATE ecceutil)
 add_test(NAME envswitches COMMAND envswitches_test)
+# Help > Report a Problem...: the archive and its masking, and the diagnostic
+# script as on macOS (#1100).
+add_executable(reportproblem_test tests/reportproblem/reportproblem_test.C
+  src/wxgui/ewxClasses/ewxReportProblem.C)
+target_compile_definitions(reportproblem_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(reportproblem_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(reportproblem_test PRIVATE ecceutil ${wxWidgets_LIBRARIES})
+add_test(NAME reportproblem COMMAND reportproblem_test)
+if(NOT WIN32)
+  add_test(NAME reportproblem_diagnose COMMAND ${PYTHON3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/reportproblem/diagnose_test.py
+    ${CMAKE_SOURCE_DIR}/packaging/ecce-diagnose)
+endif()
 
 # The viewer's software/hardware OpenGL path choice (#566).
 add_executable(glpath_test tests/glpath/glpath_test.C)
@@ -5408,6 +5421,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_close_asks PROPERTIES TIMEOUT 1800
                        SKIP_RETURN_CODE 77)
+  # The same under a window manager, and no edit lost by the way (#1291).
+  add_test(NAME apps_close_keeps_edits
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/close_keeps_edits_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_close_keeps_edits PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
   # The basis panel's contraction editor and exponents view (#1063).
   add_test(NAME apps_basis_contractions
            COMMAND ${CMAKE_COMMAND} -E env ECCE_CONTRACTIONS_ONLY=1
@@ -5503,6 +5523,26 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_stalls_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_stalls PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Every action that asks a machine that is slow, or never answers (#628).
+  add_test(NAME apps_remote_stalls_slow
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/remote_stalls_test.py slow
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_remote_stalls_slow PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_remote_stalls_silent
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/remote_stalls_test.py silent
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_remote_stalls_silent PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # A removal or the session's end during the wait for a login (#780).
+  add_test(NAME apps_login_wait_notices
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/login_wait_notices_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_login_wait_notices PROPERTIES TIMEOUT 1500
                        SKIP_RETURN_CODE 77)
   # A node whose folder was renamed outside ECCE says so (#683).
   add_test(NAME apps_organizer_missing_node
@@ -9118,6 +9158,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/atom_table_cell
     apps/builder_coord_noise
     apps/builder_measure_label
+    apps/builder_undo_labels
     apps/diffraction_modes
     apps/ecceqm_point_orbitals
     apps/irc_panel
@@ -9248,7 +9289,8 @@ set_tests_properties(tests_patience PROPERTIES TIMEOUT 120)
 
 # These measure how long the program takes: a neighbour would be measured too.
 foreach(_t apps_traj_playback_timing apps_refresh_timing apps_builder_hbonds
-           apps_organizer_stalls apps_vina_save_timing)
+           apps_organizer_stalls apps_remote_stalls_slow apps_remote_stalls_silent
+           apps_vina_save_timing)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()

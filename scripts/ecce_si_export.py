@@ -296,6 +296,8 @@ def read_checks(calc):
         prob.append("abnormal termination")
     if opt == "no" or scf == "no":
         prob.append("not converged")
+    if "Geometry Constraints not held:" in _meta(meta, "runStatusReason"):
+        prob.append("held values not held")
     if nimag != "-" and (ts or minimum) and int(nimag) != (1 if ts else 0):
         prob.append("%s imaginary mode(s), expected %d" % (nimag, 1 if ts else 0))
     if dev != "-" and abs(float(dev)) > S2_TOL:

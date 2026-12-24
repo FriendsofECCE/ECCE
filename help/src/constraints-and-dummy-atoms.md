@@ -17,8 +17,8 @@ molecule is pushed from pyramidal towards flat.
 
 Constraints belong to the structure, not to a run type. You define them in
 the Builder at any time, and ECCE keeps them with the calculation when you
-save it. A calculation uses them only when its run type does (Geometry and
-GeoVib); for any other run type they are kept and left out of the input.
+save it. A calculation uses them only when its run type does (Geometry and,
+for most programs, GeoVib); for any other run type they are kept and left out of the input.
 
 The Calculation Editor tells you which case you are in. Its
 notes line shows, for example:
@@ -67,11 +67,53 @@ three atoms where the middle one is not bonded to both, or any atom pair that
 is not bonded), ECCE says so and asks before adding the constraint in the
 order you picked.
 
-### What each code accepts
+### What each program can hold
 
-The dialog reports what the code of the calculation cannot do. NWChem, for
-example, cannot combine **Fix Atoms** with a bond, angle or torsion
-constraint: choose one of the two.
+The panel and the Calculation Editor say what the program of the calculation
+cannot do.
+
+- **ECCE-QM**: distances, angles, dihedrals and fixed atoms, also together, in
+  Geometry. GeoVib does not use them, because frequencies need a
+  minimum without constraints. An angle that is to be brought to 180° from a
+  bent start stops the run.
+- **ORCA**: distances, angles, dihedrals and fixed atoms, also together, in
+  Geometry and GeoVib. With **Use symmetry** ticked it stops when a held value
+  breaks the symmetry.
+- **NWChem**: distances, angles and dihedrals, or fixed atoms, but not both, in
+  Geometry and GeoVib. In a linear molecule it does not hold a distance; the
+  message made with the input says so.
+- **Gaussian**: distances, angles, dihedrals and fixed atoms, also together, in
+  Geometry and GeoVib. It stops when an angle is held at 180°.
+- **LAMMPS**: fixed atoms, in Geometry and Molecular Dynamics.
+- **GAMESS-UK**: distances, angles and dihedrals.
+- xTB, CREST, MOPAC, CP2K, Quantum ESPRESSO, the machine-learned potentials,
+  GROMACS, ECCE-MD and ECCE-PW: ECCE writes no constraints for them.
+
+### Was the value held?
+
+When a Geometry or GeoVib run has ended, ECCE compares the final structure with
+the constraints. If a value was not held, a warning stands in the **Progress**
+box of the calculation, with a line for each value:
+
+```
+Geometry Constraints not held:
+C1-C11 was to be held at 2.200 Å; the final structure has 1.536 Å
+```
+
+No warning means that every value was held: distances to within 0.01 Å, angles and
+dihedrals to within 0.5°, and fixed atoms to within 0.01 Å of their places
+in relation to each other. ECCE does not compare a scan, a restraint, a
+constraint on a dummy atom that the program leaves out of its results, or a run
+that ended early or did not converge.
+
+The energy and structure of such a run belong to a molecule without that
+constraint. Run it again; do not use the numbers as those of the held geometry.
+
+Gaussian input written by ECCE 9.7.1 and earlier did not hold distances, angles and
+dihedrals. To find such results, select the old calculations in the Organizer
+and choose **Run Mgmt > Re-Parse Outputs**: the warning then appears where a
+value was not held. In a terminal, `ecce-check-props <folder>` lists the
+warnings of all calculations in a folder on this computer.
 
 ## Scan a coordinate (ECCE-QM, ORCA, Gaussian 16)
 

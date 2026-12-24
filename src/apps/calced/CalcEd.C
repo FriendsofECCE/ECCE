@@ -5892,6 +5892,9 @@ wxWindowID CalcEd::doClose(const bool& allowCancel)
     if (answer != wxID_CANCEL) {
       if (answer == wxID_YES) {
         doSave();
+        //  Cancel in one of Save's own questions: nothing was stored, and
+        //  closing would lose the edit (#1291).
+        if (allowCancel && hasUnsavedEdits()) return wxID_CANCEL;
       }
       Destroy();
     }

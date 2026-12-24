@@ -5,6 +5,8 @@
 #include "inv/nodes/SoTransform.H"
 
 
+#include "viz/AtomLinks.H"
+
 class SGFragment;
 class TAtm;
 
@@ -32,12 +34,16 @@ public:
   void setTransform(SoTransform *trans);
   void setRotAngle(float angle);
 
+  /// Finds the two atoms again in frag; false if one of them is gone.
+  bool relink(SGFragment *frag);
+
 
 protected:
   TAtm * p_at1;
   TAtm * p_at2;
   float p_old_ang_rb;
   SGFragment *p_frag;
+  AtomLinks p_links;
   SoTransform * p_tran;
   SoSeparator *p_parent;
 

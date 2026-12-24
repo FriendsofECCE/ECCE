@@ -7,9 +7,13 @@ Walks every Props/ folder below the given folders (read-only) and prints one
 line per property whose values do not fill its header: a vector needs `rows`
 values, a table `rows` x `columns`, and each matrix/step of a vectable,
 tstable and tsvectable the same.  The Organizer and Viewer warn "input vector
-length does not match rows*columns" for these.  Exit status 1 if any is found.
+length does not match rows*columns" for these.  Exit status 1 if anything is found.
 A cut-off property usually comes from a calculation parsed before value lines
 of any length were read (2026-10-16); Re-Parse Outputs rewrites it.
+
+Also prints the values of Geometry Constraints that an optimisation did not
+hold, one line each, as ECCE stored them when it read the output; for a
+calculation read before 9.8, Re-Parse Outputs looks for them.
 """
 import os
 import re
@@ -18,19 +22,32 @@ import sys
 ROOT_RE = re.compile(r"<(vector|table|vectable|tstable|tsvectable)\b([^>]*?)/?>")
 ATTR_RE = re.compile(r'(\w+)="([^"]*)"')
 CHILD_RE = re.compile(r"<(step|matrix)\b[^>]*?(?:/>|>(.*?)</\1>)", re.S)
-META = "http://www.emsl.pnl.gov/ecce:application"
+META = "http://www.emsl.pnl.gov/ecce:"
+# HeldValues::heading() in include/comm/HeldValues.H; its lines end the text.
+NOT_HELD = "Geometry Constraints not held:"
+
+
+def meta(calc, key):
+    try:
+        with open(os.path.join(calc, ".ecce-meta"), encoding="utf-8",
+                  errors="replace") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) >= 3 and parts[0] == "." and parts[1] == META + key:
+                    return parts[-1]
+    except OSError:
+        pass
+    return ""
 
 
 def application(calc):
-    try:
-        with open(os.path.join(calc, ".ecce-meta"), errors="replace") as f:
-            for line in f:
-                parts = line.rstrip("\n").split("\t")
-                if len(parts) >= 3 and parts[1] == META:
-                    return parts[-1] or "?"
-    except OSError:
-        pass
-    return "?"
+    return meta(calc, "application") or "?"
+
+
+def not_held(calc):
+    text = meta(calc, "runStatusReason").replace("\\n", "\n")
+    _, found, lines = text.partition(NOT_HELD)
+    return [l for l in lines.split("\n") if l.strip()] if found else []
 
 
 def check(path):
@@ -67,7 +84,10 @@ def main(argv):
     if not argv:
         print(__doc__)
         return 2
-    found = checked = 0
+    # The lines hold an angstrom or a degree sign, whatever the terminal's code.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    found = checked = loose = 0
     for top in argv:
         for dirpath, dirs, files in os.walk(top):
             if os.path.basename(dirpath) != "Props":
@@ -75,6 +95,9 @@ def main(argv):
             dirs[:] = []
             calc = os.path.dirname(dirpath)
             code = application(calc)
+            for line in not_held(calc):
+                loose += 1
+                print("%s\tnot held\t%s\t%s" % (calc, code, line))
             for name in sorted(files):
                 checked += 1
                 try:
@@ -89,7 +112,9 @@ def main(argv):
                         " (%s)" % where if where else ""))
     print("%d properties checked, %d with the wrong value count" %
           (checked, found), file=sys.stderr)
-    return 1 if found else 0
+    if loose:
+        print("%d held values that were not held" % loose, file=sys.stderr)
+    return 1 if found or loose else 0
 
 
 if __name__ == "__main__":

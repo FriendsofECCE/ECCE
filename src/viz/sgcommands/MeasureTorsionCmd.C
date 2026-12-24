@@ -50,7 +50,8 @@ bool MeasureTorsionCmd::execute()
    SGFragment *frag = sg->getFragment();
 
    if (frag) {
-      if (frag->m_atomHighLight.size() == 4) {
+      const vector<int>& picked = atomsToMeasure(frag);
+      if (picked.size() == 4) {
          ret = true;
 
          p_addIndex = sg->getTopLabel()->getNumChildren();
@@ -58,10 +59,10 @@ bool MeasureTorsionCmd::execute()
          SoSeparator *sep = new SoSeparator;
          AtomMeasureTorsion *torsion = new
             AtomMeasureTorsion(frag,
-                  frag->atomRef(frag->m_atomHighLight[0]),
-                  frag->atomRef(frag->m_atomHighLight[1]),
-                  frag->atomRef(frag->m_atomHighLight[2]),
-                  frag->atomRef(frag->m_atomHighLight[3]),
+                  frag->atomRef(picked[0]),
+                  frag->atomRef(picked[1]),
+                  frag->atomRef(picked[2]),
+                  frag->atomRef(picked[3]),
                   sep);
          sep->addChild(torsion);
 

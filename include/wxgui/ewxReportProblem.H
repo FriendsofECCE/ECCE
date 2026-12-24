@@ -6,13 +6,14 @@
 class wxWindow;
 
 /**
- * Help > Report a Problem...: packs the diagnostics a bug report needs
- * into ~/ecce-bug-<time>/ and ~/ecce-bug-<time>.zip, and says where they
- * are. Nothing is uploaded.
+ * Help > Report a Problem...: packs the diagnostics a bug report needs,
+ * passwords masked, into ~/ecce-bug-<time>/ and ~/ecce-bug-<time>.zip, and
+ * says where they are. Nothing is uploaded.
  */
 namespace ewxReportProblem {
 
-  /// Collect and zip; returns the archive path, or "" with error set.
+  /// Collect and zip; returns the archive path, or "" with error saying why
+  /// and where the files are. Leaves no empty folder.
   /// Keeps the event loop running until ecce-diagnose is done.
   wxString collect(wxString& error, wxWindow* parent = nullptr);
 

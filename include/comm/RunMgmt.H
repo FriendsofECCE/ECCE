@@ -36,7 +36,10 @@ class RunMgmt
                               const LoginFn& login = nullptr,
                               const RemoteFn& remote = nullptr,
                               bool *cancelled = 0);
-      static string cleanServerDirs(const TaskJob *calc);
+      static string cleanServerDirs(const TaskJob *calc,
+                                    const LoginFn& login = nullptr,
+                                    const RemoteFn& remote = nullptr,
+                                    bool *cancelled = 0);
       static bool jobStoreRunning(const string& jobID);
 
       /**
