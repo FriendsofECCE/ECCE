@@ -3549,18 +3549,20 @@ endif()
 # tool's waiting messages go with it (#1239, #1122).
 add_test(NAME popup_calls COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/apps/popup_calls_test.py)
+if(GTK3_FOUND)
 add_executable(popup_messages_test tests/apps/popup_messages_test.C)
 target_compile_definitions(popup_messages_test PRIVATE ${wxWidgets_DEFINITIONS})
 target_include_directories(popup_messages_test PRIVATE
-  ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  ${wxWidgets_INCLUDE_DIRS} ${GTK3_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(popup_messages_test PRIVATE eccewxgui
   ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
-  ecceutil ${XercesC_LIBRARIES})
+  ecceutil ${XercesC_LIBRARIES} ${GTK3_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME popup-messages
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:popup_messages_test>)
   set_tests_properties(popup-messages PROPERTIES TIMEOUT 180
     ENVIRONMENT "GDK_BACKEND=x11")
+endif()
 endif()
 
 # tests/plots -- the MD plots' moving average (#518), without wx.
