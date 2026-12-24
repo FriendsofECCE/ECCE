@@ -5,7 +5,11 @@
 //   densitymap_shot CALC OUT.png [--mo N|homo|lumo] [--beta]
 //       [--plane molecular | atoms A B C | axial A B] [--sum]
 //       [--offset A] [--view RX RY RZ UX UY UZ] [--size W H] [--fill] [--layout]
+//       [--window U0 U1 V0 V1] [--plain]
+//   --window: this part of the plane (A), so that molecules are drawn to one
+//   scale; --plain: the grid alone, without finer cells near the nuclei.
 //   --layout prints where the frame, the tick labels and the atom labels are.
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -33,14 +37,16 @@ int main(int argc, char **argv)
   if (argc < 3) {
     cerr << "usage: densitymap_shot CALC OUT.png [--mo N|homo|lumo] [--beta] "
             "[--plane molecular | atoms A B C | axial A B] [--sum] [--offset A] "
-            "[--view RX RY RZ UX UY UZ] [--size W H] [--fill] [--layout]\n";
+            "[--view RX RY RZ UX UY UZ] [--size W H] [--fill] [--window U0 U1 V0 V1] [--plain] [--layout]\n";
     return 2;
   }
   string target = argv[1], out = argv[2], mo;
   bool beta = false;
   PlaneKind kind = MOLECULAR;
   int atoms[3] = { -1, -1, -1 }, width = 900, height = 700;
-  bool sum = false, view = false, fill = false, layout = false;
+  bool sum = false, view = false, fill = false, layout = false,
+       plain = false, given = false;
+  double win[4] = { 0, 0, 0, 0 };
   double offset = 0.0, axes[6] = { 1, 0, 0, 0, 1, 0 };
   for (int i = 3; i < argc; i++) {
     string a = argv[i];
@@ -49,6 +55,8 @@ int main(int argc, char **argv)
     else if (a == "--sum") sum = true;
     else if (a == "--fill") fill = true;
     else if (a == "--layout") layout = true;
+    else if (a == "--plain") plain = true;
+    else if (a == "--window" && i+4 < argc) { given = true; for (int n = 0; n < 4; n++) win[n] = atof(argv[++i]); }
     else if (a == "--offset" && i+1 < argc) offset = atof(argv[++i]);
     else if (a == "--view" && i+6 < argc) { view = true; for (int n = 0; n < 6; n++) axes[n] = atof(argv[++i]); }
     else if (a == "--size" && i+2 < argc) { width = atoi(argv[++i]); height = atoi(argv[++i]); }
@@ -87,11 +95,16 @@ int main(int argc, char **argv)
                                 atoms[1], atoms[2], plane, why));
   if (have) {
     plane = offsetPlane(plane, offset);
-    double win[4];
-    const bool slim = mapWindow(plane, ev.coordsAng, 1.5, win[0], win[1], win[2], win[3]) > 0;
+    const bool slim = given || mapWindow(plane, ev.coordsAng, 1.5, win[0], win[1], win[2], win[3]) > 0;
+    const auto t0 = std::chrono::steady_clock::now();
     have = ev.map(plane, sum && orbital ? ORBITAL_SET : orbital ? ORBITAL : DENSITY,
                   orbital, beta, ev.symbols.size() > 20 ? 0.1 : 0.05, 1.5, map,
-                  nullptr, slim ? win : nullptr);
+                  nullptr, slim ? win : nullptr, !plain);
+    size_t more = 0;
+    for (const Fine& f : map.fine) more += f.z.size() - 4;
+    cerr << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()
+         << " ms, " << map.z.size() << " points and " << more << " in " << map.fine.size()
+         << " fine cells\n";
   }
   DensityMapLayout where;
   wxBitmap bmp(width, height);

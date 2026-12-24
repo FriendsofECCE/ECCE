@@ -35,6 +35,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [The MD editor tools are registered once, as NWChem's; the Organizer's button must name the task's code and fit its label](md-editor-tools-are-registered-as-nwchems.md)
 - [The Density Map plane is one model (point + normal) in wx-free DensityPlane; picks, the view and the offset all set it, and the panel draws it in the viewer as a StyledPlane](density-map-plane-is-a-point-and-a-normal.md)
 - [getFW() in a panel's constructor or Create() ends the program at its start; smoke_windows and a text check guard it](no-scene-in-a-constructor.md)
+- [The Density Map's grid has finer cells near the nuclei; read it with Map::at (#532)](density-map-fine-cells-near-nuclei-532.md)
 - [The Density Map turns, widens and crops the map of a long molecule at paint time (#1433)](density-map-of-a-long-molecule-1433.md)
 - [The Density Profile panel plots DensityPlane::Evaluator along a line through two atoms (LineProfile) or as a Lebedev spherical average about an atom (RadialDist); the evaluator works in bohr, atom shell labels are inferred, aug- sets are refused by ECCE-QM](density-profile-line-or-lebedev-average-of-the-evaluator.md)
 - [A density difference is an Evaluator with fragment Evaluators subtracted in density(); the map draws a filled diverging image, the profile one signed curve](density-difference-is-an-evaluator-with-fragments.md)

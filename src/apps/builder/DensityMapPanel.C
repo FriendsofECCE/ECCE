@@ -1074,7 +1074,7 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
           progress.reset(new wxProgressDialog("Density map", "Evaluating...",
               100, this, wxPD_CAN_ABORT | wxPD_AUTO_HIDE | wxPD_APP_MODAL));
         return progress ? progress->Update((int)(100*fraction)) : true;
-      }, p_zoomed ? p_zoomWin : slim ? wide : nullptr);
+      }, p_zoomed ? p_zoomWin : slim ? wide : nullptr, !coarse);
   p_busy = false;
   if (!done) return;
   if (p_zoomed) out.levelTop = p_levelTop;

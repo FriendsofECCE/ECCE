@@ -1914,6 +1914,9 @@ scale from the outermost level, two signs blue/orange for an orbital, viridis
 for a density, with a colour bar in the key. Scene hook `dmfill on|off` sets it
 (`dmstate` prints `fill 0|1`); `dmpng` and **Export .png...** draw the picture
 as the panel shows it (test: `tests/apps/densitymap_fill_test.py`).
+The map is sampled finer near the nuclei (up to 8 times; #532), at every
+resolution but the coarse one of zooming and stepping: `dmstate`'s range is that
+of all points, the CSV export and `densityplane --csv` hold the grid only.
 With **One orbital** chosen, **Show each orbital in 3-D** (under **Options**,
 default on, remembered in `wxbuilder.ini`) also draws the map's orbital as a
 surface through the MOs panel, which may be closed, and selects its row (#1217).

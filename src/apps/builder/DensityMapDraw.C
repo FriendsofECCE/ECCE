@@ -322,7 +322,7 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
   vector<Line> legend;
   bool scaled = false;
   const vector<double> lv = m.difference ? vector<double>() : mapLevels(m, scaled);
-  //  Bilinear sample of the grid at every screen pixel of the frame.
+  //  The interpolated value at every screen pixel of the frame.
   auto paintField = [&](const std::function<wxColour(double)>& colourOf) {
     const int w = std::max(1, wxRound(pw)), h = std::max(1, wxRound(ph));
     wxImage img(w, h, false);
@@ -331,12 +331,7 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
       for (int px = 0; px < w; px++) {
         double u, v;
         g.at(ox + px + 0.5, oy + ph - (h - py - 0.5), u, v);
-        const double gi = std::max(0.0, std::min(m.nu - 1.0, (u - m.u0)/m.step));
-        const double gj = std::max(0.0, std::min(m.nv - 1.0, (v - m.v0)/m.step));
-        const int i = std::min(m.nu - 2, (int)gi), j = std::min(m.nv - 2, (int)gj);
-        const double fi = gi - i, fj = gj - j;
-        auto Z = [&](int a, int b) { return m.z[(size_t)b*m.nu + a]; };
-        const double z = (1-fj)*((1-fi)*Z(i,j) + fi*Z(i+1,j)) + fj*((1-fi)*Z(i,j+1) + fi*Z(i+1,j+1));
+        const double z = m.at(u, v);
         const wxColour c = colourOf(z);
         unsigned char *q = d + 3*((size_t)py*w + px);
         q[0] = c.Red(); q[1] = c.Green(); q[2] = c.Blue();
