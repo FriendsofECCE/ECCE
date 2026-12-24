@@ -51,6 +51,8 @@ field does not know, ECCE says which type is missing and writes no input.
 - **ReaxFF**: a reactive force field; see [below](#reactions-with-a-reactive-force-field).
 - **EAM**, **MEAM**, **Tersoff** and **StillingerWeber**: potentials for metals
   and semiconductors; see [below](#metals-and-semiconductors).
+- **MachineLearned**: SNAP, ACE and MACE potentials; see
+  [below](#machine-learned-potentials).
 
 All values in the dialogs are in the units their labels give. **Unit style** only
 chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
@@ -456,6 +458,50 @@ it falls apart in a run is not the melting point.
 
 The example *Thermal expansion of copper* (`packs/LAMMPS/examples/copper-expansion`
 in the source) runs 500 atoms at four temperatures in about two minutes.
+
+## Machine-learned potentials
+
+These potentials are fitted to many quantum-chemical calculations. They come
+close to that method for structures like the fitted ones, and can be far off for others.
+A bond can break, as far as the fit covers it. Choose theory **MachineLearned** and,
+in **Theory Details**, a **Potential**. The input names the elements in the order
+of the structure; ECCE writes no input when a potential lacks one of them.
+
+| Kind | What to choose | What LAMMPS needs | Tried by ECCE's authors |
+|---|---|---|---|
+| SNAP | from the list (Cu, Ge, In-P, Li, Mo, Ni, Si, Ta, W, W-Be), or your own `.snapcoeff` | package ML-SNAP | yes; energies agree with the published formula |
+| ACE (PACE) | `Cu-PBE-core-rep.ace`, or your own `.yace` | package ML-PACE | yes, the copper potential |
+| MACE | your own `.pt` file | see below | **no: only the input is written and checked** |
+
+**The LAMMPS program.** The one of Debian 13 has none of these. The one from
+conda-forge has ML-SNAP and ML-PACE; [ReaxFF](#a-lammps-program-with-reaxff) tells
+how to install it. ECCE asks the program at the start of the job and, if it lacks the
+potential, stops with a message that says what to install. The potentials in the list come
+with LAMMPS (Debian: `lammps-data`).
+
+**Your own SNAP** is two files with the same name, `.snapcoeff` and `.snapparam`,
+in one folder; name the first. Many SNAP potentials were fitted together with a
+ZBL repulsion between the nuclei. Then give its two distances in **ZBL repulsion**,
+for instance `4.0 4.8`; without them the energies are wrong. The `.snap` file that
+comes with a potential has them as `zblcutinner` and `zblcutouter`. For the
+potentials in the list ECCE sets this itself.
+
+**MACE.** The model you use with ECCE's [MLP code](mlp.md) (a `.model` file) must
+be converted, on a machine with `mace-torch`:
+
+```
+mace_create_lammps_model my.model --format=mliap
+```
+
+Give the new `.pt` file as **My own file**, with its whole path **on the machine
+that runs the calculation**: it is large, so ECCE does not copy it. LAMMPS must be
+built with ML-IAP, PYTHON and KOKKOS, and its Python must have `mace-torch`. A model
+converted without `--format=mliap` (no `mliap` in its name) needs the LAMMPS of
+the MACE authors (ML-MACE). The MACE documentation describes both. If you have
+no such LAMMPS, use the MLP code: it does dynamics with the same models.
+
+A time step of 1 fs suits metals; use 0.5 fs with hydrogen. The viewer draws bonds from
+distances; turn on **Recompute bonds at each step** when bonds change.
 
 ## A bead-spring polymer melt
 

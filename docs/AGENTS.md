@@ -3234,6 +3234,16 @@ Debian's lacks. Test: `lammps_reaxff`. Class example with its results:
 `make_example.py OUTDIR` runs it, `make_example.py --store OUTDIR` thins the run into
 `results/`. Test: `lammps_example`.
 
+Theory `MachineLearned` (#1177): `ES.Theory.LAMMPS.Potential` is a `.snapcoeff` or
+`.ace` file of `lammps_potentials.json`, or `my own file` with `PotentialFile`:
+`.snapcoeff` (its `.snapparam` beside it; `ES.Theory.LAMMPS.SnapCore`, two distances
+in Angstrom, for the ZBL repulsion it was fitted with), `.yace`/`.ace`, or a MACE
+`.pt` already converted (`mace_create_lammps_model FILE --format=mliap`), an absolute or `~/` path on the
+compute host, written as `# ecce-model NAME PATH` and linked by the job. The job stops
+before the run when `lmp -h` lacks the pair style. Debian's `lmp` has none of
+them, conda-forge's has `snap` and `pace`. MACE has not been run. The list is made by
+`tools/packs/lammps_potentials.py --write`. Test: `lammps_learned`.
+
 Theories `EAM`, `MEAM`, `Tersoff` and `StillingerWeber` (#1481) take
 `ES.Theory.LAMMPS.Potential` in the same way (`Cu_mishin1.eam.alloy`, `*_u3.eam`,
 `SiC.meam`, `Si.tersoff`, `Si.sw`), or `my own file` with `PotentialFile`; MEAM then

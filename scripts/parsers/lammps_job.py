@@ -90,11 +90,12 @@ def analysis(gensub):
 # The potential files a deck names (MEAM has two, an EAM alloy can have one for
 # each element) and the torsion maps of fix cmap and tables of angles: from the deck itself, else from LAMMPS' own folder.  LAMMPS
 # would look only in LAMMPS_POTENTIALS, which is seldom set.
-POTENTIAL = r"""potentials=$(awk '$1 == "fix" && $4 == "cmap" { print $5 }
+POTENTIAL = r"""potentials=$(awk '$1 == "pair_style" && $2 == "mliap" { exit }   # only elements follow
+  $1 == "fix" && $4 == "cmap" { print $5 }
   $1 ~ /^(angle|dihedral)_coeff$/ { for (i = 3; i <= 4; i++) if ($i == "lammps.tables" && !seen[$i]++) print $i }
-  $1 == "pair_coeff" && $4 !~ /^(lj|coul|tip4p|harmonic)\// {
-  for (i = 4; i <= NF && $i !~ /^#/; i++)
-    if ($i ~ /^[A-Za-z]/ && (i == 4 || $i ~ /[.]/) && !seen[$i]++) print $i }' @inFile@)
+  $1 == "pair_coeff" && $4 != "zbl" && $4 !~ /^(lj|coul|tip4p|harmonic)\// {
+  for (i = $4 == "snap" ? 5 : 4; i <= NF && $i !~ /^#/; i++)
+    if ($i !~ /[.]pt$/ && $i ~ /^[A-Za-z]/ && (i == 4 || $i ~ /[.]/) && !seen[$i]++) print $i }' @inFile@)
 lmpMissing=""
 for potential in $potentials; do
   rm -f "./$potential"
@@ -112,6 +113,34 @@ for potential in $potentials; do
     [ -f "./$potential" ] || lmpMissing="ERROR: ECCE: the potential file $potential is not on this machine. Install LAMMPS' potentials (Debian: lammps-data) or set LAMMPS_POTENTIALS to their folder."
   fi
 done
+"""
+
+# A machine-learned potential: the model of the user's on this machine, and
+# whether this LAMMPS has the pair style.  An empty list (a wrapper that does not
+# answer -h) stops nothing.
+LEARNED = r"""lmpModel=$(sed -n 's/^# ecce-model //p' @inFile@ | head -n 1)
+if [ -n "$lmpModel" ]; then
+  lmpName=${lmpModel%% *}; lmpModel=${lmpModel#* }
+  case "$lmpModel" in "~/"*) lmpModel="$HOME/${lmpModel#??}" ;; esac
+  if [ -f "$lmpModel" ]; then
+    [ "$lmpModel" -ef "./$lmpName" ] || ln -sf "$lmpModel" "./$lmpName"
+  else
+    lmpMissing="ERROR: ECCE: the MACE model $lmpModel is not on this machine. Copy it here, or name its place on this machine in Theory Details."
+  fi
+fi
+lmpStyle=$(awk '$1 == "pair_style" { for (i = 2; i <= NF; i++) if ($i ~ /^(snap|pace|mliap|mace)$/) { print $i; exit } }' @inFile@)
+if [ -n "$lmpStyle" ]; then
+  lmpHas=$("$lmp" -h 2>/dev/null < /dev/null | awk '/^\* / { on = /^\* Pair styles/ } on')
+  if [ -n "$lmpHas" ] && ! echo "$lmpHas" | tr -s ' ' '\n' | grep -F -x "$lmpStyle" > /dev/null; then
+    case "$lmpStyle" in
+      snap) lmpNeeds="the package ML-SNAP (LAMMPS from conda-forge has it, Debian's has not)" ;;
+      pace) lmpNeeds="the package ML-PACE (LAMMPS from conda-forge has it, Debian's has not)" ;;
+      mliap) lmpNeeds="the packages ML-IAP, PYTHON and KOKKOS, and mace-torch in its Python" ;;
+      mace) lmpNeeds="the package ML-MACE, which only the LAMMPS of the MACE authors has" ;;
+    esac
+    lmpMissing="ERROR: ECCE: the LAMMPS on this machine ($lmp) cannot use this machine-learned potential; it lacks the pair style $lmpStyle. Install or build one with $lmpNeeds, and register it under Machines."
+  fi
+fi
 """
 
 # The state a run continues from: the file named in the deck, or the last restart
@@ -188,7 +217,7 @@ def job(gensub):
         '\n@CC@ The atoms are the part of the input between the ecce-data lines\n'
         "sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' @inFile@ | sed '1d;$d' > lammps.data\n")
     text += 'rm -f lammps.lammpstrj ecce-parse-traj.txt ecce-parse-md.txt lammps.species lammps.bonds lammps.stretch ecce-parse-elastic.txt ecce-parse-heat.txt\n'
-    text += gensub.t(POTENTIAL) + gensub.t(RESUME)
+    text += gensub.t(POTENTIAL) + gensub.t(LEARNED) + gensub.t(RESUME)
     command = gensub.userCmd('lammpscommand')
     if command != '':
         return text + guarded(gensub, command + '\n') + analysis(gensub)
