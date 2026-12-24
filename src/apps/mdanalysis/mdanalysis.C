@@ -58,7 +58,7 @@ void usage()
     "         [--from ps] [--to ps]\n"
     "g(r) and coordination number, density along an axis.  groups.txt: \"atoms N\",\n"
     "\"ref atom...\" and \"sel atom...\", or \"weight atom w\"; atoms from 0.\n"
-    "       mdanalysis --heights atoms.txt --traj file [--from ps] [--to ps] [--frames N]\n"
+    "       mdanalysis --heights atoms.txt --traj file [--from ps] [--to ps] [--max-frames N]\n"
     "z (nm) of the atoms listed (numbers from 0), a line per frame after \"frame ps Lx Ly Lz\".\n"
     "       mdanalysis --residence groups.txt --traj file [--cutoff nm] [--tstar ps]\n"
     "         [--from ps] [--to ps]\n"
@@ -323,7 +323,7 @@ static int run(int argc, char **argv)
   std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, heightsList, residenceList, axis = "z";
   double bin = 0.002, rmax = 0;
   int slices = 50;
-  long frames = 0;
+  long maxFrames = 0;
   HbondOptions hb;
   ResidenceOptions res;
   RmsdOptions rd;
@@ -374,7 +374,7 @@ static int run(int argc, char **argv)
     else if (a == "--rdf" && more) rdfList = argv[++i];
     else if (a == "--profile" && more) profileList = argv[++i];
     else if (a == "--heights" && more) heightsList = argv[++i];
-    else if (a == "--frames" && more) frames = atol(argv[++i]);
+    else if (a == "--max-frames" && more) maxFrames = atol(argv[++i]);
     else if (a == "--bin" && more) bin = atof(argv[++i]);
     else if (a == "--rmax" && more) rmax = atof(argv[++i]);
     else if (a == "--axis" && more) axis = argv[++i];
@@ -439,7 +439,7 @@ static int run(int argc, char **argv)
   }
   if (!heightsList.empty()) {
     if (traj.empty()) { usage(); return 2; }
-    return runHeights(heightsList, described ? sys.source : MdSource(traj), from, to, frames);
+    return runHeights(heightsList, described ? sys.source : MdSource(traj), from, to, maxFrames);
   }
   if (!rdfList.empty() || !profileList.empty()) {
     if (traj.empty()) { usage(); return 2; }
