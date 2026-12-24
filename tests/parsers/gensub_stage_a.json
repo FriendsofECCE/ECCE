@@ -1980,7 +1980,7 @@
     "stderr": "",
     "stdout": ""
   },
-  "deck-data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2/O2.qmin": {
+  "deck-data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_spins_separate/O2_spins_separate.qmin": {
     "deleted": [],
     "files": {
       "submit__parity": [
@@ -8164,7 +8164,7 @@
     "stderr": "SWxsZWdhbCBkaXZpc2lvbiBieSB6ZXJvIGF0IGdlbnN1YiBsaW5lIDQ4Ny4K",
     "stdout": ""
   },
-  "stored-data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2/stored/O2/.ecce-meta": {
+  "stored-data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_spins_separate/stored/O2_spins_separate/.ecce-meta": {
     "deleted": [],
     "files": {
       "submit__parity": [
@@ -10816,7 +10816,7 @@
     "stderr": "",
     "stdout": ""
   },
-  "stored-defaults-data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2/stored/O2/.ecce-meta": {
+  "stored-defaults-data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_spins_separate/stored/O2_spins_separate/.ecce-meta": {
     "deleted": [],
     "files": {
       "submit__parity": [

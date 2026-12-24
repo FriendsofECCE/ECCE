@@ -10100,9 +10100,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "virtual orbitals, whose lowest members are the 3s and 3p orbitals."},
     {"CO",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows the orbitals of CO, which has the "
-     "same number of valence electrons as N2 and a triple bond between "
-     "carbon and oxygen."},
+     "localised. This calculation shows the molecular orbitals of CO, carbon "
+     "monoxide, and their energies."},
     {"F2",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the single bond of F2, since the pi "
@@ -10142,18 +10141,17 @@ static const struct { const char *name, *text; } kNotes[] = {
      "localised. This calculation shows H2+, held together by a single "
      "electron in the bonding sigma orbital."},
     {"HF",
-     "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals localised. "
-     "This calculation shows the bonding sigma orbital of HF, built from the "
-     "hydrogen 1s and a fluorine 2p orbital, and the unused fluorine 2p "
-     "orbitals as lone pairs."},
+     "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
+     "localised. This calculation shows the molecular orbitals of HF, "
+     "hydrogen fluoride, and their energies."},
     {"HF_dipole",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals localised. "
      "This calculation shows how the bonding electrons of HF are pulled "
      "towards the more electronegative fluorine atom, so the bond is polar."},
     {"He2",
      "ECCE-QM, B3LYP/6-31G*, energy, orbitals localised. This calculation "
-     "shows He2 at a large distance, where the bonding and the antibonding "
-     "orbital are both full, so there is no bond."},
+     "shows the molecular orbitals of two helium atoms, He2, 3.0 Å apart, "
+     "and their energies."},
     {"He2_cation",
      "ECCE-QM, UHF/cc-pVTZ, optimisation and frequencies, orbitals "
      "localised. This calculation shows He2+, with two electrons in the "
@@ -10176,10 +10174,16 @@ static const struct { const char *name, *text; } kNotes[] = {
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the triple bond of N2, with one "
      "sigma and two pi bonding orbitals filled."},
-    {"O2",
-     "ECCE-QM, UB3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows the two unpaired electrons of O2 in "
-     "the two pi* orbitals."},
+    {"O2_paired_orbitals",
+     "O2 (paired orbitals). ECCE-QM, restricted open-shell B3LYP/6-31G*, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of O2 and their energies in one list, where an orbital has 2, "
+     "1 or 0 electrons; O2_spins_separate has a list for each spin."},
+    {"O2_spins_separate",
+     "O2 (spins separate). ECCE-QM, unrestricted B3LYP/6-31G*, optimisation "
+     "and frequencies, orbitals localised. This calculation shows the "
+     "molecular orbitals of O2 and their energies in two lists, one for each "
+     "spin; O2_paired_orbitals has one list for both."},
     {"CH3F",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals "
      "localised. This calculation shows the polar C-F bond of fluoromethane,"
@@ -10242,9 +10246,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "from 2p."},
     {"C2",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows C2 with both pi orbitals filled and "
-     "the sigma orbital made from 2p still empty, the order of the left of "
-     "the second period."},
+     "localised. This calculation shows the molecular orbitals of C2 and "
+     "their energies."},
     {"LiH_dipole",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals localised. "
      "This calculation shows the dipole moment of LiH, with hydrogen the "
