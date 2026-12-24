@@ -9,8 +9,9 @@ issues: [570]
   per atom at 2000-4000 atoms, whatever its size on screen. Wireframe was mostly the octree.
 - `ChemOctreeNode` decides leaf/children when a view first needs the node. The lists and
   their order are the same as with a tree built in full, so pictures are too.
-- `ChemUnitSphere` sends its strips once per GL context as a display list, but not while a scene
-  cache is compiled (`GL_LIST_INDEX`): lists do not nest.
+- `ChemUnitSphere` sends its strips directly. A GL display list of them (tried in 9.7) made atoms with
+  a style of their own vanish and a changed Sphere Quality show the old picture; do not bring it
+  back without `atom_opacity_test.py` and `display_style_test.py`.
 - `ChemDisplay::setMoving(true)`: above 1000 atoms, opaque, unselected spheres and half-coloured
   round-capped bonds are one indexed batch each, facets within half a pixel of round. The caller
   must switch it off and redraw. Selected atoms still take the full path.
