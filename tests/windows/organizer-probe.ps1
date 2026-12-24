@@ -146,6 +146,9 @@ if ($Separate) {
   }
   Say ("start CalculationViewer: " + (Ask "start CalculationViewer $calc"))
   Check (WaitWindow "builder" 2) "the Viewer opens from the Organizer"
+  # Its window shows before the calculation is read.
+  Start-Sleep 10
+  Check ((Mine builder).Count -eq 2) "the Viewer of a calculation without a structure stays open"
 } else {
   Say ("start CalcEd: " + (Ask "start CalculationEditor $calc"))
   Check (WaitHook "inprocess" "CalculationEditor=1\b") "the Calculation Editor opens from the Organizer, as a tab"
@@ -169,6 +172,8 @@ if ($Separate) {
   }
   Say ("start CalculationViewer: " + (Ask "start CalculationViewer $calc"))
   Check (WaitHook "inprocess" "\bViewer=[1-9]") "the Viewer opens from the Organizer"
+  Start-Sleep 5
+  Check ((Ask "inprocess") -match "\bViewer=[1-9]") "the Viewer of a calculation without a structure stays open"
   Check ((Mine calced).Count -eq 0 -and (Mine builder).Count -eq 0) "no calced.exe or builder.exe: the tools run inside organizer.exe"
 }
 

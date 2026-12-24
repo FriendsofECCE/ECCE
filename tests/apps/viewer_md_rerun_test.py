@@ -188,6 +188,9 @@ def main():
             check(bool(m) and m.group(1) == "0" and
                   "There is no structure to show" in info,
                   what + ": the view is empty and its message says so", info)
+            check("emptynotes=1 " in info,
+                  what + ": the calculation is read once, not again for its "
+                  "own row in the Context list", info)
         else:
             check(bool(m) and int(m.group(1)) == ATOMS and
                   "There is no structure" not in info,
