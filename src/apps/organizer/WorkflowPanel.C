@@ -1013,9 +1013,17 @@ void WorkflowPanel::createControls()
   p_canvas->SetMinSize(wxSize(1, 120));
   p_canvas->relayout();
   updateTexts();
-  // Keep the code bar and instructions visible even at the smallest canvas.
-  SetMinSize(wxSize(1, top->GetMinSize().y));
+  smallestHeight();
   Layout();
+}
+
+
+int WorkflowPanel::smallestHeight()
+{
+  // Asked again at each use: GTK settles the controls' heights only when they
+  // are shown, and the code bar changes with the codes ticked in Preferences.
+  if (!p_recipe) SetMinSize(wxSize(1, p_top->CalcMin().y));
+  return GetMinSize().y;
 }
 
 

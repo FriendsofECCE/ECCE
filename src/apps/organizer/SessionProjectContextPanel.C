@@ -118,7 +118,7 @@ void SessionProjectContextPanel::CreateControls()
     p_splitterWindow->SetMinimumPaneSize(80);
     p_project->SetMinSize(wxSize(1, 80));
     auto clamp = [this](int position) {
-      const int minTop = p_workflow->GetMinSize().y;
+      const int minTop = p_workflow->smallestHeight();
       const int maxTop = p_splitterWindow->GetClientSize().y -
                          p_splitterWindow->GetSashSize() - 80;
       return std::max(minTop, std::min(position, maxTop));
