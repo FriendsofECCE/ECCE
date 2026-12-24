@@ -48,6 +48,9 @@ struct ScfOptions {
   // Closed shells: a small grid carries the SCF to near convergence; the
   // converged result is the full grid's (off: ECCE_QM_FULL_GRID, for tests).
   bool small_grid_cycles = !std::getenv("ECCE_QM_FULL_GRID");
+  // Orbitals of equal energy lined up with the symmetry axes (align.hpp; off:
+  // ECCE_QM_RAW_ORBITALS, for tests).
+  bool align = !std::getenv("ECCE_QM_RAW_ORBITALS");
   bool verbose = false;
   // Unrestricted singlet: look for a spin-polarised (broken-symmetry) solution
   // below the closed-shell one (see run_scf).
