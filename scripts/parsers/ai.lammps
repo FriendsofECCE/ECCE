@@ -792,7 +792,8 @@ class Lammps(Generator):
             lines += self.strained(f) if f else []
             lines += [b'variable ecce_state equal %d' % state]
             upto = start + (part * (state + 1) if state < md_elastic.STATES - 1 else steps)
-            lines.append(b'run %d' % part if resumed else b'run %d upto' % upto)
+            # The Progress box counts to the end of all the cells (lammps.desc).
+            lines.append(b'run %d' % part if resumed else b'run %d upto # of %d' % (upto, start + steps))
         # The fixes ask for the state before the first run.
         first = next(i for i, line in enumerate(lines) if line.startswith(b'fix elastic '))
         return lines[:first] + [b'variable ecce_state equal 0'] + lines[first:]

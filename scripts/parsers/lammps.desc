@@ -96,7 +96,7 @@ Begin=lammps.species
 # The Progress box.  The stage is the echoed command's: "md" counts the steps
 # of a run (with several stages, from the first to the end of this one), "cg" (titled Minimisation) those of a minimisation.
 [PROGRESS]
-Begin=^run\s+(\d+)
+Begin=^run\s+(?:\d+\s+upto\s+# of )?(\d+)
 Remember=nsteps
 [END]
 
