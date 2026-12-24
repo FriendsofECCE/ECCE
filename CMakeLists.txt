@@ -1932,6 +1932,7 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-confsearch
 # Build button runs it as $ECCE_HOME/scripts/minff_topology.py on the client.
 if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/minff_topology.py)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/minff_topology.py
+                   ${CMAKE_SOURCE_DIR}/scripts/ecce_minerals.py
           DESTINATION scripts
           COMPONENT client)
 endif()

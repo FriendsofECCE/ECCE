@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """MINFF topology builder for GROMACS (wx-free; issue #241).
 
-Takes a mineral unit cell, replicates it, optionally substitutes atoms, lets
-atomipy assign MINFF atom types and charges, and writes a GROMACS system:
+Takes a mineral unit cell, replicates it, optionally substitutes atoms, assigns
+MINFF atom types and charges (ecce_minerals.py), and writes a GROMACS system:
 
     min.itp    the mineral molecule (types, charges, bonds, angles)
     conf.gro   coordinates and box
@@ -11,13 +11,10 @@ atomipy assign MINFF atom types and charges, and writes a GROMACS system:
     min.ff/    copy of the MINFF parameter directory, so the run directory
                is self-contained on any machine
 
-ECCE ships atomipy (<ECCE_HOME>/lib/python/atomipy) and min.ff
-(<ECCE_HOME>/data/minff/min.ff); in a source tree they are in third_party/.
-They win over everything below.  Otherwise atomipy is found through
-ECCE_ATOMIPY_PYTHON (a python that has it), else the python running this
-script, and ECCE_MINFF_DIR points at a minff checkout.  Only `fetch` (used
-by the tests, which need minff's example systems) downloads anything: the
-minff commit MINFF_COMMIT into ~/.cache/ecce/minff/<commit>.
+ECCE ships min.ff (<ECCE_HOME>/data/minff/min.ff); in a source tree it is in
+third_party/.  It wins over a minff checkout that ECCE_MINFF_DIR points at.
+Only `fetch` (used by the tests, which need minff's example systems)
+downloads anything: the minff commit MINFF_COMMIT into ~/.cache/ecce/minff/<commit>.
 
     minff_topology.py build CELL -o OUTDIR [--replicate NA NB NC]
         [--substitute FROM TO COUNT]... [--min-distance A] [--seed N]
@@ -38,11 +35,12 @@ import math
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tarfile
 import tempfile
 import urllib.request
+
+import ecce_minerals as mff
 
 MINFF_REPO = "mholmboe/minff"
 MINFF_COMMIT = "fc65aaa8f61be324b2a1c39b6975ff73c34ebe16"
@@ -60,9 +58,6 @@ WATER_MODELS = {
 # min.ff, plus the example systems the tests use (the rest of the repo is 80 MB)
 FETCH_PATHS = ("min.ff/", "Systems/UC_conf/", "Systems/conf/", "Systems/conf.mdp",
                "Systems/topol.top", "Systems/itp/min27.itp")
-ATOMIPY_HINT = ("atomipy is not available: this ECCE installation is incomplete "
-                "(its lib/python/atomipy is missing).\n"
-                "Reinstall ECCE, or set ECCE_ATOMIPY_PYTHON to a python that has atomipy.")
 
 
 class MinffError(Exception):
@@ -87,20 +82,8 @@ def bundle_roots():
 
 
 # install layout, then the source tree's third_party/
-_PY_SUBDIRS = (("lib", "python"), ("third_party", "python"))
 _FF_SUBDIRS = (("data", "minff"), ("third_party", "minff"))
 _CLAYFF_SUBDIRS = (("data", "clayff"), ("third_party", "clayff"))
-
-
-def bundled_atomipy_dir():
-    """Directory holding the bundled atomipy package, or None.
-    Bundled layout: <root>/lib/python/atomipy/."""
-    for r in bundle_roots():
-        for sub in _PY_SUBDIRS:
-            d = os.path.join(r, *sub)
-            if os.path.isfile(os.path.join(d, "atomipy", "__init__.py")):
-                return d
-    return None
 
 
 def bundled_minff_dir():
@@ -218,40 +201,11 @@ def ff_block_types(ffdir, variant, k, mineral):
     return types
 
 
-# -------------------------------------------------------------- atomipy
-
-def import_atomipy():
-    b = bundled_atomipy_dir()
-    if b and b not in sys.path:
-        sys.path.insert(0, b)
+def read_structure(path):
     try:
-        import atomipy as ap
-        return ap
-    except ImportError:
-        raise MinffError(ATOMIPY_HINT)
-
-
-def _atomipy_env():
-    env = dict(os.environ)
-    b = bundled_atomipy_dir()
-    if b:
-        env["PYTHONPATH"] = b + os.pathsep + env.get("PYTHONPATH", "")
-    return env
-
-
-def find_atomipy_python():
-    """Python able to import atomipy: ECCE_ATOMIPY_PYTHON, else python3."""
-    cands = [sys.executable, os.environ.get("ECCE_ATOMIPY_PYTHON"), "python3"]
-    for c in cands:
-        if not c:
-            continue
-        try:
-            if subprocess.run([c, "-c", "import atomipy"], capture_output=True,
-                              env=_atomipy_env()).returncode == 0:
-                return c
-        except OSError:
-            pass
-    return None
+        return mff.import_structure(path)
+    except ValueError as e:
+        raise MinffError(str(e))
 
 
 def copy_forcefield(source, dst):
@@ -694,7 +648,6 @@ def build(cell, outdir, replicate=(1, 1, 1), substitutions=(), min_distance=5.5,
         raise MinffError("water model must be one of %s" % sorted(WATER_MODELS))
     if not os.path.isfile(cell):
         raise MinffError("unit cell file not found: %s" % cell)
-    ap = import_atomipy()
     ffdir = clayff_dir() if clay else minff_dir()
     if clay:
         variant, mineral, water = "clayff", None, "spc"
@@ -706,37 +659,37 @@ def build(cell, outdir, replicate=(1, 1, 1), substitutions=(), min_distance=5.5,
         mineral = None
 
     os.makedirs(outdir, exist_ok=True)
-    # atomipy is chatty on stdout and drops side files next to its output
+    # stdout is for the summary
     with contextlib.redirect_stdout(log), tempfile.TemporaryDirectory() as tmp:
-        atoms, box = ap.import_auto(cell)
+        atoms, box = read_structure(cell)
         if not atoms:
             raise MinffError("no atoms read from %s" % cell)
         if tuple(replicate) != (1, 1, 1):
-            atoms, box, _cell = ap.replicate_system(atoms, box, list(replicate))
+            atoms, box = mff.replicate(atoms, box, list(replicate))
         made = {}
         if substitutions:
-            import numpy as np
-            if seed is not None:
-                np.random.seed(seed)
+            order = mff.random_order(seed)
             for frm, to, count in substitutions:
                 before = sum(1 for a in atoms if str(a.get("type", "")) == to)
-                atoms, box, _ = ap.substitute(atoms, box, count, frm, to, min_distance)
+                try:
+                    atoms = mff.substitute(atoms, box, count, frm, to, min_distance, order)
+                except ValueError as e:
+                    raise MinffError(str(e))
                 made[(frm, to)] = sum(1 for a in atoms if str(a.get("type", "")) == to) - before
         names0 = [str(a.get("type", "")) for a in atoms]   # what minff() started from
         charge_diff = {}
         if clay:
-            atoms = ap.clayff(atoms, box)
+            atoms = mff.clayff(atoms, box)
             clayff_retype(atoms)
             charge_diff = clayff_charges(atoms)
         else:
-            atoms = ap.minff(atoms, box)
+            atoms = mff.minff(atoms, box)
         itp_tmp = os.path.join(tmp, "min.itp")
-        ap.write_itp(atoms, box, itp_tmp, molecule_name="MIN", KANGLE=angle_k,
-                     water_model="spce" if clay else water)
+        mff.write_itp(atoms, box, itp_tmp, "MIN", angle_k)
         if clay:
             clayff_itp(itp_tmp, atoms)
         gro_tmp = os.path.join(tmp, "conf.gro")
-        ap.write_gro(atoms, box, gro_tmp)
+        mff.write_gro(atoms, box, gro_tmp)
         shutil.copy(itp_tmp, os.path.join(outdir, "min.itp"))
         shutil.copy(gro_tmp, os.path.join(outdir, "conf.gro"))
 
@@ -879,7 +832,7 @@ Bi Po At Rn Fr Ra Ac Th Pa U Np Pu""".split())
 
 
 def _element(a):
-    """Element of an atom read by atomipy.  Its element field can be a MINFF
+    """Element of an atom read by ecce_minerals.  Its element field can be a MINFF
     type (Ow, Hw, Ob for OW, HW1, ...), so two letters count only when they
     are an element symbol, else the first letter does."""
     e = re.sub(r"[^A-Za-z]", "", str(a.get("element") or a.get("type", "")))
@@ -986,7 +939,7 @@ def _gro_line(resnr, resname, name, nr, xyz_nm):
 def build_system(structure, outdir, variant="gminff", mineral=None, angle_k=500,
                  water="opc3", ion_set="HFE", log=sys.stderr, gui=False):
     """A whole structure (mineral with water and ions, e.g. a Layer Builder
-    stack): the mineral is typed by atomipy as one molecule MIN, waters
+    stack): the mineral is typed as one molecule MIN, waters
     become the water model's SOL and ions min.ff's ion molecules.  Nothing
     is added or moved: the cell and positions are the structure's."""
     if ion_set not in ION_SETS:
@@ -999,7 +952,6 @@ def build_system(structure, outdir, variant="gminff", mineral=None, angle_k=500,
         raise MinffError("water model must be one of %s" % sorted(WATER_MODELS))
     if not os.path.isfile(structure):
         raise MinffError("structure file not found: %s" % structure)
-    ap = import_atomipy()
     ffdir = minff_dir()
     if variant == "tminff":
         minerals = list_minerals(angle_k, ffdir)
@@ -1012,7 +964,7 @@ def build_system(structure, outdir, variant="gminff", mineral=None, angle_k=500,
 
     os.makedirs(outdir, exist_ok=True)
     with contextlib.redirect_stdout(log), tempfile.TemporaryDirectory() as tmp:
-        atoms, box = ap.import_auto(structure)
+        atoms, box = read_structure(structure)
         if not atoms:
             raise MinffError("no atoms read from %s" % structure)
         if not box or not any(box[:3]):
@@ -1022,12 +974,11 @@ def build_system(structure, outdir, variant="gminff", mineral=None, angle_k=500,
             raise MinffError("the structure has no mineral atoms (only water and ions)")
         for i, a in enumerate(min_atoms):
             a.update(index=i + 1, molid=1, resname="MIN")
-        min_atoms = ap.minff(min_atoms, box)
+        min_atoms = mff.minff(min_atoms, box)
         itp_tmp = os.path.join(tmp, "min.itp")
-        ap.write_itp(min_atoms, box, itp_tmp, molecule_name="MIN", KANGLE=angle_k,
-                     water_model=water)
+        mff.write_itp(min_atoms, box, itp_tmp, "MIN", angle_k)
         gro_tmp = os.path.join(tmp, "min.gro")
-        ap.write_gro(min_atoms, box, gro_tmp)
+        mff.write_gro(min_atoms, box, gro_tmp)
         shutil.copy(itp_tmp, os.path.join(outdir, "min.itp"))
         with open(gro_tmp, encoding="utf-8") as f:
             mlines = f.read().splitlines()
@@ -1125,7 +1076,7 @@ def build_system(structure, outdir, variant="gminff", mineral=None, angle_k=500,
 # ------------------------------------------------------------------- CLI
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Build a MINFF GROMACS topology with atomipy.")
+    p = argparse.ArgumentParser(description="Build a MINFF GROMACS topology.")
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="build min.itp, conf.gro, topol.top, minff.json")
     b.add_argument("cell", help="unit cell: .pdb, .gro or .cif")
@@ -1151,7 +1102,7 @@ def main(argv=None):
                    "default) or IOD (ion-oxygen distance)")
     b.add_argument("--forcefield", choices=("minff", "clayff"), default="minff",
                    help="minff (default) or clayff (Cygan et al. 2004, clayff.ff; "
-                   "types with atomipy's clayff(), water is flexible SPC)")
+                   "water is flexible SPC)")
     b.add_argument("--clayff-bend", choices=CLAYFF_BENDS, default="none",
                    help="with --forcefield clayff, the M-O-H bend written into "
                    "topol.top: none (default), moh (Pouvreau 2017) or moh2004")
@@ -1173,17 +1124,6 @@ def main(argv=None):
     m.add_argument("--angle-k", type=int, default=500, choices=ANGLE_KS)
     sub.add_parser("fetch", help="download the pinned minff commit (for the tests) and print its directory")
     a = p.parse_args(argv)
-    if a.cmd in ("build", "system") and not os.environ.get("ECCE_MINFF_REEXEC"):
-        try:
-            import_atomipy()
-        except MinffError:
-            py = find_atomipy_python()
-            if not py:
-                print("minff_topology: " + ATOMIPY_HINT, file=sys.stderr)
-                return 1
-            env = dict(_atomipy_env(), ECCE_MINFF_REEXEC="1")
-            return subprocess.call([py, os.path.abspath(__file__)] + (
-                sys.argv[1:] if argv is None else list(argv)), env=env)
     try:
         if a.cmd == "fetch":
             print(fetch_pinned())
