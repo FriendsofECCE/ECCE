@@ -2257,6 +2257,16 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = !node || !study ? "error: not in a GROMACS study"
               : made.empty() ? "error: " + message
               : "ok " + made + (message.empty() ? "" : " " + message);
+    } else if (command == "delete") {
+      // "delete URL": Edit > Delete with its question answered Yes; the
+      // answer has the question, or why it is not allowed.
+      Resource *res = EDSIFactory::getResource(EcceURL(calcName));
+      bool allowed = false;
+      string question;
+      if (res) res->getDeleteMessage(allowed, question);
+      std::replace(question.begin(), question.end(), '\n', ' ');
+      if (allowed) allowed = p_treeCtrl->removeFromTree(EcceURL(calcName), true);
+      outcome = (allowed ? "ok " : "error: ") + question;
     } else if (command == "gmximportsel") {
       // "gmximportsel PROJECT-URL RUN-DIR": File > Import GROMACS Run...
       // with PROJECT selected and RUN-DIR chosen.

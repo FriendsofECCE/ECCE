@@ -9,8 +9,11 @@ GROMACS step and an xTB step are made from it: the GROMACS step is a copy with
 the topology and settings (and the structure of the run once it has one), the
 xTB step takes the run's structure.  An xTB step as the source of a GROMACS
 step is refused with a sentence that names the topology, and so is a GROMACS
-step with no source; nothing is left in the workflow by either.  Same installed
-tree and isolation as workflow_test.py.
+step with no source; nothing is left in the workflow by either.  A finished run
+is stood in for by a final .gro in Outputs/ and the state Completed: what a step
+takes from it, a step that cannot, deletes in a workflow and in a study, and
+files that cannot be stored in a study.  Same installed tree and isolation as
+workflow_test.py.
 """
 import os
 import re
@@ -127,6 +130,200 @@ def run(display, data, work):
              "gmx-1>gmx-2" in info[0] and "gmx-1>xtb-1" in info[0] and "gmx-1>xtb-2" in info[0], info[0])
 
 
+def session(display, work, name, commands):
+    """One Organizer over `commands`: [(command, answer)] in order, or None."""
+    script = os.path.join(work, name)
+    with open(script, "w") as handle:
+        handle.write("\n".join(commands) + "\n")
+    result = apps.run(display, "organizer", windowTimeout=60, settle=150,
+                      env={"ECCE_TEST_ORGANIZER": script},
+                      ready=apps.organizer_done(script))
+    log = result.log or ""
+    if result.crashed:
+        wt.fail(name, "CRASHED (%s)" % result.signalName, log)
+        return None
+    answers, at = [], 0
+    for command in commands:
+        found = re.compile(r"^ECCE_TEST_ORGANIZER: %s: (.*)$" % re.escape(command),
+                           re.M).search(log, at)
+        at = found.end() if found else at
+        answers.append(found.group(1) if found else "no answer")
+        print("      %s -> %s" % (command.replace(work, "~")[:200],
+                                  answers[-1].replace(work, "~")[:200]))
+    return answers
+
+
+def final_gro(path):
+    """The fixture's water as a run would leave it: moved, a larger box, and
+    velocities."""
+    lines = open(os.path.join(FIX, "conf.gro")).read().splitlines()
+    n = int(lines[1])
+    out = lines[:2]
+    for line in lines[2:2 + n]:
+        xyz = [float(line[20 + 8 * k:28 + 8 * k]) + 0.01 for k in range(3)]
+        out.append(line[:20] + "".join("%8.3f" % x for x in xyz) + "  0.1234" * 3)
+    out.append("%10.5f%10.5f%10.5f" % (3.2, 3.2, 3.2))
+    text = "\n".join(out) + "\n"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as handle:
+        handle.write(text)
+    return text
+
+
+def run_after(display, data, work):
+    """What a step takes from a finished run, deletes, and failed imports."""
+    root = os.path.join(data, "users", "local")
+    project = os.path.join(root, "after")
+    os.makedirs(project)
+    shutil.copy(wt.PROJECT_META, os.path.join(project, ".ecce-meta"))
+    proj = "file://" + root + "/after"
+    wf = proj + "/Workflow"
+    flow = os.path.join(project, "Workflow")
+    files = "%s/gromacs.mdp %s/conf.gro %s/topol.top" % (FIX, FIX, FIX)
+    tpr = os.path.join(work, "ready.tpr")
+    with open(tpr, "w") as handle:
+        handle.write("not a real one\n")
+
+    def step(kind, name, source, extra=""):
+        return "workflowstep %s %s %s %s/%s%s" % (wf, kind, name, wf, source, extra)
+
+    def here(name):
+        return os.path.exists(os.path.join(flow, name, ".ecce-meta"))
+
+    if not session(display, work, "make the runs", [
+            "new %s workflow" % proj,
+            "new %s gromacs_md_study" % proj,
+            "gmxrun %s %s" % (proj, files),
+            "gmxrun %s - - - %s" % (proj, tpr),
+            "workflowcopy %s %s/gromacs gmx-1" % (wf, proj),
+            "workflowcopy %s %s/ready tpr-1" % (wf, proj)]):
+        return
+    final = final_gro(os.path.join(flow, "gmx-1", "Outputs", "final.gro"))
+    final_gro(os.path.join(flow, "tpr-1", "Outputs", "final.gro"))
+
+    got = session(display, work, "steps before and after the run ends", [
+        step("gromacs_md_run", "late", "gmx-1"),
+        step("gromacs_md_run", "tpr-late", "tpr-1"),
+        step("xtb_es", "far", "gmx-1", " cluster=9999,4"),
+        step("xtb_es", "near", "gmx-1", " cluster=1,4"),
+        "setstate %s/gmx-1 completed" % wf,
+        "setstate %s/tpr-1 completed" % wf,
+        "idle 6000",
+        step("gromacs_md_run", "now", "gmx-1"),
+        step("gromacs_md_run", "tpr-now", "tpr-1"),
+        step("gromacs_md_run", "tpr-again", "tpr-1", " nogeom")] +
+        ["workflowstate %s %s/%s" % (wf, wf, n) for n in
+         ("late", "now", "tpr-late", "tpr-now", "tpr-again", "far", "near")] +
+        ["workflowlaunchstep %s %s/far" % (wf, wf),
+         step("crest_es", "cr", "gmx-1", " cluster=1,4"),
+         "workflowinfo %s" % wf])
+    if got:
+        state = dict(zip(("late", "now", "tpr-late", "tpr-now", "tpr-again",
+                          "far", "near"), got[10:17]))
+
+        def gro(name):
+            path = os.path.join(flow, name, "Inputs", "conf.gro")
+            return open(path).read() if os.path.exists(path) else ""
+
+        wt.check("a step made after the run has its whole final frame",
+                 gro("now") == final, gro("now")[-40:])
+        wt.check("a step made before the run ended gets the same: atoms, box and "
+                 "velocities", gro("late") == final, gro("late")[-40:])
+        wt.check("both are Ready", all("state=ready" in state[n].lower()
+                                       for n in ("late", "now")), str(state))
+        for name in ("tpr-now", "tpr-late"):
+            wt.check("%s cannot continue a ready .tpr: not Ready, and why" % name,
+                     "state=created" in state[name].lower() and
+                     ".tpr" in state[name], state[name])
+        wt.check("the same step without Final geometry is Ready",
+                 "state=ready" in state["tpr-again"].lower(), state["tpr-again"])
+        carry = [subprocess.run(["grep", "-A1", "workflow.carry",
+                                 os.path.join(flow, n, ".ecce-meta")],
+                                capture_output=True, text=True).stdout
+                 for n in ("far", "near")]
+        wt.check("a cluster that cannot be cut keeps the step waiting, with why",
+                 "state=created" in state["far"].lower() and
+                 "not in the structure" in state["far"] and
+                 "geometry" in carry[0], "%s %s" % (state["far"], carry[0]))
+        wt.check("one that can be cut ends the waiting",
+                 "geometry" not in carry[1] and
+                 state["near"].endswith("notready="),
+                 "%s %s" % (state["near"], carry[1]))
+        wt.check("a launch of the waiting step says why",
+                 "not in the structure" in got[17], got[17])
+        wt.check("CREST from a cluster is made, after its xTB optimisation",
+                 got[18].startswith("ok") and "xtb-1>cr" in got[19],
+                 "%s %s" % (got[18], got[19]))
+
+    # This CREST step cannot be made: its name is longer than a name may be.
+    got = session(display, work, "a CREST step that fails", [
+        step("crest_es", "c" * 300, "gmx-1", " cluster=1,4"), "workflowinfo %s" % wf])
+    if got:
+        wt.check("a CREST step that cannot be made leaves no xTB step",
+                 got[0].startswith("error") and not here("xtb-2") and
+                 "xtb-2" not in got[1], "%s %s" % (got[0], got[1][-200:]))
+
+    delete = "delete %s/d-1" % wf
+    for kind in ("gromacs_md_run", "xtb_es"):
+        got = session(display, work, "delete before %s" % kind, [
+            step("gromacs_md_run", "d-1", "gmx-1"), step(kind, "d-2", "d-1"),
+            "setstate %s/d-2 running" % wf, delete, "workflowinfo %s" % wf,
+            "delete %s/d-2" % wf, "setstate %s/d-2 ready" % wf,
+            "delete %s/d-2" % wf])
+        what = "%s after a deleted GROMACS step" % kind
+        if got:
+            wt.check(what + " stays and loses its link",
+                     got[3].startswith("ok") and "d-2" not in got[3] and
+                     not here("d-1") and "d-2" in wt.steps(got[4][3:]) and
+                     "d-1" not in got[4], "%s %s" % (got[3], got[4]))
+            wt.check("a running step itself is not deleted",
+                     got[5].startswith("error") and got[7].startswith("ok"),
+                     "%s %s" % (got[5], got[7]))
+        for name in ("d-1", "d-2"):     # a failed run must not spoil the next
+            shutil.rmtree(os.path.join(flow, name), ignore_errors=True)
+
+    study = [d for d in os.listdir(project) if "tudy" in d][0]
+    url = "%s/%s" % (proj, study)
+    folder = os.path.join(project, study)
+
+    def tasks():
+        return sorted(d for d in os.listdir(folder)
+                      if os.path.exists(os.path.join(folder, d, ".ecce-meta")))
+
+    # Storing it fails: "<name>.gmxtop" is longer than a file name may be.
+    long_top = os.path.join(work, "t" * 251 + ".top")
+    shutil.copy(os.path.join(FIX, "topol.top"), long_top)
+    before = tasks()
+    got = session(display, work, "study files that cannot be stored", [
+        "gmxstudyfiles %s optimize %s/gromacs.mdp %s/conf.gro %s" %
+        (url, FIX, FIX, long_top)])
+    if got:
+        wt.check("files that cannot be stored are an error and leave no task",
+                 got[0].startswith("error") and tasks() == before,
+                 "%s %s" % (got[0], tasks()))
+        for name in set(tasks()) - set(before):
+            shutil.rmtree(os.path.join(folder, name))
+
+    add = "gmxstudyfiles %s %%s %s" % (url, files)
+    got = session(display, work, "a study", [add % k for k in
+                                    ("optimize", "equilibrate", "dynamics")])
+    if not got or not all(a.startswith("ok ") for a in got):
+        return wt.fail("a study", str(got))
+    names = [a.split()[1].rstrip("/").rsplit("/", 1)[1] for a in got]
+    first = "delete %s/%s" % (url, names[0])
+    last = "%s/%s" % (url, names[2])
+    got = session(display, work, "delete in a study", [
+        "setstate %s running" % last, first, "setstate %s ready" % last,
+        first])
+    if got:
+        wt.check("a study task before a running one is not deleted",
+                 got[1].startswith("error"), got[1])
+        wt.check("the question names every task that goes",
+                 got[3].startswith("ok") and all(n in got[3] for n in names),
+                 got[3])
+        wt.check("and they go, no others", tasks() == before, str(tasks()))
+
+
 def main():
     if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-organizer")):
         print("SKIP: no ecce-organizer under %s" % apps.WRAPPERS)
@@ -152,6 +349,7 @@ def main():
         subprocess.run([gateway], env=display.env(), timeout=180)
         try:
             run(display, data, work)
+            run_after(display, data, work)
         finally:
             stop = os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")
             subprocess.run([stop], env=display.env(), timeout=120)
