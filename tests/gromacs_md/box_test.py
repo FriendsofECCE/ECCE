@@ -102,6 +102,11 @@ def arithmetic():
     v, w = [float(x) for x in [l for l in top if l.startswith("LJ_AR")][0].split()[-2:]]
     check(abs((w / v) ** (1 / 6) - 0.3405) < 1e-5 and abs(v * v / 4 / w - 0.996) < 1e-4,
           "a GROMOS force field gets C6 and C12")
+    for extra in (dict(), dict(KIND2="lj")):
+        _, _, _, top = gmx_box.build(dict(ATOM1="AR 0.5 1 39.948", **extra), ff="gromos54a7", water="spc")
+        rule = top[top.index("[ defaults ]") + 1].split()[1]
+        v, w = [float(x) for x in [l for l in top if l.startswith("LJ_AR")][0].split()[-2:]]
+        check((rule, v, w) == ("2", 0.5, 1.0), "Lennard-Jones atoms alone: rule 2 with σ and ε, whatever the force field")
     for ff, water in (("amber99sb-ildn", "tip3p"), ("oplsaa", "tip4p"), ("charmm27", "tips3p")):
         atoms = gmx_box.water_atoms(water)
         check(abs(math.dist(atoms[0][1:], atoms[1][1:]) - 0.09572) < 1e-6, "water geometry of " + water)

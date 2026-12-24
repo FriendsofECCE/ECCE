@@ -178,7 +178,9 @@ def build(keys, ff='amber99sb-ildn', water='spce', pion='NA', nion='CL'):
     k = dict(DEFAULT)
     k.update((key, value.strip()) for key, value in keys.items() if value.strip())
     kinds = [k['KIND1']] + ([k['KIND2']] if k['KIND2'] != 'none' else [])
-    comb = 1 if ff.startswith('gromos') else 2
+    # Alone, Lennard-Jones kinds have a [ defaults ] of their own (rule 2: σ and ε);
+    # beside a force field they are written as that force field reads them.
+    comb = 1 if ff.startswith('gromos') and any(kind != 'lj' for kind in kinds) else 2
     for kind in kinds:
         if kind not in ('lj', 'water', 'salt', 'mol'):
             raise BoxError(kind + ' is not a kind of molecule (lj, water, salt, mol).')
