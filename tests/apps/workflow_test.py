@@ -588,8 +588,11 @@ def run_joins(display, data, work, shots):
                                   for entry, least in zip(small, (120, 120, 80, 120))),
           "workflowsash answered %r" % small)
     check("a small window does not change the stored place of the divider",
-          len(small) == 4 and small[1].get("saved") == small[2].get("saved") and
-          small[3].get("sash") == small[1].get("sash"),
+          len(small) == 4 and small[1].get("saved") == small[2].get("saved") == small[3].get("saved") and
+          # Back at the user's place, or as near as the table's least height lets it.
+          (small[3].get("sash") == small[1].get("sash") or
+           (small[3].get("table") == "80" and
+            int(small[3].get("sash", -1)) > int(small[2].get("sash", -1)))),
           "workflowsash answered %r" % small)
     for image in (png, vertical_png):
         check("orientation screenshot exists: " + image,

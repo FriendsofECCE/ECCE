@@ -4809,7 +4809,12 @@ void Builder::OnContextRadioClick( wxCommandEvent& event )
 
 void Builder::OnContextListClick( wxListEvent& event )
 {
-  setContext(p_contextPanel->ContextAt(event.GetIndex()).ToStdString());
+  //  setContext() selects the row itself, and Windows reports that again each
+  //  time; an empty view reads its calculation at every request (#528), so
+  //  answering here for the calculation in view would never end.
+  const string url = p_contextPanel->ContextAt(event.GetIndex()).ToStdString();
+  if (p_calculation && p_calculation->getURL() == url) return;
+  setContext(url);
 }
 
 

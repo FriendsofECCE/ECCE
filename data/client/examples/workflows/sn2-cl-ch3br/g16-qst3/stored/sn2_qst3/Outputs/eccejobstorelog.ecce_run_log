@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
 <eccejobstore>
-     <event  type="Message"  name="Job log started for calculation"  date="Thu, 24 Dec 2026 05:56:08 CET" >file:///cache/ecce-apps-sehkh28l/examples-arm-00w1li0w/data/users/local/Examples/Workflows/SN2_Cl-_and_CH3Br/sn2_qst3     </event>
-     <event  type="Message"  name="eccejobstore running on client"  date="Thu, 24 Dec 2026 05:56:08 CET" >localhost     </event>
-     <event  type="Message"  name="Cache"  date="Thu, 24 Dec 2026 05:56:08 CET" >Successfully started property parsing cache     </event>
-     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 05:56:08 CET" >Compute host runs the job monitor with python3     </event>
-     <event  type="Message"  name="Local cache directory"  date="Thu, 24 Dec 2026 05:56:08 CET" >&lt;rundir&gt;     </event>
-     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 05:56:08 CET" >Started job monitor (stdio comms) with command: python3 eccejobmonitor -configFile eccejobmonitor.conf -progress 1 -bookmark 0; echo eccejobmonitor_went_bye_bye     </event>
-     <event  type="Message"  name="System"  date="Thu, 24 Dec 2026 05:56:08 CET" >Started local RCommand connection     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:56:08 CET" >Receiving calculation output from eccejobmonitor     </event>
-     <event  type="Message"  name="eccejobstore"  date="Thu, 24 Dec 2026 05:56:08 CET" >out of contact after 60 s of silence, reconnect after 180 s     </event>
-     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 05:56:08 CET" >Running     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:56:16 CET" >File marked to copy from compute host: sn2_qst3.out     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:56:16 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '/cache/ecce-apps-sehkh28l/ecce-home/data/client/examples/workflows/sn2-cl-ch3br/g16-qst3/fort.7' does not exist     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:56:16 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '/cache/ecce-apps-sehkh28l/ecce-home/data/client/examples/workflows/sn2-cl-ch3br/g16-qst3/grid.dat' does not exist     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:56:16 CET" >File marked to copy from compute host: sn2_qst3.out     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:56:16 CET" >File marked to copy from compute host: sn2_qst3.out     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:56:16 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '/cache/ecce-apps-sehkh28l/ecce-home/data/client/examples/workflows/sn2-cl-ch3br/g16-qst3/g16.chk' does not exist     </event>
-     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 05:56:16 CET" >Before file copy of output files     </event>
-     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 05:56:16 CET" >After file copy of output files     </event>
-     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 05:56:16 CET" >Successfully copied files from server
+     <event  type="Message"  name="Job log started for calculation"  date="Thu, 24 Dec 2026 18:45:58 CET" >file://&lt;home&gt;/ecce-offload/cache/ecce-apps-183ej1di/examples-arm-o2aafw6v/data/users/local/Examples/Workflows/SN2_Cl-_and_CH3Br/sn2_qst3     </event>
+     <event  type="Message"  name="eccejobstore running on client"  date="Thu, 24 Dec 2026 18:45:58 CET" >localhost     </event>
+     <event  type="Message"  name="Cache"  date="Thu, 24 Dec 2026 18:45:58 CET" >Successfully started property parsing cache     </event>
+     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 18:45:58 CET" >Compute host runs the job monitor with python3     </event>
+     <event  type="Message"  name="Local cache directory"  date="Thu, 24 Dec 2026 18:45:58 CET" >&lt;rundir&gt;     </event>
+     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 18:45:58 CET" >Started job monitor (stdio comms) with command: python3 eccejobmonitor -configFile eccejobmonitor.conf -progress 1 -bookmark 0; echo eccejobmonitor_went_bye_bye     </event>
+     <event  type="Message"  name="System"  date="Thu, 24 Dec 2026 18:45:58 CET" >Started local RCommand connection     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 18:45:58 CET" >Receiving calculation output from eccejobmonitor     </event>
+     <event  type="Message"  name="eccejobstore"  date="Thu, 24 Dec 2026 18:45:58 CET" >out of contact after 60 s of silence, reconnect after 180 s     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 18:45:58 CET" >Running     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 18:46:08 CET" >File marked to copy from compute host: sn2_qst3.out     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 18:46:08 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '&lt;home&gt;/ecce-offload/cache/ecce-apps-183ej1di/ecce-home/data/client/examples/workflows/sn2-cl-ch3br/g16-qst3/fort.7' does not exist     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 18:46:08 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '&lt;home&gt;/ecce-offload/cache/ecce-apps-183ej1di/ecce-home/data/client/examples/workflows/sn2-cl-ch3br/g16-qst3/grid.dat' does not exist     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 18:46:08 CET" >File marked to copy from compute host: sn2_qst3.out     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 18:46:08 CET" >File marked to copy from compute host: sn2_qst3.out     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 18:46:08 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '&lt;home&gt;/ecce-offload/cache/ecce-apps-183ej1di/ecce-home/data/client/examples/workflows/sn2-cl-ch3br/g16-qst3/g16.chk' does not exist     </event>
+     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 18:46:08 CET" >Before file copy of output files     </event>
+     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 18:46:08 CET" >After file copy of output files     </event>
+     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 18:46:08 CET" >Successfully copied files from server
 sn2_qst3.out: sn2_qst3.out  
 no files matched *.cub
 no files matched *.cube
 no files matched results.h5     </event>
-     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 05:56:16 CET" >No cube, PDOS or other wildcard output files arrived     </event>
-     <event  type="Message"  name="results.h5"  date="Thu, 24 Dec 2026 05:56:16 CET" >results.h5 stored; no orbitals (no MO coefficients): atoms, vibrations and traces only     </event>
-     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 05:56:16 CET" >Loaded     </event>
-     <event  type="Message"  name="eccejobstore exit"  date="Thu, 24 Dec 2026 05:56:16 CET" >eccejobstore terminating normally, exit status 0     </event>
+     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 18:46:08 CET" >No cube, PDOS or other wildcard output files arrived     </event>
+     <event  type="Message"  name="results.h5"  date="Thu, 24 Dec 2026 18:46:08 CET" >results.h5 stored; no orbitals (no MO coefficients): atoms, vibrations and traces only     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 18:46:08 CET" >Loaded     </event>
+     <event  type="Message"  name="eccejobstore exit"  date="Thu, 24 Dec 2026 18:46:08 CET" >eccejobstore terminating normally, exit status 0     </event>
 </eccejobstore>

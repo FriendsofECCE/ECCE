@@ -12,5 +12,5 @@ holds its overview and lists its entries.
 - [Code registration](codereg/index.md) — 59 entries
 - [Services](services/index.md) — 10 entries
 - [MO correlation diagram](mo-diagram/index.md) — 8 entries
-- [wx, viewer and C++](wx-viewer/index.md) — 23 entries
+- [wx, viewer and C++](wx-viewer/index.md) — 24 entries
 - [Structure file formats](structures/index.md) — 1 entry

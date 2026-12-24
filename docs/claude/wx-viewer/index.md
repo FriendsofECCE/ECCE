@@ -157,6 +157,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Generic wx dialogs size to the longest message line: break it with \n (#905)](generic-dialogs-size-to-longest-line.md)
 - [Workflow table and boxes: one selection, multi-select (#951, #931)](workflow-table-and-boxes-one-selection-951.md)
 - [A resize also sends SASH_POS_CHANGED: store only a drag; ask a least height when it is used (#951)](splitter-resize-sends-sash-changed-951.md)
+- [Selecting a list row from code sends ITEM_SELECTED: a handler that selects again never ends on Windows (#528)](list-selection-event-calls-back-into-setcontext.md)
 - [Context panel matched to its tree node by address; Make Workflow selects the step in the workflow view (#1010)](context-panel-node-pointer-and-make-workflow-selection-1010.md)
 - [The viewer's rotation row wraps: a box sizer squeezed the Y/Z spin controls to 0 px in a narrow viewer (#839)](viewer-rotation-row-wraps-when-the-viewer-is-narrow.md)
 - [The Builder's first layout runs at the viewer panel's construction size: at 20x20 the X rotation spinner got 20x1 px and GTK warned (#995)](builder-viewer-panel-first-layout-at-20x20-995.md)

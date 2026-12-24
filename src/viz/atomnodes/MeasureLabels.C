@@ -36,7 +36,11 @@ SbVec3f MeasureLabels::place(SoGLRenderAction *action, const SbVec3f &wanted,
   const SbVec2s win = SoViewportRegionElement::get(state).getViewportSizePixels();
   // How many pixels up a small step along the view's up direction is; the
   // step stays in a plane parallel to the screen, so the ratio is constant.
-  const SbVec3f up = vv.getViewUp();
+  // From two points of a view plane: SGI's Inventor has no getViewUp().
+  const float nearDist = vv.getNearDist();
+  SbVec3f up = vv.getPlanePoint(nearDist, SbVec2f(0.5f, 1.0f)) -
+               vv.getPlanePoint(nearDist, SbVec2f(0.5f, 0.0f));
+  up.normalize();
   SbVec3f p, q;
   vv.projectToScreen(wanted, p);
   vv.projectToScreen(wanted + up, q);
