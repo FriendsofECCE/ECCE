@@ -1877,7 +1877,13 @@ rings side by side in one plane are not a stack. `^` marks cation-pi: a Lys NZ o
 Arg NE/NH1/NH2, or a positive ligand atom, within 6.0 A of a ring centroid and within
 30 degrees of its normal, i.e. over the face and not in the plane. `x` marks a halogen
 bond: a ligand Cl, Br or I within 4.0 A of a receptor O, N or S with the C-X...A angle
-at least 140 degrees, so the acceptor is at the sigma hole.
+at least 140 degrees, so the acceptor is at the sigma hole; the halogen must have
+exactly one heavy neighbour and it must be a carbon, so an N-Cl or an S-Br is left
+unmarked rather than marked on an angle that then means something else. A ring too
+puckered to have a face (any atom more than 0.35 A off its own best plane) is not
+used, the face-to-face slip is measured on both rings, and all three marks are only
+put on residues the contact test already found, so an interaction whose atoms are all
+further apart than the contact distance has no row and is not reported.
 The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
 `contacts`, `contacts_total`. The key table's column is "RMSD to selected"; for a
 Poses ensemble it is "Ligand RMSD to selected" and the fit covers the ligand atoms

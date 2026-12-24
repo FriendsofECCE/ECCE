@@ -34,6 +34,14 @@ std::string trim(const std::string& s)
 
 bool isHalogenZ(int z) { return z == 17 || z == 35 || z == 53; }
 
+// A names array of the right length but empty throughout is a structure with no PDB
+// names at all, which cannot name a side chain: say unjudged rather than report none.
+bool anyNamed(const std::vector<std::string>& names)
+{
+  for (const std::string& s : names) if (!trim(s).empty()) return true;
+  return false;
+}
+
 double d2(const std::vector<double>& x, int a, int b)
 {
   double s = 0;
@@ -201,7 +209,7 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
   if (bonds == NULL || bonds->empty())
     out.ringNote = "the ligand's bonds are not in the pose "
                    "(a PDBQT carries none, so rings cannot be perceived)";
-  else if (names == NULL || names->size() != (size_t)n)
+  else if (names == NULL || names->size() != (size_t)n || !anyNamed(*names))
     out.ringNote = "the structure carries no PDB atom names, so the receptor's "
                    "aromatic side chains cannot be identified";
   if (out.ringNote.empty()) {
@@ -211,7 +219,7 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
     out.ligandAromaticRings = (int)lig.size();
     for (size_t a = 0; a < rec.size(); a++) {
       const int r = rec[a].residue;
-      if (r < 0 || !counts[r] || touch[r] == 0) continue;
+      if (r < 0 || r >= (int)residues.size() || !counts[r] || touch[r] == 0) continue;
       for (size_t b = 0; b < lig.size(); b++)
         if (Internal::piStacked(rec[a], lig[b])) { pipi[r] = 1; break; }
     }
@@ -220,7 +228,8 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
     // from the residue table and are known even when the ligand's are not.
     for (int j = 0; j < n; j++) {
       const int r = residueOf[j];
-      if (isLig[j] || r < 0 || !counts[r] || touch[r] == 0 || catpi[r] || el[j] <= 1) continue;
+      if (isLig[j] || r < 0 || r >= (int)residues.size() || !counts[r] || touch[r] == 0 || catpi[r] ||
+          el[j] <= 1) continue;
       int q = 0;
       if (!receptorCharge(residues[r].name, trim((*names)[j]), q) || q <= 0) continue;
       for (size_t b = 0; b < lig.size(); b++)
@@ -231,25 +240,32 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
         if (i < 0 || i >= n || el[i] <= 1 || formal(i) <= 0) continue;
         for (size_t a = 0; a < rec.size(); a++) {
           const int r = rec[a].residue;
-          if (r < 0 || !counts[r] || touch[r] == 0 || catpi[r]) continue;
+          if (r < 0 || r >= (int)residues.size() || !counts[r] || touch[r] == 0 || catpi[r]) continue;
           if (Internal::cationOverRing(rec[a], &xyz[3*i])) catpi[r] = 1;
         }
       }
     }
     // Halogen bonds: the ligand's halogen, its one heavy neighbour, and an O, N or S
     // of the receptor.
+    // The sigma hole is the one the C-X bond makes.  A halogen with a heavy
+    // neighbour that is not carbon, or with more than one, is left out rather than
+    // marked on the strength of an angle that then means something else.
     std::map<int,int> neighbour;
+    std::map<int,int> heavy;
     for (const LigandBond& b : *bonds) {
       if (b.i < 0 || b.j < 0 || b.i >= n || b.j >= n) continue;
-      if (isHalogenZ(el[b.i]) && el[b.j] > 1) neighbour[b.i] = b.j;
-      if (isHalogenZ(el[b.j]) && el[b.i] > 1) neighbour[b.j] = b.i;
+      if (isHalogenZ(el[b.i]) && el[b.j] > 1) { heavy[b.i]++; neighbour[b.i] = b.j; }
+      if (isHalogenZ(el[b.j]) && el[b.i] > 1) { heavy[b.j]++; neighbour[b.j] = b.i; }
     }
+    for (std::map<int,int>::iterator it = neighbour.begin(); it != neighbour.end(); )
+      if (heavy[it->first] != 1 || el[it->second] != 6) neighbour.erase(it++);
+      else ++it;
     for (int i : ligand) {
       std::map<int,int>::const_iterator nb = neighbour.find(i);
       if (nb == neighbour.end()) continue;
       for (int j = 0; j < n; j++) {
         const int r = residueOf[j];
-        if (isLig[j] || r < 0 || !counts[r] || touch[r] == 0 || halo[r]) continue;
+        if (isLig[j] || r < 0 || r >= (int)residues.size() || !counts[r] || touch[r] == 0 || halo[r]) continue;
         if (el[j] != 7 && el[j] != 8 && el[j] != 16) continue;
         if (Internal::halogenBond(&xyz[3*nb->second], &xyz[3*i], &xyz[3*j])) halo[r] = 1;
       }

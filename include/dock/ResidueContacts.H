@@ -110,6 +110,12 @@ constexpr double kSaltBridgeDistance = 4.0;  ///< charged receptor atom to oppos
 // Ring and halogen geometry (#1369).  The cut-offs are the ones LigPlot+, PLIP and
 // PoseView agree on; they are deliberately tight, since a mark claims a named
 // interaction rather than a contact.
+// The three marks below are put on residues that the contact test already found
+// (a heavy atom within the contact distance), so a ring interaction whose atoms are
+// all further apart than that -- two rings squarely face to face at more than the
+// contact distance -- has no row to be marked on and is not reported.
+constexpr double kRingPucker = 0.35;         ///< a ring leaving its own plane by more
+                                             ///< than this has no honest face to stack
 constexpr double kPiCentroidDistance = 5.5;  ///< ring centroid to ring centroid, Angstrom
 constexpr double kPiParallelAngle = 30.0;    ///< planes within this: face to face
 constexpr double kPiPerpendicularAngle = 60.0; ///< planes past this: edge to face (T-shaped)
