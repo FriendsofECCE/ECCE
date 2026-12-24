@@ -123,8 +123,8 @@ only shows the result.
 ## Where the code lives (moved 2026-10-27)
 - The read (account fallback, 15-minute cache, background thread, live
   connection only) is `AllocationQuery` in `src/comm/rcommand` (wx-free, in
-  `eccercmd`, which both apps link). Callers pass an `onDone` that they turn
-  into a `CallAfter`.
+  `eccercmd`, which both apps link). `onDone` runs on the query's thread and
+  only counts; the window looks at the count from a timer.
 - Shown in the Organizer's calculation summary (`CalculationContextPanel`,
   Launcher block, two rows under Comp. Date, `refreshAllocation`) and in the
   Viewer's `CalcInfoPanel`.

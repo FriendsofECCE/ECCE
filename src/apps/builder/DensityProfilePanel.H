@@ -132,8 +132,6 @@ class DensityProfilePanel : public VizPropertyPanel, public ecce::Listener
             std::function<void(AverageJob&)> finish);
       void cancelAverage();
       void finishAverage(const std::shared_ptr<AverageJob>& job);
-      static void deliver(std::shared_ptr<DensityProfilePanel*> alive,
-            std::shared_ptr<AverageJob> job);
       void onTimer(wxTimerEvent& event);
       void applySelection();
       bool applyPick(const std::vector<int>& atoms);
@@ -148,8 +146,6 @@ class DensityProfilePanel : public VizPropertyPanel, public ecce::Listener
 
       std::shared_ptr<DensityPlane::Evaluator> p_eval;   // the worker keeps its own reference
       std::shared_ptr<AverageJob> p_job;
-      std::shared_ptr<AverageJob> p_deferred;    // finished during the dialog's Update
-      std::shared_ptr<DensityProfilePanel*> p_alive;     // nulled in the destructor
       std::unique_ptr<wxTimer> p_timer;
       std::unique_ptr<wxProgressDialog> p_progress;
       bool p_inProgressUpdate;

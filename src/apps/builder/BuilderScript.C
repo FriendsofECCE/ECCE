@@ -2646,12 +2646,12 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else if (w[1] == "run" || w[1] == "wait") {
           if (w[1] == "run" && !gp->run())
             outcome = "not started: " + std::string(gp->status().ToUTF8());
-          st->busy = [gp]() { return gp->busy(); };
+          st->busy = [panel = wxWeakRef<GmxAnalysisPanel>(gp)]() { return panel && panel->busy(); };
           st->waitUntil = wxGetLocalTimeMillis() + 600000;
         } else if (w[1] == "add") {
           //  gmxa add: like run, and the g(r) curves already drawn stay
           if (!gp->run(true)) outcome = "not started: " + std::string(gp->status().ToUTF8());
-          st->busy = [gp]() { return gp->busy(); };
+          st->busy = [panel = wxWeakRef<GmxAnalysisPanel>(gp)]() { return panel && panel->busy(); };
           st->waitUntil = wxGetLocalTimeMillis() + 600000;
         } else if (w[1] == "state") {
           std::string res = std::string(gp->resultsText().ToUTF8());
@@ -3382,15 +3382,18 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           if (!mv->setColour(w[2], w.size() > 3 ? atoi(w[3].c_str()) : 1))
             outcome = "FAIL: colour one, element or charge [n]";
         } else if (w[1] == "wait") {
-          for (int i = 0; i < 600; i++) {      // 60 s at most
-            wxTheApp->Yield(true);
-            if (!mv->busy() && mv->info().find("area=0.00") == std::string::npos) break;
-            wxMilliSleep(100);
-          }
+          //  The next command waits; the panel may close meanwhile.
+          st->busy = [view = wxWeakRef<MolSurfaceView>(mv)]() {
+            if (view && (view->busy() || view->info().find("area=0.00") != std::string::npos))
+              return true;
+            fprintf(stderr, "BUILDER: molsurface %s\n", view ? view->info().c_str() : "none");
+            return false;
+          };
+          st->waitUntil = wxGetLocalTimeMillis() + 60000;
         } else if (w[1] != "state") {
           outcome = "FAIL: molsurface show|hide|probe|colour|wait|state";
         }
-        if (outcome == "ok" && w[1] != "show") {
+        if (outcome == "ok" && w[1] != "show" && w[1] != "wait") {
           mv = MolSurfaceView::of(p_calculation);
           fprintf(stderr, "BUILDER: molsurface %s\n", mv ? mv->info().c_str() : "none");
         }

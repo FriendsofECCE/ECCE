@@ -6,6 +6,7 @@
 #include "tdat/ExcitedStates.H"
 
 class wxChoice;
+class wxComboBox;
 class wxGrid;
 class wxGridEvent;
 class wxTextCtrl;
@@ -61,6 +62,7 @@ class UvVisPanel : public PropertyPanel, public SpectrumClickTarget
   protected:
     void load();
     void fillCompare();
+    void showCompared();
     /// By value: the caller may pass p_otherName, which this clears.
     void setCompare(wxString name);
     void fillTable();
@@ -77,7 +79,8 @@ class UvVisPanel : public PropertyPanel, public SpectrumClickTarget
     wxTextCtrl *p_width;
     wxChoice *p_axis;
     wxChoice *p_rotForm;             // ECD from the velocity or length form
-    wxChoice *p_compare;
+    wxComboBox *p_compare;
+    bool p_compareListed = false;    // filled when it is first opened
     ExcitedStates p_other;           // the compared calculation's states
     wxString p_otherName;
     wxString p_note;                 // why the compared one lacks its ECD

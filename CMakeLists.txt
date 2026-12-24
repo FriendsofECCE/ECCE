@@ -6477,6 +6477,11 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(spawn_check PRIVATE ecceutil)
   add_test(NAME spawn COMMAND spawn_check)
   set_tests_properties(spawn PROPERTIES TIMEOUT 120)
+  # tests/backgroundwork: the threads of panels that may close meanwhile.
+  add_executable(background_work_check tests/backgroundwork/background_work.C)
+  target_link_libraries(background_work_check PRIVATE ecceutil)
+  add_test(NAME background_work COMMAND background_work_check)
+  set_tests_properties(background_work PROPERTIES TIMEOUT 60)
   add_test(NAME spawn_shell_calls
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/spawn/shell_calls_test.py)

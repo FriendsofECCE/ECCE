@@ -93,6 +93,8 @@ def states(log):
 
 def script(png):
     lines = ["wait 5000"]
+    # The view goes 20 times while its worker (slowed below) still runs.
+    lines += ["molsurface show molecular", "molsurface show density"] * 20
     for kind in ("molecular", "accessible"):
         lines += ["molsurface show " + kind, "molsurface wait"]
     lines += ["saveimage %s 1 white" % png,
@@ -111,6 +113,7 @@ def run(display, data, work, name, source):
     open(path, "w").write(script(png))
     res = apps.run(display, "builder", args=("-context", url), windowTimeout=120,
                    settle=120, env={"ECCE_OPEN_PANEL": "MOs", "ECCE_BUILDER_SCRIPT": path,
+                                    "ECCE_TEST_BACKGROUND_MS": "300",
                                     "ECCE_TEST_DIALOG_CLOSE": "1"})
     return res, png
 

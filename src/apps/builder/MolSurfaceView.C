@@ -3,13 +3,13 @@
 #include <cmath>
 #include <cstdint>
 #include <set>
-#include <thread>
 
 #include "dsm/IPropCalculation.H"
 #include "tdat/PropVector.H"
 #include "tdat/SurfaceArea.H"
 #include "tdat/TAtm.H"
 #include "tdat/TPerTab.H"
+#include "util/BackgroundWork.H"
 #include "util/Color.H"
 #include "inv/nodes/SoCoordinate3.H"
 #include "inv/nodes/SoIndexedFaceSet.H"
@@ -296,14 +296,14 @@ void MolSurfaceView::start()
   p_job = job;
   if (!p_mesh) report(_("Calculating the surface..."));
   //  Detached: closing the panel must not wait for a large molecule.
-  std::thread([job]() {
+  BackgroundWork::start([job]() {
     try {
       job->mesh = MolSurface::measured(job->xyz, job->radius, job->kind, job->probe, job->spacing);
       job->polar = SurfaceArea::shared(job->mesh, job->radius.size())
                        .of(SurfaceArea::polarAtoms(job->element, job->xyz));
     } catch (const std::exception&) { job->failed = true; }
     job->done = true;
-  }).detach();
+  });
 }
 
 void MolSurfaceView::onTimer(wxTimerEvent&)

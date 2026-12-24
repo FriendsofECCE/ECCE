@@ -6,7 +6,7 @@
 #include "util/Filesystem.H"
 #include <fstream>
 #include <sstream>
-#include <thread>
+#include <atomic>
 
 #include <unistd.h>
 
@@ -25,6 +25,7 @@
 #include <wx/timer.h>
 #include <wx/utils.h>
 
+#include "util/BackgroundWork.H"
 #include "util/Ecce.H"
 #include "util/Spawn.H"
 #include "util/EcceURL.H"
@@ -96,6 +97,7 @@ struct GmxAnalysisPanel::Job {
   std::string out;
   int status = -1;
   int kind = JOB_RUN;
+  std::atomic<bool> done{false};    // set last
 };
 
 IMPLEMENT_DYNAMIC_CLASS(GmxAnalysisPanel, VizPropertyPanel)
@@ -107,7 +109,6 @@ GmxAnalysisPanel::GmxAnalysisPanel()
     p_status(0), p_showLabel(0), p_gauge(0), p_haveResult(false), p_started(0),
     p_painted(false), p_savedBinding(0)
 {
-  p_alive = std::make_shared<GmxAnalysisPanel*>(this);
 }
 
 GmxAnalysisPanel::GmxAnalysisPanel(IPropCalculation *calculation, wxWindow *parent,
@@ -120,7 +121,6 @@ GmxAnalysisPanel::GmxAnalysisPanel(IPropCalculation *calculation, wxWindow *pare
 
 GmxAnalysisPanel::~GmxAnalysisPanel()
 {
-  *p_alive = 0;
   if (p_timer) p_timer->Stop();
   std::error_code ec;
   if (!p_scratch.empty()) ecce::fs::remove_all(p_scratch, ec);
@@ -584,9 +584,8 @@ void GmxAnalysisPanel::startJob(const std::vector<std::string>& args,
   p_gauge->Pulse();
   Layout();
   p_timer->Start(150);
-  std::shared_ptr<GmxAnalysisPanel*> alive = p_alive;
   //  gmx may take minutes on a long trajectory: never on the GUI thread.
-  std::thread([job, alive]() {
+  BackgroundWork::start([job]() {
     Spawn::Options o;
 #ifndef _WIN32
     o.err = Spawn::DISCARD;
@@ -594,20 +593,15 @@ void GmxAnalysisPanel::startJob(const std::vector<std::string>& args,
     const Spawn::Result r = Spawn::run(job->argv, o);
     job->status = r.status;
     job->out = r.out;
-    if (wxTheApp) wxTheApp->CallAfter([alive, job]() { deliver(alive, job); });
-  }).detach();
-}
-
-void GmxAnalysisPanel::deliver(std::shared_ptr<GmxAnalysisPanel*> alive,
-                               std::shared_ptr<Job> job)
-{
-  if (GmxAnalysisPanel *panel = *alive) panel->finish(job);
+    job->done = true;
+  });
 }
 
 void GmxAnalysisPanel::onTimer(wxTimerEvent&)
 {
   if (!p_job) return;
-  p_gauge->Pulse();
+  if (p_job->done) finish(p_job);
+  else p_gauge->Pulse();
 }
 
 void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)

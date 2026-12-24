@@ -1,7 +1,6 @@
 #ifndef ADDSERVERDIALOG_H
 #define ADDSERVERDIALOG_H
 
-#include <atomic>
 #include <memory>
 #include <string>
 #include "wx/wx.h"
@@ -65,7 +64,11 @@ private:
   ewxButton* p_test;
   ewxStaticText* p_status;
   wxProcess* p_proc;
-  std::shared_ptr<std::atomic<bool> > p_alive;   // a login thread may outlive the dialog
+  //  The login's thread has only this; the dialog may close meanwhile.
+  struct SshTest;
+  std::shared_ptr<SshTest> p_sshTest;
+  wxTimer p_sshTimer;
+  void sshTested();
   wxBoxSizer* p_top;
   wxWindow* p_sshRows[8];
   wxWindow* p_eccRows[4];

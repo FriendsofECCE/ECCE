@@ -27,6 +27,7 @@
 
 #include "wxgui/ewxConfig.H"
 #include "wxgui/ewxGrid.H"
+#include <wx/combobox.h>
 
 #include "UvVisPanel.H"
 
@@ -123,7 +124,10 @@ bool UvVisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
 
   row->Add(new wxStaticText(this, wxID_ANY, "Compare:"), 0,
            wxALIGN_CENTER_VERTICAL | wxLEFT, gap * 2);
-  p_compare = new wxChoice(this, wxID_ANY);
+  //  A read-only combo box, as wxChoice does not say when it opens.
+  const wxString none("None");
+  p_compare = new wxComboBox(this, wxID_ANY, none, wxDefaultPosition,
+                             wxSize(FromDIP(180), -1), 1, &none, wxCB_READONLY);
   p_compare->SetToolTip("Draw the spectrum of another calculation in this "
                         "folder on the same axes.");
   row->Add(p_compare, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 3);
@@ -174,7 +178,10 @@ bool UvVisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
     setCompare(p_otherName);
     if (state >= 0) selectState(state);
   });
-  p_compare->Bind(wxEVT_CHOICE, [this](wxCommandEvent& e) {
+  p_compare->Bind(wxEVT_COMBOBOX_DROPDOWN, [this](wxCommandEvent&) {
+    if (!p_compareListed) fillCompare();
+  });
+  p_compare->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent& e) {
     setCompare(e.GetSelection() > 0 ? p_compare->GetStringSelection()
                                     : wxString());
   });
@@ -187,7 +194,6 @@ bool UvVisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
   p_grid->Bind(wxEVT_GRID_SELECT_CELL, &UvVisPanel::onCell, this);
 
   load();
-  fillCompare();
   CallAfter([this]() { dumpIfRequested(); });
   return true;
 }
@@ -195,6 +201,7 @@ bool UvVisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
 
 void UvVisPanel::refresh()
 {
+  p_compareListed = false;
   load();
 }
 
@@ -210,8 +217,9 @@ static std::vector<double> rotatoryOf(IPropCalculation *calc, bool length)
 }
 
 
-/** The calculations with excited states in this one's folder; with a name
-    only that one, so that the results of the others are not read. */
+/** The calculations with excited states in this one's folder, by the names
+    of their properties: reading the results of each took seconds from a
+    server. With a name only that one is asked. */
 static std::vector<IPropCalculation*> siblings(IPropCalculation *calc,
                                                const std::string& name = "")
 {
@@ -224,8 +232,10 @@ static std::vector<IPropCalculation*> siblings(IPropCalculation *calc,
     if (other == 0) continue;
     const std::string tail = other->getURL().getFilePathTail();
     if (tail != calc->getURL().getFilePathTail() &&
-        (name.empty() || tail == name) &&
-        other->getProperty("EXCIENERGY") != 0) out.push_back(other);
+        (name.empty() || tail == name)) {
+      const std::vector<std::string> has = other->propertyNames();
+      if (std::find(has.begin(), has.end(), "EXCIENERGY") != has.end()) out.push_back(other);
+    }
   }
   return out;
 }
@@ -237,8 +247,19 @@ void UvVisPanel::fillCompare()
   p_compare->Append("None");
   for (IPropCalculation *c : siblings(getCalculation()))
     p_compare->Append(wxString::FromUTF8(c->getURL().getFilePathTail().c_str()));
-  p_compare->SetSelection(0);
-  p_compare->Enable(p_compare->GetCount() > 1);
+  p_compareListed = true;
+  showCompared();
+}
+
+
+void UvVisPanel::showCompared()
+{
+  int at = 0;
+  if (!p_otherName.empty()) {
+    at = p_compare->FindString(p_otherName, true);
+    if (at == wxNOT_FOUND) at = p_compare->Append(p_otherName);
+  }
+  p_compare->SetSelection(at);
 }
 
 
@@ -269,8 +290,7 @@ void UvVisPanel::setCompare(wxString name)
             length ? "velocity" : "length", length ? "length" : "velocity");
       p_otherName = name;
     }
-  if (p_otherName.empty()) p_compare->SetSelection(0);
-  else p_compare->SetStringSelection(p_otherName);
+  showCompared();
   setAxis(p_unit);
   if (p_selected >= 0) showTransitions(p_selected);
   else if (p_detail != 0) p_detail->ChangeValue(p_note);
@@ -408,8 +428,12 @@ std::string UvVisPanel::scriptCommand(const std::vector<std::string>& w)
     p_rotForm->GetEventHandler()->ProcessEvent(e);
   } else if (what == "compare" && !arg.empty()) {
     setCompare(arg == "none" ? wxString() : wxString::FromUTF8(arg.c_str()));
+  } else if (what == "open") {        // the list, as a click on it does
+    wxCommandEvent e(wxEVT_COMBOBOX_DROPDOWN, p_compare->GetId());
+    e.SetEventObject(p_compare);
+    p_compare->GetEventHandler()->ProcessEvent(e);
   } else if (what != "state") {
-    return "FAIL: uvvis form velocity|length, compare NAME|none, state";
+    return "FAIL: uvvis form velocity|length, compare NAME|none, open, state";
   }
   wxString note = p_note;
   note.Trim();

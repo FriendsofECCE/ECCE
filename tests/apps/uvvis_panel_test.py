@@ -103,7 +103,7 @@ def main():
         check(r[0][:3] == ("length", "0", "3"),
               "a calculation with length strengths only says so: %s" % (r[0],))
         r = run(both, "two", ["state", "compare calc-length", "form length",
-                              "form velocity", "compare none"])
+                              "form velocity", "compare none", "open"])
         check(r[0][:5] == ("velocity", "1", "3", "None", "0"), "velocity first: %s" % (r[0],))
         check(r[1][3:5] == ("calc-length", "0") and "length form only" in r[1][6],
               "length strengths are not drawn as velocity ones: %s" % (r[1],))
@@ -111,6 +111,8 @@ def main():
               "in the length form both are drawn: %s" % (r[2],))
         check(r[3][4] == "0" and "length form only" in r[3][6], "and back: %s" % (r[3],))
         check(r[4][3] == "None" and not r[4][6], "None takes the note away")
+        check(r[0][5] == "0", "the folder is not read before the list is opened: %s" % (r[0],))
+        check(r[5][3] == "None" and r[5][5] == "1", "opening the list fills it: %s" % (r[5],))
     finally:
         if display:
             display.__exit__(None, None, None)

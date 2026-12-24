@@ -273,7 +273,11 @@ class NModePanel : public NModesGUI,
       void fitCompColumn();
       std::shared_ptr<VibPedResult> p_ped;       // null: none (yet)
       bool p_pedBusy = false;
-      std::shared_ptr<VibPedResult> p_pedPending;
+      //  Copies in, result out: all the worker has. Its timer is the panel's.
+      struct PedJob;
+      std::shared_ptr<PedJob> p_pedJob;
+      wxTimer *p_pedTimer = 0;
+      void finishPed(bool ok, const std::shared_ptr<VibPedResult>& result);
       wxStaticText *p_compIntro = 0;
       wxString p_pedWhy;                         // one sentence: which measure and why
       vector<string> p_shortLabels;              // the symmetry description, before the PED

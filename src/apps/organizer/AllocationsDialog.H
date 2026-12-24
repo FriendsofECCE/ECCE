@@ -1,10 +1,13 @@
 #ifndef ALLOCATIONSDIALOG_HH
 #define ALLOCATIONSDIALOG_HH
 
+#include <atomic>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include <wx/dialog.h>
+#include <wx/timer.h>
 
 #include "comm/AllocationQuery.H"
 
@@ -35,6 +38,10 @@ private:
   void onMotion(wxMouseEvent& event);
 
   wxListCtrl *p_list;
+  //  Counted by the queries' threads, which know nothing else of the window.
+  std::shared_ptr<std::atomic<int> > p_answers = std::make_shared<std::atomic<int> >(0);
+  int p_answersShown = 0;
+  wxTimer p_timer;
   std::vector<AllocationQuery::Target> p_targets;
   std::vector<AllocationQuery::Result> p_results;
   std::vector<std::string> p_tips;

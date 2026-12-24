@@ -90,8 +90,6 @@ class GmxAnalysisPanel : public VizPropertyPanel
       std::vector<std::string> command(const std::vector<std::string>& args) const;
       void startJob(const std::vector<std::string>& args, const wxString& what,
                     int kind);
-      static void deliver(std::shared_ptr<GmxAnalysisPanel*> alive,
-                          std::shared_ptr<Job> job);
       void finish(std::shared_ptr<Job> job);
       void fillPickers(const MiniJson& groups);
       void showFields();
@@ -128,7 +126,6 @@ class GmxAnalysisPanel : public VizPropertyPanel
       wxGauge *p_gauge;
       std::unique_ptr<wxTimer> p_timer;
       std::shared_ptr<Job> p_job;
-      std::shared_ptr<GmxAnalysisPanel*> p_alive;
       std::string p_folder, p_scratch;
       std::string p_lastJson;
       MiniJson p_result;

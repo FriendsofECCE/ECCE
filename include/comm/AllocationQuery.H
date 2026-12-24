@@ -1,6 +1,6 @@
 //  The allocation of each cluster account and how much of it is used (#613),
-//  for Tools > Allocations in the Organizer. wx-free; the caller turns onDone
-//  into a CallAfter.
+//  for Tools > Allocations in the Organizer. wx-free; onDone must not touch a
+//  window either, only count or set a flag that the window looks at.
 #ifndef ALLOCATIONQUERY_HH
 #define ALLOCATIONQUERY_HH
 
