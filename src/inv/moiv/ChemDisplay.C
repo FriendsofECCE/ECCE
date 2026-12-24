@@ -3713,6 +3713,11 @@ ChemDisplay::generateIndices(SoAction *action)
 //		resetIndices(globalNumberOfAtoms, globalNumberOfBonds, globalNumberOfResidues);
 //// <-- CAstick
     resetIndices(globalNumberOfAtoms, globalNumberOfBonds, globalNumberOfResidues,globalNumberOfSchematics);
+		// A selection made again before this render (atoms dragged) matches the
+		// last one, yet its highlight indices were just reset.
+		if (cse != NULL && cse->getList().getLength() > 0) {
+			selectionChanged = TRUE;
+		}
 // <-- schematics
 
 		// Update the wireframe rendering lists
