@@ -68,7 +68,7 @@ issues: [762, 410]
   and without it the pull page says so under its summary (no dialog).
 - Hooks: Organizer `umbrellawindows <pull-url> <spacing> <from|-> <to|-> <eq>
   <prod>`; Builder `umbrellafind`, `umbrellacreate`, `umbrellawham
-  [jacobian] [noise=<kJ/mol>]`, `umbrellaexport`, `umbrellashot`, `umbrellastate`, `umbrelladetails [close]`, `umbrellaclip`, `umbrellaanalysis rms|gyrate`.
+  [jacobian] [noise=<kJ/mol>] [begin=<ps>]`, `umbrellaexport`, `umbrellashot`, `umbrellastate`, `umbrelladetails [close]`, `umbrellaclip`, `umbrellaanalysis rms|gyrate`.
 - Test: `tests/gromacs_md/umbrella_test.py` (Na+ Cl- in TIP3P; the NPT
   equilibration holds the pair at 0.28 nm, or it can drift to 0.5 nm and
   the pull leaves no windows at contact and runs past half the box; `--quick`

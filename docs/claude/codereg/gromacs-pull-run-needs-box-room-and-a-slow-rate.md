@@ -56,5 +56,6 @@ issues: [410, 1345, 1501, 1502]
   `providerClockXml` counts init-step and the next run joins their axis.
 - `annealing-time` is on that clock too: `md.gmxtask` adds the run's initial
   time to the panel's times, which count from the start of the run. So is `-b`
-  of `gmx wham`: `ecce_umbrella.py --begin` skips nothing in a window whose
-  clock already starts later than that.
+  of `gmx wham`: one time for all windows on the clock in their files, so
+  `ecce_umbrella.py --begin` gives it copies of `pullf.xvg` that start at 0
+  (#1503, `wham_begin_test.py`).

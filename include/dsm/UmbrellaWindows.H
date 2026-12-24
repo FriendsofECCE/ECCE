@@ -52,8 +52,10 @@ public:
 
   /** `wham` over the production tasks that are Complete; csv gives the CSV
       text in *csv instead of the JSON. noise (kJ/mol) is the height below
-      which a minimum/maximum pair counts as noise; 0 means kT. */
+      which a minimum/maximum pair counts as noise; 0 means kT.
+      begin (ps) is left out of each window, from its own start. */
   static bool wham(MdTask *pull, double temperature, bool jacobian, double noise,
+                   double begin,
                    bool csv, MiniJson *json, std::string *csvText,
                    int *used, std::string *why);
 

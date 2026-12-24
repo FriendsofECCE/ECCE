@@ -2710,7 +2710,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         }
       } else if (w[0].compare(0, 8, "umbrella") == 0) {
         //  umbrellafind <spacing> [from to]; umbrellacreate <eq> <prod>;
-        //  umbrellawham [jacobian] [noise=<kJ/mol>]; umbrellaexport <path>; umbrellashot
+        //  umbrellawham [jacobian] [noise=<kJ/mol>] [begin=<ps>]; umbrellaexport <path>; umbrellashot
         //  <png> [w h]; umbrellastate; umbrelladetails [close]; umbrellaclip (Pull Force panel > Umbrella sampling).
         PullPanel *pp = 0;
         if (p_calculation)
@@ -2734,6 +2734,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           for (size_t k = 1; k < w.size(); k++) {
             if (w[k] == "jacobian") jac = true;
             else if (w[k].compare(0, 6, "noise=") == 0) pp->setNoise(w[k].substr(6));
+            else if (w[k].compare(0, 6, "begin=") == 0) pp->setBegin(w[k].substr(6));
           }
           const bool ok = pp->umbrellaWham(jac);
           fprintf(stderr, "BUILDER: umbrellawham %s %s\n", ok ? "ok" : "failed",
