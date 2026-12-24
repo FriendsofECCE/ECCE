@@ -241,9 +241,9 @@ set(ECCE_PACK_SPECS)
 set(ECCE_PACK_LEFT_OUT)
 file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
 # ECCE-PW, the built-in plane-wave code, as a code in the menus (#1189). OFF
-# until its results are read. A pack with "offer SWITCH" in its pack.txt is
+# by default; its results, bands and DOS are read. A pack with "offer SWITCH" in its pack.txt is
 # neither built nor installed while that switch is off.
-option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code (results are not read yet)" OFF)
+option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code in the menus" OFF)
 # ECCE-MD, the built-in MD engine (#1181), in the same way.
 option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code" OFF)
 set(ECCE_PACK_ALSO)
