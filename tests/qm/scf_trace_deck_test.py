@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ai.ecceqm writes "trace true" from the Theory Details tick box and nothing
-without it."""
+without it; the import of a traced run keeps its theory."""
 import os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, os.pardir))
@@ -34,6 +34,17 @@ def deck(runtype, trace):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def imported(text):
+    work = tempfile.mkdtemp(prefix="ecce-qmdeck-")
+    try:
+        open(os.path.join(work, "w.qmout"), "w").write(text)
+        subprocess.run([sys.executable, os.path.join(PARSERS, "ECCE-QM.expt"), "w.qmout"], cwd=work, check=True,
+                       capture_output=True, env=dict(os.environ, ECCE_HOME=ROOT))
+        return open(os.path.join(work, "w.param")).read()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     fails = 0
     for runtype, trace, want in CASES:
@@ -41,6 +52,13 @@ def main():
         ok = got == ([want] if want else [])
         print("%-4s %s Trace=%s -> %s" % ("ok" if ok else "FAIL", runtype, trace, got))
         fails += not ok
+    fixtures = os.path.join(ROOT, "tests/parsers/fixtures/ecceqm")
+    plain = open(os.path.join(fixtures, "h2o_hessian.qmout")).read()
+    trace = open(os.path.join(fixtures, "water_scf_trace.qmout")).read()
+    got = imported(plain + trace)
+    ok = "HF" in got and "DFT" not in got and got == imported(plain)
+    print("%-4s a traced HF run is imported as HF, as without its trace" % ("ok" if ok else "FAIL"))
+    fails += not ok
     return 1 if fails else 0
 
 

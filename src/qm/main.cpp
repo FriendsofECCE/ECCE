@@ -381,7 +381,7 @@ int main(int argc, char** argv) {
           // Every point from the input structure: nothing relaxes, the
           // orbitals of the point before are the SCF guess.
           res.mol = qm::set_coordinate_rigid(in.mol, sc);
-          res.converged = true;
+          res.converged = evaluate(res.mol).scf_converged;
         } else {
           qm::OptOptions opt = in.opt;
           opt.constraints.push_back(sc);
@@ -394,7 +394,7 @@ int main(int argc, char** argv) {
           });
           qm::write_progress_opt_end(os, last_step, res.converged);
         }
-        if (rigid || !same(at_full, res.mol)) evaluate(res.mol);
+        if (!rigid && !same(at_full, res.mol)) evaluate(res.mol);
         all = all && res.converged;
         qm::ScanPointOut p;
         p.value = in.scan.value(k) * to_out;

@@ -149,19 +149,23 @@ struct Centre {
 
 Centre centre_of(const Basis& b, int C, const EcpDef& e, double step) {
   Centre c;
-  // Beyond rcut all of the centre's potentials are negligible.
+  // r = exp(t - exp(-t)): equal steps in t converge exponentially, and the
+  // points crowd towards the nucleus as steep potentials need.
+  auto radius = [](double t) { return std::exp(t - std::exp(-t)); };
+  // Beyond rcut all of the centre's potentials are negligible.  Term by term,
+  // so that no zero of a sum ends the search, and on the points of the
+  // integral: a steep potential may be gone at any fixed first radius.
   auto size = [&](double r) {
     double u = 0;
-    for (const auto& t : e.semilocal) u = std::max(u, std::fabs(potential(t.second, r)));
+    for (const auto& l : e.semilocal)
+      for (const auto& t : l.second) u = std::max(u, std::fabs(potential({t}, r)));
     return u * r * r;
   };
   double rcut = 0;
-  for (double r = 0.1; r < 40; r += 0.1)
-    if (size(r) > 1e-14) rcut = r + 0.1;
-  // r = exp(t - exp(-t)): equal steps in t converge exponentially, and the
-  // points crowd towards the nucleus as steep potentials need.
+  for (double t = -3.2; radius(t) < 40; t += step)
+    if (size(radius(t)) > 1e-14) rcut = radius(t + step);
   for (double t = -3.2;; t += step) {
-    const double r = std::exp(t - std::exp(-t));
+    const double r = radius(t);
     if (r > rcut) break;
     c.r.push_back(r);
     c.w.push_back(step * r * (1 + std::exp(-t)) * r * r);

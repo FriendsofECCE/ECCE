@@ -92,9 +92,11 @@
 #include <poll.h>
 #endif
 #include <chrono>
+#include <functional>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "util/JobProgress.H"
@@ -890,6 +892,25 @@ int main(int argc, char** argv)
     for (size_t i = 0; i < r.size(); i++)
       cout << (r[i].ok ? "ok " : "waiting ") << r[i].url << " " << r[i].message << endl;
     cout << "caught up: " << r.size() << endl;
+    return 0;
+  }
+  if (mode == "cancelremote" && a.size() == 1) {
+    //  A Cancel while the machine works: the work goes on by itself and must
+    //  not touch what the call has returned.
+    std::thread worker;
+    bool ended = false;
+    vector<string> lines;
+    const bool ok = JobCatchUp::remoteAction(0, "run", false, "", vector<string>(),
+        "sleep 2; echo late", 20, nullptr,
+        [&](const string&, const std::function<bool()>& work, bool&) {
+          worker = std::thread([&ended, work]() { work(); ended = true; });
+          std::this_thread::sleep_for(std::chrono::milliseconds(300));
+          return false;
+        }, lines, a[0]);
+    const size_t told = lines.size();
+    if (worker.joinable()) worker.join();
+    cout << (!ok && ended && told == 1 && lines.size() == 1 ? "cancelled" : "changed") << " lines="
+         << told << "," << lines.size() << " " << (lines.empty() ? "" : lines[0]) << endl;
     return 0;
   }
   if (mode == "machines") {

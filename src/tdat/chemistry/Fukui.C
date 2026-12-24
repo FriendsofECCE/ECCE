@@ -208,6 +208,11 @@ vector<Condensed> condensed(IPropCalculation *calc, IPropCalculation *added,
   if (!calc || (!added && !removed) || !frame.build(calc)) return out;
   const vector<string> labels = frame.atomLabels();
   const int natoms = (int)labels.size();
+  // Charges are subtracted atom by atom: only of ions with the same atoms in
+  // the same order.  A sum of 1 would not show a mistake.
+  string why;
+  if (added && !partner(added, frame, 1, why)) added = 0;
+  if (removed && !partner(removed, frame, -1, why)) removed = 0;
   auto charges = [natoms](IPropCalculation *c, const char *key) {
     PropVector *v = c ? dynamic_cast<PropVector*>(c->getProperty(key)) : 0;
     return v && v->rows() == natoms ? v : (PropVector*)0;

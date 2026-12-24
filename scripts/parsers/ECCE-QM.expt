@@ -122,9 +122,14 @@ except OSError as error:
 kv, atoms, blocks = {}, [], set()
 spins = []  # of the excited states
 in_atoms = False
+in_trace = False
 with source:
     for line in source:
         line = chomp(line)
+        # The SCF step by step has a "method" line of its own.
+        if in_trace or match(rb'^begin scf_trace', line):
+            in_trace = not match(rb'^end scf_trace', line)
+            continue
         if match(rb'^begin atoms', line):
             in_atoms = True
             continue

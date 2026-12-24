@@ -188,6 +188,8 @@ std::vector<ShellDef> BasisLibrary::shells(const std::string& name, int Z) {
 static std::map<int, EcpDef> read_pot(const std::string& path) {
   std::map<int, EcpDef> t;
   std::ifstream in(path);
+  // Without its potential a valence-only set would run with all electrons.
+  if (!in) throw Error("cannot open the core potential file " + path + ", which the basis set needs");
   std::string line;
   EcpDef* cur = nullptr;
   int lmax = 0;
@@ -216,6 +218,7 @@ static std::map<int, EcpDef> read_pot(const std::string& path) {
       }
     }
   }
+  if (in.bad()) throw Error("cannot read the core potential file " + path);
   return t;
 }
 

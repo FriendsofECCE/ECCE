@@ -170,5 +170,6 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Xvfb without `-noreset` refuses a window that connects while the last one leaves](xvfb-without-noreset-refuses-connections.md) — random "is DISPLAY set properly?" failures in tests
 - [A remote run folder is a marked copy of the calculation: staged with TreeCopy, sent with the launch's own put (#1083)](run-folder-copy-1083.md)
 - [ecce-machine-put/run are ecce-remote with a machine name (#1002)](machine-put-run-share-the-remote-request-1002.md) — login from MachinePreferences; uses logged in ~/.ECCE/machine_remote.log; directory unconfined
+- [Remote work given to a RemoteFn outlives a Cancel](remote-work-outlives-a-cancel.md) — capture copies and a shared state, never `[&]`
 - [Start programs with Spawn, a list of arguments and no shell (#415)](starting-programs-spawn.md)
 - [Start feedback is kept under the tool that opens, not the one asked for](tool-start-ends-under-the-name-that-opens.md) — a Builder on a run calculation opens as the Viewer; "The Builder has not started" although it is open

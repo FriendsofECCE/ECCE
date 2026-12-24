@@ -486,6 +486,12 @@ int main(int argc, char **argv)
       Fragment notData;
       istringstream junk("title\nnothing here\n");
       check(!BeadFile::readLammpsData(junk, notData), "a file that is no data file is refused");
+      for (const char* type : {"-8", "0", "2"}) {
+        Fragment none;
+        istringstream bad(string("title\n1 atoms\n1 atom types\n\nAtoms # atomic\n\n1 ") + type + " 0 0 0\n");
+        check(!BeadFile::readLammpsData(bad, none) && none.numAtoms() == 0,
+              string("an atom of type ") + type + " where the file counts one type is refused");
+      }
     }
     // An atomistic water, a protein and a stored gro: nothing changes.
     for (const string& f : {m + "/popc_plain_water.gro", dir + "/layer_water_ions.gro"}) {

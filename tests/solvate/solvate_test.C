@@ -183,6 +183,64 @@ int main(int argc, char** argv) {
     CHECK(std::fabs(rho - 1.0) < 0.03, "density with sites %.4f", rho);
   }
 
+  // A thin, skewed cell: the nearest image is not the one that rounded
+  // fractional differences give.  Every distance against 125 images.
+  {
+    const Cell c = {{10, 0, 0}, {9, 3, 0}, {0, 0, 10}};
+    TPerTab tpt;
+    SolventBox one;                     // a carbon atom, for the insertion
+    one.symbols = {"C"}; one.types = {"C"}; one.virt = {false};
+    one.xyz = {{{0, 0, 0}}};
+    one.molSize = 1;
+    one.edge[0] = one.edge[1] = one.edge[2] = 5;
+    Options full = opt;
+    full.scale = full.solventScale = 1.0;
+    const vector<string> us = {"C"};
+    const vector<Vec> ux = {{{0.0588135*10 + 0.1028446*9, 0.1028446*3, 7.151894}}};
+    auto overlap = [&](const Result& r, const Vec& u, int size) {
+      double worst = 1.0e9;
+      auto look = [&](const Vec& a, const string& sa, const Vec& b, const string& sb) {
+        for (int i = -2; i <= 2; ++i) for (int j = -2; j <= 2; ++j) for (int l = -2; l <= 2; ++l) {
+          double s = 0;
+          for (int k = 0; k < 3; ++k) {
+            const double d = a[k] - b[k] + i*c[0][k] + j*c[1][k] + l*c[2][k];
+            s += d * d;
+          }
+          worst = std::min(worst, std::sqrt(s) / (tpt.vwr(tpt.atomicNumber(sa)) + tpt.vwr(tpt.atomicNumber(sb))));
+        }
+      };
+      for (size_t i = 0; i < r.xyz.size(); ++i) {
+        look(r.xyz[i], r.symbols[i], u, us[0]);
+        for (size_t j = 0; j < i; ++j)
+          if (i / size != j / size) look(r.xyz[i], r.symbols[i], r.xyz[j], r.symbols[j]);
+      }
+      return worst;
+    };
+    double worst = 1.0e9;
+    int placed = 0;
+    for (unsigned seed = 0; seed < 20; ++seed) {
+      Result r;
+      int fitted = 0;
+      CHECK(insert(us, ux, &c, 3, one, full, seed, r, fitted, &err), "%s", err.c_str());
+      placed += fitted;
+      worst = std::min(worst, overlap(r, ux[0], 1));
+    }
+    CHECK(placed > 0 && worst >= 1.0 - 1e-9, "insertion in a skewed cell: %d atoms, nearest %.3f of the radii", placed, worst);
+    Options packed = opt;
+    packed.scale = packed.solventScale = 1.0;
+    double near = 1.0e9;
+    int filled = 0;
+    for (int i = 0; i < 1500; ++i) {
+      const double f = 0.0371 * i, g = 0.0577 * i;
+      const vector<Vec> at = {{{f*10 + g*9, g*3, 0.013*i}}};
+      Result r;
+      CHECK(fill(us, at, c, w, packed, r, &err), "%s", err.c_str());
+      filled += r.molecules;
+      near = std::min(near, overlap(r, at[0], w.molSize));
+    }
+    CHECK(filled > 0 && near >= 1.0 - 1e-9, "filling a skewed cell: %d molecules, nearest %.3f of the radii", filled, near);
+  }
+
   // 7. A shell: whole molecules, nearest atom within the thickness, no overlap.
   {
     vector<string> us = {"C", "H", "H", "H", "Cl"};

@@ -927,8 +927,10 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       s.e_one = E1; s.e_coulomb = EJ; s.e_exchange_hf = EK; s.e_xc = Exc;
       s.e_nuc = R.e_nuc; s.e_solvent = Esolv; s.e_disp = R.e_disp;
       s.energy = E; s.dE = last_cycle.dE; s.grad = gmax;
-      s.eps_a = eps_a; s.eps_b = eps_b;
-      if (n <= kStepOrbitals) { s.C_a = Ca; s.C_b = Cb; }
+      // One set of orbitals: beta is a copy, the result may be relabelled unrestricted.
+      const bool two = ref == Reference::Unrestricted;
+      s.eps_a = eps_a; s.eps_b = two ? eps_b : eps_a;
+      if (n <= kStepOrbitals) { s.C_a = Ca; s.C_b = two ? Cb : Ca; }
       R.steps.push_back(s);
     };
     if (done) {
