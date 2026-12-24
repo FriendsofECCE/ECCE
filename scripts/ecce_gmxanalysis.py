@@ -16,6 +16,7 @@ Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
   ecce-gmxanalysis <calc> hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG]
                                                        hydrogen bonds vs time, their lifetime
                                                        and the donor-acceptor table
+  ecce-gmxanalysis <calc> elastic     elastic constants of a crystal whose run strained the cell (LAMMPS)
   ecce-gmxanalysis <calc> viscosity [--plateau A,B]    shear viscosity of a liquid from the
                                                        fluctuations of the pressure tensor
 
@@ -52,7 +53,7 @@ import sys
 import tempfile
 
 ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity",
-            "viscosity")
+            "viscosity", "elastic")
 
 # Standard atomic masses, for atoms whose force field leaves the atomic number out.
 MASSES = [
@@ -914,6 +915,45 @@ def do_viscosity(a, calc, gmx, res):
     viscosity(a, gmx, res, "ps", "mPa s")
 
 
+def do_elastic(a, calc, gmx, res):
+    raise Failure("ECCE sets up elastic constants for LAMMPS only")
+
+
+def elastic(said, res):
+    """The matrix as six curves over its rows, so that the .csv is the matrix with its errors."""
+    names = ("xx", "yy", "zz", "yz", "xz", "xy")
+    c, error = said["matrix"], said["error"]
+    res["x"] = {"name": "row of the matrix (1-6: xx yy zz yz xz xy)", "unit": "", "values": [1, 2, 3, 4, 5, 6]}
+    res["series"] = [{"name": "C(i,%d) %s" % (j + 1, names[j]), "unit": "GPa", "values": [c[i][j] for i in range(6)]} for j in range(6)]
+    if error:
+        res["series"] += [{"name": "error of C(i,%d)" % (j + 1), "unit": "GPa", "values": [error[i][j] for i in range(6)]} for j in range(6)]
+    add = lambda name, value, err=None, unit="GPa": res["summary"].extend(
+        [{"name": name, "value": value, "unit": unit}] + ([{"name": "error of " + name, "value": err, "unit": unit}] if err is not None else []))
+    res["summary"] = []
+    for name, pair in zip(("C11 (cubic)", "C12 (cubic)", "C44 (cubic)"), said["cubic"] or ()):
+        add(name, *pair)
+    if said["moduli"]:
+        for k, what in enumerate(("bulk modulus", "shear modulus", "Young's modulus")):
+            for n, how in enumerate(("Voigt", "Reuss", "Hill")):
+                add("%s (%s)" % (what, how), said["moduli"][k][n], said["moduli_error"][k][n] if said["moduli_error"] and n == 2 else None)
+        add("Poisson's ratio (Hill)", said["poisson"], unit="")
+    if said["anisotropy"] is not None:
+        add("anisotropy 2 C44/(C11-C12)", said["anisotropy"], unit="")
+    add("smallest eigenvalue (stable if positive)", said["lowest"])
+    add("largest stress before the strain", max(said["stress"], key=abs))
+    if said["hot"]:
+        add("mean temperature", said["temperature"], unit="K")
+    res["notes"] += said["warnings"]
+    res["notes"].append("Matrix in GPa, rows and columns xx yy zz yz xz xy, along x, y and z of the cell:")
+    res["notes"] += ["  ".join("%.4g" % (x if abs(x) > 1e-6 else 0) + (" ± %.2g" % error[i][j] if error else "") for j, x in enumerate(row)) for i, row in enumerate(c)]
+    if said["energy"]:
+        res["notes"].append("Check, the diagonal from the energies instead of the stresses: " + "  ".join("%.4g" % x for x in said["energy"]))
+    res["notes"].append("Strain ±%g %% in six directions, atoms relaxed in each cell, %s. The moduli are those of a solid of many "
+                        "small crystals in all directions; Voigt is the upper limit, Reuss the lower, Hill their mean." % (
+                            100 * said["strain"], "mean stresses at constant temperature (isothermal constants; the errors are from "
+                            "five blocks of each cell's run)" if said["hot"] else "at 0 K"))
+
+
 def box_volume(gmx, tpr):
     """nm^3; the energy file has no volume when the box is constant."""
     out, _ = gmx.run(["dump", "-s", tpr])
@@ -1525,6 +1565,14 @@ class Described(EcceMd):
         with open(os.path.join(self.work, "pressures.txt"), "w") as h:
             h.writelines(l for l in lines if not l.startswith("production "))
         viscosity(a, self, res, self.time, "mPa s" if self.length == "nm" else "√(mε)/σ²")
+
+    def do_elastic(self, a, res):
+        r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["elastic"]),
+                            self.need("output")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if r.returncode != 0:
+            why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise Failure(why[-1] if why else "the output of this run cannot be read")
+        elastic(json.loads(r.stdout.decode("utf-8")), res)
 
     def atoms(self):
         r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["describe"]),

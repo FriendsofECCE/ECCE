@@ -149,6 +149,32 @@ runs LAMMPS; the last restart file there is taken. Naming one file works too.
 left out, the velocities are kept, and the step numbers and the time go on. The
 structure and the force field must be those of the first run.
 
+### Elastic constants of a crystal
+
+**Elastic constants of the crystal** strains the cell a little, both ways, in six directions
+and reads the constants from the change of the stress. It gives the whole 6 x 6 matrix, the
+bulk, shear and Young's modulus of a polycrystal, and whether the crystal is stable.
+
+- **At 0 K**: run type Geometry. Tick **Relax the cell as well as the atoms** too: a cell that
+  is not at rest gives the constants of a crystal under pressure, and ECCE then warns. The
+  atoms are relaxed again in each strained cell. This takes seconds for a small cell. The
+  usual strain is 0.1 %.
+- **At a temperature**: run type Molecular Dynamics, ensemble NVT. Let an equilibration with
+  NPT find the size of the cell first. The steps of the production are shared by 13 cells
+  (one at rest, 12 strained), and the first fifth of each is left out. The usual strain is
+  1 %. The constants are isothermal. Look at the error beside each number: four times the
+  steps halve it.
+
+The cell needs its first edge along x and the second in the xy plane: the matrix is along
+x, y and z. Atoms held fixed, a stretched cell and a temperature ramp are refused.
+
+**MD Summary** has C11, C12 and C44 if the matrix is that of a cubic crystal, and the three
+moduli (Hill). **MD Analysis**, *Elastic constants*, has the matrix with the errors, the
+warnings and a second calculation from the energies (0 K); **Export** writes it as .csv.
+
+Copper with the potential `Cu_mishin1.eam.alloy` gives 169.9, 122.6 and 76.2 GPa at 0 K, the
+numbers its authors published (Phys. Rev. B 63, 224106, 2001).
+
 ### Stretching or shearing the cell
 
 **Stretch, compress or shear the cell** changes the shape of the cell at a constant rate

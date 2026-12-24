@@ -228,6 +228,15 @@ displacement does not grow in proportion to time), when there are under 10 ions
 of a kind, and when the frames are so far apart that ions move about half the
 box between two of them, which makes both numbers too small.
 
+## Elastic constants
+
+For a LAMMPS run that was set up with **Elastic constants of the crystal**. Choose
+**Elastic constants** and press Run; there is nothing else to choose. It gives the
+6 x 6 matrix in GPa, the bulk, shear and Young's modulus (Voigt, Reuss and their mean, Hill)
+and the smallest eigenvalue: a crystal is stable if that is positive. Runs at a
+temperature have an error beside each constant. A line of its own says when the cell was
+not at rest before it was strained.
+
 ## Viscosity
 
 Choose **Viscosity** and press Run; there are no atoms to choose. It gives the

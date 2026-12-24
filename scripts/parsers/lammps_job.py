@@ -30,6 +30,9 @@ TIMESTEP = """ecceTimeStep() {
 """
 
 FRAMES = """lmpStatus=$?
+if grep -q '^ecce-elastic ' @outFile@; then
+  grep -E '^(units|# ecce-elastic|ecce-elastic) ' @outFile@ > ecce-parse-elastic.txt
+fi
 if [ -s lammps.lammpstrj ]; then
   ecceTimeStep > ecce-parse-traj.txt
   frames=$(grep -c '^ITEM: TIMESTEP' lammps.lammpstrj)
@@ -173,7 +176,7 @@ def job(gensub):
         'echo "Using LAMMPS path: $lmp" >> @logfile@\n'
         '\n@CC@ The atoms are the part of the input between the ecce-data lines\n'
         "sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' @inFile@ | sed '1d;$d' > lammps.data\n")
-    text += 'rm -f lammps.lammpstrj ecce-parse-traj.txt ecce-parse-md.txt lammps.species lammps.stretch\n'
+    text += 'rm -f lammps.lammpstrj ecce-parse-traj.txt ecce-parse-md.txt lammps.species lammps.stretch ecce-parse-elastic.txt\n'
     text += gensub.t(POTENTIAL) + gensub.t(RESUME)
     command = gensub.userCmd('lammpscommand')
     if command != '':

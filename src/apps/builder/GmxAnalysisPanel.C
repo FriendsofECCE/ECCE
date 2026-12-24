@@ -55,14 +55,14 @@ const wxWindowID ID_COLOUR = wxNewId();
 
 //  Choice order of the Analysis control, and the CLI's names for them.
 const char *KEYS[] = { "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity",
-                       "viscosity" };
+                       "viscosity", "elastic" };
 const char *LABELS[] = { "Radial distribution g(r)", "Energy terms",
                          "RMSD from the start",
                          "RMSF per atom or residue", "Radius of gyration",
                          "Density profile", "Hydrogen bonds",
                          "Residence time in a shell",
-                         "Ionic conductivity", "Viscosity" };
-const int NKEYS = 10;
+                         "Ionic conductivity", "Viscosity", "Elastic constants" };
+const int NKEYS = 11;
 
 //  Not GROMACS: the code's own <code>.mdsystem lists what it has (#1484).
 bool offerOf(IPropCalculation *calc, MdAnalysisRun::Offer& offer)
@@ -1028,7 +1028,7 @@ void GmxAnalysisPanel::redraw()
     text += g.get("selection").str() + ": " + g.get("atoms").str() + " atoms\n";
   for (const MiniJson& c : p_result.get("commands").items())
     text += c.str() + "\n";
-  if (a == "residence" || a == "conductivity" || a == "viscosity")
+  if (a == "residence" || a == "conductivity" || a == "viscosity" || a == "elastic")
     for (const MiniJson& n : p_result.get("notes").items()) text += n.str() + "\n";
   p_results->ChangeValue(U(text));
   p_plot->Refresh();

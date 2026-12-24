@@ -3178,7 +3178,11 @@ fails with a sentence; `LAMMPSGpu`, `LAMMPSGpuModules` in CONFIG as for GROMACS.
 not move in Molecular Dynamics and Geometry and are left out of the thermostat and the
 temperature; refused with NPT, `Stretch`, `RelaxCell` and the theories Molecular and
 KremerGrest; other constraint kinds are left out. Which kinds and run types a code takes:
-`ConstraintKinds`, `ConstraintRuntypes` in its `.edml`. `Stretch` (0/1) changes
+`ConstraintKinds`, `ConstraintRuntypes` in its `.edml`. `Elastic` (0/1): elastic
+constants from +/- strains in six directions, RunType Geometry (0 K, `ElasticStrain` 0.1 %; use `RelaxCell` 1) or
+Molecular Dynamics (NVT, `ElasticStrainHot` 1 %; `Steps` is shared by 13 cells, at least 169 x `ThermoEvery`); results `MDELC11`, `MDELC12`,
+`MDELC44` (cubic only), `MDBULK`, `MDSHEARH`, `MDYOUNGH` in GPa, the matrix with errors and warnings by
+`ecce-gmxanalysis <calc> elastic`; test `lammps_elastic`. `Stretch` (0/1) changes
 the cell's length during production (ensemble NVT or NVE): `StretchAxis` x|y|z, or xy|xz|yz for a shear (xy: y slides along x), `StretchBy`
 `final strain` (`StretchStrain`, per cent, negative: compression) or `rate` (`StretchRate`,
 fraction per ps), `StretchSides` free (zero pressure)|fixed. The run writes `lammps.stretch`;

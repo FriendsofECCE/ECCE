@@ -28,6 +28,7 @@ import lammps_metals
 import lammps_reaxff
 import md_forcefield
 import md_stages
+import md_elastic
 import md_stretch
 from lammps_data import MASSES, UNITS, Box
 from lammps_molecules import field, read_gro
@@ -58,6 +59,7 @@ class Lammps(Generator):
         self.reactive = None        # the entry of the ReaxFF file
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
         self.stretch = None         # md_stretch.Stretch of the production
+        self.elastic = None         # md_elastic.Elastic
         self.tied = set()           # the atoms on springs, from 1
         self.held = []              # the atoms the Builder holds fixed, from 1
         self.springs, self.release = 1, b'never'
@@ -174,9 +176,29 @@ class Lammps(Generator):
                 self.error(b'relaxing the cell needs a periodic cell; add one in the Periodic Builder')
             if self.relax and self.minimizer == b'fire':
                 self.error(b'LAMMPS cannot relax the cell with the fire minimiser; choose cg or sd')
+        self.elastic = md_elastic.read(self, 'ES.Runtype.LAMMPS.', bool(self.ensemble), self.ensemble, self.box)
+        if self.elastic:
+            self.check_elastic()
         self.check_held()
         if self.ensemble:
             self.read_restraints()
+
+    def check_elastic(self):
+        if self.stretch:
+            self.error(b'elastic constants strain the cell themselves; switch off the stretching of the cell')
+        if self.held:
+            self.error(b'elastic constants need every atom free to move; %d atoms are held fixed' % len(self.held))
+        if self.box.rotated:
+            self.error(b'LAMMPS needs this cell turned, and the constants would not be those along its x, y and z; '
+                       b'use a cell with a along x and b in the xy plane')
+        if self.ensemble:
+            last = self.stages[-1]
+            if last.start != last.end:
+                self.error(b'elastic constants need one temperature during the production; switch off the temperature ramp')
+            every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
+            if self.stages[-1].steps // md_elastic.STATES < 13 * every:
+                self.error(b'the production is shared by %d cells and each needs 13 energy lines or more: use at least %d steps, '
+                           b'or a shorter interval between energy lines' % (md_elastic.STATES, md_elastic.STATES * 13 * every))
 
     def read_held(self):
         """The fixed atoms of the Builder's constraints; LAMMPS.edml says that
@@ -629,7 +651,7 @@ class Lammps(Generator):
             self.reactive and self.ensemble) else []
         # Before the dump, so that the trajectory and its clock start with the dynamics.
         # A cell can only be made one that leans before the dump exists.
-        leaning = [b'change_box all triclinic'] if self.ensemble and self.stretch and self.stretch.axis > 2 else []
+        leaning = [b'change_box all triclinic'] if self.elastic or self.ensemble and self.stretch and self.stretch.axis > 2 else []
         return self.put(leaning + self.holding() + self.restraints() + self.first_minimisation() + species + [
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz',
             b'thermo_modify format float %.10g flush yes' + (b' temp ecce_temp' if self.held and self.ensemble else b''),
@@ -664,11 +686,63 @@ class Lammps(Generator):
         if self.relax:
             pressure = numeric(self.value('ES.Runtype.LAMMPS.MinPressure') or b'0') * self.factor['pressure']
             lines.append(b'fix cell all box/relax ' + self.coupling + b' ' + num(pressure) + b' vmax 0.001')
-        return lines + self.own_lines() + self.minimise(self.minimizer)
+        lines += self.own_lines() + self.minimise(self.minimizer)
+        if self.elastic:
+            # One minimisation leaves the size of the cell short of its minimum; the
+            # strained cells are not part of the trajectory or the table.
+            lines += self.minimise(self.minimizer) * 2 + [b'unfix cell'] if self.relax else []
+            lines += [b'undump trajectory', b'thermo_style custom step pe press fnorm fmax'] + self.edges()
+            for state, f in [(0, None)] + list(md_elastic.gradients(self.elastic.strain)):
+                lines += self.strained(f) if f else []
+                for line in self.minimise(self.minimizer, True):
+                    lines.append(line)
+                    if line.startswith(b'minimize '):
+                        lines.append(b'print "' + md_elastic.ROW + b' %d $(vol:%%.12g) $(pe:%%.15g)' % state +
+                                     b''.join(b' $(' + p + b':%.12g)' for p in (b'pxx', b'pyy', b'pzz', b'pyz', b'pxz', b'pxy')) + b'"')
+        return lines
 
-    def minimise(self, minimizer):
+    def edges(self):
+        """The cell the strains start from, and what the results need to know."""
+        return [b'# ecce-elastic ' + (b'hot' if self.ensemble else b'0K') + b' strain ' + num(self.elastic.strain)] + [
+            b'variable ecce_' + n + b' equal $(' + n + b':%.15g)' for n in (b'lx', b'ly', b'lz', b'xy', b'xz', b'yz')]
+
+    def strained(self, f):
+        f = [[repr(x).encode() for x in r] for r in f]
+        def final(terms):
+            return b'+'.join(k + b'*v_ecce_' + n for k, n in terms if float(k))
+        sizes = [c + b' final $(' + c + b'lo:%.15g) $(' + c + b'lo+' + final([(f[i][i], b'l' + c)]) + b':%.15g)' for i, c in enumerate((b'x', b'y', b'z'))]
+        tilts = [b'xy final $(' + final([(f[0][0], b'xy'), (f[0][1], b'ly')]) + b':%.15g)',
+                 b'xz final $(' + final([(f[0][0], b'xz'), (f[0][1], b'yz'), (f[0][2], b'lz')]) + b':%.15g)',
+                 b'yz final $(' + final([(f[1][1], b'yz'), (f[1][2], b'lz')]) + b':%.15g)']
+        return [b'change_box all ' + b' '.join(sizes + tilts) + b' remap units box']
+
+    def strained_runs(self, start, steps, resumed):
+        """The production shared by the cell and the 12 strained ones.  The averages
+        go through fix print, so they are in the output."""
+        every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
+        samples = max(n for n in range(1, 11) if every % n == 0)
+        part = steps // md_elastic.STATES // every * every
+        lines = self.edges() + [
+            b'variable ecce_volume equal vol',
+            b'fix elastic all ave/time %d %d %d v_ecce_state v_ecce_volume c_thermo_pe ' % (every // samples, samples, every) +
+            b' '.join(b'c_thermo_press[%d]' % i for i in (1, 2, 3, 6, 5, 4))]
+        lines += [b'variable ecce_r%d equal f_elastic[%d]' % (i, i) for i in range(1, 10)]
+        lines.append(b'fix elasticrows all print %d "' % every + md_elastic.ROW + b''.join(b' ${ecce_r%d}' % i for i in range(1, 10)) + b'"')
+        for state, f in [(0, None)] + list(md_elastic.gradients(self.elastic.strain)):
+            lines += self.strained(f) if f else []
+            lines += [b'variable ecce_state equal %d' % state]
+            upto = start + (part * (state + 1) if state < md_elastic.STATES - 1 else steps)
+            lines.append(b'run %d' % part if resumed else b'run %d upto' % upto)
+        # The fixes ask for the state before the first run.
+        first = next(i for i, line in enumerate(lines) if line.startswith(b'fix elastic '))
+        return lines[:first] + [b'variable ecce_state equal 0'] + lines[first:]
+
+    def minimise(self, minimizer, close=False):
         etol = self.positive('ES.Runtype.LAMMPS.EnergyTolerance', b'1e-8', b'the energy tolerance', True)
         ftol = self.positive('ES.Runtype.LAMMPS.ForceTolerance', b'1e-4', b'the force tolerance', True) * self.factor['energy']
+        if close:
+            # Stresses of small strains need the forces, not the energy, at their end.
+            etol, ftol = 0.0, min(ftol, 1e-6 * self.factor['energy'])
         steps = self.count('ES.Runtype.LAMMPS.MaxSteps', b'5000', b'the maximum number of steps')
         lines = [b'timestep ' + num(self.factor['time'])] if minimizer == b'fire' else []
         lines += [b'min_style ' + minimizer, b'minimize ' + num(etol) + b' ' + num(ftol) + b' %d %d' % (steps, 10 * steps)]
@@ -697,6 +771,8 @@ class Lammps(Generator):
         lines += self.own_lines()
         if len(self.stages) == 1:
             # The step goes on from the restart file's.
+            if self.elastic:
+                return lines + self.integrate(stages[0]) + self.strained_runs(0, stages[0].steps, bool(self.resume)) + self.last_restart()
             run = b'run $(step+%d) upto' if self.resume else b'run %d'
             return lines + self.integrate(stages[0]) + self.deformation() + [run % stages[0].steps] + self.last_restart()
         end = 0
@@ -706,10 +782,12 @@ class Lammps(Generator):
                 lines += springs
                 springs = []
             parts = [end + s.steps * n // self.springs for n in range(1, self.springs)] if s.name == 'equilibration' else []
-            end += s.steps
+            begin, end = end, end + s.steps
             lines.append(md_stages.mark(self.stages, s))
             # "upto" counts from step 0, as the steps in the table do.
             lines += self.integrate(s) + (self.deformation() if s is stages[-1] else [])
+            if self.elastic and s is stages[-1]:
+                return lines + self.strained_runs(begin, s.steps, False) + self.last_restart()
             for part in parts:
                 lines += [b'run %d upto' % part, springs.pop(0)]
             lines.append(b'run %d upto' % end)
