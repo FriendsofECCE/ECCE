@@ -14,7 +14,7 @@ own unit cells (fetched with min.ff, never stored here), and, when present,
 the montmorillonite layer of the MINFF run in $ECCE_MINFF_REAL (default
 ~/tmp/Andy/0_MD_gromacs_minff/minff_MD/CuII_MMT_minff.gro), read only.
 
-Exit status 77 (CTest SKIP) without atomipy, gmx or min.ff.
+Exit status 77 (CTest SKIP) without gmx or min.ff.
 """
 import math
 import os
@@ -302,10 +302,7 @@ def build(py, cell, out, *args):
 
 
 def main():
-    py = mt.find_atomipy_python()
-    if not py:
-        print("SKIP: atomipy is not installed")
-        return 77
+    py = sys.executable
     gmx = shutil.which("gmx")
     if not gmx:
         print("SKIP: gmx is not installed")
@@ -315,7 +312,6 @@ def main():
     except mt.MinffError as e:
         print("SKIP: %s" % e)
         return 77
-    os.environ["ECCE_MINFF_REEXEC"] = "1"
     tmp = tempfile.mkdtemp(prefix="minffprep-")
     home = os.path.join(tmp, "home")
     user = os.path.join(tmp, "user")

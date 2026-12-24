@@ -35,8 +35,8 @@ Pieces, all from `packaging/windows/`:
 - `bundle-runtime.sh` - the UCRT64 DLLs (`ldd`, only from `/ucrt64/bin`), `mosquitto` and `mosquitto_passwd` into `bin`.
 - `bundle-tools.ps1` - Python 3.13.5 embeddable
   (https://www.python.org/ftp/python/3.13.5/python-3.13.5-embed-amd64.zip, sha256
-  7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9) and numpy in its `Lib\site-packages`;
-  no wxPython (#1157: its files are unsigned; `package_check.py` fails if it comes back).
+  7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9);
+  no wxPython and no numpy (#1157, #1167: their files are unsigned; `package_check.py` fails if one comes back).
   `python3.exe` is a copy of `python.exe`, because the scripts call `python3`.
 - `ecce.cmd` starts the Organizer with the package's own PATH; `make-shortcuts.ps1` adds the Start menu entry.
 

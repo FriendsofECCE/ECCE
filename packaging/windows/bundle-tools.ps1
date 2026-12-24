@@ -11,9 +11,6 @@ $ProgressPreference = "SilentlyContinue"
 $pins = @{
   python     = @{ url = "https://www.python.org/ftp/python/3.13.5/python-3.13.5-embed-amd64.zip";
                   sha256 = "7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9" }
-  # numpy for the mineral topologies (minff_topology.py)
-  numpy      = @{ url = "https://files.pythonhosted.org/packages/cp313/n/numpy/numpy-2.2.6-cp313-cp313-win_amd64.whl";
-                  sha256 = "b0544343a702fa80c95ad5d3d608ea3599dd54d4632df855e4c8d24eb6ecfa1c" }
 }
 
 function Fetch($name, $url, $sha, $file) {
@@ -34,17 +31,12 @@ function Size($d) { "{0:N0} MB" -f ((Get-ChildItem $d -Recurse -File | Measure-O
 
 $Install = (Resolve-Path $Install).Path
 
-# --- Python: python.org's embeddable zip, plus the numpy wheel unpacked
-# into its site-packages (the embeddable build has no pip).  No wxPython: its
-# files are unsigned, and no window of ECCE needs it (#1157).
+# --- Python: python.org's embeddable zip and nothing else.  No wxPython and
+# no numpy: their files are unsigned, and ECCE needs neither (#1157, #1167).
 $py = Join-Path $Install "python"
 Unzip (Fetch "python" $pins.python.url $pins.python.sha256 "python-embed.zip") $py
 $site = "$py\Lib\site-packages"
 New-Item -ItemType Directory -Force $site | Out-Null
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$npwhl = Fetch "numpy" $pins.numpy.url $pins.numpy.sha256 "numpy-2.2.6-cp313-cp313-win_amd64.whl"
-[System.IO.Compression.ZipFile]::ExtractToDirectory($npwhl, $site)
-Get-ChildItem $site -Recurse -Include *.pyi -File | Remove-Item -Force
 # site-packages on sys.path, and `import site` on (the embeddable default is off).
 $pth = Get-ChildItem $py -Filter "python*._pth" | Select-Object -First 1
 # ..\scripts\codereg, ..\scripts\parsers, ..\scripts: a ._pth file replaces
@@ -65,6 +57,6 @@ except Exception:
 "@
 Copy-Item "$py\python.exe" "$py\python3.exe"
 Copy-Item "$py\pythonw.exe" "$py\python3w.exe"
-& "$py\python.exe" -c "import numpy; print('numpy', numpy.__version__)"
-if ($LASTEXITCODE -ne 0) { throw "bundled python cannot import numpy" }
+& "$py\python.exe" -c "import sys; print('bundled', sys.version)"
+if ($LASTEXITCODE -ne 0) { throw "the bundled python does not start" }
 "python bundled: $(Size $py)"

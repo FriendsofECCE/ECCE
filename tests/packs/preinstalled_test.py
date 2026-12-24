@@ -232,6 +232,11 @@ def main():
     check(str(sb.system / 'MOPAC/parsers') in same_path('a newer copy of the system'),
           'a newer system copy is used')
 
+    script = layer / 'MOPAC/parsers/new.py'
+    script.write_text('def sums():\n    import numpy as np\n')
+    check(package_check.numpy_use(home) == [script], 'the package check sees a script that needs numpy (#1167)',
+          package_check.numpy_use(home))
+    script.unlink()
     shutil.rmtree(str(layer / 'MOPAC/parsers'))
     check(package_check.problems(home), 'the package check sees a missing file')
     shutil.rmtree(str(sb.root))

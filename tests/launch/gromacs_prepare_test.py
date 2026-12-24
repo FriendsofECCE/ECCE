@@ -1087,17 +1087,13 @@ def minff_section(s, build, rundir, png):
     The mineral is the public pyrophyllite unit cell of the minff repository
     (fetched with min.ff, not stored here), repeated 4 x 3 x 3 with four
     Al -> Mg substitutions, so it carries a charge of -4 for the ions to
-    neutralise.  Skipped without atomipy, min.ff or the editors."""
+    neutralise.  Skipped without min.ff or the editors."""
     sys.path.insert(0, os.path.join(REPO, "scripts"))
     try:
         import minff_topology as mt
-        py = mt.find_atomipy_python()
         ffdir = mt.fetch_pinned()
     except Exception as e:
         say("  (MINFF is not checked: %s)" % e)
-        return
-    if not py:
-        say("  (MINFF is not checked: atomipy is not installed)")
         return
     if not shutil.which("Xvfb"):
         say("  (no Xvfb: the MINFF editor is not checked)")
@@ -1134,7 +1130,7 @@ def minff_section(s, build, rundir, png):
         cmddir = os.path.join(s.state, "mded-minff")
         os.makedirs(cmddir, exist_ok=True)
         genv = s.env({"DISPLAY": display.name, "ECCE_TEST_MDED": cmddir,
-                      "ECCE_ATOMIPY_PYTHON": py, "ECCE_MINFF_DIR": ffdir,
+                      "ECCE_MINFF_DIR": ffdir,
                       "PATH": wrappers + os.pathsep + s.env()["PATH"]})
         ed = gromacs_test.Editor(s, display, genv, wrappers, cmddir,
                                  "gmxprepare", "GMXPrepare")
@@ -1345,18 +1341,14 @@ def clayff_section(s, build, rundir):
 
     Built twice: with no M-O-H bend (no define in the topology), then with the
     Pouvreau bend and rigid water, whose defines must be in the staged
-    topology and in the run directory grompp reads.  Skipped without atomipy,
+    topology and in the run directory grompp reads.  Skipped without
     the minff repository download (for the cell) or the editors."""
     sys.path.insert(0, os.path.join(REPO, "scripts"))
     try:
         import minff_topology as mt
-        py = mt.find_atomipy_python()
         ffdir = mt.fetch_pinned()
     except Exception as e:
         say("  (ClayFF is not checked: %s)" % e)
-        return
-    if not py:
-        say("  (ClayFF is not checked: atomipy is not installed)")
         return
     if not shutil.which("Xvfb"):
         say("  (no Xvfb: the ClayFF editor is not checked)")
@@ -1396,7 +1388,7 @@ def clayff_section(s, build, rundir):
         cmddir = os.path.join(s.state, "mded-clayff")
         os.makedirs(cmddir, exist_ok=True)
         genv = s.env({"DISPLAY": display.name, "ECCE_TEST_MDED": cmddir,
-                      "ECCE_ATOMIPY_PYTHON": py, "ECCE_MINFF_DIR": ffdir,
+                      "ECCE_MINFF_DIR": ffdir,
                       "PATH": wrappers + os.pathsep + s.env()["PATH"]})
         ed = gromacs_test.Editor(s, display, genv, wrappers, cmddir,
                                  "gmxprepare", "GMXPrepare")

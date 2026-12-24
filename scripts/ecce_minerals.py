@@ -842,7 +842,7 @@ def _oxygen(atom, atoms, cn, around):
         return "O_ov"
     if text == "Si":
         return "Osi"
-    if text.startswith("AlAl"):
+    if text == "AlAl":
         return "Oal"
     if cn == 1 or text == "AlMg":
         _report(atom, "O with too few neighbours", around)
@@ -1014,7 +1014,8 @@ def write_itp(atoms, box, path, molecule="MIN", angle_k=500):
     """One [ moleculetype ] of all atoms: O-H bonds, every angle, restraints."""
     bonds, angles = bonds_and_angles(atoms, box)
     bonds, angles = _count_from_one(bonds), _count_from_one(angles)
-    names = [None] + [a["type"] for a in atoms]
+    types = [a["type"] for a in atoms]
+    names = types[-1:] + types      # from 1; atom 0 only by the fault above
     bonds = [b for b in bonds if names[b[0]][:1] == "H" or names[b[1]][:1] == "H"]
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("; Gromacs topology file\n; %s\n" % _header())
@@ -1037,11 +1038,11 @@ def write_itp(atoms, box, path, molecule="MIN", angle_k=500):
             f.write("%-5d %-5d %-5d 1     %-6.2f   %-8.2f ; %s-%s-%s\n"
                     % ((i, j, k) + _angle_term(around, degrees, angle_k) + around))
         f.write("\n#ifdef POSRES  \n[ position_restraints ]\n; atom  type      fx      fy      fz\n")
-        for i, name in enumerate(names):
-            if name and name.startswith(("Al", "Si", "Mg")):
+        for i, name in enumerate(types, 1):
+            if name.startswith(("Al", "Si", "Mg")):
                 f.write("%-6d\t1     \t100   \t100   \t10000 \n" % i)
         f.write("#endif\n\n#ifdef POSRES_MINFF \n[ position_restraints ]\n; atom  type      fx      fy      fz\n")
-        for i, name in enumerate(names):
-            if name is not None and not name.startswith("H"):
+        for i, name in enumerate(types, 1):
+            if not name.startswith("H"):
                 f.write("%-6d\t1     \t1000  \t1000  \t1000  \n" % i)
         f.write("#endif\n\n")
