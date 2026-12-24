@@ -4121,7 +4121,8 @@ must fail.
 - Geometry: GEOMTRACE (per step); SCANENERGY, SCANGEOM, SCANCOORD (relaxed
   scans); IRCCOORD, IRCENERGY, IRCGEOM (IRC path). The Builder lists
   Geometry Trace when GEOMTRACE is stored, and Geometry Step Plots (per-step
-  vectors such as TEVEC, PRESSVEC) only when it is not (GROMACS tasks).
+  vectors such as TEVEC, PRESSVEC) when it is not (GROMACS tasks) or when the
+  cell or the stress changes from step to step.
 - SCF per step (#706): SCFITERVEC (SCF iterations of each geometry step) and
   SCFCONVVEC (1 = that step's SCF converged, 0 = not), unit NA, same length
   as TEVEC when both are stored. Written for ORCA, CP2K (all inner SCF runs
