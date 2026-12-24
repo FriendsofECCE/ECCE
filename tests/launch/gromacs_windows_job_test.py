@@ -101,8 +101,8 @@ def pack(folder, eq, prod, gro, top, damaged=0):
 def folderOf(s, url):
     if url.startswith("file://"):
         return url[len("file://"):].rstrip("/")
-    parts = url.rstrip("/").split("/")
-    return os.path.join(s.fixture.stateDir(), "htdocs", "Ecce", "users", s.user(), parts[-2], parts[-1])
+    return os.path.join(s.fixture.stateDir(), "htdocs", "Ecce", "users", s.user(),
+                        *url.rstrip("/").split("/")[-3:])      # project, study, task
 
 
 def table(folder):
