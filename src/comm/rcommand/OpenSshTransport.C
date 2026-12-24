@@ -1170,6 +1170,57 @@ bool OpenSshTransport::get(const std::string& remotePath, const std::string& loc
   return ok;
 }
 
+// One tar stream instead of two sessions a file.  The bundle is a temporary
+// file so that a login made meanwhile can send it again.
+bool OpenSshTransport::putAll(const std::vector<std::string>& files,
+                              const std::string& remoteDir)
+{
+  const long long kMaxBundle = 64LL * 1024 * 1024;   // larger: one by one
+  std::vector<std::string> argv;
+  argv.push_back("env");
+  argv.push_back("COPYFILE_DISABLE=1");   // no ._ files from macOS
+  argv.push_back("tar");
+  argv.push_back("-chf");
+  argv.push_back("-");
+  long long total = 0;
+  std::set<std::string> names;
+  for (size_t i = 0; i < files.size(); i++) {
+    struct stat sb;
+    if (stat(files[i].c_str(), &sb) != 0 || !S_ISREG(sb.st_mode)) return false;
+    total += sb.st_size;
+    const std::string name = baseName(files[i]);
+    if (total > kMaxBundle || !names.insert(name).second) return false;
+    const size_t slash = files[i].rfind('/');
+    argv.push_back("-C");
+    argv.push_back(slash == std::string::npos ? std::string(".")
+                   : slash == 0 ? std::string("/") : files[i].substr(0, slash));
+    argv.push_back("./" + name);
+    // A relative path would be taken from the directory before it.
+    if (files[i][0] != '/') return false;
+  }
+
+  const char* base = getenv("TMPDIR");
+  std::string tmp = std::string(base && *base ? base : "/tmp") + "/ecceputXXXXXX";
+  std::vector<char> path(tmp.begin(), tmp.end());
+  path.push_back('\0');
+  int fd = mkstemp(&path[0]);
+  if (fd < 0) return false;
+  unlink(&path[0]);
+  fcntl(fd, F_SETFD, FD_CLOEXEC);
+  TransportResult made = DirectTransport::runProcess(argv, "", -1, fd, 120);
+  bool ok = made.status == 0 && made.error.empty() &&
+            lseek(fd, 0, SEEK_SET) == 0;
+  if (ok) {
+    const std::string d = shPath(remoteDir);
+    TransportResult r = runWithData(
+      "{ [ -d " + d + " ] || mkdir -- " + d + "; } && cd -- " + d +
+      " && tar -xpomf -\n", fd, -1, 120 + (int)(total / (256 * 1024)));
+    ok = r.status == 0 && r.error.empty();
+  }
+  close(fd);
+  return ok;
+}
+
 int OpenSshTransport::remoteKind(const std::string& remotePath)
 {
   TransportResult r = runImpl("p=" + shPath(remotePath) + "\nif [ -d \"$p\" ]; "

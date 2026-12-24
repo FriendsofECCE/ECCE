@@ -1389,16 +1389,15 @@ bool RCommand::cd(const string& directory)
 {
   if (!p_connected) return false;
 
-  if (!fileOp("d", directory)) {
-    p_errMessage = "Directory " + directory + " does not exist";
-    return false;
-  }
-
   // Nothing persists between commands, so remember where we are, as an
   // absolute path; the transport prepends the cd to every later command.
   string output;
-  if (!execout("cd -- " + quotePath(directory) + " && pwd", output)) {
-    p_errMessage = "Unable to cd to " + directory;
+  const string dir = (directory == "~") ? directory + "/" : quotePath(directory);
+  if (!execout("if [ -d " + dir + " ]; then cd -- " + dir +
+               " && pwd; else echo ECCE-NO-DIR; false; fi", output)) {
+    p_errMessage = output.find("ECCE-NO-DIR") != string::npos ?
+                   "Directory " + directory + " does not exist" :
+                   "Unable to cd to " + directory;
     return false;
   }
   while (!output.empty() && (output[output.size()-1]=='\n' ||
@@ -1765,6 +1764,8 @@ bool RCommand::transportCopy(RemoteTransport* t, bool putFlag,
           files[i].find_first_of("*?[") == string::npos)
         copyWarn(files[i] + ": No such file or directory");
     if (src.empty()) return true;
+    // Two sessions a file add up to most of a launch on a cluster (#1504).
+    if (src.size() > 1 && t->putAll(src, toFile)) return true;
     if (src.size() > 1) {
       // scp creates a missing target directory here and skips an existing file.
       int kind = t->remoteKind(toFile);

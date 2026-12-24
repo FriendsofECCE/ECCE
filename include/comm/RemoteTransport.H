@@ -45,6 +45,10 @@ public:
   // 1 directory, 0 other file, -1 does not exist, -2 the host could not be
   // asked (no login, a timeout): a copy must not read that as "missing".
   virtual int remoteKind(const std::string& remotePath) = 0;
+  // Copies all the files into an existing or new directory in one go; false
+  // when this transport has no such way or it failed: copy them one by one.
+  virtual bool putAll(const std::vector<std::string>&, const std::string&)
+  { return false; }
   // The remote shell's expansion of a wildcard pattern (sorted; a pattern
   // matching nothing comes back as an error).
   virtual bool remoteGlob(const std::string& pattern,
