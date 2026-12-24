@@ -129,7 +129,7 @@ config = os.path.join(ROOT, "data", "client", "config")
 with open(os.path.join(config, "properties"), encoding="utf-8") as f:
     check(re.search(r"^Charge\t+Mayer Bond Orders\t+BONDORDER\t+NA\t+PropTable<", f.read(), re.M), "the key is known")
 with open(os.path.join(config, "PropertyPanelDescriptor.xml"), encoding="utf-8") as f:
-    check(re.search(r"<name>Bond Orders</name>\s*<group>Charges</group>\s*<class>TablePanel</class>(?:(?!</Prop).)*"
+    check(re.search(r"<name>Bond Orders</name>\s*<group>Charges</group>\s*<class>BondOrderPanel</class>(?:(?!</Prop).)*"
                     r'"BONDORDER"', f.read(), re.S), "the panel claims it")
 
 sys.exit(1 if failures else 0)

@@ -227,6 +227,9 @@ class Display(object):
         #  was unresponsive afterwards (#127).  Nothing here needs AT-SPI.
         environment.setdefault("NO_AT_BRIDGE", "1")
         environment.setdefault("GTK_A11Y", "none")
+        #  An input method may leave a daemon (uim-helper-server) that keeps
+        #  the test's output pipe open: the reader waits after the app is gone.
+        environment["GTK_IM_MODULE"] = "gtk-im-context-simple"
         return environment
 
     def _ready(self):
