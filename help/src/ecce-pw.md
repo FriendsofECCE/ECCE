@@ -1,15 +1,16 @@
 # ECCE-PW
 
-**Not offered yet.** ECCE-PW comes with ECCE only when it is built with it, and is
-not in the menus. This page describes how it will be used.
-
 ECCE-PW is the plane-wave program that comes with ECCE. It calculates the energy
 of a crystal with density functional theory, on the computer you are sitting at,
-with nothing to install and nothing to register. It is meant for teaching: small
-cells of a few to a few tens of atoms, to see what a band structure is, how a
-crystal finds its lattice constant, and why a metal needs smearing. For larger
-cells, other elements, spin-orbit coupling or anything that must run for hours, use Quantum
-ESPRESSO or CP2K.
+with nothing to install and nothing to register. It is meant for teaching: cells of
+a few atoms, to see what a band structure is, how a crystal finds its lattice
+constant, and why a metal needs smearing.
+
+**It is not a research code.** It is slow for more than about ten atoms, it has
+one pseudopotential for each element it knows, and it has none of the methods a
+publication on a solid usually needs. For larger cells, surfaces, other elements,
+spin-orbit coupling or anything that must run for hours, use Quantum ESPRESSO or
+CP2K: the same structure can be given to them.
 
 ## What it does and does not do
 
@@ -20,7 +21,7 @@ ESPRESSO or CP2K.
 | neutral cells | charged cells |
 | collinear spin polarisation (spin up and down), non-magnetic calculations when it is off | spin-orbit coupling, non-collinear moments |
 | energy, forces, stress and pressure | vibrations, molecular dynamics |
-| bands along a path, relaxation of the atoms, or of atoms and cell at a given pressure | symmetry-reduced k-points: all are calculated |
+| bands along a path, density of states, relaxation of the atoms, or of atoms and cell at a given pressure | elastic constants, phonon bands |
 
 The pseudopotentials are those of PseudoDojo, so ECCE chooses them for you.
 
@@ -41,7 +42,14 @@ The pseudopotentials are those of PseudoDojo, so ECCE chooses them for you.
 
 ### Bands
 
-1. Make a new calculation, `si-bands`, with the same cell.
+Bands need the smallest cell that repeats, with 2 atoms. The cube above holds four
+of them: its bands are folded on top of each other, the gap seems to be in another
+place, and the run takes minutes instead of seconds.
+
+1. Make a new calculation, `si-bands`. In the Builder, place one `Si` atom at
+   0, 0, 0 and one at 1.920, 1.109, 0.784 Å. Then **Tools > Periodic Builder**,
+   **Create Lattice**, `3.84` for a, b and c and `60` for the three angles
+   (3.84 is 5.43 divided by √2). Do not choose a space group. Save.
 2. In **Runtype Details**, under **Band Structure**, tick **Bands along a path**.
    Leave **Path** empty: ECCE knows the path of a cubic lattice (Γ, X, L, ...)
    and takes the one that suits the cell. For another lattice, type one in the
@@ -92,7 +100,7 @@ Measured with two threads on a desktop computer, at the default settings:
 | Calculation | Time |
 |---|---|
 | Silicon, energy | 2 s |
-| Silicon, bands | 6 s |
+| Silicon, bands, 2 atoms | 6 s |
 | Silicon, relaxation | 4 s |
 | Aluminium, relaxation of the cell | 4 s |
 | Iron, bands | 15 s |

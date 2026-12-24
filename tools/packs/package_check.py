@@ -6,6 +6,7 @@
 Every pack of packs/preinstalled.txt must be complete in data/client/packs, no
 other pack there, no pack's file in the built-in folders as well, and every
 pack needs its stand-in for old calculations. A new pack needs no change here.
+The programs of ECCE-MD and ECCE-PW and the pseudopotentials must be there too.
 """
 import hashlib
 import json
@@ -38,23 +39,32 @@ def problems(home):
                   if p.name not in names]
     for path in sorted((build_pack.REPO / 'packs').glob('*/pack.txt')):
         spec = build_pack.read_spec(path)
-        # Behind a build switch that is off for every package.
-        always = 'offer' not in spec
         for rel, _ in build_pack.tree_files(spec):
             part, name = rel.split('/', 1)
             if (home / build_pack.PARTS[part] / name).exists():
                 found.append('%s: %s is built in too' % (spec['pack'], rel))
         for code in spec['codes']:
-            if always and not (home / 'data/client/config/missing-packs' / (code + '.edml')).is_file():
+            if not (home / 'data/client/config/missing-packs' / (code + '.edml')).is_file():
                 found.append('%s: no stand-in for %s' % (spec['pack'], code))
     return found
+
+
+def built_in(home):
+    """The programs of the two built-in codes that are packs, and what they read."""
+    home = Path(home)
+    found = ['no bin/%s' % name for name in ('ecce-md', 'ecce-pw')
+             if not any((home / 'bin' / (name + end)).is_file() for end in ('', '.exe'))]
+    source = build_pack.REPO / 'third_party/pseudodojo'
+    return found + ['no data/client/pseudodojo/%s' % p.relative_to(source).as_posix()
+                    for p in sorted(source.rglob('*')) if p.is_file() and
+                    not (home / 'data/client/pseudodojo' / p.relative_to(source)).is_file()]
 
 
 def main():
     if len(sys.argv) != 2:
         print(__doc__.strip())
         return 2
-    found = problems(sys.argv[1])
+    found = problems(sys.argv[1]) + built_in(sys.argv[1])
     for line in found:
         print('FAIL  ' + line)
     if not found:

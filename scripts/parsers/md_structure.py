@@ -19,7 +19,8 @@ def mvm(title, cell, atoms, bonds, beads=(), kinds=None, unit='sigma'):
     out += [' '.join('%.10f' % x for x in row) for row in cell]
     out += ['num_atoms: %d' % len(atoms), 'atom_info: symbol cart', 'atom_list:']
     out += ['%s %.10f %.10f %.10f' % ((s,) + tuple(r)) for s, r in atoms]
-    out += ['num_bonds: %d' % len(bonds), 'bond_list:'] + ['%s %s 1' % tuple(b) for b in bonds]
+    # No empty bond list: ECCE's reader refused one up to 9.7.
+    out += (['num_bonds: %d' % len(bonds), 'bond_list:'] if bonds else []) + ['%s %s 1' % tuple(b) for b in bonds]
     if beads:
         out += ['bead_types: %d' % len(beads)] + list(beads) + ['bead_list:'] + [str(k) for k in kinds or [1] * len(atoms)]
     return '\n'.join(out) + '\n'

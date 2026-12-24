@@ -3,8 +3,8 @@
 A small plane-wave DFT code for teaching (#1032). So far it reads
 norm-conserving pseudopotentials (#1184) and finds the self-consistent density,
 the total energy and the bands of insulators (#1185) and metals (#1187). As the code
-ECCE-PW it can be set up in ECCE only in a build with `-DECCE_OFFER_PW=ON`, which
-also installs it (#1189); ECCE reads its energy, bands and DOS. Research stays
+ECCE-PW it is set up, run and read in ECCE (#1189); `-DECCE_OFFER_PW=OFF` leaves
+the code, the program and its pseudopotentials out of a build. Research stays
 with Quantum ESPRESSO and CP2K.
 
 Source `src/pw/` (library `eccepw`, no wx; command line `ecce-pw`), tests

@@ -1504,7 +1504,23 @@
     "stderr": "",
     "stdout": ""
   },
-  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2/O2.qmout": {
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_paired_orbitals/O2_paired_orbitals.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTyAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAtMC4wMDE4NTEwNDY5NjEKIE8gMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMS4yMTE4NTEwNDY5NjEK",
+    "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50Ck8gbGlicmFyeSAiNi0zMUcqIgpFTkQKRW5kTmFtZUJhc2lzCg==",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJREZUClRoZW9yeToJREZUClJ1blR5cGU6CUdlb1ZpYgpDaGFyZ2U6CTAKRVMuQ2hlbVN5cy5NdWx0aXBsaWNpdHk6CTMKRVMuVGhlb3J5LkRGVC5YQ0Z1bmN0aW9uYWxzOglCM0xZUApFUy5UaGVvcnkuRUNDRVFNLkxvZXdkaW46CTEKRVMuVGhlb3J5LkVDQ0VRTS5DSEVMUEc6CTEKRVMuVGhlb3J5LkVDQ0VRTS5NSzoJMQpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_paired_orbitals/stored/O2_paired_orbitals/Outputs/O2_paired_orbitals.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTyAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAtMC4wMDE4NTEwNDY5NjEKIE8gMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMS4yMTE4NTEwNDY5NjEK",
+    "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50Ck8gbGlicmFyeSAiNi0zMUcqIgpFTkQKRW5kTmFtZUJhc2lzCg==",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJREZUClRoZW9yeToJREZUClJ1blR5cGU6CUdlb1ZpYgpDaGFyZ2U6CTAKRVMuQ2hlbVN5cy5NdWx0aXBsaWNpdHk6CTMKRVMuVGhlb3J5LkRGVC5YQ0Z1bmN0aW9uYWxzOglCM0xZUApFUy5UaGVvcnkuRUNDRVFNLkxvZXdkaW46CTEKRVMuVGhlb3J5LkVDQ0VRTS5DSEVMUEc6CTEKRVMuVGhlb3J5LkVDQ0VRTS5NSzoJMQpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_spins_separate/O2_spins_separate.qmout": {
     "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTyAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAtMC4wMDIyMDkwMjQ2MDUKIE8gMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMS4yMTIyMDkwMjQ2MDUK",
     "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50Ck8gbGlicmFyeSAiNi0zMUcqIgpFTkQKRW5kTmFtZUJhc2lzCg==",
     "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJREZUClRoZW9yeToJREZUClJ1blR5cGU6CUdlb1ZpYgpDaGFyZ2U6CTAKRVMuQ2hlbVN5cy5NdWx0aXBsaWNpdHk6CTMKRVMuVGhlb3J5LkRGVC5YQ0Z1bmN0aW9uYWxzOglCM0xZUApFUy5UaGVvcnkuRUNDRVFNLlVucmVzdHJpY3RlZDoJMQpFUy5UaGVvcnkuRUNDRVFNLkxvZXdkaW46CTEKRVMuVGhlb3J5LkVDQ0VRTS5DSEVMUEc6CTEKRVMuVGhlb3J5LkVDQ0VRTS5NSzoJMQpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
@@ -1512,7 +1528,7 @@
     "stderr": "",
     "stdout": ""
   },
-  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2/stored/O2/Outputs/O2.qmout": {
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_spins_separate/stored/O2_spins_separate/Outputs/O2_spins_separate.qmout": {
     "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTyAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAtMC4wMDIyMDkwMjQ2MDUKIE8gMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMS4yMTIyMDkwMjQ2MDUK",
     "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50Ck8gbGlicmFyeSAiNi0zMUcqIgpFTkQKRW5kTmFtZUJhc2lzCg==",
     "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJREZUClRoZW9yeToJREZUClJ1blR5cGU6CUdlb1ZpYgpDaGFyZ2U6CTAKRVMuQ2hlbVN5cy5NdWx0aXBsaWNpdHk6CTMKRVMuVGhlb3J5LkRGVC5YQ0Z1bmN0aW9uYWxzOglCM0xZUApFUy5UaGVvcnkuRUNDRVFNLlVucmVzdHJpY3RlZDoJMQpFUy5UaGVvcnkuRUNDRVFNLkxvZXdkaW46CTEKRVMuVGhlb3J5LkVDQ0VRTS5DSEVMUEc6CTEKRVMuVGhlb3J5LkVDQ0VRTS5NSzoJMQpTcGhlcmljYWxCYXNpczoJVFJVRQo=",

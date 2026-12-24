@@ -1,11 +1,13 @@
 <ResourceDescriptor>
-  <!-- ECCE-MD (#1181), in the build only with ECCE_OFFER_MD (pack.txt, "offer"). -->
+  <!-- ECCE-MD (#1181), built in (src/md); left out with ECCE_OFFER_MD off (pack.txt, "offer").
+       No place in the list "preferences": an older stored choice would hide it. -->
   <ResourceType name="eccemd_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ECCE-MD">
     <SortPriority>73</SortPriority>
     <ListPlace group="md" order="5"/>
-    <CodeEntry noWorkflow="not offered for general use yet (#1181)"
-               noPreferences="not offered for general use yet (#1181)"/>
+    <ListPlace list="workflow" order="112"/>
+    <CodeEntry colour="#0b7285" state="core"
+               text="Built-in molecular dynamics for teaching: noble gases, water, salt, small molecules; nothing to install."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>calceccemd.xpm</Normal>

@@ -240,22 +240,30 @@ set(ECCE_PACK_EXCLUDE_codereg)
 set(ECCE_PACK_SPECS)
 set(ECCE_PACK_LEFT_OUT)
 file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
-# ECCE-PW, the built-in plane-wave code, as a code in the menus (#1189). OFF
-# by default; its results, bands and DOS are read. A pack with "offer SWITCH" in its pack.txt is
-# neither built nor installed while that switch is off.
-option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code in the menus" OFF)
-# ECCE-MD, the built-in MD engine (#1181), in the same way.
-option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code" OFF)
-set(ECCE_PACK_ALSO)
+# The built-in engines. ecce-pw needs libxc and Eigen as ecce-qm does, so a
+# build without ecce-qm, which downloads nothing, has no ecce-pw either.
+option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
+option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code" ${ECCE_BUILD_QM})
+option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
+# Whether the last two are codes in the menus (#1189, #1181). A pack with "offer
+# SWITCH" in its pack.txt is neither built nor installed while that switch is off.
+option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code in the menus" ${ECCE_BUILD_PW})
+option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code in the menus" ${ECCE_BUILD_MD})
+if(ECCE_OFFER_MD AND NOT ECCE_BUILD_MD)
+  message(FATAL_ERROR "ECCE_OFFER_MD needs ECCE_BUILD_MD")
+endif()
+if(ECCE_OFFER_PW AND NOT ECCE_BUILD_PW)
+  message(FATAL_ERROR "ECCE_OFFER_PW needs ECCE_BUILD_PW")
+endif()
+set(ECCE_PACK_WITHOUT)
 foreach(_spec ${_pack_specs})
   file(STRINGS ${_spec} _offer REGEX "^offer[ \t]")
   if(_offer)
     string(REGEX REPLACE "^offer[ \t]+([A-Za-z0-9_]+).*" "\\1" _offer "${_offer}")
-    if(${_offer})
+    if(NOT ${_offer})
       get_filename_component(_name ${_spec} DIRECTORY)
       get_filename_component(_name ${_name} NAME)
-      list(APPEND ECCE_PACK_ALSO ${_name})
-    else()
+      list(APPEND ECCE_PACK_WITHOUT ${_name})
       list(REMOVE_ITEM _pack_specs ${_spec})
       list(APPEND ECCE_PACK_LEFT_OUT ${_spec})
     endif()
@@ -329,10 +337,6 @@ if(ECCE_PACK_SPECS OR ECCE_PACK_LEFT_OUT)
   endforeach()
 endif()
 
-option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
-if(ECCE_OFFER_MD AND NOT ECCE_BUILD_MD)
-  message(FATAL_ERROR "ECCE_OFFER_MD needs ECCE_BUILD_MD")
-endif()
 
 # --- src/util -> libecceutil.a ---
 ecce_library(ecceutil
@@ -424,7 +428,6 @@ endif()
 # views read it, and both sit on top of tdat.
 # Declared here, before the test blocks that ask for it; a fresh configure
 # would otherwise see it undefined there and skip those tests.
-option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
 option(ECCE_WITH_HDF5 "Build ecce-results and the results.h5 library (needs libhdf5-dev, C API)" ON)
 set(ECCE_HAVE_RESULTSH5 OFF)
 if(ECCE_WITH_HDF5)
@@ -1669,9 +1672,9 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
   # open read-only while its pack is absent (JCode looks there).
   if(PYTHON3_EXECUTABLE)
     set(_packcmds)
-    set(_also)
-    if(ECCE_PACK_ALSO)
-      set(_also --also ${ECCE_PACK_ALSO})
+    set(_without)
+    if(ECCE_PACK_WITHOUT)
+      set(_without --without ${ECCE_PACK_WITHOUT})
     endif()
     foreach(_spec ${ECCE_PACK_SPECS})
       list(APPEND _packcmds
@@ -1684,7 +1687,7 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs --index
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
-                 ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled ${_also}
+                 ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled ${_without}
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs/descriptors --descriptors ${ECCE_PACK_SPECS})
     add_custom_target(code_packs ALL ${_packcmds}
@@ -2022,6 +2025,10 @@ install(FILES ${CMAKE_SOURCE_DIR}/LICENSE
         COMPONENT client)
 install(FILES ${CMAKE_SOURCE_DIR}/third_party/basis-set-exchange/LICENSE
         DESTINATION doc/licenses RENAME basis-set-exchange-LICENSE.TXT
+        COMPONENT client)
+# The FFT of ecce-md and ecce-pw.
+install(FILES ${CMAKE_SOURCE_DIR}/third_party/pocketfft/LICENSE.md
+        DESTINATION doc/licenses RENAME pocketfft-LICENSE.TXT
         COMPONENT client)
 
 # The help (#219): help/src/*.md rendered to HTML at build time by
@@ -5511,6 +5518,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_qe_walkthrough PROPERTIES TIMEOUT 3000
                        SKIP_RETURN_CODE 77)
 
+  # The first ECCE-MD and ECCE-PW calculation of a new user, nothing registered.
+  add_test(NAME apps_builtin_walkthrough
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builtin_walkthrough_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builtin_walkthrough PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
+
   # A lattice made in the Builder reaches a crystal code's calculation (Save
   # enabled, cell stored, editor ready); the editor's log takes extra height.
   add_test(NAME apps_crystal_lattice_save
@@ -7045,7 +7060,7 @@ if(PYTHON3_EXECUTABLE)
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
     set_tests_properties(launch_live_store PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
     # ECCE-PW (#1189), ECCE-MD (#1181) and a GROMACS preparation run by LAMMPS
-    # (#1482); skipped (77) without ECCE_OFFER_PW, ECCE_OFFER_MD, lmp.
+    # (#1482); skipped (77) with ECCE_OFFER_PW or ECCE_OFFER_MD off, without lmp.
     foreach(_job eccepw eccemd lammps_prepared)
       add_test(NAME launch_${_job}
                COMMAND ${PYTHON3_EXECUTABLE}
@@ -8340,18 +8355,12 @@ if(ECCE_BUILD_QM)
   add_subdirectory(src/qm)
   install(TARGETS ecce-qm RUNTIME DESTINATION bin COMPONENT client)
 endif()
-# ecce-pw: the built-in plane-wave code (#1032), docs/pw/README.md.  Built and
-# tested, and installed with its pseudopotentials only with ECCE_OFFER_PW.
-# It needs libxc and Eigen as ecce-qm does, so a build without ecce-qm, which
-# downloads nothing, stays that way unless ecce-pw is asked for.
-option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code (not installed)" ${ECCE_BUILD_QM})
+# ecce-pw: the built-in plane-wave code (#1032), docs/pw/README.md; installed
+# with its pseudopotentials and their licence with ECCE_OFFER_PW.
 if(ECCE_BUILD_PW)
   add_subdirectory(src/pw)
 endif()
 if(ECCE_OFFER_PW)
-  if(NOT ECCE_BUILD_PW)
-    message(FATAL_ERROR "ECCE_OFFER_PW needs ECCE_BUILD_PW")
-  endif()
   install(TARGETS ecce-pw RUNTIME DESTINATION bin COMPONENT client)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/pseudodojo
           DESTINATION data/client COMPONENT client)

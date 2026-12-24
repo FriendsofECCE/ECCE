@@ -6616,7 +6616,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   bool has_indexes = false;
   bool error = false;
   int atomNum, atmCnt = 0, ijunk1;
-  int numBonds=0;
+  int numBonds = -1;
   int offset = numAtoms();
   LengthUnit unit = ANGSTROM;
   vector<int> beadTypes;
@@ -7041,7 +7041,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
           }
         }
       } else if (STLUtil::compareString(key,"bond_list") == 0) {
-        if (numBonds <= 0) {
+        // An empty list after "num_bonds: 0" is sound: argon has no bonds.
+        if (numBonds < 0) {
           ErrMsg().message("EE_PARSE_ERROR",EE_WARNING, WHERE,line.c_str());
           error = true;
         } else {

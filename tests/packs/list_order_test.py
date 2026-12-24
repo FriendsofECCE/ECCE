@@ -20,20 +20,21 @@ FILES = ('ResourceDescriptor.xml', 'ResourceDescriptorRxn.xml')
 
 # The order before #475 moved it out of C++; "|" is a separator or heading.
 NEW = ('project workflow | ecceqm_es gaussian16_es nwchem_es orca_es | '
-       'crest_es mopac_es xtb_es | cp2k_es qe_es | '
-       'gromacs_md_study gromacs_md_run nwchem_md_study | mlp_es vina_es')
+       'crest_es mopac_es xtb_es | eccepw_es cp2k_es qe_es | '
+       'eccemd_es gromacs_md_study gromacs_md_run nwchem_md_study | mlp_es vina_es')
 EDITOR = ('ecceqm_es gaussian16_es orca_es nwchem_es | '
-          'mopac_es xtb_es crest_es vina_es | qe_es cp2k_es mlp_es')
+          'mopac_es xtb_es crest_es vina_es | eccepw_es qe_es cp2k_es mlp_es | eccemd_es')
 WORKFLOW = ('xtb_es crest_es vina_es orca_es ecceqm_es gaussian16_es cp2k_es '
-            'qe_es mlp_es nwchem_es mopac_es gromacs_md_run')
+            'eccepw_es qe_es mlp_es nwchem_es mopac_es eccemd_es gromacs_md_run')
 PREFERENCES = ('ecceqm_es orca_es gaussian16_es xtb_es crest_es '
-               'gromacs_md_study cp2k_es nwchem_es mopac_es qe_es mlp_es vina_es')
+               'gromacs_md_study cp2k_es nwchem_es mopac_es qe_es mlp_es vina_es | '
+               'eccepw_es | eccemd_es')
 # Every list a user sees with LAMMPS installed; last in Workflows (a step like the others)
 # and Preferences.
 NEW_LAMMPS = NEW.replace('gromacs_md_run', 'gromacs_md_run lammps_es')
-EDITOR_LAMMPS = EDITOR + ' | lammps_es'
+EDITOR_LAMMPS = EDITOR + ' lammps_es'
 WORKFLOW_LAMMPS = WORKFLOW + ' lammps_es'
-PREFERENCES_LAMMPS = PREFERENCES + ' | lammps_es'
+PREFERENCES_LAMMPS = PREFERENCES + ' lammps_es'
 
 failures = []
 
@@ -94,8 +95,7 @@ def main():
     fragment = {s['pack']: build_pack.fragment(s) for s in (mopac, lammps)}
     # Codes whose block has left the two descriptors; every install has them.
     moved = [build_pack.fragment(s) for s in map(build_pack.read_spec, sorted(REPO.glob('packs/*/pack.txt')))
-             if (s['folder'] / 'resource.xml').exists() and not s['pack_only']
-             and not s.get('offer')]     # behind a switch: in no list yet
+             if (s['folder'] / 'resource.xml').exists() and not s['pack_only']]
 
     both = [{n: places(t) for n, t in types(ET.parse(str(CONFIG / f)).getroot()).items()
              if places(t)} for f in FILES]

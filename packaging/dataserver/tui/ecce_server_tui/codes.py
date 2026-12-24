@@ -6,6 +6,9 @@ import importlib.util
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+# They come with ECCE: no path to register.
+BUILT_IN = ("ECCE-QM", "ECCE-MD", "ECCE-PW")
+
 
 def _pack_folders(ecce_home: Path) -> list[Path]:
     """Packs in use, first wins, by the rule the programs go by (#475). Not
@@ -38,6 +41,6 @@ def available_codes(ecce_home: Path) -> list[str]:
         ):
             continue
         name = path.stem
-        if name != "ECCE-QM":
+        if name not in BUILT_IN:
             result.append(name)
     return result

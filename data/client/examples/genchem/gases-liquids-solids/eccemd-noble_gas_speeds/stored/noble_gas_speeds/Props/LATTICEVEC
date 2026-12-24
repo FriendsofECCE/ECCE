@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvectable columnLabel="Coordinate" columnLabels="X Y Z" columns="3" name="LATTICEVEC" rowLabel="Geometry Step" rowLabels="0 1 2" rows="3" units="Angstrom" vectorLabel="Coordinate" vectors="1">
+
+  <step number="1">128.60800   0.00000   0.00000   0.00000
+128.60800   0.00000   0.00000   0.00000
+128.60800</step>
+  <step number="2">128.60800   0.00000   0.00000   0.00000
+128.60800   0.00000   0.00000   0.00000
+128.60800</step>
+  <step number="3">128.60800   0.00000   0.00000   0.00000
+128.60800   0.00000   0.00000   0.00000
+128.60800</step>
+  <step number="4">128.60800   0.00000   0.00000   0.00000
+128.60800   0.00000   0.00000   0.00000
+128.60800</step>
+  <step number="5">128.60800   0.00000   0.00000   0.00000
+128.60800   0.00000   0.00000   0.00000
+128.60800</step>
+  <step number="6">128.60800   0.00000   0.00000   0.00000
+128.60800   0.00000   0.00000   0.00000
+128.60800</step>
+
+</tsvectable>
