@@ -42,7 +42,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -74,7 +74,7 @@ typedef int sock_t;
 #include "util/PreferenceLabels.H"
 #include "util/Preferences.H"
 
-namespace fs = std::filesystem;
+namespace fs = ecce::fs;
 using std::string;
 
 namespace {

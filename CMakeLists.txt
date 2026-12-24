@@ -9026,6 +9026,8 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   # A panel must not ask for the scene in its constructor; the text of src/ only.
   add_test(NAME tools_getfw_in_constructor
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/getfw_in_constructor_test.py)
+  add_test(NAME tools_std_filesystem
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/std_filesystem_test.py)
   # Every program and tool opens its window. The highest cost makes a parallel
   # ctest start it before all others: hours later its fault looks like many.
   # Not a fixture: the other GUI tests must still run when it fails.
