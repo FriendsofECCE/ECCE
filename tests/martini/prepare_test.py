@@ -31,6 +31,13 @@ SYSTEMS = {'POPC': 'Lipid1=POPC (one saturated, one unsaturated tail)\nShare1=10
            'DPPC': 'Lipid1=DPPC\nShare1=100\nTemperature=323.15\nSalt=0\n',
            'cholesterol': 'Lipid1=POPC\nShare1=70\nLipid2=CHOL\nShare2=30\nLeaflets=each its own\nLowerLipid1=POPE\nLowerShare1=80\n'
                           'LowerLipid2=POPG\nLowerShare2=20\nLipidsPerLeaflet=32\nSalt=0.15\nTemperature=310\n'}
+#  Area per lipid and Luzzati thickness (nm^2, nm) published for these lipids at these
+#  temperatures: K. B. Pedersen et al., ACS Cent. Sci. 2025, doi:10.1021/acscentsci.5c00755, data in
+#  github.com/Martini-Force-Field-Initiative/M3-Lipid-Parameters, Martini_lipid_Benchmark/figure1_{apl,db}_data.csv
+#  (0.5579 +- 0.0054 and 4.173 +- 0.048; 0.5999 +- 0.0057 and 3.995 +- 0.048).  Measured there with another program
+#  on larger membranes, so 4 % is allowed.
+PUBLISHED = {'DPPC': (0.5579, 4.173), 'POPC': (0.5999, 3.9954)}
+ALLOWED = 0.04
 failures = []
 
 
@@ -137,34 +144,46 @@ def short(gmx, home, name, folder):
         grompp(gmx, rundir, step, gro.name, mdp)
 
 
+def simulate(gmx, home, name, folder, start, a):
+    rundir = prepare(gmx, home, SYSTEMS[name] + 'Seed=%d\n' % start, folder / ('start%d' % start))
+    if not rundir:
+        return False
+    before, top = 'ecceSession_prepare.gro', rundir / 'ecceSession.gmxtop'
+    for step, task in TASKS:
+        more = {'equilibrate': ['gen-vel = yes', 'gen-seed = %d' % start, 'continuation = no'],
+                'dynamics': ['gen-vel = no', 'continuation = yes', 'nsteps = %d' % round(a.ns / 2e-5),
+                             'nstxout-compressed = 5000', 'nstlog = 5000', 'nstenergy = 5000']}.get(step, [])
+        if not grompp(gmx, rundir, step, before, mdp_for(task, step, top, more)):
+            return False
+        r = run([gmx, 'mdrun', '-deffnm', step] + a.mdrun.split(), cwd=rundir)
+        log = (rundir / (step + '.log')).read_text(errors='replace')
+        speed = re.search(r'(?m)^Performance: +(\S+)', log)
+        if not check(r.returncode == 0 and 'LINCS WARNING' not in r.stdout + log and 'scaling more than' not in r.stdout + log,
+                     '%s runs without a complaint%s' % (step, ', %s ns/day' % speed.group(1) if speed else ''), r.stdout):
+            return False
+        before = step + '.gro'
+    return True
+
+
 def long_run(gmx, home, name, folder, a):
     """Optimize, Equilibrate and Dynamics as the topology says, from `starts` places of
-    the water and velocities; the area and thickness of each run and their mean."""
+    the water and velocities, and their mean against the published numbers.  A run that
+    is in the folder already is only measured."""
     found = []
     for start in range(1, a.starts + 1):
         print('== %s, start %d' % (name, start), flush=True)
-        rundir = prepare(gmx, home, SYSTEMS[name] + 'Seed=%d\n' % start, folder / ('start%d' % start))
-        if not rundir:
+        rundir = folder / ('start%d' % start) / 'prepare'
+        if not (rundir / 'dynamics.gro').exists() and not simulate(gmx, home, name, folder, start, a):
             return
-        before, top = 'ecceSession_prepare.gro', rundir / 'ecceSession.gmxtop'
-        for step, task in TASKS:
-            more = {'equilibrate': ['gen-vel = yes', 'gen-seed = %d' % start, 'continuation = no'],
-                    'dynamics': ['gen-vel = no', 'continuation = yes', 'nsteps = %d' % round(a.ns / 2e-5),
-                                 'nstxout-compressed = 5000', 'nstlog = 5000', 'nstenergy = 5000']}.get(step, [])
-            if not grompp(gmx, rundir, step, before, mdp_for(task, step, top, more)):
-                return
-            r = run([gmx, 'mdrun', '-deffnm', step] + a.mdrun.split(), cwd=rundir)
-            log = (rundir / (step + '.log')).read_text(errors='replace')
-            speed = re.search(r'(?m)^Performance: +(\S+)', log)
-            if not check(r.returncode == 0 and 'LINCS WARNING' not in r.stdout + log and 'scaling more than' not in r.stdout + log,
-                         '%s runs without a complaint%s' % (step, ', %s ns/day' % speed.group(1) if speed else ''), r.stdout):
-                return
-            before = step + '.gro'
         rows = mm.analyse(rundir, 'dynamics', a.begin * 1000, gmx)
         check(all(row['upper'] == row['lower'] and row['core water'] < 1 and row['roughness'] < 0.6 for row in rows), 'two flat, dry leaflets')
         found.append([mm.average([row[key] for row in rows]) for key in ('area', 'luzzati', 'phosphate')])
         print('RESULT %s start %d: ' % (name, start) + ', '.join(
             '%s %.4f +- %.4f' % (key, value[0], value[1] or 0) for key, value in zip(('area', 'Luzzati', 'PO4-PO4'), found[-1])), flush=True)
+    for what, i in (('area per lipid', 0), ('Luzzati thickness', 1)):
+        if name in PUBLISHED:
+            mean, theirs = sum(one[i][0] for one in found) / len(found), PUBLISHED[name][i]
+            check(abs(mean / theirs - 1) < ALLOWED, '%s: %s %.3f, published %.3f (%+.1f %%)' % (name, what, mean, theirs, 100 * (mean / theirs - 1)))
 
 
 def main():
