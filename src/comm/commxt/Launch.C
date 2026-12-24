@@ -74,6 +74,7 @@
 #include "dsm/GromacsCalc.H"
 #include "dsm/GromacsRunSettings.H"
 #include "dsm/ICalculation.H"
+#include "dsm/InputMark.H"
 #include "dsm/Session.H"
 #include "dsm/JCode.H"
 #include "dsm/CodeFactory.H"
@@ -3832,8 +3833,13 @@ bool Launch::postProcessInput(void)
                            "input is unchanged.";
           ret = false;
        } else if (change == DeckCopy::CHANGED) {
+          // What the launch adds is not the user's edit: a copy of this
+          // calculation carries the marks.
+          const bool own = InputMark::holds(p_taskjob);
           ifstream ifs(deck.c_str());
-          if (!p_taskjob->putInputFile(p_inputFile, &ifs)) {
+          if (p_taskjob->putInputFile(p_inputFile, &ifs)) {
+             if (own) InputMark::store(p_taskjob);
+          } else {
              p_lastMessage += "Unable to write input file to data server "
                               "after launch time post-processing.";
              ret = false;

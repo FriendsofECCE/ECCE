@@ -797,6 +797,12 @@ string TaskJob::inputFingerprintProp()
 }
 
 
+string TaskJob::inputMarkProp()
+{
+  return VDoc::getEcceNamespace() + ":inputmark";
+}
+
+
 string TaskJob::orbitalGuessFile() const
 {
   const JCode *code = application();

@@ -47,6 +47,7 @@
 #include "tdat/GUIValues.H"
 
 #include "dsm/DeckWriter.H"
+#include "dsm/InputMark.H"
 #include "dsm/GBSRules.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/TGBSGroup.H"
@@ -5855,7 +5856,7 @@ bool CalcEd::generateInput(const bool& paramFlag)
     //  it just replaced was.
     if (success) {
       p_handEdited = false;
-      DeckWriter::storeInputFingerprint(p_iCalc);
+      InputMark::store(p_iCalc);
     }
 
     //  A deck has just been written, or the attempt to write one has
@@ -5900,19 +5901,6 @@ wxWindowID CalcEd::doClose(const bool& allowCancel)
 }
 
 
-//  Series and Save both go through DeckWriter::generate, which records it.
-//  True only when a fingerprint exists and the file no longer matches it;
-//  calculations from before the fingerprint behave as they always did.
-bool CalcEd::inputEditedByHand()
-{
-  if (!p_iCalc) return false;
-  string want = p_iCalc->getProp(TaskJob::inputFingerprintProp());
-  if (want.empty()) return false;
-  const string have = DeckWriter::inputFingerprint(p_iCalc);
-  return !have.empty() && have != want;
-}
-
-
 namespace {
 //  Save runs the input generator and the checker as processes, which are
 //  slow to start on Windows; the dialog appears only once a Save has taken
@@ -5949,7 +5937,8 @@ void CalcEd::doSave()
     //  Settings are saved either way; only the input file is at stake.
     //  ECCE_CALCED_HANDEDIT=keep|regenerate|cancel answers for tests.
     p_keepHandInput = false;
-    if (inputEditedByHand()) {
+    const InputMark::State edited = InputMark::state(p_iCalc);
+    if (edited != InputMark::UNTOUCHED) {
       int answer;
       const char *env = getenv("ECCE_CALCED_HANDEDIT");
       if (env) {
@@ -5958,10 +5947,16 @@ void CalcEd::doSave()
                : a == "cancel" ? wxID_CANCEL : wxID_YES;
       } else {
         ewxMessageDialog dialog(this,
-            "The input file was edited after ECCE generated it.\n\n"
-            "Saving now can regenerate it from the settings, which loses "
-            "your edits.",
-            "The input file was changed by hand",
+            edited == InputMark::EDITED
+              ? "The input file was edited after ECCE generated it.\n\n"
+                "Saving now can regenerate it from the settings, which loses "
+                "your edits."
+              : "The input file may have been edited, or written by an older "
+                "version of ECCE.\n\n"
+                "Saving now can regenerate it from the settings. If you never "
+                "edited it, choose Regenerate.",
+            edited == InputMark::EDITED ? "The input file was changed by hand"
+                                        : "Keep this input file?",
             wxYES_NO | wxCANCEL | wxICON_QUESTION | wxYES_DEFAULT);
         dialog.SetButtonLabel(wxID_YES, "Keep my input");
         dialog.SetButtonLabel(wxID_NO, "Regenerate");

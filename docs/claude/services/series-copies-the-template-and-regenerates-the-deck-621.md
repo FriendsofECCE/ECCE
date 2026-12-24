@@ -39,3 +39,9 @@ of eight codes byte for byte (stored under `tests/apps/fixtures/decks/`).
   fingerprint and looked hand-edited on its first Save (#1376).
   `DeckWriter::generate` now records the fingerprint itself on every non-dry-run
   success; do not record it only in the editor.
+- `Launch::postProcessInput` stores the deck again with what the code's
+  `.launchpp` added (`%nproc`, `%pal`), so every copy of a launched calculation
+  looked hand-edited (#1513). It now renews the marks if they held before.
+  Whoever else rewrites a deck must do the same (`InputMark::holds`, then
+  `InputMark::store`). `inputmark` counts only while its first half equals
+  `inputfingerprint`: an older version renews only the latter.

@@ -331,6 +331,7 @@
   <ParseSpecification>orca.desc</ParseSpecification>
   <BasisTranslationScript>std2ORCA</BasisTranslationScript>
   <LaunchPreprocessor>orca.launchpp</LaunchPreprocessor>
+  <LaunchAdds>^%pal nprocs [0-9]+ end$</LaunchAdds>
   <RetainAuxiliaryOutput>yes</RetainAuxiliaryOutput>
   <!-- A .gbw may not be readable by another ORCA major version: the launch
        compares the version in the source output with the registered path. -->

@@ -154,6 +154,10 @@ by hand, or replaced it with one of your own, **Save** asks before it
 generates a new one: **Keep my input** saves the settings and leaves the
 file as it is, **Regenerate** replaces it with a file built from the
 settings (your edits are lost), and **Cancel** saves nothing.
+What a launch writes into the file, such as the number of processors, does
+not count as your change, and neither does a copy. For a file of an older ECCE
+version the question can say that it *may* have been edited: if you never
+edited it, choose **Regenerate**.
 
 ![The Electronic Structure Editor](img/calced-water.png)
 
