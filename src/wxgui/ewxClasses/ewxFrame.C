@@ -14,7 +14,7 @@
  * Default Constructor.
  */
 ewxFrame::ewxFrame()
-  : wxFrame(),
+  : StableFrame(),
     ewxStyledWindow()
 {
 }
@@ -26,7 +26,7 @@ ewxFrame::ewxFrame()
 ewxFrame::ewxFrame(wxWindow* parent, wxWindowID id, const wxString& title,
                    const wxPoint& pos, const wxSize& size, long style,
                    const wxString& name)
-  : wxFrame(),
+  : StableFrame(),
     ewxStyledWindow()
 {
    Create(parent, id, title, pos, size, style|wxWANTS_CHARS, name);

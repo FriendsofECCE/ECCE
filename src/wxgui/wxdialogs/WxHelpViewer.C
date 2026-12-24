@@ -170,7 +170,7 @@ WxHelpViewer* WxHelpViewer::show(const std::string& page)
 
 
 WxHelpViewer::WxHelpViewer(const std::string& dir)
-    : wxFrame(NULL, wxID_ANY, "ECCE Help", wxDefaultPosition, wxSize(900, 700)),
+    : StableFrame(NULL, wxID_ANY, "ECCE Help", wxDefaultPosition, wxSize(900, 700)),
       p_dir(dir)
 {
     wxPanel* panel = new wxPanel(this);

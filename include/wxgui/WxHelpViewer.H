@@ -1,6 +1,7 @@
 #ifndef WXHELPVIEWER_HH
 #define WXHELPVIEWER_HH
 
+#include "wxgui/StableFrame.H"
 #include <string>
 
 #include "wx/frame.h"
@@ -15,7 +16,7 @@ class wxButton;
  * help/src at build time) in a wxHtmlWindow, with a contents list, back and
  * forward, and "Open in browser".  There is one window; show() reuses it.
  */
-class WxHelpViewer : public wxFrame
+class WxHelpViewer : public StableFrame
 {
 public:
     // page: "register-machines.html" or "register-machines.html#anchor";

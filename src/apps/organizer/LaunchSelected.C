@@ -1,4 +1,5 @@
 #include "wx/wxprec.h"
+#include "wxgui/StableFrame.H"
 #include "wx/wx.h"
 #include "wx/listctrl.h"
 #include "wx/gauge.h"
@@ -267,7 +268,7 @@ void LaunchSelected::Batch::start()
   };
   if (p_parent) {
     //  Not modal: the Organizer stays usable. No close box; Stop is the way out.
-    p_frame = new wxFrame(p_parent, wxID_ANY, "Launch Selected", wxDefaultPosition,
+    p_frame = new StableFrame(p_parent, wxID_ANY, "Launch Selected", wxDefaultPosition,
                           wxDefaultSize, wxCAPTION | wxFRAME_FLOAT_ON_PARENT |
                           wxFRAME_NO_TASKBAR);
     wxPanel *panel = new wxPanel(p_frame);

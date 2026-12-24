@@ -80,6 +80,7 @@
 #include "dsm/Resource.H"
 
 #include "wxgui/ewxButton.H"
+#include "wxgui/StableFrame.H"
 #include "wxgui/ewxColorDialog.H"
 #include "wxgui/ewxConfig.H"
 #include "wxgui/ewxNumericValidator.H"
@@ -1021,7 +1022,7 @@ void NModePanel::openSpectrumWindow()
       p_spectrumFrame->Raise();
       return;
    }
-   wxFrame *frame = new wxFrame(wxGetTopLevelParent(this), wxID_ANY,
+   wxFrame *frame = new StableFrame(wxGetTopLevelParent(this), wxID_ANY,
                                 "Vibrational Frequencies: spectrum",
                                 wxDefaultPosition, wxSize(1000, 700));
    wxPanel *panel = new wxPanel(frame);
@@ -1523,7 +1524,7 @@ bool NModePanel::matchBands(const string& otherName, const string& atoms,
    }
 
    if (!p_bandFrame) {
-      wxFrame *frame = new wxFrame(wxGetTopLevelParent(this), wxID_ANY,
+      wxFrame *frame = new StableFrame(wxGetTopLevelParent(this), wxID_ANY,
                                    "Vibrational Frequencies: matched bands",
                                    wxDefaultPosition, wxSize(760, 420));
       wxPanel *pane = new wxPanel(frame);
@@ -3529,7 +3530,7 @@ bool NModePanel::showComposition(int chBends, wxString *error)
    vector<double> freqs;
    if (!compositionRows(ch, comp, freqs, error) && !p_ped) return false;
    if (!p_compFrame) {
-      wxFrame *frame = new wxFrame(wxGetTopLevelParent(this), wxID_ANY,
+      wxFrame *frame = new StableFrame(wxGetTopLevelParent(this), wxID_ANY,
                                    "Vibrational Frequencies: mode composition",
                                    wxDefaultPosition, wxSize(820, 560));
       wxPanel *pane = new wxPanel(frame);
