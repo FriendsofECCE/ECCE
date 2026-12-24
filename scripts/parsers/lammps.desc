@@ -96,7 +96,7 @@ Begin=lammps.species
 # The Progress box.  The stage is the echoed command's: "md" counts the steps
 # of a run (with several stages, from the first to the end of this one), "cg" (titled Minimisation) those of a minimisation.
 [PROGRESS]
-Begin=^run\s+(\d+)
+Begin=^run\s+(?:\d+\s+upto\s+# of )?(\d+)
 Remember=nsteps
 [END]
 
@@ -185,4 +185,12 @@ Begin=lammps.stretch
 Script=lammps.elastic
 File=ecce-parse-elastic.txt
 Begin=ecce-parse-elastic.txt
+[END]
+
+# The temperature gradient (md_heat.py). The fluctuations are for MD Analysis only: their
+# integral is mdanalysis' and its plateau may need a choice.
+[MDKAPPA][MDKAPPAERR]
+Script=lammps.heat
+File=ecce-parse-heat.txt
+Begin=ecce-parse-heat.txt
 [END]

@@ -1,6 +1,7 @@
 #include "util/UnitDisplay.H"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 #include <iostream>
   using std::cout;
@@ -247,14 +248,16 @@ void mdSummaryRows(IPropCalculation *calc, vector<Row>& rows, string& averaged)
         {"MDELC44", "Elastic Constant C44 (cubic)"},
         {"MDBULK", "Bulk Modulus"},
         {"MDSHEARH", "Shear Modulus, Polycrystal"},
-        {"MDYOUNGH", "Young's Modulus, Polycrystal"}};
+        {"MDYOUNGH", "Young's Modulus, Polycrystal"},
+        {"MDKAPPA", "Thermal Conductivity"},
+        {"MDKAPPAERR", "Error of the Thermal Conductivity"}};
       for (const auto& s : SLOPES) {
         TProperty *slope = calc->getProperty(s.key);
         if (!slope) continue;
         Row row;
         row.key = s.label;
         row.value = sigFigs(slope->scalarize(), 3);
-        row.units = "GPa";
+        row.units = strncmp(s.key, "MDKAPPA", 7) ? "GPa" : "W/(m K)";
         row.group = "Final value";
         row.order = order++;
         rows.push_back(row);

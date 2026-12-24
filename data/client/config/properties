@@ -208,6 +208,9 @@ MDSummary		Elastic Constant C44 (cubic)		MDELC44	NA	PropValue
 MDSummary		Bulk Modulus				MDBULK	NA	PropValue
 MDSummary		Shear Modulus, Polycrystal		MDSHEARH	NA	PropValue
 MDSummary		Young's Modulus, Polycrystal		MDYOUNGH	NA	PropValue
+# From a temperature gradient (md_heat.py), W/(m K).
+MDSummary		Thermal Conductivity			MDKAPPA	NA	PropValue
+MDSummary		Error of the Thermal Conductivity	MDKAPPAERR	NA	PropValue
 Dynamics		Stress against Strain			STRESSSTRAIN	NA	PropTable<Strain,Stress>
 MDSummary		Maximum Force			FMAX	NA	PropValue
 Process		SCF Iterations per Step		SCFITERVEC	NA		PropTSVector<Geometry Step>

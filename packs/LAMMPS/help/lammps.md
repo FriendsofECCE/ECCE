@@ -175,6 +175,33 @@ warnings and a second calculation from the energies (0 K); **Export** writes it 
 Copper with the potential `Cu_mishin1.eam.alloy` gives 169.9, 122.6 and 76.2 GPa at 0 K, the
 numbers its authors published (Phys. Rev. B 63, 224106, 2001).
 
+### Thermal conductivity
+
+**Thermal conductivity from** in the settings of the production has two ways. Both
+need a cell that keeps its size: choose NVE or NVT, and find the size before it, in
+an equilibration with NPT.
+
+- **fluctuations** (Green-Kubo): the system is at rest, and the heat flux is written
+  every few steps. The value is the integral of how long the flux remembers itself.
+  Use it for Lennard-Jones and EAM potentials, and molecules without long-range charges.
+  LAMMPS has no correct heat flux for Tersoff, Stillinger-Weber, MEAM and ReaxFF.
+- **gradient** (Müller-Plathe): LAMMPS exchanges fast and slow atoms between two layers
+  half a cell apart, along the longest side. That moves a known heat, and the slope of the
+  temperature gives the value. It works for every potential. Bonds must not be rigid (set
+  Constraints to *none*), and the cell needs right angles. Make the cell two to three times
+  longer than wide.
+
+**MD Analysis**, *Thermal conductivity*, shows the value in W/(m·K) and its error, and saves
+the curve as `.csv`: the running integral with its plateau, or the temperature along the cell
+with the fitted lines. It says so when the run is too short, when the integral is not level and
+when the temperature difference is too large. The plateau is the mean of the integral
+between W and 2W, where W is ten correlation times; you can choose other limits. **MD
+Summary** shows the value from a gradient.
+
+A liquid of 900 atoms needs about 10 ns for an error of a few per cent. In a crystal the
+value from a gradient grows with the length of the cell: compare several lengths. In a metal
+the electrons carry most of the heat, and they are not in the simulation.
+
 ### Stretching or shearing the cell
 
 **Stretch, compress or shear the cell** changes the shape of the cell at a constant rate

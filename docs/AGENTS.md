@@ -3182,7 +3182,12 @@ KremerGrest; other constraint kinds are left out. Which kinds and run types a co
 constants from +/- strains in six directions, RunType Geometry (0 K, `ElasticStrain` 0.1 %; use `RelaxCell` 1) or
 Molecular Dynamics (NVT, `ElasticStrainHot` 1 %; `Steps` is shared by 13 cells, at least 169 x `ThermoEvery`); results `MDELC11`, `MDELC12`,
 `MDELC44` (cubic only), `MDBULK`, `MDSHEARH`, `MDYOUNGH` in GPa, the matrix with errors and warnings by
-`ecce-gmxanalysis <calc> elastic`; test `lammps_elastic`. `Stretch` (0/1) changes
+`ecce-gmxanalysis <calc> elastic`; test `lammps_elastic`. `Heat` (`no`, `fluctuations`, `gradient`):
+thermal conductivity in W/(m K), production NVE or NVT. `fluctuations` (Green-Kubo, `HeatFluxEvery` 5 steps, about
+25 fs or less) is for Lennard-Jones, EAM and molecules without long-range charges; `gradient` (Mueller-Plathe,
+`HeatExchangeEvery` 100 steps) for every potential, but without rigid bonds and in a cell with right angles. Results:
+`ecce-gmxanalysis <calc> heat [--plateau A,B]`, value, error and warnings as JSON or CSV; MD Summary has `MDKAPPA` and
+`MDKAPPAERR` for `gradient` only; test `lammps_heat`. `Stretch` (0/1) changes
 the cell's length during production (ensemble NVT or NVE): `StretchAxis` x|y|z, or xy|xz|yz for a shear (xy: y slides along x), `StretchBy`
 `final strain` (`StretchStrain`, per cent, negative: compression) or `rate` (`StretchRate`,
 fraction per ps), `StretchSides` free (zero pressure)|fixed. The run writes `lammps.stretch`;

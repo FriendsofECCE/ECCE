@@ -360,6 +360,29 @@ class LammpsRunTypePanel(EccePanel):
                                                 export=1)
             elasticSizer.AddWidget(self.elasticStrain)
             self.panelSizer.Add(elasticSizer)
+            heatSizer = EcceBoxSizer(self, label="Thermal conductivity during production", cols=1)
+            self.heat = EcceComboBox(self,
+                                     choices=["no", "fluctuations", "gradient"],
+                                     name="ES.Runtype.LAMMPS.Heat",
+                                     default=0,
+                                     label="Thermal conductivity from:",
+                                     export=1)
+            heatSizer.AddWidget(self.heat)
+            self.heatFluxEvery = EcceSpinCtrl(self,
+                                              hardRange="[1..)",
+                                              name="ES.Runtype.LAMMPS.HeatFluxEvery",
+                                              default=5,
+                                              label="Steps between heat fluxes:",
+                                              export=1)
+            heatSizer.AddWidget(self.heatFluxEvery)
+            self.heatExchangeEvery = EcceSpinCtrl(self,
+                                                  hardRange="[1..)",
+                                                  name="ES.Runtype.LAMMPS.HeatExchangeEvery",
+                                                  default=100,
+                                                  label="Steps between exchanges:",
+                                                  export=1)
+            heatSizer.AddWidget(self.heatExchangeEvery)
+            self.panelSizer.Add(heatSizer)
             stretchSizer = EcceBoxSizer(self, label="Stretch or shear the cell during production", cols=1)
             self.stretch = EcceCheckBox(self,
                                         name="ES.Runtype.LAMMPS.Stretch",
@@ -520,6 +543,8 @@ class LammpsRunTypePanel(EccePanel):
             self.finalPressure.Enable(ensemble == "NPT" and self.pressureRamp.GetValue())
             self.holdSteps.Enable((ensemble != "NVE" and self.ramp.GetValue()) or (ensemble == "NPT" and self.pressureRamp.GetValue()))
             self.elasticStrain.Enable(self.elastic.GetValue())
+            self.heatFluxEvery.Enable(self.heat.GetValue() == "fluctuations")
+            self.heatExchangeEvery.Enable(self.heat.GetValue() == "gradient")
             stretch, by_rate = self.stretch.GetValue(), self.stretchBy.GetValue() == "rate"
             self.stretchAxis.Enable(stretch)
             self.stretchBy.Enable(stretch)
