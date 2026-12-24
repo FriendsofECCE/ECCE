@@ -2118,6 +2118,8 @@ void SGFragment::generateProteinAttributes()
       cells.clear();
 
       atm1 = (*atoms)[i];
+      // Coordinates without residue records, e.g. an MD run whose PDB is gone.
+      if (!atm1->getResidue()) continue;
 
       string atom1Name = atm1->atomName();
 
@@ -2156,7 +2158,7 @@ void SGFragment::generateProteinAttributes()
           // Only do check if atom 2 is O atom on an amino acid 
           atm2 = (*atoms)[atomIdx];
           string atom2Name = atm2->atomName();
-          if (atom2Name == " O  " &&
+          if (atom2Name == " O  " && atm2->getResidue() &&
               restab.verify(atm2->getResidue()->name().c_str())
               == TResItem::AminoAcid) {
 
