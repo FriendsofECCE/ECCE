@@ -53,6 +53,9 @@ BOX_Z = 12.0
 # distance (5.9 nm here): an umbrella's spring lets the distance wander past
 # its target, and NPT shrinks the box a little.
 MAX_DISTANCE = 5.0
+# With k = 1000 the distance in a window spreads by sqrt(kT/k) = 0.05 nm: windows
+# 0.2 nm apart don't overlap and WHAM has gaps.
+SPACING = float(os.environ.get("SPRING_SPACING", "0.1"))
 EQ_STEPS = 50000          # 100 ps at dt 0.002
 PROD_NS, PROD_WALL = 10.0, "6:00"
 
@@ -279,8 +282,8 @@ def windows(max_distance):
     before = set(subdirs(s))
     org = organizer()
     try:
-        org.cmd("umbrellawindows %s 0.2 - %g %d %d" % (url(t["dynamics"]), max_distance, EQ_STEPS,
-                                                        prod_steps()), 3600)
+        org.cmd("umbrellawindows %s %g - %g %d %d" % (url(t["dynamics"]), SPACING, max_distance, EQ_STEPS,
+                                                       prod_steps()), 3600)
     finally:
         org.close()
     new = [os.path.join(s, d) for d in subdirs(s) if d not in before]
