@@ -90,7 +90,7 @@ int main(int argc, char **argv)
     symlink(which(n).c_str(), (d + "/sh").c_str());
     const bool bb = string(n) == "busybox";
     if (bb) {
-      for (const char *c : {"head", "tail", "wc", "mv", "rm", "chmod", "mkdir", "cat", "find", "test"})
+      for (const char *c : {"head", "tail", "wc", "ln", "cp", "mv", "rm", "chmod", "mkdir", "cat", "find", "test"})
         symlink(which(n).c_str(), (d + "/" + c).c_str());
       const bool own = system((which(n) + " cksum </dev/null >/dev/null 2>&1").c_str()) == 0;
       symlink((own ? which(n) : which("cksum")).c_str(), (d + "/cksum").c_str());
@@ -134,6 +134,24 @@ int main(int argc, char **argv)
       check(t.putAll(files, d + "/cut", err) == RT::PUT_FAILED && err.find("file7") != string::npos &&
             slurp(d + "/cut/file0") == "old" && entries(d + "/cut") == 2, n + ": a folder in the way: " + err);
     }
+
+  // A rename that fails, or a session that ends, among the renames: every
+  // file is as it was, also those whose new version was in place already.
+  mkdir((w + "/badmv").c_str(), 0755);
+  setenv("ECCE_TEST_LOGIN", "/bin/sh", 1);
+  for (const char *fault : {"exit 1", "kill -TERM $PPID; exit 1"}) {
+    write(w + "/badmv/mv", string("#!/bin/sh\ncase \"$*\" in *\"/4 ./-it's 3\") ") + fault +
+          ";; esac\nexec " + which("mv") + " \"$@\"\n", 0755);
+    setenv("ECCE_TEST_PATH", (w + "/badmv:" + path).c_str(), 1);
+    const string d = w + "/half" + (fault[0] == 'k' ? "k" : "e");
+    mkdir(d.c_str(), 0755);
+    write(d + "/file0", "old 0", 0444);
+    write(d + "/file2", "old 2");
+    write(d + "/-it's 3", "old 3");
+    check(t.putAll(files, d, err) == RT::PUT_FAILED && entries(d) == 3 && slurp(d + "/file0") == "old 0" &&
+          slurp(d + "/file2") == "old 2" && slurp(d + "/-it's 3") == "old 3",
+          string("the old files are back after '") + fault + "' among the renames: " + err);
+  }
   unsetenv("ECCE_TEST_PATH"); unsetenv("ECCE_TEST_LOGIN");
 
   // A path that goes up from a link: the folder the kernel finds, also with

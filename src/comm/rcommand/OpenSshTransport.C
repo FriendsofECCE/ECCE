@@ -1240,11 +1240,23 @@ take() {
   [ ! -d "./$6" ] || fin folder "$1"
   chmod "$5" "$t/$1" || fin failed "$1"
 }
+# The file that is there stays reachable until all the new ones are in place.
+keep() {
+  [ -e "./$2" ] || [ -L "./$2" ] || return 0
+  ln "./$2" "$t/old$1" 2>/dev/null || cp -pP "./$2" "$t/old$1" || fin failed "$1"
+}
 place() {
   mv -f "$t/$1" "./$2" && return 0
-  bad=$1
   undo
-  fin failed "$bad"
+  fin failed "$1"
+}
+# back N NAME: as it was before.  An old file that cannot go back stays in
+# the folder, which is then not removed.
+back() {
+  [ ! -e "$t/$1" ] || return 0
+  if [ -e "$t/old$1" ] || [ -L "$t/old$1" ]; then
+    mv -f "$t/old$1" "./$2" || trap - 0
+  else rm -f "./$2"; fi
 }
 )SH";
 }  // namespace
@@ -1276,7 +1288,7 @@ RemoteTransport::PutAll OpenSshTransport::putAll(
   fcntl(fd, F_SETFD, FD_CLOEXEC);
 
   // The sizes and checksums are of the bytes read here, not of a second look.
-  std::string take, place, undo;
+  std::string take, keep, place, undo;
   unsigned long long at = 0;
   std::vector<char> buf(65536);
   for (size_t i = 0; i < files.size(); i++) {
@@ -1312,7 +1324,8 @@ RemoteTransport::PutAll OpenSshTransport::putAll(
             std::to_string(sum.size) + " " + crc.substr(0, crc.find(' ')) +
             " " + mode + " " + shQuote(name) + "\n";
     place += "place " + n + " " + shQuote(name) + "\n";
-    undo += " [ " + n + " -ge \"$bad\" ] || rm -f " + shQuote("./" + name) + "\n";
+    keep += "keep " + n + " " + shQuote(name) + "\n";
+    undo += "back " + n + " " + shQuote(name) + "\n";
     at += sum.size;
   }
 
@@ -1328,7 +1341,8 @@ RemoteTransport::PutAll OpenSshTransport::putAll(
     shPath(plain ? "./" + remoteDir : remoteDir) + body +
     "undo() {\n" + undo + "}\n" + take +
     "[ \"$(($(wc -c < \"$t/all\")))\" -eq " + std::to_string(at) +
-    " ] || fin extra 0\n" + place + "fin ok " +
+    " ] || fin extra 0\n" + keep +
+    "trap 'undo; exit 1' 1 2 13 15\n" + place + "trap '' 1 2 13 15\nfin ok " +
     std::to_string(files.size()) + "\n";
 
   if (lseek(fd, 0, SEEK_SET) != 0) { close(fd); return PUT_NOT_HERE; }
