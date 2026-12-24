@@ -9544,6 +9544,121 @@ static const struct { const char *name, *text; } kNotes[] = {
      "round state, which light does not connect to it. Open orbitals 15 and "
      "16 under Molecular Orbitals: the HOMO has one node across the chain, t"
      "he LUMO two."},
+    // SN1 and E1 (#1098): carbocations, their alkanes, a hydride shift, alkenes
+    {"methyl_cation",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies, charge"
+     " +1. This calculation shows the methyl cation, the least stable carb"
+     "ocation of the series. It is planar (the H-C-H angles add up to 360."
+     "0 degrees), and the LUMO is the empty p orbital of carbon, perpendic"
+     "ular to the plane. No neighbouring C-H bond can donate into it. The "
+     "energy of R+ + isobutane -> RH + tert-butyl+ (electronic + zero-poin"
+     "t) says how much more strongly R+ takes a hydride than tert-butyl do"
+     "es: methyl 353, ethyl 167, isopropyl 71 and tert-butyl 0 kJ/mol. The"
+     " more stable the cation, the smaller the number."},
+    {"ethyl_cation",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies, charge"
+     " +1. This calculation shows the ethyl cation. The optimisation start"
+     "ed from the open structure CH3-CH2+ and ended in the bridged one: on"
+     "e hydrogen lies over the middle of the C-C bond, 1.327 Å from both c"
+     "arbons (C-C 1.384 Å), with no imaginary frequency. So this primary c"
+     "ation has no empty p orbital on one carbon; under Localised MO, one "
+     "electron pair is shared by H7, C1 and C2. Its hydride affinity is 16"
+     "7 kJ/mol above that of tert-butyl, against 353 for methyl."},
+    {"isopropyl_cation",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies, charge"
+     " +1. This calculation shows the isopropyl cation, a secondary carboc"
+     "ation. The central carbon is planar (angles add up to 360.0 degrees)"
+     " and the LUMO is mainly its empty p orbital. Under Localised MO, loo"
+     "k at the C-H bond of each methyl group that lines up with that orbit"
+     "al: it donates into it (hyperconjugation), is longer (1.126 against "
+     "1.098 Å) and has more p character on carbon (sp5.2 against sp3.3). T"
+     "he C-C bonds shorten to 1.438 Å (1.53 Å in propane). Its hydride aff"
+     "inity is 71 kJ/mol above that of tert-butyl."},
+    {"tert_butyl_cation",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies, charge"
+     " +1. This calculation shows the tert-butyl cation, the most stable o"
+     "f the series and the intermediate of SN1 and E1 at a tertiary carbon"
+     ". The central carbon is planar (angles add up to 360.0 degrees) and "
+     "the LUMO is mainly its empty p orbital. All three methyl groups dona"
+     "te into it: under Localised MO, the C-H bonds that line up with it a"
+     "re longer (up to 1.117 Å, against 1.097 Å for the shortest) and have"
+     " more p character (sp4.7 to sp4.9 against sp3.4). The energy of R+ +"
+     " isobutane -> RH + tert-butyl+ (electronic + zero-point) says how mu"
+     "ch more strongly R+ takes a hydride than tert-butyl does: methyl 353"
+     ", ethyl 167, isopropyl 71 and tert-butyl 0 kJ/mol. Tertiary is most "
+     "stable, then secondary, primary and methyl."},
+    {"methane_opt",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This c"
+     "alculation shows methane, the methyl cation with a hydride added. It"
+     "s energy is needed for the stability of that cation: methyl+ + isobu"
+     "tane -> methane + tert-butyl+ releases 353 kJ/mol (electronic + zero"
+     "-point energy)."},
+    {"ethane_opt",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This c"
+     "alculation shows ethane, the ethyl cation with a hydride added. Its "
+     "energy is needed for the stability of that cation: ethyl+ + isobutan"
+     "e -> ethane + tert-butyl+ releases 167 kJ/mol (electronic + zero-poi"
+     "nt energy)."},
+    {"propane_opt",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This c"
+     "alculation shows propane, the isopropyl cation with a hydride added."
+     " Its energy is needed for the stability of that cation: isopropyl+ +"
+     " isobutane -> propane + tert-butyl+ releases 71 kJ/mol (electronic +"
+     " zero-point energy)."},
+    {"isobutane_opt",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This c"
+     "alculation shows isobutane (2-methylpropane), the tert-butyl cation "
+     "with a hydride added. It is the reference of the series: R+ + isobut"
+     "ane -> RH + tert-butyl+ compares every other cation with tert-butyl,"
+     " with the same number of C-H bonds on both sides."},
+    {"butene_1",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This c"
+     "alculation shows 1-butene, with one alkyl group on the C=C bond, the"
+     " least stable of the four C4H8 alkenes here. Relative energies (elec"
+     "tronic + zero-point): 2-methylpropene 0, (E)-2-butene 2.4, (Z)-2-but"
+     "ene 6.7, 1-butene 17.7 kJ/mol. This is Zaitsev's rule: E1 of a 2-but"
+     "yl compound gives mainly 2-butene, the alkene with more alkyl groups"
+     " on C=C, and not 1-butene."},
+    {"butene_2_E",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This c"
+     "alculation shows (E)-2-butene, the main product when a 2-butyl compo"
+     "und eliminates (Zaitsev's rule). It has two alkyl groups on the C=C "
+     "bond and lies 15.2 kJ/mol below 1-butene, which has one (electronic "
+     "+ zero-point energy). The methyl groups are on opposite sides, which"
+     " makes it 4.3 kJ/mol more stable than the (Z) isomer."},
+    {"butene_2_Z",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This c"
+     "alculation shows (Z)-2-butene. Its two methyl groups are on the same"
+     " side of the C=C bond and crowd each other, so it lies 4.3 kJ/mol ab"
+     "ove the (E) isomer. It is still 11.0 kJ/mol more stable than 1-buten"
+     "e, because it has two alkyl groups on C=C and not one (electronic + "
+     "zero-point energy)."},
+    {"methylpropene",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies. This c"
+     "alculation shows 2-methylpropene, the alkene that the tert-butyl cat"
+     "ion gives when it loses a proton (E1). Both alkyl groups are on the "
+     "same carbon of the C=C bond. It is the most stable of the four C4H8 "
+     "alkenes here, 2.4 kJ/mol below (E)-2-butene and 17.7 kJ/mol below 1-"
+     "butene (electronic + zero-point energy)."},
+    {"hydride_shift_ts",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, charge +1, transition state search a"
+     "nd frequencies. This calculation shows the transition state of a 1,2"
+     "-hydride shift, the rearrangement that carbocations undergo in SN1 a"
+     "nd E1 reactions, here in the 2,3-dimethyl-2-butyl cation, where both"
+     " sides are the same tertiary cation. The hydrogen is halfway, 1.336 "
+     "Å from both carbons (C-C 1.423 Å); play the one imaginary mode, 554i"
+     " cm-1, to see it move. Under Localised MO, one electron pair is shar"
+     "ed by H3, C1 and C2: the hydrogen moves with its electrons, as a hyd"
+     "ride."},
+    {"hydride_shift_irc",
+     "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, charge +1, IRC in both directions fr"
+     "om the transition state. This calculation shows the 1,2-hydride shif"
+     "t from one tertiary cation to the other; play the path to see the hy"
+     "drogen cross. Both ends reach a minimum and have the same energy, 19"
+     ".9 kJ/mol below the transition state (electronic energy). At each en"
+     "d the hydrogen is bound to one carbon (1.13 Å) and 1.93 Å from the o"
+     "ther, the cationic one, so a low barrier is all that separates the t"
+     "wo cations."},
     // Keto-enol tautomerism (#1098)
     {"acetone_keto",
      "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation, orbitals localised. This"
