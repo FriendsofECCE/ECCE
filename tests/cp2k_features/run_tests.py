@@ -166,8 +166,9 @@ def key_tests():
                          open(os.path.join(PARSERS, "ai.cp2k")).read()):
         gen.add(m.group(1) + ("N" if m.group(2) or re.search(r"\.(?:Kind|Hubbard)(?:Element|Basis|Potential|BasisFile|PotentialFile|U|Orbital)$", m.group(1)) else ""))
     # Set by the Calculation Editor when a duplicate carries final orbitals
-    # (#407), not by a widget.
-    gen -= {"ES.Theory.SCF.OrbitalGuessFile"}
+    # (#407), and when the end points of a path come from another level of
+    # theory (#468); neither has a widget.
+    gen -= {"ES.Theory.SCF.OrbitalGuessFile", "ES.Runtype.NEB.LevelsDiffer"}
     check(len(dialog) > 20 and dialog == gen,
           "every dialog widget is read by ai.cp2k and the reverse (%d keys; "
           "dialog only %s, ai.cp2k only %s)" % (len(dialog), sorted(dialog - gen), sorted(gen - dialog)))
