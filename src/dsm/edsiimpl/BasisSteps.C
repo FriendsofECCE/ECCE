@@ -122,6 +122,18 @@ void splitToElements(TGBSConfig *config, EDSIGaussianBasisSetLibrary& library,
   config->type(TGBSConfig::element);
 }
 
+// One group per element, without those of elements the system has lost.
+void splitGroups(TGBSConfig *config, const vector<string>& system)
+{
+  config->splitGroups();
+  if (config->type() != TGBSConfig::element) return;
+  vector<string> gone;
+  for (const auto& g : *config)
+    if (std::find(system.begin(), system.end(), g.first) == system.end())
+      gone.push_back(g.first);
+  for (const string& tag : gone) config->removeGBSGroup(tag);
+}
+
 string joinNames(const vector<string>& v)
 {
   string s;
@@ -235,6 +247,7 @@ TGBSConfig *BasisSteps::apply(Fragment *frag, const JCode *code, TGBSConfig *cur
   } else {
     bool hadSets = current && !current->isEmpty();
     config = current ? new TGBSConfig(*current) : new TGBSConfig;
+    if (hadSets) splitGroups(config, system);
     if ((config->type() != TGBSConfig::element &&
          config->type() != TGBSConfig::atom) || config->size() < system.size())
       splitToElements(config, library, system, hadSets);
@@ -351,6 +364,55 @@ TGBSConfig *BasisSteps::apply(Fragment *frag, const JCode *code, TGBSConfig *cur
     }
   }
   return config;
+}
+
+
+TGBSConfig *BasisSteps::remove(Fragment *frag, TGBSConfig *current,
+                               const vector<TGaussianBasisSet::GBSType>& types,
+                               const vector<string>& targets)
+{
+  if (!current) return 0;
+  TGBSConfig *config = new TGBSConfig(*current);
+  const vector<string> system = systemElements(frag);
+  auto chosen = [&](const string& t) {
+    return std::find(targets.begin(), targets.end(), t) != targets.end(); };
+  bool everything = targets.empty() ||
+      std::all_of(system.begin(), system.end(), chosen);
+  if (!everything) {
+    // A group of several elements is the set of all of them: the chosen
+    // ones need their own before anything is taken from them.
+    config->splitGroups();
+    for (size_t i = 0; frag && i < frag->numAtoms(); i++) {
+      TAtm *atom = frag->atomRef(i);
+      if (!atom) continue;
+      string name = atom->atomName(), el = atom->atomicSymbol();
+      STLUtil::stripLeadingAndTrailingWhiteSpace(name);
+      if (!chosen(name) || chosen(el) || name == el ||
+          config->find(name) != config->end()) continue;
+      TGBSConfig::iterator base = config->find(el);
+      if (base == config->end() || !base->second) continue;
+      TGBSGroup *own = new TGBSGroup(*base->second);
+      own->atomIdentity((int)i, el);
+      config->insertGBSGroup(name, own);
+      config->type(TGBSConfig::atom);
+    }
+  }
+  bool any = false;
+  for (auto& g : *config) {
+    if (!g.second) continue;
+    if (!everything && !chosen(g.first)) {
+      // An element named as a target also covers its atoms' own groups.
+      TGBSConfigTags sym(g.first.c_str());
+      string el = !g.second->atomElement().empty() ? g.second->atomElement()
+                  : sym.size() ? sym[0] : g.first;
+      if (!chosen(el)) continue;
+    }
+    for (TGaussianBasisSet::GBSType t : types)
+      if (g.second->removeGBS(t)) any = true;
+  }
+  if (any) return config;
+  delete config;
+  return 0;
 }
 
 

@@ -32,7 +32,8 @@ public:
   /** An empty `second` shows the one set. */
   void show(const std::string& element, const std::string& first, const std::string& second);
   /** "s", "p", ... or "" for all shells. */
-  void setShells(const std::string& letter);
+  /// False, and all shells, if none of the plotted sets has that one.
+  bool setShells(const std::string& letter);
   void setOverlaid(bool on);
   void setSquared(bool on);
   /** Read the sets again: the calculation's own may have changed. */

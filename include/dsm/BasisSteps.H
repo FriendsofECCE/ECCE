@@ -41,6 +41,13 @@ TGBSConfig *apply(Fragment *frag, const JCode *code, TGBSConfig *current,
                   std::string& allSetName, TGaussianBasisSet::GBSType& allSetType,
                   const std::vector<Step>& steps, std::string& message);
 
+/// A copy of `current` without the sets of these types on the targets (as in
+/// Step), owned by the caller; the other elements keep all they have. 0 if
+/// no target had such a set.
+TGBSConfig *remove(Fragment *frag, TGBSConfig *current,
+                   const std::vector<TGaussianBasisSet::GBSType>& types,
+                   const std::vector<std::string>& targets);
+
 /// Parses `Hg:def2-tzvpp,*:6-31++g**` (`*` = every element not named as an
 /// element) against ECCE's orbital basis set library. False with one
 /// sentence in `why` for a bad item, an unknown set (with the nearest

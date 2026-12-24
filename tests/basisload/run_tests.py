@@ -612,6 +612,88 @@ def runNames(driver, e, base, state):
     return problems
 
 
+#  A set for the whole system is one group of all its elements.  Taking the
+#  potential from one element, or giving one element another set, has to
+#  touch that element alone and keep what was changed on the others.
+BR = "C,H,H,H,Br,Br"
+BARE = " LANL2DZ ECP"
+FULL = BARE + " + LANL2DZ ECP"        # with its potential
+LANL = "use|LANL2DZ ECP|ECPOrbital|"
+
+
+def runGroups(driver, e, base):
+    problems = []
+
+    def ask(label, steps, atoms=BR, code="NWChem"):
+        proc = subprocess.run([driver, base, "--steps", atoms] + steps,
+                              env=dict(e, LOADBASIS_CODE=code),
+                              capture_output=True, text=True)
+        groups = dict(re.findall(r"^GROUP (.+?) =(.*)$", proc.stdout, re.M))
+        if "-v" in sys.argv:
+            print(label, code, *re.findall(r"^(?:STEP|TYPE).*", proc.stdout,
+                                           re.M), sep="\n    ")
+        if not groups:
+            problems.append("%s: exit %d %s" % (label, proc.returncode,
+                                                proc.stderr[-300:]))
+        return groups, proc.stdout
+
+    def expect(label, groups, want):
+        if groups != want:
+            problems.append("%s: %r, expected %r" % (label, groups, want))
+
+    whole, text = ask("LANL2DZ on all", [LANL])
+    if list(whole.values()) != [FULL]:
+        problems.append("LANL2DZ on all: %r" % whole)
+
+    lone = {"C": BARE, "H": BARE, "Br": BARE}
+    for code in ("NWChem", "ORCA", "Gaussian-16"):
+        groups, text = ask("ECP off Br", [LANL, "remove|ecp|Br"], code=code)
+        expect("ECP off Br", groups, lone)
+        #  Nothing else here has a core: no deck may hold a potential.
+        deck = text[text.rfind("GROUP "):].split("\n", 1)[-1]
+        if re.search(r"nelec|NewECP|-ECP|library", deck,
+                     re.I | re.M):
+            problems.append("ECP off Br, %s: the deck still asks for one:\n%s"
+                            % (code, deck[-1200:]))
+
+    two = "C,H,H,H,Br,I"
+    want = {"C": BARE, "H": BARE, "Br": FULL, "I": BARE}
+    for code, mark in (("NWChem", r"^ *%s nelec"), ("ORCA", r"NewECP +%s"),
+                       ("Gaussian-16", r"^%s-ECP")):
+        groups, text = ask("ECP off I", [LANL, "remove|ecp|I"], two, code)
+        expect("ECP off I", groups, want)
+        deck = text[text.rfind("GROUP "):]
+        got = [el for el in ("Br", "I")
+               if re.search(mark % el, deck, re.M | re.I)]
+        if got != ["Br"]:
+            problems.append("ECP off I, %s: a potential for %s:\n%s"
+                            % (code, got, deck[-1500:]))
+    #  The element whose symbol comes first in the group must not take the
+    #  whole group with it.
+    groups, text = ask("ECP off Br of Br, I", [LANL, "remove|ecp|Br"], two)
+    expect("ECP off Br", groups, dict(want, Br=want["I"], I=want["Br"]))
+    groups, text = ask("ECP off C", [LANL, "remove|ecp|C"], two)
+    if "remove|ecp|C refused" not in text or len(groups) != 1:
+        problems.append("ECP off C: %r" % groups)
+
+    #  One atom of an element (#1105).
+    groups, text = ask("ECP off Br5", [LANL, "remove|ecp|Br5"])
+    expect("ECP off Br5", groups, dict(lone, Br=want["Br"], Br5=BARE))
+
+    #  The opposite: a potential or a set for one element.
+    groups, text = ask("removed ECP, then a set on C",
+                       [LANL, "remove|ecp", "use|6-31G*|pople|C"])
+    expect("a set on C after Remove ECP", groups, dict(lone, C=" 6-31G*"))
+    groups, text = ask("ECP on Br", ["use|3-21G|pople", "use|LANL2DZ ECP|ecp|Br"])
+    expect("ECP on Br", groups, {"C": " 3-21G", "H": " 3-21G",
+                                 "Br": " 3-21G + LANL2DZ ECP"})
+    groups, text = ask("tight functions, then a set on H",
+                       ["use|3-21G|pople", "tight|C|0|2", "use|6-31G*|pople|H"])
+    expect("tight functions on C after a set on H", groups,
+           {"C": " 3-21G TIGHT", "H": " 6-31G*", "Br": " 3-21G"})
+    return problems
+
+
 def report(label, problems, verbose=False):
     print("  %s %s" % ("FAIL" if problems else "ok  ", label))
     for p in problems:
@@ -622,6 +704,8 @@ def report(label, problems, verbose=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--groups", action="store_true",
+                        help="only the checks of one element of a group")
     args = parser.parse_args()
 
     if not shutil.which("apache2") and not os.path.exists("/usr/sbin/apache2"):
@@ -653,6 +737,12 @@ def main():
             sys.exit("could not start the suite's data server:\n"
                      + proc.stdout + proc.stderr)
         base = "http://127.0.0.1:%d%s" % (port, LIBPATH)
+
+        failures += report("one element of a set for all: potential off or "
+                           "on, another set, the rest unchanged",
+                           runGroups(driver, e, base))
+        if args.groups:
+            return failures
 
         libdir = os.path.join(state, ".ECCE", "dataserver", "htdocs", "Ecce",
                               "system", "GaussianBasisSetLibrary")

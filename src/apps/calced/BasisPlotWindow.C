@@ -115,11 +115,12 @@ void BasisPlotWindow::show(const string& element, const string& first, const str
   reload();
 }
 
-void BasisPlotWindow::setShells(const string& letter)
+bool BasisPlotWindow::setShells(const string& letter)
 {
   const int at = letter.empty() ? 0 : p_kind->FindString(U(letter));
-  if (at != wxNOT_FOUND) p_kind->SetSelection(at);
+  p_kind->SetSelection(at == wxNOT_FOUND ? 0 : at);
   draw();
+  return at != wxNOT_FOUND;
 }
 
 void BasisPlotWindow::setOverlaid(bool on)

@@ -431,6 +431,38 @@ void TGBSGroup::cleanMetadataMaps(const string& element) {
 
 
 /*******************************************************************
+ Method : keepElement
+ Summary: Makes the group one of a single element.  The parts of an
+          aggregate stay listed even without shells for it, as a group
+          of several elements lists them; an ECP without a core goes.
+*******************************************************************/
+void TGBSGroup::keepElement(const string& element)
+{
+  cleanMetadataMaps(element);
+
+  vector<TGaussianBasisSet*> sets = p_gbsOrderedVector;
+  if (p_ecp != 0) sets.push_back(p_ecp);
+  vector<std::pair<string, string> > unused;
+  for (TGaussianBasisSet* gbs : sets) {
+    ContractionMap& shells = gbs->p_contractions;
+    for (ContractionMap::iterator c = shells.begin(); c != shells.end();) {
+      if (c->first == element) {
+        c++;
+      } else {
+        delete c->second;
+        c = shells.erase(c);
+      }
+    }
+    if (shells.empty() && (gbs == p_ecp ||
+                           p_gbsCount.count(gbs->getUniqueKey()) == 0))
+      unused.push_back(make_pair(string(
+          TGaussianBasisSet::gbs_type_formatter[(int)gbs->p_type]),
+          gbs->p_name));
+  }
+  for (const std::pair<string, string>& u : unused) removeGBS(u.first, u.second);
+}
+
+/*******************************************************************
  Method : insertOrderedGBS
  Summary: Adds basis set to the ordered list.
 
