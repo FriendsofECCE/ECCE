@@ -75,6 +75,7 @@ if [ "$(cat '%(mode)s')" = fail ]; then
   { head -n 30 '%(stored)s'; echo '%(last)s'; } | tee ecce.out nwch.out
   exit 1
 fi
+[ "$(cat '%(mode)s')" = slow ] && sleep 40
 cat '%(stored)s' | tee ecce.out nwch.out
 exit 0
 """ % {"mode": mode, "stored": stored, "last": LAST})
@@ -225,6 +226,13 @@ exit 0
               "failed: the sentence names the output's last lines")
         check(os.path.isdir(os.path.join(machine_dir, "methane_r3")),
               "the second test found the copy there and reran it")
+
+        #  Longer than the wait for a queue: a running job is not "waiting".
+        open(mode, "w").write("slow\n")
+        text = test_job({"ECCE_TEST_QUEUE_WAIT": "15"})
+        say("  " + str(text))
+        check(text == "The test job of NWChem on localhost finished.",
+              "a job that runs longer than the queue wait is followed to its end")
 
         text = test_job({"ECCE_SESSION_ID": "0123456789abcdef"})
         say("  " + str(text))

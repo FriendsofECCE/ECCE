@@ -48,7 +48,13 @@ using std::string;
 using std::vector;
 
 static const char* kProject = "Machine_tests";
-static const int kQueueWait = 600;     // seconds in the queue before "still waiting"
+
+//  Seconds from the launch to "still waiting".
+static int queueWait()
+{
+    const char* s = getenv("ECCE_TEST_QUEUE_WAIT");
+    return s != NULL && atoi(s) > 0 ? atoi(s) : 600;
+}
 
 struct WxMachineRegister::TestRun
 {
@@ -209,6 +215,7 @@ void WxMachineRegister::testJob()
             if (std::regex_search(line, m, std::regex("rerun as ([^ ,]+), job id")))
             {
                 t->copy = folder + "/" + m[1].str();
+                t->started = time(NULL);
                 t->launched = true;
             }
             else
@@ -338,10 +345,13 @@ void WxMachineRegister::testTick()
                    (tail.empty() ? "." : ": " + tail);
             end = true;
         }
-        else if (difftime(time(NULL), t->started) > kQueueWait)
+        //  A job that runs is followed to its end, however long it takes.
+        else if (state != "running" &&
+                 difftime(time(NULL), t->started) > queueWait())
         {
-            text = "The test job of " + who + " is still waiting; it stays "
-                   "in the queue. See " + t->copy + " in ECCE.";
+            text = "The test job of " + who + (t->cluster ?
+                   " is still waiting; it stays in the queue. See " :
+                   " has not started yet. See ") + t->copy + " in ECCE.";
             end = true;
         }
         else
