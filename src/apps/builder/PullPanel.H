@@ -53,6 +53,7 @@ class PullPanel : public PropertyPanel
       bool umbrellaDetails(bool show);   // the Details... window
       wxString umbrellaDetailsText() const { return p_details; }   // both pages, under ECCE_CLIP_AUDIT
       void setNoise(const std::string& kj) { if (p_noise) p_noise->SetValue(wxString::FromUTF8(kj.c_str())); }
+      void setBegin(const std::string& ps) { if (p_begin) p_begin->SetValue(wxString::FromUTF8(ps.c_str())); }
       bool umbrellaExport(const wxString& path);
       /** The PMF plot as a PNG on a white background. */
       bool umbrellaShot(const wxString& path, int width = 900, int height = 600);
@@ -78,12 +79,14 @@ class PullPanel : public PropertyPanel
       wxStaticText *p_text;
       wxSimplebook *p_book;
       wxToggleButton *p_tab[2];
-      wxTextCtrl *p_spacing, *p_from, *p_to, *p_eq, *p_prod, *p_noise;
+      wxTextCtrl *p_spacing, *p_from, *p_to, *p_eq, *p_prod, *p_noise, *p_begin;
       wxDialog *p_detailsDlg;      // Details...: the full WHAM text
       wxTextCtrl *p_detailsText, *p_info;
       wxString p_details;
       wxCheckBox *p_jacobian;
       double noiseValue() const;  // 0 = kT
+      //  ps left out of each window; false (and says so) when it is no time
+      bool beginValue(double *ps);
       wxListCtrl *p_windows;
       XYPlotCanvas *p_pmf, *p_hist;
       MiniJson p_wham;

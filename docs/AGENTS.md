@@ -3868,14 +3868,22 @@ table, `predict` applies a saved model, `columns` lists a table's columns and
 
     ecce-umbrella windows <pull calc> [--spacing 0.1] [--from D] [--to D]
     ecce-umbrella extract <pull calc> --out DIR [same choices]
-    ecce-umbrella wham <window calc>... [--bins 200] [--temp 300] [--zero end|min|none] [--jacobian]
+    ecce-umbrella wham <window calc>... [--bins 200] [--temp 300] [--begin PS] [--zero end|min|none] [--jacobian]
 
 Umbrella sampling from a stored GROMACS pull run; talks to no ECCE session.
 `windows` lists the frames of the pull trajectory at the chosen spacing of the
 pull coordinate (frame, time, distance); `extract` writes `window_NN.gro` (the
 whole system, box included) into `DIR`; `wham` runs `gmx wham` on the windows'
 `topol.tpr` and `pullf.xvg` and prints the PMF (kJ/mol) and the histograms,
-with overlap warnings. In a study a window's property `ecce:umbrella.pull` is
+with overlap warnings. `--begin PS` leaves out the first PS ps of each window,
+counted from that window's own start whatever its clock (0, everything, by
+default). For each window it gives the mean distance, the spread (standard
+deviation) and the shift of the mean from the first half of the run to the
+second (JSON `drift`, one entry per window; CSV columns `window`,
+`left_out_ps`, `mean_nm`, `spread_nm`, `shift_nm`, `still_moving` beside the
+first rows); a window whose mean shifts by more than its spread is still moving
+and is named in JSON `moving`. In the Builder script:
+`umbrellawham [jacobian] [noise=<kJ/mol>] [begin=<ps>]`. In a study a window's property `ecce:umbrella.pull` is
 the NAME of its pull run in the same study (older ones hold a full address, of
 which only the name counts), so a study can be moved or copied. Files are looked for in a calculation's `Outputs`
 folder, then in the folder itself. `gmx` is `--gmx`, else `$ECCE_GROMACS`,

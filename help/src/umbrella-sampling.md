@@ -107,11 +107,26 @@ WHAM shows:
   barrier above the deepest minimum, and the highest minus the lowest PMF
   value. Smaller wiggles are statistical noise and are not listed.
 
+**Leave out the first ... ps of each window.** A window starts from a frame of
+the pull run, and its distance may drift before it settles. WHAM takes every
+point as settled, so such a beginning distorts the PMF. The time counts from the
+start of each window's own production run, and 0 uses everything. When a time is
+left out, the summary, **Details...** and the .csv file say so.
+
+ECCE compares the mean distance in the first and the second half of each
+window (of what is left, if a beginning is left out). When it moves by more
+than the spread (standard deviation) of the distance in that window, the
+summary names it: "Window at 0.85 nm is still moving: run it longer or leave
+out its beginning". Leave out more until the PMF no longer changes; if the
+window is still named, it needs a longer run. A window that is not named can
+still be drifting slowly: compare the numbers in **Details...**.
+
 **Details...** opens the full text in a window of its own, which can be
 resized and from which text can be selected and copied: every minimum and
 maximum found (significant ones marked `*`), the range shown, the overlap of
 each pair of neighbouring windows in per cent, the warnings, the window
-calculations used and the `gmx wham` command. It has its own **Export
+calculations used (each with its mean distance, its spread and how far its mean
+moves from the first half to the second, in nm) and the `gmx wham` command. It has its own **Export
 .csv...**. The picture of the page (the PMF, the histograms and the short
 summary) leaves these details out.
 
@@ -121,7 +136,9 @@ since `gmx wham` extrapolates there and the profile shoots up.
 
 **Export .csv...** writes the whole PMF, including the cut ends (column
 `supported` is 0 there), every minimum and maximum found (`extremum`, with
-`significant` 1 for those in the summary) and the histograms.
+`significant` 1 for those in the summary) and the histograms. The last six
+columns hold one row per window: `window`, `left_out_ps`, `mean_nm`,
+`spread_nm`, `shift_nm` and `still_moving` (1 or 0).
 
 **Remove the 2RT ln r volume term.** Along a distance between two centres of
 mass, more space is available at larger distances (a shell of radius r has
@@ -219,5 +236,5 @@ longer pull run) before extracting windows.
 ```
 ecce-umbrella windows <pull calc> [--spacing 0.1] [--from D] [--to D]
 ecce-umbrella extract <pull calc> --out DIR [--spacing 0.1]
-ecce-umbrella wham <window calc>... [--temp 300] [--bins 200] [--jacobian]
+ecce-umbrella wham <window calc>... [--temp 300] [--bins 200] [--begin 500] [--jacobian]
 ```

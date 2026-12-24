@@ -1,4 +1,5 @@
 #include <wx/tokenzr.h>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
@@ -63,7 +64,7 @@ IMPLEMENT_DYNAMIC_CLASS(PullPanel, PropertyPanel)
 PullPanel::PullPanel()
   : PropertyPanel(), p_force(NULL), p_dist(NULL), p_text(NULL),
     p_book(NULL), p_spacing(NULL), p_from(NULL), p_to(NULL), p_eq(NULL),
-    p_prod(NULL), p_noise(NULL), p_detailsDlg(NULL), p_detailsText(NULL), p_info(NULL), p_jacobian(NULL), p_windows(NULL),
+    p_prod(NULL), p_noise(NULL), p_begin(NULL), p_detailsDlg(NULL), p_detailsText(NULL), p_info(NULL), p_jacobian(NULL), p_windows(NULL),
     p_pmf(NULL), p_hist(NULL), p_haveWham(false)
 {
 }
@@ -73,7 +74,7 @@ PullPanel::PullPanel(IPropCalculation *calculation,
         const wxSize& size, long style, const wxString& name)
   : PropertyPanel(), p_force(NULL), p_dist(NULL), p_text(NULL),
     p_book(NULL), p_spacing(NULL), p_from(NULL), p_to(NULL), p_eq(NULL),
-    p_prod(NULL), p_noise(NULL), p_detailsDlg(NULL), p_detailsText(NULL), p_info(NULL), p_jacobian(NULL), p_windows(NULL),
+    p_prod(NULL), p_noise(NULL), p_begin(NULL), p_detailsDlg(NULL), p_detailsText(NULL), p_info(NULL), p_jacobian(NULL), p_windows(NULL),
     p_pmf(NULL), p_hist(NULL), p_haveWham(false)
 {
   Create(calculation, parent, id, pos, size, style, name);
@@ -166,13 +167,16 @@ bool PullPanel::Create(IPropCalculation *calculation,
   u->SetSizer(us);
   p_book->AddPage(u, "Umbrella sampling");
   wxWrapSizer *row = new wxWrapSizer(wxHORIZONTAL);
-  auto field = [&](const char *label, const char *value, wxTextCtrl **out) {
+  auto field = [&](const char *label, const char *value, wxTextCtrl **out,
+                   const char *after = 0) {
     //  label and field wrap together
     wxBoxSizer *pair = new wxBoxSizer(wxHORIZONTAL);
     pair->Add(new wxStaticText(u, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
     *out = new wxTextCtrl(u, wxID_ANY, value);
     (*out)->SetMinSize(wxSize((*out)->GetTextExtent("0000000").x + 20, -1));
     pair->Add(*out, 0, wxLEFT, 3);
+    if (after)
+      pair->Add(new wxStaticText(u, wxID_ANY, after), 0, wxLEFT | wxALIGN_CENTER_VERTICAL, 3);
     row->Add(pair, 0, wxRIGHT | wxBOTTOM, 10);
   };
   field("Spacing (nm)", "0.1", &p_spacing);
@@ -185,6 +189,9 @@ bool PullPanel::Create(IPropCalculation *calculation,
   p_noise->SetHint("kT");
   p_noise->SetToolTip("Minima and maxima that differ from their neighbour by less than "
                       "this are not listed (empty: kT, 2.5 kJ/mol at 300 K)");
+  field("Leave out the first", "0", &p_begin, "ps of each window");
+  p_begin->SetToolTip("Run WHAM without the beginning of each production run, where the "
+                      "distance may still be settling (0: everything is used)");
   us->Add(row, 0, wxEXPAND | wxALL, 4);
   wxWrapSizer *b1 = new wxWrapSizer(wxHORIZONTAL);
   b1->Add(new wxButton(u, ID_FIND, "Find windows"), 0, wxRIGHT | wxBOTTOM, 6);
@@ -244,6 +251,17 @@ double PullPanel::noiseValue() const
   double v = 0;
   if (!p_noise || !p_noise->GetValue().Trim().ToDouble(&v) || v < 0) return 0;
   return v;
+}
+
+bool PullPanel::beginValue(double *ps)
+{
+  *ps = 0;
+  if (!p_begin) return true;
+  const wxString text = p_begin->GetValue().Trim().Trim(false);
+  if (text.empty()) return true;
+  if ((text.ToDouble(ps) || text.ToCDouble(ps)) && std::isfinite(*ps) && *ps >= 0) return true;
+  umbrellaSay("The time to leave out of each window must be a number of ps, 0 or more.");
+  return false;
 }
 
 void PullPanel::umbrellaSay(const wxString& text)
@@ -333,7 +351,9 @@ bool PullPanel::umbrellaWham(bool jacobian)
   MiniJson j;
   std::string why;
   int used = 0;
-  if (!UmbrellaWindows::wham(t, temp, jacobian, noiseValue(), false, &j, 0, &used, &why)) {
+  double begin = 0;
+  if (!beginValue(&begin)) return false;
+  if (!UmbrellaWindows::wham(t, temp, jacobian, noiseValue(), begin, false, &j, 0, &used, &why)) {
     umbrellaSay(U8(why));
     return false;
   }
@@ -356,6 +376,9 @@ bool PullPanel::umbrellaWham(bool jacobian)
   //  extrema above the noise, the barriers. Everything else is in Details.
   wxString text = wxString::Format("%d windows of the pull run ", used) +
                   U8(t->getName()) + wxString::Format(", %g K.", temp);
+  const wxString leftOut = begin > 0
+      ? wxString::Format("\nThe first %g ps of each window are left out.", begin) : wxString();
+  text += leftOut;
   const double gmin = j.get("global_minimum").isNull() ? 0
                     : numOf(j.get("global_minimum").get("distance"));
   for (const MiniJson& m : j.get("minima").items())
@@ -372,6 +395,8 @@ bool PullPanel::umbrellaWham(bool jacobian)
   if (nwarn)
     text += wxString::Format("\n%d gap%s between windows: see Details...", nwarn,
                              nwarn == 1 ? "" : "s");
+  const wxString moving = U8(j.get("moving").str());
+  if (!moving.empty()) text += "\n" + moving + ".";
 
   wxString d = wxString::Format("PMF from %d windows at %g K%s.\nProfile shown from %.3f "
       "to %.3f nm (the ends without histogram data are cut).\nExtrema are significant "
@@ -391,10 +416,25 @@ bool PullPanel::umbrellaWham(bool jacobian)
                           U8(o.get("from").str()), U8(o.get("to").str()),
                           numOf(o.get("at")), 100 * numOf(o.get("overlap")));
   for (const MiniJson& m : j.get("warnings").items()) d += "\nwarning: " + U8(m.str());
-  d += "\n\nWindows:";
-  int wn = 0;
-  for (const MiniJson& w : j.get("windows").items())
-    d += wxString::Format("\n%2d  %s", ++wn, U8(w.str()).AfterLast('/'));
+  d += "\n" + leftOut;
+  d += "\nWindows: mean distance, its spread, and how far the mean moves from the\n"
+       "first half of the run to the second (nm):";
+  size_t wn = 0;
+  const std::vector<MiniJson>& drift = j.get("drift").items();
+  for (const MiniJson& w : j.get("windows").items()) {
+    const wxString name = U8(w.str()).AfterLast('/');
+    if (wn < drift.size() && !drift[wn].isNull()) {
+      const MiniJson& m = drift[wn];
+      d += wxString::Format("\n%2d  %6.3f  %5.3f  %+6.3f  %s%s", (int)wn + 1,
+                            numOf(m.get("mean")), numOf(m.get("spread")),
+                            numOf(m.get("shift")), name,
+                            m.get("moving").boolean() ? "  still moving" : "");
+    } else {
+      d += wxString::Format("\n%2d  no distances stored    %s", (int)wn + 1, name);
+    }
+    wn++;
+  }
+  if (!moving.empty()) d += "\n" + moving + ".";
   d += "\n\nCommands:";
   for (const MiniJson& c : j.get("commands").items()) d += "\n" + U8(c.str());
   p_details = d;
@@ -413,7 +453,9 @@ bool PullPanel::umbrellaExport(const wxString& path)
   if (DynamicsModel *dm = model.getDynamicsModel())
     if (dm->getNVTTemperature() > 0) temp = dm->getNVTTemperature();
   std::string text, why;
-  if (!UmbrellaWindows::wham(t, temp, p_jacobian->GetValue(), noiseValue(), true, 0,
+  double begin = 0;
+  if (!beginValue(&begin)) return false;
+  if (!UmbrellaWindows::wham(t, temp, p_jacobian->GetValue(), noiseValue(), begin, true, 0,
                              &text, 0, &why)) {
     umbrellaSay(U8(why));
     return false;

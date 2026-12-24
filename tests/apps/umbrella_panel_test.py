@@ -268,7 +268,9 @@ def main():
              "umbrellawham" + (" jacobian" if args.jacobian else ""), "umbrellaexport %s" % csv,
              "umbrellashot %s 900 600" % shot, "umbrellastate", "wait 1500", "shot page",
              "umbrelladetails", "wait 1500", "shot details", "umbrelladetails close",
-             "umbrellaanalysis gyrate", "wait 1500", "shot analysis", "quit"],
+             "umbrellaanalysis gyrate", "wait 1500", "shot analysis",
+             "umbrellawham begin=2", "umbrellaexport %s.begin" % csv,
+             "umbrellawham begin=soon", "quit"],
             png, "umbrella", {"ECCE_PANEL_MODE": args.panel_mode, "ECCE_OPEN_PANEL": "Pull Force",
                               "ECCE_OPEN_PANEL_SIZE": "1000x1000"})
         for l in text.splitlines():
@@ -280,6 +282,14 @@ def main():
         check(wh and int(wh.group(1)) == 1 and int(wh.group(2)) >= len(wins) - 1,
               "WHAM drew the PMF and %s histograms" % (wh.group(2) if wh else "no"))
         check("umbrellaexport ok" in text and "umbrellashot ok" in text, "export and shot reported ok")
+        # the time left out of each window (#1503) reaches the CSV
+        try:
+            head, first = open(csv + ".begin").read().splitlines()[:2]
+            left = dict(zip(head.split(","), first.split(","))).get("left_out_ps")
+        except (OSError, ValueError):
+            left = None
+        check(left and float(left) == 2, "the field leaves out 2 ps of each window (%s)" % left)
+        check(text.count("BUILDER: umbrellawham failed") == 1, "a time that is no number is refused")
         det = re.search(r"BUILDER: umbrelladetails ok lines=(\d+)", text)
         check(det and int(det.group(1)) > 10, "Details... opened its window (%s lines)"
               % (det.group(1) if det else "no"))

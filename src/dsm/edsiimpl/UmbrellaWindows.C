@@ -339,6 +339,7 @@ bool UmbrellaWindows::find(MdTask *pull, double spacing, const string& from,
 }
 
 bool UmbrellaWindows::wham(MdTask *pull, double temperature, bool jacobian, double noise,
+                           double begin,
                            bool csv, MiniJson *json, string *csvText,
                            int *used, string *why)
 {
@@ -370,6 +371,10 @@ bool UmbrellaWindows::wham(MdTask *pull, double temperature, bool jacobian, doub
   if (noise > 0) {
     snprintf(tbuf, sizeof tbuf, "%g", noise);
     args.push_back("--noise"); args.push_back(tbuf);
+  }
+  if (begin > 0) {
+    snprintf(tbuf, sizeof tbuf, "%.10g", begin);
+    args.push_back("--begin"); args.push_back(tbuf);
   }
   if (!csv) return runCli(args, json, why);
   const Spawn::Result run = umbrella("--csv", args);

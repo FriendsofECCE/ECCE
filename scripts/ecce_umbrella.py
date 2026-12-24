@@ -11,9 +11,13 @@ this prints with --json.
   ecce-umbrella extract <pull calc> --out DIR [same choices]
                      writes window_NN.gro (the whole system, box included)
   ecce-umbrella wham <window calc>... [--bins 200] [--temp 300]
-                     [--zero end|min|none] [--jacobian]
+                     [--begin PS] [--zero end|min|none] [--jacobian]
                      gmx wham on the windows' topol.tpr and pullf.xvg: the PMF
-                     (kJ/mol) and the histograms, with overlap warnings
+                     (kJ/mol) and the histograms, with overlap warnings;
+                     per window the mean distance, its spread and how far
+                     the mean moves from the first half to the second.
+                     --begin leaves out the first PS ps of each window,
+                     counted from that window's own start
 
 A calculation's files are looked for in its Outputs folder, then in the folder
 itself.  The pull coordinate comes from pullx.xvg/pullf.xvg, else from the
@@ -192,6 +196,68 @@ def _write_pullf(calc, path):
     return True
 
 
+def _from_own_start(src, path, begin, name):
+    """Copy a pullf.xvg with its times counted from its first row.
+
+    gmx wham -b is one time for all windows, on the clock in the files, and a
+    window that continues another run starts at that run's end."""
+    t0 = last = None
+    kept = 0
+    with open(src, errors="replace") as f, open(path, "w") as h:
+        for line in f:
+            if line.startswith(("@", "#")) or not line.strip():
+                h.write(line)
+                continue
+            v = line.split(None, 1)
+            t = float(v[0])
+            if t0 is None:
+                t0 = t
+            last = t - t0
+            kept += last >= begin - 1e-6
+            h.write("%.4f\t%s" % (last, v[1] if len(v) > 1 else "\n"))
+    if t0 is None:
+        raise Failure("the pull force of %s is empty" % name)
+    if kept < 2:
+        raise Failure("nothing is left of the window %s: it is %g ps long, and the "
+                      "first %g ps are to be left out" % (name, last, begin))
+
+
+def window_drift(calc, begin):
+    """Mean distance, spread (standard deviation) and the shift of the mean
+    from the first half to the second, after `begin` ps; None without data."""
+    try:
+        t, x, _ = pull_series(calc)
+    except Failure:
+        return None
+    if not t:
+        return None
+    pts = [(a - t[0], b) for a, b in zip(t, x) if a - t[0] >= begin - 1e-6]
+    if len(pts) < 4:
+        return None
+    mid = 0.5 * (pts[0][0] + pts[-1][0])
+    one = [b for a, b in pts if a < mid]
+    two = [b for a, b in pts if a >= mid]
+    if not one or not two:
+        return None
+    mean = sum(b for _, b in pts) / len(pts)
+    spread = math.sqrt(sum((b - mean) ** 2 for _, b in pts) / len(pts))
+    shift = sum(two) / len(two) - sum(one) / len(one)
+    return {"mean": mean, "spread": spread, "shift": shift, "time": pts[-1][0] - pts[0][0],
+            "moving": abs(shift) > spread}
+
+
+def moving_sentence(drift):
+    at = ["%.2f" % d["mean"] for d in sorted((d for d in drift if d and d["moving"]),
+                                             key=lambda d: d["mean"])]
+    if not at:
+        return ""
+    if len(at) == 1:
+        return ("Window at %s nm is still moving: run it longer or leave out its beginning"
+                % at[0])
+    return ("Windows at %s and %s nm are still moving: run them longer or leave out their "
+            "beginning" % (", ".join(at[:-1]), at[-1]))
+
+
 def overlaps(hx, hists):
     """Normalised overlap of each window's histogram with the next one's (by mean)."""
     def mean(h):
@@ -321,6 +387,8 @@ def do_wham(a, gmx):
     calcs = [GA.calc_dir(c) for c in a.calcs]
     if len(calcs) < 2:
         raise Failure("WHAM needs at least two windows")
+    if not (math.isfinite(a.begin) and a.begin >= 0):
+        raise Failure("the time to leave out must be 0 ps or more")
     work = tempfile.mkdtemp(prefix="ecce-wham-")
     try:
         tprs, pfs = [], []
@@ -333,6 +401,10 @@ def do_wham(a, gmx):
                 pf = os.path.join(work, "pullf_%03d.xvg" % i)
                 if not _write_pullf(c, pf):
                     raise Failure("%s has no pull force (pullf.xvg or PULLFORCE)" % c)
+            if a.begin > 0:
+                own = os.path.join(work, "from_start_%03d.xvg" % i)
+                _from_own_start(pf, own, a.begin, os.path.basename(c.rstrip("/")))
+                pf = own
             tprs.append(tpr)
             pfs.append(pf)
         with open(os.path.join(work, "tpr.dat"), "w") as h:
@@ -343,7 +415,7 @@ def do_wham(a, gmx):
                 "-hist", "histo.xvg", "-unit", "kJ", "-bins", str(a.bins),
                 "-temp", "%g" % a.temp]
         # gmx wham skips the first 50 ps unless told otherwise
-        args += ["-b", "%g" % a.begin]
+        args += ["-b", "%.10g" % a.begin]
         g = GA.Gmx(gmx, work, a.threads)
         g.run(args)
         prof = GA.read_xvg(os.path.join(work, "profile.xvg"))[0]
@@ -371,7 +443,9 @@ def do_wham(a, gmx):
     warnings = ["windows %d and %d barely overlap near %.3f nm (%.0f %%): add a window there"
                 % (o["from"], o["to"], o["at"], 100 * o["overlap"])
                 for o in ov if o["overlap"] < MIN_OVERLAP]
+    drift = [window_drift(c, a.begin) for c in calcs]
     return {"analysis": "wham", "windows": calcs, "temperature": a.temp,
+            "begin": a.begin, "drift": drift, "moving": moving_sentence(drift),
             "jacobian": a.jacobian, "zero": a.zero, "noise": noise,
             "pmf": {"distance": tx, "pmf": ty, "unit": "kJ/mol"},
             "pmf_full": {"distance": x, "pmf": y},
@@ -409,6 +483,16 @@ def text_report(res):
                       "minimum\n" % (m["distance"], m["pmf"], m["height"]))
         if res["depth"] is not None:
             out.write("highest - lowest: %.2f kJ/mol\n" % res["depth"])
+        if res["begin"] > 0:
+            out.write("the first %g ps of each window are left out\n" % res["begin"])
+        out.write("%6s %9s %9s %9s  %s\n" % ("window", "mean/nm", "spread/nm", "shift/nm",
+                                             "(shift of the mean, first half to second)"))
+        for i, d in enumerate(res["drift"]):
+            out.write("%6d %9.3f %9.3f %+9.3f%s\n" % (i + 1, d["mean"], d["spread"], d["shift"],
+                      "  still moving" if d["moving"] else "") if d else
+                      "%6d  no distances stored\n" % (i + 1))
+        if res["moving"]:
+            out.write(res["moving"] + "\n")
         for w in res["warnings"]:
             out.write("warning: %s\n" % w)
     return out.getvalue()
@@ -421,16 +505,27 @@ def csv_report(res):
         # the full profile and every extremum; the panel shows the supported part
         n = len(res["histograms"]["counts"])
         w.writerow(["distance_nm", "pmf_kJ_per_mol", "supported", "extremum", "significant"] +
-                   ["hist_%d" % (i + 1) for i in range(n)])
+                   ["hist_%d" % (i + 1) for i in range(n)] +
+                   ["window", "left_out_ps", "mean_nm", "spread_nm", "shift_nm", "still_moving"])
         hx = res["histograms"]["distance"]
         ext = {e["distance"]: e for e in res["extrema"]}
         lo, hi = res["supported"]["from"], res["supported"]["to"]
-        for i, (x, y) in enumerate(zip(res["pmf_full"]["distance"], res["pmf_full"]["pmf"])):
-            e = ext.get(x)
-            row = [x, y, int(lo <= x <= hi), e["kind"] if e else "",
-                   (int(e["significant"]) if e else "")]
-            if i < len(hx):
-                row += [c[i] for c in res["histograms"]["counts"]]
+        # one table: the windows' own columns stand beside the first rows
+        px, py = res["pmf_full"]["distance"], res["pmf_full"]["pmf"]
+        for i in range(max(len(px), len(res["drift"]))):
+            if i < len(px):
+                e = ext.get(px[i])
+                row = [px[i], py[i], int(lo <= px[i] <= hi), e["kind"] if e else "",
+                       (int(e["significant"]) if e else "")]
+            else:
+                row = [""] * 5
+            row += [c[i] if i < len(hx) else "" for c in res["histograms"]["counts"]]
+            if i < len(res["drift"]):
+                d = res["drift"][i]
+                row += [i + 1, res["begin"]] + ([d["mean"], d["spread"], d["shift"],
+                                                 int(d["moving"])] if d else [""] * 4)
+            else:
+                row += [""] * 6
             w.writerow(row)
     else:
         w.writerow(["window", "frame", "time_ps", "distance_nm"])
@@ -458,7 +553,7 @@ def main(argv=None):
     s.add_argument("calcs", nargs="+")
     s.add_argument("--bins", type=int, default=200)
     s.add_argument("--temp", type=float, default=300.0)
-    s.add_argument("--begin", type=float, default=0.0, help="ps of each window to skip")
+    s.add_argument("--begin", type=float, default=0.0, help="ps to leave out, from each window's own start (0)")
     s.add_argument("--zero", choices=("end", "min", "none"), default="end")
     s.add_argument("--jacobian", action="store_true")
     s.add_argument("--noise", type=float, default=0.0,
