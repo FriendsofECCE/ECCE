@@ -1,6 +1,7 @@
+#include "util/BackgroundWork.H"
 #include "util/Spawn.H"
 #include "util/UnitDisplay.H"
-#include <thread>
+#include <atomic>
 #include "util/VibFrequency.H"
 #include "util/Ecce.H"
 #include "dsm/ICalculation.H"
@@ -232,6 +233,7 @@ NModePanel::~NModePanel()
    //  The animation timer must not fire into a destroyed panel.
    unsubscribe();
    delete p_timer;
+   delete p_pedTimer;
    //  Destroy callbacks while their panel is still alive; frame destruction
    //  itself is deferred by wxWidgets.
    if (p_spectrumPop) p_spectrumPop->setClickHandler(0);
@@ -2344,15 +2346,36 @@ void NModePanel::analyseModes()
 }
 
 
+static const char *PED_FALLBACK =
+   " The shares shown are the kinetic energy distribution along bond "
+   "stretches, bends and torsions, normalised to 100 %.";
+
+struct NModePanel::PedJob
+{
+   VibInput in;
+   vector<double> hess;
+   std::shared_ptr<VibPedResult> result = std::make_shared<VibPedResult>();
+   bool ok = false;
+   std::atomic<bool> done{false};
+
+   void run()
+   {
+      try { ok = VibPed::compute(in, vector<double>(), hess, *result); }
+      catch (...) { result->message = "The calculation failed."; }
+      done = true;
+   }
+};
+
+
 //  The potential energy distribution needs the stored Hessian; where it
 //  is missing or refused the present measure stays and the sentence in
 //  p_pedWhy says which one the numbers are.
 void NModePanel::startPed()
 {
-   const wxString fallback = " The shares shown are the kinetic energy distribution along bond "
-                             "stretches, bends and torsions, normalised to 100 %.";
+   const wxString fallback(PED_FALLBACK);
    p_ped.reset();
-   p_pedPending.reset();
+   p_pedJob.reset();      // a worker still at it finishes alone
+   if (p_pedTimer) p_pedTimer->Stop();
    p_pedBusy = false;
    p_pedWhy = "No Hessian is stored with this calculation." + fallback;
    IPropCalculation *expt = getCalculation();
@@ -2376,42 +2399,48 @@ void NModePanel::startPed()
    vector<double> hess;
    for (int i = 0; i < h->rows(); i++) hess.push_back(h->value(i));
 
-   auto res = std::make_shared<VibPedResult>();
-   auto work = [in, hess, res]() {
-      try { return VibPed::compute(in, vector<double>(), hess, *res); }
-      catch (...) { res->message = "The calculation failed."; return false; }
-   };
-   auto finish = [this, fallback](bool ok, const std::shared_ptr<VibPedResult>& r) {
-      p_pedBusy = false;
-      if (ok) {
-         p_ped = r;
-         p_pedWhy = "Potential energy distribution from the stored Hessian. A share is the "
-                    "diagonal term of one coordinate; the cross terms are not shared out, "
-                    "so a mode can add up to more or less than 100 %.";
-      } else {
-         p_ped.reset();
-         p_pedWhy = wxString::FromUTF8(r->message.c_str()) + fallback;
-      }
-      applyPed();
-   };
+   auto job = std::make_shared<PedJob>();
+   job->in = in;
+   job->hess.swap(hess);
    //  0.4 s for 50 atoms, 3 s for 100: small molecules here, the rest on a thread.
    if (nat < 40) {
-      finish(work(), res);
+      job->run();
+      finishPed(job->ok, job->result);
       return;
    }
    p_pedBusy = true;
-   p_pedPending = res;
+   p_pedJob = job;
    p_pedWhy = "The potential energy distribution is being calculated; until it is ready the "
               "shares are the kinetic energy distribution along bond stretches, bends and "
               "torsions, normalised to 100 %.";
-   wxWeakRef<wxWindow> self(this);
-   std::thread([work, res, self, finish]() {
-      const bool ok = work();
-      wxTheApp->CallAfter([work, res, self, finish, ok]() {
-         NModePanel *panel = static_cast<NModePanel*>(self.get());
-         if (panel && panel->p_pedPending == res) finish(ok, res);
+   if (!p_pedTimer) {
+      p_pedTimer = new wxTimer();      // its own handler: the panel's is the animation's
+      p_pedTimer->Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+         if (!p_pedJob || !p_pedJob->done) return;
+         const std::shared_ptr<PedJob> ready = p_pedJob;
+         p_pedJob.reset();
+         p_pedTimer->Stop();
+         finishPed(ready->ok, ready->result);
       });
-   }).detach();
+   }
+   p_pedTimer->Start(100);
+   BackgroundWork::start([job]() { job->run(); });
+}
+
+
+void NModePanel::finishPed(bool ok, const std::shared_ptr<VibPedResult>& result)
+{
+   p_pedBusy = false;
+   if (ok) {
+      p_ped = result;
+      p_pedWhy = "Potential energy distribution from the stored Hessian. A share is the "
+                 "diagonal term of one coordinate; the cross terms are not shared out, "
+                 "so a mode can add up to more or less than 100 %.";
+   } else {
+      p_ped.reset();
+      p_pedWhy = wxString::FromUTF8(result->message.c_str()) + PED_FALLBACK;
+   }
+   applyPed();
 }
 
 
