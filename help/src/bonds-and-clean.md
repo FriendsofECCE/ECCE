@@ -149,3 +149,9 @@ method and basis set. A bond order is not a bond energy, it is not measured,
 and it changes with the basis set, most of all with diffuse functions. Polar
 bonds often come out lower than the number of lines in the Lewis structure,
 since the electrons are shared unequally. Pairs below 0.1 are left out.
+
+Tick **Show on the bonds in the Viewer** under the table to write each bond
+order on its bond. The numbers follow the molecule when you turn it. A number
+that would cover an atom or another number is left out until you turn or zoom
+in. They belong to the final geometry and are not drawn on any other. Untick
+the box or close the panel to remove them.

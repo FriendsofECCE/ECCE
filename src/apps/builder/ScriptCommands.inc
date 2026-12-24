@@ -17,6 +17,7 @@
 {"bondkind", TAB_SCRIPT},
 {"bondlabels", SCENE_SCRIPT},
 {"bondlen", TAB_SCRIPT},
+{"bondnumbers", TAB_SCRIPT},
 {"bondorders", TAB_SCRIPT},
 {"bonds", TAB_SCRIPT},
 {"calcdiffraction", TAB_SCRIPT},

@@ -100,7 +100,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
 `bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
-`bondorders` `bonds` `calcdiffraction` `calcframe` `calclayer` `calcmeasure`
+`bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcframe` `calclayer` `calcmeasure`
 `calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser` `clean`
 `click` `comparewith` `constraints` `context` `coords` `coordsraw`
 `counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
@@ -928,7 +928,12 @@ atom pair (`C1-O2`, atoms from 1), columns distance (angstrom) and Mayer bond
 order, pairs above 0.1, final geometry. ECCE-QM (`begin bond_orders mayer` in
 its output) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is
 ticked in Theory Details. Calculations stored earlier get it when their output
-is parsed again.
+is parsed again. The box "Show on the bonds in the Viewer" (off when the panel
+opens) writes each order on its bond with two decimals; a number that would
+cover an atom or another number is left out until the view is turned or zoomed,
+and none is drawn on a structure whose distances are not those of the table.
+Builder script: `viewer Bond Orders` ticks and unticks the box, `bondnumbers`
+prints what the last redraw wrote (`1-2 1.46 at X,Y`, pixels from the lower left).
 
 ### Which scan/IRC point a panel's data belongs to (#1231)
 

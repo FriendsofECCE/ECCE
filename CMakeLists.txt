@@ -3381,6 +3381,12 @@ add_test(NAME energy_unit_choice COMMAND energy_unit_choice_test)
 add_executable(atommap_test tests/atommap/atommap_test.C)
 target_link_libraries(atommap_test PRIVATE eccetdat ecceutil)
 add_test(NAME atommap COMMAND atommap_test ${CMAKE_SOURCE_DIR})
+# Numbers on the bonds (#576)
+add_executable(bondnumbers_test tests/bondnumbers/bondnumbers_test.C)
+target_include_directories(bondnumbers_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+add_test(NAME bondnumbers COMMAND bondnumbers_test)
+set_tests_properties(bondnumbers PROPERTIES TIMEOUT 30)
+
 # Construction labels of the model MO diagram (#458)
 add_executable(modellabels_test tests/modellabels/modellabels_test.C)
 target_include_directories(modellabels_test PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -8829,6 +8835,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/atom_opacity
     apps/nmode_edit
     apps/bond_dipoles
+    apps/bond_order_numbers
     apps/builder_click_camera
     apps/builder_edit
     apps/builder_hbonds

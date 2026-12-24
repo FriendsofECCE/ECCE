@@ -341,7 +341,7 @@
   <PropertyPanel>
     <name>Bond Orders</name>
     <group>Charges</group>
-    <class>TablePanel</class>
+    <class>BondOrderPanel</class>
     <consumer>true</consumer>
     <property name="BONDORDER"/>
   </PropertyPanel>
