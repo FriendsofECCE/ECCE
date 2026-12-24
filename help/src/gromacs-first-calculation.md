@@ -168,6 +168,12 @@ in the ECCE installation: the PDB file, the Prepare recipe, the three
 your own settings against. To open it in the Organizer, choose
 **File > Open Example Calculations** and the **Computational** set.
 
+## A common mistake
+
+Starting **Dynamics** without **Optimize** and **Equilibrate**. The water that
+Prepare adds leaves some atoms too close together; the forces are then so large
+that the run stops, often with a warning about LINCS.
+
 ## What the runs are not
 
 Steps of 2 ps and 4 ps are not a simulation of a protein: the Trp-cage folds
