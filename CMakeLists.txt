@@ -8124,6 +8124,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_emptybox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # #1421: the editor's Chemical System thumbnail for a docking calculation,
+  # with a gateway in the session to start the renderer.  Same prerequisites.
+  add_test(NAME apps_calced_thumbnail
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_thumbnail_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_thumbnail PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # #1320: binding pockets to the Vina search box (script hook); needs Xvfb
   # and the 1IEP fixture, skips (77) otherwise.
   add_test(NAME apps_pocket_box

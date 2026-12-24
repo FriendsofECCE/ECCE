@@ -247,6 +247,15 @@ class CalcEd: public CalcEdGUI,
     void refreshAllFields();
     void refreshChemSysFields();
     void refreshChemSysThumb();
+    //  Ask the thumbnail renderer for a picture of this calculation's
+    //  structure, once: a calculation stored by anything but the Builder
+    //  (docking set-up, an import) has none, and the box showed the plain
+    //  icon with no structure in it (#1421).
+    void requestChemSysThumb();
+    //  "stored=<yes|no|empty> shown=<thumbnail|icon> size=<w>x<h> ink=<n>":
+    //  what the Chemical System box draws, for the check that it is a picture
+    //  of the structure and not a blank square (#1421).
+    std::string chemSysThumbInfo();
     void refreshBasisSetFields();
     void refreshDetailsFields();
 
@@ -463,6 +472,7 @@ class CalcEd: public CalcEdGUI,
     CalcEdMessages *messages() const { return p_msgs; }
 
   private:
+    friend class CalcEdMessages;
     friend class SetupArea;
     friend class BasisPanel;
     SetupArea *p_setupArea = nullptr;
@@ -481,6 +491,7 @@ class CalcEd: public CalcEdGUI,
 
     WxFeedback *p_feedback;
     EcceTool   *p_builderTool;
+    std::map<std::string, long> p_thumbAsked;   // calculation -> when the renderer was asked
     // The "Results" box under the buttons once the job is submitted: the
     // Viewer icon, and Terminate (job live) or Duplicate and Reset (ended).
     wxStaticBoxSizer *p_resultsRow = nullptr;
