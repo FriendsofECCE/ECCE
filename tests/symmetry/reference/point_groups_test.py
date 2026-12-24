@@ -21,7 +21,7 @@ import compare_random as C
 import symref as S
 
 THRESHOLD = 0.01
-CHARGE = {"U": 92, "H": 1, "C": 6, "N": 7, "O": 8, "B": 5, "F": 9, "Cl": 17, "Fe": 26,
+CHARGE = {"He": 2, "U": 92, "H": 1, "C": 6, "N": 7, "O": 8, "B": 5, "F": 9, "Cl": 17, "Fe": 26,
           "Co": 27, "Br": 35, "Pt": 78}
 
 
@@ -112,6 +112,33 @@ C20H20 = [("C",) + p for p in
                   signed((1, 1, 1)) + [q for w in cyclic(0, 1 / PHI, PHI) for q in signed(w)]})]
 C20H20 += [("H",) + tuple(c * (1 + 1.09 / math.hypot(*a[1:])) for c in a[1:])
            for a in list(C20H20)]
+
+
+def rotations():
+    """The 60 rotations of an icosahedron with vertices at (0, 1, PHI)."""
+    def about(axis, degrees):
+        r = math.hypot(*axis)
+        x, y, z = (v / r for v in axis)
+        c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        t = 1 - c
+        return ((c + x * x * t, x * y * t - z * s, x * z * t + y * s),
+                (y * x * t + z * s, c + y * y * t, y * z * t - x * s),
+                (z * x * t - y * s, z * y * t + x * s, c + z * z * t))
+    gens = about((0, 1, PHI), 72), about((1, 1, 1), 120)
+    ops = [((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+    for o in ops:
+        for g in gens:
+            q = tuple(tuple(sum(g[i][k] * o[k][j] for k in range(3)) for j in range(3))
+                      for i in range(3))
+            if all(max(abs(q[i][j] - r[i][j]) for i in range(3) for j in range(3)) > 1e-6
+                   for r in ops):
+                ops.append(q)
+    return ops
+
+
+# One atom 0.6 A off every mirror plane, turned by the 60 rotations.
+CHIRAL60 = [("He",) + tuple(sum(row[k] * (3.3, 1.7, 3.5)[k] for k in range(3)) for row in o)
+            for o in rotations()]
 C7H7 = ring("C", 7, 1.612) + ring("H", 7, 2.70)
 
 # Angles off the half degrees at which the Fortran tries twofold axes.
@@ -163,6 +190,18 @@ MOLECULES = [
     ("two C7H7 rings, twisted by 10 degrees", "D7", sandwich(7, 1.612, 2.70, 1.7, 10, "Fe")),
     ("two C9H9 rings, eclipsed", "D9H", sandwich(9, 2.05, 3.13, 1.7, 0, "U")),
     ("two C9H9 rings, staggered", "D9D", sandwich(9, 2.05, 3.13, 1.7, 20, "U")),
+    ("ring C10H10", "D10H", ring("C", 10, 2.26) + ring("H", 10, 3.35)),
+    ("two C10H10 rings, staggered", "D10D", sandwich(10, 2.26, 3.35, 1.7, 18, "U")),
+    ("two C10H10 rings, twisted by 7 degrees", "D10", sandwich(10, 2.26, 3.35, 1.7, 7, "U")),
+    ("C10H10 and a cap atom", "C10V", ring("C", 10, 2.26) + ring("H", 10, 3.35) + [("U", 0, 0, 1.8)]),
+    ("C10O10 ring, O turned by 7.3 degrees", "C10H", ring("C", 10, 2.26) + ring("O", 10, 3.35, 0, 7.3)),
+    ("two C5O5 rings, turned O", "S10", ring("C", 5, 1.2, 1.7) + ring("O", 5, 2.3, 1.7, 9.7) +
+     ring("C", 5, 1.2, -1.7, 36) + ring("O", 5, 2.3, -1.7, 45.7)),
+    ("C7O7 ring, O turned by 7.3 degrees", "C7H", ring("C", 7, 1.612) + ring("O", 7, 2.7, 0, 7.3)),
+    # Chiral: the 60 rotations alone.
+    ("He60, 60 atoms in a chiral shell", "I", CHIRAL60),
+    ("C20He60, dodecahedron in a chiral shell", "I",
+     [("C", x, z, y) for _, x, y, z in C20H20[:20]] + CHIRAL60),
     ("uranocene, one atom 0.004 off", "D8H",
      moved(sandwich(8, 1.842, 2.93, 1.93, 0, "U"), 3, (.002, .003, -.002))),
     # Only the lower symmetry.
@@ -184,7 +223,7 @@ def generated(group):
     Twofold axes lie at k*pi/n from x (from y for odd n in Dn and Dnh, as the
     table of D5 has them); the planes of Cnv at k*pi/n from x, those of Dnd
     between the axes."""
-    kind, n, suffix = group[0], int(group[1]), group[2:]
+    kind, n, suffix = group[0], int(group[1:].rstrip("HVD")), group[-1] if group[-1] in "HVD" else ""
     odd = n % 2 == 1
     mul = lambda a, b: [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)]
                         for i in range(3)]
@@ -193,7 +232,7 @@ def generated(group):
                         [math.sin(2 * a), -math.cos(2 * a), 0], [0, 0, 1]]
     twofold = lambda a: mul(mirror(a), [[1, 0, 0], [0, 1, 0], [0, 0, -1]])
     flip = [[1, 0, 0], [0, 1, 0], [0, 0, -1]]
-    gens = [rot(2 * math.pi / n)]
+    gens = [mul(rot(2 * math.pi / n), flip) if kind == "S" else rot(2 * math.pi / n)]
     if kind == "D":
         gens.append(twofold(math.pi / 2 if odd and suffix != "D" else 0.0))
     if suffix == "H":
@@ -212,6 +251,32 @@ def generated(group):
     return [[r + [0.0] for r in o] for o in ops]
 
 
+# The number of symmetry-unique atoms, for the chain Clean, getfrag, genmol.
+UNIQUE = {"C60": 1, "B12H12 2-": 2, "dodecahedrane": 2, "cycloheptatrienyl cation": 2,
+          "He60, 60 atoms in a chiral shell": 1, "C20He60, dodecahedron in a chiral shell": 2,
+          "ring C10H10": 2, "two C10H10 rings, staggered": 3, "two C5O5 rings, turned O": 2,
+          "two C7H7 rings, staggered": 3, "uranocene": 3, "benzene": 2}
+
+
+def regenerated(impl, atoms, group, xyz, unique):
+    """Clean, the unique atoms, and the molecule made from them; "" or a fault."""
+    now = [[t, z, p] for (t, z, _), p in zip(atoms, xyz)]
+    rc, out = C.run(C.program(impl, "cleansym_cpp"), C.deck(now, THRESHOLD, group, tags=False))
+    if rc:
+        return "Clean, status %d" % rc
+    now = [[t, z, p] for (t, z, _), p in zip(now, S.parse_output("cleansym", out)["xyz"])]
+    rc, out = C.run(C.program(impl, "getfrag_cpp"), C.deck(now, THRESHOLD, group))
+    kept = [now[i - 1] for i in S.parse_output("getfrag", out)["idx"]] if rc == 0 else []
+    if len(kept) != unique:
+        return "%d unique atoms" % len(kept)
+    rc, out = C.run(C.program(impl, "genmol_cpp"), C.deck(kept, THRESHOLD, group))
+    full = S.parse_output("genmol", out)["atoms"] if rc == 0 else []
+    if len(full) != len(now) or any(
+            min(math.dist(p, q) for u, q in full if u == t) > 1e-3 for t, _, p in now):
+        return "generated molecule differs, %d atoms" % len(full)
+    return ""
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--impl", required=True)
@@ -221,7 +286,7 @@ def main():
     rng, failed = random.Random(1478), 0
     for name, group, kinds in MOLECULES:
         atoms = [[tag, CHARGE[tag], list(xyz)] for tag, *xyz in kinds]
-        ops, wrong = (generated(group) if group[1:2] in ("7", "8", "9") and group != "D8H"
+        ops, wrong = (generated(group) if group[1:2] in ("1", "7", "8", "9") and group != "C1" and group != "D8H"
                       else C.operations(a.impl, "symops_cpp", group)), {}
         for _ in range(a.turns):
             atoms = C.turned(rng, atoms)
@@ -235,6 +300,8 @@ def main():
                 why = "operations do not hold"
             elif C.stretch([p for _, _, p in atoms], found["xyz"]) > 1e-6:
                 why = "shape changed"
+            elif name in UNIQUE:
+                why = regenerated(a.impl, atoms, group, found["xyz"], UNIQUE[name])
             if why:
                 wrong[why] = wrong.get(why, 0) + 1
         failed += bool(wrong)

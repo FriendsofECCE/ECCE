@@ -490,7 +490,7 @@ std::string groupName(const Elements& e) {
   const int order = e.order;
   const auto named = [](char letter, int n, const char* suffix) {
     return std::string(1, letter) +
-           (n >= 1 && n <= 9 ? std::to_string(n) : std::string(" ")) + suffix;
+           (n >= 1 && n <= 10 ? std::to_string(n) : std::string(" ")) + suffix;
   };
   if (order == 1) {
     if (e.mirrorYZ || e.mirrorZX || e.mirrorXY) return "CS";
@@ -654,7 +654,7 @@ bool maps(const Matrix& operation, const std::vector<int>& z,
   return true;
 }
 
-// Names without operations (D1D, an axis above C9) cannot be checked and pass.
+// Names without operations (D1D, an axis above C10) cannot be checked and pass.
 bool groupHolds(const std::string& group, const std::vector<int>& z,
                 const Points& atoms, double limit) {
   std::vector<Matrix> operations;
@@ -766,7 +766,7 @@ std::size_t groupSize(const std::string& group) {
   if (ecce_symmetry::anyGroupOperations(group, operations))
     return operations.size() + 1;
   int order = group.size() > 1 ? group[1] - '0' : 0;
-  // No digit is an order above 9; the largest that matters is S12, in D6D.
+  // No digit is an order above 10; the largest that matters is S12, in D6D.
   if (order < 1 || order > 9) order = 12;
   return order * (group[0] == 'D' ? 2 : 1) * (group.size() > 2 ? 2 : 1);
 }
@@ -916,9 +916,9 @@ std::string searchLarger(const std::vector<int>& z, const Points& given,
 
   std::string best;
   for (const Points& frame : frames)
-    // D9D has an axis S18, the highest that is named. A lower group may be the
+    // D10D has an axis S20, the highest that is named. A lower group may be the
     // largest that has operations.
-    for (int highest = 18; highest > 1; --highest) {
+    for (int highest = 20; highest > 1; --highest) {
       std::array<bool, 3> proper{};
       const std::array<int, 3> order =
           testedOrders(frame, z, highest, threshold, proper);

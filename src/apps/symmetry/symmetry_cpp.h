@@ -46,8 +46,8 @@ std::vector<Atom> applyOperations(const std::vector<Atom>& atoms,
                                   std::vector<int>* originalOrder = nullptr);
 bool molecularGroupOperations(const std::string& group,
                              std::vector<Matrix>& operations);
-// As molecularGroupOperations, and also the groups of a seven-, eight- or
-// ninefold axis that spgen has no table for (D7H, D7D, C7V, D8D, C8V ...).
+// As molecularGroupOperations, and also the groups of a seven- to tenfold
+// axis that spgen has no table for (D7H, D7D, C7V, D8D, C8V, D10H, S10 ...).
 bool anyGroupOperations(const std::string& group,
                         std::vector<Matrix>& operations);
 
