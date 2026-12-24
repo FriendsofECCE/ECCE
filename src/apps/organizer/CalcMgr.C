@@ -15496,7 +15496,7 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
   // which becomes the copy's starting .gro; its files are complete, so Ready.
   if (calc && GromacsCalc::isRun(calc)) {
     string why;
-    const bool moved = GromacsCalc::continueFromFinal(calc, why);
+    const bool moved = GromacsCalc::continueFromFinal(calc, calc, why);
     calc->resetForRerun(ResourceDescriptor::STATE_READY);
     calc->setState(ResourceDescriptor::STATE_READY);
     p_feedback->clearMessage();
@@ -15917,7 +15917,9 @@ void CalcMgr::launchReadySteps(Session *wf, bool interactive, string *outcome,
   vector<EcceURL> urls;
   for (size_t i = 0; i < ready.size(); i++) {
     // A recipe's steps get their sources' results now, not when made.
-    WorkflowSteps::refreshFromSources(wf, ready[i]);
+    const string why = WorkflowSteps::refreshFromSources(wf, ready[i]);
+    if (interactive && !why.empty())
+      setMessage(ready[i]->getName() + ": " + why + ".", WxFeedback::INFO);
     urls.push_back(ready[i]->getURL());
   }
   launchSelected(urls, interactive, outcome, shot);
@@ -15936,7 +15938,14 @@ void CalcMgr::launchStep(Session *wf, Resource *step, bool interactive,
     if (outcome) *outcome = "blocked " + why->second;
     return;
   }
-  WorkflowSteps::refreshFromSources(wf, step);
+  const string unready = WorkflowSteps::refreshFromSources(wf, step);
+  if (!unready.empty() && !WorkflowSteps::isLaunched(step) &&
+      WorkflowSteps::stateOf(step) != ResourceDescriptor::STATE_READY) {
+    const string msg = step->getName() + " cannot be launched: " + unready + ".";
+    if (interactive) setMessage(msg, WxFeedback::INFO);
+    if (outcome) *outcome = "blocked " + unready;
+    return;
+  }
   vector<EcceURL> urls(1, step->getURL());
   launchSelected(urls, interactive, outcome, "");
 }
