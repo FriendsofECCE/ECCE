@@ -465,8 +465,7 @@ public:
       auto it = blocked.find(b.step);
       out += (out.empty() ? "" : "|") + b.step->getName() + ":" +
              (it == blocked.end()
-                  ? "1:" + b.step->getProp(VDoc::getEcceNamespace() +
-                                           WorkflowSteps::kNotReadyProp)
+                  ? "1:" + WorkflowSteps::launchNote(b.step)
                   : "0:" + it->second);
     }
     return out;
@@ -553,8 +552,7 @@ private:
     if (b && playRect(*b).Contains(at)) {
       const string why = playBlocker(*b);
       // Launchable but not as it stands (no deck or no machine): say why.
-      const string note = b->step->getProp(VDoc::getEcceNamespace() +
-                                           WorkflowSteps::kNotReadyProp);
+      const string note = WorkflowSteps::launchNote(b->step);
       tip = !why.empty() ? wxString::FromUTF8(("Cannot launch: " + why).c_str())
           : note.empty() ? wxString("Launch this step")
                          : wxString::FromUTF8(("Launch this step; " + note).c_str());

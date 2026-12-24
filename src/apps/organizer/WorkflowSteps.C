@@ -225,6 +225,7 @@ string WorkflowSteps::defaultName(Session *wf, const Code& code)
 
 
 namespace {
+string nsKey(const char *suffix);
 void applyDefaultTheory(Resource *step);
 void carryMethod(Resource *source, Resource *made);
 bool isMethodKey(const string& key);
@@ -239,6 +240,9 @@ const char *const kClusterProp = ":workflow.cluster";
 // Marks the hand-made steps written and made Ready without their editor:
 // the xTB optimisation New step inserts before CREST, and that CREST step.
 const char *const kAutoReadyProp = ":workflow.auto";
+// A step its user saved in the editor before its source had run: Created
+// again, but not for want of settings.
+const char *const kSetUpProp = ":workflow.setup";
 }
 
 namespace {
@@ -918,9 +922,37 @@ vector<WorkflowSteps::Node> WorkflowSteps::tree(Session *wf)
 }
 
 
+bool WorkflowSteps::notSetUp(Resource *step)
+{
+  ICalculation *calc = dynamic_cast<ICalculation*>(step);
+  TaskJob *job = dynamic_cast<TaskJob*>(step);
+  if (!calc || !job || job->getState() != ResourceDescriptor::STATE_CREATED)
+    return false;
+  for (const char *prop : {":recipe.step", kAutoReadyProp, kSetUpProp})
+    if (!step->getProp(nsKey(prop)).empty()) return false;
+  // Any run type but the code's first one was chosen (a join, a copied run).
+  const string rt = calc->runtype().name();
+  const JCode *code = job->application();
+  if (rt.empty() || !code) return true;
+  std::unique_ptr<TTheory> theory(calc->theory());
+  if (!theory) return true;
+  std::unique_ptr<vector<TRunType> > types(code->runTypes(theory.get()));
+  return !types || types->empty() || (*types)[0].name() == rt;
+}
+
+
+string WorkflowSteps::launchNote(Resource *step)
+{
+  const string why = step->getProp(nsKey(kNotReadyProp));
+  return !why.empty() || !notSetUp(step) ? why
+      : "not set up yet (open it in the Calculation Editor and save it)";
+}
+
+
 vector<Resource*> WorkflowSteps::readySteps(Session *wf, vector<string> *waiting,
                                             vector<string> *excluded,
-                                            vector<string> *guesses)
+                                            vector<string> *guesses,
+                                            vector<Resource*> *unset)
 {
   vector<Resource*> ready;
   vector<Node> nodes = tree(wf);
@@ -946,7 +978,7 @@ vector<Resource*> WorkflowSteps::readySteps(Session *wf, vector<string> *waiting
       if (guesses) guesses->push_back(step->getName());
       continue;
     }
-    if (sourcesDone) ready.push_back(step);
+    if (sourcesDone) (unset && notSetUp(step) ? *unset : ready).push_back(step);
     else if (waiting) waiting->push_back(step->getName());
   }
   return ready;
@@ -1805,8 +1837,10 @@ string WorkflowSteps::prepareStep(Session *wf, Resource *step)
   if (waiting || !step->getProp(nsKey(kCarryPendingProp)).empty()) {
     // The editor's Save makes a step Ready, but a deck written before its
     // source ran has the source's input structure, not its result (#926).
-    if (st == ResourceDescriptor::STATE_READY)
+    if (st == ResourceDescriptor::STATE_READY) {
+      if (!recipe) step->addProp(nsKey(kSetUpProp), "1");
       job->setState(ResourceDescriptor::STATE_CREATED);
+    }
     return "";                                        // waiting; the box says so
   }
   // Other hand-made steps become Ready only through their editor's Save.

@@ -1015,6 +1015,11 @@ search, scan or IRC. `workflowstep ... nomethod` leaves it out; `workflowinfo`
 prints it as `method=B3LYP,_6-31G*,...`. A join is ready when reactant and
 product are Complete; its guess needs only a structure and is not launched by
 Launch Ready Steps. Test: `workflow_test.py --method-only`.
+A step made by hand that was never saved in the Calculation Editor (state
+Created, the code's first run type, usually Energy) is "not set up yet":
+Launch Ready Steps and auto-run leave it out and name it; its own play button
+still launches it. Recipe steps and joins are not affected. The hook
+`workflowready` lists such steps after `unset:`.
 Displace... (`vibdisplace`) makes a GeoVib run where the code has one.
 
 IRC Path, several steps joined (#1147; halves of one IRC in either order, #1499): `ircadd <calculation> [gap]` does
