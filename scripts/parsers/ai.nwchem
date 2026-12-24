@@ -202,6 +202,11 @@ class NWChem(Generator):
         if self.value('RunType') in (b'Geometry', b'GeoVib'):
             algorithm = self.value('GeomOpt.SearchAlgorithm')
             stepper = algorithm == b'NWChem Stepper'
+            # Stepper lets go of zcoord constants; Driver keeps them.
+            swapped = stepper and self.geo_zcoords
+            if swapped:
+                stepper, algorithm = False, b''
+                sys.stdout.buffer.write(b'NWChem Driver is used: NWChem Stepper does not hold distances, angles and dihedrals.\n')
             result = b'stepper\n' if stepper else b'driver\n'
             if self.value('GeomOpt.SearchFor') == b'Transition State' and numeric(self.value('GeomOpt.TransitionMode')) > 1:
                 result += b'  ' + (b'track ' if stepper else b'moddir') + b' ' + self.value('GeomOpt.TransitionMode') + b'\n'
@@ -211,7 +216,7 @@ class NWChem(Generator):
                 else:
                     for key, label in (('GradientMax', b'gmax'), ('GradientRMS', b'grms'), ('StepSizeMax', b'xmax'), ('StepSizeRMS', b'xrms')):
                         result += b'  ' + label + b' ' + self.value('ES.Runtype.GeomOpt.' + key) + b'\n'
-            elif truth(self.value('ES.Runtype.GeomOpt.ConvergenceGradient.Value')):
+            elif not swapped and truth(self.value('ES.Runtype.GeomOpt.ConvergenceGradient.Value')):
                 result += b'  convggm ' + self.value('ES.Runtype.GeomOpt.ConvergenceGradient.Value') + b'\n'
             if truth(self.value('GeomOpt.MaximumStepsValue')):
                 result += b'  maxiter ' + self.value('GeomOpt.MaximumStepsValue') + b'\n'
@@ -278,6 +283,7 @@ class NWChem(Generator):
         if numeric(self.count_text) == 0:
             raise GeneratorError(b'Sorry, Fragment has no atoms!\n')
         task = b'geometry'
+        held = bool(self.geo_zcoords or self.geo_constraints or self.geo_restraints)
         # Fixed atoms need Cartesian noautoz; zcoord needs autoz. Combining
         # them fails loudly instead of silently ignoring zcoord constraints.
         if self.geo_constraints and not self.geo_zcoords:
@@ -290,16 +296,23 @@ class NWChem(Generator):
         if symmetry and re.match(rb'^([CDS]( .*)?|C[78][VH]|C9.*|D[79].*|D8D?|[CDS]10.*)$', group):
             symmetry = False
             sys.stdout.buffer.write(b'NWChem has no tables for the point group of this molecule' + (b' (' + group + b')' if b' ' not in group and len(group) > 1 else b'') + b', so the calculation runs without symmetry.\n')
+        # NWChem averages the forces over the symmetry; a held value that breaks it is let go
+        # without a word.
+        if symmetry and held:
+            symmetry = False
+            sys.stdout.buffer.write(b'Symmetry is not used: with it NWChem can let go of the geometry constraints.\n')
         if symmetry:
             task += b' autosym'
             if b'ES.Theory.SymmetryTol' in self.d:
                 task += b' ' + self.value('ES.Theory.SymmetryTol')
-            if self.geo_zcoords:
-                sys.stdout.buffer.write(b'Constraints may interact with automatic symmetry recognition to give unexpected results. You may want to turn off automatic symmetry recognition or make sure that all symmetry-equivalent constraints have been specified.')
         else:
             task += b' noautosym'
         if b'ES.Theory.UseAutoZ' in self.d and not truth(self.value('ES.Theory.UseAutoZ')):
-            task += b' noautoz'
+            # Held values are internal coordinates: with noautoz NWChem reads and ignores them.
+            if self.geo_zcoords:
+                sys.stdout.buffer.write(b'Internal coordinates are used: without them NWChem ignores held distances, angles and dihedrals.\n')
+            elif b' noautoz' not in task:
+                task += b' noautoz'
         self.output.write(task + b' units angstrom\n')
         # The fragment's lattice is used only when no dialog cell overrides it.
         if self.cell and self.value('Category') == b'NWPW' and self.value('NWPW.CellType') == b'None':
@@ -611,6 +624,15 @@ class NWChem(Generator):
             result += b' ' + (force + b' ' + value if restraint else value + b' constant') + b'\n'
             (self.geo_restraints if restraint else self.geo_zcoords).append(result)
         self.geo_constraints = [b'  fix atom' + b''.join(b' ' + scalar(numeric(v) + 1) for v in fixed[i:i+10]) + b'\n' for i in range(0, len(fixed), 10)]
+
+        # NWChem makes no internal coordinates for a linear molecule, and then ignores zcoord.
+        points = [[numeric(c) for c in coords] for _, coords in self.atoms]
+        if self.geo_zcoords and len(points) > 2:
+            u = max(([a - b for a, b in zip(p, points[0])] for p in points), key=lambda v: sum(x * x for x in v))
+            crosses = [[u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+                       for w in ([a - b for a, b in zip(p, points[0])] for p in points)]
+            if all(sum(x * x for x in c) < 1e-3 * sum(x * x for x in u) for c in crosses):
+                sys.stdout.buffer.write(b'NWChem does not hold distances and angles in a linear molecule; use another program, or fixed atoms.\n')
 
     def removeUnusedSections(self):
         category = self.value('Category')

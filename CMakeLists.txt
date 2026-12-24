@@ -2994,6 +2994,10 @@ set_tests_properties(scan_xml PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 add_test(NAME gaussian_scan_decks
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/gaussian_scan/run_tests.py)
+# tests/held_values (#1514): each installed program is asked whether it holds what ECCE writes.
+add_test(NAME held_values
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/held_values/run_tests.py)
+set_tests_properties(held_values PROPERTIES TIMEOUT 1500)
 add_test(NAME opt_hessian_decks
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/opt_hessian/run_tests.py)
 # Reference test for the symmetry helpers (#422): runs the Fortran binaries of
