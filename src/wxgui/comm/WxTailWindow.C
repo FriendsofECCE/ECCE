@@ -202,6 +202,8 @@ void WxTailWindow::append(const std::string& data)
 
 void WxTailWindow::setStatus()
 {
+  //  Closed, but not yet deleted: a queued click or timer event comes first.
+  if (!p_source) return;
   wxString how = p_source->backend() == "local" ? _("on this computer")
                  : _("over this session's ssh login");
   const size_t slash = p_path.rfind('/');
