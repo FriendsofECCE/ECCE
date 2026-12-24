@@ -1015,6 +1015,8 @@ search, scan or IRC. `workflowstep ... nomethod` leaves it out; `workflowinfo`
 prints it as `method=B3LYP,_6-31G*,...`. A join is ready when reactant and
 product are Complete; its guess needs only a structure and is not launched by
 Launch Ready Steps. Test: `workflow_test.py --method-only`.
+Add from SMILES into an empty Builder turns the camera, not the atoms, to the
+face of a flat molecule (`faceFlatStructure`; test `apps_builder_smiles`).
 A step made by hand that was never saved in the Calculation Editor (state
 Created, the code's first run type, usually Energy) is "not set up yet":
 Launch Ready Steps and auto-run leave it out and name it; its own play button
