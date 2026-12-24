@@ -35,12 +35,18 @@ class BasicDOMParser
 ;
     DOMDocument* parse(const string& data, const bool& logErrors=true)
 ;
+    /// The document as the parser made it instead of a copy: for large answers
+    /// that are only read. It keeps the encoding of its text, so a document
+    /// that is written again comes from parse().
+    DOMDocument* parseToRead(const string& data, const bool& logErrors=true)
+;
 
   protected:
 
     BasicDOMParser(const BasicDOMParser& rhs);
 
     void initialize();
+    DOMDocument* parse(const InputSource& is, const bool& logErrors, bool copy);
 
 };
 

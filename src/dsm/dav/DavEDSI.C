@@ -528,10 +528,11 @@ bool DavEDSI::listTree(vector<ResourceMetaDataResult>& results)
     one.resourcetype = ResourceDescriptor::RT_DOCUMENT;
     DOMNodeList *props = 0;
     if (getResponsePropertyList(*node, props) && props != 0) {
-      const int count = props->getLength();
-      for (int i = 0; i < count; i++) {
-        if (props->item(i)->getNodeType() != DOMNode::ELEMENT_NODE) continue;
-        DOMElement *prop = (DOMElement *) props->item(i);
+      // By sibling: DOMNodeList::item(i) counts from the first one each time.
+      for (DOMNode *next = props->item(0); next != 0;
+           next = next->getNextSibling()) {
+        if (next->getNodeType() != DOMNode::ELEMENT_NODE) continue;
+        DOMElement *prop = (DOMElement *) next;
         if (prop->hasChildNodes()) {
           getResourceMetaDataResult(*prop, nameSpaces, one);
         } else {
@@ -1408,7 +1409,7 @@ bool DavEDSI::parseXmlDocString(string& response, DOMDocument*& doc) {
    bool ret = false;
    //cout << "PARSING" << endl;
    //cout << response << endl;
-   doc = parser.parse(response);
+   doc = parser.parseToRead(response);
    if ( doc != 0 && doc->hasChildNodes() ) {
      ret = true;
    }
