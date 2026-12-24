@@ -1020,27 +1020,27 @@ def write_itp(atoms, box, path, molecule="MIN", angle_k=500):
         f.write("; Gromacs topology file\n; %s\n" % _header())
         f.write("; Total charge of the system is %.6f\n" % round(sum(a["charge"] for a in atoms), 6))
         f.write("; Structure with %d atoms, %d bonds, %d angles\n\n" % (len(atoms), len(bonds), len(angles)))
-        f.write("[ moleculetype ]\n; molname   nrexcl\n%s   1\n\n" % molecule[:3].upper())
-        f.write("[ atoms ]\n; id   attype  resnr resname  atname   cgnr  charge   mass\n")
+        f.write("[ moleculetype ]\n; molname   nrexcl\n%s         1\n\n" % molecule[:3].upper())
+        f.write("[ atoms ]\n; id   attype  resnr resname  atname   cgnr        charge      mass\n")
         for i, a in enumerate(atoms, 1):
-            f.write("%-7d %-7s %-7d %-7s %-7s %-7d  %10.6f %7.4f\n" % (
+            f.write("%-7d %-7s %-7d %-7s %-7s %-7d  %10.6f    %7.4f\n" % (
                 i, _ion_type(a), a["molid"], a["resname"][:3].upper(), a["type"], i,
                 round(a["charge"], 6), round(a["mass"], 6)))
         if bonds:
-            f.write("\n[ bonds ]\n; i  j    funct\n")
+            f.write("\n[ bonds ]\n; i     j       funct\n")
         for i, j, d in bonds:
             f.write("%-5d %-5d 1     ; %-8.4f %s-%s\n" % (i, j, d / 10, names[i], names[j]))
         if angles:
-            f.write("\n[ angles ]\n; i j   k   type   theta   force.c.\n")
+            f.write("\n[ angles ]\n; i    j   k   type   theta   force.c.\n")
         for i, j, k, degrees in angles:
             around = (names[i], names[j], names[k])
             f.write("%-5d %-5d %-5d 1     %-6.2f   %-8.2f ; %s-%s-%s\n"
                     % ((i, j, k) + _angle_term(around, degrees, angle_k) + around))
-        f.write("\n#ifdef POSRES  \n[ position_restraints ]\n; atom  type   fx   fy   fz\n")
+        f.write("\n#ifdef POSRES  \n[ position_restraints ]\n; atom  type      fx      fy      fz\n")
         for i, name in enumerate(names):
             if name and name.startswith(("Al", "Si", "Mg")):
                 f.write("%-6d\t1     \t100   \t100   \t10000 \n" % i)
-        f.write("#endif\n\n#ifdef POSRES_MINFF \n[ position_restraints ]\n; atom  type   fx   fy   fz\n")
+        f.write("#endif\n\n#ifdef POSRES_MINFF \n[ position_restraints ]\n; atom  type      fx      fy      fz\n")
         for i, name in enumerate(names):
             if name is not None and not name.startswith("H"):
                 f.write("%-6d\t1     \t1000  \t1000  \t1000  \n" % i)
