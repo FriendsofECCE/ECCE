@@ -117,13 +117,18 @@ void ReconnectSelected::run(wxWindow *parent, vector<Row>& rows, bool progress,
   if (pd) { pd->Update((int)total); delete pd; }
 }
 
+// The subscriber's own state is a flag, so the depth is counted here.
+static int s_deferDepth = 0;
+
 ReconnectSelected::DeferMessages::DeferMessages()
 {
+  if (s_deferDepth++ > 0) return;
   if (WxJMSSubscriber *s = dynamic_cast<WxJMSSubscriber*>(wxTheApp)) s->deferMessages(true);
 }
 
 ReconnectSelected::DeferMessages::~DeferMessages()
 {
+  if (--s_deferDepth > 0) return;
   if (WxJMSSubscriber *s = dynamic_cast<WxJMSSubscriber*>(wxTheApp)) s->deferMessages(false);
 }
 

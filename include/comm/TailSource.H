@@ -4,6 +4,7 @@
 #include <string>
 
 class RCommand;
+struct RCommandLogin;
 
 /**
  * A file followed as it grows (tail -F), read through ECCE's own connection
@@ -23,6 +24,11 @@ public:
   bool open(const std::string& machineName, const std::string& shell,
             const std::string& user, const std::string& path, int lines,
             std::string& error, bool* missing = 0);
+  // What open() logs in with, for a caller that connects off its own thread
+  // and goes on with start(). False when the machine is not registered.
+  static bool loginFor(const std::string& machineName,
+                       const std::string& shell, const std::string& user,
+                       RCommandLogin& login, std::string& error);
   // The same on a connection already made; takes ownership of rcmd.
   bool start(RCommand* rcmd, const std::string& path, int lines,
              std::string& error, bool* missing = 0);
