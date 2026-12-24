@@ -219,6 +219,7 @@
 #include "ScanPanel.H"
 #include <wx/stattext.h>
 #include "IRCPanel.H"
+#include "IsotopePanel.H"
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
 #include "PullPanel.H"
@@ -3357,6 +3358,12 @@ void Builder::runBuilderScript(const std::string& file)
           mv = MolSurfaceView::of(p_calculation);
           fprintf(stderr, "BUILDER: molsurface %s\n", mv ? mv->info().c_str() : "none");
         }
+      } else if (w[0] == "isotope") {
+        outcome = "FAIL: the Isotope Pattern panel is not open";
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if (auto *ip = dynamic_cast<IsotopePanel*>(p)) outcome = ip->scriptCommand(w);
       } else if (w[0] == "receptor") {
         outcome = receptorScriptCommand(w);
       } else if (w[0].compare(0, 4, "gten") == 0 && w[0] != "gtenkind") {

@@ -56,6 +56,9 @@ class IsotopePanel : public VizPropertyPanel
       bool exportPng(const wxString& path, int width = 1000, int height = 700);
       /** Computes and draws; called by every control. */
       void update();
+      /** isotope type F | charge N | from | csv FILE | state; "type" is typing
+          without Enter. */
+      std::string scriptCommand(const std::vector<std::string>& w);
 
    protected:
       void OnEdit(wxCommandEvent& event);
@@ -67,6 +70,7 @@ class IsotopePanel : public VizPropertyPanel
       SGFragment *fragment() const;
       void draw();
       void fillTable();
+      void noFile();
       wxTextCtrl *p_formula, *p_resolution, *p_width, *p_message;
       wxSpinCtrl *p_charge;
       wxChoice *p_adduct, *p_show;

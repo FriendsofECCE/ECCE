@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 
@@ -127,6 +128,7 @@ bool IsotopePanel::Create(IPropCalculation *calculation,
   p_list->AppendColumn("Intensity (%)", wxLIST_FORMAT_RIGHT, 100);
   GetSizer()->Add(p_list, 1, wxEXPAND | wxALL, 4);
 
+  p_formula->Bind(wxEVT_TEXT, [this](wxCommandEvent& e) { p_edited = true; e.Skip(); });
   Bind(wxEVT_TEXT_ENTER, &IsotopePanel::OnEdit, this, ID_FORMULA);
   Bind(wxEVT_CHOICE, &IsotopePanel::OnEdit, this, ID_FORMULA);
   Bind(wxEVT_SPINCTRL, &IsotopePanel::OnEdit, this, ID_FORMULA);
@@ -221,6 +223,7 @@ void IsotopePanel::OnEdit(wxCommandEvent& event)
 void IsotopePanel::OnFromStructure(wxCommandEvent&)
 {
   p_edited = false;
+  p_structureAtoms = -1;   // the charge too, also when the formula is the same
   refresh();
 }
 
@@ -294,6 +297,7 @@ void IsotopePanel::fillTable()
 
 bool IsotopePanel::exportCsv(const wxString& path)
 {
+  update();   // what stands in the fields, also without Enter
   if (!p_result.ok) return false;
   std::ofstream out(path.ToStdString(), std::ios::binary);
   if (!out) return false;
@@ -304,11 +308,13 @@ bool IsotopePanel::exportCsv(const wxString& path)
     snprintf(line, sizeof line, "%.6f,%.5f\n", p_result.mz[i], p_result.intensity[i]);
     out << line;
   }
+  out.close();
   return (bool)out;
 }
 
 bool IsotopePanel::exportPng(const wxString& path, int width, int height)
 {
+  update();
   if (!p_result.ok) return false;
   static bool handlers = false;
   if (!handlers) { wxInitAllImageHandlers(); handlers = true; }
@@ -326,12 +332,40 @@ void IsotopePanel::OnExportCsv(wxCommandEvent&)
 {
   wxFileDialog d(this, "Export isotope pattern", "", "isotope-pattern.csv",
                  "CSV (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-  if (d.ShowModal() == wxID_OK) exportCsv(d.GetPath());
+  if (d.ShowModal() == wxID_OK && !exportCsv(d.GetPath())) noFile();
 }
 
 void IsotopePanel::OnExportPng(wxCommandEvent&)
 {
   wxFileDialog d(this, "Export plot", "", "isotope-pattern.png", "PNG (*.png)|*.png",
                  wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-  if (d.ShowModal() == wxID_OK) exportPng(d.GetPath());
+  if (d.ShowModal() == wxID_OK && !exportPng(d.GetPath())) noFile();
+}
+
+//  Below the reason when there is no pattern to write.
+void IsotopePanel::noFile()
+{
+  p_message->ChangeValue(p_textValue + (p_result.ok ? "\nThe file could not be written."
+                                                    : "\nNo file was written."));
+}
+
+std::string IsotopePanel::scriptCommand(const std::vector<std::string>& w)
+{
+  const std::string what = w.size() > 1 ? w[1] : "";
+  std::string outcome = "ok";
+  wxCommandEvent none;
+  if (what == "type" && w.size() == 3) p_formula->SetValue(w[2]);
+  else if (what == "charge" && w.size() == 3) setCharge(atoi(w[2].c_str()));
+  else if (what == "from") OnFromStructure(none);
+  else if (what == "csv" && w.size() == 3) {
+    if (!exportCsv(wxString::FromUTF8(w[2].c_str()))) {
+      noFile();
+      outcome = "FAIL: " + p_message->GetValue().ToStdString(wxConvUTF8);
+      std::replace(outcome.begin(), outcome.end(), '\n', ' ');
+    }
+  } else if (what != "state") return "FAIL: isotope type F|charge N|from|csv FILE|state";
+  fprintf(stderr, "BUILDER: isotope formula=%s charge=%d drawn=%s drawncharge=%d\n",
+          p_formula->GetValue().utf8_str().data(), p_charge->GetValue(),
+          p_result.ok ? p_result.formula.c_str() : "none", p_result.charge);
+  return outcome;
 }

@@ -7610,6 +7610,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_spectrum_csv PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Isotope Pattern panel: From structure, and the export of what is typed.
+  add_test(NAME apps_isotope_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/isotope_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_isotope_panel PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # verifyinput's ecce-qm keyword list must match src/qm/input.cpp (#148).
   add_test(NAME ecceqm_checker_keywords
            COMMAND ${PYTHON3_EXECUTABLE}
