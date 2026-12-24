@@ -75,6 +75,45 @@ final structure. The atoms must be the same and in the same order as in the
 says which atom differs. The `.gro`'s box line is kept and its velocities are
 dropped.
 
+## Make a Martini 3 membrane
+
+The easy way is a **GROMACS MD Prepare** task with the source *Coarse-grained
+(Martini 3)*: see [Preparing a protein for GROMACS](gromacs-prepare.md). The
+program behind it also runs in a terminal and writes the `.mdp` files:
+
+```
+python3 $ECCE_HOME/data/client/packs/MARTINI/parsers/martini_bilayer.py \
+    --lipids POPC:64 --temperature 303 --out membrane
+```
+
+`$ECCE_HOME` is the folder ECCE is installed in. `POPC:64` means 64 POPC lipids
+in each half of the membrane. Mix lipids with a comma: `POPC:45,CHOL:19`.
+`--list` shows the lipids there are, and `--help` the other choices (water, salt,
+two different halves).
+
+The folder `membrane` then holds the structure (`conf.gro`), the topology
+(`topol.top`), the index file and one `.mdp` for each step. Make a calculation
+from them as above: first `minimise.mdp`, then each next step from the final
+structure of the one before. Or type `sh run.sh` in the folder to run all steps
+without ECCE. Keep the settings in the `.mdp` files: Martini 3 is made for them,
+and the usual ones for atoms give wrong results.
+
+Choose a temperature at which the lipid is fluid. DPPC needs about 323 K.
+
+After the run, this gives the area per lipid and the thickness, without the
+first 10 ns:
+
+```
+python3 $ECCE_HOME/data/client/packs/MARTINI/parsers/martini_membrane.py \
+    --dir membrane --begin 10000
+```
+
+A membrane needs time to find its area: use runs of 30 ns or more.
+
+Cite for the force field P. C. T. Souza and others, Nature Methods 2021,
+doi:10.1038/s41592-021-01098-3, and for the lipids K. B. Pedersen and others,
+ACS Central Science 2025, doi:10.1021/acscentsci.5c00755.
+
 ## A Martini run is shown as beads
 
 If every particle in the topology is a Martini bead, the Viewer draws spheres,

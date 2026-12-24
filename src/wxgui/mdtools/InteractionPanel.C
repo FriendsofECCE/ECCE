@@ -524,7 +524,16 @@ void InteractionPanel::OnTextctrlIntrctSfreqEnter( wxCommandEvent& event )
     ewxTextCtrl *text = ((ewxTextCtrl*)FindWindow(ID_TEXTCTRL_INTRCT_SFREQ));
     int ival = atoi(text->GetValue().c_str());
     getInteractionModel()->setShortListUpdateFreq(ival);
+    p_helper->setSaveState(true);
     event.Skip();
+}
+
+void InteractionPanel::typePairListInterval(int steps)
+{
+    ewxTextCtrl *text = ((ewxTextCtrl*)FindWindow(ID_TEXTCTRL_INTRCT_SFREQ));
+    text->setValueAsInt(steps);
+    wxCommandEvent entered(wxEVT_COMMAND_TEXT_ENTER, ID_TEXTCTRL_INTRCT_SFREQ);
+    text->GetEventHandler()->ProcessEvent(entered);
 }
 
 void InteractionPanel::OnTextctrlIntrctLfreqEnter( wxCommandEvent& event )

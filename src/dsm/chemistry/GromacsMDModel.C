@@ -54,6 +54,8 @@ void GromacsMDModel::setGromacsDefaults()
 {
    if (p_interactionModel) {
       p_interactionModel->setInteractionOption(0);
+      //  What ai.gromacs writes for a task stored without a value.
+      p_interactionModel->setShortListUpdateFreq(10);
    }
    if (p_optimizeModel) {
       p_optimizeModel->setUseCG(false);

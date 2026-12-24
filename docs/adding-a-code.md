@@ -41,6 +41,9 @@ for `<ListPlace>` are `quantum`, `semiempirical`, `solids`, `md` and `tools`. Ke
 before `<ResourceType>`: the zip cannot be made without it. An icon of your own goes in
 `pixmaps/`, with a line `pixmaps foo.xpm` in `pack.txt`.
 
+**A pack without a code.** Leave `codes` empty. `packs/MARTINI` is one: scripts, and
+parameter files in `forcefield/` with the line `forcefield *`.
+
 **File endings.** Give the input and output endings no other code uses
 (`.fooin`, `.fooout`). `verifypattern` in the `.edml` is a text that only your
 program prints; ECCE recognises an output by it.

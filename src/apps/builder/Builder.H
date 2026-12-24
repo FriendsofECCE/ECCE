@@ -1118,6 +1118,9 @@ class Builder: public BuilderGUI,
       //  Running calculations whose last geometry step was shown when
       //  their first orbitals arrived (#602); reset below Submitted.
       set<string> p_showedLastStep;
+      // Calculations whose stored structure another tool replaced
+      set<string> p_structureReplaced;
+      bool p_quietReload = false;   // read again without coming to the front
 
       //  The Periodic Builder was opened by the code, not the user: it is
       //  not saved as shown, so a non-periodic calculation opened next

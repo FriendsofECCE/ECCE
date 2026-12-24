@@ -368,11 +368,16 @@ void MDDynamics::authMCB(JMSMessage& msg)
 
 
 /** Test hook: "ensemble" tells nve, nvt or npt; "ensemble-set <name>" sets it;
-    "temperature-set <K>" types the thermostat temperature. */
+    "temperature-set <K>" types the thermostat temperature,
+    "pairlist-set <steps>" the pair list interval. */
 string MDDynamics::runTestCommand(const string& line)
 {
    if (line.compare(0, 16, "temperature-set ") == 0) {
       p_dynamics->setTemperature(atof(line.substr(16).c_str()));
+      return "ok";
+   }
+   if (line.compare(0, 13, "pairlist-set ") == 0) {
+      p_interaction->typePairListInterval(atoi(line.substr(13).c_str()));
       return "ok";
    }
    if (line == "ensemble" || line.compare(0, 13, "ensemble-set ") == 0) {

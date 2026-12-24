@@ -324,7 +324,13 @@ if(ECCE_PACK_SPECS OR ECCE_PACK_LEFT_OUT)
       if(_dir STREQUAL "")
         continue()
       endif()
+      get_filename_component(_folder ${_spec} DIRECTORY)
       foreach(_glob ${_words})
+        # A file in the pack's own folder is not in the install to begin with.
+        file(GLOB _own ${_folder}/${_part}/${_glob})
+        if(_own)
+          continue()
+        endif()
         file(GLOB _hits RELATIVE ${CMAKE_SOURCE_DIR}/${_dir} ${CMAKE_SOURCE_DIR}/${_dir}/${_glob})
         if(NOT _hits)
           message(FATAL_ERROR "${_spec}: no file matches ${_dir}/${_glob}")
@@ -628,6 +634,8 @@ ecce_library(eccewxguimd src/wxgui/mdtools)
 target_compile_definitions(eccewxguimd PRIVATE ${wxWidgets_DEFINITIONS})
 target_include_directories(eccewxguimd PRIVATE ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(eccewxguimd PRIVATE ${wxWidgets_LIBRARIES})
+# GROMACS Prepare shows the dialog a code pack brings for its source.
+target_link_libraries(eccewxguimd PUBLIC ecce-details-wx)
 
 ecce_library(eccewxguibasis src/wxgui/basistools)
 target_compile_definitions(eccewxguibasis PRIVATE ${wxWidgets_DEFINITIONS})
@@ -3777,6 +3785,10 @@ add_test(NAME gromacs_input_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/input_check_test.py)
 set_tests_properties(gromacs_input_check PROPERTIES TIMEOUT 300)
+add_test(NAME gromacs_run_lines
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/run_lines_test.py)
+set_tests_properties(gromacs_run_lines PROPERTIES TIMEOUT 120)
 # #1497: the rigid waters of the bundled force fields.
 add_test(NAME minff_water_geometry
          COMMAND ${PYTHON3_EXECUTABLE}
@@ -7553,6 +7565,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_gromacs_prepare PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  # Prepare with a system built by a code pack, and the settings the later
+  # editors take from its topology (private Xvfb, no GROMACS); 77 without Xvfb.
+  add_test(NAME prepare_pack_source
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/prepare_pack_source_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(prepare_pack_source PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
   # The MD Optimize editor and the Organizer's editor button for a GROMACS
   # and an NWChem MD study (private Xvfb); skipped (77) without Xvfb.
   add_test(NAME launch_md_editors
@@ -8081,6 +8101,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/gmx_test.py)
     set_tests_properties(martini_gmx PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 PROCESSORS 2)
+    add_test(NAME martini_prepare
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/prepare_test.py)
+    set_tests_properties(martini_prepare PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   endif()
 
   # The order of the codes in New, the editor, Workflows and Preferences, from

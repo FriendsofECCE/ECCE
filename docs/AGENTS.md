@@ -778,14 +778,42 @@ Any other `.gro`/`.pdb` is read as before. A LAMMPS data file (`.data`,
 the mean bond. Code: `BeadFile::apply` and `readLammpsData` in
 `src/tdat/chemistry/BeadFile.C`; test: `fragreaders`.
 
-Martini 3 membranes (#1201) are made by a script in the source tree; there is no
-dialog and no install yet: `packs/MARTINI/parsers/martini_bilayer.py --lipids
-POPC:45,CHOL:19 --out DIR` (number in each leaflet), or `--upper` and `--lower`
-for two different leaflets; `--list` names the lipids (PC, PE, PG, `CHOL`).
-Counter-ions are added; `--salt` in mol/l, `--temperature` in K, `--ns`. DPPC needs
-323 K to be fluid. `run.sh` in DIR runs the steps; `martini_membrane.py --dir DIR
+Martini 3 membranes (#1201, #1204) are made by scripts of the pack MARTINI, which
+comes with ECCE, and by GROMACS Prepare, source *Coarse-grained (Martini 3)*. P is `$ECCE_HOME/data/client/packs/MARTINI/parsers`
+(`packs/MARTINI/parsers` in the source tree).
+`P/martini_bilayer.py --lipids POPC:45,CHOL:19 --out DIR` (number in each leaflet), or
+`--upper` and `--lower` for two different leaflets; `--list` names the lipids (PC, PE, PG,
+`CHOL`). Counter-ions are added; `--salt` in mol/l, `--temperature` in K, `--ns`. DPPC needs
+323 K to be fluid. `run.sh` in DIR runs the steps; `P/martini_membrane.py --dir DIR
 --begin PS` gives area per lipid and thickness; cholesterol counts as a lipid.
-Tests: `tests/martini/bilayer_test.py`, `gmx_test.py`.
+
+For GROMACS Prepare: `P/martini_source.py VALUES OUT`. VALUES has lines `name=value`:
+`Lipid1`..`Lipid4` with `Share1`..`Share4` (%), `LipidsPerLeaflet` (64), `WaterPerLipid`
+(15 beads, 4 molecules each), `Salt` (0.15), `Temperature` (310), `Seed` (1); `Leaflets=each
+its own` with `LowerLipid1`.. and `LowerShare1`... It writes `conf.gro`, `topol.top` with its
+includes, `index.ndx` and `summary.txt`. A Prepare whose recipe is `SOURCE=built`
+(`echo SOURCE=built | md.gmxprep`) takes any complete system: put `conf.gro` in the run
+directory as `conf.gmxmin`, `topol.top` as `topol.gmxmin`, and the other files under their
+names. It adds no water and no ions and keeps the box.
+
+The first lines of such a topology say how it must be run, for any force field:
+`; ECCE-RUN <all|optimize|equilibrate|dynamics> <mdp name> = <value>`, `; ECCE-RUN source =
+<force field>` and `; ECCE-RUN group <name> = mol:<molecule> ...`. Opening the Optimize,
+Equilibrate or Dynamics editor takes them into its fields and stores them, as long as the
+user has changed nothing (`<GmxTaken>` in the model is the mark; a new build is followed).
+Without the editor: `gmx_run_lines.py MODEL.xml topol.top NEW.xml` (MODEL with default
+settings), then `md.gmxtask < NEW.xml`. Verify and Launch warn about other values
+(`gmx_check.py`), never about run length, temperature or a shorter time step. Verify also reads a system
+whose Prepare job has not run (`verify-checks`). `; ECCE-WATER W 4` says that one `W` stands for
+four water molecules.
+Prepare's editor by script (`ECCE_TEST_MDED`): `set source martini`, `set pack:Lipid2 CHOL`
+(the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`, `frame 1366 768` (window size);
+`fields` has `pack=`, `packvalues=`, `packtext=`. In the Dynamics editor `pairlist-set 20` types the pair list interval. A tool that replaces a task's structure sends
+`ecce_url_property` with the name `structure`: a Viewer open on the task reads it again, unless it has
+unsaved changes. A pack adds a source with `parsers/<name>.gmxsource`
+(label, dialog, builder). Tests: `prepare_pack_source`, `gromacs_run_lines`.
+Tests: `tests/martini/bilayer_test.py`, `gmx_test.py`, `prepare_test.py` (`martini_prepare`;
+`--long POPC --out DIR` makes real runs and compares area and thickness with published ones).
 
 Options > Show Water (#1201) draws or hides water; it never changes the
 structure, and is kept per open structure, not as a preference. Water is a

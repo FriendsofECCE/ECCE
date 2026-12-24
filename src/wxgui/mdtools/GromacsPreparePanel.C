@@ -13,6 +13,7 @@
 #include <sstream>
 #include <vector>
 #include <wx/base64.h>
+#include <wx/dir.h>
 #include <wx/filename.h>
 #include <wx/process.h>
 #include <wx/utils.h>
@@ -45,6 +46,7 @@
 #include "wxgui/MDEdBase.H"
 #include "wxgui/WxFeedback.H"
 #include "wxgui/GromacsPreparePanel.H"
+#include "GromacsPreparePack.H"
 
 static string slurp(const string& path);
 
@@ -271,6 +273,57 @@ static wxSizer *withUnit(wxWindow *parent, wxWindow *field, const wxString& unit
   return row;
 }
 
+// The sources of the installed code packs come after the built-in three.
+static const int PACK_FIRST = 3;
+
+static bool endsWith(const string& s, const string& tail);
+
+vector<GromacsPreparePanel::PackSource> GromacsPreparePanel::findPacks()
+{
+  vector<PackSource> all;
+  const vector<string> dirs = Ecce::codePartDirs(Ecce::CodeParsers);
+  for (size_t d = 0; d < dirs.size(); d++) {
+    wxArrayString files;
+    wxDir::GetAllFiles(U(dirs[d].c_str()), &files, "*.gmxsource", wxDIR_FILES);
+    files.Sort();
+    for (size_t f = 0; f < files.size(); f++) {
+      PackSource p;
+      p.name = string(wxFileName(files[f]).GetName().ToUTF8());
+      bool known = false;
+      for (size_t i = 0; i < all.size(); i++) known = known || all[i].name == p.name;
+      ifstream in(files[f].ToStdString().c_str());
+      string line;
+      while (std::getline(in, line)) {
+        std::istringstream is(line);
+        string key, value;
+        is >> key >> std::ws;
+        std::getline(is, value);
+        while (!value.empty() && isspace((unsigned char)value.back())) value.pop_back();
+        if (key == "label") p.label = value;
+        else if (key == "dialog") p.dialog = value;
+        else if (key == "builder") p.builder = value;
+      }
+      if (!known && !p.label.empty() && !p.dialog.empty() && !p.builder.empty()) all.push_back(p);
+    }
+  }
+  return all;
+}
+
+void GromacsPreparePanel::selectSource()
+{
+  const int extra = PACK_FIRST + (int)p_packs.size();
+  if ((int)p_source->GetCount() > extra) p_source->Delete(extra);
+  int sel = isBox() ? 2 : isMinff() ? 1 : 0;
+  if (isPack()) {
+    sel = -1;
+    for (size_t i = 0; i < p_packs.size(); i++)
+      if (p_packs[i].name == p_model->builtName()) sel = PACK_FIRST + (int)i;
+    if (sel < 0)
+      sel = p_source->Append(U(p_model->builtName().c_str()) + _(" (its code pack is not installed)"));
+  }
+  p_source->SetSelection(sel);
+}
+
 GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   : ewxPanel(parent, wxID_ANY)
 {
@@ -297,9 +350,21 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   src.Add(_("Protein (pdb2gmx)"));
   src.Add(_("Mineral"));
   src.Add(_("Box of molecules"));
+  p_packs = findPacks();
+  for (size_t i = 0; i < p_packs.size(); i++) src.Add(U(p_packs[i].label.c_str()));
   p_source = new ewxChoice(box, ID_SOURCE, wxDefaultPosition, wxDefaultSize, src);
   p_source->SetSelection(0);
-  g->Add(p_source, 0);
+  // Build stands beside the source: below the settings it would be out of sight.
+  wxBoxSizer *sourceRow = new wxBoxSizer(wxHORIZONTAL);
+  sourceRow->Add(p_source, 0, wxALIGN_CENTER_VERTICAL);
+  p_packFrame = new wxPanel(box);
+  wxBoxSizer *pfs = new wxBoxSizer(wxHORIZONTAL);
+  p_packBuild = new ewxButton(p_packFrame, wxID_ANY, _("Build"));
+  p_packBuild->Bind(wxEVT_BUTTON, &GromacsPreparePanel::OnPackBuild, this);
+  pfs->Add(p_packBuild, 0, wxALL, 3);
+  p_packFrame->SetSizer(pfs);
+  sourceRow->Add(p_packFrame, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 12);
+  g->Add(sourceRow, 0);
   lab = label(box, _("Structure:"));
   p_proteinOnly.push_back(lab);
   g->Add(lab, 0, wxALIGN_CENTER_VERTICAL);
@@ -486,10 +551,23 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   p_boxSizer = makeBoxOfMolecules();
   left->Add(p_boxSizer, 0, wxALL | wxEXPAND, 4);
 
+  // ---- a source from a code pack ----
+  sb = packBox(_("Settings"));
+  box = sb->GetStaticBox();
+  p_packHost = new wxPanel(box);
+  p_packHost->SetSizer(new wxBoxSizer(wxVERTICAL));
+  sb->Add(p_packHost, 0, wxLEFT | wxRIGHT | wxEXPAND, 6);
+  p_packSizer = sb;
+  left->Add(sb, 0, wxALL | wxEXPAND, 4);
+  p_packTextSizer = makePackText();
+  left->Add(p_packTextSizer, 1, wxALL | wxEXPAND, 4);
+  parent->Bind(wxEVT_SIZE, &GromacsPreparePanel::OnPageSize, this);
+
   // ---- force field ----
   sb = new wxStaticBoxSizer(wxVERTICAL, this, _("Force field"));
   box = sb->GetStaticBox();
   p_ffBox = (wxStaticBox*)box;
+  p_ffSizer = sb;
   g = new wxFlexGridSizer(2, 6, 8);
   lab = label(box, _("Force field:"));
   p_ffFields.push_back(lab);
@@ -654,6 +732,7 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
 GromacsPreparePanel::~GromacsPreparePanel()
 {
   p_owner = 0;
+  GetParent()->Unbind(wxEVT_SIZE, &GromacsPreparePanel::OnPageSize, this);
 }
 
 void GromacsPreparePanel::setModel(GromacsPrepareModel *model)
@@ -704,6 +783,11 @@ string GromacsPreparePanel::sourceFile() const
   return "";
 }
 
+string GromacsPreparePanel::sourceLabel() const
+{
+  return string(p_source->GetStringSelection().ToUTF8());
+}
+
 void GromacsPreparePanel::showStructure()
 {
   string name = sourceFile();
@@ -732,7 +816,7 @@ void GromacsPreparePanel::showFields()
   bool minff = isMinff();
   bool other = p_ff->GetSelection() == otherIndex();
   p_source->Enable(p_editable);
-  p_source->SetSelection(isBox() ? 2 : minff ? 1 : 0);
+  selectSource();
   p_structure->Enable(p_editable);
   p_browse->Enable(p_editable && p_structure->GetSelection() == 1);
   p_ff->Enable(p_editable);
@@ -778,12 +862,18 @@ void GromacsPreparePanel::showFields()
   p_mbuild->Enable(p_editable);
 
   // What does not apply to the source is hidden, not just greyed
-  for (size_t i = 0; i < p_ffFields.size(); i++) p_ffFields[i]->Show(!minff);
+  const bool pack = isPack();
+  p_leftSizer->Show(p_ffSizer, !pack, true);
+  if (!pack) for (size_t i = 0; i < p_ffFields.size(); i++) p_ffFields[i]->Show(!minff);
   p_leftSizer->Show(p_boxSizer, isBox(), true);
-  p_rightSizer->Show(p_waterSizer, !isBox(), true);
-  p_rightSizer->Show(p_ionSizer, !isBox(), true);
+  p_rightSizer->Show(p_waterSizer, !isBox() && !pack, true);
+  p_rightSizer->Show(p_ionSizer, !isBox() && !pack, true);
+  p_leftSizer->Show(p_packSizer, pack, true);
+  p_packFrame->Show(pack);
+  (p_packBeside ? p_rightSizer : p_leftSizer)->Show(p_packTextSizer, pack, true);
+  GetSizer()->GetItem(p_leftSizer)->SetProportion(pack && !p_packBeside ? 1 : 0);
   // Show() on a sizer shows all it holds
-  for (size_t i = 0; i < p_proteinOnly.size(); i++) p_proteinOnly[i]->Show(!minff && !isBox());
+  for (size_t i = 0; i < p_proteinOnly.size(); i++) p_proteinOnly[i]->Show(!minff && !isBox() && !pack);
   p_leftSizer->Show(p_minffSizer, minff, true);
   // ClayFF has no variants, angle constants or ion sets; its own bend and
   // water choices show only for it
@@ -802,6 +892,10 @@ void GromacsPreparePanel::showFields()
           "not neutralised, because there is no water to replace by ions.")
       : _("The distance from the solute to the box edge."));
   if (isBox()) showBox();
+  if (pack) {
+    showPack();
+    placePackText();
+  }
   showIonNote();
   relayout();
 }
@@ -841,6 +935,17 @@ wxSize GromacsPreparePanel::bestSizeAllSources()
     best.x = std::max(best.x, b.x);
     best.y = std::max(best.y, b.y);
   }
+  const string name = p_model->builtName();
+  for (size_t i = 0; i < p_packs.size(); i++) {
+    p_model->source("built");
+    p_model->builtName(p_packs[i].name);
+    showFields();
+    wxSize b = GetSizer()->CalcMin();
+    best.x = std::max(best.x, b.x);
+    best.y = std::max(best.y, b.y);
+  }
+  p_model->builtName(name);
+  dropPackPage();
   p_model->source(src);
   p_model->mineralForceField(mff);
   showFields();
@@ -998,6 +1103,7 @@ void GromacsPreparePanel::refreshGUI()
   p_buildWarnings.clear();
   p_badDistance.clear();
   p_badConcentration.clear();
+  dropPackPage();
   p_refreshing = false;
   p_badBox.clear();
   showStructure();
@@ -1419,7 +1525,15 @@ void GromacsPreparePanel::OnSource(wxCommandEvent&)
   if (p_refreshing || p_model == 0) return;
   bool minff = p_source->GetSelection() == 1;
   const bool boxed = p_source->GetSelection() == 2;
-  p_model->source(minff ? "minff" : boxed ? "box" : "protein");
+  const int pack = p_source->GetSelection() - PACK_FIRST;
+  if (pack >= (int)p_packs.size()) return;       // a pack that is not here
+  if (pack >= 0 && p_model->builtName() != p_packs[pack].name) {
+    p_model->builtName(p_packs[pack].name);
+    p_model->builtValues("");
+    p_model->builtWith("");
+    p_model->builtText("");
+  }
+  p_model->source(pack >= 0 ? "built" : minff ? "minff" : boxed ? "box" : "protein");
   // each source starts from its own defaults
   GromacsPrepareModel d;
   p_model->mineralForceField(d.mineralForceField());
@@ -1578,7 +1692,7 @@ void GromacsPreparePanel::detachMineral()
   if (t == 0) return;
   vector<string> names = t->getDataFileNames(JCode::AUXILIARY_INPUT);
   for (size_t i = 0; i < names.size(); i++)
-    if (endsWith(names[i], ".gmxmin") || endsWith(names[i], ".itp"))
+    if (endsWith(names[i], ".gmxmin") || endsWith(names[i], ".itp") || endsWith(names[i], ".ndx"))
       t->putInputFile(names[i], 0);
 }
 
@@ -1609,9 +1723,18 @@ bool GromacsPreparePanel::storeMineral(const string& dir, string& message)
     return false;
   }
   detachMineral();
+  p_model->builtWith("");
+  p_model->builtText("");
   std::istringstream c(conf), tp(top);
   if (!t->putInputFile("conf.gmxmin", &c) || !t->putInputFile("topol.gmxmin", &tp)) {
     message = "The mineral could not be stored in the task.";
+    return false;
+  }
+  // a builder's own groups; the tasks after this one take any .ndx they find
+  const string groups = slurp(dir + "/index.ndx");
+  std::istringstream ix(groups);
+  if (!groups.empty() && !t->putInputFile("index.ndx", &ix)) {
+    message = "Could not store index.ndx in the task.";
     return false;
   }
   for (size_t i = 0; i < found.size(); i++) {
@@ -1819,12 +1942,19 @@ bool GromacsPreparePanel::buildMineral(bool withDialog, string& message)
   return runMinff(argv, out, withDialog, false, message);
 }
 
-// Runs minff_topology.py (argv) with a progress dialog, stores what it wrote
-// in out and words the result for the summary.
-bool GromacsPreparePanel::runMinff(const vector<string>& argv, const string& out,
-                                   bool withDialog, bool fromBuilder, string& message)
+// A closed pipe is reported as readable, and its end must not become a byte 0xff.
+static void readOne(wxInputStream& in, string& out)
 {
-  const bool clay = isClayff();
+  const char c = (char)in.GetC();
+  if (in.LastRead() == 1) out += c;
+}
+
+// Runs a builder and collects what it printed, with a progress bar; false
+// when it could not be started.
+bool GromacsPreparePanel::runBuilder(const vector<string>& argv, const wxString& title,
+                                     const wxString& text, bool withDialog,
+                                     string& so, string& se, int& status)
+{
   vector<const char*> cargv;
   for (size_t i = 0; i < argv.size(); i++) cargv.push_back(argv[i].c_str());
   cargv.push_back(0);
@@ -1834,28 +1964,41 @@ bool GromacsPreparePanel::runMinff(const vector<string>& argv, const string& out
   long pid = wxExecute(&cargv[0], wxEXEC_ASYNC, proc);
   if (pid == 0) {
     delete proc;
-    message = "minff_topology.py could not be started (is python3 installed?).";
     return false;
   }
   ewxProgressDialog *dlg = 0;
-  string so, se;
   while (!proc->done) {
-    while (proc->IsInputAvailable()) so += (char)proc->GetInputStream()->GetC();
-    while (proc->IsErrorAvailable()) se += (char)proc->GetErrorStream()->GetC();
+    while (proc->IsInputAvailable()) readOne(*proc->GetInputStream(), so);
+    while (proc->IsErrorAvailable()) readOne(*proc->GetErrorStream(), se);
     if (withDialog) {
       if (dlg == 0)
-        dlg = new ewxProgressDialog(_("MINFF"), _("Building the mineral topology..."),
+        dlg = new ewxProgressDialog(title, text,
                                     100, this, wxPD_APP_MODAL | wxPD_ELAPSED_TIME);
       dlg->Pulse();
     }
     wxMilliSleep(50);
     wxTheApp->Yield(true);
   }
-  while (proc->IsInputAvailable()) so += (char)proc->GetInputStream()->GetC();
-  while (proc->IsErrorAvailable()) se += (char)proc->GetErrorStream()->GetC();
-  int status = proc->status;
+  while (proc->IsInputAvailable()) readOne(*proc->GetInputStream(), so);
+  while (proc->IsErrorAvailable()) readOne(*proc->GetErrorStream(), se);
+  status = proc->status;
   delete dlg;
   delete proc;
+  return true;
+}
+
+// Runs minff_topology.py (argv) with a progress dialog, stores what it wrote
+// in out and words the result for the summary.
+bool GromacsPreparePanel::runMinff(const vector<string>& argv, const string& out,
+                                   bool withDialog, bool fromBuilder, string& message)
+{
+  const bool clay = isClayff();
+  string so, se;
+  int status = -1;
+  if (!runBuilder(argv, _("MINFF"), _("Building the mineral topology..."), withDialog, so, se, status)) {
+    message = "minff_topology.py could not be started (is python3 installed?).";
+    return false;
+  }
 
   if (status != 0) {
     string::size_type p = se.rfind("minff_topology:");
@@ -2145,8 +2288,16 @@ bool GromacsPreparePanel::testSet(const string& field, const string& value,
     message = "not offered for this source";
     return false;
   } else if (field == "source") {
-    p_source->SetSelection(value == "box" ? 2 : value == "minff" ? 1 : 0);
+    int sel = value == "box" ? 2 : value == "minff" ? 1 : value == "protein" ? 0 : -1;
+    for (size_t i = 0; i < p_packs.size(); i++)
+      if (value == p_packs[i].name) sel = PACK_FIRST + (int)i;
+    if (sel < 0) { message = "no such source"; return false; }
+    p_source->SetSelection(sel);
     OnSource(ev);
+  } else if (field == "pbuild") {
+    return buildAndTell(false, message);
+  } else if (field.compare(0, 5, "pack:") == 0) {
+    return packSet(field.substr(5), value, message);
   } else if (field == "mstruct") {
     p_mstruct->SetSelection(value == "builder" ? 1 : 0);
     OnMinffStructure(ev);
@@ -2207,6 +2358,12 @@ string GromacsPreparePanel::forceFieldChoices() const
   return out;
 }
 
+static string oneLine(string text)
+{
+  std::replace(text.begin(), text.end(), '\n', ';');
+  return text;
+}
+
 string GromacsPreparePanel::summary() const
 {
   std::ostringstream os;
@@ -2225,6 +2382,9 @@ string GromacsPreparePanel::summary() const
      << " ignh=" << p_model->ignoreHydrogens()
      << " merge=" << p_model->mergeChains()
      << " source=" << p_model->source() << " built=" << (p_built ? 1 : 0)
+     << " pack=" << (isPack() ? p_model->builtName() : string("-"))
+     << " packvalues=" << oneLine(p_model->builtValues())
+     << " packtext=" << oneLine(string(p_packText->GetValue().ToUTF8()))
      << " box_note=" << (isBox() ? string(p_bnote->GetLabel().ToUTF8()) : string("-"))
      << " mineral=" << p_model->minffSummary()
      << " rmin=" << p_model->ionMinDistance()

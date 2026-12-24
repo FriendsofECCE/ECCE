@@ -1890,7 +1890,8 @@ void Builder::setContext(const string& url, const bool& force)
   // The results of a run or an import can be stored after its Viewer was
   // opened; asked for again, an empty view reads them.
   const bool wasEmpty = p_calculation && p_calculation->getURL()==url && lacksStructure();
-  const bool reload = force || wasEmpty;
+  const bool replaced = p_structureReplaced.erase(url) > 0;
+  const bool reload = force || wasEmpty || replaced;
   PublishingBuilderMark publishing(this);
   wxBusyCursor busy;
   BuilderRedrawHold hold(this);
@@ -1900,7 +1901,7 @@ void Builder::setContext(const string& url, const bool& force)
   bool newContext = false;
 
   // Make sure it is raised/uniconified for popup dialogs
-  ewxRaiseWindow(this);
+  if (!p_quietReload) ewxRaiseWindow(this);
 
   if (p_calculation) {
     if (p_calculation->getURL()==url && !reload) {
@@ -10063,6 +10064,18 @@ void Builder::propertyChanged(const string& urlstr, const string& propName,
   // See if this change applies to one of our current calcs
   map<string, IPropCalculation*>::iterator iter = p_calculations.find(urlstr);
   if (iter == p_calculations.end()) return;
+
+  if (propName == "structure") {
+    // The user's own unsaved changes stay.
+    if (isDirty(iter->second)) return;
+    p_structureReplaced.insert(urlstr);
+    if (p_calculation && p_calculation->getURL() == urlstr) {
+      p_quietReload = true;
+      setContext(urlstr);
+      p_quietReload = false;
+    }
+    return;
+  }
 
   bool needUpate = false;
   IPropCalculation *calc = iter->second;
