@@ -34,6 +34,8 @@ CASES = [
      ["ORBSYM", "MULLIKEN", "LOEWDIN", "DIPOLE"]),
     ("gaussian-16", "gaussian-16/h2o_optfreq.log", "#P Geom=AllCheck",
      ["ORBOCC", "MULLIKEN", "DIPOLE", "QUADPOLE"]),
+    ("nwchem", "nwchem/h2o_dft_optfreq.eprint", "%begin%iterative total density difference",
+     ["MO", "ORBENG", "ORBOCC", "ORBSYM", "DIPOLE", "TE", "SCFITERVEC"]),
 ]
 fails = 0
 

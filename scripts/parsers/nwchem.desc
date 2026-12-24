@@ -129,10 +129,13 @@ Frequency=all
 End=task
 [END]
 
+# Release (#602): what the optimisation has printed is delivered when it ends,
+# not when the frequencies that follow it do.
 [MO]
 Script=nwchem.mo
 Begin=begin%molecular orbital vectors dft alpha
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -140,6 +143,7 @@ End=task
 Script=nwchem.mo
 Begin=begin%molecular orbital vectors dft beta
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -148,6 +152,7 @@ End=task
 Script=nwchem.mo
 Begin=begin%molecular orbital vectors R
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -155,6 +160,7 @@ End=task
 Script=nwchem.mo
 Begin=begin%molecular orbital vectors UHF alpha
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -162,6 +168,7 @@ End=task
 Script=nwchem.mo
 Begin=begin%molecular orbital vectors UHF beta
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -169,6 +176,7 @@ End=task
 Script=nwchem.orbeng
 Begin=orbital energies dft alpha
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 #changed last to last
@@ -177,6 +185,7 @@ End=task
 Script=nwchem.orbeng
 Begin=orbital energies dft beta
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -184,6 +193,7 @@ End=task
 Script=nwchem.orbeng
 Begin=orbital energies R
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -191,6 +201,7 @@ End=task
 Script=nwchem.orbeng
 Begin=orbital energies UHF alpha
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -198,6 +209,7 @@ End=task
 Script=nwchem.orbeng
 Begin=orbital energies UHF beta
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -205,6 +217,7 @@ End=task
 Script=nwchem.orbocc
 Begin=begin%molecular orbital occupations dft alpha
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -212,6 +225,7 @@ End=task
 Script=nwchem.orbocc
 Begin=begin%molecular orbital occupations dft beta
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -220,6 +234,7 @@ End=task
 Script=nwchem.orbocc
 Begin=begin%molecular orbital occupations R
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -227,6 +242,7 @@ End=task
 Script=nwchem.orbocc
 Begin=begin%molecular orbital occupations UHF alpha
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -234,6 +250,7 @@ End=task
 Script=nwchem.orbocc
 Begin=begin%molecular orbital occupations UHF beta
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -307,6 +324,7 @@ Begin=nwch.nwout
 Script=nwchem.mulliken
 Begin=begin%total mulliken atomic
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -314,6 +332,7 @@ End=task
 Script=nwchem.mlknshell
 Begin=begin%total mulliken shell
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -468,6 +487,7 @@ Lines=2
 Script=nwchem.scalar
 Begin=begin%S\^2
 Frequency=last
+Release=^task_optimize%end%exit%
 Lines=2
 [END]
 
@@ -483,6 +503,7 @@ Lines=1
 Script=nwchem.symlab
 Begin=begin%group irrep names
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -490,6 +511,7 @@ End=task
 Script=nwchem.molab
 Begin=begin%molecular orbital symmetries R
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -497,6 +519,7 @@ End=task
 Script=nwchem.molab
 Begin=begin%molecular orbital symmetries UHF alpha%
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -504,6 +527,7 @@ End=task
 Script=nwchem.molab
 Begin=begin%molecular orbital symmetries UHF beta%
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -511,6 +535,7 @@ End=task
 Script=nwchem.molab
 Begin=begin%molecular orbital symmetries dft alpha%
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -518,6 +543,7 @@ End=task
 Script=nwchem.molab
 Begin=begin%molecular orbital symmetries dft beta%
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -525,6 +551,7 @@ End=task
 Script=nwchem.molab
 Begin=begin%molecular orbital symmetries alpha%
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -532,6 +559,7 @@ End=task
 Script=nwchem.molab
 Begin=begin%molecular orbital symmetries beta%
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
@@ -539,6 +567,7 @@ End=task
 Script=nwchem.molab
 Begin=begin%molecular orbital symmetries%
 Frequency=last
+Release=^task_optimize%end%exit%
 End=task
 [END]
 
