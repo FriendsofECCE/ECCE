@@ -224,6 +224,20 @@ def main():
         pair('an umbrella window beyond half the box', 'pull distance of 2.00 nm is more than half',
              pull(pull_coord1_start='no', pull_coord1_init='2.0', pull_coord1_rate='0'),
              pull(pull_coord1_start='no', pull_coord1_init='1.2', pull_coord1_rate='0'))
+        # The spring is at start + rate * clock, whatever the run before it did.
+        short = dict(nsteps='1000')
+        pair('a spring ahead by the clock before it', 'starts at 0.51 nm, but the distance is 0.31 nm now',
+             pull(tinit='20', **short), pull(tinit='0', **short))
+        pair('init-step counts for the clock too', 'starts at 0.51 nm', pull(init_step='10000', **short), pull(**short))
+        pair('the end of a pull that starts late', 'from 0.81 to 1.31 nm',
+             {**pull(tinit='50', nsteps='25000'), 'conf.gro': gro(water(2), (2.4, 2.4, 2.4))},
+             {**pull(nsteps='25000'), 'conf.gro': gro(water(2), (2.4, 2.4, 2.4))})
+        far = dict(pull_coord1_start='no', pull_coord1_init='0.5', **short)
+        pair('a given start away from the distance', 'starts at 0.50 nm',
+             pull(**far), pull(**{**far, 'pull_coord1_init': '0.33'}))
+        _, out = case.run({**good, **pull(tinit='10', continuation='yes', gen_vel='no', **{**far, 'pull_coord1_init': '0.4'})})
+        check('spring of the pull' not in out, 'a pull that goes on keeps its spring', out)
+        pair('a window drawn to its distance', 'spring of the pull', pull(**far), pull(**{**far, 'pull_coord1_rate': '0'}))
         # Only the pulled direction counts, so a long z is enough.
         long = {**pull(pull_coord1_dim='N N Y', nsteps='100000'), 'conf.gro': gro(water(2), (3, 3, 8))}
         pair('the length of the box across the pull', 'cannot pass half',

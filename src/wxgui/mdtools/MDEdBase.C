@@ -42,6 +42,7 @@
 #include "tdat/TaskApp.H"
 #include "tdat/DynamicsModel.H"
 #include "tdat/AuthCache.H"
+#include "tdat/PropVector.H"
 
 #include "dsm/NWChemMDModel.H"
 #include "dsm/GromacsMDModel.H"
@@ -565,6 +566,8 @@ static string providerClockXml(MdTask *task)
 
   double dt = 0, tinit = 0;
   long nsteps = 0, initStep = 0;
+  string pull;                    // what a pull after this one must know
+  bool pulls = false;
   std::istringstream in(text);
   string line;
   while (std::getline(in, line)) {
@@ -582,6 +585,18 @@ static string providerClockXml(MdTask *task)
       if (key[i] == '_') key[i] = '-';
       else if (key[i] >= 'A' && key[i] <= 'Z') key[i] += 'a' - 'A';
     }
+    string whole = line.substr(eq + 1, line.find(';', eq) - eq - 1);
+    if (key.compare(0, 4, "pull") == 0 || key == "dt" || key == "nsteps" ||
+        key == "tinit" || key == "init-step") {
+      pull += key + " =";
+      for (size_t i = 0; i < whole.size(); i++) {
+        if (whole[i] == '&') pull += "&amp;";
+        else if (whole[i] == '<') pull += "&lt;";
+        else if (whole[i] == '>') pull += "&gt;";
+        else if (whole[i] != '\r') pull += whole[i];
+      }
+      pull += "&#10;";
+    }
     std::istringstream vs(line.substr(eq + 1));
     string val;
     vs >> val;                    // first whitespace-delimited token
@@ -592,6 +607,7 @@ static string providerClockXml(MdTask *task)
     else if (key == "nsteps") nsteps = atol(val.c_str());
     else if (key == "tinit") tinit = atof(val.c_str());
     else if (key == "init-step") initStep = atol(val.c_str());
+    else if (key == "pull") pulls = val[0] == 'y' || val[0] == 'Y';
   }
 
   std::ostringstream os;
@@ -599,6 +615,21 @@ static string providerClockXml(MdTask *task)
      << "</ProviderEndTime>" << endl
      << "<ProviderEndStep>" << (initStep + nsteps)
      << "</ProviderEndStep>";
+  if (pulls) {
+    //  md.gmxtask decides whether a pull after it goes on with its spring;
+    //  a stored point (time, coordinate, force) says where that spring was.
+    os << endl << "<ProviderPull>" << pull << "</ProviderPull>";
+    PropVector *t = dynamic_cast<PropVector*>(prov->getProperty("PULLTIME"));
+    PropVector *x = dynamic_cast<PropVector*>(prov->getProperty("PULLDIST"));
+    PropVector *f = dynamic_cast<PropVector*>(prov->getProperty("PULLFORCE"));
+    if (t && x && f && !t->values().empty() && !x->values().empty() &&
+        !f->values().empty()) {
+      os.precision(10);
+      os << endl << "<ProviderPullPoint>" << t->values().front() << " "
+         << x->values().front() << " " << f->values().front()
+         << "</ProviderPullPoint>";
+    }
+  }
   return os.str();
 }
 

@@ -102,7 +102,7 @@ K, kJ/mol, Pa and 1/Pa; only the last two are converted (to bar and 1/bar).
 | Constraints: on | `constraints = h-bonds` |
 | Optimize: maximum steps, initial step, maximum force | `nsteps`, `emstep`, `emtol` (integrator is always `steep`) |
 | Dynamics: time step | `dt`; `nsteps` is equilibration steps plus data steps |
-| Dynamics: initial time | `tinit`; `init-step` starts the step counter. A Dynamics task after another starts both where the previous task's `.mdp` ended (`tinit + nsteps*dt`, `init-step + nsteps`) unless an initial time is set; a zero initial time is the same as unset and means "continue" |
+| Dynamics: initial time | `tinit`; `init-step` starts the step counter. A Dynamics task after another starts both where the previous task's `.mdp` ended (`tinit + nsteps*dt`, `init-step + nsteps`) unless an initial time is set; a zero initial time is the same as unset and means "continue". A pull with a rate starts at 0 (GROMACS places the spring at start + rate × clock); only one that resumes the same pull keeps the clock, with `pull-coord1-init` set to that pull's reference |
 | Dynamics: remove centre of mass motion, interval | `comm-mode`, `nstcomm` |
 | Dynamics: constant temperature, temperature, relaxation time | `tcoupl = v-rescale`, `ref-t`, `tau-t` |
 | Dynamics: annealing | `annealing = single`, `annealing-time`, `annealing-temp` |

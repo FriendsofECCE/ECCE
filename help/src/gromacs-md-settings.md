@@ -128,6 +128,14 @@ unless you set an **initial time** on the Dynamics page. An initial time of 0
 means the same as leaving it blank — continue from the previous task — so set
 a non-zero time when a run should restart its own clock.
 
+A pull run is different, because GROMACS moves the spring with the clock. A new
+pull starts at 0 ps, with the spring at the present distance. A pull that
+follows the same pull (same groups, direction and rate, velocities continued)
+keeps the clock and the position of the spring. ECCE reads that position from
+the results of the first pull, so run the first pull before you set up the
+second. **Verify** warns when the spring starts more than 0.05 nm away from the
+present distance.
+
 ## Checking the run: Verify
 
 **Verify...**, beside **Launch...**, checks the settings on screen, saved or

@@ -171,7 +171,7 @@ def do_extract(a, gmx):
         name = "window_%02d.gro" % (i + 1)
         # 0 = System: the window starts from the whole box, solvent included
         g.run(["trjconv", "-s", tpr, "-f", res["trajectory"], "-dump",
-               "%g" % w["time"], "-o", name], stdin="0\n")
+               "%.10g" % w["time"], "-o", name], stdin="0\n")
         w["file"] = os.path.join(os.path.abspath(a.out), name)
     res["analysis"] = "extract"
     return res

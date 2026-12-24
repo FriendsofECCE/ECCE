@@ -104,7 +104,8 @@ if task == b'ecceMdOptimize':
 if runtype[task] == b'Dynamics':
     setp('NumberOfSteps', num(dynamics('EquilibrationSteps')) + num(dynamics('DataSteps')))
     setp('TimeStep', dynamics('TimeStep', 0.001))
-    # A chained task continues the provider's end time and step. A user's
+    # A chained task continues the provider's end time and step (a moving pull
+    # has its own rule, below). A user's
     # time wins, restarting the step counter (tinit = init-step*dt).
     initTime = dynamics('InitialTime', b'')
     if not initTime:
@@ -203,6 +204,73 @@ if num(interaction('GmxPull')) == 1 and runtype[task] == b'Dynamics':
         setp('PullInit', init)
 # User lines are merged over ours by ai.gromacs.
 extra = [line for line in interaction('GmxExtraMdp', b'').split(b'\n') if match(rb'\S', line)]
+# GROMACS puts the spring at init + rate*t with t the run's clock, not the time
+# since its start: a new pull must start at t = 0, and only one that goes on
+# with the pull before it keeps the clock, together with that pull's reference.
+def settings(lines):
+    found = {}
+    for line in lines:
+        key, eq, value = line.split(b';')[0].partition(b'=')
+        if eq:
+            found[key.strip(WS).lower().replace(b'_', b'-')] = value.strip(WS)
+    return found
+
+def words(value):
+    # Numbers by value: 0.010 is 0.01.
+    out = []
+    for word in value.lower().split():
+        try:
+            out.append(float(word))
+        except ValueError:
+            out.append(word)
+    return out
+
+if runtype[task] == b'Dynamics':
+    own = {}
+    if 'ES.Runtype.MD.PullGroups' in p:
+        g = p['ES.Runtype.MD.PullGroups'].split()
+        own = {b'pull': b'yes', b'pull-group1-name': g[0], b'pull-group2-name': g[1], b'pull-coord1-groups': b'1 2'}
+        for key, name in ((b'geometry', 'PullGeometry'), (b'vec', 'PullVec'), (b'dim', 'PullDim'), (b'rate', 'PullRate'),
+                          (b'init', 'PullInit')):
+            if 'ES.Runtype.MD.' + name in p:
+                own[b'pull-coord1-' + key] = p['ES.Runtype.MD.' + name]
+        own[b'pull-coord1-start'] = b'no' if b'pull-coord1-init' in own else b'yes'
+    own.update(settings(extra))
+    rates = [k for k in own if match(rb'^pull-coord\d+-rate$', k) and num(own[k]) != 0]
+    if own.get(b'pull', b'').lower() == b'yes' and rates and not dynamics('InitialTime', b''):
+        before = settings(get('Top', 'ProviderPull').split(b'\n'))
+        said = lambda m: {k: words(v) for k, v in m.items()
+                          if match(rb'^pull-(group\d+-name|coord\d+-(groups|geometry|vec|dim|rate))$', k)}
+        end, reference, note = b'0', None, None
+        if resume and before and said(own) == said(before):
+            goes_on = False
+            fixed = lambda m: all(m.get(k[:-4] + b'start', b'no').lower() == b'no' for k in rates)
+            inits = lambda m: [num(m.get(k[:-4] + b'init', b'0')) for k in rates]
+            if fixed(before) and (fixed(own) and inits(own) == inits(before)):
+                goes_on = True
+            elif rates == [b'pull-coord1-rate'] and own[b'pull-coord1-start'] == b'yes':
+                # The spring's reference at t = 0, from the first stored point.
+                point = get('Top', 'ProviderPullPoint').split()
+                k = num(before.get(b'pull-coord1-k', b'0'))
+                if fixed(before):
+                    reference = before.get(b'pull-coord1-init', b'0')
+                elif len(point) == 3 and k > 0:
+                    t, x, f = (num(v) for v in point)
+                    reference = b'%.6f' % (x + f / k - num(own[b'pull-coord1-rate']) * t)
+                else:
+                    note = (b'the pull before this one has no stored force yet; '
+                            b'this pull starts anew from the present distance')
+                goes_on = reference is not None
+            if goes_on:
+                end = b'%.10g' % (num(before.get(b'tinit', b'0')) + num(before.get(b'dt', b'0.001'))
+                                  * (num(before.get(b'init-step', b'0')) + num(before.get(b'nsteps', b'0'))))
+        # No init-step: GROMACS adds init-step*dt to tinit.
+        p.pop('ES.Runtype.MD.InitStep', None)
+        setp('InitialTime', end)
+        if reference is not None:
+            setp('PullReference', reference)
+        if note:
+            setp('ClockNote', note)
 # Velocities for Speed Distribution; the user's own nstvout wins.
 nstv = interaction('GmxNstvout')
 if num(nstv) > 0 and runtype[task] == b'Dynamics' and not any(match(rb'^\s*nstvout\s*=', line, re.I) for line in extra):

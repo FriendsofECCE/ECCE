@@ -3,7 +3,7 @@ type: pitfall
 title: "GROMACS COM pull: grompp wants a pbc atom for chain-sized groups, the distance cannot pass half the box, and 0.1 nm/ps drags a chain nowhere"
 area: codereg
 paths: [src/wxgui/mdtools/GromacsPreparePanel.C, include/dsm/GromacsPrepareModel.H, scripts/parsers/md.gmxprep, scripts/parsers/ai.gromacs, scripts/parsers/md.gmxtask, scripts/parsers/gromacs.pull, scripts/parsers/gromacs.desc, scripts/gensub, src/wxgui/mdtools/GromacsRunPanel.C, src/apps/builder/PullPanel.C, tests/gromacs_md/pull_test.py]
-issues: [410, 1345]
+issues: [410, 1345, 1501]
 ---
 - Settings live in `GromacsRun` (`GmxPull*` tags) -> `md.gmxtask`
   (`ES.Runtype.MD.Pull*`) -> `GMXPull` in `ai.gromacs`; dynamics tasks only.
@@ -44,3 +44,12 @@ issues: [410, 1345]
 - pullx.xvg / pullf.xvg are joined by gensub into `ecce-parse-pull.txt`
   (a File= parse like the trajectory) and become PULLTIME, PULLDIST,
   PULLFORCE for the Pull Force panel.
+- The spring is at init + rate * t, t being the run's clock, and grompp's
+  `start = yes` adds the present distance without subtracting rate * tinit. So
+  a new pull needs tinit = 0, and one that goes on with a pull needs that
+  pull's reference at t = 0 as `pull-coord1-init` with `start = no`: x + f/k -
+  rate * t of a stored point (#1501, `md.gmxtask`; `pull_clock_test.py`).
+- GROMACS's clock is tinit + (init-step + step) * dt. `tinit` and `init-step`
+  both set to the provider's end count its time twice (gmx 2025: tinit 20 and
+  init-step 10000 at 2 fs start at 40 ps). A pull therefore gets no init-step;
+  other chained dynamics tasks still get both.
