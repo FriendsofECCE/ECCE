@@ -1780,8 +1780,9 @@ bool DavEDSI::processDescribeResponses(string& response,
           numProps = 0;
         result.name = "";
         result.value = "";
-        for (int pdx = 0; pdx < numProps; pdx++) {
-          DOMElement *aprop = (DOMElement *) proplist->item(pdx);
+        for (DOMNode *next = numProps > 0 ? proplist->item(0) : 0; next != 0;
+            next = next->getNextSibling()) {
+          DOMElement *aprop = (DOMElement *) next;
           if (aprop->getNodeType() == DOMNode::ELEMENT_NODE) {
             values = "";
             result.name = transcode(aprop->getNodeName());
@@ -1833,8 +1834,9 @@ bool DavEDSI::processDAVResponses(string& response,
           numProps = 0;
         result.name = "";
         result.value = "";
-        for (int pdx=0; pdx<numProps; pdx++) {
-          DOMElement *aprop = (DOMElement *) proplist->item(pdx);
+        for (DOMNode *next = numProps > 0 ? proplist->item(0) : 0; next != 0;
+            next = next->getNextSibling()) {
+          DOMElement *aprop = (DOMElement *) next;
           if (aprop->getNodeType() == DOMNode::ELEMENT_NODE) {
             values = "";
             result.name = transcode(aprop->getNodeName());
@@ -1891,8 +1893,9 @@ bool DavEDSI::processDAVResponses(string& response,
         result.metaData.clear();
         result.resourcetype = ResourceDescriptor::RT_DOCUMENT;
         result.contenttype = "";
-        for (int pdx = 0; pdx < numProps; pdx++) {
-          DOMElement *aprop = (DOMElement *) proplist->item(pdx);
+        for (DOMNode *next = numProps > 0 ? proplist->item(0) : 0; next != 0;
+            next = next->getNextSibling()) {
+          DOMElement *aprop = (DOMElement *) next;
           if (aprop->getNodeType() == DOMNode::ELEMENT_NODE) {
             if (aprop->hasChildNodes())
               getResourceMetaDataResult(*aprop, nameSpaces, result);
@@ -1996,8 +1999,9 @@ bool DavEDSI::processListCollectionResponses(
         resourceResult.metaData.clear();
         resourceResult.resourcetype = ResourceDescriptor::RT_DOCUMENT;
         resourceResult.contenttype = "";
-        for (int pdx=0; pdx<numProps; pdx++) {
-          DOMElement *aprop = (DOMElement *) proplist->item(pdx);
+        for (DOMNode *next = numProps > 0 ? proplist->item(0) : 0; next != 0;
+            next = next->getNextSibling()) {
+          DOMElement *aprop = (DOMElement *) next;
           if (aprop->getNodeType() == DOMNode::ELEMENT_NODE) {
             if (aprop->hasChildNodes()) 
               getResourceMetaDataResult(*aprop, nameSpaces,  resourceResult);
@@ -2061,8 +2065,9 @@ bool DavEDSI::processListCollectionResponses(
         resourceResult.metaData.clear();
         resourceResult.resourcetype = ResourceDescriptor::RT_DOCUMENT;
         resourceResult.contenttype = "";
-        for (int pdx=0; pdx<numProps; pdx++) {
-          DOMElement *aprop = (DOMElement *) proplist->item(pdx);
+        for (DOMNode *next = numProps > 0 ? proplist->item(0) : 0; next != 0;
+            next = next->getNextSibling()) {
+          DOMElement *aprop = (DOMElement *) next;
           if (aprop->getNodeType() == DOMNode::ELEMENT_NODE) {
             if (aprop->hasChildNodes())
               getResourceMetaDataResult(*aprop, nameSpaces, resourceResult);

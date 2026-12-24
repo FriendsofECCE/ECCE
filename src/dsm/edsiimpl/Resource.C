@@ -455,7 +455,7 @@ class TreeListing
           folders = true;
       }
       // The answer is held in memory as a whole, hence the upper limit.
-      p_whole = calculations > 1 && calculations <= 1000 && !folders &&
+      p_whole = calculations > 1 && calculations <= 500 && !folders &&
                 read(folder);
     }
 
