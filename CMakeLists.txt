@@ -3739,6 +3739,11 @@ add_test(NAME gromacs_wham_begin
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/wham_begin_test.py)
 set_tests_properties(gromacs_wham_begin PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1146: ECCE's own WHAM against a known potential, and against gmx wham.
+add_test(NAME gromacs_own_wham
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/own_wham_test.py)
+set_tests_properties(gromacs_own_wham PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 # #1506: all umbrella windows in one job, against one task per window.
 add_test(NAME gromacs_umbrella_windows_job
          COMMAND ${PYTHON3_EXECUTABLE}
