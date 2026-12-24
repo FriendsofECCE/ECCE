@@ -1,0 +1,6 @@
+ES.Runtype.IRC.Direction|Both||1|1|menu_input
+ES.Runtype.IRC.MaximumStepsValue|120||1|1|menu_input
+ES.Runtype.IRC.StepSize|0.2||1|1|float_input
+ES.Runtype.PointOrbitals|0||1|1|toggle_input
+ES.Theory.DFT.XCFunctionals|B3LYP||1|1|menu_input
+ES.Theory.ECCEQM.Dispersion|1||1|1|toggle_input

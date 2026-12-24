@@ -1,30 +1,31 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
 <eccejobstore>
-     <event  type="Message"  name="Job log started for calculation"  date="Wed, 23 Dec 2026 13:40:34 CET" >file://&lt;home&gt;/ecce-offload/tmp/pp7&lt;home&gt;/ecce-apps-ea7h8vp8/examples-arm-4ezdqplv/data/users/local/Examples/Spectroscopy/Sulfate_coordination/co_en2_cl_oso3     </event>
-     <event  type="Message"  name="eccejobstore running on client"  date="Wed, 23 Dec 2026 13:40:34 CET" >localhost</event>
-     <event  type="Message"  name="Cache"  date="Wed, 23 Dec 2026 13:40:34 CET" >Successfully started property parsing cache     </event>
-     <event  type="Message"  name="Job Monitor"  date="Wed, 23 Dec 2026 13:40:34 CET" >Compute host runs the job monitor with python3     </event>
-     <event  type="Message"  name="Local cache directory"  date="Wed, 23 Dec 2026 13:40:34 CET" >&lt;home&gt;/ecce-offload/tmp/pp7/src/../home&lt;rundir&gt;     </event>
-     <event  type="Message"  name="Job Monitor"  date="Wed, 23 Dec 2026 13:40:34 CET" >Started job monitor (stdio comms) with command: python3 eccejobmonitor -configFile eccejobmonitor.conf -progress 1 -bookmark 0; echo eccejobmonitor_went_bye_bye     </event>
-     <event  type="Message"  name="System"  date="Wed, 23 Dec 2026 13:40:34 CET" >Started local RCommand connection     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:40:34 CET" >Receiving calculation output from eccejobmonitor     </event>
-     <event  type="Message"  name="eccejobstore"  date="Wed, 23 Dec 2026 13:40:34 CET" >out of contact after 60 s of silence, reconnect after 180 s     </event>
-     <event  type="Message"  name="Calculation State Change"  date="Wed, 23 Dec 2026 13:40:34 CET" >Running     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:41:27 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '&lt;home&gt;/ecce-offload/tmp/pp7&lt;home&gt;/ecce-apps-ea7h8vp8/ecce-home/data/client/examples/spectroscopy/sulfate-coordination/orca-co_en2_cl_oso3/orca.orcain_IRC_Full_trj.xyz' does not exist     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:41:27 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '&lt;home&gt;/ecce-offload/tmp/pp7&lt;home&gt;/ecce-apps-ea7h8vp8/ecce-home/data/client/examples/spectroscopy/sulfate-coordination/orca-co_en2_cl_oso3/orca.orcain_MEP_trj.xyz' does not exist     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:41:27 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '&lt;home&gt;/ecce-offload/tmp/pp7&lt;home&gt;/ecce-apps-ea7h8vp8/ecce-home/data/client/examples/spectroscopy/sulfate-coordination/orca-co_en2_cl_oso3/orca.orcain.allxyz' does not exist     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:41:27 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '&lt;home&gt;/ecce-offload/tmp/pp7&lt;home&gt;/ecce-apps-ea7h8vp8/ecce-home/data/client/examples/spectroscopy/sulfate-coordination/orca-co_en2_cl_oso3/orca.orcaout' does not exist     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:41:27 CET" >File marked to copy from compute host: co_en2_cl_oso3.out     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:41:27 CET" >File marked to copy from compute host: co_en2_cl_oso3.out     </event>
-     <event  type="Message"  name="Benchmark"  date="Wed, 23 Dec 2026 13:41:27 CET" >Before file copy of output files     </event>
-     <event  type="Message"  name="Benchmark"  date="Wed, 23 Dec 2026 13:41:27 CET" >After file copy of output files     </event>
-     <event  type="Message"  name="File Copy"  date="Wed, 23 Dec 2026 13:41:27 CET" >Successfully copied files from server
+     <event  type="Message"  name="Job log started for calculation"  date="Thu, 24 Dec 2026 05:54:02 CET" >file:///cache/ecce-apps-queb6g2v/examples-arm-e0zdtcsk/data/users/local/Examples/Spectroscopy/Sulfate_coordination/co_en2_cl_oso3     </event>
+     <event  type="Message"  name="eccejobstore running on client"  date="Thu, 24 Dec 2026 05:54:02 CET" >localhost     </event>
+     <event  type="Message"  name="Cache"  date="Thu, 24 Dec 2026 05:54:02 CET" >Successfully started property parsing cache     </event>
+     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 05:54:02 CET" >Compute host runs the job monitor with python3     </event>
+     <event  type="Message"  name="Local cache directory"  date="Thu, 24 Dec 2026 05:54:02 CET" >&lt;rundir&gt;     </event>
+     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 05:54:02 CET" >Started job monitor (stdio comms) with command: python3 eccejobmonitor -configFile eccejobmonitor.conf -progress 1 -bookmark 0; echo eccejobmonitor_went_bye_bye     </event>
+     <event  type="Message"  name="System"  date="Thu, 24 Dec 2026 05:54:02 CET" >Started local RCommand connection     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:54:03 CET" >Receiving calculation output from eccejobmonitor     </event>
+     <event  type="Message"  name="eccejobstore"  date="Thu, 24 Dec 2026 05:54:03 CET" >out of contact after 60 s of silence, reconnect after 180 s     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 05:54:03 CET" >Running     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:54:53 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '/cache/ecce-apps-queb6g2v/ecce-home/data/client/examples/spectroscopy/sulfate-coordination/orca-co_en2_cl_oso3/orca.orcain_IRC_Full_trj.xyz' does not exist     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:54:53 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '/cache/ecce-apps-queb6g2v/ecce-home/data/client/examples/spectroscopy/sulfate-coordination/orca-co_en2_cl_oso3/orca.orcain_MEP_trj.xyz' does not exist     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:54:53 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '/cache/ecce-apps-queb6g2v/ecce-home/data/client/examples/spectroscopy/sulfate-coordination/orca-co_en2_cl_oso3/orca.orcain.allxyz' does not exist     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:54:53 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '/cache/ecce-apps-queb6g2v/ecce-home/data/client/examples/spectroscopy/sulfate-coordination/orca-co_en2_cl_oso3/orca.orcain.hess' does not exist     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:54:53 CET" >File marked to copy from compute host: co_en2_cl_oso3.out     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:54:53 CET" >File marked to copy from compute host: co_en2_cl_oso3.out     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:54:53 CET" >File marked to copy from compute host: co_en2_cl_oso3.out     </event>
+     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 05:54:53 CET" >Before file copy of output files     </event>
+     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 05:54:53 CET" >After file copy of output files     </event>
+     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 05:54:53 CET" >Successfully copied files from server
 co_en2_cl_oso3.out: co_en2_cl_oso3.out  
 no files matched *.cub
 no files matched *.cube
 no files matched results.h5     </event>
-     <event  type="Message"  name="File Copy"  date="Wed, 23 Dec 2026 13:41:27 CET" >No cube, PDOS or other wildcard output files arrived     </event>
-     <event  type="Message"  name="results.h5"  date="Wed, 23 Dec 2026 13:41:27 CET" >results.h5 stored; checks passed: alpha tr(PS) 159.999994 of 160.0000, rel err 3.8e-08, max |C'SC-1| 2.7e-06, 315 AOs     </event>
-     <event  type="Message"  name="Calculation State Change"  date="Wed, 23 Dec 2026 13:41:27 CET" >Loaded     </event>
-     <event  type="Message"  name="eccejobstore exit"  date="Wed, 23 Dec 2026 13:41:27 CET" >eccejobstore terminating normally, exit status 0     </event>
+     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 05:54:53 CET" >No cube, PDOS or other wildcard output files arrived     </event>
+     <event  type="Message"  name="results.h5"  date="Thu, 24 Dec 2026 05:54:54 CET" >results.h5 stored; checks passed: alpha tr(PS) 159.999994 of 160.0000, rel err 3.8e-08, max |C'SC-1| 2.7e-06, 315 AOs     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 05:54:54 CET" >Loaded     </event>
+     <event  type="Message"  name="eccejobstore exit"  date="Thu, 24 Dec 2026 05:54:54 CET" >eccejobstore terminating normally, exit status 0     </event>
 </eccejobstore>

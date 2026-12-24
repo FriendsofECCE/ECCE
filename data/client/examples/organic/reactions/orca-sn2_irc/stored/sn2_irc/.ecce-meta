@@ -2,11 +2,11 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ORCA, B3LYP-D3BJ/ma-def2-SVP. Intrinsic reaction coordinate (IRC) from the transition state. This calculation shows the path from the transition state down to the ion-dipole complexes on both sides (both branches converged); the end points, -3073.691304 Eh and -3073.699544 Eh, are close to the optimised complexes, -3073.691084 Eh and -3073.699428 Eh.
 .	http://www.emsl.pnl.gov/ecce:application		ORCA
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 12:38:36 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Thu, 24 Dec 2026 04:51:52 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
 .	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
-.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 12:38:22 GMT
+.	http://www.emsl.pnl.gov/ecce:creationdate		Thu, 24 Dec 2026 04:51:35 GMT
 .	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
@@ -15,7 +15,7 @@
 .	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
-.	http://www.emsl.pnl.gov/ecce:job_path		<home>/ecce-offload/tmp/pp7/src/../home<rundir>
+.	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798029506.399 idle=0 at=1798029509\nscf cycle=10 energy=-3073.6765442006785634 dE=-6.75e-10/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-2.73e-02,-1.32e-02,-7.43e-03,-1.55e-02,-1.02e-04,-1.65e-06,-2.79e-07,-1.26e-06,-6.75e-10\nresult disp=D3\nfreq kind=analytic point=18/18 last=Van done=yes zpe=0.03632799\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798087901.154 idle=0 at=1798087910\nscf cycle=10 energy=-3073.6765442006785634 dE=-6.75e-10/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-2.73e-02,-1.32e-02,-7.43e-03,-1.55e-02,-1.02e-04,-1.65e-06,-2.79e-07,-1.26e-06,-6.75e-10\nresult disp=D3\nfreq kind=analytic point=18/18 last=Van done=yes zpe=0.03632799\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		IRC
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 12:38:25 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Thu, 24 Dec 2026 04:51:40 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1798029502
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798087896
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/RDFT

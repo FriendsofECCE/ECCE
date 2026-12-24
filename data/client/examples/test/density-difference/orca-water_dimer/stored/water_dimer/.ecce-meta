@@ -2,11 +2,11 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ORCA, B3LYP-D3BJ/def2-SVP, single point. This calculation shows the water dimer, the complex for the density difference of the dimer minus its two water molecules (Density Map, Difference...).
 .	http://www.emsl.pnl.gov/ecce:application		ORCA
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 12:42:04 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Thu, 24 Dec 2026 04:55:34 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
 .	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
-.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 12:41:58 GMT
+.	http://www.emsl.pnl.gov/ecce:creationdate		Thu, 24 Dec 2026 04:55:27 GMT
 .	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
@@ -15,7 +15,7 @@
 .	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
-.	http://www.emsl.pnl.gov/ecce:job_path		<home>/ecce-offload/tmp/pp7/src/../home<rundir>
+.	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798029723.227 idle=0 at=1798029723\nscf cycle=10 energy=-152.6551407329970971 dE=-1.64e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-8.64e-02,-2.97e-02,-1.85e-02,-4.21e-02,-7.56e-05,1.71e-06,1.25e-08,-9.24e-07,-1.64e-09\nresult disp=D3\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798088131.361 idle=0 at=1798088133\nscf cycle=10 energy=-152.6551407329970971 dE=-1.64e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-8.64e-02,-2.97e-02,-1.85e-02,-4.21e-02,-7.56e-05,1.71e-06,1.25e-08,-9.24e-07,-1.64e-09\nresult disp=D3\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		Energy
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 12:42:02 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Thu, 24 Dec 2026 04:55:30 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1798029719
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798088128
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/RDFT
