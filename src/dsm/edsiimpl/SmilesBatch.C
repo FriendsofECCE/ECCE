@@ -469,7 +469,7 @@ vector<SmilesBatch::Outcome> SmilesBatch::make(
         } else {
           vector<Series::Outcome> r = Series::make(EcceURL(templateUrl), folder, {xyz});
           if (r.empty()) o.note = "not made";
-          else { made = r[0].ok; o.url = r[0].url; o.note = r[0].note; }
+          else { made = r[0].ok; o.note = r[0].note; if (made) o.url = r[0].url; }
         }
         delete frag;
         if (made) {

@@ -225,48 +225,75 @@ std::string guiValue(GUIValues *g, const std::string& key)
 // The key's own type is kept where it has one: the editor draws the control from it,
 // and a spin control written out as a text_input comes back as the wrong widget.
 void storeValue(GUIValues *g, const std::string& key, const std::string& value,
-                const std::string& type)
+                const std::string& type, const std::string& units = "")
 {
   GUIValue v;
   if (GUIValue *old = g->get(key)) v = *old;
   v.m_key = key;
   if (v.m_type.empty()) v.m_type = type;
+  if (v.m_units.empty()) v.m_units = units;
   v.m_sensitive = true;
   v.m_write = true;
   v.setValue(value);
   g->set(key, new GUIValue(v));
 }
 
-// The search box the whole series shares.  A template whose box is automatic would
-// give every member a box centred on its own ligand, which is exactly what makes two
-// affinities incomparable, so the box is worked out once from the template's ligand
-// and frozen on each member.  The rule is ai.vina's search_box: the ligand's bounding
-// box plus twice the margin, never under 16 A, to a tenth of an Angstrom.
-double round1(double v) { return floor(v * 10.0 + (v < 0 ? -0.5 : 0.5)) / 10.0; }
+// The search box the whole series shares.  Affinities from different boxes do not
+// compare, so every member docks in the template's own box: where the template has a
+// placed box that box is copied, and where it is automatic (centred on the
+// calculation's own ligand) the box is worked out once, from the template's ligand by
+// ai.vina's own rule, and written on each member as a placed one.
+double round1(double v)
+{
+  // ai.vina rounds with Perl's sprintf("%.1f"), so round here the same way rather
+  // than with arithmetic: half-way values must land on the same side in both.
+  char buf[32];
+  snprintf(buf, sizeof buf, "%.1f", v);
+  return atof(buf);
+}
+
+double boxNumber(GUIValues *g, const std::string& key, double fallback)
+{
+  // ai.vina's num_option: anything that is not a plain number is the default.
+  const std::string v = guiValue(g, key);
+  const char *b = v.c_str();
+  char *endp = 0;
+  const double d = strtod(b, &endp);
+  if (endp == b) return fallback;
+  while (*endp == ' ' || *endp == '\t') endp++;
+  return *endp ? fallback : d;
+}
 
 bool templateBox(GUIValues *g, const Fragment& frag, const std::vector<int>& ligand,
                  double centre[3], double size[3], bool& frozen, std::string& why)
 {
+  static const char *AXES[3] = {"X", "Y", "Z"};
   const std::string autoBox = guiValue(g, "ES.Runtype.Vina.BoxAuto");
-  const bool automatic = autoBox.empty() || autoBox == "1";
+  const bool automatic = autoBox.empty() || autoBox != "0";
   frozen = false;
-  if (!automatic && guiValue(g, "ES.Runtype.Vina.BoxUnplaced") != "1") {
-    static const char *kc[3] = {"ES.Runtype.Vina.BoxCenterX", "ES.Runtype.Vina.BoxCenterY",
-                                "ES.Runtype.Vina.BoxCenterZ"};
-    static const char *ks[3] = {"ES.Runtype.Vina.BoxSizeX", "ES.Runtype.Vina.BoxSizeY",
-                                "ES.Runtype.Vina.BoxSizeZ"};
-    bool whole = true;
-    for (int i = 0; i < 3; i++) {
-      const std::string c = guiValue(g, kc[i]), z = guiValue(g, ks[i]);
-      if (c.empty() || z.empty() || atof(z.c_str()) <= 0) { whole = false; break; }
-      centre[i] = atof(c.c_str());
-      size[i] = atof(z.c_str());
+  if (!automatic) {
+    for (int k = 0; k < 3; k++) {
+      centre[k] = boxNumber(g, std::string("ES.Runtype.Vina.BoxCenter") + AXES[k], 0.0);
+      size[k] = boxNumber(g, std::string("ES.Runtype.Vina.BoxSize") + AXES[k], 20.0);
+      if (size[k] <= 0) {
+        why = "the template's search box has no size on " + std::string(AXES[k]);
+        return false;
+      }
     }
-    if (whole) return true;
+    return true;
+  }
+  //  Docking set-up parks the ligand clear of the receptor (#1298), and an automatic
+  //  box follows it there, off the protein.  Freezing that box would dock the whole
+  //  series away from the site and say nothing, so the template needs a real one.
+  if (guiValue(g, "ES.Runtype.Vina.BoxUnplaced") == "1") {
+    why = "the template's search box is automatic and has not been placed: it follows "
+          "the parked ligand, not a binding site.  Select the site in the Builder and "
+          "use Tools > Docking Box Around Selection on the template first";
+    return false;
   }
   if (ligand.empty()) {
-    why = "the template's search box is automatic and it has no ligand to take it from: "
-          "place a box on the template first";
+    why = "the template's search box is automatic and it has no ligand to take it "
+          "from: place a box on the template first";
     return false;
   }
   double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
@@ -279,8 +306,7 @@ bool templateBox(GUIValues *g, const Fragment& frag, const std::vector<int>& lig
     }
   }
   if (lo[0] > hi[0]) { why = "the template's ligand has no coordinates"; return false; }
-  const std::string ms = guiValue(g, "ES.Runtype.Vina.BoxMargin");
-  double margin = ms.empty() ? 5.0 : atof(ms.c_str());
+  double margin = boxNumber(g, "ES.Runtype.Vina.BoxMargin", 5.0);
   if (margin < 0) margin = 5.0;
   for (int k = 0; k < 3; k++) {
     centre[k] = round1((lo[k] + hi[k]) / 2.0);
@@ -406,8 +432,12 @@ Made createFromTemplate(const EcceURL& folder, const std::string& name,
   m.ligandAtoms = DockSetup::ligandAtomSpec(first, count);
   m.summary = DockSetup::summaryLine(tres->getName(), rec.get(), name, &ligand);
 
+  //  No deck yet: the copy still carries the template's ligand atoms and box, and a
+  //  deck written from those names atoms this structure does not have.  The settings
+  //  below are the copy's own, and makeReady writes the deck from them.
   const Series::Outcome o = Series::fromTemplate(EcceURL(templateUrl),
-                                                 folder.getChild(name), both.get(), mult);
+                                                 folder.getChild(name), both.get(),
+                                                 mult, false);
   if (!o.ok) { m.why = o.note.empty() ? "the calculation could not be created" : o.note; return m; }
   m.url = o.url;
   Resource *r = EDSIFactory::getResource(EcceURL(m.url));
@@ -425,9 +455,11 @@ Made createFromTemplate(const EcceURL& folder, const std::string& name,
   for (int k = 0; k < 3; k++) {
     char buf[32];
     snprintf(buf, sizeof buf, "%.1f", centre[k]);
-    storeValue(ng, std::string("ES.Runtype.Vina.BoxCenter") + kAxis[k], buf, "text_input");
+    storeValue(ng, std::string("ES.Runtype.Vina.BoxCenter") + kAxis[k], buf,
+               "float_input", "A");
     snprintf(buf, sizeof buf, "%.1f", size[k]);
-    storeValue(ng, std::string("ES.Runtype.Vina.BoxSize") + kAxis[k], buf, "text_input");
+    storeValue(ng, std::string("ES.Runtype.Vina.BoxSize") + kAxis[k], buf,
+               "float_input", "A");
   }
   storeValue(ng, "ES.Runtype.Vina.BoxAuto", "0", "toggle_input");
   storeValue(ng, "ES.Runtype.Vina.BoxUnplaced", "0", "toggle_input");

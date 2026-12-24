@@ -166,7 +166,7 @@ namespace {
 // `frag` stays the caller's.
 Series::Outcome applyTemplate(Resource *tres, const string& basisName,
                               const string& templateTags, int templateConstraints,
-                              EcceURL target, Fragment *frag, int mult)
+                              EcceURL target, Fragment *frag, int mult, bool writeDeck)
 {
   Series::Outcome o;
   string why;
@@ -215,7 +215,11 @@ Series::Outcome applyTemplate(Resource *tres, const string& basisName,
       good = false;
     }
   }
-  if (good) {
+  //  A caller that still has to change the copy's settings (a docking member gets
+  //  its own ligand and box) leaves it Created: a deck written from the template's
+  //  settings here would name the template's ligand atoms, which are not the
+  //  copy's, and the generator refuses it (#1373).  The caller writes the deck.
+  if (good && writeDeck) {
     DeckWriter::Result r = DeckWriter::generate(calc);
     if (r.ok) job->setState(ResourceDescriptor::STATE_READY);
     else o.note = r.message;
@@ -299,7 +303,7 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
     if (!frag) { o.note = why; results.push_back(o); continue; }
     const string name = o.name;
     o = applyTemplate(tres, tinfo.basisName, tinfo.tags, tinfo.constraints,
-                      folder.getChild(name), frag, mult);
+                      folder.getChild(name), frag, mult, true);
     o.name = name;
     delete frag;
     results.push_back(o);
@@ -312,7 +316,7 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
 // keeps the template's receptor and box and only changes the ligand, so there is
 // no file to load the structure from.
 Series::Outcome Series::fromTemplate(const EcceURL& templ, const EcceURL& target,
-                                     Fragment *frag, int mult)
+                                     Fragment *frag, int mult, bool writeDeck)
 {
   Outcome o;
   Resource *tres = EDSIFactory::getResource(templ);
@@ -321,7 +325,7 @@ Series::Outcome Series::fromTemplate(const EcceURL& templ, const EcceURL& target
   if (!frag) { o.note = "no structure"; return o; }
   const TemplateInfo tinfo = readTemplate(tres, tcalc);
   o = applyTemplate(tres, tinfo.basisName, tinfo.tags, tinfo.constraints,
-                    target, frag, mult);
+                    target, frag, mult, writeDeck);
   o.name = target.getFilePathTail();
   return o;
 }

@@ -3100,15 +3100,21 @@ made, 1 some not, 2 no folder or table, 64 usage error.
 A **Vina calculation as the template makes a docking series** (#1373): the row's
 molecule becomes the ligand, the template's receptor and its search box, its
 exhaustiveness and the rest of its set-up are kept, and the box is never
-recomputed, since affinities from different boxes do not compare. Where the
-template's box is placed the ligand starts at its centre; where it is not
-(`ES.Runtype.Vina.BoxUnplaced`), the ligand is parked clear of the receptor as
-Docking set-up's Create does, and the box still has to be placed before the
-series is launched. `ES.Runtype.Docking.LigandAtoms` is the row's own ligand and
-`LigandCharge` its net formal charge; where the bonding does not decide the
-charge the template's value stays and the row's note says so. A row whose
-molecule cannot be prepared drops out with its reason and the others are made.
-The note of a docking row is the receptor/ligand summary line, not a Series note.
+recomputed, since affinities from different boxes do not compare. Every member
+carries the box as a placed one (`ES.Runtype.Vina.BoxAuto` 0) and its ligand
+starts at the box centre. A template whose box is **automatic** would give each
+member a box centred on its own ligand, so the box is worked out once from the
+template's ligand, by ai.vina's rule (the bounding box plus the margin on each
+side, at least 16 A), and frozen on every member; the row's note says so. A
+template whose automatic box was **never placed** (`ES.Runtype.Vina.BoxUnplaced`
+1, how Docking set-up leaves it) is refused for every row: that box follows the
+ligand parked clear of the receptor, not a binding site, so place a box on the
+template first (Builder, Tools > Docking Box Around Selection).
+`ES.Runtype.Docking.LigandAtoms` is the row's own ligand and `LigandCharge` its
+net formal charge; where the bonding does not decide the charge the template's
+value stays and the row's note says so. A row whose molecule cannot be prepared
+drops out with its reason and the others are made. The note of a docking row is
+the receptor/ligand summary line, not a Series note.
 
     ecce-batch-smiles --dry-run proj/series logk.csv
     ecce-batch-smiles --template proj/xtb-template proj/series logk.csv

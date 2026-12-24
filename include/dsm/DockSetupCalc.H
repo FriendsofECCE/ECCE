@@ -49,7 +49,9 @@ Made create(const EcceURL& folder, const std::string& name,
 /// the ligand starts at the box centre.  A template whose box is automatic (the
 /// default: centred on the calculation's own ligand) would give every member a
 /// different box, so the box is worked out once from the template's ligand, by
-/// ai.vina's rule, and written on each member as a placed one.
+/// ai.vina's rule, and written on each member as a placed one.  A template whose
+/// automatic box was never placed is refused (why): it follows the ligand docking
+/// set-up parked clear of the receptor, so it is not on a binding site.
 Made createFromTemplate(const EcceURL& folder, const std::string& name,
                         const std::string& templateUrl, Fragment& ligand);
 
