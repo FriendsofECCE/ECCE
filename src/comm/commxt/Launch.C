@@ -1430,64 +1430,38 @@ bool Launch::validateRemoteDir(void)
     substituteRealFileName(propertyFileName);
     substituteRealFileName(auxiliaryFileName);
 
-    string cmd;
-    string file = p_cache->remoteDir + "/" + outputFileName;
-    if (p_connection->exists(file)) {
-      cmd = "touch " + RCommand::quotePath(file + ".old");
-      (void)p_connection->exec(cmd);
-      cmd = "cat " + RCommand::quotePath(file) + " >> " + RCommand::quotePath(file + ".old");
-      (void)p_connection->exec(cmd);
-      cmd = "rm -f " + RCommand::quotePath(file);
-      (void)p_connection->exec(cmd);
-    }
+    // One command for all of it: each one is a session of its own, and on a
+    // cluster a session costs up to half a second (#1504).
+    const string dir = p_cache->remoteDir + "/";
+    string file = RCommand::quotePath(dir + outputFileName);
+    string old = RCommand::quotePath(dir + outputFileName + ".old");
+    string cmd = "if [ -e " + file + " ]; then cat " + file + " >> " + old +
+                 "; rm -f " + file + "; fi\n";
     if (parseFileName!="" && outputFileName!=parseFileName) {
-      file = p_cache->remoteDir + "/" + parseFileName;
-      if (p_connection->exists(file)) {
-        cmd = "touch " + RCommand::quotePath(file + ".old");
-        (void)p_connection->exec(cmd);
-        cmd = "cat " + RCommand::quotePath(file) + " >> " + RCommand::quotePath(file + ".old");
-        (void)p_connection->exec(cmd);
-        cmd = "rm -f " + RCommand::quotePath(file);
-        (void)p_connection->exec(cmd);
-      } else {
-        // special logic to remove batch sequenced parse files
-        // otherwise the job monitoring will think the job is already
-        // running when really the parse files are from a previous run
-        string wildfile = file;
-        int pos = wildfile.find_last_of('.');
-        if (pos != string::npos) {
-          wildfile.insert(pos, "001");
-          if (p_connection->exists(wildfile)) {
-            cmd = "touch " + RCommand::quotePath(file + ".old");
-            (void)p_connection->exec(cmd);
-            wildfile = file;
-            wildfile.insert(pos, "*");
-            cmd = "cat " + RCommand::quoteGlob(wildfile) + " >> " + RCommand::quotePath(file + ".old");
-            (void)p_connection->exec(cmd);
-            cmd = "rm -f " + RCommand::quoteGlob(wildfile);
-            (void)p_connection->exec(cmd);
-          }
-        }
+      file = RCommand::quotePath(dir + parseFileName);
+      old = RCommand::quotePath(dir + parseFileName + ".old");
+      cmd += "if [ -e " + file + " ]; then cat " + file + " >> " + old +
+             "; rm -f " + file + "\n";
+      // special logic to remove batch sequenced parse files
+      // otherwise the job monitoring will think the job is already
+      // running when really the parse files are from a previous run
+      string first = dir + parseFileName, all = first;
+      const size_t pos = first.find_last_of('.');
+      if (pos != string::npos) {
+        first.insert(pos, "001");
+        all.insert(pos, "*");
+        cmd += "elif [ -e " + RCommand::quotePath(first) + " ]; then cat " +
+               RCommand::quoteGlob(all) + " >> " + old + "; rm -f " +
+               RCommand::quoteGlob(all) + "\n";
       }
+      cmd += "fi\n";
     }
-    if (propertyFileName != "") {
-      file = p_cache->remoteDir + "/" + propertyFileName;
-      if (p_connection->exists(file)) {
-        cmd = "rm -f " + RCommand::quotePath(file);
-        (void)p_connection->exec(cmd);
-      }
-    }
-    if (auxiliaryFileName != "") {
-      file = p_cache->remoteDir + "/" + auxiliaryFileName;
-      if (p_connection->exists(file)) {
-        cmd = "rm -f " + RCommand::quotePath(file);
-        (void)p_connection->exec(cmd);
-      }
-    }
-
-    cmd = "rm -f " + RCommand::quotePath(p_cache->remoteDir + "/.ecce.status");
-    (void)p_connection->exec(cmd);
-    cmd = "rm -f " + RCommand::quotePath(p_cache->remoteDir) + "/*.desc";
+    if (propertyFileName != "")
+      cmd += "rm -f " + RCommand::quotePath(dir + propertyFileName) + "\n";
+    if (auxiliaryFileName != "")
+      cmd += "rm -f " + RCommand::quotePath(dir + auxiliaryFileName) + "\n";
+    cmd += "rm -f " + RCommand::quotePath(dir + ".ecce.status") + " " +
+           RCommand::quotePath(p_cache->remoteDir) + "/*.desc";
     (void)p_connection->exec(cmd);
   }
 
@@ -1538,34 +1512,34 @@ bool Launch::checkRemoteDir(const string& remoteDir, const bool& rerunCheck)
 
   // First see if it already exists
   if (ret) {
-    string cmd;
-    ret = p_connection->directory(remoteDir);
-    if (ret && rerunCheck && p_taskjob->getRerun()) {
-      // if a reset for rerun operation was done delete all the existing
-      // run directory files and clear the rerun flag
-      cmd = "rm -f " + RCommand::quotePath(p_cache->remoteDir) + "/*";
-      (void)p_connection->exec(cmd);
-      cmd = "rm -f " + RCommand::quotePath(p_cache->remoteDir + "/.ecce.status");
-      (void)p_connection->exec(cmd);
+    // if a reset for rerun operation was done delete all the existing
+    // run directory files and clear the rerun flag
+    const bool rerun = rerunCheck && p_taskjob->getRerun();
+    const string dir = RCommand::quotePath(remoteDir);
+    string cmd = "if [ -d " + dir + " ]; then\n";
+    if (rerun)
+      cmd += "rm -f " + RCommand::quotePath(p_cache->remoteDir) + "/* " +
+             RCommand::quotePath(p_cache->remoteDir + "/.ecce.status") +
+             "\necho ECCE-DIR-CLEARED\n";
+    cmd += ":\nelse mkdir -p " + dir + " || echo ECCE-DIR-NOT-MADE\nfi\n"
+           "if [ -d " + dir + " ] && [ -w " + dir + " ]; then echo ECCE-DIR-OK; "
+           "else echo ECCE-DIR-NOT-WRITABLE; fi";
+    string output;
+    (void)p_connection->execout(cmd, output, "", 0);
+    if (output.find("ECCE-DIR-CLEARED") != string::npos)
       p_taskjob->setRerun(false);
-    } else if (!ret) {
-      cmd = "mkdir -p " + RCommand::quotePath(remoteDir);
-      string err = "The remote directory " + remoteDir +
-                      " on " + p_cache->machineName +
-                      " cannot be created (no write permission?)";
-      ret = p_connection->exec(cmd, err);
-      if (!ret) {
-        p_lastMessage = p_connection->commError();
-      }
-    }
-  
-    if (ret) {
-      ret = p_connection->writable(remoteDir);
-      if (!ret) {
-        p_lastMessage = "The remote directory " + remoteDir + 
+    ret = output.find("ECCE-DIR-OK") != string::npos;
+    if (!ret) {
+      if (output.find("ECCE-DIR-NOT-MADE") != string::npos)
+        p_lastMessage = "The remote directory " + remoteDir +
+                        " on " + p_cache->machineName +
+                        " cannot be created (no write permission?)";
+      else if (output.find("ECCE-DIR-NOT-WRITABLE") != string::npos)
+        p_lastMessage = "The remote directory " + remoteDir +
                         " on " + p_cache->machineName +
                         " is not writable.";
-      }
+      else
+        p_lastMessage = p_connection->commError();
     }
   } else {
     p_lastMessage = "The remote directory " + remoteDir + 
@@ -1582,13 +1556,39 @@ bool Launch::checkRemoteDir(const string& remoteDir, const bool& rerunCheck)
 //  Description
 //    Returns true if there is enough disk space to at least start the job
 //////////////////////////////////////////////////////////////////////////////
+// A question about the machine, not about this job: asked once in a batch.
+// Only an answer holding the marker is kept, so a failure is asked again.
+bool Launch::hostCheck(const string& command, const string& marker,
+                       string& output)
+{
+  const string key = p_cache->userName + "@" + p_cache->fullMachineName + " " +
+                     command;
+  if (p_hostChecks != 0) {
+    std::map<string,string>::const_iterator it = p_hostChecks->find(key);
+    if (it != p_hostChecks->end()) { output = it->second; return true; }
+  }
+  const bool ok = p_connection->execout(command, output, "", 30) &&
+                  output.find(marker) != string::npos;
+  if (ok && p_hostChecks != 0) (*p_hostChecks)[key] = output;
+  return ok;
+}
+
+// The connection stays in the run folder for the rest of the launch.
+bool Launch::enterRunDir(void)
+{
+  if (!p_inRunDir) p_inRunDir = p_connection->cd(p_cache->remoteDir);
+  return p_inRunDir;
+}
+
 bool Launch::checkDiskSpace(const string& dir)
 {
   bool ret = true;
 
-  if (p_connection->executable("/usr/sbin/mkfile") ||
-      p_connection->executable("/etc/mkfile") ||
-      p_connection->executable("/bin/mkfile")) {
+  string found;
+  (void)hostCheck("for f in /usr/sbin /etc /bin; do "
+                  "[ -x $f/mkfile ] && echo ECCE-MKFILE; done; echo ECCE-DONE",
+                  "ECCE-DONE", found);
+  if (found.find("ECCE-MKFILE") != string::npos) {
 
     string testFile = dir + "/test_mkfile";
     string cmd = "mkfile 2m " + RCommand::quotePath(testFile);
@@ -1690,8 +1690,10 @@ string Launch::cp2kCopyBackPatterns(const string& deck)
 //////////////////////////////////////////////////////////////////////////////
 bool Launch::validateRemoteInterpreter(void)
 {
-  if (p_connection->exec(
-      "python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)'"))
+  string output;
+  if (hostCheck(
+      "python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)'"
+      " && echo ECCE-PYTHON-OK", "ECCE-PYTHON-OK", output))
     return true;
   return (checkRemoteCmd("perl -e 'exit 0'",
       "Neither python3 (version 3.6 or newer) nor perl was found on the "
@@ -1714,7 +1716,7 @@ bool Launch::checkInputRemotely(void)
   cmd << "sh ./ecce-check.sh " << limit;
   string output;
   //  The script ends itself at the limit; the margin is for a slow answer.
-  bool ran = p_connection->cd(p_cache->remoteDir) &&
+  bool ran = enterRunDir() &&
              p_connection->execout(cmd.str(), output, "", limit + 15);
   output.erase(std::remove(output.begin(), output.end(), '\r'), output.end());
 
@@ -1848,7 +1850,7 @@ bool Launch::validateCodeProgram(void)
       "echo ECCE-PROG-MISSING ;; esac";
 
   string output;
-  if (!p_connection->execout(cmd, output, "", 30)) {
+  if (!hostCheck(cmd, "ECCE-PROG-", output)) {
     p_infoMessage = notChecked;
     return true;
   }
@@ -2651,7 +2653,7 @@ bool Launch::moveFiles(void)
 #if (!defined(INSTALL) && defined(DEBUG))
       cout << "launch: Executing cd " << p_cache->remoteDir << endl;
 #endif
-      ret = p_connection->cd(p_cache->remoteDir);
+      ret = enterRunDir();
       if (!ret) {
         p_lastMessage = "Unable to 'cd' to run directory";
 #if (!defined(INSTALL) && defined(DEBUG))
@@ -2818,16 +2820,16 @@ bool Launch::doLaunch(void)
 #if (!defined(INSTALL) && defined(DEBUG))
   cout << "launch: Executing cd " << p_cache->remoteDir << endl;
 #endif
-  ret = p_connection->cd(p_cache->remoteDir);
+  ret = enterRunDir();
   if (!ret) {
      p_lastMessage = "Unable to 'cd' to run directory";
 #if (!defined(INSTALL) && defined(DEBUG))
      cout << "launch: Aborting After \"cd\" Attempt!" << endl;
 #endif
   } else {
-    if (!p_connection->executable(p_cache->scriptName)) {
-      string cmd = "chmod u+x " + RCommand::quotePath(p_cache->scriptName);
-      ret = p_connection->exec(cmd);
+    {
+      const string script = RCommand::quotePath(p_cache->scriptName);
+      ret = p_connection->exec("[ -x " + script + " ] || chmod u+x " + script);
       if (!ret) {
         p_lastMessage = "Unable to 'chmod u+x' " + p_cache->scriptName;
 #if (!defined(INSTALL) && defined(DEBUG))
