@@ -100,6 +100,8 @@ class ScanPanel : public VizPropertyPanel
 
       /** New calculation from point <index> (default: the clicked one); URL or "". */
       std::string newCalcFromPoint(int index = -1);
+      /** Which run type the new calculation has, and which to choose. */
+      static wxString nextRunType(const std::string& url);
 
       std::string counterpoiseSinglePoints(bool launch, std::string& why);
       std::string counterpoiseColumn();

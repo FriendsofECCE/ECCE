@@ -277,6 +277,11 @@ In the Relaxed Scan panel a dihedral angle that passes 180° is shown from
 -180° to 180° in the order of the angle, in the plot, the table and the CSV
 file. **X axis: Step** gives the order in which the points were calculated.
 
+**New calculation from this point** copies the calculation with the structure
+of the point and keeps its run type. Choose the run type you want in the
+Calculation Editor before you launch it: Frequencies to check a maximum (one
+imaginary mode), Transition State to refine it.
+
 The Relaxed Scan, IRC and Reaction panels, the Geometry Trace and the
 When the cell changes from step to step (a variable-cell optimisation or an
 NPT run), Geometry Step Plots also offers the cell lengths a, b, c (Å), the

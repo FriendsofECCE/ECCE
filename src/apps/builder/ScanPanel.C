@@ -662,9 +662,22 @@ std::string ScanPanel::newCalcFromPoint(int index)
                  wxOK | wxICON_WARNING, this);
   } else if (!url.empty()) {
     setStatus("Created " + wxString::FromUTF8(EcceURL(url).getFilePathTail().c_str()) +
-              " from point " + wxString::Format("%d", index + 1));
+              " from point " + wxString::Format("%d", index + 1) + ". " + nextRunType(url));
   }
   return url;
+}
+
+//  The copy keeps the scan's run type, which is seldom the one wanted here.
+wxString ScanPanel::nextRunType(const std::string& url)
+{
+  auto *made = dynamic_cast<ICalculation*>(EDSIFactory::getResource(EcceURL(url)));
+  const std::string type = made ? made->runtype().name() : std::string();
+  return (type.empty() ? wxString()
+                       : "Its run type is " + wxString::FromUTF8(type.c_str()) + ". ") +
+         "Before you launch it, choose the run type in the Calculation Editor: "
+         "Frequencies to see whether this point is a maximum (one imaginary "
+         "mode), Transition State to refine a maximum, Geometry to relax to "
+         "the nearest minimum.";
 }
 
 void ScanPanel::OnNewCalc(wxCommandEvent&)
@@ -676,7 +689,7 @@ void ScanPanel::OnNewCalc(wxCommandEvent&)
   wxMessageBox("Created the calculation " +
                wxString::FromUTF8(u.getFilePathTail().c_str()) + " in " +
                wxString::FromUTF8(u.getParent().getFilePathTail().c_str()) +
-               ".\nIt is in the Organizer, ready to edit and launch.",
+               ". It is in the Organizer.\n\n" + nextRunType(url),
                "New calculation", wxOK | wxICON_INFORMATION, this);
 }
 
