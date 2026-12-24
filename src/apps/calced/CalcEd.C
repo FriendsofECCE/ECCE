@@ -1426,121 +1426,9 @@ wxString CalcEd::setupCommand(const wxString& arg)
         .find(string(arg.Mid(5).utf8_str())) != string::npos));
   } else if (arg == "basis" || arg.StartsWith("basis ")) {
     p_setupArea->showBasis();
-    wxString rest = arg.Mid(5).Trim(false);
-    string val(rest.AfterFirst(' ').utf8_str());
-    if (rest.StartsWith("filter")) p_setupArea->basisFilter(val);
-    else if (rest.StartsWith("pick")) {
-      if (!p_setupArea->basisPick(val)) return "no such basis set";
-    } else if (rest == "all") {
-      if (!p_setupArea->basisUseAll()) return "not possible";
-    } else if (rest.StartsWith("atoms")) {
-      // basis atoms H1,H2: the next assignment goes to these atoms
-      p_setupArea->basisAtoms(val);
-    } else if (rest.StartsWith("tight") || rest.StartsWith("diffuse")) {
-      // basis tight|diffuse EL SHELL COUNT
-      wxStringTokenizer tok(rest.AfterFirst(' '), " ");
-      string el = tok.HasMoreTokens() ? string(tok.GetNextToken().utf8_str()) : "";
-      long shell = -1, count = -1;
-      if (tok.HasMoreTokens()) tok.GetNextToken().ToLong(&shell);
-      if (tok.HasMoreTokens()) tok.GetNextToken().ToLong(&count);
-      if (el.empty() || shell < 0 || count < 0)
-        return "usage: basis tight|diffuse EL SHELL COUNT";
-      if (!p_setupArea->basisAppend(rest.StartsWith("tight"), el, shell, count))
-        return "not possible";
-    } else if (rest.StartsWith("contractions")) {
-      // basis contractions EL [ROW uncontract|delete|keep]
-      static const char *usage =
-          "usage: basis contractions EL [ROW uncontract|delete|keep]";
-      wxStringTokenizer tok(rest.AfterFirst(' '), " ");
-      string el = tok.HasMoreTokens() ? string(tok.GetNextToken().utf8_str()) : "";
-      long row = -1;
-      string action;
-      if (tok.HasMoreTokens() && !tok.GetNextToken().ToLong(&row)) return usage;
-      if (tok.HasMoreTokens()) action = string(tok.GetNextToken().utf8_str());
-      if (el.empty() || (row >= 0) != !action.empty()) return usage;
-      string out;
-      p_setupArea->basisContraction(el, row, action, out);
-      return wxString::FromUTF8(out.c_str());
-    } else if (rest == "clear") {
-      if (!p_setupArea->basisClear()) return "nothing to clear";
-    } else if (rest.StartsWith("remove")) {
-      // basis remove ecp|fit|aug [T,T]; T is an element or an atom name
-      wxStringTokenizer tok(rest.AfterFirst(' '), " ");
-      wxString k = tok.HasMoreTokens() ? tok.GetNextToken() : wxString();
-      int kind = k == "ecp" ? 1 : k == "fit" ? 2 : k == "aug" ? 3 : 0;
-      if (!kind) return "usage: basis remove ecp|fit|aug [T,T]";
-      vector<string> list;
-      wxStringTokenizer names(tok.HasMoreTokens() ? tok.GetNextToken()
-                                                  : wxString(), ",");
-      while (names.HasMoreTokens())
-        list.push_back(string(names.GetNextToken().utf8_str()));
-      if (!p_setupArea->basisRemove(kind, list)) return "nothing to remove";
-    } else if (rest == "about") {
-      // One line: the text's line ends are shown as '|'.
-      string text = p_setupArea->basisAbout();
-      if (text.empty()) return "no description";
-      for (char& c : text) if (c == '\n') c = '|';
-      return "about=" + wxString::FromUTF8(text.c_str());
-    } else if (rest.StartsWith("plot ")) {
-      // basis plot EL SET [; SET2] [; s|p|d|...] [; R] [; together]
-      wxString args = rest.AfterFirst(' ').Trim(false);
-      const string el(args.BeforeFirst(' ').utf8_str());
-      vector<string> sets, options;
-      wxStringTokenizer parts(args.AfterFirst(' '), ";");
-      while (parts.HasMoreTokens()) {
-        const wxString one = parts.GetNextToken().Trim().Trim(false);
-        const bool option = one == "R" || one == "together" ||
-            (one.length() == 1 && wxString("spdfghik").Contains(one));
-        if (!one.empty()) (option ? options : sets).push_back(string(one.utf8_str()));
-      }
-      if (el.empty() || sets.empty() || sets.size() > 2)
-        return "usage: basis plot EL SET [; SET2] [; s|p|d|f] [; R] [; together]; SET can be current";
-      return "plot=" + wxString::FromUTF8(p_setupArea->basisPlot(el, sets[0],
-          sets.size() > 1 ? sets[1] : string(), options).c_str());
-    } else if (rest == "coefficients") {
-      // One line: the text's line ends are shown as '|'.
-      string text = p_setupArea->basisCoefficients();
-      if (text.empty()) return "no basis set";
-      for (char& c : text) if (c == '\n') c = '|';
-      return "coefficients=" + wxString::FromUTF8(text.c_str());
-    } else if (rest.StartsWith("assign") || rest.StartsWith("ecp") ||
-               rest.StartsWith("fit") || rest.StartsWith("aug")) {
-      // basis assign|ecp|fit|aug NAME [@ T,T] [; NAME [@ T,T]]...; T is an
-      // element or an atom name; "ecp" alone adds the offer.  All the
-      // steps are applied together.
-      int kind = rest.StartsWith("assign") ? 0 : rest.StartsWith("ecp") ? 1
-               : rest.StartsWith("fit") ? 2 : 3;
-      wxString all = rest.AfterFirst(' ').Trim().Trim(false);
-      vector<std::pair<string, vector<string> > > steps;
-      wxStringTokenizer parts(all, ";", wxTOKEN_RET_EMPTY_ALL);
-      while (parts.HasMoreTokens()) {
-        wxString names = parts.GetNextToken().Trim().Trim(false);
-        wxString els;
-        int at = names.Find(" @ ");
-        if (at != wxNOT_FOUND) {
-          els = names.Mid(at + 3);
-          names = names.Left(at);
-        } else if (names.StartsWith("@ ")) {
-          els = names.Mid(2);
-          names.clear();
-        }
-        vector<string> list;
-        wxStringTokenizer tok(els, ", ");
-        while (tok.HasMoreTokens())
-          list.push_back(string(tok.GetNextToken().utf8_str()));
-        steps.push_back(make_pair(string(names.Trim().utf8_str()), list));
-      }
-      // The tokenizer gives no token at all for an empty string ("ecp"
-      // alone), so steps[0] below would read past the end.
-      if (steps.empty()) steps.push_back(make_pair(string(), vector<string>()));
-      if (steps.size() > 1) {
-        if (!p_setupArea->basisAssignMany(kind, steps)) return "no such basis set";
-      } else {
-        int got = p_setupArea->basisAssign(steps[0].first, kind, steps[0].second);
-        if (got < 0) return "no such basis set";
-        if (!got) return "no ECP offered";
-      }
-    }
+    const wxString answer = basisCommand(p_setupArea->basisPanel(),
+                                         arg.Mid(5).Trim(false));
+    if (!answer.empty()) return answer;
   } else if (arg.StartsWith("launch get ")) {
     return wxString::FromUTF8(
         p_setupArea->launchGet(string(arg.Mid(11).utf8_str())).c_str());
@@ -1797,25 +1685,143 @@ bool CalcEd::showBasisFrame()
 }
 
 
-// The test hooks of "setup basis ..." for an editor without a Set-up tab.
-wxString CalcEd::basisFrameCommand(const wxString& rest)
+// The test hooks of "setup basis ..."; an empty answer means done.
+wxString CalcEd::basisCommand(BasisPanel *bp, const wxString& rest)
 {
-  if (!showBasisFrame()) return "no calculation";
-  BasisPanel *bp = p_basisFramePanel;
+  if (!bp) return "no basis panel";
   string val(rest.AfterFirst(' ').utf8_str());
   if (rest.StartsWith("filter")) bp->setFilter(val);
-  else if (rest.StartsWith("pick")) { if (!bp->pick(val)) return "no such basis set"; }
-  else if (rest == "all") { if (!bp->useForAll()) return "not possible"; }
-  else if (rest == "clear") { if (!bp->clearAll()) return "nothing to clear"; }
-  else if (rest == "about") {
+  else if (rest.StartsWith("pick")) {
+    if (!bp->pick(val)) return "no such basis set";
+  } else if (rest == "all") {
+    if (!bp->useForAll()) return "not possible";
+  } else if (rest.StartsWith("atoms")) {
+    // basis atoms H1,H2: the next assignment goes to these atoms
+    bp->setAtoms(val);
+  } else if (rest.StartsWith("tight") || rest.StartsWith("diffuse")) {
+    // basis tight|diffuse EL SHELL COUNT
+    wxStringTokenizer tok(rest.AfterFirst(' '), " ");
+    string el = tok.HasMoreTokens() ? string(tok.GetNextToken().utf8_str()) : "";
+    long shell = -1, count = -1;
+    if (tok.HasMoreTokens()) tok.GetNextToken().ToLong(&shell);
+    if (tok.HasMoreTokens()) tok.GetNextToken().ToLong(&count);
+    if (el.empty() || shell < 0 || count < 0)
+      return "usage: basis tight|diffuse EL SHELL COUNT";
+    if (!bp->appendFunctions(rest.StartsWith("tight"), el, shell, count))
+      return "not possible";
+  } else if (rest.StartsWith("contractions")) {
+    // basis contractions EL [ROW uncontract|delete|keep]
+    static const char *usage =
+        "usage: basis contractions EL [ROW uncontract|delete|keep]";
+    wxStringTokenizer tok(rest.AfterFirst(' '), " ");
+    string el = tok.HasMoreTokens() ? string(tok.GetNextToken().utf8_str()) : "";
+    long row = -1;
+    string action;
+    if (tok.HasMoreTokens() && !tok.GetNextToken().ToLong(&row)) return usage;
+    if (tok.HasMoreTokens()) action = string(tok.GetNextToken().utf8_str());
+    if (el.empty() || (row >= 0) != !action.empty()) return usage;
+    string out;
+    bp->setContraction(el, row, action, out);
+    return wxString::FromUTF8(out.c_str());
+  } else if (rest == "clear") {
+    if (!bp->clearAll()) return "nothing to clear";
+  } else if (rest.StartsWith("remove")) {
+    // basis remove ecp|fit|aug [T,T]; T is an element or an atom name
+    wxStringTokenizer tok(rest.AfterFirst(' '), " ");
+    wxString k = tok.HasMoreTokens() ? tok.GetNextToken() : wxString();
+    int kind = k == "ecp" ? 1 : k == "fit" ? 2 : k == "aug" ? 3 : 0;
+    if (!kind) return "usage: basis remove ecp|fit|aug [T,T]";
+    vector<string> list;
+    wxStringTokenizer names(tok.HasMoreTokens() ? tok.GetNextToken()
+                                                : wxString(), ",");
+    while (names.HasMoreTokens())
+      list.push_back(string(names.GetNextToken().utf8_str()));
+    if (!bp->removeKind((BasisPanel::Kind)kind, list)) return "nothing to remove";
+  } else if (rest == "about") {
+    // One line: the text's line ends are shown as '|'.
     string text = bp->aboutText();
     if (text.empty()) return "no description";
     for (char& c : text) if (c == '\n') c = '|';
     return "about=" + wxString::FromUTF8(text.c_str());
+  } else if (rest.StartsWith("plot ")) {
+    // basis plot EL SET [; SET2] [; s|p|d|...] [; R] [; together]
+    wxString args = rest.AfterFirst(' ').Trim(false);
+    const string el(args.BeforeFirst(' ').utf8_str());
+    vector<string> sets, options;
+    wxStringTokenizer parts(args.AfterFirst(' '), ";");
+    while (parts.HasMoreTokens()) {
+      const wxString one = parts.GetNextToken().Trim().Trim(false);
+      const bool option = one == "R" || one == "together" ||
+          (one.length() == 1 && wxString("spdfghik").Contains(one));
+      if (!one.empty()) (option ? options : sets).push_back(string(one.utf8_str()));
+    }
+    if (el.empty() || sets.empty() || sets.size() > 2)
+      return "usage: basis plot EL SET [; SET2] [; s|p|d|f] [; R] [; together]; SET can be current";
+    return "plot=" + wxString::FromUTF8(bp->plotFunctions(el, sets[0],
+        sets.size() > 1 ? sets[1] : string(), options).c_str());
+  } else if (rest == "coefficients") {
+    // One line: the text's line ends are shown as '|'.
+    string text = bp->coefficients();
+    if (text.empty()) return "no basis set";
+    for (char& c : text) if (c == '\n') c = '|';
+    return "coefficients=" + wxString::FromUTF8(text.c_str());
+  } else if (rest.StartsWith("assign") || rest.StartsWith("ecp") ||
+             rest.StartsWith("fit") || rest.StartsWith("aug")) {
+    // basis assign|ecp|fit|aug NAME [@ T,T] [; NAME [@ T,T]]...; T is an
+    // element or an atom name; "ecp" alone adds the offer.  All the
+    // steps are applied together.
+    int kind = rest.StartsWith("assign") ? 0 : rest.StartsWith("ecp") ? 1
+             : rest.StartsWith("fit") ? 2 : 3;
+    wxString all = rest.AfterFirst(' ').Trim().Trim(false);
+    vector<std::pair<string, vector<string> > > steps;
+    wxStringTokenizer parts(all, ";", wxTOKEN_RET_EMPTY_ALL);
+    while (parts.HasMoreTokens()) {
+      wxString names = parts.GetNextToken().Trim().Trim(false);
+      wxString els;
+      int at = names.Find(" @ ");
+      if (at != wxNOT_FOUND) {
+        els = names.Mid(at + 3);
+        names = names.Left(at);
+      } else if (names.StartsWith("@ ")) {
+        els = names.Mid(2);
+        names.clear();
+      }
+      vector<string> list;
+      wxStringTokenizer tok(els, ", ");
+      while (tok.HasMoreTokens())
+        list.push_back(string(tok.GetNextToken().utf8_str()));
+      steps.push_back(make_pair(string(names.Trim().utf8_str()), list));
+    }
+    // The tokenizer gives no token at all for an empty string ("ecp"
+    // alone), so steps[0] below would read past the end.
+    if (steps.empty()) steps.push_back(make_pair(string(), vector<string>()));
+    if (steps.size() > 1) {
+      if (!bp->assignMany((BasisPanel::Kind)kind, steps)) return "no such basis set";
+    } else {
+      const string& name = steps[0].first;
+      if (name.empty() && kind == BasisPanel::ECP) {
+        if (!bp->acceptEcp()) return "no ECP offered";
+      } else if (!bp->assignNamed(name, (BasisPanel::Kind)kind,
+                                  steps[0].second)) {
+        return "no such basis set";
+      }
+    }
+  } else if (!rest.empty()) {
+    return "no such basis command: " + rest;
   }
+  return "";
+}
+
+
+// The same for an editor without a Set-up tab.
+wxString CalcEd::basisFrameCommand(const wxString& rest)
+{
+  if (!showBasisFrame()) return "no calculation";
+  const wxString answer = basisCommand(p_basisFramePanel, rest);
+  if (!answer.empty()) return answer;
   return wxString::Format("area=basis frame=%s title=\"%s\" %s",
       p_basisFrame->IsShown() ? "shown" : "hidden", p_basisFrame->GetTitle(),
-      wxString::FromUTF8(bp->describe().c_str()));
+      wxString::FromUTF8(p_basisFramePanel->describe().c_str()));
 }
 
 

@@ -47,7 +47,7 @@ public:
   void showOutput();
   // The calculation's state changed: the output view reloads.
   void outputStateChanged();
-  // The basis panel (BasisPanel) in place of the details; test hooks follow.
+  // The basis panel (BasisPanel) in place of the details.
   void showBasis();
   // The Launcher's panel (LaunchEmbed.H); false when the Launcher is not
   // linked in, and Launch... opens the tool as before.
@@ -57,32 +57,9 @@ public:
   // The Launch panel is the one showing now.
   bool launchShown() const { return p_kind == LAUNCH && p_launch; }
   bool launchBusy() const;  // a launch is running its steps
-  void basisFilter(const std::string& text);
-  bool basisPick(const std::string& name);
-  bool basisUseAll();
-  // kind: 0 orbital set, 1 ECP, 2 fitting set, 3 augmenting set; empty name with kind 1
-  // accepts the offered matching ECP.  -1: no such set.
-  int basisAssign(const std::string& name, int kind,
-                  const std::vector<std::string>& elements);
-  // Several sets of KIND in one step, each on its own targets (BasisPanel).
-  bool basisAssignMany(int kind, const std::vector<std::pair<std::string,
-                       std::vector<std::string> > >& steps);
-  // kind 1 ECP, 2 fitting, 3 augmenting; none: the checked or named ones.
-  bool basisRemove(int kind, const std::vector<std::string>& targets);
-  bool basisClear();
-  std::string basisAbout();
-  bool basisAtoms(const std::string& names);
-  bool basisAppend(bool tight, const std::string& element, int shell,
-                   int count);
+  // Null unless showBasis() made it and it is still there.
+  BasisPanel *basisPanel() const { return p_basisPanel; }
   void basisChanged();
-  // Contractions of EL: ROW < 0 only summarises, else uncontract|delete|keep
-  // that row.  OUT is the summary, or the reason when false.
-  bool basisContraction(const std::string& el, int row,
-                        const std::string& action, std::string& out);
-  std::string basisCoefficients();
-  std::string basisPlot(const std::string& element, const std::string& first,
-                        const std::string& second,
-                        const std::vector<std::string>& options);
   // A user edit of an embedded dialog's field (test hook "setup set").
   bool setValue(const std::string& name, const std::string& value);
   // The details have no .dlg and opened as the Python dialog's window.

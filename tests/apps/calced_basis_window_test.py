@@ -24,6 +24,11 @@ STEPS = [
     ("setup basis clear", r"area=basis frame=shown .* assigned=$"),
     ("setup basis pick 6-31G*", r" picked=6-31G\* "),
     ("setup basis all", r" assigned=All_atoms:_6-31G\*$"),
+    ("setup basis assign 3-21G @ O", r" assigned=H:_6-31G\*\|O:_3-21G$"),
+    ("setup basis remove ecp", r"^nothing to remove$"),
+    ("setup basis tight O 0 1", r" assigned=H:_6-31G\*\|O:_3-21G"),
+    ("setup basis plot O 6-31G* ; d", r"^plot="),
+    ("setup basis polish", r"^no such basis command: polish$"),
     ("setup basis clear", r" assigned=$"),
 ]
 
