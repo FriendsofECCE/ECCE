@@ -26,6 +26,8 @@ class VectorPlotPropertyPanel : public PropertyPanel
     virtual ~VectorPlotPropertyPanel();
 
   private:
+    void fillPlot();
+
     XYPlotCanvas *p_plotCtrl;
 };
 

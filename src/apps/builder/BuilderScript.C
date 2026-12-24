@@ -2494,7 +2494,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else {
           fprintf(stderr, "BUILDER: scancsv points=%d %s\n", sp->points(),
                   sp->exportCsv(wxString::FromUTF8(w[1].c_str()),
-                                w.size() > 2 && w[2] == "kcal")
+                                EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : ""))
                       ? "ok" : "failed");
         }
       } else if ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2) {
@@ -2751,7 +2751,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                   (int)rp->result().levels.size(), (int)rp->result().problems.size(),
                   (int)rp->result().warnings.size(),
                   rp->exportCsv(wxString::FromUTF8(w[1].c_str()),
-                                w.size() > 2 && w[2] == "kcal")
+                                EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : ""))
                       ? "ok" : "failed");
         }
       } else if (w[0] == "thermolayout" || (w[0] == "thermo" && w.size() >= 2)) {
@@ -2822,7 +2822,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                   ip->markText().c_str());
           fprintf(stderr, "BUILDER: ircpath points=%d %s\n", ip->points(),
                   ip->exportCsv(wxString::FromUTF8(w[1].c_str()),
-                                w.size() > 2 && w[2] == "kcal")
+                                EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : ""))
                       ? "ok" : "failed");
         }
       } else if ((w[0] == "scanclick" || w[0] == "scancalc" ||

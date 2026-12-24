@@ -20,6 +20,7 @@
 
 #include "PointNote.H"
 #include "MoDiagramPanel.H"
+#include "util/EnergyUnitChoice.H"
 #include "util/EventDispatcher.H"
 #include "util/InternalException.H"
 #include "util/PreferenceLabels.H"
@@ -3536,7 +3537,7 @@ void MoPanel::refreshEspBar()
    float lo = grid->colorFieldMin();
    float hi = grid->colorFieldMax();
    IsoSurfaceCmd::potentialRampRange(lo, hi);
-   const double toKcal = 627.5095;   // 1 Hartree/e in kcal/mol per e
+   const double toKcal = EnergyUnitChoice::KCAL_PER_HARTREE;   // 1 Hartree/e in kcal/mol per e
    const double iso = pow(10.0, static_cast<double>(p_slider->GetFloatValue()));
    if (p_espDrawnType == NCI_FIELD_TYPE) { lo = NCI_COLOR_MIN; hi = NCI_COLOR_MAX; }
 

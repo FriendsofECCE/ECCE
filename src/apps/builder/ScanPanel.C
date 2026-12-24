@@ -42,7 +42,7 @@
 #include "util/Event.H"
 #include "XYPlotCanvas.H"
 #include "PointCalc.H"
-#include "EnergyUnitPref.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "wxgui/PlaybackControl.H"
 #include "util/EcceURL.H"
 #include "util/RateRun.H"
@@ -67,8 +67,6 @@
 #include "wxgui/ewxBitmap.H"
 
 namespace {
-const double HARTREE_KJ = 2625.4996;
-const double HARTREE_KCAL = 627.5095;
 const wxWindowID ID_UNIT = wxNewId();
 const wxWindowID ID_EXPORT = wxNewId();
 const wxWindowID ID_NEWCALC = wxNewId();
@@ -83,15 +81,19 @@ const wxWindowID ID_JOIN = wxNewId();
 const wxWindowID ID_SMALL = wxNewId();
 const wxWindowID ID_CLEAR = wxNewId();
 const wxWindowID ID_CP = wxNewId();
-const double KCAL_KJ = 4.184;
 static const char *INIFILE = "wxbuilder.ini";
 
-double factor(bool kcal) { return kcal ? HARTREE_KCAL : HARTREE_KJ; }
+// A value of the table in the shown unit.
+wxString shownEnergy(double hartree, EnergyUnitChoice::Unit u)
+{
+  return wxString::Format("%.*f", EnergyUnitChoice::decimals(u),
+                          EnergyUnitChoice::fromHartree(hartree, u));
+}
 }
 
 std::string scanCsv(const std::vector<double>& coord,
                     const std::vector<double>& hartree,
-                    const std::string& coordUnit, bool kcal,
+                    const std::string& coordUnit, EnergyUnitChoice::Unit unit,
                     const std::string& calculation)
 {
   std::ostringstream out;
@@ -102,12 +104,12 @@ std::string scanCsv(const std::vector<double>& coord,
   out << "# coordinate unit: " << coordUnit << "\n";
   out << "# relative energy is to the lowest scan point\n";
   out << "point,coordinate_" << coordUnit << ",energy_hartree,relative_energy_"
-      << (kcal ? "kcal/mol" : "kJ/mol") << "\n";
+      << EnergyUnitChoice::name(unit) << "\n";
   const size_t n = std::min(coord.size(), hartree.size());
   const double lo = n ? *std::min_element(hartree.begin(), hartree.begin() + n) : 0;
   for (size_t i = 0; i < n; i++)
     out << i + 1 << "," << coord[i] << "," << hartree[i] << ","
-        << (hartree[i] - lo) * factor(kcal) << "\n";
+        << EnergyUnitChoice::fromHartree(hartree[i] - lo, unit) << "\n";
   return out.str();
 }
 
@@ -188,7 +190,9 @@ bool ScanPanel::Create(IPropCalculation *calculation,
     return row;
   };
   p_unit = new wxChoice(p_options, ID_UNIT);
-  EnergyUnitPref::fill(p_unit, EnergyUnitChoice::relativeChoices(), EnergyUnitChoice::KJ);
+  EnergyUnitPref::fill(p_unit);
+  p_shownUnit = EnergyUnitPref::selected(p_unit);
+  EnergyUnitPref::follow(this, [this] { showUnit(); });
   pair("Energy unit:", p_unit);
   p_zero = new wxChoice(p_options, ID_ZERO);
   p_zero->Append("Lowest point");
@@ -344,8 +348,8 @@ void ScanPanel::fill()
     for (size_t i = 0; i < n; i++) p_frame[i] = (int)i;
 
   if (p_playback) p_playback->SetStopIndex(n ? (long)n - 1 : 0);
-  const bool kcal = p_unit->GetSelection() == 1;
-  const wxString unit = kcal ? "kcal/mol" : "kJ/mol";
+  const EnergyUnitChoice::Unit eu = EnergyUnitPref::selected(p_unit);
+  const wxString unit = EnergyUnitChoice::name(eu);
   const double lo = n ? *std::min_element(p_hartree.begin(), p_hartree.end()) : 0;
 
   const bool bond = p_coordUnit != "degree";
@@ -393,10 +397,10 @@ void ScanPanel::fill()
     p_grid->SetCellValue((int)row, 0, wxString::Format("%.4f", shown[row]));
     p_grid->SetCellValue((int)row, 1, wxString::Format("%.6f", p_hartree[i]));
     p_grid->SetCellValue((int)row, 2,
-        wxString::Format("%.3f", (p_hartree[i] - zero) * factor(kcal)));
+        shownEnergy(p_hartree[i] - zero, eu));
     if (!p_cp.empty()) {
-      p_grid->SetCellValue((int)row, 3, wxString::Format("%.3f", p_cpRaw[i] * factor(kcal)));
-      p_grid->SetCellValue((int)row, 4, wxString::Format("%.3f", p_cp[i] * factor(kcal)));
+      p_grid->SetCellValue((int)row, 3, shownEnergy(p_cpRaw[i], eu));
+      p_grid->SetCellValue((int)row, 4, shownEnergy(p_cp[i], eu));
       if (std::find(p_cpOff.begin(), p_cpOff.end(), (int)i) != p_cpOff.end()) {
         p_grid->SetRowLabelValue((int)row, wxString::Format("%d !", (int)i + 1));
         for (int col : { 3, 4 }) p_grid->SetCellTextColour((int)row, col, wxColour(170, 0, 0));
@@ -700,12 +704,21 @@ void ScanPanel::OnNewCalc(wxCommandEvent&)
 
 void ScanPanel::OnUnit(wxCommandEvent&)
 {
-  EnergyUnitPref::set(p_unit->GetSelection() == 1 ? EnergyUnitChoice::KCAL : EnergyUnitChoice::KJ);
+  EnergyUnitPref::set(EnergyUnitPref::selected(p_unit));
+}
+
+// Every change of the shared unit ends here, from this panel or another.
+void ScanPanel::showUnit()
+{
+  EnergyUnitPref::select(p_unit);
+  const EnergyUnitChoice::Unit was = p_shownUnit;
+  p_shownUnit = EnergyUnitPref::selected(p_unit);
   // The window field is in the shown unit, so its value changes with it.
   double w = 0;
-  if (p_window->GetValue().ToCDouble(&w) && w > 0)
+  if (was != p_shownUnit && p_window->GetValue().ToCDouble(&w) && w > 0)
     p_window->ChangeValue(wxString::FromCDouble(
-        p_unit->GetSelection() == 1 ? w / KCAL_KJ : w * KCAL_KJ, 3));
+        EnergyUnitChoice::convert(w, was, p_shownUnit),
+        EnergyUnitChoice::decimals(p_shownUnit)));
   fill();
 }
 
@@ -735,7 +748,8 @@ void ScanPanel::runFit()
              "(empty: every bound point).";
       p_morseState = "error window";
     } else {
-      if (p_unit->GetSelection() == 1) w *= KCAL_KJ;
+      w = EnergyUnitChoice::convert(w, EnergyUnitPref::selected(p_unit),
+                                    EnergyUnitChoice::KJ);
       wxBusyCursor busy;
       const MorseResult r = runMorse(folder, w);
       if (r.ok) {
@@ -884,7 +898,7 @@ bool ScanPanel::savePng(const wxString& path, int width, int height)
   return bmp.SaveFile(path, wxBITMAP_TYPE_PNG);
 }
 
-bool ScanPanel::exportCsv(const wxString& path, bool kcal)
+bool ScanPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit)
 {
   std::string text;
   for (const Compared& c : p_curves) {
@@ -897,14 +911,14 @@ bool ScanPanel::exportCsv(const wxString& path, bool kcal)
         << (c.interaction ? "separated fragments at each geometry" : p_zero->GetStringSelection().ToStdString()) << "\n"
         << "point,coordinate_" << p_coordUnit << ",energy_hartree,"
         << (c.interaction ? "interaction_energy_" : "relative_energy_")
-        << (kcal ? "kcal/mol" : "kJ/mol");
+        << EnergyUnitChoice::name(unit);
     if (c.interaction) out << ",scan_energy_hartree,cp_energy_hartree";
     if (!c.source.empty()) out << ",calculation";
     out << "\n";
     const double zero = referenceEnergy(c);
     for (size_t i = 0; i < c.coord.size(); ++i) {
       out << c.step[i] + 1 << ',' << c.coord[i] << ',' << c.hartree[i] << ','
-          << (c.hartree[i] - zero) * factor(kcal);
+          << EnergyUnitChoice::fromHartree(c.hartree[i] - zero, unit);
       if (c.interaction) {
         const int point = c.ownPoint[i];
         out << ',' << p_hartree[point] << ',' << p_cp[point];
@@ -930,7 +944,7 @@ void ScanPanel::OnExport(wxCommandEvent&)
   if (dlg.ShowModal() != wxID_OK) return;
   const bool ok = dlg.GetFilterIndex() == 1
       ? savePng(dlg.GetPath(), 1000, std::max(560, 260 * (int)p_plots.size()))
-      : exportCsv(dlg.GetPath(), p_unit->GetSelection() == 1);
+      : exportCsv(dlg.GetPath(), EnergyUnitPref::selected(p_unit));
   if (!ok)
     wxMessageBox("The file could not be written.", "Export scan",
                  wxOK | wxICON_ERROR, this);
@@ -1076,9 +1090,9 @@ void ScanPanel::drawCurves()
       xlo = std::min(xlo, x); xhi = std::max(xhi, x);
     }
   const double pad = std::max(1e-5, (xhi - xlo) * .04);
-  const bool kcal = p_unit->GetSelection() == 1;
+  const EnergyUnitChoice::Unit eu = EnergyUnitPref::selected(p_unit);
   const bool byStep = byStepAxis();
-  const wxString unit = kcal ? "kcal/mol" : "kJ/mol";
+  const wxString unit = EnergyUnitChoice::name(eu);
   for (size_t i = 0; i < count; ++i) {
     auto *plot = p_plots[i];
     plot->clearCurves();
@@ -1100,7 +1114,7 @@ void ScanPanel::drawCurves()
     const Compared& c = p_curves[i];
     const double zero = referenceEnergy(c);
     std::vector<double> y(c.coord.size());
-    for (size_t j = 0; j < y.size(); ++j) y[j] = (c.hartree[j] - zero) * factor(kcal);
+    for (size_t j = 0; j < y.size(); ++j) y[j] = EnergyUnitChoice::fromHartree(c.hartree[j] - zero, eu);
     // Full URLs disambiguate identical calculation names in different folders.
     const bool duplicate = std::count_if(p_curves.begin(), p_curves.end(),
         [&](const Compared& a) { return a.name == c.name; }) > 1;
@@ -1112,7 +1126,7 @@ void ScanPanel::drawCurves()
   if (!byStep && p_cp.empty() && p_morse->GetValue() && !p_fitR.empty() && !p_curves.empty()) {
     std::vector<double> y(p_fitE.size());
     const double zero = referenceEnergy(p_curves[0]);
-    for (size_t i = 0; i < y.size(); ++i) y[i] = (p_fitE[i] - zero) * factor(kcal);
+    for (size_t i = 0; i < y.size(); ++i) y[i] = EnergyUnitChoice::fromHartree(p_fitE[i] - zero, eu);
     const int fit = p_plot->addCurve(p_fitR, y, "Morse fit", 0, XYPlotCanvas::LINE);
     p_plot->setCurveStyle(fit, true, 2);
   }
@@ -1273,7 +1287,7 @@ std::string ScanPanel::counterpoiseSinglePoints(bool launch, std::string& why)
 
 // A complex single point may differ by this much from the scan at the same
 // geometry: 0.1 kJ/mol.
-static const double CP_SAME = 0.1 / 2625.4996;
+static const double CP_SAME = 0.1 / EnergyUnitChoice::KJ_PER_HARTREE;
 
 // "3, 5-8" from 0-based indices.
 static std::string pointList(const std::vector<int>& points)
@@ -1424,7 +1438,7 @@ void ScanPanel::readCounterpoise()
     }
     if (!p_cpOff.empty()) {
       char off[32];
-      snprintf(off, sizeof off, "%.1f", std::fabs(worst) * 2625.4996);
+      snprintf(off, sizeof off, "%.1f", std::fabs(worst) * EnergyUnitChoice::KJ_PER_HARTREE);
       note = std::string("Warning: at ") + (p_cpOff.size() == 1 ? "point " : "points ") + pointList(p_cpOff) +
           " the energy of the complex is not the scan's own at the same geometry (up to " + off +
           " kJ/mol " + (worst > 0 ? "higher" : "lower") + "). These single points ended in another "

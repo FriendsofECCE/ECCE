@@ -6,6 +6,7 @@
 #include <vector>
 #include <wx/timer.h>
 #include "VizPropertyPanel.H"
+#include "util/EnergyUnitChoice.H"
 
 class wxCheckBox;
 class wxChoice;
@@ -107,7 +108,7 @@ class ScanPanel : public VizPropertyPanel
       std::string counterpoiseColumn();
 
       /** The scan as CSV; false if the file cannot be written. */
-      bool exportCsv(const wxString& path, bool kcal);
+      bool exportCsv(const wxString& path, EnergyUnitChoice::Unit unit);
 
       /** Rebuilds from the calculation's current scan properties. */
       virtual void refresh();
@@ -138,6 +139,7 @@ class ScanPanel : public VizPropertyPanel
 
    protected:
       void fill();
+      void showUnit();
       void OnUnit(wxCommandEvent& event);
       void OnExport(wxCommandEvent& event);
       void OnNewCalc(wxCommandEvent& event);
@@ -182,6 +184,7 @@ class ScanPanel : public VizPropertyPanel
       int p_selected;           // last clicked point, -1 if none
       OptionsFold *p_options = nullptr;   // parent of the less-used controls
       wxChoice *p_unit;
+      EnergyUnitChoice::Unit p_shownUnit = EnergyUnitChoice::DEFAULT_UNIT;  // of the window field
       XYPlotCanvas *p_plot;
       wxGrid *p_grid;
       wxRadioBox *p_view;
@@ -221,11 +224,11 @@ class ScanPanel : public VizPropertyPanel
 
 /**
  * CSV text: '#' header lines, then coordinate, absolute energy in hartree
- * and relative energy in kJ/mol or kcal/mol.  Numbers use the C locale.
+ * and relative energy in the unit given.  Numbers use the C locale.
  */
 std::string scanCsv(const std::vector<double>& coord,
                     const std::vector<double>& hartree,
-                    const std::string& coordUnit, bool kcal,
+                    const std::string& coordUnit, EnergyUnitChoice::Unit unit,
                     const std::string& calculation);
 
 #endif

@@ -15,7 +15,7 @@
 #include "wxgui/ewxChoice.H"
 #include "wxgui/ewxIntClientData.H"
 #include "XYPlotCanvas.H"
-#include "EnergyUnitPref.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "StepPlotAxes.H"
 #include "CellStepSeries.H"
 #include "wxgui/ewxStaticText.H"
@@ -139,8 +139,11 @@ void PlotAnyPropertyPanel::initialize()
   axisSizer->Add(new wxStaticText(this, wxID_STATIC, "Energy unit"),
           0, wxALIGN_CENTER_VERTICAL|wxALL, 5);
   p_energyUnit = new ewxChoice(this, wxID_ANY);
-  EnergyUnitPref::fill(p_energyUnit, EnergyUnitChoice::absoluteChoices(),
-                       EnergyUnitChoice::KJ);
+  EnergyUnitPref::fill(p_energyUnit);
+  EnergyUnitPref::follow(this, [this] {
+    EnergyUnitPref::select(p_energyUnit);
+    doAxisChoice();
+  });
   axisSizer->Add(p_energyUnit, 0, wxALL, 5);
 
   GetSizer()->Fit(this);
@@ -252,9 +255,9 @@ void PlotAnyPropertyPanel::OnPointClick(int index)
 void PlotAnyPropertyPanel::OnAxisChoice(wxCommandEvent &event)
 {
   if (event.GetEventObject() == p_energyUnit)
-    EnergyUnitPref::set(
-        EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
-  doAxisChoice();
+    EnergyUnitPref::set(EnergyUnitPref::selected(p_energyUnit));
+  else
+    doAxisChoice();
 }
 
 
@@ -347,7 +350,7 @@ void PlotAnyPropertyPanel::doAxisChoice()
         getSelectionKey(yIsSeries ? p_yaxis : p_xaxis),
         getSelectionUnits(yIsSeries ? p_yaxis : p_xaxis),
         std::vector<double>(yIsSeries ? y : x, (yIsSeries ? y : x) + size),
-        EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
+        EnergyUnitPref::selected(p_energyUnit));
     if (!shaped.y.empty()) std::copy(shaped.y.begin(), shaped.y.end(),
                                      yIsSeries ? y : x);
   }

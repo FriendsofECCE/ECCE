@@ -3,6 +3,7 @@
 
 #include <string>
 #include <vector>
+#include "util/EnergyUnitChoice.H"
 
 /**
  * Barrier and reaction energy from three calculations: reactant,
@@ -51,9 +52,9 @@ struct RxnResult
 /** states[RXN_REACTANT..RXN_PRODUCT]. */
 RxnResult rxnAnalyse(const RxnState states[3]);
 
-double rxnToUnit(double hartree, bool kcal);
+double rxnToUnit(double hartree, EnergyUnitChoice::Unit unit);
 
 /** CSV: '#' header lines, then one row per quantity.  C locale. */
-std::string rxnCsv(const RxnResult& r, bool kcal, const std::string& calculation);
+std::string rxnCsv(const RxnResult& r, EnergyUnitChoice::Unit unit, const std::string& calculation);
 
 #endif

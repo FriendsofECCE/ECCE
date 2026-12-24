@@ -73,7 +73,7 @@ KeyDataResult keyData(const vector<KeyStep>& steps)
   const KeyStep *re = withRole(steps, "reactant");
   const KeyStep *pr = withRole(steps, "product");
   const KeyStep *ts = withRole(steps, "ts");
-  auto kj = [](double h) { return fmt("%+.1f", rxnToUnit(h, false)) + " kJ/mol"; };
+  auto kj = [](double h) { return fmt("%+.1f", rxnToUnit(h, EnergyUnitChoice::KJ)) + " kJ/mol"; };
   auto gOf = [](const KeyStep *s) {
     return s->thermo && s->term.state.thermo;
   };
