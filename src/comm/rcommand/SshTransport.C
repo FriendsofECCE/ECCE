@@ -225,7 +225,7 @@ bool SshTransport::connect(std::string& error)
     SshMaster::Conn* c = new SshMaster::Conn;
     std::string line;
     if (!c->open(p_masterEp, error) || !c->writeAll("HELLO\n") ||
-        !c->readLine(line, 5000) || line.compare(0, 16, "ECCE-SSH-MASTER ") != 0) {
+        !c->readLine(line, 15000) || line.compare(0, 16, "ECCE-SSH-MASTER ") != 0) {
       if (error.empty()) error = "ECCE's shared login to " + p_host + " did not answer";
       delete c;
       return false;
@@ -284,6 +284,7 @@ struct SshJump {
 struct MasterStream : RemoteStream {
   int fd = -1;
   int id = 0;
+  std::string ep;   // the login it runs on
 };
 
 namespace {
@@ -1713,7 +1714,7 @@ void SshTransport::interruptStream(RemoteStream* rs)
   if (MasterStream* m = dynamic_cast<MasterStream*>(rs)) {
     SshMaster::Conn c;
     std::string err, line;
-    if (c.open(p_masterEp, err) &&
+    if (c.open(m->ep, err) &&
         c.writeAll("SIGNAL " + std::to_string(m->id) + " INT\n"))
       c.readLine(line, 5000);
     return;
@@ -1768,14 +1769,12 @@ TransportResult SshTransport::masterRun(const std::string& full, int timeoutSec)
   SshMaster::Conn c;
   std::string err, line;
   const std::string cmd = "sh -c 'exec 3<&0 </dev/null; . /dev/fd/3'";
-  if (!c.open(p_masterEp, err)) {
-    res.error = "ECCE's shared login to " + p_host + " has ended (" + err + ")";
-    return res;
-  }
-  if (!c.writeAll("RUN " + std::to_string(cmd.size()) + " " +
-                  std::to_string(full.size()) + "\n" + cmd + full) ||
-      !c.readLine(line, 60000)) {
-    res.error = "ECCE's shared login to " + p_host + " did not answer";
+  std::string used;
+  if (!SshMaster::request(c, p_masterEp,
+                          "RUN " + std::to_string(cmd.size()) + " " +
+                          std::to_string(full.size()) + "\n" + cmd + full,
+                          line, p_noMoreLogins, used, err)) {
+    res.error = "ECCE's shared login to " + p_host + " " + err;
     return res;
   }
   if (line.compare(0, 3, "OK ") != 0) {
@@ -1836,14 +1835,12 @@ RemoteStream* SshTransport::masterStream(const std::string& script, int& fd,
   const std::string cmd = kStreamExec;
   SshMaster::Conn c;
   std::string line;
-  if (!c.open(p_masterEp, error)) {
-    error = "ECCE's shared login to " + p_host + " has ended (" + error + ")";
-    return 0;
-  }
-  if (!c.writeAll("STREAM " + std::to_string(cmd.size()) + "\n" + cmd +
-                  oneLine(envp + withDir(script))) ||
-      !c.readLine(line, 60000)) {
-    error = "ECCE's shared login to " + p_host + " did not answer";
+  std::string used;
+  if (!SshMaster::request(c, p_masterEp,
+                          "STREAM " + std::to_string(cmd.size()) + "\n" + cmd +
+                          oneLine(envp + withDir(script)),
+                          line, p_noMoreLogins, used, err)) {
+    error = "ECCE's shared login to " + p_host + " " + err;
     return 0;
   }
   if (line.compare(0, 3, "OK ") != 0) {
@@ -1852,6 +1849,7 @@ RemoteStream* SshTransport::masterStream(const std::string& script, int& fd,
   }
   MasterStream* m = new MasterStream;
   m->id = atoi(line.c_str() + 3);
+  m->ep = used;
   m->fd = c.releaseFd();
   fd = m->fd;
   return m;

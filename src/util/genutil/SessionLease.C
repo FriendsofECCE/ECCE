@@ -17,6 +17,10 @@
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
+#ifdef _WIN32
+#include <windows.h>
+#include <tlhelp32.h>
+#endif
 
 #include "util/Ecce.H"
 #include "util/SessionLease.H"
@@ -251,6 +255,62 @@ vector<Holder> othersUsingServices() { return collect(false); }
 // Every other program of this state directory, whatever its session: the
 // ssh masters are the state directory's, not a session's (#631).
 vector<Holder> otherPrograms() { return collect(true); }
+
+// Keep in step with gui_running in packaging/windows/ecce-broker-win.
+static bool isWindowProgram(const string& name)
+{
+  static const std::set<string> names = {
+    "organizer", "builder", "calced", "launcher", "machregister",
+    "machbrowser", "pertable", "vizthumbnail", "mdprepare", "gmxprepare",
+    "mdoptimize", "mdenergy", "mddynamics", "solvate", "metadyn"};
+  return names.count(name) != 0;
+}
+
+bool windowsOpen()
+{
+#ifdef _WIN32
+  // No leases here. Another user's process cannot be opened, so it never
+  // counts; the folder keeps other programs of the same name out.
+  char self[MAX_PATH];
+  DWORD len = GetModuleFileNameA(NULL, self, sizeof self);
+  if (len == 0 || len >= sizeof self) return false;
+  const string me = self;
+  const string dir = me.substr(0, me.find_last_of("\\/") + 1);
+  DWORD mySession = 0;
+  ProcessIdToSessionId(GetCurrentProcessId(), &mySession);
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE) return false;
+  bool open = false;
+  PROCESSENTRY32 e;
+  e.dwSize = sizeof e;
+  for (BOOL more = Process32First(snap, &e); more && !open; more = Process32Next(snap, &e)) {
+    DWORD session = 0;
+    if (!ProcessIdToSessionId(e.th32ProcessID, &session) || session != mySession) continue;
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
+    if (!p) continue;
+    char path[MAX_PATH];
+    DWORD n = sizeof path;
+    if (QueryFullProcessImageNameA(p, 0, path, &n)) {
+      const string exe(path, n);
+      if (exe.size() > dir.size() + 4 &&
+          _strnicmp(exe.c_str(), dir.c_str(), dir.size()) == 0) {
+        string name = exe.substr(dir.size(), exe.size() - dir.size() - 4);
+        for (size_t i = 0; i < name.size(); i++)
+          name[i] = (char)tolower((unsigned char)name[i]);
+        open = isWindowProgram(name);
+      }
+    }
+    CloseHandle(p);
+  }
+  CloseHandle(snap);
+  return open;
+#else
+  const vector<Holder> all = otherPrograms();
+  for (size_t i = 0; i < all.size(); i++)
+    if (isWindowProgram(all[i].name)) return true;
+  return false;
+#endif
+}
 
 }  // namespace SessionLease
 

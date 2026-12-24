@@ -173,6 +173,7 @@ private:
   sftp_session_struct* p_sftp;
   std::string p_masterEp;
   SshMaster::Conn* p_masterCtl;
+  bool p_noMoreLogins = false;   // a further login was refused or cancelled
 };
 
 #endif

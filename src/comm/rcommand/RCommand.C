@@ -628,9 +628,7 @@ bool RCommand::sshConnect(const string& machine, const string& userName,
     // A job store of a shared login never logs in by itself: the code a
     // second factor wants belongs in the GUI, which Reconnect goes through.
     p_errMessage = "ECCE's shared login to " + machine + " has ended (the "
-      "connection dropped, or it was unused for " +
-      std::to_string(SshMaster::idleSeconds()) + " s). Use Reconnect to "
-      "log in again.";
+      "connection dropped, or ECCE was closed). Use Reconnect to log in again.";
     p_loginUnreachable = true;
     ok = false;
   } else if (p_shareLogin && !ep.empty() &&

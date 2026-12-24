@@ -1,6 +1,7 @@
 #ifndef SSHMASTER_HH
 #define SSHMASTER_HH
 
+#include <functional>
 #include <string>
 
 class SshTransport;
@@ -23,6 +24,16 @@ class SshTransport;
 //   STREAM <cmdlen>            + cmd -> "OK <id>" | "ERR <msg>", then raw both
 //                              ways (stdout and stderr merged)
 //   SIGNAL <id> <NAME>         -> "OK"
+//   MORE <n> ask|quiet         -> "OK" once login n serves, "ERR <msg>"
+//   LINK                       held open by login n: login 1 stays with it
+// RUN and STREAM answer "FULL <msg>", and run nothing, when the server takes
+// no more sessions on this login (MaxSessions).  The client then asks login 1
+// for login 2, and so on (Request below).
+//
+// Lifetime (#546): while a client is connected (a watched job is one) or a
+// window of ECCE is open the login stays; kGraceSeconds after the last of
+// both it ends.  Without any window (a script) it ends idleSeconds() after
+// its last use.  A set ECCE_SSH_MASTER_IDLE ends an unused login in any case.
 namespace SshMaster {
 
 // The endpoint for one route (user, host, port, front end) of this user's
@@ -33,11 +44,24 @@ std::string endpoint(const std::string& host, int port,
 // ECCE_SSH_MASTER: "off" never uses a master, "serve" is the master itself.
 std::string mode();
 
-// True when a master answers HELLO at ep.
+// The endpoint of login n of a route; login 1's is endpoint() itself.
+std::string extraEndpoint(const std::string& ep, int n);
+const int kMaxLogins = 5;
+
+// Long enough for a job store that starts as the last window closes.
+const int kGraceSeconds = 30;
+
+// The rule above, for a master without clients; times in seconds.
+bool loginOver(bool windowsOpen, bool windowsSeen, long sinceUse,
+               long sinceWindow, bool idleGiven, int idle);
+
+// True when a master answers HELLO at ep.  It answers once the server has:
+// a login the network has lost is not live.
 bool live(const std::string& ep);
 
 // Seconds a master stays up with no client (ECCE_SSH_MASTER_IDLE, 300).
 int idleSeconds();
+bool idleGiven();   // it is set, not the default
 
 // The file eccesshmaster reports its outcome in: a line "started", then
 // "ok" or "cancelled|refused|unreachable|failed" and a message.
@@ -77,9 +101,23 @@ private:
 // eccesshmaster holds it.  Held until the process ends.
 bool lockRoute(const std::string& ep);
 
-// Serves channels on t's session at ep until it has had no client for
-// idleSec or the session ends.  Writes "ok" to statusFile once listening.
-int serve(SshTransport& t, const std::string& ep, int idleSec,
+// Sends a RUN or STREAM request to the first login of the route with room;
+// on return c holds the connection and line the answer, "OK <id>" or
+// "ERR <msg>".  Asks for a further login when all are full, but not again
+// after a refused or cancelled one (noMore, kept by the caller).
+bool request(Conn& c, const std::string& ep, const std::string& req,
+             std::string& line, bool& noMore, std::string& usedEp,
+             std::string& error);
+
+struct Hooks {
+  std::function<bool()> windowsOpen;
+  // Starts login n, which reports to statusFile; false with error.
+  std::function<bool(int n, const std::string& statusFile, std::string& error)> startLogin;
+};
+
+// Serves channels on t's session at ep for as long as the rule above says or
+// until the session is lost.  Writes "ok" to statusFile once listening.
+int serve(SshTransport& t, const std::string& ep, const Hooks& hooks,
           const std::string& statusFile);
 
 }  // namespace SshMaster

@@ -51,6 +51,11 @@ std::vector<Holder> othersUsingServices();
 // Every other live program of this state directory, in any session.
 std::vector<Holder> otherPrograms();
 
+// True while a window of ECCE is open on this account's state directory
+// (Windows: of this installation, in this Windows session). Job stores and
+// command-line tools are not windows. The shared login ends by it (#546).
+bool windowsOpen();
+
 // For a command that waits on another program of its session (ecce-launch,
 // ecce-terminate ... wait on the Organizer, #816): arm() notes the pid of the
 // program named `name` while its lease is visible, gone() says that pid has

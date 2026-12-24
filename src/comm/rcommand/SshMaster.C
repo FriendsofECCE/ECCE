@@ -9,7 +9,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <list>
+#include <map>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -123,6 +125,26 @@ int idleSeconds()
   const char* e = getenv("ECCE_SSH_MASTER_IDLE");
   int v = e ? atoi(e) : 0;
   return v > 0 ? v : 300;
+}
+
+bool idleGiven()
+{
+  const char* e = getenv("ECCE_SSH_MASTER_IDLE");
+  return e && atoi(e) > 0;
+}
+
+std::string extraEndpoint(const std::string& ep, int n)
+{
+  return n < 2 || ep.empty() ? ep : ep + "-" + std::to_string(n);
+}
+
+bool loginOver(bool windowsOpen, bool windowsSeen, long sinceUse,
+               long sinceWindow, bool idleGiven, int idle)
+{
+  if (idleGiven && sinceUse >= idle) return true;
+  if (windowsOpen) return false;
+  if (windowsSeen) return sinceUse >= kGraceSeconds && sinceWindow >= kGraceSeconds;
+  return sinceUse >= idle;
 }
 
 std::string endpoint(const std::string& host, int port,
@@ -339,7 +361,7 @@ bool live(const std::string& ep)
   Conn c;
   std::string err, line;
   return c.open(ep, err) && c.writeAll("HELLO\n") &&
-         c.readLine(line, 5000) && line.compare(0, 16, "ECCE-SSH-MASTER ") == 0;
+         c.readLine(line, 15000) && line.compare(0, 16, "ECCE-SSH-MASTER ") == 0;
 }
 
 bool lockRoute(const std::string& ep)
@@ -357,11 +379,53 @@ bool lockRoute(const std::string& ep)
 #endif
 }
 
+bool request(Conn& c, const std::string& ep, const std::string& req,
+             std::string& line, bool& noMore, std::string& usedEp,
+             std::string& error)
+{
+  std::string full;
+  for (int n = 1; n <= kMaxLogins; n++) {
+    usedEp = extraEndpoint(ep, n);
+    std::string err;
+    if (!c.open(usedEp, err)) {
+      if (n == 1) { error = "has ended (" + err + ")"; return false; }
+      if (noMore) break;
+      // A job store has no user before it: it never repeats a question.
+      const char* store = getenv("ECCE_SSH_MASTER_REQUIRE");
+      Conn first;
+      std::string ans;
+      if (!first.open(ep, err) ||
+          !first.writeAll("MORE " + std::to_string(n) +
+                          (store && *store ? " quiet\n" : " ask\n")) ||
+          !first.readLine(ans, 16 * 60 * 1000)) {
+        error = "did not answer when asked for a second login";
+        return false;
+      }
+      if (ans.compare(0, 2, "OK") != 0) {
+        noMore = true;
+        full = ans.compare(0, 4, "ERR ") == 0 ? ans.substr(4) : ans;
+        break;
+      }
+      if (!c.open(usedEp, err)) { error = "has ended (" + err + ")"; return false; }
+    }
+    // Answered once the server has accepted or refused the session.
+    if (!c.writeAll(req) || !c.readLine(line, 60000)) {
+      error = "did not answer";
+      return false;
+    }
+    if (line.compare(0, 5, "FULL ") != 0) return true;
+    full = line.substr(5);
+    c.close();
+  }
+  line = "ERR " + full;
+  return true;
+}
+
 // ---- the master ----
 
 namespace {
 
-enum State { REQ, CONTROL, RUN, STREAM, DONE };
+enum State { REQ, CONTROL, MORE, RUN, STREAM, DONE };
 
 struct Client {
 #ifdef _WIN32
@@ -373,6 +437,7 @@ struct Client {
   std::string in, out;
   ssh_channel ch = 0;
   int id = 0;
+  bool link = false;   // a further login, not a user of this one
   size_t stdinLeft = 0;
   bool clientEof = false, eofSent = false, outEof = false, errEof = false;
   bool finished = false;
@@ -459,25 +524,70 @@ bool exitStatus(ssh_channel ch, std::string& out)
 #endif
 }
 
-ssh_channel openExec(ssh_session s, const std::string& line, std::string& err)
-{
-  ssh_set_blocking(s, 1);
-  ssh_channel ch = ssh_channel_new(s);
-  if (!ch || ssh_channel_open_session(ch) != SSH_OK ||
-      ssh_channel_request_exec(ch, line.c_str()) != SSH_OK) {
-    err = ssh_get_error(s);
-    if (ch) ssh_channel_free(ch);
-    ch = 0;
+// Seconds since a moment.  The steady clock stops while Linux sleeps, the
+// wall clock does not: the larger of the two.
+struct Moment {
+  Clock::time_point steady = Clock::now();
+  time_t wall = time(0);
+  double age() const {
+    const double a = std::chrono::duration<double>(Clock::now() - steady).count();
+    return std::max(a, (double)(time(0) - wall) - 1.0);
   }
-  ssh_set_blocking(s, 0);
-  return ch;
+};
+
+const int kOpenSeconds = 20;      // for a session the server neither gives nor refuses
+
+// refused: the server said no to the session itself, not to the command.
+ssh_channel openExec(ssh_session s, const std::string& line, std::string& err,
+                     bool& refused)
+{
+  refused = false;
+  ssh_channel ch = ssh_channel_new(s);
+  if (!ch) { err = ssh_get_error(s); return 0; }
+  const Clock::time_point until = Clock::now() + std::chrono::seconds(kOpenSeconds);
+  int rc;
+  bool opened = false;
+  for (;;) {
+    rc = opened ? ssh_channel_request_exec(ch, line.c_str())
+                : ssh_channel_open_session(ch);
+    if (rc == SSH_OK && !opened) { opened = true; continue; }
+    if (rc != SSH_AGAIN) break;
+    if (Clock::now() >= until) { err = "no answer from the server"; break; }
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  if (rc == SSH_OK) return ch;
+  if (rc == SSH_ERROR) {
+    err = ssh_get_error(s);
+    refused = !opened && ssh_is_connected(s);
+  }
+  ssh_channel_free(ch);
+  return 0;
 }
+
+std::string oneLine(std::string s)
+{
+  for (size_t i = 0; i < s.size(); i++)
+    if (s[i] == '\n' || s[i] == '\r') s[i] = ' ';
+  return s;
+}
+
+// A further login of the route, started by login 1.
+struct Extra {
+  bool pending = false, failed = false;
+  std::string status, why;
+  Moment at;                 // of the start, then of the failure
+};
+
+const int kAskAgainSeconds = 60;  // no new question sooner after a refusal
+const int kFreshSeconds = 5;      // heard from the server so lately: it is there
+const int kAnswerSeconds = 10;    // for a server somebody waits for
+const int kSilentSeconds = 60;    // for one nobody waits for
 
 const size_t kMaxQueued = 1 << 20;
 
 }  // namespace
 
-int serve(SshTransport& t, const std::string& ep, int idleSec,
+int serve(SshTransport& t, const std::string& ep, const Hooks& hooks,
           const std::string& statusFile)
 {
   ssh_session s = t.sessionForMaster();
@@ -518,7 +628,16 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
 
   std::list<Client> clients;
   int nextId = 1;
-  Clock::time_point lastBusy = Clock::now(), lastPing = Clock::now();
+  Moment lastUse, lastWindow, windowCheck, pinged, heard, closedOne;
+  bool windowsOpen = hooks.windowsOpen && hooks.windowsOpen();
+  bool windowsSeen = windowsOpen, awaiting = false;
+  std::map<int, Extra> extras;
+  Moment extraCheck, lostAt, turn;
+  struct ssh_counter_struct received, sent;
+  memset(&received, 0, sizeof received);
+  memset(&sent, 0, sizeof sent);
+  ssh_set_counters(s, &sent, &received);
+  uint64_t packets = 0;
   bool sessionLost = false;
   char buf[32768];
 
@@ -552,8 +671,57 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
     }
 #endif
 
-    if (!sessionLost && !ssh_is_connected(s)) sessionLost = true;
     bool busy = false;
+    // Is the server there?  Any packet says so.  A dead network says nothing
+    // for many minutes, so ask, and give up on a login that does not answer.
+    if (!sessionLost) {
+      if (turn.age() > 5) pinged = Moment();   // the computer slept: time to answer
+      if (awaiting) ssh_send_keepalive(s);   // reads what has come
+      if (received.in_packets != packets) {
+        packets = received.in_packets;
+        heard = Moment();
+        awaiting = false;
+      }
+      bool waiting = false;
+      for (std::list<Client>::iterator c = clients.begin(); c != clients.end(); ++c)
+        if (c->st == REQ && !c->in.empty()) waiting = true;
+      if (!awaiting && pinged.age() >= (waiting ? 0.2 : 30.0) &&
+          heard.age() >= (waiting ? (double)kFreshSeconds : 30.0)) {
+        ssh_send_keepalive(s);
+        pinged = Moment();
+        awaiting = true;
+      }
+      if (!ssh_is_connected(s) ||
+          (awaiting && pinged.age() >= (waiting ? kAnswerSeconds : kSilentSeconds))) {
+        sessionLost = true;
+        lostAt = Moment();
+      }
+    }
+    turn = Moment();
+    // Further logins: their outcome goes to whoever waits for it.
+    const bool lookAtExtras = extraCheck.age() >= 0.2;
+    if (lookAtExtras) extraCheck = Moment();
+    for (std::map<int, Extra>::iterator x = extras.begin();
+         lookAtExtras && x != extras.end(); ++x) {
+      Extra& e = x->second;
+      if (!e.pending) continue;
+      const std::string st = readStatus(e.status);
+      const bool whole = !st.empty() && st[st.size()-1] == '\n';
+      const std::string kind = whole ? st.substr(0, st.find('\n')) : "";
+      if (kind == "ok") {
+        e.pending = false;
+      } else if ((kind.empty() && e.at.age() > 40) || e.at.age() > 15 * 60) {
+        e.pending = false;
+        e.failed = true;
+        e.why = kind.empty() ? "did not start" : "did not finish";
+      } else if (!kind.empty() && kind != "started") {
+        e.pending = false;
+        e.failed = true;
+        e.why = kind == "cancelled" ? "was cancelled" :
+                kind == "refused" ? "was refused" : "failed";
+      }
+      if (!e.pending) { remove(e.status.c_str()); e.at = Moment(); }
+    }
 
     for (std::list<Client>::iterator it = clients.begin(); it != clients.end();) {
       Client& c = *it;
@@ -571,11 +739,44 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
         size_t nl = c.in.find('\n');
         if (nl == std::string::npos) {
           if (c.clientEof || c.in.size() > 4096) c.st = DONE;
+        } else if (!sessionLost && c.in.compare(0, 7, "SIGNAL ") != 0 &&
+                   heard.age() >= kFreshSeconds) {
+          // Not before the server has answered (above).
         } else {
           std::istringstream req(c.in.substr(0, nl));
           std::string verb;
           req >> verb;
-          if (verb == "HELLO") {
+          if (verb == "HELLO" && sessionLost) {
+            c.st = DONE;
+          } else if (verb == "MORE" && sessionLost) {
+            c.st = DONE;
+          } else if (verb == "LINK") {
+            c.in.erase(0, nl + 1);
+            c.link = true;
+            c.st = CONTROL;
+          } else if (verb == "MORE") {
+            std::string how;
+            req >> c.id >> how;
+            c.in.erase(0, nl + 1);
+            if (c.id < 2 || c.id > kMaxLogins || !hooks.startLogin) {
+              c.out += "ERR no further login\n";
+              c.st = DONE;
+            } else {
+              Extra& e = extras[c.id];
+              const bool mayAsk = !e.failed ||
+                (how == "ask" && e.at.age() >= kAskAgainSeconds);
+              if (!e.pending && mayAsk) {
+                e = Extra();
+                e.status = statusPath(ep) + "-" + std::to_string(c.id);
+                remove(e.status.c_str());
+                std::string err;
+                e.pending = hooks.startLogin(c.id, e.status, err);
+                e.failed = !e.pending;
+                if (e.failed) e.why = "failed: " + err;
+              }
+              c.st = MORE;
+            }
+          } else if (verb == "HELLO") {
             c.in.erase(0, nl + 1);
             c.out += "ECCE-SSH-MASTER 1\n";
             c.st = CONTROL;
@@ -596,11 +797,27 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
               std::string cmd = c.in.substr(nl + 1, cmdLen);
               c.in.erase(0, nl + 1 + cmdLen);
               std::string err;
+              bool refused = false, others = false;
+              for (std::list<Client>::iterator o = clients.begin(); o != clients.end(); ++o)
+                if (o->ch) others = true;
+              if (!sessionLost) {
+                c.ch = openExec(s, t.execLineForMaster(cmd), err, refused);
+                // The server may still be closing the session before this one.
+                if (!c.ch && refused && closedOne.age() < 2) {
+                  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                  c.ch = openExec(s, t.execLineForMaster(cmd), err, refused);
+                }
+              }
               if (sessionLost) {
                 c.out += "ERR the connection to " + t.host() + " has ended\n";
                 c.st = DONE;
                 c.finished = true;
-              } else if (!(c.ch = openExec(s, t.execLineForMaster(cmd), err))) {
+              } else if (!c.ch && refused && others) {
+                c.out += "FULL the server allows no more sessions on this login "
+                         "(MaxSessions)\n";
+                c.st = DONE;
+                c.finished = true;
+              } else if (!c.ch) {
                 c.out += "ERR cannot start command: " + err + "\n";
                 c.st = DONE;
                 c.finished = true;
@@ -619,6 +836,18 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
         }
         if (c.st != before) busy = true;
       }
+
+      if (c.st == MORE && !extras[c.id].pending) {
+        const Extra& e = extras[c.id];
+        if (e.failed)
+          c.out += "ERR " + t.host() + " allows no more sessions on this login "
+                   "(MaxSessions), and a further login " + oneLine(e.why) +
+                   ". Try again when a job has ended, or in a minute.\n";
+        else
+          c.out += "OK\n";
+        c.st = DONE;
+      }
+      if (sessionLost && (c.st == CONTROL || c.st == MORE)) c.st = DONE;
 
       if ((c.st == RUN || c.st == STREAM) && c.ch) {
         bool fail = false;
@@ -712,6 +941,7 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
                         (c.st == CONTROL && c.clientEof) ||
                         (c.st == REQ && c.clientEof && c.in.empty());
       if (gone) {
+        if (c.id && c.finished) closedOne = Moment();
         closeChannel(c);
         clientClose(c);
         it = clients.erase(it);
@@ -721,17 +951,23 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
       }
     }
 
-    Clock::time_point now = Clock::now();
-    if (!clients.empty()) lastBusy = now;
-    if (sessionLost && clients.empty()) {
+    bool used = false, linked = false;
+    for (std::list<Client>::iterator c = clients.begin(); c != clients.end(); ++c)
+      (c->link ? linked : used) = true;
+    if (used) lastUse = Moment();
+    if (sessionLost && (clients.empty() || lostAt.age() >= 3)) {
       fprintf(stderr, "eccesshmaster: the connection to %s ended\n", t.host().c_str());
       break;
     }
-    if (clients.empty() && now - lastBusy >= std::chrono::seconds(idleSec)) break;
-    if (!sessionLost && now - lastPing >= std::chrono::seconds(30)) {
-      ssh_send_keepalive(s);
-      lastPing = now;
+    if (windowCheck.age() >= 3) {
+      windowCheck = Moment();
+      windowsOpen = hooks.windowsOpen && hooks.windowsOpen();
+      if (windowsOpen) windowsSeen = true;
     }
+    if (windowsOpen) lastWindow = Moment();
+    if (!used && !linked && !sessionLost &&
+        loginOver(windowsOpen, windowsSeen, (long)lastUse.age(),
+                  (long)lastWindow.age(), idleGiven(), idleSeconds())) break;
 
 #ifdef _WIN32
     Sleep(busy ? 1 : 10);
@@ -758,6 +994,7 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
   close(ls);
   unlink(ep.c_str());
 #endif
+  ssh_set_counters(s, 0, 0);   // they are this function's
   return sessionLost ? 3 : 0;
 }
 
