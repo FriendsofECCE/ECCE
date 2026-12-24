@@ -5,12 +5,13 @@
 #include "dsm/IPropCalculation.H"
 
 #include "PointNote.H"
+#include "wxgui/PlotWindow.H"
 #include "PropertyPanel.H"
 #include "PropertyPanelFactory.H"
 #include "Builder.H"
 
 
-IMPLEMENT_DYNAMIC_CLASS(PropertyPanel, ewxPanel)
+IMPLEMENT_DYNAMIC_CLASS(PropertyPanel, wxScrolledWindow)
 
 
 set<PropertyPanel*> PropertyPanel::p_allPropertyPanels;
@@ -18,7 +19,7 @@ map<string, set<PropertyPanel*> > PropertyPanel::p_propertyPanels;
 
 
 PropertyPanel::PropertyPanel()
-  : ewxPanel(),
+  : wxScrolledWindow(),
     p_description(NULL),
     p_calculation(NULL),
     p_needsInitialization(true),
@@ -33,7 +34,7 @@ PropertyPanel::PropertyPanel(IPropCalculation *calculation,
         wxWindow *parent, wxWindowID id,
         const wxPoint& pos, const wxSize& size, long style,
         const wxString& name)
-  : ewxPanel(),
+  : wxScrolledWindow(),
     p_description(NULL),
     p_calculation(NULL),
     p_needsInitialization(true),
@@ -50,10 +51,13 @@ bool PropertyPanel::Create(IPropCalculation *calculation,
         const wxPoint& pos, const wxSize& size, long style,
         const wxString& name)
 {
-  if (!ewxPanel::Create(parent, id, pos, size, style, name)) {
+  //  The bar shows only once there is a scroll rate (Layout).
+  if (!wxScrolledWindow::Create(parent, id, pos, size,
+                                (style & ~wxHSCROLL) | wxVSCROLL, name)) {
     wxFAIL_MSG( wxT("PropertyPanel creation failed") );
     return false;
   }
+  setStyles(this, false);
 
   p_calculation = calculation;
   p_owner = parent;
@@ -94,7 +98,7 @@ bool PropertyPanel::Show(bool show)
       ensureInitialized();
     }
   }
-  return ewxPanel::Show(show);
+  return wxScrolledWindow::Show(show);
 }
 
 
@@ -150,8 +154,68 @@ void PropertyPanel::setPaneMinHeight(int height)
 
 void PropertyPanel::SetMinSize(const wxSize& size)
 {
-  ewxPanel::SetMinSize(wxSize(size.x,
+  wxScrolledWindow::SetMinSize(wxSize(size.x,
                               p_paneMinHeight > 0 ? p_paneMinHeight : size.y));
+}
+
+
+bool PropertyPanel::Layout()
+{
+  if (p_inLayout) return false;
+  if (!GetSizer()) return wxPanel::Layout();
+  p_inLayout = true;
+  const std::vector<wxWindow*> plots = PlotRoom::plots(this);
+  p_plotRoom = -1;
+  if (plots.empty()) {
+    p_order.restore();
+    p_contentHeight = 0;
+    int rx = 0, ry = 0;
+    GetScrollPixelsPerUnit(&rx, &ry);
+    if (ry) SetScrollRate(0, 0);
+    GetSizer()->SetDimension(wxPoint(0, 0), GetClientSize());
+    p_inLayout = false;
+    return true;
+  }
+  PlotRoom::raiseFloors(plots);
+  int rx = 0, ry = 0;
+  GetScrollPixelsPerUnit(&rx, &ry);
+  if (!ry) SetScrollRate(0, 10);
+  //  Again when the bar came or went: rows wrap at another width.
+  for (int pass = 0; pass < 2; pass++) {
+    const wxSize client = GetClientSize();
+    p_plotRoom = p_order.arrange(this, plots[0], client);
+    p_contentHeight = GetSizer()->GetMinSize().y;
+    SetVirtualSize(GetBestVirtualSize());
+    AdjustScrollbars();
+    const wxSize now = GetClientSize();
+    int x = 0, y = 0;
+    CalcScrolledPosition(0, 0, &x, &y);
+    GetSizer()->SetDimension(wxPoint(x, y),
+                             wxSize(now.x, std::max(now.y, p_contentHeight)));
+    if (now.x == client.x) break;
+  }
+  p_inLayout = false;
+  return true;
+}
+
+
+wxSize PropertyPanel::GetBestVirtualSize() const
+{
+  const wxSize client = GetClientSize();
+  return wxSize(client.x, std::max(client.y, p_contentHeight));
+}
+
+
+//  What the content asks for, as for a panel that does not scroll.
+wxSize PropertyPanel::DoGetBestSize() const
+{
+  return wxPanel::DoGetBestSize();
+}
+
+
+bool PropertyPanel::ShouldScrollToChildOnFocus(wxWindow *child)
+{
+  return !dynamic_cast<PlotWindow*>(child);
 }
 
 

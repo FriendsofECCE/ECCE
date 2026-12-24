@@ -31,6 +31,7 @@
 
 #include "tdat/VibSpectrum.H"
 #include "wxgui/PlotStyle.H"
+#include "wxgui/PlotWindow.H"
 
 /** Told when a stick is clicked. */
 class SpectrumClickTarget
@@ -71,7 +72,7 @@ struct SpectrumShared
   SpectrumShared() : showSticks(true), selected(-1), version(0) {}
 };
 
-class SpectrumCanvas : public wxPanel
+class SpectrumCanvas : public wxPanel, public PlotWindow
 {
   public:
 

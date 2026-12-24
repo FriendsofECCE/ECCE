@@ -324,6 +324,7 @@
 {"pickatom", TAB_SCRIPT},
 {"plane", TAB_SCRIPT},
 {"plist", TAB_SCRIPT},
+{"plotheights", TAB_SCRIPT},
 {"plotshot", SCENE_SCRIPT},
 {"pockets", TAB_SCRIPT},
 {"pointnotes", TAB_SCRIPT},

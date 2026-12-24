@@ -228,6 +228,7 @@
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
 #include "PullPanel.H"
+#include "PlotRoom.H"
 #include "BandPanel.H"
 #include "ScfProcessPanel.H"
 #include "MdAnalysisPanels.H"
@@ -2549,6 +2550,18 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           fprintf(stderr, "BUILDER: specclick mode %d: screen mismatch "
                   "%.4f, selected mode %d\n", mode, mismatch, selected + 1);
         }
+      } else if (w[0] == "plotheights" && w.size() == 1) {
+        //  Every plot of the shown property panels: its size and the height
+        //  seen without scrolling.
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            if (!p->IsShownOnScreen()) continue;
+            for (wxWindow *plot : PlotRoom::plots(p))
+              fprintf(stderr, "BUILDER: plotheight %d seen %d width %d pane %dx%d in %s\n",
+                      plot->GetSize().y, PlotRoom::seen(plot, p), plot->GetSize().x,
+                      p->GetSize().x, p->GetSize().y, p->getName().c_str());
+          }
       } else if (w[0] == "plist" && w.size() == 1) {
         //  One "BUILDER: entry GROUP/NAME" line per row of the Properties list.
         if (p_index)
