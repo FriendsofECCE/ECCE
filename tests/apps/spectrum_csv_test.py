@@ -116,14 +116,20 @@ def main():
 
         ir = os.path.join(s.state, "spectrum-ir.csv")
         raman = os.path.join(s.state, "spectrum-raman.csv")
+        vcd = os.path.join(s.state, "spectrum-vcd.csv")
         lines = ["wait 6000", "shot panel", "spectrumcsv %s ir" % ir,
-                 "spectrumcsv %s raman" % raman, "quit"]
+                 "spectrumcsv %s raman" % raman,
+                 "spectrumcsv %s vcd" % vcd, "quit"]
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             lines, png, "spectrumcsv",
             {"ECCE_PANEL_MODE": "detail",
              "ECCE_OPEN_PANEL": "Vibrational Frequencies"})
         check(text.count("spectrumcsv ok") == 2, "the Builder wrote both files")
+        check(re.search(r"spectrumcsv \S+ vcd: FAIL: ", text) is not None
+              and not os.path.exists(vcd),
+              "a VCD spectrum the calculation does not have is refused, not "
+              "written as IR")
         check("segmentation" not in text.lower(), "no crash in the Builder log")
         if not (os.path.exists(ir) and os.path.exists(raman)):
             say(text[-2000:])

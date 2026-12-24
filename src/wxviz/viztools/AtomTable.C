@@ -93,7 +93,7 @@ END_EVENT_TABLE()
  *  Default constructure is required for the IMPLEMENT_DYNAMIC_CLASS
  */
 AtomTable::AtomTable() : MoleculeDataTable(),
-  p_internalSelect(false)
+  p_internalSelect(false), p_withCell(false)
 {}
 
 
@@ -103,7 +103,7 @@ AtomTable::AtomTable(wxWindow* parent,
                      const wxSize& size,
                      long style)
   : MoleculeDataTable(),
-    p_internalSelect(false)
+    p_internalSelect(false), p_withCell(false)
 {
   Create(parent, id, pos, size, style);
 }
@@ -196,8 +196,6 @@ wxWindow* AtomTable::GetTearableContent()
  */
 // Columns that only mean something with a cell: x/a, y/b, z/c, and the site
 // occupancy in the basic view.  The basis also goes to the cells' renderer.
-static bool s_withCell = false;
-
 static bool cellBasis(Fragment *frag, double b[3][3])
 {
   LatticeDef *lat = frag->getLattice();
@@ -252,10 +250,10 @@ void AtomTable::fillTable()
 
     // Get properties to view on grid
     double basis[3][3];
-    s_withCell = cellBasis(frag, basis);
-    if (s_withCell) GridAtomElement::setCell(basis);
+    p_withCell = cellBasis(frag, basis);
+    if (p_withCell) GridAtomElement::setCell(basis);
     else GridAtomElement::clearCell();
-    multimap<int, AtomProperty*> properties = shownProperties(p_atomView, s_withCell);
+    multimap<int, AtomProperty*> properties = shownProperties(p_atomView, p_withCell);
     
     // Get data model
     GridModel *gridModel = new GridModel();
@@ -366,6 +364,15 @@ void AtomTable::fastFillTable()
    // atoms/bonds selected - bad for: copy/new/paste.
    if (numAtoms == 0) return;
 
+   // Other columns are needed when a cell came or went since fillTable().
+   double basis[3][3];
+   const bool withCell = cellBasis(frag, basis);
+   if (withCell != p_withCell) {
+      fillTable();
+      return;
+   }
+   if (withCell) GridAtomElement::setCell(basis);
+
    // See fillTable() for why this guard is needed.
    p_internalSelect = true;
 
@@ -380,10 +387,7 @@ void AtomTable::fastFillTable()
       //    p_table->getGrid()->ClearGrid();
 
       // Get properties to view on grid
-      double basis[3][3];
-      if (cellBasis(frag, basis)) GridAtomElement::setCell(basis);
-      // The columns are those of the last fillTable().
-      multimap<int, AtomProperty*> properties = shownProperties(p_atomView, s_withCell);
+      multimap<int, AtomProperty*> properties = shownProperties(p_atomView, p_withCell);
 
       // Get data model
       GridModel *gridModel = p_table->getModel();

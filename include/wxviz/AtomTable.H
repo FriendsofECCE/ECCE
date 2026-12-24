@@ -103,6 +103,7 @@ class AtomTable : public MoleculeDataTable,
         first fillTable()/fastFillTable() population. This override closes
         that gap directly, the same way OnSelectCell already does. */
     bool p_internalSelect;
+    bool p_withCell;   // the grid has the columns of a structure with a cell
 };
 
 #endif

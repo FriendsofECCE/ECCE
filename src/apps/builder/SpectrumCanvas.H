@@ -675,7 +675,7 @@ class SpectrumCanvas : public wxPanel
           }
           dc.DrawLine(x, zero, x, y);
         }
-        if (selX >= 0) paintSelection(dc, pane, selX, selY, p_s->selected);
+        if (selX >= 0) paintSelection(dc, pane, zero, selX, selY, p_s->selected);
       } else {
         //  Sticks hidden: peaks are still clickable, at their centres.
         for (size_t i = 0; i < sticks.size(); i++) {
@@ -685,7 +685,7 @@ class SpectrumCanvas : public wxPanel
           const int y = yAt(p_s->spec.envelope(kind, s.wavenumber), envAxis.y.top);
           Hit h = { kind, s.mode, x, y, zero };
           p_hits.push_back(h);
-          if (s.mode == p_s->selected) paintSelection(dc, pane, x, y, s.mode);
+          if (s.mode == p_s->selected) paintSelection(dc, pane, zero, x, y, s.mode);
         }
       }
       //  The other calculations (#173, #562), each in its own colour and
@@ -882,8 +882,9 @@ class SpectrumCanvas : public wxPanel
     }
 
     //  The selected mode: the stick in the text colour, with its number
-    //  above it, so it can be found against the table row.
-    void paintSelection(wxDC& dc, const wxRect& pane, int x, int top,
+    //  above it, so it can be found against the table row.  zero is where
+    //  sticks start: not the bottom when a spectrum has both signs.
+    void paintSelection(wxDC& dc, const wxRect& pane, int zero, int x, int top,
                         int mode)
     {
       //  A selected mode that is also highlighted keeps the highlight
@@ -891,7 +892,7 @@ class SpectrumCanvas : public wxPanel
       const bool hl = mode >= 0 && mode < (int)p_s->highlight.size() &&
                       p_s->highlight[mode] >= 10.0;
       dc.SetPen(wxPen(hl ? p_palette.series(4) : p_palette.text, 4));
-      dc.DrawLine(x, pane.GetBottom(), x, top);
+      dc.DrawLine(x, zero, x, top);
       dc.SetFont(*wxSMALL_FONT);
       dc.SetTextForeground(p_palette.text);
       const wxString t = wxString::Format("%d", mode + 1);

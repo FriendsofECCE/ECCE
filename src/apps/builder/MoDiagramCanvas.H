@@ -2925,6 +2925,7 @@ class MoDiagramCanvas : public wxPanel, private MoLabelRows
 
       p_placed.clear();
       p_notes.clear();
+      p_sketchHits.clear();   // the fragment columns put theirs in too
       if (p_haveFragments) {
         //  WITH their electrons.  A fragment level carries an
         //  occupancy now, and a diagram that does not draw it does not
@@ -2945,7 +2946,6 @@ class MoDiagramCanvas : public wxPanel, private MoLabelRows
       }
 
       p_hits.clear();
-      p_sketchHits.clear();
       drawBands(dc, p_centre, xCentre, centreWidth, plot);
       //  SPREAD THE MOLECULAR ORBITALS TOO.
       //

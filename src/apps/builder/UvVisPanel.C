@@ -199,16 +199,12 @@ void UvVisPanel::refresh()
 }
 
 
-/** The rotatory strengths of a calculation, in the chosen form or, when the
-    code printed only one, the other; empty without circular dichroism. */
+/** The rotatory strengths of a calculation in one form; empty without them. */
 static std::vector<double> rotatoryOf(IPropCalculation *calc, bool length)
 {
   std::vector<double> r;
   PropVector *v = dynamic_cast<PropVector*>(
       calc->getProperty(length ? "EXCIROTLEN" : "EXCIROTVEL"));
-  if (v == 0)
-    v = dynamic_cast<PropVector*>(
-        calc->getProperty(length ? "EXCIROTVEL" : "EXCIROTLEN"));
   for (int i = 0; v != 0 && i < v->rows(); i++) r.push_back(v->value(i));
   return r;
 }
@@ -251,6 +247,8 @@ void UvVisPanel::setCompare(wxString name)
 {
   p_other = ExcitedStates();
   p_otherName.clear();
+  p_note.clear();
+  const bool length = p_rotForm->GetSelection() == 1;
   if (!name.empty())
     for (IPropCalculation *c : siblings(getCalculation(), name.utf8_string())) {
       PropVector *ev = dynamic_cast<PropVector*>(c->getProperty("EXCIENERGY"));
@@ -261,12 +259,21 @@ void UvVisPanel::setCompare(wxString name)
         osc.push_back(f != 0 && i < f->rows() ? f->value(i) : 0.0);
       }
       p_other.set(e, osc, {}, {});
-      p_other.setRotatory(rotatoryOf(c, p_rotForm->GetSelection() == 1));
+      //  The two forms are not compared with each other.
+      p_other.setRotatory(rotatoryOf(c, length));
+      if (!p_states.rotatory().empty() && p_other.rotatory().empty() &&
+          !rotatoryOf(c, !length).empty())
+        p_note = wxString::Format(
+            "%s has its rotatory strengths in the %s form only: it is not drawn "
+            "in the ECD spectrum of the %s form.\n", name,
+            length ? "velocity" : "length", length ? "length" : "velocity");
       p_otherName = name;
     }
   if (p_otherName.empty()) p_compare->SetSelection(0);
   else p_compare->SetStringSelection(p_otherName);
   setAxis(p_unit);
+  if (p_selected >= 0) showTransitions(p_selected);
+  else if (p_detail != 0) p_detail->ChangeValue(p_note);
 }
 
 
@@ -293,9 +300,12 @@ void UvVisPanel::load()
     }
   }
   p_states.set(e, osc, labels, tr);
+  const bool hasLength = calc->getProperty("EXCIROTLEN") != 0;
+  const bool hasVelocity = calc->getProperty("EXCIROTVEL") != 0;
+  //  With one form only, the choice names the one that is drawn.
+  if (hasLength != hasVelocity) p_rotForm->SetSelection(hasLength ? 1 : 0);
+  p_rotForm->Enable(hasLength && hasVelocity);
   p_states.setRotatory(rotatoryOf(calc, p_rotForm->GetSelection() == 1));
-  p_rotForm->Enable(calc->getProperty("EXCIROTLEN") != 0 &&
-                    calc->getProperty("EXCIROTVEL") != 0);
   //  The HOMO comes from the occupations, not from the transitions.
   int homoA = 0, homoB = 0;
   PropVector *occA = dynamic_cast<PropVector*>(calc->getProperty("ORBOCC"));
@@ -387,6 +397,33 @@ void UvVisPanel::selectState(int index)
 }
 
 
+std::string UvVisPanel::scriptCommand(const std::vector<std::string>& w)
+{
+  const std::string what = w.size() > 1 ? w[1] : "";
+  const std::string arg = w.size() > 2 ? w[2] : "";
+  if (what == "form" && (arg == "velocity" || arg == "length")) {
+    p_rotForm->SetSelection(arg == "length");
+    wxCommandEvent e(wxEVT_CHOICE, p_rotForm->GetId());
+    e.SetEventObject(p_rotForm);
+    p_rotForm->GetEventHandler()->ProcessEvent(e);
+  } else if (what == "compare" && !arg.empty()) {
+    setCompare(arg == "none" ? wxString() : wxString::FromUTF8(arg.c_str()));
+  } else if (what != "state") {
+    return "FAIL: uvvis form velocity|length, compare NAME|none, state";
+  }
+  wxString note = p_note;
+  note.Trim();
+  fprintf(stderr, "BUILDER: uvvis form=%s choice=%d ecd=%d compare=%s compareecd=%d "
+          "listed=%d note=%s\n",
+          p_rotForm->GetStringSelection().Lower().utf8_str().data(),
+          p_rotForm->IsEnabled(), (int)p_states.rotatory().size(),
+          p_compare->GetStringSelection().utf8_str().data(),
+          (int)p_other.rotatory().size(), (int)p_compare->GetCount() - 1,
+          note.utf8_str().data());
+  return "ok";
+}
+
+
 void UvVisPanel::onCell(wxGridEvent& event)
 {
   const int row = event.GetRow();
@@ -402,7 +439,7 @@ void UvVisPanel::onCell(wxGridEvent& event)
 void UvVisPanel::showTransitions(int row)
 {
   const ExcitedState& s = p_states.state(row);
-  wxString text = wxString::Format("State %d", row + 1);
+  wxString text = p_note + wxString::Format("State %d", row + 1);
   if (!s.label.empty()) text += "  " + wxString::FromUTF8(s.label.c_str());
   text += wxString::Format(":  %.4f eV,  %.1f nm,  f = %.4f\n", s.ev,
                            ExcitedStates::nm(s.ev), s.f);

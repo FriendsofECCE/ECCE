@@ -219,6 +219,8 @@
 #include "ScanPanel.H"
 #include <wx/stattext.h>
 #include "IRCPanel.H"
+#include "IsotopePanel.H"
+#include "UvVisPanel.H"
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
 #include "PullPanel.H"
@@ -2404,7 +2406,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           }
         fprintf(stderr, "BUILDER: pointnotes end\n");
       } else if (w[0] == "spectrumcsv" && w.size() >= 2) {
-        //  spectrumcsv <path> [ir|raman]: the Vibrational Frequencies
+        //  spectrumcsv <path> [ir|raman|vcd]: the Vibrational Frequencies
         //  panel's Export .csv (#392) without the file dialog.
         NModePanel *nm = 0;
         if (p_calculation)
@@ -2414,12 +2416,19 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         if (!nm) {
           outcome = "no Vibrational Frequencies panel";
         } else {
-          const VibKind kind = w.size() > 2 && w[2] == "raman" ? VIB_RAMAN
-                             : w.size() > 2 && w[2] == "vcd" ? VIB_CD
-                                                              : VIB_IR;
+          const std::string want = w.size() > 2 ? w[2] : "";
+          const VibKind kind = want == "raman" ? VIB_RAMAN
+                             : want == "vcd" ? VIB_CD : VIB_IR;
+          //  A named spectrum is that one or none; only without a name does
+          //  the panel take the first it has.
+          if (!want.empty() && want != "ir" && want != "raman" && want != "vcd")
+            outcome = "FAIL: spectrumcsv <path> [ir|raman|vcd]";
+          else if (!want.empty() && !nm->hasSpectrum(kind))
+            outcome = "FAIL: the calculation has no " + want + " spectrum";
+          else if (!nm->exportSpectrumCsv(wxString::FromUTF8(w[1].c_str()), kind))
+            outcome = "FAIL: the file could not be written";
           fprintf(stderr, "BUILDER: spectrumcsv %s\n",
-                  nm->exportSpectrumCsv(wxString::FromUTF8(w[1].c_str()), kind)
-                      ? "ok" : "failed");
+                  outcome == "ok" ? "ok" : "failed");
         }
       } else if (w[0] == "specclick" && w.size() == 2) {
         //  specclick <mode, 1-based>: a left click on that mode's stick in
@@ -3385,6 +3394,18 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           mv = MolSurfaceView::of(p_calculation);
           fprintf(stderr, "BUILDER: molsurface %s\n", mv ? mv->info().c_str() : "none");
         }
+      } else if (w[0] == "uvvis") {
+        outcome = "FAIL: the UV/Vis Spectrum panel is not open";
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if (auto *up = dynamic_cast<UvVisPanel*>(p)) outcome = up->scriptCommand(w);
+      } else if (w[0] == "isotope") {
+        outcome = "FAIL: the Isotope Pattern panel is not open";
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if (auto *ip = dynamic_cast<IsotopePanel*>(p)) outcome = ip->scriptCommand(w);
       } else if (w[0] == "receptor") {
         outcome = receptorScriptCommand(w);
       } else if (w[0].compare(0, 4, "gten") == 0 && w[0] != "gtenkind") {
