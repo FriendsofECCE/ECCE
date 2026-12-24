@@ -104,14 +104,10 @@ if task == b'ecceMdOptimize':
 if runtype[task] == b'Dynamics':
     setp('NumberOfSteps', num(dynamics('EquilibrationSteps')) + num(dynamics('DataSteps')))
     setp('TimeStep', dynamics('TimeStep', 0.001))
-    # A chained task continues the provider's end time and step (a moving pull
-    # has its own rule, below). A user's
-    # time wins, restarting the step counter (tinit = init-step*dt).
-    initTime = dynamics('InitialTime', b'')
-    if not initTime:
-        initTime = get('Top', 'ProviderEndTime', 0)
-        setp('InitStep', get('Top', 'ProviderEndStep', 0))
-    setp('InitialTime', initTime)
+    # A chained task continues at the provider's end time (a moving pull has its
+    # own rule, below); a user's time wins. Never init-step as well: GROMACS's
+    # clock is tinit + init-step*dt, so the time before would count twice.
+    setp('InitialTime', dynamics('InitialTime', b'') or get('Top', 'ProviderEndTime', 0))
     temp = dynamics('NVTTemperature', 298.15)
     if num(dynamics('UseNVT')) == 1:
         setp('Thermostat', b'v-rescale'); setp('Temperature', temp)
@@ -264,13 +260,20 @@ if runtype[task] == b'Dynamics':
             if goes_on:
                 end = b'%.10g' % (num(before.get(b'tinit', b'0')) + num(before.get(b'dt', b'0.001'))
                                   * (num(before.get(b'init-step', b'0')) + num(before.get(b'nsteps', b'0'))))
-        # No init-step: GROMACS adds init-step*dt to tinit.
-        p.pop('ES.Runtype.MD.InitStep', None)
         setp('InitialTime', end)
         if reference is not None:
             setp('PullReference', reference)
         if note:
             setp('ClockNote', note)
+    user = settings(extra)
+    if b'init-step' in user and b'tinit' not in user and not dynamics('InitialTime', b''):
+        setp('InitialTime', b'0')
+    # The annealing times are from the start of this run, GROMACS wants its clock.
+    clock = (num(user.get(b'tinit', p['ES.Runtype.MD.InitialTime']))
+             + num(user.get(b'init-step', b'0')) * num(user.get(b'dt', p['ES.Runtype.MD.TimeStep'])))
+    for key in ('ES.Runtype.MD.AnnealStart', 'ES.Runtype.MD.AnnealEnd'):
+        if clock and key in p:
+            p[key] = b'%.10g' % (num(p[key]) + clock)
 # Velocities for Speed Distribution; the user's own nstvout wins.
 nstv = interaction('GmxNstvout')
 if num(nstv) > 0 and runtype[task] == b'Dynamics' and not any(match(rb'^\s*nstvout\s*=', line, re.I) for line in extra):

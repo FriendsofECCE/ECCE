@@ -537,7 +537,7 @@ void MDEdBase::setPageShown(wxWindow *page, bool show)
 
 
 // A GROMACS Dynamics task that follows another Dynamics task carries on the
-// simulation clock: the next .mdp's tinit/init-step start where the previous
+// simulation clock: the next .mdp's tinit starts where the previous
 // run ended.  The provider's stored .mdp is the only place that end state is
 // written, so it is read here and injected into the model XML that
 // generateInputFile pipes to md.gmxtask.  No provider (or a provider that is
@@ -611,10 +611,11 @@ static string providerClockXml(MdTask *task)
   }
 
   std::ostringstream os;
-  os << "<ProviderEndTime>" << (tinit + nsteps * dt)
-     << "</ProviderEndTime>" << endl
-     << "<ProviderEndStep>" << (initStep + nsteps)
-     << "</ProviderEndStep>";
+  //  GROMACS's clock is tinit + (init-step + step) * dt; older stored runs
+  //  have both, and the times in their results are of that clock.
+  os.precision(12);
+  os << "<ProviderEndTime>" << (tinit + (initStep + nsteps) * dt)
+     << "</ProviderEndTime>";
   if (pulls) {
     //  md.gmxtask decides whether a pull after it goes on with its spring;
     //  a stored point (time, coordinate, force) says where that spring was.
@@ -624,7 +625,6 @@ static string providerClockXml(MdTask *task)
     PropVector *f = dynamic_cast<PropVector*>(prov->getProperty("PULLFORCE"));
     if (t && x && f && !t->values().empty() && !x->values().empty() &&
         !f->values().empty()) {
-      os.precision(10);
       os << endl << "<ProviderPullPoint>" << t->values().front() << " "
          << x->values().front() << " " << f->values().front()
          << "</ProviderPullPoint>";

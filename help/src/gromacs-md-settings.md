@@ -123,10 +123,15 @@ large. An `nstvout` line under Extra .mdp lines takes precedence.
 ## Continuing a run
 
 A Dynamics task that follows another Dynamics task continues its clock: the
-new `.mdp`'s `tinit` and `init-step` start where the previous run ended,
-unless you set an **initial time** on the Dynamics page. An initial time of 0
+new `.mdp`'s `tinit` is the time at which the previous run ended,
+unless you set an **initial time** on the Dynamics page. The times on the
+Annealing page count from the start of the run itself. An initial time of 0
 means the same as leaving it blank — continue from the previous task — so set
 a non-zero time when a run should restart its own clock.
+
+A run made with an older version may start at twice the time at which the run
+before it ended (its `.mdp` has both `tinit` and `init-step`): only its times
+are too late, its energies, structures and averages are right.
 
 A pull run is different, because GROMACS moves the spring with the clock. A new
 pull starts at 0 ps, with the spring at the present distance. A pull that

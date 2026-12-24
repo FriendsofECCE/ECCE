@@ -57,8 +57,7 @@ class Gromacs(Generator):
     def Integrator(self, *args):
         return self.setting('Minimizer', b'steep') if self.value('RunType') == b'Geometry' else b'md'
 
-    # A chained task starts the step counter where the previous task ended;
-    # 0 is grompp's default, so nothing is written for a first task.
+    # tinit alone sets the clock; GROMACS would add init-step*dt to it.
     #  How often mdrun writes an energy block to the .log. This is what
     #  gromacs.desc parses, so a value of 0 would leave ECCE with no
     #  progress and no TEVEC trace at all -- not a silent failure exactly,
@@ -84,9 +83,6 @@ class Gromacs(Generator):
             lines += [b'dt                       = ' + self.setting('TimeStep', b'0.002'),
                       b'nsteps                   = ' + self.setting('NumberOfSteps', b'5000'),
                       b'tinit                    = ' + self.setting('InitialTime', b'0')]
-            step = self.setting('InitStep', b'0')
-            if numeric(step) != 0:
-                lines.append(b'init-step                = ' + step)
         log = self.setting('LogInterval', b'100')
         energy = self.setting('EnergyInterval', b'100')
         lines += [b'nstlog                   = ' + log, b'nstenergy                = ' + energy]
@@ -129,7 +125,8 @@ class Gromacs(Generator):
     #  read than one that omits them.
     #  One tau-t and ref-t per group: the panel has one value, repeated.
     #  Simulated annealing: the reference temperature moves linearly from
-    #  ref-t to the final one between the two times (ps from the start).
+    #  ref-t to the final one between the two times (md.gmxtask adds the run's
+    #  initial time: GROMACS reads them on its clock).
     def GMXTemperatureCoupling(self, *args):
         if self.value('RunType') != b'Dynamics':
             return b''
