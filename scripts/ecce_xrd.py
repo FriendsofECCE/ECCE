@@ -8,7 +8,7 @@
     ecce-xrd reflection STRUCTURE H K L    one reflection worked out step by step
 
 The structure is an .xyz, .pdb or .mvm file; --select takes atom numbers from
-1 ("1-40,57").  numpy only (no scipy, no wx).  Powder takes a .cif, an .mvm
+1 ("1-40,57").  Standard library and ecce-numerics only.  Powder takes a .cif, an .mvm
 with lattice_vectors or an .xyz whose comment line has Lattice="ax ay az bx by
 bz cx cy cz" (extended xyz, as the Builder writes it).      ecce-xrd layer STRUCTURE --zone l=0      reciprocal-lattice layer (hk0, h0l, 0kl)
 of a periodic structure, spots sized by |F|^2 (#972).
@@ -20,18 +20,21 @@ the beam (optionally tilted), maps a film point to (R, Z) through the Ewald
 sphere; no iteration is needed.
 """
 import argparse
+import array
 import csv
 from fractions import Fraction
+import itertools
 import json
 import math
 import os
+import random
 import re
+import shutil
 import struct
+import subprocess
 import sys
 import time
 import zlib
-
-import numpy as np
 
 # International Tables for Crystallography Vol. C, Table 6.1.1.4 (Cromer-Mann,
 # the "IT92" set): f(s) = sum a_i exp(-b_i s^2) + c, s = sin(theta)/lambda.
@@ -134,15 +137,176 @@ _FF = {
 }
 
 
+def _dot(u, v):
+    return sum(a * b for a, b in zip(u, v))
+
+
+def _norm(v):
+    return math.sqrt(_dot(v, v))
+
+
+def _unit(v):
+    n = _norm(v)
+    return [x / n for x in v]
+
+
+def _cross(u, v):
+    return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+
+
+def _apply(m, v):
+    """Matrix times column."""
+    return [_dot(row, v) for row in m]
+
+
+def _row_times(v, m):
+    """Row times matrix: a fractional position to Cartesian, hkl to the reciprocal vector."""
+    return [_dot(v, col) for col in zip(*m)]
+
+
+def _times(a, b):
+    return [_row_times(row, b) for row in a]
+
+
+def _transposed(m):
+    return [list(c) for c in zip(*m)]
+
+
+def _identity():
+    return [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+
+
+def _det(m):
+    return _dot(m[0], _cross(m[1], m[2]))
+
+
+def reciprocal(lat):
+    """Rows a*, b*, c* with a_i . b_j = delta_ij: the inverse, transposed."""
+    v = _det(lat)
+    if v == 0:
+        raise ValueError("the cell has no volume")
+    return [[x / v for x in _cross(lat[(i + 1) % 3], lat[(i + 2) % 3])] for i in range(3)]
+
+
+def _eigen(m):
+    """(eigenvalues, eigenvectors as rows) of a small symmetric matrix, by
+    Jacobi rotations."""
+    a = [list(map(float, row)) for row in m]
+    n = len(a)
+    vec = [[float(i == j) for j in range(n)] for i in range(n)]
+    for _ in range(60):
+        off = sum(a[i][j] ** 2 for i in range(n) for j in range(i))
+        if off <= 1e-34 * sum(a[i][i] ** 2 for i in range(n)):
+            break
+        for p in range(n):
+            for q in range(p + 1, n):
+                if a[p][q] == 0:
+                    continue
+                th = (a[q][q] - a[p][p]) / (2 * a[p][q])
+                t = math.copysign(1, th) / (abs(th) + math.hypot(th, 1))
+                c = 1 / math.hypot(t, 1)
+                s = t * c
+                for row in a:
+                    row[p], row[q] = c * row[p] - s * row[q], s * row[p] + c * row[q]
+                a[p], a[q] = ([c * x - s * y for x, y in zip(a[p], a[q])],
+                              [s * x + c * y for x, y in zip(a[p], a[q])])
+                vec[p], vec[q] = ([c * x - s * y for x, y in zip(vec[p], vec[q])],
+                                  [s * x + c * y for x, y in zip(vec[p], vec[q])])
+    return [a[i][i] for i in range(n)], vec
+
+
+def _solve3(m, v):
+    """x of m x = v (Cramer)."""
+    c = _transposed(m)
+    d = _det(m)
+    return [_det([v if j == i else c[j] for j in range(3)]) / d for i in range(3)]
+
+
+def arange(start, stop, step):
+    return [start + i * ((start + step) - start) for i in range(max(0, math.ceil((stop - start) / step)))]
+
+
+def percentile(values, percent):
+    v = sorted(values)
+    at = percent / 100.0 * (len(v) - 1)
+    lo = int(at)
+    return v[lo] + (v[min(lo + 1, len(v) - 1)] - v[lo]) * (at - lo)
+
+
+def find_numerics():
+    """ECCE's program for the numbers, beside this script in an installed ECCE."""
+    given = os.environ.get("ECCE_NUMERICS")
+    if given:
+        if shutil.which(given):
+            return shutil.which(given)
+        raise ValueError("ecce-numerics not found at %s (ECCE_NUMERICS)" % given)
+    exe = "ecce-numerics.exe" if os.name == "nt" else "ecce-numerics"
+    dirs = [os.path.dirname(os.path.abspath(__file__))]
+    if os.environ.get("ECCE_HOME"):
+        dirs.insert(0, os.path.join(os.environ["ECCE_HOME"], "bin"))
+    for d in dirs:
+        if os.access(os.path.join(d, exe), os.X_OK):
+            return os.path.join(d, exe)
+    p = shutil.which("ecce-numerics")
+    if p:
+        return p
+    raise ValueError("ECCE's ecce-numerics program is not installed; set ECCE_NUMERICS to its path")
+
+
+def numerics(what, **blocks):
+    """{name: array} from `ecce-numerics xrd-WHAT`; blocks are numbers or lists of them."""
+    ask = []
+    for name, v in blocks.items():
+        data = array.array("d", v if hasattr(v, "__len__") else [v])
+        ask += [b"%s %d\n" % (name.encode(), len(data)), data.tobytes()]
+    p = subprocess.run([find_numerics(), "xrd-" + what], input=b"".join(ask), stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if p.returncode:
+        said = p.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise ValueError(said[-1] if said else "ecce-numerics stopped with code %d" % p.returncode)
+    out, at = {}, 0
+    while at < len(p.stdout):
+        end = p.stdout.index(b"\n", at)
+        name, kind, count = p.stdout[at:end].decode("ascii").split()
+        data = array.array(kind)
+        at = end + 1 + int(count) * data.itemsize
+        data.frombytes(p.stdout[end + 1:at])
+        out[name] = data
+    return out
+
+
+def _flat(rows):
+    return [x for row in rows for x in row]
+
+
+def _triples(v):
+    """Whole numbers, three to a row."""
+    v = [int(x) for x in v]
+    return list(zip(v[::3], v[1::3], v[2::3]))
+
+
+def _kinds(symbols):
+    """The blocks "kind" and "factors" that tell the program each atom's f."""
+    elements = sorted(set(symbols))
+    for e in elements:
+        form_factor(e, 0.0)
+    index = {e: i for i, e in enumerate(elements)}
+    return {"kind": [index[s] for s in symbols],
+            "factors": [x for e in elements for x in _FF[e][0] + _FF[e][1] + (_FF[e][2],)]}
+
+
+def _crystal(lat, sym, frac, occ):
+    return dict(_kinds(sym), lattice=_flat(lat), frac=_flat(frac), occ=occ)
+
+
 def form_factor(symbol, s):
-    """Atomic form factor at s = sin(theta)/lambda = 1/(2d), s an array."""
+    """Atomic form factor at s = sin(theta)/lambda = 1/(2d)."""
     try:
         a, b, c = _FF[symbol]
     except KeyError:
         raise ValueError("no form factor for element %r (have %s)"
                          % (symbol, " ".join(sorted(_FF))))
-    s2 = np.asarray(s, dtype=float) ** 2
-    return sum(ai * np.exp(-bi * s2) for ai, bi in zip(a, b)) + c
+    return sum(ai * math.exp(-bi * s * s) for ai, bi in zip(a, b)) + c
 
 
 # ----------------------------------------------------------------- structure
@@ -219,13 +383,13 @@ def read_structure(path):
             xyz.append([float(v) for v in w[1:4]])
     if not sym:
         raise ValueError("no atoms read from %s" % path)
-    return sym, np.array(xyz, dtype=float)
+    return sym, xyz
 
 
 def parse_selection(text, natoms):
-    """'1-40,57' -> zero-based index array; empty text selects everything."""
+    """'1-40,57' -> zero-based indices; empty text selects everything."""
     if not text:
-        return np.arange(natoms)
+        return list(range(natoms))
     idx = []
     for part in text.replace(" ", "").split(","):
         if not part:
@@ -235,101 +399,56 @@ def parse_selection(text, natoms):
         if lo < 1 or hi > natoms or hi < lo:
             raise ValueError("selection %r is outside 1-%d" % (part, natoms))
         idx.extend(range(lo - 1, hi))
-    return np.array(sorted(set(idx)))
+    return sorted(set(idx))
+
+
+def _centred(xyz):
+    """(centre, positions from the centre)."""
+    c = [sum(x) / len(xyz) for x in zip(*xyz)]
+    return c, [[x - m for x, m in zip(p, c)] for p in xyz]
 
 
 def fibre_axis(xyz):
     """Principal axis of the atoms with the largest spread (the helix axis)."""
-    c = xyz - xyz.mean(axis=0)
-    w, v = np.linalg.eigh(c.T @ c)
-    return v[:, np.argmax(w)]
+    cols = list(zip(*_centred(xyz)[1]))
+    w, v = _eigen([[_dot(a, b) for b in cols] for a in cols])
+    return v[w.index(max(w))]
+
+
+def _across(axis):
+    """Two unit vectors perpendicular to a unit vector."""
+    e1 = _unit(_cross(axis, [1.0, 0, 0] if abs(axis[0]) < 0.9 else [0, 1.0, 0]))
+    return e1, _cross(axis, e1)
 
 
 class Model:
     """Atoms in cylindrical coordinates about the fibre axis."""
 
-    def __init__(self, symbols, xyz, axis=None):
-        xyz = np.asarray(xyz, dtype=float)
-        ax = fibre_axis(xyz) if axis is None else np.asarray(axis, float)
-        ax = ax / np.linalg.norm(ax)
-        c = xyz - xyz.mean(axis=0)
-        helper = np.array([1.0, 0, 0]) if abs(ax[0]) < 0.9 else np.array([0, 1.0, 0])
-        e1 = np.cross(ax, helper)
-        e1 /= np.linalg.norm(e1)
-        e2 = np.cross(ax, e1)
+    def __init__(self, symbols, xyz, axis=None, centred=True):
         self.explicit_axis = axis is not None
-        self.xyz = xyz
-        self.axis = ax
-        self.z = c @ ax
-        x, y = c @ e1, c @ e2
-        self.r = np.hypot(x, y)
-        self.phi = np.arctan2(y, x)
+        self.xyz = [[float(v) for v in p] for p in xyz]
+        self.axis = _unit(fibre_axis(self.xyz) if axis is None else [float(v) for v in axis])
+        e1, e2 = _across(self.axis)
+        c = _centred(self.xyz)[1] if centred else self.xyz
+        self.z = [_dot(p, self.axis) for p in c]
+        xy = [(_dot(p, e1), _dot(p, e2)) for p in c]
+        self.r = [math.hypot(x, y) for x, y in xy]
+        self.phi = [math.atan2(y, x) for x, y in xy]
         self.symbols = list(symbols)
-        self.elements = sorted(set(symbols))
-        self.groups = [np.array([i for i, s in enumerate(symbols) if s == e])
-                       for e in self.elements]
-        for e in self.elements:
-            form_factor(e, 0.0)
+        self.kinds = _kinds(self.symbols)
+
+    def blocks(self):
+        return dict(self.kinds, r=self.r, phi=self.phi, z=self.z)
 
 
 # ------------------------------------------------------------- calculation
 
-def bessel_table(x, nmax):
-    """J_n(x) for n = -nmax..nmax as an array [len(x), 2*nmax+1] (columns in
-    order n = 0..nmax, -nmax..-1, as numpy's FFT lays them out).
-
-    exp(i x sin t) = sum_n J_n(x) exp(i n t), so J_n is the FFT of the
-    integrand over one period; the trapezoid rule on a periodic integrand is
-    exact up to J_{n+K}, which is negligible for K well beyond n + x.
-    """
-    x = np.asarray(x, dtype=float)
-    need = 2 * (nmax + float(np.max(np.abs(x))) + 16)
-    k = min(m << max(0, math.ceil(math.log2(need / m))) for m in (4, 12, 20))
-    # The integrand is even about t = pi/2 and conjugate under t -> -t: a
-    # quarter of the period gives the rest, and its transform is real.
-    arg = x[:, None] * np.sin(2 * np.pi * np.arange(k // 4 + 1) / k)[None, :]
-    half = np.empty((len(x), k // 2 + 1), complex)
-    half[:, :k // 4 + 1].real = np.cos(arg)
-    half[:, :k // 4 + 1].imag = np.sin(arg)
-    half[:, k // 4 + 1:] = half[:, k // 4 - 1::-1]
-    spec = np.fft.hfft(half, k, axis=1)
-    return np.concatenate([spec[:, :nmax + 1], spec[:, k - nmax:]], axis=1) / k
-
-
-def _orders(xmax):
-    return int(math.ceil(xmax + 4 * xmax ** (1 / 3.0) + 12))
-
-
 def intensity_rz(model, rs, zs, bfactor=0.0):
-    """Cylindrically averaged |F|^2 on the grid rs x zs (1/Angstrom), shape
-    [len(rs), len(zs)]:  I = sum_n |sum_j f_j J_n(2 pi R r_j) e^{-i n phi_j}
+    """Cylindrically averaged |F|^2 on the grid rs x zs (1/Angstrom), a row for
+    each R:  I = sum_n |sum_j f_j J_n(2 pi R r_j) e^{-i n phi_j}
     e^{2 pi i Z z_j}|^2.  The form factor depends on |S| = sqrt(R^2 + Z^2)."""
-    rs, zs = np.asarray(rs, float), np.asarray(zs, float)
-    # With g_n = sum_j f J_n e^{-i n phi} (c + i s) and J_-n = (-1)^n J_n, the
-    # orders n and -n together are twice the sum of four real squares.
-    arg = 2 * np.pi * zs[:, None] * model.z[None, :]
-    trig_z = np.cos(arg), np.sin(arg)
-    out = np.empty((len(rs), len(zs)))
-    rmax = float(model.r.max()) if len(model.r) else 0.0
-    top = _orders(2 * np.pi * float(np.max(np.abs(rs))) * rmax) if len(rs) else 0
-    arg = model.phi[:, None] * np.arange(top + 1)[None, :]
-    trig_n = np.cos(arg), np.sin(arg)
-    for ir, rr in enumerate(rs):
-        n = _orders(2 * np.pi * rr * rmax)
-        jn = bessel_table(2 * np.pi * rr * model.r, n)[:, :n + 1]
-        jn[:, 1:] *= math.sqrt(2)
-        s = 0.5 * np.hypot(rr, zs)
-        damp = np.exp(-bfactor * s * s / 2.0)
-        parts = [(idx, (form_factor(el, s) * damp)[:, None])
-                 for el, idx in zip(model.elements, model.groups)]
-        total = np.zeros(len(zs))
-        for tn in trig_n:
-            a = jn * tn[:, :n + 1]
-            for tz in trig_z:
-                g = sum(f * (tz[:, idx] @ a[idx]) for idx, f in parts)
-                total += np.einsum("ij,ij->i", g, g)
-        out[ir] = total
-    return out
+    i = numerics("cylinder", R=rs, Z=zs, B=bfactor, **model.blocks())["I"]
+    return [i[k:k + len(zs)] for k in range(0, len(i), len(zs))]
 
 
 def helical_repeat(model):
@@ -339,286 +458,137 @@ def helical_repeat(model):
     The rational approximation closes the measured screw into an axial cell.
     """
     for element, cutoff in (("P", 9.0), ("N", 4.0)):
-        anchors = model.xyz[np.array(model.symbols) == element]
+        anchors = [p for p, s in zip(model.xyz, model.symbols) if s == element]
         if len(anchors) < 6:
             continue
-        breaks = np.flatnonzero(np.linalg.norm(np.diff(anchors, axis=0), axis=1) > cutoff) + 1
-        chain = max(np.split(anchors, breaks), key=len)
+        chains = [[anchors[0]]]
+        for p in anchors[1:]:
+            if math.dist(p, chains[-1][-1]) > cutoff:
+                chains.append([])
+            chains[-1].append(p)
+        chain = max(chains, key=len)
         if len(chain) < 6:
             continue
-        a, b = chain[:-1], chain[1:]
-        ac, bc = a.mean(axis=0), b.mean(axis=0)
-        u, _, vt = np.linalg.svd((a - ac).T @ (b - bc))
-        rot = vt.T @ np.diag([1, 1, np.linalg.det(vt.T @ u.T)]) @ u.T
-        shift = bc - rot @ ac
-        error = float(np.sqrt(np.mean(np.sum((a @ rot.T + shift - b) ** 2, axis=1))))
+        ac, a = _centred(chain[:-1])
+        bc, b = _centred(chain[1:])
+        # the rotation of a onto b as a quaternion (Horn, J. Opt. Soc. Am. A 4, 629, 1987)
+        s = [[sum(p[i] * q[j] for p, q in zip(a, b)) for j in range(3)] for i in range(3)]
+        u = [s[1][2] - s[2][1], s[2][0] - s[0][2], s[0][1] - s[1][0]]
+        trace = s[0][0] + s[1][1] + s[2][2]
+        w, v = _eigen([[trace] + u] + [[u[i]] + [s[i][j] + s[j][i] - (trace if i == j else 0) for j in range(3)]
+                                       for i in range(3)])
+        quat = v[w.index(max(w))]
+        if _norm(quat[1:]) < 1e-9:
+            continue            # no rotation, so no screw
+        rot = _quaternion_matrix(quat)
+        shift = [x - y for x, y in zip(bc, _apply(rot, ac))]
+        error = math.sqrt(sum(math.dist(_apply(rot, p), q) ** 2 for p, q in zip(a, b)) / len(a))
         if error > 0.15:
             continue
-        w, v = np.linalg.eig(rot)
-        axis = v[:, np.argmin(abs(w - 1))].real
-        axis /= np.linalg.norm(axis)
-        rise = float(shift @ axis)
+        axis = _unit(quat[1:])
+        rise = _dot(shift, axis)
         if rise < 0:
-            axis, rise = -axis, -rise
-        if model.explicit_axis and abs(float(axis @ model.axis)) < 0.999:
+            axis, rise = [-x for x in axis], -rise
+        if model.explicit_axis and abs(_dot(axis, model.axis)) < 0.999:
             continue
-        angle = math.atan2(float(axis @ np.array([rot[2, 1] - rot[1, 2],
-                                                 rot[0, 2] - rot[2, 0],
-                                                 rot[1, 0] - rot[0, 1]])) / 2,
-                           (np.trace(rot) - 1) / 2)
+        angle = math.atan2(_dot(axis, [rot[2][1] - rot[1][2], rot[0][2] - rot[2][0], rot[1][0] - rot[0][1]]) / 2,
+                           (rot[0][0] + rot[1][1] + rot[2][2] - 1) / 2)
         turns = Fraction(angle / (2 * math.pi)).limit_denominator(20)
         if (rise < 0.5 or abs(angle) < 0.2 or turns.numerator == 0 or
                 abs(float(turns) * 2 * math.pi - angle) > math.radians(1)):
             continue
-        origin = np.linalg.lstsq(np.eye(3) - rot + np.outer(axis, axis),
-                                 shift - rise * axis, rcond=None)[0]
+        origin = _solve3([[float(i == j) - rot[i][j] + axis[i] * axis[j] for j in range(3)] for i in range(3)],
+                         [x - rise * y for x, y in zip(shift, axis)])
         # Keep complete interior steps, then fold them onto one screw unit.
         # Averaging equivalent units removes end caps and small model deviations.
-        xyz = model.xyz - origin
-        z = xyz @ axis
-        lo = math.ceil(float(z.min()) / rise) + 1
-        hi = math.floor(float(z.max()) / rise) - 1
+        xyz = [[x - y for x, y in zip(p, origin)] for p in model.xyz]
+        z = [_dot(p, axis) for p in xyz]
+        lo = math.ceil(min(z) / rise) + 1
+        hi = math.floor(max(z) / rise) - 1
         if hi - lo < 3:
             continue
-        keep = (z >= lo * rise) & (z < hi * rise)
-        xyz, z = xyz[keep], z[keep]
-        k = np.floor(z / rise)
-        theta = -k * float(turns) * 2 * math.pi
-        radial = xyz - z[:, None] * axis
-        folded = (radial * np.cos(theta)[:, None] +
-                  np.cross(axis, radial) * np.sin(theta)[:, None] +
-                  (z - k * rise)[:, None] * axis)
-        motif = Model(list(np.array(model.symbols)[keep]), folded, axis)
-        # Model centres coordinates for finite objects; a helix must use its screw axis.
-        helper = np.array([1., 0, 0]) if abs(axis[0]) < 0.9 else np.array([0., 1, 0])
-        e1 = np.cross(axis, helper)
-        e1 /= np.linalg.norm(e1)
-        e2 = np.cross(axis, e1)
-        motif.z = folded @ axis
-        motif.r = np.hypot(folded @ e1, folded @ e2)
-        motif.phi = np.arctan2(folded @ e2, folded @ e1)
-        return {"motif": motif, "rise": rise, "units": turns.denominator,
+        kept, folded = [], []
+        for sym, p, h in zip(model.symbols, xyz, z):
+            if not lo * rise <= h < hi * rise:
+                continue
+            k = math.floor(h / rise)
+            theta = -k * float(turns) * 2 * math.pi
+            radial = [x - h * y for x, y in zip(p, axis)]
+            kept.append(sym)
+            folded.append([x * math.cos(theta) + c * math.sin(theta) + (h - k * rise) * y
+                           for x, c, y in zip(radial, _cross(axis, radial), axis)])
+        # a helix keeps its screw axis: the atoms are not centred
+        return {"motif": Model(kept, folded, axis, centred=False), "rise": rise, "units": turns.denominator,
                 "turns": turns.numerator, "repeat": rise * turns.denominator,
                 "weight": turns.denominator / (hi - lo), "fit_rmsd": error,
-                "anchor": element, "axis": axis.tolist()}
+                "anchor": element, "axis": axis}
     raise ValueError("no regular helical backbone found; use --transform finite for non-helical fibres")
 
 
+def _helix_block(helix):
+    return [helix[k] for k in ("repeat", "units", "turns", "weight")]
+
+
 def helical_lines(helix, rs, layers, bfactor=0.0):
-    """Line weights: sum over n with l - n*t divisible by u, Z = l/c."""
-    m = helix["motif"]
-    rs, layers = np.asarray(rs, float), np.asarray(layers, int)
-    zs = layers / helix["repeat"]
-    out = np.zeros((len(rs), len(layers)))
-    if not len(rs):
-        return out
-    ez = np.exp(2j * np.pi * zs[:, None] * m.z)
-    radius = float(m.r.max())
-    top = _orders(2 * np.pi * float(np.max(np.abs(rs))) * radius)
-    phase = np.exp(-1j * np.arange(-top, top + 1)[None, :] * m.phi[:, None])
-    # Layers of one residue l mod u share their allowed orders; only those are
-    # summed, 1/u of all.
-    units = helix["units"]
-    classes = [(k, [ez[np.ix_(k, idx)] for idx in m.groups])
-               for k in (np.flatnonzero(layers % units == c) for c in range(units)) if len(k)]
-    for ir, rr in enumerate(rs):
-        nmax = _orders(2 * np.pi * rr * radius)
-        ns = np.concatenate([np.arange(nmax + 1), np.arange(-nmax, 0)])
-        jn = bessel_table(2 * np.pi * rr * m.r, nmax)
-        s = 0.5 * np.hypot(rr, zs)
-        damp = np.exp(-bfactor * s * s / 2)
-        fs = [form_factor(el, s) * damp for el in m.elements]
-        for k, ezk in classes:
-            cols = np.flatnonzero((layers[k[0]] - helix["turns"] * ns) % units == 0)
-            a = jn[:, cols] * phase[:, ns[cols] + top]
-            amp = sum(f[k, None] * (e @ a[idx]) for f, e, idx in zip(fs, ezk, m.groups))
-            out[ir, k] = np.sum(amp.real ** 2 + amp.imag ** 2, axis=1) * helix["weight"] ** 2
-    return out
-
-
-def helical_grid(helix, rs, zs, bfactor=0.0, length=100.0):
-    """Broaden delta layer lines with a normalized Gaussian; no shape fringes."""
-    zs = np.asarray(zs, float)
-    step = float(zs[1] - zs[0])
-    sigma = 1 / (2.354820045 * length) if length > 0 else 0.0
-    top = int(math.ceil((zs[-1] + 5 * sigma) * helix["repeat"]))
-    layers = np.arange(top + 1)
-    weights = helical_lines(helix, rs, layers, bfactor)
-    grid = np.zeros((len(rs), len(zs)))
-    for i, zline in enumerate(layers / helix["repeat"]):
-        if sigma == 0:
-            # Deposit a delta with conserved area even between grid points.
-            q = zline / step
-            j = int(math.floor(q))
-            for col, fraction in ((j, 1 - (q - j)), (j + 1, q - j)):
-                if col < len(zs):
-                    grid[:, col] += weights[:, i] * fraction / step
-        else:
-            profile = np.exp(-0.5 * ((zs - zline) / sigma) ** 2)
-            if i:
-                profile += np.exp(-0.5 * ((zs + zline) / sigma) ** 2)
-            grid += weights[:, i, None] * profile / (math.sqrt(2 * math.pi) * sigma)
-    return grid
-
-
-def intensity_rz_bruteforce(model, rs, zs, nangles=720, bfactor=0.0):
-    """The same average done directly: |F(S)|^2 of the atoms for S at
-    nangles azimuths about the axis, averaged.  No Bessel functions."""
-    out = np.zeros((len(rs), len(zs)))
-    psi = 2 * np.pi * np.arange(nangles) / nangles
-    x, y = model.r * np.cos(model.phi), model.r * np.sin(model.phi)
-    for ir, rr in enumerate(rs):
-        for iz, zz in enumerate(zs):
-            s = 0.5 * math.hypot(rr, zz)
-            ph = 2 * np.pi * (rr * (np.cos(psi)[:, None] * x[None, :] +
-                                    np.sin(psi)[:, None] * y[None, :]) +
-                              zz * model.z[None, :])
-            e = np.exp(1j * ph)
-            f = np.zeros(len(x))
-            for el, idx in zip(model.elements, model.groups):
-                f[idx] = form_factor(el, s) * math.exp(-bfactor * s * s / 2.0)
-            out[ir, iz] = np.mean(np.abs(e @ f) ** 2)
-    return out
-
-
-def length_broaden(grid, h, length):
-    """Gaussian smear along Z (axis 1; the grid starts at Z = 0) for an
-    effective fibre length `length` Angstrom: FWHM = 1/length."""
-    sigma = 1.0 / (2.3548 * length) / h
-    half = int(math.ceil(4 * sigma))
-    if half < 1:
-        return grid
-    k = np.exp(-0.5 * (np.arange(-half, half + 1) / sigma) ** 2)
-    k /= k.sum()
-    pad = np.pad(grid, ((0, 0), (half, half)), mode="reflect")
-    return sum(k[i] * pad[:, i:i + grid.shape[1]] for i in range(len(k)))
-
-
-class Grid:
-    """I(R, Z) on R, Z >= 0 with spacing h, evaluated by bilinear lookup."""
-
-    def __init__(self, data, h):
-        self.data, self.h = data, h
-
-    def at(self, r, z):
-        fr = np.clip(np.abs(r) / self.h, 0, self.data.shape[0] - 1.000001)
-        fz = np.clip(np.abs(z) / self.h, 0, self.data.shape[1] - 1.000001)
-        i, j = fr.astype(int), fz.astype(int)
-        u, v = fr - i, fz - j
-        d = self.data
-        return ((1 - u) * (1 - v) * d[i, j] + u * (1 - v) * d[i + 1, j] +
-                (1 - u) * v * d[i, j + 1] + u * v * d[i + 1, j + 1])
-
-    def smeared(self, r, z, angles, weights, chunk=8192):
-        """sum_k weights[k] * at((r, z) turned by angles[k]) for flat r, z.
-
-        Runs in blocks that stay in the cache, with the arrays reused: this
-        loop over points x angles is nearly the whole cost of a small model."""
-        nr, nz = self.data.shape
-        d = self.data
-        # The bilinear form d00 + u dr + v (dz + u drz), one record per cell.
-        dr, dz = np.zeros_like(d), np.zeros_like(d)
-        dr[:-1] = d[1:] - d[:-1]
-        dz[:, :-1] = d[:, 1:] - d[:, :-1]
-        drz = np.zeros_like(d)
-        drz[:-1] = dz[1:] - dz[:-1]
-        tables = [t.ravel() for t in (drz, dz, dr, d)]
-        out = np.zeros(len(r))
-        turns = [(math.cos(t) / self.h, math.sin(t) / self.h, w)
-                 for t, w in zip(angles, weights)]
-        for lo in range(0, len(r), chunk):
-            rc, zc = r[lo:lo + chunk], z[lo:lo + chunk]
-            u, v, t, acc = (np.empty(len(rc)) for _ in range(4))
-            i, j = np.empty(len(rc), np.intp), np.empty(len(rc), np.intp)
-            total = out[lo:lo + chunk]
-            for c, s, w in turns:
-                for q, a, b, qa, qb, idx, n in ((u, rc, zc, c, s, i, nr), (v, zc, rc, c, -s, j, nz)):
-                    np.multiply(a, qa, out=q)
-                    np.multiply(b, qb, out=t)
-                    q += t
-                    np.abs(q, out=q)
-                    np.minimum(q, n - 1.000001, out=q)
-                    np.copyto(idx, q, casting="unsafe")
-                    q -= idx
-                i *= nz
-                i += j
-                np.take(tables[0], i, out=acc, mode="clip")
-                acc *= u
-                acc += np.take(tables[1], i, out=t, mode="clip")
-                acc *= v
-                np.take(tables[2], i, out=t, mode="clip")
-                t *= u
-                acc += t
-                acc += np.take(tables[3], i, out=t, mode="clip")
-                acc *= w
-                total += acc
-        return out
-
-
-def film_coordinates(nx, ny, size_x, size_y, distance, wavelength, tilt=0.0):
-    """x, y (mm, y up), and (R, Z) for every film pixel.  Lab axes: x along
-    the equator, b along the beam, y along the (untilted) fibre."""
-    xs = (np.arange(nx) + 0.5) / nx * size_x - size_x / 2
-    ys = size_y / 2 - (np.arange(ny) + 0.5) / ny * size_y
-    x, y = np.meshgrid(xs, ys)
-    rho = np.sqrt(x * x + y * y + distance * distance)
-    sx, sb, sy = x / rho / wavelength, (distance / rho - 1) / wavelength, y / rho / wavelength
-    t = math.radians(tilt)
-    z = sb * math.sin(t) + sy * math.cos(t)
-    s2 = sx * sx + sb * sb + sy * sy
-    return x, y, np.sqrt(np.maximum(s2 - z * z, 0.0)), z
+    """Line weights, a row for each R: sum over n with l - n*t divisible by u, Z = l/c."""
+    i = numerics("lines", R=rs, layers=layers, B=bfactor, helix=_helix_block(helix), **helix["motif"].blocks())["I"]
+    return [i[k:k + len(layers)] for k in range(0, len(i), len(layers))]
 
 
 def scale_display(i, smin, beamstop, mode, decades, gamma):
-    """Intensities to 0..1 for display.  The centre (|S| < beamstop) is
-    masked first: it holds the (sum of f)^2 peak and would set the scale."""
-    s = np.sqrt(smin)
-    keep = s >= beamstop
-    ref = np.percentile(i[keep], 99.9) if keep.any() else i.max()
-    v = np.where(keep, i / max(ref, 1e-300), 0.0)
+    """Intensities to 0..1 for display; smin is |S|^2.  The centre (|S| <
+    beamstop) is masked first: it holds the (sum of f)^2 peak and would set the scale."""
+    keep = [s >= 0 and math.sqrt(s) >= beamstop for s in smin]
+    kept = [v for v, k in zip(i, keep) if k]
+    ref = max(percentile(kept, 99.9) if kept else max(i), 1e-300)
     if mode == "log":
-        v = np.clip(1 + np.log10(np.maximum(v, 1e-300)) / decades, 0, 1)
+        def shade(v):
+            return 1 + math.log10(max(v / ref, 1e-300)) / decades
     elif mode == "sqrt":
-        v = np.sqrt(np.clip(v, 0, 1))
+        def shade(v):
+            return math.sqrt(max(v / ref, 0.0))
     else:
-        v = np.clip(v, 0, 1)
-    return v ** gamma
+        def shade(v):
+            return v / ref
+    none = min(1.0, max(0.0, shade(0.0))) ** gamma
+    return [min(1.0, max(0.0, shade(v))) ** gamma if k else none for v, k in zip(i, keep)]
 
 
-def write_png(path, gray):
-    """8-bit greyscale PNG of an array in 0..1 (zlib only, no imaging library)."""
-    g = np.round(np.clip(gray, 0, 1) * 255).astype(np.uint8)
-    raw = b"".join(b"\x00" + row.tobytes() for row in g)
-
-    def chunk(tag, data):
-        c = struct.pack(">I", len(data)) + tag + data
-        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
-    with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n" +
-                chunk(b"IHDR", struct.pack(">IIBBBBB", g.shape[1], g.shape[0], 8, 0, 0, 0, 0)) +
-                chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+def write_png(path, gray, width):
+    """8-bit greyscale PNG of numbers in 0..1, row by row."""
+    img = Picture(width, len(gray) // width, 1)
+    img.data[:] = bytes([round(255 * min(1.0, max(0.0, v))) for v in gray])
+    img.write(path)
 
 
 # --------------------------------------------------------------------- fibre
 
+def write_npy(path, values, width):
+    """A table of doubles in numpy's file format, version 1.0."""
+    head = "{'descr': '<f8', 'fortran_order': False, 'shape': (%d, %d), }" % (len(values) // width, width)
+    head += " " * (63 - (10 + len(head)) % 64) + "\n"
+    data = array.array("d", values)
+    if sys.byteorder == "big":
+        data.byteswap()
+    with open(path, "wb") as f:
+        f.write(b"\x93NUMPY\x01\x00" + struct.pack("<H", len(head)) + head.encode("ascii") + data.tobytes())
+
+
 def fibre_pattern(model, wavelength=1.5418, distance=30.0, film=40.0, pixels=400,
                   bfactor=20.0, length=100.0, misalignment=8.0, tilt=0.0,
                   map_kind="film", rmax=None, zmax=None, step=0.005, transform="auto"):
-    """The pattern as a dict: x, y (axes of the image), R, Z, I, all [ny, nx]."""
+    """The pattern as a dict: x, y (the image's axes, mm or 1/Angstrom, top row
+    first), and R, Z, I of every pixel, row after row."""
+    n = pixels
     if map_kind == "film":
-        x, y, r, z = film_coordinates(pixels, pixels, film, film, distance,
-                                      wavelength, tilt)
-        smax = float(np.sqrt(r * r + z * z).max())
-        if misalignment <= 0:
-            rg, zg = float(np.abs(r).max()), float(np.abs(z).max())
-        else:
-            rg = zg = smax
+        x = [(i + 0.5) / n * film - film / 2 for i in range(n)]
+        y = [film / 2 - (i + 0.5) / n * film for i in range(n)]
+        where = {"film": [wavelength, distance, film, tilt]}
     else:
         rg, zg = rmax or 0.5, zmax or 0.5
-        xs = np.linspace(-rg, rg, pixels)
-        ys = np.linspace(zg, -zg, pixels)
-        x, y = np.meshgrid(xs, ys)
-        r, z = np.abs(x), y
+        x = [-rg + i * (2 * rg / max(n - 1, 1)) for i in range(n)]
+        y = [zg - i * (2 * zg / max(n - 1, 1)) for i in range(n)]
+        where = {"plane": [rg, zg]}
     helix = None
     if transform != "finite":
         try:
@@ -627,33 +597,10 @@ def fibre_pattern(model, wavelength=1.5418, distance=30.0, film=40.0, pixels=400
             if transform == "helical":
                 raise
     if helix:
-        step = min(step, 1 / (6 * helix["repeat"]))
-        if length > 0:
-            step = min(step, 1 / (6 * length))
-    n_r, n_z = int(math.ceil(rg / step)) + 2, int(math.ceil(zg / step)) + 2
-    if helix:
-        grid = helical_grid(helix, np.arange(n_r) * step, np.arange(n_z) * step, bfactor, length)
-    else:
-        grid = intensity_rz(model, np.arange(n_r) * step, np.arange(n_z) * step, bfactor)
-    if length > 0 and not helix:
-        grid = length_broaden(grid, step, length)
-    g = Grid(grid, step)
-    if misalignment > 0:
-        sig = math.radians(misalignment)
-        count = max(31, int(math.ceil(12 * sig * float(np.hypot(r, z).max()) / step)) + 1)
-        d = np.linspace(-3 * sig, 3 * sig, count)
-        w = np.exp(-0.5 * (d / sig) ** 2)
-        # The pattern is even in x and, untilted, in y: calculate one quadrant
-        # (or the left half) and mirror it.
-        ny, nx = r.shape
-        cx = (nx + 1) // 2
-        cy = (ny + 1) // 2 if map_kind != "film" or tilt == 0 else ny
-        part = g.smeared(r[:cy, :cx].ravel(), z[:cy, :cx].ravel(), d, w / w.sum()).reshape(cy, cx)
-        part = np.concatenate([part, part[:, :nx - cx][:, ::-1]], axis=1)
-        inten = np.concatenate([part, part[:ny - cy][::-1]])
-    else:
-        inten = g.at(r, z)
-    return {"x": x, "y": y, "R": r, "Z": z, "I": inten, "helix": helix}
+        where["helix"] = _helix_block(helix)
+    p = numerics("fibre", pixels=n, B=bfactor, length=length, misalignment=misalignment, step=step,
+                 **where, **(helix["motif"] if helix else model).blocks())
+    return {"x": x, "y": y, "R": p["R"], "Z": p["Z"], "I": p["I"], "helix": helix}
 
 
 # -------------------------------------------------------------------- powder
@@ -666,11 +613,11 @@ _NUM = re.compile(r"([+-]?)(?:(\d+\.?\d*|\.\d+)(?:/(\d+))?\*?)?([xyz])?")
 
 
 def parse_symop(text):
-    """'-y,x-y,z+1/3' -> (rotation[3, 3], translation[3])."""
+    """'-y,x-y,z+1/3' -> (rotation[3][3], translation[3])."""
     parts = text.lower().replace(" ", "").split(",")
     if len(parts) != 3:
         raise ValueError("bad symmetry operation %r" % text)
-    rot, tr = np.zeros((3, 3)), np.zeros(3)
+    rot, tr = [[0.0] * 3 for _ in range(3)], [0.0] * 3
     for i, part in enumerate(parts):
         for m in _NUM.finditer(part):
             sign, num, den, var = m.groups()
@@ -681,7 +628,7 @@ def parse_symop(text):
                 v /= float(den)
             v = -v if sign == "-" else v
             if var:
-                rot[i, "xyz".index(var)] += v
+                rot[i]["xyz".index(var)] += v
             else:
                 tr[i] += v
     return rot, tr
@@ -692,8 +639,8 @@ def cell_vectors(a, b, c, alpha, beta, gamma):
     al, be, ga = (math.radians(v) for v in (alpha, beta, gamma))
     cx = c * math.cos(be)
     cy = c * (math.cos(al) - math.cos(be) * math.cos(ga)) / math.sin(ga)
-    return np.array([[a, 0, 0], [b * math.cos(ga), b * math.sin(ga), 0],
-                     [cx, cy, math.sqrt(max(c * c - cx * cx - cy * cy, 0.0))]])
+    return [[a, 0.0, 0.0], [b * math.cos(ga), b * math.sin(ga), 0.0],
+            [cx, cy, math.sqrt(max(c * c - cx * cx - cy * cy, 0.0))]]
 
 
 def _cif_blocks(text):
@@ -759,7 +706,7 @@ def read_cif(path, ions="none"):
     if atoms is None:
         raise ValueError("%s has no atom_site_fract_x loop" % path)
     if not ops:
-        ops = [(np.eye(3), np.zeros(3))]
+        ops = [(_identity(), [0.0] * 3)]
     tags, rows = atoms
     col = {t: tags.index(t) for t in tags}
     mode, typed = parse_ions(ions)
@@ -772,18 +719,18 @@ def read_cif(path, ions="none"):
             el = ion_key(el, _label_charge(raw))
         elif mode == "typed":
             el = ion_key(el, typed.get(el, 0))
-        x = np.array([_cif_float(r[col["_atom_site_fract_" + k]]) for k in "xyz"])
+        x = [_cif_float(r[col["_atom_site_fract_" + k]]) for k in "xyz"]
         o = _cif_float(r[col["_atom_site_occupancy"]]) if "_atom_site_occupancy" in col else 1.0
         mine = []
         for rot, tr in ops:
-            y = (rot @ x + tr) % 1.0
-            if not any(np.abs((y - z + 0.5) % 1.0 - 0.5).max() < 1e-3 for z in mine):
+            y = [(v + t) % 1.0 for v, t in zip(_apply(rot, x), tr)]
+            if not any(all(abs((p - q + 0.5) % 1.0 - 0.5) < 1e-3 for p, q in zip(y, z)) for z in mine):
                 mine.append(y)
         for y in mine:
             sym.append(el)
             frac.append(y)
             occ.append(o)
-    return lat, sym, np.array(frac), np.array(occ)
+    return lat, sym, frac, occ
 
 
 def read_periodic(path, ions="none"):
@@ -801,11 +748,11 @@ def read_periodic(path, ions="none"):
             v = [float(t) for t in m.group(1).split()]
             if len(v) != 9:
                 raise ValueError("Lattice= needs nine numbers")
-            lat = np.array(v).reshape(3, 3)
+            lat = [v[:3], v[3:6], v[6:]]
     elif ext == ".mvm":
         for k, ln in enumerate(lines):
             if ln.startswith("lattice_vectors:"):
-                lat = np.array([[float(t) for t in lines[k + j].split()[:3]] for j in (1, 2, 3)])
+                lat = [[float(t) for t in lines[k + j].split()[:3]] for j in (1, 2, 3)]
     elif ext == ".pdb":
         for ln in lines:
             if ln.startswith("CRYST1"):
@@ -821,23 +768,14 @@ def read_periodic(path, ions="none"):
         qs = [_label_charge("Xx" + ln[78:80].strip())
               for ln in lines if ln.startswith(("ATOM", "HETATM"))]
         sym = [ion_key(e, q) for e, q in zip(sym, qs)]
-    return lat, sym, xyz @ np.linalg.inv(lat), np.ones(len(sym))
+    inverse = _transposed(reciprocal(lat))
+    return lat, sym, [_row_times(p, inverse) for p in xyz], [1.0] * len(sym)
 
 
 def structure_factors2(sym, frac, occ, hkl, s, bfactor=0.0):
     """|F(hkl)|^2 = |sum_j occ_j f_j(s) exp(-B s^2) exp(2 pi i h.x_j)|^2, with
     s = sin(theta)/lambda = 1/(2d) per reflection."""
-    elements = sorted(set(sym))
-    groups = [np.array([i for i, e in enumerate(sym) if e == el]) for el in elements]
-    f2 = np.empty(len(s))
-    for lo in range(0, len(s), 20000):
-        sl = slice(lo, lo + 20000)
-        ph = np.exp(2j * np.pi * (frac @ hkl[sl].T))
-        tot = 0
-        for el, idx in zip(elements, groups):
-            tot = tot + form_factor(el, s[sl]) * (occ[idx] @ ph[idx])
-        f2[sl] = np.abs(tot * np.exp(-bfactor * s[sl] ** 2)) ** 2
-    return f2
+    return list(numerics("crystal", hkl=_flat(hkl), s=s, B=bfactor, **_crystal(_identity(), sym, frac, occ))["f2"])
 
 
 def parse_hkl(text):
@@ -861,7 +799,7 @@ def march_dollase(cos_alpha, r):
     normal at angle a to the preferred direction (Dollase 1986, J. Appl. Cryst.
     19, 267).  r = 1: no preferred orientation, r < 1 plates, r > 1 needles.
     Its mean over the sphere of directions is 1."""
-    c2 = np.asarray(cos_alpha, dtype=float) ** 2
+    c2 = cos_alpha ** 2
     return (r * r * c2 + (1.0 - c2) / r) ** -1.5
 
 
@@ -874,79 +812,42 @@ def slit_factor(tt, mode, length=20.0, radius=240.0, angle=0.5):
     length*sin(theta)/(R*angle) of the beam hits the sample.  Automatic slit:
     the slit follows theta so that the same length is lit, the intensity
     grows as sin(theta) (a fixed-slit pattern is the automatic one / sin(theta))."""
-    sin_t = np.sin(np.radians(np.asarray(tt, dtype=float)) / 2)
+    sin_t = math.sin(math.radians(tt) / 2)
     if mode == "fixed":
-        crit = radius * math.radians(angle) / length
-        return np.minimum(1.0, sin_t / crit)
-    if mode == "auto":
-        return sin_t
-    return np.ones_like(sin_t)
+        return min(1.0, sin_t / (radius * math.radians(angle) / length))
+    return sin_t if mode == "auto" else 1.0
 
 
 def apply_slit(refl, mode, length=20.0, radius=240.0, angle=0.5):
     """refl with the divergence-slit factor on every line, I_rel renormalised."""
     if mode == "none":
         return refl
-    f = slit_factor(refl["tt"], mode, length, radius, angle)
-    refl = dict(refl)
-    refl["I"] = refl["I"] * f
-    rel = refl["I_rel"] * f
-    refl["I_rel"] = 100.0 * rel / max(rel.max(), 1e-300)
-    return refl
+    f = [slit_factor(t, mode, length, radius, angle) for t in refl["tt"]]
+    rel = [i * x for i, x in zip(refl["I_rel"], f)]
+    top = max(max(rel), 1e-300)
+    return dict(refl, I=[i * x for i, x in zip(refl["I"], f)], I_rel=[100.0 * v / top for v in rel])
 
 
 def powder_reflections(lat, sym, frac, occ, wavelength=CU_KA1, tt_min=5.0,
                        tt_max=90.0, bfactor=0.0, dtol=1e-4, pref=None, pref_r=1.0):
-    """Reflections with 2theta in range, equal d merged: a dict of arrays hkl
-    [n, 3] (one representative), d, tt (degrees), F (|F|, root-mean-square over
+    """Reflections with 2theta in range, equal d merged: a dict of lists hkl
+    (one representative), d, tt (degrees), F (|F|, root-mean-square over
     the merged reflections), mult, I (|F|^2 * mult * Lorentz-polarisation) and
     I_rel (largest = 100), sorted by 2theta.  pref = (h, k, l) with pref_r
     applies March-Dollase to every reflection of a merged line separately,
     so the symmetry equivalents are averaged."""
-    recip = np.linalg.inv(lat).T            # rows b_i, a_i . b_j = delta_ij
-    gmax = 2 * math.sin(math.radians(tt_max / 2)) / wavelength
-    hm = [int(math.floor(gmax * np.linalg.norm(v))) for v in lat]
-    ax = [np.arange(-m, m + 1) for m in hm]
-    hkl = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
-    g = np.linalg.norm(hkl @ recip, axis=1)
-    tt_lo = 2 * np.degrees(np.arcsin(np.clip(wavelength * g / 2, 0, 1)))
-    keep = (g > 1e-9) & (g <= gmax * (1 + 1e-12)) & (tt_lo >= tt_min - 1e-9)
-    hkl, g = hkl[keep], g[keep]
-    f2 = structure_factors2(sym, frac, occ, hkl, g / 2.0, bfactor)
-    pw = np.ones(len(g))
+    more = {}
     if pref is not None and pref_r != 1.0:
         if pref_r <= 0:
             raise ValueError("the March-Dollase strength must be positive")
-        hv = np.array(pref, dtype=float) @ recip
-        pw = march_dollase((hkl @ recip) @ hv / (g * np.linalg.norm(hv)), pref_r)
-    order = np.argsort(-1.0 / g, kind="stable")      # large d first
-    hkl, g, f2, pw = hkl[order], g[order], f2[order], pw[order]
-    d = 1.0 / g
-    start = 0
-    out = {k: [] for k in ("hkl", "d", "tt", "F", "mult", "I")}
-    for end in range(1, len(d) + 1):
-        if end < len(d) and d[start] - d[end] <= dtol:
-            continue
-        mem = hkl[start:end]
-        neg = (mem < 0).sum(axis=1)
-        rep = max(range(len(mem)), key=lambda k: (-neg[k],) + tuple(mem[k]))
-        dm = float(d[start:end].mean())
-        th = math.asin(wavelength / (2 * dm))
-        lp = (1 + math.cos(2 * th) ** 2) / (math.sin(th) ** 2 * math.cos(th))
-        out["hkl"].append(mem[rep])
-        out["d"].append(dm)
-        out["tt"].append(math.degrees(2 * th))
-        out["F"].append(math.sqrt(f2[start:end].mean()))
-        out["mult"].append(end - start)
-        out["I"].append((f2[start:end] * pw[start:end]).sum() * lp)
-        start = end
-    r = {k: np.array(v) for k, v in out.items()}
-    if len(r["d"]) == 0:
+        more["pref"] = list(pref) + [pref_r]
+    r = numerics("powder", wavelength=wavelength, range=[tt_min, tt_max], B=bfactor, dtol=dtol,
+                 **_crystal(lat, sym, frac, occ), **more)
+    if not len(r["d"]):
         raise ValueError("no reflections between %g and %g degrees" % (tt_min, tt_max))
-    o = np.argsort(r["tt"])
-    r = {k: v[o] for k, v in r.items()}
-    r["I_rel"] = 100.0 * r["I"] / max(r["I"].max(), 1e-300)
-    return r
+    out = {k: list(r[k]) for k in ("d", "tt", "F", "I")}
+    top = max(max(out["I"]), 1e-300)
+    return dict(out, hkl=_triples(r["hkl"]), mult=[int(m) for m in r["mult"]], I_rel=[100.0 * i / top for i in out["I"]])
 
 
 # Kalpha1/Kalpha2 wavelengths in Angstrom, as diffractometers record them so a
@@ -961,18 +862,21 @@ KA2_RATIO = 0.5
 def add_kalpha2(refl, source, tt_max, ratio=KA2_RATIO):
     """refl (computed at the Ka1 wavelength of source) with every line repeated
     at the Ka2 wavelength: same d, 2theta from Bragg's law, I_rel * ratio, a
-    "line" array of "Ka1"/"Ka2", sorted by 2theta.  Ka2 lines beyond tt_max go."""
-    lam1, lam2 = DOUBLETS[source]
-    sin2 = lam2 / (2 * refl["d"])
-    ok = sin2 < 1.0
-    tt2 = 2 * np.degrees(np.arcsin(np.where(ok, sin2, 0.0)))
-    ok &= tt2 <= tt_max
-    r = {k: np.concatenate([v, v[ok]]) for k, v in refl.items() if k != "tt"}
-    r["tt"] = np.concatenate([refl["tt"], tt2[ok]])
-    r["I_rel"][len(refl["d"]):] *= ratio
-    r["line"] = np.array(["Ka1"] * len(refl["d"]) + ["Ka2"] * int(ok.sum()))
-    o = np.argsort(r["tt"], kind="stable")
-    return {k: v[o] for k, v in r.items()}
+    "line" list of "Ka1"/"Ka2", sorted by 2theta.  Ka2 lines beyond tt_max go."""
+    lam2 = DOUBLETS[source][1]
+    n = len(refl["d"])
+    lines = [(refl["tt"][k], "Ka1", k) for k in range(n)]
+    for k, d in enumerate(refl["d"]):
+        if lam2 / (2 * d) < 1.0:
+            tt = 2 * math.degrees(math.asin(lam2 / (2 * d)))
+            if tt <= tt_max:
+                lines.append((tt, "Ka2", k))
+    lines.sort(key=lambda v: v[0])
+    r = {key: [v[k] for _, _, k in lines] for key, v in refl.items()}
+    r["tt"] = [tt for tt, _, _ in lines]
+    r["line"] = [name for _, name, _ in lines]
+    r["I_rel"] = [i * (ratio if name == "Ka2" else 1) for i, name in zip(r["I_rel"], r["line"])]
+    return r
 
 
 # ---------------------------------------------- one reflection, step by step
@@ -982,7 +886,7 @@ ABSENT_F = 1e-3      # |F| / sum(f) below this is absent: 1e-6 in the intensity
 
 def _wrap(x):
     """x moved by whole cells to -1/2 .. 1/2."""
-    return x - np.rint(x)
+    return x - round(x)
 
 
 def _frac_text(v):
@@ -996,11 +900,13 @@ def _vec_text(v):
 
 def _maps_onto_itself(lat, sym, frac, occ, rot, tr, tol):
     """Whether x -> rot x + tr puts every atom on one of its own kind."""
-    new = frac @ rot.T + tr
-    for i in range(len(frac)):
-        dist = np.linalg.norm(_wrap(frac - new[i]) @ lat, axis=1)
-        if not any(sym[j] == sym[i] and abs(occ[j] - occ[i]) < 1e-3
-                   for j in np.nonzero(dist < tol)[0]):
+    # an atom within tol lies within tol * |a*| of the image in the first coordinate
+    reach = tol * _norm(reciprocal(lat)[0]) + 1e-9
+    for i, x in enumerate(frac):
+        new = [v + t for v, t in zip(_apply(rot, x), tr)]
+        if not any(sym[j] == sym[i] and abs(occ[j] - occ[i]) < 1e-3 and abs(_wrap(y[0] - new[0])) <= reach and
+                   _norm(_row_times([_wrap(a - b) for a, b in zip(y, new)], lat)) < tol
+                   for j, y in enumerate(frac)):
             return False
     return True
 
@@ -1008,21 +914,17 @@ def _maps_onto_itself(lat, sym, frac, occ, rot, tr, tol):
 def lattice_rotations(lat):
     """Integer matrices, acting on fractional columns, that keep the lengths and
     angles of the cell; the identity first."""
-    g = lat @ lat.T
-    axis = np.array(np.meshgrid(*[[-1, 0, 1]] * 3, indexing="ij")).reshape(3, -1).T
-    tol = 2e-3 * np.trace(g)
+    g = _times(lat, _transposed(lat))
+
+    def product(u, v):
+        return _dot(u, _apply(g, v))
+    tol = 2e-3 * (g[0][0] + g[1][1] + g[2][2])
     # column j of a rotation is the image of axis j: same length first
-    n2 = np.einsum("ni,ij,nj->n", axis, g, axis)
-    cols = [axis[np.abs(n2 - g[j, j]) < tol] for j in range(3)]
-    out = []
-    for u in cols[0]:
-        for v in cols[1]:
-            if abs(u @ g @ v - g[0, 1]) > tol:
-                continue
-            for w in cols[2]:
-                if abs(u @ g @ w - g[0, 2]) < tol and abs(v @ g @ w - g[1, 2]) < tol:
-                    out.append(np.array([u, v, w]).T)
-    out.sort(key=lambda r: not np.array_equal(r, np.eye(3)))
+    cols = [[v for v in itertools.product((-1, 0, 1), repeat=3) if abs(product(v, v) - g[j][j]) < tol]
+            for j in range(3)]
+    out = [_transposed([u, v, w]) for u in cols[0] for v in cols[1] if abs(product(u, v) - g[0][1]) <= tol
+           for w in cols[2] if abs(product(u, w) - g[0][2]) < tol and abs(product(v, w) - g[1][2]) < tol]
+    out.sort(key=lambda r: r != _identity())
     return out
 
 
@@ -1032,17 +934,18 @@ def absence_reason(lat, sym, frac, occ, hkl, tol=0.02):
     An operation x -> R x + t gives F(h) = F(hR) exp(2 pi i h.t), so F = 0 where
     hR = h and h.t is no whole number.  The operations are looked for in the
     atoms themselves: a structure drawn in the Builder names no space group."""
-    hkl = np.asarray(hkl)
+    hkl = [int(v) for v in hkl]
     kinds = [(e, round(float(o), 3)) for e, o in zip(sym, occ)]
     rare = min(sorted(set(kinds)), key=kinds.count)
     same = [i for i, k in enumerate(kinds) if k == rare]
     for rot in lattice_rotations(lat):
-        if not np.array_equal(hkl @ rot, hkl):
+        if _row_times(hkl, rot) != hkl:
             continue
         found = []
+        image = _apply(rot, frac[same[0]])
         for i in same:
-            tr = (frac[i] - rot @ frac[same[0]]) % 1.0
-            if abs(_wrap(hkl @ tr)) > 0.05 and _maps_onto_itself(lat, sym, frac, occ, rot, tr, tol):
+            tr = [(x - y) % 1.0 for x, y in zip(frac[i], image)]
+            if abs(_wrap(_dot(hkl, tr))) > 0.05 and _maps_onto_itself(lat, sym, frac, occ, rot, tr, tol):
                 found.append(tr)
         if found:
             return _absence_text(lat, sym, frac, occ, hkl, rot, found, tol)
@@ -1050,41 +953,41 @@ def absence_reason(lat, sym, frac, occ, hkl, tol=0.02):
 
 
 def _absence_text(lat, sym, frac, occ, hkl, rot, found, tol):
-    if np.array_equal(rot, np.eye(3)):
+    if rot == _identity():
         half = {(1, 1, 0): "C", (1, 0, 1): "B", (0, 1, 1): "A", (1, 1, 1): "I"}
         has = {n for v, n in half.items()
-               if _maps_onto_itself(lat, sym, frac, occ, rot, np.array(v) / 2.0, tol)}
+               if _maps_onto_itself(lat, sym, frac, occ, rot, [x / 2.0 for x in v], tol)}
         rule = {"A": "k + l", "B": "h + l", "C": "h + k", "I": "h + k + l"}
         if {"A", "B", "C"} <= has:
             return ("the cell is face-centred (F): only reflections with h, k and l "
                     "all even or all odd appear")
         for n in "IABC":
-            if n in has and int(hkl @ [k for k, v in half.items() if v == n][0]) % 2:
+            if n in has and _dot(hkl, [k for k, v in half.items() if v == n][0]) % 2:
                 return ("the cell is %s-centred: only reflections with %s even appear"
                         % ("body (I)" if n == "I" else n, rule[n]))
         t = found[0]
         return ("every atom is repeated at %s: hx + ky + lz changes by %s, not a whole number"
-                % (_vec_text(t), _frac_text(hkl @ t)))
-    order, power = 1, rot.copy()
-    total = np.eye(3)
-    while not np.array_equal(power, np.eye(3)):
-        total = total + power
-        power = power @ rot
+                % (_vec_text(t), _frac_text(_dot(hkl, t))))
+    order, power = 1, rot
+    total = _identity()
+    while power != _identity():
+        total = [[x + y for x, y in zip(u, v)] for u, v in zip(total, power)]
+        power = _times(power, rot)
         order += 1
     # the part of the translation along the axis or in the plane; whole cells
     # added to t may leave it longer than needed, so the shortest is taken
-    shift = np.array(np.meshgrid(*[[-1, 0, 1]] * 3, indexing="ij")).reshape(3, -1).T
-    w = min((total @ (found[0] + s) / order for s in shift),
-            key=lambda v: (round(float(np.linalg.norm(v @ lat)), 4), tuple(-np.round(v, 4))))
-    what = "a glide plane" if np.linalg.det(rot) < 0 else "a %d-fold screw axis" % order
+    w = min(([x / order for x in _apply(total, [a + b for a, b in zip(found[0], s)])]
+             for s in itertools.product((-1, 0, 1), repeat=3)),
+            key=lambda v: (round(_norm(_row_times(v, lat)), 4), tuple(-round(x, 4) for x in v)))
+    what = "a glide plane" if _det(rot) < 0 else "a %d-fold screw axis" % order
     return ("%s shifts the atoms by %s: hx + ky + lz changes by %s, not a whole number"
-            % (what, _vec_text(w), _frac_text(hkl @ w)))
+            % (what, _vec_text(w), _frac_text(_dot(hkl, w))))
 
 
 def _spacing_steps(lat, hkl, g):
     """The formula of 1/d^2 for this cell, and the same with its numbers."""
-    a, b, c = np.linalg.norm(lat, axis=1)
-    cos = [lat[1] @ lat[2] / (b * c), lat[0] @ lat[2] / (a * c), lat[0] @ lat[1] / (a * b)]
+    a, b, c = (_norm(v) for v in lat)
+    cos = [_dot(lat[1], lat[2]) / (b * c), _dot(lat[0], lat[2]) / (a * c), _dot(lat[0], lat[1]) / (a * b)]
     h, k, l = (int(v) for v in hkl)
 
     def near(x, y):
@@ -1100,55 +1003,50 @@ def _spacing_steps(lat, hkl, g):
         return ("1/d² = (4/3)(h² + hk + k²) / a² + l²/c²",
                 "(4/3)(%d + %d + %d) / %.4f² + %d/%.4f²"
                 % (h * h, h * k, k * k, a, l * l, c))
-    rec = np.linalg.inv(lat).T
-    gs = rec @ rec.T
+    rec = reciprocal(lat)
     return ("1/d² = h²a*² + k²b*² + l²c*² + 2hk a*·b* + 2hl a*·c* + 2kl b*·c*",
-            " + ".join("%d×(%.5f)" % (n, v) for n, v in
-                       ((h * h, gs[0, 0]), (k * k, gs[1, 1]), (l * l, gs[2, 2]),
-                        (2 * h * k, gs[0, 1]), (2 * h * l, gs[0, 2]), (2 * k * l, gs[1, 2]))))
+            " + ".join("%d×(%.5f)" % (n, _dot(rec[i], rec[j])) for n, i, j in
+                       ((h * h, 0, 0), (k * k, 1, 1), (l * l, 2, 2),
+                        (2 * h * k, 0, 1), (2 * h * l, 0, 2), (2 * k * l, 1, 2))))
 
 
 def reflection_steps(lat, sym, frac, occ, hkl, wavelength=CU_KA1, bfactor=0.0, dtol=1e-4):
     """Every number between the cell and the intensity of one reflection."""
-    hkl = np.array([int(v) for v in hkl])
-    if not hkl.any():
+    hkl = [int(v) for v in hkl]
+    if not any(hkl):
         raise ValueError("0 0 0 is the direct beam, not a reflection")
     if wavelength <= 0:
         raise ValueError("the wavelength must be above 0 Å")
-    recip = np.linalg.inv(lat).T
-    g = float(np.linalg.norm(hkl @ recip))
+    g = _norm(_row_times(hkl, reciprocal(lat)))
     d, s = 1.0 / g, g / 2.0
     formula, numbers = _spacing_steps(lat, hkl, g)
     sin_t = wavelength * s
-    r = {"hkl": [int(v) for v in hkl], "wavelength": wavelength, "B": bfactor,
-         "cell": [float(v) for v in np.linalg.norm(lat, axis=1)],
+    r = {"hkl": hkl, "wavelength": wavelength, "B": bfactor,
+         "cell": [_norm(v) for v in lat],
          "d_formula": formula, "d_numbers": numbers, "inv_d2": g * g, "d": d,
          "s": s, "sin_theta": sin_t, "two_theta": None, "LP": None, "I": None}
     damp = math.exp(-bfactor * s * s)
-    f = np.array([float(form_factor(e, s)) for e in sym])
-    turns = frac @ hkl
-    size = occ * f * damp
-    a = size * np.cos(2 * np.pi * turns)
-    b = size * np.sin(2 * np.pi * turns)
-    r["atoms"] = [{"n": i + 1, "element": sym[i], "x": [float(v) for v in frac[i]],
-                   "occupancy": float(occ[i]), "f": float(f[i] * damp),
-                   "turns": float(turns[i]), "phase": float(360.0 * (turns[i] % 1.0)),
-                   "A": float(a[i]), "B": float(b[i])} for i in range(len(sym))]
-    r["A"], r["Bsum"] = float(a.sum()), float(b.sum())
+    r["atoms"] = []
+    for i, x in enumerate(frac):
+        f, turns = form_factor(sym[i], s) * damp, _dot(x, hkl)
+        r["atoms"].append({"n": i + 1, "element": sym[i], "x": list(x), "occupancy": occ[i], "f": f,
+                           "turns": turns, "phase": 360.0 * (turns % 1.0),
+                           "A": occ[i] * f * math.cos(2 * math.pi * turns),
+                           "B": occ[i] * f * math.sin(2 * math.pi * turns)})
+    size = sum(t["occupancy"] * t["f"] for t in r["atoms"])
+    r["A"], r["Bsum"] = sum(t["A"] for t in r["atoms"]), sum(t["B"] for t in r["atoms"])
     r["F2"] = r["A"] ** 2 + r["Bsum"] ** 2
     r["F"] = math.sqrt(r["F2"])
     # all hkl with this d share the powder line, whether or not |F| is equal
-    n = [int(math.floor(g * np.linalg.norm(v) * 1.001)) for v in lat]
-    box = np.stack(np.meshgrid(*[np.arange(-m, m + 1) for m in n], indexing="ij"), -1).reshape(-1, 3)
-    gg = np.linalg.norm(box @ recip, axis=1)
-    box = box[(gg > 1e-9) & (np.abs(1.0 / np.maximum(gg, 1e-9) - d) <= dtol)]
-    f2 = structure_factors2(sym, frac, occ, box, np.full(len(box), s), bfactor)
-    r["multiplicity"] = len(box)
-    r["same_F"] = int((np.abs(f2 - r["F2"]) <= 1e-3 * max(r["F2"], 1e-6 * size.sum() ** 2)).sum())
-    r["F2_line"] = float(f2.sum())
-    r["absent"] = bool(r["F"] < ABSENT_F * size.sum())
+    f2 = numerics("crystal", gmax=1.0 / (d - dtol) if d > dtol else 1.001 * g, line=[d, dtol, s], B=bfactor,
+                  **_crystal(lat, sym, frac, occ))["f2"]
+    r["multiplicity"] = len(f2)
+    r["same_F"] = sum(abs(v - r["F2"]) <= 1e-3 * max(r["F2"], 1e-6 * size ** 2) for v in f2)
+    r["F2_line"] = sum(f2)
+    r["absent"] = r["F"] < ABSENT_F * size
     r["reason"] = absence_reason(lat, sym, frac, occ, hkl) if r["absent"] else None
-    r["centre_at_origin"] = _maps_onto_itself(lat, sym, frac, occ, -np.eye(3), np.zeros(3), 0.02)
+    r["centre_at_origin"] = _maps_onto_itself(lat, sym, frac, occ, [[-x for x in v] for v in _identity()],
+                                              [0.0] * 3, 0.02)
     if sin_t < 1.0:
         th = math.asin(sin_t)
         r["two_theta"] = math.degrees(2 * th)
@@ -1237,16 +1135,7 @@ def peak_area(fwhm, eta):
 
 
 def _peaks(refl, tt, fwhm, eta):
-    y = np.zeros(len(tt))
-    half = 10 * fwhm
-    for pos, inten in zip(refl["tt"], refl["I_rel"]):
-        if inten < 1e-4:
-            continue
-        lo, hi = np.searchsorted(tt, [pos - half, pos + half])
-        x = tt[lo:hi] - pos
-        y[lo:hi] += inten * (eta / (1 + 4 * x * x / fwhm ** 2) +
-                             (1 - eta) * np.exp(-4 * math.log(2) * x * x / fwhm ** 2))
-    return y
+    return numerics("peaks", tt=tt, position=refl["tt"], intensity=refl["I_rel"], fwhm=fwhm, eta=eta)["y"]
 
 
 def powder_pattern(refl, tt_min=5.0, tt_max=90.0, fwhm=0.1, eta=0.5, step=0.01, keep_area=False):
@@ -1255,13 +1144,14 @@ def powder_pattern(refl, tt_min=5.0, tt_max=90.0, fwhm=0.1, eta=0.5, step=0.01, 
     keep_area: every peak keeps its area when fwhm or eta change, the scale
     being the one that puts the largest value of the default shape
     (0.1, 0.5) at 100; a wider peak is then lower."""
-    tt = np.arange(tt_min, tt_max + step / 2, step)
+    tt = arange(tt_min, tt_max + step / 2, step)
     y = _peaks(refl, tt, fwhm, eta)
+    scale = 1.0
+    top = max(y)
     if keep_area:
-        ref = _peaks(refl, tt, 0.1, 0.5)
-        y = y * peak_area(0.1, 0.5) / peak_area(fwhm, eta)
-        return tt, 100.0 * y / max(ref.max(), 1e-300)
-    return tt, 100.0 * y / max(y.max(), 1e-300)
+        scale = peak_area(0.1, 0.5) / peak_area(fwhm, eta)
+        top = max(_peaks(refl, tt, 0.1, 0.5))
+    return tt, [100.0 * scale * v / max(top, 1e-300) for v in y]
 
 
 def _read_xrdml(text):
@@ -1339,8 +1229,8 @@ def read_measured(path):
         if len(x) < 2:
             raise ValueError("no two-column data (2θ, intensity) in %s; readable are "
                              "text columns, .xrdml and .brml" % os.path.basename(path))
-    o = np.argsort(x)
-    return np.array(x)[o], np.array(y)[o]
+    o = sorted(range(len(x)), key=lambda k: x[k])
+    return [x[k] for k in o], [y[k] for k in o]
 
 
 _DIGITS = {"0": "111101101101111", "1": "010110010010111", "2": "111001111100111",
@@ -1388,109 +1278,153 @@ _G57 = {
 }
 
 
-def draw_text(img, text, x, y, scale=2, color=60, vertical=False):
+class Picture:
+    """An 8-bit picture, one or three bytes a pixel, white at first."""
+
+    def __init__(self, width, height, depth=3):
+        self.width, self.height, self.depth = width, height, depth
+        self.data = bytearray(b"\xff") * (width * height * depth)
+
+    def fill(self, x0, x1, y0, y1, color):
+        """The pixels x0..x1-1, y0..y1-1 that lie inside the picture."""
+        x0, x1 = max(x0, 0), min(x1, self.width)
+        if x1 <= x0:
+            return
+        row = bytes(color) * (x1 - x0)
+        for y in range(max(y0, 0), min(y1, self.height)):
+            at = (y * self.width + x0) * self.depth
+            self.data[at:at + len(row)] = row
+
+    def write(self, path):
+        """As a PNG, by zlib only: no imaging library."""
+        n = self.width * self.depth
+        raw = b"".join(b"\x00" + self.data[k:k + n] for k in range(0, len(self.data), n))
+
+        def chunk(tag, data):
+            c = struct.pack(">I", len(data)) + tag + data
+            return c + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" +
+                    chunk(b"IHDR", struct.pack(">IIBBBBB", self.width, self.height, 8, 2 if self.depth == 3 else 0,
+                                               0, 0, 0)) +
+                    chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def draw_text(img, text, x, y, scale=2, color=(60, 60, 60), vertical=False):
     """Draw text with the 5x7 font at pixel (x, y) = top left (vertical: read
     bottom to top, (x, y) the top left of the rotated block)."""
-    w = len(text) * 6 * scale
-    blk = np.zeros((7 * scale, w), bool)
+    x, y = max(x, 0), max(y, 0)
+    width = text_width(text, scale)
     for n, ch in enumerate(text):
-        g = _G57.get(ch)
-        if g is None:
-            continue
-        for r, row in enumerate(g.split()):
+        for r, row in enumerate(_G57.get(ch, "").split()):
             for c, bit in enumerate(row):
                 if bit == "1":
-                    blk[r * scale:(r + 1) * scale,
-                        (n * 6 + c) * scale:(n * 6 + c + 1) * scale] = True
-    if vertical:
-        blk = np.rot90(blk)
-    hh, ww = blk.shape
-    y0, x0 = max(y, 0), max(x, 0)
-    hh = min(hh, img.shape[0] - y0)
-    ww = min(ww, img.shape[1] - x0)
-    if hh > 0 and ww > 0:
-        sub = img[y0:y0 + hh, x0:x0 + ww]
-        sub[blk[:hh, :ww]] = color
+                    along, down = (n * 6 + c) * scale, r * scale
+                    if vertical:
+                        img.fill(x + down, x + down + scale, y + width - along - scale, y + width - along, color)
+                    else:
+                        img.fill(x + along, x + along + scale, y + down, y + down + scale, color)
 
 
 def text_width(text, scale=2):
     return len(text) * 6 * scale
 
 
-def write_png_rgb(path, rgb):
-    """8-bit RGB PNG of a uint8 array [h, w, 3]."""
-    raw = b"".join(b"\x00" + row.tobytes() for row in rgb)
-
-    def chunk(tag, data):
-        c = struct.pack(">I", len(data)) + tag + data
-        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
-    with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n" +
-                chunk(b"IHDR", struct.pack(">IIBBBBB", rgb.shape[1], rgb.shape[0], 8, 2, 0, 0, 0)) +
-                chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
-
-
 def draw_line(img, x0, y0, x1, y1, color):
     """One-pixel line, all pixels along the longer axis (no gaps)."""
     n = max(abs(x1 - x0), abs(y1 - y0), 1)
-    xs = np.round(np.linspace(x0, x1, n + 1)).astype(int)
-    ys = np.round(np.linspace(y0, y1, n + 1)).astype(int)
-    ok = (xs >= 0) & (xs < img.shape[1]) & (ys >= 0) & (ys < img.shape[0])
-    img[ys[ok], xs[ok]] = color
+    for i in range(n + 1):
+        x, y = round(x0 + i * ((x1 - x0) / n)), round(y0 + i * ((y1 - y0) / n))
+        img.fill(x, x + 1, y, y + 1, color)
 
 
-def plot_powder(path, tt, y, measured=None, refl=None, size=(1000, 480)):
+def plot_powder(path, tt, y, measured=None, size=(1000, 480)):
     """The pattern as a PNG with 2theta ticks; calculated in blue, measured in
-    red.  Drawn with numpy alone, so tick labels use a 3x5 digit font."""
+    red (NaN where there is none).  The tick labels use a 3x5 digit font."""
     w, h = size
-    img = np.full((h, w, 3), 255, np.uint8)
+    img = Picture(w, h)
+    black = (0, 0, 0)
     l, r, t, b = 80, w - 20, 20, h - 60
-    x0, x1 = float(tt[0]), float(tt[-1])
+    x0, x1 = tt[0], tt[-1]
     ymax = 105.0
 
     def px(v):
-        return int(round(l + (v - x0) / (x1 - x0) * (r - l)))
+        return round(l + (v - x0) / (x1 - x0) * (r - l))
 
     def py(v):
-        return int(round(b - (v / ymax) * (b - t)))
+        return round(b - (v / ymax) * (b - t))
 
     def text(s, x, yy, scale=2):
         for ch in s:
-            bits = _DIGITS.get(ch)
-            if bits:
-                for k, c in enumerate(bits):
-                    if c == "1":
-                        img[yy + (k // 3) * scale:yy + (k // 3 + 1) * scale,
-                            x + (k % 3) * scale:x + (k % 3 + 1) * scale] = 60
+            for k, c in enumerate(_DIGITS.get(ch, "")):
+                if c == "1":
+                    img.fill(x + (k % 3) * scale, x + (k % 3 + 1) * scale,
+                             yy + (k // 3) * scale, yy + (k // 3 + 1) * scale, (60, 60, 60))
             x += 4 * scale
-    img[t, l:r + 1] = img[b, l:r + 1] = 0
-    img[t:b + 1, l] = img[t:b + 1, r] = 0
+    for yy in (t, b):
+        img.fill(l, r + 1, yy, yy + 1, black)
+    for x in (l, r):
+        img.fill(x, x + 1, t, b + 1, black)
     step = next(s for s in (1, 2, 5, 10, 20, 50) if (x1 - x0) / s <= 12)
-    for v in np.arange(math.ceil(x0 / step) * step, x1 + 1e-9, step):
-        img[b:b + 6, px(v)] = 0
+    for v in arange(math.ceil(x0 / step) * step, x1 + 1e-9, step):
+        img.fill(px(v), px(v) + 1, b, b + 6, black)
         lab = "%g" % v
         text(lab, px(v) - 4 * len(lab), b + 12)
     for v in (0, 25, 50, 75, 100):
-        img[py(v), l - 6:l + 1] = 0
+        img.fill(l - 6, l + 1, py(v), py(v) + 1, black)
         lab = "%d" % v
         text(lab, l - 10 - 8 * len(lab), py(v) - 5)
     for curve, color in ((measured, (205, 40, 40)), (y, (20, 60, 170))):
         if curve is None:
             continue
-        cols = np.clip(np.round(l + (tt - x0) / (x1 - x0) * (r - l)).astype(int), l, r)
-        xs, ys = [], []
-        for c in np.unique(cols):
-            v = curve[(cols == c) & np.isfinite(curve)]
-            if len(v):
-                xs.append(c)
-                ys.append(py(min(v.max(), ymax)))
-        for k in range(len(xs) - 1):
-            draw_line(img, xs[k], ys[k], xs[k + 1], ys[k + 1], color)
-    title = "2\u03b8 (\u00b0)"
+        top = {}                # the largest value of each column of pixels
+        for a, v in zip(tt, curve):
+            if math.isfinite(v):
+                c = min(max(px(a), l), r)
+                top[c] = max(v, top.get(c, v))
+        points = [(c, py(min(v, ymax))) for c, v in sorted(top.items())]
+        for p, q in zip(points, points[1:]):
+            draw_line(img, *p, *q, color)
+    title = "2θ (°)"
     draw_text(img, title, (l + r) // 2 - text_width(title) // 2, h - 22, 2)
     ytitle = "Relative intensity"
     draw_text(img, ytitle, 6, (t + b) // 2 - text_width(ytitle) // 2, 2, vertical=True)
-    write_png_rgb(path, img)
+    img.write(path)
+
+
+def on_grid(path, tt, tt_min, tt_max):
+    """A measured pattern on the grid tt, its largest value in the range 100;
+    NaN outside the measurement."""
+    mx, my = read_measured(path)
+    inside = [v for x, v in zip(mx, my) if tt_min <= x <= tt_max]
+    if not inside:
+        raise ValueError("%s has no points between %g and %g degrees" % (path, tt_min, tt_max))
+    top = max(inside)
+    if top <= 0:
+        raise ValueError("the measured pattern needs a positive intensity in the requested range")
+    out, k = [], 0
+    for t in tt:
+        while k + 1 < len(mx) and mx[k + 1] <= t:
+            k += 1
+        if not mx[0] <= t <= mx[-1]:
+            out.append(math.nan)
+        elif k + 1 == len(mx) or mx[k] == t:
+            out.append(my[k] / top * 100.0)
+        else:
+            a, b = my[k] / top * 100.0, my[k + 1] / top * 100.0
+            out.append((b - a) / (mx[k + 1] - mx[k]) * (t - mx[k]) + a)
+    return out
+
+
+def write_pattern(path, tt, y, measured, angle, number):
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["two_theta", "intensity"] + (["measured"] if measured else []))
+        for k, t in enumerate(tt):
+            row = [angle % t, number % y[k]]
+            if measured:
+                row.append(number % measured[k] if math.isfinite(measured[k]) else "")
+            w.writerow(row)
 
 
 def run_powder(a):
@@ -1510,20 +1444,14 @@ def run_powder(a):
         raise ValueError("sample length, goniometer radius and slit angle must be positive")
     refl = apply_slit(refl, a.slit, a.sample_length, a.radius, a.slit_angle)
     tt, y = powder_pattern(refl, a.tt_min, a.tt_max, a.fwhm, a.eta, a.step, a.keep_area)
-    meas = None
-    if a.measured:
-        mx, my = read_measured(a.measured)
-        sel = (mx >= a.tt_min) & (mx <= a.tt_max)
-        if not sel.any():
-            raise ValueError("%s has no points between %g and %g degrees" % (a.measured, a.tt_min, a.tt_max))
-        meas = np.interp(tt, mx, my / my[sel].max() * 100.0, left=np.nan, right=np.nan)
-    shown = refl["I_rel"] >= a.min_intensity
+    meas = on_grid(a.measured, tt, a.tt_min, a.tt_max) if a.measured else None
+    shown = [k for k, i in enumerate(refl["I_rel"]) if i >= a.min_intensity]
     rows = [("h", "k", "l", "d", "two_theta", "F", "mult", "I_rel") + (("line",) if doublet else ())]
-    for k in np.nonzero(shown)[0]:
+    for k in shown:
         rows.append(tuple(["%d" % v for v in refl["hkl"][k]] +
                           ["%.5f" % refl["d"][k], "%.4f" % refl["tt"][k], "%.4f" % refl["F"][k],
                            "%d" % refl["mult"][k], "%.4f" % refl["I_rel"][k]] +
-                          ([str(refl["line"][k])] if doublet else [])))
+                          ([refl["line"][k]] if doublet else [])))
     if a.table:
         with open(a.table, "w", newline="") as f:
             csv.writer(f).writerows(rows)
@@ -1532,32 +1460,23 @@ def run_powder(a):
         if ext == ".png":
             plot_powder(out, tt, y, meas)
         elif ext == ".csv":
-            with open(out, "w", newline="") as f:
-                w = csv.writer(f)
-                w.writerow(["two_theta", "intensity"] + (["measured"] if meas is not None else []))
-                for k in range(len(tt)):
-                    row = ["%.2f" % tt[k], "%.5g" % y[k]]
-                    if meas is not None:
-                        row.append("%.5g" % meas[k] if np.isfinite(meas[k]) else "")
-                    w.writerow(row)
+            write_pattern(out, tt, y, meas, "%.2f", "%.5g")
         else:
             raise ValueError("--out: unknown extension %r (png, csv)" % ext)
-    n = int(shown.sum())
     info = {"atoms": len(sym), "wavelength": wl, "doublet": bool(doublet), "two_theta": [a.tt_min, a.tt_max],
             "fwhm": a.fwhm, "eta": a.eta, "B": a.B, "pref": parse_hkl(a.pref), "pref_r": a.pref_r,
-            "slit": a.slit, "reflections": n,
-            "lattice": [[round(float(v), 6) for v in row] for row in lat],
+            "slit": a.slit, "reflections": len(shown),
+            "lattice": [[round(v, 6) for v in row] for row in lat],
             "seconds": round(time.time() - t0, 2)}
     if a.json:
-        info["table"] = [{"hkl": [int(v) for v in refl["hkl"][k]], "d": float(refl["d"][k]),
-                          "two_theta": float(refl["tt"][k]), "F": float(refl["F"][k]),
-                          "mult": int(refl["mult"][k]), "I_rel": float(refl["I_rel"][k])} |
-                         ({"line": str(refl["line"][k])} if doublet else {})
-                         for k in np.nonzero(shown)[0]]
+        info["table"] = [{"hkl": refl["hkl"][k], "d": refl["d"][k],
+                          "two_theta": refl["tt"][k], "F": refl["F"][k],
+                          "mult": refl["mult"][k], "I_rel": refl["I_rel"][k],
+                          **({"line": refl["line"][k]} if doublet else {})} for k in shown]
         print(json.dumps(info))
     else:
         print("%d atoms, %d reflections between %g and %g° 2θ (%g Å)" % (
-            info["atoms"], n, a.tt_min, a.tt_max, wl))
+            info["atoms"], len(shown), a.tt_min, a.tt_max, wl))
         fmt = "%4s %4s %4s %9s %9s %9s %5s %8s" + (" %5s" if doublet else "")
         print(fmt % rows[0])
         for row in rows[1:]:
@@ -1579,25 +1498,24 @@ def species_key(text):
 def lp_single(tt):
     """Lorentz-polarisation factor of a rotating single crystal,
     (1 + cos^2 2theta) / sin 2theta; 2theta in degrees."""
-    x = np.radians(np.asarray(tt, dtype=float))
-    return (1 + np.cos(x) ** 2) / np.sin(x)
+    x = math.radians(tt)
+    return (1 + math.cos(x) ** 2) / math.sin(x)
 
 
 def lp_powder(tt):
     """Lorentz-polarisation factor of a powder line, as in the pattern:
     (1 + cos^2 2theta) / (sin^2 theta cos theta)."""
-    x = np.radians(np.asarray(tt, dtype=float))
-    return (1 + np.cos(x) ** 2) / (np.sin(x / 2) ** 2 * np.cos(x / 2))
+    x = math.radians(tt)
+    return (1 + math.cos(x) ** 2) / (math.sin(x / 2) ** 2 * math.cos(x / 2))
 
 
 def factor_curves(species, tt, wavelength):
     """{"s": sin(theta)/lambda, "f": {name: f}, "LP_single", "LP_powder"} on the
     2theta grid tt (degrees)."""
-    tt = np.asarray(tt, dtype=float)
-    s = np.sin(np.radians(tt / 2)) / wavelength
+    s = [math.sin(math.radians(t / 2)) / wavelength for t in tt]
     return {"two_theta": tt, "s": s,
-            "f": {k: form_factor(k, s) for k in species},
-            "LP_single": lp_single(tt), "LP_powder": lp_powder(tt)}
+            "f": {k: [form_factor(k, v) for v in s] for k in species},
+            "LP_single": [lp_single(t) for t in tt], "LP_powder": [lp_powder(t) for t in tt]}
 
 
 def run_factors(a):
@@ -1616,9 +1534,9 @@ def run_factors(a):
             species.append(key)
     if not 0 < a.tt_min < a.tt_max < 180 or a.step <= 0:
         raise ValueError("2theta must satisfy 0 < min < max < 180 and the step be positive")
-    if np.sin(np.radians(a.tt_max / 2)) / wl > 2.0:
+    if math.sin(math.radians(a.tt_max / 2)) / wl > 2.0:
         notes.append("sin theta/lambda is beyond the range of the fit (2 per angstrom)")
-    tt = np.arange(a.tt_min, a.tt_max + a.step / 2, a.step)
+    tt = arange(a.tt_min, a.tt_max + a.step / 2, a.step)
     c = factor_curves(species, tt, wl)
     head = ["two_theta", "sin_theta_over_lambda"] + ["f_" + k for k in species] + ["LP_single", "LP_powder"]
     rows = [[tt[i], c["s"][i]] + [c["f"][k][i] for k in species] + [c["LP_single"][i], c["LP_powder"][i]]
@@ -1659,58 +1577,18 @@ def debye_intensity(symbols, xyz, q, occupancy=None, bfactor=0.0, method="auto")
     element-pair distances are rounded to 0.002 A bin centres. Occupancies
     multiply amplitudes, as in structure_factors2; no periodic images or LP.
     """
-    xyz, q = np.asarray(xyz, float), np.asarray(q, float)
     n = len(symbols)
-    occ = np.ones(n) if occupancy is None else np.asarray(occupancy, float)
-    if (not n or xyz.shape != (n, 3) or q.ndim != 1 or not len(q) or
-            occ.shape != (n,) or not np.isfinite(xyz).all() or
-            not np.isfinite(q).all() or np.any(q < 0) or
-            not np.isfinite(occ).all() or np.any(occ < 0) or
-            not np.isfinite(bfactor) or bfactor < 0):
+    occ = [1.0] * n if occupancy is None else occupancy
+    if (not n or len(xyz) != n or any(len(p) != 3 for p in xyz) or not len(q) or
+            len(occ) != n or not all(math.isfinite(v) for v in _flat(xyz)) or
+            not all(math.isfinite(v) and v >= 0 for v in [*q, *occ, bfactor])):
         raise ValueError("Debye needs finite coordinates, nonnegative q, occupancies and B")
     if method == "auto":
         method = "direct" if n <= DEBYE_DIRECT_LIMIT else "histogram"
     if method not in ("direct", "histogram"):
         raise ValueError("Debye method must be auto, direct or histogram")
-    elements = sorted(set(symbols))
-    groups = [np.array([i for i, s in enumerate(symbols) if s == el]) for el in elements]
-    s = q / (4 * np.pi)
-    factors = [form_factor(el, s) * np.exp(-bfactor * s * s) for el in elements]
-    result = sum(f * f * np.sum(occ[g] ** 2) for f, g in zip(factors, groups))
-
-    def pair_sum(dist, weight):
-        out = np.zeros(len(q))
-        # Bound the working array independently of atom count and angular grid.
-        for lo in range(0, len(dist), 4096):
-            d, w = dist[lo:lo + 4096], weight[lo:lo + 4096]
-            for j in range(0, len(q), 128):
-                out[j:j + 128] += np.sinc(q[j:j + 128, None] * d / np.pi) @ w
-        return out
-
-    for ia, ga in enumerate(groups):
-        for ib in range(ia, len(groups)):
-            gb = groups[ib]
-            pair = np.zeros(len(q))
-            hist = np.zeros(1)
-            for k, i in enumerate(ga):
-                js = gb[k + 1:] if ia == ib else gb
-                if not len(js):
-                    continue
-                distances = np.linalg.norm(xyz[js] - xyz[i], axis=1)
-                weights = occ[i] * occ[js]
-                if method == "histogram":
-                    bins = np.rint(distances / DEBYE_BIN_WIDTH).astype(np.int64)
-                    counts = np.bincount(bins, weights=weights)
-                    if len(counts) > len(hist):
-                        hist = np.pad(hist, (0, len(counts) - len(hist)))
-                    hist[:len(counts)] += counts
-                else:
-                    pair += pair_sum(distances, weights)
-            if method == "histogram":
-                used = np.flatnonzero(hist)
-                pair = pair_sum(used * DEBYE_BIN_WIDTH, hist[used])
-            result += 2 * factors[ia] * factors[ib] * pair
-    return result
+    return list(numerics("debye", xyz=_flat(xyz), occ=occ, q=q, B=bfactor,
+                         bin=DEBYE_BIN_WIDTH if method == "histogram" else 0, **_kinds(symbols))["I"])
 
 
 def run_debye(a):
@@ -1721,44 +1599,31 @@ def run_debye(a):
         raise ValueError("Debye needs wavelength/step > 0, B >= 0 and 0 <= tt-min < tt-max < 180")
     if os.path.splitext(a.structure)[1].lower() == ".cif":
         lat, sym, frac, occ = read_periodic(a.structure)
-        xyz = frac @ lat
+        xyz = [_row_times(x, lat) for x in frac]
     else:
         sym, xyz = read_structure(a.structure)
-        occ = np.ones(len(sym))
+        occ = [1.0] * len(sym)
     idx = parse_selection(a.select, len(sym))
-    sym, xyz, occ = [sym[i] for i in idx], xyz[idx], occ[idx]
+    sym, xyz, occ = ([v[i] for i in idx] for v in (sym, xyz, occ))
     doublet = a.source is not None if a.doublet is None else a.doublet
     if doublet and not a.source:
         raise ValueError("--doublet needs --source cu, mo or co")
     wl = DOUBLETS[a.source][0] if a.source else a.wavelength
-    tt = np.arange(a.tt_min, a.tt_max + a.step * 0.5, a.step)
-    tt = tt[tt <= a.tt_max + 1e-9]
-    q = 4 * np.pi * np.sin(np.radians(tt / 2)) / wl
+    tt = [t for t in arange(a.tt_min, a.tt_max + a.step * 0.5, a.step) if t <= a.tt_max + 1e-9]
+    q = [4 * math.pi * math.sin(math.radians(t / 2)) / wl for t in tt]
     raw = debye_intensity(sym, xyz, q, occ, a.B)
     if doublet:
-        q2 = q * wl / DOUBLETS[a.source][1]
-        raw = (raw + KA2_RATIO * debye_intensity(sym, xyz, q2, occ, a.B)) / (1 + KA2_RATIO)
-    y = 100 * raw / max(float(raw.max()), 1e-300)
-    meas = None
-    if a.measured:
-        mx, my = read_measured(a.measured)
-        sel = (mx >= a.tt_min) & (mx <= a.tt_max)
-        if not sel.any() or my[sel].max() <= 0:
-            raise ValueError("measured pattern needs positive intensity in the requested range")
-        meas = np.interp(tt, mx, my / my[sel].max() * 100, left=np.nan, right=np.nan)
+        second = debye_intensity(sym, xyz, [v * wl / DOUBLETS[a.source][1] for v in q], occ, a.B)
+        raw = [(u + KA2_RATIO * v) / (1 + KA2_RATIO) for u, v in zip(raw, second)]
+    top = max(max(raw), 1e-300)
+    y = [100 * v / top for v in raw]
+    meas = on_grid(a.measured, tt, a.tt_min, a.tt_max) if a.measured else None
     for out in a.out or []:
         ext = os.path.splitext(out)[1].lower()
         if ext == ".png":
             plot_powder(out, tt, y, meas)
         elif ext == ".csv":
-            with open(out, "w", newline="") as f:
-                w = csv.writer(f)
-                w.writerow(["two_theta", "intensity"] + (["measured"] if meas is not None else []))
-                for k in range(len(tt)):
-                    row = ["%.8g" % tt[k], "%.8g" % y[k]]
-                    if meas is not None:
-                        row.append("%.8g" % meas[k] if np.isfinite(meas[k]) else "")
-                    w.writerow(row)
+            write_pattern(out, tt, y, meas, "%.8g", "%.8g")
         else:
             raise ValueError("--out: unknown extension %r (png, csv)" % ext)
     method = "direct" if len(sym) <= DEBYE_DIRECT_LIMIT else "histogram"
@@ -1767,8 +1632,7 @@ def run_debye(a):
             "bin_width": DEBYE_BIN_WIDTH if method == "histogram" else 0,
             "seconds": round(time.time() - t0, 2)}
     if a.json:
-        info.update({"angles": tt.tolist(), "q": q.tolist(),
-                     "raw_intensity": raw.tolist(), "intensity": y.tolist()})
+        info.update({"angles": tt, "q": q, "raw_intensity": raw, "intensity": y})
         print(json.dumps(info))
     else:
         description = "direct sum" if method == "direct" else "distance histogram (0.002 A bins)"
@@ -1784,107 +1648,83 @@ def layer_reflections(lat, sym, frac, occ, zone, offset, dmin=1.0, wavelength=No
     """Reciprocal-lattice layer {hkl: zone . hkl = offset}, zone = [u v w] the
     direct-lattice direction the layer is perpendicular to (hk0: [0 0 1], offset
     0).  |G| = 1/d is limited to 1/dmin and, if a wavelength is given, to the
-    Ewald limit 2/lambda.  Returns hkl [n, 3], xy [n, 2] (in-plane position,
+    Ewald limit 2/lambda.  Returns hkl, xy (in-plane position,
     1/Angstrom, origin at the layer's foot point), d, F (|F|), I (|F|^2), the
-    in-plane (a*, b*, c*) projections and the layer's height above the origin.
+    in-plane (a*, b*, c*) projections, the layer's height above the origin and
+    imax, the strongest |F|^2 of the whole crystal within the same |G|: the one
+    scale every layer is drawn on, so layers and crystals compare.
     The origin (000) is left out."""
-    zone = np.array([int(v) for v in zone])
-    if not zone.any():
+    zone = [int(v) for v in zone]
+    if not any(zone):
         raise ValueError("the zone axis [u v w] must not be 0 0 0")
-    recip = np.linalg.inv(lat).T
+    recip = reciprocal(lat)
     gmax = 1.0 / dmin
     if wavelength:
         gmax = min(gmax, 2.0 / wavelength)
-    t = zone @ lat
-    nrm = t / np.linalg.norm(t)
-    height = offset / np.linalg.norm(t)
+    t = _row_times(zone, lat)
+    nrm = _unit(t)
+    height = offset / _norm(t)
     if height > gmax:
         raise ValueError("layer %d is beyond the resolution limit" % offset)
     # in-plane reciprocal axes (those perpendicular to the zone axis) are drawn
     # as they are; with none, their projections; a* right, then c* or b* up
-    flat = [k for k, v in enumerate(recip) if abs(v @ nrm) < 1e-6 * np.linalg.norm(v)]
-    if flat:
-        e1 = recip[flat[0]] / np.linalg.norm(recip[flat[0]])
-    else:
-        inpl = [v - (v @ nrm) * nrm for v in recip]
-        e1 = inpl[0] / np.linalg.norm(inpl[0])
-    e2 = np.cross(nrm, e1)
-    if len(flat) > 1 and recip[flat[1]] @ e2 < 0:
-        e2 = -e2
-    hm = [int(math.floor(gmax * np.linalg.norm(v))) for v in lat]
-    ax = [np.arange(-m, m + 1) for m in hm]
-    hkl = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
-    hkl = hkl[hkl @ zone == offset]
-    g = hkl @ recip
-    glen = np.linalg.norm(g, axis=1)
-    keep = (glen > 1e-9) & (glen <= gmax * (1 + 1e-12))
-    hkl, g, glen = hkl[keep], g[keep], glen[keep]
-    xy = np.stack([g @ e1, g @ e2], axis=1)
-    f2 = (structure_factors2(sym, frac, occ, hkl, glen / 2.0, bfactor)
-          if len(hkl) else np.zeros(0))
-    axes = [np.array([v @ e1, v @ e2]) if (k in flat or not flat) and
-            np.linalg.norm([v @ e1, v @ e2]) > 1e-6 else np.zeros(2)
-            for k, v in enumerate(recip)]
-    imax = float(f2.max()) if len(f2) else 1.0
+    flat = [k for k, v in enumerate(recip) if abs(_dot(v, nrm)) < 1e-6 * _norm(v)]
+    e1 = _unit(recip[flat[0]] if flat else [x - _dot(recip[0], nrm) * n for x, n in zip(recip[0], nrm)])
+    e2 = _cross(nrm, e1)
+    if len(flat) > 1 and _dot(recip[flat[1]], e2) < 0:
+        e2 = [-x for x in e2]
+    crystal = dict(_crystal(lat, sym, frac, occ), gmax=gmax, B=bfactor)
+    r = numerics("crystal", zone=zone + [offset], **crystal)
+    hkl, f2 = _triples(r["hkl"]), list(r["f2"])
+    axes = []
+    for k, v in enumerate(recip):
+        p = [_dot(v, e1), _dot(v, e2)]
+        axes.append(p if (k in flat or not flat) and _norm(p) > 1e-6 else [0.0, 0.0])
+    imax = max(f2, default=1.0)
     if scale_to == "crystal":
-        imax = max(crystal_imax(lat, sym, frac, occ, gmax, bfactor), imax)
-    return {"hkl": hkl, "xy": xy, "d": 1.0 / glen, "F": np.sqrt(f2), "I": f2,
-            "axes": axes, "height": float(height), "gmax": float(gmax), "imax": imax}
-
-
-def crystal_imax(lat, sym, frac, occ, gmax, bfactor=0.0, chunk=20000):
-    """Strongest |F|^2 of the whole crystal within |G| <= gmax (000 left out):
-    the one scale every layer is drawn on, so layers and crystals compare."""
-    recip = np.linalg.inv(lat).T
-    hm = [int(math.floor(gmax * np.linalg.norm(v))) for v in lat]
-    hkl = np.stack(np.meshgrid(*[np.arange(-m, m + 1) for m in hm], indexing="ij"),
-                   -1).reshape(-1, 3)
-    glen = np.linalg.norm(hkl @ recip, axis=1)
-    keep = (glen > 1e-9) & (glen <= gmax * (1 + 1e-12))
-    hkl, glen = hkl[keep], glen[keep]
-    best = 0.0
-    for i in range(0, len(hkl), chunk):
-        f2 = structure_factors2(sym, frac, occ, hkl[i:i + chunk], glen[i:i + chunk] / 2.0, bfactor)
-        if len(f2):
-            best = max(best, float(f2.max()))
-    return best
+        imax = max(numerics("crystal", strongest=1, **crystal)["strongest"][0], imax)
+    g = [_row_times(v, recip) for v in hkl]
+    return {"hkl": hkl, "xy": [(_dot(v, e1), _dot(v, e2)) for v in g], "d": [1.0 / v for v in r["g"]],
+            "F": [math.sqrt(v) for v in f2], "I": f2,
+            "axes": axes, "height": height, "gmax": gmax, "imax": imax}
 
 
 def layer_spot_radius(i, imax, mode, decades, rmax):
-    """Disc radius for intensities i: the disc area is proportional to I
+    """Disc radius for an intensity i: the disc area is proportional to I
     (linear), to sqrt(I) (sqrt) or to the log of I over `decades` (log)."""
-    q = np.clip(np.asarray(i, float) / max(imax, 1e-300), 0, 1)
-    if mode == "linear":
-        a = q
-    elif mode == "sqrt":
-        a = np.sqrt(q)
-    else:
-        with np.errstate(divide="ignore"):
-            a = np.clip(1 + np.log10(np.maximum(q, 1e-300)) / decades, 0, 1)
-    return rmax * np.sqrt(a)
+    q = min(1.0, max(0.0, i / max(imax, 1e-300)))
+    if mode == "sqrt":
+        q = math.sqrt(q)
+    elif mode == "log":
+        q = min(1.0, max(0.0, 1 + math.log10(max(q, 1e-300)) / decades))
+    return rmax * math.sqrt(q)
 
 
 def fill_disc(img, cx, cy, rad, color, ring=False):
-    r = int(math.ceil(rad)) + 1
-    y0, y1 = max(int(cy) - r, 0), min(int(cy) + r + 1, img.shape[0])
-    x0, x1 = max(int(cx) - r, 0), min(int(cx) + r + 1, img.shape[1])
-    if y1 <= y0 or x1 <= x0:
-        return
-    yy, xx = np.mgrid[y0:y1, x0:x1]
-    d2 = (yy - cy) ** 2 + (xx - cx) ** 2
-    m = (d2 >= (rad - 1.0) ** 2) & (d2 <= rad ** 2) if ring else d2 <= rad ** 2
-    img[y0:y1, x0:x1][m] = color
+    inner = (rad - 1.0) ** 2 if ring else -1.0
+    for y in range(int(cy) - math.ceil(rad) - 1, int(cy) + math.ceil(rad) + 2):
+        dy = (y - cy) ** 2
+        if dy > rad ** 2:
+            continue
+        w = math.sqrt(rad ** 2 - dy)
+        x0, x1 = math.ceil(cx - w), math.floor(cx + w) + 1
+        if dy >= inner:
+            img.fill(x0, x1, y, y + 1, color)
+        else:
+            for x in range(x0, x1):
+                if dy + (x - cx) ** 2 >= inner:
+                    img.fill(x, x + 1, y, y + 1, color)
 
 
 def layer_scale(lay, size):
     """Pixels per 1/Angstrom of the layer picture (the origin is its centre)."""
-    ext = max(float(np.sqrt(max(lay["gmax"] ** 2 - lay["height"] ** 2, 0.0))), 1e-6)
+    ext = max(math.sqrt(max(lay["gmax"] ** 2 - lay["height"] ** 2, 0.0)), 1e-6)
     return (size / 2.0 - 40) / ext
 
 
 def layer_rmax(lay, size):
     """Radius in pixels of the largest disc: under half the closest spot spacing."""
-    spacing = min([np.linalg.norm(a) for a in lay["axes"] if np.linalg.norm(a) > 1e-6] or [1.0])
+    spacing = min((_norm(a) for a in lay["axes"] if _norm(a) > 1e-6), default=1.0)
     return max(3.0, min(0.45 * spacing * layer_scale(lay, size), 30.0))
 
 
@@ -1892,7 +1732,7 @@ def plot_layer(path, lay, label, mode="log", decades=3.0, show_absent=False,
                size=700, absent_tol=1e-6):
     """Precession-style picture of the layer: a disc per spot, white background,
     the in-plane reciprocal axes labelled, absent spots as open circles."""
-    img = np.full((size, size, 3), 255, np.uint8)
+    img = Picture(size, size)
     xy, ii = lay["xy"], lay["I"]
     cx = cy = size / 2.0
     scale = layer_scale(lay, size)
@@ -1901,31 +1741,29 @@ def plot_layer(path, lay, label, mode="log", decades=3.0, show_absent=False,
         return cx + p[0] * scale, cy - p[1] * scale
     imax = lay["imax"]
     rmax = layer_rmax(lay, size)
-    absent = ii < absent_tol * imax
-    rad = layer_spot_radius(ii, imax, mode, decades, rmax)
-    for k in np.argsort(-ii):
+    for k in sorted(range(len(ii)), key=lambda k: -ii[k]):
         x, y = pos(xy[k])
-        if absent[k]:
+        if ii[k] < absent_tol * imax:
             if show_absent:
                 fill_disc(img, x, y, 3.5, (150, 150, 150), ring=True)
         else:
-            fill_disc(img, x, y, max(rad[k], 1.2), (15, 15, 15))
-    ox, oy = pos((0, 0))
-    img[int(oy) - 4:int(oy) + 5, int(ox)] = (200, 40, 40)
-    img[int(oy), int(ox) - 4:int(ox) + 5] = (200, 40, 40)
-    for lab, a, col in zip("abc", lay["axes"], ((20, 60, 170),) * 3):
-        n = np.linalg.norm(a)
-        if n < 1e-6:
+            fill_disc(img, x, y, max(layer_spot_radius(ii[k], imax, mode, decades, rmax), 1.2), (15, 15, 15))
+    ox, oy = (int(v) for v in pos((0, 0)))
+    img.fill(ox, ox + 1, oy - 4, oy + 5, (200, 40, 40))
+    img.fill(ox - 4, ox + 5, oy, oy + 1, (200, 40, 40))
+    col = (20, 60, 170)
+    for lab, a in zip("abc", lay["axes"]):
+        if _norm(a) < 1e-6:
             continue
         ex, ey = pos(a)
-        draw_line(img, int(ox), int(oy), int(ex), int(ey), col)
-        u = a / n
+        draw_line(img, ox, oy, int(ex), int(ey), col)
+        u = _unit(a)
         for sgn in (1, -1):
             hx, hy = ex - 9 * u[0] + sgn * 4 * u[1], ey + 9 * u[1] + sgn * 4 * u[0]
             draw_line(img, int(ex), int(ey), int(hx), int(hy), col)
         draw_text(img, lab + "*", int(ex + 8 * u[0]) - 6, int(ey - 8 * u[1]) - 7, 2, col)
-    draw_text(img, label.upper(), 12, 10, 2, 0)
-    write_png_rgb(path, img)
+    draw_text(img, label.upper(), 12, 10, 2, (0, 0, 0))
+    img.write(path)
 
 
 def _zone_from_args(a):
@@ -1947,8 +1785,8 @@ def run_layer(a):
                             a.wavelength, a.B, a.scale_to)
     ii = lay["I"]
     imax = lay["imax"]
-    absent = ii < a.absent_tol * imax
-    order = np.lexsort((lay["hkl"][:, 2], lay["hkl"][:, 1], lay["hkl"][:, 0]))
+    absent = [v < a.absent_tol * imax for v in ii]
+    order = sorted(range(len(ii)), key=lambda k: lay["hkl"][k])
     rows = [("h", "k", "l", "x", "y", "d", "F", "I", "I_rel", "absent")]
     for k in order:
         rows.append(tuple(["%d" % v for v in lay["hkl"][k]] +
@@ -1973,17 +1811,16 @@ def run_layer(a):
                                                        layer_rmax(lay, a.size)))
             for k, v in enumerate(lay["axes"]):
                 f.write("ax%dx %.6f\nax%dy %.6f\n" % (k, v[0], k, v[1]))
-    info = {"atoms": len(sym), "zone": [int(v) for v in zone], "offset": offset,
+    info = {"atoms": len(sym), "zone": zone, "offset": offset,
             "resolution": a.resolution, "gmax": lay["gmax"], "height": lay["height"],
-            "reflections": int(len(ii)), "absent": int(absent.sum()),
-            "axes": [[float(v) for v in x] for x in lay["axes"]],
-            "lattice": [[round(float(v), 6) for v in row] for row in lat],
+            "reflections": len(ii), "absent": sum(absent),
+            "axes": lay["axes"],
+            "lattice": [[round(v, 6) for v in row] for row in lat],
             "seconds": round(time.time() - t0, 2)}
     if a.json:
-        info["table"] = [{"hkl": [int(v) for v in lay["hkl"][k]],
-                          "xy": [float(v) for v in lay["xy"][k]], "d": float(lay["d"][k]),
-                          "F": float(lay["F"][k]), "I": float(ii[k]),
-                          "I_rel": float(100.0 * ii[k] / imax), "absent": bool(absent[k])}
+        info["table"] = [{"hkl": lay["hkl"][k], "xy": lay["xy"][k], "d": lay["d"][k],
+                          "F": lay["F"][k], "I": ii[k],
+                          "I_rel": 100.0 * ii[k] / imax, "absent": absent[k]}
                          for k in order]
         print(json.dumps(info))
     else:
@@ -1999,27 +1836,32 @@ def run_layer(a):
 
 def rotation(axis, deg):
     """Rodrigues rotation matrix about axis by deg degrees."""
-    ax = np.asarray(axis, float)
-    ax = ax / np.linalg.norm(ax)
-    k = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
-    t = math.radians(deg)
-    return np.eye(3) + math.sin(t) * k + (1 - math.cos(t)) * k @ k
+    x, y, z = _unit(axis)
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    v = 1 - c
+    return [[c + v * x * x, v * x * y - s * z, v * x * z + s * y],
+            [v * x * y + s * z, c + v * y * y, v * y * z - s * x],
+            [v * x * z - s * y, v * y * z + s * x, c + v * z * z]]
+
+
+def _quaternion_matrix(q):
+    """The rotation of a unit quaternion w, x, y, z."""
+    w, x, y, z = q
+    return [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
 
 
 def orientation_matrix(text):
     """Crystal orientation U (crystal Cartesian -> lab) from 'e1,e2,e3' Euler
     angles in degrees (z, x, z) or 'random:SEED' (uniform in rotation)."""
     if text.startswith("random:"):
-        q = np.random.default_rng(int(text[7:])).normal(size=4)
-        q /= np.linalg.norm(q)
-        w, x, y, z = q
-        return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        rng = random.Random(int(text[7:]))
+        return _quaternion_matrix(_unit([rng.gauss(0, 1) for _ in range(4)]))
     e = [float(t) for t in text.split(",")]
     if len(e) != 3:
         raise ValueError("--orient is 'a,b,c' (Euler angles, degrees) or 'random:SEED'")
-    return rotation([0, 0, 1], e[0]) @ rotation([1, 0, 0], e[1]) @ rotation([0, 0, 1], e[2])
+    return _times(_times(rotation([0, 0, 1], e[0]), rotation([1, 0, 0], e[1])), rotation([0, 0, 1], e[2]))
 
 
 def spindle_axis(text):
@@ -2031,8 +1873,7 @@ def spindle_axis(text):
         v = [float(p) for p in t.split(",")]
     if len(v) != 3 or not any(v):
         raise ValueError("--axis is x, y, z or 'a,b,c'")
-    v = np.array(v, float)
-    return v / np.linalg.norm(v)
+    return _unit(v)
 
 
 def frame_reflections(lat, sym, frac, occ, wavelength, phi, osc, axis, U, distance,
@@ -2042,122 +1883,74 @@ def frame_reflections(lat, sym, frac, occ, wavelength, phi, osc, axis, U, distan
     the detector the plane z = distance with half-width size/2 (mm).  The
     crossing angle comes from g_z(phi) = -lambda |g|^2 / 2, which is
     A cos + B sin = const, solved in closed form (two roots per reflection).
-    Returns arrays hkl, x, y (mm), phi, tt (deg), d, I (|F|^2 L P exp(-2 B s^2)
-    with L the rotation Lorentz factor and P the unpolarised factor)."""
-    recip = np.linalg.inv(lat).T
+    Returns a list of spots by hkl and phi, each a dict of hkl, x, y (mm), phi,
+    tt (deg), d, I (|F|^2 L P exp(-2 B s^2) with L the rotation Lorentz factor
+    and P the unpolarised factor), F and absent."""
     half = size / 2.0
     tt_max = math.atan(half * math.sqrt(2.0) / distance)
-    gmax = 2 * math.sin(tt_max / 2) / wavelength
-    hm = [int(math.floor(gmax * np.linalg.norm(v))) for v in lat]
-    ax = [np.arange(-m, m + 1) for m in hm]
-    hkl = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
-    g0 = (hkl @ recip) @ U.T
-    gl = np.linalg.norm(g0, axis=1)
-    keep = (gl > 1e-9) & (gl <= gmax * (1 + 1e-12))
-    hkl, g0, gl = hkl[keep], g0[keep], gl[keep]
-    f2 = structure_factors2(sym, frac, occ, hkl, gl / 2.0, bfactor)
+    r = numerics("crystal", gmax=2 * math.sin(tt_max / 2) / wavelength, B=bfactor, **_crystal(lat, sym, frac, occ))
+    to_lab = _times(reciprocal(lat), _transposed(U))
     # Retain extinct reflections for picking, before the relative cutoff.
-    absent = f2 < 1e-6 * max(float(f2.max()) if len(f2) else 0.0, 1e-300)
+    faint = 1e-6 * max(max(r["f2"], default=0.0), 1e-300)
     n = axis
-    ng = g0 @ n
-    cross = np.cross(n, g0)
-    # g_z(phi) = A cos(phi) + B sin(phi) + C
-    a_, b_, c_ = g0[:, 2] - n[2] * ng, cross[:, 2], n[2] * ng
-    target = -wavelength * gl ** 2 / 2.0 - c_
-    r = np.hypot(a_, b_)
-    inside = np.abs(target) < r * (1 - 1e-12)
-    out = {k: [] for k in ("hkl", "x", "y", "phi", "tt", "d", "I", "F", "absent")}
-    for sgn in (1.0, -1.0):
-        w = np.arccos(np.clip(target / np.maximum(r, 1e-300), -1, 1))
-        ph = np.degrees(np.arctan2(b_, a_) + sgn * w)
-        rel = np.mod(ph - phi, 360.0)
-        hit = inside & (rel <= osc)
-        if osc >= 360.0:
-            hit = inside
-        idx = np.nonzero(hit)[0]
-        for i in idx:
-            R = rotation(n, ph[i])
-            kout = R @ g0[i] + np.array([0, 0, 1.0 / wavelength])
+    out = []
+    for hkl, gl, f2 in zip(_triples(r["hkl"]), r["g"], r["f2"]):
+        g0 = _row_times(hkl, to_lab)
+        cross = _cross(n, g0)
+        # g_z(phi) = A cos(phi) + B sin(phi) + C
+        c_ = n[2] * _dot(g0, n)
+        a_, b_ = g0[2] - c_, cross[2]
+        target = -wavelength * gl ** 2 / 2.0 - c_
+        amp = math.hypot(a_, b_)
+        if not abs(target) < amp * (1 - 1e-12):
+            continue
+        for sgn in (1.0, -1.0):
+            ph = math.degrees(math.atan2(b_, a_) + sgn * math.acos(target / amp))
+            if osc < 360.0 and (ph - phi) % 360.0 > osc:
+                continue
+            kout = _apply(rotation(n, ph), g0)
+            kout[2] += 1.0 / wavelength
             if kout[2] <= 0:
                 continue
             x, y = distance * kout[0] / kout[2], distance * kout[1] / kout[2]
             if abs(x) >= half or abs(y) >= half:
                 continue
             tt = math.acos(min(1.0, kout[2] * wavelength))
-            lor = 1.0 / max(math.sqrt(max(r[i] ** 2 - target[i] ** 2, 0.0)), 1e-3 * r[i])
+            lor = 1.0 / max(math.sqrt(max(amp ** 2 - target ** 2, 0.0)), 1e-3 * amp)
             pol = (1 + math.cos(tt) ** 2) / 2.0
-            out["hkl"].append(hkl[i])
-            out["x"].append(x)
-            out["y"].append(y)
-            out["phi"].append(ph[i] % 360.0)
-            out["tt"].append(math.degrees(tt))
-            out["d"].append(1.0 / gl[i])
-            out["I"].append(f2[i] * lor * pol)
-            out["F"].append(math.sqrt(max(f2[i], 0.0)))
-            out["absent"].append(bool(absent[i]))
-    res = {k: np.array(v) for k, v in out.items()}
-    if not len(res["I"]):
-        res["hkl"] = np.zeros((0, 3), int)
-        return res
-    o = np.lexsort((res["phi"], res["hkl"][:, 2], res["hkl"][:, 1], res["hkl"][:, 0]))
-    return {k: v[o] for k, v in res.items()}
+            out.append({"hkl": hkl, "x": x, "y": y, "phi": ph % 360.0, "tt": math.degrees(tt), "d": 1.0 / gl,
+                        "I": f2 * lor * pol, "F": math.sqrt(f2), "absent": f2 < faint})
+    out.sort(key=lambda s: (s["hkl"], s["phi"]))
+    return out
 
 
-def frame_image(refl, size, distance, pixels, wavelength, mosaic=0.0, noise=True,
-                seed=1, beamstop=True):
-    """Detector counts [pixels, pixels] (row 0 = top, y up): each reflection as a
+def frame_image(spots, size, distance, pixels, mosaic=0.0, noise=True,
+                seed=1, beamstop=True, gamma=0.8, dark=False):
+    """(counts, picture) of the detector, row 0 = top, y up: each reflection as a
     point, blurred (1.5 px detector point spread, plus the mosaic spread seen at
     the detector), on a background that rises toward the beam, with Poisson
     noise and a round beamstop.  Intensities are scaled so the strongest
-    spot holds 6e4 counts."""
-    mm = size / pixels
-    img = np.zeros((pixels, pixels))
-    ix = np.floor((refl["x"] + size / 2) / mm).astype(int)
-    iy = np.floor((size / 2 - refl["y"]) / mm).astype(int)
-    m = (ix >= 0) & (ix < pixels) & (iy >= 0) & (iy < pixels)
-    if "absent" in refl:
-        m &= ~refl["absent"].astype(bool)
-    np.add.at(img, (iy[m], ix[m]), refl["I"][m])
-    sig = math.hypot(1.5, 0.5 * distance * math.radians(mosaic) / mm)
-    yy, xx = np.mgrid[-pixels // 2:pixels - pixels // 2, -pixels // 2:pixels - pixels // 2]
-    ker = np.exp(-(xx ** 2 + yy ** 2) / (2 * sig ** 2))
-    ker /= ker.sum()
-    img = np.fft.irfft2(np.fft.rfft2(img) * np.fft.rfft2(np.fft.ifftshift(ker)), s=img.shape)
-    img = np.clip(img, 0, None)
-    if img.max() > 0:
-        img *= 6e4 / img.max()
-    yy, xx = np.mgrid[0:pixels, 0:pixels]
-    rr = np.hypot(xx - pixels / 2, yy - pixels / 2) * mm
-    img = img + 30 + 45 * np.exp(-rr / 10) + 10 * np.exp(-rr / 50)
-    if noise:
-        img = np.random.default_rng(seed).poisson(img).astype(float)
-    if beamstop:
-        stop = rr < 3.0
-        img[stop] = 5.0
-    return img
+    spot holds 6e4 counts.  The picture stretches the counts between the 2nd
+    percentile and a quarter of the 99.97th, so weak spots show; dark spots on
+    light by default."""
+    if seed < 0:
+        raise ValueError("the seed must not be negative")
+    if pixels < 1:
+        raise ValueError("the picture needs at least one pixel")
+    shown = [s for s in spots if not s["absent"]]
+    p = numerics("frame", x=[s["x"] for s in shown], y=[s["y"] for s in shown], I=[s["I"] for s in shown],
+                 size=size, distance=distance, pixels=pixels, mosaic=mosaic, noise=noise, seed=seed,
+                 beamstop=beamstop, gamma=gamma, dark=dark)
+    img = Picture(pixels, pixels)
+    img.data[:] = p["rgb"].tobytes()
+    return p["counts"], img
 
 
-def frame_display(counts, gamma, dark):
-    """RGB uint8: counts stretched between the 2nd percentile and a quarter of
-    the 99.97th, so weak spots show; dark spots on light by default."""
-    lo = np.percentile(counts, 2)
-    hi = max(np.percentile(counts, 99.97) * 0.25, lo + 1)
-    v = np.clip((counts - lo) / (hi - lo), 0, 1) ** gamma
-    if not dark:
-        g = np.round(255 * (1 - v)).astype(np.uint8)
-        return np.stack([g, g, g], -1)
-    stops = np.array([[0, 0, 0], [60, 10, 110], [200, 50, 60], [250, 170, 30], [255, 255, 200]], float)
-    pos = v * (len(stops) - 1)
-    k = np.minimum(pos.astype(int), len(stops) - 2)
-    f = (pos - k)[..., None]
-    return np.round(stops[k] * (1 - f) + stops[k + 1] * f).astype(np.uint8)
-
-
-def frame_overlays(rgb, refl, size, distance, wavelength, label=0, rings=None, dark=False):
+def frame_overlays(img, spots, size, distance, wavelength, label=0, rings=None, dark=False):
     """Teaching overlays drawn on the picture only: hkl next to the `label`
     strongest spots and circles at the d values in `rings` (Angstrom) with d and
     2theta."""
-    pixels = rgb.shape[0]
+    pixels = img.width
     sc = pixels / size
     col_ring = (255, 200, 80) if dark else (200, 60, 60)
     col_txt = (255, 255, 255) if dark else (20, 60, 170)
@@ -2172,22 +1965,20 @@ def frame_overlays(rgb, refl, size, distance, wavelength, label=0, rings=None, d
         if tt >= math.pi / 2:
             continue
         rad = distance * math.tan(tt)
-        ang = np.linspace(0, 2 * math.pi, max(int(2 * math.pi * rad * sc), 16))
-        for a0, a1 in zip(ang[:-1], ang[1:]):
-            x0, y0 = px(rad * math.cos(a0), rad * math.sin(a0))
-            x1, y1 = px(rad * math.cos(a1), rad * math.sin(a1))
-            draw_line(rgb, int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1)), col_ring)
+        n = max(int(2 * math.pi * rad * sc), 16) - 1
+        ring = [[round(v) for v in px(rad * math.cos(a), rad * math.sin(a))]
+                for a in (2 * math.pi * k / n for k in range(n + 1))]
+        for p, q in zip(ring, ring[1:]):
+            draw_line(img, *p, *q, col_ring)
         text = "%.2f (%.1f°)" % (d, math.degrees(tt))
         for deg in (50, 130, 20, 160, 80):
             x, y = px(rad * math.cos(math.radians(deg)), rad * math.sin(math.radians(deg)))
             if 4 < x < pixels - text_width(text, 2) - 4 and 14 < y < pixels - 4:
-                draw_text(rgb, text, int(x) + 3, int(y) - 14, 2, col_ring)
+                draw_text(img, text, int(x) + 3, int(y) - 14, 2, col_ring)
                 break
-    if label > 0 and len(refl["I"]):
-        for i in np.argsort(-refl["I"])[:label]:
-            x, y = px(refl["x"][i], refl["y"][i])
-            h, k, l = (int(v) for v in refl["hkl"][i])
-            draw_text(rgb, "%d %d %d" % (h, k, l), int(x) + 7, int(y) - 14, 2, col_txt)
+    for s in sorted(spots, key=lambda s: -s["I"])[:max(label, 0)]:
+        x, y = px(s["x"], s["y"])
+        draw_text(img, "%d %d %d" % s["hkl"], int(x) + 7, int(y) - 14, 2, col_txt)
 
 
 def run_frame(a):
@@ -2197,25 +1988,25 @@ def run_frame(a):
         raise ValueError("give --wavelength or --source, not both")
     axis = spindle_axis(a.axis)
     U = orientation_matrix(a.orient)
-    refl = frame_reflections(lat, sym, frac, occ, lam, a.phi, a.osc, axis, U, a.distance,
-                             a.size, a.B)
-    counts = frame_image(refl, a.size, a.distance, a.pixels, lam, a.mosaic, a.noise,
-                         a.seed, a.beamstop)
+    spots = frame_reflections(lat, sym, frac, occ, lam, a.phi, a.osc, axis, U, a.distance,
+                              a.size, a.B)
+    counts, img = frame_image(spots, a.size, a.distance, a.pixels, a.mosaic, a.noise,
+                              a.seed, a.beamstop, a.gamma, a.dark)
     rows = [("h", "k", "l", "x", "y", "phi", "tt", "d", "I", "F", "absent")]
-    for i in range(len(refl["I"])):
-        rows.append(tuple(["%d" % v for v in refl["hkl"][i]] +
-                          ["%.5f" % refl[k][i] for k in ("x", "y", "phi", "tt", "d")] +
-                          ["%.5g" % refl["I"][i], "%.8g" % refl["F"][i],
-                           "1" if refl["absent"][i] else "0"]))
+    for s in spots:
+        rows.append(tuple(["%d" % v for v in s["hkl"]] +
+                          ["%.5f" % s[k] for k in ("x", "y", "phi", "tt", "d")] +
+                          ["%.5g" % s["I"], "%.8g" % s["F"], "1" if s["absent"] else "0"]))
     for out in a.out or []:
         ext = os.path.splitext(out)[1].lower()
         if ext == ".png":
-            rgb = frame_display(counts, a.gamma, a.dark)
             rings = [float(t) for t in a.rings.split(",")] if a.rings else None
-            frame_overlays(rgb, refl, a.size, a.distance, lam, a.label, rings, a.dark)
-            write_png_rgb(out, rgb)
+            drawn = Picture(img.width, img.height)
+            drawn.data[:] = img.data
+            frame_overlays(drawn, spots, a.size, a.distance, lam, a.label, rings, a.dark)
+            drawn.write(out)
         elif ext == ".npy":
-            np.save(out, counts)
+            write_npy(out, counts, a.pixels)
         elif ext == ".csv":
             with open(out, "w", newline="") as f:
                 csv.writer(f).writerows(rows)
@@ -2226,7 +2017,7 @@ def run_frame(a):
             f.write("size %d\nscale %.6f\ndistance %.4f\nwavelength %.6f\n" % (
                 a.pixels, a.pixels / a.size, a.distance, lam))
     print("frame: %d reflections, φ %g to %g°, wavelength %.5f Å, %d × %d pixels" % (
-        len(refl["I"]), a.phi, a.phi + a.osc, lam, a.pixels, a.pixels))
+        len(spots), a.phi, a.phi + a.osc, lam, a.pixels, a.pixels))
     return 0
 
 
@@ -2251,34 +2042,33 @@ def run_fibre(a):
     elif axis == "selection":
         if len(idx) < 2:
             raise ValueError("--axis selection needs at least two atoms")
-        axis = xyz[idx[-1]] - xyz[idx[0]]
-    model = Model([sym[i] for i in idx], xyz[idx], axis)
+        axis = [q - p for p, q in zip(xyz[idx[0]], xyz[idx[-1]])]
+    model = Model([sym[i] for i in idx], [xyz[i] for i in idx], axis)
     pat = fibre_pattern(model, a.wavelength, a.distance, a.film_size, a.pixels, a.B,
                         a.length_broadening, a.misalignment, a.tilt, a.map,
                         a.rmax, a.zmax, a.step, a.transform)
-    s2 = pat["R"] ** 2 + pat["Z"] ** 2
-    shown = scale_display(pat["I"], s2, a.beamstop, a.scale, a.decades, a.gamma)
-    if a.invert:
-        shown = 1 - shown
     for out in a.out or []:
         ext = os.path.splitext(out)[1].lower()
         if ext == ".png":
-            write_png(out, shown)
+            s2 = [r * r + z * z for r, z in zip(pat["R"], pat["Z"])]
+            shown = scale_display(pat["I"], s2, a.beamstop, a.scale, a.decades, a.gamma)
+            write_png(out, [1 - v for v in shown] if a.invert else shown, a.pixels)
         elif ext == ".npy":
-            np.save(out, pat["I"])
+            write_npy(out, pat["I"], a.pixels)
         elif ext == ".csv":
             # One format per image row: csv.writer took a second for 600 x 600.
             with open(out, "w", newline="") as f:
                 f.write("x,y,R,Z,I\r\n")
-                line = "%.6g,%.6g,%.6g,%.6g,%.6g\r\n" * pat["x"].shape[1]
-                for row in np.stack([pat[k] for k in ("x", "y", "R", "Z", "I")], axis=-1):
-                    f.write(line % tuple(row.ravel().tolist()))
+                line = "".join("%.6g,%%.6g,%%.6g,%%.6g,%%.6g\r\n" % x for x in pat["x"])
+                for k, y in enumerate(pat["y"]):
+                    row = slice(k * a.pixels, (k + 1) * a.pixels)
+                    f.write(line % tuple(_flat(zip([y] * a.pixels, pat["R"][row], pat["Z"][row], pat["I"][row]))))
         else:
             raise ValueError("--out: unknown extension %r (png, npy, csv)" % ext)
-    info = {"atoms": int(len(idx)), "axis": [round(float(v), 6) for v in model.axis],
+    info = {"atoms": len(idx), "axis": [round(v, 6) for v in model.axis],
             "map": a.map, "pixels": a.pixels, "wavelength": a.wavelength,
             "distance_mm": a.distance, "film_mm": a.film_size,
-            "max_intensity": float(pat["I"].max()), "seconds": round(time.time() - t0, 2)}
+            "max_intensity": max(pat["I"]), "seconds": round(time.time() - t0, 2)}
     helix = pat["helix"]
     info["transform"] = "helical" if helix else "finite"
     if helix:

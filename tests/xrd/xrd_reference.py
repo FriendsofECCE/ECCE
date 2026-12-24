@@ -254,6 +254,8 @@ def differ(name, old, new, as_json):
         return ("%d numbers differ, first %r, was %r" % (len(bad), bad[0][1], bad[0][0]) if bad else ""), \
             sum(x != y for x, y in zip(a, b))
     a, b = old.decode("utf-8"), new.decode("utf-8").replace("\r\r\n", "\r\n")
+    # an absent reflection is a sum that cancels: 1e-28 is rounding, not a result
+    a, b = (re.sub(r"  +", " ", re.sub(r"\b\d(?:\.\d+)?e-(?:1[2-9]|[2-9]\d)\b", "0", t)) for t in (a, b))
     if NUMBER.sub("#", a) != NUMBER.sub("#", b):
         for x, y in zip(a.splitlines(), b.splitlines()):
             if NUMBER.sub("#", x) != NUMBER.sub("#", y):
@@ -265,7 +267,7 @@ def differ(name, old, new, as_json):
             continue
         u, v = float(x), float(y)
         # JSON prints all digits: rounding noise of a sum that cancels is absolute
-        limit = 1e-9 * max(abs(u), 1e-3) if as_json else 1.01 * max(unit(x), unit(y))
+        limit = 1e-9 * max(abs(u), 1e-3) if as_json else max(1.01 * max(unit(x), unit(y)), 1e-12 * abs(u))
         if not abs(u - v) <= limit:
             return "%s, was %s" % (y, x), moved
         moved += 1
