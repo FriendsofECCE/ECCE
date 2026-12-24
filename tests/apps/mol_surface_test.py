@@ -131,8 +131,9 @@ def script(png):
               "molsurface close", "molsurface state",
               # An atom more while the worker (slowed) runs, and while the surface
               # is up: no surface or area of the structure before may stay.
-              "molsurface show molecular", "add He tetrahedral 0 0 9", "molsurface wait",
-              "add He tetrahedral 0 9 0", "wait 300", "molsurface state", "molsurface wait", "quit"]
+              "molsurface show molecular", "add He Terminal 0 0 9", "wait 2600", "molsurface state",
+              "molsurface wait", "add He Terminal 0 9 0", "wait 1000", "molsurface state",
+              "molsurface wait", "quit"]
     return "\n".join(lines) + "\n"
 
 
@@ -145,7 +146,7 @@ def run(display, data, work, name, source):
     open(path, "w").write(script(png))
     res = apps.run(display, "builder", args=("-context", url), windowTimeout=120,
                    settle=120, env={"ECCE_OPEN_PANEL": "MOs", "ECCE_BUILDER_SCRIPT": path,
-                                    "ECCE_TEST_BACKGROUND_MS": "300",
+                                    "ECCE_TEST_BACKGROUND_MS": "2000",
                                     "ECCE_TEST_DIALOG_CLOSE": "1"})
     return res, png
 
@@ -200,6 +201,13 @@ def main():
                     failures.append(name + ": crashed or incomplete")
                     continue
                 s = states(log)
+                n, moved = len(geom), s[-4:]
+                check(all(float(x["area"]) == 0 or int(x["atoms"]) > (n if i < 2 else int(moved[1]["atoms"]))
+                          for i, x in enumerate(moved)),
+                      name + ": no surface of the structure before a change")
+                check(float(moved[1]["area"]) > 0 and float(moved[3]["area"]) > 0,
+                      name + ": the changed structure gets its surface")
+                s = s[:-4]
                 seen = {(x["kind"]): x for x in s if x.get("shown") == "1" and x.get("busy") == "0"
                         and float(x.get("area", 0)) > 0}
                 for kind, key in (("molecular", "Molecular surface"), ("accessible", "Solvent-accessible surface")):
@@ -220,12 +228,7 @@ def main():
                 back = [x for x in s[s.index(dens[0]) + 1:] if x.get("shown") == "1" and x.get("controls") == "1"] if dens else []
                 check(bool(back) and float(back[-1]["area"]) > 0 and int(back[-1]["drawn"]) > 0,
                       name + ": back from Density the surface and controls are there")
-                n = len(geom)
-                check(int(s[-3]["atoms"]) == n + 1 and int(s[-1]["atoms"]) == n + 2,
-                      name + ": the surface is of the changed structure")
-                check(float(s[-2]["area"]) == 0 or int(s[-2]["atoms"]) == n + 2,
-                      name + ": the old surface goes when the atoms change")
-                closed = s[-4]
+                closed = s[-1]
                 check(closed.get("shown") == "0" and closed.get("drawn") == "0",
                       name + ": closing the pane removes the surface")
                 check(os.path.exists(png) and not blank(png), name + ": the saved picture is not blank")
