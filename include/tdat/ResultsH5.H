@@ -180,6 +180,8 @@ bool overlapMatrix(const Model& m, int geometry, vector<double>& S, string& err)
 struct Invariants {
   bool haveMos = false;
   double traceErr[2] = {0,0};   // |tr(P S) - N| per spin
+  bool haveValence = false;
+  double charge = 0;            // with an ECP: sum of the charges left - electrons
   double orthoErr = 0;          // max |C^T S C - 1| over occupied MOs
   bool haveHessian = false;
   bool haveFreq = false;

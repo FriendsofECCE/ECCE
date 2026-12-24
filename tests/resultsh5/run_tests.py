@@ -30,18 +30,27 @@ FIXTURES = {
     "orca_hoi": (["orca_hoi.molden"], []),          # I: ECP, d, f
     "orca_hocl": (["orca_hocl.molden"], []),        # def2-TZVP: f on O and Cl
     "cp2k_ch2fcl": (["cp2k_ch2fcl.molden", "cp2k_ch2fcl.out"], []),   # GTH pseudopotentials, d on C F Cl, no Sym= lines
-    "cp2k_ch2fcl": (["cp2k_ch2fcl.molden", "cp2k_ch2fcl.out"], []),   # GTH pseudopotentials, d on C F Cl, no Sym= lines
     "g16_water_b3lyp_freq": (["g16_water_b3lyp_freq.fchk"], []),
     "g16_water_hf_6d": (["g16_water_hf_6d.fchk"], []),
     "g16_hoi_def2svp": (["g16_hoi_def2svp.fchk"], []),
     "g16_hocl_def2tzvp_trimmed": (["g16_hocl_def2tzvp_trimmed.fchk"], []),
+    # Cartesian d, f and g on O and F, no symmetry; 20 of the 125 orbitals kept
+    "g16_hoof_cart_g_trimmed": (["g16_hoof_cart_g_trimmed.fchk"], []),
 }
 
 
 # What `ecce-results show` must report after converting a fixture, beyond the
-# invariants: CP2K's output must contribute forces, charges and the GTH core charges.
-EXPECT_SHOW = {"cp2k_ch2fcl": ["gradient 0", "charges: mulliken", "ecp GTH:",
+# invariants: CP2K's output must contribute forces, charges and the GTH core charges;
+# the core of iodine comes from the Molden and fchk files themselves.
+EXPECT_SHOW = {"orca_hoi": ["ecp ECP: I(28 core)"], "g16_hoi_def2svp": ["ecp ECP: I(28 core)"],
+               "cp2k_ch2fcl": ["gradient 0", "charges: mulliken", "ecp GTH:",
                                "C(GTH-PBE-q4, 2 core)", "Cl(GTH-PBE-q7, 10 core)", "H(GTH-PBE-q1, 0 core)"]}
+
+
+# tr(PS) must be the electrons the cores leave: O 8, H 1, I 53 - 28.
+VALENCE = {n: "valence electrons: tr(PS)=%s, charges left by the cores %d, molecule %+.6f" % v for n, v in {
+    "orca_hoi": ("34.000000", 34, 0), "g16_hoi_def2svp": ("34.000000", 34, 0),
+    "cp2k_ch2fcl": ("20.000000", 20, 0)}.items()}
 
 
 def check_show(exe, name, ins):
@@ -72,6 +81,9 @@ def main():
             bad += 1
         elif name in EXPECT_SHOW:
             bad += check_show(exe, name, ins)
+        if name in VALENCE and VALENCE[name] not in r.stdout:
+            print("FAIL %s: no line '%s'" % (name, VALENCE[name]))
+            bad += 1
     print("%d of %d fixtures failed" % (bad, len(names)))
     return 1 if bad else 0
 

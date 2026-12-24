@@ -53,7 +53,8 @@ static int show(const Model& m) {
   if (!m.ecp.kind.empty()) {
     printf("ecp %s:", m.ecp.kind.c_str());
     for (size_t k = 0; k < m.ecp.atom.size(); k++)
-      printf(" %s(%s, %d core)", m.label[m.ecp.atom[k]].c_str(), m.ecp.name[k].c_str(), m.ecp.ncore[k]);
+      printf(" %s(%s%s%d core)", m.label[m.ecp.atom[k]].c_str(), k < m.ecp.name.size() ? m.ecp.name[k].c_str() : "",
+             k < m.ecp.name.size() && !m.ecp.name[k].empty() ? ", " : "", m.ecp.ncore[k]);
     printf("\n");
   }
   for (size_t k = 0; k < m.charges.size(); k++) printf("charges: %s\n", m.charges[k].scheme.c_str());
@@ -174,6 +175,9 @@ static int selftest(int argc, char** argv) {
   if (m.mos.size() != r.mos.size() || d != 0 || maxDiff(m.coord, r.coord) != 0) { printf("FAIL h5 round trip (diff %g)\n", d); fails++; }
   for (size_t k = 0; k < m.hessian.size(); k++)
     if (k >= r.hessian.size() || maxDiff(m.hessian[k].upper, r.hessian[k].upper) != 0) { printf("FAIL hessian round trip\n"); fails++; }
+  if (m.nuclearCharge != r.nuclearCharge || m.ecp.atom != r.ecp.atom || m.ecp.ncore != r.ecp.ncore || m.ecp.name != r.ecp.name) {
+    printf("FAIL ecp round trip\n"); fails++;
+  }
   printf("h5 round trip: MO coefficients identical, geometry identical\n");
 
   if (!m.mos.empty() && !m.basis.orthonormal && m.basis.type == "GTO") {
@@ -191,6 +195,9 @@ static int selftest(int argc, char** argv) {
     }
     if (m.basis.shells.size() != b.basis.shells.size()) de = 1e30;
     Invariants ib = check(b);
+    if (m.nuclearCharge != b.nuclearCharge) {
+      printf("FAIL core charges after the molden round trip\n"); fails++;
+    }
     printf("molden round trip: max |C' - C'_re-read| = %.2e, shell max diff %.2e, re-read invariants: tr(PS) err %.1e %.1e, ortho %.1e\n",
            dc, de, ib.traceErr[0], ib.traceErr[1], ib.orthoErr);
     if (dc > 1e-10 || de > 1e-10 || !ib.ok) { printf("FAIL molden round trip\n"); fails++; }

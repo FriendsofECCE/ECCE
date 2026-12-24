@@ -402,6 +402,7 @@ bool frequenciesFromHessian(const Model& m, const Hessian& h, vector<double>& fr
 Invariants check(const Model& m) {
   Invariants r;
   char buf[300];
+  double electrons = 0;         // tr(PS) of the first geometry's spins
   for (size_t k = 0; k < m.mos.size() && k < 4; k++) {
     const Mos& mo = m.mos[k];
     vector<double> S;
@@ -419,6 +420,7 @@ Invariants check(const Model& m) {
       tr += o*x;
     }
     double oe = orthoError(mo, S);
+    if (mo.geometry == m.mos[0].geometry) electrons += tr;
     r.haveMos = true;
     r.traceErr[mo.spin & 1] = std::fabs(tr - nocc);
     r.orthoErr = std::max(r.orthoErr, oe);
@@ -426,6 +428,18 @@ Invariants check(const Model& m) {
              mo.spin, tr, nocc, std::fabs(tr-nocc), oe);
     r.report += buf;
     if (std::fabs(tr-nocc) > 1e-6 || oe > 1e-6) r.ok = false;
+  }
+  if (r.haveMos && !m.ecp.kind.empty() && m.nuclearCharge.size() == m.natoms()) {
+    int core = 0;
+    double z = 0;
+    for (size_t k = 0; k < m.ecp.ncore.size(); k++) core += m.ecp.ncore[k];
+    for (size_t a = 0; a < m.natoms(); a++) { z += m.nuclearCharge[a]; core -= m.atomicNumber[a]; }
+    r.haveValence = true;
+    r.charge = z - electrons;
+    snprintf(buf, sizeof buf, "valence electrons: tr(PS)=%.6f, charges left by the cores %.0f, molecule %+.6f\n",
+             electrons, z, std::round(r.charge*1e6)/1e6 + 0.0);   // no "-0"
+    r.report += buf;
+    if (std::fabs(core + z) > 1e-6 || std::fabs(r.charge - std::round(r.charge)) > 1e-5) r.ok = false;
   }
   for (size_t k = 0; k < m.hessian.size(); k++) {
     r.haveHessian = true;
