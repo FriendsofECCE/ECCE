@@ -119,8 +119,9 @@ class DockReader
                           std::string& err);
     /**
      * Any structure file by @p type (SDF, MOL, MOL2, PDBQT or a format only
-     * Open Babel reads), the first record.  V3000 and the Open Babel
-     * formats go through DockObabel when it is available.
+     * Open Babel reads), the first record.  Molfiles are read here in both
+     * V2000 and V3000; the other formats go through DockObabel when it is
+     * available.
      */
     static bool readStructure(const std::string& path, const std::string& type,
                               DockMol& mol, std::string& err);

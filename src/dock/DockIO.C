@@ -8,6 +8,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <vector>
 
 namespace {
 
@@ -17,6 +18,43 @@ std::string trim(const std::string& s)
   if (a == std::string::npos) return "";
   size_t b = s.find_last_not_of(" \t\r\n");
   return s.substr(a, b-a+1);
+}
+
+// A V3000 line, with its "M  V30 " prefix taken off and any continuation
+// (a line ending in "-") joined on.  Returns false at end of file.
+bool v3000Line(std::istream& is, std::string& out)
+{
+  out.clear();
+  std::string line;
+  while (std::getline(is, line)) {
+    std::string t = trim(line);
+    if (t.compare(0, 7, "M  V30 ") == 0) t = t.substr(7);
+    else if (t.compare(0, 6, "M  V30") == 0) t = t.substr(6);
+    if (!t.empty() && t[t.size()-1] == '-') { out += t.substr(0, t.size()-1); continue; }
+    out += t;
+    return true;
+  }
+  return !out.empty();
+}
+
+// The value of a V3000 "KEY=value" field, or "" when the atom line has none.
+std::string v3000Attr(const std::vector<std::string>& w, size_t from,
+                      const std::string& key)
+{
+  for (size_t i = from; i < w.size(); i++)
+    if (w[i].compare(0, key.size(), key) == 0 && w[i].size() > key.size() &&
+        w[i][key.size()] == '=')
+      return w[i].substr(key.size() + 1);
+  return "";
+}
+
+std::vector<std::string> words(const std::string& s)
+{
+  std::vector<std::string> w;
+  std::istringstream ss(s);
+  std::string t;
+  while (ss >> t) w.push_back(t);
+  return w;
 }
 
 std::string col(const std::string& line, size_t from, size_t len)
@@ -29,6 +67,68 @@ std::string col(const std::string& line, size_t from, size_t len)
 
 // ------------------------------------------------------------------ SDF ---
 
+// A V3000 molfile, which is what a writer must use past 999 atoms: Open Babel
+// hands us one whenever it converts a protein-sized file, so this is the
+// ordinary case for a receptor, not an exotic one (#1383).
+static bool readSdfV3000(std::istream& is, DockMol& mol, std::string& err)
+{
+  mol.atoms.clear(); mol.bonds.clear();
+  mol.formalChargesKnown = true;
+  std::map<int,int> byId;            // V3000 indices need not run 1..n
+  std::string line, section;
+  int na = 0, nb = 0;
+  bool sawCounts = false;
+  while (v3000Line(is, line)) {
+    if (line.compare(0, 5, "BEGIN") == 0) { section = trim(line.substr(5)); continue; }
+    if (line.compare(0, 3, "END") == 0) {
+      std::string what = trim(line.substr(3));
+      if (what == "CTAB" || what.empty()) break;
+      section.clear();
+      continue;
+    }
+    if (line == "M  END" || line.compare(0, 4, "$$$$") == 0) break;
+    std::vector<std::string> w = words(line);
+    if (w.empty()) continue;
+    if (w[0] == "COUNTS") {
+      if (w.size() >= 3) { na = atoi(w[1].c_str()); nb = atoi(w[2].c_str()); }
+      sawCounts = true;
+    } else if (section == "ATOM" && w.size() >= 6) {
+      DockAtom a;
+      byId[atoi(w[0].c_str())] = (int)mol.atoms.size();
+      a.z  = DockMol::elementFromSymbol(w[1]);
+      a.x  = atof(w[2].c_str());
+      a.y  = atof(w[3].c_str());
+      a.zc = atof(w[4].c_str());
+      std::string chg = v3000Attr(w, 6, "CHG");
+      if (!chg.empty()) a.formalCharge = atoi(chg.c_str());
+      a.resName = "UNL";
+      mol.atoms.push_back(a);
+    } else if (section == "BOND" && w.size() >= 4) {
+      std::map<int,int>::const_iterator i = byId.find(atoi(w[2].c_str()));
+      std::map<int,int>::const_iterator j = byId.find(atoi(w[3].c_str()));
+      if (i == byId.end() || j == byId.end()) continue;
+      int o = atoi(w[1].c_str());
+      // 5 to 8 are query orders ("single or double", "any"); the docking
+      // code has no place for those, so they count as a plain single bond.
+      if (o < 1 || o > 4) o = 1;
+      mol.addBond(i->second, j->second, o);
+    }
+  }
+  if (!sawCounts) { err = "no COUNTS line in the V3000 molfile"; return false; }
+  if (mol.atoms.empty()) { err = "no atoms in the V3000 molfile"; return false; }
+  if (na && (int)mol.atoms.size() != na) {
+    err = "the V3000 molfile says " + std::to_string(na) + " atoms but holds " +
+          std::to_string((int)mol.atoms.size());
+    return false;
+  }
+  if (nb && (int)mol.bonds.size() > nb) {
+    err = "the V3000 molfile says " + std::to_string(nb) + " bonds but holds more";
+    return false;
+  }
+  mol.perceive(false);
+  return true;
+}
+
 bool DockReader::readSdf(const std::string& path, DockMol& mol, std::string& err)
 {
   std::ifstream is(path.c_str());
@@ -37,10 +137,7 @@ bool DockReader::readSdf(const std::string& path, DockMol& mol, std::string& err
   std::getline(is, l1); std::getline(is, l2); std::getline(is, l3);
   std::getline(is, counts);
   if (counts.size() < 6) { err = "short counts line in " + path; return false; }
-  if (counts.find("V3000") != std::string::npos) {
-    err = "V3000 molfiles need Open Babel (obabel), which was not found";
-    return false;
-  }
+  if (counts.find("V3000") != std::string::npos) return readSdfV3000(is, mol, err);
   int na = atoi(counts.substr(0,3).c_str());
   int nb = atoi(counts.substr(3,3).c_str());
   if (na <= 0) { err = "no atoms in " + path; return false; }

@@ -163,10 +163,8 @@ bool DockReader::readStructure(const std::string& path, const std::string& type,
 {
   std::string t = lower(type);
   if (t == "sdf" || t == "mol" || t == "sd") {
-    if (readSdf(path, mol, err)) return true;
-    if (err.find("V3000") == std::string::npos || DockObabel::find().empty())
-      return false;
-    t = "mol";          // V3000: only the bridge reads it
+    // V2000 and V3000 both, so nothing here needs Open Babel (#1383).
+    return readSdf(path, mol, err);
   } else if (t == "mol2") {
     return readMol2(path, mol, err);
   } else if (t == "pdbqt") {
