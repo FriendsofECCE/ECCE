@@ -43,5 +43,9 @@ int main(int argc, char **argv)
       printf("%s %s, %s: %s", ok ? "ok  " : "FAIL", shell.c_str(), shq(c.rel).c_str(), got.c_str());
       bad += !ok;
     }
+  //  execout()'s line ends: a CR left at the end named another file.
+  const bool clean = unixLines("OK /run/z\r\n\r\n6\r\n") == "OK /run/z\n\n6\n" && unixLines("a\rb") == "a\rb";
+  printf("%s the answer's line ends\n", clean ? "ok  " : "FAIL");
+  bad += !clean;
   return bad ? 1 : 0;
 }
