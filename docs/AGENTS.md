@@ -978,7 +978,16 @@ Builder script: `gtplay <ms> [delay]`, `gtmark <name>` (a marker in the
 `ECCE_FRAME_TIMING` file). Test: `tests/apps/traj_playback_timing_test.py`
 (playing frame at most half the time of one at rest).
 
-IRC Path, several steps joined (#1147): `ircadd <calculation> [gap]` does
+New step and New join take over the source's method (#1499): theory,
+`ES.Theory.*` settings and basis set, same code only, not force fields; not
+`TDDFT`, `EPR` or guess keys, and no charge options (NBO, ESP, ...) for a
+search, scan or IRC. `workflowstep ... nomethod` leaves it out; `workflowinfo`
+prints it as `method=B3LYP,_6-31G*,...`. A join is ready when reactant and
+product are Complete; its guess needs only a structure and is not launched by
+Launch Ready Steps. Test: `workflow_test.py --method-only`.
+Displace... (`vibdisplace`) makes a GeoVib run where the code has one.
+
+IRC Path, several steps joined (#1147; halves of one IRC in either order, #1499): `ircadd <calculation> [gap]` does
 "Add next step..." (a name beside the open one, a path or a URL; `gap`
 accepts a step whose end meets neither end of the path) and logs
 `ircadd ok|failed steps=<n> marks=<point:name; ...>: <message>`.

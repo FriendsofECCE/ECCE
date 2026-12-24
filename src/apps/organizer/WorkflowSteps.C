@@ -224,7 +224,12 @@ string WorkflowSteps::defaultName(Session *wf, const Code& code)
 }
 
 
-namespace { void applyDefaultTheory(Resource *step); }
+namespace {
+void applyDefaultTheory(Resource *step);
+void carryMethod(Resource *source, Resource *made);
+bool isMethodKey(const string& key);
+bool holdsLaunch(Resource *step, Resource *source, const string& link);
+}
 
 namespace {
 // Set on a hand-made step whose source had not run when it was made.
@@ -421,6 +426,7 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
         to->openShells(from->openShells());
       }
     }
+    if (carry.method) carryMethod(source, made);
     if (carry.hessian && canCarryHessian(source, rt)) {
       TaskJob *target = dynamic_cast<TaskJob*>(made);
       string hessWhy;
@@ -451,6 +457,68 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
     return 0;
   }
   return made;
+}
+
+
+string WorkflowSteps::methodText(Resource *step)
+{
+  ICalculation *calc = dynamic_cast<ICalculation*>(step);
+  std::unique_ptr<TTheory> theory(calc ? calc->theory() : 0);
+  if (!theory || theory->category().empty()) return "";
+  string method, dispersion, solvent;
+  std::unique_ptr<GUIValues> g(calc->guiparams());
+  if (g)
+    for (const auto& kv : *g) {
+      const string& key = kv.first;
+      if (!kv.second || !kv.second->m_sensitive || !isMethodKey(key)) continue;
+      string value = kv.second->getValueAsString();
+      value = value.substr(0, value.find(" ("));    // "B3LYP (hybrid)"
+      if (value.empty() || strncasecmp(value.c_str(), "none", 4) == 0) continue;
+      auto ends = [&key](const char *e) {
+        const size_t n = strlen(e);
+        return key.size() >= n && key.compare(key.size() - n, n, e) == 0;
+      };
+      if (ends("XCFunctionals") || ends(".Functional")) method = value;
+      else if (ends(".Dispersion")) dispersion = value;
+      else if (ends(".Solvent") || ends(".Solvent.Name")) solvent = value;
+    }
+  if (method.empty() || theory->category() == "SCF") method = theory->name();
+  std::unique_ptr<TGBSConfig> gbs(calc->gbsConfig());
+  if (gbs && !gbs->name().empty()) method += ", " + gbs->name();
+  if (!dispersion.empty()) method += ", dispersion " + dispersion;
+  if (!solvent.empty()) method += ", solvent " + solvent;
+  return method;
+}
+
+
+bool WorkflowSteps::canCarryMethod(Resource *source, ResourceType *toType)
+{
+  ICalculation *calc = dynamic_cast<ICalculation*>(source);
+  if (!calc || !toType || !source->getDescriptor() ||
+      source->getDescriptor()->getName() != toType->getName())
+    return false;
+  std::unique_ptr<TTheory> theory(calc->theory());
+  return theory && !theory->category().empty() && theory->category() != "FF";
+}
+
+
+Resource *WorkflowSteps::methodSource(const vector<Resource*>& sources,
+                                      ResourceType *toType)
+{
+  for (Resource *s : sources) if (canCarryMethod(s, toType)) return s;
+  return 0;
+}
+
+
+string WorkflowSteps::methodNote(Resource *source, ResourceType *toType)
+{
+  const string text = methodText(source);
+  if (text.empty() || !toType) return "";
+  if (canCarryMethod(source, toType)) return "From " + source->getName() + ": " + text + ".";
+  if (source->getDescriptor() && source->getDescriptor()->getName() == toType->getName())
+    return "";
+  return "Not taken over, because " + source->getName() + " is of another code: " +
+         text + ". Choose the method in the Calculation Editor.";
 }
 
 
@@ -693,7 +761,7 @@ string WorkflowSteps::checkRoles(const vector<JoinSource>& sources)
 Resource *WorkflowSteps::createJoin(Session *wf, ResourceType *rt,
                                     const string& name,
                                     const vector<JoinSource>& sources,
-                                    string& why)
+                                    string& why, bool method)
 {
   const Code *code = 0;
   for (size_t i = 0; i < codes().size(); i++)
@@ -754,6 +822,11 @@ Resource *WorkflowSteps::createJoin(Session *wf, ResourceType *rt,
     TRunType runtype;
     runtype.name(joinRunType(*code));
     to->runtype(runtype);
+    if (method) {
+      vector<Resource*> from(1, reactant->step);
+      for (const JoinSource& js : sources) from.push_back(js.step);
+      carryMethod(methodSource(from, rt), made);
+    }
     const char *keys[3] = {
       neb ? "ES.Runtype.NEB.Reactant" : "ES.Runtype.GeomOpt.QSTReactant",
       neb ? "ES.Runtype.NEB.Product" : "ES.Runtype.GeomOpt.QSTProduct",
@@ -846,10 +919,17 @@ vector<WorkflowSteps::Node> WorkflowSteps::tree(Session *wf)
 
 
 vector<Resource*> WorkflowSteps::readySteps(Session *wf, vector<string> *waiting,
-                                            vector<string> *excluded)
+                                            vector<string> *excluded,
+                                            vector<string> *guesses)
 {
   vector<Resource*> ready;
   vector<Node> nodes = tree(wf);
+  // Steps that only lend their structure to a join as its guess.
+  std::set<const Resource*> lends, needed;
+  for (const Node& n : nodes)
+    for (const Incoming& in : n.in)
+      (holdsLaunch(n.step, in.source, in.name) || isComplete(in.source)
+           ? needed : lends).insert(in.source);
   for (size_t i = 0; i < nodes.size(); i++) {
     Resource *step = nodes[i].step;
     if (isLaunched(step)) continue;
@@ -860,7 +940,12 @@ vector<Resource*> WorkflowSteps::readySteps(Session *wf, vector<string> *waiting
     }
     bool sourcesDone = true;
     for (size_t k = 0; k < nodes[i].in.size(); k++)
-      if (!isComplete(nodes[i].in[k].source)) sourcesDone = false;
+      if (holdsLaunch(step, nodes[i].in[k].source, nodes[i].in[k].name))
+        sourcesDone = false;
+    if (lends.count(step) && !needed.count(step)) {
+      if (guesses) guesses->push_back(step->getName());
+      continue;
+    }
     if (sourcesDone) ready.push_back(step);
     else if (waiting) waiting->push_back(step->getName());
   }
@@ -881,7 +966,7 @@ std::map<Resource*, string> WorkflowSteps::stepBlockers(Session *wf)
     }
     string waiting;
     for (size_t k = 0; k < nodes[i].in.size(); k++)
-      if (!isComplete(nodes[i].in[k].source))
+      if (holdsLaunch(step, nodes[i].in[k].source, nodes[i].in[k].name))
         waiting += (waiting.empty() ? "" : ", ") + nodes[i].in[k].source->getName();
     if (!waiting.empty()) out[step] = "waiting for " + waiting;
   }
@@ -1000,6 +1085,10 @@ string WorkflowSteps::info(Session *wf)
     delete gv;
     TGBSConfig *gbs = calc ? calc->gbsConfig() : 0;
     if (gbs && !gbs->name().empty()) out << " basis=" << gbs->name();
+    string level = methodText(step);
+    std::replace(level.begin(), level.end(), ' ', '_');
+    std::replace(level.begin(), level.end(), '|', '/');
+    if (!level.empty()) out << " method=" << level;
     delete gbs;
     TaskJob *job = dynamic_cast<TaskJob*>(step);
     if (job && job->hasHessianInput())
@@ -1174,6 +1263,118 @@ void applyDefaultTheory(Resource *step)
       return;
     }
   }
+}
+
+// Settings of one run rather than of its level of theory: excited states,
+// EPR and starting orbitals belong to the source's own question, and a force
+// field's build settings would pack the box a second time.
+bool isMethodKey(const string& key)
+{
+  if (key.compare(0, 10, "ES.Theory.") != 0) return false;
+  for (const char *part : {".TDDFT.", ".EPR.", "Guess", "PointCharge"})
+    if (key.find(part) != string::npos) return false;
+  return true;
+}
+
+// The run type is a search for, or a path from, a transition state: its
+// output has no use for population analysis at every structure.
+bool isPathRun(const string& runtype)
+{
+  return runtype.find("Transition") != string::npos ||
+         runtype.find("IRC") != string::npos ||
+         runtype.find("Scan") != string::npos ||
+         runtype.find("NEB") != string::npos;
+}
+
+bool isChargeKey(const string& key)
+{
+  for (const char *part : {"ESPCharges", "UseHirshfeld", "UseMayer", "UseNBO",
+                           "NBOVersion", "UseAIM", ".AIM."})
+    if (key.find(part) != string::npos) return true;
+  return false;
+}
+
+// The source's basis set for the elements of `made`; false when one of them
+// has none, or when a set per atom no longer meets the same atoms.
+bool carryBasis(ICalculation *from, ICalculation *to, Fragment *was, Fragment *is)
+{
+  std::unique_ptr<TGBSConfig> cfg(from->gbsConfig());
+  if (!cfg || cfg->empty() || !is || is->numAtoms() == 0) return false;
+  bool same = was && was->numAtoms() == is->numAtoms();
+  std::set<string> now;
+  for (size_t i = 0; i < is->numAtoms(); i++) {
+    now.insert(is->atomRef(i)->atomicSymbol());
+    if (same && string(was->atomRef(i)->atomicSymbol()) !=
+                is->atomRef(i)->atomicSymbol())
+      same = false;
+  }
+  if (!same) {
+    if (cfg->type() == TGBSConfig::atom) return false;
+    std::unique_ptr<set<string, less<string> > > have(cfg->elements());
+    if (!have) return false;
+    for (const string& el : now) if (!have->count(el)) return false;
+    bool extra = false;
+    for (const string& el : *have) if (!now.count(el)) extra = true;
+    if (extra) {
+      cfg->splitGroups();
+      for (const string& el : *have)
+        if (!now.count(el)) cfg->remove(el.c_str());
+    }
+  }
+  return to->gbsConfig(cfg.get());
+}
+
+// The level of theory of a source of the same code: the theory, its settings
+// and the basis set.  A run type already set (a join's) must allow it.
+void carryMethod(Resource *source, Resource *made)
+{
+  if (!source || !made || !source->getDescriptor() || !made->getDescriptor() ||
+      !WorkflowSteps::canCarryMethod(source, made->getDescriptor()))
+    return;
+  ICalculation *from = dynamic_cast<ICalculation*>(source);
+  ICalculation *to = dynamic_cast<ICalculation*>(made);
+  const JCode *code = to ? to->application() : 0;
+  if (!from || !to || !code) return;
+  std::unique_ptr<TTheory> theory(from->theory());
+  std::unique_ptr<vector<TRunType> > types(code->runTypes(theory.get()));
+  if (!types || types->empty()) return;
+  string rt = to->runtype().name();
+  bool allowed = rt.empty();
+  for (const TRunType& t : *types) if (t.name() == rt) allowed = true;
+  if (!allowed) return;
+  to->theory(theory.get());
+  if (rt.empty()) {
+    to->runtype((*types)[0]);
+    rt = (*types)[0].name();
+  }
+  std::unique_ptr<GUIValues> had(from->guiparams());
+  if (had) {
+    std::unique_ptr<GUIValues> g(to->guiparams());
+    if (!g) g.reset(new GUIValues());
+    for (const auto& kv : *had)
+      if (kv.second && isMethodKey(kv.first) &&
+          !(isChargeKey(kv.first) && isPathRun(rt)))
+        g->set(kv.first, new GUIValue(*kv.second));
+    to->guiparams(g.get());
+  }
+  std::unique_ptr<Fragment> was(from->fragment()), is(to->fragment());
+  if (code->theoryNeedsBasis(*theory)) carryBasis(from, to, was.get(), is.get());
+}
+
+// True while `step` must wait for `source`.  The guess of a hand-made join
+// is only a structure; a recipe plans its guess as a run of its own.
+bool holdsLaunch(Resource *step, Resource *source, const string& link)
+{
+  if (WorkflowSteps::isComplete(source)) return false;
+  string role, point;
+  WorkflowSteps::splitLinkName(link, role, point);
+  if (role != "tsguess" || !step->getProp(nsKey(":recipe.step")).empty())
+    return true;
+  vector<string> el;
+  vector<double> xyz;
+  bool opt;
+  return !qstPickStructure(qstMakePick(source->getURL().toString(), point),
+                           el, xyz, opt, 0, 0);
 }
 
 // A basis set is per element, so the role's one is stored once the step
@@ -1596,7 +1797,7 @@ string WorkflowSteps::prepareStep(Session *wf, Resource *step)
   for (Session::Link *l : wf->getLinks()) {
     if (l->linkType != Session::INPUT_PROVIDER || l->target != step) continue;
     hasSource = true;
-    if (!isComplete(l->source)) waiting = true;
+    if (holdsLaunch(step, l->source, l->linkName)) waiting = true;
     TaskJob *src = dynamic_cast<TaskJob*>(l->source);
     if (!launchFrom && src && !src->launchdata().machine.empty()) launchFrom = src;
   }

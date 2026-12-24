@@ -49,6 +49,9 @@ namespace WorkflowSteps {
     /// pattern's lowest-energy conformer (ScanPoint::ensemblePatterns).
     bool perPattern;
     bool hessian;   ///< the source's Hessian as the initial Hessian (ORCA)
+    /// The source's functional, basis set, dispersion, solvent and charge
+    /// options, for a step of the same code.
+    bool method;
     /// Keep only these atoms (0-based) of the carried geometry, bonded
     /// afresh; empty takes all of it.  A pose carries its ligand alone.
     std::vector<int> atoms;
@@ -57,7 +60,7 @@ namespace WorkflowSteps {
     int clusterCentre;
     double clusterRadius;
     Carry() : geometry(true), chargeMult(true), best(0), perPattern(false),
-              hessian(false), clusterCentre(0), clusterRadius(0) {}
+              hessian(false), method(true), clusterCentre(0), clusterRadius(0) {}
   };
 
   /// True if the New step dialog offers a cluster: the source is a molecular
@@ -83,6 +86,23 @@ namespace WorkflowSteps {
   /// True if `to` can start from the Hessian of `source`: both are ORCA
   /// calculations and the source kept a .hess.
   bool canCarryHessian(Resource *source, ResourceType *toType);
+
+  /// The level of theory of a step in words: "B3LYP, 6-31G*, dispersion
+  /// GD3BJ, solvent Water"; "" when none is set.
+  std::string methodText(Resource *step);
+
+  /// True if a step of toType can take over the method of `source`: the same
+  /// code, with a theory set and not a force field.
+  bool canCarryMethod(Resource *source, ResourceType *toType);
+
+  /// The source whose method a join takes: the reactant if it can give one,
+  /// else another source that can; 0 for none.
+  Resource *methodSource(const std::vector<Resource*>& sources,
+                         ResourceType *toType);
+
+  /// What the New step and New join windows say about the method: what is
+  /// taken over, or what is not and has to be chosen.  "" without a method.
+  std::string methodNote(Resource *source, ResourceType *toType);
 
   /// Link names are "<role>" or "<role>.<point>" ("@" is not allowed in a link
   /// name): geometry, reactant,
@@ -200,7 +220,7 @@ namespace WorkflowSteps {
   /// input is written by the same path.  Null with `why` set on failure.
   Resource *createJoin(Session *wf, ResourceType *rt, const std::string& name,
                        const std::vector<JoinSource>& sources,
-                       std::string& why);
+                       std::string& why, bool method = true);
 
   // ---- recipes (#710) ----
 
@@ -288,10 +308,13 @@ namespace WorkflowSteps {
 
   /// Steps not yet launched whose source is complete; `waiting` gets the
   /// names of the other unlaunched ones, `excluded` those left out because
-  /// they are marked excluded.
+  /// they are marked excluded.  A guess for the transition state gives a
+  /// join its structure, run or not; one that has not run and serves nothing
+  /// else is left out, in `guesses`.
   std::vector<Resource*> readySteps(Session *wf,
                                     std::vector<std::string> *waiting = 0,
-                                    std::vector<std::string> *excluded = 0);
+                                    std::vector<std::string> *excluded = 0,
+                                    std::vector<std::string> *guesses = 0);
 
   /// Why each step cannot be launched now ("already run", "excluded",
   /// "waiting for A, B"); a ready step has no entry.

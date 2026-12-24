@@ -211,6 +211,15 @@ and top-to-bottom flow; this choice is remembered separately from the Study view
      used and the window says so.
    - **Charge and multiplicity** carries the charge and the spin
      multiplicity.
+   - **Method (functional, basis set, dispersion, solvent)** gives the new
+     step the level of theory of the selected step, when both are of the same
+     code; the window names it, for example "B3LYP, 6-31G\*, dispersion
+     GD3BJ, solvent Water". A basis set chosen per atom is kept while the
+     atoms are the same. Settings that belong to one run (excited states,
+     EPR, starting orbitals) stay behind, and so do the charge options when
+     the step searches for a transition state. Untick it to set up the step
+     from the beginning. For a step of another code the window says which
+     method was not taken over; choose it in the Calculation Editor.
    - **Start from the source's Hessian** (ORCA after ORCA, when the
      source has a stored Hessian; on by default then) copies the Hessian
      of the source step into the new step. If the new step is a geometry
@@ -297,9 +306,14 @@ takes them from several steps at once.
 Double-click the join to open its Calculation Editor. Its **TS Search** box shows the
 structures taken from the sources; they are matched atom by atom and renumbered
 as for any other TS Search,
-so sources that list their atoms in different orders are handled there. A
-join starts only when all its sources are Complete: **Launch Ready Steps**
-treats it like any step.
+so sources that list their atoms in different orders are handled there. The
+join takes over the method of its reactant (or of another source of the same
+code); the window names it, and a tick box turns it off.
+
+A join can start when its reactant and product are Complete. The guess for the
+transition state only has to have a structure: it need not be run. **Launch
+Ready Steps** then launches the join and not the guess, and says so. To run the
+guess first all the same, choose **Launch this step** on its box.
 
 ## Example: an SN2 reaction
 

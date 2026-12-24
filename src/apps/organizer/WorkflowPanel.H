@@ -173,6 +173,7 @@ private:
   wxCheckBox *p_hessian;
   wxCheckBox *p_best;
   wxSpinCtrl *p_bestN;
+  wxCheckBox *p_method;
   wxCheckBox *p_patterns;
   Resource *p_source;
   wxRadioButton *p_wholeFrame;
@@ -230,9 +231,12 @@ public:
 
   std::string name() const;
   std::vector<WorkflowSteps::JoinSource> sources() const;
+  /// The join takes the functional, basis set, ... of its sources.
+  bool carryMethod() const;
 
 private:
   void validate();
+  void updateMethod();
 
   Session *p_session;
   ResourceType *p_type;
@@ -242,6 +246,8 @@ private:
   std::vector<wxChoice*> p_role;
   std::vector<PointChooser*> p_points;
   wxStaticText *p_what;
+  wxCheckBox *p_method;
+  wxStaticText *p_methodNote;
   wxStaticText *p_problem;
   wxButton *p_create;
 };

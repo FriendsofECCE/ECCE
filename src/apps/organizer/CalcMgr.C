@@ -1754,7 +1754,7 @@ void CalcMgr::runTestCommand(const string& line)
       }
     } else if (command.compare(0, 8, "workflow") == 0) {
       // Workflows (WorkflowSteps.H); WF is the workflow's URL.
-      //   workflowstep WF TYPE NAME SOURCE|- [nogeom] [nocharge] [hess] [cluster=N,R]
+      //   workflowstep WF TYPE NAME SOURCE|- [nogeom] [nocharge] [nomethod] [hess] [cluster=N,R]
       //     a code button without the dialog (type = e.g. orca_es)
       //     point=last|max|N: the scan point the link carries
       //     best=N: from a CREST ensemble, N steps (conformers by energy)
@@ -1805,6 +1805,7 @@ void CalcMgr::runTestCommand(const string& line)
           if (flag == "nocharge") carry.chargeMult = false;
           if (flag == "hess") carry.hessian = true;
           if (flag.compare(0, 9, "geomfrom=") == 0) geomFrom = flag.substr(9);
+          if (flag == "nomethod") carry.method = false;
           if (flag.compare(0, 6, "point=") == 0) carry.point = flag.substr(6);
           if (flag == "patterns") carry.perPattern = true;
           if (flag.compare(0, 8, "cluster=") == 0)
@@ -15850,6 +15851,7 @@ Resource *CalcMgr::newWorkflowJoin(Session *wf, ResourceType *rt,
   string name = givenName.empty() ? WorkflowSteps::defaultName(wf, *code)
                                   : givenName;
   vector<WorkflowSteps::JoinSource> sources = given;
+  bool method = true;
   if (ask) {
     vector<Resource*> steps;
     for (size_t i = 0; i < given.size(); i++) steps.push_back(given[i].step);
@@ -15860,11 +15862,12 @@ Resource *CalcMgr::newWorkflowJoin(Session *wf, ResourceType *rt,
     }
     name = dlg.name();
     sources = dlg.sources();
+    method = dlg.carryMethod();
   }
 
   FrameHold hold(this);
   string why;
-  Resource *made = WorkflowSteps::createJoin(wf, rt, name, sources, why);
+  Resource *made = WorkflowSteps::createJoin(wf, rt, name, sources, why, method);
   if (!made) {
     if (outcome) *outcome = why.empty() ? "not created" : why;
     if (ask) setMessage(why, WxFeedback::INFO);
@@ -15946,7 +15949,9 @@ void CalcMgr::launchReadySteps(Session *wf, bool interactive, string *outcome,
   if (!WorkflowSteps::allComplete(wf)) WorkflowSteps::setRunStarted(wf, true);
   vector<string> waiting;
   vector<string> excluded;
-  vector<Resource*> ready = WorkflowSteps::readySteps(wf, &waiting, &excluded);
+  vector<string> guesses;
+  vector<Resource*> ready =
+      WorkflowSteps::readySteps(wf, &waiting, &excluded, &guesses);
   string note;
   if (!waiting.empty()) {
     note = "Waiting for their source step: ";
@@ -15958,6 +15963,9 @@ void CalcMgr::launchReadySteps(Session *wf, bool interactive, string *outcome,
   for (const string& n : excluded)
     note += (note.empty() ? "" : " ") + n +
             ": skipped, marked excluded (ecce-annotate --include to clear).";
+  for (const string& n : guesses)
+    note += (note.empty() ? "" : " ") + n + ": not launched, only its "
+            "structure is needed (Launch this step runs it).";
   if (ready.empty()) {
     string msg = "No step is ready to launch." + (note.empty() ? "" : " " + note);
     if (interactive) setMessage(msg, WxFeedback::INFO);
