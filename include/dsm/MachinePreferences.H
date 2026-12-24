@@ -97,6 +97,19 @@ class MachinePreferences
         static bool                    remove(string key);
         static void                    refresh(bool force = false);
 
+        //  A window that keeps pointers from getItemAt() holds one of these:
+        //  what refresh() replaces then lives until the last holder is gone.
+        class Keep
+        {
+            public:
+                Keep() { p_keepers++; }
+                ~Keep() { if (--p_keepers == 0) dropReplaced(); }
+                Keep(const Keep&) = delete;
+                Keep& operator=(const Keep&) = delete;
+        };
+        //  Grows with every refresh(): the pointers are out of date.
+        static int                     generation() { return p_generation; }
+
     protected:
         void loadSettings(vector<string>);
         void loadConfigs(vector<string>, int idx0 = 0);
@@ -107,7 +120,11 @@ class MachinePreferences
         MachinePreferences(string key);
 
         static void         loadSettings();
+        static void         dropReplaced();
 
+        static int                            p_keepers;
+        static int                            p_generation;
+        static vector<MachinePreferences *>   p_replaced;
         static bool                  p_prefsLoaded;
         static bool                  p_prefsChgd;
         static bool                  itemExists(string key);

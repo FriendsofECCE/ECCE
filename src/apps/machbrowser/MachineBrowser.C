@@ -75,9 +75,16 @@ MachineBrowser::MachineBrowser(      wxWindow* parent,
           JMSPublisher(MACHBROWSER)
 {
     p_inCtrlUpdate = false;
+    p_listGeneration = -1;
     p_loginTimer.SetOwner(this);
     Bind(wxEVT_TIMER, [this](wxTimerEvent&)
-         { if (IsShownOnScreen()) this->refreshLogins(); }, p_loginTimer.GetId());
+         {
+             if (!IsShownOnScreen()) return;
+             if (p_listGeneration != MachinePreferences::generation() &&
+                 !(p_configDialog && p_configDialog->IsShown()))
+                 this->refreshList();
+             this->refreshLogins();
+         }, p_loginTimer.GetId());
     p_loginTimer.Start(5000);
     TableColumn *clmn = NULL;
 
@@ -291,6 +298,7 @@ void MachineBrowser::loadSettings(Preferences *prefs)
 
 void MachineBrowser::refreshList()
 {
+    p_listGeneration = MachinePreferences::generation();
     this->updateListModel();
     p_machView->update();
     p_slctElmt = (MachineTableElement *)(p_machView->getSelectedElement());

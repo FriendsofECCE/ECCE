@@ -146,6 +146,10 @@ class MachineBrowser: public MachineBrowserGUI,
         bool        loginState(MachinePreferences *prefs, string& text);
         void        refreshLogins(bool redraw = true);
         wxTimer     p_loginTimer;
+
+        //  The list's elements point to the settings; a launch replaces them.
+        MachinePreferences::Keep p_keepSettings;
+        int                      p_listGeneration;
 };
 
 
