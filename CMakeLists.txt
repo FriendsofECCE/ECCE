@@ -5518,6 +5518,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_qe_walkthrough PROPERTIES TIMEOUT 3000
                        SKIP_RETURN_CODE 77)
 
+  # The first ECCE-MD and ECCE-PW calculation of a new user, nothing registered.
+  add_test(NAME apps_builtin_walkthrough
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builtin_walkthrough_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builtin_walkthrough PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
+
   # A lattice made in the Builder reaches a crystal code's calculation (Save
   # enabled, cell stored, editor ready); the editor's log takes extra height.
   add_test(NAME apps_crystal_lattice_save

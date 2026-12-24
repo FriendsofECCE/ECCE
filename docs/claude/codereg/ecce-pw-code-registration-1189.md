@@ -31,7 +31,9 @@ issues: [1032, 1189]
   version of the ECCE it is built with (`data/client/config/Version`): `VERSION`. Keys are those of
   Quantum ESPRESSO; new ones, in eV: `EFERMI`, `BANDGAP` (on the path; `HLGAP` is
   the gap at the k-points of the SCF), `KPOINTS`, `KEIGEN`, `BANDPATH`, `BANDS`, `DOS` (energy, states per eV, states below; #1188).
-  No panel shows the four tables, and QE's own parsers read no levels.
+  The Band Structure panel draws bands and DOS.
+- **ECCE has no reduction to the primitive cell**: a crystal generated from a space group is
+  the conventional cell, so its bands are folded and slow (Si8 over a minute, Si2 seconds).
 - **Rejected relaxation steps are no frames**: the last frame becomes the
   structure of the calculation. After `relax cell`, `TE` belongs to the final
   calculation with fresh plane waves and differs from the last `TEVEC`.

@@ -42,7 +42,14 @@ The pseudopotentials are those of PseudoDojo, so ECCE chooses them for you.
 
 ### Bands
 
-1. Make a new calculation, `si-bands`, with the same cell.
+Bands need the smallest cell that repeats, with 2 atoms. The cube above holds four
+of them: its bands are folded on top of each other, the gap seems to be in another
+place, and the run takes minutes instead of seconds.
+
+1. Make a new calculation, `si-bands`. In the Builder, place one `Si` atom at
+   0, 0, 0 and one at 1.920, 1.109, 0.784 Å. Then **Tools > Periodic Builder**,
+   **Create Lattice**, `3.84` for a, b and c and `60` for the three angles
+   (3.84 is 5.43 divided by √2). Do not choose a space group. Save.
 2. In **Runtype Details**, under **Band Structure**, tick **Bands along a path**.
    Leave **Path** empty: ECCE knows the path of a cubic lattice (Γ, X, L, ...)
    and takes the one that suits the cell. For another lattice, type one in the
@@ -93,7 +100,7 @@ Measured with two threads on a desktop computer, at the default settings:
 | Calculation | Time |
 |---|---|
 | Silicon, energy | 2 s |
-| Silicon, bands | 6 s |
+| Silicon, bands, 2 atoms | 6 s |
 | Silicon, relaxation | 4 s |
 | Aluminium, relaxation of the cell | 4 s |
 | Iron, bands | 15 s |
