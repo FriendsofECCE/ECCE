@@ -156,7 +156,7 @@ class Session(object):
         except subprocess.TimeoutExpired:
             return None
 
-    def publish(self, topic, **items):
+    def publish(self, topic, sender="test", **items):
         """Another program's message, sent through the session's broker."""
         args, user, key = broker(self.env)
         if not args:
@@ -165,7 +165,8 @@ class Session(object):
             topic = "session/%s/%s" % (key, topic)
         body = "".join("NAMESTART%sNAMEENDVALUESTART%sVALUEEND" % i for i in items.items())
         return subprocess.run(["mosquitto_pub", "-V", "5"] + args + ["-q", "1", "-t",
-                              "ecce/%s/%s" % (user, topic), "-m", body],
+                              "ecce/%s/%s" % (user, topic), "-m", body, "-D",
+                              "PUBLISH", "user-property", "sendername", sender],
                               env=self.env, timeout=20).returncode == 0
 
     def removed(self):
@@ -216,7 +217,7 @@ def scenario(s, check):
         began = s.waiting(before)
         check(ready and began, name + ": the wait for the machine begins", start)
         if name == "quit":
-            sent = s.publish("ecce_quit", sendername="Gateway")
+            sent = s.publish("ecce_quit", sender="Gateway", reason="end")
         else:
             sent = s.removed()
         check(sent and request.poll() is None,
