@@ -249,7 +249,7 @@ void ComputeMoCmd::init(void)
    //  Outputs: set when the coefficients do not fit the calculation's
    //  basis, so the panel can say that instead of "the grid is 0".
    addParameter(new CommandParameter("CoefWidth", 0));
-   //  Set to 1 when an ELF/LOL/NCI compute failed or was cancelled.
+   //  Set to 1 when a compute was refused, failed or was cancelled.
    addParameter(new CommandParameter("FieldFailed", 0));
    //  Out: why a view could not be made, or one fact about it, for the user.
    addParameter(new CommandParameter("FieldComplaint", ""));
@@ -468,26 +468,26 @@ bool ComputeMoCmd::execute()
     grid = new SingleGrid();
     grid->name(key);
   } else {
-    //  These grids are refined past the requested size (computeFieldView).
-    //  Their name says nothing of the box, so another box of as many points
-    //  has to be computed again.
-    bool sameBox = true;
-    if (fieldView) {
-      const char *const from[3] = {"fromX", "fromY", "fromZ"};
-      const char *const to[3] = {"toX", "toY", "toZ"};
-      for (int k = 0; k < 3; k++)
-        if (fabs(grid->origin()[k] - getParameter(from[k])->getDouble()) > 1e-4 ||
-            fabs(grid->corner()[k] - getParameter(to[k])->getDouble()) > 1e-4)
-          sameBox = false;
-    }
-    const bool refined = (fieldType == NCI_FIELD_TYPE ||
-                          fieldType == ELF_FIELD_TYPE ||
-                          fieldType == LOL_FIELD_TYPE || deformation) &&
-                         grid->gridSize() > getRequestedGridSize();
-    if ((grid->gridSize() != getRequestedGridSize() && !refined) || !sameBox) {
-      doComputation = true;
-    }
+    //  The name says nothing of the box or the resolution, so compare with
+    //  the grid this request would compute.
+    SingleGrid wanted;
+    unsigned long gridRes = 0;
+    float xDelta, yDelta, zDelta;
+    setGrid(&wanted,gridRes,xDelta,yDelta,zDelta);
+    refineGrid(&wanted, fieldType);
+    doComputation = !grid->compare(&wanted);
   }
+
+  //  Why nothing is drawn.  The current grid is still the previous orbital,
+  //  so the caller has to know; and an unfilled grid left in the cache would
+  //  be "found" by the next Compute and reported as a zero orbital.
+  auto refuse = [&](const string& why) {
+    cerr << "MO: " << fieldType << ": " << why << endl;
+    getParameter("FieldFailed")->setInteger(1);
+    getParameter("FieldComplaint")->setString(why);
+    cvsg->removeMOGrid(key);
+    return false;
+  };
 
   if (doComputation && fieldView) {
     //  Computed into a grid of its own and published only on success: a
@@ -498,6 +498,7 @@ bool ComputeMoCmd::execute()
     unsigned long gridRes = 0;
     float xDelta, yDelta, zDelta;
     setGrid(fresh,gridRes,xDelta,yDelta,zDelta);
+    refineGrid(fresh, fieldType);
     fresh->type(fieldType);
     bool failed = false;
     const bool done = computeFieldView(fresh, fieldType, &failed,
@@ -516,7 +517,7 @@ bool ComputeMoCmd::execute()
     cvsg->setCurrentGrid(fresh);
     return true;
   }
-  if (!doComputation && fieldView) {
+  if (!doComputation) {
     //  A valid cached grid is a success: repeating "field elf" must work.
     cvsg->setCurrentGrid(grid);
     return true;
@@ -634,10 +635,8 @@ bool ComputeMoCmd::execute()
         for (size_t i = 0; i < occ.size(); i++)
           if (occ[i] > 0.0 || (uhfCalc && occBeta[i] > 0.0)) filled = i + 1;
         if (orbOcc == 0 || (uhfCalc && orbOccBeta == 0) || filled == 0) {
-          cerr << "MO: " << fieldType << " needs the occupations of the orbitals, "
-               << "which this calculation does not have" << endl;
-          cvsg->removeMOGrid(key);
-          return false;
+          return refuse("this needs the occupations of the orbitals, "
+                        "which this calculation does not have");
         }
         endMO = filled - 1;
 
@@ -671,7 +670,8 @@ bool ComputeMoCmd::execute()
       //  Checked here rather than at the guard further down: coordsys()
       //  is read before it, so a missing basis used to be a null
       //  dereference and not the clean refusal it was written to be.
-      if (gbsConfig == (TGBSConfig *)0) return false;
+      if (gbsConfig == (TGBSConfig *)0)
+        return refuse("this calculation has no basis set");
       ICalcUtils::applyCodeContraction(calc, gbsConfig);
 
       //  An output made without part of the basis ECCE now completes from
@@ -817,6 +817,8 @@ bool ComputeMoCmd::execute()
                  << endl;
             getParameter("CoefWidth")->setInteger(moCoefs->columns());
             getParameter("BasisWidth")->setInteger(recordedWidth);
+            getParameter("FieldComplaint")->setString(
+                "the orbital coefficients do not fit the basis set");
             //  Not cached: an empty grid under this key would be "found"
             //  by the next Compute and reported as a zero orbital.
             cvsg->removeMOGrid(key);
@@ -826,12 +828,9 @@ bool ComputeMoCmd::execute()
         }
       }
       if (moCoefs == 0 || (long)endMO >= (long)moCoefs->rows()) {
-        cerr << "MO: orbital " << endMO+1 << " requested, "
-             << (moCoefs ? moCoefs->rows() : 0) << " stored -- not drawing"
-             << endl;
-        cvsg->removeMOGrid(key);
         delete angfunc;
-        return false;
+        return refuse("orbital " + std::to_string(endMO+1) + " requested, " +
+                      std::to_string(moCoefs ? moCoefs->rows() : 0) + " stored");
       }
 
       unsigned long ialpha;
@@ -1021,13 +1020,18 @@ bool ComputeMoCmd::execute()
                     alphapow << endl;
 #endif
 
+                  //  Both spins are added below, so either may need the shell.
+                  const bool bothSpins = uhfCalc && (doingDensity || doingSpinDensity);
                   double maxCoef = 0.0;
                   for (int moidx=idxCoef; 
                       moidx<(idxCoef+length_shell[shell_type]); 
-                      moidx++) 
+                      moidx++) {
                     maxCoef = MAX
                       ( fabs(moCoefs->value(idxMO,moidx)), maxCoef);
-
+                    if (bothSpins)
+                      maxCoef = MAX
+                        ( fabs(moCoefsBeta->value(idxMO,moidx)), maxCoef);
+                  }
 
                   // Only compute contributions from shells whose maximum
                   // coefficient is greater than the cutoff. Otherwise, skip the
@@ -1145,7 +1149,7 @@ bool ComputeMoCmd::execute()
                             contrib = moCoefs->value(idxMO,idxCoef) * radialPart *
                               angularPart;
                             field[idxField] += contrib;
-                            if (uhfCalc && (doingDensity || doingSpinDensity)) {
+                            if (bothSpins) {
                               contrib = moCoefsBeta->value(idxMO,idxCoef) * 
                                 radialPart * angularPart;
                               fieldBeta[idxField] += contrib;
@@ -1365,27 +1369,6 @@ bool ComputeMoCmd::computeFieldView(SingleGrid *grid, const string& fieldType,
     return true;
   }
 
-  //  An NCI region is thin: s falls below 0.5 only within about 0.1 A of the
-  //  critical point of a hydrogen bond, so the grid the Density views use
-  //  (0.2 A) misses it.  ELF and LOL change between shells, which that grid
-  //  cannot follow either (torn surfaces), and a deformation density changes
-  //  sign close to the nuclei.  Refine to 0.1 A, but not past a few million
-  //  points.  The Fukui functions are smooth where they are drawn.
-  if (!fukui) {
-    double want = 0.1;
-    if (const char *env = getenv("ECCE_NCI_SPACING")) want = atof(env);
-    double len[3], points = 1.0;
-    for (int k = 0; k < 3; k++) {
-      len[k] = grid->corner()[k] - grid->origin()[k];
-      points *= len[k]/want + 1.0;
-    }
-    if (points > 6.0e6) want *= pow(points/6.0e6, 1.0/3.0);
-    for (int k = 0; k < 3; k++) {
-      const int n = (int)ceil(len[k]/want) + 1;
-      if (n > grid->dimensions()[k]) grid->dimensions()[k] = n;
-    }
-  }
-
   const int resX = grid->dimensions()[0];
   const int resY = grid->dimensions()[1];
   const int resZ = grid->dimensions()[2];
@@ -1525,15 +1508,32 @@ void ComputeMoCmd::setGrid(SingleGrid *grid, unsigned long& gridRes,
 }
 
 /**
- * Get the size of the requested grid.
- * Used to determine if cache entry should be recomputed.
+ * The points a view needs beyond the requested ones; also what the cached
+ * grid is compared with.
  */
-int ComputeMoCmd::getRequestedGridSize() 
+void ComputeMoCmd::refineGrid(SingleGrid *grid, const string& fieldType)
 {
-   int resX = getParameter("resX")->getInteger();
-   int resY = getParameter("resY")->getInteger();
-   int resZ = getParameter("resZ")->getInteger();
-   return resX * resY * resZ;
+  //  An NCI region is thin: s falls below 0.5 only within about 0.1 A of the
+  //  critical point of a hydrogen bond, so the grid the Density views use
+  //  (0.2 A) misses it.  ELF and LOL change between shells, which that grid
+  //  cannot follow either (torn surfaces), and a deformation density changes
+  //  sign close to the nuclei.  Refine to 0.1 A, but not past a few million
+  //  points.  The Fukui functions are smooth where they are drawn.
+  if (fieldType != NCI_FIELD_TYPE && fieldType != ELF_FIELD_TYPE &&
+      fieldType != LOL_FIELD_TYPE && fieldType != DEFORMATION_FIELD_TYPE)
+    return;
+  double want = 0.1;
+  if (const char *env = getenv("ECCE_NCI_SPACING")) want = atof(env);
+  double len[3], points = 1.0;
+  for (int k = 0; k < 3; k++) {
+    len[k] = grid->corner()[k] - grid->origin()[k];
+    points *= len[k]/want + 1.0;
+  }
+  if (points > 6.0e6) want *= pow(points/6.0e6, 1.0/3.0);
+  for (int k = 0; k < 3; k++) {
+    const int n = (int)ceil(len[k]/want) + 1;
+    if (n > grid->dimensions()[k]) grid->dimensions()[k] = n;
+  }
 }
 
 /////////////////////////////////////////////////////////////////////////////

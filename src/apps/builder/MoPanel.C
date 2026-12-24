@@ -2686,8 +2686,11 @@ bool MoPanel::startBackground(int round)
    for (int k = 0; k < 3; k++) if (job->dim[k] < 2) return false;
    job->key = orbitalKey();
    SingleGrid *cached = sg.getMOGrid(job->key);
-   if (cached && cached->gridSize() == job->dim[0]*job->dim[1]*job->dim[2])
-      return false;
+   SingleGrid wanted;
+   wanted.dimensions(job->dim[0], job->dim[1], job->dim[2]);
+   wanted.origin(job->box[0], job->box[2], job->box[4]);
+   wanted.corner(job->box[1], job->box[3], job->box[5]);
+   if (cached && cached->compare(&wanted)) return false;
 
    SGFragment *frag = sg.getFragment();
    vector<string> symbols;

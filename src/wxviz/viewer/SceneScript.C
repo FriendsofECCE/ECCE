@@ -490,7 +490,7 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
       mo.getParameter(string("from") + ax[k])->setDouble(lo[k] - 3.5);
       mo.getParameter(string("to") + ax[k])->setDouble(hi[k] + 3.5);
     }
-    mo.execute();
+    if (!mo.execute()) return fail("mo: " + mo.getParameter("FieldComplaint")->getString());
     SingleGrid *grid = p_sg->getCurrentGrid();
     if (!grid || !(grid->fieldMax() > grid->fieldMin()))
       return fail("mo: no field computed");
@@ -588,7 +588,7 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
       mo.getParameter(string("from") + ax[k])->setDouble(lo[k] - 3.5);
       mo.getParameter(string("to") + ax[k])->setDouble(hi[k] + 3.5);
     }
-    mo.execute();
+    if (!mo.execute()) return fail("esp: " + mo.getParameter("FieldComplaint")->getString());
     SingleGrid *grid = p_sg->getCurrentGrid();
     if (!grid || !grid->colorFieldData()) return fail("esp: no potential computed");
     p_viewer->setTransparencyType(SoGLRenderAction::SORTED_OBJECT_BLEND);
