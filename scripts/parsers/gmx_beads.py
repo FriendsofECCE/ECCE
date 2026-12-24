@@ -96,8 +96,9 @@ def system(top, defined=()):
             return None
         atoms, pairs = molecules[name]
         for kind, mass in atoms:
-            # The beads that place virtual sites carry their masses too (cholesterol).
-            if name in shared:
+            # The beads that place virtual sites carry their masses too (cholesterol),
+            # and Martini 3 gives its chloride bead the mass of the ion.
+            if name in shared or types.get(kind) in MASSES:
                 mass = types.get(kind, -1)
             if mass and mass not in MASSES:
                 return None

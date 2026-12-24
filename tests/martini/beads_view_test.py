@@ -52,10 +52,12 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as tmp:
     check(len(bonds) == int(re.search(r'num_bonds: (\d+)', made)[1]) == 32 * len(told['molecules'][0]['bonds']) and
           max(math.dist(at[i - 1], at[j - 1]) for i, j in bonds) < 10, 'bonds of the topology, none across the box')
 
-    # Cholesterol: masses of its own on the beads that place the virtual sites.
+    # Cholesterol: masses of its own on the beads that place the virtual sites;
+    # salt: the chloride bead has the mass of the ion.
     mixed = os.path.join(tmp, 'mixed')
     subprocess.run([sys.executable, os.path.join(ROOT, 'packs/MARTINI/parsers/martini_bilayer.py'),
-                    '--upper', 'POPC:16,CHOL:8', '--lower', 'POPE:24', '--out', mixed], check=True, stdout=subprocess.DEVNULL)
+                    '--upper', 'POPC:16,CHOL:8', '--lower', 'POPE:24', '--salt', '0.5',
+                    '--out', mixed], check=True, stdout=subprocess.DEVNULL)
     text = gmx_beads.structure(*[os.path.join(mixed, n) for n in ('topol.top', 'conf.gro', 'production.mdp')])
     with open(os.path.join(mixed, 'beads.json')) as f:
         told = json.load(f)

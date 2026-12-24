@@ -12,6 +12,7 @@
 #include "GromacsPreparePack.H"
 #include "util/Ecce.H"
 #include "dsm/GromacsPrepareModel.H"
+#include "dsm/EDSIFactory.H"
 #include "dsm/JCode.H"
 #include "dsm/MdTask.H"
 #include "tdat/Fragment.H"
@@ -19,6 +20,14 @@
 #include "wxgui/WxFeedback.H"
 #include "wxgui/ewxButton.H"
 #include "wxgui/ewxChoice.H"
+
+// A Viewer that is open on the task reads the structure again.
+static bool storeStructure(MdTask *t, Fragment& frag)
+{
+  if (!t->fragment(&frag)) return false;
+  EDSIFactory::notifyProperty(t->getURL().toString(), "structure", "");
+  return true;
+}
 
 static wxString U(const string& s) { return wxString::FromUTF8(s.c_str()); }
 
@@ -147,11 +156,8 @@ void GromacsPreparePanel::showPackText()
 void GromacsPreparePanel::OnPackBuild(wxCommandEvent&)
 {
   string message;
-  if (!buildPack(true, message))
-    p_owner->getFeedback().setMessage(message, WxFeedback::ERROR);
-  else
-    p_owner->getFeedback().setMessage("The system has been built. Save, then Launch.",
-                                      WxFeedback::INFO);
+  const bool built = buildPack(true, message);
+  p_owner->getFeedback().setMessage(message, built ? WxFeedback::INFO : WxFeedback::ERROR);
 }
 
 static string fileText(const string& path)
@@ -188,7 +194,9 @@ bool GromacsPreparePanel::buildPack(bool withDialog, string& message)
     return false;
   }
   if (status != 0) {
-    message = se.empty() ? src->builder + " failed." : se.substr(se.size() > 600 ? se.size() - 600 : 0);
+    size_t from = se.size() > 600 ? se.size() - 600 : 0;
+    while (from < se.size() && (se[from] & 0xc0) == 0x80) from++;    // not inside a letter
+    message = se.empty() ? src->builder + " failed." : se.substr(from);
     return false;
   }
   if (!storeMineral(out, message)) return false;
@@ -202,15 +210,18 @@ bool GromacsPreparePanel::buildPack(bool withDialog, string& message)
   argv.push_back(out + "/topol.top");
   argv.push_back(out + "/conf.gro");
   argv.push_back(dir + "/beads.mvm");
+  bool drawn = false;
   if (runBuilder(argv, U(src->label), _("Drawing the system..."), withDialog, so, se, status) &&
       status == 0) {
     std::ifstream in((dir + "/beads.mvm").c_str());
     Fragment made;
     MdTask *t = task();
-    if (in && t != 0 && made.restoreMVM(in, 1.0, false)) t->fragment(&made);
+    drawn = in && t != 0 && made.restoreMVM(in, 1.0, false) && storeStructure(t, made);
   }
   showPackText();
   changed();
+  message = drawn ? "The system has been built. Save, then Launch."
+                  : "The system has been built, but it cannot be drawn: the Viewer keeps what it showed before.";
   return true;
 }
 
@@ -221,7 +232,7 @@ void GromacsPreparePanel::dropBuiltSystem()
   MdTask *t = task();
   if (t == 0 || p_model == 0 || isPack() || p_model->builtWith().empty()) return;
   Fragment none;
-  t->fragment(&none);
+  storeStructure(t, none);
   static const char *const old[] = { "topol.gmxmin", "conf.gmxmin", "index.ndx" };
   const vector<string> names = t->getDataFileNames(JCode::AUXILIARY_INPUT);
   for (const char *name : old)

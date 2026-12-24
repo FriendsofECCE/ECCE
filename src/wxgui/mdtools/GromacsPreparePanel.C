@@ -1932,6 +1932,13 @@ bool GromacsPreparePanel::buildMineral(bool withDialog, string& message)
   return runMinff(argv, out, withDialog, false, message);
 }
 
+// A closed pipe is reported as readable, and its end must not become a byte 0xff.
+static void readOne(wxInputStream& in, string& out)
+{
+  const char c = (char)in.GetC();
+  if (in.LastRead() == 1) out += c;
+}
+
 // Runs a builder and collects what it printed, with a progress bar; false
 // when it could not be started.
 bool GromacsPreparePanel::runBuilder(const vector<string>& argv, const wxString& title,
@@ -1951,8 +1958,8 @@ bool GromacsPreparePanel::runBuilder(const vector<string>& argv, const wxString&
   }
   ewxProgressDialog *dlg = 0;
   while (!proc->done) {
-    while (proc->IsInputAvailable()) so += (char)proc->GetInputStream()->GetC();
-    while (proc->IsErrorAvailable()) se += (char)proc->GetErrorStream()->GetC();
+    while (proc->IsInputAvailable()) readOne(*proc->GetInputStream(), so);
+    while (proc->IsErrorAvailable()) readOne(*proc->GetErrorStream(), se);
     if (withDialog) {
       if (dlg == 0)
         dlg = new ewxProgressDialog(title, text,
@@ -1962,8 +1969,8 @@ bool GromacsPreparePanel::runBuilder(const vector<string>& argv, const wxString&
     wxMilliSleep(50);
     wxTheApp->Yield(true);
   }
-  while (proc->IsInputAvailable()) so += (char)proc->GetInputStream()->GetC();
-  while (proc->IsErrorAvailable()) se += (char)proc->GetErrorStream()->GetC();
+  while (proc->IsInputAvailable()) readOne(*proc->GetInputStream(), so);
+  while (proc->IsErrorAvailable()) readOne(*proc->GetErrorStream(), se);
   status = proc->status;
   delete dlg;
   delete proc;
