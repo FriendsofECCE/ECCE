@@ -12,6 +12,8 @@
 #ifndef MACHINEBROWSER_HH
 #define MACHINEBROWSER_HH
 
+#include <atomic>
+#include <memory>
 #include <wx/timer.h>
 #include "wx/wxprec.h"
 
@@ -114,7 +116,8 @@ class MachineBrowser: public MachineBrowserGUI,
 
         void loadSettings(Preferences *prefs);
         void saveSettings(Preferences *prefs);
-        string queryStatus(int mode);
+        void startQuery(int mode);
+        void queryAnswered();
 
         MachineTableElement * findTableElement(string rfncName);
 
@@ -148,6 +151,16 @@ class MachineBrowser: public MachineBrowserGUI,
         bool        loginState(MachinePreferences *prefs, string& text);
         void        refreshLogins(bool redraw = true);
         wxTimer     p_loginTimer;
+
+        //  The machine is asked on a thread of its own, which owns this too:
+        //  closing the window or choosing another machine only drops it.
+        struct Query
+        {
+            string machine, text;
+            std::atomic<bool> done{false};
+        };
+        std::shared_ptr<Query> p_query;
+        wxTimer     p_queryTimer;
 
         //  The list's elements point to the settings; a launch replaces them.
         MachinePreferences::Keep p_keepSettings;

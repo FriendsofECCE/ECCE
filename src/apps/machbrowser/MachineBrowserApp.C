@@ -7,12 +7,14 @@
  */
 
 
+#include "util/BackgroundWork.H"
 #include "util/Ecce.H"
 
 #include "tdat/AuthCache.H"
 
 #include "dsm/ResourceDescriptor.H"
 
+#include "wxgui/ewxConfig.H"
 #include "wxgui/ewxWindowUtils.H"
 
 #include <unistd.h>
@@ -82,6 +84,13 @@ int MachineBrowserApp::OnExit()
 {
     unsubscribe();
 
+    //  A machine still being asked: see BackgroundWork::finish.
+    if (!BackgroundWork::finish(1000))
+    {
+        ewxConfig::flushConfigs();
+        fflush(0);
+        _exit(0);
+    }
     return 0;
 }
 
