@@ -864,7 +864,7 @@ protected:
   void forceFail(       WxResourceTreeItemData*);
   void markReviewed(    WxResourceTreeItemData*);
   void markUnreviewed(  WxResourceTreeItemData*);
-  void cleanRunDir(     WxResourceTreeItemData*);
+  string cleanRunDir(   WxResourceTreeItemData*);
   void viewRunLog(      WxResourceTreeItemData*);
   void viewOutputFile(  WxResourceTreeItemData*);
   void viewInputFile(   WxResourceTreeItemData*);

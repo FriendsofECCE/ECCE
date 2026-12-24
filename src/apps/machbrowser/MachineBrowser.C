@@ -403,6 +403,36 @@ void MachineBrowser::runTestHook(const string& png)
 }
 
 
+//  The window is looked up in each turn: closing it during the wait is a case
+//  to test too.
+string MachineBrowser::testStatus(const string& machine)
+{
+    auto browser = []() -> MachineBrowser* {
+        for (wxWindow *w : wxTopLevelWindows)
+            if (MachineBrowser *b = dynamic_cast<MachineBrowser*>(w))
+                if (!b->IsBeingDeleted())
+                    return b;
+        return NULL;
+    };
+    auto pump = []() { wxTheApp->Yield(true); wxMilliSleep(50); };
+    for (int i = 0; i < 200 && !browser(); i++) pump();
+    MachineBrowser *b = browser();
+    if (!b) return "no Machine Browser";
+    MachineTableElement *e = b->findTableElement(machine);
+    if (!e) return "no machine " + machine;
+    b->p_slctElmt = e;
+    b->refreshControls();
+    if (!b->p_machineQueryButton->IsEnabled()) return "not set up for access";
+    wxCommandEvent ev(wxEVT_BUTTON, b->p_machineQueryButton->GetId());
+    ev.SetEventObject(b->p_machineQueryButton);
+    b->p_machineQueryButton->GetEventHandler()->ProcessEvent(ev);
+    for (int i = 0; i < 2400 && (b = browser()) &&
+                    !b->p_machineQueryButton->IsEnabled(); i++) pump();
+    if (!b) return "closed";
+    return string(b->p_statusTextCtrl->GetValue().utf8_str());
+}
+
+
 void MachineBrowser::machineQueryButtonClickCB(wxCommandEvent& event)
 {
     wxBusyCursor cursor;

@@ -256,6 +256,8 @@ static const char *const kFirstStartSet = "getting-started";
 #include "ChecksDialog.H"
 #include "AllocationsDialog.H"
 
+string machBrowserTestStatus(const string& machine);  // MachineBrowserWindow.C
+
 // The table shown: a project's, or the one under a workflow or study (#951).
 static ProjectContextPanel *tableOf(ContextPanelInterface *panel)
 {
@@ -3922,6 +3924,19 @@ void CalcMgr::runTestCommand(const string& line)
         for (const string& line : p_machineCheck[progressKey(url)])
           outcome += (outcome.empty() ? "" : "; ") + line;
       }
+    } else if (command == "cleanrundir") {
+      // "cleanrundir URL": Run Mgmt > Clean Run Directory for one
+      // calculation; answers its message, or "done" when it has none.
+      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      outcome = node ? cleanRunDir(node) : string("no such calculation");
+      if (outcome.empty()) outcome = "done";
+      std::replace(outcome.begin(), outcome.end(), '\n', ' ');
+    } else if (command == "machinestatus") {
+      // "machinestatus MACHINE": Machine Status in the Machine Browser;
+      // answers the text it shows once the machine has answered.
+      startApp("MachineBrowser", 0, "");
+      outcome = machBrowserTestStatus(calcName);
+      std::replace(outcome.begin(), outcome.end(), '\n', ' ');
     } else if (command == "launchselectionrows") {
       // "launchselectionrows URL...": selects those rows in the project table
       // with the focus on the tree, then reports what Launch Selected would
@@ -15068,7 +15083,7 @@ void CalcMgr::markUnreviewed(WxResourceTreeItemData *itemData)
  * @param itemData  the tree node containing the calculation from which to 
  *                  remove its run directory files
  */
-void CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData)
+string CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData)
 {
   // Get TaskJob
   TaskJob *taskJob = dynamic_cast<TaskJob*>(itemData->getResource());
@@ -15079,6 +15094,7 @@ void CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData)
   if (msg != "") {
     setMessage(msg, WxFeedback::INFO);
   }
+  return msg;
 }
 
 
