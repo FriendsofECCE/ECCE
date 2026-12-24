@@ -76,6 +76,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [A static `EVT_RADIOBOX` entry never reaches an `ewxRadioBox`'s panel; Bind on the widget (#81)](resolved-81-fixed-9a3004e-confirmed-live-2026.md)
 - [ChemDisplay's culling octree must be sized from residues too: Cartoon had an empty box and no residue labels (#1362)](octree-box-must-hold-residues-1362.md)
 - [Label colours live in every ChemColor node; a style with its own colour scheme has its own (#1357)](label-colour-is-per-chemcolor-node.md)
+- [What made a large structure slow to open: per-row grid attributes, measuring every cell, and drawings nobody asked for (#343)](large-structures-open-343.md)
 - [ChemDisplay's `glPopAttrib` undoes what Coin's lazy element sent inside it; the first offscreen render drew an ESP surface unlit](chemdisplay-glpopattrib-undoes-lazy-element-sends.md)
 - [Ball and Stick spent most of its frame in the bond-cap test, O(atoms x bonds) (#224)](bond-cap-test-was-quadratic.md)
 - [The box of an MD frame is drawn by the unit cell's node but is not a lattice (#1181)](md-box-is-not-a-lattice-1181.md)

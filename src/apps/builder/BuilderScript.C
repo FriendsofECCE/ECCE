@@ -1576,6 +1576,31 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         std::ofstream(base + ".ready") << "ready\n";
         st->waitingFor = base + ".go";
         st->waitUntil = wxGetLocalTimeMillis() + 90000;
+      } else if (w[0] == "hover" && w.size() == 2) {
+        //  "hover N": the pointer passes over the view in N steps, no button.
+        SoWxRenderArea *area = findViewerArea(p_viewer);
+        for (int k = 0; area && k < atoi(w[1].c_str()); k++) {
+          wxMouseEvent e(wxEVT_MOTION);
+          e.m_x = e.m_y = 20 + k;
+          e.SetEventObject(area);
+          area->GetEventHandler()->ProcessEvent(e);
+        }
+        if (!area) outcome = "FAIL: no render area";
+      } else if (w[0] == "openbusy" && w.size() >= 3) {
+        //  "openbusy PATH open PATH2 | delete | close": opens PATH with what
+        //  the user did meanwhile already waiting in the event queue (#343).
+        const string act = w[2], other = w.size() > 3 ? w[3] : "";
+        CallAfter([this, act, other]() {
+          fprintf(stderr, "BUILDER: openbusy: %s\n", act.c_str());
+          if (act == "open") openPath(other);
+          else if (act == "delete") {
+            wxCommandEvent e(wxEVT_MENU, wxID_DELETE);
+            GetEventHandler()->ProcessEvent(e);
+          }
+          else Close();
+        });
+        openPath(w[1]);
+        fprintf(stderr, "BUILDER: openbusy: opened\n");
       } else if (w[0] == "atomclick" && w.size() == 3 && frag) {
         //  A left click on atom N (1-based) in the viewer, as wx delivers it,
         //  with no key, Shift or Ctrl down.  Prints the selection after it.
