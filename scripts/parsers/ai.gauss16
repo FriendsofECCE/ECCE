@@ -782,7 +782,7 @@ class Gaussian16(Generator):
 
     # Cartesian ModRedundant centre numbers skip dummy atoms. Warn if a
     # constraint names a dummy, which Gaussian rejects as Illegal centers.
-    # Fixed values need a decimal point. A scanned coordinate must omit its
+    # Values need a decimal point. A scanned coordinate must omit its
     # value or Gaussian treats it as fixed; its starting value is in the
     # geometry. Scan step increments also require a decimal point.
     def readCnstrntFile(self):
@@ -830,7 +830,9 @@ class Gaussian16(Generator):
                         step += b'.0'
                     line += b' S %d %s\n' % (steps, step)
                 else:
-                    line += b' ' + value + b' F\n'
+                    # With a value on its line Gaussian sets it and ignores F, so the hold
+                    # is a line of its own.
+                    line += b' ' + value + b'\n' + line + b' F\n'
             self.geo_zcoords.append(line)
 
     def DFTXCFun(self, value=UNDEFINED):

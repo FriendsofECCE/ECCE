@@ -1,12 +1,30 @@
 #!/usr/bin/env python3
 """Replay original-Perl Gaussian 16 decks, streams, status and all files."""
 import argparse
+import base64
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 
 from ai_inputs_test import replay
+
+# The one wanted difference: the Perl held a value with 'B 1 2 1.5 F', which
+# Gaussian reads as a value without a hold; the port writes two lines.
+HELD = re.compile(rb'^(.*?)([BADX]?(?: \d+)+) (\S+)\n\1\2 F$', re.M)
+
+
+def perlHold(result):
+    """The result with a held value on one line, as the Perl wrote it."""
+    data = {k: base64.b64decode(v) for k, v in result.items()}
+    held = {k: HELD.sub(rb'\1\2 \3 F', v) for k, v in data.items()}
+    longer = max((len(data[k]) - len(held[k]) for k in data if k.startswith('file-deck')), default=0)
+    # the debug text counts the bytes
+    held['stderr'] = re.sub(rb'(&chemsys wrote )(\d+)( bytes)',
+                            lambda m: m[1] + b'%d' % (int(m[2]) - longer) + m[3], held['stderr'])
+    return {k: base64.b64encode(v).decode('ascii') for k, v in held.items()}
+
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -33,6 +51,8 @@ def main():
             if args.capture_perl:
                 assert script.read_bytes().startswith(b'#!/usr/bin/env perl'), 'capture requires original Perl'
             result = replay(case, script, root / case['name'], bool(args.capture_perl))
+            if not args.capture_perl:
+                result = perlHold(result)
             results[case['name']] = result
             if not args.capture_perl and result != expected.get(case['name']):
                 differences.append(case['name'] + ': ' + ', '.join(sorted(k for k in set(result) | set(expected.get(case['name'], {})) if result.get(k) != expected.get(case['name'], {}).get(k))))
