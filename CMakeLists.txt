@@ -8191,6 +8191,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/ecce_results_test.py ${_pw_program})
   set_tests_properties(eccepw_results PROPERTIES TIMEOUT 300)
 endif()
+if(PYTHON3_EXECUTABLE)  # needs neither program (#1190)
+  add_test(NAME eccepw_validation_reference
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/validation_reference_test.py)
+  set_tests_properties(eccepw_validation_reference PROPERTIES TIMEOUT 60)
+endif()
 # ecce-md: the built-in classical MD engine (#1031), docs/md/README.md; as a
 # code of ECCE only with ECCE_OFFER_MD.
 if(ECCE_BUILD_MD)
