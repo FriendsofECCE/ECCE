@@ -6,6 +6,7 @@
 Every pack of packs/preinstalled.txt must be complete in data/client/packs, no
 other pack there, no pack's file in the built-in folders as well, and every
 pack needs its stand-in for old calculations. A new pack needs no change here.
+wxPython must not be there: its files are unsigned (#1157).
 The programs of ECCE-MD and ECCE-PW and the pseudopotentials must be there too.
 """
 import hashlib
@@ -17,11 +18,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_pack         # noqa: E402
 
 
+def wxpython(home):
+    """Files of wxPython in the package's own Python (macOS: beside ecce/)."""
+    found = []
+    for top in (home, home.parent / 'python'):
+        for pattern in ('wx*.pyd', 'wx/_core*.so', 'wx/_core*.pyd', 'wxPython*'):
+            found += top.rglob(pattern)
+    return sorted(set(found))
+
+
 def problems(home):
     home = Path(home)
     layer = home / 'data/client/packs'
     names = build_pack.preinstalled()
-    found = []
+    found = ['wxPython is in the package: %s' % p for p in wxpython(home)[:3]]
     for name in names:
         try:
             manifest = json.loads((layer / name / 'manifest.json').read_text(encoding='utf-8'))

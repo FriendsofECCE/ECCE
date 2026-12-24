@@ -46,7 +46,7 @@ the window's answer hook.
   the certificate presented now (whole-certificate pin, `server.pem`), then
   plain http, and takes the first that answers; nothing answering writes
   nothing. `--apply local|server:HOST[:PORT]` does the same with no window
-  (tests; macOS CI, which has no wxPython to open it).
+  (tests; macOS CI).
 - All platforms ask (no darwin skip). On Windows the local folder is
   `~/ecce-local` (which `ecce.cmd` made unasked before the question);
   `ecce.cmd` runs the window with
@@ -57,8 +57,6 @@ the window's answer hook.
   exists there); a local session gets its own loopback broker
   (windows-session-and-tool-start.md).
   Edit > Preferences > Data folder > Change Server... (formerly Edit > Change Server...) starts the script with `python3w.exe` on Windows.
-- macOS: ECCE.app bundles no Python or wxPython, so the window is skipped
-  silently (ImportError) until it does; local data stays the default there.
 - The data server login window's "Use this computer instead..." is no
   longer shown (Andy, 2026-10-10): the start window asks at every start,
   so it was the same question twice. The machinery below is kept (and the

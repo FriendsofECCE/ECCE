@@ -212,52 +212,127 @@ def _declare_dpi_aware():
             pass
 
 
+class Card:
+    """The picture with its lines, in a borderless window of Windows' own
+    STATIC class; Python's own files and Windows are all it needs."""
+
+    WM_PAINT, WM_LBUTTONDOWN, WM_KEYDOWN, WM_QUIT = 0x0F, 0x201, 0x100, 0x12
+
+    def __init__(self, png):
+        gp = ctypes.WinDLL("gdiplus")
+        g = self.gdi = ctypes.WinDLL("gdi32")
+        H, P, I = wintypes.HANDLE, ctypes.c_void_p, ctypes.c_int
+        for lib, name, res, args in (
+                (gp, "GdiplusStartup", I, [P, P, P]),
+                (gp, "GdipCreateBitmapFromFile", I, [wintypes.LPCWSTR, P]),
+                (gp, "GdipGetImageWidth", I, [P, P]),
+                (gp, "GdipGetImageHeight", I, [P, P]),
+                (gp, "GdipCreateHBITMAPFromBitmap", I, [P, P, wintypes.DWORD]),
+                (g, "CreateCompatibleDC", H, [H]),
+                (g, "SelectObject", H, [H, H]),
+                (g, "DeleteObject", I, [H]),
+                (g, "GetDeviceCaps", I, [H, I]),
+                (g, "SetBkMode", I, [H, I]),
+                (g, "SetTextColor", wintypes.DWORD, [H, wintypes.DWORD]),
+                (g, "CreateFontW", H, [I] * 5 + [wintypes.DWORD] * 8 + [wintypes.LPCWSTR]),
+                (g, "TextOutW", I, [H, I, I, wintypes.LPCWSTR, I]),
+                (g, "BitBlt", I, [H, I, I, I, I, H, I, I, wintypes.DWORD]),
+                (user32, "GetSystemMetrics", I, [I]),
+                (user32, "CreateWindowExW", H, [wintypes.DWORD, wintypes.LPCWSTR,
+                    wintypes.LPCWSTR, wintypes.DWORD, I, I, I, I, H, H, H, P]),
+                (user32, "InvalidateRect", I, [H, P, I]),
+                (user32, "DestroyWindow", I, [H]),
+                (user32, "BeginPaint", H, [H, P]),
+                (user32, "EndPaint", I, [H, P]),
+                (user32, "PeekMessageW", I, [P, H, wintypes.UINT, wintypes.UINT, wintypes.UINT]),
+                (user32, "TranslateMessage", I, [P]),
+                (user32, "DispatchMessageW", ctypes.c_ssize_t, [P])):
+            f = getattr(lib, name)
+            f.restype, f.argtypes = res, args
+
+        class Startup(ctypes.Structure):
+            _fields_ = [("version", ctypes.c_uint32), ("callback", P),
+                        ("nothread", I), ("nocodecs", I)]
+        token, image, bitmap = P(), P(), H()
+        w, h = ctypes.c_uint(), ctypes.c_uint()
+        start = Startup(1, None, 0, 0)
+        if (gp.GdiplusStartup(ctypes.byref(token), ctypes.byref(start), None) or
+                gp.GdipCreateBitmapFromFile(png, ctypes.byref(image)) or
+                gp.GdipGetImageWidth(image, ctypes.byref(w)) or
+                gp.GdipGetImageHeight(image, ctypes.byref(h)) or
+                gp.GdipCreateHBITMAPFromBitmap(image, ctypes.byref(bitmap), 0xFF000000)):
+            raise OSError("cannot read " + png)
+        self.w, self.h = w.value, h.value
+        self.dc = g.CreateCompatibleDC(None)
+        g.SelectObject(self.dc, bitmap)
+        g.SetBkMode(self.dc, 1)                  # transparent
+        g.SetTextColor(self.dc, 0xD4CDCD)        # BGR of 205, 205, 212
+        # topmost, no taskbar button; a popup without a title
+        self.hwnd = user32.CreateWindowExW(
+            0x8 | 0x80, "STATIC", "", 0x80000000 | 0x100,   # SS_NOTIFY: takes clicks
+            (user32.GetSystemMetrics(0) - self.w) // 2,
+            (user32.GetSystemMetrics(1) - self.h) // 2,
+            self.w, self.h, None, None, None, None)
+        if not self.hwnd:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def text(self, line, y, points):
+        """One line where and how ewxShowSplash writes its own; returns the next y."""
+        px = round(points * self.gdi.GetDeviceCaps(self.dc, 90) / 72)
+        font = self.gdi.CreateFontW(-px, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0x22, "Arial")
+        old = self.gdi.SelectObject(self.dc, font)
+        self.gdi.TextOutW(self.dc, 277, y, line, len(line))
+        self.gdi.SelectObject(self.dc, old)
+        self.gdi.DeleteObject(font)
+        user32.InvalidateRect(self.hwnd, None, 0)
+        return y + round(px * 1.15) + 2
+
+    def show(self):
+        # ecce.vbs starts ECCE hidden; a program's first ShowWindow then
+        # hides, the second is obeyed (as in ewxShowSplash).
+        user32.ShowWindow(self.hwnd, 8)   # SW_SHOWNA
+        user32.ShowWindow(self.hwnd, 8)
+
+    def events(self):
+        """Handle what is waiting; False once the card was clicked."""
+        msg = wintypes.MSG()
+        while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
+            if msg.message in (self.WM_LBUTTONDOWN, self.WM_KEYDOWN, self.WM_QUIT):
+                return False
+            if msg.message == self.WM_PAINT and msg.hWnd == self.hwnd:
+                ps = ctypes.create_string_buffer(128)   # PAINTSTRUCT: 72 bytes
+                dc = user32.BeginPaint(self.hwnd, ps)
+                self.gdi.BitBlt(dc, 0, 0, self.w, self.h, self.dc, 0, 0, 0xCC0020)
+                user32.EndPaint(self.hwnd, ps)
+                continue
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+        return True
+
+    def close(self):
+        user32.DestroyWindow(self.hwnd)
+
+
 def main():
-    import wx
-    import wx.adv
     _declare_dpi_aware()
-    app = wx.App(False)
-    card = wx.Bitmap(os.path.join(ECCE_HOME, "data", "client", "pixmaps",
-                                  "ecce-splash.png"), wx.BITMAP_TYPE_PNG)
-    if not card.IsOk():
+    png = os.path.join(ECCE_HOME, "data", "client", "pixmaps", "ecce-splash.png")
+    if not os.path.exists(png):
         return 0
-
-    def drawn(lines):
-        bmp = card.GetSubBitmap(wx.Rect(0, 0, card.GetWidth(), card.GetHeight()))
-        dc = wx.MemoryDC(bmp)
-        dc.SetTextForeground(wx.Colour(205, 205, 212))
-        # Where and how ewxShowSplash writes its line.
-        dc.SetFont(wx.Font(wx.FontInfo(15).Family(wx.FONTFAMILY_SWISS)))
-        dc.DrawText(lines[0], 277, 190)
-        if len(lines) > 1:
-            dc.SetFont(wx.Font(wx.FontInfo(10).Family(wx.FONTFAMILY_SWISS)))
-            y = 222
-            for line in lines[1:]:
-                dc.DrawText(line, 277, y)
-                y += dc.GetCharHeight() + 2
-        dc.SelectObject(wx.NullBitmap)
-        return bmp
-
+    card = Card(png)
     EARLIER.update(running_organizers())
     first = "Starting ECCE %s…" % version() if version() else "Starting…"
-    splash = wx.adv.SplashScreen(
-        drawn([first]), wx.adv.SPLASH_CENTRE_ON_SCREEN | wx.adv.SPLASH_NO_TIMEOUT,
-        0, None, style=wx.BORDER_NONE | wx.FRAME_NO_TASKBAR | wx.STAY_ON_TOP)
-    # ecce.vbs starts ECCE hidden; a program's first ShowWindow then hides,
-    # the second is obeyed (as in ewxShowSplash).
-    user32.ShowWindow(splash.GetHandle(), 8)   # SW_SHOWNA
+    card.text(first, 190, 15)
+    card.show()
     start = time.monotonic()
     state = {"slow": False, "org": None, "org_at": 0.0, "scan": 0.0, "said": None}
 
     def done(why, say=None):
-        timer.Stop()
         log(why)
         state["said"] = say
-        splash.Destroy()
+        return True
 
-    def tick(_evt):
-        if not splash:
-            return
+    def tick():
+        """True when the card has to go."""
         now = time.monotonic()
         if organizer_window():
             return done("organizer window shown after %.0f s" % (now - start))
@@ -288,18 +363,21 @@ def main():
                         "started after %d minutes." % (NOSTART_S // 60))
         if not state["slow"] and now - start > SLOW_S:
             state["slow"] = True
-            win = splash.GetSplashWindow()
-            win.SetBitmap(drawn([
-                first,
-                "The first start after an install can take a minute",
-                "while security software checks the programs."]))
-            win.Refresh()
+            y = 222
+            for line in ("The first start after an install can take a minute",
+                         "while security software checks the programs."):
+                y = card.text(line, y, 10)
+        return False
 
     log("card shown; ECCE %s in %s" % (version(), ECCE_HOME))
-    timer = wx.Timer(splash)
-    splash.Bind(wx.EVT_TIMER, tick, timer)
-    timer.Start(250)
-    app.MainLoop()
+    checked = 0.0
+    while card.events():
+        if time.monotonic() - checked >= 0.25:
+            checked = time.monotonic()
+            if tick():
+                break
+        time.sleep(0.02)
+    card.close()
     if state["said"]:
         message(state["said"])
     return 0

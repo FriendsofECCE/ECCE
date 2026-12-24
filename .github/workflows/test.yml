@@ -195,8 +195,8 @@ jobs:
           # x11-utils: xdpyinfo/xwininfo, used to see whether a window
           #   actually appeared. glxinfo is in mesa-utils, separately.
           # mesa-utils: glxinfo, only to report whether GL is working.
-          # python3-wxgtk4.0: pulled in because the installed package's
-          #   codereg dialogs need it at runtime.
+          # python3-wxgtk4.0: only the tests need it, as the reference the
+          #   .dlg windows are compared with.
           sudo apt-get install -y \
             apache2 apache2-utils xvfb libgl1-mesa-dri x11-utils \
             mesa-utils mosquitto python3-wxgtk4.0

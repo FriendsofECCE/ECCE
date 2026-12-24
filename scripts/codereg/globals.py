@@ -16,7 +16,11 @@ import socket
 # Must be set before `import wx`.
 os.environ.setdefault("WXSUPPRESS_SIZER_FLAGS_CHECK", "1")
 
-import wx
+try:
+    import wx
+except ImportError:
+    import nowx
+    nowx.leave()
 
 app = wx.App()
 
@@ -162,7 +166,7 @@ class Globals:
               except ValueError:
                 pass
         except IndexError:
-            print("ERROR: wxPython code registration details dialog command line parameter missing!")
+            print("ERROR: code registration details dialog command line parameter missing!")
 
         if self.PortOut != 0:
           self.Socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

@@ -483,7 +483,8 @@ They offer the same settings and defaults as the Python versions, including
 COSMO solvent and custom dielectric constant, SCF and thread settings,
 geometry steps and gradient norm (kcal/mol/Å), and thermochemistry.
 Energy and Gradient have no run type settings. To use the Python versions instead, set
-`ECCE_PYTHON_DIALOGS=1`.
+`ECCE_PYTHON_DIALOGS=1`. They need wxPython (Debian: `python3-wxgtk4.0`);
+without it, and always on Windows and macOS, the C++ versions open.
 
 #### CREST and MLP (MACE) native Runtype Details
 
