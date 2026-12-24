@@ -1440,6 +1440,20 @@
     "stderr": "",
     "stdout": ""
   },
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-He2_cation_paired_orbitals/He2_cation_paired_orbitals.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTEKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogSGUgMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMC4wMDk3ODI0MTY3MzcKIEhlIDAuMDAwMDAwMDAwMDAwIDAuMDAwMDAwMDAwMDAwIDEuMDcwMjE3NTgzMjYzCg==",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJU0NGClRoZW9yeToJSEYKUnVuVHlwZToJR2VvVmliCkNoYXJnZToJMQpFUy5DaGVtU3lzLk11bHRpcGxpY2l0eToJMgpFUy5UaGVvcnkuRUNDRVFNLkxvZXdkaW46CTEKRVMuVGhlb3J5LkVDQ0VRTS5DSEVMUEc6CTEKRVMuVGhlb3J5LkVDQ0VRTS5NSzoJMQpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-He2_cation_paired_orbitals/stored/He2_cation_paired_orbitals/Outputs/He2_cation_paired_orbitals.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTEKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogSGUgMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMC4wMDk3ODI0MTY3MzcKIEhlIDAuMDAwMDAwMDAwMDAwIDAuMDAwMDAwMDAwMDAwIDEuMDcwMjE3NTgzMjYzCg==",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJU0NGClRoZW9yeToJSEYKUnVuVHlwZToJR2VvVmliCkNoYXJnZToJMQpFUy5DaGVtU3lzLk11bHRpcGxpY2l0eToJMgpFUy5UaGVvcnkuRUNDRVFNLkxvZXdkaW46CTEKRVMuVGhlb3J5LkVDQ0VRTS5DSEVMUEc6CTEKRVMuVGhlb3J5LkVDQ0VRTS5NSzoJMQpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
   "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-Li2/Li2.qmout": {
     "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTGkgMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgLTAuMDI5ODQ5MjY5MTQ1CiBMaSAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAyLjY5OTg0OTI2OTE0NQo=",
     "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50CkxpIGxpYnJhcnkgIjYtMzFHKiIKRU5ECkVuZE5hbWVCYXNpcwo=",

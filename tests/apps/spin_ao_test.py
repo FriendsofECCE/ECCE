@@ -7,7 +7,7 @@ orbitals named by shell.  Headless Builder scene commands, no input events.
     has both signs; closed-shell Ne offers none and says why in a tooltip;
   * Ne with improved virtual orbitals: the panel reports "Virtual orbitals:
     improved (IVO)", the table names 1s 2s 2p and "3s (virtual)";
-  * Ne MO Diagram levels carry the same names.
+  * the diagrams of a free atom name its shells the same way.
 
     ECCE_SPINAO_PNG=<dir>   also copy the window pictures there
 
@@ -86,7 +86,7 @@ def main():
             ivo = base.makeCalc(data, "neivo", source=os.path.join(RD, "ne-ivo"))
 
             out = run(display, o2, "o2",
-                      "hold 2\nmotable t\nmofield Spin Density\nbackground 1 1 1\n"
+                      "hold 2\nmofield Spin Density\nmotable t\nbackground 1 1 1\n"
                       "mopanel s\nmogrid g\nrotate 90\nviewall\nhold 2\n", shot=True)
             t = text(out, "t")
             check(re.search(r"^fieldTypes .*Spin Density", t, re.M) is not None,
@@ -98,11 +98,12 @@ def main():
 
             out = run(display, ne, "ne", "hold 2\nmotable t\nhold 1\n", shot=True)
             t = text(out, "t")
-            check("Spin Density" not in t.split("\n", 12)[-1] and
-                  re.search(r"^fieldTypes .*Spin", t, re.M) is None,
-                  "closed-shell Ne offers no Spin Density")
-            check(re.search(r"^fieldTypeTip .*open-shell", t, re.M) is not None,
-                  "the field-type choice says why")
+            su = text(run(display, ne, "nesurf",
+                          "hold 2\nmofield Density\nmotable t\nhold 1\n"), "t")
+            check(re.search(r"^fieldTypes .*Density", su, re.M) is not None and
+                  re.search(r"^fieldTypes .*Spin", su, re.M) is None,
+                  "closed-shell Ne offers densities, no Spin Density")
+            check("offered for open-shell" in su, "the field-type choice says why")
             check(re.search(r"^virtNote *$", t, re.M) is not None,
                   "no virtual-orbital note for a canonical run")
             check(re.search(r"^row .*\| 2p \|", t, re.M) is not None and
@@ -121,8 +122,10 @@ def main():
             run(display, f, "df", "hold 2\n", panel="MO Diagram",
                 env={"ECCE_MODIAGRAM_DUMP": dump})
             d = open(dump).read() if os.path.exists(dump) else ""
-            check("label=2p" in d and "label=3p" not in d,
-                  "open-shell F: the diagram has no 3p level")
+            #  A free atom's levels are drawn by shell (its empty 3p is there too).
+            shells = dict(re.findall(r"^shell (\S+) core=\d electrons=(\d+)", d, re.M))
+            check(shells.get("2p") == "5" and shells.get("3p", "0") == "0",
+                  "open-shell F: the diagram has its five electrons in 2p, none in 3p")
 
             out = run(display, ivo, "neivo", "hold 2\nmotable t\nhold 1\n", shot=True)
             t = text(out, "t")
@@ -137,9 +140,11 @@ def main():
                 run(display, url, name, "hold 2\n", panel="MO Diagram",
                     shot=True, env={"ECCE_MODIAGRAM_DUMP": dump})
                 d = open(dump).read() if os.path.exists(dump) else ""
-                check("label=2p" in d, "%s: the diagram names its 2p level" % name)
+                check(re.search(r"^shell 2p core=0 electrons=6 ", d, re.M) is not None,
+                      "%s: the diagram names its 2p level" % name)
                 if name == "divo":
-                    check("3s (virtual)" in d, "divo: diagram names 3s (virtual)")
+                    check(re.search(r"^shell 3s core=0 electrons=0 ", d, re.M) is not None,
+                          "divo: diagram names the virtual 3s")
         finally:
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
                            env=display.env(), timeout=120)

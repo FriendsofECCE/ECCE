@@ -39,10 +39,10 @@ def check(ok, what):
         failures.append(what)
 
 
-def output_text():
+def output_text(steps=80, zpe="0.0213456789"):
     lines = []
     e = -76.0
-    for step in range(1, 81):          # long enough to need trimming
+    for step in range(1, steps + 1):  # long enough to need trimming
         for cycle in range(1, 6):
             lines.append("progress scf cycle=%d energy=%.10f dE=%.2e/1e-10 "
                          "grad=%.2e/1e-07" % (cycle, e, 10.0 ** -cycle, 10.0 ** -cycle))
@@ -58,12 +58,12 @@ def output_text():
         lines.append("progress opt step=%d energy=%.10f maxgrad=1.00e-03/3e-04 "
                      "rmsgrad=5.00e-05/1e-04%s" % (step, e,
                      " dE=-1.00e-03/5e-06" if step > 1 else ""))
-    lines.append("progress opt step=80 converged=yes")
+    lines.append("progress opt step=%d converged=yes" % steps)
     for k in range(1, 19):
         lines.append("progress freq point=%d/18" % k)
     # an analytic Hessian's last lines: assembly, then the end line (same record)
     lines.append("progress freq point=18/18 pass=0 phase=assemble")
-    lines.append("progress freq point=18/18 done=yes real=3 imaginary=0 zpe=0.0213456789")
+    lines.append("progress freq point=18/18 done=yes real=3 imaginary=0 zpe=" + zpe)
     lines.append("energy_total -76.0800000000")
     lines.append("end_of_output")
     return "\n".join(lines) + "\n"
@@ -225,6 +225,17 @@ def main():
               and any(l.startswith("opt~ rmsgrad=") for l in texts[-1].splitlines()),
               "opt: the force histories are sent, the energy one is left out")
         check(n == 80, "opt history spans the whole job, past the 60 other stages keep (%d values)" % n)
+        #  A record that fits only while the first line is short (few messages,
+        #  no idle time) is trimmed all the same: the clock must not decide.
+        body = len(texts[-1].split("\n", 1)[1])
+        room = MSG_MAXLEN - len("jmPROG\0") - len("# seq=2 sent=1794515597.089 idle=0\n")
+        more, pad = divmod(room - body, 2 * len(",1.00e-03"))
+        with open(out, "w") as handle:
+            handle.write(output_text(80 + more, "0.0213456789" + "0" * pad))
+        full = [p for _, p in run(work, out, 1) if p.startswith("jmPROG\0")][-1]
+        kept = next(l for l in full.splitlines() if l.startswith("opt~ maxgrad=")).count(",") + 1
+        check(more % 10 and kept == (80 + more) // 10 * 10,
+              "history trimmed at the longest first line (%d steps, %d kept)" % (80 + more, kept))
         geo = [p for _, p in msgs if "\0GEOMTRACE\0" in p and "progress freq point=0/18" in p]
         check(len(geo) == 1, "the progress line inside a geometry block stays in that block")
         check_remember_and_second_file()

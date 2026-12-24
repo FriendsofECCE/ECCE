@@ -1045,10 +1045,10 @@ void WorkflowPanel::rebuildCodeBar()
   if (sig == p_codeSig) return;
   p_codeSig = sig;
   p_codeBar->Clear(true);
+  vector<wxWindow*> buttons;
   for (size_t i = 0; i < codes.size(); i++) {
     if (!CodeChoice::typeNameShown(codes[i].typeName)) continue;
-    p_codeBar->Add(new CodeButton(this, codes[i], [this, i]() { codeClicked(i); }),
-                   0, wxALL, 2);
+    buttons.push_back(new CodeButton(this, codes[i], [this, i]() { codeClicked(i); }));
   }
   if (hidden > 0) {
     wxButton *more = new wxButton(this, wxID_ANY,
@@ -1061,8 +1061,20 @@ void WorkflowPanel::rebuildCodeBar()
       wxWindow *frame = wxGetTopLevelParent(this);
       if (frame) frame->GetEventHandler()->ProcessEvent(ev);
     });
-    p_codeBar->Add(more, 0, wxALL, 2);
+    buttons.push_back(more);
   }
+  // The bar sets this panel's smallest height: one long column of all codes
+  // leaves the table below it too few rows, so it goes on in a next column.
+  const size_t perColumn = 8;
+  wxBoxSizer *columns = new wxBoxSizer(wxHORIZONTAL), *column = 0;
+  for (size_t i = 0; i < buttons.size(); i++) {
+    if (i % perColumn == 0) {
+      column = new wxBoxSizer(wxVERTICAL);
+      columns->Add(column, 0);
+    }
+    column->Add(buttons[i], 0, wxALL, 2);
+  }
+  p_codeBar->Add(columns, 0);
   p_codeBar->Add(new wxStaticText(this, wxID_ANY, "new step"), 0,
                  wxALIGN_CENTER_HORIZONTAL | wxTOP, 4);
   Layout();

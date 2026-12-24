@@ -10156,7 +10156,13 @@ static const struct { const char *name, *text; } kNotes[] = {
      "ECCE-QM, UHF/cc-pVTZ, optimisation and frequencies, orbitals "
      "localised. This calculation shows He2+, with two electrons in the "
      "bonding and one in the antibonding orbital, which makes a bond of half"
-     " the strength of the one in H2."},
+     " the strength of the one in H2. The orbitals are in two lists, one for "
+     "each spin; He2_cation_paired_orbitals has one list for both."},
+    {"He2_cation_paired_orbitals",
+     "He2+ (paired orbitals). ECCE-QM, restricted open-shell HF/cc-pVTZ, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of He2+ and their energies in one list, where an orbital has "
+     "2, 1 or 0 electrons; He2_cation has a list for each spin."},
     {"Li2",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the single sigma bond of Li2, built "

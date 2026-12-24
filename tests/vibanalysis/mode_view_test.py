@@ -228,7 +228,7 @@ def main():
                 check(r7[3] == d["modes"][7]["label"],
                       "gal: composition describes mode 7 as the table does: %s / %s"
                       % (r7[3], d["modes"][7]["label"]))
-                check("torsion" in r7[4], "gal: mode 7's contributions include torsions: %s" % r7[4])
+                check("torsion" in r7[5], "gal: mode 7's contributions include torsions: %s" % r7[5])
                 say("  composition mode 7: %s" % r7[1:])
             if os.path.exists(cp + ".png"):
                 shutil.copy(cp + ".png", os.path.join(png, "%s-composition.png" % calc))
