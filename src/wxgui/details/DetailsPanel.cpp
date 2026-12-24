@@ -303,6 +303,7 @@ void DetailsPanel::buildFooter()
   }
   fs->Add(bs, 0, wxEXPAND, 0);
   if (model_.hideMessage) msg_->Hide();
+  if (model_.hideFooter) footer_->Hide();
 }
 
 void DetailsPanel::itemUpdated(int i)

@@ -1,0 +1,37 @@
+# The settings of a Martini 3 membrane, shown in GROMACS Prepare (martini.gmxsource).
+# martini_source.py reads them by name and takes the first word of a lipid.
+
+dialog title="Membrane" message=hide
+
+list NONE = (none)
+list OWN = each its own
+list LIPIDS = POPC (one saturated and one unsaturated tail)|DPPC (two saturated tails)|DOPC (two unsaturated tails)|DLPC (two short saturated tails)|POPE (small head group)|DOPE (small head group)|POPG (negative head group)|DOPG (negative head group)|CHOL (cholesterol)|DAPC|DAPE|DAPG|DBPC|DBPE|DBPG|DCPC|DCPE|DCPG|DDPC|DDPE|DDPG|DEPC|DEPE|DEPG|DFPC|DFPE|DFPG|DGPC|DGPE|DGPG|DJPC|DJPE|DJPG|DKPC|DKPE|DKPG|DLPE|DLPG|DMPC|DMPE|DMPG|DNPC|DNPE|DNPG|DPPE|DPPG|DRPC|DRPE|DRPG|DSPC|DSPE|DSPG|DTPC|DTPE|DTPG|DUPC|DUPE|DUPG|DVPC|DVPE|DVPG|DXPC|DXPE|DXPG|DYPC|DYPE|DYPG|LFPC|LFPE|LFPG|MPPC|MSPC|OAPE|ODPC|ODPE|ODPG|OEPC|OEPE|OEPG|OLPC|OLPE|OLPG|PAPC|PAPE|PAPG|PDPC|PDPE|PDPG|PEPC|PEPE|PEPG|PFPC|PFPE|PFPG|PIPC|PIPE|PIPG|PLPC|PLPE|PLPG|PMPC|PQPC|PQPE|PQPG|PSPC|PSPE|PSPG|PYPC|PYPE|PYPG|SAPC|SAPE|SAPG|SDPC|SDPE|SDPG|SLPC|SLPE|SLPG|SMPC|SOPC|SOPE|SOPG|YOPC|YOPE|YOPG
+list MORE = (none)|POPC (one saturated and one unsaturated tail)|DPPC (two saturated tails)|DOPC (two unsaturated tails)|DLPC (two short saturated tails)|POPE (small head group)|DOPE (small head group)|POPG (negative head group)|DOPG (negative head group)|CHOL (cholesterol)|DAPC|DAPE|DAPG|DBPC|DBPE|DBPG|DCPC|DCPE|DCPG|DDPC|DDPE|DDPG|DEPC|DEPE|DEPG|DFPC|DFPE|DFPG|DGPC|DGPE|DGPG|DJPC|DJPE|DJPG|DKPC|DKPE|DKPG|DLPE|DLPG|DMPC|DMPE|DMPG|DNPC|DNPE|DNPG|DPPE|DPPG|DRPC|DRPE|DRPG|DSPC|DSPE|DSPG|DTPC|DTPE|DTPG|DUPC|DUPE|DUPG|DVPC|DVPE|DVPG|DXPC|DXPE|DXPG|DYPC|DYPE|DYPG|LFPC|LFPE|LFPG|MPPC|MSPC|OAPE|ODPC|ODPE|ODPG|OEPC|OEPE|OEPG|OLPC|OLPE|OLPG|PAPC|PAPE|PAPG|PDPC|PDPE|PDPG|PEPC|PEPE|PEPG|PFPC|PFPE|PFPG|PIPC|PIPE|PIPG|PLPC|PLPE|PLPG|PMPC|PQPC|PQPE|PQPG|PSPC|PSPE|PSPG|PYPC|PYPE|PYPG|SAPC|SAPE|SAPG|SDPC|SDPE|SDPG|SLPC|SLPE|SLPG|SMPC|SOPC|SOPE|SOPG|YOPC|YOPE|YOPG
+
+box label="Lipids" cols=2
+combo name=Lipid1 label="Lipid 1:" choices="@LIPIDS" default="POPC (one saturated and one unsaturated tail)" export=1
+float name=Share1 label="Share:" unit=% default=100.0 hard="[0..100]" export=1
+combo name=Lipid2 label="Lipid 2:" choices="@MORE" default="(none)" export=1
+float name=Share2 label="Share:" unit=% default=0.0 hard="[0..100]" export=1 enable_if="Lipid2 not in @NONE"
+combo name=Lipid3 label="Lipid 3:" choices="@MORE" default="(none)" export=1 show_if="Lipid2 not in @NONE"
+float name=Share3 label="Share:" unit=% default=0.0 hard="[0..100]" export=1 enable_if="Lipid3 not in @NONE" show_if="Lipid2 not in @NONE"
+combo name=Lipid4 label="Lipid 4:" choices="@MORE" default="(none)" export=1 show_if="Lipid3 not in @NONE"
+float name=Share4 label="Share:" unit=% default=0.0 hard="[0..100]" export=1 enable_if="Lipid4 not in @NONE" show_if="Lipid3 not in @NONE"
+
+box label="The two leaflets" cols=2
+combo name=Leaflets label="The lower leaflet:" choices="the same as the upper|each its own" default="the same as the upper" export=1
+note label=" "
+combo name=LowerLipid1 label="Lipid 1:" choices="@LIPIDS" default="POPC (one saturated and one unsaturated tail)" export=1 show_if="Leaflets in @OWN"
+float name=LowerShare1 label="Share:" unit=% default=100.0 hard="[0..100]" export=1 show_if="Leaflets in @OWN"
+combo name=LowerLipid2 label="Lipid 2:" choices="@MORE" default="(none)" export=1 show_if="Leaflets in @OWN"
+float name=LowerShare2 label="Share:" unit=% default=0.0 hard="[0..100]" export=1 enable_if="LowerLipid2 not in @NONE" show_if="Leaflets in @OWN"
+combo name=LowerLipid3 label="Lipid 3:" choices="@MORE" default="(none)" export=1 show_if="Leaflets in @OWN && LowerLipid2 not in @NONE"
+float name=LowerShare3 label="Share:" unit=% default=0.0 hard="[0..100]" export=1 enable_if="LowerLipid3 not in @NONE" show_if="Leaflets in @OWN && LowerLipid2 not in @NONE"
+combo name=LowerLipid4 label="Lipid 4:" choices="@MORE" default="(none)" export=1 show_if="Leaflets in @OWN && LowerLipid3 not in @NONE"
+float name=LowerShare4 label="Share:" unit=% default=0.0 hard="[0..100]" export=1 enable_if="LowerLipid4 not in @NONE" show_if="Leaflets in @OWN && LowerLipid3 not in @NONE"
+
+box label="Size, water and salt"
+int name=LipidsPerLeaflet label="Lipids in each leaflet:" default=64 hard="[16..1000]" export=1
+int name=WaterPerLipid label="Water beads per lipid (one bead is four water molecules):" default=15 hard="[5..100]" export=1
+float name=Salt label="Salt, NaCl:" unit=mol/L default=0.15 hard="[0..2]" export=1
+float name=Temperature label="Temperature:" unit=K default=310.0 hard="[250..400]" export=1

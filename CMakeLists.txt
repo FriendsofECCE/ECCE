@@ -634,6 +634,8 @@ ecce_library(eccewxguimd src/wxgui/mdtools)
 target_compile_definitions(eccewxguimd PRIVATE ${wxWidgets_DEFINITIONS})
 target_include_directories(eccewxguimd PRIVATE ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(eccewxguimd PRIVATE ${wxWidgets_LIBRARIES})
+# GROMACS Prepare shows the dialog a code pack brings for its source.
+target_link_libraries(eccewxguimd PUBLIC ecce-details-wx)
 
 ecce_library(eccewxguibasis src/wxgui/basistools)
 target_compile_definitions(eccewxguibasis PRIVATE ${wxWidgets_DEFINITIONS})

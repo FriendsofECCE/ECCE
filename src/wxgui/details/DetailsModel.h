@@ -88,6 +88,7 @@ public:
   std::string title, helpURL;
   int minWidth = 0;
   bool hideMessage = false;
+  bool hideFooter = false;    // a page with buttons and messages of its own
 
   int find(const std::string& name) const;
   // Applies the restore file, reports every setting, runs the dependencies.
