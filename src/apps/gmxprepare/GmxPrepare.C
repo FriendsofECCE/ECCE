@@ -698,6 +698,7 @@ string GmxPrepare::runTestCommand(const string& line)
       if (sp == string::npos) return "usage: set <field> <value>";
       string message;
       bool ok = p_panel->testSet(arg.substr(0, sp), arg.substr(sp + 1), message);
+      std::replace(message.begin(), message.end(), '\n', ' ');   // one line for each answer
       return ok ? "ok" : "refused: " + message;
    } else if (cmd == "frame") {   // as if the user pulled the window to W H
       int w = 0, h = 0;

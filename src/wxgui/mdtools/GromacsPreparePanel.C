@@ -552,7 +552,7 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   left->Add(p_boxSizer, 0, wxALL | wxEXPAND, 4);
 
   // ---- a source from a code pack ----
-  sb = new wxStaticBoxSizer(wxVERTICAL, this, _("Settings"));
+  sb = packBox(_("Settings"));
   box = sb->GetStaticBox();
   p_packHost = new wxPanel(box);
   p_packHost->SetSizer(new wxBoxSizer(wxVERTICAL));

@@ -26,6 +26,7 @@ class ewxTextCtrl;
 class wxStaticBox;
 class wxTextCtrl;
 class wxSizer;
+class wxStaticBoxSizer;
 class wxWindow;
 
 /**
@@ -148,6 +149,7 @@ class GromacsPreparePanel : public ewxPanel
       struct PackPage;
       static vector<PackSource> findPacks();
       wxSizer *makePackText();
+      wxStaticBoxSizer *packBox(const wxString& title);
       bool placePackText();
       void OnPageSize(wxSizeEvent&);
       bool buildAndTell(bool withDialog, std::string& message);

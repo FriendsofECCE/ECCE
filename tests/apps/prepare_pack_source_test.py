@@ -46,7 +46,7 @@ def mdp(task):
 def has(task, what, **wanted):
     got = mdp(task)
     bad = ["%s = %s, not %s" % (k, got.get(k.replace("_", "-")), v)
-           for k, v in wanted.items() if got.get(k.replace("_", "-"), "").lower() != v]
+           for k, v in wanted.items() if got.get(k.replace("_", "-"), "").lower() != v.lower()]
     check(not bad, "%s%s" % (what, ": " + "; ".join(bad) if bad else ""))
 
 
@@ -183,7 +183,7 @@ def shots(w, ed, step):
             w.shot(ed, "%s-%s" % (step, tab.lower().replace(" ", "-")))
 
 
-def untouched(w, url):
+def untouched(w, url, folder):
     """Without a topology that asks for something the editor is as it always was."""
     ed = w.open("mddynamics", "MDDynamics", url)
     try:
@@ -191,6 +191,16 @@ def untouched(w, url):
         check("reaction" not in run and "Membrane" not in run, "before Build, Equilibrate has ECCE's own settings")
         check(not any("taken over" in t for t in said(ed)), "and nothing is said of taking over")
         check("asks for" not in ed.cmd("verify-checks"), "nor by Verify")
+        ed.cmd("pairlist-set 25")
+        check(ed.cmd("save") == "ok", "a pair list interval is typed and saved")
+        has(folder, "it is in the .mdp", nstlist="25")
+    finally:
+        ed.close()
+    ed = w.open("mddynamics", "MDDynamics", url)
+    try:
+        ed.cmd("pairlist-set 10")
+        check(ed.cmd("save") == "ok", "and set back")
+        has(folder, "ECCE's own 10 is in the .mdp", nstlist="10")
     finally:
         ed.close()
 
@@ -242,6 +252,7 @@ def later(w, urls, folders):
         ed.cmd("run-set extra epsilon_r = 1")
         text = ed.cmd("verify-checks")
         check("Martini 3" in text and "epsilon-r is 1, it asks for 15" in text, "Verify names what differs: " + text[:200])
+        check("Prepare has not run yet" in text, "and says that the system is the one Prepare built")
         w.shot(ed, "changed")
     finally:
         ed.close()
@@ -278,7 +289,7 @@ def main():
         folders = {k: u.replace("file://", "").rstrip("/") for k, u in urls.items()}
         with xdisplay.Display(screen="1366x768x24") as display:
             w = Windows(s, build, display, args.png)
-            untouched(w, urls["equilibrate"])
+            untouched(w, urls["equilibrate"], folders["equilibrate"])
             prepare(w, urls["prepare"], folders["prepare"])
             later(w, urls, folders)
     finally:

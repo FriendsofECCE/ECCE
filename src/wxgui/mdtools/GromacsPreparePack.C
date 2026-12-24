@@ -63,9 +63,30 @@ const GromacsPreparePanel::PackSource *GromacsPreparePanel::packSource() const
   return 0;
 }
 
+// wxGTK counts the width a box was given once as the width it needs, so it
+// would never become narrower again: only what is in the box counts here.
+class PackBoxSizer : public wxStaticBoxSizer
+{
+  public:
+    PackBoxSizer(wxWindow *parent, const wxString& title)
+      : wxStaticBoxSizer(wxVERTICAL, parent, title) {}
+    wxSize CalcMin() override
+    {
+      int top = 0, other = 0;
+      GetStaticBox()->GetBordersForSizer(&top, &other);
+      const wxSize in = wxBoxSizer::CalcMin();
+      return wxSize(in.x + 2 * other, in.y + top + other);
+    }
+};
+
+wxStaticBoxSizer *GromacsPreparePanel::packBox(const wxString& title)
+{
+  return new PackBoxSizer(this, title);
+}
+
 wxSizer *GromacsPreparePanel::makePackText()
 {
-  wxStaticBoxSizer *sb = new wxStaticBoxSizer(wxVERTICAL, this, _("What was built"));
+  wxStaticBoxSizer *sb = packBox(_("What was built"));
   p_packText = new wxTextCtrl(sb->GetStaticBox(), wxID_ANY, wxEmptyString, wxDefaultPosition,
                               wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP);
   p_packText->SetMinSize(wxSize(40 * GetTextExtent("0").x, 13 * GetCharHeight()));
@@ -223,6 +244,7 @@ bool GromacsPreparePanel::buildPack(bool withDialog, string& message)
     return false;
   }
   if (status != 0) {
+    se.erase(se.find_last_not_of(" \n") + 1);
     size_t from = se.size() > 600 ? se.size() - 600 : 0;
     while (from < se.size() && (se[from] & 0xc0) == 0x80) from++;    // not inside a letter
     message = se.empty() ? src->builder + " failed." : se.substr(from);
@@ -239,20 +261,29 @@ bool GromacsPreparePanel::buildPack(bool withDialog, string& message)
   argv.push_back(out + "/topol.top");
   argv.push_back(out + "/conf.gro");
   argv.push_back(dir + "/beads.mvm");
-  bool drawn = false;
-  if (runBuilder(argv, U(src->label), _("Drawing the system..."), withDialog, so, se, status) &&
-      status == 0) {
+  string undrawn;                       // why there are no beads to show
+  if (!runBuilder(argv, U(src->label), _("Drawing the system..."), withDialog, so, se, status))
+    undrawn = "gmx_beads.py could not be started.";
+  else if (status != 0)
+    undrawn = se.empty() ? "gmx_beads.py failed." : se;
+  else {
     std::ifstream in((dir + "/beads.mvm").c_str());
     Fragment made;
     MdTask *t = task();
-    drawn = in && t != 0 && made.restoreMVM(in, 1.0, false) && storeStructure(t, made);
+    if (!in) undrawn = "Its particles are not all beads.";
+    else if (!made.restoreMVM(in, 1.0, false)) undrawn = "The beads could not be read.";
+    else if (t == 0 || !storeStructure(t, made)) {
+      undrawn = t ? t->messages() : "";
+      if (undrawn.empty()) undrawn = "The task's folder did not accept the beads.";
+    }
   }
   showPackText();
   changed();
   // The text may be below the visible part of the page: its first line here too.
   const string& all = p_model->builtText();
   message = "The system has been built: " + all.substr(0, all.find('\n')) + "\nSave, then Launch.";
-  if (!drawn) message += " The Viewer cannot draw it and keeps what it showed before.";
+  if (!undrawn.empty())
+    message += " The Viewer cannot draw it and keeps what it showed before: " + undrawn;
   return true;
 }
 
