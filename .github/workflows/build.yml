@@ -460,8 +460,10 @@ jobs:
       # The GROMACS study's scripts on Homebrew's gmx (docs/GROMACS.md).
       # They need no build, so this runs whatever the build did; it is
       # allowed to fail until it has been seen to pass on a runner.
+      # Not on Intel: with no Intel bottles, brew builds gromacs and upgrades
+      # cmake from source, past the step timeout, and leaves ctest unlinked (#1456).
       - name: GROMACS MD study suite
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_gromacs != true }}
+        if: ${{ matrix.arch == 'arm64' && (github.event_name != 'workflow_dispatch' || inputs.skip_gromacs != true) }}
         continue-on-error: true
         timeout-minutes: 15
         env:
@@ -474,7 +476,10 @@ jobs:
       # when the first-start question is asked and what each answer writes
       # (#240; its window needs wxPython, which the app does not bundle yet).
       - name: Editor and terminal commands, first-start answers
-        run: cd build-cmake && ctest -R '^(editor_command|macos_terminal|first_start_question)$' --output-on-failure
+        # The Intel image's cmake has no ctest on PATH (#1456): use the one CMake recorded.
+        run: |
+          cd build-cmake
+          "$(sed -n 's/^CMAKE_CTEST_COMMAND:INTERNAL=//p' CMakeCache.txt)" -R '^(editor_command|macos_terminal|first_start_question)$' --output-on-failure
 
       # Does it run? (#133) Starts the installed apps on the runner's
       # logged-in desktop and screenshots them.  Allowed to fail; the
