@@ -27,7 +27,7 @@ More pictures and the full feature list: [ECCE overview](docs/OVERVIEW.md).
 Download from the [releases page](https://github.com/FriendsofECCE/ECCE/releases).
 
 * **ECCE 9** (latest
-  [9.7.1](https://github.com/FriendsofECCE/ECCE/releases/tag/v9.7.1)),
+  [9.7.2](https://github.com/FriendsofECCE/ECCE/releases/tag/v9.7.2)),
   for Linux, macOS and Windows: the recommended version. The macOS and
   Windows clients are experimental.
 * **ECCE 8.18.x** (latest
@@ -63,7 +63,7 @@ release is kept there; see [FriendsofECCE/apt](https://github.com/FriendsofECCE/
 
 On main, not in a package yet: see the [work plan](https://github.com/FriendsofECCE/ECCE/wiki/Work-plan).
 
-What 9.7.0 brought: [release notes](docs/release-notes-9.7.0.md); fixes in 9.7.1: [release notes](docs/release-notes-9.7.1.md).
+What 9.7.0 brought: [release notes](docs/release-notes-9.7.0.md); fixes: [9.7.1](docs/release-notes-9.7.1.md), [9.7.2](docs/release-notes-9.7.2.md).
 
 ## First steps
 
