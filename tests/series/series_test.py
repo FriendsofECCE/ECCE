@@ -120,7 +120,7 @@ def main():
                     check(re.search(r"(?m)^\s*\*\s*xyz\s+%d\s+2" % charge, deck) is not None,
                           "%s: charge %d and a doublet in the deck" % (os.path.basename(ion), charge))
                 if code == "g16":
-                    check(re.search(r"(?m)^\s*%d[ ,]+2\s*$" % charge, deck) is not None,
+                    check(re.search(r"(?m)^\s*%d[ ,]+2\s*(!.*)?$" % charge, deck) is not None,
                           "%s: charge %d and a doublet in the deck" % (os.path.basename(ion), charge))
                 check(not re.search(r"(?i)\bopt\b", deck),
                       "%s: no optimisation" % os.path.basename(ion))
