@@ -41,6 +41,7 @@ parsers/nwchem.orbocc
 parsers/nwchem.orbsym
 parsers/nwchem.quadpole
 parsers/nwchem.scalar
+parsers/nwchem.scffailed
 parsers/nwchem.spindipole
 parsers/nwchem.spinspin
 parsers/nwchem.symlab
