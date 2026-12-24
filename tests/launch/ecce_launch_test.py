@@ -387,6 +387,30 @@ def main():
               "a stored 4 GPUs moved to a 1-GPU queue is refused")
         rc, out, err = run("procs=0", urls["swap"])
         check(rc == 64 and "procs= needs" in err, "procs=0 is a usage error (rc=%s)" % rc)
+
+        #  A launch replaces the machine settings the open Machine Browser's
+        #  list points to; its 5 s timer read them after that (#1491).
+        send("start MachineBrowser")
+        check("MachineBrowser=1" in send("inprocess"), "the Machine Browser is open")
+        mach = os.path.join(s.state, ".ECCE", "MyMachines")
+        with open(mach) as h:
+            row = h.read().splitlines()[0].split("\t")
+        with open(mach, "a") as h:
+            h.write("\t".join(["later", "later.invalid"] + row[2:]) + "\n")
+        listed = False
+        for n in range(3):
+            rc, out, err = run(urls["one"])
+            time.sleep(12)
+            answer = send("inprocess")
+            if not check("MachineBrowser=1" in answer,
+                         "launch %d with the Machine Browser open: ECCE goes on (%s)"
+                         % (n + 1, answer[:60])):
+                break
+        names = [l for l in open(olog, errors="replace").read().splitlines()
+                 if l.startswith("[MACHBROWSER] list:")]
+        check(bool(names) and " later" in names[-1],
+              "the list shows a machine added to the files after a launch (%s)"
+              % (names[-1:] or "no list"))
     finally:
         if org and org.poll() is None:
             org.terminate()
