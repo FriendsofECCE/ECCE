@@ -173,11 +173,16 @@ self-consistent field oscillate. Smear the occupations:
 **Verify** in Final Edit, and the check before a launch, compare the input with
 the rules above. They warn and never stop you:
 
-- the wavefunction cutoff is far below what a pseudopotential file suggests
-  (less than about two thirds; the tested SSSP values can lie a little below
-  the number in the file). A file without a suggestion is not judged;
-- the grid has less than half of the k-points the rule of 25 Å or 50 Å gives;
-- the empty space round a molecule or across a slab is less than 8 Å.
+- the wavefunction cutoff is less than 0.65 of what a pseudopotential file
+  suggests. The tested SSSP values can lie below the number in the file, for
+  silicon 30 instead of 44 Ry (0.69). A file without a suggestion is not judged;
+- few k-points for the cell: grid number times cell length is below 21 Å for a
+  metal or below 12.5 Å for anything else. 21 Å is the coarsest grid of the
+  published protocols, meant for tests only (G. de Miranda Nascimento et al.,
+  *npj Comput. Mater.* 2026, 12, 272); 12.5 Å is half of the rule above;
+- the empty space round a molecule or across a slab is less than 8 Å. 10 Å or
+  more was enough for the surface energies of the elements (R. Tran et al.,
+  *Sci. Data* 2016, 3, 160080).
 
 The last two need the cell and the positions in the input as ECCE writes them.
 

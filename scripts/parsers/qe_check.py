@@ -132,7 +132,7 @@ def geometry(cell, positions):
         f = scale[cell['option']]
         a = [[float(x) * f for x in w[:3]] for _, w in cell['rows'][:3]]
         xyz = [[float(x) for x in w[1:4]] for _, w in positions['rows']]
-        if len(a) != 3 or len(xyz) < 2 or positions['option'] not in ('angstrom', 'bohr', 'crystal'):
+        if len(a) != 3 or not xyz or positions['option'] not in ('angstrom', 'bohr', 'crystal'):
             return None
         cross = [[a[(i + 1) % 3][(k + 1) % 3] * a[(i + 2) % 3][(k + 2) % 3] -
                   a[(i + 1) % 3][(k + 2) % 3] * a[(i + 2) % 3][(k + 1) % 3] for k in range(3)] for i in range(3)]
@@ -284,7 +284,8 @@ def part(lines, base, finding):
         if not folder.startswith('/'):
             folder = os.path.join(os.path.dirname(DECK or '.'), folder)
         asks = [(suggestedCutoff(os.path.join(folder, w[2])) or 0, w[0]) for _, w in species if len(w) > 2]
-        # Tested libraries (SSSP) get by with about two thirds of what the files say.
+        # Of the SSSP 1.3 (PBE, efficiency) files that name a cutoff, silicon's tested value
+        # lies furthest below it: 30 of 44 Ry, 0.69.  All others are above 0.8.
         if asks and wfc < 0.65 * max(asks)[0]:
             say('UNSURE', at(system, 'ecutwfc'), 'cutoff', 'ecutwfc = {:g} Ry is low for {}: its pseudopotential file '
                 'suggests {:g} Ry.  Raise it, or check that the result no longer changes with a higher one.'.format(
@@ -372,7 +373,9 @@ def part(lines, base, finding):
         else:
             finding('GOOD', at(system, 'ibrav'), 'cell', 'The cell comes from ibrav = {}.'.format(ibrav))
 
-    # the k-point grid and the empty space against the size of the cell
+    # The k-point grid and the empty space against the size of the cell.  Surface energies are
+    # converged with 10 A of vacuum and 50 A / length k-points for metals (Tran et al., Sci. Data
+    # 2016, 3, 160080); 8 A leaves room for a molecule in a box of 10 A.
     axes = geometry(cell, cards['ATOMIC_POSITIONS']) if cell and 'ATOMIC_POSITIONS' in cards else None
     if axes:
         near = ['{} ({:.1f} \u00c5)'.format('abc'[i], x[1]) for i, x in enumerate(axes) if 4.5 < x[1] < 8]
@@ -387,14 +390,18 @@ def part(lines, base, finding):
                 all(re.fullmatch(r'[1-9]\d*', x) for x in kp['rows'][0][1][:3]):
             grid, where = [int(x) for x in kp['rows'][0][1][:3]], kp['rows'][0][0]
         if grid:
-            target = 50.0 if occ == 'smearing' else 25.0
-            # Half the target: a coarse grid can be a choice, a very coarse one is a slip.
+            # Smearing alone does not make a metal: quartz is often run with it.
+            metal = occ == 'smearing' and elems and all(e in METALS for e in elems)
+            target = 50.0 if metal else 25.0
+            # A metal: coarser than 0.30/A, the "fast" protocol for tests in Nascimento et al.,
+            # npj Comput. Mater. 2026, 12, 272.  Others need far fewer: half the rule's number.
+            least = 21.0 if metal else 12.5
             coarse = ['{} ({} x {:.1f} \u00c5)'.format('abc'[i], n, x[0]) for i, (n, x) in enumerate(zip(grid, axes))
-                      if x[1] <= 4.5 and n * x[0] < target / 2]
+                      if x[1] <= 4.5 and n * x[0] < least]
             if coarse:
                 say('UNSURE', where, 'k-points', 'Few k-points for this cell along {}: points times cell length should '
                     'be about {:.0f} \u00c5 ({}).  Compare with a finer grid.'.format(', '.join(coarse), target,
-                    'smearing, metals' if occ == 'smearing' else 'insulators'))
+                    'metals' if metal else 'insulators'))
 
     # relax needs the ions namelists
     if calc in ('relax', 'md', 'vc-relax', 'vc-md') and 'ions' not in nl:
