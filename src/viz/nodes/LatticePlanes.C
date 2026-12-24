@@ -47,7 +47,7 @@ const char *LatticePlanes::colourName(int slot)
   return n[slot & 3];
 }
 
-void LatticePlanes::update(LatticeDef *lattice)
+void LatticePlanes::update(LatticeDef *lattice, const char *lengthSymbol)
 {
   p_root->removeAllChildren();
   p_report.clear();
@@ -79,9 +79,9 @@ void LatticePlanes::update(LatticeDef *lattice)
     float col[3];
     colour((int)s, col);
     char line[160];
-    snprintf(line, sizeof line, "(%d %d %d)%s  d = %.4f \xC3\x85, %d in the cell, %s%s\n",
+    snprintf(line, sizeof line, "(%d %d %d)%s  d = %.4f %s, %d in the cell, %s%s\n",
              sp.h, sp.k, sp.l, sp.family ? " family" : "", LatticePlane::dSpacing(cell, sp.h, sp.k, sp.l),
-             (int)polys.size(), colourName((int)s), polys.empty() ? " (none cuts it)" : "");
+             lengthSymbol, (int)polys.size(), colourName((int)s), polys.empty() ? " (none cuts it)" : "");
     p_report += line;
     for (const auto& poly : polys) {
       SoSeparator *shape = new SoSeparator;
