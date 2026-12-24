@@ -23,6 +23,12 @@ using std::vector;
 
 namespace {
 wxString U(const string& s) { return wxString::FromUTF8(s.c_str()); }
+
+// `parent` as it was before events were handled; 0 is never gone.
+bool gone(wxWindow *parent, const wxWeakRef<wxWindow>& now)
+{
+  return parent && (!now || now->IsBeingDeleted());
+}
 }
 
 vector<ReconnectSelected::Row> ReconnectSelected::plan(const vector<TaskJob*>& tasks)
@@ -98,7 +104,9 @@ void ReconnectSelected::run(wxWindow *parent, vector<Row>& rows, bool progress,
   for (const Row& r : rows) if (r.eligible()) total++;
 
   DeferMessages defer;
-  wxProgressDialog *pd = 0;
+  //  Both can be gone after any handling of events.
+  wxWeakRef<wxWindow> window(parent);
+  wxWeakRef<wxProgressDialog> pd;
   if (progress)
     pd = new wxProgressDialog("Reconnect Selected", "Starting...", (int)total,
                               parent, wxPD_CAN_ABORT | wxPD_AUTO_HIDE | wxPD_SMOOTH);
@@ -108,13 +116,17 @@ void ReconnectSelected::run(wxWindow *parent, vector<Row>& rows, bool progress,
     if (pd) {
       string msg = "Reconnecting " + std::to_string(n) + " of " +
                    std::to_string(total) + " \xE2\x80\x93 " + r.plan.name;
-      if (!pd->Update((int)n - 1, U(msg))) break;
+      const bool on = pd->Update((int)n - 1, U(msg));
+      if (gone(parent, window)) return;
+      if (!on) break;
     }
     r.attempted = true;
-    r.ok = one(r, pd);
+    r.ok = one(r, pd.get());
+    if (gone(parent, window)) return;
     if (pd && pd->WasCancelled()) break;
   }
-  if (pd) { pd->Update((int)total); delete pd; }
+  if (pd) pd->Update((int)total);
+  if (pd) delete pd.get();
 }
 
 ReconnectSelected::DeferMessages::DeferMessages()
@@ -151,16 +163,16 @@ bool pumpUntil(wxWindow *parent, wxProgressDialog *pd, const wxString& msg,
   wxWeakRef<wxWindow> window(parent);
   const auto t0 = std::chrono::steady_clock::now();
   while (!done()) {
-    const bool gone = parent && !window;
-    if (!gone && !pd && !own.made &&
+    if (gone(parent, window)) return false;
+    if (!pd && !own.made &&
         std::chrono::steady_clock::now() - t0 > std::chrono::seconds(1))
       own.make(msg, parent);
-    wxProgressDialog *d = gone ? 0 : pd ? pd : own.dialog.get();
-    if (gone || (d && !d->Pulse(msg))) return false;
+    wxProgressDialog *d = pd ? pd : own.dialog.get();
+    if (d && !d->Pulse(msg)) return false;
     wxTheApp->Yield(true);
     wxMilliSleep(50);
   }
-  return true;
+  return !gone(parent, window);
 }
 }
 
@@ -199,13 +211,14 @@ bool ReconnectSelected::runRemote(wxWindow *parent, wxProgressDialog *pd,
     st->problem = thrown;
     st->done = true;
   });
-  const bool finished = pumpUntil(parent, pd, U(what), [st]() {
+  wxWeakRef<wxWindow> window(parent);
+  pumpUntil(parent, pd, U(what), [st]() {
     std::lock_guard<std::mutex> lock(st->mu);
     return st->done;
   });
   std::lock_guard<std::mutex> lock(st->mu);
   if (st->done) RCommand::applyDeferredPassCache();
-  if (!finished && !st->done) return false;
+  if (!st->done || gone(parent, window)) return false;
   result = st->ok;
   if (problem) *problem = st->problem;
   return true;
@@ -246,35 +259,21 @@ bool ReconnectSelected::openLogin(wxWindow *parent, wxProgressDialog *pd,
     st->done = true;
   });
 
-  const wxString msg = U("Connecting to " + login.machine + "...");
-  wxWindowDisabler off(pd);
-  WaitDialog own;
   wxWeakRef<wxWindow> window(parent);
-  const auto t0 = std::chrono::steady_clock::now();
-  for (;;) {
-    {
-      std::lock_guard<std::mutex> lock(st->mu);
-      if (st->done) break;
-    }
-    const bool gone = parent && !window;
-    if (!gone && !pd && !own.made &&
-        std::chrono::steady_clock::now() - t0 > std::chrono::seconds(1))
-      own.make(msg, parent);
-    wxProgressDialog *d = gone ? 0 : pd ? pd : own.dialog.get();
-    if (gone || (d && !d->Pulse(msg))) {
-      std::lock_guard<std::mutex> lock(st->mu);
-      if (!st->done) {
-        st->abandoned = true;
-        why = "Cancelled while connecting to " + login.machine;
-        if (cancelled) *cancelled = true;
-        return false;
-      }
-      break;
-    }
-    wxTheApp->Yield(true);
-    wxMilliSleep(50);
+  pumpUntil(parent, pd, U("Connecting to " + login.machine + "..."), [st]() {
+    std::lock_guard<std::mutex> lock(st->mu);
+    return st->done;
+  });
+  std::lock_guard<std::mutex> lock(st->mu);
+  if (st->done) RCommand::applyDeferredPassCache();
+  if (!st->done || gone(parent, window)) {
+    st->abandoned = true;
+    //  Logging out can take seconds, too long for this thread.
+    if (RCommand *late = st->conn) BackgroundWork::start([late]() { delete late; });
+    why = "Cancelled while connecting to " + login.machine;
+    if (cancelled) *cancelled = true;
+    return false;
   }
-  RCommand::applyDeferredPassCache();
   conn = st->conn;
   if (!conn) {
     why = "Unable to connect to " + login.machine +
@@ -288,6 +287,44 @@ bool ReconnectSelected::openLogin(wxWindow *parent, wxProgressDialog *pd,
     return false;
   }
   return true;
+}
+
+void ReconnectSelected::Wait::check() const
+{
+  if (!p_window || p_window->IsBeingDeleted()) throw WindowGone();
+}
+
+bool ReconnectSelected::Wait::run(const std::function<void()>& action)
+{
+  try {
+    check();
+    action();
+    check();
+  } catch (const WindowGone&) {
+    return false;
+  }
+  return true;
+}
+
+JobCatchUp::LoginFn ReconnectSelected::Wait::login(wxProgressDialog *pd,
+                                                   bool *cancelled)
+{
+  return [this, pd, cancelled](const RCommandLogin& l, RCommand*& c, string& why) {
+    check();
+    const bool ok = openLogin(p_window.get(), pd, l, c, why, cancelled);
+    check();
+    return ok;
+  };
+}
+
+JobCatchUp::RemoteFn ReconnectSelected::Wait::remote(wxProgressDialog *pd)
+{
+  return [this, pd](const string& what, const std::function<bool()>& work, bool& result) {
+    check();
+    const bool ended = runRemote(p_window.get(), pd, what, work, result, &problem);
+    check();
+    return ended;
+  };
 }
 
 string ReconnectSelected::listing(const vector<Row>& rows)

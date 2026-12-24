@@ -210,8 +210,18 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
       return true;
     };
     const string machine = calc->launchdata().machine;
-    if (!remote) ok = work();
-    else if (!remote("Copying the job monitor to " + machine + "...", work, ok)) {
+    const string url = calc->getURL().toString();
+    bool waited = true;
+    try {
+      if (!remote) ok = work();
+      else waited = remote("Copying the job monitor to " + machine + "...", work, ok);
+    } catch (...) {
+      //  The Organizer's window went in the wait, and the calculation with
+      //  it: the next session takes the job up.
+      WaitingJobs::add(url);
+      throw;
+    }
+    if (!waited) {
       message = "Cancelled while copying the job monitor to " + machine;
       leaveWaiting(calc, message);
       return false;

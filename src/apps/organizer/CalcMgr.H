@@ -35,6 +35,7 @@
 
 #include "comm/LaunchBatch.H"
 #include "LaunchSelected.H"
+#include "ReconnectSelected.H"
 #include "dsm/TaskJob.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/ResourceType.H"
@@ -565,6 +566,8 @@ public:
   // Session start (#208): catch up calculations waiting for login.
   void catchUpWaitingJobs();
   bool stopOldMonitor(const EcceURL& url);
+  bool waitFor(const std::function<void(ReconnectSelected::Wait&)>& action,
+               string *problem = 0);
   string p_reconnectNote;   // the single Reconnect's last message (test hook)
   // Re-parses started and not yet ended (URL -> name), and those that failed.
   std::map<string, string> p_reparsing;

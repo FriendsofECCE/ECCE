@@ -286,7 +286,7 @@ string RunMgmt::terminate(const TaskJob *calc, const LoginFn& login,
                "job " + id + " may still take effect";
       }
       ret = st->ret;
-      there = issued;
+      there = issued || st->issued;   // also when the rest of the work threw
     }
     if (!there) const_cast<TaskJob*>(calc)->killRequested(false);
 

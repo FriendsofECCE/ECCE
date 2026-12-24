@@ -125,6 +125,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A host that accepts TCP but never sends the ssh banner: bounded connect, no libssh retry after a timeout, Organizer connects off the GUI thread with a working Cancel](silent-host-connect.md)
 - [Where the window stops answering: ECCE_STALL_LOG, the table of pauses found, Terminate and Check Job off the GUI thread (#628)](window-pauses-628.md)
 - [A failed SSH connect remade every added root](server-roots-remade-during-a-login-wait-780.md) - items held across a login wait were freed (#780)
+- [The window can be gone after every wait](window-gone-after-a-wait-780.md) - `CalcMgr::waitFor`; callers check a weak reference before they go on (#780, #628)
 - [The 25 s portal wait is wxWidgets' colour-scheme question; an empty GTK_THEME turns off only that (#372)](portal-wait-is-wxwidgets-gtk-theme-372.md)
 - [Over ssh GTK programs can wait 25 s for a desktop portal: GUI tests run without a session bus (#1097)](gtk-waits-25-s-for-a-portal-that-cannot-start-1097.md)
 - [Making an SSH root reads its metadata: the connect worker lists the folder first (#1303)](ssh-connect-lists-the-root-on-its-worker-1303.md)

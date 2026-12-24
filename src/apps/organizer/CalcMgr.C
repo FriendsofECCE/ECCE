@@ -976,6 +976,7 @@ void CalcMgr::runTestCommand(const string& line)
   string command = line.substr(0, line.find(' '));
   string calcName = line.size() > command.size() + 1
                     ? line.substr(command.size() + 1) : string("calc");
+  wxWeakRef<CalcMgr> here(this);     // a command that waits can end it
   try {
     EDSIServerCentral central;
     EcceURL home = central.getDefaultUserHome();
@@ -2542,7 +2543,9 @@ void CalcMgr::runTestCommand(const string& line)
       words >> machine >> user >> file;
       if (user == "-") user = "";
       string error;
-      p_testTail = followFile("test", machine, "", user, file, error);
+      WxTailWindow *tail = followFile("test", machine, "", user, file, error);
+      if (!here) return;
+      p_testTail = tail;
       outcome = p_testTail ? "ok, " + p_testTail->backend()
                            : "error: " + error;
     } else if (command == "tail-wait") {
@@ -2550,6 +2553,7 @@ void CalcMgr::runTestCommand(const string& line)
       for (int i = 0; i < 600 && p_testTail && !seen; i++) {
         seen = p_testTail->text().find(calcName) != string::npos;
         if (!seen) { wxYield(); wxMilliSleep(100); }
+        if (!here) return;
       }
       outcome = !p_testTail ? "no tail window"
                 : seen ? "ok, " + std::to_string(p_testTail->lineCount()) +
@@ -3747,6 +3751,7 @@ void CalcMgr::runTestCommand(const string& line)
       }
       reconnectSelected(urls, false, &outcome, png, command == "reconnectselectedlist",
                         0, readyId);
+      if (!here) return;
     } else if (command == "anothercodegmx") {
       // "anothercodegmx MDP GRO TOP SUFFIX|- FOLDER|- SOURCE...": In Another
       // Code with GROMACS as the code, the files the dialogs would ask for
@@ -3913,6 +3918,7 @@ void CalcMgr::runTestCommand(const string& line)
       WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
       p_reconnectNote = "no such calculation";
       if (node) reconnectJob(node);
+      if (!here) return;
       outcome = p_reconnectNote;
     } else if (command == "terminatejob" || command == "checkonmachine") {
       // "terminatejob URL", "checkonmachine URL": Run Mgmt > Terminate and
@@ -3923,15 +3929,18 @@ void CalcMgr::runTestCommand(const string& line)
       else if (command == "terminatejob") outcome = terminateCalc(node);
       else {
         checkJobOnMachine(node);
+        if (!here) return;
         outcome = "";
         for (const string& line : p_machineCheck[progressKey(url)])
           outcome += (outcome.empty() ? "" : "; ") + line;
       }
+      if (!here) return;
     } else if (command == "cleanrundir") {
       // "cleanrundir URL": Run Mgmt > Clean Run Directory for one
       // calculation; answers its message, or "done" when it has none.
       WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
       outcome = node ? cleanRunDir(node) : string("no such calculation");
+      if (!here) return;
       if (outcome.empty()) outcome = "done";
       std::replace(outcome.begin(), outcome.end(), '\n', ' ');
     } else if (command == "machinestatus") {
@@ -4557,6 +4566,9 @@ bool CalcMgr::rememberedServer(const string& ref) const
 
 // Ends an SSH folder's login; on a thread of its own while a worker holds the
 // lock: a connect or listing the user cancelled still runs to its end.
+// The answer to a command whose window went while it waited.
+static const char *const WINDOW_GONE = "the Organizer window was closed meanwhile";
+
 static void disconnectSsh(const string& ref)
 {
   if (SftpEDSI::loginBusy()) BackgroundWork::start([ref]() { SftpEDSI::disconnect(ref); });
@@ -6372,6 +6384,7 @@ void CalcMgr::OnRmTaskClick( wxCommandEvent& event )
 
   ResourceRmTask * rmTask = ResourceDescriptor::getResourceDescriptor().
     getRmTask(event.GetId());
+  wxWeakRef<CalcMgr> here(this);
   
   if        (rmTask->getName() == TAILOUTPUTFILE) {
     tailOutputFile();
@@ -6415,7 +6428,7 @@ void CalcMgr::OnRmTaskClick( wxCommandEvent& event )
     viewInputFile();
   }
 
-  stopDisabler();
+  if (here) stopDisabler();
 }
 
 
@@ -6967,7 +6980,9 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
       }
       if (active) {
         vector<string> ended;
+        wxWeakRef<CalcMgr> here(this);
         terminateForCommand(vector<EcceURL>(1, url), "continued from last geometry", ended);
+        if (!here) { no(WINDOW_GONE); return true; }
         const size_t a = ended.empty() ? string::npos : ended[0].find('\t');
         const size_t b = a == string::npos ? a : ended[0].find('\t', a + 1);
         if (b == string::npos || ended[0].substr(a + 1, b - a - 1) != "ok") {
@@ -7154,6 +7169,7 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
 {
   lines.clear();
   if (p_batch) return false;
+  wxWeakRef<CalcMgr> here(this);
   const string ns = VDoc::getEcceNamespace();
   for (const EcceURL& url : urls) {
     WxResourceTreeItemData *item = findNodeFresh(url, false);
@@ -7180,15 +7196,11 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
       continue;
     }
     RunMgmt::MachineCheck chk;
-    {
-      ReconnectSelected::DeferMessages defer;
-      chk = RunMgmt::checkOnMachine(task,
-          [this](const RCommandLogin& l, RCommand*& c, string& why) {
-            return ReconnectSelected::openLogin(this, 0, l, c, why);
-          },
-          [this](const string& what, const std::function<bool()>& work, bool& res) {
-            return ReconnectSelected::runRemote(this, 0, what, work, res);
-          });
+    if (!waitFor([&](ReconnectSelected::Wait& wait) {
+          chk = RunMgmt::checkOnMachine(task, wait.login(), wait.remote());
+        })) {
+      no(WINDOW_GONE);
+      return true;
     }
     if (!chk.reached) {
       no("cannot check the queue on " + from + ": " + chk.error + ". Nothing changed");
@@ -7207,6 +7219,7 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
 
     vector<string> ended;
     terminateForCommand(vector<EcceURL>(1, url), "", ended);
+    if (!here) { no(WINDOW_GONE); return true; }
     const size_t a = ended.empty() ? string::npos : ended[0].find('\t');
     const size_t b = a == string::npos ? a : ended[0].find('\t', a + 1);
     if (b == string::npos || ended[0].substr(a + 1, b - a - 1) != "ok") {
@@ -7226,8 +7239,11 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
                 now != ResourceDescriptor::STATE_RUNNING &&
                 now != ResourceDescriptor::STATE_WAITING;
       if (!settled) { wxYield(); wxMilliSleep(500); }
+      if (!here) { no(string("job ") + id + " was cancelled; " + WINDOW_GONE); return true; }
     }
-    if (!task || !settled || !stopOldMonitor(url)) {
+    const bool stopped = task && settled && stopOldMonitor(url);
+    if (!here) { no(string("job ") + id + " was cancelled; " + WINDOW_GONE); return true; }
+    if (!stopped) {
       no("job " + id + " was cancelled but the Organizer has not seen it end; "
          "check it, then ecce-launch it");
       continue;
@@ -7492,7 +7508,12 @@ bool CalcMgr::terminateForCommand(const vector<EcceURL>& urls,
     if (!reason.empty()) job->killReason(reason);
     const EcceURL url = n->getUrl();
     bool cancelled = false;
+    wxWeakRef<CalcMgr> here(this);
     const string msg = terminateCalc(n, &cancelled);
+    if (!here) {
+      lines.push_back(name + "\tno\t" + msg);
+      return true;
+    }
     updateUrl(url);
     // The wait handled events; the folder may have been read again.
     n = findNode(url, false, true);
@@ -7613,18 +7634,15 @@ bool CalcMgr::fetchForCommand(const EcceURL& url, const vector<string>& patterns
     lines.push_back(url.toString() + "\tno\tnot a calculation in this session");
     return true;
   }
-  // A removal or the session's end during the wait would free the
-  // calculation or this window while they are in use.
-  ReconnectSelected::DeferMessages defer;
+  const string name = n->getName();
+  string problem;
   OpenSshTransport::forgetMasterAttempts();
-  JobCatchUp::fetchFiles(task, patterns, listOnly,
-      [this](const RCommandLogin& l, RCommand*& c, string& why) {
-        return ReconnectSelected::openLogin(this, 0, l, c, why);
-      },
-      [this](const string& what, const std::function<bool()>& work, bool& res) {
-        return ReconnectSelected::runRemote(this, 0, what, work, res);
-      }, lines);
-  if (!listOnly) updateUrl(url);
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        JobCatchUp::fetchFiles(task, patterns, listOnly, wait.login(),
+                               wait.remote(), lines);
+      }, &problem)) problem = WINDOW_GONE;
+  else if (!listOnly) updateUrl(url);
+  if (!problem.empty()) lines.assign(1, name + "\tno\t" + problem);
   return true;
 }
 
@@ -7646,17 +7664,14 @@ bool CalcMgr::remoteForCommand(const EcceURL& url, const string& mode, bool forc
     lines.push_back(url.toString() + "\tno\tnot a calculation in this session");
     return true;
   }
-  // A removal or the session's end during the wait would free the
-  // calculation or this window while they are in use.
-  ReconnectSelected::DeferMessages defer;
+  const string name = task ? n->getName() : machine;
+  string problem;
   OpenSshTransport::forgetMasterAttempts();
-  JobCatchUp::remoteAction(task, mode, force, to, files, command, seconds,
-      [this](const RCommandLogin& l, RCommand*& c, string& why) {
-        return ReconnectSelected::openLogin(this, 0, l, c, why);
-      },
-      [this](const string& what, const std::function<bool()>& work, bool& res) {
-        return ReconnectSelected::runRemote(this, 0, what, work, res);
-      }, lines, machine, mkdir);
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        JobCatchUp::remoteAction(task, mode, force, to, files, command, seconds,
+                                 wait.login(), wait.remote(), lines, machine, mkdir);
+      }, &problem)) problem = WINDOW_GONE;
+  if (!problem.empty()) lines.push_back(name + "\tno\t" + problem);
   return true;
 }
 
@@ -7720,8 +7735,10 @@ void CalcMgr::OnTerminateSelectedClick( wxCommandEvent& event )
   for (WxResourceTreeItemData *n : live) jobs.push_back(n->getUrl());
   size_t tried = 0;
   bool cancelled = false;
+  wxWeakRef<CalcMgr> here(this);
   while (tried < jobs.size() && !cancelled) {
     terminateCalc(findNode(jobs[tried], false, true), &cancelled);
+    if (!here) return;
     updateUrl(jobs[tried]);
     if (!cancelled) tried++;
   }
@@ -8404,8 +8421,9 @@ void CalcMgr::reconnectSelected(const vector<EcceURL>& urls, bool interactive,
   // connection (and the per-host lock) that the later jobs and their job
   // stores reuse, so one machine asks once.
   OpenSshTransport::forgetMasterAttempts();
+  wxWeakRef<CalcMgr> here(this);
   ReconnectSelected::run(this, rows, interactive,
-      [this, authData](ReconnectSelected::Row& r, wxProgressDialog *pd) {
+      [this, authData, here](ReconnectSelected::Row& r, wxProgressDialog *pd) {
         EcceURL url(r.plan.url);
         // A Waiting job can still have its eccejobmaster, restarting the store.
         if (r.task->getState() != ResourceDescriptor::STATE_WAITING ||
@@ -8414,18 +8432,18 @@ void CalcMgr::reconnectSelected(const vector<EcceURL>& urls, bool interactive,
           msg->addProperty("url", url.toString());
           publish("ecce_ejs_kill", *msg);
           delete msg;
-          if (!stopOldMonitor(url)) {
+          const bool stopped = stopOldMonitor(url);
+          if (!here) return false;
+          if (!stopped) {
             r.outcome = "previous monitor still running";
             return false;
           }
         }
-        bool ok = JobCatchUp::reconnect(r.task, r.outcome,
-            [this, pd](const RCommandLogin& l, RCommand*& c, string& why) {
-              return ReconnectSelected::openLogin(this, pd, l, c, why);
-            },
-            [this, pd](const string& what, const std::function<bool()>& work, bool& res) {
-              return ReconnectSelected::runRemote(this, pd, what, work, res);
-            }, false, authData);
+        bool ok = false;
+        if (!waitFor([&](ReconnectSelected::Wait& wait) {
+              ok = JobCatchUp::reconnect(r.task, r.outcome, wait.login(pd),
+                                         wait.remote(pd), false, authData);
+            })) return false;
         if (ok) {
           p_contact.erase(progressKey(url));
           p_machineCheck.erase(progressKey(url));
@@ -8433,6 +8451,13 @@ void CalcMgr::reconnectSelected(const vector<EcceURL>& urls, bool interactive,
         updateUrl(url);
         return ok;
       });
+  if (!here) {
+    if (lines)
+      for (const ReconnectSelected::Row& r : rows)
+        lines->push_back(r.plan.name + (r.ok ? "\tok\t" : "\tno\t") +
+                         (r.ok ? "" : WINDOW_GONE));
+    return;
+  }
   if (interactive) ReconnectSelected::showResults(this, rows);
   if (lines) {
     for (size_t i = 0; i < rows.size(); i++) {
@@ -13988,7 +14013,8 @@ void CalcMgr::tailOutputFile()
   getSelection();
   // A copy: each one handles events while it connects.
   const vector<EcceURL> urls = p_currentSelection;
-  for (size_t i = 0; i < urls.size(); i++)
+  wxWeakRef<CalcMgr> here(this);
+  for (size_t i = 0; here && i < urls.size(); i++)
     if (WxResourceTreeItemData *node = findNode(urls[i], false, true))
       tailOutputFile(node);
 }
@@ -14046,8 +14072,10 @@ void CalcMgr::terminateCalc()
     // A copy: each terminate handles events while it waits.
     const vector<EcceURL> urls = p_currentSelection;
     bool cancelled = false;
+    wxWeakRef<CalcMgr> here(this);
     for (size_t i = 0; i < urls.size() && !cancelled; i++) {
       terminateCalc(findNode(urls[i], false, true), &cancelled);
+      if (!here) return;
       updateUrl(urls[i]);
     }
   }
@@ -14090,10 +14118,15 @@ void CalcMgr::checkJob()
 void CalcMgr::reconnectJob()
 {
   getSelection();
-  vector<EcceURL>::iterator itor = p_currentSelection.begin();
-  for (; itor != p_currentSelection.end(); itor++) {
-    reconnectJob(findNode(*itor, false, true));
-    updateUrl(*itor);
+  // A copy: each one handles events while it waits.
+  const vector<EcceURL> urls = p_currentSelection;
+  wxWeakRef<CalcMgr> here(this);
+  for (size_t i = 0; i < urls.size(); i++) {
+    WxResourceTreeItemData *node = findNode(urls[i], false, true);
+    if (!node) continue;
+    reconnectJob(node);
+    if (!here) return;
+    updateUrl(urls[i]);
   }
 }
 
@@ -14134,7 +14167,11 @@ string CalcMgr::runCalcAction(const string& action, const string& url,
   else if (action == "duplicate-last") OnDuplicate2Click(ev);
   else if (action == "duplicate-orbitals") OnDuplicate3Click(ev);
   else if (action == "rerun") resetForRerun();
-  else if (action == "terminate") terminateCalc();
+  else if (action == "terminate") {
+    wxWeakRef<CalcMgr> here(this);
+    terminateCalc();
+    if (!here) return WINDOW_GONE;
+  }
   else out = "unknown action " + action;
   p_dlgAnswer.clear();
   if (out == "ok" && action.compare(0, 9, "duplicate") == 0) {
@@ -14469,8 +14506,10 @@ void CalcMgr::cleanRunDir()
   // A copy: each one handles events while it waits.
   const vector<EcceURL> urls = p_currentSelection;
   bool cancelled = false;
+  wxWeakRef<CalcMgr> here(this);
   for (size_t i = 0; i < urls.size() && !cancelled; i++) {
     cleanRunDir(findNode(urls[i], false, true), &cancelled);
+    if (!here) return;
     updateUrl(urls[i]);
   }
 }
@@ -14604,6 +14643,22 @@ string CalcMgr::openTail(string calcName, string machine, string shell,
 
 
 /**
+ * The Organizer's waits for a machine. False: this window is gone, and
+ * nothing of it, nor a calculation, may be touched. problem: what the work
+ * threw; shown here when the caller does not ask for it.
+ */
+bool CalcMgr::waitFor(const std::function<void(ReconnectSelected::Wait&)>& action,
+                      string *problem)
+{
+  ReconnectSelected::Wait wait(this);
+  if (!wait.run([&]() { action(wait); })) return false;
+  if (problem) *problem = wait.problem;
+  else if (!wait.problem.empty()) setMessage(wait.problem, WxFeedback::ERROR);
+  return true;
+}
+
+
+/**
  * Connects off the GUI thread, then opens the Tail window; 0 with error set
  * when that failed or was cancelled.  The arguments are copies: what they
  * came from can be gone after the wait.
@@ -14622,23 +14677,26 @@ WxTailWindow *CalcMgr::followFile(string calcName, string machine, string shell,
     bool missing = false;
   };
   auto opening = std::make_shared<Opening>();
-  ReconnectSelected::DeferMessages defer;
-  RCommand *conn = 0;
-  if (!ReconnectSelected::openLogin(this, 0, login, conn, error)) return 0;
   bool started = false;
-  if (!ReconnectSelected::runRemote(this, 0, "Opening the file on " + machine + "...",
-          [opening, conn, file, lines]() {
-            return opening->source.start(conn, file, lines, opening->why,
-                                         &opening->missing);
-          }, started)) {
-    error = "Cancelled while opening the file on " + machine;
+  string problem;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        RCommand *conn = 0;
+        if (!wait.login()(login, conn, error)) return;
+        if (!wait.remote()("Opening the file on " + machine + "...",
+                [opening, conn, file, lines]() {
+                  return opening->source.start(conn, file, lines, opening->why,
+                                               &opening->missing);
+                }, started))
+          error = "Cancelled while opening the file on " + machine;
+        else if (!started)
+          error = !opening->why.empty() ? opening->why
+                                        : "Unable to follow the file on " + machine;
+      }, &problem)) {
+    error = WINDOW_GONE;
     return 0;
   }
-  if (!started) {
-    error = opening->why.empty() ? "Unable to follow the file on " + machine
-                                 : opening->why;
-    return 0;
-  }
+  if (!problem.empty()) error += ": " + problem;
+  if (!started) return 0;
   return WxTailWindow::open(this, calcName, file,
              std::shared_ptr<TailSource>(opening, &opening->source),
              opening->missing, lines);
@@ -14748,17 +14806,13 @@ string CalcMgr::terminateCalc(WxResourceTreeItemData *itemData, bool *cancelled)
     delete msg;
     return "";
   }
-  string msg;
-  {
-    ReconnectSelected::DeferMessages defer;
-    msg = RunMgmt::terminate(calc,
-        [this](const RCommandLogin& l, RCommand*& c, string& why) {
-          return ReconnectSelected::openLogin(this, 0, l, c, why);
-        },
-        [this](const string& what, const std::function<bool()>& work, bool& res) {
-          return ReconnectSelected::runRemote(this, 0, what, work, res);
-        }, cancelled);
-  }
+  string msg, problem;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        msg = RunMgmt::terminate(calc, wait.login(), wait.remote(), cancelled);
+      }, &problem)) return WINDOW_GONE;
+  if (!problem.empty())
+    msg = msg.find("has been issued") != string::npos ? msg + "; " + problem
+        : "Request to terminate job " + job.jobid + " not issued--" + problem;
   setMessage(msg, WxFeedback::INFO);
   return msg;
 }
@@ -14795,16 +14849,9 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
   const EcceURL url = itemData->getUrl();
   const string name = itemData->getName();
   vector<string> lines;
-  {
-    ReconnectSelected::DeferMessages defer;
-    lines = RunMgmt::checkOnMachine(calc,
-        [this](const RCommandLogin& l, RCommand*& c, string& why) {
-          return ReconnectSelected::openLogin(this, 0, l, c, why);
-        },
-        [this](const string& what, const std::function<bool()>& work, bool& res) {
-          return ReconnectSelected::runRemote(this, 0, what, work, res);
-        }).describe();
-  }
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        lines = RunMgmt::checkOnMachine(calc, wait.login(), wait.remote()).describe();
+      })) return;
   time_t now = time(0);
   char at[32];
   strftime(at, sizeof at, "%H:%M", localtime(&now));
@@ -14822,10 +14869,13 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
  */
 // The old job store holds the job's WaitingJobs lock for as long as it runs.
 // A new store started before it is gone would meet its cleanup in the run
-// directory, so wait for the lock to go (at most 15 s).
+// directory, so wait for the lock to go (at most 15 s). The window can go
+// in this wait: false then, and the caller has to look.
 bool CalcMgr::stopOldMonitor(const EcceURL& url)
 {
   const string key = url.toString();
+  ReconnectSelected::DeferMessages defer;
+  wxWeakRef<CalcMgr> here(this);
   bool noted = false;
   for (int i = 0; i < 150 && WaitingJobs::watched(key); i++) {
     if (i == 10 && !noted) {
@@ -14834,6 +14884,7 @@ bool CalcMgr::stopOldMonitor(const EcceURL& url)
       noted = true;
     }
     wxYield();
+    if (!here) return false;
     wxMilliSleep(100);
   }
   return !WaitingJobs::watched(key);
@@ -14846,24 +14897,25 @@ void CalcMgr::catchUpWaitingJobs()
       !WaitingJobs::firstInSession(Ecce::sessionKey()))
     return;
 
-  ReconnectSelected::DeferMessages defer;
-  ewxProgressDialog* progress = 0;
+  wxWeakRef<wxProgressDialog> progress;   // a child of the window
   bool cancelled = false;   // one Cancel leaves the rest waiting
   const wxString checking = "Checking calculations that finished or ran on "
                             "while ECCE was away...";
-  vector<JobCatchUp::Result> results =
-    JobCatchUp::run([&](size_t done, size_t total) {
+  vector<JobCatchUp::Result> results;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+    results = JobCatchUp::run([&](size_t done, size_t total) {
       if (!progress)
         progress = new ewxProgressDialog("ECCE", checking, (int)total, this,
                                          wxPD_AUTO_HIDE | wxPD_CAN_ABORT);
+      wait.check();
       if (!cancelled && !progress->Update((int)done, checking)) cancelled = true;
+      wait.check();
       return !cancelled;
     }, [&](const RCommandLogin& l, RCommand*& c, string& why) {
       if (cancelled) { why = "Cancelled while connecting to " + l.machine; return false; }
-      return ReconnectSelected::openLogin(this, progress, l, c, why, &cancelled);
+      return wait.login(progress.get(), &cancelled)(l, c, why);
     }, [&](const string& what, const std::function<bool()>& work, bool& res) {
-      if (!cancelled &&
-          ReconnectSelected::runRemote(this, progress, what, work, res))
+      if (!cancelled && wait.remote(progress.get())(what, work, res))
         return true;
       cancelled = true;
       return false;
@@ -14887,7 +14939,8 @@ void CalcMgr::catchUpWaitingJobs()
       });
       return answer.get_future().get();
     });
-  delete progress;
+      })) return;
+  if (progress) delete progress.get();
 
   for (size_t i = 0; i < results.size(); i++) {
     setMessage(results[i].message,
@@ -14932,7 +14985,10 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
     msg->addProperty("url",url.toString());
     publish("ecce_ejs_kill",*msg);
     delete msg;
-    if (!stopOldMonitor(url)) {
+    wxWeakRef<CalcMgr> here(this);
+    const bool stopped = stopOldMonitor(url);
+    if (!here) return;
+    if (!stopped) {
       p_reconnectNote = "previous monitor still running";
       setMessage(p_reconnectNote, WxFeedback::ERROR);
       return;
@@ -14948,16 +15004,10 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
   }
 
   string message;
-  bool reconnected;
-  {
-    ReconnectSelected::DeferMessages defer;
+  bool reconnected = false;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
     reconnected = JobCatchUp::reconnect(calc, message,
-        [this](const RCommandLogin& l, RCommand*& c, string& why) {
-          return ReconnectSelected::openLogin(this, 0, l, c, why);
-        },
-        [this](const string& what, const std::function<bool()>& work, bool& res) {
-          return ReconnectSelected::runRemote(this, 0, what, work, res);
-        }, true, [](const string& url) {
+        wait.login(), wait.remote(), true, [](const string& url) {
           if (wxThread::IsMain()) {
             RCommand::applyDeferredPassCache();
             return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
@@ -14973,7 +15023,7 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
           });
           return answer.get_future().get();
         });
-  }
+      })) return;
   if (reconnected) {
     p_reconnectNote = "reconnected: " + message;
     setMessage(message, WxFeedback::INFO);
@@ -15149,17 +15199,11 @@ string CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData, bool *cancelled)
   TaskJob *taskJob = dynamic_cast<TaskJob*>(itemData->getResource());
   NULLPOINTEREXCEPTION(taskJob, "Unable to cast from Resource to TaskJob.");
 
-  string msg;
-  {
-    ReconnectSelected::DeferMessages defer;
-    msg = RunMgmt::cleanServerDirs(taskJob,
-        [this](const RCommandLogin& l, RCommand*& c, string& why) {
-          return ReconnectSelected::openLogin(this, 0, l, c, why);
-        },
-        [this](const string& what, const std::function<bool()>& work, bool& res) {
-          return ReconnectSelected::runRemote(this, 0, what, work, res);
-        }, cancelled);
-  }
+  string msg, problem;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        msg = RunMgmt::cleanServerDirs(taskJob, wait.login(), wait.remote(), cancelled);
+      }, &problem)) return WINDOW_GONE;
+  if (!problem.empty()) msg = "Run directory not removed: " + problem;
   if (msg != "") {
     setMessage(msg, WxFeedback::INFO);
   }
