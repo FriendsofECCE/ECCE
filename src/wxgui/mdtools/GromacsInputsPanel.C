@@ -5,6 +5,7 @@
 #include "wx/wx.h"
 #endif
 
+#include <cstdio>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -272,7 +273,7 @@ static void copyFile(MdTask *t, const string& name, const string& path)
   if (is->peek() != EOF) out << is->rdbuf();
 }
 
-void GromacsInputsPanel::stage(const string& dir)
+bool GromacsInputsPanel::stage(const string& dir)
 {
   string name;
   bool own;
@@ -291,6 +292,16 @@ void GromacsInputsPanel::stage(const string& dir)
     user = session == 0 ? 0
          : dynamic_cast<MdTask*>(user->getInputProvider(session));
   }
+  //  Built in Prepare, whose job has not run.  Only a system that is run as it
+  //  was built (its topology has ECCE-RUN lines): others still get water and ions.
+  if (std::ifstream((dir + "/topol.top").c_str()) ||
+      topologyHead().find("ECCE-RUN") == string::npos) return false;
+  static const char *const built[][2] = {{"topol.gmxmin", "topol.top"}, {"conf.gmxmin", "conf.gro"}};
+  for (const auto& f : built) {
+    const string to = dir + "/" + f[1];
+    if (!std::ifstream(to.c_str())) std::rename((dir + "/" + f[0]).c_str(), to.c_str());
+  }
+  return true;
 }
 
 void GromacsInputsPanel::refresh()

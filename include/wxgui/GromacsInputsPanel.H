@@ -49,7 +49,7 @@ class GromacsInputsPanel : public ewxPanel
        * Copy the topology, the starting structure and the include files a
        * launch would take into dir, under the names the job uses.
        */
-      void stage(const string& dir);
+      bool stage(const string& dir);
 
       /** The comment lines at the top of the topology a run will use. */
       string topologyHead();

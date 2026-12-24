@@ -827,7 +827,7 @@ void MDEdBase::generateInputFile(MdTask *task)
 
 void MDEdBase::stageForCheck(MdTask *, const string& dir)
 {
-   if (p_gmxInputs != 0) p_gmxInputs->stage(dir);
+   p_checkedBuilt = p_gmxInputs != 0 && p_gmxInputs->stage(dir);
 }
 
 string MDEdBase::checkText()
@@ -862,6 +862,9 @@ string MDEdBase::checkText()
       said = r.ok() && !r.out.empty() ? r.out :
          "The checks could not be run" +
          (r.problem.empty() ? "." : ": " + r.problem) + "\n" + r.out;
+      if (p_checkedBuilt)
+         said += "\nPrepare has not run yet: the system was checked as it was built there. "
+                 "Run Prepare before this task.";
    } catch (EcceException& ex) {
       said = string("The input could not be written: ") + ex.what();
    }
