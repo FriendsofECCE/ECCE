@@ -43,6 +43,8 @@ public:
 
   void refresh();
   void setVertical(bool vertical);
+  // Least height that shows the code bar, the instructions and a usable canvas.
+  int smallestHeight();
   void selectResource(const EcceURL& url);
   void loseFocus();
   EcceURL selected() const { return p_selected; }

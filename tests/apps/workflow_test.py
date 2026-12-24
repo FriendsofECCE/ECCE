@@ -457,6 +457,14 @@ def run_joins(display, data, work, shots):
         "workflowsash 9999",
         "workflowsash 500",
         "workfloworient horizontal",
+        # A laptop screen, then a small window.
+        "size 1366 768",
+        "workflowsash 1",
+        "workflowsash 9999",
+        "size 1000 640",
+        "workflowsash",
+        "size 1366 768",
+        "workflowsash",
     ]
     script = os.path.join(work, "commands-joins")
     with open(script, "w") as handle:
@@ -562,6 +570,7 @@ def run_joins(display, data, work, shots):
           "workfloworient answered %r" % answer("workfloworient"))
     sash = [dict(re.findall(r"(sash|saved|top|table|canvas-height)=(-?\d+)", entry))
             for entry in answer("workflowsash")]
+    sash, small = sash[:5], sash[5:]
     check("sash moves and is restored after reopening the view",
           len(sash) == 5 and all(int(sash[i].get("sash", -1)) == 520 and
                                  int(sash[i].get("saved", -1)) == 520 for i in (0, 1)),
@@ -573,6 +582,15 @@ def run_joins(display, data, work, shots):
           int(sash[2].get("sash", -1)) < 500 < int(sash[3].get("sash", -1)) and
           int(sash[4].get("sash", -1)) == 500,
           "workflowsash answered %r" % sash)
+    check("both panes stay usable at 1366 x 768 and in a small window",
+          len(small) == 4 and all(int(entry.get("canvas-height", -1)) >= least and
+                                  int(entry.get("table", -1)) >= 80
+                                  for entry, least in zip(small, (120, 120, 80, 120))),
+          "workflowsash answered %r" % small)
+    check("a small window does not change the stored place of the divider",
+          len(small) == 4 and small[1].get("saved") == small[2].get("saved") and
+          small[3].get("sash") == small[1].get("sash"),
+          "workflowsash answered %r" % small)
     for image in (png, vertical_png):
         check("orientation screenshot exists: " + image,
               os.path.exists(image) and os.path.getsize(image) > 5000, image)
