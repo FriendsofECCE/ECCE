@@ -148,6 +148,8 @@ public:
   //  must still ask for a redraw.
   void noteDrawnScene();
   bool sceneIsDrawn() const;
+  //  The window is closing: nothing is drawn from here on.
+  void stopDrawing() { p_stopped = true; }
   virtual void scheduleOverlayRedraw();
   
   // Call this convenience method to have this render area redraw
@@ -324,6 +326,7 @@ private:
 
   uint64_t p_drawnNode = 0;     // node id of the scene last drawn
   SbColor p_drawnBackground;
+  bool p_stopped = false;
 
   FrameCallback p_frameCB;
   void *p_frameCBData;

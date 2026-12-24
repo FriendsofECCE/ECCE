@@ -10155,6 +10155,8 @@ void Builder::quit(const bool& allowCancel)
   //  which would run a close queued meanwhile while p_closing is still set
   //  ("close already in progress", the second Quit lost).
   if (ret != wxID_CANCEL) {
+    //  Winding down the panels would draw the scene again, unseen.
+    if (p_viewer) p_viewer->stopDrawing();
     // unset focus of all viz prop panels
     // this fixes seg fault if we're animating a trj, geom trace, vib, etc
     set<VizPropertyPanel*> panels = VizPropertyPanel::getPanels("", "", this);

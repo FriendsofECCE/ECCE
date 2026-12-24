@@ -60,6 +60,8 @@ public:
   void loadTransparencyPrefs();   // QuickTransparency, fallback notice
 
   void refreshRenderArea();
+  /** The window is closing: nothing is drawn from here on. */
+  void stopDrawing();
 
   
   virtual void setSceneGraph(SoNode *); 

@@ -1077,8 +1077,15 @@ void SGViewer::processEvent( wxEvent * event )
 #ifdef SOWXDEBUG
   cerr << "Leave SoWxExaminerViewer::processEvent\n";
 #endif
-  p_renderArea->Refresh(false);
-  p_renderArea->Update();
+  //  A pointer that only passes over the view changes nothing: a drawing of
+  //  a large system takes seconds.
+  if (!p_renderArea->sceneIsDrawn()) refreshRenderArea();
+}
+
+
+void SGViewer::stopDrawing()
+{
+  p_renderArea->stopDrawing();
 }
 
 

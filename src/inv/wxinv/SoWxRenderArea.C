@@ -1152,7 +1152,7 @@ void SoWxRenderArea::drawRubberBand()
  */
 void SoWxRenderArea::redraw()
 {
-  if (!isVisible() || p_waitForExpose)
+  if (!isVisible() || p_waitForExpose || p_stopped)
     return;
 
   wxPaintDC dc(this);
