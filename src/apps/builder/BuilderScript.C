@@ -1203,7 +1203,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         else if (at < 0) outcome = "FAIL: watershell: select one metal ion";
         else if (!completeShell(at, waters, distance, message))
           outcome = "FAIL: watershell: " + message;
-      } else if (w[0] == "ligands" && frag) {
+      } else if (w[0] == "ligands" && w.size() > 1 && frag) {
         //  ligands N [donor I] [distance A] [ioncharge Q] [ligandcharge Q]
         //  [starts N] [seed N] [gfnff] [use N]: N of the molecule beside the
         //  ion, or of water, round it; donor I counts in the drawing, from 1.

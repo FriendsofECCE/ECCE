@@ -33,7 +33,8 @@ def runCase(display, results, case, url, args, verbose, timeout):
     with open(path, "w") as handle:
         handle.write("\n".join(SCRIPT + ["quit"]) + "\n")
     result = apps.run(display, "builder", args=args, windowTimeout=120, settle=timeout,
-                      env={"ECCE_BUILDER_SCRIPT": path, "ECCE_REALUSER": fixture.USER,
+                      env={"ECCE_BUILDER_SCRIPT": path,
+                           "ECCE_FEEDBACK_STDERR": "1",
                            "ECCE_FETCH_SERVER": fetch_test.serve(),
                            "no_proxy": "127.0.0.1"})
     log = result.log or ""

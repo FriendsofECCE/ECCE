@@ -1886,8 +1886,8 @@ void Builder::setContext(const string& url, const bool& force)
 {
   // The results of a run or an import can be stored after its Viewer was
   // opened; asked for again, an empty view reads them.
-  const bool reload = force || (p_calculation &&
-                                p_calculation->getURL()==url && lacksStructure());
+  const bool wasEmpty = p_calculation && p_calculation->getURL()==url && lacksStructure();
+  const bool reload = force || wasEmpty;
   PublishingBuilderMark publishing(this);
   wxBusyCursor busy;
   BuilderRedrawHold hold(this);
@@ -2041,6 +2041,10 @@ void Builder::setContext(const string& url, const bool& force)
 
   applySceneGraphSettings();
 
+  //  The log still ends with "There is no structure to show".
+  if (wasEmpty && !lacksStructure())
+    showMessage("The structure is stored now: " +
+                std::to_string(getSG()->getFragment()->numAtoms()) + " atoms.");
   if ((newContext || reload) && getSG()->numHiddenWater() > 0)
     showMessage("Water is hidden so that the rest can be seen (" +
                 std::to_string(getSG()->numHiddenWater()) + " of " +

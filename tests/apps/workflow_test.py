@@ -455,7 +455,7 @@ def run_joins(display, data, work, shots):
         "workflowsash",
         "workflowsash 1",
         "workflowsash 9999",
-        "workflowsash 420",
+        "workflowsash 500",
         "workfloworient horizontal",
     ]
     script = os.path.join(work, "commands-joins")
@@ -569,7 +569,9 @@ def run_joins(display, data, work, shots):
     check("sash clamps both panes and can be moved back",
           len(sash) == 5 and int(sash[2].get("canvas-height", -1)) >= 120 and
           int(sash[3].get("table", -1)) >= 80 and
-          int(sash[4].get("sash", -1)) == 420,
+          # The smallest height is that of the code buttons: more codes, more height.
+          int(sash[2].get("sash", -1)) < 500 < int(sash[3].get("sash", -1)) and
+          int(sash[4].get("sash", -1)) == 500,
           "workflowsash answered %r" % sash)
     for image in (png, vertical_png):
         check("orientation screenshot exists: " + image,
