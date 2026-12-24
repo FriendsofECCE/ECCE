@@ -5,6 +5,7 @@ Keyword lists are those of pw.x 6.x and 7.x.  An unknown word is only UNSURE
 (versions differ); a known word in the wrong namelist is BAD, because pw.x
 stops on it.  Everything here warns; the deck is never refused.
 """
+import math
 import os
 import re
 
@@ -105,6 +106,51 @@ def valence(path):
         return None
     m = re.search(r'z_valence\s*=\s*"\s*([^"\s]+)', text) or re.search(r'^\s*(\S+)\s+Z valence', text, re.M)
     return number(m.group(1)) if m else None
+
+
+def suggestedCutoff(path):
+    """The wavefunction cutoff (Ry) the head of a .UPF file suggests, or None."""
+    try:
+        with open(path, 'rb') as handle:
+            text = handle.read(20000).decode('latin-1')
+    except OSError:
+        return None
+    m = re.search(r'wfc_cutoff\s*=\s*"\s*([^"\s]+)', text) or \
+        re.search(r'Suggested minimum cutoff for wavefunctions:\s*(\S+?)\.?\s*Ry', text) or \
+        re.search(r'^\s*(\S+)\s+\S+\s+Suggested cutoff for wfc', text, re.M)
+    return number(m.group(1)) if m else None
+
+
+BOHR = 0.529177
+
+
+def geometry(cell, positions):
+    """Lengths of the cell axes in angstrom, and along each the widest layer without
+    atoms.  None when the cards are not in a form read here."""
+    scale = {'angstrom': 1.0, 'bohr': BOHR}
+    try:
+        f = scale[cell['option']]
+        a = [[float(x) * f for x in w[:3]] for _, w in cell['rows'][:3]]
+        xyz = [[float(x) for x in w[1:4]] for _, w in positions['rows']]
+        if len(a) != 3 or len(xyz) < 2 or positions['option'] not in ('angstrom', 'bohr', 'crystal'):
+            return None
+        cross = [[a[(i + 1) % 3][(k + 1) % 3] * a[(i + 2) % 3][(k + 2) % 3] -
+                  a[(i + 1) % 3][(k + 2) % 3] * a[(i + 2) % 3][(k + 1) % 3] for k in range(3)] for i in range(3)]
+        volume = sum(a[0][k] * cross[0][k] for k in range(3))
+        out = []
+        for i in range(3):
+            if positions['option'] == 'crystal':
+                t = [p[i] % 1.0 for p in xyz]
+            else:
+                g = scale[positions['option']]
+                t = [sum(p[k] * g * cross[i][k] for k in range(3)) / volume % 1.0 for p in xyz]
+            t.sort()
+            gap = max(y - x for x, y in zip(t, t[1:] + [t[0] + 1.0]))
+            height = abs(volume) / math.sqrt(sum(c * c for c in cross[i]))
+            out.append((math.sqrt(sum(x * x for x in a[i])), gap * height))
+        return out
+    except (KeyError, ValueError, IndexError, ZeroDivisionError):
+        return None
 
 
 def part(lines, base, finding):
@@ -233,6 +279,17 @@ def part(lines, base, finding):
             say('UNSURE', at(system, 'ecutrho'), 'cutoff', 'ecutrho = {:g} is below 4 x ecutwfc = {:g}; the density '
                 'cutoff must be at least 4 x ecutwfc.'.format(rho, 4 * wfc))
 
+    folder = control.get('pseudo_dir', ('', 0))[0]
+    if folder and wfc is not None and wfc >= 10:
+        if not folder.startswith('/'):
+            folder = os.path.join(os.path.dirname(DECK or '.'), folder)
+        asks = [(suggestedCutoff(os.path.join(folder, w[2])) or 0, w[0]) for _, w in species if len(w) > 2]
+        # Tested libraries (SSSP) get by with about two thirds of what the files say.
+        if asks and wfc < 0.65 * max(asks)[0]:
+            say('UNSURE', at(system, 'ecutwfc'), 'cutoff', 'ecutwfc = {:g} Ry is low for {}: its pseudopotential file '
+                'suggests {:g} Ry.  Raise it, or check that the result no longer changes with a higher one.'.format(
+                    wfc, max(asks)[1], max(asks)[0]))
+
     # occupations and electrons
     occ = val(system, 'occupations', 'fixed')
     nspin = val(system, 'nspin', '1')
@@ -314,6 +371,30 @@ def part(lines, base, finding):
                     'The cell is given by CELL_PARAMETERS (ibrav = 0).')
         else:
             finding('GOOD', at(system, 'ibrav'), 'cell', 'The cell comes from ibrav = {}.'.format(ibrav))
+
+    # the k-point grid and the empty space against the size of the cell
+    axes = geometry(cell, cards['ATOMIC_POSITIONS']) if cell and 'ATOMIC_POSITIONS' in cards else None
+    if axes:
+        near = ['{} ({:.1f} \u00c5)'.format('abc'[i], x[1]) for i, x in enumerate(axes) if 4.5 < x[1] < 8]
+        if near and 'assume_isolated' not in system:
+            say('UNSURE', cell['line'], 'vacuum', 'The empty space along {} is less than 8 \u00c5: if it is meant as vacuum '
+                'round a molecule or a slab, the copies still feel each other.  About 10 \u00c5 is enough.'.format(
+                    ' and '.join(near)))
+        grid = None
+        if kp and kp['option'] == 'gamma':
+            grid, where = [1, 1, 1], kp['line']
+        elif kp and kp['option'] == 'automatic' and kp['rows'] and len(kp['rows'][0][1]) >= 3 and \
+                all(re.fullmatch(r'[1-9]\d*', x) for x in kp['rows'][0][1][:3]):
+            grid, where = [int(x) for x in kp['rows'][0][1][:3]], kp['rows'][0][0]
+        if grid:
+            target = 50.0 if occ == 'smearing' else 25.0
+            # Half the target: a coarse grid can be a choice, a very coarse one is a slip.
+            coarse = ['{} ({} x {:.1f} \u00c5)'.format('abc'[i], n, x[0]) for i, (n, x) in enumerate(zip(grid, axes))
+                      if x[1] <= 4.5 and n * x[0] < target / 2]
+            if coarse:
+                say('UNSURE', where, 'k-points', 'Few k-points for this cell along {}: points times cell length should '
+                    'be about {:.0f} \u00c5 ({}).  Compare with a finer grid.'.format(', '.join(coarse), target,
+                    'smearing, metals' if occ == 'smearing' else 'insulators'))
 
     # relax needs the ions namelists
     if calc in ('relax', 'md', 'vc-relax', 'vc-md') and 'ions' not in nl:

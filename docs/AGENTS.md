@@ -1648,7 +1648,9 @@ QuantumESPRESSO pack) marks each known keyword line GOOD and reports BAD for a k
 wrong value type, `nat`/`ntyp` against the cards, an atom without a species line, no `ecutwfc`, smearing without
 `degauss`, no or empty `K_POINTS`, `CELL_PARAMETERS` against `ibrav`, relax/md without `&IONS` (vc-* also `&CELL`);
 UNSURE for an unknown keyword, `ecutwfc` under 10 Ry, `ecutrho` < 4 x `ecutwfc`, spin without
-`starting_magnetization`. The band-structure part after `! ecce-bands` is checked as its own input. Test cases
+`starting_magnetization`, `ecutwfc` below 0.65 x what the head of a .UPF file suggests, a grid with less than half
+of 25 Å (smearing: 50 Å) per cell axis, 4.5 to 8 Å of empty space along an axis (these two need `CELL_PARAMETERS`
+in angstrom or bohr). The band-structure part after `! ecce-bands` is checked as its own input. Test cases
 `qe-*.qein` in `tests/verify`.
 
 NWChem: `verifyinput -c NWChem` reports BAD `ecp` ("wrong effective core potential from an older ECCE") for a deck
@@ -1924,8 +1926,8 @@ The Offset row sits under **Options**; `dmlayout W` also reports `optionsrow`,
 For each task: what the user does in the GUI, and what you run.
 
 **Find a structure in the library.** User: **Search all libraries** above the
-list of the Structure Library panel (name, folder, or start of the formula; all
-words must match; #327). You: search the files under
+list of the Structure Library panel (name, folder, or start of the formula, or a
+short name such as acac, bipy, en, Cp, DMSO; all words must match; #327). You: search the files under
 `data/client/StructureLibrary`, or in `ECCE_BUILDER_SCRIPT` `libsearch TEXT`,
 which prints `BUILDER: libsearch "TEXT" rows=N` and one `BUILDER: libsearch row
 Name  Formula  (Folder)` per structure; `library FOLDER NAME` then selects it.

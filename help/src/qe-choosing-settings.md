@@ -168,6 +168,19 @@ self-consistent field oscillate. Smear the occupations:
   depends on the box size. Compare charged molecules only in the same box, or
   work with neutral species where you can.
 
+## What Verify says about these settings
+
+**Verify** in Final Edit, and the check before a launch, compare the input with
+the rules above. They warn and never stop you:
+
+- the wavefunction cutoff is far below what a pseudopotential file suggests
+  (less than about two thirds; the tested SSSP values can lie a little below
+  the number in the file). A file without a suggestion is not judged;
+- the grid has less than half of the k-points the rule of 25 Å or 50 Å gives;
+- the empty space round a molecule or across a slab is less than 8 Å.
+
+The last two need the cell and the positions in the input as ECCE writes them.
+
 ## Spin
 
 **Spin:** `Unrestricted` alone does not make a calculation magnetic. Give a
