@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvector name="SCFCONVVEC" rowLabel="Geometry Step" rows="1" units="NA">
+
+  <step number="1">1</step>
+  <step number="2">1</step>
+  <step number="3">1</step>
+  <step number="4">1</step>
+  <step number="5">1</step>
+  <step number="6">1</step>
+  <step number="7">1</step>
+  <step number="8">1</step>
+  <step number="9">1</step>
+  <step number="10">1</step>
+  <step number="11">1</step>
+  <step number="12">1</step>
+  <step number="13">1</step>
+  <step number="14">1</step>
+  <step number="15">1</step>
+  <step number="16">1</step>
+  <step number="17">1</step>
+  <step number="18">1</step>
+  <step number="19">1</step>
+  <step number="20">1</step>
+  <step number="21">1</step>
+
+</tsvector>

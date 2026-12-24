@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvector name="EGRAD" rowLabel="Geometry Step" rows="1" units="Hartree/Bohr">
+
+  <step number="1">0.0223613722</step>
+  <step number="2">0.0059354511</step>
+  <step number="3">0.0006201262</step>
+  <step number="4">0.0002049596</step>
+  <step number="5">0.0000337352</step>
+
+</tsvector>

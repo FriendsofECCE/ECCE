@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<vecstring name="LOCMOLABEL" rowLabel="Basis Function" rowLabels="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24" rows="24" units="NA">core_C1   core_C2   core_C4   core_C8
+core_C12   core_C16   sigma_C1-C2_(sp3.3/sp2.2)   sigma_C1-H3_(sp5.7/s)
+sigma_C1-C4_(sp3.0/sp3.2)   sigma_C1-C8_(sp3.0/sp3.2)   sigma_C2-C12_(sp2.3/sp3.1)   sigma_C2-C16_(sp2.3/sp3.1)
+sigma_C4-H5_(sp3.9/s)   sigma_C4-H6_(sp3.7/s)   sigma_C4-H7_(sp3.9/s)   sigma_C8-H9_(sp3.9/s)
+sigma_C8-H10_(sp3.9/s)   sigma_C8-H11_(sp3.7/s)   sigma_C12-H13_(sp4.9/s)   sigma_C12-H14_(sp3.5/s)
+sigma_C12-H15_(sp3.7/s)   sigma_C16-H17_(sp4.6/s)   sigma_C16-H18_(sp4.0/s)   sigma_C16-H19_(sp3.4/s)</vecstring>
