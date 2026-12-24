@@ -11,4 +11,4 @@ shown stays without a place until the window is resized. The Calculation
 Editor's Chemical System and Basis Set boxes are such panels (they carry the
 red outline): use `CalcEd::layoutBoxes()`, not `mainSizer()->Layout()`, after
 changing what they show. Script command `basisfits`; test
-`apps_calced_basis_box`.
+`tests/apps/calced_basis_box_test.py`.
