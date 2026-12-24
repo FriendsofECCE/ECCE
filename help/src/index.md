@@ -42,13 +42,20 @@ describe what you did and what happened.
    code installed.
 3. [Importing a calculation](importing-a-calculation.md): look at the results
    of a calculation that ran elsewhere.
-   [Example calculations](example-calculations.md) are four finished ones
+   [Example calculations](example-calculations.md) are finished ones
    shipped with ECCE, for the same purpose.
 4. [Machines](machines.md): where calculations run, and how to tell ECCE
    where a code is installed.
-5. [Your first calculation](first-calculation.md): a geometry optimisation
-   of water with NWChem, from a new project to the results; also the
-   plane-wave (NWPW) theories PSPW and BAND of NWChem.
+5. [Your first calculation](first-calculation.md): which program to start
+   with, and a short walkthrough for each:
+   [ECCE-QM](ecce-qm-first-calculation.md),
+   [ORCA](orca-first-calculation.md),
+   [Gaussian 16](gaussian-first-calculation.md) and
+   [other programs](other-first-calculations.md).
+   [The steps of a calculation](calculation-steps.md) explains every field on
+   the way, from a new project to the results.
+   [Input and output files](input-and-output.md): what a program is given and
+   what it writes.
 6. [Your first Quantum ESPRESSO calculation](qe-first-calculation.md): bulk
    silicon and a water molecule in a box, with a periodic cell, plane waves
    and pseudopotentials.
