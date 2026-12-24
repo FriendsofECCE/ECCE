@@ -3,7 +3,7 @@ type: map
 title: Organizer Launch Selected submits through LaunchBatch, not the Launcher window
 area: services
 paths: [include/comm/LaunchBatch.H, src/comm/commxt/LaunchBatch.C, src/apps/organizer/LaunchSelected.C, tests/launch/launch_selected_test.py]
-issues: [492, 516]
+issues: [492, 516, 1504]
 ---
 `LaunchBatch` is the wx-free copy of what `WxLauncher::saveJob/buildArgs`
 do from a calculation's stored `launch_*` values; keep it in step with them.
@@ -54,3 +54,13 @@ warn only; `ecce-launch` prints them as `name: note: ...` (`warn` lines from
 `CalcMgr::launchForCommand`) and the dialog appends them to Changed.
 `CalcMgr::findNodeFresh` re-reads from the nearest ancestor the tree has, so a
 whole study copied in after the load is found (#721).
+
+Speed (#1504): over OpenSSH every `RCommand::exec`, `exists`, `directory`, `cd`
+is a session of its own (round trips plus the start of the user's shell on the
+login node), so a launch step sends one script, not a row of small commands.
+`transportCopy` sends several files as one tar stream (`OpenSshTransport::putAll`,
+fallback: two sessions a file). What is about the machine and not the job goes
+through `Launch::hostCheck`, answered once per batch (`Batch::p_hostChecks`);
+only an answer is kept, a failure is asked again. Anything about one job's
+folder or input must not go there. `ecce-launch` gets a `progress` reply per
+calculation, which restarts its ten-minute wait; `done` repeats all the lines.

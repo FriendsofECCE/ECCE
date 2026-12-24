@@ -2014,7 +2014,8 @@ is generated when the calculation reaches Ready; check it in `Inputs/`.
 
 **Launch.** User: Run Mgmt > Launch Selected (`launch-selected`) or the
 Launcher. You: after the user's yes, `ecce-launch [on=MACHINE] [profile=NAME]
-[queue=QUEUE] [wall=H:MM] [procs=N] <calculation>...`.
+[queue=QUEUE] [wall=H:MM] [procs=N] <calculation>...`. Each calculation gets its
+line as soon as it is submitted; the ten-minute wait counts from the last line.
 
 **A series or a batch.** User: select calculations in the table, Tools >
 New Calculations in Another Code... (or the table's right-click New from

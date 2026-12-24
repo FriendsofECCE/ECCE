@@ -86,6 +86,10 @@ from a terminal:
 
     ecce-launch [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] <calculation folder or URL>...
 
+Each result is printed as soon as that calculation is submitted. The command
+keeps waiting as long as results come, and gives up only after ten minutes
+without one.
+
 The Organizer submits them in one batch, with the same rules as Launch
 Selected, and its tree shows the change at once. `on=` and `profile=` act as
 **Launch on** and **Profile** do. `queue=` and `wall=` replace the stored
