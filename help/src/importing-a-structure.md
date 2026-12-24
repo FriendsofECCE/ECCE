@@ -233,7 +233,8 @@ libraries `Small_organic_molecules` (organised by compound class, for example
    To find a molecule in any library, type in **Search all libraries**
    above the list: part of the name or folder, or the start of the
    formula (`C6H6`). With several words, all must match (`acetic acid`,
-   `steroids C27H46O`). The list changes as you type and gives each
+   `steroids C27H46O`). Common short names work too: `acac`, `bipy`, `en`,
+   `phen`, `py`, `Cp`, `ox`, `DMSO`, `MeOH`. The list changes as you type and gives each
    structure with its formula and folder. Empty the field to return to
    the folder.
 3. Click in the empty 3D view to add it. To attach it to a structure that
