@@ -53,6 +53,8 @@ class SceneScript
 
     // Runs every line; stops at the first failing one.
     bool run(const string& scriptPath);
+    // Runs one line; true for an empty one or a comment.
+    bool command(string line);
     const string& message() const { return p_msg; }
 
     // Unknown commands go here; return false (and set fail()) on error.

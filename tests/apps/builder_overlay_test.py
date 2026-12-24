@@ -253,7 +253,7 @@ def runScript(s, display, env, wrappers, argv, lines, png, prefix, extra=None,
     if bad:
         raise AssertionError("script line(s) not run, unknown command: " + "; ".join(
             "%r as a %s" % (line, lang) for lang, line in bad)
-            + ("; display exists only in the scene script" if any(
+            + ("; display takes other words in the scene script" if any(
                 l.startswith("display") for _, l in bad) else ""))
     return text, taken
 

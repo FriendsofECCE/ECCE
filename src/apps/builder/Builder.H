@@ -80,6 +80,7 @@ class SGContainer;
 class SGContainerManager;
 class SGViewer;
 class SceneScript;
+struct ScriptState;
 class StructLib;
 class ViewerEvtHandler;
 class wxToolBarToolBase;
@@ -835,6 +836,13 @@ class Builder: public BuilderGUI,
       bool doSave();
       /// Test hook: ECCE_BUILDER_SCRIPT (BuilderScript.C).
       void runBuilderScript(const std::string& file);
+      void prepareScript(ScriptState *st, wxTimer *timer);
+      //  A command of one script used in the other (#1304).
+      std::string runSceneCommand(const std::string& line, const std::string& command,
+                                  const std::string& dir);
+      static bool isTabCommand(const std::string& command);
+      bool runTabCommand(SceneScript& s, const vector<string>& w, const string& dir);
+      bool sceneCommand(SceneScript& s, const vector<string>& w, const string& outdir);
       void doSaveAs(const bool& imagesOnly=false);
       void doSaveThumb();
       void doClose(const string& context="", const bool& autoOpen=true);

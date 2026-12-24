@@ -103,19 +103,7 @@ bool SceneScript::run(const string& scriptPath)
   int n = 0;
   while (std::getline(in, line)) {
     n++;
-    size_t h = line.find('#');
-    if (h != string::npos) line.erase(h);
-    std::istringstream ss(line);
-    vector<string> w;
-    string t;
-    while (ss >> t) w.push_back(t);
-    if (w.empty()) continue;
-    string rest;
-    size_t p = line.find(w[0]) + w[0].size();
-    size_t q = line.find_first_not_of(" \t", p);
-    if (q != string::npos) rest = line.substr(q);
-    while (!rest.empty() && isspace((unsigned char)rest.back())) rest.erase(rest.size() - 1);
-    if (!exec(w, rest)) {
+    if (!command(line)) {
       char buf[32];
       snprintf(buf, sizeof buf, " (line %d)", n);
       p_msg += buf;
@@ -123,6 +111,23 @@ bool SceneScript::run(const string& scriptPath)
     }
   }
   return true;
+}
+
+bool SceneScript::command(string line)
+{
+  size_t h = line.find('#');
+  if (h != string::npos) line.erase(h);
+  std::istringstream ss(line);
+  vector<string> w;
+  string t;
+  while (ss >> t) w.push_back(t);
+  if (w.empty()) return true;
+  string rest;
+  size_t p = line.find(w[0]) + w[0].size();
+  size_t q = line.find_first_not_of(" \t", p);
+  if (q != string::npos) rest = line.substr(q);
+  while (!rest.empty() && isspace((unsigned char)rest.back())) rest.erase(rest.size() - 1);
+  return exec(w, rest);
 }
 
 namespace { SoWxRenderArea *findRenderArea(wxWindow *w); int idleGrab(SoWxRenderArea *area, const string& ppm); double lastIso = 0.05; }

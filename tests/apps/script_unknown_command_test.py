@@ -7,7 +7,8 @@ A line the Builder does not know is skipped with "unknown command", which
 used to leave a test green.  The bad line is made up ("frobnicate"): real
 scene-script words such as `display` have since become Builder commands.  The log
 parser is checked on canned text; then the Builder runs a bad script (must
-raise, naming the line) and a good one (must not).  Exit 77 without Xvfb.
+raise, naming the line) and a good one (must not).  A command that only the
+other script knows is run by it, both ways (#1304).  Exit 77 without Xvfb.
 """
 import argparse
 import os
@@ -90,6 +91,38 @@ def main():
         check("unknown command" in text, "allowUnknown lets the bogus line through")
         run(["wait 4000", "info", "quit"], "good")
         check(True, "a script of known lines does not raise")
+
+        #  Scene commands in a Builder script: files land next to the script,
+        #  and the script goes on after a line the scene script refuses.
+        text, _ = run(["wait 4000", "camera before", "snap picture", "hold 1", "nmstep",
+                       "snap", "info", "quit"], "tab2scene", allowUnknown=True)
+        work = os.path.join(s.state, "tab2scene")
+        check("SCENE camera before:" in text and
+              "ECCE_BUILDER_SCRIPT: camera before: ok" in text,
+              "a Builder script runs the scene command camera")
+        check(os.path.exists(os.path.join(work, "picture.ppm")),
+              "snap from a Builder script writes its picture next to the script")
+        check("ECCE_BUILDER_SCRIPT: snap: unknown command" in text
+              and "snap is a scene-script command" in text,
+              "a scene command with the wrong words is unknown, and the log says whose it is")
+        check("ECCE_BUILDER_SCRIPT: nmstep: FAIL: " in text,
+              "a scene command that fails is a FAIL, not an unknown command")
+        check(text.count("ECCE_BUILDER_SCRIPT: hold 1: ok") == 1
+              and "ECCE_BUILDER_SCRIPT: info: ok" in text and "ECCE_BUILDER_SCRIPT: quit" in text,
+              "the Builder script goes on after them, one line at a time")
+
+        #  Builder commands in a scene script; the scene ends at the first bad line.
+        text, _ = run(["wait 1000", "info", "selection", "camera after"],
+                      "scene2tab", scene=True)
+        check("ECCE_BUILDER_SCRIPT: wait 1000: ok" in text
+              and "ECCE_BUILDER_SCRIPT: selection: ok" in text
+              and "SCENE camera after:" in text,
+              "a scene script runs Builder commands and goes on")
+        text, _ = run(["camera first", "quit", "camera second"], "scenequit", scene=True,
+                      allowUnknown=True)
+        check("ECCE_VIEWER_SCENE: unknown command: quit" in text
+              and "SCENE camera first:" in text and "SCENE camera second:" not in text,
+              "a scene script does not pass quit on, and stops there")
     finally:
         if display:
             display.__exit__(None, None, None)
