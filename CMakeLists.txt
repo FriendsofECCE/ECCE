@@ -3723,6 +3723,10 @@ add_test(NAME gromacs_launchpp_python
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/launchpp_python_test.py)
 set_tests_properties(gromacs_launchpp_python PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 # #371: grompp on the compute machine before the submission.
+add_test(NAME gromacs_input_check
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/input_check_test.py)
+set_tests_properties(gromacs_input_check PROPERTIES TIMEOUT 300)
 add_test(NAME gromacs_remote_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/remote_check_test.py)

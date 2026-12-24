@@ -2682,6 +2682,13 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   machine gives "Could not look for <Code> on <machine>" as information.
   `LAUNCHJOB_WARNING=cancel` stops the launch at it; test
   `tests/launch/code_missing_test.py` (`launch_code_missing`).
+- GROMACS checks without GROMACS (#371): in a folder with the run-control file,
+  `topol.top`, `conf.gro` and the include files,
+  `python3 scripts/parsers/gromacs.launchpp -c gromacs.mdp` prints one sentence
+  per problem (`The checks found nothing wrong.` for none) and where grompp
+  runs. It is what **Verify...** in the GROMACS task editors shows and what
+  Launch warns of; `-c gromacs.gmxprep` with the `.pdb` for a Prepare. Work on
+  a copy: it may write `ecce_groups.ndx`. Editor script hook: `verify-checks`.
 - **Check of the input on the machine (GROMACS):** when `gmx` is not on the
   launching machine, Launch runs `gmx grompp` in the run directory after the
   transfer and before the submission, with the modules, set-up and environment

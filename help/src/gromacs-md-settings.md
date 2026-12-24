@@ -128,6 +128,30 @@ unless you set an **initial time** on the Dynamics page. An initial time of 0
 means the same as leaving it blank — continue from the previous task — so set
 a non-zero time when a run should restart its own clock.
 
+## Checking the run: Verify
+
+**Verify...**, beside **Launch...**, checks the settings on screen, saved or
+not. Your computer does not need GROMACS for it. It looks at:
+
+- the settings against each other: cutoffs, coupling times, one value for each
+  group or direction, the time step for bonds to hydrogen;
+- the cutoff against half the box, and the distance of a pull at its end
+  against half the box;
+- groups that are not in the structure or the index file;
+- include files that the topology names and nobody attached;
+- the atoms and the net charge of the topology against the structure;
+- a run that continues an earlier one, but starts without velocities;
+- compressibility and **Periodic molecules** for the kind of system.
+
+Each problem is one sentence that says what to change. The last line says
+where GROMACS's own check (`grompp`) runs: on this computer when GROMACS is
+here, otherwise on the compute machine, before the job is submitted. In
+GROMACS Prepare the same button checks the structure against the box and shows
+what will run.
+
+**Launch...** makes the same checks and asks if it should go on. You can
+always launch anyway.
+
 ## Running on GPUs
 
 A GROMACS task runs on GPUs when the Launcher's **GPUs:** field is above 0.

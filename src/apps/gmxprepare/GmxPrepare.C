@@ -11,6 +11,7 @@
 #endif
 
 #include <fstream>
+#include <memory>
 #include <sstream>
   using std::ifstream;
   using std::ofstream;
@@ -103,18 +104,9 @@ void GmxPrepare::constructor()
    }
    SetTitle(wxString::FromUTF8(("ECCE " + getTitle()).c_str()));
 
-   // Verify sits beside Launch, as in the other editors.
-   wxWindow *launch = FindWindow(ID_BUTTON_LAUNCH);
-   if (launch != 0 && launch->GetContainingSizer() != 0) {
-      wxSizer *row = launch->GetContainingSizer();
-      ewxButton *verify = new ewxButton(launch->GetParent(), wxID_ANY, _("Verify..."));
-      verify->Bind(wxEVT_BUTTON, &GmxPrepare::OnVerifyClick, this);
-      size_t at = 0;
-      for (wxSizerItemList::compatibility_iterator n = row->GetChildren().GetFirst();
-           n; n = n->GetNext(), at++)
-         if (n->GetData()->GetWindow() == launch) break;
-      row->Insert(at, verify, 0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
-      row->Insert(at + 1, 0, 0, 1);
+   if (p_verify != 0) {
+      p_verify->Show();
+      p_verify->GetParent()->Layout();
    }
    // The base fitted the window to its content; keep it on the screen (the
    // page then scrolls) and let it shrink below that.
@@ -303,6 +295,29 @@ void GmxPrepare::generateInputFile(MdTask *task)
       setRunState(ResourceDescriptor::STATE_READY);
    } else {
       p_feedback->setMessage("Failed to save input file", WxFeedback::ERROR);
+   }
+}
+
+
+string GmxPrepare::inputText(MdTask *task)
+{
+   return recipeText(task);
+}
+
+void GmxPrepare::stageForCheck(MdTask *task, const string& dir)
+{
+   const vector<string> names = task->getDataFileNames(JCode::AUXILIARY_INPUT);
+   for (size_t i = 0; i < names.size(); i++) {
+      std::unique_ptr<istream> is(task->getAnyFile(names[i]));
+      std::ofstream out((dir + "/" + names[i]).c_str(), std::ios::binary);
+      if (is && is->peek() != EOF) out << is->rdbuf();
+   }
+   // Launch writes the Builder's structure too when no file is attached.
+   Fragment frag;
+   if (p_panel != 0 && p_panel->sourceFile().empty() && task->getFragment(frag) &&
+       frag.numAtoms() > 0) {
+      std::ofstream out((dir + "/builder.pdb").c_str());
+      frag.dumpPDB(out);
    }
 }
 
@@ -547,10 +562,19 @@ wxDialog *GmxPrepare::makeVerifyDialog()
                                 wxDefaultPosition, wxSize(760, 680),
                                 wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
    wxBoxSizer *col = new wxBoxSizer(wxVERTICAL);
+   wxStaticText *h0 = new wxStaticText(dlg, wxID_ANY, _("Checks"));
+   h0->SetFont(h0->GetFont().Bold());
+   col->Add(h0, 0, wxLEFT | wxTOP, 8);
+   wxTextCtrl *checks = new wxTextCtrl(dlg, wxID_ANY,
+       wxString::FromUTF8(checkText().c_str()), wxDefaultPosition,
+       wxSize(-1, 90), wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP);
+   checks->SetName("verify-checks");
+   checks->SetInsertionPoint(0);
+   col->Add(checks, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 8);
    const wxFont mono(wxFontInfo().Family(wxFONTFAMILY_TELETYPE));
    const long style = wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP;
    col->Add(new wxStaticText(dlg, wxID_ANY,
-       _("Nothing is run from here; this is what Launch will stage and run.")),
+       _("No job is started from here; below the checks is what Launch will stage and run.")),
        0, wxLEFT | wxRIGHT | wxTOP, 8);
    wxStaticText *h1 = new wxStaticText(dlg, wxID_ANY, _("What will run"));
    h1->SetFont(h1->GetFont().Bold());

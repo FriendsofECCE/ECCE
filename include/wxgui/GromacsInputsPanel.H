@@ -45,6 +45,12 @@ class GromacsInputsPanel : public ewxPanel
        */
       bool inputsReady(string& why);
 
+      /**
+       * Copy the topology, the starting structure and the include files a
+       * launch would take into dir, under the names the job uses.
+       */
+      void stage(const string& dir);
+
       /** The residue names of the task's starting structure, each once. */
       vector<string> residueNames();
 
@@ -79,6 +85,7 @@ class GromacsInputsPanel : public ewxPanel
    private:
       MdTask *task() const;
       bool describe(int fileType, string& text, bool& own) const;
+      MdTask *provider(int fileType, string& name, bool& own) const;
       bool pickFile(const wxString& title, const wxString& wildcard,
                     string& path);
       bool attach(int fileType, const string& storedName,

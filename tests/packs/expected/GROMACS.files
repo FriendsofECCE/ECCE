@@ -4,6 +4,7 @@ manifest.json
 parsers/ai.gromacs
 parsers/gmx_beads.py
 parsers/gmx_box.py
+parsers/gmx_check.py
 parsers/gmx_ions.py
 parsers/gromacs.desc
 parsers/gromacs.energy

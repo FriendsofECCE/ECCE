@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import shutil
@@ -262,6 +263,11 @@ class Comparison:
                         for p in work.rglob('*') if p.is_file()}
             snapshot.update(stdout=result.stdout, stderr=result.stderr,
                             exitcode=(str(result.returncode) + '\n').encode())
+            if script == 'gromacs.launchpp':
+                # ECCE's own findings came after Perl; input_check_test.py tests them.
+                snapshot['stdout'] = re.sub(
+                    rb'(ECCE-LAUNCH-WARNING\nECCE|\n\nECCE also) found this in the inputs:\n\n(- .*\n?)+',
+                    lambda m: b'\n' if m[1].startswith(b'\n') else b'', snapshot['stdout'])
             snapshots.append(snapshot)
             shutil.rmtree(str(work))
         if self.evidence:
