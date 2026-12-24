@@ -622,6 +622,8 @@ bool LaunchBatch::Job::step()
 }
 string LaunchBatch::Job::message() const
 { return p_launch ? p_launch->message() : string(); }
+string LaunchBatch::Job::settingsNote() const
+{ return p_launch ? p_launch->settingsNote() : string(); }
 string LaunchBatch::Job::takeWarning()
 {
   string w = p_launch->launchWarning();

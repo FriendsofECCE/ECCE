@@ -400,6 +400,11 @@ void LaunchSelected::Batch::endRow(bool ok)
   Row& r = *p_cur;
   if (ok) {
     r.submitted = r.task->getState() <= ResourceDescriptor::STATE_COMPLETED;
+    const string note = p_job->settingsNote();
+    if (r.submitted && !note.empty()) {
+      r.outcome = note + (r.outcome.empty() ? "" : "\n" + r.outcome);
+      r.plan.notes += (r.plan.notes.empty() ? "" : "; ") + note;    // ecce-launch prints these
+    }
     if (!r.submitted && r.outcome.empty()) r.outcome = "the queue did not accept the job";
     if (r.submitted) LaunchBatch::clearFailure(r.task);
     else LaunchBatch::recordFailure(r.task, r.outcome);

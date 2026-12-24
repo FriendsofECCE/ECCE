@@ -3209,6 +3209,8 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
     bool doLaunch =  fullLaunchFlag && !rgstn->userSubmit() && !localOnly;
 
     p_launchData = new Launch(p_taskJob, kvargs, doLaunch);
+    if (!p_launchData->settingsNote().empty())
+        say(p_launchData->settingsNote(), WxFeedback::INFO);
     bool valid = true;
     p_launchError = "";
 

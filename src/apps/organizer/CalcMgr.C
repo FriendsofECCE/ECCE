@@ -116,6 +116,7 @@ static std::string s_registerMessage;
 #include "dsm/StoredCalcCopy.H"
 #include "dsm/Series.H"
 #include "dsm/GromacsCalc.H"
+#include "dsm/GromacsRunSettings.H"
 #include "AnotherCodeDialog.H"
 #include "dsm/CodeChoice.H"
 static std::vector<std::pair<std::string, std::string> > anotherCodeList();
@@ -6964,7 +6965,8 @@ bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
   for (size_t i = 0; i < urls.size(); i++) {
     WxResourceTreeItemData *item = findNodeFresh(urls[i], false);
     TaskJob *task = item ? dynamic_cast<TaskJob*>(item->getResource()) : 0;
-    if (task && task->getState() == ResourceDescriptor::STATE_CREATED)
+    if (task && task->getState() == ResourceDescriptor::STATE_CREATED &&
+        !GromacsRunSettings::writtenAtLaunch(task))
       lines.push_back(task->getName() + "\tno\tnot ready: state Created, open it in the Calculation Editor");
     else if (task) tasks.push_back(task);
     else lines.push_back(urls[i].toString() + "\tno\tnot a calculation in this session");

@@ -72,6 +72,7 @@
 #include "util/TypedFile.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/GromacsCalc.H"
+#include "dsm/GromacsRunSettings.H"
 #include "dsm/ICalculation.H"
 #include "dsm/Session.H"
 #include "dsm/JCode.H"
@@ -612,6 +613,14 @@ Launch::Launch(TaskJob* task,
   p_localconn = (RCommand*)0;
   p_remoteSubmit = false;
   p_curOp = 0;
+  //  Before the task is read: a step that was never opened gets the settings
+  //  its topology asks for, as its editor would give it.
+  if (importDir.empty() && !reparse) {
+    const GromacsRunSettings::Taken taken = GromacsRunSettings::atLaunch(task);
+    p_settingsNote = taken.said;
+    if (!taken.problem.empty())
+      p_launchWarning = p_launchWarning.empty() ? taken.problem : p_launchWarning + "\n" + taken.problem;
+  }
   cacheCalcInfo(importDir, importName, reparse);
   p_cache->fullLaunch = fullLaunchFlag;
 
@@ -889,6 +898,9 @@ bool Launch::isXtbOptimisation(TaskJob *task, bool mustBeCompleted)
 
 string Launch::launchWarning(void) const
 { return p_launchWarning; }
+
+string Launch::settingsNote(void) const
+{ return p_settingsNote; }
 
 void Launch::clearLaunchWarning(void)
 { p_launchWarning = ""; }

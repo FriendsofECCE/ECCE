@@ -32,6 +32,7 @@ using std::pair;
 #include "dsm/DavCalculation.H"
 #include "dsm/NWChemMDModel.H"
 #include "dsm/GromacsMDModel.H"
+#include "dsm/GromacsRunSettings.H"
 #include "tdat/DynamicsModel.H"
 #include "dsm/Resource.H"
 #include "dsm/MdTask.H"
@@ -1374,7 +1375,10 @@ void Session::addMemberAsTarget(Resource * target, Resource * source)
           // own code's defaults for what the earlier one does not have.
           if (target->getApplicationType() == ResourceDescriptor::AT_GROMACS) {
             GromacsMDModel inputModel(currentTask->getContentType());
-            inputTask->getTaskModel(inputModel);
+            //  Settings from the topology differ from step to step: the new
+            //  task takes its own.
+            if (!GromacsRunSettings::followsTopology(inputTask))
+              inputTask->getTaskModel(inputModel);
             // A Dynamics task after an Equilibrate or Dynamics task
             // continues from its structure and velocities by default.
             if (currentTask->getContentType() == ResourceDescriptor::CT_MDDYNAMICS &&

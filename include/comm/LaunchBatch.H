@@ -99,6 +99,7 @@ public:
     bool step();                       // false: failed, see message()
     std::string message() const;
     std::string takeWarning();         // launch check text, "" if none
+    std::string settingsNote() const;  // taken over from the topology, "" if none
   private:
     TaskJob *p_task;
     Launch *p_launch;
