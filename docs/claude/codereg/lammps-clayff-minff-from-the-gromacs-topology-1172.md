@@ -2,8 +2,8 @@
 type: map
 title: "LAMMPS with ClayFF and MINFF: converted from the GROMACS topology minff_topology.py writes; atomipy types water hydrogens as hydroxyl (#1172)"
 area: codereg
-paths: ["scripts/parsers/lammps_topology.py", "scripts/parsers/ai.lammps", "scripts/minff_topology.py", "third_party/clayff/clayff.ff", "third_party/minff/min.ff", "tests/lammps/data_test.py"]
-issues: [1172]
+paths: ["scripts/parsers/lammps_topology.py", "scripts/parsers/ai.lammps", "scripts/minff_topology.py", "third_party/clayff/clayff.ff", "third_party/minff/min.ff", "tests/lammps/data_test.py", "tests/lammps/clay_test.py"]
+issues: [1172, 1482]
 ---
 `lammps_topology.assign` writes the structure as PDB, runs
 `minff_topology.py build` (atomipy: types, charges, bonds, angles) and reads
@@ -19,8 +19,15 @@ the pack, so a new atomipy or min.ff reaches LAMMPS as well.
   Prepare adds water itself and does not meet this; `minff_topology.py build` on
   a structure that already has water does.
 - **Water**: ECCE's ClayFF `min.itp` has no H-O-H angle and no Ow-Hw stretch;
-  both are taken from `spc.itp`. MINFF with water is refused: its water models
-  are rigid (needs `fix shake` and the virtual sites of the 4-site models).
+  both are taken from `spc.itp`. MINFF with water is refused here, its water models
+  are rigid. It runs through the theory Molecular from the GROMACS folder (`lammps_clay`: all seven
+  models of `minff_topology.py`, every term and force).
+- **min.ff's own water files**: tip3p-fb and tip4p-fb name atom types in another case than the type
+  tables, and grompp refuses them; `copy_forcefield()` mends the copy. Its `opc.itp` has H-H 0.142461 nm in
+  `[ settles ]`, an angle of 109.47 degrees, where OPC (and the file's own flexible angle) has 103.6, H-H 0.13712 nm.
+  Not changed: both programs use the wrong length alike.
+- **Comparing a clay**: `periodic-molecules = yes`. The Coulomb sum of a mineral is 500 MJ/mol, and GROMACS'
+  own value moves by 3 kJ/mol with `ewald-rtol`; look at the forces.
 - **Exclusions**: LAMMPS has one `special_bonds` for the whole system.
   Without water only 1-2 pairs are left out (`0 1 1`, nrexcl 1). With ClayFF
   water 1-3 pairs too (`0 0 1`, nrexcl 2 of SPC); a hydroxyl has no 1-3 pair, as

@@ -85,38 +85,44 @@ def command(argv, folder, said='', out=None):
 
 
 def files(name, folder):
-    """The topology and the structure of a system.  A fourth site goes where the
-    topology puts it: GROMACS uses it at step 0 as it stands in the file, and
-    three decimals there are 33 kJ/mol for 216 waters."""
+    """The topology and the structure of a system."""
     fixture, _, water = name.split(',')[0].partition('; ')
     top, gro = FIXTURES / (fixture + '.top'), FIXTURES / (fixture + '.gro')
-    text, rows = top.read_text(), gro.read_text().splitlines()
+    text = top.read_text()
     if water:
         text, a = foursite(text, *WATERS[water]), WATERS[water][-1]
     elif 'virtual_sites3' in text:
         a = float(text.split('[ virtual_sites3 ]')[1].split()[6])
     else:
         return top, gro
+    (folder / 'four.top').write_text(text)
+    return folder / 'four.top', exact(gro, folder / 'four.gro', a)
+
+
+def exact(gro, out, a):
+    """OUT: GRO with the fourth site of its waters at a (OH1 + OH2).  GROMACS uses
+    it at step 0 as it stands in the file, and three decimals there are 33
+    kJ/mol for 216 waters."""
+    rows = gro.read_text().splitlines()
     positions, _, cell = read_gro(gro)
-    out = []
+    atoms = []
     for row, x in zip(rows[2:-1], positions):
         name = row[10:15].strip()
         if row[5:10].strip() == 'SOL' and name[0] == 'M':
             continue
-        out.append((row[:15], x))
+        atoms.append((row[:15], x))
         if name == 'HW2':
-            o, h1, h2 = (r[1] for r in out[-3:])
+            o, h1, h2 = (r[1] for r in atoms[-3:])
             near = [[u - v for u, v in zip(h, o)] for h in (h1, h2)]
             for d in near:
                 for k in (2, 1, 0):         # the nearest image, along c, b, a
                     n = round(d[k] / cell[k][k])
                     d[:] = [u - n * v for u, v in zip(d, cell[k])]
-            out.append((row[:10] + '   MW', [u + a * (v + w) for u, v, w in zip(o, *near)]))
-    lines = [rows[0], '%5d' % len(out)] + ['%s%5d%s' % (head, (i + 1) % 100000, ''.join('%12.7f' % (u / 10) for u in x))
-                                           for i, (head, x) in enumerate(out)] + [rows[-1]]
-    (folder / 'four.top').write_text(text)
-    (folder / 'four.gro').write_text('\n'.join(lines) + '\n')
-    return folder / 'four.top', folder / 'four.gro'
+            atoms.append((row[:10] + '   MW', [u + a * (v + w) for u, v, w in zip(o, *near)]))
+    lines = [rows[0], '%5d' % len(atoms)] + ['%s%5d%s' % (head, (i + 1) % 100000, ''.join('%12.7f' % (u / 10) for u in x))
+                                             for i, (head, x) in enumerate(atoms)] + [rows[-1]]
+    out.write_text('\n'.join(lines) + '\n')
+    return out
 
 
 def foursite(text, sigma, epsilon, charge, oh, hh, a):

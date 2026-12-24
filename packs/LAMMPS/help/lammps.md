@@ -34,7 +34,9 @@ which the Debian program has.
   with the 2004 or the 2017 (Pouvreau and co-workers) constants. Water is the
   flexible SPC model.
 - **MINFF**: minerals with an angle term for each O-metal-O angle; choose its
-  force constant. Water is not possible yet with MINFF.
+  force constant. A mineral with water and MINFF runs with the
+  force field **Molecular** instead: prepare it for GROMACS (Mineral, from the Builder) and
+  give that folder. All water models of the Prepare work.
 
 ClayFF and MINFF need a periodic cell. If the structure has an atom the force
 field does not know, ECCE says which type is missing and writes no input.

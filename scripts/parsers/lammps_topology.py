@@ -130,8 +130,8 @@ class Mineral:
         bonds, angles = list(molecule['bonds']), list(molecule['angles'])
         hydrogens = {i: [] for i, t in enumerate(names) if t == 'Ow'}
         if hydrogens and forcefield != 'clayff':
-            raise TopologyError('water in MINFF needs a rigid water model, which the LAMMPS set-up does not write yet; '
-                                'use ClayFF, or prepare the system for GROMACS')
+            raise TopologyError('water in MINFF is a rigid water model: prepare the system for GROMACS and run its folder '
+                                'with the force field Molecular, or use ClayFF')
         for i, j, _, _ in bonds:
             for o, h in ((i, j), (j, i)):
                 if o in hydrogens:

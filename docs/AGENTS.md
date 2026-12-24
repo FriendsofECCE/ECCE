@@ -3126,7 +3126,7 @@ the packs that come with ECCE, to test a missing one), `ECCE_PACK_NO_NETWORK=1` 
 ECCE; a build without `ECCE_CODE_PACKS` cannot use it. So
 far: Theory `FF/LJ` (Lennard-Jones and charges per element, no bonds),
 `FF/ClayFF` and `FF/MINFF` (types, charges, bonds and angles assigned from a
-mineral structure with a cell; water only with ClayFF) with run types Molecular Dynamics (NVE, NVT, NPT) and
+mineral structure with a cell; water with ClayFF, or with MINFF through `Molecular` and a GROMACS Prepare folder, test `lammps_clay`) with run types Molecular Dynamics (NVE, NVT, NPT) and
 Geometry (minimisation, optionally with the cell). Settings are always in
 kcal/mol, Angstrom, fs, K and bar; `ES.Theory.LAMMPS.Units` (`real`, `metal`)
 only chooses the unit style of the deck, and its header names the units.
