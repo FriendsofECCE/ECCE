@@ -47,6 +47,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Compilers and headers of the other systems reject what Linux accepts.
+  schedule:
+    - cron: "17 1 * * *"
   workflow_dispatch:
     inputs:
       only:

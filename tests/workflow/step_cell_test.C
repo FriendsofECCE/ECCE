@@ -3,7 +3,7 @@
 // the structure's own lattice.
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <memory>
 #include <string>
@@ -32,7 +32,7 @@ static void check(const char *what, bool ok)
 //  -1 without a frame.
 static double edgeOfLastFrame(const std::string& from, int frames, int boxes, int atoms, double& x)
 {
-  namespace fs = std::filesystem;
+  namespace fs = ecce::fs;
   const fs::path to = fs::absolute("step_cell_task_" + std::to_string(frames) + std::to_string(boxes) + std::to_string(atoms));
   fs::remove_all(to);
   fs::copy(from, to, fs::copy_options::recursive);

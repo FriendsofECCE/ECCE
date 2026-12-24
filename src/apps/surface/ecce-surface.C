@@ -172,7 +172,7 @@ vector<bool> chosen(const string& list, const Structure& s)
   return in;
 }
 
-string quoted(const string& s)
+string jsonString(const string& s)
 {
   string q = "\"";
   for (char c : s) {
@@ -192,7 +192,7 @@ string perElement(const Structure& s, const SurfaceArea::Areas& a, bool json)
   for (size_t i = 0; i < s.z.size(); i++) sum[table.atomicSymbol(s.z[i])] += a.atom[i];
   string out;
   for (const auto& e : sum)
-    out += json ? (out.empty() ? "" : ", ") + quoted(e.first) + ": " + fixed(e.second, 3)
+    out += json ? (out.empty() ? "" : ", ") + jsonString(e.first) + ": " + fixed(e.second, 3)
                 : "  " + e.first + " " + fixed(e.second, 2);
   return out;
 }
@@ -225,16 +225,16 @@ void report(const string& path, const Options& o, bool first)
   TPerTab table;
   string radii, guessed;
   for (const auto& e : s.used) {
-    if (o.json) radii += (radii.empty() ? "" : ", ") + quoted(e.first) + ": " + fixed(e.second.first, 3);
+    if (o.json) radii += (radii.empty() ? "" : ", ") + jsonString(e.first) + ": " + fixed(e.second.first, 3);
     else radii += " " + e.first + " " + fixed(e.second.first, 2);
     if (e.second.second)
-      guessed += o.json ? (guessed.empty() ? "" : ", ") + quoted(e.first) : " " + e.first;
+      guessed += o.json ? (guessed.empty() ? "" : ", ") + jsonString(e.first) : " " + e.first;
   }
   if (o.json) {
     printf("%s\n  {\"path\": %s, \"atoms\": %d, \"radii_set\": \"%s\", \"radii\": {%s}, \"radii_guessed\": [%s],\n"
            "   \"probe\": %.3f, \"points\": %d, \"waters_left_out\": %d,\n"
            "   \"sas\": {\"area\": %.3f, \"polar\": %.3f, \"apolar\": %.3f, \"volume\": %.3f, \"elements\": {%s}}",
-           first ? "" : ",", quoted(path).c_str(), (int)s.z.size(), SurfaceArea::name(o.set), radii.c_str(),
+           first ? "" : ",", jsonString(path).c_str(), (int)s.z.size(), SurfaceArea::name(o.set), radii.c_str(),
            guessed.c_str(), o.probe, o.points, s.waters, sas.area, sas.of(s.polar),
            sas.area - sas.of(s.polar), sas.volume, perElement(s, sas, true).c_str());
     if (!o.sasOnly)
@@ -245,14 +245,14 @@ void report(const string& path, const Options& o, bool first)
     if (o.perResidue) {
       printf(",\n   \"residues\": [");
       for (size_t r = 0; r < residues.size(); r++)
-        printf("%s[%s, %.3f]", r ? ", " : "", quoted(residues[r].first).c_str(), residues[r].second);
+        printf("%s[%s, %.3f]", r ? ", " : "", jsonString(residues[r].first).c_str(), residues[r].second);
       printf("]");
     }
     if (o.perAtom) {
       printf(",\n   \"per_atom\": [");
       for (size_t a = 0; a < s.z.size(); a++) {
         printf("%s\n    {\"atom\": %d, \"element\": %s, \"polar\": %s, \"sas\": %.3f", a ? "," : "",
-               s.number[a], quoted(table.atomicSymbol(s.z[a])).c_str(), s.polar[a] ? "true" : "false", sas.atom[a]);
+               s.number[a], jsonString(table.atomicSymbol(s.z[a])).c_str(), s.polar[a] ? "true" : "false", sas.atom[a]);
         if (!o.sasOnly) printf(", \"ses\": %.3f", ses.atom[a]);
         printf("}");
       }

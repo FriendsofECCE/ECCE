@@ -1,5 +1,4 @@
-#P rhf/6-31G* 6D 10F Polar() Symmetry=Loose GFInput  Punch=(MO)
-Pop=(full) 
+#P rhf/6-31G* 6D 10F Polar() Symmetry=Loose GFInput  Punch=(MO) Pop=(full) 
 
 g16
 
