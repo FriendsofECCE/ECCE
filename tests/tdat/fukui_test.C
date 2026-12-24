@@ -5,7 +5,10 @@
 //   fukui_test tests/tdat/fukui-fixtures
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 
 #include "dsm/EDSIFactory.H"
@@ -29,6 +32,28 @@ static IPropCalculation *calcAt(const string& path)
 {
   return dynamic_cast<IPropCalculation*>(
       EDSIFactory::getResource(EcceURL("file://" + path)));
+}
+
+//  A copy of a calculation with its first two atoms and their charges exchanged.
+static IPropCalculation *reordered(const string& from)
+{
+  namespace fs = std::filesystem;
+  const fs::path to = fs::absolute("fukui_reordered");
+  fs::remove_all(to);
+  fs::copy(from, to, fs::copy_options::recursive);
+  auto edit = [&to](const char *file, const string& old, const string& now) {
+    std::ifstream in(to / file);
+    string s((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    const size_t at = s.find(old);
+    check(at != string::npos, string("the copy is changed in ") + file);
+    if (at != string::npos) s.replace(at, old.size(), now);
+    std::ofstream(to / file) << s;
+  };
+  const string c = "C 0.000000 0.000000 0.000000\n", o = "O 0.000000 0.000000 1.205000\n";
+  edit("Parameters/chemsys.mvm", c + o, o + c);
+  edit("Props/MULLIKEN", "-0.205472068619   -0.579778908764", "-0.579778908764   -0.205472068619");
+  return calcAt(to.string());
 }
 
 int main(int argc, char **argv)
@@ -111,6 +136,11 @@ int main(int argc, char **argv)
     check(Fukui::atomLine(half[0], Fukui::DUAL).empty(), "no dual descriptor from one ion");
   check(half.size() == 1 && half[0].minus.empty() && !half[0].plus.empty(),
         "f+ alone when only one ion is there");
+
+  check(Fukui::condensed(n, fewer, more).empty(), "no condensed values from swapped ions");
+  if (IPropCalculation *turned = reordered(root + "/h2co_electron_added"))
+    check(Fukui::condensed(n, turned, 0).empty(),
+          "nor from an ion with its atoms in another order");
 
   Fukui::Function bad;
   bool built = bad.build(Fukui::PLUS, n, fewer, more);
