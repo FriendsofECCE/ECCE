@@ -3,8 +3,8 @@
 
     tests/apps/atom_table_cell_test.py [--build DIR] [--keep]
 
-Headless on a PDB file of a 10 Angstrom cube (written by the test) with a
-sodium of occupancy 0.00 at x = 1 and a chlorine without an occupancy.
+Headless on a CIF of a 10 Angstrom cube (written by the test) with a
+sodium of occupancy 0 at x = 1 and a chlorine of occupancy 1.
 
   - the Occ. column shows 0 and 1;
   - x/a set to 0.5 makes x 5, y set to 2 makes y/b 0.2, without a refill;
@@ -30,11 +30,26 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 
 check = eb.check
-PDB = """\
-CRYST1   10.000   10.000   10.000  90.00  90.00  90.00 P 1           1
-HETATM    1 NA    NA     1       1.000   1.000   1.000  0.00  0.00          NA
-HETATM    2 CL    CL     2       4.000   1.000   1.000                      CL
-END
+# A CIF: the Builder leaves the cell of a PDB out on purpose (#968).
+CIF = """\
+data_cube
+_cell_length_a 10.0
+_cell_length_b 10.0
+_cell_length_c 10.0
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_symmetry_space_group_name_H-M 'P 1'
+_symmetry_Int_Tables_number 1
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+Na1 Na 0.1 0.1 0.1 0.0
+Cl1 Cl 0.4 0.1 0.1 1.0
 """
 
 
@@ -77,14 +92,14 @@ def main():
         display = xdisplay.Display().__enter__()
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
                      "PATH": wrappers + os.pathsep + s.env()["PATH"]})
-        pdb = os.path.join(s.state, "cube.pdb")
-        with open(pdb, "w") as f:
-            f.write(PDB)
+        cif = os.path.join(s.state, "cube.cif")
+        with open(cif, "w") as f:
+            f.write(CIF)
         lines = ["wait 3000", "panel Atom Table", "wait 1500", "atomtable",
                  "atomtable set 0 x/a 0.5", "wait 500", "atomtable",
-                 "atomtable set 0 y 2", "wait 500", "atomtable",
+                 "atomtable set 0 Y 2", "wait 500", "atomtable",
                  "shot table", "quit"]
-        text = eb.runBuilder(s, env, wrappers, "table", lines, structure=pdb)
+        text = eb.runBuilder(s, env, wrappers, "table", lines, structure=cif)
         seen = tables(text)
         if not check(len(seen) == 3 and all(len(t) == 2 for t in seen),
                      "three tables of two atoms (%s)" % [len(t) for t in seen]):
@@ -103,7 +118,8 @@ def main():
         check("0" in seen[0][0] and "0" not in seen[0][1],
               "occupancy 0 is shown for the atom that has it")
 
-        out = os.path.join(s.state, "scene")
+        # Not the run's own folder: runBuilder empties that one.
+        out = os.path.join(s.state, "sceneout")
         os.makedirs(out, exist_ok=True)
         scene = os.path.join(out, "scene")
         with open(scene, "w") as f:
@@ -111,7 +127,7 @@ def main():
                     "dsstyle info styles\n")
         text = eb.runBuilder(
             s, env, wrappers, "scene",
-            ["wait 60000", "shot never", "quit"], structure=pdb,
+            ["wait 60000", "shot never", "quit"], structure=cif,
             extra={"ECCE_VIEWER_SCENE": scene, "ECCE_VIEWER_SCENE_OUT": out})
         failed = os.path.join(out, "FAILED")
         why = open(failed).read().strip() if os.path.exists(failed) else ""
