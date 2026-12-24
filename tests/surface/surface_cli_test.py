@@ -86,9 +86,18 @@ with tempfile.TemporaryDirectory() as tmp:
                            env=dict(env, ECCE_SURFACE=PROGRAM), capture_output=True, text=True, check=True)
         t = json.loads(p.stdout)
         return dict(zip([c["name"] if isinstance(c, dict) else c for c in t["columns"]], t["rows"][0]))
+    #  QSAR takes Bondi's radii, whatever the user has set in the Periodic Table.
+    r = one(calc, "--radii", "bondi")
     row = table(calc, "--groups", "surface")
     check("QSAR has the same area", row["SAS_area"] == r["sas"]["area"] and row["SAS_polar"] == r["sas"]["polar"]
           and row["SES_volume"] == r["ses"]["volume"], str(row))
+    before = one(calc)["sas"]["area"]
+    for d in (tmp, tmp + "/.ECCE"):
+        os.makedirs(d, exist_ok=True)
+        with open(d + "/AtomicRadii", "w") as f:
+            f.write("Ag: 3.0 1.5 1.2\nN: 2.5 0.7 1.2\nH: 2.0 0.3 1.2\n")
+    check("the user's own radii change the area with ECCE's set", one(calc)["sas"]["area"] > before + 100)
+    check("but not the QSAR columns", table(calc, "--groups", "surface") == row)
     check("the default QSAR table has no new columns", "SAS_area" not in table(calc))
 
     rc, out, err = run("--json", "nothing-here.pdb", benzene)
