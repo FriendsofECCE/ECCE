@@ -60,8 +60,6 @@ public:
   void loadTransparencyPrefs();   // QuickTransparency, fallback notice
 
   void refreshRenderArea();
-  /** SoWxRenderArea::skipDrawnScene() of the view. */
-  void skipDrawnScene(bool on);
 
   
   virtual void setSceneGraph(SoNode *); 

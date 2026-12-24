@@ -821,10 +821,7 @@ void GeomTracePropertyPanel::processStep(int step)
 
   {
     frametiming::Scope t("yield");
-    // The paint above has shown this step.
-    fw.getViewer().skipDrawnScene(true);
     ::wxYieldIfNeeded();
-    fw.getViewer().skipDrawnScene(false);
   }
   frametiming::end();
 }
