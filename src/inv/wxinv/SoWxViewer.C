@@ -2390,6 +2390,12 @@ SoSceneManager * SoWxViewer::getSceneManager() const
 }
 
 
+void SoWxViewer::requestRedraw()
+{
+  p_renderArea->requestRedraw();
+}
+
+
 /**
  * Get clearFirst flag.
  */

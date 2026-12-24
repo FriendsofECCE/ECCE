@@ -262,6 +262,8 @@ public:
   virtual void registerDevice(SoWxDevice *device);
   virtual void unregisterDevice(SoWxDevice *device);
   virtual SoSceneManager * getSceneManager() const;
+  // A new drawing at the next idle moment, also of an unchanged scene.
+  void requestRedraw();
   virtual SbBool isClearBeforeRender() const;
   void setRubberBand(bool on, short x0, short y0, short x1, short y1);
 

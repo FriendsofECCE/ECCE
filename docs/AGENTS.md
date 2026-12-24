@@ -107,28 +107,28 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
 `energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold` `fragment`
-`fragments` `gmxa` `hbonds` `import` `info` `inview` `ionsites` `ircadd`
-`ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove`
-`ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
-`libatom` `library` `libsearch` `ligand` `ligands` `markclean` `mdcompare`
-`mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `menu` `menuenabled` `menustate`
-`minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult` `nmr`
-`overlay` `panel` `paneoptions` `panesize` `pbc` `pertab` `pickatom` `plane`
-`plist` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
-`progress` `propchange` `pullcsv` `quit` `receptor` `replacegroup`
-`replacegrouplib` `resatoms` `residues` `rotamers` `rows` `rxnenergies` `save`
-`saveimagemenu` `savemenu` `savestate` `savexyz` `scan` `scancalc` `scanclick`
-`scancompare` `scancsv` `scanjoin` `scanlayout` `scanmorse` `scanplayopt`
-`scanpng` `scanrow` `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero`
-`scfstep` `select_hetero` `select_ligand` `select_protein` `select_within`
-`selectatoms` `selectbonds` `selectelem` `selection` `selectnub` `showh`
-`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
-`spectrumcsv` `stamp` `stressinfo` `stubs` `surface` `symmetry` `tablecopy`
-`takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip`
-`umbrellacreate` `umbrelladetails` `umbrellaexport` `umbrellafind`
-`umbrellapage` `umbrellashot` `umbrellastate` `umbrellawham` `undolabel`
-`uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo`
-`vinaligandinfo` `wait` `watershell` `xrd`
+`fragments` `gmxa` `hbonds` `hover` `import` `info` `inview` `ionsites`
+`ircadd` `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng`
+`ircremove` `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick`
+`labelcolors` `libatom` `library` `libsearch` `ligand` `ligands` `markclean`
+`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `menu` `menuenabled`
+`menustate` `minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult`
+`nmr` `openbusy` `overlay` `panel` `paneoptions` `panesize` `pbc` `pertab`
+`pickatom` `plane` `plist` `pockets` `pointnotes` `polyhedra` `polymer`
+`popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
+`replacegroup` `replacegrouplib` `resatoms` `residues` `rotamers` `rows`
+`rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz` `scan`
+`scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
+`scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
+`scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
+`select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`
+`selection` `selectnub` `showh` `showwater` `silentedit` `smiles` `solvate`
+`specclick` `specfactor` `spectrumcsv` `stamp` `stressinfo` `stubs` `surface`
+`symmetry` `tablecopy` `takefrom` `thermo` `thermolayout` `toolbar`
+`umbrellaanalysis` `umbrellaclip` `umbrellacreate` `umbrelladetails`
+`umbrellaexport` `umbrellafind` `umbrellapage` `umbrellashot` `umbrellastate`
+`umbrellawham` `undolabel` `uvvis` `vector` `vibnote` `viewer` `viewpos`
+`vinabox` `vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -168,6 +168,10 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `vibstarts` `vibstate` `vibstep` `vibunfocus` `vibvector` `vizfile` `vizthumb`
 `water` `wheelburst` `windowsize` `wxpick` `xshot` `zoomburst`
 <!-- end of script commands -->
+
+`hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
+PATH2|delete|close` opens a structure with that action already waiting.
+`ECCE_DEBUG_DRAW=1` prints one line per drawing of the view.
 
 ## One Builder script per tab
 

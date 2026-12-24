@@ -136,14 +136,20 @@ public:
   // auto-redraw if FALSE.
   virtual void scheduleRedraw();
 
-  //  While on, a render request of the scene manager for exactly the scene
-  //  drawn last is ignored: the paint a playback step forces has shown it,
-  //  and the redraw sensor would draw every frame a second time (#570).
-  void skipDrawnScene(bool on) { p_skipDrawn = on; }
-  //  Called right before the scene is drawn: a change made while drawing
+  //  Asks for a new drawing even where the scene graph has not changed
+  //  (transparency, size, something drawn by hand).
+  void requestRedraw();
+  //  Whoever refreshes the canvas wants a new drawing, whatever was drawn.
+  void Refresh(bool eraseBackground = true, const wxRect *rect = NULL) override;
+
+  //  A render request of the scene manager for exactly the scene drawn last
+  //  is ignored: a drawing sets the headlight and the camera planes, which
+  //  asks for the same picture again (#343, #570).  Called right before the scene is drawn: a change made while drawing
   //  must still ask for a redraw.
   void noteDrawnScene();
   bool sceneIsDrawn() const;
+  //  The window is closing: nothing is drawn from here on.
+  void stopDrawing() { p_stopped = true; }
   virtual void scheduleOverlayRedraw();
   
   // Call this convenience method to have this render area redraw
@@ -320,7 +326,7 @@ private:
 
   uint64_t p_drawnNode = 0;     // node id of the scene last drawn
   SbColor p_drawnBackground;
-  bool p_skipDrawn = false;
+  bool p_stopped = false;
 
   FrameCallback p_frameCB;
   void *p_frameCBData;
