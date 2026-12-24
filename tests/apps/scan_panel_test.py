@@ -13,6 +13,7 @@ binaries.
 """
 
 import argparse
+import math
 import os
 import re
 import shutil
@@ -236,7 +237,16 @@ def main():
                     if l and not l.startswith("#")]
             head, rows = rows[0], rows[1:]
             check(len(rows) == 7, "%s: one row per scan point" % head[3])
-            check(all(abs(float(r[1]) - c) < 1e-4 for r, c in zip(rows, coord)),
+            # A dihedral is written from -180 to 180 in the order of the angle
+            # (#508); the point number says which calculated point a row is.
+            angles = [float(r[1]) for r in rows]
+            check(angles == sorted(angles) and -180 <= angles[0] and angles[-1] <= 180,
+                  "%s: the angles go from -180 to 180: %s" % (head[3], angles))
+            check(sorted(int(r[0]) for r in rows) == list(range(1, 8)),
+                  "%s: every point is there once" % head[3])
+            rows.sort(key=lambda r: int(r[0]))
+            check(all(abs(math.remainder(float(r[1]) - c, 360)) < 1e-4
+                      for r, c in zip(rows, coord)),
                   "%s: coordinates equal the parsed ones" % head[3])
             check(all(abs(float(r[2]) - e) < 1e-6 for r, e in zip(rows, energy)),
                   "%s: absolute energies equal the parsed ones" % head[3])

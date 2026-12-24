@@ -19,6 +19,10 @@ KNOWN_UNMAPPED = {
     ('CP2K', 'ES.Runtype.GPW.Optimizer'): {
         'BFGS': _FALLBACK,
     },
+    ('CP2K', 'ES.Runtype.NEB.PreoptEnds'): {
+        'Automatic': _FALLBACK,
+        'No': _FALLBACK,
+    },
     ('CP2K', 'ES.Theory.GPW.Dispersion'): {
         'None': _FALLBACK,
     },

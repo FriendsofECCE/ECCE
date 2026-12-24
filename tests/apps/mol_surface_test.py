@@ -33,7 +33,20 @@ EX = os.path.join(REPO, "data", "client", "examples")
 WATER = os.path.join(EX, "genchem", "intermolecular-interactions",
                      "ecceqm-h2o_monomer")
 BENZENE = os.path.join(EX, "organic", "bonding-in-hydrocarbons", "orca-benzene")
-RADIUS = {"H": 1.2, "C": 1.7, "O": 1.52}
+BONDI = {"H": 1.2, "C": 1.7, "O": 1.52}
+
+
+def ecceRadii():
+    """The program's own van der Waals radii of neutral atoms, which the view uses."""
+    out = {}
+    for line in open(os.path.join(REPO, "data", "client", "config", "AtomicOxidationStates")):
+        name, colon, rest = line.partition(":")
+        if colon and name in BONDI and rest.split()[0] == "0":
+            out[name] = float(rest.split()[1])
+    return out
+
+
+RADIUS = ecceRadii()
 PROBE = 1.4
 TOLERANCE = 0.02
 
@@ -51,20 +64,22 @@ def atoms(path):
     return out
 
 
-def reference(geometry, kind):
-    """Area and volume of the surface by points and voxels, independent of the engine."""
+def reference(geometry, kind, radii=RADIUS):
+    """Area and volume of the surface by points and voxels, independent of the engine.
+
+    The molecular surface is the inner envelope of the rolling probe: the
+    parallel surface at one probe radius inside the accessible one, with its
+    area as the change of volume with that depth."""
     import numpy
     pts = numpy.array([p for _, p in geometry])
-    rad = numpy.array([RADIUS[e] for e, _ in geometry])
-    if kind == "accessible":
-        rad = rad + PROBE
-    n = 20000
+    rad = numpy.array([radii[e] for e, _ in geometry]) + PROBE
+    n = 20000 if kind == "accessible" else 4000
     i = numpy.arange(n) + 0.5
     phi = numpy.arccos(1 - 2 * i / n)
     theta = math.pi * (1 + 5 ** 0.5) * i
     unit = numpy.stack([numpy.cos(theta) * numpy.sin(phi),
                         numpy.sin(theta) * numpy.sin(phi), numpy.cos(phi)], 1)
-    area = 0.0
+    area, shell = 0.0, []
     for a in range(len(rad)):
         p = pts[a] + rad[a] * unit
         free = numpy.ones(n, bool)
@@ -72,7 +87,8 @@ def reference(geometry, kind):
             if b != a:
                 free &= ((p - pts[b]) ** 2).sum(1) > rad[b] ** 2
         area += 4 * math.pi * rad[a] ** 2 * free.mean()
-    h = 0.05
+        shell.append(p[free])
+    h = 0.05 if kind == "accessible" else 0.12
     lo, hi = (pts - rad[:, None]).min() - h, (pts + rad[:, None]).max() + h
     axis = numpy.arange(lo, hi, h) + h / 2
     inside = numpy.zeros((len(axis),) * 3, bool)
@@ -80,14 +96,26 @@ def reference(geometry, kind):
     for a in range(len(rad)):
         inside |= ((gx - pts[a][0]) ** 2 + (gy - pts[a][1]) ** 2
                    + (gz - pts[a][2]) ** 2) <= rad[a] ** 2
-    return area, inside.sum() * h ** 3
+    if kind == "accessible":
+        return area, inside.sum() * h ** 3
+    grid = numpy.stack([gx[inside], gy[inside], gz[inside]], 1).astype("f4")
+    shell = numpy.concatenate(shell).astype("f4")
+    square = (shell ** 2).sum(1)
+    depth = numpy.concatenate([
+        ((g ** 2).sum(1)[:, None] + square - 2 * g @ shell.T).min(1)
+        for g in numpy.array_split(grid, len(grid) // 500 + 1)])
+    depth = numpy.sqrt(numpy.maximum(depth, 0))
+
+    def volume(d):
+        return (depth >= d).sum() * h ** 3
+    return (volume(PROBE - 0.2) - volume(PROBE + 0.2)) / 0.4, volume(PROBE)
 
 
 def states(log):
     out = []
     for m in re.finditer(r"BUILDER: molsurface (.*)", log):
-        out.append(dict(kv.split("=", 1) for kv in m.group(1).split() if "=" in kv)
-                   if "=" in m.group(1) else {})
+        # A value may hold spaces: "kind=Molecular surface probe=1.40".
+        out.append(dict(re.findall(r"(\w+)=(.*?)(?= \w+=|$)", m.group(1).strip())))
     return out
 
 
@@ -179,8 +207,9 @@ def main():
                     check(abs(a - area) <= TOLERANCE * area, "%s %s: area %.1f vs %.1f A^2" % (name, kind, a, area))
                     check(abs(v - vol) <= TOLERANCE * vol, "%s %s: volume %.1f vs %.1f A^3" % (name, kind, v, vol))
                     if name == "benzene" and kind == "accessible":
+                        a, v = reference(geom, kind, BONDI)
                         check(abs(a - 244.3) <= TOLERANCE * 244.3 and abs(v - 326) <= TOLERANCE * 326,
-                              "benzene accessible: engine test's 244.3 A^2 and 326 A^3")
+                              "the reference with Bondi's radii: engine test's 244.3 A^2 and 326 A^3")
                 dens = [x for x in s if x.get("controls") == "0"]
                 check(bool(dens) and dens[0]["shown"] == "0" and dens[0]["drawn"] == "0",
                       name + ": Density takes the surface and its controls away")

@@ -266,7 +266,7 @@ try:
     uenv = env_for(user_home, os.path.join(scratch, "own-user"))
     os.makedirs(uenv["ECCE_REALUSERHOME"])
     mine = uenv["ECCE_REALUSERHOME"] + "/.ECCE/RemoteServer"
-    r = run([sys.executable, user_home + "/bin/ecce-first-start", "--apply",
+    r = run([os.path.join(build, "ecce-first-start"), "--apply",
              "server:%s:%s" % (host, tport)], uenv)
     check(r.returncode == 0 and os.path.exists(mine + "/server.pem"),
           "first-start answer pins the server in ~/.ECCE/RemoteServer: " + r.stderr[-200:])

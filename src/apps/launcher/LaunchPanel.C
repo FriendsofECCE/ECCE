@@ -445,6 +445,7 @@ void LaunchPanel::refreshControls()
     //  Not only through refreshLaunchControls, which needs a calculation.
     this->refreshGpuRow();
     this->refreshExcludedNodes();
+    this->refreshRanksInfo();
 
     string shellName = this->refreshShells(machRgstn);
     this->refreshAuthentication(machRgstn, shellName);

@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 import apps                   # noqa: E402
 import isolate                # noqa: E402
 import orca_mo_test as base   # noqa: E402
+from modiagram_panel_test import makeFrom   # noqa: E402
 import xdisplay               # noqa: E402
 
 FIXTURE = os.path.join(os.path.dirname(HERE), "modiagram", "fixtures", "orca-crco6")
@@ -76,7 +77,7 @@ def main():
         subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
                        env=display.env(), timeout=180)
         try:
-            url = base.makeCalc(data, "crco6", source=FIXTURE)
+            url = makeFrom(data, "crco6", FIXTURE)
             out = os.path.join(work, "run")
             scene = "hold 3\nmodiagram hits hits 0\n"
             for n in range(TRIED):
