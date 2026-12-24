@@ -4147,6 +4147,14 @@ target_link_libraries(authcache_host_test PRIVATE
   ${XercesC_LIBRARIES})
 add_test(NAME authcache-host COMMAND authcache_host_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(authcache-host PROPERTIES TIMEOUT 60)
+# A login on a worker thread hands over a copy of the passwords (#780).
+add_executable(authcache_deferral_test tests/mqtt/authcache_deferral_test.C)
+target_include_directories(authcache_deferral_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(authcache_deferral_test PRIVATE eccercmd
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+  ${XercesC_LIBRARIES})
+add_test(NAME authcache-deferral COMMAND authcache_deferral_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(authcache-deferral PROPERTIES TIMEOUT 60)
 endif()
 
 # tests/tls -- https data-server client (#236): pinned certificate, CA mode

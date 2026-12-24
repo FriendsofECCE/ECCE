@@ -197,10 +197,11 @@ bool ReconnectSelected::runRemote(wxWindow *parent, wxProgressDialog *pd,
     string problem;
   };
   auto st = std::make_shared<State>();
-  //  Nothing for AuthCache to look up here; anything it would learn waits.
-  BackgroundWork::start([st, work]() {
-    RCommand::PassCacheDeferral none;
-    RCommand::deferPassCache(&none);
+  //  Made here, as it copies AuthCache; nothing is looked up for this work,
+  //  and anything it learns waits.
+  auto none = std::make_shared<RCommand::PassCacheDeferral>();
+  BackgroundWork::start([st, work, none]() {
+    RCommand::deferPassCache(none.get());
     //  A throw must still end the wait.
     bool ok = false;
     string thrown;
