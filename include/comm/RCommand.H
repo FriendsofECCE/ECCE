@@ -343,6 +343,7 @@ private:
     static bool useOpenssh(const string& machine, const string& userName,
                            const string& jumpHost);
     void adoptTransport(Transport* t);
+    void noteLogin(bool ok, const string& userName);
     string passHost(const string& machine) const;
     bool sshHop(const string& hopMachine, const string& locShell,
                 const string& userName, const string& password,

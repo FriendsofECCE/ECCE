@@ -31,6 +31,7 @@
 #include "util/StringTokenizer.H"
 #include "util/JMSMessage.H"
 #include "util/BrowserHelp.H"
+#include "util/LoginRecord.H"
 #include "wxgui/WxHelpViewer.H"
 
 #include <regex>
@@ -74,6 +75,10 @@ MachineBrowser::MachineBrowser(      wxWindow* parent,
           JMSPublisher(MACHBROWSER)
 {
     p_inCtrlUpdate = false;
+    p_loginTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&)
+         { if (IsShownOnScreen()) this->refreshLogins(); }, p_loginTimer.GetId());
+    p_loginTimer.Start(5000);
     TableColumn *clmn = NULL;
 
     p_machModel = new DefaultTableModel(8);
@@ -302,7 +307,11 @@ void MachineBrowser::configureButtonClickCB( wxCommandEvent& event )
     if (!cncld)
     {
         p_slctElmt->setQueryAllowed(checkConnectAllowed(prefs));
+        this->refreshLogins();
         p_machView->update();
+        string login;
+        loginState(prefs, login);
+        p_statusTextCtrl->SetValue(wxString::FromUTF8(login.c_str()));
 
         if (p_slctElmt->isQueryAllowed())
             p_modeDscpnLabel->SetLabel("");
@@ -340,6 +349,10 @@ void MachineBrowser::runTestHook(const string& png)
                 p_slctElmt = e;
         this->refreshControls();
     }
+    if (p_slctElmt != NULL)
+        fprintf(stderr, "[MACHBROWSER] login: mark=%d text=%s\n",
+                p_slctElmt->getImageIndex(),
+                (const char *)p_statusTextCtrl->GetValue().utf8_str());
     fprintf(stderr, "[MACHBROWSER] allocation: enabled=%d command=%s\n",
             p_allocQueryButton->IsEnabled() ? 1 : 0,
             p_statusQueries[3].c_str());
@@ -403,6 +416,51 @@ bool MachineBrowser::checkConnectAllowed(MachinePreferences *prefs)
 
     return result;
 }
+
+/**
+ *  What is known about logging in to the machine, as one sentence for the
+ *  panel; result: whether a login worked, or none is needed.
+ */
+bool MachineBrowser::loginState(MachinePreferences *prefs, string& text)
+{
+    if (!checkConnectAllowed(prefs))
+    {
+        text = "Not set up for remote access";
+        return false;
+    }
+    const string host = prefs->getRegisteredMachine()->fullname();
+    const string user = prefs->isOptionSupported("UN") ? prefs->getUsername() : "";
+    if (!RCommand::isRemote(host, prefs->getRemoteShell(), user))
+    {
+        text = "This computer, no login needed";
+        return true;
+    }
+    LoginRecord login = LoginRecord::read(host, user);
+    text = login.text();
+    return login.state == LoginRecord::WORKED;
+}
+
+
+//  Reads the logins again: a launch or another window may have made one.
+void MachineBrowser::refreshLogins(bool redraw)
+{
+    bool changed = false;
+    string text;
+    for (int i = 0; i < p_machModel->size(); i++)
+    {
+        MachineTableElement *elmt =
+                        (MachineTableElement *)(p_machModel->elementAt(i));
+        const bool worked = loginState(elmt->getPreferences(), text);
+        if (elmt->isLoginWorked() != worked)
+        {
+            elmt->setLoginWorked(worked);
+            changed = true;
+        }
+    }
+    if (changed && redraw)
+        p_machView->update();
+}
+
 
 /**
  *  Enables/Disables query buttons depending on whether or not the
@@ -490,6 +548,7 @@ string MachineBrowser::queryStatus(int mode)
         result = cnctn.commError();
     }
 
+    this->refreshLogins();
     return result;
 }
 
@@ -558,6 +617,10 @@ void MachineBrowser::refreshControls()
 
             p_machRgstnLabel->SetLabel( rgstn->fullname());
 
+            string login;
+            loginState(prefs, login);
+            p_statusTextCtrl->SetValue(wxString::FromUTF8(login.c_str()));
+
             string machName = prefs->getItemKey();
             const QueueManager *queueMngr = QueueManager::lookup(machName);
             bool isWkstn = (queueMngr == NULL);
@@ -603,6 +666,7 @@ void MachineBrowser::refreshControls()
 
 void MachineBrowser::mainWindowCloseCB(wxCloseEvent& event)
 {
+    p_loginTimer.Stop();
     p_statFrame->Destroy();
     this->Destroy();
 }
@@ -686,6 +750,8 @@ void MachineBrowser::updateListModel()
             }
         }
     }
+
+    this->refreshLogins(false);     // the table may not exist yet
 
     RefMachine::markUpdateUserPrefs();
     vector<string> *siteMachNames =
