@@ -2266,7 +2266,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
       } else if (w[0] == "calcfragment" && w.size() == 4) {
         //  "calcfragment URL N SECONDS": its window, atom N clicked, held up
         //  so that a test can photograph it.
-        FragmentFromCalc::Dialog dlg(this, p_calculation ? p_calculation->getURL().toString() : "");
+        FragmentFromCalc::Dialog dlg(this, w[1]);
         dlg.choose(w[1]);
         dlg.Show();
         for (int i = 0; i < 20; i++) { wxYield(); wxMilliSleep(20); }

@@ -16,6 +16,7 @@
 #include "dsm/ICalculation.H"
 #include "dsm/Resource.H"
 #include "dsm/ResourceDescriptor.H"
+#include "tdat/DensityPlane.H"
 #include "tdat/Fragment.H"
 #include "tdat/TAtm.H"
 #include "tdat/TBond.H"
@@ -135,13 +136,21 @@ void View::setMol(const FragGraft::Mol *mol)
   p_mol = mol;
   p_removed.clear();
   p_join = -1;
-  // Start a little turned, so atoms behind one another are seen apart.
-  const double a = 0.35, b = 0.25;
-  const double r[3][3] = {{cos(b), 0, sin(b)},
-                          {sin(a)*sin(b), cos(a), -sin(a)*cos(b)},
-                          {-cos(a)*sin(b), sin(a), cos(a)*cos(b)}};
-  for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) p_rot[i][j] = r[i][j];
-  Refresh();
+  // Start face on, a little turned, so atoms behind one another are seen apart.
+  double axes[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+  if (mol) {
+    vector<double> xyz;
+    for (const FragGraft::Vec& v : mol->xyz) xyz.insert(xyz.end(), v.begin(), v.end());
+    const vector<DensityPlane::Plane> flat = DensityPlane::principalPlanes(xyz);
+    if (!flat.empty())
+      for (int k = 0; k < 3; k++) {
+        axes[0][k] = flat[0].u[k];  axes[1][k] = flat[0].v[k];
+        axes[2][k] = flat[0].u[(k+1)%3] * flat[0].v[(k+2)%3] -
+                     flat[0].u[(k+2)%3] * flat[0].v[(k+1)%3];
+      }
+  }
+  for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) p_rot[i][j] = axes[i][j];
+  turn(20, 25);
 }
 
 void View::mark(const vector<int>& removed, int join)

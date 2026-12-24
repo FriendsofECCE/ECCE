@@ -312,13 +312,13 @@ def main():
             check(syms == sorted("C O C C H H H H H".split()),
                   "the acetonyl group is added (%s)" % "".join(syms))
             heavy = [a for a in new if a[0] != "H"]
-            check(abs(dist(heavy[0], heavy[1]) - 1.2102) < 1e-3,
+            check(abs(dist(heavy[0][1:], heavy[1][1:]) - 1.2102) < 1e-3,
                   "its C=O length is that of the last geometry (%.4f A)"
-                  % dist(heavy[0], heavy[1]))
+                  % dist(heavy[0][1:], heavy[1][1:]))
             sulfur = [a for a in d[1] if a[0] == "S"][0]
-            near = min(dist(sulfur, a) for a in heavy if a[0] == "C")
+            near = min(dist(sulfur[1:], a[1:]) for a in heavy if a[0] == "C")
             check(1.6 < near < 2.0, "the new S-C bond is %.3f A" % near)
-            close = min(dist(a, b) for a in d[1][:5] for b in new if a is not sulfur)
+            close = min(dist(a[1:], b[1:]) for a in d[1][:5] for b in new if a is not sulfur)
             check(close > 1.8, "no close contact with the rest (%.2f A)" % close)
             check(all(dist(a[1:], b[1:]) < 1e-9 for a, b in zip(d[0], d[2])),
                   "undo restores the structure")

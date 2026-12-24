@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <unordered_map>
 #include <memory>
+#include <thread>
 
 #include "tdat/DensityPlane.H"
 #include "tdat/EspField.H"
@@ -1170,8 +1171,13 @@ void Evaluator::refineMap(Map& m, const std::function<double(double, double)>& v
     cut[(size_t)j*m.nu + i] = FINEST;
   }
 
-  //  Neighbouring cells share the points on their common edge.
-  std::unordered_map<long, double> known;
+  //  Neighbouring cells share the points on their common edge, so the points
+  //  are listed once and then evaluated, on several cores when there are many.
+  struct Point { double u, v, z; };
+  vector<Point> points;
+  std::unordered_map<long, size_t> known;
+  vector< vector<size_t> > use;                 // per fine cell, its points
+  const size_t CORNER = (size_t)-1;
   for (int j = 0; j + 1 < m.nv; j++)
     for (int i = 0; i + 1 < m.nu; i++) {
       const int n = cut[(size_t)j*m.nu + i];
@@ -1182,18 +1188,32 @@ void Evaluator::refineMap(Map& m, const std::function<double(double, double)>& v
       Fine& f = m.fine.back();
       f.i = i;  f.j = j;  f.n = n;
       f.z.resize((size_t)(n + 1)*(n + 1));
+      use.push_back(vector<size_t>(f.z.size(), CORNER));
       for (int b = 0; b <= n; b++)
         for (int a = 0; a <= n; a++) {
-          double& z = f.z[(size_t)b*(n + 1) + a];
-          if (a % n == 0 && b % n == 0) { z = Z(i + a/n, j + b/n); continue; }
+          const size_t at = (size_t)b*(n + 1) + a;
+          if (a % n == 0 && b % n == 0) { f.z[at] = Z(i + a/n, j + b/n); continue; }
           const int s = LATTICE/n;
           const long key = ((long)j*LATTICE + b*s)*((long)m.nu*LATTICE + 1) + (long)i*LATTICE + a*s;
-          const auto it = known.find(key);
-          if (it != known.end()) { z = it->second; continue; }
-          z = known[key] = value(m.u(i) + a*m.step/n, m.v(j) + b*m.step/n);
-          m.zmin = std::min(m.zmin, z);  m.zmax = std::max(m.zmax, z);
+          const auto put = known.insert({ key, points.size() });
+          if (put.second) points.push_back({ m.u(i) + a*m.step/n, m.v(j) + b*m.step/n, 0.0 });
+          use.back()[at] = put.first->second;
         }
     }
+  const size_t workers = points.size() < 200 ? 1
+      : std::max(1u, std::min(4u, std::thread::hardware_concurrency()));
+  auto work = [&](size_t first) {
+    for (size_t k = first; k < points.size(); k += workers)
+      points[k].z = value(points[k].u, points[k].v);
+  };
+  vector<std::thread> team;
+  for (size_t w = 1; w < workers; w++) team.emplace_back(work, w);
+  work(0);
+  for (std::thread& t : team) t.join();
+  for (const Point& p : points) { m.zmin = std::min(m.zmin, p.z);  m.zmax = std::max(m.zmax, p.z); }
+  for (size_t c = 0; c < m.fine.size(); c++)
+    for (size_t k = 0; k < use[c].size(); k++)
+      if (use[c][k] != CORNER) m.fine[c].z[k] = points[use[c][k]].z;
 }
 
 }  // namespace DensityPlane

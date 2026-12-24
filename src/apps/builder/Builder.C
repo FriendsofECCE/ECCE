@@ -6274,7 +6274,9 @@ void Builder::OnReplaceGroup(wxCommandEvent& event)
   } else if (rc == wxID_OK) {
     err = replaceGroupFromSmiles(string(text->GetValue().ToUTF8()));
   } else if (rc == wxID_MORE) {
-    FragmentFromCalc::Dialog fd(this, p_calculation ? p_calculation->getURL().toString() : "");
+    // A structure file has no project to start from.
+    const bool stored = p_calculation && !dynamic_cast<AbstractPropCalculation*>(p_calculation);
+    FragmentFromCalc::Dialog fd(this, stored ? p_calculation->getURL().toString() : "");
     if (fd.ShowModal() != wxID_OK) return;
     err = replaceGroupWith("", fd.fragment());
     if (err.empty() && !fd.notes().empty()) showMessage(fd.notes());
