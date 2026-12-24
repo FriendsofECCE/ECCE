@@ -6154,6 +6154,17 @@ if(PYTHON3_EXECUTABLE)
   #
   #     cd build-cmake && ctest -R filedsi --output-on-failure
   # Bounded local and SSH-side range reads, checked with strace (#1084).
+  # A moved, copied or renamed umbrella study keeps its windows (#762).
+  add_executable(umbrellaMoveTest tests/filedsi/umbrellaMoveTest.C)
+  target_link_libraries(umbrellaMoveTest PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME umbrella_move
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/umbrella_move_test.py
+                   $<TARGET_FILE:umbrellaMoveTest>)
+  set_tests_properties(umbrella_move PROPERTIES TIMEOUT 300)
+
   add_test(NAME filedsi_range
            COMMAND ${CMAKE_COMMAND} -E env ECCE_TEST_BUILD=${CMAKE_BINARY_DIR}
                    ${PYTHON3_EXECUTABLE}

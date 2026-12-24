@@ -52,6 +52,10 @@ issues: [762, 410]
   EquilibrationSteps + DataSteps in md.gmxtask, so EquilibrationSteps is 0.
   Input is written as the editor's Save does (TaskInputGenerator, Ready),
   without the provider clock: a window's time starts at 0.
+- `ecce:umbrella.pull` is the pull run's name, not its address: a copied
+  study's old address still exists but is the ORIGINAL's pull run, so "use the
+  address when it exists" would be wrong. A renamed pull run is found by the
+  study's links (`isWindowOf`). Test: tests/filedsi/umbrella_move_test.py.
 - pullx.xvg/pullf.xvg reach `<calc>/Outputs` only because both Launch's
   filesToTransfer (when pull is on) and `JobStore::isGromacsResult` name them.
 - Panel: the Pull run / Umbrella sampling pages are a wxSimplebook behind

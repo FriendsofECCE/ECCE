@@ -354,7 +354,8 @@ bool PullPanel::umbrellaWham(bool jacobian)
     p_hist->addCurve(hx, column(c), wxString::Format("%d", ++w));
   //  The panel says only what a student reads off: the deepest minimum, the
   //  extrema above the noise, the barriers. Everything else is in Details.
-  wxString text = wxString::Format("%d windows, %g K.", used, temp);
+  wxString text = wxString::Format("%d windows of the pull run ", used) +
+                  U8(t->getName()) + wxString::Format(", %g K.", temp);
   const double gmin = j.get("global_minimum").isNull() ? 0
                     : numOf(j.get("global_minimum").get("distance"));
   for (const MiniJson& m : j.get("minima").items())

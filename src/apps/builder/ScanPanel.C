@@ -1207,7 +1207,7 @@ std::string ScanPanel::counterpoiseSinglePoints(bool launch, std::string& why)
     }
     if (ok) ok = copy->setState(ResourceDescriptor::STATE_READY) &&
         copy->addProp("ecce:scanSource", source->getURL().toString()) &&
-        source->addProp("ecce:scanCounterpoise", target.toString());
+        source->addProp("ecce:scanCounterpoise", target.getFilePathTail());
   }
   if (!ok) {
     if (why.empty()) why = "Could not prepare the counterpoise calculation.";
@@ -1344,9 +1344,13 @@ void ScanPanel::readCounterpoise()
       showNote = { this, note };
   auto *source = dynamic_cast<ICalculation*>(getCalculation());
   if (!source) return;
-  const std::string url = source->getProp("ecce:scanCounterpoise");
-  if (url.empty()) return;
-  auto *copy = dynamic_cast<ICalculation*>(EDSIFactory::getResource(EcceURL(url)));
+  //  A name beside the scan; older scans hold a full address, whose name
+  //  still counts after the study was moved or copied.
+  const std::string stored = source->getProp("ecce:scanCounterpoise");
+  if (stored.empty()) return;
+  const std::string name = stored.find('/') == std::string::npos ? stored : EcceURL(stored).getFilePathTail();
+  auto *copy = dynamic_cast<ICalculation*>(
+      EDSIFactory::getResource(source->getURL().getParent().getChild(name)));
   if (!copy) return;
   EDSIFactory::changePoolResource(copy->getURL());
   if (copy->getState() > ResourceDescriptor::STATE_LOADED) {

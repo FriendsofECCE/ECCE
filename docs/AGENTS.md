@@ -3589,7 +3589,9 @@ Umbrella sampling from a stored GROMACS pull run; talks to no ECCE session.
 pull coordinate (frame, time, distance); `extract` writes `window_NN.gro` (the
 whole system, box included) into `DIR`; `wham` runs `gmx wham` on the windows'
 `topol.tpr` and `pullf.xvg` and prints the PMF (kJ/mol) and the histograms,
-with overlap warnings. Files are looked for in a calculation's `Outputs`
+with overlap warnings. In a study a window's property `ecce:umbrella.pull` is
+the NAME of its pull run in the same study (older ones hold a full address, of
+which only the name counts), so a study can be moved or copied. Files are looked for in a calculation's `Outputs`
 folder, then in the folder itself. `gmx` is `--gmx`, else `$ECCE_GROMACS`,
 else `gmx` or `gmx_mpi` on PATH. `--json` is available for the Builder panel's
 use.
