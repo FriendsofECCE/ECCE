@@ -2046,8 +2046,8 @@ args:    '.' 'Geometry' 'QS' 'GPW' '0'
       units: NA
 
 [EGRADVEC]  Script=cp2k.egradvec  Freq=last  Skip=2  Lines=-
-  Begin=FORCES\| Atomic forces
-  End=FORCES\| Sum
+  Begin=FORCES\| Atomic forces|^\s+ATOMIC FORCES in \[a\.u\.\]
+  End=FORCES\| Sum|SUM OF ATOMIC FORCES
   begins=4 delivered=1 buffered_away=3
   block 1: begin-line=1518 fed=3 rc=0 first-fed=' FORCES|      1  2.10569809E-01 -7.96336631E-02 -8.15950605E-02   2.39455463E-01'
     key: EGRADVEC

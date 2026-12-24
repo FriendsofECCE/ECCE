@@ -73,15 +73,18 @@ $theory
 :n:t:pfbqchvse
 <constraint
 <scan\s+steps
+?!\d
 ?h$
 ?v$
 [\r\n]+
 [^\n]*\n|[^\n]+$
 [b
+[cds]
 \*|inf|oo
 \@guess\.
 \d
 \d+
+\g<1>0\2
 \n
 \n\n
 \niop
@@ -103,6 +106,7 @@ $theory
 ^\s*d
 ^\s*f
 ^atom_info:.*symbol
+^c2[vh]?$
 ^c\
 ^d\
 ^num_atoms:\s*
