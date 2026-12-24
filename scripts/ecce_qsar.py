@@ -158,6 +158,11 @@ def build_table(records, groups=None, qm=True, progress=None, surface=False):
     keeps its measured and QM values and carries the reason in `problems`."""
     groups = list(groups) if groups is not None else list(C.GROUPS)
     dcols = selected_columns(groups)
+    #  A measured value named like a computed column keeps a column of its own.
+    taken = {"name", "state", "opt_converged", "problems", *dcols, *(C.QM_NAMES if qm else ()),
+             *(C.SURFACE_NAMES if surface else ())}
+    for r in records:
+        r["measured"] = {"measured " + k if k in taken else k: v for k, v in r.get("measured", {}).items()}
     measured_cols = []
     for r in records:
         for k in r.get("measured", {}):
