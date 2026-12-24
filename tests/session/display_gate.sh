@@ -22,7 +22,10 @@ if [ -n "$found" ]; then
 else
   echo "PASS  no getenv(\"DISPLAY\") in C++ outside the allowed files"
 fi
-found="$(git grep -nE '\$\{?DISPLAY|DISPLAY=' -- packaging/gateway)"
+# Asking the systemd user manager whether it was told a display (the desktop
+# portal needs one) names no session.
+PORTAL="^packaging/gateway/ecce-session-lib\.sh:[0-9]+: +\| grep -Eq '\^\(WAYLAND_\)\?DISPLAY=\.'; then return 0; fi ;;\$"
+found="$(git grep -nE '\$\{?DISPLAY|DISPLAY=' -- packaging/gateway | grep -Ev "$PORTAL")"
 if [ -n "$found" ]; then
   echo "FAIL  the session scripts use DISPLAY:"
   printf '%s\n' "$found" | sed 's/^/        /'
