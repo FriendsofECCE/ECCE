@@ -453,7 +453,16 @@ say "Recent crashes"
 # where the reason is.  ECCE cannot log its own segfault.
 if have coredumpctl; then
   shell_run "coredumpctl list --no-pager 2>/dev/null | tail -20 || echo 'no core dumps recorded'"
-  shell_run "coredumpctl info --no-pager 2>/dev/null | head -40 || true"
+  # The newest crash of each ECCE program with its whole stack: the newest
+  # crash of all may be another program's.
+  for exe in $(coredumpctl list --no-pager --no-legend 2>/dev/null |
+               grep -oE '/[^ ]*/(organizer|builder|calced|gateway|machregister|launcher|basistool|pertable|ecce-[a-z-]+)( |$)' |
+               tac | awk '!seen[$1]++ {print $1}' | head -2); do
+    shell_run "coredumpctl info -1 --no-pager '$exe' 2>/dev/null | grep -vE '^ *(Hostname|Machine ID|Boot ID|Owner UID):' | head -90"
+    note "('Storage: none' above: no stack was kept. Run 'ulimit -c unlimited' in the terminal that starts ecce.)"
+    note "To name the functions of the libraries (this downloads debug symbols):"
+    note "  DEBUGINFOD_URLS=https://debuginfod.debian.net coredumpctl debug -1 $exe --debugger-arguments='-batch -ex bt'"
+  done
 else
   note "coredumpctl not available"
 fi
