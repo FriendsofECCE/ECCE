@@ -466,7 +466,7 @@ void MDEdBase::enableLaunch(bool flag)
     if (!p_gmxInputs->inputsReady(why)) {
       flag = false;
       p_feedback->setMessage("Launch is not possible yet: " + why +
-                             " Attach them on the Inputs tab.",
+                             (p_gmxInputs->builtNotRun() ? "" : " Attach them on the Inputs tab."),
                              WxFeedback::WARNING);
       p_inputsWarned = true;
     } else if (p_inputsWarned) {
@@ -1387,6 +1387,12 @@ void MDEdBase::selectCode(bool gromacs)
    if (p_verify != 0) {
       p_verify->Show(gromacs);
       p_verify->GetParent()->Layout();
+      //  The frame was fitted before this button was there.
+      if (gromacs && GetSizer() != 0) {
+         const int need = GetSizer()->CalcMin().x;
+         if (GetMinClientSize().x < need) SetMinClientSize(wxSize(need, GetMinClientSize().y));
+         if (GetClientSize().x < need) SetClientSize(need, GetClientSize().y);
+      }
    }
    delete old;
 

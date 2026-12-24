@@ -294,8 +294,7 @@ bool GromacsInputsPanel::stage(const string& dir)
   }
   //  Built in Prepare, whose job has not run.  Only a system that is run as it
   //  was built (its topology has ECCE-RUN lines): others still get water and ions.
-  if (std::ifstream((dir + "/topol.top").c_str()) ||
-      topologyHead().find("ECCE-RUN") == string::npos) return false;
+  if (std::ifstream((dir + "/topol.top").c_str()) || !builtNotRun()) return false;
   static const char *const built[][2] = {{"topol.gmxmin", "topol.top"}, {"conf.gmxmin", "conf.gro"}};
   for (const auto& f : built) {
     const string to = dir + "/" + f[1];
@@ -433,6 +432,14 @@ vector<string> GromacsInputsPanel::residueNames()
   return names;
 }
 
+bool GromacsInputsPanel::builtNotRun()
+{
+  string name;
+  bool own;
+  return provider(TOPOLOGY, name, own) == 0 &&
+         topologyHead().find("ECCE-RUN") != string::npos;
+}
+
 bool GromacsInputsPanel::inputsReady(string& why)
 {
   string text;
@@ -440,7 +447,9 @@ bool GromacsInputsPanel::inputsReady(string& why)
   bool top = describe(TOPOLOGY, text, own);
   bool gro = describe(STRUCTURE, text, own);
   why = "";
-  if (!top && !gro) why = "no topology and no starting structure are attached.";
+  if (!top && builtNotRun())
+    why = "the system was built in Prepare, and Prepare has not run yet. Run it first.";
+  else if (!top && !gro) why = "no topology and no starting structure are attached.";
   else if (!top)    why = "no topology is attached.";
   else if (!gro)    why = "no starting structure is attached.";
   return top && gro;

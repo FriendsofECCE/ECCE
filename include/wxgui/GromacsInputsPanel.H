@@ -54,6 +54,9 @@ class GromacsInputsPanel : public ewxPanel
       /** The comment lines at the top of the topology a run will use. */
       string topologyHead();
 
+      /** A system run as Prepare built it, and Prepare's job has not run. */
+      bool builtNotRun();
+
       /** The residue names of the task's starting structure, each once. */
       vector<string> residueNames();
 

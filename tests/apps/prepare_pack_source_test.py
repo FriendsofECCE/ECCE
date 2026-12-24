@@ -212,6 +212,7 @@ def later(w, urls, folders):
     try:
         has(folders["optimize"], "Optimize has the settings", integrator="steep", nsteps="3000", define="-DFLEXIBLE", **forces)
         check(any(taken in t for t in said(ed)), "it says where they come from")
+        check(any("Prepare has not run yet" in t for t in said(ed)), "and that Prepare must run first")
         shots(w, ed, "optimize")
         check("asks for" not in ed.cmd("verify-checks"), "Verify has nothing against them")
     finally:
