@@ -1697,6 +1697,10 @@ EXCISYM and EXCITRANS, shown in the UV/Vis Spectrum panel. The deck leaves the s
 out for a restricted open shell, a solvent, IVO orbitals and IRC,
 and for the fragments of a counterpoise run.
 
+ECCE-QM lines up orbitals of equal energy and occupation with the molecule's symmetry
+axes at the end of a converged run (#1495, no option; rule: docs/qm/README.md), so
+their coefficients are the same from run to run and do not depend on the orientation.
+
 ECCE-QM second SCF start (#1476): from atomic densities, a run that ends with a
 small gap (below 0.40 Eh with Hartree-Fock, 0.05 + 0.3 x the fraction of exact exchange with DFT) is
 started again with HOMO and LUMO turned by 45 degrees, and the lower energy is

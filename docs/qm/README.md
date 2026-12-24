@@ -172,6 +172,36 @@ Definition: the library's `.POT`, or an `ecp` block when the input has
   `iterations` counts all starts. Integrals and grid are shared by them.
 * Tests: `qm_second_start`, `qm_state_sweep`.
 
+### Orbitals of equal energy (#1495)
+
+At the end of a converged SCF (and again after improved virtuals), `align.cpp`
+turns the orbitals of each set of equal energy and equal occupation within the
+set. The density does not change; the members of a set get one energy, their mean.
+
+* **Set**: neighbours less than 1e-4 Eh apart; in an open shell never across
+  occupations or spins. The DFT grid splits a set by up to 2e-5 Eh in a tilted
+  molecule (SF6), a geometry typed to 0.001 Å by about 1e-4 Eh (benzene). A wide
+  limit is safe: members that only lie close in energy have different symmetry, or
+  are separated by their own energies, and keep their own energy.
+* **Axes** (`symmetry_frame`): z is the main axis; with several (tetrahedron,
+  octahedron) one of three perpendicular fourfold or else twofold axes. x is a
+  twofold axis or lies in a mirror plane, through the atoms nearest the centre
+  (benzene: through atoms, not bonds; a complex: along a metal-ligand bond). Of
+  equivalent axes, one that lies along an axis of the input is taken, so a complex
+  drawn on the axes has its d_z2 along z; otherwise the order of the atoms
+  decides, whatever the orientation.
+* **Splitting**: the set is diagonalised in the smallest turn about z (with and
+  without reflection), then in the reflections and half turns of x, y and z.
+* **When these cannot decide** (a pure threefold axis; part of the fivefold sets
+  of an icosahedron): the first member takes the whole amplitude at the first
+  atom where there is any, the next vanishes there. Around a linear molecule the
+  input's x or y direction is used.
+* **Sign**: positive beside the first atom where the orbital has any amplitude,
+  on the side of positive x, y and z.
+* **Left alone**: a molecule without degenerate representations, and a set that
+  the symmetry does not map onto itself (one electron in a pair of pi* orbitals).
+* `ECCE_QM_RAW_ORBITALS=1` switches it off, for tests. Test: `qm_align`.
+
 ### Density fitting (`density_fitting true`, #1472)
 
 Coulomb and exact exchange with an auxiliary basis in the Coulomb metric
