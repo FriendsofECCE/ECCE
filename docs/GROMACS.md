@@ -99,7 +99,7 @@ K, kJ/mol, Pa and 1/Pa; only the last two are converted (to bar and 1/bar).
 | Interactions: cutoff radius | `rcoulomb`, `rvdw` |
 | Interactions: B-spline order | `pme-order` |
 | Interactions: pair-list update interval | `nstlist` |
-| Constraints: on | `constraints = h-bonds` |
+| Constraints: none / bonds with hydrogen / all bonds | `constraints = none` / `h-bonds` / `all-bonds` |
 | Optimize: maximum steps, initial step, maximum force | `nsteps`, `emstep`, `emtol` (integrator is always `steep`) |
 | Dynamics: time step | `dt`; `nsteps` is equilibration steps plus data steps |
 | Dynamics: initial time | `tinit`, never with `init-step` (GROMACS adds the two). A Dynamics task after another starts where the previous task's `.mdp` ended (`tinit + (init-step + nsteps)*dt`) unless an initial time is set; a zero initial time is the same as unset and means "continue". A pull with a rate starts at 0 (GROMACS places the spring at start + rate × clock); only one that resumes the same pull keeps the clock, with `pull-coord1-init` set to that pull's reference |

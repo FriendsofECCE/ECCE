@@ -804,6 +804,14 @@ settings), then `md.gmxtask < NEW.xml`. Verify and Launch warn about other value
 (`gmx_check.py`), never about run length, temperature or a shorter time step. Verify also reads a system
 whose Prepare job has not run (`verify-checks`). `; ECCE-WATER W 4` says that one `W` stands for
 four water molecules.
+For a protein or a box, `md.gmxprep` writes these lines for the force fields with `use = yes` in
+`scripts/parsers/gmx_force_fields.ini`: GROMOS (1.4 nm, `all-bonds`) and CHARMM36 (1.2 nm, force
+switch from 1.0 nm, `DispCorr = no`). The other families are there with their sources, for information;
+their runs keep 0.9 nm. For topologies that include a force field of the table, Verify and Launch warn only
+when `rvdw` is off by more than 0.05 nm or CHARMM36 has no switch. In the model `<UseSHAKE>0` is
+`constraints = none`, `<UseSHAKE>1` `h-bonds`, with `<AllBonds>1` `all-bonds`; by script (`ECCE_TEST_MDED`)
+`bonds [none|h-bonds|all-bonds]` in the Optimize, Equilibrate and Dynamics editors. A `constraints` line in `GmxExtraMdp` wins.
+Tests: `gromacs_run_lines`, `gromacs_force_field_settings`.
 Prepare's editor by script (`ECCE_TEST_MDED`): `set source martini`, `set pack:Lipid2 CHOL`
 (the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`, `frame 1366 768` (window size);
 `fields` has `pack=`, `packvalues=`, `packtext=`. In the Dynamics editor `pairlist-set 20` types the pair list interval. A tool that replaces a task's structure sends

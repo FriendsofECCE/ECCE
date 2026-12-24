@@ -200,10 +200,10 @@ study start from its structure and topology, and use its position restraints.
 Nothing has to be attached to them. To run a later task from a different
 structure, attach that structure to the task as usual.
 
-Some force fields need settings of their own, Martini 3 for example. The
-topology then names them, and each task takes them over when you open its
+Some force fields need settings of their own: Martini 3, GROMOS and CHARMM36
+([which settings](gromacs-md-settings.md)). The topology then names them, and each task takes them over when you open its
 editor, if you have changed nothing there. The message area says so, and
-you see the values on the tabs: cut-offs, time step, number of steps, groups,
+you see the values on the tabs: cut-offs, constraints, time step, number of steps, groups,
 temperature and pressure; the rest is under **Extra .mdp lines**. You can
 change them. Once you have, ECCE leaves your settings alone, also when you
 build the system again. To get the topology's settings back, press
