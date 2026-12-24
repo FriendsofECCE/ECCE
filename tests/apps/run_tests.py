@@ -59,6 +59,7 @@ import pbc_edit_test                                          # noqa: E402
 import pbc_ux_test                                            # noqa: E402
 import fixture                                                # noqa: E402
 import isolate                                                # noqa: E402
+import patience                                               # noqa: E402
 import xdisplay                                               # noqa: E402
 
 #  How long the whole run may take before it is abandoned.  A suite that
@@ -147,7 +148,13 @@ def startBudget(seconds):
     a second, shorter alarm is armed on the way out so that a cleanup
     which hangs in its turn cannot inherit the hang.
     """
+    start = time.monotonic()
+
     def expired(signum, frame):
+        left = patience.limit(seconds) - (time.monotonic() - start)
+        if left >= 1:       # not hung: the machine is busy
+            signal.alarm(int(left))
+            return
         signal.signal(signal.SIGALRM, _lastResort)
         signal.alarm(180)
         raise BudgetExpired(

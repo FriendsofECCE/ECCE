@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(REPO, "tests"))
 
 import buildtree  # noqa: E402
 import isolate  # noqa: E402
+import patience  # noqa: E402
 
 SKIP = 77
 #  One session for the run (#233). DISPLAY is unset: these jobs need no X
@@ -415,8 +416,9 @@ class Session(object):
 
     def waitState(self, url, seconds=180, want=FINAL_STATES):
         state = last = ""
-        deadline = time.time() + seconds
-        while time.time() < deadline:
+        start = time.time()
+        #  Asked again each time: the machine may get busy during the wait.
+        while time.time() - start < patience.limit(seconds):
             self.seen.update(seenBinaries(self.home))
             state = self.state_of(url)
             if state != last:

@@ -59,6 +59,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+import patience  # noqa: E402
+
+patience.install()
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -66,8 +66,9 @@ def live(command, desc_text, text, cut, work):
     try:
         # steady for two of the monitor's reading pauses = it has read the cut
         size, since = -1, time.time()
-        end = since + 60
-        while time.time() < end and (size <= 0 or time.time() - since < 2.5):
+        quiet = sim.patience.limit(2.5)
+        end = since + sim.patience.limit(60)
+        while time.time() < end and (size <= 0 or time.time() - since < quiet):
             now = os.path.getsize(out) if os.path.exists(out) else 0
             if now != size:
                 size, since = now, time.time()
