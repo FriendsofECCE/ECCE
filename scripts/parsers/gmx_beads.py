@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """A coarse-grained GROMACS system as ECCE's beads: chemsys.mvm text from the
 topology and the structure.  Reads the topology itself, as gmx need not be here.
 """
