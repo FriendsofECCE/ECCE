@@ -3066,7 +3066,7 @@ set_tests_properties(lammps_cluster PROPERTIES
 # #699: the cell of the last step of a cell optimisation reaches the structure.
 add_executable(step_cell_test tests/workflow/step_cell_test.C)
 target_link_libraries(step_cell_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil ${XercesC_LIBRARIES})
-add_test(NAME step_cell COMMAND step_cell_test)
+add_test(NAME step_cell COMMAND step_cell_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(step_cell PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 # tests/beads (#1202): beads in the data model and chemsys.mvm; the stored

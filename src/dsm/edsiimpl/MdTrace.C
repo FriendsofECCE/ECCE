@@ -36,8 +36,18 @@ Fragment* lastFrame(PropertyTask* task)
 {
   Fragment* f = task ? task->fragment() : 0;
   if (!f) return 0;
-  task->getFragmentStep(f, -1);
-  if (LatticeDef* box = lastBox(task)) f->setLattice(box);
+  // No frame read: the input structure in the last box would be neither.
+  if (!task->getFragmentStep(f, -1)) { delete f; return 0; }
+  // The box of that frame.  While results are being stored there may be more
+  // boxes than frames, and the last box is then a later one's.
+  PropTSVecTable* frames = dynamic_cast<PropTSVecTable*>(task->getProperty("GEOMTRACE"));
+  if (!frames && f->numBeads() > 0)
+    frames = dynamic_cast<PropTSVecTable*>(task->getProperty("BEADTRACE"));
+  PropTSVecTable* cells = dynamic_cast<PropTSVecTable*>(task->getProperty("LATTICEVEC"));
+  const int count = cells ? cells->tables() : 0, shown = frames ? frames->tables() : 0;
+  LatticeDef* box = count > shown && shown > 0 ? boxFromVectors(cells->values(shown - 1))
+                                               : lastBox(task);
+  if (box) f->setLattice(box);
   return f;
 }
 

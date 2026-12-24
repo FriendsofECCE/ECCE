@@ -27,7 +27,8 @@ namespace MdTrace {
   LatticeDef* lastBox(PropertyTask* task);
 
   /// The last frame's coordinates and its box, in a copy of the task's own
-  /// structure; 0 when the task has no structure.  The caller deletes it.
+  /// structure; 0 when the task has no structure or no frame that fits it.
+  /// The caller deletes it.
   Fragment* lastFrame(PropertyTask* task);
 }
 
