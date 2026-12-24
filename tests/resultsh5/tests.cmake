@@ -38,3 +38,9 @@ add_test(NAME resultsh5_routecard_basis
           $<TARGET_FILE:ecce-results>)
 set_tests_properties(resultsh5_routecard_basis PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=resultsh5;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/resultsh5-home")
+
+# Band path, density of states, cell, forces and stress of plane-wave runs (#690).
+add_test(NAME resultsh5_bands
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/resultsh5/bands_test.py
+          $<TARGET_FILE:results_calc_test> $<TARGET_FILE:ecce-results>)
+set_tests_properties(resultsh5_bands PROPERTIES TIMEOUT 300)

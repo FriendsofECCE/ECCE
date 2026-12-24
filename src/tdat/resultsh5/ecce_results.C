@@ -69,7 +69,10 @@ static int show(const Model& m) {
            t.energy.empty() ? "" : ", energy", t.value.empty() ? "" : (", value (" + t.valueUnit + ")").c_str(),
            t.gradient.empty() ? "" : ", gradient", t.cell.empty() ? "" : ", cell", t.time.empty() ? "" : ", time");
   }
-  if (m.bands.nk) printf("bands: %zu k-points, %zu bands\n", m.bands.nk, m.bands.nband);
+  for (const Bands* b : {&m.bands, &m.bandsScf})
+    if (b->nk) printf("bands%s: %zu k-points, %zu bands%s\n", b == &m.bands ? "" : " of the SCF", b->nk, b->nband,
+                      b->nspin == 2 ? ", two spins" : "");
+  if (!m.dos.energy.empty()) printf("dos: %zu energies%s\n", m.dos.energy.size(), m.dos.nset == 3 ? ", two spins" : "");
   return 0;
 }
 
@@ -88,6 +91,17 @@ static int dump(const Model& m) {
     printf("provenance/%s %s\n", i->first.c_str(), i->second.c_str());
   dumpArr("geometry/coord", m.coord);
   dumpArr("geometry/energy", m.geomEnergy);
+  if (m.hasCell) dumpArr("cell/lattice", vector<double>(m.lattice, m.lattice + 9));
+  for (const Bands* b : {&m.bands, &m.bandsScf}) {
+    const string n = b == &m.bands ? "bands/" : "bands_scf/";
+    dumpArr(n + "kpoint", b->kpoint); dumpArr(n + "weight", b->weight);
+    dumpArr(n + "distance", b->distance); dumpArr(n + "energy", b->energy);
+    if (b->hasFermi) dumpArr(n + "fermi_energy", vector<double>(1, b->fermi));
+    if (!std::isnan(b->gap)) dumpArr(n + "gap", vector<double>(1, b->gap));
+  }
+  dumpArr("dos/energy", m.dos.energy); dumpArr("dos/density", m.dos.density); dumpArr("dos/integral", m.dos.integral);
+  for (size_t k = 0; k < m.gradient.size(); k++) dumpArr("gradient/" + std::to_string(k), m.gradient[k].g);
+  for (size_t k = 0; k < m.tensor.size(); k++) dumpArr("tensors/" + m.tensor[k].name, m.tensor[k].data);
   vector<double> nuc, ang, nprim, expo;
   for (size_t k = 0; k < m.basis.shells.size(); k++) {
     const Shell& s = m.basis.shells[k];

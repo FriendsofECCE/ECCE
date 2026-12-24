@@ -740,7 +740,10 @@ TProperty* PropertyTask::getStoredProperty(const string& name)
     //  bulky parsed properties (#883).
     static const std::set<string> fileKeys = {"VIBFREQ", "VIBIR", "VIBRAM",
         "VIB", "SCANGEOM", "SCANENERGY", "SCANCOORD", "IRCGEOM", "IRCENERGY",
-        "IRCCOORD", "GEOMTRACE", "TEVEC", ResultsFromCalc::NPA_KEY};
+        "IRCCOORD", "GEOMTRACE", "TEVEC", ResultsFromCalc::NPA_KEY,
+        "KPOINTS", "KEIGEN", "BANDPATH", "BANDS", "BANDSBETA", "BANDFILL",
+        "BANDFILLBETA", "BANDGAP", "EFERMI", "DOS", "DOSALPHA", "DOSBETA",
+        "VALENCETOP", "CONDUCTIONBOTTOM"};
     if (property && fileKeys.count(name) &&
         ResultsFromCalc::fromFile(this, name, property)) {
       putTProperty(name, property);

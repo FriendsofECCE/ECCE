@@ -359,9 +359,9 @@ bool writeFile(const string& path, const Model& m, string& err) {
     }
     H5Gclose(g);
   }
-  if (m.bands.nk) {
-    hid_t g = grp(f, "bands");
-    const Bands& b = m.bands;
+  const auto putBands = [&](const char* name, const Bands& b) {
+    if (!b.nk) return;
+    hid_t g = grp(f, name);
     attrInt(g, "nspin", b.nspin);
     if (b.hasFermi) attrDbl(g, "fermi_energy", b.fermi);
     hsize_t d3[3] = {b.nspin, b.nk, b.nband}, dk[2] = {b.nk, 3};
@@ -369,6 +369,25 @@ bool writeFile(const string& path, const Model& m, string& err) {
     putD(g, "weight", b.weight);
     putD(g, "energy", b.energy, 3, d3);
     putD(g, "occupation", b.occupation, 3, d3);
+    putD(g, "distance", b.distance);
+    putStrs(g, "label", b.label);
+    if (b.filled[0] > 0) attrInt(g, "nfilled_alpha", b.filled[0]);
+    if (b.filled[1] > 0) attrInt(g, "nfilled_beta", b.filled[1]);
+    if (!std::isnan(b.gap)) attrDbl(g, "gap", b.gap);
+    H5Gclose(g);
+  };
+  putBands("bands", m.bands);
+  putBands("bands_scf", m.bandsScf);
+  if (!m.dos.energy.empty()) {
+    hid_t g = grp(f, "dos");
+    const Dos& s = m.dos;
+    hsize_t d[2] = {s.nset, s.energy.size()};
+    putD(g, "energy", s.energy);
+    putD(g, "density", s.density, 2, d);
+    putD(g, "integral", s.integral, 2, d);
+    if (!std::isnan(s.fermi)) attrDbl(g, "fermi_energy", s.fermi);
+    if (!std::isnan(s.valenceTop)) attrDbl(g, "valence_top", s.valenceTop);
+    if (!std::isnan(s.conductionBottom)) attrDbl(g, "conduction_bottom", s.conductionBottom);
     H5Gclose(g);
   }
   if (!m.trajectory.empty()) {
@@ -571,15 +590,35 @@ bool readFile(const string& path, Model& m, string& err) {
     H5Oclose(o);
     m.tensor.push_back(t);
   });
-  if (has(f, "bands")) {
-    hid_t g = H5Gopen2(f, "bands", H5P_DEFAULT);
-    Bands& b = m.bands;
+  const auto number = [](hid_t g, const char* name) {
+    return H5Aexists(g, name) > 0 ? rdDbl(g, name) : NAN;
+  };
+  const auto getBands = [&](const char* name, Bands& b) {
+    if (!has(f, name)) return;
+    hid_t g = H5Gopen2(f, name, H5P_DEFAULT);
     b.nspin = rdInt(g, "nspin", 1);
     if (H5Aexists(g, "fermi_energy") > 0) { b.hasFermi = true; b.fermi = rdDbl(g, "fermi_energy"); }
     vector<hsize_t> d;
     getD(g, "kpoint", b.kpoint); getD(g, "weight", b.weight);
     getD(g, "energy", b.energy, &d); getD(g, "occupation", b.occupation);
     if (d.size() == 3) { b.nk = d[1]; b.nband = d[2]; }
+    else b.nk = b.kpoint.size()/3;
+    getD(g, "distance", b.distance); getStrs(g, "label", b.label);
+    b.filled[0] = int(rdInt(g, "nfilled_alpha")); b.filled[1] = int(rdInt(g, "nfilled_beta"));
+    b.gap = number(g, "gap");
+    H5Gclose(g);
+  };
+  getBands("bands", m.bands);
+  getBands("bands_scf", m.bandsScf);
+  if (has(f, "dos")) {
+    hid_t g = H5Gopen2(f, "dos", H5P_DEFAULT);
+    Dos& s = m.dos;
+    vector<hsize_t> d;
+    getD(g, "energy", s.energy); getD(g, "density", s.density, &d); getD(g, "integral", s.integral);
+    if (d.size() == 2) s.nset = d[0];
+    s.fermi = number(g, "fermi_energy");
+    s.valenceTop = number(g, "valence_top");
+    s.conductionBottom = number(g, "conduction_bottom");
     H5Gclose(g);
   }
   Arrays::each(f, "trajectory", [&](hid_t g, const string& nm) {

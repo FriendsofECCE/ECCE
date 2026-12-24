@@ -64,7 +64,9 @@ FILE_ONLY_CASES = [
     "organic/reactions/orca-sn2_irc/stored/sn2_irc",
 ]
 FILE_KEYS = ("VIBFREQ", "VIBIR", "VIBRAM", "VIB", "SCANGEOM", "SCANENERGY", "SCANCOORD",
-             "IRCGEOM", "IRCENERGY", "IRCCOORD", "GEOMTRACE", "TEVEC")
+             "IRCGEOM", "IRCENERGY", "IRCCOORD", "GEOMTRACE", "TEVEC",
+             "KPOINTS", "KEIGEN", "BANDPATH", "BANDS", "BANDSBETA", "BANDFILL", "BANDFILLBETA",
+             "BANDGAP", "EFERMI", "DOS", "DOSALPHA", "DOSBETA", "VALENCETOP", "CONDUCTIONBOTTOM")
 
 
 def strip_to_file(calc):

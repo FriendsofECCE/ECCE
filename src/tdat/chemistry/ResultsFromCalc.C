@@ -24,6 +24,7 @@
 
 #include "tdat/EspField.H"
 #include "tdat/Fragment.H"
+#include "tdat/LatticeDef.H"
 #include "tdat/MoAoBasis.H"
 #include "tdat/NaturalPopulation.H"
 #include "tdat/PropTable.H"
@@ -819,6 +820,178 @@ bool codeColumns(IPropCalculation *calc, const Model& file,
 }
 
 
+namespace {
+
+const double EV = 27.211386245988;            // per hartree
+const double KBAR = 294210.2648438959;        // per hartree/bohr^3
+
+//  Back to the parsed decimals: the round trip must not show 5.8556000000000008.
+double toEv(double hartree) { return std::round(hartree*EV*1e9)/1e9; }
+
+PropTable *bandTable(IPropCalculation *calc, const char *key, int rows, int columns)
+{
+  PropTable *t = dynamic_cast<PropTable*>(calc->getProperty(key));
+  return t != 0 && t->rows() > 0 && (rows == 0 || t->rows() == rows) &&
+         t->columns() >= std::max(columns, 1) ? t : 0;
+}
+
+double bandNumber(IPropCalculation *calc, const char *key)
+{
+  PropValue *v = dynamic_cast<PropValue*>(calc->getProperty(key));
+  return v != 0 ? v->value() : NAN;
+}
+
+void appendLevels(PropTable *t, resultsh5::Bands& b)
+{
+  for (int i = 0; i < t->rows(); i++)
+    for (int c = 0; c < t->columns(); c++) b.energy.push_back(t->value(i, c)/EV);
+}
+
+//  Levels, band path and density of states of a plane-wave run: the keys and
+//  units of qe.bands and eccepw.parse (eV, 1/bohr, reciprocal lattice vectors).
+void addBands(IPropCalculation *calc, Model& m)
+{
+  const double fermi = bandNumber(calc, "EFERMI")/EV;
+  PropTable *k = bandTable(calc, "KPOINTS", 0, 4), *e = bandTable(calc, "KEIGEN", 0, 0);
+  if (k != 0 && (e == 0 || e->rows() == k->rows())) {
+    resultsh5::Bands& b = m.bandsScf;
+    b.nk = k->rows();
+    for (int i = 0; i < k->rows(); i++) {
+      for (int c = 0; c < 3; c++) b.kpoint.push_back(k->value(i, c));
+      b.weight.push_back(k->value(i, 3));
+    }
+    if (e != 0) {
+      b.nband = e->columns();
+      appendLevels(e, b);
+      b.hasFermi = !std::isnan(fermi);
+      if (b.hasFermi) b.fermi = fermi;
+    }
+  }
+  PropTable *up = bandTable(calc, "BANDS", 0, 0);
+  PropTable *path = up ? bandTable(calc, "BANDPATH", up->rows(), 4) : 0;
+  if (path != 0) {
+    resultsh5::Bands& b = m.bands;
+    b.nk = up->rows(); b.nband = up->columns();
+    appendLevels(up, b);
+    PropTable *down = bandTable(calc, "BANDSBETA", up->rows(), up->columns());
+    if (down != 0 && down->columns() == up->columns()) { b.nspin = 2; appendLevels(down, b); }
+    const vector<string> *names = path->rowLabels();
+    for (int i = 0; i < path->rows(); i++) {
+      b.distance.push_back(path->value(i, 0));
+      for (int c = 1; c < 4; c++) b.kpoint.push_back(path->value(i, c));
+      b.label.push_back(names != 0 && i < (int)names->size() ? (*names)[i] : "-");
+    }
+    const double a = bandNumber(calc, "BANDFILL"), d = bandNumber(calc, "BANDFILLBETA");
+    if (a > 0) b.filled[0] = int(a);
+    if (d > 0) b.filled[1] = int(d);
+    b.gap = bandNumber(calc, "BANDGAP")/EV;
+    b.hasFermi = !std::isnan(fermi);
+    if (b.hasFermi) b.fermi = fermi;
+  }
+  PropTable *dos = bandTable(calc, "DOS", 0, 3);
+  if (dos != 0) {
+    resultsh5::Dos& s = m.dos;
+    vector<PropTable*> sets(1, dos);
+    PropTable *a = bandTable(calc, "DOSALPHA", dos->rows(), 3);
+    PropTable *d = bandTable(calc, "DOSBETA", dos->rows(), 3);
+    if (a != 0 && d != 0) { sets.push_back(a); sets.push_back(d); }
+    s.nset = sets.size();
+    for (int i = 0; i < dos->rows(); i++) s.energy.push_back(dos->value(i, 0)/EV);
+    for (PropTable *t : sets)
+      for (int i = 0; i < t->rows(); i++) {
+        s.density.push_back(t->value(i, 1)*EV);
+        s.integral.push_back(t->value(i, 2));
+      }
+    s.fermi = fermi;
+    s.valenceTop = bandNumber(calc, "VALENCETOP")/EV;
+    s.conductionBottom = bandNumber(calc, "CONDUCTIONBOTTOM")/EV;
+  }
+}
+
+//  The Prop `key` as the parsers write it, from the file; `p` null asks only
+//  whether the file has it.
+bool bandsFromFile(const Model& m, const string& key, TProperty *p)
+{
+  const resultsh5::Bands& b = m.bands;
+  const resultsh5::Bands& g = m.bandsScf;
+  const resultsh5::Dos& s = m.dos;
+  double x = NAN;
+  if (key == "BANDFILL" && b.filled[0] > 0) x = b.filled[0];
+  else if (key == "BANDFILLBETA" && b.filled[1] > 0) x = b.filled[1];
+  else if (key == "BANDGAP") x = toEv(b.gap);
+  else if (key == "EFERMI") x = toEv(b.hasFermi ? b.fermi : g.hasFermi ? g.fermi : s.fermi);
+  else if (key == "VALENCETOP") x = toEv(s.valenceTop);
+  else if (key == "CONDUCTIONBOTTOM") x = toEv(s.conductionBottom);
+  if (!std::isnan(x)) {
+    if (p == 0) return true;
+    PropValue *v = dynamic_cast<PropValue*>(p);
+    if (v == 0) return false;
+    v->units(key.compare(0, 8, "BANDFILL") == 0 ? "NA" : "eV");
+    v->value(x);
+    return true;
+  }
+
+  vector<double> v;
+  vector<string> rows, cols;
+  string rowLabel, columnLabel = "Component", units = "NA";
+  const resultsh5::Bands *levels = key == "KEIGEN" ? &g :
+      key == "BANDS" || (key == "BANDSBETA" && b.nspin == 2) ? &b : 0;
+  const size_t set = key == "DOS" ? 0 : key == "DOSALPHA" ? 1 : key == "DOSBETA" ? 2 : 9;
+  if (levels != 0) {
+    const size_t n = levels->nk*levels->nband, from = key == "BANDSBETA" ? n : 0;
+    if (n == 0 || levels->energy.size() < from + n) return false;
+    if (p == 0) return true;
+    for (size_t i = 0; i < n; i++) v.push_back(toEv(levels->energy[from + i]));
+    for (size_t i = 1; i <= levels->nk; i++) rows.push_back(std::to_string(i));
+    for (size_t i = 1; i <= levels->nband; i++) cols.push_back(std::to_string(i));
+    rowLabel = levels == &g ? "K Point" : "Path Point";
+    columnLabel = "Band";
+    units = "eV";
+  } else if (key == "KPOINTS" || key == "BANDPATH") {
+    const bool path = key == "BANDPATH";
+    const resultsh5::Bands& q = path ? b : g;
+    const vector<double>& one = path ? q.distance : q.weight;
+    if (q.nk == 0 || q.kpoint.size() != 3*q.nk || one.size() != q.nk) return false;
+    if (p == 0) return true;
+    for (size_t i = 0; i < q.nk; i++) {
+      if (path) v.push_back(one[i]);
+      for (int c = 0; c < 3; c++) v.push_back(q.kpoint[3*i + c]);
+      if (!path) v.push_back(one[i]);
+      rows.push_back(!path ? std::to_string(i + 1) : i < q.label.size() ? q.label[i] : "-");
+    }
+    cols = path ? vector<string>{"Distance", "K1", "K2", "K3"} : vector<string>{"K1", "K2", "K3", "Weight"};
+    rowLabel = path ? "Path Point" : "K Point";
+  } else if (set < s.nset && !s.energy.empty()) {
+    const size_t n = s.energy.size();
+    if (s.density.size() != s.nset*n || s.integral.size() != s.nset*n) return false;
+    if (p == 0) return true;
+    for (size_t i = 0; i < n; i++) {
+      v.push_back(toEv(s.energy[i]));
+      v.push_back(std::round(s.density[set*n + i]/EV*1e9)/1e9);
+      v.push_back(s.integral[set*n + i]);
+    }
+    rows.assign(n, "-");
+    cols = {"Energy", "Density", "Integral"};
+    rowLabel = "Energy Point";
+    units = "eV";
+  } else return false;
+  PropTable *t = dynamic_cast<PropTable*>(p);
+  if (t == 0) return false;
+  t->rowLabel(rowLabel);
+  t->columnLabel(columnLabel);
+  t->units(units);
+  t->labels(&rows, &cols);
+  t->values(int(rows.size()), int(cols.size()), v);
+  return true;
+}
+
+const char *const BAND_KEYS[] = {"KPOINTS", "KEIGEN", "BANDPATH", "BANDS", "BANDSBETA",
+    "BANDFILL", "BANDFILLBETA", "BANDGAP", "EFERMI", "DOS", "DOSALPHA", "DOSBETA",
+    "VALENCETOP", "CONDUCTIONBOTTOM"};
+
+}  // namespace
+
+
 void addProperties(IPropCalculation *calc, Model& m)
 {
   const size_t N = m.natoms();
@@ -853,6 +1026,16 @@ void addProperties(IPropCalculation *calc, Model& m)
       for (int c = 0; c < 3; c++) g.g.push_back(grad->value(i, c));
     m.gradient.push_back(g);
   }
+
+  PropVector *stress = dynamic_cast<PropVector*>(calc->getProperty("STRESS"));
+  if (stress != 0 && stress->rows() == 9 && stress->units() == "kbar") {
+    resultsh5::Tensor t;
+    t.name = "stress";
+    t.dims = {3, 3};
+    for (int i = 0; i < 9; i++) t.data.push_back(stress->value(i)/KBAR);
+    m.tensor.push_back(t);
+  }
+  addBands(calc, m);
 
   PropVector *fr = dynamic_cast<PropVector*>(calc->getProperty("VIBFREQ"));
   if (fr != 0 && fr->rows() > 0) {
@@ -955,6 +1138,23 @@ bool geometryOnly(IPropCalculation *calc, Model& m)
   if (m.atomicNumber.size() != symbols.size()) return false;
   m.label = symbols;
   for (size_t i = 0; i < xyz.size(); i++) m.coord.push_back(xyz[i]*bohrPerAngstrom());
+  //  The run's own vectors are in the frame of its coordinates; the lattice of
+  //  the structure has only lengths and angles.
+  PropTSVecTable *cells = dynamic_cast<PropTSVecTable*>(calc->getProperty("LATTICEVEC"));
+  vector<double> cell;
+  if (cells != 0 && cells->tables() > 0) {
+    cell = cells->values(cells->tables() - 1);
+    for (double& x : cell) x *= toBohr(cells->units());
+  } else if (frag->getLattice() != 0) {
+    std::unique_ptr<vector<MPoint> > v(frag->getLattice()->toVectors());
+    for (MPoint& a : *v)
+      for (double x : {a.x(), a.y(), a.z()}) cell.push_back(x*bohrPerAngstrom());
+  }
+  if (cell.size() == 9 && std::fabs(cell[0]) + std::fabs(cell[1]) + std::fabs(cell[2]) > 0) {
+    m.hasCell = true;
+    std::copy(cell.begin(), cell.end(), m.lattice);
+    m.pbc[0] = m.pbc[1] = m.pbc[2] = 1;
+  }
   m.basis.type = "none";
   ICalculation *ic = dynamic_cast<ICalculation*>(calc);
   if (ic != 0 && ic->application() != 0) m.provenance["code"] = ic->application()->name();
@@ -972,10 +1172,11 @@ bool build(IPropCalculation *calc, Model& m, string& line, string& why)
     Model g;
     if (!geometryOnly(calc, g)) return false;
     addProperties(calc, g);
-    if (g.vib.empty() && g.trace.empty()) return false;
+    const bool bands = g.bands.nk > 0 || g.bandsScf.nk > 0 || !g.dos.energy.empty();
+    if (g.vib.empty() && g.trace.empty() && !bands) return false;
     g.checks = "ok: no orbitals (" + why + ")";
     m = g;
-    line = "no orbitals (" + why + "): atoms, vibrations and traces only";
+    line = "no orbitals (" + why + "): atoms, " + (bands ? "bands, " : "") + "vibrations and traces only";
     return true;
   }
   addProperties(calc, m);
@@ -1357,6 +1558,7 @@ bool fromFile(IPropCalculation *calc, const string& key, TProperty *p)
     return true;
   }
   if (key == NPA_KEY) return npaCharges(calc, p);
+  if (bandsFromFile(m, key, p)) return true;
   if (t == 0 || N == 0) return false;
   const size_t np = t->npoint(N);
   if (np == 0 || t->coord.size() != np*3*N) return false;
@@ -1417,6 +1619,8 @@ vector<string> keysInFile(IPropCalculation *calc)
   if (!m.vib.empty() && N > 0 && !m.vib[0].mode.empty()) keys.push_back("VIB");
   std::shared_ptr<const Model> orb = stored(calc);
   if (orb && npa::notApplicable(*orb).empty()) keys.push_back(NPA_KEY);
+  for (const char *k : BAND_KEYS)
+    if (bandsFromFile(m, k, 0)) keys.push_back(k);
   for (const char *k : {"SCANGEOM", "SCANENERGY", "SCANCOORD", "IRCGEOM",
                         "IRCENERGY", "IRCCOORD", "GEOMTRACE", "TEVEC"}) {
     const resultsh5::Trace *t = traceNamed(m, k);
