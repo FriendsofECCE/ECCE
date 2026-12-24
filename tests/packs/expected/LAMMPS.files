@@ -39,6 +39,7 @@ help/lammps.html
 manifest.json
 parsers/ai.lammps
 parsers/lammps.desc
+parsers/lammps.elastic
 parsers/lammps.fmax
 parsers/lammps.geomtrace
 parsers/lammps.launchpp
@@ -56,6 +57,7 @@ parsers/lammps.version
 parsers/lammps_beads.py
 parsers/lammps_check.py
 parsers/lammps_data.py
+parsers/lammps_elastic.py
 parsers/lammps_job.py
 parsers/lammps_martini.py
 parsers/lammps_mdsystem.py
@@ -66,6 +68,7 @@ parsers/lammps_pressures.py
 parsers/lammps_reaxff.py
 parsers/lammps_topology.py
 parsers/lammps_units.py
+parsers/md_elastic.py
 parsers/md_forcefield.py
 parsers/md_stretch.py
 pixmaps/calclammps.xpm

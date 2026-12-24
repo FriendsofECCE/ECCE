@@ -23,7 +23,8 @@ SOL		2
 
 [ settles ]
 ; i	funct	doh	dhh
-1	1	0.08724	0.142461
+; Changed by ECCE (#1497): dhh was 0.142461, an H-O-H angle of 109.47 degrees; OPC has 103.6
+1	1	0.08724	0.13712
 
 #else
 [ bonds ]

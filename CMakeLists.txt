@@ -3734,6 +3734,10 @@ add_test(NAME gromacs_input_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/input_check_test.py)
 set_tests_properties(gromacs_input_check PROPERTIES TIMEOUT 300)
+# #1497: the rigid waters of the bundled force fields.
+add_test(NAME minff_water_geometry
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/water_geometry_test.py)
 add_test(NAME gromacs_remote_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/remote_check_test.py)
@@ -8092,6 +8096,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/metals_test.py)
     set_tests_properties(lammps_metals PROPERTIES TIMEOUT 600)
+    add_test(NAME lammps_elastic
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/elastic_test.py)
+    set_tests_properties(lammps_elastic PROPERTIES TIMEOUT 600)
     add_test(NAME lammps_beads
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/beads_test.py)

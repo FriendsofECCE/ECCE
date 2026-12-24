@@ -63,6 +63,28 @@ def metal(lines, where, finding):
             step, 'hydrogen; 0.5 fs is the most' if light else 'atoms in a solid or a melt; 1 to 2 fs is usual'))
 
 
+def coefficients(data, title):
+    """(index, last number) of each type in a coefficient section of the data."""
+    at = next((i for i, line in enumerate(data) if line.split('#')[0].strip() == title), len(data))
+    for i in range(at + 2, len(data)):
+        words = data[i].split('#')[0].split()
+        if not words:
+            break
+        try:
+            yield i, float(words[-1])
+        except ValueError:
+            pass
+
+
+def old_opc(data, start, finding):
+    """The rigid OPC water of min.ff had O-H 0.8724 A with 109.47 degrees until ECCE 9.8 (#1497)."""
+    if any(abs(r - 0.8724) < 1e-4 for _, r in coefficients(data, 'Bond Coeffs')):
+        for i, angle in coefficients(data, 'Angle Coeffs'):
+            if abs(angle - 109.4697) < 0.02:
+                finding('UNSURE', start + i + 1, 'water', 'The OPC water has an H-O-H angle of 109.47 degrees; the model '
+                        'has 103.6. Prepare the system again, and repeat runs made with it.')
+
+
 def check(lines, told, finding):
     """LINES of the deck, TOLD atoms of the calculation (0: not known)."""
     where = {}
@@ -89,6 +111,7 @@ def check(lines, told, finding):
     if where.get('quit', len(lines)) > where['begin']:
         finding('BAD', where['begin'], 'structure', 'There is no quit line before the atoms, so LAMMPS would read them as commands.')
     data = lines[where['begin']:where['end'] - 1]
+    old_opc(data, where['begin'], finding)
     head = next((int(l.split()[0]) for l in data if re.match(r'\s*\d+\s+atoms\s*$', l)), -1)
     start = next((i for i, l in enumerate(data) if re.match(r'Atoms\b', l)), len(data))
     rows, net = 0, 0.0

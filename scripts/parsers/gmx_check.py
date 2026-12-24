@@ -99,6 +99,7 @@ class Top:
                 mol['bonds'].append((int(w[0]) - 1, int(w[1]) - 1))
             elif section == 'settles':
                 mol['rigid'] = True
+                mol['settles'] = [float(x) for x in w[2:4]]
             elif section == 'position_restraints':
                 self.restrained = True
 
@@ -367,6 +368,11 @@ def system_checks(m, top, gro):
                     'add the line refcoord-scaling = com on the Run settings tab.', True))
     if top.missing and say:
         return say
+    # O-H and H-H of the rigid OPC water in min.ff before ECCE 9.8.
+    if any(mol.get('settles') == [0.08724, 0.142461] for mol in top.molecules.values()):
+        say.append(('The rigid OPC water has an H-H distance of 0.142461 nm (an H-O-H angle of 109.47 degrees); the '
+                    'model has 0.13712 nm (103.6 degrees). Prepare the system again, or change the number under '
+                    '[ settles ] in opc.itp, and repeat runs made with it.', False))
     atoms, charge = size_and_charge(top, gro)
     if atoms is not None and atoms != len(gro.xyz):
         return say + [('The topology has %d atoms and the starting structure %d: they are not of the same system.'
