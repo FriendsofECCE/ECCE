@@ -163,11 +163,9 @@ def take(model, lines, step):
         model.set('Interaction', 'ShortRangeCutoff', plain(left.pop('rcoulomb')))
         left.pop('rvdw', None)
     number('nstlist', 'Interaction', 'ShortListUpdateFrequency')
-    bonds = pull('constraints', 'none', 'h-bonds', 'all-bonds')
+    bonds = pull('constraints', 'none', 'h-bonds')            # all-bonds has no field yet: an extra line
     if bonds:
         model.set('Constraints', 'UseSHAKE', 0 if plain(bonds) == 'none' else 1)
-        if plain(bonds) == 'all-bonds':
-            model.set('Interaction', 'GmxAllBonds', 1)
     if 'define' in left:
         model.set('Interaction', 'GmxDefines', left.pop('define'))
     if step == 'optimize':
