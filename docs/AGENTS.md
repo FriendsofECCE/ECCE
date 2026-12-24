@@ -111,14 +111,14 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng`
 `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick`
 `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands` `markclean`
-`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `menu` `menuenabled`
-`menustate` `minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult`
-`nmr` `openbusy` `overlay` `panel` `paneoptions` `panesize` `pbc` `pertab`
-`pickatom` `plane` `plist` `pockets` `pointnotes` `polyhedra` `polymer`
-`popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
-`replacegroup` `replacegrouplib` `resatoms` `residues` `rotamers` `rows`
-`rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz` `scan`
-`scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
+`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
+`menu` `menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface`
+`mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneoptions`
+`panesize` `pbc` `pertab` `pickatom` `plane` `plist` `pockets` `pointnotes`
+`polyhedra` `polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit`
+`receptor` `replacegroup` `replacegrouplib` `resatoms` `residues` `rotamers`
+`rows` `rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz`
+`scan` `scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
 `scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
 `scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
 `select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`

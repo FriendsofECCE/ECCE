@@ -240,6 +240,7 @@
 {"mdloglog", TAB_SCRIPT},
 {"mdplot", TAB_SCRIPT},
 {"measure", BOTH_SCRIPTS},
+{"measurelabels", TAB_SCRIPT},
 {"menu", TAB_SCRIPT},
 {"menuenabled", TAB_SCRIPT},
 {"menustate", TAB_SCRIPT},
