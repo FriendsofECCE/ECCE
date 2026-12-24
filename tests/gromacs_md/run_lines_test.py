@@ -76,6 +76,55 @@ def reaches(folder, task, top):
     return xml, got
 
 
+#  The force fields of pdb2gmx (and two ports): the cut-off the run steps start with, nm.
+FAMILIES = dict.fromkeys(('gromos43a1', 'gromos43a2', 'gromos45a3', 'gromos53a5', 'gromos53a6', 'gromos54a7',
+                          'gromos54a8'), 1.4)
+FAMILIES.update({'charmm36': 1.2, 'charmm36-jul2022': 1.2})
+FAMILIES.update(dict.fromkeys(('charmm27', 'oplsaa', 'amber99sb-ildn', 'amber99sb', 'amber99', 'amber03', 'amber94',
+                               'amber14sb', 'amber19sb'), 0.9))
+
+
+def told(run, top):
+    return ' '.join(text for text, _ in gmx_check.force_field_checks(run, top))
+
+
+def families(folder):
+    """Every force field of the table through model and .mdp, and what the check says (#1507)."""
+    top = folder / 'family.top'
+    for ff, cutoff in FAMILIES.items():
+        body = '#include "%s.ff/forcefield.itp"\n[ system ]\nx\n' % ff
+        lines = ''.join('; ECCE-RUN %s\n' % line for line in rl.for_prepare(ff))
+        top.write_text(lines + body)
+        check(bool(lines) == (cutoff != 0.9), ff + ': lines only where the source is clear', lines)
+        for task in ('optimize', 'equilibrate', 'dynamics'):
+            default = mdp(folder, model(task))
+            if lines:
+                xml, got = reaches(folder, task, top)
+                check('constraints' not in xml, '%s %s: the bonds are in their field' % (ff, task))
+            else:
+                check(not take(folder, task, top)[2], '%s %s: the settings stay' % (ff, task))
+                got = default
+            check(float(got['rvdw']) == float(got['rcoulomb']) == cutoff, '%s %s: cut-offs' % (ff, task), got)
+            bonds = 'all-bonds' if 'gromos' in ff and task != 'optimize' else 'h-bonds'
+            check(got['constraints'] == bonds, '%s %s: %s' % (ff, task, bonds), got['constraints'])
+            check(not told(got, top), '%s %s: nothing told' % (ff, task), told(got, top))
+        for text in (lines + body, body):       # an imported topology has no lines
+            top.write_text(text)
+            said = told(default, top)
+            check(('van der Waals cut-off of %g nm, this run has 0.9 nm' % cutoff in said) if lines else not said,
+                  ff + ': the default cut-off', said)
+    top.write_text('#include "gromos53a6.ff/forcefield.itp"\n')
+    run = dict(default, rvdw='1.4', rcoulomb='1.0', constraints='h-bonds')
+    check(not told(run, top), 'a shorter electrostatic cut-off is not told', told(run, top))
+    check(not told(dict(run, rvdw='1.35'), top), 'nor is 0.05 nm')
+    check(told(dict(run, rvdw='1.34'), top), 'but more is')
+    top.write_text('#include "./charmm36-jul2022.ff/forcefield.itp"\n')
+    run = dict(default, rvdw='1.2')
+    check('switched off from 1.0 nm' in told(run, top) and 'cut-off of' not in told(run, top),
+          'CHARMM36 without its switch', told(run, top))
+    check(not told(dict(run, **{'vdw-modifier': 'Force-switch', 'rvdw-switch': '1.0'}), top), 'and with it')
+
+
 def main():
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
@@ -102,6 +151,8 @@ def main():
         for task in ('energy', 'optimize', 'dynamics'):
             xml, got = reaches(folder, task, top)
         check('<DataSteps> 50000<' in xml and '<TimeStep> 0.002<' in xml, 'what the topology does not name stays')
+
+        families(folder)
 
         plain = folder / 'plain.top'
         plain.write_text('; a topology\n[ system ]\nx\n')

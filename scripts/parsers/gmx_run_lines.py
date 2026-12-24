@@ -37,7 +37,7 @@ DEFAULTS = {'cutoff-scheme': 'verlet', 'pbc': 'xyz', 'vdwtype': 'cut-off', 'vdw-
 CHECKED = ('coulombtype', 'coulomb-modifier', 'rcoulomb', 'rcoulomb-switch', 'epsilon-r', 'epsilon-rf', 'vdwtype',
            'vdw-modifier', 'rvdw', 'rvdw-switch', 'dispcorr', 'rlist', 'verlet-buffer-tolerance', 'constraints',
            'lincs-order', 'lincs-iter', 'pcoupltype', 'tc-grps', 'dt')
-SAME = {'cutoff': 'cut-off', 'potential-shift-verlet': 'potential-shift', 'hbonds': 'h-bonds', 'none': 'none'}
+SAME = {'cutoff': 'cut-off', 'potential-shift-verlet': 'potential-shift', 'hbonds': 'h-bonds', 'allbonds': 'all-bonds', 'none': 'none'}
 
 
 def key(name):
@@ -78,12 +78,13 @@ class Lines:
 
 
 TABLE = Path(__file__).resolve().parent / 'gmx_force_fields.ini'
-TEXTS = ('name', 'note', 'source', 'not found')
+TEXTS = ('name', 'use', 'note', 'source', 'not found')
 INCLUDE = re.compile(r'(?m)^\s*#include\s+["<](?:[^">]*/)?([^"/>]+)\.ff/forcefield\.itp[">]')
 
 
 def for_prepare(ff):
-    """What follows "; ECCE-RUN " in the topology of a force field, named as pdb2gmx does; [] if not in the table."""
+    """What follows "; ECCE-RUN " in the topology of a force field, named as pdb2gmx does;
+    [] if the table does not have it or keeps it as information only."""
     table = configparser.ConfigParser(interpolation=None, delimiters=('=',))
     table.optionxform = str
     table.read(TABLE, encoding='utf-8')
@@ -91,6 +92,8 @@ def for_prepare(ff):
         if not any(fnmatchcase(ff.lower(), pattern) for pattern in section.split()):
             continue
         own = table[section]
+        if not own.getboolean('use'):
+            return []
         out = ['source = ' + own['name'].replace('{set}', re.sub('^gromos', '', ff.lower()).upper())]
         if own.get('note'):
             out.append('note = ' + own['note'])
@@ -103,10 +106,27 @@ def for_prepare(ff):
     return []
 
 
-def known(text):
-    """The lines for the force field a topology without lines includes, as text."""
+def cutoff_differs(mdp, text):
+    """For a topology that includes a force field of our table: (its name, [what a run has
+    and what the force field was made with]); None for any other topology.  Only the van
+    der Waals cut-off and its switch count: with PME the electrostatic cut-off moves work
+    from one sum to the other, and the rest is the user's choice."""
     m = INCLUDE.search(text)
-    return ''.join('; ECCE-RUN %s\n' % line for line in (for_prepare(m[1]) if m else []))
+    if not m:
+        return None
+    lines = Lines(''.join('; ECCE-RUN %s\n' % line for line in for_prepare(m[1])))
+    asked = lines.step('all')
+    if 'rvdw' not in asked:
+        return None
+    out = []
+    has, wanted = one(mdp.get('rvdw', DEFAULTS['rvdw'])), float(asked['rvdw'])
+    if has is not None and abs(has - wanted) > 0.0501:
+        out.append('it was made for a van der Waals cut-off of %g nm, this run has %g nm' % (wanted, has))
+    if 'rvdw-switch' in asked and plain(mdp.get('vdw-modifier', '')) not in ('force-switch', 'potential-switch') \
+            and plain(mdp.get('vdwtype', '')) not in ('switch', 'shift'):
+        out.append('its van der Waals force is switched off from %s nm on (vdw-modifier = %s), in this run it is not'
+                   % (asked['rvdw-switch'], asked['vdw-modifier']))
+    return lines.source, out
 
 
 class Model:
@@ -163,9 +183,11 @@ def take(model, lines, step):
         model.set('Interaction', 'ShortRangeCutoff', plain(left.pop('rcoulomb')))
         left.pop('rvdw', None)
     number('nstlist', 'Interaction', 'ShortListUpdateFrequency')
-    bonds = pull('constraints', 'none', 'h-bonds')            # all-bonds has no field yet: an extra line
+    bonds = pull('constraints', 'none', 'h-bonds', 'all-bonds')
     if bonds:
         model.set('Constraints', 'UseSHAKE', 0 if plain(bonds) == 'none' else 1)
+        if plain(bonds) == 'all-bonds':
+            model.set('Constraints', 'AllBonds', 1)
     if 'define' in left:
         model.set('Interaction', 'GmxDefines', left.pop('define'))
     if step == 'optimize':
