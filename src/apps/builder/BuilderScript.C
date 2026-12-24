@@ -2641,9 +2641,11 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                                 EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : ""))
                       ? "ok" : "failed");
         }
-      } else if ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2) {
+      } else if (w[0] == "bandopen" ||
+                 ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2)) {
         //  bandcsv <path>; bandpng <path>; bandwindow <from> <to>: the Band
         //  Structure panel's exports and energy window without a dialog.
+        //  bandopen: Open in window...
         BandPanel *bp = 0;
         if (p_calculation)
           for (PropertyPanel *p :
@@ -2651,6 +2653,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             if ((bp = dynamic_cast<BandPanel*>(p)) != 0) break;
         if (!bp) {
           outcome = "no Band Structure panel";
+        } else if (w[0] == "bandopen") {
+          fprintf(stderr, "BUILDER: bandopen %s plot=%d\n", bp->openWindow() ? "ok" : "failed",
+                  bp->plotHeight());
         } else if (w[0] == "bandwindow") {
           bp->setWindow(atof(w[1].c_str()), w.size() > 2 ? atof(w[2].c_str()) : 0.0);
           fprintf(stderr, "BUILDER: bandwindow ok\n");
