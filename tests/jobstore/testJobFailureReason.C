@@ -415,6 +415,40 @@ int main(int argc, char** argv)
     expectEmpty("hfx empty text", JobFailureReason::hfxMemoryNote(""));
   }
 
+  {
+    const string path = "windows_note_test.txt";
+    std::ofstream(path.c_str())
+        << "ECCE-WINDOW 1 0.25 done production 500 500\n"
+           "ECCE-WINDOW 2 0.30 failed equilibration 12 100 Too many LINCS warnings\n"
+           "ECCE-WINDOW 3 0.35 running production 140 500\n"
+           "ECCE-WINDOW 4 0.40 waiting - 0 0\n"
+           "ECCE-WINDOW 5 0.45 waiting - 0 0\n"
+           "ECCE-WINDOW 6 0.50 done production 500 500\n"
+           "ECCE-WINDOW 7 0.55 waiting - 0 0\n";
+    const string note = JobFailureReason::windowsNote(path);
+    std::remove(path.c_str());
+    if (note != "2 of 7 umbrella windows are finished; window 2 at 0.30 nm failed "
+                "(equilibration): Too many LINCS warnings; window 3 at 0.35 nm was "
+                "stopped in the production at 140 of 500 ps; windows 4-5, 7 were not run.") {
+      cerr << "windows note: " << note << endl;
+      failures++;
+    }
+    expectEmpty("windows note without a table", JobFailureReason::windowsNote(path));
+
+    // Told to stop against a machine that went down: only the first says so.
+    const string out = "test_windows.gmxout";
+    std::ofstream(out.c_str()) << "ECCE-WINDOWS done 1/7\n";
+    const bool crashed = JobFailureReason::windowsStopped(out);
+    std::ofstream(out.c_str(), std::ios::app)
+        << "ECCE-WINDOWS stopped: the job was told to stop\n";
+    const bool stopped = JobFailureReason::windowsStopped(out);
+    std::remove(out.c_str());
+    if (crashed || !stopped || JobFailureReason::windowsStopped(out)) {
+      cerr << "windows job told to stop: not told from a crash" << endl;
+      failures++;
+    }
+  }
+
   if (failures) {
     cerr << failures << " failure(s)" << endl;
     return 1;

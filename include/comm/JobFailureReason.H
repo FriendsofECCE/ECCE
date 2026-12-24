@@ -693,6 +693,75 @@ inline std::string hfxMemoryNote(const std::string& text)
          " MiB (set the memory per rank, or fewer ranks per node).";
 }
 
+// ------------------------------------------------------------------------
+// A job that runs all umbrella windows, from its table (one line per window,
+//   ECCE-WINDOW <number> <distance> <state> <phase> <ps> <of ps> [reason]):
+// how many are finished, and what became of each of the others.  "" when
+// there is no table.  "running" means stopped here: the job is over.
+// ------------------------------------------------------------------------
+inline std::string windowsNote(const std::string& path)
+{
+  const size_t maxNamed = 6;
+  int total = 0, done = 0;
+  std::vector<std::string> named;
+  std::string idle;                 // the windows never begun: "4-9, 12"
+  int first = 0, last = 0;
+  size_t idleCount = 0;
+  auto closeRange = [&]() {
+    if (first == 0) return;
+    idle += (idle.empty() ? "" : ", ") + std::to_string(first);
+    if (last > first) idle += "-" + std::to_string(last);
+    first = last = 0;
+  };
+  for (const std::string& line : readLines(path)) {
+    std::istringstream in(line);
+    std::string tag, distance, state, phase, ps, of, reason;
+    int number = 0;
+    if (!(in >> tag >> number >> distance >> state >> phase >> ps >> of) ||
+        tag != "ECCE-WINDOW")
+      continue;
+    std::getline(in, reason);
+    reason = trimmed(reason);
+    total++;
+    if (state == "done") {
+      done++;
+    } else if (state == "waiting") {
+      idleCount++;
+      if (first != 0 && number != last + 1) closeRange();
+      if (first == 0) first = number;
+      last = number;
+    } else {
+      std::string text = "window " + std::to_string(number) + " at " + distance + " nm ";
+      if (state == "failed")
+        text += "failed (" + phase + ")" + (reason.empty() ? "" : ": " + truncate(reason, 160));
+      else
+        text += "was stopped in the " + phase + " at " + ps + " of " + of + " ps";
+      named.push_back(text);
+    }
+  }
+  closeRange();
+  if (total == 0) return "";
+  std::string note = std::to_string(done) + " of " + std::to_string(total) +
+                     " umbrella windows are finished";
+  for (size_t i = 0; i < named.size() && i < maxNamed; i++)
+    note += "; " + named[i];
+  if (named.size() > maxNamed)
+    note += "; " + std::to_string(named.size() - maxNamed) + " more did not finish";
+  if (idleCount > 0)
+    note += std::string("; window") + (idleCount > 1 ? "s " : " ") + idle +
+            (idleCount > 1 ? " were" : " was") + " not run";
+  return note + ".";
+}
+
+// The job's own script says it was told to stop.  A crash of the machine
+// leaves the same table but not this line.
+inline bool windowsStopped(const std::string& outputPath)
+{
+  for (const std::string& line : readLines(outputPath))
+    if (line.compare(0, 21, "ECCE-WINDOWS stopped:") == 0) return true;
+  return false;
+}
+
 } // namespace JobFailureReason
 
 #endif // JOBFAILUREREASON_H

@@ -488,6 +488,24 @@ def main():
               and lines[1].split(",")[4:7] == hbRows[0][:3],
               "the exported hydrogen bonds: %s" % lines[:2])
         check(sorted(shots) == ["energy", "hbond", "rdf", "rmsf", "viscosity"], "panel screenshots: %s" % sorted(shots))
+        # #1146: the same panel where gmx is missing: Run is grey for what needs
+        # it, the message says why, and the rest runs.
+        text, more = bo.runScript(
+            s, display, benv, wrappers, ["-context", nacl],
+            ["wait 2000", "background 1 1 1", "gmxa wait",
+             "gmxa analysis energy", "gmxa state", "shot no-gmx-energy", "gmxa run",
+             "gmxa analysis density", "gmxa set dens charge", "gmxa state",
+             "gmxa set dens number", "gmxa state",
+             "gmxa analysis gyrate", "gmxa set group residue:SOL", "gmxa run", "gmxa state",
+             "shot no-gmx-gyrate", "quit"], png, "nogmx",
+            {"ECCE_PANEL_MODE": "classic", "ECCE_OPEN_PANEL": "MD Analysis",
+             "ECCE_OPEN_PANEL_SIZE": "760x860", "ECCE_GROMACS": os.path.join(s.state, "no-gmx")})
+        shots.update(more)
+        states = [l for l in text.splitlines() if l.startswith("BUILDER: gmxa ")]
+        runs = [(l.split(" run=")[1][0], "not installed on this computer" in l) for l in states]
+        check(runs == [("0", True), ("0", True), ("1", False), ("1", False)]
+              and "not started: ener.edr" in text and "curves=0" not in states[-1],
+              "without gmx: Run and the message for energy, charge density, density, Rg: %s" % (runs or text[-400:]))
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for k, p in shots.items():

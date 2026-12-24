@@ -273,6 +273,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [G16 traces: one structure per energy point (#947)](g16-irc-and-opt-traces-line-up-with-energies-947.md) — IRC TS frame added, signed-zero repeats, TS-search TEVEC; `parsers_g16_trace_align`
 - [ORCA IRC points and structures live (#949)](orca-irc-points-arrive-live-949.md) — frames from the followed _F/_B trajectories; vectors in run order once frames come
 - [Follow=yes: the monitor reads a File= entry as it grows (#949)](monitor-follows-growing-files-949.md) — #ECCE-FOLLOW header with byte offset; live only
+- [All umbrella windows in one job: gromacs.gmxwin, per-window state files and Join= (#1506)](umbrella-windows-in-one-job-1506.md) — Join= in a .desc; 302 told to stop against 302 crash; binary inputs
 - [Frames of a running MD job: live file, Follow=yes, Replace=yes (#752)](live-trajectory-frames-752.md) — the end trajectory replaces the live frames; no awk sprintf of a frame
 - [Release=: a last block delivered before the frequencies (#602)](release-delivers-last-blocks-before-the-frequencies-602.md) — ORCA and G16 Opt+Freq; live only, sent again at the end
 - [SCF iterations per step: side files (#706)](scf-history-side-files-706.md)
@@ -327,3 +328,4 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ORCA NEB-TS prints partial charges, the parser reads the TS block (#465)](orca-neb-ts-prints-and-parses-partial-charges-465.md) — checked with ORCA 6.1.1; options stay in NEB-TS.
 - [GROMACS checks that need no GROMACS](gromacs-own-checks-are-one-script-for-verify-and-launch.md) - gmx_check.py, for Verify and Launch
 - [LAMMPS machine-learned potentials: SNAP needs its ZBL part, and what each LAMMPS can run (#1177)](lammps-machine-learned-potentials-1177.md)
+- [Several chains and the periodic box; what needs gmx (#1146)](chains-of-a-protein-and-the-periodic-box-1146.md) - gmx gyrate/rms leave each chain in its written image; a pulled chain near half the box

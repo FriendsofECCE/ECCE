@@ -94,6 +94,26 @@ def stage(work):
             shutil.copyfile(name, target)
 
 
+def first_window(recipe):
+    """The first run of a set of umbrella windows, as a .mdp to check: the
+    others differ from it in the distance and the length only."""
+    distance, sections = '', {}
+    lines = None
+    for line in read(recipe).split('\n') if nonempty(recipe) else []:
+        if line.startswith('%'):
+            words = line.split()
+            lines = sections.setdefault(words[1], []) if words[0] == '%section' else None
+            if words[0] == '%window' and not distance:
+                distance = words[2]
+        elif lines is not None:
+            lines.append(line)
+    if not distance or not sections:
+        return recipe
+    first = '\n'.join(next(iter(sections.values()))) + '\n'
+    write('ecce_window.mdp', first.replace('@ECCE_WINDOW_DISTANCE@', distance))
+    return 'ecce_window.mdp'
+
+
 def adopt_beads(mdp):
     """Beads have no element, so ECCE gets their structure from the topology."""
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as work:
@@ -360,6 +380,8 @@ def main(args):
         return check_prepare(mdp, gmx)
     if nonempty('run.gmxtpr'):
         return 0
+    if mdp.endswith('.gmxwin'):
+        mdp = first_window(mdp)
     missing = []
     for path, label in [(mdp, 'the run-control file ' + mdp), ('topol.top', 'the topology (topol.top)'),
                         ('conf.gro', 'the starting structure (conf.gro)')]:

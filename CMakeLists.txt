@@ -3402,6 +3402,10 @@ set_tests_properties(gmxanalysis_conductivity_charges PROPERTIES TIMEOUT 120 SKI
 add_test(NAME gmxanalysis_rmsd_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/rmsd_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_rmsd_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1146: a protein of several chains, followed through the box, without gmx on the PATH.
+add_test(NAME gmxanalysis_whole_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/whole_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_whole_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_executable(pull_analysis_test tests/pull/pull_analysis_test.C src/apps/builder/PullAnalysis.C)
 target_include_directories(pull_analysis_test PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME pull_analysis COMMAND pull_analysis_test)
@@ -3772,6 +3776,22 @@ add_test(NAME gromacs_wham_begin
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/wham_begin_test.py)
 set_tests_properties(gromacs_wham_begin PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1146: ECCE's own WHAM against a known potential, and against gmx wham.
+add_test(NAME gromacs_own_wham
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/own_wham_test.py)
+set_tests_properties(gromacs_own_wham PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# #1146: windows, their start structures and WHAM with no gmx on the PATH.
+add_test(NAME gromacs_no_gmx_chain
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/no_gmx_chain_test.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gromacs_no_gmx_chain PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1506: all umbrella windows in one job, against one task per window.
+add_test(NAME gromacs_umbrella_windows_job
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/windows_job_test.py)
+set_tests_properties(gromacs_umbrella_windows_job PROPERTIES
+                     TIMEOUT 3600 PROCESSORS 4 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_chain_clock
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/chain_clock_test.py)
@@ -4499,6 +4519,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_monitor_follow
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  # One state file per umbrella window, joined into one table (#1506).
+  add_test(NAME parsers_monitor_join
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_join_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
   # Perl vs Python parity for scripts/eccejobmonitor{,.pl}: both ship, so this is
@@ -7515,8 +7540,27 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/umbrella_2beg_test.py
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
-  set_tests_properties(launch_umbrella_2beg PROPERTIES TIMEOUT 7200
+  # The same with all windows in one job (#1506).
+  add_test(NAME launch_umbrella_2beg_together
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/umbrella_2beg_test.py
+                   --build ${CMAKE_BINARY_DIR} --together
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_umbrella_2beg launch_umbrella_2beg_together PROPERTIES TIMEOUT 7200
                        SKIP_RETURN_CODE 77 LABELS long)
+  # All umbrella windows in one job (#1506), from a local folder and from a data server.
+  add_test(NAME launch_gromacs_windows_job
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gromacs_windows_job_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  add_test(NAME launch_gromacs_windows_job_server
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gromacs_windows_job_test.py
+                   --build ${CMAKE_BINARY_DIR} --server
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_gromacs_windows_job launch_gromacs_windows_job_server
+                       PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
   # The GROMACS run importer (#375): a finished run becomes a study whose
   # energies come from the job monitor's parse of the logs.
   add_test(NAME launch_gromacs_import

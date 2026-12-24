@@ -177,6 +177,14 @@ static bool setAnnotation(TaskJob* task, const string& text)
   return true;
 }
 
+static ResourceType* typeNamed(const string& name)
+{
+  vector<ResourceType*> types = ResourceDescriptor::getResourceDescriptor().getResourceTypes();
+  for (size_t i = 0; i < types.size(); i++)
+    if (types[i]->getName() == name) return types[i];
+  return 0;
+}
+
 static int doCreate(const vector<string>& a)
 {
   if (a.size() < 8) { cerr << "create: wrong argument count" << endl; return 2; }
@@ -198,6 +206,12 @@ static int doCreate(const vector<string>& a)
 
   Resource* project = parent->createChild(name + "-project", projType);
   if (!project) { cerr << "could not create project" << endl; return 1; }
+  //  A GROMACS MD task exists only inside a study.
+  if (code.compare(0, 11, "gromacs_md_") == 0) {
+    ResourceType* studyType = typeNamed("gromacs_md_study");
+    project = studyType ? project->createChild(name + "-study", studyType) : 0;
+    if (!project) { cerr << "could not create the study" << endl; return 1; }
+  }
   Resource* rsc = project->createChild(name, calcType);
   TaskJob* task = rsc ? dynamic_cast<TaskJob*>(rsc) : 0;
   if (!task) { cerr << "could not create calculation" << endl; return 1; }
@@ -302,14 +316,6 @@ static int doCreate(const vector<string>& a)
   }
   task->setState(ResourceDescriptor::STATE_READY);
   cout << task->getURL().toString() << endl;
-  return 0;
-}
-
-static ResourceType* typeNamed(const string& name)
-{
-  vector<ResourceType*> types = ResourceDescriptor::getResourceDescriptor().getResourceTypes();
-  for (size_t i = 0; i < types.size(); i++)
-    if (types[i]->getName() == name) return types[i];
   return 0;
 }
 

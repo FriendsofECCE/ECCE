@@ -1,9 +1,12 @@
 #ifndef PULLPANEL__H
 #define PULLPANEL__H
 
+#include <set>
 #include <string>
+#include <vector>
 #include "PropertyPanel.H"
 #include "PullAnalysis.H"
+#include "dsm/UmbrellaWindows.H"
 #include "util/MiniJson.H"
 
 class wxStaticText;
@@ -48,6 +51,13 @@ class PullPanel : public PropertyPanel
       //  Umbrella sampling (#762); each is a button, and a script hook.
       bool umbrellaFind(double spacing, const wxString& from, const wxString& to);
       bool umbrellaCreate(int eqSteps, int prodSteps);
+      /** All windows as one calculation; its address in *url. */
+      bool umbrellaRunAll(int eqSteps, int prodSteps, std::string *url);
+      /** The table of the windows' runs, read again. */
+      void refreshRuns();
+      /** A calculation got a new state or window table. */
+      void taskChanged(const std::string& url);
+      wxString runsText() const;
       bool umbrellaWham(bool jacobian);
       void clipAudit();
       bool umbrellaDetails(bool show);   // the Details... window
@@ -66,6 +76,7 @@ class PullPanel : public PropertyPanel
       void OnExport(wxCommandEvent& event);
       void OnFind(wxCommandEvent& event);
       void OnCreate(wxCommandEvent& event);
+      void OnRunAll(wxCommandEvent& event);
       void OnWham(wxCommandEvent& event);
       void OnUmbrellaExport(wxCommandEvent& event);
       void OnTab(wxCommandEvent& event);
@@ -88,6 +99,12 @@ class PullPanel : public PropertyPanel
       //  ps left out of each window; false (and says so) when it is no time
       bool beginValue(double *ps);
       wxListCtrl *p_windows;
+      wxStaticText *p_runsLabel;
+      wxListCtrl *p_runs;                 // hidden while there are none
+      std::set<std::string> p_runTasks;   // the calculations in it
+      bool p_runsRead;
+      bool cutWindows(std::vector<UmbrellaWindows::Window> *windows,
+                      const std::string& dir, std::string *why);
       XYPlotCanvas *p_pmf, *p_hist;
       MiniJson p_wham;
       bool p_haveWham;

@@ -302,6 +302,9 @@ static long gSchedEndTime = -1;
 // gensub-detected STATE_UNSUCCESSFUL case above.
 static string gFailReason;
 
+// The job is gone with status 302 and nobody cancelled it in ECCE.
+static bool gStatusUnavailable = false;
+
 // What could not be written into the calculation, as "name (reason)": the
 // data are then incomplete, which the end state must say (#1479).
 static vector<string> gNotStored;
@@ -1219,6 +1222,20 @@ int cleanup(int exitStatus)
       }
     }
 
+    // A job of all umbrella windows that was told to stop, not by the user's
+    // cancel (STATE_KILLED) nor by a scheduler (305): its finished windows
+    // are results, as after a time limit.
+    if (endState == ResourceDescriptor::STATE_SYSTEM_FAILURE && gStatusUnavailable) {
+      TypedFile wFile;
+      calculation->getDataFile(JCode::PRIMARY_OUTPUT, wFile);
+      if (!wFile.name().empty() &&
+          JobFailureReason::windowsStopped(tmpStorage + "/" + wFile.name()) &&
+          !JobFailureReason::windowsNote(tmpStorage + "/ecce-windows.txt").empty()) {
+        endState = ResourceDescriptor::STATE_UNSUCCESSFUL;
+        gUnsuccessfulStatus = 302;
+      }
+    }
+
     // The state follows the output that was stored, not only the job's exit
     // status: an output that did not come back whole, or lacks the code's
     // normal-end line, is not a Complete result (#732).
@@ -1297,6 +1314,9 @@ int cleanup(int exitStatus)
           if (!note.empty())
             reason += " " + note;
         }
+      } else if (gUnsuccessfulStatus == 302) {
+        reason = "The job was stopped on the machine, not by a cancel in ECCE.";
+        logMessage("Calculation Incomplete", reason);
       } else if (!outFile.name().empty()) {
         string outPath = tmpStorage + "/" + outFile.name();
 
@@ -1326,6 +1346,13 @@ int cleanup(int exitStatus)
           logMessage("Calculation Incomplete", reason);
         }
       }
+
+      //  A job of all umbrella windows: which are finished says more than
+      //  the job's own line, and is wanted beside the scheduler's verdict.
+      const string windows =
+          JobFailureReason::windowsNote(tmpStorage + "/ecce-windows.txt");
+      if (!windows.empty())
+        reason = (gUnsuccessfulStatus == 231 ? string() : reason + " ") + windows;
 
       if (gUnsuccessfulStatus != 305 && !gSchedulerErrFile.empty())
         reason += JobFailureReason::schedulerErrNote(
@@ -3381,6 +3408,7 @@ void interactStatus(char* statusData)
           : "The job ended with neither an output file nor a status file, "
             "and was not cancelled by the user";
         logErr("eccejobmonitor", gFailReason);
+        gStatusUnavailable = !emptyStatus;
         calcUpdateState(ResourceDescriptor::STATE_SYSTEM_FAILURE);
       }
     } else if (status == 303) {
@@ -3458,6 +3486,11 @@ void interactError(char* errorData)
 // ------------------------------------------------------------------------- //
 static bool isMdResult(const string& name)
 {
+  //  wNN_<file>: one window of a job that runs all umbrella windows.
+  size_t digits = 1;
+  while (digits < name.size() && isdigit((unsigned char) name[digits])) digits++;
+  if (digits > 2 && name[0] == 'w' && name[digits] == '_') return true;
+
   MdAnalysisRun::Offer offer;
   return name == "traj.xtc" || name == "traj.trr" || name == "ener.edr" ||
          name == "topol.tpr" || name == "ecce_pp.top" ||

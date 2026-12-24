@@ -2717,6 +2717,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         }
       } else if (w[0].compare(0, 8, "umbrella") == 0) {
         //  umbrellafind <spacing> [from to]; umbrellacreate <eq> <prod>;
+        //  umbrellarunall <eq> <prod> [open] (one job for all, open: with the Launcher); umbrellaruns;
         //  umbrellawham [jacobian] [noise=<kJ/mol>] [begin=<ps>]; umbrellaexport <path>; umbrellashot
         //  <png> [w h]; umbrellastate; umbrelladetails [close]; umbrellaclip (Pull Force panel > Umbrella sampling).
         PullPanel *pp = 0;
@@ -2736,6 +2737,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           fprintf(stderr, "BUILDER: umbrellacreate %s\n",
                   pp->umbrellaCreate(atoi(w[1].c_str()), atoi(w[2].c_str()))
                       ? "ok" : "failed");
+        } else if (w[0] == "umbrellarunall" && w.size() >= 3) {
+          string made;
+          const bool ok = pp->umbrellaRunAll(atoi(w[1].c_str()), atoi(w[2].c_str()), &made);
+          fprintf(stderr, "BUILDER: umbrellarunall %s %s\n", ok ? "ok" : "failed", made.c_str());
+          if (ok && w.size() > 3 && w[3] == "open") openLauncher(made);
+        } else if (w[0] == "umbrellaruns") {
+          //  the table of the windows' runs as the page shows it now
+          fprintf(stderr, "BUILDER: umbrellaruns %s\n", pp->runsText().utf8_str().data());
         } else if (w[0] == "umbrellawham") {
           bool jac = false;
           for (size_t k = 1; k < w.size(); k++) {
@@ -2779,7 +2788,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         //  The MD Analysis panel (#877): gmxa analysis <rdf|energy|...>;
         //  gmxa set <field> <value...>; gmxa run (the script waits for it,
         //  at most 10 min); gmxa wait (for the group/term listing);
-        //  gmxa state; gmxa dump <path> (the plotted curves, the table and,
+        //  gmxa state (run=0: Run is grey, status says why); gmxa dump <path> (the plotted curves, the table and,
         //  coloured by RMSF, the atom colours); gmxa csv <path>.
         GmxAnalysisPanel *gp = 0;
         if (p_calculation)
@@ -2808,9 +2817,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else if (w[1] == "state") {
           std::string res = std::string(gp->resultsText().ToUTF8());
           for (char& c : res) if (c == '\n') c = '|';
-          fprintf(stderr, "BUILDER: gmxa analysis=%s busy=%d curves=%d status=[%s] "
+          fprintf(stderr, "BUILDER: gmxa analysis=%s busy=%d run=%d curves=%d status=[%s] "
                   "groups=[%s] terms=[%s] results=[%s]\n", gp->analysis().c_str(),
-                  gp->busy() ? 1 : 0, gp->plot()->curveCount(),
+                  gp->busy() ? 1 : 0, gp->canRun() ? 1 : 0, gp->plot()->curveCount(),
                   std::string(gp->status().ToUTF8()).c_str(), gp->groupChoices().c_str(),
                   gp->energyTerms().c_str(), res.c_str());
         } else if (w[1] == "dump" && w.size() >= 3) {

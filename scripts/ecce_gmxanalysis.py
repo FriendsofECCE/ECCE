@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ecce-gmxanalysis (#877, #822): GROMACS analysis tools on a stored GROMACS calculation.
 
-Runs gmx or ECCE's mdanalysis on the calculation's traj.xtc, topol.tpr and ener.edr (in its Outputs
-folder) in a scratch directory and reports the .xvg data, as text, CSV or JSON.
+Runs ECCE's mdanalysis on the calculation's traj.xtc and ecce_pp.top, or gmx on its topol.tpr and
+ener.edr (in its Outputs folder), in a scratch directory and reports the .xvg data, as text, CSV or JSON.
 Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
 
   ecce-gmxanalysis <calc> groups                       molecule, residue, element and atom names
@@ -23,14 +23,13 @@ Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
 
 A selection SEL is one or more terms joined by "&" (all must hold), each
 kind:name[,name...] with kind molecule, residue, element or atom (atom name),
-or "all".  Examples: "residue:NA", "residue:SOL & element:O", "element:Na,K".
-The index groups are written from the run's topology (gmx dump of topol.tpr):
-gmx's own selection language has no element or molecule-type keyword.
+or "protein" or "all".  Examples: "residue:NA", "residue:SOL & element:O", "element:Na,K".
+The atoms are those of ecce_pp.top; without it gmx lists them from topol.tpr.
 
-rdf and density are computed by ECCE's own mdanalysis, the same for every MD code;
-gmx only lists the topology. gmx computes them for --surf and --dens charge, for a box
-that is not periodic in all directions, and where mdanalysis cannot read the run; a note
-says so. g(r) counts the atoms of the same molecule too, as gmx rdf does by default.
+gmx is needed only for that, for energy and viscosity (ener.edr), and for rdf and density
+with --surf or --dens charge, in a box that is not periodic in all directions, and where
+mdanalysis cannot read the run (a note says so). Without gmx, "groups" lists what cannot
+be done and why (JSON needs_gmx). g(r) counts the atoms of the same molecule too, as gmx rdf does by default.
 
 gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
 
@@ -180,7 +179,7 @@ def find_gmx(given):
 
 class Gmx(object):
     def __init__(self, exe, work, threads):
-        self.exe = exe
+        self.given, self.exe = exe, None
         self.work = work
         self.commands = []
         self.program_notes = []
@@ -188,6 +187,8 @@ class Gmx(object):
         self.env.setdefault("OMP_NUM_THREADS", str(threads))
 
     def run(self, args, stdin="", check=True):
+        if not self.exe:                    # only now: most analyses never get here
+            self.exe = find_gmx(self.given)
         argv = [self.exe] + args
         self.commands.append(argv + (["<<< %r" % stdin] if stdin else []))
         r = subprocess.run(argv, input=stdin.encode(), cwd=self.work, env=self.env,
@@ -343,6 +344,158 @@ def read_topology(gmx, tpr, extra=None):
     return atoms
 
 
+def run_mdp(calc):
+    """The text of the run's stored .mdp, empty without one."""
+    for d in (os.path.join(calc, "Outputs"), os.path.join(calc, "Inputs"), calc):
+        for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if n.endswith(".mdp"):
+                with open(os.path.join(d, n), errors="replace") as h:
+                    return h.read()
+    return ""
+
+
+def run_pbc(calc):
+    """The pbc of the run; xyz, the default of GROMACS, where it is not said."""
+    m = re.search(r"^\s*pbc\s*=\s*(\w+)", run_mdp(calc), re.M | re.I)
+    return m.group(1).lower() if m else "xyz"
+
+
+def pull_groups(calc, atoms):
+    """The atoms (from 0) of the two groups a pull or an umbrella holds apart,
+    [] when the run has none.  Groups as gromacs.mkndx makes them."""
+    mdp = run_mdp(calc)
+    says = dict((k.lower().replace("_", "-"), v) for k, v in
+                re.findall(r"^[ \t]*(pull[\w-]*)[ \t]*=[ \t]*([^;\n]*?)[ \t]*(?:;.*)?$", mdp, re.M | re.I))
+    pair = says.get("pull-coord1-groups", "").split()
+    if says.get("pull", "no").lower() != "yes" or len(pair) != 2:
+        return []
+    made = dict((n.lower(), d.split()) for n, d in
+                re.findall(r"^;[ \t]*ecce-group[ \t]+(\S+)[ \t]*=[ \t]*(.+?)[ \t]*$", mdp, re.M))
+    out = []
+    for g in pair:
+        name = says.get("pull-group%s-name" % g, "")
+        parts = made.get(name.lower(), [name])
+        out.append([i for i, a in enumerate(atoms) if a[1] in parts or "mol:" + a[0] in parts])
+    return out if out[0] and out[1] else []
+
+
+# Bond functions that hold two atoms together, as BONDED: 10 is a restraint.
+BOND_FUNCTIONS = ("1", "2", "3", "4", "5", "6", "7", "8", "9")
+
+
+def read_pp(path, extra=None):
+    """As read_topology, from ecce_pp.top: the topology grompp wrote for the run
+    with every #include and #ifdef resolved.  No GROMACS is needed."""
+    kinds, types, blocks = {}, {}, []
+    section, cur, held = "", None, ""
+    with open(path, encoding="utf-8", errors="replace") as h:
+        for raw in h:
+            line = held + raw.split(";", 1)[0].strip()
+            held = ""
+            if line.endswith("\\"):
+                held = line[:-1] + " "
+                continue
+            if not line or line[0] == "#":
+                continue
+            if line[0] == "[":
+                section = line.strip("[] \t").lower()
+                if section in ("system", "molecules", "intermolecular_interactions"):
+                    cur = None
+                continue
+            w = line.split()
+            if section == "atomtypes":
+                # name [bonded type] [atomic number] mass charge kind ...
+                k = next((i for i in range(3, len(w)) if len(w[i]) == 1 and w[i] in "ASVD"
+                          and _number(w[i - 1]) and _number(w[i - 2])), 0)
+                if k:
+                    z = int(w[k - 3]) if k > 3 and w[k - 3].isdigit() else -1
+                    kinds[w[0]] = (float(w[k - 2]), float(w[k - 1]), z)
+            elif section == "moleculetype":
+                cur = types[w[0]] = {"atoms": [], "bonds": set(), "residues": 0}
+                last = None
+            elif section == "molecules" and len(w) > 1:
+                blocks.append((w[0], int(w[1])))
+            elif cur is None:
+                continue
+            elif section == "atoms" and len(w) >= 5:
+                mass, q, z = kinds.get(w[1], (0.0, 0.0, -1))
+                q = float(w[6]) if len(w) > 6 else q
+                mass = float(w[7]) if len(w) > 7 else mass
+                if w[2] != last:
+                    cur["residues"] += 1
+                    last = w[2]
+                cur["atoms"].append((w[3], w[4], mass, q, z, cur["residues"] - 1,
+                                     int(re.match(r"-?\d+", w[2]).group())))
+            elif section in ("bonds", "constraints"):
+                if section == "constraints" or len(w) < 3 or w[2] in BOND_FUNCTIONS:
+                    cur["bonds"].add((int(w[0]) - 1, int(w[1]) - 1))
+            elif section == "settles":
+                i = int(w[0]) - 1
+                cur["bonds"].update(((i, i + 1), (i, i + 2)))
+            elif section.startswith(("virtual_sites", "dummies")):
+                # A site has no bond; the first atom that places it stands in for one.
+                cur["bonds"].add((int(w[0]) - 1, int(w[2 if section.endswith("n") else 1]) - 1))
+    atoms, bonds, charges, molecule = [], [], [], []
+    for name, n in blocks:
+        if name not in types:                   # grompp too takes another case
+            name = next((t for t in types if t.lower() == name.lower()), name)
+        mt = types.get(name)
+        if mt is None:
+            raise Failure("%s does not describe the molecule %s" % (os.path.basename(path), name))
+        one = [(name, r, at, element_of(z, mass), mass, i, ri, nr, mt["residues"])
+               for i, (r, at, mass, _, z, ri, nr) in enumerate(mt["atoms"])]
+        q = [at[3] for at in mt["atoms"]]
+        pairs = sorted(mt["bonds"])
+        for _ in range(n):
+            if extra is not None:
+                first = len(atoms)
+                bonds.extend((first + i, first + j) for i, j in pairs)
+                molecule.extend([molecule[-1] + 1 if molecule else 0] * len(one))
+                charges.extend(q)
+            atoms.extend(one)
+    if not atoms:
+        raise Failure("%s lists no atoms" % os.path.basename(path))
+    if extra is not None:
+        extra.update(bonds=bonds, charges=charges, molecule=molecule)
+    return atoms
+
+
+def _number(text):
+    try:
+        float(text)
+        return True
+    except ValueError:
+        return False
+
+
+def topology(calc, gmx, extra=None):
+    """The atoms of the run: from the topology stored with it, else from
+    topol.tpr, which only gmx can read."""
+    pp = find_file(calc, "ecce_pp.top")
+    if pp:
+        atoms = read_pp(pp, extra)
+        if extra is not None:
+            extra["pbc"] = run_pbc(calc)
+            extra["pull"] = pull_groups(calc, atoms)
+        return atoms
+    tpr = need(calc, "topol.tpr")["topol.tpr"]
+    try:
+        gmx.exe = gmx.exe or find_gmx(gmx.given)
+    except Failure as e:
+        raise Failure("The atoms of this run are listed only in topol.tpr (ecce_pp.top is not "
+                      "stored with it), and that file can be read only with GROMACS. " + str(e))
+    return read_topology(gmx, tpr, extra)
+
+
+# The residues of a protein as GROMACS and its force fields name them.
+PROTEIN = set("""
+ALA ARG ARGN ARGP ASH ASN ASP ASPH ASPP CYS CYSH CYS1 CYS2 CYX CYM GLH GLN GLU GLUH GLUP GLY
+HID HIE HIP HIS HISA HISB HISD HISE HISH HIS1 HIS2 HSD HSE HSP HYP ILE LEU LSN LYN LYS LYSH
+MET MSE PHE PRO SER THR TRP TYR VAL ACE NAC NH2 NME NMA CT3 SEP TPO PTR ORN DAB
+""".split())
+PROTEIN |= set(end + r for r in list(PROTEIN) if len(r) == 3 for end in "NC")
+
+
 def group_names(atoms):
     def count(k):
         seen = {}
@@ -350,7 +503,8 @@ def group_names(atoms):
             seen[a[k]] = seen.get(a[k], 0) + 1
         return [{"name": n, "atoms": c} for n, c in seen.items()]
     return {"atoms": len(atoms), "molecules": count(0), "residues": count(1),
-            "atomnames": count(2), "elements": count(3)}
+            "atomnames": count(2), "elements": count(3),
+            "protein": sum(1 for a in atoms if a[1] in PROTEIN)}
 
 
 KINDS = {"molecule": 0, "mol": 0, "residue": 1, "res": 1, "resname": 1,
@@ -367,10 +521,12 @@ def select(atoms, spec):
     for term in terms:
         if term.lower() in ("all", "system"):
             hit = set(range(len(atoms)))
+        elif term.lower() == "protein":
+            hit = set(i for i, a in enumerate(atoms) if a[1] in PROTEIN)
         else:
             if ":" not in term:
                 raise Failure("selection term '%s' is not kind:name (kinds: molecule, "
-                              "residue, element, atom)" % term)
+                              "residue, element, atom), protein or all" % term)
             kind, names = term.split(":", 1)
             k = KINDS.get(kind.strip().lower())
             if k is None:
@@ -477,16 +633,16 @@ def shared(a, gmx, f, atoms, pbc, res, extra=None):
 
 
 def do_rdf(a, calc, gmx, res):
-    f = need(calc, "traj.xtc", "topol.tpr")
+    f = need(calc, "traj.xtc")
     if not a.ref or not a.sel:
         raise Failure("rdf needs --ref and --sel")
     extra = {}
-    atoms = read_topology(gmx, f["topol.tpr"], extra)
+    atoms = topology(calc, gmx, extra)
     if not a.surf and shared(a, gmx, f, atoms, extra["pbc"], res):
         return
     ndx, made = make_groups(atoms, gmx.work, [a.ref, a.sel])
     res["groups"] = made
-    args = ["rdf", "-s", f["topol.tpr"], "-f", f["traj.xtc"], "-n", ndx,
+    args = ["rdf", "-s", tpr_of(calc), "-f", f["traj.xtc"], "-n", ndx,
             "-ref", made[0]["name"], "-sel", made[1]["name"],
             "-bin", "%g" % a.bin, "-o", "rdf.xvg", "-cn", "cn.xvg"]
     if a.rmax > 0:
@@ -524,8 +680,16 @@ def energy_terms(gmx, edr):
     return [(int(n), name) for n, name in terms]
 
 
+def say_if_missing(a, calc, gmx):
+    why = needs_gmx(calc, gmx.given)
+    key = a.analysis + (":" + a.dens if a.analysis == "density" else "")
+    if key in why or a.analysis in why:
+        raise Failure(why.get(a.analysis) or why[key])
+
+
 def do_energy(a, calc, gmx, res):
     f = need(calc, "ener.edr")
+    say_if_missing(a, calc, gmx)
     terms = energy_terms(gmx, f["ener.edr"])
     res["terms"] = [name for _, name in terms]
     if not a.terms:
@@ -571,26 +735,47 @@ def do_energy(a, calc, gmx, res):
                         "start to end), as gmx energy prints them.")
 
 
-def selection_tool(a, calc, gmx, res, need_sel):
-    f = need(calc, "traj.xtc", "topol.tpr")
+def tpr_of(calc):
+    return need(calc, "topol.tpr")["topol.tpr"]
+
+
+def selection_tool(a, calc, gmx, res, extra):
+    f = need(calc, "traj.xtc")
     if not a.group and not a.ref:
         raise Failure("%s needs --group" % a.analysis)
-    atoms = read_topology(gmx, f["topol.tpr"])
-    return f, atoms
+    return f, topology(calc, gmx, extra)
 
 
-def start_and_whole(gmx, tpr, traj, ndx, tag=""):
-    """start<tag>.trr and whole.trr: the run's starting structure and its frames
-    with molecules made whole along their bonds, only the atoms of group ecce_used."""
+def write_whole(gmx, atoms, extra, used):
+    """whole.txt for mdanalysis: the atoms used (from 1), and all bonds of their molecules."""
+    mol = extra["molecule"]
+    touched = set(mol[i - 1] for i in used)
+    with open(os.path.join(gmx.work, "whole.txt"), "w") as h:
+        h.write("natoms %d\n" % len(atoms))
+        for i in used:
+            h.write("atom %d %d %.9g\n" % (i, mol[i - 1], atoms[i - 1][4]))
+        for i, j in extra["bonds"]:
+            if mol[i] in touched:
+                h.write("bond %d %d\n" % (i + 1, j + 1))
+        for g, members in enumerate(extra.get("pull") or []):
+            for i in members:
+                if mol[i] in touched:
+                    h.write("pull %d %d %d %.9g\n" % (g + 1, i + 1, mol[i], atoms[i][4]))
+
+
+def whole_frames(gmx, traj, out, first=False):
+    run_mdanalysis(gmx, ["--whole", "whole.txt", "--traj", traj, "--out", out]
+                   + (["--first"] if first else []))
+
+
+def start_from_tpr(gmx, tpr, ndx, dest):
+    """The starting structure of a run that has no trajectory, whole, only the
+    atoms of the group ecce_used."""
     # trjconv crashes on a .g96 (gmx 2025.2), and a .gro is rounded to 0.001 nm.
-    gmx.run(["editconf", "-f", tpr, "-o", "start%s.g96" % tag])
-    gmx.run(["convert-trj", "-s", tpr, "-f", "start%s.g96" % tag, "-o", "cut%s.trr" % tag])
-    todo = [("cut%s.trr" % tag, "start%s.trr" % tag)]
-    if traj:
-        todo.append((traj, "whole.trr"))
-    for src, dest in todo:
-        gmx.run(["trjconv", "-s", tpr, "-f", src, "-n", ndx, "-pbc", "whole", "-o", dest],
-                "ecce_used\n")
+    gmx.run(["editconf", "-f", tpr, "-o", "start.g96"])
+    gmx.run(["convert-trj", "-s", tpr, "-f", "start.g96", "-o", "cut.trr"])
+    gmx.run(["trjconv", "-s", tpr, "-f", "cut.trr", "-n", ndx, "-pbc", "whole", "-o", dest],
+            "ecce_used\n")
 
 
 def write_atoms(gmx, atoms, used, infit, inout):
@@ -602,8 +787,8 @@ def write_atoms(gmx, atoms, used, infit, inout):
 
 
 def do_rms(a, calc, gmx, res):
-    f, atoms = selection_tool(a, calc, gmx, res, True)
-    find_mdanalysis()    # before gmx rewrites the trajectory
+    extra = {}
+    f, atoms = selection_tool(a, calc, gmx, res, extra)
     fit = a.fit or a.group
     infit, inout = set(select(atoms, fit)), set(select(atoms, a.group))
     if len(infit) < 3:
@@ -611,18 +796,18 @@ def do_rms(a, calc, gmx, res):
     used = sorted(infit | inout)
     res["groups"] = [{"name": "fit", "selection": fit, "atoms": len(infit)},
                      {"name": "group", "selection": a.group, "atoms": len(inout)}]
-    ndx = os.path.join(gmx.work, "ecce_groups.ndx")
-    write_index(ndx, [("ecce_used", used)])
     write_atoms(gmx, atoms, used, infit, inout)
+    write_whole(gmx, atoms, extra, used)
+    whole_frames(gmx, f["traj.xtc"], "whole.trr")
 
     against = a.against
-    extra, label = [], "the starting structure"
+    more, label = [], "the starting structure"
     if against == "calc":
         if not a.refcalc:
             raise Failure("--against calc needs --refcalc, the other calculation's folder")
         other = calc_dir(a.refcalc)
-        of = need(other, "topol.tpr")
-        theirs = read_topology(gmx, of["topol.tpr"])
+        also = {}
+        theirs = topology(other, gmx, also)
         same = len(theirs) == len(atoms) and all(
             theirs[i - 1][2] == atoms[i - 1][2] and abs(theirs[i - 1][4] - atoms[i - 1][4]) < 0.01
             for i in used)
@@ -630,23 +815,32 @@ def do_rms(a, calc, gmx, res):
             raise Failure("%s does not have the same atoms as this calculation (%d against %d "
                           "atoms, or other atom names or masses in the group)"
                           % (a.refcalc, len(theirs), len(atoms)))
-        start_and_whole(gmx, of["topol.tpr"], None, ndx, "_other")
-        os.replace(os.path.join(gmx.work, "start_other.trr"), os.path.join(gmx.work, "ref.trr"))
+        begins = find_file(other, "traj.xtc")
+        if begins:
+            write_whole(gmx, theirs, also, used)
+            whole_frames(gmx, begins, "ref.trr", True)
+        else:
+            try:
+                ndx = os.path.join(gmx.work, "ecce_groups.ndx")
+                write_index(ndx, [("ecce_used", used)])
+                start_from_tpr(gmx, tpr_of(other), ndx, "ref.trr")
+            except Failure as e:
+                raise Failure("%s has no trajectory to take its starting structure from. %s"
+                              % (os.path.basename(other), e))
         label = "the starting structure of " + os.path.basename(other)
-        start_and_whole(gmx, f["topol.tpr"], f["traj.xtc"], ndx)
     else:
-        start_and_whole(gmx, f["topol.tpr"], f["traj.xtc"], ndx)
-        shutil.copy(os.path.join(gmx.work, "start.trr"), os.path.join(gmx.work, "ref.trr"))
+        # GROMACS writes the structure a run starts from as its first frame.
+        whole_frames(gmx, f["traj.xtc"], "ref.trr", True)
         if against == "frame":
             if a.refframe is None:
                 raise Failure("--against frame needs --refframe, its time in ps")
-            extra = ["--ref-frame", "%.10g" % a.refframe]
+            more = ["--ref-frame", "%.10g" % a.refframe]
             label = "the frame at %g ps" % a.refframe
         elif against == "average":
-            extra = ["--ref-average"]
+            more = ["--ref-average"]
             label = "the average structure"
     rows = run_mdanalysis(gmx, ["--rmsd", "atoms.txt", "--ref", "ref.trr", "--traj", "whole.trr"]
-                          + extra + window(a))
+                          + more + window(a))
     t = [float(w[1]) for w in rows if w[0] == "rmsd"]
     v = [float(w[2]) for w in rows if w[0] == "rmsd"]
     said = dict((w[0], w[1:]) for w in rows if w[0] != "rmsd")
@@ -730,10 +924,10 @@ def places(atoms):
 
 
 def do_rmsf(a, calc, gmx, res):
-    f, atoms = selection_tool(a, calc, gmx, res, True)
+    extra = {}
+    f, atoms = selection_tool(a, calc, gmx, res, extra)
     if not a.group:
         raise Failure("rmsf needs --group")
-    find_mdanalysis()    # before gmx rewrites the trajectory
     fit = a.fit or a.group
     infit, inout = set(select(atoms, fit)), set(select(atoms, a.group))
     if len(infit) < 3:
@@ -742,12 +936,12 @@ def do_rmsf(a, calc, gmx, res):
     where = places(atoms)
     res["groups"] = [{"name": "fit", "selection": fit, "atoms": len(infit)},
                      {"name": "group", "selection": a.group, "atoms": len(inout)}]
-    ndx = os.path.join(gmx.work, "ecce_groups.ndx")
-    write_index(ndx, [("ecce_used", used)])
     write_atoms(gmx, atoms, used, infit, inout)
-    # gmx makes molecules whole along their bonds, so a chain longer than half
-    # the box is right too.  All frames: mdanalysis follows molecules from the start.
-    start_and_whole(gmx, f["topol.tpr"], f["traj.xtc"], ndx)
+    # A chain longer than half the box is right too, being whole along its bonds.
+    # All frames: molecules are followed from the start.
+    write_whole(gmx, atoms, extra, used)
+    whole_frames(gmx, f["traj.xtc"], "whole.trr")
+    whole_frames(gmx, f["traj.xtc"], "start.trr", True)
     got = {"atom": [], "residue": []}
     for w in run_mdanalysis(gmx, ["--rmsf", "atoms.txt", "--ref", "start.trr",
                                   "--traj", "whole.trr"] + window(a)):
@@ -806,36 +1000,41 @@ def do_rmsf(a, calc, gmx, res):
 
 
 def do_gyrate(a, calc, gmx, res):
-    f, atoms = selection_tool(a, calc, gmx, res, True)
-    ndx, made = make_groups(atoms, gmx.work, [a.group])
-    res["groups"] = made
-    gmx.run(["gyrate", "-s", f["topol.tpr"], "-f", f["traj.xtc"], "-n", ndx,
-             "-sel", made[0]["name"], "-o", "gyrate.xvg"] + time_args(a))
-    cols, _, _, _ = read_xvg(os.path.join(gmx.work, "gyrate.xvg"))
-    res["x"] = {"name": "time", "unit": "ps", "values": cols[0]}
-    names = ["Rg", "Rg about x", "Rg about y", "Rg about z"]
-    res["series"] = [{"name": names[k - 1] if k - 1 < len(names) else "column %d" % k,
-                      "unit": "nm", "values": cols[k]} for k in range(1, len(cols))]
-    v = cols[1]
+    extra = {}
+    f, atoms = selection_tool(a, calc, gmx, res, extra)
+    if not a.group:
+        raise Failure("gyrate needs --group")
+    used = select(atoms, a.group)
+    res["groups"] = [{"name": "group", "selection": a.group, "atoms": len(used)}]
+    write_whole(gmx, atoms, extra, used)
+    rows = [[float(v) for v in w[1:]] for w in
+            run_mdanalysis(gmx, ["--gyrate", "whole.txt", "--traj", f["traj.xtc"]] + window(a))
+            if w[0] == "rg"]
+    res["x"] = {"name": "time", "unit": "ps", "values": [r[0] for r in rows]}
+    res["series"] = [{"name": name, "unit": "nm", "values": [r[k + 1] for r in rows]}
+                     for k, name in enumerate(("Rg", "Rg about x", "Rg about y", "Rg about z"))]
+    v = res["series"][0]["values"]
     res["summary"] = [{"name": "mean Rg", "value": sum(v) / len(v), "unit": "nm"},
                       {"name": "final Rg", "value": v[-1], "unit": "nm"}]
-    res["notes"].append("Mass-weighted radius of gyration of %s; molecules are made "
-                        "whole across the box first. A group of separate molecules "
-                        "(ions, solvent) gives the spread of the whole group." % a.group)
+    res["notes"].append("Mass-weighted radius of gyration of %s. Molecules are made whole across "
+                        "the box; up to 64 of them (the chains of a protein) are put next to each "
+                        "other in the first frame and followed from there. For a group of separate "
+                        "molecules it is the spread of the whole group." % a.group)
 
 
 def do_density(a, calc, gmx, res):
-    f = need(calc, "traj.xtc", "topol.tpr")
+    f = need(calc, "traj.xtc")
     if not a.group:
         raise Failure("density needs --group")
     extra = {}
-    atoms = read_topology(gmx, f["topol.tpr"], extra)
+    atoms = topology(calc, gmx, extra)
     if a.dens != "charge" and shared(a, gmx, f, atoms, extra["pbc"], res):
         return
+    say_if_missing(a, calc, gmx)
     ndx, made = make_groups(atoms, gmx.work, [a.group])
     res["groups"] = made
     axis = a.axis.upper()
-    gmx.run(["density", "-s", f["topol.tpr"], "-f", f["traj.xtc"], "-n", ndx,
+    gmx.run(["density", "-s", tpr_of(calc), "-f", f["traj.xtc"], "-n", ndx,
              "-d", axis, "-sl", str(a.slices), "-dens", a.dens, "-o", "density.xvg"]
             + time_args(a), "%s\n" % made[0]["name"])
     cols, _, _, _ = read_xvg(os.path.join(gmx.work, "density.xvg"))
@@ -877,17 +1076,17 @@ def hbond_sites(a, atoms, bonds, first, second):
 
 
 def do_residence(a, calc, gmx, res):
-    f = need(calc, "traj.xtc", "topol.tpr")
+    f = need(calc, "traj.xtc")
     extra = {}
-    atoms = read_topology(gmx, f["topol.tpr"], extra)
+    atoms = topology(calc, gmx, extra)
     if not shared(a, gmx, f, atoms, extra["pbc"], res, extra):
         raise Failure(res["notes"].pop().split(": ", 1)[-1].rstrip("."))
 
 
 def do_conductivity(a, calc, gmx, res):
-    f = need(calc, "traj.xtc", "topol.tpr")
+    f = need(calc, "traj.xtc")
     extra = {}
-    atoms = read_topology(gmx, f["topol.tpr"], extra)
+    atoms = topology(calc, gmx, extra)
     if not shared(a, gmx, f, atoms, extra["pbc"], res, extra):
         raise Failure(res["notes"].pop().split(": ", 1)[-1].rstrip("."))
 
@@ -896,7 +1095,8 @@ PRESSURES = ("Pres-XX", "Pres-YY", "Pres-ZZ", "Pres-XY", "Pres-XZ", "Pres-YZ")
 
 
 def do_viscosity(a, calc, gmx, res):
-    f = need(calc, "ener.edr", "topol.tpr")
+    f = need(calc, "ener.edr")
+    say_if_missing(a, calc, gmx)
     terms = dict((name, n) for n, name in energy_terms(gmx, f["ener.edr"]))
     if not all(p in terms for p in PRESSURES + ("Temperature",)):
         raise Failure("ener.edr has no pressure tensor (Pres-XX, Pres-XY, ...)")
@@ -909,7 +1109,7 @@ def do_viscosity(a, calc, gmx, res):
     if len(cols) != len(names) + 1:
         raise Failure("gmx energy did not write the pressure tensor")
     by = dict(zip(names, cols[1:]))
-    volume = by["Volume"] if box else [box_volume(gmx, f["topol.tpr"])] * len(cols[0])
+    volume = by["Volume"] if box else [box_volume(gmx, tpr_of(calc))] * len(cols[0])
     with open(os.path.join(gmx.work, "pressures.txt"), "w") as h:
         for row in zip(cols[0], volume, by["Temperature"], *[by[p] for p in PRESSURES]):
             h.write(" ".join("%.10g" % v for v in row) + "\n")
@@ -1027,7 +1227,7 @@ def viscosity(a, run, res, time, unit, heat=False):
 
 
 def do_hbond(a, calc, gmx, res):
-    f = need(calc, "traj.xtc", "topol.tpr")
+    f = need(calc, "traj.xtc")
     ref = a.ref or a.group
     if not ref:
         raise Failure("hbond needs --ref")
@@ -1036,7 +1236,7 @@ def do_hbond(a, calc, gmx, res):
     if a.pairs < 0:
         raise Failure("--pairs cannot be negative")
     top = {}
-    atoms = read_topology(gmx, f["topol.tpr"], top)
+    atoms = topology(calc, gmx, top)
     first = set(i - 1 for i in select(atoms, ref))
     second = set(i - 1 for i in select(atoms, a.sel)) if a.sel else first
     res["groups"] = [{"name": "first", "selection": ref, "atoms": len(first)}]
@@ -1126,9 +1326,38 @@ def do_hbond(a, calc, gmx, res):
                             "memory used." % stride)
 
 
+# The analyses of the atoms' names and places; hbond and the others need no gmx for them.
+OF_TRAJECTORY = ("rdf", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity")
+
+
+def needs_gmx(calc, given):
+    """{analysis: why it cannot be done here}, empty where gmx is installed."""
+    try:
+        find_gmx(given)
+        return {}
+    except Failure:
+        pass
+    here = "GROMACS, which is not installed on this computer"
+    why = {"energy": "ener.edr can be read only with %s. Temperature, pressure, density and the "
+                     "energies against time are in the MD Summary panel." % here,
+           "viscosity": "The pressure tensor is in ener.edr, which can be read only with %s." % here,
+           "density:charge": "The charge density is computed by %s. Number and mass density "
+                             "need no GROMACS." % here}
+    if run_pbc(calc) != "xyz":
+        for k in ("rdf", "density"):
+            why[k] = "The box is not periodic in x, y and z: this needs %s." % here
+    if not find_file(calc, "ecce_pp.top"):
+        for k in OF_TRAJECTORY:
+            why[k] = ("The atoms of this run are listed only in topol.tpr, which can be read "
+                      "only with %s. Runs made with this version of ECCE need no GROMACS here." % here)
+    return why
+
+
 def do_groups(a, calc, gmx, res):
-    f = need(calc, "topol.tpr")
-    res["groups"] = group_names(read_topology(gmx, f["topol.tpr"]))
+    missing = needs_gmx(calc, gmx.given)
+    if missing:
+        res["needs_gmx"] = missing
+    res["groups"] = group_names(topology(calc, gmx))
     for n in ("traj.xtc", "ener.edr"):
         if not find_file(calc, n):
             res["notes"].append(why_missing(calc, n))
@@ -1870,11 +2099,11 @@ def main(argv=None):
             gmx.work = work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
             run(a, res)
         else:
-            exe = find_gmx(a.gmx)
-            res["gmx"] = exe
             work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
-            gmx = Gmx(exe, work, a.threads)
+            gmx = Gmx(a.gmx, work, a.threads)
             globals()["do_" + a.analysis](a, calc, gmx, res)
+            if gmx.exe:
+                res["gmx"] = gmx.exe
         res["commands"] = [" ".join(c) for c in gmx.commands]
         res["notes"] += gmx.program_notes
     except Failure as e:

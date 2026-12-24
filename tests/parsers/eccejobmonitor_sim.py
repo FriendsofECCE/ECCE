@@ -58,7 +58,7 @@ from collections import OrderedDict
 # constants, mirroring eccejobmonitor lines 46-62
 # ---------------------------------------------------------------------------
 
-PD_KEYS = ('begin', 'end', 'file', 'frequency', 'lines', 'prefix', 'script',
+PD_KEYS = ('begin', 'end', 'file', 'join', 'frequency', 'lines', 'prefix', 'script',
            'progress', 'history', 'remember', 'times', 'value', 'table', 'tablestop', 'average', 'count', 'when',
            'skip', 'stream', 'follow', 'replace', 'batch', 'release')
 FREQ_ALL = 'all'

@@ -166,6 +166,7 @@ class MDEdBase: public MDEdBaseGUI,
 
       /** Last state updateDisabledState saw (per window, not per process). */
       int p_lastState;
+      bool p_windowsSaid = false;
 
       /** Returns the app name that is the name in the resource registry. */
       virtual string getAppName() const = 0;

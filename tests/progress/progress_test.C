@@ -530,6 +530,18 @@ int main()
     check(all.find("ts_warning") != string::npos, "TS: any other warning");
   }
 
+  // All umbrella windows in one job (#1506).
+  {
+    JobProgress g;
+    g.parse("windows point=2/4\n");
+    vector<JobProgress::Block> b = g.running(0);
+    check(b.size() == 1 && b[0].title == "Umbrella windows" && b[0].bar &&
+          !b[0].lines.empty() && b[0].lines[0].find("2 of 4 done") == 0,
+          "windows: 2 of 4 done");
+    check(g.shortLine() == "2 of 4 windows done", "windows: short line");
+    check(has(g.summary(false), "2 of 4 umbrella windows done"), "windows: summary");
+  }
+
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;
 }
