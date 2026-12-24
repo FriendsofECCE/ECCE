@@ -81,7 +81,7 @@ def lammps(folder):
 
 
 def gromacs(folder):
-    awk = re.search(r'''awk -v nfr="\$nfr" '(BEGIN.*?)' ecce_traj_new\.pdb''', (REPO / 'scripts/gensub').read_text()).group(1)
+    awk = re.search(r'''awk -v nfr="\$nfr"[^']* '(BEGIN.*?)' ecce_traj_new\.pdb''', (REPO / 'scripts/gensub').read_text()).group(1)
     for title, n in (('TITLE     NaCl at t= 5 in water t=%10.5f step= %d\n', 250), ('TITLE     NaCl\n', 4)):
         timed = '%' in title
         (folder / 'x.pdb').write_text(''.join(

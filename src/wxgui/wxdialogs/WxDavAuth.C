@@ -35,6 +35,7 @@
 #include "dsm/CTLSSocket.H"
 
 #include "wxgui/WxDavAuth.H"
+#include "util/TempStorage.H"
 #include "wxgui/WxAuth.H"
 #include "wxgui/ewxMessageDialog.H"
 #include "wxgui/ewxThemeColours.H"
@@ -141,7 +142,8 @@ static bool runAccountTool(const string& args, const string& user,
     error = "A user name has letters and digits only.";
     return false;
   }
-  char errPath[] = "/tmp/ecce-adduser-XXXXXX";
+  string errTmpl = TempStorage::systemTempDir() + "/ecce-adduser-XXXXXX";
+  char *errPath = &errTmpl[0];
   int fd = mkstemp(errPath);
   if (fd < 0) { error = "Could not create a temporary file."; return false; }
   close(fd);

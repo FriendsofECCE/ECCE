@@ -121,6 +121,19 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: -5.71450 6.26560 6.26560 6.26570 -4.91450 2.32360 5.49740 5.49740 -3.38000 -0.72660 5.05590 5.05590 -4.63210 2.74070 4.35950 4.35950 -2.99430 -0.13320 2.71080 4.04280 -3.66930 0.77150 2.49050 4.92510 -1.56710 -1.56710 3.39240 3.39240 -1.40220 -1.40220 2.38900 2.38900
       units: eV
 
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=211 fed=1 rc=0 first-fed='     convergence has been achieved in   5 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
 [STRESS][PRESSURE]  Script=qe.stress  Freq=all  Skip=0  Lines=4
   Begin=total\s+stress
   begins=1 delivered=1 buffered_away=0

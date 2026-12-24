@@ -15,7 +15,9 @@
 #include "wxgui/ewxChoice.H"
 #include "wxgui/ewxIntClientData.H"
 #include "XYPlotCanvas.H"
+#include "EnergyUnitPref.H"
 #include "StepPlotAxes.H"
+#include "CellStepSeries.H"
 #include "wxgui/ewxStaticText.H"
 
 #include "PlotAnyPropertyPanel.H"
@@ -37,7 +39,9 @@ PlotAnyPropertyPanel::PlotAnyPropertyPanel()
   : PropertyPanel(),
     p_plotCtrl(NULL),
     p_xaxis(NULL),
-    p_yaxis(NULL)
+    p_yaxis(NULL),
+    p_energyUnit(NULL), p_cellBox(NULL),
+    p_scfNote(NULL)
 {
 }
 
@@ -49,7 +53,9 @@ PlotAnyPropertyPanel::PlotAnyPropertyPanel(IPropCalculation *calculation,
   : PropertyPanel(),
     p_plotCtrl(NULL),
     p_xaxis(NULL),
-    p_yaxis(NULL)
+    p_yaxis(NULL),
+    p_energyUnit(NULL), p_cellBox(NULL),
+    p_scfNote(NULL)
 {
   Create(calculation, parent, id, pos, size, style, name);
 }
@@ -104,6 +110,13 @@ void PlotAnyPropertyPanel::initialize()
   p_plotCtrl->SetMinSize(wxSize(200,90));
   p_plotCtrl->setPointHandler([this](int, int index) { OnPointClick(index); });
   GetSizer()->Add(p_plotCtrl, 1, wxEXPAND);
+  p_cellBox = new CellStepSeries::Box(this);
+  GetSizer()->Add(p_cellBox, 0, wxEXPAND);
+
+  // Its own line under the plot, not among the controls; empty it takes no room.
+  p_scfNote = new wxStaticText(this, wxID_ANY, wxEmptyString);
+  p_scfNote->Hide();
+  GetSizer()->Add(p_scfNote, 0, wxEXPAND | wxLEFT | wxRIGHT, 5);
 
   // create the axis choice boxes
   // lay them out in a flex grid sizer although two horizontal sizers
@@ -123,6 +136,12 @@ void PlotAnyPropertyPanel::initialize()
           //wxArrayString(), wxCB_SORT);
   p_yaxis = new ewxChoice(this, wxID_ANY);
   axisSizer->Add(p_yaxis, 0, wxALL, 5);
+  axisSizer->Add(new wxStaticText(this, wxID_STATIC, "Energy unit"),
+          0, wxALIGN_CENTER_VERTICAL|wxALL, 5);
+  p_energyUnit = new ewxChoice(this, wxID_ANY);
+  EnergyUnitPref::fill(p_energyUnit, EnergyUnitChoice::absoluteChoices(),
+                       EnergyUnitChoice::KJ);
+  axisSizer->Add(p_energyUnit, 0, wxALL, 5);
 
   GetSizer()->Fit(this);
   GetSizer()->SetSizeHints(this);
@@ -178,6 +197,7 @@ void PlotAnyPropertyPanel::refreshChoices(const wxString& lastX,
       }
     }
   }
+  addCellChoices(axisNames);
   std::vector<double> t;
   wxString unit;
   if (timeSeries && StepPlotAxes::mdTime(getCalculation(), steps, t, unit))
@@ -189,6 +209,7 @@ void PlotAnyPropertyPanel::refreshChoices(const wxString& lastX,
     p_xaxis->Append(axisName->first, new wxStringClientData(axisName->second));
     p_yaxis->Append(axisName->first, new wxStringClientData(axisName->second));
   }
+  if (p_cellBox) p_cellBox->update(getCalculation());
   // Our dimension is always last in the list
   const wxString shown = StepPlotAxes::xAxisName(dimension.ToStdString());
   p_xaxis->Append(shown);
@@ -230,12 +251,32 @@ void PlotAnyPropertyPanel::OnPointClick(int index)
 
 void PlotAnyPropertyPanel::OnAxisChoice(wxCommandEvent &event)
 {
+  if (event.GetEventObject() == p_energyUnit)
+    EnergyUnitPref::set(
+        EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
   doAxisChoice();
+}
+
+
+void PlotAnyPropertyPanel::refreshScfNote()
+{
+  wxString note;
+  PropVector *conv = getName() == "Geometry Step Plots" && getCalculation()
+      ? dynamic_cast<PropVector*>(getCalculation()->getProperty("SCFCONVVEC"))
+      : NULL;
+  if (conv) note = StepPlotAxes::scfNote(conv->values());
+  if (note != p_scfNote->GetLabel()) {
+    p_scfNote->SetLabel(note);
+    p_scfNote->Show(!note.empty());
+    p_scfNote->Wrap(GetClientSize().GetWidth() - 10);
+    Layout();
+  }
 }
 
 
 void PlotAnyPropertyPanel::doAxisChoice()
 {
+  refreshScfNote();
   // clear any plot(s) that might exist
   p_plotCtrl->clearCurves();
 
@@ -305,7 +346,8 @@ void PlotAnyPropertyPanel::doAxisChoice()
     shaped = StepPlotAxes::shape(
         getSelectionKey(yIsSeries ? p_yaxis : p_xaxis),
         getSelectionUnits(yIsSeries ? p_yaxis : p_xaxis),
-        std::vector<double>(yIsSeries ? y : x, (yIsSeries ? y : x) + size));
+        std::vector<double>(yIsSeries ? y : x, (yIsSeries ? y : x) + size),
+        EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
     if (!shaped.y.empty()) std::copy(shaped.y.begin(), shaped.y.end(),
                                      yIsSeries ? y : x);
   }
@@ -356,9 +398,20 @@ void PlotAnyPropertyPanel::doAxisChoice()
 }
 
 
+// Cell lengths, angles and volume from LATTICEVEC, when the cell changes.
+void PlotAnyPropertyPanel::addCellChoices(map<wxString,wxString>& axisNames)
+{
+  if (!CellStepSeries::varies(getCalculation())) return;
+  for (const CellStepSeries::Series& s : CellStepSeries::all())
+    axisNames[s.name] = s.key;
+}
+
+
 int PlotAnyPropertyPanel::getSelectionSize(ewxChoice* axis)
 {
   int ret = -1;
+  if (CellStepSeries::isKey(getSelectionKey(axis)))
+    return (int)CellStepSeries::values(getCalculation(), getSelectionKey(axis)).size();
 
   wxClientData *clientData = axis->GetClientObject(axis->GetSelection());
   wxStringClientData *stringData;
@@ -383,6 +436,8 @@ std::string PlotAnyPropertyPanel::getSelectionKey(ewxChoice* axis)
 
 std::string PlotAnyPropertyPanel::getSelectionUnits(ewxChoice* axis)
 {
+  if (CellStepSeries::isKey(getSelectionKey(axis)))
+    return CellStepSeries::unitOf(getSelectionKey(axis));
   TProperty *prop = getCalculation()->getProperty(getSelectionKey(axis));
   return prop ? prop->units() : std::string();
 }
@@ -390,6 +445,12 @@ std::string PlotAnyPropertyPanel::getSelectionUnits(ewxChoice* axis)
 
 void PlotAnyPropertyPanel::getSelectionData(ewxChoice* axis, double *values)
 {
+  if (CellStepSeries::isKey(getSelectionKey(axis))) {
+    const std::vector<double> v =
+        CellStepSeries::values(getCalculation(), getSelectionKey(axis));
+    std::copy(v.begin(), v.end(), values);
+    return;
+  }
   wxClientData *clientData = axis->GetClientObject(axis->GetSelection());
   wxStringClientData *stringData;
   if ((stringData = dynamic_cast<wxStringClientData*>(clientData))) {
@@ -408,7 +469,9 @@ void PlotAnyPropertyPanel::refreshAxisLabel(ewxChoice *axis)
 
   wxClientData *clientData = axis->GetClientObject(axis->GetSelection());
   wxStringClientData *stringData;
-  if ((stringData = dynamic_cast<wxStringClientData*>(clientData))) {
+  if (CellStepSeries::isKey(getSelectionKey(axis))) {
+    label << StepPlotAxes::unitText(CellStepSeries::unitOf(getSelectionKey(axis)));
+  } else if ((stringData = dynamic_cast<wxStringClientData*>(clientData))) {
     TProperty *prop =
             getCalculation()->getProperty(stringData->GetData().ToStdString());
     label << StepPlotAxes::unitText(prop->units());

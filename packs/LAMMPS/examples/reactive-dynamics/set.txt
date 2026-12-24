@@ -1,0 +1,2 @@
+Reactive Molecular Dynamics
+Molecular dynamics in which bonds break and form: hydrogen and oxygen burn to water at 3500 K, with the ReaxFF force field in LAMMPS. 40 H2 and 20 O2 molecules for 100 ps; the molecules are counted every ps.

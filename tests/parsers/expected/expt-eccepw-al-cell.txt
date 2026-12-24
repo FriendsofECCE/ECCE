@@ -8,9 +8,9 @@ title:	al-cell
 type:	molecule
 charge:	0
 lattice_vectors:
- -0.020522   1.999626   1.999627
-  1.999620  -0.020515   1.999620
-  1.999624   1.999623  -0.020519
+ -0.020518   1.999623   1.999623
+  1.999623  -0.020518   1.999623
+  1.999623   1.999623  -0.020518
 num_atoms:	1
 atom_info:	symbol cart
 atom_list:
@@ -24,7 +24,7 @@ Theory:	PW
 RunType:	Geometry
 Charge:	0
 ES.ChemSys.Multiplicity:	2
-EditorFields:	ES.Theory.ECCEPW.Functional=menu ES.Theory.ECCEPW.CutoffLevel=menu ES.Theory.PW.EcutWfc=float ES.Theory.PW.KPointScheme=menu ES.Theory.PW.KPointsNk1=integer ES.Theory.PW.KPointsSk1=integer ES.Theory.PW.KPointsNk2=integer ES.Theory.PW.KPointsSk2=integer ES.Theory.PW.KPointsNk3=integer ES.Theory.PW.KPointsSk3=integer ES.Theory.PW.Occupations=menu ES.Theory.PW.Smearing=menu ES.Theory.PW.Degauss=float ES.Runtype.PW.ForcConvThr=float ES.Runtype.PW.OptimizeCell=toggle ES.Runtype.ECCEPW.Pressure=float
+EditorFields:	ES.Theory.ECCEPW.Functional=menu ES.Theory.ECCEPW.CutoffLevel=menu ES.Theory.PW.EcutWfc=float ES.Theory.PW.KPointScheme=menu ES.Theory.PW.KPointsNk1=integer ES.Theory.PW.KPointsSk1=integer ES.Theory.PW.KPointsNk2=integer ES.Theory.PW.KPointsSk2=integer ES.Theory.PW.KPointsNk3=integer ES.Theory.PW.KPointsSk3=integer ES.Theory.PW.Occupations=menu ES.Theory.PW.Smearing=menu ES.Theory.PW.Degauss=float ES.Theory.ECCEPW.Spin=toggle ES.Runtype.PW.ForcConvThr=float ES.Runtype.PW.OptimizeCell=toggle ES.Runtype.ECCEPW.Pressure=float
 ES.Theory.ECCEPW.Functional:	PBE
 ES.Theory.ECCEPW.CutoffLevel:	Own value
 ES.Theory.PW.EcutWfc:	40
@@ -38,6 +38,7 @@ ES.Theory.PW.KPointsSk3:	1
 ES.Theory.PW.Occupations:	Smearing (metal)
 ES.Theory.PW.Smearing:	Gaussian
 ES.Theory.PW.Degauss:	0.02
+ES.Theory.ECCEPW.Spin:	0
 ES.Runtype.PW.ForcConvThr:	0.001
 ES.Runtype.PW.OptimizeCell:	1
 ES.Runtype.ECCEPW.Pressure:	1.5

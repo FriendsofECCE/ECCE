@@ -331,6 +331,46 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
       values: -25.25120 -12.87720 -9.25810 -7.11100
       units: eV
 
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=256 fed=1 rc=0 first-fed='     convergence has been achieved in  10 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 10
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=369 fed=1 rc=0 first-fed='     convergence has been achieved in   5 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=483 fed=1 rc=0 first-fed='     convergence has been achieved in   5 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=581 fed=1 rc=0 first-fed='     convergence has been achieved in   3 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 3
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
 [GEOMTRACE]  Script=qe.geomtrace  Freq=all  Skip=0  Lines=-
   Begin=^ATOMIC_POSITIONS
   End=^\s*$

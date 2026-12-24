@@ -1,6 +1,7 @@
 #ifndef MDTRAJECTORY__H
 #define MDTRAJECTORY__H
 
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -59,6 +60,8 @@ class MdTrajectoryReader
       bool isXtc() const { return p_xtc; }
 
    private:
+      bool cutEnd(std::string& error, const char *what);
+      bool nextMagic(int32_t& magic, std::string& error, bool& cut);
       bool nextAny(MdFrame& frame, std::string& error);
       bool nextTrr(MdFrame& frame, std::string& error);
       bool nextXtc(MdFrame& frame, std::string& error);
@@ -70,5 +73,10 @@ class MdTrajectoryReader
       bool p_xtc, p_gro, p_dump;
       long p_frames;
 };
+
+/** Set when a .xtc or .trr ended inside a frame after whole ones; empty if not. */
+const std::string& trajectoryCutNote();
+/** For tests: forget the note of an earlier file. */
+void clearTrajectoryCutNote();
 
 #endif

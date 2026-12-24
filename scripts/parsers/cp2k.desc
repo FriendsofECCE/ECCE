@@ -49,6 +49,18 @@ Skip=0
 End=^\s*$
 [END]
 
+# SCF iterations and convergence per geometry step (#706): from the end of
+# a step's first inner SCF run to the energy summary printed after the last
+# one, so that an outer SCF loop makes one entry.  The warning about a failed
+# SCF comes after the summary and would run into the next step.
+[SCFITERVEC][SCFCONVVEC]
+Script=cp2k.scfhist
+Begin=^\s+(\*\*\* SCF run converged|Leaving inner SCF loop after reaching)
+Frequency=all
+Skip=0
+End=^\s+Total energy:\s+-?\d
+[END]
+
 # "FORCES| Atomic forces [hartree/bohr]", a header line, one row per atom,
 # then the Sum row.  Present when the forces are requested (ENERGY_FORCE) and
 # in every optimisation.
@@ -58,6 +70,26 @@ Begin=FORCES\| Atomic forces
 Frequency=last
 Skip=2
 End=FORCES\| Sum
+[END]
+
+# The cell block of each step of a CELL_OPT (printed again after each cell
+# update; the start cell twice, which cp2k.latvec drops); Skip=0 because the
+# vectors are in the block's own lines.
+[LATTICEVEC]
+Script=cp2k.latvec
+Begin=^\s*CELL\| Vector a \[angstrom\]
+Frequency=all
+Skip=0
+End=^\s*CELL\| Vector c \[angstrom\]
+[END]
+
+# "OPT| Internal pressure [bar]  146481.9", once per step of a CELL_OPT.
+[PRESSVEC]
+Script=cp2k.pressure
+Begin=OPT\| Internal pressure \[bar\]
+Frequency=all
+Skip=0
+Lines=1
 [END]
 
 # The Mulliken table; unrestricted runs add the alpha and beta populations
@@ -74,7 +106,7 @@ End=^\s*#\s+Total charge
 # A File= entry: the shape function that made the charges is in the echoed
 # input, far from the table.  Charges from a Gaussian-shape run are a
 # separate key so the menu can call them approximate.
-[HIRSHFELD][HIRSHFELDGAUSS]
+[HIRSHFELD][HIRSHFELDGAUSS][HIRSHFELDSPIN]
 Script=cp2k.hirshfeldfile
 File=cp2k.cp2kout
 Begin=cp2k.cp2kout

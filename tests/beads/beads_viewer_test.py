@@ -71,6 +71,19 @@ def hue(colours, rgb):
     return n
 
 
+def solvated(melt, chains, length, waters):
+    """A melt of the first type of TWO with single beads W beside it."""
+    lines = melt.mvm(chains, length, types=TWO).splitlines()
+    n = chains * length
+    at = {line.split(":")[0]: k for k, line in enumerate(lines) if ":" in line}
+    lines[at["bead_list"] + 1:at["bead_list"] + 1 + n] = ["1"] * n + ["2"] * waters
+    water = ["X %.4f %.4f %.4f" % (1.5 * (k % 6), 1.5 * (k // 6), 6.0) for k in range(waters)]
+    start = at["atom_list"] + 1
+    lines[start + n:start + n] = water
+    lines[at["num_atoms"]] = "num_atoms: %d" % (n + waters)
+    return "\n".join(lines) + "\n"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("binary")
@@ -124,6 +137,24 @@ def main():
                   "POV-Ray file: 48 beads, 42 bonds in two halves", (pov.count("sphere {"), pov.count("cylinder {")))
             picks = open(os.path.join(work, "onepick.txt")).read().splitlines()
             check(len(picks) == 3 and all(re.search(r"selected \d+$", p) for p in picks), "beads can be picked", picks)
+        #  Two chains of 6 in 30 single beads named W: the water starts hidden.
+        text = solvated(melt, 2, 6, 30)
+        wet = system("wet", text)
+        if scene(binary, display, work, wet,
+                 "style CPK\nviewall\natomlook wauto\nsnap wauto\npovray wauto\nwater on\natomlook won\n"
+                 "snap won\nwater off\nstyle Ball And Stick\natomlook woff\nwater on\natomlook wagain\n"):
+            auto, on, off, again = (rows(work, k) for k in ("wauto", "won", "woff", "wagain"))
+            drawn = [[r[3] > 0 for r in t] for t in (auto, on, off, again)]
+            check(drawn[0] == drawn[2] == [True] * 12 + [False] * 30, "water starts hidden, and hides again")
+            check(all(drawn[1]) and all(drawn[3]), "water shown, also after a new style")
+            check(len(auto) == 42 and [r[2] for r in auto] == [r[2] for r in on], "the structure keeps its water")
+            red = tuple(int(TWO[1][3][k:k + 2], 16) / 255 for k in (1, 3, 5))
+            shown = [hue(pixels(work, k)[1], red) for k in ("wauto", "won")]
+            check(shown[0] == 0 and shown[1] > 100, "the picture without and with water", shown)
+            check(open(os.path.join(work, "wauto.pov")).read().count("sphere {") == 12, "POV-Ray file without water")
+        few = system("few", solvated(melt, 2, 6, 10))
+        if scene(binary, display, work, few, "style CPK\natomlook few\n"):
+            check(all(r[3] > 0 for r in rows(work, "few")), "less than half water stays")
         two = system("two", melt.mvm(4, 6, types=TWO))
         if scene(binary, display, work, two, "style CPK\nviewall\natomlook two\nsnap two\n"):
             look = {r[0]: (round(r[3], 3), r[4]) for r in rows(work, "two")}

@@ -57,6 +57,8 @@ void write_opt_step(std::ostream& os, const OptStep& st) {
   os << std::setprecision(12) << std::fixed;
   os << "opt_step " << st.index << "\n";
   os << "energy_step " << st.energy << "\n";
+  if (st.scf_iterations > 0)
+    os << "scf_iterations " << st.scf_iterations << "\nscf_converged " << (st.scf_converged ? 1 : 0) << "\n";
   os << std::scientific << std::setprecision(4);
   os << "opt_criteria max_gradient " << st.max_grad << " rms_gradient " << st.rms_grad << " max_step " << st.max_step
      << " rms_step " << st.rms_step << " energy_change " << st.d_energy << "\n";
@@ -367,7 +369,7 @@ static void write_frequency_blocks(std::ostream& os, const FrequencyOutput& f, c
 
 void write_text_output(std::ostream& os, const Input& in, const Basis& b, const ScfResult& r, double seconds,
                        const OptResult* opt, const FrequencyOutput* freq, const ChargeSets* charges,
-                       const Molecule* full_mol, const PolarOutput* polar) {
+                       const Molecule* full_mol, const PolarOutput* polar, bool more_follows) {
   const bool dft = in.scf.method != "hf";
   const bool restricted = r.reference != Reference::Unrestricted;
   const Molecule& mol = b.molecule();
@@ -477,6 +479,14 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
     block("chelpg", charges->chelpg, charges->chelpg_points);
     block("mk", charges->mk, charges->mk_points);
   }
+  os << "begin bond_orders mayer  # index index symbol symbol distance(angstrom) order, orders above 0.1\n";
+  for (const BondOrder& o : mayer_bond_orders(mol, b, r)) {
+    const Atom &p = mol.atoms[o.a], &q = mol.atoms[o.b];
+    const double d = std::hypot(p.x[0] - q.x[0], p.x[1] - q.x[1], p.x[2] - q.x[2]);
+    os << real[o.a] << " " << real[o.b] << " " << element_symbol(p.basis_Z()) << " " << element_symbol(q.basis_Z())
+       << " " << d * kBohrToAngstrom << " " << o.order << "\n";
+  }
+  os << "end bond_orders\n";
   auto labels = ao_labels(b, full_mol);
   os << "begin ao_labels  # index label, order of the MO coefficients\n";
   for (int i = 0; i < b.nbf(); ++i) os << i + 1 << " " << labels[i] << "\n";
@@ -543,7 +553,18 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
       os << polar->alpha(i, 0) << " " << polar->alpha(i, 1) << " " << polar->alpha(i, 2) << "\n";
     os << "end polarizability\n";
   }
+  if (more_follows) {
+    os.flush();   // a running job shows these before the frequencies start
+    return;
+  }
   if (freq) write_frequency_blocks(os, *freq, mol, r.energy);
+  os << "end_of_output\n";
+}
+
+void write_frequency_tail(std::ostream& os, const FrequencyOutput& f, const Basis& b, const ScfResult& r, double seconds) {
+  // A later wall_seconds replaces the first: the time includes the frequencies.
+  os << "wall_seconds " << std::setprecision(2) << seconds << std::setprecision(12) << "\n";
+  write_frequency_blocks(os, f, b.molecule(), r.energy);
   os << "end_of_output\n";
 }
 

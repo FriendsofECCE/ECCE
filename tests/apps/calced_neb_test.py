@@ -78,8 +78,9 @@ def main():
                           "the reactant becomes the structure, Builder off", tail)
                 rts = re.search(r"runtypes=(.*) line=", states[1]).group(1).split("|")
                 sym.check(rts == ["Transition State (NEB-TS)",
-                                  "Transition State (NEB-TS) + Frequencies"],
-                          "only the NEB-TS run types are offered (%s)" % rts, tail)
+                                  "Transition State (NEB-TS) + Frequencies",
+                                  "Transition State (NEB)", "Transition State (NEB-CI)"],
+                          "only the NEB run types are offered, the default (NEB-TS) first (%s)" % rts, tail)
                 sym.check(sorted(re.search(r"candidates=(\S*)", states[1]).group(1).split(","))
                           == ["guess", "prod", "react"],
                           "the pickers list react, prod and guess, not ts", tail)

@@ -10,7 +10,7 @@ issues: [544]
   final file phase. Until then a calculation holds only the properties of
   its output blocks.
 - The NaCl-dissolving example's prod.log has 10001 energy frames: its job
-  store needs about 6 minutes (beside the other example imports) before GEOMTRACE, MDMSD and the `*AVG`
+  store needed about 6 minutes before #545 (`batch-yes-blocks-stored-together-545.md`; beside the other example imports) before GEOMTRACE, MDMSD and the `*AVG`
   properties appear. Stopping ECCE before that (SIGTERM, exit 5) leaves
   the calculation without them, and it looks like a lost property.
 - #544 was this: `examples_test.py` declared the import done after 20 s

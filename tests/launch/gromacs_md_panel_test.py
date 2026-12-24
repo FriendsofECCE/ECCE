@@ -427,10 +427,12 @@ def main():
                 out[name] = ([float(p[0]) for p in xy], [float(p[1]) for p in xy])
             return out
         pr = panelCurves(dumps["rdf"])
-        check("g(r)" in pr and rdf.get("series") and same(pr["g(r)"][0], rdf["x"]["values"], 1e-8)
-              and same(pr["g(r)"][1], rdf["series"][0]["values"], 1e-8),
+        # one curve, named by what it is of ("NA - SOL O")
+        gr = list(pr.values())[0] if len(pr) == 1 else ([], [])
+        check(gr[0] and rdf.get("series") and same(gr[0], rdf["x"]["values"], 1e-8)
+              and same(gr[1], rdf["series"][0]["values"], 1e-8),
               "the panel draws the g(r) ecce-gmxanalysis prints (%d points)"
-              % len(pr.get("g(r)", ([], []))[0]))
+              % len(gr[0]))
         pe = panelCurves(dumps["energy"])
         check("Potential" in pe and en.get("series")
               and same(pe["Potential"][1], en["series"][0]["values"], 1e-8),

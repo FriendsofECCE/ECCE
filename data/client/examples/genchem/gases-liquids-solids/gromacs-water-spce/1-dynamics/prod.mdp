@@ -28,5 +28,5 @@ nstlog = 5000
 nsteps = 2500000
 gen-vel = no
 continuation = yes
-nstxout-compressed = 500
+nstxout-compressed = 250
 compressed-x-precision = 1000

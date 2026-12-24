@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+###############################################################################
+# FILENAME:  ECCE-MD.expt
+#
+# SYNTAX: ECCE-MD.expt <mdout>
+#
+# PURPOSE:
+#       Reads a finished ecce-md run and writes the ECCE .frag/.param pair so
+#       it can be imported as a completed calculation. The output has neither
+#       the whole setup nor coordinates, so the input that ECCE wrote and the
+#       frames must be in the same folder: ecce-parse-traj.txt (both), or the
+#       .mdin and .gro files. The structure is that of the last whole frame.
+###############################################################################
+import os
+import re
+import subprocess
+import sys
+
+from eccemd_molecules import WATERS, neighbours
+from xtb_parse import configure_streams, options
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+THEORY, RUN = 'ES.Theory.ECCEMD.', 'ES.Runtype.ECCEMD.'
+
+
+def read(path):
+    try:
+        with open(path, 'rb') as source:
+            return source.read().decode('latin-1').replace('\r\n', '\n')
+    except OSError:
+        return ''
+
+
+def last_frame(text):
+    """The last whole frame of a .gro trajectory."""
+    lines, at, found = text.split('\n'), 0, []
+    while at + 1 < len(lines) and lines[at + 1].strip().isdigit():
+        end = at + 3 + int(lines[at + 1])
+        if end > len(lines) or len(lines[end - 1].split()) < 3:
+            break
+        found, at = lines[at:end], end
+    return '\n'.join(found) + '\n' if found else ''
+
+
+def beside(root):
+    """(input, last frame) from the files in the folder of the output."""
+    folder = os.path.dirname(root)
+    given, mark, frames = read(os.path.join(folder, 'ecce-parse-traj.txt')).partition('\nECCE-TRAJ\n')
+    if mark and last_frame(frames):
+        return given, last_frame(frames)
+    given = read(root + '.mdin') or read(os.path.join(folder, 'eccemd.mdin'))
+    frames = re.search(r'^trajectory +(\S+)', given, re.M)
+    frames = os.path.basename(frames[1]) if frames else 'eccemd.gro'
+    return given, last_frame(read(os.path.join(folder, frames)) or read(root + '.gro'))
+
+
+def structure(given, frame):
+    """(cell, atoms, bonds) by the reader of the trajectory, which knows the
+    order of the atoms and puts the hydrogens of united atoms back."""
+    done = subprocess.run([sys.executable, os.path.join(HERE, 'eccemd.geomtrace')],
+                          input=(given + '\nECCE-TRAJ\n' + frame).encode('latin-1'), stdout=subprocess.PIPE)
+    text = done.stdout.decode('latin-1')
+    tables = {}
+    for key, labels, rows in re.findall(r'^key: (\S+)\n.*?rowlabels:\n(.*?)\n.*?^values:\n(.*?)^units:', text, re.M | re.S):
+        tables[key] = labels.split(), [[float(x) for x in row.split()] for row in rows.splitlines()]
+    if done.returncode or 'GEOMTRACE' not in tables:
+        return None, [], []
+    labels, places = tables['GEOMTRACE']
+    atoms = [(label.split('-', 1)[1], place) for label, place in zip(labels, places)]
+    kinds = re.findall(r'^# ecce-atom +\S+ +(\S+) +(\d+)', given, re.M)
+    molecules = {}
+    for i in range(len(atoms)):
+        molecules.setdefault((i // len(kinds), kinds[i % len(kinds)]), []).append(i)
+    bonds = []
+    for members in molecules.values():
+        near = neighbours([atoms[i] for i in members], None)
+        bonds += [(members[i] + 1, members[j] + 1) for i in range(len(members)) for j in sorted(near[i]) if i < j]
+    return tables['LATTICEVEC'][1], atoms, bonds
+
+
+def settings(given):
+    """(key, type of its field, value) of the editor's fields."""
+    words = {}
+    for line in given.split('\n'):
+        w = line.split('#')[0].split()
+        if len(w) > 1:
+            words.setdefault(w[0], []).append(w[1])
+    out = []
+
+    def put(key, kind, name, scale=None, default=None):
+        value = words.get(name, [default])[-1]
+        if value is not None:
+            out.append((key, kind, value if scale is None else '%.10g' % (scale * float(value))))
+
+    for label, models in WATERS.items():
+        if set(words.get('model', [])) & set(filter(None, models)):
+            out.append((THEORY + 'WaterModel', 'menu', label))
+    put(THEORY + 'Cutoff', 'float', 'cutoff', 10)
+    dynamics = words.get('runtype') == ['md']
+    ensemble = words.get('ensemble', ['nvt'])[-1].upper()
+    if not (dynamics and ensemble == 'NVE'):
+        # NVE never has the correction, so its input does not tell the choice.
+        out.append((THEORY + 'TailCorrection', 'toggle', str(int(words.get('lj_cutoff') == ['tail']))))
+    if dynamics:
+        out.append((RUN + 'Ensemble', 'menu', ensemble))
+        put(RUN + 'Temperature', 'float', 'temperature', 1)
+        put(RUN + 'Pressure', 'float', 'pressure', 1)
+        put(RUN + 'TimeStep', 'float', 'timestep', 1000)
+        put(RUN + 'Steps', 'integer', 'steps')
+        first = words.get('minimize_first') == ['yes']
+        out.append((RUN + 'StageMinimise', 'toggle', str(int(first))))
+        if first:
+            put(RUN + 'MaxSteps', 'integer', 'min_steps')
+        settle = 'equilibration_steps' in words and words['equilibration_steps'][-1] != '0'
+        out.append((RUN + 'StageEquilibrate', 'toggle', str(int(settle))))
+        if settle:
+            put(RUN + 'EquilibrationSteps', 'integer', 'equilibration_steps')
+            out.append((RUN + 'EquilibrationEnsemble', 'menu',
+                        words.get('equilibration_ensemble', ['nvt'])[-1].upper()))
+        put(RUN + 'ThermoEvery', 'integer', 'thermo_every')
+        put(RUN + 'FrameEvery', 'integer', 'trajectory_every')
+    else:
+        put(RUN + 'ForceTolerance', 'float', 'min_fmax', 1)
+        put(RUN + 'MaxSteps', 'integer', 'min_steps')
+    put(RUN + 'Seed', 'integer', 'seed')
+    return 'Molecular Dynamics' if dynamics else 'Geometry', out
+
+
+def main():
+    configure_streams()
+    opts, args = options(':hv', sys.argv[1:])
+    if 'v' in opts and 'h' not in opts:
+        return 0
+    if 'h' in opts or len(args) != 1:
+        print('Usage: ECCE-MD.expt <mdout>\nOptions:    -h        this help\n            -v        version')
+        return 0
+    path = args[0]
+    if not read(path).startswith('ecce-md'):
+        print('No ecce-md output in ' + path)
+        return 1
+    root = re.sub(r'\.[^./]*$', '', path)
+    # ECCE imports in a temporary folder with a link to the output only; what
+    # eccemd.desc reads besides it is linked too, or the run has no frames.
+    real = os.path.realpath(path)
+    given, frame = beside(re.sub(r'\.[^./]*$', '', real))
+    for name in ('ecce-parse-traj.txt', 'ecce-parse-md.txt') if os.path.islink(path) else ():
+        source, link = os.path.join(os.path.dirname(real), name), os.path.join(os.path.dirname(path), name)
+        if os.path.exists(source) and not os.path.lexists(link):
+            os.symlink(source, link)
+    if '# ecce-atom' not in given or not frame:
+        print('The input written by ECCE (eccemd.mdin) and the frames (eccemd.gro), or ecce-parse-traj.txt, '
+              'must be in the folder of ' + path)
+        return 1
+    cell, atoms, bonds = structure(given, frame)
+    if not atoms:
+        print('The frames do not belong to the input beside ' + path)
+        return 1
+    title = os.fsencode(root).decode('latin-1')
+    runtype, found = settings(given)
+    lines = ['title:\t' + title, 'Category:\tFF', 'Theory:\tBuiltIn', 'RunType:\t' + runtype, 'Charge:\t0',
+             'ES.ChemSys.Multiplicity:\t1']
+    # Which of the keys are fields of the editor (DavCalculation::processImportParameters).
+    lines += ['EditorFields:\t' + ' '.join('%s=%s' % (key, kind) for key, kind, _ in found)]
+    lines += ['%s:\t%s' % (key, value) for key, _, value in found]
+    with open(root + '.param', 'wb') as out:
+        out.write(('\n'.join(lines) + '\n').encode('latin-1'))
+    lines = ['title:\t' + title, 'type:\tmolecule', 'charge:\t0', 'lattice_vectors:']
+    lines += ['%10.6f %10.6f %10.6f' % tuple(v) for v in cell]
+    lines += ['num_atoms:\t%d' % len(atoms), 'atom_info:\tsymbol cart', 'atom_list:']
+    lines += [' %s %.5f %.5f %.5f' % tuple([name] + r) for name, r in atoms]
+    lines += ['num_bonds:\t%d' % len(bonds), 'bond_list:'] + ['%d %d 1' % b for b in bonds]
+    with open(root + '.frag', 'wb') as out:
+        out.write(('\n'.join(lines) + '\n').encode('latin-1'))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

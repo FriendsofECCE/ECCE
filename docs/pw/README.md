@@ -65,6 +65,7 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `density_cutoff E UNIT` | the same for the density | 4 times `cutoff` |
 | `fft_grid N1 N2 N3` | FFT grid | smallest that holds the density, as Quantum ESPRESSO chooses it |
 | `kpoints N1 N2 N3 [shift S1 S2 S3]` | Monkhorst-Pack grid, each shift 0 or 0.5 of a step | this or `kpoint_list` required |
+| `symmetry yes\|no` | calculate only the k-points that the crystal's symmetry leaves different, and take the mean of density, forces and stress over the operations; those that do not fit the FFT grid or the k-points are left out. A relaxation keeps the symmetry of its start: displace an atom or say `no` to let it break | yes |
 | `kpoint_list` ... `end` | lines `k1 k2 k3 weight`, in reciprocal lattice vectors; weights are scaled to the sum 1 | |
 | `kpath` ... `end` | band structure, see below | none |
 | `path_bands N` | bands along the path, at least one empty | half the electrons + 4, or `bands` if larger |
@@ -77,6 +78,9 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `bands N` | bands per k-point, at least half the electrons | filled bands + 1; with smearing 1.2 times half the electrons, at least 4 more than half |
 | `smearing KIND` | partial occupations, for metals: `cold` (or `marzari-vanderbilt`), `gaussian`, `methfessel-paxton` (first order), `none` | `none` |
 | `smearing_width E UNIT` | width of the smearing, `degauss` of Quantum ESPRESSO | 0.02 ry |
+| `spin yes` | two densities, spin up and down (collinear); without a smearing `total_moment` is needed | no |
+| `start_moment NAME M` | Bohr magnetons per atom of that name to start from, one line per name; atoms called `Fe1` and `Fe2` (with `pseudo`) can start opposite | 1 for every atom; 0 for names left out |
+| `total_moment M` | the moment of the cell held at M; without it the smearing has one Fermi level for both spins and the moment is a result | free |
 | `convergence E UNIT` | largest estimated error of the total energy | 1e-10 hartree |
 | `max_iterations N` | of the SCF | 60 |
 | `mixing X` | part of the new density taken in, 0 to 1 | 0.7 |
@@ -141,10 +145,11 @@ potential of the converged SCF. Between the lines `Density of states:` and `End 
 density of states` stands one line per energy: the energy (eV, the same zero as the
 bands), the states per eV and cell (both spins), and the states below the energy.
 The second number is the mean over one step, so that no narrow band falls between
-two energies. After the block follow the gap on this grid with the number of states
-below it, or for a metal the Fermi level on this grid and the density of states
+two energies. After the block follows one line for an insulator, `highest filled
+level on this grid`, `lowest empty level` and `gap` (eV, over the k-points of the
+density of states) with the number of states below the gap, or for a metal the Fermi level on this grid and the density of states
 there. A warning names the energy above which bands were not calculated.
-Only k and -k are taken as equal, so a grid of N x N x N costs about N^3/2 points.
+Only points that symmetry leaves different are calculated: 47 of 1000 for silicon on 10 x 10 x 10. The points of a band path are all calculated.
 
 ### Forces
 
@@ -188,7 +193,7 @@ and all atoms, divided by the volume: Quantum ESPRESSO's sign, so that a cell th
 wants to expand has a positive pressure, a third of the trace. The parts are the
 kinetic energy, the Hartree, exchange-correlation, local and nonlocal terms, the
 core correction, the Ewald sum, and a correction for an unconverged density as for
-the forces. The symmetry of the crystal is not used.
+the forces.
 
 The derivative is taken at a constant set of plane waves. Energies of cells of
 different size at one cutoff have different sets, so the pressure from an
@@ -304,11 +309,17 @@ energies have no absolute zero either (the average potential is a convention).
 - Without `smearing`, the test for a metal sees only the k-points used.
 - A smearing wider than about a tenth of the gap changes the energy of an
   insulator or semiconductor; leave it out there.
-- No spin polarisation, no spin-orbit coupling, no Hubbard U, no hybrid
+- Spin is collinear: no spin-orbit coupling. With `spin yes` a density of states is
+  refused; bands along a path come as two blocks, spin up and spin down.
+- The moment found can depend on the start: compare the energies of several.
+- No Hubbard U, no hybrid
   functional, no dispersion correction.
 - No restart file: each run starts from the atomic densities.
 
 ## Comparison with Quantum ESPRESSO
+
+Twelve common crystals, with pressures, times and relaxed lattice constants, are in
+[validation.md](validation.md).
 
 Against pw.x 6.7 with the same files, cutoffs, FFT grids and k-points, without
 symmetry in either program (`tests/pw/scf_reference.json`, inputs included):

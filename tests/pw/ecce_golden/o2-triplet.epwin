@@ -1,0 +1,20 @@
+title test
+functional pbe
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo O O.upf
+cutoff 72 ry
+kpoints 1 1 1
+spin yes
+start_moment O 1
+total_moment 2
+forces yes
+stress no
+lattice angstrom
+  6.00000000 0.00000000 0.00000000
+  0.00000000 6.00000000 0.00000000
+  0.00000000 0.00000000 6.00000000
+end
+atoms angstrom
+  O 0.00000000 0.00000000 0.00000000
+  O 0.00000000 0.00000000 1.20000000
+end

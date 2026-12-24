@@ -14,6 +14,9 @@
 //    pbc ...                     Periodic Builder, see PBC::scriptCommand
 //    library PATH [ENTRY]        the Structure Library pane: open the folder
 //                                PATH (Teaching/Diatomics), select ENTRY
+//    libsearch [TEXT]            type TEXT into the library's search field; the
+//                                rows go to stderr ("BUILDER: libsearch"), no
+//                                TEXT empties it
 //    mode atom|select|bond|structlib  Mode menu
 //    popup NAME                  the element chooser: its place and size
 //    key viewer|text cut|copy|paste|undo|selectall
@@ -29,7 +32,8 @@
 //    ctrlz                       the Ctrl+Z key press, through the frame's key hook (#1247)
 //    focus                       the class of the window with the keyboard focus
 //    resatoms                    atoms per residue name (NAME=N,...), on stderr
-//    import FILE                 File > Import of FILE, as the dialog does (#1244)
+//    import FILE [disorder=A:2]  File > Import of FILE, as the dialog does (#1244);
+//                                the words after a CIF answer its questions (#595)
 //    menustate NAME              whether Tools > NAME is enabled, on stderr
 //    save                        File > Save
 //    charge INTEGER | mult INTEGER   total charge / spin multiplicity
@@ -40,6 +44,8 @@
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
 //    info                       atoms and lattice, on stderr
+//    replacegrouplib [N]         Replace Group from the library selection
+//                                (N: library atom from 1, a hydrogen; default one)
 //    libatom I                   select atom (a Nub) I of the library structure
 //    select N                    select atom (or Nub) number N (from 1), as a click
 //                                does; 0 or less none
@@ -154,6 +160,7 @@
 #include "viz/CoordPolyhedra.H"
 #include "viz/TranslateCmd.H"
 #include "DisplayPanel.H"
+#include "tdat/ElementData.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
 #include "wxviz/MoleculeDataTable.H"
@@ -196,7 +203,7 @@
 #include "Builder.H"
 #include "util/Command.H"
 #include "ContextPanel.H"
-#include "GeomConstraintsDialog.H"
+#include "GeomConstraintsPanel.H"
 #include "inv/SoWx/SoWxRenderArea.H"
 #include "inv/nodes/SoCamera.H"
 #include "inv/nodes/SoOrthographicCamera.H"
@@ -216,6 +223,7 @@
 #include "BandPanel.H"
 #include "MdAnalysisPanels.H"
 #include "GmxAnalysisPanel.H"
+#include "NwchemMdPanel.H"
 #include "XYPlotCanvas.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
@@ -612,6 +620,16 @@ void Builder::runBuilderScript(const std::string& file)
         GetEventHandler()->ProcessEvent(modeEv);
         if (!p_structLib->openFolder(w[1], w.size() > 2 ? w[2] : ""))
           outcome = "FAIL: not found in the Structure Library";
+      } else if (w[0] == "libsearch") {
+        p_modeMenu->Check(ID_MODE_STRUCTLIB, true);
+        wxCommandEvent modeEv(wxEVT_MENU, ID_MODE_STRUCTLIB);
+        GetEventHandler()->ProcessEvent(modeEv);
+        std::string text;
+        for (size_t i = 1; i < w.size(); i++) text += (i > 1 ? " " : "") + w[i];
+        const std::vector<std::string> rows = p_structLib->search(text);
+        fprintf(stderr, "BUILDER: libsearch \"%s\" rows=%d\n", text.c_str(), (int)rows.size());
+        for (const std::string& row : rows)
+          fprintf(stderr, "BUILDER: libsearch row %s\n", row.c_str());
       } else if (w[0] == "key" && w.size() == 3 &&
                  (w[1] == "viewer" || w[1] == "text")) {
         //  Ctrl+X/C/V/Z as the frame's accelerator delivers it, with the
@@ -669,6 +687,15 @@ void Builder::runBuilderScript(const std::string& file)
         else if (w[1] == "text") outcome = "FAIL: no text field";
         if (frag)
           outcome += " selected=" + std::to_string(frag->m_atomHighLight.size());
+      } else if (w[0] == "elementdata" && w.size() == 2) {
+        //  The text the Periodic Table window's data area shows (#988).
+        TPerTab tpt;
+        ElementData data;
+        std::istringstream text(data.describe(tpt.atomicNumber(w[1])));
+        std::string ln;
+        if (text.str().empty()) outcome = "FAIL: no data for " + w[1];
+        while (std::getline(text, ln))
+          fprintf(stderr, "BUILDER: elementdata %s %s\n", w[1].c_str(), ln.c_str());
       } else if (w[0] == "pertab" && w.size() == 2) {
         //  The Build panel's periodic-table button, then a pick in the
         //  table it opens: the Build element must follow.
@@ -944,10 +971,14 @@ void Builder::runBuilderScript(const std::string& file)
         for (auto &kv : counts)
           out += (out.empty() ? "" : ",") + kv.first + "=" + std::to_string(kv.second);
         fprintf(stderr, "BUILDER: resatoms %s\n", out.c_str());
-      } else if (w[0] == "import" && w.size() == 2) {
+      } else if (w[0] == "import" && w.size() >= 2) {
+        std::string cifOptions;
+        for (size_t i = 2; i < w.size(); i++) cifOptions += w[i] + " ";
+        if (w.size() > 2) setenv("ECCE_CIF_OPTIONS", cifOptions.c_str(), 1);
         SFile file(w[1]);
         wxString ext = wxString(file.extension()).Upper();
         if (!readFragmentFromFile(&file, ext, ext)) outcome = "import cancelled";
+        if (w.size() > 2) unsetenv("ECCE_CIF_OPTIONS");
         getViewer().viewAll();
       } else if (w[0] == "save") {
         doSave();
@@ -1555,6 +1586,15 @@ void Builder::runBuilderScript(const std::string& file)
       } else if (w[0] == "showh" && w.size() == 2) {
         //  Show Hydrogen Atoms in the View menu.
         getSG()->setShowHydrogens(w[1] == "on");
+      } else if (w[0] == "showwater" && w.size() == 2) {
+        //  Show Water in the Options menu; "?" only prints.
+        if (w[1] != "?") {
+          wxCommandEvent evt(wxEVT_COMMAND_MENU_SELECTED, ViewerEvtHandler::ID_SHOW_WATER);
+          evt.SetInt(w[1] == "on");
+          p_viewerEvtHandler->ProcessEvent(evt);
+        }
+        fprintf(stderr, "BUILDER: water hidden=%d of %d atoms\n",
+                getSG()->numHiddenWater(), (int)getSG()->getFragment()->numAtoms());
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.
         EventDispatcher::getDispatcher().publish(Event("ElementChanged", w[1]));
@@ -1817,8 +1857,10 @@ void Builder::runBuilderScript(const std::string& file)
       } else if (w[0] == "constraints" && w.size() >= 2) {
         //  Geometry Constraints (#306): "show", "select I J ..", "press
         //  constrain|restrain|fix yes|no", "scan N STEP [yes]", "delete I J [K [L]]", "list", "stored".
-        if (!p_constraintsDialog) showConstraints();
-        GeomConstraintsDialog *dlg = p_constraintsDialog;
+        //  The panel need not be shown for them; a hidden one is not kept
+        //  up to date.  "text" is what the user reads.
+        GeomConstraintsPanel *dlg = p_constraintsPanel;
+        dlg->refresh();
         if (w[1] == "show") {
           showConstraints();
           fprintf(stderr, "BUILDER: constraints shown=%d\n", dlg->IsShown() ? 1 : 0);
@@ -1829,6 +1871,7 @@ void Builder::runBuilderScript(const std::string& file)
           } else {
             frag->m_atomHighLight = atoms;
             publishSelection();
+            dlg->refresh();
             fprintf(stderr, "BUILDER: constraints pick: %s\n", dlg->selectionText().c_str());
           }
         } else if (w[1] == "press" && w.size() == 4) {
@@ -1855,6 +1898,11 @@ void Builder::runBuilderScript(const std::string& file)
             fprintf(stderr, "BUILDER: constraint row: %s\n", rows[i].c_str());
           fprintf(stderr, "BUILDER: constraints rows=%d note: %s\n",
                   (int)rows.size(), dlg->noteText().c_str());
+        } else if (w[1] == "text") {
+          std::string text = dlg->shownText();
+          std::replace(text.begin(), text.end(), '\n', ' ');
+          fprintf(stderr, "BUILDER: constraints shown=%d text: %s\n",
+                  dlg->IsShown() ? 1 : 0, text.c_str());
         } else if (w[1] == "stored") {
           //  What the calculation itself holds, read back as the input
           //  writers read it.
@@ -1883,6 +1931,13 @@ void Builder::runBuilderScript(const std::string& file)
             ? addFromSmiles(w[1], w.size() > 2 && w[2] == "extended")
             : replaceGroupFromSmiles(w[1]);
         fprintf(stderr, "BUILDER: %s: %s charge=%g\n", w[0].c_str(),
+                err.empty() ? "done" : ("refused: " + err).c_str(),
+                frag ? frag->getTotalCharge() : 0.0);
+      } else if (w[0] == "replacegrouplib") {
+        //  "replacegrouplib [N]": Replace Group > From the Structure
+        //  Library, with library atom N (a hydrogen) as the join.
+        std::string err = replaceGroupFromLibrary(w.size() > 1 ? atoi(w[1].c_str()) - 1 : -1);
+        fprintf(stderr, "BUILDER: replacegrouplib: %s charge=%g\n",
                 err.empty() ? "done" : ("refused: " + err).c_str(),
                 frag ? frag->getTotalCharge() : 0.0);
       } else if (w[0] == "symmetry") {
@@ -2210,6 +2265,20 @@ void Builder::runBuilderScript(const std::string& file)
                   (w[0] == "bandcsv" ? bp->exportCsv(file) : bp->exportPng(file)) ? "ok" : "failed",
                   bp->text().utf8_str().data());
         }
+      } else if (w[0] == "mdfiles" && w.size() >= 2) {
+        //  mdfiles <command>: the controls of NWChem MD Plots (AGENTS.md).
+        NwchemMdPanel *mp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((mp = dynamic_cast<NwchemMdPanel*>(p)) != 0) break;
+        if (!mp) {
+          outcome = "no NWChem MD Plots panel";
+        } else {
+          const std::string answer = mp->script(line.substr(line.find("mdfiles") + 8));
+          fprintf(stderr, "BUILDER: mdfiles %s\n", answer.c_str());
+          if (answer.compare(0, 6, "failed") == 0) outcome = answer;
+        }
       } else if (w[0] == "pullcsv" && w.size() >= 2) {
         //  pullcsv <path>: the Pull Force panel's Export .csv without the
         //  file dialog.
@@ -2306,6 +2375,11 @@ void Builder::runBuilderScript(const std::string& file)
         } else if (w[1] == "run" || w[1] == "wait") {
           if (w[1] == "run" && !gp->run())
             outcome = "not started: " + std::string(gp->status().ToUTF8());
+          st->busy = [gp]() { return gp->busy(); };
+          st->waitUntil = wxGetLocalTimeMillis() + 600000;
+        } else if (w[1] == "add") {
+          //  gmxa add: like run, and the g(r) curves already drawn stay
+          if (!gp->run(true)) outcome = "not started: " + std::string(gp->status().ToUTF8());
           st->busy = [gp]() { return gp->busy(); };
           st->waitUntil = wxGetLocalTimeMillis() + 600000;
         } else if (w[1] == "state") {
@@ -2573,7 +2647,7 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: scan cpcolumn\n%s", sp->counterpoiseColumn().c_str());
         } else outcome = "use scan cpsingle [launch] or scan cpcolumn";
       } else if (w[0] == "scanmorse" || w[0] == "scancompare" || w[0] == "scanpng" ||
-                 w[0] == "scanzero" || w[0] == "scanjoin" || w[0] == "scanlayout") {
+                 w[0] == "scanzero" || w[0] == "scanxaxis" || w[0] == "scanjoin" || w[0] == "scanlayout") {
         //  scanmorse on|off [window]: the Fit Morse check and window (the
         //  panel's unit); logs the fit and the text box (#858).
         //  scancompare [none|NAME...]: lists the scans beside this one, or
@@ -2594,6 +2668,8 @@ void Builder::runBuilderScript(const std::string& file)
                   state.c_str(), text.utf8_str().data());
         } else if (w[0] == "scanzero") {
           if (w.size() != 2 || !sp->setZero(w[1])) outcome = "use scanzero lowest|largest|first";
+        } else if (w[0] == "scanxaxis") {
+          if (w.size() != 2 || !sp->setXAxis(w[1])) outcome = "use scanxaxis coordinate|step";
         } else if (w[0] == "scanjoin") {
           if (w.size() != 2 || (w[1] != "on" && w[1] != "off")) outcome = "use scanjoin on|off";
           else sp->setJoin(w[1] == "on");
@@ -3041,6 +3117,8 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: %s\n", l.c_str());
       } else if (w[0] == "quit") {
         fprintf(stderr, "ECCE_BUILDER_SCRIPT: quit\n");
+        //  Edits are discarded: nobody is there to answer "Save changes?".
+        if (p_calculation) setDirty(false);
         Close(true);
         timer->Stop();
         return;

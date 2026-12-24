@@ -5,6 +5,8 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include "tdat/FragmentSummary.H"
+#include "tdat/TAtm.H"
 #include "tdat/Fragment.H"
 #include "tdat/GUIValues.H"
 #include "util/KeyValueReader.H"
@@ -99,8 +101,28 @@ bool mvmDump(const string& text, string& dump)
 
 }  // namespace
 
+// #957: a PDB record behind a long REMARK still counts, and a type of any
+// length stays inside the atom.
+static bool shortFields()
+{
+  std::istringstream pdb("REMARK " + std::string(20000, 'x') + "\n"
+    "HETATM    1  O   HOH     1       1.000   2.000   3.000\n"
+    "HETATM    2  O   HOH     2       5.000   2.000   3.000\n");
+  FragmentSummary summary;
+  double box[6];
+  summary.scanPDB(pdb);
+  summary.getDimensions(box);
+  double span = 0;
+  for (int i = 0; i < 6; i++) if (box[i] > span) span = box[i];
+  TAtm atom("C");
+  atom.atomType("opls_135_with_a_long_name");
+  return span == 5.0 && atom.atomType().compare(0, 4, "opls") == 0 &&
+         atom.atomicSymbol() == "C";
+}
+
 int main()
 {
+  if (!shortFields()) { std::cerr << "FAIL short fields\n"; return 1; }
   const string pad(2000, ' ');
   const string comment = "# " + string(2000, 'x');
 

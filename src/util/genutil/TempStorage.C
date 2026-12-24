@@ -29,7 +29,7 @@ using namespace std;
 #include "util/WaitingJobs.H"
 
 /**
- * The system's temporary directory: /tmp, or on Windows the user's temp
+ * The system's temporary directory: $TMPDIR or /tmp, or on Windows the user's temp
  * folder (GetTempPath) with forward slashes.
  */
 string TempStorage::systemTempDir()
@@ -44,7 +44,11 @@ string TempStorage::systemTempDir()
       return dir;
    }
 #endif
-   return "/tmp";
+   // Not "/tmp" on macOS or when set.  A batch job's folder can be gone, and
+   // a relative one would move with the working directory.
+   const char *td = getenv("TMPDIR");
+   return td && *td == '/' && access(td, W_OK | X_OK) == 0 ? string(td)
+                                                          : string("/tmp");
 }
 
 

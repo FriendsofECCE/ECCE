@@ -11,6 +11,7 @@
 #include "dsm/IPropCalculation.H"
 
 #include "XYPlotCanvas.H"
+#include "EnergyUnitPref.H"
 #include "StepPlotAxes.H"
 #include "wxgui/ewxStaticText.H"
 
@@ -81,7 +82,8 @@ bool VectorPlotPropertyPanel::Create(IPropCalculation *calculation,
   vector<double> stepData(vectorData.size());
   for (size_t i = 0; i < vectorData.size(); i++) stepData[i] = i+1;
   const StepPlotAxes::Shaped shaped = StepPlotAxes::shape(
-      *(names.begin()), propVector->units(), vectorData);
+      *(names.begin()), propVector->units(), vectorData,
+      EnergyUnitPref::get(EnergyUnitChoice::KJ));
   const int curve = p_plotCtrl->addCurve(
       stepData, shaped.y.empty() ? vectorData : shaped.y);
   for (size_t i = 0; i < shaped.hover.size(); i++)

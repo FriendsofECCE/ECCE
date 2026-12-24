@@ -1,0 +1,23 @@
+---
+type: map
+title: "<RemoteCheck>: a code's own input check on the compute machine, asked for by its launchpp"
+area: codereg
+paths: [scripts/parsers/gromacs.remotecheck, scripts/parsers/gromacs.launchpp, scripts/gensub, src/comm/commxt/Launch.C, src/dsm/xml/JCode.C]
+issues: [371]
+---
+`gromacs.launchpp` prints `ECCE-REMOTE-CHECK` when it could not check here.
+Launch then passes the EDML's `<RemoteCheck>` script to gensub (`-k`), which
+writes `ecce-check.sh` (modules, setup, environment of the job, then the
+script), and `Launch::checkInputRemotely` runs it between `moveFiles` and
+`doLaunch`. `nextOperation` skips the step when it was not asked for.
+
+- The environment must come from gensub: `gmx` on a cluster is often only
+  there after `module load`, so a plain `which` over ssh says "missing".
+- `ECCE-CHECK-READY` is printed after the environment lines. Without it a
+  set-up that ended the script would pass for a refused input.
+- The time limit ends the process group (`timeout`, else perl, else python3);
+  ending only the shell leaves the program running on the login node.
+- The check may not change the run directory: the job script moves the
+  `__SLASH__` files itself, so the check works on links in `ecce-check.d`.
+- `MDPrep::runLaunchStep` shows no launch warnings, neither these nor those
+  of the local check.

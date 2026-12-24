@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include <wx/gdicmn.h>
 #include <wx/panel.h>
 #include <wx/timer.h>
 
@@ -82,6 +83,11 @@ public:
   // What the right-click menu copies: 0 the final energy's value, 1 with
   // its unit, 2 every line the box shows.
   std::string copyText(int what) const;
+
+  /** Text under the mouse selection, rows on their own lines; empty when none. */
+  std::string selectedText();
+  /** Select everything drawn (Ctrl+A); the text it covers. */
+  std::string selectAll();
   // The final energy is shown as a selectable label (for tests).
   bool energySelectable() const;
 
@@ -109,6 +115,11 @@ private:
   void OnSize(wxSizeEvent& event);
   void OnClick(wxMouseEvent& event);
   void OnContextMenu(wxContextMenuEvent& event);
+  void OnMotion(wxMouseEvent& event);
+  void OnLeftUp(wxMouseEvent& event);
+  void OnKey(wxKeyEvent& event);
+  void clearSelection();
+  void copySelection();
 
   // Draws (dc != 0) or only measures and places the buttons; returns the
   // size used.
@@ -154,6 +165,10 @@ private:
   std::function<void()> p_relayout;
   std::function<void()> p_recheck;
   std::vector<wxRect> p_rows, p_buttonRects;
+  struct Run { wxRect box; wxString text; };
+  std::vector<Run> p_runs;       // the selectable text as last painted
+  bool p_haveSel = false, p_dragging = false;
+  wxPoint p_selA, p_selB;        // anchor and caret
 };
 
 #endif

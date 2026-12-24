@@ -521,6 +521,64 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
       values: -5.83160 5.92350 5.92360 5.92360 -5.05520 2.04120 5.17670 5.17670 -3.58170 -0.91500 4.74180 4.74180 -4.78010 2.39170 4.07910 4.07910 -3.19700 -0.38800 2.47770 3.76760 -3.84960 0.48790 2.27600 4.61960 -1.80390 -1.80390 3.13660 3.13660 -1.65350 -1.65350 2.18720 2.18720
       units: eV
 
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=216 fed=1 rc=0 first-fed='     convergence has been achieved in   5 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=368 fed=1 rc=0 first-fed='     convergence has been achieved in   6 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=548 fed=1 rc=0 first-fed='     convergence has been achieved in   9 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=710 fed=1 rc=0 first-fed='     convergence has been achieved in   7 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 7
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 5: begin-line=851 fed=1 rc=0 first-fed='     convergence has been achieved in   4 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 6: begin-line=1090 fed=1 rc=0 first-fed='     convergence has been achieved in   6 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
 [GEOMTRACE]  Script=qe.geomtrace  Freq=all  Skip=0  Lines=-
   Begin=^ATOMIC_POSITIONS
   End=^\s*$

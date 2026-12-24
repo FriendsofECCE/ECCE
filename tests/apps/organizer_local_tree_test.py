@@ -112,7 +112,7 @@ def run(display, data, work, shot):
     script = os.path.join(work, "commands")
     with open(script, "w") as handle:
         handle.write("\n".join(commands) + "\n")
-    result = apps.run(display, "organizer", windowTimeout=60, settle=60,
+    result = apps.run(display, "organizer", windowTimeout=60, settle=300, ready=apps.organizer_done(script),
                       env={"ECCE_TEST_ORGANIZER": script,
                            "ECCE_TEST_ORGANIZER_NOLAUNCH": "1",
                            "ECCE_ORGANIZER_OPEN": "file://" + calc})

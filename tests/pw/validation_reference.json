@@ -1,0 +1,437 @@
+{
+ "comment": "ecce-pw and pw.x 6.7, made by make_validation.py; energy in hartree per atom, gap and fermi in eV, pressure in kbar, a in angstrom, times in s",
+ "crystals": {
+  "diamond": {
+   "ecce": {
+    "energy": -6.0189221134,
+    "pressure": 17.559,
+    "kpoints": 29,
+    "fft": [
+     27,
+     27,
+     27
+    ],
+    "gap": 4.18863,
+    "cpu": 1.13,
+    "wall": 1.13,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 82 ry\nkpoints 8 8 8\nbands 8\nconvergence 1e-10 hartree\nstress yes\n\n\nlattice bohr\n0.0000000000 3.3703265433 3.3703265433\n3.3703265433 0.0000000000 3.3703265433\n3.3703265433 3.3703265433 0.0000000000\nend\natoms fractional\nC 0.000000000000 0.000000000000 0.000000000000\nC 0.250000000000 0.250000000000 0.250000000000\nend\n"
+   },
+   "qe": {
+    "energy": -6.01892277704405,
+    "pressure": 17.546457539428303,
+    "kpoints": 29,
+    "fft": [
+     32,
+     32,
+     32
+    ],
+    "gap": 4.188625897298277,
+    "cpu": 1.41,
+    "wall": 1.57,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=1, ecutwfc=82, ecutrho=328\n  occupations='fixed', nbnd=8\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nC 12.011 C.upf\nCELL_PARAMETERS bohr\n0.0000000000 3.3703265433 3.3703265433\n3.3703265433 0.0000000000 3.3703265433\n3.3703265433 3.3703265433 0.0000000000\nATOMIC_POSITIONS crystal\nC 0.000000000000 0.000000000000 0.000000000000\nC 0.250000000000 0.250000000000 0.250000000000\nK_POINTS automatic\n8 8 8 0 0 0\n"
+   },
+   "qe_relax": {
+    "a": 3.571733652432333,
+    "cpu": 9.57,
+    "wall": 9.73,
+    "input": "&control\n  calculation='vc-relax', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=1, ecutwfc=82, ecutrho=328\n  occupations='fixed', nbnd=8\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n&ions\n/\n&cell\n  press_conv_thr=0.02\n/\nATOMIC_SPECIES\nC 12.011 C.upf\nCELL_PARAMETERS bohr\n0.0000000000 3.3703265433 3.3703265433\n3.3703265433 0.0000000000 3.3703265433\n3.3703265433 3.3703265433 0.0000000000\nATOMIC_POSITIONS crystal\nC 0.000000000000 0.000000000000 0.000000000000\nC 0.250000000000 0.250000000000 0.250000000000\nK_POINTS automatic\n8 8 8 0 0 0\n"
+   },
+   "ecce_relax": {
+    "a": 3.571759062605017,
+    "cpu": 4.29,
+    "wall": 4.3,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 82 ry\nkpoints 8 8 8\nbands 8\nconvergence 1e-10 hartree\nstress yes\n\nrelax cell\nrelax_pressure 0.02 kbar\nlattice bohr\n0.0000000000 3.3703265433 3.3703265433\n3.3703265433 0.0000000000 3.3703265433\n3.3703265433 3.3703265433 0.0000000000\nend\natoms fractional\nC 0.000000000000 0.000000000000 0.000000000000\nC 0.250000000000 0.250000000000 0.250000000000\nend\n"
+   }
+  },
+  "Si": {
+   "ecce": {
+    "energy": -4.2311406252,
+    "pressure": 19.174,
+    "kpoints": 29,
+    "fft": [
+     27,
+     27,
+     27
+    ],
+    "gap": 0.61324,
+    "cpu": 1.42,
+    "wall": 1.42,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 36 ry\nkpoints 8 8 8\nbands 8\nconvergence 1e-10 hartree\nstress yes\n\n\nlattice bohr\n0.0000000000 5.1315512914 5.1315512914\n5.1315512914 0.0000000000 5.1315512914\n5.1315512914 5.1315512914 0.0000000000\nend\natoms fractional\nSi 0.000000000000 0.000000000000 0.000000000000\nSi 0.250000000000 0.250000000000 0.250000000000\nend\n"
+   },
+   "qe": {
+    "energy": -4.231141224557338,
+    "pressure": 19.171162252253605,
+    "kpoints": 29,
+    "fft": [
+     32,
+     32,
+     32
+    ],
+    "gap": 0.613232581798405,
+    "cpu": 1.91,
+    "wall": 2.07,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=1, ecutwfc=36, ecutrho=144\n  occupations='fixed', nbnd=8\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nSi 28.085 Si.upf\nCELL_PARAMETERS bohr\n0.0000000000 5.1315512914 5.1315512914\n5.1315512914 0.0000000000 5.1315512914\n5.1315512914 5.1315512914 0.0000000000\nATOMIC_POSITIONS crystal\nSi 0.000000000000 0.000000000000 0.000000000000\nSi 0.250000000000 0.250000000000 0.250000000000\nK_POINTS automatic\n8 8 8 0 0 0\n"
+   },
+   "ecce_relax": {
+    "a": 5.468554425232972,
+    "cpu": 5.45,
+    "wall": 5.45,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 36 ry\nkpoints 8 8 8\nbands 8\nconvergence 1e-10 hartree\nstress yes\n\nrelax cell\nrelax_pressure 0.02 kbar\nlattice bohr\n0.0000000000 5.1315512914 5.1315512914\n5.1315512914 0.0000000000 5.1315512914\n5.1315512914 5.1315512914 0.0000000000\nend\natoms fractional\nSi 0.000000000000 0.000000000000 0.000000000000\nSi 0.250000000000 0.250000000000 0.250000000000\nend\n"
+   },
+   "qe_relax": {
+    "a": 5.468575998174714,
+    "cpu": 11.05,
+    "wall": 11.21,
+    "input": "&control\n  calculation='vc-relax', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=1, ecutwfc=36, ecutrho=144\n  occupations='fixed', nbnd=8\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n&ions\n/\n&cell\n  press_conv_thr=0.02\n/\nATOMIC_SPECIES\nSi 28.085 Si.upf\nCELL_PARAMETERS bohr\n0.0000000000 5.1315512914 5.1315512914\n5.1315512914 0.0000000000 5.1315512914\n5.1315512914 5.1315512914 0.0000000000\nATOMIC_POSITIONS crystal\nSi 0.000000000000 0.000000000000 0.000000000000\nSi 0.250000000000 0.250000000000 0.250000000000\nK_POINTS automatic\n8 8 8 0 0 0\n"
+   }
+  },
+  "MgO": {
+   "qe": {
+    "energy": -38.025503248897046,
+    "pressure": 45.37231113054756,
+    "kpoints": 16,
+    "fft": [
+     36,
+     36,
+     36
+    ],
+    "gap": 4.767738875181598,
+    "cpu": 2.36,
+    "wall": 2.51,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=2, ecutwfc=84, ecutrho=336\n  occupations='fixed', nbnd=12\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nMg 24.305 Mg.upf\nO 15.999 O.upf\nCELL_PARAMETERS bohr\n0.0000000000 3.9797632185 3.9797632185\n3.9797632185 0.0000000000 3.9797632185\n3.9797632185 3.9797632185 0.0000000000\nATOMIC_POSITIONS crystal\nMg 0.000000000000 0.000000000000 0.000000000000\nO 0.500000000000 0.500000000000 0.500000000000\nK_POINTS automatic\n6 6 6 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -38.0255005213,
+    "pressure": 45.365,
+    "kpoints": 16,
+    "fft": [
+     36,
+     36,
+     36
+    ],
+    "gap": 4.76773,
+    "cpu": 2.44,
+    "wall": 2.44,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 84 ry\nkpoints 6 6 6\nbands 12\nconvergence 1e-10 hartree\nstress yes\n\n\nlattice bohr\n0.0000000000 3.9797632185 3.9797632185\n3.9797632185 0.0000000000 3.9797632185\n3.9797632185 3.9797632185 0.0000000000\nend\natoms fractional\nMg 0.000000000000 0.000000000000 0.000000000000\nO 0.500000000000 0.500000000000 0.500000000000\nend\n"
+   },
+   "ecce_relax": {
+    "a": 4.251816613077628,
+    "cpu": 11.02,
+    "wall": 11.02,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 84 ry\nkpoints 6 6 6\nbands 12\nconvergence 1e-10 hartree\nstress yes\n\nrelax cell\nrelax_pressure 0.02 kbar\nlattice bohr\n0.0000000000 3.9797632185 3.9797632185\n3.9797632185 0.0000000000 3.9797632185\n3.9797632185 3.9797632185 0.0000000000\nend\natoms fractional\nMg 0.000000000000 0.000000000000 0.000000000000\nO 0.500000000000 0.500000000000 0.500000000000\nend\n"
+   },
+   "qe_relax": {
+    "a": 4.251811925783114,
+    "cpu": 17.18,
+    "wall": 17.34,
+    "input": "&control\n  calculation='vc-relax', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=2, ecutwfc=84, ecutrho=336\n  occupations='fixed', nbnd=12\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n&ions\n/\n&cell\n  press_conv_thr=0.02\n/\nATOMIC_SPECIES\nMg 24.305 Mg.upf\nO 15.999 O.upf\nCELL_PARAMETERS bohr\n0.0000000000 3.9797632185 3.9797632185\n3.9797632185 0.0000000000 3.9797632185\n3.9797632185 3.9797632185 0.0000000000\nATOMIC_POSITIONS crystal\nMg 0.000000000000 0.000000000000 0.000000000000\nO 0.500000000000 0.500000000000 0.500000000000\nK_POINTS automatic\n6 6 6 0 0 0\n"
+   }
+  },
+  "NaCl": {
+   "qe": {
+    "energy": -31.123205043118116,
+    "pressure": 7.741217605416208,
+    "kpoints": 16,
+    "fft": [
+     45,
+     45,
+     45
+    ],
+    "gap": 5.108361364507056,
+    "cpu": 6.33,
+    "wall": 6.49,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=2, ecutwfc=88, ecutrho=352\n  occupations='fixed', nbnd=12\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nNa 22.99 Na.upf\nCl 35.45 Cl.upf\nCELL_PARAMETERS bohr\n0.0000000000 5.3290276714 5.3290276714\n5.3290276714 0.0000000000 5.3290276714\n5.3290276714 5.3290276714 0.0000000000\nATOMIC_POSITIONS crystal\nNa 0.000000000000 0.000000000000 0.000000000000\nCl 0.500000000000 0.500000000000 0.500000000000\nK_POINTS automatic\n6 6 6 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -31.1232031356,
+    "pressure": 7.741,
+    "kpoints": 16,
+    "fft": [
+     45,
+     45,
+     45
+    ],
+    "gap": 5.10835,
+    "cpu": 6.48,
+    "wall": 6.48,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 88 ry\nkpoints 6 6 6\nbands 12\nconvergence 1e-10 hartree\nstress yes\n\n\nlattice bohr\n0.0000000000 5.3290276714 5.3290276714\n5.3290276714 0.0000000000 5.3290276714\n5.3290276714 5.3290276714 0.0000000000\nend\natoms fractional\nNa 0.000000000000 0.000000000000 0.000000000000\nCl 0.500000000000 0.500000000000 0.500000000000\nend\n"
+   },
+   "ecce_relax": {
+    "a": 5.697598680448378,
+    "cpu": 23.43,
+    "wall": 23.44,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 88 ry\nkpoints 6 6 6\nbands 12\nconvergence 1e-10 hartree\nstress yes\n\nrelax cell\nrelax_pressure 0.02 kbar\nlattice bohr\n0.0000000000 5.3290276714 5.3290276714\n5.3290276714 0.0000000000 5.3290276714\n5.3290276714 5.3290276714 0.0000000000\nend\natoms fractional\nNa 0.000000000000 0.000000000000 0.000000000000\nCl 0.500000000000 0.500000000000 0.500000000000\nend\n"
+   },
+   "qe_relax": {
+    "a": 5.69761212925421,
+    "cpu": 73.04,
+    "wall": 73.22,
+    "input": "&control\n  calculation='vc-relax', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=2, ecutwfc=88, ecutrho=352\n  occupations='fixed', nbnd=12\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n&ions\n/\n&cell\n  press_conv_thr=0.02\n/\nATOMIC_SPECIES\nNa 22.99 Na.upf\nCl 35.45 Cl.upf\nCELL_PARAMETERS bohr\n0.0000000000 5.3290276714 5.3290276714\n5.3290276714 0.0000000000 5.3290276714\n5.3290276714 5.3290276714 0.0000000000\nATOMIC_POSITIONS crystal\nNa 0.000000000000 0.000000000000 0.000000000000\nCl 0.500000000000 0.500000000000 0.500000000000\nK_POINTS automatic\n6 6 6 0 0 0\n"
+   }
+  },
+  "Al": {
+   "ecce": {
+    "energy": -2.3178200254,
+    "pressure": -6.582,
+    "kpoints": 72,
+    "fft": [
+     24,
+     24,
+     24
+    ],
+    "fermi": 7.75409,
+    "cpu": 1.31,
+    "wall": 1.31,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 40 ry\nkpoints 12 12 12\nbands 8\nconvergence 1e-10 hartree\nstress yes\nsmearing cold\nsmearing_width 0.02 ry\n\nlattice bohr\n0.0000000000 3.8266954024 3.8266954024\n3.8266954024 0.0000000000 3.8266954024\n3.8266954024 3.8266954024 0.0000000000\nend\natoms fractional\nAl 0.000000000000 0.000000000000 0.000000000000\nend\n"
+   },
+   "qe": {
+    "energy": -2.3178194969491,
+    "pressure": -6.5793713606544655,
+    "kpoints": 72,
+    "fft": [
+     24,
+     24,
+     24
+    ],
+    "fermi": 7.754093453563364,
+    "cpu": 1.69,
+    "wall": 1.85,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=1, ntyp=1, ecutwfc=40, ecutrho=160\n  occupations='smearing', smearing='marzari-vanderbilt', degauss=0.02, nbnd=8\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nAl 26.982 Al.upf\nCELL_PARAMETERS bohr\n0.0000000000 3.8266954024 3.8266954024\n3.8266954024 0.0000000000 3.8266954024\n3.8266954024 3.8266954024 0.0000000000\nATOMIC_POSITIONS crystal\nAl 0.000000000000 0.000000000000 0.000000000000\nK_POINTS automatic\n12 12 12 0 0 0\n"
+   },
+   "ecce_relax": {
+    "a": 4.0385383067950995,
+    "cpu": 4.19,
+    "wall": 4.19,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 40 ry\nkpoints 12 12 12\nbands 8\nconvergence 1e-10 hartree\nstress yes\nsmearing cold\nsmearing_width 0.02 ry\nrelax cell\nrelax_pressure 0.02 kbar\nlattice bohr\n0.0000000000 3.8266954024 3.8266954024\n3.8266954024 0.0000000000 3.8266954024\n3.8266954024 3.8266954024 0.0000000000\nend\natoms fractional\nAl 0.000000000000 0.000000000000 0.000000000000\nend\n"
+   },
+   "qe_relax": {
+    "a": 4.038591314045816,
+    "cpu": 8.27,
+    "wall": 8.44,
+    "input": "&control\n  calculation='vc-relax', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=1, ntyp=1, ecutwfc=40, ecutrho=160\n  occupations='smearing', smearing='marzari-vanderbilt', degauss=0.02, nbnd=8\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n&ions\n/\n&cell\n  press_conv_thr=0.02\n/\nATOMIC_SPECIES\nAl 26.982 Al.upf\nCELL_PARAMETERS bohr\n0.0000000000 3.8266954024 3.8266954024\n3.8266954024 0.0000000000 3.8266954024\n3.8266954024 3.8266954024 0.0000000000\nATOMIC_POSITIONS crystal\nAl 0.000000000000 0.000000000000 0.000000000000\nK_POINTS automatic\n12 12 12 0 0 0\n"
+   }
+  },
+  "Cu": {
+   "qe": {
+    "energy": -189.6071049101879,
+    "pressure": 52.326610967310344,
+    "kpoints": 47,
+    "fft": [
+     30,
+     30,
+     30
+    ],
+    "fermi": 17.350587694056024,
+    "cpu": 5.93,
+    "wall": 6.1,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=1, ntyp=1, ecutwfc=92, ecutrho=368\n  occupations='smearing', smearing='marzari-vanderbilt', degauss=0.02, nbnd=15\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nCu 63.546 Cu.upf\nCELL_PARAMETERS bohr\n0.0000000000 3.4156799703 3.4156799703\n3.4156799703 0.0000000000 3.4156799703\n3.4156799703 3.4156799703 0.0000000000\nATOMIC_POSITIONS crystal\nCu 0.000000000000 0.000000000000 0.000000000000\nK_POINTS automatic\n10 10 10 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -189.6070953849,
+    "pressure": 52.474,
+    "kpoints": 47,
+    "fft": [
+     30,
+     30,
+     30
+    ],
+    "fermi": 17.35061,
+    "cpu": 6.39,
+    "wall": 6.39,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 92 ry\nkpoints 10 10 10\nbands 15\nconvergence 1e-10 hartree\nstress yes\nsmearing cold\nsmearing_width 0.02 ry\n\nlattice bohr\n0.0000000000 3.4156799703 3.4156799703\n3.4156799703 0.0000000000 3.4156799703\n3.4156799703 3.4156799703 0.0000000000\nend\natoms fractional\nCu 0.000000000000 0.000000000000 0.000000000000\nend\n"
+   },
+   "ecce_relax": {
+    "a": 3.652781405852213,
+    "cpu": 27.81,
+    "wall": 27.82,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 92 ry\nkpoints 10 10 10\nbands 15\nconvergence 1e-10 hartree\nstress yes\nsmearing cold\nsmearing_width 0.02 ry\nrelax cell\nrelax_pressure 0.02 kbar\nlattice bohr\n0.0000000000 3.4156799703 3.4156799703\n3.4156799703 0.0000000000 3.4156799703\n3.4156799703 3.4156799703 0.0000000000\nend\natoms fractional\nCu 0.000000000000 0.000000000000 0.000000000000\nend\n"
+   },
+   "qe_relax": {
+    "a": 3.6527896040594925,
+    "cpu": 47.78,
+    "wall": 47.96,
+    "input": "&control\n  calculation='vc-relax', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=1, ntyp=1, ecutwfc=92, ecutrho=368\n  occupations='smearing', smearing='marzari-vanderbilt', degauss=0.02, nbnd=15\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n&ions\n/\n&cell\n  press_conv_thr=0.02\n/\nATOMIC_SPECIES\nCu 63.546 Cu.upf\nCELL_PARAMETERS bohr\n0.0000000000 3.4156799703 3.4156799703\n3.4156799703 0.0000000000 3.4156799703\n3.4156799703 3.4156799703 0.0000000000\nATOMIC_POSITIONS crystal\nCu 0.000000000000 0.000000000000 0.000000000000\nK_POINTS automatic\n10 10 10 0 0 0\n"
+   }
+  },
+  "Na": {
+   "qe": {
+    "energy": -45.71380465017202,
+    "pressure": -4.335596870751004,
+    "kpoints": 47,
+    "fft": [
+     45,
+     45,
+     45
+    ],
+    "fermi": 1.4195390232801948,
+    "cpu": 9.38,
+    "wall": 9.55,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=1, ntyp=1, ecutwfc=88, ecutrho=352\n  occupations='smearing', smearing='marzari-vanderbilt', degauss=0.02, nbnd=10\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nNa 22.99 Na.upf\nCELL_PARAMETERS bohr\n-4.0544074004 4.0544074004 4.0544074004\n4.0544074004 -4.0544074004 4.0544074004\n4.0544074004 4.0544074004 -4.0544074004\nATOMIC_POSITIONS crystal\nNa 0.000000000000 0.000000000000 0.000000000000\nK_POINTS automatic\n10 10 10 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -45.7138022882,
+    "pressure": -4.345,
+    "kpoints": 47,
+    "fft": [
+     45,
+     45,
+     45
+    ],
+    "fermi": 1.41954,
+    "cpu": 9.02,
+    "wall": 9.03,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 88 ry\nkpoints 10 10 10\nbands 10\nconvergence 1e-10 hartree\nstress yes\nsmearing cold\nsmearing_width 0.02 ry\n\nlattice bohr\n-4.0544074004 4.0544074004 4.0544074004\n4.0544074004 -4.0544074004 4.0544074004\n4.0544074004 4.0544074004 -4.0544074004\nend\natoms fractional\nNa 0.000000000000 0.000000000000 0.000000000000\nend\n"
+   }
+  },
+  "Mg (hcp)": {
+   "qe": {
+    "energy": -59.39625235605775,
+    "pressure": -4.017565971058517,
+    "kpoints": 76,
+    "fft": [
+     36,
+     36,
+     60
+    ],
+    "fermi": 5.48402065442856,
+    "cpu": 19.48,
+    "wall": 19.64,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=1, ecutwfc=84, ecutrho=336\n  occupations='smearing', smearing='marzari-vanderbilt', degauss=0.02, nbnd=16\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nMg 24.305 Mg.upf\nCELL_PARAMETERS bohr\n6.0641311339 0.0000000000 0.0000000000\n-3.0320655670 5.2516916139 0.0000000000\n0.0000000000 0.0000000000 9.8473628354\nATOMIC_POSITIONS crystal\nMg 0.333333333333 0.666666666667 0.250000000000\nMg 0.666666666667 0.333333333333 0.750000000000\nK_POINTS automatic\n12 12 6 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -59.3962481462,
+    "pressure": -4.019,
+    "kpoints": 76,
+    "fft": [
+     36,
+     36,
+     60
+    ],
+    "fermi": 5.48403,
+    "cpu": 25.1,
+    "wall": 25.1,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 84 ry\nkpoints 12 12 6\nbands 16\nconvergence 1e-10 hartree\nstress yes\nsmearing cold\nsmearing_width 0.02 ry\n\nlattice bohr\n6.0641311339 0.0000000000 0.0000000000\n-3.0320655670 5.2516916139 0.0000000000\n0.0000000000 0.0000000000 9.8473628354\nend\natoms fractional\nMg 0.333333333333 0.666666666667 0.250000000000\nMg 0.666666666667 0.333333333333 0.750000000000\nend\n"
+   }
+  },
+  "Fe, no spin": {
+   "qe": {
+    "energy": -125.3139852515125,
+    "pressure": -240.19418429785765,
+    "kpoints": 47,
+    "fft": [
+     30,
+     30,
+     30
+    ],
+    "fermi": 17.838181912154667,
+    "cpu": 5.02,
+    "wall": 5.54,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=1, ntyp=1, ecutwfc=90, ecutrho=360\n  occupations='smearing', smearing='marzari-vanderbilt', degauss=0.02, nbnd=14\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nFe 55.845 Fe.upf\nCELL_PARAMETERS bohr\n-2.7089223997 2.7089223997 2.7089223997\n2.7089223997 -2.7089223997 2.7089223997\n2.7089223997 2.7089223997 -2.7089223997\nATOMIC_POSITIONS crystal\nFe 0.000000000000 0.000000000000 0.000000000000\nK_POINTS automatic\n10 10 10 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -125.3139841307,
+    "pressure": -240.214,
+    "kpoints": 47,
+    "fft": [
+     30,
+     30,
+     30
+    ],
+    "fermi": 17.83817,
+    "cpu": 4.82,
+    "wall": 4.82,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 90 ry\nkpoints 10 10 10\nbands 14\nconvergence 1e-10 hartree\nstress yes\nsmearing cold\nsmearing_width 0.02 ry\n\nlattice bohr\n-2.7089223997 2.7089223997 2.7089223997\n2.7089223997 -2.7089223997 2.7089223997\n2.7089223997 2.7089223997 -2.7089223997\nend\natoms fractional\nFe 0.000000000000 0.000000000000 0.000000000000\nend\n"
+   }
+  },
+  "graphite": {
+   "qe": {
+    "energy": -6.02333117038678,
+    "pressure": 26.107094993454,
+    "kpoints": 24,
+    "fft": [
+     27,
+     27,
+     80
+    ],
+    "fermi": 7.071881486281981,
+    "cpu": 6.9,
+    "wall": 7.07,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=4, ntyp=1, ecutwfc=82, ecutrho=328\n  occupations='smearing', smearing='marzari-vanderbilt', degauss=0.02, nbnd=14\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nC 12.011 C.upf\nCELL_PARAMETERS bohr\n4.6506159927 0.0000000000 0.0000000000\n-2.3253079964 4.0275515929 0.0000000000\n0.0000000000 0.0000000000 12.6762828440\nATOMIC_POSITIONS crystal\nC 0.000000000000 0.000000000000 0.250000000000\nC 0.000000000000 0.000000000000 0.750000000000\nC 0.333333333333 0.666666666667 0.250000000000\nC 0.666666666667 0.333333333333 0.750000000000\nK_POINTS automatic\n9 9 3 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -6.0233305267,
+    "pressure": 26.103,
+    "kpoints": 31,
+    "fft": [
+     27,
+     27,
+     75
+    ],
+    "fermi": 7.07189,
+    "cpu": 11.39,
+    "wall": 11.39,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 82 ry\nkpoints 9 9 3\nbands 14\nconvergence 1e-10 hartree\nstress yes\nsmearing cold\nsmearing_width 0.02 ry\n\nlattice bohr\n4.6506159927 0.0000000000 0.0000000000\n-2.3253079964 4.0275515929 0.0000000000\n0.0000000000 0.0000000000 12.6762828440\nend\natoms fractional\nC 0.000000000000 0.000000000000 0.250000000000\nC 0.000000000000 0.000000000000 0.750000000000\nC 0.333333333333 0.666666666667 0.250000000000\nC 0.666666666667 0.333333333333 0.750000000000\nend\n"
+   }
+  },
+  "TiO2 (rutile)": {
+   "qe": {
+    "energy": -30.8684428535763,
+    "pressure": 44.386027981829926,
+    "kpoints": 24,
+    "fft": [
+     54,
+     54,
+     36
+    ],
+    "gap": 1.9143372140146946,
+    "cpu": 95.97,
+    "wall": 98.25,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=6, ntyp=2, ecutwfc=84, ecutrho=336\n  occupations='fixed', nbnd=28\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nTi 47.867 Ti.upf\nO 15.999 O.upf\nCELL_PARAMETERS bohr\n8.6814018165 0.0000000000 0.0000000000\n0.0000000000 8.6814018165 0.0000000000\n0.0000000000 0.0000000000 5.5916996028\nATOMIC_POSITIONS crystal\nTi 0.000000000000 0.000000000000 0.000000000000\nTi 0.500000000000 0.500000000000 0.500000000000\nO 0.305000000000 0.305000000000 0.000000000000\nO 0.695000000000 0.695000000000 0.000000000000\nO 0.805000000000 0.195000000000 0.500000000000\nO 0.195000000000 0.805000000000 0.500000000000\nK_POINTS automatic\n4 4 6 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -30.8684412068,
+    "pressure": 44.364,
+    "kpoints": 24,
+    "fft": [
+     54,
+     54,
+     36
+    ],
+    "gap": 1.91397,
+    "cpu": 98.74,
+    "wall": 98.75,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 84 ry\nkpoints 4 4 6\nbands 28\nconvergence 1e-10 hartree\nstress yes\n\n\nlattice bohr\n8.6814018165 0.0000000000 0.0000000000\n0.0000000000 8.6814018165 0.0000000000\n0.0000000000 0.0000000000 5.5916996028\nend\natoms fractional\nTi 0.000000000000 0.000000000000 0.000000000000\nTi 0.500000000000 0.500000000000 0.500000000000\nO 0.305000000000 0.305000000000 0.000000000000\nO 0.695000000000 0.695000000000 0.000000000000\nO 0.805000000000 0.195000000000 0.500000000000\nO 0.195000000000 0.805000000000 0.500000000000\nend\n"
+   }
+  },
+  "GaAs": {
+   "qe": {
+    "energy": -91.2822345157112,
+    "pressure": 34.05006192124927,
+    "kpoints": 29,
+    "fft": [
+     45,
+     45,
+     45
+    ],
+    "gap": 0.5184807865781441,
+    "cpu": 14.75,
+    "wall": 14.91,
+    "input": "&control\n  calculation='scf', prefix='x', outdir='.', pseudo_dir='PSEUDODOJO', disk_io='low'\n  tstress=.true., etot_conv_thr=1e-6, forc_conv_thr=1e-4\n/\n&system\n  ibrav=0, nat=2, ntyp=2, ecutwfc=84, ecutrho=336\n  occupations='fixed', nbnd=18\n/\n&electrons\n  conv_thr=2e-10, diago_full_acc=.true.\n/\n\nATOMIC_SPECIES\nGa 69.723 Ga.upf\nAs 74.922 As.upf\nCELL_PARAMETERS bohr\n0.0000000000 5.3413108913 5.3413108913\n5.3413108913 0.0000000000 5.3413108913\n5.3413108913 5.3413108913 0.0000000000\nATOMIC_POSITIONS crystal\nGa 0.000000000000 0.000000000000 0.000000000000\nAs 0.250000000000 0.250000000000 0.250000000000\nK_POINTS automatic\n8 8 8 0 0 0\n"
+   },
+   "ecce": {
+    "energy": -91.2822299847,
+    "pressure": 34.056,
+    "kpoints": 29,
+    "fft": [
+     45,
+     45,
+     45
+    ],
+    "gap": 0.5185,
+    "cpu": 20.73,
+    "wall": 20.74,
+    "input": "functional pbe\npseudo_dir PSEUDODOJO\ncutoff 84 ry\nkpoints 8 8 8\nbands 18\nconvergence 1e-10 hartree\nstress yes\n\n\nlattice bohr\n0.0000000000 5.3413108913 5.3413108913\n5.3413108913 0.0000000000 5.3413108913\n5.3413108913 5.3413108913 0.0000000000\nend\natoms fractional\nGa 0.000000000000 0.000000000000 0.000000000000\nAs 0.250000000000 0.250000000000 0.250000000000\nend\n"
+   }
+  }
+ }
+}

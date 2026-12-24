@@ -36,6 +36,9 @@ void SmilesCmd::init()
    addParameter(new CommandParameter("extended", false));
    addParameter(new CommandParameter("first", -1));
    addParameter(new CommandParameter("attach", -1));
+   // A structure as FragGraft::molToText writes it (Replace Group from the
+   // Structure Library or a calculation); it is used instead of "smiles".
+   addParameter(new CommandParameter("fragment", ""));
 }
 
 string SmilesCmd::getUndoLabel()
@@ -166,7 +169,9 @@ bool SmilesCmd::replaceGroup()
    }
    Mol m;
    string err;
-   if (!smilesTo3D(getParameter("smiles")->getString(), m, err)) {
+   const string given = getParameter("fragment")->getString();
+   if (!(given.empty() ? smilesTo3D(getParameter("smiles")->getString(), m, err)
+                       : molFromText(given, m, err))) {
       setErrorMessage(err);
       return false;
    }

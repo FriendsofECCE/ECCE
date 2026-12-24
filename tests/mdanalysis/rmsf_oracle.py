@@ -53,6 +53,8 @@ def frames():
     for line in open(os.path.join(DEC, "ecce-parse-traj.txt")):
         if line.startswith("ECCE-TRAJ frame"):
             mol = []
+        elif line.startswith("ECCE-TRAJ"):
+            continue
         elif mol is not None and len(mol) < N:
             mol.append([float(v) / 10 for v in line.split()[1:4]])
             if len(mol) == N and max(math.dist(mol[0], p) for p in mol) < 1.5:

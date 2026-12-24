@@ -1929,7 +1929,8 @@ void CalcMgr::runTestCommand(const string& line)
         ICalculation *calc = dynamic_cast<ICalculation*>(step(b));
         if (!calc) outcome = "no such step";
         else {
-          char tmpl[] = "/tmp/wfqst-XXXXXX";
+          string tmplS = TempStorage::systemTempDir() + "/wfqst-XXXXXX";
+          char *tmpl = &tmplS[0];
           if (!mkdtemp(tmpl)) outcome = "error: no temporary directory";
           else {
             string status, warning;
@@ -2981,6 +2982,15 @@ void CalcMgr::runTestCommand(const string& line)
                                    ? "running?" : "plain") +
                   " copyvalue=" + box->copyText(0) +
                   " energyselectable=" + (box->energySelectable() ? "1" : "0");
+        // Mouse selection (#501): Ctrl+A on the painted text, as the user would get.
+        {
+          for (int i = 0; i < 3; i++) wxYield();
+          const string sel = box->selectAll();
+          int lines = sel.empty() ? 0 : 1;
+          for (char c : sel) if (c == '\n') lines++;
+          outcome += " selectedlines=" + std::to_string(lines) +
+                     " selectedchars=" + std::to_string(sel.size());
+        }
         // Where the box and every tool button sit, to see none overlap (#1088).
         outcome += " boxrect=" + std::to_string(box->GetPosition().x) + "," +
                    std::to_string(box->GetPosition().y) + "," +
@@ -3663,10 +3673,11 @@ void CalcMgr::runTestCommand(const string& line)
       string why;
       vector<UmbrellaWindows::Window> windows;
       vector<string> names;
-      const char *tmp = getenv("TMPDIR");
-      const string dir = string(tmp && *tmp ? tmp : "/tmp") + "/ecce-umbrella-" +
-                         std::to_string((long)getpid());
-      if (!pull) outcome = "failed: not a task";
+      // mkdtemp: a fresh private directory, not a name another user can predict
+      string dir = TempStorage::systemTempDir() + "/ecce-umbrella-XXXXXX";
+      if (!mkdtemp(&dir[0])) dir.clear();
+      if (dir.empty()) outcome = "failed: no temporary directory";
+      else if (!pull) outcome = "failed: not a task";
       else if (!UmbrellaWindows::find(pull, spacing, from, to, dir, &windows, 0, &why) ||
                !UmbrellaWindows::create(pull, windows, eq, prod, &names, &why))
         outcome = "failed: " + why;
@@ -3675,7 +3686,7 @@ void CalcMgr::runTestCommand(const string& line)
         for (const string& n : names) outcome += " | " + n;
       }
       std::error_code ec;
-      ecce::fs::remove_all(dir, ec);
+      if (!dir.empty()) ecce::fs::remove_all(dir, ec);
       if (pull) updateUrl(pull->getURL().getParent());
     } else if (command == "batchsmilesdialog" || command == "batchsmiles") {
       // "batchsmilesdialog FOLDER TABLE [png]": the dialog with the table
@@ -4471,6 +4482,21 @@ void CalcMgr::showServersMenu()
 
 void CalcMgr::syncServerRoots()
 {
+  // Opening a server's folder can ask for a login, and a timer that comes here
+  // meanwhile would delete the item the next root is put after.
+  static bool running = false, again = false;
+  if (running) { again = true; return; }
+  running = true;
+  struct Done {
+    CalcMgr *self;
+    ~Done() {
+      running = false;
+      if (again) {
+        again = false;
+        self->CallAfter([mgr = self]() { mgr->syncServerRoots(); });
+      }
+    }
+  } done{this};
   struct stat st;
   p_serverListStamp = stat(ServerList::file().c_str(), &st) == 0
                       ? (long)st.st_mtime * 1000 + (st.st_mtime ? 1 : 0) + (long)st.st_size : 0;
@@ -4483,21 +4509,34 @@ void CalcMgr::syncServerRoots()
       own.insert((*mount)[i].getEcceUrl().getRef());
     delete mount;
   }
-  p_treeCtrl->removeServerRoots();
   ServerList::clearAdded();
   vector<ServerEntry> list = ServerList::load();
+  vector<string> keys;
+  for (const ServerEntry& e : list) {
+    if (e.type == "ssh")
+      keys.push_back(WxResourceTreeCtrl::sshRootKey(e.name, e.address,
+          !ServerList::loginFor(e.address).empty(), p_sshConnecting.count(e.address) > 0));
+    else if (e.type == "ecce") {
+      const string ref = ServerList::refOf(e.address);
+      if (!ref.empty() && !own.count(ref))
+        keys.push_back(WxResourceTreeCtrl::serverRootKey(e.name, ref, ServerList::loginFor(ref)));
+    }
+  }
+  wxTreeItemId after = p_treeCtrl->pruneServerRoots(keys);
   for (size_t i = 0; i < list.size(); i++) {
     if (list[i].type == "ssh") {
-      p_treeCtrl->addSshRoot(list[i].name, list[i].address,
-                             !ServerList::loginFor(list[i].address).empty(),
-                             p_sshConnecting.count(list[i].address) > 0);
+      after = p_treeCtrl->addSshRoot(list[i].name, list[i].address,
+                                     !ServerList::loginFor(list[i].address).empty(),
+                                     p_sshConnecting.count(list[i].address) > 0,
+                                     after)->GetId();
       continue;
     }
     if (list[i].type != "ecce") continue;
     string ref = ServerList::refOf(list[i].address);
     if (ref.empty() || own.count(ref)) continue;
     ServerList::markAdded(ref);
-    p_treeCtrl->addServerRoot(list[i].name, ref, ServerList::loginFor(ref));
+    after = p_treeCtrl->addServerRoot(list[i].name, ref, ServerList::loginFor(ref),
+                                      after)->GetId();
   }
 }
 
@@ -8627,7 +8666,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "52";
+const char *const kExampleSetVersion = "53";
 
 string treeName(string s)
 {
@@ -10029,33 +10068,41 @@ static const struct { const char *name, *text; } kNotes[] = {
     {"ar-gas-300K",
      "GROMACS, Lennard-Jones argon, 1000 atoms, 300 K, 20 bar, 2 ns. This "
      "calculation shows the Maxwell-Boltzmann distribution of atomic speeds "
-     "(mean 399 m/s) and the mean-square displacement of an almost ideal "
+     "(mean 398 m/s) and the mean-square displacement of an almost ideal "
      "gas, which grows as t^2 while the atoms fly freely and as t once "
-     "collisions have randomised their direction (D = 948 x 10^-5 cm^2/s)."},
+     "collisions have randomised their direction (D = 930 x 10^-5 cm^2/s). "
+     "The trajectory holds the first 80 ps, a frame every 0.4 ps: follow one "
+     "atom from collision to collision."},
     {"he-gas",
      "GROMACS, Lennard-Jones helium, 1000 atoms, 300 K, 20 bar, 2 ns. This "
      "calculation shows the Maxwell-Boltzmann distribution of the lighter "
      "helium atoms (mean 1259 m/s, faster than argon by the square root of "
-     "the mass ratio) and their diffusion (D = 8656 x 10^-5 cm^2/s); use "
-     "Compare to draw the argon gas over it."},
+     "the mass ratio) and their diffusion (D = 8250 x 10^-5 cm^2/s); use "
+     "Compare to draw the argon gas over it. The trajectory holds the first "
+     "80 ps, a frame every 0.4 ps."},
     {"ar-liquid",
      "GROMACS, Lennard-Jones argon, 1000 atoms, 85 K, 1.40 g/cm^3, 2 ns. "
      "This calculation shows the mean-square displacement of a liquid: "
      "after a free flight of about 0.1 ps each atom is held by its "
      "neighbours and the displacement grows linearly (D = 1.75 x 10^-5 "
-     "cm^2/s, about 540 times smaller than in the argon gas); use Compare "
-     "to draw the gas over it."},
+     "cm^2/s, about 530 times smaller than in the argon gas); use Compare "
+     "to draw the gas over it. The trajectory holds the first 150 ps, a "
+     "frame every 1 ps: an atom moves about a third of its diameter "
+     "between frames and changes its neighbours within the film."},
     {"water-spce",
      "GROMACS, SPC/E water, 977 molecules, 298 K, 1 bar, PME, 5 ns. This "
      "calculation shows the diffusion of liquid water from the mean-square "
-     "displacement of the molecular centres of mass (D = 2.47 x 10^-5 "
-     "cm^2/s, Einstein fit over 628-2500 ps)."},
+     "displacement of the molecular centres of mass (D = 2.59 x 10^-5 "
+     "cm^2/s, Einstein fit over 642-2500 ps). The trajectory holds the first "
+     "100 ps, a frame every 0.5 ps."},
     {"decane-opls",
      "GROMACS, OPLS-AA n-decane, 200 molecules, 298 K, 1 bar, 5 ns. This "
      "calculation shows the diffusion of a liquid hydrocarbon from the "
      "mean-square displacement of the molecular centres of mass (D = 0.82 x "
      "10^-5 cm^2/s, about three times smaller than for water); use Compare "
-     "to draw the water over it."},
+     "to draw the water over it. The trajectory holds the first 500 ps, a "
+     "frame every 5 ps: the chains slide past each other, 0.2 nm between "
+     "frames and about 1.6 nm, more than their own length, in all."},
     {"nacl-dissolving",
      "GROMACS, a NaCl crystal of 64 ions in 4005 SPC/E water molecules "
      "(Joung-Cheatham ions), 300 K, 1 bar, 20 ns; the trajectory holds the "
@@ -10069,7 +10116,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "potential energy a little above the model's melting point (a heating "
      "ramp overshoots), then molecules evaporating from the liquid into the "
      "vacuum from the middle of the ramp onward, until the vapour "
-     "spreads through the whole box."},
+     "spreads through the whole box. The trajectory holds a frame every "
+     "0.5 ns: the ice stays in place at first and has melted by 10 ns."},
     {"ar-gas-40K",
      "GROMACS, Lennard-Jones argon, a crystal slab of 864 atoms in vacuum, "
      "40 K, 5 ns. This calculation shows a solid: the atoms vibrate about "
@@ -13988,6 +14036,9 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
 {
   TaskJob *calc = itemData ? dynamic_cast<TaskJob*>(itemData->getResource()) : 0;
   if (!calc) return;
+  // The tree item can be gone once the login has answered or timed out (#780).
+  const EcceURL url = itemData->getUrl();
+  const string name = itemData->getName();
   vector<string> lines;
   {
     ReconnectSelected::DeferMessages defer;
@@ -14000,10 +14051,10 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
   char at[32];
   strftime(at, sizeof at, "%H:%M", localtime(&now));
   lines.insert(lines.begin(), string("Checked at ") + at + ":");
-  p_machineCheck[progressKey(itemData->getUrl())] = lines;
+  p_machineCheck[progressKey(url)] = lines;
   for (size_t i = 1; i < lines.size(); i++)
-    setMessage(itemData->getName() + ": " + lines[i], WxFeedback::INFO);
-  contactChanged(itemData->getUrl());
+    setMessage(name + ": " + lines[i], WxFeedback::INFO);
+  contactChanged(url);
 }
 
 
@@ -14125,6 +14176,14 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
     delete msg;
     if (!stopOldMonitor(url)) {
       p_reconnectNote = "previous monitor still running";
+      setMessage(p_reconnectNote, WxFeedback::ERROR);
+      return;
+    }
+    // The wait handled events; the folder may have been read again.
+    WxResourceTreeItemData *now = findNode(url, false, true);
+    calc = now ? dynamic_cast<PropertyTask*>(now->getResource()) : 0;
+    if (!calc) {
+      p_reconnectNote = "not reconnected: the calculation is no longer there";
       setMessage(p_reconnectNote, WxFeedback::ERROR);
       return;
     }

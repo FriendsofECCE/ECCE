@@ -27,6 +27,7 @@ GeomConstraintModel::GeomConstraintModel(const Fragment& frag,
                                          const GeomConstraintRules& rules)
 {
    p_frag = const_cast<Fragment*>(&frag);
+   p_atomsSerial = frag.atomsSerial();
    p_rules = new GeomConstraintRules(rules);
 }
 
@@ -70,6 +71,7 @@ GeomConstraintModel& GeomConstraintModel::operator=(const GeomConstraintModel& r
    if (this != &rhs) {
       // Shared pointer
       p_frag = rhs.p_frag;
+      p_atomsSerial = rhs.p_atomsSerial;
 
       // Shared pointers
       p_constraints = rhs.p_constraints;
@@ -131,7 +133,14 @@ void GeomConstraintModel::recomputeAll()
 int GeomConstraintModel::setFragment(const Fragment& frag)
 {
    p_frag = const_cast<Fragment*>(&frag);
+   p_atomsSerial = frag.atomsSerial();
    return cleanUnmatchedAtoms();
+}
+
+
+bool GeomConstraintModel::follows(const Fragment& frag) const
+{
+   return p_frag == &frag && p_atomsSerial == frag.atomsSerial();
 }
 
 

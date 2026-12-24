@@ -770,6 +770,20 @@ CASES = [
             }),
         },
     ),
+    # #706: h2o_opt.out with the banner of its third SCF changed to the
+    # failure banner (derived, see fixtures/README.md).
+    dict(
+        name='orca-h2o-opt-scf-failed',
+        desc='orca.desc',
+        fixture='orca/h2o_opt_scf_failed.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Geometry', 'SCF', 'RHF', '0'),
+        expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=5, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
+        },
+    ),
     dict(
         name='orca-h2o-opt',
         desc='orca.desc',
@@ -1206,6 +1220,11 @@ CASES = [
                                          'prints no Irrep column'},
         parse_args=('.', 'Vibration', 'SCF', 'RHF', '0'),
         expect={
+            # #282: static polarizability, XX XY XZ YY YZ ZZ in a.u.
+            'POLARIZ': dict(keys={'POLARIZ': {
+                'size': '6', 'rowlabels': 'XX XY XZ YY YZ ZZ',
+                'values': '2.981242637 -0.000000000 -0.000000000 '
+                          '6.794122713 0.000000000 4.973381822'}}),
             'VIBFREQ': dict(keys={'VIBFREQ': {
                 'size': '9',
                 'values': '0.00 0.00 0.00 0.00 0.00 0.00 1789.30 3978.84 '
@@ -1227,6 +1246,35 @@ CASES = [
                                 'values': '0 0 0 0 0 0 0.530134 0.169961 '
                                           '0.750000'},
             }),
+        },
+    ),
+    # #471: the converged NEB-TS path (PATH SUMMARY FOR NEB-TS) as IRCCOORD /
+    # IRCENERGY, 6 images; the interpolated TS row is not one of them.
+    dict(
+        name='orca-nebts-path',
+        desc='orca.desc',
+        fixture='orca/nebts.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Transition State (NEB-TS)', 'SCF', 'RHF', '0'),
+        expect={
+            'IRCCOORD][IRCENERGY': dict(keys={
+                'IRCCOORD': {'size': '6', 'values': '0 1 2 3 4 5'},
+                'IRCENERGY': {'size': '6', 'values': '-92.34348 -92.27462 '
+                              '-92.25214 -92.24605 -92.25656 -92.28429'}}),
+        },
+    ),
+    dict(
+        # A real ORCA 6.1.1 NEB-CI run of the same path (#471); its images are
+        # read in orca_polar_neb_test.py from hcn_nebci_MEP_trj.xyz.
+        name='orca-nebci-path',
+        desc='orca.desc',
+        fixture='orca/hcn_nebci.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Transition State (NEB-CI)', 'SCF', 'RHF', '0'),
+        expect={
+            'IRCCOORD][IRCENERGY': dict(keys={
+                'IRCENERGY': {'size': '6', 'values': '-92.34348 -92.27487 '
+                              '-92.25260 -92.24604 -92.25596 -92.28429'}}),
         },
     ),
     dict(
@@ -1900,13 +1948,25 @@ CASES = [
         fixture='qe/si_bands.pwout',
         parse_args=('.', 'Energy', 'PW', 'PW', '0'),
         expect={
-            'BANDPATH][BANDS][BANDFILL][BANDGAP': dict(blocks=1, keys={
+            'BANDPATH][BANDS][BANDSBETA][BANDFILL][BANDFILLBETA][BANDGAP': dict(blocks=1, keys={
                 'BANDS': {'size': '51 8', 'units': 'eV'},
                 'BANDPATH': {'size': '51 4', 'units': 'NA'},
                 'BANDFILL': {'values': '4'},
                 'BANDGAP': {'units': 'eV'}}),
             'KPOINTS': dict(blocks=1, keys={'KPOINTS': {'size': '8 4'}}),
             'KEIGEN][EFERMI': dict(blocks=1, keys={'KEIGEN': {'size': '8 4', 'units': 'eV'}}),
+        },
+    ),
+    dict(
+        # SCF and density of states run of silicon in one output (#153);
+        # values are checked against dos.x in qe_dos_test.py.
+        name='qe-si-dos',
+        desc='qe.desc',
+        fixture='qe/si_dos.pwout',
+        parse_args=('.', 'Energy', 'PW', 'PW', '0'),
+        expect={
+            'DOS][DOSALPHA][DOSBETA][VALENCETOP][CONDUCTIONBOTTOM': dict(blocks=1, keys={
+                'DOS': {}}),
         },
     ),
     dict(
@@ -1939,6 +1999,22 @@ CASES = [
                 'CPUSEC': {}, 'ETIME': {}}),
         },
     ),
+    # #706: h2o_relax with the second SCF not converging (derived, see
+    # fixtures/README.md).
+    dict(
+        name='qe-h2o-relax-scf-failed',
+        desc='qe.desc',
+        fixture='qe/h2o_relax_scf_failed.pwout',
+        parse_args=('.', 'GeomOpt', 'PW', 'PW', '0'),
+        silent_ok={
+            'GEOMTRACE': 'Stashed; qe.energy publishes it with the energy.',
+            'LATTICEVEC': 'Stashed; qe.energy publishes it with the energy.'},
+        expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
+        },
+    ),
     dict(
         #  The only QE fixture that is an OPTIMISATION rather than a single
         #  point, and therefore the only one that exercises [GEOMTRACE].
@@ -1964,6 +2040,9 @@ CASES = [
             'GEOMTRACE': 'Stashed; qe.energy publishes it with the energy.',
             'LATTICEVEC': 'Stashed; qe.energy publishes it with the energy.'},
         expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'values': '3', 'units': 'NA'},
+                'SCFCONVVEC': {'values': '1', 'units': 'NA'}}),
             'VERSION': dict(keys={'VERSION': {'values': 'PWSCF 6.7MaX'}}),
             #  4 energies, 4 blocks: 3 frames, each with the next energy
             #  (the last block repeats the final geometry, no SCF follows).
@@ -2297,6 +2376,17 @@ CASES = [
         },
     ),
     dict(
+        name='ecceqm-oh-bond-orders',
+        desc='ecceqm.desc',
+        fixture='bondorders/oh_uhf.qmout',
+        parse_args=('.', 'Energy', 'SCF', 'UHF', '1'),
+        expect={
+            'BONDORDER': dict(blocks=1, keys={'BONDORDER': {
+                'size': '1 2', 'rowlabels': 'O1-H2', 'units': 'NA',
+                'values': '0.9700 0.9681'}}),
+        },
+    ),
+    dict(
         name='ecceqm-h2o-hf',
         desc='ecceqm.desc',
         fixture='ecceqm/h2o_hf.qmout',
@@ -2522,6 +2612,20 @@ CASES = [
                 'EGRADVEC': {'size': '3 3', 'units': 'Hartree/Bohr'}}),
         },
     ),
+    # #706: h2o_opt with the scf_iterations / scf_converged lines write_opt_step
+    # adds after energy_step (derived, see fixtures/README.md).
+    dict(
+        name='ecceqm-h2o-opt-scf',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_opt_scf.qmout',
+        parse_args=('.', 'Geometry', 'SCF', 'HF', '0'),
+        expect={
+            'SCFITERVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'values': '4', 'units': 'NA'}}),
+            'SCFCONVVEC': dict(blocks=4, keys={
+                'SCFCONVVEC': {'values': '1', 'units': 'NA'}}),
+        },
+    ),
     dict(
         # Optimisation followed by frequencies (runtype optfreq).  Like
         # ORCA's, VIBFREQ/VIBIR/VIB hold all 3N modes with the six
@@ -2548,6 +2652,21 @@ CASES = [
             'ENTHALPY': dict(keys={'ENTHALPY': {'values': '-74.937745226493', 'units': 'Hartree'}}),
             'ENTROPY': dict(keys={'ENTROPY': {'values': '0.021514702198', 'units': 'Hartree'}}),
             'EGIBBS': dict(keys={'EGIBBS': {'values': '-74.959259928692', 'units': 'Hartree'}}),
+        },
+    ),
+    dict(
+        # A real run of the same input with the results of the optimised
+        # structure written before the frequencies start (#602): at the end
+        # the stored results are the same as above.
+        name='ecceqm-h2o-optfreq-early',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_optfreq_early.qmout',
+        parse_args=('.', 'GeoVib', 'SCF', 'HF', '0'),
+        expect={
+            'TE': dict(keys={'TE': {'values': '-74.965901191978'}}),
+            'VIBFREQ][VIBIR': dict(keys={
+                'VIBFREQ': {'size': '9', 'units': 'cm-1'},
+                'VIBIR': {'size': '9', 'units': 'KM/Mole'}}),
         },
     ),
     dict(
@@ -2958,6 +3077,7 @@ CASES = [
         name='cp2k-si-scf',
         desc='cp2k.desc',
         fixture='cp2k/si_scf.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
         expect={
             'VERSION': dict(keys={'VERSION': {'values': 'CP2K 2025.1'}}),
@@ -2977,12 +3097,29 @@ CASES = [
         },
     ),
     dict(
+        #  A real CP2K 2025.1 CELL_OPT (silicon, 8 atoms, 3 steps, MAX_ITER
+        #  reached).  The start cell is printed twice, then once per step: 5
+        #  blocks, 4 stored cells (start, 1, 2, 3) like the 4 energies.
+        name='cp2k-cell-opt',
+        desc='cp2k.desc',
+        fixture='cp2k/si8_cellopt.cp2kout',
+        parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
+        expect={
+            'TE': dict(blocks=4, keys={}),
+            'LATTICEVEC': dict(blocks=5, keys={'LATTICEVEC': {
+                'size': '1 3 3', 'columnlabels': 'X Y Z', 'units': 'Angstrom'}}),
+            'PRESSVEC': dict(blocks=4, keys={'PRESSVEC': {
+                'size': '1', 'units': 'Bar'}}),
+        },
+    ),
+    dict(
         #  The same cell without OT (diagonalisation, Broyden mixing, 300 K
         #  smearing, no forces): the SCF table's method column is one word
         #  (NoMix/Diag., Broy./Diag.) and its first row has no mixing.
         name='cp2k-si-diag',
         desc='cp2k.desc',
         fixture='cp2k/si_diag.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
         expect={
             'EWVEC][DELTAE': dict(blocks=8, keys={
@@ -2999,6 +3136,7 @@ CASES = [
         name='cp2k-nio-u-opt',
         desc='cp2k.desc',
         fixture='cp2k/nio_u_opt.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
         expect={
             'GEOMTRACE][TEVEC': dict(blocks=3, keys={
@@ -3010,6 +3148,23 @@ CASES = [
             'MULLIKEN][SPINMOM': dict(blocks=1, keys={
                 'MULLIKEN': {'size': '2', 'units': 'e'},
                 'SPINMOM': {'size': '2', 'units': 'e'}}),
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
+        },
+    ),
+    # #706: nio_u_opt with step 2 not converged and step 3 run as two inner
+    # SCFs under an outer loop (derived, see fixtures/README.md).
+    dict(
+        name='cp2k-nio-u-opt-scf-failed',
+        desc='cp2k.desc',
+        fixture='cp2k/nio_u_opt_scf_failed.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
+        parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
+        expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
         },
     ),
     dict(
@@ -3212,6 +3367,25 @@ MOFILE_CASES = [
         expect={'HIRSHFELD': {'size': '8', 'units': 'e'}},
         expect_no_keys={'HIRSHFELDGAUSS'},
     ),
+    # Unrestricted: the spin moment is the column before the net charge (#592).
+    dict(
+        name='cp2k-hirshfeld-spin',
+        script='cp2k.hirshfeldfile',
+        fixture='cp2k/nio_u_hirshfeld_density.cp2kout',
+        parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
+        expect={'HIRSHFELD': {'values': '-0.897 0.897', 'units': 'e'},
+                'HIRSHFELDSPIN': {'size': '2', 'values': '1.087 0.913',
+                                  'units': 'e'}},
+        expect_no_keys={'HIRSHFELDGAUSS'},
+    ),
+    dict(
+        name='cp2k-hirshfeld-spin-gaussian',
+        script='cp2k.hirshfeldfile',
+        fixture='cp2k/nio_u_opt.cp2kout',
+        parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
+        expect={'HIRSHFELDGAUSS': {'size': '2', 'units': 'e'}},
+        expect_no_keys={'HIRSHFELD', 'HIRSHFELDSPIN'},
+    ),
     dict(
         name='cp2k-hirshfeld-gaussian-default',
         script='cp2k.hirshfeldfile',
@@ -3404,6 +3578,8 @@ KNOWN_COLLISIONS = {
 
 # Parse types that fire but whose script legitimately emits no property.
 KNOWN_SILENT_SCRIPTS = {
+    'qe.frametime': 'Only stashes the time of an MD frame; qe.geomtrace '
+                    'publishes it with the positions (#153).',
     'gaussian-16.routeflag': 'Only leaves a flag file for gaussian-16.excited '
                              'and gaussian-16.energy (Opt TD, #521).',
     'gaussian-16.null': 'A deliberate no-op; the entry exists only to consume '

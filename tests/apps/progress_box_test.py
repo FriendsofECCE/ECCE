@@ -295,7 +295,7 @@ def run(display, pngs):
                 "showbox",
                 "snap " + png("progress-orca-optfreq-d3.png"),
             ]) + "\n")
-        result = apps.run(display, "organizer", windowTimeout=60, settle=45,
+        result = apps.run(display, "organizer", windowTimeout=60, settle=300, ready=apps.organizer_done(cmds),
                           env={"ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_ORGANIZER_OPEN": "file://" + running,
                                "ECCE_LOCAL_DATA": data})
@@ -364,6 +364,8 @@ def run(display, pngs):
               "completed: Copy energy gives the value shown (#408)", completed)
         check(field(completed, "energyselectable") == "1",
               "completed: the final energy can be selected with the mouse (#408)", completed)
+        check(int(field(completed, "selectedlines") or 0) >= 3,
+              "completed: Ctrl+A selects the painted rows, not only the energy (#501)", completed)
         check(scanned.endswith("summary: Final energy (last scan point) \u221276.405000 Eh"),
               "relaxed scan: the final energy is the last scan point's", scanned)
         for tag, b in (("1024x600", scan1), ("1366x768", scan2), ("1920x1080", scan3)):

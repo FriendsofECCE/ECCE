@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+# The last Mayer table of the output, with distances from the coordinates
+# printed before it; the table itself has none, hence File= in orca.desc.
+import re
+
+from bondorders import NUMBER, distance, emit, lines
+
+ATOM = re.compile(r"\s*[A-Z][A-Za-z]?" + NUMBER * 3 + r"\s*$", re.ASCII)
+PAIR = re.compile(r"B\(\s*(\d+)-([A-Za-z]+)\s*,\s*(\d+)-([A-Za-z]+)\s*\)\s*:\s*(-?\d+\.\d+)", re.ASCII)
+atoms, rows, mode = [], [], None
+for line in lines():
+    if "CARTESIAN COORDINATES (ANGSTROEM)" in line:
+        atoms, mode = [], "atoms"
+    elif "Mayer bond orders larger than" in line:
+        rows, mode = [], "pairs"
+    elif mode == "atoms":
+        match = ATOM.match(line)
+        if match:
+            atoms.append([float(x) for x in match.groups()])
+        elif atoms:
+            mode = None
+    elif mode == "pairs":
+        found = PAIR.findall(line)
+        for i, a, j, b, order in found:
+            i, j = int(i), int(j)
+            rows.append((i, j, a, b, distance(atoms, i, j), float(order)))
+        if not found:
+            mode = None
+emit(rows)

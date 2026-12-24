@@ -315,6 +315,8 @@ OptResult optimize_geometry(const Molecule& start, const OptOptions& opt,
     st.index = res.evaluations;
     st.mol = mol;
     st.energy = cur.energy;
+    st.scf_iterations = cur.scf_iterations;
+    st.scf_converged = cur.scf_converged;
     st.grad = cur.grad;
     // The net force and torque (grid noise in the gradient) and the part the
     // constraints absorb cannot be relaxed by any step, so they do not count.
@@ -486,6 +488,8 @@ OptResult optimize_ts(const Molecule& start, const OptOptions& opt,
       st.index = res.evaluations;
       st.mol = mol;
       st.energy = cur.energy;
+      st.scf_iterations = cur.scf_iterations;
+      st.scf_converged = cur.scf_converged;
       st.grad = cur.grad;
       const Vec gc = Q * (Q.transpose() * g);   // no net force or torque
       st.max_grad = gc.cwiseAbs().maxCoeff();

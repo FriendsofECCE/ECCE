@@ -77,6 +77,8 @@
 //   launchjob contact <calcURL>                           the stored contact state (#284)
 //   launchjob checkjob <calcURL>                          Check Job on Machine: its
 //                                                         sentences, then "present=" etc.
+//   launchjob structure <calcURL>                         the structure ECCE shows for the
+//                                                         calculation, as chemsys.mvm text
 //
 // Credentials arrive as an AuthCache pipe file named by -pipe <file>,
 // exactly as ecmd and eccejobmaster receive them.
@@ -907,6 +909,13 @@ int main(int argc, char** argv)
     if (a.size() > 1) return t->killRequested(a[1] == "set") ? 0 : 1;
     cout << (t->killRequested() ? "set" : "clear") << endl;
     return 0;
+  }
+  // For an MD task no stored file is this structure: it is put together on reading.
+  if (mode == "structure" && a.size() == 1) {
+    PropertyTask* t = dynamic_cast<PropertyTask*>(getTask(a[0]));
+    Fragment frag;
+    if (!t || !t->getFragment(frag)) { cerr << "no structure: " << a[0] << endl; return 1; }
+    return frag.dumpMVM(cout) ? 0 : 1;
   }
   // A stored metadata value such as ecce:annotation ("props" lists results only).
   if (mode == "meta" && a.size() == 2) {

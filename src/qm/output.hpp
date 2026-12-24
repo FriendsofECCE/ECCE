@@ -34,7 +34,11 @@ struct PolarOutput {
 void write_text_output(std::ostream& os, const Input& in, const Basis& b, const ScfResult& r, double seconds,
                        const OptResult* opt = nullptr, const FrequencyOutput* freq = nullptr,
                        const ChargeSets* charges = nullptr, const Molecule* full = nullptr,
-                       const PolarOutput* polar = nullptr);
+                       const PolarOutput* polar = nullptr, bool more_follows = false);
+
+// The rest of a run's output once the frequencies are known: after a
+// write_text_output with more_follows (#602).
+void write_frequency_tail(std::ostream& os, const FrequencyOutput& f, const Basis& b, const ScfResult& r, double seconds);
 
 // One geometry with its energy and gradient, written as soon as it is known
 // and before the final output, so a running job shows its trace.

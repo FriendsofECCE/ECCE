@@ -395,7 +395,7 @@ void PovrayCmd::preScanFragment(ostream& ostr, SoNode *top)
     for (adx=0; adx<numAtoms; adx++) {
       atm = frag->atomRef(adx);
       style = atm->displayStyle();
-      if (style.isDisplayed()) {
+      if (style.isDisplayed() && !sg->isHiddenWater(adx)) {
         atomMask[atm->atomicNumber()] = true;
       }
     }
@@ -559,7 +559,7 @@ void PovrayCmd::addFragment(ostream& ostr, SoNode *top)
       atm = frag->atomRef(adx);
       atomicNum = frag->getAtomIndex(adx);
       style = atm->displayStyle();
-      if (style.isDisplayed()) {
+      if (style.isDisplayed() && !sg->isHiddenWater(adx)) {
         if (style.getStyle() == DisplayStyle::CPK) {
           // Fix me - replace 1.0 from ChemDisplayParam
           radius = 1.0*cpkradii->atomRadii[atomicNum];
@@ -614,7 +614,9 @@ void PovrayCmd::addFragment(ostream& ostr, SoNode *top)
     for (adx=0; adx<nbonds; adx++) {
       bond = (*bonds)[adx];
       style = bond->displayStyle();
-      if (style.isDisplayed() && style.getStyle() != DisplayStyle::CPK) {
+      if (style.isDisplayed() && style.getStyle() != DisplayStyle::CPK &&
+          !sg->isHiddenWater(bond->atom1()->index()) &&
+          !sg->isHiddenWater(bond->atom2()->index())) {
         at1 = bond->atom1();
         at2 = bond->atom2();
         coords1 = at1->coordinates();

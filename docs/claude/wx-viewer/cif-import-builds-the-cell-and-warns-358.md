@@ -3,7 +3,7 @@ type: pitfall
 title: "CIF import: operations are applied in-process, a space-group name alone goes through the genmollat helper; a CIF needs a lattice to be saved (#358)"
 area: wx-viewer
 paths: [src/tdat/chemistry/CifIO.C, include/tdat/CifIO.H, src/apps/builder/CifCalculation.C, tests/cifio/, tests/fixtures/cif/]
-issues: [358]
+issues: [358, 595]
 ---
 `CifIO::read` expands the asymmetric unit with the operations the file lists
 (`_symmetry_equiv_pos_as_xyz` or `_space_group_symop_operation_xyz`), wraps
@@ -18,10 +18,12 @@ The lattice vectors are assigned in the PDB frame (a along x), as for CRYST1
 (see pdb-reader-took-no-cell-from-cryst1.md).
 
 Warnings are not returned through the load call: `CifIO::takeWarnings()` is
-drained by `Builder::readFragmentFromFile` and `Builder::interpretCommand`
+drained by `CifCalculation::getFragment`, `Builder::readFragmentFromFile` and `Builder::interpretCommand`
 into `showMessage`. A new path that loads a CIF has to drain them too.
 
 Export refuses a structure with no lattice (a CIF without a cell is useless);
 the Save As dialog reports `CifIO::lastError()`. Partial occupancy is resolved
-only between entries on the same position; disorder given as separate
-positions (disorder groups) is read as separate atoms.
+between entries on the same position; of each disorder assembly one group is
+kept (#595), and separate positions without group numbers are read as separate
+atoms. A negative group (SHELX PART -n) is placed as a whole and only where it
+clears its own images by 1.6 A.

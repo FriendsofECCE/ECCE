@@ -1508,7 +1508,8 @@ void Builder::makeRoomFor(const wxString& name)
   const string victims[] = {
     NAME_TOOL_ATOM_TABLE, NAME_TOOL_RESIDUE_TABLE, NAME_TOOL_SELECTION,
     NAME_TOOL_SYMMETRY, NAME_TOOL_COORDINATES, NAME_TOOL_DNA_BUILDER,
-    NAME_TOOL_PEPTIDE_BUILDER, NAME_TOOL_SLICER, NAME_TOOL_BUILD
+    NAME_TOOL_PEPTIDE_BUILDER, NAME_TOOL_SLICER, NAME_TOOL_CONSTRAINTS,
+    NAME_TOOL_BUILD
   };
   //  AUI keeps a docked pane's position as a pixel offset from the top of
   //  its dock and leaves the gap before it empty: put this pane directly
@@ -1538,8 +1539,10 @@ void Builder::makeRoomFor(const wxString& name)
       for (size_t i = 0; i < column.size(); ++i) {
         column[i]->Position((int)i);
       }
-      //  Share the column's spare height in favour of the new pane.
-      now.dock_proportion = 300000;
+      //  Share the column's spare height in favour of the new pane, unless
+      //  its floor holds all its controls: it would only get blank space.
+      if (!p_contentFloored.count(now.window) || p_paneFloor[now.window] < need)
+        now.dock_proportion = 300000;
       updatePanes();
       continue;
     }

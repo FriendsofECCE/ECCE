@@ -27,6 +27,7 @@ services.  Running the binary directly is explicitly not supported.
 
 import fcntl
 import os
+import re
 import tempfile
 import shutil
 import select
@@ -166,6 +167,9 @@ class Result(object):
         self.exitedAfterWindow = False
         self.note = None
         self.inspected = None
+        # Seconds run() watched after the window, and whether ready() was true.
+        self.waited = None
+        self.readyMet = None
 
     @property
     def signalName(self):
@@ -277,6 +281,52 @@ def stopServices(display=None):
                            stderr=subprocess.DEVNULL, timeout=120)
 
 
+_liveLog = [lambda: ""]
+
+
+def log_so_far():
+    """What the app run() is watching has written so far."""
+    return _liveLog[0]()
+
+
+def log_has(regex, count=1):
+    """A `ready` function: true once `count` lines match `regex` (re.M).
+
+    Use it with a generous `settle`: the run goes on at once when the lines
+    are there and waits up to settle seconds on a busy machine.
+    """
+    pattern = re.compile(regex, re.M)
+
+    def ready():
+        return len(pattern.findall(log_so_far())) >= count
+    return ready
+
+
+def log_has_all(*conditions):
+    """A `ready` function that is true when every (regex, count) is met."""
+    parts = [log_has(*c) if isinstance(c, tuple) else log_has(c)
+             for c in conditions]
+    return lambda: all(p() for p in parts)
+
+
+def organizer_done(script):
+    """A `ready` function: the Organizer has answered the last command of
+    its ECCE_TEST_ORGANIZER script (the commands run in order)."""
+    lines = [l.strip() for l in open(script).read().splitlines() if l.strip()]
+    # A command can occur several times: wait for all its answers.
+    return log_has(r"^ECCE_TEST_ORGANIZER: %s: .*\n" % re.escape(lines[-1]),
+                   lines.count(lines[-1]))
+
+
+def waited_note(result):
+    """For a failure message: how long run() waited and whether it gave up."""
+    if result.waited is None:
+        return ""
+    return " (waited %.0f s%s)" % (
+        result.waited, "" if result.readyMet in (None, True)
+        else ", gave up at the limit")
+
+
 def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
         inspect=None, ready=None):
     """Start ecce-<name>, wait for a window, watch it, then shut it down.
@@ -342,7 +392,9 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
 
     # Keep watching: the layout-reentrancy class of bug crashes well after
     # the window is up, which a "did it start?" check alone would miss.
-    endSettle = time.time() + settle
+    _liveLog[0] = lambda: b"".join(chunks).decode("utf-8", "replace")
+    settleStart = time.time()
+    endSettle = settleStart + settle
     while time.time() < endSettle:
         if proc.poll() is not None:
             result.returncode = proc.returncode
@@ -360,8 +412,16 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
                               "with status %d" % proc.returncode))
             return result
         if ready is not None and ready():
+            result.readyMet = True
             break
         time.sleep(0.5)
+    else:
+        if ready is not None:
+            result.readyMet = bool(ready())
+    result.waited = time.time() - settleStart
+    if ready is not None:
+        print("  watched %.0f s%s" % (result.waited, "" if result.readyMet
+                                      else ", gave up at the limit"), flush=True)
 
     result.windows = [(wid, title) for wid, title in display.windows()
                       if wid not in before]
@@ -462,3 +522,14 @@ def _drain(proc, chunks=None):
         if data == b"":           # real EOF
             break
         chunks.append(data)
+
+
+def skipUnlessRunnable():
+    """Exit 77 (ctest SKIP) unless an install and Xvfb are here."""
+    import shutil
+    if not os.path.isdir(WRAPPERS) or not installed("builder"):
+        print("SKIP: no ecce-builder under %s" % WRAPPERS)
+        sys.exit(77)
+    if not shutil.which("Xvfb"):
+        print("SKIP: no Xvfb")
+        sys.exit(77)

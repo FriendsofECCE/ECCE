@@ -208,6 +208,14 @@ class Cp2kTheoryPanel(EccePanel):
                                      label="Spin:",
                                      export=1)
         spinSizer.AddWidget(self.spinType)
+        # Not greyed for Restricted: a multiplicity above 1, unknown here,
+        # makes the run unrestricted.
+        self.spinDensityCube = EcceCheckBox(self,
+                                            label=" Spin density (cube file)",
+                                            name="ES.Theory.GPW.SpinDensityCube",
+                                            default=False,
+                                            export=1)
+        spinSizer.AddWidget(self.spinDensityCube)
         self.panelSizer.Add(spinSizer)
 
         # DFT+U (Dudarev U-J).  The elements are typed because the dialog

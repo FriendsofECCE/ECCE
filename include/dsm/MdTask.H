@@ -72,6 +72,7 @@ class MdTask : virtual public PropertyTask
     string getOriginalFragmentName() const;
     string getOutputFragmentName() const;
     string getInputFragmentName() const;
+    string getBeadsName() const;
     string getRestartName() const;
     string getTopologyName() const;
     string getMdOutputName() const;

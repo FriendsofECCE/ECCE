@@ -39,6 +39,12 @@
 #include "util/Event.H"
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
+#include "inv/nodes/SoSwitch.H"
+#include "inv/nodes/SoSeparator.H"
+#include "inv/nodes/SoMaterial.H"
+#include "inv/nodes/SoLightModel.H"
+#include "inv/nodes/SoSphere.H"
+#include "inv/nodes/SoTranslation.H"
 #include "wxviz/SGViewer.H"
 #include "DensityProfilePanel.H"
 #include "XYPlotCanvas.H"
@@ -169,6 +175,7 @@ DensityProfilePanel::DensityProfilePanel(IPropCalculation *calculation,
 DensityProfilePanel::~DensityProfilePanel()
 {
   *p_alive = nullptr;
+  clearMarker();
   cancelAverage();
   unsubscribe();
 }
@@ -368,6 +375,11 @@ void DensityProfilePanel::build()
     p_moreOpen = open;
   }
 
+  p_plot->setPointHandler([this](int c, int i) { markPoint(c, i); });
+  Bind(wxEVT_SHOW, [this](wxShowEvent& e) {
+    if (!e.IsShown()) clearMarker();
+    e.Skip();
+  });
   Bind(wxEVT_CHOICE, &DensityProfilePanel::onControl, this);
   Bind(wxEVT_CHECKBOX, &DensityProfilePanel::onControl, this);
   Bind(wxEVT_CHECKLISTBOX, &DensityProfilePanel::onControl, this);
@@ -671,6 +683,10 @@ void DensityProfilePanel::recompute()
   std::function<bool(AverageJob&)> work;
   std::shared_ptr<DensityPlane::Evaluator> ev = p_eval;
   p_marks.clear();
+  //  Kept for markPoint() only with the curves they belong to: a stopped job
+  //  leaves the old curves drawn.
+  LineProfile::Line markLine = p_lastLine;
+  std::vector<double> markCentre(p_lastCentre, p_lastCentre + 3);
   //  Short labels that name the quantity, so they fit a small plot.
   const wxString length = bohr ? wxString("bohr") : U("Å");
   const wxString perVol = length + U("⁻³");
@@ -693,6 +709,7 @@ void DensityProfilePanel::recompute()
     if (p_eval->symbols.size() * std::max<size_t>(1, specs.size()) > 1500)
       opt.lebedev = 110;
     const std::vector<double> centre(c, c + 3);
+    markCentre = centre;
     work = [ev, centre, opt, specs](AverageJob& job) {
       job.axis = RadialDist::grid(opt);
       return specs.empty() || RadialDist::compute(*ev, centre.data(), opt, specs, job.curves,
@@ -708,6 +725,7 @@ void DensityProfilePanel::recompute()
     if (a == b) {
       p_plot->clearCurves();
       p_plot->clearVLines();
+      clearMarker();
       p_text->SetValue("Choose two different atoms.");
       return;
     }
@@ -715,6 +733,7 @@ void DensityProfilePanel::recompute()
         p_shift->GetValue(),
         p_shiftDir->GetSelection() == 0);
     line.radius = p_cylinder->GetValue();
+    markLine = line;
     const LineProfile::Quantity q = quantity == 3 ? LineProfile::PLANE
         : quantity == 2 ? LineProfile::PSI
         : quantity == 1 ? LineProfile::PSI2 : LineProfile::DENSITY;
@@ -745,6 +764,11 @@ void DensityProfilePanel::recompute()
   const std::vector<double>& axis = job.axis;
   p_marks = job.marks;
   p_axis = axis;
+  p_lastAtomMode = atom;
+  p_lastLine = markLine;
+  std::copy(markCentre.begin(), markCentre.end(), p_lastCentre);
+  p_axisToAng = bohr ? BOHR_ANG : 1.0;
+  clearMarker();                       // it belonged to the old curves
   p_shown = curves;
   p_sumError = -1.0;
   p_sumPeak = 0.0;
@@ -852,6 +876,7 @@ void DensityProfilePanel::recompute()
   if (p_sumError >= 0)
     text += wxString::Format("contributions sum to the total: max deviation %.1e (total peak %.4g)\n",
                              p_sumError, p_sumPeak);
+  p_resultText = text;
   p_text->SetValue(text);
   p_plot->Refresh();
   };
@@ -1271,6 +1296,58 @@ bool DensityProfilePanel::setShift(double angstrom, bool outOfPlane)
   return true;
 }
 
+//  A temporary mark in the 3-D scene, in the same property switch every time.
+//  Line: a small ball at that place on the line.  Atom average: a see-through
+//  shell of that radius about the atom.
+bool DensityProfilePanel::markPoint(int curve, int index)
+{
+  if (!p_ok || !p_vizfw) return false;
+  double x;
+  if (!p_plot->pointX(curve, index, &x)) return false;
+  const double ang = x * p_axisToAng;
+  if (p_lastAtomMode) {
+    for (int d = 0; d < 3; d++) p_markAt[d] = p_lastCentre[d];
+    p_markRadius = ang;
+  } else {
+    for (int d = 0; d < 3; d++) p_markAt[d] = p_lastLine.origin[d] + ang * p_lastLine.unit[d];
+    p_markRadius = 0;
+  }
+  p_marked = true;
+  SGContainer& sg = getFW().getSceneGraph();
+  SoSwitch *sw = sg.getPropertySwitch("DensityProfileMarker");
+  sw->removeAllChildren();
+  SoSeparator *sep = new SoSeparator;
+  SoLightModel *light = new SoLightModel;
+  light->model = SoLightModel::BASE_COLOR;
+  sep->addChild(light);
+  SoMaterial *mat = new SoMaterial;
+  mat->diffuseColor.setValue(1.0f, 0.5f, 0.0f);
+  if (p_markRadius > 0) mat->transparency = 0.8f;
+  sep->addChild(mat);
+  SoTranslation *at = new SoTranslation;
+  at->translation.setValue((float)p_markAt[0], (float)p_markAt[1], (float)p_markAt[2]);
+  sep->addChild(at);
+  SoSphere *ball = new SoSphere;
+  ball->radius = p_markRadius > 0 ? (float)p_markRadius : 0.15f;
+  sep->addChild(ball);
+  sw->addChild(sep);
+  sw->whichChild = SO_SWITCH_ALL;
+  getFW().getViewer().refreshRenderArea();
+  p_text->SetValue(p_resultText + wxString::Format(
+      p_lastAtomMode ? "Marked in the 3-D view: sphere of radius %.3f A about the atom\n"
+                     : "Marked in the 3-D view: %.3f A along the line\n", ang));
+  return true;
+}
+
+void DensityProfilePanel::clearMarker()
+{
+  if (!p_marked) return;
+  p_marked = false;
+  if (!p_vizfw) return;
+  getFW().getSceneGraph().getPropertySwitch("DensityProfileMarker")->whichChild = SO_SWITCH_NONE;
+  getFW().getViewer().refreshRenderArea();
+}
+
 //  The canvas lays itself out when painted; a scripted zoom needs a view.
 bool DensityProfilePanel::zoom(const std::string& what)
 {
@@ -1379,6 +1456,9 @@ std::string DensityProfilePanel::state() const
   if (!p_ok) return "ok 0\n";
   std::string s = "ok 1\n";
   char buf[400];
+  snprintf(buf, sizeof buf, "marker %d %.4f %.4f %.4f %.4f\n", p_marked ? 1 : 0, p_markAt[0],
+           p_markAt[1], p_markAt[2], p_markRadius);
+  s += buf;
   snprintf(buf, sizeof buf, "progress %d\nstopped %d\n", p_progressShown ? 1 : 0,
            p_text->GetValue().StartsWith("Stopped.") ? 1 : 0);
   s += buf;

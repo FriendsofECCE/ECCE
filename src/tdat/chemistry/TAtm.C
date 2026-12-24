@@ -110,7 +110,8 @@ TAtm::TAtm(const char *tagString, const double* coord, const string& suffix)
 
   strcpy(p_atomName,"");
   strcpy(p_atomType,"    ");
-  strcpy(p_atomicSymbol,TPerTab::canonicalSymbol(tagString).c_str());
+  strncpy(p_atomicSymbol,TPerTab::canonicalSymbol(tagString).c_str(),3);
+  p_atomicSymbol[3] = '\0';
   p_partialCharge = 0.0;
   p_chargeGroup = 1;
   p_polarizationGroup = 0;
@@ -717,7 +718,8 @@ void TAtm::connectedAtoms(vector<TAtm*> & result, const char* atomSym) const
 void TAtm::atomicSymbol(const string&symbol)
 { 
   string canon = TPerTab::canonicalSymbol(symbol);
-  strcpy(p_atomicSymbol,canon.c_str());
+  strncpy(p_atomicSymbol,canon.c_str(),3);
+  p_atomicSymbol[3] = '\0';
   p_bead = 0;
   setMostAbundantIsotopeMass(canon);
 }
@@ -736,7 +738,7 @@ void TAtm::atomType(const char *value)
 {
   string svalue(value);
   STLUtil::stripLeadingAndTrailingWhiteSpace(svalue);
-  strcpy(p_atomType,svalue.c_str());
+  strncpy(p_atomType,svalue.c_str(),4);
   p_atomType[4] = '\0';
 
 // make sure that remaining spaces are blank

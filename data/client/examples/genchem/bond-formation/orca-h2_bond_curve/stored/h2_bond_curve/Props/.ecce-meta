@@ -20,6 +20,8 @@ QUADPOLE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 SCANCOORD	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 SCANENERGY	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 SCANGEOM	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCFCONVVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCFITERVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TWOELEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <set>
 #include "util/LiveCount.H"
 #include <iostream>
   using std::cerr;
@@ -33,6 +35,7 @@
 #include "util/CompareOps.H"
 
 #include "tdat/BeadTypes.H"
+#include "tdat/LigandSelect.H"
 #include "tdat/SingleGrid.H"
 #include "tdat/PropGrids.H"
 #include "tdat/PropVecGrid.H"
@@ -2272,7 +2275,7 @@ double SGContainer::displayedSphereRadius(int idx)
    if (!frag || idx < 0 || idx >= (int)frag->numAtoms()) return 0.0;
    TAtm *atm = frag->atomRef(idx);
    DisplayStyle style = atm->displayStyle();
-   if (!style.isDisplayed()) return 0.0;
+   if (!style.isDisplayed() || isHiddenWater(idx)) return 0.0;
    DisplayStyle::Style s = style.getStyle();
    if (s != DisplayStyle::BALLWIRE && s != DisplayStyle::BALLSTICK &&
        s != DisplayStyle::CPK && s != DisplayStyle::STICK) return 0.0;
@@ -2387,6 +2390,29 @@ int SGContainer::drawnBondCount() const
 }
 
 
+void SGContainer::setWaterDisplay(WaterDisplay show)
+{
+   p_waterDisplay = show;
+   touchChemDisplay();
+}
+
+
+void SGContainer::findHiddenWater(SGFragment *frag)
+{
+   p_hiddenWater.clear();
+   p_numHiddenWater = 0;
+   if (p_waterDisplay == WATER_SHOWN ||
+       (p_waterDisplay == WATER_AUTO && frag->numBeads() == 0)) return;
+   vector<bool> water = LigandSelect::waterAtoms(*frag);
+   const int count = std::count(water.begin(), water.end(), true);
+   const int n = frag->numAtoms();
+   if (count == 0 ||
+       (p_waterDisplay == WATER_AUTO && (2 * count <= n || count == n))) return;
+   p_hiddenWater.swap(water);
+   p_numHiddenWater = count;
+}
+
+
 /**
  * Update mapping of atoms to ChemDisplay nodes.
  */
@@ -2430,6 +2456,7 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
 {
    frag->updateBeadColours();
    if (frag->numBeads() > 0) loadBeadRows();
+   findHiddenWater(frag);
    updateNMVecStarts();
 #ifdef timertests
   ETimer t,T;
@@ -2492,6 +2519,7 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
       }
       for (k = 0; k < numbatoms; k++ ) {
          TAtm *atm = frag->atomRef(k);
+         if (isHiddenWater(k)) continue;
          style = atm->displayStyle();
          name = style.getName();
          //cout << "atom style name = " << name << endl;
@@ -2535,6 +2563,8 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
       }
       for (k = 0; k < numbbonds; k++ )
       {
+         if (isHiddenWater(frag->getBondFrom(k)) ||
+             isHiddenWater(frag->getBondTo(k))) continue;
          style = frag->getBondStyle(k);
          name = style.getName();
          //cout << "bond style name = " << name << endl;
@@ -2648,13 +2678,21 @@ void SGContainer::removeUnusedStyles()
    // Remove empty styles.
    // doesn't currently account for residues
    if (p_displays.size() > 1) {
+      // The style of hidden water is needed when it is shown again: an atom
+      // whose style has no display is not drawn.
+      std::set<string> waterStyles;
+      if (SGFragment *frag = p_numHiddenWater > 0 ? getFragment() : 0)
+         for (int i = 0; i < frag->numAtoms(); i++)
+            if (isHiddenWater(i))
+               waterStyles.insert(frag->atomRef(i)->displayStyle().getName());
       vector<ChemDisplay*>::iterator cdit = p_displays.begin();
       vector<ChemDisplayParam*>::iterator cdpit = p_displayParams.begin();
       vector<DisplayDescriptor>::iterator cdn = p_displayDescs.begin();
       for (int idx=p_displayParams.size()-1; idx>=0; idx--) {
          if (p_displays[idx]->atomIndex.getNum() == 0 &&
                p_displays[idx]->bondIndex.getNum() == 0 && 
-               p_displays[idx]->residueIndex.getNum() == 0) {
+               p_displays[idx]->residueIndex.getNum() == 0 &&
+               waterStyles.count(p_displayDescs[idx].getName()) == 0) {
             // Remove Node from SceneGraph
             p_dynamicStyles->removeChild(idx);
 
@@ -2818,7 +2856,7 @@ void SGContainer::selectAll()
    TAtm *atom;
    for (idx=0; idx<numAtoms; idx++) {
       atom = (*atoms)[idx];
-      if (atom->displayStyle().isDisplayed()) {
+      if (atom->displayStyle().isDisplayed() && !isHiddenWater(idx)) {
          atomHighLight->push_back(idx);
       }
    }
@@ -2829,7 +2867,9 @@ void SGContainer::selectAll()
    // Used cached bond list for speed
    // Note that this is a ChemBaseData virtual so we have to stick with an int
    for (idx=0; idx<numBonds; idx++) {
-      if (frag->getBondStyle(idx).getStyle() != (int)DisplayStyle::DNONE) {
+      if (frag->getBondStyle(idx).getStyle() != (int)DisplayStyle::DNONE &&
+          !isHiddenWater(frag->getBondFrom(idx)) &&
+          !isHiddenWater(frag->getBondTo(idx))) {
          bondHighLight->push_back(idx);
       }
    }

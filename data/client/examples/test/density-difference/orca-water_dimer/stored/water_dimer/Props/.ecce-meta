@@ -14,6 +14,8 @@ ONEELEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 ORBENG	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 ORBOCC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 PE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCFCONVVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCFITERVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TWOELEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

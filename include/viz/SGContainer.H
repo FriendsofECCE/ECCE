@@ -89,6 +89,17 @@ public:
     // nothing is replicated, folded or saved with it.  Copied; 0 removes it.
     void setFrameBox(const LatticeDef *box);
     const LatticeDef *frameBox() const { return p_frameBox; }
+    // Water is left out of the picture, never out of the structure.
+    // WATER_AUTO hides it only where it covers a bead system: more than half
+    // of the atoms, and not all of them.
+    enum WaterDisplay { WATER_AUTO, WATER_SHOWN, WATER_HIDDEN };
+    void setWaterDisplay(WaterDisplay show);
+    int numHiddenWater() const { return p_numHiddenWater; }
+    // What the menu entry shows: off also when there is no water to hide.
+    bool waterIsOff() const
+      { return p_waterDisplay == WATER_HIDDEN || p_numHiddenWater > 0; }
+    bool isHiddenWater(int idx) const
+      { return idx >= 0 && idx < (int)p_hiddenWater.size() && p_hiddenWater[idx]; }
     virtual void touchChemDisplay();
     virtual void touchChemDisplay(SGFragment* frag);
     // Atoms the ChemDisplay nodes were told to draw, by element symbol.
@@ -317,6 +328,10 @@ SoINTERNAL public:
      * - necessary because inventor node names get munged,
      * - and to report back to gui what the syles are */
     vector<DisplayDescriptor> p_displayDescs;
+    void findHiddenWater(SGFragment *frag);
+    WaterDisplay p_waterDisplay = WATER_AUTO;
+    vector<bool> p_hiddenWater;   // per atom; empty: none hidden
+    int p_numHiddenWater = 0;
     /** One ChemDisplay per style */
     vector<ChemDisplay*> p_displays;
     /** One ChemDisplayParam per style */

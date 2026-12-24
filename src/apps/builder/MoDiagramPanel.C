@@ -18,6 +18,8 @@
 #include <wx/app.h>
 #include <wx/button.h>
 #include <wx/dialog.h>
+#include <wx/filedlg.h>
+#include <wx/choicdlg.h>
 #include <wx/textctrl.h>
 #include <wx/dcbuffer.h>
 #include <wx/link.h>
@@ -94,7 +96,7 @@ IMPLEMENT_DYNAMIC_CLASS(MoDiagramPanel, VizPropertyPanel)
 MoDiagramPanel::MoDiagramPanel()
   : p_fragmentation(MoFragments::NOT_BUILT),
     p_canvas(0), p_fragPanel(0), p_fragToggle(0), p_optToggle(0), p_optSizer(0), p_optRow(0), p_optViews(0), p_optOpen(true), p_fragWasOpen(false), p_fragments(0), p_autoFragments(0), p_construction(0), p_piOnly(0), p_showAll(0), p_ligandField(0),
-    p_about(0), p_pickFirst(0), p_pickSecond(0), p_compute(0),
+    p_about(0), p_export(0), p_pickFirst(0), p_pickSecond(0), p_compute(0),
     p_pickA(-1), p_pickB(-1), p_pickEnvDone(false),
     p_building(false), p_rebuildPending(false), p_refreshWhenShown(false)
 {
@@ -106,7 +108,7 @@ MoDiagramPanel::MoDiagramPanel(IPropCalculation *calculation,
       const wxSize& size, long style, const wxString& name)
   : p_fragmentation(MoFragments::NOT_BUILT),
     p_canvas(0), p_fragPanel(0), p_fragToggle(0), p_optToggle(0), p_optSizer(0), p_optRow(0), p_optViews(0), p_optOpen(true), p_fragWasOpen(false), p_fragments(0), p_autoFragments(0), p_construction(0), p_piOnly(0), p_showAll(0), p_ligandField(0),
-    p_about(0), p_pickFirst(0), p_pickSecond(0), p_compute(0),
+    p_about(0), p_export(0), p_pickFirst(0), p_pickSecond(0), p_compute(0),
     p_pickA(-1), p_pickB(-1), p_pickEnvDone(false),
     p_building(false), p_rebuildPending(false), p_refreshWhenShown(false)
 {
@@ -580,6 +582,10 @@ void MoDiagramPanel::buildFragmentChooser(wxSizer *sizer)
                       "what is left out");
   row->Add(p_about, 0, wxALIGN_CENTER_VERTICAL|wxALL, 4);
 
+  p_export = new wxButton(this, wxID_ANY, _("Export..."), wxDefaultPosition, wxDefaultSize);
+  p_export->SetToolTip("Save the model diagram as SVG or PNG, without the calculation column");
+  row->Add(p_export, 0, wxALIGN_CENTER_VERTICAL|wxALL, 4);
+
   p_autoFragments = new ewxCheckBox(p_fragPanel, wxID_ANY, _("Choose fragments"));
   p_autoFragments->SetValue(false);
   //  AN OVERRIDE, NOT A MODE.
@@ -722,6 +728,7 @@ void MoDiagramPanel::buildFragmentChooser(wxSizer *sizer)
   p_showAll->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onFragmentChanged, this);
   p_ligandField->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onFragmentChanged, this);
   p_about->Bind(wxEVT_BUTTON, &MoDiagramPanel::onAbout, this);
+  p_export->Bind(wxEVT_BUTTON, &MoDiagramPanel::onExport, this);
 
   p_fragments->Enable(false);
 
@@ -811,6 +818,44 @@ void MoDiagramPanel::setAufbauToScale(bool toScale)
   if (p_aufbau == 0) return;
   p_aufbauScale->SetValue(toScale);
   p_aufbau->setToScale(toScale);
+}
+
+
+bool MoDiagramPanel::exportModel(const string& path, int scale)
+{
+  if (p_atomView || p_canvas == 0) return false;
+  wxSize size = p_canvas->GetClientSize();
+  if (size.x < 400 || size.y < 300) size = wxSize(900, 700);
+  const wxString file = wxString::FromUTF8(path.c_str());
+  const bool svg = file.Lower().EndsWith(wxT(".svg"));
+  return p_canvas->exportModel(file, svg, size, std::max(1, std::min(4, scale)));
+}
+
+
+void MoDiagramPanel::onExport(wxCommandEvent& WXUNUSED(event))
+{
+  wxFileDialog dlg(this, _("Export the model diagram"), wxEmptyString, wxT("modiagram.svg"),
+                   _("SVG (*.svg)|*.svg|PNG (*.png)|*.png"),
+                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  if (dlg.ShowModal() != wxID_OK) return;
+  wxString path = dlg.GetPath();
+  const bool png = dlg.GetFilterIndex() == 1;
+  const wxString want = png ? wxT(".png") : wxT(".svg");
+  if (!path.Lower().EndsWith(want)) path += want;
+  int scale = 1;
+  if (png) {
+    wxArrayString sizes;
+    sizes.Add(_("Window size")); sizes.Add(_("2 times")); sizes.Add(_("3 times"));
+    const int pick = wxGetSingleChoiceIndex(_("Picture size"), _("Export the model diagram"), sizes, this);
+    if (pick < 0) return;
+    scale = pick + 1;
+  }
+  const bool ok = exportModel(string(path.utf8_str()), scale);
+  p_status->SetLabel(ok ? wxString::Format(_("Saved %s"), path)
+                        : _("The model diagram could not be saved."));
+  p_status->Wrap(std::max(200, GetClientSize().GetWidth() - 8));
+  p_status->Show();
+  Layout();
 }
 
 

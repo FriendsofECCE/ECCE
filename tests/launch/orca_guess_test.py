@@ -333,6 +333,18 @@ def main():
     args = ap.parse_args()
     build = harness.buildtree.find(args.build)
 
+    # The version note at launch (#404): the two patterns of ORCA.edml.
+    edml = open(os.path.join(os.path.dirname(__file__), "..", "..", "data",
+                             "client", "cap", "ORCA.edml")).read()
+    outPat = re.search(r"<OrbitalVersionOutputPattern>(.*?)<", edml).group(1)
+    pathPat = re.search(r"<OrbitalVersionPathPattern>(.*?)<", edml).group(1)
+    m = re.search(outPat, "   Program Version 6.1.1  -  RELEASE   -", re.I)
+    check(m is not None and m.group(1) == "6", "output header gives major version 6")
+    m = re.search(pathPat, "/opt/orca/orca_5_0_4_linux_x86-64/orca", re.I)
+    check(m is not None and m.group(1) == "5", "registered path gives major version 5")
+    check(re.search(pathPat, "/usr/local/bin/orca", re.I) is None,
+          "a path without a version says nothing")
+
     orca = findOrca()
     if not orca:
         harness.skip("ORCA 6 is not installed under /opt/orca")

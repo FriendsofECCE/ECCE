@@ -52,6 +52,7 @@
 #include "wxgui/ewxNonBoldLabel.H"
 #include "XYPlotCanvas.H"
 #include "tdat/FrameTimes.H"
+#include "EnergyUnitPref.H"
 #include "StepPlotAxes.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -100,6 +101,8 @@ GeomTracePropertyPanel::GeomTracePropertyPanel()
     p_patterns(NULL),
     p_plotCtrl(NULL),
     p_playback(NULL),
+    p_energyUnit(NULL),
+    p_scfNote(NULL),
     p_propChoice(NULL),
     p_delay(500),
     p_repeat(NULL),
@@ -124,6 +127,8 @@ GeomTracePropertyPanel::GeomTracePropertyPanel(IPropCalculation *calculation,
     p_patterns(NULL),
     p_plotCtrl(NULL),
     p_playback(NULL),
+    p_energyUnit(NULL),
+    p_scfNote(NULL),
     p_propChoice(NULL),
     p_delay(500),
     p_repeat(NULL),
@@ -264,6 +269,11 @@ void GeomTracePropertyPanel::initialize()
   }
   p_propChoice->Bind(wxEVT_CHOICE, &GeomTracePropertyPanel::OnPropChoice, this);
   sizer->Add(p_propChoice, 1, wxALIGN_CENTER_VERTICAL);
+  p_energyUnit = new wxChoice(this, wxID_ANY);
+  EnergyUnitPref::fill(p_energyUnit, EnergyUnitChoice::absoluteChoices(),
+                       EnergyUnitChoice::KJ);
+  p_energyUnit->Bind(wxEVT_CHOICE, &GeomTracePropertyPanel::OnEnergyUnit, this);
+  sizer->Add(p_energyUnit, 0, wxALIGN_CENTER_VERTICAL|wxLEFT, 6);
   GetSizer()->Add(sizer, 0, wxEXPAND|wxALL, 2);
 
   buildPatternTable();
@@ -274,6 +284,10 @@ void GeomTracePropertyPanel::initialize()
   p_plotCtrl = new XYPlotCanvas(this);
   p_plotCtrl->setPointHandler([this](int, int index) { OnPointClick(0, index); });
   GetSizer()->Add(p_plotCtrl, 1, wxEXPAND);
+  // Its own line under the plot, not among the controls; hidden when empty.
+  p_scfNote = new wxStaticText(this, wxID_ANY, wxEmptyString);
+  p_scfNote->Hide();
+  GetSizer()->Add(p_scfNote, 0, wxEXPAND | wxLEFT | wxRIGHT, 5);
 
   sizer = new wxBoxSizer(wxHORIZONTAL);
   // delay
@@ -414,6 +428,19 @@ void GeomTracePropertyPanel::fillPlot()
   //  whole Props folder, and the answer crashed the parser.
   if (p_currentProp.empty()) return;
 
+  if (p_scfNote) {
+    PropVector *conv = dynamic_cast<PropVector*>(
+        getCalculation()->getProperty("SCFCONVVEC"));
+    const wxString note = conv ? StepPlotAxes::scfNote(conv->values())
+                               : wxString();
+    if (note != p_scfNote->GetLabel()) {
+      p_scfNote->SetLabel(note);
+      p_scfNote->Show(!note.empty());
+      p_scfNote->Wrap(GetClientSize().GetWidth() - 10);
+      Layout();
+    }
+  }
+
   PropVector *prop = dynamic_cast<PropVector*>(
           ResultsFromCalc::property(getCalculation(), p_currentProp));
 
@@ -441,7 +468,9 @@ void GeomTracePropertyPanel::fillPlot()
   p_plotCtrl->setIntegerX(false);
   const StepPlotAxes::Shaped shaped =
       timed ? StepPlotAxes::Shaped()
-            : StepPlotAxes::shape(p_currentProp, prop->units(), arrayData);
+            : StepPlotAxes::shape(
+                  p_currentProp, prop->units(), arrayData,
+                  EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
   if (!timed && !shaped.y.empty()) arrayData = shaped.y;
   const int curve = p_plotCtrl->addCurve(stepData, arrayData,
                                          timed ? name : wxString());
@@ -480,6 +509,14 @@ void GeomTracePropertyPanel::OnToolClick(wxCommandEvent& event)
     fillPlot();
   }
   saveSettings();
+}
+
+
+void GeomTracePropertyPanel::OnEnergyUnit(wxCommandEvent&)
+{
+  EnergyUnitPref::set(
+      EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
+  fillPlot();
 }
 
 

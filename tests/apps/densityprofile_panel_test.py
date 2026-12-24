@@ -103,6 +103,12 @@ dppng {t}-hcn-pi-shifted 1000 650
 dpshift 0
 dpfollow 3
 dpstate
+dpmark 0 200
+dpstate
+dpmark 0 600
+dpstate
+dpmark off
+dpstate
 plotshot {t}-hcn 0 0 Density Profile:docked
 hold 1
 """,
@@ -284,6 +290,12 @@ def checkHcn(first, sel):
         p.append("shifted pi orbital: message %s shift %s" % (sel[5].get("s_message"), sel[5].get("s_shift")))
     if sel[6].get("s_ticked") != "3":
         p.append("following an MO: ticked %s" % sel[6].get("s_ticked"))
+    if len(sel) >= 10:
+        m1, m2, m3 = (sel[i].get("s_marker", "").split() for i in (7, 8, 9))
+        if m1[:1] != ["1"] or m2[:1] != ["1"] or m1[1:4] == m2[1:4]:
+            p.append("marker: first %s, second %s (it must move)" % (m1, m2))
+        if m3[:1] != ["0"]:
+            p.append("marker not removed: %s" % m3)
     return p
 
 

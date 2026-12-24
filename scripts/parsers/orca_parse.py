@@ -101,8 +101,8 @@ def orca_scangeom(key, runtype, data):
             frame(b"SCANGEOM", coords, units=True)
 
 
-def orca_ircgeom(key, runtype, data):
-    if not search(r"IRC", runtype, re.I):
+def orca_ircgeom(key, runtype, data, wanted=r"IRC"):
+    if not search(wanted, runtype, re.I):
         return
     # The monitor followed the _F/_B files during the run (orca.irctrj): every
     # frame is stored already, and a time series cannot be replaced.
@@ -127,6 +127,27 @@ def orca_ircgeom(key, runtype, data):
             labels = b"".join(b" %d-X" % i for i in range(1, n + 1))
             emit(b"key: IRCGEOM\nsize:\n1 " + raw_n + b" 3\nrowlabels:\n" + labels +
                  b"\ncolumnlabels:\nX Y Z\nvalues:\n" + b"\n".join(coord) + b"\nEND\n")
+
+
+def orca_nebgeom(key, runtype, data):
+    # The converged path of NEB/NEB-CI/NEB-TS is one xyz frame per image
+    # (<input>_MEP_trj.xyz); it goes to the IRC Path panel's IRCGEOM.
+    orca_ircgeom(key, runtype, data, r"NEB")
+
+
+def orca_nebpath(key, runtype, data):
+    # The final "PATH SUMMARY" table: "image [dist] E(Eh) dE max(Fp) RMS(Fp)".
+    # The extra "TS" row of NEB-TS is the interpolated saddle point, not an
+    # image of the path, so it is left out and the rows match the xyz frames.
+    if not search(r"NEB", runtype, re.I):
+        return
+    energy = []
+    for line in lines(data):
+        m = search(rb"^\s*\d+\s+(?:\d+\.\d+\s+)?(-\d+\.\d+)\s+-?\d+\.\d+\s+\d+\.\d+\s+\d+\.\d+", line)
+        if m:
+            energy.append(m.group(1))
+    if len(energy) >= 2:
+        vectors(b"IRC", [(str(i).encode("ascii"), e) for i, e in enumerate(energy)])
 
 
 def orca_scan(key, runtype, data):
@@ -194,6 +215,8 @@ def orca_geomtrace(key, runtype, data):
         write(os.path.join(key, "orcaIrcXyz"), b"".join(
             s + c + b"\n" for s, c in zip(symbols, coord)))
     if coord:
+        # orca.energy stores a trace energy only for a structure sent here.
+        write(os.path.join(key, "orcaTraceStep"), b"")
         labels = b"".join(b" %d-" % i + s for i, s in enumerate(symbols, 1))
         frame(b"GEOMTRACE", coord, labels, True)
 

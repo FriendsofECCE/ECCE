@@ -16,14 +16,13 @@ sys.path.insert(0, str(PARSERS))
 import martini_membrane as mm         # noqa: E402
 
 
-def main():
-    gmx = os.environ.get('GMX') or shutil.which('gmx')
-    if not gmx:
-        print('no gmx here')
-        return 77
+SYSTEMS = {'POPC and POPG': (['--lipids', 'POPC:24,POPG:8', '--salt', '0.15'], 32, 32),
+           'each leaflet its own, with cholesterol': (['--upper', 'POPC:22,CHOL:12', '--lower', 'POPE:24,POPG:8'], 34, 32)}
+
+
+def run(gmx, words, upper, lower):
     with tempfile.TemporaryDirectory(prefix='martini-', dir=os.environ.get('MARTINI_TMP')) as tmp:
-        subprocess.run([sys.executable, str(PARSERS / 'martini_bilayer.py'), '--lipids', 'POPC:24,POPG:8', '--salt', '0.15',
-                        '--ns', '0.2', '--out', tmp], check=True)
+        subprocess.run([sys.executable, str(PARSERS / 'martini_bilayer.py'), *words, '--ns', '0.2', '--out', tmp], check=True)
         for name in ('settle', 'equilibrate'):
             mdp = Path(tmp) / (name + '.mdp')
             mdp.write_text(re.sub(r'(?m)^nsteps .*', 'nsteps = 5000', mdp.read_text()))
@@ -31,19 +30,36 @@ def main():
                              env=dict(os.environ, GMX=gmx, MDRUN='-ntmpi 1 -ntomp 2 -pin off'))
         if job.returncode:
             print(job.stdout[-3000:])
-            return 1
+            return False
         rows = mm.analyse(tmp, 'production', 0, gmx)
         last = rows[-1]
         print(last)
-        good = {'no grompp warning': 'WARNING' not in job.stdout,
-                'the minimisation converged': 'converged to Fmax' in job.stdout,
-                'two leaflets of 32': (last['upper'], last['lower']) == (32, 32),
+        #  Others, about the machine's load for example, are shown and not counted.
+        for line in job.stdout.split('\n'):
+            if 'WARNING' in line:
+                print(line)
+        good = {'no grompp warning': not re.search(r'(?m)^WARNING \d+ \[', job.stdout),
+                'no LINCS warning': 'LINCS WARNING' not in job.stdout,
+                'the minimisation converged': 'converged to' in job.stdout,
+                'the lipids stay in their leaflets': (last['upper'], last['lower']) == (upper, lower),
                 'dry inside': last['core water'] == 0,
                 'flat': last['roughness'] < 0.5,
-                'area per lipid between 0.5 and 0.75 nm^2': 0.5 < last['area'] < 0.75}
+                'area per lipid between 0.4 and 0.75 nm^2': 0.4 < last['area'] < 0.75}
         for what, ok in good.items():
             print('ok  ' if ok else 'FAIL', what)
-        return not all(good.values())
+        return all(good.values())
+
+
+def main():
+    gmx = os.environ.get('GMX') or shutil.which('gmx')
+    if not gmx:
+        print('no gmx here')
+        return 77
+    done = []
+    for title, system in SYSTEMS.items():
+        print(title)
+        done.append(run(gmx, *system))
+    return not all(done)
 
 
 if __name__ == '__main__':

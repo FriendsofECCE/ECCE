@@ -51,8 +51,10 @@ my $PD_KEY_BEGIN        = 'begin';	# canonical form of rule key Begin
 my $PD_KEY_END          = 'end';	# canonical form of rule key End
 my $PD_KEY_FILE         = 'file';	# canonical form of rule key File
 my $PD_KEY_FOLLOW       = 'follow';	# canonical form of rule key Follow
+my $PD_KEY_RELEASE      = 'release';	# canonical form of rule key Release
 my $PD_KEY_ORDER        = 'order';	# position in the descriptor file
 my $PD_KEY_FREQ         = 'frequency';	# canonical form of rule key Frequency
+my $PD_KEY_BATCH        = 'batch';	# canonical form of rule key Batch, read by the job store
 my $PD_KEY_LINES        = 'lines';	# canonical form of rule key Lines
 my $PD_KEY_PREFIX       = 'prefix';	# canonical form of rule key Prefix
 my $PD_KEY_SCRIPT       = 'script';	# canonical form of rule key Script
@@ -159,6 +161,12 @@ my %gPdTableFollow;
 my $gFollowLast = 0;	# when the followed files were last read
 my $gBookmarkLast;	# bookmark of the last block sent, for follow blocks
 my %gPdTableFreq;
+# Release=<pattern> (#602): a stage that may take hours starts at this line, so
+# the block Frequency= holds back is delivered there, and again at the end.
+my %gPdTableRelease;	# parse type -> pattern
+my %gPdReleaseRe;	# pattern -> compiled
+my %gReleasePend;	# patterns seen and not yet acted on
+my %gReleased;		# types whose buffered block was delivered
 
 # [PROGRESS] entries (#284).  They are matched against every line, inside
 # property blocks too, and never consume it, so they cannot starve a
@@ -3129,6 +3137,12 @@ sub JobOutputGet
         # inner loop over the current parse file
         while (1)
         {
+            # Not inside a block: the bookmark must be a place to restart from.
+            if (%gReleasePend && !$parseHandle)
+            {
+                &MsgSendBlockRelease($currPos, $currSeq);
+            }
+
             # read next line from job output file
             if ($waitForOutput)
             {
@@ -3247,6 +3261,18 @@ sub JobOutputGet
 
             # Keep track of where we are for restarting
             $currPos += length;
+            if ($live)
+            {
+                foreach my $pat (keys %gPdReleaseRe)
+                {
+                    $gReleasePend{$pat} = 1 if ($_ =~ $gPdReleaseRe{$pat});
+                }
+                # before the line is used: it may itself begin a long block
+                if (%gReleasePend && !$parseHandle)
+                {
+                    &MsgSendBlockRelease($currPos - length, $currSeq);
+                }
+            }
             &FollowRead(0) if (%gPdTableFollow);
 
             if (@gProgList)
@@ -3937,6 +3963,7 @@ sub MsgSendBlockBegin
         # forget previously buffered block, start buffering the current block
         $gMsgBlockBuf{$parseType} = "$count$MSG_SEP";
         $gMsgBlockBufParseType = $parseType;
+        delete $gReleased{$parseType};
     }
     else
     {
@@ -4000,6 +4027,30 @@ sub MsgSendBlockDrop
     {
         delete $gMsgBlockBuf{$parseType};
     }
+}
+
+# --------------------------------------------------------------------------- #
+# Deliver the buffered blocks whose Release line was seen (#602).  They stay
+# buffered, so the end of the job sends what it always did.
+# --------------------------------------------------------------------------- #
+
+sub MsgSendBlockRelease
+{
+    my($pos, $seq) = @_;
+    my $bookmark = $pos;
+    $bookmark .= ":$seq" if ($seq > 0);
+
+    foreach my $k (sort { ($gPdTypeOrder{$a} // 0) <=> ($gPdTypeOrder{$b} // 0)
+                          || $a cmp $b } keys %gMsgBlockBuf)
+    {
+        next if ($gReleased{$k} || !defined $gPdTableRelease{$k}
+                 || !$gReleasePend{$gPdTableRelease{$k}});
+        $gReleased{$k} = 1;
+        $gBookmarkLast = $bookmark;
+        &MsgSend(join $MSG_SEP, $MSG_TYPE_PROP, $bookmark, $k,
+                 $gMsgBlockBuf{$k});
+    }
+    %gReleasePend = ();
 }
 
 # --------------------------------------------------------------------------- #
@@ -4276,7 +4327,9 @@ sub PDFileRead
         $PD_KEY_BEGIN,
         $PD_KEY_END,
         $PD_KEY_FILE,
+        $PD_KEY_BATCH,
         $PD_KEY_FOLLOW,
+        $PD_KEY_RELEASE,
         $PD_KEY_FREQ,
         $PD_KEY_LINES,
         $PD_KEY_PREFIX,
@@ -4539,6 +4592,27 @@ sub PDFileRead
                             . "differs from "
                             . "frequency '$gPdTableFreq{$parseType}' "
                             . "in an earlier instance of this parse type";
+                        last;
+                    }
+                }
+
+                if (exists $pdBuf{$PD_KEY_RELEASE})
+                {
+                    my $pat = $pdBuf{$PD_KEY_RELEASE};
+                    $gPdTableRelease{$parseType} = $pat
+                        unless (exists $gPdTableRelease{$parseType});
+                    if ($gPdTableRelease{$parseType} ne $pat)
+                    {
+                        $errMsg = "line $line of $what '$file': "
+                            . "parse type [$parseType] has two different "
+                            . "Release patterns";
+                        last;
+                    }
+                    $gPdReleaseRe{$pat} = eval { qr/$pat/ };
+                    if (!defined $gPdReleaseRe{$pat})
+                    {
+                        $errMsg = "line $line of $what '$file': bad Release "
+                            . "pattern in parse type [$parseType]: $@";
                         last;
                     }
                 }

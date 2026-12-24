@@ -3,6 +3,8 @@
 
     martini_bilayer.py --lipids POPC:64 --out DIR
     martini_bilayer.py --lipids POPC:48,POPG:16 --salt 0.15 --out DIR
+    martini_bilayer.py --upper POPC:45,CHOL:19 --lower POPE:64 --out DIR
+    martini_bilayer.py --random --lipids POPC:64 --water 8 --out DIR
 
 Writes conf.gro, topol.top, index.ndx, beads.json (what the Viewer needs of
 each bead type), the .mdp files of the steps and run.sh.  Python only.
@@ -23,6 +25,9 @@ BONDED = 'martini_v3.0.0_ffbonded_v2.itp'
 WATERS_PER_BEAD = 4
 WATER_MOLAR = 55.5
 START_AREA = 0.66       # nm^2 per lipid: a little loose, the barostat closes it
+STEROL_AREA = 0.40      # the same for a sterol
+# Main transition in experiment, K; below it the lipid is a gel, not the fluid the class expects.
+MELTS = {'DPPC': 314, 'DSPC': 328, 'DPPG': 314, 'DPPE': 336, 'POPE': 298, 'DMPC': 297}
 RISE = 0.40             # nm between beads along the bilayer normal
 SITE = 0.50             # nm between water sites; W has sigma 0.47
 CHARGED = {1: 'NA', -1: 'CL'}
@@ -55,18 +60,30 @@ class Molecule:
     def __init__(self, name, lines):
         self.name, self.lines = name, lines
         self.beads, self.bonds = [], []
+        self.rigid, self.sites = {}, {}
         section = ''
         for line in lines:
             head = re.match(r'\s*\[\s*(\w+)\s*\]', line)
             words = bare(line)
             if head:
                 section = head.group(1)
-            elif not words:
+            elif not words or words[0].startswith('#'):
                 continue
             elif section == 'atoms':
                 self.beads.append((words[1], words[4], float(words[6]), float(words[7]) if len(words) > 7 else None))
             elif section in ('bonds', 'constraints'):
-                self.bonds.append((int(words[0]) - 1, int(words[1]) - 1))
+                pair = (int(words[0]) - 1, int(words[1]) - 1)
+                # Flexible and rigid forms of one bond stand side by side behind an #ifdef.
+                if pair not in self.bonds and pair[::-1] not in self.bonds:
+                    self.bonds.append(pair)
+                if section == 'constraints':
+                    self.rigid[frozenset(pair)] = float(words[3])
+            elif section == 'virtual_sites3' and words[4] == '4':
+                site, *frame = (int(x) - 1 for x in words[:4])
+                a, b, c = (float(x) for x in words[5:8])
+                self.sites[site] = (frame, a, b, c)
+                # Drawn joined to the bead that places most of it, as in gmx_beads.py.
+                self.bonds.append((site, max(zip((1 - a - b, a, b), frame))[1]))
 
     @property
     def charge(self):
@@ -90,23 +107,53 @@ def molecules(folder):
     return found
 
 
+def sterol_shape(mol, middle):
+    """[(x, y, z)] nm of a sterol of the upper leaflet, ROH at height `middle`: the
+    rigid triangle from its constraints, the virtual sites on it, the tail below."""
+    names = [b[1] for b in mol.beads]
+    low, right, left = names.index('C1'), names.index('R2'), names.index('R1')
+    try:
+        a, b, c = (mol.rigid[frozenset(p)] for p in ((low, right), (low, left), (left, right)))
+    except KeyError:
+        raise BuildError('%s: the ring has no constraints' % mol.name) from None
+    along = (a * a + b * b - c * c) / (2 * b)
+    place = {low: (0.0, 0.0, 0.0), left: (0.0, 0.0, b), right: (math.sqrt(a * a - along * along), 0.0, along)}
+    for site, (frame, p, q, w) in mol.sites.items():
+        o, u, v = (place[i] for i in frame)
+        u, v = [[x - y for x, y in zip(k, o)] for k in (u, v)]
+        normal = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        place[site] = tuple(o[k] + p * u[k] + q * v[k] + w * normal[k] for k in range(3))
+    place[names.index('C2')] = (0.0, 0.0, -0.44)
+    if len(place) != len(names):
+        raise BuildError('%s: a bead this builder cannot place' % mol.name)
+    x, y = (sum(p[k] for p in place.values()) / len(place) for k in (0, 1))
+    top = place[names.index('ROH')][2]
+    return [(place[i][0] - x, place[i][1] - y, place[i][2] - top + middle) for i in range(len(names))]
+
+
+def is_sterol(mol):
+    return {'ROH', 'R1', 'R2', 'C1', 'C2'} <= {b[1] for b in mol.beads}
+
+
 def lipid_shape(mol, middle):
-    """[(x, z)] nm of a lipid of the upper leaflet: a head in one line, two
+    """[(x, y, z)] nm of a lipid of the upper leaflet: a head in one line, two
     linker beads side by side at height `middle`, a tail below each."""
+    if is_sterol(mol):
+        return sterol_shape(mol, middle)
     names = [b[1] for b in mol.beads]
     if 'GL1' not in names or 'GL2' not in names or 'PO4' not in names:
-        raise BuildError('%s is not a phospholipid with two tails; this builder makes no other lipid yet' % mol.name)
+        raise BuildError('%s is not a phospholipid with two tails or a sterol; this builder makes no other lipid yet' % mol.name)
     links = {i: set() for i in range(len(names))}
     for a, b in mol.bonds:
         links[a].add(b)
         links[b].add(a)
     left, right, phosphate = names.index('GL1'), names.index('GL2'), names.index('PO4')
-    place = {left: (-0.2, middle), right: (0.2, middle)}
+    place = {left: (-0.2, 0.0, middle), right: (0.2, 0.0, middle)}
 
     def line(start, came, x, sign, first):
         here, step = start, first
         while True:
-            place[here] = (x, middle + sign * RISE * step)
+            place[here] = (x, 0.0, middle + sign * RISE * step)
             onward = [n for n in links[here] if n not in place]
             if not onward:
                 return
@@ -124,53 +171,85 @@ def lipid_shape(mol, middle):
     return [place[i] for i in range(len(names))]
 
 
-def tail_length(mol):
-    return round(max(-z for _, z in lipid_shape(mol, 0.0)) / RISE)
+def depth(mol):
+    """nm from the linkers (of a sterol: its head) to the end of the tails"""
+    return max(-p[2] for p in lipid_shape(mol, 0.0))
 
 
-def build(folder, lipids, water=15, salt=0.0, seed=1):
-    """The system: {box, molecules: [(Molecule, [xyz])], counts, charge}.
-    `lipids` is [(name, number in each leaflet)], `water` beads per lipid."""
+def leaflet_area(known, lipids):
+    return sum(n * (STEROL_AREA if is_sterol(known[name]) else START_AREA) for name, n in lipids)
+
+
+def checked(folder, leaflets, water, salt):
+    """The molecules of the force field, after a look at what is asked for."""
     known = molecules(folder)
-    lost = [n for n, _ in lipids if n not in known]
+    lost = sorted({n for lipids in leaflets for n, _ in lipids if n not in known})
     if lost:
-        raise BuildError('no parameters for %s; there are: %s' % (
-            ', '.join(lost), ' '.join(sorted(n for n, m in known.items() if any(b[1] == 'GL1' for b in m.beads)))))
-    per_leaflet = sum(n for _, n in lipids)
+        raise BuildError('no parameters for %s; there are: %s' % (', '.join(lost), ' '.join(sorted(
+            n for n, m in known.items() if is_sterol(m) or any(b[1] == 'GL1' for b in m.beads)))))
     # Below this the box is narrower than twice the cutoff with its buffer.
-    if min(n for _, n in lipids) < 1 or per_leaflet < 16:
+    if any(min(n for _, n in lipids) < 1 or sum(n for _, n in lipids) < 16 for lipids in leaflets):
         raise BuildError('a leaflet needs at least 16 lipids')
+    for name in {n for lipids in leaflets for n, _ in lipids}:
+        lipid_shape(known[name], 0.0)
+    if all(is_sterol(known[n]) for lipids in leaflets for n, _ in lipids):
+        raise BuildError('a sterol alone makes no bilayer')
     if water < 5:
         raise BuildError('fewer than 5 water beads per lipid do not cover the bilayer')
     if salt < 0:
         raise BuildError('a salt concentration cannot be negative')
-    rng = random.Random(seed)
-    columns = math.ceil(math.sqrt(per_leaflet))
-    rows = math.ceil(per_leaflet / columns)
-    edge = math.sqrt(per_leaflet * START_AREA)
-    dx, dy = edge / columns, edge / rows
-    if min(dx, dy) < 0.74:      # an incomplete grid: rather a looser start than beads in one place
-        edge *= 0.74 / min(dx, dy)
-        dx, dy = edge / columns, edge / rows
-    middle = 0.25 + RISE * max(tail_length(known[n]) for n, _ in lipids)
-    shapes = {n: lipid_shape(known[n], middle) for n, _ in lipids}
-    top = max(z for s in shapes.values() for _, z in s)
+    return known
 
-    placed = {n: [] for n, _ in lipids}
-    for side in (1, -1):
-        cells = rng.sample([(i, j) for i in range(columns) for j in range(rows)], per_leaflet)
-        for name, number in lipids:
-            for _ in range(number):
-                i, j = cells.pop()
-                quarter = rng.randrange(4)
-                c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][quarter]
-                placed[name].append([((i + .5) * dx + c * x, (j + .5) * dy + s * x, side * z)
-                                     for x, z in shapes[name]])
 
-    beads = water * 2 * per_leaflet
-    charge = sum(known[n].charge * number * 2 for n, number in lipids)
+def ions_for(charge, beads, salt):
     pairs = round(salt * beads * WATERS_PER_BEAD / WATER_MOLAR)
-    ions = {'NA': pairs + max(0, -charge), 'CL': pairs + max(0, charge)}
+    return {'NA': pairs + max(0, -charge), 'CL': pairs + max(0, charge)}
+
+
+def joined(known, placed, chosen, ions, box, names):
+    """The system from the lipids and the places for ions and water."""
+    split = {'NA': chosen[:ions['NA']], 'CL': chosen[ions['NA']:ions['NA'] + ions['CL']],
+             'W': sorted(chosen[ions['NA'] + ions['CL']:], key=lambda p: (p[2], p))}
+    whole = [(known[n], placed[n]) for n in names]
+    whole += [(known[n], [[p] for p in split[n]]) for n in ('W', 'NA', 'CL') if split[n]]
+    return {'box': box, 'molecules': whole, 'counts': [(m.name, len(c)) for m, c in whole],
+            'charge': sum(m.charge * len(c) for m, c in whole), 'lipids': list(names)}
+
+
+def build(folder, lipids, water=15, salt=0.0, seed=1, lower=None):
+    """The system: {box, molecules: [(Molecule, [xyz])], counts, charge}.
+    `lipids` is [(name, number)] of the upper leaflet and, without `lower`,
+    of the other one too; `water` beads per lipid."""
+    leaflets = [lipids, lipids if lower is None else lower]
+    known = checked(folder, leaflets, water, salt)
+    names = list(dict.fromkeys(n for one in leaflets for n, _ in one))
+    rng = random.Random(seed)
+    grids, edge = [], 0.0
+    for one in leaflets:
+        number = sum(n for _, n in one)
+        columns = math.ceil(math.sqrt(number))
+        rows = math.ceil(number / columns)
+        # An incomplete grid, or many sterols: rather a looser start than beads in one place.
+        edge = max(edge, math.sqrt(leaflet_area(known, one)), 0.74 * columns)
+        grids.append((number, columns, rows))
+    middle = 0.25 + max(depth(known[n]) for n in names)
+    shapes = {n: lipid_shape(known[n], middle) for n in names}
+    top = max(p[2] for s in shapes.values() for p in s)
+
+    placed = {n: [] for n in names}
+    for side, one, (number, columns, rows) in zip((1, -1), leaflets, grids):
+        dx, dy = edge / columns, edge / rows
+        cells = rng.sample([(i, j) for i in range(columns) for j in range(rows)], number)
+        for name, copies in one:
+            for _ in range(copies):
+                i, j = cells.pop()
+                c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][rng.randrange(4)]
+                # The lower leaflet is turned, not mirrored: a sterol has a hand.
+                placed[name].append([((i + .5) * dx + c * x - s * y * side, (j + .5) * dy + s * x + c * y * side, side * z)
+                                     for x, y, z in shapes[name]])
+
+    beads = water * sum(g[0] for g in grids)
+    ions = ions_for(sum(known[n].charge * number for one in leaflets for n, number in one), beads, salt)
     across = int(edge / SITE)
     layers = math.ceil((beads + sum(ions.values())) / across ** 2)
     height = 2 * top + (layers + 1) * SITE
@@ -179,16 +258,88 @@ def build(folder, lipids, water=15, salt=0.0, seed=1):
     if 2 * beads < len(sites) or beads < sum(ions.values()):
         raise BuildError('too little water for these ions')
     chosen = rng.sample(sites, beads + sum(ions.values()))
-    parts = [(known[n], placed[n]) for n, _ in lipids]
-    split = {'NA': chosen[:ions['NA']], 'CL': chosen[ions['NA']:ions['NA'] + ions['CL']],
-             'W': sorted(chosen[ions['NA'] + ions['CL']:], key=lambda p: (p[2], p))}
-    parts += [(known[n], [[p] for p in split[n]]) for n in ('W', 'NA', 'CL') if split[n]]
     # The bilayer in the middle of the box, everything inside it.
-    box = (edge, edge, height)
-    whole = [(mol, [[(x, y, (z + height / 2) % height) for x, y, z in one] for one in copies])
-             for mol, copies in parts]
-    return {'box': box, 'molecules': whole, 'counts': [(m.name, len(c)) for m, c in whole],
-            'charge': sum(m.charge * len(c) for m, c in whole), 'lipids': [n for n, _ in lipids]}
+    placed = {n: [[(x, y, (z + height / 2) % height) for x, y, z in one] for one in copies] for n, copies in placed.items()}
+    chosen = [(x, y, (z + height / 2) % height) for x, y, z in chosen]
+    return joined(known, placed, chosen, ions, (edge, edge, height), names)
+
+
+def turned(shape, rng):
+    """The shape about its centre, turned at random (a uniform quaternion)."""
+    a, b, c, d = (rng.gauss(0, 1) for _ in range(4))
+    size = math.sqrt(a * a + b * b + c * c + d * d)
+    a, b, c, d = a / size, b / size, c / size, d / size
+    m = ((1 - 2 * (c * c + d * d), 2 * (b * c - a * d), 2 * (b * d + a * c)),
+         (2 * (b * c + a * d), 1 - 2 * (b * b + d * d), 2 * (c * d - a * b)),
+         (2 * (b * d - a * c), 2 * (c * d + a * b), 1 - 2 * (b * b + c * c)))
+    centre = [sum(p[k] for p in shape) / len(shape) for k in range(3)]
+    return [tuple(sum(row[k] * (p[k] - centre[k]) for k in range(3)) for row in m) for p in shape]
+
+
+def build_random(folder, lipids, water=8, salt=0.0, seed=1, lower=None):
+    """The same number of lipids and water, all at random in a cube: the start
+    of a self-assembly.  The cube is loose, as nothing can be put at random
+    into a liquid of full density; the barostat closes it."""
+    leaflets = [lipids, lipids if lower is None else lower]
+    known = checked(folder, leaflets, water, salt)
+    names = list(dict.fromkeys(n for one in leaflets for n, _ in one))
+    counts = {n: sum(k for one in leaflets for m, k in one if m == n) for n in names}
+    beads = water * sum(counts.values())
+    ions = ions_for(sum(known[n].charge * k for n, k in counts.items()), beads, salt)
+    if beads < sum(ions.values()):
+        raise BuildError('too little water for these ions')
+    solvent = beads + sum(ions.values())
+    rng = random.Random(seed)
+    edge = (0.19 * (sum(len(known[n].beads) * k for n, k in counts.items()) + solvent)) ** (1 / 3)
+    for _ in range(20):
+        cells = max(3, int(edge / 0.40))    # a cell is wider than NEAR
+        width, taken = edge / cells, {}
+
+        def free(points, near):
+            for p in points:
+                at = [int(x / width) for x in p]
+                for i in range(at[0] - 1, at[0] + 2):
+                    for j in range(at[1] - 1, at[1] + 2):
+                        for k in range(at[2] - 1, at[2] + 2):
+                            for q in taken.get((i % cells, j % cells, k % cells), ()):
+                                if sum((x - y - edge * round((x - y) / edge)) ** 2 for x, y in zip(p, q)) < near * near:
+                                    return False
+            return True
+        placed, tries = {n: [] for n in names}, 0
+        for name in rng.sample([n for n in names for _ in range(counts[n])], sum(counts.values())):
+            shape = lipid_shape(known[name], 0.0)
+            while tries < 200000:
+                tries += 1
+                at = [rng.random() * edge for _ in range(3)]
+                one = [tuple(x + y for x, y in zip(p, at)) for p in turned(shape, rng)]
+                inside = [tuple(x % edge % edge for x in p) for p in one]
+                if free(inside, 0.38):
+                    placed[name].append(one)
+                    for p in inside:
+                        taken.setdefault(tuple(int(x / width) % cells for x in p), []).append(p)
+                    break
+        across = int(edge / 0.48)
+        sites = [tuple((i + .5) * edge / across for i in ijk) for ijk in
+                 ((i, j, k) for i in range(across) for j in range(across) for k in range(across))]
+        sites = [p for p in sites if free([p], 0.38)]
+        if tries < 200000 and len(sites) >= solvent:
+            return joined(known, placed, rng.sample(sites, solvent), ions, (edge, edge, edge), names)
+        edge *= 1.03
+    raise BuildError('the molecules could not be put into the box')
+
+
+def notes(folder, system, leaflets, temperature):
+    """What the user should know and nothing refuses."""
+    known, out = molecules(folder), []
+    for name in system['lipids']:
+        if temperature < MELTS.get(name, 0):
+            out.append('%s melts at about %d K in experiment; below it a fluid bilayer is not its stable state'
+                       % (name, MELTS[name]))
+    upper, lower = (leaflet_area(known, one) for one in leaflets)
+    if abs(upper - lower) > 0.05 * max(upper, lower):
+        out.append('the leaflets need about %.0f and %.0f nm^2: the wider one will be under pressure and the bilayer '
+                   'may bend; change the numbers' % (upper, lower))
+    return out
 
 
 def gro(system, title):
@@ -241,11 +392,14 @@ def topology(system, folder):
     """{file name: text} of topol.top and the files it includes, and the bead types."""
     types = used_types(system)
     main, sigma, mass = nonbonded(folder, types)
+    sterol = any(is_sterol(mol) for mol, _ in system['molecules'])
     named = any(re.match(r'b_', ' '.join(bare(x)[2:3])) for mol, _ in system['molecules'] for x in mol.lines)
     files = {'martini_beads.itp': main}
     text = ['; Taken by ECCE from the Martini 3 molecule files (Apache License 2.0), blocks',
             '; unchanged.  Cite for the lipids K. B. Pedersen et al., ACS Cent. Sci. 2025,',
             '; doi:10.1021/acscentsci.5c00755', '']
+    if sterol:
+        text[-1:] = ['; and for the sterol L. Borges-Araujo et al., doi:10.26434/chemrxiv-2023-lh7bq', '']
     for mol, _ in system['molecules']:
         text += [x.rstrip() for x in mol.lines if x.strip() and not x.lstrip().startswith(';')] + ['']
     files['martini_molecules.itp'] = '\n'.join(text)
@@ -303,12 +457,18 @@ constraints              = none
 """
 
 
-def minimise_mdp():
+# Martini 3 cholesterol is a rigid triangle: with the default LINCS settings it
+# takes up heat at 20 fs.
+RIGID = 'lincs-order              = 8\nlincs-iter               = 2\n'
+
+
+def minimise_mdp(sterol=False):
     return '; Martini 3 bilayer: minimisation\nintegrator               = steep\nnsteps                   = 3000\n' \
-           'emtol                    = 100\nemstep                   = 0.01\nnstlog                   = 100\n' + FORCES
+           'emtol                    = 100\nemstep                   = 0.01\nnstlog                   = 100\n' + FORCES + ('define                   = -DFLEXIBLE\n' if sterol else '')
 
 
-def dynamics_mdp(title, step, steps, temperature, seed, frames, start):
+def dynamics_mdp(title, step, steps, temperature, seed, frames, start, sterol=False, box='semiisotropic'):
+    each = {'isotropic': '%s', 'semiisotropic': '%s %s', 'anisotropic': '%s %s %s 0 0 0'}[box]
     every = max(20, steps // frames // 20 * 20)
     energy = min(every, 1000)
     return '; Martini 3 bilayer: %s\n' % title + """integrator               = md
@@ -325,26 +485,36 @@ tc-grps                  = Membrane Solvent
 tau_t                    = 1.0 1.0
 ref_t                    = %g %g
 pcoupl                   = c-rescale
-pcoupltype               = semiisotropic
+pcoupltype               = %s
 nstpcouple               = 20
 tau_p                    = 4.0
-ref_p                    = 1.0 1.0
-compressibility          = 3e-4 3e-4
+ref_p                    = %s
+compressibility          = %s
 comm-mode                = Linear
 nstcomm                  = 100
 comm-grps                = Membrane Solvent
-""" % (temperature, temperature) + (
+""" % (temperature, temperature, box, each.replace('%s', '1.0'), each.replace('%s', '3e-4')) + (RIGID if sterol else '') + (
         'gen_vel                  = yes\ngen_temp                 = %g\ngen_seed                 = %d\n' % (temperature, seed)
         if start else 'gen_vel                  = no\ncontinuation             = yes\n')
 
 
-def steps(temperature, nanoseconds, seed):
-    """[(name, .mdp)]; short time steps first, as the grid of the start is no equilibrium."""
-    return [('minimise', minimise_mdp()),
-            ('settle', dynamics_mdp('first equilibration, 2 fs', 0.002, 10000, temperature, seed, 10, True)),
-            ('equilibrate', dynamics_mdp('equilibration, 10 fs', 0.01, 100000, temperature, seed, 10, False)),
-            ('production', dynamics_mdp('production, 20 fs', 0.02, max(20, round(nanoseconds * 50000)),
-                                        temperature, seed, 1000, False))]
+def steps(temperature, nanoseconds, seed, sterol=False, assembly=False):
+    """[(name, .mdp)]; short time steps first, as the grid of the start is no equilibrium.
+    A bilayer that assembles may lie along any side of the box: the cube stays a
+    cube until it is there, then each side finds its own length."""
+    box = 'isotropic' if assembly else 'semiisotropic'
+
+    def run(title, step, number, frames, start=False, box=box):
+        return dynamics_mdp(title, step, number, temperature, seed, frames, start, sterol, box)
+    plan = [('minimise', minimise_mdp(sterol)),
+            ('settle', run('first equilibration, 2 fs', 0.002, 10000, 10, True))]
+    length = max(20, round(nanoseconds * 50000))
+    if assembly:
+        return plan + [('assemble', run('self-assembly, 20 fs', 0.02, length, 500)),
+                       ('relax', run('the box takes the shape of the bilayer, 20 fs', 0.02, max(20, length // 4), 100,
+                                     box='anisotropic'))]
+    return plan + [('equilibrate', run('equilibration, 10 fs', 0.01, 100000, 10)),
+                   ('production', run('production, 20 fs', 0.02, length, 1000))]
 
 
 def run_script(names):
@@ -359,13 +529,13 @@ def run_script(names):
     return '\n'.join(out) + '\n'
 
 
-def write(out, folder, lipids, water, salt, temperature, nanoseconds, seed):
-    system = build(folder, lipids, water, salt, seed)
+def write(out, folder, lipids, water, salt, temperature, nanoseconds, seed, lower=None, assembly=False):
+    system = (build_random if assembly else build)(folder, lipids, water, salt, seed, lower)
     files, sigma, mass = topology(system, folder)
     files['conf.gro'] = gro(system, 'Martini 3 bilayer of ' + ' '.join(system['lipids']))
     files['index.ndx'] = index(system)
     files['beads.json'] = json.dumps(bead_styles(system, sigma, mass), indent=1) + '\n'
-    plan = steps(temperature, nanoseconds, seed)
+    plan = steps(temperature, nanoseconds, seed, any(is_sterol(m) for m, _ in system['molecules']), assembly)
     files.update((name + '.mdp', text) for name, text in plan)
     files['run.sh'] = run_script([name for name, _ in plan])
     out = Path(out)
@@ -389,17 +559,31 @@ def lipid_list(text):
 
 def main():
     ap = argparse.ArgumentParser(description='A Martini 3 lipid bilayer in water, as input for GROMACS.')
-    ap.add_argument('--lipids', type=lipid_list, required=True, help='NAME:NUMBER in each leaflet, comma between lipids')
-    ap.add_argument('--water', type=int, default=15, help='water beads per lipid, 4 molecules each (15)')
+    ap.add_argument('--lipids', type=lipid_list, help='NAME:NUMBER in each leaflet, comma between lipids')
+    ap.add_argument('--upper', type=lipid_list, help='the upper leaflet alone, with --lower instead of --lipids')
+    ap.add_argument('--lower', type=lipid_list, help='the lower leaflet')
+    ap.add_argument('--random', action='store_true', help='lipids and water at random in a cube, for self-assembly')
+    ap.add_argument('--list', action='store_true', help='the lipids there are parameters for')
+    ap.add_argument('--water', type=int, help='water beads per lipid, 4 molecules each (15; 8 with --random)')
     ap.add_argument('--salt', type=float, default=0.0, help='NaCl in mol/l, besides the ions that neutralise (0)')
     ap.add_argument('--temperature', type=float, default=303.15, help='K (303.15)')
     ap.add_argument('--ns', type=float, default=100.0, help='length of the production run (100)')
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--forcefield', default=str(FORCEFIELD), help='folder with the Martini 3 .itp files')
-    ap.add_argument('--out', required=True, help='folder for the files')
+    ap.add_argument('--out', help='folder for the files')
     a = ap.parse_args()
     try:
-        system = write(a.out, a.forcefield, a.lipids, a.water, a.salt, a.temperature, a.ns, a.seed)
+        if a.list:
+            print(' '.join(sorted(n for n, m in molecules(a.forcefield).items()
+                                  if is_sterol(m) or any(b[1] == 'GL1' for b in m.beads))))
+            return 0
+        if not a.out or not (a.upper and a.lower and not a.lipids or a.lipids and not a.upper and not a.lower):
+            ap.error('give --out and either --lipids or both of --upper and --lower')
+        leaflets = [a.lipids or a.upper, a.lipids or a.lower]
+        system = write(a.out, a.forcefield, leaflets[0], a.water or (8 if a.random else 15), a.salt, a.temperature,
+                       a.ns, a.seed, leaflets[1], a.random)
+        for note in notes(a.forcefield, system, leaflets, a.temperature):
+            print('note: ' + note, file=sys.stderr)
     except BuildError as exc:
         print('martini_bilayer: %s' % exc, file=sys.stderr)
         return 1

@@ -62,6 +62,7 @@ public:
   static const wxWindowID ID_CLEAN_COORD;
 
   static const wxWindowID ID_SHOW_HYDROGEN;
+  static const wxWindowID ID_SHOW_WATER;
   static const wxWindowID ID_SHOW_HYDROGEN_BOND;
   static const wxWindowID ID_HYDROGEN_BOND_SETTINGS;
   static const wxWindowID ID_LABEL_NONE;
@@ -163,6 +164,7 @@ public:
   static void addHydrogens(WxVizToolFW& fw);
   virtual void delHydrogen(wxCommandEvent & event);
   virtual void showHydrogen(wxCommandEvent & event);
+  virtual void showWater(wxCommandEvent & event);
   virtual void showHydrogenBond(wxCommandEvent & event);
   virtual void hydrogenBondSettings(wxCommandEvent & event);
   virtual void orient(wxCommandEvent & event);

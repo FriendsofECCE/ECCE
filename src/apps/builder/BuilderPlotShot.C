@@ -253,7 +253,7 @@ bool Builder::plotShotCommand(SceneScript& s, const vector<string>& w,
 //    dmoffset X [drag]    the offset slider, A
 //    dmview rx ry rz ux uy uz | dmviewcurrent     "Use this view"
 //    dmfollow N           select MO N in the MOs panel
-//    dmcsv <name> | dmpng <name> <w> <h> | dmzoom F U V|@N | dmzoomreset | dmreset | dmstate | dmhide | dmclose | dmopen | dmlayout W | dmplane N
+//    dmcsv <name> | dmpng <name> <w> <h> | dmzoom F U V|@N | dmzoomreset | dmreset | dmstate | dmhide | dmclose | dmopen | dmlayout W | dmplane N | dmperp
 bool Builder::densityMapCommand(SceneScript& s, const vector<string>& w,
                                 const string& outdir)
 {
@@ -356,6 +356,9 @@ bool Builder::densityMapCommand(SceneScript& s, const vector<string>& w,
   } else if (cmd == "dmplane" && w.size() == 2) {
     //  The plane radio box, as a click on entry N does.
     ok = dm->choosePlane(atoi(w[1].c_str()));
+  } else if (cmd == "dmperp") {
+    //  The "Show the perpendicular plane" button; refused when it is not offered.
+    ok = dm->showPerpendicular();
   } else if (cmd == "dmcollapse" && w.size() == 2) {
     //  The "Hide/Show plane controls" button: 1 = collapsed.
     dm->setPlaneControlsOpen(w[1] == "0");
@@ -577,6 +580,10 @@ bool Builder::densityProfileCommand(SceneScript& s, const vector<string>& w,
     ok = dp->setShift(atof(w[1].c_str()), w.size() < 3 || w[2] != "in");
   } else if (cmd == "dpzoom" && w.size() == 2) {
     ok = dp->zoom(w[1]);
+  } else if (cmd == "dpmark" && w.size() >= 2) {
+    //  dpmark CURVE INDEX: as a click on that point; dpmark off removes the marker.
+    if (w[1] == "off") { dp->clearMarker(); ok = true; }
+    else ok = w.size() == 3 && dp->markPoint(atoi(w[1].c_str()), atoi(w[2].c_str()));
   } else if (cmd == "dplayout" && w.size() == 2) {
     //  The visible controls at that panel width (Options folded or open).
     const std::string report = dp->layoutReport(atoi(w[1].c_str()));

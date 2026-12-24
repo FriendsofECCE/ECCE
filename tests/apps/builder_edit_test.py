@@ -164,7 +164,8 @@ def paneSizeCase(display, url):
         return
     ctx, b0, sel0, sym0 = seq
     check(ctx[2] <= 140, "Open structures still opens short (%s)" % ctx[2], tail)
-    check(b0[2] >= 150 and sel0[2] == sel0[3] and sym0[2] == sym0[3],
+    check(b0[2] >= 150 and sym0[2] == sym0[3] and
+          (sel0[1] == "hidden" or sel0[2] == sel0[3]),   # closed for room
           "panes open at their content heights, Build with the rest (Build %s, Selection %s/%s, "
           "Symmetry %s/%s)" % (b0[2], sel0[2], sel0[3], sym0[2], sym0[3]), tail)
     check(sel0[4] == "1" and sym0[4] == "1", "Selection and Symmetry are not "

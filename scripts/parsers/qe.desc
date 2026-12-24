@@ -155,9 +155,18 @@ End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
 [END]
 
 # The second run of a band structure; the job script writes the first line (#153).
-[BANDPATH][BANDS][BANDFILL][BANDGAP]
+[BANDPATH][BANDS][BANDSBETA][BANDFILL][BANDFILLBETA][BANDGAP]
 Script=qe.bands
 Begin=^ECCE band structure:
+Frequency=last
+Skip=0
+End=^\s+Writing output data file
+[END]
+
+# The last run of a density of states, likewise.
+[DOS][DOSALPHA][DOSBETA][VALENCETOP][CONDUCTIONBOTTOM]
+Script=qe.bands
+Begin=^ECCE density of states:
 Frequency=last
 Skip=0
 End=^\s+Writing output data file
@@ -186,6 +195,15 @@ End=^\s+Writing output data file
 # their record in a side file and qe.energy publishes it with the energy
 # that follows.  A run of n energies gives n-1 frames and n-1 TEVEC; md
 # (runtype Dynamics) publishes at once.
+# SCF iterations and convergence per SCF (#706).  pw.x stops when an SCF does
+# not converge, so the failure form is the last block.
+[SCFITERVEC][SCFCONVVEC]
+Script=qe.scfhist
+Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+Frequency=all
+Skip=0
+Lines=1
+[END]
 [GEOMTRACE]
 Script=qe.geomtrace
 Begin=^ATOMIC_POSITIONS
@@ -261,6 +279,17 @@ Begin=^\s+kinetic energy \(Ekin\)
 Frequency=all
 Skip=0
 Lines=3
+[END]
+
+# The time of each md frame (the "time =" line stands a few lines before its
+# ATOMIC_POSITIONS). Lines=1: a longer block would swallow the GEOMTRACE and
+# [TEVEC] begins that follow, since the monitor matches no Begin inside a block.
+[FRAMETIME]
+Script=qe.frametime
+Begin=^\s+time\s+=\s+\S+\s+pico-seconds
+Frequency=all
+Skip=0
+Lines=1
 [END]
 
 # The dispersion energy of vdw_corr (D2, D3, Tkatchenko-Scheffler, XDM), printed

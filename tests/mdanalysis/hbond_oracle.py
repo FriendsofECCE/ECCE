@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ecce-gmxanalysis hbond against `gmx hbond`, bond by bond (#822).
 
-The frames are the stored ones of the SPC/E water example (977 molecules, 26
+The frames are the stored ones of the SPC/E water example (977 molecules, 201
 frames), once in a cubic and once in a triclinic box.  gmx hbond is the
 implementation of GROMACS 2024 and later (written against 2025.2), whose index
 file lists donor, hydrogen and acceptor per frame.  An atom pair can lie on the

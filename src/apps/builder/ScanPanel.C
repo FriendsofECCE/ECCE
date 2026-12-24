@@ -41,6 +41,7 @@
 #include "util/Event.H"
 #include "XYPlotCanvas.H"
 #include "PointCalc.H"
+#include "EnergyUnitPref.H"
 #include "wxgui/PlaybackControl.H"
 #include "util/EcceURL.H"
 #include "util/RateRun.H"
@@ -75,6 +76,7 @@ const wxWindowID ID_MORSE = wxNewId();
 const wxWindowID ID_WINDOW = wxNewId();
 const wxWindowID ID_COMPARE = wxNewId();
 const wxWindowID ID_ZERO = wxNewId();
+const wxWindowID ID_XAXIS = wxNewId();
 const wxWindowID ID_JOIN = wxNewId();
 const wxWindowID ID_SMALL = wxNewId();
 const wxWindowID ID_CLEAR = wxNewId();
@@ -173,9 +175,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
     return row;
   };
   p_unit = new wxChoice(p_options, ID_UNIT);
-  p_unit->Append("kJ/mol");
-  p_unit->Append("kcal/mol");
-  p_unit->SetSelection(0);
+  EnergyUnitPref::fill(p_unit, EnergyUnitChoice::relativeChoices(), EnergyUnitChoice::KJ);
   pair("Energy unit:", p_unit);
   p_zero = new wxChoice(p_options, ID_ZERO);
   p_zero->Append("Lowest point");
@@ -183,6 +183,12 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   p_zero->Append("First point");
   p_zero->SetSelection(0);
   pair("Zero:", p_zero);
+  p_xaxis = new wxChoice(p_options, ID_XAXIS);
+  p_xaxis->Append("Scanned coordinate");
+  p_xaxis->Append("Step");
+  p_xaxis->SetSelection(0);
+  p_xaxis->SetToolTip("Step 1 is the first point of the table; the coordinate may run downwards");
+  pair("X axis:", p_xaxis);
   p_join = new wxCheckBox(p_options, ID_JOIN, "Join");
   p_join->SetToolTip("Merge scans with matching first structures and energies, sorted by coordinate");
   more->Add(p_join, 0, ROW | wxBOTTOM, 6);
@@ -271,6 +277,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   Bind(wxEVT_BUTTON, &ScanPanel::OnCompare, this, ID_COMPARE);
 
   Bind(wxEVT_CHOICE, &ScanPanel::OnComparisonOptions, this, ID_ZERO);
+  Bind(wxEVT_CHOICE, &ScanPanel::OnComparisonOptions, this, ID_XAXIS);
   Bind(wxEVT_CHECKBOX, &ScanPanel::OnComparisonOptions, this, ID_JOIN);
   Bind(wxEVT_CHECKBOX, &ScanPanel::OnComparisonOptions, this, ID_SMALL);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
@@ -303,6 +310,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
 
 void ScanPanel::fill()
 {
+  if (p_xaxis) p_xaxis->Enable(!p_join->GetValue());
   p_coord.clear();
   p_hartree.clear();
   p_frame.clear();
@@ -644,6 +652,7 @@ void ScanPanel::OnNewCalc(wxCommandEvent&)
 
 void ScanPanel::OnUnit(wxCommandEvent&)
 {
+  EnergyUnitPref::set(p_unit->GetSelection() == 1 ? EnergyUnitChoice::KCAL : EnergyUnitChoice::KJ);
   // The window field is in the shown unit, so its value changes with it.
   double w = 0;
   if (p_window->GetValue().ToCDouble(&w) && w > 0)
@@ -1006,12 +1015,14 @@ void ScanPanel::drawCurves()
   double xlo = 0, xhi = 0;
   bool first = true;
   for (const Compared& c : p_curves)
-    for (double x : c.coord) {
+    for (size_t j = 0; j < c.coord.size(); ++j) {
+      const double x = plotX(c, j);
       if (first) { xlo = xhi = x; first = false; }
       xlo = std::min(xlo, x); xhi = std::max(xhi, x);
     }
   const double pad = std::max(1e-5, (xhi - xlo) * .04);
   const bool kcal = p_unit->GetSelection() == 1;
+  const bool byStep = byStepAxis();
   const wxString unit = kcal ? "kcal/mol" : "kJ/mol";
   for (size_t i = 0; i < count; ++i) {
     auto *plot = p_plots[i];
@@ -1021,10 +1032,12 @@ void ScanPanel::drawCurves()
     plot->setLockX(small);
     plot->setXWindow(small ? xlo - pad : 0, small ? xhi + pad : 0);
     plot->setShowXAxis(i + 1 == count);
-    plot->setXAxisLabel(p_coordUnit == "degree" ? "Scanned coordinate (degrees)"
+    plot->setXAxisLabel(byStep ? wxString("Step")
+        : p_coordUnit == "degree" ? wxString("Scanned coordinate (degrees)")
         : wxString::FromUTF8("Scanned coordinate (Å)"));
     plot->setYAxisLabel((p_cp.empty() ? "Relative energy (" : "Energy difference (") + unit + ")");
-    plot->setReadout("Point", "Coordinate", p_coordUnit == "degree" ? "degree" : "angstrom",
+    plot->setReadout("Point", byStep ? "Step" : "Coordinate",
+                     byStep ? "" : p_coordUnit == "degree" ? "degree" : "angstrom",
                      p_cp.empty() ? "Relative energy" : "Energy difference", unit);
     plot->setShowKey(true);
   }
@@ -1036,10 +1049,12 @@ void ScanPanel::drawCurves()
     // Full URLs disambiguate identical calculation names in different folders.
     const bool duplicate = std::count_if(p_curves.begin(), p_curves.end(),
         [&](const Compared& a) { return a.name == c.name; }) > 1;
-    p_plots[small ? i : 0]->addCurve(c.coord, y,
+    std::vector<double> x(c.coord.size());
+    for (size_t j = 0; j < x.size(); ++j) x[j] = plotX(c, j);
+    p_plots[small ? i : 0]->addCurve(x, y,
         wxString::FromUTF8((duplicate ? c.url : c.name).c_str()), (int)i);
   }
-  if (p_cp.empty() && p_morse->GetValue() && !p_fitR.empty() && !p_curves.empty()) {
+  if (!byStep && p_cp.empty() && p_morse->GetValue() && !p_fitR.empty() && !p_curves.empty()) {
     std::vector<double> y(p_fitE.size());
     const double zero = referenceEnergy(p_curves[0]);
     for (size_t i = 0; i < y.size(); ++i) y[i] = (p_fitE[i] - zero) * factor(kcal);
@@ -1077,6 +1092,28 @@ bool ScanPanel::setZero(const std::string& mode)
 }
 
 void ScanPanel::setJoin(bool on) { p_join->SetValue(on); fill(); }
+// Step axis: a point's step is its row in the table, whatever the order of
+// the coordinates; a point of another calculation is numbered along its curve.
+double ScanPanel::plotX(const Compared& c, size_t j) const
+{
+  if (!byStepAxis()) return c.coord[j];
+  return (j < c.ownPoint.size() && c.ownPoint[j] >= 0 ? c.ownPoint[j] : (int)j) + 1;
+}
+
+// Joined scans have no common numbering: they are drawn against the coordinate.
+bool ScanPanel::byStepAxis() const
+{
+  return p_xaxis && p_xaxis->GetSelection() == 1 && !p_join->GetValue();
+}
+
+bool ScanPanel::setXAxis(const std::string& mode)
+{
+  if (mode != "coordinate" && mode != "step") return false;
+  p_xaxis->SetSelection(mode == "step" ? 1 : 0);
+  fill();
+  return true;
+}
+
 void ScanPanel::setSmallMultiples(bool on) { p_small->SetValue(on); fill(); }
 void ScanPanel::OnComparisonOptions(wxCommandEvent&) { fill(); }
 

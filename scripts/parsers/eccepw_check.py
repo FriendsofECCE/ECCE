@@ -6,7 +6,7 @@ from eccepw_tables import TABLES
 
 # Compared with src/pw/input.cpp by tests/pw/ecce_input_test.py.
 KEYWORDS = set('title functional pseudo_dir pseudo cutoff density_cutoff fft_grid kpoints kpoint_list kpath '
-               'path_bands dos dos_grid dos_range dos_step dos_width dos_bands bands convergence max_iterations mixing kerker smearing forces stress relax '
+               'spin start_moment total_moment path_bands dos dos_grid dos_range dos_step dos_width dos_bands bands convergence max_iterations mixing kerker symmetry smearing forces stress relax '
                'relax_energy relax_force relax_pressure pressure relax_steps smearing_width lattice atoms'.split())
 BLOCKS = ('lattice', 'atoms', 'kpath', 'kpoint_list')
 
@@ -21,7 +21,7 @@ def number(word):
 def check(lines, told, finding):
     """TOLD, the atoms of the calculation, is not needed: the atoms block is counted here."""
     seen, block, opened = {}, '', 0
-    elements, pseudo, bad = [], set(), 0
+    elements, pseudo, bad, starts = [], set(), 0, []
 
     def say(kind, n, topic, text):
         nonlocal bad
@@ -51,6 +51,8 @@ def check(lines, told, finding):
                 say('BAD', n, 'k-points', 'The k-points are given twice; ecce-pw accepts one grid or one list.')
         elif key == 'pseudo' and len(words) > 1:
             pseudo.add(words[1])
+        elif key == 'start_moment':
+            starts.append((n, words[1:2]))
         elif key == 'kpoints' and len(words) >= 8 and words[4].lower() == 'shift':
             if any(number(w) not in (0.0, 0.5) for w in words[5:8]):
                 say('BAD', n, 'k-points', 'A k-point shift is 0 or 0.5 of a step of the grid, not "{}".'.format(
@@ -84,6 +86,25 @@ def check(lines, told, finding):
         if count % 2 and 'smearing' not in seen:
             say('BAD', 0, 'electrons', 'The cell has {} valence electrons, an odd number, so one band would be '
                 'half filled. Add "smearing cold" for a metal, or change the cell.'.format(count))
+    spin = (seen.get('spin', (0, ['']))[1] or [''])[0].lower() in ('yes', 'true', 'on', '1')
+    for n, name in starts:
+        if elements and name and name[0] not in {e for _, e in elements}:
+            say('BAD', n, 'spin', 'A start moment is given for {}, but the cell has no atom called {}: '
+                'ecce-pw stops on it.'.format(name[0], name[0]))
+    if spin:
+        total = number(seen['total_moment'][1][0]) if seen.get('total_moment') and seen['total_moment'][1] else None
+        if 'dos' in seen and (seen['dos'][1] or [''])[0].lower() in ('yes', 'true', 'on', '1'):
+            say('BAD', seen['dos'][0], 'spin', 'The density of states is not calculated with spin: ecce-pw '
+                'stops on it. Take "dos" out or "spin yes".')
+        if total is None and 'smearing' not in seen:
+            say('BAD', seen['spin'][0], 'spin', 'Spin without smearing needs a "total_moment" line: the spin '
+                'up and down bands are filled to fixed numbers.')
+        if known and total is not None:
+            count = sum(table[name][0] for _, name in elements)
+            if abs(total - round(total)) < 1e-9 and (round(total) - count) % 2:
+                say('BAD', seen['total_moment'][0], 'spin', 'A total moment of {:g} cannot be made with {} valence '
+                    'electrons (an {} number): the moment has the parity of the count.'.format(
+                        total, count, 'odd' if count % 2 else 'even'))
     if not bad:
         finding('GOOD', 0, 'input', 'The keywords and blocks are those ecce-pw knows; {} atoms.'.format(len(elements)))
 

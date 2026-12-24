@@ -77,6 +77,30 @@ def check(ok, what, detail=""):
     return ok
 
 
+def ask_until_settled(append, display, command, limit=90):
+    """Send `command` until its newest answer is not "pending"; returns the
+    number of asks.  A busy host can take many seconds to map a window."""
+    begin = time.time()
+    asks = 0
+    while True:
+        before = len(pb.answers(_complete(display.appLog()), command))
+        append(command, 1)
+        asks += 1
+        until = time.time() + 10
+        while (time.time() < until and
+               len(pb.answers(_complete(display.appLog()), command)) <= before):
+            time.sleep(0.5)
+        seen = pb.answers(_complete(display.appLog()), command)
+        if (len(seen) > before and seen[-1] != "pending") or \
+                time.time() > begin + limit:
+            return asks
+
+
+def _complete(log):
+    """The log up to its last full line (a read can end mid-line)."""
+    return log[:log.rfind("\n") + 1]
+
+
 def run(display):
     data = tempfile.mkdtemp(prefix="ecce-oneproc-data-")
     work = tempfile.mkdtemp(prefix="ecce-oneproc-")
@@ -801,6 +825,8 @@ def runTabs(display):
                                 "-window", "root", os.path.join(shots, name)],
                                check=False)
 
+        orgAsks = []
+
         def inspect(_display):
             append("mainwindow", 2)
             append("tabs", 2)
@@ -810,7 +836,7 @@ def runTabs(display):
             append("dialog", 1)
             shot("tabs-builder-dialog.png")
             time.sleep(2)                      # it closes itself after 1.5 s
-            append("dialoginfo", 2)
+            ask_until_settled(append, _display, "dialoginfo")
             append("menu exit", 3)             # app-level: Organizer answers
             append("answer cancel", 3)         # "Quit ECCE", Builder active
             shot("tabs-builder.png")
@@ -821,7 +847,8 @@ def runTabs(display):
             append("charhook 27", 2)           # the Organizer tab is active
             for what in ("prefs", "find", "props " + url):
                 append("orgwindow " + what, 3)
-                append("orgwindowinfo", 1)
+                # "pending" until the window is mapped
+                orgAsks.append(ask_until_settled(append, _display, "orgwindowinfo"))
             append("windowmenu", 2)
             append("windowmenu 1", 3)          # Builder through the menu
             append("mainwindow", 2)
@@ -888,6 +915,9 @@ def runTabs(display):
                   "selecting the Organizer tab brings its menu bar back",
                   tabs[2])
         ow = pb.answers(log, "orgwindowinfo")
+        # Several asks per window: keep the last answer of each.
+        ends = [sum(orgAsks[:i + 1]) for i in range(len(orgAsks))]
+        ow = [ow[e - 1] for e in ends if e <= len(ow)]
         check(len(ow) == 3 and all(
                   o == "transient=host inside=1 mapped=1" for o in ow),
               "the Organizer's preferences, find and properties windows are "
@@ -1202,7 +1232,7 @@ def runTabsEditor(display):
             append("dialog", 1)
             shot("tabs-editor-dialog.png")
             time.sleep(2)                      # it closes itself after 1.5 s
-            append("dialoginfo", 2)
+            ask_until_settled(append, _display, "dialoginfo")
             shot("tabs-editor.png")
             append("start Builder " + url, 25)
             append("tabs", 2)                  # 2: the Builder, active

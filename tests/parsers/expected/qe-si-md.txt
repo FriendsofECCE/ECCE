@@ -201,6 +201,55 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       values: -5.51570 6.19540 6.56180 6.80590 -3.24400 -0.36940 5.08660 5.40800 -1.39920 -1.30740 3.58080 3.60980 -3.13900 -0.59440 5.11170 5.48880 -3.05160 -0.76700 5.22700 5.43360 -3.22290 -0.41600 5.07650 5.44240 -1.53700 -1.15520 3.48810 3.68040 -1.42750 -1.27770 3.56120 3.62720
       units: eV
 
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=5 delivered=5 buffered_away=0
+  block 1: begin-line=203 fed=1 rc=0 first-fed='     convergence has been achieved in   5 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=307 fed=1 rc=0 first-fed='     convergence has been achieved in   2 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=402 fed=1 rc=0 first-fed='     convergence has been achieved in   2 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=497 fed=1 rc=0 first-fed='     convergence has been achieved in   2 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 5: begin-line=592 fed=1 rc=0 first-fed='     convergence has been achieved in   2 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
 [GEOMTRACE]  Script=qe.geomtrace  Freq=all  Skip=0  Lines=-
   Begin=^ATOMIC_POSITIONS
   End=^\s*$
@@ -212,6 +261,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: -0.0004869248 0.0036351001 -0.0037352528 -1.2995130752 1.3963648999 1.3537352528
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0010
+      units: ps
   block 2: begin-line=322 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     key: GEOMTRACE
       size: 1 2 3
@@ -219,6 +272,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: -0.0006181832 0.0074857149 -0.0074430129 -1.2993818168 1.3925142851 1.3574430129
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0020
+      units: ps
   block 3: begin-line=417 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     key: GEOMTRACE
       size: 1 2 3
@@ -226,6 +283,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: -0.0003863519 0.0114191464 -0.0109956720 -1.2996136481 1.3885808536 1.3609956720
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0030
+      units: ps
   block 4: begin-line=512 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     key: GEOMTRACE
       size: 1 2 3
@@ -233,6 +294,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: 0.0001988892 0.0154112026 -0.0143780874 -1.3001988892 1.3845887974 1.3643780874
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0040
+      units: ps
   block 5: begin-line=607 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     key: GEOMTRACE
       size: 1 2 3
@@ -240,6 +305,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: 0.0011261476 0.0194368740 -0.0175753956 -1.3011261476 1.3805631260 1.3675753956
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0050
+      units: ps
 
 [TEVEC][KEVEC][PEVEC][TEMPVEC]  Script=qe.mdstep  Freq=all  Skip=0  Lines=3
   Begin=^\s+kinetic energy \(Ekin\)
@@ -329,4 +398,18 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       size: 1
       values: 610.16257779
       units: Kelvin
+
+[FRAMETIME]  Script=qe.frametime  Freq=all  Skip=0  Lines=1
+  Begin=^\s+time\s+=\s+\S+\s+pico-seconds
+  begins=5 delivered=5 buffered_away=0
+  block 1: begin-line=222 fed=1 rc=0 first-fed='                           time      =   0.0010 pico-seconds'
+    (script emitted no property)
+  block 2: begin-line=317 fed=1 rc=0 first-fed='                           time      =   0.0020 pico-seconds'
+    (script emitted no property)
+  block 3: begin-line=412 fed=1 rc=0 first-fed='                           time      =   0.0030 pico-seconds'
+    (script emitted no property)
+  block 4: begin-line=507 fed=1 rc=0 first-fed='                           time      =   0.0040 pico-seconds'
+    (script emitted no property)
+  block 5: begin-line=602 fed=1 rc=0 first-fed='                           time      =   0.0050 pico-seconds'
+    (script emitted no property)
 

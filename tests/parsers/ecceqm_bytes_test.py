@@ -26,7 +26,11 @@ ARGS = ('.', 'GeoVib', 'SCF', 'RHF', '0')
 
 def feeds():
     sources = [(c['name'], c['desc'], HERE / 'fixtures' / c['fixture'], c['parse_args'])
-               for c in cases.CASES if c['desc'] == 'ecceqm.desc']
+               for c in cases.CASES if c['desc'] == 'ecceqm.desc'
+               # BONDORDER is newer than the Perl the answers come from.
+               and not c['fixture'].startswith('bondorders/')
+               # Fixtures made after the Perl was retired have no Perl answer.
+               and c['fixture'] not in ('ecceqm/h2o_opt_scf.qmout', 'ecceqm/h2o_optfreq_early.qmout')]
     sources += [('example-' + name, 'ecceqm.desc', REPO / path, ARGS)
                 for name, path in (
                     ('energy', 'data/client/examples/organic/bonding-in-hydrocarbons/ecceqm-ethane/ethane.qmout'),

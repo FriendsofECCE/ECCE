@@ -50,6 +50,8 @@ PD_KEY_FILE = 'file'            # canonical form of rule key File
 PD_KEY_FOLLOW = 'follow'        # canonical form of rule key Follow
 PD_KEY_ORDER = 'order'          # position in the descriptor file
 PD_KEY_FREQ = 'frequency'       # canonical form of rule key Frequency
+PD_KEY_RELEASE = 'release'      # canonical form of rule key Release
+PD_KEY_BATCH = 'batch'          # canonical form of rule key Batch, read by the job store
 PD_KEY_LINES = 'lines'          # canonical form of rule key Lines
 PD_KEY_PREFIX = 'prefix'        # canonical form of rule key Prefix
 PD_KEY_SCRIPT = 'script'        # canonical form of rule key Script
@@ -174,6 +176,12 @@ gPdTableFollow = {}
 gFollowLast = 0                 # when the followed files were last read
 gBookmarkLast = None            # bookmark of the last block sent, for follow blocks
 gPdTableFreq = {}
+# Release=<pattern> (#602): a stage that may take hours starts at this line, so
+# the block Frequency= holds back is delivered there, and again at the end.
+gPdTableRelease = {}            # parse type -> pattern
+gPdReleaseRe = {}               # pattern -> compiled
+gReleasePend = set()            # patterns seen and not yet acted on
+gReleased = set()               # types whose buffered block was delivered
 
 # [PROGRESS] entries (#284).  They are matched against every line, inside
 # property blocks too, and never consume it, so they cannot starve a
@@ -2572,6 +2580,10 @@ def JobOutputGet():
 
         # inner loop over the current parse file
         while True:
+            # Not inside a block: the bookmark must be a place to restart from.
+            if gReleasePend and parseHandle is None:
+                MsgSendBlockRelease(currPos, currSeq)
+
             if waitForOutput:
                 if (batchFlag or pmfFlag) and os.path.exists(fullNextFile):
                     waitForOutput = 0
@@ -2644,6 +2656,13 @@ def JobOutputGet():
                 gProgDirty = 1
 
             currPos += len(line_str)
+            if live:
+                for pat in gPdReleaseRe:
+                    if gPdReleaseRe[pat].search(line_str):
+                        gReleasePend.add(pat)
+                # before the line is used: it may itself begin a long block
+                if gReleasePend and parseHandle is None:
+                    MsgSendBlockRelease(currPos - len(line_str), currSeq)
             if gPdTableFollow:
                 FollowRead(0)
 
@@ -3034,6 +3053,7 @@ def MsgSendBlockBegin(parseType, count):
     if gMsgBlockBuffering:
         gMsgBlockBuf[parseType] = [('%d%s' % (count, MSG_SEP)).encode('latin-1')]
         gMsgBlockBufParseType = parseType
+        gReleased.discard(parseType)
     else:
         gMsgBlockBuf.pop(parseType, None)
         gMsgBlockCurrent = [('%s%s%d%s' % (parseType, MSG_SEP, count, MSG_SEP)).encode('latin-1')]
@@ -3083,6 +3103,26 @@ def MsgSendBlockDrop():
         gMsgBlockBuf[parseType] = buf
     else:
         gMsgBlockBuf.pop(parseType, None)
+
+
+def MsgSendBlockRelease(pos, seq):
+    # The blocks stay buffered, so the end of the job sends what it always did.
+    global gBookmarkLast
+    bookmark = str(pos)
+    if seq > 0:
+        bookmark += ':%d' % seq
+    for k in sorted(gMsgBlockBuf, key=lambda x: (_pd_type_order(x), x)):
+        if k in gReleased or gPdTableRelease.get(k) not in gReleasePend:
+            continue
+        gReleased.add(k)
+        gBookmarkLast = bookmark
+        MsgSend(MSG_SEP_B.join((
+            MSG_TYPE_PROP.encode('ascii'),
+            bookmark.encode('ascii'),
+            k.encode('latin-1'),
+            gMsgBlockBuf[k],
+        )))
+    gReleasePend.clear()
 
 
 def MsgSendBlockFlush():
@@ -3227,6 +3267,7 @@ def PDFileRead(file_name):
     parseType = None
     pdBuf = {}
     pdKeys = set((
+        PD_KEY_BATCH,
         PD_KEY_BEGIN,
         PD_KEY_END,
         PD_KEY_FILE,
@@ -3234,6 +3275,7 @@ def PDFileRead(file_name):
         PD_KEY_FREQ,
         PD_KEY_LINES,
         PD_KEY_PREFIX,
+        PD_KEY_RELEASE,
         PD_KEY_SCRIPT,
         PD_KEY_SKIP,
         'progress',
@@ -3399,6 +3441,19 @@ def PDFileRead(file_name):
                             errMsg = ("line %d of %s '%s': frequency '%s' in parse type [%s] "
                                       "differs from frequency '%s' in an earlier instance of this parse type"
                                       % (line_num, what, file_name, freq, parseType, gPdTableFreq[parseType]))
+                            break
+
+                    if PD_KEY_RELEASE in pdBuf:
+                        pat = pdBuf[PD_KEY_RELEASE]
+                        if gPdTableRelease.setdefault(parseType, pat) != pat:
+                            errMsg = ("line %d of %s '%s': parse type [%s] has two different Release patterns"
+                                      % (line_num, what, file_name, parseType))
+                            break
+                        try:
+                            gPdReleaseRe[pat] = _compile_pat(pat)
+                        except re.error as exc:
+                            errMsg = ("line %d of %s '%s': bad Release pattern in parse type [%s]: %s"
+                                      % (line_num, what, file_name, parseType, exc))
                             break
 
                     parseHandle = pdBuf[PD_KEY_BEGIN]

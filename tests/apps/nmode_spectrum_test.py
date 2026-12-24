@@ -29,6 +29,7 @@ import fixture    # noqa: E402
 BASE = os.path.join(HERE, "fixtures", "calc-water-vib")
 NAME = "nmode-spec-water"
 OTHER = NAME + "-scaled"
+THIRD = NAME + "-scaled2"
 CLI = os.path.join(ROOT, "scripts", "ecce_spectrum.py")
 MARKERS = ("ended by SIG", "Segmentation fault", "double free or corruption",
            "terminate called", "Unhandled standard exception")
@@ -80,6 +81,31 @@ def run(display, args, work, exp, csv, more=()):
         check("builder ran the spectrum script", False, "\n".join(log.splitlines()[-20:]))
         return None
     return log
+
+
+def verifyThree(log, a, b, c, csv):
+    """Two other spectra: both columns must equal ecce-spectrum's for each pair."""
+    check("three-spectra script succeeded", "VIBSPECTRUM: ok=1" in log, log[-600:])
+    text = open(csv, encoding="utf-8").read().splitlines()
+    at = [i for i, l in enumerate(text) if l.startswith("wavenumber_cm-1")][0]
+    head = text[at].split(",")
+    rows = [l.split(",") for l in text[at + 1:] if l]
+    names = [h for h in head if h.startswith("intensity_")]
+    check("curve block has own + two other spectra", len(names) == 3, head)
+    if len(names) != 3:
+        return
+    xs = [float(r[0]) for r in rows]
+    fwhm = float(re.search(r"# broadening: \w+, FWHM (\S+) cm-1", "\n".join(text)).group(1))
+    scale = float(re.search(r"# frequency scaling factor: (\S+)", "\n".join(text)).group(1))
+    for col, other in ((2, b), (3, c)):
+        out = subprocess.run([sys.executable, CLI, a, other, "--fwhm", repr(fwhm),
+                              "--scale", repr(scale), "--lo", repr(xs[0]), "--hi", repr(xs[-1]),
+                              "--step", "1", "--csv"], capture_output=True, text=True)
+        want = [l.split(",") for l in out.stdout.splitlines()[1:]]
+        top = max(float(r[1]) for r in want) if want else 1
+        err = max((abs(float(r[col]) - float(w[2])) for r, w in zip(rows, want)), default=9)
+        check("other spectrum %d equals ecce-spectrum" % (col - 1),
+              len(want) == len(rows) and err < 1e-5 * max(top, 1), err)
 
 
 def verify(log, a, b, exp, csv):
@@ -150,11 +176,16 @@ def main():
     scl = os.path.join(work, OTHER)
     shutil.copytree(BASE, src, symlinks=True)
     shutil.copytree(BASE, scl, symlinks=True)
+    thd = os.path.join(work, THIRD)
+    shutil.copytree(BASE, thd, symlinks=True)
     vf = os.path.join(scl, "Props", "VIBFREQ")
     text = open(vf).read()
     old = re.search(r">([^<]*)</vector>", text).group(1).split()
     new = "  ".join("%.4f" % (float(x) * 0.98) for x in old)
     open(vf, "w").write(re.sub(r">[^<]*</vector>", ">" + new + "</vector>", text))
+    new3 = "  ".join("%.4f" % (float(x) * 0.96) for x in old)
+    vf3 = os.path.join(thd, "Props", "VIBFREQ")
+    open(vf3, "w").write(re.sub(r">[^<]*</vector>", ">" + new3 + "</vector>", text))
     try:
         with xdisplay.Display() as display:
             log = []
@@ -169,6 +200,8 @@ def main():
                     url, error = fixture.install(NAME, source_dir=src)
                     if not error:
                         _u, error = fixture.install(OTHER, source_dir=scl)
+                    if not error:
+                        _u, error = fixture.install(THIRD, source_dir=thd)
                     if error:
                         print("FAIL  install: %s" % error)
                         return 1
@@ -185,6 +218,12 @@ def main():
                         out = run(display, args, work, exp, csv)
                         if out is not None:
                             verify(out, src, scl, exp, csv)
+                        # Three spectra: this one and two others at once.
+                        csv3 = os.path.join(work, "spectrum3.csv")
+                        out = run(display, args, work, exp, csv3,
+                                  ["vibspectrum %s %s,%s 0 - -" % (csv3, OTHER, THIRD)])
+                        if out is not None:
+                            verifyThree(out, src, scl, thd, csv3)
                         # The same curve as JCAMP-DX: its experimental column must
                         # match the text file's, and the JCAMP export reads back.
                         jexp = os.path.join(work, "exp.jdx")
@@ -198,6 +237,7 @@ def main():
                     finally:
                         fixture.remove(NAME)
                         fixture.remove(OTHER)
+                        fixture.remove(THIRD)
                 finally:
                     restore()
             finally:

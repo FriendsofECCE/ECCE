@@ -72,7 +72,7 @@ def organizer(display, work, name, commands):
     script = os.path.join(work, "commands-" + name)
     with open(script, "w") as f:
         f.write("\n".join(commands) + "\n")
-    result = apps.run(display, "organizer", windowTimeout=60, settle=90,
+    result = apps.run(display, "organizer", windowTimeout=60, settle=300, ready=apps.organizer_done(script),
                       env={"ECCE_TEST_ORGANIZER": script})
     log = result.log or ""
     with open(os.path.join(work, name + ".log"), "w") as f:

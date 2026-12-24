@@ -10,7 +10,7 @@ The zero of energy is the Fermi level when the calculation stored one, otherwise
 
 ## Density of states
 
-When the calculation also stored a density of states (the ECCE plane-wave code, **Density of states** ticked in Runtype Details), it is drawn to the right of the bands on the same energy axis, with the states per eV and cell along its horizontal axis, so a band edge lines up with the step or peak it makes. A calculation that has only a density of states opens the panel with that plot alone; its zero is the Fermi level if one was stored, otherwise the energies as stored. The window, **All** and the exports apply to both plots.
+When the calculation also stored a density of states (the ECCE plane-wave code or Quantum ESPRESSO, **Density of states** ticked in Runtype Details), it is drawn to the right of the bands on the same energy axis, with the states per eV and cell along its horizontal axis, so a band edge lines up with the step or peak it makes. A calculation that has only a density of states opens the panel with that plot alone; its zero is the Fermi level if one was stored, otherwise the energies as stored. The window, **All** and the exports apply to both plots.
 
 ## Controls
 

@@ -234,6 +234,27 @@ def main():
                          "two atoms (%s): %s" % (tag, "".join(syms))):
                 say("\n".join("      | " + l for l in text.splitlines()[-25:]))
 
+        # 5. Replace Group from the Structure Library (#866): the methyl of
+        # dimethyl sulfide becomes phenyl, in one undo step.
+        text = eb.runBuilder(s, env, wrappers, "smiles5",
+                             ["wait 3000", "coords", "select 1",
+                              "library Small_organic_molecules/Arenes Benzene",
+                              "replacegrouplib"] +
+                             white("lib", args) +
+                             ["coords", "key viewer undo", "coords", "quit"],
+                             args.shots, structure=dms)
+        d = dumps(text)
+        if check(len(d) == 3 and len(d[0]) == 9 and len(d[1]) == 16 and
+                 len(d[2]) == 9, "library replace: 9, 16, undone 9 atoms (%s)"
+                 % [len(x) for x in d]):
+            syms = sorted(a[0] for a in d[1])
+            check(syms == sorted("C C C C C C C H H H H H H H H S".split()),
+                  "formula C7H8S (%s)" % "".join(syms))
+            check(all(dist(a[1:], b[1:]) < 1e-9 for a, b in zip(d[0], d[2])),
+                  "undo restores the structure")
+        else:
+            say("\n".join("      | " + l for l in text.splitlines()[-30:]))
+
     finally:
         if display:
             display.__exit__(None, None, None)

@@ -207,4 +207,72 @@ vector<Vec> graft(const vector<Vec>& frag, int attach, int dummy,
    return out;
 }
 
+string molToText(const Mol& m)
+{
+   ostringstream os;
+   os.precision(10);
+   for (size_t i = 0; i < m.el.size(); i++)
+      os << m.el[i] << ' ' << (i < m.charge.size() ? m.charge[i] : 0) << ' '
+         << m.xyz[i][0] << ' ' << m.xyz[i][1] << ' ' << m.xyz[i][2] << '\n';
+   for (const Bond& b : m.bonds) os << "b " << b.a << ' ' << b.b << ' ' << b.order << '\n';
+   os << "h " << m.dummy << '\n';
+   return os.str();
+}
+
+
+bool molFromText(const string& text, Mol& m, string& err)
+{
+   m = Mol();
+   istringstream in(text);
+   string line;
+   while (getline(in, line)) {
+      istringstream ls(line);
+      string w;
+      if (!(ls >> w)) continue;
+      if (w == "b") {
+         Bond b;
+         if (!(ls >> b.a >> b.b >> b.order)) { err = "bad bond line"; return false; }
+         m.bonds.push_back(b);
+      } else if (w == "h") {
+         if (!(ls >> m.dummy)) { err = "bad join line"; return false; }
+      } else {
+         int q; Vec v;
+         if (!(ls >> q >> v[0] >> v[1] >> v[2])) { err = "bad atom line"; return false; }
+         m.el.push_back(w); m.charge.push_back(q); m.xyz.push_back(v);
+      }
+   }
+   const int n = (int)m.el.size();
+   for (const Bond& b : m.bonds)
+      if (b.a < 0 || b.b < 0 || b.a >= n || b.b >= n) { err = "bond outside the atoms"; return false; }
+   if (m.dummy < 0 || m.dummy >= n || m.el[m.dummy] != "H") {
+      err = "the join must be a hydrogen";
+      return false;
+   }
+   return true;
+}
+
+
+vector<int> joinHydrogens(const Mol& m)
+{
+   vector<int> nb(m.el.size(), 0);
+   for (const Bond& b : m.bonds) { nb[b.a]++; nb[b.b]++; }
+   vector<int> out;
+   for (size_t i = 0; i < m.el.size(); i++)
+      if (m.el[i] == "H" && nb[i] == 1) out.push_back((int)i);
+   return out;
+}
+
+
+int defaultJoinHydrogen(const Mol& m)
+{
+   const vector<int> hs = joinHydrogens(m);
+   if (hs.empty()) return -1;
+   for (int h : hs)
+      for (const Bond& b : m.bonds) {
+         int o = b.a == h ? b.b : (b.b == h ? b.a : -1);
+         if (o >= 0 && m.el[o] == "C") return h;
+      }
+   return hs[0];
+}
+
 }

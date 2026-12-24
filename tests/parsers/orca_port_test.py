@@ -72,11 +72,14 @@ def cases():
         argv = list(definition["parse_args"])
         result = replay(desc, str(HERE / "fixtures/orca" / fixture))
         assert result.runaway is None, fixture
+        seen = {}
         for entry in desc.live_entries():
             if entry.script not in ["orca." + n for n in NAMES]:
                 continue
+            # The entry's place among those of its script: a line number moves with every new entry.
+            rank = seen[entry.script] = seen.get(entry.script, -1) + 1
             for i, block in enumerate(result.delivered_for(entry)):
-                name = "real/{}/{}/{}-{}".format(fixture, entry.script, entry.line, i)
+                name = "real/{}/{}/{}-{}".format(fixture, entry.script, rank, i)
                 counts[entry.script[5:]] += 1
                 yield name, entry.script, block.text.encode("utf-8"), argv
     assert all(counts.values()), counts
@@ -120,10 +123,14 @@ def cases():
 
 def execute(script, data, args, directory, interpreter):
     with tempfile.TemporaryDirectory(prefix=".orca-port-", dir=str(REPO)) as work:
+        # A structure was printed before the energy; the file is newer than the Perl.
+        step = Path(work) / "orcaTraceStep"
+        step.touch()
         cmd = ([interpreter] if interpreter else []) + [str(directory / script)] + args
         proc = subprocess.run(cmd,
                               input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               cwd=work, timeout=30)
+        step.unlink(missing_ok=True)
         files = {str(p.relative_to(work)): p.read_bytes().hex()
                  for p in sorted(Path(work).rglob("*")) if p.is_file()}
         return dict(stdout=proc.stdout.hex(), stderr=proc.stderr.hex(), rc=proc.returncode, files=files)

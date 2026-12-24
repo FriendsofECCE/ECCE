@@ -79,6 +79,8 @@ describe what you did and what happened.
 7. [Molecules for teaching](molecules-for-teaching.md): the small molecules
    of a first laboratory, ready in the Structure Library at their measured
    bond lengths.
+   [The Periodic Table: data of an element](periodic-table.md): the data area
+   under the table.
    [Arranging the Viewer's panels](viewer-panels.md): take a panel out into a
    window of its own when its plot or table needs more room.
    [How far the atoms moved](displacement.md): displacement from the first
@@ -148,6 +150,8 @@ describe what you did and what happened.
 24. [Speeds and diffusion](md-speeds-and-diffusion.md): the distribution of
    atomic speeds of a dynamics run against Maxwell-Boltzmann, and the
    mean-square displacement with the diffusion coefficient.
+
+24a2. [NWChem MD Plots](nwchem-md-plots.md): properties and PMF records of an NWChem MD run
 
 24b. [MD Analysis](md-analysis.md): GROMACS's g(r) and coordination numbers,
    energy terms, RMSD, RMSF, radius of gyration, density profiles and hydrogen
@@ -234,6 +238,8 @@ Reference:
   original PNNL papers.
 - [ECCE-QM](ecce-qm.md): the built-in Hartree-Fock and density functional
   program: methods, basis sets, run types, limits and how it was checked.
+- [Opt+Freq: what appears when](opt-freq-results.md): the optimised
+  structure's results while the frequencies still run, per code.
 - [ECCE-QM input and output files](ecce-qm-files.md): every keyword of the
   built-in engine's input, and what its output file contains.
 - [ECCE-MD](ecce-md.md): the built-in molecular dynamics program for teaching

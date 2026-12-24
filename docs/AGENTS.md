@@ -45,6 +45,7 @@ may not leave the machine.
 
 ## Unknown script lines
 
+The script command `quit` ends the Builder and discards edits without asking.
 `ECCE_BUILDER_SCRIPT` skips a line it does not know and logs
 `ECCE_BUILDER_SCRIPT: <line>: unknown command`. `display` is a scene-script
 (`ECCE_VIEWER_SCENE`) command only, and `zoom F` is inverted between the two.
@@ -61,6 +62,18 @@ Builder or Viewer tab runs it. With `ECCE_BUILDER_SCRIPT_EACH=1` every
 Builder and Viewer runs the script when it opens, so a test can rewrite the
 file between `start` commands and give each tab its own steps (the
 Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
+
+## Element data (#988)
+
+Clicking an element in the Periodic Table window shows its data in a text
+area under the table (name, mass, group, configuration, oxidation states,
+electronegativity, ionisation energy, electron affinity, three radii; a dash
+where no good value exists). The data file is `config/ElementData`, one `|`
+separated line per element with the source of each column in its header.
+`ECCE_BUILDER_SCRIPT` command `elementdata Fe` prints that text, one line each as
+`BUILDER: elementdata Fe <Label>: <value>`. `tests/builder/elementdata_check.py`
+compares the file with python3-periodictable, ase and openbabel and lists
+every difference above 1 %.
 
 ## Reading the selection (#1359)
 
@@ -135,7 +148,8 @@ time the placed set changes. Test: `tests/apps/residue_label_colour_test.py`.
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
-Lattice boxes (an error without a lattice; `showlattice` also works on the box
+Lattice boxes, and `pbc equal on|off` its "b and c equal a" box (b and c then
+follow a (an error without a lattice; `showlattice` also works on the box
 of an MD frame, below). A CIF imported by a script has
 its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
 are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`
@@ -400,7 +414,9 @@ checks a hand-computed tensor and the tensile QE Al cell example;
 and logs for visual review. Run with a private installed tree and the
 test harness as described below.
 
-`ECCE_BUILDER_SCRIPT` drives Geometry Constraints with `constraints show`,
+Tools > Geometry Constraints is a panel of the Builder's side column. Deleting an atom removes
+its constraints; undo restores both. `ECCE_BUILDER_SCRIPT` drives it with `constraints show`,
+`constraints text` (shown or not, and the text the panel displays),
 `constraints select I J ..` (1-based atoms), `constraints press constrain|restrain|fix yes|no`,
 `constraints scan <steps> <step> [yes]` (the selected 2-4 atoms, step in Angstrom for a
 bond and degrees for an angle or torsion, steps 1-500, step not zero; the same code
@@ -462,6 +478,30 @@ writes `<name>.pov` as File > Save does. `viewer-scenes <outdir> <script>
 <file.mvm>` runs a script on a stored structure without the Builder. Test:
 `tests/beads/beads_viewer_test.py` (`--time` for frame times of 5000 beads).
 
+A GROMACS run whose particles are all Martini beads (masses 36, 45, 54, 72) is
+stored and shown as beads (#1201): launch writes `ecce-structure.mvm`, marks the
+.mdp `; ECCE-BEADS`, and the Viewer and Geometry Trace use the beads (radius
+from sigma of the type, colour by type letters; frames are BEADTRACE in
+Angstrom). Any other GROMACS run is unchanged. Test:
+`tests/martini/beads_view_test.py`.
+
+Martini 3 membranes (#1201) are made by a script in the source tree; there is no
+dialog and no install yet: `packs/MARTINI/parsers/martini_bilayer.py --lipids
+POPC:45,CHOL:19 --out DIR` (number in each leaflet), or `--upper` and `--lower`
+for two different leaflets; `--list` names the lipids (PC, PE, PG, `CHOL`).
+Counter-ions are added; `--salt` in mol/l, `--temperature` in K, `--ns`. DPPC needs
+323 K to be fluid. `run.sh` in DIR runs the steps; `martini_membrane.py --dir DIR
+--begin PS` gives area per lipid and thickness; cholesterol counts as a lipid.
+Tests: `tests/martini/bilayer_test.py`, `gmx_test.py`.
+
+Options > Show Water (#1201) draws or hides water; it never changes the
+structure, and is kept per open structure, not as a preference. Water is a
+residue named as water, or a bead without bonds of type W, SW, TW, WF or PW
+(`LigandSelect::waterAtoms`, the one list). A bead system with more than half
+water opens with it hidden, and a message says so. Scene script
+(`ECCE_VIEWER_SCENE`): `water on|off|auto`; Builder script
+(`ECCE_BUILDER_SCRIPT`): `showwater on|off|?`, which prints the number hidden.
+
 `saveimage <path.png> <factor> [white]` (scene script, `ECCE_VIEWER_SCENE`)
 is File > Save Image...: a PNG of the 3-D view at `factor` (1, 2, 4) times
 its size, drawn with blended transparency (not the on-screen screen-door
@@ -477,7 +517,11 @@ in the PNG with or without `ECCE_VIEWER_SCENE_HOLD` (#1090). `depthcue on|off` r
 switches the camera between orthographic and perspective (then frames the
 scene), so a `saveimage` after it is an orthographic figure; `zoom <f>` scales
 the height of an orthographic camera, and `camera` prints `type orthographic|perspective`.
-A fixed Å-per-pixel scale is not available yet (#1133). Test:
+`scale <px per A>` sets an absolute scale (screen pixels per Å, the same
+in every picture of a series; `saveimage` factor N multiplies it by N): exact
+everywhere for the orthographic camera, in the focal plane only for the
+perspective one (it moves the camera along its axis); the shorter window side
+counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
 Layer Builder (`ECCE_BUILDER_SCRIPT`): `pbclayer <field> <value>` sets a field (layers, spacing, shifta, shiftb, ion1/ion2/ion3 with ion1n, ion1q, ion1min and likewise 2 and 3, water, watermin, seed); `pbcpress layers` presses Build Layers. Three ion rows. Test: `tests/apps/pbc_layers_test.py`.
@@ -490,6 +534,17 @@ still short of valence it tries one lone pair from a bonded N, O or S, and keeps
 that only if fewer atoms stay open: CO and isocyanides R-N#C get a triple bond
 (note: `uses a lone pair, C1-/O2+`); a radical such as CH3 stays flagged. Ions
 (CN-, NO+) are unchanged, the graph carries no charge (#1292).
+
+## Opt+Freq: results of the optimised structure while the frequencies run (#602)
+
+For ORCA, ECCE-QM and Gaussian 16 an Opt+Freq calculation delivers the
+optimised structure's orbitals, charges and energies when the frequency stage
+starts, not at the end of the job (Gaussian: not the MO coefficients). A script
+that reads results of a Running calculation can therefore read `MO`, `TE` and
+charges before `FREQ`; the stored results at the end are unchanged. A parse
+descriptor entry opts in with `Release=<regex>`. Help: "Opt+Freq: what appears
+when". In the Viewer the first orbitals of a running calculation make it show
+the last geometry step, once per run.
 
 ## Compare relaxed scans in the Builder
 
@@ -504,6 +559,9 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
 - `scanzero lowest|largest|first` chooses each curve's reference energy.
   Default `lowest`; `largest` is the energy at the largest sampled coordinate,
   not an extrapolation. `first` means stored first point, even after joining.
+- `scanxaxis coordinate|step` chooses the plot's x axis: the scanned coordinate
+  (default) or the step number, which is the table row. Selection, table and
+  playback are in step order either way.
 - `scanjoin on|off` merges matching first-point geometries (same atom order
   and elements, pair distances within 1e-4 Å), first coordinates (1e-5) and
   first energies (1e-6 hartree). Missing structures or unmatched starts stay
@@ -533,6 +591,15 @@ above work whether it is open or closed. For any panel with this fold (`PANEL` =
 table and playback refer to the active calculation. Test:
 `tests/apps/scan_compare_test.py`, with isolated stored fixtures copied from
 an existing scan example. Put `background 1 1 1` before screenshots.
+
+### Bond orders (#576)
+
+Properties > Charges > Bond Orders is the property `BONDORDER`: one row per
+atom pair (`C1-O2`, atoms from 1), columns distance (angstrom) and Mayer bond
+order, pairs above 0.1, final geometry. ECCE-QM (`begin bond_orders mayer` in
+its output) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is
+ticked in Theory Details. Calculations stored earlier get it when their output
+is parsed again.
 
 ### Which scan/IRC point a panel's data belongs to (#1231)
 
@@ -1167,11 +1234,19 @@ marked (experimental) are newer and less tested.
 | MOPAC | Energy, Geometry, GeoVib, Vibration | Semi-empirical | `running-codes-on-linux` |
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |
 | CREST | Conformer Search, Solvation Shell, Protonation Sites, Tautomers | Conformer ensembles (needs `xtb`) | `crest` |
-| Quantum ESPRESSO (experimental) | Energy (also bands along a path), Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
+| Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
 | CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential` |
 | GROMACS (experimental) | Prepare, Minimisation, Equilibrate, Dynamics (a study); MD Analysis, umbrella sampling | Biomolecular and condensed-phase MD | `gromacs-first-calculation`, `gromacs-prepare`, `gromacs-md-settings`, `md-analysis`, `umbrella-sampling` |
 | MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |
 | Vina | Receptor and Ligand docking | AutoDock Vina poses and scores | `vina` |
+
+Quantum ESPRESSO: `verifyinput -c QuantumESPRESSO` (rules in `scripts/parsers/qe_check.py`, a file of the
+QuantumESPRESSO pack) marks each known keyword line GOOD and reports BAD for a keyword in the wrong namelist, a
+wrong value type, `nat`/`ntyp` against the cards, an atom without a species line, no `ecutwfc`, smearing without
+`degauss`, no or empty `K_POINTS`, `CELL_PARAMETERS` against `ibrav`, relax/md without `&IONS` (vc-* also `&CELL`);
+UNSURE for an unknown keyword, `ecutwfc` under 10 Ry, `ecutrho` < 4 x `ecutwfc`, spin without
+`starting_magnetization`. The band-structure part after `! ecce-bands` is checked as its own input. Test cases
+`qe-*.qein` in `tests/verify`.
 
 `data/client/cap/` also holds older codes (Gaussian 98, 03 and 09, GAMESS-UK,
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
@@ -1319,6 +1394,9 @@ button, the orbital list and the plot; quantity, orbital set, spin, axes and
 `tests/apps/densityprofile_panel_test.py`) set these controls whether or not
 Options is open; `dpmore 1` opens it (for a screenshot) and `dplayout W` prints
 which controls are visible, with rectangles, at panel width W (`visible mode,from,to,options,list,plot`).
+A click on a curve marks that place in the 3-D view (switch `DensityProfileMarker`: a ball on
+the line, or a see-through sphere about the atom); `dpmark CURVE INDEX` does the same by
+script (zero-based), `dpmark off` removes it, and `dpstate` prints `marker 0|1 x y z radius`.
 
 The Density of States (OPDOS) panel shows the A and B rows (**Use selection**
 under each), **Options**, **Open in window...** and the plots; Width, Shape,
@@ -1349,7 +1427,12 @@ IRC point; the selected orbital is kept); then `mowait done` and `mosurf <name>`
 panel. `dmstate` prints `draw3d 0|1`, `mo N alpha|beta`, `maps N` (maps
 computed so far) and `why3d` (why the last step drew nothing in 3-D: a panel is
 playing, or the MOs panel is set to a surface or to localised orbitals; those
-are left alone). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
+are left alone). `dmperp` presses **Show the perpendicular plane**, offered under the
+map when the orbital is zero in the whole plane (a nodal plane); `dmstate` prints
+`perpbutton 0|1`, `status` (the message) and `defining` (the atoms the plane
+was picked through, drawn with a ring and a bold name; off-plane atoms show their
+distance from the plane). For a linear molecule the plane
+through A-B is the molecular-axis plane turned 90 degrees (#511). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
 coarse map until `dmrefine` or a short rest. Test: `tests/apps/densitymap_3d_test.py`.
 A molecule more than twice as long as wide fills the panel: its long axis runs
 along the panel's longer side, the key goes under the map in an upright panel,
@@ -1365,6 +1448,26 @@ The Offset row sits under **Options**; `dmlayout W` also reports `optionsrow`,
 ## How to do things
 
 For each task: what the user does in the GUI, and what you run.
+
+**Find a structure in the library.** User: **Search all libraries** above the
+list of the Structure Library panel (name, folder, or start of the formula; all
+words must match; #327). You: search the files under
+`data/client/StructureLibrary`, or in `ECCE_BUILDER_SCRIPT` `libsearch TEXT`,
+which prints `BUILDER: libsearch "TEXT" rows=N` and one `BUILDER: libsearch row
+Name  Formula  (Folder)` per structure; `library FOLDER NAME` then selects it.
+A new library file must pass `tests/structlib/library_check.py`;
+`tests/structlib/assign_orders.py -w FILE` sets its bond orders.
+
+**Replace a terminal group by a library structure.** User: select the bond
+that joins the group (or the group's first atom) and the structure in the
+Structure Library, then **Tools > Replace Group... > From the Structure
+Library...**; with several hydrogens a list by atom name asks which one the
+bond replaces (default: the only one, else the first on a carbon). The new piece
+keeps its geometry, takes the bond length of the two elements and is turned to
+the least crowded position; one undo step (#866). You: `ECCE_BUILDER_SCRIPT`
+`library FOLDER NAME`, then `replacegrouplib [N]` (N the library atom from 1,
+a hydrogen), which prints `BUILDER: replacegrouplib: done|refused: WHY`.
+Test: `tests/apps/builder_smiles_test.py`.
 
 **Build or import a structure.** User: the Builder, a structure file or the Structure Library (`importing-a-structure`); a calculation
 from a finished output: **File > Import Calculation from Output File...**
@@ -1504,6 +1607,19 @@ refreshed, and the structures are kept (they are the split receptor and ligand,
 and the next try needs them). Script: `docksetup name <text>` types a name and
 answers like `docksetup info` (`... ok=<0|1> ratoms=<N> name=<text>`; `info`
 reports `name=` too). Test `apps_dock_setup_name`.
+
+**What a small-molecule CIF leaves open (#595).** The altLoc argument of
+`Fragment::restoreCIF` carries `CifIO::read`'s options for such a file, words
+`key=value`: `disorder=A:2,B:1` keeps disorder group 2 of assembly A and 1 of B
+(`.:2` when the file names no assembly, plain `2` for every assembly that has
+it). Default: the group of the highest occupancy. An unknown group or option is
+an error, and the messages (`CifIO::takeWarnings()`) name what was kept.
+`CifIO::choices()` lists what there is to choose. The Builder asks with
+`WxCifPrompt::askIfNeeded`; a Builder script gets no window: `import FILE
+disorder=A:2` answers it, and `ECCE_CIF_OPTIONS="disorder=A:2"` answers for
+`ecce FILE`. D and T in a CIF become H, with a message (`TAtm`'s mass is
+neither saved nor written to an input, so there is no isotope to keep).
+Test: `cif_choices`.
 
 **PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
 by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a
@@ -1992,6 +2108,10 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   GNOME screen reader, not ORCA.
 - **Modules:** `module load` names for that code only; machine-wide ones go
   on the Job script tab.
+- **Valence electrons** (Quantum ESPRESSO): after a save the Calculation Editor's notes give the number,
+  from each UPF's `z_valence` less the charge, when the files can be read on this machine. Any code's
+  generator can report such a line: `ai.<code> fact: <text>` on stderr (kept in the calculation's
+  `inputfacts` property; shown in the notes, not in Verify). `ECCE_CALCED_SCRIPT` `notes` prints it.
 - **Pseudopotential directory** (Quantum ESPRESSO only; a script writes
   `QuantumESPRESSOPseudoDir: /cluster/pseudo` in `CONFIG.<name>`): at launch,
   Launcher and `launchjob` alike, the deck's `pseudo_dir` becomes this folder.
@@ -2013,6 +2133,17 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   machine gives "Could not look for <Code> on <machine>" as information.
   `LAUNCHJOB_WARNING=cancel` stops the launch at it; test
   `tests/launch/code_missing_test.py` (`launch_code_missing`).
+- **Check of the input on the machine (GROMACS):** when `gmx` is not on the
+  launching machine, Launch runs `gmx grompp` in the run directory after the
+  transfer and before the submission, with the modules, set-up and environment
+  of the job, for at most 30 s (`ECCE_REMOTE_CHECK_TIMEOUT`, seconds). An
+  error, or a warning the job would stop at, is asked about like the local
+  check (Cancel / Launch anyway); other warnings are printed. When it cannot
+  run there: "GROMACS input was not checked on <machine> before the
+  submission: ..." and the launch goes on. `ECCE_REMOTE_CHECK=1` asks for it
+  although `gmx` is here too. Not for a Prepare task or a ready `.tpr`. Any
+  code can have one: `<RemoteCheck>`, see `docs/adding-a-code.md`. Tests:
+  `tests/gromacs_md/remote_check_test.py`, `tests/launch/gromacs_run_test.py`.
 - **Environment variables:** `NAME value` per line; names containing `PATH`
   are appended to, others replace. Stored as `<Code>Environment { }`.
 - Gaussian 16: `g16root` and a scratch directory (`GAUSS_SCRDIR`); ECCE sets
@@ -2045,7 +2176,11 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   promolecule) is unreliable for ions; charges from an output that does not
   echo `SHAPE_FUNCTION DENSITY` (older or imported runs) are the property
   `HIRSHFELDGAUSS`, listed as **Hirshfeld (Gaussian promolecule,
-  approximate)**.
+  approximate)**. An unrestricted run also gives spin moments per atom:
+  `SPINMOM` (Mulliken) and `HIRSHFELDSPIN`. The option
+  `ES.Theory.GPW.SpinDensityCube: 1` makes an unrestricted run write spin and
+  total density cube files; they are stored in `Outputs/` and shown in the
+  **Cube File** panel, for rectangular cells only.
 - **MLP:** the Program is a Python from an environment with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).
 - **xTB, CREST, MOPAC, NWChem:** program path; CREST runs `xtb` itself, so
@@ -2519,12 +2654,13 @@ The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).
 
 Theory `Molecular` (#1482) runs a system prepared for GROMACS (AMBER, GAFF, OPLS-AA,
-CHARMM without CMAP). `ES.Theory.LAMMPS.PreparedSystem` is the folder of a GROMACS
+CHARMM with its CMAP torsion maps). `ES.Theory.LAMMPS.PreparedSystem` is the folder of a GROMACS
 Prepare, Optimize or Dynamics on the machine ECCE runs on (topology and `.gro`; force
 field files from there or from an installed GROMACS); `ES.Theory.LAMMPS.Constraints` is
 `h-bonds` (default, for 2 fs) or `none`; water is always rigid, except while minimising.
 The calculation's own structure is ignored and replaced by the prepared atoms at the
-launch. CMAP, four-site water, active position restraints and free-energy states are
+launch. The deck has a plain Lennard-Jones cutoff; GROMACS' force switch, potential
+switch and shift are taken over from the `.mdp` only by the command below. Four-site water, active position restraints and free-energy states are
 refused by name. Test: `lammps_prepared`.
 
 Without ECCE's editor, after `gmx grompp ... -pp processed.top`:
@@ -2538,16 +2674,30 @@ Tests: `lammps_molecules`, `lammps_input`, `lammps_results`, `lammps_beads`, `la
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 
+**NWChem MD Plots** (#869) draws the `.prp` and `.pmf` files among an NWChem MD
+calculation's outputs. Scene command `mdfiles <command>` (panel open): `state`;
+`plot properties|energy|coordinates|energies` (the last three from `.pmf`); `x NAME`,
+`y NAME;NAME` (names as in the `.prp` file), `logx on|off`, `logy on|off`,
+`style points|lines|both`; `directive N`, `frames 001,002|all`, `separate on|off`;
+`csv <path>`, `png <path>`. Each logs `BUILDER: mdfiles plots=.. curves=.. points=..
+x=[label] y=[label] text`, or `failed: reason`.
+
 **ECCE-PW (#1189) is not offered yet**: the plane-wave code (`docs/pw/README.md`)
-is a code only in a build with `-DECCE_OFFER_PW=ON`. Settings: `ES.Theory.PW.*`
+is a code only in a build with `-DECCE_OFFER_PW=ON`. Collinear spin:
+`ES.Theory.ECCEPW.Spin` (0/1), `.StartMoment` (Bohr magnetons for Fe, Co, Ni, Mn, Cr, O; 0: Fe 3, Co 2,
+Ni 1, Mn 4, Cr 3, O 1, others 0.5), `.FixMoment` and `.TotalMoment`. A multiplicity above 1 switches spin on with
+total moment multiplicity - 1 (a doublet of an odd metal cell does not). The density of states with spin is
+refused when the input is made; the Input Checker finds a start moment for an absent element and a total moment
+of the wrong parity.
+Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 `.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra) and Geometry (`ES.Runtype.PW.OptimizeCell`,
-`ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, no spin, neutral cells.
+`ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, neutral cells.
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
 `PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
-the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners).
+the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners; with spin the spin-up block, the majority spin), and with spin `TOTALMAG`, `ABSMAG` (Bohr magnetons per cell, scalars).
 `BANDFILL` is the number of filled bands on the path (absent for a metal). `DOS` is a table (rows: energy points; columns: energy in eV, states per eV and cell, states below), no code name.
 The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`, `DOS`,
 `EFERMI`, `BANDFILL`, `BANDGAP`, no code name) plots them; Builder script commands
@@ -2564,14 +2714,20 @@ and a zero cutoff; its help page is `ecce-pw.md`.
 reciprocal lattice vectors) and `ES.Runtype.PW.BandSteps` (points per line, default 20). One job runs pw.x twice
 (SCF, then `calculation = 'bands'`); `ai.qe` writes both inputs into one file, split at the line
 `! ecce-bands`. The machine's `QuantumESPRESSOCommand` needs `$inFile` and `$outFile`. `ai.qe` refuses
-spin polarisation, a malformed path, fewer than 1 point per line and a UPF without `z_valence`; an SCF that does
+a malformed path, fewer than 1 point per line and a UPF without `z_valence`; an SCF that does
 not converge fails the job (241). Results are the keys of the ECCE-PW band structure above (`BANDS`,
 `BANDPATH`, `BANDFILL`, `BANDGAP`, `KEIGEN`, `KPOINTS`, `EFERMI`); `CPUSEC`/`ETIME` are the sum of both runs.
+With spin (multiplicity above 1 or Unrestricted) `BANDS`/`BANDFILL` stay spin up and spin down is added as `BANDSBETA`
+and `BANDFILLBETA`; `DOS` stays the sum and `DOSALPHA`/`DOSBETA` (same columns) hold the spins. With fixed occupations
+`ai.qe` writes ` moment N` on the `! ecce-` line, as pw.x does not print it, so that the filled bands per spin are known.
+The panel draws spin down dashed and the DOS as two curves with a key; `EFERMI` is the one pw.x prints (spin up of two).
+The names follow the `*BETA` keys of the open-shell codes, so ECCE-PW can use them later.
 The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed
 (`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
-in a build with `-DECCE_OFFER_MD=ON`, until its results are read. It is the
+in a build with `-DECCE_OFFER_MD=ON` (the pack `packs/ECCE-MD`). `importfile` of its
+`eccemd.mdout` needs `ecce-parse-traj.txt`, or `eccemd.mdin` and `eccemd.gro`, in the same folder. It is the
 built-in classical MD engine for teaching: noble gases, water, NaCl, methane,
 ethane, propane, methanol and mixtures. Theory `FF/BuiltIn`, run types Molecular
 Dynamics and Geometry, on `localhost` with nothing to register. A structure with
@@ -3063,7 +3219,7 @@ launcher, without command wrappers for these tools.
 | `ecce-fragorb` | Fragment-orbital analysis (`analyse <complex> <fragment>...`) and PDOS/OPDOS (`dos`) from results.h5 files of a complex and its fragment calculations at one geometry; `--json`, `--help` has the syntax |
 | `ecce-npa` | Natural population analysis (Reed–Weinstock–Weinhold NPA) computed by ECCE from a calculation's results.h5 (`ecce-npa <calc URL\|folder\|results.h5> [--json]`): natural charges, core/valence/Rydberg populations, spin populations (open shell), natural electron configuration; agrees with NBO 7's NPA within 0.005 e; refuses semiempirical, periodic and Cartesian-d/f calculations with a one-line reason; the Viewer's Properties list has the same charges as **Natural (NPA) Charges, computed by ECCE** (property key `NPAECCE`, computed on first selection and stored in results.h5 as `charges/npa_ecce`), beside the code's own NBO row **Natural (NPA) Charges** (key `NPA`). results.h5 now records ECP cores (`ecp` group: atom, name, ncore; `nucleus/charge`) from the stored basis or the ORCA/Gaussian output; an ORCA basis named only on the route card now also gets a results.h5 (the generated deck carries `PrintBasis`, and the basis is read from the printed block; ORCA runs made before this have no block and get no file) |
 | `ecce-morse` | Morse fit of a stored bond-length scan: De, a, re, ω_e, ω_e x_e, D0 (`ecce-morse <calc> [--window KJ_PER_MOL] [--atoms I,J] [--masses M1,M2] [--json]`) |
-| `ecce-gmxanalysis` | GROMACS analysis of a stored GROMACS calculation, as text, CSV or JSON: `<calc> groups`, `rdf`, `energy`, `rms`, `rmsf`, `gyrate`, `density`, `hbond`; selections like `"residue:SOL & element:O"`; needs `gmx`. `rdf --ref SEL --sel SEL [--rmax NM] [--bin NM]` and `density --group SEL [--axis x\|y\|z] [--slices N] [--dens number\|mass]` are computed by ECCE's `mdanalysis` (#1484), pairs within a molecule included as in `gmx rdf`; `--surf`, `--dens charge` and a run `mdanalysis` cannot read go to gmx, the last with a line in `notes`. `rmsf --group SEL [--fit SEL] [--per atom\|residue] [--begin PS] [--end PS]` (#822): fluctuation in nm about the average structure after a mass-weighted fit on the starting structure, molecules made whole and followed across the box; per residue the mass-weighted root mean square of its atoms; `--csv` names every atom or residue, `--json` adds `atoms` (`total`, `numbers`, `values`). `hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG] [--pairs N] [--donors "N O"] [--acceptors "N O"] [--begin PS] [--end PS]` (#822): hydrogen bonds within one group or between two (defaults 0.35 nm, 30°, 100 rows): `series` the number per frame, `table` (`columns`, `rows` by falling occupancy, `total` pairs) with occupancy in %, mean distance and angle and the atom numbers, `correlation` C(t), `lifetime` (`state` value\|shorter\|longer\|none, `value` in ps: C(t) = 1/e, intermittent definition, so a bond broken and formed again counts as present); `--csv` puts the three side by side. `rmsf` and `hbond` also need ECCE's `mdanalysis` (`ECCE_MDANALYSIS`, `$ECCE_HOME/bin`, or beside the command). In the MD Analysis panel: **RMSF per atom or residue**, with **Colour atoms by RMSF** for the structure, and **Hydrogen bonds** with the table; script fields `gmxa set distance\|angle`, `gmxa set plot correlation`, and `gmxa dump` writes the table as `#table` lines. ECCE-MD (`rdf`, `energy`, `density`) and LAMMPS (`rdf`, `density`) runs need no `gmx`; the panel offers the same, and ECCE fetches `lammps.lammpstrj` with the run (#1484) |
+| `ecce-gmxanalysis` | GROMACS analysis of a stored GROMACS calculation, as text, CSV or JSON: `<calc> groups`, `rdf`, `energy`, `rms`, `rmsf`, `gyrate`, `density`, `hbond`; selections like `"residue:SOL & element:O"`; needs `gmx`. `rdf --ref SEL --sel SEL [--rmax NM] [--bin NM]` and `density --group SEL [--axis x\|y\|z] [--slices N] [--dens number\|mass]` are computed by ECCE's `mdanalysis` (#1484), pairs within a molecule included as in `gmx rdf`; `--surf`, `--dens charge` and a run `mdanalysis` cannot read go to gmx, the last with a line in `notes`. `rmsf --group SEL [--fit SEL] [--per atom\|residue] [--begin PS] [--end PS]` (#822): fluctuation in nm about the average structure after a mass-weighted fit on the starting structure, molecules made whole and followed across the box; per residue the mass-weighted root mean square of its atoms; `--csv` names every atom or residue, `--json` adds `atoms` (`total`, `numbers`, `values`). `hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG] [--pairs N] [--donors "N O"] [--acceptors "N O"] [--begin PS] [--end PS]` (#822): hydrogen bonds within one group or between two (defaults 0.35 nm, 30°, 100 rows): `series` the number per frame, `table` (`columns`, `rows` by falling occupancy, `total` pairs) with occupancy in %, mean distance and angle and the atom numbers, `correlation` C(t), `lifetime` (`state` value\|shorter\|longer\|none, `value` in ps: C(t) = 1/e, intermittent definition, so a bond broken and formed again counts as present); `--csv` puts the three side by side. `residence --ref SEL --sel SEL [--cutoff NM] [--tstar PS] [--begin PS] [--end PS]` (#483): residence time of the `--sel` atoms (one per solvent molecule) in the shell of `--ref`, from C(t), the share still in the shell a time t later, an absence of up to t* ps allowed (Impey, Madden, McDonald); cut-off from the first minimum of g(r) when not given; `series` C(t), `summary` `mean residence time` (ps), `fit range`, molecules, mean number in the shell; `notes` warn when the frame spacing is too coarse or the run too short (`mdanalysis --residence groups.txt --traj F --cutoff NM --tstar PS`). In the panel: **Residence time in a shell**, script `gmxa analysis residence`, `gmxa set cutoff|tstar`, `gmxa run`; **Add to plot** keeps the earlier g(r) curves of the calculation (`gmxa add`, `gmxa csv` has all). `rmsf` and `hbond` also need ECCE's `mdanalysis` (`ECCE_MDANALYSIS`, `$ECCE_HOME/bin`, or beside the command). In the MD Analysis panel: **RMSF per atom or residue**, with **Colour atoms by RMSF** for the structure, and **Hydrogen bonds** with the table; script fields `gmxa set distance\|angle`, `gmxa set plot correlation`, and `gmxa dump` writes the table as `#table` lines. ECCE-MD (`rdf`, `energy`, `density`) and LAMMPS (`rdf`, `density`) runs need no `gmx`; the panel offers the same, and ECCE fetches `lammps.lammpstrj` with the run (#1484) |
 | `ecce-mocomp` | Atomic-orbital composition of one molecular orbital (`CALC --mo N\|homo\|lumo [--beta] [--method mulliken\|c2] [--min PCT] [--by ao,shell,type,atom] [--tsv]`), `--list` the orbitals, `--spin` Mulliken spin populations |
 | `ecce-density-field` | ELF, LOL, reduced density gradient, sign(λ2)ρ or density from a calculation's stored orbitals as a cube file (`CALC --field F [--spacing A] [--margin A] [--threads N] -o out.cube`), or all fields at points (`CALC --at X,Y,Z`); local data |
 | `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: (a ligand gets missing polar hydrogens atom by atom, also when it already has nonpolar ones, #1360) `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb [--keep-residue A,B]` (the protein is always kept; the named HETATM residues, waters too if named, are added to it, #1363), `--info FILE`. A ligand's formal charges are the input file's (SDF charge column / `M  CHG`) when it states any, otherwise derived from bond orders and valence (a `--frag` ligand always takes this route); if they cannot be derived the atoms stay neutral. One plain line `ecce-pdbqt: formal charges: ...` says which route was taken: on stdout with `-o`, on stderr otherwise (#1313) |
@@ -3136,7 +3292,20 @@ must fail.
   scans); IRCCOORD, IRCENERGY, IRCGEOM (IRC path). The Builder lists
   Geometry Trace when GEOMTRACE is stored, and Geometry Step Plots (per-step
   vectors such as TEVEC, PRESSVEC) only when it is not (GROMACS tasks).
+- SCF per step (#706): SCFITERVEC (SCF iterations of each geometry step) and
+  SCFCONVVEC (1 = that step's SCF converged, 0 = not), unit NA, same length
+  as TEVEC when both are stored. Written for ORCA, CP2K (all inner SCF runs
+  of a step added up), Quantum ESPRESSO and ECCE-QM (`scf_iterations N` and
+  `scf_converged 1|0` after `energy_step`). A script reads them as it reads
+  TEVEC: `Props/SCFITERVEC` and `Props/SCFCONVVEC` are vector files (layout:
+  `scripts/ecce-check-props`); there is no `ecce props` command in this
+  tree. The Geometry Trace and Geometry Step Plots list both as series and
+  name the steps with SCFCONVVEC 0 under the plot.
 - Gradient: EGRAD, EGRADVEC.
+- Comparing spectra (#562): in the Spectrum window, Compare... opens a window
+  beside the plot; tick up to five other calculations of the folder to draw
+  their spectra (scripts: `vibspectrum <csv> <calc1,calc2,...|-> <diff> <file|-> <zoom|->`
+  takes several comma-separated names; none or all of them are applied).
 - Vibrational spectrum files (#986): the Spectrum panel's Experimental...
   (script `vibspectrum <csv> <calc|-> <diff> <file|-> <zoom|->`,
   `ECCE_SPECTRUM_EXPERIMENTAL=<file>`) accepts JCAMP-DX besides text columns.
@@ -3162,7 +3331,8 @@ must fail.
   See the help page `orca-epr` for conventions and the required input.
 - Other: DIPOLE, S2; for MD TIMEVEC, TEMPVEC, PRESSVEC, MDPEVEC, MDKEVEC (one
   value per energy row, at TIMEVEC) and FRAMETIME (ps, one per GEOMTRACE frame):
-  pair energies and frames by time, never by number.
+  pair energies and frames by time, never by number. Quantum ESPRESSO `Dynamics`
+  also stores FRAMETIME (the `time =` line of pw.x, published with each frame).
 
 The full list with units is `data/client/config/properties` in the ECCE
 source. `ecce-results` converts orbitals and Hessians from Molden, fchk and
@@ -3256,6 +3426,11 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 - `ctest -R apps_checks_helper` (`tests/apps/checks_test.py`) covers the
   helper; it needs no install, display or services.
 
+Builder script: `modiagram <name> exportsvg|exportpng <n>` writes the MO
+diagram's model part alone (no calculation column) to `<name>.svg` or
+`<name>.png`; for PNG, `n` (1 to 4) is the size as a multiple of the window.
+The panel's **Export...** button does the same.
+
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
@@ -3334,3 +3509,33 @@ other input generators.  Parity with the Perl they replace is held by
 `parsers_ai_inputs` (24 `vina/*` cases: every deck, side file, stdout, stderr
 and exit code) and `parsers_vina_port` (17 cases for the two helpers, run
 against the originals kept in `tests/parsers/perl/` whenever perl is there).
+
+## Example set of the LAMMPS pack: Reactive Molecular Dynamics (#1177)
+
+`packs/LAMMPS/examples/reactive-dynamics/lammps-hydrogen-burning`, a stored ReaxFF
+run (SPECIESTAB, TEVEC, GEOMTRACE). It was made with
+`tools/examples/make_launched_example.py --build BUILD packs/LAMMPS/examples/hydrogen-burning`,
+which launches the example's own deck through ECCE with a program that replays
+the stored output; use the same tool for any other long run.
+
+### Energy unit (#520)
+
+One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`Hartree`,
+`kcal/mol` or `kJ/mol`; absent until a choice is made, then each panel keeps
+its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometry
+- Geometry Step Plots derives cell lengths, angles and volume from LATTICEVEC when it has
+  more than one step (`src/apps/builder/CellStepSeries.H`, keys `cell:a` ...), and shows a
+  start/final/reference table (reference step chosen by the user). CP2K: `cp2k.latvec` reads the
+  "CELL|" block per step (a block equal to the one before is dropped: CELL_OPT prints the start
+  cell twice; a single point keeps its one cell; fixture `si8_cellopt.cp2kout`, a real run) and
+  `cp2k.pressure` reads "OPT| Internal pressure [bar]" as PRESSVEC (Bar, one per step, the
+  start included). Per-step pressure also exists for GROMACS, LAMMPS
+  and ECCE-MD (PRESSVEC); QE and ECCE-PW store only the final STRESS/PRESSURE.
+Trace and Step Plots (absolute Hartree, or relative to step 1) read and write
+it. No script command: stored property units are unchanged.
+
+ORCA (#282, #471): `ES.Runtype.ORCA.UsePolarizability=1` writes `%elprop Polar 1`
+for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run types
+`Transition State (NEB)` and `(NEB-CI)` beside `(NEB-TS)`; the final PATH SUMMARY
+(`orca.nebpath`) and `orca.orcain_MEP_trj.xyz` (`orca.nebgeom`) fill IRCCOORD,
+IRCENERGY and IRCGEOM, so the IRC Path panel shows the path.
