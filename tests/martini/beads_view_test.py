@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as tmp:
 
     # The awk of the job script, on two frames as trjconv writes them.
     with open(os.path.join(ROOT, 'scripts/gensub'), encoding='latin-1') as f:
-        awk = re.search(r"""-v bead="\$bead" '(BEGIN\{n=0.*?)' ecce_traj_new\.pdb""", f.read())[1]
+        awk = re.search(r"""-v bead="\$bead"[^']* '(BEGIN.*?)' ecce_traj_new\.pdb""", f.read())[1]
     pdb = ''.join('TITLE     x t= %d.00000 step= 0\nCRYST1   %.3f   32.000  128.000  90.00  90.00  90.00 P 1           1\n' % (t, 32 + t) +
                   'ATOM      1  NC3 POPC    1       4.060  20.310  90.500  1.00  0.00            \n'
                   'ATOM      2  W   W       2       5.000   6.000   7.000  1.00  0.00            \nENDMDL\n' for t in (0, 5))
