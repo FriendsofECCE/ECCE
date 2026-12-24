@@ -145,8 +145,8 @@ int main()
   waitFor(w, 15, &took);
   check(got == 1 && !present(pipe), "pipeName() FIFO: read and removed");
 
-  // Windows production: pipeOutData() writes a plain AuthPipe.* file into
-  // the temp root (mkstemp: this user's, mode 0600).
+  // An AuthPipe.* file in the temp root (mkstemp: this user's, mode 0600);
+  // Windows hands over through a named pipe instead (testWinPipe.C).
   pipe = root + "/AuthPipe.XXXXXX";
   {
     char *tmpl = &pipe[0];

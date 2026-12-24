@@ -6369,6 +6369,16 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME transport_process COMMAND testWinProcess)
   set_tests_properties(transport_process PROPERTIES TIMEOUT 180)
 
+  if(WIN32)
+    # The login cache passes between programs through a one-reader pipe (#546).
+    add_executable(testWinPipe tests/transport/testWinPipe.C)
+    target_include_directories(testWinPipe PRIVATE ${XercesC_INCLUDE_DIRS})
+    target_link_libraries(testWinPipe PRIVATE
+      eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES} advapi32)
+    add_test(NAME transport_win_pipe COMMAND testWinPipe)
+    set_tests_properties(transport_win_pipe PROPERTIES TIMEOUT 60)
+  endif()
+
   # A detached command's VAR=value prefix reaches the program through env:
   # the job store's ECCE_SSH_MASTER_REQUIRE on Windows (#1284).
   add_executable(testDetachedEnv tests/transport/detachedEnv.C)

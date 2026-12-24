@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <io.h>
 #include <fcntl.h>
+#include <thread>
+#include "util/WinPipe.H"
 #endif
 #include <sys/fcntl.h>
 #include <sys/types.h>
@@ -432,6 +434,11 @@ void AuthCache::sessionClear()
 
 string AuthCache::pipeName()
 {
+#ifdef _WIN32
+  // No FIFOs here: the name of a one-reader named pipe only this user can
+  // open.  A plain word, because sh passes it on.
+  return "npipe:" + WinPipe::randomName();
+#else
   // Use the child pid for generating a unique FIFO file name
   // Originally I was trying to do this under the user's preference
   // directory, but that is AFS here in EMSL and AFS doesn't support FIFO!
@@ -452,6 +459,7 @@ string AuthCache::pipeName()
   string ret = authPipeName;
 
   return ret;
+#endif
 }
 
 
@@ -596,20 +604,11 @@ void AuthCache::pipeOutData(const string& pipeName, const string& data)
 {
   // pipeName will be a unique name per invocation
 #ifdef _WIN32
-  // No FIFOs here: a plain file, written whole and renamed into place, which
-  // pipeIn() polls for and removes after reading.
-  {
-    string tmp = pipeName + ".tmp";
-    FILE *fp = fopen(tmp.c_str(), "wb");
-    if (fp) {
-      fwrite(data.data(), 1, data.size(), fp);
-      fclose(fp);
-      if (renameReplace(tmp.c_str(), pipeName.c_str()) != 0)
-        unlink(tmp.c_str());
-    }
-  }
-  return;
-#endif
+  // At most 10 s, as for a FIFO below: a child that never starts leaves
+  // nothing behind.
+  if (pipeName.compare(0, 6, "npipe:") == 0)
+    WinPipe::send(WinPipe::offer(pipeName.substr(6)), data, 10000);
+#else
   if (mkfifo(pipeName.c_str(), S_IRUSR|S_IWUSR) == 0) {
     // O_NONBLOCK: open() fails at once while no reader has the pipe open, so
     // a child that never starts costs at most 10 s (pipeIn()'s timeout),
@@ -630,7 +629,23 @@ void AuthCache::pipeOutData(const string& pipeName, const string& data)
       close(fd);
     }
   }
+#endif
 }
+
+
+#ifdef _WIN32
+void AuthCache::pipeOutLater(const string& pipeName)
+{
+  if (pipeName.compare(0, 6, "npipe:") != 0) return;
+  HANDLE h = WinPipe::offer(pipeName.substr(6));
+  if (h == INVALID_HANDLE_VALUE) return;
+  string data = pipeData();   // read here: the cache is this thread's
+  std::thread([h, data]() mutable {
+    WinPipe::send(h, data, 30000);
+    SecureZeroMemory(&data[0], data.size());
+  }).detach();
+}
+#endif
 
 
 #ifndef _WIN32
@@ -688,8 +703,7 @@ void AuthCache::pipeOutHandle(void *writeHandle)
 
 /**
  * Remove a -pipe path once read, but only when it is what ECCE itself hands
- * over: a FIFO, or the AuthPipe.* file pipeOutData() writes on Windows into
- * this user's temp root.  A caller may pass any path (-pipe /dev/null, a file
+ * over: a FIFO, or an AuthPipe.* file in this user's temp root.  A caller may pass any path (-pipe /dev/null, a file
  * of its own), and run as root an unconditional unlink would take a device
  * or someone's file with it.  lstat: a symlink is never followed.
  */
@@ -729,6 +743,13 @@ void AuthCache::pipeIn(const string& pipeName)
   FILE *fp = NULL;
   int it=0;
 #ifdef _WIN32
+  string handed;
+  size_t handedAt = 0;
+  const bool named = pipeName.compare(0, 6, "npipe:") == 0;
+  if (named) {
+    WinPipe::receive(pipeName.substr(6), handed, 10000);
+    it = 10;
+  }
   if (pipeName.compare(0, 7, "handle:") == 0) {
     HANDLE h = (HANDLE)(uintptr_t)strtoull(pipeName.c_str() + 7, NULL, 10);
     int fd = _open_osfhandle((intptr_t)h, _O_RDONLY | _O_TEXT);
@@ -792,12 +813,24 @@ void AuthCache::pipeIn(const string& pipeName)
   }
   (void)it;
 #endif
-  if (fp != NULL) {
+  auto nextLine = [&](string& line) -> bool {
+#ifdef _WIN32
+    if (named) {
+      const size_t nl = handed.find('\n', handedAt);
+      if (nl == string::npos) return false;
+      line = handed.substr(handedAt, nl - handedAt);
+      handedAt = nl + 1;
+      return true;
+    }
+#endif
+    return fp != NULL && readLine(fp, line);
+  };
+  {
     string line;
-    if (readLine(fp, line)) {
+    if (nextLine(line)) {
       int nlines = (int)strtol(line.c_str(), NULL, 10);
       for (int in=0; in<nlines; in++) {
-        if (readLine(fp, line)) {
+        if (nextLine(line)) {
           StringTokenizer next(line, "|");
           AuthTuple *tuple = new AuthTuple();
           tuple->url = next.next();
@@ -828,8 +861,14 @@ void AuthCache::pipeIn(const string& pipeName)
       }
     }
 
-    fclose(fp);
+    if (fp != NULL) fclose(fp);
   }
+#ifdef _WIN32
+  if (named) {
+    if (!handed.empty()) SecureZeroMemory(&handed[0], handed.size());
+    return;
+  }
+#endif
   if (pipeName.compare(0, 7, "handle:") != 0 &&
       pipeName.compare(0, 7, "socket:") != 0)
     removeHandoffPath(pipeName);

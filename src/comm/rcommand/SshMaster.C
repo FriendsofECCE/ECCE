@@ -17,8 +17,7 @@
 #include <algorithm>
 
 #ifdef _WIN32
-#include <windows.h>
-#include <sddl.h>
+#include "util/WinPipe.H"
 #include <io.h>
 #include <fcntl.h>
 #else
@@ -107,47 +106,6 @@ std::string winUser()
   DWORD n = sizeof name;
   return GetUserNameA(name, &n) ? std::string(name) : std::string();
 }
-
-// The SID string of the user a token belongs to.
-std::string tokenSid(HANDLE tok)
-{
-  DWORD len = 0;
-  GetTokenInformation(tok, TokenUser, 0, 0, &len);
-  if (!len) return "";
-  std::string buf(len, '\0');
-  if (!GetTokenInformation(tok, TokenUser, &buf[0], len, &len)) return "";
-  char* s = 0;
-  if (!ConvertSidToStringSidA(((TOKEN_USER*)&buf[0])->User.Sid, &s)) return "";
-  std::string r = s;
-  LocalFree(s);
-  return r;
-}
-
-std::string ownSid()
-{
-  HANDLE tok = 0;
-  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return "";
-  std::string r = tokenSid(tok);
-  CloseHandle(tok);
-  return r;
-}
-
-// A pipe name is first come, first served: the server must be ours.
-bool serverIsUs(HANDLE pipe)
-{
-  ULONG pid = 0;
-  if (!GetNamedPipeServerProcessId(pipe, &pid)) return false;
-  HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-  if (!p) return false;
-  HANDLE tok = 0;
-  std::string sid;
-  if (OpenProcessToken(p, TOKEN_QUERY, &tok)) {
-    sid = tokenSid(tok);
-    CloseHandle(tok);
-  }
-  CloseHandle(p);
-  return !sid.empty() && sid == ownSid();
-}
 #endif
 
 }  // namespace
@@ -235,7 +193,7 @@ bool Conn::open(const std::string& ep, std::string& error)
     error = "no ssh master at " + ep;
     return false;
   }
-  if (!serverIsUs(h)) {
+  if (!WinPipe::serverIsUs(h)) {
     CloseHandle(h);
     error = "the ssh master pipe " + ep + " belongs to another user";
     return false;
@@ -526,21 +484,10 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
   if (!s) { writeStatus(statusFile, "failed\nnot logged in"); return 1; }
 
 #ifdef _WIN32
-  std::string sddl = "D:P(A;;GA;;;" + ownSid() + ")";
-  PSECURITY_DESCRIPTOR psd = 0;
-  if (ownSid().empty() ||
-      !ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl.c_str(),
-                                                            SDDL_REVISION_1, &psd, 0)) {
-    writeStatus(statusFile, "failed\ncannot make the pipe's access list");
-    return 1;
-  }
-  SECURITY_ATTRIBUTES sa = { sizeof sa, psd, FALSE };
   auto instance = [&](bool first) {
-    return CreateNamedPipeA(ep.c_str(), PIPE_ACCESS_DUPLEX |
-                            (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0),
-                            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT |
-                            PIPE_REJECT_REMOTE_CLIENTS,
-                            PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, &sa);
+    return WinPipe::create(ep, PIPE_ACCESS_DUPLEX,
+                           PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT,
+                           PIPE_UNLIMITED_INSTANCES, first);
   };
   HANDLE listening = instance(true);
   if (listening == INVALID_HANDLE_VALUE) {
@@ -807,7 +754,6 @@ int serve(SshTransport& t, const std::string& ep, int idleSec,
   }
 #ifdef _WIN32
   if (listening != INVALID_HANDLE_VALUE) CloseHandle(listening);
-  LocalFree(psd);
 #else
   close(ls);
   unlink(ep.c_str());

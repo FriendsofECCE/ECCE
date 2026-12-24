@@ -92,6 +92,9 @@ class AuthCache
     // the child is given "-pipe handle:<n>" (a handle number, no secret)
     // and pipeIn() reads that handle.  writeHandle is closed here.
     void pipeOutHandle(void *writeHandle);
+    // pipeOut() for a caller that then waits for the reader's program itself:
+    // the pipe exists on return, a thread hands it over (at most 30 s).
+    void pipeOutLater(const string& pipeName);
 #endif
     void msgIn(const JMSMessage& msg, const string& callerID);
     static bool privateBroker();

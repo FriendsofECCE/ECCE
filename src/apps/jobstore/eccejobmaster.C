@@ -216,8 +216,8 @@ int main(int argc, char** argv)
     logEntry(entry);
 
 #ifdef _WIN32
-    // No fork: the pipe is a plain file here, written before the store runs.
-    AuthCache::getCache().pipeOut(authPipeName);
+    // No fork, and winShell() waits for the store: a thread hands the cache on.
+    AuthCache::getCache().pipeOutLater(authPipeName);
     pid = 1;
     starttime = time(0);
     status = winShell(ejsCmd);

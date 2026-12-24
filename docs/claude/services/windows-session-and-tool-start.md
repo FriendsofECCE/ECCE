@@ -29,11 +29,13 @@ Windows runs no gateway process and has no `fork()`.
   `-pipe handle:<n>` (a handle number, no secret). `AuthCache::pipeOutHandle`
   writes the cache and closes the write end; `pipeIn` reads the handle. No
   password on a command line, in the environment or in a file.
-- **Still a file:** `pipeOut(name)` on Windows (Launcher -> eccejobmaster ->
-  eccejobstore, which go through `sh`) writes the cache to a temp file
-  (`AuthPipe.*` in the temp root) that `pipeIn` deletes after reading; the
-  name is what lets it (#1060). Moving those to handles needs the handle to
-  survive the MSYS `sh` in between.
+- **Login cache to a job program** (`pipeOut`: Launcher -> eccejobmaster ->
+  eccejobstore, and eccesshmaster), which goes through the MSYS `sh`, so no
+  handle can be inherited: `-pipe npipe:<128 random bits>` names a named pipe
+  (`util/WinPipe`) with an access list of this user's SID only, one instance,
+  one reader; written once, then gone; at most 10 s if nobody reads. A caller
+  that then blocks until its child ends uses `pipeOutLater` (a thread), or the
+  child would wait for a pipe nobody writes (#546). Test: `transport_win_pipe`.
 - The Organizer is the only starter: tools open while it runs. Closing it
   leaves open tools working, but they cannot start others.
 - `tests/windows/organizer-probe.ps1` starts the broker as `ecce.cmd` does and

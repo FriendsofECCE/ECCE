@@ -11,8 +11,8 @@ the path and unlink only:
 
 - a FIFO (what `pipeName()` + `pipeOutData()` make on Linux/macOS: Launch.C,
   RCommand.C, eccejobmaster.C);
-- a regular file named `AuthPipe.*` that is the Windows form of the same
-  handoff. On POSIX it must also be in `TempStorage::getTempRootPath()`
+- a regular file named `AuthPipe.*` (the Windows form of the handoff before
+  #546; now a named pipe, nothing to remove). On POSIX it must also be in `TempStorage::getTempRootPath()`
   (same dev/inode), owned by the euid, mode without group/other bits and
   one link; Windows has no inode or owner, so the name alone decides there.
 
