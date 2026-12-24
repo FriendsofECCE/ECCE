@@ -3037,6 +3037,10 @@ add_test(NAME custom_solvent COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/custom_so
 add_test(NAME ecplibrary COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/ecplibrary/run_tests.py)
 # The Input Checker on a potential stored before that correction (#1487).
 add_test(NAME ecpstored COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/ecplibrary/old_potential_test.py)
+# A set for the whole system: potential or set of one element or atom changed.
+add_test(NAME basis_one_element COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basisload/run_tests.py --groups)
+set_tests_properties(basis_one_element PROPERTIES
+                     ENVIRONMENT "ECCE_TEST_BUILD=${CMAKE_BINARY_DIR}")
 # BasisFlatten and the ORCA MO table against real ORCA output, incl. HF/cc-pVQZ
 # with a g shell: every MO c^T S c = 1, trace(PS) = N (#861).
 add_test(NAME basisflatten COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basisflatten/run_tests.py)

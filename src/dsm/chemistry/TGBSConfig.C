@@ -334,6 +334,32 @@ void TGBSConfig::removeGBSGroup(string tag)
 }
 
 /*******************************************************************
+ Method : splitGroups
+ Summary: A copy per element, not a new look-up in the library: that
+          would bring back removed parts and lose edited contractions.
+*******************************************************************/
+void TGBSConfig::splitGroups(void)
+{
+  vector<string> shared;
+  for (iterator it = begin(); it != end(); it++)
+    if (TGBSConfigTags(it->first.c_str(), false, false).size() > 1)
+      shared.push_back(it->first);
+
+  for (const string& all : shared) {
+    TGBSGroup* whole = find(all)->second;
+    erase(all);
+    for (const string& tag : TGBSConfigTags(all.c_str(), false, false)) {
+      TGBSGroup* part = whole ? new TGBSGroup(*whole) : new TGBSGroup();
+      TGBSConfigTags symbol(tag.c_str());
+      part->keepElement(symbol.empty() ? tag : symbol[0]);
+      insertGBSGroup(tag, part);
+    }
+    delete whole;
+  }
+  if (p_type == TGBSConfig::simple) p_type = TGBSConfig::element;
+}
+
+/*******************************************************************
  Method : removeAllGroups
  Summary: This function removes all groups from the config.
 *******************************************************************/

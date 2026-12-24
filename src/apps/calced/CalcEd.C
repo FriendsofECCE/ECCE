@@ -1932,23 +1932,8 @@ bool CalcEd::removeBasisKind(int kind, const vector<string>& targets,
     types.push_back(TGaussianBasisSet::diffuse);
     types.push_back(TGaussianBasisSet::rydberg);
   }
-  TGBSConfig *config = new TGBSConfig(*p_basis);
-  bool any = false;
-  for (TGBSConfig::iterator it = config->begin(); it != config->end(); ++it) {
-    const string tag = it->first;
-    if (!targets.empty() && std::find(targets.begin(), targets.end(), tag) ==
-                            targets.end()) {
-      // An element named as a target also covers its atoms' own groups.
-      TGBSConfigTags sym(tag.c_str());
-      string el = sym.size() ? sym[0] : tag;
-      if (std::find(targets.begin(), targets.end(), el) == targets.end())
-        continue;
-    }
-    for (TGaussianBasisSet::GBSType t : types)
-      if (it->second && it->second->removeGBS(t)) any = true;
-  }
-  if (!any) {
-    delete config;
+  TGBSConfig *config = BasisSteps::remove(p_frag, p_basis, types, targets);
+  if (!config) {
     message = string("None of the chosen elements or atoms has a ") +
               (kind == 1 ? "core potential" : kind == 2 ? "fitting set"
                                                         : "augmenting set") +
