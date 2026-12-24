@@ -99,7 +99,10 @@ def run(display):
                     with open(answers) as handle:
                         text = handle.read()
                 state["answers"] = text
-                if text.count("importfile") >= 3:
+                #  The answer comes before the job store has read the output.
+                if text.count("importfile") >= 3 and (
+                        tree_has(project, b"232.0896") or
+                        ": done" not in text):
                     time.sleep(2)
                     return
                 time.sleep(1)
