@@ -2526,7 +2526,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             double top = plot->yAt(0, 0);
             for (int i = 1; i < plot->pointCount(0); i++) top = std::max(top, plot->yAt(0, i));
             fprintf(stderr, "BUILDER: energyunit %s | %s | %s | %.6f\n",
-                    (const char*)p->GetName().utf8_str(),
+                    p->getName().c_str(),
                     c ? (const char*)c->GetStringSelection().utf8_str() : "-",
                     (const char*)plot->yAxisLabel().utf8_str(), top);
           }
