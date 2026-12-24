@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "wx/app.h"
+#include "wxgui/StableFrame.H"
 #include "wx/button.h"
 #include "wx/cursor.h"
 #include "wx/frame.h"
@@ -211,7 +212,7 @@ void ToolStartup::refresh()
 void ToolStartup::showWindow()
 {
   if (!p_frame) {
-    p_frame = new wxFrame(p_parent, wxID_ANY, "Starting",
+    p_frame = new StableFrame(p_parent, wxID_ANY, "Starting",
                           wxDefaultPosition, wxDefaultSize,
                           wxCAPTION | wxCLOSE_BOX | wxFRAME_FLOAT_ON_PARENT |
                           wxFRAME_NO_TASKBAR);

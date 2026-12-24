@@ -18,8 +18,6 @@ must be seen while the window is still minimized (the state notice applied,
 the folder reloaded, `desk` naming the new node) before it is restored.
 """
 
-import ctypes
-import ctypes.util
 import os
 import re
 import shutil
@@ -34,6 +32,7 @@ sys.path.insert(0, HERE)
 import apps       # noqa: E402
 import isolate    # noqa: E402
 import xdisplay   # noqa: E402
+from xminimize import WindowManager   # noqa: E402
 
 SKIP = 77
 PROJECT_META = os.path.join(HERE, "..", "..", "tools", "screenshots", "data",
@@ -48,38 +47,6 @@ def check(ok, what, log=""):
     if not ok:
         failures.append(what)
         print("\n".join("      | " + l[-300:] for l in log.splitlines()[-15:]))
-
-
-class WindowManager:
-    """Minimize and restore as a window manager does: unmap and map the
-    client's top-level window from another X connection."""
-
-    def __init__(self, display):
-        self.x = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
-        self.x.XOpenDisplay.restype = ctypes.c_void_p
-        self.x.XOpenDisplay.argtypes = [ctypes.c_char_p]
-        for f in (self.x.XUnmapWindow, self.x.XMapWindow):
-            f.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
-        self.x.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
-                                         ctypes.c_uint, ctypes.c_uint]
-        self.x.XFlush.argtypes = [ctypes.c_void_p]
-        self.x.XCloseDisplay.argtypes = [ctypes.c_void_p]
-        self.dpy = self.x.XOpenDisplay(display.name.encode())
-        if not self.dpy:
-            raise RuntimeError("cannot open %s" % display.name)
-
-    def iconify(self, wid):
-        self.x.XUnmapWindow(self.dpy, wid)
-        self.x.XFlush(self.dpy)
-
-    def restore(self, wid, size=None):
-        self.x.XMapWindow(self.dpy, wid)
-        if size:
-            self.x.XResizeWindow(self.dpy, wid, size[0], size[1])
-        self.x.XFlush(self.dpy)
-
-    def close(self):
-        self.x.XCloseDisplay(self.dpy)
 
 
 def mainWindow(display):
@@ -98,6 +65,17 @@ def mainWindow(display):
         if w and h and int(w.group(1)) * int(h.group(1)) > area:
             best, area = wid, int(w.group(1)) * int(h.group(1))
     return best
+
+
+def setLayout(preset):
+    """Preferences > Windows and tabs; the Organizer reads it at its start."""
+    prefs = os.path.join(os.environ["ECCE_REALUSERHOME"], ".ECCE", "EcceGlobal")
+    os.makedirs(os.path.dirname(prefs), exist_ok=True)
+    lines = []
+    if os.path.exists(prefs):
+        lines = [l for l in open(prefs) if not l.startswith("WindowsAndTabs.")]
+    with open(prefs, "w") as out:
+        out.writelines(lines + ["WindowsAndTabs.Layout:\t%s\n" % preset])
 
 
 def main():
@@ -182,6 +160,15 @@ def main():
         until("desk", lambda d: " node=" in d and
               d.split(" node=", 1)[1].split(" ", 1)[0].rstrip("/") == url.rstrip("/"),
               "desk rebuilt for %s while minimized (%s)" % (url.rsplit("/", 1)[-1], why))
+        laidOut(why)
+
+    def laidOut(why):
+        """wxGTK gives a minimized window no client area; the desk was then
+        laid out at 0x0 and stayed so after the restore."""
+        d = ask("desk") or ""
+        m = re.match(r"desk (\d+)x(\d+) shown=\d splitter=(\d+)x(\d+)", d)
+        check(m is not None and min(int(v) for v in m.groups()) > 100,
+              "desk keeps its size while minimized (%s): %s" % (why, d[:60]))
 
     def onScreen(what):
         """After a restore: the desk has its size, a GTK allocation and pixels."""
@@ -204,6 +191,32 @@ def main():
               % (what, top, black))
 
     display_ = None
+
+    def windowed(display):
+        """The windowed layout: the Organizer is its own window, without the
+        tab host that sizes its page again after a restore."""
+        nonlocal display_
+        display_ = display
+        time.sleep(15)
+        if not must("select " + b):
+            return
+        time.sleep(2)
+        onScreen("in its own window")
+        wid = mainWindow(display)
+        check(bool(wid), "found the Organizer's window (%s)" % wid)
+        if not wid:
+            return
+        wm = WindowManager(display)
+        try:
+            wm.iconify(int(wid, 16))
+            time.sleep(1)
+            must("select " + a)
+            deskNode(a, "own window")
+            wm.restore(int(wid, 16))
+            time.sleep(2)
+            onScreen("in its own window, after a new desk while minimized")
+        finally:
+            wm.close()
 
     def drive(display):
         nonlocal display_
@@ -281,26 +294,31 @@ def main():
         finally:
             wm.close()
 
-    with xdisplay.Display() as display:
-        subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
-                       env=display.env(), timeout=180)
-        try:
-            result = apps.run(display, "organizer", windowTimeout=60, settle=10,
-                              env={"ECCE_TEST_ORGANIZER": cmds}, inspect=drive)
-        finally:
-            # ECCE_NO_REAP would keep ecce-gateway-stop from stopping the broker.
-            env = dict(display.env())
-            env.pop("ECCE_NO_REAP", None)
-            subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
-                           env=env, timeout=120)
-    log = result.log or ""
-    died = re.search(r"Segmentation fault|SIGSEGV|SIGABRT|Aborted|"
-                     r"terminate called", log)
-    check(not result.crashed and not died
-          and result.returncode not in (-6, -11),
-          "the Organizer did not crash (returncode %s)" % result.returncode,
-          log[-2000:])
-    check(display_ is not None, "the commands ran")
+    for layout, steps in (("normal", drive), ("wide", windowed)):
+      print("layout %s" % layout, flush=True)
+      display_ = None
+      open(cmds, "w").write("")
+      setLayout(layout)
+      with xdisplay.Display() as display:
+          subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
+                         env=display.env(), timeout=180)
+          try:
+              result = apps.run(display, "organizer", windowTimeout=60, settle=10,
+                                env={"ECCE_TEST_ORGANIZER": cmds}, inspect=steps)
+          finally:
+              # ECCE_NO_REAP would keep ecce-gateway-stop from stopping the broker.
+              env = dict(display.env())
+              env.pop("ECCE_NO_REAP", None)
+              subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
+                             env=env, timeout=120)
+      log = result.log or ""
+      died = re.search(r"Segmentation fault|SIGSEGV|SIGABRT|Aborted|"
+                       r"terminate called", log)
+      check(not result.crashed and not died
+            and result.returncode not in (-6, -11),
+            "the Organizer did not crash (returncode %s)" % result.returncode,
+            log[-2000:])
+      check(display_ is not None, "the commands ran")
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0

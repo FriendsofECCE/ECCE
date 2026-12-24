@@ -3,6 +3,7 @@
 
 #include "util/Preferences.H"
 #include "wx/dialog.h"
+#include "wxgui/StableFrame.H"
 #include "wxgui/ewxStyledWindow.H"
 
 class ewxConfig;
@@ -15,7 +16,7 @@ class wxSizer;
 //It also has other convenience behaviors
 //such as the capability to be used as a basic shell for any panel you want
 //to show as a dialog.   See setContents for more information.
-class ewxDialog : public wxDialog, public ewxStyledWindow
+class ewxDialog : public StableSize<wxDialog>, public ewxStyledWindow
 {
    public:
       //enum { ID_BUTTON_EWXDIALOG_OK=20101, ID_BUTTON_EWXDIALOG_CANCEL };

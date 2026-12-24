@@ -489,6 +489,39 @@ expect wsprocs 1
     clean(p, "local cores: default %d, range 1..%d, label, warning" % (phys, logical))
 
 
+def minimized_check(disp, build, tmp, pngs):
+    """The machine is changed while the window is minimized: restored, the
+    window has the size it has without that, and its rows are all there."""
+    if not shutil.which("xwininfo"):
+        print("  skip: no xwininfo for the minimize check")
+        return
+    e = g.Env(tmp, "launcher-min")
+    tool = "%s %s" % (sys.executable, os.path.join(HERE, "..", "apps", "xminimize.py"))
+    title = "'ECCE Launcher'"
+    png = os.path.join(pngs, "launcher-restored.png") if pngs else ""
+    p = run_launcher(disp, build, e, """wait 1500
+machine dummy
+wait 500
+exec "%(t)s size %(n)s"
+machine mine
+wait 500
+exec "%(t)s minimize %(n)s"
+wait 800
+machine dummy
+wait 500
+exec "%(t)s restore %(n)s"
+wait 1000
+exec "%(t)s size %(n)s"
+layout
+%(shot)s
+quit
+""" % {"t": tool, "n": title, "shot": "shot %s" % png if png else ""})
+    clean(p, "machine changed while the window is minimized")
+    sizes = [l.split()[-1] for l in p.stdout.splitlines() if l.startswith("xminimize: size")]
+    g.check(len(sizes) == 2 and sizes[0] == sizes[1],
+            "a window restored after that has its normal size: %s" % sizes)
+
+
 def scaling_check(disp, build, tmp):
     """At 200 % scaling the message area still fills its five lines; it was
     held to one line with blank space under it (#1143)."""
@@ -589,6 +622,7 @@ quit
         mpi_check(disp, build, tmp)
         cores_check(disp, build, tmp)
         scaling_check(disp, build, tmp)
+        minimized_check(disp, build, tmp, pngs)
         launchwarn_check(disp, build, tmp)
     finally:
         disp.__exit__(None, None, None)

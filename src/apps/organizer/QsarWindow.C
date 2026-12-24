@@ -601,7 +601,7 @@ bool QsarWindow::load(const vector<EcceURL>& calcs, const string& groups, string
 QsarWindow::QsarWindow(wxWindow *parent, const vector<EcceURL>& calcs, const string& groups,
                        std::function<vector<EcceURL>()> chooseFolder,
                        std::function<void(QsarWindow *)> onDestroy)
-  : wxFrame(parent, wxID_ANY, "QSAR", wxDefaultPosition, wxSize(1100, 700)),
+  : StableFrame(parent, wxID_ANY, "QSAR", wxDefaultPosition, wxSize(1100, 700)),
     p_choose(chooseFolder), p_onDestroy(onDestroy)
 {
   static int serial = 0;

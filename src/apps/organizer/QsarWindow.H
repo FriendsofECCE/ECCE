@@ -4,6 +4,7 @@
 #ifndef QSARWINDOW_H
 #define QSARWINDOW_H
 
+#include "wxgui/StableFrame.H"
 #include <functional>
 #include <string>
 #include <vector>
@@ -23,7 +24,7 @@ class wxTextCtrl;
 class QsarPlot;
 class QsarScree;
 
-class QsarWindow : public wxFrame
+class QsarWindow : public StableFrame
 {
 public:
   /// `groups`: comma list of descriptor groups (counts, topology, models,

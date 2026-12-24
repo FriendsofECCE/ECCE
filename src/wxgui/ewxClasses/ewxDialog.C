@@ -12,7 +12,7 @@
 /**
  * Default ctor.
  */
-ewxDialog::ewxDialog() : wxDialog(), ewxStyledWindow()
+ewxDialog::ewxDialog() : StableSize<wxDialog>(), ewxStyledWindow()
 {
   Init();
 }
@@ -26,7 +26,7 @@ ewxDialog::ewxDialog() : wxDialog(), ewxStyledWindow()
 ewxDialog::ewxDialog(wxWindow* parent, wxWindowID id, const wxString& title,
         const wxPoint& pos, const wxSize& size, long style,
         const wxString& name)
-  : wxDialog(),
+  : StableSize<wxDialog>(),
     ewxStyledWindow()
 {
   Init();

@@ -25,6 +25,7 @@
 #include "util/Ecce.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
+#include "wxgui/StableFrame.H"
 #include "util/ErrMsg.H"
 #include "util/STLUtil.H"
 #include "util/InvalidException.H"
@@ -1771,7 +1772,7 @@ bool CalcEd::showBasisFrame()
 {
   if (!p_iCalc) return false;
   if (!p_basisFrame) {
-    p_basisFrame = new wxFrame(this, wxID_ANY, wxString::FromUTF8(
+    p_basisFrame = new StableFrame(this, wxID_ANY, wxString::FromUTF8(
         ("Basis Set: " + p_iCalc->getName()).c_str()), wxDefaultPosition,
         wxSize(560, 640));
     p_basisFramePanel = new BasisPanel(p_basisFrame, this);

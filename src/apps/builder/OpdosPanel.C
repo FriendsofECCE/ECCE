@@ -36,6 +36,7 @@
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
 #include "wxgui/ewxConfig.H"
+#include "wxgui/StableFrame.H"
 #include "wxgui/ewxProgressDialog.H"
 #include "wxgui/WindowShot.H"
 #include "wxviz/SGViewer.H"
@@ -824,7 +825,7 @@ bool OpdosPanel::openWindow()
     p_winFrame->Raise();
     return true;
   }
-  wxFrame *frame = new wxFrame(wxGetTopLevelParent(this), wxID_ANY, "Density of States (OPDOS)",
+  wxFrame *frame = new StableFrame(wxGetTopLevelParent(this), wxID_ANY, "Density of States (OPDOS)",
                                wxDefaultPosition, wxSize(1000, 700));
   wxPanel *panel = new wxPanel(frame);
   p_winPlot = new XYPlotCanvas(panel);

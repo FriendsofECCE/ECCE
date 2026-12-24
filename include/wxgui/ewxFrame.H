@@ -3,6 +3,7 @@
 
 #include "util/Preferences.H"
 #include "wx/frame.h"
+#include "wxgui/StableFrame.H"
 #include "wxgui/ewxStyledWindow.H"
 
 class ewxConfig;
@@ -11,7 +12,7 @@ class wxSizer;
 /**
  * Subclass wxFrame to provide style changes.
  */
-class ewxFrame : public wxFrame, public ewxStyledWindow 
+class ewxFrame : public StableFrame, public ewxStyledWindow 
 {
 
    public:

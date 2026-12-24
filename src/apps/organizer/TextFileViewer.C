@@ -14,7 +14,7 @@
 #include "wxgui/ewxStyledWindow.H"
 
 TextFileViewer::TextFileViewer(wxWindow *parent, const EcceURL& url)
-  : wxFrame(parent, wxID_ANY, "View — " + wxString::FromUTF8(url.toString()),
+  : StableFrame(parent, wxID_ANY, "View — " + wxString::FromUTF8(url.toString()),
             wxDefaultPosition, wxSize(900, 650)), p_url(url),
     p_source(EDSIFactory::getEDSI(url)), p_timer(this)
 {

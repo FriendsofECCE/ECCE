@@ -1,5 +1,6 @@
 #ifndef ECCE_TEXT_FILE_VIEWER_H
 #define ECCE_TEXT_FILE_VIEWER_H
+#include "wxgui/StableFrame.H"
 #include <memory>
 #include <wx/frame.h>
 #include <wx/timer.h>
@@ -9,7 +10,7 @@ class wxButton;
 class wxCheckBox;
 class wxStaticText;
 
-class TextFileViewer : public wxFrame {
+class TextFileViewer : public StableFrame {
 public:
   TextFileViewer(wxWindow *parent, const EcceURL& url);
   void loadMore();
