@@ -74,8 +74,8 @@ that are too close.
    is nothing to change.
 3. Click **Launch...**, then **Launch**.
 
-Open the editor of each task, as here. That is when the task takes over the
-settings Martini needs; those for atoms give wrong results.
+Each task takes over the settings Martini needs, when you open its editor or, if
+you never do, when it is launched. Settings you have changed yourself stay.
 
 ## 4. Equilibrate
 
@@ -119,7 +119,7 @@ Three runs of ours, and the published value for the same model
 
 | | Run 1 | Run 2 | Run 3 | Mean | Published |
 |---|---|---|---|---|---|
-| Area per lipid, nm² | 0.559 | 0.557 | 0.556 | 0.557 | 0.558 |
+| Area per lipid, nm² | 0.5592 | 0.5573 | 0.5562 | 0.558 | 0.558 |
 | Thickness, nm | 4.174 | 4.183 | 4.177 | 4.178 | 4.173 |
 
 Compare the line **thickness**, not *distance between the phosphate groups*,

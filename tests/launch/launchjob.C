@@ -664,6 +664,7 @@ static int doLaunch(const string& url)
        << " parse=" << kv["##parse##"] << endl;
 
   Launch launch(task, kv, true);
+  if (!launch.settingsNote().empty()) cout << "settings: " << launch.settingsNote() << endl;
   bool valid = true;
   while (valid && !launch.done()) {
     cout << "launch: " << launch.description() << endl;

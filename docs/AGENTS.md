@@ -812,7 +812,10 @@ The first lines of such a topology say how it must be run, for any force field:
 <force field>` and `; ECCE-RUN group <name> = mol:<molecule> ...`. Opening the Optimize,
 Equilibrate or Dynamics editor takes them into its fields and stores them, as long as the
 user has changed nothing (`<GmxTaken>` in the model is the mark; a new build is followed).
-Without the editor: `gmx_run_lines.py MODEL.xml topol.top NEW.xml` (MODEL with default
+A launch does the same for a task whose editor was never opened, whichever way it is launched
+(Launch, Launch Selected, `ecce-launch`, auto-run): the `.mdp` is written then, also over one that
+holds ECCE's defaults, and the launch says so in one line. An `.mdp` edited by hand stays, and so does a task that ran.
+By hand: `gmx_run_lines.py MODEL.xml topol.top NEW.xml` (MODEL with default
 settings), then `md.gmxtask < NEW.xml`. Verify and Launch warn about other values
 (`gmx_check.py`), never about run length, temperature or a shorter time step. Verify also reads a system
 whose Prepare job has not run (`verify-checks`). `; ECCE-WATER W 4` says that one `W` stands for
@@ -824,7 +827,7 @@ their runs keep 0.9 nm. For topologies that include a force field of the table, 
 when `rvdw` is off by more than 0.05 nm or CHARMM36 has no switch. In the model `<UseSHAKE>0` is
 `constraints = none`, `<UseSHAKE>1` `h-bonds`, with `<AllBonds>1` `all-bonds`; by script (`ECCE_TEST_MDED`)
 `bonds [none|h-bonds|all-bonds]` in the Optimize, Equilibrate and Dynamics editors. A `constraints` line in `GmxExtraMdp` wins.
-Tests: `gromacs_run_lines`, `gromacs_force_field_settings`.
+Tests: `gromacs_run_lines`, `gromacs_force_field_settings`, `run_settings_at_launch`.
 Prepare's editor by script (`ECCE_TEST_MDED`): `set source martini`, `set pack:Lipid2 CHOL`
 (the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`, `frame 1366 768` (window size);
 `fields` has `pack=`, `packvalues=`, `packtext=`. In the Dynamics editor `pairlist-set 20` types the pair list interval. A tool that replaces a task's structure sends

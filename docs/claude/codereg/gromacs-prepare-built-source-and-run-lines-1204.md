@@ -2,7 +2,7 @@
 type: map
 title: "GROMACS Prepare SOURCE=built: a finished system from a pack, its settings as ; ECCE-RUN lines (#1204)"
 area: codereg
-paths: ["packs/MARTINI/", "scripts/parsers/md.gmxprep", "scripts/gensub", "scripts/parsers/gromacs.launchpp", "tests/martini/prepare_test.py", "scripts/parsers/gmx_run_lines.py", "scripts/parsers/gmx_check.py", "src/wxgui/mdtools/MDEdBase.C", "src/wxgui/mdtools/GromacsPreparePack.C"]
+paths: ["packs/MARTINI/", "scripts/parsers/md.gmxprep", "scripts/gensub", "scripts/parsers/gromacs.launchpp", "tests/martini/prepare_test.py", "scripts/parsers/gmx_run_lines.py", "scripts/parsers/gmx_check.py", "src/wxgui/mdtools/MDEdBase.C", "src/dsm/edsiimpl/GromacsRunSettings.C", "src/comm/commxt/Launch.C", "tests/apps/run_settings_at_launch_test.py", "src/wxgui/mdtools/GromacsPreparePack.C"]
 issues: [1204, 1205, 1206]
 ---
 - `SOURCE=built` stages like the mineral (`topol.gmxmin`, `conf.gmxmin`), but the job adds
@@ -10,7 +10,14 @@ issues: [1204, 1205, 1206]
   count molecules, not beads.
 - `; ECCE-RUN <step> <mdp name> = <value>` lines are general. ECCE's own settings (PME, one
   temperature group, automatic list) are wrong for Martini, and grompp does not say so.
-  `gmx_run_lines.py` turns them into the editor's model; `MDEdBase::takeRunSettings` calls it.
+  `gmx_run_lines.py` turns them into the editor's model; `GromacsRunSettings::take` calls it, for
+  the editors (`MDEdBase::takeRunSettings`) and, in the constructor of `Launch`, for every launch
+  of a step that was never opened. One test of "untouched" for both: do not add a second.
+- "Resume" is ticked when a Dynamics step is made, so it is left out of that test and kept. A
+  step made after one that follows the topology starts from the defaults (`Session`): with the
+  earlier step's settings it would look changed by its user.
+- An `.mdp` that is not what the model gives was edited by hand, and nothing is taken over
+  (`tinit` is not compared: it follows the step before).
 - The editor stores the model it took over: a launched task must show what it ran with. The
   mark `GmxTaken` (a hash of the serialised model) tells "untouched since" from the user's own
   settings, so a new build is followed. A code path that changes the model on opening
