@@ -181,7 +181,8 @@ Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
 
 Clicking an element in the Periodic Table window shows its data in a text
 area under the table (name, mass, group, configuration, oxidation states,
-electronegativity, ionisation energy, electron affinity, three radii; a dash
+electronegativity, ionisation energy, electron affinity, three radii, natural
+isotopes with abundances from `config/IsotopeData.csv`; a dash
 where no good value exists). The data file is `config/ElementData`, one `|`
 separated line per element with the source of each column in its header.
 `ECCE_BUILDER_SCRIPT` command `elementdata Fe` prints that text, one line each as
