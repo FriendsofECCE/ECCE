@@ -1002,8 +1002,8 @@ bool PropertyTask::promptBeforeSave(Fragment *frag, string& msg, string& title)
 static void applyStepCell(PropertyTask *task, Fragment *frag, int numStep)
 {
   PropTSVecTable *cells = dynamic_cast<PropTSVecTable*>(task->getProperty("LATTICEVEC"));
-  if (cells && numStep >= 0 && numStep < cells->tables())
-    MdTrace::assignCell(frag, cells->values(numStep));
+  vector<double> v;
+  if (MdTrace::cellOfStep(cells, numStep, v)) MdTrace::assignCell(frag, v);
 }
 
 bool PropertyTask::loadStep(Fragment *frag, int step)
