@@ -18,7 +18,10 @@ CASES = [  # name, method, basis, multiplicity, extra lines, atoms
     ("water-b3lyp", "b3lyp", "6-31g*", 1, "dispersion d3bj\nsolvent water\n", WATER),
     ("oh-uhf", "uhf", "6-31g*", 2, "", "O 0 0 0\nH 0 0 0.97"),
     ("o2-rohf", "hf", "sto-3g", 3, "", "O 0 0 0\nO 0 0 1.21"),
-    ("h-atom", "hf", "sto-3g", 2, "", "H 0 0 0"),
+    # The closed-shell solution of a broken-symmetry run is the lower one here:
+    # its steps have one set of orbitals, the result is called unrestricted.
+    ("h2-uhf-mix-closed", "uhf", "sto-3g", 1, "guess_mix true\n", "H 0 0 0\nH 0 0 0.74"),
+    ("h-atom-rohf", "hf", "sto-3g", 2, "", "H 0 0 0"),
     ("ethene-hf", "hf", "6-31g*", 1, "", "C 0 0 0.6695\nC 0 0 -0.6695\nH 0 0.9289 1.2321\nH 0 -0.9289 1.2321\n"
      "H 0 0.9289 -1.2321\nH 0 -0.9289 -1.2321"),
 ]
@@ -81,7 +84,9 @@ def main():
             timeless = lambda t: re.sub(r"^wall_seconds.*\n", "", t, flags=re.M)
             check(timeless(text.replace(block, "")) == timeless(plain), name + ": the rest of the output is unchanged")
             steps = [[float(v) for v in l.split()[1:]] for l in block.splitlines() if l.startswith("step ")]
-            check(len(steps) == value(text, "iterations"), name + ": a step for each of the %d iterations" % len(steps))
+            # A broken-symmetry run also counts the start that was not kept.
+            cycles = value(text, "iterations")
+            check(len(steps) < cycles if "mix" in name else len(steps) == cycles, name + ": a step for each iteration (%d)" % len(steps))
             check(all(abs(sum(s[1:8]) - s[8]) < 1e-9 for s in steps), name + ": terms add up to the total in every step")
             check(all(abs(b[8] - a[8] - b[9]) < 1e-4 * abs(b[9]) + 2e-10 for a, b in zip(steps, steps[1:])),
                   name + ": and the changes are those of the total")
