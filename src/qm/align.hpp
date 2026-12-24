@@ -7,10 +7,11 @@
 
 namespace qm {
 
-// Largest step in energy (hartree) between neighbours of one set.  The noise of
-// an SCF and of a DFT grid in a tilted molecule stays well below it, and what
-// depends on the orbital energies moves by less than 0.001 eV.
-constexpr double kEqualEnergy = 2e-5;
+// Largest step in energy (hartree) between neighbours of one set.  The DFT grid
+// splits a set by up to 2e-5 in a tilted molecule (SF6), a geometry given to
+// 0.001 angstrom by up to 1e-4 (benzene).  Members of another symmetry that lie as close
+// are still told apart, so the limit need not be tight.
+constexpr double kEqualEnergy = 1e-4;
 
 // The symmetry operations of the geometry (3 x 3 orthogonal matrices about
 // `centre`) and the molecule's own axes, the columns of `axes`:

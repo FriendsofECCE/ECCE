@@ -178,10 +178,11 @@ At the end of a converged SCF (and again after improved virtuals), `align.cpp`
 turns the orbitals of each set of equal energy and equal occupation within the
 set. The density does not change; the members of a set get one energy, their mean.
 
-* **Set**: neighbours less than 2e-5 Eh apart; in an open shell never across
-  occupations or spins. The limit has to lie above what the DFT grid splits a set
-  by in a tilted molecule, and may be wider than that: members that only lie close
-  in energy have different symmetry, or are separated by their own energies.
+* **Set**: neighbours less than 1e-4 Eh apart; in an open shell never across
+  occupations or spins. The DFT grid splits a set by up to 2e-5 Eh in a tilted
+  molecule (SF6), a geometry typed to 0.001 Å by about 1e-4 Eh (benzene). A wide
+  limit is safe: members that only lie close in energy have different symmetry, or
+  are separated by their own energies, and keep their own energy.
 * **Axes** (`symmetry_frame`): z is the main axis; with several (tetrahedron,
   octahedron) one of three perpendicular fourfold or else twofold axes. x is a
   twofold axis or lies in a mirror plane, through the atoms nearest the centre

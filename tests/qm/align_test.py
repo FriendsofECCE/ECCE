@@ -44,13 +44,15 @@ ODD2 = rotation((-2, 0.7, 1.1), 113.9)
 
 
 class Run:
-    def __init__(self, exe, atoms, head, R=PLAIN, raw=False, work=None):
+    def __init__(self, exe, atoms, head, R=PLAIN, raw=False, work=None, threads=None):
         deck = head + "geometry\n" + "".join(
             "%s %.10f %.10f %.10f\n" % ((a[0],) + tuple(turn(R, a[1:]))) for a in atoms) + "end\n"
         env = dict(os.environ)
         env.pop("ECCE_QM_RAW_ORBITALS", None)
         if raw:
             env["ECCE_QM_RAW_ORBITALS"] = "1"
+        if threads:
+            env["OMP_NUM_THREADS"] = str(threads)
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "in.qm")
             open(path, "w").write(deck)
@@ -266,7 +268,8 @@ def open_shell(exe):
                   "O2 %s: %d sets, none across occupations" % (ref, len(sets(eps, occ))))
     no = [("N", 0, 0, 0), ("O", 0, 0, 1.15)]
     head = "method uhf\nbasis 6-31G\nmultiplicity 2\n"
-    same_physics("NO", Run(exe, no, head, ODD1), Run(exe, no, head, ODD1, raw=True), 1e-4)
+    # With more threads the electron ends in another direction in every run.
+    same_physics("NO", Run(exe, no, head, ODD1, threads=1), Run(exe, no, head, ODD1, raw=True, threads=1))
 
 
 def used_afterwards(exe):
