@@ -271,6 +271,10 @@ it. For a bead model the value is in reduced units.
 already drawn, each named by its two selections, for example Na-O, Cl-O and
 Na-Cl in one plot; **Export .csv** then has all of them.
 
+**Thermal conductivity** is for LAMMPS runs that were set up for it. It is
+read as the viscosity is, with the heat flux in place of the pressure, or from
+the slope of the temperature along the cell. See the LAMMPS help page.
+
 ## When the files are missing
 
 A run fetches its `traj.xtc`, `ener.edr` and `topol.tpr` when it ends. The
