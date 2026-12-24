@@ -2271,9 +2271,10 @@ bool GromacsPreparePanel::testSet(const string& field, const string& value,
     message = "not offered for this source";
     return false;
   } else if (field == "source") {
-    int sel = value == "box" ? 2 : value == "minff" ? 1 : 0;
+    int sel = value == "box" ? 2 : value == "minff" ? 1 : value == "protein" ? 0 : -1;
     for (size_t i = 0; i < p_packs.size(); i++)
       if (value == p_packs[i].name) sel = PACK_FIRST + (int)i;
+    if (sel < 0) { message = "no such source"; return false; }
     p_source->SetSelection(sel);
     OnSource(ev);
   } else if (field == "pbuild") {

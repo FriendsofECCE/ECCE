@@ -28,8 +28,16 @@ failures = gromacs_test.failures
 check = gromacs_test.check
 
 
+def stored(task):
+    """{name: path} of the files of a task, which lie in its subfolders."""
+    return {n: os.path.join(d, n) for d, _, names in os.walk(task) for n in names}
+
+
 def mdp(task):
-    with open(os.path.join(task, "gromacs.mdp")) as f:
+    path = stored(task).get("gromacs.mdp")
+    if not path:
+        return {}
+    with open(path) as f:
         rows = [line.split(";")[0].partition("=") for line in f]
     return {k.strip().replace("_", "-"): " ".join(v.split()) for k, eq, v in rows if eq}
 
@@ -103,7 +111,7 @@ def prepare(w, url, folder):
     ed = w.open("gmxprepare", "GMXPrepare", url)
     try:
         check(ed.cmd("set source martini") == "ok", "the pack's source can be chosen")
-        check(field(ed, "source") == "built" and field(ed, "pack") == "martini", "it is the source")
+        check(field(ed, "source") == "built" and field(ed, "pack") == "martini", "it is the source: " + ed.cmd("fields")[:300])
         check("Nothing has been built" in (field(ed, "packtext") or ""), "it says that nothing is built yet")
         fits(ed, "default")
         w.shot(ed, "1-default")
@@ -119,9 +127,9 @@ def prepare(w, url, folder):
         check(all(t in text for t in ("32 POPC", "13 POPE", "CHOL", "Water:", "doi")), "the text tells what was built")
         w.shot(ed, "3-built")
         check(ed.cmd("save") == "ok", "it is saved")
-        stored = os.listdir(folder)
-        check(all(n in stored for n in ("topol.gmxmin", "conf.gmxmin", "index.ndx")), "the files are with the task")
-        check(any(n.endswith(".beads") for n in stored), "the Viewer has the beads")
+        files = stored(folder)
+        check(all(n in files for n in ("topol.gmxmin", "conf.gmxmin", "index.ndx")), "the files are with the task")
+        check(any(n.endswith(".beads") for n in files), "the Viewer has the beads")
         values = field(ed, "packvalues")
     finally:
         ed.close()
@@ -150,14 +158,14 @@ def prepare(w, url, folder):
         w.shot(ed, "7-no-share")
         check(ed.cmd("set source protein") == "ok", "to a protein")
         check(ed.cmd("save") == "ok", "saved as a protein")
-        check(not any(n.endswith(".beads") for n in os.listdir(folder)), "the beads are gone from the Viewer")
+        check(not any(n.endswith(".beads") for n in stored(folder)), "the beads are gone from the Viewer")
         w.shot(ed, "8-protein")
         check(ed.cmd("set source martini") == "ok", "and back")
         check("Nothing has been built" in (field(ed, "packtext") or ""), "it must be built again")
         ed.cmd("set pack:Leaflets the")
         check(ed.cmd("set pbuild go", timeout=180) == "ok", "it can be built again")
         check(ed.cmd("save") == "ok", "and saved")
-        check(any(n.endswith(".beads") for n in os.listdir(folder)), "with its beads")
+        check(any(n.endswith(".beads") for n in stored(folder)), "with its beads")
     finally:
         ed.close()
 
