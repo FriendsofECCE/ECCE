@@ -2738,6 +2738,15 @@ add_executable(proptsvec_nearest_test tests/tdat/proptsvec_nearest_test.C)
 target_link_libraries(proptsvec_nearest_test PRIVATE eccetdat ecceutil)
 add_test(NAME proptsvec_nearest COMMAND proptsvec_nearest_test)
 
+# A dihedral scan through 180 degrees is shown from -180 to 180.
+add_executable(dihedral_order_test tests/util/dihedral_order_test.C)
+add_test(NAME dihedral_order COMMAND dihedral_order_test)
+
+# Energy Calculator: no energy for a reaction that is not balanced.
+add_executable(energysums_test tests/tdat/energysums_test.C)
+target_link_libraries(energysums_test PRIVATE eccetdat ecceutil)
+add_test(NAME energysums COMMAND energysums_test)
+
 add_executable(distance_selection_test tests/tdat/distance_selection_test.C)
 target_link_libraries(distance_selection_test PRIVATE eccetdat ecceutil)
 add_test(NAME distance_selection COMMAND distance_selection_test)
@@ -3041,11 +3050,18 @@ set_tests_properties(gaussian_qst PROPERTIES TIMEOUT 1800)
 
 # QM lab exercise 1 (Diels-Alder) set up for Gaussian 16 and ORCA (#564); decks only.
 add_test(NAME lab_qm_ex1 COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/lab_qm_ex1/run_tests.py)
+# Every input of the lab, compared with the one that ran (#564, #762).
+add_test(NAME lab_inputs COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/lab_inputs/run_tests.py)
 
 # Gaussian 16 IRC route keywords (#688).
 add_test(NAME gaussian_irc COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/gaussian_irc/run_tests.py)
 
 # tests/dummy_atoms (#298): dummy atom X is not an element for basis/formula.
+# Which structures get GROMACS' periodic molecules by default (#564).
+add_executable(endless_molecule_test tests/fragment_summary/endless_molecule_test.C)
+target_link_libraries(endless_molecule_test PRIVATE eccetdat ecceutil)
+add_test(NAME endless_molecule COMMAND endless_molecule_test)
+set_tests_properties(endless_molecule PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 add_executable(dummy_fragment_test tests/dummy_atoms/dummy_fragment_test.C)
 target_link_libraries(dummy_fragment_test PRIVATE eccetdat ecceutil)
 add_test(NAME dummy_fragment COMMAND dummy_fragment_test)
@@ -6141,6 +6157,17 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/session_reload_test.py
                    $<TARGET_FILE:sessionReloadTest>)
   set_tests_properties(session_linkbase_reload PROPERTIES TIMEOUT 300)
+
+  # A moved, copied or renamed umbrella study keeps its windows (#762).
+  add_executable(umbrellaMoveTest tests/filedsi/umbrellaMoveTest.C)
+  target_link_libraries(umbrellaMoveTest PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME umbrella_move
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/umbrella_move_test.py
+                   $<TARGET_FILE:umbrellaMoveTest>)
+  set_tests_properties(umbrella_move PROPERTIES TIMEOUT 300)
 
   # tests/filedsi -- FileEDSI (file:// storage, no Apache, #216) against a
   # temp directory, linked from the static libraries of build-cmake.

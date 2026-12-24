@@ -61,6 +61,7 @@ double logKFromDeltaG(double deltaG, double T);
 struct SumResult
 {
    bool ok = false;              ///< every calculation has an energy
+   bool balanced = true;         ///< false: the atoms are known and differ
    std::vector<SumRow> rows;
    /** The numbers are shown but may not mean what they seem to. */
    std::vector<std::string> warnings;

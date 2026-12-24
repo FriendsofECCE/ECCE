@@ -638,7 +638,7 @@
   </PropertyPanel>
 
   <PropertyPanel>
-    <name>Quadrapole Moment</name>
+    <name>Quadrupole Moment</name>
     <group>Electric properties</group>
     <class>QuadPolePanel</class>
     <consumer>true</consumer>

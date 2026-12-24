@@ -555,7 +555,8 @@ the panel's **Select Distinct...** button: it runs `ecce-ensemble pick
 `GTSTRESS: endistinct ranks=<r>... note=<n distinct of N; m merged within X Å>`. Output goes to stderr as `GTSTRESS: ...` lines; the same
 commands work under `ECCE_VIEWER_SCENE`. Test: `tests/apps/ensemble_patterns_test.py`.
 
-The **MOs** panel draws an orbital when its row is clicked or reached with the
+The **MOs** panel marks HOMO and LUMO (`motable`: `named HOMO <row>`), shows the
+isovalue as a number in au (`isoText <number> <log10>`), and draws an orbital when its row is clicked or reached with the
 arrow keys; the newest choice wins and there is no Compute button (the
 **Surfaces** entry keeps it). **Show surface** unticked hides the surface, and
 a click then only selects. Scene commands: `moclick <n>...` (rows clicked
@@ -753,6 +754,9 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
   method, state, basis and scanned atoms before joining.
 - `scanlayout overlay|multiples` chooses overlaid curves or a vertical panel
   per resulting curve with separate y scales and a common x range.
+- A dihedral that passes 180 degrees is shown from -180 to 180 in the order of
+  the angle: plot, table and CSV (`point` stays the scan step). `scanxaxis step`
+  gives the calculated order and the angles as stored.
 - `scancsv PATH [kcal]` exports every resulting curve as a labelled CSV block
   (source URLs, absolute hartree and relative kJ/mol, or kcal/mol).
 - `scanpng PATH [WIDTH HEIGHT]` exports the combined layout on white. Minimum
@@ -3538,6 +3542,10 @@ sets the dialog's T / K field; the table then has an `S (T K)` row,
     ecce-thermo proj/N2 --treatment rrho --T 723 --json
     ecce-thermo proj/N2 --treatment rrho --contributions
 
+`ecce-thermo --reactions FILE` (one `a + 2*b -> c` per line) gives dE, dH, dS and
+dG for each reaction; `--format csv|json`. The CSV has `dH_kJ_mol` and
+`dS_J_mol_K` as its last columns.
+
 ### ecce-batch-smiles
 
     ecce-batch-smiles [--template CALC] [--name COL] [--smiles COL] [--response COL]... [--no-responses] [--header yes|no] [--replace] [--dry-run] [--launch] [--json] <folder> <table.csv|.tsv|->
@@ -3589,7 +3597,9 @@ Umbrella sampling from a stored GROMACS pull run; talks to no ECCE session.
 pull coordinate (frame, time, distance); `extract` writes `window_NN.gro` (the
 whole system, box included) into `DIR`; `wham` runs `gmx wham` on the windows'
 `topol.tpr` and `pullf.xvg` and prints the PMF (kJ/mol) and the histograms,
-with overlap warnings. Files are looked for in a calculation's `Outputs`
+with overlap warnings. In a study a window's property `ecce:umbrella.pull` is
+the NAME of its pull run in the same study (older ones hold a full address, of
+which only the name counts), so a study can be moved or copied. Files are looked for in a calculation's `Outputs`
 folder, then in the folder itself. `gmx` is `--gmx`, else `$ECCE_GROMACS`,
 else `gmx` or `gmx_mpi` on PATH. `--json` is available for the Builder panel's
 use.
@@ -3716,7 +3726,7 @@ launcher, without command wrappers for these tools.
 | `ecce-bandshift` | Match vibrational bands and report shifts |
 | `ecce-spectrum` | Process spectral curves. `--exp FILE` and `--parse-exp FILE` read the experimental spectrum as text columns or JCAMP-DX (`.jdx`, `.dx`, `.jcamp`; units from the file, so `--exp-kind` is ignored for JCAMP; NMR/MS files give a one-line error); `--parse-exp` prints `kind`, a `label` line (title, state, origin) and the points. The reader alone: `python3 scripts/jcampdx.py FILE` (#986) |
 | `ecce-displace` | Displace a structure along a normal mode. Without `--amplitude` the largest atom moves 0.1 Å, or 0.6 Å for a mode below 200 cm-1 (with `--imaginary`, when the softest imaginary mode is; #1072); the Displace... dialog leaves the field empty for that, and the Builder hook `vibdisplace <mode|all> <amplitude|auto> <sign>` takes `auto`. The Vibrational Frequencies panel of a GeoVib run with imaginary modes below 100 cm-1 shows a note that the optimisation stopped at a saddle (Builder script hook `vibnote` prints it; #1042). The Builder's Properties list groups its rows as Vibrational spectra, Electronic spectra, Magnetic resonance and Diffraction and scattering (#1079); the Builder script command `plist` prints the list as `GROUP/NAME` lines |
-| `ecce-thermo` | Recompute thermochemistry from stored results; `--json` gives per treatment H, S, G and the contributions `U_trans/U_rot/U_vib/U_elec`, `ZPE` (kJ/mol), `S_*`, `Cv_*`, `Cv`, `Cp` (J/mol/K); `--contributions` prints them as text |
+| `ecce-thermo` | Recompute thermochemistry from stored results; `--json` gives per treatment H, S, G and the contributions `U_trans/U_rot/U_vib/U_elec`, `ZPE` (kJ/mol), `S_*`, `Cv_*`, `Cv`, `Cp` (J/mol/K); `--contributions` prints them as text `--reaction "A + B -> C"` prints ΔG, ΔH and ΔS (`--json`: `deltaG`, `deltaH` in hartree, `deltaS_J_mol_K`) |
 | `ecce-rate` | TST rate constants with Wigner/Eckart tunnelling from reactant, TS and product calculations |
 | `ecce-force-compare` | Compare stored forces (command line only) |
 | `ecce-mlp` | Run an ML potential job from its input file |

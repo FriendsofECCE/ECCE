@@ -1172,6 +1172,10 @@ bool MdTask::move(EcceURL& target)
     // Get session
     Session * session = getSession();
 
+    // Read the links under the old name; read after the rename, the task's
+    // links would be dropped as pointing nowhere.
+    if (session != 0) session->getMembers();
+
     ret = Resource::move(target);
 
     // Save linkbase

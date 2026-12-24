@@ -15,6 +15,7 @@ ORCA water without results.h5 (drawn directly):
 
 Exit 77 (skip) without an install or Xvfb.
 """
+import math
 import os
 import shutil
 import sys
@@ -32,7 +33,9 @@ from opdos_panel_test import CH2   # noqa: E402
 WATER = os.path.join(HERE, "fixtures", "calc-orca-water-ccpvdz")
 SLOW = {"ECCE_TEST_MO_PLANE_MS": "40", "ECCE_FIELD_THREADS": "1"}
 
-STEPS = """moclick 4
+STEPS = """motable opened
+mosurf opened2
+moclick 4
 mowait done
 mosurf click
 mogrid clickgrid
@@ -47,6 +50,7 @@ mosurf unticked
 moshow 1
 mowait done
 mosurf ticked
+motable drawn
 """
 SURFACES = """mofield Density
 mosurf surfaces
@@ -114,6 +118,21 @@ def drawn(out, name, mo, what):
 def steps(display, folder, url, name, background):
     out = scene(display, folder, url, name,
                 STEPS + (SURFACES if background else ""))
+    opened = os.path.join(out, "opened.txt")
+    table = open(opened).read().splitlines() if os.path.exists(opened) else []
+    row = int(state(out, "opened").get("selectedRow", -1))
+    check("named HOMO %d" % row in table and "named LUMO %d" % (row - 1) in table,
+          name + ": HOMO (selected) and LUMO are named", table[-12:])
+    st = state(out, "opened2")
+    check(st.get("fieldNote") == "Click an orbital to draw it." and
+          st.get("fieldNoteShown") == "1",
+          name + ": the panel says to click an orbital", st)
+    iso = state(out, "drawn").get("isoText", "").split()
+    check(len(iso) == 2 and 0 < float(iso[0]) < 1 and
+          abs(math.log10(float(iso[0])) - float(iso[1])) < 1e-4,
+          name + ": the isovalue is shown as a number", iso)
+    check(state(out, "ticked").get("fieldNote", "") == "",
+          name + ": the line is gone once an orbital is drawn")
     st = drawn(out, "click", 4, name + ": a click draws orbital 4")
     check(st.get("compute_button") == "0" and
           st.get("toggle") == "Show surface",

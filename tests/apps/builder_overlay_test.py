@@ -363,7 +363,7 @@ def overlayCase(s, display, env, wrappers, png):
 
     say("Quadrupole Moment draws no arrow (#266), no ellipsoid (#279), "
         "an angular surface (#428)")
-    lines = ["wait 4000", "list Quadrapole Moment", "wait 1500", "overlay",
+    lines = ["wait 4000", "list Quadrupole Moment", "wait 1500", "overlay",
              "ellipsoid QUADPOLE", "surface QUADPOLE", "shot quad", "quit"]
     text, shots = runScript(s, display, env, wrappers, ["-context", url],
                             lines, png, "quad",
@@ -633,7 +633,7 @@ def multipoleCase(s, display, env, wrappers, png):
     xyz = numpy.array([p for _, p in atoms])
     want = (z[:, None] * xyz).sum(axis=0) / z.sum()
     radius = max(1.0, numpy.linalg.norm(xyz - want, axis=1).max())
-    for label, prop, tag in (("Quadrapole Moment", "QUADPOLE", "quadrupole"),
+    for label, prop, tag in (("Quadrupole Moment", "QUADPOLE", "quadrupole"),
                              ("Octupole Moment", "OCTAPOLE", "octupole"),
                              ("Hexadecapole Moment", "HEXPOLE", "hexadecapole")):
         lines = ["wait 4000", "shot plain", "list " + label, "wait 1500",

@@ -141,10 +141,13 @@ bool parseSide(const string& side, vector<Term>& out)
 {
   size_t pos = 0;
   while (pos <= side.size()) {
-    size_t end = side.find(',', pos);
-    if (end == string::npos) end = side.size();
+    size_t end = side.find(',', pos), next = end + 1;
+    // "a + b" too; a plus sign without spaces belongs to a name (Na+).
+    const size_t plus = side.find(" + ", pos);
+    if (plus < end) { end = plus; next = plus + 3; }
+    if (end == string::npos) { end = side.size(); next = end + 1; }
     string item = side.substr(pos, end - pos);
-    pos = end + 1;
+    pos = next;
     // "a -> b" and "a, b" are written with spaces
     const size_t first = item.find_first_not_of(" \t");
     item = first == string::npos ? string()
@@ -221,8 +224,9 @@ int run(const vector<string>& urls, double T, ThermoStandardState ss,
         std::printf("note: %s (%s)\n", n.c_str(), c.name.c_str());
     // delta G = sum(products coeff*G) - sum(reactants coeff*G)
     std::vector<std::pair<string, double> > dg;   // (treatment, hartree)
+    std::vector<std::pair<double, double> > dhs;  // (hartree, J/mol/K)
     for (const TreatmentSpec& tr : trs) {
-      double d = 0.0;
+      double d = 0.0, dH = 0.0, dS = 0.0;
       bool missing = false;
       ThermoResult r;
       for (const Term& t : lhs) {
@@ -230,15 +234,20 @@ int run(const vector<string>& urls, double T, ThermoStandardState ss,
         if (!c) { missing = true; std::printf("error: no calc named '%s'\n", t.name.c_str()); break; }
         if (!computeChecked(c->in, T, ss, tr, r)) return 1;
         d -= t.coeff * r.G;
+        dH -= t.coeff * r.H;
+        dS -= t.coeff * r.S;
       }
       for (const Term& t : rhs) {
         const Calc* c = byName[t.name];
         if (!c) { missing = true; std::printf("error: no calc named '%s'\n", t.name.c_str()); break; }
         if (!computeChecked(c->in, T, ss, tr, r)) return 1;
         d += t.coeff * r.G;
+        dH += t.coeff * r.H;
+        dS += t.coeff * r.S;
       }
       if (missing) return 1;
       dg.push_back(std::make_pair(tr.cli, d));
+      dhs.push_back(std::make_pair(dH, dS));
     }
     double lo = dg[0].second, hi = dg[0].second;
     for (const auto& e : dg) { lo = std::min(lo, e.second); hi = std::max(hi, e.second); }
@@ -248,6 +257,14 @@ int run(const vector<string>& urls, double T, ThermoStandardState ss,
       for (size_t i = 0; i < dg.size(); i++)
         std::printf("    %s: %.6f%s\n", jstr(dg[i].first).c_str(), dg[i].second,
                     i + 1 < dg.size() ? "," : "");
+      std::printf("  },\n  \"deltaH\": {\n");
+      for (size_t i = 0; i < dg.size(); i++)
+        std::printf("    %s: %.6f%s\n", jstr(dg[i].first).c_str(), dhs[i].first,
+                    i + 1 < dg.size() ? "," : "");
+      std::printf("  },\n  \"deltaS_J_mol_K\": {\n");
+      for (size_t i = 0; i < dg.size(); i++)
+        std::printf("    %s: %.2f%s\n", jstr(dg[i].first).c_str(), dhs[i].second,
+                    i + 1 < dg.size() ? "," : "");
       std::printf("  },\n  \"spread_kJ_per_mol\": %.3f\n}\n", (hi - lo) * KJ_PER_HARTREE);
     } else {
       std::printf("reaction delta G over treatments (T = %.2f K, %s):\n", T,
@@ -255,6 +272,10 @@ int run(const vector<string>& urls, double T, ThermoStandardState ss,
       for (const auto& e : dg)
         std::printf("  %-18s %s\n", e.first.c_str(), fmtG(e.second).c_str());
       std::printf("  spread: %.3f kJ/mol\n", (hi - lo) * KJ_PER_HARTREE);
+      std::printf("reaction delta H and delta S:\n");
+      for (size_t i = 0; i < dg.size(); i++)
+        std::printf("  %-18s %s   %.1f J/(mol K)\n", dg[i].first.c_str(),
+                    fmtG(dhs[i].first).c_str(), dhs[i].second);
     }
     return 0;
   }
@@ -335,6 +356,7 @@ string csvq(const string& s)
 struct ReactionOut {
   string text, status = "ok", reason;
   double dE = 0, dG = 0, lo = 0, hi = 0;
+  double dH = 0, dS = 0;   // chosen treatment; Eh and J/(mol K)
   vector<std::pair<string, double> > dgs;
   vector<Species> sp;
   vector<ThermoResult> chosen;   // per species, chosen treatment
@@ -433,7 +455,11 @@ int runReactions(const string& file, const vector<string>& urls, double T,
             break;
           }
           d += sp.coeff * r.G;
-          if (k + 1 == all.size()) ro.chosen.push_back(r);
+          if (k + 1 == all.size()) {
+            ro.chosen.push_back(r);
+            ro.dH += sp.coeff * r.H;
+            ro.dS += sp.coeff * r.S;
+          }
         }
         if (ro.status == "ok" && k + 1 < all.size()) ro.dgs.push_back(std::make_pair(all[k].cli, d));
         if (ro.status == "ok" && k + 1 == all.size()) ro.dG = d;
@@ -455,15 +481,15 @@ int runReactions(const string& file, const vector<string>& urls, double T,
   };
   if (csv) {
     std::printf("reaction,status,dE_el_kJ_mol,dG_kJ_mol,dG_spread_kJ_mol,dG_min_kJ_mol,"
-                "dG_max_kJ_mol,reason\n");
+                "dG_max_kJ_mol,reason,dH_kJ_mol,dS_J_mol_K\n");
     for (const ReactionOut& ro : outs) {
       if (ro.status == "ok")
-        std::printf("%s,ok,%.3f,%.3f,%.3f,%.3f,%.3f,\n", csvq(ro.text).c_str(),
+        std::printf("%s,ok,%.3f,%.3f,%.3f,%.3f,%.3f,,%.3f,%.3f\n", csvq(ro.text).c_str(),
                     ro.dE * KJ_PER_HARTREE, ro.dG * KJ_PER_HARTREE,
                     (ro.hi - ro.lo) * KJ_PER_HARTREE, ro.lo * KJ_PER_HARTREE,
-                    ro.hi * KJ_PER_HARTREE);
+                    ro.hi * KJ_PER_HARTREE, ro.dH * KJ_PER_HARTREE, ro.dS);
       else
-        std::printf("%s,refused,,,,,,%s\n", csvq(ro.text).c_str(), csvq(ro.reason).c_str());
+        std::printf("%s,refused,,,,,,%s,,\n", csvq(ro.text).c_str(), csvq(ro.reason).c_str());
     }
     std::printf("\nreaction,species,freq_cm1,S_J_mol_K,S_share,Gcorr_kJ_mol,Gcorr_share\n");
   } else if (json) {
@@ -482,10 +508,11 @@ int runReactions(const string& file, const vector<string>& urls, double T,
                   jstr(ro.text).c_str(), ro.status.c_str());
       if (ok) {
         std::printf("      \"dE_el_Eh\": %.6f,\n      \"dE_el_kJ\": %.3f,\n"
+                    "      \"dH_kJ\": %.3f,\n      \"dS_J_mol_K\": %.3f,\n"
                     "      \"dG_Eh\": %.6f,\n      \"dG_kJ\": %.3f,\n"
                     "      \"spread_kJ\": %.3f,\n      \"dG_min_kJ\": %.3f,\n"
                     "      \"dG_max_kJ\": %.3f,\n      \"deltaG\": {",
-                    ro.dE, ro.dE * KJ_PER_HARTREE, ro.dG, ro.dG * KJ_PER_HARTREE,
+                    ro.dE, ro.dE * KJ_PER_HARTREE, ro.dH * KJ_PER_HARTREE, ro.dS, ro.dG, ro.dG * KJ_PER_HARTREE,
                     (ro.hi - ro.lo) * KJ_PER_HARTREE, ro.lo * KJ_PER_HARTREE,
                     ro.hi * KJ_PER_HARTREE);
         for (size_t k = 0; k < ro.dgs.size(); k++)
@@ -497,8 +524,8 @@ int runReactions(const string& file, const vector<string>& urls, double T,
       std::printf("      \"species\": [");
     } else if (!csv) {
       if (ok)
-        std::printf("\n%s\n  dE_el = %.2f kJ/mol   dG = %.2f kJ/mol   spread = %.2f kJ/mol\n",
-                    ro.text.c_str(), ro.dE * KJ_PER_HARTREE, ro.dG * KJ_PER_HARTREE,
+        std::printf("\n%s\n  dE_el = %.2f kJ/mol   dH = %.2f kJ/mol   dS = %.2f J/(mol K)   dG = %.2f kJ/mol   spread = %.2f kJ/mol\n",
+                    ro.text.c_str(), ro.dE * KJ_PER_HARTREE, ro.dH * KJ_PER_HARTREE, ro.dS, ro.dG * KJ_PER_HARTREE,
                     (ro.hi - ro.lo) * KJ_PER_HARTREE);
       else
         std::printf("\n%s\n  refused: %s\n", ro.text.c_str(), ro.reason.c_str());

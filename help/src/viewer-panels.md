@@ -38,7 +38,10 @@ Only views supported by the calculation are offered; **Spin Density** needs
 an open shell. Each view shows only its own settings (isovalue, and for NCI
 the density cut-off) and then **Compute**; there is no orbital table and no
 atom selection. (An orbital in the **MOs** entry needs no Compute: it is drawn
-when its row is clicked.) **Show surface** hides the surface without
+when its row is clicked. **HOMO** and **LUMO** mark the highest occupied and the
+lowest empty one.) **Isovalue** is the value of the orbital or density on the
+drawn surface, in atomic units: a smaller number gives a larger surface. Type a
+number and press Enter, or use the slider. **Show surface** hides the surface without
 discarding it.
 
 - **Density**: total electron density ρ(r). The surface encloses the region
@@ -269,6 +272,15 @@ absent when every step converged. For CP2K with an outer SCF loop the count
 of a step is the sum over all its inner runs.
 
 ## Energy unit
+
+In the Relaxed Scan panel a dihedral angle that passes 180° is shown from
+-180° to 180° in the order of the angle, in the plot, the table and the CSV
+file. **X axis: Step** gives the order in which the points were calculated.
+
+**New calculation from this point** copies the calculation with the structure
+of the point and keeps its run type. Choose the run type you want in the
+Calculation Editor before you launch it: Frequencies to check a maximum (one
+imaginary mode), Transition State to refine it.
 
 The Relaxed Scan, IRC and Reaction panels, the Geometry Trace and the
 When the cell changes from step to step (a variable-cell optimisation or an

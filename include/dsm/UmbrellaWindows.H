@@ -30,7 +30,7 @@ public:
                      std::vector<std::string> *names, std::string *why);
 
   /** The study's tasks of the given role ("prod" or "eq") for this pull run,
-      in window order. */
+      in window order; also after the study or the pull run was renamed. */
   static std::vector<Resource*> tasks(MdTask *pull, const std::string& role);
 
   /** Run `ecce-umbrella --json <args>`; false with *why on any failure,

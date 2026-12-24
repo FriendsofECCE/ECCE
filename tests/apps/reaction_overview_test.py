@@ -102,6 +102,12 @@ def run(display):
                   abs(float(v[2]) - float(r["dG_min_kJ_mol"])) < 1e-3 and
                   abs(float(v[3]) - float(r["dG_max_kJ_mol"])) < 1e-3,
                   "reaction %d: dG and its range equal the CLI" % n, str(v))
+            hs = [l.split()[2:] for l in lines if l.startswith("enthalpy %d " % n)]
+            check(hs and abs(float(hs[0][0]) - float(r["dH_kJ_mol"])) < 1e-3
+                  and abs(float(hs[0][1]) - float(r["dS_J_mol_K"])) < 1e-3,
+                  "reaction %d: dH and dS equal the CLI" % n, str(hs))
+            check(abs(float(r["dH_kJ_mol"]) - 298.15e-3 * float(r["dS_J_mol_K"])
+                      - float(r["dG_kJ_mol"])) < 0.01, "reaction %d: dG = dH - T dS" % n, str(r))
         click = [l for l in lines if ("cm-1" in l or "cm⁻¹" in l) and "soft-" in l]
         check(len(click) == 4, "a click lists the four soft modes (a: 25, 60; b: 40, 90)",
               " | ".join(lines))

@@ -2875,6 +2875,7 @@ void NModePanel::showModeDetail(int row)
       const wxString dot = wxString::FromUTF8(" \xC2\xB7 ");
       const VibModeInfo& v = p_vib.modes[row];
       l1 = wxString::Format("Mode %d", row + 1) + dot + freq;
+      if (freq.StartsWith("-")) l1 += dot + "imaginary";
       wxString sym = p_symColumn >= 0 && p_symColumn < p_grid->GetNumberCols()
                         ? p_grid->GetCellValue(row, p_symColumn) : wxString();
       if (sym.empty()) sym = wxString::FromUTF8(v.irrep.c_str());

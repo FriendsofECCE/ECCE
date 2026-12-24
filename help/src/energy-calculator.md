@@ -136,13 +136,16 @@ the code's own Gibbs energy is kept.
 ## Warnings and notes
 
 The **Notes** area, below the table, says when the sides are not directly
-comparable. Nothing is blocked; the numbers are still shown. There is a warning
-when
+comparable. Nothing is blocked; the numbers are still shown, except for a
+reaction that is not balanced. There is a warning when
 
 - the code, the method (theory), the basis set or the dispersion correction
   differs between any two of the calculations;
 - the solvent model differs (except for the gas phase / solvent case above);
-- the atoms on the two sides differ, so the sides are not a balanced reaction;
+- the atoms on the two sides differ, so the sides are not a balanced reaction.
+  The table then says "not balanced" instead of an energy. Use + for every
+  calculation, with the reactants on side A and the products on side B: the
+  table takes B - A itself;
 - the temperatures of the frequency calculations differ, so H and G are not
   comparable;
 - a calculation gives a heat of formation (MOPAC) instead of a total energy, or
@@ -158,7 +161,7 @@ the comparison is what you intend.
 ## Reaction overview
 
 **Reaction overview...**, at the bottom of the Compare Energies window, lists
-ΔE and ΔG for one or more reactions and draws an energy profile for each
+ΔE, ΔH, ΔS and ΔG for one or more reactions and draws an energy profile for each
 reaction with a transition state. It starts with the reaction set up in the
 window: side A as the reactants and side B as the products.
 
@@ -188,7 +191,9 @@ window: side A as the reactants and side B as the products.
 - **G treatment** chooses the treatment of the low frequencies for ΔG (the
   default is Grimme's quasi-RRHO with omega0 = 100 cm⁻¹). **Update** redoes
   the numbers after the text is changed.
-- The text below the profile lists for each reaction ΔE, ΔG and the spread of
+- The results table has ΔE, ΔH and ΔG in kJ/mol and ΔS in J/(mol K); ΔG is
+  ΔH - TΔS at the temperature in **T / K**, with the same G treatment.
+- The text below the profile lists for each reaction ΔE, ΔH, ΔS, ΔG and the spread of
   ΔG over the six treatments listed under
   [G over treatments](#g-over-treatments), the soft modes (below 100 cm⁻¹) of
   each species with their share of its entropy and of G, the profile's

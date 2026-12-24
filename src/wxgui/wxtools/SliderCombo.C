@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "wxgui/GenericValidator.H" // for wxEVT_VALIDATION_EVENT
 #include "wxgui/SliderCombo.H"
 
@@ -69,6 +71,11 @@ void SliderComboPopup::SetStringValue(const wxString& value)
   } else {
     double dval;
     value.ToDouble(&dval);
+    if (p_log) {
+      if (dval <= 0) return;   // no logarithm: stay where it is
+      SetValue(static_cast<int>(std::lround(std::log10(dval) * 100.0)));
+      return;
+    }
     SetValue(static_cast<int>(dval * 100.0f));
   }
 }
@@ -80,6 +87,8 @@ wxString SliderComboPopup::GetStringValue() const
 
   if (p_isInt) {
     ret = wxString::Format("%d", GetValue());
+  } else if (p_log) {
+    ret = wxString::Format("%.3g", std::pow(10.0, GetValue() / 100.0));
   } else {
     ret = wxString::Format("%2.2f", GetValue() / 100.0f);
   }
@@ -163,7 +172,9 @@ void SliderCombo::SetValue(int value)
 
 void SliderCombo::SetValue(double value)
 {
-  wxComboCtrl::SetValue(wxString::Format("%2.2f", value));
+  wxComboCtrl::SetValue(p_slider->p_log
+      ? wxString::Format("%.3g", std::pow(10.0, value))
+      : wxString::Format("%2.2f", value));
 }
 
 
@@ -187,6 +198,12 @@ void SliderCombo::SetRange(double min, double max)
 }
 
 
+void SliderCombo::SetLogarithmic()
+{
+  p_slider->p_log = true;
+}
+
+
 int SliderCombo::GetIntValue() const
 {
   long val = 0;
@@ -199,6 +216,8 @@ float SliderCombo::GetFloatValue() const
 {
   double val = 0;
   GetValue().ToDouble(&val);
+  if (p_slider->p_log)
+    return val > 0 ? std::log10(val) : p_slider->GetValue() / 100.0;
   return val;
 }
 

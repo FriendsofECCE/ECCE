@@ -246,6 +246,13 @@ def thermo_dG(rxn, ss):
     return json.loads(o[o.index("{"):])["deltaG"]["rrho"] * 4.3597447222071e-18 * 6.02214076e23 / 1000
 
 
+o = subprocess.run([thermo, "file://" + os.path.join(proj, "conf_b"), "file://" + os.path.join(proj, "prod"),
+                    "--reaction", "conf_b + conf_b -> 2*prod", "--treatment", "rrho", "--json"],
+                   capture_output=True, text=True, env=ENV).stdout
+rj = json.loads(o[o.index("{"):])
+check("ecce-thermo --reaction: 'a + b', and dG = dH - T dS",
+      abs(rj["deltaG"]["rrho"] - rj["deltaH"]["rrho"] + 298.15 * rj["deltaS_J_mol_K"]["rrho"] / 2625499.64) < 5e-6, rj)
+
 KB = 8.314462618e-3
 T = 298.15
 want = thermo_dG("conf_b -> prod", "1M")

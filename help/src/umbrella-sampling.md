@@ -85,7 +85,10 @@ On the **Umbrella sampling** page of the Pull Force panel (the **Pull run** page
 
 When the production windows are complete, click **Run WHAM** on the same
 panel. ECCE runs `gmx wham` on each window's run input (`topol.tpr`) and pull
-force output (`pullf.xvg`) and shows:
+force output (`pullf.xvg`). The text above the plots names the pull run whose
+windows are used. A study may be renamed, moved or copied: its windows then
+belong to the pull run in the same study, never to the one in the original.
+WHAM shows:
 
 - the **PMF** in kJ/mol against the distance in nm, set to zero at the
   largest distance (the separated groups). The binding free energy is the

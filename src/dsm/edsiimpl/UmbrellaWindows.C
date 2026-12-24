@@ -147,7 +147,9 @@ static MdTask *makeTask(Session *session, ResourceType *type, MdTask *from,
   snprintf(num, sizeof num, "%d", w.number);
   char dist[32];
   snprintf(dist, sizeof dist, "%.4f", w.target);
-  task->addProp(UmbrellaWindows::propName("pull"), pull->getURL().toString());
+  //  Its name only: windows and pull run share a study, which may be moved.
+  task->addProp(UmbrellaWindows::propName("pull"),
+                pull->getURL().getFilePathTail());
   task->addProp(UmbrellaWindows::propName("window"), num);
   task->addProp(UmbrellaWindows::propName("role"), role);
   task->addProp(UmbrellaWindows::propName("distance"), dist);
@@ -210,16 +212,36 @@ bool UmbrellaWindows::create(MdTask *pull, const vector<Window>& found,
   return true;
 }
 
+//  Older windows hold the pull run's full address. Only its name counts: in a
+//  copied study the address still exists, but it is the original's pull run.
+//  A name no task has any more is a renamed pull run; the study's links
+//  (pull -> eq -> prod) still lead to it.
+static bool isWindowOf(Resource *task, MdTask *pull, Session *session,
+                       const vector<Resource*>& members)
+{
+  string name = task->getProp(UmbrellaWindows::propName("pull"));
+  if (name.empty()) return false;
+  if (name.find('/') != string::npos) name = EcceURL(name).getFilePathTail();
+  if (name == pull->getURL().getFilePathTail()) return true;
+  for (Resource *m : members)
+    if (m->getURL().getFilePathTail() == name) return false;
+  Resource *from = task;
+  for (int i = 0; i < 2 && from; i++) {
+    from = from->getInputProvider(session);
+    if (from && from->getURL() == pull->getURL()) return true;
+  }
+  return false;
+}
+
 vector<Resource*> UmbrellaWindows::tasks(MdTask *pull, const string& role)
 {
   vector<Resource*> out;
   Session *session = pull ? pull->getSession() : 0;
   if (!session) return out;
-  const string url = pull->getURL().toString();
   vector<Resource*> members = session->getMembers();
   for (size_t i = 0; i < members.size(); i++)
-    if (members[i]->getProp(propName("pull")) == url &&
-        members[i]->getProp(propName("role")) == role)
+    if (members[i]->getProp(propName("role")) == role &&
+        isWindowOf(members[i], pull, session, members))
       out.push_back(members[i]);
   std::sort(out.begin(), out.end(), [](Resource *a, Resource *b) {
     return atoi(a->getProp(propName("window")).c_str()) <
@@ -338,8 +360,10 @@ bool UmbrellaWindows::wham(MdTask *pull, double temperature, bool jacobian, doub
   if (used) *used = n;
   if (n < 2) {
     if (why) *why = prod.empty()
-        ? "this pull run has no window calculations: create them first"
-        : "fewer than two window calculations are Complete (" +
+        ? "the pull run " + pull->getName() +
+          " has no window calculations in this study: create them first"
+        : "fewer than two window calculations of the pull run " +
+          pull->getName() + " are Complete (" +
           std::to_string(n) + " of " + std::to_string(prod.size()) + ")";
     return false;
   }

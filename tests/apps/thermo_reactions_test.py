@@ -106,6 +106,10 @@ def main():
               "dG per treatment equals --reaction", str((a["deltaG"], ref["deltaG"])))
         check(abs(a["dG_Eh"] - ref["deltaG"]["qrrho-grimme:100"]) < 2e-6,
               "the chosen dG is the Grimme 100 value")
+        best = "qrrho-grimme:100"
+        check(abs(a["dH_kJ"] - ref["deltaH"][best] * 2625.4996) < 5e-3
+              and abs(a["dS_J_mol_K"] - ref["deltaS_J_mol_K"][best]) < 0.01,
+              "dH and dS equal --reaction's", str((a["dH_kJ"], a["dS_J_mol_K"])))
         check(abs(a["spread_kJ"] - ref["spread_kJ_per_mol"]) < 2e-3,
               "the spread equals --reaction's", "%s %s" % (a["spread_kJ"], ref["spread_kJ_per_mol"]))
         check(a["spread_kJ"] > 0.0, "the spread is not zero for soft modes")

@@ -14,6 +14,7 @@
 #include "tdat/PropString.H"
 #include "tdat/TTheory.H"
 #include "tdat/PropTSVecString.H"
+#include "tdat/PropTSVecTable.H"
 #include "tdat/PropValue.H"
 #include "tdat/SymmetryOps.H"
 #include "tdat/PropVector.H"
@@ -133,6 +134,18 @@ bool gatherThermoInput(const std::string& url, ThermoInput& in,
 
   Fragment* frag = t->fragment();
   if (frag) {
+    // The stored structure of an optimisation is the one it started from; the
+    // frequencies belong to the last step of the trace.
+    PropTSVecTable* trace =
+        dynamic_cast<PropTSVecTable*>(t->getProperty("GEOMTRACE"));
+    const int natoms = (int)frag->numAtoms();
+    if (trace && natoms > 0 && trace->tables() > 0 && trace->rows() == natoms &&
+        trace->units() == "Angstrom") {
+      const std::vector<double>& last = trace->values(trace->tables() - 1);
+      if ((int)last.size() == 3 * natoms)
+        for (int i = 0; i < natoms; i++)
+          frag->atomRef(i)->coordinates(&last[3 * i]);
+    }
     std::vector<TAtm*>* atoms = frag->atoms();
     if (atoms) {
       // Centre of mass and inertia tensor from the stored geometry.

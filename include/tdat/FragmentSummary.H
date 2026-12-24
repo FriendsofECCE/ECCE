@@ -41,6 +41,10 @@ class FragmentSummary
       string getName() const;
       /** True when the scanned PDB had a CRYST1 cell (scanPDB only). */
       bool isPeriodic() const;
+      /** True when a chain of bonds leaves the cell and comes back to its own
+       *  start (a mineral layer, an endless polymer); a protein or a liquid in
+       *  its box is false (scanPDB only). */
+      bool bondedAcrossCell() const;
 
       /**
        * Modifiers
@@ -94,6 +98,8 @@ class FragmentSummary
 
       /** name user enters in builder; default ""; not part of >> or << */
       string p_name;
+
+      bool p_acrossCell = false;
 
       /** CRYST1 seen by scanPDB; not part of >> or << */
       bool p_periodic;
