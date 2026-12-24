@@ -565,6 +565,9 @@ def scenarioI(_display):
     seen = {}
     for text in LOGS:
         for line in text.splitlines():
+            #  walkmenus opens the menus without a click; GTK notes that.
+            if "no trigger event for menu popup" in line:
+                continue
             if NOISE.search(line) and "ECCE_TEST_ORGANIZER" not in line:
                 key = re.sub(r"0x[0-9a-f]+|\d+", "N", line.strip())[:200]
                 seen[key] = seen.get(key, 0) + 1
