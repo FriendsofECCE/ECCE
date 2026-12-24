@@ -11,6 +11,7 @@
 
 class Fragment;
 class LatticeDef;
+class PropTSVecTable;
 class PropertyTask;
 
 namespace MdTrace {
@@ -23,8 +24,15 @@ namespace MdTrace {
   /// structure has no cell or there are not nine numbers.
   bool assignCell(Fragment* frag, const std::vector<double>& v);
 
-  /// The box of the last stored frame; 0 when the task stores none.
-  LatticeDef* lastBox(PropertyTask* task);
+  /// The nine numbers of the cell belonging to a frame: that step's, or the
+  /// nearest stored one when there are fewer cells than frames.  False when
+  /// there is none or it holds no volume.  The viewer and a copy that goes on
+  /// from the frame both ask here, so they cannot differ.
+  bool cellOfStep(PropTSVecTable* cells, int step, std::vector<double>& v);
+
+  /// Put the structure in the cell of that frame, making one for a structure
+  /// without; false when no cell belongs to the frame.
+  bool putInCellOfStep(Fragment* frag, PropTSVecTable* cells, int step);
 
   /// The last frame's coordinates and its box, in a copy of the task's own
   /// structure; 0 when the task has no structure or no frame that fits it.

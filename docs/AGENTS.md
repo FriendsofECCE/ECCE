@@ -106,14 +106,14 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
-`expect` `fetchdlg` `findpockets` `focus` `fold` `fragment` `fragments` `gmxa`
-`hbonds` `hover` `import` `info` `inview` `ionsites` `ircadd` `ircaxes`
-`irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow`
-`ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom`
-`library` `libsearch` `ligand` `ligands` `markclean` `mdcompare` `mdcsv`
-`mdfiles` `mdfit` `mdloglog` `mdplot` `menu` `menuenabled` `menustate`
-`minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult` `nmr`
-`openbusy` `overlay` `panel` `paneoptions` `panesize` `pbc` `pertab`
+`energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold` `fragment`
+`fragments` `gmxa` `hbonds` `hover` `import` `info` `inview` `ionsites`
+`ircadd` `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng`
+`ircremove` `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick`
+`labelcolors` `libatom` `library` `libsearch` `ligand` `ligands` `markclean`
+`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `menu` `menuenabled`
+`menustate` `minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult`
+`nmr` `openbusy` `overlay` `panel` `paneoptions` `panesize` `pbc` `pertab`
 `pickatom` `plane` `plist` `pockets` `pointnotes` `polyhedra` `polymer`
 `popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
 `replacegroup` `replacegrouplib` `resatoms` `residues` `rotamers` `rows`
@@ -129,6 +129,10 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `umbrellaexport` `umbrellafind` `umbrellapage` `umbrellashot` `umbrellastate`
 `umbrellawham` `undolabel` `uvvis` `vector` `vibnote` `viewer` `viewpos`
 `vinabox` `vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
+
+`hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
+PATH2|delete|close` opens a structure with that action already waiting.
+`ECCE_DEBUG_DRAW=1` prints one line per drawing of the view.
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -266,12 +270,13 @@ reads what is drawn and never rebuilds it.
 
 Atom Table with a cell (#992): the basic view gains `x/a`, `y/b`, `z/c`
 (fractional, editable, one `SetCoordinatesCmd` = one undo step) and `Occ.`
-(read-only; 0 in a TAtm means none given and shows as 1; CIF import keeps an
+(read-only; 1 unless the file gives another, a 0 included; CIF import keeps an
 occupancy below 1 on the atom, `dumpPDB` and `CifIO::write` write it). The
 Periodic Builder shows "Formula units per cell: NaCl, Z = 4", from the
 occupancy sums (`include/tdat/CellSites.H`, `formulaUnits`; faces, edges and
 corners drawn as 1/2, 1/4, 1/8 count their share). `ECCE_BUILDER_SCRIPT`:
-`atomtable` prints the rows with the new columns, `cellunits` prints
+`atomtable` prints the rows with the new columns, `atomtable set ROW LABEL
+VALUE` types into a cell (row from 0, the column's heading), `cellunits` prints
 `BUILDER: cellunits <text>`. Tests: `cell_sites` (core, compiles alone),
 `cell_files` (PDB and CIF of NaCl, KCl, LiCl, NaBr, MgO and a NaCl supercell).
 
@@ -892,8 +897,8 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
 - A dihedral that passes 180 degrees is shown from -180 to 180 in the order of
   the angle: plot, table and CSV (`point` stays the scan step). `scanxaxis step`
   gives the calculated order and the angles as stored.
-- `scancsv PATH [kcal]` exports every resulting curve as a labelled CSV block
-  (source URLs, absolute hartree and relative kJ/mol, or kcal/mol).
+- `scancsv PATH [kcal|hartree]` exports every resulting curve as a labelled CSV block
+  (source URLs, absolute hartree and relative kJ/mol, or the unit named).
 - `scanpng PATH [WIDTH HEIGHT]` exports the combined layout on white. Minimum
   width 200 and height 160 per resulting panel; for multiples use e.g.
   `scanpng curves.png 1000 1200`. Morse-fit samples appear in PNG only.
@@ -4232,9 +4237,25 @@ the stored output; use the same tool for any other long run.
 
 ### Energy unit (#520)
 
-One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`Hartree`,
-`kcal/mol` or `kJ/mol`; absent until a choice is made, then each panel keeps
-its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometry
+One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`kJ/mol`,
+`kcal/mol` or `Hartree`; absent = kJ/mol). Relaxed Scan, IRC Path, Reaction
+Energies, Geometry Trace (with its conformer table) and the step plots read and
+write it, and every open one is redrawn when it changes. Scan, IRC and Reaction
+draw differences; the trace and step plots draw kJ/mol and kcal/mol relative to
+step 1 and Hartree as stored.
+
+Scripts never see the setting: `scancsv`, `ircpath` and `rxnenergies PATH
+[kcal|hartree]` write kJ/mol unless a unit is named, and the column header names
+the unit (`relative_energy_kJ/mol`); the pattern rows of the trace stay in
+kcal/mol, stored properties and absolute energies in their own units (Eh).
+`energyunit [kJ/mol|kcal/mol|Hartree]` picks the unit in an open panel (stored
+for the user) and prints `BUILDER: energyunit PANEL | UNIT | AXIS | HIGHEST` per
+plot.
+
+Fixed units: PMF, pull force, MD energies, Thermochemistry, Reaction Overview,
+Key data, rates in kJ/mol; Ensemble and docking tables, NWChem metadynamics in
+kcal/mol; Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.
+
 - Geometry Step Plots derives cell lengths, angles and volume from LATTICEVEC when it has
   more than one step (`src/apps/builder/CellStepSeries.H`, keys `cell:a` ...), and shows a
   start/final/reference table (reference step chosen by the user). CP2K: `cp2k.latvec` reads the
@@ -4243,8 +4264,6 @@ its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometr
   `cp2k.pressure` reads "OPT| Internal pressure [bar]" as PRESSVEC (Bar, one per step, the
   start included). Per-step pressure also exists for GROMACS, LAMMPS
   and ECCE-MD (PRESSVEC); QE and ECCE-PW store only the final STRESS/PRESSURE.
-Trace and Step Plots (absolute Hartree, or relative to step 1) read and write
-it. No script command: stored property units are unchanged.
 
 ORCA (#282, #471): `ES.Runtype.ORCA.UsePolarizability=1` writes `%elprop Polar 1`
 for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run types

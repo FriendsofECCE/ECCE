@@ -11,7 +11,7 @@
 #include "dsm/IPropCalculation.H"
 
 #include "XYPlotCanvas.H"
-#include "EnergyUnitPref.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "StepPlotAxes.H"
 #include "wxgui/ewxStaticText.H"
 
@@ -78,12 +78,29 @@ bool VectorPlotPropertyPanel::Create(IPropCalculation *calculation,
   p_plotCtrl = new XYPlotCanvas(this);
   GetSizer()->Add(p_plotCtrl, 1, wxEXPAND);
 
+  fillPlot();
+  EnergyUnitPref::follow(this, [this] { fillPlot(); });
+
+  GetSizer()->Fit(this);
+  GetSizer()->SetSizeHints(this);
+
+  return true;
+}
+
+
+void VectorPlotPropertyPanel::fillPlot()
+{
+  const set<string> names = getPropertyNames();
+  PropVector *propVector = names.empty() ? NULL : dynamic_cast<PropVector*>(
+      getCalculation()->getProperty(*(names.begin())));
+  if (!propVector) return;
+  p_plotCtrl->clearCurves();
   vector<double> &vectorData = propVector->values();
   vector<double> stepData(vectorData.size());
   for (size_t i = 0; i < vectorData.size(); i++) stepData[i] = i+1;
   const StepPlotAxes::Shaped shaped = StepPlotAxes::shape(
       *(names.begin()), propVector->units(), vectorData,
-      EnergyUnitPref::get(EnergyUnitChoice::KJ));
+      EnergyUnitPref::get());
   const int curve = p_plotCtrl->addCurve(
       stepData, shaped.y.empty() ? vectorData : shaped.y);
   for (size_t i = 0; i < shaped.hover.size(); i++)
@@ -94,11 +111,6 @@ bool VectorPlotPropertyPanel::Create(IPropCalculation *calculation,
   p_plotCtrl->setYAxisLabel(shaped.yLabel.empty()
                             ? StepPlotAxes::unitText(propVector->units())
                             : shaped.yLabel);
-
-  GetSizer()->Fit(this);
-  GetSizer()->SetSizeHints(this);
-
-  return true;
 }
 
 

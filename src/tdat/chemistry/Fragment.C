@@ -260,22 +260,17 @@ Fragment& Fragment::operator=(const Fragment& frag)
       int resNum = res.size();
       if (resNum > 0) {
          int natoms = frag.p_atoms.size();
-         int rescnt = 0;
-         // Inititialize residues with first residue in old fragment
-         Residue* newres;
-         TAtm * atm;
          int i;
+         // An atom may have no residue (drawn into a protein), and the atoms
+         // need not follow the order of the residues.
+         std::unordered_map<const Residue*, Residue*> copyOf;
+         for (i=0; i<resNum; i++)
+            copyOf[frag.p_residueSequence[i]] = p_residueSequence[i];
          for (i=0; i<natoms; i++) {
-            atm = frag.p_atoms[i];
-            newres = atm->getResidue();
-            // Skip through residues until one for current atom is found
-            while (rescnt < resNum &&
-                  newres != frag.p_residueSequence[rescnt]) {
-               rescnt++;
-            }
-            p_atoms[i]->atomResidue(p_residueSequence[rescnt]);
+            auto it = copyOf.find(frag.p_atoms[i]->getResidue());
+            p_atoms[i]->atomResidue(it == copyOf.end() ? (Residue*)0 : it->second);
          }
-         rescnt = res.size();
+         int rescnt = res.size();
          int iat;
          for (i=0; i<rescnt; i++) {
             if (frag.p_residueSequence[i]->firstAtomPtr() != (TAtm*)0) {
@@ -5811,9 +5806,6 @@ bool Fragment::dumpPDB(ostream& outfile, bool writeBonds)
           cptr += 8;
 
           rnum = atm->occupancy();
-          if (rnum == 0.0) {
-            rnum = 1.0;
-          }
           sprintf(cptr,"%6.2f",rnum);
           cptr += 6;
       

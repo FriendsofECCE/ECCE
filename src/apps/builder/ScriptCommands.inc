@@ -137,6 +137,7 @@
 {"elementdata", TAB_SCRIPT},
 {"ellipsoid", TAB_SCRIPT},
 {"emptyclick", TAB_SCRIPT},
+{"energyunit", TAB_SCRIPT},
 {"esp", SCENE_SCRIPT},
 {"espdump", SCENE_SCRIPT},
 {"esptest", SCENE_SCRIPT},

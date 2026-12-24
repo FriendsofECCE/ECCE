@@ -1027,9 +1027,8 @@ bool CifIO::write(Fragment& frag, ostream& out)
     MPoint d(x[0], x[1], x[2]);
     double f[3] = {d.dotProduct(ra) / vol, d.dotProduct(rb) / vol,
                    d.dotProduct(rc) / vol};
-    double occ = at->occupancy() > 0 ? at->occupancy() : 1.0;
     snprintf(buf, sizeof buf, "%s%d %s %.8f %.8f %.8f %g\n", sym.c_str(),
-             ++count[sym], sym.c_str(), f[0], f[1], f[2], occ);
+             ++count[sym], sym.c_str(), f[0], f[1], f[2], at->occupancy());
     out << buf;
   }
   return out.good();

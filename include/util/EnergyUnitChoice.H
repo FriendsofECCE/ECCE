@@ -10,9 +10,12 @@ namespace EnergyUnitChoice {
 
 enum Unit { HARTREE = 0, KCAL = 1, KJ = 2 };
 
-// Same constants the Scan and IRC panels used.
-const double KJ_PER_HARTREE = 2625.4996;
-const double KCAL_PER_HARTREE = 627.5095;
+// CODATA 2018; the only place these factors are written for the windows.
+const double KJ_PER_HARTREE = 2625.4996394799;
+const double KCAL_PER_HARTREE = KJ_PER_HARTREE / 4.184;
+
+// What a user who never chose a unit sees.
+const Unit DEFAULT_UNIT = KJ;
 
 inline const char *name(Unit u)
 {
@@ -32,19 +35,26 @@ inline bool parse(const std::string& s, Unit& u)
   return false;
 }
 
-// Absolute energies may be shown in all three; a relative one is a
-// difference and has only the two per-mole units.
-inline std::vector<Unit> absoluteChoices() { return {HARTREE, KCAL, KJ}; }
-inline std::vector<Unit> relativeChoices() { return {KJ, KCAL}; }
+// Every panel offers the same units in the same order, so one choice fits all.
+inline std::vector<Unit> choices() { return {KJ, KCAL, HARTREE}; }
 
-// The unit a relative panel draws for the shared choice: Hartree means the
-// absolute values elsewhere, so a relative panel keeps its own default.
-inline Unit forRelative(Unit shared, Unit panelDefault)
+// Decimals for a difference in a table or a readout: 0.001 kJ/mol is about
+// the sixth decimal in Hartree.
+inline int decimals(Unit u) { return u == HARTREE ? 6 : 3; }
+
+// The value of a script command's unit word: absent or unknown is kJ/mol,
+// whatever the user's setting, so a script always gets the same numbers.
+inline Unit fromWord(const std::string& w)
 {
-  return shared == HARTREE ? panelDefault : shared;
+  return w == "kcal" ? KCAL : w == "hartree" ? HARTREE : KJ;
 }
 
 inline double fromHartree(double e, Unit u) { return e * perHartree(u); }
+
+inline double convert(double e, Unit from, Unit to)
+{
+  return e / perHartree(from) * perHartree(to);
+}
 
 }
 

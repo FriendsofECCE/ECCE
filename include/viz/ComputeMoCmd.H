@@ -184,7 +184,7 @@ class  ComputeMoCmd :  public  PropCmd
             vector <const TGaussianBasisSet*> gbslist,
             TGBSConfig& gbsConfig, const JCode* code);
 
-      int getRequestedGridSize();
+      static void refineGrid(SingleGrid *grid, const string& fieldType);
       static double getNormFactor(int shell_type);
       static double getalphapow(int shell_type);
       static double getoddNormalize(int shell_type, int index, TGBSAngFunc *angfunc);

@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <cstdio>
 
-#include "EnergyUnitPref.H"
+#include "wxgui/EnergyUnitPref.H"
 #include <wx/button.h>
 #include <wx/choice.h>
 #include <wx/filedlg.h>
@@ -177,7 +177,11 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
   bar->Add(new wxStaticText(this, wxID_ANY, "Energy unit:"), 0,
            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   p_unit = new wxChoice(this, ID_UNIT);
-  EnergyUnitPref::fill(p_unit, EnergyUnitChoice::relativeChoices(), EnergyUnitChoice::KJ);
+  EnergyUnitPref::fill(p_unit);
+  EnergyUnitPref::follow(this, [this] {
+    EnergyUnitPref::select(p_unit);
+    fill();
+  });
   bar->Add(p_unit, 0, wxRIGHT | wxBOTTOM, 12);
   bar->Add(new wxStaticText(this, wxID_ANY, "Diagram:"), 0,
            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
@@ -209,9 +213,8 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
       p_text->Wrap(std::max(100, GetClientSize().x - 16));
     }
   });
-  Bind(wxEVT_CHOICE, [this](wxCommandEvent& e) {
-    EnergyUnitPref::set(p_unit->GetSelection() == 1 ? EnergyUnitChoice::KCAL : EnergyUnitChoice::KJ);
-    OnChange(e);
+  Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+    EnergyUnitPref::set(EnergyUnitPref::selected(p_unit));
   }, ID_UNIT);
   Bind(wxEVT_CHOICE, &ReactionPanel::OnChange, this, ID_QUANTITY);
   Bind(wxEVT_BUTTON, &ReactionPanel::OnExport, this, ID_EXPORT);
@@ -237,8 +240,8 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
 
 void ReactionPanel::fill()
 {
-  const bool kcal = p_unit->GetSelection() == 1;
-  const wxString unit = kcal ? "kcal/mol" : "kJ/mol";
+  const EnergyUnitChoice::Unit eu = EnergyUnitPref::selected(p_unit);
+  const wxString unit = EnergyUnitChoice::name(eu);
 
   int sel = p_quantity->GetSelection();
   if (p_quantity->GetCount() != p_result.levels.size()) {
@@ -280,8 +283,8 @@ void ReactionPanel::fill()
     p_grid->SetRowLabelValue((int)i, wxString::FromUTF8(l.label.c_str()));
     for (int k = 0; k < 3; k++)
       p_grid->SetCellValue((int)i, k, wxString::FromUTF8(fmtAbsolute(l.value[k]).c_str()));
-    p_grid->SetCellValue((int)i, 3, wxString::FromUTF8(fmtDifference(l.barrier(), kcal ? EU_KCAL : EU_KJ).c_str()));
-    p_grid->SetCellValue((int)i, 4, wxString::FromUTF8(fmtDifference(l.reaction(), kcal ? EU_KCAL : EU_KJ).c_str()));
+    p_grid->SetCellValue((int)i, 3, wxString::FromUTF8(fmtDifference(l.barrier(), energyFormatUnit(eu)).c_str()));
+    p_grid->SetCellValue((int)i, 4, wxString::FromUTF8(fmtDifference(l.reaction(), energyFormatUnit(eu)).c_str()));
   }
   p_grid->SetColLabelSize(wxGRID_AUTOSIZE);
   p_grid->SetRowLabelSize(wxGRID_AUTOSIZE);
@@ -296,12 +299,13 @@ void ReactionPanel::fill()
     double x[3], y[3];
     for (int k = 0; k < 3; k++) {
       x[k] = k;
-      y[k] = rxnToUnit(l.value[k] - l.value[0], kcal);
+      y[k] = rxnToUnit(l.value[k] - l.value[0], eu);
     }
     p_plot->addCurve(x, y, 3, wxString(), 3, XYPlotCanvas::LINE);
     for (int k = 0; k < 3; k++) {
       const int c = p_plot->addCurve(x + k, y + k, 1, role[k], k, XYPlotCanvas::LEVELS);
-      p_plot->setPointLabel(c, 0, wxString::Format("%s: %.1f %s", role[k], y[k], unit));
+      p_plot->setPointLabel(c, 0, wxString::Format("%s: %s %s", role[k],
+          fmtDifference(l.value[k] - l.value[0], energyFormatUnit(eu)), unit));
     }
     p_plot->setXPadding(0.6);
     p_plot->setTitle(wxString::FromUTF8((p_result.names[0] + "  >  " + p_result.names[1] +
@@ -317,10 +321,10 @@ void ReactionPanel::OnChange(wxCommandEvent&)
   fill();
 }
 
-bool ReactionPanel::exportCsv(const wxString& path, bool kcal)
+bool ReactionPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit)
 {
   IPropCalculation *calc = getCalculation();
-  const std::string text = rxnCsv(p_result, kcal,
+  const std::string text = rxnCsv(p_result, unit,
       calc ? calc->getURL().getFilePathTail() : std::string());
   FILE *out = fopen(path.utf8_str(), "wb");
   if (out == 0) return false;
@@ -336,7 +340,7 @@ void ReactionPanel::OnExport(wxCommandEvent&)
                    "-energies.csv", "CSV files (*.csv)|*.csv",
                    wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
   if (dlg.ShowModal() != wxID_OK) return;
-  if (!exportCsv(dlg.GetPath(), p_unit->GetSelection() == 1))
+  if (!exportCsv(dlg.GetPath(), EnergyUnitPref::selected(p_unit)))
     wxMessageBox("The file could not be written.", "Export reaction energies",
                  wxOK | wxICON_ERROR, this);
 }

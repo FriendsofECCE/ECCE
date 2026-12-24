@@ -84,7 +84,7 @@ available for ECCE-QM, ORCA and Gaussian 16 calculations.
 3. Save the calculation, and run it as usual.
 4. In the Viewer, choose **Properties > Relaxed Scan**. The panel plots the
    energy against the scanned coordinate and lists the points. Under
-   **Options ▸**, choose the **Energy unit:** (kJ/mol or kcal/mol) and
+   **Options ▸**, choose the **Energy unit:** (kJ/mol, kcal/mol or Hartree) and
    click **Export...** to save the table.
 
 The panel shows the plot or the table (**Show**), **New calculation from this
@@ -249,7 +249,7 @@ to the scan points by least squares. **Window:** is the energy above the
 lowest point up to which points are used, in the energy unit of the panel;
 left empty, every point below the energy at the longest distance (the bound
 part of the curve) is used. The label after the field shows the unit, which
-follows **Energy unit:** (kJ/mol or kcal/mol); changing that unit converts the
+follows **Energy unit:**; changing that unit, here or in another panel, converts the
 number in the field. Press Enter in the field to fit again. Unticking **Fit
 Morse** hides the curve and the box. The fitted
 curve is drawn dashed, and the box under the plot lists (select and copy the

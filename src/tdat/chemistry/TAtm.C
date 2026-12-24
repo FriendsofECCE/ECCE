@@ -68,7 +68,7 @@ TAtm::TAtm()
   p_polarizationGroup = 0;
   p_connectionIndex = 0;
   bFactor(0);
-  occupancy(0);
+  occupancy(1);
   p_displayLabel = "";
   p_suffixHack = "";
 
@@ -119,7 +119,7 @@ TAtm::TAtm(const char *tagString, const double* coord, const string& suffix)
   p_shape = ShapeData::lone;
 
   p_Bfactor = 0;
-  p_occupancy = 0;
+  p_occupancy = 1;
   p_polarizability = 0.;
   p_dihedralIndex = 0;
 
@@ -171,7 +171,7 @@ TAtm::TAtm(short atomicNumber, const double* coord, const string& suffix)
   strcpy(p_atomType,"");
   p_polarizability = 0.;
   p_Bfactor = 0;
-  p_occupancy = 0;
+  p_occupancy = 1;
   p_dihedralIndex = 0;
 
   setBehaviorType(TAtm::UNSPECIFIED);
@@ -648,7 +648,7 @@ void TAtm::cleanAtom(void)
     p_polarizationGroup = 0;
     p_connectionIndex = 0;
     bFactor(0);
-    occupancy(0);
+    occupancy(1);
     partialCharge(0.0);
 }
 // Bond Information

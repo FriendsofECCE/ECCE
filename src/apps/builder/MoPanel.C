@@ -20,6 +20,7 @@
 
 #include "PointNote.H"
 #include "MoDiagramPanel.H"
+#include "util/EnergyUnitChoice.H"
 #include "util/EventDispatcher.H"
 #include "util/InternalException.H"
 #include "util/PreferenceLabels.H"
@@ -2685,8 +2686,11 @@ bool MoPanel::startBackground(int round)
    for (int k = 0; k < 3; k++) if (job->dim[k] < 2) return false;
    job->key = orbitalKey();
    SingleGrid *cached = sg.getMOGrid(job->key);
-   if (cached && cached->gridSize() == job->dim[0]*job->dim[1]*job->dim[2])
-      return false;
+   SingleGrid wanted;
+   wanted.dimensions(job->dim[0], job->dim[1], job->dim[2]);
+   wanted.origin(job->box[0], job->box[2], job->box[4]);
+   wanted.corner(job->box[1], job->box[3], job->box[5]);
+   if (cached && cached->compare(&wanted)) return false;
 
    SGFragment *frag = sg.getFragment();
    vector<string> symbols;
@@ -3536,7 +3540,7 @@ void MoPanel::refreshEspBar()
    float lo = grid->colorFieldMin();
    float hi = grid->colorFieldMax();
    IsoSurfaceCmd::potentialRampRange(lo, hi);
-   const double toKcal = 627.5095;   // 1 Hartree/e in kcal/mol per e
+   const double toKcal = EnergyUnitChoice::KCAL_PER_HARTREE;   // 1 Hartree/e in kcal/mol per e
    const double iso = pow(10.0, static_cast<double>(p_slider->GetFloatValue()));
    if (p_espDrawnType == NCI_FIELD_TYPE) { lo = NCI_COLOR_MIN; hi = NCI_COLOR_MAX; }
 

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "VizPropertyPanel.H"
+#include "util/EnergyUnitChoice.H"
 #include "IRCJoin.H"
 
 class wxChoice;
@@ -126,7 +127,7 @@ class IRCPanel : public VizPropertyPanel
       bool savePng(const wxString& path, int width, int height);
 
       /** The path as CSV; false if the file cannot be written. */
-      bool exportCsv(const wxString& path, bool kcal);
+      bool exportCsv(const wxString& path, EnergyUnitChoice::Unit unit);
 
       /** Rebuilds from the calculation's current IRC properties. */
       virtual void refresh();
@@ -184,12 +185,12 @@ class IRCPanel : public VizPropertyPanel
 
 /**
  * CSV text: '#' header lines, then coordinate, absolute energy in hartree
- * and energy relative to the first point of the path in kJ/mol or kcal/mol.  Numbers use the C locale.
+ * and energy relative to the first point of the path in the unit given.  Numbers use the C locale.
  * A joined path (#1147) gives <step> (1, 2, ...) and <names> for two more columns.
  */
 std::string ircCsv(const std::vector<double>& coord,
                    const std::vector<double>& hartree,
-                   const std::string& coordUnit, bool kcal,
+                   const std::string& coordUnit, EnergyUnitChoice::Unit unit,
                    const std::string& calculation,
                    const std::vector<int>& step = std::vector<int>(),
                    const std::vector<std::string>& names = std::vector<std::string>());

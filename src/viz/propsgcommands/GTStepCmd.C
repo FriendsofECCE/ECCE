@@ -12,6 +12,7 @@
 
 #include "dsm/IPropCalculation.H"
 #include "dsm/MdTask.H"
+#include "dsm/MdTrace.H"
 
 #include "tdat/ResultsFromCalc.H"
 #include "tdat/PropTSVecTable.H"
@@ -111,19 +112,18 @@ bool GTStepCmd::execute()
       sgfrag->atomRef(j)->coordinates(coords);
     }
     if (frametiming::enabled()) frametiming::add("coords", frametiming::now() - tCoords);
-    if (latticeprop && latticeprop->nearestTable(step) >= 0) {
-         step = latticeprop->nearestTable(step);
+    std::vector<double> cell;
+    if (MdTrace::cellOfStep(latticeprop, step, cell)) {
          MPoint v[3];
          for (int k = 0; k < 3; k++)
-            v[k].xyz(latticeprop->value(step,k,0), latticeprop->value(step,k,1),
-                     latticeprop->value(step,k,2));
+            v[k].xyz(cell[3*k], cell[3*k+1], cell[3*k+2]);
          if (lattice) {
             v[0].print("a1");
             v[1].print("a2");
             v[2].print("a3");
             lattice->assign(v[0],v[1],v[2]);
             sg->touchLattice() ;
-         } else if (fabs(v[0].dotProduct(v[1].crossProduct1(v[2]))) > 1e-6) {
+         } else {
             // A box the run made around a structure without a cell.  Frames
             // are stored with the box from (0,0,0), so it is not centred on
             // the atoms; their centre only places a compact GROMACS cell.
@@ -136,8 +136,6 @@ bool GTStepCmd::execute()
                   c[k] += sgfrag->atomRef(j)->coordinates()[k] / natoms;
             box.setFragCenter(c[0], c[1], c[2]);
             sg->setFrameBox(&box);
-         } else {
-            sg->setFrameBox(0);
          }
     } else if (!lattice) {
          sg->setFrameBox(0);
