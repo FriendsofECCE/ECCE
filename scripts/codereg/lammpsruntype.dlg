@@ -5,6 +5,9 @@
 dialog title="ECCE LAMMPS Editor: Runtype Details"
 
 list MD = Molecular Dynamics
+list PAIRWISE = LJ|EAM|Molecular
+list NUMBERS = atoms by number
+list STEPWISE = in four steps
 
 
 box label="Minimisation" when="runtype==Geometry"
@@ -18,7 +21,8 @@ int name=ES.Runtype.LAMMPS.MaxSteps label="Maximum steps:" default=5000 hard="[1
 
 box label="Elastic constants after the minimisation" when="runtype==Geometry"
 check name=ES.Runtype.LAMMPS.Elastic label=" Elastic constants of the crystal" default=0 export=1
-float name=ES.Runtype.LAMMPS.ElasticStrain label="Strain, both ways:" unit=% default=0.1 hard="(0..5]" export=1 enable_if="ES.Runtype.LAMMPS.Elastic"
+float name=ES.Runtype.LAMMPS.ElasticStrain label="Strain, both ways:" unit=% default=0.1 hard="(0..5]" export=1 enable_if="ES.Runtype.LAMMPS.Elastic" show_if="ES.Runtype.LAMMPS.Elastic"
+note label="The relaxed cell is strained in six ways, both ways each, and minimised again.\nFor a periodic crystal; relax the cell as well." show_if="ES.Runtype.LAMMPS.Elastic"
 
 box label="Molecular Dynamics (reduced units)" when="theory==KremerGrest"
 float name=ES.Runtype.LAMMPS.ReducedTemperature label="Temperature (epsilon/k):" default=1.0 hard="(0..)" soft="[0.1..5]" export=1
@@ -36,62 +40,80 @@ float name=ES.Runtype.LAMMPS.TimeStep label="Time step:" unit=fs default=1.0 har
 
 box label="Stages before production" when="runtype in @MD && theory!=KremerGrest"
 check name=ES.Runtype.LAMMPS.StageMinimise label=" Minimisation" default=0 export=1
-int name=ES.Runtype.LAMMPS.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1 enable_if="ES.Runtype.LAMMPS.StageMinimise"
+int name=ES.Runtype.LAMMPS.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1 enable_if="ES.Runtype.LAMMPS.StageMinimise" show_if="ES.Runtype.LAMMPS.StageMinimise"
 check name=ES.Runtype.LAMMPS.StageHeating label=" Heating (NVT, to the temperature below)" default=0 export=1
-float name=ES.Runtype.LAMMPS.HeatingFrom label="From the temperature:" unit=K default=10.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="ES.Runtype.LAMMPS.StageHeating"
-int name=ES.Runtype.LAMMPS.HeatingSteps label="Heating steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.StageHeating"
+float name=ES.Runtype.LAMMPS.HeatingFrom label="From the temperature:" unit=K default=10.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="ES.Runtype.LAMMPS.StageHeating" show_if="ES.Runtype.LAMMPS.StageHeating"
+int name=ES.Runtype.LAMMPS.HeatingSteps label="Heating steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.StageHeating" show_if="ES.Runtype.LAMMPS.StageHeating"
 check name=ES.Runtype.LAMMPS.StageEquilibrate label=" Equilibration" default=0 export=1
-combo name=ES.Runtype.LAMMPS.EquilibrationEnsemble label="Equilibration ensemble:" choices="NVT|NPT" default=NVT export=1 enable_if="ES.Runtype.LAMMPS.StageEquilibrate"
-int name=ES.Runtype.LAMMPS.EquilibrationSteps label="Equilibration steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.StageEquilibrate"
+combo name=ES.Runtype.LAMMPS.EquilibrationEnsemble label="Equilibration ensemble:" choices="NVT|NPT" default=NVT export=1 enable_if="ES.Runtype.LAMMPS.StageEquilibrate" show_if="ES.Runtype.LAMMPS.StageEquilibrate"
+int name=ES.Runtype.LAMMPS.EquilibrationSteps label="Equilibration steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.StageEquilibrate" show_if="ES.Runtype.LAMMPS.StageEquilibrate"
 
 box label="Molecular Dynamics" when="runtype in @MD && theory!=KremerGrest"
 combo name=ES.Runtype.LAMMPS.Ensemble label="Ensemble:" choices="NVE|NVT|NPT" default=NVT export=1
 float name=ES.Runtype.LAMMPS.Temperature label="Temperature (NVE: at the start):" unit=K default=300.0 hard="[0..)" soft="[1..3000]" export=1
-check name=ES.Runtype.LAMMPS.TemperatureRamp label=" Change the temperature during production" default=0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE"
-float name=ES.Runtype.LAMMPS.FinalTemperature label="Temperature at the end:" unit=K default=300.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp"
 int name=ES.Runtype.LAMMPS.Steps label="Steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1
 float name=ES.Runtype.LAMMPS.TempDamp label="Thermostat time:" unit=fs default=100.0 hard="(0..)" soft="[10..10000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE || ES.Runtype.LAMMPS.StageHeating || ES.Runtype.LAMMPS.StageEquilibrate"
 float name=ES.Runtype.LAMMPS.Pressure label="Pressure:" unit=bar default=1.0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
-check name=ES.Runtype.LAMMPS.PressureRamp label=" Change the pressure during production" default=0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT"
-float name=ES.Runtype.LAMMPS.FinalPressure label="Pressure at the end:" unit=bar default=1.0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp"
-int name=ES.Runtype.LAMMPS.HoldSteps label="Steps to hold after the change (0: none):" default=0 hard="[0..)" soft="[0..10000000]" export=1 enable_if="(ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp) || (ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp)"
 float name=ES.Runtype.LAMMPS.PressDamp label="Barostat time:" unit=fs default=1000.0 hard="(0..)" soft="[100..100000]" export=1 enable_if="(ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchSides==free) || ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
 combo name=ES.Runtype.LAMMPS.CellShape label="Cell changes:" choices="isotropic|anisotropic|triclinic" default=isotropic export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
 int name=ES.Runtype.LAMMPS.Seed label="Random seed for the velocities:" default=12345 hard="[1..)" soft="[1..1000000]" export=1
 
-box label="Elastic constants during production" when="runtype in @MD && theory!=KremerGrest"
-check name=ES.Runtype.LAMMPS.Elastic label=" Elastic constants of the crystal" default=0 export=1
-float name=ES.Runtype.LAMMPS.ElasticStrainHot label="Strain, both ways:" unit=% default=1.0 hard="(0..5]" export=1 enable_if="ES.Runtype.LAMMPS.Elastic"
-box label="Thermal conductivity during production" when="runtype in @MD && theory!=KremerGrest"
-combo name=ES.Runtype.LAMMPS.Heat label="Thermal conductivity from:" choices="no|fluctuations|gradient" default=no export=1
-int name=ES.Runtype.LAMMPS.HeatFluxEvery label="Steps between heat fluxes:" default=5 hard="[1..)" export=1 enable_if="ES.Runtype.LAMMPS.Heat==fluctuations"
-int name=ES.Runtype.LAMMPS.HeatExchangeEvery label="Steps between exchanges:" default=100 hard="[1..)" export=1 enable_if="ES.Runtype.LAMMPS.Heat==gradient"
-box label="Stretch or shear the cell during production" when="runtype in @MD && theory!=KremerGrest"
-check name=ES.Runtype.LAMMPS.Stretch label=" Stretch, compress or shear the cell" default=0 export=1
-combo name=ES.Runtype.LAMMPS.StretchAxis label="Along (xy: shear, y slides along x):" choices="x|y|z|xy|xz|yz" default=x export=1 enable_if="ES.Runtype.LAMMPS.Stretch" dep_before=ES.Runtype.LAMMPS.PressDamp
-combo name=ES.Runtype.LAMMPS.StretchBy label="Set by:" choices="final strain|rate" default="final strain" export=1 enable_if="ES.Runtype.LAMMPS.Stretch" dep_before=ES.Runtype.LAMMPS.PressDamp
-float name=ES.Runtype.LAMMPS.StretchStrain label="Final strain (negative: compression):" unit=% default=3.0 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy!=rate" dep_before=ES.Runtype.LAMMPS.PressDamp
-float name=ES.Runtype.LAMMPS.StretchRate label="Rate, fraction of the length:" unit=1/ps default=0.001 exp=1 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy==rate" dep_before=ES.Runtype.LAMMPS.PressDamp
-combo name=ES.Runtype.LAMMPS.StretchSides label="Other directions (free: zero pressure):" choices="free|fixed" default=free export=1 enable_if="ES.Runtype.LAMMPS.Stretch" dep_before=ES.Runtype.LAMMPS.PressDamp
-
-box label="Position restraints" when="runtype in @MD && theory!=KremerGrest"
-check name=ES.Runtype.LAMMPS.Restrain label=" Hold atoms near their start with springs" default=0 export=1
-combo name=ES.Runtype.LAMMPS.RestrainAtoms label="Atoms:" choices="all heavy atoms but water and ions|atoms by number" default="all heavy atoms but water and ions" export=1 enable_if="ES.Runtype.LAMMPS.Restrain"
-text name=ES.Runtype.LAMMPS.RestrainNumbers label="Atom numbers (as in 1-20, 45):" default="" export=1 enable_if="ES.Runtype.LAMMPS.Restrain && ES.Runtype.LAMMPS.RestrainAtoms==atoms by number"
-float name=ES.Runtype.LAMMPS.RestrainForce label="Force constant:" unit=kJ/mol/nm^2 default=1000.0 hard="(0..)" soft="[10..100000]" export=1 enable_if="ES.Runtype.LAMMPS.Restrain"
-combo name=ES.Runtype.LAMMPS.RestrainRelease label="Released (in four steps: during equilibration):" choices="after equilibration|in four steps|never" default="after equilibration" export=1 enable_if="ES.Runtype.LAMMPS.Restrain"
-
-box label="Restart" when="runtype in @MD && theory!=KremerGrest"
-check name=ES.Runtype.LAMMPS.WriteRestart label=" Write restart files" default=0 export=1
-int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1
-text name=ES.Runtype.LAMMPS.ContinueFrom label="Continue from (folder or file on the compute machine):" default="" export=1
-
-# dep_before on the stretch rows: lammpsruntype.py greys them before PressDamp.
-
-# Kept with the settings, where an edit of the finished input would be lost.
-box label="Own input lines" when="theory!=KremerGrest"
-text name=ES.Runtype.LAMMPS.OwnLines label="LAMMPS commands, with ; between them:" default="" export=1
+# Keys of their own: 1 fs or isotropic pressure would make a poor run of a bilayer of beads.
+box label="If the prepared system is of Martini beads, used instead" when="runtype in @MD && theory==Molecular"
+float name=ES.Runtype.LAMMPS.BeadTimeStep label="Time step:" unit=fs default=20.0 hard="(0..)" soft="[1..30]" export=1
+float name=ES.Runtype.LAMMPS.BeadTempDamp label="Thermostat time:" unit=fs default=1000.0 hard="(0..)" soft="[100..10000]" export=1
+float name=ES.Runtype.LAMMPS.BeadPressDamp label="Barostat time:" unit=fs default=4000.0 hard="(0..)" soft="[1000..100000]" export=1
+combo name=ES.Runtype.LAMMPS.BeadCellShape label="Cell changes:" choices="semi-isotropic|isotropic|anisotropic" default=semi-isotropic export=1
 
 box label="Output"
 int name=ES.Runtype.LAMMPS.ThermoEvery label="Energies every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
 int name=ES.Runtype.LAMMPS.FrameEvery label="Trajectory frame every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
+
+# The rest is for few runs: one row each until it is switched on.
+box label="Change the temperature or the pressure during production" when="runtype in @MD && theory!=KremerGrest"
+check name=ES.Runtype.LAMMPS.TemperatureRamp label=" Change the temperature during production" default=0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE"
+float name=ES.Runtype.LAMMPS.FinalTemperature label="Temperature at the end:" unit=K default=300.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp" show_if="ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp"
+check name=ES.Runtype.LAMMPS.PressureRamp label=" Change the pressure during production" default=0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT"
+float name=ES.Runtype.LAMMPS.FinalPressure label="Pressure at the end:" unit=bar default=1.0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp" show_if="ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp"
+int name=ES.Runtype.LAMMPS.HoldSteps label="Steps to hold after the change (0: none):" default=0 hard="[0..)" soft="[0..10000000]" export=1 enable_if="(ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp) || (ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp)" show_if="(ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp) || (ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp)"
+
+box label="Position restraints" when="runtype in @MD && theory!=KremerGrest"
+check name=ES.Runtype.LAMMPS.Restrain label=" Hold atoms near their start with springs" default=0 export=1
+note label="No stage above is switched on, so there is nothing to hold the atoms in:\nswitch one on, or choose never." show_if="ES.Runtype.LAMMPS.Restrain && ES.Runtype.LAMMPS.RestrainRelease!=never && !(ES.Runtype.LAMMPS.StageMinimise || ES.Runtype.LAMMPS.StageHeating || ES.Runtype.LAMMPS.StageEquilibrate)"
+note label="The four steps are parts of the equilibration: switch it on above." show_if="ES.Runtype.LAMMPS.Restrain && ES.Runtype.LAMMPS.RestrainRelease in @STEPWISE && !ES.Runtype.LAMMPS.StageEquilibrate && (ES.Runtype.LAMMPS.StageMinimise || ES.Runtype.LAMMPS.StageHeating)"
+# Water and ions are known only in a system prepared as for GROMACS.
+combo name=ES.Runtype.LAMMPS.RestrainAtoms label="Atoms:" choices="atoms by number" choices_if="theory==Molecular => all heavy atoms but water and ions" default="atoms by number" default_if="theory==Molecular => all heavy atoms but water and ions" export=1 enable_if="ES.Runtype.LAMMPS.Restrain" show_if="ES.Runtype.LAMMPS.Restrain"
+text name=ES.Runtype.LAMMPS.RestrainNumbers label="Atom numbers (as in 1-20, 45):" default="" export=1 enable_if="ES.Runtype.LAMMPS.Restrain && ES.Runtype.LAMMPS.RestrainAtoms in @NUMBERS" show_if="ES.Runtype.LAMMPS.Restrain && ES.Runtype.LAMMPS.RestrainAtoms in @NUMBERS"
+float name=ES.Runtype.LAMMPS.RestrainForce label="Force constant:" unit=kJ/mol/nm^2 default=1000.0 hard="(0..)" soft="[10..100000]" export=1 enable_if="ES.Runtype.LAMMPS.Restrain" show_if="ES.Runtype.LAMMPS.Restrain"
+combo name=ES.Runtype.LAMMPS.RestrainRelease label="Released (in four steps: during equilibration):" choices="after equilibration|in four steps|never" default="after equilibration" export=1 enable_if="ES.Runtype.LAMMPS.Restrain" show_if="ES.Runtype.LAMMPS.Restrain"
+
+box label="Stretch or shear the cell during production" when="runtype in @MD && theory!=KremerGrest"
+check name=ES.Runtype.LAMMPS.Stretch label=" Stretch, compress or shear the cell" default=0 export=1
+combo name=ES.Runtype.LAMMPS.StretchAxis label="Along (xy: shear, y slides along x):" choices="x|y|z|xy|xz|yz" default=x export=1 enable_if="ES.Runtype.LAMMPS.Stretch" show_if="ES.Runtype.LAMMPS.Stretch"
+combo name=ES.Runtype.LAMMPS.StretchBy label="Set by:" choices="final strain|rate" default="final strain" export=1 enable_if="ES.Runtype.LAMMPS.Stretch" show_if="ES.Runtype.LAMMPS.Stretch"
+float name=ES.Runtype.LAMMPS.StretchStrain label="Final strain (negative: compression):" unit=% default=3.0 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy!=rate" show_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy!=rate"
+float name=ES.Runtype.LAMMPS.StretchRate label="Rate, fraction of the length:" unit=1/ps default=0.001 exp=1 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy==rate" show_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy==rate"
+combo name=ES.Runtype.LAMMPS.StretchSides label="Other directions (free: zero pressure):" choices="free|fixed" default=free export=1 enable_if="ES.Runtype.LAMMPS.Stretch" show_if="ES.Runtype.LAMMPS.Stretch"
+note label="The shape changes evenly over the whole production. Not together with\nrestraints, elastic constants or thermal conductivity." show_if="ES.Runtype.LAMMPS.Stretch"
+
+box label="Elastic constants during production" when="runtype in @MD && theory!=KremerGrest"
+check name=ES.Runtype.LAMMPS.Elastic label=" Elastic constants of the crystal" default=0 export=1
+float name=ES.Runtype.LAMMPS.ElasticStrainHot label="Strain, both ways:" unit=% default=1.0 hard="(0..5]" export=1 enable_if="ES.Runtype.LAMMPS.Elastic" show_if="ES.Runtype.LAMMPS.Elastic"
+note label="For a periodic crystal in NVT at one temperature. The production is shared by\n13 cells of different strain, and each needs 13 energy lines or more: with energies\nevery 100 steps at least 16900 steps." show_if="ES.Runtype.LAMMPS.Elastic"
+
+# LAMMPS has no correct heat flux for many-body potentials and charged minerals.
+box label="Thermal conductivity during production" when="runtype in @MD && theory!=KremerGrest"
+combo name=ES.Runtype.LAMMPS.Heat label="Thermal conductivity from:" choices="no|gradient" choices_if="theory in @PAIRWISE => fluctuations" default=no export=1
+int name=ES.Runtype.LAMMPS.HeatFluxEvery label="Steps between heat fluxes:" default=5 hard="[1..)" export=1 enable_if="ES.Runtype.LAMMPS.Heat==fluctuations" show_if="ES.Runtype.LAMMPS.Heat==fluctuations"
+int name=ES.Runtype.LAMMPS.HeatExchangeEvery label="Steps between exchanges:" default=100 hard="[1..)" export=1 enable_if="ES.Runtype.LAMMPS.Heat==gradient" show_if="ES.Runtype.LAMMPS.Heat==gradient"
+note label="From the heat flux at equilibrium (Green-Kubo), in NVE or NVT. For atoms and\nmolecules without long-range charges. A good value needs 100 000 heat fluxes\nor more." show_if="ES.Runtype.LAMMPS.Heat==fluctuations"
+note label="Heat is carried from one layer to another (Müller-Plathe) and the temperature\nbetween them is measured, in NVE or NVT. For cells with right angles, without\nconstrained bonds." show_if="ES.Runtype.LAMMPS.Heat==gradient"
+
+box label="Restart" when="runtype in @MD && theory!=KremerGrest"
+check name=ES.Runtype.LAMMPS.WriteRestart label=" Write restart files" default=0 export=1
+int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1 show_if="ES.Runtype.LAMMPS.WriteRestart"
+text name=ES.Runtype.LAMMPS.ContinueFrom label="Continue from (folder or file on the compute machine):" default="" export=1
+
+# Kept with the settings, where an edit of the finished input would be lost.
+box label="Own input lines" when="theory!=KremerGrest"
+text name=ES.Runtype.LAMMPS.OwnLines label="LAMMPS commands, with ; between them:" default="" export=1

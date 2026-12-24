@@ -73,6 +73,10 @@ A time step of 0.5 fs suits structures with O-H bonds, 1 to 5 fs heavier atoms.
 
 **Geometry** is a minimisation, with the cell fixed or relaxed.
 
+The settings most runs need come first in Runtype Details. Those for special runs
+(ramps, restraints, stretching, elastic constants, thermal conductivity, restart) are one
+row each at the end; switch one on to see its details and what it needs.
+
 ### Several stages in one run
 
 A structure from the Builder is seldom ready for a production run: atoms may be
@@ -122,7 +126,7 @@ begins, so that water and the cell settle around them.
 - **Force constant**: in kJ/mol/nm², 1000 as is usual for a protein.
 - **Released**: *after equilibration* takes the springs away when production starts; *in
   four steps* takes away a quarter after each quarter of the equilibration; *never* keeps
-  them. A run that continues another keeps them only with *never*.
+  them. The first two need a stage before production, the steps an equilibration. A run that continues another keeps them only with *never*.
 
 The energy of the springs is part of the potential energy while they act. The places stay
 fixed when constant pressure changes the cell, so equilibrate the pressure with weak

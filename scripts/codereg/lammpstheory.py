@@ -120,7 +120,7 @@ class LammpsTheoryPanel(EccePanel):
                                     export=1)
             ljSizer.AddWidget(self.lj)
             ljSizer.AddWidget(wx.StaticText(self,
-                label="Element, epsilon (kcal/mol), sigma (Å); next element"))
+                label="Element, epsilon (kcal/mol), sigma (Å), as in O 0.1554 3.1655; H 0 0"))
             self.mixing = EcceComboBox(self,
                                        choices=["arithmetic", "geometric"],
                                        name="ES.Theory.LAMMPS.Mixing",
@@ -138,7 +138,7 @@ class LammpsTheoryPanel(EccePanel):
                                          export=1)
             ljSizer.AddWidget(self.charges)
             ljSizer.AddWidget(wx.StaticText(self,
-                label="No bonds: every pair of atoms interacts through these terms."))
+                label="As in O -0.82; H 0.41. No bonds: every pair of atoms interacts through these terms."))
             self.panelSizer.Add(ljSizer)
 
         if EcceGlobals.Theory == "ClayFF":
@@ -162,7 +162,7 @@ class LammpsTheoryPanel(EccePanel):
                                       choices=["0", "250", "500", "1500"],
                                       name="ES.Theory.LAMMPS.MinffAngle",
                                       default=2,
-                                      label="O-M-O angle constant (kJ/mol/rad^2):",
+                                      label="O-M-O angle constant (kJ/mol/rad²):",
                                       export=1)
             minSizer.AddWidget(self.angle)
             minSizer.AddWidget(wx.StaticText(self,

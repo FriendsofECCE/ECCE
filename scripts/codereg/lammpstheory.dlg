@@ -8,17 +8,17 @@ dialog title="ECCE LAMMPS Editor: Theory Details"
 
 box label="Lennard-Jones and Charges" when="theory==LJ"
 text name=ES.Theory.LAMMPS.LJParameters label="Parameters:" default="" export=1
-note label="Element, epsilon (kcal/mol), sigma (Å); next element"
+note label="Element, epsilon (kcal/mol), sigma (Å), as in O 0.1554 3.1655; H 0 0"
 combo name=ES.Theory.LAMMPS.Mixing label="Mixing of sigma:" choices="arithmetic|geometric" default=arithmetic export=1
 text name=ES.Theory.LAMMPS.Charges label="Charges (e), or none:" default="" export=1
-note label="No bonds: every pair of atoms interacts through these terms."
+note label="As in O -0.82; H 0.41. No bonds: every pair of atoms interacts through these terms."
 
 box label="ClayFF" when="theory==ClayFF"
 combo name=ES.Theory.LAMMPS.ClayffBend label="Metal-O-H bend:" choices="none|Pouvreau 2017 (Al, Mg)|Cygan 2004 (all metals)" default=none export=1
 note label="Atom types and charges are assigned from the structure. Water is flexible SPC."
 
 box label="MINFF" when="theory==MINFF"
-combo name=ES.Theory.LAMMPS.MinffAngle label="O-M-O angle constant (kJ/mol/rad^2):" choices="0|250|500|1500" default=500 export=1
+combo name=ES.Theory.LAMMPS.MinffAngle label="O-M-O angle constant (kJ/mol/rad²):" choices="0|250|500|1500" default=500 export=1
 note label="Atom types and charges are assigned from the structure. No water yet."
 
 box label="Molecular Force Field, prepared as for GROMACS" when="theory==Molecular"
