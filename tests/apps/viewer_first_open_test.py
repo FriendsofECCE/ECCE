@@ -110,7 +110,9 @@ def run(display, label, importExamples, startDelay, parse=False,
 
         def imported():
             with open(prefs) as handle:
-                return "Organizer.ExampleSet:\t%s\n" % version in handle.readlines()
+                # the Organizer writes its keys in capitals
+                return "organizer.exampleset:\t%s\n" % version in \
+                    handle.read().lower()
 
         def inspect(_display):
             time.sleep(startDelay)
@@ -141,7 +143,7 @@ def run(display, label, importExamples, startDelay, parse=False,
             kept = []
             if os.path.exists(prefs):
                 kept = [l for l in open(prefs)
-                        if not l.startswith("Organizer.ExampleSet:")]
+                        if not l.lower().startswith("organizer.exampleset:")]
             if old:
                 kept.append("Organizer.ExampleSet:\t%s\n" % old)
             os.makedirs(os.path.dirname(prefs), exist_ok=True)
