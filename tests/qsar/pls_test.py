@@ -18,8 +18,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
-import ecce_qsar_chemo as CH  # noqa: E402
+import qsar_arrays as CH  # noqa: E402
 
 fails = []
 
@@ -50,19 +49,18 @@ y = 2.0 * Z[:, 0] - 1.0 * Z[:, 1] + 0.3 * rng.randn(n) + 7
 
 Xs = (X - X.mean(0)) / X.std(0, ddof=1)
 ys = (y - y.mean()) / y.std(ddof=1)
-W, T, P, q = CH.pls1_nipals(Xs, ys, 5)
+fit = CH.pls_fit(Xs, ys, "none", 5)
+T = fit["scores"]
 for a in (1, 2, 3, 5):
-    b = CH.pls_coef(W, P, q, a)
-    check(np.allclose(b, krylov_coef(Xs, ys, a), atol=1e-8), "coefficients, %d components, vs Krylov" % a)
-Wf, Tf, Pf, qf = CH.pls1_nipals(Xs, ys, k)
+    check(np.allclose(fit["coef"][a - 1], krylov_coef(Xs, ys, a), atol=1e-8), "coefficients, %d components, vs Krylov" % a)
 bols = np.linalg.lstsq(Xs, ys, rcond=None)[0]
-check(np.allclose(CH.pls_coef(Wf, Pf, qf, Wf.shape[1]), bols, atol=1e-6), "all components = OLS")
+check(np.allclose(CH.pls_fit(Xs, ys, "none", k)["coef"][-1], bols, atol=1e-6), "all components = OLS")
 check(np.allclose(T.T @ T, np.diag((T ** 2).sum(0)), atol=1e-8), "scores orthogonal")
 
 try:
     from sklearn.cross_decomposition import PLSRegression
     sk = PLSRegression(3, scale=False).fit(Xs, ys)
-    check(np.allclose(sk.predict(Xs).ravel(), Xs @ CH.pls_coef(W, P, q, 3), atol=1e-6), "sklearn predictions")
+    check(np.allclose(sk.predict(Xs).ravel(), Xs @ fit["coef"][2], atol=1e-6), "sklearn predictions")
 except ImportError:
     print("note: scikit-learn not installed, comparison skipped")
 
@@ -116,6 +114,12 @@ check(mp["q2"][0] > 0.8 and mp["q2_intercept"] < 0.05 and mp["r2_intercept"] < 0
 noise = rng.randn(n)
 mn = CH.pls_model(X, noise, "uv", None, 7)
 check(mn["q2_final"] is not None and mn["q2_final"] < 0.1, "noise response: Q2 %.3f" % mn["q2_final"])
+
+# a seed gives the same orders as numpy's RandomState, which older versions used
+for seed in (0, 1, 77, 2 ** 32 - 1):
+    ours, ref = CH.library.RandomOrder(seed), np.random.RandomState(seed)
+    check(all(ours.permutation(m_) == ref.permutation(m_).tolist() for m_ in (1, 2, 8, 33, 700)),
+          "random orders of seed %d" % seed)
 
 # new rows: prediction and domain
 t2, dm = CH.pls_diagnose(m, X)
@@ -220,6 +224,14 @@ for c in odd:
     check(r.returncode == 0 and os.path.exists(model), "pls of %s: %s" % (c, r.stderr))
     if os.path.exists(model):
         os.remove(model)
+
+# messages, not a traceback
+flat = os.path.join(tmp, "flat.csv")
+with open(flat, "w", newline="") as f:
+    csv.writer(f).writerows([["name", "y", "a", "b"]] + [["m%d" % i, 5, X[i, 0], X[i, 1]] for i in range(12)])
+for extra in ([], ["--test-fraction", "0.2", "--seed", "-1"]):
+    r = subprocess.run([sys.executable, cli, "pls", flat, "--y", "y"] + extra, capture_output=True, text=True)
+    check(r.returncode == 1 and r.stderr.startswith("error: "), "refusal of %s: %s" % (extra, r.stderr[-200:]))
 
 if fails:
     print("%d FAILED" % len(fails))

@@ -35,7 +35,7 @@ rm -rf "$DEST"
 mkdir -p "$(dirname "$DEST")"
 mv "$W/python" "$DEST"
 
-# numpy for the QSAR PCA/PLS (ecce-qsar). The platform is pinned because pip
+# numpy for the mineral topologies (minff_topology.py). The platform is pinned because pip
 # would otherwise take the runner's newest wheel (arm64: macOS 14 only).
 case "$(uname -m)" in
   arm64) np_plat=macosx_11_0_arm64 ;;

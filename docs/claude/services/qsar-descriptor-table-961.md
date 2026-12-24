@@ -26,6 +26,11 @@ issues: [961]
   Organizer dialog (`QsarDialog`) only runs `ecce-qsar` and draws its CSV files.
 - PLS (`pls_model`, `ecce-qsar pls|predict`) is PLS1 only. CV leaves out every
   7th row and rescales on the training rows (SIMCA scales on all rows, so its
-  Q2 can be slightly higher). `ecce-qsar` writes tables through `_fmt`: numpy 2
-  floats are `float` subclasses whose repr is `np.float64(...)`, so convert
-  with `float()` before `repr`.
+  Q2 can be slightly higher). The sums are in `src/util/numerics/Latent.C`
+  (`ecce-numerics qsar-*`, no numpy, #1167); `ecce_qsar_chemo.py` works with lists.
+- `RandomOrder` repeats numpy's `RandomState.permutation` draw for draw, so a
+  seed keeps its test set; don't replace it by `random.shuffle`.
+- The element-wise CV solves up to 500 eigenproblems per component and group,
+  of the table's shorter side: 200 x 120 takes about 15 s on 8 processors.
+- `tests/qsar/qsar_reference.py` compares every option with output stored from the
+  numpy version; `--store` overwrites that oracle, so only for a wanted change.

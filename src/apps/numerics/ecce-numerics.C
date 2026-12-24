@@ -1,6 +1,7 @@
 // The numerics of ECCE's analysis scripts, text in and text out, so that they
 // need nothing beyond Python's standard library.  The first argument names the
 // analysis; the script that runs it says what the numbers mean.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 #endif
 
 #include "util/Diffraction.H"
+#include "util/Latent.H"
 #include "util/Wham.H"
 
 namespace {
@@ -25,6 +27,7 @@ namespace {
 const char* kUsage =
   "usage: ecce-numerics wham < requests\n"
   "       ecce-numerics xrd-WHAT < blocks > blocks\n"
+  "       ecce-numerics qsar-WHAT < blocks > blocks\n"
   "\n"
   "wham: requests, one per line, answered in turn:\n"
   "  settings K CENTRE RATE START  the next window's spring by its settings (nan: not given;\n"
@@ -40,7 +43,10 @@ const char* kUsage =
   "\n"
   "xrd-crystal, xrd-powder, xrd-peaks, xrd-debye, xrd-bessel, xrd-cylinder, xrd-lines, xrd-fibre,\n"
   "xrd-frame: the sums of ecce-xrd. In and out are blocks, a line NAME COUNT and that many\n"
-  "doubles of this machine; the names are in ecce_xrd.py, which calls this program.\n";
+  "doubles of this machine; the names are in ecce_xrd.py, which calls this program.\n"
+  "\n"
+  "qsar-pca, qsar-pls, qsar-permute: the models of ecce-qsar, in the same blocks; tables row by row,\n"
+  "the names are in ecce_qsar_chemo.py.\n";
 
 double number(const std::string& text)
 {
@@ -368,6 +374,57 @@ int xrd(const std::string& what)
   return std::fflush(stdout) ? 1 : 0;
 }
 
+// ----------------------------------------------------------------- ecce-qsar
+
+int qsar(const std::string& what)
+{
+  const Blocks in;
+  Latent::Table x(in.whole("rows"), in.whole("columns"));
+  if (x.rows < 2 || x.cols < 1) throw std::runtime_error("the table is too small");
+  x.v = in.all("x", x.v.size());
+  const int scaling = in.whole("scaling"), most = in.whole("components"), groups = in.whole("groups");
+  if (scaling < 0 || scaling > Latent::NONE) throw std::runtime_error("unknown scaling");
+  if (most < 1 || most > std::min(x.rows, x.cols)) throw std::runtime_error("the number of components is out of range");
+  const Latent::Scaling s = static_cast<Latent::Scaling>(scaling);
+  if (what == "pca") {
+    const Latent::Components c = Latent::pca(x, s, most, groups);
+    put("mean", c.data.mean);
+    put("scale", c.data.scale);
+    put("scores", c.scores.v);
+    put("loadings", c.loadings.v);
+    put("squares", c.squares);
+    put("total", Row(1, c.total));
+    put("rest", c.rest.v);
+    put("press", c.press);
+  } else if (what == "pls") {
+    const Latent::Projection r = Latent::pls(x, in.all("y", x.rows), s, most, groups);
+    put("mean", r.data.mean);
+    put("scale", r.data.scale);
+    put("ymean", Row(1, r.yMean));
+    put("yscale", Row(1, r.yScale));
+    put("weights", r.weights.v);
+    put("scores", r.scores.v);
+    put("loadings", r.loadings.v);
+    put("star", r.star.v);
+    put("coef", r.coef.v);
+    put("q", r.yLoadings);
+    put("rest", r.rest.v);
+    put("crossed", r.crossed.v);
+  } else if (what == "permute") {
+    std::vector<int> orders;
+    for (double v : in.all("orders")) {
+      if (!(v >= 0 && v < x.rows)) throw std::runtime_error("no such row");
+      orders.push_back(static_cast<int>(v));
+    }
+    const Latent::Chance c = Latent::permuted(x, in.all("y", x.rows), s, most, groups, orders);
+    put("r2", c.r2);
+    put("q2", c.q2);
+  } else {
+    throw std::runtime_error("unknown analysis: qsar-" + what);
+  }
+  return std::fflush(stdout) ? 1 : 0;
+}
+
 }
 
 int main(int argc, char** argv)
@@ -379,11 +436,12 @@ int main(int argc, char** argv)
   std::ios::sync_with_stdio(false);
   try {
     if (what == "wham") return wham();
-    if (what.compare(0, 4, "xrd-") == 0) {
+    const bool model = what.compare(0, 5, "qsar-") == 0;
+    if (model || what.compare(0, 4, "xrd-") == 0) {
 #ifdef _WIN32
       _setmode(_fileno(stdout), _O_BINARY);
 #endif
-      return xrd(what.substr(4));
+      return model ? qsar(what.substr(5)) : xrd(what.substr(4));
     }
   } catch (const std::exception& e) {
     std::fprintf(stderr, "ecce-numerics: %s\n", e.what());
