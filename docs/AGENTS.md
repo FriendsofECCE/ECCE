@@ -3958,6 +3958,10 @@ columns `opt_converged` and `problems`. A measured column with the name of a
 computed one becomes `measured NAME`. `pca` and `pls` fit a model to such a
 table, `predict` applies a saved model, `columns` lists a table's columns and
 `groups` the descriptor groups. `ecce-qsar --help` has the rest.
+The script needs no numpy: `pca` and `pls` run their sums in `ecce-numerics
+qsar-pca|pls|permute` (looked for as for `ecce-xrd`). A `--seed` picks the same
+test molecules and permutations as in versions that used numpy. `pca` gives no
+more components than the table has independent directions. Test: `qsar_reference`.
 
 ### ecce-umbrella
 

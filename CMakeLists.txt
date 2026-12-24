@@ -852,10 +852,10 @@ target_link_libraries(ecce-exclude-nodes PRIVATE eccetdat ecceutil ${XercesC_LIB
 add_executable(mdanalysis src/apps/mdanalysis/mdanalysis.C)
 
 target_link_libraries(mdanalysis PRIVATE ecceutil ${XercesC_LIBRARIES})
-# The numerics of the analysis scripts (WHAM, diffraction), which so need no
-# numpy (#1167).  -O3: the sums over atoms rely on the vectoriser, off at -O2.
+# The numerics of the analysis scripts (WHAM, diffraction, PCA and PLS), which so
+# need no numpy (#1167).  -O3: the sums rely on the vectoriser, off at -O2.
 if(NOT MSVC)
-  set_source_files_properties(src/util/numerics/Diffraction.C PROPERTIES COMPILE_OPTIONS -O3)
+  set_source_files_properties(src/util/numerics/Diffraction.C src/util/numerics/Latent.C PROPERTIES COMPILE_OPTIONS -O3)
 endif()
 add_executable(ecce-numerics src/apps/numerics/ecce-numerics.C)
 target_link_libraries(ecce-numerics PRIVATE ecceutil ${XercesC_LIBRARIES})
@@ -3987,6 +3987,11 @@ set_tests_properties(qsar_sklearn PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME qsar_pls
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/qsar/pls_test.py)
+
+# #1167: every option with numpy hidden, against the stored output.
+add_test(NAME qsar_reference
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/qsar/qsar_reference.py)
+set_tests_properties(qsar_reference PROPERTIES TIMEOUT 600)
 
 # tests/siexport/rank_test.py -- ecce-si-export --rank (#703).
 add_test(NAME rank_table

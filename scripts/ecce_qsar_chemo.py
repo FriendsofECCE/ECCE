@@ -1,9 +1,10 @@
 """Principal component analysis for QSAR tables (#961).
 
-Wx-free; numpy only.  Scaling follows SIMCA's names (uv: unit variance,
+Standard library only: tables are lists of rows, and the sums run in ECCE's
+ecce-numerics (src/util/numerics/Latent.C).  Scaling follows SIMCA's names (uv: unit variance,
 pareto, ctr: centre only).  Cross-validation of the components is Wold's
 element-wise scheme (elements left out in a diagonal pattern in 7 groups, the
-model fitted to the rest by iterated SVD imputation), which is what makes the
+model fitted to the rest by iterated imputation), which is what makes the
 PRESS fall and rise with the number of components for PCA; leaving out whole
 rows would only ever favour more components.
 
@@ -14,11 +15,14 @@ rows would only ever favour more components.
            Multi- and Megavariate Data Analysis): s_i = sqrt(e_i.e_i/(K-A)),
            S0 = sqrt(E.E/((N-A-1)(K-A))), DModX = s_i/S0, limit sqrt(F)
 """
+import array
 import math
+import os
+import random
+import shutil
+import subprocess
 
-import numpy as np
-
-SCALINGS = ("uv", "pareto", "ctr", "none")
+SCALINGS = ("uv", "pareto", "ctr", "none")      # numbered in this order in Latent.H
 
 
 # ---- F distribution without scipy --------------------------------------------
@@ -84,106 +88,147 @@ def f_ppf(p, d1, d2):
     return 0.5 * (lo + hi)
 
 
-# ---- preprocessing --------------------------------------------------------------
+# ---- the program with the sums ----------------------------------------------------
 
-def prepare(X, scaling="uv"):
-    """-> (Xs, mean, scale).  Columns with no variance get scale 1 (and are
-    expected to have been dropped by `usable_columns`)."""
+def find_numerics():
+    """ECCE's program for the numbers, in <home>/bin (this file: <home>/scripts)."""
+    given = os.environ.get("ECCE_NUMERICS")
+    if given:
+        if shutil.which(given):
+            return shutil.which(given)
+        raise ValueError("ecce-numerics not found at %s (ECCE_NUMERICS)" % given)
+    exe = "ecce-numerics.exe" if os.name == "nt" else "ecce-numerics"
+    here = os.path.dirname(os.path.abspath(__file__))
+    dirs = [os.path.join(os.path.dirname(here), "bin"), here]
+    if os.environ.get("ECCE_HOME"):
+        dirs.insert(0, os.path.join(os.environ["ECCE_HOME"], "bin"))
+    for d in dirs:
+        if os.access(os.path.join(d, exe), os.X_OK):
+            return os.path.join(d, exe)
+    p = shutil.which("ecce-numerics")
+    if p:
+        return p
+    raise ValueError("ECCE's ecce-numerics program is not installed; set ECCE_NUMERICS to its path")
+
+
+def _numerics(what, X, scaling, components, groups, **blocks):
+    """{name: numbers} from `ecce-numerics qsar-WHAT`."""
     if scaling not in SCALINGS:
         raise ValueError("scaling must be one of %s" % ", ".join(SCALINGS))
-    X = np.asarray(X, float)
-    mean = X.mean(0) if scaling != "none" else np.zeros(X.shape[1])
-    sd = X.std(0, ddof=1)
-    if scaling == "uv":
-        scale = sd
-    elif scaling == "pareto":
-        scale = np.sqrt(sd)
-    else:
-        scale = np.ones(X.shape[1])
-    scale = np.where(scale > 0, scale, 1.0)
-    return (X - mean) / scale, mean, scale
+    blocks.update(rows=[len(X)], columns=[len(X[0])], x=[v for row in X for v in row],
+                  scaling=[SCALINGS.index(scaling)], components=[components], groups=[groups or 0])
+    ask = []
+    for name, v in blocks.items():
+        data = array.array("d", v)
+        ask += [b"%s %d\n" % (name.encode(), len(data)), data.tobytes()]
+    p = subprocess.run([find_numerics(), "qsar-" + what], input=b"".join(ask), stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if p.returncode:
+        said = p.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise ValueError(said[-1] if said else "ecce-numerics stopped with code %d" % p.returncode)
+    out, at = {}, 0
+    while at < len(p.stdout):
+        end = p.stdout.index(b"\n", at)
+        name, _, count = p.stdout[at:end].decode("ascii").split()
+        data = array.array("d")
+        at = end + 1 + 8 * int(count)
+        data.frombytes(p.stdout[end + 1:at])
+        out[name] = data.tolist()
+    return out
 
+
+def _rows(v, columns):
+    return [v[i:i + columns] for i in range(0, len(v), columns)] if columns else []
+
+
+def _dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def _ratio(a, b):
+    return a / b if b else float("nan")
+
+
+def _running(v):
+    out, total = [], 0.0
+    for x in v:
+        total += x
+        out.append(total)
+    return out
+
+
+class RandomOrder:
+    """Random orders of 0..n-1 from a seed: the Mersenne Twister and the draws of
+    numpy's RandomState.permutation, so that a
+    seed gives the same molecules on every system and as in older versions."""
+
+    def __init__(self, seed):
+        if not 0 <= seed < 2 ** 32:
+            raise ValueError("the seed must be between 0 and 4294967295")
+        state = [seed]
+        for i in range(1, 624):
+            state.append((1812433253 * (state[-1] ^ (state[-1] >> 30)) + i) & 0xffffffff)
+        self._r = random.Random()
+        self._r.setstate((3, tuple(state) + (624,), None))
+
+    def permutation(self, n):
+        order = list(range(n))
+        for i in range(n - 1, 0, -1):
+            j = self._r.getrandbits(32) & ((1 << i.bit_length()) - 1)
+            while j > i:
+                j = self._r.getrandbits(32) & ((1 << i.bit_length()) - 1)
+            order[i], order[j] = order[j], order[i]
+        return order
+
+
+# ---- preprocessing --------------------------------------------------------------
 
 def usable_columns(X, names=None, eps=1e-12):
     """Indices of the columns that are finite in every row and not constant,
     and the reasons the others were left out."""
     keep, why = [], {}
-    for j in range(X.shape[1]):
-        c = X[:, j]
+    for j, c in enumerate(zip(*X)):
         n = names[j] if names else j
-        if not np.all(np.isfinite(c)):
+        if not all(map(math.isfinite, c)):
             why[n] = "missing values"
-        elif np.ptp(c) <= eps * max(1.0, np.abs(c).max()):
+        elif max(c) - min(c) <= eps * max(1.0, max(c), -min(c)):
             why[n] = "constant"
         else:
             keep.append(j)
     return keep, why
 
 
+def _diagnostics(res, scores, rest):
+    """Hotelling's T2 and DModX of the rows of the model, with their limits;
+    rest: what the model leaves of each row's sum of squares."""
+    n, k, a = res["n"], res["k"], res["ncomp"]
+    s2 = [sum(t * t for t in c) / (n - 1) for c in zip(*scores)]
+    res["score_var"] = s2
+    res["t2"] = [sum(t * t / s for t, s in zip(row, s2)) for row in scores]
+    res["t2_limit"] = (a * (n * n - 1.0) / (n * (n - a)) * f_ppf(0.95, a, n - a)
+                       if n > a else float("nan"))
+    nan = float("nan")
+    res["dmodx"], res["dmodx_limit"], res["s0"] = [nan] * n, nan, nan
+    if k > a and n > a + 1:
+        s0 = res["s0"] = math.sqrt(sum(rest) / ((n - a - 1) * (k - a)))
+        res["dmodx"] = [math.sqrt(e / (k - a)) / s0 if s0 > 0 else 0.0 for e in rest]
+        res["dmodx_limit"] = math.sqrt(f_ppf(0.95, k - a, (n - a - 1) * (k - a)))
+
+
 # ---- PCA ----------------------------------------------------------------------------
 
-def pca_fit(Xs, ncomp):
-    """SVD PCA of preprocessed data: scores T (N x A), loadings P (K x A) and the
-    sums of squares of the A components."""
-    U, s, Vt = np.linalg.svd(Xs, full_matrices=False)
-    a = min(ncomp, len(s))
-    P = Vt[:a].T
-    T = U[:, :a] * s[:a]
-    # A component's sign is arbitrary and LAPACK builds differ (the bundled
-    # numpy flipped scores against the CLI's): make each largest loading positive.
-    flip = np.sign(P[np.abs(P).argmax(axis=0), np.arange(a)])
-    flip[flip == 0] = 1.0
-    return T * flip, P * flip, s[:a] ** 2, float((s ** 2).sum())
-
-
-def _impute_fit(Xs, mask, a, iters=500, tol=1e-9):
-    """Rank-a model of Xs where mask (True = known) is observed: the unknown
-    elements are replaced by the model's values until they settle."""
-    Z = np.where(mask, Xs, 0.0)
-    for _ in range(iters):
-        U, s, Vt = np.linalg.svd(Z, full_matrices=False)
-        R = (U[:, :a] * s[:a]) @ Vt[:a]
-        Zn = np.where(mask, Xs, R)
-        if np.abs(Zn - Z).max() < tol:
-            Z = Zn
-            break
-        Z = Zn
-    return R
-
-
-def pca_cv(Xs, ncomp, groups=7):
-    """PRESS(0..A) by Wold's element-wise cross-validation."""
-    n, k = Xs.shape
-    idx = (np.arange(n)[:, None] * k + np.arange(k)[None, :])
-    # a diagonal pattern: element (i, j) goes to group (i*K + j) mod G; with K
-    # divisible by G that would put whole columns together, so shift per row
-    grp = (idx + np.arange(n)[:, None] * (1 if k % groups == 0 else 0)) % groups
-    press = np.zeros(ncomp + 1)
-    press[0] = float((Xs ** 2).sum())
-    for g in range(groups):
-        held = grp == g
-        mask = ~held
-        for a in range(1, ncomp + 1):
-            R = _impute_fit(Xs, mask, a)
-            press[a] += float(((Xs - R)[held] ** 2).sum())
-    return press
-
-
-def pca_model(X, scaling="uv", ncomp=None, cv_groups=7, max_comp=10, limit=0.05,
-              names=None, ids=None):
+def pca_model(X, scaling="uv", ncomp=None, cv_groups=7, max_comp=10, limit=0.05):
     """Fit PCA to the table X (N x K).  `ncomp` None: add components while the
     cross-validated Q2 of the component exceeds `limit` (SIMCA's significance
-    rule), up to max_comp.  Returns a dict of arrays and numbers."""
-    X = np.asarray(X, float)
-    n, k = X.shape
-    Xs, mean, scale = prepare(X, scaling)
-    amax = min(max_comp if ncomp is None else ncomp, n - 1, k)
-    T, P, ss, sst = pca_fit(Xs, amax)
-    press = pca_cv(Xs, amax, cv_groups) if cv_groups and cv_groups > 1 else None
-    q2 = None
-    if press is not None:
-        q2 = [1.0 - press[a] / press[a - 1] for a in range(1, amax + 1)]
-        q2cum = [1.0 - press[a] / press[0] for a in range(1, amax + 1)]
+    rule), up to max_comp.  Returns a dict of lists and numbers."""
+    n, k = len(X), len(X[0])
+    r = _numerics("pca", X, scaling, min(max_comp if ncomp is None else ncomp, n - 1, k), cv_groups)
+    ss, sst, press = r["squares"], r["total"][0], r["press"] or None
+    amax = len(ss)                  # fewer than asked for where the table has fewer directions
+    q2 = q2cum = None
+    if press:
+        q2 = [1.0 - _ratio(press[a], press[a - 1]) for a in range(1, amax + 1)]
+        q2cum = [1.0 - _ratio(press[a], press[0]) for a in range(1, amax + 1)]
     if ncomp is None:
         a = 0
         while a < amax and (q2 is None or q2[a] > limit):
@@ -191,35 +236,29 @@ def pca_model(X, scaling="uv", ncomp=None, cv_groups=7, max_comp=10, limit=0.05,
         a = max(a, 1)
     else:
         a = amax
-    T, P = T[:, :a], P[:, :a]
-    E = Xs - T @ P.T
-    sse = float((E ** 2).sum())
-    s2 = (T ** 2).sum(0) / (n - 1)
-    t2 = ((T ** 2) / s2).sum(1)
+    rest = _rows(r["rest"], n)[a - 1]
     res = {
-        "scaling": scaling, "n": n, "k": k, "ncomp": a, "mean": mean, "scale": scale,
-        "scores": T, "loadings": P, "eigenvalues": ss[:amax] / (n - 1),
-        "r2x": ss[:amax] / sst, "r2x_cum": np.cumsum(ss[:amax]) / sst,
-        "q2": q2, "q2_cum": q2cum if q2 is not None else None,
-        "press": press, "t2": t2, "score_var": s2,
-        "ss_total": sst, "sse": sse,
+        "scaling": scaling, "n": n, "k": k, "ncomp": a, "mean": r["mean"], "scale": r["scale"],
+        "scores": [t[:a] for t in _rows(r["scores"], amax)],
+        "loadings": [p[:a] for p in _rows(r["loadings"], amax)],
+        "eigenvalues": [s / (n - 1) for s in ss],
+        "r2x": [s / sst for s in ss], "r2x_cum": [s / sst for s in _running(ss)],
+        "q2": q2, "q2_cum": q2cum, "press": press, "ss_total": sst, "sse": sum(rest),
     }
-    res["t2_limit"] = (a * (n * n - 1.0) / (n * (n - a)) * f_ppf(0.95, a, n - a)
-                       if n > a else float("nan"))
-    if k > a and n > a + 1:
-        si = np.sqrt((E ** 2).sum(1) / (k - a))
-        s0 = math.sqrt(sse / ((n - a - 1) * (k - a)))
-        res["dmodx"] = si / s0 if s0 > 0 else np.zeros(n)
-        res["dmodx_limit"] = math.sqrt(f_ppf(0.95, k - a, (n - a - 1) * (k - a)))
-    else:
-        res["dmodx"], res["dmodx_limit"] = np.full(n, np.nan), float("nan")
+    _diagnostics(res, res["scores"], rest)
     return res
+
+
+def _project(X, mean, scale, axes):
+    """(scaled rows, their products with the columns of axes)"""
+    Xs = [[(v - m) / s for v, m, s in zip(row, mean, scale)] for row in X]
+    axes = list(zip(*axes))
+    return Xs, [[_dot(row, c) for c in axes] for row in Xs]
 
 
 def pca_project(model, Xnew):
     """Scores of new rows (same columns) in the model."""
-    Xs = (np.asarray(Xnew, float) - model["mean"]) / model["scale"]
-    return Xs @ model["loadings"]
+    return _project(Xnew, model["mean"], model["scale"], model["loadings"])[1]
 
 
 # ---- PLS (one response) -------------------------------------------------------------
@@ -231,153 +270,90 @@ def pca_project(model, Xnew):
 #  RMSEE = sqrt(SSE/(N-A-1)) on the training rows, RMSECV = sqrt(PRESS/N),
 #  RMSEP = sqrt(mean squared error) on rows kept out of the fit.
 
-def pls1_nipals(Xs, ys, ncomp):
-    """-> W, T, P, q (loadings weights, scores, X loadings, y loadings)."""
-    E, f = Xs.copy(), ys.copy()
-    W, T, P, q = [], [], [], []
-    for _ in range(ncomp):
-        w = E.T @ f
-        nw = np.linalg.norm(w)
-        if nw < 1e-12:
-            break
-        w = w / nw
-        t = E @ w
-        tt = float(t @ t)
-        if tt < 1e-12:
-            break
-        p = E.T @ t / tt
-        qa = float(f @ t) / tt
-        E = E - np.outer(t, p)
-        f = f - qa * t
-        W.append(w)
-        T.append(t)
-        P.append(p)
-        q.append(qa)
-    return np.array(W).T, np.array(T).T, np.array(P).T, np.array(q)
+def pls_fit(X, y, scaling, ncomp, groups=0):
+    """The components alone: weights, scores, loadings and star (w*) by row, q,
+    coef (scaled coefficients of the models with 1, 2, ... components), rest and
+    crossed (N x A cross-validated predictions, None without groups)."""
+    r = _numerics("pls", X, scaling, ncomp, groups, y=y)
+    a = len(r["q"])
+    if not a:
+        raise ValueError("no descriptor varies together with the measured value")
+    for key in ("weights", "scores", "loadings", "star", "crossed"):
+        r[key] = _rows(r[key], a)
+    r["coef"] = _rows(r["coef"], len(X[0]))
+    r["rest"] = _rows(r["rest"], len(X))
+    r["crossed"] = r["crossed"] or None
+    return r
 
 
-def pls_coef(W, P, q, a):
-    """Coefficients (scaled space) of the model with the first a components."""
-    return W[:, :a] @ np.linalg.solve(P[:, :a].T @ W[:, :a], q[:a])
-
-
-def _pls_predict_all(Xtr, ytr, Xte, scaling, amax):
-    """Predictions of Xte for 1..amax components, model built on the training rows."""
-    Xs, mean, scale = prepare(Xtr, scaling)
-    ym, ysd = float(ytr.mean()), float(ytr.std(ddof=1))
-    ysd = ysd if ysd > 0 else 1.0
-    W, T, P, q = pls1_nipals(Xs, (ytr - ym) / ysd, amax)
-    Xt = (Xte - mean) / scale
-    out = np.zeros((Xte.shape[0], amax))
-    for a in range(1, amax + 1):
-        aa = min(a, W.shape[1])
-        out[:, a - 1] = (Xt @ pls_coef(W, P, q, aa)) * ysd + ym
-    return out
-
-
-def pls_cv(X, y, scaling, amax, groups=7):
-    """Cross-validated predictions (N x amax): row i is left out with i mod G."""
-    n = len(y)
-    pred = np.zeros((n, amax))
-    for g in range(groups):
-        te = np.arange(n) % groups == g
-        if not te.any() or te.all():
-            continue
-        pred[te] = _pls_predict_all(X[~te], y[~te], X[te], scaling, amax)
-    return pred
+def _squares(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b))
 
 
 def pls_model(X, y, scaling="uv", ncomp=None, cv_groups=7, max_comp=10,
               test=None, permutations=0, seed=1):
-    """PLS1 of y on X.  `test` is a boolean mask of rows kept out of the fit.
+    """PLS1 of y on X.  `test` is true for the rows kept out of the fit.
     ncomp None: chosen by cross-validation.  Returns a dict."""
-    X = np.asarray(X, float)
-    y = np.asarray(y, float)
-    n_all = len(y)
-    test = np.zeros(n_all, bool) if test is None else np.asarray(test, bool)
-    tr = ~test
-    Xt, yt = X[tr], y[tr]
-    n, k = Xt.shape
-    amax = min(max_comp if ncomp is None else ncomp, n - 2, k)
-    Xs, mean, scale = prepare(Xt, scaling)
-    ym, ysd = float(yt.mean()), float(yt.std(ddof=1))
-    ysd = ysd if ysd > 0 else 1.0
-    ys = (yt - ym) / ysd
-    W, T, P, q = pls1_nipals(Xs, ys, amax)
-    amax = W.shape[1]
-    res = {"scaling": scaling, "n": n, "k": k, "x_mean": mean, "x_scale": scale,
-           "y_mean": ym, "y_scale": ysd, "weights": W, "scores": T, "loadings": P,
-           "yloadings": q, "n_test": int(test.sum())}
-    sst = float(ys @ ys)
-    ssy_a = q ** 2 * (T ** 2).sum(0)
-    res["r2y"] = ssy_a / sst
-    res["r2y_cum"] = np.cumsum(ssy_a) / sst
-    ssx = float((Xs ** 2).sum())
-    ssx_a = (T ** 2).sum(0) * (P ** 2).sum(0)
-    res["r2x"] = ssx_a / ssx
-    res["r2x_cum"] = np.cumsum(ssx_a) / ssx
-    if cv_groups and cv_groups > 1 and n >= cv_groups:
-        cvp = pls_cv(Xt, yt, scaling, amax, cv_groups)
-        press = np.array([float(((yt - cvp[:, a]) ** 2).sum()) for a in range(amax)])
-        pr0 = float(((yt - ym) ** 2).sum())
-        prev = np.concatenate([[pr0], press[:-1]])
+    test = [False] * len(y) if test is None else test
+    train = [i for i, t in enumerate(test) if not t]
+    held = [i for i, t in enumerate(test) if t]
+    Xt, yt = [X[i] for i in train], [y[i] for i in train]
+    n, k = len(Xt), len(X[0])
+    if n < 3:
+        raise ValueError("fewer than 3 rows are left for the fit")
+    crossed = bool(cv_groups) and cv_groups > 1 and n >= cv_groups
+    r = pls_fit(Xt, yt, scaling, min(max_comp if ncomp is None else ncomp, n - 2, k), cv_groups if crossed else 0)
+    amax, ym, ysd, q = len(r["q"]), r["ymean"][0], r["yscale"][0], r["q"]
+    tt = [sum(t * t for t in c) for c in zip(*r["scores"])]
+    pp = [sum(p * p for p in c) for c in zip(*r["loadings"])]
+    ssy_a = [qa * qa * t for qa, t in zip(q, tt)]
+    ssx_a = [t * p for t, p in zip(tt, pp)]
+    sst = _squares(yt, [ym] * n)
+    ssx = sum(r["rest"][0]) + ssx_a[0]      # of the whole table: the first component and what it leaves
+    res = {"scaling": scaling, "n": n, "k": k, "x_mean": r["mean"], "x_scale": r["scale"],
+           "y_mean": ym, "y_scale": ysd, "weights": r["weights"], "scores": r["scores"],
+           "loadings": r["loadings"], "yloadings": q, "n_test": len(held),
+           "r2y": [s * ysd ** 2 / sst for s in ssy_a], "r2y_cum": [s * ysd ** 2 / sst for s in _running(ssy_a)],
+           "r2x": [s / ssx for s in ssx_a], "r2x_cum": [s / ssx for s in _running(ssx_a)],
+           "press": None, "q2": None, "q2_cum": None, "cv_predicted": None, "rmsecv": None}
+    if crossed:
+        press = [_squares(yt, c) for c in zip(*r["crossed"])]
         res["press"] = press
-        res["q2_cum"] = 1.0 - press / pr0
-        res["q2"] = 1.0 - press / prev
-        res["cv_predicted"] = cvp
-        res["rmsecv"] = np.sqrt(press / n)
-    else:
-        res["press"] = res["q2"] = res["q2_cum"] = res["cv_predicted"] = res["rmsecv"] = None
+        res["q2_cum"] = [1.0 - p / sst for p in press]
+        res["q2"] = [1.0 - _ratio(p, before) for p, before in zip(press, [sst] + press)]
+        res["cv_predicted"] = r["crossed"]
+        res["rmsecv"] = [math.sqrt(p / n) for p in press]
     if ncomp is None:
         a = 0
-        if res["press"] is not None:
+        if crossed:
             while a < amax and res["q2"][a] >= 0.0975:
                 a += 1
         a = max(a, 1)
     else:
         a = amax
     res["ncomp"] = a
-    b = pls_coef(W, P, q, a)
-    res["coef_scaled"] = b
-    res["coef"] = b * ysd / scale
-    res["intercept"] = ym - float(mean @ res["coef"])
-    fit = Xs @ b * ysd + ym
-    res["fitted"] = fit
-    sse = float(((yt - fit) ** 2).sum())
+    b = res["coef_scaled"] = r["coef"][a - 1]
+    res["coef"] = [v * ysd / s for v, s in zip(b, r["scale"])]
+    res["intercept"] = ym - _dot(r["mean"], res["coef"])
+    res["fitted"] = pls_predict(res, Xt)
+    sse = _squares(yt, res["fitted"])
     res["rmsee"] = math.sqrt(sse / max(n - a - 1, 1))
-    res["r2y_final"] = 1.0 - sse / float(((yt - ym) ** 2).sum())
-    res["q2_final"] = None if res["q2_cum"] is None else float(res["q2_cum"][a - 1])
+    res["r2y_final"] = 1.0 - sse / sst
+    res["q2_final"] = res["q2_cum"][a - 1] if crossed else None
     # VIP: weights scaled by the share of y explained per component
-    w2 = (W[:, :a] ** 2) / (W[:, :a] ** 2).sum(0)
-    res["vip"] = np.sqrt(k * (w2 @ ssy_a[:a]) / ssy_a[:a].sum())
-    # X-space diagnostics as for PCA
-    Ta, Pa = T[:, :a], P[:, :a]
-    E = Xs - Ta @ Pa.T
-    s2 = (Ta ** 2).sum(0) / (n - 1)
-    res["t2"] = ((Ta ** 2) / s2).sum(1)
-    res["t2_limit"] = (a * (n * n - 1.0) / (n * (n - a)) * f_ppf(0.95, a, n - a)
-                       if n > a else float("nan"))
-    sx = float((E ** 2).sum())
-    res["score_var"] = s2
-    res["s0"] = math.sqrt(sx / ((n - a - 1) * (k - a))) if (k > a and n > a + 1) else float("nan")
-    res["wstar"] = W[:, :a] @ np.linalg.inv(Pa.T @ W[:, :a])
-    if k > a and n > a + 1 and sx > 0:
-        res["dmodx"] = np.sqrt((E ** 2).sum(1) / (k - a)) / math.sqrt(sx / ((n - a - 1) * (k - a)))
-        res["dmodx_limit"] = math.sqrt(f_ppf(0.95, k - a, (n - a - 1) * (k - a)))
-    else:
-        res["dmodx"], res["dmodx_limit"] = np.full(n, np.nan), float("nan")
-    # rows kept out of the fit
-    res["train_index"] = np.where(tr)[0]
-    res["test_index"] = np.where(test)[0]
-    if test.any():
-        pt = pls_predict(res, X[test])
-        res["test_predicted"] = pt
-        err = y[test] - pt
-        res["rmsep"] = math.sqrt(float((err ** 2).mean()))
-        res["q2_ext"] = 1.0 - float((err ** 2).sum()) / float(((y[test] - ym) ** 2).sum())
-    else:
-        res["test_predicted"] = None
-        res["rmsep"] = res["q2_ext"] = None
+    ww = [sum(w * w for w in c) for c in zip(*r["weights"])]
+    res["vip"] = [math.sqrt(k * sum(w * w / l * s for w, l, s in zip(row[:a], ww, ssy_a)) / sum(ssy_a[:a]))
+                  for row in r["weights"]]
+    _diagnostics(res, [t[:a] for t in r["scores"]], r["rest"][a - 1])
+    res["wstar"] = [s[:a] for s in r["star"]]
+    res["train_index"], res["test_index"] = train, held
+    res["test_predicted"] = res["rmsep"] = res["q2_ext"] = None
+    if held:
+        yh = [y[i] for i in held]
+        res["test_predicted"] = pls_predict(res, [X[i] for i in held])
+        off = _squares(yh, res["test_predicted"])
+        res["rmsep"] = math.sqrt(off / len(held))
+        res["q2_ext"] = 1.0 - _ratio(off, _squares(yh, [ym] * len(held)))
     if permutations:
         res["permutation"] = pls_permutation(Xt, yt, scaling, a, permutations, cv_groups, seed)
     return res
@@ -385,20 +361,28 @@ def pls_model(X, y, scaling="uv", ncomp=None, cv_groups=7, max_comp=10,
 
 def pls_predict(model, Xnew):
     """y for new rows (columns as in the fit)."""
-    return np.asarray(Xnew, float) @ model["coef"] + model["intercept"]
+    return [_dot(row, model["coef"]) + model["intercept"] for row in Xnew]
 
 
 def pls_diagnose(model, Xnew):
     """Hotelling T2 and DModX of new rows in a PLS model, with the model's own
     scales; rows far outside the limits are outside its domain."""
-    Xs = (np.asarray(Xnew, float) - model["x_mean"]) / model["x_scale"]
-    a = model["ncomp"]
-    t = Xs @ model["wstar"]
-    E = Xs - t @ model["loadings"][:, :a].T
-    k = Xs.shape[1]
-    t2 = ((t ** 2) / model["score_var"]).sum(1)
-    dm = np.sqrt((E ** 2).sum(1) / (k - a)) / model["s0"]
+    a, k = model["ncomp"], len(model["x_mean"])
+    Xs, scores = _project(Xnew, model["x_mean"], model["x_scale"], model["wstar"])
+    loadings = [p[:a] for p in model["loadings"]]
+    t2 = [sum(t * t / s for t, s in zip(row, model["score_var"])) for row in scores]
+    s0 = model["s0"]
+    dm = []
+    for x, t in zip(Xs, scores):
+        left = sum((v - _dot(t, p)) ** 2 for v, p in zip(x, loadings))
+        dm.append(math.sqrt(left / (k - a)) / s0 if k > a and s0 else float("nan"))
     return t2, dm
+
+
+def _intercept(x, y):
+    """Of the least-squares line."""
+    mx, my = sum(x) / len(x), sum(y) / len(y)
+    return my - mx * _ratio(sum((u - mx) * (v - my) for u, v in zip(x, y)), sum((u - mx) ** 2 for u in x))
 
 
 def pls_permutation(X, y, scaling, a, n_perm, cv_groups, seed):
@@ -406,33 +390,13 @@ def pls_permutation(X, y, scaling, a, n_perm, cv_groups, seed):
     correlation of the permuted with the true y, and the intercepts of the
     regression lines at zero correlation (Eriksson et al.: R2 intercept below
     0.3-0.4 and Q2 intercept below 0.05 mean the model is not by chance)."""
-    rng = np.random.RandomState(seed)
     n = len(y)
-    corr = [1.0]
-    r2, q2 = [], []
-
-    def one(yy):
-        Xs, mean, scale = prepare(X, scaling)
-        ym, ysd = float(yy.mean()), float(yy.std(ddof=1))
-        W, T, P, q = pls1_nipals(Xs, (yy - ym) / ysd, a)
-        aa = W.shape[1]
-        fit = Xs @ pls_coef(W, P, q, aa) * ysd + ym
-        r = 1.0 - float(((yy - fit) ** 2).sum()) / float(((yy - ym) ** 2).sum())
-        cvp = pls_cv(X, yy, scaling, a, cv_groups)[:, -1]
-        qq = 1.0 - float(((yy - cvp) ** 2).sum()) / float(((yy - ym) ** 2).sum())
-        return r, qq
-
-    r, qq = one(y)
-    r2.append(r)
-    q2.append(qq)
-    for _ in range(n_perm):
-        yp = y[rng.permutation(n)]
-        r, qq = one(yp)
-        corr.append(abs(float(np.corrcoef(y, yp)[0, 1])))
-        r2.append(r)
-        q2.append(qq)
-    c = np.array(corr)
-    slope_r, icpt_r = np.polyfit(c, r2, 1)
-    slope_q, icpt_q = np.polyfit(c, q2, 1)
-    return {"correlation": c, "r2": np.array(r2), "q2": np.array(q2),
-            "r2_intercept": float(icpt_r), "q2_intercept": float(icpt_q)}
+    draw = RandomOrder(seed)
+    orders = [list(range(n))] + [draw.permutation(n) for _ in range(n_perm)]
+    r = _numerics("permute", X, scaling, a, cv_groups, y=y, orders=[i for o in orders for i in o])
+    mean = sum(y) / n
+    d = [v - mean for v in y]
+    corr = [1.0] + [abs(_dot(d, [d[i] for i in o]) / _dot(d, d)) for o in orders[1:]]
+    q2 = r["q2"] if cv_groups and cv_groups > 1 else [float("nan")] * len(orders)
+    return {"correlation": corr, "r2": r["r2"], "q2": q2,
+            "r2_intercept": _intercept(corr, r["r2"]), "q2_intercept": _intercept(corr, q2)}

@@ -11,7 +11,7 @@ $ProgressPreference = "SilentlyContinue"
 $pins = @{
   python     = @{ url = "https://www.python.org/ftp/python/3.13.5/python-3.13.5-embed-amd64.zip";
                   sha256 = "7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9" }
-  # numpy for the QSAR PCA/PLS (ecce-qsar)
+  # numpy for the mineral topologies (minff_topology.py)
   numpy      = @{ url = "https://files.pythonhosted.org/packages/cp313/n/numpy/numpy-2.2.6-cp313-cp313-win_amd64.whl";
                   sha256 = "b0544343a702fa80c95ad5d3d608ea3599dd54d4632df855e4c8d24eb6ecfa1c" }
 }
