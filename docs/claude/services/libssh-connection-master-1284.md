@@ -36,9 +36,16 @@ failed after the submit.
   the connection itself, a CRT descriptor on the pipe on Windows, which
   `winPoll`'s PeekNamedPipe reads), `SIGNAL`. Commands, scripts and file
   contents cross it; no password or code does.
-- **Lifetime.** One thread owns the session (non-blocking, polled). It ends
-  `ECCE_SSH_MASTER_IDLE` (300) s after its last client, or when the session
-  drops. A job store started for a shared login gets
+- **Lifetime (#546).** One thread owns the session (non-blocking, polled).
+  `loginOver` is the rule: it stays while a client is connected or a window of
+  ECCE is open (`SessionLease::windowsOpen`), ends 30 s after the last of both,
+  300 s after its last use when no window was seen. It also ends when the
+  server gives no sign of life (keepalive answer) within 10 s of a request.
+- **Full (#546).** At `MaxSessions` a request gets `FULL`; the client asks login
+  1 for login 2 (`MORE`), a process of its own at `<endpoint>-2`, up to 5.
+  Login 1 hands on its AuthCache and remembers a refusal. Test:
+  `tests/transport/sshd/shared_login_test.sh BINDIR` (podman, by hand).
+- **Job store.** A job store started for a shared login gets
   `ECCE_SSH_MASTER_REQUIRE=<endpoint>`: with no master it does not log in by
   itself; it reports "ECCE's shared login ... has ended ... Use Reconnect"
   as unreachable (Waiting), and Reconnect logs in through the GUI's dialogs.

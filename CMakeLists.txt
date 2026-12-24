@@ -6379,6 +6379,16 @@ if(PYTHON3_EXECUTABLE)
     set_tests_properties(transport_win_pipe PROPERTIES TIMEOUT 60)
   endif()
 
+  # The shared login's lifetime rule; the client of shared_login_test.sh,
+  # which needs podman and is run by hand (#546).
+  if(TARGET eccesshmaster)
+    add_executable(testSharedLogin tests/transport/testSharedLogin.C)
+    target_include_directories(testSharedLogin PRIVATE ${XercesC_INCLUDE_DIRS})
+    target_link_libraries(testSharedLogin PRIVATE
+      $<TARGET_PROPERTY:eccesshmaster,LINK_LIBRARIES>)
+    add_test(NAME transport_shared_login_rule COMMAND testSharedLogin rule)
+  endif()
+
   # A detached command's VAR=value prefix reaches the program through env:
   # the job store's ECCE_SSH_MASTER_REQUIRE on Windows (#1284).
   add_executable(testDetachedEnv tests/transport/detachedEnv.C)

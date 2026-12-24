@@ -2693,7 +2693,11 @@ logged as `SftpEDSI-copy: get|put <path>`; `server rtt` counts scripts only
 A machine with **Use a single ssh connection** (`singleConnect: true`) or a
 front end, on the built-in ssh client: ECCE logs in once and `eccesshmaster`
 holds that login for every ECCE program of the user (Launcher, job store,
-copies); it ends `ECCE_SSH_MASTER_IDLE` (300) s after its last use. A job
+copies). It stays while a window of ECCE is open or a job is watched and ends
+30 s after the last of them; for a script with no window open, 300 s after its
+last use (`ECCE_SSH_MASTER_IDLE` sets a limit). When the server's session limit
+(`MaxSessions`, usually 10) is reached a second login is opened; it asks only
+for what ECCE does not have, such as a new one-time code. A job
 whose master has gone shows Waiting with "ECCE's shared login ... has
 ended"; `ecce-reconnect` (or Reconnect) logs in again. `ECCE_SSH_MASTER=off`
 turns it off. On a Windows client every machine on the built-in client
