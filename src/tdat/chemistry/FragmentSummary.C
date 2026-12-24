@@ -6,6 +6,11 @@ using std::endl;
 #include <stdio.h>
 #include <string.h>
 
+#include <array>
+#include <cmath>
+#include <unordered_map>
+#include <vector>
+
 #include "util/STLUtil.H"
 
 #include "tdat/FragmentSummary.H"
@@ -225,6 +230,110 @@ string FragmentSummary::getName() const
 {
    return p_name;
 }
+bool FragmentSummary::bondedAcrossCell() const
+{
+   return p_acrossCell;
+}
+
+
+namespace {
+
+/**
+ * Follows the bonds from atom to atom and counts the cell walls passed: an
+ * atom reached twice with different counts belongs to an endless molecule.
+ * Every pair closer than 2.45 A counts as a bond.  A close contact taken for
+ * one does no harm, as a chain of them would have to run round the whole cell.
+ */
+bool endlessMolecule(const std::vector<std::array<double, 3> >& xyz,
+                     const double cell[6])
+{
+  const double BOND = 2.45, RAD = acos(-1.0) / 180.0;
+  const double a = cell[0], b = cell[1], c = cell[2];
+  const double ca = cos(cell[3] * RAD), cb = cos(cell[4] * RAD),
+               cg = cos(cell[5] * RAD), sg = sin(cell[5] * RAD);
+  if (a < 5 || b < 5 || c < 5 || fabs(sg) < 1e-3) return false;
+  const double cy = c * (ca - cb * cg) / sg;
+  const double cz2 = c * c * (1 - cb * cb) - cy * cy;
+  if (cz2 <= 1) return false;
+  const double cz = sqrt(cz2), bx = b * cg, by = b * sg, cx = c * cb;
+  // Distances between opposite faces.
+  const double volume = a * by * cz;
+  const double height[3] = {volume / (b * c * fabs(sin(cell[3] * RAD))),
+                            volume / (a * c * fabs(sin(cell[4] * RAD))), cz};
+  int n[3];
+  for (int k = 0; k < 3; k++) {
+    if (height[k] < 2 * BOND) return false;
+    n[k] = std::min(1000, (int)(height[k] / BOND));
+  }
+
+  const size_t count = xyz.size();
+  std::vector<std::array<double, 3> > frac(count);
+  std::unordered_map<long, std::vector<size_t> > bins;
+  auto binOf = [&](size_t i, int *q) {
+    for (int k = 0; k < 3; k++) {
+      const double f = frac[i][k] - floor(frac[i][k]);
+      q[k] = std::min(n[k] - 1, (int)(f * n[k]));
+    }
+  };
+  auto key = [&](int i, int j, int k) {
+    return ((long)i * n[1] + j) * n[2] + k;
+  };
+  for (size_t i = 0; i < count; i++) {
+    const double w = xyz[i][2] / cz, v = (xyz[i][1] - w * cy) / by;
+    frac[i] = {(xyz[i][0] - v * bx - w * cx) / a, v, w};
+    int q[3];
+    binOf(i, q);
+    bins[key(q[0], q[1], q[2])].push_back(i);
+  }
+
+  std::vector<std::array<int, 3> > image(count);
+  std::vector<char> seen(count, 0);
+  std::vector<size_t> stack;
+  for (size_t start = 0; start < count; start++) {
+    if (seen[start]) continue;
+    seen[start] = 1;
+    image[start] = {0, 0, 0};
+    stack.push_back(start);
+    while (!stack.empty()) {
+      const size_t i = stack.back();
+      stack.pop_back();
+      int q[3];
+      binOf(i, q);
+      for (int m = 0; m < 27; m++) {
+        const auto bin = bins.find(key((q[0] + m % 3 - 1 + n[0]) % n[0],
+                                       (q[1] + m / 3 % 3 - 1 + n[1]) % n[1],
+                                       (q[2] + m / 9 - 1 + n[2]) % n[2]));
+        if (bin == bins.end()) continue;
+        for (size_t j : bin->second) {
+          if (j == i) continue;
+          std::array<int, 3> at;
+          double d[3];
+          for (int k = 0; k < 3; k++) {
+            const double f = frac[j][k] - frac[i][k];
+            const int walls = (int)floor(f + 0.5);
+            d[k] = f - walls;
+            at[k] = image[i][k] - walls;
+          }
+          const double x = d[0] * a + d[1] * bx + d[2] * cx,
+                       y = d[1] * by + d[2] * cy, z = d[2] * cz;
+          if (x * x + y * y + z * z > BOND * BOND) continue;
+          if (!seen[j]) {
+            seen[j] = 1;
+            image[j] = at;
+            stack.push_back(j);
+          } else if (image[j] != at) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+
 bool FragmentSummary::isPeriodic() const
 {
    return p_periodic;
@@ -325,6 +434,10 @@ bool FragmentSummary::scanPDB(istream& infile)
   infile.clear();
   if (!infile.good() || infile.eof()) return false;
  
+  double cell[6] = {0, 0, 0, 90, 90, 90};
+  std::vector<std::array<double, 3> > heavy;
+  p_acrossCell = false;
+
   while (infile.getline(buf,1025)) {
     cptr = buf;
     strncpy(record,cptr,6);
@@ -332,6 +445,8 @@ bool FragmentSummary::scanPDB(istream& infile)
 
     if (strncmp(record,"CRYST1",6) == 0 && atof(cptr) > 1.0) {
       p_periodic = true;
+      sscanf(cptr, "%9lf%9lf%9lf%7lf%7lf%7lf", &cell[0], &cell[1], &cell[2],
+             &cell[3], &cell[4], &cell[5]);
     }
 
 // Check to see if first six characters correspond to any of the records
@@ -357,6 +472,11 @@ bool FragmentSummary::scanPDB(istream& infile)
         strncpy(d8,cptr,8);
         z = atof(d8);
         cptr += 8;
+        // The atom's name (columns 13-16) without digits: H first is hydrogen,
+        // whose hydrogen bonds would join molecules.
+        const char *name = buf + 12;
+        while (name < buf + 16 && (*name == ' ' || isdigit(*name))) name++;
+        if (*name != 'H' && *name != 'h') heavy.push_back({x, y, z});
         if (notFirst) {
           if (x < p_xmin) p_xmin = x;
           if (x > p_xmax) p_xmax = x;
@@ -370,11 +490,12 @@ bool FragmentSummary::scanPDB(istream& infile)
           p_xmin = x;
           p_ymax = y;
           p_ymin = y;
-          p_zmax = y;
-          p_zmin = y;
+          p_zmax = z;
+          p_zmin = z;
         }
     }
   }
+  if (p_periodic) p_acrossCell = endlessMolecule(heavy, cell);
 
   return ret;
 }

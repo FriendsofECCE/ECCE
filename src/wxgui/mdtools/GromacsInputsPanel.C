@@ -16,6 +16,7 @@
 #include "util/Preferences.H"
 
 #include "tdat/Fragment.H"
+#include "tdat/FragmentSummary.H"
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/GromacsIncludes.H"
@@ -493,7 +494,10 @@ bool GromacsInputsPanel::attachFile(Kind kind, const string& path,
     if (t != 0 && frag.restoreGRO(gin, true)) {
       t->fragment(&frag);
     }
-    if (p_owner) p_owner->gromacsStructureAttached(frag.getLattice() != 0);
+    FragmentSummary summary;
+    istringstream pin(pdb);
+    summary.scanPDB(pin);
+    if (p_owner) p_owner->gromacsStructureAttached(summary.bondedAcrossCell());
     char buf[200];
     snprintf(buf, sizeof(buf), "Attached %s: %d atoms.", tailOf(path).c_str(),
              natoms);

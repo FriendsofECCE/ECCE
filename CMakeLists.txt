@@ -2709,6 +2709,11 @@ add_test(NAME lab_qm_ex1 COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/lab_qm_ex1/ru
 add_test(NAME gaussian_irc COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/gaussian_irc/run_tests.py)
 
 # tests/dummy_atoms (#298): dummy atom X is not an element for basis/formula.
+# Which structures get GROMACS' periodic molecules by default (#564).
+add_executable(endless_molecule_test tests/fragment_summary/endless_molecule_test.C)
+target_link_libraries(endless_molecule_test PRIVATE eccetdat ecceutil)
+add_test(NAME endless_molecule COMMAND endless_molecule_test)
+set_tests_properties(endless_molecule PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 add_executable(dummy_fragment_test tests/dummy_atoms/dummy_fragment_test.C)
 target_link_libraries(dummy_fragment_test PRIVATE eccetdat ecceutil)
 add_test(NAME dummy_fragment COMMAND dummy_fragment_test)

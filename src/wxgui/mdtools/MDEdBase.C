@@ -476,10 +476,10 @@ void MDEdBase::gromacsInputsChanged()
 }
 
 
-void MDEdBase::gromacsStructureAttached(bool hasCell)
+void MDEdBase::gromacsStructureAttached(bool endless)
 {
   InteractionModel *imodel = getMDModel().getInteractionModel();
-  if (hasCell && imodel && imodel->getPeriodicMolecules() ==
+  if (endless && imodel && imodel->getPeriodicMolecules() ==
                            InteractionModel::PERIODICMOL) {
     imodel->setPeriodicMolecules(1);
     refreshGUI();
@@ -738,10 +738,11 @@ void MDEdBase::setContext(const string& urlstr)
 
         mdTask->getTaskModel(*p_model);
 
-        // Until the user chooses, a structure with a cell is taken to be
-        // periodic.  No cell leaves it unchosen rather than off: the
-        // structure is often attached after the editor opens.
-        if (fragSum.isPeriodic()) gromacsStructureAttached(true);
+        // Until the user chooses, periodic molecules are on only where a
+        // molecule runs through the cell's wall: a protein or a liquid in its
+        // box would get a mineral's compressibility.  Otherwise it is left
+        // unchosen, as the structure is often attached after the editor opens.
+        if (fragSum.bondedAcrossCell()) gromacsStructureAttached(true);
 
         // See if no input file exists yet - if not, then generate
         vector<EcceURL> files = mdTask->getDataFiles(JCode::PRIMARY_INPUT);
