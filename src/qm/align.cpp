@@ -101,6 +101,11 @@ V3 choose(const std::vector<V3>& cand, const Centres& c, const std::vector<int>&
       if (s == 0 && std::fabs(x) > 0.1) s = x > 0 ? 1 : -1;
       p.push_back(x);
     }
+    // Across a flat molecule: the side from which the atoms run anticlockwise.
+    for (size_t i = 0; i + 1 < c.r.size() && s == 0; ++i) {
+      const double x = d.dot(c.r[i].cross(c.r[i + 1]));
+      if (std::fabs(x) > 0.1) s = x > 0 ? 1 : -1;
+    }
     if (s < 0) for (double& x : p) x = -x;
     return std::make_pair(V3(s < 0 ? V3(-d) : d), p);
   };

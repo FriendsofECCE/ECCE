@@ -58,12 +58,12 @@ class Run:
         if p.returncode:
             sys.exit("ecce-qm failed: " + p.stderr[-500:])
         self.R, self.out = R, p.stdout
-        self.energy = float(re.search(r"^(?:scf_energy|total_energy|energy)\s+(\S+)", p.stdout, re.M).group(1))
-        # (atom, function): "2H 0s" is (2, "s")
+        self.energy = float(re.search(r"^energy_total\s+(\S+)", p.stdout, re.M).group(1))
+        # (atom from 1, function); the output counts atoms from 0
         self.labels = []
         for l in self.block("ao_labels"):
             w = l.split()
-            self.labels.append((int(re.match(r"\d+", w[1]).group()), w[-1].lower().lstrip("0123456789")))
+            self.labels.append((int(re.match(r"\d+", w[1]).group()) + 1, w[-1].lower().lstrip("0123456789")))
         self.spins = {}
         for spin in ("restricted", "alpha", "beta"):
             orb = self.block("orbitals " + spin)
@@ -73,7 +73,7 @@ class Run:
                                     [[float(x) for x in l.split()[1:]] for l in self.block("mo_coefficients " + spin)])
 
     def block(self, name):
-        m = re.search(r"^begin %s(?:  #.*)?\n(.*?)^end " % re.escape(name), self.out, re.S | re.M)
+        m = re.search(r"^begin %s(?:  #[^\n]*)?\n(.*?)^end " % re.escape(name), self.out, re.S | re.M)
         return m.group(1).splitlines() if m else []
 
     def main(self):
@@ -300,7 +300,7 @@ def main():
     for f in (methane, benzene, linear, ammonia, octahedron, open_shell, used_afterwards):
         if not only or f.__name__ in only:
             print(f.__name__, flush=True)
-            f(sys.argv[1])
+            f(os.path.abspath(sys.argv[1]))
     return 1 if fails else 0
 
 
