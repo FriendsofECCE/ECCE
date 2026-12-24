@@ -3080,6 +3080,13 @@ add_test(NAME dock_saltbridge_valence COMMAND dock_saltbridge_valence_test)
 set_tests_properties(dock_saltbridge_valence PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockvalence;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dockvalence-home")
 
+# Ring interactions and halogen bonds (#1369).
+add_executable(dock_pistack_test tests/dock/dock_pistack_test.C)
+target_link_libraries(dock_pistack_test PRIVATE eccedock eccetdat ecceutil)
+add_test(NAME dock_pistack COMMAND dock_pistack_test)
+set_tests_properties(dock_pistack PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockpistack;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dockpistack-home")
+
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
 add_executable(dockread_dump tests/dock/dockread_dump.C)
