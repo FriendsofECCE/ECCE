@@ -4,8 +4,11 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <aclapi.h>
 #include <sddl.h>
 #include <string>
+
+#include "util/SecureWipe.H"
 
 using std::string;
 
@@ -48,7 +51,10 @@ HANDLE create(const string& path, DWORD openMode, DWORD pipeMode,
   PSECURITY_DESCRIPTOR psd = 0;
   if (sid.empty() ||
       !ConvertStringSecurityDescriptorToSecurityDescriptorA(
-        ("D:P(A;;GA;;;" + sid + ")").c_str(), SDDL_REVISION_1, &psd, 0))
+        // The owner by name: an elevated program's default is a group.  The
+        // label keeps this user's sandboxed programs from reading, too.
+        ("O:" + sid + "D:P(A;;GA;;;" + sid + ")S:(ML;;NRNW;;;ME)").c_str(),
+        SDDL_REVISION_1, &psd, 0))
     return INVALID_HANDLE_VALUE;
   SECURITY_ATTRIBUTES sa = { sizeof sa, psd, FALSE };   // never inherited
   HANDLE h = CreateNamedPipeA(path.c_str(),
@@ -61,18 +67,16 @@ HANDLE create(const string& path, DWORD openMode, DWORD pipeMode,
 
 bool serverIsUs(HANDLE pipe)
 {
-  ULONG pid = 0;
-  if (!GetNamedPipeServerProcessId(pipe, &pid)) return false;
-  HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-  if (!p) return false;
-  HANDLE tok = 0;
-  string sid;
-  if (OpenProcessToken(p, TOKEN_QUERY, &tok)) {
-    sid = tokenSid(tok);
-    CloseHandle(tok);
-  }
-  CloseHandle(p);
-  return !sid.empty() && sid == ownSid();
+  PSID owner = 0;
+  PSECURITY_DESCRIPTOR sd = 0;
+  if (GetSecurityInfo(pipe, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION,
+                      &owner, 0, 0, 0, &sd) != ERROR_SUCCESS)
+    return false;
+  char* s = 0;
+  const bool ok = owner && ConvertSidToStringSidA(owner, &s) && ownSid() == s;
+  if (s) LocalFree(s);
+  LocalFree(sd);
+  return ok;
 }
 
 string randomName()
@@ -95,7 +99,8 @@ HANDLE offer(const string& name)
                 PIPE_TYPE_BYTE | PIPE_WAIT, 1, true);
 }
 
-bool send(HANDLE pipe, const string& data, int timeoutMs)
+bool send(HANDLE pipe, const string& data, int timeoutMs,
+          const std::atomic<bool>* stop)
 {
   if (pipe == INVALID_HANDLE_VALUE) return false;
   // Overlapped, so that a reader that never comes, or comes and never reads,
@@ -106,9 +111,10 @@ bool send(HANDLE pipe, const string& data, int timeoutMs)
   ov.hEvent = CreateEventA(0, TRUE, FALSE, 0);
   if (!ov.hEvent) { CloseHandle(pipe); return false; }
   auto finish = [&](DWORD& n) {
-    const ULONGLONG now = GetTickCount64();
-    if (WaitForSingleObject(ov.hEvent, now < until ? (DWORD)(until - now) : 0) !=
-        WAIT_OBJECT_0) {
+    DWORD w;
+    do w = WaitForSingleObject(ov.hEvent, 50);
+    while (w == WAIT_TIMEOUT && GetTickCount64() < until && !(stop && *stop));
+    if (w != WAIT_OBJECT_0) {
       CancelIo(pipe);
       GetOverlappedResult(pipe, &ov, &n, TRUE);   // ov must outlive the I/O
       return false;
@@ -140,13 +146,13 @@ bool send(HANDLE pipe, const string& data, int timeoutMs)
 bool receive(const string& name, string& data, int timeoutMs)
 {
   data.clear();
+  if (name.empty()) return false;
   const string path = handoverPath(name);
   const ULONGLONG until = GetTickCount64() + (ULONGLONG)timeoutMs;
   HANDLE h;
   for (;;) {
-    // SECURITY_IDENTIFICATION: a server that is not ours cannot act as us.
     h = CreateFileA(path.c_str(), GENERIC_READ, 0, 0, OPEN_EXISTING,
-                    SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, 0);
+                    kClientFlags, 0);
     if (h != INVALID_HANDLE_VALUE) break;
     if (GetTickCount64() >= until) return false;
     Sleep(20);
@@ -166,11 +172,20 @@ bool receive(const string& name, string& data, int timeoutMs)
       ended = true;
       break;
     }
+    if (data.capacity() < data.size() + got) {
+      // By hand, so that the outgrown buffer is wiped.
+      string more;
+      more.reserve(2 * (data.size() + got));
+      more = data;
+      data.swap(more);
+      secureWipe(more);
+    }
     data.append(buf, got);
   }
-  SecureZeroMemory(buf, sizeof buf);
+  secureWipe(buf, sizeof buf);
   CloseHandle(h);
-  return ended && !data.empty();
+  if (!ended) secureWipe(data);   // a part of the logins is none
+  return !data.empty();
 }
 
 }  // namespace WinPipe

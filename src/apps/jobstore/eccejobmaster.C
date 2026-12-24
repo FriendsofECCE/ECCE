@@ -212,15 +212,19 @@ int main(int argc, char** argv)
     setenv("ECCE_JOB_TRIES_LEFT", buf, 1);
 #endif
 
+    // Without the pipe's name: who knows it can read the logins first.
     entry = "eccejobstore invoked with system(" + ejsCmd + ")";
+    const size_t named = entry.find(authPipeName);
+    if (named != string::npos) entry.replace(named, authPipeName.size(), "...");
     logEntry(entry);
 
 #ifdef _WIN32
     // No fork, and winShell() waits for the store: a thread hands the cache on.
-    AuthCache::getCache().pipeOutLater(authPipeName);
+    AuthHandOver handOver(authPipeName, AuthCache::getCache().pipeData());
     pid = 1;
     starttime = time(0);
     status = winShell(ejsCmd);
+    handOver.giveUp();
     runTimes[it % MAX_QUICK_TRIES] = time(0) - starttime;
     if (status != 0 && status != 3 && runTimes[it % MAX_QUICK_TRIES] >= RESTART_RESET) {
       sprintf(buf, "%d", (int)runTimes[it % MAX_QUICK_TRIES]);

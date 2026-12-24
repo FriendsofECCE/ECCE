@@ -117,6 +117,25 @@ int main()
   waitFor(w, 15, &took);
   check(got == 1, "writer first: one entry handed over");
 
+  // A writer that ended half way: two logins announced, one there.
+  pipe = string(dir) + "/p2b";
+  mkfifo(pipe.c_str(), 0600);
+  r = reader(pipe);
+  FILE* half = fopen(pipe.c_str(), "w");
+  if (half) { fputs("2\nssh://a.example|b|dummy\n", half); fclose(half); }
+  got = waitFor(r, 15, &took);
+  check(got == 0, "a part of the logins is not used");
+
+  // The pipe is there before the reader's program, and goes when that ended.
+  pipe = AuthCache::pipeName();
+  {
+    AuthHandOver h(pipe, "1\nssh://a.example|b|dummy\n");
+    check(present(pipe), "the pipe exists before a program is started");
+    h.giveUp();
+    h.wait();
+    check(!present(pipe), "given up: the pipe is gone");
+  }
+
   // A FIFO nobody will write to: the writer gave up or never opened it.
   pipe = string(dir) + "/p3";
   mkfifo(pipe.c_str(), 0600);

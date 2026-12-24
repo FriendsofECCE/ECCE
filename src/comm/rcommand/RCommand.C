@@ -756,11 +756,13 @@ bool RCommand::startSshMaster(const string& ep, const string& machine,
     " -status " + shQuote(status) + " -pipe " + shQuote(pipe) + "\n";
   DirectTransport local;
   string err;
+  AuthHandOver handOver(pipe, AuthCache::getCache().pipeData());
   if (local.spawnDetached(script, err, status + ".log") < 0) {
+    handOver.giveUp();
     p_sharedLoginError = "could not start eccesshmaster: " + err;
     return false;
   }
-  AuthCache::pipeOutData(pipe, AuthCache::getCache().pipeData());
+  handOver.wait();
 
   const Clock::time_point start = Clock::now();
   bool started = false;

@@ -208,7 +208,7 @@ bool Conn::open(const std::string& ep, std::string& error)
   HANDLE h = INVALID_HANDLE_VALUE;
   for (int i = 0; i < 5; i++) {
     h = CreateFileA(ep.c_str(), GENERIC_READ | GENERIC_WRITE, 0, 0,
-                    OPEN_EXISTING, 0, 0);
+                    OPEN_EXISTING, WinPipe::kClientFlags, 0);
     if (h != INVALID_HANDLE_VALUE || GetLastError() != ERROR_PIPE_BUSY) break;
     WaitNamedPipeA(ep.c_str(), 2000);
   }

@@ -2,6 +2,7 @@
 #define WINPIPE_HH
 
 #ifdef _WIN32
+#include <atomic>
 #include <string>
 #include <windows.h>
 
@@ -19,18 +20,25 @@ std::string ownSid();
 HANDLE create(const std::string& path, DWORD openMode, DWORD pipeMode,
               DWORD maxInstances, bool first);
 
-// Names are first come, first served: true when the server is this user's.
+// Names are first come, first served: true when this user made the pipe.
+// Asks the open handle, so it holds also after the server has ended.
 bool serverIsUs(HANDLE pipe);
 
 // 128 random bits as hex, "" if the system has none.
 std::string randomName();
 
+// How a client opens a pipe: a server that is not ours learns nothing of us.
+const DWORD kClientFlags = SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS;
+
 // The one-time hand-over of a secret to a child, which gets only the name.
 // offer() makes the pipe; send() waits up to timeoutMs for one reader, writes
-// data once and closes, after which the name no longer exists.
+// data once and closes, after which the name no longer exists; stop ends it
+// early.
 HANDLE offer(const std::string& name);
-bool send(HANDLE pipe, const std::string& data, int timeoutMs);
+bool send(HANDLE pipe, const std::string& data, int timeoutMs,
+          const std::atomic<bool>* stop = 0);
 // The reader's side: waits up to timeoutMs for the pipe, reads it to its end.
+// data is empty unless that end was reached.
 bool receive(const std::string& name, std::string& data, int timeoutMs);
 
 }  // namespace WinPipe

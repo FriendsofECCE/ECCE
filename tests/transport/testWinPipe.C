@@ -64,6 +64,18 @@ int main()
   } else {
     check(false, "read the access list");
   }
+  text = 0;
+  if (GetSecurityInfo(h, SE_KERNEL_OBJECT, LABEL_SECURITY_INFORMATION |
+                      OWNER_SECURITY_INFORMATION, 0, 0, 0, 0, &sd) == ERROR_SUCCESS &&
+      ConvertSecurityDescriptorToStringSecurityDescriptorA(
+        sd, SDDL_REVISION_1, LABEL_SECURITY_INFORMATION | OWNER_SECURITY_INFORMATION,
+        &text, 0)) {
+    const std::string s = text;
+    check(s.find("O:" + WinPipe::ownSid()) != std::string::npos, "owned by this user");
+    check(s.find("NR") != std::string::npos, "no reading from a sandbox");
+  } else {
+    check(false, "read the owner and the label");
+  }
   DWORD flags = 1;
   check(GetHandleInformation(h, &flags) && !(flags & HANDLE_FLAG_INHERIT), "not inherited");
   const ULONGLONG t0 = GetTickCount64();
@@ -81,9 +93,32 @@ int main()
   check(cache.pipeData().find("ssh://invented.example|nobody|made-up\n") !=
         std::string::npos, "the cache arrives");
   const std::string later = AuthCache::pipeName();
-  cache.pipeOutLater(later);
+  AuthHandOver handOver(later, cache.pipeData());
+  check(WinPipe::offer(later.substr(6)) == INVALID_HANDLE_VALUE,
+        "the pipe exists before a program is started");
   check(WinPipe::receive(later.substr(6), got, 5000) && got == cache.pipeData(),
         "the cache handed on by a thread");
+  const std::string unread = AuthCache::pipeName();
+  AuthHandOver given(unread, cache.pipeData());
+  const ULONGLONG t1 = GetTickCount64();
+  given.giveUp();
+  given.wait();
+  check(GetTickCount64() - t1 < 2000 && !WinPipe::receive(unread.substr(6), got, 100),
+        "given up when the reader has ended");
+  check(!WinPipe::receive("", got, 5000) && GetTickCount64() - t1 < 4000, "no name, no pipe");
+
+  // A writer that stops half way.
+  name = WinPipe::randomName();
+  HANDLE half = WinPipe::offer(name);
+  std::thread p([&] {
+    DWORD n = 0;
+    Sleep(300);
+    WriteFile(half, "2\nssh://a|b|c\n", 14, &n, 0);
+    Sleep(2000);
+    CloseHandle(half);
+  });
+  check(!WinPipe::receive(name, got, 1000) && got.empty(), "a part is not used");
+  p.join();
   check(authFiles() == filesBefore, "no AuthPipe file");
   return bad ? 1 : 0;
 }

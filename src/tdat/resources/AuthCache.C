@@ -3,7 +3,6 @@
 #include <windows.h>
 #include <io.h>
 #include <fcntl.h>
-#include <thread>
 #include "util/WinPipe.H"
 #endif
 #include <sys/fcntl.h>
@@ -18,6 +17,7 @@
 #include <ctype.h>
 #include <stdio.h>
 
+#include <algorithm>
 #include <iostream>
   using std::cout;
   using std::endl;
@@ -35,6 +35,7 @@
 #include "util/ServerList.H"
 
 #include "tdat/RefMachine.H"
+#include "util/SecureWipe.H"
 #include "tdat/AuthCache.H"
 
 
@@ -437,7 +438,8 @@ string AuthCache::pipeName()
 #ifdef _WIN32
   // No FIFOs here: the name of a one-reader named pipe only this user can
   // open.  A plain word, because sh passes it on.
-  return "npipe:" + WinPipe::randomName();
+  const string name = WinPipe::randomName();
+  return name.empty() ? name : "npipe:" + name;
 #else
   // Use the child pid for generating a unique FIFO file name
   // Originally I was trying to do this under the user's preference
@@ -465,16 +467,32 @@ string AuthCache::pipeName()
 
 void AuthCache::pipeOut(const string& pipeName)
 {
-  pipeOutData(pipeName, pipeData());
+  string data = pipeData();
+  pipeOutData(pipeName, data);
+  secureWipe(data);
+}
+
+// Piece by piece: a sum of strings leaves copies of the password behind.
+static void appendRow(string& data, const AuthTuple& t)
+{
+  data += t.url;
+  data += '|';
+  data += t.user;
+  data += '|';
+  data += t.pass;
+  data += '\n';
 }
 
 string AuthCache::pipeData() const
 {
   string data = StringConverter::toString(p_memcache.size()) + "\n";
-  for (size_t idx = 0; idx < p_memcache.size(); idx++) {
-    const AuthTuple *cur = p_memcache[idx];
-    data += cur->url + "|" + cur->user + "|" + cur->pass + "\n";
-  }
+  size_t size = data.size();
+  for (size_t idx = 0; idx < p_memcache.size(); idx++)
+    size += p_memcache[idx]->url.size() + p_memcache[idx]->user.size() +
+            p_memcache[idx]->pass.size() + 3;
+  data.reserve(size);
+  for (size_t idx = 0; idx < p_memcache.size(); idx++)
+    appendRow(data, *p_memcache[idx]);
   return data;
 }
 
@@ -522,11 +540,10 @@ bool AuthCache::pipeInData(const string& data,
   struct WipeString {
     string& value;
     ~WipeString() {
-      if (!value.empty()) memset(&value[0], 0, value.size());
+      secureWipe(value);
     }
     void clear() {
-      if (!value.empty()) memset(&value[0], 0, value.size());
-      value.clear();
+      secureWipe(value);
     }
   };
   string line;
@@ -556,7 +573,7 @@ bool AuthCache::pipeInData(const string& data,
   struct Entry {
     string url, user, pass;
     ~Entry() {
-      if (!pass.empty()) memset(&pass[0], 0, pass.size());
+      secureWipe(pass);
     }
   };
   vector<Entry> entries;
@@ -600,21 +617,16 @@ bool AuthCache::pipeInData(const string& data,
   return true;
 }
 
-void AuthCache::pipeOutData(const string& pipeName, const string& data)
+#ifndef _WIN32
+static void writeFifo(const string& pipeName, const string& data,
+                      const std::atomic<bool>* stop)
 {
-  // pipeName will be a unique name per invocation
-#ifdef _WIN32
-  // At most 10 s, as for a FIFO below: a child that never starts leaves
-  // nothing behind.
-  if (pipeName.compare(0, 6, "npipe:") == 0)
-    WinPipe::send(WinPipe::offer(pipeName.substr(6)), data, 10000);
-#else
-  if (mkfifo(pipeName.c_str(), S_IRUSR|S_IWUSR) == 0) {
+  {
     // O_NONBLOCK: open() fails at once while no reader has the pipe open, so
     // a child that never starts costs at most 10 s (pipeIn()'s timeout),
     // polled at 20 ms since the reader normally opens within milliseconds.
     int fd = -1;
-    for (int it = 0; it < 500 && fd == -1; it++) {
+    for (int it = 0; it < 500 && fd == -1 && !(stop && *stop); it++) {
       fd = open(pipeName.c_str(), O_WRONLY|O_NONBLOCK);
       if (fd == -1) usleep(20000);
     }
@@ -623,29 +635,56 @@ void AuthCache::pipeOutData(const string& pipeName, const string& data)
       for (int waits = 0; off < data.size() && waits < 10000; ) {
         ssize_t n = write(fd, data.data() + off, data.size() - off);
         if (n > 0) off += (size_t)n;
-        else if (n < 0 && errno == EAGAIN) { usleep(1000); waits++; }
+        else if (n < 0 && errno == EAGAIN && !(stop && *stop)) { usleep(1000); waits++; }
         else break;
       }
       close(fd);
+    } else {
+      unlink(pipeName.c_str());   // the reader removes it otherwise
     }
   }
-#endif
 }
+#endif
 
-
-#ifdef _WIN32
-void AuthCache::pipeOutLater(const string& pipeName)
+void AuthCache::pipeOutData(const string& pipeName, const string& data)
 {
-  if (pipeName.compare(0, 6, "npipe:") != 0) return;
-  HANDLE h = WinPipe::offer(pipeName.substr(6));
-  if (h == INVALID_HANDLE_VALUE) return;
-  string data = pipeData();   // read here: the cache is this thread's
-  std::thread([h, data]() mutable {
-    WinPipe::send(h, data, 30000);
-    SecureZeroMemory(&data[0], data.size());
-  }).detach();
-}
+  // pipeName will be a unique name per invocation.  At most 10 s: a child
+  // that never starts leaves nothing behind.
+#ifdef _WIN32
+  if (pipeName.compare(0, 6, "npipe:") == 0)
+    WinPipe::send(WinPipe::offer(pipeName.substr(6)), data, 10000);
+#else
+  if (mkfifo(pipeName.c_str(), S_IRUSR|S_IWUSR) == 0)
+    writeFifo(pipeName, data, 0);
 #endif
+}
+
+
+AuthHandOver::AuthHandOver(const string& pipeName, string data)
+  : p_stop(new std::atomic<bool>(false))
+{
+  const std::shared_ptr<std::atomic<bool> > stop = p_stop;
+#ifdef _WIN32
+  HANDLE h = pipeName.compare(0, 6, "npipe:") == 0 ?
+             WinPipe::offer(pipeName.substr(6)) : INVALID_HANDLE_VALUE;
+  if (h != INVALID_HANDLE_VALUE)
+    p_thread = std::thread([h, stop](string d) {
+      WinPipe::send(h, d, 10000, stop.get());
+      secureWipe(d);
+    }, std::move(data));
+#else
+  if (mkfifo(pipeName.c_str(), S_IRUSR|S_IWUSR) == 0)
+    p_thread = std::thread([pipeName, stop](string d) {
+      writeFifo(pipeName, d, stop.get());
+      secureWipe(d);
+    }, std::move(data));
+#endif
+  secureWipe(data);
+}
+
+AuthHandOver::~AuthHandOver() { if (p_thread.joinable()) p_thread.detach(); }
+void AuthHandOver::wait() { if (p_thread.joinable()) p_thread.join(); }
+void AuthHandOver::giveUp() { *p_stop = true; }
 
 
 #ifndef _WIN32
@@ -740,11 +779,11 @@ static void removeHandoffPath(const string& path)
 
 void AuthCache::pipeIn(const string& pipeName)
 {
+  if (pipeName.empty()) return;   // no safe name could be made
   FILE *fp = NULL;
   int it=0;
+  string handed;                  // what a named pipe or FIFO brought
 #ifdef _WIN32
-  string handed;
-  size_t handedAt = 0;
   const bool named = pipeName.compare(0, 6, "npipe:") == 0;
   if (named) {
     WinPipe::receive(pipeName.substr(6), handed, 10000);
@@ -779,7 +818,6 @@ void AuthCache::pipeIn(const string& pipeName)
   // pipeOut() gives up after 10 s: an app that got here late (or whose
   // writer's non-blocking open never succeeded, as seen on macOS) hung
   // for good (#605).  Open without blocking and wait a bounded time.
-  string data;
   const int steps = 500;                      // 10 s at 20 ms
   int fd = -1;
   if (fp == NULL && !socketArg) {
@@ -792,37 +830,55 @@ void AuthCache::pipeIn(const string& pipeName)
       // file or device (-pipe /dev/null) 0 is a real end of data.
       struct stat st;
       bool fifo = fstat(fd, &st) != 0 || S_ISFIFO(st.st_mode);
-      bool got = false;
+      bool got = false, ended = false;
+      char chunk[4096];
       for (int s = 0; s < steps; s++) {
-        char chunk[4096];
         ssize_t n = read(fd, chunk, sizeof(chunk));
         if (n > 0) {
-          data.append(chunk, n);
+          if (handed.capacity() < handed.size() + n) {
+            // By hand, so that the outgrown buffer is wiped.
+            string more;
+            more.reserve(2 * (handed.size() + n));
+            more = handed;
+            handed.swap(more);
+            secureWipe(more);
+          }
+          handed.append(chunk, n);
           got = true;
           continue;
         }
         // 0 with data read: the writer closed.  0 before any data: no
         // writer yet.  EAGAIN: a writer, but nothing written yet.
-        if (n == 0 && (got || !fifo)) break;
+        if (n == 0 && (got || !fifo)) { ended = true; break; }
         if (n < 0 && errno != EAGAIN && errno != EINTR) break;
         usleep(20000);
       }
+      secureWipe(chunk, sizeof chunk);
       close(fd);
+      if (!ended) secureWipe(handed);
     }
-    if (!data.empty()) fp = fmemopen(&data[0], data.size(), "r");
   }
+  const bool named = fp == NULL;
   (void)it;
 #endif
+  // A writer that ended half way leaves fewer lines than it announced: a part
+  // of the logins would look like wrong ones, so then none is taken.
+  size_t handedAt = 0;
+  if (named) {
+    const long lines = std::count(handed.begin(), handed.end(), '\n');
+    if (lines < 1 || handed[handed.size()-1] != '\n' ||
+        strtol(handed.c_str(), NULL, 10) > lines - 1)
+      secureWipe(handed);
+  }
   auto nextLine = [&](string& line) -> bool {
-#ifdef _WIN32
+    secureWipe(line);
     if (named) {
       const size_t nl = handed.find('\n', handedAt);
       if (nl == string::npos) return false;
-      line = handed.substr(handedAt, nl - handedAt);
+      line.assign(handed, handedAt, nl - handedAt);
       handedAt = nl + 1;
       return true;
     }
-#endif
     return fp != NULL && readLine(fp, line);
   };
   {
@@ -831,11 +887,13 @@ void AuthCache::pipeIn(const string& pipeName)
       int nlines = (int)strtol(line.c_str(), NULL, 10);
       for (int in=0; in<nlines; in++) {
         if (nextLine(line)) {
-          StringTokenizer next(line, "|");
+          const size_t a = line.find('|');
+          const size_t b = a == string::npos ? a : line.find('|', a + 1);
+          if (b == string::npos) continue;
           AuthTuple *tuple = new AuthTuple();
-          tuple->url = next.next();
-          tuple->user = next.next();
-          tuple->pass = next.next();
+          tuple->url.assign(line, 0, a);
+          tuple->user.assign(line, a + 1, b - a - 1);
+          tuple->pass.assign(line, b + 1, string::npos);
           // The session store may already have supplied this url/user
           // when the cache was constructed. A duplicate is not merely
           // untidy: getAuthentication() walks the cache by retryCount,
@@ -860,14 +918,13 @@ void AuthCache::pipeIn(const string& pipeName)
           break;
       }
     }
+    secureWipe(line);
+    secureWipe(handed);
 
     if (fp != NULL) fclose(fp);
   }
 #ifdef _WIN32
-  if (named) {
-    if (!handed.empty()) SecureZeroMemory(&handed[0], handed.size());
-    return;
-  }
+  if (named) return;
 #endif
   if (pipeName.compare(0, 7, "handle:") != 0 &&
       pipeName.compare(0, 7, "socket:") != 0)

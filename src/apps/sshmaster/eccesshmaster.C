@@ -10,12 +10,12 @@
 // -first: a further login of a route whose first one, at EP, is full.
 // -quiet: with a key or not at all.  -windows: login 1 has seen ECCE open.
 
-#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -178,15 +178,13 @@ int main(int argc, char** argv)
         (noAsking ? string(" -quiet 1") : " -pipe " + quoted(p)) +
         (windowsSeen ? " -windows 1" : "") + " -first " + quoted(ep) + "\n";
       DirectTransport local;
-      if (local.spawnDetached(script, error, st + ".log") < 0) return false;
-      if (noAsking) return true;
-      // On a thread: the jobs on this login must not wait for the reader.
-      string data = AuthCache::getCache().pipeData();
-      std::thread([p, data]() mutable {
-        AuthCache::pipeOutData(p, data);
-        std::fill(data.begin(), data.end(), '\0');
-      }).detach();
-      return true;
+      // A thread writes: the jobs on this login must not wait for the reader.
+      std::unique_ptr<AuthHandOver> handOver;
+      if (!noAsking)
+        handOver.reset(new AuthHandOver(p, AuthCache::getCache().pipeData()));
+      if (local.spawnDetached(script, error, st + ".log") >= 0) return true;
+      if (handOver) handOver->giveUp();
+      return false;
     };
   return SshMaster::serve(*t, ep, hooks, status);
 }

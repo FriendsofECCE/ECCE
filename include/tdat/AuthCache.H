@@ -1,7 +1,10 @@
 #ifndef AUTHCACHE_H
 #define AUTHCACHE_H
 
+#include <atomic>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
   using std::string;
   using std::vector;
@@ -9,6 +12,25 @@
 #include "util/JMSMessage.H"
 
 class AuthTuple;
+
+/**
+ * Hands the logins to a program that is about to be started: the pipe exists
+ * once this is made, so nobody else can take its name, and a thread writes it
+ * for one reader within 10 s, as long as a reader waits for one.
+ */
+class AuthHandOver
+{
+  public:
+    AuthHandOver(const string& pipeName, string data);
+    ~AuthHandOver();       // the hand-over goes on by itself
+    void wait();           // until it was read or given up
+    void giveUp();         // the reader has ended or was never started
+  private:
+    AuthHandOver(const AuthHandOver&);
+    AuthHandOver& operator=(const AuthHandOver&);
+    std::shared_ptr<std::atomic<bool> > p_stop;
+    std::thread p_thread;
+};
 
 
 /** 
@@ -92,9 +114,6 @@ class AuthCache
     // the child is given "-pipe handle:<n>" (a handle number, no secret)
     // and pipeIn() reads that handle.  writeHandle is closed here.
     void pipeOutHandle(void *writeHandle);
-    // pipeOut() for a caller that then waits for the reader's program itself:
-    // the pipe exists on return, a thread hands it over (at most 30 s).
-    void pipeOutLater(const string& pipeName);
 #endif
     void msgIn(const JMSMessage& msg, const string& callerID);
     static bool privateBroker();
