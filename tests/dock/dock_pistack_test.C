@@ -32,6 +32,17 @@ RC::AromaticRing hexagon(double cx, double cy, double cz, char axis)
   return r;
 }
 
+// The same, with the normal tilted by `deg` about the y axis: the two slips of a
+// near-parallel pair differ, and both have to be small for a stack.
+RC::AromaticRing tilted(double cx, double cy, double cz, double deg)
+{
+  RC::AromaticRing r;
+  r.centre[0] = cx; r.centre[1] = cy; r.centre[2] = cz;
+  const double a = deg * M_PI / 180.0;
+  r.normal[0] = std::sin(a); r.normal[1] = 0.0; r.normal[2] = std::cos(a);
+  return r;
+}
+
 struct Sys {
   std::vector<int> el, resOf, lig;
   std::vector<double> xyz;
@@ -115,6 +126,12 @@ int main()
     // neither ring's face is pointed at.  (With the normal along x instead, the
     // second ring's face would point back at the first: that is a T-shape.)
     expect(!RC::Internal::piStacked(a, hexagon(4.9, 0, 0, 'y')), "edge to edge: no stack");
+    // Planes 25 degrees apart, the second centroid squarely on the FIRST ring's
+    // axis: no slip seen from the first ring, 1.9 A seen from the second.  Tilt it
+    // to 29 degrees and the second slip passes 2.0 A, so it stops being a stack
+    // however it looks from the first ring.
+    expect(RC::Internal::piStacked(a, tilted(0, 0, 4.4, 25)), "tilted 25 degrees: stacked");
+    expect(!RC::Internal::piStacked(a, tilted(0, 0, 4.4, 29)), "tilted 29 degrees: no stack");
   }
   {
     RC::AromaticRing a = hexagon(0, 0, 0, 'z');
@@ -201,6 +218,47 @@ int main()
            "the reason names what is missing: " + n.ringNote);
     expect(!RC::ringLegend(n).empty() && RC::ringLegend(r).empty(),
            "the legend appears only when the marks could not be made");
+  }
+
+  { // A side chain puckered out of its own plane has no face to stack on.
+    Sys flat; phe(flat, 0, 0, 0, 0);
+    expect(RC::receptorRings(flat.el, flat.xyz, flat.names, flat.resOf,
+                             flat.residues).size() == 1, "a flat Phe ring is a ring");
+    Sys bent;
+    RC::Residue r0; r0.name = "PHE"; r0.number = 80; r0.chain = 'A';
+    bent.residues.push_back(r0);
+    static const char* nm[6] = {"CG", "CD1", "CE1", "CZ", "CE2", "CD2"};
+    for (int k = 0; k < 6; k++) {
+      const double a = k * M_PI / 3.0;
+      bent.add(6, 1.39 * std::cos(a), 1.39 * std::sin(a), k % 2 ? 0.6 : -0.6, nm[k], 0, false);
+    }
+    expect(RC::receptorRings(bent.el, bent.xyz, bent.names, bent.resOf,
+                             bent.residues).empty(), "a puckered Phe ring is not used");
+  }
+  { // Names of the right number but all blank name nothing: unjudged, not "none".
+    Sys s; phe(s, 0, 0, 0, 0); benzene(s, 0.4, 0, 3.7);
+    for (std::string& nm : s.names) nm = "";
+    const RC::Charges ch = RC::makeCharges(s.el, s.names, s.resOf, s.residues, s.lig, s.bonds);
+    RC::Result r = RC::ligandContacts(s.el, s.xyz, s.resOf, s.residues, s.lig, 3.5, 30,
+                                      RC::kDistance, &ch, &s.names, &s.bonds);
+    expect(r.rings == RC::Rings::NotJudged, "blank atom names: rings not judged");
+    expect(marks(r, 0) == 0, "blank atom names: no stack claimed");
+  }
+  { // An N-Cl is not a C-X: the sigma hole the angle tests for is the carbon's.
+    Sys s;
+    RC::Residue ser; ser.name = "SER"; ser.number = 50; ser.chain = 'A';
+    s.residues.push_back(ser);
+    s.add(8, 5.3, 0.0, 0.0, "OG", 0, false);
+    s.add(6, 6.7, 0.0, 0.0, "CB", 0, false);
+    const int n0 = s.add(7, 0.0, 0.0, 0.0, "N", -1, true);
+    const int cl = s.add(17, 1.75, 0.0, 0.0, "CL", -1, true);
+    const int c0 = s.add(6, -1.47, 0.0, 0.0, "C", -1, true);
+    s.bond(n0, cl, 1); s.bond(n0, c0, 1);
+    for (int k = 0; k < 3; k++)
+      s.bond(c0, s.add(1, -1.9, k - 1.0, 0.5, "H", -1, true), 1);
+    RC::Result r = run(s);
+    expect(r.rings == RC::Rings::Judged, "the bonds are there, so this is judged");
+    expect(marks(r, 2) == 0, "N-Cl pointing at Ser OG is not marked a halogen bond");
   }
 
   if (bad == 0) std::cout << "ok: ring interactions and halogen bonds\n";

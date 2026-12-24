@@ -74,7 +74,15 @@ bool ringGeometry(const std::vector<double>& xyz, const std::vector<int>& atoms,
   sub(p1, p0, u);
   sub(p2, p0, v);
   cross(u, v, normal);
-  return unit(normal);
+  if (!unit(normal)) return false;
+  // Three atoms fix a plane whatever the other three do, so a puckered ring would
+  // otherwise get a confident normal and a confident stacking verdict from it.
+  for (int a : atoms) {
+    double w[3];
+    sub(&xyz[3*a], centre, w);
+    if (std::fabs(dot(w, normal)) > kRingPucker) return false;
+  }
+  return true;
 }
 
 // The aromatic side-chain rings, by PDB atom name.  HIS is aromatic in every
@@ -212,9 +220,13 @@ bool piStacked(const AromaticRing& a, const AromaticRing& b)
   if (angle <= kPiParallelAngle) {
     // The slip: how far the other centroid lies off this ring's axis.  Two rings in
     // the same plane side by side are parallel and close, and are not stacked.
+    // Measured on both rings: with the planes up to 30 degrees apart the two slips
+    // differ, and a pair that overlaps seen from one ring only is not a stack.
     double along = std::fabs(dot(d, a.normal));
-    double off = std::sqrt(std::max(0.0, dist*dist - along*along));
-    return off <= kPiOffset && along > 1.0;
+    const double offA = std::sqrt(std::max(0.0, dist*dist - along*along));
+    const double alongB = std::fabs(dot(d, b.normal));
+    const double offB = std::sqrt(std::max(0.0, dist*dist - alongB*alongB));
+    return offA <= kPiOffset && offB <= kPiOffset && along > 1.0 && alongB > 1.0;
   }
   if (angle >= kPiPerpendicularAngle) {
     // T-shaped: an edge of one ring points at the other's face, so the centroid
