@@ -100,9 +100,9 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
 `bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
-`bondorders` `bonds` `calcdiffraction` `calcframe` `calclayer` `calcmeasure`
-`calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser` `clean`
-`click` `comparewith` `constraints` `context` `coords` `coordsraw`
+`bondorders` `bonds` `calcdiffraction` `calcfragment` `calcframe` `calclayer`
+`calcmeasure` `calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser`
+`clean` `click` `comparewith` `constraints` `context` `coords` `coordsraw`
 `counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
@@ -116,19 +116,20 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneoptions`
 `panesize` `pbc` `pertab` `pickatom` `plane` `plist` `pockets` `pointnotes`
 `polyhedra` `polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit`
-`receptor` `replacegroup` `replacegrouplib` `resatoms` `residues` `rotamers`
-`rows` `rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz`
-`scan` `scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
-`scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
-`scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
-`select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`
-`selection` `selectnub` `showh` `showwater` `silentedit` `smiles` `solvate`
-`specclick` `specfactor` `spectrumcsv` `stamp` `stressinfo` `stubs` `surface`
-`symmetry` `tablecopy` `takefrom` `thermo` `thermolayout` `toolbar`
-`umbrellaanalysis` `umbrellaclip` `umbrellacreate` `umbrelladetails`
-`umbrellaexport` `umbrellafind` `umbrellapage` `umbrellashot` `umbrellastate`
-`umbrellawham` `undolabel` `uvvis` `vector` `vibnote` `viewer` `viewpos`
-`vinabox` `vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
+`receptor` `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms`
+`residues` `rotamers` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
+`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
+`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
+`selectbonds` `selectelem` `selection` `selectnub` `showh` `showwater`
+`silentedit` `smiles` `solvate` `specclick` `specfactor` `spectrumcsv` `stamp`
+`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
+`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
+`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
+`umbrellashot` `umbrellastate` `umbrellawham` `undolabel` `uvvis` `vector`
+`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
+`watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -1913,6 +1914,9 @@ scale from the outermost level, two signs blue/orange for an orbital, viridis
 for a density, with a colour bar in the key. Scene hook `dmfill on|off` sets it
 (`dmstate` prints `fill 0|1`); `dmpng` and **Export .png...** draw the picture
 as the panel shows it (test: `tests/apps/densitymap_fill_test.py`).
+The map is sampled finer near the nuclei (up to 8 times; #532), at every
+resolution but the coarse one of zooming and stepping: `dmstate`'s range is that
+of all points, the CSV export and `densityplane --csv` hold the grid only.
 With **One orbital** chosen, **Show each orbital in 3-D** (under **Options**,
 default on, remembered in `wxbuilder.ini`) also draws the map's orbital as a
 surface through the MOs panel, which may be closed, and selects its row (#1217).
@@ -1964,6 +1968,16 @@ the least crowded position; one undo step (#866). You: `ECCE_BUILDER_SCRIPT`
 `library FOLDER NAME`, then `replacegrouplib [N]` (N the library atom from 1,
 a hydrogen), which prints `BUILDER: replacegrouplib: done|refused: WHY`.
 Test: `tests/apps/builder_smiles_test.py`.
+
+**Replace a terminal group by a part of another calculation.** User: select
+the group as above, then **Tools > Replace Group... > From Another
+Calculation...**: choose the calculation in the tree (its last geometry is
+drawn), click or type the hydrogen or the first atom of the end group to leave
+out, OK. The rest of that molecule is joined there, same placement and one undo
+step; a charge, unpaired electrons or a cut double bond give a warning (#866).
+You: `ECCE_BUILDER_SCRIPT` `replacegroupcalc URL ATOM` (ATOM `H5` or `5`), which
+prints `BUILDER: replacegroupcalc: done|refused: WHY` and any warning as
+`BUILDER: replacegroupcalc note: ...`. Test: `tests/apps/builder_smiles_test.py`.
 
 **Build or import a structure.** User: the Builder, a structure file or the Structure Library (`importing-a-structure`); a calculation
 from a finished output: **File > Import Calculation from Output File...**

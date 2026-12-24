@@ -129,6 +129,31 @@ int main()
       check(fabs(o[c][0] - 1.5) < 1e-9 && fabs(o[c][1]) < 1e-9, "library carbon sits 1.5 A along u");
    }
 
+   // Another calculation's molecule as the fragment (#866).
+   {
+      Mol w, f;                                  // toluene: C1 is the methyl
+      check(smilesTo3D("Cc1ccccc1", w, err) && w.el.size() == 15, "toluene builds");
+      vector<int> gone;
+      int join = -1;
+      double order = 0;
+      int h = -1;
+      for (const Bond& bd : w.bonds) if (h < 0 && bd.a == 0 && w.el[bd.b] == "H") h = bd.b;
+      check(cutGroup(w, h, f, gone, join, order, err) && gone.size() == 1 && join == 0 &&
+            f.el.size() == 15 && f.el[f.dummy] == "H" && f.dummy == 14,
+            "a methyl hydrogen: benzyl, joined by the methyl carbon");
+      check(cutGroup(w, 0, f, gone, join, order, err) && gone.size() == 4 && join == 1 &&
+            f.el.size() == 12 && order == 1.0 && f.xyz[f.dummy] == w.xyz[0],
+            "the methyl carbon: phenyl, the cut bond's direction kept");
+      check(molFromText(molToText(f), back, err), "the cut fragment goes through the text form");
+      check(!cutGroup(w, 3, f, gone, join, order, err) && !err.empty(), "a ring atom is refused");
+      check(atomNamed(w.el, "c1", err) == 0 && atomNamed(w.el, " 2 ", err) == 1, "atom by name and number");
+      check(atomNamed(w.el, "H1", err) == -1 && atomNamed(w.el, "99", err) == -1 &&
+            atomNamed(w.el, "", err) == -1 && atomNamed(w.el, "1x", err) == -1, "wrong names are refused");
+      Mol two = w;                               // a second molecule stays behind
+      two.el.push_back("Cl"); two.xyz.push_back(Vec{9, 9, 9}); two.charge.push_back(-1);
+      check(cutGroup(two, h, f, gone, join, order, err) && f.el.size() == 15, "a counter-ion is left out");
+   }
+
    Mol b;
    check(smilesTo3D("CCCCCCCC", b, err), "octane from SMILES");
    extendTorsions(b);

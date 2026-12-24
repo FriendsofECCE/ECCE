@@ -44,6 +44,8 @@
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
 //    info                       atoms and lattice, on stderr
+//    replacegroupcalc URL ATOM   Replace Group from a stored calculation
+//    calcfragment URL N SECONDS  its window with atom N clicked, held up
 //    replacegrouplib [N]         Replace Group from the library selection
 //                                (N: library atom from 1, a hydrogen; default one)
 //    libatom I                   select atom (a Nub) I of the library structure
@@ -179,6 +181,7 @@
 #include "tdat/TPerTab.H"
 #include "MiniPerTab.H"
 #include "ElementChooser.H"
+#include "FragmentFromCalc.H"
 #include "viz/VRVector.H"
 #include "inv/nodes/SoText2.H"
 #include "viz/ForegroundCmd.H"
@@ -2250,6 +2253,30 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         fprintf(stderr, "BUILDER: replacegrouplib: %s charge=%g\n",
                 err.empty() ? "done" : ("refused: " + err).c_str(),
                 frag ? frag->getTotalCharge() : 0.0);
+      } else if (w[0] == "replacegroupcalc" && w.size() >= 3) {
+        //  "replacegroupcalc URL ATOM": Replace Group > From Another
+        //  Calculation, without the hydrogen or group ATOM (H5 or 5).
+        std::string notes;
+        std::string err = replaceGroupFromCalc(w[1], w[2], notes);
+        for (char& c : notes) if (c == '\n') c = ' ';
+        fprintf(stderr, "BUILDER: replacegroupcalc: %s charge=%g\n",
+                err.empty() ? "done" : ("refused: " + err).c_str(),
+                frag ? frag->getTotalCharge() : 0.0);
+        if (!notes.empty()) fprintf(stderr, "BUILDER: replacegroupcalc note: %s\n", notes.c_str());
+      } else if (w[0] == "calcfragment" && w.size() == 4) {
+        //  "calcfragment URL N SECONDS": its window, atom N clicked, held up
+        //  so that a test can photograph it.
+        FragmentFromCalc::Dialog dlg(this, w[1]);
+        dlg.choose(w[1]);
+        dlg.Show();
+        for (int i = 0; i < 20; i++) { wxYield(); wxMilliSleep(20); }
+        dlg.clickAtom(atoi(w[2].c_str()) - 1);
+        std::string said = dlg.said();
+        for (char& c : said) if (c == '\n') c = ' ';
+        fprintf(stderr, "BUILDER: calcfragment: %s size=%dx%d\n", said.c_str(),
+                dlg.GetSize().x, dlg.GetSize().y);
+        const wxLongLong until = wxGetLocalTimeMillis() + 1000 * atoi(w[3].c_str());
+        while (wxGetLocalTimeMillis() < until) { wxYield(); wxMilliSleep(30); }
       } else if (w[0] == "symmetry") {
         //  The Symmetry panel's Find (autosym), then the point group found.
         Command *cmd = new FindSymmetryCmd("Find Symmetry", getSG());

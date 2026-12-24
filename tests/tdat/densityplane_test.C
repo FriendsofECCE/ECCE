@@ -232,6 +232,69 @@ static int molecularProbe(const string& path, const string& points)
   return std::fabs(electrons-10) <= 1e-6 ? 0 : 1;
 }
 
+//  The largest relative error of the drawn lines: the field at the end of
+//  each segment against the level it stands for.
+static double lineError(const Evaluator& ev, const Map& m, int mo)
+{
+  bool scaled;
+  double worst = 0;
+  for (double level : mapLevels(m, scaled))
+    for (double l : { level, -level })
+      for (const Segment& s : contour(m, l)) {
+        double p[3];
+        pointOn(m.plane, s.u0, s.v0, p);
+        const double z = mo ? ev.orbital(mo, false, p[0], p[1], p[2]) : ev.density(p[0], p[1], p[2]);
+        worst = std::max(worst, fabs(z - l)/level);
+      }
+  return worst;
+}
+
+//  Finer sampling where the grid is too coarse (#532).
+static void finer(const string& folder, int core)
+{
+  IPropCalculation *calc;
+  open(folder, calc);
+  Evaluator ev;
+  CHECK(calc && ev.build(calc), (folder + " builds: " + ev.complaint).c_str());
+  if (!calc || ev.symbols.empty()) return;
+  Plane pl;
+  string why;
+  const double right[3] = { 1, 0, 0 }, up[3] = { 0, 1, 0 };
+  CHECK(ev.symbols.size() == 1 ? makeViewPlane(ev.coordsAng, right, up, pl, why)
+        : makePlane(MOLECULAR, ev.coordsAng, ev.atomLabels(), -1, -1, -1, pl, why),
+        "plane for the finer sampling");
+  for (int mo : { 0, core }) {
+    Map plain, m;
+    CHECK(ev.map(pl, mo ? ORBITAL : DENSITY, mo, false, 0.05, 1.5, plain, nullptr, nullptr, false) &&
+          ev.map(pl, mo ? ORBITAL : DENSITY, mo, false, 0.05, 1.5, m), "both maps");
+    CHECK(plain.fine.empty() && !m.fine.empty(), "cells near the nuclei are sampled finer");
+    CHECK(plain.z == m.z, "the numbers on the grid are the same");
+    size_t extra = 0;
+    bool same = true;
+    for (const Fine& f : m.fine) {
+      extra += f.z.size() - 4;
+      for (int b = 0; b <= f.n; b++)
+        for (int a = 0; a <= f.n; a++) {
+          double p[3];
+          pointOn(pl, m.u(f.i) + a*m.step/f.n, m.v(f.j) + b*m.step/f.n, p);
+          const double z = mo ? ev.orbital(mo, false, p[0], p[1], p[2])
+                              : ev.density(p[0], p[1], p[2]);
+          same = same && fabs(z - f.z[b*(f.n + 1) + a]) <= 1e-12*std::max(1.0, fabs(z));
+        }
+      CHECK(m.fineCell(f.i, f.j) == &f, "each fine cell is found by its place");
+    }
+    CHECK(same, "each finer point is the direct evaluation");
+    CHECK(fabs(m.at(m.u(3), m.v(4)) - m.z[4*(size_t)m.nu + 3]) < 1e-9, "a grid point is not interpolated");
+    const double before = lineError(ev, plain, mo), after = lineError(ev, m, mo);
+    fprintf(stderr, "%s MO %d: lines wrong by %.1f %%, with %zu fine cells %.1f %%; %zu points more on %zu\n",
+            folder.substr(folder.rfind('/') + 1).c_str(), mo, 100*before, m.fine.size(),
+            100*after, extra, m.z.size());
+    CHECK(before > (mo ? 0.03 : 0.10), "the plain grid draws the core wrong");
+    CHECK(after < 0.05, "the lines are right to 5 % everywhere");
+    CHECK(extra < 0.25*m.z.size(), "few points are added");
+  }
+}
+
 int main(int argc, char **argv)
 {
   if (argc == 4 && string(argv[1]) == "--molecular-probe")
@@ -286,6 +349,10 @@ int main(int argc, char **argv)
             "the zero contour lies on the radial node");
     }
   }
+
+  finer(root + "/../radialdist-fixtures/ne", 1);
+  finer(root + "/n2", 1);
+  finer(root + "/ethene", 1);
 
   //  N2: every degenerate pair's sum of squares is cylindrical.
   {

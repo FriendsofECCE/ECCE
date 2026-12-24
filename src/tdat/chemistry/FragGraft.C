@@ -2,6 +2,7 @@
 #include "tdat/Smiles.H"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -273,6 +274,81 @@ int defaultJoinHydrogen(const Mol& m)
          if (o >= 0 && m.el[o] == "C") return h;
       }
    return hs[0];
+}
+
+
+bool cutGroup(const Mol& w, int first, Mol& f, vector<int>& removed, int& join,
+              double& order, string& err)
+{
+   const int n = (int)w.el.size();
+   f = Mol();
+   removed.clear();
+   join = -1;
+   order = 0;
+   if (first < 0 || first >= n) { err = "There is no such atom."; return false; }
+   const vector<vector<int> > adj = adjacency(n, w.bonds);
+   if (adj[first].empty()) {
+      err = "That atom is not bonded to anything.";
+      return false;
+   }
+   const bool chosen = chooseAttachment(adj, first, join);
+   // A ring CH can only be cut at its hydrogen, which leaves no fragment.
+   if (!chosen || (w.el[join] == "H" && adj[join].size() == 1 && adj[first].size() > 1)) {
+      bool cuts = false;
+      vector<int> g;
+      for (int a : adj[first]) cuts = cuts || (w.el[a] != "H" && groupBehind(adj, a, first, g));
+      err = cuts ? "The molecule can be cut on two sides of that atom, with equal "
+                   "groups. Choose an atom at the end of the molecule."
+                 : "That atom is in a ring, so it is not a group that can be removed. "
+                   "Choose a hydrogen or the first atom of a side group.";
+      join = -1;
+      return false;
+   }
+   groupBehind(adj, join, first, removed);
+   for (const Bond& b : w.bonds)
+      if ((b.a == first && b.b == join) || (b.b == first && b.a == join)) order = b.order;
+   vector<int> keep, map(n, -1);
+   groupBehind(adj, first, join, keep);
+   sort(keep.begin(), keep.end());
+   for (int i : keep) {
+      map[i] = (int)f.el.size();
+      f.el.push_back(w.el[i]);
+      f.xyz.push_back(w.xyz[i]);
+      f.charge.push_back(i < (int)w.charge.size() ? w.charge[i] : 0);
+   }
+   for (const Bond& b : w.bonds)
+      if (map[b.a] >= 0 && map[b.b] >= 0) f.bonds.push_back({map[b.a], map[b.b], b.order});
+   f.dummy = (int)f.el.size();
+   f.el.push_back("H");
+   f.xyz.push_back(w.xyz[first]);
+   f.charge.push_back(0);
+   f.bonds.push_back({map[join], f.dummy, 1.0});
+   return true;
+}
+
+
+int atomNamed(const vector<string>& el, const string& text, string& err)
+{
+   string sym, num;
+   for (char c : text) {
+      if (isspace((unsigned char)c)) continue;
+      if (isdigit((unsigned char)c)) num += c;
+      else if (isalpha((unsigned char)c) && num.empty())
+         sym += sym.empty() ? toupper((unsigned char)c) : tolower((unsigned char)c);
+      else { num.clear(); break; }
+   }
+   const long i = num.empty() || num.size() > 7 ? 0 : atol(num.c_str());
+   if (i < 1) { err = "Give the atom as in the picture, for example H5."; return -1; }
+   if (i > (long)el.size()) {
+      err = "There is no atom " + num + ": the structure has " +
+            to_string(el.size()) + " atoms.";
+      return -1;
+   }
+   if (!sym.empty() && sym != el[i-1]) {
+      err = "Atom " + num + " is " + el[i-1] + num + ", not " + sym + num + ".";
+      return -1;
+   }
+   return (int)i - 1;
 }
 
 }

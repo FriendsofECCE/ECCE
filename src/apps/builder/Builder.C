@@ -263,6 +263,7 @@ using std::vector;
 #include "ShapeDropDown.H"
 #include "StructLib.H"
 #include "tdat/FragGraft.H"
+#include "FragmentFromCalc.H"
 #include "SymmetryPanel.H"
 #include "TranslatePanel.H"
 #include "VizPropertyPanel.H"
@@ -6243,6 +6244,11 @@ void Builder::OnReplaceGroup(wxCommandEvent& event)
   wxButton *libBtn = new wxButton(&dlg, wxID_ANY, "From the Structure Library...");
   libBtn->Bind(wxEVT_BUTTON, [&dlg](wxCommandEvent&) { dlg.EndModal(wxID_YES); });
   top->Add(libBtn, 0, wxLEFT | wxRIGHT, 6);
+  top->Add(new wxStaticText(&dlg, wxID_ANY,
+      "or a part of another calculation's last geometry:"), 0, wxALL, 6);
+  wxButton *calcBtn = new wxButton(&dlg, wxID_ANY, "From Another Calculation...");
+  calcBtn->Bind(wxEVT_BUTTON, [&dlg](wxCommandEvent&) { dlg.EndModal(wxID_MORE); });
+  top->Add(calcBtn, 0, wxLEFT | wxRIGHT, 6);
   top->Add(dlg.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxALL | wxEXPAND, 6);
   dlg.SetSizerAndFit(top);
   const int rc = dlg.ShowModal();
@@ -6267,6 +6273,13 @@ void Builder::OnReplaceGroup(wxCommandEvent& event)
     if (err.empty()) err = replaceGroupFromLibrary(pick);
   } else if (rc == wxID_OK) {
     err = replaceGroupFromSmiles(string(text->GetValue().ToUTF8()));
+  } else if (rc == wxID_MORE) {
+    // A structure file has no project to start from.
+    const bool stored = p_calculation && !dynamic_cast<AbstractPropCalculation*>(p_calculation);
+    FragmentFromCalc::Dialog fd(this, stored ? p_calculation->getURL().toString() : "");
+    if (fd.ShowModal() != wxID_OK) return;
+    err = replaceGroupWith("", fd.fragment());
+    if (err.empty() && !fd.notes().empty()) showMessage(fd.notes());
   } else {
     return;
   }
@@ -6388,6 +6401,16 @@ string Builder::replaceGroupFromLibrary(int hydrogen)
   string err = libraryFragmentText(hydrogen, text, choices, names);
   if (!err.empty()) return err;
   return replaceGroupWith("", text);
+}
+
+
+string Builder::replaceGroupFromCalc(const string& url, const string& atom, string& notes)
+{
+  FragmentFromCalc::Source src;
+  string text;
+  string err = FragmentFromCalc::read(EcceURL(url), src);
+  if (err.empty()) err = FragmentFromCalc::cut(src, atom, text, notes);
+  return err.empty() ? replaceGroupWith("", text) : err;
 }
 
 

@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <unordered_map>
 #include <memory>
+#include <thread>
 
 #include "tdat/DensityPlane.H"
 #include "tdat/EspField.H"
@@ -373,50 +375,88 @@ double mapWindow(const Plane& plane, const vector<double>& c, double margin,
 //----------------------------------------------------------------------
 //  Contours
 
-vector<Segment> contour(const Map& m, double level)
+//  Marching squares in one cell; z00 .. z11 are its corner values.
+static void march(double level, double u0, double v0, double u1, double v1,
+                  double z00, double z10, double z11, double z01, vector<Segment>& out)
 {
-  vector<Segment> out;
-  if (m.nu < 2 || m.nv < 2) return out;
-  auto Z = [&](int i, int j) { return m.z[(size_t)j*m.nu + i]; };
   //  The crossing on an edge from (ua,va,za) to (ub,vb,zb).
   auto cut = [&](double ua, double va, double za, double ub, double vb,
                  double zb, double& u, double& v) {
     const double t = (level - za) / (zb - za);
     u = ua + t*(ub - ua);  v = va + t*(vb - va);
   };
+  const int code = (z00 >= level ? 1 : 0) | (z10 >= level ? 2 : 0) |
+                   (z11 >= level ? 4 : 0) | (z01 >= level ? 8 : 0);
+  if (code == 0 || code == 15) return;
+  double e[4][2];   // bottom, right, top, left
+  bool have[4] = { (code & 1) != ((code >> 1) & 1),
+                   ((code >> 1) & 1) != ((code >> 2) & 1),
+                   ((code >> 2) & 1) != ((code >> 3) & 1),
+                   ((code >> 3) & 1) != (code & 1) };
+  if (have[0]) cut(u0, v0, z00, u1, v0, z10, e[0][0], e[0][1]);
+  if (have[1]) cut(u1, v0, z10, u1, v1, z11, e[1][0], e[1][1]);
+  if (have[2]) cut(u1, v1, z11, u0, v1, z01, e[2][0], e[2][1]);
+  if (have[3]) cut(u0, v1, z01, u0, v0, z00, e[3][0], e[3][1]);
+  int ends[4], n = 0;
+  for (int k = 0; k < 4; k++) if (have[k]) ends[n++] = k;
+  auto add = [&](int p, int q) {
+    out.push_back(Segment{ e[p][0], e[p][1], e[q][0], e[q][1] });
+  };
+  if (n == 2) {
+    add(ends[0], ends[1]);
+  } else if (n == 4) {
+    //  Saddle: the cell's mean decides which corners are joined.
+    const bool centreHigh = 0.25*(z00 + z10 + z11 + z01) >= level;
+    const bool lowHigh = code == 5;   // 00 and 11 are high
+    if (centreHigh == lowHigh) { add(0, 1); add(2, 3); }
+    else                       { add(0, 3); add(1, 2); }
+  }
+}
+
+vector<Segment> contour(const Map& m, double level)
+{
+  vector<Segment> out;
+  if (m.nu < 2 || m.nv < 2) return out;
+  auto Z = [&](int i, int j) { return m.z[(size_t)j*m.nu + i]; };
   for (int j = 0; j + 1 < m.nv; j++)
     for (int i = 0; i + 1 < m.nu; i++) {
-      const double z00 = Z(i, j), z10 = Z(i+1, j), z11 = Z(i+1, j+1),
-                   z01 = Z(i, j+1);
-      const int code = (z00 >= level ? 1 : 0) | (z10 >= level ? 2 : 0) |
-                       (z11 >= level ? 4 : 0) | (z01 >= level ? 8 : 0);
-      if (code == 0 || code == 15) continue;
-      const double u0 = m.u(i), u1 = m.u(i+1), v0 = m.v(j), v1 = m.v(j+1);
-      double e[4][2];   // bottom, right, top, left
-      bool have[4] = { (code & 1) != ((code >> 1) & 1),
-                       ((code >> 1) & 1) != ((code >> 2) & 1),
-                       ((code >> 2) & 1) != ((code >> 3) & 1),
-                       ((code >> 3) & 1) != (code & 1) };
-      if (have[0]) cut(u0, v0, z00, u1, v0, z10, e[0][0], e[0][1]);
-      if (have[1]) cut(u1, v0, z10, u1, v1, z11, e[1][0], e[1][1]);
-      if (have[2]) cut(u1, v1, z11, u0, v1, z01, e[2][0], e[2][1]);
-      if (have[3]) cut(u0, v1, z01, u0, v0, z00, e[3][0], e[3][1]);
-      int ends[4], n = 0;
-      for (int k = 0; k < 4; k++) if (have[k]) ends[n++] = k;
-      auto add = [&](int p, int q) {
-        out.push_back(Segment{ e[p][0], e[p][1], e[q][0], e[q][1] });
-      };
-      if (n == 2) {
-        add(ends[0], ends[1]);
-      } else if (n == 4) {
-        //  Saddle: the cell's mean decides which corners are joined.
-        const bool centreHigh = 0.25*(z00 + z10 + z11 + z01) >= level;
-        const bool lowHigh = code == 5;   // 00 and 11 are high
-        if (centreHigh == lowHigh) { add(0, 1); add(2, 3); }
-        else                       { add(0, 3); add(1, 2); }
+      const Fine *f = m.fineCell(i, j);
+      if (!f) {
+        march(level, m.u(i), m.v(j), m.u(i+1), m.v(j+1),
+              Z(i, j), Z(i+1, j), Z(i+1, j+1), Z(i, j+1), out);
+        continue;
       }
+      const double h = m.step/f->n;
+      for (int b = 0; b < f->n; b++)
+        for (int a = 0; a < f->n; a++) {
+          const double *z = &f->z[(size_t)b*(f->n + 1) + a], *up = z + f->n + 1;
+          march(level, m.u(i) + a*h, m.v(j) + b*h, m.u(i) + (a+1)*h, m.v(j) + (b+1)*h,
+                z[0], z[1], up[1], up[0], out);
+        }
     }
   return out;
+}
+
+double Map::at(double pu, double pv) const
+{
+  auto split = [](double g, int n, int& k) {
+    g = std::max(0.0, std::min(n - 1.0, g));
+    k = std::min(n - 2, (int)g);
+    return g - k;
+  };
+  int i, j;
+  const double fi = split((pu - u0)/step, nu, i), fj = split((pv - v0)/step, nv, j);
+  auto mix = [](double a, double b, double z00, double z10, double z01, double z11) {
+    return (1-b)*((1-a)*z00 + a*z10) + b*((1-a)*z01 + a*z11);
+  };
+  if (const Fine *f = fineCell(i, j)) {
+    int a, b;
+    const double fa = split(fi*f->n, f->n + 1, a), fb = split(fj*f->n, f->n + 1, b);
+    const double *q = &f->z[(size_t)b*(f->n + 1) + a], *up = q + f->n + 1;
+    return mix(fa, fb, q[0], q[1], up[0], up[1]);
+  }
+  const double *q = &z[(size_t)j*nu + i], *up = q + nu;
+  return mix(fi, fj, q[0], q[1], up[0], up[1]);
 }
 
 vector<double> densityLevels(double zmax, int maxLevels)
@@ -958,7 +998,7 @@ void Evaluator::fieldsAt(double x, double y, double z, FieldPoint& out) const
 bool Evaluator::map(const Plane& plane, Quantity q, int mo, bool beta,
                     double step, double margin, Map& out,
                     std::function<bool(double)> onRow,
-                    const double *win) const
+                    const double *win, bool refine) const
 {
   out = Map();
   out.quantity = q; out.mo = mo; out.beta = beta; out.plane = plane;
@@ -1029,23 +1069,21 @@ bool Evaluator::map(const Plane& plane, Quantity q, int mo, bool beta,
     out.title = isDifference() ? differenceTitle() : "Total electron density";
   }
 
-  vector<double> phi;
-  for (int j = 0; j < out.nv; j++) {
-    for (int i = 0; i < out.nu; i++) {
-      double p[3];
-      pointOn(plane, out.u(i), out.v(j), p);
-      double val;
-      if (q == DENSITY) val = density(p[0], p[1], p[2]);
-      else if (q == ORBITAL) val = orbital(mo, beta, p[0], p[1], p[2]);
-      else {
-        val = 0.0;
-        for (size_t s = 0; s < set.size(); s++) {
-          const double psi = orbital(set[s], beta, p[0], p[1], p[2]);
-          val += psi*psi;
-        }
-      }
-      out.z[(size_t)j*out.nu + i] = val;
+  auto value = [&](double u, double v) {
+    double p[3];
+    pointOn(plane, u, v, p);
+    if (q == DENSITY) return density(p[0], p[1], p[2]);
+    if (q == ORBITAL) return orbital(mo, beta, p[0], p[1], p[2]);
+    double val = 0.0;
+    for (size_t s = 0; s < set.size(); s++) {
+      const double psi = orbital(set[s], beta, p[0], p[1], p[2]);
+      val += psi*psi;
     }
+    return val;
+  };
+  for (int j = 0; j < out.nv; j++) {
+    for (int i = 0; i < out.nu; i++)
+      out.z[(size_t)j*out.nu + i] = value(out.u(i), out.v(j));
     if (onRow && !onRow((j + 1.0)/out.nv)) return false;
   }
   out.zmin = *std::min_element(out.z.begin(), out.z.end());
@@ -1059,7 +1097,123 @@ bool Evaluator::map(const Plane& plane, Quantity q, int mo, bool beta,
     out.colourLimit = a[(size_t)(0.99*(a.size() - 1))];
     if (!(out.colourLimit > 0)) out.colourLimit = std::max(fabs(out.zmin), fabs(out.zmax));
   }
+  if (refine) refineMap(out, value);
   return true;
+}
+
+//  The error of a straight line across a cell is an eighth of the second
+//  difference, which the grid gives without a new evaluation.  A cell that a
+//  line can cross is cut so finely that this error stays below REFINE_ERROR
+//  of the value; the levels double, so a line is then right to 6 % of the gap
+//  to the next one.
+//  The cell that holds a nucleus is always cut: a core can fit between the
+//  points of the grid.
+void Evaluator::refineMap(Map& m, const std::function<double(double, double)>& value) const
+{
+  const double REFINE_ERROR = 0.04, NUCLEUS_NEAR = 0.15;   // relative; A off the plane
+  const int CUTS[] = { 2, 3, 4, 6, 8 }, FINEST = 8, LATTICE = 24;   // LATTICE: a multiple of each cut
+  if (m.nu < 3 || m.nv < 3) return;
+  auto Z = [&](int i, int j) { return m.z[(size_t)j*m.nu + i]; };
+
+  vector<double> lines;
+  double low = 0;
+  if (!m.difference) {
+    Map peak = Map();
+    peak.quantity = m.quantity;  peak.zmin = m.zmin;  peak.zmax = m.zmax;
+    for (const Mark& a : m.atoms) {
+      const int i = (int)floor((a.u - m.u0)/m.step), j = (int)floor((a.v - m.v0)/m.step);
+      if (fabs(a.off) > NUCLEUS_NEAR || i < 0 || j < 0 || i > m.nu - 2 || j > m.nv - 2) continue;
+      const double z = value(a.u, a.v);
+      peak.zmin = std::min(peak.zmin, z);  peak.zmax = std::max(peak.zmax, z);
+    }
+    m.zmin = peak.zmin;  m.zmax = peak.zmax;
+    bool scaled;
+    lines = mapLevels(peak, scaled);
+    if (lines.empty()) return;
+    low = lines.front();
+    if (m.quantity == ORBITAL) {
+      const vector<double> plus = lines;
+      lines.assign(1, 0.0);                             // the node
+      for (double l : plus) { lines.push_back(l); lines.push_back(-l); }
+      std::sort(lines.begin(), lines.end());
+    }
+  } else {
+    low = m.colourLimit;       // coloured, without lines
+  }
+
+  auto bend = [&](int i, int j) {
+    const int a = std::max(1, std::min(m.nu - 2, i)), b = std::max(1, std::min(m.nv - 2, j));
+    return fabs(Z(a-1, j) - 2*Z(a, j) + Z(a+1, j)) + fabs(Z(i, b-1) - 2*Z(i, b) + Z(i, b+1));
+  };
+  vector<int> cut((size_t)m.nu*m.nv, 1);
+  for (int j = 0; j + 1 < m.nv; j++)
+    for (int i = 0; i + 1 < m.nu; i++) {
+      const double err = std::max(std::max(bend(i, j), bend(i+1, j)),
+                                  std::max(bend(i, j+1), bend(i+1, j+1)))/8;
+      double zlo = 1e300, zhi = -1e300;
+      for (double z : { Z(i, j), Z(i+1, j), Z(i, j+1), Z(i+1, j+1) }) {
+        zlo = std::min(zlo, z);  zhi = std::max(zhi, z);
+      }
+      const double top = std::max(fabs(zlo), fabs(zhi));
+      if (!m.difference) {
+        const auto next = std::lower_bound(lines.begin(), lines.end(), zlo - err);
+        if (next == lines.end() || *next > zhi + err) continue;
+      }
+      const double ratio = err/(REFINE_ERROR*std::max(top, low));
+      int n = 1;
+      if (ratio > 1)
+        for (int c : CUTS) { n = c; if (n*n >= ratio) break; }
+      cut[(size_t)j*m.nu + i] = n;
+    }
+  for (const Mark& a : m.atoms) {
+    const int i = (int)floor((a.u - m.u0)/m.step), j = (int)floor((a.v - m.v0)/m.step);
+    if (fabs(a.off) > NUCLEUS_NEAR || i < 0 || j < 0 || i > m.nu - 2 || j > m.nv - 2) continue;
+    cut[(size_t)j*m.nu + i] = FINEST;
+  }
+
+  //  Neighbouring cells share the points on their common edge, so the points
+  //  are listed once and then evaluated, on several cores when there are many.
+  struct Point { double u, v, z; };
+  vector<Point> points;
+  std::unordered_map<long, size_t> known;
+  vector< vector<size_t> > use;                 // per fine cell, its points
+  const size_t CORNER = (size_t)-1;
+  for (int j = 0; j + 1 < m.nv; j++)
+    for (int i = 0; i + 1 < m.nu; i++) {
+      const int n = cut[(size_t)j*m.nu + i];
+      if (n < 2) continue;
+      if (m.fineAt.empty()) m.fineAt.assign((size_t)m.nu*m.nv, -1);
+      m.fineAt[(size_t)j*m.nu + i] = (int)m.fine.size();
+      m.fine.push_back(Fine());
+      Fine& f = m.fine.back();
+      f.i = i;  f.j = j;  f.n = n;
+      f.z.resize((size_t)(n + 1)*(n + 1));
+      use.push_back(vector<size_t>(f.z.size(), CORNER));
+      for (int b = 0; b <= n; b++)
+        for (int a = 0; a <= n; a++) {
+          const size_t at = (size_t)b*(n + 1) + a;
+          if (a % n == 0 && b % n == 0) { f.z[at] = Z(i + a/n, j + b/n); continue; }
+          const int s = LATTICE/n;
+          const long key = ((long)j*LATTICE + b*s)*((long)m.nu*LATTICE + 1) + (long)i*LATTICE + a*s;
+          const auto put = known.insert({ key, points.size() });
+          if (put.second) points.push_back({ m.u(i) + a*m.step/n, m.v(j) + b*m.step/n, 0.0 });
+          use.back()[at] = put.first->second;
+        }
+    }
+  const size_t workers = points.size() < 200 ? 1
+      : std::max(1u, std::min(4u, std::thread::hardware_concurrency()));
+  auto work = [&](size_t first) {
+    for (size_t k = first; k < points.size(); k += workers)
+      points[k].z = value(points[k].u, points[k].v);
+  };
+  vector<std::thread> team;
+  for (size_t w = 1; w < workers; w++) team.emplace_back(work, w);
+  work(0);
+  for (std::thread& t : team) t.join();
+  for (const Point& p : points) { m.zmin = std::min(m.zmin, p.z);  m.zmax = std::max(m.zmax, p.z); }
+  for (size_t c = 0; c < m.fine.size(); c++)
+    for (size_t k = 0; k < use[c].size(); k++)
+      if (use[c][k] != CORNER) m.fine[c].z[k] = points[use[c][k]].z;
 }
 
 }  // namespace DensityPlane

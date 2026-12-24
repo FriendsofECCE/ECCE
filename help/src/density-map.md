@@ -153,6 +153,10 @@ the density of the π electrons above the ring.
   turned by 90° (one axis counts downwards from left to right) and the key is a
   row under the map. **This view** is never turned: it keeps the directions of
   the screen.
+- The field is calculated on a grid of points 0.05 Å apart (0.1 Å for more than
+  20 atoms). Near the nuclei, where it changes fast, ECCE adds points up to
+  eight times closer, so the contours of a core orbital and of the density at a
+  heavy atom are smooth. The exported CSV file has the points of the grid only.
 - The tick marks are 1, 2, 5 or 10 Å apart, depending on the scale.
 - Atoms lying in the plane are black and labelled. Atoms off the plane are
   faint; every atom within 1.5 Å of the plane is labelled, in every plane

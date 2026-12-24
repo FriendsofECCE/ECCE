@@ -96,6 +96,14 @@ namespace DensityPlane
   // off: distance to the plane; defines: one of the atoms the plane was picked through
   struct Mark { string label; double u, v, off; bool defines = false; };
 
+  /** One grid cell sampled finer, n x n: the field near a nucleus changes
+   *  too fast for straight lines between the points of the grid. */
+  struct Fine
+  {
+    int i, j, n;
+    vector<double> z;   // z[b*(n+1) + a] at (u(i) + a*step/n, v(j) + b*step/n)
+  };
+
   struct Map
   {
     Quantity quantity;
@@ -104,7 +112,9 @@ namespace DensityPlane
     int  nu, nv;
     double u0, v0, step;
     vector<double> z;   // z[j*nu + i] at (u0 + i*step, v0 + j*step)
-    double zmin, zmax;
+    double zmin, zmax;  // of the grid and the fine cells
+    vector<Fine> fine;
+    vector<int> fineAt; // per cell, j*nu + i: its index in fine, or -1; empty if none
     Plane plane;
     vector<Mark> atoms;
     bool difference;    // a density difference: signed, drawn on a diverging scale
@@ -115,6 +125,12 @@ namespace DensityPlane
     Map();
     double u(int i) const { return u0 + i*step; }
     double v(int j) const { return v0 + j*step; }
+    const Fine *fineCell(int i, int j) const {
+      const int k = fineAt.empty() ? -1 : fineAt[(size_t)j*nu + i];
+      return k < 0 ? 0 : &fine[k];
+    }
+    /** Linear interpolation at (u, v), clamped to the window. */
+    double at(double u, double v) const;
   };
 
   /** The window the atoms need on the plane: extent + margin, A. */
@@ -281,14 +297,16 @@ namespace DensityPlane
        * Evaluate on a plane.  The window is the atoms' extent plus
        * `margin`.  onRow gets 0..1 and returns false to stop (false is
        * then returned and the map is incomplete).  `win` (u0, u1, v0, v1 in
-       * A) replaces the atoms' window, for a zoomed map.
+       * A) replaces the atoms' window, for a zoomed map.  `refine` samples
+       * the cells finer in which the field bends too much for the grid.
        */
       bool map(const Plane& plane, Quantity q, int mo, bool beta,
                double step, double margin, Map& out,
                std::function<bool(double)> onRow = nullptr,
-               const double *win = nullptr) const;
+               const double *win = nullptr, bool refine = true) const;
 
     private:
+      void refineMap(Map& out, const std::function<double(double, double)>& value) const;
       vector< std::shared_ptr<const Evaluator> > p_fragments;
       vector<string> p_fragmentNames;
       struct FreeAtom { std::shared_ptr<const FreeAtoms::Atom> atom; double at[3]; };   // bohr

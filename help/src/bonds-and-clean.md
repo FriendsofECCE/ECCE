@@ -90,6 +90,18 @@ from a list by atom name. The piece keeps its own geometry, is placed the same
 way as a SMILES group, and **Edit > Undo** takes the whole replacement back in
 one step.
 
+The fragment can also come from another calculation: press **From Another
+Calculation...**. Choose the calculation in the list on the left; its last
+geometry is drawn, and dragging turns it. Click the hydrogen that the new bond
+replaces, or type its name, such as `H5`. To leave out a larger end group, such
+as a methyl group, click its first atom. The atoms left out are drawn dashed,
+and the atom that will be joined has a red ring. The rest of the molecule
+becomes the new group, with the geometry it has in that calculation.
+
+ECCE warns when the fragment brings a charge, when that calculation has
+unpaired electrons, and when the bond that is cut is a double bond. Check the
+charge and the spin multiplicity of your calculation then.
+
 ## Distorting the bonds to one atom
 
 To start a small distortion, such as a Jahn-Teller elongation or a polaron
