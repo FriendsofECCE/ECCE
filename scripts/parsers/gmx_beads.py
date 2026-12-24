@@ -21,8 +21,18 @@ def colour(kind):
     return next((c for start, c in COLOURS if any(n.startswith(start) for n in names)), '#c0c0c0')
 
 
-def preprocessed(path, defined, depth=0):
-    """(section, fields) of the lines of a topology, with what it includes."""
+def library(name, path):
+    """An include that is not beside its file: with the topology, or GROMACS's own."""
+    data = os.environ.get('GMXDATA')
+    dirs = [os.path.dirname(path), os.environ.get('GMXLIB'), data and os.path.join(data, 'top'),
+            '/usr/share/gromacs/top']
+    return next((f for f in (os.path.join(d, name) for d in dirs if d is not None) if os.path.isfile(f)), None)
+
+
+def preprocessed(path, defined, depth=0, missing=None, top=None):
+    """(section, fields) of the lines of a topology, with what it includes.
+    With a list, missing gets the includes that are nowhere on this computer."""
+    top = top or path
     keep, section = [], ''
     with open(path, encoding='latin-1') as f:
         text = re.sub(r'\\[ \t]*\r?\n', ' ', f.read())
@@ -46,9 +56,13 @@ def preprocessed(path, defined, depth=0):
                 defined.discard(name)
             elif word[:1] == ['include'] and depth < 20:
                 other = os.path.join(os.path.dirname(path), name.strip('"<>'))
+                if missing is not None and not os.path.isfile(other):
+                    other = library(name.strip('"<>'), top) or ''
+                    if not other:
+                        missing.append(name.strip('"<>'))
                 if os.path.isfile(other):
                     # A section goes on after an #include that opens none.
-                    for section, row in preprocessed(other, defined, depth + 1):
+                    for section, row in preprocessed(other, defined, depth + 1, missing, top):
                         yield section, row
         elif word and all(keep):
             head = re.match(r'\[\s*(\w+)\s*\]', line)

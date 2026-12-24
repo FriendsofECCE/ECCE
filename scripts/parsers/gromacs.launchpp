@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 import gmx_beads
+import gmx_check
 import gmx_ions
 import grompp_warn
 import md_structure
@@ -42,7 +43,16 @@ def nonempty(path):
         return False
 
 
-def warn_and_exit(tool, detail, original=''):
+def warn_own(found):
+    """What ECCE's own check found; like grompp's message, the user decides."""
+    if found:
+        emit('ECCE-LAUNCH-WARNING\nECCE found this in the inputs:\n\n' +
+             '\n'.join('- ' + text for text, _ in found) + '\n')
+
+
+def warn_and_exit(tool, detail, original='', also=()):
+    if also:
+        detail += '\n\nECCE also found this in the inputs:\n\n' + '\n'.join('- ' + text for text, _ in also)
     emit('ECCE-LAUNCH-WARNING\nThe job will stop at {} with this error:\n\n{}\n'.format(tool, detail))
     if original:
         emit('ECCE-ORIGINAL-MESSAGE\n' + original + '\n')
@@ -161,7 +171,8 @@ def check_prepare(mdp, gmx):
     recipe = dict(FF='amber99sb-ildn', WATER='tip3p', IGNH='1', MERGE='0')
     try:
         for line in read(mdp).split('\n'):
-            m = re.match(r'^\s*([A-Z]+)=(\S*)\s*$', line, re.ASCII)
+            m = (re.match(r'^\s*([A-Z]+)=(\S*)\s*$', line, re.ASCII) or
+                 re.match(r'^(SIZE)=(.*)$', line))           # three numbers
             if m:
                 recipe[m[1]] = m[2]
     except OSError:
@@ -176,8 +187,10 @@ def check_prepare(mdp, gmx):
     if not pdbs:
         emit('Prepare needs the protein structure (a .pdb file) and it is not here.\n', sys.stderr)
         return 1
+    found = gmx_check.prepare(recipe, pdbs[0])
     if not gmx:
         emit("gmx is not on this machine, so pdb2gmx is not tried here; it runs on the job's machine.\n")
+        warn_own(found)
         return 0
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
         pdb = os.path.join(tmp, 'in.pdb')
@@ -192,24 +205,25 @@ def check_prepare(mdp, gmx):
         status, out = run(cmd, tmp)
         if status:
             warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' +
-                          diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'))
+                          diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'), also=found)
     emit('pdb2gmx accepted the structure.\n')
+    warn_own(found)
     return 0
 
 
-def judge(status, out, command, intended):
+def judge(status, out, command, intended, also=()):
     """Report what stops the job; return the warnings that do not."""
     if status:
         msg = diagnostic(out, r'^(ERROR|WARNING|Fatal error)')
         named = grompp_warn.translate(msg)
-        warn_and_exit('grompp', command + '\n\n' + named, msg if named != msg else '')
+        warn_and_exit('grompp', command + '\n\n' + named, msg if named != msg else '', also)
     warnings = grompp_warn.parse(out, intended)
     stop = [w for w in warnings if not w['harmless']]
     if stop:
         body = '\n\n'.join(grompp_warn.explain(w) or grompp_warn.translate(w['text']) for w in stop)
         original = '\n\n'.join(w['head'] + '\n  ' + w['text'] for w in stop) if body != '\n\n'.join(
             w['text'] for w in stop) else ''
-        warn_and_exit('grompp', body, original)
+        warn_and_exit('grompp', body, original, also)
     return warnings
 
 
@@ -223,6 +237,38 @@ def read_remote(path):
     emit('grompp accepted the inputs on the compute machine.\n')
     for w in warnings:
         emit('Warning from grompp, which does not stop the job: ' + w['text'] + '\n')
+    return 0
+
+
+def own_checks(mdp, ndx):
+    with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as work:
+        stage(work)
+        return gmx_check.check(work, mdp, ndx)
+
+
+def verify(name):
+    """For the Verify button: what Launch would say, as text for the user.
+
+    The same script as at Launch does the work, so the two cannot differ."""
+    with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
+        params = os.path.join(tmp, 'params')
+        write(params, 'inputFile: ' + name + '\n')
+        env = dict(os.environ)
+        env.pop('ECCE_REMOTE_CHECK', None)
+        done = subprocess.run([sys.executable, os.path.abspath(__file__), '-p', params], env=env,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out, err = [t.decode('utf-8', 'surrogateescape').replace('\r\n', '\n') for t in (done.stdout, done.stderr)]
+    before, _, warning = out.partition('ECCE-LAUNCH-WARNING\n')
+    if done.returncode:
+        emit(err.replace('gromacs.mkndx: ', '').strip() + '\n')
+    elif warning:
+        emit(warning.replace('ECCE-ORIGINAL-MESSAGE\n', "\nGROMACS's own message:\n\n").strip() + '\n')
+    else:
+        emit('The checks found nothing wrong.\n')
+    tried = shutil.which('gmx') and 'not tried here' not in before
+    program = 'pdb2gmx' if name.endswith('.gmxprep') else 'grompp'
+    emit('\n' + ("GROMACS's own check (%s) ran on this computer.\n" % program if tried and not done.returncode else
+                 "GROMACS's own check (%s) runs on the compute machine, before the job.\n" % program))
     return 0
 
 
@@ -240,6 +286,8 @@ def main(args):
             elif key == 'p':
                 params_path = arg or (args.pop(0) if args else None)
                 arg = ''
+            elif key == 'c':
+                return verify(arg or (args.pop(0) if args else 'gromacs.mdp'))
             elif key == 'r':
                 remote = arg or (args.pop(0) if args else None)
                 arg = ''
@@ -280,11 +328,13 @@ def main(args):
         return 1
     adopt_beads(mdp)
     ndx = index_file(mdp)
+    found = own_checks(mdp, ndx)
     if not gmx or os.environ.get('ECCE_REMOTE_CHECK'):
         # Launch then runs gromacs.remotecheck on the job's machine.  The variable
         # asks for that although gmx is here (another version, or a test).
         emit("ECCE-REMOTE-CHECK\ngmx is not on this machine, so the inputs are not checked here; "
              "grompp runs on the job's machine.\n")
+        warn_own(found)
         return 0
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
         work = os.path.join(tmp, 'run')
@@ -297,8 +347,11 @@ def main(args):
         cmd += ['-o', tmp + '/check.tpr', '-po', tmp + '/mdout.mdp', '-maxwarn', '999']
         status, out = run(cmd, work)
         intended = 'ECCE-NETCHARGE-INTENDED' in read(os.path.join(work, 'topol.top'))
-        judge(status, out, 'command: ' + ' '.join(cmd), intended)
+        # What grompp judges itself it has judged: no second opinion.
+        found = [f for f in found if not f[1]]
+        judge(status, out, 'command: ' + ' '.join(cmd), intended, found)
     emit('grompp accepted the inputs.\n')
+    warn_own(found)
     return 0
 
 

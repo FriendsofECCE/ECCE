@@ -38,6 +38,7 @@ class Topology:
     def __init__(self, defined):
         self.defined = defined
         self.visited = set()
+        self.missing = False
         self.atoms = {}
         self.order = []
 
@@ -89,6 +90,8 @@ class Topology:
                 found = self.include(inc[1], os.path.dirname(path) or '.')
                 if found:
                     self.read(found)
+                else:
+                    self.missing = True
             elif re.match(r'^\s*#', line, re.ASCII):
                 continue
             elif section:
@@ -132,11 +135,12 @@ def main(args):
     if lines and not lines[-1]:
         lines.pop()
     n = int(number(lines[1])) if len(lines) > 1 else 0
-    residues, xyz = [], []
+    residues, numbers, xyz = [], [], []
     for line in lines[2:2 + n]:
         # GRO columns count bytes even when a field contains multibyte text.
         line = line.encode('utf-8', 'surrogateescape')
         residues.append(line[5:10].decode('utf-8', 'surrogateescape').strip(WS))
+        numbers.append(line[:5])
         xyz.append([number(line[20 + 8 * i:28 + 8 * i].decode('utf-8', 'surrogateescape')) for i in range(3)])
     if len(residues) != n or n == 0:
         fail('gromacs.mkndx: {} lists {} atoms, not the {} it declares.'.format(gro, len(residues), n), 255 if len(residues) != n else errno.ENOTTY)
@@ -154,6 +158,12 @@ def main(args):
             mol_atoms, at = {}, 0
             for mol, count in topology.order:
                 size = topology.atoms.get(mol, 0)
+                if not size and count and topology.missing and residues[at:at + 1] == [mol]:
+                    # GROMACS's own library (water, ions) may not be on this
+                    # computer; such a molecule is one residue of its name.
+                    size = 1
+                    while at + size < n and (numbers[at + size], residues[at + size]) == (numbers[at], mol):
+                        size += 1
                 if not size:
                     fail('gromacs.mkndx: molecule {} of the topology has no [ atoms ] that could be found, '
                          'so the atoms of {} cannot be placed.'.format(mol, name), 255)
