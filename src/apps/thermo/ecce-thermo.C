@@ -141,10 +141,13 @@ bool parseSide(const string& side, vector<Term>& out)
 {
   size_t pos = 0;
   while (pos <= side.size()) {
-    size_t end = side.find(',', pos);
-    if (end == string::npos) end = side.size();
+    size_t end = side.find(',', pos), next = end + 1;
+    // "a + b" too; a plus sign without spaces belongs to a name (Na+).
+    const size_t plus = side.find(" + ", pos);
+    if (plus < end) { end = plus; next = plus + 3; }
+    if (end == string::npos) { end = side.size(); next = end + 1; }
     string item = side.substr(pos, end - pos);
-    pos = end + 1;
+    pos = next;
     // "a -> b" and "a, b" are written with spaces
     const size_t first = item.find_first_not_of(" \t");
     item = first == string::npos ? string()
@@ -221,8 +224,9 @@ int run(const vector<string>& urls, double T, ThermoStandardState ss,
         std::printf("note: %s (%s)\n", n.c_str(), c.name.c_str());
     // delta G = sum(products coeff*G) - sum(reactants coeff*G)
     std::vector<std::pair<string, double> > dg;   // (treatment, hartree)
+    std::vector<std::pair<double, double> > dhs;  // (hartree, J/mol/K)
     for (const TreatmentSpec& tr : trs) {
-      double d = 0.0;
+      double d = 0.0, dH = 0.0, dS = 0.0;
       bool missing = false;
       ThermoResult r;
       for (const Term& t : lhs) {
@@ -230,15 +234,20 @@ int run(const vector<string>& urls, double T, ThermoStandardState ss,
         if (!c) { missing = true; std::printf("error: no calc named '%s'\n", t.name.c_str()); break; }
         if (!computeChecked(c->in, T, ss, tr, r)) return 1;
         d -= t.coeff * r.G;
+        dH -= t.coeff * r.H;
+        dS -= t.coeff * r.S;
       }
       for (const Term& t : rhs) {
         const Calc* c = byName[t.name];
         if (!c) { missing = true; std::printf("error: no calc named '%s'\n", t.name.c_str()); break; }
         if (!computeChecked(c->in, T, ss, tr, r)) return 1;
         d += t.coeff * r.G;
+        dH += t.coeff * r.H;
+        dS += t.coeff * r.S;
       }
       if (missing) return 1;
       dg.push_back(std::make_pair(tr.cli, d));
+      dhs.push_back(std::make_pair(dH, dS));
     }
     double lo = dg[0].second, hi = dg[0].second;
     for (const auto& e : dg) { lo = std::min(lo, e.second); hi = std::max(hi, e.second); }
@@ -248,6 +257,14 @@ int run(const vector<string>& urls, double T, ThermoStandardState ss,
       for (size_t i = 0; i < dg.size(); i++)
         std::printf("    %s: %.6f%s\n", jstr(dg[i].first).c_str(), dg[i].second,
                     i + 1 < dg.size() ? "," : "");
+      std::printf("  },\n  \"deltaH\": {\n");
+      for (size_t i = 0; i < dg.size(); i++)
+        std::printf("    %s: %.6f%s\n", jstr(dg[i].first).c_str(), dhs[i].first,
+                    i + 1 < dg.size() ? "," : "");
+      std::printf("  },\n  \"deltaS_J_mol_K\": {\n");
+      for (size_t i = 0; i < dg.size(); i++)
+        std::printf("    %s: %.2f%s\n", jstr(dg[i].first).c_str(), dhs[i].second,
+                    i + 1 < dg.size() ? "," : "");
       std::printf("  },\n  \"spread_kJ_per_mol\": %.3f\n}\n", (hi - lo) * KJ_PER_HARTREE);
     } else {
       std::printf("reaction delta G over treatments (T = %.2f K, %s):\n", T,
@@ -255,6 +272,10 @@ int run(const vector<string>& urls, double T, ThermoStandardState ss,
       for (const auto& e : dg)
         std::printf("  %-18s %s\n", e.first.c_str(), fmtG(e.second).c_str());
       std::printf("  spread: %.3f kJ/mol\n", (hi - lo) * KJ_PER_HARTREE);
+      std::printf("reaction delta H and delta S:\n");
+      for (size_t i = 0; i < dg.size(); i++)
+        std::printf("  %-18s %s   %.1f J/(mol K)\n", dg[i].first.c_str(),
+                    fmtG(dhs[i].first).c_str(), dhs[i].second);
     }
     return 0;
   }

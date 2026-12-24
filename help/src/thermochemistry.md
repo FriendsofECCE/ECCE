@@ -101,3 +101,6 @@ ln 2 / k; for two reactants it is for the second one held at 1 M (or 1 atm).
 Conventional theory has no recrossing or variational correction, and the
 tunnelling factor is for a one-dimensional barrier. For a barrier near zero or
 a very flat potential the numbers are an estimate only.
+
+The command `ecce-thermo A B C --reaction "A + B -> C"` prints ΔG, ΔH and ΔS of
+a reaction between stored calculations, in kJ/mol, kcal/mol and J/(mol K).
