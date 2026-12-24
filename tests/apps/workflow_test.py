@@ -463,6 +463,8 @@ def run_joins(display, data, work, shots):
         "workflowsash 9999",
         "size 1000 640",
         "workflowsash",
+        "size 1366 768",
+        "workflowsash",
     ]
     script = os.path.join(work, "commands-joins")
     with open(script, "w") as handle:
@@ -581,8 +583,13 @@ def run_joins(display, data, work, shots):
           int(sash[4].get("sash", -1)) == 500,
           "workflowsash answered %r" % sash)
     check("both panes stay usable at 1366 x 768 and in a small window",
-          len(small) == 3 and all(int(entry.get("canvas-height", -1)) >= 120 and
-                                  int(entry.get("table", -1)) >= 80 for entry in small),
+          len(small) == 4 and all(int(entry.get("canvas-height", -1)) >= least and
+                                  int(entry.get("table", -1)) >= 80
+                                  for entry, least in zip(small, (120, 120, 80, 120))),
+          "workflowsash answered %r" % small)
+    check("a small window does not change the stored place of the divider",
+          len(small) == 4 and small[1].get("saved") == small[2].get("saved") and
+          small[3].get("sash") == small[1].get("sash"),
           "workflowsash answered %r" % small)
     for image in (png, vertical_png):
         check("orientation screenshot exists: " + image,

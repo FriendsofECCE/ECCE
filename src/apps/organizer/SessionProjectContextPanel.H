@@ -68,6 +68,10 @@ protected:
 
   wxSplitterWindow * p_splitterWindow;
 
+  /// Where the user left the divider; a small window only moves it for a time.
+  int p_sash;
+  bool p_sashDragged;
+
   SessionContextPanel * p_session;
 
   /// Set instead of p_session when the session is a Workflow.

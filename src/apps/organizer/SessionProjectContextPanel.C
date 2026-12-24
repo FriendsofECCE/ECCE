@@ -57,6 +57,8 @@ SessionProjectContextPanel::SessionProjectContextPanel( CalcMgr * calcMgr,
   p_itemData = itemData;
   p_session = 0;
   p_workflow = 0;
+  p_sash = 0;
+  p_sashDragged = false;
 
   CreateControls();
   if (!p_workflow) {
@@ -110,7 +112,7 @@ void SessionProjectContextPanel::CreateControls()
   int splitPos = p_workflow ? 420 : 300;
   prefs.getInt(p_workflow ? "Organizer.Workflow.Sash"
                           : "Organizer.SessionHeight", splitPos);
-  splitPos = ewxBitmap::scaled(splitPos);
+  splitPos = p_sash = ewxBitmap::scaled(splitPos);
 
   if (p_workflow) {
     p_splitterWindow->SetWindowStyleFlag(p_splitterWindow->GetWindowStyleFlag() |
@@ -130,16 +132,22 @@ void SessionProjectContextPanel::CreateControls()
     p_splitterWindow->Bind(wxEVT_SPLITTER_DOUBLECLICKED,
         [](wxSplitterEvent &event) { event.Veto(); });
     // Restore after the Organizer has assigned the context panel its size.
-    CallAfter([this, splitPos, clamp]() {
-      p_splitterWindow->SetSashPosition(clamp(splitPos));
+    CallAfter([this, clamp]() {
+      p_splitterWindow->SetSashPosition(clamp(p_sash));
     });
     p_splitterWindow->Bind(wxEVT_SIZE, [this, clamp](wxSizeEvent &event) {
       event.Skip();
       CallAfter([this, clamp]() {
-        p_splitterWindow->SetSashPosition(clamp(p_splitterWindow->GetSashPosition()));
+        p_splitterWindow->SetSashPosition(clamp(p_sash));
       });
     });
   }
+  // Only a drag sends this one; a resize sends just "changed".
+  p_splitterWindow->Bind(wxEVT_SPLITTER_SASH_POS_CHANGING,
+      [this](wxSplitterEvent &event) {
+        p_sashDragged = true;
+        event.Skip();
+      });
   p_splitterWindow->SplitHorizontally(top, p_project, splitPos);
 
   topSizer->Add(p_splitterWindow, 1, wxGROW|wxALL, 0);
@@ -194,11 +202,14 @@ void SessionProjectContextPanel::nodeDeleted()
 
 void SessionProjectContextPanel::OnSashPosChanged( wxSplitterEvent & event )
 {
+  event.Skip();
+  if (!p_sashDragged) return;
+  p_sashDragged = false;
+  p_sash = p_splitterWindow->GetSashPosition();
   Preferences prefs("Organizer");
   prefs.setInt(p_workflow ? "Organizer.Workflow.Sash"
                           : "Organizer.SessionHeight",
-               (int)(p_splitterWindow->GetSashPosition() /
+               (int)(p_sash /
                      ewxBitmap::dpiScale() + 0.5));
   prefs.saveFile();
-  event.Skip();
 }
