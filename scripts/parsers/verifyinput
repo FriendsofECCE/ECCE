@@ -53,8 +53,8 @@ def balanced(text):
     return depth == 0
 
 
-def geometryLines(start, stop, directives, what):
-    L = stripped
+def geometryLines(start, stop, directives, what, L=None):
+    L = stripped if L is None else L
     if start > stop or start < 0 or stop >= len(L):
         return
     first = next((i for i in range(start, stop + 1)
@@ -527,11 +527,23 @@ def orca():
     closed = next((i + 1 for i in range(openAt + 1, len(L)) if re.search(r'^\s*\*\s*$', L[i], re.A)), 0)
     if closed:
         finding('GOOD', closed, 'geomblock', "The geometry block is closed by a '*'.")
-        geometryLines(openAt + 1, closed - 2, None, 'geometry block')
+        geometryLines(openAt + 1, closed - 2, None, 'geometry block', withoutAtomSets(L, openAt + 1))
     else:
         finding('BAD', openAt + 1, 'geomblock',
                 'The geometry block opened here is never closed by a line '
                 "holding a single '*'.")
+
+
+def withoutAtomSets(L, start):
+    #  ORCA takes the basis set and potential of one atom after its coordinates.
+    L, inside = list(L), False
+    for i in range(start, len(L)):
+        opens = re.match(r'\s*(New(GTO|ECP)|DelECP)\b', L[i], re.I)
+        if opens or inside:
+            inside = not re.search(r'\bend\s*$', L[i], re.I) and (
+                inside or opens.group(2) is not None)
+            L[i] = ''
+    return L
 
 
 def orcaBasis(L=None):
@@ -721,6 +733,57 @@ def nwchemOldEcp(L):
                 return
 
 
+def nwchemMixedEcp(L):
+    #  NWChem takes the potential of one atom for every atom of the element
+    #  that has none of its own, whatever the tags say.  A set with "ECP" in
+    #  its library name is left alone: it may rely on just that.
+    section, names = '', {'geometry': [], 'basis': [], 'ecp': []}
+    first, named = {}, set()
+    for i, line in enumerate(L):
+        words = line.split()
+        if not words or words[0].startswith('#'):
+            continue
+        word = words[0].lower()
+        if word == 'end':
+            section = ''
+        elif not section:
+            section = word if word in names else ''
+            if word == 'basis' and re.search(r'"(cd|xc)[ "]', line, re.I):
+                section = ''
+        elif re.match(r'[A-Za-z]{1,2}\d*$', words[0]):
+            if section == 'geometry' and len(words) < 4:
+                continue
+            if section != 'geometry' and not (len(words) == 2 or words[1].lower() in ('library', 'nelec')):
+                continue
+            names[section].append(word)
+            if section == 'basis' and words[1].lower() == 'library' and 'ecp' in line.lower():
+                named.add(word)
+            first.setdefault((section, word), i + 1)
+    atoms = names['geometry']
+
+    def potential(tag):
+        return tag in names['ecp'] or (
+            (tag not in names['basis'] or tag in named) and
+            tag.rstrip('0123456789') in names['ecp'])
+
+    for tag in atoms:
+        element = tag.rstrip('0123456789')
+        if tag == element or tag not in names['basis']:
+            continue
+        has = potential(tag)
+        differ = [other for other in atoms
+                  if other.rstrip('0123456789') == element and potential(other) != has]
+        if differ:
+            name = tag.capitalize()
+            kind = element.capitalize()
+            finding("BAD", first['basis', tag], "ecp",
+                    "Atom {} has a basis set {} a core potential while other {} "
+                    "atoms have {}; NWChem can't calculate that. Give all {} atoms "
+                    "a potential, or none.".format(name, "with" if has else "without",
+                                                    kind, "none" if has else "one", kind))
+            return
+
+
 def nwchem():
     L = stripped
     blocks = set()
@@ -759,6 +822,7 @@ def nwchem():
     else:
         finding("GOOD", 0, "sections", "Every block is closed by an 'end'.")
     nwchemOldEcp(L)
+    nwchemMixedEcp(L)
     m = re.search(r'^\s*charge\s+(-?\d+)', whole, re.M | re.I | re.ASCII)
     charge = m.group(1) if m else 0
     mult, assumed = 1, 1
