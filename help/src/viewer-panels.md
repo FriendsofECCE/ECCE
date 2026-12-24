@@ -337,7 +337,8 @@ result: a, b, c, the angles, the volume and the density. Choose a reference to
 see the differences, in the unit of the row and in per cent:
 
 - **Step**: a step of this calculation, the first one unless you choose
-  another; 0 is the input structure;
+  another; 0 is the input structure (not for an imported output, which is stored
+  with its last structure only);
 - **CIF file**: for example the measured structure;
 - **Another calculation**: its final cell, from any of your projects;
 - **Typed values**: a b c α β γ in Å and degrees; one length is enough for a

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -266,12 +267,18 @@ inline Result compare(const Side& now, const Side& ref, double z, double zref)
   return out;
 }
 
-// Pad to `width` characters on the screen (UTF-8).
-inline std::string pad(const std::string& s, int width, bool left)
+// Characters on the screen (UTF-8).
+inline int length(const std::string& s)
 {
   int n = 0;
   for (unsigned char ch : s) if ((ch & 0xC0) != 0x80) n++;
-  const std::string fill(std::max(0, width - n), ' ');
+  return n;
+}
+
+// Pad to `width` characters on the screen (UTF-8).
+inline std::string pad(const std::string& s, int width, bool left)
+{
+  const std::string fill(std::max(0, width - length(s)), ' ');
   return left ? s + fill : fill + s;
 }
 
@@ -285,19 +292,55 @@ inline std::string number(double x, int decimals, bool sign = false)
   return b;
 }
 
+// Columns as wide as their longest entry, so that the table fits a narrow panel.
+// A first cell longer than the first column gets a line of its own.
+inline std::string columns(const std::vector<std::vector<std::string> >& rows, int first)
+{
+  std::vector<int> width;
+  for (const std::vector<std::string>& r : rows)
+    for (size_t i = 0; i < r.size(); i++) {
+      if (width.size() <= i) width.push_back(0);
+      width[i] = std::max(width[i], length(r[i]) + 1);
+    }
+  if (!width.empty()) width[0] = std::min(width[0], first);
+  std::string t;
+  for (const std::vector<std::string>& r : rows) {
+    for (size_t i = 0; i < r.size(); i++) {
+      if (i == 0 && length(r[0]) > width[0]) t += r[0] + "\n" + pad("", width[0], true);
+      else t += pad(r[i], width[i], i == 0);
+    }
+    t += "\n";
+  }
+  return t;
+}
+
+// Sentences broken at spaces: the panel's text area does not wrap its tables.
+inline std::string wrap(const std::string& s, int width = 46)
+{
+  std::istringstream in(s);
+  std::string word, t;
+  int n = 0;
+  while (in >> word) {
+    if (n && n + 1 + length(word) > width) { t += "\n"; n = 0; }
+    if (n) { t += " "; n++; }
+    t += word;
+    n += length(word);
+  }
+  return t;
+}
+
 inline std::string format(const Result& r)
 {
   std::string t;
   if (!r.refused) {
-    t += pad("", 29, true) + pad("This", 13, false) + pad("Reference", 13, false) +
-         pad("Difference", 13, false) + pad("in %", 9, false) + "\n";
+    std::vector<std::vector<std::string> > rows = {{"", "This", "Ref.", "Change", "%"}};
     for (const Row& x : r.rows)
-      t += pad(x.name, 29, true) + pad(number(x.value, x.decimals), 13, false) +
-           pad(number(x.ref, x.decimals), 13, false) +
-           pad(number(x.value - x.ref, x.decimals, true), 13, false) +
-           pad(x.ref != 0 ? number(100 * (x.value - x.ref) / x.ref, 2, true) : "", 9, false) + "\n";
+      rows.push_back({x.name, number(x.value, x.decimals), number(x.ref, x.decimals),
+                      number(x.value - x.ref, x.decimals, true),
+                      x.ref != 0 ? number(100 * (x.value - x.ref) / x.ref, 2, true) : ""});
+    t = columns(rows, 16);
   }
-  if (!r.note.empty()) t += r.note + "\n";
+  if (!r.note.empty()) t += wrap(r.note) + "\n";
   return t;
 }
 
@@ -313,7 +356,8 @@ inline std::string energyText(const Side& now, const Side& ref, double z,
     t += "  against the reference: " +
          number(EnergyUnitChoice::fromHartree(e - f, unit), EnergyUnitChoice::decimals(unit), true) +
          " " + EnergyUnitChoice::name(unit) +
-         " (it means something only when both runs used the same program, method and settings)\n";
+         "\n" + wrap("(it means something only when both runs used the same program, "
+                     "method and settings)") + "\n";
   }
   return t;
 }

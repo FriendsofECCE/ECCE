@@ -33,6 +33,7 @@
 #include "wxgui/ewxChoice.H"
 #include "wxgui/ewxSpinCtrl.H"
 #include "wxgui/ewxTextCtrl.H"
+#include "FlowText.H"
 #include "WxMachineRegister.H"
 #include "WxMachineRegisterScript.H"
 #include "wxgui/WindowShot.H"
@@ -141,6 +142,8 @@ string MachRegScript::get(const string& name)
         return rb->GetValue() ? "1" : "0";
     if (wxButton* b = dynamic_cast<wxButton*>(w))
         return (string)b->GetLabel();
+    if (FlowText* t = dynamic_cast<FlowText*>(w))
+        return (string)t->text();       // without the wrapping's line breaks
     if (wxStaticText* t = dynamic_cast<wxStaticText*>(w))
         return (string)t->GetLabel();
     return "<unsupported field>";
@@ -212,6 +215,42 @@ void MachRegScript::onTimer(wxTimerEvent&)
 
 
 //  Returns the delay before the next command.
+//  Names the controls below `w` that are narrower than they need or stick out
+//  of the page at the right.
+static void cutOff(wxWindow* page, wxWindow* w,
+                   const std::map<string, wxWindow*>& fields, string& bad)
+{
+    wxWindowList& kids = w->GetChildren();
+    for (wxWindowList::iterator it = kids.begin(); it != kids.end(); ++it)
+    {
+        wxWindow* c = *it;
+        if (!c->IsShown())
+            continue;
+        bool spin = dynamic_cast<wxSpinCtrl*>(c) || dynamic_cast<wxSpinCtrlDouble*>(c);
+        bool whole = spin || dynamic_cast<wxButton*>(c) ||
+                     dynamic_cast<wxCheckBox*>(c);
+        bool fixed = whole || dynamic_cast<wxChoice*>(c) ||
+                     dynamic_cast<wxTextCtrl*>(c) || dynamic_cast<wxListBox*>(c);
+        int right = page->ScreenToClient(c->ClientToScreen(wxPoint(0, 0))).x +
+                    c->GetSize().x;
+        if ((whole && c->GetSize().x < c->GetBestSize().x) ||
+            (fixed && right > page->GetClientSize().x))
+        {
+            string name = (string)c->GetLabel();
+            for (auto& f : fields)
+                if (f.second == c)
+                    name = f.first;
+            bad += "; " + name + " " + std::to_string(c->GetSize().x) + " of " +
+                   std::to_string(c->GetBestSize().x) + ", ends at " +
+                   std::to_string(right) + " of " +
+                   std::to_string(page->GetClientSize().x);
+        }
+        if (!spin)
+            cutOff(page, c, fields, bad);
+    }
+}
+
+
 int MachRegScript::runCommand(const vector<string>& w)
 {
     WxMachineRegister* f = p_frame;
@@ -354,6 +393,12 @@ int MachRegScript::runCommand(const vector<string>& w)
         }
     }
     else if (cmd == "mark-size") { p_size = f->GetSize(); }
+    else if (cmd == "resize" && n == 3)
+    {
+        wxSize s(atoi(w[1].c_str()), atoi(w[2].c_str()));
+        s.IncTo(f->GetMinClientSize());
+        f->SetClientSize(s);
+    }
     else if (cmd == "queue-apply") click("queue-apply");
     else if (cmd == "queue-remove") click("queue-remove");
     else if (cmd == "queue-clear") click("queue-clear");
@@ -504,8 +549,16 @@ int MachRegScript::runCommand(const vector<string>& w)
             expectEq("title-star", f->GetTitle().StartsWith("*") ? "1" : "0", v);
         else if (what == "banner")
             expectEq("banner", f->p_info->IsShown() ? "1" : "0", v);
-        else if (what == "field" || what == "label")
+        else if (what == "field")
             expectEq(what + " " + w[2], get(w[2]), unescape(n > 3 ? w[3] : ""));
+        else if (what == "label")
+        {
+            // Where a label breaks its line depends on the page's width.
+            string got = get(w[2]), want = unescape(n > 3 ? w[3] : "");
+            std::replace(got.begin(), got.end(), '\n', ' ');
+            std::replace(want.begin(), want.end(), '\n', ' ');
+            expectEq(what + " " + w[2], got, want);
+        }
         else if (what == "contains" && n >= 4)
         {
             string got = get(w[2]), want = unescape(w[3]);
@@ -533,6 +586,34 @@ int MachRegScript::runCommand(const vector<string>& w)
         else if (what == "size-kept")
             expectEq("size-kept", f->GetSize().x >= p_size.x &&
                      f->GetSize().y >= p_size.y ? "1" : "0", v);
+        else if (what == "min-width-under")
+        {
+            int least = f->GetMinClientSize().x;
+            string pages;
+            for (size_t i = 0; i < f->p_book->GetPageCount(); i++)
+                pages += " " + (string)f->p_book->GetPageText(i) + "=" +
+                    std::to_string(f->p_book->GetPage(i)->GetSizer()
+                                       ->GetMinSize().x);
+            fprintf(stderr, "[MACHREG] least client width %d (list=%d%s)\n",
+                    least, f->p_list->GetMinSize().x, pages.c_str());
+            if (least > atoi(v.c_str()))
+                fail("the frame can't be narrower than " +
+                     std::to_string(least) + ":" + pages);
+        }
+        else if (what == "page-whole")
+        {
+            string bad;
+            cutOff(f->p_book->GetCurrentPage(), f->p_book->GetCurrentPage(),
+                   f->p_fields, bad);
+            expectEq("page-whole" + bad, bad.empty() ? "1" : "0", v);
+        }
+        else if (what == "list-whole")
+        {
+            int have = f->p_list->GetClientSize().x;
+            int need = f->p_list->GetColumnWidth(0) + f->p_list->GetColumnWidth(1);
+            expectEq("list-whole (" + std::to_string(need) + " in " +
+                     std::to_string(have) + ")", need <= have ? "1" : "0", v);
+        }
         else if (what == "raw-dialog")
             expectEq("raw-dialog", f->rawDialogOpen() ? "1" : "0", v);
         else if (what == "advanced")

@@ -120,16 +120,16 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `residues` `rotamers` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
 `savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
 `scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
-`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep` `stepseries`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
 `selectbonds` `selectelem` `selection` `selectnub` `showh` `showwater`
 `silentedit` `smiles` `solvate` `specclick` `specfactor` `spectrumcsv` `stamp`
-`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo` `unitcell`
-`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
-`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
-`umbrellashot` `umbrellastate` `umbrellawham` `undolabel` `uvvis` `vector`
-`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
-`watershell` `xrd`
+`stepseries` `stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom`
+`thermo` `thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip`
+`umbrellacreate` `umbrelladetails` `umbrellaexport` `umbrellafind`
+`umbrellapage` `umbrellashot` `umbrellastate` `umbrellawham` `undolabel`
+`unitcell` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
+`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -4130,7 +4130,8 @@ must fail.
 - Geometry: GEOMTRACE (per step); SCANENERGY, SCANGEOM, SCANCOORD (relaxed
   scans); IRCCOORD, IRCENERGY, IRCGEOM (IRC path). The Builder lists
   Geometry Trace when GEOMTRACE is stored, and Geometry Step Plots (per-step
-  vectors such as TEVEC, PRESSVEC) only when it is not (GROMACS tasks).
+  vectors such as TEVEC, PRESSVEC) when it is not (GROMACS tasks) or when the
+  cell or the stress changes from step to step.
 - SCF per step (#706): SCFITERVEC (SCF iterations of each geometry step) and
   SCFCONVVEC (1 = that step's SCF converged, 0 = not), unit NA, same length
   as TEVEC when both are stored. Written for ORCA, CP2K (all inner SCF runs

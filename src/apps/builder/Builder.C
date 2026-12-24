@@ -260,6 +260,7 @@ using std::vector;
 #include "MoDiagramPanel.H"
 #include "tdat/PropVector.H"
 #include "PropertyPanelFactory.H"
+#include "CellStepSeries.H"
 #include "UnitCellPanel.H"
 #include "ShapeDropDown.H"
 #include "StructLib.H"
@@ -6195,7 +6196,12 @@ bool Builder::panelRedundant(const string& name)
         p_calculation->getURL().toString(), "MOs", this);
   if (name != "Geometry Step Plots" || !p_calculation) return false;
   const vector<string> props = p_calculation->propertyNames();
-  return std::find(props.begin(), props.end(), "GEOMTRACE") != props.end();
+  const auto has = [&props](const char *key) {
+    return std::find(props.begin(), props.end(), key) != props.end(); };
+  if (!has("GEOMTRACE")) return false;
+  //  Geometry Trace has no cell or stress series; only Step Plots shows them.
+  return !(has("STRESSVEC") && CellStepSeries::stresses(p_calculation).size() > 1) &&
+         !(has("LATTICEVEC") && CellStepSeries::varies(p_calculation));
 }
 
 

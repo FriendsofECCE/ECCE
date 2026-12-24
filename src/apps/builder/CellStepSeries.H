@@ -82,8 +82,15 @@ inline double pick(const Cell& c, const std::string& key)
 // A cell series is offered only when the cell changes from step to step.
 inline bool varies(IPropCalculation *calc)
 {
-  const std::vector<Cell> c = cells(calc);
-  return c.size() > 1;
+  // Relative, well above the last printed digit of the outputs.
+  const auto differ = [](double x, double y) { return std::fabs(x - y) > 1e-6 * std::fabs(y); };
+  const std::vector<Cell> all = cells(calc);
+  for (const Cell& c : all) {
+    const Cell& f = all.front();
+    if (differ(c.a, f.a) || differ(c.b, f.b) || differ(c.c, f.c) || differ(c.alpha, f.alpha) ||
+        differ(c.beta, f.beta) || differ(c.gamma, f.gamma)) return true;
+  }
+  return false;
 }
 
 // One tensor per stored step; empty when the output has none.
