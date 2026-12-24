@@ -5806,9 +5806,6 @@ bool Fragment::dumpPDB(ostream& outfile, bool writeBonds)
           cptr += 8;
 
           rnum = atm->occupancy();
-          if (rnum == 0.0) {
-            rnum = 1.0;
-          }
           sprintf(cptr,"%6.2f",rnum);
           cptr += 6;
       

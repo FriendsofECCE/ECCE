@@ -190,9 +190,8 @@ wxString GridAtomElement::getAtomValue(TAtm *atom)
       break;
     case AtomProperty::AP_OCC:
       {
-        // 0 is "none given", which the files treat as 1.
         char buf[32];
-        snprintf(buf, sizeof buf, "%g", atom->occupancy() > 0 ? atom->occupancy() : 1.0f);
+        snprintf(buf, sizeof buf, "%g", atom->occupancy());
         ret = buf;
       }
       break;
