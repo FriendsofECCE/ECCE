@@ -2,6 +2,7 @@
 #include <cstdio>
 
 #include "wxgui/EnergyUnitPref.H"
+#include "wxgui/GibbsTreatmentPref.H"
 #include <wx/button.h>
 #include <wx/choice.h>
 #include <wx/filedlg.h>
@@ -228,14 +229,47 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
   const std::string product = pickOf(g, "ES.Runtype.GeomOpt.QSTProduct",
                                      "ES.Runtype.NEB.Product");
   delete g;
-  RxnState s[3];
+  RxnState *s = p_states;
   s[RXN_REACTANT] = gatherPick(reactant, "reactant");
   s[RXN_TS] = gather(self, self ? self->getURL().getFilePathTail() : "");
   s[RXN_PRODUCT] = gatherPick(product, "product");
-  p_result = rxnAnalyse(s);
+  p_urls = {reactant, self ? self->getURL().toString() : std::string(), product};
+  GibbsTreatmentPref::follow(this, [this] {
+    analyse();
+    fill();
+  });
+  analyse();
 
   fill();
   return true;
+}
+
+void ReactionPanel::analyse()
+{
+  RxnState s[3] = {p_states[0], p_states[1], p_states[2]};
+  p_result = rxnAnalyse(s);
+  bool haveG = p_result.ok();
+  std::vector<double> kelvin, G;
+  for (const RxnState& r : s) {
+    haveG = haveG && r.thermo;
+    kelvin.push_back(r.temperature);
+  }
+  if (!haveG) return;
+  const RxnLevel own = p_result.levels.back();
+  const std::string cli = GibbsTreatmentPref::get();
+  if (!thermoGibbs(p_urls, kelvin, cli, G)) {
+    p_result.notes.push_back("G is the program's own value, with its own treatment of "
+                             "low frequencies.");
+    return;
+  }
+  for (int i = 0; i < 3; i++) s[i].gibbs = G[i];
+  p_result = rxnAnalyse(s);
+  char text[96];
+  snprintf(text, sizeof text, "barrier %.1f, reaction %.1f kJ/mol.",
+           rxnToUnit(own.barrier(), EnergyUnitChoice::KJ),
+           rxnToUnit(own.reaction(), EnergyUnitChoice::KJ));
+  p_result.notes.push_back("G: low frequencies treated with " + thermoTreatmentLabel(cli) +
+                           ". The program's own G: " + text);
 }
 
 void ReactionPanel::fill()

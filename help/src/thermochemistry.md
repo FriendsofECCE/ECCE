@@ -12,7 +12,8 @@ are not changed.
   200 cm⁻¹ (the entropy of modes below omega0 is blended into a free rotor);
   Truhlar's treatment (modes below 100 cm⁻¹ are raised to 100 cm⁻¹); or
   Head-Gordon's quasi-RRHO enthalpy and entropy. ORCA's own G uses Grimme with
-  omega0 = 100 cm⁻¹.
+  omega0 = 100 cm⁻¹, and this is the default. The Energy Calculator, Reaction
+  overview and workflows use the same setting and follow a change made here.
 - **Temperature (K)** starts at the temperature of the calculation. Press Enter
   or leave the field to recompute.
 - **Standard state** is 1 atm (gas) or 1 M (solution).

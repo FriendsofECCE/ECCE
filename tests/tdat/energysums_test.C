@@ -51,6 +51,18 @@ int main()
   check(r.balanced && has(t, "-26.3") && has(t, "log K") && !has(t, "alanced"),
         "donor + acceptor -> complex gives -26.3 kJ/mol", t);
 
+  check(!has(t, "low frequencies"), "nothing is said about frequencies nobody treated", t);
+  r.gTreatment = "RRHO";
+  r.haveOwnG = true;
+  r.ownDeltaG = -0.01;
+  r.ownT = 298.15;
+  t = sumTable(r, false);
+  check(has(t, "low frequencies treated with RRHO") && has(t, "is -26.3 kJ/mol (298 K, 1 atm)"),
+        "the treatment and the program's own delta G (#1512)", t);
+  r.gIsOwn = true;
+  check(has(sumTable(r, false).c_str(), "is the program's own value"),
+        "an untreated G is called the program's own", t);
+
   vector<EnergyTerm> minus = {donor, term("acceptor", -76.1, 2, 1, -1)};
   r = sumEnergies(minus, b);
   applyStandardState(r, minus, b, true);

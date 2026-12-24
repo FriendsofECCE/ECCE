@@ -41,6 +41,7 @@
 #include "dsm/QstStructures.H"
 #include "CalcMgr.H"
 #include "RateBox.H"
+#include "wxgui/GibbsTreatmentPref.H"
 #include "RateDetailsDialog.H"
 #include "FragOrbBox.H"
 #include "FragOrbDetailsDialog.H"
@@ -96,6 +97,7 @@ public:
   {
     SetBackgroundStyle(wxBG_STYLE_PAINT);
     SetScrollRate(10, 10);
+    GibbsTreatmentPref::follow(this, [this] { relayout(); Refresh(); });
     Bind(wxEVT_PAINT, &WorkflowCanvas::OnPaint, this);
     Bind(wxEVT_LEFT_DOWN, &WorkflowCanvas::OnClick, this);
     Bind(wxEVT_MOTION, &WorkflowCanvas::OnMotion, this);
@@ -153,6 +155,7 @@ public:
   string rateDetailsCsvTo(const string &file, const string &range)
   {
     RateRequest req;
+    req.treatment = GibbsTreatmentPref::get();
     string waiting;
     if (!rateRequest(KeyStepsNow(), req, waiting) || !waiting.empty())
       return waiting.empty() ? "no rate box" : waiting;
@@ -162,6 +165,33 @@ public:
     std::ofstream f(file.c_str());
     f << rateDetailsCsv(r);
     return f ? "" : "cannot write " + file;
+  }
+
+  /// G of the finished steps with the shared treatment.  ecce-thermo runs only
+  /// when a step or the treatment has changed: a layout happens often.
+  bool keyGibbs(const vector<KeyStep> &ks, const string &treatment, vector<double> &G)
+  {
+    string sig = treatment;
+    vector<string> urls;
+    vector<double> kelvin, values;
+    vector<size_t> at;
+    for (size_t i = 0; i < ks.size(); i++) {
+      if (!ks[i].complete || !ks[i].thermo || !ks[i].term.state.problem.empty() ||
+          !ks[i].term.state.thermo) continue;
+      urls.push_back(ks[i].url);
+      kelvin.push_back(ks[i].term.state.temperature);
+      at.push_back(i);
+      sig += "|" + ks[i].url + ":" + ks[i].stamp;
+    }
+    if (sig != p_keyGSig) {
+      p_keyGSig = sig;
+      p_keyG.clear();
+      if (thermoGibbs(urls, kelvin, treatment, values)) p_keyG = values;
+    }
+    if (p_keyG.empty()) return false;
+    G.assign(ks.size(), 0);
+    for (size_t i = 0; i < at.size(); i++) G[at[i]] = p_keyG[i];
+    return true;
   }
 
   void relayout()
@@ -199,7 +229,12 @@ public:
     p_hasKey = !WorkflowSteps::recipeId(wf).empty() && !nodes.empty();
     const vector<KeyStep> keySteps = WorkflowSteps::keySteps(wf);
     if (p_hasKey) {
-      p_key = keyData(keySteps);
+      vector<double> G;
+      const string treatment = GibbsTreatmentPref::get();
+      if (keyGibbs(keySteps, treatment, G))
+        p_key = keyData(keySteps, G, thermoTreatmentLabel(treatment));
+      else
+        p_key = keyData(keySteps);
       const int lh = dc.GetTextExtent("Ag").y + 4;
       const int kw = 540;
       p_keyLines.clear();
@@ -322,13 +357,14 @@ public:
       return;
     }
     p_hasRate = true;
-    string sig = p_rateTField->GetValue().ToStdString();
+    const string treatment = GibbsTreatmentPref::get();
+    string sig = treatment + "|" + p_rateTField->GetValue().ToStdString();
     for (const KeyStep &s : ks)
       if (!s.keyRole.empty())
         sig += "|" + s.keyRole + ":" + s.url + ":" + (s.complete ? "1" : "0") + ":" + s.stamp;
     if (sig != p_rateSig) {
       p_rateSig = sig;
-      p_rate = rateBox(ks, p_rateTField->GetValue().ToStdString());
+      p_rate = rateBox(ks, p_rateTField->GetValue().ToStdString(), treatment);
     }
     const int lh = dc.GetTextExtent("Ag").y + 4;
     const int kw = 540;
@@ -380,6 +416,7 @@ public:
   void showRateDetails()
   {
     RateRequest req;
+    req.treatment = GibbsTreatmentPref::get();
     string waiting;
     if (!rateRequest(KeyStepsNow(), req, waiting) || !waiting.empty()) return;
     RateDetailsDialog dlg(this, req);
@@ -829,6 +866,8 @@ private:
   vector<WfBox> p_boxes;
   vector<WfLink> p_links;
   KeyDataResult p_key;
+  string p_keyGSig;          ///< steps and treatment p_keyG was computed for
+  vector<double> p_keyG;
   wxRect p_keyRect;
   bool p_hasKey = false;
   int p_keyNote = 0;

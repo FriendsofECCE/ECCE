@@ -248,6 +248,7 @@ static const char *const kFirstStartSet = "getting-started";
 #include "CompareEnergiesDialog.H"
 #include "ReactionOverviewDialog.H"
 #include "RateBox.H"
+#include "wxgui/GibbsTreatmentPref.H"
 #include "CompareForcesDialog.H"
 #include "SiExport.H"
 #include "ChecksDialog.H"
@@ -795,7 +796,10 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  *                 (each "[-][N*]url,[-][N*]url"), " | " between lines
  *                 an optional third word names an ecce-thermo treatment for
  *                 the G row; the spread over treatments is always shown
- * comparedialog <sideA> <sideB> [png]
+ * gibbstreatment [name]
+ *                 how low frequencies enter the Gibbs energies all windows
+ *                 show (an ecce-thermo treatment); with a name, set it
+ * comparedialog <sideA> <sideB> [png|-] [T|-] [treatment]
  *                 open that dialog preset to the two sides, report its text
  *                 areas and the Copy text, and save a capture of it
  * progressbox     the shown summary's Progress box: shown or not, its
@@ -3226,13 +3230,26 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream lines(d->resultText() + "\nCopy:\n" + d->copyText());
       for (string line; std::getline(lines, line); ) outcome += " | " + line;
       d->Destroy();
+    } else if (command == "gibbstreatment") {
+      // "gibbstreatment [name]": the treatment of low frequencies all windows
+      // use for Gibbs energies, after setting it when a name is given.
+      std::istringstream args(calcName);
+      string name;
+      args >> name;
+      if (!name.empty() && thermoTreatmentIndex(name) < 0) {
+        outcome = "error: no treatment " + name + "; one of";
+        for (const ThermoTreatmentInfo& t : thermoTreatments()) outcome += string(" ") + t.cli;
+      } else {
+        if (!name.empty()) GibbsTreatmentPref::set(name);
+        outcome = "ok " + GibbsTreatmentPref::get();
+      }
     } else if (command == "compareenergies" || command == "comparedialog") {
       // "compareenergies <sideA> <sideB>": the table and notes the dialog
       // shows; a side is "[-][N*]url,[-][N*]url".  "comparedialog <sideA>
       // <sideB> [png]": the dialog itself, its text areas, and a capture.
       std::istringstream args(calcName);
-      string ua, ub, png, kelvin;
-      args >> ua >> ub >> png >> kelvin;
+      string ua, ub, png, kelvin, shared;
+      args >> ua >> ub >> png >> kelvin >> shared;
       if (command == "compareenergies") {
         // The optional third word is an ecce-thermo treatment for the G row
         // ("stored" = the code's own), the fourth the T / K field (#1044).
@@ -3251,7 +3268,9 @@ void CalcMgr::runTestCommand(const string& line)
             calculationsIn(EcceURL(parseSide(ua)[0].first).getParent().toString()),
             parseSide(ua), parseSide(ub)); onHost(d);
         d->Show();
-        if (!kelvin.empty()) d->setTemperature(kelvin);
+        if (!kelvin.empty() && kelvin != "-") d->setTemperature(kelvin);
+        // As a choice in another window: this one has to follow.
+        if (!shared.empty()) GibbsTreatmentPref::set(shared);
         for (int i = 0; i < 5; i++) wxYield();
         if (!png.empty() && png != "-") ecceClientShot(d, wxString::FromUTF8(png.c_str()));
         outcome = "ok";

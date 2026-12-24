@@ -1190,6 +1190,8 @@ def run_recipes(display, data, work, shots):
           "E(TS) - E(reactant): +27.3 kJ/mol" in text, text)
     check("key data: free-energy barrier +25.6 kJ/mol",
           "G(TS) - G(reactant): +25.6 kJ/mol" in text, text)
+    check("key data: says that G is the program's own",
+          "Low frequencies in G: as the program treats them" in text, text)
     shot = answers("workflowshot")
     check("both orientations with the key-data box have clear labels",
           len(shot) == 2 and all(entry.startswith("ok ") and

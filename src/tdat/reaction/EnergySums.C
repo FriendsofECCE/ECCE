@@ -258,6 +258,18 @@ void applyStandardState(SumResult& r, const vector<EnergyTerm>& a,
   s.available = true;
 }
 
+string gibbsTreatmentLine(const SumResult& r)
+{
+  if (!r.balanced || (!r.gIsOwn && r.gTreatment.empty())) return string();
+  if (r.gIsOwn)
+    return "\xCE\x94G is the program's own value, with its own treatment of low frequencies.\n";
+  string t = "\xCE\x94G: low frequencies treated with " + r.gTreatment + ".\n";
+  if (r.haveOwnG)
+    t += "The program's own \xCE\x94G is " + fmtDifference(r.ownDeltaG, EU_KJ) + " kJ/mol (" +
+         num(r.ownT, 0) + " K, 1 atm).\n";
+  return t;
+}
+
 string sumTable(const SumResult& r, bool full)
 {
   if (!r.ok) return string();
@@ -310,6 +322,7 @@ string sumTable(const SumResult& r, bool full)
     t += padRight("S" + gr->label.substr(1), LW) + padLeft("", 2 * AW) +
          padLeft(full ? num(dS, 10) : num(dS, 1), DW) + "  J/(K mol)\n";
   }
+  t += gibbsTreatmentLine(r);
   t += "Solvent: " + r.solventA + " / " + r.solventB + "\n";
   if (!r.deltaLabel.empty() && r.balanced) t += "B - A is " + r.deltaLabel + ".\n";
   const StdState& s = r.stdState;

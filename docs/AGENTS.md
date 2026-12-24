@@ -3874,7 +3874,9 @@ the Builder script command `thermo <treatment> [T] [1atm|1M]` also prints
 Energy Calculator, the `ECCE_TEST_ORGANIZER` hook
 `compareenergies <A> <B> <treatment|stored> <T>` recomputes the H and G rows at
 T (with `stored`, Grimme qRRHO 100 cm-1), and `comparedialog <A> <B> <png|-> <T>`
-sets the dialog's T / K field; the table then has an `S (T K)` row,
+sets the dialog's T / K field (`-` leaves it). The dialog uses the shared
+treatment (below), `compareenergies` only the one it is given; both print how
+low frequencies were treated and the program's own delta G. The table then has an `S (T K)` row,
 (dH - dG)/T in J/(K mol).
 
     ecce-thermo proj/N2 --treatment rrho --T 723 --json
@@ -4471,6 +4473,17 @@ run (SPECIESTAB, TEVEC, GEOMTRACE). It was made with
 `tools/examples/make_launched_example.py --build BUILD packs/LAMMPS/examples/hydrogen-burning`,
 which launches the example's own deck through ECCE with a program that replays
 the stored output; use the same tool for any other long run.
+
+### Low frequencies in Gibbs energies (#1512)
+
+One per-user setting (`Display/GibbsTreatment` in `wxbuilder.ini`, unset:
+`qrrho-grimme:100`) for Energy Calculator, Reaction overview, the
+Thermochemistry and Reaction Energies panels and a workflow's key data and rates;
+a change in one window redraws the others. Organizer script command
+`gibbstreatment [name]` prints it, after setting it when an `ecce-thermo` name is
+given. `ecce-thermo`, `ecce-rate` and `ecce-ensemble` do not read the setting: they
+default to `qrrho-grimme:100` and take `--treatment` (`--chosen` for a list of
+reactions). Properties, exports and `ecce-si-export` give the program's own G.
 
 ### Energy unit (#520)
 
