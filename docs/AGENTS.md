@@ -843,6 +843,11 @@ mass. Keys and checks: `scripts/parsers/gmx_box.py FILE` (KEY=value lines withou
 what is wrong. If the last kind does not fit, the box is made with fewer and the output says so. Run
 Optimize next. Test: `gromacs_box_of_molecules`.
 
+GROMACS Prepare, capped chain ends (#1508): nothing to set. ACE at the start and NME/NAC/CT3/NMA or NH2 at the
+end of a chain are found by residue name and left uncharged (`pdb2gmx -ter`, answer "None"); residue and atom names
+are changed to the force field's. `gromacs.gmxlog` has a line `ECCE-PREPARE capped end ACE 1 chain A` for each cap.
+Free ends keep the charged default; GROMOS has no methylamide.
+
 GROMACS Prepare, Mineral source, **Mineral from: the Builder** (#1140): the Builder's whole structure (mineral, water, ions; e.g. a Layer Builder stack) is typed as it is by `minff_topology.py system STRUCTURE.gro -o DIR [--variant|--mineral|--angle-k|--water|--ion-set]` (MIN, then ion molecules, SOL last; summary in `minff.json`: `waters`, `ions`, `total_charge`). Editor hook `set mstruct builder|cell` (then `set mbuild 1`); `summary` shows `mstruct=`. The job adds no water layer and runs genion only for a non-zero total charge. Test: ctest `minff_prepare` (case "system-na", "system-charged").
 
 Clean assigns bond orders from element and neighbour count. When an atom is

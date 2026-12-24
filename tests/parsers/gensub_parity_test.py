@@ -27,6 +27,9 @@ STAGE_C_CODES = ('QuantumESPRESSO', 'CP2K', 'GAMESS-UK', 'GAMESS-US')
 STAGE_B_CODES = ('GROMACS', 'MOPAC', 'xTB', 'CREST', 'Vina', 'MLP')
 CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
          'NWChem', 'NWChemMD', 'ORCA', 'ECCE-QM')
+sys.path.insert(0, str(REPO/'scripts/parsers'))
+import gmx_caps
+
 # Where the Python generator is deliberately better than the Perl it was ported
 # from. The oracle stays frozen and the goldens stay pure Perl output, so each
 # improvement is declared here as a byte patch applied to the golden at compare
@@ -141,6 +144,60 @@ DIVERGENCES = (
             b'  if [ "$SOURCE" = box ]; then\n    echo "The box is packed already; gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n  elif [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then\n'),
     ('B', b'    echo "The structure\'s ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@\n',
             b'    echo "The structure\'s ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@\n    cp step3.gro ion.gro\n  elif [ "$SOURCE" = box ] && [ -z "$GENION_CONC" ] &&\n     { [ "$NEUT" = 0 ] || [ "$PRESOLV" = 0 ] || [ "`echo "$QSYS" | awk \'{ print ($1 < 0.01 && $1 > -0.01) }\'`" = 1 ]; }; then\n    echo "No further ions are added (total charge $QSYS)." >> @@OUT@@\n'),
+    # #1508: capped chain ends are left without a charge; NAMES come from gmx_caps.
+    ('B', b'ECCE_AWK_END\nprepStep() {', b"ECCE_AWK_END\ncat > ecce_caps.awk << 'ECCE_AWK_END'\n"
+          +gmx_caps.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
+    ('B', b'  "$@" > prep.step 2>&1 < /dev/null\n', b'  "$@" > prep.step 2>&1 < "$prepIn"\n'),
+    ('B', b'genionRun() {\n', br'''# The force field's residues, looked for where pdb2gmx looks.
+ffRtp() {
+  top=`"$gmx" --version 2>/dev/null | sed -n 's/^Data prefix: *//p' | sed 's/ (source tree).*//'`
+  printf '%s\n' . "$GMXLIB" "$top/share/gromacs/top" | tr ':' '\n' | while read -r d; do
+    [ -n "$d" ] && ls "$d/${FF%.ff}.ff"/*.rtp > /dev/null 2>&1 || continue
+    cat "$d/${FF%.ff}.ff"/*.rtp
+    break
+  done
+}
+# pdb2gmx would charge a capped end.  Its -ter menus are answered "None" for a
+# cap and 0, what it takes by itself, for the others.  It stops at the first
+# cap answered wrongly, so each round may show the menus of one more chain.
+capAnswers() {
+  awk 'BEGIN { for (i = 0; i < 5000; i++) print 0 }' > prep.zeros
+  : > prep.ter
+  while :; do
+    cat prep.ter prep.zeros > prep.answers
+    "$@" -ter > prep.menus 2>/dev/null < prep.answers
+    awk -f ecce_caps.awk part=menus prep.menus > prep.ter2 2> prep.nonone
+    if [ $? -ne 0 ]; then
+      echo "The force field $FF offers no choice \"None\" for the capped end `head -n 1 prep.nonone`; choose another force field." >> @@OUT@@
+      return 1
+    fi
+    cmp -s prep.ter prep.ter2 && return 0
+    # every round must know more ends or it would go on for ever
+    if [ -s prep.ter ] && [ `wc -l < prep.ter2` -le `wc -l < prep.ter` ]; then return 0; fi
+    mv prep.ter2 prep.ter
+  done
+}
+genionRun() {
+'''),
+    ('B', b'      [ "$MERGE" = 1 ] && opts="$opts -merge all"\n', br'''      [ "$MERGE" = 1 ] && opts="$opts -merge all"
+      if grep -E '^(ATOM  |HETATM).{11}(@@CAPS@@)' "$pdb" > /dev/null; then
+        ffRtp > prep.rtp
+        awk -v ff="$FF" -f ecce_caps.awk part=rtp prep.rtp part=pdb "$pdb" > prep_cap.pdb 2> prep.caps
+        cat prep.caps >> @@OUT@@
+        if [ -s prep.caps ]; then
+          pdb=prep_cap.pdb
+          # the rounds write the same files again and again
+          GMX_MAXBACKUP=-1
+          export GMX_MAXBACKUP
+          capAnswers "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
+              -o step1.gro -p topol.top -i posre.itp || exit 1
+          opts="$opts -ter"
+          prepIn=prep.answers
+        fi
+      fi
+'''
+          .replace(b'@@CAPS@@', '|'.join(gmx_caps.NAMES).encode())),
+    ('B', b'      cp prep.step prep.pdb2gmx\n', b'      prepIn=/dev/null\n      cp prep.step prep.pdb2gmx\n'),
 )
 
 

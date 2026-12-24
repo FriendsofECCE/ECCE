@@ -1,0 +1,193 @@
+"""Capped chain ends (ACE, NME, NH2 ...) for pdb2gmx, shared by gromacs.launchpp and gensub.
+
+pdb2gmx puts a charged end on a cap unless its -ter menu is answered "None",
+and the number of "None" differs between force fields: the menus are read,
+then answered.  The job may have no python3, so awk_program() says the same.
+"""
+import re
+
+METHYLAMIDE = ['NME', 'NAC', 'CT3', 'NMA']      # one cap, a name per force field
+NAMES = ['ACE', 'NH2'] + METHYLAMIDE
+
+# Each line is one atom of the cap under the names files and force fields use.
+ATOMS = {
+    'ACE': ['CH3 CA CAY CM', 'C CY', 'O OY',
+            'HH31 1HH3 H1 HA1 HY1', 'HH32 2HH3 H2 HA2 HY2', 'HH33 3HH3 H3 HA3 HY3'],
+    'NME': ['N NT', 'H HN HN1 HN2 HNT', 'CH3 CA CAT CM C',
+            'HH31 1HH3 H1 HA1 HT1', 'HH32 2HH3 H2 HA2 HT2', 'HH33 3HH3 H3 HA3 HT3'],
+    'NH2': ['N NT', 'H1 HN1 HT1 1H', 'H2 HN2 HT2 2H'],
+}
+
+
+def kind(res):
+    return 'NME' if res in METHYLAMIDE else res
+
+
+def is_cap(res, atoms):
+    """NMA is also the name of the whole molecule N-methylacetamide, which has an O."""
+    k = kind(res)
+    if k == 'ACE':
+        return 'N' not in atoms
+    return bool({'N', 'NT'} & atoms) and not (atoms & ({'O'} if k == 'NME' else {'C', 'CA'}))
+
+
+def entries(rtp):
+    """{cap residue: its atom names} of a force field's .rtp text."""
+    found, res, part = {}, '', ''
+    for line in rtp.split('\n'):
+        line = line.split(';')[0].strip()
+        m = re.match(r'\[\s*(\S+)\s*\]', line)
+        if m:
+            if m[1] in NAMES:
+                res = m[1]
+                found[res] = set()
+            elif m[1] != 'atoms' and not re.match(r'(bonds|angles|dihedrals|impropers|exclusions|cmap)$', m[1]):
+                res = ''
+            part = m[1]
+        elif res and part == 'atoms' and line:
+            found[res].add(line.split()[0])
+    return {r: a for r, a in found.items() if is_cap(r, a)}
+
+
+def rewrite(text, rtp, ff):
+    """The PDB text with the force field's names for the caps, and a note for each cap."""
+    known = entries(rtp)
+    lines = text.encode('utf-8', 'surrogateescape').split(b'\n')
+    atoms, order = {}, []
+    for line in lines:
+        if line.startswith((b'ATOM  ', b'HETATM')) and line[17:20].decode('latin-1') in NAMES:
+            if line[17:27] not in atoms:
+                order.append(line[17:27])
+            atoms.setdefault(line[17:27], set()).add(line[12:16].decode('latin-1').strip())
+    notes, new = [], {}
+    for key in order:
+        res = key[:3].decode('ascii')
+        if not is_cap(res, atoms[key]):
+            continue
+        choice = [res] + (METHYLAMIDE if kind(res) == 'NME' else [])
+        name = next((r for r in choice if r in known), '')
+        note = 'capped end {} {}'.format(res, key[5:].decode('latin-1').strip())
+        chain = key[4:5].decode('latin-1').strip()
+        note += ' chain ' + chain if chain else ''
+        if name and name != res:
+            note += ', called {} in {}'.format(name, ff)
+        elif rtp and not name:
+            note += ': the force field {} has no such cap'.format(ff)
+        notes.append(note)
+        if name:
+            new[key] = name
+    for i, line in enumerate(lines):
+        if not line.startswith((b'ATOM  ', b'HETATM')) or line[17:27] not in new:
+            continue
+        name = new[line[17:27]]
+        atom = line[12:16].decode('latin-1').strip()
+        for names in ATOMS[kind(name)]:
+            names = names.split()
+            if atom in names:
+                atom = next((a for a in names if a in known[name]), atom)
+                break
+        cell = atom if len(atom) > 3 else ' ' + atom.ljust(3)
+        lines[i] = line[:12] + cell.encode('latin-1') + line[16:17] + name.encode('ascii') + line[20:]
+    return b'\n'.join(lines).decode('utf-8', 'surrogateescape'), notes
+
+
+def answers(menus):
+    """The answer to each -ter menu in turn, and the caps whose menu has no "None"."""
+    given, stuck, cap = [], [], ''
+    for line in menus.split('\n'):
+        m = re.match(r'Select (?:start|end) terminus type for (([^-\s]+)-\S+)', line)
+        if m:
+            cap = m[1] if m[2] in NAMES else ''
+            given.append('' if cap else '0')
+            continue
+        m = re.match(r'\s*(\d+): None\s*$', line)
+        if m and cap and not given[-1]:
+            given[-1] = m[1]
+    ends = re.findall(r'^Select (?:start|end) terminus type for (\S+)', menus, re.M)
+    stuck = [e for e, a in zip(ends, given) if not a]
+    return [a or '0' for a in given], stuck
+
+
+def awk_program():
+    """Run as `awk -v ff=NAME -f x.awk part=rtp ff.rtp part=pdb in.pdb`, or with
+    part=menus on pdb2gmx's menus, which gives the answers (status 3: no "None")."""
+    setup = ['  cap["{}"] = "{}"\n'.format(n, kind(n)) for n in NAMES]
+    setup.append('  nalt = split("{}", alt, " ")\n'.format(' '.join(METHYLAMIDE)))
+    for k in sorted(ATOMS):
+        setup.append('  nrow["{}"] = {}\n'.format(k, len(ATOMS[k])))
+        for i, names in enumerate(ATOMS[k], 1):
+            setup.append('  row["{}", {}] = "{}"\n'.format(k, i, names))
+    return r"""function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+function isCap(r, set, key) {
+  if (cap[r] == "ACE") return !((key, "N") in set)
+  if (!((key, "N") in set) && !((key, "NT") in set)) return 0
+  if (cap[r] == "NME") return !((key, "O") in set)
+  return !((key, "C") in set) && !((key, "CA") in set)
+}
+function known(r) { return (r in seen) && isCap(r, has, r) }
+function atomName(a, r,    i, j, k, n, m, w) {
+  k = cap[r]
+  for (i = 1; i <= nrow[k]; i++) {
+    n = split(row[k, i], w, " "); m = 0
+    for (j = 1; j <= n; j++) if (w[j] == a) m = 1
+    if (!m) continue
+    for (j = 1; j <= n; j++) if ((r, w[j]) in has) return w[j]
+    return a
+  }
+  return a
+}
+BEGIN {
+@@SETUP@@}
+part == "rtp" {
+  rtp = 1
+  sub(/\r$/, ""); sub(/;.*/, ""); $0 = trim($0)
+  if ($0 ~ /^\[/) {
+    s = $0; gsub(/^\[[ \t]*|[ \t]*\].*$/, "", s)
+    if (s in cap) { res = s; seen[s] = 1 }
+    else if (s !~ /^(atoms|bonds|angles|dihedrals|impropers|exclusions|cmap)$/) res = ""
+    sect = s
+  } else if (res != "" && sect == "atoms" && $0 != "") has[res, $1] = 1
+  next
+}
+part == "menus" {
+  if ($0 ~ /^Select (start|end) terminus type for /) {
+    n++; end[n] = $6; r = $6; sub(/-.*/, "", r); isc[n] = (r in cap)
+  } else if (n && isc[n] && !(n in ans) && $0 ~ /^[ \t]*[0-9]+: None[ \t]*$/) { a = $1; sub(/:/, "", a); ans[n] = a }
+  next
+}
+{ line[++nl] = $0 }
+/^(ATOM  |HETATM)/ && (substr($0, 18, 3) in cap) {
+  key = substr($0, 18, 10)
+  if (!(key in first)) { first[key] = 1; order[++nk] = key }
+  got[key, trim(substr($0, 13, 4))] = 1
+}
+END {
+  if (part == "menus") {
+    for (i = 1; i <= n; i++) {
+      if (isc[i] && !(i in ans)) { bad = 1; print end[i] > "/dev/stderr" }
+      print ((i in ans) ? ans[i] : 0)
+    }
+    exit (bad ? 3 : 0)
+  }
+  for (i = 1; i <= nk; i++) {
+    key = order[i]; r = substr(key, 1, 3)
+    if (!isCap(r, got, key)) continue
+    name = known(r) ? r : ""
+    if (name == "" && cap[r] == "NME") for (j = nalt; j > 0; j--) if (known(alt[j])) name = alt[j]
+    note = "capped end " r " " trim(substr(key, 6))
+    c = trim(substr(key, 5, 1)); if (c != "") note = note " chain " c
+    if (name != "" && name != r) note = note ", called " name " in " ff
+    else if (rtp && name == "") note = note ": the force field " ff " has no such cap"
+    print "ECCE-PREPARE " note > "/dev/stderr"
+    if (name != "") to[key] = name
+  }
+  for (i = 1; i <= nl; i++) {
+    l = line[i]; key = substr(l, 18, 10)
+    if (l ~ /^(ATOM  |HETATM)/ && (key in to)) {
+      a = atomName(trim(substr(l, 13, 4)), to[key])
+      l = substr(l, 1, 12) (length(a) > 3 ? a : sprintf(" %-3s", a)) substr(l, 17, 1) to[key] substr(l, 21)
+    }
+    print l
+  }
+}
+""".replace('@@SETUP@@', ''.join(setup), 1)
