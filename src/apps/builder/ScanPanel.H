@@ -205,7 +205,9 @@ class ScanPanel : public VizPropertyPanel
         std::string name, url, elements;
         std::vector<double> coord, hartree, start;
         std::vector<int> ownPoint;
-        std::vector<int> step;     // scan step per point; empty: in step order
+        std::vector<int> step;             // scan step per point, from 0
+        std::vector<std::string> source;   // its calculation, in a joined curve
+        void arrange(bool degrees, bool sorted);
         double firstEnergy = 0;
         bool interaction = false;
       };
