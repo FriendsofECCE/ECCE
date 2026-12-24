@@ -157,7 +157,7 @@ def run(display, data, work, shots):
           "links %s" % l2)
     tags = {k: r.get("tag") for k, r in t2.items()}
     check("SN2: each box shows its step tag",
-          tags == {"sn2_reactant": "Opt_+_freq", "sn2_scan": "Opt",
+          tags == {"sn2_reactant": "Opt_+_freq", "sn2_scan": "Scan",
                    "sn2_product": "Opt_+_freq", "sn2_qst3": "TS_(QST)_+_freq",
                    "sn2_irc": "IRC"}, "tags %s" % tags)
     check("SN2: charge -1 on every step",
