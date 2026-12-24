@@ -47,7 +47,7 @@ you run a copy of it, give the copy the transition state structure.
    the project above it. If nothing selected lies inside a project, the
    import ends with "Can't access or write to the specified parent project
    for the import." Create a project first, as in step 1 of
-   [Your first calculation](first-calculation.md#1-create-a-project).
+   [The steps of a calculation](calculation-steps.md#1-create-a-project).
 2. Choose **File > Import Calculation from Output File...**.
 3. In the window "ECCE Import Calculation from Output File", select the
    output file and click **OK**. The window opens in the folder you used
@@ -299,7 +299,7 @@ The **Other spectra** group:
 
 **Composition...** and **Close** are at the bottom of the window.
 
-See [Your first calculation](first-calculation.md#vibrations-optional) for
+See [The steps of a calculation](calculation-steps.md#vibrations-optional) for
 the same steps on a calculation you ran yourself.
 
 ## Where the data is kept
