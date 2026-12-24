@@ -8,6 +8,7 @@
 #include "dsm/EDSIFactory.H"
 #include "dsm/PropertyTask.H"
 
+#include "viz/DotCloudNode.H"
 #include "viz/IsoSurfaceCmd.H"
 #include "viz/IsoValueCmd.H"
 #include "viz/SurfDisplayTypeCmd.H"
@@ -42,6 +43,7 @@ const wxWindowID Cube::ID_SLIDER = wxNewId();
 const wxWindowID Cube::ID_MENU_SOLID = wxNewId();
 const wxWindowID Cube::ID_MENU_MESH = wxNewId();
 const wxWindowID Cube::ID_MENU_CONTOUR = wxNewId();
+const wxWindowID Cube::ID_MENU_DOTS = wxNewId();
 const wxWindowID Cube::ID_MENU_REDGREEN = wxNewId();
 const wxWindowID Cube::ID_MENU_REDBLUE = wxNewId();
 const wxWindowID Cube::ID_MENU_BLUEYELLOW = wxNewId();
@@ -131,6 +133,7 @@ bool Cube::Create(IPropCalculation *calculation, wxWindow* parent,
     s_id[CONFIG_SOLID]           = ID_MENU_SOLID;
     s_id[CONFIG_MESH]            = ID_MENU_MESH;
     s_id[CONFIG_CONTOUR]         = ID_MENU_CONTOUR;
+    s_id[DotCloudNode::STYLE]    = ID_MENU_DOTS;
     s_id[CONFIG_REDGREEN]        = ID_MENU_REDGREEN;
     s_id[CONFIG_REDBLUE]         = ID_MENU_REDBLUE;
     s_id[CONFIG_BLUEYELLOW]      = ID_MENU_BLUEYELLOW;
@@ -331,6 +334,7 @@ wxWindow* Cube::GetTearableContent()
   tb->AddRadioTool(ID_MENU_SOLID, CONFIG_SOLID, EWX_NB);
   tb->AddRadioTool(ID_MENU_MESH, CONFIG_MESH, EWX_NB);
   tb->AddRadioTool(ID_MENU_CONTOUR, CONFIG_CONTOUR, EWX_NB);
+  tb->AddRadioTool(ID_MENU_DOTS, DotCloudNode::STYLE, EWX_NB);
 
   tb->AddSeparator();
 
@@ -367,6 +371,7 @@ void Cube::updateSurface()
    wxString stype = config->Read(CONFIG_SURFACE, CONFIG_SOLID);
    Command *cmd = new SurfDisplayTypeCmd("Surface Type", &sg, expt);
    cmd->getParameter("IsosurfStyle")->setString(stype.ToStdString());
+   cmd->getParameter("dots")->setInteger(SurfaceStyle::cloudDots());
    fw.execute(cmd);
 }
 
@@ -501,7 +506,8 @@ void Cube::OnMenuClick(wxCommandEvent& event)
 
   if (id == ID_MENU_SOLID
           || id == ID_MENU_MESH
-          || id == ID_MENU_CONTOUR) {
+          || id == ID_MENU_CONTOUR
+          || id == ID_MENU_DOTS) {
     key = CONFIG_SURFACE;
     wasSurface = true;
   } else if (id == ID_MENU_REDGREEN

@@ -251,7 +251,7 @@ reads what is drawn and never rebuilds it.
 `display` in the two script languages:
 - Builder script: `display <form>` takes the Display panel's own forms
   (`style`, `scheme`, `slider`, `auto`, `background`, `foreground`, `lobes`,
-  `preset`, `surface`, `opacity`, `cell`, `celllabels`, `atomlabels`,
+  `preset`, `surface`, `dots`, `opacity`, `cell`, `celllabels`, `atomlabels`,
   `bondlabels`, `residuelabels`, `summary`, `axes`, `polyhedra ...`,
   `reset`; an unknown style or scheme name is a FAIL, also before the
   panel has been shown); `display info` prints the panel's report to the log as
@@ -323,6 +323,20 @@ of an MD frame, below). A CIF imported by a script has
 its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
 are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`
 (`--png DIR` photographs, with peeling forced on under Xvfb).
+
+## Cloud of dots (#786)
+
+An orbital or density in the 3-D view as dots whose number per volume follows
+|psi|^2 (orbitals, coloured by the sign of psi) or |rho| (densities). Choose
+**Cloud of dots** in the MOs or cube panel's right-click menu, or in Render >
+Display Settings..., which also has the number of dots (1000 to 200 000,
+default 20 000). Kept in `wxbuilder.ini` (`MO/Surface`, `Display/CloudDots`).
+The same orbital gives the same dots each time. The isovalue does not matter;
+ELF, LOL, NCI and ESP views stay surfaces. Scripts: `display surface cloud`,
+`display dots <n>`; `mosurf <name>` reports `cloud_shown`, `cloud_positive`
+and `cloud_negative` (dots per sign). Core: `DotCloud::sample`
+(`include/tdat/DotCloud.H`, test `dot_cloud`); scene node:
+`include/viz/DotCloudNode.H`.
 
 ## Select heteroatoms (#1244)
 

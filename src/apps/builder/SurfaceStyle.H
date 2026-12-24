@@ -25,9 +25,15 @@ void clearOpacity();
 /// 1 - opacity, or `legacy` when no opacity was set.
 double transparency(double legacy);
 
-/// MO/cube surface drawing: 0 solid, 1 mesh, 2 contour.
+/// MO/cube surface drawing: 0 solid, 1 mesh, 2 contour, 3 cloud of dots.
+const int SURFACE_TYPES = 4;
 int surfaceType();
 void setSurfaceType(int type);
+/// The type's name on screen and in SurfDisplayTypeCmd.
+const char *surfaceTypeName(int type);
+/// Number of dots in a cloud.
+int cloudDots();
+void setCloudDots(int count);
 
 void cellColor(double rgb[3]);
 void setCellColor(const double rgb[3]);

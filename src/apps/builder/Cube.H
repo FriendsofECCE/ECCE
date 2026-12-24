@@ -32,6 +32,7 @@ class Cube : public VizPropertyPanel
     static const wxWindowID ID_MENU_SOLID;
     static const wxWindowID ID_MENU_MESH;
     static const wxWindowID ID_MENU_CONTOUR;
+    static const wxWindowID ID_MENU_DOTS;
     static const wxWindowID ID_MENU_REDGREEN;
     static const wxWindowID ID_MENU_REDBLUE;
     static const wxWindowID ID_MENU_BLUEYELLOW;

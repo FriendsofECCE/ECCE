@@ -8,6 +8,7 @@
 #include <wx/colordlg.h>
 
 #include "SurfaceStyle.H"
+#include "tdat/DotCloud.H"
 #include "viz/CoordPolyhedra.H"
 #include "wxviz/VizStyleChooser.H"
 #include "wxviz/ViewerEvtHandler.H"
@@ -166,15 +167,29 @@ void DisplayPanel::build()
   g->Add(new wxStaticText(this, wxID_ANY, "Presets"), 0, wxALIGN_CENTER_VERTICAL);
   g->Add(presets, 1);
   wxBoxSizer *surf = new wxBoxSizer(wxHORIZONTAL);
-  const char *sn[3] = {"Solid", "Mesh", "Contour"};
-  for (int i = 0; i < 3; i++) {
-    p_surf[i] = new wxRadioButton(this, wxID_ANY, sn[i], wxDefaultPosition,
-                                  wxDefaultSize, i == 0 ? wxRB_GROUP : 0);
+  wxBoxSizer *cloud = new wxBoxSizer(wxHORIZONTAL);
+  for (int i = 0; i < SurfaceStyle::SURFACE_TYPES; i++) {
+    p_surf[i] = new wxRadioButton(this, wxID_ANY, SurfaceStyle::surfaceTypeName(i),
+                                  wxDefaultPosition, wxDefaultSize,
+                                  i == 0 ? wxRB_GROUP : 0);
     p_surf[i]->Bind(wxEVT_RADIOBUTTON, [this, i](wxCommandEvent&) { applySurfaceType(i); });
-    surf->Add(p_surf[i], 0, wxRIGHT, 6);
+    (i == 3 ? cloud : surf)->Add(p_surf[i], 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   }
+  p_dots = new wxSpinCtrl(this, wxID_ANY, "", wxDefaultPosition, wxDefaultSize,
+                          wxSP_ARROW_KEYS, DotCloud::MIN_DOTS, DotCloud::MAX_DOTS,
+                          SurfaceStyle::cloudDots());
+  p_dots->SetIncrement(5000);
+  p_dots->SetToolTip("Number of dots in the cloud");
+  p_dots->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent&) {
+    if (!p_building) applyCloudDots(p_dots->GetValue());
+  });
+  cloud->Add(p_dots, 0, wxALIGN_CENTER_VERTICAL);
+  cloud->Add(new wxStaticText(this, wxID_ANY, "dots"), 0,
+             wxALIGN_CENTER_VERTICAL | wxLEFT, 4);
   g->Add(new wxStaticText(this, wxID_ANY, "Surface"), 0, wxALIGN_CENTER_VERTICAL);
   g->Add(surf, 1);
+  g->AddSpacer(0);
+  g->Add(cloud, 1);
   p_opacity = new wxSlider(this, wxID_ANY, 50, 0, 100);
   p_opacityVal = new wxStaticText(this, wxID_ANY, "50%", wxDefaultPosition, wxSize(40, -1));
   wxBoxSizer *orow = new wxBoxSizer(wxHORIZONTAL);
@@ -319,7 +334,9 @@ void DisplayPanel::refresh()
   SurfaceStyle::colors(pos, neg);
   p_pos->set(pos);
   p_neg->set(neg);
-  for (int i = 0; i < 3; i++) p_surf[i]->SetValue(i == SurfaceStyle::surfaceType());
+  for (int i = 0; i < SurfaceStyle::SURFACE_TYPES; i++) p_surf[i]->SetValue(i == SurfaceStyle::surfaceType());
+  p_dots->SetValue(SurfaceStyle::cloudDots());
+  p_dots->Enable(SurfaceStyle::surfaceType() == 3);
   const int op = SurfaceStyle::opacityPercent("MO/Transparency", true);
   p_opacity->SetValue(op);
   p_opacityVal->SetLabel(wxString::Format("%d%%", op));
@@ -390,7 +407,15 @@ void DisplayPanel::applyPreset(int i)
 void DisplayPanel::applySurfaceType(int t)
 {
   SurfaceStyle::setSurfaceType(t);
-  for (int i = 0; i < 3; i++) p_surf[i]->SetValue(i == t);
+  for (int i = 0; i < SurfaceStyle::SURFACE_TYPES; i++) p_surf[i]->SetValue(i == t);
+  p_dots->Enable(t == 3);
+  surfaces();
+}
+
+void DisplayPanel::applyCloudDots(int count)
+{
+  SurfaceStyle::setCloudDots(count);
+  p_dots->SetValue(SurfaceStyle::cloudDots());
   surfaces();
 }
 
@@ -537,7 +562,10 @@ bool DisplayPanel::script(const std::vector<std::string>& w, std::string& err)
   } else if (c == "preset" && w.size() == 2) {
     applyPreset(atoi(w[1].c_str()));
   } else if (c == "surface" && w.size() == 2) {
-    applySurfaceType(w[1] == "mesh" ? 1 : w[1] == "contour" ? 2 : 0);
+    applySurfaceType(w[1] == "mesh" ? 1 : w[1] == "contour" ? 2 :
+                     w[1] == "cloud" ? 3 : 0);
+  } else if (c == "dots" && w.size() == 2) {
+    applyCloudDots(atoi(w[1].c_str()));
   } else if (c == "opacity" && w.size() == 2) {
     applyOpacity(atoi(w[1].c_str()));
   } else if (c == "cell" && rgbArgs(w, 1, v)) {
@@ -608,6 +636,7 @@ std::string DisplayPanel::info()
     << "neg " << neg[0] << " " << neg[1] << " " << neg[2] << "\n"
     << "opacity " << SurfaceStyle::opacityPercent("MO/Transparency", true) << "\n"
     << "surface " << SurfaceStyle::surfaceType() << "\n"
+    << "dots " << SurfaceStyle::cloudDots() << "\n"
     << "cell " << cell[0] << " " << cell[1] << " " << cell[2] << "\n"
     << "celllabels " << SurfaceStyle::cellLabels() << "\n";
   bool show;

@@ -204,11 +204,22 @@ number of atoms drawn; moving the slider unticks it and keeps your value.
 **Colors** has the background and foreground colors (the background is white
 unless you have chosen another, and the foreground follows it), and the colors of
 orbital and density surfaces: a positive and a negative lobe color, the four
-presets (R/G, R/B, B/Y, L/D), Solid, Mesh or Contour, and an opacity slider.
+presets (R/G, R/B, B/Y, L/D), Solid, Mesh, Contour or Cloud of dots, and an
+opacity slider.
 These surface settings are shared by orbitals, densities and cube files, and
 are remembered the next time you start ECCE. The right-click menus of the
 orbital and cube panels still work and change the same settings. Cell edges
 sets the color of the unit cell edges.
+
+**Cloud of dots** shows an orbital or a density as an electron cloud. Each dot is
+a place where the electron could be found; dense dots mean high probability.
+The two colors are the two signs of the orbital. The box beside it sets the
+number of dots (20 000 unless you change it). The isovalue has no effect on
+the cloud. A core orbital hides inside the ball of its atom: choose a thinner
+display style, such as Wireframe, to see it. ELF, LOL, NCI and the
+electrostatic potential are not probabilities and are still drawn as surfaces.
+In a cube file only orbitals marked as such are squared; other values are taken
+as a density.
 
 **Labels** has the Atom Labels choice, bond, residue and summary text labels,
 the axes, and the a/b/c labels on the unit cell.

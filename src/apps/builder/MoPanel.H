@@ -52,14 +52,16 @@ class MoPanel : public MoGUI,
                  REDGREEN, REDBLUE, BLUEYELLOW, LIGHTDARK,
                  DEFINEGRID, HIDE, 
                  COEFFS, OPAQUE, SEMITRANSPARENT,
-                 TABLE, PLOT, PLOTSYM};
+                 TABLE, PLOT, PLOTSYM,
+                 // Last: the preferences file holds these numbers.
+                 DOTS};
 
   static const wxWindowID ID_SLIDER;
 
   public:
      /// Menu ids of the colour presets and surface types, for SurfaceStyle.
      static int presetId(int i) { return REDGREEN + i; }
-     static int surfaceId(int i) { return SOLID + i; }
+     static int surfaceId(int i) { return i == 3 ? DOTS : SOLID + i; }
      /// The global surface settings changed (Display panel): redraw.
      void surfaceStyleChanged();
     //  The scan/IRC point whose orbitals the calculation returns changed.

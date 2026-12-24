@@ -65,6 +65,7 @@
 #include "wxgui/WxColorSchemeButton.H"
 
 #include "viz/ComputeMoCmd.H"
+#include "viz/DotCloudNode.H"
 #include "viz/IsoSurfaceCmd.H"
 #include "viz/IsoValueCmd.H"
 #include "viz/SurfDisplayTypeCmd.H"
@@ -263,7 +264,7 @@ const wxWindowID MoPanel::ID_SLIDER = wxNewId();
 
 BEGIN_EVENT_TABLE( MoPanel, MoGUI )
 
-    EVT_MENU_RANGE(SOLID, PLOTSYM, MoPanel::OnMenuClick)
+    EVT_MENU_RANGE(SOLID, DOTS, MoPanel::OnMenuClick)
     EVT_GRID_SELECT_CELL(MoPanel::OnMoSelection)
     EVT_GRID_LABEL_LEFT_CLICK(MoPanel::OnMoLabelClick)
     EVT_SCROLL(MoPanel::OnEndSliderMotion)
@@ -1678,9 +1679,10 @@ void MoPanel::OnMenuClick( wxCommandEvent& event )
       showMainView();
    } else if (event.GetId() == SOLID  ||
               event.GetId() == MESH ||
-              event.GetId() == CONTOUR) {
-      ewxConfig *config = ewxConfig::getConfig(INIFILE);
-      SurfaceStyle::setSurfaceType(event.GetId() - SOLID);
+              event.GetId() == CONTOUR ||
+              event.GetId() == DOTS) {
+      SurfaceStyle::setSurfaceType(event.GetId() == DOTS ? 3
+                                   : event.GetId() - SOLID);
       updateSurface();
    } else if (event.GetId() == REDGREEN  ||
               event.GetId() == REDBLUE ||
@@ -1745,6 +1747,7 @@ wxWindow* MoPanel::GetTearableContent()
   tb->AddRadioTool(SOLID,"Solid", wxNullBitmap, wxNullBitmap, "");
   tb->AddRadioTool(MESH,"Mesh",wxNullBitmap, wxNullBitmap, "");
   tb->AddRadioTool(CONTOUR,"Contour",wxNullBitmap, wxNullBitmap, "");
+  tb->AddRadioTool(DOTS,SurfaceStyle::surfaceTypeName(3),wxNullBitmap, wxNullBitmap, "");
 
   tb->AddSeparator();
 
@@ -2855,17 +2858,10 @@ void MoPanel::updateSurface()
    SGContainer& sg = fw.getSceneGraph();
    IPropCalculation *expt = getCalculation();
 
-   ewxConfig *config = ewxConfig::getConfig(INIFILE);
-   int id;
-
-   config->Read("MO/Surface", &id, SOLID);
-   string stype = "Solid";
-   if (id == MESH)
-      stype = "Mesh";
-   else if (id == CONTOUR)
-      stype = "Contour";
    Command *cmd = new SurfDisplayTypeCmd("Surface Type", &sg, expt);
-   cmd->getParameter("IsosurfStyle")->setString(stype);
+   cmd->getParameter("IsosurfStyle")->setString(
+         SurfaceStyle::surfaceTypeName(SurfaceStyle::surfaceType()));
+   cmd->getParameter("dots")->setInteger(SurfaceStyle::cloudDots());
    fw.execute(cmd);
 }
 
@@ -4084,7 +4080,14 @@ static string gridNumbers(SingleGrid *grid)
 string MoPanel::surfaceState() const
 {
    SoSwitch *iso = (SoSwitch*)(getFW().getSceneGraph().getMORoot()->getChild(0));
+   int plus = 0, minus = 0;
+   SoNode *cloud = DotCloudNode::find(iso);
+   if (cloud) DotCloudNode::counts(cloud, plus, minus);
+   const bool cloudShown = cloud && iso->whichChild.getValue() == iso->findChild(cloud);
    return "surface_nodes " + std::to_string(iso->getNumChildren()) + "\n" +
+          "cloud_shown " + std::to_string(cloudShown) + "\n"
+          "cloud_positive " + std::to_string(plus) + "\n"
+          "cloud_negative " + std::to_string(minus) + "\n"
           "surface_type " + p_drawnType + "\n"
           "surface_visible " + std::to_string(hasFocus()) + "\n"
           "orbital " + p_shownOrbital + "\n"

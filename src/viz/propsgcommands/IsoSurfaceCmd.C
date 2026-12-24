@@ -28,6 +28,7 @@ static bool espDebug() { static const bool on = getenv("ECCE_ESP_DEBUG") != 0; r
 #include "inv/ChemKit/ChemContour.H"
 
 #include "viz/SGContainer.H"
+#include "viz/DotCloudNode.H"
 #include "viz/IsoSurfaceCmd.H"
 #include "viz/ComputeMoCmd.H"
 
@@ -500,6 +501,10 @@ bool IsoSurfaceCmd::execute()
       isoSwitch->addChild(chemIso);
       isoSwitch->addChild(chemMesh);
       isoSwitch->addChild(chemContour);
+      if (DotCloudNode::canDraw(gridStruct)) {
+         const double pos[3] = {posR, posG, posB}, neg[3] = {negR, negG, negB};
+         isoSwitch->addChild(DotCloudNode::create(pos, neg));
+      }
 
       isoSwitch->whichChild = 0;    // Set according to Surface display type
 
