@@ -85,6 +85,8 @@ describe what you did and what happened.
    [A GROMACS calculation from your own files](gromacs-calculation-from-files.md):
    a single calculation made from a .mdp, a structure and a topology, or from
    a ready .tpr, that hands its final frame to other codes and takes theirs.
+   [A membrane, step by step](gromacs-membrane.md): a DPPC membrane of Martini
+   beads, its area per lipid and its thickness, and what cholesterol does to it.
 7. [Molecules for teaching](molecules-for-teaching.md): the small molecules
    of a first laboratory, ready in the Structure Library at their measured
    bond lengths.

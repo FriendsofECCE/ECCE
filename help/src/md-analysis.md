@@ -79,6 +79,13 @@ averages) and the GROMACS commands that were run, and can be copied.
   see which hydrogen bonds hold a structure or a ligand in place, and how fast
   they are exchanged in a liquid. See [Hydrogen bonds](#hydrogen-bonds) below.
 
+- **Membrane: area per lipid and thickness**: listed when the run holds a
+  membrane of two leaflets across z. Needs no groups. **Leave out the first (ns)**
+  is where the averages start (empty: a third of the run is left out); the
+  curves show the whole run, and **Plot** switches between area and
+  thickness. Cholesterol counts as a lipid. See
+  [A membrane, step by step](gromacs-membrane.md).
+
 ## RMSF
 
 Choose the **Group** and, under **Values**, *per atom* or *per residue*. The
