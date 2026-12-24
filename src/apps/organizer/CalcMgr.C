@@ -6945,36 +6945,50 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
 
 bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
                                const LaunchBatch::Target& target,
-                               vector<string>& lines)
+                               vector<string>& lines,
+                               const LineReport& onLines)
 {
   lines.clear();
   if (p_batch) return false;
+  //  Each answer goes out once, with the number of the request it is for.
+  auto tell = [&](size_t n, const vector<string>& l) {
+    lines.insert(lines.end(), l.begin(), l.end());
+    if (onLines) onLines(n, l);
+  };
   vector<TaskJob*> tasks;
+  vector<size_t> asked;
   for (size_t i = 0; i < urls.size(); i++) {
     WxResourceTreeItemData *item = findNodeFresh(urls[i], false);
     TaskJob *task = item ? dynamic_cast<TaskJob*>(item->getResource()) : 0;
     if (task && task->getState() == ResourceDescriptor::STATE_CREATED)
-      lines.push_back(task->getName() + "\tno\tnot ready: state Created, open it in the Calculation Editor");
-    else if (task) tasks.push_back(task);
-    else lines.push_back(urls[i].toString() + "\tno\tnot a calculation in this session");
+      tell(i, {task->getName() + "\tno\tnot ready: state Created, open it in the Calculation Editor"});
+    else if (task && std::find(tasks.begin(), tasks.end(), task) != tasks.end())
+      //  A second job would run in the folder of the first.
+      tell(i, {task->getName() + "\tno\tgiven twice; it is submitted once"});
+    else if (task) { tasks.push_back(task); asked.push_back(i); }
+    else tell(i, {urls[i].toString() + "\tno\tnot a calculation in this session"});
   }
   if (tasks.empty()) return true;
-  vector<LaunchSelected::Row> rows = LaunchSelected::plan(tasks, target);
-  LaunchSelected::run(rows);
-  for (size_t i = 0; i < rows.size(); i++) {
-    const LaunchSelected::Row& r = rows[i];
+  auto linesOf = [](const LaunchSelected::Row& r) {
+    vector<string> l;
     //  What was filled in or dropped is said before the result, never blocks.
     if (!r.plan.notes.empty())
-      lines.push_back(r.plan.name + "\twarn\t" + r.plan.notes);
+      l.push_back(r.plan.name + "\twarn\t" + r.plan.notes);
     string line = r.plan.name + "\t";
     if (!r.plan.ready) line += "no\t" + r.plan.problem;
     else if (!r.attempted) line += "no\tnot attempted";
-    else if (r.submitted) {
-      string id = r.task->jobdata().jobid;
-      line += "ok\t" + (id.empty() ? string("not reported") : id);
-    } else line += "no\t" + r.outcome;
-    lines.push_back(line);
-  }
+    else if (r.submitted)
+      line += "ok\t" + (r.jobId.empty() ? string("not reported") : r.jobId);
+    else line += "no\t" + r.outcome;
+    l.push_back(line);
+    return l;
+  };
+  vector<LaunchSelected::Row> rows = LaunchSelected::plan(tasks, target);
+  LaunchSelected::run(rows, [&](size_t i, const LaunchSelected::Row& r) {
+    tell(asked[i], linesOf(r));
+  });
+  for (size_t i = 0; i < rows.size(); i++)
+    if (!rows[i].attempted) tell(asked[i], linesOf(rows[i]));
   return true;
 }
 

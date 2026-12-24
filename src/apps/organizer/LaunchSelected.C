@@ -323,7 +323,7 @@ bool LaunchSelected::Batch::nextRow()
       p_cur = 0;
       continue;
     }
-    p_job.reset(new LaunchBatch::Job(r.task));
+    p_job.reset(new LaunchBatch::Job(r.task, &p_hostChecks));
     string error;
     //  The logins this launch can make, as RCommand keys them.
     p_passKeys.clear();
@@ -352,6 +352,7 @@ void LaunchSelected::Batch::endRow(bool ok)
   if (ok) {
     r.submitted = r.task->getState() <= ResourceDescriptor::STATE_COMPLETED;
     if (!r.submitted && r.outcome.empty()) r.outcome = "the queue did not accept the job";
+    if (r.submitted) r.jobId = r.task->jobdata().jobid;
     if (r.submitted) LaunchBatch::clearFailure(r.task);
     else LaunchBatch::recordFailure(r.task, r.outcome);
   } else if (r.outcome.empty()) {
@@ -423,14 +424,26 @@ void LaunchSelected::Batch::stepJoined()
   RCommand::applyDeferredPassCache();
 }
 
-void LaunchSelected::run(vector<Row>& rows)
+void LaunchSelected::run(vector<Row>& rows,
+                         const std::function<void(size_t, const Row&)>& onRow)
 {
   Batch batch(0, rows, std::function<void(const vector<Row>&)>());
   batch.start();
+  vector<bool> told(rows.size(), false);
+  auto tell = [&]() {
+    for (size_t i = 0; onRow && i < batch.rows().size(); i++) {
+      const Row& r = batch.rows()[i];
+      if (told[i] || !r.attempted || &r == batch.current()) continue;
+      told[i] = true;
+      onRow(i, r);
+    }
+  };
   while (!batch.tick()) {
+    tell();
     wxTheApp->Yield(true);
     wxMilliSleep(20);
   }
+  tell();
   rows = batch.rows();
 }
 

@@ -16,6 +16,7 @@
  * ECCE session; 3: the Organizer is busy with a Launch Selected batch;
  * 64: usage.
  */
+#include <algorithm>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -47,20 +48,64 @@ const char *const kNoAnswer =
 const char *const kOrganizerEnded =
     "the Organizer ended before answering; the request may have been carried out — check before repeating";
 const int kAckSeconds = 8;          // an Organizer answers at once
-const int kBatchSeconds = 10 * 60;  // a batch submits one by one
+const int kBatchSeconds = 10 * 60;  // without a new result
 
 string gReplyId;
 bool gAck = false, gDone = false, gBusy = false, gQueued = false;
-vector<string> gLines;
+bool gMove = false, gAllOk = true;
+bool gProgress = false;             // a result came since the last look
+vector<string> gUrls, gGiven;       // what was asked for, addresses all different
+vector<bool> gTold;                 // its result was printed
+
+string leafOf(const string& url);
+
+//  How a calculation is called here: its name, or what the user typed when
+//  another one asked for has the same name.
+string shownName(size_t n, const string& name)
+{
+  for (size_t i = 0; i < gUrls.size(); i++)
+    if (i != n && leafOf(gUrls[i]) == leafOf(gUrls[n])) return gGiven[n];
+  return name;
+}
+
+//  The answer lines of a message, "name<TAB>ok|no|warn<TAB>text" each with the
+//  address it is about.  "done" repeats those told before; they are printed once.
+void printAnswers(JMSMessage& msg)
+{
+  const vector<bool> before = gTold;
+  const int n = msg.getIntProperty("n");
+  for (int i = 0; i < n; i++) {
+    const string line = msg.getProperty("line" + std::to_string(i));
+    const size_t at = std::find(gUrls.begin(), gUrls.end(),
+                         msg.getProperty("url" + std::to_string(i))) - gUrls.begin();
+    if (at < gUrls.size() && before[at]) continue;
+    const size_t a = line.find('\t');
+    const size_t b = a == string::npos ? a : line.find('\t', a + 1);
+    if (at == gUrls.size() || b == string::npos) {
+      std::cout << line << std::endl;
+      gAllOk = false;
+      continue;
+    }
+    const string name = shownName(at, line.substr(0, a)),
+                 ok = line.substr(a + 1, b - a - 1), text = line.substr(b + 1);
+    if (ok == "warn") { std::cout << name << ": note: " << text << std::endl; continue; }
+    gTold[at] = true;
+    if (ok == "ok") std::cout << name << ": job id " << text << std::endl;
+    else {
+      std::cout << name << (gMove ? ": not moved: " : ": not launched: ") << text << std::endl;
+      gAllOk = false;
+    }
+  }
+}
 
 void replyCB(JMSMessage& msg)
 {
   if (msg.getProperty("reply_id") != gReplyId) return;
   string kind = msg.getProperty("kind");
   if (kind == "ack") { gAck = true; if (msg.getProperty("queued") == "1") gQueued = true; return; }
-  int n = msg.getIntProperty("n");
-  for (int i = 0; i < n; i++) gLines.push_back(msg.getProperty("line" + std::to_string(i)));
   gAck = true;
+  if (kind != "busy") printAnswers(msg);
+  if (kind == "progress") { gProgress = true; return; }
   if (kind == "busy") gBusy = true;
   gDone = true;
 }
@@ -181,17 +226,26 @@ int main(int argc, char **argv)
   const string sessKey = sessionKey();
   if (sessKey.empty()) return notRunning();
 
-  bool allOk = true;
-  vector<string> urls, given;
+  gMove = move;
+  vector<string>& urls = gUrls;
+  vector<string>& given = gGiven;
   for (size_t i = 0; i < args.size(); i++) {
     string url, why;
-    if (toUrl(args[i], url, why)) { urls.push_back(url); given.push_back(args[i]); }
+    if (toUrl(args[i], url, why)) {
+      if (std::find(urls.begin(), urls.end(), url) != urls.end()) {
+        std::cout << args[i] << ": note: given twice, used once" << std::endl;
+        continue;
+      }
+      urls.push_back(url);
+      given.push_back(args[i]);
+    }
     else {
       std::cout << args[i] << ": not launched: " << why << std::endl;
-      allOk = false;
+      gAllOk = false;
     }
   }
   if (urls.empty()) return 1;
+  gTold.assign(urls.size(), false);
 
   // Needed for a session on a TCP broker (central server), where the
   // account's data server login is the broker login.
@@ -238,24 +292,29 @@ int main(int argc, char **argv)
     if (gDone) break;
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     if (gAck && !gDone && organizer.gone()) { organizerEnded = true; break; }
-    if (gAck && !gDone && !batchLimitSet) {
-      // set once: resetting it every pass would make the limit never fire
+    if (gAck && !gDone && (!batchLimitSet || gProgress)) {
+      // set again only by a result: every pass would make it never fire
       end = clock::now() + std::chrono::seconds(kBatchSeconds);
+      const bool first = !batchLimitSet;
       batchLimitSet = true;
-      if (gQueued)
+      gProgress = false;
+      if (gQueued && first)
         std::cerr << "ecce-launch: queued behind a launch that is running; waiting"
                   << std::endl;
     }
   }
   if (organizerEnded) {
+    for (size_t i = 0; i < urls.size(); i++)
+      if (!gTold[i]) std::cout << given[i] << ": no answer" << std::endl;
     std::cerr << "ecce-launch: " << kOrganizerEnded << std::endl;
     return 5;
   }
   if (timedOut) {
     if (!gAck) return notRunning();
     for (size_t i = 0; i < urls.size(); i++)
-      std::cout << given[i] << ": " << kNoAnswer << " (job name submit__"
-                << leafOf(urls[i]) << ")" << std::endl;
+      if (!gTold[i])
+        std::cout << given[i] << ": " << kNoAnswer << " (job name submit__"
+                  << leafOf(urls[i]) << ")" << std::endl;
     return 4;  // no answer: may have been carried out
   }
   if (gBusy) {
@@ -264,30 +323,12 @@ int main(int argc, char **argv)
     return 3;
   }
 
-  vector<string> answered;
-  for (size_t i = 0; i < gLines.size(); i++) {
-    size_t a = gLines[i].find('\t');
-    size_t b = a == string::npos ? a : gLines[i].find('\t', a + 1);
-    if (b == string::npos) { std::cout << gLines[i] << std::endl; allOk = false; continue; }
-    string name = gLines[i].substr(0, a), ok = gLines[i].substr(a + 1, b - a - 1),
-           text = gLines[i].substr(b + 1);
-    if (ok != "warn") answered.push_back(name);
-    if (ok == "warn") std::cout << name << ": note: " << text << std::endl;
-    else if (ok == "ok") std::cout << name << ": job id " << text << std::endl;
-    else { std::cout << name << (move ? ": not moved: " : ": not launched: ") << text << std::endl; allOk = false; }
-  }
-  //  The Organizer answers one line per calculation; match names only when
-  //  some are missing, as a stored name need not equal its folder name.
   vector<string> missingGiven, missingUrls;
-  for (size_t i = 0; answered.size() < urls.size() && i < urls.size(); i++) {
-    bool found = false;
-    for (const string& n : answered)
-      if (n == leafOf(urls[i]) || n == urls[i]) { found = true; break; }
-    if (!found) { missingGiven.push_back(given[i]); missingUrls.push_back(urls[i]); }
-  }
+  for (size_t i = 0; i < urls.size(); i++)
+    if (!gTold[i]) { missingGiven.push_back(given[i]); missingUrls.push_back(urls[i]); }
   if (!missingUrls.empty()) {
     unanswered(missingGiven, missingUrls, "ECCE's answer has no line for it");
-    allOk = false;
+    gAllOk = false;
   }
-  return allOk ? 0 : 1;
+  return gAllOk ? 0 : 1;
 }

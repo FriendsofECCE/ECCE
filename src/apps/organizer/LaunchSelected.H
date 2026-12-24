@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <thread>
@@ -31,6 +32,7 @@ public:
     TaskJob *task;
     bool attempted, submitted;
     std::string outcome;       // reason for a failure, check text, or ""
+    std::string jobId;         // as the submit reported it
     Row() : task(0), attempted(false), submitted(false) {}
   };
 
@@ -63,6 +65,8 @@ public:
     bool tick();                       // true once finished
     bool finished() const { return p_finished; }
     size_t number() const { return p_n; }
+    /** The row being submitted now, 0 between two. */
+    const Row *current() const { return p_cur; }
     size_t total() const { return p_total; }
     const std::vector<Row>& rows() const { return p_rows; }
   private:
@@ -81,6 +85,7 @@ public:
     wxTimer p_timer;
     size_t p_next, p_n, p_total;
     Row *p_cur;
+    std::map<std::string, std::string> p_hostChecks;   // see Launch::shareHostChecks
     std::unique_ptr<LaunchBatch::Job> p_job;
     std::thread p_worker;
     std::atomic<bool> p_stepDone;
@@ -88,8 +93,10 @@ public:
     std::vector<std::vector<std::string> > p_passKeys;  // shell, host, user
   };
 
-  /** Submit every ready row, waiting here (test hook; no window). */
-  static void run(std::vector<Row>& rows);
+  /** Submit every ready row, waiting here (no window). `onRow` gets each
+   *  attempted row and its number as soon as its result is known. */
+  static void run(std::vector<Row>& rows,
+                  const std::function<void(size_t, const Row&)>& onRow = nullptr);
 
   static void showResults(wxWindow *parent, const std::vector<Row>& rows);
 

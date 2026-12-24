@@ -510,13 +510,17 @@ void CalcMgrApp::launchRequestMCB(JMSMessage& msg)
 {
   if (!p_calcMgr || p_calcMgr->IsBeingDeleted()) return;
   const string id = msg.getProperty("reply_id");
-  auto reply = [this, &id](const string& kind, const vector<string>& lines) {
+  //  Every line goes with the address it is about, as it was asked for.
+  typedef vector<std::pair<string, string> > Answers;
+  auto reply = [this, &id](const string& kind, const Answers& lines) {
     JMSMessage* r = newMessage();
     r->addProperty("reply_id", id);
     r->addProperty("kind", kind);
     r->addIntProperty("n", (int)lines.size());
-    for (size_t i = 0; i < lines.size(); i++)
-      r->addProperty("line" + std::to_string(i), lines[i]);
+    for (size_t i = 0; i < lines.size(); i++) {
+      r->addProperty("url" + std::to_string(i), lines[i].first);
+      r->addProperty("line" + std::to_string(i), lines[i].second);
+    }
     publish("ecce_launch_reply", *r);
     delete r;
   };
@@ -535,13 +539,27 @@ void CalcMgrApp::launchRequestMCB(JMSMessage& msg)
   for (int i = 0; i < n; i++)
     urls.push_back(EcceURL(msg.getProperty("url" + std::to_string(i))));
 
+  //  "done" repeats what was told: a job id read later can be another's.
+  Answers all;
+  auto tell = [&](size_t i, const vector<string>& lines) {
+    Answers now;
+    for (const string& l : lines)
+      now.push_back(std::make_pair(msg.getProperty("url" + std::to_string(i)), l));
+    all.insert(all.end(), now.begin(), now.end());
+    reply("progress", now);
+  };
   vector<string> lines;
-  const bool moved = msg.getProperty("move") == "yes";
-  if (!(moved ? p_calcMgr->moveLaunchForCommand(urls, target, lines)
-              : p_calcMgr->launchForCommand(urls, target, lines)))
-    reply("busy", lines);
+  bool started = true;
+  if (msg.getProperty("move") != "yes")
+    started = p_calcMgr->launchForCommand(urls, target, lines, tell);
   else
-    reply("done", lines);
+    for (size_t i = 0; started && i < urls.size(); i++) {
+      if (p_calcMgr->moveLaunchForCommand(vector<EcceURL>(1, urls[i]), target, lines))
+        tell(i, lines);
+      else if (i == 0) started = false;
+      else tell(i, {urls[i].toString() + "\tno\tthe Organizer is busy with another batch"});
+    }
+  reply(started ? "done" : "busy", all);
 }
 
 
