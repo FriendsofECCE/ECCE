@@ -208,12 +208,12 @@ def dialogList():
     import codes
     root = os.path.join(apps.INSTALL, "scripts", "codereg")
     todo = []
-    hidden = codes.notOffered()
+    hidden = codes.switched()
     for code in codes.checkableCodes():
         if code.name in RETIRED:
             continue
-        # Behind an offer switch (ECCE_OFFER_MD, ECCE_OFFER_PW): a default
-        # build installs neither its .edml nor its dialogs.
+        # Behind an offer switch (ECCE_OFFER_MD, ECCE_OFFER_PW): a build
+        # with it off installs neither its .edml nor its dialogs.
         if (code.name in hidden and
                 not os.path.exists(codeFile("cap", os.path.basename(code.edml)))):
             print("      %s: not offered in this build" % code.name)
