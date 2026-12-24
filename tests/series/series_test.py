@@ -236,8 +236,18 @@ def main():
         inp = os.path.join(fb, "bw", "Inputs")
         text = " ".join(open(os.path.join(inp, f), errors="replace").read()
                         for f in os.listdir(inp)).lower() if os.path.isdir(inp) else ""
-        check("cc-pvdz" in text and "6-31g**" in text,
-              "the deck names both sets, cc-pVDZ for O and 6-31G** for H")
+        # Sets of a mixed basis go into the deck as exponents, an element a block.
+        block = {el: [float(v) for v in re.findall(r"(?m)^ +(\d+\.\d+) ", body)]
+                 for el, body in re.findall(r"(?ms)^ *([a-z]+) +0 *\n(.*?)\*\*\*\*", text)}
+        check(set(block) == {"o", "h"} and
+              11720.0 in block["o"] and 1.185 in block["o"] and 5484.6717 not in block["o"] and
+              18.731137 in block["h"] and 1.1 in block["h"] and 13.01 not in block["h"],
+              "the deck has cc-pVDZ on O and 6-31G** on H: %s" % block)
+        stored = os.path.join(fb, "bw", "Parameters", "BasisSet.ecce_basisset")
+        named = re.findall(r'<Group Tag="(\w+)" Name="([^"]+)"', open(stored).read()) \
+            if os.path.exists(stored) else []
+        check(sorted(named) == [("H", "6-31G**"), ("O", "cc-pVDZ")],
+              "both sets are stored by name: %s" % named)
         for spec, words in (("O:cc-pvd,*:6-31g**", ("cc-pVDZ", "No basis set called cc-pvd")),
                             ("Hg:6-31g**", ("Hg is not in this chemical system",)),
                             ("O6-31g**", ("ELEMENT:SET",))):

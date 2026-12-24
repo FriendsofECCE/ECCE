@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvectable columnLabel="Atom" columnLabels="X Y Z" columns="3" name="GEOMTRACE" rowLabel="Geometry Step" rowLabels="1-O 2-H 3-H" rows="3" units="Hartree" vectorLabel="Coordinate" vectors="1">
+
+  <step number="1">0.000000 0.000000 0.117300
+0.000000 0.957200 -0.369200
+0.000000 -0.957200 -0.369200</step>
+  <step number="2">0.000000 0.000000 0.117300
+0.000000 0.757200 -0.469200
+0.000000 -0.757200 -0.469200</step>
+
+</tsvectable>

@@ -7,7 +7,7 @@
 # ai_common.py, the mimetypes, the svg icon, the help page.
 pack CREST
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 codes CREST
 fragment CREST
 cap CREST.edml

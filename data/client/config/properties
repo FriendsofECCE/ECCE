@@ -199,7 +199,18 @@ MDSummary		MD Production Start			MDPRODSTART	Time	PropValue
 # A cell stretched during production (md_stretch.py): stress in GPa against
 # strain in per cent, and the slope up to 1 % strain in GPa (class NA: not rescaled).
 MDSummary		Young's Modulus (to 1 % strain)		MDYOUNG	NA	PropValue
+MDSummary		Shear Modulus (to 1 % strain)		MDSHEAR	NA	PropValue
 MDSummary		Stiffness, Sides Fixed (to 1 % strain)	MDSTIFF	NA	PropValue
+# Elastic constants from a strained cell (md_elastic.py), GPa; moduli by Hill.
+MDSummary		Elastic Constant C11 (cubic)		MDELC11	NA	PropValue
+MDSummary		Elastic Constant C12 (cubic)		MDELC12	NA	PropValue
+MDSummary		Elastic Constant C44 (cubic)		MDELC44	NA	PropValue
+MDSummary		Bulk Modulus				MDBULK	NA	PropValue
+MDSummary		Shear Modulus, Polycrystal		MDSHEARH	NA	PropValue
+MDSummary		Young's Modulus, Polycrystal		MDYOUNGH	NA	PropValue
+# From a temperature gradient (md_heat.py), W/(m K).
+MDSummary		Thermal Conductivity			MDKAPPA	NA	PropValue
+MDSummary		Error of the Thermal Conductivity	MDKAPPAERR	NA	PropValue
 Dynamics		Stress against Strain			STRESSSTRAIN	NA	PropTable<Strain,Stress>
 MDSummary		Maximum Force			FMAX	NA	PropValue
 Process		SCF Iterations per Step		SCFITERVEC	NA		PropTSVector<Geometry Step>
@@ -230,6 +241,9 @@ ESP		ESP Grid Dimensions     		ESPDIM		NA		PropVector<Grid>
 ESP		Electro Static Potential		ESPVEC		Energy		PropVector<Grid>
 #
 Geometry	GeometryTrace				GEOMTRACE	Length		PropTSVecTable<Geometry Step,Atom,Coordinate>
+# Pairs of bonded atoms (from 1) of each GEOMTRACE frame, for runs in which bonds
+# form and break; rows of zeros fill a frame up.  The Viewer draws these bonds.
+Geometry	Bonds of Each Frame			FRAMEBONDS	NA		PropTSVecTable<Geometry Step,Bond,Atom>
 Geometry	Scan Coordinate				SCANCOORD	NA		PropVector<Scan Point>
 Geometry	Scan Energy				SCANENERGY	Energy		PropVector<Scan Point>
 Geometry	Scan CP Interaction Energy		SCANCP		Energy		PropVector<Scan Point>

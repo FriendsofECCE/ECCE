@@ -258,10 +258,10 @@ Reference:
   structure's results while the frequencies still run, per code.
 - [ECCE-QM input and output files](ecce-qm-files.md): every keyword of the
   built-in engine's input, and what its output file contains.
-- [ECCE-MD](ecce-md.md): the built-in molecular dynamics program for teaching
-  (not offered in the menus yet).
+- [ECCE-MD](ecce-md.md): the built-in molecular dynamics program for teaching:
+  gases, water, salt and small molecules.
 - [ECCE-PW](ecce-pw.md): the built-in plane-wave program for crystals: bands,
-  energy, relaxation (not offered in the menus yet).
+  density of states, energy, relaxation; for teaching.
 
 - [Register Machines](register-machines.md): the window's tabs, the site
   and user layers of each setting, and examples of common changes.

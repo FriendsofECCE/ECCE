@@ -244,14 +244,21 @@ def run_case(case, res, verbose=False):
     # The Gaussian 16, QE and ORCA trace scripts hand state to each other through side
     # files (qe.energy publishes what qe.geomtrace stashed,
     # orca.energy asks whether orca.geomtrace sent a structure), so they see the
-    # blocks in file order, as in the monitor.  The
-    # others (nwchem.molab) were written for entry order.
+    # blocks in file order, as in the monitor.  NWChem has both kinds: nwchem.te
+    # takes what nwchem.scalar counted, and nwchem.molab reads the labels of a
+    # buffered block, which the monitor sends last and in entry order.
     by_file = desc_name in ('gaussian-16.desc', 'qe.desc', 'orca.desc')
+    def buffered_last(t):
+        _line, i, e, _b = t
+        return (1, i, t[0]) if e.rules.get('frequency') == 'last' else (0, t[0], i)
+
     ran = {}
     ordered = sorted(((b.begin_line, i, e, b)
                       for i, e in enumerate(desc.live_entries())
                       for b in result.delivered_for(e)),
-                     key=(lambda t: t[:2]) if by_file else (lambda t: t[1:3]))
+                     key=(lambda t: t[:2]) if by_file
+                     else buffered_last if desc_name == 'nwchem.desc'
+                     else (lambda t: (t[1], t[0])))
     for _l, _i, entry, block in ordered:
         try:
             ran[(entry.type, block.begin_line)] = run_parser(

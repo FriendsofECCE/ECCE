@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvector name="TEVEC" rowLabel="Geometry Step" rows="1" units="Hartree">
+
+  <step number="1">-158.234561857875</step>
+  <step number="2">-158.235231954561</step>
+  <step number="3">-158.235291951218</step>
+  <step number="4">-158.235292267624</step>
+
+</tsvector>

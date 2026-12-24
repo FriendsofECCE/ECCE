@@ -42,6 +42,9 @@ using std::find;
 #include "tdat/QueueMgr.H"
 #include "tdat/Queue.H"
 
+// A launch step may look a machine up while another thread reads the tables
+// again.
+static std::recursive_mutex  s_tables;
 static vector<string>       *s_refname_list=0;
 static vector<string>       *s_fullname_list=0;
 static vector<string>       *s_vendor_list=0;
@@ -85,6 +88,7 @@ RefMachine::~RefMachine(void)
 ///////////////////////////////////////////////////////////////////////////////
 void RefMachine::finalize(void)
 {
+  std::lock_guard<std::recursive_mutex> guard(s_tables);
   if (s_refname_list != 0) {
     s_refname_list->clear();
     delete s_refname_list;
@@ -218,6 +222,21 @@ static string siteConfigPath(const string& refname)
 
 // Modification time and size of every file config() reads for refname, in
 // a fixed order; a missing file gives a fixed placeholder.
+string RefMachine::fileStamp(const string& path)
+{
+  struct stat st;
+  if (stat(path.c_str(), &st) != 0) return "-|";
+#ifdef __linux__
+  const long nsec = (long)st.st_mtim.tv_nsec;
+#else
+  const long nsec = 0;  // MinGW and macOS spell it differently
+#endif
+  char buf[96];
+  snprintf(buf, sizeof buf, "%lld.%ld:%lld|", (long long)st.st_mtime,
+           nsec, (long long)st.st_size);
+  return buf;
+}
+
 static string configStamp(const string& refname)
 {
   string stamp;
@@ -225,23 +244,47 @@ static string configStamp(const string& refname)
   for (size_t i = 0; i < layers.size(); i++) {
     const string files[2] = {layers[i].dir + "Machines",
                              layers[i].dir + "CONFIG." + refname};
-    for (const string& f : files) {
-      struct stat st;
-      char buf[96];
-      if (stat(f.c_str(), &st) == 0) {
-#ifdef __linux__
-        const long nsec = (long)st.st_mtim.tv_nsec;
-#else
-        const long nsec = 0;  // MinGW and macOS spell it differently
-#endif
-        snprintf(buf, sizeof buf, "%lld.%ld:%lld|", (long long)st.st_mtime,
-                 nsec, (long long)st.st_size);
-      } else
-        snprintf(buf, sizeof buf, "-|");
-      stamp += f + "=" + buf;
-    }
+    for (const string& f : files)
+      stamp += f + "=" + RefMachine::fileStamp(f);
   }
   return stamp;
+}
+
+string RefMachine::tablesStamp()
+{
+  string stamp;
+  std::vector<Ecce::SiteLayer> layers = Ecce::siteConfigLayers();
+  for (size_t i = 0; i < layers.size(); i++) {
+    const string f = layers[i].dir + (layers[i].user ? "MyMachines" : "Machines");
+    stamp += f + "=" + fileStamp(f);
+  }
+  return stamp;
+}
+
+// Whether every machine file can be read to the end.  parseFile() ends the
+// program on a short line, which a file caught half-written would do.
+static bool tablesReadable()
+{
+  bool haveSite = false;
+  std::vector<Ecce::SiteLayer> layers = Ecce::siteConfigLayers();
+  for (size_t i = 0; i < layers.size(); i++) {
+    const string f = layers[i].dir + (layers[i].user ? "MyMachines" : "Machines");
+    ifstream file(f.c_str());
+    if (!file) continue;
+    if (!layers[i].user) haveSite = true;
+    LineReader reader(file);
+    string line;
+    while (reader.getLine(line)) {
+      StringTokenizer next(line, "\t");
+      for (int field = 0; field < 8; field++)
+        if (next.next().empty()) {
+          fprintf(stderr, "ecce: %s has an incomplete line; the machines read "
+                  "before are kept\n", f.c_str());
+          return false;
+        }
+    }
+  }
+  return haveSite;
 }
 
 map<string,string> RefMachine::config(const string& refname)
@@ -699,12 +742,14 @@ RefMachine::RefMachine(void)
 
 RefMachine::RefMachine(const string& refname)
 {
+  std::lock_guard<std::recursive_mutex> guard(s_tables);
   enforce_initialization();
   validate_and_assign(refname);
 }
 
 RefMachine::RefMachine(const RefMachine& refMachine)
 {
+  std::lock_guard<std::recursive_mutex> guard(s_tables);
   enforce_initialization();
   validate_and_assign(refMachine.refname());
 }
@@ -773,6 +818,7 @@ static bool sameHost(const string& a, const string& b)
 
 RefMachine* RefMachine::fullLookup(const string& fullname)
 {
+  std::lock_guard<std::recursive_mutex> guard(s_tables);
   enforce_initialization();
 
   int idx;
@@ -790,6 +836,7 @@ RefMachine* RefMachine::fullLookup(const string& fullname)
 
 RefMachine* RefMachine::abbrevLookup(const string& abbrevname)
 {
+  std::lock_guard<std::recursive_mutex> guard(s_tables);
   enforce_initialization();
 
   int idx = 0;
@@ -809,6 +856,7 @@ RefMachine* RefMachine::abbrevLookup(const string& abbrevname)
 
 RefMachine* RefMachine::refLookup(const string& refname)
 {
+  std::lock_guard<std::recursive_mutex> guard(s_tables);
   enforce_initialization();
 
   int idx;
@@ -834,6 +882,7 @@ vector<string>* RefMachine::referenceNames(const machineContextEnum& context)
 {
   vector<string> *result;
 
+  std::lock_guard<std::recursive_mutex> guard(s_tables);
   enforce_initialization(context);
 
   result = new vector<string>();
@@ -1065,10 +1114,18 @@ void RefMachine::enforce_initialization(const machineContextEnum& context)
   //  which is issue #149, and is why copying the Queues file into
   //  the user's directory changed nothing: the queues were never the
   //  problem, the machine table was.
+  //  Read again too when a file changed on disk: a machine added by hand or
+  //  by another program needs no restart (#1492).
+  static string loadedStamp;
+  const string stamp = tablesStamp();
   if (s_refname_list==(vector<string>*)0 ||
       p_markUpdateFlag ||
-      p_loadedContext != context) {
-    RefMachine::initialize(context);
+      p_loadedContext != context ||
+      stamp != loadedStamp) {
+    if (s_refname_list == (vector<string>*)0 || p_loadedContext != context ||
+        tablesReadable())
+      RefMachine::initialize(context);
+    loadedStamp = stamp;
     p_loadedContext = context;
     p_markUpdateFlag = false;
   }

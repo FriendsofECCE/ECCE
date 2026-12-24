@@ -95,6 +95,8 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [How a code offers its trajectory to the shared MD analyses; which GROMACS analyses still call gmx (#1484)](how-a-code-offers-its-trajectory-to-the-md-analyses-1484.md)
 - [Stages of an MD run: described once in md_stages.py; how the LAMMPS results tell them apart (#1483)](md-stages-shared-description-1483.md)
 - [LAMMPS: atoms held fixed need their own integrator group, temperature and a cell that does not change (#1483)](lammps-held-atoms-1483.md)
+- [Elastic constants: strained cells in the LAMMPS deck, one analysis in md_elastic.py (#1484)](elastic-constants-of-a-crystal-1484.md)
+- [Thermal conductivity: heat-flux fluctuations or a temperature gradient; which potentials LAMMPS has a correct heat flux for (#1484)](thermal-conductivity-1484.md)
 - [LAMMPS bead-spring melt: reduced values under their own keys, the launch stores the chains as the structure (#1207, #1202)](lammps-bead-spring-melt-1207.md)
 - [CP2K is registered like Quantum ESPRESSO: its own dialogs, the library scanned in ai.cp2k, the cell from the Builder, results through cp2k.desc (#329)](cp2k-code-registration-follows-qe.md)
 
@@ -130,9 +132,10 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [`<LaunchPreprocessor>` is required, unconditionally](launchpreprocessor-is-required-unconditionally.md)
 - [ECCE-MD results: sites back to atoms by comments in the input, columns told by decimals, a stopped run (#1181)](ecce-md-results-1181.md)
 - [MD energies and frames are written at different intervals: pair them by time (FRAMETIME), never by number (#1181)](md-frames-have-their-own-times-1181.md)
-- [ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack behind ECCE_OFFER_PW (#1189)](ecce-pw-code-registration-1189.md)
-- [ECCE-MD as a code: what can be set up, parameters from the recognised molecules, hidden by ECCE_OFFER_MD (#1181)](ecce-md-code-registration-1181.md)
-- [ECCE-MD class examples are in src/md/examples until the code is offered; how to move them (#1183)](ecce-md-examples-1183.md)
+- [ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack that comes with ECCE (#1189)](ecce-pw-code-registration-1189.md)
+- [ECCE-PW examples (Al, Si, NaCl bands): made by make_pw_bands.py, stored by preparse.py; metals with fixed occupations (#1191)](ecce-pw-examples-1191.md)
+- [ECCE-MD as a code: what can be set up, parameters from the recognised molecules, a pack that comes with ECCE (#1181)](ecce-md-code-registration-1181.md)
+- [ECCE-MD class examples: made in src/md/examples, shipped as imports in General Chemistry (#1183)](ecce-md-examples-1183.md)
 - [ECCE-QM is a bundled code: where it is wired, and the per-code flags it introduced](ecce-qm-is-a-bundled-code.md)
 - [Native ecce-dialog engine (pilot): a .dlg per Details dialog, same wire protocol as the Python dialog](native-dialog-engine-pilot.md)
 - [.dlg grammar and the engine behind it (src/wxgui/details, #411): lines, expressions, build time vs live rules, oracle](dlg-grammar.md)
@@ -271,6 +274,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Follow=yes: the monitor reads a File= entry as it grows (#949)](monitor-follows-growing-files-949.md) — #ECCE-FOLLOW header with byte offset; live only
 - [Frames of a running MD job: live file, Follow=yes, Replace=yes (#752)](live-trajectory-frames-752.md) — the end trajectory replaces the live frames; no awk sprintf of a frame
 - [Release=: a last block delivered before the frequencies (#602)](release-delivers-last-blocks-before-the-frequencies-602.md) — ORCA and G16 Opt+Freq; live only, sent again at the end
+- [SCF iterations per step: side files (#706)](scf-history-side-files-706.md)
 - [G16 IRC points live in run order (#948)](g16-irc-points-arrive-live-in-run-order-948.md) — PropTS* append, PropVector replace; views/results.h5 sort by coordinate and fit the TS
 - [NWChem eprint MO coefficients have 3 decimals; results.h5 reads nwchem.movecs](nwchem-eprint-coefficients-have-three-decimals.md) — why NWChem orbitals failed tr(PS) (#944) and when the movecs is used
 - [ORCA's built-in cc-pVXZ is segmented, ECCE stores the general contraction](orca-library-basis-is-segmented-not-eccees-general-contraction.md) — why ORCA cc-pVXZ results.h5 fail their check (#942)
@@ -318,3 +322,5 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [QE band structure: two pw.x inputs in one file, split at `! ecce-bands`; qe.desc blocks must not overlap (#153)](qe-band-structure-two-runs-in-one-input-153.md)
 - [A GROMACS Martini run is shown as beads (#1201)](martini-run-shown-as-beads-1201.md) - ECCE-BEADS mark, gmx_beads.py, MdTask stores chemsys.mvm as `.beads`; atoms path unchanged.
 - [ORCA NEB-TS prints partial charges, the parser reads the TS block (#465)](orca-neb-ts-prints-and-parses-partial-charges-465.md) — checked with ORCA 6.1.1; options stay in NEB-TS.
+- [GROMACS checks that need no GROMACS](gromacs-own-checks-are-one-script-for-verify-and-launch.md) - gmx_check.py, for Verify and Launch
+- [LAMMPS machine-learned potentials: SNAP needs its ZBL part, and what each LAMMPS can run (#1177)](lammps-machine-learned-potentials-1177.md)

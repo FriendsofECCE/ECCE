@@ -35,7 +35,7 @@
  * i.e. load the set from its components, which is the reference the whole
  * file is compared with.  "sweep composite" does the same for --sweep.
  *
- * --dump, --complete and --stored are described where they are defined.
+ * --dump, --complete, --stored and --steps are described where they are defined.
  */
 #include <string.h>
 #include <stdlib.h>
@@ -65,6 +65,11 @@
 #include "dsm/DavCalculation.H"
 #undef private
 #undef protected
+#include "dsm/BasisSteps.H"
+#include "dsm/CodeFactory.H"
+#include "dsm/JCode.H"
+#include "tdat/Fragment.H"
+#include "tdat/TAtm.H"
 
 using namespace std;
 
@@ -343,8 +348,94 @@ static int storedOne(int argc, char** argv, bool repair)
   return 0;
 }
 
+//  loadBasis <library-url> --steps <element,element,...> <step>...
+//  makes a structure of those atoms (named C1, H2, ...) and takes the
+//  steps of the Calculation Editor's basis choice in turn:
+//      use|<set>|<type>|<targets>       (targets: "Br,H3"; empty = all)
+//      remove|<type>|<targets>
+//      tight|<element>|<shell>|<count>
+//  Then it prints what each group holds and the text of LOADBASIS_CODE.
+static vector<string> listed(const string& text, char by)
+{
+  vector<string> out;
+  stringstream in(text);
+  string item;
+  while (getline(in, item, by)) out.push_back(item);
+  return out;
+}
+
+static int stepsOf(int argc, char** argv)
+{
+  Ecce::initialize();
+  const char* codeName = getenv("LOADBASIS_CODE");
+  const JCode* code = CodeFactory::lookup(codeName ? codeName : "NWChem");
+  Fragment frag;
+  int count = 0;
+  for (const string& el : listed(argv[3], ',')) {
+    const double at[3] = { 2.0 * count, 0., 0. };
+    frag.addAtom(el, at);
+    frag.atomRef(count)->atomName((el + to_string(count + 1)).c_str());
+    count++;
+  }
+  TGBSConfig* config = 0;
+  string allName;
+  TGaussianBasisSet::GBSType allType = TGaussianBasisSet::UnknownGBSType;
+  for (int a = 4; a < argc; a++) {
+    const vector<string> step = listed(argv[a], '|');
+    string message;
+    TGBSConfig* next = 0;
+    if (step[0] == "use") {
+      vector<BasisSteps::Step> one(1);
+      one[0].name = step[1];
+      one[0].type = TGaussianBasisSet::strToType(step[2]);
+      if (step.size() > 3) one[0].targets = listed(step[3], ',');
+      next = BasisSteps::apply(&frag, code, config, allName, allType, one,
+                               message);
+    } else if (step[0] == "remove") {
+      vector<TGaussianBasisSet::GBSType> types(
+          1, TGaussianBasisSet::strToType(step[1]));
+      next = BasisSteps::remove(&frag, config, types,
+          step.size() > 2 ? listed(step[2], ',') : vector<string>());
+    } else if (step[0] == "tight" && config) {
+      next = new TGBSConfig(*config);
+      TGBSGroup* group = next->findGroup(step[1]);
+      if (!group || !group->addTight(step[1], atoi(step[2].c_str()),
+                                     atoi(step[3].c_str()))) {
+        delete next;
+        next = 0;
+      }
+    }
+    cout << "STEP " << argv[a] << (next ? " done " : " refused ") << message
+         << endl;
+    if (!next) continue;
+    delete config;
+    config = next;
+  }
+  if (!config) return 1;
+  cout << "TYPE " << config->type() << " NAME " << config->name() << endl;
+  for (TGBSConfig::iterator it = config->begin(); it != config->end(); it++) {
+    cout << "GROUP " << it->first << " =";
+    vector<string>* orbitals = it->second->getOrbitalGBSIdentifiers();
+    for (const string& o : *orbitals) cout << " " << o;
+    delete orbitals;
+    if (it->second->ecp()) cout << " + " << it->second->ecp()->p_name;
+    for (TGBSGroup::iterator g = it->second->begin(); g != it->second->end();
+         g++)
+      if (g->first == TGaussianBasisSet::appended_tight &&
+          !g->second->p_contractions.empty())
+        cout << " TIGHT";
+    cout << endl;
+  }
+  const char* text = config->dump(codeName ? codeName : "NWChem", true);
+  cout << (text ? text : "no text") << endl;
+  delete [] text;
+  delete config;
+  return 0;
+}
+
 int main(int argc, char** argv)
 {
+  if (argc >= 5 && string(argv[2]) == "--steps") return stepsOf(argc, argv);
   if (argc >= 3 && string(argv[2]) == "--stored")
     return storedOne(argc, argv, true);
   //  The same, without the repair of a lost aggregate part: the basis a run

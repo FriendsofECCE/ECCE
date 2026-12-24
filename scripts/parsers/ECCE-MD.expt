@@ -168,7 +168,7 @@ def main():
     lines += ['%10.6f %10.6f %10.6f' % tuple(v) for v in cell]
     lines += ['num_atoms:\t%d' % len(atoms), 'atom_info:\tsymbol cart', 'atom_list:']
     lines += [' %s %.5f %.5f %.5f' % tuple([name] + r) for name, r in atoms]
-    lines += ['num_bonds:\t%d' % len(bonds), 'bond_list:'] + ['%d %d 1' % b for b in bonds]
+    lines += (['num_bonds:\t%d' % len(bonds), 'bond_list:'] if bonds else []) + ['%d %d 1' % b for b in bonds]
     with open(root + '.frag', 'wb') as out:
         out.write(('\n'.join(lines) + '\n').encode('latin-1'))
     return 0

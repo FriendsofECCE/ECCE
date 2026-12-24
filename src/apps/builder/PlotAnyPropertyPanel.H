@@ -6,6 +6,7 @@
 
 #include "PropertyPanel.H"
 
+class PropVector;
 class XYPlotCanvas;
 namespace CellStepSeries { class Box; }
 class wxStaticText;
@@ -42,6 +43,7 @@ class PlotAnyPropertyPanel : public PropertyPanel
 
     void OnAxisChoice(wxCommandEvent &event);
     void doAxisChoice();
+    PropVector *scfConvergence();
     void refreshScfNote();
 
      int getSelectionSize(ewxChoice *axis);

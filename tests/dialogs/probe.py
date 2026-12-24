@@ -80,11 +80,25 @@ def parameters(data):
                 (line.partition(':') for line in data.decode('latin1').splitlines()) if sep)
 
 
+def product(frag):
+    """An .xyz of a .frag's atoms, the first moved by 0.1 Angstrom."""
+    atoms = re.findall(rb'^[ \t]*([A-Z][a-z]?)[ \t]+(-?[\d.]+)[ \t]+(-?[\d.]+)[ \t]+(-?[\d.]+)',
+                       frag, re.M)
+    assert atoms, 'no atoms in the .frag'
+    atoms[0] = (atoms[0][0], b'%.4f' % (float(atoms[0][1]) + 0.1)) + atoms[0][2:]
+    return b'%d\n\n' % len(atoms) + b''.join(b' '.join(a) + b'\n' for a in atoms)
+
+
 def setup(code, offer, context):
     special = ('stored-sn2_qst3' if 'Transition State (QST)' in context else
                'neb-Yes-true' if 'Transition State (NEB' in context else
                'pseudo-type-paw' if offer.key == 'ES.Theory.PW.PseudoType' else '')
-    files = dict(fixture(code, special))
+    #  CP2K has no stored path deck: its first deck, and the same atoms as product.
+    path = special == 'neb-Yes-true' and code.generator == 'ai.cp2k'
+    files = dict(fixture(code, '' if path else special))
+    if path:
+        frag = next(v for k, v in files.items() if k.endswith('.frag'))
+        files['neb_product.xyz'] = product(frag)
     param_name = next(k for k in files if k.endswith('.param'))
     values = parameters(files.pop(param_name))
     category, theory, *run = context.split('/')
@@ -134,6 +148,8 @@ def activate(key, values, files):
     # The details of a stretched cell count only while it is stretched.
     if key.rsplit('.', 1)[-1] in ('StretchAxis', 'StretchBy', 'StretchSides'):
         changes[key.rsplit('.', 1)[0] + '.Stretch'] = '1'
+    if key.rsplit('.', 1)[-1] in ('RestrainAtoms', 'RestrainRelease'):
+        changes[key.rsplit('.', 1)[0] + '.Restrain'] = '1'
     if key == 'ES.Theory.PW.Smearing':
         changes['ES.Theory.PW.Occupations'] = 'Smearing (metal)'
     if key in ('ES.Theory.SCF.LinearAlgorithm', 'ES.Theory.SCF.MixingAlgorithm',

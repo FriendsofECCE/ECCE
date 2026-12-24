@@ -25,6 +25,22 @@ enable it, open **Machine settings...**, go to the **Connection** tab and fill
 in **Allocation command** under **Allocation**. Sites with their own tool use
 that: `projinfo` at HPC2N and other NAISS centres.
 
+The check mark in the first column means that a login to the machine has
+worked, or that it is this computer. Select a machine to read the state below:
+
+- **Login worked**, with the date.
+- **Settings saved, not tested yet**: press **Machine Status** to try a login.
+- **Last login failed**, with the date and the reason.
+
+Every login counts, also those of launches and job monitoring. Machines set up
+with an earlier version of ECCE say that no login is recorded yet; the next
+login fills this in.
+
+A machine or queue added to the `MyMachines` and `Queues` files while ECCE
+runs is found without a restart. A launch that names a queue on a machine for
+which ECCE knows no scheduler is refused, because the job would run directly on
+the machine: set the scheduler on the **Queues** tab of Register Machines.
+
 ## Your own computer: `localhost`
 
 The machine `localhost` is registered for you. It means the computer ECCE

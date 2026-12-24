@@ -41,7 +41,8 @@ an open shell. Each view shows only its own settings (isovalue, and for NCI
 the density cut-off) and then **Compute**; there is no orbital table and no
 atom selection. (An orbital in the **MOs** entry needs no Compute: it is drawn
 when its row is clicked. **HOMO** and **LUMO** mark the highest occupied and the
-lowest empty one.) **Isovalue** is the value of the orbital or density on the
+lowest empty one, for each spin by itself; a partly filled orbital counts as
+occupied.) **Isovalue** is the value of the orbital or density on the
 drawn surface, in atomic units: a smaller number gives a larger surface. Type a
 number and press Enter, or use the slider. **Show surface** hides the surface without
 discarding it.
@@ -285,15 +286,28 @@ opacity, surface type, cell and polyhedra settings to their original values.
 
 ## SCF iterations and unconverged steps
 
-For ORCA, CP2K, Quantum ESPRESSO and ECCE-QM optimisations the Geometry Trace
-and the Geometry Step Plots offer two more series: **SCF Iterations per
+For ORCA, Gaussian 16, NWChem, CP2K, Quantum ESPRESSO and ECCE-QM
+optimisations the Geometry Trace and the Geometry Step Plots offer two more series: **SCF Iterations per
 Step** and **SCF Converged per Step** (1 yes, 0 no). When the SCF of a step
-did not converge, a line under the plot names it, for example "The SCF did
-not converge at steps 3 and 4: their energies are not reliable." The line is
-absent when every step converged. For CP2K with an outer SCF loop the count
-of a step is the sum over all its inner runs.
+did not converge, a large cross marks it on the curve, whatever series is
+plotted, and the key above the plot reads "SCF not converged". A line under the
+plot names the step too, for example "The SCF did not converge at steps 3 and
+4: their energies are not reliable." Cross and line are absent when every step
+converged.
 
-## Energy unit
+What is counted depends on the code:
+
+- **CP2K** with an outer SCF loop: the sum over all inner runs of the step.
+- **NWChem**: every SCF iteration since the last gradient, so the trial
+  structures of the line search are included. For Hartree-Fock the number can
+  be one or two larger than the iterations printed in the output, because
+  NWChem also reports steps it does not print. An SCF that fails ends an NWChem
+  optimisation: that step has an iteration count but no energy, so the cross
+  is on the SCF series only.
+- **Gaussian 16**: the cycles printed with each SCF energy. An optimisation
+  with frequencies has one more point, the SCF at the start of the frequencies.
+
+## Relaxed scans
 
 In the Relaxed Scan panel a dihedral angle that passes 180° is shown from
 -180° to 180° in the order of the angle, in the plot, the table and the CSV
@@ -304,17 +318,32 @@ of the point and keeps its run type. Choose the run type you want in the
 Calculation Editor before you launch it: Frequencies to check a maximum (one
 imaginary mode), Transition State to refine it.
 
-The Relaxed Scan, IRC and Reaction panels, the Geometry Trace and the
+## Cell and density along the steps
+
 When the cell changes from step to step (a variable-cell optimisation or an
 NPT run), Geometry Step Plots also offers the cell lengths a, b, c (Å), the
 angles alpha, beta, gamma (°) and the volume (Å³), and a table below the
 plot of start, final and reference cell with the change in per cent and the density
 (g/cm^3). The reference is the start structure unless you enter another step.
 
-Geometry and Wave Step Plots share one energy unit, remembered for you.
-Changing it in one panel changes it in the others the next time they are
-drawn or opened. Hartree shows the absolute energy of a step plot; kJ/mol
-and kcal/mol show it relative to step 1. The scan, IRC and reaction panels
-show relative energies only and offer the two per-mole units; with Hartree
-chosen they keep the unit they showed before. The Geometry Trace has the
-same **Plot:** choice of series as the Step Plots, with playback unchanged.
+## Energy unit
+
+ECCE has one energy unit for its energy plots: kJ/mol until you choose
+another. Choose kJ/mol, kcal/mol or Hartree in the Relaxed Scan, IRC Path,
+Reaction Energies, Geometry Trace or Geometry Step Plots panel. All of them
+that are open are drawn again in that unit, also in other windows, and ECCE
+remembers it for the next time.
+
+The scan, IRC and reaction panels always show energy differences. In the
+step plots and the Geometry Trace, kJ/mol and kcal/mol show the energy
+relative to step 1; Hartree shows the energy as the program wrote it. Total
+energies in tables and in exported files stay in Hartree. An exported CSV
+file names the unit in the heading of each energy column.
+
+Some panels have a fixed unit, written on the axis or in the heading:
+pulling and umbrella sampling, molecular dynamics energies and the
+Thermochemistry panel use kJ/mol, and the conformer and docking tables use
+kcal/mol.
+
+The Geometry Trace has the same **Plot:** choice of series as the
+Step Plots, with playback unchanged.

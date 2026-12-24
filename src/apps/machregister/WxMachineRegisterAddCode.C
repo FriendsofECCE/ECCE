@@ -66,6 +66,7 @@ class AddCodeDialog : public wxDialog
             vector<SchedulerQuery::ProgramCheck> checks;
             vector<string> modulesFound;
             string moduleError, version, error;
+            string unfinished, why;     // searches that gave no answer
             Ask() : look(false), windows(false) {}
         };
 
@@ -266,19 +267,28 @@ void AddCodeDialog::work(Ask& a)
     SchedulerQuery::Remote r(a.conn);
     if (!r.open(a.error))
         return;
+    const string late = "no answer within " + std::to_string(kTimeLimit) + " s";
     auto run = [&](const string& script, string& out) {
         int left = kTimeLimit - (int)std::chrono::duration_cast<
             std::chrono::seconds>(Clock::now() - t0).count();
         if (left < 1)
         {
-            out = "no answer within " + std::to_string(kTimeLimit) + " s";
+            out = late;
             return false;
         }
         vector<string> argv;
         argv.push_back("sh");
         argv.push_back("-c");
         argv.push_back(script + "exit 0\n");
-        return r.run(argv, out, left);
+        const Clock::time_point t1 = Clock::now();
+        if (r.run(argv, out, left))
+            return true;
+        //  `out` is then only what came before the end: say why instead.
+        out = Clock::now() - t1 >= std::chrono::seconds(left) ? late
+                                                              : stripped(r.error());
+        if (out.empty())
+            out = "no answer";
+        return false;
     };
 
     string out;
@@ -292,13 +302,28 @@ void AddCodeDialog::work(Ask& a)
         }
         a.moduleError = SchedulerQuery::moduleError(out);
         paths = SchedulerQuery::parseFound(out);
-        if (paths.empty() && !a.places.empty() && run(a.places, out))
-            paths = SchedulerQuery::parseFound(out);
+        //  A search cut short has not shown that the code is missing.
+        auto cutShort = [&](const string& what) {
+            a.unfinished += (a.unfinished.empty() ? "" : " and ") + what;
+            if (a.why.empty()) a.why = out;
+        };
+        if (paths.empty() && !a.places.empty())
+        {
+            if (run(a.places, out))
+                paths = SchedulerQuery::parseFound(out);
+            else
+                cutShort("the usual folders");
+        }
         if (paths.empty() && !a.windows)
         {
             const string s = SchedulerQuery::findModulesScript(a.help, a.code);
-            if (!s.empty() && run(s, out))
-                a.modulesFound = SchedulerQuery::parseModules(out);
+            if (!s.empty())
+            {
+                if (run(s, out))
+                    a.modulesFound = SchedulerQuery::parseModules(out);
+                else
+                    cutShort("the modules");
+            }
         }
         if (paths.empty())
             return;
@@ -393,10 +418,18 @@ void AddCodeDialog::showAnswer()
     string names;
     for (size_t i = 0; i < a.help.names.size(); i++)
         names += (i ? " or " : "") + a.help.names[i];
+    const string cut = a.unfinished.empty() ? string() : "The search of " +
+        a.unfinished + " did not finish" +
+        (a.why.empty() ? "" : " (" + a.why + ")") + ". ";
     if (!a.modulesFound.empty())
-        say("No " + names + " is on the PATH or in the usual folders of " +
+        say("No " + names + " is on the PATH" + (cut.empty() ?
+            " or in the usual folders" : "") + " of " +
             p_machine + ", but it has modules of that name: click one to load "
-            "it and look again." + modNote);
+            "it and look again. " + cut + modNote);
+    else if (!cut.empty())
+        say("No " + names + " is on the PATH of " + p_machine + ". " + cut +
+            "It may still be there: type the path if you know it, or look "
+            "again." + modNote);
     else
         say("No " + names + " was found on " + p_machine + ", neither on the "
             "PATH, in the usual folders nor among its modules. Type the path "

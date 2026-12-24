@@ -1,0 +1,151 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    nwchem-h2o-opt-scf-failed
+desc:    nwchem.desc
+fixture: nwchem/h2o_opt_scf_failed.eprint (222 lines)
+args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
+
+[MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
+  Begin=begin%molecular orbital vectors dft alpha
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=175 fed=9 rc=0 first-fed='task_optimize driver task_gradient dft%begin%molecular orbital vectors dft alpha%7 7%double'
+    key: MO
+      size: 7 7
+      rowlabels: MO-1 MO-2 MO-3 MO-4 MO-5 MO-6 MO-7
+      columnlabels: BasFun-1 BasFun-2 BasFun-3 BasFun-4 BasFun-5 BasFun-6 BasFun-7
+      values: 0.994 0.029 0.0 0.0 -0.004 -0.007 -0.007 -0.230 0.821 0.0 0.0 -0.173 0.169 0.169 0.0 0.0 0.607 0.0 0.0 -0.447 0.447 -0.120 0.591 0.0 0.0 0.742 -0.300 -0.300 0.0 0.0 0.0 1.000 0.0 0.0 0.0 -0.122 0.777 0.0 0.0 -0.751 -0.756 -0.756 0.0 0.0 0.960 0.0 0.0 0.793 -0.793
+
+[ORBENG1]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
+  Begin=orbital energies dft alpha
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=161 fed=4 rc=0 first-fed='task_optimize driver task_gradient dft%begin%molecular orbital energies dft alpha%7%double'
+    key: ORBENG
+      size: 7
+      rowlabels: 1 2 3 4 5 6 7
+      values: -1.88424787024422e+01 -9.11569592786239e-01 -4.22455039020154e-01 -2.34414055475786e-01 -1.42186239816599e-01 3.07758377020382e-01 4.15289439737523e-01
+      units: Hartree
+
+[ORBOCC1]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
+  Begin=begin%molecular orbital occupations dft alpha
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=165 fed=4 rc=0 first-fed='task_optimize driver task_gradient dft%begin%molecular orbital occupations dft alpha%7%double'
+    key: ORBOCC
+      size: 7
+      rowlabels: 1 2 3 4 5 6 7
+      values: 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00
+
+[NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%nuclear repulsion
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=187 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%nuclear repulsion energy%1%double'
+    key: NNREPUL
+      size: 1
+      values: 8.69612903818578e+00
+      units: Hartree
+
+[SCFFAILED][SCFITERVEC][SCFCONVVEC]  Script=nwchem.scffailed  Freq=all  Skip=0  Lines=2
+  Begin=^failed\s*$
+  begins=3 delivered=3 buffered_away=0
+  block 1: begin-line=198 fed=2 rc=0 first-fed='failed'
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 0
+      units: NA
+  block 2: begin-line=208 fed=2 rc=0 first-fed='failed'
+    (script emitted no property)
+  block 3: begin-line=221 fed=2 rc=0 first-fed='failed'
+    (script emitted no property)
+
+[DELTAE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%iterative total energy difference
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=100 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.39687232918940e+01
+      units: Hartree
+  block 2: begin-line=109 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -1.72353063745305e-02
+      units: Hartree
+  block 3: begin-line=118 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -3.06096207399378e-02
+      units: Hartree
+  block 4: begin-line=127 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -1.96362020403740e-05
+      units: Hartree
+
+[DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
+  Begin=begin%total dipole
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=133 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%total dipole%3%double'
+    key: DIPOLE
+      size: 3
+      rowlabels: x y z
+      values: 0 0 -1.58680924803693
+      units: Debye
+
+[QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
+  Begin=begin%total quadrupole
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=145 fed=2 rc=0 first-fed='-3.24437064162662e+00 0.00000000000000e+00 1.11022302462516e-16 -4.56933524566050e+00'
+    key: QUADPOLE
+      size: 6
+      rowlabels: xx xy xz yy yz zz
+      values: -4.3633897640007 0 1.49315115827165e-16 -6.14534923457651 0 -5.39309858534319
+      units: au
+
+[COULOMB]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%coulomb energy
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=190 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%coulomb energy%1%double'
+    key: COULOMB
+      size: 1
+      values: 4.68714139233119e+01
+      units: Hartree
+
+[EXCHANGE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%exchange energy
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=193 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%exchange energy%1%double'
+    key: EXCHANGE
+      size: 1
+      values: -9.41055861058948e+00
+      units: Hartree
+
+[SYMLAB]  Script=nwchem.symlab  Freq=last  Skip=-  Lines=-
+  Begin=begin%group irrep names
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=88 fed=6 rc=0 first-fed='task_optimize driver task_gradient%begin%group irrep names%4%char'
+    (script emitted no property)
+
+[MOLAB4]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
+  Begin=begin%molecular orbital symmetries dft alpha%
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=169 fed=3 rc=0 first-fed='task_optimize driver task_gradient dft%begin%molecular orbital symmetries dft alpha%7%int'
+    key: ORBSYM
+      size: 7
+      values: a1 a1 b1 a1 b2 a1 b1
+
+[VERSION]  Script=nwchem.version  Freq=last  Skip=-  Lines=-
+  Begin=begin%version%
+  End=end%
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=20 fed=3 rc=0 first-fed='%begin%version%1%char'
+    key: VERSION
+      size: 1
+      values: Mon_May_12_21:20:53_2025 Version 7.2.3
+

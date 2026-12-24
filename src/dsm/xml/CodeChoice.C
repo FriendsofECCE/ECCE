@@ -9,6 +9,7 @@
 #include "dsm/MachinePreferences.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceType.H"
+#include "tdat/RefMachine.H"
 #include "util/Ecce.H"
 #include "util/PreferenceLabels.H"
 #include "util/Preferences.H"
@@ -55,7 +56,7 @@ string CodeChoice::labelOfPrefix(const string& prefix)
 
 bool CodeChoice::registeredCode(const string& code)
 {
-  if (code == "ECCE-QM") return true;
+  if (RefMachine::bundledCode(code, "localhost")) return true;
   return !MachinePreferences::itemsForCode(code).empty();
 }
 

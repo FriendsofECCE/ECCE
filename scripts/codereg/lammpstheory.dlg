@@ -26,7 +26,6 @@ text name=ES.Theory.LAMMPS.PreparedSystem label="Prepared system (folder):" defa
 note label="The folder of a GROMACS Prepare, Optimize or Dynamics on this machine."
 note label="Atoms, water, ions and force field come from there; the structure shown is not used."
 combo name=ES.Theory.LAMMPS.Constraints label="Constrained bonds (water is always rigid):" choices="h-bonds|none" default=h-bonds export=1
-note label="Not converted: four-site water (TIP4P)."
 
 box label="Bead-Spring Melt (Kremer-Grest)" when="theory==KremerGrest"
 int name=ES.Theory.LAMMPS.Chains label="Chains:" default=50 hard="[1..)" soft="[10..5000]" export=1
@@ -66,11 +65,19 @@ text name=ES.Theory.LAMMPS.PotentialFile label="My own file:" default="" export=
 note label="The potential must have every element of the structure; without a choice the"
 note label="input tells which ones do. Use it only for the phases its paper tested."
 
-box label="Range" when="theory!=KremerGrest && theory!=ReaxFF && theory!=EAM && theory!=MEAM && theory!=Tersoff && theory!=StillingerWeber"
+box label="Machine-Learned Potential (SNAP, ACE, MACE)" when="theory==MachineLearned"
+combo name=ES.Theory.LAMMPS.Potential label="Potential:" choices="choose one|Cu_Zuo_JPCA2020.snapcoeff: Cu (Zuo 2020)|Ge_Zuo_JPCA2020.snapcoeff: Ge (Zuo 2020)|InP_JCPA2020.snapcoeff: In P (Cusentino 2020)|Li_Zuo_JPCA2020.snapcoeff: Li (Zuo 2020)|Mo_Chen_PRM2017.snapcoeff: Mo (Chen 2017)|Mo_Zuo_JPCA2020.snapcoeff: Mo (Zuo 2020)|Ni_Zuo_JPCA2020.snapcoeff: Ni (Zuo 2020)|Si_Zuo_JPCA2020.snapcoeff: Si (Zuo 2020)|Ta06A.snapcoeff: Ta (Thompson 2014)|WBe_Wood_PRB2019.snapcoeff: W Be (Wood 2019)|W_2940_2017_2.snapcoeff: W (Wood 2017)|Cu-PBE-core-rep.ace: Cu (Lysogorskiy 2021)|my own file" default="choose one" export=1
+text name=ES.Theory.LAMMPS.PotentialFile label="My own file:" default="" export=1 enable_if="ES.Theory.LAMMPS.Potential in @OWN"
+note label="SNAP: .snapcoeff, with .snapparam beside it. ACE: .yace. MACE: the .pt file converted"
+note label="for LAMMPS, as a path on the machine that runs the calculation."
+text name=ES.Theory.LAMMPS.SnapCore label="ZBL repulsion of my SNAP (Å), or empty:" default="" export=1 enable_if="ES.Theory.LAMMPS.Potential in @OWN"
+note label="Not every LAMMPS has these: see the help page. Use a potential only for what it was fitted to."
+
+box label="Range" when="theory!=KremerGrest && theory!=ReaxFF && theory!=EAM && theory!=MEAM && theory!=Tersoff && theory!=StillingerWeber && theory!=MachineLearned"
 float name=ES.Theory.LAMMPS.Cutoff label="Cutoff:" unit=A default=10.0 hard="(0..)" soft="[6..20]" export=1
 check name=ES.Theory.LAMMPS.TailCorrection label=" Lennard-Jones correction beyond the cutoff (periodic cell)" default=1 export=1
 float name=ES.Theory.LAMMPS.KspaceAccuracy label="Accuracy of long-range electrostatics (periodic cell):" default=1e-05 exp=1 hard="(0..)" export=1
 
-box label="LAMMPS Input" when="theory!=Molecular && theory!=KremerGrest && theory!=ReaxFF && theory!=EAM && theory!=MEAM && theory!=Tersoff && theory!=StillingerWeber"
+box label="LAMMPS Input" when="theory!=Molecular && theory!=KremerGrest && theory!=ReaxFF && theory!=EAM && theory!=MEAM && theory!=Tersoff && theory!=StillingerWeber && theory!=MachineLearned"
 combo name=ES.Theory.LAMMPS.Units label="Unit style:" choices="real|metal" default=real export=1
 note label="real: kcal/mol, fs, atm; metal: eV, ps, bar. The values above are converted."

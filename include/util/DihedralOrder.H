@@ -36,4 +36,22 @@ inline bool dihedralOrder(std::vector<double>& coord, std::vector<size_t>& order
   return true;
 }
 
+/**
+ * The order in which a curve is drawn and written: by angle for a dihedral
+ * that passes 180 degrees, by coordinate when asked (a joined curve), else as
+ * scanned.  Give the coordinate in scan order: which end of a full turn goes
+ * to -180 depends on it.  order[i] is the scan step shown at place i.
+ */
+inline std::vector<size_t> curveOrder(std::vector<double>& coord, bool degrees, bool sorted)
+{
+  std::vector<size_t> order(coord.size());
+  std::iota(order.begin(), order.end(), size_t(0));
+  if ((degrees && dihedralOrder(coord, order)) || !sorted) return order;
+  const std::vector<double> was = coord;
+  std::stable_sort(order.begin(), order.end(),
+                   [&](size_t a, size_t b) { return was[a] < was[b]; });
+  for (size_t i = 0; i < order.size(); i++) coord[i] = was[order[i]];
+  return order;
+}
+
 #endif

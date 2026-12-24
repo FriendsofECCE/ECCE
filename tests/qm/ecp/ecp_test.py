@@ -55,13 +55,13 @@ def check(ok, text):
         bad.append(text)
 
 
-def run(geom, method="hf", mult=1, basis="def2-SVP", runtype="energy", extra=""):
+def run(geom, method="hf", mult=1, basis="def2-SVP", runtype="energy", extra="", library=None):
     d = tempfile.mkdtemp(prefix="ecp_", dir=TMP)
     inp, out = os.path.join(d, "a.qm"), os.path.join(d, "a.qmout")
     with open(inp, "w") as f:
         f.write("charge 0\nmultiplicity %d\nmethod %s\nbasis %s\nruntype %s\nconv_energy 1e-10\nconv_grad 1e-7\n%sgeometry\n%s\nend\n"
                 % (mult, method, basis, runtype, extra, geom))
-    p = subprocess.run([EXE, "--basis-dir", BDIR, "-o", out, inp], capture_output=True, text=True,
+    p = subprocess.run([EXE, "--basis-dir", library or BDIR, "-o", out, inp], capture_output=True, text=True,
                        env=dict(os.environ, OMP_NUM_THREADS="2"))
     return p, open(out).read() if os.path.exists(out) else ""
 
@@ -146,6 +146,15 @@ def main():
               for u in ((0, 0, 1), (0.6, 0, 0.8), (0.36, 0.48, 0.8))]
         check(max(es) - min(es) < 1e-8, "LANL2DZ %s%s turned: the energy moves by %.1e" % (x, y, max(es) - min(es)))
         check(abs(es[0] - ref) < 1e-6, "LANL2DZ %s%s: %.9f, ORCA %.9f, difference %.1e" % (x, y, es[0], ref, es[0] - ref))
+
+    damaged = os.path.join(TMP, "damaged")
+    os.makedirs(damaged)
+    for f in os.listdir(BDIR):
+        if f != "DEF2_ECP.POT":
+            os.symlink(os.path.abspath(os.path.join(BDIR, f)), os.path.join(damaged, f))
+    open(os.path.join(damaged, "DEF2_ECP.POT"), "w").close()
+    p, out = run(CASES["hi"][1], library=damaged)
+    check(p.returncode != 0 and "holds no potential" in p.stderr, "an empty potential file is refused")
 
     p, out = run("Pu 0 0 0", mult=7, basis="LANL2DZ")
     check(p.returncode != 0 and "element Pu is not supported" in p.stderr, "plutonium is not taken for phosphorus")

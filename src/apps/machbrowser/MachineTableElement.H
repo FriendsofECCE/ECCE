@@ -35,6 +35,10 @@ class MachineTableElement: public TableElement
         bool isQueryAllowed();
         void setQueryAllowed(bool allwd);
 
+        //  Whether a login worked, or none is needed: the check mark.
+        bool isLoginWorked() const { return p_loginWorked; }
+        void setLoginWorked(bool worked) { p_loginWorked = worked; }
+
         bool isSiteAccessible();
         void setSiteAccessible(bool access);
 
@@ -43,6 +47,7 @@ class MachineTableElement: public TableElement
         string reformat(string s);
         static string getDescription(RefMachine *rgstn);
         bool    p_queryAllwd;
+        bool    p_loginWorked = false;
         bool    p_siteAccess;
 
 };

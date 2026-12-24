@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ECCE-MD as a code of ECCE (#1181): its files fit together, the job script runs
-the bundled program, and it is offered only by a build that says so.
+the bundled program, and an install has the whole pack or, with ECCE_OFFER_MD off, none.
 
     tests/md/ecce_code_test.py
 
@@ -23,7 +23,7 @@ check = Checker()
 CONFIG = REPO / 'data/client/config'
 FILES = (['data/client/cap/ECCE-MD.edml', 'data/client/pixmaps/calceccemd.xpm', 'scripts/parsers/ai.eccemd',
           'scripts/parsers/ECCE-MD.expt'] +
-         ['scripts/parsers/eccemd' + x for x in ('.tpl', '.desc', '.launchpp', '.thermo', '.end', '.prodstart', '.geomtrace', '.mdsystem', '_job.py', '_check.py',
+         ['scripts/parsers/eccemd' + x for x in ('.tpl', '.desc', '.launchpp', '.thermo', '.end', '.prodstart', '.geomtrace', '.livetrace', '.mdsystem', '_job.py', '_check.py',
                                                  '_molecules.py')] +
          ['scripts/codereg/eccemd%s.%s' % (d, x) for d in ('theory', 'runtype') for x in ('py', 'dlg')])
 PACK = 'data/client/packs/ECCE-MD'
@@ -67,7 +67,7 @@ def hidden():
           block.findtext('MenuItem') and block.find('Icons').findtext('Normal') == 'calceccemd.xpm',
           'the menu entry fits the files')
     for name in ('ResourceDescriptor.xml', 'ResourceDescriptorRxn.xml'):
-        check('ECCE-MD' not in (CONFIG / name).read_text(encoding='latin-1'), name + ' does not offer ECCE-MD')
+        check('ECCE-MD' not in (CONFIG / name).read_text(encoding='latin-1'), name + ' leaves ECCE-MD to its pack')
     inst = os.environ.get('ECCE_TEST_HOME')
     if not inst:
         print('note  no install to look at (ECCE_TEST_HOME)')

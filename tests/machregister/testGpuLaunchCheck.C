@@ -32,6 +32,8 @@ int main()
     w = GpuLaunchCheck::warning(cfg, "ORCA", 2);
     check(has(w, "2 GPUs requested") && has(w, "ORCA on CPUs only"),
           "GPUs for ORCA warn", w);
+    w = GpuLaunchCheck::warning(cfg, "LAMMPS", 2, true);
+    check(w.empty(), "a code whose file has a GPU program: nothing", w);
 
     cfg["gromacsgpumodules"] = "GCC/13.2.0 OpenMPI/4.1.6 GROMACS/2024.3-CUDA-12.4.0";
     w = GpuLaunchCheck::warning(cfg, "GROMACS", 1);

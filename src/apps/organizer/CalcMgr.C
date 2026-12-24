@@ -2257,6 +2257,16 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = !node || !study ? "error: not in a GROMACS study"
               : made.empty() ? "error: " + message
               : "ok " + made + (message.empty() ? "" : " " + message);
+    } else if (command == "delete") {
+      // "delete URL": Edit > Delete with its question answered Yes; the
+      // answer has the question, or why it is not allowed.
+      Resource *res = EDSIFactory::getResource(EcceURL(calcName));
+      bool allowed = false;
+      string question;
+      if (res) res->getDeleteMessage(allowed, question);
+      std::replace(question.begin(), question.end(), '\n', ' ');
+      if (allowed) allowed = p_treeCtrl->removeFromTree(EcceURL(calcName), true);
+      outcome = (allowed ? "ok " : "error: ") + question;
     } else if (command == "gmximportsel") {
       // "gmximportsel PROJECT-URL RUN-DIR": File > Import GROMACS Run...
       // with PROJECT selected and RUN-DIR chosen.
@@ -8886,7 +8896,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "54";
+const char *const kExampleSetVersion = "55";
 
 string treeName(string s)
 {
@@ -10090,9 +10100,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "virtual orbitals, whose lowest members are the 3s and 3p orbitals."},
     {"CO",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows the orbitals of CO, which has the "
-     "same number of valence electrons as N2 and a triple bond between "
-     "carbon and oxygen."},
+     "localised. This calculation shows the molecular orbitals of CO, carbon "
+     "monoxide, and their energies."},
     {"F2",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the single bond of F2, since the pi "
@@ -10132,18 +10141,17 @@ static const struct { const char *name, *text; } kNotes[] = {
      "localised. This calculation shows H2+, held together by a single "
      "electron in the bonding sigma orbital."},
     {"HF",
-     "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals localised. "
-     "This calculation shows the bonding sigma orbital of HF, built from the "
-     "hydrogen 1s and a fluorine 2p orbital, and the unused fluorine 2p "
-     "orbitals as lone pairs."},
+     "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
+     "localised. This calculation shows the molecular orbitals of HF, "
+     "hydrogen fluoride, and their energies."},
     {"HF_dipole",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals localised. "
      "This calculation shows how the bonding electrons of HF are pulled "
      "towards the more electronegative fluorine atom, so the bond is polar."},
     {"He2",
      "ECCE-QM, B3LYP/6-31G*, energy, orbitals localised. This calculation "
-     "shows He2 at a large distance, where the bonding and the antibonding "
-     "orbital are both full, so there is no bond."},
+     "shows the molecular orbitals of two helium atoms, He2, 3.0 Å apart, "
+     "and their energies."},
     {"He2_cation",
      "ECCE-QM, UHF/cc-pVTZ, optimisation and frequencies, orbitals "
      "localised. This calculation shows He2+, with two electrons in the "
@@ -10166,10 +10174,16 @@ static const struct { const char *name, *text; } kNotes[] = {
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the triple bond of N2, with one "
      "sigma and two pi bonding orbitals filled."},
-    {"O2",
-     "ECCE-QM, UB3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows the two unpaired electrons of O2 in "
-     "the two pi* orbitals."},
+    {"O2_paired_orbitals",
+     "O2 (paired orbitals). ECCE-QM, restricted open-shell B3LYP/6-31G*, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of O2 and their energies in one list, where an orbital has 2, "
+     "1 or 0 electrons; O2_spins_separate has a list for each spin."},
+    {"O2_spins_separate",
+     "O2 (spins separate). ECCE-QM, unrestricted B3LYP/6-31G*, optimisation "
+     "and frequencies, orbitals localised. This calculation shows the "
+     "molecular orbitals of O2 and their energies in two lists, one for each "
+     "spin; O2_paired_orbitals has one list for both."},
     {"CH3F",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals "
      "localised. This calculation shows the polar C-F bond of fluoromethane,"
@@ -10232,9 +10246,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "from 2p."},
     {"C2",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
-     "localised. This calculation shows C2 with both pi orbitals filled and "
-     "the sigma orbital made from 2p still empty, the order of the left of "
-     "the second period."},
+     "localised. This calculation shows the molecular orbitals of C2 and "
+     "their energies."},
     {"LiH_dipole",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals localised. "
      "This calculation shows the dipole moment of LiH, with hydrogen the "
@@ -10445,6 +10458,63 @@ static const struct { const char *name, *text; } kNotes[] = {
      "Quantum ESPRESSO, PBE-D3(BJ), plane waves (60 Ry), 10x10x4 k-points, atoms relaxed in the fixed cell. "
      "This calculation shows a solid that is covalent in two dimensions only: each carbon atom is bonded to three others in flat hexagonal sheets, and the sheets are held together by dispersion forces, so they slide over each other easily. "
      "Structure: graphite (P63/mmc, AB stacking), standard structure."},
+    {"aluminium_bands",
+     "ECCE-PW, PBE, plane waves (40 Ry), 16x16x16 k-points, the primitive cell "
+     "with one atom, bands along the path L, Γ, X, W, K, Γ and density of "
+     "states; a run of under a minute with two processors. This calculation "
+     "shows the energy bands of aluminium. Open Band Structure under "
+     "Properties, and beside it that of silicon_bands and "
+     "sodium_chloride_bands: the three have the same path and the same energy "
+     "window. Look at where the filled bands (blue) end and what is above "
+     "them, and at the density of states at 0 eV. The occupations are smeared "
+     "(0.02 Ry), as a metal needs."},
+    {"silicon_bands",
+     "ECCE-PW, PBE, plane waves (36 Ry), 8x8x8 k-points, the primitive cell "
+     "with two atoms, bands along the path L, Γ, X, W, K, Γ and density of "
+     "states; a run of under a minute with two processors. This calculation "
+     "shows the energy bands of silicon. Open Band Structure under Properties, "
+     "and beside it that of aluminium_bands and sodium_chloride_bands: the "
+     "three have the same path and the same energy window. Look at where the "
+     "filled bands (blue) end and what is above them, and at the density of "
+     "states at 0 eV."},
+    {"sodium_chloride_bands",
+     "ECCE-PW, PBE, plane waves (88 Ry), 6x6x6 k-points, the primitive cell "
+     "with one sodium and one chloride ion, bands along the path L, Γ, X, W, "
+     "K, Γ and density of states; a run of about a minute with two processors. "
+     "This calculation shows the energy bands of sodium chloride. Open Band "
+     "Structure under Properties, and beside it that of aluminium_bands and "
+     "silicon_bands: the three have the same path and the same energy window. "
+     "Look at where the filled bands (blue) end and what is above them, and at "
+     "the density of states at 0 eV."},
+    {"argon_gas",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 300 K, 0.032 g/cm^3 (about 20 "
+     "bar), 400 ps after 100 ps of equilibration; a run of a few seconds. This "
+     "calculation shows argon as a gas. argon_liquid and argon_solid have the "
+     "same 256 atoms at another density and temperature: compare the "
+     "trajectories, and in MD Analysis the radial distribution and the "
+     "displacement."},
+    {"argon_liquid",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 90 K, 1.38 g/cm^3, 160 ps after "
+     "40 ps of equilibration; a run of a few seconds. This calculation shows "
+     "argon as a liquid. Compare the trajectory, the radial distribution and "
+     "the displacement with argon_gas and argon_solid."},
+    {"argon_solid",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 40 K, 1.75 g/cm^3, 160 ps after "
+     "40 ps of equilibration, from the crystal (face-centred cubic, edge 5.33 "
+     "Å); a run of a few seconds. This calculation shows argon as a solid. "
+     "Compare the trajectory, the radial distribution and the displacement "
+     "with argon_gas and argon_liquid."},
+    {"noble_gas_speeds",
+     "ECCE-MD, Lennard-Jones atoms, 256 each of Ne, Ar, Kr and Xe in one box, "
+     "300 K, about 20 bar, 400 ps after 100 ps of equilibration. This "
+     "calculation shows the speeds of four gases at one temperature: look at "
+     "the Speed Distribution of each element."},
+    {"water_liquid",
+     "ECCE-MD, SPC/E water, 216 molecules, 298 K, 1 bar, 80 ps after 20 ps of "
+     "equilibration; a run of a few minutes. This calculation shows liquid "
+     "water: look at the trajectory, the radial distribution of O to O and O "
+     "to H, and the density, which the run finds itself because the pressure "
+     "is given."},
     {"ar-gas-300K",
      "GROMACS, Lennard-Jones argon, 1000 atoms, 300 K, 20 bar, 2 ns. This "
      "calculation shows the Maxwell-Boltzmann distribution of atomic speeds "
@@ -15496,7 +15566,7 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
   // which becomes the copy's starting .gro; its files are complete, so Ready.
   if (calc && GromacsCalc::isRun(calc)) {
     string why;
-    const bool moved = GromacsCalc::continueFromFinal(calc, why);
+    const bool moved = GromacsCalc::continueFromFinal(calc, calc, why);
     calc->resetForRerun(ResourceDescriptor::STATE_READY);
     calc->setState(ResourceDescriptor::STATE_READY);
     p_feedback->clearMessage();
@@ -15549,9 +15619,8 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
       }
 
       // A cell optimisation's last frame is in its last cell.
-      if (PropTSVecTable *cells = dynamic_cast<PropTSVecTable*>(calc->getProperty("LATTICEVEC")))
-        if (numSteps - 1 < cells->tables())
-          MdTrace::assignCell(frag, cells->values(numSteps - 1));
+      MdTrace::putInCellOfStep(frag, dynamic_cast<PropTSVecTable*>(
+                                         calc->getProperty("LATTICEVEC")), numSteps - 1);
 
       // Set the Fragment
       calc->fragment(frag);
@@ -15726,11 +15795,13 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
         TRunType geo;
         geo.name("Geometry");
         oc->runtype(geo);
-        notifyCreate(opt->getURL().toString());
         opt->addProp(VDoc::getEcceNamespace() + ":workflow.auto", "1");
         preopt.reset(new EcceURL(opt->getURL()));
         source = opt;
+        // Already applied: CREST takes the optimised structure whole.
         carry.point.clear();
+        carry.clusterCentre = 0;
+        carry.clusterRadius = 0;
         preoptNote = "An xTB geometry optimisation was added before CREST, "
                      "which needs an optimised structure.";
       }
@@ -15750,6 +15821,8 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     for (Resource *s : all)
       s->addProp(VDoc::getEcceNamespace() + ":workflow.auto", "1");
   if (all.empty()) {
+    if (preopt)
+      if (Resource *opt = EDSIFactory::getResource(*preopt)) opt->remove();
     if (outcome) *outcome = why.empty() ? "not created" : why;
     if (ask) setMessage(why, WxFeedback::INFO);
     return 0;
@@ -15762,7 +15835,10 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     if (fresh) WorkflowSteps::prepareStep(wf, s);
   }
   Resource *made = all[0];
+  const string notReady = made->getProp(VDoc::getEcceNamespace() +
+                                        WorkflowSteps::kNotReadyProp);
   string urls;
+  if (preopt) notifyCreate(preopt->toString());
   for (size_t i = 0; i < all.size(); i++) {
     notifyCreate(all[i]->getURL().toString());
     urls += (i ? " " : "") + all[i]->getURL().toString();
@@ -15775,6 +15851,9 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
     if (p_contextPanel) p_contextPanel->selectResource(newurl);
   }
   if (!preoptNote.empty()) setMessage(preoptNote, WxFeedback::INFO);
+  else if (!notReady.empty())
+    setMessage(newurl.getFilePathTail() + " is not Ready: " + notReady + ".",
+               WxFeedback::INFO);
   if (outcome) *outcome = urls;
   return made;
 }
@@ -15917,7 +15996,9 @@ void CalcMgr::launchReadySteps(Session *wf, bool interactive, string *outcome,
   vector<EcceURL> urls;
   for (size_t i = 0; i < ready.size(); i++) {
     // A recipe's steps get their sources' results now, not when made.
-    WorkflowSteps::refreshFromSources(wf, ready[i]);
+    const string why = WorkflowSteps::refreshFromSources(wf, ready[i]);
+    if (interactive && !why.empty())
+      setMessage(ready[i]->getName() + ": " + why + ".", WxFeedback::INFO);
     urls.push_back(ready[i]->getURL());
   }
   launchSelected(urls, interactive, outcome, shot);
@@ -15936,7 +16017,14 @@ void CalcMgr::launchStep(Session *wf, Resource *step, bool interactive,
     if (outcome) *outcome = "blocked " + why->second;
     return;
   }
-  WorkflowSteps::refreshFromSources(wf, step);
+  const string unready = WorkflowSteps::refreshFromSources(wf, step);
+  if (!unready.empty() && !WorkflowSteps::isLaunched(step) &&
+      WorkflowSteps::stateOf(step) != ResourceDescriptor::STATE_READY) {
+    const string msg = step->getName() + " cannot be launched: " + unready + ".";
+    if (interactive) setMessage(msg, WxFeedback::INFO);
+    if (outcome) *outcome = "blocked " + unready;
+    return;
+  }
   vector<EcceURL> urls(1, step->getURL());
   launchSelected(urls, interactive, outcome, "");
 }

@@ -9,6 +9,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
+- [One energy unit setting feeds every energy plot; a change redraws all followers (#520)](energy-unit-is-one-shared-setting-520.md)
 - [Coordination polyhedra (#1432): rebuilt with the cell images plus the paths that skip them; test hooks read the attached scene; exact snapped hull; pruned periodic search](coordination-polyhedra-1432.md)
 - [A list cell longer than its column is fitted with a "+n" tail (#1418)](list-cell-fitted-to-its-column.md)
 - [ChemDisplay's cached SoSF members are not initialised; one compared before it was set left the Cartoon cylinder NULL (#1427)](chemdisplay-cached-fields-must-be-initialised-1427.md)
@@ -76,6 +77,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [A static `EVT_RADIOBOX` entry never reaches an `ewxRadioBox`'s panel; Bind on the widget (#81)](resolved-81-fixed-9a3004e-confirmed-live-2026.md)
 - [ChemDisplay's culling octree must be sized from residues too: Cartoon had an empty box and no residue labels (#1362)](octree-box-must-hold-residues-1362.md)
 - [Label colours live in every ChemColor node; a style with its own colour scheme has its own (#1357)](label-colour-is-per-chemcolor-node.md)
+- [What made a large structure slow to open: per-row grid attributes, measuring every cell, and drawings nobody asked for (#343)](large-structures-open-343.md)
 - [ChemDisplay's `glPopAttrib` undoes what Coin's lazy element sent inside it; the first offscreen render drew an ESP surface unlit](chemdisplay-glpopattrib-undoes-lazy-element-sends.md)
 - [Ball and Stick spent most of its frame in the bond-cap test, O(atoms x bonds) (#224)](bond-cap-test-was-quadratic.md)
 - [The box of an MD frame is drawn by the unit cell's node but is not a lattice (#1181)](md-box-is-not-a-lattice-1181.md)
@@ -172,3 +174,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [OptionsFold: the shared "Options" fold of a property panel, and why it measures its own height (#1232, #1223)](options-fold-in-a-property-panel-1232.md)
 - [`VibPed`: potential energy distribution from the Hessian, and why it refuses rather than guesses (#486)](potential-energy-distribution-486.md)
 - [A bond stub (Nub) is an atom of the fragment: its ball and style must be set apart (#506)](bond-stubs-are-handles-not-atoms.md)
+- [FRAMEBONDS: the bonds of each frame of a reactive run, and why folding undid them (#1177)](bonds-of-each-frame-1177.md)

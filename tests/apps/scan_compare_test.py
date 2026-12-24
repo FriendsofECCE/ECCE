@@ -17,10 +17,10 @@ import builder_overlay_test as bo
 import harness
 
 SOURCE = REPO / 'data/client/examples/computational/h2-dissociation/orca-h2_rhf_scan/stored/h2_rhf_scan'
-SCALE = 2625.4996
+SCALE = 4.3597447222071e-18 * 6.02214076e23 / 1000  # kJ/mol per Hartree
 
 
-def fixture(path, indices, degrees=False, structures=True):
+def fixture(path, indices, degrees=False, structures=True, angles=None):
     """Keep three real scan points and the stored calculation's structure/setup."""
     path.mkdir(parents=True)
     shutil.copy(SOURCE / '.ecce-meta', path)
@@ -32,6 +32,8 @@ def fixture(path, indices, degrees=False, structures=True):
         root = ET.parse(SOURCE / 'Props' / key).getroot()
         data = [float(v) for v in ' '.join(root.itertext()).split()]
         chosen = [data[i] for i in indices]
+        if angles and key == 'SCANCOORD':
+            chosen = angles
         values.append(chosen)
         root.text = ' '.join('%.12g' % v for v in chosen)
         root.set('rows', str(len(chosen)))
@@ -76,7 +78,7 @@ def verify(path, curves, mode, kcal=False):
             assert abs(float(row['coordinate_angstrom']) - coordinate) < 1e-8
             assert abs(float(row['energy_hartree']) - energy) < 1e-9
             key = 'relative_energy_' + ('kcal/mol' if kcal else 'kJ/mol')
-            assert abs(float(row[key]) - (energy - zero) * (627.5095 if kcal else SCALE)) < 1e-7
+            assert abs(float(row[key]) - (energy - zero) * (SCALE / 4.184 if kcal else SCALE)) < 1e-7
     harness.say('PASS: %s (%s)' % (path.name, mode))
 
 
@@ -164,6 +166,26 @@ def main():
         assert 'compatible coordinate' in text, text[-3000:]
         verify(out / 'missing.csv', [ordered(p) for p in separate[:2]], 'first')
         verify(out / 'clear.csv', separate[:1], 'lowest')
+        # A dihedral scan backwards through a full turn: step, angle and energy
+        # belong together, joined or not, by angle or by step.
+        turn = project / 'other/turn'
+        angles, energies = fixture(turn, [20, 21, 22, 23, 24], degrees=True, angles=[540, 450, 360, 270, 180])
+        cases = [(j, x) for j in ('off', 'on') for x in ('coordinate', 'step')]
+        lines = ['wait 6000', 'background 1 1 1', 'scanzero largest']
+        for j, x in cases:
+            lines += ['scanjoin ' + j, 'scanxaxis ' + x, 'scancsv %s/turn-%s-%s.csv' % (out, j, x)]
+        bo.runScript(s, display, env, str(wrappers), ['-context', turn.as_uri()], lines + ['quit'],
+                     str(png), 'turn', {'ECCE_PANEL_MODE': 'detail', 'ECCE_OPEN_PANEL': 'Relaxed Scan'})
+        for j, x in cases:
+            rows, = blocks(out / ('turn-%s-%s.csv' % (j, x)))
+            byStep = (j, x) == ('off', 'step')
+            assert [int(r['point']) for r in rows] == ([1, 2, 3, 4, 5] if byStep else [1, 4, 3, 2, 5]), (j, x, rows)
+            zero = energies[0 if byStep else 4]
+            for r in rows:
+                i = int(r['point']) - 1
+                assert abs(float(r['energy_hartree']) - energies[i]) < 1e-9, (j, x, r)
+                assert (float(r['coordinate_degree']) - angles[i]) % 360 == 0, (j, x, r)
+                assert abs(float(r['relative_energy_kJ/mol']) - (energies[i] - zero) * SCALE) < 1e-7, (j, x, r)
         assert text.count('BUILDER: scanpng saved') == 3, text[-3000:]
         assert all((png / n).read_bytes().startswith(b'\x89PNG') for n in ('multiples.png', 'overlay.png'))
         assert 'scanclick 1 frame=1' in text, text[-3000:]

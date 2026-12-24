@@ -38,13 +38,15 @@ WANT = {
                          'biomolecules.|', 'GROMACS'),
     # A run from files is a workflow step, not a row of its own in Preferences.
     'gromacs_md_run': ('GROMACS ' + GREY, '-', 'GROMACS'),
-    # New with the element: LAMMPS had neither; ECCE-MD is offered in neither.
+    # New with the element: LAMMPS had neither; ECCE-MD and -PW have no old place in Preferences.
     'lammps_es': ('LAMMPS #c2185b', 'LAMMPS|Classical and reactive molecular dynamics and '
                   'minimisation with many force fields.|experimental', 'LAMMPS'),
-    'eccemd_es': ('-', '-', 'ECCE-MD'),
-    'eccepw_es': ('-', '-', 'ECCE-PW'),
+    'eccemd_es': ('ECCE-MD #0b7285', 'ECCE-MD|Built-in molecular dynamics for teaching: noble gases, '
+                  'water, salt, small molecules; nothing to install.|', 'ECCE-MD'),
+    'eccepw_es': ('ECCE-PW #5c940d', 'ECCE-PW|Built-in plane-wave DFT for teaching: crystals of a few '
+                  'atoms; nothing to install.|', 'ECCE-PW'),
 }
-KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences'}
+KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences', 'mdTrajectory'}
 failures = []
 
 

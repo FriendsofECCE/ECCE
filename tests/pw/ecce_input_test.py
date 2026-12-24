@@ -84,6 +84,9 @@ REFUSED = [
     ('no lattice', (SI[0], None), 'Energy', {}, 'has no lattice'),
     ('a flat cell', (SI[0], [[1, 0, 0], [0, 1, 0], [1, 1, 0]]), 'Energy', {}, 'do not span a cell'),
     ('an odd number of electrons', AL, 'Energy', {}, '3 valence electrons, an odd number: choose Smearing'),
+    # What the editor sends for one aluminium atom with a density of states: a doublet.
+    ('a metal with the default occupations', AL, 'Energy', {'Multiplicity': 2, 'Runtype.ECCEPW.Dos': 1},
+     '3 valence electrons, an odd number: choose Smearing'),
     ('a charge', SI, 'Energy', {'Charge': 1}, 'neutral cells only'),
     ('a doublet of an even cell', SI, 'Energy', {'Multiplicity': 2}, 'needs 1 unpaired electrons'),
     ('spin of an insulator without a moment', SI, 'Energy', {'Theory.ECCEPW.Spin': 1}, 'needs a total moment'),
@@ -132,7 +135,7 @@ def registered():
     spec = build_pack.read_spec(REPO / 'packs/ECCE-PW/pack.txt')
     files = [path for _, path in build_pack.tree_files(spec)]
     check(len(files) == 13 and all(f.is_file() for f in files), 'the files of the pack', files)
-    check(spec.get('offer') == 'ECCE_OFFER_PW' and 'ECCE-PW' not in build_pack.preinstalled(), 'behind its switch')
+    check(spec.get('offer') == 'ECCE_OFFER_PW' and 'ECCE-PW' in build_pack.preinstalled(), 'comes with ECCE, unless its switch is off')
     edml = (REPO / 'data/client/cap/ECCE-PW.edml').read_text()
     source = (PARSERS / 'ai.eccepw').read_text()
     read = {re.sub(r'%d$', '', k) for k in re.findall(r"'(ES\.[\w.%]+)'", source)}
@@ -185,6 +188,19 @@ def checker(top):
     metal = (HERE / 'ecce_golden/al-metal.epwin').read_text()
     check('electrons' in verify(top, re.sub(r'^smearing .*\n', '', metal, flags=re.M)),
           'an odd count without smearing is found')
+
+
+def metals(top):
+    """An even number of electrons is written with fixed occupations, but not without a word."""
+    atoms = [[0, 0, 0], [0, 2.02, 2.02], [2.02, 0, 2.02], [2.02, 2.02, 0]]
+    gold = ([('Cs', [0, 0, 0]), ('Au', [2.13] * 3)], cube(4.26))
+    for what, structure, settings, warned in (
+            ('four Al', ([('Al', p) for p in atoms], cube(4.04)), {}, True),
+            ('four Al with smearing', ([('Al', p) for p in atoms], cube(4.04)), METAL, False),
+            ('CsAu, a semiconductor', gold, {}, False), ('silicon', SI, {}, False)):
+        text, said = deck(top / ('metal ' + what), structure, 'Energy', settings)
+        check(text is not None and ('warning [kpoints]: all atoms' in said) == warned,
+              what + (': a warning' if warned else ': no warning'), said)
 
 
 def job(top, program):
@@ -268,6 +284,7 @@ def main():
         for number, (what, structure, runtype, settings, expected) in enumerate(REFUSED):
             text, said = deck(top / ('refused%d' % number), structure, runtype, settings)
             check(text is None and expected in said, 'refused: ' + what, said or text)
+        metals(top)
         if os.name != 'nt':
             job(top / 'job', args.program and os.path.abspath(args.program))
     finally:

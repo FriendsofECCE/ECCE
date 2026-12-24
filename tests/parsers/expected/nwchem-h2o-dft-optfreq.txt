@@ -1,0 +1,631 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    nwchem-h2o-dft-optfreq
+desc:    nwchem.desc
+fixture: nwchem/h2o_dft_optfreq.eprint (2144 lines)
+args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
+
+[EGRADVEC]  Script=nwchem.egradvec  Freq=all  Skip=-  Lines=-
+  Begin=task_gradient%begin%total gradient
+  End=task
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=366 fed=5 rc=0 first-fed='task_optimize driver task_gradient%begin%total gradient%3 3%double'
+    key: EGRADVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: 0.000000000000000e+00 0.000000000000000e+00 3.825651782494710e-02 -3.086516839609090e-02 0.000000000000000e+00 -1.912825891247310e-02 3.086516839609090e-02 0.000000000000000e+00 -1.912825891247310e-02
+      units: Hartree/Bohr
+  block 2: begin-line=857 fed=5 rc=0 first-fed='task_optimize driver task_gradient%begin%total gradient%3 3%double'
+    key: EGRADVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: 0.000000000000000e+00 0.000000000000000e+00 2.714455329552110e-03 9.028926862775230e-04 0.000000000000000e+00 -1.357227664771480e-03 -9.028926862775230e-04 0.000000000000000e+00 -1.357227664771480e-03
+      units: Hartree/Bohr
+  block 3: begin-line=1238 fed=5 rc=0 first-fed='task_optimize driver task_gradient%begin%total gradient%3 3%double'
+    key: EGRADVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: 0.000000000000000e+00 0.000000000000000e+00 -4.539070427767020e-05 5.824823527122990e-05 0.000000000000000e+00 2.269535213947350e-05 -5.824823527122990e-05 0.000000000000000e+00 2.269535213947350e-05
+      units: Hartree/Bohr
+  block 4: begin-line=1601 fed=5 rc=0 first-fed='task_optimize driver task_gradient%begin%total gradient%3 3%double'
+    key: EGRADVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: 0.000000000000000e+00 0.000000000000000e+00 1.475538919915030e-05 -9.381244570949580e-06 0.000000000000000e+00 -7.377694598159620e-06 9.381244570949580e-06 0.000000000000000e+00 -7.377694598159620e-06
+      units: Hartree/Bohr
+
+[EGRAD]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=task_gradient%begin%gradient norm
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=371 fed=2 rc=0 first-fed='task_optimize driver task_gradient%begin%gradient norm%1%double'
+    key: EGRAD
+      size: 1
+      values: 6.40363878929302e-02
+      units: Hartree/Bohr
+  block 2: begin-line=862 fed=2 rc=0 first-fed='task_optimize driver task_gradient%begin%gradient norm%1%double'
+    key: EGRAD
+      size: 1
+      values: 3.56129639457920e-03
+      units: Hartree/Bohr
+  block 3: begin-line=1243 fed=2 rc=0 first-fed='task_optimize driver task_gradient%begin%gradient norm%1%double'
+    key: EGRAD
+      size: 1
+      values: 9.93790112484393e-05
+      units: Hartree/Bohr
+  block 4: begin-line=1606 fed=2 rc=0 first-fed='task_optimize driver task_gradient%begin%gradient norm%1%double'
+    key: EGRAD
+      size: 1
+      values: 2.24186923121259e-05
+      units: Hartree/Bohr
+
+[GEOMHESS]  Script=nwchem.geomtrace  Freq=last  Skip=-  Lines=-
+  Begin=task_hessian task_energy%begin%cartesian coordinates
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=1848 fed=5 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy%begin%cartesian coordinates%3 3%double'
+    (script emitted no property)
+
+[GEOMTRACE]  Script=nwchem.geomtrace  Freq=all  Skip=-  Lines=-
+  Begin=task_gradient%begin%cartesian coordinates
+  End=task
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=347 fed=5 rc=0 first-fed='task_optimize driver task_gradient%begin%cartesian coordinates%3 3%double'
+    key: GEOMTRACE
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: 0.000000000000000e+00 0.000000000000000e+00 1.240000000000000e-01 -8.000000000000000e-01 0.000000000000000e+00 -4.960000000000000e-01 8.000000000000000e-01 0.000000000000000e+00 -4.960000000000000e-01
+      units: Angstrom
+  block 2: begin-line=838 fed=5 rc=0 first-fed='task_optimize driver task_gradient%begin%cartesian coordinates%3 3%double'
+    key: GEOMTRACE
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: 0.000000000000000e+00 0.000000000000000e+00 1.144274010296040e-01 -7.569779899002820e-01 0.000000000000000e+00 -4.912137005148020e-01 7.569779899002820e-01 0.000000000000000e+00 -4.912137005148020e-01
+      units: Angstrom
+  block 3: begin-line=1219 fed=5 rc=0 first-fed='task_optimize driver task_gradient%begin%cartesian coordinates%3 3%double'
+    key: GEOMTRACE
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: 0.000000000000000e+00 0.000000000000000e+00 1.098330118265510e-01 -7.614703506708440e-01 0.000000000000000e+00 -4.889165059132760e-01 7.614703506708440e-01 0.000000000000000e+00 -4.889165059132760e-01
+      units: Angstrom
+  block 4: begin-line=1582 fed=5 rc=0 first-fed='task_optimize driver task_gradient%begin%cartesian coordinates%3 3%double'
+    key: GEOMTRACE
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: 0.000000000000000e+00 0.000000000000000e+00 1.098229340411890e-01 -7.615687969350520e-01 0.000000000000000e+00 -4.889114670205950e-01 7.615687969350520e-01 0.000000000000000e+00 -4.889114670205950e-01
+      units: Angstrom
+
+[MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
+  Begin=begin%molecular orbital vectors dft alpha
+  End=task
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=1795 fed=31 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital vectors dft alpha%19 19%double'
+    key: MO
+      size: 19 19
+      rowlabels: MO-1 MO-2 MO-3 MO-4 MO-5 MO-6 MO-7 MO-8 MO-9 MO-10 MO-11 MO-12 MO-13 MO-14 MO-15 MO-16 MO-17 MO-18 MO-19
+      columnlabels: BasFun-1 BasFun-2 BasFun-3 BasFun-4 BasFun-5 BasFun-6 BasFun-7 BasFun-8 BasFun-9 BasFun-10 BasFun-11 BasFun-12 BasFun-13 BasFun-14 BasFun-15 BasFun-16 BasFun-17 BasFun-18 BasFun-19
+      values: 0.993 0.026 0.0 0.0 -0.001 0.010 0.0 0.0 0.0 -0.008 0.0 0.0 -0.008 0.0 -0.008 0.0 -0.001 0.0 -0.001 -0.210 0.469 0.0 0.0 -0.128 0.440 0.0 0.0 -0.061 0.019 0.0 0.0 -0.011 0.0 0.016 0.139 0.006 0.139 0.006 0.0 0.0 0.517 0.0 0.0 0.0 0.270 0.0 0.0 0.0 0.0 -0.071 0.0 0.0 0.0 -0.237 -0.142 0.237 0.142 -0.088 0.177 0.0 0.0 0.552 0.410 0.0 0.0 0.372 0.0 0.0 0.0 0.0 0.0 -0.052 -0.144 -0.114 -0.144 -0.114 0 ...[1846 chars]
+
+[ORBENG1]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
+  Begin=orbital energies dft alpha
+  End=task
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=1775 fed=7 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital energies dft alpha%19%double'
+    key: ORBENG
+      size: 19
+      rowlabels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+      values: -1.91381739020445e+01 -9.97871415259699e-01 -5.17126272999429e-01 -3.72215041414825e-01 -2.91187869529504e-01 6.25928411350425e-02 1.48110976897424e-01 7.72449560701018e-01 8.60904224222932e-01 8.90780016089291e-01 8.95089076319180e-01 1.06577952139719e+00 1.19343329070276e+00 1.72910509812690e+00 1.74637978757145e+00 1.77981037003248e+00 2.28054623815920e+00 2.57706625079684e+00 3.55189216272637e ...[403 chars]
+      units: Hartree
+
+[ORBOCC1]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
+  Begin=begin%molecular orbital occupations dft alpha
+  End=task
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=1782 fed=7 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital occupations dft alpha%19%double'
+    key: ORBOCC
+      size: 19
+      rowlabels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+      values: 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00
+
+[CPUSEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%all tasks cpu time
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2139 fed=2 rc=0 first-fed='%begin%all tasks cpu time%1%double'
+    key: CPUSEC
+      size: 1
+      values: 1.99540370000000e+02
+
+[ETIME]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%all tasks wall time
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2142 fed=2 rc=0 first-fed='%begin%all tasks wall time%1%double'
+    key: ETIME
+      size: 1
+      values: 5.72222075240000e+01
+
+[NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%nuclear repulsion
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=255 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%nuclear repulsion energy%1%double'
+    key: NNREPUL
+      size: 1
+      values: 8.69612903818578e+00
+      units: Hartree
+  block 2: begin-line=550 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%nuclear repulsion energy%1%double'
+    key: NNREPUL
+      size: 1
+      values: 9.23779038132998e+00
+      units: Hartree
+  block 3: begin-line=746 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%nuclear repulsion energy%1%double'
+    key: NNREPUL
+      size: 1
+      values: 9.08325832407234e+00
+      units: Hartree
+  block 4: begin-line=1023 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%nuclear repulsion energy%1%double'
+    key: NNREPUL
+      size: 1
+      values: 9.08807532064917e+00
+      units: Hartree
+  block 5: begin-line=1386 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%nuclear repulsion energy%1%double'
+    key: NNREPUL
+      size: 1
+      values: 9.08741644561732e+00
+      units: Hartree
+  block 6: begin-line=1829 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%nuclear repulsion energy%1%double'
+    key: NNREPUL
+      size: 1
+      values: 9.08741644561732e+00
+      units: Hartree
+
+[TEVEC]  Script=nwchem.te  Freq=all  Skip=-  Lines=-
+  Begin=task_gradient%begin%total energy
+  End=task
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=363 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
+    key: TE
+      size: 1
+      values: -7.64057878495768e+01
+      units: Hartree
+    key: TEVEC
+      size: 1
+      values: -7.64057878495768e+01
+      units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=854 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
+    key: TE
+      size: 1
+      values: -7.64089290431362e+01
+      units: Hartree
+    key: TEVEC
+      size: 1
+      values: -7.64089290431362e+01
+      units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 11
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=1235 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
+    key: TE
+      size: 1
+      values: -7.64089545246462e+01
+      units: Hartree
+    key: TEVEC
+      size: 1
+      values: -7.64089545246462e+01
+      units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=1598 fed=3 rc=0 first-fed='task_optimize driver task_gradient%begin%total energy%1%double'
+    key: TE
+      size: 1
+      values: -7.64089545346829e+01
+      units: Hartree
+    key: TEVEC
+      size: 1
+      values: -7.64089545346829e+01
+      units: Hartree
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
+[DELTAE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%iterative total energy difference
+  begins=25 delivered=25 buffered_away=0
+  block 1: begin-line=123 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.50623716505425e+01
+      units: Hartree
+  block 2: begin-line=132 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: 1.04620552437211e-02
+      units: Hartree
+  block 3: begin-line=141 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -4.89399284495988e-02
+      units: Hartree
+  block 4: begin-line=150 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -1.05951472865229e-03
+      units: Hartree
+  block 5: begin-line=159 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -7.84017666433101e-06
+      units: Hartree
+  block 6: begin-line=168 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -9.10891628791433e-09
+      units: Hartree
+  block 7: begin-line=468 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.56442585760546e+01
+      units: Hartree
+  block 8: begin-line=477 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -9.70270157409914e-04
+      units: Hartree
+  block 9: begin-line=486 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.62915878471426e-04
+      units: Hartree
+  block 10: begin-line=495 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.31723238832183e-05
+      units: Hartree
+  block 11: begin-line=504 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -1.03047176480686e-06
+      units: Hartree
+  block 12: begin-line=513 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -1.93107041468465e-09
+      units: Hartree
+  block 13: begin-line=673 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.54920348420685e+01
+      units: Hartree
+  block 14: begin-line=682 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -7.25018826983614e-05
+      units: Hartree
+  block 15: begin-line=691 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -7.27635454893516e-05
+      units: Hartree
+  block 16: begin-line=700 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -7.17836297781105e-06
+      units: Hartree
+  block 17: begin-line=709 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.13488867379419e-08
+      units: Hartree
+  block 18: begin-line=959 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.54970189677320e+01
+      units: Hartree
+  block 19: begin-line=968 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -1.01921142885431e-05
+      units: Hartree
+  block 20: begin-line=977 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: 6.87189469772420e-08
+      units: Hartree
+  block 21: begin-line=986 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -7.54168013372691e-07
+      units: Hartree
+  block 22: begin-line=1340 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.54963709786974e+01
+      units: Hartree
+  block 23: begin-line=1349 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -1.60285651418235e-09
+      units: Hartree
+  block 24: begin-line=1732 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: -8.54963703870946e+01
+      units: Hartree
+  block 25: begin-line=1741 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%iterative total energy difference%1%double'
+    key: DELTAE
+      size: 1
+      values: 2.07606376534386e-10
+      units: Hartree
+
+[VIB]  Script=nwchem.vib  Freq=all  Skip=-  Lines=-
+  Begin=begin%projected normal
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2079 fed=29 rc=0 first-fed='task_frequencies task_hessian%begin%projected normal modes%9 9%double'
+    key: VIB
+      size: 9 3 3
+      vectorlabels: NA NA NA NA NA NA NA NA NA
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: -2.357904613999030e-01 0.000000000000000e+00 -6.166809196546090e-06 -2.343741733832910e-01 0.000000000000000e+00 -1.807634637021260e-03 -2.343741733832910e-01 0.000000000000000e+00 1.795301018628140e-03 0.000000000000000e+00 2.500397751153460e-01 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 ...[1801 chars]
+      units: Angstrom
+
+[VIBFREQ]  Script=nwchem.vibfreq  Freq=all  Skip=-  Lines=-
+  Begin=begin%projected freq
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2074 fed=5 rc=0 first-fed='task_frequencies task_hessian%begin%projected frequencies%9%double'
+    key: VIBFREQ
+      size: 9
+      rowlabels: 1 2 3 4 5 6 7 8 9
+      values: -1.38157581726893e-05 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 1.48545956351676e-05 3.00859602656600e-05 1.71302967206259e+03 3.72700147975507e+03 3.84895625637949e+03
+      units: cm-1
+
+[VIBIR]  Script=nwchem.vibir  Freq=all  Skip=-  Lines=-
+  Begin=begin%projected intensities \(KM\/mol\)
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2118 fed=5 rc=0 first-fed='task_frequencies task_hessian%begin%projected intensities (KM/mol)%9%double'
+    key: VIBIR
+      size: 9
+      rowlabels: 1 2 3 4 5 6 7 8 9
+      values: 1.03830891713136e-03 3.23551717576897e+01 1.28374979588014e+02 1.28374979602109e+02 1.11914237997882e+00 1.01334747104852e+02 7.57826692579961e+01 1.69139592692350e+00 1.93838640419516e+01
+      units: KM/Mole
+
+[DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
+  Begin=begin%total dipole
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=174 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%total dipole%3%double'
+    key: DIPOLE
+      size: 3
+      rowlabels: x y z
+      values: 4.93837248871642e-16 0 -2.09246885867382
+      units: Debye
+  block 2: begin-line=519 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%total dipole%3%double'
+    key: DIPOLE
+      size: 3
+      rowlabels: x y z
+      values: -1.76370446025587e-16 0 -2.11527370061215
+      units: Debye
+  block 3: begin-line=715 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%total dipole%3%double'
+    key: DIPOLE
+      size: 3
+      rowlabels: x y z
+      values: -4.93837248871642e-16 0 -2.11046184241612
+      units: Debye
+  block 4: begin-line=992 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%total dipole%3%double'
+    key: DIPOLE
+      size: 3
+      rowlabels: x y z
+      values: -3.8801498125629e-16 0 -2.09549118099067
+      units: Debye
+  block 5: begin-line=1355 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%total dipole%3%double'
+    key: DIPOLE
+      size: 3
+      rowlabels: x y z
+      values: -4.23289070461407e-16 0 -2.09543096347369
+      units: Debye
+  block 6: begin-line=1747 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%total dipole%3%double'
+    key: DIPOLE
+      size: 3
+      rowlabels: x y z
+      values: 9.6104749876591e-11 9.64015112523071e-11 -2.09537808577966
+      units: Debye
+
+[QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
+  Begin=begin%total quadrupole
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=186 fed=2 rc=0 first-fed='-3.11553820405524e+00 0.00000000000000e+00 2.77555756156289e-17 -5.41802998942040e+00'
+    key: QUADPOLE
+      size: 6
+      rowlabels: xx xy xz yy yz zz
+      values: -4.19012160155414 0 3.73287789567911e-17 -7.28676813110138 0 -6.02535696090087
+      units: au
+  block 2: begin-line=531 fed=2 rc=0 first-fed='-3.25614827299033e+00 0.00000000000000e+00 -2.91433543964104e-16 -5.33382250052597e+00'
+    key: QUADPOLE
+      size: 6
+      rowlabels: xx xy xz yy yz zz
+      values: -4.3792296299757 0 -3.91952179046307e-16 -7.17351655300488 0 -5.90190023105151
+      units: au
+  block 3: begin-line=727 fed=2 rc=0 first-fed='-3.21904519935909e+00 0.00000000000000e+00 1.80411241501588e-16 -5.35719090375613e+00'
+    key: QUADPOLE
+      size: 6
+      rowlabels: xx xy xz yy yz zz
+      values: -4.32932929811523 0 2.42637063219142e-16 -7.20494497556156 0 -5.93626541065715
+      units: au
+  block 4: begin-line=1004 fed=2 rc=0 first-fed='-3.18728077461199e+00 0.00000000000000e+00 1.66533453693773e-16 -5.35584001823080e+00'
+    key: QUADPOLE
+      size: 6
+      rowlabels: xx xy xz yy yz zz
+      values: -4.28660897386419 0 2.23972673740746e-16 -7.2031281547588 0 -5.94745259957805
+      units: au
+  block 5: begin-line=1367 fed=2 rc=0 first-fed='-3.18687113246760e+00 0.00000000000000e+00 -1.38777878078145e-16 -5.35590995275359e+00'
+    key: QUADPOLE
+      size: 6
+      rowlabels: xx xy xz yy yz zz
+      values: -4.28605804163813 0 -1.86643894783956e-16 -7.20322221046778 0 -5.94761579159455
+      units: au
+  block 6: begin-line=1759 fed=2 rc=0 first-fed='-3.18692191569188e+00 6.15539772067781e-11 -8.91477308639921e-11 -5.35593494488874e+00'
+    key: QUADPOLE
+      size: 6
+      rowlabels: xx xy xz yy yz zz
+      values: -4.28612634055508 8.27846210391451e-11 -1.19895763864022e-10 -7.20325582266526 -1.31656606659848e-11 -5.94766217981648
+      units: au
+
+[COULOMB]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%coulomb energy
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=258 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%coulomb energy%1%double'
+    key: COULOMB
+      size: 1
+      values: 4.64359049421880e+01
+      units: Hartree
+  block 2: begin-line=553 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%coulomb energy%1%double'
+    key: COULOMB
+      size: 1
+      values: 4.69081775286005e+01
+      units: Hartree
+  block 3: begin-line=749 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%coulomb energy%1%double'
+    key: COULOMB
+      size: 1
+      values: 4.67749147212730e+01
+      units: Hartree
+  block 4: begin-line=1026 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%coulomb energy%1%double'
+    key: COULOMB
+      size: 1
+      values: 4.67833044351944e+01
+      units: Hartree
+  block 5: begin-line=1389 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%coulomb energy%1%double'
+    key: COULOMB
+      size: 1
+      values: 4.67822220846807e+01
+      units: Hartree
+  block 6: begin-line=1832 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%coulomb energy%1%double'
+    key: COULOMB
+      size: 1
+      values: 4.67823363642995e+01
+      units: Hartree
+
+[EXCHANGE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
+  Begin=begin%exchange energy
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=261 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%exchange energy%1%double'
+    key: EXCHANGE
+      size: 1
+      values: -9.30358243773349e+00
+      units: Hartree
+  block 2: begin-line=556 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%exchange energy%1%double'
+    key: EXCHANGE
+      size: 1
+      values: -9.35802839873676e+00
+      units: Hartree
+  block 3: begin-line=752 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%exchange energy%1%double'
+    key: EXCHANGE
+      size: 1
+      values: -9.34255032579398e+00
+      units: Hartree
+  block 4: begin-line=1029 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%exchange energy%1%double'
+    key: EXCHANGE
+      size: 1
+      values: -9.34336079561561e+00
+      units: Hartree
+  block 5: begin-line=1392 fed=2 rc=0 first-fed='task_optimize driver task_energy dft%begin%exchange energy%1%double'
+    key: EXCHANGE
+      size: 1
+      values: -9.34322921699318e+00
+      units: Hartree
+  block 6: begin-line=1835 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%exchange energy%1%double'
+    key: EXCHANGE
+      size: 1
+      values: -9.34324287610150e+00
+      units: Hartree
+
+[PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
+  Begin=begin%group name
+  begins=8 delivered=8 buffered_away=0
+  block 1: begin-line=360 fed=1 rc=0 first-fed='C2v'
+    key: PNTGRP
+      size: 1
+      values: C2v
+  block 2: begin-line=582 fed=1 rc=0 first-fed='C2v'
+    key: PNTGRP
+      size: 1
+      values: C2v
+  block 3: begin-line=851 fed=1 rc=0 first-fed='C2v'
+    key: PNTGRP
+      size: 1
+      values: C2v
+  block 4: begin-line=1055 fed=1 rc=0 first-fed='C2v'
+    key: PNTGRP
+      size: 1
+      values: C2v
+  block 5: begin-line=1232 fed=1 rc=0 first-fed='C2v'
+    key: PNTGRP
+      size: 1
+      values: C2v
+  block 6: begin-line=1418 fed=1 rc=0 first-fed='C2v'
+    key: PNTGRP
+      size: 1
+      values: C2v
+  block 7: begin-line=1595 fed=1 rc=0 first-fed='C2v'
+    key: PNTGRP
+      size: 1
+      values: C2v
+  block 8: begin-line=1861 fed=1 rc=0 first-fed='C1'
+    key: PNTGRP
+      size: 1
+      values: C1
+
+[SYMLAB]  Script=nwchem.symlab  Freq=last  Skip=-  Lines=-
+  Begin=begin%group irrep names
+  End=task
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=111 fed=6 rc=0 first-fed='task_optimize driver task_gradient%begin%group irrep names%4%char'
+    (script emitted no property)
+
+[MOLAB4]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
+  Begin=begin%molecular orbital symmetries dft alpha%
+  End=task
+  begins=2 delivered=1 buffered_away=1
+  block 1: begin-line=1789 fed=3 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital symmetries dft alpha%19%int'
+    key: ORBSYM
+      size: 19
+      values: a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1 a1
+
+[VERSION]  Script=nwchem.version  Freq=last  Skip=-  Lines=-
+  Begin=begin%version%
+  End=end%
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=21 fed=3 rc=0 first-fed='%begin%version%1%char'
+    key: VERSION
+      size: 1
+      values: Mon_May_12_21:20:53_2025 Version 7.2.3
+

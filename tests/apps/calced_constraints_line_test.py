@@ -175,7 +175,12 @@ def main():
                     if runtype is None:
                         continue
                     used = template in (USED, RIGID)
-                    sym.check(bool(text) == used and (vis == "1") == used
+                    #  The row also holds notes on other things ("Symmetry off").
+                    rest = [t for t in text.split(" | ")
+                            if "constraint" in t or " scan: " in t]
+                    if len(rest) < len(text.split(" | ")) and text:
+                        print("%s %s: the row says %r" % (label, runtype, text))
+                    sym.check(bool(rest) == used and (vis == "1") == bool(text)
                               and ("Rigid scan" in text) == (template == RIGID),
                               "%s, %s: the Settings line is %s (shown=%s)"
                               % (label, runtype, "shown" if used else "hidden", vis))

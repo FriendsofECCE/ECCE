@@ -1,0 +1,17 @@
+ETIME	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+FRAMETIME	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+GEOMTRACE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+LATTICEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+MDDENSVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+MDKEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+MDMSD	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+MDPEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+MDPRODSTART	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+MDSPEED	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+MDVOLVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+PRESSURE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+PRESSVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+TE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+TEMPVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+TEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+TIMEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

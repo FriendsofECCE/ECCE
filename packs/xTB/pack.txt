@@ -6,7 +6,7 @@
 # the mimetypes, the svg icon, the help page.
 pack xTB
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 codes xTB
 fragment xTB
 cap xTB.edml

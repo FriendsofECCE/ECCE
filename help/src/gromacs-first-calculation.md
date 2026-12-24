@@ -69,7 +69,7 @@ itself. Nothing is attached by hand.
    dodecahedron`, **Distance to edge:** `1` nm, **Neutralise with
    counter-ions** ticked, **Salt concentration:** `0.15` mol/L, sodium and
    chloride.
-4. Click **Verify...** to read the commands the job will run: `pdb2gmx`,
+4. Click **Verify...** for the checks and to read the commands the job will run: `pdb2gmx`,
    `editconf`, `solvate` and `genion`.
 5. Click **Launch...**, then **Launch** in the Launcher window that opens. ECCE tries
    the input with `gmx grompp` first and shows its message if the job would stop.

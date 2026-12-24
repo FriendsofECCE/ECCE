@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,9 @@ TOKENS = (b'\xc2\xa0', b'\xd9\xa3', b'\xc3\x85', b'*****', b'3x', b'', b'\xff')
 def inputs():
     desc = read_desc(str(SCRIPTS / 'gaussian-16.desc'))
     sources = [(c['name'], HERE / 'fixtures' / c['fixture'], c['parse_args'])
-               for c in cases.CASES if c['desc'] == 'gaussian-16.desc']
+               for c in cases.CASES if c['desc'] == 'gaussian-16.desc'
+               # A fixture made after the Perl was retired has no Perl answer.
+               and c['name'] != 'g16-nh3-opt-scf-failed']
     sources.extend((name, REPO / source, ('.', runtype, 'SCF', 'RHF', '0'))
                    for name, source, runtype in (
                        ('jobstore-n2', 'tests/jobstore/fixtures/N2-1/g16.g16out', 'Energy'),
@@ -161,7 +164,9 @@ def run(tree, interpreter, script, args, data, initial):
                               cwd=tmp, env=dict(os.environ, ECCE_HOME=str(tree)), timeout=60)
         files = {str(p.relative_to(work)): p.read_bytes().hex()
                  for p in sorted(work.rglob('*')) if p.is_file()}
-        return dict(stdout=proc.stdout.hex(), stderr=proc.stderr.hex(), rc=proc.returncode, files=files)
+        # The SCF iterations per step came after the Perl (#706); cases.py has them.
+        stdout = re.sub(rb'key: SCF(?:ITER|CONV)VEC\n(?:.*\n)*?END\n', b'', proc.stdout)
+        return dict(stdout=stdout.hex(), stderr=proc.stderr.hex(), rc=proc.returncode, files=files)
 
 
 def main():

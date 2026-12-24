@@ -2,11 +2,11 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		Quantum ESPRESSO, PBE, plane waves, the conventional cubic cell. This calculation shows the powder pattern of sodium chloride: the Na+ and Cl- ions scatter X-rays differently, so the 111 line is weak and the 200 line is strong, and the lines fall at the angles of a cubic cell with an edge of 5.64 A.
 .	http://www.emsl.pnl.gov/ecce:application		QuantumESPRESSO
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 23 Dec 2026 12:34:54 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Thu, 24 Dec 2026 04:47:56 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
 .	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
-.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 23 Dec 2026 12:34:48 GMT
+.	http://www.emsl.pnl.gov/ecce:creationdate		Thu, 24 Dec 2026 04:47:50 GMT
 .	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
@@ -15,7 +15,7 @@
 .	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
-.	http://www.emsl.pnl.gov/ecce:job_path		<home>/ecce-offload/tmp/pp7/src/../home<rundir>
+.	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798029293.301 idle=0 at=1798029294\nscf cycle=8 scferr=7.2E-09/1.0E-08 converged=yes\nscf~ scferr=0.20388656,0.04359933,0.00094723,0.00026090,0.00002468,0.00000860,0.00000017,7.2E-09\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798087675.212 idle=0 at=1798087676\nscf cycle=8 scferr=7.2E-09/1.0E-08 converged=yes\nscf~ scferr=0.20388656,0.04359933,0.00094723,0.00026090,0.00002468,0.00000860,0.00000017,7.2E-09\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,8 +52,8 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		Energy
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 23 Dec 2026 12:34:52 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Thu, 24 Dec 2026 04:47:54 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1798029289
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798087670
 .	http://www.emsl.pnl.gov/ecce:theory		PW/PW
 .	http://www.emsl.pnl.gov/ecce:version		PWSCF 6.7MaX

@@ -23,15 +23,15 @@ for name in ("stdin", "stdout"):
 
 
 def read_frames(path):
-    """The complete frames of a replica: step -> (energy, coordinates)."""
+    """The complete frames of a replica: (start, step) -> (energy, coordinates).
+    A run begun again in the same file counts its steps from the start: the
+    header tells, so a frame cut short after it is not taken for the old run."""
     found, step, energy, rows, atoms = {}, None, None, [], 0
+    start, last = 0, -1
 
     def keep():
         if step is not None and rows and len(rows) == atoms:
-            # A run begun again in the same file counts from the start.
-            for later in [s for s in found if s > step]:
-                del found[later]
-            found[step] = (energy, rows)
+            found[start, step] = (energy, rows)
 
     with open(path, encoding="utf-8", errors="replace") as f:
         count = 0
@@ -44,6 +44,8 @@ def read_frames(path):
             m = re.search(r"^\s*i =\s+(\d+),\s+E =\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
             if m:
                 step, energy, rows, atoms = int(m[1]), m[2], [], count
+                start += step <= last
+                last = step
                 continue
             m = re.search(r"^\s*[A-Za-z]{1,2}\w*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
             if m and step is not None:

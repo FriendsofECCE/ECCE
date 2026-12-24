@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<vecstring name="LOCMOLABEL" rowLabel="Basis Function" rowLabels="1 2 3 4" rows="4" units="NA">core_C1   sigma_C1-H2_(sp2.2/s)   sigma_C1-H3_(sp2.2/s)   sigma_C1-H4_(sp2.2/s)</vecstring>

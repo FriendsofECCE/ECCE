@@ -5,9 +5,8 @@ laptop, no other code needed. Stage 1 (#1178) is the core: Lennard-Jones,
 Coulomb by Ewald summation, energy minimisation and NVE dynamics. Stage 2
 (#1179) adds a thermostat and a barostat (NVT, NPT). Stage 3 (#1180) adds
 molecules: rigid water, bonds and angles, and a set of parameters. The
-program is installed with ECCE, but not offered as a code yet: that needs its
-results read (#1181; `-DECCE_OFFER_MD=ON` shows it). Research
-MD stays with GROMACS and LAMMPS.
+program comes with ECCE as the code ECCE-MD (#1181; `-DECCE_OFFER_MD=OFF` hides
+it). Research MD stays with GROMACS and LAMMPS.
 
 Source `src/md/` (library `eccemd`, no wx; command line `ecce-md`), tests
 `tests/md/`.

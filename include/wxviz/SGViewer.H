@@ -60,8 +60,8 @@ public:
   void loadTransparencyPrefs();   // QuickTransparency, fallback notice
 
   void refreshRenderArea();
-  /** SoWxRenderArea::skipDrawnScene() of the view. */
-  void skipDrawnScene(bool on);
+  /** The window is closing: nothing is drawn from here on. */
+  void stopDrawing();
 
   
   virtual void setSceneGraph(SoNode *); 

@@ -388,6 +388,7 @@ int runReactions(const string& file, const vector<string>& urls, double T,
   for (const string& u : urls) {
     Calc c; c.url = u;
     gatherThermoInput(u, c.in, c.name, c.notes, c.error, 0.0);
+    applyOverrides(c, sigmaOverride);
     named[c.name] = u;
     cache[u] = c;
   }

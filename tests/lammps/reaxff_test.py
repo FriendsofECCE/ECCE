@@ -89,7 +89,7 @@ def runs(top, text):
           'a LAMMPS without REAXFF ends with what to do', log[-1500:])
     other = re.sub(r'(?m)^pair_style reaxff.*', 'pair_style lj/cut 5.0', text)
     other = re.sub(r'(?m)^pair_coeff .*', 'pair_coeff * * 0.05 1.0', other)
-    other = re.sub(r'(?m)^fix (charges|species) .*\n', '', other)
+    other = re.sub(r'(?m)^fix (charges|species|bonds) .*\n', '', other)
     rc, log = job(top / 'lj', other)
     check(re.search(r'(?m)^quit', log) and 'ERROR' not in log and (top / 'lj/ecce-parse-traj.txt').exists(),
           'the rest of the deck runs (with Lennard-Jones in place of ReaxFF)', log[-1500:])
@@ -110,7 +110,8 @@ def main():
         for line in ('units real', 'atom_style charge', 'pair_coeff * * ffield.reax.cho H O', 'timestep 0.25',
                      'pair_style reaxff NULL safezone 1.6 mincap 100', 'run 200',
                      'fix charges all qeq/reaxff 1 0.0 10.0 1.0e-6 reaxff maxiter 400',
-                     'fix species all reaxff/species 1 1 20 lammps.species'):
+                     'fix species all reaxff/species 1 1 20 lammps.species',
+                     'fix bonds all reaxff/bonds 20 lammps.bonds'):
             check('\n' + line + '\n' in text, 'the deck has: ' + line, text[:1500])
         check('Bonds' not in text and 'ecce-file' not in text, 'no bonds, and no copy of LAMMPS\' own file')
         rows = [l.split() for l in text.split('Atoms # charge\n\n')[1].split('# ecce-data end')[0].splitlines()]

@@ -1893,7 +1893,7 @@ def runBasisContractions(display):
 
 
 def runTabsTools(display):
-    """#983 stage 2: MD Energy, MD Prepare and the Basis Set Tool as tabs.
+    """#983 stage 2: MD Energy and MD Prepare as tabs.
     Each shows its menus and windows, its frame stays unmapped, the page is
     painted and the key buttons reachable; Open in Window and Move to Tabs
     work; Quit ends cleanly.  ECCE_TABS_SHOTS=<dir> saves each tab."""
@@ -1931,6 +1931,8 @@ def runTabsTools(display):
             shot("tabs-mdprepare.png")
             append("towindow 2", 8)
             append("totabs Prepare", 8)
+            append("towindow 1", 8)
+            append("totabs Energy", 8)
             append("inprocess", 2)
             append("close", 3)                 # File > Quit
             append("answer", 3)
@@ -1954,8 +1956,7 @@ def runTabsTools(display):
         print("      tabinfo: " + "\n               ".join(info))
         for i, (name, first, buttons) in enumerate(
                 (("MD Energy", "File", ("Launch...", "Save")),
-                 ("MD Prepare", "File", ("Run Local", "Save")),
-                 ("Basis Set", "Molecular Basis", ("Details...", "Add to Table")))):
+                 ("MD Prepare", "File", ("Run Local", "Save")))):
             check(len(tabs) > i and re.search(r"%d:.*%s.*\* " % (i + 1, name),
                                               tabs[i]) is not None
                   and first in tabs[i].split("menus=")[-1]
@@ -1982,7 +1983,7 @@ def runTabsTools(display):
               "Open in Window gives each tool a shown window with its menus",
               str(tw))
         tt = pb.answers(log, "totabs")
-        check(len(tt) >= 1 and all("window:" not in t for t in tt),
+        check(len(tt) >= 2 and all("window:" not in t for t in tt),
               "Move to Tabs puts each tool back as a tab", str(tt))
         inproc = pb.answers(log, "inprocess")
         check(len(inproc) == 1 and "MDEnergy=1" in inproc[0]
@@ -1990,7 +1991,7 @@ def runTabsTools(display):
               "the same two tools throughout", str(inproc))
         check(not result.crashed and result.returncode == 0
               and "Aborted" not in log,
-              "the Organizer with MD and Basis Set Tool tabs ends cleanly",
+              "the Organizer with MD Energy and MD Prepare tabs ends cleanly",
               "returncode %s\n%s" % (result.returncode, log[-2000:]))
     finally:
         shutil.rmtree(data, ignore_errors=True)
@@ -1998,7 +1999,7 @@ def runTabsTools(display):
 
 
 def runTabs1088(display):
-    """#1088: (A) Builder and Basis Set Tool tabs opened and closed twice,
+    """#1088: (A) Builder tabs opened and closed twice,
     then a Builder beside an editor tab: no crash (closed tools left
     listeners on the process-wide event dispatcher).  (B) Save in the
     Builder tab and in the editor tab, and code focusing a window of the
@@ -2086,11 +2087,12 @@ def runTabs1088(display):
               "the Viewer opens in this process, and a second click on Builder "
               "or Viewer for the same calculation opens no second one", str(inp))
         asked = pb.answers(log, "answer no")
-        check(asked[:1] == ["no dialog"],
-              "closing a Basis Set Tool tab nobody changed asks no save "
-              "question", str(asked) + log[-3000:])
+        # An Organizer that quits at once is gone before it can answer.
+        check(all(a == "no dialog" for a in asked),
+              "Quit with every tab saved asks no save question",
+              str(asked) + log[-3000:])
         check(len(tabs) >= 3 and re.search(r"1:Builder ", tabs[2])
-              and re.search(r"2:Viewer ", tabs[2]),
+              and re.search(r"2:Viewer\*? ", tabs[2]),
               "the Viewer's tab reads Viewer, the Builder's Builder, on an "
               "editable calculation", str(tabs))
         # #1254 made a run calculation's Builder open its Viewer, which

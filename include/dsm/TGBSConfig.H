@@ -89,6 +89,9 @@ class TGBSConfig : public map<string, TGBSGroup*, less<string> >
      bool insertGBSGroup(const vector<string>& tags, TGBSGroup* newGroup);
      void removeGBSGroup(string tag); // removes one group
      void remove(const char* elementName); 
+     // One group per element (or atom) in place of each group that holds
+     // several; every set, removed part and edited contraction is kept.
+     void splitGroups(void);
      void removeAllGroups();
      void removeMultipleOrbitals();
      void resetAllGroups(); // makes them all null

@@ -1,0 +1,58 @@
+.	http://purl.oclc.org/NET/cmcs/schema/:hasConfigurations		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Parameters/chemsys.mvm" xlink:type="simple"></rdf:href></rdf:li><rdf:li><rdf:href xlink:href="Parameters/BasisSet.ecce_basisset" xlink:type="simple"></rdf:href></rdf:li><rdf:li><rdf:href xlink:href="Parameters/SetupParams" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
+.	http://www.emsl.pnl.gov/ecce:annotation		ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation and frequencies, charge +1. This calculation shows the tert-butyl cation, the most stable of the series and the intermediate of SN1 and E1 at a tertiary carbon. The central carbon is planar (angles add up to 360.0 degrees) and the LUMO is mainly its empty p orbital. All three methyl groups donate into it: under Localised MO, the C-H bonds that line up with it are longer (up to 1.117 Å, against 1.097 Å for the shortest) and have more p character (sp4.7 to sp4.9 against sp3.4). The energy of R+ + isobutane -> RH + tert-butyl+ (electronic + zero-point) says how much more strongly R+ takes a hydride than tert-butyl does: methyl 353, ethyl 167, isopropyl 71 and tert-butyl 0 kJ/mol. Tertiary is most stable, then secondary, primary and methyl.
+.	http://www.emsl.pnl.gov/ecce:application		ECCE-QM
+.	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
+.	http://www.emsl.pnl.gov/ecce:completiondate		Thu, 24 Dec 2026 04:52:28 GMT
+.	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
+.	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
+.	http://www.emsl.pnl.gov/ecce:creationdate		Thu, 24 Dec 2026 04:52:04 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
+.	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
+.	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
+.	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
+.	http://www.emsl.pnl.gov/ecce:inputCollection		Inputs
+.	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
+.	http://www.emsl.pnl.gov/ecce:job_clientid		
+.	http://www.emsl.pnl.gov/ecce:job_jobid		
+.	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
+.	http://www.emsl.pnl.gov/ecce:killreason		
+.	http://www.emsl.pnl.gov/ecce:killrequested		
+.	http://www.emsl.pnl.gov/ecce:launch_account		
+.	http://www.emsl.pnl.gov/ecce:launch_gpus		0
+.	http://www.emsl.pnl.gov/ecce:launch_gputype		
+.	http://www.emsl.pnl.gov/ecce:launch_machine		localhost
+.	http://www.emsl.pnl.gov/ecce:launch_maxmemory		0
+.	http://www.emsl.pnl.gov/ecce:launch_maxwall		
+.	http://www.emsl.pnl.gov/ecce:launch_minscratch		0
+.	http://www.emsl.pnl.gov/ecce:launch_nodes		0
+.	http://www.emsl.pnl.gov/ecce:launch_priority		
+.	http://www.emsl.pnl.gov/ecce:launch_profile		
+.	http://www.emsl.pnl.gov/ecce:launch_queue		
+.	http://www.emsl.pnl.gov/ecce:launch_remoteShell		
+.	http://www.emsl.pnl.gov/ecce:launch_rundir		
+.	http://www.emsl.pnl.gov/ecce:launch_scratchdir		
+.	http://www.emsl.pnl.gov/ecce:launch_threads		0
+.	http://www.emsl.pnl.gov/ecce:launch_totalprocs		0
+.	http://www.emsl.pnl.gov/ecce:launch_user		
+.	http://www.emsl.pnl.gov/ecce:metaPotentialsDocument		MetaPotentialModel.mpot
+.	http://www.emsl.pnl.gov/ecce:moleculeDocument		chemsys.mvm
+.	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
+.	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
+.	http://www.emsl.pnl.gov/ecce:owner		ecce
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=13 sent=1798087945.226 idle=0 at=1798087945\nscf cycle=7 energy=-157.3337819711 dE=-7.05e-12/1e-10 grad=4.22e-08/1e-07 converged=yes\nscf~ dE=-7.98e-07,-9.89e-09,-1.59e-09,-1.48e-10,-7.33e-12,-7.05e-12\nopt step=33 energy=-157.3337819711 maxgrad=1.57e-05/1e-04 rmsgrad=6.56e-06/3e-05 maxstep=8.01e-04/1e-03 rmsstep=3.02e-04/6e-04 dE=-1.27e-08/1e-06 converged=yes\nopt~ maxgrad=4.36e-02,1.39e-02,4.85e-03,2.45e-03,1.06e-03,1.26e-04,1.29e-04,4.50e-04,3.43e-04,1.70e-04,5.97e-05,1.06e-04,2.78e-04,5.74e-04,8.47e-04,6.51e-04,2.95e-04,1.80e-04,1.71e-04,1.41e-04,1.55e-04,1.14e-04,1.28e-04,1.77e-04,2.63e-04,2.56e-04,3.77e-04,1.33e-04,1.15e-04,7.50e-05,3.29e-05,1.57e-05\nopt~ rmsgrad=1.35e-02,4.59e-03,1.43e-03,6.59e-04,3.51e-04,4.95e-05,5.84e-05,1.30e-04,1.11e-04,5.84e-05,2.24e-05,3.45e-05,8.26e-05,1.53e-04,2.41e-04,1.80e-04,9.29e-05,6.66e-05,5.50e-05,3.90e-05,4.06e-05,3.38e-05,3.80e-05,5.67e-05,7.43e-05,8.89e-05,1.32e-04,4.60e-05,3.78e-05,2.28e-05,1.17e-05,6.56e-06\nfreq kind=analytic point=39/39 done=yes real=33 imaginary=0 zpe=0.1157275524\n
+.	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
+.	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
+.	http://www.emsl.pnl.gov/ecce:rerun		false
+.	http://www.emsl.pnl.gov/ecce:resourcetype		virtual_document
+.	http://www.emsl.pnl.gov/ecce:reviewed		false
+.	http://www.emsl.pnl.gov/ecce:reviewedDate		
+.	http://www.emsl.pnl.gov/ecce:runLogDocument		eccejobstorelog.ecce_run_log
+.	http://www.emsl.pnl.gov/ecce:runStatusReason		
+.	http://www.emsl.pnl.gov/ecce:runtype		GeoVib
+.	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
+.	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
+.	http://www.emsl.pnl.gov/ecce:startdate		Thu, 24 Dec 2026 04:52:08 GMT
+.	http://www.emsl.pnl.gov/ecce:state		Loaded
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798087925
+.	http://www.emsl.pnl.gov/ecce:theory		DFT/DFT

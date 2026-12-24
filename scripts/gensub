@@ -1721,13 +1721,13 @@ prepStatus=$?
     # -ntmpi 1 -ntomp N for gmx, whose thread-MPI would otherwise try a domain
     # decomposition a small box cannot have.  A program called gmx_mpi is an
     # MPI build and is started with mpirun instead.
-    # With GPUs, GROMACS's GPU program and modules (GROMACSGpu, GROMACSGpuModules
+    # With GPUs, the code's GPU program and modules (GROMACSGpu, GROMACSGpuModules
     # in CONFIG.<machine>) replace the CPU ones when the machine has them: a
     # cluster's CUDA build is usually a different module.
     def gpuBuild(self, suffix=''):
-        if not self.v['gpus'] or self.v['lccode'] != 'gromacs':
+        if not self.v['gpus'] or self.v['lccode'] not in ('gromacs', 'lammps'):
             return ''
-        value = self.config['gromacsgpu'+suffix]
+        value = self.config[self.v['lccode']+'gpu'+suffix]
         return value if re.search(r'\S', value, re.ASCII) and value != '-' else ''
 
     def gromacs(self):

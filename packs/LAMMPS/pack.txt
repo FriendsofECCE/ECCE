@@ -3,15 +3,15 @@
 # the code's ResourceType block is resource.xml here, not in the tree's
 # ResourceDescriptor*.xml.
 pack LAMMPS
-version 1.2.1
-min_ecce 9.7.0
+version 1.2.2
+min_ecce 9.8.0
 pack_only yes
 codes LAMMPS
 fragment LAMMPS
 cap LAMMPS.edml
 codereg lammps*
 potentials lammps_potentials.json
-parsers ai.lammps lammps.* lammps_*.py lammps_potentials.json md_forcefield.py md_stretch.py
+parsers ai.lammps lammps.* lammps_*.py lammps_potentials.json md_forcefield.py md_stretch.py md_elastic.py md_heat.py
 pixmaps calclammps.xpm
 help lammps.md
 properties properties panels.xml

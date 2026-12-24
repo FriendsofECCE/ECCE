@@ -558,6 +558,27 @@ CASES = [
             'GEOMTRACE': dict(min_blocks=2, keys={'GEOMTRACE': {}}),
         },
     ),
+    # #706/#602: a DFT optimisation followed by its frequencies in one trace.
+    dict(
+        name='nwchem-h2o-dft-optfreq',
+        desc='nwchem.desc',
+        fixture='nwchem/h2o_dft_optfreq.eprint',
+        parse_args=('.', 'GeoVib', 'DFT', 'RDFT', '0'),
+        silent_ok={'GEOMHESS': 'The gradient blocks already hold the trace.'},
+        expect={
+            'TEVEC': dict(min_blocks=4, keys={'SCFITERVEC': {}, 'SCFCONVVEC': {'values': '1'}}),
+        },
+    ),
+    # #706: the SCF gives up, so the step has no gradient and no energy.
+    dict(
+        name='nwchem-h2o-opt-scf-failed',
+        desc='nwchem.desc',
+        fixture='nwchem/h2o_opt_scf_failed.eprint',
+        parse_args=('.', 'Geometry', 'DFT', 'RDFT', '0'),
+        expect={
+            'SCFFAILED][SCFITERVEC][SCFCONVVEC': dict(instance=0, keys={'SCFITERVEC': {'values': '4'}, 'SCFCONVVEC': {'values': '0'}}),
+        },
+    ),
     dict(
         name='nwchem-oh-uhf',
         desc='nwchem.desc',
@@ -3093,6 +3114,17 @@ CASES = [
                              'units': 'Hartree'}}),
         },
     ),
+    # #706: derived from nh3_dummy_zmat_opt.log, the SCF of step 2 not converged.
+    dict(
+        name='g16-nh3-opt-scf-failed',
+        desc='gaussian-16.desc',
+        fixture='gaussian-16/nh3_opt_scf_failed.log',
+        parse_args=('.', 'Geometry', 'SCF', 'RHF', '0'),
+        expect={
+            'ESCF1][ESCFVEC': dict(
+                blocks=3, keys={'SCFITERVEC': {}, 'SCFCONVVEC': {}}),
+        },
+    ),
     dict(
         name='g16-octane-cpcm',
         desc='gaussian-16.desc',
@@ -3714,6 +3746,8 @@ KNOWN_COLLISIONS = {
 
 # Parse types that fire but whose script legitimately emits no property.
 KNOWN_SILENT_SCRIPTS = {
+    'gaussian-16.scfnotmet': 'Only leaves a note for gaussian-16.energy, which '
+                             'stores the step as not converged (#706).',
     'qe.frametime': 'Only stashes the time of an MD frame; qe.geomtrace '
                     'publishes it with the positions (#153).',
     'gaussian-16.routeflag': 'Only leaves a flag file for gaussian-16.excited '

@@ -53,7 +53,7 @@
 #include "wxgui/ewxNonBoldLabel.H"
 #include "XYPlotCanvas.H"
 #include "tdat/FrameTimes.H"
-#include "EnergyUnitPref.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "StepPlotAxes.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -108,6 +108,8 @@ GeomTracePropertyPanel::GeomTracePropertyPanel()
     p_delay(500),
     p_repeat(NULL),
     p_recompute(false),
+    p_frameBonds(false),
+    p_bondsAsked(-1),
     p_fold(true),
     p_currentProp(""),
     p_propChosen(false),
@@ -134,6 +136,8 @@ GeomTracePropertyPanel::GeomTracePropertyPanel(IPropCalculation *calculation,
     p_delay(500),
     p_repeat(NULL),
     p_recompute(false),
+    p_frameBonds(false),
+    p_bondsAsked(-1),
     p_fold(false),
     p_currentProp(""),
     p_propChosen(false),
@@ -184,14 +188,15 @@ void GeomTracePropertyPanel::buildPatternTable()
                               wxLC_REPORT | wxLC_SINGLE_SEL);
   p_patterns->AppendColumn("Coordination pattern", wxLIST_FORMAT_LEFT, 260);
   p_patterns->AppendColumn("Conformers", wxLIST_FORMAT_RIGHT, 90);
-  p_patterns->AppendColumn("Lowest (kcal/mol)", wxLIST_FORMAT_RIGHT, 120);
+  p_patterns->AppendColumn("Lowest", wxLIST_FORMAT_RIGHT, 120);
   p_patterns->AppendColumn("Conformer", wxLIST_FORMAT_RIGHT, 80);
   for (size_t i = 0; i < pats.size(); i++) {
     long row = p_patterns->InsertItem((long)i, wxString::FromUTF8(pats[i].label.c_str()));
     p_patterns->SetItem(row, 1, wxString::Format("%d", pats[i].count));
-    p_patterns->SetItem(row, 2, wxString::Format("%.3f", pats[i].relative));
+    p_patternKcal.push_back(pats[i].relative);
     p_patterns->SetItem(row, 3, wxString::Format("%d", pats[i].rank));
   }
+  showPatternEnergies();
   p_patterns->SetToolTip("Conformers grouped by first-shell donor atoms; "
       "relative energies are within the one CREST method only");
   GetSizer()->Add(p_patterns, 0, wxEXPAND|wxALL, 2);
@@ -271,8 +276,12 @@ void GeomTracePropertyPanel::initialize()
   p_propChoice->Bind(wxEVT_CHOICE, &GeomTracePropertyPanel::OnPropChoice, this);
   sizer->Add(p_propChoice, 1, wxALIGN_CENTER_VERTICAL);
   p_energyUnit = new wxChoice(this, wxID_ANY);
-  EnergyUnitPref::fill(p_energyUnit, EnergyUnitChoice::absoluteChoices(),
-                       EnergyUnitChoice::KJ);
+  EnergyUnitPref::fill(p_energyUnit);
+  EnergyUnitPref::follow(this, [this] {
+    EnergyUnitPref::select(p_energyUnit);
+    fillPlot();
+    showPatternEnergies();
+  });
   p_energyUnit->Bind(wxEVT_CHOICE, &GeomTracePropertyPanel::OnEnergyUnit, this);
   sizer->Add(p_energyUnit, 0, wxALIGN_CENTER_VERTICAL|wxLEFT, 6);
   GetSizer()->Add(sizer, 0, wxEXPAND|wxALL, 2);
@@ -471,7 +480,7 @@ void GeomTracePropertyPanel::fillPlot()
       timed ? StepPlotAxes::Shaped()
             : StepPlotAxes::shape(
                   p_currentProp, prop->units(), arrayData,
-                  EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
+                  EnergyUnitPref::selected(p_energyUnit));
   if (!timed && !shaped.y.empty()) arrayData = shaped.y;
   const int curve = p_plotCtrl->addCurve(stepData, arrayData,
                                          timed ? name : wxString());
@@ -487,6 +496,10 @@ void GeomTracePropertyPanel::fillPlot()
     if (propref) p_plotCtrl->setTitle(name);
     return;
   }
+
+  PropVector *conv = prop->rowLabel() == "Geometry Step"
+      ? dynamic_cast<PropVector*>(getCalculation()->getProperty("SCFCONVVEC")) : NULL;
+  if (conv) StepPlotAxes::markNotConverged(p_plotCtrl, stepData, arrayData, conv->values());
 
   p_plotCtrl->setIntegerX(true);
   p_plotCtrl->setXAxisLabel(StepPlotAxes::xAxisName(prop->rowLabel(), getCalculation()));
@@ -515,9 +528,7 @@ void GeomTracePropertyPanel::OnToolClick(wxCommandEvent& event)
 
 void GeomTracePropertyPanel::OnEnergyUnit(wxCommandEvent&)
 {
-  EnergyUnitPref::set(
-      EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
-  fillPlot();
+  EnergyUnitPref::set(EnergyUnitPref::selected(p_energyUnit));
 }
 
 
@@ -532,6 +543,21 @@ void GeomTracePropertyPanel::OnPropChoice(wxCommandEvent& event)
 }
 
 
+void GeomTracePropertyPanel::showPatternEnergies()
+{
+  if (!p_patterns) return;
+  const EnergyUnitChoice::Unit u = EnergyUnitPref::get();
+  wxListItem head;
+  head.SetMask(wxLIST_MASK_TEXT);
+  head.SetText(wxString("Lowest (") + EnergyUnitChoice::name(u) + ")");
+  p_patterns->SetColumn(2, head);
+  for (size_t i = 0; i < p_patternKcal.size(); i++)
+    p_patterns->SetItem((long)i, 2, wxString::Format("%.*f", EnergyUnitChoice::decimals(u),
+        EnergyUnitChoice::convert(p_patternKcal[i], EnergyUnitChoice::KCAL, u)));
+}
+
+
+// For scripts, so the energy is the stored kcal/mol whatever the user chose.
 vector<string> GeomTracePropertyPanel::patternRows() const
 {
   vector<string> rows;
@@ -544,7 +570,9 @@ vector<string> GeomTracePropertyPanel::patternRows() const
       it.SetColumn(c);
       it.SetMask(wxLIST_MASK_TEXT);
       p_patterns->GetItem(it);
-      r += (c ? " | " : "") + string(it.GetText().utf8_str());
+      r += (c ? " | " : "") +
+           (c == 2 ? string(wxString::Format("%.3f", p_patternKcal[i]).utf8_str())
+                   : string(it.GetText().utf8_str()));
     }
     rows.push_back(r);
   }
@@ -724,6 +752,15 @@ void GeomTracePropertyPanel::processStep(int step)
   Command *cmd = new GTStepCmd("Trace Step", &sg, expt);
   cmd->getParameter("Index")->setInteger(step);
   cmd->getParameter("PropKey")->setString(getTracePropKey());
+  // Asked once for each number of frames: a property that is not stored is
+  // looked for on the disk every time.
+  if (steps != p_bondsAsked) {
+    p_bondsAsked = steps;
+    p_frameBonds = expt->getProperty("FRAMEBONDS") != 0;
+  }
+  const bool ownBonds = p_frameBonds && !p_recompute;
+  if (ownBonds)
+    cmd->getParameter("BondKey")->setString("FRAMEBONDS");
   cmd->execute();
   delete cmd;
 
@@ -738,7 +775,9 @@ void GeomTracePropertyPanel::processStep(int step)
      // to optimize.
      EventDispatcher::getDispatcher().publish(Event("StepChange"));
   }
-  if (p_fold && lattice) {
+  // Folding would find the bonds again from the distances.  The frames of a
+  // run with bonds of its own have their molecules in the cell already.
+  if (p_fold && lattice && !ownBonds) {
      // We don't want to add this to the undo so just execute directly
      Command *cmd = new PBCFoldCmd("Trace Fold", &sg, frag);
      cmd->execute();
@@ -821,10 +860,7 @@ void GeomTracePropertyPanel::processStep(int step)
 
   {
     frametiming::Scope t("yield");
-    // The paint above has shown this step.
-    fw.getViewer().skipDrawnScene(true);
     ::wxYieldIfNeeded();
-    fw.getViewer().skipDrawnScene(false);
   }
   frametiming::end();
 }

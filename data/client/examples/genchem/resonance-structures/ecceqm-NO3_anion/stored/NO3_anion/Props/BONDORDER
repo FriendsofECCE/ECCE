@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<table columnLabel="Invalid" columnLabels="Distance/Angstrom Order" columns="2" name="BONDORDER" rowLabel="Unknown" rowLabels="N1-O2 N1-O3 N1-O4 O2-O3 O2-O4 O3-O4" rows="6" units="NA">1.2642   1.4337   1.2642   1.4337
+1.2642   1.4337   2.1897   0.1380
+2.1897   0.1380   2.1897   0.1380</table>

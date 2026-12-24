@@ -7,7 +7,7 @@
 # ai_common.py, the mimetypes, the svg icon, the help page.
 pack MLP
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 codes MLP
 fragment MLP
 cap MLP.edml

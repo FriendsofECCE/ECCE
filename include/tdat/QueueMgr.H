@@ -118,7 +118,10 @@ public:
     const Queue*    queue(const string& queuename) const;
 
   // Initialization
+    // Also reads the files again when one has changed since (#1492).
     static void initialize(void);
+    // Differs once a file that lists machines or queues has changed.
+    static string filesStamp();
     static void finalize(void);
 
 protected:

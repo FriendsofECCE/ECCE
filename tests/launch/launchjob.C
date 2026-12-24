@@ -104,6 +104,8 @@
 #include "comm/LaunchBatch.H"
 #include "comm/Launch.H"
 #include "comm/RunMgmt.H"
+#include "comm/RCommand.H"
+#include "util/LoginRecord.H"
 #include "dsm/CodeFactory.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/GromacsMDModel.H"
@@ -120,6 +122,9 @@
 #include "dsm/TaskJob.H"
 #include "tdat/Fragment.H"
 #include "tdat/LatticeDef.H"
+#include "tdat/Queue.H"
+#include "tdat/QueueMgr.H"
+#include "tdat/RefMachine.H"
 #include "dsm/VDoc.H"
 #include "util/TDateTime.H"
 #include "tdat/AuthCache.H"
@@ -918,6 +923,28 @@ int main(int argc, char** argv)
         MachinePreferences::itemsForCode(a.empty() ? "" : a[0]);
     for (size_t i = 0; i < items.size(); i++)
       cout << items[i]->getRegisteredMachine()->refname() << endl;
+    return 0;
+  }
+  if (mode == "login" && a.size() == 2) {   // host user
+    RCommand login(a[0], "ssh", "sh", a[1]);
+    cout << LoginRecord::read(a[0], a[1]).text() << endl;
+    return 0;
+  }
+  if (mode == "queues") {
+    // Each line of stdin names a machine; answers in one running program.
+    string name;
+    const Queue *kept = 0;
+    while (getline(std::cin, name)) {
+      const QueueManager *qm = QueueManager::lookup(name);
+      cout << name << " registered=" << (MachinePreferences::lookup(name) != 0)
+           << " scheduler=" << (qm ? qm->queueMgrName() : "none") << " queues=";
+      if (qm && qm->queues())
+        for (const auto& q : *qm->queues()) {
+          cout << q.first << ",";
+          if (!kept) kept = q.second;
+        }
+      cout << " kept=" << (kept ? kept->name() : "-") << endl;
+    }
     return 0;
   }
   if (mode == "listen") return doListen(a);

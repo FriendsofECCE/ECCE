@@ -50,7 +50,8 @@ bool AddAtomsCmd::execute()
    int number = 0;
    for (size_t i = 0; i < frag->numResidues(); i++)
       number = std::max(number, frag->residue(i)->number());
-   if (number > 0 && !p_change.added.empty()) {
+   //  Residue numbers may be 0 or negative.
+   if (frag->numResidues() > 0 && !p_change.added.empty()) {
       Residue *r = new Residue("LIG ", ++number);
       frag->addResidue(r);
       for (int i = first; i < (int)frag->numAtoms(); i++) frag->atomRef(i)->atomResidue(r);

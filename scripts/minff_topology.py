@@ -254,6 +254,19 @@ def find_atomipy_python():
     return None
 
 
+def copy_forcefield(source, dst):
+    """min.ff's FB waters name their types OW_tip3pfb, its type tables
+    OW_TIP3PFB; grompp tells the cases apart and refuses the water."""
+    shutil.copytree(source, dst)
+    for model in ("tip3p", "tip4p"):
+        path = os.path.join(dst, model + "-fb.itp")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace("W_%sfb" % model, "W_%sFB" % model.upper()))
+
+
 # ----------------------------------------------------------------- build
 
 # Ion parameter sets min.ff's ions.itp defines for every water model: hydration
@@ -733,7 +746,7 @@ def build(cell, outdir, replicate=(1, 1, 1), substitutions=(), min_distance=5.5,
     dst = os.path.join(outdir, ffname)
     if os.path.isdir(dst):
         shutil.rmtree(dst)
-    shutil.copytree(os.path.join(ffdir, ffname), dst)
+    copy_forcefield(os.path.join(ffdir, ffname), dst)
     known = clayff_types(ffdir) if clay else ff_block_types(ffdir, variant, angle_k, mineral)
     if variant == "tminff":
         with open(os.path.join(outdir, "min_bonded.itp"), "w", encoding="utf-8") as f:
@@ -1056,7 +1069,7 @@ def build_system(structure, outdir, variant="gminff", mineral=None, angle_k=500,
     dst = os.path.join(outdir, "min.ff")
     if os.path.isdir(dst):
         shutil.rmtree(dst)
-    shutil.copytree(os.path.join(ffdir, "min.ff"), dst)
+    copy_forcefield(os.path.join(ffdir, "min.ff"), dst)
     known = ff_block_types(ffdir, variant, angle_k, mineral)
     if variant == "tminff":
         with open(os.path.join(outdir, "min_bonded.itp"), "w", encoding="utf-8") as f:

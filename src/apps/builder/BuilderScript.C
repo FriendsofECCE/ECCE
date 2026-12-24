@@ -83,6 +83,7 @@
 //    fragment N charge Q mult M  set fragment charge and spin multiplicity
 //    counterpoise orca DIR [MULT [ROUTE...]]  export complex and ghost monomers
 //    atomtable                   the shown text of each Atom Table row
+//    atomtable set ROW LABEL VAL  type VAL into the column headed LABEL
 //    cellunits                   the Periodic Builder's formula units per cell
 //    progress N                  the MO Compute progress dialog, N seconds
 //    property NAME               a click on Properties > NAME (toggles it)
@@ -1576,6 +1577,31 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         std::ofstream(base + ".ready") << "ready\n";
         st->waitingFor = base + ".go";
         st->waitUntil = wxGetLocalTimeMillis() + 90000;
+      } else if (w[0] == "hover" && w.size() == 2) {
+        //  "hover N": the pointer passes over the view in N steps, no button.
+        SoWxRenderArea *area = findViewerArea(p_viewer);
+        for (int k = 0; area && k < atoi(w[1].c_str()); k++) {
+          wxMouseEvent e(wxEVT_MOTION);
+          e.m_x = e.m_y = 20 + k;
+          e.SetEventObject(area);
+          area->GetEventHandler()->ProcessEvent(e);
+        }
+        if (!area) outcome = "FAIL: no render area";
+      } else if (w[0] == "openbusy" && w.size() >= 3) {
+        //  "openbusy PATH open PATH2 | delete | close": opens PATH with what
+        //  the user did meanwhile already waiting in the event queue (#343).
+        const string act = w[2], other = w.size() > 3 ? w[3] : "";
+        CallAfter([this, act, other]() {
+          fprintf(stderr, "BUILDER: openbusy: %s\n", act.c_str());
+          if (act == "open") openPath(other);
+          else if (act == "delete") {
+            wxCommandEvent e(wxEVT_MENU, wxID_DELETE);
+            GetEventHandler()->ProcessEvent(e);
+          }
+          else Close();
+        });
+        openPath(w[1]);
+        fprintf(stderr, "BUILDER: openbusy: opened\n");
       } else if (w[0] == "atomclick" && w.size() == 3 && frag) {
         //  A left click on atom N (1-based) in the viewer, as wx delivers it,
         //  with no key, Shift or Ctrl down.  Prints the selection after it.
@@ -2089,6 +2115,18 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         ewxGrid *g = win ? findGrid(win) : 0;
         if (!g) {
           outcome = "no table";
+        } else if (w.size() == 5 && w[1] == "set") {
+          const int r = atoi(w[2].c_str());
+          int c = 0;
+          while (c < g->GetNumberCols() && g->GetColLabelValue(c) != wxString(w[3])) c++;
+          if (r < 0 || r >= g->GetNumberRows() || c == g->GetNumberCols()) {
+            outcome = "no such cell";
+          } else {
+            //  What the grid does when its cell editor closes.
+            g->SetCellValue(r, c, w[4]);
+            wxGridEvent typed(g->GetId(), wxEVT_GRID_CELL_CHANGED, g, r, c);
+            g->ProcessWindowEvent(typed);
+          }
         } else {
           for (int r = 0; r < g->GetNumberRows(); r++) {
             wxString row;
@@ -2481,8 +2519,58 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         else fprintf(stderr, "BUILDER: specfactor %s\n",
                      (const char*)nm->scriptSpectrumFactor(
                          wxString::FromUTF8(w[1].c_str())).utf8_str());
+      } else if (w[0] == "energyunit") {
+        //  energyunit [kJ/mol|kcal/mol|Hartree]: picks the unit in the first
+        //  open panel that has the choice, as a click does, then prints the
+        //  unit, axis title and largest value of every plot (#520).
+        std::set<PropertyPanel*> panels;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            panels.insert(p);
+        auto chooser = [](wxWindow *top) {
+          std::vector<wxWindow*> todo(1, top);
+          while (!todo.empty()) {
+            wxWindow *at = todo.back();
+            todo.pop_back();
+            wxChoice *c = dynamic_cast<wxChoice*>(at);
+            if (c && c->FindString("kJ/mol") != wxNOT_FOUND) return c;
+            for (wxWindow *k : at->GetChildren()) todo.push_back(k);
+          }
+          return (wxChoice*)0;
+        };
+        if (w.size() > 1) {
+          outcome = "no panel with that energy unit";
+          for (PropertyPanel *p : panels) {
+            wxChoice *c = chooser(p);
+            if (!c || !c->SetStringSelection(wxString::FromUTF8(w[1].c_str()))) continue;
+            wxCommandEvent ev(wxEVT_CHOICE, c->GetId());
+            ev.SetEventObject(c);
+            ev.SetInt(c->GetSelection());
+            c->GetEventHandler()->ProcessEvent(ev);
+            outcome = "ok";
+            break;
+          }
+        }
+        for (PropertyPanel *p : panels) {
+          wxChoice *c = chooser(p);
+          std::vector<wxWindow*> todo(1, p);
+          while (!todo.empty()) {
+            wxWindow *at = todo.back();
+            todo.pop_back();
+            for (wxWindow *k : at->GetChildren()) todo.push_back(k);
+            XYPlotCanvas *plot = dynamic_cast<XYPlotCanvas*>(at);
+            if (!plot || !plot->pointCount(0)) continue;
+            double top = plot->yAt(0, 0);
+            for (int i = 1; i < plot->pointCount(0); i++) top = std::max(top, plot->yAt(0, i));
+            fprintf(stderr, "BUILDER: energyunit %s | %s | %s | %.6f\n",
+                    p->getName().c_str(),
+                    c ? (const char*)c->GetStringSelection().utf8_str() : "-",
+                    (const char*)plot->yAxisLabel().utf8_str(), top);
+          }
+        }
       } else if (w[0] == "scancsv" && w.size() >= 2) {
-        //  scancsv <path> [kcal]: the Relaxed Scan panel's Export .csv
+        //  scancsv <path> [kcal|hartree]: the Relaxed Scan panel's Export .csv
         //  (#393) without the file dialog.
         ScanPanel *sp = 0;
         if (p_calculation)
@@ -2494,7 +2582,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else {
           fprintf(stderr, "BUILDER: scancsv points=%d %s\n", sp->points(),
                   sp->exportCsv(wxString::FromUTF8(w[1].c_str()),
-                                w.size() > 2 && w[2] == "kcal")
+                                EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : ""))
                       ? "ok" : "failed");
         }
       } else if ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2) {
@@ -2751,7 +2839,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                   (int)rp->result().levels.size(), (int)rp->result().problems.size(),
                   (int)rp->result().warnings.size(),
                   rp->exportCsv(wxString::FromUTF8(w[1].c_str()),
-                                w.size() > 2 && w[2] == "kcal")
+                                EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : ""))
                       ? "ok" : "failed");
         }
       } else if (w[0] == "thermolayout" || (w[0] == "thermo" && w.size() >= 2)) {
@@ -2822,7 +2910,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                   ip->markText().c_str());
           fprintf(stderr, "BUILDER: ircpath points=%d %s\n", ip->points(),
                   ip->exportCsv(wxString::FromUTF8(w[1].c_str()),
-                                w.size() > 2 && w[2] == "kcal")
+                                EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : ""))
                       ? "ok" : "failed");
         }
       } else if ((w[0] == "scanclick" || w[0] == "scancalc" ||
@@ -3599,6 +3687,8 @@ bool Builder::runTabCommand(SceneScript& s, const vector<string>& w, const strin
     wxTheApp->Yield(true);
     wxMilliSleep(20);
   }
+  //  "context" opens another calculation: the next scene commands are for that one.
+  if (getSG()) s.setContext(getSG(), p_calculation);
   if (st.outcome == "unknown command") {
     fprintf(stderr, "ECCE_VIEWER_SCENE: %s is a Builder-script command "
             "(ECCE_BUILDER_SCRIPT), but not with these words\n", w[0].c_str());

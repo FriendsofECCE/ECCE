@@ -6,6 +6,7 @@
 #endif
 
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <algorithm>
   using std::ifstream;
@@ -224,12 +225,14 @@ void GromacsInputsPanel::setEditable(bool editable)
  * Where a kind of file is found for the task: on the task itself, or on the
  * nearest earlier one that has it.  Names the file and where it is.
  */
-bool GromacsInputsPanel::describe(int fileType, string& text, bool& own) const
+//  The task whose file of this type a launch takes, and the file's name.
+MdTask *GromacsInputsPanel::provider(int fileType, string& name,
+                                     bool& own) const
 {
-  text = "";
+  name = "";
   own = false;
   MdTask *t = task();
-  if (t == 0) return false;
+  if (t == 0) return 0;
   Session *session = t->getSession();
   bool first = true;
   while (t != 0) {
@@ -238,20 +241,56 @@ bool GromacsInputsPanel::describe(int fileType, string& text, bool& own) const
         fileType == STRUCTURE ? t->getRestartName() : t->getTopologyName());
     if (!files.empty()) {
       own = first;
-      text = files[0].getFilePathTail();
-      //  Stored as .gmxtop (not an NWChem topology); attached as .top.
-      const string stored = ".gmxtop";
-      if (text.size() > stored.size() &&
-          text.compare(text.size() - stored.size(), stored.size(), stored) == 0)
-        text.replace(text.size() - stored.size(), stored.size(), ".top");
-      if (!first) text += "   (from " + t->getName() + ")";
-      return true;
+      name = files[0].getFilePathTail();
+      return t;
     }
     first = false;
     t = (session == 0) ? 0
         : dynamic_cast<MdTask*>(t->getInputProvider(session));
   }
-  return false;
+  return 0;
+}
+
+bool GromacsInputsPanel::describe(int fileType, string& text, bool& own) const
+{
+  MdTask *t = provider(fileType, text, own);
+  if (t == 0) return false;
+  //  Stored as .gmxtop (not an NWChem topology); attached as .top.
+  const string stored = ".gmxtop";
+  if (text.size() > stored.size() &&
+      text.compare(text.size() - stored.size(), stored.size(), stored) == 0)
+    text.replace(text.size() - stored.size(), stored.size(), ".top");
+  if (!own) text += "   (from " + t->getName() + ")";
+  return true;
+}
+
+static void copyFile(MdTask *t, const string& name, const string& path)
+{
+  std::unique_ptr<istream> is(t->getAnyFile(name));
+  if (!is || std::ifstream(path.c_str())) return;
+  std::ofstream out(path.c_str(), std::ios::binary);
+  if (is->peek() != EOF) out << is->rdbuf();
+}
+
+void GromacsInputsPanel::stage(const string& dir)
+{
+  string name;
+  bool own;
+  MdTask *t = provider(STRUCTURE, name, own);
+  if (t != 0) copyFile(t, name, dir + "/conf.gro");
+  t = provider(TOPOLOGY, name, own);
+  if (t != 0) copyFile(t, name, dir + "/topol.top");
+  //  As Launch: the task's own include files, then those of earlier tasks.
+  MdTask *user = task();
+  Session *session = user == 0 ? 0 : user->getSession();
+  while (user != 0) {
+    const vector<string> files = user->getDataFileNames(JCode::AUXILIARY_INPUT);
+    for (size_t i = 0; i < files.size(); i++)
+      if (files[i].find(".gmxpdb") == string::npos)
+        copyFile(user, files[i], dir + "/" + files[i]);
+    user = session == 0 ? 0
+         : dynamic_cast<MdTask*>(user->getInputProvider(session));
+  }
 }
 
 void GromacsInputsPanel::refresh()

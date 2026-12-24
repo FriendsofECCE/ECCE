@@ -27,7 +27,7 @@
 #include "util/EcceURL.H"
 #include "util/EventDispatcher.H"
 #include "util/Event.H"
-#include "EnergyUnitPref.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "wxgui/PlaybackControl.H"
 #include "wxgui/OptionsFold.H"
 #include "XYPlotCanvas.H"
@@ -51,8 +51,6 @@
 #include <wx/image.h>
 
 namespace {
-const double HARTREE_KJ = 2625.4996;
-const double HARTREE_KCAL = 627.5095;
 const wxWindowID ID_UNIT = wxNewId();
 const wxWindowID ID_EXPORT = wxNewId();
 const wxWindowID ID_NEWCALC = wxNewId();
@@ -62,7 +60,6 @@ const wxWindowID ID_ADDSTEP = wxNewId();
 const wxWindowID ID_REMOVESTEP = wxNewId();
 const wxWindowID ID_PICTURE = wxNewId();
 
-double factor(bool kcal) { return kcal ? HARTREE_KCAL : HARTREE_KJ; }
 
 // The TS is the point at coordinate 0 (the one nearest to it).
 size_t tsIndex(const std::vector<double>& coord)
@@ -121,7 +118,7 @@ bool readStep(IPropCalculation *calc, ircjoin::Step& step, bool& massWeighted, s
 
 std::string ircCsv(const std::vector<double>& coord,
                    const std::vector<double>& hartree,
-                   const std::string& coordUnit, bool kcal,
+                   const std::string& coordUnit, EnergyUnitChoice::Unit unit,
                    const std::string& calculation,
                    const std::vector<int>& step,
                    const std::vector<std::string>& names)
@@ -136,12 +133,12 @@ std::string ircCsv(const std::vector<double>& coord,
   const bool joined = !step.empty();
   if (joined) out << "# joined steps; the coordinate is the length of the path so far\n";
   out << "point,coordinate_" << coordUnit << ",energy_hartree,relative_energy_"
-      << (kcal ? "kcal/mol" : "kJ/mol") << (joined ? ",step,name" : "") << "\n";
+      << EnergyUnitChoice::name(unit) << (joined ? ",step,name" : "") << "\n";
   const size_t n = std::min(coord.size(), hartree.size());
   const double ref = n ? hartree[0] : 0;
   for (size_t i = 0; i < n; i++) {
     out << i + 1 << "," << coord[i] << "," << hartree[i] << ","
-        << (hartree[i] - ref) * factor(kcal);
+        << EnergyUnitChoice::fromHartree(hartree[i] - ref, unit);
     if (joined)
       out << "," << (i < step.size() ? step[i] : 0) << "," << (i < names.size() ? names[i] : "");
     out << "\n";
@@ -232,7 +229,11 @@ bool IRCPanel::Create(IPropCalculation *calculation,
   unitRow->Add(new wxStaticText(p_options, wxID_ANY, "Energy unit:"), 0,
                wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
   p_unit = new wxChoice(p_options, ID_UNIT);
-  EnergyUnitPref::fill(p_unit, EnergyUnitChoice::relativeChoices(), EnergyUnitChoice::KJ);
+  EnergyUnitPref::fill(p_unit);
+  EnergyUnitPref::follow(this, [this] {
+    EnergyUnitPref::select(p_unit);
+    fill();
+  });
   unitRow->Add(p_unit, 0, wxALIGN_CENTER_VERTICAL);
   more->Add(unitRow, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, 6);
   more->Add(new wxButton(p_options, ID_EXPORT, "Export .csv..."), 0,
@@ -335,15 +336,15 @@ void IRCPanel::fill()
   }
   if (p_playback) p_playback->SetStopIndex(n ? (long)n - 1 : 0);
 
-  const bool kcal = p_unit->GetSelection() == 1;
-  const wxString unit = kcal ? "kcal/mol" : "kJ/mol";
+  const EnergyUnitChoice::Unit eu = EnergyUnitPref::selected(p_unit);
+  const wxString unit = EnergyUnitChoice::name(eu);
   const double ref = n ? p_hartree[0] : 0;
 
   p_plot->clearCurves();
   p_plot->clearVLines();
   if (n) {
     std::vector<double> y(n);
-    for (size_t i = 0; i < n; i++) y[i] = (p_hartree[i] - ref) * factor(kcal);
+    for (size_t i = 0; i < n; i++) y[i] = EnergyUnitChoice::fromHartree(p_hartree[i] - ref, eu);
     p_plot->addCurve(p_coord, y);
     if (!p_isJoined) p_plot->setReferencePoint(0, propertiesPoint(calc), POINT_MARK_TEXT);
     for (size_t i = 0; i < n && i < p_marks.size(); i++)
@@ -380,7 +381,8 @@ void IRCPanel::fill()
     p_grid->SetCellValue((int)i, 0, wxString::Format("%.4f", p_coord[i]));
     p_grid->SetCellValue((int)i, 1, wxString::Format("%.6f", p_hartree[i]));
     p_grid->SetCellValue((int)i, 2,
-        wxString::Format("%.3f", (p_hartree[i] - ref) * factor(kcal)));
+        wxString::Format("%.*f", EnergyUnitChoice::decimals(eu),
+                         EnergyUnitChoice::fromHartree(p_hartree[i] - ref, eu)));
   }
   p_grid->AutoSizeColumns();
 }
@@ -789,18 +791,17 @@ void IRCPanel::OnNewCalc(wxCommandEvent&)
 
 void IRCPanel::OnUnit(wxCommandEvent&)
 {
-  EnergyUnitPref::set(p_unit->GetSelection() == 1 ? EnergyUnitChoice::KCAL : EnergyUnitChoice::KJ);
-  fill();
+  EnergyUnitPref::set(EnergyUnitPref::selected(p_unit));
 }
 
-bool IRCPanel::exportCsv(const wxString& path, bool kcal)
+bool IRCPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit)
 {
   IPropCalculation *calc = getCalculation();
   std::string name = calc ? calc->getURL().getFilePathTail() : std::string();
   for (size_t i = 1; p_isJoined && i < p_joined.stepNames.size(); i++) name += " + " + p_joined.stepNames[i];
   std::vector<int> step;
   for (int s : p_joined.stepOf) step.push_back(s + 1);
-  const std::string text = ircCsv(p_coord, p_hartree, p_coordUnit, kcal, name,
+  const std::string text = ircCsv(p_coord, p_hartree, p_coordUnit, unit, name,
       p_isJoined ? step : std::vector<int>(), p_isJoined ? p_marks : std::vector<std::string>());
   FILE *out = fopen(path.utf8_str(), "wb");
   if (out == 0) return false;
@@ -816,7 +817,7 @@ void IRCPanel::OnExport(wxCommandEvent&)
                    "-irc.csv", "CSV files (*.csv)|*.csv",
                    wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
   if (dlg.ShowModal() != wxID_OK) return;
-  if (!exportCsv(dlg.GetPath(), p_unit->GetSelection() == 1))
+  if (!exportCsv(dlg.GetPath(), EnergyUnitPref::selected(p_unit)))
     wxMessageBox("The file could not be written.", "Export IRC path",
                  wxOK | wxICON_ERROR, this);
 }

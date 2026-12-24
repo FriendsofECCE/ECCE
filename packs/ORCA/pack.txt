@@ -8,7 +8,7 @@
 # mimetypes, the svg icon, the help pages.
 pack ORCA
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 codes ORCA
 fragment ORCA
 cap ORCA.edml

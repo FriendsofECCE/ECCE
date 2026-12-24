@@ -663,8 +663,7 @@ void PBC::showFormulaUnits()
   for (size_t i = 0; i < frag->numAtoms(); i++) {
     TAtm *a = frag->atomRef(i);
     if (a->isNub()) continue;
-    double occ = a->occupancy() > 0 ? a->occupancy() : 1.0;
-    atoms.push_back(std::make_pair(a->atomicSymbol(), occ / reps));
+    atoms.push_back(std::make_pair(a->atomicSymbol(), a->occupancy() / reps));
   }
   CellSites::Units u = CellSites::formulaUnits(atoms);
   p_unitsText->SetValue(wxString("Formula units per cell: ") + u.text);

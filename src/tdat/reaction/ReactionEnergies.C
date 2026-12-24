@@ -18,9 +18,9 @@ void compare(RxnResult& r, const char *what, const std::string v[3])
 }
 }
 
-double rxnToUnit(double hartree, bool kcal)
+double rxnToUnit(double hartree, EnergyUnitChoice::Unit unit)
 {
-  return hartreeTo(hartree, kcal ? EU_KCAL : EU_KJ);
+  return EnergyUnitChoice::fromHartree(hartree, unit);
 }
 
 RxnResult rxnAnalyse(const RxnState s[3])
@@ -80,12 +80,12 @@ RxnResult rxnAnalyse(const RxnState s[3])
   return r;
 }
 
-std::string rxnCsv(const RxnResult& r, bool kcal, const std::string& calculation)
+std::string rxnCsv(const RxnResult& r, EnergyUnitChoice::Unit unit, const std::string& calculation)
 {
   std::ostringstream out;
   out.imbue(std::locale::classic());
   out.precision(10);
-  const std::string u = kcal ? "kcal/mol" : "kJ/mol";
+  const std::string u = EnergyUnitChoice::name(unit);
   out << "# ECCE reaction energies\n# calculation: " << calculation << "\n";
   out << "# reactant: " << r.names[0] << "\n# transition state: " << r.names[1]
       << "\n# product: " << r.names[2] << "\n";
@@ -96,7 +96,7 @@ std::string rxnCsv(const RxnResult& r, bool kcal, const std::string& calculation
       << ",reaction_" << u << "\n";
   for (const RxnLevel& l : r.levels)
     out << l.label << "," << l.value[0] << "," << l.value[1] << "," << l.value[2]
-        << "," << rxnToUnit(l.barrier(), kcal) << ","
-        << rxnToUnit(l.reaction(), kcal) << "\n";
+        << "," << rxnToUnit(l.barrier(), unit) << ","
+        << rxnToUnit(l.reaction(), unit) << "\n";
   return out.str();
 }

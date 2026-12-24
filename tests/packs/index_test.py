@@ -27,9 +27,6 @@ def status(sb, index):
 def main():
     sb = Sandbox()
     specs = [build_pack.read_spec(p) for p in sorted(REPO.glob('packs/*/pack.txt'))]
-    # Packs behind a build switch are not in a build where it is off.
-    hidden = {s['pack'] for s in specs if 'offer' in s}
-    specs = [s for s in specs if 'offer' not in s]
     built = os.environ.get('ECCE_PACK_BUILT')
     if built:
         folder = Path(built)
@@ -41,7 +38,9 @@ def main():
     index = folder / 'packs-index.json'
     obj = json.loads(index.read_text())
     entries = {e['name']: e for e in obj.get('packs', [])}
-    check(sorted(set(entries) - hidden) == sorted(s['pack'] for s in specs),
+    # A pack behind a build switch is not in a build where it is off.
+    specs = [s for s in specs if s['pack'] in entries or 'offer' not in s]
+    check(sorted(entries) == sorted(s['pack'] for s in specs),
           'the index lists every pack the tree defines', sorted(entries))
     for name, e in entries.items():
         data = (folder / e['url']).read_bytes()

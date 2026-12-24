@@ -87,6 +87,7 @@
 
 #include "comm/RCommand.H"
 #include "comm/Launch.H"
+#include "comm/LaunchBatch.H"
 #include "util/MiniJson.H"
 #include "util/MdAnalysisRun.H"
 
@@ -316,6 +317,7 @@ public:
   string jobId;
   string importDir;
   string importName;
+  bool fullLaunch = false;   // submits, not only stages
   bool reparse;   // parse the stored outputs again; no login, no state change
   bool   frontendFlag;
   bool   checkScratchFlag;
@@ -601,6 +603,7 @@ Launch::Launch(TaskJob* task,
   p_remoteSubmit = false;
   p_curOp = 0;
   cacheCalcInfo(importDir, importName, reparse);
+  p_cache->fullLaunch = fullLaunchFlag;
 
   // Copy the options
   p_options =new EcceMap(kvargs);
@@ -726,6 +729,16 @@ cout << "operation: " << p_ops[p_curOp].description << endl;
     // Before any login: without the code's pack there is no parse
     // descriptor or job script to stage (#475).
     p_lastMessage = p_taskjob->application()->missingPackMessage();
+    p_valid = false;
+  }
+  else if (p_valid && p_curOp == 0 && p_cache->fullLaunch && p_taskjob &&
+           p_cache->machineName != "localhost" &&
+           !LaunchBatch::queueWithoutScheduler(
+               p_cache->machineName, p_taskjob->launchdata().queue).empty()) {
+    // Before any login: started directly, the job would run on a cluster's
+    // login node (#1492).
+    p_lastMessage = LaunchBatch::queueWithoutScheduler(
+        p_cache->machineName, p_taskjob->launchdata().queue);
     p_valid = false;
   }
   else if (p_valid && p_curOp<p_numOps) {
@@ -932,9 +945,14 @@ void Launch::cacheCalcInfo(const string& importDir, const string& importName,
         !launchdata.account.empty());
     if (!w.empty())
       p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+    vector<string> rows;
+    const JCode* jcode = CodeFactory::lookup(p_cache->codeName.c_str());
+    if (jcode != 0)
+      jcode->get_string_list("ProgramRows", rows);
     const string g = GpuLaunchCheck::warning(
         RefMachine::config(p_cache->machineName), p_cache->codeName,
-        launchdata.gpus);
+        launchdata.gpus,
+        std::find(rows.begin(), rows.end(), "gpuprog") != rows.end());
     if (!g.empty())
       p_launchWarning = p_launchWarning.empty() ? g : p_launchWarning + "\n" + g;
     const string x = ExcludeNodes::warning(
@@ -3630,8 +3648,12 @@ void Launch::adoptMadeStructure(const string& path)
   if (!is) return;
   Fragment made;
   ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_taskjob);
-  bool stored = false;
-  if (task && made.restoreMVM(is, 1.0, false)) {
+  string why;
+  if (!task)
+    why = "This kind of calculation holds no structure.";
+  else if (!made.restoreMVM(is, 1.0, false))
+    why = "ECCE cannot read the file.";
+  else {
     std::unique_ptr<Fragment> old(task->fragment());
     if (old) {
       made.name(old->name());
@@ -3639,12 +3661,18 @@ void Launch::adoptMadeStructure(const string& path)
     }
     // Storing a structure resets the state to "created".
     const ResourceDescriptor::RUNSTATE state = p_taskjob->getState();
-    stored = task->fragment(&made);
+    if (!task->fragment(&made)) {
+      why = task->messages();
+      if (why.empty()) why = "The calculation's folder did not accept it.";
+    }
     if (p_taskjob->getState() != state) p_taskjob->setState(state);
   }
-  if (!stored) {
-    const string w = "The structure this input makes could not be stored, so "
-                     "the Viewer cannot show it. The job itself is not affected.";
+  if (!why.empty()) {
+    const string w = "The structure of the whole box, which this input makes, "
+                     "could not be stored with the calculation.\nFile: " +
+                     path + "\nReason: " + why +
+                     "\nThe job itself is not affected, but the Viewer shows "
+                     "the structure you drew and not the one that is run.";
     p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
   }
 }

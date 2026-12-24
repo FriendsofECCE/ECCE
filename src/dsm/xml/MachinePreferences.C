@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 
 #include <fstream>
+#include <algorithm>
 #include <sstream>
     using std::ifstream;
     using std::ofstream;
@@ -27,6 +28,7 @@
 #include "util/KeyValueReader.H"
 #include "util/STLUtil.H"
 #include "util/Ecce.H"
+#include "util/LoginRecord.H"
 #include "util/StringConverter.H"
 #include "util/Preferences.H"
 #include "util/PreferenceLabels.H"
@@ -681,7 +683,14 @@ MachinePreferences *MachinePreferences::lookup(string key)
         MachinePreferences::loadSettings();
     }
 
-    return MachinePreferences::findItem(key);
+    MachinePreferences *found = MachinePreferences::findItem(key);
+    if (found != NULL) return found;
+    //  A machine added since this list was read.  Appended, not reloaded:
+    //  the Launcher holds pointers to the entries.
+    vector<string> *names = RefMachine::referenceNames();
+    const bool added = std::find(names->begin(), names->end(), key) != names->end();
+    delete names;
+    return added ? MachinePreferences::ensureItemExists(key) : NULL;
 }
 
 
@@ -797,8 +806,19 @@ void MachinePreferences::loadSettings()
         }
 
         isPrefs->close();
-        delete isPrefs;
+
+        vector<std::pair<string, string> > logins;
+        for (MachinePreferences *p : *p_prefsElmts)
+            if (p->getRegisteredMachine() && !p->getRemoteShell().empty() &&
+                (!p->isOptionSupported("UN") || !p->getUsername().empty()))
+                logins.push_back(std::make_pair(
+                    p->getRegisteredMachine()->fullname(),
+                    p->isOptionSupported("UN") ? p->getUsername() : string("")));
+        LoginRecord::begin(logins);
     }
+    else
+        LoginRecord::begin(vector<std::pair<string, string> >());
+    delete isPrefs;
 
     s_profiles = AllocationProfiles::Store();
     ifstream isProfiles((prefsDrcty + PROFILES_FNAME).c_str());

@@ -3,12 +3,13 @@
 
     lammps_molecules.py processed.top conf.gro run.mdp folder
 
-writes lammps.data (and lammps.cmap, CHARMM's torsion maps) and forcefield.lmpin, the lines a run needs before its own
+writes lammps.data (and lammps.cmap, CHARMM's torsion maps, or a Martini molecule's tables) and forcefield.lmpin, the lines a run needs before its own
 (LAMMPS: include forcefield.lmpin), from the description in md_forcefield.py.
 Units are real.  A term LAMMPS has no form for is refused by name.
 """
 import math
 import sys
+from copy import copy
 from pathlib import Path
 
 from lammps_data import Box
@@ -70,6 +71,17 @@ class Types:
         return ['%d %s%s' % (n, style + ' ' if mixed else '', num(*values)) for (style, values, _), n in self.rows.items()]
 
 
+def merged(m):
+    """M with the fourth site of its water put on the oxygen: the tip4p styles
+    of LAMMPS take the charge from there and place it themselves."""
+    if not (m.water and m.sites):
+        return m
+    out = copy(m)
+    out.atoms = [m.atoms[0]._replace(charge=m.atoms[3].charge)] + m.atoms[1:3]
+    out.exclusions = {pair for pair in m.excluded() if 3 not in pair}
+    return out
+
+
 class LammpsForceField:
     """FF in the terms of LAMMPS; before, after: the lines of the input on both
     sides of read_data; notes: where the two programs' settings differ."""
@@ -79,20 +91,31 @@ class LammpsForceField:
         self.notes, self.fixes = [], []
         self.kinds = {k: Types() for k in ('bond', 'angle', 'dihedral', 'improper')}
         self.shake_bonds, self.shake_angles = set(), set()
-        self.used = [ff.molecules[name] for name, count in ff.system if count]
+        self.molecules = {name: merged(m) for name, m in ff.molecules.items()}
+        self.used = [self.molecules[name] for name, count in ff.system if count]
+        self.files = {}              # name -> text of what the input reads besides the data
         self.maps = {}               # values of a torsion map -> its number
+        self.loose = []              # groups whose bonds with hydrogen stay flexible
+        self.site = None             # the types and the distance of four-site water
         # A LAMMPS atom type has one mass; repartitioned hydrogens differ in it.
-        self.atomtypes = sorted({(a.type, a.mass) for m in self.used for a in m.atoms})
+        self.atomtypes = sorted({self.atomtype(m, i) for m in self.used for i in range(len(m.atoms))})
         self.charged = any(a.charge for m in self.used for a in m.atoms)
         for m in self.used:
             self.exclusions(m)
         self.lj14 = self.onefour()
         self.terms = {m.name: self.molecule(m) for m in self.used}
+        if self.loose:
+            self.notes.append('bonds with hydrogen left flexible, fix shake holds at most three on one atom (time step 1 fs): ' + '; '.join(self.loose))
         self.before, self.after = self.styles()
         self.reading = ''            # what read_data has to know besides the file
         if self.maps:
             self.reading = ' fix cmap crossterm CMAP'
             self.fixes = ['fix cmap all cmap lammps.cmap']
+            self.files['lammps.cmap'] = self.cmap()
+
+    def atomtype(self, m, i):
+        """What makes a LAMMPS atom type: (type, mass) and what a derived class adds."""
+        return m.atoms[i].type, m.atoms[i].mass
 
     # -- nonbonded -------------------------------------------------------
     def exclusions(self, m):
@@ -148,7 +171,7 @@ class LammpsForceField:
                 if not (same(have[0], p.sigma) and same(have[1], p.epsilon)):
                     raise ForceFieldError('%s: the 1-4 pairs of the types %s have different parameters' % (
                         m.name, '-'.join(sorted(key))))
-        types = list(enumerate(self.atomtypes, 1))
+        types = [(i, t[:2]) for i, t in enumerate(self.atomtypes, 1)]
         if len(self.pairstyles) == 1:
             return ['%d %s' % (i, coeff(a, a)) for i, (a, _) in types], \
                 ['pair_coeff %d %d %s' % (i, j, coeff(a, b)) for i, (a, _) in types for j, (b, _) in types
@@ -177,35 +200,39 @@ class LammpsForceField:
             number = self.kinds[kind].number(style, values, tag)
             out[kind].append((number, atoms))
             return number
-        partners = {}
+        held = self.held(m)
         for t in m.bonds:
             r, k = t.values
-            light = [i for i in t.atoms if m.atoms[i].name[:1].upper() == 'H']
-            fixed = bool(light) and self.settings.constraints == 'h-bonds'
+            fixed = t.atoms in held
             n = add('bond', t.atoms, 'harmonic', (k / 2 / KJ_PER_KCAL / 100, r * 10), 'shake' if fixed else '')
             if fixed:
                 self.shake_bonds.add(n)
-                for i in t.atoms:
-                    partners.setdefault(i, set()).update(set(t.atoms) - {i})
-        for i, others in sorted(partners.items()):
-            joined = {i} | others
-            joined |= {k for j in others for k in partners[j]}
-            if len(others) > 1 and len(joined) > len(others) + 1 or len(joined) > 4:
-                raise ForceFieldError('%s: atom %d is in a group of %d atoms with constrained bonds; fix shake holds one '
-                                      'atom and at most three on it (methane has four). Use no constraints for this system' % (m.name, i + 1, len(joined)))
         if m.water:
             o, h1, h2 = m.water.atoms
             # fix shake switches these terms off; they hold the water in a minimisation, which runs without it.
             for h in (h1, h2):
                 self.shake_bonds.add(add('bond', (o, h), 'harmonic', (WATER_BOND, m.water.oh * 10), 'shake'))
             angle = 2 * math.degrees(math.asin(m.water.hh / 2 / m.water.oh))
-            self.shake_angles.add(add('angle', (h1, o, h2), 'harmonic', (WATER_ANGLE, angle), 'shake'))
+            bent = add('angle', (h1, o, h2), 'harmonic', (WATER_ANGLE, angle), 'shake')
+            self.shake_angles.add(bent)
+            if m.sites:
+                names = [m.atoms[i].type for i in m.water.atoms]
+                kinds = [next(n for n, t in enumerate(self.atomtypes, 1) if t[0] == name) for name in names[:2]]
+                away = 2 * m.sites[0].values[0] * math.sqrt(m.water.oh ** 2 - m.water.hh ** 2 / 4) * 10
+                site = kinds + [out['bond'][0][0], bent, away]
+                others = {a.type for u in self.used if not (u.water and u.sites) for a in u.atoms}
+                if names[1] != names[2] or set(names) & others or self.site not in (None, site):
+                    raise ForceFieldError('%s: LAMMPS takes one model of four-site water, whose O and H have types of their own' % m.name)
+                self.site = site
         for t in m.angles:
             v = t.values
             if t.form == 'urey-bradley':
                 add('angle', t.atoms, 'charmm', (v[1] / 2 / KJ_PER_KCAL, v[0], v[3] / 2 / KJ_PER_KCAL / 100, v[2] * 10))
-            else:
+            elif t.form == 'harmonic':
                 add('angle', t.atoms, 'harmonic', (v[1] / 2 / KJ_PER_KCAL, v[0]))
+            else:
+                raise ForceFieldError('%s, [ angles ] %s: function %d is not converted for atomistic molecules' % (
+                    m.name, ' '.join(str(i + 1) for i in t.atoms), 2 if t.form == 'cosine-squared' else 10))
         for t in m.dihedrals:
             self.dihedral(m, t, add)
         for t in m.cmaps:
@@ -221,6 +248,25 @@ class LammpsForceField:
                 j, k = next((j, k) for j in near[i] for k in near[j] if k != i and l in near[k])
                 add('dihedral', (i, j, k, l), 'charmm', (0.0, 1, 0, self.weight()), 'pair')
         return out
+
+    def held(self, m):
+        """The bonds fix shake can hold: with hydrogen, in groups of one atom
+        and at most three on it.  Larger ones (methane, ammonium) stay flexible."""
+        if self.settings.constraints != 'h-bonds':
+            return set()
+        bonds = [t.atoms for t in m.bonds if any(m.atoms[i].name[:1].upper() == 'H' for i in t.atoms)]
+        groups = []
+        for pair in bonds:
+            joined = [g for g in groups if any(set(pair) & set(b) for b in g)]
+            groups = [g for g in groups if g not in joined] + [[pair] + [b for g in joined for b in g]]
+        held = set()
+        for g in groups:
+            if len(g) <= 3 and set.intersection(*map(set, g)):
+                held.update(g)
+            else:
+                atoms = sorted({i for b in g for i in b})
+                self.loose.append('%s, atoms %s' % (m.name, '-'.join(str(i + 1) for i in atoms)))
+        return held
 
     def dihedral(self, m, t, add):
         v = t.values
@@ -253,12 +299,17 @@ class LammpsForceField:
         s = self.settings
         lj, coul = s.rvdw * 10, s.rcoulomb * 10
         own, pme = self.lj14 is None, s.coulomb == 'pme'
+        tip4p = '%d %d %d %d %s' % tuple(self.site[:4] + [num(self.site[4])]) if self.site else ''
         inner = s.rswitch
         # lj/gromacs and lj/mdf are GROMACS' own switched force and switched potential.
         if inner is not None:
             pairs = ['%s %s' % ('lj/gromacs' if s.switch == 'force' else 'lj/mdf', num(inner * 10, lj))]
-            if self.charged:
+            if self.site:
+                pairs.append('tip4p/%s %s %s' % ('long' if pme else 'cut', tip4p, num(coul)))
+            elif self.charged:
                 pairs.append('coul/%s %s' % ('long' if pme else 'cut', num(coul)))
+        elif self.site:
+            pairs = ['lj/cut/tip4p/%s %s %s' % ('long' if pme else 'cut', tip4p, num(lj, coul))]
         elif self.charged:
             pairs = ['lj/cut/coul/%s %s' % ('long' if pme else 'cut', num(lj, coul))]
         else:
@@ -295,11 +346,21 @@ class LammpsForceField:
             if len(t.styles()) > 1:
                 after += ['%s_coeff %s' % (k, line) for line in t.lines()]
         if self.charged and pme:
-            after.append('kspace_style pppm ' + num(self.accuracy))
+            after.append('kspace_style pppm%s ' % ('/tip4p' if self.site else '') + num(self.accuracy))
         if self.shake_bonds:
             after.append('fix constraints all shake 1.0e-6 100 0 b ' + ' '.join(map(str, sorted(self.shake_bonds))) +
                          (' a ' + ' '.join(map(str, sorted(self.shake_angles))) if self.shake_angles else ''))
         return before, after
+
+    def kept(self, rows):
+        """The rows of a structure without those of the fourth sites."""
+        out, first = [], 0
+        for name, count in self.ff.system:
+            size, keep = len(self.ff.molecules[name].atoms), len(self.molecules[name].atoms)
+            for _ in range(count):
+                out += rows[first:first + keep]
+                first += size
+        return out
 
     def cmap(self):
         """The text of lammps.cmap, or ''."""
@@ -311,21 +372,31 @@ class LammpsForceField:
                 out += [' '.join(points[i:i + 5]) for i in range(0, GRID, 5)]
         return '\n'.join(out) + '\n' if self.maps else ''
 
+    def datacoefficients(self, types):
+        """The lines that stand in the data file and not in the input."""
+        return [] if len(types.styles()) > 1 else types.lines()
+
+    def placed(self, positions, cell):
+        return positions
+
     def data(self, positions, cell, velocities=None):
         """The text of the data file."""
+        positions = self.placed(positions, cell)
         box = Box(cell)
         numbers = {t: i for i, t in enumerate(self.atomtypes, 1)}
         atoms, moving, terms = [], [], {k: [] for k in list(self.kinds) + ['cmap']}
         total = sum(count * len(self.ff.molecules[name].atoms) for name, count in self.ff.system)
         if total != len(positions):
             raise ForceFieldError('the structure has %d atoms, the topology %d' % (len(positions), total))
+        positions, velocities = self.kept(positions), velocities and self.kept(velocities)
+        total = len(positions)
         molecule = first = 0
         for name, count in self.ff.system:
-            m = self.ff.molecules[name]
+            m = self.molecules[name]
             for _ in range(count):
                 molecule += 1
                 for i, a in enumerate(m.atoms, first):
-                    atoms.append('%d %d %d %s %s' % (i + 1, molecule, numbers[a.type, a.mass], num(a.charge),
+                    atoms.append('%d %d %d %s %s' % (i + 1, molecule, numbers[self.atomtype(m, i - first)], num(a.charge),
                                                      ' '.join('%.6f' % x for x in box.place(positions[i]))))
                     if velocities:
                         moving.append('%d %s' % (i + 1, num(*box.place(velocities[i]))))
@@ -343,10 +414,10 @@ class LammpsForceField:
         def section(title, rows):
             if rows:
                 out.extend(['', title, ''] + rows)
-        section('Masses', ['%d %s # %s' % (i, num(mass), t) for i, (t, mass) in enumerate(self.atomtypes, 1)])
+        section('Masses', ['%d %s # %s' % (i, num(mass), t) for i, (t, mass) in enumerate((t[:2] for t in self.atomtypes), 1)])
         section('Pair Coeffs', self.pairdata)
         for k, t in self.kinds.items():
-            section(k.capitalize() + ' Coeffs', [] if len(t.styles()) > 1 else t.lines())
+            section(k.capitalize() + ' Coeffs', self.datacoefficients(t))
         section('Atoms # full', atoms)
         section('Velocities', moving)
         for k in terms:
@@ -358,22 +429,30 @@ class LammpsForceField:
         return '\n'.join(['# ' + n for n in self.notes] + self.before + self.fixes + ['read_data ' + data + self.reading] + self.after) + '\n'
 
 
+def field(ff, settings, accuracy=1e-5):
+    """The writer for these settings; a reaction field is Martini's."""
+    if settings.coulomb == 'reaction-field':
+        from lammps_martini import MartiniField
+        return MartiniField(ff, settings)
+    return LammpsForceField(ff, settings, accuracy)
+
+
 def main(argv):
     if len(argv) != 5:
         sys.exit(__doc__)
     top, gro, mdp, folder = argv[1:]
     try:
-        field = LammpsForceField(read_gromacs(top), read_mdp(mdp))
+        made = field(read_gromacs(top), read_mdp(mdp))
         positions, velocities, cell = read_gro(gro)
-        text = field.data(positions, cell, velocities)
+        text = made.data(positions, cell, velocities)
     except (ForceFieldError, ValueError, OSError) as e:
         sys.exit('lammps_molecules.py: %s' % e)
     Path(folder).mkdir(parents=True, exist_ok=True)
     (Path(folder) / 'lammps.data').write_text(text)
-    if field.maps:
-        (Path(folder) / 'lammps.cmap').write_text(field.cmap())
-    (Path(folder) / 'forcefield.lmpin').write_text(field.input())
-    for note in field.notes:
+    for name, content in made.files.items():
+        (Path(folder) / name).write_text(content)
+    (Path(folder) / 'forcefield.lmpin').write_text(made.input())
+    for note in made.notes:
         print('note: ' + note)
 
 

@@ -4,6 +4,8 @@
 # the finished packages all read this list.
 CP2K
 CREST
+ECCE-MD
+ECCE-PW
 G03
 G09
 G16

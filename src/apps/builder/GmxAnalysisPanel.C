@@ -55,14 +55,14 @@ const wxWindowID ID_COLOUR = wxNewId();
 
 //  Choice order of the Analysis control, and the CLI's names for them.
 const char *KEYS[] = { "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity",
-                       "viscosity" };
+                       "viscosity", "elastic", "heat" };
 const char *LABELS[] = { "Radial distribution g(r)", "Energy terms",
                          "RMSD from the start",
                          "RMSF per atom or residue", "Radius of gyration",
                          "Density profile", "Hydrogen bonds",
                          "Residence time in a shell",
-                         "Ionic conductivity", "Viscosity" };
-const int NKEYS = 10;
+                         "Ionic conductivity", "Viscosity", "Elastic constants", "Thermal conductivity" };
+const int NKEYS = 12;
 
 //  Not GROMACS: the code's own <code>.mdsystem lists what it has (#1484).
 bool offerOf(IPropCalculation *calc, MdAnalysisRun::Offer& offer)
@@ -358,7 +358,7 @@ void GmxAnalysisPanel::showFields()
 {
   const std::string a = analysis();
   const bool res = a == "residence", rdf = a == "rdf" || res, hb = a == "hbond", en = a == "energy";
-  const bool cond = a == "conductivity", visc = a == "viscosity";
+  const bool cond = a == "conductivity", visc = a == "viscosity" || a == "heat";
   const bool grp = a == "rms" || a == "rmsf" || a == "gyrate" || a == "density";
   //  Rows in Add order: label then control; index 2k and 2k+1.
   const bool rows[] = { rdf || hb || cond, rdf || hb || cond, grp, rdf || cond || visc, a == "density", en,
@@ -384,7 +384,7 @@ void GmxAnalysisPanel::showFields()
   if (visc) {
     if (!rmaxText.StartsWith("Plateau")) p_rmax->ChangeValue(wxEmptyString);
     p_rmaxLabel->SetLabel("Plateau, from and to:");
-    p_rmax->SetToolTip("Two times, such as 5,10: the viscosity is the mean of the curve between them. "
+    p_rmax->SetToolTip("Two times, such as 5,10: the result is the mean of the curve between them. "
                        "Empty: chosen from the run and shown in the text.");
   } else if (cond && !rmaxText.StartsWith("Temperature")) {
     p_rmax->ChangeValue("300");
@@ -658,6 +658,17 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
     return;
   }
   if (!error.empty()) {
+    //  The result of an earlier run would pass for this one's; the curves
+    //  that a new g(r) was to be added to stay.
+    if (!p_adding && p_haveResult) {
+      p_kept.clear();
+      p_haveResult = false;
+      p_result = MiniJson();
+      p_export->Enable(false);
+      redraw();
+      if (hasFocus()) setFocus(false);
+    }
+    p_adding = false;
     setStatus(U(error));
     return;
   }
@@ -862,7 +873,7 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
     number(p_qRef, "--charge-ref", "The charge of the cations");
     number(p_qSel, "--charge-sel", "The charge of the anions");
   }
-  if (a == "viscosity") {
+  if (a == "viscosity" || a == "heat") {
     const std::string v = trim(value(p_rmax));
     if (!v.empty()) { args.push_back("--plateau"); args.push_back(v); }
   }
@@ -986,7 +997,7 @@ void GmxAnalysisPanel::redraw()
       p_plot->setCurveStyle(c, false, 2);
       drawn++;
     }
-  if (a == "viscosity")
+  if (a == "viscosity" || a == "heat")
     for (const MiniJson& t : p_result.get("plateau").items()) p_plot->addVLine(num(t), wxEmptyString);
   std::string ylab;
   if (a == "rdf") ylab = p_show->GetSelection() == 1 ? "cn(r)" : "g(r)";
@@ -1017,7 +1028,7 @@ void GmxAnalysisPanel::redraw()
     text += g.get("selection").str() + ": " + g.get("atoms").str() + " atoms\n";
   for (const MiniJson& c : p_result.get("commands").items())
     text += c.str() + "\n";
-  if (a == "residence" || a == "conductivity" || a == "viscosity")
+  if (a == "residence" || a == "conductivity" || a == "viscosity" || a == "elastic" || a == "heat")
     for (const MiniJson& n : p_result.get("notes").items()) text += n.str() + "\n";
   p_results->ChangeValue(U(text));
   p_plot->Refresh();

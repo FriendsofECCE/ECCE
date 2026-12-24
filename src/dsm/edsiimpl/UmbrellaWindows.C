@@ -212,25 +212,21 @@ bool UmbrellaWindows::create(MdTask *pull, const vector<Window>& found,
   return true;
 }
 
-//  Older windows hold the pull run's full address. Only its name counts: in a
-//  copied study the address still exists, but it is the original's pull run.
-//  A name no task has any more is a renamed pull run; the study's links
-//  (pull -> eq -> prod) still lead to it.
-static bool isWindowOf(Resource *task, MdTask *pull, Session *session,
-                       const vector<Resource*>& members)
+//  The study's links (pull -> eq -> prod) decide: the stored name stays behind
+//  when the pull run is renamed, and a later run may then take that name.
+//  The name is for a window whose links are gone.  Older windows hold the
+//  pull run's full address; in a copied study that is the original's.
+static bool isWindowOf(Resource *task, MdTask *pull, Session *session)
 {
-  string name = task->getProp(UmbrellaWindows::propName("pull"));
-  if (name.empty()) return false;
-  if (name.find('/') != string::npos) name = EcceURL(name).getFilePathTail();
-  if (name == pull->getURL().getFilePathTail()) return true;
-  for (Resource *m : members)
-    if (m->getURL().getFilePathTail() == name) return false;
-  Resource *from = task;
-  for (int i = 0; i < 2 && from; i++) {
+  const string number = UmbrellaWindows::propName("window");
+  Resource *from = task->getInputProvider(session);
+  if (from && from->getProp(UmbrellaWindows::propName("role")) == "eq" &&
+      from->getProp(number) == task->getProp(number))
     from = from->getInputProvider(session);
-    if (from && from->getURL() == pull->getURL()) return true;
-  }
-  return false;
+  if (from) return from->getURL() == pull->getURL();
+  string name = task->getProp(UmbrellaWindows::propName("pull"));
+  if (name.find('/') != string::npos) name = EcceURL(name).getFilePathTail();
+  return !name.empty() && name == pull->getURL().getFilePathTail();
 }
 
 vector<Resource*> UmbrellaWindows::tasks(MdTask *pull, const string& role)
@@ -241,7 +237,7 @@ vector<Resource*> UmbrellaWindows::tasks(MdTask *pull, const string& role)
   vector<Resource*> members = session->getMembers();
   for (size_t i = 0; i < members.size(); i++)
     if (members[i]->getProp(propName("role")) == role &&
-        isWindowOf(members[i], pull, session, members))
+        isWindowOf(members[i], pull, session))
       out.push_back(members[i]);
   std::sort(out.begin(), out.end(), [](Resource *a, Resource *b) {
     return atoi(a->getProp(propName("window")).c_str()) <

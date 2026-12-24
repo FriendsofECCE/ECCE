@@ -40,7 +40,7 @@ private:
   void OnTestDone(wxProcessEvent& event);
   void OnOk(wxCommandEvent& event);
   void OnChooseCertificate(wxCommandEvent& event);
-  void testSsh(bool create);
+  void testSsh();
   void showType();
   bool collect(ServerEntry& e) const;
   bool applyCertificate(const string& address, string& error) const;
@@ -68,6 +68,7 @@ private:
   struct SshTest;
   std::shared_ptr<SshTest> p_sshTest;
   wxTimer p_sshTimer;
+  void startSshTest(std::shared_ptr<SshTest> test, bool create);
   void sshTested();
   wxBoxSizer* p_top;
   wxWindow* p_sshRows[8];

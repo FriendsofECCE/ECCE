@@ -15,7 +15,7 @@
 #include "wxgui/ewxChoice.H"
 #include "wxgui/ewxIntClientData.H"
 #include "XYPlotCanvas.H"
-#include "EnergyUnitPref.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "StepPlotAxes.H"
 #include "CellStepSeries.H"
 #include "wxgui/ewxStaticText.H"
@@ -139,8 +139,11 @@ void PlotAnyPropertyPanel::initialize()
   axisSizer->Add(new wxStaticText(this, wxID_STATIC, "Energy unit"),
           0, wxALIGN_CENTER_VERTICAL|wxALL, 5);
   p_energyUnit = new ewxChoice(this, wxID_ANY);
-  EnergyUnitPref::fill(p_energyUnit, EnergyUnitChoice::absoluteChoices(),
-                       EnergyUnitChoice::KJ);
+  EnergyUnitPref::fill(p_energyUnit);
+  EnergyUnitPref::follow(this, [this] {
+    EnergyUnitPref::select(p_energyUnit);
+    doAxisChoice();
+  });
   axisSizer->Add(p_energyUnit, 0, wxALL, 5);
 
   GetSizer()->Fit(this);
@@ -252,18 +255,25 @@ void PlotAnyPropertyPanel::OnPointClick(int index)
 void PlotAnyPropertyPanel::OnAxisChoice(wxCommandEvent &event)
 {
   if (event.GetEventObject() == p_energyUnit)
-    EnergyUnitPref::set(
-        EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
-  doAxisChoice();
+    EnergyUnitPref::set(EnergyUnitPref::selected(p_energyUnit));
+  else
+    doAxisChoice();
+}
+
+
+// Whether the SCF of each geometry step converged; NULL in the other step plots.
+PropVector *PlotAnyPropertyPanel::scfConvergence()
+{
+  return getName() == "Geometry Step Plots" && getCalculation()
+      ? dynamic_cast<PropVector*>(getCalculation()->getProperty("SCFCONVVEC"))
+      : NULL;
 }
 
 
 void PlotAnyPropertyPanel::refreshScfNote()
 {
   wxString note;
-  PropVector *conv = getName() == "Geometry Step Plots" && getCalculation()
-      ? dynamic_cast<PropVector*>(getCalculation()->getProperty("SCFCONVVEC"))
-      : NULL;
+  PropVector *conv = scfConvergence();
   if (conv) note = StepPlotAxes::scfNote(conv->values());
   if (note != p_scfNote->GetLabel()) {
     p_scfNote->SetLabel(note);
@@ -347,7 +357,7 @@ void PlotAnyPropertyPanel::doAxisChoice()
         getSelectionKey(yIsSeries ? p_yaxis : p_xaxis),
         getSelectionUnits(yIsSeries ? p_yaxis : p_xaxis),
         std::vector<double>(yIsSeries ? y : x, (yIsSeries ? y : x) + size),
-        EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
+        EnergyUnitPref::selected(p_energyUnit));
     if (!shaped.y.empty()) std::copy(shaped.y.begin(), shaped.y.end(),
                                      yIsSeries ? y : x);
   }
@@ -366,6 +376,10 @@ void PlotAnyPropertyPanel::doAxisChoice()
                                    std::vector<double>(y, y + size),
                                    p_timeUnit);
   }
+  PropVector *conv = p_timeUnit.empty() ? scfConvergence() : NULL;
+  if (conv)
+    StepPlotAxes::markNotConverged(p_plotCtrl, std::vector<double>(x, x + size),
+                                   std::vector<double>(y, y + size), conv->values());
   delete[] x;
   delete[] y;
 

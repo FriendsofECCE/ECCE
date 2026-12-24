@@ -36,21 +36,21 @@ void fft(Waves& a)
 }
 
 /** Mean of c(t0) c(t0 + lag) over the components, up to half the length. */
-Series autocorrelation(const Series *c, int first, int n)
+Series autocorrelation(const std::vector<Series>& c, int first, int n)
 {
    size_t size = 1;
    while (size < (size_t)(2 * n)) size <<= 1;
    Waves power(size);
-   for (int k = 0; k < 5; k++) {
+   for (const Series& q : c) {
       Waves a(size);
-      for (int i = 0; i < n; i++) a[i] = c[k][first + i];
+      for (int i = 0; i < n; i++) a[i] = q[first + i];
       fft(a);
       for (size_t i = 0; i < size; i++) power[i] += std::norm(a[i]);
    }
    fft(power);
    Series out(n / 2 + 1);
    for (size_t i = 0; i < out.size(); i++)
-      out[i] = power[i].real() / (double)size / (double)(n - i) / 5;
+      out[i] = power[i].real() / (double)size / (double)(n - i) / (double)c.size();
    return out;
 }
 
@@ -69,21 +69,21 @@ double meanOf(const Series& v, int a, int b)
 }
 
 /** Half the slope of the mean-square Helfand moment over the lags a to b. */
-double einsteinSlope(const Series *c, int n, double dt, int a, int b)
+double einsteinSlope(const std::vector<Series>& c, int n, double dt, int a, int b)
 {
    const int stride = std::max(1, (b - a) / 40);
    std::vector<double> x, y;
    std::vector<Series> g;
-   for (int k = 0; k < 5; k++) g.push_back(integral(c[k], dt));
+   for (const Series& q : c) g.push_back(integral(q, dt));
    for (int lag = a; lag <= b; lag += stride) {
       double s = 0;
-      for (int k = 0; k < 5; k++)
+      for (const Series& q : g)
          for (int i = 0; i + lag < n; i++) {
-            const double d = g[k][i + lag] - g[k][i];
+            const double d = q[i + lag] - q[i];
             s += d * d;
          }
       x.push_back(lag * dt);
-      y.push_back(s / (n - lag) / 5);
+      y.push_back(s / (n - lag) / (double)c.size());
    }
    const double mx = meanOf(x, 0, (int)x.size() - 1), my = meanOf(y, 0, (int)y.size() - 1);
    double xy = 0, xx = 0;
@@ -93,35 +93,46 @@ double einsteinSlope(const Series *c, int n, double dt, int a, int b)
    }
    return xx > 0 ? 0.5 * xy / xx : 0;
 }
-}
 
-bool readPressureSeries(const std::string& path, PressureSeries& out, std::string& error)
+/** Lines of time, volume, temperature and `width` values. */
+bool readSeries(const std::string& path, const char *what, int width, FluctuationSeries& out, Series *values,
+                std::string& error)
 {
    std::ifstream in(path.c_str());
    if (!in) { error = "cannot read " + path; return false; }
    std::string line;
+   const int all = 3 + width;
    while (std::getline(in, line)) {
       if (line == "reduced") { out.reduced = true; continue; }
       std::istringstream w(line);
       double v[9];
       int n = 0;
-      while (n < 9 && w >> v[n]) n++;
+      while (n < all && w >> v[n]) n++;
       if (n == 0) continue;
-      if (n < 9) { error = "a line of " + path + " has fewer than 9 numbers"; return false; }
-      for (double x : v)
-         if (!std::isfinite(x)) { error = "a pressure in " + path + " is not a number"; return false; }
+      if (n < all) {
+         error = "a line of " + path + " has fewer than " + std::to_string(all) + " numbers";
+         return false;
+      }
+      for (int k = 0; k < all; k++)
+         if (!std::isfinite(v[k])) { error = std::string("a ") + what + " in " + path + " is not a number"; return false; }
       out.time.push_back(v[0]);
       out.volume.push_back(v[1]);
       out.temperature.push_back(v[2]);
-      for (int k = 0; k < 6; k++) out.p[k].push_back(v[3 + k]);
+      for (int k = 0; k < width; k++) values[k].push_back(v[3 + k]);
    }
    return true;
 }
 
-bool shearViscosity(const PressureSeries& s, const ViscosityOptions& opt,
-                    ViscosityResult& out, std::string& error)
+/** What the messages call the quantity that fluctuates and the result. */
+struct Words
 {
-   std::vector<size_t> use;
+   const char *one, *many, *result, *often, *often_reduced, *uneven;
+};
+
+/** The values between the two times: which, and their mean volume and temperature. */
+bool chooseWindow(const FluctuationSeries& s, const ViscosityOptions& opt, const Words& word,
+                  std::vector<size_t>& use, ViscosityResult& out, std::string& error)
+{
    for (size_t i = 0; i < s.time.size(); i++)
       if (s.time[i] >= opt.from - 1e-6 && s.time[i] <= opt.to + 1e-6) use.push_back(i);
    //  A run also writes its last step, wherever that falls.
@@ -132,7 +143,7 @@ bool shearViscosity(const PressureSeries& s, const ViscosityOptions& opt,
    }
    const int n = (int)use.size();
    if (n < 50) {
-      error = "the run has too few pressures in this time for a viscosity (" + std::to_string(n) + ", at least 50)";
+      error = std::string("the run has too few ") + word.many + " in this time for a " + word.result + " (" + std::to_string(n) + ", at least 50)";
       return false;
    }
    out.values = n;
@@ -142,27 +153,28 @@ bool shearViscosity(const PressureSeries& s, const ViscosityOptions& opt,
    for (int i = 1; i < n; i++)
       if (!(dt > 0) || std::fabs(s.time[use[i]] - s.time[use[i - 1]] - dt) >
           0.01 * dt + 1e-6 * std::fabs(s.time[use[i]])) {
-         error = "the pressures are not at equal spacing in time, which the viscosity needs";
+         error = std::string("the ") + word.many + " are not at equal spacing in time, which the " + word.result + " needs";
          return false;
       }
-   double v2 = 0;
    for (size_t i : use) {
       out.volume += s.volume[i] / n;
       out.temperature += s.temperature[i] / n;
    }
-   for (size_t i : use) v2 += (s.volume[i] - out.volume) * (s.volume[i] - out.volume) / n;
    if (!(out.volume > 0) || !(out.temperature > 0)) {
-      error = "the viscosity needs the volume and the temperature of the run";
+      error = std::string("the ") + word.result + " needs the volume and the temperature of the run";
       return false;
    }
+   return true;
+}
 
-   Series c[5];
-   for (size_t i : use) {
-      const double xx = s.p[0][i], yy = s.p[1][i], zz = s.p[2][i];
-      for (int k = 0; k < 3; k++) c[k].push_back(s.p[3 + k][i]);
-      c[3].push_back((xx - yy) / 2);
-      c[4].push_back((2 * zz - xx - yy) / (2 * std::sqrt(3.0)));
-   }
+/** `factor` times the integral of the mean autocorrelation of the components. */
+bool greenKubo(std::vector<Series>& c, double factor, const FluctuationSeries& s, const std::vector<size_t>& use,
+               const ViscosityOptions& opt, const Words& word, ViscosityResult& out, std::string& error)
+{
+   const int n = (int)use.size();
+   const double dt = out.dt;
+   double v2 = 0;
+   for (size_t i : use) v2 += (s.volume[i] - out.volume) * (s.volume[i] - out.volume) / n;
    //  A lasting stress would make the integral grow without end and hide the reason.
    bool uneven = false;
    for (Series& q : c) {
@@ -176,11 +188,8 @@ bool shearViscosity(const PressureSeries& s, const ViscosityOptions& opt,
          for (double& x : q) x -= mean;
       }
    }
-   //  bar^2 nm^3 ps / (k * 1 K) in mPa s.
-   const double factor = (s.reduced ? 1 : 1e-26 / 1.380649e-23) * out.volume / out.temperature;
-
    const Series acf = autocorrelation(c, 0, n);
-   if (!(acf[0] > 0)) { error = "the pressures of this run do not change"; return false; }
+   if (!(acf[0] > 0)) { error = std::string("the ") + word.many + " of this run do not change"; return false; }
    const Series run = integral(acf, dt);
    const int last = (int)acf.size() - 1;
 
@@ -196,7 +205,7 @@ bool shearViscosity(const PressureSeries& s, const ViscosityOptions& opt,
       for (a = 2; a <= last && a * dt < 10 * run[a] / acf[0]; a++) {}
       b = 2 * a;
       if (b > last) {
-         error = "the run is too short: the pressure is still correlated after a quarter of it. Make the run "
+         error = std::string("the run is too short: the ") + word.one + " is still correlated after a quarter of it. Make the run "
                  "at least 100 times longer than the time the integral needs to become level";
          return false;
       }
@@ -230,17 +239,15 @@ bool shearViscosity(const PressureSeries& s, const ViscosityOptions& opt,
    char t[400];
    const std::string unit = s.reduced ? "" : " ps";
    if (acf[1] < 0.6 * acf[0]) {
-      snprintf(t, sizeof t, "the pressures are written too rarely: %.3g%s after one value the next has kept only "
-               "%.0f %% of it, so the integral is not reliable; write the energies %s", dt, unit.c_str(),
-               std::max(0.0, 100 * acf[1] / acf[0]), s.reduced ? "every 0.01 to 0.02 time units" : "every few fs");
+      snprintf(t, sizeof t, "the %s are written too rarely: %.3g%s after one value the next has kept only "
+               "%.0f %% of it, so the integral is not reliable; %s", word.many, dt, unit.c_str(),
+               std::max(0.0, 100 * acf[1] / acf[0]), s.reduced ? word.often_reduced : word.often);
       out.warnings.push_back(t);
    }
    if (std::sqrt(v2) > 1e-5 * out.volume)
-      out.warnings.push_back("the box changes its size in this run (constant pressure), which disturbs the pressure "
-                             "fluctuations; use a run at constant volume, at the density this one gives");
-   if (uneven)
-      out.warnings.push_back("the pressure is not the same in all directions on average: this is a solid, a "
-                             "surface or a box under strain, and the value is not the viscosity of a liquid");
+      out.warnings.push_back(std::string("the box changes its size in this run (constant pressure), which disturbs the ") + word.one +
+                             " fluctuations; use a run at constant volume, at the density this one gives");
+   if (uneven) out.warnings.push_back(word.uneven);
    if (out.error < 0)
       out.warnings.push_back("the run is too short for an error estimate; make it several times longer");
    else if (out.error > 0.2 * std::fabs(out.greenKubo)) {
@@ -256,7 +263,58 @@ bool shearViscosity(const PressureSeries& s, const ViscosityOptions& opt,
       out.warnings.push_back(t);
    }
    if (std::fabs(out.einstein - out.greenKubo) > std::max(0.1 * std::fabs(out.greenKubo), 2 * std::max(0.0, out.error)))
-      out.warnings.push_back("the two ways of calculating the viscosity differ by more than the error; the run is "
-                             "too short");
+      out.warnings.push_back(std::string("the two ways of calculating the ") + word.result +
+                             " differ by more than the error; the run is too short");
    return true;
+}
+}
+
+bool readPressureSeries(const std::string& path, PressureSeries& out, std::string& error)
+{
+   return readSeries(path, "pressure", 6, out, out.p, error);
+}
+
+bool readHeatFluxSeries(const std::string& path, HeatFluxSeries& out, std::string& error)
+{
+   return readSeries(path, "heat flux", 3, out, out.j, error);
+}
+
+bool shearViscosity(const PressureSeries& s, const ViscosityOptions& opt,
+                    ViscosityResult& out, std::string& error)
+{
+   const Words word = { "pressure", "pressures", "viscosity", "write the energies every few fs",
+                        "write the energies every 0.01 to 0.02 time units",
+                        "the pressure is not the same in all directions on average: this is a solid, a "
+                        "surface or a box under strain, and the value is not the viscosity of a liquid" };
+   std::vector<size_t> use;
+   if (!chooseWindow(s, opt, word, use, out, error)) return false;
+   std::vector<Series> c(5);
+   for (size_t i : use) {
+      const double xx = s.p[0][i], yy = s.p[1][i], zz = s.p[2][i];
+      for (int k = 0; k < 3; k++) c[k].push_back(s.p[3 + k][i]);
+      c[3].push_back((xx - yy) / 2);
+      c[4].push_back((2 * zz - xx - yy) / (2 * std::sqrt(3.0)));
+   }
+   //  bar^2 nm^3 ps / (k * 1 K) in mPa s.
+   const double factor = (s.reduced ? 1 : 1e-26 / 1.380649e-23) * out.volume / out.temperature;
+   return greenKubo(c, factor, s, use, opt, word, out, error);
+}
+
+bool thermalConductivity(const HeatFluxSeries& s, const ViscosityOptions& opt,
+                         ViscosityResult& out, std::string& error)
+{
+   const Words word = { "heat flux", "heat fluxes", "thermal conductivity", "write the heat flux every 10 fs or so",
+                        "write the heat flux every 0.01 to 0.02 time units",
+                        "heat flows one way on average, so the run is not at equilibrium: the material as a whole "
+                        "moves, or parts of it are still at different temperatures" };
+   std::vector<size_t> use;
+   if (!chooseWindow(s, opt, word, use, out, error)) return false;
+   std::vector<Series> c(3);
+   for (size_t i : use)
+      for (int k = 0; k < 3; k++) c[k].push_back(s.j[k][i]);
+   //  (kJ/mol nm/ps)^2 ps / (k * 1 K^2 nm^3) in W/(m K).
+   const double flux = 1e3 / 6.02214076e23 * 1e3;
+   const double factor = (s.reduced ? 1 : flux * flux * 1e-12 / (1.380649e-23 * 1e-27)) /
+                         (out.volume * out.temperature * out.temperature);
+   return greenKubo(c, factor, s, use, opt, word, out, error);
 }

@@ -60,6 +60,8 @@ class SceneScript
     // Unknown commands go here; return false (and set fail()) on error.
     typedef std::function<bool(SceneScript&, const vector<string>&)> Extension;
     void setExtension(Extension e) { p_ext = e; }
+    /** The structure and calculation on show, after a command that opened others. */
+    void setContext(SGContainer *sg, IPropCalculation *calc) { p_sg = sg; p_calc = calc; }
     /// Draws the saveimage PNG (path, width, height, white, factor), for an
     /// application that must prepare its scene first (finer isosurface).
     typedef std::function<bool(const string&, int, int, bool, int)> ImageFunction;

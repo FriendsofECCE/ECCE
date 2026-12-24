@@ -1,0 +1,7 @@
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:charge		0
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:empiricalFormula		Ar256
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:fragmentName		argon_liquid
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:numAtoms		256
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:numElectrons		4608
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:symmetrygroup		C1
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:useSymmetry		false

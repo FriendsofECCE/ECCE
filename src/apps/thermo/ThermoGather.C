@@ -11,6 +11,7 @@
 #include "tdat/Fragment.H"
 #include "tdat/DensityFitting.H"
 #include "tdat/GUIValues.H"
+#include "tdat/LengthUnit.H"
 #include "tdat/PropString.H"
 #include "tdat/TTheory.H"
 #include "tdat/PropTSVecString.H"
@@ -139,9 +140,15 @@ bool gatherThermoInput(const std::string& url, ThermoInput& in,
     PropTSVecTable* trace =
         dynamic_cast<PropTSVecTable*>(t->getProperty("GEOMTRACE"));
     const int natoms = (int)frag->numAtoms();
-    if (trace && natoms > 0 && trace->tables() > 0 && trace->rows() == natoms &&
-        trace->units() == "Angstrom") {
-      const std::vector<double>& last = trace->values(trace->tables() - 1);
+    if (trace && natoms > 0 && trace->tables() > 0 && trace->rows() == natoms) {
+      const double unit = angstromPer(trace->units());
+      std::vector<double> last = trace->values(trace->tables() - 1);
+      for (double& x : last) x *= unit;
+      if (unit == 0) {
+        notes.push_back("The geometry steps are in an unknown unit (" + trace->units() +
+                        "): the rotational terms are of the starting structure.");
+        last.clear();
+      }
       if ((int)last.size() == 3 * natoms)
         for (int i = 0; i < natoms; i++)
           frag->atomRef(i)->coordinates(&last[3 * i]);

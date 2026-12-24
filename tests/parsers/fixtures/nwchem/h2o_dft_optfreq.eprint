@@ -1,0 +1,2144 @@
+%begin%input file%1%char
+echo
+start h2o
+title "water, optimisation with frequencies"
+geometry units angstrom
+O 0 0 0.12
+H 0 0.80 -0.50
+H 0 -0.80 -0.50
+end
+ecce_print ecce.out
+basis
+* library 6-31G*
+end
+dft
+xc b3lyp
+mult 1
+end
+task dft optimize
+task dft frequencies
+%end%input file%1%char
+%begin%version%1%char
+Mon_May_12_21:20:53_2025 Version 7.2.3
+%end%version%1%char
+%begin%entry%1%char
+task_optimize
+%end%entry%1%char
+task_optimize%begin%entry%1%char
+driver
+task_optimize%end%entry%1%char
+task_optimize driver%begin%entry%1%char
+task_gradient
+task_optimize driver%end%entry%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+load_basis
+task_optimize driver task_gradient%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_gradient load_basis%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+bas_input
+task_optimize driver task_gradient%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_gradient bas_input%end%exit%1%char
+task_optimize driver task_gradient%begin%group class names%4%char
+e
+c2
+si.xz
+si.yz
+task_optimize driver task_gradient%end%group class names%4%char
+task_optimize driver task_gradient%begin%group irrep names%4%char
+a1
+a2
+b1
+b2
+task_optimize driver task_gradient%end%group irrep names%4%char
+task_optimize driver task_gradient%begin%entry%1%char
+dft
+task_optimize driver task_gradient%end%entry%1%char
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+1 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-8.50623716505425e+01 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+4.43798801963727e-02 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+2 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+1.04620552437211e-02 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+2.25386862765152e-02 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+3 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-4.89399284495988e-02 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+2.64005364516320e-03 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+4 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-1.05951472865229e-03 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+2.48272592446925e-04 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+5 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-7.84017666433101e-06 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+1.23565047957661e-05 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+6 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-9.10891628791433e-09 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+2.55385658708965e-06 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%total dipole%3%double
+1.94289029309402e-16 0.00000000000000e+00 -8.23234262585078e-01 
+task_optimize driver task_gradient dft%end%total dipole%3%double
+task_optimize driver task_gradient dft%begin%alpha electronic dipole%3%double
+9.71445146547012e-17 0.00000000000000e+00 -4.11617131292539e-01 
+task_optimize driver task_gradient dft%end%alpha electronic dipole%3%double
+task_optimize driver task_gradient dft%begin%beta electronic dipole%3%double
+9.71445146547012e-17 0.00000000000000e+00 -4.11617131292539e-01 
+task_optimize driver task_gradient dft%end%beta electronic dipole%3%double
+task_optimize driver task_gradient dft%begin%nuclear dipole%3%double
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+task_optimize driver task_gradient dft%end%nuclear dipole%3%double
+task_optimize driver task_gradient dft%begin%total quadrupole%6%double
+-3.11553820405524e+00 0.00000000000000e+00 2.77555756156289e-17 -5.41802998942040e+00 
+0.00000000000000e+00 -4.48011575554135e+00 
+task_optimize driver task_gradient dft%end%total quadrupole%6%double
+task_optimize driver task_gradient dft%begin%alpha electronic quadrupole%6%double
+-3.84325026165300e+00 0.00000000000000e+00 1.38777878078145e-17 -2.70901499471020e+00 
+0.00000000000000e+00 -3.33823157497067e+00 
+task_optimize driver task_gradient dft%end%alpha electronic quadrupole%6%double
+task_optimize driver task_gradient dft%begin%beta electronic quadrupole%6%double
+-3.84325026165300e+00 0.00000000000000e+00 1.38777878078145e-17 -2.70901499471020e+00 
+0.00000000000000e+00 -3.33823157497067e+00 
+task_optimize driver task_gradient dft%end%beta electronic quadrupole%6%double
+task_optimize driver task_gradient dft%begin%nuclear quadrupole%6%double
+4.57096231925076e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 2.19634739439999e+00 
+task_optimize driver task_gradient dft%end%nuclear quadrupole%6%double
+task_optimize driver task_gradient dft%begin%molecular orbital energies dft alpha%19%double
+-1.91450825251284e+01 -9.79599020517295e-01 -5.02739541297274e-01 -3.67867271951969e-01 
+-2.88077850238925e-01 5.02010256861569e-02 1.32371768818040e-01 7.57218317874719e-01 
+8.15712995070923e-01 8.91220486917536e-01 8.93499063944586e-01 1.05847518786982e+00 
+1.18344768178761e+00 1.74086667638477e+00 1.75509018862626e+00 1.78712152328522e+00 
+2.23052419284232e+00 2.50404687636240e+00 3.53174512603108e+00 
+task_optimize driver task_gradient dft%end%molecular orbital energies dft alpha%19%double
+task_optimize driver task_gradient dft%begin%molecular orbital occupations dft alpha%19%double
+2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 
+2.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+task_optimize driver task_gradient dft%end%molecular orbital occupations dft alpha%19%double
+task_optimize driver task_gradient dft%begin%molecular orbital symmetries dft alpha%19%int
+1 1 3 1 4 1 3 3 1 4 1 3 1 1 2 4 1 3 1 
+task_optimize driver task_gradient dft%end%molecular orbital symmetries dft alpha%19%int
+task_optimize driver task_gradient dft%begin%molecular orbital range dft alpha%2%int
+1 19 
+task_optimize driver task_gradient dft%end%molecular orbital range dft alpha%2%int
+task_optimize driver task_gradient dft%begin%molecular orbital vectors dft alpha%19 19%double
+ 0.993 0.026 2*0.0 -0.001 0.010 3*0.0 -0.008 2*0.0 -0.008 0.0 -0.008 4*0.0
+ -0.211 0.472 2*0.0 -0.118 0.459 2*0.0 -0.062 0.018 2*0.0 -0.012 0.0 0.014
+ 0.129 0.008 0.129 0.008
+ 2*0.0 0.511 3*0.0 0.276 4*0.0 -0.070 3*0.0 -0.234 -0.150 0.234 0.150
+ -0.086 0.173 2*0.0 0.548 0.402 2*0.0 0.371 -0.002 4*0.0 -0.050 -0.147 -0.126
+ -0.147 -0.126
+ 3*0.0 0.646 3*0.0 0.505 5*0.0 -0.057 5*0.0
+ -0.099 0.124 2*0.0 -0.300 1.166 2*0.0 -0.479 -0.043 2*0.0 -0.054 0.0 -0.024
+ -0.112 -0.926 -0.112 -0.926
+ 2*0.0 0.427 3*0.0 0.737 4*0.0 -0.028 3*0.0 0.121 1.184 -0.121 -1.184
+ 2*0.0 0.210 3*0.0 0.266 4*0.0 0.341 3*0.0 0.836 -0.764 -0.836 0.764
+ 0.036 -0.278 2*0.0 0.537 0.455 2*0.0 -0.212 0.111 2*0.0 -0.166 0.0 -0.040
+ 0.793 -0.656 0.793 -0.656
+ 3*0.0 0.959 3*0.0 -1.039 5*0.0 0.028 5*0.0
+ -0.001 -0.821 2*0.0 -0.698 1.458 2*0.0 0.846 -0.200 2*0.0 -0.300 0.0 -0.280
+ 0.277 -0.270 0.277 -0.270
+ 2*0.0 -0.974 3*0.0 1.612 4*0.0 0.088 3*0.0 0.036 0.814 -0.036 -0.814
+ -0.079 -1.420 2*0.0 0.438 3.418 2*0.0 -1.096 -0.650 2*0.0 -0.248 0.0 -0.390
+ -0.351 -0.709 -0.351 -0.709
+ 0.007 0.085 2*0.0 -0.014 -0.226 2*0.0 0.134 -0.589 2*0.0 -0.355 0.0 1.008
+ 0.076 0.035 0.076 0.035
+ 10*0.0 1.732 8*0.0
+ 3*0.0 0.006 3*0.0 0.034 5*0.0 1.731 5*0.0
+ -0.044 -0.503 2*0.0 0.092 1.357 2*0.0 -0.663 0.736 2*0.0 -1.104 0.0 0.058
+ -0.732 -0.103 -0.732 -0.103
+ 2*0.0 0.081 3*0.0 -0.774 4*0.0 2.119 3*0.0 -0.847 0.075 0.847 -0.075
+ -0.464 0.310 2*0.0 0.108 3.593 2*0.0 -0.328 -1.499 2*0.0 -1.575 0.0 -1.532
+ 0.092 -0.521 0.092 -0.521
+task_optimize driver task_gradient dft%end%molecular orbital vectors dft alpha%19 19%double
+task_optimize driver task_gradient dft%begin%total energy%1%double
+-7.64057878495768e+01 
+task_optimize driver task_gradient dft%end%total energy%1%double
+task_optimize driver task_gradient dft%begin%nuclear repulsion energy%1%double
+8.69612903818578e+00 
+task_optimize driver task_gradient dft%end%nuclear repulsion energy%1%double
+task_optimize driver task_gradient dft%begin%coulomb energy%1%double
+4.64359049421880e+01 
+task_optimize driver task_gradient dft%end%coulomb energy%1%double
+task_optimize driver task_gradient dft%begin%exchange energy%1%double
+-9.30358243773349e+00 
+task_optimize driver task_gradient dft%end%exchange energy%1%double
+task_optimize driver task_gradient dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_gradient dft%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+dft
+task_optimize driver task_gradient%end%entry%1%char
+task_optimize driver task_gradient dft%begin%entry%1%char
+load_basis
+task_optimize driver task_gradient dft%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient dft load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_gradient dft load_basis%end%exit%1%char
+task_optimize driver task_gradient dft%begin%entry%1%char
+bas_input
+task_optimize driver task_gradient dft%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient dft bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_gradient dft bas_input%end%exit%1%char
+task_optimize driver task_gradient dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_gradient dft%end%exit%1%char
+task_optimize driver task_gradient%begin%cartesian coordinates%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.24000000000000e-01 
+-8.00000000000000e-01 0.00000000000000e+00 -4.96000000000000e-01 
+8.00000000000000e-01 0.00000000000000e+00 -4.96000000000000e-01 
+task_optimize driver task_gradient%end%cartesian coordinates%3 3%double
+task_optimize driver task_gradient%begin%atomic charges%3%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 
+task_optimize driver task_gradient%end%atomic charges%3%double
+task_optimize driver task_gradient%begin%atomic tags%3%char
+O
+H
+H
+task_optimize driver task_gradient%end%atomic tags%3%char
+task_optimize driver task_gradient%begin%group name%1%char
+C2v
+task_optimize driver task_gradient%end%group name%1%char
+task_optimize driver task_gradient%begin%total energy%1%double
+-7.64057878495768e+01 
+task_optimize driver task_gradient%end%total energy%1%double
+task_optimize driver task_gradient%begin%total gradient%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 3.82565178249471e-02 
+-3.08651683960909e-02 0.00000000000000e+00 -1.91282589124731e-02 
+3.08651683960909e-02 0.00000000000000e+00 -1.91282589124731e-02 
+task_optimize driver task_gradient%end%total gradient%3 3%double
+task_optimize driver task_gradient%begin%gradient norm%1%double
+6.40363878929302e-02 
+task_optimize driver task_gradient%end%gradient norm%1%double
+task_optimize driver task_gradient%begin%gradient max%1%double
+3.82565178249471e-02 
+task_optimize driver task_gradient%end%gradient max%1%double
+task_optimize driver task_gradient%begin%cpu time%1%double
+5.70702000000000e-01 
+task_optimize driver task_gradient%end%cpu time%1%double
+task_optimize driver task_gradient%begin%wall time%1%double
+8.46914117000000e-01 
+task_optimize driver task_gradient%end%wall time%1%double
+task_optimize driver task_gradient%begin%exit%2%char
+task_gradient
+ok
+task_optimize driver task_gradient%end%exit%1%char
+task_optimize driver%begin%entry%1%char
+task_energy
+task_optimize driver%end%entry%1%char
+task_optimize driver task_energy%begin%entry%1%char
+load_basis
+task_optimize driver task_energy%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_energy load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_energy load_basis%end%exit%1%char
+task_optimize driver task_energy%begin%entry%1%char
+bas_input
+task_optimize driver task_energy%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_energy bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_energy bas_input%end%exit%1%char
+task_optimize driver task_energy%begin%entry%1%char
+dft
+task_optimize driver task_energy%end%entry%1%char
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+1 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-8.56442585760546e+01 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+6.26164047810060e-03 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+2 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-9.70270157409914e-04 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+3.08540138724350e-03 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+3 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-8.62915878471426e-04 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+8.56176709792044e-04 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+4 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-8.31723238832183e-05 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+8.86601483768813e-05 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+5 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-1.03047176480686e-06 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+7.96036875011326e-06 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+6 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-1.93107041468465e-09 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+5.35441983484445e-07 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%total dipole%3%double
+-6.93889390390723e-17 0.00000000000000e+00 -8.32206308768056e-01 
+task_optimize driver task_energy dft%end%total dipole%3%double
+task_optimize driver task_energy dft%begin%alpha electronic dipole%3%double
+-3.46944695195361e-17 0.00000000000000e+00 -3.27644866720664e-01 
+task_optimize driver task_energy dft%end%alpha electronic dipole%3%double
+task_optimize driver task_energy dft%begin%beta electronic dipole%3%double
+-3.46944695195361e-17 0.00000000000000e+00 -3.27644866720664e-01 
+task_optimize driver task_energy dft%end%beta electronic dipole%3%double
+task_optimize driver task_energy dft%begin%nuclear dipole%3%double
+0.00000000000000e+00 0.00000000000000e+00 -1.76916575326728e-01 
+task_optimize driver task_energy dft%end%nuclear dipole%3%double
+task_optimize driver task_energy dft%begin%total quadrupole%6%double
+-3.25614827299033e+00 0.00000000000000e+00 -2.91433543964104e-16 -5.33382250052597e+00 
+0.00000000000000e+00 -4.38832029112076e+00 
+task_optimize driver task_energy dft%end%total quadrupole%6%double
+task_optimize driver task_energy dft%begin%alpha electronic quadrupole%6%double
+-3.58872725009286e+00 0.00000000000000e+00 -1.45716771982052e-16 -2.66691125026298e+00 
+0.00000000000000e+00 -3.22398089466685e+00 
+task_optimize driver task_energy dft%end%alpha electronic quadrupole%6%double
+task_optimize driver task_energy dft%begin%beta electronic quadrupole%6%double
+-3.58872725009286e+00 0.00000000000000e+00 -1.45716771982052e-16 -2.66691125026298e+00 
+0.00000000000000e+00 -3.22398089466685e+00 
+task_optimize driver task_energy dft%end%beta electronic quadrupole%6%double
+task_optimize driver task_energy dft%begin%nuclear quadrupole%6%double
+3.92130622719538e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 2.05964149821294e+00 
+task_optimize driver task_energy dft%end%nuclear quadrupole%6%double
+task_optimize driver task_energy dft%begin%total energy%1%double
+-7.64083855854872e+01 
+task_optimize driver task_energy dft%end%total energy%1%double
+task_optimize driver task_energy dft%begin%nuclear repulsion energy%1%double
+9.23779038132998e+00 
+task_optimize driver task_energy dft%end%nuclear repulsion energy%1%double
+task_optimize driver task_energy dft%begin%coulomb energy%1%double
+4.69081775286005e+01 
+task_optimize driver task_energy dft%end%coulomb energy%1%double
+task_optimize driver task_energy dft%begin%exchange energy%1%double
+-9.35802839873676e+00 
+task_optimize driver task_energy dft%end%exchange energy%1%double
+task_optimize driver task_energy dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_energy dft%end%exit%1%char
+task_optimize driver task_energy%begin%cpu time%1%double
+3.66995000000000e-01 
+task_optimize driver task_energy%end%cpu time%1%double
+task_optimize driver task_energy%begin%wall time%1%double
+2.54850891000000e-01 
+task_optimize driver task_energy%end%wall time%1%double
+task_optimize driver task_energy%begin%cartesian coordinates%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.10625681909451e-01 
+-7.40971571481836e-01 0.00000000000000e+00 -4.89312840954725e-01 
+7.40971571481836e-01 0.00000000000000e+00 -4.89312840954725e-01 
+task_optimize driver task_energy%end%cartesian coordinates%3 3%double
+task_optimize driver task_energy%begin%atomic charges%3%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 
+task_optimize driver task_energy%end%atomic charges%3%double
+task_optimize driver task_energy%begin%atomic tags%3%char
+O
+H
+H
+task_optimize driver task_energy%end%atomic tags%3%char
+task_optimize driver task_energy%begin%group name%1%char
+C2v
+task_optimize driver task_energy%end%group name%1%char
+task_optimize driver task_energy%begin%total energy%1%double
+-7.64083855854872e+01 
+task_optimize driver task_energy%end%total energy%1%double
+task_optimize driver task_energy%begin%exit%2%char
+task_energy
+ok
+task_optimize driver task_energy%end%exit%1%char
+task_optimize driver%begin%entry%1%char
+task_gradient
+task_optimize driver%end%entry%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+load_basis
+task_optimize driver task_gradient%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_gradient load_basis%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+bas_input
+task_optimize driver task_gradient%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_gradient bas_input%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+dft
+task_optimize driver task_gradient%end%entry%1%char
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+1 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-8.54920348420685e+01 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+1.79578086649849e-03 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+2 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-7.25018826983614e-05 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+9.05339561994088e-04 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+3 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-7.27635454893516e-05 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+2.51728267971415e-04 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+4 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-7.17836297781105e-06 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+2.46148676885005e-05 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%iteration counter%1%int
+5 
+task_optimize driver task_gradient dft%end%iteration counter%1%int
+task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double
+-8.13488867379419e-08 
+task_optimize driver task_gradient dft%end%iterative total energy difference%1%double
+task_optimize driver task_gradient dft%begin%iterative total density difference%1%double
+2.11291498118217e-06 
+task_optimize driver task_gradient dft%end%iterative total density difference%1%double
+task_optimize driver task_gradient dft%begin%total dipole%3%double
+-1.94289029309402e-16 0.00000000000000e+00 -8.30313192644845e-01 
+task_optimize driver task_gradient dft%end%total dipole%3%double
+task_optimize driver task_gradient dft%begin%alpha electronic dipole%3%double
+-9.71445146547012e-17 0.00000000000000e+00 -3.51843034638282e-01 
+task_optimize driver task_gradient dft%end%alpha electronic dipole%3%double
+task_optimize driver task_gradient dft%begin%beta electronic dipole%3%double
+-9.71445146547012e-17 0.00000000000000e+00 -3.51843034638282e-01 
+task_optimize driver task_gradient dft%end%beta electronic dipole%3%double
+task_optimize driver task_gradient dft%begin%nuclear dipole%3%double
+0.00000000000000e+00 0.00000000000000e+00 -1.26627123368281e-01 
+task_optimize driver task_gradient dft%end%nuclear dipole%3%double
+task_optimize driver task_gradient dft%begin%total quadrupole%6%double
+-3.21904519935909e+00 0.00000000000000e+00 1.80411241501588e-16 -5.35719090375613e+00 
+0.00000000000000e+00 -4.41387230133232e+00 
+task_optimize driver task_gradient dft%end%total quadrupole%6%double
+task_optimize driver task_gradient dft%begin%alpha electronic quadrupole%6%double
+-3.65579843467276e+00 0.00000000000000e+00 9.02056207507940e-17 -2.67859545187807e+00 
+0.00000000000000e+00 -3.25563425166804e+00 
+task_optimize driver task_gradient dft%end%alpha electronic quadrupole%6%double
+task_optimize driver task_gradient dft%begin%beta electronic quadrupole%6%double
+-3.65579843467276e+00 0.00000000000000e+00 9.02056207507940e-17 -2.67859545187807e+00 
+0.00000000000000e+00 -3.25563425166804e+00 
+task_optimize driver task_gradient dft%end%beta electronic quadrupole%6%double
+task_optimize driver task_gradient dft%begin%nuclear quadrupole%6%double
+4.09255166998643e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 2.09739620200375e+00 
+task_optimize driver task_gradient dft%end%nuclear quadrupole%6%double
+task_optimize driver task_gradient dft%begin%total energy%1%double
+-7.64089290431362e+01 
+task_optimize driver task_gradient dft%end%total energy%1%double
+task_optimize driver task_gradient dft%begin%nuclear repulsion energy%1%double
+9.08325832407234e+00 
+task_optimize driver task_gradient dft%end%nuclear repulsion energy%1%double
+task_optimize driver task_gradient dft%begin%coulomb energy%1%double
+4.67749147212730e+01 
+task_optimize driver task_gradient dft%end%coulomb energy%1%double
+task_optimize driver task_gradient dft%begin%exchange energy%1%double
+-9.34255032579398e+00 
+task_optimize driver task_gradient dft%end%exchange energy%1%double
+task_optimize driver task_gradient dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_gradient dft%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+dft
+task_optimize driver task_gradient%end%entry%1%char
+task_optimize driver task_gradient dft%begin%entry%1%char
+load_basis
+task_optimize driver task_gradient dft%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient dft load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_gradient dft load_basis%end%exit%1%char
+task_optimize driver task_gradient dft%begin%entry%1%char
+bas_input
+task_optimize driver task_gradient dft%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient dft bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_gradient dft bas_input%end%exit%1%char
+task_optimize driver task_gradient dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_gradient dft%end%exit%1%char
+task_optimize driver task_gradient%begin%cartesian coordinates%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.14427401029604e-01 
+-7.56977989900282e-01 0.00000000000000e+00 -4.91213700514802e-01 
+7.56977989900282e-01 0.00000000000000e+00 -4.91213700514802e-01 
+task_optimize driver task_gradient%end%cartesian coordinates%3 3%double
+task_optimize driver task_gradient%begin%atomic charges%3%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 
+task_optimize driver task_gradient%end%atomic charges%3%double
+task_optimize driver task_gradient%begin%atomic tags%3%char
+O
+H
+H
+task_optimize driver task_gradient%end%atomic tags%3%char
+task_optimize driver task_gradient%begin%group name%1%char
+C2v
+task_optimize driver task_gradient%end%group name%1%char
+task_optimize driver task_gradient%begin%total energy%1%double
+-7.64089290431362e+01 
+task_optimize driver task_gradient%end%total energy%1%double
+task_optimize driver task_gradient%begin%total gradient%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 2.71445532955211e-03 
+9.02892686277523e-04 0.00000000000000e+00 -1.35722766477148e-03 
+-9.02892686277523e-04 0.00000000000000e+00 -1.35722766477148e-03 
+task_optimize driver task_gradient%end%total gradient%3 3%double
+task_optimize driver task_gradient%begin%gradient norm%1%double
+3.56129639457920e-03 
+task_optimize driver task_gradient%end%gradient norm%1%double
+task_optimize driver task_gradient%begin%gradient max%1%double
+2.71445532955211e-03 
+task_optimize driver task_gradient%end%gradient max%1%double
+task_optimize driver task_gradient%begin%cpu time%1%double
+4.57102000000000e-01 
+task_optimize driver task_gradient%end%cpu time%1%double
+task_optimize driver task_gradient%begin%wall time%1%double
+2.45122430000000e-01 
+task_optimize driver task_gradient%end%wall time%1%double
+task_optimize driver task_gradient%begin%exit%2%char
+task_gradient
+ok
+task_optimize driver task_gradient%end%exit%1%char
+task_optimize driver%begin%entry%1%char
+task_energy
+task_optimize driver%end%entry%1%char
+task_optimize driver task_energy%begin%entry%1%char
+load_basis
+task_optimize driver task_energy%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_energy load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_energy load_basis%end%exit%1%char
+task_optimize driver task_energy%begin%entry%1%char
+bas_input
+task_optimize driver task_energy%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_energy bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_energy bas_input%end%exit%1%char
+task_optimize driver task_energy%begin%entry%1%char
+dft
+task_optimize driver task_energy%end%entry%1%char
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+1 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-8.54970189677320e+01 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+5.24572477364965e-04 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+2 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-1.01921142885431e-05 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+1.33706117574103e-04 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+3 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+6.87189469772420e-08 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+7.38489927197369e-05 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+4 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-7.54168013372691e-07 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+4.02560343859249e-06 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%total dipole%3%double
+-1.52655665885959e-16 0.00000000000000e+00 -8.24423326533863e-01 
+task_optimize driver task_energy dft%end%total dipole%3%double
+task_optimize driver task_energy dft%begin%alpha electronic dipole%3%double
+-7.63278329429795e-17 0.00000000000000e+00 -3.18510623207478e-01 
+task_optimize driver task_energy dft%end%alpha electronic dipole%3%double
+task_optimize driver task_energy dft%begin%beta electronic dipole%3%double
+-7.63278329429795e-17 0.00000000000000e+00 -3.18510623207478e-01 
+task_optimize driver task_energy dft%end%beta electronic dipole%3%double
+task_optimize driver task_energy dft%begin%nuclear dipole%3%double
+0.00000000000000e+00 0.00000000000000e+00 -1.87402080118907e-01 
+task_optimize driver task_energy dft%end%nuclear dipole%3%double
+task_optimize driver task_energy dft%begin%total quadrupole%6%double
+-3.18728077461199e+00 0.00000000000000e+00 1.66533453693773e-16 -5.35584001823080e+00 
+0.00000000000000e+00 -4.42219046433411e+00 
+task_optimize driver task_energy dft%end%total quadrupole%6%double
+task_optimize driver task_energy dft%begin%alpha electronic quadrupole%6%double
+-3.66427594380899e+00 0.00000000000000e+00 8.32667268468867e-17 -2.67792000911540e+00 
+0.00000000000000e+00 -3.23703526778643e+00 
+task_optimize driver task_energy dft%end%alpha electronic quadrupole%6%double
+task_optimize driver task_energy dft%begin%beta electronic quadrupole%6%double
+-3.66427594380899e+00 0.00000000000000e+00 8.32667268468867e-17 -2.67792000911540e+00 
+0.00000000000000e+00 -3.23703526778643e+00 
+task_optimize driver task_energy dft%end%beta electronic quadrupole%6%double
+task_optimize driver task_energy dft%begin%nuclear quadrupole%6%double
+4.14127111300599e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 2.05188007123875e+00 
+task_optimize driver task_energy dft%end%nuclear quadrupole%6%double
+task_optimize driver task_energy dft%begin%total energy%1%double
+-7.64089545246462e+01 
+task_optimize driver task_energy dft%end%total energy%1%double
+task_optimize driver task_energy dft%begin%nuclear repulsion energy%1%double
+9.08807532064917e+00 
+task_optimize driver task_energy dft%end%nuclear repulsion energy%1%double
+task_optimize driver task_energy dft%begin%coulomb energy%1%double
+4.67833044351944e+01 
+task_optimize driver task_energy dft%end%coulomb energy%1%double
+task_optimize driver task_energy dft%begin%exchange energy%1%double
+-9.34336079561561e+00 
+task_optimize driver task_energy dft%end%exchange energy%1%double
+task_optimize driver task_energy dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_energy dft%end%exit%1%char
+task_optimize driver task_energy%begin%cpu time%1%double
+2.31308000000000e-01 
+task_optimize driver task_energy%end%cpu time%1%double
+task_optimize driver task_energy%begin%wall time%1%double
+1.31020758000000e-01 
+task_optimize driver task_energy%end%wall time%1%double
+task_optimize driver task_energy%begin%cartesian coordinates%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.09833011826551e-01 
+-7.61470350670844e-01 0.00000000000000e+00 -4.88916505913276e-01 
+7.61470350670844e-01 0.00000000000000e+00 -4.88916505913276e-01 
+task_optimize driver task_energy%end%cartesian coordinates%3 3%double
+task_optimize driver task_energy%begin%atomic charges%3%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 
+task_optimize driver task_energy%end%atomic charges%3%double
+task_optimize driver task_energy%begin%atomic tags%3%char
+O
+H
+H
+task_optimize driver task_energy%end%atomic tags%3%char
+task_optimize driver task_energy%begin%group name%1%char
+C2v
+task_optimize driver task_energy%end%group name%1%char
+task_optimize driver task_energy%begin%total energy%1%double
+-7.64089545246462e+01 
+task_optimize driver task_energy%end%total energy%1%double
+task_optimize driver task_energy%begin%exit%2%char
+task_energy
+ok
+task_optimize driver task_energy%end%exit%1%char
+task_optimize driver%begin%entry%1%char
+task_gradient
+task_optimize driver%end%entry%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+load_basis
+task_optimize driver task_gradient%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_gradient load_basis%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+bas_input
+task_optimize driver task_gradient%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_gradient bas_input%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+dft
+task_optimize driver task_gradient%end%entry%1%char
+task_optimize driver task_gradient dft%begin%entry%1%char
+load_basis
+task_optimize driver task_gradient dft%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient dft load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_gradient dft load_basis%end%exit%1%char
+task_optimize driver task_gradient dft%begin%entry%1%char
+bas_input
+task_optimize driver task_gradient dft%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient dft bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_gradient dft bas_input%end%exit%1%char
+task_optimize driver task_gradient dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_gradient dft%end%exit%1%char
+task_optimize driver task_gradient%begin%cartesian coordinates%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.09833011826551e-01 
+-7.61470350670844e-01 0.00000000000000e+00 -4.88916505913276e-01 
+7.61470350670844e-01 0.00000000000000e+00 -4.88916505913276e-01 
+task_optimize driver task_gradient%end%cartesian coordinates%3 3%double
+task_optimize driver task_gradient%begin%atomic charges%3%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 
+task_optimize driver task_gradient%end%atomic charges%3%double
+task_optimize driver task_gradient%begin%atomic tags%3%char
+O
+H
+H
+task_optimize driver task_gradient%end%atomic tags%3%char
+task_optimize driver task_gradient%begin%group name%1%char
+C2v
+task_optimize driver task_gradient%end%group name%1%char
+task_optimize driver task_gradient%begin%total energy%1%double
+-7.64089545246462e+01 
+task_optimize driver task_gradient%end%total energy%1%double
+task_optimize driver task_gradient%begin%total gradient%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 -4.53907042776702e-05 
+5.82482352712299e-05 0.00000000000000e+00 2.26953521394735e-05 
+-5.82482352712299e-05 0.00000000000000e+00 2.26953521394735e-05 
+task_optimize driver task_gradient%end%total gradient%3 3%double
+task_optimize driver task_gradient%begin%gradient norm%1%double
+9.93790112484393e-05 
+task_optimize driver task_gradient%end%gradient norm%1%double
+task_optimize driver task_gradient%begin%gradient max%1%double
+5.82482352712299e-05 
+task_optimize driver task_gradient%end%gradient max%1%double
+task_optimize driver task_gradient%begin%cpu time%1%double
+2.52138000000000e-01 
+task_optimize driver task_gradient%end%cpu time%1%double
+task_optimize driver task_gradient%begin%wall time%1%double
+1.10058754000000e-01 
+task_optimize driver task_gradient%end%wall time%1%double
+task_optimize driver task_gradient%begin%exit%2%char
+task_gradient
+ok
+task_optimize driver task_gradient%end%exit%1%char
+task_optimize driver%begin%entry%1%char
+task_energy
+task_optimize driver%end%entry%1%char
+task_optimize driver task_energy%begin%entry%1%char
+load_basis
+task_optimize driver task_energy%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_energy load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_energy load_basis%end%exit%1%char
+task_optimize driver task_energy%begin%entry%1%char
+bas_input
+task_optimize driver task_energy%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_energy bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_energy bas_input%end%exit%1%char
+task_optimize driver task_energy%begin%entry%1%char
+dft
+task_optimize driver task_energy%end%entry%1%char
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+1 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-8.54963709786974e+01 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+6.53747588928579e-06 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%iteration counter%1%int
+2 
+task_optimize driver task_energy dft%end%iteration counter%1%int
+task_optimize driver task_energy dft%begin%iterative total energy difference%1%double
+-1.60285651418235e-09 
+task_optimize driver task_energy dft%end%iterative total energy difference%1%double
+task_optimize driver task_energy dft%begin%iterative total density difference%1%double
+3.81630626819771e-06 
+task_optimize driver task_energy dft%end%iterative total density difference%1%double
+task_optimize driver task_energy dft%begin%total dipole%3%double
+-1.66533453693773e-16 0.00000000000000e+00 -8.24399635321932e-01 
+task_optimize driver task_energy dft%end%total dipole%3%double
+task_optimize driver task_energy dft%begin%alpha electronic dipole%3%double
+-8.32667268468867e-17 0.00000000000000e+00 -3.18432122716343e-01 
+task_optimize driver task_energy dft%end%alpha electronic dipole%3%double
+task_optimize driver task_energy dft%begin%beta electronic dipole%3%double
+-8.32667268468867e-17 0.00000000000000e+00 -3.18432122716343e-01 
+task_optimize driver task_energy dft%end%beta electronic dipole%3%double
+task_optimize driver task_energy dft%begin%nuclear dipole%3%double
+0.00000000000000e+00 0.00000000000000e+00 -1.87535389889245e-01 
+task_optimize driver task_energy dft%end%nuclear dipole%3%double
+task_optimize driver task_energy dft%begin%total quadrupole%6%double
+-3.18687113246760e+00 0.00000000000000e+00 -1.38777878078145e-16 -5.35590995275359e+00 
+0.00000000000000e+00 -4.42231180471760e+00 
+task_optimize driver task_energy dft%end%total quadrupole%6%double
+task_optimize driver task_energy dft%begin%alpha electronic quadrupole%6%double
+-3.66460655924322e+00 0.00000000000000e+00 -6.93889390390723e-17 -2.67795497637680e+00 
+0.00000000000000e+00 -3.23704672245503e+00 
+task_optimize driver task_energy dft%end%alpha electronic quadrupole%6%double
+task_optimize driver task_energy dft%begin%beta electronic quadrupole%6%double
+-3.66460655924322e+00 0.00000000000000e+00 -6.93889390390723e-17 -2.67795497637680e+00 
+0.00000000000000e+00 -3.23704672245503e+00 
+task_optimize driver task_energy dft%end%beta electronic quadrupole%6%double
+task_optimize driver task_energy dft%begin%nuclear quadrupole%6%double
+4.14234198601883e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 2.05178164019245e+00 
+task_optimize driver task_energy dft%end%nuclear quadrupole%6%double
+task_optimize driver task_energy dft%begin%total energy%1%double
+-7.64089545346829e+01 
+task_optimize driver task_energy dft%end%total energy%1%double
+task_optimize driver task_energy dft%begin%nuclear repulsion energy%1%double
+9.08741644561732e+00 
+task_optimize driver task_energy dft%end%nuclear repulsion energy%1%double
+task_optimize driver task_energy dft%begin%coulomb energy%1%double
+4.67822220846807e+01 
+task_optimize driver task_energy dft%end%coulomb energy%1%double
+task_optimize driver task_energy dft%begin%exchange energy%1%double
+-9.34322921699318e+00 
+task_optimize driver task_energy dft%end%exchange energy%1%double
+task_optimize driver task_energy dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_energy dft%end%exit%1%char
+task_optimize driver task_energy%begin%cpu time%1%double
+1.45681000000000e-01 
+task_optimize driver task_energy%end%cpu time%1%double
+task_optimize driver task_energy%begin%wall time%1%double
+1.12870080000000e-01 
+task_optimize driver task_energy%end%wall time%1%double
+task_optimize driver task_energy%begin%cartesian coordinates%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.09822934041189e-01 
+-7.61568796935052e-01 0.00000000000000e+00 -4.88911467020595e-01 
+7.61568796935052e-01 0.00000000000000e+00 -4.88911467020595e-01 
+task_optimize driver task_energy%end%cartesian coordinates%3 3%double
+task_optimize driver task_energy%begin%atomic charges%3%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 
+task_optimize driver task_energy%end%atomic charges%3%double
+task_optimize driver task_energy%begin%atomic tags%3%char
+O
+H
+H
+task_optimize driver task_energy%end%atomic tags%3%char
+task_optimize driver task_energy%begin%group name%1%char
+C2v
+task_optimize driver task_energy%end%group name%1%char
+task_optimize driver task_energy%begin%total energy%1%double
+-7.64089545346829e+01 
+task_optimize driver task_energy%end%total energy%1%double
+task_optimize driver task_energy%begin%exit%2%char
+task_energy
+ok
+task_optimize driver task_energy%end%exit%1%char
+task_optimize driver%begin%entry%1%char
+task_gradient
+task_optimize driver%end%entry%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+load_basis
+task_optimize driver task_gradient%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_gradient load_basis%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+bas_input
+task_optimize driver task_gradient%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_gradient bas_input%end%exit%1%char
+task_optimize driver task_gradient%begin%entry%1%char
+dft
+task_optimize driver task_gradient%end%entry%1%char
+task_optimize driver task_gradient dft%begin%entry%1%char
+load_basis
+task_optimize driver task_gradient dft%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient dft load_basis%begin%exit%2%char
+load_basis
+ok
+task_optimize driver task_gradient dft load_basis%end%exit%1%char
+task_optimize driver task_gradient dft%begin%entry%1%char
+bas_input
+task_optimize driver task_gradient dft%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_optimize driver task_gradient dft bas_input%begin%exit%2%char
+bas_input
+ok
+task_optimize driver task_gradient dft bas_input%end%exit%1%char
+task_optimize driver task_gradient dft%begin%exit%2%char
+dft
+ok
+task_optimize driver task_gradient dft%end%exit%1%char
+task_optimize driver task_gradient%begin%cartesian coordinates%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.09822934041189e-01 
+-7.61568796935052e-01 0.00000000000000e+00 -4.88911467020595e-01 
+7.61568796935052e-01 0.00000000000000e+00 -4.88911467020595e-01 
+task_optimize driver task_gradient%end%cartesian coordinates%3 3%double
+task_optimize driver task_gradient%begin%atomic charges%3%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 
+task_optimize driver task_gradient%end%atomic charges%3%double
+task_optimize driver task_gradient%begin%atomic tags%3%char
+O
+H
+H
+task_optimize driver task_gradient%end%atomic tags%3%char
+task_optimize driver task_gradient%begin%group name%1%char
+C2v
+task_optimize driver task_gradient%end%group name%1%char
+task_optimize driver task_gradient%begin%total energy%1%double
+-7.64089545346829e+01 
+task_optimize driver task_gradient%end%total energy%1%double
+task_optimize driver task_gradient%begin%total gradient%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.47553891991503e-05 
+-9.38124457094958e-06 0.00000000000000e+00 -7.37769459815962e-06 
+9.38124457094958e-06 0.00000000000000e+00 -7.37769459815962e-06 
+task_optimize driver task_gradient%end%total gradient%3 3%double
+task_optimize driver task_gradient%begin%gradient norm%1%double
+2.24186923121259e-05 
+task_optimize driver task_gradient%end%gradient norm%1%double
+task_optimize driver task_gradient%begin%gradient max%1%double
+1.47553891991503e-05 
+task_optimize driver task_gradient%end%gradient max%1%double
+task_optimize driver task_gradient%begin%cpu time%1%double
+3.15736000000000e-01 
+task_optimize driver task_gradient%end%cpu time%1%double
+task_optimize driver task_gradient%begin%wall time%1%double
+1.48597729000000e-01 
+task_optimize driver task_gradient%end%wall time%1%double
+task_optimize driver task_gradient%begin%exit%2%char
+task_gradient
+ok
+task_optimize driver task_gradient%end%exit%1%char
+task_optimize driver%begin%exit%2%char
+driver
+ok
+task_optimize driver%end%exit%1%char
+task_optimize%begin%cpu time%1%double
+2.37776100000000e+00 
+task_optimize%end%cpu time%1%double
+task_optimize%begin%wall time%1%double
+1.88200510500000e+00 
+task_optimize%end%wall time%1%double
+task_optimize%begin%exit%2%char
+task_optimize
+ok
+task_optimize%end%exit%1%char
+%begin%single task cpu time%1%double
+2.37790600000000e+00 
+%end%single task cpu time%1%double
+%begin%single task wall time%1%double
+1.92018352300000e+00 
+%end%single task wall time%1%double
+%begin%entry%1%char
+task_frequencies
+%end%entry%1%char
+task_frequencies%begin%entry%1%char
+task_hessian
+task_frequencies%end%entry%1%char
+task_frequencies task_hessian%begin%entry%1%char
+task_hessian
+task_frequencies task_hessian%end%entry%1%char
+task_frequencies task_hessian task_hessian%begin%entry%1%char
+task_energy
+task_frequencies task_hessian task_hessian%end%entry%1%char
+task_frequencies task_hessian task_hessian task_energy%begin%entry%1%char
+load_basis
+task_frequencies task_hessian task_hessian task_energy%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_frequencies task_hessian task_hessian task_energy load_basis%begin%exit%2%char
+load_basis
+ok
+task_frequencies task_hessian task_hessian task_energy load_basis%end%exit%1%char
+task_frequencies task_hessian task_hessian task_energy%begin%entry%1%char
+bas_input
+task_frequencies task_hessian task_hessian task_energy%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_frequencies task_hessian task_hessian task_energy bas_input%begin%exit%2%char
+bas_input
+ok
+task_frequencies task_hessian task_hessian task_energy bas_input%end%exit%1%char
+task_frequencies task_hessian task_hessian task_energy%begin%entry%1%char
+dft
+task_frequencies task_hessian task_hessian task_energy%end%entry%1%char
+task_frequencies task_hessian task_hessian task_energy dft%begin%iteration counter%1%int
+1 
+task_frequencies task_hessian task_hessian task_energy dft%end%iteration counter%1%int
+task_frequencies task_hessian task_hessian task_energy dft%begin%iterative total energy difference%1%double
+-8.54963703870946e+01 
+task_frequencies task_hessian task_hessian task_energy dft%end%iterative total energy difference%1%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%iterative total density difference%1%double
+2.83825845873730e-06 
+task_frequencies task_hessian task_hessian task_energy dft%end%iterative total density difference%1%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%iteration counter%1%int
+2 
+task_frequencies task_hessian task_hessian task_energy dft%end%iteration counter%1%int
+task_frequencies task_hessian task_hessian task_energy dft%begin%iterative total energy difference%1%double
+2.07606376534386e-10 
+task_frequencies task_hessian task_hessian task_energy dft%end%iterative total energy difference%1%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%iterative total density difference%1%double
+1.66013839923340e-06 
+task_frequencies task_hessian task_hessian task_energy dft%end%iterative total density difference%1%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%total dipole%3%double
+3.78102271714198e-11 3.79269811824956e-11 -8.24378831796340e-01 
+task_frequencies task_hessian task_hessian task_energy dft%end%total dipole%3%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%alpha electronic dipole%3%double
+1.89051135857099e-11 1.89634905912478e-11 -3.18421720953547e-01 
+task_frequencies task_hessian task_hessian task_energy dft%end%alpha electronic dipole%3%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%beta electronic dipole%3%double
+1.89051135857099e-11 1.89634905912478e-11 -3.18421720953547e-01 
+task_frequencies task_hessian task_hessian task_energy dft%end%beta electronic dipole%3%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%nuclear dipole%3%double
+0.00000000000000e+00 0.00000000000000e+00 -1.87535389889245e-01 
+task_frequencies task_hessian task_hessian task_energy dft%end%nuclear dipole%3%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%total quadrupole%6%double
+-3.18692191569188e+00 6.15539772067781e-11 -8.91477308639921e-11 -5.35593494488874e+00 
+-9.78924305473362e-12 -4.42234629638428e+00 
+task_frequencies task_hessian task_hessian task_energy dft%end%total quadrupole%6%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%alpha electronic quadrupole%6%double
+-3.66463195085535e+00 3.07769886033890e-11 -4.45738654319960e-11 -2.67796747244437e+00 
+-4.89462152736681e-12 -3.23706396828837e+00 
+task_frequencies task_hessian task_hessian task_energy dft%end%alpha electronic quadrupole%6%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%beta electronic quadrupole%6%double
+-3.66463195085535e+00 3.07769886033890e-11 -4.45738654319960e-11 -2.67796747244437e+00 
+-4.89462152736681e-12 -3.23706396828837e+00 
+task_frequencies task_hessian task_hessian task_energy dft%end%beta electronic quadrupole%6%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%nuclear quadrupole%6%double
+4.14234198601883e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 2.05178164019245e+00 
+task_frequencies task_hessian task_hessian task_energy dft%end%nuclear quadrupole%6%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital energies dft alpha%19%double
+-1.91381739020445e+01 -9.97871415259699e-01 -5.17126272999429e-01 -3.72215041414825e-01 
+-2.91187869529504e-01 6.25928411350425e-02 1.48110976897424e-01 7.72449560701018e-01 
+8.60904224222932e-01 8.90780016089291e-01 8.95089076319180e-01 1.06577952139719e+00 
+1.19343329070276e+00 1.72910509812690e+00 1.74637978757145e+00 1.77981037003248e+00 
+2.28054623815920e+00 2.57706625079684e+00 3.55189216272637e+00 
+task_frequencies task_hessian task_hessian task_energy dft%end%molecular orbital energies dft alpha%19%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital occupations dft alpha%19%double
+2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 
+2.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+task_frequencies task_hessian task_hessian task_energy dft%end%molecular orbital occupations dft alpha%19%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital symmetries dft alpha%19%int
+1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 
+task_frequencies task_hessian task_hessian task_energy dft%end%molecular orbital symmetries dft alpha%19%int
+task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital range dft alpha%2%int
+1 19 
+task_frequencies task_hessian task_hessian task_energy dft%end%molecular orbital range dft alpha%2%int
+task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital vectors dft alpha%19 19%double
+ 0.993 0.026 2*0.0 -0.001 0.010 3*0.0 -0.008 2*0.0 -0.008 0.0 -0.008 0.0 -0.001 0.0
+ -0.001
+ -0.210 0.469 2*0.0 -0.128 0.440 2*0.0 -0.061 0.019 2*0.0 -0.011 0.0 0.016
+ 0.139 0.006 0.139 0.006
+ 2*0.0 0.517 3*0.0 0.270 4*0.0 -0.071 3*0.0 -0.237 -0.142 0.237 0.142
+ -0.088 0.177 2*0.0 0.552 0.410 2*0.0 0.372 5*0.0 -0.052 -0.144 -0.114 -0.144
+ -0.114
+ 3*0.0 0.645 3*0.0 0.506 5*0.0 -0.061 5*0.0
+ -0.101 0.119 2*0.0 -0.281 1.258 2*0.0 -0.477 -0.045 2*0.0 -0.058 0.0 -0.027
+ -0.096 -0.969 -0.096 -0.969
+ 2*0.0 0.413 3*0.0 0.759 4*0.0 -0.032 3*0.0 0.107 1.278 -0.107 -1.278
+ 2*0.0 0.172 3*0.0 0.430 4*0.0 0.340 3*0.0 0.840 -0.655 -0.840 0.655
+ 0.038 -0.136 2*0.0 0.708 0.136 2*0.0 -0.383 0.153 2*0.0 -0.119 0.0 0.012
+ 0.712 -0.552 0.712 -0.552
+ 3*0.0 0.959 3*0.0 -1.039 5*0.0 0.028 5*0.0
+ 0.011 -0.836 2*0.0 -0.558 1.410 2*0.0 0.828 -0.157 2*0.0 -0.327 0.0 -0.277
+ 0.468 -0.373 0.468 -0.373
+ 2*0.0 -0.989 3*0.0 1.628 4*0.0 0.028 3*0.0 -0.019 0.927 0.019 -0.927
+ -0.082 -1.457 2*0.0 0.403 3.597 2*0.0 -1.106 -0.658 2*0.0 -0.250 0.0 -0.393
+ -0.352 -0.773 -0.352 -0.773
+ 0.007 0.090 2*0.0 -0.009 -0.252 2*0.0 0.144 -0.596 2*0.0 -0.344 0.0 1.007
+ 0.082 0.042 0.082 0.042
+ 10*0.0 1.732 8*0.0
+ 3*0.0 0.007 3*0.0 0.035 5*0.0 1.731 5*0.0
+ -0.052 -0.515 2*0.0 0.063 1.539 2*0.0 -0.739 0.736 2*0.0 -1.131 0.0 0.071
+ -0.812 -0.141 -0.812 -0.141
+ 2*0.0 0.037 3*0.0 -0.842 4*0.0 2.203 3*0.0 -0.923 0.050 0.923 -0.050
+ -0.468 0.287 2*0.0 0.117 3.689 2*0.0 -0.334 -1.526 2*0.0 -1.579 0.0 -1.550
+ 0.116 -0.555 0.116 -0.555
+task_frequencies task_hessian task_hessian task_energy dft%end%molecular orbital vectors dft alpha%19 19%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%total energy%1%double
+-7.64089539412697e+01 
+task_frequencies task_hessian task_hessian task_energy dft%end%total energy%1%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%nuclear repulsion energy%1%double
+9.08741644561732e+00 
+task_frequencies task_hessian task_hessian task_energy dft%end%nuclear repulsion energy%1%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%coulomb energy%1%double
+4.67823363642995e+01 
+task_frequencies task_hessian task_hessian task_energy dft%end%coulomb energy%1%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%exchange energy%1%double
+-9.34324287610150e+00 
+task_frequencies task_hessian task_hessian task_energy dft%end%exchange energy%1%double
+task_frequencies task_hessian task_hessian task_energy dft%begin%exit%2%char
+dft
+ok
+task_frequencies task_hessian task_hessian task_energy dft%end%exit%1%char
+task_frequencies task_hessian task_hessian task_energy%begin%cpu time%1%double
+4.93545000000000e-01 
+task_frequencies task_hessian task_hessian task_energy%end%cpu time%1%double
+task_frequencies task_hessian task_hessian task_energy%begin%wall time%1%double
+3.10937283000000e-01 
+task_frequencies task_hessian task_hessian task_energy%end%wall time%1%double
+task_frequencies task_hessian task_hessian task_energy%begin%cartesian coordinates%3 3%double
+0.00000000000000e+00 0.00000000000000e+00 1.09822934041189e-01 
+-7.61568796935052e-01 0.00000000000000e+00 -4.88911467020595e-01 
+7.61568796935052e-01 0.00000000000000e+00 -4.88911467020595e-01 
+task_frequencies task_hessian task_hessian task_energy%end%cartesian coordinates%3 3%double
+task_frequencies task_hessian task_hessian task_energy%begin%atomic charges%3%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 
+task_frequencies task_hessian task_hessian task_energy%end%atomic charges%3%double
+task_frequencies task_hessian task_hessian task_energy%begin%atomic tags%3%char
+O
+H
+H
+task_frequencies task_hessian task_hessian task_energy%end%atomic tags%3%char
+task_frequencies task_hessian task_hessian task_energy%begin%group name%1%char
+C1
+task_frequencies task_hessian task_hessian task_energy%end%group name%1%char
+task_frequencies task_hessian task_hessian task_energy%begin%total energy%1%double
+-7.64089539412697e+01 
+task_frequencies task_hessian task_hessian task_energy%end%total energy%1%double
+task_frequencies task_hessian task_hessian task_energy%begin%exit%2%char
+task_energy
+ok
+task_frequencies task_hessian task_hessian task_energy%end%exit%1%char
+task_frequencies task_hessian task_hessian%begin%entry%1%char
+load_basis
+task_frequencies task_hessian task_hessian%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_frequencies task_hessian task_hessian load_basis%begin%exit%2%char
+load_basis
+ok
+task_frequencies task_hessian task_hessian load_basis%end%exit%1%char
+task_frequencies task_hessian task_hessian%begin%entry%1%char
+bas_input
+task_frequencies task_hessian task_hessian%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_frequencies task_hessian task_hessian bas_input%begin%exit%2%char
+bas_input
+ok
+task_frequencies task_hessian task_hessian bas_input%end%exit%1%char
+task_frequencies task_hessian task_hessian%begin%entry%1%char
+load_basis
+task_frequencies task_hessian task_hessian%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_frequencies task_hessian task_hessian load_basis%begin%exit%2%char
+load_basis
+ok
+task_frequencies task_hessian task_hessian load_basis%end%exit%1%char
+task_frequencies task_hessian task_hessian%begin%entry%1%char
+bas_input
+task_frequencies task_hessian task_hessian%end%entry%1%char
+basis "ao basis" cartesian
+ O                s
+     5.484672E+03     1.831100E-03
+     8.252350E+02     1.395010E-02
+     1.880470E+02     6.844510E-02
+     5.296450E+01     2.327143E-01
+     1.689757E+01     4.701930E-01
+     5.799635E+00     3.585209E-01
+ O                s
+     1.553962E+01    -1.107775E-01
+     3.599934E+00    -1.480263E-01
+     1.013762E+00     1.130767E+00
+ O                p
+     1.553962E+01     7.087430E-02
+     3.599934E+00     3.397528E-01
+     1.013762E+00     7.271586E-01
+ O                s
+     2.700058E-01     1.000000E+00
+ O                p
+     2.700058E-01     1.000000E+00
+ O                d
+     8.000000E-01     1.000000E+00
+ H                s
+     1.873114E+01     3.349460E-02
+     2.825394E+00     2.347270E-01
+     6.401217E-01     8.137573E-01
+ H                s
+     1.612778E-01     1.000000E+00
+end
+task_frequencies task_hessian task_hessian bas_input%begin%exit%2%char
+bas_input
+ok
+task_frequencies task_hessian task_hessian bas_input%end%exit%1%char
+task_frequencies task_hessian task_hessian%begin%cpu time%1%double
+1.97129966000000e+02 
+task_frequencies task_hessian task_hessian%end%cpu time%1%double
+task_frequencies task_hessian task_hessian%begin%wall time%1%double
+5.49861448720000e+01 
+task_frequencies task_hessian task_hessian%end%wall time%1%double
+task_frequencies task_hessian task_hessian%begin%exit%2%char
+task_hessian
+ok
+task_frequencies task_hessian task_hessian%end%exit%1%char
+task_frequencies task_hessian%begin%frequencies%9%double
+-4.59821283367232e+00 -3.31779455885383e+00 2.05161355809423e+00 1.13083522951752e+01 
+1.29354626416911e+01 1.36772996230441e+01 1.71303991283441e+03 3.72700399002442e+03 
+3.84896859154557e+03 
+task_frequencies task_hessian%end%frequencies%9%double
+task_frequencies task_hessian%begin%normal modes%9 9%double
+2.36718051194229e-01 -2.86388549601128e-04 -7.77525859922720e-04 2.26450463441964e-01 
+-2.58584506489533e-04 1.22819795489641e-02 2.26450453727130e-01 -2.44578727289857e-04 
+-1.38370498623346e-02 
+-7.91852077233247e-04 -4.22411392641734e-04 -2.35631596915209e-01 -6.55789402881495e-04 
+-4.27937836813993e-04 -2.35804245894311e-01 -6.54825255015301e-04 -4.14846672736112e-04 
+-2.35456899340252e-01 
+2.80352725242123e-04 2.34689094203661e-01 -4.23195146372806e-04 2.87178887034509e-04 
+2.42985437742437e-01 -4.31878236071139e-04 2.87180403326077e-04 2.42994249437584e-01 
+-4.14510989764050e-04 
+1.32670525265097e-05 8.62592465290429e-02 -5.05652767046817e-06 2.15949497375615e-05 
+-6.61118151671320e-01 -1.56470877714685e-05 2.15907689836326e-05 -6.61112649127294e-01 
+5.53125314589615e-06 
+4.43449662302978e-02 1.16979736343882e-05 -5.43901276368653e-05 -4.00480121810145e-01 
+3.70820554822038e-04 5.65744764961213e-01 -4.00480142098168e-01 -3.76754757251409e-04 
+-5.65853533848619e-01 
+-2.11850093393841e-05 1.79196816852448e-06 -2.17131093213441e-06 2.14774218989930e-04 
+7.04355190430673e-01 -3.02300963791941e-04 2.14773488928083e-04 -7.04357324984225e-01 
+2.97959305658862e-04 
+5.84262507262763e-09 6.30816291199895e-10 -6.78438338252672e-02 -4.12010307780112e-01 
+-1.94891365491517e-09 5.38368476884906e-01 4.12010295262917e-01 -1.66061545708800e-09 
+5.38368488443495e-01 
+1.75251860585702e-09 -9.65461710969102e-11 4.89292065912259e-02 -5.71284002781859e-01 
+-5.20437123616532e-10 -3.88271428194048e-01 5.71283962894822e-01 -1.65267072246870e-09 
+-3.88271425966762e-01 
+-6.72106471951468e-02 -1.58086411899247e-10 8.80164776317418e-10 5.33341494897972e-01 
+5.52503652324852e-10 4.19307202092046e-01 5.33341537367274e-01 3.10049431487392e-10 
+-4.19307199854415e-01 
+task_frequencies task_hessian%end%normal modes%9 9%double
+task_frequencies task_hessian%begin%intensities%9%double
+5.59666109243365e-05 9.89822653412037e-09 3.65782294609977e-05 2.96527260514858e-01 
+1.05042381736217e-01 2.95612637265651e-08 7.77377543563156e-02 1.73508707436342e-03 
+1.98837596367442e-02 
+task_frequencies task_hessian%end%intensities%9%double
+task_frequencies task_hessian%begin%intensities (debye/ang)2%9%double
+1.29119427884567e-03 2.28359967853926e-07 8.43888880000187e-04 6.84112001736514e+00 
+2.42341138929228e+00 6.82001893071417e-07 1.79347189364183e+00 4.00298404122760e-02 
+4.58734167763277e-01 
+task_frequencies task_hessian%end%intensities (debye/ang)2%9%double
+task_frequencies task_hessian%begin%intensities (KM/mol)%9%double
+5.45590265160607e-02 9.64928186677495e-06 3.56582712105108e-02 2.89069471993525e+02 
+1.02400520521145e+02 2.88177851913596e-05 7.57826162988361e+01 1.69144888594111e+00 
+1.93836745041921e+01 
+task_frequencies task_hessian%end%intensities (KM/mol)%9%double
+task_frequencies task_hessian%begin%projected frequencies%9%double
+-1.38157581726893e-05 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+1.48545956351676e-05 3.00859602656600e-05 1.71302967206259e+03 3.72700147975507e+03 
+3.84895625637949e+03 
+task_frequencies task_hessian%end%projected frequencies%9%double
+task_frequencies task_hessian%begin%projected normal modes%9 9%double
+-2.35790461399903e-01 0.00000000000000e+00 -6.16680919654609e-06 -2.34374173383291e-01 
+0.00000000000000e+00 -1.80763463702126e-03 -2.34374173383291e-01 0.00000000000000e+00 
+1.79530101862814e-03 
+0.00000000000000e+00 2.50039775115346e-01 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+9.96110312774363e-01 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 9.96110312774363e-01 
+0.00000000000000e+00 
+-5.11984380778929e-03 0.00000000000000e+00 -2.34342660762740e-01 4.13830551379419e-02 
+0.00000000000000e+00 -2.93492689123885e-01 4.13830551379419e-02 0.00000000000000e+00 
+-1.75192632401596e-01 
+4.87774289306437e-02 0.00000000000000e+00 -2.46272081517424e-02 -3.93725908794708e-01 
+0.00000000000000e+00 5.38221250118933e-01 -3.93725908794708e-01 0.00000000000000e+00 
+-5.87475666422418e-01 
+5.27307007549903e-10 0.00000000000000e+00 -6.78443044975098e-02 -4.12008969567828e-01 
+0.00000000000000e+00 5.38369031240243e-01 4.12008961199085e-01 0.00000000000000e+00 
+5.38369037819628e-01 
+1.44137966837527e-09 0.00000000000000e+00 4.89291060028917e-02 -5.71284957897490e-01 
+0.00000000000000e+00 -3.88270118831154e-01 5.71284935021754e-01 0.00000000000000e+00 
+-3.88270100846580e-01 
+-6.72108404861385e-02 0.00000000000000e+00 5.17203132942211e-10 5.33342253560778e-01 
+0.00000000000000e+00 4.19305993336593e-01 5.33342284528811e-01 0.00000000000000e+00 
+-4.19306001542051e-01 
+task_frequencies task_hessian%end%projected normal modes%9 9%double
+task_frequencies task_hessian%begin%projected intensities%9%double
+1.06509655496243e-06 3.31899123716887e-02 1.31686963529436e-01 1.31686963543895e-01 
+1.14801546414639e-03 1.03949112117384e-01 7.77378086817847e-02 1.73503274904051e-03 
+1.98839540644442e-02 
+task_frequencies task_hessian%end%projected intensities%9%double
+task_frequencies task_hessian%begin%projected intensities (debye/ang)2%9%double
+2.45726256328969e-05 7.65717706717147e-01 3.03812310768007e+00 3.03812310801365e+00 
+2.64856308940373e-02 2.39818878864237e+00 1.79347314697366e+00 4.00285870838184e-02 
+4.58738653365134e-01 
+task_frequencies task_hessian%end%projected intensities (debye/ang)2%9%double
+task_frequencies task_hessian%begin%projected intensities (KM/mol)%9%double
+1.03830891713136e-03 3.23551717576897e+01 1.28374979588014e+02 1.28374979602109e+02 
+1.11914237997882e+00 1.01334747104852e+02 7.57826692579961e+01 1.69139592692350e+00 
+1.93838640419516e+01 
+task_frequencies task_hessian%end%projected intensities (KM/mol)%9%double
+task_frequencies task_hessian%begin%cpu time%1%double
+1.97134805000000e+02 
+task_frequencies task_hessian%end%cpu time%1%double
+task_frequencies task_hessian%begin%wall time%1%double
+-1.39923575929000e+02 
+task_frequencies task_hessian%end%wall time%1%double
+task_frequencies task_hessian%begin%exit%2%char
+task_frequencies
+ok
+task_frequencies task_hessian%end%exit%1%char
+%begin%single task cpu time%1%double
+1.97134903000000e+02 
+%end%single task cpu time%1%double
+%begin%single task wall time%1%double
+5.49913964730000e+01 
+%end%single task wall time%1%double
+%begin%all tasks cpu time%1%double
+1.99540370000000e+02 
+%end%all tasks cpu time%1%double
+%begin%all tasks wall time%1%double
+5.72222075240000e+01 
+%end%all tasks wall time%1%double

@@ -1,4 +1,5 @@
 #include "scf.hpp"
+#include "align.hpp"
 #include "atom.hpp"
 #include <algorithm>
 #include <cmath>
@@ -574,6 +575,10 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   o.guess_mix = opt.guess_mix && singlet;
   ScfResult R = o.guess_mix ? broken_symmetry_scf(basis, mol, o, guess, sh) : lowest_scf(basis, mol, o, guess, sh);
   if (opt.guess_mix && !singlet) R.broken = ScfResult::Broken::NotSinglet;
+  // Before the improved virtuals, whose hole is the last of a set.  A field
+  // lowers the symmetry.
+  const bool line_up = R.converged && opt.align && !opt.field[0] && !opt.field[1] && !opt.field[2];
+  if (line_up) align_orbitals(basis, mol, R);
   if (opt.ivo) {
     const int n = basis.nbf(), na = R.nalpha;
     // Hunt-Goddard IVO is defined for Hartree-Fock; added to a Kohn-Sham
@@ -588,6 +593,7 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
       R.eps_b = R.eps_a;
       R.C_b = R.C_a;
       R.ivo_applied = true;
+      if (line_up) align_orbitals(basis, mol, R);
     }
   }
   return R;

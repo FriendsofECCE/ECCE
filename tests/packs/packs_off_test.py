@@ -43,7 +43,7 @@ def check(build):
     for pack_txt in sorted((REPO / 'packs').glob('*/pack.txt')):
         spec = build_pack.read_spec(pack_txt)
         name = spec['pack']
-        if spec['pack_only'] or spec.get('offer'):
+        if spec['pack_only'] or (spec.get('offer') and name + '.xml' not in codes_xml):
             continue
         for part, path in build_pack.tree_files(spec):
             root = str(REPO / tree[part.split('/')[0]])

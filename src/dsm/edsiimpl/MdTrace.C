@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "dsm/MdTrace.H"
 #include "dsm/PropertyTask.H"
 #include "tdat/Fragment.H"
@@ -24,12 +26,25 @@ bool assignCell(Fragment* frag, const std::vector<double>& v)
   return true;
 }
 
-LatticeDef* lastBox(PropertyTask* task)
+bool cellOfStep(PropTSVecTable* cells, int step, std::vector<double>& v)
 {
-  PropTSVecTable* cells =
-      task ? dynamic_cast<PropTSVecTable*>(task->getProperty("LATTICEVEC")) : 0;
-  if (!cells || cells->tables() < 1) return 0;
-  return boxFromVectors(cells->values(cells->tables() - 1));
+  const int table = cells ? cells->nearestTable(step) : -1;
+  if (table < 0) return false;
+  const std::vector<double>& c = cells->values(table);
+  if (c.size() != 9) return false;
+  const double volume = c[0]*(c[4]*c[8] - c[5]*c[7]) - c[1]*(c[3]*c[8] - c[5]*c[6])
+                      + c[2]*(c[3]*c[7] - c[4]*c[6]);
+  if (!(std::fabs(volume) > 1e-6)) return false;
+  v = c;
+  return true;
+}
+
+bool putInCellOfStep(Fragment* frag, PropTSVecTable* cells, int step)
+{
+  std::vector<double> v;
+  if (!frag || !cellOfStep(cells, step, v)) return false;
+  if (!assignCell(frag, v)) frag->setLattice(boxFromVectors(v));
+  return true;
 }
 
 Fragment* lastFrame(PropertyTask* task)
@@ -44,10 +59,9 @@ Fragment* lastFrame(PropertyTask* task)
   if (!frames && f->numBeads() > 0)
     frames = dynamic_cast<PropTSVecTable*>(task->getProperty("BEADTRACE"));
   PropTSVecTable* cells = dynamic_cast<PropTSVecTable*>(task->getProperty("LATTICEVEC"));
-  const int count = cells ? cells->tables() : 0, shown = frames ? frames->tables() : 0;
-  LatticeDef* box = count > shown && shown > 0 ? boxFromVectors(cells->values(shown - 1))
-                                               : lastBox(task);
-  if (box) f->setLattice(box);
+  if (!frames) frames = cells;
+  std::vector<double> v;
+  if (frames && cellOfStep(cells, frames->tables() - 1, v)) f->setLattice(boxFromVectors(v));
   return f;
 }
 

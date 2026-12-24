@@ -2070,8 +2070,13 @@ void SGContainer::setPolyhedraEnabled(bool on)
 void SGContainer::setLatticePlanes(const std::vector<LatticePlanes::Spec>& s)
 {
    p_planes->setSpecs(s);
+   updateLatticePlanes();
+}
+
+void SGContainer::updateLatticePlanes()
+{
    SGFragment *frag = getFragment();
-   p_planes->update(frag ? frag->getLattice() : 0);
+   p_planes->update(frag ? frag->getLattice() : 0, frag ? frag->lengthSymbol() : "");
 }
 
 std::string SGContainer::latticePlanesScene()
@@ -2093,10 +2098,7 @@ std::string SGContainer::latticePlanesScene()
 
 void SGContainer::updateCellImages()
 {
-   {
-      SGFragment *pf = getFragment();
-      p_planes->update(pf ? pf->getLattice() : 0);
-   }
+   updateLatticePlanes();
    updatePolyhedra();
    p_cellImages->removeAllChildren();
    p_numCellImages = 0;

@@ -5,6 +5,7 @@ isolated data server and broker (tests/apps/isolate.py), and drives the
 `launchjob` test binary.  Never touches the caller's own ~/.ECCE.
 """
 
+import glob
 import os
 import shutil
 import signal
@@ -145,6 +146,20 @@ def sweep(state):
         except OSError:
             pass
     return note, len(pids)
+
+
+#  The run folder is also a copy of the calculation (#1083).
+_COPY_FOLDERS = ("Parameters", "Inputs", "Props", "Outputs")
+
+
+def runFiles(rundir, name):
+    """The job's own files of that name below rundir, oldest first; not those
+    in the folders of the calculation's copy, which come after the run."""
+    found = []
+    for path in glob.glob(os.path.join(rundir, "**", name), recursive=True):
+        if not set(os.path.relpath(path, rundir).split(os.sep)) & set(_COPY_FOLDERS):
+            found.append(path)
+    return sorted(found, key=os.path.getmtime)
 
 
 def seenBinaries(home):

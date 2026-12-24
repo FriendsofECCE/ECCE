@@ -117,6 +117,18 @@ def main():
               "a reaction across codes is refused, with the reason", c.get("reason", ""))
         check("dG_kJ" not in c, "a refused reaction has no energies")
 
+        # --symmetry-number counts for a calculation named by the command line too.
+        rs = os.path.join(s.state, "sigma.txt")
+        open(rs, "w").write("2*one -> two\n")
+
+        def entropy(sigma):
+            out = subprocess.run([os.path.join(s.home, "bin", "ecce-thermo"), "--reactions", rs,
+                                  "--symmetry-number", sigma, "--format", "json"] + urls,
+                                 env=env, capture_output=True, text=True).stdout
+            return json.loads(out)["reactions"][0]["dS_J_mol_K"]
+        got = entropy("6") - entropy("1")
+        check(abs(got - R * math.log(6)) < 0.02, "--symmetry-number reaches named calculations", str(got))
+
         # Soft modes under RRHO against an independent harmonic-oscillator sum.
         rr = json.loads(run("--format", "json", "--chosen", "rrho"))["reactions"][0]
         for sp, freqs in zip(rr["species"], (f1, f2)):

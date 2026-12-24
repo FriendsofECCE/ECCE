@@ -1,4 +1,5 @@
 BASISPATTERN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+BONDORDER	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 DELTAE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 DIPOLE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 DIPOLEORIGIN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

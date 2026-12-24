@@ -99,6 +99,7 @@ class TGBSGroup : public multimap<TGaussianBasisSet::GBSType,
      void removeOrbitalGBS(string bsName);
      // Drop a part (unique key) from the aggregate mappings only.
      void forgetAggregatePart(const string& key);
+     void keepElement(const string& element); // drops all other elements
      void removeAll(void); // removes all basis sets
 
      void setOrbitalGBSMappings(const OrbitalMap& map);

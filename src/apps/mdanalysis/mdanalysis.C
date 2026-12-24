@@ -57,6 +57,10 @@ void usage()
     "         [--from ps] [--to ps]\n"
     "shear viscosity (mPa s) by Green-Kubo; a line per time: ps nm^3 K and the pressures\n"
     "xx yy zz xy xz yz in bar.  A first line \"reduced\" is for Lennard-Jones units.\n"
+    "       mdanalysis --thermal fluxes.txt [--plateau-from ps] [--plateau-to ps]\n"
+    "         [--from ps] [--to ps]\n"
+    "thermal conductivity (W/(m K)) by Green-Kubo; a line per time: ps nm^3 K and the heat\n"
+    "flux of the whole box, x y z in kJ/mol nm/ps, not divided by the volume.\n"
     "       mdanalysis --rmsf atoms.txt --ref start.trr --traj file.trr|file.xtc\n"
     "         [--from ps] [--to ps]\n"
     "fluctuations (nm) after a fit on start.trr; molecules must be whole.\n"
@@ -168,12 +172,17 @@ int runConductivity(const std::string& list, const MdSource& traj, const Conduct
   return 0;
 }
 
-int runViscosity(const std::string& list, const ViscosityOptions& opt)
+int runGreenKubo(const std::string& list, bool heat, const ViscosityOptions& opt)
 {
-  PressureSeries s;
   ViscosityResult r;
   std::string err;
-  if (!readPressureSeries(list, s, err) || !shearViscosity(s, opt, r, err)) return fail(err);
+  if (heat) {
+    HeatFluxSeries s;
+    if (!readHeatFluxSeries(list, s, err) || !thermalConductivity(s, opt, r, err)) return fail(err);
+  } else {
+    PressureSeries s;
+    if (!readPressureSeries(list, s, err) || !shearViscosity(s, opt, r, err)) return fail(err);
+  }
   printf("values %d %.10g %.10g\ninterval %.10g\nvolume %.10g\ntemperature %.10g\n", r.values, r.from, r.to,
          r.dt, r.volume, r.temperature);
   printf("green-kubo %.9g %.9g\neinstein %.9g\nplateau %.10g %.10g\ndecay %.9g\n", r.greenKubo, r.error,
@@ -237,7 +246,7 @@ static int run(int argc, char **argv)
   RmsdOptions rd;
   std::string rmsdList, conductivityList, ionsPath;
   ConductivityOptions cond;
-  std::string viscosityList;
+  std::string viscosityList, heatList;
   ViscosityOptions visc;
   double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
@@ -262,6 +271,7 @@ static int run(int argc, char **argv)
     else if (a == "--system" && more) system = argv[++i];
     else if (a == "--residence" && more) residenceList = argv[++i];
     else if (a == "--viscosity" && more) viscosityList = argv[++i];
+    else if (a == "--thermal" && more) heatList = argv[++i];
     else if (a == "--plateau-from" && more) visc.plateauFrom = atof(argv[++i]);
     else if (a == "--plateau-to" && more) visc.plateauTo = atof(argv[++i]);
     else if (a == "--conductivity" && more) conductivityList = argv[++i];
@@ -314,10 +324,10 @@ static int run(int argc, char **argv)
     res.to = to;
     return runResidence(residenceList, source, res);
   }
-  if (!viscosityList.empty()) {
+  if (!viscosityList.empty() || !heatList.empty()) {
     visc.from = from;
     visc.to = to;
-    return runViscosity(viscosityList, visc);
+    return heatList.empty() ? runGreenKubo(viscosityList, false, visc) : runGreenKubo(heatList, true, visc);
   }
   if (!conductivityList.empty()) {
     if (traj.empty()) { usage(); return 2; }

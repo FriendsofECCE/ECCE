@@ -1,6 +1,6 @@
 ---
 type: map
-title: "ECCE-MD as a code: what can be set up, parameters from the recognised molecules, hidden by ECCE_OFFER_MD (#1181)"
+title: "ECCE-MD as a code: what can be set up, parameters from the recognised molecules, a pack that comes with ECCE (#1181)"
 area: codereg
 paths: ["data/client/cap/ECCE-MD.edml", "scripts/parsers/ai.eccemd", "scripts/parsers/eccemd_molecules.py", "scripts/parsers/eccemd_check.py", "scripts/parsers/eccemd_job.py", "scripts/codereg/eccemdtheory.py", "scripts/codereg/eccemdruntype.py", "packs/ECCE-MD/pack.txt", "src/md/models.cpp", "src/md/input.cpp", "tests/md/ecce_input_test.py", "tests/md/ecce_code_test.py"]
 issues: [1031, 1181]
@@ -39,9 +39,7 @@ times, Ewald accuracy and the minimiser are the engine's defaults, not shown.
   Python; `eccemd_input` compares them with `models.cpp` and `input.cpp`.
 - **Bundled** like ECCE-QM (`RefMachine::bundledCode()`), but the job step is
   `eccemd_job.py`, which gensub finds by name; no method in gensub.
-- **Hidden**: a pack (`packs/ECCE-MD`) behind `offer ECCE_OFFER_MD`, as ECCE-PW;
-  the program itself is always installed. A new file must match the patterns in
+- **Offered** as a pack that comes with ECCE; `offer ECCE_OFFER_MD` in `pack.txt`
+  leaves it out of a build with that switch off (the program stays). A new file must match the patterns in
   `pack.txt` (`eccemd_code` lists them). `md_stages.py`, `md_structure.py` and
-  `gromacs.md` are shared and stay in the install, in no pack. To offer it for
-  good: name in `packs/preinstalled.txt`, `offer` line out, the
-  `<CodeEntry noWorkflow= noPreferences=>` replaced by a label, colour and text.
+  `gromacs.md` are shared and stay in the install, in no pack.

@@ -131,7 +131,8 @@ GENCHEM = {
 # The ECCE-QM topics: the calculation names are the folder names without
 # "ecceqm-"; atoms, ions and the He2 single point have no vibrations, the LiF
 # optimisation ran out of steps before its frequencies, and the dipole-moment
-# topic holds optimisations without frequencies.
+# topic holds optimisations without frequencies. O2 with paired orbitals is one
+# list, so without localised orbitals, which come per spin.
 _GC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
                    "data", "client", "examples", "genchem")
 for _topic in sorted(os.listdir(_GC)):
@@ -144,6 +145,7 @@ for _topic in sorted(os.listdir(_GC)):
                                 "polar-bonds-and-dipole-moments", "vsepr",
                                 "resonance-structures")
         GENCHEM[_name] = (["TE"] + QM_LOC[len(VIBS):] if _topic == "polar-bonds-and-dipole-moments"
+                          else VIBS + ["MO"] if _name == "O2_paired_orbitals"
                           else QM_LOC if _molecular and _name not in ("He2", "LiF")
                           else SCAN if _topic == "bond-formation"
                           else VIBS + ["MO"] if _topic == "intermolecular-interactions"
@@ -151,6 +153,12 @@ for _topic in sorted(os.listdir(_GC)):
 # the Quantum ESPRESSO crystals of Packing in solids: energy only
 GENCHEM.update({c: ["TE"] for c in ("po_sc", "na_bcc", "al_fcc", "cu_fcc",
                                     "mg_hcp", "nacl", "cscl")})
+# the ECCE-PW runs of Metals, semiconductors and insulators
+GENCHEM.update({c: ["TE", "BANDS", "BANDPATH", "DOS"]
+                for c in ("aluminium_bands", "silicon_bands", "sodium_chloride_bands")})
+# the ECCE-MD runs of Gases, liquids and solids
+GENCHEM.update({c: ["TE", "GEOMTRACE", "TEMPVEC", "MDMSD", "MDSPEED"]
+                for c in ("argon_gas", "argon_liquid", "argon_solid", "noble_gas_speeds", "water_liquid")})
 # Molecular and covalent solids: relaxations, sucrose a single point.  Diamond
 # and graphite have zero forces by symmetry, so their relax stops after 0 steps
 # and stores no trace.

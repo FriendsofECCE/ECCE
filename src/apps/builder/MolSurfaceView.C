@@ -294,7 +294,10 @@ void MolSurfaceView::start()
   job->kind = p_kind == ACCESSIBLE ? MolSurface::ACCESSIBLE : MolSurface::EXCLUDED;
   job->spacing = MolSurface::fittingSpacing(job->xyz, job->radius, job->probe);
   p_job = job;
-  if (!p_mesh) report(_("Calculating the surface..."));
+  //  The surface before belongs to other atoms, another probe or another kind.
+  p_mesh.reset();
+  draw();
+  report(_("Calculating the surface..."));
   //  Detached: closing the panel must not wait for a large molecule.
   BackgroundWork::start([job]() {
     try {
@@ -311,6 +314,7 @@ void MolSurfaceView::onTimer(wxTimerEvent&)
   if (!scene()) { hide(); return; }
   if (p_job) {
     if (!p_job->done) return;
+    if (atomState() != p_state) { start(); return; }   // the atoms moved meanwhile
     p_mesh = p_job;
     p_job.reset();
     draw();

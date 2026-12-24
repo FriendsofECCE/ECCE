@@ -37,7 +37,8 @@ public:
   static void colour(int slot, float rgb[3]);
 
   /// Rebuild for the lattice (none: nothing is drawn).
-  void update(LatticeDef *lattice);
+  /// lengthSymbol: the structure's length unit as written, UTF-8.
+  void update(LatticeDef *lattice, const char *lengthSymbol);
 
   /// One line per spec: "h k l d=... A n=...", text for the panel;
   /// empty with no cell.

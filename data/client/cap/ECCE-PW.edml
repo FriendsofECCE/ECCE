@@ -4,7 +4,6 @@
    ECCE-PW: the plane-wave DFT code shipped with ECCE (src/pw, program ecce-pw,
    docs/pw/README.md), for teaching (#1032, #1189).
 
-     * Not offered until its results are read: CMakeLists.txt, ECCE_OFFER_PW.
      * Settings that mean the same as in Quantum ESPRESSO have its names
        (ES.Theory.PW.*); ES.*.ECCEPW.* are this code's own.
      * "Optimize cell" and "Band structure" are settings of Geometry and Energy,

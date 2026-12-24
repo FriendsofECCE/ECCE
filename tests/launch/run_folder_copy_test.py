@@ -118,8 +118,11 @@ def main():
         check(origTE is not None and copyTE.strip() == origTE.strip(),
               "the copy's TE file equals the original's")
 
-        folder = "sftp://bashuser@sshport:%d%s" % (PORT, JOBS)
-        copyUrl = folder + "/" + name
+        #  The launch puts the run folder in the project's below the directory
+        #  given; the SSH folder is the one that holds it.
+        jobs = os.path.dirname(rundir)
+        folder = "sftp://bashuser@sshport:%d%s" % (PORT, jobs)
+        copyUrl = folder + "/" + os.path.basename(rundir)
         rc, out = s.driver("state", copyUrl)
         check(out.strip().splitlines()[-1:] == ["completed"], "the copy's own state is completed: %s" % out.strip()[-60:])
         rc, out = s.driver("props", copyUrl)
@@ -156,7 +159,7 @@ def main():
                 time.sleep(0.5)
             return "no answer"
 
-        ans = send("prefs data add ssh Runs sshport:%d bashuser %s %s" % (PORT, JOBS, os.path.join(s.state, "add.png")))
+        ans = send("prefs data add ssh Runs sshport:%d bashuser %s %s" % (PORT, jobs, os.path.join(s.state, "add.png")))
         check(ans == "saved", "SSH folder of the run folders added: %s" % ans)
         send("server sync")
         ans = send("server connect Runs")

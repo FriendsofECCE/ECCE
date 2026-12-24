@@ -594,6 +594,16 @@ string shdir(const string& d)
   return shq(d);
 }
 
+//  execout() gives every line end as CR LF; as part of a value the CR would
+//  become part of a file's name or number.
+string unixLines(const string& text)
+{
+  string out;
+  for (size_t i = 0; i < text.size(); i++)
+    if (text[i] != '\r' || i + 1 >= text.size() || text[i + 1] != '\n') out += text[i];
+  return out;
+}
+
 //  Checks one put target on the machine: its folder resolves (symbolic links
 //  followed) to a place inside `dir`, the file is no link and no folder, and
 //  exists only with force. A missing `dir` is made with mkdir. Prints "OK
@@ -605,13 +615,15 @@ string targetScript(const string& dir, const string& rel, bool force,
          (mkdir ? "{ mkdir -p " + shdir(dir) + " 2>/dev/null && cd -P " + shdir(dir) +
                   " 2>/dev/null || { echo 'NO the directory cannot be made'; exit 0; }; }\n"
                 : "{ echo " + shq("NO " + missing) + "; exit 0; }\n") +
-         "R=$(pwd -P); REL=" + shq(rel) + "\n"
+         //  Not $(pwd -P): it drops line breaks at the end of a folder's name.
+         "R=$PWD; REL=" + shq(rel) + "\n"
          "P=$(dirname \"$REL\"); B=$(basename \"$REL\")\n"
          "cd -P \"$R/$P\" 2>/dev/null || { echo \"NO the folder $P is not in the run directory\"; exit 0; }\n"
-         "H=$(pwd -P)\n"
+         "H=$PWD\n"
          "case \"$H\" in \"$R\"|\"$R\"/*) ;; *) echo 'NO the folder leaves the run directory'; exit 0;; esac\n"
          "T=\"$H/$B\"\n"
-         "case \"$T\" in *'\n'*) echo 'NO the path has a line break in a name'; exit 0;; esac\n"
+         "CR=$(printf '\\r')\n"
+         "case \"$T\" in *'\n'*|*\"$CR\"*) echo 'NO the path has a line break in a name'; exit 0;; esac\n"
          "if [ -L \"$T\" ]; then echo \"NO $REL is a symbolic link\"; exit 0; fi\n"
          "if [ -d \"$T\" ]; then echo \"NO $REL is a folder\"; exit 0; fi\n"
          "if [ -e \"$T\" ] && [ " + string(force ? "0" : "1") + " = 1 ]; then echo \"NO $REL exists; --force replaces it\"; exit 0; fi\n"
@@ -741,6 +753,7 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
         all = false;
         return true;
       }
+      out = unixLines(out);
       //  Keep empty rows: an empty output is an empty base64 line.
       vector<string> rows;
       size_t a = 0;
@@ -791,6 +804,7 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
                                           ld.machine + "; --mkdir makes it"
                                         : string("the run directory is missing")),
                  chk, "", 60);
+      chk = unixLines(chk);
       const string row = chk.substr(0, chk.find('\n'));
       if (row.compare(0, 3, "OK ") != 0) {
         const string r = row.compare(0, 3, "NO ") == 0 ? row.substr(3) : "cannot check the target on " + ld.machine;
@@ -807,6 +821,7 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
       if (ok) {
         string sz;
         c->execout("wc -c <" + shq(target), sz, "", 60);
+        sz = unixLines(sz);
         while (!sz.empty() && (sz.back() == '\n' || sz.back() == ' ')) sz.pop_back();
         while (!sz.empty() && sz[0] == ' ') sz.erase(0, 1);
         ok = sz == std::to_string((long long)sb.st_size);

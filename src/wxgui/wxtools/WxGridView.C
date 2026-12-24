@@ -177,6 +177,32 @@ void WxGridView::setModel(GridModel *model)
 }
 
 
+//  From this many rows on, nothing is kept or measured per row.
+static const int LONG_TABLE = 1000;
+
+namespace {
+//  The colour of every other row, without an attribute kept for each:
+//  wxGrid searches its list of them at every SetRowAttr().
+class StripedRows : public wxGridCellAttrProvider {
+public:
+  explicit StripedRows(const wxColour &colour) : p_colour(colour) {}
+  wxGridCellAttr *GetAttr(int row, int col,
+                          wxGridCellAttr::wxAttrKind kind) const override {
+    wxGridCellAttr *attr = wxGridCellAttrProvider::GetAttr(row, col, kind);
+    if (row % 2 || (kind != wxGridCellAttr::Any && kind != wxGridCellAttr::Row) ||
+        (attr && attr->HasBackgroundColour()))
+      return attr;
+    wxGridCellAttr *striped = attr ? attr->Clone() : new wxGridCellAttr();
+    if (attr) attr->DecRef();
+    striped->SetBackgroundColour(p_colour);
+    return striped;
+  }
+private:
+  wxColour p_colour;
+};
+}
+
+
 void WxGridView::setAttributes()
 {
   p_grid->BeginBatch();
@@ -184,10 +210,16 @@ void WxGridView::setAttributes()
   int cols = p_dataModel->GetNumberCols();
   int rows = p_dataModel->GetNumberRows();
   bool hasDefaultColSizes = false;
+  const bool isLong = rows >= LONG_TABLE;
+  if (isLong)
+    p_dataModel->SetAttrProvider(new StripedRows(p_grid->getHightLightRowColor()));
 
   if ((cols > 0) && (rows > 0)) {
-    for (int i = 0; i < rows; i++) {
-      if ((i % 2) == 0) {
+    for (int i = 0; i < (isLong ? 1 : rows); i++) {
+      if (isLong) {
+        // StripedRows colours the rows
+      }
+      else if ((i % 2) == 0) {
         wxGridCellAttr *rowAttr = new wxGridCellAttr();
         rowAttr->SetBackgroundColour(p_grid->getHightLightRowColor());
         p_grid->SetRowAttr(i, rowAttr);
@@ -213,7 +245,7 @@ void WxGridView::setAttributes()
 //
 #define useautosize
 #ifdef useautosize
-            p_grid->AutoSizeColumn(j,true);
+            if (!isLong) p_grid->AutoSizeColumn(j,true);
 #endif
 //#define manualsize
 #ifdef usemanualsize
@@ -231,7 +263,10 @@ void WxGridView::setAttributes()
       }
     }
   }
-  if (!hasDefaultColSizes) {
+  if (isLong) {
+    p_grid->autoSizeColumnsOfLongTable();
+  }
+  else if (!hasDefaultColSizes) {
     p_grid->AutoSizeColumns(true);
   }
 

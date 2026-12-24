@@ -1,0 +1,4 @@
+ES.Theory.DFT.XCFunctionals|B3LYP||1|1|menu_input
+ES.Theory.TDDFT.NStates|6||1|1|integer_input
+ES.Theory.TDDFT.Spin|Singlets and triplets||1|1|menu_input
+ES.Theory.TDDFT.Use|1||1|1|toggle_input

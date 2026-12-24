@@ -10,10 +10,11 @@
 #       or of atoms and cell.
 ################################################################################
 import re
+import sys
 
 from ai_common import Generator, main, numeric
 from pw_lattice import det, route
-from eccepw_tables import PBE, TABLES  # noqa: F401
+from eccepw_tables import METALS, PBE, TABLES  # noqa: F401
 
 FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 LEVELS = {'Low': 1, 'Normal': 2, 'High': 3}
@@ -111,6 +112,17 @@ class EccePw(Generator):
         self.metal = self.choice('ES.Theory.PW.Occupations', 'Fixed (insulator)',
                                  ('Fixed (insulator)', 'Smearing (metal)')) == 'Smearing (metal)'
         count = sum(TABLES[self.functional][s][0] for s, _ in self.atoms)
+        # Before the spin: ECCE makes an odd cell a doublet, and a message about spin the
+        # user never chose would hide the reason.
+        if count % 2 and not self.metal:
+            self.refuse('the cell has %d valence electrons, an odd number: choose Smearing (metal) under Occupations '
+                        'in Theory Details. Its width of 0.02 Ry suits most metals' % count)
+        if not self.metal and set(self.kinds) <= METALS and set(self.kinds) != {'Au', 'Cs'}:
+            sys.stderr.write('ai.eccepw warning [kpoints]: all atoms in this cell are metals, but the occupations are '
+                             'Fixed (insulator): the same number of bands is filled at every k-point, and the energy, '
+                             'the forces and the bands come out wrong. Choose Smearing (metal) under Occupations in '
+                             'Theory Details; its width of 0.02 Ry suits most metals. A metal also needs more k-points: '
+                             '8 x 8 x 8 or more for a cell of one atom.\n')
         # A doublet is what ECCE sets for any odd number of electrons, a metal's too:
         # alone it does not mean a magnetic metal, so it stays unpolarised.
         mult = int(numeric(self.value('Multiplicity') or b'1'))
@@ -132,9 +144,6 @@ class EccePw(Generator):
             if self.runtype == 'Energy' and self.flag('ES.Runtype.ECCEPW.Dos', 0):
                 self.refuse('ECCE-PW does not calculate the density of states with spin polarisation: '
                             'untick Density of states under Run Details, or untick Spin polarised')
-        if count % 2 and not self.metal:
-            self.refuse('the cell has %d valence electrons, an odd number: choose Smearing (metal) under Occupations '
-                        'in Theory Details' % count)
 
     def corners(self):
         """[(label or None, k)] of the band path."""

@@ -17,5 +17,6 @@ QUADPOLE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 RMSDP	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 SCANCOORD	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 SCANENERGY	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+SCANGEOM	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

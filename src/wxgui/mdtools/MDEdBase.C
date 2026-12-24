@@ -31,6 +31,7 @@
 #include "util/JMSMessage.H"
 #include "util/JMSPublisher.H"
 #include "util/ResourceUtils.H"
+#include "util/SDirectory.H"
 #include "util/StringConverter.H"
 #include "util/TempStorage.H"
 #include "util/TypedFile.H"
@@ -79,6 +80,7 @@ MDEdBase::MDEdBase( )
    p_isGromacs = false;
    p_gmxInputs = 0;
    p_gmxRun = 0;
+   p_verify = 0;
    p_launchWanted = true;
    p_lastState = ResourceDescriptor::STATE_READY;
 }
@@ -97,6 +99,7 @@ MDEdBase::MDEdBase( wxWindow* parent, wxWindowID id, const wxString& caption,
    p_isGromacs = false;
    p_gmxInputs = 0;
    p_gmxRun = 0;
+   p_verify = 0;
    p_launchWanted = true;
    p_lastState = ResourceDescriptor::STATE_READY;
 }
@@ -117,7 +120,13 @@ void MDEdBase::constructor()
    {
       wxSizer *row = launch->GetContainingSizer();
       int at = row->GetChildren().IndexOf(row->GetItem(launch));
-      if (at != wxNOT_FOUND) row->Insert(at, 0, 0, 1);
+      if (at != wxNOT_FOUND) {
+         row->Insert(at, 0, 0, 1);
+         p_verify = new ewxButton(launch->GetParent(), wxID_ANY, _("Verify..."));
+         p_verify->Bind(wxEVT_BUTTON, &MDEdBase::OnVerifyClick, this);
+         row->Insert(at, p_verify, 0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
+         p_verify->Hide();
+      }
    }
 
    EDSIFactory::addAuthEventListener(this);
@@ -298,6 +307,12 @@ string MDEdBase::runTestCommand(const string& line)
       size_t bs;
       while ((bs = val.find("\\n")) != string::npos) val.replace(bs, 2, "\n");
       return p_gmxRun->setField(arg.substr(0, sp), val);
+   } else if (cmd == "verify-checks") {
+      string out = checkText();
+      for (size_t i; (i = out.find('\n')) != string::npos;) out.replace(i, 1, " | ");
+      return out;
+   } else if (cmd == "verify-button") {
+      return p_verify != 0 && p_verify->IsShown() ? "shown" : "none";
    } else if (cmd == "launch") {
       ewxButton* launch = ((ewxButton*)FindWindow(ID_BUTTON_LAUNCH));
       return launch->IsEnabled() ? "enabled" : "disabled";
@@ -592,7 +607,7 @@ static string providerClockXml(MdTask *task)
  * @throw IOException if the input file generation failed for some reason or
  *       we couldn't upload the data.
  */
-void MDEdBase::generateInputFile(MdTask *task)
+string MDEdBase::inputText(MdTask *task)
 {
    MDCompositeModel& model = getMDModel();
 
@@ -631,10 +646,25 @@ void MDEdBase::generateInputFile(MdTask *task)
    o.outputFile = tmpInput->path();
    int istatus = Spawn::run(
       Spawn::script(Ecce::codeFile(Ecce::CodeParsers, inputGenFile)), o).status;
+   string text;
+   {
+      ifstream is(tmpInput->path().c_str(), std::ios::binary);
+      StringConverter::streamToText(is, text);
+   }
+   tmpInput->remove();
+   delete tmpInput;
+   tmpModel->remove();
+   delete tmpModel;
    if (istatus != 0) {
       throw IOException("Input file generation failed.", WHERE);
    }
+   return text;
+}
 
+void MDEdBase::generateInputFile(MdTask *task)
+{
+   std::istringstream ifs(inputText(task));
+   const JCode *codecap = task->application();
 
    // copy input file to web server
    TypedFile inputFileType = codecap->getCodeFile(JCode::PRIMARY_INPUT);
@@ -642,7 +672,6 @@ void MDEdBase::generateInputFile(MdTask *task)
    if (inputFile.empty()) {
      throw IOException("Could not find primary input file name", WHERE);
    }
-   ifstream ifs(tmpInput->path().c_str());
    if (!task->putInputFile(inputFile, &ifs)) {
       p_feedback->setMessage("Failed to save input file", WxFeedback::ERROR);
    } else {
@@ -651,13 +680,67 @@ void MDEdBase::generateInputFile(MdTask *task)
       task->setState(ResourceDescriptor::STATE_READY);
       setRunState(ResourceDescriptor::STATE_READY);
    }
-   ifs.close();
+}
 
-   tmpInput->remove();
-   delete tmpInput;
+void MDEdBase::stageForCheck(MdTask *, const string& dir)
+{
+   if (p_gmxInputs != 0) p_gmxInputs->stage(dir);
+}
 
-   tmpModel->remove();
-   delete tmpModel;
+string MDEdBase::checkText()
+{
+   MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
+   if (task == 0) return "No task is open.";
+   const JCode *codecap = task->application();
+   string checker;
+   if (codecap != 0) codecap->get_string("InputChecker", checker);
+   if (checker.empty()) return "There are no checks for this kind of task.";
+
+   wxBusyCursor busy;
+   SDirectory *dir = TempStorage::getTempDirectory("ECCEverify");
+   if (dir == 0) return "The checks need a temporary folder, and none could be made.";
+   string said;
+   try {
+      const string name = codecap->getCodeFile(JCode::PRIMARY_INPUT).name();
+      {
+         ofstream out((dir->path() + "/" + name).c_str(), std::ios::binary);
+         out << inputText(task);
+      }
+      stageForCheck(task, dir->path());
+      vector<string> argv = Spawn::script(Ecce::codeFile(Ecce::CodeParsers, checker));
+      argv.push_back("-c");
+      argv.push_back(name);
+      Spawn::Options o;
+      o.dir = dir->path();
+      o.noInput = true;
+      o.err = Spawn::WITH_OUTPUT;
+      o.timeout = 60;
+      Spawn::Result r = Spawn::run(argv, o);
+      said = r.ok() && !r.out.empty() ? r.out :
+         "The checks could not be run" +
+         (r.problem.empty() ? "." : ": " + r.problem) + "\n" + r.out;
+   } catch (EcceException& ex) {
+      said = string("The input could not be written: ") + ex.what();
+   }
+   dir->remove();
+   delete dir;
+   return said;
+}
+
+void MDEdBase::OnVerifyClick(wxCommandEvent&)
+{
+   wxDialog dlg(this, wxID_ANY, _("Verify"), wxDefaultPosition, wxSize(640, 360),
+                wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
+   wxBoxSizer *col = new wxBoxSizer(wxVERTICAL);
+   wxTextCtrl *text = new wxTextCtrl(&dlg, wxID_ANY,
+       wxString::FromUTF8(checkText().c_str()), wxDefaultPosition, wxDefaultSize,
+       wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP);
+   text->SetInsertionPoint(0);
+   col->Add(text, 1, wxEXPAND | wxALL, 8);
+   col->Add(dlg.CreateStdDialogButtonSizer(wxCLOSE), 0, wxEXPAND | wxALL, 8);
+   dlg.SetSizer(col);
+   dlg.SetEscapeId(wxID_CLOSE);
+   dlg.ShowModal();
 }
 
 
@@ -1151,6 +1234,10 @@ void MDEdBase::selectCode(bool gromacs)
       if (gromacs) p_notebook->SetSelection(0);
    }
    if (p_gmxRun != 0) setPageShown(p_gmxRun->GetParent(), gromacs);
+   if (p_verify != 0) {
+      p_verify->Show(gromacs);
+      p_verify->GetParent()->Layout();
+   }
    delete old;
 
    SetTitle(wxString::FromUTF8(("ECCE " + getTitle()).c_str()));

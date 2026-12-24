@@ -71,6 +71,19 @@ def main():
         open(name % (2, 1), "w").write(kept + cut + "".join("  H  %d.0 0.0 0.0\n" % i for i in range(3)))
         check(run(work) == first, "a step the other replicas have not reached is left out")
         open(name % (2, 1), "w").write(kept)
+        # The run begun again in the same files: its first step replaces the
+        # band only when every replica has it; the old step 0 is another run's.
+        old = [open(name % (n, 1)).read() for n in range(1, 6)]
+        again = "       4\n i =        0, E =       -9.%d000000000\n" + "".join("  H  %d.0 0.0 0.0\n" % i for i in range(4))
+        for n in range(1, 6):
+            text = again % n
+            open(name % (n, 1), "w").write(old[n - 1] + (text if n < 5 else text[:text.index("  H")]))
+        check(run(work) == first, "a restart one replica has only begun leaves the band of the run before")
+        open(name % (5, 1), "w").write(old[4] + again % 5)
+        check("\n-9.1000000000\n-9.2000000000\n-9.3000000000\n-9.4000000000\n-9.5000000000\n" in run(work),
+              "complete, the restarted band counts")
+        for n in range(1, 6):
+            open(name % (n, 1), "w").write(old[n - 1])
         # A second run with fewer replicas: never a band of both.
         for n in range(1, 4):
             shutil.copy(name % (n, 1), name % (n, 2))

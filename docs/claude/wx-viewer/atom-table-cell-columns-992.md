@@ -13,5 +13,7 @@ issues: [992]
 - A TAtm does not know its fragment, so `GridAtomElement::setCell` hands the cell
   basis to the cell renderer. Anything else that builds these elements has to call
   it first, or the fractional cells stay empty.
-- TAtm occupancy 0 means "none given" (PDB read sets 1.0 when absent, CIF read leaves 0
-  for full sites). Treat 0 as 1 everywhere.
+- An atom's occupancy is 1 from its constructor on, so 0 is only ever a 0 that a
+  file gave: show and write it as it is.
+- The table ignores the `GeomChange` of its own edits (a refill would sort the row
+  away under the user); `AtomTable::rereadRow` renews the row's other columns.

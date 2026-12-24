@@ -3,12 +3,16 @@
 # beside this file that prints the description (ecce-mdsystem 1) of the input.
 # Launch fetches the trajectory by this file, and the MD Analysis panel offers
 # what "analyses" lists. "pressures" prints the pressure tensor against time
-# from the output, for the viscosity (include/util/MdViscosity.H).
+# from the output, for the viscosity (include/util/MdViscosity.H); "elastic" the
+# elastic constants of a run that strained its cell, as JSON (md_elastic.py);
+# "heat" what a run for the thermal conductivity printed (md_heat.py).
 code LAMMPS
 trajectory lammps.lammpstrj
 input lammps.lmpin
 output lammps.lmpout
 pressures lammps_pressures.py
-analyses rdf density viscosity
+elastic lammps_elastic.py
+heat lammps_heat.py
+analyses rdf density viscosity elastic heat
 describe lammps_mdsystem.py
 novelocities This run saved no velocities (vx vy vz in the dump command), so there is no speed distribution.

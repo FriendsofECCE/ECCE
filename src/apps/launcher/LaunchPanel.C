@@ -144,6 +144,12 @@ LaunchPanel::LaunchPanel(      wxWindow* parent, LaunchHost *host,
 
     this->createControls();
 
+    //  Own timer: it ends with the panel, whichever window or tab holds it.
+    p_filesTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { this->reloadIfFilesChanged(); },
+         p_filesTimer.GetId());
+    p_filesTimer.Start(3000);
+
     // Get Registry
     ResourceDescriptor rs = ResourceDescriptor::getResourceDescriptor();
 
@@ -445,6 +451,7 @@ void LaunchPanel::refreshControls()
     //  Not only through refreshLaunchControls, which needs a calculation.
     this->refreshGpuRow();
     this->refreshExcludedNodes();
+    this->refreshRanksInfo();
 
     string shellName = this->refreshShells(machRgstn);
     this->refreshAuthentication(machRgstn, shellName);
@@ -3040,6 +3047,22 @@ void LaunchPanel::machRegChanged()
 {
     RefMachine::markUpdateUserPrefs();
     this->reloadMachinePreferences();
+}
+
+
+//  A machine or queue file changed by hand or by another program shows here
+//  without a restart.
+void LaunchPanel::reloadIfFilesChanged()
+{
+    if (p_launching || p_inCtrlUpdate || p_slctPrefs == NULL || !IsShownOnScreen()) return;
+    const string now = QueueManager::filesStamp();
+    if (now == p_filesStamp) return;
+    const bool first = p_filesStamp.empty();
+    p_filesStamp = now;
+    if (first) return;
+    RefMachine::markUpdateUserPrefs();
+    this->reloadMachinePreferences();
+    p_filesStamp = QueueManager::filesStamp();
 }
 
 

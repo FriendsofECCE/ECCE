@@ -46,10 +46,14 @@ def made(folder, text):
     def rows(title, n):
         at = lines.index(title) + 1
         return [w.split() for w in lines[at:at + n]]
+    # An empty list of bonds is not written: a reader refused it, and argon has none.
+    bonded = 'bond_list:' in lines
+    if bonded and 'num_bonds: 0' in lines:
+        return None
     count = {w.split(':')[0]: int(w.split(':')[1]) for w in lines if w.startswith('num_')}
     return ([(w[0], [float(x) for x in w[1:]]) for w in rows('atom_list:', count['num_atoms'])],
             [[float(x) for x in w] for w in rows('lattice_vectors:', 3)],
-            [(int(w[0]) - 1, int(w[1]) - 1) for w in rows('bond_list:', count['num_bonds'])])
+            [(int(w[0]) - 1, int(w[1]) - 1) for w in (rows('bond_list:', count['num_bonds']) if bonded else [])])
 
 
 def main():

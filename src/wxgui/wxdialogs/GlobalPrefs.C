@@ -883,7 +883,7 @@ void GlobalPrefs::createCodesPage(wxWindow* page)
   });
   reg->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
     for (CodeRow& r : p_codeRows)
-      r.box->SetValue(r.name == "ECCE-QM" || CodeChoice::registeredCode(r.name));
+      r.box->SetValue(CodeChoice::registeredCode(r.name));
     saveCodes();
   });
   buttons->Add(all, 0, wxRIGHT, PAD);
@@ -967,8 +967,7 @@ string GlobalPrefs::codesTest(const string& line)
   }
   if (op == "all" || op == "registered") {
     for (CodeRow& r : p_codeRows)
-      r.box->SetValue(op == "all" || r.name == "ECCE-QM" ||
-                      CodeChoice::registeredCode(r.name));
+      r.box->SetValue(op == "all" || CodeChoice::registeredCode(r.name));
     saveCodes();
     return "ok";
   }

@@ -1,0 +1,27 @@
+title: methyl_cation
+type: molecule
+fragment_attributes:
+  charge: 1
+end_fragment_attributes:
+num_atoms: 4
+atom_info: symbol cart
+atom_list: 
+C -0.0000017187 0.0000035688 -0.0000039019
+H -0.0165980757 -0.4285395390 1.0183705450
+H -0.0001665983 -0.6677083697 -0.8804412255
+H 0.0167663827 1.0962443400 -0.1379254177
+attr_list:
+ 0.000000   1   0   0   0
+ 0.000000   1   0   0   0
+ 0.000000   1   0   0   0
+ 0.000000   1   0   0   0
+atom_type_list:
+        3   1
+        1   1
+        1   1
+        1   1
+num_bonds: 3
+bond_list: 
+1 2 1.00000 1
+1 3 1.00000 1
+1 4 1.00000 1

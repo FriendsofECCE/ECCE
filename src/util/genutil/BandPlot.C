@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 
 #include "util/BandPlot.H"
@@ -167,7 +168,9 @@ void BandPlot::defaultRange(double *lo, double *hi) const
 {
   fullRange(lo, hi);
   if (p_zeroKind == AS_STORED) return;
-  *lo = std::max(*lo, -15.0);
+  //  Steps of 5 eV, so that most crystals open with one window and can be
+  //  compared side by side.
+  *lo = std::max(5 * std::floor(*lo / 5), -15.0);
   *hi = std::max(std::min(*hi, 10.0), 1.0);
   if (*lo > -1.0) *lo = -1.0;
 }

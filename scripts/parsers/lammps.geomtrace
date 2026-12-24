@@ -11,8 +11,14 @@
 # structure the job was made from.  A molecule (or an atom of none) that has
 # drifted out of the box is brought back whole; the margin keeps one that
 # vibrates about a face from jumping to and fro.
+#
+# A run in which bonds form and break ("ECCE-TRAJ reactive") has FRAMEBONDS as
+# well, the pairs of bonded atoms of each frame: LAMMPS' own ("ECCE-TRAJ bonds")
+# or, in a frame without them, from the distances.  Molecules are made whole.
 import math
 import sys
+
+import lammps_bonds
 
 MARGIN = 0.25
 
@@ -42,8 +48,18 @@ def table(key, rows, labels, unit='Angstrom'):
     print('units:\n%s\nEND' % unit)
 
 
+def bondTable(pairs, rows):
+    """Atoms from 1; rows of zeros make every frame the same size."""
+    print('key: FRAMEBONDS\nsize:\n1 %d 2\nrowlabels:\n%s\ncolumnlabels:\nAtom1 Atom2\nvalues:' % (
+        rows, ' '.join(str(i) for i in range(1, rows + 1))))
+    for i, j in (pairs + [(-1, -1)] * rows)[:rows]:
+        print(' %d %d' % (i + 1, j + 1))
+    print('units:\nNA\nEND')
+
+
 def main():
     lines = iter(sys.stdin)
+    reactive, given, now = False, {}, None
     shift, count = {}, None
     picoseconds, offset, step = None, 0.0, 0
     bounds, periodic, tilted = [], False, False
@@ -51,10 +67,16 @@ def main():
         if line.startswith('ECCE-TRAJ timestep'):
             numbers = [float(x) for x in line.split()[2:]]
             picoseconds, offset = numbers[0], sum(numbers[1:])
+        elif line.startswith('ECCE-TRAJ reactive'):
+            reactive = True
+        elif line.startswith('ECCE-TRAJ bonds'):
+            now = given[int(line.split()[2])] = []
+        elif now is not None and line[:1].isdigit():
+            now.append(line.split())
         elif line.startswith('ITEM: TIMESTEP'):
             step = int(next(lines))
         elif line.startswith('ITEM: NUMBER OF ATOMS'):
-            count = int(next(lines))
+            count, now = int(next(lines)), None
         elif line.startswith('ITEM: BOX BOUNDS'):
             words = line.split()[3:]
             tilted = 'xy' in words
@@ -62,18 +84,31 @@ def main():
             bounds = [[float(x) for x in next(lines).split()] for _ in range(3)]
         elif line.startswith('ITEM: ATOMS'):
             names = line.split()[2:]
-            beads = 'element' not in names
             rows = [row.split() for row in (next(lines, '') for _ in range(count))]
             if any(len(row) != len(names) for row in rows):
                 return                      # a frame cut short, by a killed job
             at = [names.index(n) for n in ('xu', 'yu', 'zu')]
             atoms = [[float(row[k]) for k in at] for row in rows]
-            element = ['bead' if beads else row[names.index('element')] for row in rows]
+            melt = 'element' not in names
+            element = ['bead' if melt else row[names.index('element')] for row in rows]
+            # Martini beads have the element X, and lengths in Angstrom as atoms.
+            beads = melt or all(e == 'X' for e in element)
+            v = bonds = None
+            if reactive and not beads:
+                index = {row[names.index('id')]: i for i, row in enumerate(rows)}
+                if step in given:
+                    bonds = [(index[a], index[b]) for a, b in given[step] if a in index and b in index]
             if periodic:
                 lo, v = cell(bounds, tilted)
                 atoms = [[x - o for x, o in zip(r, lo)] for r in atoms]
                 groups = {}
-                for i, row in enumerate(rows):
+                if reactive and not beads:
+                    # The molecules of this frame; each drifts as its first atom does.
+                    if bonds is None:
+                        bonds = lammps_bonds.near(element, atoms, v)
+                    atoms, parts = lammps_bonds.whole(atoms, v, bonds)
+                    groups = {part[0]: part for part in parts}
+                for i, row in enumerate(rows if not groups else ()):
                     mol = row[names.index('mol')] if 'mol' in names else '0'
                     groups.setdefault(i if mol == '0' else 'm' + mol, []).append(i)
                 for name, members in groups.items():
@@ -88,14 +123,18 @@ def main():
                         for i in members:
                             atoms[i] = [x + m for x, m in zip(atoms[i], move)]
             labels = ''.join(' %d-%s' % (i, e) for i, e in enumerate(element, 1))
-            if beads:
+            if melt:
                 table('BEADTRACE', atoms, labels, 'sigma')
                 if periodic:
                     table('LATTICEVEC', v, '0 1 2', 'sigma')
                 continue
-            table('GEOMTRACE', atoms, labels)
+            table('BEADTRACE' if beads else 'GEOMTRACE', atoms, labels)
             if periodic:
                 table('LATTICEVEC', v, '0 1 2')
+            if reactive and not beads:
+                if bonds is None:
+                    bonds = lammps_bonds.near(element, atoms, None)
+                bondTable(lammps_bonds.drawn(element, atoms, bonds), lammps_bonds.capacity(element))
             if picoseconds:
                 print('key: FRAMETIME\nsize:\n1\nvalues:\n %.10g\nunits:\nps\nEND' % (step * picoseconds + offset))
 

@@ -240,22 +240,30 @@ set(ECCE_PACK_EXCLUDE_codereg)
 set(ECCE_PACK_SPECS)
 set(ECCE_PACK_LEFT_OUT)
 file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
-# ECCE-PW, the built-in plane-wave code, as a code in the menus (#1189). OFF
-# by default; its results, bands and DOS are read. A pack with "offer SWITCH" in its pack.txt is
-# neither built nor installed while that switch is off.
-option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code in the menus" OFF)
-# ECCE-MD, the built-in MD engine (#1181), in the same way.
-option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code" OFF)
-set(ECCE_PACK_ALSO)
+# The built-in engines. ecce-pw needs libxc and Eigen as ecce-qm does, so a
+# build without ecce-qm, which downloads nothing, has no ecce-pw either.
+option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
+option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code" ${ECCE_BUILD_QM})
+option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
+# Whether the last two are codes in the menus (#1189, #1181). A pack with "offer
+# SWITCH" in its pack.txt is neither built nor installed while that switch is off.
+option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code in the menus" ${ECCE_BUILD_PW})
+option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code in the menus" ${ECCE_BUILD_MD})
+if(ECCE_OFFER_MD AND NOT ECCE_BUILD_MD)
+  message(FATAL_ERROR "ECCE_OFFER_MD needs ECCE_BUILD_MD")
+endif()
+if(ECCE_OFFER_PW AND NOT ECCE_BUILD_PW)
+  message(FATAL_ERROR "ECCE_OFFER_PW needs ECCE_BUILD_PW")
+endif()
+set(ECCE_PACK_WITHOUT)
 foreach(_spec ${_pack_specs})
   file(STRINGS ${_spec} _offer REGEX "^offer[ \t]")
   if(_offer)
     string(REGEX REPLACE "^offer[ \t]+([A-Za-z0-9_]+).*" "\\1" _offer "${_offer}")
-    if(${_offer})
+    if(NOT ${_offer})
       get_filename_component(_name ${_spec} DIRECTORY)
       get_filename_component(_name ${_name} NAME)
-      list(APPEND ECCE_PACK_ALSO ${_name})
-    else()
+      list(APPEND ECCE_PACK_WITHOUT ${_name})
       list(REMOVE_ITEM _pack_specs ${_spec})
       list(APPEND ECCE_PACK_LEFT_OUT ${_spec})
     endif()
@@ -329,10 +337,6 @@ if(ECCE_PACK_SPECS OR ECCE_PACK_LEFT_OUT)
   endforeach()
 endif()
 
-option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
-if(ECCE_OFFER_MD AND NOT ECCE_BUILD_MD)
-  message(FATAL_ERROR "ECCE_OFFER_MD needs ECCE_BUILD_MD")
-endif()
 
 # --- src/util -> libecceutil.a ---
 ecce_library(ecceutil
@@ -424,7 +428,6 @@ endif()
 # views read it, and both sit on top of tdat.
 # Declared here, before the test blocks that ask for it; a fresh configure
 # would otherwise see it undefined there and skip those tests.
-option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
 option(ECCE_WITH_HDF5 "Build ecce-results and the results.h5 library (needs libhdf5-dev, C API)" ON)
 set(ECCE_HAVE_RESULTSH5 OFF)
 if(ECCE_WITH_HDF5)
@@ -1669,9 +1672,9 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
   # open read-only while its pack is absent (JCode looks there).
   if(PYTHON3_EXECUTABLE)
     set(_packcmds)
-    set(_also)
-    if(ECCE_PACK_ALSO)
-      set(_also --also ${ECCE_PACK_ALSO})
+    set(_without)
+    if(ECCE_PACK_WITHOUT)
+      set(_without --without ${ECCE_PACK_WITHOUT})
     endif()
     foreach(_spec ${ECCE_PACK_SPECS})
       list(APPEND _packcmds
@@ -1684,7 +1687,7 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs --index
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
-                 ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled ${_also}
+                 ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled ${_without}
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs/descriptors --descriptors ${ECCE_PACK_SPECS})
     add_custom_target(code_packs ALL ${_packcmds}
@@ -2022,6 +2025,10 @@ install(FILES ${CMAKE_SOURCE_DIR}/LICENSE
         COMPONENT client)
 install(FILES ${CMAKE_SOURCE_DIR}/third_party/basis-set-exchange/LICENSE
         DESTINATION doc/licenses RENAME basis-set-exchange-LICENSE.TXT
+        COMPONENT client)
+# The FFT of ecce-md and ecce-pw.
+install(FILES ${CMAKE_SOURCE_DIR}/third_party/pocketfft/LICENSE.md
+        DESTINATION doc/licenses RENAME pocketfft-LICENSE.TXT
         COMPONENT client)
 
 # The help (#219): help/src/*.md rendered to HTML at build time by
@@ -3037,6 +3044,10 @@ add_test(NAME custom_solvent COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/custom_so
 add_test(NAME ecplibrary COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/ecplibrary/run_tests.py)
 # The Input Checker on a potential stored before that correction (#1487).
 add_test(NAME ecpstored COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/ecplibrary/old_potential_test.py)
+# A set for the whole system: potential or set of one element or atom changed.
+add_test(NAME basis_one_element COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basisload/run_tests.py --groups)
+set_tests_properties(basis_one_element PROPERTIES
+                     ENVIRONMENT "ECCE_TEST_BUILD=${CMAKE_BINARY_DIR}")
 # BasisFlatten and the ORCA MO table against real ORCA output, incl. HF/cc-pVQZ
 # with a g shell: every MO c^T S c = 1, trace(PS) = N (#861).
 add_test(NAME basisflatten COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basisflatten/run_tests.py)
@@ -3549,18 +3560,35 @@ endif()
 # tool's waiting messages go with it (#1239, #1122).
 add_test(NAME popup_calls COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/apps/popup_calls_test.py)
+if(GTK3_FOUND)
 add_executable(popup_messages_test tests/apps/popup_messages_test.C)
 target_compile_definitions(popup_messages_test PRIVATE ${wxWidgets_DEFINITIONS})
 target_include_directories(popup_messages_test PRIVATE
-  ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  ${wxWidgets_INCLUDE_DIRS} ${GTK3_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(popup_messages_test PRIVATE eccewxgui
   ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
-  ecceutil ${XercesC_LIBRARIES})
+  ecceutil ${XercesC_LIBRARIES} ${GTK3_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME popup-messages
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:popup_messages_test>)
   set_tests_properties(popup-messages PROPERTIES TIMEOUT 180
-    ENVIRONMENT "GDK_BACKEND=x11")
+    ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+endif()
+
+# Add Server: the folder created is the one that was tested (no network).
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(add_server_ssh_test tests/dialogs/add_server_ssh_test.C)
+  target_compile_definitions(add_server_ssh_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(add_server_ssh_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(add_server_ssh_test PRIVATE eccewxgui eccewxplotctrl eccewxthings
+    ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
+    ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME add_server_ssh
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:add_server_ssh_test>)
+  set_tests_properties(add_server_ssh PROPERTIES TIMEOUT 120
+    ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
 
 # tests/plots -- the MD plots' moving average (#518), without wx.
@@ -3702,6 +3730,14 @@ add_test(NAME gromacs_launchpp_python
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/launchpp_python_test.py)
 set_tests_properties(gromacs_launchpp_python PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 # #371: grompp on the compute machine before the submission.
+add_test(NAME gromacs_input_check
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/input_check_test.py)
+set_tests_properties(gromacs_input_check PROPERTIES TIMEOUT 300)
+# #1497: the rigid waters of the bundled force fields.
+add_test(NAME minff_water_geometry
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/water_geometry_test.py)
 add_test(NAME gromacs_remote_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/remote_check_test.py)
@@ -4383,6 +4419,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_monitor_release
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_release_test.py)
+  add_test(NAME parsers_scf_history
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/scf_history_test.py)
   add_test(NAME parsers_live_frames
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/live_frames_test.py)
@@ -4946,6 +4985,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_script_solvation PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The basis window of an editor without a Set-up tab follows each change.
+  add_test(NAME apps_calced_basis_window
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_basis_window_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_basis_window PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # The Notes row shows a long note in full at any width (#1445).
   add_test(NAME apps_calced_notes_row
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5479,6 +5525,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_qe_walkthrough PROPERTIES TIMEOUT 3000
                        SKIP_RETURN_CODE 77)
 
+  # The first ECCE-MD and ECCE-PW calculation of a new user, nothing registered.
+  add_test(NAME apps_builtin_walkthrough
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builtin_walkthrough_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builtin_walkthrough PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
+
   # A lattice made in the Builder reaches a crystal code's calculation (Save
   # enabled, cell stored, editor ready); the editor's log takes extra height.
   add_test(NAME apps_crystal_lattice_save
@@ -5581,6 +5635,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_scan_panel PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # One energy unit, followed by every open panel (#520).
+  add_test(NAME apps_energy_unit_follow
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/energy_unit_follow_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_energy_unit_follow PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   # The panels name the scan/IRC point their data belongs to (#1231).
   foreach(_case g16irc orcairc scan)
@@ -6194,6 +6256,16 @@ if(PYTHON3_EXECUTABLE)
                    $<TARGET_FILE:sessionReloadTest>)
   set_tests_properties(session_linkbase_reload PROPERTIES TIMEOUT 300)
 
+  # Tools > Allocations: every window that waits for a query is told.
+  add_executable(allocation_waiters_test tests/allocations/waiters_test.C)
+  target_link_libraries(allocation_waiters_test PRIVATE
+    eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME allocation_waiters
+           COMMAND allocation_waiters_test ${CMAKE_BINARY_DIR}/allocation-waiters-home)
+  set_tests_properties(allocation_waiters PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+
   # A moved, copied or renamed umbrella study keeps its windows (#762).
   add_executable(umbrellaMoveTest tests/filedsi/umbrellaMoveTest.C)
   target_link_libraries(umbrellaMoveTest PRIVATE
@@ -6465,6 +6537,15 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(launchjob PRIVATE
     eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
     eccetdat ecceutil ${XercesC_LIBRARIES})
+  # Where an uploaded file goes: line breaks in folder names (no login).
+  add_executable(put_target_test tests/launch/put_target_test.C)
+  target_include_directories(put_target_test PRIVATE ${XercesC_INCLUDE_DIRS})
+  target_link_libraries(put_target_test PRIVATE
+    eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
+    eccetdat ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME put_target COMMAND put_target_test ${CMAKE_BINARY_DIR}/put-target-files)
+  set_tests_properties(put_target PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
   # #720: the copy-back wildcards a CP2K deck's sections ask for.
   add_executable(testCp2kPatterns tests/launch/testCp2kPatterns.C)
   target_include_directories(testCp2kPatterns PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -6685,6 +6766,22 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME viz_trace_replicated COMMAND viz_trace_replicated)
   set_tests_properties(viz_trace_replicated PROPERTIES TIMEOUT 40
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=tracereplicated;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/tracereplicated-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/tracereplicated-cache")
+  # The numbers behind surfaces, lattice planes, added atoms and frame cells.
+  add_executable(viz_viewer_numbers tests/viz/viewer_numbers_test.C)
+  target_compile_definitions(viz_viewer_numbers PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(viz_viewer_numbers PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(viz_viewer_numbers PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(viz_viewer_numbers PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME viz_viewer_numbers COMMAND viz_viewer_numbers ${CMAKE_SOURCE_DIR})
+  set_tests_properties(viz_viewer_numbers PROPERTIES TIMEOUT 120
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=viewernumbers;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/viewernumbers-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/viewernumbers-cache")
   # tests/beads (#1202): the commands that rebuild bonds, on a melt.
   add_executable(beads_commands_test tests/beads/beads_commands_test.C)
   target_compile_definitions(beads_commands_test PRIVATE ${wxWidgets_DEFINITIONS})
@@ -6970,7 +7067,7 @@ if(PYTHON3_EXECUTABLE)
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
     set_tests_properties(launch_live_store PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
     # ECCE-PW (#1189), ECCE-MD (#1181) and a GROMACS preparation run by LAMMPS
-    # (#1482); skipped (77) without ECCE_OFFER_PW, ECCE_OFFER_MD, lmp.
+    # (#1482); skipped (77) with ECCE_OFFER_PW or ECCE_OFFER_MD off, without lmp.
     foreach(_job eccepw eccemd lammps_prepared)
       add_test(NAME launch_${_job}
                COMMAND ${PYTHON3_EXECUTABLE}
@@ -7510,6 +7607,12 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_pdb_open PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  add_test(NAME apps_builder_large_open
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_large_open_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_large_open PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
   add_test(NAME apps_builder_label_colour
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_label_colour_test.py
@@ -7833,6 +7936,12 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_machines PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+  add_test(NAME launch_queues_reload
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/queues_reload_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_queues_reload PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 
   # tests/teaching -- introductory chemistry teaching calculations run end
   # to end through Launch, with NWChem, and checked against known answers.
@@ -7954,6 +8063,14 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/molecules_test.py)
     set_tests_properties(lammps_molecules PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    add_test(NAME lammps_martini
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/martini_test.py)
+    set_tests_properties(lammps_martini PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    add_test(NAME lammps_clay
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/clay_test.py)
+    set_tests_properties(lammps_clay PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
     add_test(NAME lammps_prepared
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/prepared_test.py)
@@ -7970,14 +8087,35 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/held_test.py)
     set_tests_properties(lammps_held PROPERTIES TIMEOUT 300)
+    add_test(NAME lammps_restraints
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/restraints_test.py)
+    set_tests_properties(lammps_restraints PROPERTIES TIMEOUT 600)
     add_test(NAME lammps_reaxff
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/reaxff_test.py)
     set_tests_properties(lammps_reaxff PROPERTIES TIMEOUT 600)
+    add_test(NAME lammps_frame_bonds
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/frame_bonds_test.py)
+    # The energies of SNAP against its published definition; the run itself
+    # needs a LAMMPS with ML-SNAP, which Debian's is not.
+    add_test(NAME lammps_learned
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/learned_test.py)
+    set_tests_properties(lammps_learned PROPERTIES TIMEOUT 300)
     add_test(NAME lammps_metals
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/metals_test.py)
     set_tests_properties(lammps_metals PROPERTIES TIMEOUT 600)
+    add_test(NAME lammps_elastic
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/elastic_test.py)
+    set_tests_properties(lammps_elastic PROPERTIES TIMEOUT 600)
+    add_test(NAME lammps_heat
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/heat_test.py $<TARGET_FILE:mdanalysis>)
+    set_tests_properties(lammps_heat PROPERTIES TIMEOUT 600)
     add_test(NAME lammps_beads
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/beads_test.py)
@@ -8253,18 +8391,12 @@ if(ECCE_BUILD_QM)
   add_subdirectory(src/qm)
   install(TARGETS ecce-qm RUNTIME DESTINATION bin COMPONENT client)
 endif()
-# ecce-pw: the built-in plane-wave code (#1032), docs/pw/README.md.  Built and
-# tested, and installed with its pseudopotentials only with ECCE_OFFER_PW.
-# It needs libxc and Eigen as ecce-qm does, so a build without ecce-qm, which
-# downloads nothing, stays that way unless ecce-pw is asked for.
-option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code (not installed)" ${ECCE_BUILD_QM})
+# ecce-pw: the built-in plane-wave code (#1032), docs/pw/README.md; installed
+# with its pseudopotentials and their licence with ECCE_OFFER_PW.
 if(ECCE_BUILD_PW)
   add_subdirectory(src/pw)
 endif()
 if(ECCE_OFFER_PW)
-  if(NOT ECCE_BUILD_PW)
-    message(FATAL_ERROR "ECCE_OFFER_PW needs ECCE_BUILD_PW")
-  endif()
   install(TARGETS ecce-pw RUNTIME DESTINATION bin COMPONENT client)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/pseudodojo
           DESTINATION data/client COMPONENT client)
@@ -8289,6 +8421,13 @@ if(PYTHON3_EXECUTABLE)  # needs neither program (#1190)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/validation_reference_test.py)
   set_tests_properties(eccepw_validation_reference PROPERTIES TIMEOUT 60)
+  if(ECCE_BUILD_PW)  # this ecce-pw against the stored numbers of pw.x
+    add_test(NAME eccepw_validation_run
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/validation_reference_test.py
+                     --run $<TARGET_FILE:ecce-pw> ${CMAKE_CURRENT_SOURCE_DIR}/third_party/pseudodojo/pbe)
+    set_tests_properties(eccepw_validation_run PROPERTIES TIMEOUT 900 PROCESSORS 2)
+  endif()
 endif()
 # ecce-md: the built-in classical MD engine (#1031), docs/md/README.md; as a
 # code of ECCE only with ECCE_OFFER_MD.
@@ -8316,6 +8455,10 @@ add_test(NAME lowdin_composition COMMAND lowdin_composition_test)
 add_executable(box_shape_test tests/boxshape/box_shape_test.C)
 target_link_libraries(box_shape_test PRIVATE eccetdat ecceutil)
 add_test(NAME box_shape COMMAND box_shape_test ${CMAKE_SOURCE_DIR}/tests/boxshape/fixtures)
+
+# HOMO and LUMO of the MO table, also with a hole below the highest orbital.
+add_executable(frontier_levels_test tests/frontier/frontier_levels_test.C)
+add_test(NAME frontier_levels COMMAND frontier_levels_test)
 
 # tests/dotcloud (#786): dots of an orbital cloud against 1s and 2p integrals.
 add_executable(dot_cloud_test tests/dotcloud/dot_cloud_test.C)
@@ -8645,6 +8788,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_mol_surface PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # Scene commands after `context`; `mo spin` without occupations.
+  add_test(NAME apps_scene_context
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/scene_context_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_scene_context PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
   # #1244: the Runtype Details list of ligand candidates.
   add_test(NAME apps_vina_molecules
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -8754,6 +8904,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
   foreach(_t
+    apps/atom_table_cell
     apps/builder_coord_noise
     apps/builder_measure_label
     apps/diffraction_modes

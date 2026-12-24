@@ -103,7 +103,7 @@ string MachineTableElement::getValueAsString(int field)
 
 int MachineTableElement::getImageIndex()
 {
-    return (p_queryAllwd ? 1 : 0);
+    return (p_loginWorked ? 1 : 0);
 }
 
 
@@ -154,7 +154,7 @@ string MachineTableElement::getDescription(RefMachine *rgstn)
 int MachineTableElement::compareTo(TableElement *elmnt, int field)
 {
     MachinePreferences *prefs = ((MachineTableElement*)elmnt)->getPreferences();
-    bool queryAllwd = ((MachineTableElement *)elmnt)->isQueryAllowed();
+    bool loginWorked = ((MachineTableElement *)elmnt)->isLoginWorked();
     bool siteAccess = ((MachineTableElement *)elmnt)->isSiteAccessible();
 
     int result = 0;
@@ -168,7 +168,7 @@ int MachineTableElement::compareTo(TableElement *elmnt, int field)
     switch (field)
     {
         case 0:
-            result = p_queryAllwd - queryAllwd;
+            result = p_loginWorked - loginWorked;
             break;
 
         case 1:

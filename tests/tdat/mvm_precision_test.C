@@ -162,8 +162,27 @@ static void qstFiles()
         "NEB-TS .xyz: 10 decimals, as the reactant");
 }
 
+// A box of argon has no bonds; Launch stores it from such a file (ECCE-MD).
+static void checkNoBonds()
+{
+  const std::string head = "title: filled box\ntype: molecule\nnum_atoms: 2\n"
+      "atom_info: symbol cart\natom_list:\nAr 1 1 1\nAr 5 5 5\n";
+  const char* sound[] = {"", "num_bonds: 0\n", "num_bonds: 0\nbond_list:\n"};
+  for (const char* tail : sound) {
+    std::istringstream in(head + tail);
+    Fragment box;
+    check(box.restoreMVM(in, 1.0, false) && box.numAtoms() == 2,
+          "no bonds: two atoms are read with '" + std::string(tail) + "'");
+  }
+  std::istringstream in(head + "bond_list:\n1 2 1\n");
+  Fragment box;
+  check(!box.restoreMVM(in, 1.0, false), "a bond list without its count is refused");
+}
+
+
 int main()
 {
+  checkNoBonds();
   latticeAndStream();
   symmetryPaths();
   qstFiles();

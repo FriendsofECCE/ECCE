@@ -26,16 +26,30 @@ TIMESTEP = """ecceTimeStep() {
     # The first row of the table: a continued run has steps and a time behind it.
     FNR != NR && !row && $1 ~ /^[0-9]+$/ { row = 1; step0 = $1; time0 = $2 }
     END { if (run && n == 1 && !off && ps > 0) printf "ECCE-TRAJ timestep %.10g %.10g\\n", ps, time0 * unit - step0 * ps }' @inFile@ @outFile@
+  # Bonds form and break in such a run: each frame gets its own.
+  awk '$1 == "pair_style" && $2 ~ /^reax/ { print "ECCE-TRAJ reactive"; exit }' @inFile@
 }
 """
 
 FRAMES = """lmpStatus=$?
+if grep -q '^ecce-elastic ' @outFile@; then
+  grep -E '^(units|# ecce-elastic|ecce-elastic) ' @outFile@ > ecce-parse-elastic.txt
+fi
+if grep -q '^ecce-heatprofile ' @outFile@; then
+  grep -E '^(units|# ecce-heat|ecce-heatprofile) ' @outFile@ > ecce-parse-heat.txt
+fi
 if [ -s lammps.lammpstrj ]; then
   ecceTimeStep > ecce-parse-traj.txt
   frames=$(grep -c '^ITEM: TIMESTEP' lammps.lammpstrj)
   awk -v n="$frames" 'BEGIN { every = n > 101 ? int((n - 2) / 100) + 1 : 1 }
     /^ITEM: TIMESTEP/ { i++; keep = (i - 1) % every == 0 || i == n }
-    keep' lammps.lammpstrj >> ecce-parse-traj.txt
+    keep' lammps.lammpstrj > ecce-frames.txt
+  # The bonds LAMMPS found at the steps kept, each pair once, before the frames.
+  [ -s lammps.bonds ] && awk 'FNR == NR { if (time) { kept[$1] = 1; time = 0 }; if (/^ITEM: TIMESTEP/) time = 1; next }
+    /^# Timestep/ { on = $3 in kept; if (on) print "ECCE-TRAJ bonds", $3; next }
+    on && !/^#/ && NF { for (k = 4; k <= 3 + $3; k++) if ($k > $1) print $1, $k }' ecce-frames.txt lammps.bonds >> ecce-parse-traj.txt
+  cat ecce-frames.txt >> ecce-parse-traj.txt
+  rm -f ecce-frames.txt
 fi
 """
 
@@ -74,12 +88,14 @@ def analysis(gensub):
 
 
 # The potential files a deck names (MEAM has two, an EAM alloy can have one for
-# each element) and the torsion maps of fix cmap: from the deck itself, else from LAMMPS' own folder.  LAMMPS
+# each element) and the torsion maps of fix cmap and tables of angles: from the deck itself, else from LAMMPS' own folder.  LAMMPS
 # would look only in LAMMPS_POTENTIALS, which is seldom set.
-POTENTIAL = r"""potentials=$(awk '$1 == "fix" && $4 == "cmap" { print $5 }
-  $1 == "pair_coeff" && $4 !~ /^(lj|coul)\// {
-  for (i = 4; i <= NF && $i !~ /^#/; i++)
-    if ($i ~ /^[A-Za-z]/ && (i == 4 || $i ~ /[.]/) && !seen[$i]++) print $i }' @inFile@)
+POTENTIAL = r"""potentials=$(awk '$1 == "pair_style" && $2 == "mliap" { exit }   # only elements follow
+  $1 == "fix" && $4 == "cmap" { print $5 }
+  $1 ~ /^(angle|dihedral)_coeff$/ { for (i = 3; i <= 4; i++) if ($i == "lammps.tables" && !seen[$i]++) print $i }
+  $1 == "pair_coeff" && $4 != "zbl" && $4 !~ /^(lj|coul|tip4p|harmonic)\// {
+  for (i = $4 == "snap" ? 5 : 4; i <= NF && $i !~ /^#/; i++)
+    if ($i !~ /[.]pt$/ && $i ~ /^[A-Za-z]/ && (i == 4 || $i ~ /[.]/) && !seen[$i]++) print $i }' @inFile@)
 lmpMissing=""
 for potential in $potentials; do
   rm -f "./$potential"
@@ -97,6 +113,34 @@ for potential in $potentials; do
     [ -f "./$potential" ] || lmpMissing="ERROR: ECCE: the potential file $potential is not on this machine. Install LAMMPS' potentials (Debian: lammps-data) or set LAMMPS_POTENTIALS to their folder."
   fi
 done
+"""
+
+# A machine-learned potential: the model of the user's on this machine, and
+# whether this LAMMPS has the pair style.  An empty list (a wrapper that does not
+# answer -h) stops nothing.
+LEARNED = r"""lmpModel=$(sed -n 's/^# ecce-model //p' @inFile@ | head -n 1)
+if [ -n "$lmpModel" ]; then
+  lmpName=${lmpModel%% *}; lmpModel=${lmpModel#* }
+  case "$lmpModel" in "~/"*) lmpModel="$HOME/${lmpModel#??}" ;; esac
+  if [ -f "$lmpModel" ]; then
+    [ "$lmpModel" -ef "./$lmpName" ] || ln -sf "$lmpModel" "./$lmpName"
+  else
+    lmpMissing="ERROR: ECCE: the MACE model $lmpModel is not on this machine. Copy it here, or name its place on this machine in Theory Details."
+  fi
+fi
+lmpStyle=$(awk '$1 == "pair_style" { for (i = 2; i <= NF; i++) if ($i ~ /^(snap|pace|mliap|mace)$/) { print $i; exit } }' @inFile@)
+if [ -n "$lmpStyle" ]; then
+  lmpHas=$("$lmp" -h 2>/dev/null < /dev/null | awk '/^\* / { on = /^\* Pair styles/ } on')
+  if [ -n "$lmpHas" ] && ! echo "$lmpHas" | tr -s ' ' '\n' | grep -F -x "$lmpStyle" > /dev/null; then
+    case "$lmpStyle" in
+      snap) lmpNeeds="the package ML-SNAP (LAMMPS from conda-forge has it, Debian's has not)" ;;
+      pace) lmpNeeds="the package ML-PACE (LAMMPS from conda-forge has it, Debian's has not)" ;;
+      mliap) lmpNeeds="the packages ML-IAP, PYTHON and KOKKOS, and mace-torch in its Python" ;;
+      mace) lmpNeeds="the package ML-MACE, which only the LAMMPS of the MACE authors has" ;;
+    esac
+    lmpMissing="ERROR: ECCE: the LAMMPS on this machine ($lmp) cannot use this machine-learned potential; it lacks the pair style $lmpStyle. Install or build one with $lmpNeeds, and register it under Machines."
+  fi
+fi
 """
 
 # The state a run continues from: the file named in the deck, or the last restart
@@ -140,6 +184,21 @@ LIVE = dict(
   END { printf "%d\\n", every ? n / every + 1 : 0 }' @inFile@""")
 
 
+# The accelerator options depend on how LAMMPS was built, which only the program
+# can tell.  KOKKOS first: it also runs ReaxFF and the constraints on the GPU.
+GPU = r"""
+lmpApi=`"$lmp" -h 2>/dev/null | grep 'package API'`
+case "$lmpApi" in
+  *KOKKOS*CUDA*|*KOKKOS*HIP*|*KOKKOS*SYCL*) lmpGpu='-k on g @gpus@ -sf kk' ;;
+  *"GPU package API"*) lmpGpu='-sf gpu -pk gpu @gpus@' ;;
+  *) lmpGpu=
+     lmpMissing="ERROR: GPUs were asked for, but the LAMMPS program $lmp has no GPU support. Set GPUs to 0 in the Launcher, or name a LAMMPS built for GPUs in Register Machines, Codes tab." ;;
+esac
+echo "LAMMPS GPU options: $lmpGpu" >> @logfile@
+echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES" >> @logfile@
+"""
+
+
 def guarded(gensub, run):
     """RUN, or the message about the potential file that is not there."""
     run = gensub.t(TIMESTEP + live_frames.loop(**LIVE)) + run + live_frames.STOP
@@ -148,7 +207,7 @@ def guarded(gensub, run):
 
 
 def job(gensub):
-    lmp = gensub.config[gensub.v['lccode']]
+    lmp = gensub.gpuBuild() or gensub.config[gensub.v['lccode']]
     if lmp == '':
         gensub.fail('Path for LAMMPS not found\n')
     text = gensub.pathVar('lmp', lmp, 'ECCE_LAMMPS')
@@ -157,8 +216,8 @@ def job(gensub):
         'echo "Using LAMMPS path: $lmp" >> @logfile@\n'
         '\n@CC@ The atoms are the part of the input between the ecce-data lines\n'
         "sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' @inFile@ | sed '1d;$d' > lammps.data\n")
-    text += 'rm -f lammps.lammpstrj ecce-parse-traj.txt ecce-parse-md.txt lammps.species lammps.stretch\n'
-    text += gensub.t(POTENTIAL) + gensub.t(RESUME)
+    text += 'rm -f lammps.lammpstrj ecce-parse-traj.txt ecce-parse-md.txt lammps.species lammps.bonds lammps.stretch ecce-parse-elastic.txt ecce-parse-heat.txt\n'
+    text += gensub.t(POTENTIAL) + gensub.t(LEARNED) + gensub.t(RESUME)
     command = gensub.userCmd('lammpscommand')
     if command != '':
         return text + guarded(gensub, command + '\n') + analysis(gensub)
@@ -168,7 +227,10 @@ def job(gensub):
         run = 'mpirun -np @mpiRanks@ ' + run
         # One thread per rank unless the launch or the user's setup says more.
         text += 'OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}; export OMP_NUM_THREADS\n'
-    if threads > 1:
+    if gensub.v['gpus']:
+        text += gensub.t(GPU)
+        run += ' $lmpGpu'
+    elif threads > 1:
         run += ' -sf omp -pk omp @threads@'
     return text + guarded(gensub, gensub.t(
         run + ' -in @inFile@ -log @outFile@ -screen none >> @logfile@ 2>&1 < /dev/null\n')) + analysis(gensub)

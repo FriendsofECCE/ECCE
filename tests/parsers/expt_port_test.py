@@ -340,7 +340,9 @@ def orca_cases():
 def nwchem_cases():
     paths = sorted((HERE / 'fixtures/nwchem').glob('*.out'))
     paths += sorted((HERE / 'fixtures/nwchem').glob('*.nwout'))
-    paths += sorted((HERE / 'fixtures/nwchem').glob('*.eprint'))
+    # Fixtures made after the Perl was retired have no Perl golden.
+    newer = {'h2o_dft_optfreq.eprint', 'h2o_opt_scf_failed.eprint'}
+    paths += sorted(p for p in (HERE / 'fixtures/nwchem').glob('*.eprint') if p.name not in newer)
     paths += sorted((REPO / 'data/client/examples').rglob('*.eprint'))
     paths += sorted((REPO / 'data/client/examples').glob('**/nwchem-*/*.out'))
     paths += sorted((REPO / 'data/client/examples').glob('**/nwchem-*/stored/*/Outputs/*.out'))

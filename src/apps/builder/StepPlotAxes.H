@@ -4,6 +4,7 @@
 // What the per-step plots (Geometry Trace, Geometry Step Plots) share: the
 // name drawn as a title, the unit text, and the time axis of an MD run.
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -171,6 +172,29 @@ inline wxString scfNote(const std::vector<double>& converged)
   return bad.size() == 1
       ? "The SCF did not converge at step " + list + ": its energy is not reliable."
       : "The SCF did not converge at steps " + list + ": their energies are not reliable.";
+}
+
+// A large cross on every plotted step whose SCF did not converge, named in the
+// key: a shape, so it reads without colour.  The other points are kept as gaps,
+// since a click takes the point's index as the step.
+inline void markNotConverged(XYPlotCanvas *plot, const std::vector<double>& x,
+                             const std::vector<double>& y,
+                             const std::vector<double>& converged)
+{
+  std::vector<double> marked(std::min(x.size(), y.size()),
+                             std::numeric_limits<double>::quiet_NaN());
+  bool any = false;
+  for (size_t i = 0; i < marked.size() && i < converged.size(); i++) {
+    if (converged[i] != 0.0 || !std::isfinite(y[i])) continue;
+    marked[i] = y[i];
+    any = true;
+  }
+  if (!any) return;
+  const int c = plot->addCurve(x, marked, "SCF not converged", 1, XYPlotCanvas::MARKERS);
+  plot->setCurveMarker(c, 3);
+  for (size_t i = 0; i < marked.size(); i++)
+    if (std::isfinite(marked[i])) plot->setPointLabel(c, (int)i, "SCF not converged");
+  plot->setShowKey(true);
 }
 
 // The thin second line of an MD plot: a moving average over 10 % of the

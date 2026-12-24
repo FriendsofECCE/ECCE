@@ -1,27 +1,27 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
 <eccejobstore>
-     <event  type="Message"  name="Job log started for calculation"  date="Wed, 23 Dec 2026 13:34:47 CET" >file://&lt;home&gt;/ecce-offload/tmp/pp7&lt;home&gt;/ecce-apps-my4yup76/examples-arm-v1_dze36/data/users/local/Examples/General_Chemistry/Molecular_and_covalent_solids/ice     </event>
-     <event  type="Message"  name="eccejobstore running on client"  date="Wed, 23 Dec 2026 13:34:47 CET" >localhost</event>
-     <event  type="Message"  name="Cache"  date="Wed, 23 Dec 2026 13:34:47 CET" >Successfully started property parsing cache     </event>
-     <event  type="Message"  name="Job Monitor"  date="Wed, 23 Dec 2026 13:34:48 CET" >Compute host runs the job monitor with python3     </event>
-     <event  type="Message"  name="Local cache directory"  date="Wed, 23 Dec 2026 13:34:48 CET" >&lt;home&gt;/ecce-offload/tmp/pp7/src/../home&lt;rundir&gt;     </event>
-     <event  type="Message"  name="Job Monitor"  date="Wed, 23 Dec 2026 13:34:48 CET" >Started job monitor (stdio comms) with command: python3 eccejobmonitor -configFile eccejobmonitor.conf -progress 1 -bookmark 0; echo eccejobmonitor_went_bye_bye     </event>
-     <event  type="Message"  name="System"  date="Wed, 23 Dec 2026 13:34:48 CET" >Started local RCommand connection     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:34:48 CET" >Receiving calculation output from eccejobmonitor     </event>
-     <event  type="Message"  name="eccejobstore"  date="Wed, 23 Dec 2026 13:34:48 CET" >out of contact after 60 s of silence, reconnect after 180 s     </event>
-     <event  type="Message"  name="Calculation State Change"  date="Wed, 23 Dec 2026 13:34:48 CET" >Running     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:34:59 CET" >File marked to copy from compute host: ice.pwout     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:34:59 CET" >File marked to copy from compute host: ice.pwout     </event>
-     <event  type="Message"  name="eccejobmonitor"  date="Wed, 23 Dec 2026 13:34:59 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '&lt;home&gt;/ecce-offload/tmp/pp7&lt;home&gt;/ecce-apps-my4yup76/ecce-home/data/client/examples/genchem/molecular-and-covalent-solids/qe-ice/qe.qesave' does not exist     </event>
-     <event  type="Message"  name="Benchmark"  date="Wed, 23 Dec 2026 13:34:59 CET" >Before file copy of output files     </event>
-     <event  type="Message"  name="Benchmark"  date="Wed, 23 Dec 2026 13:34:59 CET" >After file copy of output files     </event>
-     <event  type="Message"  name="File Copy"  date="Wed, 23 Dec 2026 13:34:59 CET" >Successfully copied files from server
+     <event  type="Message"  name="Job log started for calculation"  date="Thu, 24 Dec 2026 05:47:48 CET" >file:///cache/ecce-apps-mp01vtgi/examples-arm-rxquf8ri/data/users/local/Examples/General_Chemistry/Molecular_and_covalent_solids/ice     </event>
+     <event  type="Message"  name="eccejobstore running on client"  date="Thu, 24 Dec 2026 05:47:48 CET" >localhost     </event>
+     <event  type="Message"  name="Cache"  date="Thu, 24 Dec 2026 05:47:48 CET" >Successfully started property parsing cache     </event>
+     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 05:47:48 CET" >Compute host runs the job monitor with python3     </event>
+     <event  type="Message"  name="Local cache directory"  date="Thu, 24 Dec 2026 05:47:48 CET" >&lt;rundir&gt;     </event>
+     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 05:47:48 CET" >Started job monitor (stdio comms) with command: python3 eccejobmonitor -configFile eccejobmonitor.conf -progress 1 -bookmark 0; echo eccejobmonitor_went_bye_bye     </event>
+     <event  type="Message"  name="System"  date="Thu, 24 Dec 2026 05:47:48 CET" >Started local RCommand connection     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:47:48 CET" >Receiving calculation output from eccejobmonitor     </event>
+     <event  type="Message"  name="eccejobstore"  date="Thu, 24 Dec 2026 05:47:48 CET" >out of contact after 60 s of silence, reconnect after 180 s     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 05:47:48 CET" >Running     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:48:01 CET" >File marked to copy from compute host: ice.pwout     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:48:01 CET" >File marked to copy from compute host: ice.pwout     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 05:48:01 CET" >ECCE JOB MONITOR INFO: MsgSendFile: file '/cache/ecce-apps-mp01vtgi/ecce-home/data/client/examples/genchem/molecular-and-covalent-solids/qe-ice/qe.qesave' does not exist     </event>
+     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 05:48:01 CET" >Before file copy of output files     </event>
+     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 05:48:01 CET" >After file copy of output files     </event>
+     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 05:48:01 CET" >Successfully copied files from server
 ice.pwout: ice.pwout  
 no files matched *.cub
 no files matched *.cube
 no files matched results.h5     </event>
-     <event  type="Message"  name="File Copy"  date="Wed, 23 Dec 2026 13:34:59 CET" >No cube, PDOS or other wildcard output files arrived     </event>
-     <event  type="Message"  name="results.h5"  date="Wed, 23 Dec 2026 13:34:59 CET" >results.h5 stored; no orbitals (no MO coefficients): atoms, vibrations and traces only     </event>
-     <event  type="Message"  name="Calculation State Change"  date="Wed, 23 Dec 2026 13:34:59 CET" >Loaded     </event>
-     <event  type="Message"  name="eccejobstore exit"  date="Wed, 23 Dec 2026 13:34:59 CET" >eccejobstore terminating normally, exit status 0     </event>
+     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 05:48:01 CET" >No cube, PDOS or other wildcard output files arrived     </event>
+     <event  type="Message"  name="results.h5"  date="Thu, 24 Dec 2026 05:48:01 CET" >results.h5 stored; no orbitals (no MO coefficients): atoms, bands, vibrations and traces only     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 05:48:01 CET" >Loaded     </event>
+     <event  type="Message"  name="eccejobstore exit"  date="Thu, 24 Dec 2026 05:48:01 CET" >eccejobstore terminating normally, exit status 0     </event>
 </eccejobstore>

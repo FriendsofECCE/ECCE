@@ -15,7 +15,7 @@
 import os
 import re
 import sys
-from xtb_parse import configure_streams
+from xtb_parse import configure_streams, scalar as xtb_scalar
 
 configure_streams()
 key, runtype, category, theory = (sys.argv[1:] + [''] * 4)[:4]
@@ -72,6 +72,20 @@ def scalar(name):
 
 # A new energy branch must set energy and extend is_te as appropriate.
 # The descriptor's first key is not a reliable indication of the theory.
+def scf_history(line):
+    # Even for an IRC the note must go, or it would mark the next SCF.
+    try:
+        os.remove(os.path.join(key, 'g16ScfNotMet'))
+        converged = 0
+    except OSError:
+        converged = 1
+    count = match(rb'after\s+(\d+)\s+cycles', line, re.I)
+    if count and not irc:
+        xtb_scalar('SCFITERVEC', int(count[1]), 'NA')
+        xtb_scalar('SCFCONVVEC', converged, 'NA')
+        sys.stdout.flush()
+
+
 if match(rb'MP', saved):
     energy = extract(line).replace(b'D', b'e', 1)
     for pat, name in ((rb'EUMP2', 'EMP2'), (rb'EUMP3', 'EMP3'),
@@ -116,6 +130,7 @@ elif match(rb'SCF', saved, re.I):
     parts = line.split(b':')
     energy = extract(parts[1] if len(parts) > 1 else b'', rb'.*=\s*(\S+)').replace(b'D', b'e', 1)
     emit('ESCF')
+    scf_history(line)
 elif match(rb'CNDO|INDO|MINDO/3|MNDO|AM1|PM3', saved):
     # Semiempirical headers precede the actual " Energy ... NIter" line.
     for row in sys.stdin.buffer:

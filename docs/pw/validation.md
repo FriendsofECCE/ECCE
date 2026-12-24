@@ -94,6 +94,13 @@ graphite together, so its layer distance should not be relaxed this way.
 - Relaxation of cells that are not cubic, and of atoms (for these see the tests
   in `README.md`).
 
+## The test
+
+The test `eccepw_validation_run` calculates silicon, diamond, graphite, sodium chloride
+and aluminium again with the ecce-pw that was built, and the relaxed cells of silicon
+and aluminium, and compares them with the stored numbers of Quantum ESPRESSO. It does
+not need `pw.x` and takes about 40 s on two cores.
+
 ## To make the tables again
 
     tests/pw/make_validation.py run ECCE_PW third_party/pseudodojo/pbe WORK_DIR tests/pw/validation_reference.json --jobs 4
