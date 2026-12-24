@@ -6474,7 +6474,8 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(testPutAll PRIVATE eccercmd ecceutil)
   add_test(NAME transport_put_all
            COMMAND sh -c "d=$(mktemp -d) && $<TARGET_FILE:testPutAll> \"$d\"; r=$?; rm -rf \"$d\"; exit $r")
-  set_tests_properties(transport_put_all PROPERTIES TIMEOUT 120)
+  set_tests_properties(transport_put_all PROPERTIES TIMEOUT 120
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 
   # SecretStore: the password is only ever on the helper's stdin (stub tool).
   add_executable(testSecretStore tests/transport/testSecretStore.C)

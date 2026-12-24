@@ -212,6 +212,7 @@ int main(int argc, char **argv)
   RCommand one("host.test", "ssh", "bash", "user", ""), two2("host.test", "ssh", "bash", "user", "");
   const string scope = one.loginScope();
   check(scope != "" && scope == two2.loginScope(), "two logins over one connection share it");
+  unsetenv("ECCE_TEST_NOISE");   // a greeting breaks the import of a start-up file
   write(w + "/setup", "PATH=/opt/other:$PATH\nexport PATH\n");
   RCommand set("host.test", "ssh", "bash", "user", "", "", "", "", "", w + "/setup");
   check(set.isOpen() && set.loginScope() != "" && set.loginScope() != scope, "other start-up commands: not shared " + set.commError());
