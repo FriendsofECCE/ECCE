@@ -1,4 +1,4 @@
-**ECCE 9.7.2** corrects a fault in Gaussian and NWChem inputs that gave wrong results without a word. Please read this if you optimise structures with something held fixed. Problems: please report them as [issues](https://github.com/FriendsofECCE/ECCE/issues).
+**ECCE 9.7.2** corrects a fault in Gaussian and NWChem inputs that gave wrong results without a word, and keeps passwords out of problem reports. Please read this if you optimise structures with something held fixed. Problems: please report them as [issues](https://github.com/FriendsofECCE/ECCE/issues).
 
 **Platforms.** Linux (Debian 13; Ubuntu, RHEL/Rocky 9 and Fedora packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
 
@@ -10,5 +10,10 @@
 ## What to do
 - **See whether a result is affected:** compare the final value in the Builder with the one you asked for. In Gaussian's output the held coordinate also says "estimate D2E/DX2" instead of "Frozen".
 - **Repeat such runs:** make a copy (**New from This > Duplicate**), open it in the Calculation Editor and save it. For Gaussian, look at the input before you launch: each held coordinate now has a line of its own that ends in F and has no value, for example `B 1 2 F`. If it doesn't, change something small, for example the title, and save again.
+
+## Report a Problem
+- **Passwords:** the window said that the report contains no passwords, but ECCE could miss some, for example in a web address, in a setting with an unusual name, or in log files on Windows. All files are now masked before they are zipped, and the window asks you to look through the report before you attach it (#1100).
+- **If you've attached a report to a public issue,** look through it. If you find a password, remove the file and change the password.
+- **macOS:** the collecting script stopped partway, so crash reports and recent jobs were missing. If the zip can't be made, ECCE now says why.
 
 Nothing else has changed since 9.7.1.
