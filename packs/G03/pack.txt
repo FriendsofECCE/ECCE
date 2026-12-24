@@ -9,7 +9,7 @@ retired yes
 codes Gaussian-03 Gaussian-98
 fragment Gaussian-03 Gaussian-98
 cap Gaussian-03.edml Gaussian-98.edml
-codereg ged03*.py ged98*.py
+codereg ged03*.py ged98*.py ged03*.dlg ged98*.dlg
 parsers Gaussian-03.expt ai.gauss03 g03.tpl gaussian-03.* std2Gaussian-03 wrGaussian03GBS.py
 parsers Gaussian-98.expt ai.gauss98 g98.tpl gaussian-98.* std2Gaussian-98 wrGaussian98GBS.py
 pixmaps calcgaussian03.xpm

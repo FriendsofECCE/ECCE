@@ -1,8 +1,12 @@
 cap/Gaussian-03.edml
 cap/Gaussian-98.edml
+codereg/ged03runtype.dlg
 codereg/ged03runtype.py
+codereg/ged03theory.dlg
 codereg/ged03theory.py
+codereg/ged98runtype.dlg
 codereg/ged98runtype.py
+codereg/ged98theory.dlg
 codereg/ged98theory.py
 config/G03.xml
 manifest.json

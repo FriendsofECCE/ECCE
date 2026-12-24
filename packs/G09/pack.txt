@@ -11,7 +11,7 @@ retired yes
 codes Gaussian-09
 fragment Gaussian-09
 cap Gaussian-09.edml
-codereg ged09*.py
+codereg ged09*.py ged09*.dlg
 parsers Gaussian-09.expt ai.gauss09 g09.tpl gaussian-09.* gaussian_09_trace.py std2Gaussian-09 wrGaussian09GBS.py
 pixmaps calcgaussian09.xpm
 verify Gaussian-09.words
