@@ -3041,6 +3041,8 @@ set_tests_properties(gaussian_qst PROPERTIES TIMEOUT 1800)
 
 # QM lab exercise 1 (Diels-Alder) set up for Gaussian 16 and ORCA (#564); decks only.
 add_test(NAME lab_qm_ex1 COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/lab_qm_ex1/run_tests.py)
+# Every input of the lab, compared with the one that ran (#564, #762).
+add_test(NAME lab_inputs COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/lab_inputs/run_tests.py)
 
 # Gaussian 16 IRC route keywords (#688).
 add_test(NAME gaussian_irc COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/gaussian_irc/run_tests.py)
