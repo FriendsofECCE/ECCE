@@ -5,7 +5,7 @@ area: wx-viewer
 paths: [include/util/Multipole.H, src/util/genutil/Multipole.C, src/viz/propsgcommands/AddMultipoleCmd.C, src/apps/builder/QuadPolePanel.C, data/client/config/PropertyPanelDescriptor.xml, tests/multipole/multipole_test.C, tests/apps/builder_overlay_test.py]
 issues: [428, 266, 279]
 ---
-Properties > Electric properties > Quadrapole / Octupole / Hexadecapole Moment
+Properties > Electric properties > Quadrupole / Octupole / Hexadecapole Moment
 are `QuadPolePanel` on QUADPOLE, OCTAPOLE, HEXPOLE. The mesh maths is wx-free
 in `util/Multipole` (`multipole_test`); `AddMultipoleCmd` puts one indexed
 face set (icosphere level 5, per-vertex colour and normal) under the property
