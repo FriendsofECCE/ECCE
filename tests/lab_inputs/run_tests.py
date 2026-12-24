@@ -7,6 +7,9 @@ steps/*.com are inputs that ran to the end.  Each is written again by ai.gauss16
 from the settings a student chooses in the Calculation Editor, and must ask
 Gaussian for the same calculation: route keywords, memory, checkpoint, charge,
 the atoms of every structure in their order, and the scan line.
+
+md/*.xml are the settings of a peptide pulled off its neighbour with GROMACS and
+sampled in umbrella windows, md/*.mdp the run parameters of each step.
 """
 import os
 import re
@@ -133,6 +136,33 @@ def generate(name, runtype, settings, stored):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def mdp(text):
+    """{key: value}.  The centre atoms of large pull groups and the start time
+    are filled in at launch, from the structure and the step before."""
+    out = {}
+    for line in text.splitlines():
+        key, eq, value = line.split(";")[0].partition("=")
+        if eq:
+            out[key.strip().replace("_", "-")] = " ".join(value.split())
+    return {k: v for k, v in out.items() if "pbcatom" not in k and k != "tinit"}
+
+
+def md_inputs():
+    folder = os.path.join(HERE, "md")
+    steps = ("minimise", "equilibrate", "pull", "window-equilibrate", "window-produce")
+    for name in steps:
+        with open(os.path.join(folder, name + ".xml"), "rb") as f:
+            p = subprocess.run([sys.executable, os.path.join(PARSERS, "md.gmxtask")], input=f.read(),
+                               env=dict(os.environ, ECCE_HOME=ROOT), capture_output=True)
+        with open(os.path.join(folder, name + ".mdp")) as f:
+            old = mdp(f.read())
+        new = mdp(p.stdout.decode())
+        diff = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
+        check(p.returncode == 0 and new and not diff, "GROMACS %s: the same run parameters" % name)
+        for k in diff:
+            print("  %s: stored %s, generated %s" % (k, old.get(k), new.get(k)))
+
+
 def main():
     files = sorted(f[:-4] for f in os.listdir(STEPS) if f.endswith(".com"))
     check(files == sorted(TABLE), "every stored input has its settings (%d)" % len(files))
@@ -151,6 +181,7 @@ def main():
         check(not diff, "%s: the same calculation as stored" % name)
         for k in diff:
             print("  %s\n    stored    %s\n    generated %s" % (k, str(old[k])[:400], str(new[k])[:400]))
+    md_inputs()
     print("%d failure(s)" % failures)
     return 1 if failures else 0
 
