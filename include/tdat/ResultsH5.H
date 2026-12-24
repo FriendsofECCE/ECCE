@@ -15,6 +15,7 @@
 #ifndef RESULTSH5_HH
 #define RESULTSH5_HH
 
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -81,13 +82,25 @@ struct Vib {
   int geometry = 0;
 };
 
-// Plane-wave codes: bands only, never wavefunctions.
+// Plane-wave codes: bands only, never wavefunctions.  NAN = not known.
 struct Bands {
   vector<double> kpoint, weight;       // nk*3 (fractional), nk
+  vector<double> distance;             // along a path, 1/bohr
+  vector<string> label;                // names of the path's corners, "-" between
   size_t nspin = 1, nk = 0, nband = 0;
   vector<double> energy, occupation;   // [spin][k][band]
   double fermi = 0;
   bool hasFermi = false;
+  int filled[2] = {0, 0};              // bands filled at every k, per spin; 0 = metal
+  double gap = NAN;
+};
+
+// Density of states per cell.  nset 1: both spins; 3: total, alpha, beta.
+struct Dos {
+  size_t nset = 1;
+  vector<double> energy;               // n, hartree
+  vector<double> density, integral;    // nset x n: states/hartree, states below
+  double fermi = NAN, valenceTop = NAN, conductionBottom = NAN;
 };
 
 // One path through configuration space (#883): an optimisation, a scan, an
@@ -131,7 +144,9 @@ struct Model {
   vector<Multipoles> multipoles;
   vector<Vib> vib;
   vector<Tensor> tensor;
-  Bands bands;
+  Bands bands;                          // along a path
+  Bands bandsScf;                       // at the k-points of the SCF
+  Dos dos;
   vector<TrajectoryRef> trajectory;
   vector<Series> series;
   vector<Trace> trace;
@@ -165,6 +180,8 @@ bool overlapMatrix(const Model& m, int geometry, vector<double>& S, string& err)
 struct Invariants {
   bool haveMos = false;
   double traceErr[2] = {0,0};   // |tr(P S) - N| per spin
+  bool haveValence = false;
+  double charge = 0;            // with an ECP: sum of the charges left - electrons
   double orthoErr = 0;          // max |C^T S C - 1| over occupied MOs
   bool haveHessian = false;
   bool haveFreq = false;

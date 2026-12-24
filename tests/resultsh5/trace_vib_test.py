@@ -257,6 +257,28 @@ def ecceqm_water(cli, qm, tmp, env):
     print("sizes (bytes): ecce-qm %d, from properties %d" % (os.path.getsize(own), os.path.getsize(h5)))
 
 
+def ecceqm_ecp(cli, qm, tmp, env):
+    """HOI/def2-SVP: iodine's 28 core electrons are in no orbital, and the file says so (#1197)."""
+    run = os.path.join(tmp, "qmecp")
+    os.makedirs(run)
+    with open(os.path.join(run, "hoi.qmin"), "w") as f:
+        f.write("title HOI\ncharge 0\nmultiplicity 1\nmethod hf\nbasis def2-svp\nruntype energy\ngeometry\n"
+                " O 0.10 0.05 0.13\n H 0.85 0.55 -0.21\n I 0.41 -0.77 1.91\nend\n")
+    qenv = dict(env, ECCE_BASIS_DIR=os.path.join(ROOT, "data", "admin", "basissets"), OMP_NUM_THREADS="2")
+    r = subprocess.run([qm, "--results", "results.h5", "-o", "hoi.qmout", "hoi.qmin"], cwd=run, env=qenv,
+                       capture_output=True, text=True)
+    own = os.path.join(run, "results.h5")
+    ok(r.returncode == 0 and os.path.exists(own), "ECCE-QM HOI: results.h5 written %s" % r.stderr[-200:])
+    if not os.path.exists(own):
+        return
+    shown = subprocess.run([cli, "show", own], env=env, capture_output=True, text=True).stdout
+    core = re.search(r"^ecp ECP: I\(.*28 core\)$", shown, re.M)
+    ok(core, "ECCE-QM HOI: the core of iodine alone")
+    r = subprocess.run([cli, "check", own], env=env, capture_output=True, text=True)
+    ok(r.returncode == 0 and "tr(PS)=34.000000, charges left by the cores 34, molecule +0.000000" in r.stdout,
+       "ECCE-QM HOI: tr(PS) = 8 + 1 + 25 electrons\n" + r.stdout)
+
+
 def g16_sn2_irc(cli, tmp, env):
     """The parser stores the points in run order (TS, forward, reverse, #948);
     the file has them from the reverse end to the forward end, the TS fitted
@@ -310,6 +332,7 @@ def main():
         g16_sn2_irc(cli, tmp, env)
         if qm and os.access(qm, os.X_OK):
             ecceqm_water(cli, qm, tmp, env)
+            ecceqm_ecp(cli, qm, tmp, env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("RESULT", "FAIL" if fails else "OK")

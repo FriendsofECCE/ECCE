@@ -41,6 +41,17 @@ void stamp(Model& m, const string& path, const string& code) {
   if (!code.empty()) m.provenance["code"] = code;
 }
 
+//  Effective core potentials from the nuclear charge each atom has left.
+void setCores(Model& m, const vector<double>& charge) {
+  for (size_t a = 0; a < m.natoms() && a < charge.size(); a++) {
+    const int core = m.atomicNumber[a] - int(std::lround(charge[a]));
+    if (core <= 0) continue;
+    m.nuclearCharge = charge;
+    m.ecp.kind = "ECP";
+    m.ecp.atom.push_back(int(a)); m.ecp.name.push_back(""); m.ecp.ncore.push_back(core);
+  }
+}
+
 }  // namespace
 
 // ---- SHA-256 ---------------------------------------------------------------
@@ -102,6 +113,7 @@ bool readMolden(const string& path, Model& m, string& err) {
   string pendSym = "", pendSpin = "Alpha"; double pendEne = 0, pendOcc = 0;
   bool haveEne = false, noSym = false;
   vector<double> coord;
+  vector<std::pair<int, double> > left, core;   // [Pseudo]: charge left; [Core]: electrons removed
   int atomForShell = -1;
   auto flush = [&]() {
     if (!inMo) return;
@@ -133,6 +145,13 @@ bool readMolden(const string& path, Model& m, string& err) {
       m.label.push_back(w[0]);
       m.atomicNumber.push_back(atoi(w[2].c_str()));
       for (int c = 0; c < 3; c++) coord.push_back(dnum(w[3+c]) / (ang ? BOHR : 1.0));
+    } else if (sect == "pseudo") {
+      vector<string> w = words(t);
+      if (w.size() >= 3) left.push_back(std::make_pair(atoi(w[1].c_str()), dnum(w[2])));
+    } else if (sect == "core") {
+      for (char& c : t) if (c == ':') c = ' ';
+      vector<string> w = words(t);
+      if (w.size() >= 2) core.push_back(std::make_pair(atoi(w[0].c_str()), dnum(w[1])));
     } else if (sect == "gto") {
       vector<string> w = words(t);
       if (atomForShell < 0) { atomForShell = atoi(w[0].c_str()) - 1; continue; }
@@ -174,9 +193,18 @@ bool readMolden(const string& path, Model& m, string& err) {
   if (sect == "mo") flush();
   if (m.atomicNumber.empty() || !sawGto) { err = "no [Atoms]/[GTO] in " + path; return false; }
   m.coord = coord;
+  if (!left.empty() || !core.empty()) {
+    vector<double> charge(m.atomicNumber.begin(), m.atomicNumber.end());
+    for (const auto& c : core)
+      if (c.first >= 1 && size_t(c.first) <= charge.size()) charge[c.first-1] -= c.second;
+    for (const auto& c : left)
+      if (c.first >= 1 && size_t(c.first) <= charge.size()) charge[c.first-1] = c.second;
+    setCores(m, charge);
+  }
   for (size_t i = 0; i < m.basis.shells.size(); i++) {
     Shell& s = m.basis.shells[i];
     s.cartesian = s.l >= 2 && !sph[s.l];
+    if (s.cartesian && s.l > 4) { err = "Molden has no Cartesian h shells"; return false; }
   }
   size_t nao = m.basis.nao();
   for (int sp = 0; sp < 2; sp++) {
@@ -222,6 +250,8 @@ bool writeMolden(const string& path, const Model& m, string& err) {
   size_t N = m.natoms(), nao = m.basis.nao();
   vector<double> xyz;
   if (N == 0 || m.nframes() == 0) { err = "no geometry"; return false; }
+  for (const Shell& s : m.basis.shells)
+    if (s.cartesian && s.l > 4) { err = "Molden has no Cartesian h shells"; return false; }
   xyz.assign(m.coord.begin(), m.coord.begin() + 3*N);
   // shells normalised so the first component has unit raw self-overlap
   Model t = m;
@@ -251,6 +281,12 @@ bool writeMolden(const string& path, const Model& m, string& err) {
   for (size_t a = 0; a < N; a++)
     fprintf(f, "%s %zu %d %.12f %.12f %.12f\n", a < m.label.size() ? m.label[a].c_str() : "X", a+1,
             m.atomicNumber[a], xyz[3*a], xyz[3*a+1], xyz[3*a+2]);
+  if (m.nuclearCharge.size() == N) {
+    fprintf(f, "[Pseudo]\n");
+    for (size_t a = 0; a < N; a++)
+      if (m.nuclearCharge[a] < m.atomicNumber[a])
+        fprintf(f, "%s %zu %g\n", a < m.label.size() ? m.label[a].c_str() : "X", a+1, m.nuclearCharge[a]);
+  }
   fprintf(f, "[GTO]\n");
   vector<size_t> order;     // output AO k -> canonical index
   vector<int> orderShell;
@@ -317,8 +353,7 @@ bool readFchk(const string& path, Model& m, string& err) {
   if (!N || S("Shell types").empty()) { err = "fchk without geometry or basis"; return false; }
   for (size_t i = 0; i < N; i++) m.atomicNumber.push_back(int(S("Atomic numbers")[i]));
   vector<double>& chg = S("Nuclear charges");
-  for (size_t i = 0; i < N && i < chg.size(); i++)
-    if (std::fabs(chg[i] - m.atomicNumber[i]) > 1e-6) { m.nuclearCharge = chg; break; }
+  setCores(m, chg);
   for (size_t i = 0; i < N; i++) m.label.push_back(m.atomicNumber[i] < 55 ? SYM[m.atomicNumber[i]] : "X");
   m.coord = S("Current cartesian coordinates");
   if (m.coord.size() != 3*N) { err = "bad coordinates"; return false; }
@@ -340,7 +375,6 @@ bool readFchk(const string& path, Model& m, string& err) {
       m.basis.shells.push_back(s0); m.basis.shells.push_back(p0);
     } else {
       Shell s; s.atom = int(sa[i]) - 1; s.l = std::abs(t); s.cartesian = t >= 2;
-      if (s.cartesian && s.l > 3) { err = "Cartesian g shells in fchk: order not implemented"; return false; }
       s.exponent = e; s.coef = c;
       m.basis.shells.push_back(s);
     }
@@ -364,7 +398,9 @@ bool readFchk(const string& path, Model& m, string& err) {
       const Shell& s = m.basis.shells[k];
       int n = shellSize(s);
       if (s.cartesian) {
-        vector<int> perm = cartPermFromMolden(s.l);
+        //  d and f as in Molden; from g on the powers of z fall first (ZZZZ, YZZZ, ...).
+        vector<int> perm = s.l < 4 ? cartPermFromMolden(s.l) : vector<int>(n);
+        for (int j = 0; s.l >= 4 && j < n; j++) perm[j] = n - 1 - j;
         for (size_t i = 0; i < mo.nmo; i++)
           for (int j = 0; j < n; j++) mo.coef[i*nao + o + perm[j]] = C[i*nao + o + j];
       }

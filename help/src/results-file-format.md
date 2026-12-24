@@ -25,13 +25,15 @@ file is 1.
 | `geometry` | `coord` (frames x atoms x 3, bohr), `energy` (one per frame, hartree). Scans and paths are further frames |
 | `cell` | `lattice` (3 x 3, bohr), `pbc` flags, for periodic calculations |
 | `basis` | shells: atom, angular momentum, Cartesian or spherical, exponents, coefficients |
-| `ecp` | pseudopotential kind and parameters |
+| `ecp` | core potentials: the atoms, their names and the number of core electrons each one replaces |
 | `mo/<n>` | `coefficient` (MOs x AOs), `energy`, `occupation`, `symmetry` labels when the code gave them; attributes `spin` and `geometry` |
 | `hessian/<n>` | Cartesian Hessian, upper triangle row by row, hartree/bohr2; attributes `geometry`, `method` |
 | `gradient/<n>`, `charges/<scheme>`, `multipoles/<n>` | gradient, atomic charges (Mulliken, ESP, ...), dipole and quadrupole |
 | `vib/<n>` | `frequency`, `ir_intensity`, `reduced_mass`, `mode` (modes x 3N) |
-| `tensors/<name>` | polarizability, Raman and other tensors; excited states of ECCE-QM (`excitation_energy`, `excited_multiplicity`, `oscillator_strength`, `transition_dipole`, `excitation_amplitude`) |
-| `bands` | plane-wave codes: k-points, weights, band energies and occupations, Fermi energy |
+| `tensors/<name>` | polarizability, Raman and other tensors; `stress` of a crystal (hartree/bohr³, sign as the program prints it); excited states of ECCE-QM (`excitation_energy`, `excited_multiplicity`, `oscillator_strength`, `transition_dipole`, `excitation_amplitude`) |
+| `bands` | plane-wave codes, along the band path: k-points (in reciprocal lattice vectors), distance (1/bohr), names of the corners, energies [spin, k-point, band] (hartree); attributes: Fermi level, gap, number of filled bands |
+| `bands_scf` | the same at the k-points of the SCF, with their weights |
+| `dos` | density of states per cell: energy (hartree), density (states per hartree) and number of states below; with spin polarisation the total, spin up and spin down |
 | `trajectory/<n>`, `series/<n>` | molecular dynamics: a reference to the trajectory file (name, checksum, frames, time step; the coordinates are not copied) and time series such as energy and temperature |
 
 Density and overlap matrices are not stored. They are computed from the
@@ -155,7 +157,7 @@ did not:
 | MOPAC | geometry, orbitals in an orthonormal Slater basis, charges | output file | planned |
 | NWChem | geometry, orbitals, Hessian | Molden output, `.hess` | planned |
 | CP2K | geometry, basis, orbitals, energy, forces, Mulliken charges, pseudopotential names and core charges | Molden file (`&MO_MOLDEN`) and output file, converted by hand | done; not yet automatic after a job |
-| Quantum ESPRESSO | cell, k-points, band energies, Fermi energy, cutoffs, pseudopotential names; no wavefunctions | XML output | planned |
+| Quantum ESPRESSO, ECCE-PW | cell, structure, energy, forces, stress, levels at the k-points, band path, density of states; no wavefunctions | written after the run | done |
 | GROMACS | cell, energies, temperature, pressure series; a reference to the trajectory | `.edr`, `.xtc` | planned |
 
 The same rule holds for every code: the file is smaller than the smallest

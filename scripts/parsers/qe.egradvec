@@ -51,6 +51,9 @@ for line in sys.stdin.buffer:
     m = search(rb'^\s*atom\s+(\d+)\s+type\s+\d+\s+force\s*=\s*'
                rb'(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)', line)
     if m:
+        # verbosity 'high' lists the terms of the forces next, atom by atom again.
+        if m[1] in labels:
+            break
         labels.append(m[1])
         # -0.5: sign flip (force -> gradient) and Ry/bohr -> Hartree/bohr.
         # Keep exact zero positive, as in gaussian-16.egradvec.

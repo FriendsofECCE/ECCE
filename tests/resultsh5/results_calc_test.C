@@ -38,6 +38,7 @@ using namespace std;
 #include "dsm/PropFactory.H"
 #include "tdat/PropString.H"
 #include "tdat/PropTable.H"
+#include "tdat/PropValue.H"
 #include "tdat/PropTSVecTable.H"
 #include "tdat/PropVecTable.H"
 #include "tdat/PropVector.H"
@@ -406,6 +407,8 @@ static bool flatValues(TProperty *p, vector<double>& out)
 {
   out.clear();
   if (PropVector *v = dynamic_cast<PropVector*>(p)) { out = v->values(); return true; }
+  if (PropTable *v = dynamic_cast<PropTable*>(p)) { out = v->values(); return true; }
+  if (PropValue *v = dynamic_cast<PropValue*>(p)) { out.assign(1, v->value()); return true; }
   if (PropVecTable *v = dynamic_cast<PropVecTable*>(p)) {
     for (int t = 0; t < v->tables(); t++)
       out.insert(out.end(), v->values(t).begin(), v->values(t).end());
@@ -516,6 +519,9 @@ static string layout(TProperty *p, bool dropSymmetry)
     s += v->rowLabel() + "|" + v->columnLabel() + "|" + joined(v->rowLabels()) + "|" +
          joined(v->colLabels()) + "|" + strip(v->tableLabels()) + "|" + to_string(v->rows()) +
          "x" + to_string(v->columns()) + "x" + to_string(v->tables());
+  else if (PropTable *v = dynamic_cast<PropTable*>(p))
+    s += v->rowLabel() + "|" + v->columnLabel() + "|" + joined(v->rowLabels()) + "|" +
+         joined(v->colLabels()) + "|" + to_string(v->rows()) + "x" + to_string(v->columns());
   else if (PropVector *v = dynamic_cast<PropVector*>(p))
     s += v->rowLabel() + "|" + strip(v->rowLabels()) + "|" + to_string(v->rows());
   return s;
@@ -535,7 +541,25 @@ static void fileOnly(string arg)
   const vector<string> names = b->propertyNames();
   const char *keys[] = {"VIBFREQ", "VIBIR", "VIBRAM", "VIB", "SCANGEOM", "SCANENERGY",
                         "SCANCOORD", "IRCGEOM", "IRCENERGY", "IRCCOORD", "GEOMTRACE", "TEVEC"};
+  // Levels and DOS: the parsed decimals themselves, not close to them.
+  const char *bandKeys[] = {"KPOINTS", "KEIGEN", "BANDPATH", "BANDS", "BANDSBETA", "BANDFILL",
+                            "BANDFILLBETA", "BANDGAP", "EFERMI", "DOS", "DOSALPHA", "DOSBETA",
+                            "VALENCETOP", "CONDUCTIONBOTTOM"};
   int compared = 0;
+  for (const char *key : bandKeys) {
+    TProperty *parsed = a->getProperty(key);
+    TProperty *own = b->getProperty(key);
+    const bool listed = find(names.begin(), names.end(), key) != names.end();
+    CHECK((parsed != 0) == (own != 0) && listed == (own != 0), string(key) + (parsed ? " comes from the file" : " in neither"));
+    if (!parsed || !own) continue;
+    ++compared;
+    vector<double> x, y;
+    flatValues(parsed, x);
+    flatValues(own, y);
+    CHECK(!x.empty() && x == y, string(key) + ": " + to_string(y.size()) + " values identical to the parsed ones");
+    const string la = layout(parsed, false), lb = layout(own, false);
+    CHECK(la == lb, string(key) + " has the parsed layout" + (la == lb ? "" : ":\n   parsed " + la.substr(0, 300) + "\n   file   " + lb.substr(0, 300)));
+  }
   for (const char *key : keys) {
     TProperty *parsed = a->getProperty(key);
     if (parsed == 0) continue;
@@ -589,7 +613,8 @@ static void fileOnly(string arg)
   ResultsFromCalc::forget(b);
   b->flushPropertyCache();
   CHECK(b->getProperty("GEOMTRACE") == 0 && b->getProperty("VIBFREQ") == 0 &&
-        b->getProperty("SCANGEOM") == 0 && b->getProperty("IRCGEOM") == 0,
+        b->getProperty("SCANGEOM") == 0 && b->getProperty("IRCGEOM") == 0 &&
+        b->getProperty("BANDS") == 0 && b->getProperty("DOS") == 0,
         "ECCE_RESULTS_H5=0: nothing from the file");
   setenv("ECCE_RESULTS_H5", "1", 1);
 }

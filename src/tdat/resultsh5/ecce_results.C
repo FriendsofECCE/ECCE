@@ -53,7 +53,8 @@ static int show(const Model& m) {
   if (!m.ecp.kind.empty()) {
     printf("ecp %s:", m.ecp.kind.c_str());
     for (size_t k = 0; k < m.ecp.atom.size(); k++)
-      printf(" %s(%s, %d core)", m.label[m.ecp.atom[k]].c_str(), m.ecp.name[k].c_str(), m.ecp.ncore[k]);
+      printf(" %s(%s%s%d core)", m.label[m.ecp.atom[k]].c_str(), k < m.ecp.name.size() ? m.ecp.name[k].c_str() : "",
+             k < m.ecp.name.size() && !m.ecp.name[k].empty() ? ", " : "", m.ecp.ncore[k]);
     printf("\n");
   }
   for (size_t k = 0; k < m.charges.size(); k++) printf("charges: %s\n", m.charges[k].scheme.c_str());
@@ -69,7 +70,10 @@ static int show(const Model& m) {
            t.energy.empty() ? "" : ", energy", t.value.empty() ? "" : (", value (" + t.valueUnit + ")").c_str(),
            t.gradient.empty() ? "" : ", gradient", t.cell.empty() ? "" : ", cell", t.time.empty() ? "" : ", time");
   }
-  if (m.bands.nk) printf("bands: %zu k-points, %zu bands\n", m.bands.nk, m.bands.nband);
+  for (const Bands* b : {&m.bands, &m.bandsScf})
+    if (b->nk) printf("bands%s: %zu k-points, %zu bands%s\n", b == &m.bands ? "" : " of the SCF", b->nk, b->nband,
+                      b->nspin == 2 ? ", two spins" : "");
+  if (!m.dos.energy.empty()) printf("dos: %zu energies%s\n", m.dos.energy.size(), m.dos.nset == 3 ? ", two spins" : "");
   return 0;
 }
 
@@ -88,6 +92,17 @@ static int dump(const Model& m) {
     printf("provenance/%s %s\n", i->first.c_str(), i->second.c_str());
   dumpArr("geometry/coord", m.coord);
   dumpArr("geometry/energy", m.geomEnergy);
+  if (m.hasCell) dumpArr("cell/lattice", vector<double>(m.lattice, m.lattice + 9));
+  for (const Bands* b : {&m.bands, &m.bandsScf}) {
+    const string n = b == &m.bands ? "bands/" : "bands_scf/";
+    dumpArr(n + "kpoint", b->kpoint); dumpArr(n + "weight", b->weight);
+    dumpArr(n + "distance", b->distance); dumpArr(n + "energy", b->energy);
+    if (b->hasFermi) dumpArr(n + "fermi_energy", vector<double>(1, b->fermi));
+    if (!std::isnan(b->gap)) dumpArr(n + "gap", vector<double>(1, b->gap));
+  }
+  dumpArr("dos/energy", m.dos.energy); dumpArr("dos/density", m.dos.density); dumpArr("dos/integral", m.dos.integral);
+  for (size_t k = 0; k < m.gradient.size(); k++) dumpArr("gradient/" + std::to_string(k), m.gradient[k].g);
+  for (size_t k = 0; k < m.tensor.size(); k++) dumpArr("tensors/" + m.tensor[k].name, m.tensor[k].data);
   vector<double> nuc, ang, nprim, expo;
   for (size_t k = 0; k < m.basis.shells.size(); k++) {
     const Shell& s = m.basis.shells[k];
@@ -160,6 +175,9 @@ static int selftest(int argc, char** argv) {
   if (m.mos.size() != r.mos.size() || d != 0 || maxDiff(m.coord, r.coord) != 0) { printf("FAIL h5 round trip (diff %g)\n", d); fails++; }
   for (size_t k = 0; k < m.hessian.size(); k++)
     if (k >= r.hessian.size() || maxDiff(m.hessian[k].upper, r.hessian[k].upper) != 0) { printf("FAIL hessian round trip\n"); fails++; }
+  if (m.nuclearCharge != r.nuclearCharge || m.ecp.atom != r.ecp.atom || m.ecp.ncore != r.ecp.ncore || m.ecp.name != r.ecp.name) {
+    printf("FAIL ecp round trip\n"); fails++;
+  }
   printf("h5 round trip: MO coefficients identical, geometry identical\n");
 
   if (!m.mos.empty() && !m.basis.orthonormal && m.basis.type == "GTO") {
@@ -177,6 +195,9 @@ static int selftest(int argc, char** argv) {
     }
     if (m.basis.shells.size() != b.basis.shells.size()) de = 1e30;
     Invariants ib = check(b);
+    if (m.nuclearCharge != b.nuclearCharge) {
+      printf("FAIL core charges after the molden round trip\n"); fails++;
+    }
     printf("molden round trip: max |C' - C'_re-read| = %.2e, shell max diff %.2e, re-read invariants: tr(PS) err %.1e %.1e, ortho %.1e\n",
            dc, de, ib.traceErr[0], ib.traceErr[1], ib.orthoErr);
     if (dc > 1e-10 || de > 1e-10 || !ib.ok) { printf("FAIL molden round trip\n"); fails++; }
