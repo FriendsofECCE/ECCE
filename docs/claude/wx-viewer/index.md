@@ -91,6 +91,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 - [The ESP colour bar draws the surface's own ramp and the grid's colour range; it follows the surface on screen, not the type drop-down (#210)](esp-colour-bar-reads-the-surfaces-own-ramp.md)
 
+- [A panel's worker thread owns only data; the panel polls it from a timer](worker-threads-own-only-data.md)
 - [A failed live property update must not free the cached property; a panel's timer must die with the panel (#217)](property-cache-and-panel-timers-outlive-their-objects.md)
 - [PointNote.C names the scan/IRC point a panel's data belongs to; the panel list and the code rules are there (#1231)](point-note-names-the-path-point-1231.md)
 - [The PropertyPanel registry is process-wide: a Builder must ask for its own panels (#1139)](property-panel-registry-is-process-wide.md)

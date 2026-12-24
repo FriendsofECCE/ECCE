@@ -5158,8 +5158,8 @@ void Builder::OnPaneButton(wxAuiManagerEvent& event)
     event.Skip();
     return;
   }
-  wxWindow *win = pane->window;
-  CallAfter([this, win]() { toggleFold(win); });
+  const wxWeakRef<wxWindow> win(pane->window);   // the pane may close first
+  CallAfter([this, win]() { if (win) toggleFold(win); });
 }
 
 
