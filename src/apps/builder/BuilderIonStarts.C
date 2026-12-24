@@ -382,6 +382,7 @@ void Builder::findIonSites(IonSites& job, wxWindow *parent, string& message)
 bool Builder::useIonSite(const IonSites& job, const ionstarts::Site& site)
 {
   AddAtomsCmd::Change change;
+  change.moved = job.cluster.xyz;   // the command wants every atom that stays
   change.symbols.push_back(job.symbol);
   change.added.push_back(site.at);
   change.charge = job.clusterCharge + job.ionCharge;

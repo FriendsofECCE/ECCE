@@ -124,6 +124,8 @@ def main():
         xdisplay.SCREEN = "1366x768x24"
         display = xdisplay.Display().__enter__()
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
+                     # else opening an .xyz file waits for its unit to be chosen
+                     "ECCE_TEST_XYZ_UNITS": "angstrom",
                      "PATH": wrappers + os.pathsep + s.env()["PATH"]})
         out = os.path.join(s.state, "rotamer")
 
