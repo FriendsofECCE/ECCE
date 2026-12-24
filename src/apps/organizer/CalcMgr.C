@@ -2538,8 +2538,7 @@ void CalcMgr::runTestCommand(const string& line)
       words >> machine >> user >> file;
       if (user == "-") user = "";
       string error;
-      p_testTail = WxTailWindow::open(this, "test", machine, "", user, file,
-                                      error);
+      p_testTail = followFile("test", machine, "", user, file, error);
       outcome = p_testTail ? "ok, " + p_testTail->backend()
                            : "error: " + error;
     } else if (command == "tail-wait") {
@@ -13970,10 +13969,11 @@ void CalcMgr::notifyRename(const string& oldurl, const string& newurl,
 void CalcMgr::tailOutputFile()
 {
   getSelection();
-  vector<EcceURL>::iterator itor = p_currentSelection.begin();
-  for (; itor != p_currentSelection.end(); itor++) {
-    tailOutputFile(findNode(*itor, false, true));
-  }
+  // A copy: each one handles events while it connects.
+  const vector<EcceURL> urls = p_currentSelection;
+  for (size_t i = 0; i < urls.size(); i++)
+    if (WxResourceTreeItemData *node = findNode(urls[i], false, true))
+      tailOutputFile(node);
 }
 
 
@@ -14449,10 +14449,12 @@ void CalcMgr::markUnreviewed()
 void CalcMgr::cleanRunDir()
 {
   getSelection();
-  vector<EcceURL>::iterator itor = p_currentSelection.begin();
-  for (; itor != p_currentSelection.end(); itor++) {
-    cleanRunDir(findNode(*itor, false, true));
-    updateUrl(*itor);
+  // A copy: each one handles events while it waits.
+  const vector<EcceURL> urls = p_currentSelection;
+  bool cancelled = false;
+  for (size_t i = 0; i < urls.size() && !cancelled; i++) {
+    cleanRunDir(findNode(urls[i], false, true), &cancelled);
+    updateUrl(urls[i]);
   }
 }
 
@@ -14553,9 +14555,8 @@ void CalcMgr::tailOutputFile(WxResourceTreeItemData *itemData)
  * The Tail window for file on machine, or the Terminal when so configured.
  * Returns an error message, "" on success.
  */
-string CalcMgr::openTail(const string& calcName, const string& machine,
-                         const string& shell, const string& user,
-                         const string& file)
+string CalcMgr::openTail(string calcName, string machine, string shell,
+                         string user, string file)
 {
   bool inTerminal = false;
   const char *env = getenv("ECCE_TAIL_TERMINAL");
@@ -14580,10 +14581,50 @@ string CalcMgr::openTail(const string& calcName, const string& machine,
   }
 
   string error;
-  wxBusyCursor busy;
-  WxTailWindow *w = WxTailWindow::open(this, calcName, machine, shell, user,
-                                       file, error);
-  return w ? string("") : error;
+  followFile(calcName, machine, shell, user, file, error);
+  return error;
+}
+
+
+/**
+ * Connects off the GUI thread, then opens the Tail window; 0 with error set
+ * when that failed or was cancelled.  The arguments are copies: what they
+ * came from can be gone after the wait.
+ */
+WxTailWindow *CalcMgr::followFile(string calcName, string machine, string shell,
+                                  string user, string file, string& error)
+{
+  const int lines = WxTailWindow::DEFAULT_LINES;
+  RCommandLogin login;
+  if (!TailSource::loginFor(machine, shell, user, login, error)) return 0;
+
+  // Owned by the work too: after a Cancel it ends alone and logs out.
+  struct Opening {
+    TailSource source;
+    string why;
+    bool missing = false;
+  };
+  auto opening = std::make_shared<Opening>();
+  ReconnectSelected::DeferMessages defer;
+  RCommand *conn = 0;
+  if (!ReconnectSelected::openLogin(this, 0, login, conn, error)) return 0;
+  bool started = false;
+  if (!ReconnectSelected::runRemote(this, 0, "Opening the file on " + machine + "...",
+          [opening, conn, file, lines]() {
+            return opening->source.start(conn, file, lines, opening->why,
+                                         &opening->missing);
+          }, started)) {
+    error = "Cancelled while opening the file on " + machine;
+    return 0;
+  }
+  if (!started) {
+    error = opening->why.empty() ? "Unable to follow the file on " + machine
+                                 : opening->why;
+    return 0;
+  }
+  return WxTailWindow::open(this, calcName, file,
+             std::shared_ptr<TailSource>(opening, &opening->source),
+             opening->missing, lines);
 }
 
 
@@ -15083,14 +15124,25 @@ void CalcMgr::markUnreviewed(WxResourceTreeItemData *itemData)
  * @param itemData  the tree node containing the calculation from which to 
  *                  remove its run directory files
  */
-string CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData)
+string CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData, bool *cancelled)
 {
+  if (cancelled) *cancelled = false;
+  if (!itemData) return "the calculation is no longer there";
   // Get TaskJob
   TaskJob *taskJob = dynamic_cast<TaskJob*>(itemData->getResource());
   NULLPOINTEREXCEPTION(taskJob, "Unable to cast from Resource to TaskJob.");
 
   string msg;
-  msg = RunMgmt::cleanServerDirs(taskJob);
+  {
+    ReconnectSelected::DeferMessages defer;
+    msg = RunMgmt::cleanServerDirs(taskJob,
+        [this](const RCommandLogin& l, RCommand*& c, string& why) {
+          return ReconnectSelected::openLogin(this, 0, l, c, why);
+        },
+        [this](const string& what, const std::function<bool()>& work, bool& res) {
+          return ReconnectSelected::runRemote(this, 0, what, work, res);
+        }, cancelled);
+  }
   if (msg != "") {
     setMessage(msg, WxFeedback::INFO);
   }

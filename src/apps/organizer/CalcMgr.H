@@ -844,8 +844,10 @@ protected:
   // This also allows the functions to be called as regular functions rather 
   // than always being in the context of the tree.
   void tailOutputFile(  WxResourceTreeItemData*);
-  string openTail(const string& calcName, const string& machine,
-                  const string& shell, const string& user, const string& file);
+  string openTail(string calcName, string machine, string shell, string user,
+                  string file);
+  WxTailWindow *followFile(string calcName, string machine, string shell,
+                           string user, string file, string& error);
   void shellInRunDir(   WxResourceTreeItemData*);
   void manageFiles(     WxResourceTreeItemData*);
   // cancelled: the user ended the wait; a batch stops there.
@@ -864,7 +866,7 @@ protected:
   void forceFail(       WxResourceTreeItemData*);
   void markReviewed(    WxResourceTreeItemData*);
   void markUnreviewed(  WxResourceTreeItemData*);
-  string cleanRunDir(   WxResourceTreeItemData*);
+  string cleanRunDir(   WxResourceTreeItemData*, bool *cancelled = 0);
   void viewRunLog(      WxResourceTreeItemData*);
   void viewOutputFile(  WxResourceTreeItemData*);
   void viewInputFile(   WxResourceTreeItemData*);

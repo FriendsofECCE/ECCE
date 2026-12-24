@@ -530,60 +530,64 @@ vector<string> RunMgmt::MachineCheck::describe() const
 }
 
 
-string RunMgmt::cleanServerDirs(const TaskJob *calc)
+string RunMgmt::cleanServerDirs(const TaskJob *calc, const LoginFn& login,
+                                const RemoteFn& remote, bool *cancelled)
 {
-  string ret;
+  if (cancelled) *cancelled = false;
+  const Jobdata job = calc->jobdata();
+  // Without a directory the rm below would take the login directory's files.
+  if (job.jobpath.empty()) return "";
 
-  Jobdata job = calc->jobdata();
-  if (!job.jobpath.empty()) {
+  const Launchdata launch = calc->launchdata();
+  const string failed = "Could not remove calculation directory contents--";
+  RefMachine* refMachine = RefMachine::refLookup(launch.machine);
+  if (!refMachine) {
+    // A machine renamed or removed after the job was launched.
+    return failed + "machine \"" + launch.machine +
+           "\" is not currently registered";
+  }
+  const RCommandLogin args = loginOf(*refMachine, launch);
+  delete refMachine;
 
-    string remoteDir = job.jobpath;
-
-    const Launchdata& launch = calc->launchdata();
-
-    // Check to see if the "tail" of the remote directory path has been set.
-    // If not deleting would be very bad as Theresa Windus found out the hard
-    // way when the rm used to be done recursively.
-    // With the changed model, just look to see of jobpath is set.
-    if (remoteDir != "") {
-      string output;
-      string cmd1 = "\\rm -f " + RCommand::quotePath(remoteDir) + "/{*,.ecce.status}";
-      string cmd2 = "\\rmdir " + RCommand::quotePath(remoteDir);
-      RefMachine* refMachine = RefMachine::refLookup(launch.machine);
-
-      EE_ASSERT(refMachine,EE_WARNING,"No RefMachine object");
-      if (!refMachine) {
-        // See RunMgmt::terminate() for why this guard is necessary despite
-        // the EE_ASSERT above: it's EE_WARNING, not EE_FATAL, so it never
-        // stops execution on its own. A job whose persisted launch.machine
-        // no longer matches any currently-registered machine (e.g. after a
-        // machine rename) hits this legitimately, not as a bug.
-        return "Could not remove calculation directory contents--"
-               "machine \"" + launch.machine + "\" is not currently registered";
-      }
-      RCommand rcmd(launch.machine, launch.remoteShell, refMachine->shell(),
-                    launch.user, "", refMachine->frontendMachine(),
-                    refMachine->frontendBypass());
-      if (rcmd.isOpen()) {
-        if (rcmd.directory(remoteDir)) {
-          if (!rcmd.execout(cmd1, output)) {
-            ret = "Could not remove calculation directory contents--";
-            ret += output;
-          } else if (!rcmd.execout(cmd2, output)) {
-            ret = "Could not rmdir calculation directory--";
-            ret += output;
-          }
-        } else {
-          ret = "Calculation directory does not exist";
-        }
-      }
-    } else {
-      ret = "Could not remove calculation directory contents--"
-        "machine information not available";
+  RCommand* conn = 0;
+  string why;
+  if (!login) {
+    conn = args.open();
+  } else {
+    if (!login(args, conn, why)) {
+      // The wait's own words say when it was the user who stopped it.
+      if (cancelled) *cancelled = why.compare(0, 9, "Cancelled") == 0;
+      return failed + why;
     }
   }
+  //  Shared with the remote work, which outlives a Cancel.
+  std::shared_ptr<RCommand> rcmd(conn);
+  if (!rcmd->isOpen()) return failed + rcmd->commError();
 
-  return ret;
+  auto said = std::make_shared<string>();
+  const string dir = job.jobpath;
+  auto work = [rcmd, dir, failed, said]() {
+    const string q = RCommand::quotePath(dir);
+    string output;
+    if (!rcmd->directory(dir)) {
+      *said = "Calculation directory does not exist";
+    } else if (!rcmd->execout("\\rm -f " + q + "/{*,.ecce.status}", output)) {
+      *said = failed + output;
+    } else if (!rcmd->execout("\\rmdir " + q, output)) {
+      *said = "Could not rmdir calculation directory--" + output;
+    }
+    return true;
+  };
+  bool ran = false;
+  if (!remote) {
+    work();
+  } else if (!remote("Removing the run directory on " + launch.machine + "...",
+                     work, ran)) {
+    if (cancelled) *cancelled = true;
+    return "Cancelled while removing the run directory on " + launch.machine +
+           "; its files may still be removed";
+  }
+  return *said;
 }
 
 bool RunMgmt::jobStoreRunning(const string& jobID)
