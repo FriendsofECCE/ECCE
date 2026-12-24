@@ -108,6 +108,23 @@ To heat, hold and cool in one run (annealing): Heat up first, Equilibrate for th
 the high temperature, then a production that changes to the low temperature. A run that
 continues another one can change or hold, not both.
 
+### Position restraints
+
+**Hold atoms near their start with springs** keeps chosen atoms close to where the run
+begins, so that water and the cell settle around them.
+
+- **Atoms**: *all heavy atoms but water and ions*, for a system prepared for GROMACS, or
+  *atoms by number*, for example `1-20, 45`, counted from 1.
+- **Force constant**: in kJ/mol/nm², 1000 as is usual for a protein.
+- **Released**: *after equilibration* takes the springs away when production starts; *in
+  four steps* takes away a quarter after each quarter of the equilibration; *never* keeps
+  them. A run that continues another keeps them only with *never*.
+
+The energy of the springs is part of the potential energy while they act. The places stay
+fixed when constant pressure changes the cell, so equilibrate the pressure with weak
+springs or after the release. Position restraints written in a GROMACS topology are not
+read: use the folder of a run without them and set them here.
+
 ### GPUs
 
 Set **GPUs** in the Launcher (the queue must have GPUs in Register Machines). The job

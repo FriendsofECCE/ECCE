@@ -26,6 +26,9 @@ issues: [1483]
   it**; the Progress entry leaves out rows of exactly 0 K instead.
 - **A shear needs `change_box all triclinic` before the `dump`**, or LAMMPS stops; with the lengths free,
   `fix npt` needs `scalexy no scalexz no scaleyz no`, or it also scales the tilt `fix deform` sets.
+- **Position restraints** are up to four `fix spring/self` of equal strength, all defined at the start and removed one
+  by one: a spring defined later would hold the atoms where they are by then. They need `fix_modify energy yes` for a
+  minimisation, and `fix constraints` (SHAKE) must be defined again after them, as the last force.
 - **GPUs**: only `lmp -h` (`package API` lines) tells KOKKOS from the GPU package; the job script asks it.
 - **Own input lines** (`OwnLines`, `;` between them) stand between
   `# ecce-own-lines begin/end`, after the velocities. `run`, `timestep` and the

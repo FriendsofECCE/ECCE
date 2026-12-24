@@ -8055,6 +8055,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/held_test.py)
     set_tests_properties(lammps_held PROPERTIES TIMEOUT 300)
+    add_test(NAME lammps_restraints
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/restraints_test.py)
+    set_tests_properties(lammps_restraints PROPERTIES TIMEOUT 600)
     add_test(NAME lammps_reaxff
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/reaxff_test.py)

@@ -58,7 +58,9 @@ class Lammps(Generator):
         self.reactive = None        # the entry of the ReaxFF file
         self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
         self.stretch = None         # md_stretch.Stretch of the production
+        self.tied = set()           # the atoms on springs, from 1
         self.held = []              # the atoms the Builder holds fixed, from 1
+        self.springs, self.release = 1, b'never'
         self.resume = b''           # the restart file or folder of an earlier run
         self.files = []             # (name, text) of the user's own files
 
@@ -173,6 +175,8 @@ class Lammps(Generator):
             if self.relax and self.minimizer == b'fire':
                 self.error(b'LAMMPS cannot relax the cell with the fire minimiser; choose cg or sd')
         self.check_held()
+        if self.ensemble:
+            self.read_restraints()
 
     def read_held(self):
         """The fixed atoms of the Builder's constraints; LAMMPS.edml says that
@@ -205,19 +209,80 @@ class Lammps(Generator):
             self.error(change + b' changes the cell, and the atoms held fixed in the Builder would not stay where they are; '
                        b'keep the cell (NVT, NVE or a plain minimisation) or remove the constraints')
 
-    def holding(self):
-        """The groups and the zero force of the held atoms."""
-        if not self.held:
-            return []
+    def group(self, name, atoms):
         runs = []
-        for i in self.held:
+        for i in atoms:
             if runs and runs[-1][1] == i - 1:
                 runs[-1][1] = i
             else:
                 runs.append([i, i])
         ids = [b'%d' % a if a == b else b'%d:%d' % (a, b) for a, b in runs]
+        return [b'group ' + name + b' id ' + b' '.join(ids[k:k + 12]) for k in range(0, len(ids), 12)]
+
+    def read_restraints(self):
+        """Springs to the start position: self.springs of equal strength on
+        self.tied, taken away one by one."""
+        prefix = 'ES.Runtype.LAMMPS.Restrain'
+        if not self.flag(prefix):
+            return
+        release = self.choice(prefix + 'Release', b'after equilibration', (b'after equilibration', b'in four steps', b'never'))
+        # A continued run is past the stages the springs belong to.
+        if release != b'never':
+            if self.resume:
+                return
+            names = [s.name for s in self.stages]
+            if release == b'in four steps' and 'equilibration' not in names:
+                self.error(b'to release the restraints in steps, switch on Equilibrate; the steps are parts of it')
+            if release == b'in four steps' and next(s.steps for s in self.stages if s.name == 'equilibration') < 4:
+                self.error(b'four steps of release need at least 4 equilibration steps')
+            if names[0] in ('production', 'ramp'):
+                self.error(b'the restraints would be released before the run starts; switch on Minimise, Heat up or Equilibrate, '
+                           b"or choose 'never'")
+        if self.choice(prefix + 'Atoms', b'all heavy atoms but water and ions', (
+                b'all heavy atoms but water and ions', b'atoms by number')) == b'atoms by number':
+            for part in self.value(prefix + 'Numbers').replace(b',', b' ').split():
+                m = re.fullmatch(rb'(\d+)(?:-(\d+))?', part)
+                if not m or not 1 <= int(m.group(1)) <= int(m.group(2) or m.group(1)) <= len(self.atoms):
+                    self.error(b"the restrained atoms are numbers from 1 to %d, as in 1-20, 45; not '" % len(self.atoms) + part + b"'")
+                self.tied.update(range(int(m.group(1)), int(m.group(2) or m.group(1)) + 1))
+        elif not self.molecular or self.martini:
+            self.error(b'ECCE knows water and ions only in a system of atoms prepared for GROMACS; restrain atoms by number')
+        else:
+            first = 1
+            for name, count in self.molecular.ff.system:
+                m = self.molecular.ff.molecules[name]
+                for k in range(count):
+                    if not m.water and len(m.atoms) > 1:
+                        self.tied.update(first + i for i, a in enumerate(m.atoms) if a.mass > 3.5)
+                    first += len(m.atoms)
+        if not self.tied:
+            self.error(b'no atoms are left to restrain; give their numbers')
+        if self.stretch:
+            self.error(b'the restraints hold atoms at places the stretched cell moves away from; use one of the two')
+        self.springs, self.release = 4 if release == b'in four steps' else 1, release
+
+    def constrained(self):
+        return [os.fsencode(x) for x in self.molecular.after if x.startswith('fix constraints ')] if self.molecular else []
+
+    def restraints(self):
+        if not self.tied:
+            return []
+        k = self.positive('ES.Runtype.LAMMPS.RestrainForce', b'1000.0', b'the force constant of the restraints')
+        k = num(k / 418.4 * self.factor['energy'] / self.springs)
+        lines = [b'# %d atoms on springs to where they start.' % len(self.tied)] + self.group(b'ecce_tied', sorted(self.tied))
+        # A minimisation needs the energy that belongs to the force.
+        for n in range(1, self.springs + 1):
+            lines += [b'fix ecce_spring%d ecce_tied spring/self ' % n + k, b'fix_modify ecce_spring%d energy yes' % n]
+        # SHAKE has to see every other force, so it must be defined last.
+        rigid = self.constrained()
+        return [b'unfix constraints'] * len(rigid) + lines + rigid
+
+    def holding(self):
+        """The groups and the zero force of the held atoms."""
+        if not self.held:
+            return []
         lines = [b'# %d atoms held fixed in the Builder: no force, no velocity, no part in the temperature.' % len(self.held)]
-        lines += [b'group ecce_held id ' + b' '.join(ids[k:k + 12]) for k in range(0, len(ids), 12)]
+        lines += self.group(b'ecce_held', self.held)
         lines += [b'group ecce_moving subtract all ecce_held', b'fix ecce_held ecce_held setforce 0 0 0']
         if self.ensemble:
             # The held atoms take up momentum: no degree of freedom is lost to
@@ -565,7 +630,7 @@ class Lammps(Generator):
         # Before the dump, so that the trajectory and its clock start with the dynamics.
         # A cell can only be made one that leans before the dump exists.
         leaning = [b'change_box all triclinic'] if self.ensemble and self.stretch and self.stretch.axis > 2 else []
-        return self.put(leaning + self.holding() + self.first_minimisation() + species + [
+        return self.put(leaning + self.holding() + self.restraints() + self.first_minimisation() + species + [
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz',
             b'thermo_modify format float %.10g flush yes' + (b' temp ecce_temp' if self.held and self.ensemble else b''),
             b'thermo %d' % every,
@@ -609,7 +674,7 @@ class Lammps(Generator):
         lines += [b'min_style ' + minimizer, b'minimize ' + num(etol) + b' ' + num(ftol) + b' %d %d' % (steps, 10 * steps)]
         # fix shake only imitates its constraints with springs in a minimisation, and those stop it after a few
         # steps or blow the system up; the force field's own bonds do that better.
-        rigid = [os.fsencode(line) for line in self.molecular.after if line.startswith('fix constraints ')] if self.molecular else []
+        rigid = self.constrained()
         if self.martini:
             return [h.encode() for h in self.molecular.hold(True)] + lines + [h.encode() for h in self.molecular.hold(False)]
         return [b'unfix constraints'] * len(rigid) + lines + rigid
@@ -632,11 +697,19 @@ class Lammps(Generator):
             run = b'run $(step+%d) upto' if self.resume else b'run %d'
             return lines + self.integrate(stages[0]) + self.deformation() + [run % stages[0].steps] + self.last_restart()
         end = 0
+        springs = [b'unfix ecce_spring%d' % n for n in range(1, self.springs + 1)] if self.tied and self.release != b'never' else []
         for s in stages:
+            if s.name in ('ramp', 'production'):
+                lines += springs
+                springs = []
+            parts = [end + s.steps * n // self.springs for n in range(1, self.springs)] if s.name == 'equilibration' else []
             end += s.steps
             lines.append(md_stages.mark(self.stages, s))
             # "upto" counts from step 0, as the steps in the table do.
-            lines += self.integrate(s) + (self.deformation() if s is stages[-1] else []) + [b'run %d upto' % end]
+            lines += self.integrate(s) + (self.deformation() if s is stages[-1] else [])
+            for part in parts:
+                lines += [b'run %d upto' % part, springs.pop(0)]
+            lines.append(b'run %d upto' % end)
             if s is not stages[-1]:
                 lines += [b'unfix integrate'] + [b'unfix constraints'] * self.rigid_bodies()
         return lines + self.last_restart()

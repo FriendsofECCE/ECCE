@@ -63,6 +63,13 @@ float name=ES.Runtype.LAMMPS.StretchStrain label="Final strain (negative: compre
 float name=ES.Runtype.LAMMPS.StretchRate label="Rate, fraction of the length:" unit=1/ps default=0.001 exp=1 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy==rate" dep_before=ES.Runtype.LAMMPS.PressDamp
 combo name=ES.Runtype.LAMMPS.StretchSides label="Other directions (free: zero pressure):" choices="free|fixed" default=free export=1 enable_if="ES.Runtype.LAMMPS.Stretch" dep_before=ES.Runtype.LAMMPS.PressDamp
 
+box label="Position restraints" when="runtype in @MD && theory!=KremerGrest"
+check name=ES.Runtype.LAMMPS.Restrain label=" Hold atoms near their start with springs" default=0 export=1
+combo name=ES.Runtype.LAMMPS.RestrainAtoms label="Atoms:" choices="all heavy atoms but water and ions|atoms by number" default="all heavy atoms but water and ions" export=1 enable_if="ES.Runtype.LAMMPS.Restrain"
+text name=ES.Runtype.LAMMPS.RestrainNumbers label="Atom numbers (as in 1-20, 45):" default="" export=1 enable_if="ES.Runtype.LAMMPS.Restrain && ES.Runtype.LAMMPS.RestrainAtoms==atoms by number"
+float name=ES.Runtype.LAMMPS.RestrainForce label="Force constant:" unit=kJ/mol/nm^2 default=1000.0 hard="(0..)" soft="[10..100000]" export=1 enable_if="ES.Runtype.LAMMPS.Restrain"
+combo name=ES.Runtype.LAMMPS.RestrainRelease label="Released (in four steps: during equilibration):" choices="after equilibration|in four steps|never" default="after equilibration" export=1 enable_if="ES.Runtype.LAMMPS.Restrain"
+
 box label="Restart" when="runtype in @MD && theory!=KremerGrest"
 check name=ES.Runtype.LAMMPS.WriteRestart label=" Write restart files" default=0 export=1
 int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1

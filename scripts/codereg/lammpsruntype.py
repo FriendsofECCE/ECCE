@@ -370,6 +370,43 @@ class LammpsRunTypePanel(EccePanel):
                                              export=1)
             stretchSizer.AddWidget(self.stretchSides)
             self.panelSizer.Add(stretchSizer)
+            restrainSizer = EcceBoxSizer(self, label="Position restraints", cols=1)
+            self.restrain = EcceCheckBox(self,
+                                         name="ES.Runtype.LAMMPS.Restrain",
+                                         default=False,
+                                         label=" Hold atoms near their start with springs",
+                                         export=1)
+            restrainSizer.AddWidget(self.restrain)
+            self.restrainAtoms = EcceComboBox(self,
+                                              name="ES.Runtype.LAMMPS.RestrainAtoms",
+                                              choices=["all heavy atoms but water and ions", "atoms by number"],
+                                              default=0,
+                                              label="Atoms:",
+                                              export=1)
+            restrainSizer.AddWidget(self.restrainAtoms)
+            self.restrainNumbers = EcceTextInput(self,
+                                                 name="ES.Runtype.LAMMPS.RestrainNumbers",
+                                                 default="",
+                                                 label="Atom numbers (as in 1-20, 45):",
+                                                 export=1)
+            restrainSizer.AddWidget(self.restrainNumbers)
+            self.restrainForce = EcceFloatInput(self,
+                                                name="ES.Runtype.LAMMPS.RestrainForce",
+                                                unit="kJ/mol/nm^2",
+                                                default=1000.0,
+                                                hardRange="(0..)",
+                                                softRange="[10..100000]",
+                                                label="Force constant:",
+                                                export=1)
+            restrainSizer.AddWidget(self.restrainForce)
+            self.restrainRelease = EcceComboBox(self,
+                                                name="ES.Runtype.LAMMPS.RestrainRelease",
+                                                choices=["after equilibration", "in four steps", "never"],
+                                                default=0,
+                                                label="Released (in four steps: during equilibration):",
+                                                export=1)
+            restrainSizer.AddWidget(self.restrainRelease)
+            self.panelSizer.Add(restrainSizer)
             restartSizer = EcceBoxSizer(self, label="Restart", cols=1)
             self.writeRestart = EcceCheckBox(self,
                                              name="ES.Runtype.LAMMPS.WriteRestart",
@@ -454,6 +491,11 @@ class LammpsRunTypePanel(EccePanel):
             self.stretchStrain.Enable(stretch and not by_rate)
             self.stretchRate.Enable(stretch and by_rate)
             self.stretchSides.Enable(stretch)
+            restrain = self.restrain.GetValue()
+            self.restrainAtoms.Enable(restrain)
+            self.restrainNumbers.Enable(restrain and self.restrainAtoms.GetValue() == "atoms by number")
+            self.restrainForce.Enable(restrain)
+            self.restrainRelease.Enable(restrain)
             self.pressDamp.Enable(pressure or (stretch and self.stretchSides.GetValue() == "free"))
             self.cellShape.Enable(pressure)
 
