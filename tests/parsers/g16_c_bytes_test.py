@@ -27,7 +27,9 @@ TOKENS = (b'\xc2\xa0', b'\xd9\xa3', b'\xc3\x85', b'*****', b'3x', b'', b'\xff')
 def inputs():
     desc = read_desc(str(SCRIPTS / 'gaussian-16.desc'))
     sources = [(c['name'], HERE / 'fixtures' / c['fixture'], c['parse_args'])
-               for c in cases.CASES if c['desc'] == 'gaussian-16.desc']
+               for c in cases.CASES if c['desc'] == 'gaussian-16.desc'
+               # A fixture made after the Perl was retired has no Perl answer.
+               and c['name'] != 'g16-nh3-opt-scf-failed']
     sources.extend((name, REPO / source, ('.', runtype, 'SCF', 'RHF', '0'))
                    for name, source, runtype in (
                        ('jobstore-n2', 'tests/jobstore/fixtures/N2-1/g16.g16out', 'Energy'),
