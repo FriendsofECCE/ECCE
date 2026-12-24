@@ -840,6 +840,12 @@ void AtomTable::updateFragment(GridAtomElement *element)
       break;
   }
 
+  // x/a follows x and the reverse.
+  if (prop == AtomProperty::AP_XCOORD || prop == AtomProperty::AP_YCOORD ||
+      prop == AtomProperty::AP_ZCOORD || prop == AtomProperty::AP_FXCOORD ||
+      prop == AtomProperty::AP_FYCOORD || prop == AtomProperty::AP_FZCOORD)
+    rereadRow(atomIndex);
+
   // Refresh atom labels if necessary
   if (refreshLabels && areLabelsOn()) {
     AtomLabelsCmd *cmd = 
@@ -1119,6 +1125,29 @@ void AtomTable::sumCharges()
 
 }
 
+
+
+/**
+ * The atom's row as the atom is now, without sorting or refilling the table:
+ * the user may be typing down a column.
+ */
+void AtomTable::rereadRow(int atomIndex)
+{
+   SGFragment *frag = getFW().getSceneGraph().getFragment();
+   double basis[3][3];
+   if (cellBasis(frag, basis)) GridAtomElement::setCell(basis);
+   const int rows = p_table->getRowCount();
+   const int columns = p_table->getGrid()->GetNumberCols();
+   for (int row = 0; row < rows; row++) {
+      if (rowToAtomIndex(row) != atomIndex) continue;
+      for (int col = 0; col < columns; col++)
+         if (GridAtomElement *cell =
+                dynamic_cast<GridAtomElement*>(p_table->getElement(row, col)))
+            cell->reread(frag->atomRef(atomIndex));
+      p_table->getGrid()->ForceRefresh();
+      break;
+   }
+}
 
 
 /**
