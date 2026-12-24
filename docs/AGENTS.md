@@ -120,16 +120,16 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `residues` `rotamers` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
 `savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
 `scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
-`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep` `stepseries`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
 `selectbonds` `selectelem` `selection` `selectnub` `showh` `showwater`
 `silentedit` `smiles` `solvate` `specclick` `specfactor` `spectrumcsv` `stamp`
-`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo` `unitcell`
-`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
-`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
-`umbrellashot` `umbrellastate` `umbrellawham` `undolabel` `uvvis` `vector`
-`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
-`watershell` `xrd`
+`stepseries` `stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom`
+`thermo` `thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip`
+`umbrellacreate` `umbrelladetails` `umbrellaexport` `umbrellafind`
+`umbrellapage` `umbrellashot` `umbrellastate` `umbrellawham` `undolabel`
+`unitcell` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
+`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
