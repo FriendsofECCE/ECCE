@@ -36,6 +36,8 @@
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/PropertyTask.H"
 #include "dsm/EDSIFactory.H"
+#include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/VDoc.H"
 
 #include "wxgui/ewxWindowUtils.H"
@@ -476,7 +478,11 @@ void WxFeedback::resetForRerun()
   }
 
   if (doit) {
-    p_task->resetForRerun(ResourceDescriptor::STATE_READY);
+    string kept;
+    if (UmbrellaWindows::resetKeeping(dynamic_cast<TaskJob*>(p_task), 0, &kept)) {
+      if (!kept.empty()) setMessage(kept);
+    } else
+      p_task->resetForRerun(ResourceDescriptor::STATE_READY);
   }
 }
 

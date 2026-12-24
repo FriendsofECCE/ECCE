@@ -3796,7 +3796,7 @@ void CalcMgr::runTestCommand(const string& line)
       // "umbrellawindows PULL_URL SPACING FROM|- TO|- EQ_STEPS PROD_STEPS":
       // the window calculations of #762; the names made, " | " between.
       // "umbrellarunall ...": the same windows as one calculation (#1506),
-      // whose address is the answer.
+      // whose address ("-": nothing left to run) and a sentence are the answer.
       const bool together = command == "umbrellarunall";
       Resource *made = 0;
       std::istringstream args(calcName);
@@ -3807,7 +3807,7 @@ void CalcMgr::runTestCommand(const string& line)
       if (from == "-") from.clear();
       if (to == "-") to.clear();
       MdTask *pull = dynamic_cast<MdTask*>(EDSIFactory::getResource(EcceURL(u)));
-      string why;
+      string why, said;
       vector<UmbrellaWindows::Window> windows;
       vector<string> names;
       // mkdtemp: a fresh private directory, not a name another user can predict
@@ -3816,11 +3816,12 @@ void CalcMgr::runTestCommand(const string& line)
       if (dir.empty()) outcome = "failed: no temporary directory";
       else if (!pull) outcome = "failed: not a task";
       else if (!UmbrellaWindows::find(pull, spacing, from, to, dir, &windows, 0, &why) ||
-               !(together ? UmbrellaWindows::createAll(pull, windows, eq, prod, &made, &why)
+               !(together ? UmbrellaWindows::createAll(pull, windows, eq, prod, &made, &why, &said)
                           : UmbrellaWindows::create(pull, windows, eq, prod, &names, &why)))
         outcome = "failed: " + why;
       else if (together)
-        outcome = "ok " + std::to_string(windows.size()) + " | " + made->getURL().toString();
+        outcome = "ok " + std::to_string(windows.size()) + " | " +
+                  (made ? made->getURL().toString() : string("-")) + " | " + said;
       else {
         outcome = "ok " + std::to_string(windows.size());
         for (const string& n : names) outcome += " | " + n;
@@ -14992,7 +14993,11 @@ bool CalcMgr::resetForRerun(WxResourceTreeItemData *itemData,
   string message;
   bool ret = false;
   if (task && task->canChangeState(message)) {
-    ret = task->resetForRerun(tostate);
+    string kept;
+    if (UmbrellaWindows::resetKeeping(task, &ret, &kept)) {
+      if (!kept.empty()) setMessage(kept);
+    } else
+      ret = task->resetForRerun(tostate);
     if (PropertyTask *props = dynamic_cast<PropertyTask*>(task))
       props->flushPropertyCache();
     if (!ret) {

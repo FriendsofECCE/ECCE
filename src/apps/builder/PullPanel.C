@@ -355,20 +355,19 @@ bool PullPanel::umbrellaRunAll(int eqSteps, int prodSteps, std::string *url)
   const ecce::fs::path dir = windowsDir();
   std::vector<UmbrellaWindows::Window> windows;
   Resource *made = 0;
-  std::string why;
+  std::string why, said;
   const bool ok = cutWindows(&windows, dir.string(), &why) &&
-                  UmbrellaWindows::createAll(t, windows, eqSteps, prodSteps, &made, &why);
+                  UmbrellaWindows::createAll(t, windows, eqSteps, prodSteps, &made, &why, &said);
   std::error_code ec;
   ecce::fs::remove_all(dir, ec);
   if (!ok) {
     umbrellaSay(U8("Nothing was made: " + why));
     return false;
   }
-  if (url) *url = made->getURL().toString();
-  umbrellaSay(wxString::Format("Made one calculation with %d windows: ", (int)windows.size()) +
-              U8(made->getURL().getFilePathTail()) + ". Launch it; the table shows how far each "
-              "window is.\n" +
-              U8(made->getProp(VDoc::getEcceNamespace() + ":launch.note")));
+  if (url) *url = made ? made->getURL().toString() : std::string();
+  umbrellaSay(!made ? U8(said)
+                    : U8(said) + " Launch it; the table shows how far each window is.\n" +
+                      U8(made->getProp(VDoc::getEcceNamespace() + ":launch.note")));
   refreshRuns();
   return true;
 }
@@ -726,7 +725,7 @@ void PullPanel::OnRunAll(wxCommandEvent&)
   p_prod->GetValue().ToLong(&prod);
   std::string url;
   Builder *b = PropertyPanel::builder();
-  if (umbrellaRunAll((int)eq, (int)prod, &url) && b) b->openLauncher(url);
+  if (umbrellaRunAll((int)eq, (int)prod, &url) && b && !url.empty()) b->openLauncher(url);
 }
 
 void PullPanel::OnWham(wxCommandEvent&)
