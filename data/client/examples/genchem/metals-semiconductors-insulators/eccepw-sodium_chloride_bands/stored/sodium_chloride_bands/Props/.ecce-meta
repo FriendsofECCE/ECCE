@@ -1,0 +1,15 @@
+BANDFILL	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+BANDGAP	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+BANDPATH	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+BANDS	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+CONDUCTIONBOTTOM	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+DELTAE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+DOS	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+EGRADVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+ETIME	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+EWVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+HLGAP	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+KEIGEN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+KPOINTS	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+TE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+VALENCETOP	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
