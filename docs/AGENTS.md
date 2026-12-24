@@ -100,9 +100,9 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
 `bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
-`bondorders` `bonds` `calcdiffraction` `calcfragment` `calcframe` `calclayer` `calcmeasure`
-`calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser` `clean`
-`click` `comparewith` `constraints` `context` `coords` `coordsraw`
+`bondorders` `bonds` `calcdiffraction` `calcfragment` `calcframe` `calclayer`
+`calcmeasure` `calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser`
+`clean` `click` `comparewith` `constraints` `context` `coords` `coordsraw`
 `counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
@@ -116,19 +116,20 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneoptions`
 `panesize` `pbc` `pertab` `pickatom` `plane` `plist` `pockets` `pointnotes`
 `polyhedra` `polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit`
-`receptor` `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
-`rows` `rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz`
-`scan` `scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
-`scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
-`scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
-`select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`
-`selection` `selectnub` `showh` `showwater` `silentedit` `smiles` `solvate`
-`specclick` `specfactor` `spectrumcsv` `stamp` `stressinfo` `stubs` `surface`
-`symmetry` `tablecopy` `takefrom` `thermo` `thermolayout` `toolbar`
-`umbrellaanalysis` `umbrellaclip` `umbrellacreate` `umbrelladetails`
-`umbrellaexport` `umbrellafind` `umbrellapage` `umbrellashot` `umbrellastate`
-`umbrellawham` `undolabel` `uvvis` `vector` `vibnote` `viewer` `viewpos`
-`vinabox` `vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
+`receptor` `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms`
+`residues` `rotamers` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
+`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
+`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
+`selectbonds` `selectelem` `selection` `selectnub` `showh` `showwater`
+`silentedit` `smiles` `solvate` `specclick` `specfactor` `spectrumcsv` `stamp`
+`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
+`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
+`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
+`umbrellashot` `umbrellastate` `umbrellawham` `undolabel` `uvvis` `vector`
+`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
+`watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
