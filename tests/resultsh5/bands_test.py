@@ -96,6 +96,8 @@ def calculation(folder, found, structure):
         else:
             continue
         (folder / 'Props' / key).write_text(head + text + '\n')
+        with open(folder / 'Props' / '.ecce-meta', 'a') as meta:
+            meta.write('%s\thttp://www.emsl.pnl.gov/ecce:mime-type\t\ttext/xml\n' % key)
 
 
 def levels(text):
@@ -128,10 +130,13 @@ def quantumespresso(raw, d):
     k = [0, 0, 0, .166667, 0, 0, .333333, 0, 0, .5, 0, 0, .5, .25, .1, .5, .5, .2]
     check(far(d['bands/kpoint'], k) < 2e-6, 'k-points of the path in reciprocal lattice vectors')
     n = len(d['dos/energy'])
-    check(abs(d['dos/integral'][n - 1] - 12) < 1e-3 or abs(d['dos/integral'][n - 1] - 2 * 6) < 1e-3,
-          'DOS: all 12 states below its last energy', d['dos/integral'][n - 1])
-    area = sum(d['dos/density'][:n]) * (d['dos/energy'][1] - d['dos/energy'][0])
-    check(abs(area - d['dos/integral'][n - 1]) < 1e-3, 'DOS in states per hartree: its area is the count', area)
+    edge = [float(v) for v in re.search(r'highest occupied, lowest unoccupied level \(ev\):\s+(\S+)\s+(\S+)', dos).groups()]
+    middle = min(range(n), key=lambda i: abs(d['dos/energy'][i] - sum(edge) / 2 / EV))
+    step = d['dos/energy'][1] - d['dos/energy'][0]
+    count = [d['dos/integral'][s * n + middle] for s in range(3)]
+    area = [step * sum(d['dos/density'][s * n:s * n + middle + 1]) for s in range(3)]
+    check(far(count, [6, 4, 2]) < 1e-3, 'DOS: 6 electrons below the gap, 4 up and 2 down', count)
+    check(far(area, [6, 4, 2]) < 1e-3, 'DOS in states per hartree: its area gives the same', area)
 
 
 def main():
