@@ -1661,6 +1661,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                             : ViewerEvtHandler::ID_MEASURE_TORSION);
         GetEventHandler()->ProcessEvent(ev);
         wxTheApp->Yield(true);
+      } else if (w[0] == "manipulator" && w.size() == 2 && getSG() && frag &&
+                 (w[1] == "sphere" || w[1] == "wheel")) {
+        //  The Manipulator toolbar's button, for the selected atoms.
+        wxCommandEvent ev(wxEVT_MENU, w[1] == "sphere"
+            ? ViewerEvtHandler::ID_MANIPULATOR_SPHERE
+            : ViewerEvtHandler::ID_MANIPULATOR_WHEEL);
+        GetEventHandler()->ProcessEvent(ev);
+        wxTheApp->Yield(true);
       } else if (w[0] == "measurelabels" && w.size() == 1 && getSG() && frag) {
         //  Where each measure's number was drawn (pixels from the bottom left)
         //  and how many atoms, open bonds included, the structure has.
@@ -1672,19 +1680,30 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         fprintf(stderr, "BUILDER: view %d %d\n", (int)sz[0], (int)sz[1]);
         SoGroup *top = getSG()->getTopLabel();
         for (int i = 0; top && i < top->getNumChildren(); i++) {
-          SoNode *m = ((SoSeparator*)top->getChild(i))->getChild(0);
+          SoSeparator *sep = (SoSeparator*)top->getChild(i);
+          if (sep->getNumChildren() == 0) continue;   // its atom was deleted
+          SoNode *m = sep->getChild(0);
           SbVec3f lp, d;
           int len = 0;
+          std::string atoms;
+          float value = 0;
           if (m->isOfType(AtomMeasureDist::getClassTypeId())) {
             lp = ((AtomMeasureDist*)m)->getLabelPosition();
             len = ((AtomMeasureDist*)m)->getLabelLength();
+            atoms = ((AtomMeasureDist*)m)->getDistanceName();
+            value = ((AtomMeasureDist*)m)->getDistance();
           } else if (m->isOfType(AtomMeasureAngle::getClassTypeId())) {
             lp = ((AtomMeasureAngle*)m)->getLabelPosition();
             len = ((AtomMeasureAngle*)m)->getLabelLength();
+            atoms = ((AtomMeasureAngle*)m)->getAngleName();
+            value = ((AtomMeasureAngle*)m)->getAngle();
           } else if (m->isOfType(AtomMeasureTorsion::getClassTypeId())) {
             lp = ((AtomMeasureTorsion*)m)->getLabelPosition();
             len = ((AtomMeasureTorsion*)m)->getLabelLength();
+            atoms = ((AtomMeasureTorsion*)m)->getTorsionName();
+            value = ((AtomMeasureTorsion*)m)->getTorsion();
           }
+          fprintf(stderr, "BUILDER: measure %s = %.3f\n", atoms.c_str(), value);
           if (!len) continue;
           vv.projectToScreen(lp, d);
           fprintf(stderr, "BUILDER: measure label at %.0f %.0f width %d\n",
@@ -1698,7 +1717,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         int len = 0;
         SoGroup *top = getSG()->getTopLabel();
         for (int i = 0; top && i < top->getNumChildren() && !len; i++) {
-          SoNode *m = ((SoSeparator*)top->getChild(i))->getChild(0);
+          SoSeparator *sep = (SoSeparator*)top->getChild(i);
+          if (sep->getNumChildren() == 0) continue;
+          SoNode *m = sep->getChild(0);
           if (w[1] == "dist" && m->isOfType(AtomMeasureDist::getClassTypeId())) {
             lp = ((AtomMeasureDist*)m)->getLabelPosition();
             len = ((AtomMeasureDist*)m)->getLabelLength();
