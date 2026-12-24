@@ -28,6 +28,8 @@ import json
 import math
 import os
 import re
+import shutil
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
@@ -101,6 +103,31 @@ def qm_values(calc):
     return out
 
 
+def surface_values(calc):
+    """Surface areas and volume of the last geometry -> (values, why not)."""
+    out = dict.fromkeys(C.SURFACE_NAMES)
+    beside = os.path.join(_here, "ecce-surface")
+    program = os.environ.get("ECCE_SURFACE") or (
+        beside if os.path.isfile(beside) else shutil.which("ecce-surface") or beside)
+    env = dict(os.environ)
+    env.setdefault("ECCE_HOME", os.path.dirname(_here))
+    try:
+        # Bondi's radii: ECCE's own table can be edited, and a descriptor must
+        # not depend on who computes it.
+        p = subprocess.run([program, "--json", "--radii", "bondi", calc], env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           universal_newlines=True, encoding="utf-8")
+        if p.returncode:
+            return out, (p.stderr.strip().splitlines() or ["ecce-surface failed"])[-1].split(": ")[-1]
+        r = json.loads(p.stdout)[0]
+    except FileNotFoundError:
+        return out, "the program ecce-surface was not found"
+    except (OSError, ValueError, IndexError) as e:
+        return out, str(e)
+    out.update(SAS_area=r["sas"]["area"], SAS_polar=r["sas"]["polar"], SES_volume=r["ses"]["volume"])
+    return out, None
+
+
 def calc_record(calc):
     """name, SMILES, measured values (JSON), checks and QM values of a calculation."""
     calc = calc.rstrip("/")
@@ -126,7 +153,7 @@ def selected_columns(groups):
     return names
 
 
-def build_table(records, groups=None, qm=True, progress=None):
+def build_table(records, groups=None, qm=True, progress=None, surface=False):
     """-> (columns, rows).  Each row is a dict; a row whose SMILES cannot be read
     keeps its measured and QM values and carries the reason in `problems`."""
     groups = list(groups) if groups is not None else list(C.GROUPS)
@@ -139,6 +166,8 @@ def build_table(records, groups=None, qm=True, progress=None):
     cols = ["name", "state", "opt_converged"] + measured_cols + dcols
     if qm:
         cols += C.QM_NAMES
+    if surface:
+        cols += C.SURFACE_NAMES
     cols.append("problems")
     rows = []
     for n, r in enumerate(records):
@@ -162,6 +191,11 @@ def build_table(records, groups=None, qm=True, progress=None):
         if qm:
             for k, v in (r.get("qm") or {}).items():
                 row[k] = v
+        if surface:
+            values, why = surface_values(r["path"]) if r.get("path") else ({}, "needs a calculation")
+            row.update(values)
+            if why:
+                probs.append("surface: %s" % why)
         row["problems"] = "; ".join(probs)
         rows.append(row)
         if progress:
@@ -232,9 +266,10 @@ def cmd_table(a):
         prog = lambda i, n, name: sys.stderr.write("PROGRESS %d %d %s\n" % (i, n, name))
     groups = [g for g in a.groups.split(",") if g] if a.groups else None
     qm = (not a.no_qm) if groups is None else "qm" in groups
+    surface = "surface" in groups if groups is not None else not recs and not a.from_csv
     if groups is not None:
-        groups = [g for g in groups if g != "qm"]
-    cols, rows = build_table(recs, groups, qm=qm and not a.from_csv, progress=prog)
+        groups = [g for g in groups if g not in ("qm", "surface")]
+    cols, rows = build_table(recs, groups, qm=qm and not a.from_csv, progress=prog, surface=surface)
     info = []
     for col in cols:
         sources = sorted({r.get("source") or "unknown source (not recorded)"
@@ -660,7 +695,7 @@ def cmd_predict(a):
 
 def measured_columns(head):
     """Columns that are neither descriptors nor bookkeeping: the measured values."""
-    known = set(NON_X) | set(C.QM_NAMES)
+    known = set(NON_X) | set(C.QM_NAMES) | set(C.SURFACE_NAMES)
     for names in C.GROUPS.values():
         known.update(names)
     return [h for h in head if h not in known]
@@ -677,6 +712,7 @@ def cmd_groups(a):
     for g, names in C.GROUPS.items():
         print("%-9s %d: %s" % (g, len(names), ", ".join(names)))
     print("%-9s %d: %s" % ("qm", len(C.QM_NAMES), ", ".join(C.QM_NAMES)))
+    print("%-9s %d: %s" % ("surface", len(C.SURFACE_NAMES), ", ".join(C.SURFACE_NAMES)))
     return 0
 
 
@@ -685,7 +721,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd")
     t = sub.add_parser("table", help="descriptor table of calculations or of a CSV")
     t.add_argument("calcs", nargs="*")
-    t.add_argument("--groups", help="comma list of %s,qm (default: all)" % ",".join(C.GROUPS))
+    t.add_argument("--groups", help="comma list of %s,qm,surface (default: all but surface)" % ",".join(C.GROUPS))
     t.add_argument("--no-qm", action="store_true", help="leave out the results of the calculations")
     t.add_argument("--csv", help="write the table here (- for stdout)")
     t.add_argument("--json", action="store_true")

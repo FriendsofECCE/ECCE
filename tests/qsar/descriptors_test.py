@@ -34,7 +34,7 @@ def near(a, b, tol, msg):
 
 
 # Coverage includes bookkeeping and QM, not just descriptors seen in one molecule.
-expected = {"name", "state", "opt_converged", "problems"} | set(C.QM_NAMES)
+expected = {"name", "state", "opt_converged", "problems"} | set(C.QM_NAMES) | set(C.SURFACE_NAMES)
 for names in C.GROUPS.values():
     expected.update(names)
 check(set(C.DESCRIPTIONS) == expected, "every emitted built-in column has a definition")

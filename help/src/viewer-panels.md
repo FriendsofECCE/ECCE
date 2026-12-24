@@ -68,7 +68,16 @@ discarding it.
   the path of the ball's centre, so it lies one probe radius further out.
   **Probe radius** is the size of that ball; the default 1.4 Å is a water
   molecule, and 0 Å gives the plain van der Waals surface. The text under
-  the controls gives the area (Å²) and volume (Å³) of the surface drawn.
+  the controls gives the area (Å²) and volume (Å³) of the surface drawn, and
+  how much of the area is polar: on nitrogen, oxygen and the hydrogens bonded
+  to them. The solvent-accessible area is the part of a molecule that a
+  solvent molecule can touch, measured where the centre of the solvent
+  molecule goes. It is used to estimate how well a molecule dissolves, and how
+  much of it is hidden when a protein folds or two molecules bind. The radii of
+  the atoms are ECCE's own, smaller than Bondi's for H, C, N and O, so compare
+  with published areas only from `ecce-surface --radii bondi`. For a protein the
+  grid is coarse and the area of the molecular surface comes out several % too
+  small.
   The area is useful for solvation (what a solvent can reach), the volume
   for packing (how much room a molecule takes). The surface can be coloured
   by one colour, by element or by atomic charge, and is recomputed when the

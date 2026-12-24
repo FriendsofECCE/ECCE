@@ -886,6 +886,14 @@ target_link_libraries(ecce-pockets PRIVATE eccedock eccetdat ecceutil)
 add_executable(molsurface_test tests/surface/molsurface_test.C)
 target_link_libraries(molsurface_test PRIVATE eccedock)
 add_test(NAME molsurface COMMAND molsurface_test)
+# Accessible and excluded area per atom, polar and apolar (#1332).
+add_executable(ecce-surface src/apps/surface/ecce-surface.C)
+target_link_libraries(ecce-surface PRIVATE eccetdat eccedock ecceutil)
+add_executable(surfacearea_test tests/surface/surfacearea_test.C)
+target_link_libraries(surfacearea_test PRIVATE eccetdat eccedock ecceutil)
+add_test(NAME surfacearea COMMAND surfacearea_test)
+add_test(NAME surface_cli COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/surface/surface_cli_test.py $<TARGET_FILE:ecce-surface>)
 add_executable(pocketfinder_test tests/dock/pocketfinder_test.C)
 target_link_libraries(pocketfinder_test PRIVATE eccedock eccetdat ecceutil)
 add_test(NAME pocketfinder
@@ -1542,7 +1550,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-surface
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis)
 if(LIBSSH_FOUND)
@@ -8342,6 +8350,7 @@ set(ECCE_COMMAND_WRAPPERS
   ecce-thermo=bin/ecce-thermo
   ecce-pdbqt=bin/ecce-pdbqt
   ecce-docksplit=bin/ecce-docksplit
+  ecce-surface=bin/ecce-surface
   ecce-force-compare=bin/ecce-force-compare
   ecce-check-props=bin/ecce-check-props
   ecce-contacts=bin/ecce-contacts

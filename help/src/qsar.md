@@ -14,7 +14,10 @@ a script.
 ## Table
 
 1. Select the project folder (or some of its calculations) in the Organizer.
-2. Choose **Tools > QSAR...** and tick the descriptor groups.
+2. Choose **Tools > QSAR...** and tick the descriptor groups. **Molecular
+   surface** is off at first: it takes the area that water can reach, its polar
+   part and the volume from the last geometry of each calculation, so the
+   values depend on the conformation.
 3. Click a column header to sort. A row with a problem says what in the
    `problems` column: a SMILES that cannot be read, a calculation without a
    stored SMILES, an optimisation that did not converge, an abnormal termination.
@@ -166,6 +169,9 @@ are numbers of atoms, bonds, rings or violations as described.
 | `qm_dipole` | Magnitude of the three-component calculation property DIPOLE; unit: Debye (QM) |
 | `qm_qmin` | Minimum atomic Mulliken charge from calculation property MULLIKEN; unit: e (QM) |
 | `qm_qmax` | Maximum atomic Mulliken charge from calculation property MULLIKEN; unit: e (QM) |
+| `SAS_area` | Solvent-accessible surface area of the last geometry, probe 1.4 Å, Bondi's van der Waals radii; unit: Å² (surface) |
+| `SAS_polar` | The part of SAS_area on nitrogen, oxygen and the hydrogens bonded to them; unit: Å² (surface) |
+| `SES_volume` | Volume inside the solvent-excluded (molecular) surface of the last geometry, probe 1.4 Å, Bondi's van der Waals radii; unit: Å³ (surface) |
 | `problems` | Reasons a row is incomplete or flagged by the calculation checks or SMILES reader; unit: none (QM) |
 <!-- END QSAR DESCRIPTOR KEY -->
 
@@ -193,7 +199,7 @@ variance, coefficients, fitted and predicted values, cross-validated Q2).
 ## Command
 
 ```
-ecce-qsar table <folder|calc>... [--groups counts,topology,models,charges,vsa,qm]
+ecce-qsar table <folder|calc>... [--groups counts,topology,models,charges,vsa,qm,surface]
                 [--csv FILE|-] [--json] [--no-qm]
 ecce-qsar table --from-csv FILE [--name-col N] [--smiles-col N] ...
 ecce-qsar groups

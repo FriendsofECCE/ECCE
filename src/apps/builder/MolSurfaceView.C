@@ -7,6 +7,7 @@
 
 #include "dsm/IPropCalculation.H"
 #include "tdat/PropVector.H"
+#include "tdat/SurfaceArea.H"
 #include "tdat/TAtm.H"
 #include "tdat/TPerTab.H"
 #include "util/Color.H"
@@ -52,21 +53,19 @@ const char *MolSurfaceView::ACCESSIBLE = "Solvent-accessible surface";
 
 struct MolSurfaceView::Job {
   vector<double> xyz, radius;
+  vector<int> element;
   vector<int> atom;               // sphere -> atom of the fragment
   double probe = 1.4, spacing = 0.2;
   MolSurface::Kind kind = MolSurface::EXCLUDED;
   MolSurface::Mesh mesh;
+  double polar = 0;               // of the area; Angstrom^2
   bool failed = false;
   std::atomic<bool> done{false};
 };
 
 double surfaceRadius(int z)
 {
-  TPerTab tpt;
-  const double r = z > 0 ? tpt.vwr(z) : 0.0;   // vwr() is 0.0 for some elements
-  if (r > 0.0) return r;
-  const double cr = z > 0 ? tpt.covalentRadius(z) : 0.0;
-  return cr > 0.0 ? cr + 0.8 : 1.8;
+  return SurfaceArea::radius(z, SurfaceArea::ECCE).value;
 }
 
 SoSeparator *surfaceMeshNode(const MolSurface::Mesh& m, const vector<SbColor>& colours,
@@ -227,9 +226,9 @@ string MolSurfaceView::info() const
   SGContainer *sg = scene();
   const int drawn = sg ? sg->getPropertySwitch(SWITCH)->getNumChildren() : 0;
   const bool have = p_mesh && !p_mesh->failed;
-  snprintf(buf, sizeof buf, "shown=%d kind=%s probe=%.2f colour=%s area=%.2f volume=%.2f atoms=%d busy=%d drawn=%d controls=%d",
+  snprintf(buf, sizeof buf, "shown=%d kind=%s probe=%.2f colour=%s area=%.2f volume=%.2f polar=%.2f atoms=%d busy=%d drawn=%d controls=%d",
       p_show->GetValue() ? 1 : 0, p_kind.c_str(), p_probe->GetValue(), colour.c_str(),
-      have ? p_mesh->mesh.area : 0.0, have ? p_mesh->mesh.volume : 0.0,
+      have ? p_mesh->mesh.area : 0.0, have ? p_mesh->mesh.volume : 0.0, have ? p_mesh->polar : 0.0,
       have ? (int)p_mesh->atom.size() : 0, p_job ? 1 : 0, drawn, IsShown() ? 1 : 0);
   return buf;
 }
@@ -281,6 +280,7 @@ void MolSurfaceView::start()
     const double *x = t->coordinates();
     job->xyz.insert(job->xyz.end(), x, x + 3);
     job->radius.push_back(surfaceRadius(t->atomicNumber()));
+    job->element.push_back(t->atomicNumber());
     job->atom.push_back(a);
   }
   if (job->atom.empty()) {
@@ -299,6 +299,8 @@ void MolSurfaceView::start()
   std::thread([job]() {
     try {
       job->mesh = MolSurface::measured(job->xyz, job->radius, job->kind, job->probe, job->spacing);
+      job->polar = SurfaceArea::shared(job->mesh, job->radius.size())
+                       .of(SurfaceArea::polarAtoms(job->element, job->xyz));
     } catch (const std::exception&) { job->failed = true; }
     job->done = true;
   }).detach();
@@ -315,8 +317,9 @@ void MolSurfaceView::onTimer(wxTimerEvent&)
     const MolSurface::Mesh& m = p_mesh->mesh;
     if (p_mesh->failed) report(_("The surface could not be calculated: not enough memory."));
     else report(wxString::Format(wxString::FromUTF8(
-        "Area %.1f Å², volume %.1f Å³\n%d atoms, probe %.2f Å, grid %.2f Å"),
-        m.area, m.volume, (int)p_mesh->atom.size(), p_mesh->probe, p_mesh->spacing));
+        "Area %.1f Å², volume %.1f Å³\nPolar (N, O and their H) %.1f Å², apolar %.1f Å²\n"
+        "%d atoms, probe %.2f Å, grid %.2f Å"),
+        m.area, m.volume, p_mesh->polar, m.area - p_mesh->polar, (int)p_mesh->atom.size(), p_mesh->probe, p_mesh->spacing));
   }
   if (atomState() != p_state) start();
 }
