@@ -148,6 +148,8 @@ def activate(key, values, files):
     # The details of a stretched cell count only while it is stretched.
     if key.rsplit('.', 1)[-1] in ('StretchAxis', 'StretchBy', 'StretchSides'):
         changes[key.rsplit('.', 1)[0] + '.Stretch'] = '1'
+    if key.rsplit('.', 1)[-1] in ('RestrainAtoms', 'RestrainRelease'):
+        changes[key.rsplit('.', 1)[0] + '.Restrain'] = '1'
     if key == 'ES.Theory.PW.Smearing':
         changes['ES.Theory.PW.Occupations'] = 'Smearing (metal)'
     if key in ('ES.Theory.SCF.LinearAlgorithm', 'ES.Theory.SCF.MixingAlgorithm',

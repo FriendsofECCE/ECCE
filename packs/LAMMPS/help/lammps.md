@@ -34,7 +34,9 @@ which the Debian program has.
   with the 2004 or the 2017 (Pouvreau and co-workers) constants. Water is the
   flexible SPC model.
 - **MINFF**: minerals with an angle term for each O-metal-O angle; choose its
-  force constant. Water is not possible yet with MINFF.
+  force constant. A mineral with water and MINFF runs with the
+  force field **Molecular** instead: prepare it for GROMACS (Mineral, from the Builder) and
+  give that folder. All water models of the Prepare work.
 
 ClayFF and MINFF need a periodic cell. If the structure has an atom the force
 field does not know, ECCE says which type is missing and writes no input.
@@ -95,6 +97,45 @@ in **MD Summary**, whose heading gives the time they are taken over ("Averages
 over production, 20-100 ps"), and the average temperature in the Progress box
 once production has begun. A run that stopped before production has no averages.
 
+### Changing the temperature or the pressure
+
+- **Change the temperature during production** (NVT and NPT) moves the thermostat evenly
+  from Temperature to Temperature at the end: up to heat, down to cool.
+- **Change the pressure during production** (NPT) does the same with the barostat, from
+  Pressure to Pressure at the end.
+- **Steps to hold after the change** adds a last stage at the end values. The averages in
+  MD Summary are then those of the hold.
+
+To heat, hold and cool in one run (annealing): Heat up first, Equilibrate for the time at
+the high temperature, then a production that changes to the low temperature. A run that
+continues another one can change or hold, not both.
+
+### Position restraints
+
+**Hold atoms near their start with springs** keeps chosen atoms close to where the run
+begins, so that water and the cell settle around them.
+
+- **Atoms**: *all heavy atoms but water and ions*, for a system prepared for GROMACS, or
+  *atoms by number*, for example `1-20, 45`, counted from 1.
+- **Force constant**: in kJ/mol/nm², 1000 as is usual for a protein.
+- **Released**: *after equilibration* takes the springs away when production starts; *in
+  four steps* takes away a quarter after each quarter of the equilibration; *never* keeps
+  them. A run that continues another keeps them only with *never*.
+
+The energy of the springs is part of the potential energy while they act. The places stay
+fixed when constant pressure changes the cell, so equilibrate the pressure with weak
+springs or after the release. Position restraints written in a GROMACS topology are not
+read: use the folder of a run without them and set them here.
+
+### GPUs
+
+Set **GPUs** in the Launcher (the queue must have GPUs in Register Machines). The job
+script asks the LAMMPS program how it was built and adds `-k on g N -sf kk` (KOKKOS) or
+`-sf gpu -pk gpu N` (GPU package). A program built without either, such as Debian's own,
+stops with one sentence. Register Machines, Codes tab, has a separate GPU program and
+modules for LAMMPS. With KOKKOS use as many processes as GPUs. ECCE's authors have tested the
+options that are written, not a run on a GPU.
+
 ### Restart files, and continuing a run
 
 **Write restart files** in Runtype Details keeps the state of the run in its run
@@ -108,15 +149,16 @@ runs LAMMPS; the last restart file there is taken. Naming one file works too.
 left out, the velocities are kept, and the step numbers and the time go on. The
 structure and the force field must be those of the first run.
 
-### Stretching the cell
+### Stretching or shearing the cell
 
-**Stretch or compress the cell** changes the length of the cell at a constant rate
+**Stretch, compress or shear the cell** changes the shape of the cell at a constant rate
 during production; the stages before it are as usual. Set:
 
-- **Along**: x, y or z.
+- **Along**: x, y or z; or xy, xz, yz for a shear. In xy the upper side of the cell (y)
+  slides along x, and the strain is the tangent of the angle, at most 50 %.
 - **Set by**: *final strain*, in per cent of the length at the start of production
   (negative: compression), or *rate*, the fraction of that length per ps.
-- **Other two directions**: *free* keeps them at zero pressure, *fixed* keeps their
+- **Other directions**: *free* keeps them at zero pressure (in a shear all three lengths), *fixed* keeps their
   lengths.
 
 The ensemble is NVT or NVE; the barostat of NPT would work against the stretching and is
@@ -129,7 +171,8 @@ file `lammps.stretch` in the run directory has the same averages with the cell l
 the whole pressure tensor. **MD Summary** gives the slope of a straight line through the
 points up to 1 % strain: Young's modulus with the other directions free. With them fixed
 the slope is a stiffness, which is larger, and it is named so. Fewer than five points in
-that range give no slope: write energies more often.
+that range give no slope: write energies more often. A shear gives the shear modulus. It is
+meant for solids; in a liquid the shear flow would count as heat.
 
 Example: copper (EAM, `Cu_mishin1.eam.alloy`, 256 atoms, 10 K, 30 ps to 3 % along x) gives
 70 GPa. The published elastic constants of this potential, C11 = 169.9 and C12 = 122.6 GPa,
@@ -207,9 +250,42 @@ ECCE writes no input, and says why, when
 - the folder has no topology, or no structure with the same number of atoms;
 - the force field files are neither in the folder nor on this machine: install
   GROMACS here, or name the folder of a run made after the Prepare;
-- the topology has a term that is not converted: water with four sites
-  (TIP4P), position restraints that are switched on, or a second state for free energies;
-- a carbon with four hydrogens (methane) has constrained bonds: choose `none`.
+- the topology has a term that is not converted: water with five sites
+  (TIP5P), hydrogens made virtual, position restraints that are switched on, or a second state for free energies;
+- the time step is above 1 fs and a carbon has four hydrogens (methane, ammonium): LAMMPS can hold
+  at most three bonds on one atom, so these bonds stay flexible.
+
+Water with four sites (TIP4P, TIP4P-Ew, TIP4P/2005, OPC) runs with the `tip4p` styles
+of LAMMPS. They place the fourth site themselves, so the calculation has three atoms per water,
+with the charge of the fourth site on the oxygen. Energies and forces are those of GROMACS.
+To compare the energy of one structure, give GROMACS the fourth site exactly: at step 0 it uses the
+site as it stands in the `.gro` file, whose three decimals change the energy by 0.3 %.
+
+### Martini beads
+
+A Martini 3 system prepared for GROMACS, such as a lipid bilayer with cholesterol,
+water and salt, runs in the same way: choose **Molecular** and give its folder. ECCE
+sees that the particles are beads and then uses the settings Martini was made with:
+
+- Lennard-Jones and reaction field up to 1.1 nm, with a relative permittivity of 15.
+  The cutoff, the accuracy and the constraints in **Theory Details** are not used;
+- a time step of 20 fs, a thermostat time of 1000 fs and a barostat time of 4000 fs;
+- at constant pressure, a cell whose x and y change together and whose z changes
+  alone (**semi-isotropic**), as a bilayer needs.
+
+The last two have a box of their own at the end of **Runtype Details**. For a system that
+GROMACS has not yet minimised, switch on **Minimisation** and **Equilibration**, and use a shorter
+time step (2 to 5 fs) for the first run. Ordinary phospholipids can then use 20 fs.
+
+The beads are drawn and named as for a GROMACS run, and the **MD Analysis** knows the
+molecules by name. The energy of a structure is the same in both programs, term by
+term. The total can differ by a constant for charged beads, which has no effect on the motion.
+
+Cholesterol is kept as one rigid body, apart from its last bead. Refused, with the name of the
+molecule: constraints that do not make one rigid body, virtual sites other than those
+on three beads of such a body, and bonds that are not harmonic. Run those with GROMACS.
+LAMMPS may warn that the "communication cutoff" is shorter than an estimate from the
+bonds; for these systems the warning means nothing.
 
 ## Reactions with a reactive force field
 

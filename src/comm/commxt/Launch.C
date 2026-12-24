@@ -945,9 +945,14 @@ void Launch::cacheCalcInfo(const string& importDir, const string& importName,
         !launchdata.account.empty());
     if (!w.empty())
       p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+    vector<string> rows;
+    const JCode* jcode = CodeFactory::lookup(p_cache->codeName.c_str());
+    if (jcode != 0)
+      jcode->get_string_list("ProgramRows", rows);
     const string g = GpuLaunchCheck::warning(
         RefMachine::config(p_cache->machineName), p_cache->codeName,
-        launchdata.gpus);
+        launchdata.gpus,
+        std::find(rows.begin(), rows.end(), "gpuprog") != rows.end());
     if (!g.empty())
       p_launchWarning = p_launchWarning.empty() ? g : p_launchWarning + "\n" + g;
     const string x = ExcludeNodes::warning(

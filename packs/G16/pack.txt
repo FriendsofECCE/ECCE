@@ -7,7 +7,7 @@
 # preferences and workflows).
 pack G16
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 codes Gaussian-16
 fragment Gaussian-16
 cap Gaussian-16.edml

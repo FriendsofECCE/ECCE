@@ -240,6 +240,7 @@ void mdSummaryRows(IPropCalculation *calc, vector<Row>& rows, string& averaged)
     if (pass == 0 && dynamics) {
       static const struct { const char *key, *label; } SLOPES[] = {
         {"MDYOUNG", "Young's Modulus (to 1 % strain)"},
+        {"MDSHEAR", "Shear Modulus (to 1 % strain)"},
         {"MDSTIFF", "Stiffness, Sides Fixed (to 1 % strain)"}};
       for (const auto& s : SLOPES) {
         TProperty *slope = calc->getProperty(s.key);

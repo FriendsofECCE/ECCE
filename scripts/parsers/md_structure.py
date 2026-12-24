@@ -10,6 +10,18 @@ from xtb_parse import configure_streams, options
 FILE = 'ecce-structure.mvm'
 
 
+# By what the bead is, as the first letters of its type: water, ions, choline and
+# other charged beads, phosphate, polar, linker, tail.
+COLOURS = [('W', '#7fb2e5'), ('TQ', '#8a4fc7'), ('SQ', '#8a4fc7'), ('Q1', '#3050f8'), ('Q', '#ff8000'),
+           ('P', '#2f9e77'), ('N', '#e04040'), ('C1', '#b0b0a0'), ('C', '#8c8c4a'), ('X', '#40a040')]
+
+
+def beadColour(kind):
+    # A small or tiny bead (S, T) has the colour of the regular one.
+    names = (kind, kind.lstrip('ST'))
+    return next((c for start, c in COLOURS if any(n.startswith(start) for n in names)), '#c0c0c0')
+
+
 def mvm(title, cell, atoms, bonds, beads=(), kinds=None, unit='sigma'):
     """chemsys.mvm text. CELL has three vectors from the origin, ATOMS are
     (symbol, position), BONDS pairs that count from 1; BEADS are the lines of

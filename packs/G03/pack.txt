@@ -3,7 +3,7 @@
 # Gaussian-03 scripts. Both archived like G09; G98 has no icon of its own.
 pack G03
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 # Not for new calculations: stored ones, outputs and imports only.
 retired yes
 codes Gaussian-03 Gaussian-98

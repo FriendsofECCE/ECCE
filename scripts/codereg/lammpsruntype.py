@@ -243,6 +243,27 @@ class LammpsRunTypePanel(EccePanel):
                                            label="Pressure:",
                                            export=1)
             mdSizer.AddWidget(self.pressure)
+            self.pressureRamp = EcceCheckBox(self,
+                                             name="ES.Runtype.LAMMPS.PressureRamp",
+                                             default=False,
+                                             label=" Change the pressure during production",
+                                             export=1)
+            mdSizer.AddWidget(self.pressureRamp)
+            self.finalPressure = EcceFloatInput(self,
+                                                name="ES.Runtype.LAMMPS.FinalPressure",
+                                                unit="bar",
+                                                default=1.0,
+                                                label="Pressure at the end:",
+                                                export=1)
+            mdSizer.AddWidget(self.finalPressure)
+            self.holdSteps = EcceSpinCtrl(self,
+                                          name="ES.Runtype.LAMMPS.HoldSteps",
+                                          default=0,
+                                          hardRange="[0..)",
+                                          softRange="[0..10000000]",
+                                          label="Steps to hold after the change (0: none):",
+                                          export=1)
+            mdSizer.AddWidget(self.holdSteps)
             self.pressDamp = EcceFloatInput(self,
                                             unit="fs",
                                             name="ES.Runtype.LAMMPS.PressDamp",
@@ -268,18 +289,56 @@ class LammpsRunTypePanel(EccePanel):
                                      export=1)
             mdSizer.AddWidget(self.seed)
             self.panelSizer.Add(mdSizer)
-            stretchSizer = EcceBoxSizer(self, label="Stretch the cell during production", cols=1)
+            if EcceGlobals.Theory == "Molecular":
+                # Keys of their own: 1 fs or isotropic pressure would make a poor run of a bilayer of beads.
+                martiniSizer = EcceBoxSizer(self, label="If the prepared system is of Martini beads, used instead", cols=1)
+                self.beadStep = EcceFloatInput(self,
+                                               unit="fs",
+                                               name="ES.Runtype.LAMMPS.BeadTimeStep",
+                                               default=20.0,
+                                               hardRange="(0..)",
+                                               softRange="[1..30]",
+                                               label="Time step:",
+                                               export=1)
+                martiniSizer.AddWidget(self.beadStep)
+                self.beadTempDamp = EcceFloatInput(self,
+                                                   unit="fs",
+                                                   name="ES.Runtype.LAMMPS.BeadTempDamp",
+                                                   default=1000.0,
+                                                   hardRange="(0..)",
+                                                   softRange="[100..10000]",
+                                                   label="Thermostat time:",
+                                                   export=1)
+                martiniSizer.AddWidget(self.beadTempDamp)
+                self.beadPressDamp = EcceFloatInput(self,
+                                                    unit="fs",
+                                                    name="ES.Runtype.LAMMPS.BeadPressDamp",
+                                                    default=4000.0,
+                                                    hardRange="(0..)",
+                                                    softRange="[1000..100000]",
+                                                    label="Barostat time:",
+                                                    export=1)
+                martiniSizer.AddWidget(self.beadPressDamp)
+                self.beadShape = EcceComboBox(self,
+                                              choices=["semi-isotropic", "isotropic", "anisotropic"],
+                                              name="ES.Runtype.LAMMPS.BeadCellShape",
+                                              default=0,
+                                              label="Cell changes:",
+                                              export=1)
+                martiniSizer.AddWidget(self.beadShape)
+                self.panelSizer.Add(martiniSizer)
+            stretchSizer = EcceBoxSizer(self, label="Stretch or shear the cell during production", cols=1)
             self.stretch = EcceCheckBox(self,
                                         name="ES.Runtype.LAMMPS.Stretch",
                                         default=False,
-                                        label=" Stretch or compress the cell",
+                                        label=" Stretch, compress or shear the cell",
                                         export=1)
             stretchSizer.AddWidget(self.stretch)
             self.stretchAxis = EcceComboBox(self,
                                             name="ES.Runtype.LAMMPS.StretchAxis",
-                                            choices=["x", "y", "z"],
+                                            choices=["x", "y", "z", "xy", "xz", "yz"],
                                             default=0,
-                                            label="Along:",
+                                            label="Along (xy: shear, y slides along x):",
                                             export=1)
             stretchSizer.AddWidget(self.stretchAxis)
             self.stretchBy = EcceComboBox(self,
@@ -307,10 +366,47 @@ class LammpsRunTypePanel(EccePanel):
                                              name="ES.Runtype.LAMMPS.StretchSides",
                                              choices=["free", "fixed"],
                                              default=0,
-                                             label="Other two directions (free: zero pressure):",
+                                             label="Other directions (free: zero pressure):",
                                              export=1)
             stretchSizer.AddWidget(self.stretchSides)
             self.panelSizer.Add(stretchSizer)
+            restrainSizer = EcceBoxSizer(self, label="Position restraints", cols=1)
+            self.restrain = EcceCheckBox(self,
+                                         name="ES.Runtype.LAMMPS.Restrain",
+                                         default=False,
+                                         label=" Hold atoms near their start with springs",
+                                         export=1)
+            restrainSizer.AddWidget(self.restrain)
+            self.restrainAtoms = EcceComboBox(self,
+                                              name="ES.Runtype.LAMMPS.RestrainAtoms",
+                                              choices=["all heavy atoms but water and ions", "atoms by number"],
+                                              default=0,
+                                              label="Atoms:",
+                                              export=1)
+            restrainSizer.AddWidget(self.restrainAtoms)
+            self.restrainNumbers = EcceTextInput(self,
+                                                 name="ES.Runtype.LAMMPS.RestrainNumbers",
+                                                 default="",
+                                                 label="Atom numbers (as in 1-20, 45):",
+                                                 export=1)
+            restrainSizer.AddWidget(self.restrainNumbers)
+            self.restrainForce = EcceFloatInput(self,
+                                                name="ES.Runtype.LAMMPS.RestrainForce",
+                                                unit="kJ/mol/nm^2",
+                                                default=1000.0,
+                                                hardRange="(0..)",
+                                                softRange="[10..100000]",
+                                                label="Force constant:",
+                                                export=1)
+            restrainSizer.AddWidget(self.restrainForce)
+            self.restrainRelease = EcceComboBox(self,
+                                                name="ES.Runtype.LAMMPS.RestrainRelease",
+                                                choices=["after equilibration", "in four steps", "never"],
+                                                default=0,
+                                                label="Released (in four steps: during equilibration):",
+                                                export=1)
+            restrainSizer.AddWidget(self.restrainRelease)
+            self.panelSizer.Add(restrainSizer)
             restartSizer = EcceBoxSizer(self, label="Restart", cols=1)
             self.writeRestart = EcceCheckBox(self,
                                              name="ES.Runtype.LAMMPS.WriteRestart",
@@ -386,12 +482,20 @@ class LammpsRunTypePanel(EccePanel):
             self.finalTemperature.Enable(ensemble != "NVE" and self.ramp.GetValue())
             self.tempDamp.Enable(ensemble != "NVE" or heating or settling)
             self.pressure.Enable(pressure)
+            self.pressureRamp.Enable(ensemble == "NPT")
+            self.finalPressure.Enable(ensemble == "NPT" and self.pressureRamp.GetValue())
+            self.holdSteps.Enable((ensemble != "NVE" and self.ramp.GetValue()) or (ensemble == "NPT" and self.pressureRamp.GetValue()))
             stretch, by_rate = self.stretch.GetValue(), self.stretchBy.GetValue() == "rate"
             self.stretchAxis.Enable(stretch)
             self.stretchBy.Enable(stretch)
             self.stretchStrain.Enable(stretch and not by_rate)
             self.stretchRate.Enable(stretch and by_rate)
             self.stretchSides.Enable(stretch)
+            restrain = self.restrain.GetValue()
+            self.restrainAtoms.Enable(restrain)
+            self.restrainNumbers.Enable(restrain and self.restrainAtoms.GetValue() == "atoms by number")
+            self.restrainForce.Enable(restrain)
+            self.restrainRelease.Enable(restrain)
             self.pressDamp.Enable(pressure or (stretch and self.stretchSides.GetValue() == "free"))
             self.cellShape.Enable(pressure)
 

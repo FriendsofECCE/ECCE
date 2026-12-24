@@ -25,11 +25,15 @@ Atom = namedtuple('Atom', 'type name residue charge mass')
 Term = namedtuple('Term', 'atoms form values')
 Pair = namedtuple('Pair', 'atoms sigma epsilon')
 Water = namedtuple('Water', 'atoms oh hh')
+# A massless site, placed by three atoms of the molecule; form is GROMACS' function (1 or 4).
+Site = namedtuple('Site', 'atom frame form values')
 
 # Section and GROMACS function -> form, how many parameters.
 FORMS = {
     ('bonds', '1'): ('harmonic', 2),               # b0, k
     ('angles', '1'): ('harmonic', 2),              # theta0, k
+    ('angles', '2'): ('cosine-squared', 2),        # theta0, k/2 (cos - cos0)^2
+    ('angles', '10'): ('restricted bending', 2),   # the same divided by sin^2
     ('angles', '5'): ('urey-bradley', 4),          # theta0, k, r13, kub
     ('dihedrals', '1'): ('periodic', 3),           # phase, k, n
     ('dihedrals', '9'): ('periodic', 3),
@@ -39,11 +43,13 @@ FORMS = {
     ('dihedrals', '5'): ('fourier', 4),            # F1 ... F4 of OPLS
 }
 ATOMS = {'bonds': 2, 'pairs': 2, 'angles': 3, 'dihedrals': 4}
-VIRTUAL = ' (virtual sites). Prepare the system with a water model of three sites (SPC/E, TIP3P), not TIP4P'
+VIRTUAL = ' (virtual sites). Prepare the system with water of three or four sites (SPC/E, TIP3P, TIP4P) and without virtual hydrogens'
 REFUSED = {
     'position_restraints': ' (position restraints). Use the folder of a run without them',
-    'virtual_sites2': VIRTUAL, 'virtual_sites3': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
+    'virtual_sites2': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
 }
+# The masses of Martini's bead types (tiny, small, regular; 45 of its first set).
+BEAD_MASSES = (36, 45, 54, 72)
 # Without a meaning for the energy of the molecules that are read.
 IGNORED = {'system', 'constrainttypes', 'implicit_genborn_params'}
 
@@ -62,12 +68,14 @@ class Molecule:
         self.atoms, self.bonds, self.angles, self.dihedrals, self.pairs = [], [], [], [], []
         self.exclusions = set()      # (i, j), i < j, beyond those from nrexcl
         self.cmaps = []              # Term: five atoms, the map row by row from -180 degrees
-        self.water = None            # rigid three-site water
+        self.water = None            # rigid water; three atoms
+        self.constraints = []        # Term: two atoms, 'bond' or 'no bond' (makes no exclusion), (length,)
+        self.sites = []              # Site
 
     def distances(self, limit):
         """{(i, j): bonds between them}, i < j, up to LIMIT bonds."""
         near = {i: set() for i in range(len(self.atoms))}
-        links = [t.atoms for t in self.bonds]
+        links = [t.atoms for t in self.bonds] + [t.atoms for t in self.constraints if t.form == 'bond']
         if self.water:
             o, h1, h2 = self.water.atoms
             links += [(o, h1), (o, h2)]
@@ -97,6 +105,10 @@ class ForceField:
         self.overrides = {}                  # frozenset of type names -> (sigma, epsilon)
         self.molecules = {}
         self.system = []                     # (molecule name, count)
+
+    def beads(self):
+        """Whether every particle is a Martini bead: such a system has settings of its own."""
+        return all(self.types[a.type].mass in BEAD_MASSES for name, _ in self.system for a in self.molecules[name].atoms)
 
     def lj(self, a, b):
         """(sigma, epsilon) between two atom types."""
@@ -307,6 +319,9 @@ class _Reader:
                 if types not in self.maps:
                     raise ForceFieldError('%s: the force field has no torsion map (CMAP) for %s' % (where, '-'.join(types)))
                 m.cmaps.append(Term(atoms, 'cmap', self.maps[types]))
+            elif (section == 'virtual_sites3' and m.water) or (
+                    section in ('constraints', 'virtual_sites3') and all(ff.types[a.type].mass in BEAD_MASSES for a in m.atoms)):
+                self.rigid(m, section, w, where)
             elif section in ATOMS:
                 n = ATOMS[section]
                 atoms = tuple(int(x) - 1 for x in w[:n])
@@ -325,9 +340,33 @@ class _Reader:
                 getattr(m, section).extend(Term(atoms, form, self.values(v, count, form, where)) for v in sets)
             else:
                 raise ForceFieldError('%s: the section [ %s ] is not converted%s' % (m.name, section, REFUSED.get(section, '')))
-        if m.water and len(m.atoms) != 3:
-            raise ForceFieldError('%s: only water with three sites is converted, this one has %d' % (m.name, len(m.atoms)))
+        if m.water:
+            self.fourth(m)
         return m
+
+    def fourth(self, m):
+        """Refuses water that is neither three atoms nor these with the charge of O on a fourth site."""
+        if len(m.atoms) != 3 + len(m.sites) or len(m.sites) > 1:
+            raise ForceFieldError('%s: only water with three or four sites is converted, this one has %d' % (m.name, len(m.atoms)))
+        if not m.sites:
+            return
+        site = m.sites[0]
+        if (m.water.atoms != (0, 1, 2) or site.atom != 3 or site.frame != (0, 1, 2) or site.form != 1
+                or site.values[0] != site.values[1] or m.atoms[0].charge or m.atoms[3].mass
+                or self.ff.types[m.atoms[3].type].epsilon):
+            raise ForceFieldError('%s: this is not TIP4P water: O without charge, and a fourth site on the bisector '
+                                  'with nothing but charge' % m.name)
+
+    def rigid(self, m, section, w, where):
+        if section == 'constraints':
+            if w[2] not in ('1', '2') or len(w) < 4:
+                raise ForceFieldError(where + ': this constraint is not converted (function 1 or 2 with its length is)')
+            m.constraints.append(Term((int(w[0]) - 1, int(w[1]) - 1), 'bond' if w[2] == '1' else 'no bond', (float(w[3]),)))
+            return
+        count = {'1': 2, '4': 3}.get(w[4])
+        if not count or len(w) < 5 + count:
+            raise ForceFieldError(where + ': of the virtual sites on three beads only functions 1 and 4 are converted')
+        m.sites.append(Site(int(w[0]) - 1, tuple(int(x) - 1 for x in w[1:4]), int(w[4]), tuple(float(x) for x in w[5:5 + count])))
 
     def values(self, words, count, form, where):
         v = tuple(float(x) for x in words)
@@ -397,7 +436,8 @@ class Settings:
     """Cutoffs, long-range terms and constraints; the defaults are GROMACS'."""
 
     def __init__(self, **given):
-        self.coulomb = 'pme'            # or 'cut-off'
+        self.coulomb = 'pme'            # or 'cut-off', 'reaction-field'
+        self.epsilon_r = 1.0            # the reaction field has an infinite one beyond the cutoff
         self.rcoulomb = self.rvdw = 1.0
         self.rswitch = None             # where a switching function of the LJ term begins
         self.switch = 'force'           # what it acts on; or 'potential'
@@ -408,6 +448,11 @@ class Settings:
             if not hasattr(self, key):
                 raise TypeError('Settings has no ' + key)
             setattr(self, key, value)
+
+
+def martini():
+    """The Settings Martini 3 was made with (martini_v3.0_prod.mdp); its beads mean nothing with others."""
+    return Settings(coulomb='reaction-field', epsilon_r=15.0, rcoulomb=1.1, rvdw=1.1)
 
 
 def read_mdp(path):
@@ -426,7 +471,12 @@ def read_mdp(path):
             raise ForceFieldError('%s = %s is not converted' % (key, value))
         return offered[plain]
     s = Settings()
-    s.coulomb = one('coulombtype', 'cut-off', {'pme': 'pme', 'cutoff': 'cut-off'})
+    s.coulomb = one('coulombtype', 'cut-off', {'pme': 'pme', 'cutoff': 'cut-off', 'reactionfield': 'reaction-field'})
+    s.epsilon_r = float(mdp.get('epsilon-r', 1))
+    if s.coulomb == 'reaction-field':
+        one('epsilon-rf', '0', {'0': 0, '0.0': 0, 'inf': 0})
+    elif s.epsilon_r != 1:
+        raise ForceFieldError('epsilon-r = %g without a reaction field is not converted' % s.epsilon_r)
     one('vdwtype', 'cut-off', {'cutoff': 0})
     s.rcoulomb, s.rvdw = float(mdp.get('rcoulomb', 1)), float(mdp.get('rvdw', 1))
     modifier = one('vdw-modifier', 'potential-shift', {

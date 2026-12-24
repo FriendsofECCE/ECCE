@@ -1,6 +1,7 @@
 """Small structures and the generator call the LAMMPS tests share."""
 import math
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -88,9 +89,8 @@ def run(lmp, folder, text):
     """Run a deck as the job script does (one process); the log's text."""
     folder = Path(folder)
     (folder / 'lammps.data').write_text(dataSection(text))
-    maps = text.partition('# ecce-file begin lammps.cmap\n')[2]
-    if maps:
-        (folder / 'lammps.cmap').write_text(maps.partition('# ecce-file end')[0])
+    for name, content in re.findall(r'(?s)# ecce-file begin (\S+)\n(.*?)# ecce-file end', text):
+        (folder / name).write_text(content)
     env = dict(os.environ, OMP_NUM_THREADS='1')
     proc = subprocess.run([lmp, '-in', 'lammps.lmpin', '-log', 'lammps.lmpout', '-screen', 'none'],
                           cwd=str(folder), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

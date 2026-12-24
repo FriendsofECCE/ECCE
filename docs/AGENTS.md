@@ -3126,7 +3126,7 @@ the packs that come with ECCE, to test a missing one), `ECCE_PACK_NO_NETWORK=1` 
 ECCE; a build without `ECCE_CODE_PACKS` cannot use it. So
 far: Theory `FF/LJ` (Lennard-Jones and charges per element, no bonds),
 `FF/ClayFF` and `FF/MINFF` (types, charges, bonds and angles assigned from a
-mineral structure with a cell; water only with ClayFF) with run types Molecular Dynamics (NVE, NVT, NPT) and
+mineral structure with a cell; water with ClayFF, or with MINFF through `Molecular` and a GROMACS Prepare folder, test `lammps_clay`) with run types Molecular Dynamics (NVE, NVT, NPT) and
 Geometry (minimisation, optionally with the cell). Settings are always in
 kcal/mol, Angstrom, fs, K and bar; `ES.Theory.LAMMPS.Units` (`real`, `metal`)
 only chooses the unit style of the deck, and its header names the units.
@@ -3166,16 +3166,24 @@ the stages are, for any MD code. `WriteRestart` with `RestartEvery` (steps) writ
 `lammps.restart.1`/`.2` in turn and `lammps.restart.end`; `ContinueFrom` is a run
 directory (its newest restart file is taken) or a restart file on the compute
 machine, `Steps` then counts the steps to add and no other stage runs. ECCE does
-not check that the restart file has the calculation's atoms. Atoms held with the Builder's Fix Atoms do
+not check that the restart file has the calculation's atoms. `PressureRamp` with `FinalPressure` (bar) changes
+the pressure during production (NPT). `HoldSteps` (0 = none) adds steps at the end values after a
+`TemperatureRamp` or `PressureRamp`; production, and with it the averages, is then the hold; refused with `ContinueFrom`.
+`Restrain` (0/1) puts springs to the start position on `RestrainAtoms`
+`all heavy atoms but water and ions` (theory Molecular only) or `atoms by number` (`RestrainNumbers`, `1-20, 45`), with `RestrainForce`
+(kJ/mol/nm2) and `RestrainRelease` `after equilibration`|`in four steps` (a quarter after each quarter of the equilibration)|`never`;
+refused with `Stretch`; dynamics only; test `lammps_restraints`.
+GPUs (`launch_gpus`): gensub asks `lmp -h` and writes `-k on g N -sf kk` or `-sf gpu -pk gpu N`; a program without either
+fails with a sentence; `LAMMPSGpu`, `LAMMPSGpuModules` in CONFIG as for GROMACS. Atoms held with the Builder's Fix Atoms do
 not move in Molecular Dynamics and Geometry and are left out of the thermostat and the
 temperature; refused with NPT, `Stretch`, `RelaxCell` and the theories Molecular and
 KremerGrest; other constraint kinds are left out. Which kinds and run types a code takes:
 `ConstraintKinds`, `ConstraintRuntypes` in its `.edml`. `Stretch` (0/1) changes
-the cell's length during production (ensemble NVT or NVE): `StretchAxis` x|y|z, `StretchBy`
+the cell's length during production (ensemble NVT or NVE): `StretchAxis` x|y|z, or xy|xz|yz for a shear (xy: y slides along x), `StretchBy`
 `final strain` (`StretchStrain`, per cent, negative: compression) or `rate` (`StretchRate`,
 fraction per ps), `StretchSides` free (zero pressure)|fixed. The run writes `lammps.stretch`;
 stored are `STRESSSTRAIN` (GPa against %) and the slope up to 1 % strain in GPa, `MDYOUNG`
-(sides free) or `MDSTIFF` (sides fixed). `OwnLines` holds LAMMPS
+(sides free), `MDSTIFF` (sides fixed) or `MDSHEAR` (shear). `OwnLines` holds LAMMPS
 commands of the user's own, `;` between them (not for KremerGrest). They are written
 between `# ecce-own-lines begin` and `end`, after the velocities and before the first
 stage of the dynamics, or before the minimisation of a Geometry run, and stay when other
@@ -3234,8 +3242,22 @@ field files from there or from an installed GROMACS); `ES.Theory.LAMMPS.Constrai
 `h-bonds` (default, for 2 fs) or `none`; water is always rigid, except while minimising.
 The calculation's own structure is ignored and replaced by the prepared atoms at the
 launch. The deck has a plain Lennard-Jones cutoff; GROMACS' force switch, potential
-switch and shift are taken over from the `.mdp` only by the command below. Four-site water, active position restraints and free-energy states are
-refused by name. Test: `lammps_prepared`.
+switch and shift are taken over from the `.mdp` only by the command below. Four-site water (TIP4P, TIP4P-Ew, TIP4P/2005, OPC)
+uses LAMMPS' `tip4p` styles: three atoms per water in the deck and the trajectory, the site's charge on O.
+Five-site water, virtual hydrogens, active position restraints and free-energy states are
+refused by name; bonds with hydrogen on an atom that has four (methane) stay flexible, and a `TimeStep` above 1 fs is then refused.
+Test: `lammps_prepared`.
+
+A folder of Martini 3 beads (every bead type has a mass of 36, 45, 54 or 72) takes the same
+route (#1207); the settings are then Martini's, whatever `Cutoff`, `KspaceAccuracy`,
+`TailCorrection` and `Constraints` say: Lennard-Jones shifted at 11 Angstrom, reaction field with epsilon_r 15.
+`ES.Runtype.LAMMPS.BeadTimeStep` (20 fs), `BeadTempDamp` (1000 fs), `BeadPressDamp`
+(4000 fs) and `BeadCellShape` (`semi-isotropic`, `isotropic`, `anisotropic`) replace `TimeStep`,
+`TempDamp`, `PressDamp` and `CellShape`. Make the folder with
+`python3 packs/MARTINI/parsers/martini_bilayer.py --lipids POPC:24,CHOL:8 --out DIR` (source tree);
+its positions are a grid, so minimise and start with a short step, or run its `run.sh` with GROMACS first.
+Cholesterol is one rigid body (`fix rigid/small`); hinged constraints, other virtual sites and
+bonds that are not harmonic are refused with the molecule's name. Test: `lammps_martini`.
 
 Without ECCE's editor, after `gmx grompp ... -pp processed.top`:
 

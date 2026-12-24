@@ -9,7 +9,7 @@
 # metathry.py, pw.metadyn, metadyn.desc) stays too: no resource type offers it.
 pack NWChem
 version 1.0.0
-min_ecce 9.7.0
+min_ecce 9.8.0
 codes NWChem NWChemMD
 fragment NWChem MDStudy NWChemMD
 cap NWChem.edml NWChemMD.edml
