@@ -38,7 +38,7 @@ import xdisplay   # noqa: E402
 SKIP = 77
 TARGET = os.environ.get("ECCE_TEST_SSH_TARGET", "silent")
 SCENARIOS = ("fetch", "remote", "quit", "queued")
-check = checks.Checks(0, "login wait notices")
+check = None     # checks.Checks(n, ...) once the scenarios exist
 
 
 def target(work):
