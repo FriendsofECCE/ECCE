@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 import gmx_beads
+import gmx_caps
 import gmx_check
 import gmx_ions
 import grompp_warn
@@ -59,9 +60,12 @@ def warn_and_exit(tool, detail, original='', also=()):
     raise SystemExit(0)
 
 
-def run(cmd, cwd):
-    result = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+def run(cmd, cwd, answers=None, merged=True):
+    given = {'stdin': subprocess.DEVNULL} if answers is None else {'input': answers.encode('ascii')}
+    # the rounds of cap_answers write the same files again and again
+    env = None if answers is None else dict(os.environ, GMX_MAXBACKUP='-1')
+    result = subprocess.run(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT if merged else subprocess.DEVNULL, **given)
     out = result.stdout.decode('utf-8', 'surrogateescape')
     if os.name == 'nt':
         out = out.replace('\r\n', '\n')
@@ -167,6 +171,31 @@ def check_minff(gmx):
     return 0
 
 
+def ff_rtp(gmx, ff, tmp):
+    """The force field's residues, looked for where pdb2gmx looks."""
+    m = re.search(r'^Data prefix: *(.*?)(?: \(source tree\).*)?$', run([gmx, '--version'], None)[1], re.M)
+    top = os.path.join(m[1], 'share', 'gromacs', 'top') if m else ''
+    for d in [tmp] + os.environ.get('GMXLIB', '').split(os.pathsep) + [top]:
+        found = sorted(glob.glob(os.path.join(glob.escape(d), re.sub(r'\.ff$', '', ff) + '.ff', '*.rtp'))) if d else []
+        if found:
+            return '\n'.join(read(f) for f in found)
+    return ''
+
+
+def cap_answers(gmx, cmd, tmp, ff):
+    """What to answer pdb2gmx -ter; a wrongly answered cap stops it, so one more chain may show each round."""
+    given = []
+    while True:
+        out = run(cmd, tmp, '\n'.join(given + ['0'] * 5000) + '\n', False)[1]
+        new, stuck = gmx_caps.answers(out)
+        if stuck:
+            warn_and_exit('pdb2gmx', 'The force field {} offers no choice "None" for the capped end {}; '
+                          'choose another force field.'.format(ff, stuck[0]))
+        if new == given or (given and len(new) <= len(given)):
+            return '\n'.join(given + ['0'] * 5000) + '\n'
+        given = new
+
+
 def check_prepare(mdp, gmx):
     recipe = dict(FF='amber99sb-ildn', WATER='tip3p', IGNH='1', MERGE='0')
     try:
@@ -193,8 +222,12 @@ def check_prepare(mdp, gmx):
         warn_own(found)
         return 0
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
+        stage(tmp)      # an imported force field
         pdb = os.path.join(tmp, 'in.pdb')
         new, notes = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])
+        caps, answers = [], None
+        if re.search(r'^(?:ATOM  |HETATM).{11}(?:' + '|'.join(gmx_caps.NAMES) + ')', new, re.M):
+            new, caps = gmx_caps.rewrite(new, ff_rtp(gmx, recipe['FF'], tmp), recipe['FF'])
         write(pdb, new)
         cmd = [gmx, 'pdb2gmx', '-f', pdb, '-ff', recipe['FF'], '-water', recipe['WATER'],
                '-o', tmp + '/c.gro', '-p', tmp + '/t.top', '-i', tmp + '/p.itp']
@@ -202,11 +235,16 @@ def check_prepare(mdp, gmx):
             cmd.append('-ignh')
         if recipe['MERGE'] not in ('', '0'):
             cmd += ['-merge', 'all']
-        status, out = run(cmd, tmp)
+        if caps:
+            cmd.append('-ter')
+            answers = cap_answers(gmx, cmd, tmp, recipe['FF'])
+        status, out = run(cmd, tmp, answers)
         if status:
             warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' +
                           diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'), also=found)
     emit('pdb2gmx accepted the structure.\n')
+    if caps:
+        emit('No charge is put on these ends:\n' + ''.join('- ' + c + '\n' for c in caps))
     warn_own(found)
     return 0
 

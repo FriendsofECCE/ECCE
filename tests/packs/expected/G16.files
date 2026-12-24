@@ -51,6 +51,7 @@ parsers/gaussian-16.routeflag
 parsers/gaussian-16.scan
 parsers/gaussian-16.scangeom
 parsers/gaussian-16.scanmos
+parsers/gaussian-16.scfnotmet
 parsers/gaussian-16.shieldtensor
 parsers/gaussian-16.solv
 parsers/gaussian-16.solvmodel

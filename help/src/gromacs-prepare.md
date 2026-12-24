@@ -42,6 +42,11 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
 - **Ignore hydrogens in the PDB** (on by default): pdb2gmx builds the
   hydrogens itself, with the names its force field uses.
 - **Merge chains into one molecule** (on by default).
+- **Capped ends:** a chain that starts with an acetyl cap (ACE) or ends with
+  a methylamide (NME, NAC, CT3, NMA) or amide (NH2) cap gets no charge at that
+  end; the output names each capped end. All other ends are charged. The atom
+  names of the cap may differ from those of the force field. Not every force
+  field has every cap: GROMOS has ACE and NH2 but no methylamide.
 
 **Box and water**
 
