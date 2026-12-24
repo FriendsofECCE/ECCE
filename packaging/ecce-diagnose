@@ -54,7 +54,7 @@ Usage: ecce-diagnose [-o directory] [run-directory]
 
 Collects what is needed to diagnose an ECCE problem into one file,
 ecce-diagnostics-<host>-<time>.txt (in the current directory unless -o
-says otherwise). It changes nothing and collects no passwords, but the
+says otherwise). It changes nothing and masks passwords, but the
 file contains host names, user names and paths: read it before
 attaching it to an issue.
 
@@ -92,7 +92,18 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # Shell startup files and the environment are where people keep API
 # tokens.  Everything from either is passed through this before it is
 # written, so a diagnostic file can be sent to someone else.
-mask() { sed -E 's/((PASS|PASSWD|PASSWORD|SECRET|TOKEN|APIKEY|API_KEY|AUTH)[A-Z_]*[ ]*[=:][ ]*).*/\1<masked>/I; s/(sk-|hf_|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_\/+-]{8,}/<masked>/g' ; }
+# util/SecretMask.H holds the same rules for the archive ECCE makes.
+mask() {
+  sed -E \
+    -e '/BEGIN.*PRIVATE KEY/,/END.*PRIVATE KEY/s/.*/<masked>/' \
+    -e 's#(://[^/@: ]*:)[^/ ]+@#\1<masked>@#g' \
+    -e 's/((PASS|SECRET|TOKEN|CREDENTIAL|COOKIE|AUTH)[A-Z0-9_-]*["'\'']?[ ]*[=:][ ]*).*/\1<masked>/I' \
+    -e 's/(([A-Z0-9_]PWD|PW|KEY)["'\'']?[ ]*[=:][ ]*).*/\1<masked>/I' \
+    -e 's/(-(password|passwd|passphrase|token|secret|api-key)[ ]+)[^ ]+/\1<masked>/Ig' \
+    -e 's/^([ ]*(password|passwd|passphrase)[ ]+).*/\1<masked>/I' \
+    -e 's/(bearer[ ]+)[^ ]+/\1<masked>/Ig' \
+    -e 's/(sk-|hf_|gh[a-z]_|github_pat_|glpat-|xox[baprs]-|AKIA|eyJ)[A-Za-z0-9_\/+.-]{8,}/<masked>/g'
+}
 
 : > "$OUT"
 note "ECCE diagnostics"
@@ -491,11 +502,13 @@ $(find "$d" -maxdepth 1 -type f \( -name "$p-*.ips" -o -name "${p}_*.crash" -o -
   done
   # ls -t sorts newest first; names have no newlines (program-date.ext)
   found=$(printf '%s\n' "$found" | grep -v '^$')
+  # The bash 3.2 of macOS needs the opening "(" of a case label inside $( ):
+  # without it the script ends here with a syntax error.
   # A python/wish crash may be another program's: keep it only if it names ECCE.
   found=$(printf '%s\n' "$found" | while IFS= read -r f; do
     case "$(basename "$f")" in
-      python*|Python*|wish*) grep -qi 'ecce' "$f" 2>/dev/null && printf '%s\n' "$f" ;;
-      *) printf '%s\n' "$f" ;;
+      (python*|Python*|wish*) grep -qi 'ecce' "$f" 2>/dev/null && printf '%s\n' "$f" ;;
+      (*) printf '%s\n' "$f" ;;
     esac
   done)
   newest=""
@@ -721,6 +734,9 @@ else
   recent_jobs
 fi
 
+# Again over everything: the sections above quote configuration files, job
+# logs and process lists as they are.
+mask < "$OUT" > "$OUT.masked" && mv "$OUT.masked" "$OUT"
 
 say "End"
 printf '\nWrote %s\n' "$OUT"
