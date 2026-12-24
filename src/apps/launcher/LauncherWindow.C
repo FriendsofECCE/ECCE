@@ -5,6 +5,9 @@
  * WxLauncherApp::OnInit does, without the once-per-process part (the
  * auth listener stays the Organizer's).
  */
+#include <cstdio>
+#include <cstdlib>
+
 #include <vector>
 #include "wx/wx.h"
 #include "dsm/ResourceDescriptor.H"
@@ -108,7 +111,13 @@ public:
   void relayout() override { if (p_resize) p_resize(); }
   void launchAllowed(bool, bool) override {}
   bool inlineWarnings() const override { return true; }
-  void message(const string& t, int sev) override { if (p_say) p_say(t, sev); }
+  void message(const string& t, int sev) override
+  {
+    //  A test that finds the launch stopped can say why.
+    if (getenv("ECCE_TEST_ORGANIZER") && !t.empty())
+      fprintf(stderr, "ECCE_TEST_LAUNCH: %s\n", t.c_str());
+    if (p_say) p_say(t, sev);
+  }
 private:
   wxWeakRef<LaunchPanel> p_panel;
   LauncherMessages *p_msgs = NULL;

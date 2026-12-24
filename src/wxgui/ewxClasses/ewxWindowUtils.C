@@ -105,23 +105,15 @@ int s_popupsOpen = 0;
 //  another window) would replace the panel or refill the table whose event
 //  handler opened the menu.  Messages wait until that handler has returned.
 struct PopupHold {
-  WxJMSSubscriber *s;
-  PopupHold() : s(dynamic_cast<WxJMSSubscriber*>(wxTheApp)) {
-    s_popupsOpen++;
-    if (s && s->deferring()) s = 0;      // a launch holds them already
-    if (s) s->deferMessages(true);
-  }
-  ~PopupHold() {
-    s_popupsOpen--;
-    if (s) s->deferMessages(false);
-  }
+  PopupHold() { s_popupsOpen++; WxJMSSubscriber::deferAll(true); }
+  ~PopupHold() { s_popupsOpen--; WxJMSSubscriber::deferAll(false); }
 };
 }
 
 bool ewxPopupMenuOpen() { return s_popupsOpen > 0; }
 
 
-void ewxPopupMenu(wxWindow *win, wxMenu &menu)
+int ewxPopupMenuChoice(wxWindow *win, wxMenu &menu, const wxPoint &at)
 {
   // A test reads what a real right-click offered (#1221).
   if (const char *log = getenv("ECCE_TEST_POPUP_LOG")) {
@@ -136,11 +128,14 @@ void ewxPopupMenu(wxWindow *win, wxMenu &menu)
       fclose(f);
     }
   }
-  int id = wxID_NONE;
-  {
-    PopupHold hold;
-    id = win->GetPopupMenuSelectionFromUser(menu);
-  }
+  PopupHold hold;
+  return win->GetPopupMenuSelectionFromUser(menu, at);
+}
+
+
+void ewxPopupMenu(wxWindow *win, wxMenu &menu, const wxPoint &at)
+{
+  const int id = ewxPopupMenuChoice(win, menu, at);
   if (id == wxID_NONE) return;
   wxCommandEvent ev(wxEVT_MENU, id);
   ev.SetEventObject(&menu);

@@ -57,6 +57,7 @@
 #include "wxgui/WxState.H"
 #include "wxgui/InProcessTools.H"
 #include "wxgui/ToolTabs.H"
+#include "wxgui/ewxWindowUtils.H"
 #include "wx/splitter.h"
 
 static void allocateChildren(wxWindow *body);
@@ -883,7 +884,7 @@ void onTabRightUp(wxAuiNotebookEvent& ev)
   wxMenu menu;
   fillTabMenu(menu);
   wxFrame *tool = t->tool;
-  int id = s_book->GetPopupMenuSelectionFromUser(menu);
+  int id = ewxPopupMenuChoice(s_book, menu);
   // The tab may have gone while the menu was up.
   tabMenuChoice(findTool(tool), id);
 }
@@ -2387,7 +2388,7 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
         timer.Stop();
       });
       timer.StartOnce(1000);
-      w->PopupMenu(&menu, w->ScreenToClient(want));
+      ewxPopupMenu(w, menu, w->ScreenToClient(want));
       if (s_popupResult == "pending") s_popupResult = "closed early";
     });
     outcome = "started";

@@ -12,6 +12,7 @@
 
 #include "wxgui/ewxMenu.H"
 #include "wxgui/ewxPanel.H"
+#include "wxgui/ewxWindowUtils.H"
 
 #include "wxgui/PerTabPanel.H"
 
@@ -170,7 +171,7 @@ void ElementButton::OnContextMenu( wxContextMenuEvent& event )
   }
 
   if (gpname != "popup") {
-    PopupMenu(p_parent->getDataMenu());
+    ewxPopupMenu(this, *p_parent->getDataMenu());
     p_parent->setCurrentElement(p_atomicNum);
   }
 }

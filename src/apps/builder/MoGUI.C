@@ -120,7 +120,7 @@ void MoGUI::CreateControls()
     itemBoxSizer2->Add(itemGrid3, 1, wxGROW|wxALL, 5);
 
     wxBoxSizer* itemBoxSizer4 = new wxBoxSizer(wxHORIZONTAL);
-    itemBoxSizer2->Add(itemBoxSizer4, 0, wxALIGN_LEFT|wxALL, 0);
+    itemBoxSizer2->Add(itemBoxSizer4, 0, wxGROW|wxALL, 0);
 
     wxString itemChoice5Strings[] = {
         _("MO"),

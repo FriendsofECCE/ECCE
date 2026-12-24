@@ -25,6 +25,7 @@ using std::ifstream;
 #include "util/Preferences.H"
 
 #include "wxgui/ewxMenu.H"
+#include "wxgui/ewxWindowUtils.H"
 #include "wxgui/PerTabPanel.H"
 #include "wxgui/PTDataFrame.H"
 #include "tdat/ElementData.H"
@@ -323,7 +324,7 @@ void PerTabPanel::OnContextMenu(wxContextMenuEvent& event)
     gpname = gparent->GetName();
   }
 
-  PopupMenu(gpname=="popup"? p_shortViewMenu: p_longViewMenu);
+  ewxPopupMenu(this, gpname=="popup" ? *p_shortViewMenu : *p_longViewMenu);
 }
 
 

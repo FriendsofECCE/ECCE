@@ -3547,6 +3547,8 @@ endif()
 
 # tests/apps -- messages wait while a context menu is open, and a closed
 # tool's waiting messages go with it (#1239, #1122).
+add_test(NAME popup_calls COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/apps/popup_calls_test.py)
 add_executable(popup_messages_test tests/apps/popup_messages_test.C)
 target_compile_definitions(popup_messages_test PRIVATE ${wxWidgets_DEFINITIONS})
 target_include_directories(popup_messages_test PRIVATE

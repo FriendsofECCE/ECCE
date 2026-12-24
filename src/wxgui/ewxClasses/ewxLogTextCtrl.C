@@ -14,6 +14,7 @@
 #include "wxgui/ewxLogTextCtrl.H"
 #include "wxgui/ewxStyledWindow.H"
 #include "wxgui/ewxColor.H"
+#include "wxgui/ewxWindowUtils.H"
 
 IMPLEMENT_CLASS( ewxLogTextCtrl, wxEvtHandler )
 
@@ -165,7 +166,7 @@ void ewxLogTextCtrl::DoLogTextAtLevel(wxLogLevel level, const wxString &szString
 
 void ewxLogTextCtrl::OnContextMenu(wxContextMenuEvent& event)
 {
-  p_textCtrl->PopupMenu(&p_textMenu);
+  ewxPopupMenu(p_textCtrl, p_textMenu);
 }
 
 

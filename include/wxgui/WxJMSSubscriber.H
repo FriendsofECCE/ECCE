@@ -61,13 +61,16 @@ class WxJMSSubscriber : public wxEvtHandler {
     void unsubscribe();
 
     // Messages that arrive now are kept for later.
-    bool deferring() const { return p_deferring; }
+    bool deferring() const;
     bool holdMessages();
     bool resumeMessaging();
     // On: callbacks wait instead of running (unlike holdMessages, nothing
     // is dropped); off: the waiting ones run, in order, from the event
     // loop, and are dropped if the subscriber is gone by then.
     void deferMessages(bool on);
+    // The same for every subscriber of this process; each tool has its own.
+    // Calls nest.
+    static void deferAll(bool on);
     // See MqttEndpoint::answerAs.
     void answerAs(const string& alias, const string& topic);
 
@@ -81,6 +84,7 @@ class WxJMSSubscriber : public wxEvtHandler {
                            wxJMSCallbackStructure* cb,
                            bool filterSelf);
     void deliver(const string& topic, JMSMessage& msg);
+    void runDeferred();
 
     wxCbMap cbStructs;               /**< holds the Ecce app's callback classes & 
                                       * functions - one pair for each 

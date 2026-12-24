@@ -28,7 +28,7 @@ import run_tests  # noqa: E402
 import progress_box_test as pb  # noqa: E402
 import one_process_test as op   # noqa: E402
 
-DELAY = 1
+DELAY = 2
 failures = []
 
 
@@ -43,6 +43,7 @@ def check(ok, what, detail=""):
 def run(display):
     data = tempfile.mkdtemp(prefix="ecce-launchfree-data-")
     work = tempfile.mkdtemp(prefix="ecce-launchfree-")
+    control = ""
     try:
         project = os.path.join(data, "users", "local", "lfree")
         os.makedirs(project)
@@ -64,8 +65,9 @@ def run(display):
         delay = os.path.join(work, "delay")
         with open(delay, "w") as h:
             h.write(str(DELAY))
-        control = os.path.join(work, "cm")
-        os.makedirs(control, mode=0o700)
+        # A socket's path has about 100 characters: under a long TMPDIR ECCE
+        # turned to libssh, past the fake ssh, and the launch ended at once.
+        control = tempfile.mkdtemp(prefix="ecm", dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
 
         cmds = os.path.join(work, "commands")
         open(cmds, "w").close()
@@ -75,12 +77,18 @@ def run(display):
                 handle.write(line + "\n")
             time.sleep(wait)
 
+        presses = []
+
         def inspect(_display):
             append("start CalculationEditor " + url, 30)
             append("setup launch", 6)
             append("tabs", 2)
             # Runs the launch: the lines below are answered during it.
             append("setup launch go", 3)
+            # A size warning takes a second press ("Launch anyway").
+            if "label=Launch anyway" in (pb.answers(display.appLog(), "setup launch go") or [""])[-1]:
+                append("setup launch go", 3)
+            presses.append(len(pb.answers(display.appLog(), "setup launch go")) or 1)
             append("tabclick 0", 3)
             append("tabs", 1)
             append("tabclick 1", 3)
@@ -112,7 +120,7 @@ def run(display):
         def at(prefix):
             return [i for i, l in enumerate(lines)
                     if re.search(r"ECCE_TEST_ORGANIZER: %s[^:]*: " % prefix, l)]
-        go = at("setup launch go")
+        go = at("setup launch go")[(presses or [1])[0] - 1:]
         click0, click1 = at("tabclick 0"), at("tabclick 1")
         print("      go answers at %s, tabclick 0 at %s, tabclick 1 at %s"
               % (go, click0, click1))
@@ -130,6 +138,8 @@ def run(display):
         #  sent after both clicks, finds Launch disabled.
         busyAfter = [i for i in go[1:]
                      if "launch=disabled" in lines[i]]
+        if not busyAfter:
+            print("      launch messages:\n" + "\n".join(l for l in lines if "ECCE_TEST_LAUNCH" in l))
 
         def during(i):
             return i < go[0] or any(i < j for j in busyAfter)
@@ -148,6 +158,7 @@ def run(display):
     finally:
         shutil.rmtree(data, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(control, ignore_errors=True)
 
 
 def main():

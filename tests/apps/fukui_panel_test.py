@@ -63,6 +63,12 @@ def views(display, url, out, wanted):
         check(high > 0.02 and (low < -0.02 if signed else low >= 0),
               "%s: values from %g to %g" % (label, low, high))
         check(all(w in panel for w in words), "%s: the note has %s" % (label, words))
+        for name in ("view", "compute", "coeff"):
+            c = next((l.split() for l in panel.splitlines() if l.startswith("control " + name)), None)
+            v = dict(zip(c[2::2], map(int, c[3::2]))) if c else {}
+            check(v and v["shown"] and v["left"] + v["width"] <= v["panel"] and
+                  (name == "view" or v["width"] >= v["best"]),
+                  "%s: '%s' is whole and inside the panel (%s)" % (label, name, v))
     if failures:
         print(res.log[-3000:])
     return [l for l in text(out, wanted[0][1]).splitlines() if l.startswith("fieldTypes")]
