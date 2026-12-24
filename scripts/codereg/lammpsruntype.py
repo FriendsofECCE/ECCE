@@ -243,6 +243,27 @@ class LammpsRunTypePanel(EccePanel):
                                            label="Pressure:",
                                            export=1)
             mdSizer.AddWidget(self.pressure)
+            self.pressureRamp = EcceCheckBox(self,
+                                             name="ES.Runtype.LAMMPS.PressureRamp",
+                                             default=False,
+                                             label=" Change the pressure during production",
+                                             export=1)
+            mdSizer.AddWidget(self.pressureRamp)
+            self.finalPressure = EcceFloatInput(self,
+                                                name="ES.Runtype.LAMMPS.FinalPressure",
+                                                unit="bar",
+                                                default=1.0,
+                                                label="Pressure at the end:",
+                                                export=1)
+            mdSizer.AddWidget(self.finalPressure)
+            self.holdSteps = EcceSpinCtrl(self,
+                                          name="ES.Runtype.LAMMPS.HoldSteps",
+                                          default=0,
+                                          hardRange="[0..)",
+                                          softRange="[0..10000000]",
+                                          label="Steps to hold after the change (0: none):",
+                                          export=1)
+            mdSizer.AddWidget(self.holdSteps)
             self.pressDamp = EcceFloatInput(self,
                                             unit="fs",
                                             name="ES.Runtype.LAMMPS.PressDamp",
@@ -306,18 +327,18 @@ class LammpsRunTypePanel(EccePanel):
                                               export=1)
                 martiniSizer.AddWidget(self.beadShape)
                 self.panelSizer.Add(martiniSizer)
-            stretchSizer = EcceBoxSizer(self, label="Stretch the cell during production", cols=1)
+            stretchSizer = EcceBoxSizer(self, label="Stretch or shear the cell during production", cols=1)
             self.stretch = EcceCheckBox(self,
                                         name="ES.Runtype.LAMMPS.Stretch",
                                         default=False,
-                                        label=" Stretch or compress the cell",
+                                        label=" Stretch, compress or shear the cell",
                                         export=1)
             stretchSizer.AddWidget(self.stretch)
             self.stretchAxis = EcceComboBox(self,
                                             name="ES.Runtype.LAMMPS.StretchAxis",
-                                            choices=["x", "y", "z"],
+                                            choices=["x", "y", "z", "xy", "xz", "yz"],
                                             default=0,
-                                            label="Along:",
+                                            label="Along (xy: shear, y slides along x):",
                                             export=1)
             stretchSizer.AddWidget(self.stretchAxis)
             self.stretchBy = EcceComboBox(self,
@@ -345,7 +366,7 @@ class LammpsRunTypePanel(EccePanel):
                                              name="ES.Runtype.LAMMPS.StretchSides",
                                              choices=["free", "fixed"],
                                              default=0,
-                                             label="Other two directions (free: zero pressure):",
+                                             label="Other directions (free: zero pressure):",
                                              export=1)
             stretchSizer.AddWidget(self.stretchSides)
             self.panelSizer.Add(stretchSizer)
@@ -424,6 +445,9 @@ class LammpsRunTypePanel(EccePanel):
             self.finalTemperature.Enable(ensemble != "NVE" and self.ramp.GetValue())
             self.tempDamp.Enable(ensemble != "NVE" or heating or settling)
             self.pressure.Enable(pressure)
+            self.pressureRamp.Enable(ensemble == "NPT")
+            self.finalPressure.Enable(ensemble == "NPT" and self.pressureRamp.GetValue())
+            self.holdSteps.Enable((ensemble != "NVE" and self.ramp.GetValue()) or (ensemble == "NPT" and self.pressureRamp.GetValue()))
             stretch, by_rate = self.stretch.GetValue(), self.stretchBy.GetValue() == "rate"
             self.stretchAxis.Enable(stretch)
             self.stretchBy.Enable(stretch)

@@ -44,14 +44,18 @@ namespace GpuLaunchCheck
     }
 
     // cfg: the machine's effective CONFIG (RefMachine::config, lower-case
-    // keys).  "" when there is nothing to warn about.
+    // keys).  usesGpus: the code's own file has a GPU program row; its job
+    // script then asks the program itself.  "" when there is nothing to warn about.
     inline std::string warning(const std::map<std::string, std::string>& cfg,
-                               const std::string& code, unsigned long gpus)
+                               const std::string& code, unsigned long gpus,
+                               bool usesGpus = false)
     {
         if (gpus == 0)
             return "";
         const std::string n = std::to_string(gpus) +
                               (gpus == 1 ? " GPU" : " GPUs");
+        if (usesGpus && lower(code) != "gromacs")
+            return "";
         if (lower(code) != "gromacs")
             return n + " requested, but ECCE runs " + code + " on CPUs only: "
                    "the job holds the GPUs without using them. Set GPUs to 0 "

@@ -95,6 +95,28 @@ in **MD Summary**, whose heading gives the time they are taken over ("Averages
 over production, 20-100 ps"), and the average temperature in the Progress box
 once production has begun. A run that stopped before production has no averages.
 
+### Changing the temperature or the pressure
+
+- **Change the temperature during production** (NVT and NPT) moves the thermostat evenly
+  from Temperature to Temperature at the end: up to heat, down to cool.
+- **Change the pressure during production** (NPT) does the same with the barostat, from
+  Pressure to Pressure at the end.
+- **Steps to hold after the change** adds a last stage at the end values. The averages in
+  MD Summary are then those of the hold.
+
+To heat, hold and cool in one run (annealing): Heat up first, Equilibrate for the time at
+the high temperature, then a production that changes to the low temperature. A run that
+continues another one can change or hold, not both.
+
+### GPUs
+
+Set **GPUs** in the Launcher (the queue must have GPUs in Register Machines). The job
+script asks the LAMMPS program how it was built and adds `-k on g N -sf kk` (KOKKOS) or
+`-sf gpu -pk gpu N` (GPU package). A program built without either, such as Debian's own,
+stops with one sentence. Register Machines, Codes tab, has a separate GPU program and
+modules for LAMMPS. With KOKKOS use as many processes as GPUs. ECCE's authors have tested the
+options that are written, not a run on a GPU.
+
 ### Restart files, and continuing a run
 
 **Write restart files** in Runtype Details keeps the state of the run in its run
@@ -108,15 +130,16 @@ runs LAMMPS; the last restart file there is taken. Naming one file works too.
 left out, the velocities are kept, and the step numbers and the time go on. The
 structure and the force field must be those of the first run.
 
-### Stretching the cell
+### Stretching or shearing the cell
 
-**Stretch or compress the cell** changes the length of the cell at a constant rate
+**Stretch, compress or shear the cell** changes the shape of the cell at a constant rate
 during production; the stages before it are as usual. Set:
 
-- **Along**: x, y or z.
+- **Along**: x, y or z; or xy, xz, yz for a shear. In xy the upper side of the cell (y)
+  slides along x, and the strain is the tangent of the angle, at most 50 %.
 - **Set by**: *final strain*, in per cent of the length at the start of production
   (negative: compression), or *rate*, the fraction of that length per ps.
-- **Other two directions**: *free* keeps them at zero pressure, *fixed* keeps their
+- **Other directions**: *free* keeps them at zero pressure (in a shear all three lengths), *fixed* keeps their
   lengths.
 
 The ensemble is NVT or NVE; the barostat of NPT would work against the stretching and is
@@ -129,7 +152,8 @@ file `lammps.stretch` in the run directory has the same averages with the cell l
 the whole pressure tensor. **MD Summary** gives the slope of a straight line through the
 points up to 1 % strain: Young's modulus with the other directions free. With them fixed
 the slope is a stiffness, which is larger, and it is named so. Fewer than five points in
-that range give no slope: write energies more often.
+that range give no slope: write energies more often. A shear gives the shear modulus. It is
+meant for solids; in a liquid the shear flow would count as heat.
 
 Example: copper (EAM, `Cu_mishin1.eam.alloy`, 256 atoms, 10 K, 30 ps to 3 % along x) gives
 70 GPa. The published elastic constants of this potential, C11 = 169.9 and C12 = 122.6 GPa,

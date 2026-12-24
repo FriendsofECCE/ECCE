@@ -8,7 +8,9 @@ from collections import namedtuple
 
 # ensemble is '' for the minimisation.  start and end are kelvin, the target of
 # the thermostat; for NVE start is the temperature the velocities are made at.
-Stage = namedtuple('Stage', 'name steps ensemble start end')
+# press is (start, end) in bar where the pressure changes or has changed, None
+# for the pressure of the settings.
+Stage = namedtuple('Stage', 'name steps ensemble start end press', defaults=(None,))
 MARK = '# ecce-stage '      # the line before each stage in a deck of several
 
 
@@ -37,7 +39,19 @@ def read(ai, prefix):
     end = target
     if final != b'NVE' and ai.flag(prefix + 'TemperatureRamp'):
         end = ai.positive(prefix + 'FinalTemperature', b'300.0', b'the temperature at the end')
-    stages.append(Stage('production', ai.count(prefix + 'Steps', b'10000', b'the number of steps'), final, target, end))
+    press = None
+    if final == b'NPT' and ai.flag(prefix + 'PressureRamp'):
+        press = tuple(ai.real(prefix + k, b'1.0', what) for k, what in (
+            ('Pressure', b'the pressure'), ('FinalPressure', b'the pressure at the end')))
+    steps = ai.count(prefix + 'Steps', b'10000', b'the number of steps')
+    # The averages belong to the hold, not to the change before it.
+    if (end != target or press) and ai.value(prefix + 'HoldSteps').strip() not in (b'', b'0'):
+        if not fresh:
+            ai.error(b'a continued run can change the temperature or pressure or hold them, not both; set the steps to hold to 0')
+        stages.append(Stage('ramp', steps, final, target, end, press))
+        steps = ai.count(prefix + 'HoldSteps', b'0', b'the number of steps to hold')
+        target, press = end, press and (press[1], press[1])
+    stages.append(Stage('production', steps, final, target, end, press))
     return stages
 
 

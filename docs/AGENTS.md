@@ -3166,16 +3166,20 @@ the stages are, for any MD code. `WriteRestart` with `RestartEvery` (steps) writ
 `lammps.restart.1`/`.2` in turn and `lammps.restart.end`; `ContinueFrom` is a run
 directory (its newest restart file is taken) or a restart file on the compute
 machine, `Steps` then counts the steps to add and no other stage runs. ECCE does
-not check that the restart file has the calculation's atoms. Atoms held with the Builder's Fix Atoms do
+not check that the restart file has the calculation's atoms. `PressureRamp` with `FinalPressure` (bar) changes
+the pressure during production (NPT). `HoldSteps` (0 = none) adds steps at the end values after a
+`TemperatureRamp` or `PressureRamp`; production, and with it the averages, is then the hold; refused with `ContinueFrom`.
+GPUs (`launch_gpus`): gensub asks `lmp -h` and writes `-k on g N -sf kk` or `-sf gpu -pk gpu N`; a program without either
+fails with a sentence; `LAMMPSGpu`, `LAMMPSGpuModules` in CONFIG as for GROMACS. Atoms held with the Builder's Fix Atoms do
 not move in Molecular Dynamics and Geometry and are left out of the thermostat and the
 temperature; refused with NPT, `Stretch`, `RelaxCell` and the theories Molecular and
 KremerGrest; other constraint kinds are left out. Which kinds and run types a code takes:
 `ConstraintKinds`, `ConstraintRuntypes` in its `.edml`. `Stretch` (0/1) changes
-the cell's length during production (ensemble NVT or NVE): `StretchAxis` x|y|z, `StretchBy`
+the cell's length during production (ensemble NVT or NVE): `StretchAxis` x|y|z, or xy|xz|yz for a shear (xy: y slides along x), `StretchBy`
 `final strain` (`StretchStrain`, per cent, negative: compression) or `rate` (`StretchRate`,
 fraction per ps), `StretchSides` free (zero pressure)|fixed. The run writes `lammps.stretch`;
 stored are `STRESSSTRAIN` (GPa against %) and the slope up to 1 % strain in GPa, `MDYOUNG`
-(sides free) or `MDSTIFF` (sides fixed). `OwnLines` holds LAMMPS
+(sides free), `MDSTIFF` (sides fixed) or `MDSHEAR` (shear). `OwnLines` holds LAMMPS
 commands of the user's own, `;` between them (not for KremerGrest). They are written
 between `# ecce-own-lines begin` and `end`, after the velocities and before the first
 stage of the dynamics, or before the minimisation of a Geometry run, and stay when other

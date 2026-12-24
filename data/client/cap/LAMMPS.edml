@@ -135,6 +135,7 @@
 # more than one process: mpirun -np $totalprocs before it; more than one
 # thread: -sf omp -pk omp threads after $lmp.  gensub first writes
 # lammps.data from the end of $inFile.</ProgramCommand>
+<ProgramRows>gpuprog gpumodules</ProgramRows>
 
 <DataFiles>
   <Input  type="primary" mimetype="chemical/x-lammps-input" comment="true" commentstring="#">lammps.lmpin</Input>

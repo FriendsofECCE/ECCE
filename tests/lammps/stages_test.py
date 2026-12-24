@@ -124,6 +124,53 @@ def stretching(top):
         check(abs(modulus - 67.1) < 5, "Young's modulus of copper along <100>", modulus)
 
 
+def ramps(top):
+    """Temperature and pressure that change and are then held, and shear."""
+    argon = dict(BASE, Ensemble='NPT', Temperature=40, TemperatureRamp=1, FinalTemperature=20, PressureRamp=1, Pressure=1, FinalPressure=500,
+                 PressDamp=500, TimeStep=2, Steps=3000, ThermoEvery=50)
+    text, err = commands(top, **argon)
+    check(text and 'npt temp 40 20 100 iso 0.9869232667 493.4616334 500\nrun 3000' in text, 'both change over the run, in atm', err or text)
+    text, err = commands(top, **dict(argon, HoldSteps=3000))
+    check(text and '# ecce-stage ramp before step 3000\n' in text and 'npt temp 20 20 100 iso 493.4616334 493.4616334 500\nrun 6000 upto' in text,
+          'then held at the end values', err or text)
+    text, err = commands(top, **dict(argon, HoldSteps=100, ContinueFrom='/x'))
+    check(not text and 'not both' in err, 'no hold in a continued run', err or text)
+    text, err = commands(top, **dict(argon, FinalPressure='high'))
+    check(not text and 'must be a number' in err, 'a pressure is a number', err or text)
+    text, err = commands(top, **dict(BASE, Ensemble='NVT', TemperatureRamp=0, PressureRamp=1, HoldSteps=100))
+    check(text and 'ramp' not in text and 'run 100' not in text, 'no hold without a change', err or text)
+    shear = dict(BASE, Ensemble='NVT', Stretch=1, StretchAxis='xy')
+    text, err = commands(top, **shear)
+    check(text and re.search(r'fix stretch all deform 1 xy erate \S+ units box flip no\n', text) and 0 < text.find('change_box all triclinic\n') < text.index('dump trajectory')
+          and 'z 0 0 1000 scalexy no scalexz no scaleyz no\n' in text, 'shear, with the three lengths free', err or text)
+    text, err = commands(top, **dict(shear, StretchStrain=60))
+    check(not text and '50 %' in err, 'too much shear is refused', err or text)
+    if not shutil.which('lmp'):
+        return
+    results_test.RUNS['ramp'] = (CRYSTAL, MD, dict(argon, HoldSteps=3000), REAL)
+    if results_test.job(top / 'ramp', 'ramp'):
+        found = results_test.properties(top / 'ramp', MD)
+        heat, press = ([v[0] for _, v, _ in found[k]] for k in ('TEMPVEC', 'PRESSVEC'))
+        mean = lambda x: sum(x) / len(x)
+        check(mean(heat[5:20]) > 28 and abs(mean(heat[80:]) - 20) < 2, 'cooled from 40 to 20 K, then held', (mean(heat[5:20]), mean(heat[80:])))
+        check(mean(press[80:]) > mean(press[5:20]) + 250, 'the pressure went up', (mean(press[5:20]), mean(press[80:])))
+        check(found['MDPRODSTART'][-1][1][0] == 6.0, 'the averages are those of the hold', found['MDPRODSTART'])
+    if not Path('/usr/share/lammps/potentials/Cu_mishin1.eam.alloy').exists():
+        return
+    for sides in ('fixed', 'free'):
+        results_test.RUNS['shear'] = (crystal(['Cu'], 'fcc', 3.615, 4), MD, dict(
+            theory='EAM', Potential='Cu_mishin1.eam.alloy', Temperature=10, TimeStep=2, Steps=15000, ThermoEvery=100,
+            FrameEvery=5000, Stretch=1, StretchAxis='xy', StretchSides=sides), (96.48533212, 1.0, 1.0))
+        if results_test.job(top / ('shear-' + sides), 'shear'):
+            done = results_test.subprocess.run([sys.executable, str(PARSERS / 'lammps.stretch')], stdin=open(str(top / ('shear-' + sides) / 'lammps.stretch')),
+                                               stdout=results_test.subprocess.PIPE, universal_newlines=True).stdout
+            found = re.search(r'key: MDSHEAR\nsize:\n1\nvalues:\n(\S+)', done)
+            # C44 of this potential is 76.2 GPa.
+            check(found and abs(float(found.group(1)) - 76.2) < 5, 'the shear modulus of copper, sides ' + sides, done[-300:])
+            last = float(re.search(r'rowlabels:\n(.*)', done).group(1).split()[-1])
+            check(abs(last - 3) < 0.05, 'the shear reaches 3 %', last)
+
+
 def real(top):
     results_test.RUNS['stages'] = (CRYSTAL, MD, dict(ALL, MaxSteps=1, ForceTolerance=0, EnergyTolerance=0), REAL)
     folder = top / 'stages'
@@ -183,6 +230,7 @@ def main():
         decks(top)
         own_lines(top)
         stretching(top)
+        ramps(top)
         if shutil.which('lmp'):
             real(top)
             restart(top)

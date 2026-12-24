@@ -141,6 +141,21 @@ LIVE = dict(
   END { printf "%d\\n", every ? n / every + 1 : 0 }' @inFile@""")
 
 
+# The accelerator options depend on how LAMMPS was built, which only the program
+# can tell.  KOKKOS first: it also runs ReaxFF and the constraints on the GPU.
+GPU = r"""
+lmpApi=`"$lmp" -h 2>/dev/null | grep 'package API'`
+case "$lmpApi" in
+  *KOKKOS*CUDA*|*KOKKOS*HIP*|*KOKKOS*SYCL*) lmpGpu='-k on g @gpus@ -sf kk' ;;
+  *"GPU package API"*) lmpGpu='-sf gpu -pk gpu @gpus@' ;;
+  *) lmpGpu=
+     lmpMissing="ERROR: GPUs were asked for, but the LAMMPS program $lmp has no GPU support. Set GPUs to 0 in the Launcher, or name a LAMMPS built for GPUs in Register Machines, Codes tab." ;;
+esac
+echo "LAMMPS GPU options: $lmpGpu" >> @logfile@
+echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES" >> @logfile@
+"""
+
+
 def guarded(gensub, run):
     """RUN, or the message about the potential file that is not there."""
     run = gensub.t(TIMESTEP + live_frames.loop(**LIVE)) + run + live_frames.STOP
@@ -149,7 +164,7 @@ def guarded(gensub, run):
 
 
 def job(gensub):
-    lmp = gensub.config[gensub.v['lccode']]
+    lmp = gensub.gpuBuild() or gensub.config[gensub.v['lccode']]
     if lmp == '':
         gensub.fail('Path for LAMMPS not found\n')
     text = gensub.pathVar('lmp', lmp, 'ECCE_LAMMPS')
@@ -169,7 +184,10 @@ def job(gensub):
         run = 'mpirun -np @mpiRanks@ ' + run
         # One thread per rank unless the launch or the user's setup says more.
         text += 'OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}; export OMP_NUM_THREADS\n'
-    if threads > 1:
+    if gensub.v['gpus']:
+        text += gensub.t(GPU)
+        run += ' $lmpGpu'
+    elif threads > 1:
         run += ' -sf omp -pk omp @threads@'
     return text + guarded(gensub, gensub.t(
         run + ' -in @inFile@ -log @outFile@ -screen none >> @logfile@ 2>&1 < /dev/null\n')) + analysis(gensub)

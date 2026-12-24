@@ -58,12 +58,41 @@ def mean(values):
     return sum(values) / len(values)
 
 
+def gpus(top):
+    """The options for GPUs, by what a program says it was built with; no GPU is needed."""
+    said = {'kokkos': ('GPU package API: OpenCL\nKOKKOS package API: CUDA Serial', '-k on g 2 -sf kk'),
+            'gpu': ('GPU package API: CUDA\nKOKKOS package API: OpenMP', '-sf gpu -pk gpu 2'),
+            'none': ('OPENMP package API: OpenMP', None)}
+    for name, (api, options) in said.items():
+        folder = top / ('gpu-' + name)
+        (folder / 'user/.ECCE').mkdir(parents=True)
+        (folder / 'lammps.lmpin').write_text('run 1\nquit\n# ecce-data begin\n# ecce-data end\n')
+        lmp = folder / 'lmp'
+        lmp.write_text('#!/bin/sh\nif [ "$1" = -h ]; then echo "%s"; else echo "$*" > ran; echo done > lammps.lmpout; fi\n' % api)
+        lmp.chmod(0o755)
+        (folder / 'user/.ECCE/CONFIG.localhost').write_text('LAMMPS: /nowhere/lmp\nLAMMPSGpu: %s\n' % lmp)
+        env = dict(os.environ, ECCE_HOME=str(REPO), HOME=str(folder / 'user'), ECCE_REALUSERHOME=str(folder / 'user'))
+        for argv in ([sys.executable, str(REPO / 'scripts/gensub'), '-H', 'localhost', '-Q', 'Shell', '-c', 'LAMMPS', '-G', '2',
+                      '-r', str(folder), '-i', 'lammps.lmpin', '-o', 'lammps.lmpout', '-f', 'submit__lammps'],
+                     ['sh', 'submit__lammps']):
+            subprocess.run(argv, cwd=str(folder), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        log = (folder / 'lammps.lmpout').read_text()
+        if options:
+            ran = (folder / 'ran').read_text() if (folder / 'ran').exists() else log
+            check(ran.startswith(options + ' -in lammps.lmpin'), 'GPUs with a %s build' % name, ran)
+        else:
+            check(not (folder / 'ran').exists() and 'has no GPU support' in log and 'Final exit status = 0' not in log,
+                  'GPUs with a build without them: one sentence, no run', log)
+
+
 def main():
     lmp = shutil.which('lmp')
-    if not lmp:
-        print('SKIP: lmp (LAMMPS) is not installed')
-        return 77
     top = Path(tempfile.mkdtemp(prefix='lammps-runs-'))
+    gpus(top)
+    if not lmp:
+        shutil.rmtree(str(top), ignore_errors=True)
+        print('note  lmp (LAMMPS) is not installed: the GPU options only')
+        return check.finish()
 
     def job(name, atoms, cell, runtype, **settings):
         text, err = deck(top / name, atoms, cell, runtype, **settings)

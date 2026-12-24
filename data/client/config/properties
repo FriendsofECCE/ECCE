@@ -199,6 +199,7 @@ MDSummary		MD Production Start			MDPRODSTART	Time	PropValue
 # A cell stretched during production (md_stretch.py): stress in GPa against
 # strain in per cent, and the slope up to 1 % strain in GPa (class NA: not rescaled).
 MDSummary		Young's Modulus (to 1 % strain)		MDYOUNG	NA	PropValue
+MDSummary		Shear Modulus (to 1 % strain)		MDSHEAR	NA	PropValue
 MDSummary		Stiffness, Sides Fixed (to 1 % strain)	MDSTIFF	NA	PropValue
 Dynamics		Stress against Strain			STRESSSTRAIN	NA	PropTable<Strain,Stress>
 MDSummary		Maximum Force			FMAX	NA	PropValue

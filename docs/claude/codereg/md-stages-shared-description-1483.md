@@ -24,6 +24,9 @@ issues: [1483]
   In a `.desc`, `Remember=average_from` starts the Progress box's `Average=` over.
 - **`Remember=heat Value=-` at `minimize` hid the temperature of the dynamics after
   it**; the Progress entry leaves out rows of exactly 0 K instead.
+- **A shear needs `change_box all triclinic` before the `dump`**, or LAMMPS stops; with the lengths free,
+  `fix npt` needs `scalexy no scalexz no scaleyz no`, or it also scales the tilt `fix deform` sets.
+- **GPUs**: only `lmp -h` (`package API` lines) tells KOKKOS from the GPU package; the job script asks it.
 - **Own input lines** (`OwnLines`, `;` between them) stand between
   `# ecce-own-lines begin/end`, after the velocities. `run`, `timestep` and the
   like are refused: the job script counts them to put a time on the frames.

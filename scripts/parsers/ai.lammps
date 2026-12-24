@@ -82,6 +82,12 @@ class Lammps(Generator):
                        b", not '" + text + b"'")
         return float(text)
 
+    def real(self, key, default, what):
+        text = self.value(key).strip() or default
+        if not re.fullmatch(FLOAT, text):
+            self.error(what + b" must be a number, not '" + text + b"'")
+        return float(text)
+
     def count(self, key, default, what):
         text = self.value(key) or default
         if not re.fullmatch(rb'\d+', text) or int(text) < 1:
@@ -557,7 +563,9 @@ class Lammps(Generator):
         species = [b'fix species all reaxff/species 1 1 %d lammps.species' % frames] if (
             self.reactive and self.ensemble) else []
         # Before the dump, so that the trajectory and its clock start with the dynamics.
-        return self.put(self.holding() + self.first_minimisation() + species + [
+        # A cell can only be made one that leans before the dump exists.
+        leaning = [b'change_box all triclinic'] if self.ensemble and self.stretch and self.stretch.axis > 2 else []
+        return self.put(leaning + self.holding() + self.first_minimisation() + species + [
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz',
             b'thermo_modify format float %.10g flush yes' + (b' temp ecce_temp' if self.held and self.ensemble else b''),
             b'thermo %d' % every,
@@ -682,6 +690,9 @@ class Lammps(Generator):
         if stretch and stretch.free:
             pdamp = self.damping(True)
             free = b''.join(b' %c 0 0 ' % c + pdamp for i, c in enumerate(b'xyz') if i != stretch.axis)
+            if stretch.axis > 2:
+                # The barostat would scale the tilt that fix deform sets.
+                free += b' scalexy no scalexz no scaleyz no'
             if stage.ensemble == b'NVE':
                 return b'fix integrate all nph' + free
             return b'fix integrate all npt temp ' + num(stage.start) + b' ' + num(stage.end) + b' ' + damp + free
@@ -690,12 +701,13 @@ class Lammps(Generator):
             return b'fix integrate all nve'
         if stage.ensemble == b'NVT':
             return b'fix integrate all nvt' + thermostat
-        p = num(numeric(self.value('ES.Runtype.LAMMPS.Pressure') or b'1') * self.factor['pressure'])
+        constant = numeric(self.value('ES.Runtype.LAMMPS.Pressure') or b'1')
+        p = b' '.join(num(x * self.factor['pressure']) for x in stage.press or (constant, constant))
         pdamp = self.damping(True)
         if self.coupling == b'semi':
-            sides = b''.join(b' %c ' % c + p + b' ' + p + b' ' + pdamp for c in b'xyz')
+            sides = b''.join(b' %c ' % c + p + b' ' + pdamp for c in b'xyz')
             return b'fix integrate all npt' + thermostat + sides + b' couple xy'
-        return b'fix integrate all npt' + thermostat + b' ' + self.coupling + b' ' + p + b' ' + p + b' ' + pdamp
+        return b'fix integrate all npt' + thermostat + b' ' + self.coupling + b' ' + p + b' ' + pdamp
 
     def deformation(self):
         """The stretching, and its strain, lengths and pressure tensor in a file
@@ -703,15 +715,20 @@ class Lammps(Generator):
         sample of the stress has mostly thermal noise."""
         if not self.stretch:
             return []
-        axis = b'xyz'[self.stretch.axis:self.stretch.axis + 1]
+        axis = md_stretch.AXES[self.stretch.axis]
+        shear = self.stretch.axis > 2
         every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
         samples = max(n for n in range(1, 11) if every % n == 0)
         rate = num(self.stretch.rate / (1000 * self.factor['time']))
         names = [b'strain', b'lx', b'ly', b'lz']
-        return [b'variable stretch_start equal $(l' + axis + b')',
-                b'variable stretch_strain equal l' + axis + b'/v_stretch_start-1'] + [
+        # The tilt over the height of the cell; no flip, which would make it jump.
+        start = [
+            b'variable stretch_start equal ' + (b'$(' + axis + b')' if shear else b'$(l' + axis + b')'),
+            b'variable stretch_strain equal ' + (b'(' + axis + b'-v_stretch_start)/l' + axis[1:] if shear else
+                                                 b'l' + axis + b'/v_stretch_start-1')]
+        return start + [
                 b'variable stretch_' + n + b' equal ' + n for n in names[1:]] + [
-                b'fix stretch all deform 1 ' + axis + b' erate ' + rate + b' units box',
+                b'fix stretch all deform 1 ' + axis + b' erate ' + rate + b' units box' + b' flip no' * shear,
                 b'fix stress all ave/time %d %d %d ' % (every // samples, samples, every) +
                 b' '.join([b'v_stretch_' + n for n in names] + [b'c_thermo_press[%d]' % i for i in range(1, 7)]) +
                 b' file lammps.stretch title1 "# ecce-stretch ' + axis + b' ' + (b'free' if self.stretch.free else b'fixed') +
