@@ -4,8 +4,8 @@
     tests/apps/energy_unit_follow_test.py [--build build-cmake] [--png DIR]
 
 A calculation with scan, IRC and geometry-step energies is opened with the
-Relaxed Scan, IRC Path, Geometry Trace and Geometry Step Plots panels beside
-each other.  A new user sees kJ/mol in all of them; a unit picked in one
+Relaxed Scan, IRC Path and Geometry Trace panels beside each other (then
+without the trace, which gives Geometry Step Plots).  A new user sees kJ/mol in all of them; a unit picked in one
 panel is drawn by the others at once; the next start keeps it; a CSV that a
 script asks for without naming a unit stays in kJ/mol.  The heights of the
 curves are compared with factors made here from the SI constants.
@@ -26,7 +26,8 @@ from scan_panel_test import REPO, bo, check, harness, say  # noqa: E402
 
 KJ = 4.3597447222071e-18 * 6.02214076e23 / 1000.0
 FACTOR = {"kJ/mol": KJ, "kcal/mol": KJ / 4.184, "Hartree": 1.0}
-PANELS = ("Relaxed Scan", "IRC Path", "Geometry Trace", "Geometry Step Plots")
+PANELS = ("Relaxed Scan", "IRC Path", "Geometry Trace")
+STEPS = ("Relaxed Scan", "IRC Path", "Geometry Step Plots")
 
 
 def states(text):
@@ -117,8 +118,8 @@ def main():
                     "IRC Path": (max(energy) - energy[0]) * FACTOR[unit],
                     "Geometry Trace": step, "Geometry Step Plots": step}
 
-        def compare(state, unit, what):
-            for name in PANELS:
+        def compare(state, unit, what, panels=PANELS):
+            for name in panels:
                 if name not in state:
                     check(False, "%s: %s is open" % (what, name))
                     continue
@@ -128,11 +129,11 @@ def main():
                       and abs(top - want) < 2e-5 * max(1, abs(want)),
                       "%s: %s in %s, highest %.6f" % (what, name, axis, top))
 
-        def run(tag, lines):
+        def run(tag, lines, panels=PANELS):
             text, _shots = bo.runScript(
                 s, display, env, wrappers, ["-context", "file://" + calc + "/"],
                 ["wait 5000", "background 1 1 1"] +
-                ["panel " + p for p in PANELS[1:]] + ["wait 1500"] + lines + ["quit"],
+                ["panel " + p for p in panels[1:]] + ["wait 1500"] + lines + ["quit"],
                 png, tag, {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": PANELS[0]})
             check("segmentation" not in text.lower(), "%s: no crash" % tag)
             return text
@@ -145,6 +146,7 @@ def main():
             "energyunit kcal/mol"])
         got = states(text)
         if len(got) != 4:
+            say("\n".join(l for l in text.splitlines() if "rror" in l)[:800])
             say(text[-3000:])
             check(False, "four reports, got %d" % len(got))
             return 1
@@ -159,10 +161,11 @@ def main():
             check(abs(top - heights(unit)["Relaxed Scan"]) < 2e-5,
                   "the CSV is in %s: %.6f" % (unit, top))
 
-        again = states(run("energyunit2", ["energyunit"]))
-        check(len(again) == 1, "one report after the second start")
-        if again:
-            compare(again[0], "kcal/mol", "next start")
+        os.unlink(os.path.join(props, "GEOMTRACE"))
+        again = states(run("energyunit2", ["energyunit", "energyunit kJ/mol"], STEPS))
+        check(len(again) == 2, "two reports after the second start")
+        for state, unit, what in zip(again, ("kcal/mol", "kJ/mol"), ("next start", "kJ/mol picked")):
+            compare(state, unit, what, STEPS)
     finally:
         if display:
             display.__exit__(None, None, None)

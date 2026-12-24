@@ -224,8 +224,6 @@
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
 #include "PullPanel.H"
-#include "wxgui/PlotCtrl.H"
-#include "wxgui/PlotData.H"
 #include "BandPanel.H"
 #include "ScfProcessPanel.H"
 #include "MdAnalysisPanels.H"
@@ -2523,15 +2521,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             wxWindow *at = todo.back();
             todo.pop_back();
             for (wxWindow *k : at->GetChildren()) todo.push_back(k);
-            wxPlotCtrl *plot = dynamic_cast<wxPlotCtrl*>(at);
-            wxPlotData *d = plot && plot->GetCurveCount() ? plot->GetDataCurve(0) : 0;
-            if (!d) continue;
-            double top = d->GetYValue(0);
-            for (int i = 1; i < d->GetCount(); i++) top = std::max(top, d->GetYValue(i));
+            XYPlotCanvas *plot = dynamic_cast<XYPlotCanvas*>(at);
+            if (!plot || !plot->pointCount(0)) continue;
+            double top = plot->yAt(0, 0);
+            for (int i = 1; i < plot->pointCount(0); i++) top = std::max(top, plot->yAt(0, i));
             fprintf(stderr, "BUILDER: energyunit %s | %s | %s | %.6f\n",
                     (const char*)p->GetName().utf8_str(),
                     c ? (const char*)c->GetStringSelection().utf8_str() : "-",
-                    (const char*)plot->GetYAxisLabel().utf8_str(), top);
+                    (const char*)plot->yAxisLabel().utf8_str(), top);
           }
         }
       } else if (w[0] == "scancsv" && w.size() >= 2) {
