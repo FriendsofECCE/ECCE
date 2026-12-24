@@ -31,6 +31,8 @@ sys.path.insert(0, HERE)
 import apps       # noqa: E402
 apps.skipUnlessRunnable()
 import run_tests  # noqa: E402
+sys.path.insert(1, os.path.dirname(HERE))
+import patience   # noqa: E402
 import progress_box_test as pb  # noqa: E402
 
 failures = []
@@ -106,16 +108,19 @@ def run(display, label, importExamples, startDelay, parse=False,
                 handle.write(line + "\n")
             time.sleep(wait)
 
+        def imported():
+            with open(prefs) as handle:
+                return "Organizer.ExampleSet:\t%s\n" % version in handle.readlines()
+
         def inspect(_display):
             time.sleep(startDelay)
-            # Parsing every example takes minutes; the commands wait for the
-            # import, so the start window is checked once it has run.
-            wait = ((420 if upgrade else 300) if parse
-                    else (120 if upgrade else 40))
-            if during:
-                time.sleep(wait)
-            else:
-                append("start CalculationViewer " + url, wait)
+            # The commands wait for the import, which takes minutes and on a
+            # busy disk many more: its last act is to note the version.
+            if not during:
+                append("start CalculationViewer " + url, 1)
+            if importExamples:
+                patience.waitFor(imported, 900, every=1)
+            time.sleep(patience.limit(30))
             append("toolstate", 2)
             append("inprocess", 2)
             append("tabs", 2)
@@ -126,12 +131,13 @@ def run(display, label, importExamples, startDelay, parse=False,
 
         env = {"ECCE_ONE_PROCESS": "1", "ECCE_TEST_ORGANIZER": cmds,
                "ECCE_LOCAL_DATA": data, "ECCE_TEST_MESSAGES": "1"}
+        prefs = os.path.join(os.environ["ECCE_REALUSERHOME"], ".ECCE",
+                             "Organizer")
+        version = str(int(previousVersion()) + 1)
         if importExamples:
             env["ECCE_NO_EXAMPLE_IMPORT"] = ""
             # The imported version is kept in the user's preferences, not
             # the data directory: without this only the first round imports.
-            prefs = os.path.join(os.environ["ECCE_REALUSERHOME"], ".ECCE",
-                                 "Organizer")
             kept = []
             if os.path.exists(prefs):
                 kept = [l for l in open(prefs)
