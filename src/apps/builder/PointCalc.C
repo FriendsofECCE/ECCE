@@ -54,8 +54,13 @@ std::string newCalcFromPoint(IPropCalculation *calc, const std::string& key,
     why = "This point has no stored structure.";
     return "";
   }
-  const std::vector<double> xyz = geom->values(frame);
+  return newCalcFromStructure(calc, geom->values(frame), point, why);
+}
 
+std::string newCalcFromStructure(IPropCalculation *calc, const std::vector<double>& xyz,
+                                 int point, std::string& why)
+{
+  if (!calc) { why = "No calculation."; return ""; }
   EcceURL url = calc->getURL();
   Resource *source = EDSIFactory::getResource(url);
   if (!source) { why = "The calculation cannot be opened."; return ""; }

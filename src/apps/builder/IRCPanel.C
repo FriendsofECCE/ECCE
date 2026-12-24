@@ -760,7 +760,12 @@ std::string IRCPanel::newCalcFromPoint(int index)
   if (index < 0 || index >= (int)p_frame.size() || p_frame[index] < 0)
     why = "Click a point in the plot first; the transition state itself has no "
           "stored structure in a Gaussian IRC (use its own calculation).";
-  else
+  else if (p_isJoined) {
+    //  p_frame counts the joined path's points, not this calculation's frames.
+    std::vector<double> xyz;
+    for (const ircjoin::P& p : p_joined.frames[index]) xyz.insert(xyz.end(), p.begin(), p.end());
+    url = newCalcFromStructure(getCalculation(), xyz, index + 1, why);
+  } else
     url = ::newCalcFromPoint(getCalculation(), "IRCGEOM", p_frame[index],
                              index + 1, why);
   if (url.empty() && !why.empty())
@@ -826,15 +831,20 @@ bool IRCPanel::addStep(const std::string& name, bool acceptGap, std::string& mes
     url = own->getURL().getParent().getChild(name);
   IPropCalculation *calc = dynamic_cast<IPropCalculation*>(EDSIFactory::getResource(url));
   ircjoin::Step next;
-  bool mw = false, ownMw = false;
+  bool mw = false, unused = false;
   if (!readStep(calc, next, mw, message)) return false;
   for (const std::string& have : p_isJoined ? p_joined.stepNames
                                             : std::vector<std::string>{own->getURL().getFilePathTail()})
     if (have == next.name) { message = next.name + " is in the path already."; return false; }
   ircjoin::Step first;
   if (!p_isJoined) {
-    if (!readStep(own, first, ownMw, message)) return false;
-    if (ownMw != mw) { message = "The coordinates of " + next.name + " are not of the same kind as these."; return false; }
+    if (!readStep(own, first, unused, message)) return false;
+  }
+  //  The path starts with this calculation, so its coordinate is the path's.
+  PropVector *ownCoord = dynamic_cast<PropVector*>(ResultsFromCalc::property(own, "IRCCOORD"));
+  if (ownCoord && (ownCoord->units() != "Point") != mw) {
+    message = "The coordinates of " + next.name + " are not of the same kind as these.";
+    return false;
   }
   ircjoin::Joined work = p_isJoined ? p_joined : ircjoin::Joined();
   if (!p_isJoined && !ircjoin::start(work, first)) {

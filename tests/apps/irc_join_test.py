@@ -28,7 +28,7 @@ from harness import say  # noqa: E402
 check = bo.check
 
 
-def writeCalc(project, name, coord, energy, frames):
+def writeCalc(project, name, coord, energy, frames, unit="sqrt(amu)*bohr"):
     calc = os.path.join(project, name)
     shutil.rmtree(calc, ignore_errors=True)
     shutil.copytree(ip.BASE, calc, symlinks=True)
@@ -38,7 +38,7 @@ def writeCalc(project, name, coord, energy, frames):
             os.unlink(os.path.join(props, n))
     with open(os.path.join(calc, "Parameters", "chemsys.mvm"), "w") as f:
         f.write(ip.HCN)
-    for prop, vals, unit in (("IRCCOORD", coord, "sqrt(amu)*bohr"),
+    for prop, vals, unit in (("IRCCOORD", coord, unit),
                              ("IRCENERGY", energy, "Hartree")):
         with open(os.path.join(props, prop), "w") as f:
             f.write(ip.vector(prop, vals, unit))
@@ -96,13 +96,16 @@ def main():
         shutil.copy(bo.PROJECT_META, os.path.join(project, ".ecce-meta"))
         a = writeCalc(project, "calc-irc-a", coord, energy, frames)
         writeCalc(project, "calc-irc-b", [-c for c in coord[::-1]], energy[::-1], frames[::-1])
-        writeCalc(project, "calc-irc-c", coord, energy, frames)
+        writeCalc(project, "calc-irc-c", [-c for c in coord[::-1]], energy[::-1], frames[::-1])
+        writeCalc(project, "calc-irc-e", coord, energy, frames, "Point")
         writeCalc(project, "calc-irc-d", coord, [e + 0.05 for e in energy], frames)
 
         csv = os.path.join(s.state, "join.csv")
         lines = ["wait 6000",
                  "ircadd calc-irc-b",         # 2 steps, not turned round
                  "ircclick 5", "ircclick 6", "ircclick 7",   # across the junction
+                 "ircclick 9", "irccalc 9",   # a point this calculation has no frame for
+                 "ircadd calc-irc-e",         # coordinate counts points: refused
                  "ircadd calc-irc-c",         # turned round
                  "ircadd calc-irc-d",         # gap: refused
                  "ircadd calc-irc-d gap",     # gap: accepted
@@ -117,10 +120,13 @@ def main():
             {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "IRC Path"})
         check("segmentation" not in text.lower(), "no crash in the Builder log")
         adds = re.findall(r"BUILDER: ircadd (ok|failed) steps=(\d+) marks=(.*?): (.*)", text)
-        check(len(adds) == 4, "four ircadd replies (%d)" % len(adds))
-        if len(adds) != 4:
+        check(len(adds) == 5, "five ircadd replies (%d)" % len(adds))
+        if len(adds) != 5:
             say(text[-1500:])
             return 1
+        kind = adds.pop(1)
+        check(kind[:2] == ("failed", "2") and "same kind" in kind[3],
+              "a third step with another coordinate is refused (%s)" % (kind,))
         check(adds[0][:2] == ("ok", "2") and "Turned round" not in adds[0][3],
               "b joins without turning (%s)" % (adds[0],))
         check(adds[1][:2] == ("ok", "3") and "Turned round" in adds[1][3],
@@ -140,6 +146,13 @@ def main():
                   "no jump in the structure across the junction (%.3f, %.3f)" % (d("5", "6"), d("6", "7")))
         else:
             check(False, "clicks across the junction gave structures")
+        new = re.search(r"BUILDER: irccalc 9 url=file://(\S+)", text)
+        made = os.path.join(new.group(1), "Parameters", "chemsys.mvm") if new else ""
+        if check(os.path.exists(made), "a calculation is made from a point of the second step"):
+            atoms = open(made).read().split("atom_list:")[1].split("attr_list")[0].split("\n")[1:3]
+            got = [float(v) for a in atoms for v in a.split()[1:4]]
+            check("9" in cl and max(abs(x - y) for x, y in zip(got, cl["9"])) < 1e-3,
+                  "it has the structure shown at that point (%s, %s)" % (got, cl.get("9")))
         rem = re.findall(r"BUILDER: ircremove (ok|failed) steps=(\d+)", text)
         check(rem == [("ok", "3"), ("ok", "2"), ("ok", "1"), ("failed", "1")],
               "Remove last step takes the steps off one by one (%s)" % (rem,))

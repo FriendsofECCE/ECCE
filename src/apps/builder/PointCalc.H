@@ -27,4 +27,9 @@ bool applyPointStructure(Fragment *frag, const std::vector<double>& xyz,
 std::string newCalcFromPoint(IPropCalculation *calc, const std::string& key,
                              int frame, int point, std::string& why);
 
+/** The same with the coordinates of the point, row by row in the atom order of
+    <calc>, for a point that is not a stored frame of it. */
+std::string newCalcFromStructure(IPropCalculation *calc, const std::vector<double>& xyz,
+                                 int point, std::string& why);
+
 #endif
