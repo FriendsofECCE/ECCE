@@ -3630,8 +3630,12 @@ void Launch::adoptMadeStructure(const string& path)
   if (!is) return;
   Fragment made;
   ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_taskjob);
-  bool stored = false;
-  if (task && made.restoreMVM(is, 1.0, false)) {
+  string why;
+  if (!task)
+    why = "This kind of calculation holds no structure.";
+  else if (!made.restoreMVM(is, 1.0, false))
+    why = "ECCE cannot read the file.";
+  else {
     std::unique_ptr<Fragment> old(task->fragment());
     if (old) {
       made.name(old->name());
@@ -3639,12 +3643,18 @@ void Launch::adoptMadeStructure(const string& path)
     }
     // Storing a structure resets the state to "created".
     const ResourceDescriptor::RUNSTATE state = p_taskjob->getState();
-    stored = task->fragment(&made);
+    if (!task->fragment(&made)) {
+      why = task->messages();
+      if (why.empty()) why = "The calculation's folder did not accept it.";
+    }
     if (p_taskjob->getState() != state) p_taskjob->setState(state);
   }
-  if (!stored) {
-    const string w = "The structure this input makes could not be stored, so "
-                     "the Viewer cannot show it. The job itself is not affected.";
+  if (!why.empty()) {
+    const string w = "The structure of the whole box, which this input makes, "
+                     "could not be stored with the calculation.\nFile: " +
+                     path + "\nReason: " + why +
+                     "\nThe job itself is not affected, but the Viewer shows "
+                     "the structure you drew and not the one that is run.";
     p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
   }
 }

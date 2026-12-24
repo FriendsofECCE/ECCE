@@ -6,9 +6,10 @@ results in the Viewer, with nothing registered and only the settings changed
 that the help pages name.
 
   argon     one argon atom, copied into a box by the default settings
+  water     one water molecule, likewise
   si-bands  the help page's silicon in its cell of two atoms, bands along the default path
 
-    tests/apps/builtin_walkthrough_test.py [--case argon|si-bands]
+    tests/apps/builtin_walkthrough_test.py [--case argon|water|si-bands]
 
 BUILTIN_WALK_PNGS=<dir> keeps a PNG of every step.  Installed tree and
 isolation as in run_tests.py, always local data.  Exit 77 (skip) without an
@@ -39,6 +40,12 @@ CASES = {
         calced=["wait 3000", "ready", "info", "details theory", "wait 3000", "shot theory", "close-details",
                 "details runtype", "wait 3000", "shot runtype", "close-details", "wait 1000",
                 "button save", "wait 5000", "info", "notes", "shot editor", "quit"],
+        props=("TEMPVEC", "PRESSVEC", "GEOMTRACE", "MDSPEED"),
+        panels=("MD Analysis", "Geometry Trace")),
+    "water": dict(
+        code="ECCE-MD", deck=".mdin", program="ecce-md",
+        builder=["wait 4000", "smiles O", "wait 1500", "info", "expect atoms 3", "save", "wait 4000", "quit"],
+        calced=["wait 3000", "ready", "info", "wait 1000", "button save", "wait 5000", "info", "notes", "shot editor", "quit"],
         props=("TEMPVEC", "PRESSVEC", "GEOMTRACE", "MDSPEED"),
         panels=("MD Analysis", "Geometry Trace")),
     "si-bands": dict(

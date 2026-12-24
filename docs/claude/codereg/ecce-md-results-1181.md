@@ -19,6 +19,9 @@ issues: [1181]
   order. Only the lattice is like ecce-md's: it draws places and orientations
   itself. The calculation then has a cell, so `Copies` no longer counts when
   its input is generated again.
+- **No bonds means no `bond_list:`** in that file: `Fragment::restoreMVM` took an
+  empty list for a damaged file, so a box of argon was refused at Launch
+  ("could not be stored"). It now reads one after `num_bonds: 0`.
 - **Hydrogens on united-atom carbons are placed, not simulated**, with the
   structure's shape. No analysis may use them (RDF, speeds, diffusion).
 - **Stopped inside a frame**: that frame is left out. The job script must reach
