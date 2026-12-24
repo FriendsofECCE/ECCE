@@ -100,9 +100,9 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
 `bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
-`bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcframe` `calclayer` `calcmeasure`
-`calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser` `clean`
-`click` `comparewith` `constraints` `context` `coords` `coordsraw`
+`bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcframe` `calclayer`
+`calcmeasure` `calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser`
+`clean` `click` `comparewith` `constraints` `context` `coords` `coordsraw`
 `counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
