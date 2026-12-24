@@ -30,6 +30,7 @@ using std::endl;
 #include "viz/AtomMeasureDist.H"
 #include "viz/AtomMeasureAngle.H"
 #include "viz/AtomMeasureTorsion.H"
+#include "viz/MeasureLabels.H"
 
 #include "wxviz/MotionListener.H"
 #include "wxviz/MotionData.H"
@@ -87,6 +88,7 @@ void SGSelection::constructorCommon()
   p_boxSelect = false;
   p_dragStarts = false;
   p_banding = false;
+  p_measurePress = false;
   p_bandX0 = p_bandY0 = 0;
 
   // This doesn't seem to do anything.  You can see I tested it with
@@ -156,14 +158,60 @@ static void labelUnderClick(SoNode *root, const SbViewVolume &vv,
     SbVec3f d;
     vv.projectToScreen(m->getLabelPosition(), d);
     const float x0 = d[0] * win[0], y0 = d[1] * win[1];
-    const float w = 9.0f * m->getLabelLength();
+    const float w = MeasureLabels::LETTER * m->getLabelLength();
     if (pos[0] >= x0 - 2 && pos[0] <= x0 + w + 2 &&
-        pos[1] >= y0 - 3 && pos[1] <= y0 + 15 + 3) {
+        pos[1] >= y0 - 3 && pos[1] <= y0 + MeasureLabels::HEIGHT + 3) {
       const float dx = pos[0] - (x0 + w / 2), dy = pos[1] - (y0 + 7.5f);
       const float d2 = dx * dx + dy * dy;
       if (!best || d2 < bestD2) { best = m; bestD2 = d2; bestKind = kind; }
     }
   }
+}
+
+// The kind of measure whose number is at this place (1 distance, 2 angle,
+// 3 dihedral), 0 for none.
+static int measureAt(SoNode *root, const SbViewVolume &vv, const SbVec2s &win,
+                     const SbVec2s &pos, SoNode *&hit)
+{
+  float d2 = 0;
+  int kind = 0;
+  hit = 0;
+  labelUnderClick<AtomMeasureDist>(root, vv, win, pos, hit, d2, 1, kind);
+  labelUnderClick<AtomMeasureAngle>(root, vv, win, pos, hit, d2, 2, kind);
+  labelUnderClick<AtomMeasureTorsion>(root, vv, win, pos, hit, d2, 3, kind);
+  return kind;
+}
+
+// Takes the press and the release of button 1 when the press is on a
+// measure's number.  True: the event is dealt with.
+bool SGSelection::measureClick(SoHandleEventAction *action)
+{
+  const SoEvent *event = action->getEvent();
+  const bool down = SoMouseButtonEvent::isButtonPressEvent(event,
+                                             SoMouseButtonEvent::BUTTON1);
+  const bool up = SoMouseButtonEvent::isButtonReleaseEvent(event,
+                                             SoMouseButtonEvent::BUTTON1);
+  if (!down && !(up && p_measurePress)) return false;
+  p_measurePress = false;
+
+  SoNode *root = viewer() ? viewer()->getSceneGraph() : 0;
+  if (!root) return up;
+  SoNode *hit = 0;
+  const int kind = measureAt(root, SoViewVolumeElement::get(action->getState()),
+                       viewer()->getViewportRegion().getViewportSizePixels(),
+                       event->getPosition(), hit);
+  if (down) {
+    p_measurePress = kind != 0;
+    return p_measurePress;
+  }
+  if (!kind) return true;                      // let go elsewhere
+  lll_node = hit;
+  event->getPosition().getValue(pos_pick[0], pos_pick[1]);
+  SbBool &flag = kind == 1 ? distPickflag : kind == 2 ? thetaPickflag : phyPickflag;
+  flag = true;
+  if (finishCBList) finishCBList->invokeCallbacks(this);
+  flag = false;
+  return true;
 }
 
 void SGSelection::initClass()
@@ -602,6 +650,11 @@ void SGSelection::handleEvent(SoHandleEventAction *action)
 
   const SoEvent *event = action->getEvent();
 
+  // A click on a measure's number opens its value and does nothing else: an
+  // atom drawn behind the number would be selected too, and in Atom mode a new
+  // one added to it (#1500).
+  if (!p_inMotion && measureClick(action)) return;
+
   const bool button1Down = p_boxSelect &&
       SoMouseButtonEvent::isButtonPressEvent(event,
                                              SoMouseButtonEvent::BUTTON1);
@@ -765,32 +818,6 @@ void SGSelection::handleEvent(SoHandleEventAction *action)
                   mouseDownPickPathII = 0;
             }
          } else {
-
-            // A click on a measure's number acts as a click on its line.
-            SoNode *root = viewer() ? viewer()->getSceneGraph() : 0;
-            if (root) {
-               const SbViewVolume &lvv =
-                  SoViewVolumeElement::get(action->getState());
-               const SbVec2s win =
-                  viewer()->getViewportRegion().getViewportSizePixels();
-               const SbVec2s cpos = be->getPosition();
-               SoNode *hit = 0;
-               float d2 = 0;
-               int kind = 0;
-               labelUnderClick<AtomMeasureDist>(root, lvv, win, cpos, hit, d2, 1, kind);
-               labelUnderClick<AtomMeasureAngle>(root, lvv, win, cpos, hit, d2, 2, kind);
-               labelUnderClick<AtomMeasureTorsion>(root, lvv, win, cpos, hit, d2, 3, kind);
-               SbBool *flag = kind == 1 ? &distPickflag : kind == 2 ? &thetaPickflag :
-                              kind == 3 ? &phyPickflag : 0;
-               if (flag) lll_node = hit;
-               if (flag) {
-                  be->getPosition().getValue(pos_pick[0],pos_pick[1]);
-                  *flag = true;
-                  if (finishCBList) finishCBList->invokeCallbacks(this);
-                  *flag = false;
-                  return;
-               }
-            }
 
             if (!mouseDownPickPathII && !mouseUpPickPath) {
 

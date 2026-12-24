@@ -12,7 +12,10 @@ reaction in one plot.
    off again.
 
 ECCE puts each IRC in the right direction. If the next IRC starts at the
-product side, it is turned round, and the status line says so. The ends must
+product side, it is turned round, and the status line says so. The two halves
+of one IRC can be added in either order: the half that ends where the path so
+far starts is put first, and the point they share is named the transition
+state. The ends must
 agree: the energies within about 5 kJ/mol and the structures after fitting
 within 0.2 Å. If they do not, ECCE tells you there is a gap and asks whether to
 join anyway. It warns and never blocks; a path with a gap is only as good as

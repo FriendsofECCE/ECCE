@@ -171,6 +171,8 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [ECCE_BUILDER_SCRIPT and ECCE_VIEWER_SCENE are two languages: `display` is scene-only, `zoom F` is inverted (#1361)](two-script-languages-display-and-zoom-1361.md)
 - [An empty wxBitmapComboBox prints a gtk_combo_box_text_insert Gtk-CRITICAL on wxGTK 3.2: give it a placeholder item (#1400)](empty-bitmap-combo-prints-gtk-critical.md)
 - [Clean on a transition metal: ligands turned apart first, UFF's metal angles replaced, soft core (#305)](clean-crowded-metal-complexes-305.md)
+- [A click on a measured number: before ChemSelection, and where the numbers are drawn (#1499, #1500)](measure-numbers-click-and-place-1499-1500.md)
+- [Clean needs atom shapes, which SMILES molecules do not have (#1498)](clean-needs-atom-shapes-1498.md)
 - [OptionsFold: the shared "Options" fold of a property panel, and why it measures its own height (#1232, #1223)](options-fold-in-a-property-panel-1232.md)
 - [`VibPed`: potential energy distribution from the Hessian, and why it refuses rather than guesses (#486)](potential-energy-distribution-486.md)
 - [A bond stub (Nub) is an atom of the fragment: its ball and style must be set apart (#506)](bond-stubs-are-handles-not-atoms.md)

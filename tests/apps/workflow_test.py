@@ -578,6 +578,166 @@ def run_joins(display, data, work, shots):
               os.path.exists(image) and os.path.getsize(image) > 5000, image)
 
 
+SN2_DIR = os.path.join(ROOT, "data", "client", "examples", "workflows",
+                   "sn2-cl-ch3br")
+
+
+def run_method(display, data, work, shots):
+    """A step and a join of the same code keep the method (#1499)."""
+    root = os.path.join(data, "users", "local")
+    project = os.path.join(root, "method")
+    os.makedirs(project)
+    shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
+    for role in ("reactant", "product"):
+        shutil.copytree(os.path.join(SN2_DIR, "g16-" + role, "stored", "sn2_" + role),
+                        os.path.join(project, role), symlinks=True)
+    with open(os.path.join(project, "reactant", "Parameters", "SetupParams"),
+              "a") as handle:
+        handle.write("ES.Theory.DFT.Dispersion|GD3BJ||1|1|menu_input\n"
+                     "ES.Theory.SCF.Solvent|Water||1|1|menu_input\n"
+                     "ES.Theory.TDDFT.NStates|7||1|1|menu_input\n"
+                     "ES.Theory.ESPCharges|CHelpG||1|1|menu_input\n")
+    # The same calculation with a smaller set on one hydrogen (its second atom).
+    mixed = os.path.join(project, "mixed")
+    shutil.copytree(os.path.join(project, "reactant"), mixed, symlinks=True)
+    path = os.path.join(mixed, "Parameters", "BasisSet.ecce_basisset")
+    text = open(path).read()
+    group = re.search(r'<Group Tag="H".*?</Group>\n', text, re.S).group(0)
+    own = group.replace('Group Tag="H"', 'Group Tag="H2"').replace("6-31+G*", "6-31G*")
+    with open(path, "w") as handle:
+        # its shells, as for 6-31G* a hydrogen has the same as for 6-31+G*
+        shells = re.search(r"element=H\n.*?(?=EndBasisSet)", text, re.S).group(0)
+        handle.write(text.replace(group, group + own).replace(
+            "</Data>", "BasisSet=6-31G*\nType=pople Category=ORBITAL "
+            "Spherical=UnknownCoordSys ContType=UnknownContType\n" + shells +
+            "EndBasisSet\n</Data>"))
+    path = os.path.join(mixed, "Parameters", ".ecce-meta")
+    with open(path) as handle:
+        text = handle.read()
+    with open(path, "w") as handle:
+        handle.write(re.sub(r"(ecce:gbs-type\t\t)element", r"\1atom", text))
+    proj = "file://" + root + "/method"
+    wf = proj + "/Workflow"
+    g16 = "gaussian16_es"
+    commands = [
+        "new %s workflow" % proj,
+        "workflowcopy %s %s/reactant react" % (wf, proj),
+        "workflowcopy %s %s/product prod" % (wf, proj),
+        "workflowstep %s %s kept %s/react" % (wf, g16, wf),
+        "workflowcopy %s %s/mixed mixed" % (wf, proj),
+        "workflowstep %s %s keptatom %s/mixed" % (wf, g16, wf),
+        "workflowstep %s %s off %s/react nomethod" % (wf, g16, wf),
+        "workflowstep %s orca_es other %s/react" % (wf, wf),
+        "workflowstep %s %s guess %s/react" % (wf, g16, wf),
+        "workflowjoin %s %s qst3 %s/react=reactant %s/prod=product "
+        "%s/guess=tsguess" % (wf, g16, wf, wf, wf),
+        "workflowstep %s %s late %s/guess" % (wf, g16, wf),
+        "workflowinfo %s" % wf,
+        "workflowready %s" % wf,
+        "workflowdialogshot %s %s %s %s/react" %
+        (os.path.join(shots, "new-step-method.png"), wf, g16, wf),
+        "workflowdialogshot %s %s orca_es %s/react" %
+        (os.path.join(shots, "new-step-other-code.png"), wf, wf),
+        "workflowdialogshot %s %s %s %s/react,%s/prod,%s/guess" %
+        (os.path.join(shots, "new-join.png"), wf, g16, wf, wf, wf),
+    ]
+    script = os.path.join(work, "commands-method")
+    with open(script, "w") as handle:
+        handle.write("\n".join(commands) + "\n")
+    result = run_script(display, script, timeout=120)
+    log = result.log or ""
+    what = "Method"
+    if result.crashed:
+        return fail(what, "CRASHED (%s)" % result.signalName, log)
+    info = re.findall(r"ECCE_TEST_ORGANIZER: workflowinfo.*?: (ok .*)$", log, re.M)
+    ready = re.findall(r"ECCE_TEST_ORGANIZER: workflowready.*?: ok (.*)$", log, re.M)
+    if not info or not ready:
+        return fail(what, "no workflowinfo or workflowready answer", log)
+    table = steps(info[0][3:])
+    want = table["react"].get("method", "")
+    check("the source's method in words",
+          want.startswith("B3LYP,") and "dispersion_GD3BJ" in want and
+          "solvent_Water" in want, "react %s" % table["react"])
+    for name in ("kept", "qst3"):
+        got = table.get(name, {})
+        check("%s takes over functional, basis set, dispersion, solvent" % name,
+              bool(want) and got.get("method") == want, "%s against %s" % (got, want))
+
+    for leaf in ("new-step-method.png", "new-step-other-code.png", "new-join.png"):
+        path = os.path.join(shots, leaf)
+        size = open(path, "rb").read(24)[16:] if os.path.exists(path) else b"\0" * 8
+        wide, high = (int.from_bytes(size[i:i + 4], "big") for i in (0, 4))
+        check("%s fits a 1366 x 768 screen" % leaf,
+              0 < wide <= 1366 and 0 < high <= 740, "%d x %d" % (wide, high))
+
+    def stored(name, leaf):
+        path = os.path.join(project, "Workflow", name, "Parameters", leaf)
+        return open(path).read() if os.path.exists(path) else ""
+
+    def basis(name):
+        """The set of each element or atom, and the shells of every set."""
+        text = stored(name, "BasisSet.ecce_basisset")
+        return (re.findall(r'Group Tag="(\S+)" Name="(\S+)"', text),
+                sorted("".join(text.partition("<Data>")[2:]).split("EndBasisSet")))
+
+    check("the basis set is the source's, shell for shell",
+          len(basis("kept")[0]) > 1 and basis("kept") == basis("react"),
+          "%s against %s" % (basis("kept")[0], basis("react")[0]))
+    kind = re.search(r"gbs-type\t\t(\w+)", stored("keptatom", ".ecce-meta"))
+    check("a basis set given to one atom stays on that atom",
+          ("H2", "6-31G*") in basis("keptatom")[0] and
+          basis("keptatom") == basis("mixed") and
+          bool(kind) and kind.group(1) == "atom",
+          "%s against %s, kind %s" % (basis("keptatom"), basis("mixed"),
+                                      kind and kind.group(1)))
+    check("excited states stay with the source",
+          "TDDFT" not in stored("kept", "SetupParams"), stored("kept", "SetupParams"))
+    check("charge options go to a step whose run type fits, not to a TS search",
+          "ESPCharges" in stored("kept", "SetupParams") and
+          "ESPCharges" not in stored("qst3", "SetupParams"),
+          stored("qst3", "SetupParams"))
+    check("the join keeps its run type and its structures",
+          "QST" in stored("qst3", "SetupParams"), stored("qst3", "SetupParams"))
+    for name in ("off", "other"):
+        check("%s does not take the method" % name,
+              "B3LYP" not in table[name].get("method", ""), "%s" % table[name])
+    now, waiting = (part.split() for part in ready[0][6:].split(" waiting:"))
+    check("a join runs with a guess that has not run",
+          "qst3" in now, "ready answered %r" % ready[0])
+    check("a step made from the guess still waits for it, so the guess runs",
+          "late" in waiting and "guess" in now, "ready answered %r" % ready[0])
+
+
+def run_guess_alone(display, data, work, shots):
+    """A guess only a join uses is not launched by Launch Ready Steps (#1499)."""
+    root = os.path.join(data, "users", "local")
+    project = os.path.join(root, "guess")
+    os.makedirs(project)
+    shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
+    for role in ("reactant", "product"):
+        shutil.copytree(os.path.join(SN2_DIR, "g16-" + role, "stored", "sn2_" + role),
+                        os.path.join(project, role), symlinks=True)
+    proj = "file://" + root + "/guess"
+    wf = proj + "/Workflow"
+    g16 = "gaussian16_es"
+    script = os.path.join(work, "commands-guess")
+    with open(script, "w") as handle:
+        handle.write("\n".join([
+            "new %s workflow" % proj,
+            "workflowcopy %s %s/reactant react" % (wf, proj),
+            "workflowcopy %s %s/product prod" % (wf, proj),
+            "workflowstep %s %s guess %s/react" % (wf, g16, wf),
+            "workflowjoin %s %s qst3 %s/react=reactant %s/prod=product "
+            "%s/guess=tsguess" % (wf, g16, wf, wf, wf),
+            "workflowready %s" % wf]) + "\n")
+    result = run_script(display, script, timeout=120)
+    ready = re.findall(r"ECCE_TEST_ORGANIZER: workflowready.*?: ok (.*)$",
+                       result.log or "", re.M)
+    check("Launch Ready Steps takes the join and leaves the guess",
+          bool(ready) and ready[0] == "ready: qst3 waiting:",
+          "ready answered %r" % ready)
+
+
 def run(display, data, work, shots):
     root = os.path.join(data, "users", "local")
     project = os.path.join(root, "flows")
@@ -1854,6 +2014,9 @@ def main():
                 run_readonly(display, data, work, shots)
             elif "--handready-only" in sys.argv:
                 run_hand_ready(display, data, work, shots)
+            elif "--method-only" in sys.argv:
+                run_method(display, data, work, shots)
+                run_guess_alone(display, data, work, shots)
             elif "--make-only" in sys.argv:
                 run_make(display, data, work, shots)
             elif "--mlp-only" in sys.argv:
@@ -1861,6 +2024,8 @@ def main():
             elif "--recipes-only" not in sys.argv:
                 run(display, data, work, shots)
                 run_joins(display, data, work, shots)
+                run_method(display, data, work, shots)
+                run_guess_alone(display, data, work, shots)
                 run_make(display, data, work, shots)
                 run_mlp(display, data, work, shots)
                 run_best(display, data, work, shots)
@@ -1870,7 +2035,7 @@ def main():
                 run_editor(display, data, work, shots)
                 # Protonation and auto-run have their own ctest entries
                 # (apps_workflow_protonation, apps_workflow_autorun).
-            if not {"--make-only", "--editor-only", "--protonation-only", "--autorun-only",
+            if not {"--make-only", "--method-only", "--editor-only", "--protonation-only", "--autorun-only",
                 "--handready-only", "--readonly-only", "--mlp-only"} & set(sys.argv):
                 run_recipes(display, data, work, shots)
         except ScriptTimeout:

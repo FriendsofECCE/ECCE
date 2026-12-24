@@ -1524,6 +1524,7 @@ WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
   p_hessian = 0;
   p_best = 0;
   p_bestN = 0;
+  p_method = 0;
   p_patterns = 0;
   p_wholeFrame = 0;
   p_cluster = 0;
@@ -1566,8 +1567,20 @@ WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
           "step as the new one.");
     orbitals->Enable(false);
     orbitals->SetToolTip("not yet: needs orbital converters");
-    for (wxCheckBox *c : {p_geometry, p_charge, orbitals, p_hessian})
+    p_method = new wxCheckBox(this, wxID_ANY,
+                              "Method (functional, basis set, dispersion, solvent)");
+    const bool canMethod = WorkflowSteps::canCarryMethod(source, type);
+    p_method->Enable(canMethod);
+    p_method->SetValue(canMethod);
+    for (wxCheckBox *c : {p_geometry, p_charge, p_method, orbitals, p_hessian})
       top->Add(c, 0, wxLEFT | wxTOP, 28);
+    const string level = WorkflowSteps::methodNote(source, type);
+    if (!level.empty()) {
+      wxStaticText *said = new wxStaticText(this, wxID_ANY,
+                                            wxString::FromUTF8(level.c_str()));
+      said->Wrap(440);
+      top->Add(said, 0, wxLEFT | wxRIGHT | wxTOP, 28);
+    }
     const int conformers = ScanPoint::ensembleSize(dynamic_cast<PropertyTask*>(source));
     if (conformers > 0) {
       // A CREST ensemble: one step per conformer, lowest energy first.
@@ -1653,8 +1666,8 @@ WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
     top->Add(note, 0, wxLEFT | wxRIGHT | wxTOP, 14);
   }
   top->Add(new wxStaticText(this, wxID_ANY,
-      wxString("Then the ") + code.shortLabel +
-      " Calculation Editor opens with these filled in."),
+      "Create adds the step to the drawing. Double-click its box to open it\n"
+      "in the Calculation Editor, where the run type is set."),
       0, wxLEFT | wxRIGHT | wxTOP, 14);
 
   p_problem = new wxStaticText(this, wxID_ANY, "");
@@ -1686,6 +1699,7 @@ WorkflowSteps::Carry WorkflowStepDialog::carry() const
   WorkflowSteps::Carry c;
   if (p_geometry) c.geometry = p_geometry->GetValue();
   if (p_charge) c.chargeMult = p_charge->GetValue();
+  if (p_method) c.method = p_method->GetValue();
   c.hessian = p_hessian && p_hessian->IsEnabled() && p_hessian->GetValue();
   if (p_point) c.point = p_point->spec();
   if (p_cluster && p_cluster->GetValue()) {
@@ -1956,7 +1970,10 @@ WorkflowJoinDialog::WorkflowJoinDialog(wxWindow *parent, Session *wf,
     role->Append("TS guess");
     role->SetSelection(roles[i].role == "reactant" ? 0
                        : roles[i].role == "product" ? 1 : 2);
-    role->Bind(wxEVT_CHOICE, [this](wxCommandEvent &) { validate(); });
+    role->Bind(wxEVT_CHOICE, [this](wxCommandEvent &) {
+      updateMethod();
+      validate();
+    });
     rows->Add(role, 0, wxALIGN_CENTER_VERTICAL);
     p_role.push_back(role);
     if (WorkflowSteps::isScan(sources[i])) {
@@ -1973,6 +1990,13 @@ WorkflowJoinDialog::WorkflowJoinDialog(wxWindow *parent, Session *wf,
 
   p_what = new wxStaticText(this, wxID_ANY, "");
   top->Add(p_what, 0, wxLEFT | wxRIGHT, 14);
+  p_method = new wxCheckBox(this, wxID_ANY,
+      "Take over the method (functional, basis set, dispersion, solvent)");
+  top->Add(p_method, 0, wxLEFT | wxRIGHT | wxTOP, 14);
+  p_methodNote = new wxStaticText(this, wxID_ANY, "");
+  top->Add(p_methodNote, 0, wxLEFT | wxRIGHT | wxTOP, 14);
+  p_method->SetValue(true);
+  updateMethod();
   top->Add(new wxStaticText(this, wxID_ANY,
       wxString("The structures are given to the ") + code.shortLabel +
       " Calculation Editor's TS Search, which matches the atoms."),
@@ -1991,6 +2015,29 @@ WorkflowJoinDialog::WorkflowJoinDialog(wxWindow *parent, Session *wf,
   SetSizerAndFit(top);
   p_name->Bind(wxEVT_TEXT, [this](wxCommandEvent &) { validate(); });
   validate();
+}
+
+
+// The reactant gives the method, so the note follows the roles.
+void WorkflowJoinDialog::updateMethod()
+{
+  vector<Resource*> order;
+  for (int pass = 0; pass < 2; pass++)
+    for (size_t i = 0; i < p_steps.size(); i++)
+      if ((p_role[i]->GetSelection() == 0) == (pass == 0)) order.push_back(p_steps[i]);
+  Resource *from = WorkflowSteps::methodSource(order, p_type);
+  p_method->Enable(from != 0);
+  if (!from) p_method->SetValue(false);
+  const string note = order.empty() ? string()
+      : WorkflowSteps::methodNote(from ? from : order[0], p_type);
+  p_methodNote->SetLabel(wxString::FromUTF8(note.c_str()));
+  p_methodNote->Wrap(460);
+}
+
+
+bool WorkflowJoinDialog::carryMethod() const
+{
+  return p_method->GetValue();
 }
 
 

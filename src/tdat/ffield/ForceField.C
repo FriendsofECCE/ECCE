@@ -36,6 +36,9 @@
 
 #include "tdat/TPerTab.H"
 #include "tdat/TAtm.H"
+#include "tdat/TBond.H"
+#include "tdat/ShapeData.H"
+#include "tdat/Fragment.H"
 #include "tdat/ForceField.H"
 #include "tdat/PBonds.H"
 #include "tdat/Angles.H"
@@ -90,6 +93,29 @@ enum effTypes { eAtomType=0, eCrossType, eBondType, eAngleType,
                 //  effTypeCount must be the last item in enum list
 // Note the ForceField does not do anything about Cross force fields
 
+//  UFF takes its atom types and torsions from the shape of each atom.  A
+//  molecule from SMILES has none, and a carbon can keep the shape it had
+//  before an atom was added or removed; both would be typed as the wrong
+//  hybridisation and a double bond would be left free to turn (#1498).
+//  Other shapes are kept: they may have been chosen for a metal.
+static void completeShapes(Fragment* chemsys)
+{
+  for (size_t i=0; i<chemsys->numAtoms(); i++) {
+    TAtm* atm = chemsys->atomRef(i);
+    size_t n = 0;
+    for (TBond* bond : atm->bondList()) if (bond->order() >= 1.0) n++;
+    // generateShape removes the bonds of an atom with more than ten.
+    if (n == 0 || n > 10) continue;
+    ShapeData::Shape shape = atm->shape();
+    bool stale = atm->atomicNumber() == 6 &&
+      ((n == 4 && shape != ShapeData::tetrahedral) ||
+       (n == 3 && shape != ShapeData::trigonalPlanar) ||
+       (n == 2 && shape != ShapeData::linear && shape != ShapeData::bent));
+    if (stale || shape == ShapeData::lone || shape == ShapeData::unknown)
+      chemsys->generateShape(atm);
+  }
+}
+
 // -----------------------
 // Public Member Functions
 // -----------------------
@@ -121,6 +147,7 @@ ForceField::ForceField(Fragment* chemsys, FFRules *rules,
   EE_ASSERT( chemsys, EE_FATAL,
 	     "Null Fragment pointer passed to ForceField constructor");
 
+  completeShapes(chemsys);
   p_coordinates = new FFCoordinates(chemsys->numAtoms(),3,
                                     chemsys->coordinates());
   
@@ -197,6 +224,7 @@ ForceField::ForceField(Fragment* chemsys, vector<int> *selection, FFRules *rules
   EE_ASSERT( chemsys, EE_FATAL,
 	     "Null Fragment pointer passed to ForceField constructor");
 
+  completeShapes(chemsys);
   p_coordinates = new FFCoordinates(chemsys->numAtoms(),3,
                                     chemsys->coordinates());
   

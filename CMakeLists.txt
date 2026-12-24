@@ -8659,6 +8659,12 @@ add_test(NAME dock_examples_residues COMMAND ${PYTHON3_EXECUTABLE}
 add_executable(smiles_test tests/tdat/smiles_test.C)
 target_link_libraries(smiles_test PRIVATE eccetdat ecceutil)
 add_test(NAME smiles COMMAND smiles_test ${CMAKE_SOURCE_DIR}/tests/tdat/smiles_corpus.txt)
+# #1498: Clean keeps, and restores, the plane of a ring double bond.
+add_executable(clean_double_bond_test tests/tdat/clean_double_bond_test.C)
+target_link_libraries(clean_double_bond_test PRIVATE eccetdat ecceutil)
+add_test(NAME clean_double_bond COMMAND clean_double_bond_test)
+set_tests_properties(clean_double_bond PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 
 # ------------------------------------------------------------------------
 # Windows: every program (GUI apps via ecce.rc) gets the UTF-8 ANSI-code-page

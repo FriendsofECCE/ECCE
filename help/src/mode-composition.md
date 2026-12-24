@@ -113,7 +113,9 @@ read again (import it again or rerun it).
 **Displace...** beside **Composition...** makes a new calculation next to
 the open one, with the structure moved along the selected mode or along all
 imaginary modes. This is the usual way off a saddle point: a structure with
-an imaginary frequency is displaced and optimised again.
+an imaginary frequency is displaced and optimised again. The new calculation is
+an optimisation with frequencies where the code has one, so that it shows
+whether the imaginary mode has gone.
 
 When an optimisation with frequencies (run type Optimisation + Frequencies)
 ends with imaginary modes smaller than 100 cm⁻¹ in magnitude, a line at the

@@ -1,3 +1,4 @@
+#include <memory>
 #include "util/BackgroundWork.H"
 #include "util/Spawn.H"
 #include "util/UnitDisplay.H"
@@ -8,6 +9,7 @@
 #include "dsm/TaskJob.H"
 #include "tdat/ResultsFromCalc.H"
 #include "tdat/TRunType.H"
+#include "tdat/TTheory.H"
 #include "dsm/VDoc.H"
 #include <cmath>
 #include <iostream>
@@ -124,22 +126,23 @@ static wxString softImaginaryNote(IPropCalculation *calc)
    PropVector *vec = calc ? (PropVector*) ResultsFromCalc::property(calc, "VIBFREQ") : 0;
    if (!ic || !vec || ic->runtype().name() != "GeoVib") return wxString();
    int n = 0;
-   double lowest = 0;
+   bool soft = false;
+   wxString all;
    for (int m = 0; m < vec->rows(); m++) {
       const double f = vec->value(m);
-      if (VibFrequency::isImaginary(f) && f > -100.0) {
-         n++;
-         if (f < lowest) lowest = f;
-      }
+      if (!VibFrequency::isImaginary(f)) continue;
+      n++;
+      if (f > -100.0) soft = true;
+      all += (all.empty() ? "" : ", ") +
+             wxString::Format(wxString::FromUTF8("\xe2\x88\x92%.0f"), -f);
    }
-   if (n == 0) return wxString();
+   if (!soft) return wxString();
+   all += wxString::FromUTF8(" cm\xe2\x81\xbb\xc2\xb9");
    const wxString tail = wxString::FromUTF8(
          ": the optimisation stopped at a saddle for a soft motion. "
          "Displace... below starts a new calculation off it.");
-   const wxString val = wxString::Format(wxString::FromUTF8("\xe2\x88\x92%.0f cm\xe2\x81\xbb\xc2\xb9"),
-                                         -lowest);
-   if (n == 1) return wxString::Format("1 small imaginary mode (%s)", val) + tail;
-   return wxString::Format("%d small imaginary modes (down to %s)", n, val) + tail;
+   if (n == 1) return "1 small imaginary mode (" + all + ")" + tail;
+   return wxString::Format("%d imaginary modes (", n) + all + ")" + tail;
 }
 
 static wxColour imaginaryColour()
@@ -2573,11 +2576,21 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
       for (int a = 0; a < nat; a++)
          nf->atomRef(a)->coordinates(xyz[3*a], xyz[3*a+1], xyz[3*a+2]);
       pt->fragment(nf);
+      //  The new run is made to see the imaginary mode gone, so it keeps the
+      //  frequencies where the code has a run type for both.
       TRunType rt;
       rt.name("Geometry");
+      std::unique_ptr<TTheory> theory(ic->theory());
+      const JCode *code = ic->application();
+      std::unique_ptr<vector<TRunType> > types(
+            code && theory ? code->runTypes(theory.get()) : 0);
+      if (types)
+         for (const TRunType& t : *types)
+            if (t.name() == "GeoVib") rt = t;
       ic->runtype(rt);
       //  Settings of the frequency step make no sense for an optimisation.
-      if (GUIValues *g = ic->guiparams()) {
+      GUIValues *g = rt.name() == "GeoVib" ? 0 : ic->guiparams();
+      if (g) {
          g->deletePrefix("ES.Runtype.Vibration.");
          ic->guiparams(g);
          delete g;
