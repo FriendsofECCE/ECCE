@@ -1296,6 +1296,7 @@ void MDEdBase::doQuit(bool force, bool notifyEditor)
             saveModelAndInputFile(task);
          } catch (EcceException& ex) {
             p_feedback->setMessage(ex.what(), WxFeedback::ERROR);
+            return;   // not stored: closing would lose the edit (#1291)
          }
       } else if (status == wxID_CANCEL) {
          // abort the quit - not sure if this will cause problems...

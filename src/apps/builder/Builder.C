@@ -5659,8 +5659,7 @@ bool Builder::doSave()
       fprintf(stderr, "BUILDER: save goes to Save As\n");
       return true;
     }
-    doSaveAs();
-    return true;
+    return doSaveAs();
   }
   wxBusyCursor busy;
 
@@ -5728,8 +5727,9 @@ bool Builder::doSave()
 }
 
 
-void Builder::doSaveAs(const bool& imagesOnly)
+bool Builder::doSaveAs(const bool& imagesOnly)
 {
+  bool stored = false;
   SaveExperimentAsDialog dialog(this);
   if (imagesOnly) {
     dialog.setSaveAsFilterIndex(dialog.getImageIndex());
@@ -5739,6 +5739,7 @@ void Builder::doSaveAs(const bool& imagesOnly)
     if (dialog.canSave()) {
       string context;
       if (dialog.doSave(getSG()->getFragment(), context)) {
+        stored = true;
         if (CalculationFactory::canOpen(context)) {
           string lastContext = p_calculation->getURL();
           setContext(context);
@@ -5791,6 +5792,7 @@ void Builder::doSaveAs(const bool& imagesOnly)
       delete file;
     }
   }
+  return stored;
 }
 
 
@@ -10237,12 +10239,16 @@ void Builder::quit(const bool& allowCancel)
       setContext(iter->first); // to show GUI to user
       ret = dlg.ShowModal();
       if (ret == wxID_YES) {
+        bool saved = false;
         //  Submitted after the edit: only a copy can keep the change.
         if (dynamic_cast<DefaultCalculation*>(p_calculation) || isReadOnly()) {
-          doSaveAs();
+          saved = doSaveAs();
         } else {
-          doSave();
+          saved = doSave();
         }
+        //  Not stored after all (Save As dismissed, a refusal): closing
+        //  would lose the edit, so it counts as Cancel (#1291).
+        if (!saved && allowCancel) ret = wxID_CANCEL;
       }
       if (ret == wxID_CANCEL) {
         break;
