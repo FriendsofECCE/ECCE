@@ -2033,6 +2033,36 @@ quit
           "Save writes the new code and keeps the others")
 
 
+def codes_add_cut_short(tmp, display, build):
+    print("codes tab: Add code says when a search did not finish")
+    if shutil.which("crest") or glob.glob("/opt/[Cc][Rr][Ee][Ss][Tt]*") or \
+            glob.glob("/usr/local/[Cc][Rr][Ee][Ss][Tt]*"):
+        print("  SKIP: this machine has CREST")
+        return
+    e = Env(tmp, "codes-add-cut")
+    tool_machine(e)
+    root = os.path.join(tmp, "add-cut")
+    os.makedirs(os.path.join(root, "init"))
+    #  A list of modules that takes longer than the window waits.
+    write(os.path.join(root, "init", "sh"), "module() { sleep 90; }\n")
+    write(os.path.join(e.ue, "CONFIG.stubm"), "nwchem: /opt/nwchem\n")
+    extra = dict(LOCALUSER, PATH=os.defpath, MODULESHOME=root,
+                 HOME=os.path.join(tmp, "add-cut"), LMOD_PKG="", LMOD_CMD="")
+    p = run(display, build, e, """
+select stubm
+tab codes
+click code:add
+set add:code CREST
+click add:look
+wait-add
+expect contains add:report 'The search of the modules did not finish'
+expect contains add:report 'no answer within'
+expect contains add:report 'It may still be there'
+quit
+""", extra=extra)
+    clean(p, "Add code: a search cut short is not \"not found\"")
+
+
 def codes_pngs(tmp, display, build, out):
     print("codes tab PNGs")
     os.makedirs(out, exist_ok=True)
@@ -3099,6 +3129,7 @@ def main():
             codes_skeleton(tmp, disp, build)
             codes_find(tmp, disp, build)
             codes_add(tmp, disp, build)
+            codes_add_cut_short(tmp, disp, build)
             mlp_setup(tmp, disp, build)
             find_before_save_with_stale_prefs(tmp, disp, build)
             discovery(tmp, disp, build)
