@@ -3369,6 +3369,10 @@ set_tests_properties(gmxanalysis_conductivity_charges PROPERTIES TIMEOUT 120 SKI
 add_test(NAME gmxanalysis_rmsd_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/rmsd_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_rmsd_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1146: a protein of several chains, followed through the box, without gmx on the PATH.
+add_test(NAME gmxanalysis_whole_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/whole_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_whole_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_executable(pull_analysis_test tests/pull/pull_analysis_test.C src/apps/builder/PullAnalysis.C)
 target_include_directories(pull_analysis_test PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME pull_analysis COMMAND pull_analysis_test)

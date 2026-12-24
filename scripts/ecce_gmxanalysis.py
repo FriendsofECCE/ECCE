@@ -345,16 +345,39 @@ def read_topology(gmx, tpr, extra=None):
     return atoms
 
 
-def run_pbc(calc):
-    """The pbc of the run's stored .mdp; xyz, the default of GROMACS, without one."""
+def run_mdp(calc):
+    """The text of the run's stored .mdp, empty without one."""
     for d in (os.path.join(calc, "Outputs"), os.path.join(calc, "Inputs"), calc):
         for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
             if n.endswith(".mdp"):
                 with open(os.path.join(d, n), errors="replace") as h:
-                    m = re.search(r"^\s*pbc\s*=\s*(\w+)", h.read(), re.M | re.I)
-                if m:
-                    return m.group(1).lower()
-    return "xyz"
+                    return h.read()
+    return ""
+
+
+def run_pbc(calc):
+    """The pbc of the run; xyz, the default of GROMACS, where it is not said."""
+    m = re.search(r"^\s*pbc\s*=\s*(\w+)", run_mdp(calc), re.M | re.I)
+    return m.group(1).lower() if m else "xyz"
+
+
+def pull_groups(calc, atoms):
+    """The atoms (from 0) of the two groups a pull or an umbrella holds apart,
+    [] when the run has none.  Groups as gromacs.mkndx makes them."""
+    mdp = run_mdp(calc)
+    says = dict((k.lower().replace("_", "-"), v) for k, v in
+                re.findall(r"^[ \t]*(pull[\w-]*)[ \t]*=[ \t]*([^;\n]*?)[ \t]*(?:;.*)?$", mdp, re.M | re.I))
+    pair = says.get("pull-coord1-groups", "").split()
+    if says.get("pull", "no").lower() != "yes" or len(pair) != 2:
+        return []
+    made = dict((n.lower(), d.split()) for n, d in
+                re.findall(r"^;[ \t]*ecce-group[ \t]+(\S+)[ \t]*=[ \t]*(.+?)[ \t]*$", mdp, re.M))
+    out = []
+    for g in pair:
+        name = says.get("pull-group%s-name" % g, "")
+        parts = made.get(name.lower(), [name])
+        out.append([i for i, a in enumerate(atoms) if a[1] in parts or "mol:" + a[0] in parts])
+    return out if out[0] and out[1] else []
 
 
 # Bond functions that hold two atoms together, as BONDED: 10 is a restraint.
@@ -454,6 +477,7 @@ def topology(calc, gmx, extra=None):
         atoms = read_pp(pp, extra)
         if extra is not None:
             extra["pbc"] = run_pbc(calc)
+            extra["pull"] = pull_groups(calc, atoms)
         return atoms
     tpr = need(calc, "topol.tpr")["topol.tpr"]
     try:
@@ -726,6 +750,10 @@ def write_whole(gmx, atoms, extra, used):
         for i, j in extra["bonds"]:
             if mol[i] in touched:
                 h.write("bond %d %d\n" % (i + 1, j + 1))
+        for g, members in enumerate(extra.get("pull") or []):
+            for i in members:
+                if mol[i] in touched:
+                    h.write("pull %d %d %d %.9g\n" % (g + 1, i + 1, mol[i], atoms[i][4]))
 
 
 def whole_frames(gmx, traj, out, first=False):

@@ -81,32 +81,97 @@ class Whole
       return c;
     }
 
+    double apart(const Coords& now, size_t i, size_t j, const float box[3][3])
+    {
+      double d[3];
+      for (int k = 0; k < 3; k++) d[k] = now[3 * j + k] - p_centres[3 * i + k];
+      mdMinimumImage(d, box);
+      return d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    }
+
     //  The nearest molecule still loose joins those already placed, so that a
     //  chain of molecules longer than half the box stays together.
-    void gather(const float box[3][3])
+    void link(std::vector<size_t>& placed, std::vector<size_t> loose, const Coords& now,
+              const float box[3][3])
     {
-      const size_t n = p_start.size() - 1;
-      const Coords now = p_centres;
-      std::vector<bool> placed(n, false);
-      placed[0] = true;
-      for (size_t done = 1; done < n; done++) {
+      if (placed.empty() && !loose.empty()) {
+        placed.push_back(loose.front());
+        loose.erase(loose.begin());
+      }
+      while (!loose.empty()) {
         size_t from = 0, to = 0;
         double best = -1;
-        for (size_t i = 0; i < n; i++) {
-          if (!placed[i]) continue;
-          for (size_t j = 0; j < n; j++) {
-            if (placed[j]) continue;
-            double d[3];
-            for (int k = 0; k < 3; k++) d[k] = now[3 * j + k] - p_centres[3 * i + k];
-            mdMinimumImage(d, box);
-            const double r = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        for (size_t i : placed)
+          for (size_t j = 0; j < loose.size(); j++) {
+            const double r = apart(now, i, loose[j], box);
             if (best < 0 || r < best) { best = r; from = i; to = j; }
           }
-        }
         const Coords at = p_centres;
-        image(at, from, now, to, box);
-        placed[to] = true;
+        image(at, from, now, loose[to], box);
+        placed.push_back(loose[to]);
+        loose.erase(loose.begin() + to);
       }
+    }
+
+    void groupCentre(int group, const std::map<int, size_t>& slot, const Coords& now, double c[3])
+    {
+      double total = 0;
+      c[0] = c[1] = c[2] = 0;
+      for (const MdWholeAtoms::Pulled& p : p_a.pulled) {
+        const auto s = slot.find(p.molecule);
+        if (p.group != group || s == slot.end()) continue;
+        total += p.mass;
+        for (int k = 0; k < 3; k++)
+          c[k] += p.mass * (p_all[3 * p.index + k] + p_centres[3 * s->second + k] - now[3 * s->second + k]);
+      }
+      for (int k = 0; k < 3 && total > 0; k++) c[k] /= total;
+    }
+
+    //  Two groups held at a distance: GROMACS keeps that distance below half the
+    //  box, so it decides their images.  Linked by neighbours, a chain pulled off
+    //  one end of a stack would come back at the other end.
+    void gather(const float box[3][3])
+    {
+      const Coords now = p_centres;
+      std::map<int, size_t> slot;
+      for (size_t m = 0; m + 1 < p_start.size(); m++) slot[p_a.atoms[p_start[m]].molecule] = m;
+      std::vector<int> in(p_start.size() - 1, 0);      // bit 1, bit 2: holds atoms of that group
+      for (const MdWholeAtoms::Pulled& p : p_a.pulled) {
+        const auto s = slot.find(p.molecule);
+        if (s != slot.end()) in[s->second] |= p.group;
+      }
+      std::vector<size_t> rest, side[2];
+      bool shared = false;
+      for (size_t m = 0; m < in.size(); m++) {
+        (in[m] == 0 ? rest : side[in[m] == 2]).push_back(m);
+        if (in[m] == 3) shared = true;
+      }
+      std::vector<size_t> placed;
+      if (shared || side[0].empty() || side[1].empty()) {
+        std::vector<size_t> all;
+        for (size_t m = 0; m < in.size(); m++) all.push_back(m);
+        link(placed, all, now, box);
+        return;
+      }
+      link(placed, rest, now, box);
+      double closest[2] = {-1, -1};
+      for (int g = 0; g < 2; g++)
+        for (size_t i : placed)
+          for (size_t j : side[g]) {
+            const double r = apart(now, i, j, box);
+            if (closest[g] < 0 || r < closest[g]) closest[g] = r;
+          }
+      const int stays = closest[1] < closest[0] ? 1 : 0;
+      link(placed, side[stays], now, box);
+      std::vector<size_t> away;
+      link(away, side[1 - stays], now, box);
+      double c[3], d[3], to[3];
+      groupCentre(stays + 1, slot, now, c);
+      groupCentre(2 - stays, slot, now, to);
+      for (int k = 0; k < 3; k++) d[k] = to[k] - c[k];
+      mdMinimumImage(d, box);
+      for (size_t m : away)
+        for (int k = 0; k < 3; k++) p_centres[3 * m + k] += c[k] + d[k] - to[k];
     }
 
     const MdWholeAtoms& p_a;
@@ -180,6 +245,12 @@ bool readWholeAtoms(const std::string& path, MdWholeAtoms& a, std::string& error
       ok = bool(ls >> at.index >> at.molecule >> at.mass) && at.index > 0 && at.index <= a.natoms;
       at.index--;
       a.atoms.push_back(at);
+    } else if (what == "pull") {
+      MdWholeAtoms::Pulled p;
+      ok = bool(ls >> p.group >> p.index >> p.molecule >> p.mass) && (p.group == 1 || p.group == 2) &&
+           p.index > 0 && p.index <= a.natoms;
+      p.index--;
+      a.pulled.push_back(p);
     } else if (what == "bond") {
       ok = bool(ls >> i >> j) && i > 0 && j > 0 && i <= a.natoms && j <= a.natoms;
       bonded[i - 1].push_back(j - 1);
