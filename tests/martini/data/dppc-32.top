@@ -1,0 +1,24 @@
+; 16 DPPC in each leaflet, 480 water beads; the names of the beads only
+[moleculetype]
+  DPPC          1
+[atoms]
+   1     Q1   1  DPPC  NC3   1 	1.0
+   2     Q5   1  DPPC  PO4   2 	-1.0
+   3   SN4a   1  DPPC  GL1   3 	0
+   4   SN4a   1  DPPC  GL2   4 	0
+   5    SC1   1  DPPC  C1A   5 	0
+   6     C1   1  DPPC  C2A   6 	0
+   7     C1   1  DPPC  C3A   7 	0
+   8     C1   1  DPPC  C4A   8 	0
+   9    SC1   1  DPPC  C1B   9 	0
+  10     C1   1  DPPC  C2B  10 	0
+  11     C1   1  DPPC  C3B  11 	0
+  12     C1   1  DPPC  C4B  12 	0
+[ moleculetype ]
+  W  	    	1
+[ atoms ]
+ 1      W      1        W       W      1       0
+
+[ molecules ]
+DPPC       32
+W         480

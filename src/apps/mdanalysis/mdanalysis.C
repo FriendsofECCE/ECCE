@@ -46,6 +46,8 @@ void usage()
     "         [--from ps] [--to ps]\n"
     "g(r) and coordination number, density along an axis.  groups.txt: \"atoms N\",\n"
     "\"ref atom...\" and \"sel atom...\", or \"weight atom w\"; atoms from 0.\n"
+    "       mdanalysis --heights atoms.txt --traj file [--from ps] [--to ps] [--frames N]\n"
+    "z (nm) of the atoms listed (numbers from 0), a line per frame after \"frame ps Lx Ly Lz\".\n"
     "       mdanalysis --residence groups.txt --traj file [--cutoff nm] [--tstar ps]\n"
     "         [--from ps] [--to ps]\n"
     "residence time of the molecules of sel (one atom each) in the shell of ref.\n"
@@ -206,6 +208,33 @@ int runProfile(const std::string& list, const MdSource& traj, int axis, int slic
   return 0;
 }
 
+//  For analyses that code packs bring as scripts: they choose the atoms, this reads the file.
+int runHeights(const std::string& list, const MdSource& traj, double from, double to, long most)
+{
+  std::vector<int> atoms;
+  std::ifstream in(list.c_str());
+  for (int n; in >> n; ) atoms.push_back(n);
+  if (atoms.empty() || !in.eof()) return fail(list + " is not a list of atom numbers");
+  MdTrajectoryReader rd;
+  MdFrame fr;
+  std::string err;
+  if (!rd.open(traj, err)) return fail(err);
+  long done = 0;
+  while ((most <= 0 || done < most) && rd.next(fr, err)) {
+    if (fr.time < from - 1e-6 || fr.time > to + 1e-6 || fr.x.empty()) continue;
+    printf("frame %.10g %.6g %.6g %.6g\n", fr.time, fr.box[0][0], fr.box[1][1], fr.box[2][2]);
+    for (size_t i = 0; i < atoms.size(); i++) {
+      if (atoms[i] < 0 || atoms[i] >= fr.natoms)
+        return fail("the trajectory has " + std::to_string(fr.natoms) + " atoms, fewer than the topology");
+      printf(i ? " %.4f" : "%.4f", fr.x[3 * atoms[i] + 2] - fr.origin[2]);
+    }
+    printf("\n");
+    done++;
+  }
+  if (!err.empty()) return fail(err);
+  return done ? 0 : fail(traj.path + " has no frames in this time");
+}
+
 int runRmsd(const std::string& list, const std::string& ref, const std::string& traj,
             const RmsdOptions& opt)
 {
@@ -238,9 +267,10 @@ int runRmsf(const std::string& list, const std::string& ref, const std::string& 
 static int run(int argc, char **argv)
 {
   std::string topPath, mdp, vel, traj, outPath, err;
-  std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, residenceList, axis = "z";
+  std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, heightsList, residenceList, axis = "z";
   double bin = 0.002, rmax = 0;
   int slices = 50;
+  long frames = 0;
   HbondOptions hb;
   ResidenceOptions res;
   RmsdOptions rd;
@@ -283,6 +313,8 @@ static int run(int argc, char **argv)
     else if (a == "--tstar" && more) res.tstar = atof(argv[++i]);
     else if (a == "--rdf" && more) rdfList = argv[++i];
     else if (a == "--profile" && more) profileList = argv[++i];
+    else if (a == "--heights" && more) heightsList = argv[++i];
+    else if (a == "--frames" && more) frames = atol(argv[++i]);
     else if (a == "--bin" && more) bin = atof(argv[++i]);
     else if (a == "--rmax" && more) rmax = atof(argv[++i]);
     else if (a == "--axis" && more) axis = argv[++i];
@@ -337,6 +369,10 @@ static int run(int argc, char **argv)
     cond.to = to;
     if (!ionsPath.empty() && !readIons(ionsPath, cond.ions, err)) return fail(err);
     return runConductivity(conductivityList, source, cond);
+  }
+  if (!heightsList.empty()) {
+    if (traj.empty()) { usage(); return 2; }
+    return runHeights(heightsList, described ? sys.source : MdSource(traj), from, to, frames);
   }
   if (!rdfList.empty() || !profileList.empty()) {
     if (traj.empty()) { usage(); return 2; }
