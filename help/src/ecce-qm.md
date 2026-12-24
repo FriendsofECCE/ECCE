@@ -191,6 +191,10 @@ orbitals an excited electron occupies (3s and 3p of neon, for example) rather
 than the diffuse canonical virtuals. The MOs panel says when the virtual
 orbitals are IVO.
 
+Orbitals of equal energy, such as the three t₂ orbitals of methane or the π
+pairs of benzene, are lined up with the symmetry axes of the molecule; this
+changes only how they look, not the energy or the density.
+
 **Runtype Details** has a **Localised orbitals** tick box for every run type.
 It is ticked by default; unticked, the calculation does not localise the
 orbitals and the MOs panel has no **Localised MO** entry.
