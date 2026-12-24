@@ -14,6 +14,7 @@
 #include "viz/freeglut_font_data.H"
 #include "viz/ViewerText.H"
 #include "viz/AtomMeasureTorsion.H"
+#include "viz/MeasureLabels.H"
 #include "viz/EcceDispParam.H"
 #include "viz/SGFragment.H"
 #include "tdat/Measures.H"
@@ -227,6 +228,7 @@ void AtomMeasureTorsion::GLRender(SoGLRenderAction *action)
 {
   // Drawn after the atoms and bonds, so the label is never painted over.
   if (!action->isRenderingDelayedPaths()) {
+    MeasureLabels::announce();
     action->addDelayedPath(action->getCurPath()->copy());
     return;
   }
@@ -371,9 +373,9 @@ void AtomMeasureTorsion::GLRender(SoGLRenderAction *action)
   glColor3f(r,g,b);
 
 
-  p_labelPos = LabelPosition;
   p_labelLen = (int)strlen(buf);
-  glRasterPos3fv(LabelPosition.getValue());
+  p_labelPos = MeasureLabels::place(action, LabelPosition, p_labelLen);
+  glRasterPos3fv(p_labelPos.getValue());
   drawViewerText(fontOffset, buf);
 
   glEnable(GL_LIGHTING);

@@ -12,6 +12,7 @@
 #include "inv/misc/SoState.H"
 
 #include "viz/AtomMeasureAngle.H"
+#include "viz/MeasureLabels.H"
 #include "viz/freeglut_font_data.H"
 #include "viz/ViewerText.H"
 #include "viz/EcceDispParam.H"
@@ -260,6 +261,7 @@ void AtomMeasureAngle::GLRender(SoGLRenderAction *action)
 {
   // Drawn after the atoms and bonds, so the label is never painted over.
   if (!action->isRenderingDelayedPaths()) {
+    MeasureLabels::announce();
     action->addDelayedPath(action->getCurPath()->copy());
     return;
   }
@@ -397,9 +399,9 @@ void AtomMeasureAngle::GLRender(SoGLRenderAction *action)
   glDisable(GL_LIGHTING);
   glColor3f(r,g,b);
 
-  p_labelPos = LabelPosition;
   p_labelLen = (int)strlen(buf);
-  glRasterPos3fv(LabelPosition.getValue());
+  p_labelPos = MeasureLabels::place(action, LabelPosition, p_labelLen);
+  glRasterPos3fv(p_labelPos.getValue());
   drawViewerText(fontOffset, buf);
 
   glEnable(GL_LIGHTING);

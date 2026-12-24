@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builder: a click on a measure's number opens its edit prompt (#716).
+"""Builder: a click on a measure's number opens its edit prompt (#716), and
+does nothing else (#1500); two numbers on one bond don't overlap (#1499).
 
     tests/apps/builder_measure_label_test.py [--build DIR] [--keep]
 Headless on benzene.car through ECCE_BUILDER_SCRIPT.  Measure distance,
@@ -73,6 +74,33 @@ def main():
               "a click on the number opens the distance, angle and torsion "
               "prompts (%s)" % kinds)
         check("FAIL" not in text, "no script command failed")
+
+        #  In Atom mode a click on an atom adds one to it; the number of a
+        #  distance as short as this is drawn over its atoms.
+        lines = ["wait 3000", "zoom 0.15", "wait 500", "mode atom",
+                 "measure dist 1 2", "wait 1500", "measurelabels",
+                 "labelclick dist", "wait 500", "measurelabels", "quit"]
+        text = eb.runBuilder(s, env, wrappers, "atommode", lines)
+        atoms = re.findall(r"BUILDER: (\d+) atoms", text)
+        got = re.findall(r"BUILDER: measure popup (\w+)", text)
+        check(got == ["distance"] and len(atoms) == 2 and atoms[0] == atoms[1],
+              "in Atom mode the click opens the value and adds no atom "
+              "(%s, atoms %s)" % (got, atoms))
+
+        #  An angle whose legs are short on the screen, with a distance along
+        #  one of them and one across.
+        lines = ["wait 3000", "zoom 0.15", "wait 500",
+                 "measure dist 1 2", "measure angle 1 2 3", "measure dist 2 3",
+                 "wait 1500", "measurelabels", "quit"]
+        text = eb.runBuilder(s, env, wrappers, "overlap", lines)
+        box = [tuple(map(int, m)) for m in re.findall(
+            r"measure label at (-?\d+) (-?\d+) width (\d+)", text)]
+        clash = [(a, b) for i, a in enumerate(box) for b in box[i + 1:]
+                 if a[0] < b[0] + b[2] and b[0] < a[0] + a[2]
+                 and abs(a[1] - b[1]) < 15]
+        check(len(box) == 3 and not clash,
+              "three numbers close together can all be read (%s, overlapping %s)"
+              % (box, clash))
     finally:
         if display:
             display.__exit__(None, None, None)

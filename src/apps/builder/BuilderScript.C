@@ -1649,6 +1649,34 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                             : ViewerEvtHandler::ID_MEASURE_TORSION);
         GetEventHandler()->ProcessEvent(ev);
         wxTheApp->Yield(true);
+      } else if (w[0] == "measurelabels" && w.size() == 1 && getSG() && frag) {
+        //  Where each measure's number was drawn (pixels from the bottom left)
+        //  and how many atoms, open bonds included, the structure has.
+        const SbViewportRegion& vpr = p_viewer->getViewportRegion();
+        const SbViewVolume vv =
+            p_viewer->getCamera()->getViewVolume(vpr.getViewportAspectRatio());
+        const SbVec2s sz = vpr.getViewportSizePixels();
+        fprintf(stderr, "BUILDER: %d atoms\n", (int)frag->numAtoms());
+        SoGroup *top = getSG()->getTopLabel();
+        for (int i = 0; top && i < top->getNumChildren(); i++) {
+          SoNode *m = ((SoSeparator*)top->getChild(i))->getChild(0);
+          SbVec3f lp, d;
+          int len = 0;
+          if (m->isOfType(AtomMeasureDist::getClassTypeId())) {
+            lp = ((AtomMeasureDist*)m)->getLabelPosition();
+            len = ((AtomMeasureDist*)m)->getLabelLength();
+          } else if (m->isOfType(AtomMeasureAngle::getClassTypeId())) {
+            lp = ((AtomMeasureAngle*)m)->getLabelPosition();
+            len = ((AtomMeasureAngle*)m)->getLabelLength();
+          } else if (m->isOfType(AtomMeasureTorsion::getClassTypeId())) {
+            lp = ((AtomMeasureTorsion*)m)->getLabelPosition();
+            len = ((AtomMeasureTorsion*)m)->getLabelLength();
+          }
+          if (!len) continue;
+          vv.projectToScreen(lp, d);
+          fprintf(stderr, "BUILDER: measure label at %.0f %.0f width %d\n",
+                  d[0] * sz[0], d[1] * sz[1], 9 * len);
+        }
       } else if (w[0] == "labelclick" && w.size() == 2 && getSG()) {
         //  "labelclick dist|angle|torsion": a left click in the middle of the
         //  first such measure's number.  The popup logs instead of opening.

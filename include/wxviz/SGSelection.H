@@ -196,9 +196,11 @@ private:
   bool p_dragStarts;
   /** The press that is down is drawing a box. */
   bool p_banding;
+  bool p_measurePress;   // button 1 went down on a measure's number
   short p_bandX0, p_bandY0;
 
   void chooseGesture(SoHandleEventAction *action);
+  bool measureClick(SoHandleEventAction *action);
   bool atomSelected(int atom) const;
   void showBand(bool on, short x1 = 0, short y1 = 0);
 
