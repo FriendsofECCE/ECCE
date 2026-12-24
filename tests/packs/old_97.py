@@ -22,8 +22,9 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / 'tools' / 'packs'))
 import build_pack                                    # noqa: E402
 
-# v9.7.0 by its commit: a clone without tags has it too.
-RELEASE = '9446b406c4bf3e38b2a8efa3d97355e3f7bf42d8'
+# v9.7.0 by its commit: a clone without tags has it too.  Another release of the
+# 9.7 line: ECCE_UPGRADE_FROM=<tag or commit>.
+RELEASE = os.environ.get('ECCE_UPGRADE_FROM') or '9446b406c4bf3e38b2a8efa3d97355e3f7bf42d8'
 EXAMPLES = 'data/client/examples'
 NAMESPACE = 'http://www.emsl.pnl.gov/ecce:'
 

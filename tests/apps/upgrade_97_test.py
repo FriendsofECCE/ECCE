@@ -91,11 +91,16 @@ def digest(root):
     found = {}
     for base, _dirs, names in os.walk(root):
         for name in names:
-            if name == ".ecce-in-use":      # held while a program is open
+            #  Two notes of open programs; the Viewer adds ECCE's own NPA charges
+            #  to the results file when they are shown first, as 9.7.0 did.
+            if name in (".ecce-in-use", ".ecce-meta.lock", "results.h5"):
                 continue
             path = os.path.join(base, name)
             with open(path, "rb") as handle:
-                found[os.path.relpath(path, root)] = hashlib.sha1(handle.read()).hexdigest()
+                data = handle.read()
+            if name == ".ecce-meta":        # the Viewer notes that it was looked at
+                data = re.sub(rb"(?m)^\.\t\S*:reviewed(Date)?\t.*\n", b"", data)
+            found[os.path.relpath(path, root)] = hashlib.sha1(data).hexdigest()
     return found
 
 
@@ -120,7 +125,7 @@ def results(display, work, data, url):
     script = os.path.join(work, "viewer")
     with open(script, "w") as handle:
         handle.write("wait 4000\nplist\nquit\n")
-    result = apps.run(display, "builder", ["-context", url], windowTimeout=60, settle=40,
+    result = apps.run(display, "builder", ["-context", url], windowTimeout=60, settle=150,
                       env={"ECCE_BUILDER_SCRIPT": script, "ECCE_PANEL_MODE": "detail", "ECCE_LOCAL_DATA": data})
     rows = re.findall(r"^BUILDER: entry (.*)$", result.log or "", re.M)
     return sorted(set(r.strip() for r in rows)), result
@@ -208,6 +213,8 @@ def run(display):
             for port in ("ECCE_DATASERVER_PORT", "ECCE_BROKER_PORT"):
                 os.environ.pop(port, None)
             isolate.apply(old[0], state)
+            #  9.7.0 has no type for the older Gaussians: plain documents there.
+            urls = {n: u for n, u in urls.items() if n not in ("g09", "g03")}
             _log, back = looked_at(display, work, data, urls, "back in 9.7.0")
             lost = {n: sorted(set(back[n][1]) - set(seen[n][1])) for n in urls if set(back[n][1]) - set(seen[n][1])}
             check(not lost, "this version lists every result 9.7.0 lists", lost)

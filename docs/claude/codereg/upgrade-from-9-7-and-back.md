@@ -21,7 +21,8 @@ editor replaces one that its list lacks by another (`CalcEd::setRuntype`).
 
 **An older ECCE on newer data**, read from the sources of 9.7.0:
 - A calculation of a code it lacks (LAMMPS, ECCE-MD, ECCE-PW) is shown as a plain
-  document (`ResourceDescriptor::getResourceType`); it cannot be opened.
+  document (`ResourceDescriptor::getResourceType`); it cannot be opened. So were
+  the calculations of Gaussian 09 and 03 in 9.7.0; with their packs they open.
 - A run type it lacks (NEB and NEB-CI of ORCA and CP2K, the two-ends search of
   ECCE-QM) becomes another run type in its editor, and saving stores that.
 - New keys (`launch_gpus`, `launch_gputype`, `inputfacts`, `Codes.Offered`, the
