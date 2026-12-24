@@ -442,7 +442,15 @@ Made createFromTemplate(const EcceURL& folder, const std::string& name,
   m.url = o.url;
   Resource *r = EDSIFactory::getResource(EcceURL(m.url));
   ICalculation *calc = dynamic_cast<ICalculation*>(r);
-  if (!calc) { m.why = "the copy is not a calculation"; return m; }
+  //  Leave nothing behind that still carries the template's deck: the copy is
+  //  Created, so it cannot be launched, but a stale deck on disk reads as this
+  //  member's own.
+  if (!calc) {
+    m.why = "the copy is not a calculation";
+    if (r) r->remove();
+    m.url.clear();
+    return m;
+  }
   GUIValues *ng = calc->guiparams();
   if (!ng) ng = new GUIValues;
   // The ligand is not the template's, so its atoms are not either; the deck the copy
