@@ -227,6 +227,7 @@ void NWChemMDModelXMLizer::deserialize(const string& data,
           if (value.length() > 0) {
             cmodel->setUseSHAKE((bool)atoi(value.c_str()));
           }
+          cmodel->setAllBonds(atoi(getTagValue(croot, "AllBonds").c_str()) == 1);
           value = getTagValue(croot, "MaxSolventIter");
           if (value.length() > 0) {
             cmodel->setMaxSolventIter(atoi(value.c_str()));
@@ -1085,6 +1086,10 @@ void NWChemMDModelXMLizer::dumpConstraint(ConstraintModel *model, ostream &os)
 {
   os << "    <UseSHAKE>" << model->getUseSHAKE()
      << "</UseSHAKE>" << endl;
+  // Beside UseSHAKE, so that a file without it reads as before.
+  if (model->getAllBonds()) {
+    os << "    <AllBonds>1</AllBonds>" << endl;
+  }
   if (model->getMaxSolventIter() != model->MAXSLVITER ||
       model->getMaxSoluteIter() != model->MAXSLUITER) {
     os << "    <MaxSolventIter>" << model->getMaxSolventIter()

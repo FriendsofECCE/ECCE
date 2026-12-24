@@ -64,6 +64,7 @@
 #include "wxgui/WxFeedback.H"
 #include "wxgui/WxJMSMessageDispatch.H"
 
+#include "wxgui/ConstraintPanel.H"
 #include "wxgui/GromacsInputsPanel.H"
 #include "wxgui/GromacsRunPanel.H"
 #include "wxgui/WindowShot.H"
@@ -231,6 +232,7 @@ void MDEdBase::startTestHook()
  * inputs-warning       "shown" while the missing-inputs warning is in the message area
  * run                  what the Run settings page holds
  * run-set <field> <v>  set a field of that page as the user would (\n = newline)
+ * bonds [none|h-bonds|all-bonds]   the Constraints page of a GROMACS task: shown or chosen
  * launch               whether the Launch button is enabled
  * resume               "on" or "off": the continue-from-previous-task setting
  * title                the window's title
@@ -310,6 +312,12 @@ string MDEdBase::runTestCommand(const string& line)
       size_t bs;
       while ((bs = val.find("\\n")) != string::npos) val.replace(bs, 2, "\n");
       return p_gmxRun->setField(arg.substr(0, sp), val);
+   } else if (cmd == "bonds") {
+      for (size_t i = 0; p_isGromacs && i < p_notebook->GetPageCount(); i++) {
+         ConstraintPanel *p = dynamic_cast<ConstraintPanel*>(p_notebook->GetPage(i));
+         if (p != 0) return p->gromacsBonds(arg);
+      }
+      return "no Constraints page of a GROMACS task";
    } else if (cmd == "verify-checks") {
       string out = checkText();
       for (size_t i; (i = out.find('\n')) != string::npos;) out.replace(i, 1, " | ");
@@ -1120,6 +1128,28 @@ WxFeedback& MDEdBase::getFeedback()
 {
    return *p_feedback;
 }
+
+string MDEdBase::extraMdpValue(const string& key) const
+{
+   const InteractionModel *im = getMDModel().getInteractionModel();
+   if (!p_isGromacs || im == 0) return "";
+   auto trim = [](const string& s) {
+      const size_t b = s.find_first_not_of(" \t\r");
+      return b == string::npos ? string() : s.substr(b, s.find_last_not_of(" \t\r") - b + 1);
+   };
+   std::istringstream in(im->getGromacsRun().extraMdp);
+   string line, value;
+   while (std::getline(in, line)) {
+      line = line.substr(0, line.find(';'));
+      const size_t eq = line.find('=');
+      if (eq == string::npos) continue;
+      string name = trim(line.substr(0, eq));            // grompp takes - and _ and any case
+      for (char& c : name) c = c == '_' ? '-' : (char)tolower((unsigned char)c);
+      if (name == key) value = trim(line.substr(eq + 1));
+   }
+   return value;
+}
+
 
 void MDEdBase::notifyChange()
 {

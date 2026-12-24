@@ -76,6 +76,7 @@ class MDEdBase: public MDEdBaseGUI,
       virtual bool isUnsavedState();
       virtual WxFeedback& getFeedback();
       virtual void notifyChange();
+      virtual string extraMdpValue(const string& key) const;
 
 
       // FeedbackSaveHandler virtuals

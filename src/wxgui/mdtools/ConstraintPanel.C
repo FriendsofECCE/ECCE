@@ -47,6 +47,9 @@ static const wxString ATOMREGEXP = "[0-9]+:_[a-z,A-Z]+";
 ConstraintPanel::ConstraintPanel(MDPanelHelper *helper )
 {
    p_helper = helper;
+   p_model = 0;
+   p_gmxRow = 0;
+   p_gmxBonds = 0;
 }
 
 ConstraintPanel::ConstraintPanel( MDPanelHelper *helper, wxWindow* parent,
@@ -56,6 +59,24 @@ ConstraintPanel::ConstraintPanel( MDPanelHelper *helper, wxWindow* parent,
 {
    p_helper = helper;
    p_fragSummary = (FragmentSummary*)0;
+   p_model = 0;
+
+   p_gmxRow = new wxPanel(this, wxID_ANY);
+   wxArrayString items;
+   items.Add(_("None"));
+   items.Add(_("Bonds with hydrogen (h-bonds)"));
+   items.Add(_("All bonds (all-bonds)"));
+   p_gmxBonds = new ewxChoice(p_gmxRow, wxID_ANY, wxDefaultPosition, wxDefaultSize, items);
+   wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+   row->Add(new wxStaticText(p_gmxRow, wxID_ANY, _("Bonds held at fixed length:")),
+            0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
+   row->Add(p_gmxBonds, 0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
+   p_gmxRow->SetSizer(row);
+   p_constraintVSizer->Insert(0, p_gmxRow, 0, wxALIGN_LEFT | wxALL, 0);
+   p_gmxRow->Hide();
+   p_gmxBonds->Bind(wxEVT_CHOICE, &ConstraintPanel::OnGromacsBonds, this);
+   // The extra lines are typed on another page: follow them while shown.
+   p_gmxBonds->Bind(wxEVT_UPDATE_UI, [this](wxUpdateUIEvent&) { showGromacsBonds(); });
 }
 
 ConstraintPanel::~ConstraintPanel()
@@ -168,6 +189,7 @@ void ConstraintPanel::refreshGUI()
   check->SetValue(model->getHeavyAtomsOnly());
   check = ((ewxCheckBox*)FindWindow(ID_CHECKBOX_CONST_PERM));
   check->SetValue(model->getPermanentOption());
+  showGromacsBonds();
 
   //Restore fix atom commands
   vector<string> cmds;
@@ -513,12 +535,57 @@ void ConstraintPanel::OnButtonConstClearClick( wxCommandEvent& event )
 
 void ConstraintPanel::applyGromacsProfile(bool g)
 {
-  // Only the switch is kept: it becomes constraints = h-bonds.  The
-  // iteration counts, tolerances and fixed atoms are NWChem's SHAKE and
-  // its atom selection, and fixing atoms would need an index file.
-  wxWindow *keep = FindWindow(ID_CHECKBOX_CONST_USESHK);
-  GromacsProfile::showAllBut(this, keep, !g);
-  GromacsProfile::label(keep, g ? _("Constrain bonds to hydrogen atoms (h-bonds)")
-                                : _("Use SHAKE Constraints:"));
+  // GROMACS gets one choice of its own.  The iteration counts, tolerances
+  // and fixed atoms are NWChem's SHAKE and its atom selection, and fixing
+  // atoms would need an index file.
+  GromacsProfile::showAllBut(this, p_gmxRow, !g);
+  GromacsProfile::show(p_gmxRow, g);
+  if (g) showGromacsBonds();
   GromacsProfile::relayout(this);
+}
+
+
+void ConstraintPanel::showGromacsBonds()
+{
+  if (p_gmxBonds == 0 || p_model == 0) return;
+  const wxString line = wxString::FromUTF8(p_helper->extraMdpValue("constraints").c_str());
+  const unsigned int own = 3;                 // the entries the user can choose
+  if (line.empty()) {
+    if (p_gmxBonds->GetCount() > own) p_gmxBonds->Delete(own);
+    const int now = !p_model->getUseSHAKE() ? 0 : (p_model->getAllBonds() ? 2 : 1);
+    if (p_gmxBonds->GetSelection() != now) p_gmxBonds->SetSelection(now);
+  } else {
+    // The extra line wins in the .mdp, so the field shows it and rests.
+    const wxString text = wxString::Format(_("%s (extra .mdp line on Run settings)"), line);
+    if (p_gmxBonds->GetCount() == own) p_gmxBonds->Append(text);
+    else if (p_gmxBonds->GetString(own) != text) p_gmxBonds->SetString(own, text);
+    if (p_gmxBonds->GetSelection() != (int)own) p_gmxBonds->SetSelection(own);
+  }
+  if (p_gmxBonds->IsThisEnabled() != line.empty()) p_gmxBonds->Enable(line.empty());
+}
+
+
+void ConstraintPanel::OnGromacsBonds(wxCommandEvent&)
+{
+  const int n = p_gmxBonds->GetSelection();
+  if (n < 0 || n > 2) return;
+  p_model->setUseSHAKE(n != 0);
+  p_model->setAllBonds(n == 2);
+  p_helper->setSaveState(true);
+}
+
+
+string ConstraintPanel::gromacsBonds(const string& choice)
+{
+  if (p_gmxBonds == 0) return "no such field";
+  showGromacsBonds();
+  if (!choice.empty()) {
+    const int n = choice == "none" ? 0 : choice == "h-bonds" ? 1 : choice == "all-bonds" ? 2 : -1;
+    if (n < 0) return "not a choice";
+    if (!p_gmxBonds->IsEnabled()) return "set by an extra .mdp line";
+    p_gmxBonds->SetSelection(n);
+    wxCommandEvent event(wxEVT_CHOICE, p_gmxBonds->GetId());
+    OnGromacsBonds(event);
+  }
+  return string(p_gmxBonds->GetStringSelection().ToUTF8());
 }
