@@ -117,7 +117,7 @@ an imaginary frequency is displaced and optimised again. The new calculation is
 an optimisation with frequencies where the code has one, so that it shows
 whether the imaginary mode has gone.
 
-When an optimisation with frequencies (run type Optimisation + Frequencies)
+When an optimisation with frequencies (run type **GeoVib**)
 ends with imaginary modes smaller than 100 cm⁻¹ in magnitude, a line at the
 top of the panel says so: the optimisation stopped at a saddle for a soft
 motion, such as a methyl torsion. It is a warning only; **Displace...** along
