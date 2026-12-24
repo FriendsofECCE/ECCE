@@ -674,6 +674,10 @@ int UFFParams::initUFFIndex( int iatom ) const
       result ++;  // N_R
     } else if ( shape == ShapeData::pyramidal && hasDouble(iatom) ) {
       result += 2;  // N_2 sp2, not quite planar
+    } else if ( shape == ShapeData::bent && isResonant(iatom) ) {
+      result ++;    // N_R, pyridine
+    } else if ( shape == ShapeData::bent && hasDouble(iatom) ) {
+      result += 2;  // N_2, imine
     } else if ( shape == ShapeData::linear ) { // sp linear
       result += 3;
     }

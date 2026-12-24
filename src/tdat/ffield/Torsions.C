@@ -196,6 +196,13 @@ void Torsions::setTorsionParameters(void)
     int atomicNumber2 = (int)middleAtom2->atomicNumber();
     ShapeData::Shape shape1 = middleAtom1->shape();
     ShapeData::Shape shape2 = middleAtom2->shape();
+    // An imine or pyridine nitrogen has two neighbours in a plane: sp2.
+    if (atomicNumber1 == 7 && shape1 == ShapeData::bent &&
+        (parameterserver->hasDouble(iatom1) || parameterserver->isResonant(iatom1)))
+      shape1 = ShapeData::trigonalPlanar;
+    if (atomicNumber2 == 7 && shape2 == ShapeData::bent &&
+        (parameterserver->hasDouble(iatom2) || parameterserver->isResonant(iatom2)))
+      shape2 = ShapeData::trigonalPlanar;
 
     ////////////////////////////////////////////////////////////////////////
     // no torsions for central or terminal bonds of order < 1.0.  These
