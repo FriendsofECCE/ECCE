@@ -261,7 +261,7 @@ End=^\s*$
 # one of them (PDMatchBegin returns only the first match).  Both are
 # overwriting properties, so the last block read wins, which for
 # vc-relax is the converged cell.
-[STRESS][PRESSURE]
+[STRESS][PRESSURE][STRESSVEC]
 Script=qe.stress
 Begin=total\s+stress
 Frequency=all
