@@ -3,6 +3,7 @@
 // source is called and what it asks for is known to the pack alone.
 #include "wx/wxprec.h"
 #include "wx/wx.h"
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -211,6 +212,22 @@ bool GromacsPreparePanel::buildPack(bool withDialog, string& message)
   showPackText();
   changed();
   return true;
+}
+
+// Saved with another source: the beads would hide its atoms in the Viewer, and
+// the later tasks would take the settings and groups of the old topology.
+void GromacsPreparePanel::dropBuiltSystem()
+{
+  MdTask *t = task();
+  if (t == 0 || p_model == 0 || isPack() || p_model->builtWith().empty()) return;
+  Fragment none;
+  t->fragment(&none);
+  static const char *const old[] = { "topol.gmxmin", "conf.gmxmin", "index.ndx" };
+  const vector<string> names = t->getDataFileNames(JCode::AUXILIARY_INPUT);
+  for (const char *name : old)
+    if (std::find(names.begin(), names.end(), name) != names.end()) t->putInputFile(name, 0);
+  p_model->builtWith("");
+  p_model->builtText("");
 }
 
 // Test hook: a setting of the pack's dialog by its name, as a user's edit.

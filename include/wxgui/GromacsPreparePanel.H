@@ -48,6 +48,9 @@ class GromacsPreparePanel : public ewxPanel
       /** Show the model's values. */
       void refreshGUI();
 
+      /** At Save: a pack's system goes when the task has another source. */
+      void dropBuiltSystem();
+
       /** False, with the reason, while a field holds something unusable. */
       bool validate(string& why) const;
 

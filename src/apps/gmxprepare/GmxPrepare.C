@@ -240,6 +240,7 @@ void GmxPrepare::saveModelAndInputFile(MdTask *task)
       p_feedback->setMessage(why, WxFeedback::ERROR);
       return;
    }
+   p_panel->dropBuiltSystem();
    task->setTaskModel(p_model);
    setSaveState(false);
    if (p_feedback->getRunState() == ResourceDescriptor::STATE_READY) {

@@ -1713,6 +1713,8 @@ bool GromacsPreparePanel::storeMineral(const string& dir, string& message)
     return false;
   }
   detachMineral();
+  p_model->builtWith("");
+  p_model->builtText("");
   std::istringstream c(conf), tp(top);
   if (!t->putInputFile("conf.gmxmin", &c) || !t->putInputFile("topol.gmxmin", &tp)) {
     message = "The mineral could not be stored in the task.";

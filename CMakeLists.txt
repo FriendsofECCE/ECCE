@@ -3760,6 +3760,10 @@ add_test(NAME gromacs_input_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/input_check_test.py)
 set_tests_properties(gromacs_input_check PROPERTIES TIMEOUT 300)
+add_test(NAME gromacs_run_lines
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/run_lines_test.py)
+set_tests_properties(gromacs_run_lines PROPERTIES TIMEOUT 120)
 # #1497: the rigid waters of the bundled force fields.
 add_test(NAME minff_water_geometry
          COMMAND ${PYTHON3_EXECUTABLE}
@@ -7532,6 +7536,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_gromacs_prepare PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  # Prepare with a system built by a code pack, and the settings the later
+  # editors take from its topology (private Xvfb, no GROMACS); 77 without Xvfb.
+  add_test(NAME prepare_pack_source
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/prepare_pack_source_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(prepare_pack_source PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
   # The MD Optimize editor and the Organizer's editor button for a GROMACS
   # and an NWChem MD study (private Xvfb); skipped (77) without Xvfb.
   add_test(NAME launch_md_editors
