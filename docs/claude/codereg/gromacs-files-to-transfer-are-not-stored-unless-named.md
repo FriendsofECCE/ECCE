@@ -13,7 +13,7 @@ until #877 step 2 it never did: `traj.xtc ener.edr topol.tpr` were fetched
 into the job store's temp directory and deleted with it, silently. ORCA's
 `.gbw` only survives through the separate `RetainOutputFile` /
 `RetainAuxiliaryOutput` branch. `isMdResult()` now names the GROMACS
-files (`traj.xtc traj.trr ener.edr topol.tpr ecce_pp.top`); a new name added
+files (`traj.xtc traj.trr ener.edr topol.tpr ecce_pp.top`, and `wNN_*` of a job of umbrella windows); a new name added
 to Launch's list must be added there too, and to the monitor's
 `sizeLimitedFiles` if it can be large. A code with a `<code>.mdsystem` needs
 neither: its `trajectory` line is read in all three places (#1484). They land in `<calc>/Outputs/`, which is where

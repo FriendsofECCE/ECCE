@@ -10,6 +10,9 @@ this prints with --json.
                      the pull coordinate (frame, time, distance)
   ecce-umbrella extract <pull calc> --out DIR [same choices]
                      writes window_NN.gro (the whole system, box included)
+  ecce-umbrella pack --out gromacs.gmxwin --archive window_starts.gmxtgz
+                     [--eq A.mdp] --prod B.mdp N:DISTANCE:FILE.gro ...
+                     all windows as the input of one job (#1506)
   ecce-umbrella wham <window calc>... [--bins 200] [--temp 300]
                      [--begin PS] [--zero end|min|none] [--jacobian]
                      gmx wham on the windows' topol.tpr and pullf.xvg: the PMF

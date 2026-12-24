@@ -7464,6 +7464,19 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_umbrella_2beg PROPERTIES TIMEOUT 7200
                        SKIP_RETURN_CODE 77 LABELS long)
+  # All umbrella windows in one job (#1506), from a local folder and from a data server.
+  add_test(NAME launch_gromacs_windows_job
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gromacs_windows_job_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  add_test(NAME launch_gromacs_windows_job_server
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gromacs_windows_job_test.py
+                   --build ${CMAKE_BINARY_DIR} --server
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_gromacs_windows_job launch_gromacs_windows_job_server
+                       PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
   # The GROMACS run importer (#375): a finished run becomes a study whose
   # energies come from the job monitor's parse of the logs.
   add_test(NAME launch_gromacs_import

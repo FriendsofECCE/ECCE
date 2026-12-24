@@ -20,3 +20,5 @@ Each entry needs its own bracket name (`[IRCTRJF][IRCGEOM]`): the client
 looks the script up by the bracket text, and a duplicate overrides.
 The file is read beside the job output (the run directory), as `File=` is;
 on a scheduler host that is the shared run directory the monitor sees.
+`Join=` is another key: many small files made into one table, see
+[umbrella-windows-in-one-job-1506](umbrella-windows-in-one-job-1506.md).
