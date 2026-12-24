@@ -437,6 +437,8 @@
 {"umbrellaexport", TAB_SCRIPT},
 {"umbrellafind", TAB_SCRIPT},
 {"umbrellapage", TAB_SCRIPT},
+{"umbrellarunall", TAB_SCRIPT},
+{"umbrellaruns", TAB_SCRIPT},
 {"umbrellashot", TAB_SCRIPT},
 {"umbrellastate", TAB_SCRIPT},
 {"umbrellawham", TAB_SCRIPT},

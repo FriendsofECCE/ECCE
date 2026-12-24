@@ -2715,6 +2715,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         }
       } else if (w[0].compare(0, 8, "umbrella") == 0) {
         //  umbrellafind <spacing> [from to]; umbrellacreate <eq> <prod>;
+        //  umbrellarunall <eq> <prod> [open] (one job for all, open: with the Launcher); umbrellaruns;
         //  umbrellawham [jacobian] [noise=<kJ/mol>] [begin=<ps>]; umbrellaexport <path>; umbrellashot
         //  <png> [w h]; umbrellastate; umbrelladetails [close]; umbrellaclip (Pull Force panel > Umbrella sampling).
         PullPanel *pp = 0;
@@ -2734,6 +2735,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           fprintf(stderr, "BUILDER: umbrellacreate %s\n",
                   pp->umbrellaCreate(atoi(w[1].c_str()), atoi(w[2].c_str()))
                       ? "ok" : "failed");
+        } else if (w[0] == "umbrellarunall" && w.size() >= 3) {
+          string made;
+          const bool ok = pp->umbrellaRunAll(atoi(w[1].c_str()), atoi(w[2].c_str()), &made);
+          fprintf(stderr, "BUILDER: umbrellarunall %s %s\n", ok ? "ok" : "failed", made.c_str());
+          if (ok && w.size() > 3 && w[3] == "open") openLauncher(made);
+        } else if (w[0] == "umbrellaruns") {
+          //  the table of the windows' runs as the page shows it now
+          fprintf(stderr, "BUILDER: umbrellaruns %s\n", pp->runsText().utf8_str().data());
         } else if (w[0] == "umbrellawham") {
           bool jac = false;
           for (size_t k = 1; k < w.size(); k++) {

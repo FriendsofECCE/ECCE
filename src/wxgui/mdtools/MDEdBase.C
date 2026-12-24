@@ -44,6 +44,7 @@
 #include "tdat/AuthCache.H"
 #include "tdat/PropVector.H"
 
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/NWChemMDModel.H"
 #include "dsm/GromacsMDModel.H"
 #include "dsm/EDSIFactory.H"
@@ -362,6 +363,15 @@ void MDEdBase::createPanels()
 }
 
 
+/** The calculation that runs all umbrella windows (#1506): its input is not
+ * one run's .mdp, which is all a Save here could write. */
+static bool runsAllWindows(ITaskModel *model)
+{
+   Resource *task = model ? EDSIFactory::getResource(EcceURL(model->getUrl())) : 0;
+   return task && task->getProp(UmbrellaWindows::propName("role")) == "windows";
+}
+
+
 /**
  * Disable the gui depending on the state.
  * @param state new state that will be taking effect.
@@ -369,6 +379,15 @@ void MDEdBase::createPanels()
  */
 void MDEdBase::updateDisabledState(ResourceDescriptor::RUNSTATE state, bool forceMsg)
 {
+   const bool windows = runsAllWindows(p_model);
+   if (windows && !p_windowsSaid) {
+      p_feedback->setMessage("This calculation runs all umbrella windows in one job, with the settings of the pull run. They cannot be changed here: make it again on the Umbrella sampling page of the pull run.", WxFeedback::INFO);
+      p_windowsSaid = true;
+   }
+   if (windows && state < ResourceDescriptor::STATE_SUBMITTED) {
+      state = ResourceDescriptor::STATE_SUBMITTED;
+      forceMsg = false;
+   }
 
    if (p_gmxInputs != 0) {
       p_gmxInputs->setEditable(state < ResourceDescriptor::STATE_SUBMITTED);
@@ -433,7 +452,7 @@ void MDEdBase::doSaveButtonClick(wxCommandEvent &event)
  */
 void MDEdBase::saveModelAndInputFile(MdTask *task)
 {
-   if (task) {
+   if (task && !runsAllWindows(p_model)) {
       MDCompositeModel& model = getMDModel();
 
       // can throw an exception
@@ -694,6 +713,7 @@ string MDEdBase::inputText(MdTask *task)
 
 void MDEdBase::generateInputFile(MdTask *task)
 {
+   if (runsAllWindows(p_model)) return;
    std::istringstream ifs(inputText(task));
    const JCode *codecap = task->application();
 

@@ -76,19 +76,52 @@ On the **Umbrella sampling** page of the Pull Force panel (the **Pull run** page
    the trajectory, its time and its distance. A distance the pull passed
    too quickly to have a frame nearby is left out.
 3. Enter the **Equilibration steps** and **Production steps** per window and
-   click **Create window calculations**. ECCE adds two tasks per window to
+   click **Run all windows**. ECCE adds one calculation to the study,
+   `<pull>-windows`, and opens the Launcher on it with the machine settings of
+   the pull run. Submit it: one job runs the windows one after the other, each
+   with its equilibration and its production.
+4. The **time limit** in the Launcher covers all windows, not one. The Launcher
+   shows the sum, for example 46 × (100 + 500) ps = 27600 ps: find the speed
+   of the pull run (ns/day) in its log and allow for the whole.
+
+The table **Window runs** on the page has one row per window: its number, its
+distance, its state, how far its equilibration or production is, and the
+reason when it failed. It follows the job while it runs.
+
+- A window that fails does not stop the others. The calculation then ends as
+  Incomplete, and its message names the window, its distance and the reason.
+- When the job is stopped, by the time limit for example, the finished windows
+  are kept. A window that was running is `stopped` at the time shown, and the
+  ones after it are `not run`.
+- The run input, the pull force and distance, the last structure and the log of
+  each finished window come back. The trajectories stay on the machine.
+- The settings are those of the pull run with the pull rate set to 0. They
+  cannot be changed in the editor of `<pull>-windows`; to change the lengths,
+  make it again with **Run all windows**.
+- To fill a gap in the PMF later, find windows over that range and click **Run
+  all windows** again: the next calculation is `<pull>-windows-2`, and its
+  windows are numbered after the ones that exist.
+
+### One calculation per window
+
+**Create window calculations** makes separate tasks instead, which can run side
+by side on a cluster and be sent to different machines:
+
+1. Click **Create window calculations**. ECCE adds two tasks per window to
    the study, named after the pull run: `<pull>-w01-eq` (equilibration,
    starting from the frame) and `<pull>-w01` (production, continuing from
    it). They keep every setting of the pull run, with the pull rate set to
    0: each window is held at the distance its frame started with.
-4. In the Organizer, select the window tasks and choose **Run Mgmt > Launch
+2. In the Organizer, select the window tasks and choose **Run Mgmt > Launch
    Selected**. Windows are independent of each other and can run at the same
    time, on any machine.
 
 ## 3. The PMF
 
-When the production windows are complete, click **Run WHAM** on the same
-panel. ECCE runs `gmx wham` on each window's run input (`topol.tpr`) and pull
+When the windows are finished, click **Run WHAM** on the same
+panel. It takes every finished window, from **Run all windows** and from
+separate window calculations alike, and names the windows it had to leave out
+because they are not finished. ECCE runs `gmx wham` on each window's run input (`topol.tpr`) and pull
 force output (`pullf.xvg`). The text above the plots names the pull run whose
 windows are used. A study may be renamed, moved or copied: its windows then
 belong to the pull run in the same study, never to the one in the original.
@@ -193,10 +226,9 @@ done in ECCE.
    Check the force and distance plots, and **RMSD...** and **Radius of
    gyration...** for the chains.
 7. On the **Umbrella sampling** page: spacing 0.1 nm, **Find windows**, then
-   **Create window calculations** (equilibration and production steps as
-   wanted). Launch the -eq tasks, and each production task when its -eq is
-   Complete.
-8. **Run WHAM** when the production runs are Complete. Read the binding free
+   **Run all windows** (equilibration and production steps as wanted), and
+   submit `<pull>-windows` in the Launcher with a time limit for all windows.
+8. **Run WHAM** when it is Complete. Read the binding free
    energy as the depth of the deepest minimum below the plateau at large
    distance, if the PMF has levelled off; if a warning names a gap, add a
    window there and run WHAM again.
@@ -219,9 +251,9 @@ these steps. Each one is done in ECCE as follows.
 | Run them on a GPU | give the queue its GPUs in Register Machines (Queues tab, **GPUs**) and GROMACS its GPU modules (Codes tab), then set **GPUs:** in the Launcher, or `gpus=1:h100` with `ecce-launch`. mdrun gets `-nb gpu -pme gpu -bonded gpu` for MD (`auto` for PME and bonded when minimising), not `-update gpu`, which is unsafe with the pull code (see [GROMACS MD: run settings](gromacs-md-settings.md#running-on-gpus)) |
 | Force against time, RMSD and radius of gyration of the pull | **Pull Force** in the pull task's Properties: **Export .csv...** for the force, **RMSD...** and **Radius of gyration...** |
 | Choose the starting conformations (distance range and spacing) | **Umbrella sampling** page: **Spacing**, **From**, **To**, **Find windows** |
-| Equilibrate and run every window | **Create window calculations**, then **Run Mgmt > Launch Selected** (windows run side by side on a cluster) |
+| Equilibrate and run every window | **Run all windows** (one job, window after window), or **Create window calculations** and **Run Mgmt > Launch Selected** (windows run side by side on a cluster) |
 | WHAM, the histogram plot and the PMF | **Run WHAM**: the PMF and the histograms are on the page, **Details...** has each pair's overlap |
-| Gaps in the sampling | the warning names the distance. Run **Find windows** with a smaller spacing over that range and **Create window calculations** again: the new windows are numbered after the ones that exist. Launch them, then **Run WHAM** again |
+| Gaps in the sampling | the warning names the distance. Run **Find windows** with a smaller spacing over that range and **Run all windows** again: the new windows are numbered after the ones that exist. When they are finished, **Run WHAM** again |
 | Binding free energy | the deepest minimum of the PMF below its plateau at large distance, in the summary and in **Export .csv...** |
 
 Reading the binding free energy needs the PMF to level off at large distance.

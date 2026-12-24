@@ -278,6 +278,7 @@ using std::vector;
 #include <wx/spinctrl.h>
 #include <wx/accel.h>
 #include "wxgui/ToolTabs.H"
+#include "PullPanel.H"
 #include "wxgui/InProcessTools.H"
 #include "wx/stopwatch.h"
 #include "Builder.H"
@@ -9973,6 +9974,38 @@ void Builder::urlRemoveMCB(JMSMessage& msg)
  * MCB for runstate changes.
  * Only updates UI if the changed IPropCalculation is the current context.
  */
+void Builder::tellPullPanels(const string& url)
+{
+  if (!p_calculation) return;
+  for (PropertyPanel *p :
+       PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+    if (PullPanel *pull = dynamic_cast<PullPanel*>(p)) pull->taskChanged(url);
+}
+
+
+void Builder::openLauncher(const string& url)
+{
+  //  A tab or window of this program where there is one, else the gateway
+  //  starts the Launcher.
+  if (InProcessTools::handles(LAUNCHER)) {
+    JMSMessage *req = newMessage();
+    req->addProperty("appname", LAUNCHER);
+    req->addIntProperty("forcenew", 0);
+    req->addProperty("calcurl", url);
+    InProcessTools::open(*req);
+    delete req;
+    return;
+  }
+  Target gateway(GATEWAY, "");
+  JMSMessage *msg = newMessage(gateway);
+  msg->addProperty("appname", LAUNCHER);
+  msg->addIntProperty("forcenew", 0);
+  msg->addProperty("calcurl", url);
+  publish("ecce_get_app", *msg);
+  delete msg;
+}
+
+
 void Builder::urlStateMCB(JMSMessage& msg)
 {
   string urlstr = msg.getProperty("url");
@@ -9980,7 +10013,7 @@ void Builder::urlStateMCB(JMSMessage& msg)
   // if any of our calculations were affected by the state change
   // update the resource pool
   map<string, IPropCalculation*>::iterator iter = p_calculations.find(urlstr);
-  if (iter == p_calculations.end()) return;
+  if (iter == p_calculations.end()) { tellPullPanels(urlstr); return; }
 
   IPropCalculation *calc = iter->second;
   TaskJob * taskjob = dynamic_cast<TaskJob*>(calc);
@@ -10042,6 +10075,7 @@ void Builder::propertyChanged(const string& urlstr, const string& propName,
   PanelBuildGuard buildGuard(p_panelBuildDepth);
   // See if this change applies to one of our current calcs
   map<string, IPropCalculation*>::iterator iter = p_calculations.find(urlstr);
+  if (propName.compare(0, 11, "WINDOWSTATE") == 0) tellPullPanels(urlstr);
   if (iter == p_calculations.end()) return;
 
   bool needUpate = false;

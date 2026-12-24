@@ -420,6 +420,7 @@ class LaunchPanel : public WxLauncherGUI,
         string               p_filesStamp;       // of the machine and queue files shown
         bool                 p_launching = false; // launchCalc is running steps
         int                  p_launchGreyed = 0; // times the window was greyed in the last launch
+        string               p_noteShownFor;    // launch.note said for this one
         string               p_launchError;     // last step's failure, for the hook
  };
 

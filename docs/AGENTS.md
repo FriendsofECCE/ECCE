@@ -127,9 +127,9 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
 `thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
 `umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
-`umbrellashot` `umbrellastate` `umbrellawham` `undolabel` `uvvis` `vector`
-`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
-`watershell` `xrd`
+`umbrellarunall` `umbrellaruns` `umbrellashot` `umbrellastate` `umbrellawham`
+`undolabel` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
+`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -3890,6 +3890,30 @@ which only the name counts), so a study can be moved or copied. Files are looked
 folder, then in the folder itself. `gmx` is `--gmx`, else `$ECCE_GROMACS`,
 else `gmx` or `gmx_mpi` on PATH. `--json` is available for the Builder panel's
 use.
+
+**All windows in one job** (#1506). `Run all windows` on the Umbrella sampling
+page makes `<pull>-windows` in the pull run's study: a GROMACS Dynamics task
+whose input is `gromacs.gmxwin` with `window_starts.gmxtgz` (written by
+`ecce-umbrella pack`), launched like any other (`ecce-launch`). One job runs the
+windows one after the other, so the wall time must cover all of them; the task's
+property `ecce:launch.note` gives the sum of ps. Do not write a `gromacs.mdp`
+into it. In a script:
+
+- Organizer hook `umbrellarunall <pull url> <spacing> <from|-> <to|-> <eq steps>
+  <production steps>`: answers `ok <windows> | <url>`; `umbrellawindows` with the
+  same words makes one pair of tasks per window instead.
+- Builder script, Pull Force panel open: `umbrellarunall <eq> <prod> [open]`
+  (range from the page's fields; `open`: with the Launcher) and `umbrellaruns`,
+  the table as `number;distance;state;progress;reason;calculation`, rows
+  separated by ` | `.
+- State of each window without a window open: the calculation's property
+  `WINDOWSTATE` (`Props/WINDOWSTATE`), windows separated by `|`, each `number
+  distance state phase ps of-ps [reason]`, state waiting, running, done or
+  failed. With the job over, `running` means stopped at that ps, `waiting` never
+  run. A run with any window not done ends Incomplete.
+- Results: `Outputs/wNN_topol.tpr`, `wNN_pullf.xvg`, `wNN_pullx.xvg`,
+  `wNN_confout.gro`, `wNN_md.log`. `umbrellawham` takes the finished windows of
+  both kinds and names those left out.
 
 ### ecce-workflow
 

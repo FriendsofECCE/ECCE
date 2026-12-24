@@ -3,7 +3,7 @@ type: map
 title: "All umbrella windows in one job: gromacs.gmxwin, the per-window state files and Join= (#1506)"
 area: codereg
 section: "GROMACS"
-paths: [scripts/gensub, scripts/ecce_umbrella.py, scripts/eccejobmonitor, scripts/eccejobmonitor.pl, scripts/parsers/gromacs.desc, scripts/parsers/gromacs.windows, src/comm/commxt/Launch.C, src/comm/commxt/JobStore.C, include/comm/JobFailureReason.H, tests/gromacs_md/windows_job_test.py, tests/launch/gromacs_windows_job_test.py, tests/parsers/monitor_join_test.py]
+paths: [src/dsm/edsiimpl/UmbrellaWindows.C, src/apps/builder/PullPanel.C, src/apps/builder/Builder.C, src/wxgui/mdtools/MDEdBase.C, src/apps/launcher/LaunchPanel.C, tests/apps/umbrella_panel_test.py, scripts/gensub, scripts/ecce_umbrella.py, scripts/eccejobmonitor, scripts/eccejobmonitor.pl, scripts/parsers/gromacs.desc, scripts/parsers/gromacs.windows, src/comm/commxt/Launch.C, src/comm/commxt/JobStore.C, include/comm/JobFailureReason.H, tests/gromacs_md/windows_job_test.py, tests/launch/gromacs_windows_job_test.py, tests/parsers/monitor_join_test.py]
 issues: [1506, 762, 949]
 ---
 `ecce-umbrella pack` writes the input `gromacs.gmxwin` (one `%window N DIST
@@ -33,6 +33,20 @@ own so that an older ECCE stops at grompp instead of running one window.
   trap writes. JobStore's `cleanup()` then makes it Incomplete, with the
   finished windows; without the line it stays a system failure, and a cancel
   from ECCE stays Killed. A scheduler's time limit arrives as 305.
+- **The item** `<pull>-windows` (`UmbrellaWindows::createAll`) has
+  `ecce:umbrella.role` = `windows` and `ecce:umbrella.window` = its LAST
+  window's number, so that later windows are numbered on. The equilibration's
+  .mdp is made with the model of an Equilibrate task and its TaskType put into
+  the XML: the serializer writes the type of the task at the model's URL, which
+  is a Dynamics task. `apps_umbrella_panel` compares both .mdp with those of a
+  window task.
+- **The table on the page** is of another calculation than the panel's:
+  `Builder::tellPullPanels` passes WINDOWSTATE and state messages on, and the
+  panel reads the stored file again (a pooled task keeps its old property).
+- **The MD editor must not save the item** (`runsAllWindows` in MDEdBase.C): it
+  would write a `gromacs.mdp` beside the windows' input.
+- **Launcher text:** a task's `ecce:launch.note` is said once when the Launcher
+  opens on it while it is Ready.
 - **Comparing PMFs:** beyond the outer windows a PMF is made of tails and
   differs by many kJ/mol between equal runs; compare only over the range where
   windows sit.

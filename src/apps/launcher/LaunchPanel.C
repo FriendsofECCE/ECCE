@@ -3033,6 +3033,16 @@ void LaunchPanel::updateContext(const ResourceDescriptor::RUNSTATE& state)
         lastShown.clear();
     }
 
+    //  What the maker of the calculation wants said before it is launched,
+    //  such as what the time limit has to cover.
+    if (state == ResourceDescriptor::STATE_READY) {
+        const string note = p_taskJob->getProp(VDoc::getEcceNamespace() + ":launch.note");
+        if (!note.empty() && p_noteShownFor != p_taskJob->getURL().toString()) {
+            p_noteShownFor = p_taskJob->getURL().toString();
+            say(note, WxFeedback::INFO, false, true);
+        }
+    }
+
     this->refreshLaunchControls();
 }
 

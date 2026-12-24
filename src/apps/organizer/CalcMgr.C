@@ -3738,9 +3738,13 @@ void CalcMgr::runTestCommand(const string& line)
       newSeries(EcceURL(t), sources, &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
-    } else if (command == "umbrellawindows") {
+    } else if (command == "umbrellawindows" || command == "umbrellarunall") {
       // "umbrellawindows PULL_URL SPACING FROM|- TO|- EQ_STEPS PROD_STEPS":
       // the window calculations of #762; the names made, " | " between.
+      // "umbrellarunall ...": the same windows as one calculation (#1506),
+      // whose address is the answer.
+      const bool together = command == "umbrellarunall";
+      Resource *made = 0;
       std::istringstream args(calcName);
       string u, from, to;
       double spacing = 0.2;
@@ -3758,8 +3762,11 @@ void CalcMgr::runTestCommand(const string& line)
       if (dir.empty()) outcome = "failed: no temporary directory";
       else if (!pull) outcome = "failed: not a task";
       else if (!UmbrellaWindows::find(pull, spacing, from, to, dir, &windows, 0, &why) ||
-               !UmbrellaWindows::create(pull, windows, eq, prod, &names, &why))
+               !(together ? UmbrellaWindows::createAll(pull, windows, eq, prod, &made, &why)
+                          : UmbrellaWindows::create(pull, windows, eq, prod, &names, &why)))
         outcome = "failed: " + why;
+      else if (together)
+        outcome = "ok " + std::to_string(windows.size()) + " | " + made->getURL().toString();
       else {
         outcome = "ok " + std::to_string(windows.size());
         for (const string& n : names) outcome += " | " + n;

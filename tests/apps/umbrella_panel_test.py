@@ -113,6 +113,96 @@ def spacing_check():
     return bad
 
 
+def mdpLines(text):
+    """The settings of an .mdp without its comments, which carry the task's name."""
+    return [l.split(";")[0].split() for l in text.splitlines() if l.split(";")[0].strip()]
+
+
+def table(item, rows):
+    """The table the job keeps, as the job monitor stores it."""
+    with open(os.path.join(item, "Props", "WINDOWSTATE"), "w") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n'
+                '<string name="WINDOWSTATE" units="NA">%s</string>\n' % "|".join(rows))
+
+
+def runAll(s, org, display, env, wrappers, args, png, pull, sdir, base, wins, last):
+    """`<pull>-windows`: its input against the .mdp of the window tasks made
+    above, the table on the page while it runs, and WHAM over both kinds."""
+    ans = org.ask("umbrellarunall %s 0.04 0.24 1.2 %d %d" % (pull, EQ_STEPS, PROD_STEPS), 600)
+    m = re.match(r"ok (\d+) \| (file://\S+)", ans)
+    if not check(m is not None, "umbrellarunall made a calculation: %s" % ans[:160]):
+        return
+    n, url = int(m.group(1)), m.group(2)
+    item = where(url)
+    check(os.path.basename(item) == base + "-windows", "it is called %s-windows" % base)
+    check(s.driver("state", url)[1].strip() == "ready", "and is Ready")
+    check(sorted(os.listdir(os.path.join(item, "Inputs")))[:1] and
+          not os.path.exists(os.path.join(item, "Inputs", "gromacs.mdp")), "it holds no .mdp of one run")
+    deck = open(os.path.join(item, "Inputs", "gromacs.gmxwin")).read()
+    rows = [l.split() for l in deck.splitlines() if l.startswith("%window ")]
+    check(len(rows) == n and [int(r[1]) for r in rows] == list(range(last + 1, last + n + 1)),
+          "%d windows, numbered on from %d" % (n, last + 1))
+    sections = dict(p.split("\n", 1) for p in deck.split("%section ")[1:])
+    for name, task in (("equilibration", "-w01-eq"), ("production", "-w01")):
+        single = open(os.path.join(sdir, base + task, "Inputs", "gromacs.mdp")).read()
+        together = sections.get(name, "").replace("@ECCE_WINDOW_DISTANCE@", rows[0][2])
+        a, b = mdpLines(single), mdpLines(together)
+        diff = [x for x in a + b if (x in a) != (x in b)]
+        check(a and not diff, "the %s has the settings of a window task: %s" % (name, diff))
+
+    #  the job runs, then ends: six windows done, one failed, the rest never run
+    outputs = os.path.join(item, "Outputs")
+    os.makedirs(outputs, exist_ok=True)
+    os.makedirs(os.path.join(item, "Props"), exist_ok=True)
+    done = len(wins)
+    for i, w in enumerate(wins):
+        for f in os.listdir(w):
+            shutil.copy(os.path.join(w, f), os.path.join(outputs, "w%02d_%s" % (last + 1 + i, f)))
+    waiting = ["%s %s waiting - 0 0" % (r[1], r[2]) for r in rows]
+
+    def job():
+        time.sleep(14)
+        table(item, ["%s %s running equilibration 1 1" % (rows[0][1], rows[0][2])] + waiting[1:])
+        say("  setstate running: " + org.ask("setstate %s running" % url))
+        time.sleep(12)
+        table(item, ["%s %s done production 4 4" % (r[1], r[2]) for r in rows[:done]] +
+              ["%s %s failed production 2 4 a &lt;constraint&gt; failed" % (rows[done][1], rows[done][2])] +
+              waiting[done + 1:])
+        say("  setstate failed: " + org.ask("setstate %s failed" % url))
+    import threading
+    t = threading.Thread(target=job)
+    t.start()
+    text, shots = bo.runScript(
+        s, display, env, wrappers, ["-context", pull],
+        ["wait 5000", "umbrellapage", "umbrellaruns", "wait 14000", "umbrellaruns", "wait 14000",
+         "umbrellaruns", "wait 500", "shot runs", "umbrellawham", "umbrellastate", "wait 1000",
+         "shot whamall", "quit"],
+        png, "runall", {"ECCE_PANEL_MODE": args.panel_mode, "ECCE_OPEN_PANEL": "Pull Force",
+                        "ECCE_OPEN_PANEL_SIZE": "1000x1000"})
+    t.join()
+    seen = [[r.split(";") for r in l.split("umbrellaruns ", 1)[1].split(" | ")]
+            for l in text.splitlines() if l.startswith("BUILDER: umbrellaruns")]
+    if not check(len(seen) == 3 and all(len(r) == 6 for one in seen for r in one),
+                 "the table was read three times"):
+        say(text[-1500:])
+        return
+    states = [[r[2] for r in one if r[5] == base + "-windows"] for one in seen]
+    check(states[0] == ["not started"] * n, "before the start: %s" % states[0])
+    check(states[1] == ["running"] + ["waiting"] * (n - 1), "while it runs: %s" % states[1])
+    check(states[2] == ["done"] * done + ["failed"] + ["not run"] * (n - done - 1),
+          "at the end: %s" % states[2])
+    check(seen[2][done][3:5] == ["production 2 of 4 ps", "a <constraint> failed"],
+          "a failed window says how far and why: %s" % seen[2][done])
+    check(len(seen[2]) == n + last, "the windows with a task of their own are listed too")
+    wh = re.search(r"BUILDER: umbrellawham ok windows=\d+ pmf=1 hist=(\d+)", text)
+    check(wh and int(wh.group(1)) == 2 * done, "WHAM takes the finished windows of both kinds: %s"
+          % (wh.group(1) if wh else "none"))
+    if args.png:
+        for k in ("runs", "whamall"):
+            if k in shots:
+                shutil.copy(shots[k], os.path.splitext(args.png)[0] + "-" + k + ".png")
+
+
 def main():
     if spacing_check():
         return 1
@@ -339,6 +429,8 @@ def main():
         check(more[0].startswith("ok 1") and more[1:] == ["%s-w%02d-eq" % (base, n + 1),
                                                         "%s-w%02d" % (base, n + 1)],
               "a window added later continues the numbering: %s" % ans[:120])
+        # --- 5: all windows as one calculation (#1506) -----------------------
+        runAll(s, org, display, env, wrappers, args, png, pull, sdir, base, wins, n + 1)
     finally:
         if org:
             org.stop()

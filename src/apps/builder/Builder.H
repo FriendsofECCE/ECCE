@@ -697,6 +697,11 @@ class Builder: public BuilderGUI,
       void urlRenameMCB(JMSMessage& msg);
       void urlRemoveMCB(JMSMessage& msg);
       void urlStateMCB(JMSMessage& msg);
+      /** Open the Launcher on a calculation. */
+      void openLauncher(const string& url);
+      /** Another calculation of the study changed: the Umbrella sampling
+          page of a pull run shows the windows' runs. */
+      void tellPullPanels(const string& url);
       void propertyChangeMCB(JMSMessage& msg);
       /** What a property-change message does; also the script hook "propchange". */
       void propertyChanged(const string& url, const string& name,

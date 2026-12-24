@@ -1,6 +1,8 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -10,6 +12,7 @@
 #include "dsm/MdTask.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceType.H"
+#include "util/ResourceUtils.H"
 #include "dsm/Session.H"
 #include "dsm/TaskJob.H"
 #include "tdat/DynamicsModel.H"
@@ -52,24 +55,28 @@ static string readFile(const string& path)
   return all.str();
 }
 
-//  The editor's Save writes the .mdp (md.gmxtask, then ai.gromacs) and sets
-//  Ready; windows are many, so the same is done here and they can be launched
-//  with Launch Selected without opening each one.
-static bool writeInput(MdTask *task, GromacsMDModel& model, string *why)
+//  The .mdp of a model, made as the editor's Save does (md.gmxtask, then
+//  ai.gromacs).  The generator goes by the type the task has; `asType` puts
+//  another in its place.
+static bool makeMdp(MdTask *task, GromacsMDModel& model, const string& asType,
+                    string *mdp, string *why)
 {
   const JCode *codecap = task->application();
   string gen;
   if (codecap) codecap->get_string("TaskInputGenerator", gen);
-  const string inputFile = codecap ? codecap->getCodeFile(JCode::PRIMARY_INPUT).name() : "";
-  if (gen.empty() || inputFile.empty()) {
+  if (gen.empty()) {
     if (why) *why = "no input generator for " + task->getName();
     return false;
   }
   SFile *in = TempStorage::getTempFile();
   SFile *out = TempStorage::getTempFile();
   {
+    string xml = task->serializeModel(&model);
+    const size_t from = xml.find("<TaskType>"), to = xml.find("</TaskType>");
+    if (!asType.empty() && from != string::npos && to != string::npos)
+      xml.replace(from + 10, to - from - 10, asType);
     std::ofstream o(in->path().c_str());
-    o << task->serializeModel(&model);
+    o << xml;
   }
   Spawn::Options o;
   o.inputFile = in->path();
@@ -77,12 +84,8 @@ static bool writeInput(MdTask *task, GromacsMDModel& model, string *why)
   o.err = Spawn::CAPTURE;
   const Spawn::Result run = Spawn::run(
       Spawn::script(Ecce::codeFile(Ecce::CodeParsers, gen)), o);
-  bool ok = run.ok();
-  if (ok) {
-    std::ifstream ifs(out->path().c_str());
-    ok = task->putInputFile(inputFile, &ifs);
-  }
-  if (ok) task->setState(ResourceDescriptor::STATE_READY);
+  const bool ok = run.ok();
+  if (ok) *mdp = readFile(out->path());
   else if (why) {
     const string line = run.err.substr(0, run.err.find_first_of("\r\n"));
     *why = "the input of " + task->getName() + " could not be generated" +
@@ -91,6 +94,43 @@ static bool writeInput(MdTask *task, GromacsMDModel& model, string *why)
   in->remove(); delete in;
   out->remove(); delete out;
   return ok;
+}
+
+//  Windows are many: with the input written and Ready they can be launched
+//  with Launch Selected without opening each one.
+static bool writeInput(MdTask *task, GromacsMDModel& model, string *why)
+{
+  const JCode *codecap = task->application();
+  const string inputFile = codecap ? codecap->getCodeFile(JCode::PRIMARY_INPUT).name() : "";
+  string mdp;
+  if (!makeMdp(task, model, "", &mdp, why)) return false;
+  std::istringstream text(mdp);
+  if (inputFile.empty() || !task->putInputFile(inputFile, &text)) {
+    if (why) *why = "the input of " + task->getName() + " could not be stored";
+    return false;
+  }
+  task->setState(ResourceDescriptor::STATE_READY);
+  return true;
+}
+
+//  The pull task's model as a window has it: no pulling, held at `target`.
+static void windowModel(MdTask *pull, const string& url, double target,
+                        int steps, bool resume, GromacsMDModel *model)
+{
+  pull->getTaskModel(*model);
+  //  The input generator reads the task type from the model's URL.
+  model->setUrl(url);
+  if (InteractionModel *im = model->getInteractionModel()) {
+    GromacsRun run = im->getGromacsRun();
+    run.pullRate = 0;
+    run.pullInit = target;
+    im->setGromacsRun(run);
+  }
+  if (DynamicsModel *dm = model->getDynamicsModel()) {
+    dm->setEquilibrationSteps(0);
+    dm->setDataSteps(steps);
+    dm->setResumeOpt(resume);
+  }
 }
 
 //  One window task: linked after `from`, the pull task's model with no
@@ -115,20 +155,7 @@ static MdTask *makeTask(Session *session, ResourceType *type, MdTask *from,
   //  task's own values would otherwise reach the production one by way of
   //  the study's defaults, but the pull settings must be the pull task's.
   GromacsMDModel model(task->getContentType());
-  pull->getTaskModel(model);
-  //  The input generator reads the task type from the model's URL.
-  model.setUrl(task->getURL().toString());
-  if (InteractionModel *im = model.getInteractionModel()) {
-    GromacsRun run = im->getGromacsRun();
-    run.pullRate = 0;
-    run.pullInit = w.target;
-    im->setGromacsRun(run);
-  }
-  if (DynamicsModel *dm = model.getDynamicsModel()) {
-    dm->setEquilibrationSteps(0);
-    dm->setDataSteps(steps);
-    dm->setResumeOpt(resume);
-  }
+  windowModel(pull, task->getURL().toString(), w.target, steps, resume, &model);
   task->setTaskModel(&model);
 
   if (!groBytes.empty()) {
@@ -156,17 +183,37 @@ static MdTask *makeTask(Session *session, ResourceType *type, MdTask *from,
   return task;
 }
 
-bool UmbrellaWindows::create(MdTask *pull, const vector<Window>& found,
-                             int eqSteps, int prodSteps,
-                             vector<string> *names, string *why)
+static bool isPullRun(MdTask *pull, string *why)
 {
-  Session *session = pull ? pull->getSession() : 0;
-  if (!session) { if (why) *why = "the pull run is not in a study"; return false; }
+  if (!pull || !pull->getSession()) {
+    if (why) *why = "the pull run is not in a study";
+    return false;
+  }
   if (pull->getApplicationType() != ResourceDescriptor::AT_GROMACS ||
       pull->getContentType() != ResourceDescriptor::CT_MDDYNAMICS) {
     if (why) *why = "not a GROMACS Dynamics task";
     return false;
   }
+  return true;
+}
+
+//  Windows added later (to fill a gap in the PMF) continue the numbering,
+//  so that they do not collide with the names of the first batch.
+static int lastNumber(MdTask *pull)
+{
+  int last = 0;
+  for (const string role : { "eq", "prod", "windows" })
+    for (Resource *r : UmbrellaWindows::tasks(pull, role))
+      last = std::max(last, atoi(r->getProp(UmbrellaWindows::propName("window")).c_str()));
+  return last;
+}
+
+bool UmbrellaWindows::create(MdTask *pull, const vector<Window>& found,
+                             int eqSteps, int prodSteps,
+                             vector<string> *names, string *why)
+{
+  if (!isPullRun(pull, why)) return false;
+  Session *session = pull->getSession();
   ResourceType *eqType = typeNamed("gromacs_md_equilibrate");
   ResourceType *prodType = typeNamed("gromacs_md_dynamics");
   if (!eqType || !prodType) {
@@ -174,13 +221,8 @@ bool UmbrellaWindows::create(MdTask *pull, const vector<Window>& found,
     return false;
   }
   const string base = pull->getURL().getFilePathTail();
-  //  Windows added later (to fill a gap in the PMF) continue the numbering,
-  //  so that they do not collide with the names of the first batch.
   vector<Window> windows = found;
-  int last = 0;
-  for (const string role : { "eq", "prod" })
-    for (Resource *r : tasks(pull, role))
-      last = std::max(last, atoi(r->getProp(propName("window")).c_str()));
+  const int last = lastNumber(pull);
   for (size_t i = 0; i < windows.size(); i++) windows[i].number = last + 1 + (int)i;
   for (size_t i = 0; i < windows.size(); i++) {
     const Window& w = windows[i];
@@ -210,6 +252,224 @@ bool UmbrellaWindows::create(MdTask *pull, const vector<Window>& found,
   }
   session->saveLinkbase();
   return true;
+}
+
+//  Length of a run in ps, from its .mdp.
+static double lengthOf(const string& mdp)
+{
+  double dt = 0.001, steps = 0;
+  std::istringstream in(mdp);
+  string line;
+  while (std::getline(in, line)) {
+    const size_t eq = line.find('=');
+    if (eq == string::npos) continue;
+    std::istringstream key(line.substr(0, eq));
+    string name;
+    key >> name;
+    if (name == "dt") dt = atof(line.c_str() + eq + 1);
+    else if (name == "nsteps") steps = atof(line.c_str() + eq + 1);
+  }
+  return dt * steps;
+}
+
+bool UmbrellaWindows::createAll(MdTask *pull, const vector<Window>& windows,
+                                int eqSteps, int prodSteps,
+                                Resource **made, string *why)
+{
+  if (!isPullRun(pull, why)) return false;
+  string own;
+  if (!why) why = &own;
+  if (windows.empty()) { *why = "there are no windows"; return false; }
+  if (prodSteps <= 0) { *why = "the production needs a number of steps"; return false; }
+  Session *session = pull->getSession();
+  ResourceType *type = typeNamed("gromacs_md_dynamics");
+  if (!type) { *why = "the GROMACS task types are not registered"; return false; }
+
+  vector<string> names;
+  for (Resource *r : session->getMembers()) names.push_back(r->getURL().getFilePathTail());
+  const string base = pull->getURL().getFilePathTail() + "-windows";
+  string name = base;
+  for (int i = 2; std::find(names.begin(), names.end(), name) != names.end(); i++)
+    name = base + "-" + std::to_string(i);
+
+  MdTask *task = 0;
+  try {
+    task = dynamic_cast<MdTask*>(session->createChild(name, type));
+    if (!task) { *why = "could not create " + name; return false; }
+    session->addMemberAsTarget(task, pull);
+
+    const string url = task->getURL().toString();
+    const double first = windows[0].target;
+    string eq, prod;
+    if (eqSteps > 0) {
+      GromacsMDModel m(ResourceDescriptor::CT_MDEQUILIBRATE);
+      windowModel(pull, url, first, eqSteps, false, &m);
+      if (!makeMdp(task, m, ResourceUtils::contentTypeToString(ResourceDescriptor::CT_MDEQUILIBRATE),
+                   &eq, why)) { task->remove(); return false; }
+    }
+    GromacsMDModel model(task->getContentType());
+    windowModel(pull, url, first, prodSteps, eqSteps > 0, &model);
+    task->setTaskModel(&model);
+    if (!makeMdp(task, model, "", &prod, why)) { task->remove(); return false; }
+
+    //  The two inputs are written beside the start structures.
+    const ecce::fs::path dir = ecce::fs::path(windows[0].groFile).parent_path();
+    const string deck = "gromacs.gmxwin", archive = "window_starts.gmxtgz";
+    vector<string> args = { "pack", "--out", (dir / deck).string(),
+                            "--archive", (dir / archive).string() };
+    auto mdpFile = [&](const char *option, const string& text) {
+      const string path = (dir / (string(option + 2) + ".mdp")).string();
+      std::ofstream(path.c_str(), std::ios::binary) << text;
+      args.push_back(option);
+      args.push_back(path);
+    };
+    if (!eq.empty()) mdpFile("--eq", eq);
+    mdpFile("--prod", prod);
+    int number = lastNumber(pull);
+    for (const Window& w : windows) {
+      //  as the model stores a distance, so that pack finds it in the .mdp
+      std::ostringstream row;
+      row << ++number << ':' << w.target << ':' << w.groFile;
+      args.push_back(row.str());
+    }
+    if (!runCli(args, 0, why)) { task->remove(); return false; }
+    for (const string& f : { deck, archive }) {
+      std::ifstream in((dir / f).string().c_str(), std::ios::binary);
+      if (!in || !task->putInputFile(f, &in)) {
+        *why = f + " could not be stored on " + name;
+        task->remove();
+        return false;
+      }
+    }
+
+    task->launchdata(pull->launchdata());
+    task->addProp(propName("pull"), pull->getURL().getFilePathTail());
+    task->addProp(propName("role"), "windows");
+    task->addProp(propName("window"), std::to_string(number));   // the last one's
+    const double eqPs = lengthOf(eq), prodPs = lengthOf(prod);
+    char note[400];
+    int n = snprintf(note, sizeof note, "This job runs %d umbrella windows one after the other: "
+                     "%d x ", (int)windows.size(), (int)windows.size());
+    if (eqPs > 0) n += snprintf(note + n, sizeof note - n, "(%g + %g) ps", eqPs, prodPs);
+    else n += snprintf(note + n, sizeof note - n, "%g ps", prodPs);
+    snprintf(note + n, sizeof note - n, " = %g ps in all. The time limit covers all of them, "
+             "not one window.", windows.size() * (eqPs + prodPs));
+    task->addProp(VDoc::getEcceNamespace() + ":launch.note", note);
+    task->setState(ResourceDescriptor::STATE_READY);
+  } catch (InvalidException& ex) {
+    if (task) task->remove();
+    *why = "could not make " + name + ": " + ex.what();
+    return false;
+  }
+  session->saveLinkbase();
+  if (made) *made = task;
+  return true;
+}
+
+//  A stored text file of a task, "" when it has none.
+static string storedText(TaskJob *job, const char *folder, const char *file)
+{
+  const string url = job->getURL().toString();
+  if (url.compare(0, 7, "file://") == 0)
+    return readFile(UmbrellaWindows::localFolder(job, {}) + "/" + folder + "/" + file);
+  SFile *tmp = TempStorage::getTempFile();
+  const EcceURL from = job->getURL().getChild(folder).getChild(file);
+  string text;
+  if (job->getAnyFile(from, tmp)) text = readFile(tmp->path());
+  tmp->remove();
+  delete tmp;
+  return text;
+}
+
+vector<UmbrellaWindows::Row> UmbrellaWindows::rows(MdTask *pull)
+{
+  vector<Row> out;
+  for (Resource *r : tasks(pull, "windows")) {
+    TaskJob *job = dynamic_cast<TaskJob*>(r);
+    if (!job) continue;
+    const ResourceDescriptor::RUNSTATE state = job->getState();
+    const bool over = state >= ResourceDescriptor::STATE_COMPLETED;
+    //  The table the job keeps (docs/claude: #1506); before it has started,
+    //  the windows its input lists.
+    string text;
+    if (state > ResourceDescriptor::STATE_READY) {
+      text = storedText(job, "Props", "WINDOWSTATE");
+      const size_t at = text.find("<string");
+      if (at != string::npos) {
+        const size_t begin = text.find('>', at);
+        text = begin == string::npos ? string() : text.substr(begin + 1, text.find("</", begin) - begin - 1);
+      }
+    }
+    for (const auto& e : { std::make_pair("&lt;", "<"), std::make_pair("&gt;", ">"),
+                           std::make_pair("&quot;", "\""), std::make_pair("&apos;", "'"),
+                           std::make_pair("&amp;", "&") })
+      for (size_t at = 0; (at = text.find(e.first, at)) != string::npos; at++)
+        text.replace(at, strlen(e.first), e.second);
+    const bool table = text.find('|') != string::npos || atoi(text.c_str()) > 0;
+    if (table) std::replace(text.begin(), text.end(), '|', '\n');
+    else text = storedText(job, "Inputs", "gromacs.gmxwin");
+    std::istringstream in(text);
+    string line;
+    while (std::getline(in, line)) {
+      Row row;
+      row.task = r;
+      row.single = false;
+      std::istringstream words(line);
+      string of;
+      if (table) {
+        if (!(words >> row.number >> row.distance >> row.state >> row.phase >> row.ps >> of >> row.length))
+          continue;
+        std::getline(words, row.reason);
+        row.reason.erase(0, row.reason.find_first_not_of(' '));
+        if (over && row.state == "running") row.state = "stopped";
+        if (over && row.state == "waiting") row.state = "not run";
+      } else {
+        if (line.compare(0, 9, "%section ") == 0) break;
+        if (!(words >> of) || of != "%window" || !(words >> row.number >> row.distance)) continue;
+        row.state = over ? "not run" : state > ResourceDescriptor::STATE_READY ? "waiting" : "not started";
+      }
+      out.push_back(row);
+    }
+  }
+  for (Resource *r : tasks(pull, "prod")) {
+    TaskJob *job = dynamic_cast<TaskJob*>(r);
+    if (!job) continue;
+    Row row;
+    row.task = r;
+    row.single = true;
+    row.number = atoi(r->getProp(propName("window")).c_str());
+    row.distance = atof(r->getProp(propName("distance")).c_str());
+    const ResourceDescriptor::RUNSTATE state = job->getState();
+    if (state == ResourceDescriptor::STATE_COMPLETED || state == ResourceDescriptor::STATE_LOADED) row.state = "done";
+    else if (state > ResourceDescriptor::STATE_COMPLETED) row.state = "failed";
+    else if (state == ResourceDescriptor::STATE_RUNNING || state == ResourceDescriptor::STATE_WAITING) row.state = "running";
+    else if (state == ResourceDescriptor::STATE_SUBMITTED) row.state = "waiting";
+    else row.state = "not started";
+    if (row.state == "failed") row.reason = job->getProp(VDoc::getEcceNamespace() + ":runStatusReason");
+    out.push_back(row);
+  }
+  return out;
+}
+
+//  A folder for one window of a job that ran them all, laid out as a
+//  calculation of its own: what ecce-umbrella reads.
+static string windowFolder(const UmbrellaWindows::Row& row, const ecce::fs::path& dir)
+{
+  char tag[16];
+  snprintf(tag, sizeof tag, "w%02d", row.number);
+  const vector<string> files = { "topol.tpr", "pullf.xvg", "pullx.xvg" };
+  vector<string> stored;
+  for (const string& f : files) stored.push_back(string(tag) + "_" + f);
+  const string from = UmbrellaWindows::localFolder(row.task, stored);
+  if (from.empty()) return "";
+  const ecce::fs::path to = dir / (row.task->getURL().getFilePathTail() + " " + tag);
+  std::error_code ec;
+  ecce::fs::create_directories(to / "Outputs", ec);
+  for (size_t i = 0; i < files.size(); i++)
+    ecce::fs::copy_file(ecce::fs::path(from) / "Outputs" / stored[i], to / "Outputs" / files[i], ec);
+  //  while the job runs, a finished window's files are still on the machine
+  return readFile((to / "Outputs" / files[0]).string()).empty() ||
+         readFile((to / "Outputs" / files[1]).string()).empty() ? string() : to.string();
 }
 
 //  The study's links (pull -> eq -> prod) decide: the stored name stays behind
@@ -341,27 +601,50 @@ bool UmbrellaWindows::find(MdTask *pull, double spacing, const string& from,
 bool UmbrellaWindows::wham(MdTask *pull, double temperature, bool jacobian, double noise,
                            double begin,
                            bool csv, MiniJson *json, string *csvText,
-                           int *used, string *why)
+                           int *used, string *why, vector<string> *missing)
 {
   vector<string> args = { "wham" };
   int n = 0;
-  vector<Resource*> prod = tasks(pull, "prod");
-  for (Resource *r : prod) {
-    TaskJob *t = dynamic_cast<TaskJob*>(r);
-    if (!t || t->getState() != ResourceDescriptor::STATE_COMPLETED) continue;
-    const string f = localFolder(r, { "topol.tpr", "pullf.xvg", "pullx.xvg" });
-    if (f.empty()) continue;
+  const vector<Row> all = rows(pull);
+  static int serial = 0;
+  const ecce::fs::path dir = ecce::fs::temp_directory_path() /
+      ("ecce-umbw-" + std::to_string((long)getpid()) + "-" + std::to_string(serial++));
+  struct Cleaner {
+    ecce::fs::path dir;
+    ~Cleaner() { std::error_code ec; ecce::fs::remove_all(dir, ec); }
+  } cleaner = { dir };
+  vector<double> have;
+  vector<const Row*> away;   // done, but its results are not here
+  for (const Row& r : all) {
+    if (r.state != "done") continue;
+    const string f = r.single ? localFolder(r.task, { "topol.tpr", "pullf.xvg", "pullx.xvg" })
+                              : windowFolder(r, dir);
+    if (f.empty()) { away.push_back(&r); continue; }
     args.push_back(f);
+    have.push_back(r.distance);
     n++;
   }
   if (used) *used = n;
+  //  A window that another run finished at the same distance is not missing.
+  if (missing) {
+    missing->clear();
+    for (const Row& r : all) {
+      const bool notHere = std::find(away.begin(), away.end(), &r) != away.end();
+      if ((r.state == "done" && !notHere) ||
+          std::any_of(have.begin(), have.end(), [&](double d) { return std::fabs(d - r.distance) < 1e-4; }))
+        continue;
+      char what[64];
+      snprintf(what, sizeof what, "window %d at %.3f nm (", r.number, r.distance);
+      missing->push_back(what + (notHere ? string("done, its results are not back yet") : r.state) + ")");
+    }
+  }
   if (n < 2) {
-    if (why) *why = prod.empty()
+    if (why) *why = all.empty()
         ? "the pull run " + pull->getName() +
           " has no window calculations in this study: create them first"
-        : "fewer than two window calculations of the pull run " +
-          pull->getName() + " are Complete (" +
-          std::to_string(n) + " of " + std::to_string(prod.size()) + ")";
+        : "fewer than two windows of the pull run " +
+          pull->getName() + " are finished (" +
+          std::to_string(n) + " of " + std::to_string(all.size()) + ")";
     return false;
   }
   char tbuf[32];

@@ -7462,7 +7462,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/umbrella_2beg_test.py
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
-  set_tests_properties(launch_umbrella_2beg PROPERTIES TIMEOUT 7200
+  # The same with all windows in one job (#1506).
+  add_test(NAME launch_umbrella_2beg_together
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/umbrella_2beg_test.py
+                   --build ${CMAKE_BINARY_DIR} --together
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_umbrella_2beg launch_umbrella_2beg_together PROPERTIES TIMEOUT 7200
                        SKIP_RETURN_CODE 77 LABELS long)
   # All umbrella windows in one job (#1506), from a local folder and from a data server.
   add_test(NAME launch_gromacs_windows_job
