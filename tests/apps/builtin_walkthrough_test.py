@@ -106,6 +106,10 @@ def walk(display, tmp, outdir, org, name):
     app("ecce-launcher", "ECCE_LAUNCHER_SCRIPT",
         ["wait 3000", "machine localhost", "rundir " + os.path.join(fixture.stateHome(), "runs", name), "wait 1500",
          "shot %s/%s-4-launcher.png" % (outdir, name), "launch", "wait 20000", "quit"], (700, 700), {}, title=None)
+    joblog = os.path.join(qe.calcRoot("first", name), "Outputs", "eccejobstorelog.ecce_run_log")
+    text = open(joblog, errors="replace").read() if os.path.exists(joblog) else ""
+    if not check("script generation failed" not in text, name + ": Launch writes the job script", text[-400:]):
+        return
     state = ""
     for _ in range(100):
         state = org.send("state " + url)
