@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
   using namespace std;
@@ -21,11 +22,17 @@
 
 #include "wx/wx.h"
 
+// GUI thread only.
+// Never freed: a subscriber may go after this file's statics.
+static std::vector<WxJMSSubscriber*> &s_all = *new std::vector<WxJMSSubscriber*>;
+static std::atomic<int> s_deferAll{0};   // the messaging thread reads it
+
 /**
  * Constructor - need to supply name of app/tool in order
  * to be able to identify unique subscriber key
  */
 WxJMSSubscriber::WxJMSSubscriber(const string& toolName) {
+  s_all.push_back(this);
   p_toolName = toolName;
   p_started = false;
   p_messagingEnabled = (getenv("ECCE_NO_MESSAGING") == NULL) ? true : false;
@@ -63,6 +70,7 @@ WxJMSSubscriber::WxJMSSubscriber(const string& toolName) {
  * Destructor - Unsubscribes from JMS
  */
 WxJMSSubscriber::~WxJMSSubscriber() {
+  s_all.erase(std::remove(s_all.begin(), s_all.end(), this), s_all.end());
   unsubscribe();
 }
 
@@ -121,7 +129,21 @@ bool WxJMSSubscriber::resumeMessaging() {
 
 void WxJMSSubscriber::deferMessages(bool on) {
   p_deferring = on;
-  if (on || p_deferred.empty()) return;
+  if (!on) runDeferred();
+}
+
+bool WxJMSSubscriber::deferring() const {
+  return p_deferring || s_deferAll > 0;
+}
+
+void WxJMSSubscriber::deferAll(bool on) {
+  s_deferAll += on ? 1 : -1;
+  if (s_deferAll > 0) return;
+  for (WxJMSSubscriber *s : s_all) s->runDeferred();
+}
+
+void WxJMSSubscriber::runDeferred() {
+  if (deferring() || p_deferred.empty()) return;
   auto waiting = std::make_shared<std::vector<std::pair<string, JMSMessage> > >();
   waiting->swap(p_deferred);
   // Queued on this handler, not on wxTheApp: wx drops the call with the
@@ -205,7 +227,7 @@ void WxJMSSubscriber::messageArrived(const string&, JMSMessage&) {}
  * GUI thread: finds the callback for the topic and makes the call.
  */
 void WxJMSSubscriber::deliver(const string& topic, JMSMessage& msg) {
-  if (p_deferring) {
+  if (deferring()) {
     p_deferred.emplace_back(topic, msg);
     return;
   }

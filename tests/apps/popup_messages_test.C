@@ -55,6 +55,9 @@ public:
   }
 
   void popup() {
+    //  A tool in a tab has its own subscriber: the Builder, the editor.
+    Tool *tool = new Tool;
+    int toolCalls = -1;
     wxMenu menu;
     menu.Append(wxID_ANY, "one");
     menu.AppendCheckItem(wxID_ANY, "two");
@@ -64,6 +67,8 @@ public:
       open = ewxPopupMenuOpen();
       JMSMessage m;
       deliver("ecce_url_state", m);
+      tool->arrive();
+      toolCalls = Tool::calls;
     });
     shut.Bind(wxEVT_TIMER, [&](wxTimerEvent&) {
       gtk_menu_shell_deactivate(GTK_MENU_SHELL(menu.m_menu));
@@ -76,8 +81,12 @@ public:
     check(!p_early && p_panel, "the message waited for the menu's handler");
     p_inHandler = false;
     check(!ewxPopupMenuOpen(), "the menu is closed");
-    wxApp::CallAfter([this]() {
+    check(toolCalls == 0, "a tool's own messages waited too");
+    wxApp::CallAfter([this, tool]() {
       check(p_calls == 1 && !p_panel, "the message ran afterwards");
+      check(Tool::calls == 1, "the tool's message too");
+      delete tool;
+      Tool::calls = 0;
       closedTool();
     });
   }

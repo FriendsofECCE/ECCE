@@ -23,6 +23,7 @@
 #include "wxgui/ewxNonBoldLabel.H"
 #include "wxgui/ewxSelectableText.H"
 #include "wxgui/ewxStaticText.H"
+#include "wxgui/ewxWindowUtils.H"
 #include <wx/clipbrd.h>
 #include <wx/menu.h>
 
@@ -539,7 +540,7 @@ void KeyValuePropertyPanel::copyMenu(const std::string& key)
     menu.Append(ID_WITH_UNIT, _("Copy value with unit"));
   }
   menu.Append(ID_ALL, _("Copy all"));
-  const int id = GetPopupMenuSelectionFromUser(menu);
+  const int id = ewxPopupMenuChoice(this, menu);
   wxString text = id == ID_VALUE ? copyText(key, false)
                 : id == ID_WITH_UNIT ? copyText(key, true)
                 : id == ID_ALL ? copyAllText() : wxString();

@@ -2166,7 +2166,7 @@ bool Builder::mouseEvent(wxMouseEvent *event)
         SGFragment *sf = getSG()->getFragment();
         if (sf && sf->m_atomHighLight.size() == 1)
           menu.Append(ID_DISTORT_BONDS, _("Distort Bonds..."));
-        ToolTabs::popupParent(this)->PopupMenu(&menu);
+        ewxPopupMenu(ToolTabs::popupParent(this), menu);
       });
    }
    // For not, process all button events.  May want to revert to just button up

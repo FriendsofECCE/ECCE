@@ -2346,9 +2346,9 @@ void CalcEd::OnButtonCalcedBasisQuickClick( wxCommandEvent& event )
   //  nested panels, so its own GetPosition() is relative to one of them.
   wxWindow *btn = FindWindow(event.GetId());
   wxWindow *host = ToolTabs::popupParent(this);   // the page in a tab
-  host->PopupMenu(&menu, btn ? host->ScreenToClient(btn->ClientToScreen(
-                                   wxPoint(0, btn->GetSize().y)))
-                             : wxDefaultPosition);
+  ewxPopupMenu(host, menu, btn ? host->ScreenToClient(btn->ClientToScreen(
+                                     wxPoint(0, btn->GetSize().y)))
+                               : wxDefaultPosition);
 }
 
 
@@ -3648,7 +3648,7 @@ void CalcEd::CreateControls()
                                       : "duplicate-orbitals";
       CallAfter([this, a]() { resultsAction(a, ""); });
     });
-    p_duplicateBtn->PopupMenu(&menu, 0, p_duplicateBtn->GetSize().y);
+    ewxPopupMenu(p_duplicateBtn, menu, wxPoint(0, p_duplicateBtn->GetSize().y));
   });
   p_rerunBtn = new wxButton(rbox, ID_BUTTON_CALCED_RERUN,
                             _("Reset for Rerun..."));

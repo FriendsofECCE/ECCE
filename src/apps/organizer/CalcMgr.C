@@ -4545,8 +4545,8 @@ void CalcMgr::showServersMenu()
   // popped on it has nothing to attach to and the position means nothing:
   // go through the page, in the page's coordinates.
   wxWindow *host = ToolTabs::popupParent(this);
-  host->PopupMenu(&menu, host->ScreenToClient(
-                             p_toolBar->ClientToScreen(at)));
+  ewxPopupMenu(host, menu, host->ScreenToClient(
+                               p_toolBar->ClientToScreen(at)));
 }
 
 void CalcMgr::syncServerRoots()

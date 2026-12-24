@@ -13,8 +13,10 @@ issues: [1239, 1122]
   events; deleting an item between events is safe in GTK, also when the
   menu is open. The `walkmenus` test command selects every item through GTK.
 - A context menu runs the event loop inside the handler that opened it.
-  Open it with `ewxPopupMenu`, never `PopupMenu`: it holds the session's
-  messages until the handler has returned, and `ewxPopupMenuOpen()` keeps the
+  Open it with `ewxPopupMenu`, never `PopupMenu`: it holds the messages
+  of every tool in the process (each has its own `WxJMSSubscriber`, so holding
+  `wxTheApp`'s alone does nothing for the Builder or the Calculation Editor)
+  until the menu has closed, and `ewxPopupMenuOpen()` keeps the
   Organizer's automatic refresh away. Otherwise a message can delete the
   panel or table whose handler is running.
 - Queue work of a `WxJMSSubscriber` on itself (it is a `wxEvtHandler`), not

@@ -36,7 +36,12 @@ class wxMenu;
 // closed, not from inside GTK's menu handling: a name prompt opened from
 // there under XWayland received typed text but did not draw it (#311).
 // The session's messages wait until the caller's event handler has returned.
-void ewxPopupMenu(wxWindow *win, wxMenu &menu);
+// EVT_UPDATE_UI handlers are not asked: call menu.UpdateUI() first if any.
+void ewxPopupMenu(wxWindow *win, wxMenu &menu,
+                  const wxPoint &at = wxDefaultPosition);
+// The menu's choice, for a caller that acts on it itself (wxID_NONE: none).
+int ewxPopupMenuChoice(wxWindow *win, wxMenu &menu,
+                       const wxPoint &at = wxDefaultPosition);
 bool ewxPopupMenuOpen();
 
 class wxToolBar;

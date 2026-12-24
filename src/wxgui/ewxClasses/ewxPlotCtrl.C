@@ -7,6 +7,7 @@
 
 #include "wxgui/ewxFrame.H"
 #include "wxgui/ewxPlotCtrl.H"
+#include "wxgui/ewxWindowUtils.H"
 
   
 static double distance(double x, double y, wxPoint2DDouble p2)
@@ -487,7 +488,7 @@ void ewxPlotCtrl::OnClick( wxPlotCtrlEvent &event )
 void ewxPlotCtrl::OnRightClick( wxMouseEvent &event )
 {
   p_menu->UpdateUI();
-  PopupMenu(p_menu);
+  ewxPopupMenu(this, *p_menu);
 }
 
 

@@ -561,6 +561,7 @@ void Gateway::toolActivate(wxCommandEvent &event)
     // Lisong Note: May need some delay on calling this PopupMenu function
     // in case the messaging is slower than the widget generation, some menu
     // entry may be left out.
+    // Not ewxPopupMenu: the answers that fill this menu arrive while it is open.
     PopupMenu(p_winMenu, p_win->GetPosition()+wxPoint(2,16));
 
     break;
