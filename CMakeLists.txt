@@ -3565,7 +3565,7 @@ if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME popup-messages
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:popup_messages_test>)
   set_tests_properties(popup-messages PROPERTIES TIMEOUT 180
-    ENVIRONMENT "GDK_BACKEND=x11")
+    ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
 endif()
 
