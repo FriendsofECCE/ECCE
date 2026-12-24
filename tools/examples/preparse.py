@@ -61,7 +61,7 @@ def topicsOf(setId):
             folder, name = line.split("|", 1)
             topics[folder] = name.replace(" ", "_")
     return topics
-EXTENSIONS = (".qmout", ".eprint", ".pwout", ".out", ".mdout")   # the output of an example folder
+EXTENSIONS = (".qmout", ".eprint", ".pwout", ".out", ".mdout", ".epwout")   # the output of an example folder
 
 
 def outputOf(folder):
