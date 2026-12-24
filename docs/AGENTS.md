@@ -111,10 +111,10 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
 `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key`
 `labelclick` `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands`
-`manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot`
-`measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal` `mode`
-`molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel`
-`paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
+`manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog`
+`mdplot` `measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal`
+`mode` `molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay`
+`panel` `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
 `pickatom` `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra`
 `polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
 `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues`
