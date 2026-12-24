@@ -3642,6 +3642,23 @@ if(XVFB_RUN_FOR_GRIDVIEW)
 endif()
 endif()
 
+# The Organizer's waits: work that throws, a window that goes (#780).
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(wait_window_test tests/apps/wait_window_test.C
+    src/apps/organizer/ReconnectSelected.C)
+  target_compile_definitions(wait_window_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(wait_window_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src/apps/organizer)
+  target_link_libraries(wait_window_test PRIVATE eccewxgui eccecommxt eccecomm
+    eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES})
+  add_test(NAME wait-window
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wait_window_test>)
+  set_tests_properties(wait-window PROPERTIES TIMEOUT 60
+    ENVIRONMENT "GDK_BACKEND=x11;ECCE_NO_MESSAGING=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # Add Server: the folder created is the one that was tested (no network).
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_executable(add_server_ssh_test tests/dialogs/add_server_ssh_test.C)

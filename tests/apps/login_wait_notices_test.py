@@ -2,7 +2,8 @@
 """Notices that arrive while the Organizer waits for a machine that never
 answers (#780).
 
-    tests/apps/login_wait_notices_test.py [fetch|remote|quit|queued|button ...]
+    tests/apps/login_wait_notices_test.py [fetch|remote|quit|queued|button|
+                                       batch|tail|clean ...]
 
 fetch   ecce-fetch from a slow machine (the stand-in ssh of fakessh/: after a
         failed login the calculation is not used again); another program
@@ -14,6 +15,10 @@ queued  the removal comes just before ecce-remote's wait and is still queued
         when that begins
 button  the same before a click on Check Job on Machine in the progress box:
         the box may not be deleted inside its own click
+batch   Launch Selected runs while Check Job on Machine waits; its batch ends
+        first, and that may not let the removal through to the check
+tail    the window goes while Tail waits for its login; the notices are held
+clean   back then, so a hook ends the window. The same for Clean Run Directory
 
 The machine that never answers is a local port that accepts and stays silent.
 Freed memory is overwritten (MALLOC_PERTURB_), so that its use shows.
@@ -46,7 +51,9 @@ SKIP = 77
 FREED = {"MALLOC_PERTURB_": "165", "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
 HOLD = 6            # s the window is held while the notice and the request arrive
 # Checks per scenario; each runs in a session of its own.
-SCENARIOS = {"fetch": 4, "remote": 4, "quit": 4, "queued": 4, "button": 4}
+SCENARIOS = {"fetch": 4, "remote": 4, "quit": 4, "queued": 4, "button": 4,
+             "batch": 4, "tail": 2, "clean": 2}
+SLOW = ("fetch", "batch", "tail", "clean")      # on the stand-in ssh
 
 
 def silentMachine(work):
@@ -67,6 +74,26 @@ def silentMachine(work):
                 'exec /usr/bin/ssh -F "%s" "$@"\n' % (work, config))
     os.chmod(os.path.join(bindir, "ssh"), 0o755)
     return listener, bindir
+
+
+def countedSsh(work):
+    """A dir with the stand-in ssh that notes each connection as it begins."""
+    bindir = os.path.join(work, "sshbegun")
+    os.makedirs(bindir)
+    with open(os.path.join(bindir, "ssh"), "w") as h:
+        h.write('#!/bin/sh\ncase " $* " in *" -G "*|*" -O "*) ;;\n'
+                '*) echo begun >>"%s/begun";; esac\n'
+                'exec "%s/fakessh/ssh" "$@"\n' % (work, HERE))
+    os.chmod(os.path.join(bindir, "ssh"), 0o755)
+    return bindir
+
+
+def state(folder, value):
+    meta = os.path.join(folder, ".ecce-meta")
+    text = open(meta).read()
+    with open(meta, "w") as h:
+        h.write(re.sub(r"(?m)^(\.\thttp://www\.emsl\.pnl\.gov/ecce:state\t[^\t\n]*\t).*$",
+                       lambda m: m.group(1) + value, text))
 
 
 def broker(env):
@@ -110,6 +137,14 @@ class Session(object):
         os.makedirs(rundir)
         shutil.copy(os.path.join(stalls.CALC, "Outputs", "nwch.nwout"), rundir)
         stalls.runningCalc(os.path.join(project, "job"), rundir, 999999)
+        for name, value in (("new", "Ready"), ("old", "Complete")):
+            if scenario == {"new": "batch", "old": "clean"}[name]:
+                there = os.path.join(work, "runs", name)
+                os.makedirs(there)
+                shutil.copy(os.path.join(stalls.CALC, "Outputs", "nwch.nwout"), there)
+                stalls.runningCalc(os.path.join(project, name), there, 999999)
+                state(os.path.join(project, name), value)
+        self.output = os.path.join(rundir, "nwch.nwout")
         self.project = "file://" + project
         self.job = self.project + "/job"
         self.payload = os.path.join(work, "extra.txt")
@@ -117,11 +152,16 @@ class Session(object):
                            ("logins", "")):
             with open(os.path.join(work, name), "w") as h:
                 h.write(text)
-        stalls.register(os.path.join(display.env()["ECCE_REALUSERHOME"], ".ECCE"))
+        prefs = os.path.join(display.env()["ECCE_REALUSERHOME"], ".ECCE")
+        stalls.register(prefs)
+        # Without queue and time limit: Launch Selected asks for neither.
+        machines = open(os.path.join(prefs, "MyMachines")).read()
+        with open(os.path.join(prefs, "MyMachines"), "w") as h:
+            h.write(machines.replace(":Q:TL", ""))
         self.control = tempfile.mkdtemp(prefix="cm-")   # a socket path must be short
         self.listener, sshdir = silentMachine(work)
-        if scenario == "fetch":
-            sshdir = os.path.join(HERE, "fakessh")
+        if scenario in SLOW:
+            sshdir = countedSsh(work)
         self.org = stalls.Organizer(work)
         self.hold = os.path.join(work, "hold")
         self.env = dict(display.env(), **{
@@ -131,6 +171,9 @@ class Session(object):
             "PATH": sshdir + os.pathsep + display.env()["PATH"],
             "FAKE_SSH_DELAY_FILE": self.org.path("delay"),
             "FAKE_SSH_LOG": self.org.path("logins"),
+            "FAKE_SSH_FAIL_FILE": self.org.path("fail"),
+            "FAKE_SSH_ATTEMPTS": self.org.path("failed"),
+            "ECCE_TEST_MESSAGES": "1",
             "ECCE_SSH_CONTROL_DIR": self.control, "ECCE_ASKPASS": "/bin/false",
             "ECCE_SSH_ASK_TIMEOUT": "6", "ECCE_FEEDBACK_STDERR": "1"})
         self.programs = []
@@ -192,6 +235,17 @@ class Session(object):
               self.name + ": the Organizer goes on and removes the calculation",
               "%s, status %s\n%s" % (answer, self.app.poll(), self.said("organizer")[-900:]))
 
+    def ask(self, line):
+        """A command whose answer is not waited for."""
+        with open(self.org.path("commands"), "a") as h:
+            h.write(line + "\n")
+
+    def answered(self, command):
+        """Its answers so far."""
+        path = self.org.path("answers")
+        rows = open(path).read().splitlines() if os.path.exists(path) else []
+        return [r for r in rows if r.startswith(command + " ")]
+
     def close(self):
         for p in self.programs:
             if p.poll() is None:
@@ -200,7 +254,64 @@ class Session(object):
         shutil.rmtree(self.control, ignore_errors=True)
 
 
+def overlap(s, check):
+    """A batch that ends inside the wait of a check."""
+    taken = r"ECCE_TEST_MESSAGES: .* ecce_url_removed "
+    begun = s.org.path("begun")
+    s.org.command("treechildren " + s.project)
+    before = lines(begun)
+    started = s.org.command("launchselectedasync %s/new" % s.project)
+    first = until(lambda: lines(begun) > before, 60)
+    # What begins from now on takes long; the batch's own connection does not.
+    with open(s.org.path("delay"), "w") as h:
+        h.write("25")
+    before = lines(begun)
+    s.ask("checkonmachine " + s.job)
+    second = until(lambda: lines(begun) > before, 4)
+    check(started == "started" and first and second,
+          "batch: the check waits while the batch runs",
+          "%s %s %s\n%s" % (started, first, second, s.said("organizer")[-900:]))
+    open(s.org.path("fail"), "w").close()       # the batch's next connection fails
+    sent = s.removed()
+    ended = until(lambda: lines(s.org.path("failed")) > 0, 30)
+    time.sleep(5)
+    check(sent and ended and not s.answered("checkonmachine") and
+          not re.search(taken, s.said("organizer")),
+          "batch: its end does not let the removal through to the check",
+          "sent %s, batch failed %s, check answered %s\n%s" %
+          (sent, ended, s.answered("checkonmachine"), s.said("organizer")[-900:]))
+    until(lambda: s.app.poll() is not None or s.answered("checkonmachine"), 90)
+    s.org.seen = lines(s.org.path("answers"))
+    status = s.org.command("launchselectedstatus", 60)
+    check(status.startswith("idle") and "new" in status,
+          "batch: it had ended, and says why", status)
+    after = until(lambda: re.search(taken, s.said("organizer")), 20)
+    check(after and s.app.poll() is None and
+          s.org.command("counts", 60) != "no answer",
+          "batch: the removal is taken after the check, and the Organizer goes on",
+          "%s, status %s\n%s" % (bool(after), s.app.poll(), s.said("organizer")[-900:]))
+
+
+def windowGoes(s, check):
+    """The window is destroyed while Tail or Clean waits for its login."""
+    s.org.command("treechildren " + s.project)
+    before = lines(s.org.path("begun"))
+    s.org.command("endin 3000")
+    s.ask("tail %s student %s" % (stalls.MACHINE, s.output) if s.name == "tail"
+          else "cleanrundir %s/old" % s.project)
+    began = until(lambda: lines(s.org.path("begun")) > before, 3)
+    check(began and s.app.poll() is None, s.name + ": the wait for the machine begins",
+          s.said("organizer")[-900:])
+    status = s.finish(s.app, 60)
+    check(status == 0, s.name + ": the window goes in the wait without a crash",
+          "%s: %s" % (status, s.said("organizer")[-900:]))
+
+
 def scenario(s, check):
+    if s.name == "batch":
+        return overlap(s, check)
+    if s.name in ("tail", "clean"):
+        return windowGoes(s, check)
     s.org.command("treechildren " + s.project)
     chosen = s.org.command("select " + s.job)
     time.sleep(2)

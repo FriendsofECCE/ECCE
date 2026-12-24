@@ -671,8 +671,12 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
             !(p_dockDlg && line.compare(0, 9, "docksetup") == 0)) break;
         *done = n;
         ++*depth;
+        // A command can end this window, and with it this very function.
+        const auto nested = depth;
+        wxWeakRef<CalcMgr> alive(this);
         runTestCommand(line);
-        --*depth;
+        if (!alive) return;
+        --*nested;
       }
     };
     timer->Bind(wxEVT_TIMER, pump);
@@ -4297,6 +4301,19 @@ void CalcMgr::runTestCommand(const string& line)
       if (n < 1) n = 1;
       for (int i = 0; i < n; i++)
         CallAfter([this]() { ToolTabs::screenWindow(this)->Close(); });
+      outcome = "queued";
+    } else if (command == "endin") {
+      // "endin MS": the session's end reaches the window that much later,
+      // also when a wait is running then (#780).
+      wxTimer *end = new wxTimer;     // the program ends with it
+      wxWeakRef<CalcMgr> alive(this);
+      end->Bind(wxEVT_TIMER, [alive](wxTimerEvent&) {
+        if (!alive) return;
+        InProcessTools::closeAll(true);
+        if (MainFrame *host = MainFrame::instance()) host->shutdown();
+        else alive->Destroy();
+      });
+      end->StartOnce(atoi(calcName.c_str()));
       outcome = "queued";
     } else if (command == "answer") {
       outcome = "no dialog";
