@@ -593,13 +593,13 @@ def scenarioJ(display, rounds=4):
                 if not check(o.ask("tabs", 90) is not None,
                              "J round %d: %s opens" % (r + 1, tool), o.text()[-800:]):
                     return
-                o.ask("menuwalk", 30)
+                o.ask("walkmenus", 30)
             count = len(re.findall(r"(?:^| )\d+:", (o.ask("tabs") or "").split("menus=")[0]))
             for i in range(count - 1, 1, -1):
                 o.send("tabclose %d" % i, 2)
                 o.send("answer no", 1)
             o.send("tab 1", 1)
-            walked = o.ask("menuwalk", 30)
+            walked = o.ask("walkmenus", 30)
             tabs = (o.ask("tabs", 30) or "").split("menus=")[0]
             check(o.proc.poll() is None and "items" in (walked or "") and
                   len(re.findall(r"(?:^| )\d+:", tabs)) == 2,

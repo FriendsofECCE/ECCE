@@ -4119,7 +4119,7 @@ void CalcMgr::runTestCommand(const string& line)
                command == "greywatch" ||
                command == "tabtips" || command == "nexttab" ||
                command == "prevtab" || command == "tabkey" || command == "tabsteps" ||
-               command == "windowitems" || command == "menuwalk") {
+               command == "windowitems" || command == "walkmenus") {
       // Tools as tabs (#983): list, select, Open in Window, Move to Tabs,
       // the Windows and tabs setting, the tab's right-click menu.
       wxString result;

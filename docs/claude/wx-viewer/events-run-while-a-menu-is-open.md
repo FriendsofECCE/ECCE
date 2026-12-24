@@ -11,7 +11,7 @@ issues: [1239, 1122]
   `gtk_menu_shell_real_select_item` reads it: SIGSEGV with no ECCE frame in
   the stack. Rebuild a menu on `wxEVT_MENU_OPEN` of that menu, or between
   events; deleting an item between events is safe in GTK, also when the
-  menu is open. The `menuwalk` test command selects every item through GTK.
+  menu is open. The `walkmenus` test command selects every item through GTK.
 - A context menu runs the event loop inside the handler that opened it.
   Open it with `ewxPopupMenu`, never `PopupMenu`: it holds the session's
   messages until the handler has returned, and `ewxPopupMenuOpen()` keeps the

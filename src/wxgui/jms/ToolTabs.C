@@ -2072,7 +2072,7 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
         outcome += wxString::Format("%d:%s%s ", i, item->GetItemLabelText(),
                                     item->IsChecked() ? "*" : "");
 #ifdef __WXGTK__
-  } else if (cmd == "menuwalk") {
+  } else if (cmd == "walkmenus") {
     // Opens each menu of the active bar and selects its items one after the
     // other through GTK, as the pointer moving down the menu does: an item
     // deleted from inside that signal ends the program (#1239).
