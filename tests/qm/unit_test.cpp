@@ -6,6 +6,8 @@
 //  * model Hessians give the closed-form frequency and IR intensity, rotational
 //    symmetry numbers of standard molecules, and the Sackur-Tetrode entropy.
 #include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -198,6 +200,25 @@ void semilocal_closed_forms(const std::string& bdir) {
     }
 }
 
+// A set whose potential file is gone is refused, not run with all electrons.
+void missing_potential(const std::string& work) {
+  const std::string dir = work + "/qm_unit_basis";
+  mkdir(dir.c_str(), 0755);
+  std::ofstream(dir + "/test.BAS") << "atom=Be\ncontraction shell=S num_primitives=1 num_coefficients=1\n1.0 1.0\n";
+  std::ofstream(dir + "/ECPOrbital") << "name= test\nfiles= test.BAS missing.POT\natoms= Be\natoms= Be\n";
+  BasisLibrary lib(dir);
+  std::string said;
+  bool there = false;
+  try { there = !lib.shells("test", 4).empty(); } catch (const std::exception& e) { said = e.what(); }
+  check(there, "the set without its potential file is read " + said);
+  said.clear();
+  try { lib.ecp("test", 4); } catch (const std::exception& e) { said = e.what(); }
+  check(said.find("missing.POT") != std::string::npos, "and refused, by the file's name");
+  std::remove((dir + "/test.BAS").c_str());
+  std::remove((dir + "/ECPOrbital").c_str());
+  rmdir(dir.c_str());
+}
+
 int main(int argc, char** argv) {
   check_kernels(kernels_base);
 #ifdef ECCE_QM_AVX2
@@ -224,6 +245,7 @@ int main(int argc, char** argv) {
   }
   valence_only_sets(bdir);
   semilocal_closed_forms(bdir);
+  missing_potential(".");
   check(lib.ecp("def2-SVP", 36) == nullptr, "Kr has no core potential in def2-SVP");
   check(!lib.shells("def2-SVP", 36).empty(), "Kr has an all-electron def2-SVP");
 
