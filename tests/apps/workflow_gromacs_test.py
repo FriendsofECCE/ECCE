@@ -74,6 +74,7 @@ def run(display, data, work):
 
     steps = answer("workflowstep")
     info = answer("workflowinfo")
+    print("      run: %s, copied: %s" % (answer("gmxrun"), answer("workflowcopy")))
     print("      step answers: %s" % steps)
     if len(steps) != 8 or len(info) != 1:
         return wt.fail(what, "answers: steps %s info %s" % (steps, info), log)

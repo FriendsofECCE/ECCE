@@ -1959,8 +1959,8 @@ void CalcMgr::runTestCommand(const string& line)
           }
         }
       } else if (command == "workflowcopy") {
-        ICalculation *from = dynamic_cast<ICalculation*>(
-            EDSIFactory::getResource(EcceURL(b)));
+        //  Not an ICalculation: a GROMACS or LAMMPS run is an MdTask.
+        Resource *from = EDSIFactory::getResource(EcceURL(b));
         EcceURL to = wf->getURL().getChild(c);
         if (!from || !from->copy(to)) outcome = "error: copy failed";
         else {
