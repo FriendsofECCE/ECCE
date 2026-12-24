@@ -2831,8 +2831,8 @@ def caseLocalUseSymmetry(checks, display, logdir):
             return False
         if "NoSymm" in answer or "#" not in answer:
             return False
-        if group:
-            return ("PG=%s," % group) in answer
+        if group:  # a twofold group is left to Gaussian, see ai.gauss16
+            return "Symmetry=Loose" in answer
         return "PG=" not in answer
 
     def unticked(answer):
@@ -2877,7 +2877,7 @@ def caseLocalUseSymmetry(checks, display, logdir):
             logdir, "c2v")
         s = saves(a)
         checks.check(len(s) == 2 and ticked(s[0], "C2V"), "C2v, ticked: "
-                     "Symmetry=(PG=C2V,Loose)")
+                     "Symmetry=Loose")
         checks.check(len(s) == 2 and unticked(s[1]), "C2v, unticked: NoSymm")
     finally:
         session.kill()

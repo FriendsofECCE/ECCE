@@ -385,7 +385,10 @@ def checkLinearGeneratorGroups(verbose):
                 route = open(deck).readline()
             finally:
                 shutil.rmtree(work, ignore_errors=True)
-            ok = ("PG=%s," % want) in route
+            if gen == "ai.gauss16":  # two digits, and C2v is left out
+                want = {"C4V": "C04V", "D4H": "D04H"}.get(want, want)
+            ok = ("PG=%s," % want) in route or (
+                gen == "ai.gauss16" and want == "C2V" and "Symmetry=Loose" in route)
             if not ok or verbose:
                 print("  %s %-5s %-8s -> %s" % ("ok  " if ok else "FAIL",
                                               gen[3:], group, route.strip()))
@@ -400,7 +403,7 @@ def checkUseSymmetryRule(verbose):
 
     Runs the real generators over a water .param as CalcEd writes it.
     Ticked: no NoSymm/noautosym, and Gaussian names the group (PG=..,Loose)
-    only when it is not C1.  NWChem stops at a group it has no tables for
+    only when it is not C1; Gaussian 16 gets Symmetry=Loose for C2, C2v, C2h.  NWChem stops at a group it has no tables for
     (D7h, D8d), so those get noautosym.  Unticked: NoSymm (Gaussian), noautosym
     (NWChem), no UseSym (ORCA).  The editor must always write the key; what
     the generators do without it is not this rule.
@@ -421,9 +424,15 @@ def checkUseSymmetryRule(verbose):
                 return lambda t: "NoSymm" not in t and "PG=" not in t
             if " " in group:
                 return lambda t: "NoSymm" not in t and "PG=" not in t
+            if gen == "ai.gauss16":
+                if group == "C2v":
+                    return lambda t: "Symmetry=Loose" in t and "PG=" not in t
+                #  Gaussian reads the order as two digits: PG=D7H runs in C2.
+                name = re.sub(r"(?<!\d)(\d)(?!\d)", r"0\1", group.upper())
+                return lambda t: "PG=%s,Loose" % name in t
             return lambda t: "NoSymm" not in t and "PG=%s,Loose" % group.upper() in t
         if gen == "ai.nwchem":
-            untabulated = group in ("D7H", "D8D", "C7V", "D H")
+            untabulated = group in ("D7H", "D8D", "C7V", "D10H", "S10", "D H")
             want = " noautosym " if use == "0" or untabulated else " autosym "
             return lambda t: re.search(r"^geometry.*%s" % want, t, re.M)
         return lambda t: ("UseSym" in t) == (use == "1")
@@ -433,7 +442,8 @@ def checkUseSymmetryRule(verbose):
         for use, group in (("1", "C1"), ("1", "C2v"), ("0", "C1"),
                            ("0", "C2v"), ("1", "D7H"), ("1", "D8D"),
                            ("1", "C7V"), ("1", "D8H"), ("1", "IH"),
-                           ("1", "I"), ("1", "D H")):
+                           ("1", "I"), ("1", "D10H"), ("1", "S10"),
+                           ("1", "D3h"), ("1", "D H")):
             if gen == "ai.gauss09" and " " in group:
                 continue
             work = tempfile.mkdtemp(prefix="usesym-")

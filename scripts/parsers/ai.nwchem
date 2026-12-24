@@ -284,10 +284,10 @@ class NWChem(Generator):
             task += b' noautoz'
         # TCE aborts for non-Abelian point groups, including linear molecules.
         # autosym aborts for a group outside NWChem's tables: an axis C7 or
-        # higher, but for C7, C8 and D8h. No digit is an axis above C9.
+        # higher, but for C7, C8 and D8h. No digit is an axis above C10.
         symmetry = truth(self.value('ES.Theory.UseSymmetry')) and not self.UsesTCE()
         group = self.value('Symmetry').strip().upper()
-        if symmetry and re.match(rb'^([CDS]( .*)?|C[78][VH]|C9.*|D[79].*|D8D?)$', group):
+        if symmetry and re.match(rb'^([CDS]( .*)?|C[78][VH]|C9.*|D[79].*|D8D?|[CDS]10.*)$', group):
             symmetry = False
             sys.stdout.buffer.write(b'NWChem has no tables for the point group of this molecule' + (b' (' + group + b')' if b' ' not in group and len(group) > 1 else b'') + b', so the calculation runs without symmetry.\n')
         if symmetry:
