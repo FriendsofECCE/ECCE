@@ -3037,6 +3037,26 @@ void CalcMgr::runTestCommand(const string& line)
       } else {
         outcome = "no calculation panel";
       }
+    } else if (command == "progresspress") {
+      // "progresspress N": clicks button N of the progress box; "freed" when
+      // the box was deleted inside its own click (#780).
+      CalculationContextPanel *panel =
+          dynamic_cast<CalculationContextPanel*>(p_contextPanel);
+      wxWeakRef<ProgressBox> box(panel ? panel->getProgressBox() : 0);
+      wxButton *button = 0;
+      int n = atoi(calcName.c_str());
+      if (box)
+        for (wxWindow *w : box->GetChildren())
+          if (wxButton *b = dynamic_cast<wxButton*>(w))
+            if (n-- == 0) button = b;
+      if (!button) {
+        outcome = "no button";
+      } else {
+        wxCommandEvent press(wxEVT_BUTTON, button->GetId());
+        press.SetEventObject(button);
+        button->GetEventHandler()->ProcessEvent(press);
+        outcome = box ? "alive" : "freed";
+      }
     } else if (command == "progressbox") {
       // Yield first: idle events can replace the panel (#1431).
       for (int i = 0; i < 5; i++) wxYield();
