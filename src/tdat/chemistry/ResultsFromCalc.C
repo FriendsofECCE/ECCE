@@ -25,6 +25,7 @@
 #include "tdat/EspField.H"
 #include "tdat/Fragment.H"
 #include "tdat/LatticeDef.H"
+#include "tdat/LengthUnit.H"
 #include "tdat/MoAoBasis.H"
 #include "tdat/NaturalPopulation.H"
 #include "tdat/PropTable.H"
@@ -232,12 +233,8 @@ double toHartree(const string& u)
 
 double toBohr(const string& u)
 {
-  //  "NA": a structure table whose parser declared no unit (ORCA's
-  //  IRCGEOM); ECCE's coordinates are Angstrom.
-  if (u == "Angstrom" || u == "angstrom" || u.empty() || u == "NA") return bohrPerAngstrom();
   if (u == "Bohr" || u == "bohr") return 1.0;
-  if (u == "nm") return 10*bohrPerAngstrom();
-  return 0;
+  return angstromPer(u)*bohrPerAngstrom();
 }
 
 PropVector *vectorOf(IPropCalculation *calc, const char *key)

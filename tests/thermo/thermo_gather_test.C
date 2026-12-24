@@ -41,6 +41,9 @@ static const Case CASES[] = {
   { "h2o", "water C2v",  18.015280, {27.373675, 14.585140, 9.515257}, false, 2 },
   // Opt+Freq: stretched start structure, the same water as the last trace step.
   { "h2o-opt", "optimised water", 18.015280, {27.373675, 14.585140, 9.515257}, false, 2 },
+  // The same step in bohr, and labelled as the Gaussian 09 parser does.
+  { "h2o-opt-bohr", "optimised water, bohr", 18.015280, {27.373675, 14.585140, 9.515257}, false, 2 },
+  { "h2o-opt-g09", "optimised water, G09", 18.015280, {27.373675, 14.585140, 9.515257}, false, 2 },
   { "nh3", "ammonia C3v", 17.030520, {9.902057, 9.902057, 6.340343}, false, 3 },
   { "co2", "CO2 Dinfh",  44.009500, {0.391514, 0.391514, 0.391514}, true,  2 },
   { "ch4", "methane Td", 16.042460, {5.308038, 5.308038, 5.308038}, false, 12 },

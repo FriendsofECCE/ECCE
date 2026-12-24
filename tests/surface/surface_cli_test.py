@@ -74,12 +74,23 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(calc + "/Parameters/chemsys.mvm", "w") as f, open(os.path.join(fixture, "Parameters/chemsys.mvm")) as g:
         f.write(g.read())
     far = " ".join("%d 0 0" % (50 * i) for i in range(9))
-    with open(calc + "/Props/GEOMTRACE", "w") as f:
-        f.write('<tsvectable rows="9" columns="3"><step number="1">%s</step><step number="2">%s</step></tsvectable>'
-                % ("0 " * 27, far))
+
+    def trace(units, last):
+        with open(calc + "/Props/GEOMTRACE", "w") as f:
+            f.write('<tsvectable rows="9" columns="3"%s><step number="1">%s</step><step number="2">%s</step></tsvectable>'
+                    % (units, "0 " * 27, last))
+    trace("", far)
     r = one(calc)
     apart = sum(n * 4 * math.pi * (r["radii"][e] + 1.4) ** 2 for e, n in (("Ag", 1), ("N", 2), ("H", 6)))
     near("the last geometry is used", r["sas"]["area"], apart, 0.01)
+    pair = " ".join("%.10f 0 0" % (x / 0.52917724924) for x in [0, 0.74084815] + [50 * i for i in range(1, 8)])
+    trace(' units="Bohr"', pair)
+    bohr = one(calc)["sas"]["area"]
+    trace(' units="Hartree"', " ".join("%.10f 0 0" % x for x in [0, 0.74084815] + [50 * i for i in range(1, 8)]))
+    near("a geometry in bohr is converted", bohr, one(calc)["sas"]["area"], 0.01)
+    trace(' units="furlong"', far)
+    check("an unknown unit is refused", "furlong" in run(calc)[2])
+    trace("", far)
 
     def table(*args):
         p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts/ecce_qsar.py"), "table", "--json"] + list(args),
