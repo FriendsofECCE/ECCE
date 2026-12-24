@@ -3437,6 +3437,10 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 
       updateUndoMenus();
 
+      //  The view's selection still shows the atoms from before the Redo.
+      SGFragment *frag = getSG()->getFragment();
+      setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+
    } catch (EcceException& ex) {
       wxLogWarning("%s", ex.what());
    }

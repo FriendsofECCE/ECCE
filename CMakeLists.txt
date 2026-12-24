@@ -9120,6 +9120,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/atom_table_cell
     apps/builder_coord_noise
     apps/builder_measure_label
+    apps/builder_undo_labels
     apps/diffraction_modes
     apps/ecceqm_point_orbitals
     apps/irc_panel

@@ -48,9 +48,8 @@ AtomMeasureAngle::AtomMeasureAngle(SGFragment *frag, TAtm * at1, TAtm* at2,
   p_atSecond  = at2->index();     
   p_atThird   = at3->index();   
 
-  char buf[120];
-  sprintf(buf,"%d-%d-%d",p_atFirst+1,p_atSecond+1,p_atThird+1);
-  p_angleName = buf;
+  p_links.set(frag, {at1, at2, at3});
+  nameAtoms();
 
   int32_t newValues[2] = { 3 ,11};
   numVertices.setValues(0,2,newValues);
@@ -117,9 +116,32 @@ AtomMeasureAngle::AtomMeasureAngle
 void AtomMeasureAngle::replaceSGFragment(SGFragment* frag)
 {
    p_frag = frag ;
+   p_links.set(frag, {frag->atomRef(p_atFirst), frag->atomRef(p_atSecond), frag->atomRef(p_atThird)});
 
    jump() ;
 
+}
+
+
+bool AtomMeasureAngle::relink(SGFragment *frag)
+{
+   if (!p_links.find(frag)) return true;
+   if (!p_links.complete()) return false;
+   p_frag = frag;
+   p_atFirst = p_links.index(0);
+   p_atSecond = p_links.index(1);
+   p_atThird = p_links.index(2);
+   nameAtoms();
+   jump();
+   return true;
+}
+
+
+void AtomMeasureAngle::nameAtoms()
+{
+   char buf[120];
+   snprintf(buf, sizeof buf, "%d-%d-%d", p_atFirst+1, p_atSecond+1, p_atThird+1);
+   p_angleName = buf;
 }
 
 //=============================================================================

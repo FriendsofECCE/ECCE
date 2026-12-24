@@ -59,6 +59,8 @@
 #include "viz/AtomMeasureAngle.H"
 #include "viz/AtomMeasureTorsion.H"
 #include "viz/AtomMeasureDist.H"
+#include "viz/AtomRotDragger.H"
+#include "viz/AtomRTDragger.H"
 #include "viz/SGLattice.H"
 #include "viz/CoordPolyhedra.H"
 #include "viz/LatticePlanes.H"
@@ -2454,6 +2456,7 @@ void  SGContainer::touchChemDisplay()
 {
    SGFragment* frag = getFragment() ;
    touchChemDisplay(frag);
+   relinkAtoms();
 }
 
 
@@ -3473,8 +3476,9 @@ void SGContainer::updateMeasures()
       for ( int m = 0; m < numChildren; m++)
       {
          // get measure node
-         SoNode* measureNode = ((SoSeparator*)chemSysTopLabel->
-               getChild(m))->getChild(0);
+         SoSeparator* sep = (SoSeparator*)chemSysTopLabel->getChild(m);
+         if (sep->getNumChildren() == 0) continue;   // its atom was deleted
+         SoNode* measureNode = sep->getChild(0);
 
          // cast each node and replace the fragment with the current
          // property fragment
@@ -3514,8 +3518,9 @@ void SGContainer::adjustMeasures()
       for ( int m = 0; m < numChildren; m++)
       {
          // get measure node
-         SoNode* measureNode = ((SoSeparator*)chemSysTopLabel->
-               getChild(m))->getChild(0);
+         SoSeparator* sep = (SoSeparator*)chemSysTopLabel->getChild(m);
+         if (sep->getNumChildren() == 0) continue;   // its atom was deleted
+         SoNode* measureNode = sep->getChild(0);
 
          // cast each node and replace the fragment with the current
          // property fragment
@@ -3537,6 +3542,53 @@ void SGContainer::adjustMeasures()
 
       }
    }
+}
+
+
+/**
+ * Puts frag in place of the structure, for Undo and Redo.  The only place
+ * that does, so that nothing in the scene keeps pointing into the old one.
+ */
+void SGContainer::replaceFragment(SGFragment *frag)
+{
+   getCSTop()->removeAllChildren();
+   getCSTop()->addChild(frag);
+   touchChemDisplay();
+   getCSTop()->addChild(getDisplayGroup());
+}
+
+
+/**
+ * Labels and handles find their atoms again after an edit: by now the atoms
+ * may have other numbers, or be copies.  One whose atom is gone is taken
+ * away; its separator stays, since undoing a measurement counts them.
+ */
+void SGContainer::relinkAtoms()
+{
+   SGFragment *frag = getFragment();
+   if (!frag) return;
+   SoGroup *tops[] = {getTopLabel(), getTopManip(), getTopRotManip()};
+   for (SoGroup *top : tops) {
+      for (int i = 0; i < top->getNumChildren(); i++) {
+         SoGroup *sep = (SoGroup*)top->getChild(i);
+         const int last = sep->getNumChildren() - 1;   // after its transforms
+         if (last < 0) continue;
+         SoNode *node = sep->getChild(last);
+         bool found = true;
+         if (node->isOfType(AtomMeasureDist::getClassTypeId()))
+            found = ((AtomMeasureDist*)node)->relink(frag);
+         else if (node->isOfType(AtomMeasureAngle::getClassTypeId()))
+            found = ((AtomMeasureAngle*)node)->relink(frag);
+         else if (node->isOfType(AtomMeasureTorsion::getClassTypeId()))
+            found = ((AtomMeasureTorsion*)node)->relink(frag);
+         else if (node->isOfType(AtomRotDragger::getClassTypeId()))
+            found = ((AtomRotDragger*)node)->relink(frag);
+         else if (node->isOfType(AtomRTDragger::getClassTypeId()))
+            found = ((AtomRTDragger*)node)->relink(frag);
+         if (!found) sep->removeAllChildren();
+      }
+   }
+   adjustAtomContainers();   // the atoms may also have moved
 }
 
 

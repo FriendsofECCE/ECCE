@@ -43,6 +43,19 @@ AtomRotDragger::AtomRotDragger(SGFragment *frag, TAtm *at1, TAtm *at2,
   p_at2 = at2;
   p_parent = parent;
   p_old_ang_rb = 0.;
+  p_links.set(frag, {at1, at2});
+}
+
+
+bool AtomRotDragger::relink(SGFragment *frag)
+{
+  if (!p_links.find(frag)) return true;
+  if (!p_links.complete()) return false;
+  p_frag = frag;
+  p_at1 = p_links.atom(0);
+  p_at2 = p_links.atom(1);
+  jump();
+  return true;
 }
 
 AtomRotDragger::~AtomRotDragger()

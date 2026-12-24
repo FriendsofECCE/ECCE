@@ -236,6 +236,7 @@
 {"ligand", TAB_SCRIPT},
 {"ligands", TAB_SCRIPT},
 {"list", BOTH_SCRIPTS},
+{"manipulator", TAB_SCRIPT},
 {"markclean", TAB_SCRIPT},
 {"mdcompare", TAB_SCRIPT},
 {"mdcsv", TAB_SCRIPT},

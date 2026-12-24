@@ -12,6 +12,7 @@
 
 #include "viz/MeasureBaseCmd.H"
 #include "viz/SGContainer.H"
+#include "viz/SGFragment.H"
 
 MeasureBaseCmd::MeasureBaseCmd(const string& name, Receiver * receiver)
     : Command(name, receiver)
@@ -39,4 +40,14 @@ void MeasureBaseCmd::undo()
         sg->getTopLabel()->removeChild(p_addIndex);
      }
    }
+}
+
+
+const std::vector<int>& MeasureBaseCmd::atomsToMeasure(const SGFragment *frag)
+{
+   bool usable = !p_atoms.empty();
+   for (int at : p_atoms)
+      if (at >= (int)frag->numAtoms()) usable = false;
+   if (!usable) p_atoms = frag->m_atomHighLight;
+   return p_atoms;
 }

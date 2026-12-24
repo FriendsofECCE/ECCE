@@ -50,8 +50,9 @@ bool MeasureAngleCmd::execute()
    SGFragment *frag = sg->getFragment();
 
    if (frag) {
+      const vector<int>& picked = atomsToMeasure(frag);
       //   verify if atoms where selected
-      if (frag->m_atomHighLight.size() == 3) {
+      if (picked.size() == 3) {
          ret = true;
 
          p_addIndex = sg->getTopLabel()->getNumChildren();
@@ -59,9 +60,9 @@ bool MeasureAngleCmd::execute()
          SoSeparator *sep = new SoSeparator;
          AtomMeasureAngle *angle=new
             AtomMeasureAngle(frag,
-                  frag->atomRef(frag->m_atomHighLight[0]),
-                  frag->atomRef(frag->m_atomHighLight[1]),
-                  frag->atomRef(frag->m_atomHighLight[2]),
+                  frag->atomRef(picked[0]),
+                  frag->atomRef(picked[1]),
+                  frag->atomRef(picked[2]),
                   sep);
          sep->addChild(angle);
 

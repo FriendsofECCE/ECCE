@@ -51,7 +51,8 @@ bool MeasureDistCmd::execute()
    SGFragment *frag = sg->getFragment();
 
    if (frag) {
-      if (frag->m_atomHighLight.size() == 2) {
+      const vector<int>& picked = atomsToMeasure(frag);
+      if (picked.size() == 2) {
          ret = true;
 
          p_addIndex = sg->getTopLabel()->getNumChildren();
@@ -59,8 +60,8 @@ bool MeasureDistCmd::execute()
          SoSeparator *sep = new SoSeparator;
          AtomMeasureDist *dist=new
             AtomMeasureDist(frag,
-                  frag->atomRef(frag->m_atomHighLight[0]),
-                  frag->atomRef(frag->m_atomHighLight[1]),
+                  frag->atomRef(picked[0]),
+                  frag->atomRef(picked[1]),
                   sep);
          sep->addChild(dist);
 

@@ -13,6 +13,8 @@ using std::string;
 
 #include "inv/ChemKit/ChemData.H"
 
+#include "viz/AtomLinks.H"
+
 class SGFragment;
 class TAtm;
 
@@ -45,6 +47,9 @@ public:
   string getAngleName();
 
   void replaceSGFragment(SGFragment* frag) ;
+
+  /// Finds the atoms again in frag; false if one of them is gone.
+  bool relink(SGFragment *frag);
   
   void jump();
 
@@ -65,6 +70,8 @@ public:
   // Current value
   SbVec3f p_labelPos;
   int p_labelLen = 0;
+  AtomLinks p_links;
+  void nameAtoms();   // the numbers in the label's name
   float p_value; 
 
    // This implements the GL rendering action. We will inherit

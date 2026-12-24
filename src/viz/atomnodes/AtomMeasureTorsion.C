@@ -47,9 +47,8 @@ AtomMeasureTorsion::AtomMeasureTorsion(SGFragment *frag, TAtm * at1,
   p_atThird = at3->index();      
   p_atFourth = at4->index();   
 
-  char buf[120];
-  sprintf(buf,"%d-%d-%d-%d",p_atFirst+1,p_atSecond+1,p_atThird+1,p_atFourth+1);
-  p_torsionName = buf;
+  p_links.set(frag, {at1, at2, at3, at4});
+  nameAtoms();
 
   int32_t newValues[2] = { 4, 4 };
   numVertices.setValues(0,2,newValues);
@@ -117,9 +116,33 @@ AtomMeasureTorsion::AtomMeasureTorsion(int atm1, int atm2, int atm3, int atm4,
 void AtomMeasureTorsion::replaceSGFragment(SGFragment* frag)
 {
    p_frag = frag ;
+   p_links.set(frag, {frag->atomRef(p_atFirst), frag->atomRef(p_atSecond), frag->atomRef(p_atThird), frag->atomRef(p_atFourth)});
 
    jump() ;
 
+}
+
+
+bool AtomMeasureTorsion::relink(SGFragment *frag)
+{
+   if (!p_links.find(frag)) return true;
+   if (!p_links.complete()) return false;
+   p_frag = frag;
+   p_atFirst = p_links.index(0);
+   p_atSecond = p_links.index(1);
+   p_atThird = p_links.index(2);
+   p_atFourth = p_links.index(3);
+   nameAtoms();
+   jump();
+   return true;
+}
+
+
+void AtomMeasureTorsion::nameAtoms()
+{
+   char buf[120];
+   snprintf(buf, sizeof buf, "%d-%d-%d-%d", p_atFirst+1, p_atSecond+1, p_atThird+1, p_atFourth+1);
+   p_torsionName = buf;
 }
 
 
