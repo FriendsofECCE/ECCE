@@ -106,7 +106,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
-`expect` `fetchdlg` `findpockets` `focus` `fold` `fragment` `fragments` `gmxa`
+`energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold` `fragment` `fragments` `gmxa`
 `hbonds` `import` `info` `inview` `ionsites` `ircadd` `ircaxes` `irccalc`
 `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep`
 `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom` `library`
@@ -892,8 +892,8 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
 - A dihedral that passes 180 degrees is shown from -180 to 180 in the order of
   the angle: plot, table and CSV (`point` stays the scan step). `scanxaxis step`
   gives the calculated order and the angles as stored.
-- `scancsv PATH [kcal]` exports every resulting curve as a labelled CSV block
-  (source URLs, absolute hartree and relative kJ/mol, or kcal/mol).
+- `scancsv PATH [kcal|hartree]` exports every resulting curve as a labelled CSV block
+  (source URLs, absolute hartree and relative kJ/mol, or the unit named).
 - `scanpng PATH [WIDTH HEIGHT]` exports the combined layout on white. Minimum
   width 200 and height 160 per resulting panel; for multiples use e.g.
   `scanpng curves.png 1000 1200`. Morse-fit samples appear in PNG only.
@@ -4225,9 +4225,25 @@ the stored output; use the same tool for any other long run.
 
 ### Energy unit (#520)
 
-One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`Hartree`,
-`kcal/mol` or `kJ/mol`; absent until a choice is made, then each panel keeps
-its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometry
+One per-user setting, `Display/EnergyUnit` in `wxbuilder.ini` (`kJ/mol`,
+`kcal/mol` or `Hartree`; absent = kJ/mol). Relaxed Scan, IRC Path, Reaction
+Energies, Geometry Trace (with its conformer table) and the step plots read and
+write it, and every open one is redrawn when it changes. Scan, IRC and Reaction
+draw differences; the trace and step plots draw kJ/mol and kcal/mol relative to
+step 1 and Hartree as stored.
+
+Scripts never see the setting: `scancsv`, `ircpath` and `rxnenergies PATH
+[kcal|hartree]` write kJ/mol unless a unit is named, and the column header names
+the unit (`relative_energy_kJ/mol`); the pattern rows of the trace stay in
+kcal/mol, stored properties and absolute energies in their own units (Eh).
+`energyunit [kJ/mol|kcal/mol|Hartree]` picks the unit in an open panel (stored
+for the user) and prints `BUILDER: energyunit PANEL | UNIT | AXIS | HIGHEST` per
+plot.
+
+Fixed units: PMF, pull force, MD energies, Thermochemistry, Reaction Overview,
+Key data, rates in kJ/mol; Ensemble and docking tables, NWChem metadynamics in
+kcal/mol; Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.
+
 - Geometry Step Plots derives cell lengths, angles and volume from LATTICEVEC when it has
   more than one step (`src/apps/builder/CellStepSeries.H`, keys `cell:a` ...), and shows a
   start/final/reference table (reference step chosen by the user). CP2K: `cp2k.latvec` reads the
@@ -4236,8 +4252,6 @@ its own default). Scan, IRC, Reaction (relative: kJ/mol, kcal/mol only), Geometr
   `cp2k.pressure` reads "OPT| Internal pressure [bar]" as PRESSVEC (Bar, one per step, the
   start included). Per-step pressure also exists for GROMACS, LAMMPS
   and ECCE-MD (PRESSVEC); QE and ECCE-PW store only the final STRESS/PRESSURE.
-Trace and Step Plots (absolute Hartree, or relative to step 1) read and write
-it. No script command: stored property units are unchanged.
 
 ORCA (#282, #471): `ES.Runtype.ORCA.UsePolarizability=1` writes `%elprop Polar 1`
 for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run types
