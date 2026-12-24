@@ -6810,6 +6810,17 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbscoordsys PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
+  # Which stored inputs count as edited, with the codes' own launch scripts.
+  add_executable(input_mark_test tests/input_mark/input_mark_test.C)
+  target_include_directories(input_mark_test PRIVATE ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(input_mark_test PRIVATE ${_gbs_libs} ${XercesC_LIBRARIES})
+  else()
+    target_link_libraries(input_mark_test PRIVATE
+      "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
+  endif()
+  add_test(NAME input_mark COMMAND input_mark_test ${CMAKE_CURRENT_SOURCE_DIR}
+           ${CMAKE_CURRENT_BINARY_DIR})
   add_executable(long_lines_deck tests/long_lines/deck_copy.C)
   add_test(NAME long_lines_deck COMMAND long_lines_deck)
   # Long records must neither truncate a reader nor leave it spinning on failbit.

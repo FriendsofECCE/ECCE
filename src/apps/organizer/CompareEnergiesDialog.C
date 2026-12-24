@@ -20,13 +20,14 @@
 #include "CompareEnergies.H"
 #include "ReactionOverviewDialog.H"
 #include "util/ThermoRun.H"
+#include "wxgui/GibbsTreatmentPref.H"
 
 using std::string;
 
 CompareEnergiesDialog::CompareEnergiesDialog(wxWindow *parent,
     const std::vector<std::pair<string, string> >& calcs,
     const Side& a, const Side& b)
-  : wxDialog(parent, wxID_ANY, _("Compare Energies"), wxDefaultPosition,
+  : wxDialog(parent, wxID_ANY, _("Energy Calculator"), wxDefaultPosition,
              wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
     p_calcs(calcs)
 {
@@ -58,11 +59,16 @@ CompareEnergiesDialog::CompareEnergiesDialog(wxWindow *parent,
   tbar->Add(new wxStaticText(this, wxID_ANY, _("G treatment:")), 0,
             wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   p_treatment = new wxChoice(this, wxID_ANY);
-  p_treatment->Append(_("The code's own Gibbs energy"));
-  for (const ThermoTreatmentInfo& t : thermoTreatments())
-    p_treatment->Append(wxString::FromUTF8(t.label));
-  p_treatment->SetSelection(0);
-  p_treatment->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { update(); });
+  GibbsTreatmentPref::fill(p_treatment);
+  p_treatment->SetToolTip(_("How low frequencies enter the Gibbs energy. "
+                            "All windows that show Gibbs energies follow."));
+  p_treatment->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+    GibbsTreatmentPref::set(GibbsTreatmentPref::selected(p_treatment));
+  });
+  GibbsTreatmentPref::follow(this, [this] {
+    GibbsTreatmentPref::select(p_treatment);
+    update();
+  });
   tbar->Add(p_treatment, 0);
   // H and G at another temperature (#1044); empty until the first update
   // fills in the temperature of the frequency calculations.
@@ -234,9 +240,8 @@ void CompareEnergiesDialog::update()
   if (p_temp->GetValue().IsEmpty() && r.gTemperature > 0)
     p_temp->ChangeValue(wxString::Format("%.2f", r.gTemperature));
   const double kelvin = atof(p_temp->GetValue().utf8_str());
-  const int sel = p_treatment->GetSelection();
   const string problem = applyThermoTreatments(r, t[0], t[1],
-      sel > 0 ? string(thermoTreatments()[sel - 1].cli) : string(), kelvin > 0 ? kelvin : 0);
+      GibbsTreatmentPref::selected(p_treatment), kelvin > 0 ? kelvin : 0);
   if (!problem.empty()) r.notes.push_back(problem);
   applyStandardState(r, t[0], t[1], p_std->GetValue());
   p_results->SetValue(wxString::FromUTF8(sumTable(r, false).c_str()));
@@ -246,11 +251,8 @@ void CompareEnergiesDialog::update()
 
 void CompareEnergiesDialog::setTreatment(const string& treatment)
 {
-  const std::vector<ThermoTreatmentInfo>& t = thermoTreatments();
-  int sel = 0;
-  for (size_t i = 0; i < t.size(); i++)
-    if (treatment == t[i].cli) sel = (int)i + 1;
-  p_treatment->SetSelection(sel);
+  const int at = thermoTreatmentIndex(treatment);
+  if (at >= 0) p_treatment->SetSelection(at);
   update();
 }
 

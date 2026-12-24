@@ -154,6 +154,10 @@ by hand, or replaced it with one of your own, **Save** asks before it
 generates a new one: **Keep my input** saves the settings and leaves the
 file as it is, **Regenerate** replaces it with a file built from the
 settings (your edits are lost), and **Cancel** saves nothing.
+What a launch writes into the file, such as the number of processors, does
+not count as your change, and neither does a copy. For a file of an older ECCE
+version the question can say that it *may* have been edited: if you never
+edited it, choose **Regenerate**.
 
 ![The Electronic Structure Editor](img/calced-water.png)
 
@@ -340,7 +344,8 @@ calculation:
 2. In the Electronic Structure Editor, choose `GeoVib` in **Runtype:**.
    `GeoVib` optimises the geometry and then computes the frequencies.
    **Edit > New from This > Duplicate** copies the calculation with its structure and
-   settings and resets it, ready to launch.
+   settings and resets it, ready to launch. After an optimisation it asks which
+   structure the copy gets; to go on from the result choose **Last Geometry**.
 3. Save and launch as before.
 4. In the Viewer, choose **Properties > Vibrational Frequencies**.
 5. Use the **Table** and **Graph** tabs to see the three frequencies.

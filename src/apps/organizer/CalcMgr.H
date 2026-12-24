@@ -205,6 +205,7 @@ public:
   // "yes" or "cancel" stands in for the reset/terminate confirm dialog.
   string p_dlgAnswer;
   int askOrAnswer(wxDialog& dlg);
+  int askWhichStructure(const std::string& name);
 
   void OnExitClick( wxCommandEvent& event );
 

@@ -65,4 +65,11 @@ std::string applyThermoTreatments(SumResult& r,
 // the H and G rows are recomputed by ecce-thermo at kelvin, with the chosen
 // treatment or, for "the code's own", Grimme qRRHO (100 cm-1).
 
+/**
+ * The programs' own delta G (kJ/mol, with its temperature) of a reaction with
+ * sides "[N*]calc, [N*]calc", calc a URL or a path.  False when a calculation
+ * has none.
+ */
+bool ownDeltaG(const std::string& a, const std::string& b, double& kJ, double& kelvin);
+
 #endif

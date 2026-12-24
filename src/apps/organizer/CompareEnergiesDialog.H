@@ -31,7 +31,7 @@ public:
                         const Side& a, const Side& b);
   std::string resultText() const;
   std::string notesText() const;
-  /** Test hook: choose the treatment of the G row (ecce-thermo name, "" = the code's own). */
+  /** Test hook: the treatment of the G row (ecce-thermo name) in this window only. */
   void setTreatment(const std::string& treatment);
   /** Test hook: tick or clear "1 M standard state (solution)". */
   void setStandardState(bool on);

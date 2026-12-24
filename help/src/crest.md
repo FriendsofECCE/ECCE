@@ -182,7 +182,7 @@ structure; clicking a point selects its row. **Export .csv** saves the table.
 
 Select several rows with Ctrl or Shift and choose **New Calculation from
 Selected...** to set up one calculation per structure: it asks once for the
-code and creates each with that structure, the Geometry Optimization run type
+code and creates each with that structure, the run type **Geometry**
 and the charge and multiplicity of this calculation. If this calculation is a
 step of a workflow, they become steps linked from it; otherwise they are
 calculations beside it, named `<calculation>_conf<rank>`.

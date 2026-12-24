@@ -211,7 +211,7 @@ void NModesGUI::CreateControls()
     p_styleSizer = new wxBoxSizer(wxVERTICAL);
     itemBoxSizer5->Add(p_styleSizer, 0, wxEXPAND|wxALL, 0);
 
-    p_animateSizer = new wxWrapSizer(wxHORIZONTAL);
+    p_animateSizer = new wxBoxSizer(wxHORIZONTAL);
     p_styleSizer->Add(p_animateSizer, 0, wxEXPAND|wxALL, 0);
 
     ewxStaticText* itemStaticText12 = new ewxStaticText( itemVizPropertyPanel1, wxID_STATIC, _("Delay: "), wxDefaultPosition, wxDefaultSize, 0 );
@@ -227,7 +227,7 @@ void NModesGUI::CreateControls()
     ewxStaticText* itemStaticText14 = new ewxStaticText( itemVizPropertyPanel1, wxID_STATIC, _("50-5000 ms "), wxDefaultPosition, wxDefaultSize, 0 );
     p_animateSizer->Add(itemStaticText14, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
 
-    p_vectorSizer = new wxWrapSizer(wxHORIZONTAL);
+    p_vectorSizer = new wxBoxSizer(wxHORIZONTAL);
     p_styleSizer->Add(p_vectorSizer, 0, wxEXPAND|wxALL, 0);
 
     ewxButton* itemButton20 = new ewxButton( itemVizPropertyPanel1, ID_BUTTON_NMODE_VECCOLOR, _T(""), wxDefaultPosition, wxSize(24, 24), wxBU_EXACTFIT );

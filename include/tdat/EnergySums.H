@@ -72,6 +72,11 @@ struct SumResult
    std::string deltaLabel;
    double gTemperature = 0;      ///< K, of the G row; 0 if none
    StdState stdState;
+   std::string gTreatment;       ///< how low frequencies enter the G row; "" = not said
+   bool gIsOwn = false;          ///< the G row is the program's own value
+   bool haveOwnG = false;
+   double ownDeltaG = 0;         ///< hartree, the program's own, at ownT and 1 atm
+   double ownT = 0;              ///< K
 };
 
 SumResult sumEnergies(const std::vector<EnergyTerm>& a,
@@ -85,6 +90,10 @@ void applyStandardState(SumResult& r, const std::vector<EnergyTerm>& a,
                         const std::vector<EnergyTerm>& b, bool apply);
 
 /** The table, the warnings and notes, and both, as shown or (full) for Copy. */
+/** How low frequencies were treated in the G row and what the program's own
+ * value is, as lines; "" when that is not known. */
+std::string gibbsTreatmentLine(const SumResult& r);
+
 std::string sumTable(const SumResult& r, bool full);
 std::string sumNotes(const SumResult& r);
 /** Table and notes together. */

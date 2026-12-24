@@ -145,6 +145,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "dsm/Session.H"
 #include "dsm/VDoc.H"
 #include "dsm/ICalculation.H"
+#include "dsm/LaunchInfoRows.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/TGBSConfig.H"
@@ -248,6 +249,7 @@ static const char *const kFirstStartSet = "getting-started";
 #include "CompareEnergiesDialog.H"
 #include "ReactionOverviewDialog.H"
 #include "RateBox.H"
+#include "wxgui/GibbsTreatmentPref.H"
 #include "CompareForcesDialog.H"
 #include "SiExport.H"
 #include "ChecksDialog.H"
@@ -770,9 +772,10 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  *                 the Screen Sites dialog: its defaults, and a capture
  * sitescreenresults <url>
  *                 Site Screening Results for the folder of <url>, as above
- * duplicate <url> [last]
+ * duplicate <url> [last|ask:start|ask:last|ask:cancel]
  *                 right-click <url> > New from This > Duplicate (or Continue
- *                 from Last Geometry); the tree's selection and
+ *                 from Last Geometry; ask: = the menu item with that answer to
+ *                 its question which structure); the tree's selection and
  *                 collapse events during it, then the tree
  * size <w> <h>   resize the Organizer window
  * firstvisible    the label of the tree's top visible row (its scroll)
@@ -795,7 +798,10 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  *                 (each "[-][N*]url,[-][N*]url"), " | " between lines
  *                 an optional third word names an ecce-thermo treatment for
  *                 the G row; the spread over treatments is always shown
- * comparedialog <sideA> <sideB> [png]
+ * gibbstreatment [name]
+ *                 how low frequencies enter the Gibbs energies all windows
+ *                 show (an ecce-thermo treatment); with a name, set it
+ * comparedialog <sideA> <sideB> [png|-] [T|-] [treatment]
  *                 open that dialog preset to the two sides, report its text
  *                 areas and the Copy text, and save a capture of it
  * progressbox     the shown summary's Progress box: shown or not, its
@@ -3226,13 +3232,26 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream lines(d->resultText() + "\nCopy:\n" + d->copyText());
       for (string line; std::getline(lines, line); ) outcome += " | " + line;
       d->Destroy();
+    } else if (command == "gibbstreatment") {
+      // "gibbstreatment [name]": the treatment of low frequencies all windows
+      // use for Gibbs energies, after setting it when a name is given.
+      std::istringstream args(calcName);
+      string name;
+      args >> name;
+      if (!name.empty() && thermoTreatmentIndex(name) < 0) {
+        outcome = "error: no treatment " + name + "; one of";
+        for (const ThermoTreatmentInfo& t : thermoTreatments()) outcome += string(" ") + t.cli;
+      } else {
+        if (!name.empty()) GibbsTreatmentPref::set(name);
+        outcome = "ok " + GibbsTreatmentPref::get();
+      }
     } else if (command == "compareenergies" || command == "comparedialog") {
       // "compareenergies <sideA> <sideB>": the table and notes the dialog
       // shows; a side is "[-][N*]url,[-][N*]url".  "comparedialog <sideA>
       // <sideB> [png]": the dialog itself, its text areas, and a capture.
       std::istringstream args(calcName);
-      string ua, ub, png, kelvin;
-      args >> ua >> ub >> png >> kelvin;
+      string ua, ub, png, kelvin, shared;
+      args >> ua >> ub >> png >> kelvin >> shared;
       if (command == "compareenergies") {
         // The optional third word is an ecce-thermo treatment for the G row
         // ("stored" = the code's own), the fourth the T / K field (#1044).
@@ -3251,7 +3270,9 @@ void CalcMgr::runTestCommand(const string& line)
             calculationsIn(EcceURL(parseSide(ua)[0].first).getParent().toString()),
             parseSide(ua), parseSide(ub)); onHost(d);
         d->Show();
-        if (!kelvin.empty()) d->setTemperature(kelvin);
+        if (!kelvin.empty() && kelvin != "-") d->setTemperature(kelvin);
+        // As a choice in another window: this one has to follow.
+        if (!shared.empty()) GibbsTreatmentPref::set(shared);
         for (int i = 0; i < 5; i++) wxYield();
         if (!png.empty() && png != "-") ecceClientShot(d, wxString::FromUTF8(png.c_str()));
         outcome = "ok";
@@ -3630,7 +3651,13 @@ void CalcMgr::runTestCommand(const string& line)
         std::vector<string> events;
         p_testTreeEvents = &events;
         wxCommandEvent ev;
-        if (how == "last") OnDuplicate2Click(ev);
+        if (how.compare(0, 4, "ask:") == 0) {   // the menu item, its question answered
+          ev.SetId(wxID_DUPLICATE);
+          p_dlgAnswer = how.substr(4);
+          OnDuplicateClick(ev);
+          p_dlgAnswer.clear();
+        }
+        else if (how == "last") OnDuplicate2Click(ev);
         else OnDuplicateClick(ev);
         for (int i = 0; i < 5; i++) wxYield();
         p_testTreeEvents = 0;
@@ -6508,11 +6535,61 @@ struct FrameHold {
 };
 
 
+// Whether the last stored geometry has other distances than the structure the
+// calculation started from.  Distances, since some programs store the trace
+// in an orientation of their own.
+static bool lastGeometryDiffers(PropertyTask *calc)
+{
+  PropTSVecTable *trace = dynamic_cast<PropTSVecTable*>(calc->getProperty("GEOMTRACE"));
+  if (!trace || trace->tables() < 1) return false;
+  std::unique_ptr<Fragment> frag(calc->fragment());
+  if (!frag) return false;
+  vector<const double*> from;
+  for (int i = 0; i < (int)frag->numAtoms(); i++)
+    if (!frag->atomRef(i)->isDummy()) from.push_back(frag->atomRef(i)->coordinates());
+  const vector<double>& to = trace->values(trace->tables() - 1);
+  if (to.size() == 3 * frag->numAtoms() && from.size() != frag->numAtoms()) {
+    from.clear();
+    for (int i = 0; i < (int)frag->numAtoms(); i++)
+      from.push_back(frag->atomRef(i)->coordinates());
+  }
+  if (from.size() * 3 != to.size()) return false;
+  auto apart = [](const double *p, const double *q) {
+    return std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) +
+                     (p[2] - q[2]) * (p[2] - q[2]));
+  };
+  // Four reference atoms fix a structure; all pairs would be slow for a cell.
+  for (size_t r = 0; r < from.size() && r < 4; r++)
+    for (size_t i = r + 1; i < from.size(); i++)
+      if (std::fabs(apart(from[r], from[i]) - apart(&to[3 * r], &to[3 * i])) > 0.002)
+        return true;
+  return false;
+}
+
+
 /*!
  * wxEVT_COMMAND_MENU_SELECTED event handler for wxID_DUPLICATE
  */
 void CalcMgr::OnDuplicateClick( wxCommandEvent& event )
 {
+  // Only the menu item asks: a command must not stop at a question.
+  bool moved = false;
+  string name;
+  if (getSelection()) {
+    WxResourceTreeItemData *sel = findNode(p_currentSelection[0], false, true);
+    PropertyTask *calc = sel ? dynamic_cast<PropertyTask*>(sel->getResource()) : 0;
+    moved = calc && lastGeometryDiffers(calc);
+    if (moved) name = sel->getName();
+  }
+  if (moved && event.GetId() == wxID_DUPLICATE) {
+    const int answer = askWhichStructure(name);
+    if (answer == wxID_CANCEL) return;
+    if (answer == wxID_NO) {
+      OnDuplicate2Click(event);
+      return;
+    }
+  }
+
   startDisabler();
 
   //  The copy is added in place and selected; on MSW every step in between
@@ -6525,7 +6602,14 @@ void CalcMgr::OnDuplicateClick( wxCommandEvent& event )
     WxResourceTreeItemData * sel = findNode(p_currentSelection[0], false, true);
     if (dynamic_cast<TaskJob*>(sel->getResource())) {
       // it is a calculation, so duplicate it and select it in tree
-      if (duplicateForRerun(sel, true)) onSelectionChange(true);
+      if (duplicateForRerun(sel, true)) {
+        onSelectionChange(true);
+        if (moved) {
+          p_feedback->clearMessage();
+          setMessage("The copy has the structure " + name + " started from. "
+                     "Continue from Last Geometry takes the one it ended on.");
+        }
+      }
     } else {
       p_feedback->clearMessage();
       setMessage("Duplicate is only applicable to calculations.");
@@ -6966,8 +7050,13 @@ bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
     WxResourceTreeItemData *item = findNodeFresh(urls[i], false);
     TaskJob *task = item ? dynamic_cast<TaskJob*>(item->getResource()) : 0;
     if (task && task->getState() == ResourceDescriptor::STATE_CREATED &&
-        !GromacsRunSettings::writtenAtLaunch(task))
-      lines.push_back(task->getName() + "\tno\tnot ready: state Created, open it in the Calculation Editor");
+        !GromacsRunSettings::writtenAtLaunch(task)) {
+      const string formula = task->getProp(VDoc::getEcceNamespace() + ":empiricalFormula");
+      lines.push_back(task->getName() + "\tno\tnot ready: state Created, " +
+          (formula.find("Nub") != string::npos
+               ? LaunchInfoRows::notReadyText(formula)
+               : string("open it in the Calculation Editor")));
+    }
     else if (task) tasks.push_back(task);
     else lines.push_back(urls[i].toString() + "\tno\tnot a calculation in this session");
   }
@@ -12645,7 +12734,8 @@ void CalcMgr::getContextMenu(wxMenu & menu)
   if (isCalculationNode) {
     wxMenu *from = new wxMenu();
     from->Append(wxID_DUPLICATE, _("Duplicate"),
-                 _("A copy of this calculation, ready to run"));
+                 _("A copy of this calculation, ready to run; asks which "
+                   "structure when the calculation changed it"));
     from->Append(wxID_DUPLICATE2, _("Continue from Last Geometry"),
                  _("A copy with the geometry this calculation ended on"));
     string why;
@@ -13946,6 +14036,21 @@ void CalcMgr::reconnectJob()
     reconnectJob(findNode(*itor, false, true));
     updateUrl(*itor);
   }
+}
+
+
+// wxID_YES the structure it started from, wxID_NO the last one, wxID_CANCEL.
+int CalcMgr::askWhichStructure(const string& name)
+{
+  if (!p_dlgAnswer.empty())
+    return p_dlgAnswer == "cancel" ? wxID_CANCEL : p_dlgAnswer == "last" ? wxID_NO : wxID_YES;
+  wxMessageDialog ask(this, wxString::Format(_("Which structure should the copy of %s have?"),
+                                             wxString::FromUTF8(name.c_str())),
+                      _("Duplicate"), wxYES_NO | wxCANCEL | wxYES_DEFAULT | wxICON_QUESTION);
+  ask.SetExtendedMessage(_("The calculation changed the geometry. The copy can have the "
+                           "structure it started from, or the last geometry it reached."));
+  ask.SetYesNoCancelLabels(_("Starting Structure"), _("Last Geometry"), _("Cancel"));
+  return ask.ShowModal();
 }
 
 

@@ -107,30 +107,30 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
 `emptyclick` `energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold`
-`fragment` `fragments` `gmxa` `hbonds` `hover` `import` `info` `inview`
-`ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt`
-`ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick`
-`labelcolors` `libatom` `library` `libsearch` `ligand` `ligands` `markclean`
-`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
-`menu` `menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface`
-`mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneoptions`
-`panesize` `pbc` `pertab` `pickatom` `plane` `plist` `plotheights` `pockets`
-`pointnotes` `polyhedra` `polymer` `popup` `poses` `progress` `propchange`
-`pullcsv` `quit` `receptor` `replacegroup` `replacegroupcalc`
-`replacegrouplib` `resatoms` `residues` `rotamers` `rows` `rxnenergies` `save`
-`saveimagemenu` `savemenu` `savestate` `savexyz` `scan` `scancalc` `scanclick`
-`scancompare` `scancsv` `scanjoin` `scanlayout` `scanmorse` `scanplayopt`
-`scanpng` `scanrow` `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero`
-`scfstep` `select_hetero` `select_ligand` `select_protein` `select_within`
-`selectatoms` `selectbonds` `selectelem` `selection` `selectnub` `showh`
-`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
-`spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
-`tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
-`umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
-`umbrellafind` `umbrellapage` `umbrellarunall` `umbrellaruns` `umbrellashot`
-`umbrellastate` `umbrellawham` `undolabel` `unitcell` `uvvis` `vector`
-`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
-`watershell` `xrd`
+`fragment` `fragments` `framesize` `gmxa` `hbonds` `hover` `import` `info`
+`inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
+`ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key`
+`labelclick` `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands`
+`markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot`
+`measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal` `mode`
+`molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel`
+`paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
+`pickatom` `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra`
+`polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
+`replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues`
+`rotamers` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu` `savestate`
+`savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv` `scanjoin`
+`scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus`
+`scanstep` `scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero`
+`select_ligand` `select_protein` `select_within` `selectatoms` `selectbonds`
+`selectelem` `selection` `selectnub` `showh` `showwater` `silentedit` `smiles`
+`solvate` `specclick` `specfactor` `spectrumcsv` `stamp` `stepseries`
+`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
+`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
+`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
+`umbrellarunall` `umbrellaruns` `umbrellashot` `umbrellastate` `umbrellawham`
+`undolabel` `unitcell` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
+`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -2120,7 +2120,7 @@ the output, `Props/`.
 **Fetch files** the run directory holds and ECCE did not copy back (ORCA
 `.hess`, cube files, PDOS): `ecce-fetch`.
 
-**Rerun.** User: a calculation's right-click menu, **New from This > Duplicate** (a copy), or **Run > Reset for Rerun** (the calculation itself), then Launch.
+**Rerun.** User: a calculation's right-click menu, **New from This > Duplicate** (a copy; when the calculation changed the geometry the menu item asks: **Starting Structure** or **Last Geometry**; `ecce-rerun` and the Results box never ask and take the starting structure), or **Run > Reset for Rerun** (the calculation itself), then Launch.
 You: `ecce-rerun <calc>` (an identical copy) or `ecce-rerun --last-geometry`
 (continue from the last geometry).
 
@@ -3108,7 +3108,7 @@ File > Import Files into Study... (with the study selected) asks for the task
 not accepted there.
 
 Hand-offs: New from This > Duplicate and Continue from Last Geometry (hook
-`duplicate URL [last]`; with `last` the copy's starting .gro is the run's
+`duplicate URL [last|ask:start|ask:last|ask:cancel]`; with `last` the copy's starting .gro is the run's
 final frame, Ready), Continue in Another Code from it to another code (hook
 `anothercode TYPE SUFFIX FOLDER|- URL`: the final frame, charge 0,
 multiplicity from the electron count), and to GROMACS from any calculation:
@@ -3876,7 +3876,9 @@ the Builder script command `thermo <treatment> [T] [1atm|1M]` also prints
 Energy Calculator, the `ECCE_TEST_ORGANIZER` hook
 `compareenergies <A> <B> <treatment|stored> <T>` recomputes the H and G rows at
 T (with `stored`, Grimme qRRHO 100 cm-1), and `comparedialog <A> <B> <png|-> <T>`
-sets the dialog's T / K field; the table then has an `S (T K)` row,
+sets the dialog's T / K field (`-` leaves it). The dialog uses the shared
+treatment (below), `compareenergies` only the one it is given; both print how
+low frequencies were treated and the program's own delta G. The table then has an `S (T K)` row,
 (dH - dG)/T in J/(K mol).
 
     ecce-thermo proj/N2 --treatment rrho --T 723 --json
@@ -4433,7 +4435,10 @@ are waters it advises deleting the solvent first, then Tools > Add Hydrogens.
 
 The Calculation Editor's "Not ready" line for a structure with open bonds
 (nubs) names them: `Not ready: 6 open bonds (on HOH 401, LYS 23 NZ, and 4
-more); add hydrogens or remove them in the Builder.` (residue name and number,
+more), drawn as orange balls. In the Builder, close them with Add H, or select
+the balls and delete them.` It is the first note in the editor and part of the
+message after Save. The Organizer's summary has a **Not ready** row for a Created
+calculation, and `ecce-launch` gives the open bonds as its reason (residue name and number,
 plus the atom name except for water; element and index when there is no
 residue; five named at most). The same list ends the Builder script hook
 `addhydrogens` line (`BUILDER: addhydrogens h=H added=A nubs=N in <list>`);
@@ -4473,6 +4478,17 @@ run (SPECIESTAB, TEVEC, GEOMTRACE). It was made with
 `tools/examples/make_launched_example.py --build BUILD packs/LAMMPS/examples/hydrogen-burning`,
 which launches the example's own deck through ECCE with a program that replays
 the stored output; use the same tool for any other long run.
+
+### Low frequencies in Gibbs energies (#1512)
+
+One per-user setting (`Display/GibbsTreatment` in `wxbuilder.ini`, unset:
+`qrrho-grimme:100`) for Energy Calculator, Reaction overview, the
+Thermochemistry and Reaction Energies panels and a workflow's key data and rates;
+a change in one window redraws the others. Organizer script command
+`gibbstreatment [name]` prints it, after setting it when an `ecce-thermo` name is
+given. `ecce-thermo`, `ecce-rate` and `ecce-ensemble` do not read the setting: they
+default to `qrrho-grimme:100` and take `--treatment` (`--chosen` for a list of
+reactions). Properties, exports and `ecce-si-export` give the program's own G.
 
 ### Energy unit (#520)
 

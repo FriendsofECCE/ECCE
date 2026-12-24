@@ -86,6 +86,7 @@
 #include "wxgui/ewxColorDialog.H"
 #include "wxgui/ewxConfig.H"
 #include "wxgui/ewxNumericValidator.H"
+#include "wxgui/ewxPanel.H"
 #include "wxgui/ewxTextCtrl.H"
 #include "wxgui/ewxWindowUtils.H"
 #include "wxgui/SliderCombo.H"
@@ -778,7 +779,9 @@ void NModePanel::buildLayout()
    p_vecRadio->Bind(wxEVT_RADIOBUTTON, [pick](wxCommandEvent&) { pick(1); });
    group->Add(kind, 0, wxEXPAND);
 
-   p_viewerRow = new wxBoxSizer(wxHORIZONTAL);
+   //  Each group keeps its labels beside their boxes; a narrow dock wraps
+   //  between the groups instead of squeezing them into each other.
+   p_viewerRow = new wxWrapSizer(wxHORIZONTAL);
    p_viewerRow->Add(p_sliderSizer, 0, wxALIGN_CENTER_VERTICAL);
    p_viewerRow->Add(p_animateSizer, 0, wxALIGN_CENTER_VERTICAL);
    p_viewerRow->Add(p_vectorSizer, 0, wxALIGN_CENTER_VERTICAL);

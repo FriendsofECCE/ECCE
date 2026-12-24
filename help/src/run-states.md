@@ -10,7 +10,11 @@ the bottom of the Organizer.
 
 ## Before the job
 
-- **Created**: the calculation exists but has no input file yet.
+- **Created**: the calculation exists but has no input file yet, so it cannot
+  be launched. The summary's **Not ready** row in the Organizer and the first
+  note in the Calculation Editor say why. Orange balls in the structure are open
+  bonds: in the Builder, close them with **Add H**, or select the balls and
+  delete them, then save.
 - **Ready**: the input file has been made and the calculation can be
   launched. A Ready calculation whose launch failed shows the reason.
 

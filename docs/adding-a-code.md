@@ -89,6 +89,20 @@ A stage that takes hours after the results you want (frequencies after an optimi
 can be told to deliver them early: `Release=<regex>` in the entry, see
 `docs/claude/codereg/release-delivers-last-blocks-before-the-frequencies-602.md`.
 
+## What the launch script adds
+
+If `parsers/foo.launchpp` writes something into the input file, such as the
+number of processors, say what it looks like, in `cap/Foo.edml` after
+`<LaunchPreprocessor>`:
+
+```xml
+<LaunchAdds>^%threads [0-9]+$</LaunchAdds>
+```
+
+It is a regular expression for one line; the matched text is taken out before
+ECCE decides whether a file from an older version was edited by hand (a group
+in parentheses is kept).
+
 ## A check on the compute machine
 
 A program that can check its own input can do so before the job is submitted,
