@@ -38,8 +38,9 @@ def imported(text):
     work = tempfile.mkdtemp(prefix="ecce-qmdeck-")
     try:
         open(os.path.join(work, "w.qmout"), "w").write(text)
-        return subprocess.run([sys.executable, os.path.join(PARSERS, "ECCE-QM.expt"), "w.qmout"], cwd=work,
-                              capture_output=True, text=True, env=dict(os.environ, ECCE_HOME=ROOT)).stdout
+        subprocess.run([sys.executable, os.path.join(PARSERS, "ECCE-QM.expt"), "w.qmout"], cwd=work, check=True,
+                       capture_output=True, env=dict(os.environ, ECCE_HOME=ROOT))
+        return open(os.path.join(work, "w.param")).read()
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
