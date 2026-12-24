@@ -811,8 +811,9 @@ class Gaussian16(Generator):
             for g in group:
                 i = int(numeric(g))
                 if i < len(self.atoms) and self.atoms[i][0] == b'X':
-                    sys.stderr.buffer.write(b"ai.gauss16 warning [ModRedundant]: Gaussian cannot constrain a Cartesian dummy atom (atom %d); the job will stop with 'Illegal centers'. Constrain real atoms, or use NWChem or ORCA, which accept dummy atoms in constraints.\n" % (i + 1))
-                    break
+                    # Its number would be that of the next real atom, and Gaussian would hold that one.
+                    self.fail(b"Gaussian cannot hold or scan a value that involves a dummy atom (atom %d). " % (i + 1) +
+                              b"Choose real atoms in Geometry Constraints.")
             line = {b'bond': b'B', b'angle': b'A', b'torsion': b'D', b'fixed': b'X'}.get(kind, b'')
             if kind == b'fixed':
                 value = b''

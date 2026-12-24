@@ -15,6 +15,9 @@ from ai_inputs_test import replay
 HELD = re.compile(rb'^(.*?)([BADX]?(?: \d+)+) (\S+)\n\1\2 F$', re.M)
 
 
+DUMMY = b'cannot constrain a Cartesian dummy atom'
+
+
 def perlHold(result):
     """The result with a held value on one line, as the Perl wrote it."""
     data = {k: base64.b64decode(v) for k, v in result.items()}
@@ -53,6 +56,13 @@ def main():
             result = replay(case, script, root / case['name'], bool(args.capture_perl))
             if not args.capture_perl:
                 result = perlHold(result)
+                if DUMMY in base64.b64decode(expected.get(case['name'], {}).get('stderr', '')):
+                    # The Perl warned and then held the next real atom instead.
+                    refused = b'involves a dummy atom' in base64.b64decode(result['stderr'])
+                    if not refused or base64.b64decode(result['rc']) == b'0\n':
+                        differences.append(case['name'] + ': a held dummy atom is not refused')
+                    results[case['name']] = result
+                    continue
             results[case['name']] = result
             if not args.capture_perl and result != expected.get(case['name']):
                 differences.append(case['name'] + ': ' + ', '.join(sorted(k for k in set(result) | set(expected.get(case['name'], {})) if result.get(k) != expected.get(case['name'], {}).get(k))))
