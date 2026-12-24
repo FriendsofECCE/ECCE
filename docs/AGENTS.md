@@ -99,7 +99,7 @@ Both scripts, but not the same thing (each script keeps its own meaning):
 Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `quit`:
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
-`bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
+`bandcsv` `bandopen` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
 `bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcfragment`
 `calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cell`
 `cellunits` `charge` `chooser` `clean` `click` `comparewith` `constraints`
