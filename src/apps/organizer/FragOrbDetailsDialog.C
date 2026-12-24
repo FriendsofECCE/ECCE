@@ -141,7 +141,7 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
   p_spin->SetSelection(0);
   controls->Add(p_spin, 0, wxRIGHT | wxBOTTOM, 8);
   auto zoomButton = [&](const wxString& label, const wxString& tip, std::function<void()> f) {
-    wxButton *b = new wxButton(dpage, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+    wxButton *b = new wxButton(dpage, wxID_ANY, label);
     b->SetToolTip(tip);
     b->Bind(wxEVT_BUTTON, [f](wxCommandEvent&) { f(); });
     controls->Add(b, 0, wxRIGHT | wxBOTTOM, 8);

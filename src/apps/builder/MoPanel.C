@@ -734,6 +734,22 @@ void MoPanel::populateTypeChoice()
       if (expt->getProperty("LOCMO") && expt->getProperty("LOCMOENG"))
          typewin->Append("Localised MO");
    }
+
+   //  A choice is as wide as its longest entry, and "Density (ESP from
+   //  atomic charges)" made the MOs panel, and with it the whole column,
+   //  wider than every other property.  The open list still shows it all.
+   //  After every filling: GTK's Append sets the full width as the minimum.
+   typewin->InvalidateBestSize();
+   int longest = 0;
+   for (unsigned i = 0; i < typewin->GetCount(); i++)
+      longest = std::max(longest,
+                         typewin->GetTextExtent(typewin->GetString(i)).x);
+   const int pad = typewin->GetBestSize().x - longest;
+   typewin->SetMinSize(wxSize(pad + typewin->GetTextExtent("Spin Density").x,
+                              -1));
+   //  The surfaces' long names get the row's room beside Compute.
+   if (wxSizerItem *item = typewin->GetContainingSizer()->GetItem(typewin))
+      item->SetProportion(p_surfaceMode ? 1 : 0);
 }
 
 /** The table, plots, composition and coefficient controls are for orbitals only. */
@@ -822,18 +838,6 @@ void MoPanel::updateUIOptions()
          getFW().showMessage(p_virtNote, false);
       }
    }
-   //  A choice is as wide as its longest entry, and "Density (ESP from
-   //  atomic charges)" made the MOs panel, and with it the whole column,
-   //  wider than every other property.  The open list still shows it all.
-   typewin->InvalidateBestSize();
-   int longest = 0;
-   for (unsigned i = 0; i < typewin->GetCount(); i++)
-      longest = std::max(longest,
-                         typewin->GetTextExtent(typewin->GetString(i)).x);
-   const int pad = typewin->GetBestSize().x - longest;
-   typewin->SetMinSize(wxSize(pad + typewin->GetTextExtent("Spin Density").x,
-                              -1));
-
    //  The range controls belong to the ESP types alone.  Shown when one
    //  is chosen, which OnTypeSelected below keeps in step.
    showEspRangeControls(false);
@@ -1546,6 +1550,12 @@ string MoPanel::tableState() const
         << "\nfieldNoteShown " << (p_fieldNote && p_fieldNote->IsShownOnScreen() ? 1 : 0);
       s << "\n" << "fieldTypeTip " << (tw->GetToolTip() ? tw->GetToolTip()->GetTip() : wxString()) << "\n";
    }
+   //  Whole buttons, and none past the panel's edge.
+   for (int id : { ID_CHOICE_MO_TYPE, ID_BUTTON_MO_COMPUTE, ID_BUTTON_MO_VIEWCOEF })
+      if (wxWindow *w = FindWindow(id))
+         s << "control " << (id == ID_CHOICE_MO_TYPE ? "view" : id == ID_BUTTON_MO_COMPUTE ? "compute" : "coeff")
+           << " shown " << w->IsShownOnScreen() << " left " << w->GetPosition().x << " width " << w->GetSize().x
+           << " best " << w->GetBestSize().x << " min " << w->GetMinSize().x << " panel " << GetClientSize().x << "\n";
    s << "surfaceMode " << p_surfaceMode << "\n";
    s << "tableShown " << (p_mogrid->IsShownOnScreen() ? 1 : 0) << "\n";
    //  The two energy-level graphs: shown, size and what they hold.
