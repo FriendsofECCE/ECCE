@@ -4,6 +4,7 @@
 #include <string>
 #include <wx/string.h>
 #include "PropertyPanel.H"
+#include "util/EnergyUnitChoice.H"
 #include "tdat/ReactionEnergies.H"
 
 class wxChoice;
@@ -45,7 +46,7 @@ class ReactionPanel : public PropertyPanel
       const RxnResult& result() const { return p_result; }
 
       /** The table as CSV; false if the file cannot be written. */
-      bool exportCsv(const wxString& path, bool kcal);
+      bool exportCsv(const wxString& path, EnergyUnitChoice::Unit unit);
 
    protected:
       void fill();

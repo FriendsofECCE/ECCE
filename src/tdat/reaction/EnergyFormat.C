@@ -1,10 +1,9 @@
 #include "tdat/EnergyFormat.H"
+#include "util/EnergyUnitChoice.H"
 
 #include <cstdio>
 
 namespace {
-const double KJ_PER_HARTREE = 2625.4996394799;
-const double KCAL_PER_HARTREE = KJ_PER_HARTREE / 4.184;
 const double EV_PER_HARTREE = 27.211386245988;
 
 std::string num(double v, int decimals)
@@ -22,8 +21,8 @@ std::string num(double v, int decimals)
 double hartreeTo(double hartree, int unit)
 {
   switch (unit) {
-    case EU_KJ: return hartree * KJ_PER_HARTREE;
-    case EU_KCAL: return hartree * KCAL_PER_HARTREE;
+    case EU_KJ: return hartree * EnergyUnitChoice::KJ_PER_HARTREE;
+    case EU_KCAL: return hartree * EnergyUnitChoice::KCAL_PER_HARTREE;
     case EU_EV: return hartree * EV_PER_HARTREE;
   }
   return hartree;
@@ -33,6 +32,12 @@ const char *energyUnitName(int unit)
 {
   static const char *const n[4] = {"Hartree", "kJ/mol", "kcal/mol", "eV"};
   return n[unit < 0 || unit > 3 ? 0 : unit];
+}
+
+int energyFormatUnit(EnergyUnitChoice::Unit u)
+{
+  return u == EnergyUnitChoice::HARTREE ? EU_HARTREE
+       : u == EnergyUnitChoice::KCAL ? EU_KCAL : EU_KJ;
 }
 
 std::string fmtAbsolute(double hartree) { return num(hartree, 6); }

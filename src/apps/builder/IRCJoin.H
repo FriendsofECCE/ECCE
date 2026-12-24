@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "util/EnergyUnitChoice.H"
 
 // Several IRC calculations as one reaction path (#1147), without wx so the
 // matching and aligning can be tested.  A step is one IRC from reactant side
@@ -350,7 +351,7 @@ inline bool add(Joined& j, const Step& next, const Options& opt, Link& link)
     char b[300];
     std::snprintf(b, sizeof b, "Gap between the path and %s: the energies differ by %.4f Eh "
                   "(%.1f kJ/mol) and the structures by %.2f \xC3\x85 after fitting.",
-                  next.name.c_str(), t[use].dE, t[use].dE * 2625.4996, t[use].rmsd);
+                  next.name.c_str(), t[use].dE, t[use].dE * EnergyUnitChoice::KJ_PER_HARTREE, t[use].rmsd);
     link.text = b;
     link.reversed = use == 1;
     link.dE = t[use].dE;

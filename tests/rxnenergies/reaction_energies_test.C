@@ -42,8 +42,8 @@ int main()
   check(r.ok() && r.levels.size() == 1, "energies only: one level");
   check(near(r.levels[0].barrier(), 0.07) && near(r.levels[0].reaction(), 0.01),
         "barrier 0.07 Eh, reaction 0.01 Eh");
-  check(near(rxnToUnit(0.07, false), 0.07 * 2625.4996394799) &&
-        near(rxnToUnit(0.07, true), 0.07 * 2625.4996394799 / 4.184), "unit factors");
+  check(near(rxnToUnit(0.07, EnergyUnitChoice::KJ), 0.07 * 2625.4996394799) &&
+        near(rxnToUnit(0.07, EnergyUnitChoice::KCAL), 0.07 * 2625.4996394799 / 4.184), "unit factors");
   check(r.warnings.empty() && r.notes.size() == 1 &&
         has(r.notes[0], "No thermochemistry"), "missing thermo is a note, not a warning");
 
@@ -56,7 +56,7 @@ int main()
         "E + ZPE uses the correction");
   check(near(r.levels[2].barrier(), 0.065) && near(r.levels[3].reaction(), 0.01),
         "H and G are absolute");
-  const std::string csv = rxnCsv(r, true, "ts-job");
+  const std::string csv = rxnCsv(r, EnergyUnitChoice::KCAL, "ts-job");
   check(has(csv, "# calculation: ts-job") && has(csv, "barrier_kcal/mol"), "csv header");
   check(has(csv, "G,-93.41,-93.345,-93.4,40.7"), "csv G row (0.065 Eh = 40.79 kcal/mol)");
 
@@ -67,7 +67,7 @@ int main()
         "two differences, two reasons, no energies");
   check(has(r.problems[0], "basis set differs") && has(r.problems[0], "product cc-pVDZ") &&
         has(r.problems[1], "charge differs"), "reasons name what differs");
-  check(has(rxnCsv(r, false, "x"), "# NO ENERGIES: basis set differs"), "reason in the csv");
+  check(has(rxnCsv(r, EnergyUnitChoice::KJ, "x"), "# NO ENERGIES: basis set differs"), "reason in the csv");
 
   s[2].basis = "6-31G*";
   s[1].charge = 0;
@@ -80,7 +80,7 @@ int main()
   check(!r.ok() && r.levels.empty() && r.problems.size() == 1 &&
         has(r.problems[0], "reactant (hcn)") && has(r.problems[0], "no optimisation"),
         "a problem gives no energies and says why");
-  check(has(rxnCsv(r, false, "x"), "# NO ENERGIES"), "problem in the csv");
+  check(has(rxnCsv(r, EnergyUnitChoice::KJ, "x"), "# NO ENERGIES"), "problem in the csv");
 
   printf(failures ? "FAILED\n" : "PASSED\n");
   return failures ? 1 : 0;

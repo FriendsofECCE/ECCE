@@ -146,6 +146,8 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     bool p_dispPainted;
 
     wxListCtrl      *p_patterns;     // CREST ensembles: pattern table
+    vector<double>   p_patternKcal;  // its energies as stored
+    void showPatternEnergies();
     XYPlotCanvas     *p_plotCtrl;
     PlaybackControl *p_playback;
     wxChoice        *p_energyUnit;   // the shared energy unit

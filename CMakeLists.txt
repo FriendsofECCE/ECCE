@@ -5614,6 +5614,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_scan_panel PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # One energy unit, followed by every open panel (#520).
+  add_test(NAME apps_energy_unit_follow
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/energy_unit_follow_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_energy_unit_follow PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # The panels name the scan/IRC point their data belongs to (#1231).
   foreach(_case g16irc orcairc scan)
     add_test(NAME apps_path_point_notes_${_case}

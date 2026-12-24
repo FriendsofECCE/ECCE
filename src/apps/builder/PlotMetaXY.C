@@ -6,6 +6,7 @@
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
+#include "util/EnergyUnitChoice.H"
 #include "tdat/PropVector.H"
 #include "tdat/PropTSVector.H"
 #include "tdat/Fragment.H"
@@ -35,7 +36,7 @@ const wxWindowID PlotMetaXY::ID_RATE = wxNewId();
 static double k_B = 3.166815e-6;  // Boltzmann constant
 static double R_gas = 1.9858775e-3; // Ideal gas constant
 static double k_B_ov_h = 2.083665e10; // Boltzmann constant over Planck's constant
-static double HtoKcal = 627.510; // Hartree to Kcal/mol conversion
+static double HtoKcal = EnergyUnitChoice::KCAL_PER_HARTREE;
 
 IMPLEMENT_DYNAMIC_CLASS(PlotMetaXY, PropertyPanel)
 
