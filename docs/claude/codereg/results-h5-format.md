@@ -35,7 +35,8 @@ Empty datasets are never written.
   exponent, coefficient (flat over primitives). TREXIO uses shell_index per
   primitive; this layout uses a count per shell, which is smaller.
 - `ecp`: attribute kind (ECP|GTH|PP), datasets nucleus, name, ncore,
-  parameters. Stored, never interpreted by the invariants.
+  parameters. `check()` compares tr(PS) with the sum of `nucleus/charge`: the
+  difference is the charge of the molecule and must be a whole number.
 - `mo/<n>`: attributes spin (0 alpha, 1 beta), geometry; datasets
   coefficient [nmo, nao], energy, occupation, symmetry (if the source had
   labels). TREXIO has one flat `mo` group with a spin array; here each
@@ -49,9 +50,13 @@ Empty datasets are never written.
   coord [npoint,natoms,3] bohr, energy Eh, value with attribute unit
   (bohr, radian, or the code's IRC unit), gradient [npoint,natoms,3],
   cell [npoint,3,3] bohr, time ps),
-  `tensors/<name>` (polarizability, Raman, quadrupole), `bands`
-  (plane-wave codes: kpoint, weight, energy/occupation [spin,k,band],
-  fermi_energy; never wavefunctions), `trajectory/<n>` (reference only:
+  `tensors/<name>` (polarizability, Raman, quadrupole; `stress` [3,3], Eh/bohr3,
+  sign as printed), `bands` (path) and `bands_scf` (k-points of the SCF;
+  plane-wave codes, never wavefunctions: kpoint [nk,3] in reciprocal lattice
+  vectors, weight, distance 1/bohr, label, energy/occupation [spin,k,band] Eh;
+  attributes fermi_energy, gap, nfilled_alpha, nfilled_beta), `dos` (energy
+  Eh; density [1|3,n] per Eh and integral: total, then alpha and beta;
+  attributes fermi_energy, valence_top, conduction_bottom), `trajectory/<n>` (reference only:
   file, sha256, nframes, dt; coordinates stay in .xtc/.trr), `series/<n>`
   (name, unit, time, value: MD energies, temperature, MSD).
 - Derived quantities (density, overlap) are not stored.
@@ -81,8 +86,18 @@ the gates below fail it.
 | Gaussian .fchk | yes: basis (incl. SP), MOs, force constants, gradient, charges, dipole, Vib-E2/Vib-Modes | no |
 | CP2K Molden (`&MO_MOLDEN`) + main output | yes: Molden has no `Sym=` lines (the reader starts an MO at `Ene=`); the output merges energy, forces, Mulliken, GTH potential names, effective charge (`nucleus/charge`, `ecp` kind GTH, ncore = Z - q) | no |
 | ORCA .hess | yes: merges Hessian, frequencies, modes, IR into an existing file | no |
-Not done: MOPAC (STO), CP2K run hook (a job does not write the Molden file yet), QE bands, GROMACS references, NWChem, ECCE-QM
-(writes h5 natively later), Cartesian g in fchk, ECPs from Molden.
+Molden: `[Pseudo]` (label, atom, charge left) and `[Core]` (atom: electrons
+removed) give `ecp`; xtb writes neither, though its orbitals are valence only.
+A `.fchk` has Cartesian g and h with the powers of z first (ZZZZ, YZZZ, ...),
+d and f in Molden's order; Molden itself has no Cartesian h.
+Plane-wave runs: the job store writes levels, path and DOS from the Props of
+`qe.bands`/`eccepw.parse` (`addBands` in ResultsFromCalc.C). eV values are
+rounded to 1e-9 eV on reading, which gives back the parsed decimals exactly;
+`tests/resultsh5/bands_test.py`. Spin-polarised QE levels of the SCF (KEIGEN)
+are not parsed, so `bands_scf` then has k-points only.
+
+Not done: MOPAC (STO), CP2K run hook (a job does not write the Molden file yet), GROMACS references, NWChem, ECCE-QM
+(writes h5 natively later).
 
 ### Gates every converter must pass (tests/resultsh5)
 trace(P S) = N per spin (1e-6), C'SC = 1 over occupied MOs (1e-6),

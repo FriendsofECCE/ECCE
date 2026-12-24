@@ -65,6 +65,17 @@ def check_show(exe, name, ins):
     return 1 if missing else 0
 
 
+def check_v970(exe):
+    """A file ECCE 9.7.0 stored gives every number 9.7.0's own ecce-results dumped from it."""
+    old = open(os.path.join(FX, "v970_water.dump")).read().splitlines()
+    r = subprocess.run([exe, "dump", os.path.join(FX, "v970_water.h5")], stdout=subprocess.PIPE, text=True)
+    lost = [l[:60] for l in old if l not in r.stdout.splitlines()]
+    print("== results.h5 of 9.7.0: %d of %d lines identical" % (len(old) - len(lost), len(old)))
+    for l in lost:
+        print("FAIL v970: " + l)
+    return 1 if lost or not old or r.returncode else 0
+
+
 def main():
     exe = os.path.abspath(sys.argv[1])
     names = sys.argv[2:] or sorted(FIXTURES)
@@ -84,6 +95,8 @@ def main():
         if name in VALENCE and VALENCE[name] not in r.stdout:
             print("FAIL %s: no line '%s'" % (name, VALENCE[name]))
             bad += 1
+    if not sys.argv[2:]:
+        bad += check_v970(exe)
     print("%d of %d fixtures failed" % (bad, len(names)))
     return 1 if bad else 0
 

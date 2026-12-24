@@ -3846,11 +3846,17 @@ must fail.
   also stores FRAMETIME (the `time =` line of pw.x, published with each frame).
 
 The full list with units is `data/client/config/properties` in the ECCE
-source. `ecce-results` converts orbitals and Hessians from Molden, fchk and
+source. A Quantum ESPRESSO or ECCE-PW run stores its cell, energy, forces, stress,
+`bands` (path), `bands_scf` and `dos` in `results.h5`, in atomic units
+(`ecce-results dump results.h5` prints them); the Band Structure panel reads
+KPOINTS, KEIGEN, BANDPATH, BANDS, BANDSBETA, BANDFILL, BANDFILLBETA, BANDGAP,
+EFERMI, DOS, DOSALPHA, DOSBETA, VALENCETOP and CONDUCTIONBOTTOM from it when
+the calculation does not have them otherwise.
+`ecce-results` converts orbitals and Hessians from Molden, fchk and
 ORCA files, and CP2K's Molden file plus its output (`ecce-results convert
 cp2k-MOS-1_0.molden r.h5`, then `ecce-results convert cp2k.out r.h5`; the
 orbitals are valence only and the file records the GTH core charges), into one
-HDF5 file and checks the conversion (help page "The
+HDF5 file with the electrons a core potential replaces, per atom, and checks the conversion (help page "The
 results file format").
 
 ## Documentation shipped with ECCE
