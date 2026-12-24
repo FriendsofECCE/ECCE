@@ -776,14 +776,31 @@ Any other `.gro`/`.pdb` is read as before. A LAMMPS data file (`.data`,
 the mean bond. Code: `BeadFile::apply` and `readLammpsData` in
 `src/tdat/chemistry/BeadFile.C`; test: `fragreaders`.
 
-Martini 3 membranes (#1201) are made by a script in the source tree; there is no
-dialog and no install yet: `packs/MARTINI/parsers/martini_bilayer.py --lipids
-POPC:45,CHOL:19 --out DIR` (number in each leaflet), or `--upper` and `--lower`
-for two different leaflets; `--list` names the lipids (PC, PE, PG, `CHOL`).
-Counter-ions are added; `--salt` in mol/l, `--temperature` in K, `--ns`. DPPC needs
-323 K to be fluid. `run.sh` in DIR runs the steps; `martini_membrane.py --dir DIR
+Martini 3 membranes (#1201, #1204) are made by scripts of the pack MARTINI, which
+comes with ECCE; there is no dialog yet. P is `$ECCE_HOME/data/client/packs/MARTINI/parsers`
+(`packs/MARTINI/parsers` in the source tree).
+`P/martini_bilayer.py --lipids POPC:45,CHOL:19 --out DIR` (number in each leaflet), or
+`--upper` and `--lower` for two different leaflets; `--list` names the lipids (PC, PE, PG,
+`CHOL`). Counter-ions are added; `--salt` in mol/l, `--temperature` in K, `--ns`. DPPC needs
+323 K to be fluid. `run.sh` in DIR runs the steps; `P/martini_membrane.py --dir DIR
 --begin PS` gives area per lipid and thickness; cholesterol counts as a lipid.
-Tests: `tests/martini/bilayer_test.py`, `gmx_test.py`.
+
+For GROMACS Prepare: `P/martini_source.py VALUES OUT`. VALUES has lines `name=value`:
+`Lipid1`..`Lipid4` with `Share1`..`Share4` (%), `LipidsPerLeaflet` (64), `WaterPerLipid`
+(15 beads, 4 molecules each), `Salt` (0.15), `Temperature` (310), `Seed` (1); `Leaflets=each
+its own` with `LowerLipid1`.. and `LowerShare1`... It writes `conf.gro`, `topol.top` with its
+includes, `index.ndx` and `summary.txt`. A Prepare whose recipe is `SOURCE=built`
+(`echo SOURCE=built | md.gmxprep`) takes any complete system: put `conf.gro` in the run
+directory as `conf.gmxmin`, `topol.top` as `topol.gmxmin`, and the other files under their
+names. It adds no water and no ions and keeps the box.
+
+The first lines of such a topology say how it must be run, for any force field:
+`; ECCE-RUN <all|optimize|equilibrate|dynamics> <mdp name> = <value>`. The task editors
+do not read them yet: put those of `all` and of the step among the extra .mdp lines
+(`GmxExtraMdp`), and give grompp `index.ndx`. `; ECCE-WATER W 4` says that one `W` stands for
+four water molecules.
+Tests: `tests/martini/bilayer_test.py`, `gmx_test.py`, `prepare_test.py` (`martini_prepare`;
+`--long POPC --out DIR` makes real runs and compares area and thickness with published ones).
 
 Options > Show Water (#1201) draws or hides water; it never changes the
 structure, and is kept per open structure, not as a preference. Water is a
