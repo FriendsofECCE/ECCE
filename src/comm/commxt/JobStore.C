@@ -84,8 +84,22 @@
 #include "comm/JobLogDates.H"
 #include "comm/OutputCopyCheck.H"
 #include "comm/CrestCheck.H"
+#include "comm/HeldValues.H"
 #include "tdat/TPerTab.H"
+#include "tdat/Fragment.H"
+#include "tdat/GeomConstraintModel.H"
+#include "tdat/GeomConstraintPick.H"
+#include "tdat/GeomConstraintRules.H"
+#include "tdat/GeomConstraintUse.H"
+#include "tdat/GeomRestraint.H"
+#include "tdat/LatticeDef.H"
+#include "tdat/PropTSVecTable.H"
+#include "tdat/TAtm.H"
+#include "util/JobProgress.H"
+#include "dsm/ICalculation.H"
+#include "dsm/MdTrace.H"
 #include <map>
+#include <memory>
 #include "comm/QueueWait.H"
 #include "util/WaitingJobs.H"
 
@@ -997,6 +1011,134 @@ static string crestWarning(const string& outPath)
 }
 
 
+// The Geometry Constraints against the final structure (#1514).  False when
+// that cannot be judged (no structures were read, the run did not end
+// normally); text is then left alone.  Every program's results pass here.
+static bool heldValuesCheck(ResourceDescriptor::RUNSTATE state, string& text)
+{
+  if (state != ResourceDescriptor::STATE_COMPLETED &&
+      state != ResourceDescriptor::STATE_LOADED) return false;
+  const JCode* jc = calculation->application();
+  IPropCalculation* props = dynamic_cast<IPropCalculation*>(calculation);
+  ICalculation* chem = dynamic_cast<ICalculation*>(calculation);
+  if (jc == 0 || props == 0 || chem == 0) return false;
+  const string runtype = chem->runtype().name();
+  const GeomConstraintUse use = jc->constraintUse();
+  if (runtype.compare(0, 3, "Geo") != 0 || !use.usedBy(runtype) ||
+      use.takes("none")) return false;
+
+  std::unique_ptr<Fragment> frag(chem->fragment());
+  if (!frag || frag->numBeads() > 0) return false;
+  GeomConstraintModel model(*frag, GeomConstraintRules());
+  if (!chem->getGeomConstraintModel(model) || model.size() == 0)
+    return false;
+  std::vector<GeomConstraint*> all;
+  static const char* const kinds[4] = {"fixed", "bond", "angle", "torsion"};
+  for (int k = 0; k < 4; k++) {
+    std::unique_ptr<std::vector<GeomConstraint*> > some(
+        k == 0 ? model.getAtomConstraints() : k == 1 ? model.getBondConstraints()
+      : k == 2 ? model.getAngleConstraints() : model.getTorsionConstraints());
+    for (size_t i = 0; some && i < some->size(); i++) {
+      if ((*some)[i]->getScanSteps() > 0) return false;
+      // A restraint is a spring: it may give way.
+      if (use.takes(kinds[k]) && !dynamic_cast<GeomRestraint*>((*some)[i]))
+        all.push_back((*some)[i]);
+    }
+  }
+  if (all.empty()) return false;
+
+  JobProgress progress;
+  if (progress.parse(calculation->getProp(VDoc::getEcceNamespace() + ":progress"))) {
+    const JobProgress::Stage* opt = progress.stage("opt");
+    if (opt && opt->field("converged") == "no") return false;
+  }
+  TypedFile oFile;
+  calculation->getDataFile(JCode::PRIMARY_OUTPUT, oFile);
+  if (state == ResourceDescriptor::STATE_LOADED && !oFile.name().empty() &&
+      !HeldValues::endedNormally(tmpStorage + "/" + oFile.name(), jc->name()))
+    return false;
+
+  PropTSVecTable* trace = dynamic_cast<PropTSVecTable*>(props->getProperty("GEOMTRACE"));
+  if (trace == 0 || trace->tables() < 1) return false;
+  const std::vector<double>& last = trace->values(trace->tables() - 1);
+  // Some codes leave the dummy atoms out of the table.
+  const int atoms = (int)frag->numAtoms();
+  std::vector<int> row(atoms, -1);
+  int real = 0;
+  for (int i = 0; i < atoms; i++)
+    if (!frag->atomRef(i)->isDummy()) row[i] = real++;
+  if (last.size() == 3 * (size_t)atoms) {
+    for (int i = 0; i < atoms; i++) row[i] = i;
+  } else if (last.size() != 3 * (size_t)real) {
+    return false;
+  }
+
+  std::vector<HeldValues::Held> held;
+  std::vector<HeldValues::Fixed> fixed;
+  for (size_t i = 0; i < all.size(); i++) {
+    std::unique_ptr<std::vector<TAtm*> > of(all[i]->getAtoms());
+    HeldValues::Held h;
+    h.value = all[i]->getConstraintValue();
+    for (size_t k = 0; k < of->size(); k++) {
+      const int at = (*of)[k]->index();
+      if (at < 0 || at >= atoms) return false;
+      h.rows.push_back(row[at]);
+      h.label += (k ? "-" : "") + constraintAtomName(*frag, at);
+    }
+    if (std::find(h.rows.begin(), h.rows.end(), -1) != h.rows.end())
+      continue;   // on a dummy atom the results do not hold
+    if (h.rows.size() == 1) {
+      HeldValues::Fixed f = {h.rows[0], h.label};
+      fixed.push_back(f);
+    } else {
+      held.push_back(h);
+    }
+  }
+
+  std::vector<double> cell;
+  if (LatticeDef* lattice = frag->getLattice()) {
+    std::unique_ptr<std::vector<MPoint> > v(lattice->toVectors());
+    for (size_t k = 0; v && k < v->size() && k < 3; k++) {
+      cell.push_back((*v)[k].x());
+      cell.push_back((*v)[k].y());
+      cell.push_back((*v)[k].z());
+    }
+    // Atoms fixed in a cell that changes its shape move with it.
+    PropTSVecTable* cells = dynamic_cast<PropTSVecTable*>(props->getProperty("LATTICEVEC"));
+    std::vector<double> before, after;
+    if (MdTrace::cellOfStep(cells, 0, before) &&
+        MdTrace::cellOfStep(cells, trace->tables() - 1, after) && before != after)
+      fixed.clear();
+  }
+  // The structure in the calculation can be the final one: the start is the
+  // table's first.  With one table there is nothing to compare.
+  text = HeldValues::text(held, fixed, trace->values(0), last, cell);
+  return true;
+}
+
+
+static void storeStatusReason(const string& reason)
+{
+  vector<MetaDataResult> results(1);
+  results[0].name = VDoc::getEcceNamespace() + ":runStatusReason";
+  results[0].value = reason;
+  calculation->addProps(results);
+  calculation->notifyProperty("runStatusReason", reason);
+}
+
+
+// A re-parse changes no state and keeps the other warnings of the run; only
+// what this check says is replaced.
+static void heldValuesReparsed()
+{
+  string held;
+  if (!heldValuesCheck(calculation->getState(), held)) return;
+  const string was = calculation->getProp(VDoc::getEcceNamespace() + ":runStatusReason");
+  const string now = HeldValues::with(was, held);
+  if (now != was) storeStatusReason(now);
+}
+
+
 void recordStatusReason(const string& reason)
 {
   if (gReparse) return;
@@ -1019,11 +1161,7 @@ void recordStatusReason(const string& reason)
       return;
     }
   }
-  vector<MetaDataResult> results(1);
-  results[0].name = VDoc::getEcceNamespace() + ":runStatusReason";
-  results[0].value = reason;
-  calculation->addProps(results);
-  calculation->notifyProperty("runStatusReason", reason);
+  storeStatusReason(reason);
 }
 
 
@@ -1183,6 +1321,9 @@ int cleanup(int exitStatus)
   // Before the final state: the Organizer reads the snapshot when the
   // state change arrives.
   progressStore(true);
+
+  if (gReparse && calculation && exitStatus == 0 && gNotStored.empty())
+    heldValuesReparsed();
 
   // A re-parse changes no state, so nothing else tells the Organizer it
   // has ended.
@@ -1386,6 +1527,8 @@ int cleanup(int exitStatus)
       // An import stays Loaded; what is missing is shown as its warning.
       if (!notStored.empty())
         warn += (warn.empty() ? "" : " ") + notStored;
+      string held;
+      if (heldValuesCheck(endState, held)) warn = HeldValues::with(warn, held);
       recordStatusReason(warn);
     }
   }

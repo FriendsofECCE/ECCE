@@ -350,7 +350,11 @@ vector<string> ProgressBox::outcome(bool shorten) const
     out.push_back(string(p_killed ? "Killed: " : "Incomplete: ") +
                   (shorten ? JobFailureReason::reasonForProgressBox(p_stopped)
                            : p_stopped));
-  if (!p_warning.empty()) out.push_back("Warning: " + p_warning);
+  // One entry for each line of the warning: the box wraps and draws entries.
+  if (!p_warning.empty()) {
+    std::istringstream lines("Warning: " + p_warning);
+    for (string line; std::getline(lines, line); ) out.push_back(line);
+  }
   if (!p_finalEnergy.empty()) out.push_back(p_finalEnergy);
   return out;
 }

@@ -708,6 +708,15 @@ unbonded atoms, e.g. a hydrogen-bond O...O distance),
 `constraints delete I J [K [L]]` (removes the constraint on exactly those atoms, as Remove does;
 FAIL when there is none), `constraints list` and `constraints stored`; `save` writes `Parameters/GeomConstraintModel.gcst`.
 
+Whether an optimisation held them: after a Geometry or GeoVib run, an import or a re-parse the job store compares
+the last GEOMTRACE table with the stored constraints (0.01 Angstrom, 0.5 degrees, fixed atoms 0.01 Angstrom after
+superposition). What was not held is in `ecce:runStatusReason` (the warning in the Progress box): the line
+`Geometry Constraints not held:`, then one line per value, "C1-C11 was to be held at 2.200 Å; the final structure has 1.536 Å".
+`ecce-check-props <folder>` prints them (`<calculation> <tab> not held <tab> <code> <tab> <line>`, exit 1), and the
+Checks table (`ecce-si-export --checks`) has "held values not held" under `problems`. Never use such a result as the held
+geometry. No line means held, except for a scan, a restraint, a run that ended early or did not converge, and a result read before this check
+existed: `ecce-reparse` it first (Gaussian input of ECCE 9.7.1 and earlier let go of distances, angles and dihedrals).
+
 `ECCE_BUILDER_SCRIPT` also accepts the Conformers-panel hooks `gtenselect
 <rank>...`, `gtenfit`, `gtenthumbs`, `gtenpng <file>`, `gtencsv <file>`,
 `gtenviewer on|off`, `gtensort <column> up|down` and `gtendistinct <rmsd>
@@ -4146,7 +4155,7 @@ launcher, without command wrappers for these tools.
 |---|---|
 | `ecce-localdata` | Print the local data folder |
 | `ecce-series` | Work with a series of calculations (the Organizer does the same with Tools > New Calculations in Another Code) |
-| `ecce-check-props` | Check stored property dimensions |
+| `ecce-check-props` | Check stored property dimensions; list Geometry Constraints that an optimisation did not hold |
 | `ecce-si-export` | Export structures and a Supporting Information table; `--checks` makes the Checks table (with core-hours), `--rank` the Compare Energies table. Command line only |
 | `ecce-displacement` | Compare geometries and aligned RMSD |
 | `ecce-bandshift` | Match vibrational bands and report shifts |
