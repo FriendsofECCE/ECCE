@@ -4,6 +4,7 @@
 *
 */
 
+#include <algorithm>
 #include <memory>
 #include <strstream>
   using std::istrstream;
@@ -35,6 +36,26 @@ vector<Resource *> followers(const Resource *task)
   Session *session = task->getSession();
   return session ? session->getTargets(task, Session::INPUT_PROVIDER)
                  : vector<Resource *>();
+}
+
+// The tasks that go when this one is deleted: in a study the ones after it,
+// whose inputs came from it.  A workflow step goes alone, as other codes' do.
+vector<Resource *> deletedWith(const Resource *task)
+{
+  Session *session = task->getSession();
+  return session && session->getApplicationType() !=
+                    ResourceDescriptor::AT_WORKFLOW
+             ? session->getTargets(task) : vector<Resource *>();
+}
+
+// deletedWith() all the way down, each task once.
+void allDeletedWith(const Resource *task, vector<Resource *>& all)
+{
+  for (Resource *next : deletedWith(task))
+    if (next != task && std::find(all.begin(), all.end(), next) == all.end()) {
+      all.push_back(next);
+      allDeletedWith(next, all);
+    }
 }
 
 }  // namespace
@@ -1099,7 +1120,7 @@ bool MdTask::getOutputFragmentSummary(istream *is, FragmentSummary& fragSum) con
 
 
 /**
- * Recursively remove this task and all the the targets of this task.
+ * Remove this task and, in a study, all the tasks after it (deletedWith).
  */
 bool MdTask::remove()
 {
@@ -1130,15 +1151,13 @@ bool MdTask::remove(Session * session, bool deleteTarget)
 {
   // Go through each target and call remove function on them
   if (deleteTarget) {
-    vector<Resource *> targets = session->getTargets(this);
-    vector<Resource *>::iterator target = targets.begin();
-    for(; target != targets.end(); target++) {
-      if (!(dynamic_cast<MdTask *>(*target)->remove(session, deleteTarget))){
-        break;
-      }
+    for (Resource *target : deletedWith(this)) {
+      // Through its own type; one removed with an earlier target is gone.
+      const vector<Resource *> left = deletedWith(this);
+      if (std::find(left.begin(), left.end(), target) != left.end() &&
+          !target->remove())
+        return false;
     }
-    if (target != targets.end())
-      return false;
   }
 
   // Remove current task from taskmodel
@@ -1232,12 +1251,12 @@ bool MdTask::copy(EcceURL & target)
 
 void MdTask::getDeleteMessage(bool & canDelete, string & message)
 {
-  vector<Resource *> targets = followers(this);
-  vector<Resource *>::iterator targetItor = targets.begin();
-  bool hasFollower = false;
-  for (; targetItor != targets.end(); targetItor++) {
-    hasFollower = true;
-    (*targetItor)->getDeleteMessage(canDelete, message);
+  vector<Resource *> also;
+  allDeletedWith(this, also);
+  string names;
+  for (Resource *target : also) {
+    names += "\n    " + target->getName();
+    target->getDeleteMessage(canDelete, message);
     if (!canDelete) {
       message = "At least one subsequent task in the workflow is in"
         " the submitted or running state.\nDelete operation is not allowed.";
@@ -1247,11 +1266,11 @@ void MdTask::getDeleteMessage(bool & canDelete, string & message)
 
   TaskJob::getDeleteMessage(canDelete, message);
   if (canDelete) {
-    if (hasFollower)
+    if (!also.empty())
       message = "Deleting task \"" + getName() +
-        "\" will also delete any subsequent tasks in the workflow."
+        "\" will also delete the tasks after it:" + names +
         "\n\nAre you sure you want to delete " + getName() + 
-        " and any subsequent tasks?";
+        " and these tasks?";
     else
       message = "Are you sure you want to delete task \"" + getName()
         + "\"?";
