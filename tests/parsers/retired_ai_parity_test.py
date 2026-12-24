@@ -516,6 +516,11 @@ def banner_normalised(data):
     return data
 
 
+# The one wanted difference: the Perl held a value with 'B 1 2 1.5 F', which
+# Gaussian reads as a value without a hold; the port writes two lines.
+HELD = re.compile(rb'^([BADX]?(?: \d+)+) (\S+)\n\1 F$', re.M)
+
+
 def run_one(script_path, files, args, debug, directory, perl=False):
     directory.mkdir(parents=True)
     for name, body in files.items():
@@ -538,6 +543,8 @@ def run_one(script_path, files, args, debug, directory, perl=False):
         for p in sorted(directory.iterdir())
         if p.is_file() and p.name != script_path.name
     }
+    if not perl:
+        out = {name: HELD.sub(rb'\1 \2 F', data) for name, data in out.items()}
     out['stdout'] = banner_normalised(proc.stdout)
     out['stderr'] = banner_normalised(proc.stderr)
     out['rc'] = str(proc.returncode).encode('ascii')
