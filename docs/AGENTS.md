@@ -801,11 +801,12 @@ Equilibrate or Dynamics editor takes them into its fields and stores them, as lo
 user has changed nothing (`<GmxTaken>` in the model is the mark; a new build is followed).
 Without the editor: `gmx_run_lines.py MODEL.xml topol.top NEW.xml` (MODEL with default
 settings), then `md.gmxtask < NEW.xml`. Verify and Launch warn about other values
-(`gmx_check.py`), never about run length, temperature or a shorter time step. `; ECCE-WATER W 4` says that one `W` stands for
+(`gmx_check.py`), never about run length, temperature or a shorter time step. Verify also reads a system
+whose Prepare job has not run (`verify-checks`). `; ECCE-WATER W 4` says that one `W` stands for
 four water molecules.
 Prepare's editor by script (`ECCE_TEST_MDED`): `set source martini`, `set pack:Lipid2 CHOL`
 (the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`, `frame 1366 768` (window size);
-`fields` has `pack=`, `packvalues=`, `packtext=`. A tool that replaces a task's structure sends
+`fields` has `pack=`, `packvalues=`, `packtext=`. In the Dynamics editor `pairlist-set 20` types the pair list interval. A tool that replaces a task's structure sends
 `ecce_url_property` with the name `structure`: a Viewer open on the task reads it again, unless it has
 unsaved changes. A pack adds a source with `parsers/<name>.gmxsource`
 (label, dialog, builder). Tests: `prepare_pack_source`, `gromacs_run_lines`.

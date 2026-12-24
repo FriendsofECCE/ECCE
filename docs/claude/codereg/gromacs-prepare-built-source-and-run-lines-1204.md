@@ -24,3 +24,9 @@ issues: [1204, 1205, 1206]
 - A pack without a code has no `.edml` and `.desc`; tests over all packs must allow that.
 - A new job line in gensub is declared in DIVERGENCES of `gensub_parity_test.py`; a changed
   message of `md.gmxprep` changes hashes in `tests/parsers/expected/mdmisc-port.json`.
+- The writer (`NWChemMDModelXMLizer.C`) leaves out values equal to NWChem's default; the reader
+  then keeps the model's own. A value with another default for GROMACS must be written always
+  (`all`), and its omitted value must be what `ai.gromacs` uses, or the tab shows one number
+  and the run gets another.
+- A `wxStaticBoxSizer` under GTK takes the width its box was last given as its minimum:
+  boxes that may become narrower again use `packBox` (`GromacsPreparePack.C`).

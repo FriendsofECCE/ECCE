@@ -210,11 +210,13 @@ build the system again. To get the topology's settings back, press
 **Reset All**.
 
 **Verify** and Launch tell you when a run has other settings than its force
-field is made for. You can run it anyway.
+field is made for. You can run it anyway. **Verify** also works before the
+Prepare job has run: it then checks the system as you built it.
 
 ## Limits
 
-- Proteins and minerals only. Ligands and force fields built by ECCE are not
+- Proteins, minerals, boxes of molecules and coarse-grained membranes only.
+  Ligands and force fields built by ECCE are not
   offered yet.
 - A single amino acid on its own (glycine, for instance) cannot be prepared:
   pdb2gmx needs a chain.
