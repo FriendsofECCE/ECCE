@@ -1,0 +1,7 @@
+<UPF version="2.0.1">
+  <PP_INFO>
+    Head of a pseudopotential file, for the cutoff check only.
+    Suggested minimum cutoff for wavefunctions:  44. Ry
+  </PP_INFO>
+  <PP_HEADER element="Si" z_valence="4.000000000000000E+000"/>
+</UPF>

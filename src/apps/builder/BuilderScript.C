@@ -249,6 +249,7 @@
 #include "VizPropertyPanel.H"
 #include "MomentsPanel.H"
 #include "StressPanel.H"
+#include "BondOrderPanel.H"
 #include "NmrPanel.H"
 #include "DistortBondsDialog.H"
 #include "StructureFetchDialog.H"
@@ -3357,6 +3358,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           }
         }
         if (!found) outcome = "FAIL: no Stress Tensor panel";
+      } else if (w[0] == "bondnumbers") {
+        // The numbers the last redraw wrote on the bonds.
+        std::string drawn;
+        for (PropertyPanel *panel : PropertyPanel::getPanels(
+                 p_calculation->getURL().toString(), "", this))
+          if (auto *orders = dynamic_cast<BondOrderPanel*>(panel))
+            drawn += orders->drawnText();
+        fprintf(stderr, "BUILDER: bondnumbers\n%sbondnumbers end\n", drawn.c_str());
       } else if (w[0] == "vector" && w.size() == 2) {
         {
           int sliders = 0;

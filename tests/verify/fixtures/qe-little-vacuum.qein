@@ -1,0 +1,25 @@
+&CONTROL
+  calculation = 'scf'
+  prefix = 'h2'
+  outdir = './'
+  pseudo_dir = './'
+/
+&SYSTEM
+  ibrav = 0
+  nat = 2
+  ntyp = 1
+  ecutwfc = 60.0
+/
+&ELECTRONS
+  conv_thr = 1.0d-8
+/
+ATOMIC_SPECIES
+  H 1.008 H.pbe-kjpaw_psl.1.0.0.UPF
+ATOMIC_POSITIONS angstrom
+  H 0.000000 0.000000 0.000000
+  H 0.000000 0.000000 0.740000
+K_POINTS gamma
+CELL_PARAMETERS angstrom
+  12.000000 0.000000 0.000000
+  0.000000 12.000000 0.000000
+  0.000000 0.000000 7.000000

@@ -83,8 +83,34 @@ static std::vector<double> slopeTable(const char* name, const std::vector<std::s
 
 static std::vector<double> vec(const double* p, size_t n) { return std::vector<double>(p, p + n); }
 
+// Textbook bond orders of homonuclear diatomics; none for unequal atoms.
+static void bondOrders()
+{
+   struct Case { const char* symbol; double length; int charge; double order; };
+   const Case cases[] = {{"H", 0.74, 0, 1}, {"H", 1.06, 1, 0.5}, {"He", 1.08, 1, 0.5}, {"He", 3.0, 0, 0},
+                         {"C", 1.24, 0, 2}, {"N", 1.10, 0, 3}, {"N", 1.12, 1, 2.5}, {"O", 1.21, 0, 2},
+                         {"O", 1.12, 1, 2.5}, {"O", 1.33, -1, 1.5}, {"F", 1.42, 0, 1}, {"Ne", 2.0, 0, 0}, {"Cl", 1.99, 0, 1}};
+   for (const Case& c : cases) {
+      ModelDiagram::Input in;
+      in.symbols = {c.symbol, c.symbol};
+      in.coordsAng = {0, 0, 0, 0, 0, c.length};
+      in.leftAtoms = {0}; in.rightAtoms = {1};
+      in.charge = c.charge;
+      Labels labels;
+      std::string why;
+      int up = 0, down = 0;
+      ModelDiagram::constructLabels(in, labels, why);
+      const bool ok = ModelDiagram::bondOrder(in, labels, up, down);
+      CHECK(ok && 0.5*(up - down) == c.order, "%s2 charge %d: bond order (%d - %d)/2, expected %g",
+            c.symbol, c.charge, up, down, c.order);
+      in.symbols[1] = "H";
+      CHECK(!ModelDiagram::bondOrder(in, labels, up, down) || std::string(c.symbol) == "H", "%sH has a count", c.symbol);
+   }
+}
+
 int main(int argc, char** argv)
 {
+   bondOrders();
    const std::string home = argc > 1 ? argv[1] : ".";
    setenv("ECCE_HOME", home.c_str(), 1);   // FragmentOrbitals reloads from $ECCE_HOME
    if (!FragmentOrbitals::loadParameters(home + "/data/client/config/EHTParameters")) {

@@ -846,6 +846,27 @@ bool ModelDiagram::applicable(const vector<string>& symbols, string& why)
    return true;
 }
 
+bool ModelDiagram::bondOrder(const Input& in, const vector<ConstructLabel>& labels,
+                             int& bonding, int& antibonding)
+{
+   bonding = antibonding = 0;
+   if (in.symbols.size() != 2 || in.symbols[0] != in.symbols[1] || labels.empty()) return false;
+   vector<double> energy, occ;
+   vector<int> deg;
+   int room = 0;
+   for (const ConstructLabel& l : labels) {
+      energy.push_back(l.energy);
+      deg.push_back((int)l.orbitals.size());
+      room += 2*deg.back();
+   }
+   const int electrons = 2*FragmentOrbitals::valenceElectrons(in.symbols[0]) - in.charge;
+   if (electrons <= 0 || electrons > room) return false;
+   fillByEnergy(energy, deg, electrons, 2, occ);
+   for (size_t i = 0; i < labels.size(); i++)
+      if (!labels[i].nonbonding) (labels[i].antibonding ? antibonding : bonding) += (int)lround(occ[i]);
+   return true;
+}
+
 
 bool ModelDiagram::build(const Input& in,
                          const vector<EspBasisFunction>& parentBasis,
@@ -1869,6 +1890,10 @@ bool ModelDiagram::build(const Input& in,
    //  --- the text ----------------------------------------------------
    out.summary = "Model: order and approximate spacing from extended H\xC3\xBC" "ckel (qualitative) \xC2\xB7 "
                  "calculation in eV";
+   int nBond = 0, nAnti = 0;
+   if (!in.piOnly && bondOrder(in, construct, nBond, nAnti))
+      out.summary += " \xC2\xB7 bond order \xC2\xBD(" + std::to_string(nBond) + " bonding \xE2\x88\x92 " +
+                     std::to_string(nAnti) + " antibonding) = " + fmt("%.3g", 0.5*(nBond - nAnti));
    if (out.haveDeltaO)
       out.summary += " \xC2\xB7 \xCE\x94o (this calculation): " + fmt("%.1f", out.deltaCalcEv) + " eV";
    if (!out.right.bands.empty()) {

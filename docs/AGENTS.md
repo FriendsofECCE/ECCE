@@ -100,16 +100,16 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
 `bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
-`bondorders` `bonds` `calcdiffraction` `calcfragment` `calcframe` `calclayer`
-`calcmeasure` `calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser`
-`clean` `click` `comparewith` `constraints` `context` `coords` `coordsraw`
-`counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
-`diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
-`drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
-`energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold` `fragment`
-`fragments` `gmxa` `hbonds` `hover` `import` `info` `inview` `ionsites`
-`ircadd` `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng`
-`ircremove` `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick`
+`bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcfragment`
+`calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cell`
+`cellunits` `charge` `chooser` `clean` `click` `comparewith` `constraints`
+`context` `coords` `coordsraw` `counterpoise` `ctrlz` `cutcluster` `dclick`
+`debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
+`drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
+`emptyclick` `energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold`
+`fragment` `fragments` `gmxa` `hbonds` `hover` `import` `info` `inview`
+`ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt`
+`ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick`
 `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands` `markclean`
 `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
 `menu` `menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface`
@@ -186,7 +186,9 @@ Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
 
 Clicking an element in the Periodic Table window shows its data in a text
 area under the table (name, mass, group, configuration, oxidation states,
-electronegativity, ionisation energy, electron affinity, three radii; a dash
+electronegativity, ionisation energy, electron affinity, three radii, natural
+isotopes with abundances from `config/IsotopeData.csv`, standard reduction
+potentials from `config/ReductionPotentials` (CC BY 4.0, source in the file); a dash
 where no good value exists). The data file is `config/ElementData`, one `|`
 separated line per element with the source of each column in its header.
 `ECCE_BUILDER_SCRIPT` command `elementdata Fe` prints that text, one line each as
@@ -928,7 +930,12 @@ atom pair (`C1-O2`, atoms from 1), columns distance (angstrom) and Mayer bond
 order, pairs above 0.1, final geometry. ECCE-QM (`begin bond_orders mayer` in
 its output) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is
 ticked in Theory Details. Calculations stored earlier get it when their output
-is parsed again.
+is parsed again. The box "Show on the bonds in the Viewer" (off when the panel
+opens) writes each order on its bond with two decimals; a number that would
+cover an atom or another number is left out until the view is turned or zoomed,
+and none is drawn on a structure whose distances are not those of the table.
+Builder script: `viewer Bond Orders` ticks and unticks the box, `bondnumbers`
+prints what the last redraw wrote (`1-2 1.46 at X,Y`, pixels from the lower left).
 
 ### Which scan/IRC point a panel's data belongs to (#1231)
 
@@ -1667,7 +1674,9 @@ QuantumESPRESSO pack) marks each known keyword line GOOD and reports BAD for a k
 wrong value type, `nat`/`ntyp` against the cards, an atom without a species line, no `ecutwfc`, smearing without
 `degauss`, no or empty `K_POINTS`, `CELL_PARAMETERS` against `ibrav`, relax/md without `&IONS` (vc-* also `&CELL`);
 UNSURE for an unknown keyword, `ecutwfc` under 10 Ry, `ecutrho` < 4 x `ecutwfc`, spin without
-`starting_magnetization`. The band-structure part after `! ecce-bands` is checked as its own input. Test cases
+`starting_magnetization`, `ecutwfc` below 0.65 x what the head of a .UPF file suggests, a grid number times
+cell length below 12.5 Å (only metals and smearing: 21 Å), 4.5 to 8 Å of empty space along an axis (these two need `CELL_PARAMETERS`
+in angstrom or bohr). The band-structure part after `! ecce-bands` is checked as its own input. Test cases
 `qe-*.qein` in `tests/verify`.
 
 NWChem: `verifyinput -c NWChem` reports BAD `ecp` ("wrong effective core potential from an older ECCE") for a deck
@@ -1871,7 +1880,8 @@ energy, not the corrected total energy. See
 
 Property views (which panel shows what) depend on what is stored in `Props/`;
 see "Properties". Analysis views: the MO diagram (experimental; check it
-against a textbook diagram), Density Map, ELF/LOL/NCI,
+against a textbook diagram; the text under it gives the MO bond order of a
+homonuclear diatomic), Density Map, ELF/LOL/NCI,
 deformation density and Fukui functions (Surfaces panel), localised orbitals,
 density of states and OPDOS, dipole moment, Compare Energies, Energy Calculator,
 thermochemistry, spectra and band matching, MD speeds and diffusion, MD
@@ -1949,9 +1959,13 @@ The Offset row sits under **Options**; `dmlayout W` also reports `optionsrow`,
 
 For each task: what the user does in the GUI, and what you run.
 
+**Bond a pi ligand.** User: Metal-π bond kind, click the metal, then one atom of the
+ligand; the flat ring, the open chain (allyl, s-cis butadiene) or else the C=C of that
+atom is bonded (`Fragment::bondPiLigand`, #327). Several picked atoms: exactly those.
+
 **Find a structure in the library.** User: **Search all libraries** above the
-list of the Structure Library panel (name, folder, or start of the formula; all
-words must match; #327). You: search the files under
+list of the Structure Library panel (name, folder, or start of the formula, or a
+short name such as acac, bipy, en, Cp, DMSO; all words must match; #327). You: search the files under
 `data/client/StructureLibrary`, or in `ECCE_BUILDER_SCRIPT` `libsearch TEXT`,
 which prints `BUILDER: libsearch "TEXT" rows=N` and one `BUILDER: libsearch row
 Name  Formula  (Folder)` per structure; `library FOLDER NAME` then selects it.

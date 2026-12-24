@@ -16,9 +16,9 @@
 # calculation='scf' (runtype Energy), 'relax' (runtype Geometry) and
 # 'vc-relax' (runtype Geometry with the OptimizeCell checkbox), each with
 # forces and the stress tensor available as Runtype Details checkboxes.
-# Still absent: nscf, bands, md, and phonons (ph.x is a second executable
-# and does not fit ECCE's one-calculation/one-input/one-output model --
-# see docs/QE_ROADMAP.md section 3.2).
+# Dynamics is 'md'; band structure and density of states append further pw.x
+# inputs to the same file ('! ecce-bands', '! ecce-dos').  Still absent:
+# phonons (ph.x is a second executable; see docs/QE_ROADMAP.md section 3.2).
 #
 # QE IS A PLANE-WAVE CODE, so like NWChem's nwpw path there is no Gaussian
 # basis set anywhere: QuantumESPRESSO.edml marks the theory

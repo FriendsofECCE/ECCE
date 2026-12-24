@@ -1,6 +1,7 @@
 //  #325: a Metal (pi) bond joins two atoms directly: no nubs needed, none
 //  consumed, no hydrogens touched; the order survives an MVM round trip.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -306,6 +307,43 @@ int main()
     std::vector<TAtm*> one(1, me.atomRef(1));
     check(!me.bondPiLigand(me.atomRef(0), one, style, msg) && me.bond(0, 1) == 0,
           "a lone carbon is no pi system: nothing is bonded");
+  }
+
+  // One picked atom of an open chain (#327): the whole chain when it is bent
+  // round one side, else its C=C.
+  {
+    struct Chain { const char *what; std::vector<std::array<double,2> > c, h; int o; int seed, eta; };
+    // Flat, 1.4 A C-C, 1.08 A C-H; o: which "h" is a carbonyl oxygen.
+    const Chain chains[] = {
+      {"allyl from its end", {{0,0},{1.2,0.7},{2.4,0}}, {{-0.9,0.6},{0,-1.1},{1.2,1.8},{3.3,0.6},{2.4,-1.1}}, -1, 0, 3},
+      {"allyl from its middle", {{0,0},{1.2,0.7},{2.4,0}}, {{-0.9,0.6},{0,-1.1},{1.2,1.8},{3.3,0.6},{2.4,-1.1}}, -1, 1, 3},
+      {"s-cis butadiene", {{0,0},{0.7,1.2},{2.1,1.2},{2.8,0}}, {{-1.1,0},{0.5,-0.9},{0.2,2.1},{2.6,2.1},{2.3,-0.9},{3.9,0}}, -1, 2, 4},
+      {"s-trans butadiene: its C=C", {{0,0},{0.7,1.2},{2.1,1.2},{2.8,2.4}}, {{-1.1,0},{0.5,-0.9},{0.2,2.1},{2.6,0.3},{2.3,3.3},{3.9,2.4}}, -1, 0, 2},
+      {"an enone: its C=C", {{0,0},{1.2,0.7},{2.4,0}}, {{-0.9,0.6},{0,-1.1},{1.2,1.8},{3.4,0.7},{2.4,-1.1}}, 3, 0, 2},
+    };
+    for (const Chain& ch : chains) {
+      Fragment f;
+      f.addAtom("Fe", fe);
+      for (const auto& c : ch.c) { const double x[3] = {c[0], c[1], 5.0}; f.addAtom("C", x); }
+      const int n = ch.c.size();
+      for (int i = 0; i + 1 < n; i++) f.addBond(1 + i, 2 + i, i == 1 ? 1.0 : 2.0);
+      for (size_t k = 0; k < ch.h.size(); k++) {
+        const double x[3] = {ch.h[k][0], ch.h[k][1], 5.0};
+        f.addAtom((int)k == ch.o ? "O" : "H", x);
+        int near = 0;
+        double best = 1e9;
+        for (int i = 0; i < n; i++) {
+          const double d = hypot(ch.c[i][0] - x[0], ch.c[i][1] - x[1]);
+          if (d < best) { best = d; near = i; }
+        }
+        f.addBond(1 + near, 1 + n + (int)k, (int)k == ch.o ? 2.0 : 1.0);
+      }
+      std::vector<TAtm*> one(1, f.atomRef(1 + ch.seed));
+      std::string msg;
+      const bool ok = f.bondPiLigand(f.atomRef(0), one, style, msg);
+      check(ok && msg.find("eta" + std::to_string(ch.eta) + ":") == 0,
+            (std::string("one atom picked, ") + ch.what + ": " + msg).c_str());
+    }
   }
 
   // MVM round trip keeps the 0.5 orders.

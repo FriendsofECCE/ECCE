@@ -22,10 +22,21 @@ The text area shows, with units:
   element forms no stable negative ion, or that nobody has measured it.
 - covalent radius (Cordero et al. 2008), van der Waals radius (Alvarez 2013)
   and ionic radius (Shannon 1976, six-coordinate, for the ion named), in Å.
+- standard reduction potentials of common couples in water at 25 °C, in V
+  against the standard hydrogen electrode, for example Zn²⁺ + 2 e⁻ → Zn at
+  −0.7618 V. A dash means that no couple is listed. The values are a selection
+  from Flowers, Theopold, Langley and Robinson, *Chemistry 2e*, OpenStax,
+  Appendix L, in the edition with the licence
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); H₃O⁺ is written as
+  H⁺ here. The file `data/client/config/ReductionPotentials` names the exact
+  edition.
+- natural isotopes with their abundances in % (IUPAC/CIAAW), for example
+  Cl-35 and Cl-37 for chlorine. The Isotope Pattern panel uses the same
+  numbers. A dash means that no isotope has a listed natural abundance.
 
 A dash means that no value of good quality is available. Nothing is
 estimated. Melting and boiling points are not shown: the table in the
 program is not good enough to show them.
 
 The older **Atomic Data...** window under **View** is still there; it holds
-the isotope table and the colour and radius settings used by the Builder.
+the masses of the isotopes and the colour and radius settings used by the Builder.

@@ -147,6 +147,12 @@ CASES = [
     ("qe-no-pseudo.qein", "QuantumESPRESSO", 2, [("BAD", "pseudopotential")]),
     ("qe-no-ecutwfc.qein", "QuantumESPRESSO", 2, [("BAD", "cutoff")]),
     ("qe-ecutrho-low.qein", "QuantumESPRESSO", 2, [("UNSURE", "cutoff")]),
+    ("qe-low-cutoff.qein", "QuantumESPRESSO", 2, [("UNSURE", "cutoff")]),
+    ("qe-few-kpoints.qein", "QuantumESPRESSO", 2, [("UNSURE", "k-points")]),
+    ("qe-few-kpoints-metal.qein", "QuantumESPRESSO", 1, [("UNSURE", "k-points")]),
+    #  Silicon with smearing is still no metal.
+    ("qe-few-kpoints-smearing.qein", "QuantumESPRESSO", 2, []),
+    ("qe-little-vacuum.qein", "QuantumESPRESSO", 2, [("UNSURE", "vacuum")]),
     ("qe-smearing-no-degauss.qein", "QuantumESPRESSO", 2, [("BAD", "occupations")]),
     ("qe-no-kpoints.qein", "QuantumESPRESSO", 2, [("BAD", "k-points")]),
     ("qe-kgrid-zero.qein", "QuantumESPRESSO", 2, [("BAD", "k-points")]),
@@ -1019,6 +1025,23 @@ def main():
             if args.verbose:
                 for level, check, message in findings:
                     print("      %-7s %-10s %s" % (level, check, message))
+
+    #  The shipped Quantum ESPRESSO examples are what a course copies: no
+    #  advice on any of them.
+    decks = []
+    for folder, _dirs, names in os.walk(os.path.join(ROOT, os.pardir, "data", "client", "examples")):
+        decks += [os.path.join(folder, n) for n in names if n.endswith(".pwin")]
+    warned = []
+    for deck in sorted(decks):
+        warned += ["%s: %s|%s %s" % ((os.path.basename(deck),) + f)
+                   for f in run(deck, "QuantumESPRESSO", None)[1] if f[0] != "GOOD"]
+    if warned or len(decks) < 18:
+        failures += 1
+        print("FAIL  %d Quantum ESPRESSO examples without a warning" % len(decks))
+        for w in warned:
+            print("        %s" % w)
+    else:
+        print("ok    %d Quantum ESPRESSO examples without a warning" % len(decks))
 
     #  The vocabulary must match the generators it was harvested from,
     #  or it silently rots: a functional added to a dialog would start

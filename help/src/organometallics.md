@@ -41,6 +41,7 @@ ECCE bonds the whole π system that contains the ligand atom you clicked:
 |---|---|
 | Cyclopentadienyl | five ring carbons (η5) |
 | Benzene and other flat rings of three to seven atoms | the ring (η6 for benzene) |
+| An open chain bent round one side: allyl, s-cis butadiene | the whole chain (η3, η4) |
 | An alkene or alkyne | the two carbons (η2) |
 
 The ligand is moved over the metal's free nub that lies nearest to it, with
@@ -51,10 +52,14 @@ bonded atoms, are removed, so **Add H** does not put hydrogens there. If the
 metal has no free nub, the atoms are bonded where they are and the ligand
 does not move.
 
-For a partial hapticity, or for a chain such as allyl (η3), select the two or
-more ligand atoms first (for example the three carbons of an allyl). Only the selected atoms are bonded. A single
-selected atom counts as no selection: for an η1 contact use the Single order
-instead.
+One picked atom is enough for an open chain too: allyl is bonded with all three
+carbons (η3) and s-cis butadiene with all four (η4). A chain that is not bent
+round one side (s-trans), a branched one and an enone are bonded through the
+C=C of the picked atom only.
+
+For any other choice, or a partial hapticity, select the two or more ligand
+atoms first. Only the selected atoms are bonded. For an η1 contact use the
+Single order instead.
 
 ## Examples
 

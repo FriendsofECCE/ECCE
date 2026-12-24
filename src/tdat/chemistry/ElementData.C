@@ -59,6 +59,32 @@ ElementData::ElementData(const std::string& path)
     }
     if (r.z == (int)p_rec.size() + 1) p_rec.push_back(r);
   }
+
+  // Isotopes (Z,symbol,A,mass,abundance %): the table of the isotope pattern
+  // too, so both show the same abundances. It lies beside ElementData.
+  const size_t slash = file.rfind('/');
+  const std::string folder = slash == std::string::npos ? "" : file.substr(0, slash + 1);
+  std::ifstream iso((folder + "IsotopeData.csv").c_str());
+  while (std::getline(iso, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    std::vector<std::string> f = split(line, ',');
+    if (f.size() < 5) continue;
+    const int z = atoi(f[0].c_str());
+    const double percent = atof(f[4].c_str());
+    if (z < 1 || z > (int)p_rec.size() || percent <= 0) continue;
+    IsotopeRecord i = {atoi(f[2].c_str()), atof(f[3].c_str()), percent};
+    p_rec[z-1].isotopes.push_back(i);
+  }
+
+  // Standard reduction potentials (symbol|half-reaction|E in V).
+  std::ifstream red((folder + "ReductionPotentials").c_str());
+  while (std::getline(red, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    std::vector<std::string> f = split(line, '|');
+    if (f.size() < 3) continue;
+    for (ElementRecord& r : p_rec)
+      if (r.symbol == f[0]) r.couples.push_back(std::make_pair(f[1], f[2]));
+  }
 }
 
 const ElementRecord* ElementData::get(int z) const
@@ -127,6 +153,20 @@ std::string ElementData::describe(int z) const
     char b[8];
     snprintf(b, sizeof b, "%+d", r->ionicCharge);
     o << fmt("%.2f", r->ionic) << " \xC3\x85 (" << r->symbol << b << ", six-coordinate)";
+  }
+  o << "\n";
+  o << "Natural isotopes: ";
+  if (r->isotopes.empty()) o << dash;
+  for (size_t i = 0; i < r->isotopes.size(); i++)
+    o << (i ? ", " : "") << r->symbol << "-" << r->isotopes[i].a << " "
+      << fmt("%.4g", r->isotopes[i].percent) << " %";
+  o << "\n";
+  o << "Standard reduction potentials (25 \xC2\xB0""C, water): ";
+  if (r->couples.empty()) o << dash;
+  for (const std::pair<std::string, std::string>& c : r->couples) {
+    std::string e = c.second;
+    if (e[0] == '-') e.replace(0, 1, "\xE2\x88\x92");
+    o << "\n  " << c.first << "   " << e << " V";
   }
   o << "\n";
   return o.str();

@@ -653,6 +653,24 @@ static string searchKey(string text)
 }
 
 
+//  The short names chemists type, which the files do not carry.  Compared as
+//  a whole word only: "en" is in half of all names.
+static bool isAbbreviation(const string& word, const string& name)
+{
+    static const char *const known[][2] = {
+        {"acac", "acetylacetonate"}, {"bipy", "bipyridine"}, {"bpy", "bipyridine"},
+        {"cp", "cyclopentadienyl"}, {"en", "ethylenediamine"}, {"ox", "oxalate"},
+        {"phen", "phenanthroline"}, {"py", "pyridine"}, {"triphenylphosphine", "pph3"},
+        {"trimethylphosphine", "pme3"}, {"ethylene", "ethene"},
+        {"dmso", "dimethylsulfoxide"}, {"mecn", "acetonitrile"}, {"meoh", "methanol"},
+        {"etoh", "ethanol"}, {"et2o", "diethylether"}, {"etoac", "ethylacetate"},
+        {"acoh", "acetic acid"}, {"aspirin", "acetylsalicylic acid"}};
+    for (const auto& k : known)
+        if (word == k[0] && name == k[1]) return true;
+    return false;
+}
+
+
 //  Hill formula (C, H, then alphabetical) of an MVM document; nubs are no
 //  atoms and the "+"/"-" some files append to a symbol are dropped.
 static string mvmFormula(istream& is)
@@ -778,13 +796,16 @@ void StructLib::showSearch(const std::string& text)
         string name = searchKey(entry.name);
         string formula = searchKey(entry.formula);
         string folder = searchKey(entry.folder);
-        bool match = true;
+        bool match = true, isShort = false;
         for (const string& word : words)
-            match = match && (name.find(word) != string::npos ||
+        {
+            isShort = isShort || isAbbreviation(word, name);
+            match = match && (isAbbreviation(word, name) || name.find(word) != string::npos ||
                               folder.find(word) != string::npos ||
                               formula.compare(0, word.size(), word) == 0);
+        }
         if (match)
-            (name == whole || formula == whole ? exact : rest).push_back(&entry);
+            (isShort || name == whole || formula == whole ? exact : rest).push_back(&entry);
     }
     exact.insert(exact.end(), rest.begin(), rest.end());
 

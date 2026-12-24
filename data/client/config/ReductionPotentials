@@ -1,0 +1,85 @@
+# Standard reduction potentials in water at 25 C, in V against the standard
+# hydrogen electrode: symbol|half-reaction|E.  Read by ElementData.C.
+# Source: P. Flowers, K. Theopold, R. Langley, W. R. Robinson, "Chemistry 2e",
+# OpenStax, Appendix L, in the edition published under the licence Creative
+# Commons Attribution 4.0 (CC BY 4.0):
+# https://github.com/openstax/osbooks-chemistry-bundle/tree/ab2de2d0bb4c23768dd1e468be9f2ead2fe336eb
+# (module m68870).  Later editions have another licence: take nothing from them.
+# Changes: a selection; H3O+ is written as H+; missing charges filled in.
+H|2 H⁺ + 2 e⁻ → H₂|0.00
+Li|Li⁺ + e⁻ → Li|-3.04
+Be|Be²⁺ + 2 e⁻ → Be|-1.847
+N|NO₃⁻ + 3 H⁺ + 2 e⁻ → HNO₂ + H₂O|+0.92
+N|NO₃⁻ + 4 H⁺ + 3 e⁻ → NO + 2 H₂O|+0.957
+O|O₂ + 2 H₂O + 4 e⁻ → 4 OH⁻|+0.401
+O|O₂ + 2 H⁺ + 2 e⁻ → H₂O₂|+0.695
+O|O₂ + 4 H⁺ + 4 e⁻ → 2 H₂O|+1.229
+O|H₂O₂ + 2 H⁺ + 2 e⁻ → 2 H₂O|+1.776
+F|F₂ + 2 e⁻ → 2 F⁻|+2.866
+Na|Na⁺ + e⁻ → Na|-2.71
+Mg|Mg²⁺ + 2 e⁻ → Mg|-2.372
+Al|Al³⁺ + 3 e⁻ → Al|-1.662
+Si|SiO₂ + 4 H⁺ + 4 e⁻ → Si + 2 H₂O|-0.86
+S|S + 2 H⁺ + 2 e⁻ → H₂S|+0.142
+Cl|Cl₂ + 2 e⁻ → 2 Cl⁻|+1.35827
+Cl|HClO + H⁺ + 2 e⁻ → Cl⁻ + H₂O|+1.482
+K|K⁺ + e⁻ → K|-2.931
+Ca|Ca²⁺ + 2 e⁻ → Ca|-2.868
+Sc|Sc³⁺ + 3 e⁻ → Sc|-2.09
+Ti|Ti²⁺ + 2 e⁻ → Ti|-1.630
+V|V²⁺ + 2 e⁻ → V|-1.19
+Cr|Cr²⁺ + 2 e⁻ → Cr|-0.913
+Cr|Cr³⁺ + 3 e⁻ → Cr|-0.744
+Cr|Cr³⁺ + e⁻ → Cr²⁺|-0.407
+Cr|Cr₂O₇²⁻ + 14 H⁺ + 6 e⁻ → 2 Cr³⁺ + 7 H₂O|+1.232
+Mn|Mn²⁺ + 2 e⁻ → Mn|-1.185
+Mn|MnO₂ + 4 H⁺ + 2 e⁻ → Mn²⁺ + 2 H₂O|+1.23
+Mn|MnO₄⁻ + 8 H⁺ + 5 e⁻ → Mn²⁺ + 4 H₂O|+1.507
+Fe|Fe²⁺ + 2 e⁻ → Fe|-0.447
+Fe|Fe³⁺ + e⁻ → Fe²⁺|+0.771
+Co|Co²⁺ + 2 e⁻ → Co|-0.28
+Ni|Ni²⁺ + 2 e⁻ → Ni|-0.257
+Cu|Cu²⁺ + 2 e⁻ → Cu|+0.337
+Cu|Cu²⁺ + e⁻ → Cu⁺|+0.153
+Cu|Cu⁺ + e⁻ → Cu|+0.521
+Zn|Zn²⁺ + 2 e⁻ → Zn|-0.7618
+Ga|Ga³⁺ + 3 e⁻ → Ga|-0.549
+Se|Se + 2 H⁺ + 2 e⁻ → H₂Se|-0.399
+Br|Br₂(aq) + 2 e⁻ → 2 Br⁻|+1.0873
+Rb|Rb⁺ + e⁻ → Rb|-2.98
+Sr|Sr²⁺ + 2 e⁻ → Sr|-2.89
+Y|Y³⁺ + 3 e⁻ → Y|-2.37
+Zr|Zr⁴⁺ + 4 e⁻ → Zr|-1.539
+Pd|Pd²⁺ + 2 e⁻ → Pd|+0.987
+Ag|Ag⁺ + e⁻ → Ag|+0.7996
+Ag|AgCl + e⁻ → Ag + Cl⁻|+0.22233
+Cd|Cd²⁺ + 2 e⁻ → Cd|-0.4030
+In|In³⁺ + 3 e⁻ → In|-0.3382
+Sn|Sn²⁺ + 2 e⁻ → Sn|-0.1375
+Sn|Sn⁴⁺ + 2 e⁻ → Sn²⁺|+0.151
+Te|TeO₂ + 4 H⁺ + 4 e⁻ → Te + 2 H₂O|+0.593
+I|I₂ + 2 e⁻ → 2 I⁻|+0.5355
+Ba|Ba²⁺ + 2 e⁻ → Ba|-2.912
+La|La³⁺ + 3 e⁻ → La|-2.52
+Ce|Ce⁴⁺ + e⁻ → Ce³⁺|+1.61
+Ce|Ce³⁺ + 3 e⁻ → Ce|-2.483
+Nd|Nd³⁺ + 3 e⁻ → Nd|-2.323
+Sm|Sm³⁺ + 3 e⁻ → Sm|-2.304
+Gd|Gd³⁺ + 3 e⁻ → Gd|-2.279
+Lu|Lu³⁺ + 3 e⁻ → Lu|-2.28
+Hf|Hf⁴⁺ + 4 e⁻ → Hf|-1.55
+Pt|Pt²⁺ + 2 e⁻ → Pt|+1.20
+Au|Au³⁺ + 3 e⁻ → Au|+1.498
+Au|Au⁺ + e⁻ → Au|+1.692
+Hg|Hg²⁺ + 2 e⁻ → Hg|+0.851
+Hg|Hg₂²⁺ + 2 e⁻ → 2 Hg|+0.7973
+Hg|Hg₂Cl₂ + 2 e⁻ → 2 Hg + 2 Cl⁻ (calomel)|+0.26808
+Pb|Pb²⁺ + 2 e⁻ → Pb|-0.1262
+Pb|PbSO₄ + 2 e⁻ → Pb + SO₄²⁻|-0.3505
+Pb|PbO₂ + SO₄²⁻ + 4 H⁺ + 2 e⁻ → PbSO₄ + 2 H₂O|+1.69
+Ra|Ra²⁺ + 2 e⁻ → Ra|-2.92
+Th|Th⁴⁺ + 4 e⁻ → Th|-1.90
+U|U³⁺ + 3 e⁻ → U|-1.79
+Np|Np³⁺ + 3 e⁻ → Np|-1.856
+Pu|Pu³⁺ + 3 e⁻ → Pu|-2.03
+Am|Am³⁺ + 3 e⁻ → Am|-2.048

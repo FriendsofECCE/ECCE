@@ -78,11 +78,13 @@ def nubFile(name):
 
 
 # text typed into the search field -> (number of rows or None, rows among them);
-# an exact formula (c6h6) must come first.  Empty: the folder opened last.
+# an exact formula (c6h6) or a short name (en) must come first.  Empty: the folder opened last.
 SEARCH = {
     "c6h6": (None, ["Benzene  C6H6  (Arenes)", "Benzene  C6H6  (Ligands)"]),
     "fumaric acid": (1, ["Fumaric_Acid  C4H4O4  (Alcohols_ethers_carbonyls_and_acids)"]),
     "steroids c27h46o": (1, ["Cholesterol  C27H46O  (Steroids_and_hormones)"]),
+    "acac": (1, ["Acetylacetonate  C5H7O2  (Ligands)"]),
+    "en": (None, ["Ethylenediamine  C2H8N2  (Ligands)"]),    # first, before every name with "en" in it
     "no such molecule": (0, []),
     "": (len([f for f in os.listdir(LIGANDS) if f.endswith(".mvm")]), ["Benzene"]),
 }
@@ -111,7 +113,7 @@ def checkSearch(log):
             fail("search", "no result for '%s'" % text, log)
             continue
         listed = re.findall(r"libsearch row (.*)", found.group(2))
-        missing = [r for r in rows if r not in (listed[:len(rows)] if text == "c6h6" else listed)]
+        missing = [r for r in rows if r not in (listed[:len(rows)] if text in ("c6h6", "en") else listed)]
         if missing:
             fail("search", "'%s' does not list %s" % (text, missing))
         elif count is not None and len(listed) != count:
