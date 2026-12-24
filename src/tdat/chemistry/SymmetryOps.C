@@ -54,9 +54,20 @@ string SymmetryOps::helperCommand(const string& name, bool cppByDefault)
 }
 static string cleanCmd        = SymmetryOps::helperCommand("cleansym", true);
 static string autosymCmd      = SymmetryOps::helperCommand("autosym", true);
-static string getIFrag        = SymmetryOps::helperCommand("getfrag", false);
 static string genFrag         = SymmetryOps::helperCommand("genmol", true);
 static string genLatticeFrag  = SymmetryOps::helperCommand("genmollat", true);
+
+// The Fortran getfrag has no table for most groups of a seven- to tenfold axis
+// (D7H, D8D, C10V), so those always go to the C++.
+static string getIFragCommand(const string& group)
+{
+   string g = group;
+   for (char& c : g) c = toupper((unsigned char)c);
+   const bool high = g.size() > 1 &&
+                     ((g[1] >= '7' && g[1] <= '9') || g.compare(1, 2, "10") == 0);
+   const bool tabulated = g == "C7" || g == "C8" || g == "S8" || g == "D8H";
+   return SymmetryOps::helperCommand("getfrag", high && !tabulated);
+}
 
 
 // Every non-zero status is a failure: a status that falls through
@@ -172,7 +183,7 @@ void SymmetryOps::findIrreducible(Fragment& frag, double threshold, const string
    SFile* outFile = TempStorage::getTempFile();
 
    // create command line
-   string cmd = getIFrag + " < \"" + inFile.path() + "\" >\"" + outFile->path() + "\"";
+   string cmd = getIFragCommand(group) + " < \"" + inFile.path() + "\" >\"" + outFile->path() + "\"";
 
    int istatus = Ecce::runCommand(cmd);
    inFile.remove();

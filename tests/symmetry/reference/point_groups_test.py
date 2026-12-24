@@ -260,6 +260,7 @@ UNIQUE = {"C60": 1, "B12H12 2-": 2, "dodecahedrane": 2, "cycloheptatrienyl catio
 
 def regenerated(impl, atoms, group, xyz, unique):
     """Clean, the unique atoms, and the molecule made from them; "" or a fault."""
+    group = group.capitalize()  # D7h, as ECCE writes it
     now = [[t, z, p] for (t, z, _), p in zip(atoms, xyz)]
     rc, out = C.run(C.program(impl, "cleansym_cpp"), C.deck(now, THRESHOLD, group, tags=False))
     if rc:

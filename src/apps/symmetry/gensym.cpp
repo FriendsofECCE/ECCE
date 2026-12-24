@@ -125,8 +125,11 @@ bool molecularGroupOperations(const std::string& requested,
 
 // Placed as spgen places D5, D5H, D5D, D8H and C5V: a twofold axis on y for Dn
 // and DnH with n odd, on x for the others; a plane through x in CnV.
-bool anyGroupOperations(const std::string& group,
+bool anyGroupOperations(const std::string& requested,
                         std::vector<Matrix>& operations) {
+  std::string group = requested;  // ECCE writes it as D7h
+  std::transform(group.begin(), group.end(), group.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
   if (molecularGroupOperations(group, operations)) return true;
   operations.clear();
   if (group.empty()) return false;

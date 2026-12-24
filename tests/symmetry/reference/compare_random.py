@@ -296,7 +296,7 @@ def compare_autosym(a, rng):
                         why = "%s: operations do not hold" % key
                     elif stretch(before, g["xyz"]) > TOL:
                         why = "%s: distances change" % key
-                elif w["group"].replace(" ", "10") != g["group"]:
+                elif g["group"] not in (w["group"], w["group"].replace(" ", "10")):
                     # The Fortran leaves out the 10 of a tenfold axis.
                     why = "%s and %s" % (w["group"], g["group"])
                 elif shifted:
