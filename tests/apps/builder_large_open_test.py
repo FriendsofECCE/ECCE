@@ -89,8 +89,10 @@ def cases(display, work):
           "a passing pointer and the end draw nothing",
           "%d drawings" % len(re.findall(r"\[DRAW\]", after)))
 
+    #  Short waits: what waits in the queue comes between them.
+    settled = ["wait 400"] * 8
     log, _, _, result = run(display, work, "", [
-        "openbusy %s open %s" % (large, small), "wait 2500", "info", "drawnbonds", "quit"])
+        "openbusy %s open %s" % (large, small)] + settled + ["info", "drawnbonds", "quit"])
     check(log.find("openbusy: opened") >= 0 and
           log.find("openbusy: opened") < log.find("openbusy: open\n"),
           "a second Open waits for the first")
@@ -99,7 +101,7 @@ def cases(display, work):
           "the second structure is shown whole", "%s rc %s" % (atomsIn(log), result.returncode))
 
     log, _, _, result = run(display, work, "", [
-        "openbusy %s delete" % large, "wait 2500", "info", "drawnbonds", "quit"])
+        "openbusy %s delete" % large] + settled + ["info", "drawnbonds", "quit"])
     check(atomsIn(log) == [3 * LARGE] and result.returncode == 0,
           "Delete with nothing selected leaves the structure",
           "%s rc %s" % (atomsIn(log), result.returncode))

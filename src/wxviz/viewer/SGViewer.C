@@ -918,9 +918,11 @@ SbBool SGViewer::processCommonEvents(wxEvent * event)
       //  graph's highlight correctly but was never repainted, so only
       //  the first atom ever appeared to turn magenta (#197). Force it
       //  here instead, for every pick, not just later ones -- nothing
-      //  else guarantees the first one either.
-      p_renderArea->Refresh(false);
-      p_renderArea->Update();
+      //  else guarantees the first one either.  A pointer that passes over
+      //  the view, or enters or leaves it, picks nothing (#343).
+      const bool passing = mouseEvent && !mouseEvent->IsButton() &&
+                           !mouseEvent->Dragging();
+      if (!passing || !p_renderArea->sceneIsDrawn()) refreshRenderArea();
       return true;
     }
   }
@@ -1077,8 +1079,7 @@ void SGViewer::processEvent( wxEvent * event )
 #ifdef SOWXDEBUG
   cerr << "Leave SoWxExaminerViewer::processEvent\n";
 #endif
-  //  A pointer that only passes over the view changes nothing: a drawing of
-  //  a large system takes seconds.
+  //  A drawing of a large system takes seconds (#343).
   if (!p_renderArea->sceneIsDrawn()) refreshRenderArea();
 }
 
