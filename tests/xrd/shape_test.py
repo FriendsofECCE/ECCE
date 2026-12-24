@@ -28,7 +28,7 @@ try:
 except ImportError:
     print("SKIP: numpy is not installed")
     sys.exit(77)
-import ecce_xrd as xrd  # noqa: E402
+import xrd_arrays as xrd  # noqa: E402
 
 CIF = os.path.join(ROOT, "tests", "fixtures", "cif", "nacl.cif")
 TOOL = os.path.join(ROOT, "scripts", "ecce_xrd.py")
@@ -106,7 +106,8 @@ def test_slit():
     k = xrd.apply_slit(r, "fixed", L, R, phi)
     hi = r["tt"] > tc
     check(r["I_rel"].max() == 100.0 and k["I_rel"].max() == 100.0, "slit: largest line stays 100")
-    check(xrd.apply_slit(r, "none") is r, "slit none returns the same lines")
+    plain = xrd.script.powder_reflections(*xrd.script.read_periodic(CIF))
+    check(xrd.script.apply_slit(plain, "none") is plain, "slit none returns the same lines")
     if hi.sum() > 1 and (~hi).any():
         ratio = k["I_rel"][hi] / r["I_rel"][hi]
         check(np.allclose(ratio, ratio[0]), "fixed slit: lines above the overflow angle keep their ratios")

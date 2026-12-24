@@ -30,7 +30,7 @@ try:
     import gemmi
 except ImportError:
     gemmi = None
-import ecce_xrd as xrd  # noqa: E402
+import xrd_arrays as xrd  # noqa: E402
 
 CIF = os.path.join(ROOT, "tests", "fixtures", "cif")
 TOOL = os.path.join(ROOT, "scripts", "ecce_xrd.py")

@@ -32,7 +32,7 @@ except ImportError:
 TOOL = os.path.join(ROOT, "scripts", "ecce_xrd.py")
 CIF = os.path.join(ROOT, "tests", "fixtures", "cif")
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-import ecce_xrd  # noqa: E402
+import xrd_arrays as ecce_xrd  # noqa: E402
 LAM = ecce_xrd.DOUBLETS["mo"][0]   # Mo Ka1, the frame's default; read, not copied
 A_NACL = 5.6402
 failures = []
@@ -169,13 +169,63 @@ def main():
     check(np.array_equal(np.load(a), np.load(b)), "overlays leave the data alone")
     check(os.path.getsize(os.path.join(tmp, "o.png")) > 500, "PNG written")
 
-    empty = {k: np.array([]) for k in ("x", "y", "I")}
-    background = ecce_xrd.frame_image(empty, 100, 90, 200, LAM, noise=False, beamstop=False)
-    stopped = ecce_xrd.frame_image(empty, 100, 90, 200, LAM, noise=False, beamstop=True)
+    background, stopped = (
+        np.array(ecce_xrd.script.frame_image([], 100, 90, 200, noise=False, beamstop=b)[0]).reshape(200, 200)
+        for b in (False, True))
     yy, xx = np.mgrid[:200, :200]
     disc = np.hypot(xx - 100, yy - 100) * .5 < 3
     check(np.all(stopped[disc] == 5) and np.array_equal(stopped[~disc], background[~disc]),
           "detector beamstop is round, with no arm outside the disc")
+
+    # 6: the noise is counting noise: about the counts without noise, every pixel
+    # scatters as a Poisson number of that mean, on its own.
+    p = os.path.join(tmp, "mean.npy")
+    args = ("--pixels", "150", "--osc", "10", "--no-beamstop")
+    run(tmp, "nacl", "--no-noise", *args, "--out", p)
+    mean = np.load(p)
+    z = []
+    for seed in range(1, 9):
+        p = os.path.join(tmp, "noise.npy")
+        run(tmp, "nacl", "--seed", str(seed), *args, "--out", p)
+        counts = np.load(p)
+        if seed == 1:
+            check(np.all(counts == np.round(counts)) and counts.min() >= 0, "noisy counts are whole numbers")
+        z.append((counts - mean) / np.sqrt(mean))
+    z = np.array(z)
+    n = z.size
+    # expected values and standard deviations of the averages, from Poisson's moments
+    check(abs(z.mean()) < 4 / math.sqrt(n), "noise: the average is the count without noise", z.mean())
+    check(abs((z ** 2).mean() - 1) < 4 * math.sqrt((2 + 1 / mean).mean() / n),
+          "noise: the variance is the count", (z ** 2).mean())
+    skew, by = (z ** 3).mean(), (mean ** -.5).mean()
+    check(abs(skew - by) < 4 * math.sqrt((15 + 25 / mean + 1 / mean ** 2 - 1 / mean).mean() / n),
+          "noise: skewed as a Poisson number", (skew, by))
+    check(max(abs((z[:, :, 1:] * z[:, :, :-1]).mean()), abs((z[:, 1:] * z[:, :-1]).mean()),
+              abs((z[1:] * z[:-1]).mean())) < 4.5 / math.sqrt(n * 7 / 8),
+          "noise: neighbouring pixels and successive seeds are independent")
+
+    # 7: --orient random:SEED
+    csvs = []
+    for seed in (7, 7, 8):
+        p = os.path.join(tmp, "orient.csv")
+        run(tmp, "nacl", "--orient", "random:%d" % seed, "--no-noise", "--pixels", "50", "--out", p)
+        with open(p) as f:
+            csvs.append(f.read())
+    check(csvs[0] == csvs[1] and csvs[0].count("\n") > 1, "random orientation: same seed, same spots")
+    check(csvs[0] != csvs[2], "random orientation: another seed, other spots")
+    many = 4000
+    U = np.array([ecce_xrd.orientation_matrix("random:%d" % seed) for seed in range(many)])
+    check(np.allclose(U @ U.transpose(0, 2, 1), np.eye(3), atol=1e-12) and np.allclose(np.linalg.det(U), 1),
+          "random orientations are rotations")
+    # uniform over all rotations: <U> = 0, <U_ij^2> = 1/3 (each element is uniform in
+    # -1..1), and the rotation angle w has the distribution (w - sin w) / pi
+    check(np.abs(U.mean(axis=0)).max() < 4.5 / math.sqrt(3 * many), "random orientations: no preferred direction",
+          U.mean(axis=0))
+    check(np.abs((U ** 2).mean(axis=0) - 1 / 3).max() < 4.5 * math.sqrt(4 / 45 / many),
+          "random orientations: every direction as often", (U ** 2).mean(axis=0))
+    w = np.sort(np.arccos(np.clip((np.trace(U, axis1=1, axis2=2) - 1) / 2, -1, 1)))
+    off = np.abs((w - np.sin(w)) / math.pi - (np.arange(many) + .5) / many).max()
+    check(off < 1.95 / math.sqrt(many), "random orientations: rotation angles as for a uniform choice", off)
 
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0

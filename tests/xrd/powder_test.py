@@ -27,7 +27,7 @@ try:
 except ImportError:
     print("SKIP: numpy is not installed")
     sys.exit(77)
-import ecce_xrd as xrd  # noqa: E402
+import xrd_arrays as xrd  # noqa: E402
 
 CIF = os.path.join(ROOT, "tests", "fixtures", "cif")
 EX = os.path.join(ROOT, "data", "client", "examples", "genchem", "packing-in-solids")

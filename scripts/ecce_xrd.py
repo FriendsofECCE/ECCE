@@ -2235,7 +2235,8 @@ def build_parser():
     r.add_argument("--osc", type=float, default=10.0, help="oscillation range, degrees (360 = full turn)")
     r.add_argument("--axis", default="y", help="rotation axis in the lab: x, y (vertical), z or 'a,b,c'")
     r.add_argument("--orient", default="23,17,11",
-                   help="crystal orientation: Euler angles 'a,b,c' (degrees) or random:SEED")
+                   help="crystal orientation: Euler angles 'a,b,c' (degrees) or random:SEED "
+                   "(the same seed gives the same orientation; ECCE before 9.8 gave another one)")
     r.add_argument("--distance", type=float, default=90.0, help="crystal to detector, mm")
     r.add_argument("--size", type=float, default=150.0, help="detector edge, mm")
     r.add_argument("--pixels", type=int, default=1000, help="image edge, pixels")
@@ -2243,7 +2244,8 @@ def build_parser():
     r.add_argument("--mosaic", type=float, default=0.2, help="mosaic spread, degrees")
     r.add_argument("--noise", action=argparse.BooleanOptionalAction, default=True,
                    help="Poisson counting noise")
-    r.add_argument("--seed", type=int, default=1, help="noise seed")
+    r.add_argument("--seed", type=int, default=1,
+                   help="noise seed: the same seed gives the same noise (ECCE before 9.8 gave other noise)")
     r.add_argument("--beamstop", action=argparse.BooleanOptionalAction, default=True)
     r.add_argument("--gamma", type=float, default=0.8, help="display gamma (below 1 lifts weak spots)")
     r.add_argument("--dark", action="store_true", help="false colour on dark instead of dark spots on light")

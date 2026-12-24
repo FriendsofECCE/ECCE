@@ -14,7 +14,7 @@ try:
 except ImportError:
     print("SKIP: numpy is not installed")
     sys.exit(77)
-import ecce_xrd as xrd
+import xrd_arrays as xrd
 
 failures = []
 
