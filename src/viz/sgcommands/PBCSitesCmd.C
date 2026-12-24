@@ -112,7 +112,17 @@ bool PBCSitesCmd::execute()
       frag->m_bondHighLight.clear();
       frag->syncNubSelection(gone);
       sg->cleanAtomDeletes();
+      const size_t kept = std::count(gone.begin(), gone.end(), false);
       frag->deleteSelectedAtoms(gone);
+      // A removed site of a crystal is a vacancy: its neighbours get no open
+      // bonds, which no calculation would accept and "fill" would leave.
+      std::vector<bool> open(frag->numAtoms(), false);
+      for (size_t i = kept; i < open.size(); i++)
+         open[i] = frag->atomRef((int)i)->atomicSymbol() == "Nub";
+      if (std::count(open.begin(), open.end(), true)) {
+         sg->cleanAtomDeletes();
+         frag->deleteSelectedAtoms(open);
+      }
       sg->fixAllNubs();
    }
    frag->m_atomHighLight.clear();
