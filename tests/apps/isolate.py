@@ -459,6 +459,9 @@ def apply(install, state=None):
         # The per-user data server's one-time deprecation notice (#1455) is
         # a modal dialog in the Gateway; only its own test clears this.
         "ECCE_NO_DATASERVER_NOTICE": "1",
+        # Once a newer release is out, its notice takes a row of the Organizer
+        # window, and every start would ask the release list on the web.
+        "ECCE_NO_UPDATE_CHECK": "1",
     }
     os.environ.update(settings)
     return settings
