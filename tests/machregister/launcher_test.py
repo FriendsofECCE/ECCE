@@ -292,7 +292,7 @@ expect block 1
 expect memrange ''
 expect threads 1
 expect excluded 'Excluded nodes: b-cn[1706-1708],b-cn1801'
-expect ranksinfo 'MPI ranks: 1 (1 per node)'
+expect ranksinfo '1 core = 1 MPI process, on 1 node'
 expect gpus 0
 expect gputypes v100,h100
 gpus 1 h100
@@ -314,11 +314,11 @@ walltime 1440
 expect booked 'Books 192 core-h (cores \u00d7 wall time)'
 threads 2
 expect threads 2
-expect ranksinfo 'MPI ranks: 4 (4 per node)'
+expect ranksinfo '8 cores = 4 MPI processes \u00d7 2 threads, on 1 node'
 expect coreswarn ''
 procs 6
 threads 4
-expect ranksinfo 'MPI ranks: 1 (1 per node)'
+expect ranksinfo '4 of 6 cores = 1 MPI process \u00d7 4 threads, on 1 node'
 expect coreswarn '6 processors is not divisible by 4 threads per rank: the job will run 1 rank(s).'
 threads 1
 expect coreswarn ''
@@ -364,8 +364,9 @@ def no_limit_check(disp, build, tmp):
     want = {"bare": (0, 0), "top": (0, 0), "kept": (12, 700), "dflt": (8, 500), "lim": (20, 300),
             "limkept": (12, 700), "over": (100, 1500)}
     p = run_launcher(disp, build, e, "editable 1\n" + "".join(
-        "pick %s\nexpect machine %s\nexpect memory %d\nexpect scratchspace %d\nexpect memrange '%s'\n" %
-        ((n, n) + want[n] + ("[0..200]" if n in ("lim", "limkept", "over") else "",)) for n in names) + "quit\n")
+        "pick %s\nexpect machine %s\nexpect memory %d\nexpect scratchspace %d\nexpect memrange '%s'\n%s" %
+        ((n, n) + want[n] + ("[0..200]" if n in ("lim", "limkept", "over") else "",
+         "expect memnode 'The memory is per node; this queue allows at most 200 GB per node.'\n" if n == "lim" else "")) for n in names) + "quit\n")
     clean(p, "no memory or scratch limit: nothing asked for unless saved or a default")
     shutil.rmtree(tmp + "-nolimit", ignore_errors=True)
 

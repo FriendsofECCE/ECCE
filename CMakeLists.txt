@@ -241,9 +241,9 @@ set(ECCE_PACK_SPECS)
 set(ECCE_PACK_LEFT_OUT)
 file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
 # ECCE-PW, the built-in plane-wave code, as a code in the menus (#1189). OFF
-# until its results are read. A pack with "offer SWITCH" in its pack.txt is
+# by default; its results, bands and DOS are read. A pack with "offer SWITCH" in its pack.txt is
 # neither built nor installed while that switch is off.
-option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code (results are not read yet)" OFF)
+option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code in the menus" OFF)
 # ECCE-MD, the built-in MD engine (#1181), in the same way.
 option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code" OFF)
 set(ECCE_PACK_ALSO)
@@ -8232,6 +8232,12 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/ecce_results_test.py ${_pw_program})
   set_tests_properties(eccepw_results PROPERTIES TIMEOUT 300)
+endif()
+if(PYTHON3_EXECUTABLE)  # needs neither program (#1190)
+  add_test(NAME eccepw_validation_reference
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/validation_reference_test.py)
+  set_tests_properties(eccepw_validation_reference PROPERTIES TIMEOUT 60)
 endif()
 # ecce-md: the built-in classical MD engine (#1031), docs/md/README.md; as a
 # code of ECCE only with ECCE_OFFER_MD.

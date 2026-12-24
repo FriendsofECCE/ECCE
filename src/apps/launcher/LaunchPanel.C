@@ -3997,19 +3997,27 @@ void LaunchPanel::refreshRanksInfo()
     int thr = max(1, p_threadsSpin->GetValue());
     int nodes = p_batchNodesPanel->IsShown() ? max(1, p_batchNodesParamEdit->getValue()) : 1;
     int ranks = max(1, procs / thr);
-    int perNode = max(1, (ranks + nodes - 1) / nodes);
-    p_ranksInfoText->SetLabel("MPI ranks: " + StringConverter::toString(ranks) +
-        " (" + StringConverter::toString(perNode) + " per node)");
+    //  "6 cores = 6 MPI processes x 1 thread, on 1 node"; when the threads
+    //  do not divide the cores, the cores actually used are named instead.
+    int used = ranks * thr;
+    string line = (used == procs ? StringConverter::toString(procs) + (procs == 1 ? " core = " : " cores = ")
+                                 : StringConverter::toString(used) + " of " +
+                                   StringConverter::toString(procs) + " cores = ");
+    line += StringConverter::toString(ranks) + (ranks == 1 ? " MPI process" : " MPI processes");
+    if (thr > 1)
+        line += " \xC3\x97 " + StringConverter::toString(thr) + " threads";
+    line += ", on " + StringConverter::toString(nodes) + (nodes == 1 ? " node" : " nodes");
+    p_ranksInfoText->SetLabel(line);
 
     //  The only per-node memory figure a machine entry carries is the
     //  queue's memory limit.
     string note;
     if (p_slctPrefs->isOptionSupported("MM") && p_maxMemoryParamEdit->getRangeVisible())
-        note = "Memory is per node, of " +
+        note = "The memory is per node; this queue allows at most " +
             StringConverter::toString(p_maxMemoryParamEdit->getMaximum()) +
-            " GB per node (queue limit).";
+            " GB per node.";
     else if (p_slctPrefs->isOptionSupported("MM"))
-        note = "Memory is per node.";
+        note = "The memory is per node.";
     p_memNodeText->SetLabel(note);
     p_memNodeText->Show(!note.empty());
 
