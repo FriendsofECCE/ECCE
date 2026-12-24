@@ -273,6 +273,10 @@ of a step is the sum over all its inner runs.
 
 ## Energy unit
 
+In the Relaxed Scan panel a dihedral angle that passes 180° is shown from
+-180° to 180° in the order of the angle, in the plot, the table and the CSV
+file. **X axis: Step** gives the order in which the points were calculated.
+
 The Relaxed Scan, IRC and Reaction panels, the Geometry Trace and the
 When the cell changes from step to step (a variable-cell optimisation or an
 NPT run), Geometry Step Plots also offers the cell lengths a, b, c (Å), the

@@ -37,6 +37,7 @@
 #include "viz/GTStepCmd.H"
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
+#include "util/DihedralOrder.H"
 #include "util/EventDispatcher.H"
 #include "util/Event.H"
 #include "XYPlotCanvas.H"
@@ -199,7 +200,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   p_xaxis->Append("Scanned coordinate");
   p_xaxis->Append("Step");
   p_xaxis->SetSelection(0);
-  p_xaxis->SetToolTip("Step 1 is the first point of the table; the coordinate may run downwards");
+  p_xaxis->SetToolTip("Scanned coordinate: a dihedral angle is shown from -180 to 180 degrees, in the order of the angle. Step: the order in which the points were calculated, in the table and the CSV file too.");
   pair("X axis:", p_xaxis);
   p_join = new wxCheckBox(p_options, ID_JOIN, "Join");
   p_join->SetToolTip("Merge scans with matching first structures and energies, sorted by coordinate");
@@ -376,18 +377,27 @@ void ScanPanel::fill()
     p_grid->SetColLabelValue(3, wxString::FromUTF8("ΔE (raw) (") + unit + ")");
     p_grid->SetColLabelValue(4, wxString::FromUTF8("ΔE (CP) (") + unit + ")");
   }
-  for (size_t i = 0; i < n; i++) {
-    p_grid->SetRowLabelValue((int)i, wxString::Format("%d", (int)i + 1));
-    p_grid->SetCellValue((int)i, 0, wxString::Format("%.4f", p_coord[i]));
-    p_grid->SetCellValue((int)i, 1, wxString::Format("%.6f", p_hartree[i]));
-    p_grid->SetCellValue((int)i, 2,
+  // The table goes with the axis: by angle, or by step (X axis: Step).
+  std::vector<double> shown = p_coord;
+  std::vector<size_t> order;
+  if (byStepAxis() || p_coordUnit != "degree" || !dihedralOrder(shown, order)) {
+    order.resize(n);
+    std::iota(order.begin(), order.end(), size_t(0));
+  }
+  p_rowPoint.assign(order.begin(), order.end());
+  for (size_t row = 0; row < n; row++) {
+    const size_t i = order[row];
+    p_grid->SetRowLabelValue((int)row, wxString::Format("%d", (int)i + 1));
+    p_grid->SetCellValue((int)row, 0, wxString::Format("%.4f", shown[row]));
+    p_grid->SetCellValue((int)row, 1, wxString::Format("%.6f", p_hartree[i]));
+    p_grid->SetCellValue((int)row, 2,
         wxString::Format("%.3f", (p_hartree[i] - zero) * factor(kcal)));
     if (!p_cp.empty()) {
-      p_grid->SetCellValue(i, 3, wxString::Format("%.3f", p_cpRaw[i] * factor(kcal)));
-      p_grid->SetCellValue(i, 4, wxString::Format("%.3f", p_cp[i] * factor(kcal)));
+      p_grid->SetCellValue((int)row, 3, wxString::Format("%.3f", p_cpRaw[i] * factor(kcal)));
+      p_grid->SetCellValue((int)row, 4, wxString::Format("%.3f", p_cp[i] * factor(kcal)));
       if (std::find(p_cpOff.begin(), p_cpOff.end(), (int)i) != p_cpOff.end()) {
-        p_grid->SetRowLabelValue((int)i, wxString::Format("%d !", (int)i + 1));
-        for (int col : { 3, 4 }) p_grid->SetCellTextColour((int)i, col, wxColour(170, 0, 0));
+        p_grid->SetRowLabelValue((int)row, wxString::Format("%d !", (int)i + 1));
+        for (int col : { 3, 4 }) p_grid->SetCellTextColour((int)row, col, wxColour(170, 0, 0));
       }
     }
   }
@@ -406,7 +416,7 @@ void ScanPanel::refresh()
   if (p_selected < 0) return;
   p_syncing = true;
   markPoint(p_selected);
-  p_grid->SelectRow(p_selected);
+  p_grid->SelectRow(rowOf(p_selected));
   p_grid->GoToCell(p_selected, 0);
   p_syncing = false;
   if (p_playback) p_playback->SetCurrentStep((long)p_selected);
@@ -481,8 +491,8 @@ int ScanPanel::selectPoint(int index)
   p_selected = index;
   p_syncing = true;
   markPoint(index);
-  p_grid->SelectRow(index);
-  p_grid->GoToCell(index, 0);
+  p_grid->SelectRow(rowOf(index));
+  p_grid->GoToCell(rowOf(index), 0);
   p_syncing = false;
   if (p_playback) p_playback->SetCurrentStep((long)index);
   return showPoint(index);
@@ -491,7 +501,8 @@ int ScanPanel::selectPoint(int index)
 void ScanPanel::OnRow(wxGridEvent& event)
 {
   event.Skip();
-  if (!p_syncing) selectPoint(event.GetRow());
+  const int row = event.GetRow();
+  if (!p_syncing && row >= 0 && row < (int)p_rowPoint.size()) selectPoint(p_rowPoint[row]);
 }
 
 // With Repeat back and forth, the control's wrap from one end to the other
@@ -557,9 +568,15 @@ int ScanPanel::step(const std::string& which)
   return p_selected;
 }
 
+int ScanPanel::rowOf(int point) const
+{
+  const auto at = std::find(p_rowPoint.begin(), p_rowPoint.end(), point);
+  return at == p_rowPoint.end() ? point : (int)(at - p_rowPoint.begin());
+}
+
 void ScanPanel::selectRow(int index)
 {
-  if (index >= 0 && index < points()) p_grid->GoToCell(index, 0);
+  if (index >= 0 && index < points()) p_grid->GoToCell(rowOf(index), 0);
 }
 
 int ScanPanel::propertiesMark() const
@@ -575,7 +592,8 @@ int ScanPanel::markerPoint() const
 int ScanPanel::selectedRow() const
 {
   wxArrayInt rows = p_grid->GetSelectedRows();
-  return rows.GetCount() ? rows[0] : -1;
+  return !rows.GetCount() ? -1
+       : rows[0] < (int)p_rowPoint.size() ? p_rowPoint[rows[0]] : rows[0];
 }
 
 wxString ScanPanel::status() const
@@ -866,7 +884,7 @@ bool ScanPanel::exportCsv(const wxString& path, bool kcal)
     out << "\n";
     const double zero = referenceEnergy(c);
     for (size_t i = 0; i < c.coord.size(); ++i) {
-      out << i + 1 << ',' << c.coord[i] << ',' << c.hartree[i] << ','
+      out << (c.step.empty() ? (int)i : c.step[i]) + 1 << ',' << c.coord[i] << ',' << c.hartree[i] << ','
           << (c.hartree[i] - zero) * factor(kcal);
       if (c.interaction) {
         const int point = c.ownPoint[i];
@@ -999,6 +1017,17 @@ void ScanPanel::rebuildCurves()
     corrected.hartree = p_cp;
     corrected.interaction = true;
     p_curves.push_back(corrected);
+  }
+  if (byStepAxis() || p_coordUnit != "degree") return;
+  for (Compared& c : p_curves) {
+    std::vector<size_t> order;
+    if (!dihedralOrder(c.coord, order)) continue;
+    const Compared was = c;
+    c.step.assign(order.begin(), order.end());
+    for (size_t i = 0; i < order.size(); i++) {
+      c.hartree[i] = was.hartree[order[i]];
+      if (i < c.ownPoint.size()) c.ownPoint[i] = was.ownPoint[order[i]];
+    }
   }
 }
 

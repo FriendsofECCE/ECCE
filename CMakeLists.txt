@@ -2738,6 +2738,10 @@ add_executable(proptsvec_nearest_test tests/tdat/proptsvec_nearest_test.C)
 target_link_libraries(proptsvec_nearest_test PRIVATE eccetdat ecceutil)
 add_test(NAME proptsvec_nearest COMMAND proptsvec_nearest_test)
 
+# A dihedral scan through 180 degrees is shown from -180 to 180.
+add_executable(dihedral_order_test tests/util/dihedral_order_test.C)
+add_test(NAME dihedral_order COMMAND dihedral_order_test)
+
 # Energy Calculator: no energy for a reaction that is not balanced.
 add_executable(energysums_test tests/tdat/energysums_test.C)
 target_link_libraries(energysums_test PRIVATE eccetdat ecceutil)

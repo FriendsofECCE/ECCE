@@ -754,6 +754,9 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
   method, state, basis and scanned atoms before joining.
 - `scanlayout overlay|multiples` chooses overlaid curves or a vertical panel
   per resulting curve with separate y scales and a common x range.
+- A dihedral that passes 180 degrees is shown from -180 to 180 in the order of
+  the angle: plot, table and CSV (`point` stays the scan step). `scanxaxis step`
+  gives the calculated order and the angles as stored.
 - `scancsv PATH [kcal]` exports every resulting curve as a labelled CSV block
   (source URLs, absolute hartree and relative kJ/mol, or kcal/mol).
 - `scanpng PATH [WIDTH HEIGHT]` exports the combined layout on white. Minimum
