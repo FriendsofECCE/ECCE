@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+# lammps.elastic: elastic constants (GPa) from the rows the job script keeps of
+# the strained cells.
+import sys
+import tempfile
+
+import lammps_elastic
+import md_elastic
+from lammps_units import emit
+
+with tempfile.TemporaryDirectory() as work:
+    with open(work + '/rows', 'w') as handle:
+        handle.write(sys.stdin.read())
+    try:
+        found, strain, hot, _ = lammps_elastic.rows(work + '/rows')
+        result = md_elastic.analyse(found, strain, hot)
+    except ValueError:
+        sys.exit(0)             # stopped before the last cell; MD Analysis says so
+for key, (value, _) in zip(('MDELC11', 'MDELC12', 'MDELC44'), result.cubic or ()):
+    emit(key, float('%.5g' % value))
+if result.moduli:
+    for key, values in zip(('MDBULK', 'MDSHEARH', 'MDYOUNGH'), result.moduli):
+        emit(key, float('%.5g' % values[2]))

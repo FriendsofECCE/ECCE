@@ -113,6 +113,23 @@ class LammpsRunTypePanel(EccePanel):
             beadSizer.AddWidget(self.seed)
             self.panelSizer.Add(beadSizer)
 
+            elasticSizer = EcceBoxSizer(self, label="Elastic constants after the minimisation", cols=1)
+            self.elastic = EcceCheckBox(self,
+                                        name="ES.Runtype.LAMMPS.Elastic",
+                                        default=False,
+                                        label=" Elastic constants of the crystal",
+                                        export=1)
+            elasticSizer.AddWidget(self.elastic)
+            self.elasticStrain = EcceFloatInput(self,
+                                                unit="%",
+                                                name="ES.Runtype.LAMMPS.ElasticStrain",
+                                                default=0.1,
+                                                hardRange="(0..5]",
+                                                label="Strain, both ways:",
+                                                export=1)
+            elasticSizer.AddWidget(self.elasticStrain)
+            self.panelSizer.Add(elasticSizer)
+
         elif EcceGlobals.RunType == "Molecular Dynamics":
             # ReaxFF has a key of its own: 1 fs kept from another theory would break the run.
             reactive = EcceGlobals.Theory == "ReaxFF"
@@ -327,6 +344,22 @@ class LammpsRunTypePanel(EccePanel):
                                               export=1)
                 martiniSizer.AddWidget(self.beadShape)
                 self.panelSizer.Add(martiniSizer)
+            elasticSizer = EcceBoxSizer(self, label="Elastic constants during production", cols=1)
+            self.elastic = EcceCheckBox(self,
+                                        name="ES.Runtype.LAMMPS.Elastic",
+                                        default=False,
+                                        label=" Elastic constants of the crystal",
+                                        export=1)
+            elasticSizer.AddWidget(self.elastic)
+            self.elasticStrain = EcceFloatInput(self,
+                                                unit="%",
+                                                name="ES.Runtype.LAMMPS.ElasticStrainHot",
+                                                default=1.0,
+                                                hardRange="(0..5]",
+                                                label="Strain, both ways:",
+                                                export=1)
+            elasticSizer.AddWidget(self.elasticStrain)
+            self.panelSizer.Add(elasticSizer)
             stretchSizer = EcceBoxSizer(self, label="Stretch or shear the cell during production", cols=1)
             self.stretch = EcceCheckBox(self,
                                         name="ES.Runtype.LAMMPS.Stretch",
@@ -466,6 +499,7 @@ class LammpsRunTypePanel(EccePanel):
         if EcceGlobals.Theory == "KremerGrest":
             return
         if EcceGlobals.RunType == "Geometry":
+            self.elasticStrain.Enable(self.elastic.GetValue())
             relax = self.relaxCell.GetValue()
             self.minPressure.Enable(relax)
             self.cellShape.Enable(relax)
@@ -485,6 +519,7 @@ class LammpsRunTypePanel(EccePanel):
             self.pressureRamp.Enable(ensemble == "NPT")
             self.finalPressure.Enable(ensemble == "NPT" and self.pressureRamp.GetValue())
             self.holdSteps.Enable((ensemble != "NVE" and self.ramp.GetValue()) or (ensemble == "NPT" and self.pressureRamp.GetValue()))
+            self.elasticStrain.Enable(self.elastic.GetValue())
             stretch, by_rate = self.stretch.GetValue(), self.stretchBy.GetValue() == "rate"
             self.stretchAxis.Enable(stretch)
             self.stretchBy.Enable(stretch)

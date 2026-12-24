@@ -201,6 +201,13 @@ MDSummary		MD Production Start			MDPRODSTART	Time	PropValue
 MDSummary		Young's Modulus (to 1 % strain)		MDYOUNG	NA	PropValue
 MDSummary		Shear Modulus (to 1 % strain)		MDSHEAR	NA	PropValue
 MDSummary		Stiffness, Sides Fixed (to 1 % strain)	MDSTIFF	NA	PropValue
+# Elastic constants from a strained cell (md_elastic.py), GPa; moduli by Hill.
+MDSummary		Elastic Constant C11 (cubic)		MDELC11	NA	PropValue
+MDSummary		Elastic Constant C12 (cubic)		MDELC12	NA	PropValue
+MDSummary		Elastic Constant C44 (cubic)		MDELC44	NA	PropValue
+MDSummary		Bulk Modulus				MDBULK	NA	PropValue
+MDSummary		Shear Modulus, Polycrystal		MDSHEARH	NA	PropValue
+MDSummary		Young's Modulus, Polycrystal		MDYOUNGH	NA	PropValue
 Dynamics		Stress against Strain			STRESSSTRAIN	NA	PropTable<Strain,Stress>
 MDSummary		Maximum Force			FMAX	NA	PropValue
 Process		SCF Iterations per Step		SCFITERVEC	NA		PropTSVector<Geometry Step>

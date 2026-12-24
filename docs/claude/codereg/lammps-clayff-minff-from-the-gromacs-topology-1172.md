@@ -23,9 +23,10 @@ the pack, so a new atomipy or min.ff reaches LAMMPS as well.
   are rigid. It runs through the theory Molecular from the GROMACS folder (`lammps_clay`: all seven
   models of `minff_topology.py`, every term and force).
 - **min.ff's own water files**: tip3p-fb and tip4p-fb name atom types in another case than the type
-  tables, and grompp refuses them; `copy_forcefield()` mends the copy. Its `opc.itp` has H-H 0.142461 nm in
+  tables, and grompp refuses them; `copy_forcefield()` mends the copy. min.ff's own `opc.itp` has H-H 0.142461 nm in
   `[ settles ]`, an angle of 109.47 degrees, where OPC (and the file's own flexible angle) has 103.6, H-H 0.13712 nm.
-  Not changed: both programs use the wrong length alike.
+  ECCE's two copies are corrected (#1497, `tests/minff/water_geometry_test.py` looks at every rigid water); Verify
+  warns of a stored GROMACS (`gmx_check.py`) or LAMMPS (`lammps_check.py`) run with the old length.
 - **Comparing a clay**: `periodic-molecules = yes`. The Coulomb sum of a mineral is 500 MJ/mol, and GROMACS'
   own value moves by 3 kJ/mol with `ewald-rtol`; look at the forces.
 - **Exclusions**: LAMMPS has one `special_bonds` for the whole system.

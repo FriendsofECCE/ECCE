@@ -179,3 +179,10 @@ Script=lammps.stretch
 File=lammps.stretch
 Begin=lammps.stretch
 [END]
+
+# The strained cells (md_elastic.py), kept from the output by lammps_job.py.
+[MDELC11][MDELC12][MDELC44][MDBULK][MDSHEARH][MDYOUNGH]
+Script=lammps.elastic
+File=ecce-parse-elastic.txt
+Begin=ecce-parse-elastic.txt
+[END]
