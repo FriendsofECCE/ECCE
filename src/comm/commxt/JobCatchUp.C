@@ -611,6 +611,7 @@ string targetScript(const string& dir, const string& rel, bool force,
          "H=$(pwd -P)\n"
          "case \"$H\" in \"$R\"|\"$R\"/*) ;; *) echo 'NO the folder leaves the run directory'; exit 0;; esac\n"
          "T=\"$H/$B\"\n"
+         "case \"$T\" in *'\n'*) echo 'NO the path has a line break in a name'; exit 0;; esac\n"
          "if [ -L \"$T\" ]; then echo \"NO $REL is a symbolic link\"; exit 0; fi\n"
          "if [ -d \"$T\" ]; then echo \"NO $REL is a folder\"; exit 0; fi\n"
          "if [ -e \"$T\" ] && [ " + string(force ? "0" : "1") + " = 1 ]; then echo \"NO $REL exists; --force replaces it\"; exit 0; fi\n"
@@ -680,6 +681,12 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
   if (mode == "put") {
     if (files.empty()) return refuse("no file to put");
     if (folder != "." && !insideRelative(folder, why)) return refuse(why);
+    //  The answer about a target is one line: a break in it names another file.
+    if ((dir + folder).find_first_of("\r\n") != string::npos)
+      return refuse("a directory with a line break in its name is not supported");
+    for (size_t i = 0; i < files.size(); i++)
+      if (files[i].substr(files[i].rfind('/') + 1).find_first_of("\r\n") != string::npos)
+        return refuse("a file name with a line break is not supported");
     for (size_t i = 0; i < files.size(); i++)
       if (files[i].find_first_of("*?[") != string::npos)
         return refuse("'" + files[i] + "': a file name with * ? [ is not supported");

@@ -3408,7 +3408,7 @@ or basis folder is a calculation on that machine, not a separate login. Use
 it only when the user asked for the action. Same login as `ecce-fetch`
 (a password is asked for in the Organizer). Everything stays inside the run
 directory: `--to` names a folder in it, a path with `..`, an absolute path or
-a symbolic link that leads out is refused. `put` never replaces a file and
+a symbolic link that leads out is refused, as is a name with a line break. `put` never replaces a file and
 `run`/`put` never touch a Submitted, Running or Waiting job unless `--force`
 is given (`--force` also replaces a file, but never a symbolic link). `run`
 starts `sh -c` on the arguments joined with spaces (quote for the remote

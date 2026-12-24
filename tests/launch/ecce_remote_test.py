@@ -201,6 +201,15 @@ def main():
         rc, out, err = run("put", "--force", "--machine", "localhost", local, mdir)
         check(rc == 0 and open(os.path.join(mdir, "data file.txt")).read() == "m2\n",
               "machine put: --force replaces (rc=%s)" % rc)
+        #  The answer about a target is one line; "report<newline>new" was
+        #  checked as that name and then written over "report".
+        old, odd = os.path.join(mdir, "report"), os.path.join(work, "report\nnew")
+        open(old, "w").write("keep\n")
+        open(odd, "w").write("other\n")
+        rc, out, err = run("put", "--machine", "localhost", odd, mdir)
+        check(rc == 65 and b"line break" in err and open(old).read() == "keep\n" and
+              not os.path.exists(os.path.join(mdir, "report\nnew")),
+              "a file name with a line break is refused, nothing replaced (rc=%s %r)" % (rc, err))
         r = subprocess.run([os.path.join(build, "launchjob"), "cancelremote", "localhost"],
                            env=s.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         check(r.returncode == 0 and r.stdout.startswith(b"cancelled lines=1,1"),
