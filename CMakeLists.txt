@@ -5495,6 +5495,19 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_stalls PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Every action that asks a machine that is slow, or never answers (#628).
+  add_test(NAME apps_remote_stalls_slow
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/remote_stalls_test.py slow
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_remote_stalls_slow PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_remote_stalls_silent
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/remote_stalls_test.py silent
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_remote_stalls_silent PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # A removal or the session's end during the wait for a login (#780).
   add_test(NAME apps_login_wait_notices
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -9247,7 +9260,8 @@ set_tests_properties(tests_patience PROPERTIES TIMEOUT 120)
 
 # These measure how long the program takes: a neighbour would be measured too.
 foreach(_t apps_traj_playback_timing apps_refresh_timing apps_builder_hbonds
-           apps_organizer_stalls apps_vina_save_timing)
+           apps_organizer_stalls apps_remote_stalls_slow apps_remote_stalls_silent
+           apps_vina_save_timing)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()

@@ -86,6 +86,8 @@ class MachineBrowser: public MachineBrowserGUI,
         /// Test hook (ECCE_MACHBROWSER_SHOT): select the first machine, click
         /// Machine settings, save a PNG of the window, report, exit.
         void runTestHook(const string& png);
+        //  Selects the machine, presses Machine Status, waits for the text.
+        static string testStatus(const string& machine);
         void machinesTableViewSelectionChangedCB(wxCommandEvent& event);
         void exitMenuitemClickCB(wxCommandEvent& event);
         void helpAppMenuitemClickCB(wxCommandEvent& event);

@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""The longest time the window stands still while a machine answers slowly
+(#628): every action that asks a machine over ssh, on a stand-in ssh that
+waits before each command ("slow"), and with a real ssh to a local port that
+never says a word ("silent"). ECCE_STALL_LOG measures the pauses.
+
+remote_stalls_test.py [slow|silent] [ACTION...]     (no argument: slow, all)
+ECCE_STALLS_REPORT=FILE keeps the measured pauses with their calls."""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import apps       # noqa: E402
+import checks     # noqa: E402
+import isolate    # noqa: E402
+import login_wait_notices_test as waits  # noqa: E402
+import organizer_stalls_test as stalls   # noqa: E402
+import xdisplay   # noqa: E402
+
+SKIP = 77
+DELAY = 3           # s before each answer of the slow machine
+SILENT = 8          # s until a login to the silent one is given up
+MANY = 3            # jobs of Reconnect Selected
+LIMIT = 2.0         # s; less than one answer (DELAY)
+RUNS = ("check", "files", "tail", "tail-close", "status", "reconnect",
+        "reconnect-many", "clean", "launch", "quit")
+CURED = ("check", "files", "tail", "tail-close", "status", "clean")
+
+
+class Remote(object):
+    def __init__(self, kind, display, data, work):
+        self.kind, self.work, self.display = kind, work, display
+        project = os.path.join(data, "users", "local", "far")
+        os.makedirs(project)
+        shutil.copy(stalls.PROJECT_META, os.path.join(project, ".ecce-meta"))
+        self.url = "file://" + project
+        self.runs = os.path.join(work, "runs")
+        for name in ["job", "old", "new"] + ["many%d" % i for i in range(MANY)]:
+            rundir = os.path.join(self.runs, name)
+            os.makedirs(rundir)
+            shutil.copy(os.path.join(stalls.CALC, "Outputs", "nwch.nwout"), rundir)
+            stalls.runningCalc(os.path.join(project, name), rundir, 999999)
+        # Clean needs a job that has ended, Launch one that has not run.
+        self.state(os.path.join(project, "old"), "Complete")
+        self.state(os.path.join(project, "new"), "Ready")
+        stalls.register(os.path.join(display.env()["ECCE_REALUSERHOME"], ".ECCE"))
+        # Without queue and time limit: Launch asks for neither.
+        machines = os.path.join(display.env()["ECCE_REALUSERHOME"], ".ECCE", "MyMachines")
+        text = open(machines).read()
+        with open(machines, "w") as h:
+            h.write(text.replace(":Q:TL", ""))
+        self.control = tempfile.mkdtemp(prefix="cm-")   # a socket path must be short
+        for name, text in (("delay", str(DELAY)), ("commands", ""), ("ssh.log", ""),
+                           ("logins", "")):
+            with open(os.path.join(work, name), "w") as h:
+                h.write(text)
+        self.listener, sshdir = waits.silentMachine(work)
+        if kind == "slow":
+            sshdir = os.path.join(HERE, "fakessh")
+        self.org = stalls.Organizer(work)
+        self.env = {
+            "ECCE_TEST_ORGANIZER": self.org.path("commands"),
+            "ECCE_TEST_ORGANIZER_ANSWERS": self.org.path("answers"),
+            "ECCE_STALL_LOG": self.org.path("stalls"),
+            "PATH": sshdir + os.pathsep + display.env()["PATH"],
+            "FAKE_SSH_DELAY_FILE": self.org.path("delay"),
+            "FAKE_SSH_LOG": self.org.path("ssh.log"),
+            "ECCE_SSH_CONNECT_TIMEOUT": str(SILENT),
+            "ECCE_SSH_CONTROL_DIR": self.control, "ECCE_ASKPASS": "/bin/false",
+            "ECCE_FEEDBACK_STDERR": "1"}
+
+    @staticmethod
+    def state(folder, value):
+        meta = os.path.join(folder, ".ecce-meta")
+        text = open(meta).read()
+        with open(meta, "w") as h:
+            h.write(re.sub(r"(?m)^(\.\thttp://www\.emsl\.pnl\.gov/ecce:state\t[^\t\n]*\t).*$",
+                           lambda m: m.group(1) + value, text))
+
+    def asked(self):
+        return len(open(os.path.join(self.work,
+                        "ssh.log" if self.kind == "slow" else "logins")).readlines())
+
+    def act(self, name):
+        org, url = self.org, self.url
+        if name == "files":
+            p = subprocess.run([os.path.join(apps.WRAPPERS, "ecce-fetch"), "--list",
+                                url + "/job", "*"], env=dict(self.display.env(), **self.env),
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, timeout=180)
+            org.answers[name] = p.stdout.strip()[-300:]
+            time.sleep(1)
+            org.collect(name)
+            return
+        at = org.logged
+        org.act(name, {
+            "check": "checkonmachine %s/job" % url,
+            "tail": "tail %s student %s/job/nwch.nwout" % (stalls.MACHINE, self.runs),
+            "tail-close": "tail-close",
+            "status": "machinestatus %s" % stalls.MACHINE,
+            "reconnect": "reconnectjob %s/job" % url,
+            "reconnect-many": "reconnectselected " +
+                              " ".join("%s/many%d" % (url, i) for i in range(MANY)),
+            "clean": "cleanrundir %s/old" % url,
+            "launch": "launchselected %s/new" % url,
+            "quit": "close"}[name], 15 if name == "quit" else 2)
+        if name == "quit":      # a pause that the program's end cut off
+            still = re.findall(r"([\d.]+) s\tstill", open(org.path("stalls")).read()[at:])
+            org.table.append([name, max([float(s) for s in still] or [0]), []])
+
+    def close(self):
+        self.listener.close()
+        shutil.rmtree(self.control, ignore_errors=True)
+
+
+def run(kind, names, display, data, work, check):
+    far = Remote(kind, display, data, work)
+    org = far.org
+    asked = {}
+
+    def inspect(_display):
+        org.command("treechildren " + far.url)
+        org.collect("start")
+        for name in names:
+            before = far.asked()
+            far.act(name)
+            asked[name] = far.asked() - before
+        org.table.append(["end", 0, []])
+
+    try:
+        result = apps.run(display, "organizer", windowTimeout=90, settle=1, env=far.env,
+                          inspect=inspect)
+    finally:
+        far.close()
+    stalls.named(org.table)
+    if os.environ.get("ECCE_STALLS_REPORT"):
+        with open(os.environ["ECCE_STALLS_REPORT"], "w") as h:
+            for action, seconds, where in org.table:
+                h.write("%6.2f s  %s\n%s" % (seconds, action, "".join(
+                    "            %s\n" % w[:400] for w in where[:12])))
+            h.write((result.log or "")[-6000:])
+    print("  %-16s %8s %6s  answer" % ("action", "longest", "asked"))
+    for name in names:
+        print("  %-16s %6.2f s %6d  %s" % (name, org.worst(name), asked.get(name, 0),
+                                          org.answers.get(name, "")[:110].replace("\n", " ")))
+    check(not result.crashed and org.table and org.table[-1][0] == "end",
+          "%s: the Organizer ran to the end" % kind, (result.log or "")[-1500:])
+    for name in names:
+        if name in CURED:
+            # Without a question to the machine the figure would say nothing.
+            check((asked.get(name) or name == "tail-close") and org.worst(name) <= LIMIT,
+                  "%s, %s: the window answers within %.0f s" % (kind, name, LIMIT),
+                  "%.2f s, asked %d" % (org.worst(name), asked.get(name, 0)))
+
+
+def main():
+    args = sys.argv[1:]
+    kind = args.pop(0) if args and args[0] in ("slow", "silent") else "slow"
+    names = args or list(RUNS)
+    if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-organizer")):
+        print("SKIP: no ecce-organizer under %s" % apps.WRAPPERS)
+        return SKIP
+    if not shutil.which("Xvfb"):
+        print("SKIP: no Xvfb")
+        return SKIP
+    try:
+        settings = isolate.apply(apps.INSTALL)
+    except isolate.IsolationError as exc:
+        print("refusing to run: %s" % exc)
+        return 1
+    print(isolate.describe(settings))
+    os.environ["ECCE_NO_REAP"] = "1"
+    os.environ["GTK_THEME"] = "Adwaita"
+    check = checks.Checks(1 + sum(n in CURED for n in names), "remote stalls " + kind)
+    work = tempfile.mkdtemp(prefix="farstall-", dir=os.environ.get("ECCE_REALUSERHOME"))
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "users", "local"))
+    os.environ["ECCE_LOCAL_DATA"] = data
+    with xdisplay.Display() as display:
+        gateway = os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")
+        subprocess.run([gateway], env=display.env(), timeout=180)
+        try:
+            run(kind, names, display, data, work, check)
+        finally:
+            stop = os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")
+            subprocess.run([stop], env=display.env(), timeout=120)
+    shutil.rmtree(work, ignore_errors=True)
+    return check.report()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
