@@ -190,6 +190,8 @@ public:
 
     virtual void adjustAtomContainers();
     virtual void cleanAtomDeletes();
+    void relinkAtoms();
+    void replaceFragment(SGFragment *frag);
     virtual void removeMeasures();
     virtual void updateMeasures();
     virtual void adjustMeasures();

@@ -84,6 +84,10 @@ class TAtm
       string        atomName(void) const;
       char*         cAtomName(void) const;     // return atom name with no blanks
       int              index(void) const;
+
+      /** Which atom this is: kept by the copy constructor, never used twice
+          otherwise. */
+      unsigned long long identity() const { return p_identity; }
       string        atomType(void) const;
       char*         cAtomType(void) const;     // return atom type with no blanks
       string        atomicSymbol(void) const;
@@ -240,6 +244,8 @@ class TAtm
       BehaviorType p_behavior;
       int p_fragmentId = 0;
       int p_bead = 0;
+      unsigned long long p_identity = nextIdentity();
+      static unsigned long long nextIdentity();
 
       /** The bonds for this atom. */
       vector<TBond*> p_bonds;
