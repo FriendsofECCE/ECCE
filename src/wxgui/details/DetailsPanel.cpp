@@ -345,7 +345,8 @@ void DetailsPanel::itemUpdated(int i)
     if (x->IsEnabled() != it.enabled) {
       x->Enable(it.enabled);
       // The Python dialog greys a disabled entry's background.
-      if (x == w.w && (k == "text" || k == "float"))
+      if (x == w.w && k != "check" && k != "radiopair" && k != "note" &&
+          k != "filenote")
         x->SetBackgroundColour(it.enabled ? wxNullColour :
             wxSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE));
     }
