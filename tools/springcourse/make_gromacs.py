@@ -21,9 +21,8 @@ Stages, each run once its predecessor has finished on the cluster:
 windows were made with 2), --wall H:M its wall time (default 6:00).
 
 Settings follow the lab (gromos53a6 + SPC, 0.1 M NaCl, box 6.560 x 4.362 x 12 nm
-with the fibril at a fifth of z, 310 K, pull 0.01 nm/ps with k 1000 for 500 ps,
-100 ps NPT per window); spacing 0.2 nm.  Runs on CPUs: ECCE cannot yet ask
-Slurm for GPUs (#526).
+with the fibril at a fifth of z, 310 K, pull 0.01 nm/ps with k 1000 for 400 ps,
+100 ps NPT per window); spacing 0.2 nm.  SPRING_GPUS=1:a100 SPRING_PROCS=8 runs the MD on GPUs.
 
 Tasks are made and edited by headless ECCE apps on DISPLAY (an Xvfb) through
 their test hooks; launches go through the running ECCE session with
@@ -45,7 +44,10 @@ MACHINE = os.environ.get("SPRING_MACHINE", "Kebnekaise")
 PROCS = os.environ.get("SPRING_PROCS", "28")
 KINDS = ("prepare", "optimize", "equilibrate", "dynamics")
 CHAINS = "ABCDE"
-RATE, K, PULL_STEPS = "0.01", "1000", "250000"
+GPUS = os.environ.get("SPRING_GPUS", "")   # e.g. 1:a100; empty = CPUs only
+QUEUE = os.environ.get("SPRING_QUEUE", "")
+# 400 ps: chains 5.4 nm apart; 500 ps ran into half the box at 430 ps.
+RATE, K, PULL_STEPS = "0.01", "1000", "200000"
 BOX_Z = 12.0
 # Windows stop well short of GROMACS's limit of 0.49 x box z for a pull
 # distance (5.9 nm here): an umbrella's spring lets the distance wander past
@@ -148,9 +150,39 @@ def state(path):
     return "?"
 
 
-def launch(paths, wall):
-    env = dict(os.environ, DISPLAY=os.environ.get("LAUNCH_DISPLAY", ":3"))
-    subprocess.run(["ecce-launch", "on=" + MACHINE, "procs=" + PROCS, "wall=" + wall] + list(paths), env=env)
+def session_env():
+    """The environment for commands to the running session: its own ECCE
+    (SESSION_HOME), not the one the headless editors come from."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ECCE_")}
+    env["DISPLAY"] = os.environ.get("LAUNCH_DISPLAY", ":3")
+    if os.environ.get("SESSION_PATH"):
+        env["PATH"] = os.environ["SESSION_PATH"]
+    return env
+
+
+def check_mdp(task):
+    """A protein in water: no periodic molecules, water's compressibility (#1488)."""
+    f = os.path.join(task, "Inputs", "gromacs.mdp")
+    if not os.path.exists(f):
+        return
+    v = dict([x.strip() for x in l.split("=", 1)] for l in open(f) if "=" in l and not l.startswith(";"))
+    if v.get("periodic-molecules", "no") != "no" or v.get("compressibility", "4.5e-5") != "4.5e-5":
+        sys.exit("make_gromacs: %s has periodic-molecules %s, compressibility %s; not launched"
+                 % (f, v.get("periodic-molecules"), v.get("compressibility")))
+
+
+def launch(paths, wall, gpu=True):
+    for p in paths:
+        check_mdp(p)
+    cmd = ["ecce-launch", "on=" + MACHINE, "procs=" + (PROCS if gpu or not GPUS else "4"), "wall=" + wall]
+    if QUEUE:
+        cmd.append("queue=" + QUEUE)
+    if GPUS and gpu:
+        cmd.append("gpus=" + GPUS)
+    say(" ".join(cmd), "(%d tasks)" % len(paths))
+    if os.environ.get("SPRING_DRY"):
+        return
+    subprocess.run(cmd + list(paths), env=session_env())
 
 
 def setup():
@@ -182,7 +214,7 @@ def setup():
     finally:
         ed.close()
     say("prepare: %s" % state(t["prepare"]))
-    launch([t["prepare"]], "0:30")
+    launch([t["prepare"]], "0:30", gpu=False)
 
 
 def md(kind, steps, wall):
@@ -213,7 +245,7 @@ def md(kind, steps, wall):
     finally:
         ed.close()
     say("%s: %s" % (kind, state(t[kind])))
-    launch([t[kind]], wall)
+    launch([t[kind]], wall, gpu=kind != "optimize")
 
 
 def pull_reach(task):
@@ -256,6 +288,7 @@ def windows(max_distance):
     # A production starts from its equilibration's output: windows-prod.
     eq = [d for d in new if d.endswith("-eq")]
     if eq:
+        reload_study()
         launch(eq, "0:30")
 
 
@@ -274,8 +307,7 @@ def windows_prod():
 
 def session_cmd(argv):
     """An ecce-* command that asks the running session; its output line."""
-    env = dict(os.environ, DISPLAY=os.environ.get("LAUNCH_DISPLAY", ":3"))
-    r = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=600)
+    r = subprocess.run(argv, env=session_env(), capture_output=True, text=True, timeout=600)
     say("  " + (r.stdout + r.stderr).strip())
     return r.stdout
 
