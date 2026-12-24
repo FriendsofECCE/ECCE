@@ -175,3 +175,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [`VibPed`: potential energy distribution from the Hessian, and why it refuses rather than guesses (#486)](potential-energy-distribution-486.md)
 - [A bond stub (Nub) is an atom of the fragment: its ball and style must be set apart (#506)](bond-stubs-are-handles-not-atoms.md)
 - [FRAMEBONDS: the bonds of each frame of a reactive run, and why folding undid them (#1177)](bonds-of-each-frame-1177.md)
+- [Bond orders on the bonds (#576): laid out at render time by one callback; none on a structure that is not the table's](numbers-on-bonds-are-laid-out-at-render-576.md)
