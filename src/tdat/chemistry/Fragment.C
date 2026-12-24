@@ -18,6 +18,7 @@
 #include <iomanip>
   using std::ios;
 #include <algorithm>
+#include <memory>
 #include <iostream>
   using std::cout;
   using std::endl;
@@ -2296,13 +2297,77 @@ void rotateUV(const double *u, const double *v, V3 p)
   for (int i=0;i<3;i++) p[i] = p[i]*c + kp[i]*s + k[i]*kd*(1-c);
 }
 
+// The carbon neighbours of a flat three-coordinate carbon, false for any other
+// atom.  A carbonyl carbon is none: an enone binds through its C=C.
+bool flatCarbon(const TAtm *a, vector<TAtm*>& carbons)
+{
+  carbons.clear();
+  if (a->atomicSymbol() != "C") return false;
+  std::unique_ptr<vector<TAtm*> > nb(a->connectedAtoms());
+  vector<TAtm*> real;
+  for (TAtm *b : *nb) {
+    if (b->atomicSymbol() == "Nub") continue;
+    real.push_back(b);
+    if (b->atomicSymbol() == "C") carbons.push_back(b);
+    std::unique_ptr<vector<TAtm*> > far(b->connectedAtoms());
+    if (far->size() == 1 && (b->atomicSymbol() == "O" || b->atomicSymbol() == "S"))
+      return false;
+  }
+  if (real.size() != 3) return false;
+  V3 u[3], n;
+  for (int i=0;i<3;i++) { vsub(real[i]->coordinates(), a->coordinates(), u[i]); vnorm(u[i]); }
+  vcross(u[0], u[1], n); vnorm(n);
+  return fabs(vdot(n, u[2])) < 0.17;    // within about 10 degrees of the plane
+}
+
+// The open conjugated chain of 3 to 7 such carbons through seed, from end to
+// end; empty when it branches or closes, or when it is not bent round one
+// side (s-trans), so that one metal cannot reach all of it.
+vector<TAtm*> openPiChain(TAtm *seed)
+{
+  vector<TAtm*> chain, near;
+  if (!flatCarbon(seed, near)) return chain;
+  chain.push_back(seed);
+  for (int end=0; end<2; end++) {
+    for (;;) {
+      TAtm *last = chain.back(), *next = 0;
+      flatCarbon(last, near);
+      vector<TAtm*> ignore;
+      for (TAtm *b : near) {
+        if (!flatCarbon(b, ignore)) continue;
+        if (chain.size() > 1 && b == chain[chain.size()-2]) continue;
+        // On the way back from the seed its first branch is known already.
+        if (end == 0 && last == seed && next) continue;
+        if (next || find(chain.begin(), chain.end(), b) != chain.end())
+          return vector<TAtm*>();
+        next = b;
+      }
+      if (!next) break;
+      chain.push_back(next);
+      if (chain.size() > 7) return vector<TAtm*>();
+    }
+    reverse(chain.begin(), chain.end());
+  }
+  if (chain.size() < 3) return vector<TAtm*>();
+  for (size_t i=0; i+3<chain.size(); i++) {
+    V3 a, b, c, p, q;
+    vsub(chain[i+1]->coordinates(), chain[i]->coordinates(), a);
+    vsub(chain[i+2]->coordinates(), chain[i+1]->coordinates(), b);
+    vsub(chain[i+3]->coordinates(), chain[i+2]->coordinates(), c);
+    vcross(a, b, p); vcross(b, c, q); vnorm(p); vnorm(q);
+    if (vdot(p, q) < 0.8) return vector<TAtm*>();
+  }
+  return chain;
+}
+
 }
 
 /**
  * Attach a pi ligand to a metal at one of its nubs (the coordination site).
  * Bonded atoms: the picked ligand atoms if several, else the planar 3-7 ring
- * through the picked atom, else its C=C / C#C partner pair (allyl is not
- * recognised); a lone atom is just bonded where it is.  The ligand molecule
+ * through the picked atom, else the open chain it belongs to (allyl, s-cis
+ * butadiene), else its C=C / C#C partner pair; a lone atom is just bonded
+ * where it is.  The ligand molecule
  * is turned so its ring plane (pair axis) is perpendicular to the nub
  * direction and the centroid sits on that direction, 1.7 A (ring) or 2.0 A
  * (pair) from Fe, shifted by the covalent-radius difference for other metals.
@@ -2398,6 +2463,7 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
          }
          if (planar) bonded = best;
       }
+      if (bonded.empty()) bonded = openPiChain(seed);
       if (bonded.empty()) {
          vector<TAtm*> *nb = seed->connectedAtoms();
          for (size_t i=0; i<nb->size() && bonded.empty(); i++) {

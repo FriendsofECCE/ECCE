@@ -1946,6 +1946,10 @@ The Offset row sits under **Options**; `dmlayout W` also reports `optionsrow`,
 
 For each task: what the user does in the GUI, and what you run.
 
+**Bond a pi ligand.** User: Metal-π bond kind, click the metal, then one atom of the
+ligand; the flat ring, the open chain (allyl, s-cis butadiene) or else the C=C of that
+atom is bonded (`Fragment::bondPiLigand`, #327). Several picked atoms: exactly those.
+
 **Find a structure in the library.** User: **Search all libraries** above the
 list of the Structure Library panel (name, folder, or start of the formula, or a
 short name such as acac, bipy, en, Cp, DMSO; all words must match; #327). You: search the files under
