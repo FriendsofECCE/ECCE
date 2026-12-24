@@ -434,6 +434,19 @@ int main(int argc, char** argv)
       failures++;
     }
     expectEmpty("windows note without a table", JobFailureReason::windowsNote(path));
+
+    // Told to stop against a machine that went down: only the first says so.
+    const string out = "test_windows.gmxout";
+    std::ofstream(out.c_str()) << "ECCE-WINDOWS done 1/7\n";
+    const bool crashed = JobFailureReason::windowsStopped(out);
+    std::ofstream(out.c_str(), std::ios::app)
+        << "ECCE-WINDOWS stopped: the job was told to stop\n";
+    const bool stopped = JobFailureReason::windowsStopped(out);
+    std::remove(out.c_str());
+    if (crashed || !stopped || JobFailureReason::windowsStopped(out)) {
+      cerr << "windows job told to stop: not told from a crash" << endl;
+      failures++;
+    }
   }
 
   if (failures) {

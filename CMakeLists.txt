@@ -3739,6 +3739,12 @@ add_test(NAME gromacs_wham_begin
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/wham_begin_test.py)
 set_tests_properties(gromacs_wham_begin PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1506: all umbrella windows in one job, against one task per window.
+add_test(NAME gromacs_umbrella_windows_job
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/windows_job_test.py)
+set_tests_properties(gromacs_umbrella_windows_job PROPERTIES
+                     TIMEOUT 3600 PROCESSORS 4 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_chain_clock
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/chain_clock_test.py)
@@ -4449,6 +4455,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_monitor_follow
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  # One state file per umbrella window, joined into one table (#1506).
+  add_test(NAME parsers_monitor_join
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_join_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
   # Perl vs Python parity for scripts/eccejobmonitor{,.pl}: both ship, so this is

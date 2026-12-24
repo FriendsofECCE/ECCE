@@ -176,7 +176,10 @@ def main():
         p.wait()
         with open(os.path.join(d, ".ecce.status")) as h:
             status = h.read().strip()
-        check(status not in ("", "0"), "the job is not Complete (status %s)" % status)
+        check(status == "302", "the job says it was interrupted (status %s)" % status)
+        with open(os.path.join(d, "gromacs.gmxlog")) as h:
+            check("ECCE-WINDOWS stopped:" in h.read(), "and its output that it was told to stop, no crash")
+        check([s[3] for s in states(d)][:2] == ["done", "running"], "the table is joined at the stop")
         got = []
         for i in range(len(ws)):
             with open(os.path.join(d, "w%02d" % (i + 1), "ecce-window")) as h:

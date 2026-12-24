@@ -753,6 +753,15 @@ inline std::string windowsNote(const std::string& path)
   return note + ".";
 }
 
+// The job's own script says it was told to stop.  A crash of the machine
+// leaves the same table but not this line.
+inline bool windowsStopped(const std::string& outputPath)
+{
+  for (const std::string& line : readLines(outputPath))
+    if (line.compare(0, 21, "ECCE-WINDOWS stopped:") == 0) return true;
+  return false;
+}
+
 } // namespace JobFailureReason
 
 #endif // JOBFAILUREREASON_H

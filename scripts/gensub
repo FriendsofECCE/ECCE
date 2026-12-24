@@ -2084,6 +2084,17 @@ ecceWindow() {
   echo "ECCE-WINDOWS finished: window $winN at $winD nm" >> @@OUT@@
 }
 
+winTable() {
+  for n in $winNumbers; do cat "`winFolderOf $n`/ecce-window"; done > ecce-windows.txt
+}
+@@CC@@ Told to stop: the finished windows are results, so say that it was that and no crash.
+canceljob() {
+  winTable
+  echo "ECCE-WINDOWS stopped: the job was told to stop" >> @@OUT@@
+  echo $X_INTERRUPTED > @@STATUS@@
+  exit 1
+}
+
 for n in $winNumbers; do
   d=`winFolderOf $n`
   mkdir "$d" || exit 1
@@ -2095,7 +2106,7 @@ for n in $winNumbers; do
   ecceWindow $n && winDone=`expr $winDone + 1`
   echo "ECCE-WINDOWS done $winDone/$winTotal" >> @@OUT@@
 done
-for n in $winNumbers; do cat "`winFolderOf $n`/ecce-window"; done > ecce-windows.txt
+winTable
 if [ "$winTotal" -gt 0 ] && [ "$winDone" -eq "$winTotal" ]; then
   echo "All $winTotal windows are finished." >> @@OUT@@
   true
@@ -2108,7 +2119,8 @@ fi
 """
         for key, value in (('@@CC@@', self.v['CC']), ('@@WARN@@', self.warnAwk()), ('@@SETUP@@', setup),
                            ('@@RUN@@', run), ('@@IN@@', self.v['inFile']),
-                           ('@@OUT@@', self.v['outFile']), ('@@LOG@@', self.v['logfile'])):
+                           ('@@OUT@@', self.v['outFile']), ('@@STATUS@@', self.v['statusFile']),
+                           ('@@LOG@@', self.v['logfile'])):
             text = text.replace(key, value)
         return text
 
