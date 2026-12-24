@@ -50,6 +50,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "launch"))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "apps"))
 import harness  # noqa: E402
 import isolate  # noqa: E402
+import programs  # noqa: E402
 from harness import REPO, say  # noqa: E402
 
 GOLDEN = os.path.join(HERE, "golden")
@@ -559,6 +560,7 @@ class SlurmSched(Sched):
             return "sinfo fails or lists no partition"
         if LIVE_QUEUE["slurm"] not in out.split():
             return "Slurm has no partition %s" % LIVE_QUEUE["slurm"]
+        return programs.slurmProblem()
 
     def job(self, jobid):
         rc, out = sh(["scontrol", "-o", "show", "job", str(jobid)])
@@ -753,7 +755,9 @@ def realParsers(g, rep, args):
         if args.manager and mgr not in args.manager:
             continue
         sched = schedFor(mgr, None)
-        if sched.usable():
+        why = sched.usable()
+        if why:
+            say("SKIP golden real parser of %s: %s" % (mgr, why))
             continue
         for prof in ("basic", "bare"):
             p = dict(PROFILES[prof])
