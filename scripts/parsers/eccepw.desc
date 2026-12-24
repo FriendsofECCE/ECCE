@@ -33,7 +33,7 @@ End=^Same from the band energies
 
 # One frame per accepted step. A rejected step is a trial the program went back
 # from; as the last frame it would become the structure of the calculation.
-[TEVEC][GEOMTRACE][LATTICEVEC]
+[TEVEC][GEOMTRACE][LATTICEVEC][PRESSVEC]
 Script=eccepw.parse
 Begin=^Relaxation step\s+\d+\s+accepted
 Frequency=all

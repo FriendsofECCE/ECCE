@@ -420,7 +420,8 @@ class Builder: public BuilderGUI,
       bool calcIsPeriodic();
       bool calcHasStructure();
       // Geometry Step Plots only repeats Geometry Trace's plots when the
-      // calculation stored per-step structures (#1008).
+      // calculation stored per-step structures (#1008), unless the cell or
+      // the stress changes from step to step (#702).
       bool panelRedundant(const string& name);
       // Opens Diffraction on the final geometry (last GEOMTRACE step, else the
       // structure); xyz names the file it is written to, "" for a temporary one.

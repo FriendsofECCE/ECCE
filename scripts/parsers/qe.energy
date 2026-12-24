@@ -33,7 +33,7 @@
 ################################################################################
 
 import sys
-from qe_parse import configure_streams, search, number, scalar, remove, read_file
+from qe_parse import configure_streams, search, number, scalar, remove, read_file, write_file
 
 configure_streams()
 key, runtype = (sys.argv[1:] + ["", ""])[:2]
@@ -49,4 +49,6 @@ if m:
             sys.stdout.buffer.write(read_file(path))
             remove(path)
         scalar("TEVEC", hartree)
+        # The stress printed after this energy belongs to this step (qe.stress).
+        write_file(key + "/qeStash.STEP", b"1\n")
     scalar("TE", hartree)

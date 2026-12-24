@@ -1594,9 +1594,25 @@ install(TARGETS eccejobcontrol eccejobmaster eccejobstore
 # ecce-dataserver-start (basis-set seed, the data-server seed tar, the
 # vendored help tarball/CGI source) to build the server's own document
 # root, and nothing else ever opens it, so it is server content.
+#
+# The examples' stored/ folders, 9,500 small files, go in as one archive per
+# set (#569): a virus scanner makes every file of an installation cost time.
 if(EXISTS ${CMAKE_SOURCE_DIR}/data/client)
+  set(_stored_exclude)
+  if(PYTHON3_EXECUTABLE)
+    set(_stored_exclude REGEX "/data/client/examples/.*/stored$" EXCLUDE)
+    add_custom_target(example_archives ALL
+                      COMMAND ${PYTHON3_EXECUTABLE}
+                              ${CMAKE_SOURCE_DIR}/tools/examples/pack_stored.py
+                              ${CMAKE_SOURCE_DIR}/data/client/examples
+                              ${CMAKE_BINARY_DIR}/example-archives
+                      COMMENT "Example sets: stored calculations in one archive per set"
+                      VERBATIM)
+    install(DIRECTORY ${CMAKE_BINARY_DIR}/example-archives/
+            DESTINATION data/client/examples COMPONENT client)
+  endif()
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/client DESTINATION data
-          COMPONENT client ${ECCE_PACK_EXCLUDE_client})
+          COMPONENT client ${ECCE_PACK_EXCLUDE_client} ${_stored_exclude})
 endif()
 # The commit an install was built from, beside Version: tests/apps refuses an
 # install of another commit instead of reporting its faults as this tree's
@@ -2855,6 +2871,15 @@ add_test(NAME elementlayout COMMAND elementlayout_test)
 add_executable(elementdata_test tests/builder/elementdata_test.C)
 target_link_libraries(elementdata_test PRIVATE eccetdat ecceutil)
 add_test(NAME elementdata COMMAND elementdata_test ${CMAKE_SOURCE_DIR}/data/client/config/ElementData)
+# The examples' archives read the same as the folders they are made from (#569).
+if(TARGET example_archives)
+  add_executable(stored_files_test tests/dsm/stored_files_test.C)
+  target_link_libraries(stored_files_test PRIVATE eccedsi ZLIB::ZLIB)
+  add_test(NAME stored_files COMMAND stored_files_test
+           ${CMAKE_SOURCE_DIR}/data/client/examples
+           ${CMAKE_BINARY_DIR}/example-archives
+           ${CMAKE_BINARY_DIR}/stored-files-test)
+endif()
 # The Density Map's picture of a calculation folder without the Builder (#215).
 add_executable(densitymap_shot tests/builder/densitymap_shot.C src/apps/builder/DensityMapDraw.C)
 target_include_directories(densitymap_shot PRIVATE src/apps/builder ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
@@ -3793,6 +3818,10 @@ add_test(NAME gromacs_lone_ion_names
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_ions_test.py)
 set_tests_properties(gromacs_lone_ion_names PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+add_test(NAME gromacs_capped_ends
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_caps_test.py)
+set_tests_properties(gromacs_capped_ends PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_prepare_options
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/prepare_options_test.py
@@ -4457,6 +4486,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_monitor_release
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_release_test.py)
+  add_test(NAME parsers_monitor_meta_encoding
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_meta_encoding_test.py)
+  set_tests_properties(parsers_monitor_meta_encoding PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME parsers_scf_history
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/scf_history_test.py)
@@ -4926,6 +4959,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_packing_cells PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # The Unit Cell panel on a silicon cell relaxation: references, stress (#702).
+  add_test(NAME apps_unit_cell
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/unit_cell_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_unit_cell PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # Coordination polyhedra: octahedral complex, silicate tetrahedra, a
   # perovskite cell with its boundary octahedra, a skewed cell, a tiny cell
@@ -6658,6 +6699,12 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME cell_files COMMAND cell_files ${CMAKE_BINARY_DIR}/cell_files_work)
   set_tests_properties(cell_files PROPERTIES
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=cellfiles;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/cellfiles-home")
+  # A cell against a reference: settings, per formula unit, per cent (#702).
+  add_executable(cell_compare tests/cellcompare/cell_compare_test.C)
+  target_link_libraries(cell_compare PRIVATE eccetdat ecceutil)
+  add_test(NAME cell_compare COMMAND cell_compare ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cif)
+  set_tests_properties(cell_compare PROPERTIES
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
   # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
   add_executable(mmcif tests/cifio/mmcif.C)
   target_link_libraries(mmcif PRIVATE eccetdat ecceutil)
@@ -9070,6 +9117,8 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   # A panel must not ask for the scene in its constructor; the text of src/ only.
   add_test(NAME tools_getfw_in_constructor
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/getfw_in_constructor_test.py)
+  add_test(NAME tools_std_filesystem
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/std_filesystem_test.py)
   # Every program and tool opens its window. The highest cost makes a parallel
   # ctest start it before all others: hours later its fault looks like many.
   # Not a fixture: the other GUI tests must still run when it fails.

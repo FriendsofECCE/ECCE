@@ -52,5 +52,10 @@
 ## Known issues of the beta
 
 - Submitting many jobs to a cluster is slow, about 25 seconds each (#1504).
+- On a small screen (1366 x 768) several plots in the side column are too low to read; make the panel or the window larger (#1225).
+- GROMACS starts with cut-offs of 0.9 nm for every force field. GROMOS needs 1.4 nm: set it on the **Interactions** tab of each step (#1507).
+- A pair list update interval typed on the **Interactions** tab of a GROMACS step is not used; the run takes 10 steps (#1206).
+- GROMACS Prepare can't use a protein with capped ends (ACE, NME) (#1508).
+- Martini 3 membranes can be run from your own files, but not yet built in ECCE. A system with salt is shown as atoms, not beads (#1205).
 - LAMMPS with a MACE model is written but was never run.
 - Not yet tried: a central server with packs, and most codes as packs on Windows and macOS.

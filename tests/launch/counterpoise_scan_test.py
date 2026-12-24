@@ -213,7 +213,7 @@ def main():
         assert len(rows) == 3, log[-5000:]
         for row, c, r in zip(rows, corrected, raw):
             assert abs(float(row[3])-c) < 1e-9 and abs(float(row[2])-r) < 1e-9
-        for path, scale in ((csv, 2625.4996), (kcal, 627.5095)):
+        for path, scale in ((csv, 2625.4996394799), (kcal, 2625.4996394799 / 4.184)):
             blocks = compare.blocks(path)
             assert len(blocks) == 2
             for block, energies in zip(blocks, (raw, corrected)):

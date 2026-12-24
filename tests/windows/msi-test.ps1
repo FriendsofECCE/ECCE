@@ -84,9 +84,14 @@ $env:Path = $sys
 
 # The shortcut's own path: wscript + ecce.vbs + ecce.cmd, no console window.
 Start-Process "$env:SystemRoot\System32\wscript.exe" -ArgumentList "//B //Nologo `"$inst\ecce.vbs`""
-Start-Sleep 20
-$o = Get-Process organizer -ErrorAction SilentlyContinue
-Check ($null -ne $o) "organizer running after the shortcut's command"
+$o = $null
+for ($i = 0; $i -lt 60 -and -not ($o -and $o[0].MainWindowHandle -ne 0); $i++) {
+  Start-Sleep 1
+  $o = @(Get-Process organizer -ErrorAction SilentlyContinue)
+}
+Check ([bool]$o) "organizer running after the shortcut's command"
+Say "  after $i s"
+Get-Content "$env:USERPROFILE\.ECCE\start.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { Say "  | $_" }
 if ($o) { Check ($o[0].MainWindowHandle -ne 0) "organizer has a window"; $o | Stop-Process -Force }
 Check (-not (Get-Process cmd -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })) "no console window left"
 # With the last window gone, ecce.cmd's watcher stops the session broker.

@@ -294,11 +294,9 @@ void AddServerDialog::OnTest(wxCommandEvent&)
     return;
   }
   const std::string home = Ecce::ecceHome();
-  std::vector<std::string> argv;
-#ifdef __WXMSW__
-  argv.push_back(home + "/python/python3w.exe");
-#endif
-  argv.insert(argv.end(), {home + "/bin/ecce-first-start", "--test-server", a});
+  //  A program on every system (#1155), so no interpreter goes before it.
+  const std::vector<std::string> argv =
+      {home + "/bin/ecce-first-start", "--test-server", a};
   p_proc = new wxProcess(this);
   p_proc->Redirect();
   if (ewxExecute(argv, wxEXEC_ASYNC|wxEXEC_HIDE_CONSOLE, p_proc) == 0) {

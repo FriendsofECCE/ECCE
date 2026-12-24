@@ -260,6 +260,8 @@ using std::vector;
 #include "MoDiagramPanel.H"
 #include "tdat/PropVector.H"
 #include "PropertyPanelFactory.H"
+#include "CellStepSeries.H"
+#include "UnitCellPanel.H"
 #include "ShapeDropDown.H"
 #include "StructLib.H"
 #include "tdat/FragGraft.H"
@@ -4808,7 +4810,12 @@ void Builder::OnContextRadioClick( wxCommandEvent& event )
 
 void Builder::OnContextListClick( wxListEvent& event )
 {
-  setContext(p_contextPanel->ContextAt(event.GetIndex()).ToStdString());
+  //  setContext() selects the row itself, and Windows reports that again each
+  //  time; an empty view reads its calculation at every request (#528), so
+  //  answering here for the calculation in view would never end.
+  const string url = p_contextPanel->ContextAt(event.GetIndex()).ToStdString();
+  if (p_calculation && p_calculation->getURL() == url) return;
+  setContext(url);
 }
 
 
@@ -6194,7 +6201,12 @@ bool Builder::panelRedundant(const string& name)
         p_calculation->getURL().toString(), "MOs", this);
   if (name != "Geometry Step Plots" || !p_calculation) return false;
   const vector<string> props = p_calculation->propertyNames();
-  return std::find(props.begin(), props.end(), "GEOMTRACE") != props.end();
+  const auto has = [&props](const char *key) {
+    return std::find(props.begin(), props.end(), key) != props.end(); };
+  if (!has("GEOMTRACE")) return false;
+  //  Geometry Trace has no cell or stress series; only Step Plots shows them.
+  return !(has("STRESSVEC") && CellStepSeries::stresses(p_calculation).size() > 1) &&
+         !(has("LATTICEVEC") && CellStepSeries::varies(p_calculation));
 }
 
 
@@ -7619,6 +7631,14 @@ void Builder::updatePropertyMenus()
   if (calcHasStructure() && !panelRedundant("Surfaces") &&
       !PropertyPanel::panelExists(urlstr, "Surfaces", this)) {
     createPropertyPanel("Surfaces");
+    needUpate = true;
+  }
+
+  // A periodic result has its cell, whichever code made it.
+  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Unit Cell", this) &&
+      (getSG()->getFragment()->getLattice() || p_calculation->getProperty("LATTICEVEC")) &&
+      UnitCellPanel::hasCell(p_calculation)) {
+    createPropertyPanel("Unit Cell");
     needUpate = true;
   }
 

@@ -1,6 +1,4 @@
-#include <dirent.h>
 #include <zlib.h>
-#include <sys/stat.h>
 
 #include <algorithm>
 #include <fstream>
@@ -9,6 +7,7 @@
 #include <vector>
 
 #include "dsm/StoredCalcCopy.H"
+#include "dsm/StoredFiles.H"
 #include "dsm/EDSI.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
@@ -20,6 +19,8 @@
 using std::map;
 using std::string;
 using std::vector;
+using StoredFiles::isDir;
+using StoredFiles::names;
 
 namespace {
 
@@ -69,8 +70,9 @@ typedef map<string, vector<MetaDataResult> > Records;
 Records readSidecar(const string& dir)
 {
   Records recs;
-  std::ifstream in((dir + "/.ecce-meta").c_str());
-  string line;
+  string text, line;
+  StoredFiles::read(dir + "/.ecce-meta", text);
+  std::istringstream in(text);
   while (std::getline(in, line)) {
     size_t a = line.find('\t');
     size_t b = a == string::npos ? a : line.find('\t', a + 1);
@@ -83,27 +85,6 @@ Records readSidecar(const string& dir)
     if (!skipped(m.name)) recs[unesc(line.substr(0, a))].push_back(m);
   }
   return recs;
-}
-
-bool isDir(const string& p)
-{
-  struct stat st;
-  return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-}
-
-vector<string> names(const string& dir)
-{
-  vector<string> out;
-  if (DIR *d = opendir(dir.c_str())) {
-    while (struct dirent *e = readdir(d)) {
-      string n = e->d_name;
-      if (n != "." && n != ".." && n.compare(0, 10, ".ecce-meta") != 0)
-        out.push_back(n);
-    }
-    closedir(d);
-  }
-  std::sort(out.begin(), out.end());
-  return out;
 }
 
 string prop(const vector<MetaDataResult>& v, const string& key)
@@ -144,18 +125,12 @@ bool copyTree(const EcceURL& url, const string& srcDir, string& why)
       if (!copyTree(child, src, why)) return false;
     } else {
       EDSI *edsi = EDSIFactory::getEDSI(child);
-      bool ok;
-      if (gz) {
-        string text;
-        std::istringstream in;
-        ok = StoredCalcCopy::gunzip(src, text);
-        if (ok) {
-          in.str(text);
-          ok = edsi->putDataSet(in);
-        }
-      } else {
-        std::ifstream ifs(src.c_str(), std::ios::binary);
-        ok = ifs && edsi->putDataSet(ifs);
+      string text;
+      bool ok = gz ? StoredCalcCopy::gunzip(src, text)
+                   : StoredFiles::read(src, text);
+      if (ok) {
+        std::istringstream in(text);
+        ok = edsi->putDataSet(in);
       }
       if (!ok) {
         why = "cannot write " + target;
@@ -177,14 +152,22 @@ namespace StoredCalcCopy {
 bool gunzip(const string& src, string& out)
 {
   out.clear();
-  gzFile f = gzopen(src.c_str(), "rb");
-  if (!f) return false;
+  string packed;
+  z_stream z = z_stream();
+  if (!StoredFiles::read(src, packed) || inflateInit2(&z, 16 + MAX_WBITS) != Z_OK)
+    return false;
+  z.next_in = reinterpret_cast<Bytef*>(&packed[0]);
+  z.avail_in = packed.size();
   char buf[65536];
-  int n;
-  while ((n = gzread(f, buf, sizeof buf)) > 0) out.append(buf, n);
-  const bool ok = n == 0;
-  gzclose(f);
-  return ok;
+  int state = Z_OK;
+  while (state == Z_OK) {
+    z.next_out = reinterpret_cast<Bytef*>(buf);
+    z.avail_out = sizeof buf;
+    state = inflate(&z, Z_NO_FLUSH);
+    out.append(buf, sizeof buf - z.avail_out);
+  }
+  inflateEnd(&z);
+  return state == Z_STREAM_END;
 }
 
 string stampOf(const string& file)
@@ -208,10 +191,9 @@ string stampOf(const string& file)
 
 string storedStamp(const string& dir)
 {
-  std::ifstream in((dir + "/stamp").c_str());
   string have;
-  std::getline(in, have);
-  return have;
+  StoredFiles::read(dir + "/stamp", have);
+  return have.substr(0, have.find_first_of("\r\n"));
 }
 
 bool isCurrent(const string& dir, const string& outputFile)

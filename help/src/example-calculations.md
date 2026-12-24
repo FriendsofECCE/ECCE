@@ -59,7 +59,9 @@ entries from the **Properties** menu.
 
 The original output and input files are in the folder
 `data/client/examples` of the ECCE installation, one folder for each set
-and in it one for each example. The Gaussian 16 examples are in the Workflows set.
+and in it one for each example. The file `stored.zip` in a set's folder holds
+the calculations as ECCE has already read them, so that opening a set is
+quick; ECCE needs it as it is. The Gaussian 16 examples are in the Workflows set.
 
 A code pack can bring example sets of its own. They are listed after the sets
 of ECCE, with the name of the pack, once ECCE has been restarted.

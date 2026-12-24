@@ -124,12 +124,12 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
 `selectbonds` `selectelem` `selection` `selectnub` `showh` `showwater`
 `silentedit` `smiles` `solvate` `specclick` `specfactor` `spectrumcsv` `stamp`
-`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
-`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
-`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
-`umbrellarunall` `umbrellaruns` `umbrellashot` `umbrellastate` `umbrellawham`
-`undolabel` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
-`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
+`stepseries` `stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom`
+`thermo` `thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip`
+`umbrellacreate` `umbrelladetails` `umbrellaexport` `umbrellafind`
+`umbrellapage` `umbrellarunall` `umbrellaruns` `umbrellashot` `umbrellastate`
+`umbrellawham` `undolabel` `unitcell` `uvvis` `vector` `vibnote` `viewer`
+`viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -500,6 +500,8 @@ stored examples, non-UTF-8 values, diagnostics and failure status.
 
 Each copied example calculation records the shipped `stored/stamp` as `ecce:exampleStamp`. When an example set is topped up (File > Open Example Calculations, or the first start after `kExampleSetVersion` changes), a shipped example whose recorded stamp differs, or is missing, is replaced by the current stored copy, unless its annotation is neither the shipped nor the Organizer's note (the user edited it). The Organizer log says `example refreshed: <calc>` or `example kept, annotation changed: <calc>` (#1434).
 
+An installed example set has its `stored/` folders in one archive, `data/client/examples/<set>/stored.zip` (uncompressed zip, made by the build with `tools/examples/pack_stored.py EXAMPLES OUT`; #569); the source tree and code packs keep plain folders. A script that needs a stored calculation of an install reads the archive, e.g. with Python's `zipfile`; the outputs and inputs are plain files. An example missing from the archive is read from its folder. Test: `ctest -R stored_files`.
+
 The shipped Docking examples are regenerated with `tools/examples/redo_docking.py run --build BUILD --out STAGE` (real Launch through the test harness; needs vina and a built tree) and `install --out STAGE` (merges the result and rewrites `stored/stamp`). Never run `tools/examples/preparse.py` on docking: its `stored/` copy is a launched run. `preparse.py` exits 1 without storing anything when the install it runs (`ECCE_TEST_HOME`, else /opt/ecce) is another version than the tree, or when an imported calculation's `createdWith` is not the tree's version.
 
 ORCA Theory Details sets `ES.Theory.SCF.Relativistic` (None, ZORA, DKH2, X2C: a route keyword; the basis is never exchanged. The library has x2c-SVPall/TZVPall/TZVPPall and SARC-ZORA-TZVP/SARC-DKH-TZVP (heavy elements); ai.orca warns `[Relativistic]` when Hamiltonian and set by name do not match, and writes SARC/J or x2c/J when RI is on with the default auxiliary set; ZORA-def2/DKH-def2 are typed in the final edit) and EPR properties (`ES.Theory.EPR.Use`, `.GTensor`, `.Hyperfine`, `.Elements`: element symbols or empty for all nuclei, written as `%eprnmr` with `aiso, adip, aorb`). Test: `tests/orca_epr`.
@@ -561,6 +563,23 @@ Its cases include the launch records of the stored examples, all replayed on one
 made-up machine name, so regenerating examples on another computer changes no
 golden.
 
+## The unit cell against a reference (#702)
+
+**Properties > Geometry > Unit Cell** compares the final cell of a periodic
+result with a step (0 = the input structure), a CIF file, another calculation
+or typed values, and gives volume and energy per formula unit. The arithmetic
+is wx-free in `include/tdat/CellCompare.H`: the number of atoms gives the ratio
+of the cells, and the smaller lattice is turned into the setting of the larger
+(primitive to conventional); no common setting leaves volume per formula unit
+and density; another substance is refused. `ECCE_BUILDER_SCRIPT`: `list Unit
+Cell`, then `unitcell [step=N|cif=FILE|calc=URL|cell=5.43 or A,B,C,AL,BE,GA]
+[z=N] [zref=N]` prints the panel's text between `BUILDER: unitcell` and
+`unitcell end`. Tests: `cell_compare`, `apps_unit_cell`.
+
+`STRESSVEC` (kbar, compression positive, one 3x3 tensor per step of `TEVEC`) is
+written for Quantum ESPRESSO relaxations only; Geometry Step Plots shows it in
+GPa, tension positive (`stepseries Stress xx`). ECCE-PW and CP2K have `PRESSVEC` per step instead.
+
 ## Reading final periodic stress
 
 In the Builder, **Properties > Geometry > Stress Tensor** displays the
@@ -575,7 +594,7 @@ Blue arrows point away from the cell for tension; vermillion arrows point in
 towards the cell face for compression. They lie outside the cell, starting at
 the face crossed by each principal axis, with one common magnitude scale.
 Use **Show in viewer** to hide them. This uses final stress and geometry;
-per-step vc-relax stress, CP2K ingestion and directional surfaces are not
+CP2K ingestion and directional surfaces are not
 implemented. See [Viewer panels](../help/src/viewer-panels.md).
 
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
@@ -842,6 +861,11 @@ machine. `BoxAMOUNT` `numbers` (`BoxN1`, `BoxN2`) or `fraction` (`BoxN1` in all,
 mass. Keys and checks: `scripts/parsers/gmx_box.py FILE` (KEY=value lines without `Box`) prints the box or
 what is wrong. If the last kind does not fit, the box is made with fewer and the output says so. Run
 Optimize next. Test: `gromacs_box_of_molecules`.
+
+GROMACS Prepare, capped chain ends (#1508): nothing to set. ACE at the start and NME/NAC/CT3/NMA or NH2 at the
+end of a chain are found by residue name and left uncharged (`pdb2gmx -ter`, answer "None"); residue and atom names
+are changed to the force field's. `gromacs.gmxlog` has a line `ECCE-PREPARE capped end ACE 1 chain A` for each cap.
+Free ends keep the charged default; GROMOS has no methylamide.
 
 GROMACS Prepare, Mineral source, **Mineral from: the Builder** (#1140): the Builder's whole structure (mineral, water, ions; e.g. a Layer Builder stack) is typed as it is by `minff_topology.py system STRUCTURE.gro -o DIR [--variant|--mineral|--angle-k|--water|--ion-set]` (MIN, then ion molecules, SOL last; summary in `minff.json`: `waters`, `ions`, `total_charge`). Editor hook `set mstruct builder|cell` (then `set mbuild 1`); `summary` shows `mstruct=`. The job adds no water layer and runs genion only for a non-zero total charge. Test: ctest `minff_prepare` (case "system-na", "system-charged").
 
@@ -4136,7 +4160,8 @@ must fail.
 - Geometry: GEOMTRACE (per step); SCANENERGY, SCANGEOM, SCANCOORD (relaxed
   scans); IRCCOORD, IRCENERGY, IRCGEOM (IRC path). The Builder lists
   Geometry Trace when GEOMTRACE is stored, and Geometry Step Plots (per-step
-  vectors such as TEVEC, PRESSVEC) only when it is not (GROMACS tasks).
+  vectors such as TEVEC, PRESSVEC) when it is not (GROMACS tasks) or when the
+  cell or the stress changes from step to step.
 - SCF per step (#706): SCFITERVEC (SCF iterations of each geometry step) and
   SCFCONVVEC (1 = that step's SCF converged, 0 = not), unit NA, same length
   as TEVEC when both are stored. Written for ORCA, CP2K (all inner SCF runs

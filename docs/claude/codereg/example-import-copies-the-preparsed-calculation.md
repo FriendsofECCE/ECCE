@@ -2,8 +2,8 @@
 type: map
 title: "Example import copies a pre-parsed calculation; the parse is the fallback"
 area: codereg
-paths: ["data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py"]
-issues: [448, 444, 1434]
+paths: ["data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/dsm/edsiimpl/StoredFiles.C", "tools/examples/pack_stored.py", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py"]
+issues: [448, 444, 1434, 569]
 ---
 Each file-output example holds `<[topic/]example>/stored/<calc>/` (the calculation
 folder as the data layer writes it: files plus `.ecce-meta` sidecars) and
@@ -24,8 +24,14 @@ always parses.
   arm in fresh states) fails.
 - Bump `kFormatId` in `StoredCalcCopy.C` and `stamp()` in `preparse.py`
   together when the copy or the stored layout changes.
-- Packaging needs nothing: `data/client` is installed as a whole, dot-files
-  included (deb, rpm, MSI and dmg alike).
+- An install has no `stored/` folders: the build packs them into
+  `<set>/stored.zip` (`example_archives` target, uncompressed because the
+  packages compress better over the whole) and `install()` leaves the folders
+  out (#569). Read `stored/` only through `StoredFiles`, never with
+  `ifstream`/`stat`. The archive wins over a folder, which may be left from an
+  older install: to change an installed example by hand, unpack the archive
+  and delete it (`isolate.unpackStored`). Tests take stored calculations from
+  the source tree.
 - `preparse.py` runs the install in `ECCE_TEST_HOME` (else /opt/ecce) and
   exits 1 when its Version or an imported calculation's `createdWith` is not
   the tree's: another version parses with its own parsers and stamps the

@@ -163,7 +163,15 @@ def main():
         artifacts(args.artifacts / "perl", expected)
     assert actual and actual.keys() == expected.keys(), "case inventory differs"
     for row in actual.values():
-        row["result"]["files"].pop("qeStash.TIME", None)    # newer than the Perl script
+        # Scratch files newer than the Perl scripts. STEP only marks the step a
+        # stress would belong to; what is stored (stdout) is still compared.
+        for name in ("TIME", "STEP"):
+            row["result"]["files"].pop("qeStash." + name, None)
+        # So is the tensor per step; expected/qe-si-vcrelax.txt holds its numbers.
+        if row["script"] == "qe.stress":
+            out = base64.b64decode(row["result"]["stdout"])
+            out = re.sub(rb"key: STRESSVEC\n.*?\nEND\n", b"", out, flags=re.S)
+            row["result"]["stdout"] = base64.b64encode(out).decode("ascii")
     differences = [name for name in actual if actual[name] != expected[name]]
     for name in differences[:20]:
         print("FAIL", name, "\nPerl:", expected[name], "\nPython:", actual[name])

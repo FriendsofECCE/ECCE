@@ -609,7 +609,7 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
   block 5: begin-line=885 fed=5 rc=0 first-fed='CELL_PARAMETERS (angstrom)'
     (script emitted no property)
 
-[STRESS][PRESSURE]  Script=qe.stress  Freq=all  Skip=0  Lines=4
+[STRESS][PRESSURE][STRESSVEC]  Script=qe.stress  Freq=all  Skip=0  Lines=4
   Begin=total\s+stress
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=228 fed=4 rc=0 first-fed='          total   stress  (Ry/bohr**3)                   (kbar)     P=      197.94'
@@ -632,6 +632,12 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
       size: 1
       values: 62.84
       units: kbar
+    key: STRESSVEC
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: 62.84 -0.00 0.00 -0.00 62.84 0.00 -0.00 0.00 62.84
+      units: kbar
   block 3: begin-line=560 fed=4 rc=0 first-fed='          total   stress  (Ry/bohr**3)                   (kbar)     P=       12.40'
     key: STRESS
       size: 9
@@ -641,6 +647,12 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
     key: PRESSURE
       size: 1
       values: 12.40
+      units: kbar
+    key: STRESSVEC
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: 12.40 -0.00 0.00 0.00 12.40 0.00 -0.00 -0.00 12.40
       units: kbar
   block 4: begin-line=722 fed=4 rc=0 first-fed='          total   stress  (Ry/bohr**3)                   (kbar)     P=        1.04'
     key: STRESS
@@ -652,6 +664,12 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
       size: 1
       values: 1.04
       units: kbar
+    key: STRESSVEC
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: 1.04 -0.00 -0.00 -0.00 1.04 0.00 -0.00 -0.00 1.04
+      units: kbar
   block 5: begin-line=863 fed=4 rc=0 first-fed='          total   stress  (Ry/bohr**3)                   (kbar)     P=       -0.02'
     key: STRESS
       size: 9
@@ -662,6 +680,12 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
       size: 1
       values: -0.02
       units: kbar
+    key: STRESSVEC
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: -0.02 -0.00 0.00 -0.00 -0.02 0.00 0.00 0.00 -0.02
+      units: kbar
   block 6: begin-line=1102 fed=4 rc=0 first-fed='          total   stress  (Ry/bohr**3)                   (kbar)     P=       -0.35'
     key: STRESS
       size: 9
@@ -671,5 +695,11 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
     key: PRESSURE
       size: 1
       values: -0.35
+      units: kbar
+    key: STRESSVEC
+      size: 1 3 3
+      rowlabels: 0 1 2
+      columnlabels: X Y Z
+      values: -0.35 -0.00 0.00 -0.00 -0.35 0.00 0.00 -0.00 -0.35
       units: kbar
 

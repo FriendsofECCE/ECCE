@@ -10886,9 +10886,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
           why = "no single stored/<calc> in " + stored;
         } else if (usePreparsed &&
                    !StoredCalcCopy::isCurrent(stored, dir + rel)) {
-          string have;
-          std::ifstream sf((stored + "/stamp").c_str());
-          std::getline(sf, have);
+          const string have = StoredCalcCopy::storedStamp(stored);
           why = "stamp " + (have.empty() ? string("(unreadable)") : have) +
                 " != " + StoredCalcCopy::stampOf(dir + rel) + " for " +
                 dir + rel;

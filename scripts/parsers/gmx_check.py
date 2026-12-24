@@ -17,7 +17,7 @@ import gmx_beads
 OWN_FF = re.compile(r'^(amber[\w-]*|charmm27|gromos\d\d[ab]\d|oplsaa)\.ff/', re.I)
 AMINO = set('ALA ARG ARGN ASN ASN1 ASP ASPH ASPP ASH CYS CYS1 CYS2 CYSH CYX CYM GLN GLU GLUH GLUP GLH GLY HIS HIS1 '
             'HISA HISB HISH HISD HISE HISP HID HIE HIP HSD HSE HSP ILE LEU LYS LYSH LYN LSN MET PHE PRO SER THR TRP '
-            'TYR VAL ACE NME NMA NH2 NAC'.split())
+            'TYR VAL ACE NME NMA NH2 NAC CT3'.split())
 WATER = set('SOL WAT HOH TIP3 TIP4 TP3 SPC W PW'.split())
 IONS = {'NA': 1, 'NA+': 1, 'K': 1, 'K+': 1, 'LI': 1, 'RB': 1, 'CS': 1, 'SOD': 1, 'POT': 1, 'CL': -1, 'CL-': -1,
         'BR': -1, 'F': -1, 'I': -1, 'CLA': -1, 'MG': 2, 'CA': 2, 'CAL': 2, 'ZN': 2, 'BA': 2, 'SR': 2}

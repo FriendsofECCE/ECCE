@@ -54,12 +54,8 @@ void (*WxDavAuth::s_onSwitch)() = 0;
 static bool useThisComputer()
 {
   wxString home = wxString::FromUTF8(Ecce::ecceHome());
-#ifdef __WXMSW__
-  wxString cmd = "\"" + home + "/python/python3w.exe\" \"" + home +
-                 "/bin/ecce-first-start\" --apply local";
-#else
+  // A program on every system (#1155), so no interpreter goes before it.
   wxString cmd = "\"" + home + "/bin/ecce-first-start\" --apply local";
-#endif
   long rc = wxExecute(cmd, wxEXEC_SYNC);
   if (rc == 0 && WxDavAuth::restartsOnSwitch())
     return true;

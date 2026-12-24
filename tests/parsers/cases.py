@@ -1911,7 +1911,7 @@ CASES = [
             #  tstress was on, so pw.x printed the tensor -- and until
             #  qe.stress existed nothing read it back, making the Runtype
             #  Details "Stress" checkbox a dead control (ORCA CHELPG, #88).
-            'STRESS][PRESSURE': dict(blocks=1, keys={
+            'STRESS][PRESSURE][STRESSVEC': dict(blocks=1, keys={
                 'STRESS': {'size': '9', 'units': 'kbar'},
                 'PRESSURE': {'size': '1', 'units': 'kbar'}}),
             # Four SCF iterations printed an energy before convergence
@@ -2281,7 +2281,7 @@ CASES = [
             #  Six stress blocks, one per vc-relax step. Both keys come
             #  from every one of them; STRESS and PRESSURE overwrite, so
             #  what survives is the converged cell's.
-            'STRESS][PRESSURE': dict(blocks=6, keys={
+            'STRESS][PRESSURE][STRESSVEC': dict(blocks=6, keys={
                 'STRESS': {'size': '9', 'units': 'kbar'},
                 'PRESSURE': {'size': '1', 'units': 'kbar'}}),
         },

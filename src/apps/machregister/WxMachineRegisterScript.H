@@ -16,6 +16,10 @@
  *    expect field FIELD VALUE | list NAME FROM | tab NAME | message TEXT
  *    expect label FIELD TEXT | enabled FIELD 0|1 | shown FIELD 0|1
 
+ *    resize W H     the client area, as a user dragging the corner (the minimum holds)
+ *    expect min-width-under W   the least client width the frame allows, and what each tab asks for
+ *    expect page-whole 1   every number box, button and choice of this tab has its full size and is inside the tab
+ *    expect list-whole 1   the machine list's columns fit without a horizontal scroll bar
  *    mark-size | expect size-kept 1   the frame is not smaller than at mark-size
  *    profile-set NAME [ACCOUNT RUNDIR SCRATCH QUEUE]   Add/Edit dialog's OK for an allocation profile
  *    profile-select NAME | click profile-delete (answer yes) | click profile-add|profile-edit (no dialog here)

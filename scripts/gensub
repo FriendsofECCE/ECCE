@@ -1307,13 +1307,14 @@ rm -f @@OUT@@
 : > @@OUT@@
 
 @@IONAWK@@
+prepIn=/dev/null
 prepStep() {
   echo "ECCE-PREPARE step $1/4 $2" >> @@OUT@@
   echo "ECCE-PREPARE step $1/4 $2" >> @@LOG@@
 }
 # Runs the command with its output kept; a failure ends the step.
 prepRun() {
-  "$@" > prep.step 2>&1 < /dev/null
+  "$@" > prep.step 2>&1 < "$prepIn"
   prepRc=$?
   cat prep.step >> @@LOG@@
   cat prep.step >> @@OUT@@
@@ -1321,6 +1322,35 @@ prepRun() {
     echo "$1 $2 failed with status $prepRc" >> @@LOG@@
     return 1
   fi
+}
+# The force field's residues, looked for where pdb2gmx looks.
+ffRtp() {
+  top=`"$gmx" --version 2>/dev/null | sed -n 's/^Data prefix: *//p' | sed 's/ (source tree).*//'`
+  printf '%s\n' . "$GMXLIB" "$top/share/gromacs/top" | tr ':' '\n' | while read -r d; do
+    [ -n "$d" ] && ls "$d/${FF%.ff}.ff"/*.rtp > /dev/null 2>&1 || continue
+    cat "$d/${FF%.ff}.ff"/*.rtp
+    break
+  done
+}
+# pdb2gmx would charge a capped end.  Its -ter menus are answered "None" for a
+# cap and 0, what it takes by itself, for the others.  It stops at the first
+# cap answered wrongly, so each round may show the menus of one more chain.
+capAnswers() {
+  awk 'BEGIN { for (i = 0; i < 5000; i++) print 0 }' > prep.zeros
+  : > prep.ter
+  while :; do
+    cat prep.ter prep.zeros > prep.answers
+    "$@" -ter > prep.menus 2>/dev/null < prep.answers
+    awk -f ecce_caps.awk part=menus prep.menus > prep.ter2 2> prep.nonone
+    if [ $? -ne 0 ]; then
+      echo "The force field $FF offers no choice \"None\" for the capped end `head -n 1 prep.nonone`; choose another force field." >> @@OUT@@
+      return 1
+    fi
+    cmp -s prep.ter prep.ter2 && return 0
+    # every round must know more ends or it would go on for ever
+    if [ -s prep.ter ] && [ `wc -l < prep.ter2` -le `wc -l < prep.ter` ]; then return 0; fi
+    mv prep.ter2 prep.ter
+  done
 }
 genionRun() {
   echo SOL | "$gmx" genion -s ions.tpr -o ion.gro -p topol.top \
@@ -1392,8 +1422,24 @@ GENION_RMIN=""
       opts=""
       [ "$IGNH" = 1 ] && opts="$opts -ignh"
       [ "$MERGE" = 1 ] && opts="$opts -merge all"
+      if grep -E '^(ATOM  |HETATM).{11}(@@CAPS@@)' "$pdb" > /dev/null; then
+        ffRtp > prep.rtp
+        awk -v ff="$FF" -f ecce_caps.awk part=rtp prep.rtp part=pdb "$pdb" > prep_cap.pdb 2> prep.caps
+        cat prep.caps >> @@OUT@@
+        if [ -s prep.caps ]; then
+          pdb=prep_cap.pdb
+          # the rounds write the same files again and again
+          GMX_MAXBACKUP=-1
+          export GMX_MAXBACKUP
+          capAnswers "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
+              -o step1.gro -p topol.top -i posre.itp || exit 1
+          opts="$opts -ter"
+          prepIn=prep.answers
+        fi
+      fi
       prepRun "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
           -o step1.gro -p topol.top -i posre.itp || exit 1
+      prepIn=/dev/null
       cp prep.step prep.pdb2gmx
       # Unmerged chains all restrain under the one name POSRES; give each its
       # own POSRES_<chain id> too, so a run can restrain some chains only.
@@ -1687,6 +1733,9 @@ prepStatus=$?
 ( exit $prepStatus )
 """
         ionawk = "cat > ecce_ions.awk << 'ECCE_AWK_END'\n"+self.ionAwk()+"ECCE_AWK_END\n"
+        from gmx_caps import NAMES, awk_program
+        ionawk += "cat > ecce_caps.awk << 'ECCE_AWK_END'\n"+awk_program()+"ECCE_AWK_END\n"
+        t = t.replace('@@CAPS@@', '|'.join(NAMES))
         t = t.replace('@@IONAWK@@\n', ionawk)
         t = t.replace('@@CC@@', self.v['CC'])
         t = t.replace('@@IN@@', self.v['inFile'])

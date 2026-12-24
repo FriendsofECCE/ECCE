@@ -40,7 +40,7 @@ PlotAnyPropertyPanel::PlotAnyPropertyPanel()
     p_plotCtrl(NULL),
     p_xaxis(NULL),
     p_yaxis(NULL),
-    p_energyUnit(NULL), p_cellBox(NULL),
+    p_energyUnit(NULL),
     p_scfNote(NULL)
 {
 }
@@ -54,7 +54,7 @@ PlotAnyPropertyPanel::PlotAnyPropertyPanel(IPropCalculation *calculation,
     p_plotCtrl(NULL),
     p_xaxis(NULL),
     p_yaxis(NULL),
-    p_energyUnit(NULL), p_cellBox(NULL),
+    p_energyUnit(NULL),
     p_scfNote(NULL)
 {
   Create(calculation, parent, id, pos, size, style, name);
@@ -110,8 +110,6 @@ void PlotAnyPropertyPanel::initialize()
   p_plotCtrl->SetMinSize(wxSize(200,90));
   p_plotCtrl->setPointHandler([this](int, int index) { OnPointClick(index); });
   GetSizer()->Add(p_plotCtrl, 1, wxEXPAND);
-  p_cellBox = new CellStepSeries::Box(this);
-  GetSizer()->Add(p_cellBox, 0, wxEXPAND);
 
   // Its own line under the plot, not among the controls; empty it takes no room.
   p_scfNote = new wxStaticText(this, wxID_ANY, wxEmptyString);
@@ -212,7 +210,6 @@ void PlotAnyPropertyPanel::refreshChoices(const wxString& lastX,
     p_xaxis->Append(axisName->first, new wxStringClientData(axisName->second));
     p_yaxis->Append(axisName->first, new wxStringClientData(axisName->second));
   }
-  if (p_cellBox) p_cellBox->update(getCalculation());
   // Our dimension is always last in the list
   const wxString shown = StepPlotAxes::xAxisName(dimension.ToStdString());
   p_xaxis->Append(shown);
@@ -412,12 +409,24 @@ void PlotAnyPropertyPanel::doAxisChoice()
 }
 
 
-// Cell lengths, angles and volume from LATTICEVEC, when the cell changes.
+// Cell lengths, angles and volume when the cell changes, and the
+// stress when the output has it at every step.
 void PlotAnyPropertyPanel::addCellChoices(map<wxString,wxString>& axisNames)
 {
-  if (!CellStepSeries::varies(getCalculation())) return;
-  for (const CellStepSeries::Series& s : CellStepSeries::all())
-    axisNames[s.name] = s.key;
+  if (CellStepSeries::varies(getCalculation()))
+    for (const CellStepSeries::Series& s : CellStepSeries::all())
+      axisNames[s.name] = s.key;
+  if (CellStepSeries::stresses(getCalculation()).size() > 1)
+    for (const CellStepSeries::Series& s : CellStepSeries::stressSeries())
+      axisNames[s.name] = s.key;
+}
+
+
+bool PlotAnyPropertyPanel::showSeries(const wxString& name)
+{
+  if (!p_yaxis || !p_yaxis->SetStringSelection(name)) return false;
+  doAxisChoice();
+  return true;
 }
 
 

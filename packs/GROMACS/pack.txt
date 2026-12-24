@@ -13,4 +13,4 @@ min_ecce 9.8.0
 codes GROMACS
 fragment GROMACS
 cap GROMACS.edml
-parsers ai.gromacs gromacs.desc gromacs.energy gromacs.fmax gromacs.geomtrace gromacs.launchpp gromacs.livetrace gromacs.mdavg gromacs.mkndx gromacs.prepare gromacs.remotecheck gromacs.pull gromacs.time gromacs.tpl gromacs.windows md.gmxprep md.gmxtask gmx_beads.py gmx_box.py gmx_check.py gmx_ions.py grompp_warn.py
+parsers ai.gromacs gmx_beads.py gmx_box.py gmx_caps.py gmx_check.py gmx_ions.py gromacs.desc gromacs.energy gromacs.fmax gromacs.geomtrace gromacs.launchpp gromacs.livetrace gromacs.mdavg gromacs.mkndx gromacs.prepare gromacs.pull gromacs.remotecheck gromacs.time gromacs.tpl gromacs.windows grompp_warn.py md.gmxprep md.gmxtask
