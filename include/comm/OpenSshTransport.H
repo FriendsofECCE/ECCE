@@ -80,6 +80,9 @@ public:
   virtual bool getTree(const std::string& remotePath, const std::string& localPath,
                        std::string& error);
   virtual int remoteKind(const std::string& remotePath);
+  virtual PutAll putAll(const std::vector<std::string>& files,
+                        const std::string& remoteDir, std::string& error);
+  virtual std::string connectionId() const;
   virtual bool remoteGlob(const std::string& pattern,
                           std::vector<std::string>& out, std::string& error);
 

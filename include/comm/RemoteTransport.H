@@ -45,6 +45,15 @@ public:
   // 1 directory, 0 other file, -1 does not exist, -2 the host could not be
   // asked (no login, a timeout): a copy must not read that as "missing".
   virtual int remoteKind(const std::string& remotePath) = 0;
+  // Copies all the files into an existing or new directory in one session:
+  // either every one arrives whole, or none is left there and `error` names
+  // the file.  PUT_NOT_HERE: nothing was done, copy them one by one.
+  enum PutAll { PUT_DONE, PUT_NOT_HERE, PUT_FAILED };
+  virtual PutAll putAll(const std::vector<std::string>&, const std::string&,
+                        std::string&) { return PUT_NOT_HERE; }
+  // Names the login that is in use now; another after a new login.  "" when
+  // it cannot be told.
+  virtual std::string connectionId() const { return ""; }
   // The remote shell's expansion of a wildcard pattern (sorted; a pattern
   // matching nothing comes back as an error).
   virtual bool remoteGlob(const std::string& pattern,

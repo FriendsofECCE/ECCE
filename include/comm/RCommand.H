@@ -29,6 +29,7 @@
 #include "comm/DirectTransport.H"
 
 class Transport;
+class RemoteSteps;
 class RemoteTransport;
 struct RemoteStream;
 
@@ -84,6 +85,9 @@ public:
     bool which(const string& filename, string& path);
     bool exec(const string& command,
               const string& errorMessage="", const int& timeout=0);
+    // Runs the steps in one session; false when no complete answer came
+    // (commError() says why).  How each step went is in `steps`.
+    bool execSteps(RemoteSteps& steps, const int& timeout = 0);
     bool execout(const string& command, string& output,
                  const string& errorMessage="", const int& timeout=0);
     bool execbg(const string& command, string& output,
@@ -100,6 +104,10 @@ public:
     // "libssh" or "openssh" when an ssh transport serves this connection
     // (OpenSSH for hosts whose ssh config shares connections), else "".
     string sshBackend() const;
+    // What a program run on this login finds depends on: the connection in
+    // use now and the environment it sets up.  "" when it cannot be told,
+    // and nothing learnt here may be kept for another login.
+    string loginScope() const;
     // True when the built-in ssh client reaches this machine through ECCE's
     // connection master (eccesshmaster, #1284): one login shared with every
     // ECCE program on this route.  shareLogin in the constructor starts one

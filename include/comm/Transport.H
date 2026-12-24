@@ -35,6 +35,8 @@ public:
 
   void setDir(const std::string& dir) { p_dir = dir; }
   const std::string& dir() const { return p_dir; }
+  // Every variable set or removed here, as text to compare with.
+  std::string envKey() const;
   void setEnv(const std::string& name, const std::string& value);
   void unsetEnv(const std::string& name);
 

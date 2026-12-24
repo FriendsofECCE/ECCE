@@ -1,4 +1,5 @@
 #include "comm/OpenSshTransport.H"
+#include "comm/RemoteSteps.H"
 #include "comm/SecretStore.H"
 #ifndef _WIN32
 #include <pwd.h>
@@ -8,6 +9,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <csignal>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -1168,6 +1170,208 @@ bool OpenSshTransport::get(const std::string& remotePath, const std::string& loc
     fchmod(out, mode & 07777);
   close(out);
   return ok;
+}
+
+namespace {
+// The checksum of the POSIX cksum command, which every host has.
+struct Cksum {
+  Cksum() : crc(0), size(0) {}
+  void byte(unsigned char c)
+  {
+    static const std::vector<uint32_t> table = makeTable();
+    crc = (crc << 8) ^ table[((crc >> 24) ^ c) & 0xff];
+  }
+  void add(const char* p, size_t n)
+  {
+    for (size_t i = 0; i < n; i++) byte((unsigned char)p[i]);
+    size += n;
+  }
+  std::string text() const
+  {
+    Cksum c(*this);
+    for (unsigned long long n = size; n; n >>= 8) c.byte(n & 0xff);
+    return std::to_string((unsigned long)(~c.crc & 0xffffffffUL)) + " " +
+           std::to_string(size);
+  }
+  static std::vector<uint32_t> makeTable()
+  {
+    std::vector<uint32_t> t(256);
+    for (uint32_t i = 0; i < 256; i++) {
+      uint32_t c = i << 24;
+      for (int k = 0; k < 8; k++)
+        c = (c & 0x80000000u) ? (c << 1) ^ 0x04C11DB7u : c << 1;
+      t[i] = c;
+    }
+    return t;
+  }
+  uint32_t crc;
+  unsigned long long size;
+};
+
+// The far side of putAll.  The stream is taken to its end into one file and
+// cut up from there: a pipe cannot be read to an exact byte count in plain
+// sh (head reads ahead, dd returns short).  Everything happens in a folder of
+// its own inside the target, and only whole, checked files are renamed.
+const char* const kTakeFiles = R"SH(
+fin() { [ "$1" = ok ] && rm -rf "$t"; printf '\n%s %s %s\n' "$w" "$1" "$2"; exit 0; }
+t=
+unset CDPATH
+[ "$(printf abcde | tail -c +2 | head -c 3 | cksum 2>/dev/null)" = '@PROBE@' ] || fin cannot 0
+if [ ! -d "$d" ]; then
+  [ -e "$d" ] && fin cannot 0
+  mkdir -- "$d" || fin failed 0
+fi
+cd -P -- "$d" || fin failed 0
+umask 077
+n=0
+while [ $n -lt 50 ]; do
+  n=$((n + 1))
+  mkdir "./.ecceput.$$.$n" 2>/dev/null && { t=./.ecceput.$$.$n; break; }
+done
+[ -n "$t" ] || fin cannot 0
+trap 'rm -rf "$t"' 0
+trap 'exit 1' 1 2 13 15
+cat > "$t/all" || fin failed 0
+take() {
+  if [ "$3" -eq 0 ]; then : > "$t/$1"
+  else tail -c "+$2" "$t/all" 2>/dev/null | head -c "$3" > "$t/$1"; fi || fin failed "$1"
+  set -- "$@" $(cksum < "$t/$1")
+  [ "$4 $3" = "$7 $8" ] || fin differs "$1"
+  [ ! -d "./$6" ] || fin folder "$1"
+  chmod "$5" "$t/$1" || fin failed "$1"
+}
+place() {
+  mv -f "$t/$1" "./$2" && return 0
+  bad=$1
+  undo
+  fin failed "$bad"
+}
+)SH";
+}  // namespace
+
+RemoteTransport::PutAll OpenSshTransport::putAll(
+  const std::vector<std::string>& files, const std::string& remoteDir,
+  std::string& error)
+{
+  const long long kMaxBundle = 64LL * 1024 * 1024;   // larger: one by one
+  long long expected = 0;
+  std::set<std::string> names;
+  for (size_t i = 0; i < files.size(); i++) {
+    struct stat sb;
+    if (stat(files[i].c_str(), &sb) != 0 || !S_ISREG(sb.st_mode))
+      return PUT_NOT_HERE;
+    expected += sb.st_size;
+    if (expected > kMaxBundle || !names.insert(baseName(files[i])).second)
+      return PUT_NOT_HERE;
+  }
+
+  // A file, so that a login made meanwhile can send it again.
+  const char* base = getenv("TMPDIR");
+  std::string tmp = std::string(base && *base ? base : "/tmp") + "/ecceputXXXXXX";
+  std::vector<char> path(tmp.begin(), tmp.end());
+  path.push_back('\0');
+  const int fd = mkstemp(&path[0]);
+  if (fd < 0) return PUT_NOT_HERE;
+  unlink(&path[0]);
+  fcntl(fd, F_SETFD, FD_CLOEXEC);
+
+  // The sizes and checksums are of the bytes read here, not of a second look.
+  std::string take, place, undo;
+  unsigned long long at = 0;
+  std::vector<char> buf(65536);
+  for (size_t i = 0; i < files.size(); i++) {
+    const std::string n = std::to_string(i + 1);
+    const std::string name = baseName(files[i]);
+    const int in = open(files[i].c_str(), O_RDONLY | O_CLOEXEC);
+    struct stat sb;
+    ssize_t got = in >= 0 && fstat(in, &sb) == 0 ? 1 : -1;
+    Cksum sum;
+    while (got > 0) {
+      got = read(in, &buf[0], buf.size());
+      if (got < 0 && errno == EINTR) { got = 1; continue; }
+      if (got <= 0) break;
+      sum.add(&buf[0], got);
+      for (ssize_t done = 0; done < got; ) {
+        const ssize_t w = write(fd, &buf[done], got - done);
+        if (w > 0) done += w;
+        else if (w < 0 && errno == EINTR) continue;
+        else { close(in); close(fd); return PUT_NOT_HERE; }   // no room here
+      }
+    }
+    if (got < 0) {
+      error = "cannot read " + files[i] + ": " + strerror(errno);
+      if (in >= 0) close(in);
+      close(fd);
+      return PUT_FAILED;
+    }
+    close(in);
+    char mode[16];
+    snprintf(mode, sizeof mode, "%04o", (unsigned)(sb.st_mode & 07777));
+    const std::string crc = sum.text();
+    take += "take " + n + " " + std::to_string(at + 1) + " " +
+            std::to_string(sum.size) + " " + crc.substr(0, crc.find(' ')) +
+            " " + mode + " " + shQuote(name) + "\n";
+    place += "place " + n + " " + shQuote(name) + "\n";
+    undo += " [ " + n + " -ge \"$bad\" ] || rm -f " + shQuote("./" + name) + "\n";
+    at += sum.size;
+  }
+
+  const std::string word = RemoteSteps::randomWord();
+  Cksum probe;
+  probe.add("bcd", 3);
+  std::string body = kTakeFiles;
+  body.replace(body.find("@PROBE@"), 7, probe.text());
+  // A folder called "-" would be the previous one to cd.
+  const bool plain = remoteDir.compare(0, 1, "/") != 0 &&
+                     remoteDir.compare(0, 1, "~") != 0;
+  const std::string script = "w=" + word + "\nd=" +
+    shPath(plain ? "./" + remoteDir : remoteDir) + body +
+    "undo() {\n" + undo + "}\n" + take +
+    "[ \"$(($(wc -c < \"$t/all\")))\" -eq " + std::to_string(at) +
+    " ] || fin extra 0\n" + place + "fin ok " +
+    std::to_string(files.size()) + "\n";
+
+  if (lseek(fd, 0, SEEK_SET) != 0) { close(fd); return PUT_NOT_HERE; }
+  TransportResult r = runWithData(script, fd, -1,
+                                  120 + (int)(at / (256 * 1024)));
+  close(fd);
+
+  std::string kind;
+  size_t which = 0;
+  const std::string mark = "\n" + word + " ";
+  const size_t m = r.out.rfind(mark);
+  if (m != std::string::npos) {
+    const std::string answer = r.out.substr(m + mark.size());
+    const size_t sp = answer.find(' ');
+    kind = answer.substr(0, sp);
+    if (sp != std::string::npos) which = atoi(answer.c_str() + sp + 1);
+  }
+  if (r.status == 0 && r.error.empty()) {
+    if (kind == "ok" && which == files.size()) return PUT_DONE;
+    if (kind == "cannot") return PUT_NOT_HERE;
+  }
+  error = "cannot write " +
+          (which > 0 && which <= files.size()
+             ? joinPath(remoteDir, baseName(files[which - 1]))
+             : "the files to " + remoteDir) + ": ";
+  if (!r.error.empty()) error += r.error;
+  else if (kind == "differs") error += "it did not arrive whole";
+  else if (kind == "extra") error += "more arrived than was sent";
+  else if (kind == "folder") error += "a folder has that name";
+  else if (!r.err.empty()) error += r.err;
+  else error += "no complete answer from " + p_host;
+  return PUT_FAILED;
+}
+
+// ECCE's own shared connection is known by its socket, which a new login
+// makes anew.  A connection shared by the user's own ssh set-up is not.
+std::string OpenSshTransport::connectionId() const
+{
+  const std::string socket = controlSocketPath();
+  struct stat sb;
+  if (socket.empty() || lstat(socket.c_str(), &sb) != 0) return "";
+  return socket + " " + std::to_string((unsigned long long)sb.st_ino) + " " +
+         std::to_string((long long)sb.st_ctime);
 }
 
 int OpenSshTransport::remoteKind(const std::string& remotePath)

@@ -6469,6 +6469,13 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME transport_openssh COMMAND testOpenSshTransport)
   set_tests_properties(transport_openssh PROPERTIES TIMEOUT 180)
 
+  # The files of a launch go over in one session (#1504).
+  add_executable(testPutAll tests/transport/testPutAll.C)
+  target_link_libraries(testPutAll PRIVATE eccercmd ecceutil)
+  add_test(NAME transport_put_all
+           COMMAND sh -c "d=$(mktemp -d) && $<TARGET_FILE:testPutAll> \"$d\"; r=$?; rm -rf \"$d\"; exit $r")
+  set_tests_properties(transport_put_all PROPERTIES TIMEOUT 120)
+
   # SecretStore: the password is only ever on the helper's stdin (stub tool).
   add_executable(testSecretStore tests/transport/testSecretStore.C)
   target_link_libraries(testSecretStore PRIVATE eccercmd ecceutil)

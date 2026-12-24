@@ -47,6 +47,7 @@
 #include "tdat/AuthCache.H"
 
 #include "comm/RCommand.H"
+#include "comm/RemoteSteps.H"
 
 #include "comm/DirectTransport.H"
 #include "comm/OpenSshTransport.H"
@@ -686,6 +687,25 @@ bool RCommand::sharedLogin() const
 #else
   return false;
 #endif
+}
+
+string RCommand::loginScope() const
+{
+  if (!p_connected || !p_transport) return "";
+  string id = "local";
+  if (p_ssh) {
+    id = static_cast<const RemoteTransport*>(p_transport)->connectionId();
+#ifdef ECCE_HAVE_LIBSSH
+    struct stat sb;
+    const string ep = sharedLoginEndpoint();
+    if (id.empty() && !ep.empty() && stat(ep.c_str(), &sb) == 0)
+      id = ep + " " + std::to_string((unsigned long long)sb.st_ino) + " " +
+           std::to_string((long long)sb.st_ctime);
+#endif
+    if (id.empty()) return "";
+  }
+  return p_machine + "\n" + id + "\n" + p_scriptPrefix + "\n" +
+         p_transport->envKey();
 }
 
 string RCommand::sharedLoginEndpoint() const
@@ -1389,21 +1409,27 @@ bool RCommand::cd(const string& directory)
 {
   if (!p_connected) return false;
 
-  if (!fileOp("d", directory)) {
+  // Nothing persists between commands, so remember where we are, as an
+  // absolute path; the transport prepends the cd to every later command.
+  // Files are copied to where the kernel finds the path; sh's cd reads
+  // "link/.." differently, and CDPATH can send it elsewhere altogether.
+  const bool up = ("/" + directory + "/").find("/../") != string::npos;
+  const string dir = (directory == "~") ? "~/" : directory == "-" ? "./-" :
+                     quotePath(directory);
+  RemoteSteps steps;
+  const int there = steps.add("test -d " + dir, true);
+  const int enter = steps.add("unset CDPATH; cd " + string(up ? "-P " : "") +
+                              "-- " + dir + " && pwd" + (up ? " -P" : ""));
+  if (!execSteps(steps)) return false;
+  if (!steps.ok(there)) {
     p_errMessage = "Directory " + directory + " does not exist";
     return false;
   }
-
-  // Nothing persists between commands, so remember where we are, as an
-  // absolute path; the transport prepends the cd to every later command.
-  string output;
-  if (!execout("cd -- " + quotePath(directory) + " && pwd", output)) {
+  const string output = steps.text(enter);
+  if (!steps.ok(enter) || output.empty() || output[0] != '/') {
     p_errMessage = "Unable to cd to " + directory;
     return false;
   }
-  while (!output.empty() && (output[output.size()-1]=='\n' ||
-                             output[output.size()-1]=='\r'))
-    output.erase(output.size()-1);
   p_transport->setDir(output);
   return true;
 }
@@ -1533,6 +1559,25 @@ bool RCommand::execout(const string& command, string& output,
 
   output = crlfOutput(r.out);
   return status;
+}
+
+bool RCommand::execSteps(RemoteSteps& steps, const int& timeout)
+{
+  string output;
+  const string script = steps.script();
+  if (!execout(script, output, "", timeout)) {
+    // The script itself is of no use to the reader.
+    const size_t at = p_errMessage.find(script);
+    if (p_timedOut) p_errMessage = "No answer in time from " + p_machine;
+    else if (at != string::npos)
+      p_errMessage.replace(at, script.size(), "on " + p_machine);
+    (void)steps.read("");
+    return false;
+  }
+  if (steps.read(output)) return true;
+  (void)steps.read("");
+  p_errMessage = "No complete answer from " + p_machine;
+  return false;
 }
 
 bool RCommand::startStream(const string& command, bool onThisLogin)
@@ -1765,6 +1810,12 @@ bool RCommand::transportCopy(RemoteTransport* t, bool putFlag,
           files[i].find_first_of("*?[") == string::npos)
         copyWarn(files[i] + ": No such file or directory");
     if (src.empty()) return true;
+    // Two sessions a file add up to most of a launch on a cluster (#1504).
+    if (src.size() > 1) {
+      const RemoteTransport::PutAll put = t->putAll(src, toFile, err);
+      if (put == RemoteTransport::PUT_DONE) return true;
+      if (put == RemoteTransport::PUT_FAILED) { errMessage = err; return false; }
+    }
     if (src.size() > 1) {
       // scp creates a missing target directory here and skips an existing file.
       int kind = t->remoteKind(toFile);
