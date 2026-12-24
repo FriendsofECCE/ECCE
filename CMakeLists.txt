@@ -8319,6 +8319,10 @@ add_executable(box_shape_test tests/boxshape/box_shape_test.C)
 target_link_libraries(box_shape_test PRIVATE eccetdat ecceutil)
 add_test(NAME box_shape COMMAND box_shape_test ${CMAKE_SOURCE_DIR}/tests/boxshape/fixtures)
 
+# HOMO and LUMO of the MO table, also with a hole below the highest orbital.
+add_executable(frontier_levels_test tests/frontier/frontier_levels_test.C)
+add_test(NAME frontier_levels COMMAND frontier_levels_test)
+
 # tests/dotcloud (#786): dots of an orbital cloud against 1s and 2p integrals.
 add_executable(dot_cloud_test tests/dotcloud/dot_cloud_test.C)
 target_link_libraries(dot_cloud_test PRIVATE eccetdat ecceutil)

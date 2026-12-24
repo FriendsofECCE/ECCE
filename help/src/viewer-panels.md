@@ -41,7 +41,8 @@ an open shell. Each view shows only its own settings (isovalue, and for NCI
 the density cut-off) and then **Compute**; there is no orbital table and no
 atom selection. (An orbital in the **MOs** entry needs no Compute: it is drawn
 when its row is clicked. **HOMO** and **LUMO** mark the highest occupied and the
-lowest empty one.) **Isovalue** is the value of the orbital or density on the
+lowest empty one, for each spin by itself; a partly filled orbital counts as
+occupied.) **Isovalue** is the value of the orbital or density on the
 drawn surface, in atomic units: a smaller number gives a larger surface. Type a
 number and press Enter, or use the slider. **Show surface** hides the surface without
 discarding it.
