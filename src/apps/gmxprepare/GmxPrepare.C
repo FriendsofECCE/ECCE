@@ -699,6 +699,10 @@ string GmxPrepare::runTestCommand(const string& line)
       string message;
       bool ok = p_panel->testSet(arg.substr(0, sp), arg.substr(sp + 1), message);
       return ok ? "ok" : "refused: " + message;
+   } else if (cmd == "frame") {   // as if the user pulled the window to W H
+      int w = 0, h = 0;
+      if (std::istringstream(arg) >> w >> h) SetSize(w, h);
+      return "ok";
    } else if (cmd == "size") {
       wxScrolledWindow *page = dynamic_cast<wxScrolledWindow*>(p_panel->GetParent());
       wxSize f = GetSize(), c = page ? page->GetClientSize() : wxSize(0, 0),

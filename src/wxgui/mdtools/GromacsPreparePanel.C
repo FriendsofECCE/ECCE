@@ -354,7 +354,17 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   for (size_t i = 0; i < p_packs.size(); i++) src.Add(U(p_packs[i].label.c_str()));
   p_source = new ewxChoice(box, ID_SOURCE, wxDefaultPosition, wxDefaultSize, src);
   p_source->SetSelection(0);
-  g->Add(p_source, 0);
+  // Build stands beside the source: below the settings it would be out of sight.
+  wxBoxSizer *sourceRow = new wxBoxSizer(wxHORIZONTAL);
+  sourceRow->Add(p_source, 0, wxALIGN_CENTER_VERTICAL);
+  p_packFrame = new wxPanel(box);
+  wxBoxSizer *pfs = new wxBoxSizer(wxHORIZONTAL);
+  p_packBuild = new ewxButton(p_packFrame, wxID_ANY, _("Build"));
+  p_packBuild->Bind(wxEVT_BUTTON, &GromacsPreparePanel::OnPackBuild, this);
+  pfs->Add(p_packBuild, 0, wxALL, 3);
+  p_packFrame->SetSizer(pfs);
+  sourceRow->Add(p_packFrame, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 12);
+  g->Add(sourceRow, 0);
   lab = label(box, _("Structure:"));
   p_proteinOnly.push_back(lab);
   g->Add(lab, 0, wxALIGN_CENTER_VERTICAL);
@@ -547,15 +557,11 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   p_packHost = new wxPanel(box);
   p_packHost->SetSizer(new wxBoxSizer(wxVERTICAL));
   sb->Add(p_packHost, 0, wxLEFT | wxRIGHT | wxEXPAND, 6);
-  p_packFrame = new wxPanel(box);
-  wxBoxSizer *pfs = new wxBoxSizer(wxHORIZONTAL);
-  p_packBuild = new ewxButton(p_packFrame, wxID_ANY, _("Build"));
-  p_packBuild->Bind(wxEVT_BUTTON, &GromacsPreparePanel::OnPackBuild, this);
-  pfs->Add(p_packBuild, 0, wxALL, 3);
-  p_packFrame->SetSizer(pfs);
-  sb->Add(p_packFrame, 0, wxALL, 6);
   p_packSizer = sb;
   left->Add(sb, 0, wxALL | wxEXPAND, 4);
+  p_packTextSizer = makePackText();
+  left->Add(p_packTextSizer, 1, wxALL | wxEXPAND, 4);
+  parent->Bind(wxEVT_SIZE, &GromacsPreparePanel::OnPageSize, this);
 
   // ---- force field ----
   sb = new wxStaticBoxSizer(wxVERTICAL, this, _("Force field"));
@@ -650,8 +656,6 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   sb = new wxStaticBoxSizer(wxVERTICAL, this, _("Ions"));
   box = sb->GetStaticBox();
   p_ionSizer = sb;
-  p_packTextSizer = makePackText();
-  right->Add(p_packTextSizer, 1, wxALL | wxEXPAND, 4);
   p_neut = new ewxCheckBox(box, ID_NEUT, _("Neutralise with counter-ions"));
   p_neut->SetValue(true);
   p_neut->SetToolTip(_("genion -neutral. Unticked, only the salt below is added "
@@ -728,6 +732,7 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
 GromacsPreparePanel::~GromacsPreparePanel()
 {
   p_owner = 0;
+  GetParent()->Unbind(wxEVT_SIZE, &GromacsPreparePanel::OnPageSize, this);
 }
 
 void GromacsPreparePanel::setModel(GromacsPrepareModel *model)
@@ -864,7 +869,9 @@ void GromacsPreparePanel::showFields()
   p_rightSizer->Show(p_waterSizer, !isBox() && !pack, true);
   p_rightSizer->Show(p_ionSizer, !isBox() && !pack, true);
   p_leftSizer->Show(p_packSizer, pack, true);
-  p_rightSizer->Show(p_packTextSizer, pack, true);
+  p_packFrame->Show(pack);
+  (p_packBeside ? p_rightSizer : p_leftSizer)->Show(p_packTextSizer, pack, true);
+  GetSizer()->GetItem(p_leftSizer)->SetProportion(pack && !p_packBeside ? 1 : 0);
   // Show() on a sizer shows all it holds
   for (size_t i = 0; i < p_proteinOnly.size(); i++) p_proteinOnly[i]->Show(!minff && !isBox() && !pack);
   p_leftSizer->Show(p_minffSizer, minff, true);
@@ -885,7 +892,10 @@ void GromacsPreparePanel::showFields()
           "not neutralised, because there is no water to replace by ions.")
       : _("The distance from the solute to the box edge."));
   if (isBox()) showBox();
-  if (pack) showPack();
+  if (pack) {
+    showPack();
+    placePackText();
+  }
   showIonNote();
   relayout();
 }
@@ -2285,7 +2295,7 @@ bool GromacsPreparePanel::testSet(const string& field, const string& value,
     p_source->SetSelection(sel);
     OnSource(ev);
   } else if (field == "pbuild") {
-    return buildPack(false, message);
+    return buildAndTell(false, message);
   } else if (field.compare(0, 5, "pack:") == 0) {
     return packSet(field.substr(5), value, message);
   } else if (field == "mstruct") {

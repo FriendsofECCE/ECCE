@@ -18,6 +18,10 @@ float name=Share3 label="Share:" unit=% default=0.0 hard="[0..100]" export=1 ena
 combo name=Lipid4 label="Lipid 4:" choices="@MORE" default="(none)" export=1 show_if="Lipid3 not in @NONE"
 float name=Share4 label="Share:" unit=% default=0.0 hard="[0..100]" export=1 enable_if="Lipid4 not in @NONE" show_if="Lipid3 not in @NONE"
 
+status sum="Share1 Share2 Share3 Share4" total=100 when="Leaflets not in @OWN" text="The shares add up to $sum %, not 100 %. Build takes them as parts of the whole."
+status sum="Share1 Share2 Share3 Share4" total=100 when="Leaflets in @OWN" text="Upper leaflet: the shares add up to $sum %, not 100 %. Build takes them as parts of the whole."
+status sum="LowerShare1 LowerShare2 LowerShare3 LowerShare4" total=100 when="Leaflets in @OWN" text="Lower leaflet: the shares add up to $sum %, not 100 %. Build takes them as parts of the whole."
+
 box label="The two leaflets" cols=2
 combo name=Leaflets label="The lower leaflet:" choices="the same as the upper|each its own" default="the same as the upper" export=1
 note label=" "

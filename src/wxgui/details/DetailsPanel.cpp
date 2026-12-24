@@ -60,6 +60,15 @@ wxFont themeFont()
   return f;
 }
 
+// "[0..100]" as "0 to 100"; a range with an open end stays as it is.
+static wxString rangeWords(const string& range)
+{
+  bool hasLo, hasHi;
+  double lo, hi;
+  if (!rangeBounds(range, hasLo, lo, hasHi, hi) || !hasLo || !hasHi) return range;
+  return wxString::Format("%g to %g", lo, hi);
+}
+
 DetailsPanel::DetailsPanel(wxWindow *frame, Model& model,
                            std::function<void()> onClose,
                            std::function<void()> onLayout)
@@ -222,6 +231,7 @@ void DetailsPanel::build()
       }
       row->Add(w.w, 0, fl, 0);
       string rng = !it.soft.empty() ? it.soft : it.hard;
+      if (model_.rangeTips && it.unit == "%" && rng == "[0..100]") rng.clear();
       if (k != "text" && (!it.unit.empty() || !rng.empty())) {
         // The stored unit stays "Angstrom"; only the label shows the sign.
         wxString shown = wxString::FromUTF8(it.unit);
@@ -231,7 +241,8 @@ void DetailsPanel::build()
           shown = shown.Left(shown.length() - 1) + wxString::FromUTF8("\xC3\x85");
         shown.Replace("^2", wxString::FromUTF8("\xC2\xB2"));
         w.unitLab = new wxStaticText(this, wxID_ANY,
-            "  " + shown + wxString::FromUTF8("\n   " + rng));
+            model_.rangeTips ? "  " + shown + (rng.empty() ? "" : "  " + rangeWords(rng))
+                             : "  " + shown + wxString::FromUTF8("\n   " + rng));
         // The Python dialog draws unit/range text one point smaller.
         wxFont sf = GetFont();
         sf.SetPointSize(sf.GetPointSize() - 1);
@@ -240,7 +251,8 @@ void DetailsPanel::build()
       }
       grid->Add(row, 0, fl, 3);
     }
-    w.w->SetToolTip(nm);
+    if (!model_.rangeTips) w.w->SetToolTip(nm);
+    else if (!it.hard.empty()) w.w->SetToolTip(rangeWords(it.hard) + " " + wxString::FromUTF8(it.unit));
     itemUpdated(i);
   }
   if (model_.minWidth) top->SetMinSize(wxSize(model_.minWidth, -1));

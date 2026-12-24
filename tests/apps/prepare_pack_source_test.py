@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -103,8 +104,8 @@ def fits(ed, what):
         w, h, pw, ph, vw, vh = map(int, m.groups())
         nw, nh = map(int, fit.groups())
         check(w <= 1366 and h <= 768, "%s: the window fits 1366 x 768 (%d x %d)" % (what, w, h))
-        check(nh <= vh and nw <= vw, "%s: everything can be scrolled to (needs %d x %d, has %d x %d)"
-              % (what, nw, nh, vw, vh))
+        check(nh <= vh and nw <= pw, "%s: no line is cut off at the right (needs %d x %d, page %d x %d)"
+              % (what, nw, nh, pw, ph))
 
 
 def prepare(w, url, folder):
@@ -120,6 +121,7 @@ def prepare(w, url, folder):
         for row, lipid, share in ((2, "POPE", 20), (3, "DOPC", 10), (4, "CHOL", 20)):
             setting(ed, "Lipid%d" % row, lipid)
             setting(ed, "Share%d" % row, share)
+        check("add up to 80 %" in said(ed)[-1], "the sum is told until it is 100")
         fits(ed, "four lipids")
         w.shot(ed, "2-four-lipids")
         check(ed.cmd("set pbuild go", timeout=180) == "ok", "it is built")
@@ -152,6 +154,11 @@ def prepare(w, url, folder):
         check("Upper leaflet" in text and "Lower leaflet" in text and "add up to 90 %" in text,
               "the text tells both leaflets and that the shares were not 100 %")
         w.shot(ed, "6-shares-90")
+        check(any("Lower leaflet: the shares add up to 90 %" in t for t in said(ed)), "the sum is told while typing")
+        ed.cmd("frame 1366 768")
+        time.sleep(1)
+        fits(ed, "1366 x 768")
+        w.shot(ed, "6-wide")
         for n in (1, 2):
             setting(ed, "LowerShare%d" % n, "0")
         check("at least one lipid" in ed.cmd("set pbuild go", timeout=180), "all shares 0: told, not built")

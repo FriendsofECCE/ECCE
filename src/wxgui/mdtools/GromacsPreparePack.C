@@ -42,7 +42,11 @@ string GromacsPreparePanel::PackPage::values() const
 
 void GromacsPreparePanel::PackPage::status(const std::string& text, details::Severity s)
 {
-  if (filling || text.empty()) return;
+  if (filling) return;
+  if (text.empty()) {
+    owner->p_owner->getFeedback().clearMessage();
+    return;
+  }
   owner->p_owner->getFeedback().setMessage(text, s == details::ERROR ? WxFeedback::ERROR
       : s == details::WARNING ? WxFeedback::WARNING : WxFeedback::INFO);
 }
@@ -64,10 +68,29 @@ wxSizer *GromacsPreparePanel::makePackText()
   wxStaticBoxSizer *sb = new wxStaticBoxSizer(wxVERTICAL, this, _("What was built"));
   p_packText = new wxTextCtrl(sb->GetStaticBox(), wxID_ANY, wxEmptyString, wxDefaultPosition,
                               wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP);
-  const int em = GetTextExtent("0").x;
-  p_packText->SetMinSize(wxSize(48 * em, 16 * GetCharHeight()));
+  p_packText->SetMinSize(wxSize(40 * GetTextExtent("0").x, 13 * GetCharHeight()));
   sb->Add(p_packText, 1, wxALL | wxEXPAND, 6);
   return sb;
+}
+
+void GromacsPreparePanel::OnPageSize(wxSizeEvent& ev)
+{
+  ev.Skip();
+  if (isPack() && placePackText()) CallAfter([this]() { relayout(); });
+}
+
+// Beside the settings where the window has room for whole lines, else below
+// them.  True when it moved.
+bool GromacsPreparePanel::placePackText()
+{
+  const int room = GetParent()->GetClientSize().x - p_packSizer->CalcMin().x;
+  const bool beside = room > 64 * GetTextExtent("0").x;
+  if (beside == p_packBeside) return false;
+  (beside ? p_leftSizer : p_rightSizer)->Detach(p_packTextSizer);
+  (beside ? p_rightSizer : p_leftSizer)->Add(p_packTextSizer, 1, wxALL | wxEXPAND, 4);
+  GetSizer()->GetItem(p_leftSizer)->SetProportion(beside ? 0 : 1);
+  p_packBeside = beside;
+  return true;
 }
 
 void GromacsPreparePanel::dropPackPage()
@@ -88,7 +111,7 @@ void GromacsPreparePanel::showPack()
       page->model.reset(new details::Model(page->desc, par));
       if (page->model->build(err)) {
         page->owner = this;
-        page->model->hideFooter = true;
+        page->model->hideFooter = page->model->rangeTips = true;
         page->host = new wxPanel(p_packHost);
         page->panel = new details::DetailsPanel(page->host, *page->model, []() {},
             [this]() { if (p_packPage && !p_packPage->filling) { relayout(); fitToSource(); } });
@@ -156,8 +179,14 @@ void GromacsPreparePanel::showPackText()
 void GromacsPreparePanel::OnPackBuild(wxCommandEvent&)
 {
   string message;
-  const bool built = buildPack(true, message);
+  buildAndTell(true, message);
+}
+
+bool GromacsPreparePanel::buildAndTell(bool withDialog, string& message)
+{
+  const bool built = buildPack(withDialog, message);
   p_owner->getFeedback().setMessage(message, built ? WxFeedback::INFO : WxFeedback::ERROR);
+  return built;
 }
 
 static string fileText(const string& path)
@@ -220,8 +249,10 @@ bool GromacsPreparePanel::buildPack(bool withDialog, string& message)
   }
   showPackText();
   changed();
-  message = drawn ? "The system has been built. Save, then Launch."
-                  : "The system has been built, but it cannot be drawn: the Viewer keeps what it showed before.";
+  // The text may be below the visible part of the page: its first line here too.
+  const string& all = p_model->builtText();
+  message = "The system has been built: " + all.substr(0, all.find('\n')) + "\nSave, then Launch.";
+  if (!drawn) message += " The Viewer cannot draw it and keeps what it showed before.";
   return true;
 }
 

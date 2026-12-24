@@ -148,6 +148,9 @@ class GromacsPreparePanel : public ewxPanel
       struct PackPage;
       static vector<PackSource> findPacks();
       wxSizer *makePackText();
+      bool placePackText();
+      void OnPageSize(wxSizeEvent&);
+      bool buildAndTell(bool withDialog, std::string& message);
       bool isPack() const;
       const PackSource *packSource() const;
       void showPack();
@@ -164,6 +167,7 @@ class GromacsPreparePanel : public ewxPanel
       vector<PackSource> p_packs;
       std::unique_ptr<PackPage> p_packPage;
       wxSizer *p_packSizer, *p_packTextSizer, *p_ffSizer;
+    bool p_packBeside = false;
       wxPanel *p_packHost, *p_packFrame;
       ewxButton *p_packBuild;
       wxTextCtrl *p_packText;
