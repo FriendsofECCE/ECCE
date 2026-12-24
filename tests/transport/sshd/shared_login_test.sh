@@ -7,9 +7,10 @@
 #   itself; a lost network costs one question; the password and the codes are
 #   in no file, log, environment or command line.
 #   shared_login_test.sh BINDIR     (holds eccesshmaster and testSharedLogin)
-# The Windows client takes the same path; its pipe is testWinPipe.C's.
+# Needs podman and bwrap.  The Windows client takes the same path; its pipe is testWinPipe.C's.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../../.." && pwd)
 bin=$(cd "$1" && pwd)
 pport=${ECCE_SHLOGIN_PW_PORT:-2251} cport=${ECCE_SHLOGIN_CODE_PORT:-2252}
 T=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/ecce-shlogin.XXXXXX")
@@ -18,7 +19,7 @@ fail=0
 say() { if [ "$1" = 0 ]; then echo "ok: $2"; else echo "FAILED: $2"; fail=1; fi; }
 is() { [ "$1" = "$2" ]; say $? "$3 ($1, expected $2)"; }
 masters() { pgrep -u "$(id -u)" -f "^$T/eccehome/bin/eccesshmaster " | wc -l; }
-win= holder=
+win= holder= sid=$(printf %016x $$)
 cleanup() {
   for p in $win $holder $(pgrep -u "$(id -u)" -f "^$T/eccehome/bin/eccesshmaster "); do
     kill "$p" 2>/dev/null; done
@@ -66,28 +67,35 @@ else n=\$(cat "$T/secret/code"); n=\$((n + 1)); echo \$n | tee "$T/secret/code";
 D
 chmod +x "$T/eccehome/bin/passdialog"
 cp "$bin/eccesshmaster" "$bin/testSharedLogin" "$T/eccehome/bin/"
-cp "$(command -v sleep)" "$T/eccehome/bin/organizer"     # a window of ECCE
+mkdir -p "$T/eccehome/data/client"; cp -r "$root/siteconfig" "$T/eccehome/"
+cp -r "$root/data/client/config" "$T/eccehome/data/client/"
 : > "$T/asked"
-E() { env -u DISPLAY -u SSH_AUTH_SOCK -u ECCE_SSH_MASTER_IDLE HOME="$T/home" \
-  ECCE_HOME="$T/eccehome" ECCE_REALUSERHOME="$T/home" ECCE_REALUSER=nobodyreal \
+# libssh finds known_hosts by the account, not by HOME: bwrap puts the test's
+# home there, so that the real one is neither read nor written.
+real=$(getent passwd "$(id -u)" | cut -d: -f6)
+E() { bwrap --dev-bind / / --bind "$T/home" "$real" env -u DISPLAY -u SSH_AUTH_SOCK -u ECCE_SSH_MASTER_IDLE HOME="$real" \
+  ECCE_HOME="$T/eccehome" ECCE_REALUSERHOME="$real" ECCE_REALUSER=nobodyreal \
   XDG_RUNTIME_DIR="$T/run" TMPDIR="$T/tmp" ECCE_TMPDIR="$T/tmp" ECCE_NO_MESSAGING=1 \
-  ECCE_SSH_BACKEND=libssh ECCE_SESSION_ID=shl$$ "$@"; }
+  ECCE_SSH_BACKEND=libssh ECCE_HOST=testhost ECCE_SESSION_ID=$sid "$@"; }
 C() { E "$T/eccehome/bin/testSharedLogin" "$@"; }
-open_window() { E "$T/eccehome/bin/organizer" 3600 & win=$!; }
+# A window of ECCE, as the others see it: its lease.
+open_window() { local d="$T/home/.ECCE/leases/testhost_$sid"; mkdir -p "$d"
+  ( exec 9> "$d/organizer.$BASHPID"; flock -x 9; exec sleep 3600 ) & win=$!; }
 asked() { grep -c "^$1" "$T/asked"; }
 # hold NAME PORT N: a program with N streams, driven through $T/NAME.in
 hold() { mkfifo "$T/$1.in"; C hold 127.0.0.1 $2 nobodyreal $3 < "$T/$1.in" > "$T/$1.out" 2>"$T/$1.err" &
   holder="$holder $!"; exec {fd}>"$T/$1.in"; eval "fd_$1=$fd"
   for i in $(seq 600); do grep -q '^held\|^login failed' "$T/$1.out" && break; sleep 0.2; done; }
-ping_all() { eval "echo x >&\$fd_$1"; for i in $(seq 50); do grep -q '^alive' "$T/$1.out" && break; sleep 0.2; done
-  sed -n 's/^alive //p' "$T/$1.out" | tail -1; sed -i '/^alive/d' "$T/$1.out"; }
+ping_all() { local n; n=$(grep -c '^alive' "$T/$1.out"); eval "echo x >&\$fd_$1"
+  for i in $(seq 50); do [ "$(grep -c '^alive' "$T/$1.out")" -gt "$n" ] && break; sleep 0.2; done
+  sed -n "$((n + 1)),\$ s/^alive //p" <(grep '^alive' "$T/$1.out"); }
 # The secrets, in every file but the test's own and in every process's
 # command line and environment: only counts are printed.
 secrets() { local n=0 f
   for w in "$pass" 7319000; do
     f=$(grep -rlaF --exclude-dir=secret -D skip -e "$w" "$T" 2>/dev/null | wc -l); n=$((n + f))
     for d in $(pgrep -u "$(id -u)" -f "^$T/eccehome/bin/"); do
-      for x in cmdline environ; do grep -qaF -e "$w" /proc/$d/$x 2>/dev/null && n=$((n + 1)); done; done
+      for x in cmdline environ; do [ -n "$(head -c 1 /proc/$d/$x 2>/dev/null)" ] || n=$((n + 1000)); grep -qaF -e "$w" /proc/$d/$x 2>/dev/null && n=$((n + 1)); done; done
     for c in pw code; do podman logs ecce-shl-$c 2>&1 | grep -qF -e "$w" && n=$((n + 1)); done
   done; echo $n; }
 
@@ -119,7 +127,7 @@ is "$(grep -c '^up' "$T/b.out")" 10 "10 sessions"
 is "$(asked password),$(asked passcode)" 1,1 "questions"
 : > "$T/cancel"
 hold c $cport 2
-is "$(grep -c 'was cancelled' "$T/c.out")" 2 "the second login is cancelled: both are refused"
+is "$(grep -c '^failed' "$T/c.out"),$(grep -c 'was cancelled' "$T/c.out")" 2,1 "the second login is cancelled: both are refused"
 is "$(asked passcode)" 2 "with one question"
 is "$(tail -1 "$T/asked" | grep -c 'is full')" 1 "which says why"
 rm -f "$T/cancel"

@@ -338,7 +338,9 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
       if (echo || looksLikeCode(prompt)) {
         if (RCommand::authPromptHook)
           return RCommand::authPromptHook(prompt, host, theUser, echo, answer);
-        return askPassdialog("passcode", host, theUser, answer);
+        const bool given = askPassdialog("passcode", host, theUser, answer);
+        if (!given) c->cancelled = true;
+        return given;
       }
       if (!c->passTried && c->pass == "") c->pass = c->cached;
       if (!c->passTried && c->pass != "") {

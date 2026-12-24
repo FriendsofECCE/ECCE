@@ -538,10 +538,11 @@ struct Moment {
 const int kOpenSeconds = 20;      // for a session the server neither gives nor refuses
 
 // refused: the server said no to the session itself, not to the command.
+// silent: it said nothing in kOpenSeconds.
 ssh_channel openExec(ssh_session s, const std::string& line, std::string& err,
-                     bool& refused)
+                     bool& refused, bool& silent)
 {
-  refused = false;
+  refused = silent = false;
   ssh_channel ch = ssh_channel_new(s);
   if (!ch) { err = ssh_get_error(s); return 0; }
   const Clock::time_point until = Clock::now() + std::chrono::seconds(kOpenSeconds);
@@ -552,7 +553,7 @@ ssh_channel openExec(ssh_session s, const std::string& line, std::string& err,
                 : ssh_channel_open_session(ch);
     if (rc == SSH_OK && !opened) { opened = true; continue; }
     if (rc != SSH_AGAIN) break;
-    if (Clock::now() >= until) { err = "no answer from the server"; break; }
+    if (Clock::now() >= until) { err = "no answer from the server"; silent = true; break; }
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
   if (rc == SSH_OK) return ch;
@@ -797,16 +798,17 @@ int serve(SshTransport& t, const std::string& ep, const Hooks& hooks,
               std::string cmd = c.in.substr(nl + 1, cmdLen);
               c.in.erase(0, nl + 1 + cmdLen);
               std::string err;
-              bool refused = false, others = false;
+              bool refused = false, silent = false, others = false;
               for (std::list<Client>::iterator o = clients.begin(); o != clients.end(); ++o)
                 if (o->ch) others = true;
               if (!sessionLost) {
-                c.ch = openExec(s, t.execLineForMaster(cmd), err, refused);
+                c.ch = openExec(s, t.execLineForMaster(cmd), err, refused, silent);
                 // The server may still be closing the session before this one.
                 if (!c.ch && refused && closedOne.age() < 2) {
                   std::this_thread::sleep_for(std::chrono::milliseconds(300));
-                  c.ch = openExec(s, t.execLineForMaster(cmd), err, refused);
+                  c.ch = openExec(s, t.execLineForMaster(cmd), err, refused, silent);
                 }
+                if (silent) { sessionLost = true; lostAt = Moment(); }
               }
               if (sessionLost) {
                 c.out += "ERR the connection to " + t.host() + " has ended\n";
