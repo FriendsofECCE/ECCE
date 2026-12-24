@@ -100,8 +100,10 @@ class NModePanel : public NModesGUI,
       virtual void modeClicked(int mode);
 
       /** The spectrum as CSV (#392); false if the file cannot be written.
-          The curve covers the data's full wavenumber range at 1 cm-1. */
+          The curve covers the data's full wavenumber range at 1 cm-1.
+          Without that kind the first there is is written: ask hasSpectrum(). */
       bool exportSpectrumCsv(const wxString& path, VibKind kind);
+      bool hasSpectrum(VibKind kind) const;
 
       /** Test hook (#445): a left click on mode `mode` (0-based) in the
           graph; `mismatch` gets the share of canvas pixels on screen that

@@ -2369,7 +2369,7 @@ void Builder::runBuilderScript(const std::string& file)
           }
         fprintf(stderr, "BUILDER: pointnotes end\n");
       } else if (w[0] == "spectrumcsv" && w.size() >= 2) {
-        //  spectrumcsv <path> [ir|raman]: the Vibrational Frequencies
+        //  spectrumcsv <path> [ir|raman|vcd]: the Vibrational Frequencies
         //  panel's Export .csv (#392) without the file dialog.
         NModePanel *nm = 0;
         if (p_calculation)
@@ -2379,12 +2379,19 @@ void Builder::runBuilderScript(const std::string& file)
         if (!nm) {
           outcome = "no Vibrational Frequencies panel";
         } else {
-          const VibKind kind = w.size() > 2 && w[2] == "raman" ? VIB_RAMAN
-                             : w.size() > 2 && w[2] == "vcd" ? VIB_CD
-                                                              : VIB_IR;
+          const std::string want = w.size() > 2 ? w[2] : "";
+          const VibKind kind = want == "raman" ? VIB_RAMAN
+                             : want == "vcd" ? VIB_CD : VIB_IR;
+          //  A named spectrum is that one or none; only without a name does
+          //  the panel take the first it has.
+          if (!want.empty() && want != "ir" && want != "raman" && want != "vcd")
+            outcome = "FAIL: spectrumcsv <path> [ir|raman|vcd]";
+          else if (!want.empty() && !nm->hasSpectrum(kind))
+            outcome = "FAIL: the calculation has no " + want + " spectrum";
+          else if (!nm->exportSpectrumCsv(wxString::FromUTF8(w[1].c_str()), kind))
+            outcome = "FAIL: the file could not be written";
           fprintf(stderr, "BUILDER: spectrumcsv %s\n",
-                  nm->exportSpectrumCsv(wxString::FromUTF8(w[1].c_str()), kind)
-                      ? "ok" : "failed");
+                  outcome == "ok" ? "ok" : "failed");
         }
       } else if (w[0] == "specclick" && w.size() == 2) {
         //  specclick <mode, 1-based>: a left click on that mode's stick in

@@ -1059,6 +1059,11 @@ VibKind NModePanel::spectrumKindShown() const
    return p_spectrum ? p_spectrum->compactPane() : VIB_IR;
 }
 
+bool NModePanel::hasSpectrum(VibKind kind) const
+{
+   return p_spectrum != 0 && p_spectrum->spectrum().has(kind);
+}
+
 bool NModePanel::exportSpectrumCsv(const wxString& path, VibKind kind)
 {
    IPropCalculation *calc = getCalculation();
