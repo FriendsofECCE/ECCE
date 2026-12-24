@@ -142,6 +142,7 @@ def main():
         csvEh = os.path.join(s.state, "eh.csv")
         text = run("energyunit", [
             "energyunit", "shot kj", "energyunit kcal/mol", "wait 500", "shot kcal",
+            "panel Relaxed Scan", "wait 500", "shot scan",
             "energyunit Hartree", "scancsv " + csv, "scancsv %s hartree" % csvEh,
             "energyunit kcal/mol"])
         got = states(text)

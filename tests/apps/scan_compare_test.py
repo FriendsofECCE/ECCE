@@ -17,7 +17,7 @@ import builder_overlay_test as bo
 import harness
 
 SOURCE = REPO / 'data/client/examples/computational/h2-dissociation/orca-h2_rhf_scan/stored/h2_rhf_scan'
-SCALE = 2625.4996
+SCALE = 4.3597447222071e-18 * 6.02214076e23 / 1000  # kJ/mol per Hartree
 
 
 def fixture(path, indices, degrees=False, structures=True, angles=None):
@@ -78,7 +78,7 @@ def verify(path, curves, mode, kcal=False):
             assert abs(float(row['coordinate_angstrom']) - coordinate) < 1e-8
             assert abs(float(row['energy_hartree']) - energy) < 1e-9
             key = 'relative_energy_' + ('kcal/mol' if kcal else 'kJ/mol')
-            assert abs(float(row[key]) - (energy - zero) * (627.5095 if kcal else SCALE)) < 1e-7
+            assert abs(float(row[key]) - (energy - zero) * (SCALE / 4.184 if kcal else SCALE)) < 1e-7
     harness.say('PASS: %s (%s)' % (path.name, mode))
 
 
