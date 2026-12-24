@@ -4,10 +4,12 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <dirent.h>
 
+#include "tdat/SiteOps.H"
 #include "tdat/Solvate.H"
 #include "tdat/TPerTab.H"
 
@@ -52,6 +54,30 @@ Vec times(const Vec& x, const Cell m)
     for (int k = 0; k < 3; ++k) r[j] += x[k] * m[k][j];
   return r;
 }
+
+// Distance to the nearest periodic image, from a difference in fractional
+// coordinates.  Rounding each of them gives the image nearer than `width` only
+// while opposite faces are 2 width apart; a thin, skewed cell needs the search.
+struct Nearest {
+  Nearest(const Cell c, const Cell inv, double width) : metric(c), thin(false) {
+    for (int k = 0; k < 3; ++k) {
+      for (int j = 0; j < 3; ++j) cell[k][j] = c[k][j];
+      const double g = std::sqrt(inv[0][k]*inv[0][k] + inv[1][k]*inv[1][k] +
+                                 inv[2][k]*inv[2][k]);
+      if (1.0 / g < 2.0 * width) thin = true;
+    }
+  }
+  double operator()(Vec d) const {
+    for (int k = 0; k < 3; ++k) d[k] -= std::round(d[k]);
+    const Vec x = times(d, cell);
+    static const double origin[3] = {0, 0, 0};
+    return thin ? metric.distance(origin, x.data())
+                : std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
+  }
+  Cell cell;
+  siteops::Metric metric;
+  bool thin;
+};
 
 // Periodic bins in fractional coordinates, each at least `width` wide, so
 // every partner within `width` is in one of the 27 bins around an atom.
@@ -231,6 +257,7 @@ bool fill(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
   vector<bool> isSolute;
   Grid grid;
   grid.init(cell, inv, width);
+  const Nearest nearest(cell, inv, width);
   for (size_t i = 0; i < soluteXyz.size(); ++i) {
     frac.push_back(times(soluteXyz[i], inv));
     r.push_back(rad(soluteSymbols[i]));
@@ -284,12 +311,8 @@ bool fill(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
               if (b == grid.bins.end()) continue;
               for (int p : b->second) {
                 Vec d;
-                for (int k = 0; k < 3; ++k) {
-                  d[k] = af[a][k] - frac[p][k];
-                  d[k] -= std::round(d[k]);
-                }
-                Vec dx = times(d, cell);
-                const double dist = std::sqrt(dx[0]*dx[0] + dx[1]*dx[1] + dx[2]*dx[2]);
+                for (int k = 0; k < 3; ++k) d[k] = af[a][k] - frac[p][k];
+                const double dist = nearest(d);
                 const double s = isSolute[p] ? opt.scale : opt.solventScale;
                 if (dist < s * (ra + r[p])) { ok = false; break; }
               }
@@ -435,6 +458,12 @@ bool insert(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
   vector<Vec> px = sol;                 // everything placed, real atoms only
   vector<double> pr;
   for (const string& s : soluteSymbols) pr.push_back(rad(s));
+  double rmax = 0.0;
+  for (double r : pr) rmax = std::max(rmax, r);
+  for (int a = 0; a < box.molSize; ++a)
+    if (!box.virt[a]) rmax = std::max(rmax, rad(box.symbols[a]));
+  std::unique_ptr<Nearest> nearest;     // none without a cell
+  if (cellIn) nearest.reset(new Nearest(cell, inv, 2.0 * rmax * std::max(opt.scale, opt.solventScale)));
   // Template molecule centred on its real atoms.
   Vec c0 = {{0, 0, 0}};
   int nreal = 0;
@@ -485,12 +514,8 @@ bool insert(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
         for (size_t p = 0; p < px.size(); ++p) {
           Vec d;
           for (int k = 0; k < 3; ++k) d[k] = at[a][k] - px[p][k];
-          if (cellIn) {
-            Vec df = times(d, inv);
-            for (int k = 0; k < 3; ++k) df[k] -= std::round(df[k]);
-            d = times(df, cell);
-          }
-          const double dist = std::sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
+          const double dist = nearest ? (*nearest)(times(d, inv))
+                                      : std::sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
           const double s = p < soluteXyz.size() ? opt.scale : opt.solventScale;
           if (dist < s * (ra + pr[p])) { ok = false; break; }
         }
