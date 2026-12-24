@@ -128,7 +128,11 @@ def script(png):
     lines += ["saveimage %s 1 white" % png,
               "molsurface show density", "molsurface state",
               "molsurface show accessible", "molsurface wait",
-              "molsurface close", "molsurface state", "quit"]
+              "molsurface close", "molsurface state",
+              # An atom more while the worker (slowed) runs, and while the surface
+              # is up: no surface or area of the structure before may stay.
+              "molsurface show molecular", "add He tetrahedral 0 0 9", "molsurface wait",
+              "add He tetrahedral 0 9 0", "wait 300", "molsurface state", "molsurface wait", "quit"]
     return "\n".join(lines) + "\n"
 
 
@@ -216,7 +220,12 @@ def main():
                 back = [x for x in s[s.index(dens[0]) + 1:] if x.get("shown") == "1" and x.get("controls") == "1"] if dens else []
                 check(bool(back) and float(back[-1]["area"]) > 0 and int(back[-1]["drawn"]) > 0,
                       name + ": back from Density the surface and controls are there")
-                closed = s[-1]
+                n = len(geom)
+                check(int(s[-3]["atoms"]) == n + 1 and int(s[-1]["atoms"]) == n + 2,
+                      name + ": the surface is of the changed structure")
+                check(float(s[-2]["area"]) == 0 or int(s[-2]["atoms"]) == n + 2,
+                      name + ": the old surface goes when the atoms change")
+                closed = s[-4]
                 check(closed.get("shown") == "0" and closed.get("drawn") == "0",
                       name + ": closing the pane removes the surface")
                 check(os.path.exists(png) and not blank(png), name + ": the saved picture is not blank")
