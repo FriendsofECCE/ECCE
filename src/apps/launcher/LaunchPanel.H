@@ -185,6 +185,7 @@ class LaunchPanel : public WxLauncherGUI,
         void updateStatePreferences();
 
         void reloadMachinePreferences();
+        void reloadIfFilesChanged();
         void machRegChanged();   // Register Machines saved: re-read and reload
 
         static bool connectAllowed(MachinePreferences *prefs);
@@ -413,6 +414,8 @@ class LaunchPanel : public WxLauncherGUI,
         Launch              *p_launchData;
         bool runLaunchStep();
         int                  p_stepPumps = 0;   // event passes in the last step
+        wxTimer              p_filesTimer;
+        string               p_filesStamp;       // of the machine and queue files shown
         bool                 p_launching = false; // launchCalc is running steps
         int                  p_launchGreyed = 0; // times the window was greyed in the last launch
         string               p_launchError;     // last step's failure, for the hook

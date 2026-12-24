@@ -20,6 +20,9 @@
 // library includes
 
 #include <algorithm>
+#include <cstdio>
+#include <map>
+#include <mutex>
 #include "util/Ecce.H"
 #include "util/ErrMsg.H"
 #include "util/Preferences.H"
@@ -34,6 +37,60 @@
 // #endif
 
 vector<QueueManager*> *QueueManager::p_extent = 0;
+
+// Each file the managers were read from, with its stamp when it was read.
+static std::map<string, string> s_seen;
+static bool s_loading = false;
+static std::recursive_mutex s_lock;
+
+static void watchFile(const string& path)
+{ if (!s_seen.count(path)) s_seen[path] = RefMachine::fileStamp(path); }
+
+static const char* const REGISTRY = "Queues";
+
+static vector<string> registryFiles()
+{
+  vector<string> files;
+  const char* machines[2] = {"", "localhost"};
+  for (const char* m : machines) {
+    std::vector<Ecce::SiteLayer> layers = Ecce::siteConfigLayers(m);
+    for (size_t i = 0; i < layers.size(); i++)
+      files.push_back(layers[i].dir + REGISTRY);
+  }
+  return files;
+}
+
+string QueueManager::filesStamp()
+{
+  std::lock_guard<std::recursive_mutex> guard(s_lock);
+  string stamp = RefMachine::tablesStamp();
+  for (const string& f : registryFiles())
+    stamp += f + "=" + RefMachine::fileStamp(f);
+  for (const auto& seen : s_seen)
+    stamp += seen.first + "=" + RefMachine::fileStamp(seen.first);
+  return stamp;
+}
+
+// A file read before has changed, or a registry has appeared.
+static bool filesChanged()
+{
+  static string machines;
+  const string now = RefMachine::tablesStamp();
+  if (now != machines) { machines = now; return true; }
+  for (const string& f : registryFiles())
+    if (!s_seen.count(f)) return true;
+  for (const auto& seen : s_seen)
+    if (seen.second != RefMachine::fileStamp(seen.first)) return true;
+  return false;
+}
+
+static bool queuesReadable(const string& path)
+{
+  Preferences prefs(path, true, 0);
+  vector<string> queues;
+  return prefs.isValid() &&
+         prefs.getStringList(REGISTRY, queues);
+}
 
 // -----------------------
 // Public Member Functions
@@ -109,6 +166,7 @@ string QueueManager::key(void) const
 ///////////////////////////////////////////////////////////////////////////////
 const QueueManager* QueueManager::lookup(const string& refname)
 {
+  std::lock_guard<std::recursive_mutex> guard(s_lock);
   const QueueManager *ret = 0;
   initialize();
   for (int idx=p_extent->size()-1; idx>=0; idx--) {
@@ -178,6 +236,8 @@ const Queue* QueueManager::queue(const string& queueName) const
 // Note that destructor automatically removes from extent
 void QueueManager::finalize(void)
 {
+  std::lock_guard<std::recursive_mutex> guard(s_lock);
+  s_seen.clear();
   if (p_extent != (vector<QueueManager*> *)0) {
     for (int idx=p_extent->size()-1; idx>=0; idx--) {
       delete (*p_extent)[idx];
@@ -306,8 +366,17 @@ bool QueueManager::machineSettings(const string& machine,
 
 void QueueManager::initialize(void)
 {
-  if (p_extent == (vector<QueueManager*> *)0) {
-    p_extent = new vector<QueueManager*>();
+  std::lock_guard<std::recursive_mutex> guard(s_lock);
+  if (s_loading) return;               // from the constructor, below
+  const bool changed = filesChanged();
+  if (p_extent == (vector<QueueManager*> *)0 || changed) {
+    // What was read before is never freed: the Launcher's queue menu and
+    // callers of lookup() keep raw pointers into it (#131).  A reload also
+    // falls back on it, since a file may be caught half-written.
+    const vector<QueueManager*> *before = p_extent;
+    s_seen.clear();
+    for (const string& f : registryFiles()) watchFile(f);
+    vector<string> *known = before ? RefMachine::referenceNames() : 0;
     // The registry of every layer (user, server site, install), with the
     // machines of all of them listed.  For one machine the user's entries win
     // per key, so a site machine can be adjusted without copying it across;
@@ -317,8 +386,14 @@ void QueueManager::initialize(void)
     normal.load("", QueueManager::queueMgrLoadFile);
     client.load("localhost", QueueManager::queueMgrLoadFile);
 
+    if (before && !normal.anyValid()) { delete known; return; }
     EE_RT_ASSERT(normal.anyValid(), EE_FATAL,
                  "Error!  Must Have a Queues File!");
+    struct Loading {
+      Loading() { s_loading = true; }
+      ~Loading() { s_loading = false; }
+    } loading;
+    p_extent = new vector<QueueManager*>();
 
     vector<string> machines;
     for (int i = (int)normal.layers.size() - 1; i >= 0; i--) {
@@ -338,6 +413,26 @@ void QueueManager::initialize(void)
       // copying it across.
       QLayers& q = (name == "localhost") ? client : normal;
       bool found = q.get(name, "queueMgrName", queueMgrName);
+      string prefFile;
+      const bool gotPref = q.get(name, "prefFile", prefFile);
+      if (gotPref) {
+        // every layer: a copy of the user's may appear later
+        for (const Ecce::SiteLayer& layer : q.layers)
+          watchFile(layer.dir + prefFile);
+      }
+      if (before) {
+        const bool listed = find(known->begin(), known->end(), name) != known->end();
+        if (!listed || !found || !RefQueueManager::lookup(queueMgrName) ||
+            (queueMgrName != "Shell" &&
+             (!gotPref || !queuesReadable(queueConfigFile(prefFile, name))))) {
+          if (listed)
+            fprintf(stderr, "ecce: the queue settings of %s could not be read\n",
+                    name.c_str());
+          for (QueueManager *old : *before)
+            if (listed && old->p_machineRefName == name) p_extent->push_back(old);
+          continue;
+        }
+      }
       EE_RT_ASSERT(found, EE_FATAL, name + "|queueMgrName: not found!");
 #ifdef DEBUG
       cout << name << ", " << queueMgrName << endl;
@@ -345,8 +440,6 @@ void QueueManager::initialize(void)
       newObject = new QueueManager(queueMgrName,  name);
       if (queueMgrName != "Shell") {
         // Fetch and Fill Attributes
-        string prefFile;
-        bool gotPref = q.get(name, "prefFile", prefFile);
         EE_RT_ASSERT(gotPref, EE_FATAL,
                      "No Queue Preferences File Specified!");
         newObject->fillQueuesFrom(
@@ -356,6 +449,7 @@ void QueueManager::initialize(void)
       cout << *newObject << endl;
 #endif
     }
+    delete known;
   }
 }
 

@@ -37,6 +37,19 @@ bool LaunchBatch::wallTimeRequired(MachinePreferences *prefs)
 }
 
 
+string LaunchBatch::queueWithoutScheduler(const string& machine,
+                                          const string& queue)
+{
+  if (queue.empty()) return "";
+  const QueueManager *qm = QueueManager::lookup(machine);
+  if (qm && qm->queueMgrName() != "Shell") return "";
+  return "queue " + queue + " was asked for, but ECCE knows no scheduler on " +
+         machine + ", so the job would run directly on it: set the scheduler "
+         "and its queues on the Queues tab of Register Machines, or launch "
+         "without a queue";
+}
+
+
 bool LaunchBatch::noWallTime(const string& maxwall)
 {
   int days = 0, hours = 0, mins = 0;
@@ -111,6 +124,8 @@ static void carryOver(TaskJob *task, Launchdata& l,
     problem = "code " + code + " is not registered on " + target.machine;
     return;
   }
+  problem = LaunchBatch::queueWithoutScheduler(target.machine, target.queue);
+  if (!problem.empty()) return;
   const Launchdata old = l;
   //  The limits that were applied come first: the Organizer column is narrow.
   vector<string> ch, where;
@@ -158,6 +173,10 @@ static void carryOver(TaskJob *task, Launchdata& l,
     } else {
       l.queue = !target.queue.empty() ? target.queue
                                       : (old.queue.empty() ? dflt : old.queue);
+      // Another machine's queue says nothing about one without a scheduler.
+      if (target.queue.empty() && old.machine != target.machine &&
+          (!qm || qm->queueMgrName() == "Shell"))
+        l.queue = dflt;
       if (target.queue.empty() && old.queue.empty() && !l.queue.empty())
         notes.push_back("no queue stored: using " + dash(l.queue));
     }
@@ -358,6 +377,10 @@ LaunchBatch::Plan LaunchBatch::plan(TaskJob *task, const Target& target)
     notes.push_back("no core count stored: using " + std::to_string(n) + ", the machine's default");
   }
   if (l.totalprocs == 0) { p.problem = "no core count stored"; return p; }
+  // This computer has no login node: a queue left over there does no harm.
+  if (l.machine != "localhost")
+    p.problem = queueWithoutScheduler(l.machine, l.queue);
+  if (!p.problem.empty()) return p;
   //  Checked for every launch, not only with gpus=: a stored request moved
   //  to a queue with fewer GPUs would otherwise be submitted as stored.
   if (target.gpus >= 0 || l.gpus > 0) {

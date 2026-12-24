@@ -87,6 +87,7 @@
 
 #include "comm/RCommand.H"
 #include "comm/Launch.H"
+#include "comm/LaunchBatch.H"
 #include "util/MiniJson.H"
 #include "util/MdAnalysisRun.H"
 
@@ -316,6 +317,7 @@ public:
   string jobId;
   string importDir;
   string importName;
+  bool fullLaunch = false;   // submits, not only stages
   bool reparse;   // parse the stored outputs again; no login, no state change
   bool   frontendFlag;
   bool   checkScratchFlag;
@@ -601,6 +603,7 @@ Launch::Launch(TaskJob* task,
   p_remoteSubmit = false;
   p_curOp = 0;
   cacheCalcInfo(importDir, importName, reparse);
+  p_cache->fullLaunch = fullLaunchFlag;
 
   // Copy the options
   p_options =new EcceMap(kvargs);
@@ -726,6 +729,16 @@ cout << "operation: " << p_ops[p_curOp].description << endl;
     // Before any login: without the code's pack there is no parse
     // descriptor or job script to stage (#475).
     p_lastMessage = p_taskjob->application()->missingPackMessage();
+    p_valid = false;
+  }
+  else if (p_valid && p_curOp == 0 && p_cache->fullLaunch && p_taskjob &&
+           p_cache->machineName != "localhost" &&
+           !LaunchBatch::queueWithoutScheduler(
+               p_cache->machineName, p_taskjob->launchdata().queue).empty()) {
+    // Before any login: started directly, the job would run on a cluster's
+    // login node (#1492).
+    p_lastMessage = LaunchBatch::queueWithoutScheduler(
+        p_cache->machineName, p_taskjob->launchdata().queue);
     p_valid = false;
   }
   else if (p_valid && p_curOp<p_numOps) {
