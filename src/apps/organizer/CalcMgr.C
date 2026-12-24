@@ -205,6 +205,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "ProjectContextPanel.H"
 #include "util/JobProgress.H"
 #include "ProgressBox.H"
+#include "wxgui/WxJMSSubscriber.H"
 
 static string progressKey(const EcceURL & url);
 #include "ContextPanelInterface.H"
@@ -7581,6 +7582,9 @@ bool CalcMgr::fetchForCommand(const EcceURL& url, const vector<string>& patterns
     lines.push_back(url.toString() + "\tno\tnot a calculation in this session");
     return true;
   }
+  // A removal or the session's end during the wait would free the
+  // calculation or this window while they are in use.
+  ReconnectSelected::DeferMessages defer;
   OpenSshTransport::forgetMasterAttempts();
   JobCatchUp::fetchFiles(task, patterns, listOnly,
       [this](const RCommandLogin& l, RCommand*& c, string& why) {
@@ -7611,6 +7615,9 @@ bool CalcMgr::remoteForCommand(const EcceURL& url, const string& mode, bool forc
     lines.push_back(url.toString() + "\tno\tnot a calculation in this session");
     return true;
   }
+  // A removal or the session's end during the wait would free the
+  // calculation or this window while they are in use.
+  ReconnectSelected::DeferMessages defer;
   OpenSshTransport::forgetMasterAttempts();
   JobCatchUp::remoteAction(task, mode, force, to, files, command, seconds,
       [this](const RCommandLogin& l, RCommand*& c, string& why) {
@@ -16898,14 +16905,28 @@ void CalcMgr::contactChanged(const EcceURL & url)
 void CalcMgr::progressAction(int action, WxResourceTreeItemData * itemData)
 {
   if (!itemData) return;
-  if (action == 0) reconnectJob(itemData);
-  else if (action == 1) checkJobOnMachine(itemData);
-  else if (action == 2) tailOutputFile(itemData);
+  // After the click: the action can replace the panel, and with it the
+  // button whose handler this is.
+  const EcceURL url = itemData->getUrl();
+  CallAfter([this, action, url]() {
+    WxResourceTreeItemData *node = findNode(url, false, false);
+    if (!node) return;
+    if (action == 0) reconnectJob(node);
+    else if (action == 1) checkJobOnMachine(node);
+    else if (action == 2) tailOutputFile(node);
+  });
 }
 
 
 void CalcMgr::applyQueuedUpdates()
 {
+  // Something waits for a login and holds a calculation: a removal queued
+  // before that must not free it.
+  WxJMSSubscriber *subscriber = dynamic_cast<WxJMSSubscriber*>(wxTheApp);
+  if (subscriber && subscriber->deferring()) {
+    if (p_updateTimer && !p_queuedUpdates.empty()) p_updateTimer->StartOnce(150);
+    return;
+  }
   std::vector<std::pair<UpdateKind, string> > todo;
   todo.swap(p_queuedUpdates);
   if (todo.empty()) return;

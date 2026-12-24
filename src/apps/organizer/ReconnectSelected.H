@@ -63,7 +63,8 @@ public:
                         const std::string& what,
                         const std::function<bool()>& work, bool& result);
 
-  /** Broker messages wait while this lives (as for Launch Selected). */
+  /** Broker messages wait while this lives (as for Launch Selected). Can
+   *  be nested: only the outermost one lets them run again. */
   struct DeferMessages {
     DeferMessages();
     ~DeferMessages();
