@@ -334,7 +334,10 @@ bool readLammpsData(std::istream& is, Fragment& frag)
     else if (section == "Atoms") {
       int tc, xc;
       if (!atomColumns(style, tc, xc) || (int)w.size() < xc + 3) return false;
-      rows.push_back({atoi(w[0].c_str()), atoi(w[tc].c_str()),
+      // A type the header does not count: no data file, and no colour below.
+      const int type = atoi(w[tc].c_str());
+      if (type < 1 || type > ntypes) return false;
+      rows.push_back({atoi(w[0].c_str()), type,
                       {atof(w[xc].c_str()), atof(w[xc + 1].c_str()), atof(w[xc + 2].c_str())}});
     } else if (section == "Bonds" && w.size() >= 4)
       bonds.push_back({atoi(w[2].c_str()), atoi(w[3].c_str())});
