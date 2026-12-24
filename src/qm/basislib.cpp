@@ -192,12 +192,13 @@ static std::map<int, EcpDef> read_pot(const std::string& path) {
   if (!in) throw Error("cannot open the core potential file " + path + ", which the basis set needs");
   std::string line;
   EcpDef* cur = nullptr;
-  int lmax = 0;
+  int lmax = 0, elements = 0;
   while (std::getline(in, line)) {
     if (line.compare(0, 5, "atom=") == 0) {
       std::string s = line.substr(5, line.find(' ') - 5);
       s.erase(s.find_last_not_of(" \t\r\n") + 1);
       const int Z = file_element(s);
+      ++elements;
       cur = Z ? &t[Z] : nullptr;
       if (!cur) continue;
       *cur = EcpDef();
@@ -219,6 +220,9 @@ static std::map<int, EcpDef> read_pot(const std::string& path) {
     }
   }
   if (in.bad()) throw Error("cannot read the core potential file " + path);
+  // An element it leaves out has all its electrons in the set; a file without
+  // any element is damaged, and iodine would run with a valence-only set.
+  if (!elements) throw Error("the core potential file " + path + ", which the basis set needs, holds no potential");
   return t;
 }
 
