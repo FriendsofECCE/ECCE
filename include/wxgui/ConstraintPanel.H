@@ -14,6 +14,7 @@
 class ConstraintModel;
 class FragmentSummary;
 class MDPanelHelper;
+class wxChoice;
 
 /**
  * GUI implementation of ConstraintPanel
@@ -42,6 +43,10 @@ public:
      * show things this hid.
      */
     void applyGromacsProfile(bool gromacs);
+
+    /// The bonds held fixed in a GROMACS run, by script: what the page shows,
+    /// or, with "none", "h-bonds" or "all-bonds", the user's choice.
+    string gromacsBonds(const string& choice = "");
 
     void initializeGUI();
     void showConstraintPanel();
@@ -93,6 +98,12 @@ public:
     /// wxEVT_COMMAND_BUTTON_CLICKED event handler for ID_BUTTON_CONST_CLEAR
     virtual    void OnButtonConstClearClick( wxCommandEvent& event );
 protected:
+    /// Show the model's choice, or the extra .mdp line that replaces it.
+    void showGromacsBonds();
+    void OnGromacsBonds(wxCommandEvent& event);
+
+    wxPanel *p_gmxRow;      ///< label and choice, shown for GROMACS only
+    wxChoice *p_gmxBonds;
     ConstraintModel *p_model;
     MDPanelHelper *p_helper;
     /**

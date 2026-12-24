@@ -431,14 +431,19 @@ def system_checks(m, top, gro):
 
 
 def force_field_checks(m, top_path):
-    """Settings the force field needs, as its ; ECCE-RUN lines in the topology say."""
+    """Settings the force field was made with: its ; ECCE-RUN lines in the topology, or our table."""
     with open(top_path, encoding='latin-1') as f:
-        source, other = gmx_run_lines.differences(m, f.read())
-    if not other:
+        text = f.read()
+    listed = gmx_run_lines.cutoff_differs(m, text)
+    if listed:
+        source, say = listed
+    else:
+        source, other = gmx_run_lines.differences(m, text)
+        say = ['%s is usually %s, this run has %s' % (n, wanted, has or 'none') for n, has, wanted in other]
+    if not say:
         return []
-    return [('The topology is made for other settings%s: %s. The results are not those of the force field.' % (
-        ' (%s)' % source if source else '',
-        '; '.join('%s is %s, it asks for %s' % (n, has or 'not set', wanted) for n, has, wanted in other)), False)]
+    return [('%s: %s. The run can start, but density, structure and binding may differ from those of the '
+             'force field.' % (source or 'The force field of this topology', '; '.join(say)), False)]
 
 
 def check(work, mdp, index=''):

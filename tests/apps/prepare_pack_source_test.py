@@ -250,9 +250,21 @@ def later(w, urls, folders):
     try:
         has(folders["equilibrate"], "the user's own stay", ref_t="325 325")
         check(not any(taken in t for t in said(ed)), "and nothing is said of taking over")
+        # The bonds held fixed: chosen, stored, shown again; an extra line wins and is shown (#1507).
+        check(ed.cmd("bonds") == "None", "Constraints shows what Martini asks: " + ed.cmd("bonds"))
+        check(ed.cmd("bonds all-bonds").startswith("All bonds") and ed.cmd("save") == "ok", "all bonds are chosen")
+        has(folders["equilibrate"], "and written", constraints="all-bonds")
+        ed.cmd("tab Constraints")
+        w.shot(ed, "constraints")
+        ed.close()
+        ed = w.open("mddynamics", "MDDynamics", urls["equilibrate"])
+        check(ed.cmd("bonds").startswith("All bonds"), "opened again it shows them: " + ed.cmd("bonds"))
+        ed.cmd("run-set extra constraints = h-bonds")
+        check(ed.cmd("bonds").startswith("h-bonds (extra") and "extra" in ed.cmd("bonds none"),
+              "an extra line is shown instead: " + ed.cmd("bonds"))
         ed.cmd("run-set extra epsilon_r = 1")
         text = ed.cmd("verify-checks")
-        check("Martini 3" in text and "epsilon-r is 1, it asks for 15" in text, "Verify names what differs: " + text[:200])
+        check("Martini 3" in text and "epsilon-r is usually 15, this run has 1" in text, "Verify names what differs: " + text[:200])
         check("Prepare has not run yet" in text, "and says that the system is the one Prepare built")
         w.shot(ed, "changed")
     finally:

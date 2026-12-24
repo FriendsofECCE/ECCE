@@ -1293,7 +1293,7 @@ class Gensub:
 SOURCE=protein FF=amber99sb-ildn WATER=tip3p HIS=auto IGNH=1 MERGE=1 NEUT=1
 BOX=dodecahedron DIST=1.0 CENTER= SIZE= CONC=0.15 RMIN=0.6 PNAME=NA NNAME=CL PQ=1
 EDGE= NOTE=
-rm -f box.top box.mols box?.gro
+rm -f box.top box.mols box?.gro run.lines
 while IFS='=' read -r k v; do
   case "$k" in
     SOURCE) SOURCE=$v;; FF) FF=$v;; WATER) WATER=$v;; HIS) HIS=$v;;
@@ -1301,6 +1301,7 @@ while IFS='=' read -r k v; do
     CONC) CONC=$v;; RMIN) RMIN=$v;; PNAME) PNAME=$v;; NNAME) NNAME=$v;; PQ) PQ=$v;;
     EDGE) EDGE=$v;; NOTE) NOTE=$v;; TOP) printf '%s\n' "$v" >> box.top;;
     MOL) printf '%s\n' "$v" >> box.mols;; GRO) printf '%s\n' "${v#? }" >> "box${v%% *}.gro";;
+    RUN) printf '; ECCE-RUN %s\n' "$v" >> run.lines;;
   esac
 done < @@IN@@
 rm -f @@OUT@@
@@ -1697,6 +1698,10 @@ MDPEOF
   # An unticked "Neutralise" is a decision; the MD tasks' grompp reads the
   # marker and lets the net-charge warning through instead of stopping.
   [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+  # What the force field asks of a run: the editors read the leading comments.
+  if [ -s run.lines ]; then
+    cat run.lines topol.top > run.top && mv run.top topol.top || exit 1
+  fi
   cp topol.top @@SYS@@.gmxtop || exit 1
 
   # The summary the Organizer and the Viewer show.  The numbers are gmx's

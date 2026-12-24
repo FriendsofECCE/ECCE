@@ -84,7 +84,10 @@ if num(interaction('PeriodicMolecules')) == 1:
 if b'ShortListUpdateFrequency' in D.get(b'Interaction', {}):
     setp('NeighbourListInterval', interaction('ShortListUpdateFrequency', 10))
 # Constraints.
-setp('Constraints', b'h-bonds' if num(get('Constraints', 'UseSHAKE', 1)) == 1 else b'none')
+if num(get('Constraints', 'UseSHAKE', 1)) != 1:
+    setp('Constraints', b'none')
+else:
+    setp('Constraints', b'all-bonds' if num(get('Constraints', 'AllBonds', 0)) == 1 else b'h-bonds')
 # Plots need energies in the log: every requested PrintMDFreq, otherwise
 # about a hundred over the run.
 nsteps = 0

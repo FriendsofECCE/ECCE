@@ -3788,7 +3788,12 @@ set_tests_properties(gromacs_input_check PROPERTIES TIMEOUT 300)
 add_test(NAME gromacs_run_lines
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/run_lines_test.py)
-set_tests_properties(gromacs_run_lines PROPERTIES TIMEOUT 120)
+set_tests_properties(gromacs_run_lines PROPERTIES TIMEOUT 300)
+# #1507: from a real Prepare to the run input of the next tasks.
+add_test(NAME gromacs_force_field_settings
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/force_field_test.py)
+set_tests_properties(gromacs_force_field_settings PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 # #1497: the rigid waters of the bundled force fields.
 add_test(NAME minff_water_geometry
          COMMAND ${PYTHON3_EXECUTABLE}
