@@ -206,7 +206,10 @@ say "   organizer $rpstate: $(grep "ECCE_TEST_ORGANIZER: reportproblem:" "$OUT/l
 for d in "$HOME" "$ECCE_REALUSERHOME"; do
   for f in "$d"/ecce-bug-*; do
     [ -e "$f" ] || continue
-    if [ -d "$f" ]; then say "   folder $f: $(ls "$f" | tr '\n' ' ')"
+    if [ -d "$f" ]; then
+      say "   folder $f: $(ls "$f" | tr '\n' ' ')"
+      grep -q "===== End =====" "$f"/ecce-diagnostics-*.txt 2>/dev/null \
+        || say "   ecce-diagnose did not reach its end"
     else say "   zip $f: $(unzip -l "$f" 2>/dev/null | awk 'NR>3 && $4 {print $4}' | tr '\n' ' ')"; cp "$f" "$OUT/logs/"; fi
   done
 done

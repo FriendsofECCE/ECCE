@@ -2844,7 +2844,14 @@ add_test(NAME cpucores COMMAND cpucores_test)
 add_executable(envswitches_test tests/envswitches/envswitches_test.C)
 target_link_libraries(envswitches_test PRIVATE ecceutil)
 add_test(NAME envswitches COMMAND envswitches_test)
-# Help > Report a Problem...: the diagnostic script as on macOS (#1100).
+# Help > Report a Problem...: the archive and its masking, and the diagnostic
+# script as on macOS (#1100).
+add_executable(reportproblem_test tests/reportproblem/reportproblem_test.C
+  src/wxgui/ewxClasses/ewxReportProblem.C)
+target_compile_definitions(reportproblem_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(reportproblem_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(reportproblem_test PRIVATE ecceutil ${wxWidgets_LIBRARIES})
+add_test(NAME reportproblem COMMAND reportproblem_test)
 if(NOT WIN32)
   add_test(NAME reportproblem_diagnose COMMAND ${PYTHON3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/reportproblem/diagnose_test.py

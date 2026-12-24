@@ -54,7 +54,7 @@ Usage: ecce-diagnose [-o directory] [run-directory]
 
 Collects what is needed to diagnose an ECCE problem into one file,
 ecce-diagnostics-<host>-<time>.txt (in the current directory unless -o
-says otherwise). It changes nothing and collects no passwords, but the
+says otherwise). It changes nothing and masks passwords, but the
 file contains host names, user names and paths: read it before
 attaching it to an issue.
 

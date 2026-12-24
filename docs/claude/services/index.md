@@ -176,3 +176,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Start programs with Spawn, a list of arguments and no shell (#415)](starting-programs-spawn.md)
 - [Start feedback is kept under the tool that opens, not the one asked for](tool-start-ends-under-the-name-that-opens.md) — a Builder on a run calculation opens as the Viewer; "The Builder has not started" although it is open
 - [Where logins are recorded, and when machine and queue files are read again](login-record-and-machine-files-reread.md) — `~/.ECCE/logins`; old Queue pointers stay valid (#1491, #1492)
+- [Report a Problem: bash 3.2 on macOS, everything masked (#1100)](report-a-problem-1100.md) — a case label inside `$( )` needs its opening parenthesis; two copies of the masking rules
