@@ -8379,6 +8379,7 @@ set(ECCE_COMMAND_WRAPPERS
   ecce-xrd=bin/ecce-xrd
   ecce-fetch-structure=bin/ecce-fetch-structure
   ecce-gmxanalysis=bin/ecce-gmxanalysis
+  ecce-isotopes=bin/ecce-isotopes
   ecce-umbrella=bin/ecce-umbrella
   ecce-spectrum=bin/ecce-spectrum
   ecce-displace=bin/ecce-displace
