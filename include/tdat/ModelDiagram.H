@@ -151,6 +151,15 @@ class ModelDiagram
      */
     static bool constructLabels(const Input& in, vector<ConstructLabel>& out, string& why);
 
+    /**
+     * Bond order of a homonuclear diatomic, half of (bonding - antibonding)
+     * valence electrons, the levels filled from below.  False for any other
+     * molecule: with unequal atoms two levels can both be bonding by sign (HF),
+     * and the count then says 2 for a single bond.
+     */
+    static bool bondOrder(const Input& in, const vector<ConstructLabel>& labels,
+                          int& bonding, int& antibonding);
+
     /** A level's energy slope with the bond length (#458). */
     struct BondSlope
     {

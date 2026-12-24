@@ -1850,7 +1850,8 @@ energy, not the corrected total energy. See
 
 Property views (which panel shows what) depend on what is stored in `Props/`;
 see "Properties". Analysis views: the MO diagram (experimental; check it
-against a textbook diagram), Density Map, ELF/LOL/NCI,
+against a textbook diagram; the text under it gives the MO bond order of a
+homonuclear diatomic), Density Map, ELF/LOL/NCI,
 deformation density and Fukui functions (Surfaces panel), localised orbitals,
 density of states and OPDOS, dipole moment, Compare Energies, Energy Calculator,
 thermochemistry, spectra and band matching, MD speeds and diffusion, MD
