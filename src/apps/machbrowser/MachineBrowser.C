@@ -350,9 +350,12 @@ void MachineBrowser::runTestHook(const string& png)
         this->refreshControls();
     }
     if (p_slctElmt != NULL)
+    {
+        wxString text = p_statusTextCtrl->GetValue();
+        text.Replace("\n", " ");
         fprintf(stderr, "[MACHBROWSER] login: mark=%d text=%s\n",
-                p_slctElmt->getImageIndex(),
-                (const char *)p_statusTextCtrl->GetValue().utf8_str());
+                p_slctElmt->getImageIndex(), (const char *)text.utf8_str());
+    }
     fprintf(stderr, "[MACHBROWSER] allocation: enabled=%d command=%s\n",
             p_allocQueryButton->IsEnabled() ? 1 : 0,
             p_statusQueries[3].c_str());

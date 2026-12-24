@@ -7,6 +7,8 @@
 #ifndef LAUNCHPANEL_HH
 #define LAUNCHPANEL_HH
 
+#include <wx/timer.h>
+
 #include <set>
 #include <string>
     using std::string;

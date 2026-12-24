@@ -29,7 +29,7 @@ The check mark in the first column means that a login to the machine has
 worked, or that it is this computer. Select a machine to read the state below:
 
 - **Login worked**, with the date.
-- **Settings saved, not tested yet**: press **Machine** to try a login.
+- **Settings saved, not tested yet**: press **Machine Status** to try a login.
 - **Last login failed**, with the date and the reason.
 
 Every login counts, also those of launches and job monitoring. Machines set up

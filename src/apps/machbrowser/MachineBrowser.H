@@ -12,6 +12,7 @@
 #ifndef MACHINEBROWSER_HH
 #define MACHINEBROWSER_HH
 
+#include <wx/timer.h>
 #include "wx/wxprec.h"
 
 #ifndef WX_PRECOMP

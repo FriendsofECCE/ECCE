@@ -126,11 +126,11 @@ string LoginRecord::text() const
       return "Login worked (" + day(when) + ")";
     case FAILED:
       return "Last login failed (" + day(when) + ")" +
-             (reason.empty() ? string("") : ": " + reason) +
+             (reason.empty() ? string("") : ":\n" + reason) +
              (worked ? "\nIt last worked " + day(worked) + "." : string(""));
     case EARLIER:
-      return "Settings saved, no login recorded yet (set up with an earlier "
-             "version of ECCE; the next login fills this in)";
+      return "Settings saved, no login recorded yet\n(set up with an "
+             "earlier version of ECCE; the next login fills this in)";
     default:
       return "Settings saved, not tested yet";
   }
