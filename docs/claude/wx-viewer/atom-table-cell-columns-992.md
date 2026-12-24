@@ -8,7 +8,8 @@ issues: [992]
 - `ap_fxcoord/fycoord/fzcoord` and `ap_occ` sit in the `xyz` view of both
   ResourceDescriptor files; `shownProperties` removes them when the fragment has
   no lattice. `fastFillTable` reuses the column set of the last `fillTable`
-  (`s_withCell`); a cell appearing needs `fillTable` (event `LatticeChange`).
+  (`p_withCell`, one per table: two windows can show different ones) and calls
+  `fillTable` when a cell came or went.
 - A TAtm does not know its fragment, so `GridAtomElement::setCell` hands the cell
   basis to the cell renderer. Anything else that builds these elements has to call
   it first, or the fractional cells stay empty.
