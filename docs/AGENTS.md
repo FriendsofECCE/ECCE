@@ -1142,7 +1142,7 @@ through the command-line tools in "Commands". You cannot click in the windows.
 | Calculation Editor | Sets up the calculation: theory, basis set, run type, details; writes and checks the input. | From a calculation in the Organizer |
 | Launcher | Chooses machine, queue, cores, wall time and allocation profile, and submits. Its Machine settings row shows Local Submission or Remote Submission for the current calculation and machine. | Opened from the Organizer for several calculations; for one calculation the Organizer's Launch button (hook `launchbutton URL`) opens its editor tab with the Launch panel (same as the editor's Launch... button), the Launcher tab only without tabs or without a set-up area |
 | Register Machines | Registers compute machines: codes, job script, queues. | **Tools > Register Machines...**, or `ecce -machine` |
-| Machine Browser | Runs a few status queries on a registered machine over ECCE's login. | From the Organizer or Launcher |
+| Machine Browser | Runs a few status queries on a registered machine over ECCE's login, and shows whether a login has worked: the check mark means it did, the text area says `Login worked` with the date, `Settings saved, not tested yet` or `Last login failed` with the reason (kept in `~/.ECCE/logins/`, never a password). | From the Organizer or Launcher |
 
 A calculation with no code (a structure holder for docking, an import: empty `ecce:application`) shows the same overview as any calculation, with the Builder button, and no longer the raw Namespace/Name/Value property table. That table (still shown for other resources) hides server properties that have no namespace.
 
@@ -3360,7 +3360,11 @@ carried out: check before repeating); 64 usage error.
 Submits Ready calculations with the rules of **Run Mgmt > Launch Selected**,
 using the settings stored in each calculation unless overridden. `on=` and
 `profile=` choose a registered machine and allocation profile; `queue=` and
-`wall=` replace the stored values. `procs=N` sets the core count (refused
+`wall=` replace the stored values. A queue on a machine for which ECCE knows no
+scheduler is refused ("ECCE knows no scheduler on MACHINE"): the job would run
+directly on the machine, on a cluster on its login node. Set the scheduler and
+its queues on the Queues tab of Register Machines. A machine or queue added to
+`~/.ECCE/MyMachines` or `~/.ECCE/Queues` is seen without a restart. `procs=N` sets the core count (refused
 outside the queue's processor limits). A calculation with no stored core count,
 such as one `ecce-series` made from a never-launched template, needs `procs=`
 or `on=`; `on=` fills the machine's default from Machine Preferences and prints

@@ -302,6 +302,18 @@ def main():
         rc, ld = s.driver("launchdata", urls["ovr"])
         stored = dict(l.split("=", 1) for l in ld.splitlines() if "=" in l)
         check(stored.get("queue") == "debug", "queue= is stored (%s)" % stored.get("queue"))
+        #  #1492: a queue on a machine without a scheduler would start the job
+        #  directly on it, on a cluster on the login node.
+        with open(os.path.join(s.state, ".ECCE", "MyMachines")) as h:
+            row = [l for l in h if l.startswith("notl\t")][0]
+        with open(os.path.join(s.state, ".ECCE", "MyMachines"), "a") as h:
+            h.write(row.replace("notl", "noqm"))
+        rc, out, err = run("on=noqm", "queue=debug", urls["ovr"])
+        say(out + err)
+        check("knows no scheduler on noqm" in out + err,
+              "a queue on a machine without a scheduler is refused")
+        rc, ld = s.driver("launchdata", urls["ovr"])
+        check("machine=notl" in ld, "the refused request is not stored")
         #  wall= with no queue manager in the way (Shell machine, TL).
         rc, out, err = run("on=localhost", "wall=1:30", urls["ovr"])
         say(out)

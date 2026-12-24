@@ -174,7 +174,7 @@ void MachineBrowserGUI::CreateControls()
     wxStaticBitmap* itemStaticBitmap9 = new wxStaticBitmap( itemPanel3, ID_BITMAP_MACHINEBROWSER_CHECKMARK, itemStaticBitmap9Bitmap, wxDefaultPosition, wxSize(16, 16), wxNO_BORDER );
     itemBoxSizer7->Add(itemStaticBitmap9, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
 
-    ewxStaticText* itemStaticText10 = new ewxStaticText( itemPanel3, wxID_STATIC, _("= Setup for Remote Access"), wxDefaultPosition, wxDefaultSize, 0 );
+    ewxStaticText* itemStaticText10 = new ewxStaticText( itemPanel3, wxID_STATIC, _("= Login worked"), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer7->Add(itemStaticText10, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
 
     itemBoxSizer7->Add(15, 5, 1, wxALIGN_CENTER_VERTICAL|wxALL, 3);

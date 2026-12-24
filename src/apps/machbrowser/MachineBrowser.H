@@ -12,6 +12,7 @@
 #ifndef MACHINEBROWSER_HH
 #define MACHINEBROWSER_HH
 
+#include <wx/timer.h>
 #include "wx/wxprec.h"
 
 #ifndef WX_PRECOMP
@@ -142,6 +143,9 @@ class MachineBrowser: public MachineBrowserGUI,
         bool                         p_inCtrlUpdate;
 
         bool        checkConnectAllowed(MachinePreferences *prefs);
+        bool        loginState(MachinePreferences *prefs, string& text);
+        void        refreshLogins(bool redraw = true);
+        wxTimer     p_loginTimer;
 };
 
 

@@ -40,6 +40,7 @@
 
 #include "util/StringTokenizer.H"
 #include "util/Ecce.H"
+#include "util/LoginRecord.H"
 #include "util/Preferences.H"
 #include "util/PreferenceLabels.H"
 
@@ -1001,6 +1002,20 @@ bool RCommand::usesSsh(const string& machine, const string& remShell,
          RCommand::removedShellMessage(remShell) == "";
 }
 
+// For the Machine Browser (#1491): every login of every kind passes here.  A
+// cancelled one says nothing about the machine, nor does one that was not
+// allowed to ask or to log in by itself.
+void RCommand::noteLogin(bool ok, const string& userName)
+{
+  const char* shared = getenv("ECCE_SSH_MASTER_REQUIRE");
+  if (!ok && (p_loginCancelled || OpenSshTransport::promptsSuppressed() ||
+              (shared && *shared)))
+    return;
+  const string host = p_port ? p_machine + ":" + std::to_string(p_port)
+                             : p_machine;
+  LoginRecord::record(host, userName, ok, ok ? string("") : p_errMessage);
+}
+
 RCommand::RCommand(const string& machine, const string& remShell,
                    const string& locShell, const string& userName,
                    const string& password, const string& frontendMachine,
@@ -1091,7 +1106,9 @@ RCommand::RCommand(const string& machine, const string& remShell,
   const string jump = frontendMachine != "" &&
     (frontendBypass=="" || !RCommand::isSameDomain(frontendBypass)) ?
     frontendMachine : string("");
-  if (sshConnect(p_machine, userName, password, jump) && sourceFile != "") {
+  const bool loggedIn = sshConnect(p_machine, userName, password, jump);
+  noteLogin(loggedIn, userName);
+  if (loggedIn && sourceFile != "") {
     std::set<std::string> changed;
     if (!importSourceFile(sourceFile, locShell, true, changed)) {
       p_connected = false;

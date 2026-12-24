@@ -7914,6 +7914,12 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_machines PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+  add_test(NAME launch_queues_reload
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/queues_reload_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_queues_reload PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 
   # tests/teaching -- introductory chemistry teaching calculations run end
   # to end through Launch, with NWChem, and checked against known answers.

@@ -51,6 +51,12 @@ public:
       (Shell) or workstation launch has no limit to pass. */
   static bool wallTimeRequired(MachinePreferences *prefs);
   static bool noWallTime(const std::string& maxwall);
+
+  /** Why a launch that names a queue must not start: ECCE knows no scheduler
+      for the machine, so the job would run on it directly, on a cluster on
+      the login node. "" when there is a scheduler, or no queue is named. */
+  static std::string queueWithoutScheduler(const std::string& machine,
+                                           const std::string& queue);
   /** The wall time the Launcher would fill in when none is stored. */
   static std::string defaultWallTime(MachinePreferences *prefs,
                                      const std::string& queue);

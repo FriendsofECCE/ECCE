@@ -140,6 +140,11 @@ public:
 
     static void markUpdateUserPrefs(void);
 
+    // Modification time and size of a file, "-|" when there is none.
+    static string fileStamp(const string& path);
+    // The same for every file that lists machines; differs once one changed.
+    static string tablesStamp();
+
 protected:
 
   // Derived Class Accessors

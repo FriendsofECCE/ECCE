@@ -80,6 +80,47 @@ def main():
         g.check(alloc("cluster")[1] == "projinfo",
                 "the machine's allocationCommand replaces the default: %r"
                 % (alloc("cluster"),))
+
+        #  #1491: the mark says that a login worked, not that settings are
+        #  stored.
+        def login(machine):
+            env["ECCE_MACHBROWSER_MACHINE"] = machine
+            q = subprocess.run([os.path.join(build, "machbrowser")], env=env,
+                               cwd=e.root, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, timeout=120)
+            m = re.search(r"\[MACHBROWSER\] login: mark=(\d) text=(.*)", q.stdout)
+            return (m.group(1), m.group(2)) if m else (None, q.stdout[-400:])
+
+        logins = os.path.join(e.ue, "logins")
+        with open(os.path.join(e.ue, "MyMachines"), "a") as f:
+            f.write("farhost\tfar.invalid\tGeneric\tUnspecified\tUnspecified"
+                    "\t4:1\tssh\t:ORCA\tUN:RD:SD\n")
+        host = "far.invalid"
+        with open(os.path.join(e.ue, "MachPrefs"), "w") as f:
+            f.write("farhost: tester|ssh|||/tmp|/tmp|1|1|0|0|0|0\n")
+        os.makedirs(logins, exist_ok=True)
+        open(os.path.join(logins, "started"), "w").close()
+
+        def record(text):
+            for u in ("tester", "eccetest"):
+                with open(os.path.join(logins, "%s@%s" % (u, host.lower())), "w") as f:
+                    f.write(text)
+        got = login("farhost")
+        g.check(got == ("0", "Settings saved, not tested yet"),
+                "settings without a login: no mark (%r)" % (got,))
+        record("worked\n1766570000\n1766570000\n\n")
+        got = login("farhost")
+        g.check(got[0] == "1" and got[1].startswith("Login worked (2025-12-24"),
+                "a login that worked: mark and date (%r)" % (got,))
+        record("failed\n1766570000\n0\nPermission denied\n")
+        got = login("farhost")
+        g.check(got[0] == "0" and got[1].startswith("Last login failed (")
+                and got[1].endswith("Permission denied"),
+                "a failed one: no mark, the reason (%r)" % (got,))
+        shutil.rmtree(logins)
+        got = login("farhost")
+        g.check(got[0] == "0" and "no login recorded yet" in got[1],
+                "machines set up before the record was kept say so (%r)" % (got,))
     finally:
         disp.__exit__(None, None, None)
         shutil.rmtree(tmp, ignore_errors=True)
