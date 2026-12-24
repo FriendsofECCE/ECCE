@@ -176,7 +176,10 @@ def long_run(gmx, home, name, folder, a):
         if not (rundir / 'dynamics.gro').exists() and not simulate(gmx, home, name, folder, start, a):
             return
         rows = mm.analyse(rundir, 'dynamics', a.begin * 1000, gmx)
-        check(all(row['upper'] == row['lower'] and row['core water'] < 1 and row['roughness'] < 0.6 for row in rows), 'two flat, dry leaflets')
+        #  Now and then a single water bead goes in among the tails; a pore keeps several there.
+        inside = sum(row['core water'] for row in rows) / len(rows)
+        check(all(row['upper'] == row['lower'] and row['roughness'] < 0.6 for row in rows) and inside < 0.5,
+              'two flat, dry leaflets (%.2f water beads near the middle on average)' % inside)
         found.append([mm.average([row[key] for row in rows]) for key in ('area', 'luzzati', 'phosphate')])
         print('RESULT %s start %d: ' % (name, start) + ', '.join(
             '%s %.4f +- %.4f' % (key, value[0], value[1] or 0) for key, value in zip(('area', 'Luzzati', 'PO4-PO4'), found[-1])), flush=True)
