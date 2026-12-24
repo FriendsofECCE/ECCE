@@ -121,7 +121,7 @@ class XYPlotCanvas : public wxPanel
       Refresh();
     }
 
-    /** 0 circle, 1 square, 2 cross. */
+    /** 0 circle, 1 square, 2 cross, 3 large cross (drawn around another marker). */
     void setCurveMarker(int curve, int marker)
     {
       if (curveOk(curve)) p_curves[curve].marker = marker;
@@ -1007,6 +1007,12 @@ class XYPlotCanvas : public wxPanel
       else if (kind == 2) {
         dc.DrawLine(p.x - 3, p.y - 3, p.x + 4, p.y + 4);
         dc.DrawLine(p.x - 3, p.y + 3, p.x + 4, p.y - 4);
+      } else if (kind == 3) {
+        const wxPen pen = dc.GetPen();
+        dc.SetPen(wxPen(pen.GetColour(), 2));
+        dc.DrawLine(p.x - 7, p.y - 7, p.x + 8, p.y + 8);
+        dc.DrawLine(p.x - 7, p.y + 7, p.x + 8, p.y - 8);
+        dc.SetPen(pen);
       } else dc.DrawCircle(p, 3);
     }
 
@@ -1055,8 +1061,10 @@ class XYPlotCanvas : public wxPanel
           const int yy = y + placed[k].row * rowH, xx = placed[k].x;
           const wxColour col = colourOf(cv);
           dc.SetPen(wxPen(col, cv.thin ? 1 : cv.width, cv.dash ? wxPENSTYLE_SHORT_DASH : wxPENSTYLE_SOLID));
-          dc.DrawLine(xx, yy + dc.GetCharHeight() / 2, xx + 14,
-                      yy + dc.GetCharHeight() / 2);
+          const int mid = yy + dc.GetCharHeight() / 2;
+          // The large cross stands for something by its shape, so the key shows it.
+          if (cv.style == MARKERS && cv.marker == 3) drawMarker(dc, 3, wxPoint(xx + 7, mid));
+          else dc.DrawLine(xx, mid, xx + 14, mid);
           dc.SetTextForeground(p_palette.text);
           dc.DrawText(cv.name, xx + 19, yy);
         }

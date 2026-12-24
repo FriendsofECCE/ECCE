@@ -850,9 +850,9 @@ that only if fewer atoms stay open: CO and isocyanides R-N#C get a triple bond
 
 ## Opt+Freq: results of the optimised structure while the frequencies run (#602)
 
-For ORCA, ECCE-QM and Gaussian 16 an Opt+Freq calculation delivers the
+For ORCA, ECCE-QM, NWChem and Gaussian 16 an Opt+Freq calculation delivers the
 optimised structure's orbitals, charges and energies when the frequency stage
-starts, not at the end of the job (Gaussian: not the MO coefficients). A script
+starts, not at the end of the job (Gaussian: not `MO` and `ORBENG`, read from `fort.7` at the end). A script
 that reads results of a Running calculation can therefore read `MO`, `TE` and
 charges before `FREQ`; the stored results at the end are unchanged. A parse
 descriptor entry opts in with `Release=<regex>`. Help: "Opt+Freq: what appears
@@ -4052,12 +4052,15 @@ must fail.
 - SCF per step (#706): SCFITERVEC (SCF iterations of each geometry step) and
   SCFCONVVEC (1 = that step's SCF converged, 0 = not), unit NA, same length
   as TEVEC when both are stored. Written for ORCA, CP2K (all inner SCF runs
-  of a step added up), Quantum ESPRESSO and ECCE-QM (`scf_iterations N` and
-  `scf_converged 1|0` after `energy_step`). A script reads them as it reads
+  of a step added up), Quantum ESPRESSO, ECCE-QM (`scf_iterations N` and
+  `scf_converged 1|0` after `energy_step`), Gaussian 16 (one per `SCF Done`) and
+  NWChem (all SCF iterations since the last gradient; a failed SCF ends the run,
+  so the vectors are then one longer than TEVEC). A script reads them as it reads
   TEVEC: `Props/SCFITERVEC` and `Props/SCFCONVVEC` are vector files (layout:
   `scripts/ecce-check-props`); there is no `ecce props` command in this
   tree. The Geometry Trace and Geometry Step Plots list both as series and
-  name the steps with SCFCONVVEC 0 under the plot.
+  name the steps with SCFCONVVEC 0 under the plot; a large cross marks them on
+  any series drawn against the step.
 - Gradient: EGRAD, EGRADVEC.
 - Comparing spectra (#562): in the Spectrum window, Compare... opens a window
   beside the plot; tick up to five other calculations of the folder to draw

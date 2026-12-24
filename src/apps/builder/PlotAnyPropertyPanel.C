@@ -261,12 +261,19 @@ void PlotAnyPropertyPanel::OnAxisChoice(wxCommandEvent &event)
 }
 
 
+// Whether the SCF of each geometry step converged; NULL in the other step plots.
+PropVector *PlotAnyPropertyPanel::scfConvergence()
+{
+  return getName() == "Geometry Step Plots" && getCalculation()
+      ? dynamic_cast<PropVector*>(getCalculation()->getProperty("SCFCONVVEC"))
+      : NULL;
+}
+
+
 void PlotAnyPropertyPanel::refreshScfNote()
 {
   wxString note;
-  PropVector *conv = getName() == "Geometry Step Plots" && getCalculation()
-      ? dynamic_cast<PropVector*>(getCalculation()->getProperty("SCFCONVVEC"))
-      : NULL;
+  PropVector *conv = scfConvergence();
   if (conv) note = StepPlotAxes::scfNote(conv->values());
   if (note != p_scfNote->GetLabel()) {
     p_scfNote->SetLabel(note);
@@ -369,6 +376,10 @@ void PlotAnyPropertyPanel::doAxisChoice()
                                    std::vector<double>(y, y + size),
                                    p_timeUnit);
   }
+  PropVector *conv = p_timeUnit.empty() ? scfConvergence() : NULL;
+  if (conv)
+    StepPlotAxes::markNotConverged(p_plotCtrl, std::vector<double>(x, x + size),
+                                   std::vector<double>(y, y + size), conv->values());
   delete[] x;
   delete[] y;
 

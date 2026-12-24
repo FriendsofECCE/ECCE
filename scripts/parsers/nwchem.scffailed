@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+# An SCF that did not converge ends the step without a gradient, so the step
+# is stored here, not with the total energy (#706).
+
+from nwchem_parse import main
+
+main('scffailed')

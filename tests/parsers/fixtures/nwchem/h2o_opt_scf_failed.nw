@@ -1,0 +1,17 @@
+echo
+start h2o
+geometry units angstrom
+O 0 0 0.12
+H 0 0.80 -0.50
+H 0 -0.80 -0.50
+end
+ecce_print ecce.out
+basis
+* library STO-3G
+end
+dft
+xc b3lyp
+mult 1
+iterations 4
+end
+task dft optimize

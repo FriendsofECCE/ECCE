@@ -12,6 +12,13 @@ What appears, and when, depends on the code.
 | ECCE-QM | orbital energies, orbitals, charges, dipole moment and energies, as soon as the frequencies start | frequencies, thermochemistry, the total run time |
 | ORCA | orbitals and charges when the optimisation is done; dipole and quadrupole moments when the Hessian step starts | frequencies, thermochemistry |
 | Gaussian 16 | the results of the first job step, when the frequency step starts | molecular orbital coefficients and orbital energies, frequencies |
+| NWChem | orbitals, orbital energies and occupations, orbital symmetries, dipole moment and energies, when the optimisation is done | frequencies, thermochemistry, charges fitted to the electrostatic potential |
+
+For Gaussian 16 the orbital coefficients and orbital energies come from a
+separate file (the punch file, `fort.7`), because it holds more digits than the
+output. ECCE reads that file when the job has ended, so the **MOs** panel can
+show surfaces only then. Charges and moments are in the output itself and
+appear early.
 
 In the **Viewer**, the first orbitals that arrive make it show the last
 geometry step, so the **Density Map** and the **MOs** panel lie on the atoms
