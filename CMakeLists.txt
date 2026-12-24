@@ -3964,6 +3964,10 @@ set_tests_properties(xrd_layer PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_frame
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/frame_test.py)
 set_tests_properties(xrd_frame PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# #1167: every kind of run with numpy hidden, against the stored output.
+add_test(NAME xrd_reference
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/xrd_reference.py)
+set_tests_properties(xrd_reference PROPERTIES TIMEOUT 900)
 
 add_test(NAME qsar_descriptors
          COMMAND ${PYTHON3_EXECUTABLE}

@@ -176,6 +176,15 @@ LARGE = [
 ]
 
 
+def hide_numpy(d):
+    """From here on Python cannot import numpy, in the runs either."""
+    os.mkdir(os.path.join(d, "hide"))
+    with open(os.path.join(d, "hide", "numpy.py"), "w") as f:
+        f.write("raise ImportError('numpy is not to be used')\n")
+    os.environ["PYTHONPATH"] = os.path.join(d, "hide")
+    return subprocess.run([sys.executable, "-c", "import numpy"], stderr=subprocess.DEVNULL).returncode != 0
+
+
 def run(args, files, d, given):
     """[(name, bytes)] of a run: its text, exit code and files."""
     cmd = [a if "{" not in a else given[a[1:-1]] for a in args.split()]
@@ -305,6 +314,14 @@ def main():
             for m in tar:
                 old[m.name] = tar.extractfile(m).read()
         bad = 0
+        if not hide_numpy(d):
+            bad += 1
+            print("FAIL numpy could not be hidden from the runs")
+        # not in the reference, which has other random numbers
+        out = dict(run("frame {nacl} --orient random:3 --seed 2 --pixels 151 --out @f.npy", "f.npy", d, given))
+        if out["exit.txt"] != b"0\n" or npy(out["f.npy"])[0] != (151, 151):
+            bad += 1
+            print("FAIL frame with noise and a random orientation: %s" % out["stderr.txt"].decode()[-300:])
         for name, args, files in CASES:
             if not name.startswith(a.only):
                 continue
@@ -315,7 +332,7 @@ def main():
                     print("FAIL %s %s: %s" % (name, f, wrong))
                 elif moved:
                     print("ok   %s %s: %d last digits moved" % (name, f, moved))
-        print("%d of %d cases compared, %d files differ" % (
+        print("%d of %d cases compared, %d failures" % (
             sum(c[0].startswith(a.only) for c in CASES), len(CASES), bad))
         return 1 if bad else 0
 
