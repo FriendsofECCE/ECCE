@@ -8405,6 +8405,13 @@ if(PYTHON3_EXECUTABLE)  # needs neither program (#1190)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/validation_reference_test.py)
   set_tests_properties(eccepw_validation_reference PROPERTIES TIMEOUT 60)
+  if(ECCE_BUILD_PW)  # this ecce-pw against the stored numbers of pw.x
+    add_test(NAME eccepw_validation_run
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/validation_reference_test.py
+                     --run $<TARGET_FILE:ecce-pw> ${CMAKE_CURRENT_SOURCE_DIR}/third_party/pseudodojo/pbe)
+    set_tests_properties(eccepw_validation_run PROPERTIES TIMEOUT 900 PROCESSORS 2)
+  endif()
 endif()
 # ecce-md: the built-in classical MD engine (#1031), docs/md/README.md; as a
 # code of ECCE only with ECCE_OFFER_MD.

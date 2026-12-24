@@ -1,0 +1,28 @@
+title aluminium_bands
+functional pbe
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo Al Al.upf
+cutoff 40 ry
+kpoints 16 16 16
+smearing cold
+smearing_width 0.02 ry
+forces yes
+stress no
+# path of the face-centred cubic lattice
+kpath
+  0.50000000 0.50000000 0.50000000 L 20
+  0.00000000 0.00000000 0.00000000 G 20
+  0.50000000 0.00000000 0.50000000 X 20
+  0.50000000 0.25000000 0.75000000 W 20
+  0.37500000 0.37500000 0.75000000 K 20
+  0.00000000 0.00000000 0.00000000 G
+end
+dos yes
+lattice angstrom
+  0.00000000 2.02500000 2.02500000
+  2.02500000 0.00000000 2.02500000
+  2.02500000 2.02500000 0.00000000
+end
+atoms angstrom
+  Al 0.00000000 0.00000000 0.00000000
+end

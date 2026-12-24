@@ -10458,6 +10458,34 @@ static const struct { const char *name, *text; } kNotes[] = {
      "Quantum ESPRESSO, PBE-D3(BJ), plane waves (60 Ry), 10x10x4 k-points, atoms relaxed in the fixed cell. "
      "This calculation shows a solid that is covalent in two dimensions only: each carbon atom is bonded to three others in flat hexagonal sheets, and the sheets are held together by dispersion forces, so they slide over each other easily. "
      "Structure: graphite (P63/mmc, AB stacking), standard structure."},
+    {"aluminium_bands",
+     "ECCE-PW, PBE, plane waves (40 Ry), 16x16x16 k-points, the primitive cell "
+     "with one atom, bands along the path L, Γ, X, W, K, Γ and density of "
+     "states; a run of under a minute with two processors. This calculation "
+     "shows the energy bands of aluminium. Open Band Structure under "
+     "Properties, and beside it that of silicon_bands and "
+     "sodium_chloride_bands: the three have the same path and the same energy "
+     "window. Look at where the filled bands (blue) end and what is above "
+     "them, and at the density of states at 0 eV. The occupations are smeared "
+     "(0.02 Ry), as a metal needs."},
+    {"silicon_bands",
+     "ECCE-PW, PBE, plane waves (36 Ry), 8x8x8 k-points, the primitive cell "
+     "with two atoms, bands along the path L, Γ, X, W, K, Γ and density of "
+     "states; a run of under a minute with two processors. This calculation "
+     "shows the energy bands of silicon. Open Band Structure under Properties, "
+     "and beside it that of aluminium_bands and sodium_chloride_bands: the "
+     "three have the same path and the same energy window. Look at where the "
+     "filled bands (blue) end and what is above them, and at the density of "
+     "states at 0 eV."},
+    {"sodium_chloride_bands",
+     "ECCE-PW, PBE, plane waves (88 Ry), 6x6x6 k-points, the primitive cell "
+     "with one sodium and one chloride ion, bands along the path L, Γ, X, W, "
+     "K, Γ and density of states; a run of about a minute with two processors. "
+     "This calculation shows the energy bands of sodium chloride. Open Band "
+     "Structure under Properties, and beside it that of aluminium_bands and "
+     "silicon_bands: the three have the same path and the same energy window. "
+     "Look at where the filled bands (blue) end and what is above them, and at "
+     "the density of states at 0 eV."},
     {"argon_gas",
      "ECCE-MD, Lennard-Jones argon, 256 atoms, 300 K, 0.032 g/cm^3 (about 20 "
      "bar), 400 ps after 100 ps of equilibration; a run of a few seconds. This "
