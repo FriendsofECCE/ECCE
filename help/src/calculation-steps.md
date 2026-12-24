@@ -193,7 +193,9 @@ over the network shows the **Remote Machine Access** fields (**Username:**,
 **Password:**, **Remote Shell:**).
 
 On a batch-queue machine, **Processors:** is the total number of cores.
-**Threads per MPI process:** (default 1) splits them between MPI processes and OpenMP
+**Threads per MPI process:** (default 1) appears for programs that can run
+OpenMP threads in each MPI process, such as CP2K. For the others the Launcher
+shows only the cores and nodes, as in *8 cores, 1 node*. The field splits the cores between MPI processes and OpenMP
 threads: the number of processes is **Processors** divided by **Threads per MPI
 process**, and the Launcher shows it as a line such as *8 cores = 4 MPI processes × 2 threads, on 1 node*. If
 **Processors** is not a multiple of the threads, or the ranks do not divide

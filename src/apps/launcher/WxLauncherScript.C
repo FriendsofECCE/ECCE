@@ -226,6 +226,8 @@ int LauncherScript::runCommand(const vector<string>& w)
         p_frame->setWallTime(atol(w[1].c_str()));
     else if (cmd == "threads" && n == 2)
         p_frame->setThreads(atoi(w[1].c_str()));
+    else if (cmd == "code" && n == 2)
+        p_frame->setScriptCode(w[1]);
     else if (cmd == "gpus" && (n == 2 || n == 3))
         p_frame->setGpus(atoi(w[1].c_str()), n == 3 ? w[2] : string());
     else if (cmd == "mpicheck" && n == 2)
