@@ -391,7 +391,30 @@ jobs:
       - name: Install build tools
         # Only tools: the libraries come from build-deps.sh, because
         # Homebrew bottles are built for the runner's own macOS.
-        run: brew install cmake ninja pkgconf gcc bash
+        # Homebrew has no Intel bottles since 2026-12: an upgrade or a new
+        # formula (gcc, readline, ...) builds from source and ran past the
+        # job timeout (#1456).  Install only what the image lacks, never
+        # upgrade; the image's own gfortran is used if it has one.
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          need=""
+          for t in cmake ninja pkgconf; do
+            brew list --versions "$t" >/dev/null 2>&1 || need="$need $t"
+          done
+          ls "$(brew --prefix)"/bin/gfortran-* >/dev/null 2>&1 || need="$need gcc"
+          if [ "$(uname -m)" = arm64 ]; then need="$need bash"; fi
+          [ -z "$need" ] || brew install $need
+          # The Intel image links cmake without ctest; relinking is quick, an
+          # upgrade is not.
+          command -v ctest >/dev/null || brew link --overwrite cmake || true
+          if ! command -v ctest >/dev/null; then
+            python3 -m pip install --user --break-system-packages cmake
+            echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+          fi
+          ls "$(brew --prefix)"/bin/gfortran-*
 
       - name: Cache libraries built for macOS ${{ env.MACOSX_DEPLOYMENT_TARGET }}
         id: deps
