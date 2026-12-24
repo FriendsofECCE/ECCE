@@ -15,7 +15,6 @@ attached.
 Exit status 77 (CTest SKIP) without gmx or the built binaries.
 """
 import argparse
-import glob
 import hashlib
 import os
 import shutil
@@ -45,8 +44,7 @@ def md5(path):
 
 
 def run_dir_of(rundir, marker):
-    found = sorted(glob.glob(os.path.join(rundir, "**", marker), recursive=True),
-                   key=os.path.getmtime)
+    found = harness.runFiles(rundir, marker)
     return os.path.dirname(found[-1]) if found else None
 
 

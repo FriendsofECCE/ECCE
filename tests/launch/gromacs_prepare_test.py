@@ -72,8 +72,7 @@ def outputs(task_url):
 
 
 def last_run_file(rundir, name):
-    found = sorted(glob.glob(os.path.join(rundir, "**", name), recursive=True),
-                   key=os.path.getmtime)
+    found = harness.runFiles(rundir, name)
     return found[-1] if found else None
 
 
