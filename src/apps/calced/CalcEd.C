@@ -1819,6 +1819,14 @@ wxString CalcEd::basisFrameCommand(const wxString& rest)
 }
 
 
+// The panel is in the Set-up tab or in the editor's own basis window.
+void CalcEd::basisChanged()
+{
+  if (p_setupArea) p_setupArea->basisChanged();
+  if (p_basisFramePanel) p_basisFramePanel->refresh();
+}
+
+
 vector<string> CalcEd::systemElements() const
 {
   return BasisSteps::systemElements(p_frag);
@@ -1970,7 +1978,7 @@ void CalcEd::basisEdited()
   enableLaunch();
   enableSave();
   doSave();
-  if (p_setupArea) p_setupArea->basisChanged();
+  basisChanged();
 }
 
 
@@ -1985,7 +1993,7 @@ bool CalcEd::commitBasis(TGBSConfig *config)
   enableLaunch();
   enableSave();
   doSave();
-  if (p_setupArea) p_setupArea->basisChanged();
+  basisChanged();
   return true;
 }
 
@@ -4950,7 +4958,7 @@ void CalcEd::updateChemSysFields()
 
 void CalcEd::updateBasisSetFields()
 {
-  if (p_setupArea) p_setupArea->basisChanged();
+  basisChanged();
   refreshBasisSetFields();
   enableBasisSetFields();
   showBasisSetFields();

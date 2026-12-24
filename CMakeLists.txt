@@ -4952,6 +4952,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_script_solvation PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The basis window of an editor without a Set-up tab follows each change.
+  add_test(NAME apps_calced_basis_window
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_basis_window_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_basis_window PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # The Notes row shows a long note in full at any width (#1445).
   add_test(NAME apps_calced_notes_row
            COMMAND ${PYTHON3_EXECUTABLE}

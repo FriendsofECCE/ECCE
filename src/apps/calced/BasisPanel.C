@@ -793,10 +793,10 @@ void BasisPanel::refresh()
 
 string BasisPanel::describe() const
 {
-  string cur;
-  for (const string& l : p_ed->basisAssignmentLines())
-    cur += (cur.empty() ? "" : "|") + l;
-  for (char& c : cur) if (c == ' ') c = '_';
+  // What is drawn, not what the editor holds: a missed refresh() must show.
+  string cur(p_current->GetLabel().utf8_str());
+  if (cur == "None") cur.clear();
+  for (char& c : cur) c = c == ' ' ? '_' : c == '\n' ? '|' : c;
   string msgText = p_messageText.empty() ? "-" : p_messageText;
   for (char& c : msgText) c = c == ' ' ? '_' : c == '\n' ? '|' : c;
   return "list=" + StringConverter::toString((int)p_shown.size()) +

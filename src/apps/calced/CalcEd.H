@@ -463,6 +463,8 @@ class CalcEd: public CalcEdGUI,
     // its own, one per editor.
     bool showBasisFrame();
     wxString basisFrameCommand(const wxString& rest);
+    /// Shows a new or changed basis set in the panel, wherever it is.
+    void basisChanged();
     // The Launch panel in the Set-up tab (saves first, as the Launch...
     // button does); without one, the Launcher tool for this calculation.
     void showLaunchPanel();
