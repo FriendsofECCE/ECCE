@@ -21,3 +21,8 @@ harnesses (`fixture.authFile`, `harness.authFile`) write regular 0600 files
 into their own state directory; those stay until the state directory goes.
 A new caller that writes credentials to a regular file must either use
 `pipeName()`/`pipeOutData()` or delete the file itself.
+
+The pipe is made before its reader is started (#546): `AuthHandOver` when a
+thread can write it, `makePipe()` before a `fork()` and `pipeOutMade()` on the
+side that writes. `pipeOut()`/`pipeOutData()` after the start leave the name
+free for somebody else. `tests/transport/testPipeFirst.C` shows it with a slowed `mkfifo`.

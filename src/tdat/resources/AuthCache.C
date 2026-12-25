@@ -627,7 +627,7 @@ static void writeFifo(const string& pipeName, const string& data,
     // polled at 20 ms since the reader normally opens within milliseconds.
     int fd = -1;
     for (int it = 0; it < 500 && fd == -1 && !(stop && *stop); it++) {
-      fd = open(pipeName.c_str(), O_WRONLY|O_NONBLOCK);
+      fd = open(pipeName.c_str(), O_WRONLY|O_NONBLOCK|O_CLOEXEC);
       if (fd == -1) usleep(20000);
     }
     if (fd != -1) {
@@ -654,10 +654,24 @@ void AuthCache::pipeOutData(const string& pipeName, const string& data)
   if (pipeName.compare(0, 6, "npipe:") == 0)
     WinPipe::send(WinPipe::offer(pipeName.substr(6)), data, 10000);
 #else
-  if (mkfifo(pipeName.c_str(), S_IRUSR|S_IWUSR) == 0)
+  if (makePipe(pipeName))
     writeFifo(pipeName, data, 0);
 #endif
 }
+
+#ifndef _WIN32
+bool AuthCache::makePipe(const string& pipeName)
+{
+  return mkfifo(pipeName.c_str(), S_IRUSR|S_IWUSR) == 0;
+}
+
+void AuthCache::pipeOutMade(const string& pipeName)
+{
+  string data = pipeData();
+  writeFifo(pipeName, data, 0);
+  secureWipe(data);
+}
+#endif
 
 
 AuthHandOver::AuthHandOver(const string& pipeName, string data)
@@ -673,7 +687,7 @@ AuthHandOver::AuthHandOver(const string& pipeName, string data)
       secureWipe(d);
     }, std::move(data));
 #else
-  if (mkfifo(pipeName.c_str(), S_IRUSR|S_IWUSR) == 0)
+  if (AuthCache::makePipe(pipeName))
     p_thread = std::thread([pipeName, stop](string d) {
       writeFifo(pipeName, d, stop.get());
       secureWipe(d);

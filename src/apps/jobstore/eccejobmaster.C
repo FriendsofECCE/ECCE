@@ -241,11 +241,12 @@ int main(int argc, char** argv)
     for (sumTimes=0, is=0; is<MAX_QUICK_TRIES; sumTimes+=runTimes[is], is++);
     continue;
 #endif
+    const bool piped = AuthCache::makePipe(authPipeName);
     if ((pid = fork()) == 0) {
       // newly created child process
 
       // pass authentication cache to jobstore
-      AuthCache::getCache().pipeOut(authPipeName);
+      if (piped) AuthCache::getCache().pipeOutMade(authPipeName);
 
       _exit(0);
     } else if (pid > 0) {
@@ -274,7 +275,8 @@ int main(int argc, char** argv)
       logEntry(entry);
 
       for (sumTimes=0, is=0; is<MAX_QUICK_TRIES; sumTimes+=runTimes[is], is++);
-    }
+    } else if (piped)
+      unlink(authPipeName.c_str());
   }
 
   entry = "eccejobmaster exited with final status value ";

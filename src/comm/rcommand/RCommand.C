@@ -1254,6 +1254,7 @@ bool RCommand::bgcommand(const string& command, string& errMessage,
   }
 
   string authPipeName = AuthCache::pipeName();
+  const bool piped = AuthCache::makePipe(authPipeName);
 
   // this is the background command child process which is going
   // to fork again which dissociates the original parent from the
@@ -1262,12 +1263,13 @@ bool RCommand::bgcommand(const string& command, string& errMessage,
   // fork design.
   pid = fork();
   if (pid == -1) {
+    if (piped) unlink(authPipeName.c_str());
     errMessage = "Unable to double fork remote command " + command +
                  " as a background job.";
     return false;
   } else if (pid > 0) {
     // parent side -- send authentication cache bow out gracefully
-    AuthCache::getCache().pipeOut(authPipeName);
+    if (piped) AuthCache::getCache().pipeOutMade(authPipeName);
     _exit(0);
   }
 

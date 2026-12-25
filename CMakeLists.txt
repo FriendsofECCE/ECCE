@@ -6541,6 +6541,22 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(transport_copy_unreachable PROPERTIES TIMEOUT 60)
   endif()
 
+  # The logins' pipe is made before the program that reads it (#546).
+  if(NOT WIN32)
+  add_executable(testPipeFirst tests/transport/testPipeFirst.C)
+  target_link_libraries(testPipeFirst PRIVATE
+    eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat
+    ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME transport_pipe_first
+           COMMAND testPipeFirst $<TARGET_FILE:eccejobmaster>)
+  set_tests_properties(transport_pipe_first PROPERTIES TIMEOUT 60)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_library(slow_mkfifo MODULE tests/transport/slow_mkfifo.c)
+    set_property(TEST transport_pipe_first PROPERTY
+      ENVIRONMENT "LD_PRELOAD=$<TARGET_FILE:slow_mkfifo>")
+  endif()
+  endif()
+
   # A host that accepts TCP and never sends the ssh banner fails in bounded
   # time, with no libssh retry after OpenSSH timed out.  POSIX sockets.
   if(NOT WIN32)

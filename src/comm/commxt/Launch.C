@@ -3558,6 +3558,10 @@ bool Launch::startJobStore(const string& importDir)
     cout << "Start eccejobmaster with system(" << clientCmd << ")" << endl;
 #endif
 
+    // The logins' pipe exists before eccejobmaster does, so nobody else can
+    // take its name.
+    AuthHandOver handOver(pipeName, authPipeData ? authPipeData()
+                                    : AuthCache::getCache().pipeData());
 #ifdef _WIN32
     // system() would run this through cmd.exe, which has neither nohup nor a
     // trailing &; hand it to the local sh as a detached command instead.
@@ -3582,6 +3586,7 @@ bool Launch::startJobStore(const string& importDir)
 #endif
     if (status<<8 != 0) {
       ret = false;
+      handOver.giveUp();
       p_lastMessage = "Unable to start eccejobmaster with: " + clientCmd;
     }
 
@@ -3594,9 +3599,7 @@ bool Launch::startJobStore(const string& importDir)
     if (ret)
       updateState();
 
-    // Write the current authentication cache to a pipe for eccejobmaster
-    AuthCache::pipeOutData(pipeName, authPipeData ? authPipeData()
-                                     : AuthCache::getCache().pipeData());
+    handOver.wait();
   }
 
   return ret;
