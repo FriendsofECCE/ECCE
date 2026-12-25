@@ -7143,6 +7143,8 @@ if(PYTHON3_EXECUTABLE)
   endif()
   add_test(NAME input_mark COMMAND input_mark_test ${CMAKE_CURRENT_SOURCE_DIR}
            ${CMAKE_CURRENT_BINARY_DIR})
+  set_tests_properties(input_mark PROPERTIES ENVIRONMENT
+    "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=inputmark;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/inputmark-home")
   add_executable(long_lines_deck tests/long_lines/deck_copy.C)
   add_test(NAME long_lines_deck COMMAND long_lines_deck)
   # Long records must neither truncate a reader nor leave it spinning on failbit.
