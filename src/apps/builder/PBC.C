@@ -1506,6 +1506,9 @@ string PBC::scriptCommand(const vector<string>& w)
               a->GetValue().ToStdString().c_str(),
               cc->GetValue().ToStdString().c_str(),
               CrystalSystem::name(p_system));
+      wxString text = p_unitsText ? p_unitsText->GetValue() : wxString();
+      text.Replace("\n", " | ");
+      fprintf(stderr, "PBC: text=%s\n", (const char*)text.utf8_str());
       return "";
    }
    return "unknown or malformed pbc command";
