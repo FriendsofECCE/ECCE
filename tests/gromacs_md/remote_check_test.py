@@ -6,6 +6,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -82,7 +83,8 @@ def prepare(tmp, home):
                   for i, (n, x, y) in enumerate((('N', 0, 0), ('CA', 1.4, 0.4), ('C', 2.5, -.5), ('O', 2.4, -1.7))))
     recipe = 'SOURCE=protein\nFF=amber99sb-ildn\nWATER=tip3p\nIGNH=1\nMERGE=1\nBOX=cubic\nDIST=1.5\n'
 
-    def attempt(files, body, gmx=PDB2GMX, name='gromacs.gmxprep', old=None, crlf=False, shell='sh'):
+    def attempt(files, body, gmx=PDB2GMX, name='gromacs.gmxprep', old=None, crlf=False, shell='sh',
+                setup='', limit='30', sig=None):
         old = old or {}         # what an earlier run left in the run directory
         for d in (rundir, local):
             for f in d.iterdir():
@@ -94,7 +96,7 @@ def prepare(tmp, home):
             return first, None, ''
         (tmp / 'gmx').write_text(gmx % body)
         (tmp / 'gmx').chmod(0o755)
-        (tmp / 'CONFIG.testhost').write_text('GROMACS: %s\nsetup {\nexport SITE=ready\n}\n' % (tmp / 'gmx'))
+        (tmp / 'CONFIG.testhost').write_text('GROMACS: %s\nsetup {\nexport SITE=ready\n%s\n}\n' % (tmp / 'gmx', setup))
         r = run([sys.executable, str(REPO / 'scripts/gensub'), '-Q', 'sh', '-H', 'testhost', '-c', 'GROMACS',
                  '-r', str(rundir), '-i', name, '-o', 'gromacs.gmxlog', '-S', 'sys', '-C', 'calc',
                  '-f', str(local / 'submit__a'), '-k', str(PARSERS / 'gromacs.remotecheck')], env=env, cwd=str(local))
@@ -111,13 +113,25 @@ def prepare(tmp, home):
             return {f.name: f.read_bytes() for f in rundir.iterdir()
                     if not f.name.startswith('ecce-check.')}
         before = contents()
-        out = run([shell, './ecce-check.sh', '30'], cwd=str(rundir),
-                  env=dict(env, PATH='%s:%s' % (tmp / 'shells' / shell, env['PATH']))).stdout
+        # subprocess gives SIGPIPE back its default, as sshd does
+        p = subprocess.Popen([shell, './ecce-check.sh', limit], cwd=str(rundir), stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, universal_newlines=True,
+                             env=dict(env, PATH='%s:%s' % (tmp / 'shells' / shell, env['PATH'])))
+        if sig == signal.SIGPIPE:
+            p.stdout.close()    # the connection is gone when the check has something to say
+            p.wait()
+        elif sig:
+            time.sleep(0.4)
+            p.send_signal(sig)
+        out = '' if sig == signal.SIGPIPE else p.communicate()[0]
         after = contents()
         check(before == after and len(after) == len(os.listdir(str(rundir))),
               '  the run directory is as it was sent',
-              (sorted(f for f in set(before) | set(after) if before.get(f) != after.get(f)),
+              (sig, shell, sorted(f for f in set(before) | set(after) if before.get(f) != after.get(f)),
                sorted(os.listdir(str(rundir)))))
+        if sig:
+            check('ECCE-CHECK-END' not in out, '%s: ended by signal %d: nothing left behind' % (shell, sig), out)
+            return first, None, ''
         status = int(out.rsplit('ECCE-CHECK-END ', 1)[1])
         text = out.split('ECCE-CHECK-READY\n', 1)[-1].rsplit('ECCE-CHECK-END', 1)[0]
         (local / 'ecce-check.txt').write_text('%d\n%s' % (status, text))
@@ -167,6 +181,14 @@ read -r a; [ "$a" = 1 ] || { echo "Fatal error:"; echo "answer $a"; exit 1; }'''
                   '%s%s: a built system beside the files of an earlier run' % (shell, ', CR LF' * crlf), said)
     _, status, said = attempt(protein, '', gmx='#!/nowhere\n%.0s', old=OLD)
     check(status == 125, 'Prepare: a gmx that does not start there: not checked, nothing left behind', said)
+    # Ended before it looked at the files: no gmx on the login node, the time limit, a signal.
+    _, status, said = attempt(protein, '', old=OLD, setup='rm -f "%s"' % (tmp / 'gmx'))
+    check(status == 125 and 'was not found' in said, 'Prepare: no gmx on the machine: nothing left behind', said)
+    _, status, said = attempt(protein, '', old=OLD, setup='sleep 5', limit='1')
+    check(status == 124, 'Prepare: a set-up that takes too long: nothing left behind', said)
+    for shell in shells:
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM, signal.SIGPIPE):
+            attempt(protein, 'sleep 1', old=OLD, shell=shell, sig=sig)
     if shutil.which('gmx'):
         cage = REPO / 'data/client/examples/computational/gromacs/gromacs-trpcage/1-prepare'
         real = '#!/bin/sh\n%s\nexec ' + shutil.which('gmx') + ' "$@"\n'

@@ -19,6 +19,9 @@ script), and `Launch::checkInputRemotely` runs it between `moveFiles` and
   ending only the shell leaves the program running on the login node.
 - The check may not change the run directory: the job script moves the
   `__SLASH__` files itself, so the check works on links in `ecce-check.d`.
+  A program that writes to a link changes the file behind it, so no link may have a name the check writes; for pdb2gmx,
+  which names files after the chains, only force fields and `*.dat` are linked. `ecce-check.sh` removes all
+  `ecce-check.*` files itself in a trap, also when the connection ends (SIGPIPE at its first `echo`).
 - `MDPrep::runLaunchStep` shows no launch warnings, neither these nor those
   of the local check.
 - **A Prepare (#1146).** The job rewrites the PDB before pdb2gmx, so the check must not run on the file as it is:
