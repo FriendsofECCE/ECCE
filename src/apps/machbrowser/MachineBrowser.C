@@ -213,7 +213,7 @@ void MachineBrowser::createControls()
 
     p_machRgstnLabel
         = (ewxStaticText*)(FindWindowById(ID_STATICTEXT_MACHINEBROWSER_MACHINENAME));
-    p_machRgstnLabel->SetLabel("");
+    p_machRgstnLabel->SetLabelText("");
 
     p_modeDscpnLabel
         = (ewxStaticText *)(FindWindowById(ID_STATIC_MACHINEBROWSER_MODE));

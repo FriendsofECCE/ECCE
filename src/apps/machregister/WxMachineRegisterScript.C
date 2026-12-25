@@ -145,7 +145,7 @@ string MachRegScript::get(const string& name)
     if (FlowText* t = dynamic_cast<FlowText*>(w))
         return (string)t->text();       // without the wrapping's line breaks
     if (wxStaticText* t = dynamic_cast<wxStaticText*>(w))
-        return (string)t->GetLabel();
+        return (string)t->GetLabelText();   // as drawn, "&&" as "&"
     return "<unsupported field>";
 }
 
@@ -551,6 +551,14 @@ int MachRegScript::runCommand(const vector<string>& w)
             expectEq("banner", f->p_info->IsShown() ? "1" : "0", v);
         else if (what == "field")
             expectEq(what + " " + w[2], get(w[2]), unescape(n > 3 ? w[3] : ""));
+        else if (what == "column" && n >= 4)
+        {
+            // The left edge on the page of two boxes.
+            wxWindow *a = f->field(w[2]), *b = f->field(w[3]);
+            expectEq("column " + w[2],
+                     a ? std::to_string(a->GetScreenPosition().x) : "none",
+                     b ? std::to_string(b->GetScreenPosition().x) : "missing");
+        }
         else if (what == "label")
         {
             // Where a label breaks its line depends on the page's width.

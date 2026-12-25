@@ -54,7 +54,8 @@ AnotherCodeDialog::AnotherCodeDialog(wxWindow *parent, int count,
   grid->Add(p_suffix, 1, wxEXPAND);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Folder")), 0, wxALIGN_CENTER_VERTICAL);
   wxBoxSizer *where = new wxBoxSizer(wxHORIZONTAL);
-  p_where = new wxStaticText(this, wxID_ANY, U(p_folder.getFilePathTail()));
+  p_where = new wxStaticText(this, wxID_ANY,
+      wxControl::EscapeMnemonics(U(p_folder.getFilePathTail())));
   where->Add(p_where, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
   wxButton *choose = new wxButton(this, wxID_ANY, _("Choose..."));
   where->Add(choose, 0);
@@ -118,7 +119,7 @@ void AnotherCodeDialog::OnFolder(wxCommandEvent&)
   EcceURL chosen = p_folder;
   if (p_chooser && p_chooser(chosen)) {
     p_folder = chosen;
-    p_where->SetLabel(U(p_folder.getFilePathTail()));
+    p_where->SetLabelText(U(p_folder.getFilePathTail()));
     Layout();
   }
 }

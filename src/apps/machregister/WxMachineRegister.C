@@ -1678,7 +1678,7 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     wxSizerFlags border = wxSizerFlags().Border();
 
     addTabIntro(page, sizer, "The queues jobs can be submitted to, with their "
-                "limits and defaults.");
+                "limits and defaults. 0 = not set.");
     p_qmgrChoice = new ewxChoice(page, wxID_ANY, wxDefaultPosition,
                                  wxSize(200, -1));
     p_allocAccts = new ewxCheckBox(page, wxID_ANY, "Allocation accounts used",
@@ -1748,6 +1748,12 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
             { &p_qDefScratch, NULL, "default", 0, "q-defscratch",
               "defScratch (stored in MB, 0 = none)" },
             { NULL, NULL, NULL, 0, "", NULL } } },
+        { "GPUs",
+          { { &p_qMaxGpus, NULL, "max", 0, "q-maxgpus",
+              "maxGpus: the most GPUs one job may request (0 = the queue has "
+              "none; the Launcher then shows no GPU field)" },
+            { NULL, NULL, NULL, 0, "", NULL },
+            { NULL, NULL, NULL, 0, "", NULL } } },
     };
     //  The boxes first: a column is as wide as its widest box, and a box is
     //  asked for the size it needs for its widest number, because the room
@@ -1779,6 +1785,7 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
             colW[col] = wxMax(colW[col], spinWidth(spin,
                                  ce.spin != NULL ? "100000" : "100000.00"));
         }
+    p_qMaxGpus->SetRange(0, 64);
     const int gap = 2 * wxSizerFlags::GetDefaultBorder();
     wxBoxSizer* capRow = new wxBoxSizer(wxHORIZONTAL);
     for (int col = 0; col < 3; col++)
@@ -1817,30 +1824,17 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     grid->Add(new ewxStaticText(page, wxID_ANY, "Request lines"),
               wxSizerFlags().Right().Border().CentreVertical());
     grid->Add(p_qRequest, wxSizerFlags(1).Expand().Border());
-    //  GPUs (#526): the Launcher offers a GPU count up to the max, and gensub
-    //  writes the request form with {type} and {n} filled in.
-    wxBoxSizer* gpuCell = new wxBoxSizer(wxHORIZONTAL);
-    p_qMaxGpus = new ewxSpinCtrl(page, wxID_ANY, "0", wxDefaultPosition,
-                                 wxDefaultSize, wxSP_ARROW_KEYS, 0, 64, 0);
-    p_qMaxGpus->SetToolTip("maxGpus: the most GPUs one job may request "
-                           "(0 = the queue has none; the Launcher then shows "
-                           "no GPU field)");
-    reg("q-maxgpus", p_qMaxGpus);
-    gpuCell->Add(new ewxStaticText(page, wxID_ANY, "max"),
-                 wxSizerFlags().Border(wxLEFT).CentreVertical());
-    gpuCell->Add(p_qMaxGpus, wxSizerFlags().Border().CentreVertical());
+    //  GPUs (#526): gensub writes the request form with {type} and {n}
+    //  filled in.
     p_qGpuTypes = new ewxTextCtrl(page, wxID_ANY);
-    p_qGpuTypes->SetHint("types, e.g. v100 a100 l40s h100");
+    p_qGpuTypes->SetHint("e.g. v100 a100 l40s h100");
     p_qGpuTypes->SetToolTip("gpuTypes: the GPU types a job may name, "
                             "separated by spaces, as the scheduler spells "
                             "them. Empty: no type is offered.");
     reg("q-gputypes", p_qGpuTypes);
-    gpuCell->Add(new ewxStaticText(page, wxID_ANY, "types"),
-                 wxSizerFlags().Border(wxLEFT).CentreVertical());
-    gpuCell->Add(p_qGpuTypes, wxSizerFlags(1).Border().CentreVertical());
-    grid->Add(new ewxStaticText(page, wxID_ANY, "GPUs"),
+    grid->Add(new ewxStaticText(page, wxID_ANY, "GPU types"),
               wxSizerFlags().Right().Border().CentreVertical());
-    grid->Add(gpuCell, wxSizerFlags(1).Expand());
+    grid->Add(p_qGpuTypes, wxSizerFlags(1).Expand().Border());
     p_qGpuRequest = new ewxTextCtrl(page, wxID_ANY);
     p_qGpuRequest->SetHint("--gpus={type}:{n}  (Slurm's default)");
     p_qGpuRequest->SetToolTip("gpuRequest: the job script's GPU request, "
@@ -4510,7 +4504,7 @@ void WxMachineRegister::blockToControl(BlockRow& b)
             : string();
         b.builtin = !builtin.empty();
         string first = firstLine(hasInh ? inh : string(), 70);
-        b.siteLabel->SetLabel(wxString::FromUTF8((string(what) + ": " + first +
+        b.siteLabel->SetLabelText(wxString::FromUTF8((string(what) + ": " + first +
             " \xe2\x80\x94 text in the box replaces it").c_str()));
         b.siteLabel->SetToolTip(wxString::FromUTF8((hasInh ? "Source: " +
             blockSource(ks->inherited.back(), remoteClient()) + "\n\n" + inh
@@ -4575,7 +4569,8 @@ void WxMachineRegister::setBoxHint(wxTextCtrl* t, const string& text)
 {
     for (size_t i = 0; i < p_hints.size(); i++)
         if (p_hints[i].first == t)
-            p_hints[i].second->SetLabel(wxString::FromUTF8(text.c_str()));
+            //  A command holds "2>&1": SetLabel would take the & as a mnemonic.
+            p_hints[i].second->SetLabelText(wxString::FromUTF8(text.c_str()));
     refreshHints();
 }
 
