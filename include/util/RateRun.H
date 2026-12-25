@@ -3,6 +3,7 @@
 
 #include <string>
 #include <vector>
+#include "util/ThermoRun.H"
 
 /**
  * Runs `ecce-rate ... --json` (#872) and reads its answer.  The GUI draws
@@ -15,7 +16,7 @@ struct RateRequest
    std::string ts;
    std::vector<std::string> products;    ///< may be empty
    std::string temperatures = "298.15";  ///< --T: 298.15, or LOW:HIGH:STEP
-   std::string treatment = "qrrho-grimme:100";
+   std::string treatment = THERMO_DEFAULT_TREATMENT;
    std::string standardState = "1M";
 };
 

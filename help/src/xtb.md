@@ -154,6 +154,9 @@ The Builder shows the total energy, the HOMO-LUMO gap and the dipole moment,
 and for an optimisation the geometry at every cycle, with the energy of each
 cycle in the Geometry Trace plot. The Progress box follows the optimisation
 cycles and their gradient norm against the convergence limit.
+In a vibration run it shows the time xtb expects the Hessian to take, when xtb
+gives one, and at the end the number of modes and of imaginary ones. In a simple
+conformer search it counts the samples done.
 
 ### Molecular dynamics
 
@@ -162,7 +165,7 @@ the first being the starting structure, one every dump interval. The plots
 are against the simulation time in ps and show the potential energy xtb
 records with each frame. xtb 6.7.1 prints no temperature per frame, so there
 is no temperature plot. The Progress box shows the line xtb prints at the
-start of the run and, when the run ends, that it has finished; xtb prints
+start of the run with the length of the run and, when the run ends, that it has finished; xtb prints
 nothing else while it runs.
 
 ### Charges

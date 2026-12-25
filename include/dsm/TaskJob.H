@@ -159,8 +159,13 @@ class TaskJob : public Job,
       /** The same for what the generator tells of the run: the code's name,
           then one fact a line. */
       static string inputFactsProp();
+      /** The same for its recommendations: the code's name, then
+          "key TAB text" a line (see CalcEd::writeHints). */
+      static string inputHintsProp();
       // Fingerprint of the input file as ECCE last generated it (#622).
       static string inputFingerprintProp();
+      // The second mark of the same file, see InputMark.
+      static string inputMarkProp();
 
       /** Orbitals from an earlier calculation, kept as an input file so
           that this calculation's own regenerated deck does not remove

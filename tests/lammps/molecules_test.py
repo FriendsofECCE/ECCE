@@ -329,6 +329,23 @@ def reader():
     check('special_bonds lj 0 0 0 coul 0 0 0' in field.before and 'lj/charmm/coul/charmm 0.1 0.2' in field.before[2], 'CHARMM: 1-4 terms with the dihedrals', field.before)
 
 
+def hydrogens(folder):
+    """What fix shake holds goes by element: the names say nothing."""
+    text = (FIXTURES / 'decane.top').read_text()
+    def held(changed):
+        (folder / 'names.top').write_text(changed)
+        field = LammpsForceField(read_gromacs(folder / 'names.top'), Settings(constraints='h-bonds'))
+        return len(field.held(field.used[0])), field.shake_bonds
+    plain = held(text)
+    check(plain[0] == 22, 'decane has 22 bonds with hydrogen to hold', plain)
+    digits = re.sub(r'(?m)^(\d+ opls_140 1 DEC )H', r'\g<1>1H', text)
+    check(digits != text and held(digits) == plain, 'hydrogens named 1H are held as well', held(digits))
+    carbons = re.sub(r'(?m)^(\d+ opls_13\d 1 DEC )C', r'\1HC', text)
+    check(carbons != text and held(carbons) == plain, 'a heavy atom named H... is no hydrogen', held(carbons))
+    heavy = re.sub(r'(?m)^(\d+ opls_140 .* )1\.008$', r'\g<1>4.032', text)
+    check(heavy != text and held(heavy)[0] == 22, 'hydrogens made heavier are still hydrogens', held(heavy))
+
+
 def refusals(folder):
     text = (FIXTURES / 'terms.top').read_text()
     cases = [
@@ -383,6 +400,7 @@ def main():
         if args.update:
             update(gmx, top)
         reader()
+        hydrogens(top)
         refusals(top)
         if not lmp:
             print('note  lmp is not installed: no energies')

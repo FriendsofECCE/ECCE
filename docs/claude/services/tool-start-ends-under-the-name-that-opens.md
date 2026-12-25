@@ -15,3 +15,8 @@ so the campaign test blamed the editor.
 
 `CalcMgr::startApp` keeps the entry under `InProcessTools::toolFor(app, url)`.
 Read `pending=` in `toolstate` before blaming the tool named in a failure.
+
+"Has not started" needs 30 s of silence, not 30 s (#564). The gateway watches
+the process and sends `ecce_tool_alive` (`sendToolSign`); a tool in the
+Organizer's own process blocks the event loop while it opens, so
+`ToolStartup::tick` counts only the time in which ticks came.

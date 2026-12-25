@@ -179,7 +179,8 @@ int main(int argc, char **argv)
                             step("prod", "product", -10.2, -10.3, true),
                             step("ts", "ts", -9.9, -10.0, true)};
   KeyDataResult k = keyData(s);
-  check(k.shown && k.rows.size() == 7, "three steps and four differences");
+  check(k.shown && k.rows.size() >= 8 && has(k.text(), "Low frequencies in G"),
+        "three steps, four differences and how G treats low frequencies");
   check(has(k.text(), "Reaction energy") && has(k.text(), "-525.1 kJ/mol") &&
         has(k.text(), "Barrier") && has(k.text(), "+262.5 kJ/mol") &&
         has(k.text(), "Free-energy barrier") && has(k.text(), "3 of 3 steps"),

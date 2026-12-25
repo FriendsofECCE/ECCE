@@ -320,6 +320,17 @@ procs 6
 threads 4
 expect ranksinfo '4 of 6 cores = 1 MPI process \u00d7 4 threads, on 1 node'
 expect coreswarn '6 processors is not divisible by 4 threads per rank: the job will run 1 rank(s).'
+code CP2K
+expect threads 4
+expect ranksinfo '4 of 6 cores = 1 MPI process \u00d7 4 threads, on 1 node'
+code ORCA
+expect threads ''
+expect ranksinfo '6 cores, 1 node'
+expect coreswarn ''
+code LAMMPS
+expect threads ''
+code CP2K
+expect threads 4
 threads 1
 expect coreswarn ''
 layout

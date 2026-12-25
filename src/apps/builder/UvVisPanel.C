@@ -6,7 +6,6 @@
 #include <wx/checkbox.h>
 #include <wx/choice.h>
 #include <wx/dcmemory.h>
-#include <wx/filedlg.h>
 #include <wx/grid.h>
 #include <wx/link.h>
 #include <wx/msgdlg.h>
@@ -16,6 +15,7 @@
 #include <wx/wrapsizer.h>
 
 #include "tdat/PropVecString.H"
+#include "wxgui/ExportFileDialog.H"
 #include "tdat/PropVector.H"
 
 #include "dsm/ChemistryTask.H"
@@ -499,10 +499,8 @@ void UvVisPanel::exportDialog()
 {
   IPropCalculation *calc = getCalculation();
   if (calc == 0) return;
-  wxFileDialog dlg(this, "Export spectrum", wxEmptyString,
-                   wxString::FromUTF8(calc->getURL().getFilePathTail().c_str()) +
-                   "-uvvis.csv", "CSV files (*.csv)|*.csv",
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export spectrum", exportCalculation(), "uvvis",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(dlg.GetPath()))
     wxMessageBox("The file could not be written.", "Export spectrum",

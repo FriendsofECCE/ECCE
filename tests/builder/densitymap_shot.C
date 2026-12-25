@@ -125,6 +125,8 @@ int main(int argc, char **argv)
     for (const wxRect& r : where.uTicks) put("xtick", r);
     for (const wxRect& r : where.vTicks) put("ytick", r);
     for (const wxRect& r : where.legend) put("legend", r);
+    for (const wxRect& r : where.side) put("side", r);
+    cout << "title " << where.title.ToUTF8().data() << "\n";
     for (size_t k = 0; k < where.labels.size(); k++)
       put(("label " + where.labelled[k]).c_str(), where.labels[k]);
     //  The outermost level must close inside the frame.

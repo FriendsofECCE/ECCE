@@ -231,7 +231,9 @@ string apply(Fragment& frag, const string& path)
         for (int c = 0; c < p.second; c++) {
           const int first = (int)kinds.size();
           for (const TopAtom& a : p.first->atoms) {
-            double mass = a.mass >= 0 ? a.mass : (top.typeMass.count(a.type) ? top.typeMass[a.type] : 0);
+            const double ofType = top.typeMass.count(a.type) ? top.typeMass[a.type] : 0;
+            // Martini 3 gives its chloride bead the mass of the ion: the type decides.
+            const double mass = a.mass >= 0 && !beadMass(ofType) ? a.mass : ofType;
             if (mass > 0 && !beadMass(mass)) allBeads = false;
             const double sigma = sigmaOf(top, a.type);
             kinds.push_back(a.type);

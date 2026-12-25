@@ -164,8 +164,11 @@ def run(tree, interpreter, script, args, data, initial):
                               cwd=tmp, env=dict(os.environ, ECCE_HOME=str(tree)), timeout=60)
         files = {str(p.relative_to(work)): p.read_bytes().hex()
                  for p in sorted(work.rglob('*')) if p.is_file()}
-        # The SCF iterations per step came after the Perl (#706); cases.py has them.
-        stdout = re.sub(rb'key: SCF(?:ITER|CONV)VEC\n(?:.*\n)*?END\n', b'', proc.stdout)
+        stdout = proc.stdout
+        if script.startswith('gaussian-'):
+            # The SCF iterations per step came after the Perl (#706); cases.py has them.
+            # Other scripts share this function and have them in their answers.
+            stdout = re.sub(rb'key: SCF(?:ITER|CONV)VEC\n(?:.*\n)*?END\n', b'', stdout)
         return dict(stdout=stdout.hex(), stderr=proc.stderr.hex(), rc=proc.returncode, files=files)
 
 

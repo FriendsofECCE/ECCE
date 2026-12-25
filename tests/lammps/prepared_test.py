@@ -5,6 +5,7 @@ field as grompp's expanded one, step 0 has GROMACS' stored energies, 1000 steps
 NVT with rigid water keep the temperature, a restart goes on where it ended.
 A peptide in water keeps its energy at 2 fs; water keeps its density at 1 bar."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 from systems import PARSERS, REPO, Checker, deck, run, thermo    # noqa: E402
 
 sys.path.insert(0, str(PARSERS))
+import lammps_check    # noqa: E402
 import lammps_job    # noqa: E402
 import md_forcefield    # noqa: E402
 
@@ -86,6 +88,45 @@ def charmm(top, lmp):
     print('CHARMM peptide: drift %.2f kJ/mol in 0.5 ps' % drift)
 
 
+def cutoffs(top, lmp):
+    """The .mdp of the folder: taken over, or named where it differs."""
+    theirs, below = {'PreparedCutoffs': 'as in the GROMACS run (.mdp)'}, {'PreparedCutoffs': 'those given below'}
+    odd = 'not as in GROMACS'
+
+    def ask(name, where, **settings):
+        text, err = make(top / name, MD, where, Ensemble='NVE', Steps=1, ThermoEvery=1, **settings)
+        check(text is not None, 'a deck: ' + name, err)
+        found = []
+        lammps_check.check((text or '').splitlines(), 0, lambda mark, line, what, said: found.append((mark, what, said)))
+        return text or '', [said for mark, what, said in found if (mark, what) == ('UNSURE', 'cutoffs')]
+    peptide = system(top, 'peptide', '\n')
+    text, said = ask('mdp-none', peptide, **theirs)
+    check('has no .mdp file' in text and odd not in text and 'tail yes' in text, 'without a .mdp the values given are used, and the deck says so')
+    (peptide / 'run.mdp').write_text('coulombtype = PME\nrcoulomb = 0.9\nrvdw = 0.9\nvdw-modifier = Force-switch\nrvdw_switch = 0.7\nconstraints = all-bonds\n')
+    text, said = ask('mdp-switch', peptide, KspaceAccuracy=1e-8, Constraints='none', **theirs)
+    check('lj/gromacs 7 9' in text and 'tail yes' not in text and not said, 'cutoff, switch and no correction from the .mdp', said)
+    if lmp:
+        code, log, out = run(lmp, top / 'mdp-switch', text)
+        want = sum(json.loads((FIXTURES / 'references.json').read_text())['peptide, force switch'].values())
+        potential = KCAL * thermo(log)[0]['PotEng'] if code == 0 else 0
+        print('with the .mdp: LAMMPS %.3f, GROMACS %.3f kJ/mol' % (potential, want))
+        check(abs(potential - want) < 0.2, "the energy of GROMACS with the folder's force switch", (potential, want, out[-500:]))
+    for name, more in (('mdp-below', below), ('mdp-old', {})):
+        text, said = ask(name, peptide, **more)
+        check('lj/cut/coul/long 10' in text and len(said) == 1 and 'to 9 A with a force switch from 7 A, without correction' in said[0],
+              'the values given are used, and the checker names the difference: ' + name, said)
+    (peptide / 'run.mdp').write_text('coulombtype = PME\nrvdw = 1.0\nDispCorr = EnerPres\n')
+    text, said = ask('mdp-same', peptide, **below)
+    check(not said, 'nothing is said where both are the same', said)
+    (peptide / 'run.mdp').write_text('coulombtype = Reaction-Field\nepsilon-rf = 78\nrvdw = 1.2\n')
+    text, said = ask('mdp-field', peptide, **theirs)
+    check('lj/cut/coul/long 12' in text and any('coulombtype = reaction-field' in s for s in said), 'electrostatics that are not converted are named', said)
+    (peptide / 'old.mdp').write_text('coulombtype = PME\nrvdw = 0.8\n')
+    os.utime(str(peptide / 'old.mdp'), (1, 1))
+    text, said = ask('mdp-two', peptide, **theirs)
+    check('lj/cut/coul/long 12' in text and any('old.mdp' in s for s in said), 'the newest of two .mdp files, the other is named', said)
+
+
 METHANE = '''[ defaults ]
 1 2 yes 0.5 0.8333
 [ atomtypes ]
@@ -146,6 +187,7 @@ def main():
     top = top.resolve()
     try:
         refusals(top)
+        cutoffs(top, lmp)
         methane(top)
         foursite(top, lmp)
         if any((d / 'amber99sb-ildn.ff').is_dir() for d in md_forcefield.library()):

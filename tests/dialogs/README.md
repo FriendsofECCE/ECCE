@@ -25,7 +25,7 @@ srun -c 3 ctest --test-dir build-cmake -R '^dialogs$' --output-on-failure
 
 `--dump CODE` prints choices and panel contexts. `--list` lists registered
 pairs. `-v` records the context and activation settings for each probe.
-Requires Python 3.6+, wxPython for dialog collection, Perl for unported
+Requires Python 3.6+, wxPython for dialog collection (tests only; ECCE does not need it), Perl for unported
 scripts, broadwayd or Xvfb, and `build-cmake/ecce-docksplit` for Vina, and
 `build-cmake/bin/ecce-dialog` (or `ECCE_DIALOG`) for dialogs that exist only as
 .dlg (ECCE-PW). A code whose helper is missing is skipped with a note. No ECCE

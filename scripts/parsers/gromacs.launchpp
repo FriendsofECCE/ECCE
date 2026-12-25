@@ -10,8 +10,11 @@ import sys
 import tempfile
 
 import gmx_beads
+import gmx_caps
 import gmx_check
+import gmx_ends
 import gmx_ions
+import gmx_protein
 import grompp_warn
 import md_structure
 from grompp_warn import WS, fields, number
@@ -59,9 +62,12 @@ def warn_and_exit(tool, detail, original='', also=()):
     raise SystemExit(0)
 
 
-def run(cmd, cwd):
-    result = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+def run(cmd, cwd, answers=None, merged=True):
+    given = {'stdin': subprocess.DEVNULL} if answers is None else {'input': answers.encode('ascii')}
+    # the rounds of cap_answers write the same files again and again
+    env = None if answers is None else dict(os.environ, GMX_MAXBACKUP='-1')
+    result = subprocess.run(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT if merged else subprocess.DEVNULL, **given)
     out = result.stdout.decode('utf-8', 'surrogateescape')
     if os.name == 'nt':
         out = out.replace('\r\n', '\n')
@@ -88,6 +94,26 @@ def stage(work):
         # Copies also work on Windows accounts without symlink privileges.
         if not os.path.lexists(target):
             shutil.copyfile(name, target)
+
+
+def first_window(recipe):
+    """The first run of a set of umbrella windows, as a .mdp to check: the
+    others differ from it in the distance and the length only."""
+    distance, sections = '', {}
+    lines = None
+    for line in read(recipe).split('\n') if nonempty(recipe) else []:
+        if line.startswith('%'):
+            words = line.split()
+            lines = sections.setdefault(words[1], []) if words[0] == '%section' else None
+            if words[0] == '%window' and not distance:
+                distance = words[2]
+        elif lines is not None:
+            lines.append(line)
+    if not distance or not sections:
+        return recipe
+    first = '\n'.join(next(iter(sections.values()))) + '\n'
+    write('ecce_window.mdp', first.replace('@ECCE_WINDOW_DISTANCE@', distance))
+    return 'ecce_window.mdp'
 
 
 def adopt_beads(mdp):
@@ -140,10 +166,12 @@ def minff_check_cutoff(gro):
     return rc if rc > 0 else 0.5
 
 
-def check_minff(gmx):
+def check_staged(gmx, mineral=True):
+    """A system built in the editor: does grompp take it?"""
     if not nonempty('topol.gmxmin') or not nonempty('conf.gmxmin'):
         emit('This Prepare has no mineral topology yet.\n'
-             'Open it in the GROMACS Prepare editor, choose the unit cell and press Build topology.\n', sys.stderr)
+             'Open it in the GROMACS Prepare editor, choose the unit cell and press Build topology.\n' if mineral else
+             'This Prepare has no system yet.\nOpen it in the GROMACS Prepare editor and press Build.\n', sys.stderr)
         return 1
     if not gmx:
         emit("gmx is not on this machine, so grompp is not tried here; it runs on the job's machine.\n")
@@ -156,15 +184,41 @@ def check_minff(gmx):
         rc = minff_check_cutoff('conf.gmxmin')
         write(os.path.join(tmp, 'check.mdp'),
               'integrator = steep\nnsteps = 0\ncutoff-scheme = Verlet\ncoulombtype = cutoff\n'
-              'rcoulomb = {0:g}\nrvdw = {0:g}\npbc = xyz\nperiodic-molecules = yes\n'.format(rc))
+              'rcoulomb = {0:g}\nrvdw = {0:g}\npbc = xyz\n'.format(rc) +
+              ('periodic-molecules = yes\n' if mineral else ''))
         cmd = [gmx, 'grompp', '-f', 'check.mdp', '-c', 'conf.gro', '-p', 'topol.top',
                '-o', 'check.tpr', '-po', 'mdout.mdp']
         status, out = run(cmd, tmp)
         if status:
             warn_and_exit('grompp', 'command: ' + ' '.join(cmd) + '\n\n' +
                           diagnostic(out, r'^(ERROR|WARNING|Fatal error)'))
-    emit('grompp accepted the mineral topology.\n')
+    emit('grompp accepted the %s topology.\n' % ('mineral' if mineral else "system's"))
     return 0
+
+
+def ff_rtp(gmx, ff, tmp):
+    """The force field's residues, looked for where pdb2gmx looks."""
+    m = re.search(r'^Data prefix: *(.*?)(?: \(source tree\).*)?$', run([gmx, '--version'], None)[1], re.M)
+    top = os.path.join(m[1], 'share', 'gromacs', 'top') if m else ''
+    for d in [tmp] + os.environ.get('GMXLIB', '').split(os.pathsep) + [top]:
+        found = sorted(glob.glob(os.path.join(glob.escape(d), re.sub(r'\.ff$', '', ff) + '.ff', '*.rtp'))) if d else []
+        if found:
+            return '\n'.join(read(f) for f in found)
+    return ''
+
+
+def cap_answers(gmx, cmd, tmp, ff, acids):
+    """What to answer pdb2gmx's menus; a wrongly answered cap stops it, so one more chain may show each round."""
+    given = []
+    while True:
+        out = run(cmd, tmp, '\n'.join(given + ['0'] * 5000) + '\n', False)[1]
+        new, stuck = gmx_caps.answers(out, acids)
+        if stuck:
+            warn_and_exit('pdb2gmx', 'The force field {} offers no choice "None" for the capped end {}; '
+                          'choose another force field.'.format(ff, stuck[0]))
+        if new == given or (given and len(new) <= len(given)):
+            return '\n'.join(given + ['0'] * 5000) + '\n'
+        given = new
 
 
 def check_prepare(mdp, gmx):
@@ -178,7 +232,9 @@ def check_prepare(mdp, gmx):
     except OSError:
         pass
     if recipe.get('SOURCE') == 'minff':
-        return check_minff(gmx)
+        return check_staged(gmx)
+    if recipe.get('SOURCE') == 'built':
+        return check_staged(gmx, mineral=False)
     if recipe.get('SOURCE') == 'box':
         # md.gmxprep worked out the amounts; nothing here comes from a file
         emit("The recipe is accepted; the box is packed on the job's machine.\n")
@@ -188,13 +244,22 @@ def check_prepare(mdp, gmx):
         emit('Prepare needs the protein structure (a .pdb file) and it is not here.\n', sys.stderr)
         return 1
     found = gmx_check.prepare(recipe, pdbs[0])
+    new, settled, odd = gmx_protein.rewrite(read(pdbs[0]), recipe['FF'], recipe['MERGE'] not in ('', '0'))
+    new, notes = gmx_ions.rewrite(new, recipe['FF'])
+    found += [(text, False) for text in odd]
+    changed = 'ECCE changes this for pdb2gmx:\n' + ''.join('- ' + n + '\n' for n in settled) if settled else ''
     if not gmx:
+        emit(changed)
         emit("gmx is not on this machine, so pdb2gmx is not tried here; it runs on the job's machine.\n")
         warn_own(found)
         return 0
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
+        stage(tmp)      # an imported force field
         pdb = os.path.join(tmp, 'in.pdb')
-        new, notes = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])
+        new, ends = gmx_ends.rewrite(new, recipe['IGNH'] in ('', '0'))
+        caps, answers = [], None
+        if re.search(r'^(?:ATOM  |HETATM).{11}(?:' + '|'.join(gmx_caps.NAMES) + ')', new, re.M):
+            new, caps = gmx_caps.rewrite(new, ff_rtp(gmx, recipe['FF'], tmp), recipe['FF'])
         write(pdb, new)
         cmd = [gmx, 'pdb2gmx', '-f', pdb, '-ff', recipe['FF'], '-water', recipe['WATER'],
                '-o', tmp + '/c.gro', '-p', tmp + '/t.top', '-i', tmp + '/p.itp']
@@ -202,11 +267,26 @@ def check_prepare(mdp, gmx):
             cmd.append('-ignh')
         if recipe['MERGE'] not in ('', '0'):
             cmd += ['-merge', 'all']
-        status, out = run(cmd, tmp)
+        strands = recipe['FF'].startswith('charmm') and re.search(gmx_caps.STRAND_LINE, new, re.M)
+        menus = ['-ter'] if caps or strands else []
+        menus += [o for o, name in (('-asp', 'ASPH'), ('-glu', 'GLUH'))
+                  if re.search(r'^(?:ATOM  |HETATM).{11}' + name, new, re.M)]
+        if menus:
+            cmd += menus
+            answers = cap_answers(gmx, cmd, tmp, recipe['FF'], gmx_caps.acids(new))
+        status, out = run(cmd, tmp, answers)
         if status:
             warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' +
                           diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'), also=found)
-    emit('pdb2gmx accepted the structure.\n')
+    long = gmx_protein.long_bonds(out)
+    found += [(text, False) for text in long]
+    emit('pdb2gmx can run, but read the warnings about the structure below.\n' if odd or long else
+         'pdb2gmx accepted the structure.\n')
+    emit(changed)
+    if ends:
+        emit('Atoms renamed at free chain ends:\n' + ''.join('- ' + e + '\n' for e in ends))
+    if caps:
+        emit('No charge is put on these ends:\n' + ''.join('- ' + c + '\n' for c in caps))
     warn_own(found)
     return 0
 
@@ -317,6 +397,8 @@ def main(args):
         return check_prepare(mdp, gmx)
     if nonempty('run.gmxtpr'):
         return 0
+    if mdp.endswith('.gmxwin'):
+        mdp = first_window(mdp)
     missing = []
     for path, label in [(mdp, 'the run-control file ' + mdp), ('topol.top', 'the topology (topol.top)'),
                         ('conf.gro', 'the starting structure (conf.gro)')]:

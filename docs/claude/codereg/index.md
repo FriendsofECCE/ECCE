@@ -69,6 +69,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS run settings (defines, residue-name groups, barostat type, extra .mdp lines): model, md.gmxtask, ai.gromacs, and the index file written at launch](gromacs-run-settings-travel-md-gmxtask-ai-launchpp-gensub.md)
 - [Beads (#1202): a dummy atom with a type; isDummy(), and bonds that survive deleteAllBonds](beads-are-dummy-atoms-with-a-type-1202.md)
 - [Excluded nodes (#1401): excludeNodes in CONFIG, checked twice, joined to an own --exclude](excluded-nodes-slurm-1401.md)
+- [Configuration file: new settings under moreSettings, version stays 3](configuration-file-fields.md)
 - [GPUs (#526): queue .Q keys, launch_gpus, gensub -G/-g/-U, GROMACSGpu program and modules](gromacs-gpus-travel-queue-launchdata-gensub-526.md)
 - [grompp 2025.2: C-rescale does not support anisotropic coupling, Berendsen draws a warning, atom-name mismatches are warnings](grompp-2025-takes-every-barostat-pair-except-c-rescale-anisotropic.md)
 - [GROMACS periodic-molecules is a tri-state in the Interaction model, on by default only for a molecule bonded across the cell (#262, #564)](gromacs-periodic-molecules-follows-the-structure-cell.md)
@@ -78,6 +79,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [`scripts/parsers`](scripts-parsers.md)
 - [`scripts/gensub`](scripts-gensub.md)
 - [`[PROGRESS]` entries in a `.desc`: job progress, not properties (#284)](progress-parse-type-284.md)
+- [What the Progress box shows per code and run type (#970)](progress-by-code-and-run-type-970.md)
 - [xtb (xTB) is registered like MOPAC/CP2K: a one-file deck split by gensub, geometries appended to the output, orbitals, charges, vibrations and import of outside runs (#362)](xtb-code-registration-stage-1-362.md)
 - [CREST is registered like xtb: a two-part deck split by gensub, the ensemble appended to the output, relative energies as CONFREL (#682)](crest-code-registration-stage-1-682.md)
 - [CREST host and guest (#1469): the split is ecce-docksplit's, the parts are relaxed in gensub, and CREST 3.0.2 cannot hold the host](crest-host-guest-1469.md)
@@ -92,6 +94,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [LAMMPS with ClayFF and MINFF: converted from the GROMACS topology; atomipy types water hydrogens as hydroxyl (#1172)](lammps-clayff-minff-from-the-gromacs-topology-1172.md)
 - [One force field description for GROMACS and LAMMPS: read from `grompp -pp`, 1-4 terms, what is refused (#1482)](shared-force-field-description-gromacs-lammps-1482.md)
 - [LAMMPS results: the GROMACS keys and units, the unit style in a side file, a thinned dump (#1174, #1175)](lammps-results-in-the-gromacs-units-1174.md)
+- [LAMMPS theory Molecular: whose cutoffs, and what a continued run keeps (#1482, #1483)](lammps-cutoffs-of-a-prepared-system-1482.md)
 - [How a code offers its trajectory to the shared MD analyses; which GROMACS analyses still call gmx (#1484)](how-a-code-offers-its-trajectory-to-the-md-analyses-1484.md)
 - [Stages of an MD run: described once in md_stages.py; how the LAMMPS results tell them apart (#1483)](md-stages-shared-description-1483.md)
 - [LAMMPS: atoms held fixed need their own integrator group, temperature and a cell that does not change (#1483)](lammps-held-atoms-1483.md)
@@ -107,6 +110,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [QE molecular dynamics: the step vectors trail the printed positions by one step, and an md run always ends on the step limit](qe-md-step-vectors-trail-the-positions-by-one-step.md)
 - [QE molecular dynamics: FRAMETIME is stashed at the time line and published by qe.geomtrace; a .desc entry cannot span the blocks that follow it](qe-md-frame-time-is-stashed-for-the-positions-block.md)
 - [QE before 7.1 ignores the HUBBARD card with a one-line warning and runs without U](qe-hubbard-card-is-ignored-by-pw-x-before-7-1.md)
+- [The cutoff in the head of a .UPF file is not the tested one (#349)](qe-upf-head-is-not-the-tested-cutoff-349.md)
 - [QE dispersion (vdw_corr): one output label per method, all read into EDISP](qe-dispersion-correction-prints-a-different-label-per-method.md)
 - [Per-atom charge schemes: one parser helper, one panel class](atomic-charge-schemes-share-one-panel-class.md)
 - [Bond orders: BONDORDER is a table on TablePanel; ORCA and Gaussian 16 read the whole output for the distances](bond-orders-576.md)
@@ -235,8 +239,12 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [The dummy atom X has no basis, no electrons, no formula entry - and each code numbers it differently](dummy-atom-x-is-not-an-element-and-each-code-numbers-it-differently.md)
 - [Geometry constraints are edited in the Builder and stored with the calculation; the input uses them only for Geometry/GeoVib](geometry-constraints-are-edited-in-the-builder-and-stored-with-the-calculation.md)
 - [Gaussian: describe ECCE's support for it; never publish a comparison of Gaussian with another program](what-may-be-published-about-gaussian.md)
+- [GROMACS Prepare, capped ends: the number of 'None' in pdb2gmx's -ter menus differs, and a wrong answer hides the later menus](gromacs-prepare-capped-ends-and-ter-menus.md)
+- [GROMACS Prepare, free ends: pdb2gmx knows O1/O2 and HT1 only at an end that a TER line follows](gromacs-prepare-free-end-names-need-a-ter-line.md)
 - [GROMACS Prepare: gmx goes by file extension (.gmxpdb, .gmxtop are not read), every GROMOS force field draws a grompp warning, and the PDB must name its histidines](gromacs-prepare-gmx-goes-by-file-extension-and-gromos-warns.md)
 - [Build > Solvate: added atoms need residues or dumpPDB drops them; HOH residues and CRYST1 let GROMACS Prepare skip gmx solvate](builder-solvate-residues-and-cryst1-1118.md)
+- [GROMACS Prepare: what it settles in the PDB file before pdb2gmx (gaps, a chain cut by the cell ...) and what it only warns of](gromacs-prepare-what-it-settles-by-itself.md)
+- [GROMACS Prepare: "has water" is not "is solvated"; the rule, and why ions come from an index group](gromacs-prepare-crystal-waters.md)
 - [GROMACS Prepare: how its outputs reach the next task (.gmxtop, .gro, posre.itp, topol_*.itp), and the places that treat a Prepare as NWChem's](gromacs-prepare-outputs-come-back-through-the-monitor-as-job-outputs.md)
 - [GROMACS Prepare editor (gmxprepare): MDEdBase assumes an MDCompositeModel, and a tool listed in the wrong resource type opens beside NWChem's](gromacs-prepare-editor-borrows-mdedbase-but-not-its-model.md)
 - [GROMACS Prepare results: ECCE-PREPARE lines feed the Progress box and the properties; the property script is found by the first key and must print every key](gromacs-prepare-results-are-echo-lines-the-desc-reads-twice.md)
@@ -244,6 +252,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS Prepare: merged chains give one posre.itp; unmerged chains all restrain under POSRES (gensub adds POSRES_<id>); editconf -center needs -c](gromacs-prepare-per-chain-restraints-and-box-centre.md)
 - [GROMACS Prepare, mineral source with ClayFF: build flags, hidden MINFF rows, defines live in topol.top](gromacs-prepare-clayff-source.md)
 - [The Builder draws modes on the last GEOMTRACE step, so a code that reorients must deliver one (NWChem frequency-only runs did not)](geometry-and-normal-modes-share-the-codes-frame.md)
+- [Minerals are typed by ecce_minerals.py, not atomipy: where the two differ on purpose, float32 and order of sums (#1167)](ecce-minerals-replaces-atomipy-1167.md)
 - [Every release updates the bundled atomipy and min.ff](every-release-updates-bundled-atomipy-and-minff.md)
 - [ClayFF for GROMACS: unit conversions, the cao/cah R0 misprint, where atomipy's clayff() disagrees with Table 1](clayff-gromacs-conversions-and-cao-cah.md)
 - [Water already in a ClayFF input structure stays inside MIN: SPC terms in min.itp, atomipy's shifted angle list (#1470)](clayff-water-in-the-input-structure-1470.md)
@@ -272,6 +281,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [G16 traces: one structure per energy point (#947)](g16-irc-and-opt-traces-line-up-with-energies-947.md) — IRC TS frame added, signed-zero repeats, TS-search TEVEC; `parsers_g16_trace_align`
 - [ORCA IRC points and structures live (#949)](orca-irc-points-arrive-live-949.md) — frames from the followed _F/_B trajectories; vectors in run order once frames come
 - [Follow=yes: the monitor reads a File= entry as it grows (#949)](monitor-follows-growing-files-949.md) — #ECCE-FOLLOW header with byte offset; live only
+- [All umbrella windows in one job: gromacs.gmxwin, per-window state files and Join= (#1506)](umbrella-windows-in-one-job-1506.md) — Join= in a .desc; 302 told to stop against 302 crash; binary inputs
 - [Frames of a running MD job: live file, Follow=yes, Replace=yes (#752)](live-trajectory-frames-752.md) — the end trajectory replaces the live frames; no awk sprintf of a frame
 - [Release=: a last block delivered before the frequencies (#602)](release-delivers-last-blocks-before-the-frequencies-602.md) — ORCA and G16 Opt+Freq; live only, sent again at the end
 - [SCF iterations per step: side files (#706)](scf-history-side-files-706.md)
@@ -285,6 +295,9 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [xTB "Conformer search (simple)": ecce-confsearch inlined by gensub, ensemble in CREST frame format (#682)](xtb-simple-conformer-search-682.md)
 - [A code's spherical MOOrdering stops below the basis's highest shell: empty functions, every orbital view refuses (ORCA g, #861)](angular-table-below-the-basis-highest-shell-861.md)
 - [Gaussian re-contracts general contractions that share primitives: fort.7 is in its basis, not the one ECCE wrote (#863)](gaussian-recontracts-shared-primitive-contractions-863.md)
+- [Gaussian holds a value only on a line of its own](gaussian-holds-a-value-only-on-a-line-of-its-own.md)
+- [Held values are compared with the final structure in the job store, for every code](held-values-are-checked-in-the-job-store-1514.md)
+- [NWChem reads zcoord constants and then ignores them: autosym, noautoz, Stepper, a linear molecule](nwchem-lets-go-of-held-values-in-four-ways.md)
 - [Starting structure = GEOMTRACE step 0, not chemsys.mvm; structures compared by distances (#874)](stored-structure-of-a-run-calc-can-be-its-final-874.md) — link proposals when several calculations become a workflow
 - [H2 curves (#858): ORCA has no rigid scan, GuessMix per point, closed-shell CCSD gradients; Fit Morse = ecce-morse --json](h2-curves-morse-fit-and-orca-scan-facts-858.md)
 - [ORCA RI summaries need legacy keys and effective output settings (#894)](orca-ri-summary-follows-input-and-output.md)
@@ -297,6 +310,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [QE final-density guess: two .save members in a flat archive (#407)](qe-final-density-407.md)
 - [Gaussian 16 final orbitals without the checkpoint (#690)](g16-final-orbitals-from-results-h5-690.md)
 - [GROMACS umbrella sampling: windows are rate-0 copies made with createChild + addMemberAsTarget; WHAM reads tpr + pullf (#762)](gromacs-umbrella-windows-are-rate-zero-copies-and-wham-needs-pullf.md)
+- [Whether a hand-made step was set up cannot be told: warn, do not leave it out (#564)](workflow-step-not-set-up-564.md)
 - [A workflow step may store no theory: no deck, no crash (#950)](workflow-step-without-theory-950.md)
 - [Auto-run: the tick arms, Launch Ready Steps starts; no editor opens by itself (#926)](workflow-autorun-armed-by-tick-started-by-launch-926.md)
 - [Workflow autorun tests wait for replies: reused X11 window IDs exhausted the test budget (#1081)](workflow-autorun-test-waits-for-replies-1081.md)
@@ -321,6 +335,11 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A molecule stored from an XYZ has no residues, so Poses said "0 of 0 contacting" for every Docking example (#1414)](example-molecules-made-from-xyz-have-no-residues-1414.md) - regenerate with `redo_docking.py structure`; atom order and alternate locations must come back unchanged.
 - [QE band structure: two pw.x inputs in one file, split at `! ecce-bands`; qe.desc blocks must not overlap (#153)](qe-band-structure-two-runs-in-one-input-153.md)
 - [A GROMACS Martini run is shown as beads (#1201)](martini-run-shown-as-beads-1201.md) - ECCE-BEADS mark, gmx_beads.py, MdTask stores chemsys.mvm as `.beads`; atoms path unchanged.
+- [GROMACS run settings that follow the force field (#1507)](gromacs-settings-follow-the-force-field-1507.md) - one table, two families used; the two comparisons of Verify; AllBonds beside UseSHAKE; an extra .mdp line shown in the field it replaces.
+- [GROMACS Prepare SOURCE=built and the ; ECCE-RUN lines (#1204)](gromacs-prepare-built-source-and-run-lines-1204.md) - a finished system from a pack, its settings in the topology; what grompp does not catch.
+- [An analysis from a pack: `<name>.mdanalysis` (#1205, #1208)](a-packs-own-md-analysis-mdanalysis-1205.md) - offered only if the run fits; ps on the command line, ns in the panel; why it can be missing without a message.
 - [ORCA NEB-TS prints partial charges, the parser reads the TS block (#465)](orca-neb-ts-prints-and-parses-partial-charges-465.md) — checked with ORCA 6.1.1; options stay in NEB-TS.
 - [GROMACS checks that need no GROMACS](gromacs-own-checks-are-one-script-for-verify-and-launch.md) - gmx_check.py, for Verify and Launch
 - [LAMMPS machine-learned potentials: SNAP needs its ZBL part, and what each LAMMPS can run (#1177)](lammps-machine-learned-potentials-1177.md)
+- [Reading GROMACS energy files (.edr) without gmx (#1146)](gromacs-energy-files-are-read-by-mdanalysis-1146.md) - precision, versions, whose averages, blocks
+- [Several chains and the periodic box; what needs gmx (#1146)](chains-of-a-protein-and-the-periodic-box-1146.md) - gmx gyrate/rms leave each chain in its written image; a pulled chain near half the box

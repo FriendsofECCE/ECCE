@@ -41,11 +41,9 @@ string TailSource::script(const string& path, int lines)
          "kill $t 2>/dev/null\n";
 }
 
-bool TailSource::open(const string& machineName, const string& shell,
-                      const string& user, const string& path, int lines,
-                      string& error, bool* missing)
+bool TailSource::loginFor(const string& machineName, const string& shell,
+                          const string& user, RCommandLogin& l, string& error)
 {
-  close();
   RefMachine* m = RefMachine::refLookup(machineName);
   if (!m) {
     error = "Machine \"" + machineName + "\" is not currently registered.";
@@ -53,10 +51,28 @@ bool TailSource::open(const string& machineName, const string& shell,
   }
   // The same login every other operation on this machine makes; an empty
   // password lets RCommand take it from AuthCache or ask through passdialog.
-  RCommand* rc = new RCommand(m->fullname(), shell, m->shell(), user, "",
-                              m->frontendMachine(), m->frontendBypass(),
-                              m->shellPath(), m->libPath(), m->sourceFile());
-  return start(rc, path, lines, error, missing);
+  l = RCommandLogin();
+  l.machine = m->fullname();
+  l.remShell = shell;
+  l.locShell = m->shell();
+  l.user = user;
+  l.frontend = m->frontendMachine();
+  l.frontendBypass = m->frontendBypass();
+  l.shellPath = m->shellPath();
+  l.libPath = m->libPath();
+  l.sourceFile = m->sourceFile();
+  delete m;
+  return true;
+}
+
+bool TailSource::open(const string& machineName, const string& shell,
+                      const string& user, const string& path, int lines,
+                      string& error, bool* missing)
+{
+  close();
+  RCommandLogin l;
+  return loginFor(machineName, shell, user, l, error) &&
+         start(l.open(), path, lines, error, missing);
 }
 
 bool TailSource::start(RCommand* rcmd, const string& path, int lines,

@@ -1877,11 +1877,109 @@ bool Fragment::makeMoleculesWhole(bool foldIntoCell)
 }
 
 
+// An atom that can take part in a bond: not a nub, a ghost or a hidden one.
+static bool takesBonds(const TAtm* atom, int nub, bool overrideIsDisplayed)
+{
+  const int num = atom->atomicNumber();
+  return num != 0 && num != nub &&
+         (overrideIsDisplayed || atom->displayStyle().isDisplayed());
+}
+
+
+// Whether the atom is bonded to a real atom (a nub does not count).
+static bool hasNeighbour(TAtm* atom, int nub)
+{
+  const vector<TBond*>& bonds = atom->bondList();
+  for (size_t b = 0; b < bonds.size(); b++) {
+    const TAtm* other = bonds[b]->atom1() == atom ? bonds[b]->atom2()
+                                                  : bonds[b]->atom1();
+    if (other->atomicNumber() != nub) return true;
+  }
+  return false;
+}
+
+
+// H2: two hydrogens within reach that have no other neighbour.  Contacts
+// between bonded hydrogens stay contacts, and three hydrogens within reach of
+// one another (H3+) get no bond, because no pair of them is the molecule.
+// Runs after the other bonds are made.
+static void bondHydrogenMolecules(Fragment& frag, LinkCellList& cells,
+                                  double reach, int nub,
+                                  bool overrideIsDisplayed)
+{
+  const int nAtoms = frag.numAtoms();
+  const int* next = cells.getLinkCellList();
+  const int* header = cells.getHeader();
+  // The only hydrogen within reach; -1 for none, -2 for several.
+  vector<int> partner(nAtoms, -1);
+  for (int i = 0; i < nAtoms; i++) {
+    TAtm* atom = frag.atomRef(i);
+    if (atom->atomicNumber() != 1 ||
+        !takesBonds(atom, nub, overrideIsDisplayed) ||
+        hasNeighbour(atom, nub)) continue;
+    MPoint p1, p2;
+    p1.xyz(atom->coordinates());
+    const int ix = cells.xIndex(p1.x());
+    const int iy = cells.yIndex(p1.y());
+    const int iz = cells.zIndex(p1.z());
+    for (int kx = cells.ixMin(ix); kx <= cells.ixMax(ix); kx++)
+      for (int ky = cells.iyMin(iy); ky <= cells.iyMax(iy); ky++)
+        for (int kz = cells.izMin(iz); kz <= cells.izMax(iz); kz++)
+          for (int j = header[cells.getCellIndex(kx, ky, kz)]; j >= 0;
+               j = next[j]) {
+            if (j == i || frag.atomRef(j)->atomicNumber() != 1) continue;
+            p2.xyz(frag.atomRef(j)->coordinates());
+            p2.subtract(p1);
+            if (p2.lengthSqr() <= reach * reach)
+              partner[i] = partner[i] == -1 ? j : -2;
+          }
+  }
+  for (int i = 0; i < nAtoms; i++) {
+    const int j = partner[i];
+    if (j > i && partner[j] == i) frag.addBond(i, j, 1.0);
+  }
+}
+
+
+// Li2, LiH and their heavier relatives as a molecule of two atoms.  The radii
+// of the alkali metals in the table suit ions, so that salts and crystals are
+// drawn without bonds; a lone pair takes the covalent radii (Cordero 2008).
+static void bondAlkaliPair(Fragment& frag, int nub, bool overrideIsDisplayed)
+{
+  vector<int> pair;
+  double reach = 0.;
+  bool alkali = false;
+  for (int i = 0; i < frag.numAtoms(); i++) {
+    const TAtm* atom = frag.atomRef(i);
+    if (atom->atomicNumber() == nub) continue;
+    if (pair.size() == 2 || !takesBonds(atom, nub, overrideIsDisplayed)) return;
+    switch (atom->atomicNumber()) {
+      case 1:  reach += 0.31; break;
+      case 3:  reach += 1.28; alkali = true; break;
+      case 11: reach += 1.66; alkali = true; break;
+      case 19: reach += 2.03; alkali = true; break;
+      default: return;
+    }
+    pair.push_back(i);
+  }
+  if (pair.size() != 2 || !alkali || frag.bond(pair[0], pair[1]) != 0) return;
+  reach *= 1.15;
+  MPoint p1, p2;
+  p1.xyz(frag.atomRef(pair[0])->coordinates());
+  p2.xyz(frag.atomRef(pair[1])->coordinates());
+  p2.subtract(p1);
+  if (p2.lengthSqr() <= reach * reach) frag.addBond(pair[0], pair[1], 1.0);
+}
+
+
 /**
  * Simply check distance between atoms to see if less than
  * some scale of the sum of the two atom's radii.
  *   1. sum covalent radii of two atoms
  *   2. check this vs. the distance between the atoms.
+ *   3. two hydrogens only when neither has another neighbour (H2), and an
+ *      alkali metal with itself or hydrogen only as a molecule of two atoms;
+ *      neither in a structure with a lattice.
  *   There are lots of magic numbers here that should be fixed!
  *
  * NOTE: This must be implemented carefully or the performance degrades
@@ -1958,7 +2056,7 @@ void Fragment::addCovalentBonds(bool overrideIsDisplayed)
       jtag = atm2->atomicNumber();
       if (jtag != ghost && jtag != nub) {
  
-     // Never bond Hydrogens to each other
+     // Hydrogens wait for bondHydrogenMolecules()
 
         if (itag != 1 || jtag != 1) { 
 
@@ -2009,7 +2107,7 @@ void Fragment::addCovalentBonds(bool overrideIsDisplayed)
               jtag = atm2->atomicNumber();
               if (jtag != ghost && jtag != nub) {
 
-             // Never bond Hydrogens to each other
+             // Hydrogens wait for bondHydrogenMolecules()
 
                 if (itag != 1 || jtag != 1) {
 
@@ -2029,6 +2127,13 @@ void Fragment::addCovalentBonds(bool overrideIsDisplayed)
         }
       }
     }
+  }
+  // Molecules only: crystals and boxes of an MD run keep the plain rule.
+  if (getLattice() == 0) {
+    const double reachHH = 2.0 * tpt.covalentRadius(1) *
+                           tpt.covalentRadiusTolerance(1);
+    bondHydrogenMolecules(*this, cellList, reachHH, nub, overrideIsDisplayed);
+    bondAlkaliPair(*this, nub, overrideIsDisplayed);
   }
   atoms->clear();
   delete atoms;
@@ -6079,15 +6184,20 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
       for (idx=0; idx<cnt; idx++) {
         cptr = buf;
         atm = p_atoms[idx];
-        Residue::Coupling coupling = atm->getResidue()->couplingInfo();
-        if (coupling == Residue::MONOMER) {
-          cptr[0] = 'M';
-        } else if (coupling == Residue::TAIL) {
+        //  One residue anywhere makes this a PDB list, but a fragment can hold
+        //  atoms without one -- a protein with a molecule built or read beside
+        //  it, as a docking set-up has.  Every other field below reads as blank
+        //  through TAtm; this one dereferenced the residue and died (#1373).
+        Residue *res = atm->getResidue();
+        Residue::Coupling coupling = res ? res->couplingInfo() : Residue::MONOMER;
+        if (coupling == Residue::TAIL) {
           cptr[0] = 'T';
         } else if (coupling == Residue::HEAD) {
           cptr[0] = 'H';
         } else if (coupling == Residue::INTERIOR) {
           cptr[0] = 'I';
+        } else {
+          cptr[0] = 'M';
         }
         cptr++;
         strncpy(cptr," ",1);

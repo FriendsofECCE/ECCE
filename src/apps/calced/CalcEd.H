@@ -85,6 +85,7 @@ class CalcEd: public CalcEdGUI,
     wxMenuBar *GetMenuBar() const;
     /// The frame's sizer, also while it is in the tab's page.
     wxSizer *mainSizer() const;
+    void layoutBoxes();
     // Parent for controls made after the window moved into a tab: a child
     // of the hidden frame would never show.
     wxWindow *clientParent();
@@ -249,6 +250,15 @@ class CalcEd: public CalcEdGUI,
     void refreshAllFields();
     void refreshChemSysFields();
     void refreshChemSysThumb();
+    //  Ask the thumbnail renderer for a picture of this calculation's
+    //  structure, once: a calculation stored by anything but the Builder
+    //  (docking set-up, an import) has none, and the box showed the plain
+    //  icon with no structure in it (#1421).
+    void requestChemSysThumb();
+    //  "stored=<yes|no|empty> shown=<thumbnail|icon> size=<w>x<h> ink=<n>":
+    //  what the Chemical System box draws, for the check that it is a picture
+    //  of the structure and not a blank square (#1421).
+    std::string chemSysThumbInfo();
     void refreshBasisSetFields();
     void refreshDetailsFields();
 
@@ -280,7 +290,6 @@ class CalcEd: public CalcEdGUI,
     void urlChangeNotify(const string& topic) const;
     void publishVinaBox() const;
     bool generateInput(const bool& paramFlag);
-    bool inputEditedByHand();
     bool p_keepHandInput = false;   // set by doSave: leave the input alone
 
     wxWindowID doClose(const bool& allowCancel=true);
@@ -303,14 +312,13 @@ class CalcEd: public CalcEdGUI,
     void startApp(int id, int force, const string& url) const;
     void startApp(const string& app, int force, const string& url) const;
     
-    string buildTheoryRuntypeArgs(const bool& isTheory) const;
+    vector<string> buildTheoryRuntypeArgs(const bool& isTheory) const;
     void getOrbitalParams(int &electrons, int &spin, int &frozenOrbs,
                        int &occupiedOrbs, int &virtualOrbs,
                        int &normalModes) const;
     unsigned long getCoreElectrons(const unsigned long atomicNumber) const;
 
     // wxPython IPC functions
-    bool launchDetachedApp(const string& cmd);
     void startTheoryApp(const bool& localInitFlag);
     void startRuntypeApp(const bool& localInitFlag);
     void OnTheoryIPC(wxSocketEvent& event);
@@ -475,6 +483,7 @@ class CalcEd: public CalcEdGUI,
     CalcEdMessages *messages() const { return p_msgs; }
 
   private:
+    friend class CalcEdMessages;
     friend class SetupArea;
     friend class BasisPanel;
     SetupArea *p_setupArea = nullptr;
@@ -493,6 +502,7 @@ class CalcEd: public CalcEdGUI,
 
     WxFeedback *p_feedback;
     EcceTool   *p_builderTool;
+    std::map<std::string, long> p_thumbAsked;   // calculation -> when the renderer was asked
     // The "Results" box under the buttons once the job is submitted: the
     // Viewer icon, and Terminate (job live) or Duplicate and Reset (ended).
     wxStaticBoxSizer *p_resultsRow = nullptr;
@@ -579,6 +589,8 @@ class CalcEd: public CalcEdGUI,
     /** The generator's facts about the last input file: the code's name on
         the first line, so that another code chosen since hides them. */
     string p_inputFacts;
+    /** Its recommendations, in the same form; shown in the details dialogs. */
+    string p_inputHints;
 
     /** What the QST structure mapping did, from the last generation; empty
      *  for any other run type. */
@@ -609,6 +621,7 @@ class CalcEd: public CalcEdGUI,
      *  not just this session.  Store never writes to a calculation
      *  that is read-only. */
     void writeVinaAutoNote() const;
+    void writeHints() const;
     void storeInputGenWarnings();
     void loadInputGenWarnings();
 
@@ -650,6 +663,8 @@ class CalcEd: public CalcEdGUI,
     // The Vina note's file, beside the restore file: kept after that file is
     // deleted at #INITIALIZED, since the dialog polls it while it is open.
     string            p_runtypeNotePath;
+    string            p_theoryHintsPath;
+    string            p_runtypeHintsPath;
     wxDatagramSocket *p_runtypeInSocket;
     unsigned short    p_runtypeInPort;
     bool              p_runtypeInFlag;

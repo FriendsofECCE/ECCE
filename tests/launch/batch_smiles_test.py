@@ -175,6 +175,17 @@ def main():
         checkMade(folder, urls)
         rc, out = s.run([os.path.join(s.home, "bin", "ecce-batch-smiles"), folder, table])
         check("a calculation of that name exists" in out, "a second run makes no duplicates")
+        #  No session of that name: made, but not launched, and the exit says so.
+        one = os.path.join(work, "one.csv")
+        with open(one, "w") as h:
+            h.write("name,SMILES\n" + ",".join(ROWS[0][:2]) + "\n")
+        rc, out = s.run([os.path.join(s.home, "bin", "ecce-batch-smiles"), "--replace",
+                         "--json", "--launch", folder, one], timeout=300,
+                        extra={"ECCE_SESSION_ID": "no-such-session"})
+        js = [l for l in out.splitlines() if l.startswith("{")]
+        made = json.loads(js[0]).get("made") if js else None
+        check(rc == 1 and made == 1, "a --launch that fails ends with 1 (rc %s, made %s)"
+              % (rc, made))
         rc, out = s.run([os.path.join(s.home, "bin", "ecce-batch-smiles"), "--replace",
                          "--json", "--response", "IC50 (uM)", "--response", "logP",
                          folder, table], timeout=300)

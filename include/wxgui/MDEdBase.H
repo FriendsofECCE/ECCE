@@ -76,6 +76,7 @@ class MDEdBase: public MDEdBaseGUI,
       virtual bool isUnsavedState();
       virtual WxFeedback& getFeedback();
       virtual void notifyChange();
+      virtual string extraMdpValue(const string& key) const;
 
 
       // FeedbackSaveHandler virtuals
@@ -112,6 +113,12 @@ class MDEdBase: public MDEdBaseGUI,
 
       /** The GROMACS inputs (topology, structure) changed: recheck Launch. */
       void gromacsInputsChanged();
+      /**
+       * While the settings are the defaults, take those the topology asks for
+       * (its "; ECCE-RUN" lines) into the model, and say so.  True when the
+       * model changed.
+       */
+      bool takeRunSettings(bool store);
       /** A structure was attached; an endless molecule defaults to periodic molecules. */
       void gromacsStructureAttached(bool endless);
 
@@ -159,6 +166,7 @@ class MDEdBase: public MDEdBaseGUI,
 
       /** Last state updateDisabledState saw (per window, not per process). */
       int p_lastState;
+      bool p_windowsSaid = false;
 
       /** Returns the app name that is the name in the resource registry. */
       virtual string getAppName() const = 0;
@@ -214,6 +222,7 @@ class MDEdBase: public MDEdBaseGUI,
       wxWindow *p_verify;   // shown for a code with checks
       bool p_launchWanted;
       bool p_inputsWarned = false;  // the message area shows the missing-inputs warning
+      bool p_checkedBuilt = false;  // Verify used the system as Prepare built it
 
       /** The panels the current model carries, set by initializeModel(). */
       vector<MDCompositeModel::GUIPanel> p_panelSet;

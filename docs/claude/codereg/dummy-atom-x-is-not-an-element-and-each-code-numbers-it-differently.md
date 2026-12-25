@@ -38,3 +38,6 @@ NWChem cannot combine a fixed atom with a bond/angle/torsion constraint (#306, r
 optimizer stops with "cartesian constraints+internals". `ai.nwchem` therefore leaves
 autoz on whenever there is a zcoord (loud failure), and Verify reports the combination.
 A spring restraint with a zcoord angle does hold.
+
+`ai.gauss16` refuses a held or scanned value that names a dummy (#1514): the shifted
+number is that of the next real atom, which Gaussian then held without a word.

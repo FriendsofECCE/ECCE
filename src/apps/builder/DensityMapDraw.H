@@ -17,6 +17,8 @@ struct DensityMapLayout
   wxRect frame;
   std::vector<wxRect> uTicks, vTicks;   // tick labels below / left of the frame
   std::vector<wxRect> legend;       // the legend's texts
+  std::vector<wxRect> side;         // the level names right of the plot
+  wxString title;                   // as drawn
   std::vector<wxRect> labels;       // atom labels drawn, named in `labelled`
   std::vector<std::string> labelled;
 };

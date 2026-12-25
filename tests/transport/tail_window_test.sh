@@ -16,7 +16,7 @@ mkdir -p "$tmp/run dir"
 printf 'line one\nline two\nTAILLINE\n' > "$out"
 export ECCE_HOME="$tmp/ecce" ECCE_REALUSERHOME="$tmp/home" \
        ECCE_REALUSER=${ECCE_REALUSER:-${USER:-nobody}} OUT="$out"
-xvfb-run -a -s "-screen 0 1024x768x24" ${TAIL_GDB:-} \
+xvfb-run -a -s "-screen 0 1024x768x24 -noreset" ${TAIL_GDB:-} \
   "$bin" tlocal - "$out" "${png:-$tmp/tail.png}" 'echo "$TAIL_MARKER" >> "$OUT"'
 rc=$?
 if pgrep -f -- "tail -n [0-9]* -F -- $out" >/dev/null; then

@@ -9,6 +9,9 @@ import math
 import os
 import re
 
+from pw_grid import INSULATOR, METAL
+from qe_sssp import CUTOFFS
+
 DECK = ''          # path of the deck, set by verifyinput, to find pseudo_dir
 
 KINDS = {'i': 'an integer', 'r': 'a number', 'l': '.true. or .false.', 's': 'text in quotes'}
@@ -108,16 +111,26 @@ def valence(path):
     return number(m.group(1)) if m else None
 
 
-def suggestedCutoff(path):
-    """The wavefunction cutoff (Ry) the head of a .UPF file suggests, or None."""
+def suggestedCutoff(path, kind='wfc'):
+    """The cutoff (Ry) for the wavefunctions ('wfc') or the charge density ('rho'): the
+    tested one of an SSSP file, else what the head of the .UPF file suggests, or None."""
+    tested = CUTOFFS.get(os.path.basename(path).lower())
+    if tested and os.path.exists(path):
+        return float(tested[kind == 'rho'])
+    return headCutoff(path, kind)
+
+
+def headCutoff(path, kind='wfc'):
+    """What the head of the .UPF file suggests, or None."""
     try:
         with open(path, 'rb') as handle:
             text = handle.read(20000).decode('latin-1')
     except OSError:
         return None
-    m = re.search(r'wfc_cutoff\s*=\s*"\s*([^"\s]+)', text) or \
-        re.search(r'Suggested minimum cutoff for wavefunctions:\s*(\S+?)\.?\s*Ry', text) or \
-        re.search(r'^\s*(\S+)\s+\S+\s+Suggested cutoff for wfc', text, re.M)
+    word, column = ('wavefunctions', r'(\S+)\s+\S+') if kind == 'wfc' else ('charge density', r'\S+\s+(\S+)')
+    m = re.search(kind + r'_cutoff\s*=\s*"\s*([^"\s]+)', text) or \
+        re.search(r'Suggested minimum cutoff for ' + word + r':\s*(\S+?)\.?\s*Ry', text) or \
+        re.search(r'^\s*' + column + r'\s+Suggested cutoff for wfc', text, re.M)
     return number(m.group(1)) if m else None
 
 
@@ -283,12 +296,16 @@ def part(lines, base, finding):
     if folder and wfc is not None and wfc >= 10:
         if not folder.startswith('/'):
             folder = os.path.join(os.path.dirname(DECK or '.'), folder)
-        asks = [(suggestedCutoff(os.path.join(folder, w[2])) or 0, w[0]) for _, w in species if len(w) > 2]
-        # Of the SSSP 1.3 (PBE, efficiency) files that name a cutoff, silicon's tested value
-        # lies furthest below it: 30 of 44 Ry, 0.69.  All others are above 0.8.
-        if asks and wfc < 0.65 * max(asks)[0]:
-            say('UNSURE', at(system, 'ecutwfc'), 'cutoff', 'ecutwfc = {:g} Ry is low for {}: its pseudopotential file '
-                'suggests {:g} Ry.  Raise it, or check that the result no longer changes with a higher one.'.format(
+        # A warning needs a cutoff low by the tested value and by the head of the file:
+        # they differ both ways (Si 30 and 44 Ry, Cu 90 and 45).
+        asks = []
+        for path, label in [(os.path.join(folder, w[2]), w[0]) for _, w in species if len(w) > 2]:
+            best = suggestedCutoff(path) or 0
+            if wfc < 0.65 * min(best, headCutoff(path) or best):
+                asks.append((best, label))
+        if asks:
+            say('UNSURE', at(system, 'ecutwfc'), 'cutoff', 'ecutwfc = {:g} Ry is low for {}: {:g} Ry is recommended for '
+                'its pseudopotential file.  Raise it, or check that the result no longer changes with a higher one.'.format(
                     wfc, max(asks)[1], max(asks)[0]))
 
     # occupations and electrons
@@ -392,9 +409,9 @@ def part(lines, base, finding):
         if grid:
             # Smearing alone does not make a metal: quartz is often run with it.
             metal = occ == 'smearing' and elems and all(e in METALS for e in elems)
-            target = 50.0 if metal else 25.0
+            target = METAL if metal else INSULATOR
             # A metal: coarser than 0.30/A, the "fast" protocol for tests in Nascimento et al.,
-            # npj Comput. Mater. 2026, 12, 272.  Others need far fewer: half the rule's number.
+            # npj Comput. Mater. 2026, 12, 272.  Warned only well below the recommendation.
             least = 21.0 if metal else 12.5
             coarse = ['{} ({} x {:.1f} \u00c5)'.format('abc'[i], n, x[0]) for i, (n, x) in enumerate(zip(grid, axes))
                       if x[1] <= 4.5 and n * x[0] < least]

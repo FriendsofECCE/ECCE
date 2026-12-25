@@ -342,6 +342,16 @@ LaunchBatch::Plan LaunchBatch::plan(TaskJob *task, const Target& target)
     notes.push_back("no run directory stored: using " + l.rundir);
   }
   if (l.rundir.empty()) { p.problem = "no run directory stored"; return p; }
+  // Without it ssh would log in with the name on this computer.
+  if (l.user.empty() && prefs->isOptionSupported("UN") &&
+      prefs->getUsername().empty() && !rgst->noRemoteAccess() &&
+      RCommand::isRemote(rgst->fullname(), l.remoteShell, l.user)) {
+    p.problem = "no user name for " + l.machine;
+    return p;
+  }
+  if (prefs->isOptionSupported("AA") && l.account.empty() &&
+      prefs->getAllocationAccount().empty())
+    notes.push_back("no project (account) set for " + l.machine);
   if (target.procs > 0) {
     unsigned long minP, maxP, dflt;
     procLimits(rgst, l.queue, minP, maxP, dflt);
@@ -624,6 +634,8 @@ bool LaunchBatch::Job::step()
 }
 string LaunchBatch::Job::message() const
 { return p_launch ? p_launch->message() : string(); }
+string LaunchBatch::Job::settingsNote() const
+{ return p_launch ? p_launch->settingsNote() : string(); }
 string LaunchBatch::Job::takeWarning()
 {
   string w = p_launch->launchWarning();

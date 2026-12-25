@@ -13,4 +13,6 @@ symmetry group, electron/orbital/normal-mode counts). So no
 per-element UI is possible in a dialog — anything element-dependent
 (QE's pseudopotential-per-species being the live case) has to be
 resolved in `ai.<code>`, which does read the `.frag`. Worth knowing
-before designing any such dialog.
+before designing any such dialog. To *show* something that depends on the
+structure, let the generator send a hint line
+(generator-facts-in-the-notes-395.md, #349).

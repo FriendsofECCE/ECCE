@@ -13,6 +13,7 @@ import re
 import sys
 
 from ai_common import Generator, main, numeric
+from pw_grid import hints, recommend
 from pw_lattice import det, route
 from eccepw_tables import METALS, PBE, TABLES  # noqa: F401
 
@@ -170,9 +171,22 @@ class EccePw(Generator):
             lines.append('# %s: calculated as if not magnetic' % ', '.join(magnetic))
         lines.append('cutoff %.10g ry' % self.cutoff)
         scheme = self.choice('ES.Theory.PW.KPointScheme', 'Monkhorst-Pack grid',
-                             ('Monkhorst-Pack grid', 'Gamma point only'))
+                             ('Automatic (from the cell)', 'Monkhorst-Pack grid', 'Gamma point only'))
+        best, why = recommend(self.cell, [xyz for _, xyz in self.atoms], self.metal)
+        table = TABLES[self.functional]
+        asks = sorted(((2.0 * table[k][LEVELS['Normal']], k) for k in self.kinds), reverse=True)
+        for key, text in hints(best, why) + [
+                ('cutoff', 'Recommended: %g Ry' % asks[0][0]),
+                ('cutoff-why', 'Normal: the highest of ' + ', '.join('%s %g' % (k, c) for c, k in asks[:4]) +
+                 (', ...' if len(asks) > 4 else ''))]:
+            sys.stderr.buffer.write(('ai.eccepw hint [%s]: %s\n' % (key, text)).encode('utf-8'))
+        # Automatic puts the dialog's numbers back to 4 4 4 without offsets: others were given by hand.
+        typed = [self.text('ES.Theory.PW.KPointsNk%d' % i, '4') != '4' or
+                 self.text('ES.Theory.PW.KPointsSk%d' % i, '0') != '0' for i in (1, 2, 3)]
         if scheme == 'Gamma point only':
             lines.append('kpoints 1 1 1')
+        elif scheme.startswith('Automatic') and not any(typed):
+            lines.append('kpoints %d %d %d' % tuple(best))
         else:
             grid = [self.count('ES.Theory.PW.KPointsNk%d' % i, '4', 'k-point grid n%d' % i) for i in (1, 2, 3)]
             offset = [self.count('ES.Theory.PW.KPointsSk%d' % i, '0', 'offset s%d' % i, 0) for i in (1, 2, 3)]

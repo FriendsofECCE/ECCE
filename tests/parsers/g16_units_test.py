@@ -44,6 +44,7 @@ UNITS = {
     "EXCIENERGY": "eV", "EXCIOSC": "f",
     "THERMOTEMP": "Kelvin", "THERMOPRES": "atm",
     "CODEBASIS": "NA", "SOLVMODEL": "NA", "THERMOSIGMA": "NA",
+    "SCFITERVEC": "NA", "SCFCONVVEC": "NA",   # a count and 1 or 0
 }
 # Energies (and Gaussian's legacy RMSDP label, a density change)
 for k in ("ESCF", "ESCFVEC", "TE", "TEVEC", "KE", "NNREPUL", "DELTAE", "RMSDP",

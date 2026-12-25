@@ -879,6 +879,15 @@ void Builder::guardSashDrag()
         break;
       }
     }
+    //  The list may be dragged lower than the rows it opened with.
+    wxAuiPaneInfo &index = p_mgr.GetPane(static_cast<wxWindow*>(p_index));
+    if (index.IsOk() && index.IsShown() && !index.IsFloating() &&
+        !p_folded.count(p_index) && p_panelMode == PANELS_DETAIL &&
+        x >= index.rect.x && x < index.rect.GetRight()) {
+      p_indexPressed = index.rect.height;
+      index.MinSize(wxSize(index.min_size.x,
+          std::min(index.min_size.y, p_index->preferredHeight(3))));
+    }
     //  AUI shares the dock among whole panes, caption and border included.
     wxAuiPaneInfoArray &all = p_mgr.GetAllPanes();
     for (size_t i = 0; i < all.GetCount(); ++i) {
@@ -1252,39 +1261,54 @@ int Builder::indexProportion() const
 
 //  Rows the Properties list keeps visible while a panel is open below it.
 static const int INDEX_ROWS_KEPT = 8;
+//  The same while the open panel needs the room for its plot.
+static const int INDEX_ROWS_PLOT = 5;
 
-//  Height `panel` needs to show `rows` rows of its first shown table, or -1
-//  without one or before it is laid out.  A table panel (MOs) at its floor
-//  shows controls and no rows, so the list yields to this first.
-static int tableRowsHeight(wxWindow *panel, int rows)
+//  The same while the open panel needs the room for its table's rows.
+static const int INDEX_ROWS_TABLE = 4;
+//  Table rows an open panel shows before the list keeps more than those.
+static const int TABLE_ROWS_WANTED = 8;
+
+//  Height `panel` needs to show `rows` rows of its first shown table (all of
+//  them if it has fewer), or -1 without one or before it is laid out.  A
+//  table panel (MOs) at its floor shows controls and no rows, so the list
+//  yields to this first.  With `growing` a table of a fixed height counts as
+//  none: a higher pane would only give it empty space below.
+static int tableRowsHeight(wxWindow *panel, int rows, bool growing = false)
 {
   std::vector<wxWindow*> todo(1, panel);
   while (!todo.empty()) {
     wxWindow *w = todo.back();
     todo.pop_back();
     wxGrid *g = dynamic_cast<wxGrid*>(w);
-    if (g && g->IsShownOnScreen()) {
-      const int rowH = std::max(1, g->GetDefaultRowSize());
+    wxListCtrl *l = growing ? dynamic_cast<wxListCtrl*>(w) : 0;
+    if ((g || (l && l->InReportView())) && w->IsShownOnScreen()) {
+      if (growing) {
+        wxSizer *sizer = w->GetContainingSizer();
+        wxSizerItem *item = sizer ? sizer->GetItem(w) : 0;
+        if (item && item->GetProportion() == 0) return -1;
+      }
+      int have = 0, rowH = 0, tableH = 0;
+      if (g) {
+        have = g->GetNumberRows();
+        rowH = have > 0 ? g->GetRowSize(0) : g->GetDefaultRowSize();
+        tableH = g->GetGridWindow()->GetClientSize().y;
+      } else {
+        wxRect r;
+        have = l->GetItemCount();
+        if (have < 1 || !l->GetItemRect(l->GetTopItem(), r)) return -1;
+        rowH = r.height;
+        tableH = l->GetClientSize().y - std::max(0, r.y);
+      }
+      rowH = std::max(1, rowH);
       if (panel->GetSize().y < 4 * rowH) return -1;
-      return panel->GetSize().y - g->GetGridWindow()->GetClientSize().y
-             + rows * rowH;
+      if (have > 0) rows = std::min(rows, have);
+      return panel->GetSize().y - tableH + rows * rowH;
     }
     for (wxWindowList::compatibility_iterator n = w->GetChildren().GetFirst();
          n; n = n->GetNext()) todo.push_back(n->GetData());
   }
   return -1;
-}
-
-//  Height the MOs panel needs to keep its shown graph at the graph's own
-//  minimum size, or -1 in the table view or before it is laid out.  At the
-//  80 px floor a 1366x768 Builder left the energy-level graph 81 px tall.
-static int graphFloorHeight(wxWindow *panel)
-{
-  MoPanel *mo = dynamic_cast<MoPanel*>(panel);
-  if (!mo) return -1;
-  wxWindow *plot = mo->shownGraph();
-  if (!plot || plot->GetSize().y <= 0) return -1;
-  return panel->GetSize().y - plot->GetSize().y + plot->GetMinSize().y;
 }
 
 void Builder::sizeIndexPane()
@@ -1314,14 +1338,50 @@ void Builder::sizeIndexPane()
     const int room = columnH - (tabs.IsOk() ? tabs.min_size.y + 12 : 46);
     const int caption =
         p_mgr.GetArtProvider()->GetMetric(wxAUI_DOCKART_CAPTION_SIZE);
+    if (open->plotRoomHeight() < 0) open->Layout();
     const int need = std::max(std::max(80, open->minimumHeight()),
                               std::max(tableRowsHeight(open, 3),
-                                       graphFloorHeight(open)));
-    const int kept = std::min(p_index->preferredHeight(INDEX_ROWS_KEPT),
-        std::max(p_index->preferredHeight(3), room - need - 2 * caption));
-    cap = std::max(kept, std::min(cap, room - open->openingHeight()));
+                                       open->plotRoomHeight()));
+    const int least = p_index->preferredHeight(
+        open->plotRoomHeight() > 0 ? INDEX_ROWS_PLOT : 3);
+    int kept = std::min(p_index->preferredHeight(INDEX_ROWS_KEPT),
+        std::max(least, room - need - 2 * caption));
+    int opening = open->openingHeight();
+    //  A table worth reading comes before the list's last rows: the list
+    //  scrolls as well.  A plot panel has its own rule (plotRoomHeight).
+    const int table = open->plotRoomHeight() > 0 ? -1
+        : tableRowsHeight(open, TABLE_ROWS_WANTED, true);
+    if (table > 0) {
+      kept = std::min(kept,
+          std::max(p_index->preferredHeight(INDEX_ROWS_TABLE),
+                   room - table - 2 * caption));
+      opening = std::max(opening, table + 2 * caption);
+    }
+    cap = std::max(kept, std::min(cap, room - opening));
+    //  A place the user gave the divider stays, for the next panels too.
+    if (p_indexPressed > 0 && pane.dock_proportion > 1 &&
+        pane.dock_proportion < 100000 &&
+        abs(pane.rect.height - p_indexPressed) > 3) {
+      p_indexWish = pane.rect.height;
+    }
+    p_indexPressed = 0;
+    if (p_indexWish > 0) {
+      cap = std::max(p_index->preferredHeight(3),
+                     std::min(p_indexWish, room - 2 * caption - 150));
+    }
+    //  A panel with a plot scrolls and gets what the list leaves, so its
+    //  floor is low: a higher one than the room there is would be drawn past
+    //  the window's edge, and the divider could not be dragged down.
+    if (open->plotRoomHeight() > 0 && detail.dock_proportion < 300000) {
+      const int floor = std::max(80, std::min(open->minimumHeight(), 150));
+      if (detail.min_size.y != floor) {
+        detail.MinSize(wxSize(detail.min_size.x, floor));
+        open->setPaneMinHeight(floor);
+      }
+    }
   }
-  const int height = std::min(p_index->preferredHeight(1000), cap);
+  const int height = p_indexWish > 0 && open ? cap
+      : std::min(p_index->preferredHeight(1000), cap);
   p_indexSized = true;
   const int share = indexProportion();
   if (pane.min_size.y == height && pane.dock_proportion == share) return;
@@ -1407,6 +1467,7 @@ void Builder::setPanelMode(PanelMode mode, bool reset)
     config->DeleteGroup("/PaneLayoutColumn");
     config->DeleteEntry("/ColumnTab");
     config->DeleteEntry("/ColumnHidden");
+    p_indexWish = 0;
     p_columnHidden = false;
     p_columnTabChosen = false;
     p_columnTab = 0;

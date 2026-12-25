@@ -9,7 +9,6 @@
 #include <wx/choice.h>
 #include <wx/dcbuffer.h>
 #include <wx/dcmemory.h>
-#include <wx/filedlg.h>
 #include <wx/image.h>
 #include <wx/link.h>
 #include <wx/msgdlg.h>
@@ -26,11 +25,13 @@
 #include <wx/timer.h>
 
 #include "PointNote.H"
+#include "wxgui/ExportFileDialog.H"
 #include "dsm/IPropCalculation.H"
 #include "inv/nodes/SoCamera.H"
 #include "tdat/Fragment.H"
 #include "util/Event.H"
 #include "wxgui/ewxConfig.H"
+#include "wxgui/PlotWindow.H"
 #include "DensityFragments.H"
 #include "DensityProfilePanel.H"
 #include "MoPanel.H"
@@ -63,7 +64,7 @@ const int OFFSET_MAX = 500;           // slider range, +-5.00 A in 0.01 A
 
 
 /** Draws a Map; knows nothing of the calculation. */
-class DensityMapCanvas : public wxPanel
+class DensityMapCanvas : public wxPanel, public PlotWindow
 {
   public:
     DensityMapCanvas(wxWindow *parent)
@@ -264,6 +265,8 @@ void DensityMapPanel::build()
   p_mo = new wxSpinCtrl(p_body, ID_MO, "1", wxDefaultPosition, wxSize(110, -1),
                         wxSP_ARROW_KEYS, 1, std::max(1, ok ? p_eval->orbitals(false) : 1),
                         std::max(1, ok ? p_eval->homo() : 1));
+  //  The text given to the constructor wins over its initial value.
+  p_mo->SetValue(std::max(1, ok ? p_eval->homo() : 1));
   p_mo->SetMinSize(wxSize(110, -1));   // narrower hides the + button
   p_spin = new wxChoice(p_body, ID_SPIN);
   p_spin->Append("alpha");
@@ -490,14 +493,14 @@ void DensityMapPanel::build()
        ID_PLANETOGGLE);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { useCurrentView(); }, ID_VIEW);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Export map", wxEmptyString, "density-map.png",
-                     "PNG files (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Export map", exportCalculation(), "density-map",
+                         "PNG files (*.png)|*.png");
     if (dlg.ShowModal() == wxID_OK && !savePng(dlg.GetPath(), 1100, 820))
       wxMessageBox("The file could not be written.", "Export map", wxOK | wxICON_ERROR, this);
   }, ID_PNG);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Export map values", wxEmptyString, "density-map.csv",
-                     "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Export map values", exportCalculation(), "density-map",
+                         "CSV files (*.csv)|*.csv");
     if (dlg.ShowModal() == wxID_OK && !exportCsv(dlg.GetPath()))
       wxMessageBox("The file could not be written.", "Export map values", wxOK | wxICON_ERROR, this);
   }, ID_CSV);

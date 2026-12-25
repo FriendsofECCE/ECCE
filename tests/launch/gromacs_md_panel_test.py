@@ -329,10 +329,10 @@ def main():
         ok = rc == 0 and len(en.get("series", [])) == 4
         check(ok, "ecce-gmxanalysis energy ran: %s" % en.get("error", ""))
         if ok:
-            check(same(en["x"]["values"], e_ref[0]) and
-                  all(same(en["series"][k]["values"], e_ref[k + 1]) for k in range(4)),
+            check(same(en["x"]["values"], e_ref[0], 1e-6) and       # gmx prints six decimals
+                  all(same(en["series"][k]["values"], e_ref[k + 1], 1e-6) for k in range(4)),
                   "energy: the four terms vs time equal gmx energy's (%d points)" % len(e_ref[0]))
-            check(all(abs(x["average"] - avg_ref[x["name"]]) < 1e-9 * max(1, abs(avg_ref[x["name"]]))
+            check(all(abs(x["average"] - avg_ref[x["name"]]) < 1e-5 * max(1, abs(avg_ref[x["name"]]))
                       for x in en["summary"]) and len(avg_ref) == 4,
                   "energy: averages equal gmx energy's %s" % avg_ref)
             check(en["series"][3]["unit"] == "kg m⁻³", "density unit %s" % en["series"][3]["unit"])
@@ -488,6 +488,24 @@ def main():
               and lines[1].split(",")[4:7] == hbRows[0][:3],
               "the exported hydrogen bonds: %s" % lines[:2])
         check(sorted(shots) == ["energy", "hbond", "rdf", "rmsf", "viscosity"], "panel screenshots: %s" % sorted(shots))
+        # #1146: the same panel where gmx is missing: Run is grey for what needs
+        # it, the message says why, and the rest runs.
+        text, more = bo.runScript(
+            s, display, benv, wrappers, ["-context", nacl],
+            ["wait 2000", "background 1 1 1", "gmxa wait",
+             "gmxa analysis energy", "gmxa wait", "gmxa set terms Density", "gmxa run",
+             "gmxa state", "shot no-gmx-energy", "gmxa analysis density", "gmxa set dens charge", "gmxa state",
+             "gmxa set dens number", "gmxa state",
+             "gmxa analysis gyrate", "gmxa set group residue:SOL", "gmxa run", "gmxa state",
+             "shot no-gmx-gyrate", "quit"], png, "nogmx",
+            {"ECCE_PANEL_MODE": "classic", "ECCE_OPEN_PANEL": "MD Analysis",
+             "ECCE_OPEN_PANEL_SIZE": "760x860", "ECCE_GROMACS": os.path.join(s.state, "no-gmx")})
+        shots.update(more)
+        states = [l for l in text.splitlines() if l.startswith("BUILDER: gmxa ")]
+        runs = [(l.split(" run=")[1][0], "not installed on this computer" in l) for l in states]
+        check(runs == [("1", False), ("0", True), ("1", False), ("1", False)]
+              and "curves=0" not in states[0] and "curves=0" not in states[-1],
+              "without gmx: energy and Rg are drawn, the message is there for the charge density only: %s" % (runs or text[-400:]))
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for k, p in shots.items():

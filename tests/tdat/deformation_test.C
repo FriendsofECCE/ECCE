@@ -8,7 +8,7 @@
 // and one whose coefficients are read in another code's order of d and f.
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -24,7 +24,7 @@
 #include "dsm/Resource.H"
 
 using namespace std;
-namespace fs = std::filesystem;
+namespace fs = ecce::fs;
 
 static int failures = 0;
 static void check(bool ok, const string& what)

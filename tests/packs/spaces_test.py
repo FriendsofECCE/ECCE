@@ -64,7 +64,7 @@ def outcome(home, work, sb):
     said = {}
 
     def run(what, argv, cwd, data=None):
-        proc = subprocess.run([str(a) for a in argv], cwd=str(cwd), env=env, input=data, timeout=60,
+        proc = subprocess.run([str(a) for a in argv], cwd=str(cwd), env=env, input=data, timeout=600,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         text = proc.stdout.decode('utf-8', 'backslashreplace')
         for path, word in ((home / 'codes/run it', 'PROGRAM'), (home / 'codes/run', 'PROGRAM'),

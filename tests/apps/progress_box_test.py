@@ -128,6 +128,10 @@ freq kind=analytic point=18/18 phase=assemble last=Van real=12 imaginary=0 done=
 failures = []
 
 
+NOT_HELD = ["Geometry Constraints not held:",
+            "O1-H2 was to be held at 1.100 \u00c5; the final structure has 0.968 \u00c5"]
+
+
 def esc(text):
     return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")
 
@@ -230,6 +234,9 @@ def run(display, pngs):
                          (NS, "Out of memory: the scheduler killed the job (OUT_OF_MEMORY)"))
         orcafreq = makeCalc(project, "orca-freq-d3", "Complete", ORCA_FREQ.format(**stamp))
         orcaoptfreq = makeCalc(project, "orca-optfreq-d3", "Complete", ORCA_OPTFREQ.format(**stamp))
+        loose = makeCalc(project, "water-not-held", "Complete", DONE.format(**stamp))
+        with open(os.path.join(loose, ".ecce-meta"), "a", encoding="utf-8") as handle:
+            handle.write(".\t%srunStatusReason\t\t%s\n" % (NS, "Something else.\\n" + "\\n".join(NOT_HELD)))
         live = os.path.join(work, "live.txt")
         with open(live, "w") as handle:
             handle.write(LIVE.format(sent=now, at=int(now)))
@@ -294,9 +301,14 @@ def run(display, pngs):
                 "progressbox",
                 "showbox",
                 "snap " + png("progress-orca-optfreq-d3.png"),
+                "summary file://" + loose,
+                "progressbox",
+                "showbox",
+                "snap " + png("progress-not-held.png"),
             ]) + "\n")
         result = apps.run(display, "organizer", windowTimeout=60, settle=300, ready=apps.organizer_done(cmds),
                           env={"ECCE_TEST_ORGANIZER": cmds,
+                               "ECCE_FEEDBACK_STDERR": "1",
                                "ECCE_ORGANIZER_OPEN": "file://" + running,
                                "ECCE_LOCAL_DATA": data})
         log = result.log or ""
@@ -305,13 +317,23 @@ def run(display, pngs):
             return
         boxes = answers(log, "progressbox")
         counts = answers(log, "counts")
-        if not check(len(boxes) == 15 and len(counts) == 2,
+        if not check(len(boxes) == 16 and len(counts) == 2,
                      "every command answered (%d boxes, %d counts)" % (len(boxes), len(counts)),
                      run_tests._tail(log, 30)):
             return
         for b in boxes:
             print("      " + b)
-        stored, after, completed, terminated, none, scanned, scan1, narrow, scan2, scan3, neb, hess, oomBox, ofreq, ooptfreq = boxes
+        stored, after, completed, terminated, none, scanned, scan1, narrow, scan2, scan3, neb, hess, oomBox, ofreq, ooptfreq, notHeld = boxes
+        # Values that were not held stand first, once, before every section
+        # (#1514); the message area says them too.
+        first = [notHeld.find("top: " + line) for line in NOT_HELD]
+        check(-1 < first[0] < first[1] < notHeld.find("SCF: "),
+              "values that were not held stand at the top of the Progress box", notHeld)
+        check(notHeld.count(NOT_HELD[0]) == 1 and "summary: Warning: Something else." in notHeld,
+              "they are said once, and other warnings stay under the plots", notHeld)
+        check("top: " not in completed, "nothing at the top of a run that held its values", completed)
+        said = log.find("FEEDBACK: Something else.\n" + "\n".join(NOT_HELD))
+        check(said >= 0, "the Organizer's message area says which values were not held")
         check("Incomplete: Out of memory: the scheduler killed the job" in oomBox,
               "an Incomplete job's reason is the last word in the Progress box", oomBox)
 

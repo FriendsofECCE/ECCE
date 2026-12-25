@@ -47,6 +47,7 @@ struct Item {
   // ligandpick: the setting it fills; ligandpick/filenote: the side file's
   // suffix (restore file + "." + file), written by the Calculation Editor
   std::string target, file;
+  std::string key;                           // filenote: of the lines "key TAB text", this one
   std::string text;                          // note: its text before $names
   bool defaulted = false;                    // ligandpick: default given once
   // run time
@@ -88,6 +89,10 @@ public:
   std::string title, helpURL;
   int minWidth = 0;
   bool hideMessage = false;
+  bool hideFooter = false;    // a page with buttons and messages of its own
+  // Tool tips say what may be typed, not a setting's name; a plain 0 to 100 %
+  // stands there alone.
+  bool rangeTips = false;
 
   int find(const std::string& name) const;
   // Applies the restore file, reports every setting, runs the dependencies.
@@ -123,12 +128,16 @@ private:
   int depth_ = 0;
 
   struct Step {
-    enum Type { ItemRule, Force, StatusMsg } type;
+    enum Type { ItemRule, Force, StatusMsg, SumMsg } type;
     int item = -1;
     std::string target, value, when, text, before;
     bool silent = false, on = false;
+    Strings terms;               // SumMsg: the settings, as far as they apply
+    double total = 0;
   };
   std::vector<Step> steps_;
+  std::string sumText_;          // what the SumMsg steps say now
+  void checkSums();
 
   // filecount: distinct first words of a file's lines that match, or,
   // without a file, the matching names in the directory.  dir and

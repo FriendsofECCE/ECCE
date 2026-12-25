@@ -13,6 +13,8 @@ class wxSpinCtrl;
 class wxTextCtrl;
 class XYPlotCanvas;
 
+class OptionsFold;
+
 /**
  * Isotope pattern (mass spectrum) of the formula of the structure shown, or
  * of a formula typed in.  The numbers are those of `ecce-isotopes`; the panel
@@ -74,6 +76,7 @@ class IsotopePanel : public VizPropertyPanel
       wxTextCtrl *p_formula, *p_resolution, *p_width, *p_message;
       wxSpinCtrl *p_charge;
       wxChoice *p_adduct, *p_show;
+    OptionsFold *p_options = nullptr;
       XYPlotCanvas *p_canvas;
       wxListCtrl *p_list;
       IsotopeResult p_result;

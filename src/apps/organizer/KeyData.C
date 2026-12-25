@@ -38,8 +38,13 @@ const KeyStep *withRole(const vector<KeyStep>& s, const char *role)
 }  // namespace
 
 
-KeyDataResult keyData(const vector<KeyStep>& steps)
+KeyDataResult keyData(const vector<KeyStep>& steps, const vector<double>& G,
+                      const string& treatment)
 {
+  const bool own = G.size() != steps.size();
+  auto gibbs = [&](const KeyStep *s) {
+    return own ? s->term.state.gibbs : G[s - &steps[0]];
+  };
   KeyDataResult r;
   size_t done = 0;
   std::set<string> levels;
@@ -66,7 +71,7 @@ KeyDataResult keyData(const vector<KeyStep>& steps)
     }
     string v = "E = " + fmt("%.6f", s.term.state.energy) + " Eh";
     if (s.thermo && s.term.state.thermo)
-      v += ",  G = " + fmt("%.6f", s.term.state.gibbs) + " Eh";
+      v += ",  G = " + fmt("%.6f", gibbs(&s)) + " Eh";
     r.rows.push_back({s.name, v});
   }
 
@@ -77,20 +82,33 @@ KeyDataResult keyData(const vector<KeyStep>& steps)
   auto gOf = [](const KeyStep *s) {
     return s->thermo && s->term.state.thermo;
   };
+  string ownText;
   if (re && pr) {
     r.rows.push_back({"Reaction energy  E(product) - E(reactant)",
                       kj(pr->term.state.energy - re->term.state.energy)});
     if (gOf(re) && gOf(pr))
       r.rows.push_back({"Reaction free energy  G(product) - G(reactant)",
-                        kj(pr->term.state.gibbs - re->term.state.gibbs)});
+                        kj(gibbs(pr) - gibbs(re))});
+    if (gOf(re) && gOf(pr))
+      ownText = "reaction " + kj(pr->term.state.gibbs - re->term.state.gibbs);
   }
   if (re && ts) {
     r.rows.push_back({"Barrier  E(TS) - E(reactant)",
                       kj(ts->term.state.energy - re->term.state.energy)});
     if (gOf(re) && gOf(ts))
       r.rows.push_back({"Free-energy barrier  G(TS) - G(reactant)",
-                        kj(ts->term.state.gibbs - re->term.state.gibbs)});
+                        kj(gibbs(ts) - gibbs(re))});
+    if (gOf(re) && gOf(ts))
+      ownText += string(ownText.empty() ? "" : ", ") + "barrier " +
+                 kj(ts->term.state.gibbs - re->term.state.gibbs);
   }
+  bool anyG = false;
+  for (const KeyStep& s : steps)
+    anyG = anyG || (s.complete && s.term.state.problem.empty() && gOf(&s));
+  if (anyG)
+    r.rows.push_back({"Low frequencies in G", own ? "as the program treats them" : treatment});
+  if (!own && !ownText.empty())
+    r.rows.push_back({"The program's own G", ownText});
   return r;
 }
 

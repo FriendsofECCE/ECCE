@@ -21,7 +21,8 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
   and no local broker.
 - **Shared system broker (mode 3, `siteconfig/SharedBroker`):**
   `ecce-broker.service`, a system service no user can stop.
-- [The per-user data server is deprecated (9.7.1), removed in 9.8 (#1455)](per-user-data-server-deprecated-1455.md) — warning + one-time Gateway notice; `mosquitto.server` accounts exempt; tests set `ECCE_NO_DATASERVER_NOTICE`
+- [The per-user data server is deprecated (9.7.1), removed in 9.9 (#1455)](per-user-data-server-deprecated-1455.md) — warning + one-time Gateway notice; `mosquitto.server` accounts exempt; tests set `ECCE_NO_DATASERVER_NOTICE`
+- [Client scripts use no numpy; their numerics are in ecce-numerics](client-scripts-use-no-numpy.md) — `src/util/numerics`, text in and out; `ECCE_NUMERICS`; seeds from raw `mt19937_64` (#1167)
 ### The Gateway window and session end
 ### Pitfalls
 
@@ -90,7 +91,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [macOS: wrappers must not bake ECCE_HOME, and there is no timeout(1) (#133)](macos-relocatable-and-no-timeout.md)
 - [macOS: Apple's compiler has no OpenMP runtime, and the build does not say so (#1200)](macos-openmp-static-libomp-1200.md)
 - [macOS: std::filesystem does not compile for the 10.13 package](macos-1013-no-std-filesystem.md)
-- [macOS: ECCE.app carries its own Python with wxPython; every python3 ECCE runs must find it first (#133)](macos-theory-dialogs-need-python3-with-wxpython.md)
+- [macOS: ECCE.app carries its own Python (no wxPython since #1157); every python3 ECCE runs must find it first (#133)](macos-theory-dialogs-need-python3-with-wxpython.md)
 - [macOS: BSD env has no -0, so a machine's login file was silently ignored (#133)](macos-env-has-no-dash-zero.md)
 - [tests/macos/e2e.sh: water single points on a Mac with real codes](macos-end-to-end-run.md)
 - [Windows: the user's folder can hold a space, and every path ECCE builds sits below it (#247)](windows-paths-hold-spaces.md)
@@ -103,6 +104,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A fork()ed child has the parent's broker client but not its loop thread: MqttLink starts over in the child (#1283)](forked-job-store-broker-link-1283.md)
 - [One GUI process (#983): in-process routing behind MqttLink (ECCE_ONE_PROCESS), tool-scoped self filter, OnInit split, globals audit, Quit](one-process-message-routing.md)
 - [Tools as tabs (#983 stage 2, ECCE_LAYOUT=small): the tool stays a hidden frame, its windows move into a notebook page, unhandled events go on to the frame, menus swapped; the main window is a MainFrame and the Organizer its pinned first tab (#1065)](tools-as-tabs.md)
+- [Yes at a save question is not a save: a tool that stored nothing must veto its close (#1291)](closing-a-tool-must-honour-a-save-that-did-not-happen.md)
 - [Second start of ecce raises the running window; where the check sits and how it reaches it (#1069)](second-start-1069.md)
 - [Tabs: ewxRaiseWindow mapped the hidden tool frame over the main window (empty grey Builder tab, #983)](tabbed-tool-frame-is-mapped-by-raise.md)
 - [Tabs: focusing a window of a hidden page selects that page (Organizer tab came to the front after Save/Launch, #1088)](tab-switches-when-a-hidden-page-takes-focus.md)
@@ -123,6 +125,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A host that accepts TCP but never sends the ssh banner: bounded connect, no libssh retry after a timeout, Organizer connects off the GUI thread with a working Cancel](silent-host-connect.md)
 - [Where the window stops answering: ECCE_STALL_LOG, the table of pauses found, Terminate and Check Job off the GUI thread (#628)](window-pauses-628.md)
 - [A failed SSH connect remade every added root](server-roots-remade-during-a-login-wait-780.md) - items held across a login wait were freed (#780)
+- [The window can be gone after every wait](window-gone-after-a-wait-780.md) - `CalcMgr::waitFor`; callers check a weak reference before they go on (#780, #628)
 - [The 25 s portal wait is wxWidgets' colour-scheme question; an empty GTK_THEME turns off only that (#372)](portal-wait-is-wxwidgets-gtk-theme-372.md)
 - [Over ssh GTK programs can wait 25 s for a desktop portal: GUI tests run without a session bus (#1097)](gtk-waits-25-s-for-a-portal-that-cannot-start-1097.md)
 - [Making an SSH root reads its metadata: the connect worker lists the folder first (#1303)](ssh-connect-lists-the-root-on-its-worker-1303.md)
@@ -175,3 +178,5 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Start programs with Spawn, a list of arguments and no shell (#415)](starting-programs-spawn.md)
 - [Start feedback is kept under the tool that opens, not the one asked for](tool-start-ends-under-the-name-that-opens.md) — a Builder on a run calculation opens as the Viewer; "The Builder has not started" although it is open
 - [Where logins are recorded, and when machine and queue files are read again](login-record-and-machine-files-reread.md) — `~/.ECCE/logins`; old Queue pointers stay valid (#1491, #1492)
+- [Report a Problem: bash 3.2 on macOS, everything masked (#1100)](report-a-problem-1100.md) — a case label inside `$( )` needs its opening parenthesis; two copies of the masking rules
+- [A module missing on a node](module-missing-on-a-node-stops-the-job.md) — noted when it fails, the job stops only if the program is not found; `module` can fail with status 0; the line texts are shared by gensub and JobFailureReason.H

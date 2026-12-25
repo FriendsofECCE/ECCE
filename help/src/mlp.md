@@ -219,6 +219,13 @@ A Vibration run adds `delta=<step>` to line 1, a cell relaxation
 `ensemble=NVT|NVE timestep=<fs> temperature=<K> tau=<fs> mdsteps=<n>
 every=<n> seed=<n>`.
 
+## While it runs
+
+The Progress box says "Loading the model" until the potential is ready, which
+can take minutes. After that it shows the optimisation step and largest force,
+the MD step, or the displacement of a Vibration run (three per atom); the last
+two with the time left. An Energy run is one evaluation and shows "running".
+
 ## Results
 
 The output lists each optimiser step with its energy and largest force, and

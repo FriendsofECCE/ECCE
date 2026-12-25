@@ -127,7 +127,7 @@ sleep 2
 
 # 2. Each app on its own with no broker and no data server, so a window
 #    (or a crash at start-up) shows even where the services cannot run.
-export ECCE_NO_MESSAGING=1 ECCE_NO_DATASERVER=1
+export ECCE_NO_MESSAGING=1 ECCE_NO_DATASERVER=1 ECCE_TEST_RENDER_CORNER=1
 for app in organizer machregister machbrowser builder pertable calced launcher; do
   if [ -x "$STAGE/bin/ecce-$app" ]; then
     run_app "$app" 30 "$STAGE/bin/ecce-$app"
@@ -136,6 +136,14 @@ for app in organizer machregister machbrowser builder pertable calced launcher; 
   fi
   kill_ecce
 done
+
+# The empty Builder's frames are not black (#356): it runs above without a
+# structure and logs a corner pixel of each frame.  No frame at all is said,
+# not failed on: a hidden window draws none.
+BLACK=
+frames=$(grep -c '^RENDER_CORNER' "$OUT/logs/builder.log")
+if grep -qE '^RENDER_CORNER before 0 0 0 |^RENDER_CORNER .*after 0 0 0 ' "$OUT/logs/builder.log"; then BLACK=1; fi
+say "   empty Builder: $frames frames drawn, black: ${BLACK:-none}"
 
 # The Builder opens a molecule (a PDB file, no data store needed) and
 # renders it through the scene hook, which writes PPMs and exits.
@@ -198,7 +206,10 @@ say "   organizer $rpstate: $(grep "ECCE_TEST_ORGANIZER: reportproblem:" "$OUT/l
 for d in "$HOME" "$ECCE_REALUSERHOME"; do
   for f in "$d"/ecce-bug-*; do
     [ -e "$f" ] || continue
-    if [ -d "$f" ]; then say "   folder $f: $(ls "$f" | tr '\n' ' ')"
+    if [ -d "$f" ]; then
+      say "   folder $f: $(ls "$f" | tr '\n' ' ')"
+      grep -q "===== End =====" "$f"/ecce-diagnostics-*.txt 2>/dev/null \
+        || say "   ecce-diagnose did not reach its end"
     else say "   zip $f: $(unzip -l "$f" 2>/dev/null | awk 'NR>3 && $4 {print $4}' | tr '\n' ' ')"; cp "$f" "$OUT/logs/"; fi
   done
 done
@@ -225,9 +236,10 @@ fi
 cp -R "$ECCE_REALUSERHOME/.ECCE" "$OUT/dot-ECCE" 2>/dev/null
 find "$OUT/dot-ECCE" -name 'authcache*' -delete 2>/dev/null
 rm -f "$BEFORE" "$OUT/.new"
+if [ -n "$BLACK" ]; then say "FAILED: the Builder without a structure drew a black frame"; fi
 if [ -n "$CRASHED" ]; then
   say ""
   say "FAILED: ended by a signal:$CRASHED"
   exit 1
 fi
-exit 0
+exit ${BLACK:-0}

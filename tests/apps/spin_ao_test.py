@@ -3,8 +3,8 @@
 MOs panel: spin density, the stored virtual-orbital note, and an atom's
 orbitals named by shell.  Headless Builder scene commands, no input events.
 
-  * O2 triplet (restricted open shell): "Spin Density" is offered, its grid
-    has both signs; closed-shell Ne offers none and says why in a tooltip;
+  * O2 triplet (restricted open shell): "Spin Density" is offered under
+    Surfaces, its grid is positive; closed-shell Ne offers none and says why in a tooltip;
   * Ne with improved virtual orbitals: the panel reports "Virtual orbitals:
     improved (IVO)", the table names 1s 2s 2p and "3s (virtual)";
   * the diagrams of a free atom name its shells the same way.
@@ -37,6 +37,21 @@ O2 = os.path.join(REPO, "tests", "ecceqm", "fixtures", "o2-roks-loc")
 def text(out, name):
     path = os.path.join(out, name + ".txt")
     return open(path).read() if os.path.exists(path) else ""
+
+
+def levels(dump):
+    """Subshell -> (orbitals, electrons) of an atom's MO Diagram dump, the
+    subshells whose name is also drawn."""
+    found, name = {}, None
+    for line in dump.splitlines():
+        m = re.match(r"shell (\S+) core=\d+ electrons=(\d+)", line)
+        if m:
+            name = m.group(1)
+            if re.search(r"^rect text .* %s$" % name, dump, re.M):
+                found[name] = (0, int(m.group(2)))
+        elif line.startswith("  orbital ") and name in found:
+            found[name] = (found[name][0] + 1, found[name][1])
+    return found
 
 
 def main():

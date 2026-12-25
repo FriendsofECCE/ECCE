@@ -53,6 +53,9 @@ namespace DeckWriter {
     /// What the generator tells of the run ("ai.<code> fact: text"), one a
     /// line; not a problem, so not part of Verify.
     std::string facts;
+    /// Recommendations for the details dialogs ("ai.<code> hint [key]: text"),
+    /// "key TAB text" a line.  Not a problem and not part of Verify.
+    std::string hints;
     /// Set when the symmetry-unique atoms could not be expanded.
     std::string fullMoleculeWarning;
     std::string qstStatus, qstDetail, qstTable;
@@ -85,13 +88,6 @@ namespace DeckWriter {
   };
 
   Result generate(ICalculation *calc, const Options& options = Options());
-
-  /// Records a fingerprint of the stored primary input on the calculation;
-  /// the Calculation Editor compares it to tell a hand edit from a deck ECCE
-  /// wrote.  generate() calls it, so every writer of a deck records it.
-  void storeInputFingerprint(ICalculation *calc);
-  /// The fingerprint of the stored primary input ("" if there is none).
-  std::string inputFingerprint(ICalculation *calc);
 
   /// Gives the calculation the library basis set called name for the
   /// elements of its own structure, as the Calculation Editor's basis choice

@@ -292,7 +292,12 @@ def run(script, data, args, seeds, original, work):
                                cwd=str(work), env=env, timeout=15)
         assert again.returncode == result.returncode
         assert again.stdout == result.stdout and again.stderr == result.stderr
-    streams = {'stdout': result.stdout, 'stderr': result.stderr, 'rc': str(result.returncode).encode('ascii') + b'\n'}
+    out = result.stdout
+    if script == 'md.gmxprep' and not original:
+        # The force field's own run settings (#1507) are newer than the Perl; the
+        # rest must stay as it was.  run_lines_test.py checks these lines.
+        out = b''.join(line for line in out.splitlines(True) if not line.startswith(b'RUN='))
+    streams = {'stdout': out, 'stderr': result.stderr, 'rc': str(result.returncode).encode('ascii') + b'\n'}
     streams.update(first)
     streams.update({'file-' + p.name: p.read_bytes() for p in work.iterdir()
                     if p.is_file() and p.name not in (script, 'ai.gromacs', 'gromacs.tpl')})

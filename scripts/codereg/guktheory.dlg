@@ -1,0 +1,52 @@
+# GAMESS-UK Theory Details for the native engine (bin/ecce-dialog), the same
+# dialog as guktheory.py: a retired code, whose stored calculations still
+# open and show their settings.  tests/dialogs/native_test.py compares the two.
+# Choice lists must match ai.gamess-uk.
+
+list DIRECT = SCF|DFT|MP
+list UNR = UHF|UDFT|UMP2
+list TIGHT = Geometry|Vibration|Gradient
+list XLOCAL = Slater (LDA)
+list CLOCAL = Perdew-Zunger 1981 (LDA)|Perdew-Wang 1992 (LDA)|Vosko-Wilk-Nusair (LDA)|Vosko-Wilk-Nusair 5-RPA (LDA)
+
+dialog title="ECCE GAMESS-UK Editor: Theory Details" minwidth=380
+
+box label="General" cols=2
+check name=ES.Theory.UseSymmetry label="Use Available Symmetry" default=0 export=1
+combo name=ES.Theory.SCF.Direct label="SCF Computed:" choices="Direct|Conventional" default=Conventional when="category in @DIRECT"
+combo name=ES.Theory.SCF.Direct label="SCF Computed:" choices="Conventional" default=Conventional when="category not in @DIRECT"
+
+box label="Memory Limit" cols=2
+check name=ES.Theory.Memory label="" default=0
+int name=ES.Theory.MemorySize label="Memory:" default=1 hard="[0..)" unit=Gigabytes export=1 enable_if="ES.Theory.Memory==1"
+
+box label="Molecular Orbitals" cols=3
+combo name=ES.Theory.SCF.InitGuess label="Initial Guess:" choices="Atomic Guess|Core Hamiltonian|Vectors" default="Atomic Guess" export=1
+int name=ES.Theory.SCF.InitVector1 label="Initial Vectors:" default=1 export=1 enable_if="ES.Theory.SCF.InitGuess==Vectors"
+int name=ES.Theory.SCF.InitVector2 label="" default=2 export=1 enable_if="ES.Theory.SCF.InitGuess==Vectors" when="theory in @UNR"
+
+box label="SCF Convergence" cols=2
+float name=ES.Theory.SCF.ConvGradient label="Gradient:" default=1e-05 default_if="runtype in @TIGHT => 1e-07" soft="[1e-10..1e-02]" hard="(0..)" unit=Hartree
+int name=ES.Theory.SCF.ConvIterations label="Max. Iterations:" default=50 hard="[0..)"
+check name=ES.Theory.SCF.UseDIIS label="Use DIIS" default=1
+check name=ES.Theory.SCF.UseLevelShift label="Use Level Shift" default=1
+float name=ES.Theory.SCF.LevelShiftSize1 label="Size:" default=2.0 hard="[0..)" unit=Hartree export=1 enable_if="ES.Theory.SCF.UseLevelShift==1"
+int name=ES.Theory.SCF.LevelShiftIter label="Iterations:" default=3 hard="[0..)" export=1 enable_if="ES.Theory.SCF.UseLevelShift==1"
+float name=ES.Theory.SCF.LevelShiftSize2 label="Final Level Shift Size:" default=0.5 hard="[0..)" unit=Hartree export=1 enable_if="ES.Theory.SCF.UseLevelShift==1"
+
+box label="Exchange-Correlation Functionals" cols=1 when="category==DFT"
+combo name=ES.Theory.DFT.XCFunctionals label="Combined XC:" choices="None|SVWN (LDA)|BLYP (GGA)|EDF1 (GGA)|Filatov-Thiel 1997 (GGA)|HCTH93 (GGA)|HCTH120 (GGA)|HCTH147 (GGA)|HCTH407 (GGA)|PB86 (GGA)|PBE (GGA)|PW91 (GGA)|B3LYP (hybrid)|Becke 1997 (hybrid)|Becke 1997-1 (hybrid)|Becke 1997-2 (hybrid)|B1B95 (meta-GGA)|BB1K (meta-GGA)|BB95 (meta-GGA)" default="BLYP (GGA)" default_if="rxn!=0 => BB1K (meta-GGA)" export=1
+combo name=ES.Theory.DFT.XFunctionals label="Exchange:" choices="None|Hartree-Fock|Slater (LDA)|Becke 1988 (GGA)|EDF1 (GGA)|Filatov-Thiel 1997 (GGA)|Filatov-Thiel 1997 A (GGA)|Perdew-Burke-Ernzerhof (GGA)|Perdew-Wang 1991 (GGA)|Becke 3 (hybrid)|Becke 1997 (hybrid)" default="Becke 1988 (GGA)" export=1 enable_if="ES.Theory.DFT.XCFunctionals==None"
+combo name=ES.Theory.DFT.CFunctionals label="Correlation:" choices="None|Perdew-Zunger 1981 (LDA)|Perdew-Wang 1992 (LDA)|Vosko-Wilk-Nusair (LDA)|Vosko-Wilk-Nusair 5-RPA (LDA)|EDF1 (GGA)|Filatov-Thiel 1997 (GGA)|Lee-Yang-Parr (GGA)|Perdew-Burke-Ernzerhof (GGA)|Perdew 1986 (GGA)|Perdew 1991 (GGA)|Perdew-Wang 1991 (GGA)|Becke 1995 (meta-GGA)" default="Lee-Yang-Parr (GGA)" export=1 enable_if="ES.Theory.DFT.XCFunctionals==None"
+status when="ES.Theory.DFT.XFunctionals in @XLOCAL && ES.Theory.DFT.CFunctionals not in @CLOCAL" text="The exchange functional is local and the correlation functional uses the Gradient correction approximation. It is recommended that you use either local functionals for both exchange and correlation or Gradient Corrected functionals for both exchange and correlation."
+status when="ES.Theory.DFT.XFunctionals not in @XLOCAL && ES.Theory.DFT.CFunctionals in @CLOCAL" text="The correlation functional is local and the exchange functional uses the Gradient correction approximation. It is recommended that you use either local functionals for both exchange and correlation or Gradient Corrected functionals for both exchange and correlation."
+
+box label="Grid Options" cols=1 when="category==DFT"
+combo name=ES.Theory.DFT.GridAccuracy label="Quality:" choices="Low|Medium|High|Very High" default=Medium
+combo name=ES.Theory.DFT.GridPartition label="Partition:" choices="Becke|Stratmann-Scuseria-Frisch (SSF)|Murray-Handy-Laming (MHL)|MHL4SSF|MHL8SSF" default=MHL8SSF
+
+box label="Frozen Orbital Options" cols=2 when="category==MP && runtype==Energy"
+check name=ES.Theory.PostHF.UseFrozenCore label="Use Frozen Core Orbitals   " default=0 export=1
+int name=ES.Theory.PostHF.NumFrozenCore label="Freeze:" default=0 default_if="nfrozen>-1 => 1" hard="[0..$nocc]" export=1 enable_if="ES.Theory.PostHF.UseFrozenCore==1"
+check name=ES.Theory.PostHF.UseFrozenVirt label="Use Frozen Virtual Orbitals" default=0 export=1
+int name=ES.Theory.PostHF.NumFrozenVirt label="Freeze:" default=0 default_if="nfrozen>-1 => 1" hard="[0..$nvirt]" export=1 enable_if="ES.Theory.PostHF.UseFrozenVirt==1"

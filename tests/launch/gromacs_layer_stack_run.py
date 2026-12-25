@@ -78,9 +78,6 @@ def main():
     if not gmx:
         harness.skip("gmx is not installed")
     harness.prerequisites(build, ())
-    sys.path.insert(0, os.path.join(REPO, "scripts"))
-    import minff_topology as mt
-    py = mt.find_atomipy_python()
     import xdisplay
     import gromacs_test
 
@@ -145,8 +142,7 @@ def main():
         cmddir = os.path.join(s.state, "mded")
         os.makedirs(cmddir, exist_ok=True)
         genv = s.env({"DISPLAY": display.name, "ECCE_TEST_MDED": cmddir,
-                      "PATH": wrappers + os.pathsep + s.env()["PATH"],
-                      **({"ECCE_ATOMIPY_PYTHON": py} if py else {})})
+                      "PATH": wrappers + os.pathsep + s.env()["PATH"]})
         ed = gromacs_test.Editor(s, display, genv, wrappers, cmddir, "gmxprepare", "GMXPrepare")
         if not ed.up():
             say("FAIL: gmxprepare")

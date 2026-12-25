@@ -1,4 +1,5 @@
 #include "util/Spawn.H"
+#include "util/VizThumbnail.H"
 #include "util/LiveCount.H"
 #ifdef _WIN32
 #include <algorithm>
@@ -12,7 +13,6 @@
   using std::flush;
   using std::ofstream;
 #include <signal.h>
-#include <errno.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -47,6 +47,7 @@
 #include "tdat/GUIValues.H"
 
 #include "dsm/DeckWriter.H"
+#include "dsm/InputMark.H"
 #include "dsm/GBSRules.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/TGBSGroup.H"
@@ -348,6 +349,7 @@ CalcEd::CalcEd( wxWindow* parent, wxWindowID id, const wxString& caption,
  *   runtype <label>   choose a run type as the Runtype menu does
  *   detail <key> <v>  set one run type/theory detail, as its dialog sends it
  *   details <prefix>  the details whose key starts with <prefix>
+ *   thumbinfo         what the Chemical System box draws (#1421)
  */
 void CalcEd::runTestCommand(const string& line)
 {
@@ -491,6 +493,8 @@ void CalcEd::runTestCommand(const string& line)
     outcome = std::string(setupCommand(wxString::FromUTF8(line.substr(6).c_str())).utf8_str());
   } else if (line == "watch" || line.compare(0, 6, "watch ") == 0) {
     outcome = watchCommand(line.size() > 6 ? line.substr(6) : "");
+  } else if (line == "thumbinfo") {
+    outcome = chemSysThumbInfo();
   } else if (line == "quit") {
     cerr << "ECCE_TEST_CALCED: quit: ok" << endl;
     closeTheoryApp(true);
@@ -1157,6 +1161,7 @@ void CalcEd::freeContext()
   p_inputGenError = "";
   p_inputGenWarnings.clear();
   p_inputFacts.clear();
+  p_inputHints.clear();
 
   if (p_frag) {
     delete p_frag;
@@ -1587,6 +1592,7 @@ void CalcEd::processEditCompletion(const EditEvent& ee)
     p_inputGenFailed = false;
     p_inputGenWarnings.clear();
     p_inputFacts.clear();
+    p_inputHints.clear();
     storeInputGenWarnings();
   }
   ifs.close();
@@ -2597,6 +2603,9 @@ void CalcEd::updateNotes()
   // scan; for the others Verify says they are left out (#306).
   string note = supportsConstraints && constraintsUsed()
       ? constraintNote() : string();
+  // First: below longer notes it was not seen (#1513).
+  if (!p_notReadyWhy.empty())
+    note = p_notReadyWhy + (note.empty() ? "" : "\n") + note;
   if (symmetryMustBreak() && !useSymmetryBox())
     note += string(note.empty() ? "" : "\n") +
         "Symmetry off: a transition-state search / scan must be able to "
@@ -2643,8 +2652,6 @@ void CalcEd::updateNotes()
   if (p_inputFacts.compare(0, p_codeName.size() + 1, p_codeName + "\n") == 0)
     note += string(note.empty() ? "" : "\n") +
         p_inputFacts.substr(p_codeName.size() + 1);
-  if (!p_notReadyWhy.empty())
-    note += string(note.empty() ? "" : "\n") + p_notReadyWhy;
   if (!p_testNote.empty())
     note += string(note.empty() ? "" : "\n") + p_testNote;
   const wxString text = wxString::FromUTF8(note);
@@ -3640,7 +3647,7 @@ void CalcEd::CreateControls()
     wxMenu menu;
     const int d = wxWindow::NewControlId(), g = wxWindow::NewControlId(),
               o = wxWindow::NewControlId();
-    menu.Append(d, _("Duplicate"));
+    menu.Append(d, _("Duplicate (Starting Structure)"));
     menu.Append(g, _("Continue from Last Geometry"));
     menu.Append(o, _("Continue from Final Orbitals"));
     menu.Bind(wxEVT_MENU, [this, d, g](wxCommandEvent& e) {
@@ -4944,12 +4951,23 @@ void CalcEd::revealSettingsWhenShown(int tries)
 }
 
 
+// The two boxes are panels with a sizer of their own. The outer layout gives
+// a panel its size; one that keeps its size gets no size event, and so would
+// not place a new label or a button that has just been shown.
+void CalcEd::layoutBoxes()
+{
+  mainSizer()->Layout();
+  p_chemSysInner->Layout();
+  p_basisInner->Layout();
+}
+
+
 void CalcEd::updateAllFields()
 {
   refreshAllFields();
   enableAllFields();
   showAllFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 
@@ -4959,7 +4977,7 @@ void CalcEd::updateChemSysFields()
   refreshChemSysFields();
   enableChemSysFields();
   showChemSysFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 
@@ -4970,7 +4988,7 @@ void CalcEd::updateBasisSetFields()
   refreshBasisSetFields();
   enableBasisSetFields();
   showBasisSetFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 
@@ -5071,6 +5089,7 @@ void CalcEd::refreshChemSysThumb()
 
   if (p_iCalc) {
     SFile *thumbnail = TempStorage::getTempFile();
+    if (!p_iCalc->getThumbnail(thumbnail)) requestChemSysThumb();
     if (p_iCalc->getThumbnail(thumbnail)) {
       wxLogNull quiet;   // an unreadable thumbnail is shown as the plain icon
       wxBitmap bitmap(thumbnail->path(), wxBITMAP_TYPE_JPEG);
@@ -5092,6 +5111,65 @@ void CalcEd::refreshChemSysThumb()
     //  if it were a thumbnail.
     p_builderTool->clearBitMap();
   }
+}
+
+
+void CalcEd::requestChemSysThumb()
+{
+  //  The renderer works in its own process and publishes the stored
+  //  thumbnail back, which brings us here again; ask once per calculation.
+  if (!p_iCalc || getenv("ECCE_NO_VIZIMAGES")) return;
+  const string url = p_iCalc->getURL().toString();
+  //  The renderer is started by the gateway when the request reaches it; a
+  //  request published while this editor's own connection is still coming up
+  //  is lost, so ask again if no picture has arrived (#1421).
+  const long now = (long)wxGetLocalTime();
+  std::map<std::string, long>::iterator seen = p_thumbAsked.find(url);
+  if (seen != p_thumbAsked.end() && now - seen->second < 15) return;
+  p_thumbAsked[url] = now;
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
+  Fragment fragment;
+  if (!task || !task->hasFragment() || !task->getFragment(fragment) ||
+      fragment.numAtoms() == 0) return;
+  VizThumbnail::thumbnail(CALCED, url);
+}
+
+
+std::string CalcEd::chemSysThumbInfo()
+{
+  string stored = "no";
+  if (p_iCalc) {
+    SFile *t = TempStorage::getTempFile();
+    if (p_iCalc->getThumbnail(t)) stored = t->size() > 0 ? "yes" : "empty";
+    t->remove();
+    delete t;
+  }
+  //  Reports what the box would draw now, so it asks for the picture as the
+  //  editor itself does.
+  refreshChemSysThumb();
+  string asked = "no";
+  int atoms = -1;
+  if (p_iCalc) {
+    asked = p_thumbAsked.count(p_iCalc->getURL().toString()) ? "yes" : "no";
+    ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
+    Fragment f;
+    if (task && task->hasFragment() && task->getFragment(f)) atoms = f.numAtoms();
+  }
+  stored += " asked=" + asked + " atoms=" + std::to_string(atoms);
+  const wxBitmap& shown = p_builderTool ? p_builderTool->thumbnail() : wxNullBitmap;
+  if (!shown.IsOk()) return "stored=" + stored + " shown=icon size=0x0 ink=0";
+  const wxImage img = shown.ConvertToImage();
+  const unsigned char *d = img.GetData();
+  //  Ink: pixels that differ from the corner, i.e. anything drawn on the
+  //  background.  A blank square has none.
+  long ink = 0;
+  const int n = img.GetWidth() * img.GetHeight();
+  for (int i = 0; i < n; ++i)
+    if (abs(d[3 * i] - d[0]) > 12 || abs(d[3 * i + 1] - d[1]) > 12 ||
+        abs(d[3 * i + 2] - d[2]) > 12) ink++;
+  char buf[64];
+  snprintf(buf, sizeof buf, " size=%dx%d ink=%ld", img.GetWidth(), img.GetHeight(), ink);
+  return "stored=" + stored + " shown=thumbnail" + buf;
 }
 
 
@@ -5388,8 +5466,9 @@ string CalcEd::notReadyReason(int *box) const
   }
   if (p_frag->containsNubs()) {
     *box = BOX_CHEMSYS;
-    return "Not ready: " + p_frag->openBondsText() + "; add hydrogens or "
-           "remove them in the Builder.";
+    return "Not ready: " + p_frag->openBondsText() + ", drawn as orange "
+           "balls. In the Builder, close them with Add H, or select the balls "
+           "and delete them.";
   }
   if (requiresMissingCell()) {
     *box = BOX_CHEMSYS;
@@ -5617,7 +5696,7 @@ void CalcEd::showBasisSetFields()
 void CalcEd::showDetailsFields()
 {
   if (p_code) {
-    string theoryCommand, runCommand;
+    vector<string> theoryCommand, runCommand;
     if (!p_code->getTheoryRunTypeEditorNames(theoryCommand, runCommand)) {
       INVALIDEXCEPTION(0,"Theory and Runtype dialog executables not defined.");
     }
@@ -5766,9 +5845,27 @@ void CalcEd::writeVinaAutoNote() const
 }
 
 
+//  The generator knows the structure, the details dialogs do not: what it
+//  recommends reaches them through a side file, as the Vina note does.
+void CalcEd::writeHints() const
+{
+  const string head = p_codeName + "\n";
+  for (const string& path : {p_theoryHintsPath, p_runtypeHintsPath}) {
+    if (path.empty()) continue;
+    if (p_inputHints.compare(0, head.size(), head) != 0) {
+      remove(path.c_str());
+      continue;
+    }
+    ofstream out(path.c_str());
+    out << p_inputHints.substr(head.size());
+  }
+}
+
+
 void CalcEd::storeInputGenWarnings()
 {
   writeVinaAutoNote();
+  writeHints();
   if (!p_iCalc) return;
   if (p_feedback->getRunState() > ResourceDescriptor::STATE_READY) return;
 
@@ -5781,6 +5878,8 @@ void CalcEd::storeInputGenWarnings()
     p_iCalc->addProp(TaskJob::inputWarningsProp(), value);
   if (p_iCalc->getProp(TaskJob::inputFactsProp()) != p_inputFacts)
     p_iCalc->addProp(TaskJob::inputFactsProp(), p_inputFacts);
+  if (p_iCalc->getProp(TaskJob::inputHintsProp()) != p_inputHints)
+    p_iCalc->addProp(TaskJob::inputHintsProp(), p_inputHints);
 }
 
 
@@ -5788,13 +5887,15 @@ void CalcEd::loadInputGenWarnings()
 {
   p_inputGenWarnings.clear();
   p_inputFacts.clear();
+  p_inputHints.clear();
   if (!p_iCalc) return;
 
   p_inputFacts = p_iCalc->getProp(TaskJob::inputFactsProp());
+  p_inputHints = p_iCalc->getProp(TaskJob::inputHintsProp());
   string value = p_iCalc->getProp(TaskJob::inputWarningsProp());
   struct NoteAfter {
     const CalcEd *c;
-    ~NoteAfter() { c->writeVinaAutoNote(); }
+    ~NoteAfter() { c->writeVinaAutoNote(); c->writeHints(); }
   } noteAfter = {this};
   size_t pos = 0;
   while (pos < value.size()) {
@@ -5844,7 +5945,7 @@ bool CalcEd::generateInput(const bool& paramFlag)
     //  it just replaced was.
     if (success) {
       p_handEdited = false;
-      DeckWriter::storeInputFingerprint(p_iCalc);
+      InputMark::store(p_iCalc);
     }
 
     //  A deck has just been written, or the attempt to write one has
@@ -5878,6 +5979,9 @@ wxWindowID CalcEd::doClose(const bool& allowCancel)
     if (answer != wxID_CANCEL) {
       if (answer == wxID_YES) {
         doSave();
+        //  Cancel in one of Save's own questions: nothing was stored, and
+        //  closing would lose the edit (#1291).
+        if (allowCancel && hasUnsavedEdits()) return wxID_CANCEL;
       }
       Destroy();
     }
@@ -5886,19 +5990,6 @@ wxWindowID CalcEd::doClose(const bool& allowCancel)
   }
 
   return answer;
-}
-
-
-//  Series and Save both go through DeckWriter::generate, which records it.
-//  True only when a fingerprint exists and the file no longer matches it;
-//  calculations from before the fingerprint behave as they always did.
-bool CalcEd::inputEditedByHand()
-{
-  if (!p_iCalc) return false;
-  string want = p_iCalc->getProp(TaskJob::inputFingerprintProp());
-  if (want.empty()) return false;
-  const string have = DeckWriter::inputFingerprint(p_iCalc);
-  return !have.empty() && have != want;
 }
 
 
@@ -5938,7 +6029,8 @@ void CalcEd::doSave()
     //  Settings are saved either way; only the input file is at stake.
     //  ECCE_CALCED_HANDEDIT=keep|regenerate|cancel answers for tests.
     p_keepHandInput = false;
-    if (inputEditedByHand()) {
+    const InputMark::State edited = InputMark::state(p_iCalc);
+    if (edited != InputMark::UNTOUCHED) {
       int answer;
       const char *env = getenv("ECCE_CALCED_HANDEDIT");
       if (env) {
@@ -5947,10 +6039,16 @@ void CalcEd::doSave()
                : a == "cancel" ? wxID_CANCEL : wxID_YES;
       } else {
         ewxMessageDialog dialog(this,
-            "The input file was edited after ECCE generated it.\n\n"
-            "Saving now can regenerate it from the settings, which loses "
-            "your edits.",
-            "The input file was changed by hand",
+            edited == InputMark::EDITED
+              ? "The input file was edited after ECCE generated it.\n\n"
+                "Saving now can regenerate it from the settings, which loses "
+                "your edits."
+              : "The input file may have been edited, or written by an older "
+                "version of ECCE.\n\n"
+                "Saving now can regenerate it from the settings. If you never "
+                "edited it, choose Regenerate.",
+            edited == InputMark::EDITED ? "The input file was changed by hand"
+                                        : "Keep this input file?",
             wxYES_NO | wxCANCEL | wxICON_QUESTION | wxYES_DEFAULT);
         dialog.SetButtonLabel(wxID_YES, "Keep my input");
         dialog.SetButtonLabel(wxID_NO, "Regenerate");
@@ -6094,7 +6192,12 @@ void CalcEd::doSave()
     //  line that matters on screen -- the generator's own reason.
     //  Following it straight up with "Calculation saved" would bury
     //  that line and imply the deck is fine when it is not.
-    if (!p_inputGenFailed) {
+    const string blocked = isReady() ? string() : notReadyReason();
+    if (!blocked.empty()) {
+      p_feedback->setMessage("Calculation saved as " + p_iCalc->getName() +
+                             ", but it cannot be launched yet. " + blocked,
+                             WxFeedback::WARNING);
+    } else if (!p_inputGenFailed) {
       if (p_inputGenWarnings.empty()) {
         p_feedback->setMessage("Calculation saved as " + p_iCalc->getName() +
                                "." + (p_qstStatus.empty() ? string()
@@ -6221,34 +6324,32 @@ void CalcEd::startApp(const string& app, int force, const string& url) const
 }
 
 
-string CalcEd::buildTheoryRuntypeArgs(const bool& isTheory) const
+vector<string> CalcEd::buildTheoryRuntypeArgs(const bool& isTheory) const
 {
-  string args;
+  vector<string> args;
 
   if (p_iCalc->getState() > ResourceDescriptor::STATE_READY) {
-    args = " ReadOnly";
+    args.push_back("ReadOnly");
   } else {
-    args = " Writable";
+    args.push_back("Writable");
   }
 
 #ifdef DEBUG
-  args += " DebugOn \"";
+  args.push_back("DebugOn");
 #else
-  args += " DebugOff \"";
+  args.push_back("DebugOff");
 #endif
 
-  // quote the theory and runtype args because they may contain special
-  // characterse such as parentheses that the shell will complain about
-  args += getTheoryCategory() + "\"";
-  args += " \"" + getTheoryName() + "\"";
-  args += " \"" + getRuntypeName() + "\"";
-  args += " " + Spawn::shellWord(p_iCalc->getName());
+  args.push_back(string(getTheoryCategory().ToUTF8()));
+  args.push_back(string(getTheoryName().ToUTF8()));
+  args.push_back(string(getRuntypeName().ToUTF8()));
+  args.push_back(p_iCalc->getName());
 
   Resource *parent = EDSIFactory::getResource(p_iCalc->getURL().getParent());
   if (parent->getApplicationType() == ResourceDescriptor::AT_REACTION_STUDY) {
-    args += " 1";
+    args.push_back("1");
   } else {
-    args += " 0";
+    args.push_back("0");
   }
 
   string symmetry = "C1";
@@ -6256,15 +6357,14 @@ string CalcEd::buildTheoryRuntypeArgs(const bool& isTheory) const
     string symmetryTmp = p_fullFrag->pointGroup();
     StringConverter::capitalize(symmetryTmp, symmetry);
   }
-  args += " \"" + symmetry + "\"";
+  args.push_back(symmetry);
 
   int electrons, spin, frozenOrbs, occupiedOrbs, virtualOrbs, normalModes;
   getOrbitalParams(electrons, spin, frozenOrbs, occupiedOrbs,
                    virtualOrbs, normalModes);
-  char buf[80];
-  sprintf(buf, " %d %d %d %d %d %d", electrons, spin, frozenOrbs, occupiedOrbs,
-          virtualOrbs, normalModes);
-  args += buf;
+  for (int n : {electrons, spin, frozenOrbs, occupiedOrbs, virtualOrbs,
+                normalModes})
+    args.push_back(std::to_string(n));
 
   return args;
 }
@@ -6326,102 +6426,9 @@ unsigned long CalcEd::getCoreElectrons(const unsigned long atomicNumber) const
 }
 
 
-/**
- * Launches cmd (a full "python3 <script> <args>..." command line, no
- * trailing "&") as a fully detached process via a double-fork, so that
- * calced is never left with a child of the dialog process to reap.
- *
- * The wxPython Theory/Runtype "details" dialogs launched from here
- * report their results back to calced over a localhost UDP socket
- * (see startTheoryApp()/startRuntypeApp() and OnTheoryIPC()/
- * OnRuntypeIPC()) rather than through the subprocess's exit status or
- * stdout, so calced has no need to keep the dialog process itself as a
- * child at all -- this only needs to guarantee no zombie is left
- * behind (issue #79).
- *
- * A double fork: the intermediate child forks the real command and
- * exits at once, so the dialog process is reparented to init and calced
- * never has a long-lived child to reap.
- */
-bool CalcEd::launchDetachedApp(const string& cmd)
-{
-#ifdef _WIN32
-  // No fork or sh here: run the dialog with the package's pythonw (no
-  // console window).  The arguments are already double-quoted where needed.
-  string line = cmd;
-  if (line.compare(0, 8, "python3 ") == 0) {
-    string py = string(Ecce::ecceHome()) + "/python/pythonw.exe";
-    if (access(py.c_str(), 0) != 0) py = "pythonw.exe";
-    line = "\"" + py + "\" " + line.substr(8);
-  }
-  STARTUPINFOA si;
-  memset(&si, 0, sizeof(si));
-  si.cb = sizeof(si);
-  PROCESS_INFORMATION pi;
-  if (!CreateProcessA(NULL, &line[0], NULL, NULL, FALSE, 0, NULL, NULL,
-                      &si, &pi))
-    return false;
-  CloseHandle(pi.hThread);
-  CloseHandle(pi.hProcess);
-  return true;
-#endif
-  pid_t pid = fork();
-
-  if (pid < 0) {
-    return false;
-  }
-
-  if (pid == 0) {
-    // Intermediate child: fork the real command and exit immediately,
-    // so the grandchild running it is orphaned straight to init rather
-    // than staying a child of calced.
-    pid_t pid2 = fork();
-    if (pid2 == 0) {
-      execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)NULL);
-      _exit(127);  // exec failed
-    }
-    _exit((pid2 < 0) ? 1 : 0);
-  }
-
-  // Parent (calced): reap the short-lived intermediate child.  It only
-  // forks the grandchild and exits, so this normally returns at once.
-  //
-  // This MUST NOT block indefinitely.  It runs on the GUI thread, so any
-  // failure of the intermediate child to exit would freeze the whole
-  // application with no way out -- and calced is a multithreaded JMS
-  // client, where fork() clones only the calling thread: if another
-  // thread happened to hold the malloc (or any other) lock at that
-  // instant, the child can deadlock before reaching _exit(), and a
-  // blocking wait here would then hang forever.  An earlier version of
-  // this function did use a blocking waitpid() and is a suspect for
-  // exactly that symptom.
-  //
-  // So poll with WNOHANG for a short bounded period instead.  If the
-  // child still hasn't been reaped by then, give up and return: the
-  // worst case is one short-lived zombie, which is the very thing this
-  // function exists to avoid -- but a leaked zombie is vastly
-  // preferable to a frozen GUI.
-  const int maxWaitMs = 250;
-  const int pollMs = 5;
-  for (int waitedMs = 0; waitedMs < maxWaitMs; waitedMs += pollMs) {
-    int status = 0;
-    pid_t waited = waitpid(pid, &status, WNOHANG);
-    if (waited == pid) {
-      break;              // reaped
-    }
-    if ((waited == -1) && (errno != EINTR)) {
-      break;              // ECHILD: nothing left to reap
-    }
-    usleep(pollMs * 1000);
-  }
-
-  return true;
-}
-
-
 void CalcEd::startTheoryApp(const bool& localInitFlag)
 {
-  string cmd, otherCmd;
+  vector<string> cmd, otherCmd;
   if (!p_code->getTheoryRunTypeEditorNames(cmd, otherCmd)) {
     EE_RT_ASSERT(0, EE_FATAL,
                 "Theory and Runtype dialog executables not defined.");
@@ -6432,6 +6439,7 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
     closeTheoryApp(true);
 
     p_theoryOutFile = TempStorage::getTempFile();
+    p_theoryHintsPath = p_theoryOutFile->path() + ".hints";
     ofstream outStream(p_theoryOutFile->path().c_str());
 
     // Create a file just to guarantee a unique name
@@ -6468,32 +6476,25 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
     p_theoryInFlag = false;
     p_theoryInitFlag = false;
 
-    cmd += " ";
-    cmd += "\"" + p_theoryOutFile->path() + "\" ";
-
-    char buf[32];
-    sprintf(buf, "%d", p_theoryInPort);
-    cmd += buf;
+    cmd.push_back(p_theoryOutFile->path());
+    cmd.push_back(std::to_string(p_theoryInPort));
 
     if (localInitFlag) {
       p_theoryHoldFlag = true;
-      cmd += " NO_GUIValues";
+      cmd.push_back("NO_GUIValues");
     } else {
       p_theoryHoldFlag = false;
-      cmd += " GUIValues";
+      cmd.push_back("GUIValues");
       p_GUIValues->dump(outStream);
       outStream << "END_GUIValues" << endl << flush;
     }
 
     outStream.close();
+    writeHints();
 
-    cmd += buildTheoryRuntypeArgs(true);
+    const vector<string> args = buildTheoryRuntypeArgs(true);
+    cmd.insert(cmd.end(), args.begin(), args.end());
 
-#ifdef DEBUG
-    cout << "Starting wxPython dialog with (" << cmd << ")" << endl;
-#endif
-
-    string err;
     // The dialog places itself over the editor before it is first shown,
     // instead of appearing where the window manager puts it and moving.
     wxRect r = ToolTabs::screenWindow(this)->GetScreenRect();
@@ -6504,7 +6505,7 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
         p_setupArea->showDetails(SetupArea::THEORY, cmd);
     if (!embedded && !localInitFlag && p_setupArea)
       p_setupArea->external(SetupArea::THEORY);
-    if (!embedded && !launchDetachedApp(cmd)) {
+    if (!embedded && !Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke theory details dialog",
                              WxFeedback::ERROR);
     } else {
@@ -6520,7 +6521,7 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
 
 void CalcEd::startRuntypeApp(const bool& localInitFlag)
 {
-  string cmd, otherCmd;
+  vector<string> cmd, otherCmd;
   if (!p_code->getTheoryRunTypeEditorNames(otherCmd, cmd)) {
     EE_RT_ASSERT(0, EE_FATAL,
                 "Theory and Runtype dialog executables not defined.");
@@ -6532,6 +6533,7 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
 
     p_runtypeOutFile = TempStorage::getTempFile();
     p_runtypeNotePath = p_runtypeOutFile->path() + ".note";
+    p_runtypeHintsPath = p_runtypeOutFile->path() + ".hints";
     ofstream outStream(p_runtypeOutFile->path().c_str());
 
     // Create a file just to guarantee a unique name
@@ -6568,33 +6570,26 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
     p_runtypeInFlag = false;
     p_runtypeInitFlag = false;
 
-    cmd += " ";
-    cmd += "\"" + p_runtypeOutFile->path() + "\" ";
-
-    char buf[32];
-    sprintf(buf, "%d", p_runtypeInPort);
-    cmd += buf;
+    cmd.push_back(p_runtypeOutFile->path());
+    cmd.push_back(std::to_string(p_runtypeInPort));
 
     if (localInitFlag) {
       p_runtypeHoldFlag = true;
-      cmd += " NO_GUIValues";
+      cmd.push_back("NO_GUIValues");
     } else {
       p_runtypeHoldFlag = false;
-      cmd += " GUIValues";
+      cmd.push_back("GUIValues");
       p_GUIValues->dump(outStream);
       outStream << "END_GUIValues" << endl << flush;
     }
 
     outStream.close();
     writeVinaAutoNote();
+    writeHints();
 
-    cmd += buildTheoryRuntypeArgs(false);
+    const vector<string> args = buildTheoryRuntypeArgs(false);
+    cmd.insert(cmd.end(), args.begin(), args.end());
 
-#ifdef DEBUG
-    cout << "Starting wxPython dialog with (" << cmd << ")" << endl;
-#endif
-
-    string err;
     // The dialog places itself over the editor before it is first shown,
     // instead of appearing where the window manager puts it and moving.
     wxRect r = ToolTabs::screenWindow(this)->GetScreenRect();
@@ -6605,7 +6600,7 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
         p_setupArea->showDetails(SetupArea::RUNTYPE, cmd);
     if (!embedded && !localInitFlag && p_setupArea)
       p_setupArea->external(SetupArea::RUNTYPE);
-    if (!embedded && !launchDetachedApp(cmd)) {
+    if (!embedded && !Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke runtype details dialog",
                              WxFeedback::ERROR);
     } else {
@@ -6826,6 +6821,10 @@ void CalcEd::closeTheoryApp(const bool& sendTerm)
     (void)kill((p_theoryPid), SIGTERM);
   }
   if (sendTerm && p_setupArea) p_setupArea->closeDetails(SetupArea::THEORY);
+  if (!p_theoryHintsPath.empty()) {
+    remove(p_theoryHintsPath.c_str());
+    p_theoryHintsPath.clear();
+  }
   if (p_setupArea) p_setupArea->externalClosed(SetupArea::THEORY);
 
   if (p_theoryInPort != 0) {
@@ -6847,6 +6846,10 @@ void CalcEd::closeRuntypeApp(const bool& sendTerm)
   if (sendTerm && p_setupArea) p_setupArea->closeDetails(SetupArea::RUNTYPE);
   if (p_setupArea) p_setupArea->externalClosed(SetupArea::RUNTYPE);
 
+  if (!p_runtypeHintsPath.empty()) {
+    remove(p_runtypeHintsPath.c_str());
+    p_runtypeHintsPath.clear();
+  }
   if (!p_runtypeNotePath.empty()) {
     remove(p_runtypeNotePath.c_str());
     string molPath = p_runtypeNotePath;

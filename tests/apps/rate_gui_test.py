@@ -132,7 +132,7 @@ def run(display, data, work, shots):
     check("Rate box: product given, so reverse k and K",
           b.get("k reverse (Eckart)", "").startswith(sci(row["k_reverse"]["eckart"])) and
           b.get("K (equilibrium)", "") == sci(row["K_eq"]), b)
-    check("Rate box: treatment and standard state shown", "qrrho-grimme:100, 1 M standard state" in rate[0], rate[0])
+    check("Rate box: treatment and standard state shown", "Grimme qRRHO" in rate[0] and "1 M standard state" in rate[0], rate[0])
     b2 = box(rate[1])
     check("Rate box at T = 310 K equals ecce-rate",
           b2.get("k (TST)", "").startswith(sci(row310["k"]["none"])), b2)

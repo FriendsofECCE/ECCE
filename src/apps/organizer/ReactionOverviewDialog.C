@@ -45,6 +45,7 @@
 #include "tdat/TRunType.H"
 #include "util/EcceURL.H"
 #include "util/ThermoRun.H"
+#include "wxgui/GibbsTreatmentPref.H"
 #include "util/VibFrequency.H"
 #include "wxgui/WxHelpViewer.H"
 
@@ -620,6 +621,9 @@ string ReactionOverviewDialog::buildDetailHtml(const string& treatment, const st
          ",  \xCE\x94S = " + num(r.dS, "%.2f") + " J/(mol K),  \xCE\x94G = " + num(r.dG, "%.2f") +
          ",  spread " + num(r.spread, "%.2f") + " (\xCE\x94G from " + num(r.lo, "%.2f") + " to " +
          num(r.hi, "%.2f") + " depending on the treatment of the soft modes)</p>\n";
+    if (r.hasOwn)
+      h += "<p>The program's own \xCE\x94G is " + num(r.dGown, "%.2f") + " (" + num(r.Town, "%.0f") +
+           " K, 1 atm).</p>\n";
     h += "<p><b>Soft modes</b> (&lt; 100 cm<sup>-1</sup>)</p>\n";
     if (r.modes.empty()) h += "<p>none</p>\n";
     else {
@@ -726,10 +730,16 @@ ReactionOverviewDialog::ReactionOverviewDialog(wxWindow *parent, const string& l
   bar->Add(new wxStaticText(body, wxID_ANY, _("G treatment:")), 0,
            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   p_treatment = new wxChoice(body, wxID_ANY);
-  for (const ThermoTreatmentInfo& t : thermoTreatments())
-    p_treatment->Append(wxString::FromUTF8(t.label));
-  p_treatment->SetSelection(2);   // Grimme qRRHO, 100 cm-1
-  p_treatment->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { update(); });
+  GibbsTreatmentPref::fill(p_treatment);
+  p_treatment->SetToolTip(_("How low frequencies enter the Gibbs energy. "
+                            "All windows that show Gibbs energies follow."));
+  p_treatment->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+    GibbsTreatmentPref::set(GibbsTreatmentPref::selected(p_treatment));
+  });
+  GibbsTreatmentPref::follow(this, [this] {
+    GibbsTreatmentPref::select(p_treatment);
+    update();
+  });
   bar->Add(p_treatment, 0, wxRIGHT, 12);
   wxButton *run = new wxButton(body, wxID_ANY, _("Update"));
   run->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { update(); });
@@ -962,8 +972,7 @@ void ReactionOverviewDialog::update()
   p_profileRow.clear();
   p_csv.clear();
   p_anyTs = false;
-  const int sel = p_treatment->GetSelection();
-  const string treatment = thermoTreatments()[sel < 0 ? 2 : sel].cli;
+  const string treatment = GibbsTreatmentPref::selected(p_treatment);
   double kelvin = atof(string(p_T->GetValue().ToUTF8()).c_str());
   if (kelvin <= 0) kelvin = 298.15;
   const string tText = num(kelvin, "%.2f");
@@ -1065,6 +1074,11 @@ void ReactionOverviewDialog::update()
     Row r;
     if (e.mainIdx >= 0 && e.mainIdx < (int)thermo.size()) r = thermo[e.mainIdx];
     else { r.status = "refused"; r.reason = e.refused.empty() ? "no result" : e.refused; }
+    if (r.status == "ok") {
+      const size_t arrow = e.main.find("->");
+      if (arrow != string::npos)
+        r.hasOwn = ownDeltaG(e.main.substr(0, arrow), e.main.substr(arrow + 2), r.dGown, r.Town);
+    }
     r.thermoText = r.text;
     r.text = e.user;
     if (e.mainIdx >= 0 && e.mainIdx < (int)rawLines.size()) r.rawCsv = rawLines[e.mainIdx];
@@ -1186,7 +1200,14 @@ void ReactionOverviewDialog::showResults()
     const double ke = rate ? r.rate.rows[0].kEckart : 0;
     cell(rate && ke == ke ? rateNum(ke) : dash, false, true);
   }
-  p_units->SetLabel(wxString::FromUTF8(("k at the T above. Spread: how much \xCE\x94G changes with the treatment of the soft "
+  string own;
+  for (size_t i = 0; i < p_rows.size(); i++)
+    if (p_rows[i].hasOwn)
+      own += (own.empty() ? "" : ";  ") + (p_rows.size() > 1 ? std::to_string(i + 1) + ": " : string()) +
+             num(p_rows[i].dGown, "%.1f") + " kJ/mol (" + num(p_rows[i].Town, "%.0f") + " K)";
+  if (!own.empty()) own = "The program's own \xCE\x94G: " + own + ".\n";
+  p_units->SetLabel(wxString::FromUTF8(("\xCE\x94G: low frequencies treated with " +
+      thermoTreatmentLabel(GibbsTreatmentPref::selected(p_treatment)) + ".\n" + own + "k at the T above. Spread: how much \xCE\x94G changes with the treatment of the soft "
       "(low-frequency) modes; a large spread means \xCE\x94G depends on them.")));
   p_results->Layout();
 }
@@ -1308,6 +1329,8 @@ string ReactionOverviewDialog::reactionText(int n) const
        num(r.dS, "%.2f") + " J/(mol K)   dG " + num(r.dG, "%.2f") + "   spread " +
        num(r.spread, "%.2f") + " kJ/mol (dG over the treatments " + num(r.lo, "%.2f") + " to " +
        num(r.hi, "%.2f") + ")\n";
+  if (r.hasOwn)
+    d += "The program's own dG " + num(r.dGown, "%.2f") + " kJ/mol (" + num(r.Town, "%.0f") + " K, 1 atm)\n";
   d += "Soft modes (< 100 cm\xE2\x81\xBB\xC2\xB9), share of the species' S and of its G correction:\n";
   if (r.modes.empty()) d += "  none\n";
   for (const Mode& m : r.modes)

@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 import apps
 import isolate
 import xdisplay
-from PIL import Image
+from PIL import Image, ImageChops
 
 ROOT = HERE.parent.parent
 
@@ -44,7 +44,10 @@ def main():
         shutil.copy(ROOT / "tools/screenshots/data/project.ecce-meta", project / ".ecce-meta")
         diamond = ROOT / "data/client/examples/genchem/molecular-and-covalent-solids/qe-diamond/stored/diamond"
         water = HERE / "fixtures/calc-water-opt"
-        for name, source in (("diamond", diamond), ("damaged", water), ("empty", water)):
+        #  Only the structure: that fixture has no metadata of a calculation.
+        line = ROOT / "tests/modiagram/fixtures/orca-co/Parameters/chemsys.mvm"
+        for name, source in (("diamond", diamond), ("damaged", water),
+                             ("line", water), ("empty", water)):
             shutil.copytree(source, project / name)
             parameters = project / name / "Parameters"
             thumb = parameters / "Thumbnail.jpeg"
@@ -55,13 +58,15 @@ def main():
                                         if "empiricalFormula" not in line))
             elif name == "damaged":
                 thumb.write_bytes(b"not a JPEG")
+            elif name == "line":
+                shutil.copy(line, parameters / "chemsys.mvm")
             else:
                 (parameters / "chemsys.mvm").unlink()
         commands = work / "commands"
         commands.write_text("")
 
         def drive(_display):
-            for name in ("diamond", "damaged", "empty"):
+            for name in ("diamond", "damaged", "line", "empty"):
                 with commands.open("a") as handle:
                     handle.write("select file://%s\n" % (project / name))
                 thumb = project / name / "Parameters/Thumbnail.jpeg"
@@ -90,7 +95,7 @@ def main():
                               env=env, inspect=drive)
         log = result.log or ""
         check(result.sawWindow and not result.crashed, "session opened without a crash")
-        for name in ("diamond", "damaged"):
+        for name in ("diamond", "damaged", "line"):
             url = "file://" + str(project / name)
             check("Organizer: thumbnail requested " + url in log,
                   name + ": requested from the stored structure")
@@ -105,6 +110,14 @@ def main():
                           name + ": stored JPEG contains a rendered structure")
             except OSError:
                 check(False, name + ": stored JPEG exists")
+        #  CO lies along z, the direction the camera starts from.
+        with Image.open(project / "line/Parameters/Thumbnail.jpeg") as im:
+            grey = im.convert("RGB")
+            back = Image.new("RGB", grey.size, grey.getpixel((1, 1)))
+            box = ImageChops.difference(grey, back).convert("L").point(
+                lambda v: 255 if v > 40 else 0).getbbox()
+        check(box and box[2] - box[0] > 1.3 * (box[3] - box[1]),
+              "line: the picture shows both atoms side by side (%s)" % (box,))
         empty = "file://" + str(project / "empty")
         check("Organizer: no structure for thumbnail " + empty in log
               and "Organizer: thumbnail requested " + empty not in log

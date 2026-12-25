@@ -6,12 +6,15 @@
 Examples/Organic_Chemistry is made as an earlier version left it: the topic
 Bonding in hydrocarbons with ethane only, a calculation of the user's own
 beside it, and the marker of an older exampleSet; ethene as an older
-copy (no stamp, a property missing) is replaced, ethyne with an annotation
-of the user's is kept (#1434).  1. "examples organic"
+copy (another stamp, a property missing) is replaced, ethyne with an annotation
+of the user's is kept (#1434), and so are a rerun example and one
+without ECCE's stamp (#569).  1. "examples organic"
 (File > Open Example Calculations) adds the other topics and calculations
 and leaves ethane and the user's calculation alone.  2. The first start
 after an upgrade (older Organizer.ExampleSet preference) restores a
-calculation removed afterwards, again without touching the rest.
+calculation removed afterwards, again without touching the rest.  3. A set
+marked unfinished is finished at the next start, and what was being parsed is
+made anew.  4. In a finished set a deleted calculation stays away.
 
 Same installed tree and isolation as run_tests.py.  Exit 77 (skip) without
 an install or Xvfb.
@@ -31,11 +34,13 @@ import apps       # noqa: E402
 import isolate    # noqa: E402
 import xdisplay   # noqa: E402
 import examples_test as ex   # noqa: E402
+from examples_preparsed_test import VOLATILE   # noqa: E402
 
 SKIP = 77
 EXAMPLES = os.path.join(ROOT, "data", "client", "examples")
 META = ".\thttp://www.emsl.pnl.gov/ecce:%s\t\t%s\n"
 PROJECT = "Examples/Organic_Chemistry"
+RERUN, OWN = "dichlorobutane_rr", "dichlorobutane_ss"   # in Chirality
 
 
 def exampleSetVersion():
@@ -62,6 +67,15 @@ def snapshot(calcDir):
     return out
 
 
+def asCopied(calcDir, *extra):
+    """The sidecar as an import leaves it: no launch data, then the extra lines."""
+    path = os.path.join(calcDir, ".ecce-meta")
+    lines = [l for l in open(path, errors="replace")
+             if l.split("\t")[1].rsplit(":", 1)[-1] not in VOLATILE]
+    with open(path, "w") as f:
+        f.writelines(lines + [META % e for e in extra])
+
+
 def mark(root):
     text = open(os.path.join(root, PROJECT, ".ecce-meta"),
                 errors="replace").read()
@@ -78,25 +92,34 @@ def run(display, data, work, problems):
     topic = os.path.join(project, "Bonding_in_hydrocarbons")
     folder(topic)
     shipped = os.path.join(EXAMPLES, "organic", "bonding-in-hydrocarbons")
+    chirality = os.path.join(project, "Chirality")
+    folder(chirality)
+    for calc in (RERUN, OWN):
+        shutil.copytree(os.path.join(EXAMPLES, "organic", "chirality",
+                                     "ecceqm-" + calc, "stored", calc),
+                        os.path.join(chirality, calc), symlinks=True)
     for calc in ("ethane", "ethene", "ethyne"):
         shutil.copytree(os.path.join(shipped, "ecceqm-" + calc, "stored", calc),
                         os.path.join(topic, calc), symlinks=True)
-    # ethane: copied from the current shipped data (stamp recorded);
-    # ethene: an older copy (no stamp, a property missing), to be replaced;
-    # ethyne: an older copy whose annotation the user changed, to be kept.
-    with open(os.path.join(topic, "ethane", ".ecce-meta"), "a") as f:
-        f.write(META % ("exampleStamp", open(os.path.join(
-            shipped, "ecceqm-ethane", "stored", "stamp")).readline().strip()))
+    # ethane: copied from the current shipped data; the others from an older one.
+    older = ("exampleStamp", "1 0 0")
+    asCopied(os.path.join(topic, "ethane"), ("exampleStamp", open(os.path.join(
+        shipped, "ecceqm-ethane", "stored", "stamp")).readline().strip()))
+    asCopied(os.path.join(topic, "ethene"), older)
+    asCopied(os.path.join(topic, "ethyne"), older, ("annotation", "my own note"))
+    asCopied(os.path.join(chirality, RERUN), older, ("job_jobid", "4711"),
+             ("launch_machine", "cluster"))
+    asCopied(os.path.join(chirality, OWN))
     staleProp = sorted(p for p in os.listdir(os.path.join(topic, "ethene",
                                                           "Props"))
                        if not p.startswith("."))[0]
     os.remove(os.path.join(topic, "ethene", "Props", staleProp))
-    with open(os.path.join(topic, "ethyne", ".ecce-meta"), "a") as f:
-        f.write(META % ("annotation", "my own note"))
     shutil.copytree(os.path.join(HERE, "fixtures", "calc-water-opt"),
                     os.path.join(project, "mine"), symlinks=True)
     kept = (("ethane", os.path.join(topic, "ethane")),
             ("ethyne", os.path.join(topic, "ethyne")),
+            (RERUN, os.path.join(chirality, RERUN)),
+            (OWN, os.path.join(chirality, OWN)),
             ("mine", os.path.join(project, "mine")))
     before = {c: snapshot(p) for c, p in kept}
 
@@ -110,9 +133,12 @@ def run(display, data, work, problems):
         if not os.path.exists(os.path.join(ethene, "Props", staleProp)):
             problems.append("%s: stale ethene not replaced (no %s)"
                             % (stage, staleProp))
-        elif "exampleStamp" not in open(os.path.join(ethene, ".ecce-meta"),
-                                        errors="replace").read():
-            problems.append("%s: replaced ethene has no stamp" % stage)
+        elif "exampleStamp\t\t1 0 0" in open(os.path.join(ethene, ".ecce-meta"),
+                                              errors="replace").read():
+            problems.append("%s: ethene has the old stamp" % stage)
+        left = [n for n in os.listdir(topic) if "-example-" in n]
+        if left:
+            problems.append("%s: left behind: %s" % (stage, left))
 
     def complete(stage, extra=None):
         got = ex.waitImported(root, [PROJECT], ex.ORGANIC)[PROJECT]
@@ -132,7 +158,7 @@ def run(display, data, work, problems):
     if result.crashed:
         problems.append("reopen: the Organizer crashed (%s)" % result.signalName)
     log = result.log or ""
-    nAdded = len(ex.ORGANIC) - 2   # all but ethane and ethyne
+    nAdded = len(ex.ORGANIC) - 4   # all but ethane and the three kept
     if not re.search(r"example progress: 1 of %d - " % nAdded, log):
         problems.append("reopen: progress did not count %d imports" % nAdded)
     if not re.search(r"examples [^:]*: ok %s existing" % PROJECT, log):
@@ -160,6 +186,32 @@ def run(display, data, work, problems):
     text = open(os.path.join(prefs, "Organizer")).read()
     if not re.search(r"EXAMPLESET:\s*%s\b" % exampleSetVersion(), text, re.I):
         problems.append("upgrade: the preference says %r" % text.strip())
+
+    # cut off: the set says it is unfinished, one calculation is missing and
+    # one was being parsed; the preference is already the current one.
+    shutil.rmtree(gone)
+    os.remove(os.path.join(topic, "ethene", "Props", staleProp))
+    with open(os.path.join(project, ".ecce-meta"), "a") as f:
+        f.write(META % ("exampleSet",
+                        "unfinished Bonding_in_hydrocarbons/ethene"))
+    result = apps.run(display, "organizer", windowTimeout=60, settle=60,
+                      env={"ECCE_NO_EXAMPLE_IMPORT": ""},
+                      inspect=lambda _d: complete("cut off"))
+    if result.crashed:
+        problems.append("cut off: the Organizer crashed (%s)" % result.signalName)
+    for want in (r"example progress: 1 of 2 - ",
+                 r"removing the half imported ethene"):
+        if not re.search(want, result.log or ""):
+            problems.append("cut off: not in the log: " + want)
+
+    # finished: what the user deletes now stays away
+    gone = os.path.join(topic, "ethene")
+    shutil.rmtree(gone)
+    result = apps.run(display, "organizer", windowTimeout=60, settle=20,
+                      env={"ECCE_NO_EXAMPLE_IMPORT": ""})
+    if os.path.exists(gone) or "example progress" in (result.log or ""):
+        problems.append("deleted: a calculation the user deleted came back")
+    untouched("deleted")
     return result
 
 

@@ -1,25 +1,28 @@
-#include <dirent.h>
 #include <zlib.h>
-#include <sys/stat.h>
 
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <vector>
 
 #include "dsm/StoredCalcCopy.H"
+#include "dsm/StoredFiles.H"
 #include "dsm/EDSI.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceType.H"
+#include "dsm/Session.H"
 #include "dsm/VDoc.H"
 #include "util/EcceURL.H"
 
 using std::map;
 using std::string;
 using std::vector;
+using StoredFiles::isDir;
+using StoredFiles::names;
 
 namespace {
 
@@ -66,11 +69,18 @@ string unesc(const string& in)
 // the directory itself is ".".
 typedef map<string, vector<MetaDataResult> > Records;
 
-Records readSidecar(const string& dir)
+// A folder without a sidecar is fine (no records); one that is there but
+// cannot be read is damage, and why says so.
+bool readSidecar(const string& dir, Records& recs, string& why)
 {
-  Records recs;
-  std::ifstream in((dir + "/.ecce-meta").c_str());
-  string line;
+  recs.clear();
+  string text, line;
+  const string file = dir + "/.ecce-meta";
+  if (!StoredFiles::read(file, text) && StoredFiles::exists(file)) {
+    why = "damaged properties in " + dir;
+    return false;
+  }
+  std::istringstream in(text);
   while (std::getline(in, line)) {
     size_t a = line.find('\t');
     size_t b = a == string::npos ? a : line.find('\t', a + 1);
@@ -82,28 +92,7 @@ Records readSidecar(const string& dir)
     m.value = unesc(line.substr(c + 1));
     if (!skipped(m.name)) recs[unesc(line.substr(0, a))].push_back(m);
   }
-  return recs;
-}
-
-bool isDir(const string& p)
-{
-  struct stat st;
-  return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-}
-
-vector<string> names(const string& dir)
-{
-  vector<string> out;
-  if (DIR *d = opendir(dir.c_str())) {
-    while (struct dirent *e = readdir(d)) {
-      string n = e->d_name;
-      if (n != "." && n != ".." && n.compare(0, 10, ".ecce-meta") != 0)
-        out.push_back(n);
-    }
-    closedir(d);
-  }
-  std::sort(out.begin(), out.end());
-  return out;
+  return true;
 }
 
 string prop(const vector<MetaDataResult>& v, const string& key)
@@ -122,7 +111,8 @@ bool endsGz(const string& n)
 // Copy what is below srcDir into the collection at url.
 bool copyTree(const EcceURL& url, const string& srcDir, string& why)
 {
-  Records recs = readSidecar(srcDir);
+  Records recs;
+  if (!readSidecar(srcDir, recs, why)) return false;
   for (const string& name : names(srcDir)) {
     const string src = srcDir + "/" + name;
     const bool gz = !isDir(src) && endsGz(name);
@@ -135,7 +125,8 @@ bool copyTree(const EcceURL& url, const string& srcDir, string& why)
         child = *made;
         delete made;
       }
-      Records self = readSidecar(src);
+      Records self;
+      if (!readSidecar(src, self, why)) return false;
       if (!self["."].empty() &&
           !EDSIFactory::getEDSI(child)->putMetaData(self["."])) {
         why = "cannot write the properties of " + name;
@@ -144,18 +135,12 @@ bool copyTree(const EcceURL& url, const string& srcDir, string& why)
       if (!copyTree(child, src, why)) return false;
     } else {
       EDSI *edsi = EDSIFactory::getEDSI(child);
-      bool ok;
-      if (gz) {
-        string text;
-        std::istringstream in;
-        ok = StoredCalcCopy::gunzip(src, text);
-        if (ok) {
-          in.str(text);
-          ok = edsi->putDataSet(in);
-        }
-      } else {
-        std::ifstream ifs(src.c_str(), std::ios::binary);
-        ok = ifs && edsi->putDataSet(ifs);
+      string text;
+      bool ok = gz ? StoredCalcCopy::gunzip(src, text)
+                   : StoredFiles::read(src, text);
+      if (ok) {
+        std::istringstream in(text);
+        ok = edsi->putDataSet(in);
       }
       if (!ok) {
         why = "cannot write " + target;
@@ -170,21 +155,237 @@ bool copyTree(const EcceURL& url, const string& srcDir, string& why)
   return true;
 }
 
+const char *const kUnfinished = "exampleUnfinished";
+
+string ecceKey(const string& tail)
+{
+  return VDoc::getEcceNamespace() + ":" + tail;
+}
+
+// What ECCE itself writes beside a stored copy, or what tells of the import
+// and not of the calculation.
+bool notTheUsers(const string& name)
+{
+  if (skipped(name) || name.find(':') == string::npos ||
+      name.compare(0, 4, "DAV:") == 0)
+    return true;
+  const string ns = VDoc::getEcceNamespace() + ":";
+  if (name.compare(0, ns.size(), ns) != 0)
+    return name.size() > 18 &&
+           name.compare(name.size() - 18, 18, ":hasConfigurations") == 0;
+  const string tail = name.substr(ns.size());
+  static const char *const own[] = {"exampleStamp", kUnfinished, "annotation",
+    "submitdate", "progress", "hasProperties", "recipe.key", "recipe.thermo",
+    "thumbnail", "thumbnailDocument"};
+  for (const char *o : own)
+    if (tail == o) return true;
+  return false;
+}
+
+bool startsWith(const string& text, const char *head)
+{
+  return text.compare(0, string(head).size(), head) == 0;
+}
+
+// True if the structures differ only in the one bond of a molecule of two
+// atoms: H2, Li2 and LiH were shipped without it, and a copy from then is
+// still ECCE's.
+bool onlyBondMissing(const string& mine, const string& shipped)
+{
+  const string types = "atom_type_list:", none = "num_bonds: 0\n";
+  const size_t at = shipped.find(types);
+  return at != string::npos && mine.compare(0, at + types.size(), shipped, 0,
+                                            at + types.size()) == 0 &&
+         shipped.find("num_atoms: 2\n") < at &&
+         shipped.find("num_bonds: 1\n", at) != string::npos &&
+         mine.size() > none.size() &&
+         mine.compare(mine.size() - none.size(), none.size(), none) == 0;
+}
+
+// True if every file below url is the shipped one. Results made by a newer
+// parser may differ, but a property the shipped copy lacks is the user's.
+bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
+               string& why)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  vector<ResourceResult> found;
+  if (!edsi || !edsi->listCollection(found)) {
+    why = "cannot be read";
+    return false;
+  }
+  const vector<string> shipped = names(srcDir);
+  auto have = [&](const string& n) {
+    return std::find(shipped.begin(), shipped.end(), n) != shipped.end();
+  };
+  for (const ResourceResult& r : found) {
+    string name = r.url.getFilePathTail();
+    while (!name.empty() && name.back() == '/') name.pop_back();
+    if (r.resourcetype == ResourceDescriptor::RT_COLLECTION) {
+      if (!sameFiles(r.url, srcDir + "/" + name, name == "Props", why))
+        return false;
+      continue;
+    }
+    if (startsWith(name, "Thumbnail") || startsWith(name, "eccejobstorelog") ||
+        name == "results.h5")
+      continue;
+    const bool gz = !have(name) && have(name + ".gz");
+    if (!gz && !have(name)) {
+      why = name + " was added";
+      return false;
+    }
+    if (results) continue;
+    const string src = srcDir + "/" + name;
+    string text;
+    std::ostringstream mine;
+    std::unique_ptr<EDSI> file(EDSIFactory::getEDSI(r.url));
+    if (!(gz ? StoredCalcCopy::gunzip(src + ".gz", text)
+             : StoredFiles::read(src, text)) ||
+        !file || !file->getDataSet(mine) ||
+        (mine.str() != text &&
+         !(name == "chemsys.mvm" && onlyBondMissing(mine.str(), text)))) {
+      why = name + " differs";
+      return false;
+    }
+  }
+  return true;
+}
+
+bool setMark(const EcceURL& url, bool on)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  if (!edsi) return false;
+  if (!on) {
+    vector<MetaDataRequest> gone(1);
+    gone[0].name = ecceKey(kUnfinished);
+    return edsi->removeMetaData(gone);
+  }
+  vector<MetaDataResult> mark(1);
+  mark[0].name = ecceKey(kUnfinished);
+  mark[0].value = "1";
+  return edsi->putMetaData(mark);
+}
+
+bool exists(const EcceURL& url)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  return edsi && edsi->exists();
+}
+
+bool removeTree(const EcceURL& url)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  const bool ok = edsi && edsi->removeResource();
+  EDSIFactory::removePoolResource(url);
+  return ok;
+}
+
+bool moveTree(const EcceURL& from, const EcceURL& to)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(from));
+  EcceURL target = to;
+  return edsi && edsi->moveResource(target, EDSI::NO);
+}
+
+// A free name beside the calculation; what an interrupted copy left under
+// that name (it carries the mark) is cleared away.
+string besideName(const EcceURL& parent, const string& base)
+{
+  for (int i = 0; i < 100; i++) {
+    const string name = base + (i ? std::to_string(i) : "");
+    const EcceURL url = parent.getChild(name);
+    if (!exists(url)) return name;
+    std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+    vector<MetaDataResult> props;
+    if (edsi && edsi->describeMetaData(props) &&
+        std::any_of(props.begin(), props.end(), [](const MetaDataResult& m) {
+          return m.name == ecceKey(kUnfinished) && m.value == "1";
+        }) && removeTree(url))
+      return name;
+  }
+  return "";
+}
+
 }  // namespace
 
 namespace StoredCalcCopy {
 
+bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
+               string& why)
+{
+  // A file system that ignores case finds the user's "Water" for "water".
+  const string name = calc.getFilePathTail();
+  std::unique_ptr<EDSI> parent(EDSIFactory::getEDSI(calc.getParent()));
+  vector<ResourceResult> beside;
+  if (!parent || !parent->listCollection(beside)) {
+    why = "cannot be read";
+    return false;
+  }
+  if (std::none_of(beside.begin(), beside.end(), [&](const ResourceResult& r) {
+        string n = r.url.getFilePathTail();
+        while (!n.empty() && n.back() == '/') n.pop_back();
+        return n == name;
+      })) {
+    why = "the name is written differently";
+    return false;
+  }
+
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(calc));
+  vector<MetaDataResult> mine;
+  if (!edsi || !edsi->describeMetaData(mine)) {
+    why = "cannot be read";
+    return false;
+  }
+  Records recs;
+  if (!readSidecar(srcDir, recs, why)) return false;
+  map<string, string> shipped;
+  for (const MetaDataResult& m : recs["."]) shipped[m.name] = m.value;
+  // A stored copy never brings these along: a launch wrote them.
+  static const char *const launched[] = {"job_jobid", "job_path", "startdate",
+    "completiondate", "launch_rundir", "launch_machine", "launch_user"};
+  bool stamped = false;
+  string text;
+  for (const MetaDataResult& m : mine) {
+    if (m.name == ecceKey("exampleStamp")) stamped = !m.value.empty();
+    if (m.name == ecceKey("annotation")) text = m.value;
+    for (const char *l : launched)
+      if (m.name == ecceKey(l) && !m.value.empty()) {
+        why = "it was run";
+        return false;
+      }
+    if (notTheUsers(m.name)) continue;
+    auto it = shipped.find(m.name);
+    if (it == shipped.end() ? !m.value.empty() : it->second != m.value) {
+      why = m.name.substr(m.name.rfind(':') + 1) + " differs";
+      return false;
+    }
+  }
+  if (!stamped) { why = "not a copy ECCE made"; return false; }
+  if (text != shipped[ecceKey("annotation")] && (note.empty() || text != note)) {
+    why = "annotation changed";
+    return false;
+  }
+  return sameFiles(calc, srcDir, false, why);
+}
+
 bool gunzip(const string& src, string& out)
 {
   out.clear();
-  gzFile f = gzopen(src.c_str(), "rb");
-  if (!f) return false;
+  string packed;
+  z_stream z = z_stream();
+  if (!StoredFiles::read(src, packed) || inflateInit2(&z, 16 + MAX_WBITS) != Z_OK)
+    return false;
+  z.next_in = reinterpret_cast<Bytef*>(&packed[0]);
+  z.avail_in = packed.size();
   char buf[65536];
-  int n;
-  while ((n = gzread(f, buf, sizeof buf)) > 0) out.append(buf, n);
-  const bool ok = n == 0;
-  gzclose(f);
-  return ok;
+  int state = Z_OK;
+  while (state == Z_OK) {
+    z.next_out = reinterpret_cast<Bytef*>(buf);
+    z.avail_out = sizeof buf;
+    state = inflate(&z, Z_NO_FLUSH);
+    out.append(buf, sizeof buf - z.avail_out);
+  }
+  inflateEnd(&z);
+  return state == Z_STREAM_END;
 }
 
 string stampOf(const string& file)
@@ -208,21 +409,24 @@ string stampOf(const string& file)
 
 string storedStamp(const string& dir)
 {
-  std::ifstream in((dir + "/stamp").c_str());
   string have;
-  std::getline(in, have);
-  return have;
+  StoredFiles::read(dir + "/stamp", have);
+  return have.substr(0, have.find_first_of("\r\n"));
 }
 
 bool isCurrent(const string& dir, const string& outputFile)
 {
-  const string have = storedStamp(dir);
-  return !have.empty() && have == stampOf(outputFile);
+  // A number behind the stamp marks a copy stored anew from the same output.
+  const string have = storedStamp(dir) + " ";
+  const string want = stampOf(outputFile);
+  return !want.empty() && have.compare(0, want.size() + 1, want + " ") == 0;
 }
 
 string annotation(const string& calcDir)
 {
-  Records recs = readSidecar(calcDir);
+  Records recs;
+  string why;
+  readSidecar(calcDir, recs, why);
   return prop(recs["."], "annotation");
 }
 
@@ -235,26 +439,71 @@ string calcName(const string& dir)
 }
 
 bool copy(Resource *project, const string& srcDir, const string& calcName,
-          string& why)
+          string& why, bool replace)
 {
-  Records top = readSidecar(srcDir);
+  Records top;
+  if (!readSidecar(srcDir, top, why)) return false;
   const vector<MetaDataResult>& self = top["."];
-  if (self.empty()) { why = "no properties in " + srcDir; return false; }
+  if (self.empty()) {
+    why = StoredFiles::refused(srcDir);
+    if (why.empty()) why = "no properties in " + srcDir;
+    return false;
+  }
 
   ResourceType *type = ResourceDescriptor::getResourceDescriptor().
       getResourceType(prop(self, "resourcetype"), prop(self, "contenttype"),
                       prop(self, "application"));
   if (!type) { why = "unknown calculation type"; return false; }
-  Resource *calc = project->createChild(calcName, type);
-  if (!calc) { why = "cannot create " + calcName; return false; }
+  const EcceURL folder = project->getURL();
+  const EcceURL place = folder.getChild(calcName);
+  const bool taken = exists(place);
+  if (taken && !replace) { why = calcName + " exists"; return false; }
 
-  const bool ok = EDSIFactory::getEDSI(calc->getURL())->putMetaData(self) &&
-                  copyTree(calc->getURL(), srcDir, why);
-  if (!ok) {
+  // Made complete under another name first, so that a full disk or a crash
+  // leaves neither half a calculation nor a hole in the old one's place.
+  const string stage = besideName(folder, calcName + "-example-new");
+  Resource *calc = stage.empty() ? 0 : project->createChild(stage, type);
+  if (!calc) { why = "cannot create " + calcName; return false; }
+  const EcceURL made = calc->getURL();
+  vector<MetaDataResult> stamp(1);
+  stamp[0].name = ecceKey("exampleStamp");
+  stamp[0].value = storedStamp(srcDir.substr(0, srcDir.rfind('/')));
+
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(made));
+  if (!setMark(made, true) || !edsi->putMetaData(self) ||
+      !copyTree(made, srcDir, why) || !edsi->putMetaData(stamp)) {
     if (why.empty()) why = "cannot write the properties of " + calcName;
-    calc->remove();
+    removeTree(made);
+    return false;
   }
-  return ok;
+
+  EcceURL aside = folder;
+  if (taken) {
+    const string old = besideName(folder, calcName + "-example-old");
+    aside = folder.getChild(old);
+    if (old.empty() || !setMark(place, true) || !moveTree(place, aside)) {
+      setMark(place, false);
+      why = "cannot move the old " + calcName;
+      removeTree(made);
+      return false;
+    }
+  }
+  if (!moveTree(made, place)) {
+    why = "cannot rename the new " + calcName;
+    if (taken && moveTree(aside, place)) setMark(place, false);
+    removeTree(made);
+    return false;
+  }
+  setMark(place, false);
+  if (taken) removeTree(aside);
+  EDSIFactory::removePoolResource(made);
+  EDSIFactory::removePoolResource(place);
+  EDSIFactory::createPoolResource(place);
+  // A workflow holds pointers to its steps, the replaced one among them.
+  if (taken)
+    if (Session *session = dynamic_cast<Session*>(project))
+      session->loadLinkbase();
+  return true;
 }
 
 }  // namespace StoredCalcCopy

@@ -234,6 +234,7 @@
 <!-- Names of files required for code integration.  These files are
      assumed to be in the ecce path as managed by the ecce_env script.
      All of these exist under scripts/parsers.  <LaunchPreprocessor> is
+  <LaunchAdds> THREADS=[0-9]+$</LaunchAdds>
      required unconditionally even though MOPAC has nothing meaningful
      to post-process: Launch::postProcessInput() shells out to
      JCode::launchPPScript() with no empty-string check, so a code

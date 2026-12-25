@@ -80,6 +80,7 @@
 #include "wxgui/ewxPanel.H"
 #include "wxgui/ewxScrolledWindow.H"
 #include "wxgui/ewxSpinCtrl.H"
+#include "FlowText.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxTextCtrl.H"
 #include "wxgui/ewxWindowUtils.H"
@@ -258,7 +259,44 @@ ewxScrolledWindow* WxMachineRegister::newPage(wxWindow* parent, wxSizer* sizer)
         wxDefaultPosition, wxDefaultSize, wxVSCROLL|wxNO_BORDER|wxTAB_TRAVERSAL);
     page->SetScrollRate(0, 10);
     page->SetSizer(sizer);
+    //  Runs before the page lays itself out for the new size.
+    page->Bind(wxEVT_SIZE, [this, page](wxSizeEvent& e) {
+        for (FlowText* t : p_flowTexts)
+            if (page->IsDescendant(t))
+                t->flow(page->GetClientSize().x);
+        e.Skip();
+    });
     return page;
+}
+
+
+//  A label that wraps to its page; `inset` is what the page's width has
+//  besides it (margins, a list at its left).
+FlowText* WxMachineRegister::flowText(wxWindow* parent, const wxString& text,
+                                      int inset)
+{
+    FlowText* t = new FlowText(parent, text,
+                               inset + 2 * wxSizerFlags::GetDefaultBorder());
+    p_flowTexts.push_back(t);
+    return t;
+}
+
+
+//  The name column as wide as the longest name (within reason) and the list
+//  as wide as its columns: no horizontal scroll bar for normal names.
+void WxMachineRegister::fitMachineList()
+{
+    const int pad = FromDIP(16);
+    int name = FromDIP(90);
+    for (int i = 0; i < p_list->GetItemCount(); i++)
+        name = wxMax(name, p_list->GetTextExtent(p_list->GetItemText(i)).x + pad);
+    name = wxMin(name, FromDIP(150));
+    const int by = p_list->GetTextExtent("Registered by").x + pad;
+    p_list->SetColumnWidth(0, name);
+    //  The second column takes the room a vertical scroll bar would.
+    p_list->SetColumnWidth(1, wxMax(by, p_list->GetClientSize().x - name));
+    p_list->SetMinSize(wxSize(name + by + FromDIP(6) +
+        wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, p_list), -1));
 }
 
 
@@ -282,9 +320,10 @@ void WxMachineRegister::createControls()
     wxBoxSizer* left = new wxBoxSizer(wxVERTICAL);
     left->Add(new ewxStaticText(panel, wxID_ANY, "Machines"), border);
     p_list = new wxListCtrl(panel, wxID_ANY, wxDefaultPosition,
-                            wxSize(230, -1), wxLC_REPORT|wxLC_SINGLE_SEL);
+                            wxDefaultSize, wxLC_REPORT|wxLC_SINGLE_SEL);
     p_list->InsertColumn(0, "Name", wxLIST_FORMAT_LEFT, 140);
     p_list->InsertColumn(1, "Registered by", wxLIST_FORMAT_LEFT, 100);
+    fitMachineList();
     left->Add(p_list, wxSizerFlags(1).Expand().Border(wxLEFT|wxRIGHT|wxBOTTOM));
     top->Add(left, 0, wxEXPAND);
 
@@ -298,8 +337,10 @@ void WxMachineRegister::createControls()
     p_book->AddPage(createQueuesPage(p_book), "Queues");
     right->Add(p_book, wxSizerFlags(1).Expand().Border(wxTOP|wxRIGHT));
 
-    p_storeNote = new wxStaticText(panel, wxID_ANY, "");
-    right->Add(p_storeNote, wxSizerFlags().Border());
+    p_storeNote = new wxStaticText(panel, wxID_ANY, "", wxDefaultPosition,
+                                   wxDefaultSize, wxST_ELLIPSIZE_END);
+    p_storeNote->SetMinSize(wxSize(FromDIP(100), -1));
+    right->Add(p_storeNote, wxSizerFlags().Expand().Border());
     top->Add(right, 1, wxEXPAND);
 
     root->Add(new wxStaticLine(panel), wxSizerFlags().Expand());
@@ -336,6 +377,10 @@ void WxMachineRegister::createControls()
     this->SetAcceleratorTable(wxAcceleratorTable(1, accel));
 
     this->Bind(wxEVT_CLOSE_WINDOW, &WxMachineRegister::onClose, this);
+    p_list->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+        this->fitMachineList();
+        e.Skip();
+    });
     p_book->Bind(wxEVT_NOTEBOOK_PAGE_CHANGED, [this](wxBookCtrlEvent& e) {
         this->updateFooter();
         this->refreshHints();
@@ -384,7 +429,7 @@ wxWindow* WxMachineRegister::createMachinePage(wxWindow* parent)
     infoRow->Add(new wxStaticBitmap(p_info, wxID_ANY,
         wxArtProvider::GetBitmap(wxART_INFORMATION, wxART_MESSAGE_BOX)),
         wxSizerFlags().Border().CentreVertical());
-    p_infoText = new wxStaticText(p_info, wxID_ANY, "");
+    p_infoText = flowText(p_info, "", FromDIP(70));
     infoRow->Add(p_infoText, wxSizerFlags(1).Border().CentreVertical());
     p_info->SetSizer(infoRow);
     p_info->Show(false);
@@ -490,9 +535,9 @@ wxWindow* WxMachineRegister::createMachinePage(wxWindow* parent)
               wxSizerFlags().Border().CentreVertical());
 
     //  #144: where jobs for a machine that names this host will run.
-    p_localityText = new ewxStaticText(page, wxID_ANY, "");
+    p_localityText = flowText(page, "");
     p_localityText->Show(false);
-    sizer->Add(p_localityText, border);
+    sizer->Add(p_localityText, wxSizerFlags().Expand().Border());
 
     reg("fullname", p_fullName);
     reg("name", p_refName);
@@ -507,12 +552,11 @@ wxWindow* WxMachineRegister::createMachinePage(wxWindow* parent)
 
 //  One line at the top of a tab saying what it is for.
 void WxMachineRegister::addTabIntro(wxWindow* page, wxSizer* sizer,
-                                    const string& text)
+                                    const string& text, int inset)
 {
-    wxStaticText* t = new wxStaticText(page, wxID_ANY, text);
+    FlowText* t = flowText(page, text, inset);
     t->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
-    t->Wrap(560);
-    sizer->Add(t, wxSizerFlags().Border(wxLEFT|wxRIGHT|wxTOP));
+    sizer->Add(t, wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT|wxTOP));
 }
 
 
@@ -556,7 +600,7 @@ void WxMachineRegister::addCfgRow(wxWindow* page, wxFlexGridSizer* grid,
             items.Add("auto"); items.Add("yes"); items.Add("no");
         }
         r.ctrl = new ewxChoice(page, wxID_ANY, wxDefaultPosition,
-                               wxSize(160, -1), items);
+                               wxSize(110, -1), items);
     }
     r.ctrl->SetToolTip(tip);
     reg(lowerOf(key), r.ctrl);
@@ -573,7 +617,7 @@ void WxMachineRegister::addCfgRow(wxWindow* page, wxFlexGridSizer* grid,
     else
     {
         r.name = new ewxStaticText(page, wxID_ANY, label);
-        r.name->SetMinSize(wxSize(260, -1));
+        r.name->SetMinSize(wxSize(FromDIP(235), -1));
         reg("name:" + lowerOf(key), r.name);
         grid->Add(r.name, wxSizerFlags().Right().Border().CentreVertical());
     }
@@ -747,12 +791,11 @@ wxWindow* WxMachineRegister::createConnectionPage(wxWindow* parent)
     {
         p_jobsCheck[i] = new wxCheckBox(adv, wxID_ANY, jobText[i]);
         advBox->Add(p_jobsCheck[i], wxSizerFlags().Border(wxLEFT|wxTOP, 12));
-        wxStaticText* note = new wxStaticText(adv, wxID_ANY, jobNote[i]);
-        note->SetFont(note->GetFont().Smaller());
+        FlowText* note = flowText(adv, jobNote[i], 60);
+        note->setFont(note->GetFont().Smaller());
         note->SetForegroundColour(wxSystemSettings::GetColour(
                                   wxSYS_COLOUR_GRAYTEXT));
-        note->Wrap(620);
-        advBox->Add(note, wxSizerFlags().Border(wxLEFT, 36));
+        advBox->Add(note, wxSizerFlags().Expand().Border(wxLEFT, 36));
         reg(jobName[i], p_jobsCheck[i]);
     }
     wxFlexGridSizer* advGrid = new wxFlexGridSizer(4, 0, 0);
@@ -770,12 +813,17 @@ wxWindow* WxMachineRegister::createConnectionPage(wxWindow* parent)
               "no (the default): a separate login for file copies.");
     if (CfgRow* sc = cfgRow("singleConnect"))
     {
-        sc->name->Wrap(280);
+        const int w = FromDIP(235);
+        sc->name->Wrap(w);
         sc->name->InvalidateBestSize();
-        sc->name->SetMinSize(wxSize(280, sc->name->GetBestSize().y));
+        sc->name->SetMinSize(wxSize(w, sc->name->GetBestSize().y));
         sc->name->SetToolTip(sc->ctrl->GetToolTipText());
     }
-    addCfgRow(adv, advGrid, "checkScratch", "Check the scratch directory "
+    //  A grid of its own: a check box needs no room for a label at its left.
+    wxFlexGridSizer* checkGrid = new wxFlexGridSizer(4, 0, 0);
+    checkGrid->AddGrowableCol(1);
+    advBox->Add(checkGrid, wxSizerFlags().Expand());
+    addCfgRow(adv, checkGrid, "checkScratch", "Check the scratch directory "
               "before a job starts", CfgCheckYes,
               "Verify that the scratch directory exists and is writable.");
     #undef GRID
@@ -795,7 +843,7 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
     wxBoxSizer* left = new wxBoxSizer(wxVERTICAL);
     outer->Add(left, wxSizerFlags().Expand().Border());
     p_codeList = new wxListBox(page, wxID_ANY, wxDefaultPosition,
-                               wxSize(170, 230));
+                               wxSize(150, 230));
     left->Add(p_codeList, wxSizerFlags(1).Expand());
     wxStaticText* star = new wxStaticText(page, wxID_ANY,
                                           "* has a program path");
@@ -809,10 +857,10 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
     add->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { this->addCode(); });
     p_testBtn = new ewxButton(page, wxID_ANY, "Test job");
     p_testBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { this->testJob(); });
-    wxBoxSizer* addRow = new wxBoxSizer(wxHORIZONTAL);
-    addRow->Add(add, wxSizerFlags(1).Expand());
-    addRow->Add(p_testBtn, wxSizerFlags(1).Expand().Border(wxLEFT, 4));
-    left->Add(addRow, wxSizerFlags().Expand().Border(wxTOP, 4));
+    //  One above the other: side by side they widen the list's column at the
+    //  cost of the settings.
+    left->Add(add, wxSizerFlags().Expand().Border(wxTOP, 4));
+    left->Add(p_testBtn, wxSizerFlags().Expand().Border(wxTOP, 4));
     reg("code:add", add);
     reg("code:test", p_testBtn);
     //  Codes unticked in Preferences > Codes stay out of the list unless
@@ -833,9 +881,11 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
 
     wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
     outer->Add(sizer, wxSizerFlags(1).Expand());
+    const int beside = left->GetMinSize().x +
+                       2 * wxSizerFlags::GetDefaultBorder();
 
     addTabIntro(page, sizer, "Settings for one code. Its commands replace "
-                "those on the Job script tab.");
+                "those on the Job script tab.", beside);
     p_codeTitle = new wxStaticText(page, wxID_ANY, "");
     wxFont tf = p_codeTitle->GetFont().Bold();
     tf.SetFractionalPointSize(tf.GetFractionalPointSize() * 1.2);
@@ -843,21 +893,18 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
     sizer->Add(p_codeTitle, wxSizerFlags().Border(wxLEFT|wxRIGHT|wxTOP));
     reg("code:title", p_codeTitle);
 
-    wxFlexGridSizer* grid = new wxFlexGridSizer(4, 0, 0);
-    grid->AddGrowableCol(1);
-    sizer->Add(grid, wxSizerFlags().Expand());
-    addCodeLine(page, grid, "modules", "Modules", "Modules",
+    addCodeLine(page, sizer, beside, "modules", "Modules", "Modules",
                 "Environment modules to load before this code runs, separated "
                 "by spaces. The job script runs \"module load\" with them "
                 "before the commands run before the program. Empty: nothing "
                 "is loaded.");
-    addCodeLine(page, grid, "code", "Program", "",
+    addCodeLine(page, sizer, beside, "code", "Program", "",
                 "The file ECCE's job script runs for this code, with its full "
                 "path; not the folder it is in. A code with no program is not "
                 "offered for this machine.");
     //  Shown for Quantum ESPRESSO only (showCode); Launch writes it into the
     //  deck's pseudo_dir and checks that the files the deck names are there.
-    addCodeLine(page, grid, "pseudodir", "Pseudopotential directory",
+    addCodeLine(page, sizer, beside, "pseudodir", "Pseudopotential directory",
                 "PseudoDir",
                 "The folder on this machine that holds the pseudopotential "
                 "(UPF) files. At launch it replaces pseudo_dir in the input, "
@@ -865,32 +912,31 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
                 "it. Empty: the input keeps the folder it was written with.");
     //  Shown for GROMACS only: a cluster's CUDA build is usually its own
     //  module, used when the Launcher asks for GPUs (#526).
-    addCodeLine(page, grid, "gpuprog", "GPU program", "Gpu",
+    addCodeLine(page, sizer, beside, "gpuprog", "GPU program", "Gpu",
                 "The GPU (CUDA) build of gmx, used instead of the program "
                 "above when GPUs are requested. Empty: the program above.");
-    addCodeLine(page, grid, "gpumodules", "GPU modules", "GpuModules",
+    addCodeLine(page, sizer, beside, "gpumodules", "GPU modules", "GpuModules",
                 "Modules to load instead of those above when GPUs are "
                 "requested, e.g. the CUDA build of GROMACS. Empty: the "
                 "modules above.");
 
-    addBlock(page, sizer, "csetup", "Commands run before the program", page);
+    addBlock(page, sizer, "csetup", "Commands run before the program", page, beside);
 
     //  Command line.
-    addBlock(page, sizer, "ccmd", "Command line", page);
+    addBlock(page, sizer, "ccmd", "Command line", page, beside);
     wxBoxSizer* cmdRow = new wxBoxSizer(wxHORIZONTAL);
     sizer->Add(cmdRow, wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT));
     cmdRow->AddStretchSpacer(1);
     cmdRow->Add(wordsLink(page), wxSizerFlags().CentreVertical());
 
     //  Environment: gensub does not replace placeholders here.
-    addBlock(page, sizer, "cenv", "Environment variables", page);
-    wxStaticText* envHelp = new wxStaticText(page, wxID_ANY,
+    addBlock(page, sizer, "cenv", "Environment variables", page, beside);
+    FlowText* envHelp = flowText(page,
         "One \"NAME value\" per line. A name that contains PATH is added to "
-        "the end of what the variable holds; any other name replaces it.");
-    envHelp->SetFont(envHelp->GetFont().Smaller());
+        "the end of what the variable holds; any other name replaces it.", beside);
+    envHelp->setFont(envHelp->GetFont().Smaller());
     envHelp->SetForegroundColour(gray);
-    envHelp->Wrap(560);
-    sizer->Add(envHelp, wxSizerFlags().Border(wxLEFT|wxRIGHT));
+    sizer->Add(envHelp, wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT));
 
     //  Not a wxCollapsiblePane: that resizes the frame when it toggles.
     p_codeAdvBtn = new wxButton(page, wxID_ANY,
@@ -909,15 +955,12 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
     wxBoxSizer* advBox = new wxBoxSizer(wxVERTICAL);
     adv->SetSizer(advBox);
 
-    addBlock(adv, advBox, "cwrapup", "Commands run after the program", page);
-    wxFlexGridSizer* files = new wxFlexGridSizer(4, 0, 0);
-    files->AddGrowableCol(1);
-    advBox->Add(files, wxSizerFlags().Expand().Border(wxTOP));
-    addCodeLine(adv, files, "files", "Files removed after the run",
+    addBlock(adv, advBox, "cwrapup", "Commands run after the program", page, beside);
+    addCodeLine(adv, advBox, beside, "files", "Files removed after the run",
                 "FilesToRemove",
                 "Names or patterns, separated by spaces, deleted from the "
                 "run directory when the job has finished.");
-    addCodeLine(adv, files, "prelim", "Files removed before the run",
+    addCodeLine(adv, advBox, beside, "prelim", "Files removed before the run",
                 "PrelimFilesToRemove",
                 "Names or patterns, separated by spaces, deleted from the "
                 "run directory before the program starts.");
@@ -936,9 +979,11 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
 }
 
 
-//  One of the selected code's one-line settings.  The program line owns
-//  every code's path box and shows the selected one.
-void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
+//  One of the selected code's one-line settings: its name with the source
+//  tag, and the box below over the whole width, as in the text blocks - a
+//  path needs the room.  The program line owns every code's path box and
+//  shows the selected one.
+void WxMachineRegister::addCodeLine(wxWindow* page, wxSizer* sizer, int beside,
                                     const string& id, const string& label,
                                     const string& suffix, const string& tip)
 {
@@ -946,8 +991,11 @@ void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
     l.id = id;
     l.suffix = suffix;
     l.name = new ewxStaticText(page, wxID_ANY, label);
-    l.name->SetMinSize(wxSize(190, -1));
-    grid->Add(l.name, wxSizerFlags().Right().Border().CentreVertical());
+    l.name->SetFont(l.name->GetFont().Bold());
+    wxBoxSizer* head = new wxBoxSizer(wxHORIZONTAL);
+    sizer->Add(head, wxSizerFlags().Expand());
+    head->Add(l.name, wxSizerFlags().Border(wxLEFT|wxRIGHT).CentreVertical());
+    const wxSizerFlags boxFlags = wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT);
 
     if (id == "code")
     {
@@ -965,7 +1013,7 @@ void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
             p_codePaths.push_back(txt);
             reg("code:" + lowerOf(p_codeNames[i]), txt);
         }
-        row->Add(boxes, wxSizerFlags(1).Expand());
+        col->Add(boxes, wxSizerFlags().Expand());
         ewxButton* find = new ewxButton(page, wxID_ANY, "Find");
         find->SetToolTip("Look for the program on the machine, as the job "
                          "script would (command -v), and fill in its path");
@@ -973,7 +1021,7 @@ void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
             this->findProgram();
         });
         reg("code:find", find);
-        row->Add(find, wxSizerFlags().Border(wxLEFT, 4).Top());
+        row->Add(find);
         ewxButton* check = new ewxButton(page, wxID_ANY, "Check");
         check->SetToolTip("Look in the program file on the machine for a "
                           "sign that it is this code (the file is not run)");
@@ -981,14 +1029,14 @@ void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
             this->checkProgram();
         });
         reg("code:check-button", check);
-        row->Add(check, wxSizerFlags().Border(wxLEFT, 4).Top());
+        row->Add(check, wxSizerFlags().Border(wxLEFT, 4));
         ewxButton* browse = new ewxButton(page, wxID_ANY, "Browse...");
         browse->SetToolTip("Choose the program file on this computer");
         browse->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
             this->browseProgram();
         });
         reg("code:browse", browse);
-        row->Add(browse, wxSizerFlags().Border(wxLEFT, 4).Top());
+        row->Add(browse, wxSizerFlags().Border(wxLEFT, 4));
         p_mlpSetup = new ewxButton(page, wxID_ANY, "Set up...");
         p_mlpSetup->SetToolTip("Build a Python environment for MLP (MACE) on "
                                "the machine: PyTorch, mace-torch, ASE and the "
@@ -997,20 +1045,20 @@ void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
             this->setupMlp();
         });
         reg("code:setup", p_mlpSetup);
-        row->Add(p_mlpSetup, wxSizerFlags().Border(wxLEFT, 4).Top());
+        row->Add(p_mlpSetup, wxSizerFlags().Border(wxLEFT, 4));
         p_mlpSetup->Hide();
-        col->Add(row, wxSizerFlags().Expand());
-        p_codeExample = new wxStaticText(page, wxID_ANY, "");
-        p_codeExample->SetFont(p_codeExample->GetFont().Smaller());
+        col->Add(row, wxSizerFlags().Border(wxTOP, 4));
+        p_codeExample = flowText(page, "", beside);
+        p_codeExample->setFont(p_codeExample->GetFont().Smaller());
         p_codeExample->SetForegroundColour(
             wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
         col->Add(p_codeExample, wxSizerFlags().Expand().Border(wxTOP, 2));
         reg("code:example", p_codeExample);
-        p_codeCheck = new wxStaticText(page, wxID_ANY, "");
-        p_codeCheck->SetFont(p_codeCheck->GetFont().Smaller());
+        p_codeCheck = flowText(page, "", beside);
+        p_codeCheck->setFont(p_codeCheck->GetFont().Smaller());
         col->Add(p_codeCheck, wxSizerFlags().Expand().Border(wxTOP, 2));
         reg("code:check", p_codeCheck);
-        grid->Add(col, wxSizerFlags(1).Expand().Border().CentreVertical());
+        sizer->Add(col, boxFlags);
         l.ctrl = p_codePaths.empty() ? NULL : p_codePaths[0];
     }
     else
@@ -1023,19 +1071,19 @@ void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
             : id == "gpuprog" ? "e.g. /sw/GROMACS/2024.3-CUDA-12.4.0/bin/gmx"
             : id == "gpumodules" ? "e.g. GCC/13.2.0 OpenMPI/4.1.6 GROMACS/2024.3-CUDA-12.4.0"
             : "e.g. *.tmp core");
-        grid->Add(l.ctrl, wxSizerFlags(1).Expand().Border().CentreVertical());
+        sizer->Add(l.ctrl, boxFlags);
         reg("code:" + id, l.ctrl);
     }
 
     l.tag = new wxStaticText(page, wxID_ANY, "");
     l.tag->SetFont(l.tag->GetFont().Smaller());
     l.tag->SetMinSize(wxSize(l.tag->GetTextExtent("from server  ").x, -1));
-    grid->Add(l.tag, wxSizerFlags().Border().CentreVertical());
+    head->Add(l.tag, wxSizerFlags().Border().CentreVertical());
     l.undo = makeUndo(page, l.undoBox);
     l.undo->Bind(wxEVT_BUTTON, [this, id](wxCommandEvent&) {
         this->codeLineUndo(id);
     });
-    grid->Add(l.undoBox, wxSizerFlags().Border().CentreVertical());
+    head->Add(l.undoBox, wxSizerFlags().CentreVertical());
     reg("tag:" + id, l.tag);
     reg("undo:" + id, l.undo);
     p_codeLines.push_back(l);
@@ -1428,8 +1476,8 @@ wxWindow* WxMachineRegister::createJobScriptPage(wxWindow* parent)
 
     addTabIntro(page, sizer,
                 "Settings for every job on this machine.");
-    p_jobNote = new wxStaticText(page, wxID_ANY, "");
-    sizer->Add(p_jobNote, wxSizerFlags().Border());
+    p_jobNote = flowText(page, "");
+    sizer->Add(p_jobNote, wxSizerFlags().Expand().Border());
 
     sizer->Add(wordsLink(page), wxSizerFlags().Border(wxLEFT|wxRIGHT));
 
@@ -1442,22 +1490,23 @@ wxWindow* WxMachineRegister::createJobScriptPage(wxWindow* parent)
               "Compute nodes this machine's jobs must not run on. Added to "
               "the request lines as #SBATCH --exclude.");
     p_cfgRows.back().gensubOnly = true;
-    p_excludeNote = new wxStaticText(page, wxID_ANY, "");
-    p_excludeNote->SetFont(p_excludeNote->GetFont().Smaller());
-    sizer->Add(p_excludeNote, wxSizerFlags().Border(wxLEFT|wxRIGHT));
+    p_cfgRows.back().name->SetMinSize(wxDefaultSize);   // alone on its row
+    p_excludeNote = flowText(page, "");
+    p_excludeNote->setFont(p_excludeNote->GetFont().Smaller());
+    sizer->Add(p_excludeNote, wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT));
     reg("excludenodes:note", p_excludeNote);
 
     //  A code's own commands (Codes tab) run instead of these, so the
     //  tab says for which codes that is so.
     addBlock(page, sizer, "setup", "Commands run before the calculation");
-    p_setupNote = new wxStaticText(page, wxID_ANY, "");
-    p_setupNote->SetFont(p_setupNote->GetFont().Smaller());
-    sizer->Add(p_setupNote, wxSizerFlags().Border(wxLEFT|wxRIGHT));
+    p_setupNote = flowText(page, "");
+    p_setupNote->setFont(p_setupNote->GetFont().Smaller());
+    sizer->Add(p_setupNote, wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT));
     reg("setup:codes", p_setupNote);
     addBlock(page, sizer, "wrapup", "Commands run after the calculation");
-    p_wrapupNote = new wxStaticText(page, wxID_ANY, "");
-    p_wrapupNote->SetFont(p_wrapupNote->GetFont().Smaller());
-    sizer->Add(p_wrapupNote, wxSizerFlags().Border(wxLEFT|wxRIGHT));
+    p_wrapupNote = flowText(page, "");
+    p_wrapupNote->setFont(p_wrapupNote->GetFont().Smaller());
+    sizer->Add(p_wrapupNote, wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT));
     reg("wrapup:codes", p_wrapupNote);
 
     //  Only HTCondor needs it.
@@ -1499,7 +1548,7 @@ wxWindow* WxMachineRegister::createJobScriptPage(wxWindow* parent)
 //  One block: heading, the inherited text (read-only), then the user's.
 void WxMachineRegister::addBlock(wxWindow* page, wxSizer* sizer,
                                  const string& id, const string& title,
-                                 wxWindow* scroll)
+                                 wxWindow* scroll, int beside)
 {
     BlockRow b;
     b.id = id;
@@ -1525,24 +1574,7 @@ void WxMachineRegister::addBlock(wxWindow* page, wxSizer* sizer,
     //  everything else about the setting sits to its right.
     row->Add(b.heading, wxSizerFlags().Border(wxLEFT|wxTOP|wxBOTTOM)
                                       .CentreVertical());
-    b.siteLabel = new wxStaticText(page, wxID_ANY, "", wxDefaultPosition,
-        wxDefaultSize, wxST_ELLIPSIZE_END);
-    b.siteLabel->SetFont(b.siteLabel->GetFont().Smaller());
-    b.siteLabel->SetForegroundColour(gray);
-    row->Add(b.siteLabel, wxSizerFlags(1).Border().CentreVertical());
     b.row = row;
-    b.copy = new ewxButton(page, wxID_ANY, "Copy");
-    b.copy->SetToolTip(p_adminFlag
-        ? "Start from the default text and change it. The text in the box "
-          "replaces the default; it is not added to it."
-        : "Start from the site text and change it. The text in the box "
-          "replaces the site text; it is not added to it.");
-    row->Add(b.copy, wxSizerFlags().Border(wxTOP|wxBOTTOM|wxRIGHT)
-                                   .CentreVertical());
-    b.none = new wxCheckBox(page, wxID_ANY, "Disable");
-    b.none->SetToolTip("Writes \"key: -\": neither the inherited text nor "
-                       "text of your own is used.");
-    row->Add(b.none, wxSizerFlags().Border().CentreVertical());
     b.tag = new wxStaticText(page, wxID_ANY, "");
     b.tag->SetFont(b.tag->GetFont().Smaller());
     b.tag->SetMinSize(wxSize(b.tag->GetTextExtent("from server  ").x, -1));
@@ -1561,11 +1593,36 @@ void WxMachineRegister::addBlock(wxWindow* page, wxSizer* sizer,
     if (id != "cenv")
         trackFocus(b.user);
 
-    b.note = new wxStaticText(page, wxID_ANY, "");
-    b.note->SetFont(b.note->GetFont().Smaller());
+    //  The inherited text and what can be done with it: a row of its own, so
+    //  that a long name and these controls do not add up to a wide window.
+    wxBoxSizer* siteRow = new wxBoxSizer(wxHORIZONTAL);
+    b.box->Add(siteRow, wxSizerFlags().Expand());
+    b.siteLabel = new wxStaticText(page, wxID_ANY, "", wxDefaultPosition,
+        wxDefaultSize, wxST_ELLIPSIZE_END);
+    b.siteLabel->SetFont(b.siteLabel->GetFont().Smaller());
+    b.siteLabel->SetForegroundColour(gray);
+    b.siteLabel->SetMinSize(wxSize(FromDIP(100), -1));
+    siteRow->Add(b.siteLabel, wxSizerFlags(1).Border(wxLEFT|wxRIGHT)
+                                             .CentreVertical());
+    b.copy = new ewxButton(page, wxID_ANY, "Copy");
+    b.copy->SetToolTip(p_adminFlag
+        ? "Start from the default text and change it. The text in the box "
+          "replaces the default; it is not added to it."
+        : "Start from the site text and change it. The text in the box "
+          "replaces the site text; it is not added to it.");
+    siteRow->Add(b.copy, wxSizerFlags().Border(wxTOP|wxBOTTOM, 4)
+                                       .CentreVertical());
+    b.none = new wxCheckBox(page, wxID_ANY, "Disable");
+    b.none->SetToolTip("Writes \"key: -\": neither the inherited text nor "
+                       "text of your own is used.");
+    siteRow->Add(b.none, wxSizerFlags().Border(wxLEFT|wxRIGHT)
+                                       .CentreVertical());
+
+    b.note = flowText(page, "", beside);
+    b.note->setFont(b.note->GetFont().Smaller());
     b.note->SetForegroundColour(wxSystemSettings::GetColour(
                                 wxSYS_COLOUR_HOTLIGHT));
-    b.box->Add(b.note, wxSizerFlags().Border(wxLEFT|wxRIGHT));
+    b.box->Add(b.note, wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT));
 
     b.copy->Bind(wxEVT_BUTTON, [this, id](wxCommandEvent&) {
         this->blockCopySite(id);
@@ -1606,6 +1663,14 @@ string WxMachineRegister::headerKey() const
 }
 
 
+//  The width a number box needs for `widest` with its - and + buttons whole.
+static int spinWidth(wxControl* spin, const wxString& widest)
+{
+    return wxMax(spin->GetBestSize().x,
+                 spin->GetSizeFromTextSize(spin->GetTextExtent(widest)).x);
+}
+
+
 wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
 {
     wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
@@ -1613,13 +1678,13 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     wxSizerFlags border = wxSizerFlags().Border();
 
     addTabIntro(page, sizer, "The queues jobs can be submitted to, with their "
-                "limits and defaults.");
+                "limits and defaults. 0 = not set.");
     p_qmgrChoice = new ewxChoice(page, wxID_ANY, wxDefaultPosition,
                                  wxSize(200, -1));
     p_allocAccts = new ewxCheckBox(page, wxID_ANY, "Allocation accounts used",
                                    wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     //  One grid for the whole page: every row label right-aligned in column
-    //  one, so the labels, boxes and units line up (#652).
+    //  one, so the labels and boxes line up (#652).
     wxFlexGridSizer* grid = new wxFlexGridSizer(2, 0, 0);
     grid->AddGrowableCol(1);
     wxBoxSizer* row1 = new wxBoxSizer(wxHORIZONTAL);
@@ -1638,7 +1703,8 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     p_queueName = new ewxTextCtrl(page, wxID_ANY);
     grid->Add(new ewxStaticText(page, wxID_ANY, "Name"),
               wxSizerFlags().Right().Border().CentreVertical());
-    grid->Add(p_queueName, wxSizerFlags(1).Expand().Border().CentreVertical());
+    p_queueName->SetMinSize(wxSize(200, -1));
+    grid->Add(p_queueName, wxSizerFlags().Border().CentreVertical());
 
     //  Wall time is shown in hours and stored in minutes (README.Q); a
     //  fraction is fine because minutes are the finer unit.  A default of 0
@@ -1657,52 +1723,53 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     struct Cell { ewxSpinCtrl** spin; wxSpinCtrlDouble** dspin;
                   const char* caption; int min; const char* key;
                   const char* tip; };
-    struct Row { const char* label; const char* unit; Cell cells[3]; };
+    struct Row { const char* label; Cell cells[3]; };
     Row rows[] = {
-        { "Processors", "",
+        { "Processors",
           { { &p_qMinProcs, NULL, "min", 1, "q-minprocs", "minProcessors" },
             { &p_qMaxProcs, NULL, "max", 1, "q-maxprocs", "maxProcessors" },
             { &p_qDefProcs, NULL, "default", 0, "q-defprocs",
               "defProcessors (0 = none)" } } },
-        { "Wall time", "h",
+        { "Wall time (h)",
           { { NULL, &p_qMaxWall, "max", 0, "", "runLimit (stored in minutes)" },
             { NULL, &p_qDefWall, "default", 0, "",
               "defRun (stored in minutes, 0 = none)" },
             { NULL, NULL, NULL, 0, "", NULL } } },
-        { "Memory", "GB",
+        { "Memory (GB)",
           { { &p_qMaxMem, NULL, "max", 0, "q-maxmem",
               "memLimit (stored in MB, 0 = no limit)" },
             { &p_qDefMem, NULL, "default", 0, "q-defmem",
               "defMemory (stored in MB, 0 = none)" },
             { NULL, NULL, NULL, 0, "", NULL } } },
-        { "Scratch", "GB",
+        { "Scratch (GB)",
           { { &p_qMinScratch, NULL, "max", 0, "q-minscratch",
               "scratchLimit (stored in MB); the Launcher uses it as the upper "
               "bound of its scratch field" },
             { &p_qDefScratch, NULL, "default", 0, "q-defscratch",
               "defScratch (stored in MB, 0 = none)" },
             { NULL, NULL, NULL, 0, "", NULL } } },
+        { "GPUs",
+          { { &p_qMaxGpus, NULL, "max", 0, "q-maxgpus",
+              "maxGpus: the most GPUs one job may request (0 = the queue has "
+              "none; the Launcher then shows no GPU field)" },
+            { NULL, NULL, NULL, 0, "", NULL },
+            { NULL, NULL, NULL, 0, "", NULL } } },
     };
-    //  Fixed widths give "min | max | default" the same columns in every row;
-    //  a row without min leaves the first slot empty.  The spin boxes need
-    //  room for 100000 or 168.00, not the default width.
-    const int capW = page->FromDIP(52);
-    const int spinW = page->GetTextExtent("1000000.00").x + page->FromDIP(30);
-    const int unitW = page->FromDIP(28);
-    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
-    {
-        grid->Add(new ewxStaticText(page, wxID_ANY, rows[i].label),
-                  wxSizerFlags().Right().Border().CentreVertical());
-        wxBoxSizer* cell = new wxBoxSizer(wxHORIZONTAL);
-        int used = 0;
-        while (used < 3 && rows[i].cells[used].caption != NULL)
-            used++;
-        for (int skip = used; skip < 3; skip++)
-            cell->AddSpacer(capW + spinW + 3 * wxSizerFlags::GetDefaultBorder());
-        for (int c = 0; c < used; c++)
+    //  The boxes first: a column is as wide as its widest box, and a box is
+    //  asked for the size it needs for its widest number, because the room
+    //  the - and + buttons take differs between systems and themes.
+    const int nRows = sizeof(rows) / sizeof(rows[0]);
+    const char* const captions[3] = { "min", "max", "default" };
+    wxWindow* box[nRows][3] = {};
+    int colW[3] = { 0, 0, 0 };
+    for (int i = 0; i < nRows; i++)
+        for (int c = 0; c < 3 && rows[i].cells[c].caption != NULL; c++)
         {
             const Cell& ce = rows[i].cells[c];
-            wxWindow* spin;
+            int col = 0;
+            while (strcmp(captions[col], ce.caption) != 0)
+                col++;
+            wxControl* spin;
             if (ce.spin != NULL)
             {
                 *ce.spin = new ewxSpinCtrl(page, wxID_ANY,
@@ -1714,17 +1781,37 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
             else
                 spin = *ce.dspin;
             spin->SetToolTip(ce.tip);
-            spin->SetMinSize(wxSize(spinW, -1));
-            cell->Add(new ewxStaticText(page, wxID_ANY, ce.caption,
-                                        wxDefaultPosition, wxSize(capW, -1),
-                                        wxALIGN_RIGHT),
-                      wxSizerFlags().Border(wxLEFT).CentreVertical());
-            cell->Add(spin, wxSizerFlags().Border().CentreVertical());
+            box[i][col] = spin;
+            colW[col] = wxMax(colW[col], spinWidth(spin,
+                                 ce.spin != NULL ? "100000" : "100000.00"));
         }
-        cell->Add(new ewxStaticText(page, wxID_ANY, rows[i].unit,
-                                    wxDefaultPosition, wxSize(unitW, -1)),
-                  wxSizerFlags().CentreVertical());
-        grid->Add(cell, wxSizerFlags().CentreVertical());
+    p_qMaxGpus->SetRange(0, 64);
+    const int gap = 2 * wxSizerFlags::GetDefaultBorder();
+    wxBoxSizer* capRow = new wxBoxSizer(wxHORIZONTAL);
+    for (int col = 0; col < 3; col++)
+        capRow->Add(new ewxStaticText(page, wxID_ANY, captions[col],
+                                      wxDefaultPosition, wxSize(colW[col], -1)),
+                    wxSizerFlags().Border(wxRIGHT, gap));
+    grid->AddSpacer(0);
+    grid->Add(capRow, wxSizerFlags().Border(wxLEFT|wxRIGHT|wxTOP));
+    for (int i = 0; i < nRows; i++)
+    {
+        grid->Add(new ewxStaticText(page, wxID_ANY, rows[i].label),
+                  wxSizerFlags().Right().Border().CentreVertical());
+        wxBoxSizer* cell = new wxBoxSizer(wxHORIZONTAL);
+        for (int col = 0; col < 3; col++)
+        {
+            if (col > 0)
+                cell->AddSpacer(gap);
+            if (box[i][col] == NULL)
+            {
+                cell->AddSpacer(colW[col]);
+                continue;
+            }
+            box[i][col]->SetMinSize(wxSize(colW[col], -1));
+            cell->Add(box[i][col], wxSizerFlags().CentreVertical());
+        }
+        grid->Add(cell, wxSizerFlags().Border().CentreVertical());
     }
     //  Lines the job script gets after the generated ones for this queue only,
     //  e.g. #SBATCH --constraint=zen4, so one host needs one machine entry.
@@ -1737,30 +1824,17 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     grid->Add(new ewxStaticText(page, wxID_ANY, "Request lines"),
               wxSizerFlags().Right().Border().CentreVertical());
     grid->Add(p_qRequest, wxSizerFlags(1).Expand().Border());
-    //  GPUs (#526): the Launcher offers a GPU count up to the max, and gensub
-    //  writes the request form with {type} and {n} filled in.
-    wxBoxSizer* gpuCell = new wxBoxSizer(wxHORIZONTAL);
-    p_qMaxGpus = new ewxSpinCtrl(page, wxID_ANY, "0", wxDefaultPosition,
-                                 wxDefaultSize, wxSP_ARROW_KEYS, 0, 64, 0);
-    p_qMaxGpus->SetToolTip("maxGpus: the most GPUs one job may request "
-                           "(0 = the queue has none; the Launcher then shows "
-                           "no GPU field)");
-    reg("q-maxgpus", p_qMaxGpus);
-    gpuCell->Add(new ewxStaticText(page, wxID_ANY, "max"),
-                 wxSizerFlags().Border(wxLEFT).CentreVertical());
-    gpuCell->Add(p_qMaxGpus, wxSizerFlags().Border().CentreVertical());
+    //  GPUs (#526): gensub writes the request form with {type} and {n}
+    //  filled in.
     p_qGpuTypes = new ewxTextCtrl(page, wxID_ANY);
-    p_qGpuTypes->SetHint("types, e.g. v100 a100 l40s h100");
+    p_qGpuTypes->SetHint("e.g. v100 a100 l40s h100");
     p_qGpuTypes->SetToolTip("gpuTypes: the GPU types a job may name, "
                             "separated by spaces, as the scheduler spells "
                             "them. Empty: no type is offered.");
     reg("q-gputypes", p_qGpuTypes);
-    gpuCell->Add(new ewxStaticText(page, wxID_ANY, "types"),
-                 wxSizerFlags().Border(wxLEFT).CentreVertical());
-    gpuCell->Add(p_qGpuTypes, wxSizerFlags(1).Border().CentreVertical());
-    grid->Add(new ewxStaticText(page, wxID_ANY, "GPUs"),
+    grid->Add(new ewxStaticText(page, wxID_ANY, "GPU types"),
               wxSizerFlags().Right().Border().CentreVertical());
-    grid->Add(gpuCell, wxSizerFlags(1).Expand());
+    grid->Add(p_qGpuTypes, wxSizerFlags(1).Expand().Border());
     p_qGpuRequest = new ewxTextCtrl(page, wxID_ANY);
     p_qGpuRequest->SetHint("--gpus={type}:{n}  (Slurm's default)");
     p_qGpuRequest->SetToolTip("gpuRequest: the job script's GPU request, "
@@ -1783,9 +1857,9 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     qbuttons->Add(p_queueRemoveButton, border);
     qbuttons->Add(p_queueClearButton, border);
     sizer->Add(qbuttons);
-    sizer->Add(new wxStaticText(page, wxID_ANY,
+    sizer->Add(flowText(page,
         "Queue changes are kept in the list until you press Save."),
-        wxSizerFlags().Border());
+        wxSizerFlags().Expand().Border());
 
     //  Both ask the machine's scheduler, so both connect to the machine.
     ewxButton* discover = new ewxButton(page, wxID_ANY, "Discover queues...");
@@ -1798,12 +1872,12 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     tools->Add(discover, border);
     tools->Add(test, border);
     sizer->Add(tools);
-    wxStaticText* toolNote = new wxStaticText(page, wxID_ANY,
+    FlowText* toolNote = flowText(page,
         "These two connect to the machine and use the queue manager's own "
         "commands.");
     toolNote->SetForegroundColour(wxSystemSettings::GetColour(
                                   wxSYS_COLOUR_GRAYTEXT));
-    sizer->Add(toolNote, wxSizerFlags().Border(wxLEFT|wxRIGHT));
+    sizer->Add(toolNote, wxSizerFlags().Expand().Border(wxLEFT|wxRIGHT));
     reg("discover", discover);
     reg("test-submission", test);
     discover->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
@@ -1993,8 +2067,7 @@ void WxMachineRegister::showProgramHelp()
     string t = "Example: " + SchedulerQuery::exampleText(h);
     if (!h.note.empty())
         t += ".  " + h.note;
-    p_codeExample->SetLabel(wxString::FromUTF8(t.c_str()));
-    p_codeExample->Wrap(380);
+    p_codeExample->setText(wxString::FromUTF8(t.c_str()));
     if (p_mlpSetup != NULL &&
         p_mlpSetup->IsShown() != (p_codeNames[p_codeSel] == "MLP"))
     {
@@ -2033,9 +2106,13 @@ void WxMachineRegister::showProgramCheck(const string& text)
     if (p_codeCheck == NULL)
         return;
     p_codeCheckText = text;
-    p_codeCheck->SetLabel(wxString::FromUTF8(text.c_str()));
-    p_codeCheck->Wrap(380);
-    p_codeCheck->GetContainingSizer()->Layout();
+    p_codeCheck->setText(wxString::FromUTF8(text.c_str()));
+    if (p_codePage != NULL)     // the line may take more or less room now
+    {
+        p_codePage->Layout();
+        static_cast<wxScrolledWindow*>(p_codePage)->FitInside();
+        refreshHints();
+    }
 }
 
 
@@ -2088,9 +2165,9 @@ void WxMachineRegister::refreshLocality()
 #ifdef _WIN32
     showProgramHelp();
 #endif
-    if ((string)p_localityText->GetLabel() != text)
+    if ((string)p_localityText->text() != text)
     {
-        p_localityText->SetLabel(text);
+        p_localityText->setText(text);
         p_localityText->Show(!text.empty());
         this->growToFitSizer();
     }
@@ -2138,6 +2215,7 @@ void WxMachineRegister::loadMachinesList()
         long idx = p_list->InsertItem((long)i, p_rows[i].name);
         p_list->SetItem(idx, 1, p_rows[i].from == "yours" ? "you" : p_rows[i].from);
     }
+    fitMachineList();
     p_inListUpdate = false;
 }
 
@@ -2463,14 +2541,13 @@ void WxMachineRegister::updateInfoBar(bool fit)
 
     if (fromSite())
     {
-        //  The info bar does not wrap, so the line breaks are explicit.
         string site = remoteClient() ? "server" : "site";
         string what = remoteClient()
-            ? "'" + p_loadedName + "' is published by the ECCE server,\n"
+            ? "'" + p_loadedName + "' is published by the ECCE server, "
               "shared by everyone using it."
-            : "'" + p_loadedName + "' is a site machine, shared by everyone\n"
+            : "'" + p_loadedName + "' is a site machine, shared by everyone "
               "using this installation.";
-        label = what + " Saving stores your own copy;\n"
+        label = what + " Saving stores your own copy; "
                "deleting your copy brings the " + site + " one back.";
     }
 
@@ -2487,8 +2564,8 @@ void WxMachineRegister::updateInfoBar(bool fit)
     }
 
     wxString text = wxString::FromUTF8(label.c_str());
-    if (p_infoText->GetLabel() != text)
-        p_infoText->SetLabel(text);
+    if (p_infoText->text() != text)
+        p_infoText->setText(text);
     bool show = !label.empty();
     //  IsShown() is false while the Machine page is not the current tab, so
     //  track the intended state: the bar is set once per change, not per
@@ -3705,7 +3782,10 @@ void WxMachineRegister::updateFooter()
         note += ". Saving adds empty sections for: " + list;
     }
     if (p_storeNote->GetLabel() != note)
+    {
         p_storeNote->SetLabel(note);
+        p_storeNote->SetToolTip(note);
+    }
 
     string qm = (string)p_qmgrChoice->GetStringSelection();
     string lq = lowerOf(qm);
@@ -4384,13 +4464,12 @@ void WxMachineRegister::blockToControl(BlockRow& b)
     if (header)
     {
         b.heading->SetLabel("Request lines for " + qm);
-        p_jobNote->SetLabel(b.key.empty()
+        p_jobNote->setText(b.key.empty()
             ? "No queue manager is set (Queues tab): the job runs directly on "
               "the machine and needs no request lines."
             : "Queue manager: " + qm + " (change it on the Queues tab). The "
               "lines below go at the top of the job script and tell " + qm +
               " what the job needs.");
-        p_jobNote->Wrap(600);
     }
 
     const MCD::KeyState* ks = b.key.empty() ? NULL : p_draft->state(b.key);
@@ -4403,7 +4482,7 @@ void WxMachineRegister::blockToControl(BlockRow& b)
         {
             bool can = ExcludeNodes::supported(qm);
             x->ctrl->Enable(can);
-            p_excludeNote->SetLabel(can
+            p_excludeNote->setText(can
                 ? "Jobs do not run on these nodes. Separate names with "
                   "commas; a range is cn[101-104]."
                 : "Used with Slurm only: " + (b.key.empty()
@@ -4425,8 +4504,8 @@ void WxMachineRegister::blockToControl(BlockRow& b)
             : string();
         b.builtin = !builtin.empty();
         string first = firstLine(hasInh ? inh : string(), 70);
-        b.siteLabel->SetLabel(wxString::FromUTF8((string(what) + ": " + first +
-            " \xe2\x80\x94 text here replaces it").c_str()));
+        b.siteLabel->SetLabelText(wxString::FromUTF8((string(what) + ": " + first +
+            " \xe2\x80\x94 text in the box replaces it").c_str()));
         b.siteLabel->SetToolTip(wxString::FromUTF8((hasInh ? "Source: " +
             blockSource(ks->inherited.back(), remoteClient()) + "\n\n" + inh
             : string()).c_str()));
@@ -4448,7 +4527,7 @@ void WxMachineRegister::blockToControl(BlockRow& b)
                            "inherited text nor text of your own is used.");
         b.copy->Enable(hasInh && !cleared);
         b.copy->Show(hasInh);
-        b.note->Show(!b.note->GetLabel().empty());
+        b.note->Show(!b.note->text().empty());
     }
     relayout(b);
 }
@@ -4490,7 +4569,8 @@ void WxMachineRegister::setBoxHint(wxTextCtrl* t, const string& text)
 {
     for (size_t i = 0; i < p_hints.size(); i++)
         if (p_hints[i].first == t)
-            p_hints[i].second->SetLabel(wxString::FromUTF8(text.c_str()));
+            //  A command holds "2>&1": SetLabel would take the & as a mnemonic.
+            p_hints[i].second->SetLabelText(wxString::FromUTF8(text.c_str()));
     refreshHints();
 }
 
@@ -4671,10 +4751,10 @@ void WxMachineRegister::blocksTags()
                          "_setup", "before the calculation").c_str());
         wxString b = wxString::FromUTF8(ownCommandsNote(p_draft, p_codeNames,
                          "_wrapup", "after the calculation").c_str());
-        if (p_setupNote->GetLabel() != a)
-            p_setupNote->SetLabel(a);
-        if (p_wrapupNote->GetLabel() != b)
-            p_wrapupNote->SetLabel(b);
+        if (p_setupNote->text() != a)
+            p_setupNote->setText(a);
+        if (p_wrapupNote->text() != b)
+            p_wrapupNote->setText(b);
     }
     for (size_t i = 0; i < p_blocks.size(); i++)
     {
@@ -4855,9 +4935,9 @@ void WxMachineRegister::blocksCheckCsh()
                 msg += "\nJob scripts are POSIX sh; the job script cannot be "
                        "made until this is fixed.";
         }
-        if (b->note->GetLabel() != wxString(msg))
+        if (b->note->text() != wxString(msg))
         {
-            b->note->SetLabel(msg);
+            b->note->setText(msg);
             b->note->Show(!msg.empty());
             relayout(*b);
         }

@@ -9,6 +9,8 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+#include <cctype>
+#include <set>
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
@@ -69,10 +71,13 @@
 #include "dsm/NWChemMDModel.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "util/TypedFile.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/GromacsCalc.H"
+#include "dsm/GromacsRunSettings.H"
 #include "dsm/ICalculation.H"
+#include "dsm/InputMark.H"
 #include "dsm/Session.H"
 #include "dsm/JCode.H"
 #include "dsm/CodeFactory.H"
@@ -371,6 +376,16 @@ static bool copyStoredFile(istream *is, ofstream &ofs, bool whole)
   return ok && !ofs.fail();
 }
 
+//  Binary inputs of a GROMACS task.  The stream form of a stored file stops
+//  at the first NUL byte, so these go straight to a file.
+static bool isBinaryInput(const string& name)
+{
+  const size_t dot = name.rfind('.');
+  if (dot == string::npos) return false;
+  const string ext = name.substr(dot);
+  return ext == ".gmxtgz" || ext == ".gmxtpr";
+}
+
 static string incompleteCopy(const string& path)
 {
   return "The copy of an input file is not complete (is the disk full?): " +
@@ -603,6 +618,14 @@ Launch::Launch(TaskJob* task,
   p_localconn = (RCommand*)0;
   p_remoteSubmit = false;
   p_curOp = 0;
+  //  Before the task is read: a step that was never opened gets the settings
+  //  its topology asks for, as its editor would give it.
+  if (importDir.empty() && !reparse) {
+    const GromacsRunSettings::Taken taken = GromacsRunSettings::atLaunch(task);
+    p_settingsNote = taken.said;
+    if (!taken.problem.empty())
+      p_launchWarning = p_launchWarning.empty() ? taken.problem : p_launchWarning + "\n" + taken.problem;
+  }
   cacheCalcInfo(importDir, importName, reparse);
   p_cache->fullLaunch = fullLaunchFlag;
 
@@ -709,6 +732,26 @@ static void mdpOutputSteps(TaskJob *task, int& xtc, int& vel)
     else if (key == "nstvout") vel = n;
   }
   delete is;
+}
+
+//  The results of a job that runs all umbrella windows, by the names the job
+//  gives them (wNN_<file>); "" for any other input.
+static string windowResults(TaskJob *task)
+{
+  istream *is = task ? task->getDataFile(JCode::PRIMARY_INPUT) : 0;
+  if (!is) return "";
+  string line, names;
+  while (std::getline(*is, line)) {
+    if (line.compare(0, 9, "%section ") == 0) break;
+    int n = 0;
+    if (sscanf(line.c_str(), "%%window %d ", &n) != 1) continue;
+    char w[16];
+    snprintf(w, sizeof w, "w%02d_", n);
+    for (const char *f : {"topol.tpr", "pullf.xvg", "pullx.xvg", "confout.gro", "md.log"})
+      names += (names.empty() ? "" : " ") + string(w) + f;
+  }
+  delete is;
+  return names;
 }
 
 bool Launch::nextOperation(void)
@@ -860,6 +903,9 @@ bool Launch::isXtbOptimisation(TaskJob *task, bool mustBeCompleted)
 
 string Launch::launchWarning(void) const
 { return p_launchWarning; }
+
+string Launch::settingsNote(void) const
+{ return p_settingsNote; }
 
 void Launch::clearLaunchWarning(void)
 { p_launchWarning = ""; }
@@ -1251,6 +1297,16 @@ bool Launch::validateCalculation(void)
                 ret = false;
                 p_lastMessage = "The orbital guess file could not be "
                                 "copied from the data server";
+                break;
+              }
+              continue;
+            }
+            if (isBinaryInput(basvec[ib].getFilePathTail())) {
+              inputFilePath = p_cache->directory + "/" + basvec[ib].getFilePathTail();
+              SFile dest(inputFilePath);
+              if (p_taskjob->getAnyFile(basvec[ib], &dest) == 0) {
+                ret = false;
+                p_lastMessage = incompleteCopy(inputFilePath);
                 break;
               }
               continue;
@@ -2186,7 +2242,9 @@ bool Launch::generateJobMonitoringFiles(void)
     const bool offered = mdCode != 0 && MdAnalysisRun::offer(mdCode->name(), offer);
     if (offered || (p_cache->isGromacs && !p_isPrepareTask)) {
       string gmx;
+      const string windows = offered ? string() : windowResults(p_taskjob);
       if (offered) gmx = offer.trajectory;
+      else if (!windows.empty()) gmx = windows;   // the trajectories stay there
       else if (!p_cache->mdLeaveTraj) {
         int xtc = 0, vel = 0;
         mdpOutputSteps(p_taskjob, xtc, vel);
@@ -2359,8 +2417,10 @@ bool Launch::generateDescriptorFile(const string& source, const string& target)
 static bool isGromacsSourcePdb(const EcceURL& url)
 {
   const string t = url.getFilePathTail();
-  // .gmxmin: a MINFF Prepare's mineral, likewise for that Prepare only
+  // .gmxmin: a MINFF Prepare's mineral; .gmxtgz: the start structures of one
+  // windows job.  Likewise for that task only.
   return t.size() > 7 && (t.compare(t.size() - 7, 7, ".gmxpdb") == 0 ||
+                          t.compare(t.size() - 7, 7, ".gmxtgz") == 0 ||
                           t.compare(t.size() - 7, 7, ".gmxmin") == 0);
 }
 
@@ -2615,8 +2675,9 @@ bool Launch::moveFiles(void)
       }
     }
 
-    char** fromFiles = (char**)malloc((incount+6) * sizeof(char*));
+    char** fromFiles = (char**)malloc((incount+7) * sizeof(char*));
     fromFiles[incount+5] = NULL;
+    fromFiles[incount+6] = NULL;
 
     // primary input file
     string inputFileName = tmpInput;
@@ -2681,6 +2742,18 @@ bool Launch::moveFiles(void)
     // (JobStore's initMon chooses).
     string monitorPl = monitor + ".pl";
     fromFiles[incount+4] = (char*)monitorPl.c_str();
+
+    // The finished umbrella windows this calculation holds: the job need not
+    // compute them again.  Sent without any too, over the list of a run before.
+    string windowsHeld = p_cache->directory + "/ecce-windows.have";
+    if (!windowResults(p_taskjob).empty()) {
+      ofstream have(windowsHeld.c_str(), ios::out | ios::trunc | ios::binary);
+      have << "# finished windows that ECCE holds: number and input\n";
+      for (const string& line : UmbrellaWindows::held(p_taskjob))
+        have << line << "\n";
+      have.close();
+      fromFiles[incount+5] = (char*)windowsHeld.c_str();
+    }
 
     string password = (*p_options)["##password1##"];
     string toFile = p_cache->remoteDir;
@@ -3209,10 +3282,14 @@ bool Launch::resumeRemote(TaskJob* task, string& message,
 // True when exactly one job was found and its id is stored.
 bool Launch::findQueuedJob(void)
 {
-  string command = p_cache->mgr->queryJobNameCommand();
-  if (command.empty()) return false;
-
   const string name = submitPrefix + p_taskjob->getName();
+  const string inQueue = "check the queue (job name " + name + ")";
+  string command = p_cache->mgr->queryJobNameCommand();
+  if (command.empty()) {
+    markUncertain(inQueue);
+    return false;
+  }
+
   const string tag = "##name##";
   for (string::size_type pos = command.find(tag); pos != string::npos;
        pos = command.find(tag, pos))
@@ -3222,34 +3299,48 @@ bool Launch::findQueuedJob(void)
     pos += q.size();
   }
 
+  // The queue lists the full path; the run directory may be given as ~/... or
+  // lead through a link.  The shell there knows what it is called.
+  const string dirTag = "ECCE-DIR ";
+  command = "echo \"" + dirTag + "$(pwd)\"\necho \"" + dirTag + "$(pwd -P)\"\n" + command;
+
   string output;
   const bool answered = p_connection->execout(command, output, "", 30);
-  string dir = p_cache->remoteDir;
-  while (dir.size() > 1 && dir[dir.size()-1] == '/') dir.resize(dir.size()-1);
+  auto bare = [](string d) {
+    while (d.size() > 1 && d[d.size()-1] == '/') d.resize(d.size()-1);
+    return d;
+  };
+  set<string> dirs;
+  dirs.insert(bare(p_cache->remoteDir));
 
   vector<string> ids;
+  bool unplaced = false;   // a job of this name, its directory not told
   if (answered || output.find("No unfinished job") != string::npos) {
     string::size_type start = 0;
     while (start < output.size()) {
       string::size_type end = output.find_first_of("\r\n", start);
       string line = output.substr(start, end == string::npos ? string::npos : end-start);
       start = end == string::npos ? output.size() : end+1;
+      if (line.compare(0, dirTag.size(), dirTag) == 0) {
+        dirs.insert(bare(line.substr(dirTag.size())));
+        continue;
+      }
       STLUtil::stripLeadingAndTrailingWhiteSpace(line);
       string::size_type sp = line.find_first_of(" \t");
       if (sp == string::npos) continue;
       string where = line.substr(sp);
       STLUtil::stripLeadingAndTrailingWhiteSpace(where);
-      while (where.size() > 1 && where[where.size()-1] == '/') where.resize(where.size()-1);
-      if (where == dir) ids.push_back(line.substr(0, sp));
+      if (dirs.count(bare(where))) ids.push_back(line.substr(0, sp));
+      else if (isdigit((unsigned char)line[0]) && where[0] != '/') unplaced = true;
     }
-    if (ids.empty()) return false;   // the queue says it is not there
+    if (ids.empty() && !unplaced) {
+      p_lastMessage += "\nECCE asked the queue: the job is not in it.";
+      return false;
+    }
   }
 
   if (ids.size() != 1) {
-    const string msg = "submitted? check the queue (job name " + name + ")";
-    p_lastMessage += (p_lastMessage.empty() ? "" : "\n") + msg;
-    try { p_taskjob->addProp(VDoc::getEcceNamespace() + ":submituncertain", msg); }
-    catch (...) {}
+    markUncertain(inQueue);
     return false;
   }
 
@@ -3261,6 +3352,15 @@ bool Launch::findQueuedJob(void)
   p_taskjob->jobdata(jobdata);
   p_cache->jobId = ids[0];
   return true;
+}
+
+// Launching again could run the job twice, so the next launch warns.
+void Launch::markUncertain(const string& where)
+{
+  const string msg = "submitted? " + where;
+  p_lastMessage += (p_lastMessage.empty() ? "" : "\n") + msg;
+  try { p_taskjob->addProp(VDoc::getEcceNamespace() + ":submituncertain", msg); }
+  catch (...) {}
 }
 
 bool Launch::launchNormal(void)
@@ -3295,7 +3395,7 @@ bool Launch::launchNormal(void)
   bool ret;
   bool bgFlag = false;
   if (command[command.length()-1] != '&')
-    ret = p_connection->execout(command, output, "", timeOut);
+    ret = p_connection->execOnce(command, output, timeOut);
   else {
     command.resize(command.length()-1);
     ret = p_connection->execbg(command, output);
@@ -3316,6 +3416,13 @@ bool Launch::launchNormal(void)
     p_lastMessage += output != "" ? "\nLast output: " + output : "\nThere was no output.";
   } else if (!ret) {
     p_lastMessage = p_connection->commError();
+    if (p_connection->connectionLost()) {
+      uncertain = true;
+      p_lastMessage += "\nThe connection ended while the job was being submitted.";
+      if (bgFlag)
+        markUncertain("look for a running job in " + p_cache->remoteDir + " on " +
+                      p_cache->machineName);
+    }
     if (output != "") {
       p_lastMessage += "\nJob submission output: ";
       p_lastMessage += output;
@@ -3828,8 +3935,13 @@ bool Launch::postProcessInput(void)
                            "input is unchanged.";
           ret = false;
        } else if (change == DeckCopy::CHANGED) {
+          // What the launch adds is not the user's edit: a copy of this
+          // calculation carries the marks.
+          const bool own = InputMark::holds(p_taskjob);
           ifstream ifs(deck.c_str());
-          if (!p_taskjob->putInputFile(p_inputFile, &ifs)) {
+          if (p_taskjob->putInputFile(p_inputFile, &ifs)) {
+             if (own) InputMark::store(p_taskjob);
+          } else {
              p_lastMessage += "Unable to write input file to data server "
                               "after launch time post-processing.";
              ret = false;

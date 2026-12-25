@@ -15,7 +15,6 @@
 #include <wx/wrapsizer.h>
 #include <wx/textctrl.h>
 #include <wx/utils.h>
-#include <wx/filedlg.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/dialog.h>
@@ -23,10 +22,13 @@
 #include <wx/stattext.h>
 
 #include "tdat/PropVector.H"
+#include "wxgui/ExportFileDialog.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/GromacsMDModel.H"
 #include "dsm/MdTask.H"
+#include "dsm/EDSIFactory.H"
 #include "dsm/UmbrellaWindows.H"
+#include "dsm/VDoc.H"
 #include "tdat/DynamicsModel.H"
 #include "util/Ecce.H"
 #include "util/Filesystem.H"
@@ -41,6 +43,7 @@ namespace {
 const wxWindowID ID_EXPORT = wxNewId();
 const wxWindowID ID_FIND = wxNewId();
 const wxWindowID ID_CREATE = wxNewId();
+const wxWindowID ID_RUNALL = wxNewId();
 const wxWindowID ID_WHAM = wxNewId();
 const wxWindowID ID_UEXPORT = wxNewId();
 const wxWindowID ID_UDETAILS = wxNewId();
@@ -50,7 +53,15 @@ const wxWindowID ID_TAB0 = wxNewId();
 const wxWindowID ID_TAB1 = wxNewId();
 
 wxString U8(const std::string& s) { return wxString::FromUTF8(s.c_str()); }
-double numOf(const MiniJson& v) { return atof(v.str().c_str()); }
+//  null is a number that is not known: no point in a plot
+double numOf(const MiniJson& v) { return v.isNull() ? std::nan("") : atof(v.str().c_str()); }
+
+//  " +- 0.50", or nothing where no error is known
+wxString errorOf(const MiniJson& v)
+{
+  const double e = numOf(v.get("error"));
+  return std::isfinite(e) ? U8(" \u00b1 ") + wxString::Format("%.2f", e) : wxString();
+}
 
 const std::vector<double> *valuesOf(IPropCalculation *calc, const char *key)
 {
@@ -64,7 +75,7 @@ IMPLEMENT_DYNAMIC_CLASS(PullPanel, PropertyPanel)
 PullPanel::PullPanel()
   : PropertyPanel(), p_force(NULL), p_dist(NULL), p_text(NULL),
     p_book(NULL), p_spacing(NULL), p_from(NULL), p_to(NULL), p_eq(NULL),
-    p_prod(NULL), p_noise(NULL), p_begin(NULL), p_detailsDlg(NULL), p_detailsText(NULL), p_info(NULL), p_jacobian(NULL), p_windows(NULL),
+    p_prod(NULL), p_noise(NULL), p_begin(NULL), p_detailsDlg(NULL), p_detailsText(NULL), p_info(NULL), p_jacobian(NULL), p_windows(NULL), p_runsLabel(NULL), p_runs(NULL), p_runsRead(false),
     p_pmf(NULL), p_hist(NULL), p_haveWham(false)
 {
 }
@@ -74,7 +85,7 @@ PullPanel::PullPanel(IPropCalculation *calculation,
         const wxSize& size, long style, const wxString& name)
   : PropertyPanel(), p_force(NULL), p_dist(NULL), p_text(NULL),
     p_book(NULL), p_spacing(NULL), p_from(NULL), p_to(NULL), p_eq(NULL),
-    p_prod(NULL), p_noise(NULL), p_begin(NULL), p_detailsDlg(NULL), p_detailsText(NULL), p_info(NULL), p_jacobian(NULL), p_windows(NULL),
+    p_prod(NULL), p_noise(NULL), p_begin(NULL), p_detailsDlg(NULL), p_detailsText(NULL), p_info(NULL), p_jacobian(NULL), p_windows(NULL), p_runsLabel(NULL), p_runs(NULL), p_runsRead(false),
     p_pmf(NULL), p_hist(NULL), p_haveWham(false)
 {
   Create(calculation, parent, id, pos, size, style, name);
@@ -195,6 +206,10 @@ bool PullPanel::Create(IPropCalculation *calculation,
   us->Add(row, 0, wxEXPAND | wxALL, 4);
   wxWrapSizer *b1 = new wxWrapSizer(wxHORIZONTAL);
   b1->Add(new wxButton(u, ID_FIND, "Find windows"), 0, wxRIGHT | wxBOTTOM, 6);
+  wxButton *runAll = new wxButton(u, ID_RUNALL, "Run all windows");
+  runAll->SetToolTip("One calculation that runs all windows, one after the other, in one job. "
+                     "The Launcher opens on it with the machine settings of the pull run.");
+  b1->Add(runAll, 0, wxRIGHT | wxBOTTOM, 6);
   b1->Add(new wxButton(u, ID_CREATE, "Create window calculations"), 0, wxRIGHT | wxBOTTOM, 6);
   b1->Add(new wxButton(u, ID_WHAM, "Run WHAM"), 0, wxRIGHT | wxBOTTOM, 6);
   b1->Add(new wxButton(u, ID_UEXPORT, "Export .csv..."), 0, wxRIGHT | wxBOTTOM, 6);
@@ -207,6 +222,15 @@ bool PullPanel::Create(IPropCalculation *calculation,
   for (const char *c : { "Window", "Frame", "Time (ps)", "Distance (nm)" })
     p_windows->AppendColumn(c, wxLIST_FORMAT_LEFT, wxLIST_AUTOSIZE_USEHEADER);
   us->Add(p_windows, 0, wxEXPAND | wxALL, 4);
+  p_runsLabel = new wxStaticText(u, wxID_ANY, "Window runs");
+  us->Add(p_runsLabel, 0, wxLEFT | wxTOP, 4);
+  p_runs = new wxListCtrl(u, wxID_ANY, wxDefaultPosition, wxSize(-1, 150),
+                          wxLC_REPORT | wxLC_SINGLE_SEL);
+  for (const char *c : { "Window", "Distance (nm)", "State", "Progress", "Reason", "Calculation" })
+    p_runs->AppendColumn(c, wxLIST_FORMAT_LEFT, wxLIST_AUTOSIZE_USEHEADER);
+  us->Add(p_runs, 0, wxEXPAND | wxALL, 4);
+  p_runsLabel->Hide();
+  p_runs->Hide();
   p_pmf = new XYPlotCanvas(u);
   p_pmf->SetMinSize(wxSize(260, 220));
   p_pmf->setXAxisLabel("COM distance (nm)");
@@ -224,10 +248,12 @@ bool PullPanel::Create(IPropCalculation *calculation,
                           wxTE_MULTILINE | wxTE_READONLY);
   p_info->SetMinSize(wxSize(-1, 9 * p_info->GetCharHeight() + 12));
   us->Add(p_info, 0, wxEXPAND | wxALL, 4);
-  umbrellaSay("Find windows along this pull run, create a calculation for "
-              "each, and run WHAM when the production runs are Complete.");
+  umbrellaSay("Find windows along this pull run, run them all in one job, and run "
+              "WHAM when they are finished. \"Create window calculations\" makes a "
+              "calculation for each window instead, to be launched one by one.");
   Bind(wxEVT_BUTTON, &PullPanel::OnFind, this, ID_FIND);
   Bind(wxEVT_BUTTON, &PullPanel::OnCreate, this, ID_CREATE);
+  Bind(wxEVT_BUTTON, &PullPanel::OnRunAll, this, ID_RUNALL);
   Bind(wxEVT_BUTTON, &PullPanel::OnWham, this, ID_WHAM);
   Bind(wxEVT_BUTTON, &PullPanel::OnUmbrellaExport, this, ID_UEXPORT);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { umbrellaDetails(true); }, ID_UDETAILS);
@@ -304,22 +330,120 @@ bool PullPanel::umbrellaFind(double spacing, const wxString& from, const wxStrin
   return n > 0;
 }
 
+static ecce::fs::path windowsDir()
+{
+  static int serial = 0;
+  return ecce::fs::temp_directory_path() /
+      ("ecce-umbx-" + std::to_string((long)getpid()) + "-" + std::to_string(serial++));
+}
+
+bool PullPanel::cutWindows(std::vector<UmbrellaWindows::Window> *windows,
+                           const std::string& dir, std::string *why)
+{
+  double spacing = 0.1;
+  p_spacing->GetValue().ToDouble(&spacing);
+  return UmbrellaWindows::find(pullTask(getCalculation()), spacing,
+                               p_from->GetValue().utf8_string(),
+                               p_to->GetValue().utf8_string(), dir, windows, 0, why);
+}
+
+bool PullPanel::umbrellaRunAll(int eqSteps, int prodSteps, std::string *url)
+{
+  MdTask *t = pullTask(getCalculation());
+  if (!t) { umbrellaSay("This is not a GROMACS Dynamics task."); return false; }
+  wxBusyCursor wait;
+  const ecce::fs::path dir = windowsDir();
+  std::vector<UmbrellaWindows::Window> windows;
+  Resource *made = 0;
+  std::string why, said;
+  const bool ok = cutWindows(&windows, dir.string(), &why) &&
+                  UmbrellaWindows::createAll(t, windows, eqSteps, prodSteps, &made, &why, &said);
+  std::error_code ec;
+  ecce::fs::remove_all(dir, ec);
+  if (!ok) {
+    umbrellaSay(U8("Nothing was made: " + why));
+    return false;
+  }
+  if (url) *url = made ? made->getURL().toString() : std::string();
+  umbrellaSay(!made ? U8(said)
+                    : U8(said) + " Launch it; the table shows how far each window is.\n" +
+                      U8(made->getProp(VDoc::getEcceNamespace() + ":launch.note")));
+  refreshRuns();
+  return true;
+}
+
+void PullPanel::refreshRuns()
+{
+  MdTask *t = pullTask(getCalculation());
+  if (!p_runs || !t) return;
+  p_runsRead = true;
+  const std::vector<UmbrellaWindows::Row> rows = UmbrellaWindows::rows(t);
+  p_runTasks.clear();
+  const long top = p_runs->GetTopItem();
+  p_runs->Freeze();
+  p_runs->DeleteAllItems();
+  int n = 0;
+  for (const UmbrellaWindows::Row& r : rows) {
+    p_runTasks.insert(r.task->getURL().toString());
+    const long row = p_runs->InsertItem(n++, wxString::Format("%d", r.number));
+    p_runs->SetItem(row, 1, wxString::Format("%.3f", r.distance));
+    p_runs->SetItem(row, 2, U8(r.state));
+    if (r.length > 0 && r.state != "not run" && r.state != "waiting")
+      p_runs->SetItem(row, 3, U8(r.phase) + wxString::Format(" %g of %g ps", r.ps, r.length));
+    p_runs->SetItem(row, 4, U8(r.reason));
+    p_runs->SetItem(row, 5, U8(r.task->getURL().getFilePathTail()));
+  }
+  for (int c = 0; n && c < p_runs->GetColumnCount(); c++) {
+    p_runs->SetColumnWidth(c, wxLIST_AUTOSIZE);
+    const int least = p_runs->GetTextExtent("Distance (nm)").x + 16;
+    if (p_runs->GetColumnWidth(c) < least) p_runs->SetColumnWidth(c, least);
+  }
+  if (top > 0 && top < n) p_runs->EnsureVisible(std::min<long>(n - 1, top + p_runs->GetCountPerPage() - 1));
+  p_runs->Thaw();
+  if (p_runs->IsShown() != (n > 0)) {
+    p_runsLabel->Show(n > 0);
+    p_runs->Show(n > 0);
+    if (wxScrolledWindow *page = dynamic_cast<wxScrolledWindow*>(p_runs->GetParent())) {
+      page->FitInside();
+      page->Layout();
+    }
+  }
+}
+
+void PullPanel::taskChanged(const std::string& url)
+{
+  //  nothing to do before the page was looked at: it reads when first shown
+  if (!p_runsRead) return;
+  auto bare = [](std::string u) { while (!u.empty() && u.back() == '/') u.pop_back(); return u; };
+  for (const std::string& known : p_runTasks)
+    if (bare(known) == bare(url)) {
+      EDSIFactory::changePoolResource(known);
+      refreshRuns();
+      return;
+    }
+}
+
+wxString PullPanel::runsText() const
+{
+  wxString text;
+  for (int i = 0; p_runs && i < p_runs->GetItemCount(); i++) {
+    text += i ? " | " : "";
+    for (int c = 0; c < p_runs->GetColumnCount(); c++)
+      text += (c ? ";" : "") + p_runs->GetItemText(i, c);
+  }
+  return text;
+}
+
 bool PullPanel::umbrellaCreate(int eqSteps, int prodSteps)
 {
   MdTask *t = pullTask(getCalculation());
   if (!t) { umbrellaSay("This is not a GROMACS Dynamics task."); return false; }
   wxBusyCursor wait;
-  double spacing = 0.1;
-  p_spacing->GetValue().ToDouble(&spacing);
-  static int serial = 0;
-  const ecce::fs::path dir = ecce::fs::temp_directory_path() /
-      ("ecce-umbx-" + std::to_string((long)getpid()) + "-" + std::to_string(serial++));
+  const ecce::fs::path dir = windowsDir();
   std::vector<UmbrellaWindows::Window> windows;
   std::vector<std::string> names;
   std::string why;
-  bool ok = UmbrellaWindows::find(t, spacing, p_from->GetValue().utf8_string(),
-                                  p_to->GetValue().utf8_string(), dir.string(),
-                                  &windows, 0, &why) &&
+  bool ok = cutWindows(&windows, dir.string(), &why) &&
             UmbrellaWindows::create(t, windows, eqSteps, prodSteps, &names, &why);
   std::error_code ec;
   ecce::fs::remove_all(dir, ec);
@@ -351,9 +475,10 @@ bool PullPanel::umbrellaWham(bool jacobian)
   MiniJson j;
   std::string why;
   int used = 0;
+  std::vector<std::string> missing;
   double begin = 0;
   if (!beginValue(&begin)) return false;
-  if (!UmbrellaWindows::wham(t, temp, jacobian, noiseValue(), begin, false, &j, 0, &used, &why)) {
+  if (!UmbrellaWindows::wham(t, temp, jacobian, noiseValue(), begin, false, &j, 0, &used, &why, &missing)) {
     umbrellaSay(U8(why));
     return false;
   }
@@ -367,7 +492,14 @@ bool PullPanel::umbrellaWham(bool jacobian)
     return v;
   };
   const MiniJson& pmf = j.get("pmf");
-  p_pmf->addCurve(column(pmf.get("distance")), column(pmf.get("pmf")), "PMF");
+  const std::vector<double> y = column(pmf.get("pmf")), err = column(pmf.get("error"));
+  const int curve = p_pmf->addCurve(column(pmf.get("distance")), y, "PMF");
+  if (err.size() == y.size()) {
+    //  a bar at every bin would hide the curve
+    std::vector<double> low(y.size(), std::nan("")), high(low);
+    for (size_t i = 5; i < y.size(); i += 10) { low[i] = y[i] - err[i]; high[i] = y[i] + err[i]; }
+    p_pmf->setCurveErrorBars(curve, low, high);
+  }
   const std::vector<double> hx = column(j.get("histograms").get("distance"));
   int w = 0;
   for (const MiniJson& c : j.get("histograms").get("counts").items())
@@ -379,16 +511,21 @@ bool PullPanel::umbrellaWham(bool jacobian)
   const wxString leftOut = begin > 0
       ? wxString::Format("\nThe first %g ps of each window are left out.", begin) : wxString();
   text += leftOut;
+  if (!missing.empty()) {
+    text += wxString::Format("\nNot used, because not finished: ");
+    for (size_t i = 0; i < missing.size(); i++) text += (i ? ", " : "") + U8(missing[i]);
+    text += ".";
+  }
   const double gmin = j.get("global_minimum").isNull() ? 0
                     : numOf(j.get("global_minimum").get("distance"));
   for (const MiniJson& m : j.get("minima").items())
-    text += wxString::Format("\nminimum %.3f nm  %.2f kJ/mol%s",
-                             numOf(m.get("distance")), numOf(m.get("pmf")),
+    text += wxString::Format("\nminimum %.3f nm  %.2f%s kJ/mol%s",
+                             numOf(m.get("distance")), numOf(m.get("pmf")), errorOf(m),
                              numOf(m.get("distance")) == gmin ? "  (deepest)" : "");
   for (const MiniJson& m : j.get("barriers").items())
-    text += wxString::Format("\nmaximum %.3f nm  %.2f kJ/mol: barrier %.2f kJ/mol "
+    text += wxString::Format("\nmaximum %.3f nm  %.2f kJ/mol: barrier %.2f%s kJ/mol "
                              "above the deepest minimum", numOf(m.get("distance")),
-                             numOf(m.get("pmf")), numOf(m.get("height")));
+                             numOf(m.get("pmf")), numOf(m.get("height")), errorOf(m));
   if (!j.get("depth").isNull())
     text += wxString::Format("\nhighest - lowest: %.2f kJ/mol", numOf(j.get("depth")));
   const int nwarn = (int)j.get("warnings").items().size();
@@ -397,6 +534,7 @@ bool PullPanel::umbrellaWham(bool jacobian)
                              nwarn == 1 ? "" : "s");
   const wxString moving = U8(j.get("moving").str());
   if (!moving.empty()) text += "\n" + moving + ".";
+  for (const MiniJson& m : j.get("notes").items()) text += "\n" + U8(m.str()) + ".";
 
   wxString d = wxString::Format("PMF from %d windows at %g K%s.\nProfile shown from %.3f "
       "to %.3f nm (the ends without histogram data are cut).\nExtrema are significant "
@@ -416,6 +554,8 @@ bool PullPanel::umbrellaWham(bool jacobian)
                           U8(o.get("from").str()), U8(o.get("to").str()),
                           numOf(o.get("at")), 100 * numOf(o.get("overlap")));
   for (const MiniJson& m : j.get("warnings").items()) d += "\nwarning: " + U8(m.str());
+  for (const MiniJson& m : j.get("notes").items()) d += "\n" + U8(m.str()) + ".";
+  if (!j.get("error_text").str().empty()) d += "\n\n" + U8(j.get("error_text").str()) + ".";
   d += "\n" + leftOut;
   d += "\nWindows: mean distance, its spread, and how far the mean moves from the\n"
        "first half of the run to the second (nm):";
@@ -430,12 +570,12 @@ bool PullPanel::umbrellaWham(bool jacobian)
                             numOf(m.get("shift")), name,
                             m.get("moving").boolean() ? "  still moving" : "");
     } else {
-      d += wxString::Format("\n%2d  no distances stored    %s", (int)wn + 1, name);
+      d += wxString::Format("\n%2d  no distances to use    %s", (int)wn + 1, name);
     }
     wn++;
   }
   if (!moving.empty()) d += "\n" + moving + ".";
-  d += "\n\nCommands:";
+  d += "\n\nMade with:";
   for (const MiniJson& c : j.get("commands").items()) d += "\n" + U8(c.str());
   p_details = d;
   if (p_detailsDlg) { p_detailsText->SetValue(p_details); p_detailsText->ShowPosition(0); }
@@ -522,6 +662,7 @@ void PullPanel::showPage(int n)
   if (wxScrolledWindow *w = dynamic_cast<wxScrolledWindow*>(p_book->GetCurrentPage()))
     w->FitInside();
   p_book->GetCurrentPage()->Layout();
+  if (n == 1 && !p_runsRead) refreshRuns();
 }
 
 void PullPanel::OnTab(wxCommandEvent& event)
@@ -557,7 +698,8 @@ wxString PullPanel::umbrellaState() const
   for (size_t at = 0; (at = p_details.find("\nwarning: ", at)) != wxString::npos; at++) gaps++;
   return wxString::Format("windows=%d pmf=%d hist=%d gaps=%d",
       p_windows ? p_windows->GetItemCount() : 0,
-      p_pmf ? p_pmf->curveCount() : 0, p_hist ? p_hist->curveCount() : 0, gaps);
+      p_pmf ? p_pmf->curveCount() : 0, p_hist ? p_hist->curveCount() : 0, gaps) +
+      wxString::Format(" runs=%d", p_runs ? p_runs->GetItemCount() : 0);
 }
 
 void PullPanel::OnFind(wxCommandEvent&)
@@ -573,6 +715,17 @@ void PullPanel::OnCreate(wxCommandEvent&)
   p_eq->GetValue().ToLong(&eq);
   p_prod->GetValue().ToLong(&prod);
   umbrellaCreate((int)eq, (int)prod);
+  refreshRuns();
+}
+
+void PullPanel::OnRunAll(wxCommandEvent&)
+{
+  long eq = 0, prod = 0;
+  p_eq->GetValue().ToLong(&eq);
+  p_prod->GetValue().ToLong(&prod);
+  std::string url;
+  Builder *b = PropertyPanel::builder();
+  if (umbrellaRunAll((int)eq, (int)prod, &url) && b && !url.empty()) b->openLauncher(url);
 }
 
 void PullPanel::OnWham(wxCommandEvent&)
@@ -620,8 +773,8 @@ bool PullPanel::umbrellaDetails(bool show)
 
 void PullPanel::OnUmbrellaExport(wxCommandEvent&)
 {
-  wxFileDialog dlg(this, "Export the PMF", wxEmptyString, "pmf.csv",
-                   "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export the PMF", exportCalculation(), "pmf",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!umbrellaExport(dlg.GetPath())) umbrellaSay("The PMF could not be exported.");
 }
@@ -639,11 +792,8 @@ bool PullPanel::exportCsv(const wxString& path)
 
 void PullPanel::OnExport(wxCommandEvent&)
 {
-  IPropCalculation *calc = getCalculation();
-  wxFileDialog dlg(this, "Export pull run", wxEmptyString,
-                   wxString::FromUTF8(calc ? calc->getURL().getFilePathTail().c_str() : "pull") +
-                   "-pull.csv", "CSV files (*.csv)|*.csv",
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export pull run", exportCalculation(), "pull",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(dlg.GetPath()))
     wxMessageBox("The file could not be written.", "Export pull run",

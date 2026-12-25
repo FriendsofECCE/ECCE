@@ -578,6 +578,15 @@ bool Builder::pbcTestCommand(SceneScript& s, const vector<string>& w,
     return true;
   }
 
+  //  "pbc <command>": as in ECCE_BUILDER_SCRIPT (PBC::scriptCommand).
+  if (c == "pbc" && w.size() >= 2) {
+    if (!pbc) return s.fail("pbc: no Periodic Builder panel");
+    const string error = pbc->scriptCommand(vector<string>(w.begin() + 1, w.end()));
+    if (!error.empty()) return s.fail("pbc " + error);
+    settle(300);
+    return true;
+  }
+
   //  "cmd <text>": a Builder command-line command (add, addh, removeh,
   //  clear, select ...), executed as the toolbar buttons execute theirs.
   if (c == "cmd" && w.size() >= 2) {

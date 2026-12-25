@@ -4,7 +4,7 @@
 //
 //     viewer_numbers_test SOURCE_DIR
 #include <cmath>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -40,7 +40,7 @@
 #include "viz/WaterShellCmd.H"
 using std::string;
 using std::vector;
-namespace fs = std::filesystem;
+namespace fs = ecce::fs;
 
 static int failures = 0;
 static void check(bool good, const string& what)

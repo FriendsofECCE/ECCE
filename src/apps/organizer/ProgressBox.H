@@ -129,6 +129,7 @@ private:
   // shorten: the display shortens the scheduler note's quoted line; false
   // keeps it whole, as the stored reason and "Copy all" have it.
   std::vector<std::string> outcome(bool shorten) const;
+  std::vector<std::string> notHeld() const;
   int headingHeight() const;
 
   // The blocks the box draws: the queued status, or the progress.

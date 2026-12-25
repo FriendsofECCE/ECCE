@@ -114,6 +114,8 @@ public:
         // the caller owns them. None: every launch asks for itself.
         void shareHostChecks(std::map<string,string> *checks)
         { p_hostChecks = checks; }
+        /** Settings this launch took over from the topology; "" for none. */
+        string settingsNote(void) const;
 
         // Where the generated input deck and submit script were written.
         // Meaningful for a noRemoteAccess launch (issue #94), where that
@@ -180,6 +182,7 @@ private:
         string                  p_lastMessage;
         string                  p_infoMessage;
         string                  p_launchWarning;
+        string                  p_settingsNote;
         // The launch script asked for the code's check on the compute machine.
         bool                    p_remoteCheck = false;
         CalcInfo               *p_cache;
@@ -213,6 +216,7 @@ private:
         bool moveFiles(void);
         bool launchNormal(void);
         bool findQueuedJob(void);
+        void markUncertain(const string& where);
         bool remoteSubmit(void);
 
         ///////////

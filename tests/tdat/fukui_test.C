@@ -5,7 +5,7 @@
 //   fukui_test tests/tdat/fukui-fixtures
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -37,7 +37,7 @@ static IPropCalculation *calcAt(const string& path)
 //  A copy of a calculation with its first two atoms and their charges exchanged.
 static IPropCalculation *reordered(const string& from)
 {
-  namespace fs = std::filesystem;
+  namespace fs = ecce::fs;
   const fs::path to = fs::absolute("fukui_reordered");
   fs::remove_all(to);
   fs::copy(from, to, fs::copy_options::recursive);

@@ -9,6 +9,7 @@
 
 #include "comm/RCommand.H"
 #include "dsm/DeckWriter.H"
+#include "dsm/InputMark.H"
 #include "dsm/EDSI.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIGaussianBasisSetLibrary.H"
@@ -391,40 +392,6 @@ bool writeParams(ICalculation *calc, const string& file,
 }  // namespace
 
 
-// FNV-1a 64 over the text, with its length: stable across platforms.
-static string fingerprintOf(const string& text)
-{
-  uint64_t h = 1469598103934665603ULL;
-  for (size_t i = 0; i < text.size(); i++) {
-    h ^= (unsigned char)text[i];
-    h *= 1099511628211ULL;
-  }
-  char buf[48];
-  snprintf(buf, sizeof buf, "%zu:%016llx", text.size(), (unsigned long long)h);
-  return buf;
-}
-
-
-string DeckWriter::inputFingerprint(ICalculation *calc)
-{
-  if (!calc) return "";
-  istream* is = calc->getDataFile(JCode::PRIMARY_INPUT);
-  if (!is) return "";
-  string text;
-  StringConverter::streamToText(*is, text);
-  delete is;
-  return fingerprintOf(text);
-}
-
-
-void DeckWriter::storeInputFingerprint(ICalculation *calc)
-{
-  if (!calc) return;
-  const string fp = inputFingerprint(calc);
-  if (!fp.empty()) calc->addProp(TaskJob::inputFingerprintProp(), fp);
-}
-
-
 DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
 {
   // The basis translators (std2<code>) are run by name; only the ecce-<app>
@@ -584,6 +551,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
           } else {
             // Form: ai.<code> warning [<anchor>]: <text>
             //       ai.<code> fact: <text>
+            //       ai.<code> hint [<key>]: <text>
             size_t pos = 0;
             while (pos < out.size()) {
               size_t eol = out.find('\n', pos);
@@ -596,6 +564,16 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                 const size_t last = line.find_last_not_of(" \t\r");
                 r.facts += (r.facts.empty() ? "" : "\n") +
                            line.substr(fact + 7, last + 1 - (fact + 7));
+                continue;
+              }
+              const size_t hint = line.find(" hint [");
+              const size_t hintEnd = line.find("]: ");
+              if (line.compare(0, 3, "ai.") == 0 && hint != string::npos &&
+                  line.find(' ') == hint && hintEnd != string::npos) {
+                const size_t last = line.find_last_not_of(" \t\r");
+                r.hints += line.substr(hint + 7, hintEnd - (hint + 7)) + "\t" +
+                           line.substr(hintEnd + 3, last + 1 - (hintEnd + 3)) +
+                           "\n";
                 continue;
               }
               // "note [...]" is advice (Verify shows it as "?", never as
@@ -644,8 +622,8 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
               timer.lap("store " + inputFile);
               if (putOk) {
                 r.ok = true;
-                // A copied template carries its own fingerprint.
-                storeInputFingerprint(calc);
+                // A copied template carries the marks of its own file.
+                InputMark::store(calc);
               }
               else message = "Input files could not be generated--input file "
                              "copy to DAV failed";
@@ -754,7 +732,10 @@ bool DeckWriter::makeReadyIfComplete(ICalculation *calc, string& why)
     std::unique_ptr<TTheory> theory(calc->theory());
     if (!theory || !setupComplete(frag.get(), basis.get(),
                                   calc->application(), theory.get())) {
-      why = "its settings are not complete";
+      why = frag && frag->containsNubs()
+          ? "the structure has " + frag->openBondsText() +
+                "; in the Builder, close them with Add H or delete the orange balls"
+          : string("its settings are not complete");
       return false;
     }
   }

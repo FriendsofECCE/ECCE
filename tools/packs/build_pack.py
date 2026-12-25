@@ -28,6 +28,7 @@ REPO = Path(__file__).resolve().parents[2]
 PARTS = {
     'cap': 'data/client/cap',
     'codereg': 'scripts/codereg',
+    'forcefield': 'data/client/forcefield',   # parameter files, any type; only in packs
     'parsers': 'scripts/parsers',
     'pixmaps': 'data/client/pixmaps',
     'verify': 'data/client/config/verify',
@@ -268,10 +269,11 @@ def _check_example(folder, where):
     if len(calcs) != 1 or not (stored / 'stamp').is_file() or not (calcs[0] / '.ecce-meta').is_file():
         raise RuntimeError('%s: %s has no stored calculation (stored/stamp and one stored/<name>/.ecce-meta)'
                            % (where, folder.name))
-    stamp = (stored / 'stamp').read_text().splitlines()[:1]
-    # The size, last in the stamp, saves hashing every file.
-    size = stamp[0].split()[-1] if stamp and stamp[0].split() else ''
-    if not any(str(p.stat().st_size) == size and _stamp(p.read_bytes()) == stamp[0]
+    # A fourth field marks a copy stored anew from the same output.
+    stamp = (stored / 'stamp').read_text().split('\n')[0].split()[:3]
+    # The size saves hashing every file.
+    size = stamp[-1] if stamp else ''
+    if not any(str(p.stat().st_size) == size and _stamp(p.read_bytes()) == ' '.join(stamp)
                for p in folder.iterdir() if p.is_file()):
         raise RuntimeError('%s: %s: no file beside stored/ is the output of its stamp' % (where, folder.name))
     for path in sorted(stored.rglob('*')):

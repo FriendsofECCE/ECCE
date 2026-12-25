@@ -191,6 +191,15 @@ class LammpsTheoryPanel(EccePanel):
                                             label="Constrained bonds (water is always rigid):",
                                             export=1)
             molSizer.AddWidget(self.constraints)
+            self.preparedCutoffs = EcceComboBox(self,
+                                                choices=["as in the GROMACS run (.mdp)", "those given below"],
+                                                name="ES.Theory.LAMMPS.PreparedCutoffs",
+                                                default=0,
+                                                label="Cutoffs:",
+                                                export=1)
+            molSizer.AddWidget(self.preparedCutoffs)
+            molSizer.AddWidget(wx.StaticText(self,
+                label="From the .mdp in the folder: cutoff, switch or shift, and correction. Without one, those below."))
             self.panelSizer.Add(molSizer)
 
         if EcceGlobals.Theory == "KremerGrest":

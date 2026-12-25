@@ -78,7 +78,8 @@ label= target=KEY file=molecules other="Other (atom numbers)"` is a list of
 none; a candidate chosen is an edit of KEY; the list follows KEY's value; an
 empty KEY takes the first candidate once (values-only run: set before the
 batch; shown dialog: an edit after `#INITIALIZED`). `filenote name=N
-file=note show_if=...` shows the file's first line. Neither is a setting
+file=note show_if=...` shows the file's first line; with `key=K` the text of
+the line `K TAB text` (the `hints` file, see generator-facts-in-the-notes-395.md). Neither is a setting
 (never exported, `find` skips them). A panel with either polls the files
 once a second (`Model::pollSideFiles`); the Python dialog defaulted again
 whenever the field was emptied, the engine defaults once.
@@ -118,6 +119,8 @@ so the inventory diff skips `enabled` for them; the lines they send cover it.
 A dialog that describes a folder gets an entry in `FOLDERS`: both forms are
 copied with the default folder replaced, once per folder content; `--inventory`
 lists the shown notes, which are compared with the text given there.
+`status sum="A B" total=100 text="... $sum ..."` adds up the settings that are
+shown and enabled and is said while the sum differs; the message goes when it fits.
 A `status` goes to the message area on a false-to-true change; the Python NEB
 dialog showed it as a label inside the box, so the native window has no empty
 line there.

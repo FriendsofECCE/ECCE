@@ -29,6 +29,9 @@ on its run state.
   `.gro` and `.top` files instead of Prepare.
 - **Open Example Calculations**: shows the example calculations that come
   with ECCE; see [Example calculations](example-calculations.md).
+  A newer version of ECCE replaces an example only if you have not changed or
+  run it. One that is yours is kept, and the message names it; to get the new
+  example as well, rename yours and open the set again.
 - **Export > Supporting Information...**: writes the selected calculations
   as one multi-structure XYZ file, with an optional CSV or LaTeX table; see
   [Export for Supporting Information](si-export.md).
@@ -40,7 +43,8 @@ on its run state.
 - **New from This**: the same three items as **New from This** in the
   right-click menu.
   - **Duplicate**: a copy of the selected calculation with the same structure and
-    settings, ready to launch.
+    settings, ready to launch. When the calculation changed the geometry, it asks
+    whether the copy gets the **Starting Structure** or the **Last Geometry**.
   - **Continue from Last Geometry**: a copy that starts from the geometry the
     calculation ended on.
   - **Continue from Final Orbitals**: as the previous item, and the copy also
@@ -264,6 +268,33 @@ over these settings, and the tab says so.
   **Default** is `xterm` on Linux and Terminal on macOS.
 - **Web browser**: for Help. **Automatic** uses `xdg-open`,
   `x-www-browser` or `sensible-browser`, whichever is found first.
+- **Save Configuration...** writes your data servers and machines to one file,
+  for example for the students of a course: the machines as in Register
+  Machines, with queues, codes, modules, set-up commands and job submission
+  settings. Your user names on the machines, project numbers and passwords are
+  not in it; the run directory is written with the words USER and PROJECT in
+  their place. Your user name on the data servers is saved only if you tick it.
+  ECCE lists what it left out, also a machine that is this computer or whose
+  name has a blank, or a data server whose address does not start with
+  `https://`. ECCE can't recognise every password in a command: read the
+  file before you give it to others.
+- **Load Configuration...** says how many data servers and machines the file
+  has, and asks:
+    - **Merge** adds what is in the file to your settings; the rest of your
+      settings stay.
+    - **Replace** does the same, and also removes your other ECCE data servers
+      and your settings of these machines that the file does not have.
+
+  A machine that can't be used, such as this computer, is left out and named;
+  the others are loaded. If something in the file is wrong, nothing is changed.
+  SSH folders and your other machines stay in both cases. ECCE then asks for
+  your **user name**, **project (account)** and **run directory** on each
+  machine; the run directory is filled in as you type. Machines on the same
+  host can share one set of answers. **Later**, or an empty box, is fine: fill
+  it in under **Tools > Register Machines...** before you launch a job. The
+  Launcher says what is missing. New data servers are not connected at once.
+  The [server administration tool](server-administration.md) reads and writes
+  the same files.
 
 ### Data
 
@@ -277,14 +308,6 @@ over these settings, and the tab says so.
   and **Certificate** selects a public PEM certificate for that HTTPS origin.
   Connecting still asks for the password; without a pin ECCE uses system trust
   and checks the host name.
-- **Save Configuration...** exports servers, public certificates, usernames,
-  machine definitions, queues, code paths, modules and code setup settings.
-  **Load Configuration...** previews an imported JSON profile and asks before
-  replacing existing definitions. Imported servers start disconnected.
-  Passwords and compute account credentials are excluded. Both the client and
-  [server administration tool](server-administration.md) read versions 1–3;
-  full configurations are saved as version 3. Version 1 supplies code overrides
-  for machines that are already registered.
 - **Discard the programs' own binary files once results.h5 is written**:
   for jobs that finish afterwards, and for Gaussian 16 checkpoint files only;
   see [The results file](results-file-format.md).
@@ -329,6 +352,12 @@ Whether the tools open as tabs of the Organizer's window or each in a
 window of its own. This needs the tools to run in one program
 (the default); with `ECCE_ONE_PROCESS=0` in the environment every tool opens
 in its own window and the tab says so.
+
+A tab is named after its calculation and the tool, for example
+**H2_cation – Viewer**. Hold the pointer over the tab to see the whole path.
+If calculations of the same name in two folders are open, the folder follows
+the name: **H2_cation (monday) – Viewer**. A long name is shortened in the
+middle.
 
 Opening the Builder, Viewer, Calculation Editor or Launcher again for a
 calculation that already has that tool open switches to its tab; Viewers
@@ -482,7 +511,8 @@ They offer the same settings and defaults as the Python versions, including
 COSMO solvent and custom dielectric constant, SCF and thread settings,
 geometry steps and gradient norm (kcal/mol/Å), and thermochemistry.
 Energy and Gradient have no run type settings. To use the Python versions instead, set
-`ECCE_PYTHON_DIALOGS=1`.
+`ECCE_PYTHON_DIALOGS=1`. They need wxPython (Debian: `python3-wxgtk4.0`);
+without it, and always on Windows and macOS, the C++ versions open.
 
 #### CREST and MLP (MACE) native Runtype Details
 

@@ -66,6 +66,10 @@ jobs:
       - name: Parser / property pipeline suite
         run: tests/parsers/run_tests.py
 
+      # First: a test X server that restarts fails a random dialog below.
+      - name: Test displays do not restart
+        run: tests/dialogs/display_reset_test.py
+
       - name: Code-registration dialog suite
         run: tests/dialogs/run_tests.py
 
@@ -195,8 +199,8 @@ jobs:
           # x11-utils: xdpyinfo/xwininfo, used to see whether a window
           #   actually appeared. glxinfo is in mesa-utils, separately.
           # mesa-utils: glxinfo, only to report whether GL is working.
-          # python3-wxgtk4.0: pulled in because the installed package's
-          #   codereg dialogs need it at runtime.
+          # python3-wxgtk4.0: only the tests need it, as the reference the
+          #   .dlg windows are compared with.
           sudo apt-get install -y \
             apache2 apache2-utils xvfb libgl1-mesa-dri x11-utils \
             mesa-utils mosquitto python3-wxgtk4.0

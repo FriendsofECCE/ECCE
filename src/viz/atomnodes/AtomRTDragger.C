@@ -402,6 +402,20 @@ void AtomRTDragger::reset()
 void AtomRTDragger::setFragment(SGFragment *frag)
 { p_frag = frag; }
 
+void AtomRTDragger::linkSelected()
+{ p_links.set(p_frag, m_selected); }
+
+bool AtomRTDragger::relink(SGFragment *frag)
+{
+  if (!p_links.find(frag)) return !p_links.empty();
+  p_links.dropLost();
+  p_frag = frag;
+  m_selected.clear();
+  for (size_t i = 0; i < p_links.size(); i++)
+    m_selected.push_back(p_links.atom(i));
+  return !m_selected.empty();
+}
+
 SGFragment *AtomRTDragger::getFragment()
 { return p_frag; };
 

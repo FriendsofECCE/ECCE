@@ -51,6 +51,7 @@ my $PD_KEY_BEGIN        = 'begin';	# canonical form of rule key Begin
 my $PD_KEY_END          = 'end';	# canonical form of rule key End
 my $PD_KEY_FILE         = 'file';	# canonical form of rule key File
 my $PD_KEY_FOLLOW       = 'follow';	# canonical form of rule key Follow
+my $PD_KEY_JOIN         = 'join';	# canonical form of rule key Join
 my $PD_KEY_RELEASE      = 'release';	# canonical form of rule key Release
 my $PD_KEY_ORDER        = 'order';	# position in the descriptor file
 my $PD_KEY_FREQ         = 'frequency';	# canonical form of rule key Frequency
@@ -160,6 +161,10 @@ my %gPdTableFiles;
 # as they grow while the job runs, and not sent again at the end.
 my %gPdTableFollow;
 my $gFollowLast = 0;	# when the followed files were last read
+# Join=<pattern> beside File= (#1506): file -> [parse type, pattern, last text].
+# Small state files a job keeps up to date, joined into File= in number order.
+my %gPdTableJoin;
+my $gJoinLast = 0;	# when the joined text was last sent
 my $gBookmarkLast;	# bookmark of the last block sent, for follow blocks
 my %gPdTableFreq;
 # Release=<pattern> (#602): a stage that may take hours starts at this line, so
@@ -2656,6 +2661,9 @@ sub JobFilesGet
         $errMsg = &FileWait($sFile, $sWhat, $timeLimit, $timePause);
     }
 
+    # the state files as they are now: the job may have been stopped
+    &JoinRead(0) if (%gPdTableJoin);
+
     # send files indicated in parse descriptors
     foreach $i (keys %gPdTableFiles)
     {
@@ -3203,6 +3211,7 @@ sub JobOutputGet
                         # a snapshot held back by the throttle goes now
                         &ProgressTail(1) if (@gProgList);
                         &FollowRead(1) if (%gPdTableFollow);
+                        &JoinRead(1) if (%gPdTableJoin);
                         # silent for a minute: say so once a minute (#769)
                         if (@gProgList && time - $gLastOut >= 60
                             && time - $gIdleAt >= 60)
@@ -3280,6 +3289,7 @@ sub JobOutputGet
                 }
             }
             &FollowRead(0) if (%gPdTableFollow);
+            &JoinRead(1) if (%gPdTableJoin);
 
             if (@gProgList)
             {
@@ -4404,6 +4414,7 @@ sub PDFileRead
         $PD_KEY_BATCH,
         $PD_KEY_REPLACE,
         $PD_KEY_FOLLOW,
+        $PD_KEY_JOIN,
         $PD_KEY_RELEASE,
         $PD_KEY_FREQ,
         $PD_KEY_LINES,
@@ -4628,6 +4639,11 @@ sub PDFileRead
                             . "was already given "
                             . "in parse type [$gPdTableFiles{$file}]";
                         last;
+                    }
+                    if (exists $pdBuf{$PD_KEY_JOIN})
+                    {
+                        (my $pattern = $pdBuf{$PD_KEY_JOIN}) =~ s/^\s+|\s+$//g;
+                        $gPdTableJoin{$file} = [$parseType, $pattern, ''];
                     }
                 }
 
@@ -4956,6 +4972,63 @@ sub FollowRead
                  (defined $gBookmarkLast ? $gBookmarkLast : $gConfig{'bookmark'}),
                  $parseType, $count, "#ECCE-FOLLOW $file $off\n$buf");
         $gPdTableFollow{$file}[1] = $off + $end + 1;
+    }
+}
+
+# --------------------------------------------------------------------------- #
+# Join= entries (#1506): the state files joined into the File= of the entry,
+# which JobFilesGet sends at the end; with $send, a changed text also goes as
+# a block now.  A change counts as output, since the job itself may print
+# nothing for hours.
+# --------------------------------------------------------------------------- #
+
+sub JoinRead
+{
+    my($send) = @_;
+
+    return unless ($gConfig{'monitoringMode'} eq 'live');
+    my $now = time;
+    return if ($send && $now - $gJoinLast < 3 * $gConfig{'timePauseReadLine'});
+    foreach my $file (sort keys %gPdTableJoin)
+    {
+        my($parseType, $pattern, $last) = @{$gPdTableJoin{$file}};
+        my $text = '';
+        foreach my $part (sort { length($a) <=> length($b) || $a cmp $b } glob($pattern))
+        {
+            my $fh;
+            next unless (open($fh, '<', $part));
+            binmode($fh);
+            my $buf = '';
+            read($fh, $buf, 65536);
+            close($fh);
+            $text .= $buf;
+        }
+        next if ($text eq '' || $text eq $last);
+        $gPdTableJoin{$file}[2] = $text;
+        my $out;
+        if (open($out, '>', "$file.new"))
+        {
+            binmode($out);
+            print $out $text;
+            LogMsg("JoinRead: cannot write '$file': $!\n")
+                unless (close($out) && rename("$file.new", $file));
+        }
+        else
+        {
+            LogMsg("JoinRead: cannot write '$file': $!\n");
+        }
+        next unless ($send);
+        $gJoinLast = $now;
+        $gLastOut = $now;
+        if ($gIdleAt)
+        {
+            $gIdleAt = 0;
+            $gProgDirty = 1;
+        }
+        my $count = ++$gPdCount{$parseType};
+        &MsgSend(join $MSG_SEP, $MSG_TYPE_PROP,
+                 (defined $gBookmarkLast ? $gBookmarkLast : $gConfig{'bookmark'}),
+                 $parseType, $count, $text);
     }
 }
 
@@ -5377,6 +5450,10 @@ sub PDTableDeleteType
         delete $gPdTableFollow{$_}
             if ($gPdTableFollow{$_}[0] eq $parseType);
     }
+    foreach (keys %gPdTableJoin)
+    {
+        delete $gPdTableJoin{$_} if ($gPdTableJoin{$_}[0] eq $parseType);
+    }
 
     # reinitialize the match list
     &PDMatchListCreate();
@@ -5493,6 +5570,10 @@ sub PDTypesEnable
         {
             delete $gPdTableFollow{$_}
                 unless (exists $gPdCount{$gPdTableFollow{$_}[0]});
+        }
+        foreach (keys %gPdTableJoin)
+        {
+            delete $gPdTableJoin{$_} unless (exists $gPdCount{$gPdTableJoin{$_}[0]});
         }
     }
 

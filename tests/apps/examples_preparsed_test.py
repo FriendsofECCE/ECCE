@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 import apps
 
@@ -48,6 +49,9 @@ VOLATILE = {"owner", "creationdate", "createdWith", "currentVersion",
 # eta is an IRC's or scan's time-to-go estimate, from the parse's own clock;
 # idle is not zero when a busy machine keeps the monitor waiting.
 CLOCK = re.compile(r"(seq|sent|at|eta|idle)=[0-9.]+")
+# A curve (opt~, scf~) goes back as far as the monitor's messages did, less far
+# on a slow machine: only its last points are compared.
+CURVE = re.compile(r"=((?:[-+0-9.e]+,){10,}[-+0-9.e]+)")
 IGNORED_FILES = re.compile(r"(^|/)(Thumbnail[^/]*|[^/]*\.lock)$")
 DATE = re.compile(r"\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d\d \w{3} \d{4} "
                   r"\d\d:\d\d:\d\d GMT")
@@ -78,6 +82,7 @@ def records(path):
             name = parts[1].rsplit(":", 1)[-1]
             if name in VOLATILE:
                 continue
+            parts[3] = CURVE.sub(lambda m: "=..." + ",".join(m.group(1).split(",")[-10:]), parts[3])
             found[(parts[0], parts[1])] = CLOCK.sub(r"\1=<t>",
                                                     DATE.sub("<date>", parts[3]))
     return found
@@ -369,18 +374,31 @@ def staleInstall(root, setIds):
     problems = []
     base = os.path.join(root, "data", "client", "examples")
     for setId in setIds:
-        for b, d, _f in os.walk(os.path.join(base, setId)):
-            if "stored" not in d:
+        folder = os.path.join(base, setId)
+        packed = {}
+        archive = os.path.join(folder, "stored.zip")
+        if os.path.exists(archive):
+            with zipfile.ZipFile(archive) as z:
+                packed = {os.path.join(folder, n[:-len("/stored/stamp")]): z.read(n)
+                          for n in z.namelist() if n.endswith("/stored/stamp")}
+        elif not any("stored" in d for _b, d, _f in os.walk(folder)):
+            problems.append("%s: no stored calculations" % folder)
+        for b, d, _f in os.walk(folder):
+            if b not in packed and "stored" not in d:
                 continue
             try:
-                with open(os.path.join(b, "stored", "stamp")) as f:
-                    have = f.readline().rstrip("\n")
+                if b in packed:
+                    have = packed[b].decode().split("\n")[0]
+                else:
+                    with open(os.path.join(b, "stored", "stamp")) as f:
+                        have = f.readline().rstrip("\n")
             except OSError:
                 problems.append("%s: stored/stamp unreadable" % b)
                 continue
             others = [os.path.join(b, n) for n in sorted(os.listdir(b))
                       if os.path.isfile(os.path.join(b, n))]
-            if have not in {stampOf(o) for o in others}:
+            # a fourth field marks a copy stored anew from the same output
+            if " ".join(have.split()[:3]) not in {stampOf(o) for o in others}:
                 problems.append("%s: stamp %r matches none of its files"
                                 % (b, have))
     return problems

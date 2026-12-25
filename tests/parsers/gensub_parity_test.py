@@ -27,6 +27,11 @@ STAGE_C_CODES = ('QuantumESPRESSO', 'CP2K', 'GAMESS-UK', 'GAMESS-US')
 STAGE_B_CODES = ('GROMACS', 'MOPAC', 'xTB', 'CREST', 'Vina', 'MLP')
 CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
          'NWChem', 'NWChemMD', 'ORCA', 'ECCE-QM')
+sys.path.insert(0, str(REPO/'scripts/parsers'))
+import gmx_caps
+import gmx_ends
+import gmx_protein
+
 # Where the Python generator is deliberately better than the Perl it was ported
 # from. The oracle stays frozen and the goldens stay pure Perl output, so each
 # improvement is declared here as a byte patch applied to the golden at compare
@@ -41,7 +46,34 @@ def gensub_constant(name):
     raise RuntimeError(name+' not found in gensub')
 
 
+
+def solvated_rule():
+    """The rule for a structure that is solvated already, as gensub has it: its
+    answers are tested in tests/gromacs_md/crystal_water_test.py."""
+    text = (REPO / 'scripts/gensub').read_bytes()
+    start = text.index(b'  # A structure solvated in the Builder (#1118)')
+    ends = [text.find(mark, start) for mark in
+            (b'  # A box of molecules is complete', b'  # A mineral typed with its water')]
+    return text[start:min(e for e in ends if e > 0)]
+
+
 DIVERGENCES = (
+    # The runners that travel in the job say what they are doing (#970).
+    ('B', b'''    start = time.time()
+    calc, name, version, licence = make_calculator(opts)
+''', b'''    start = time.time()
+    # As ecce-mlp-driver: without a line the run looks dead while it loads.
+    say("Loading the model %s" % opts.get("model", "medium-mpa-0"))
+    calc, name, version, licence = make_calculator(opts)
+'''),
+    ('B', b'''        results = sorted(ex.map(optimise, jobs))
+''', b'''        results = []
+        for result in ex.map(optimise, jobs):
+            results.append(result)
+            print("ecce-confsearch: %d of %d samples done" % (len(results), len(jobs)),
+                  flush=True)
+        results.sort()
+'''),
     # The frames of a system of beads carry X, not a guessed element (#1201).
     ('B', br'''    awk -v nfr="$nfr" 'BEGIN{n=0;''', br'''    bead=; grep -qs '^; ECCE-BEADS' *.mdp && bead=X
     awk -v nfr="$nfr" -v bead="$bead" 'BEGIN{n=0;'''),
@@ -130,7 +162,7 @@ DIVERGENCES = (
     ('B', b'      done\n      ;;\n',
             b'      done\n      ;;\n    box)\n      for f in *__SLASH__*; do\n        [ -f "$f" ] || continue\n        d=`echo "$f" | sed \'s#__SLASH__#/#g;s#\\.gmxff$##\'`\n        mkdir -p "`dirname "$d"`" && mv "$f" "$d"\n      done\n      if [ ! -s box.top ] || [ ! -s box.mols ]; then\n        echo "The recipe names no molecules for the box." >> @@OUT@@\n        exit 1\n      fi\n      echo "$NOTE" >> @@OUT@@\n      # Each kind is packed at random; what does not fit is tried again with\n      # atoms allowed closer together, which Optimize then moves apart.\n      rm -f step1.gro box.counts\n      while read -r i name want radius; do\n        left=$want\n        pass=0\n        for scale in 0.57 0.45 0.35; do\n          [ "$left" -gt 0 ] || break\n          into="-box $EDGE $EDGE $EDGE"\n          [ -s step1.gro ] && into="-f step1.gro"\n          # -scale does not reach -radius, the size of an atom gmx has no radius for\n          r=`echo "$radius $scale" | awk \'$1 > 0 {printf "%.4f", $1 * $2 / 0.57}\'`\n          [ -n "$r" ] && into="$into -radius $r"\n          # the same seed would try the same places again\n          pass=`expr $pass + 1`\n          rm -f box.next.gro\n          prepRun "$gmx" insert-molecules $into -ci "box$i.gro" -nmol "$left" -try 200 \\\n              -scale $scale -seed "$i$pass" -o box.next.gro || exit 1\n          got=`sed -n \'s/^Added \\([0-9]*\\) molecules.*/\\1/p\' prep.step | tail -1`\n          [ "${got:-0}" -gt 0 ] && mv box.next.gro step1.gro\n          left=`expr "$left" - "${got:-0}"`\n        done\n        put=`expr "$want" - "$left"`\n        if [ "$left" -gt 0 ]; then\n          echo "The box of $EDGE nm is too small for this density: only $put of $want $name molecules fit." >> @@OUT@@\n          # one ion or solute short is another system, not a thinner one\n          if [ "$put" = 0 ] || [ "$i" != "`wc -l < box.mols | tr -d \' \'`" ]; then\n            echo "Choose a lower density, a longer edge or fewer molecules." >> @@OUT@@\n            exit 1\n          fi\n          echo "WARNING: the density is lower than asked for. Equilibrate at constant pressure, or choose a lower density." >> @@OUT@@\n        fi\n        echo "$name $put" >> box.counts\n      done < box.mols\n      [ -s step1.gro ] || exit 1\n      { cat box.top; printf \'\\n[ system ]\\nBox of molecules\\n\\n[ molecules ]\\n\'; cat box.counts; } > topol.top\n      : > prep.pdb2gmx\n      ;;\n'),
     ('B', b"  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`\n",
-            b'  PREBOX=`tail -n 1 step1.gro | awk \'{ print ($1 > 0 && $2 > 0 && $3 > 0) }\'`\n  # A box of molecules is complete as packed, with or without water.\n  KEEPBOX=0\n  if [ "$PREBOX" = 1 ]; then\n    case "$SOURCE" in\n      box) KEEPBOX=1;;\n      minff) ;;\n      *) [ "$PRESOLV" -gt 0 ] && KEEPBOX=1;;\n    esac\n  fi\n  KEEPNOTE="Solvent already present in the structure; its cell is kept."\n  [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."\n'),
+            b'  PREBOX=`tail -n 1 step1.gro | awk \'{ print ($1 > 0 && $2 > 0 && $3 > 0) }\'`\n  # A box of molecules is complete as packed, with or without water.\n  KEEPBOX=0\n  if [ "$PREBOX" = 1 ]; then\n    case "$SOURCE" in\n      box) KEEPBOX=1;;\n      minff) ;;\n      *) [ "$PRESOLV" -gt 0 ] && [ -z "$EXTENT" ] && KEEPBOX=1;;\n    esac\n  fi\n  KEEPNOTE="Solvent already present in the structure; its cell is kept."\n  [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."\n'),
     ('B', b'  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ] && [ "$PREBOX" = 1 ]; then\n',
             b'  if [ $KEEPBOX = 1 ]; then\n'),
     ('B', b"    # the box in editconf's wording, which the summary below reads\n    tail -n 1 step2.gro | awk '\n",
@@ -141,6 +173,194 @@ DIVERGENCES = (
             b'  if [ "$SOURCE" = box ]; then\n    echo "The box is packed already; gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n  elif [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then\n'),
     ('B', b'    echo "The structure\'s ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@\n',
             b'    echo "The structure\'s ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@\n    cp step3.gro ion.gro\n  elif [ "$SOURCE" = box ] && [ -z "$GENION_CONC" ] &&\n     { [ "$NEUT" = 0 ] || [ "$PRESOLV" = 0 ] || [ "`echo "$QSYS" | awk \'{ print ($1 < 0.01 && $1 > -0.01) }\'`" = 1 ]; }; then\n    echo "No further ions are added (total charge $QSYS)." >> @@OUT@@\n'),
+    # #1508: capped chain ends are left without a charge; NAMES come from gmx_caps.
+    ('B', b'ECCE_AWK_END\nprepStep() {', b"ECCE_AWK_END\ncat > ecce_caps.awk << 'ECCE_AWK_END'\n"
+          +gmx_caps.awk_program().encode()+b"ECCE_AWK_END\ncat > ecce_ends.awk << 'ECCE_AWK_END'\n"
+          +gmx_ends.awk_program().encode()+b"ECCE_AWK_END\ncat > ecce_protein.awk << 'ECCE_AWK_END'\n"
+          +gmx_protein.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
+    # #1509: pdb2gmx knows O1/O2 at a chain's end only before a TER line.
+    ('B', b'      pdb=prep_in.pdb\n      opts=""\n', br'''      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
+      [ "$IGNH" = 1 ] && keep=0 || keep=1
+      awk -v keep=$keep -f ecce_ends.awk prep_in.pdb > prep_end.pdb 2> prep.ends
+      cat prep.ends >> @@OUT@@
+      pdb=prep_end.pdb
+      opts=""
+'''),
+    # Gaps, chains cut by the cell and what else pdb2gmx would get wrong unsaid.
+    ('B', b'      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes\n',
+            br'''      # what it would get wrong without a word: gaps, a chain cut by the cell
+      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk "$pdb" > prep_prot.pdb 2> prep.protein
+      cat prep.protein >> @@OUT@@
+      # a lone UNK atom that is an ion gets the force field's name for it
+      awk -v ff="$FF" -f ecce_ions.awk prep_prot.pdb > prep_in.pdb 2> prep.ions
+      cat prep.ions >> @@OUT@@
+      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
+'''),
+    # Alternate locations and models go before the ions are looked for.
+    ('B', b'{ line[NR] = $0 }\n/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }\n',
+          b'{ line[NR] = $0; key[NR] = np + 0 " " substr($0, 18, 10) }\n/^(TER|END)/ { np++ }\n'
+          b'/^(ATOM  |HETATM)/ { count[key[NR]]++ }\n'),
+    ('B', b'count[substr(l, 18, 10)] == 1', b'count[key[i]] == 1'),
+    ('B', b"""      # a lone UNK atom that is an ion gets the force field's name for it
+      awk -v ff="$FF" -f ecce_ions.awk "$pdb" > prep_in.pdb 2> prep.ions
+      cat prep.ions >> @@OUT@@
+""", b''),
+    ('B', b'      cp prep.step prep.pdb2gmx\n',
+            b'      cp prep.step prep.pdb2gmx\n      awk -f ecce_protein.awk part=long prep.pdb2gmx 2>> @@OUT@@\n'),
+    # The summary counts the residues of every chain, not of the last one.
+    ('B', br'''  resid=`sed -n 's/^Now there are \([0-9]*\) residues.*/\1/p' prep.pdb2gmx | tail -1`
+''', br'''  # each chain has its own line; the waters' chains are no residues of the solute
+  resid=`awk '/only water/ { wat[$1] = 1 } /^Processing chain [0-9]/ { cur = $3 }
+    /^Now there are [0-9]+ residues/ && !(cur in wat) { n += $4 } END { if (n) print n }' prep.pdb2gmx`
+'''),
+    # Crystal waters are kept and the rest of the box is filled.
+    ('B', b'  echo SOL | "$gmx" genion -s ions.tpr', b'  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr'),
+    ('B', b'GENION_CONC=""\n', b'GENION_CONC=""\nGENION_NDX=""\n'),
+    ('B', b"  # Solvent placed in the Builder (#1118): its waters came through pdb2gmx\n  # as SOL; keep them and the structure's cell, and add no more.\n",
+            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'
+            b'  # The structure calls a water with four or five sites HO4 or HO5.\n'),
+    ('B', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT|HO4|HO5) *$/'),
+    ('B', b'  # A box of molecules is complete as packed, with or without water.\n', br'''''' + solvated_rule() + br'''  # A box of molecules is complete as packed, with or without water.
+'''),
+    # Ions after the waters of a merged system keep their own names.
+    ('B', b'      # Unmerged', b''
+            br'''      # With -merge all pdb2gmx counts the ions that follow the waters as SOL.
+      if [ "$MERGE" = 1 ]; then
+        awk 'NR == FNR { if (FNR > 2) { if (last != "" && substr(last, 1, 10) != key) {
+                           key = substr(last, 1, 10); r = substr(key, 6); gsub(/ /, "", r)
+                           name[++n] = r ~ /^(SOL|HOH|WAT|HO4|HO5)$/ ? "SOL" : r }
+                         last = $0 }
+                       next }
+          /^\[/ { f = $0 ~ /molecules/ }
+          f && $1 == "SOL" && $2 <= n { at = FNR; count = $2 }
+          { line[FNR] = $0; end = FNR }
+          END { for (i = 1; i <= end; i++) {
+                  if (i != at) { print line[i]; continue }
+                  for (j = n - count + 1; j <= n; j++) {
+                    c++
+                    if (j == n || name[j + 1] != name[j]) { printf "%-15s %8d\n", name[j], c; c = 0 } } } }' \
+          step1.gro topol.top > topol.ions && mv topol.ions topol.top
+      fi
+      # Unmerged'''),
+    # A box without a cell of its own is drawn round its atoms.
+    ('B', b'''  elif [ "$SOURCE" = minff ]; then
+    # z is the stacking''', b'''  elif [ -n "$EXTENT" ]; then
+    prepRun "$gmx" editconf -f step1.gro -o step2.gro -c -bt triclinic $EXTENT || exit 1
+    BOX=cell
+  elif [ "$SOURCE" = minff ]; then
+    # z is the stacking'''),
+    ('B', b'    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1\n',
+            br'''    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1
+    if [ "$KEPT" -gt 0 ]; then
+      # Ions replace added water only, never a water of the file.
+      n=`sed -n 2p step2.gro | tr -d ' \r'`
+      awk -v n="$n" 'BEGIN { print "[ SOL ]" } NR == 2 { t = $1 }
+        END { for (i = n + 1; i <= t; i++) print i }' step3.gro > added.ndx
+      GENION_NDX="-n added.ndx"
+      awk -v n="$n" -v kept="$KEPT" 'NR > n + 2 && substr($0, 11, 5) ~ /^ *O/ { a++ }
+        END { print "Water molecules: " kept " kept from the file, " a + 0 " added." }' step3.gro >> @@OUT@@
+    fi
+'''),
+    ('B', b'  "$@" > prep.step 2>&1 < /dev/null\n', b'  "$@" > prep.step 2>&1 < "$prepIn"\n'),
+    ('B', b'genionRun() {\n', br'''# The force field's residues, looked for where pdb2gmx looks.
+ffRtp() {
+  top=`"$gmx" --version 2>/dev/null | sed -n 's/^Data prefix: *//p' | sed 's/ (source tree).*//'`
+  printf '%s\n' . "$GMXLIB" "$top/share/gromacs/top" | tr ':' '\n' | while read -r d; do
+    [ -n "$d" ] && ls "$d/${FF%.ff}.ff"/*.rtp > /dev/null 2>&1 || continue
+    cat "$d/${FF%.ff}.ff"/*.rtp
+    break
+  done
+}
+# Its -asp and -glu menus are the only way to a protonated acid with some force
+# fields.  pdb2gmx would charge a capped end.  Its -ter menus are answered "None" for a
+# cap and 0, what it takes by itself, for the others.  It stops at the first
+# cap answered wrongly, so each round may show the menus of one more chain.
+capAnswers() {
+  awk 'BEGIN { for (i = 0; i < 5000; i++) print 0 }' > prep.zeros
+  : > prep.ter
+  while :; do
+    cat prep.ter prep.zeros > prep.answers
+    "$@" > prep.menus 2>/dev/null < prep.answers
+    awk -f ecce_caps.awk part=acids "$pdb" part=menus prep.menus > prep.ter2 2> prep.nonone
+    if [ $? -ne 0 ]; then
+      echo "The force field $FF offers no choice \"None\" for the capped end `head -n 1 prep.nonone`; choose another force field." >> @@OUT@@
+      return 1
+    fi
+    cmp -s prep.ter prep.ter2 && return 0
+    # every round must know more ends or it would go on for ever
+    if [ -s prep.ter ] && [ `wc -l < prep.ter2` -le `wc -l < prep.ter` ]; then return 0; fi
+    mv prep.ter2 prep.ter
+  done
+}
+genionRun() {
+'''),
+    ('B', b'      [ "$MERGE" = 1 ] && opts="$opts -merge all"\n', br'''      [ "$MERGE" = 1 ] && opts="$opts -merge all"
+      menus=""
+      if grep -E '^(ATOM  |HETATM).{11}(@@CAPS@@)' "$pdb" > /dev/null; then
+        ffRtp > prep.rtp
+        awk -v ff="$FF" -f ecce_caps.awk part=rtp prep.rtp part=pdb "$pdb" > prep_cap.pdb 2> prep.caps
+        cat prep.caps >> @@OUT@@
+        if [ -s prep.caps ]; then
+          pdb=prep_cap.pdb
+          menus=" -ter"
+        fi
+      fi
+      # the ends CHARMM has for strands of DNA and RNA are only in the menu
+      case $FF in
+        charmm*) grep -E '@@STRAND@@' "$pdb" > /dev/null && menus=" -ter";;
+      esac
+      grep -E '^(ATOM  |HETATM).{11}ASPH' "$pdb" > /dev/null && menus="$menus -asp"
+      grep -E '^(ATOM  |HETATM).{11}GLUH' "$pdb" > /dev/null && menus="$menus -glu"
+      if [ -n "$menus" ]; then
+        opts="$opts$menus"
+        # the rounds write the same files again and again
+        GMX_MAXBACKUP=-1
+        export GMX_MAXBACKUP
+        capAnswers "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
+            -o step1.gro -p topol.top -i posre.itp || exit 1
+        prepIn=prep.answers
+      fi
+'''
+          .replace(b'@@CAPS@@', '|'.join(gmx_caps.NAMES).encode()).replace(b'@@STRAND@@', gmx_caps.STRAND_LINE.encode())),
+    ('B', b'      cp prep.step prep.pdb2gmx\n', b'      prepIn=/dev/null\n      cp prep.step prep.pdb2gmx\n'),
+    # #1204: Prepare's source "built", a complete system from a pack's builder.
+    ('B', b'    minff) prepStep 1 minff;;\n', b'    minff) prepStep 1 minff;;\n    built) prepStep 1 built-system;;\n'),
+    ('B', b'    minff)\n      # staged by Launch', b'    minff|built)\n      # staged by Launch'),
+    ('B', b'        echo "The mineral topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@\n',
+            b'        what=system; [ "$SOURCE" = minff ] && what=mineral\n'
+            b'        echo "The $what topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@\n'),
+    ('B', b'      box) KEEPBOX=1;;\n', b'      box|built) KEEPBOX=1;;\n'),
+    ('B', b'KEEPNOTE="The box keeps the edge it was packed with."\n',
+            b'KEEPNOTE="The box keeps the edge it was packed with."\n'
+            b'  [ "$SOURCE" = built ] && KEEPNOTE="The box is the one the system was built with."\n'),
+    ('B', b'gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n',
+            b'gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n'
+            b'  elif [ "$SOURCE" = built ]; then\n'
+            b'    echo "The system was built with its water; gmx solvate is not needed." >> @@OUT@@\n'
+            b'    cp step2.gro step3.gro\n'),
+    ('B', b'  if [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&\n',
+            b'  if [ "$SOURCE" = built ]; then\n'
+            b'    echo "The system was built with its ions (total charge $QSYS); genion adds none." >> @@OUT@@\n'
+            b'    cp step3.gro ion.gro\n'
+            b'  elif [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&\n'),
+    ('B', b'  waters=`molcount SOL`\n', br'''  waters=`molcount SOL`
+  # a bead may stand for several molecules; its topology says how many
+  set -- `sed -n 's/^; ECCE-WATER \([A-Za-z0-9]*\) \([0-9][0-9]*\).*/\1 \2/p' topol.top | head -n 1`
+  [ -n "$2" ] && waters=`expr \`molcount "$1"\` '*' "$2"`
+'''),
+    # The settings the force field was made with, for the editors (#1507).
+    ('B', b'rm -f box.top box.mols box?.gro\n', b'rm -f box.top box.mols box?.gro run.lines\n'),
+    ('B', b'''>> "box${v%% *}.gro";;
+''', br'''>> "box${v%% *}.gro";;
+    RUN) printf '; ECCE-RUN %s\n' "$v" >> run.lines;;
+'''),
+    ('B', b'''  [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+''', b'''  [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+  # What the force field asks of a run: the editors read the leading comments.
+  if [ -s run.lines ]; then
+    cat run.lines topol.top > run.top && mv run.top topol.top || exit 1
+  fi
+'''),
 )
 
 
@@ -175,6 +395,35 @@ def diverged(case, want, applied):
             stderr = stderr.replace(before, after)
             applied.add(index)
     return dict(want, files=files, stderr=encoded(stderr))
+
+
+def gensub_block(name):
+    """A constant of gensub as it stands in a script, with its file names filled in."""
+    return re.sub(rb'(LOG|OUT|STATUS)FILE', lambda m: rb'[^\n]*?', re.escape(gensub_constant(name)))
+
+
+MODULE_PROLOGUE = re.compile(gensub_block('MODULE_PROLOGUE')+rb'\n')
+MODULE_CHECK = re.compile(gensub_block('MODULE_CHECK'))
+
+
+def without_module_check(got, want):
+    """Both results without the lines that stop a job whose module is missing, and
+    how many scripts had them. The function that makes `module` known stands
+    earlier in such a script than Perl's did, so it is taken out of both."""
+    files, wanted, count = dict(got['files']), dict(want['files']), 0
+    for name, (data, mode) in got['files'].items():
+        raw, found = MODULE_CHECK.subn(b'', base64.b64decode(data))
+        if not found:
+            continue
+        count += 1
+        raw = MODULE_PROLOGUE.sub(b'', raw)
+        raw = re.sub(rb'\n#+ +Say which module is missing on this node\n', b'', raw)
+        raw = re.sub(rb'^ecce_module_check .*\n', b'', raw, flags=re.M)
+        files[name] = [encoded(re.sub(rb'\becce_module (load|add)\b', rb'module \1', raw)), mode]
+        if name in wanted:
+            data, mode = wanted[name]
+            wanted[name] = [encoded(MODULE_PROLOGUE.sub(b'', base64.b64decode(data))), mode]
+    return dict(got, files=files), dict(want, files=wanted), count
 
 
 def fixtures(directory, named=None):
@@ -566,6 +815,7 @@ def main():
     actual={}
     failures=[]
     applied=set()
+    checked=0
     with tempfile.TemporaryDirectory(prefix='.gensub-parity-',dir=str(REPO)) as tmp:
         if args.capture:
             args.capture.mkdir(parents=True,exist_ok=True)
@@ -595,6 +845,8 @@ def main():
             # the oracle itself); only the comparison sees the improvements.
             if want is not None:
                 want=diverged(case,want,applied)
+                got,want,n=without_module_check(got,want)
+                checked+=n
             if got != want:
                 failures.append(case['name'])
                 print('FAIL '+case['name'])
@@ -607,6 +859,9 @@ def main():
                 if stage in args.stage and index not in applied:
                     failures.append('declared divergence never matched: '+repr(before))
                     print('FAIL '+failures[-1])
+            if not checked:
+                failures.append('no job script checks its modules')
+                print('FAIL '+failures[-1])
         if failures:
             print('FAIL gensub stages %s:' % args.stage + ' %d/%d cases' % (len(failures),len(allcases)))
             return 1

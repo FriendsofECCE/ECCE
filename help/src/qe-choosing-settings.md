@@ -39,10 +39,16 @@ moving while the difference you want has settled.
 
 ## Wavefunction cutoff
 
-- Start from the cutoff recommended for your pseudopotentials. ECCE uses the
-  SSSP set, whose recommended values are 30 Ry for silicon and 60 Ry for
-  hydrogen, for example. With several elements, take the highest of their
-  values.
+- Leave **Recommended for these elements** ticked. ECCE then takes the highest
+  of the cutoffs recommended for the elements in the structure, and shows the
+  number and where it comes from. For the pseudopotentials of the SSSP library
+  (version 1.3, efficiency) these are the values tested by its authors: 30 Ry
+  for silicon, 60 Ry for hydrogen, 90 Ry for iron and copper, for example. For
+  any other pseudopotential file ECCE takes the value written in the file.
+- If a file suggests no cutoff, ECCE uses at least 30 Ry and says that this is
+  a guess. Look the value up, or compare with a higher cutoff.
+- To use a cutoff of your own, untick the box and type it. A calculation made
+  before ECCE had this box keeps the cutoff stored in it.
 - Leave **Charge Density Cutoff:** unticked. ECCE then writes 8 times the
   wavefunction cutoff for ultrasoft and PAW pseudopotentials and 4 times for
   norm-conserving ones, which is the usual choice.
@@ -59,25 +65,32 @@ covers more of the crystal.
 
 - **Molecule in a box:** choose `Gamma point only`. The molecule does not
   repeat in any meaningful way, and the Gamma point is the fastest choice.
-- **Crystal:** choose `Monkhorst-Pack grid`. As a first guess, make each grid
-  number times its cell length about 25 Å for an insulator or
-  semiconductor, and about 50 Å for a metal:
+- **Crystal:** leave `Automatic (from the cell)`. ECCE makes each grid number
+  times the distance between the lattice planes at least 20 Å for an insulator
+  or semiconductor, and at least 36 Å for a metal. It shows the grid it
+  recommends. In a rectangular cell the distance between the planes is the cell
+  length; in a skewed cell it is shorter:
 
-  | Cell length | Insulator (about 25 Å) | Metal (about 50 Å) |
+  | Distance between planes | Insulator (20 Å) | Metal (36 Å) |
   | --- | --- | --- |
-  | 3 Å | 8 | 16 |
-  | 5.43 Å (silicon) | 4 or 5 | 9 or 10 |
-  | 10 Å | 3 | 5 |
-  | 20 Å | 1 or 2 | 3 |
+  | 3.14 Å (silicon, 2 atoms) | 7 | 12 |
+  | 5.43 Å (silicon, 8 atoms) | 4 | 7 |
+  | 10 Å | 2 | 4 |
+  | 20 Å | 1 | 2 |
 
-- **Surface (slab):** use 1 in the direction across the vacuum, and the rule
-  above in the two directions along the surface.
+  ECCE counts a crystal as a metal when **Occupations:** is
+  `Smearing (metal)` or a tetrahedron method. Choose that first.
+- **Your own grid:** choose `Monkhorst-Pack grid` and type the three numbers.
+- **Surface (slab):** `Automatic` uses 1 in the direction across the vacuum, and
+  the rule above in the two directions along the surface. For a molecule in a
+  box it uses the Gamma point.
 - **Offset:** leave the offsets at `0`. That grid contains the Gamma point,
   which hexagonal cells need. A shifted grid (offsets `1`) can converge faster
   for cubic insulators.
 - To check: add 2 to each grid number and compare. For silicon in the
   tutorial, going from 4 by 4 by 4 to 8 by 8 by 8 lowers the energy by
-  0.2 mRy per atom.
+  0.2 mRy per atom. A small band gap, a density of states and magnetic moments
+  need a finer grid than the energy.
 
 ## Band structure
 
@@ -173,13 +186,15 @@ self-consistent field oscillate. Smear the occupations:
 **Verify** in Final Edit, and the check before a launch, compare the input with
 the rules above. They warn and never stop you:
 
-- the wavefunction cutoff is less than 0.65 of what a pseudopotential file
-  suggests. The tested SSSP values can lie below the number in the file, for
-  silicon 30 instead of 44 Ry (0.69). A file without a suggestion is not judged;
+- the wavefunction cutoff is less than 0.65 of the one recommended for a
+  pseudopotential file. For a file of the SSSP library the tested value and the
+  number in the file can differ, for copper 90 and 45 Ry; ECCE then warns only
+  when the cutoff is too low by both. A file without a recommendation is not
+  judged;
 - few k-points for the cell: grid number times cell length is below 21 Å for a
   metal or below 12.5 Å for anything else. 21 Å is the coarsest grid of the
   published protocols, meant for tests only (G. de Miranda Nascimento et al.,
-  *npj Comput. Mater.* 2026, 12, 272); 12.5 Å is half of the rule above;
+  *npj Comput. Mater.* 2026, 12, 272); 12.5 Å is well below the rule above;
 - the empty space round a molecule or across a slab is less than 8 Å. 10 Å or
   more was enough for the surface energies of the elements (R. Tran et al.,
   *Sci. Data* 2016, 3, 160080).

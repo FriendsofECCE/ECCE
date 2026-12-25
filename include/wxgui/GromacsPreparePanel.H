@@ -4,6 +4,7 @@
 #ifndef _GROMACSPREPAREPANEL_H_
 #define _GROMACSPREPAREPANEL_H_
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,7 +24,9 @@ class ewxChoice;
 class ewxStaticText;
 class ewxTextCtrl;
 class wxStaticBox;
+class wxTextCtrl;
 class wxSizer;
+class wxStaticBoxSizer;
 class wxWindow;
 
 /**
@@ -46,11 +49,16 @@ class GromacsPreparePanel : public ewxPanel
       /** Show the model's values. */
       void refreshGUI();
 
+      /** At Save: a pack's system goes when the task has another source. */
+      void dropBuiltSystem();
+
       /** False, with the reason, while a field holds something unusable. */
       bool validate(string& why) const;
 
       /** The attached source PDB's name, empty for the Builder's structure. */
       string sourceFile() const;
+      /** The chosen entry of Source, as it is written there. */
+      string sourceLabel() const;
 
       /** Set a field as a person would (test hook); false with a reason. */
       bool testSet(const string& field, const string& value, string& message);
@@ -135,6 +143,36 @@ class GromacsPreparePanel : public ewxPanel
       bool storeMineral(const string& dir, string& message);
       void showMineral();
       void relayout();
+      /** Sources that code packs bring (parsers/<name>.gmxsource): the pack's
+          dialog in the page, its builder, and the text about what it made. */
+      struct PackSource { string name, label, dialog, builder; };
+      struct PackPage;
+      static vector<PackSource> findPacks();
+      wxSizer *makePackText();
+      wxStaticBoxSizer *packBox(const wxString& title);
+      bool placePackText();
+      void OnPageSize(wxSizeEvent&);
+      bool buildAndTell(bool withDialog, std::string& message);
+      bool isPack() const;
+      const PackSource *packSource() const;
+      void showPack();
+      void dropPackPage();
+      void showPackText();
+      void packEdited();
+      bool buildPack(bool withDialog, string& message);
+      bool packSet(const string& name, const string& value, string& message);
+      void selectSource();
+      void OnPackBuild(wxCommandEvent& event);
+      bool runBuilder(const vector<string>& argv, const wxString& title,
+                      const wxString& text, bool withDialog, string& so,
+                      string& se, int& status);
+      vector<PackSource> p_packs;
+      std::unique_ptr<PackPage> p_packPage;
+      wxSizer *p_packSizer, *p_packTextSizer, *p_ffSizer;
+    bool p_packBeside = false;
+      wxPanel *p_packHost, *p_packFrame;
+      ewxButton *p_packBuild;
+      wxTextCtrl *p_packText;
       bool mineralFromBuilder() const;
 
       MDEdBase *p_owner;

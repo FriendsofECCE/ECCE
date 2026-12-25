@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<eccejobstore>
+     <event  type="Message"  name="Job log started for calculation"  date="Thu, 24 Dec 2026 14:15:16 CET" >file://&lt;rundir&gt;/data/users/local/Examples/General_Chemistry/Metals,_semiconductors_and_insulators/aluminium_bands     </event>
+     <event  type="Message"  name="eccejobstore running on client"  date="Thu, 24 Dec 2026 14:15:16 CET" >localhost     </event>
+     <event  type="Message"  name="Cache"  date="Thu, 24 Dec 2026 14:15:16 CET" >Successfully started property parsing cache     </event>
+     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 14:15:16 CET" >Compute host runs the job monitor with python3     </event>
+     <event  type="Message"  name="Local cache directory"  date="Thu, 24 Dec 2026 14:15:16 CET" >&lt;rundir&gt;     </event>
+     <event  type="Message"  name="Job Monitor"  date="Thu, 24 Dec 2026 14:15:16 CET" >Started job monitor (stdio comms) with command: python3 eccejobmonitor -configFile eccejobmonitor.conf -progress 1 -bookmark 0; echo eccejobmonitor_went_bye_bye     </event>
+     <event  type="Message"  name="System"  date="Thu, 24 Dec 2026 14:15:16 CET" >Started local RCommand connection     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 14:15:16 CET" >Receiving calculation output from eccejobmonitor     </event>
+     <event  type="Message"  name="eccejobstore"  date="Thu, 24 Dec 2026 14:15:16 CET" >out of contact after 60 s of silence, reconnect after 180 s     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 14:15:17 CET" >Running     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 14:15:27 CET" >File marked to copy from compute host: aluminium_bands.epwout     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Thu, 24 Dec 2026 14:15:27 CET" >File marked to copy from compute host: aluminium_bands.epwout     </event>
+     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 14:15:27 CET" >Before file copy of output files     </event>
+     <event  type="Message"  name="Benchmark"  date="Thu, 24 Dec 2026 14:15:27 CET" >After file copy of output files     </event>
+     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 14:15:27 CET" >Successfully copied files from server
+aluminium_bands.epwout: aluminium_bands.epwout  
+no files matched *.cub
+no files matched *.cube
+no files matched results.h5     </event>
+     <event  type="Message"  name="File Copy"  date="Thu, 24 Dec 2026 14:15:27 CET" >No cube, PDOS or other wildcard output files arrived     </event>
+     <event  type="Message"  name="results.h5"  date="Thu, 24 Dec 2026 14:15:29 CET" >results.h5 stored; no orbitals (no MO coefficients): atoms, bands, vibrations and traces only     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Thu, 24 Dec 2026 14:15:29 CET" >Loaded     </event>
+     <event  type="Message"  name="eccejobstore exit"  date="Thu, 24 Dec 2026 14:15:29 CET" >eccejobstore terminating normally, exit status 0     </event>
+</eccejobstore>

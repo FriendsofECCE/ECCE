@@ -47,6 +47,17 @@ namespace Series {
   /// note says the charge and the multiplicity.
   std::vector<Outcome> makeFukui(const EcceURL& calc);
 
+  /// The template copied to `target` with `frag` (the caller's) as its structure
+  /// and `mult` as its multiplicity, as make() does for one source.  For a series
+  /// whose structure is built rather than loaded: a docking series keeps the
+  /// template's receptor and search box and changes only the ligand (#1373).
+  /// With writeDeck false the copy is left Created and no deck is written, for a
+  /// caller that has still to change its settings -- a deck written from the
+  /// template's would name the template's ligand atoms, not the copy's; the
+  /// caller writes it with makeReady once the settings are its own.
+  Outcome fromTemplate(const EcceURL& templ, const EcceURL& target,
+                       Fragment *frag, int mult, bool writeDeck = true);
+
   /// "New from This > In Another Code": the first calculation, of the code
   /// with resource type typeName, from one source's final structure, charge
   /// and multiplicity, named source + suffix.  Not Ready: the user sets it up.

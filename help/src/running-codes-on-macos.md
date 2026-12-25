@@ -11,9 +11,8 @@ is `localhost`.
 
 ## Python for ECCE's own windows
 
-The detail windows of the Calculation Editor (**Theory Details...** and
-**Runtype Details...**) and the first-start window are Python programs.
-ECCE.app contains its own Python with wxPython and uses it before any
+ECCE reads and writes the files of the codes with Python programs.
+ECCE.app contains its own Python and uses it before any
 Python of yours, so nothing needs to be installed for them, however ECCE is
 started. Miniforge below is only for NWChem.
 

@@ -8,6 +8,7 @@
 #include "wx/timer.h"
 
 #include <sys/types.h>
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -953,12 +954,14 @@ void WxJMSMessageDispatch::appInvoke()
 #ifndef _WIN32
           clean = WIFEXITED(status) && WEXITSTATUS(status) == 0;
 #endif
+          if (!clean) sendToolSign(p_startups[i], false);
           sendFailedStatusMessage(p_startups[i].pidToWatch,
                                   clean ? "ended" : "failed");
           
         } else {
           // Recursively call the timeout until the newly exec'd app either:
           // 1) fails, or 2) calls notifyReady()
+          if (child == 0) sendToolSign(p_startups[i], true);
           needTimeout = true;     
         }
         
@@ -998,6 +1001,21 @@ void WxJMSMessageDispatch::sendFailedStatusMessage(int pid, const char *status)
    delete errMsg;
 }
 
+// Tells the Organizer's start feedback whether a tool that is not up yet
+// still runs, so that a slow start is not reported as a failed one.
+void WxJMSMessageDispatch::sendToolSign(StartupPacket& packet, bool alive)
+{
+   const long long now = wxGetLocalTimeMillis().GetValue();
+   if (alive && now - packet.lastSign < 5000) return;
+   packet.lastSign = now;
+   JMSMessage* msg = newMessage();
+   msg->addProperty("appname", packet.appName);
+   msg->addProperty("calcurl", packet.startMsg.getProperty("calcurl"));
+   msg->addProperty("alive", alive ? "1" : "0");
+   publish("ecce_tool_alive", *msg);
+   delete msg;
+}
+
 /** 
  * This method recursively calls timeouts until 1) the app
  * being invoked fails, or 2) the app sends a ecce_internal_invoke_status
@@ -1022,6 +1040,7 @@ void WxJMSMessageDispatch::invokeStatusCheck()
 
     if(pid > 0)  {  // my child terminated
 
+      sendToolSign(*it, false);
       sendFailedStatusMessage(pid);
 
     } else {
@@ -1036,6 +1055,11 @@ void WxJMSMessageDispatch::invokeStatusCheck()
             
       }
       */ 
+#ifndef _WIN32
+      // The tool may be a grandchild, which waitpid() does not know.
+      if (pid < 0 && kill((*it).pidToWatch, 0) == 0) pid = 0;
+#endif
+      if (pid == 0) sendToolSign(*it, true);
       needTimeout = true; // we need to wait again      
     }
   } 

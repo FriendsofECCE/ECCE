@@ -32,8 +32,9 @@
 
 #include "tdat/VibSpectrum.H"
 #include "wxgui/PlotStyle.H"
+#include "wxgui/PlotWindow.H"
 
-class XYPlotCanvas : public wxPanel
+class XYPlotCanvas : public wxPanel, public PlotWindow
 {
   public:
 

@@ -5,6 +5,7 @@
 #include <sstream>
 
 #include "wx/wx.h"
+#include "wxgui/ExportFileDialog.H"
 #include "wx/dir.h"
 #include "wx/filename.h"
 
@@ -189,14 +190,14 @@ void NwchemMdPanel::initialize()
     draw();
   });
   csvButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Export .csv", wxEmptyString, "nwchem-md.csv",
-                     "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Export .csv", exportCalculation(), "nwchem-md",
+                         "CSV files (*.csv)|*.csv");
     if (dlg.ShowModal() == wxID_OK && !exportCsv(dlg.GetPath()))
       say("Could not write " + dlg.GetPath());
   });
   pngButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Save Picture", wxEmptyString, "nwchem-md.png",
-                     "PNG files (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Save Picture", exportCalculation(), "nwchem-md",
+                         "PNG files (*.png)|*.png");
     if (dlg.ShowModal() == wxID_OK && !savePng(dlg.GetPath()))
       say("Could not write " + dlg.GetPath());
   });

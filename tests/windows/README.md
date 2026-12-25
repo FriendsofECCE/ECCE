@@ -25,6 +25,11 @@ wxwidgets3.2-msw,xerces-c}`.
   sessions have no desktop.
 - `central_win.py <tree> <state> <host:port> <user> <password>` - a Windows client against a central server (#247): the first-start answer `server:<host:port>`, the session as `ecce.cmd` starts it, the login through an `-pipe` auth file (the server account must be the Windows user name, `ECCE_REALUSER`), a MOPAC calculation made on the server and its input saved and read back over WebDAV. On a failure it lists and photographs the Organizer's windows (`titles.ps1`, `winshot.ps1`). Needs the desktop (scheduled task).
 - `e2e_win.py <tree> <state> [codes]` - local jobs end to end through the apps' test hooks; give the tree and state paths with a space to cover a user name with one (the temp folder is below the state folder).
+- `builder-empty.ps1 -Ecce <install root> -Out <dir> [-Long]` - the Builder without a structure shows its background and not a black area (#356), judged from the screen's pixels after 1, 5 (and 20) s. Needs the desktop, unlocked and without a screen saver. `-Background '#000000'` must make it fail.
+- Docking deck generation (#1338): `tests/dock/vina_autoligand_test.py <tree>`
+  run with the package's own `python\python3.exe`, from a tree whose path has
+  a space, and with `ECCE_DOCKSPLIT` unset, so `ai.vina` has to find
+  `bin/ecce-docksplit` itself and append the `.exe`. No Vina binary needed.
 - `launch_local.py complete|cancel [--state DIR]` - local job end to end, no GUI (by default with the per-session broker of `packaging/windows/ecce-broker-win`, checking that state messages arrive and the ACL holds; `cancel` lists the job's process group before and after; `WINTEST=NO_MESSAGING` skips the broker; `WINTEST_HOME` runs it against an install tree made by `packaging/windows/bundle-shell.sh`, `WINTEST_BASE_PATH` sets the PATH).
 
 ## The self-contained package
@@ -34,8 +39,8 @@ Pieces, all from `packaging/windows/`:
 - `bundle-runtime.sh` - the UCRT64 DLLs (`ldd`, only from `/ucrt64/bin`), `mosquitto` and `mosquitto_passwd` into `bin`.
 - `bundle-tools.ps1` - Python 3.13.5 embeddable
   (https://www.python.org/ftp/python/3.13.5/python-3.13.5-embed-amd64.zip, sha256
-  7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9) with the wxPython 4.3.1 cp313 win_amd64 wheel
-  (sha256 0ae85e266dbb99fe46bc26920aa87b22fa3f83dc51b321bcd9afa51fa68340e7) unpacked into its `Lib\site-packages`.
+  7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9);
+  no wxPython and no numpy (#1157, #1167: their files are unsigned; `package_check.py` fails if one comes back).
   `python3.exe` is a copy of `python.exe`, because the scripts call `python3`.
 - `ecce.cmd` starts the Organizer with the package's own PATH; `make-shortcuts.ps1` adds the Start menu entry.
 

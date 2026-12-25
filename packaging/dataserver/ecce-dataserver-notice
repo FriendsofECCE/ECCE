@@ -1,6 +1,6 @@
 #!/bin/bash
 # ecce-dataserver-notice LISTEN TLS: the per-user data server is deprecated
-# and goes in 9.8 (#1455). Run by ecce-dataserver-start once the server's
+# and goes in 9.9 (#1455). Run by ecce-dataserver-start once the server's
 # listen setting and TLS are known; warns only, the start goes on.
 #
 # Not a per-user server, so nothing said: a central server's account
@@ -19,7 +19,7 @@ tls="${2:-0}"
 [ "$tls" = 1 ] && exit 0
 case "$listen" in loopback|localhost) ;; *) exit 0 ;; esac
 
-echo "ecce-dataserver-start: the per-user data server is deprecated and will be removed in ECCE 9.8; see \"Moving off the per-user data server\" in the help" >&2
+echo "ecce-dataserver-start: the per-user data server is deprecated and will be removed in ECCE 9.9; see \"Moving off the per-user data server\" in the help" >&2
 [ -n "${ECCE_NO_DATASERVER_NOTICE:-}" ] && exit 0
 mkdir -p "$home" 2>/dev/null || exit 0
 # Claimed atomically, so two starts at once write the notice once; it is
@@ -28,7 +28,7 @@ mkdir -p "$home" 2>/dev/null || exit 0
 tmp="$home/.dataserver-notice.$$"
 cat > "$tmp" <<'TEXT' && mv -f "$tmp" "$home/dataserver-notice"
 ECCE keeps your projects on a data server of your own on this computer.
-This per-user data server is deprecated and will be removed in ECCE 9.8.
+This per-user data server is deprecated and will be removed in ECCE 9.9.
 
 Your projects stay where they are, and ECCE works as before until then.
 To move them to a folder on this computer or to a central server, see

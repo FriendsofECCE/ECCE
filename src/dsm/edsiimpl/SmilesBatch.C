@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "dsm/CodeFactory.H"
+#include "dsm/DockSetupCalc.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
 #include "dsm/MachinePreferences.H"
@@ -388,6 +389,17 @@ string SmilesBatch::defaultTemplate(const EcceURL& folder, string& why)
 }
 
 
+namespace {
+
+bool isDockingTemplate(const string& url)
+{
+  Resource *r = url.empty() ? 0 : EDSIFactory::getResource(EcceURL(url));
+  ResourceType *rt = r ? r->getDescriptor() : 0;
+  return rt && rt->getName() == "vina_es";
+}
+
+}  // namespace
+
 vector<SmilesBatch::Outcome> SmilesBatch::make(
     const EcceURL& folder, const string& templ, const vector<Row>& rows,
     string& templateUrl, string& why, bool replace,
@@ -401,6 +413,9 @@ vector<SmilesBatch::Outcome> SmilesBatch::make(
       !dynamic_cast<ICalculation*>(EDSIFactory::getResource(folder.getChild(kTemplateName)));
   templateUrl = templ.empty() ? defaultTemplate(folder, why) : templ;
   if (templateUrl.empty()) return out;
+  // A Vina template makes this a docking series: every row's molecule is the ligand
+  // of the template's receptor, in the template's box (#1373).
+  const bool docking = isDockingTemplate(templateUrl);
   std::error_code ec;
   const ecce::fs::path tmp = ecce::fs::temp_directory_path() /
       ("ecce-batch-smiles-" + std::to_string((long)getpid()) + "-" +
@@ -420,33 +435,45 @@ vector<SmilesBatch::Outcome> SmilesBatch::make(
       Fragment *frag = structure(row.smiles, o.charge, w);
       if (!frag) o.note = "no structure: " + w;
       else {
-        // Series reads charge= from the xyz comment and names the
-        // calculation after the file.
-        const string xyz = (tmp / (row.name + ".xyz")).string();
-        std::ofstream f(xyz.c_str());
-        f << frag->numAtoms() << "\ncharge=" << o.charge << "\n";
-        char buf[160];
-        for (size_t a = 0; a < frag->numAtoms(); a++) {
-          const double *c = frag->atomRef((int)a)->coordinates();
-          snprintf(buf, sizeof buf, "%-3s %14.8f %14.8f %14.8f\n",
-                   frag->atomRef((int)a)->atomicSymbol().c_str(), c[0], c[1], c[2]);
-          f << buf;
+        string xyz;
+        if (!docking) {
+          // Series reads charge= from the xyz comment and names the
+          // calculation after the file.
+          xyz = (tmp / (row.name + ".xyz")).string();
+          std::ofstream f(xyz.c_str());
+          f << frag->numAtoms() << "\ncharge=" << o.charge << "\n";
+          char buf[160];
+          for (size_t a = 0; a < frag->numAtoms(); a++) {
+            const double *c = frag->atomRef((int)a)->coordinates();
+            snprintf(buf, sizeof buf, "%-3s %14.8f %14.8f %14.8f\n",
+                     frag->atomRef((int)a)->atomicSymbol().c_str(), c[0], c[1], c[2]);
+            f << buf;
+          }
         }
-        f.close();
-        delete frag;
         const EcceURL target = folder.getChild(row.name);
         Resource *old = replace && target.toString() != templateUrl
                             ? EDSIFactory::getResource(target) : 0;
         TaskJob *oldJob = dynamic_cast<TaskJob*>(old);
         if (oldJob && oldJob->getState() < ResourceDescriptor::STATE_SUBMITTED)
           old->remove();
-        vector<Series::Outcome> r = Series::make(EcceURL(templateUrl), folder, {xyz});
-        if (r.empty()) o.note = "not made";
-        else if (!r[0].ok) o.note = r[0].note;
-        else {
+        bool made = false;
+        if (docking) {
+          // A docking template keeps its receptor and its search box: the row's
+          // molecule is only the ligand, and the scores of the series compare
+          // because every member is docked into the same box (#1373).
+          const DockSetupCalc::Made d =
+              DockSetupCalc::createFromTemplate(folder, row.name, templateUrl, *frag);
+          made = d.ok;
+          if (!d.ok) o.note = d.why;
+          else { o.url = d.url; o.note = d.summary; }
+        } else {
+          vector<Series::Outcome> r = Series::make(EcceURL(templateUrl), folder, {xyz});
+          if (r.empty()) o.note = "not made";
+          else { made = r[0].ok; o.note = r[0].note; if (made) o.url = r[0].url; }
+        }
+        delete frag;
+        if (made) {
           o.ok = true;
-          o.url = r[0].url;
-          o.note = r[0].note;
           if (Resource *c = EDSIFactory::getResource(EcceURL(o.url))) {
             c->addProp(ns(kSmilesProp), row.smiles);
             c->addProp(ns(kMeasuredProp), measuredJson(row.measured));

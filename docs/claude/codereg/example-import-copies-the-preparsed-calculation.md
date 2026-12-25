@@ -2,8 +2,8 @@
 type: map
 title: "Example import copies a pre-parsed calculation; the parse is the fallback"
 area: codereg
-paths: ["data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py"]
-issues: [448, 444, 1434]
+paths: ["data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/dsm/edsiimpl/StoredFiles.C", "tools/examples/pack_stored.py", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py", "tests/filedsi/exampleCopyTest.C"]
+issues: [448, 444, 1434, 569]
 ---
 Each file-output example holds `<[topic/]example>/stored/<calc>/` (the calculation
 folder as the data layer writes it: files plus `.ecce-meta` sidecars) and
@@ -24,8 +24,14 @@ always parses.
   arm in fresh states) fails.
 - Bump `kFormatId` in `StoredCalcCopy.C` and `stamp()` in `preparse.py`
   together when the copy or the stored layout changes.
-- Packaging needs nothing: `data/client` is installed as a whole, dot-files
-  included (deb, rpm, MSI and dmg alike).
+- An install has no `stored/` folders: the build packs them into
+  `<set>/stored.zip` (`example_archives` target, uncompressed because the
+  packages compress better over the whole) and `install()` leaves the folders
+  out (#569). Read `stored/` only through `StoredFiles`, never with
+  `ifstream`/`stat`. The archive wins over a folder, which may be left from an
+  older install: to change an installed example by hand, unpack the archive
+  and delete it (`isolate.unpackStored`). Tests take stored calculations from
+  the source tree.
 - `preparse.py` runs the install in `ECCE_TEST_HOME` (else /opt/ecce) and
   exits 1 when its Version or an imported calculation's `createdWith` is not
   the tree's: another version parses with its own parsers and stamps the
@@ -36,8 +42,43 @@ always parses.
   so `apps_examples_preparsed` fails until the stored run arm is re-launched
   through ECCE (#1393, #1348).
 - A top-up replaces a shipped example whose `ecce:exampleStamp` is not the
-  current `stored/stamp` (copies from before #1434 have none), so re-storing an
-  example reaches existing users; bump `kExampleSetVersion` with it, or only
-  File > Open Example Calculations triggers the top-up. Only when the stored
-  copy is current (a parse fallback would repeat at every top-up); an
-  annotation the user changed keeps the old copy.
+  current `stored/stamp`, so re-storing an example reaches existing users; bump
+  `kExampleSetVersion` with it. When only the stored copy changed and the
+  output did not, the hash is the same: write a number behind it by hand
+  (`1 <hash> <size> 2`, next time 3); `preparse.py` keeps that number. The
+  user's old copy is replaced only if its files in Parameters/ and Outputs/
+  equal the new ones or are absent, so a changed SetupParams does not get
+  through. Without the higher `kExampleSetVersion` only File > Open Example Calculations
+  triggers the top-up. Only when the stored copy is current (a parse fallback
+  would repeat at every top-up) and `StoredCalcCopy::untouched` says the user's
+  copy is still ECCE's: stamped, no launch data, annotation, input and output
+  files the same as the shipped ones, nothing added, the name in the same case.
+  In doubt it is kept and named in the message, so an example whose INPUT or
+  output was re-made, one from before #1434 (no stamp) and a workflow step with
+  an attached Hessian are not refreshed (#569).
+- `StoredCalcCopy::copy` builds `<calc>-example-new` (marked
+  `ecce:exampleUnfinished`) and renames it when complete; a replaced one goes
+  aside as `<calc>-example-old` first and is removed last. Never remove the old
+  calculation before the copy. Test: `ctest -R example_copy` (no GUI).
+- `ecce:exampleSet` on a set's project holds the version only when everything
+  is in it; during the import it says `unfinished`, or `unfinished <topic>/<calc>`
+  while something is parsed (a GROMACS run, the fallback), which is made in its
+  final place. The next start finishes such a set and makes that calculation
+  anew. A finished set, or one whose project is gone, is left alone: what the
+  user deleted stays away. Not covered: a parse still reading results after the
+  import has ended, and two Organizers importing for one user at once.
+- A `.ecce-meta` that is there but cannot be read (`StoredFiles::exists` yes,
+  `read` no) fails the copy, which then falls back to the parse; only a missing
+  one means "no properties". Without that the copy would be stamped as current
+  and lack them for good.
+- Every name of an archive is checked in one place, `StoredFiles::badName`,
+  before anything is read from it, and one bad name refuses the whole archive
+  (reason on stderr and from `StoredFiles::refused`). It judges `X.gz` as `X`
+  too, since `...gz` is unpacked as `..`. It is as strict on Linux as on
+  Windows: no `\`, `:`, device names, end dots, non-ASCII letters or names that
+  differ only in case, so an example must not be stored under such a name.
+  `tests/dsm/zipWriter.H` makes bad archives for the tests.
+- `StoredFiles` keeps an archive's index, not the open file, and looks at the
+  archive's size and time at each access: one may be added, replaced or removed
+  while ECCE runs. It reads plain and DEFLATE entries and skips folder entries.
+  Test: `ctest -R stored_files` (no GUI).

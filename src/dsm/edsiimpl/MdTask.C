@@ -25,6 +25,7 @@
 #include "dsm/MdTask.H"
 #include "dsm/ResourceType.H"
 #include "dsm/Session.H"
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/VDoc.H"
 
 namespace {
@@ -1302,12 +1303,14 @@ bool MdTask::canChangeState(string & message) const
 
 bool MdTask::resetForRerun(const ResourceDescriptor::RUNSTATE& tostate)
 {
+  //  Umbrella windows run in one job hold their own start structures: a new
+  //  pull run does not make their results wrong, and they took hours.
   bool ret = PropertyTask::resetForRerun(tostate);
   vector<Resource *> targets = followers(this);
   vector<Resource *>::iterator targetItor = targets.begin();
   for (; targetItor != targets.end(); targetItor++) {
     Job *job = dynamic_cast<Job*>(*targetItor);
-    if (job)
+    if (job && !UmbrellaWindows::runsAll(*targetItor))
       ret = job->resetForRerun(tostate) && ret;
   }
   return ret;
@@ -1321,7 +1324,7 @@ bool MdTask::resetForRestart()
   vector<Resource *>::iterator targetItor = targets.begin();
   for (; targetItor != targets.end(); targetItor++) {
     Job *job = dynamic_cast<Job*>(*targetItor);
-    if (job)
+    if (job && !UmbrellaWindows::runsAll(*targetItor))
       ret = job->resetForRerun() && ret;
   }
   return ret;

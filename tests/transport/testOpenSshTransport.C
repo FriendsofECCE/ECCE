@@ -8,10 +8,12 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <fcntl.h>
@@ -91,7 +93,7 @@ int main()
     "while [ $# -gt 0 ]; do case \"$1\" in\n"
     "  -T|-x) shift;; -f|-N) master=1; shift;; -O) op=$2; shift 2;;\n"
     "  -o) case \"$2\" in ControlPath=*) cp=${2#ControlPath=};; esac; shift 2;;\n"
-    "  -F|-p|-l|-J) shift 2;; *) break;; esac; done\n"
+    "  -F|-p|-l|-J) shift 2;; --) shift; break;; *) break;; esac; done\n"
     "host=$1; shift\n"
     "case \"$host\" in\n"
     // A host with a shared connection that has to be opened by a login: -O
@@ -173,7 +175,7 @@ int main()
     check("user and front end map to -l and -J",
           args.find("-l alice") != string::npos &&
           args.find("-J bob@front:2200") != string::npos &&
-          args.find(" node1 sh -c ") != string::npos, args);
+          args.find(" -- node1 sh -c ") != string::npos, args);
     check("front end reported as forwarded", t->jumpHost() == "front" && !t->nested());
     delete t;
   }
@@ -365,6 +367,24 @@ int main()
     check("the command runs, and nothing more is asked",
           r.status == 0 && r.out == "hi\n" && asked() == 1, r.out + r.error);
     delete a;
+
+    // The window's thread calls forgetMasterAttempts: a login that waits for
+    // its answer on another thread must not hold it up.
+    sh("rm -f " + master + " " + asklog);
+    {
+      OpenSshTransport* waiting = mk(slow);
+      waiting->setAskTimeout(5);
+      std::thread login([waiting]() { string why; waiting->connect(why); });
+      for (int i = 0; i < 40 && asked() == 0; i++) usleep(100000);
+      const auto t0 = std::chrono::steady_clock::now();
+      OpenSshTransport::forgetMasterAttempts();
+      const double s = std::chrono::duration<double>(
+                         std::chrono::steady_clock::now() - t0).count();
+      check("forgetting old attempts does not wait for a login that asks",
+            asked() == 1 && s < 1.0, std::to_string(s) + " s");
+      login.join();
+      delete waiting;
+    }
 
     sh("rm -f " + master + " " + asklog);
     OpenSshTransport::forgetMasterAttempts();

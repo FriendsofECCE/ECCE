@@ -117,7 +117,10 @@ class JCode
 
   vector<TTheory>  *theories() const;
   vector<TRunType> *runTypes(const TTheory* theory=0) const;
-  bool getTheoryRunTypeEditorNames(string& theory, string& runtype) const;
+  // The programs of the Details dialogs, each a list for Spawn: program and
+  // script, to which the editor adds the dialog's arguments.
+  bool getTheoryRunTypeEditorNames(vector<string>& theory,
+                                   vector<string>& runtype) const;
   bool getIrreducibleFragmentSupported(void) const;
   bool getBasisSetQuickListSupported(void) const;
 
@@ -140,6 +143,9 @@ class JCode
   /// Element SupportsBeads: the code takes a structure made of beads (#1202);
   /// false unless the code says true.
   bool supportsBeads(void) const;
+  /// Element SupportsThreadsPerProcess: a job may run OpenMP threads in each
+  /// MPI process (#806); false unless the code says true.
+  bool supportsThreadsPerProcess(void) const;
   /// Element Periodic; false unless the code says true (crystal codes).
   bool isPeriodic(void) const;
   bool usesChargeAndSpin(void) const;

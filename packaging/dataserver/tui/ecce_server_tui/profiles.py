@@ -19,7 +19,16 @@ PROFILE_SETTINGS = {
     "noremoteaccess", "usersubmit", "singleconnect", "checkscratch",
     "issamedomain",
 }
+# Fields since revision 4 (JsonConfigurationProfile.H has the same lists).
+# An older ECCE skips them, so the version stays 3.
+MORE_SETTINGS = {"requestlines", "excludenodes", "setup", "wrapup", "condorallowtmp"}
+MORE_CODE_SETTINGS = {"pseudodir", "gpu", "gpumodules", "_wrapup", "_loophole",
+                      "filestoremove", "prelimfilestoremove"}
 _QUEUE_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+_MACHINE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+_HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*|(?=[^:]*:)[0-9A-Fa-f:.]+")
+# JsonConfigurationProfile.C (loopbackHost) decides when ECCE loads the file.
+_LOOPBACK = re.compile(r"localhost(?:[46.]|$)|system$|ip6-|0*:|127\.|0\.", re.IGNORECASE)
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _SENSITIVE = re.compile(
     r"password|passwd|credential|token|secret|username|user=|--account|account=|(?:^|[^a-z])account(?:$|[^a-z])",
@@ -27,8 +36,53 @@ _SENSITIVE = re.compile(
 )
 
 
+# The $account a job script fills in is nobody's.
+_PLACEHOLDER = re.compile(r'(--account[= ]+|\baccount=)?"?\$(\{account\}|account\b)"?', re.IGNORECASE)
+
+
 class ProfileError(ValueError):
     pass
+
+
+# As shareable() in JsonConfigurationProfile.C, which also masks the shapes of
+# SecretMask.C: a profile is given to many people.
+_PROJECT = re.compile(
+    r"^[ \t]*#(?:SBATCH[ \t](?:.*[ \t])?-A|BSUB[ \t](?:.*[ \t])?-P|"
+    r"(?:PBS|MSUB|COBALT|\$)[ \t](?:.*[ \t])?-[AP])[ \t]*[^ \t\r\n]", re.MULTILINE)
+_PERSON = re.compile(
+    r"passphrase|private key|api_?key|group_list=|--project[= ]|--wckey[= ]|://[^/\s:]+:[^/\s]+@|"
+    r"[a-z0-9_.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}|"
+    r"\.ssh/|\bid_(?:rsa|dsa|ecdsa|ed25519)|\.(?:pem|ppk|p12|pfx|key)\b", re.IGNORECASE)
+
+
+def _sensitive(value: str) -> bool:
+    text = _PLACEHOLDER.sub("", value)
+    return bool(_SENSITIVE.search(text) or _PROJECT.search(text) or _PERSON.search(text))
+
+
+def _more_settings(raw: Any, allowed: set[str], label: str) -> list[dict[str, str]]:
+    """Optional settings; one of a newer ECCE is passed over."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ProfileError(f"{label} must be a list.")
+    result: list[dict[str, str]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ProfileError(f"{label} contains an invalid setting.")
+        key = _text(item.get("name"), label, nonempty=True)
+        value = _text(item.get("value"), label, nonempty=True)
+        if key.lower() not in allowed:
+            continue
+        if any(key.lower() == other["name"].lower() for other in result):
+            raise ProfileError(f"{label} repeats '{key}'.")
+        if _sensitive(value):
+            raise ProfileError(f"{label}: '{key}' appears to contain account or credential data.")
+        if ("\n" in value or "{" in value) and any(
+                line.startswith("}") for line in value.splitlines()):
+            raise ProfileError(f"{label}: '{key}' cannot be represented in a machine configuration file.")
+        result.append({"name": key, "value": value})
+    return result
 
 
 def _text(value: Any, label: str, *, nonempty: bool = False) -> str:
@@ -88,6 +142,8 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         "computeResources": [],
         "jobCreationCodes": _string_list(raw.get("jobCreationCodes"), "jobCreationCodes"),
     }
+    if raw.get("revision") is not None:
+        result["revision"] = _integer(raw["revision"], "Profile revision")
     server_names: set[str] = set()
     for entry in servers:
         if not isinstance(entry, dict):
@@ -117,14 +173,19 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         if not isinstance(entry, dict):
             raise ProfileError("A compute resource entry must be an object.")
         name = _text(entry.get("name"), "Compute resource name", nonempty=True)
-        if any(c in name for c in "/\\\t\r\n"):
+        if not _MACHINE_NAME.fullmatch(name):
             raise ProfileError(f"Compute resource name '{name}' contains an unsupported character.")
         if name in resource_names:
             raise ProfileError(f"The profile repeats compute resource '{name}'.")
         resource_names.add(name)
         host = _text(entry.get("host"), "Compute resource host", nonempty=True)
-        if "@" in host or any(c in host for c in "\t\r\n"):
-            raise ProfileError("Compute resource hosts must not contain a login name or line break.")
+        frontends = [str(s.get("value", "")) for s in entry.get("settings") or []
+                     if isinstance(s, dict) and str(s.get("name", "")).lower() == "frontendmachine"]
+        for address in [host] + frontends:
+            if not _HOST.fullmatch(address):
+                raise ProfileError(f"Compute resource '{name}' needs a plain host name or address.")
+        if any(_LOOPBACK.match(address) for address in [name, host] + frontends):
+            raise ProfileError(f"Compute resource '{name}' names the user's own computer.")
         vendor = _text(entry.get("vendor", ""), "Vendor")
         model = _text(entry.get("model", ""), "Model")
         processor = _text(entry.get("processor", ""), "Processor")
@@ -154,7 +215,7 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
             program = _text(code.get("program", ""), "Program path")
             if any(c in program for c in "\t\r\n"):
                 raise ProfileError(f"Program path for '{code_name}' contains a line break.")
-            if _SENSITIVE.search(program):
+            if _sensitive(program):
                 raise ProfileError(f"Program path for '{code_name}' appears to contain account or credential data.")
             modules = _string_list(code.get("modules", []), f"Modules for {code_name}")
             if any(any(c.isspace() for c in item) for item in modules):
@@ -169,7 +230,7 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
                 )
                 if value == "-" or block_closes_early:
                     raise ProfileError(f"{label} for '{code_name}' cannot be represented in a machine configuration file.")
-                if _SENSITIVE.search(value):
+                if _sensitive(value):
                     raise ProfileError(f"{label} for '{code_name}' appears to contain account or credential data.")
             for line in environment.splitlines():
                 if not line.strip():
@@ -187,6 +248,10 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
                 "command": command,
                 "environment": environment,
             })
+            more = _more_settings(code.get("moreSettings"), MORE_CODE_SETTINGS,
+                                  f"Settings for {code_name}")
+            if more:
+                clean_codes[-1]["moreSettings"] = more
 
         if version == 1:
             result["computeResources"].append({
@@ -209,7 +274,7 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
             if any(c in units for c in ",|\t\r\n"):
                 raise ProfileError(f"Queue '{queue_name}' has invalid memory units.")
             request_lines = _text(queue.get("requestLines", ""), "Queue request lines")
-            safe_lines = [line for line in request_lines.splitlines() if not _SENSITIVE.search(line)]
+            safe_lines = [line for line in request_lines.splitlines() if not _sensitive(line)]
             clean_queues.append({
                 "name": queue_name,
                 "minProcessors": _integer(queue.get("minProcessors", 0), "Queue minimum processors"),
@@ -224,6 +289,16 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
                 "memUnits": units,
                 "requestLines": "\n".join(safe_lines),
             })
+            if queue.get("maxGpus") is not None:
+                gpu_types = _text(queue.get("gpuTypes", ""), "GPU types")
+                gpu_request = _text(queue.get("gpuRequest", ""), "GPU request")
+                if any(c in gpu_types for c in ",|\t\r\n") or "\n" in gpu_request or _sensitive(gpu_request):
+                    raise ProfileError(f"Queue '{queue_name}' has invalid GPU settings.")
+                clean_queues[-1].update({
+                    "maxGpus": _integer(queue["maxGpus"], "Queue GPUs"),
+                    "gpuTypes": gpu_types,
+                    "gpuRequest": gpu_request,
+                })
 
         clean_settings = []
         setting_names: set[str] = set()
@@ -239,7 +314,7 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
                 raise ProfileError(f"Compute resource '{name}' repeats setting '{key}'.")
             if "\r" in value or "\n" in value:
                 raise ProfileError(f"Machine setting '{key}' contains a line break.")
-            if _SENSITIVE.search(value):
+            if _sensitive(value):
                 raise ProfileError(f"Machine setting '{key}' appears to contain account or credential data.")
             setting_names.add(key_lower)
             clean_settings.append({"name": key, "value": value})
@@ -267,6 +342,15 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
             "queues": clean_queues,
             "settings": clean_settings,
         })
+        more = _more_settings(entry.get("moreSettings"), MORE_SETTINGS,
+                              f"Settings of '{name}'")
+        if more:
+            result["computeResources"][-1]["moreSettings"] = more
+        run_directory = _text(entry.get("runDirectory", ""), "Run directory")
+        if any(c in run_directory for c in "\t\r\n") or _sensitive(run_directory):
+            raise ProfileError(f"The run directory of '{name}' is not valid.")
+        if run_directory:
+            result["computeResources"][-1]["runDirectory"] = run_directory
     return result
 
 
@@ -328,6 +412,8 @@ def combine_profiles(profiles: list[dict[str, Any]]) -> dict[str, Any]:
         raise ProfileError("Version-1 code overrides cannot be combined with complete machine definitions.")
     if legacy_resources:
         combined["version"] = 1
+    elif normalized and all("revision" in p for p in normalized):
+        combined["revision"] = min(p["revision"] for p in normalized)
     for profile in normalized:
         for server in profile["dataServers"]:
             name = server["name"]

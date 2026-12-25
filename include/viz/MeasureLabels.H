@@ -21,6 +21,7 @@ void announce();
 
 /// Where to draw a number of `letters` letters that belongs at `wanted`: there,
 /// or some lines higher or lower when a label of this picture is in the way.
+/// A label that would lie just outside the view is moved to its edge.
 SbVec3f place(SoGLRenderAction *action, const SbVec3f &wanted, int letters);
 
 }

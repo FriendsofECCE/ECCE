@@ -39,7 +39,9 @@ as a downloaded editor copy.
 - **New from This** makes a new calculation from this one. Its first three
   items are the same as **Edit > New from This**:
   - **Duplicate**: a copy with the
-    same structure and settings, reset and ready to launch.
+    same structure and settings, reset and ready to launch. When the calculation
+    changed the geometry, it asks whether the copy gets the **Starting
+    Structure** or the **Last Geometry**.
   - **Continue from Last Geometry**: a copy that starts from the geometry the
     calculation ended on.
   - **Continue from Final Orbitals**: as the previous item, and the new calculation also
@@ -73,7 +75,9 @@ toolbar and the **Tools** menu; while a tool starts the Organizer shows a busy
 cursor and "Opening the Viewer for ..." in its status line, a small
 "Starting ..." window if that takes more than a moment, and a second click on the
 same tool for the same calculation does not start a second copy; the status
-line then says that the tool is already opening. A finished calculation without
+line then says that the tool is already opening. On a busy computer it may say
+"is still starting"; only a tool that has ended, or gives no sign for half a
+minute, is reported as not started. A finished calculation without
 a stored structure opens an empty Viewer, and its message line says so; open it
 again once the results are stored and it shows them.
 

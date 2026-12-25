@@ -39,6 +39,9 @@ class KeyValuePropertyPanel : public PropertyPanel
     // in panel pixels, so a test can see whether a unit is cut off.
     std::vector<std::string> rowSelectable() const;
     std::vector<std::string> rowFit() const;
+    // Per row "<key> | <where the value ends> | <where the unit starts>", in
+    // pixels of the label's text ("-" without a unit).
+    std::vector<std::string> rowColumns() const;
     // What the right-click menu copies (#408): one row's value, with or
     // without its unit, or every row as "key<TAB>value<TAB>unit" lines.
     wxString copyText(const std::string& key, bool unit) const;
@@ -49,6 +52,9 @@ class KeyValuePropertyPanel : public PropertyPanel
 
   private:
     bool isFolded(const std::string& group) const;
+    // Shortens the names until value and unit fit the panel's width.
+    void fitRows();
+    int p_fitWidth = 0;   // the width the rows were last fitted to
 
     std::vector<std::string> p_rows;
     wxFlexGridSizer *p_grid = 0;

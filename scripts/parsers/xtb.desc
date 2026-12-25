@@ -163,14 +163,60 @@ Begin=^\s+\*\*\* FAILED TO CONVERGE GEOMETRY OPTIMIZATION
 Progress=opt converged=no
 [END]
 
+[PROGRESS]
+Begin=^\s*MD time /ps\s+:\s+(\d+\.\d+)
+Remember=mdtime
+[END]
+
 # MD: xtb prints a "step time Epot Ekin <T> T Etot" row at the start and then
 # only at long intervals; the trajectory itself arrives with the frames.
 [PROGRESS]
 Begin=^\s+(\d+)\s+(\d+\.\d+)\s+-?\d+\.\d+\s+\d+\.\d+\s+\d+\.\s+\d+\.\s+-?\d+\.\d+\s*$
-Progress=md step=$1 time=$2
+Progress=md step=$1 time=$2 length={mdtime}
 [END]
 
 [PROGRESS]
 Begin=^\s+normal exit of md\(\)
 Progress=md finished=yes
+[END]
+
+# Vibration (#970): xtb counts no displacements, it prints its own estimate
+# of the time after the first ones (0.00 for a small molecule: left out).
+[PROGRESS]
+Begin=^\s+\|\s+Numerical Hessian\s+\|
+Progress=freq kind=numerical
+[END]
+
+[PROGRESS]
+Begin=^estimated wall time\s+(?!0\.00 )(\d+\.\d+) min
+Progress=freq est=$1
+[END]
+
+[PROGRESS]
+Begin=^\s+projected vibrational frequencies
+Remember=fq_real
+Value=0
+[END]
+
+[PROGRESS]
+Begin=^\s+projected vibrational frequencies
+Remember=fq_imag
+Value=0
+[END]
+
+[PROGRESS]
+Begin=(?:^eigval :|(?!^)\G)\s+(-?\d+\.\d+)
+Count=fq
+Progress=freq real={fq_real} imaginary={fq_imag} done=yes
+[END]
+
+[PROGRESS]
+Begin=^\s+:: zero point energy\s+(\d+\.\d+) Eh
+Progress=freq zpe=$1
+[END]
+
+# Conformer search (simple): a line per sample.
+[PROGRESS]
+Begin=^ecce-confsearch: (\d+) of (\d+) samples done
+Progress=samples point=$1/$2
 [END]

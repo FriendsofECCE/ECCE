@@ -1,6 +1,7 @@
 #ifndef WXTAILWINDOW_H_
 #define WXTAILWINDOW_H_
 
+#include <memory>
 #include <string>
 
 #include <wx/timer.h>
@@ -31,7 +32,15 @@ public:
                             const std::string& path, std::string& error,
                             int maxLines = DEFAULT_LINES);
 
-  const std::string& backend() const { return p_source.backend(); }
+  // The window for a source that already follows path (its file is not
+  // there yet when missing): the connecting was done on another thread.
+  static WxTailWindow* open(wxWindow* parent, const std::string& title,
+                            const std::string& path,
+                            const std::shared_ptr<TailSource>& source,
+                            bool missing, int maxLines = DEFAULT_LINES);
+  ~WxTailWindow();
+
+  const std::string& backend() const { return p_source->backend(); }
   int lineCount() const { return p_lines; }
   std::string text() const;
   // The window's client area as a PNG.
@@ -39,7 +48,9 @@ public:
 
 private:
   WxTailWindow(wxWindow* parent, const std::string& title,
-               const std::string& path, int maxLines);
+               const std::string& path, int maxLines,
+               const std::shared_ptr<TailSource>& source, bool missing);
+  void closeSource();
 
   void OnTimer(wxTimerEvent& event);
   void OnPause(wxCommandEvent& event);
@@ -50,7 +61,7 @@ private:
   void showPending();
   void setStatus();
 
-  TailSource p_source;
+  std::shared_ptr<TailSource> p_source;
   std::string p_path;
   int p_maxLines;
   int p_lines;            // complete lines shown

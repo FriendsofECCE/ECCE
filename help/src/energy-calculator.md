@@ -47,9 +47,7 @@ Hartree, and **B - A** in kJ/mol, kcal/mol and eV:
 calculations. Another temperature recomputes the **H** and **G** rows (and so
 **S**, the 1 M correction and log K) from the stored frequencies with the
 `ecce-thermo` command at that temperature, and the row names show it. The G
-treatment chosen is used; with **The code's own Gibbs energy** chosen, H and G
-are recomputed with Grimme's quasi-RRHO (ω0 = 100 cm⁻¹) and a note says so,
-since the code's own values exist only at its own temperature. **E** and
+treatment chosen is used. **E** and
 **E + ZPE** do not depend on the temperature. This gives ΔH at two
 temperatures for Kirchhoff's law (N₂ + 3 H₂ → 2 NH₃ at 298 and 723 K), or the
 temperature at which ΔG changes sign (2 NO₂ ⇌ N₂O₄). **Reaction overview...**
@@ -127,11 +125,19 @@ make: a spread of about 1 kJ/mol says the soft modes do not matter for this
 reaction; a spread of 10 kJ/mol or more says ΔG depends on how they are
 treated, which is common for loosely bound complexes and clusters.
 
-**G treatment** chooses what the G row itself shows: the code's own Gibbs energy (the
-default) or G recomputed with one of the treatments. The recomputed numbers
-come from the `ecce-thermo` command, so they equal what it prints for the same
-calculations. If the stored frequencies cannot be read, a note says why and
-the code's own Gibbs energy is kept.
+**G treatment** chooses the treatment for the G row. The default is Grimme's
+quasi-RRHO with ω0 = 100 cm⁻¹. The numbers come from the `ecce-thermo` command,
+so they equal what it prints for the same calculations. Under the table stand the
+treatment used and the ΔG that follows from the program's own Gibbs energies.
+Programs treat low frequencies differently (Gaussian as harmonic vibrations,
+ORCA with Grimme's method), so the two can differ by several kJ/mol. If the
+stored frequencies cannot be read, a note says why and the program's own Gibbs
+energy is shown.
+
+The treatment is one setting for all windows that show Gibbs energies: Energy
+Calculator, Reaction overview, the Thermochemistry and Reaction Energies panels
+of the Viewer, and the key data and rates of a workflow. A change in one is
+followed by the others. Stored results do not change.
 
 ## Warnings and notes
 
@@ -189,7 +195,9 @@ window: side A as the reactants and side B as the products.
   tunnelling corrections.
 - A reaction without a transition state gets no chart; its numbers are in the text below.
 - **G treatment** chooses the treatment of the low frequencies for ΔG (the
-  default is Grimme's quasi-RRHO with omega0 = 100 cm⁻¹). **Update** redoes
+  default is Grimme's quasi-RRHO with omega0 = 100 cm⁻¹). It is the same
+  setting as in the Energy Calculator. The line under the table names it and
+  gives the program's own ΔG. **Update** redoes
   the numbers after the text is changed.
 - The results table has ΔE, ΔH and ΔG in kJ/mol and ΔS in J/(mol K); ΔG is
   ΔH - TΔS at the temperature in **T / K**, with the same G treatment.

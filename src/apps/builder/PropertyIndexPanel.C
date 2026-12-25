@@ -53,7 +53,12 @@ PropertyIndexPanel::PropertyIndexPanel(wxWindow *parent)
   // so repaint from it, and drop a scroll that no longer has a reason.
   p_tree->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
     event.Skip();
-    p_tree->CallAfter([this]() { syncView(); });
+    p_tree->CallAfter([this]() {
+      syncView();
+      //  A lower list keeps the selected row in view.
+      const wxTreeItemId chosen = p_tree->GetSelection();
+      if (chosen.IsOk() && chosen != p_tree->GetRootItem()) p_tree->EnsureVisible(chosen);
+    });
   });
   p_tree->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event) {
     event.Skip();

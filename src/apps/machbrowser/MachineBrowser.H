@@ -12,6 +12,8 @@
 #ifndef MACHINEBROWSER_HH
 #define MACHINEBROWSER_HH
 
+#include <atomic>
+#include <memory>
 #include <wx/timer.h>
 #include "wx/wxprec.h"
 
@@ -86,6 +88,8 @@ class MachineBrowser: public MachineBrowserGUI,
         /// Test hook (ECCE_MACHBROWSER_SHOT): select the first machine, click
         /// Machine settings, save a PNG of the window, report, exit.
         void runTestHook(const string& png);
+        //  Selects the machine, presses Machine Status, waits for the text.
+        static string testStatus(const string& machine);
         void machinesTableViewSelectionChangedCB(wxCommandEvent& event);
         void exitMenuitemClickCB(wxCommandEvent& event);
         void helpAppMenuitemClickCB(wxCommandEvent& event);
@@ -112,7 +116,8 @@ class MachineBrowser: public MachineBrowserGUI,
 
         void loadSettings(Preferences *prefs);
         void saveSettings(Preferences *prefs);
-        string queryStatus(int mode);
+        void startQuery(int mode);
+        void queryAnswered();
 
         MachineTableElement * findTableElement(string rfncName);
 
@@ -146,6 +151,20 @@ class MachineBrowser: public MachineBrowserGUI,
         bool        loginState(MachinePreferences *prefs, string& text);
         void        refreshLogins(bool redraw = true);
         wxTimer     p_loginTimer;
+
+        //  The machine is asked on a thread of its own, which owns this too:
+        //  closing the window or choosing another machine only drops it.
+        struct Query
+        {
+            string machine, text;
+            std::atomic<bool> done{false};
+        };
+        std::shared_ptr<Query> p_query;
+        wxTimer     p_queryTimer;
+
+        //  The list's elements point to the settings; a launch replaces them.
+        MachinePreferences::Keep p_keepSettings;
+        int                      p_listGeneration;
 };
 
 

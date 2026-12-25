@@ -210,6 +210,7 @@ SshG sshG(const std::string& host, const std::string& user,
   args.push_back("-G");
   if (!configFile.empty()) { args.push_back("-F"); args.push_back(configFile); }
   if (!user.empty()) { args.push_back("-l"); args.push_back(user); }
+  args.push_back("--");
   args.push_back(host);
   TransportResult r = DirectTransport::runProcess(args, "", -1, -1, 15);
   SshG g;
@@ -460,6 +461,7 @@ std::string OpenSshTransport::explainFailure(const std::string& host,
 
 // ---- commands ----
 
+// Here and below "--" ends the options: a host name is never read as one.
 std::vector<std::string> OpenSshTransport::sshArgs(const std::string& remoteCmd) const
 {
   std::vector<std::string> a;
@@ -480,6 +482,7 @@ std::vector<std::string> OpenSshTransport::sshArgs(const std::string& remoteCmd)
   }
   std::vector<std::string> t = targetArgs();
   a.insert(a.end(), t.begin(), t.end());
+  a.push_back("--");
   a.push_back(p_host);
   a.push_back(remoteCmd);
   return a;
@@ -689,6 +692,10 @@ bool OpenSshTransport::sharedConnection() const
 // ---- opening the shared connection ----
 
 namespace {
+// One login at a time, held while ssh asks; gMasterMu guards only the two
+// lists below, as the window's thread takes it (forgetMasterAttempts).
+// Order: gMasterTurn first.
+std::mutex gMasterTurn;
 std::mutex gMasterMu;
 // Hosts that do not use ECCE's master directory: a refused or cancelled
 // attempt, and when, so that a monitor that reconnects every few seconds does
@@ -736,6 +743,7 @@ void OpenSshTransport::stopOwnedMasters()
     std::vector<std::string> a = {p_program, "-O", "stop", "-S", socket};
     if (p_port > 0) { a.push_back("-p"); a.push_back(std::to_string(p_port)); }
     if (!p_user.empty()) { a.push_back("-l"); a.push_back(p_user); }
+    a.push_back("--");
     a.push_back(p_host);
     DirectTransport::runProcess(a, "", -1, -1, 5);
     unlink((socket + ".pw").c_str());
@@ -751,6 +759,7 @@ bool OpenSshTransport::masterAlive() const
   a.push_back("check");
   std::vector<std::string> t = targetArgs();
   a.insert(a.end(), t.begin(), t.end());
+  a.push_back("--");
   a.push_back(p_host);
   return DirectTransport::runProcess(a, "", -1, -1, 15).status == 0;
 }
@@ -771,12 +780,27 @@ bool OpenSshTransport::wantsMaster(const TransportResult& r) const
   return ownsControl() && !masterAlive();
 }
 
+// "permission denied (" is ssh's own line, with the methods it tried; without
+// the bracket it can be a message of the login shell.  A master that refused a
+// session says nothing by itself: ssh then logs in on its own and runs the
+// script.
+bool OpenSshTransport::neverSent(const TransportResult& r)
+{
+  static const char* const text[] = {
+    "permission denied (", "no more authentication methods",
+    "too many authentication failures", "stdio forwarding failed",
+    "ssh: connect to host", "could not resolve hostname", 0 };
+  const std::string low = lower(r.err);
+  return r.status == 255 && !r.timedOut && r.out.empty() &&
+         (mentions(low, text) || mentions(low, kHostKeyText));
+}
+
 bool OpenSshTransport::openMaster()
 {
   // Recorded before blocking: an outcome written after this was reached while
   // this caller waited, and answers for it too.
   const time_t waitedAt = time(0);
-  std::lock_guard<std::mutex> lock(gMasterMu);
+  std::lock_guard<std::mutex> turn(gMasterTurn);
   const bool owned = ownsFromDir();
   std::string base, outcomeFile;
   std::unique_ptr<HostLock> flk;
@@ -809,6 +833,7 @@ bool OpenSshTransport::openMaster()
     }
   } else {
     key = p_configFile + "\n" + p_user + "\n" + p_host + "\n" + p_jumpHost;
+    std::lock_guard<std::mutex> lock(gMasterMu);
     std::map<std::string, time_t>::iterator f = gMasterFailed.find(key);
     if (f != gMasterFailed.end() && time(0) - f->second < kRetryAfterSec) {
       p_cancelled = gMasterCancelled.count(key) > 0;
@@ -908,6 +933,7 @@ bool OpenSshTransport::openMaster()
   }
   std::vector<std::string> t = targetArgs();
   a.insert(a.end(), t.begin(), t.end());
+  a.push_back("--");
   a.push_back(p_host);
   TransportResult r = DirectTransport::runProcess(a, "", -1, -1, p_askTimeout);
   if (writer.joinable()) {
@@ -980,6 +1006,7 @@ bool OpenSshTransport::openMaster()
                      : p_unreachable ? "unreachable" : "failed";
     writeSmall(outcomeFile, std::to_string((long)time(0)) + " " + word + "\n");
   } else {
+    std::lock_guard<std::mutex> lock(gMasterMu);
     if (ok) gMasterFailed.erase(key);
     else gMasterFailed[key] = time(0);
     if (p_cancelled) gMasterCancelled.insert(key);
@@ -1044,14 +1071,32 @@ TransportResult OpenSshTransport::runImpl(const std::string& script, int timeout
   if (!err.empty()) { res.error = err; return res; }
   // The script is read from fd 3 and stdin is /dev/null, as in DirectTransport.
   std::string full = "exec 3<&-\n" + envp + (useDir ? withDir(script) : script);
+  if (p_once && ownsControl() && !masterAlive()) {
+    // A script that must not run twice gets its login beforehand, from one
+    // that may.
+    p_once = false;
+    res = runImpl("exit 0\n", p_connectTimeout + 15, false);
+    p_once = true;
+    if (res.status != 0) { res.timedOut = false; return res; }
+  }
   res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
+  if (p_once && (res.timedOut || (res.status == 255 && !neverSent(res)))) {
+    // 255 without a word from ssh, over a master that is up, is the script's
+    // own status.
+    p_lost = res.timedOut || !res.err.empty() || !ownsControl() || !masterAlive();
+    explain(res);
+    return res;
+  }
   if (wantsMaster(res) && openMaster())
     res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
                                       timeoutSec);
   noteForwardingRefused(res);
-  for (int n = 0; n < kMaxOverflow && nextOverflowMaster(res); n++)
+  for (int n = 0; n < kMaxOverflow && (!p_once || neverSent(res)) &&
+                  nextOverflowMaster(res); n++)
     res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
                                       timeoutSec);
+  if (p_once)
+    p_lost = res.timedOut || (res.status == 255 && !neverSent(res));
   explain(res);
   return res;
 }

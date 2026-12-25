@@ -297,6 +297,7 @@ KNOWN_UNMAPPED = {
         'QE 7.1 or later (HUBBARD card)': _FALLBACK,
     },
     ('QuantumESPRESSO', 'ES.Theory.PW.KPointScheme'): {
+        'Automatic (from the cell)': _FALLBACK,
         'Monkhorst-Pack grid': _FALLBACK,
     },
     ('QuantumESPRESSO', 'ES.Theory.PW.Occupations'): {

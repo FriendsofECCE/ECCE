@@ -415,6 +415,23 @@ bool MoPanel::Create(IPropCalculation *calculation,
    p_mogrid->SetMinSize(minSize);
    p_mogrid->GetGridWindow()->Bind(wxEVT_SIZE, &MoPanel::onGridWindowSize,
                                    this);
+   p_mogrid->GetGridWindow()->Bind(wxEVT_MOTION, [this](wxMouseEvent& e) {
+      e.Skip();
+      const int col = p_mogrid->XToCol(
+            p_mogrid->CalcUnscrolledPosition(e.GetPosition()).x);
+      wxString tip;
+      if (col >= 0 && p_mogrid->GetColLabelValue(col) == "Main atoms") {
+         const int row = p_mogrid->YToRow(
+               p_mogrid->CalcUnscrolledPosition(e.GetPosition()).y);
+         if (row >= 0 && !p_mogrid->GetCellValue(row, col).empty())
+            tip = p_mogrid->GetCellValue(row, col) + "\n\n";
+         tip += _("The largest shares of the orbital (Mulliken population). In "
+                 "an empty orbital they can add up to more than 100 %, "
+                 "because other shares are negative.");
+      }
+      if (p_mogrid->GetGridWindow()->GetToolTipText() != tip)
+         p_mogrid->GetGridWindow()->SetToolTip(tip);
+   });
    //  A small molecule's grid gets its final size while the pane is still
    //  hidden and is then shown with no further size event, so the pending
    //  scroll is also retried when the panel is idle.
@@ -486,7 +503,11 @@ bool MoPanel::Create(IPropCalculation *calculation,
    compSizer->Add(p_compText, 1, wxEXPAND|wxALL, 4);
    p_compBox->SetSizer(compSizer);
    p_compBox->SetToolTip(_("Which atoms and shells the selected orbital "
-         "is made of, as a percentage of the orbital (Mulliken population)."));
+         "is made of, as a percentage of the orbital (Mulliken population).\n"
+         "The overlap between two atoms is split equally between them. In "
+         "an antibonding orbital the overlap is negative, so one share can "
+         "be above 100 % and another below zero; all of them together make "
+         "100 %."));
    p_compBox->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
       e.Skip();
       fitComposition();
@@ -1048,6 +1069,11 @@ bool MoPanel::rebuildTable()
    p_mogrid->SetRowLabelSize(named ? p_mogrid->GetTextExtent("HOMO").x + 14 : 0);
 
    p_mogrid->AutoSize();
+   //  Low rows, so that a small screen shows the orbitals around the gap.
+   int textW = 0, textH = 0;
+   const wxFont cellFont = p_mogrid->GetDefaultCellFont();
+   p_mogrid->GetTextExtent("Ey", &textW, &textH, 0, 0, &cellFont);
+   p_mogrid->SetDefaultRowSize(textH + 4, true);
    //  One line of text plus a margin; the default label height wraps.
    p_mogrid->SetColLabelSize(p_mogrid->GetTextExtent("Ey").y + 10);
 
@@ -1061,6 +1087,7 @@ bool MoPanel::rebuildTable()
          tableWidth += p_mogrid->GetColSize(c);
    p_mogrid->SetMinSize(wxSize(std::max(200, tableWidth),
                                p_mogrid->GetMinSize().y));
+   fitMainAtoms();
 
    // Select the alpha HOMO by default.
    int chosen = idxHOMO;
@@ -1243,6 +1270,10 @@ void MoPanel::fillCharacterColumn(bool haveTypes)
    const int col = p_mogrid->GetNumberCols();
    p_mogrid->InsertCols(col, 1);
    p_mogrid->SetColLabelValue(col, "Main atoms");
+   wxGridCellAttr *attr = new wxGridCellAttr;   // the grid owns it
+   attr->SetAlignment(wxALIGN_LEFT, wxALIGN_CENTRE);
+   attr->SetFitMode(wxGridFitMode::Ellipsize());
+   p_mogrid->SetColAttr(col, attr);
    const int moCol = haveTypes ? 1 : 0;
    for (int row = 0; row < p_mogrid->GetNumberRows(); row++) {
       long mo = 0;
@@ -1464,9 +1495,26 @@ void MoPanel::selectMo(int index)
 }
 
 
+//  The "Main atoms" column takes the room the others leave, and never less
+//  than its heading; the cells end with an ellipsis, the tooltip is whole.
+void MoPanel::fitMainAtoms()
+{
+   const int col = p_mogrid->GetNumberCols() - 1;
+   if (col < 1 || p_mogrid->GetColLabelValue(col) != "Main atoms") return;
+   int used = 0, headW = 0, headH = 0;
+   for (int c = 0; c < col; c++) used += p_mogrid->GetColSize(c);
+   const wxFont font = p_mogrid->GetLabelFont();
+   p_mogrid->GetTextExtent("Main atoms", &headW, &headH, 0, 0, &font);
+   const int width = std::max(headW + 12,
+         p_mogrid->GetGridWindow()->GetClientSize().x - used - 1);
+   if (width != p_mogrid->GetColSize(col)) p_mogrid->SetColSize(col, width);
+}
+
+
 void MoPanel::onGridWindowSize(wxSizeEvent& event)
 {
    event.Skip();
+   fitMainAtoms();
    if (p_scrollPending) CallAfter(&MoPanel::scrollToSelection);
 }
 
@@ -1571,6 +1619,16 @@ string MoPanel::tableState() const
       s << "coefControlsShown " << (cut->IsShownOnScreen() ? 1 : 0) << "\n";
    s << "virtNote " << p_virtNote << "\n";
    s << "headerHeight " << p_mogrid->GetColLabelSize() << "\n";
+   if (const int c = p_mogrid->GetNumberCols() - 1;
+       c > 0 && p_mogrid->GetNumberRows() > 0 &&
+       p_mogrid->GetColLabelValue(c) == "Main atoms") {
+      int h = 0, v = 0, right = 0;
+      p_mogrid->GetCellAlignment(0, c, &h, &v);
+      for (int k = 0; k <= c; k++) right += p_mogrid->GetColSize(k);
+      s << "mainAtomsLeft " << (h == wxALIGN_LEFT ? 1 : 0) << "\n";
+      s << "mainAtomsWidth " << p_mogrid->GetColSize(c) << "\n";
+      s << "mainAtomsPastEdge " << right - cs.x << "\n";
+   }
    s << "gridRect " << p_mogrid->GetRect().y << " " << p_mogrid->GetRect().height << "\n";
    s << "panelHeight " << GetSize().y << "\n";
    s << "header";
@@ -1996,6 +2054,9 @@ void MoPanel::showComposition()
          text = wxString::Format(_("MO %d%s, composition (%s population):\n"),
                   mo, type == "beta" ? " beta" : "",
                   MoAoBasis::methodName(MoAoBasis::MULLIKEN)) + list;
+         if (MoAoBasis::sharesExceedWhole(comp.types))
+            text += _("\nSome shares are negative, so the others add up to "
+                      "more than 100 %.");
          if (fabs(comp.norm - 1.0) > 0.02)
             text += wxString::Format(_("\nOrbital norm %.3f, not 1: the "
                   "coefficients may not match the basis."), comp.norm);

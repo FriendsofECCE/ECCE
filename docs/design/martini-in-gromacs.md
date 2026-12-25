@@ -40,10 +40,12 @@ reaction field with epsilon_r 15, cutoffs 1.1 nm, a fixed neighbour list of
 1.35 nm (`verlet-buffer-tolerance = -1`), v-rescale, semi-isotropic c-rescale.
 ECCE's usual GROMACS settings (PME, automatic list) must not replace these.
 
-**Pack.** `packs/MARTINI` has no `pack.txt` yet: it is not a code of its own but a
-kind of GROMACS calculation, and `build_pack.py` has no part for `forcefield/`
-(a binary file is refused in `parsers/`). The next piece adds that part, the
-registration and the dialog. Until then nothing is installed.
+**Pack.** `packs/MARTINI` is a pack without a code (`codes` is empty): builder, analysis
+and parameter files, the latter in the part `forcefield`. It comes with ECCE
+(`packs/preinstalled.txt`), so licence and version stay with the force field.
+GROMACS Prepare takes its system as `SOURCE=built` (#1204); the settings of the
+later steps travel as `; ECCE-RUN` lines at the top of the topology, and the task
+editors take them over while the user has changed nothing.
 
 **Viewer.** `beads.json` gives name, radius (half of sigma of two equal beads, in
 Angstrom), colour and mass of each type, and the types and bonds of each molecule.

@@ -158,7 +158,12 @@ string JobProgress::title(const string& stage)
   if (stage == "scan") return "Scan";
   if (stage == "neb") return "NEB";
   if (stage == "path") return "Reaction path";
+  if (stage == "irc") return "Reaction path (IRC)";
+  if (stage == "energy") return "Energy";
+  if (stage == "load") return "Loading the model";
+  if (stage == "samples") return "Conformers";
   if (stage == "prepare") return "Prepare";
+  if (stage == "windows") return "Umbrella windows";
   if (stage == "crest") return "CREST";
   if (stage == "vina") return "Vina";
   // GROMACS names the stage by its integrator.
@@ -205,7 +210,7 @@ static string energyText(const string& v)
 // pressure and density, which change sign or are not small.
 static bool isLinearKey(const string& key)
 {
-  return key == "erel" || key == "epot" || key == "temp" || key == "pres" || key == "dens";
+  return key == "eband" || key == "length" || key == "est" || key == "erel" || key == "epot" || key == "temp" || key == "pres" || key == "dens";
 }
 
 
@@ -228,6 +233,9 @@ static string criterionLabel(const string& stage, const string& key)
   if (key == "pres") return "pressure (bar)";
   if (key == "dens") return "density (kg/m\xc2\xb3)";
   if (key == "time") return "time (ps)";
+  if (key == "length") return "length of the run (ps)";
+  if (key == "est") return "estimated total time (min)";
+  if (key == "eband") return "sum of the images' energies (Eh)";
   if (key == "grad") return stage == "scf" ? "orbital gradient" : "gradient";
   return key;
 }
@@ -239,6 +247,14 @@ string JobProgress::updatedText(double seconds)
   if (seconds < 90) return fmt("updated %.0f s ago", seconds);
   if (seconds < 5400) return fmt("updated %.0f min ago", seconds / 60);
   return fmt("updated %.1f h ago", seconds / 3600);
+}
+
+
+static string timeLeft(double seconds)
+{
+  const double left = std::max(0.0, seconds);
+  return left < 90 ? fmt(" \xc2\xb7 about %.0f s left", left)
+                   : fmt(" \xc2\xb7 about %.0f min left", left / 60);
 }
 
 
@@ -497,7 +513,7 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
   const string recName = rec == "istep" ? "step"
                        : rec == "iter" ? "iteration" : rec;
   string first;
-  if (st.name == "scan" || st.name == "path") {
+  if (st.name == "scan" || st.name == "path" || st.name == "irc") {
     // The total may be unknown, or wrong for a multi-parameter scan.
     double k = 0, n = 0;
     bool hasN = false;
@@ -508,6 +524,11 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
         b.bar = true;
         b.fraction = std::min(1.0, k / n);
       }
+      if (!st.field("direction").empty()) first += ", " + st.field("direction");
+      double eta;
+      if (st.name == "irc" && hasN && !finished && st.field("done") != "yes" &&
+          number(st.field("eta"), eta) && eta > 0)
+        first += timeLeft(eta - age);
     }
   } else if (rec == "point") {
     double k = 0, n = 0;
@@ -529,6 +550,8 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
             first += ", " + hessianPart(st.field("last")) + " done";
         }
       }
+      if (st.name == "windows")
+        first = fmt("%.0f", k) + fmt(" of %.0f done", n);
       if (st.name == "prepare") {
         // step k is under way, so the bar counts the finished ones
         b.fraction = st.field("done") == "yes" ? 1.0 : (k - 1) / n;
@@ -546,9 +569,7 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
       } else if (st.name != "prepare" && st.field("kind") != "analytic" &&
                  !finished &&
                  number(st.field("eta"), eta) && eta > 0) {
-        const double left = std::max(0.0, eta - age);
-        first += left < 90 ? fmt(" \xc2\xb7 about %.0f s left", left)
-                           : fmt(" \xc2\xb7 about %.0f min left", left / 60);
+        first += timeLeft(eta - age);
       }
     }
   } else if (!rec.empty()) {
@@ -573,6 +594,12 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
     if (number(st.field("real"), real) && number(st.field("imaginary"), imag))
       first = fmt("%.0f modes", real + imag) + fmt(", %.0f imaginary", imag);
     else first = "done";
+  }
+  // Stages that say only that they are under way.
+  if (first.empty() && !finished && st.field("done") != "yes") {
+    if (st.name == "freq" && st.field("kind") == "numerical")
+      first = "numerical Hessian";
+    else if (st.field("running") == "yes") first = "running";
   }
   if (!st.field("energy").empty())
     first += string(first.empty() ? "" : " \xc2\xb7 ") + "E = " +
@@ -601,6 +628,7 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
     bool hasT;
     if (f.first == rec || f.first == "energy" || f.first == "eta" ||
         f.first == "avg" || f.first == "sd" || f.first == "n") continue;
+    if (f.first == "est" && (finished || st.field("done") == "yes")) continue;
     if (!split(f.second, v, t, hasT)) continue;
     if (!hasT) {
       // A value whose target the code never prints: shown as a plain line.
@@ -720,6 +748,13 @@ vector<string> JobProgress::stageOrderOf(const string& descText)
 }
 
 
+//  Loading a model is news only while it lasts.
+static bool loaded(const JobProgress::Stage& st, bool finished)
+{
+  return st.name == "load" && (finished || st.field("done") == "yes");
+}
+
+
 vector<JobProgress::Block> JobProgress::running(double age, bool finished) const
 {
   if (!p_order.empty()) {
@@ -730,7 +765,8 @@ vector<JobProgress::Block> JobProgress::running(double age, bool finished) const
       if (p_order[i][0] == '{') { wild = i; break; }
     vector<pair<size_t, const Stage*> > ranked;
     for (const auto& st : p_stages) {
-      if (st.name == "gmx-etot" || st.name == "result" || st.name == "ts") continue;
+      if (st.name == "gmx-etot" || st.name == "result" || st.name == "ts" ||
+          loaded(st, finished)) continue;
       const auto it = std::find(p_order.begin(), p_order.end(), st.name);
       ranked.push_back(make_pair(it == p_order.end() ? wild : (size_t)(it - p_order.begin()), &st));
     }
@@ -749,7 +785,8 @@ vector<JobProgress::Block> JobProgress::running(double age, bool finished) const
     if (const Stage *st = stage(name)) out.push_back(stageBlock(*st, age, finished));
   for (const auto& st : p_stages)
     if (st.name != "scan" && st.name != "path" && st.name != "ts" && st.name != "opt" && st.name != "neb" && st.name != "freq" &&
-        st.name != "scf" && st.name != "gmx-etot" && st.name != "result")
+        st.name != "scf" && st.name != "gmx-etot" && st.name != "result" &&
+        !loaded(st, finished))
       out.push_back(stageBlock(st, age, finished));
   return out;
 }
@@ -868,14 +905,17 @@ vector<string> JobProgress::summary(bool completed) const
     bool hasN = false;
     if (!split(st.field("point"), k, n, hasN)) continue;
     string line;
-    if (st.field("converged") == "yes")
+    if (st.name == "windows")
+      line = fmt("%.0f", k) + fmt(" of %.0f umbrella windows done", n);
+    else if (st.field("converged") == "yes")
       line = title(st.name) + " converged in " + fmt("%.0f", k) + " steps";
     else if (st.field("converged") == "no")
       line = title(st.name) + " did not converge in " + fmt("%.0f", k) + " steps";
     else
       line = title(st.name) + ": " + fmt("%.0f", k) +
              (hasN ? fmt(" of %.0f", n) : string()) +
-             (st.name == "path" ? " points" : " steps");
+             (st.name == "path" || st.name == "irc" ? " points" :
+              st.name == "samples" ? " samples" : " steps");
     out.push_back(line);
   }
   // Checks of a transition state found from its two ends (#1480).
@@ -970,6 +1010,12 @@ string JobProgress::shortLine() const
     if (!current->field("step").empty()) return "Freq step " + current->field("step");
     return scfPart.empty() ? "Freq" : "Freq" + dot + scfPart;
   }
+  if (const Stage *irc = stage("irc")) {
+    double k, n;
+    bool hasN;
+    if (split(irc->field("point"), k, n, hasN))
+      return fmt("IRC %.0f", k) + (hasN ? fmt("/%.0f", n) : string());
+  }
   if (!scfPart.empty()) return scfPart;
 
   if (const Stage *cr = stage("crest")) {
@@ -994,9 +1040,12 @@ string JobProgress::shortLine() const
       return st.field("done") == "yes" ? string("Prepare done")
                                        : "Prepare" + fmt(" %.0f", k) +
                                          (hasN ? fmt("/%.0f", n) : string());
+    if (st.name == "windows" && split(st.field("point"), k, n, hasN))
+      return fmt("%.0f", k) + fmt(" of %.0f windows done", n);
     if (st.name != "scf" && split(st.field("point"), k, n, hasN))
       return (title(st.name) == "Molecular dynamics" ? string("MD") : title(st.name)) +
              fmt(" %.0f", k) + (hasN ? fmt("/%.0f", n) : string());
+    if (st.field("running") == "yes" && !loaded(st, false)) return title(st.name);
   }
   return "";
 }

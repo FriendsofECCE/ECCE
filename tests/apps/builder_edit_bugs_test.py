@@ -43,6 +43,17 @@ def check(ok, what):
     return ok
 
 
+def quickDrag(env, x0, y0, x1, y1):
+    """The whole drag in one xdotool call: over well within 0.3 s."""
+    words = ["xdotool", "mousemove", str(x0), str(y0), "sleep", "0.3",
+             "mousedown", "1"]
+    for i in range(1, 6):
+        words += ["mousemove", str(x0 + (x1 - x0) * i // 5),
+                  str(y0 + (y1 - y0) * i // 5), "sleep", "0.02"]
+    subprocess.run(words + ["mouseup", "1"], env=env)
+    time.sleep(1.0)
+
+
 def drag(env, x0, y0, x1, y1, shot=None):
     subprocess.run(["xdotool", "mousemove", str(x0), str(y0)], env=env)
     time.sleep(0.3)
@@ -60,9 +71,10 @@ def drag(env, x0, y0, x1, y1, shot=None):
 
 
 def runBuilder(s, env, wrappers, name, lines, shots=None, extra=None,
-               structure=STRUCTURE):
+               structure=STRUCTURE, acts=None):
     """Runs the Builder on benzene; at "shot dragN" drags across the view
-    between the last two viewpos points, at "shot picN" saves the screen."""
+    between the last two viewpos points, at "shot picN" saves the screen, at
+    "shot NAME" calls acts[NAME](env, log so far)."""
     work = os.path.join(s.state, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
@@ -72,7 +84,8 @@ def runBuilder(s, env, wrappers, name, lines, shots=None, extra=None,
     log = os.path.join(work, "builder.log")
     runEnv = dict(env, ECCE_BUILDER_SCRIPT=script, **(extra or {}))
     proc = subprocess.Popen([os.path.join(wrappers, "ecce-builder")] +
-                            ([structure] if structure else []), env=runEnv,
+                            (structure if isinstance(structure, list) else
+                             [structure] if structure else []), env=runEnv,
                             cwd=os.path.join(s.home, "bin"),
                             stdout=open(log, "w"), stderr=subprocess.STDOUT,
                             start_new_session=True)
@@ -84,16 +97,29 @@ def runBuilder(s, env, wrappers, name, lines, shots=None, extra=None,
             if os.path.exists(ready):
                 with open(log, errors="replace") as handle:
                     text = handle.read()
-                if pending[0].startswith("drag"):
+                if acts and pending[0] in acts:
+                    acts[pending[0]](env, text)
+                elif pending[0].startswith("drag"):
                     pts = re.findall(r"BUILDER: (?:viewpos|atompos) \S+ at "
-                                     r"(-?\d+) (-?\d+)", text)[-2:]
+                                     r"(-?\d+) (-?\d+)", text)
+                    if pending[0].startswith("dragbond"):
+                        # From the middle between the last two atoms.
+                        a, b = ([int(v) for v in p] for p in pts[-3:-1])
+                        pts[-2] = ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2)
+                    pts = pts[-2:]
                     if len(pts) == 2:
                         shot = None
                         if pending[0].startswith("dragshot"):
                             shot = os.path.join(shots or work,
                                                 pending[0] + ".png")
-                        drag(env, *[int(v) for p in pts for v in p],
-                             shot=shot)
+                        ends = [int(v) for p in pts for v in p]
+                        if pending[0].startswith("dragquick"):
+                            quickDrag(env, *ends)
+                        else:
+                            drag(env, *ends, shot=shot)
+                elif pending[0].startswith("colour"):
+                    screen(env, os.path.join(shots or work,
+                                             pending[0] + ".png"))
                 elif shots:
                     subprocess.run(["import", "-window", "root",
                                     os.path.join(shots, pending[0] + ".png")],
@@ -242,6 +268,22 @@ def moved(before, after):
             if max(abs(u - v) for u, v in zip(a, b)) > 1e-4]
 
 
+def screen(env, path):
+    if shutil.which("import"):
+        subprocess.run(["import", "-window", "root", path], env=env)
+    else:
+        from PIL import ImageGrab
+        ImageGrab.grab(xdisplay=env["DISPLAY"]).save(path)
+
+
+def magenta(path):
+    """Pixels in the colour of a selected atom or bond."""
+    from PIL import Image
+    return sum(count for count, (r, g, b) in
+               Image.open(path).convert("RGB").getcolors(1 << 24)
+               if min(r, b) > 90 and g < 0.4 * min(r, b))
+
+
 def dragCases(s, env, wrappers, shots):
     # Empty space: a box, selects the 12 atoms, moves nothing.
     lines = ["wait 3000", "mode select", "coords", "selection",
@@ -272,6 +314,33 @@ def dragCases(s, env, wrappers, shots):
         check(moved(co[0], co[1]) == [0],
               "a drag from a selected atom moves it, and only it (%s)"
               % (moved(co[0], co[1]),))
+
+    # The whole molecule, held at an atom, at a bond, and in a quick drag: it
+    # moves, and the atoms stay drawn as selected.
+    for name, press, how in (("dragall", ["atompos 1"], "an atom"),
+                             ("dragbond", ["atompos 1", "atompos 2"], "a bond"),
+                             ("dragquick", ["atompos 1"], "an atom, quickly")):
+        lines = ["wait 3000", "mode select", "key viewer selectall", "wait 300",
+                 "coords", "shot colour1"] + press + \
+            ["viewpos 0.6 0.4", "shot " + name, "wait 500", "selection",
+             "coords", "shot colour2", "quit"]
+        text = runBuilder(s, env, wrappers, name, lines, shots)
+        co = coordDumps(text)
+        got = re.search(r"BUILDER: selection atoms=(\d+) bonds=\d+ drawn=(\d+)",
+                        text)
+        if not check(bool(got) and len(co) == 2, "the %s script ran" % name):
+            say("\n".join("      | " + l for l in text.splitlines()[-30:]))
+            continue
+        check(len(moved(co[0], co[1])) == 12,
+              "a selected molecule held at %s moves (%s)"
+              % (how, moved(co[0], co[1])))
+        check(got.groups() == ("12", "12"), "and stays selected (%s, %s)"
+              % got.groups())
+        first, last = (magenta(os.path.join(shots or os.path.join(
+            s.state, name), "colour%d.png" % n)) for n in (1, 2))
+        check(first > 500 and last > first / 2,
+              "and keeps the selection colour (%d, then %d pixels)"
+              % (first, last))
 
     # An unselected atom: nothing moves, the selection is not changed.
     lines = ["wait 3000", "mode select", "atomclick left 1", "coords",

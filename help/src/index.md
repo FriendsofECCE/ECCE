@@ -36,7 +36,7 @@ describe what you did and what happened.
 1. [Installation](installation.md): which packages to install, and what you
    see when you start ECCE for the first time.
    [Moving off the per-user data server](per-user-data-server.md): the data
-   server ECCE starts in your own account is deprecated (removed in 9.8).
+   server ECCE starts in your own account is deprecated (removed in 9.9).
 2. [Importing a structure](importing-a-structure.md): open a structure file
    or take one from the Structure Library, with no compute machine and no
    code installed.
@@ -85,6 +85,8 @@ describe what you did and what happened.
    [A GROMACS calculation from your own files](gromacs-calculation-from-files.md):
    a single calculation made from a .mdp, a structure and a topology, or from
    a ready .tpr, that hands its final frame to other codes and takes theirs.
+   [A membrane, step by step](gromacs-membrane.md): a DPPC membrane of Martini
+   beads, its area per lipid and its thickness, and what cholesterol does to it.
 7. [Molecules for teaching](molecules-for-teaching.md): the small molecules
    of a first laboratory, ready in the Structure Library at their measured
    bond lengths.

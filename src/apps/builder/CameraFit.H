@@ -1,9 +1,11 @@
-// One camera framing for the pocket views (the Poses panel's Pocket view and
-// the binding-pocket picker), so the two cannot drift apart.
+// Camera placement shared by panels: one framing for the pocket views (the
+// Poses panel's Pocket view and the binding-pocket picker), so the two cannot
+// drift apart.
 #ifndef CAMERAFIT_H
 #define CAMERAFIT_H
 
 #include "inv/SbBox.H"
+#include "inv/SbLinear.H"
 
 class SGViewer;
 

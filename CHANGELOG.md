@@ -5,7 +5,7 @@ Full notes, and the packages, are on the [releases page](https://github.com/Frie
 ## What's new in 9.0
 
 9.0.0 is the first release of the 9 series (after the previews 9.0.0-alpha.1 to alpha.10,
-beta.1 and beta.2); 8.18.x continues with bug fixes only. 9.x does not interoperate with 8.x;
+beta.1 and beta.2). ECCE 8 ended with 8.18.15. 9.x does not interoperate with 8.x;
 see [Upgrading from 8.x](GETTING_STARTED.md#upgrading-from-8x).
 
 * **Two packages**, `ecce-client` and `ecce-server`
@@ -94,6 +94,7 @@ releases, and why each fix was made, are in `docs/HISTORY.md`.
 
 | 9.x | 8.x (bug fixes) |
 |---|---|
+| **v9.7.1** — a basis set given to one atom stays with that atom (#1105); core potentials of LANL2TZ, LANL08 and relatives in NWChem inputs with exponents (#1487); symmetry numbers of D4h, S4, S8, C9 and D9 (#1486); crash on the trace of a repeated cell (#1430); GROMACS: mineral settings only for endless structures (#1488); one atom without a core potential (#1490) |  |
 | **v9.7.0** — docking a molecule of your own has a starting point and set-up says what the structure needs (waters, hydrogens, the second ligand copy, the search box); no Perl on the client or the data server; the Builder reads SDF/MOL, MOL2, PDBQT, PDBx/mmCIF and any Open Babel format; coordination polyhedra; opt-in remote job submission from a data server (#1451); see docs/release-notes-9.7.0.md |  |
 | **v9.6.1** — a bug-fix release for 9.6.0: dragging in the Organizer tree works again, six places that acted on a tool's hidden frame while it was a tab (the Servers menu, the Builder's saved geometry and measurement popups, the theory/runtype dialog, the MD tools' positions), a crash when an atom was dragged with two Builder tabs open (#1306), an unattended launch with no stored run directory (ecce-rerun, scripts), Generate Bonds after a save going untracked (#1308), a Viewer marking an unedited Builder modified (#1307), docking poses opening at once with readable labels (#1293); see docs/release-notes-9.6.1.md |  |
 | **v9.6.0** — one program with tabs on Windows, macOS and Linux, the default (#983, #1067), one icon and menu bar, single instance and file types (#1069); built-in broker for local sessions, no Mosquitto needed on a client (#990, #1007); Set-up tab with basis panel and Launch panel (#1063, #1269); Preferences > Codes (#1049); counterpoise single points (#1091); NPA charges; Cut Cluster (#1033); stress tensor view (#1015); JCAMP-DX spectra (#986); see docs/release-notes-9.6.0.md |  |

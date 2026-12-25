@@ -33,6 +33,22 @@ public:
   virtual long spawnDetached(const std::string& script, std::string& error,
                              const std::string& logFile = "") = 0;
 
+  // While one exists, a script goes out at most once: submitting a job twice
+  // starts it twice.  A connection that ends under the script then sets
+  // lost() instead of being opened again for a second attempt.
+  class Once {
+  public:
+    explicit Once(Transport* t) : p_t(t) { if (t) { t->p_once = true; t->p_lost = false; } }
+    ~Once() { if (p_t) p_t->p_once = false; }
+    Once(const Once&) = delete;
+    Once& operator=(const Once&) = delete;
+  private:
+    Transport* p_t;
+  };
+  // Whether the last script sent under Once may have run without its result
+  // reaching this side.
+  bool lost() const { return p_lost; }
+
   void setDir(const std::string& dir) { p_dir = dir; }
   const std::string& dir() const { return p_dir; }
   // Every variable set or removed here, as text to compare with.
@@ -46,6 +62,8 @@ protected:
   std::string withDir(const std::string& script) const;
 
   std::string p_dir;
+  bool p_once = false;
+  bool p_lost = false;
   std::map<std::string, std::string> p_env;
   std::map<std::string, bool> p_unset;
 };

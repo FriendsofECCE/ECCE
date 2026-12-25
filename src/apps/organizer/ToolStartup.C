@@ -3,6 +3,7 @@
  *
  * Feedback while a tool starts (#1071), see ToolStartup.H.
  */
+#include <algorithm>
 #include <cstdlib>
 
 #include "wx/app.h"
@@ -23,6 +24,9 @@ namespace {
 
 const long SHOW_AFTER = 1500;    // ms until the small window
 const long GIVE_UP_AFTER = 30000;
+// A tool of this program opens in the event loop, which then draws nothing
+// and gets no notices: time in which no tick came is not the tool's silence.
+const long LONGEST_TICK = 500;
 
 // ECCE_TEST_TOOL_DELAY=<ms>: up() is held back that long since begin(),
 // so a test can see the slow-start window with any tool.
@@ -106,20 +110,57 @@ bool ToolStartup::begin(const string& app, const string& label,
   p_launches++;
   setBusy(true);
   refresh();
-  if (!p_entries.empty() && !p_timer.IsRunning()) p_timer.Start(100);
+  if (!p_entries.empty() && !p_timer.IsRunning()) {
+    p_lastTick = wxGetLocalTimeMillis().GetValue();
+    p_timer.Start(100);
+  }
   return true;
+}
+
+
+int ToolStartup::find(const string& app, const string& key) const
+{
+  int hit = -1;
+  for (size_t i = 0; i < p_entries.size(); i++) {
+    if (p_entries[i].app != app) continue;
+    if (p_entries[i].url == key) return (int)i;
+    if (hit < 0) hit = (int)i;
+  }
+  return hit;
+}
+
+
+void ToolStartup::sign(const string& app, const string& url, bool alive)
+{
+  const int i = find(app, normal(url));
+  if (i < 0) return;
+  Entry& e = p_entries[i];
+  if (!alive) {
+    if (e.timedOut) return;
+    giveUp(e);
+  } else {
+    e.quiet = 0;
+    if (!e.timedOut) return;
+    e.timedOut = false;
+    e.slow = true;
+    setBusy(true);
+  }
+  refresh();
+}
+
+
+void ToolStartup::giveUp(Entry& e)
+{
+  e.timedOut = true;
+  e.hushed = false;
+  p_last = "timed out";
+  if (starting() == 0) setBusy(false);
 }
 
 
 void ToolStartup::up(const string& app, const string& url)
 {
-  string key = normal(url);
-  int hit = -1;
-  for (size_t i = 0; i < p_entries.size(); i++) {
-    if (p_entries[i].app != app) continue;
-    if (p_entries[i].url == key) { hit = (int)i; break; }
-    if (hit < 0) hit = (int)i;
-  }
+  const int hit = find(app, normal(url));
   if (hit < 0) return;
   long held = testDelay() -
               (wxGetLocalTimeMillis().GetValue() - p_entries[hit].started);
@@ -146,19 +187,28 @@ void ToolStartup::tick(wxTimerEvent&)
       finish(i);
       return;
     }
+  const long passed = std::min(now - p_lastTick, LONGEST_TICK);
+  p_lastTick = now;
   bool changed = false;
-  for (Entry& e : p_entries)
-    if (!e.timedOut && now - e.started >= GIVE_UP_AFTER) {
-      e.timedOut = true;
-      p_last = "timed out";
+  for (Entry& e : p_entries) {
+    if (e.timedOut) continue;
+    if (!e.deferred) e.quiet += passed;
+    if (e.quiet >= GIVE_UP_AFTER) {
+      giveUp(e);
+      changed = true;
+    } else if (!e.slow && now - e.started >= GIVE_UP_AFTER) {
+      e.slow = true;
       changed = true;
     }
-  if (changed && starting() == 0) setBusy(false);
+  }
   if (changed) refresh();
   else if (p_frame && p_frame->IsShown()) { if (p_gauge->IsShown()) p_gauge->Pulse(); }
   else if (starting() > 0)
     for (const Entry& e : p_entries)
-      if (!e.timedOut && now - e.started >= SHOW_AFTER) { refresh(); break; }
+      if (!e.timedOut && !e.hushed && now - e.started >= SHOW_AFTER) {
+        refresh();
+        break;
+      }
 }
 
 
@@ -177,6 +227,8 @@ void ToolStartup::refresh()
   if (cur && cur->askedAgain)
     status = "The " + what + " is already opening, so this second request "
              "is not needed.";
+  else if (cur && cur->slow)
+    status = "The " + what + " is still starting\xE2\x80\xA6";
   else if (cur)
     status = "Opening the " + what + "\xE2\x80\xA6";
   else if (dead)
@@ -190,10 +242,12 @@ void ToolStartup::refresh()
   if (serial != p_refreshes) return;
 
   long now = wxGetLocalTimeMillis().GetValue();
-  if (cur && now - cur->started >= SHOW_AFTER) {
+  if (cur && !cur->hushed && now - cur->started >= SHOW_AFTER) {
     showWindow();
-    p_text->SetLabel(wxString::FromUTF8(("Starting the " + cur->label +
-                                         "\xE2\x80\xA6").c_str()));
+    p_text->SetLabel(wxString::FromUTF8(
+        (cur->slow ? "The " + cur->label + " is still starting. This can take "
+                     "a while on a busy computer."
+                   : "Starting the " + cur->label + "\xE2\x80\xA6").c_str()));
     p_gauge->Show(true);
   } else if (dead && !cur) {
     showWindow();
@@ -239,6 +293,7 @@ void ToolStartup::dismiss()
   bool note = false;
   for (size_t i = p_entries.size(); i-- > 0;)
     if (p_entries[i].timedOut) { p_entries.erase(p_entries.begin() + i); note = true; }
+    else p_entries[i].hushed = true;
   hideWindow();
   if (note && starting() == 0) { p_status.clear(); p_setStatus(""); }
 }

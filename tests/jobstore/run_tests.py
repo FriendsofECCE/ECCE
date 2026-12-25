@@ -83,6 +83,38 @@ def main():
     if r.returncode != 0:
         return r.returncode
 
+    # WireframeDepth: the wireframe's fade and its water marks (#1005)
+    out = os.path.join(HERE, "testWireframeDepth.bin")
+    r = subprocess.run(["g++", "-O2", "-w", "-std=c++17",
+                        "-I", os.path.join(ROOT, "src", "inv", "moiv"),
+                        os.path.join(HERE, "testWireframeDepth.C"), "-o", out])
+    if r.returncode != 0:
+        print("BUILD FAILED", file=sys.stderr)
+        return 1
+    r = subprocess.run([out])
+    try:
+        os.remove(out)
+    except OSError:
+        pass
+    if r.returncode != 0:
+        return r.returncode
+
+    # HeldValues: Geometry Constraints against the final structure (#1514)
+    out = os.path.join(HERE, "testHeldValues.bin")
+    r = subprocess.run(["g++", "-O2", "-w", "-std=c++17",
+                        "-I", os.path.join(ROOT, "include"),
+                        os.path.join(HERE, "testHeldValues.C"), "-o", out])
+    if r.returncode != 0:
+        print("BUILD FAILED", file=sys.stderr)
+        return 1
+    r = subprocess.run([out, FIXTURES])
+    try:
+        os.remove(out)
+    except OSError:
+        pass
+    if r.returncode != 0:
+        return r.returncode
+
     # StalledRule: when a running job's silent output is called stalled (#769)
     out = os.path.join(HERE, "testStalledRule.bin")
     r = subprocess.run(["g++", "-O2", "-w", "-std=c++17",

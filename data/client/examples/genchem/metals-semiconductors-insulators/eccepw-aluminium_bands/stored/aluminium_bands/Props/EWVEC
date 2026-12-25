@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvector name="EWVEC" rowLabel="Wave Step" rows="1" units="Hartree">
+
+  <step number="1">-2.3176123501</step>
+  <step number="2">-2.3177594307</step>
+  <step number="3">-2.3177721758</step>
+  <step number="4">-2.3177724726</step>
+  <step number="5">-2.3177724729</step>
+  <step number="6">-2.3177724729</step>
+
+</tsvector>

@@ -11,8 +11,12 @@
 
 #include "dsm/ResourceDescriptor.H"
 
-#include "wxgui/ewxPanel.H"
+#include <wx/scrolwin.h>
 
+#include "wxgui/ewxStyledWindow.H"
+
+
+#include "PlotRoom.H"
 
 class Builder;
 class IPropCalculation;
@@ -23,7 +27,7 @@ class wxCustomButton;
 /**
  * The main interface for any GUI displaying calculation properties.
  */
-class PropertyPanel : public ewxPanel
+class PropertyPanel : public wxScrolledWindow, public ewxStyledWindow
 {
   DECLARE_DYNAMIC_CLASS(PropertyPanel)
 
@@ -97,6 +101,8 @@ class PropertyPanel : public ewxPanel
     // getters
     PropertyPanelDescription* getDescription() const;
     IPropCalculation* getCalculation() const;
+    //  The calculation's name, for ExportFileDialog; empty without one.
+    std::string exportCalculation() const;
     bool needsInitialization() const;
     bool needsRefresh() const;
     //  The registry holds every panel in the process; in one program
@@ -130,8 +136,24 @@ class PropertyPanel : public ewxPanel
     void setPaneMinHeight(int height);
     virtual void SetMinSize(const wxSize& size) override;
 
+    /**
+     * A panel with a plot (PlotWindow.H) scrolls when it is too low for its
+     * content, and its first plot then comes first, at a height that can be
+     * read.  Other panels are laid out at the size of their pane.
+     */
+    virtual bool Layout() override;
+    /** Whether content higher than the pane is scrolled to when no plot shows;
+        otherwise it is squeezed into the pane. */
+    virtual bool scrollsWithoutPlot() const { return false; }
+    virtual wxSize GetBestVirtualSize() const override;
+    /** Height at which the first plot is in view without scrolling; -1 without one. */
+    int plotRoomHeight() const { return p_plotRoom; }
+
   protected:
     virtual void initialize();
+    virtual wxSize DoGetBestSize() const override;
+    //  A click in a plot must not move it.
+    virtual bool ShouldScrollToChildOnFocus(wxWindow *child) override;
 
   private:
     PropertyPanelDescription *p_description;
@@ -142,6 +164,10 @@ class PropertyPanel : public ewxPanel
     bool p_needsInitialization;
     bool p_needsRefresh;
     int p_paneMinHeight;
+    int p_plotRoom = -1;
+    int p_contentHeight = 0;     // what the content needs, 0 when it does not scroll
+    bool p_inLayout = false;
+    PlotRoom::Order p_order;
 
     static set<PropertyPanel*> p_allPropertyPanels;
     static map<string, set<PropertyPanel*> > p_propertyPanels;

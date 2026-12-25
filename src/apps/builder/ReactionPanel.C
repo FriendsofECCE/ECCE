@@ -1,10 +1,12 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "wxgui/GridSelection.H"
 #include "wxgui/EnergyUnitPref.H"
+#include "wxgui/ExportFileDialog.H"
+#include "wxgui/GibbsTreatmentPref.H"
 #include <wx/button.h>
 #include <wx/choice.h>
-#include <wx/filedlg.h>
 #include <wx/grid.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
@@ -194,6 +196,7 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
   GetSizer()->Add(p_text, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
 
   p_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(1, 120));
+  readableSelection(p_grid);
   p_grid->CreateGrid(0, 5);
   p_grid->EnableEditing(false);
   p_grid->SetDefaultCellFont(p_grid->GetDefaultCellFont().Smaller());
@@ -228,14 +231,47 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
   const std::string product = pickOf(g, "ES.Runtype.GeomOpt.QSTProduct",
                                      "ES.Runtype.NEB.Product");
   delete g;
-  RxnState s[3];
+  RxnState *s = p_states;
   s[RXN_REACTANT] = gatherPick(reactant, "reactant");
   s[RXN_TS] = gather(self, self ? self->getURL().getFilePathTail() : "");
   s[RXN_PRODUCT] = gatherPick(product, "product");
-  p_result = rxnAnalyse(s);
+  p_urls = {reactant, self ? self->getURL().toString() : std::string(), product};
+  GibbsTreatmentPref::follow(this, [this] {
+    analyse();
+    fill();
+  });
+  analyse();
 
   fill();
   return true;
+}
+
+void ReactionPanel::analyse()
+{
+  RxnState s[3] = {p_states[0], p_states[1], p_states[2]};
+  p_result = rxnAnalyse(s);
+  bool haveG = p_result.ok();
+  std::vector<double> kelvin, G;
+  for (const RxnState& r : s) {
+    haveG = haveG && r.thermo;
+    kelvin.push_back(r.temperature);
+  }
+  if (!haveG) return;
+  const RxnLevel own = p_result.levels.back();
+  const std::string cli = GibbsTreatmentPref::get();
+  if (!thermoGibbs(p_urls, kelvin, cli, G)) {
+    p_result.notes.push_back("G is the program's own value, with its own treatment of "
+                             "low frequencies.");
+    return;
+  }
+  for (int i = 0; i < 3; i++) s[i].gibbs = G[i];
+  p_result = rxnAnalyse(s);
+  char text[96];
+  snprintf(text, sizeof text, "barrier %.1f, reaction %.1f kJ/mol.",
+           rxnToUnit(own.barrier(), EnergyUnitChoice::KJ),
+           rxnToUnit(own.reaction(), EnergyUnitChoice::KJ));
+  p_result.notes.push_back("G: low frequencies treated with " + thermoTreatmentLabel(cli) +
+                           ". The program's own G: " + text);
 }
 
 void ReactionPanel::fill()
@@ -334,11 +370,8 @@ bool ReactionPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit)
 
 void ReactionPanel::OnExport(wxCommandEvent&)
 {
-  IPropCalculation *calc = getCalculation();
-  wxFileDialog dlg(this, "Export reaction energies", wxEmptyString,
-                   wxString::FromUTF8(calc ? calc->getURL().getFilePathTail().c_str() : "reaction") +
-                   "-energies.csv", "CSV files (*.csv)|*.csv",
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export reaction energies", exportCalculation(), "energies",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(dlg.GetPath(), EnergyUnitPref::selected(p_unit)))
     wxMessageBox("The file could not be written.", "Export reaction energies",

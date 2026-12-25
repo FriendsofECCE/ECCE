@@ -53,6 +53,10 @@ int main()
   p.clear(); p.push_back(1); p.push_back(2);                  // H H not bonded
   r = orderConstraintAtoms(frag, p);
   check(r.needsConfirm, "bond H-H not bonded: confirm");
+  const std::string asked = constraintQuestion(r, false);
+  check(asked.find("Constrain the distance H2") != std::string::npos &&
+        asked.find("Add") == std::string::npos,
+        "the question speaks of the constraint, not of adding a bond: " + asked);
   p.clear(); p.push_back(0); p.push_back(4);
   r = orderConstraintAtoms(frag, p);
   check(!r.needsConfirm, "bond N-X (bonded dummy) needs no confirmation");

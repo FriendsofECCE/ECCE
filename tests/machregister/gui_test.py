@@ -206,6 +206,11 @@ def clean(p, what, done=True):
           what + (": " + "; ".join(fails[:3]) if fails else
                   "" if "script done" in p.stdout or not done else
                   ": did not finish\n" + p.stdout[-800:]))
+    if fails:
+        #  Which command went wrong, and what the program said around it.
+        lines = p.stdout.splitlines()
+        at = lines.index(fails[0])
+        print("\n".join("      | " + l for l in lines[max(0, at - 15):at + 5]))
 
 
 def user_mode(tmp, display, build):
@@ -356,6 +361,7 @@ select cluster
 tab queues
 set queue short
 expect field q-defprocs 0
+expect column q-maxgpus q-maxmem
 set q-defprocs 4
 set q-defwall 0.5
 set q-defmem 8
@@ -1093,7 +1099,7 @@ def job_script_tab(tmp, display, build, mode):
     setup_src = "the ECCE server" if remote else "the site"
     site = "from server" if remote else "from site"
     yours = "site value" if admin else "your value"
-    hdr_label = "%s: #SBATCH --partition=$queue... \u2014 text here replaces it" % (
+    hdr_label = "%s: #SBATCH --partition=$queue... \u2014 text in the box replaces it" % (
         "Default" if admin else "Site")
 
     if admin:
@@ -1256,6 +1262,7 @@ select cluster
 tab job
 set blk:wrapup 'echo unsaved'
 answer cancel
+expect enabled edit-file 1
 click edit-file
 expect raw-dialog 0
 expect dirty 1
@@ -2419,6 +2426,58 @@ quit
         s.stop()
 
 
+#  The least client width allowed at the default font (#658).
+LEAST_WIDTH = 900
+
+
+def layout(tmp, display, build):
+    """No tab asks for a wide window, and at the least width every number
+    box, button and field is whole and inside its tab."""
+    print("layout: the window can be narrow and nothing is cut off")
+    e = Env(tmp, "layout")
+    write(os.path.join(e.sc, "CONFIG.cluster"),
+          read(os.path.join(e.sc, "CONFIG.cluster")) +
+          "Slurm {\n#SBATCH --mail-type=END,FAIL --mail-user=someone@example.org"
+          " --comment=long\n}\n"
+          "setup {\nmodule load GCC/13.2.0 OpenMPI/4.1.6 and/some/other/modules\n}\n"
+          "nwchem_setup {\nmodule load NWChem/7.2.2 on a rather long line of "
+          "text for one row\n}\n")
+    write(os.path.join(e.ue, "CONFIG.cluster"),
+          "NWChem: /cluster/software/NWChem/7.2.2-intel-2023a/bin/nwchem\n"
+          "singleConnect: yes\n")
+    tabs = ""
+    for tab in ("machine", "connection", "codes", "job", "queues"):
+        tabs += "tab %s\nwait 300\nexpect page-whole 1\n" % tab
+        if tab == "codes":
+            for code in ("MLP", "QuantumESPRESSO", "GROMACS", "NWChem"):
+                tabs += "code %s\nwait 200\nexpect page-whole 1\n" % code
+    p = run(display, build, e, """
+expect min-width-under %(w)d
+select cluster
+wait 500
+tab codes
+click code:showhidden
+expect code-listed MLP 1
+expect min-width-under %(w)d
+expect list-whole 1
+%(tabs)s
+resize 100 600
+wait 300
+expect list-whole 1
+%(tabs)s
+expect min-width-under %(w)d
+resize 1200 700
+wait 300
+%(tabs)s
+expect min-width-under %(w)d
+quit
+""" % {"w": LEAST_WIDTH, "tabs": tabs})
+    clean(p, "at most %d wide, all five tabs whole at the least width and at "
+             "1200" % LEAST_WIDTH)
+    for l in sorted(set(l for l in p.stdout.splitlines() if "least client" in l)):
+        print("        " + l)
+
+
 def snapshots(tmp, display, build, out):
     print("snapshots")
     os.makedirs(out, exist_ok=True)
@@ -3138,6 +3197,7 @@ def main():
             test_submission(tmp, disp, build)
             account_required(tmp, disp, build)
             machine_tab_and_modules(tmp, disp, build)
+            layout(tmp, disp, build)
             kebnekaise_roundtrip(tmp, disp, build)
     finally:
         disp.__exit__(None, None, None)

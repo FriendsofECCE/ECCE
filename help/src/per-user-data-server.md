@@ -1,8 +1,8 @@
 # Moving off the per-user data server
 
 The per-user data server is deprecated in ECCE 9.7.1 and will be removed in
-ECCE 9.8. This is the data server that ECCE starts for you on your own
-computer, in your own account (`~/.ECCE/dataserver`). From 9.8, ECCE keeps
+ECCE 9.9 (9.7 said 9.8). This is the data server that ECCE starts for you on your own
+computer, in your own account (`~/.ECCE/dataserver`). From 9.9, ECCE keeps
 your calculations either in a folder on this computer (local data, the
 default for new users since 9.5) or on a central server that an
 administrator runs for a group.
@@ -16,7 +16,7 @@ connect to it with `ecce -remote` work as before.
 You do if ECCE asks for your data server login when it starts and the
 **Server:** in the login window is `localhost`. ECCE then also shows a
 message once, "The per-user data server is deprecated", and
-`ecce-dataserver-start` prints a line about it at every start. Until 9.8 your
+`ecce-dataserver-start` prints a line about it at every start. Until 9.9 your
 projects stay where they are and ECCE works as before.
 
 ## Before you move

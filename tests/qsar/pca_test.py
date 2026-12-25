@@ -2,7 +2,7 @@
 """PCA of scripts/ecce_qsar_chemo.py and `ecce-qsar pca` (#961).
 
 Oracles: an eigen-decomposition of the covariance matrix and a NIPALS loop
-written here (the library uses an SVD), tabulated F quantiles, scipy and
+written here (the library turns the table's rows, Jacobi), tabulated F quantiles, scipy and
 scikit-learn where installed, and data of known rank for the cross-validation.
 """
 import csv
@@ -17,8 +17,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
-import ecce_qsar_chemo as CH  # noqa: E402
+import qsar_arrays as CH  # noqa: E402
 
 fails = []
 
@@ -118,6 +117,10 @@ check(mo["dmodx"][5] > mo["dmodx_limit"] and mo["dmodx"].argmax() == 5, "outlier
 check(np.allclose(CH.pca_project(m, X), m["scores"], atol=1e-8), "projection reproduces scores")
 for sc in ("pareto", "ctr", "none"):
     CH.pca_model(X, sc, 2, 0)
+
+# a table with fewer directions than columns gives only the components it has
+low = CH.pca_model(np.c_[X[:, :3], X[:, 0] - X[:, 1], X[:, 2] * 2], "uv", 5, 7)
+check(low["ncomp"] == 3 and abs(low["r2x_cum"][-1] - 1) < 1e-12, "three directions in five columns: %d" % low["ncomp"])
 
 # the command
 tmp = tempfile.mkdtemp(prefix="qsar-pca-")

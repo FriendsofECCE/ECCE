@@ -10,8 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from prepared_test import MD, check, make, system    # noqa: E402
-from stages_test import BASE, commands    # noqa: E402
-from systems import run    # noqa: E402
+from stages_test import BASE, CRYSTAL, commands    # noqa: E402
+from systems import deck, run, thermo    # noqa: E402
 
 STAGES = dict(Ensemble='NVT', Temperature=300, TimeStep=1, StageMinimise=1, MaxSteps=100, StageHeating=1, HeatingSteps=400,
               StageEquilibrate=1, EquilibrationSteps=1600, Steps=400, ThermoEvery=100, FrameEvery=200, Restrain=1)
@@ -29,7 +29,7 @@ def decks(top):
         'run 100 upto', 'unfix ecce_spring1', 'run 200 upto', 'unfix ecce_spring2', 'run 300 upto', 'unfix ecce_spring3', 'run 400 upto']
           and text.count('spring/self 0.5975143403') == 4, 'a quarter goes after each quarter', text)
     text, _ = commands(top, **dict(argon, RestrainRelease='never', StageEquilibrate=0))
-    check(text and 'unfix' not in text and 'spring1' in text, 'kept to the end', text)
+    check(text and 'unfix' not in text and 'fix ecce_spring_' in text, 'kept to the end', text)
     text, err = commands(top, **dict(argon, ContinueFrom='/x'))
     check(text and 'spring' not in text, 'a continued run is past them', err or text)
     for more, words in ((dict(RestrainNumbers='1-9999'), 'numbers from 1 to'), (dict(RestrainNumbers=''), 'no atoms are left'),
@@ -37,6 +37,30 @@ def decks(top):
                         (dict(RestrainAtoms='all heavy atoms but water and ions'), 'by number'), (dict(Stretch=1), 'one of the two')):
         text, err = commands(top, **dict(argon, **more))
         check(not text and words in err, 'refused: %s' % more, err or text)
+
+
+def continued(top):
+    """Springs that stay: a continued run ties the atoms to where the first run
+    did, and atoms that were free before to where it starts itself."""
+    lmp = shutil.which('lmp')
+    if not lmp:
+        return
+    argon = dict(BASE, Ensemble='NVT', Temperature=80, TimeStep=2, Steps=2000, ThermoEvery=100, WriteRestart=1, Restrain=1,
+                 RestrainAtoms='atoms by number', RestrainNumbers='1-20', RestrainRelease='never', RestrainForce=20)
+
+    def energies(name, **more):
+        text, err = deck(top / name, CRYSTAL[0], CRYSTAL[1], MD, **dict(argon, **more))
+        if 'ContinueFrom' in more:
+            shutil.copy(str(top / 'tied/lammps.restart.end'), str(top / name / 'lammps.continue'))
+        code, log, out = run(lmp, top / name, text or '')
+        check(code == 0, 'the run ' + name, err + out[-500:])
+        return [r['PotEng'] for r in thermo(log)] or [0]
+    end = energies('tied')[-1]
+    same = energies('same', ContinueFrom='x', Steps=100)[0]
+    check(abs(same - end) < 1e-3, 'the springs of a continued run have the places of the first run', (end, same))
+    # At their places the springs have no energy, so the potential energy falls.
+    more = energies('more', ContinueFrom='x', Steps=100, RestrainNumbers='1-25')[0]
+    check(end - 20 < more < end - 0.02, 'other atoms are tied to where the continued run starts', (end, more))
 
 
 def protein(top):
@@ -71,6 +95,7 @@ def main():
     top = Path(tempfile.mkdtemp(prefix='lammps-restraints-'))
     try:
         decks(top)
+        continued(top)
         protein(top)
     finally:
         shutil.rmtree(str(top), ignore_errors=True)

@@ -54,7 +54,7 @@ Usage: ecce-diagnose [-o directory] [run-directory]
 
 Collects what is needed to diagnose an ECCE problem into one file,
 ecce-diagnostics-<host>-<time>.txt (in the current directory unless -o
-says otherwise). It changes nothing and collects no passwords, but the
+says otherwise). It changes nothing and masks passwords, but the
 file contains host names, user names and paths: read it before
 attaching it to an issue.
 
@@ -92,7 +92,75 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # Shell startup files and the environment are where people keep API
 # tokens.  Everything from either is passed through this before it is
 # written, so a diagnostic file can be sent to someone else.
-mask() { sed -E 's/((PASS|PASSWD|PASSWORD|SECRET|TOKEN|APIKEY|API_KEY|AUTH)[A-Z_]*[ ]*[=:][ ]*).*/\1<masked>/I; s/(sk-|hf_|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_\/+-]{8,}/<masked>/g' ; }
+# util/SecretMask.H holds the same rules for the archive ECCE makes;
+# tests/reportproblem/masking.txt runs through both.
+#
+# awk takes out private keys, also one whose first line was cut off, and
+# lines too long for sed. In sed, \001 inside a harmless word (author, compass,
+# PWD) and \002 after one keep the rules below from matching it; its first line
+# passes on at once what no rule can match, most of a log. LC_ALL=C: the
+# sed of macOS stops at a byte that is not UTF-8.
+mask() (
+  set -o pipefail
+  export LC_ALL=C
+  m=$'\001' e=$'\002' b='[[:blank:]]' w=$'[A-Za-z0-9_\001-]' n=$'[^A-Za-z0-9_\001-]'
+  secret="((pass|secret|token|credential|cookie|auth)$w*|pwd|pw|key)"
+  pw='(password|passwd|passphrase)'
+  # one argument as a shell reads it; a quote left open runs to the end
+  dq='"([^"\]|\\.)*(\\?$|")' sq="'[^']*('|\$)"
+  arg="($dq|$sq|\\\\$b|[^[:blank:]\"'=:])($dq|$sq|\\\\$b|[^[:blank:]\"'])*"
+  plain="s/(^|[^A-Za-z])(au|pa|bypa|compa|bypas|compas|monk|donk|turk|hock|jock|np|ap|lap|flap)(thor|thors|thored|thoring|thority|thorities|thoritative|s|ssed|sses|ssing|ssive|ssively|ssage|ssages|ssivated|ssivation|ey|w)([^A-Za-z]|\$)/\\1\\2$m\\3\\4/Ig"
+  words='is|are|was|were|has|have|had|for|of|on|in|to|or|and|not|no|from|with|by|at|as|if|the|must|may|can|cannot|will|should|needs|required|incorrect|wrong|invalid|expired|changed|accepted|rejected|failed|missing|empty|protected|authentication|auth|file|files|prompt|dialog|field|entry|login'
+  prose="s/(^|$n)$pw($b+($words)($n|\$))/\\1\\2$e\\3/Ig"
+  awk '
+    function release(as,  i) {
+      for (i = 1; i <= held; i++) print (as == "" ? line[i] : as)
+      held = 0
+    }
+    BEGIN { gone = "<masked>" }
+    length($0) > 65536 {
+      release(index($0, "PRIVATE KEY") ? gone : "")
+      print "(a line of " length($0) " characters, left out)"; next
+    }
+    inkey { print gone; if (/----[- ]END .*PRIVATE KEY/) inkey = 0; next }
+    /----[- ]BEGIN .*PRIVATE KEY/ {
+      release(""); print gone
+      inkey = !/----[- ]BEGIN .*----[- ]END .*PRIVATE KEY/; next
+    }
+    /----[- ]END .*PRIVATE KEY/ { release(gone); print gone; next }
+    length($0) < 200 && /^[ \t]*[A-Za-z0-9+\/=][A-Za-z0-9+\/=]+[ \t\r]*$/ {
+      line[++held] = $0; next
+    }
+    { release("") }
+    { print }
+    END { release("") }' |
+  sed -E \
+    -e '/:\/\/|sk-|hf_|gh[a-z]_|github_pat_|glpat-|xox|akia|eyj|pass|secret|token|credential|cookie|auth|bearer|pw|key/I!b' \
+    -e "s#(://[^/:[:blank:]]*:)[^/[:blank:]]+@#\\1<masked>@#g" \
+    -e 's#(^|[^A-Za-z0-9])(sk-|hf_|gh[a-z]_|github_pat_|glpat-|xox[a-z]-|AKIA|eyJ)[A-Za-z0-9_/+.-]{8,}#\1<masked>#g' \
+    -e "s/^([^A-Za-z0-9_-]*$pw$b+)[^[:blank:]=:].*/\\1<masked>/I" \
+    -e "$plain" -e "$plain" \
+    -e "s/(^|[^A-Za-z])(pa|pubkey|preferred)(sswordau|au)(thentications?)/\\1\\2$m\\3$m\\4/Ig" \
+    -e "s/(^|[^A-Za-z0-9_-])(-*(old)?pw)(d)([^A-Za-z0-9_-]|\$)/\\1\\2$m\\4\\5/Ig" \
+    -e "$prose" -e "$prose" \
+    -e "s/([A-Za-z0-9_])(::~?[A-Za-z0-9_]+[(])/\\1$e\\2/g" \
+    -e "s/($secret\\\\*[\"']?$b*[=:]$b*)[^[:blank:]].*/\\1<masked>/I" \
+    -e "s/((^|$n)(-$w*$secret|bearer|$pw)$b+)$arg/\\1<masked>/Ig" \
+    -e "s/[$m$e]//g"
+)
+# The last 2 MiB of a log, as in the Windows version. Never from the middle of
+# a line: the name that marks a secret may be in the half that is gone.
+LOG_MAX=2097152
+last_part() {
+  local size
+  size=$(wc -c < "$1" | tr -d ' ')
+  if [ "${size:-0}" -gt $LOG_MAX ]; then
+    echo "(only the end of this file of $size bytes)"
+    tail -c $LOG_MAX "$1" | LC_ALL=C sed 1d
+  else
+    cat "$1"
+  fi
+}
 
 : > "$OUT"
 note "ECCE diagnostics"
@@ -181,7 +249,7 @@ note "    authcache_* files hold credentials and are never read)"
 shell_run "ls -la --time-style=long-iso \"$RH\"/.ECCE/broker_* \"$RH\"/.ECCE/authcache_* \"$RH\"/.ECCE/session_* \"$RH\"/.ECCE/mosquitto.pid \"$RH\"/.ECCE/.gateway.lock \"$RH\"/.ECCE/waiting 2>&1"
 for f in "$RH"/.ECCE/broker_* "$RH"/.ECCE/session_*; do
   [ -r "$f" ] || continue
-  note ""; note "--- $f"; mask < "$f" >> "$OUT" 2>&1
+  note ""; note "--- $f"; last_part "$f" | mask >> "$OUT" 2>&1
 done
 note ""
 note "--- session leases (an ECCE program of a session holds one while alive)"
@@ -277,7 +345,7 @@ for t in python3 httpd apache2 mosquitto ssh flock nohup env sed awk; do
                                    || note "$t -> NOT FOUND"
 done
 note ""
-have python3 && shell_run "python3 -c 'import wx; print(\"wxPython\", wx.version())' 2>&1 | tail -1"
+have python3 && shell_run "python3 -c 'import wx; print(\"wxPython\", wx.version())' 2>/dev/null || echo 'wxPython: none (only a code pack with a Python window needs it)'"
 note ""
 note "Computational codes on PATH:"
 for c in nwchem g16 orca mopac pw.x gmx cp2k; do
@@ -305,7 +373,7 @@ say "Environment"
 # leftovers, an ECCE_* override someone set years ago and forgot -- none
 # of these would be asked for by name, and any of them can be the cause.
 # Anything password-shaped is masked.
-shell_run "env | sort | sed -E 's/^([^=]*(PASS|PASSWD|PASSWORD|SECRET|TOKEN|KEY|AUTH)[^=]*)=.*/\\1=<masked>/I' | mask"
+shell_run "env | sort | LC_ALL=C sed -E 's/^([^=]*(PASS|PASSWD|PASSWORD|SECRET|TOKEN|KEY|AUTH)[^=]*)=.*/\\1=<masked>/I' | mask"
 
 # ---------------------------------------------------------------- security
 say "Security frameworks"
@@ -361,11 +429,11 @@ shell_run "ls -la \"\$HOME\"/.ECCE/*.log \"\$HOME\"/.ECCE/mosquitto.out \"\$HOME
 for f in "$HOME"/.ECCE/*.log "$HOME"/.ECCE/mosquitto.out "$HOME"/.ECCE/mosquitto.conf \
          "$HOME"/.ECCE/dataserver/logs/error_log "$HOME"/.ECCE/dataserver/httpd.conf; do
   [ -r "$f" ] && [ -s "$f" ] || continue
-  note ""; note "--- $f (last 80 lines)"; tail -80 "$f" | mask >> "$OUT" 2>&1
+  note ""; note "--- $f (last 80 lines)"; last_part "$f" 2>&1 | tail -80 | mask >> "$OUT" 2>&1
 done
 if [ -r /var/log/mosquitto/mosquitto.log ]; then
   note ""; note "--- /var/log/mosquitto/mosquitto.log (system broker, last 40 lines)"
-  tail -40 /var/log/mosquitto/mosquitto.log | mask >> "$OUT" 2>&1
+  last_part /var/log/mosquitto/mosquitto.log | tail -40 | mask >> "$OUT" 2>&1
 fi
 have systemctl && shell_run "systemctl status ecce-broker --no-pager 2>&1 | head -12"
 shell_run "ls -la /tmp/*ecce* /tmp/*ECCE* 2>/dev/null | head -20 || echo 'nothing ECCE-shaped in /tmp'"
@@ -491,11 +559,13 @@ $(find "$d" -maxdepth 1 -type f \( -name "$p-*.ips" -o -name "${p}_*.crash" -o -
   done
   # ls -t sorts newest first; names have no newlines (program-date.ext)
   found=$(printf '%s\n' "$found" | grep -v '^$')
+  # The bash 3.2 of macOS needs the opening "(" of a case label inside $( ):
+  # without it the script ends here with a syntax error.
   # A python/wish crash may be another program's: keep it only if it names ECCE.
   found=$(printf '%s\n' "$found" | while IFS= read -r f; do
     case "$(basename "$f")" in
-      python*|Python*|wish*) grep -qi 'ecce' "$f" 2>/dev/null && printf '%s\n' "$f" ;;
-      *) printf '%s\n' "$f" ;;
+      (python*|Python*|wish*) grep -qi 'ecce' "$f" 2>/dev/null && printf '%s\n' "$f" ;;
+      (*) printf '%s\n' "$f" ;;
     esac
   done)
   newest=""
@@ -504,7 +574,10 @@ $(find "$d" -maxdepth 1 -type f \( -name "$p-*.ips" -o -name "${p}_*.crash" -o -
     mkdir -p "$CRASHDIR"
     note "macOS crash reports of ECCE programs, last 7 days (copied to crash-reports/):"
     printf '%s\n' "$newest" | while IFS= read -r f; do
-      cp -p "$f" "$CRASHDIR/" 2>/dev/null && note "  $f"
+      # Not cp: the copy of a read-only report could not be masked again
+      copy="$CRASHDIR/$(basename "$f")"
+      if last_part "$f" 2>/dev/null | mask > "$copy"; then note "  $f"
+      else rm -f "$copy"; note "  $f: left out, passwords in it cannot be masked"; fi
     done
   else
     note "no macOS crash reports of ECCE programs in the last 7 days"
@@ -572,7 +645,7 @@ rundir_section() {
            "$RUNDIR"/eccejobstore.log "$RUNDIR"/eccejobmonitor.log \
            "$RUNDIR"/nohup.out; do
     if [ -r "$f" ]; then
-      note ""; note "--- $(basename "$f")"; cat "$f" >> "$OUT" 2>&1
+      note ""; note "--- $(basename "$f")"; last_part "$f" >> "$OUT" 2>&1
     else
       note ""; note "--- $(basename "$f"): ABSENT"
     fi
@@ -588,7 +661,7 @@ rundir_section() {
     fi
     have file && note "    file(1): $(file "$f" 2>/dev/null)"
     note "    CRLF line endings: $(grep -c $'\r' "$f" 2>/dev/null) lines (any is a problem)"
-    cat "$f" >> "$OUT" 2>&1
+    last_part "$f" >> "$OUT" 2>&1
   done
 
   if [ "$REPRO" = 1 ]; then
@@ -695,7 +768,7 @@ recent_jobs() {
     for f in eccejobstore.conf eccejobstore.log eccejobmaster.log; do
       [ -r "$d/$f" ] || continue
       note ""; note "    ~~ $f (last 25 lines)"
-      tail -25 "$d/$f" 2>&1 | sed 's/^/    /' >> "$OUT"
+      last_part "$d/$f" 2>&1 | tail -25 | LC_ALL=C sed 's/^/    /' >> "$OUT"
     done
     if [ -n "$host" ] && [ -n "$rdir" ] && this_host "$host"; then
       if [ -d "$rdir" ]; then
@@ -721,6 +794,14 @@ else
   recent_jobs
 fi
 
+# Again over everything: the sections above quote configuration files, job
+# logs and process lists as they are.
+if ! { mask < "$OUT" > "$OUT.masked" && mv -f "$OUT.masked" "$OUT"; }; then
+  rm -f "$OUT" "$OUT.masked"
+  [ -e "$OUT" ] && echo "ecce-diagnose: delete $OUT yourself: it may hold passwords" >&2
+  echo "ecce-diagnose: passwords cannot be masked, so no file was written" >&2
+  exit 1
+fi
 
 say "End"
 printf '\nWrote %s\n' "$OUT"

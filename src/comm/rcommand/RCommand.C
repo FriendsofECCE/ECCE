@@ -40,6 +40,7 @@
 
 #include "util/StringTokenizer.H"
 #include "util/Ecce.H"
+#include "util/EcceURL.H"
 #include "util/LoginRecord.H"
 #include "util/Preferences.H"
 #include "util/PreferenceLabels.H"
@@ -56,6 +57,7 @@
 #include "comm/SshTransport.H"
 #include "comm/SshMaster.H"
 #include <chrono>
+#include <sstream>
 #include <thread>
 #endif
 
@@ -153,9 +155,14 @@ bool RCommand::importSourceFile(const string& sourceFile, const string& locShell
 
   // -f and --norc --noprofile keep everything but the file itself out of
   // the diff.
+  // Quoted: the setting names a file and is no place for commands.
+  string file = sourceFile;
+  if (file.compare(0, 6, "$HOME/") == 0) file.replace(0, 5, "~");
+  else if (file.compare(0, 8, "${HOME}/") == 0) file.replace(0, 7, "~");
+  file = quotePath(file);
   const string srcLine = csh ?
-    "if (-e " + sourceFile + ") source " + sourceFile :
-    "[ -e " + sourceFile + " ] && source " + sourceFile;
+    "if (-e " + file + ") source " + file :
+    "[ -e " + file + " ] && source " + file;
   // BSD env (macOS) has no -0: python3, else perl, print the same NUL list.
   // ECCE_ENV_FAIL marks all three failing, so nothing is imported silently.
   const string dumpEnv =
@@ -755,7 +762,7 @@ bool RCommand::startSshMaster(const string& ep, const string& machine,
     p_sharedLoginError = "could not start eccesshmaster: " + err;
     return false;
   }
-  AuthCache::pipeOutData(pipe, AuthCache::getCache().pipeData());
+  AuthCache::pipeOutData(pipe, masterPassData());
 
   const Clock::time_point start = Clock::now();
   bool started = false;
@@ -1580,6 +1587,20 @@ bool RCommand::execSteps(RemoteSteps& steps, const int& timeout)
   return false;
 }
 
+bool RCommand::execOnce(const string& command, string& output, const int& timeout)
+{
+  p_lost = false;
+  if (!p_connected) { output = ""; return false; }
+  Transport::Once once(p_transport);
+  const bool ok = execout(command, output, "", timeout);
+  p_lost = !ok && p_transport->lost();
+  // The OpenSSH client opens a connection for every command: the next one,
+  // which asks the queue, can still get through.
+  if (p_lost && p_ssh)
+    p_connected = static_cast<RemoteTransport*>(p_transport)->connected();
+  return ok;
+}
+
 bool RCommand::startStream(const string& command, bool onThisLogin)
 {
   if (!p_transport || !p_connected || p_stream.rfd >= 0) return false;
@@ -1643,16 +1664,19 @@ bool RCommand::exec(const string& command,
 bool RCommand::execbg(const string& command, string& output,
                       const string& errorMessage)
 {
+  p_lost = false;
   if (!p_connected) return false;
 
   // nohup so the job outlives this connection; the PID comes back on stdout.
   string error;
+  Transport::Once once(p_transport);
   long pid = p_transport->spawnDetached(p_scriptPrefix + "nohup " + command,
                                         error);
   if (getenv("ECCE_RCOM_LOGMODE"))
     cout << "Background command (" << command << ") in ("
          << p_transport->dir() << ") pid " << pid << endl;
   if (pid < 0) {
+    p_lost = p_transport->lost();
     p_errMessage = errorMessage != "" ? errorMessage :
                    "Failed executing background command " + command +
                    (error.empty() ? "" : ": " + error);
@@ -2154,6 +2178,36 @@ void deferChange(const PassChange& c)
   gPassPending.push_back(c);
 }
 }  // namespace
+
+RCommand::PassCacheDeferral::PassCacheDeferral()
+  : cache(AuthCache::getCache().pipeData()) {}
+
+// What eccesshmaster is given. With a deferral AuthCache is another thread's:
+// the copy made there, with what this login looked up or learned laid over.
+string RCommand::masterPassData()
+{
+  if (!tPassDefer) return AuthCache::getCache().pipeData();
+  std::map<string, string> over;        // "ref|user|" -> password, "" forgotten
+  for (const auto& k : tPassDefer->known) {
+    const size_t tab = k.first.find('\t');
+    over[EcceURL(k.first.substr(0, tab)).getRef() + "|" +
+         k.first.substr(tab + 1) + "|"] = k.second;
+  }
+  std::vector<string> rows;
+  std::istringstream in(tPassDefer->cache);
+  string row;
+  std::getline(in, row);                // the count
+  while (std::getline(in, row)) {
+    const size_t a = row.find('|');
+    const size_t b = a == string::npos ? a : row.find('|', a + 1);
+    if (b != string::npos && !over.count(row.substr(0, b + 1))) rows.push_back(row);
+  }
+  for (const auto& o : over)
+    if (!o.second.empty()) rows.push_back(o.first + o.second);
+  string data = std::to_string(rows.size()) + "\n";
+  for (const string& r : rows) data += r + "\n";
+  return data;
+}
 
 void RCommand::prefetchPassCache(PassCacheDeferral& d, const string& shell,
                                  const string& machine, const string& user)

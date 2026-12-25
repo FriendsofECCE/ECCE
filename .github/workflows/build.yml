@@ -47,6 +47,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Compilers and headers of the other systems reject what Linux accepts.
+  schedule:
+    - cron: "17 1 * * *"
   workflow_dispatch:
     inputs:
       only:
@@ -484,7 +487,7 @@ jobs:
 
       # The editor and terminal commands macOS gets by default (#133), and
       # when the first-start question is asked and what each answer writes
-      # (#240; its window needs wxPython, which the app does not bundle yet).
+      # (#240).
       # A CA-signed data server with no pinned certificate (#1385): the
       # bundled OpenSSL's own CA path is the build machine's, so the
       # client must find the macOS CA list itself.
@@ -592,9 +595,9 @@ jobs:
           appdir=$(tests/macos/dmg.sh copy dist)
           python3 tools/packs/package_check.py "$appdir/ECCE.app/Contents/Resources/ecce"
 
-      # The Python in the app (#133): the first-start window and a Theory
-      # Details dialog on the bundled Python and wxPython alone.
-      - name: Python and wxPython in the app
+      # The Python in the app (#133): the first-start window, and a Theory
+      # Details dialog without wxPython (#1157).
+      - name: Python in the app
         if: always() && steps.dmg.outputs.have == '1'
         timeout-minutes: 10
         run: |
@@ -695,7 +698,7 @@ jobs:
             mingw-w64-ucrt-x86_64-glib2 mingw-w64-ucrt-x86_64-libjpeg-turbo
             mingw-w64-ucrt-x86_64-libssh mingw-w64-ucrt-x86_64-mosquitto
             mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-wxwidgets3.2-msw
+            mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-libgomp mingw-w64-ucrt-x86_64-wxwidgets3.2-msw
             mingw-w64-ucrt-x86_64-xerces-c mingw-w64-ucrt-x86_64-eigen3 mingw-w64-ucrt-x86_64-hdf5
 
       # The build is ~20 minutes cold; ccache makes a rerun after a small
@@ -764,7 +767,7 @@ jobs:
           packaging/windows/bundle-runtime.sh "$PWD/stage/ecce"
           cp packaging/windows/ecce.cmd packaging/windows/ecce.vbs packaging/windows/make-shortcuts.ps1 stage/ecce/
 
-      - name: Download cache (Python, wxPython)
+      - name: Download cache (Python)
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ecce-dl
@@ -871,6 +874,10 @@ jobs:
           tests\windows\organizer-probe.ps1 -Ecce "$env:RUNNER_TEMP\unpacked\ecce" -Out windows-run\probe-separate -Separate
           if ($LASTEXITCODE -ne 0) { $e = 1 }
           Get-Content windows-run\probe-separate\summary.txt >> $env:GITHUB_STEP_SUMMARY
+          # The Builder without a structure is not a black area (#356).
+          tests\windows\builder-empty.ps1 -Ecce "$env:RUNNER_TEMP\unpacked\ecce" -Out windows-run\builder-empty
+          if ($LASTEXITCODE -ne 0) { $e = 1 }
+          Get-Content windows-run\builder-empty\summary.txt >> $env:GITHUB_STEP_SUMMARY
           exit $e
 
       # ECCE-QM water and O2 (ROKS) end to end from the unpacked zip: deck,

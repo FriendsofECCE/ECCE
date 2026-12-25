@@ -12,8 +12,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "scripts"))
-import ecce_qsar_chemo as CH  # noqa: E402
+import qsar_arrays as CH  # noqa: E402
 
 try:
     from sklearn.cross_decomposition import PLSRegression

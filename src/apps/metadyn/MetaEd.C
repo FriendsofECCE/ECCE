@@ -1341,7 +1341,7 @@ void MetaEd::showChemSysFields()
 void MetaEd::showDetailsFields()
 {
   if (p_code) {
-    string theoryCommand, runCommand;
+    vector<string> theoryCommand, runCommand;
     if (!p_code->getTheoryRunTypeEditorNames(theoryCommand, runCommand)) {
       INVALIDEXCEPTION(0,"Theory and Runtype dialog executables not defined.");
     }
@@ -1613,37 +1613,35 @@ void MetaEd::startApp(const string& app, int force, const string& url) const
 }
 
 
-string MetaEd::buildTheoryRuntypeArgs(const bool& isTheory) const
+vector<string> MetaEd::buildTheoryRuntypeArgs(const bool& isTheory) const
 {
-  string args;
+  vector<string> args;
 
   if (p_iCalc->getState() > ResourceDescriptor::STATE_READY) {
-    args = " ReadOnly";
+    args.push_back("ReadOnly");
   } else {
-    args = " Writable";
+    args.push_back("Writable");
   }
 
 #ifdef DEBUG
-  args += " DebugOn \"";
+  args.push_back("DebugOn");
 #else
-  args += " DebugOff \"";
+  args.push_back("DebugOff");
 #endif
 
-  // quote the theory and runtype args because they may contain special
-  // characterse such as parentheses that the shell will complain about
-  args += "NWPW\"";
-  args += " \"PSPW\"";
-  args += " \"Car-Parrinello\"";
-  args += " " + Spawn::shellWord(p_iCalc->getName());
+  args.push_back("NWPW");
+  args.push_back("PSPW");
+  args.push_back("Car-Parrinello");
+  args.push_back(p_iCalc->getName());
 
   // getResource() can legitimately return null (same class of gap
   // fixed elsewhere in run management this session) -- fall through to
   // the non-condensed-reaction-study default rather than crash.
   Resource *parent = EDSIFactory::getResource(p_iCalc->getURL().getParent());
   if (parent != 0 && parent->getApplicationType() == ResourceDescriptor::AT_CONDENSED_REACTION_STUDY) {
-    args += " 1";
+    args.push_back("1");
   } else {
-    args += " 0";
+    args.push_back("0");
   }
 
   string symmetry = "C1";
@@ -1651,23 +1649,22 @@ string MetaEd::buildTheoryRuntypeArgs(const bool& isTheory) const
     string symmetryTmp = p_fullFrag->pointGroup();
     StringConverter::capitalize(symmetryTmp, symmetry);
   }
-  args += " \"" + symmetry + "\"";
+  args.push_back(symmetry);
 
   int electrons, spin, frozenOrbs, occupiedOrbs, virtualOrbs, normalModes;
   getOrbitalParams(electrons, spin, frozenOrbs, occupiedOrbs,
                    virtualOrbs, normalModes);
 
-  char buf[80];
-  sprintf(buf, " %d %d %d %d %d %d", electrons, spin, frozenOrbs,
-          occupiedOrbs, virtualOrbs, normalModes);
-  args += buf;
+  for (int n : {electrons, spin, frozenOrbs, occupiedOrbs, virtualOrbs,
+                normalModes})
+    args.push_back(std::to_string(n));
 
   ChemistryTask *inputTask = dynamic_cast<ChemistryTask*>(p_iCalc->getInputProvider(p_iCalc->getSession()));
   if (inputTask) {
     if (inputTask->getApplicationType() == ResourceDescriptor::AT_METADYNAMICS){
-      args += " 1";
+      args.push_back("1");
     } else {
-      args += " 0";
+      args.push_back("0");
     }
   }
 
@@ -1700,7 +1697,7 @@ void MetaEd::getOrbitalParams(int &electrons, int &spin, int &frozenOrbs,
 
 void MetaEd::startTheoryApp(const bool& localInitFlag)
 {
-  string cmd, otherCmd;
+  vector<string> cmd, otherCmd;
   if (!p_code->getTheoryRunTypeEditorNames(cmd, otherCmd)) {
     EE_RT_ASSERT(0, EE_FATAL,
                 "Theory and Runtype dialog executables not defined.");
@@ -1747,33 +1744,25 @@ void MetaEd::startTheoryApp(const bool& localInitFlag)
     p_theoryInFlag = false;
     p_theoryInitFlag = false;
 
-    cmd += " ";
-    cmd += "\"" + p_theoryOutFile->path() + "\" ";
-
-    char buf[32];
-    sprintf(buf, "%d", p_theoryInPort);
-    cmd += buf;
+    cmd.push_back(p_theoryOutFile->path());
+    cmd.push_back(std::to_string(p_theoryInPort));
 
     if (localInitFlag) {
       p_theoryHoldFlag = true;
-      cmd += " NO_GUIValues";
+      cmd.push_back("NO_GUIValues");
     } else {
       p_theoryHoldFlag = false;
-      cmd += " GUIValues";
+      cmd.push_back("GUIValues");
       p_GUIValues->dump(outStream);
       outStream << "END_GUIValues" << endl << flush;
     }
 
     outStream.close();
 
-    cmd += buildTheoryRuntypeArgs(true);
+    const vector<string> args = buildTheoryRuntypeArgs(true);
+    cmd.insert(cmd.end(), args.begin(), args.end());
 
-#ifdef DEBUG
-    cout << "Starting wxPython dialog with (" << cmd << ")" << endl;
-#endif
-
-    string err;
-    if (system((cmd+"&").c_str()) < 0) {
+    if (!Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke theory details dialog",
                              WxFeedback::ERROR);
     } else {
@@ -1790,7 +1779,7 @@ void MetaEd::startTheoryApp(const bool& localInitFlag)
 
 void MetaEd::startRuntypeApp(const bool& localInitFlag)
 {
-  string cmd, otherCmd;
+  vector<string> cmd, otherCmd;
   if (!p_code->getTheoryRunTypeEditorNames(otherCmd, cmd)) {
     EE_RT_ASSERT(0, EE_FATAL,
                 "Theory and Runtype dialog executables not defined.");
@@ -1837,33 +1826,25 @@ void MetaEd::startRuntypeApp(const bool& localInitFlag)
     p_runtypeInFlag = false;
     p_runtypeInitFlag = false;
 
-    cmd += " ";
-    cmd += "\"" + p_runtypeOutFile->path() + "\" ";
-
-    char buf[32];
-    sprintf(buf, "%d", p_runtypeInPort);
-    cmd += buf;
+    cmd.push_back(p_runtypeOutFile->path());
+    cmd.push_back(std::to_string(p_runtypeInPort));
 
     if (localInitFlag) {
       p_runtypeHoldFlag = true;
-      cmd += " NO_GUIValues";
+      cmd.push_back("NO_GUIValues");
     } else {
       p_runtypeHoldFlag = false;
-      cmd += " GUIValues";
+      cmd.push_back("GUIValues");
       p_GUIValues->dump(outStream);
       outStream << "END_GUIValues" << endl << flush;
     }
 
     outStream.close();
 
-    cmd += buildTheoryRuntypeArgs(false);
+    const vector<string> args = buildTheoryRuntypeArgs(false);
+    cmd.insert(cmd.end(), args.begin(), args.end());
 
-#ifdef DEBUG
-    cout << "Starting wxPython dialog with (" << cmd << ")" << endl;
-#endif
-
-    string err;
-    if (system((cmd+"&").c_str()) < 0) {
+    if (!Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke runtype details dialog",
                              WxFeedback::ERROR);
     } else {

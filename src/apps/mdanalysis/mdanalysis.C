@@ -2,21 +2,25 @@
 // its topology and .trr/.xtc, of an ecce-md run, from its input and .gro, or of a
 // run its code describes (MdSystem.H), such as LAMMPS'.  Writes the ecce-parse-md.txt the job parser
 // turns into the Builder's Speed Distribution and Displacement panels.
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "util/MdAnalysis.H"
+#include "util/MdEnergy.H"
 #include "util/MdHbond.H"
 #include "util/MdRdf.H"
 #include "util/MdConductivity.H"
 #include "util/MdViscosity.H"
 #include "util/MdResidence.H"
 #include "util/MdRmsf.H"
+#include "util/MdWhole.H"
 #include "util/MdSystem.H"
 #include "util/MdTrajectory.H"
 
@@ -41,11 +45,26 @@ void usage()
     "both, for a run described in a file (ecce-mdsystem 1); in reduced units the\n"
     "results are too, and go to standard output only.  With --rdf and --profile\n"
     "--system gives the units of the trajectory.\n"
+    "       mdanalysis --frames --traj file\n"
+    "         the number and time of every frame with positions\n"
+    "       mdanalysis --edr ener.edr [--terms N,N...] [--from ps] [--to ps]\n"
+    "         the terms of a GROMACS energy file; those chosen by number (from 1):\n"
+    "         average, error estimate (- if none), RMSD, drift, points and 1 if they come\n"
+    "         from the sums over all energy steps; then the time and values of every frame\n"
+    "       mdanalysis --gro names.txt --traj file N:FILE.gro ...\n"
+    "         writes those frames; names.txt has RESIDUE RESNAME NAME per atom\n"
+    "       mdanalysis --whole atoms.txt --traj file --out out.trr [--first]\n"
+    "         the atoms chosen, their molecules whole and followed through the box\n"
+    "       mdanalysis --gyrate atoms.txt --traj file [--from ps] [--to ps]\n"
+    "         atoms.txt: natoms N, atom INDEX MOLECULE MASS, bond I J,\n"
+    "         pull GROUP INDEX MOLECULE MASS (the two groups a pull holds apart)\n"
     "       mdanalysis --rdf groups.txt --traj file [--bin nm] [--rmax nm]\n"
     "       mdanalysis --profile groups.txt --traj file [--axis x|y|z] [--slices N]\n"
     "         [--from ps] [--to ps]\n"
     "g(r) and coordination number, density along an axis.  groups.txt: \"atoms N\",\n"
     "\"ref atom...\" and \"sel atom...\", or \"weight atom w\"; atoms from 0.\n"
+    "       mdanalysis --heights atoms.txt --traj file [--from ps] [--to ps] [--max-frames N]\n"
+    "z (nm) of the atoms listed (numbers from 0), a line per frame after \"frame ps Lx Ly Lz\".\n"
     "       mdanalysis --residence groups.txt --traj file [--cutoff nm] [--tstar ps]\n"
     "         [--from ps] [--to ps]\n"
     "residence time of the molecules of sel (one atom each) in the shell of ref.\n"
@@ -206,6 +225,33 @@ int runProfile(const std::string& list, const MdSource& traj, int axis, int slic
   return 0;
 }
 
+//  For analyses that code packs bring as scripts: they choose the atoms, this reads the file.
+int runHeights(const std::string& list, const MdSource& traj, double from, double to, long most)
+{
+  std::vector<int> atoms;
+  std::ifstream in(list.c_str());
+  for (int n; in >> n; ) atoms.push_back(n);
+  if (atoms.empty() || !in.eof()) return fail(list + " is not a list of atom numbers");
+  MdTrajectoryReader rd;
+  MdFrame fr;
+  std::string err;
+  if (!rd.open(traj, err)) return fail(err);
+  long done = 0;
+  while ((most <= 0 || done < most) && rd.next(fr, err)) {
+    if (fr.time < from - 1e-6 || fr.time > to + 1e-6 || fr.x.empty()) continue;
+    printf("frame %.10g %.6g %.6g %.6g\n", fr.time, fr.box[0][0], fr.box[1][1], fr.box[2][2]);
+    for (size_t i = 0; i < atoms.size(); i++) {
+      if (atoms[i] < 0 || atoms[i] >= fr.natoms)
+        return fail("the trajectory has " + std::to_string(fr.natoms) + " atoms, fewer than the topology");
+      printf(i ? " %.4f" : "%.4f", fr.x[3 * atoms[i] + 2] - fr.origin[2]);
+    }
+    printf("\n");
+    done++;
+  }
+  if (!err.empty()) return fail(err);
+  return done ? 0 : fail(traj.path + " has no frames in this time");
+}
+
 int runRmsd(const std::string& list, const std::string& ref, const std::string& traj,
             const RmsdOptions& opt)
 {
@@ -235,18 +281,90 @@ int runRmsf(const std::string& list, const std::string& ref, const std::string& 
 }
 }
 
+static int runWhole(const std::string& list, const std::string& traj, bool gyrate,
+                    bool firstOnly, const std::string& out, double from, double to)
+{
+  MdWholeAtoms atoms;
+  std::string err;
+  if (!readWholeAtoms(list, atoms, err)) return fail(err);
+  if (!gyrate) {
+    int frames = 0;
+    if (!writeWhole(traj, atoms, firstOnly, out, frames, err)) return fail(err);
+    printf("frames %d\n", frames);
+    return 0;
+  }
+  GyrationResult r;
+  if (!gyration(traj, atoms, from, to, r, err)) return fail(err);
+  for (size_t i = 0; i < r.time.size(); i++)
+    printf("rg %.10g %.7g %.7g %.7g %.7g\n", r.time[i], r.value[4 * i], r.value[4 * i + 1],
+           r.value[4 * i + 2], r.value[4 * i + 3]);
+  return 0;
+}
+
+static int runFrames(const std::string& traj)
+{
+  std::vector<double> t;
+  std::string err;
+  if (!frameTimes(traj, t, err)) return fail(err);
+  for (size_t i = 0; i < t.size(); i++) printf("frame %zu %.10g\n", i, t[i]);
+  return 0;
+}
+
+static int runEnergy(const std::string& path, const std::string& terms, double from, double to)
+{
+  std::vector<size_t> picks;
+  std::istringstream in(terms);
+  for (std::string t; std::getline(in, t, ','); ) {
+    const long n = atol(t.c_str());
+    if (n < 1) return fail("--terms needs the numbers of terms, from 1");
+    picks.push_back((size_t)n - 1);
+  }
+  MdEnergies e;
+  std::string err;
+  if (!readEnergies(path, picks, from, to, e, err)) return fail(err);
+  if (picks.empty())
+    for (size_t i = 0; i < e.terms.size(); i++) printf("term %zu %s\n", i + 1, e.terms[i].name.c_str());
+  for (size_t k = 0; k < picks.size(); k++) {
+    const MdEnergyStats s = energyStats(e, k);
+    char error[40] = "-";
+    if (s.error >= 0) snprintf(error, sizeof error, "%.10g", s.error);
+    printf("average %zu %.10g %s %.10g %.10g %lld %d %s\n", picks[k] + 1, s.average, error, s.rmsd,
+           s.drift, (long long)s.points, s.exact ? 1 : 0, e.terms[picks[k]].unit.c_str());
+  }
+  for (const MdEnergyFrame& f : e.frames) {
+    printf("e %.10g", f.time);
+    for (double v : f.value) printf(" %.10g", v);
+    printf("\n");
+  }
+  if (!e.note.empty()) printf("note: %s\n", e.note.c_str());
+  return 0;
+}
+
+static int runGro(const std::string& names, const std::string& traj,
+                  const std::vector<std::pair<int, std::string> >& picks)
+{
+  std::vector<GroAtom> atoms;
+  std::string err;
+  if (!readGroAtoms(names, atoms, err) || !writeGroFrames(traj, atoms, picks, err)) return fail(err);
+  return 0;
+}
+
 static int run(int argc, char **argv)
 {
+  std::string wholeList, gyrateList, groNames;
+  std::vector<std::pair<int, std::string> > picks;
+  bool frames = false, firstOnly = false;
   std::string topPath, mdp, vel, traj, outPath, err;
-  std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, residenceList, axis = "z";
+  std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, heightsList, residenceList, axis = "z";
   double bin = 0.002, rmax = 0;
   int slices = 50;
+  long maxFrames = 0;
   HbondOptions hb;
   ResidenceOptions res;
   RmsdOptions rd;
   std::string rmsdList, conductivityList, ionsPath;
   ConductivityOptions cond;
-  std::string viscosityList, heatList;
+  std::string viscosityList, heatList, edr, terms;
   ViscosityOptions visc;
   double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
@@ -262,6 +380,15 @@ static int run(int argc, char **argv)
     else if (a == "--lags" && more) lags = atoi(argv[++i]);
     else if (a == "--fit-from" && more) fitFrom = atof(argv[++i]);
     else if (a == "--fit-to" && more) fitTo = atof(argv[++i]);
+    else if (a == "--edr" && more) edr = argv[++i];
+    else if (a == "--terms" && more) terms = argv[++i];
+    else if (a == "--frames") frames = true;
+    else if (a == "--first") firstOnly = true;
+    else if (a == "--whole" && more) wholeList = argv[++i];
+    else if (a == "--gyrate" && more) gyrateList = argv[++i];
+    else if (a == "--gro" && more) groNames = argv[++i];
+    else if (!groNames.empty() && isdigit((unsigned char)a[0]) && a.find(':') != std::string::npos)
+      picks.push_back(std::make_pair(atoi(a.c_str()), a.substr(a.find(':') + 1)));
     else if (a == "--rmsf" && more) rmsfList = argv[++i];
     else if (a == "--rmsd" && more) rmsdList = argv[++i];
     else if (a == "--ref-frame" && more) { rd.reference = RmsdOptions::Frame; rd.frameTime = atof(argv[++i]); }
@@ -283,6 +410,8 @@ static int run(int argc, char **argv)
     else if (a == "--tstar" && more) res.tstar = atof(argv[++i]);
     else if (a == "--rdf" && more) rdfList = argv[++i];
     else if (a == "--profile" && more) profileList = argv[++i];
+    else if (a == "--heights" && more) heightsList = argv[++i];
+    else if (a == "--max-frames" && more) maxFrames = atol(argv[++i]);
     else if (a == "--bin" && more) bin = atof(argv[++i]);
     else if (a == "--rmax" && more) rmax = atof(argv[++i]);
     else if (a == "--axis" && more) axis = argv[++i];
@@ -295,6 +424,14 @@ static int run(int argc, char **argv)
     else if (a == "--from" && more) from = atof(argv[++i]);
     else if (a == "--to" && more) to = atof(argv[++i]);
     else { usage(); return 2; }
+  }
+  if (!edr.empty()) return runEnergy(edr, terms, from, to);
+  if (frames || !groNames.empty() || !wholeList.empty() || !gyrateList.empty()) {
+    if (traj.empty() || (!groNames.empty() && picks.empty()) || (!wholeList.empty() && outPath.empty())) { usage(); return 2; }
+    if (frames) return runFrames(traj);
+    if (!groNames.empty()) return runGro(groNames, traj, picks);
+    const bool gyrate = !gyrateList.empty();
+    return runWhole(gyrate ? gyrateList : wholeList, traj, gyrate, firstOnly, outPath, from, to);
   }
   if (!rmsdList.empty()) {
     if (traj.empty() || (ref.empty() && rd.reference != RmsdOptions::Frame)) { usage(); return 2; }
@@ -337,6 +474,10 @@ static int run(int argc, char **argv)
     cond.to = to;
     if (!ionsPath.empty() && !readIons(ionsPath, cond.ions, err)) return fail(err);
     return runConductivity(conductivityList, source, cond);
+  }
+  if (!heightsList.empty()) {
+    if (traj.empty()) { usage(); return 2; }
+    return runHeights(heightsList, described ? sys.source : MdSource(traj), from, to, maxFrames);
   }
   if (!rdfList.empty() || !profileList.empty()) {
     if (traj.empty()) { usage(); return 2; }

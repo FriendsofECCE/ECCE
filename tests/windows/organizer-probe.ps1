@@ -136,12 +136,19 @@ if ($Separate) {
   Say ("start Builder: " + (Ask "start Builder $calc"))
   Start-Sleep 10
   Check ((Mine builder).Count -eq 1) "the open Builder is reused, not started again"
-  foreach ($t in @(@("Basistool", "basistool"), @("Launcher", "launcher"), @("MachineRegister", "machregister"))) {
+  # Basistool is the Calculation Editor's basis panel here too (#1145).
+  Say ("start Basistool: " + (Ask "start Basistool $calc"))
+  Start-Sleep 5
+  Check ((Mine calced).Count -eq 1 -and (Mine basistool).Count -eq 0) "Basistool opens the editor's basis panel, not a second program"
+  foreach ($t in @(@("Launcher", "launcher"), @("MachineRegister", "machregister"))) {
     Say ("start $($t[0]): " + (Ask "start $($t[0]) $calc"))
     Check (WaitWindow $t[1]) "$($t[0]) opens from the Organizer"
   }
   Say ("start CalculationViewer: " + (Ask "start CalculationViewer $calc"))
   Check (WaitWindow "builder" 2) "the Viewer opens from the Organizer"
+  # Its window shows before the calculation is read.
+  Start-Sleep 10
+  Check ((Mine builder).Count -eq 2) "the Viewer of a calculation without a structure stays open"
 } else {
   Say ("start CalcEd: " + (Ask "start CalculationEditor $calc"))
   Check (WaitHook "inprocess" "CalculationEditor=1\b") "the Calculation Editor opens from the Organizer, as a tab"
@@ -165,6 +172,8 @@ if ($Separate) {
   }
   Say ("start CalculationViewer: " + (Ask "start CalculationViewer $calc"))
   Check (WaitHook "inprocess" "\bViewer=[1-9]") "the Viewer opens from the Organizer"
+  Start-Sleep 5
+  Check ((Ask "inprocess") -match "\bViewer=[1-9]") "the Viewer of a calculation without a structure stays open"
   Check ((Mine calced).Count -eq 0 -and (Mine builder).Count -eq 0) "no calced.exe or builder.exe: the tools run inside organizer.exe"
 }
 

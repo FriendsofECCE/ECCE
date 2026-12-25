@@ -15,6 +15,8 @@ using std::string;
 #include "inv/ChemKit/ChemLabel.H"
 #include "inv/ChemKit/ChemData.H"
 
+#include "viz/AtomLinks.H"
+
 class SGFragment;
 class TAtm;
 
@@ -50,6 +52,9 @@ class AtomMeasureDist : public SoLineSet {
 
   void replaceSGFragment(SGFragment* frag);
 
+  /// Finds the atoms again in frag; false if one of them is gone.
+  bool relink(SGFragment *frag);
+
   void jump();
 
   // Initializes this class
@@ -66,6 +71,8 @@ class AtomMeasureDist : public SoLineSet {
 
   SbVec3f p_labelPos;
   int p_labelLen = 0;
+  AtomLinks p_links;
+  void nameAtoms();   // the numbers in the label's name
   float        p_distance;  
   string       p_distanceName;
 

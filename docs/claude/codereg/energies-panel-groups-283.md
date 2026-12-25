@@ -12,7 +12,8 @@ panel: Total, Components, Thermochemistry, Solvation, Derived. A new energy
 property needs its line there with a group, or it lands under "Other" at
 the end. `PropFactory::initialize()` is the only reader of the file; rows
 keep the file's order inside a group (`Property_Ref::order`), so Total
-Energy stays first.
+Energy stays first. Rows of one group in one unit are printed with the same
+number of decimals; a string row (CPTABLE) is left alone.
 
 `KeyValuePropertyPanel` is shared: a panel none of whose properties has a
 group (S**2) keeps the old alphabetical list. THERMOTEMP and THERMOPRES are

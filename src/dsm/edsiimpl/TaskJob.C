@@ -791,9 +791,21 @@ string TaskJob::inputFactsProp()
 }
 
 
+string TaskJob::inputHintsProp()
+{
+  return VDoc::getEcceNamespace() + ":inputhints";
+}
+
+
 string TaskJob::inputFingerprintProp()
 {
   return VDoc::getEcceNamespace() + ":inputfingerprint";
+}
+
+
+string TaskJob::inputMarkProp()
+{
+  return VDoc::getEcceNamespace() + ":inputmark";
 }
 
 
@@ -947,6 +959,8 @@ bool TaskJob::removeInputFiles()
       addProp(inputWarningsProp(), "");
     if (!getProp(inputFactsProp()).empty())
       addProp(inputFactsProp(), "");
+    if (!getProp(inputHintsProp()).empty())
+      addProp(inputHintsProp(), "");
   }
   catch (DavException& davException) {
     p_msgStack->add("UNABLE_TO_COMPLETE_REQUEST",

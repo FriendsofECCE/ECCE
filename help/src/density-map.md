@@ -25,6 +25,9 @@ change you make. It disappears when you close the panel.
 
 ## Show
 
+The map starts at the highest occupied orbital (HOMO). In a low panel the list
+of contour values names only some of the lines; all of them are drawn.
+
 - **Total density**: the sum over all occupied orbitals, in electrons per
   bohr³.
 - **One orbital**: the orbital chosen in the **MOs** panel. Select another
@@ -37,7 +40,8 @@ change you make. It disappears when you close the panel.
   is an equally good answer, so **One orbital** shows one arbitrary member of
   the set, and the map says which one. The sum |ψ₁|² + |ψ₂|² of all members
   does not depend on that choice, has no signs, and for a linear molecule is
-  the same all the way around the axis. Orbitals count as degenerate when
+  the same all the way around the axis. For an orbital that is alone at its
+  energy the map says "not degenerate" and shows that orbital squared. Orbitals count as degenerate when
   their energies agree to 0.000015 hartree, the same limit the MO diagram uses.
 
 ### Show each orbital in 3-D
@@ -210,6 +214,8 @@ plain density. The **Density Profile** has the same button, under **Options**.
 
 The exports, **Difference...** and the plane controls are under **Options** above the map.
 **Fill** (under **Options**, remembered) colours the plane between the contour lines on a logarithmic scale from the outermost level: blue and orange for the two signs of an orbital, viridis for a density; the lines stay on top and the key gains a colour bar. The exports show it too.
-**Export .png...** saves the picture as drawn. **Export .csv...** saves every
+**Export .png...** saves the picture as drawn; it offers the folder you used last
+(the first time your documents folder) and a name made of the calculation and the
+panel, as every export of the Viewer does. **Export .csv...** saves every
 grid value: the position in the plane, the Cartesian position, and the value,
 with the plane and the offset in the header.

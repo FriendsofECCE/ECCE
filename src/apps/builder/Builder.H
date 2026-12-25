@@ -17,6 +17,7 @@ namespace PocketFinder { struct Result; }
 #include <wx/bmpbuttn.h>
 #include <wx/artprov.h>
 #include <wx/wupdlock.h>
+#include "inv/SbLinear.H"
 #include "inv/draggers/SoDragger.H"
 #include "inv/nodes/SoEventCallback.H" 
 
@@ -420,7 +421,8 @@ class Builder: public BuilderGUI,
       bool calcIsPeriodic();
       bool calcHasStructure();
       // Geometry Step Plots only repeats Geometry Trace's plots when the
-      // calculation stored per-step structures (#1008).
+      // calculation stored per-step structures (#1008), unless the cell or
+      // the stress changes from step to step (#702).
       bool panelRedundant(const string& name);
       // Opens Diffraction on the final geometry (last GEOMTRACE step, else the
       // structure); xyz names the file it is written to, "" for a temporary one.
@@ -448,6 +450,7 @@ class Builder: public BuilderGUI,
                                  vector<int>& choices, vector<string>& names);
       GeomConstraintsPanel *constraintsPanel() { return p_constraintsPanel; }
       virtual void center();
+      void startView();
       virtual bool isAutoCenter() const;
       virtual bool atomsOutsideView();
       virtual bool isSelectModeDrag() const;
@@ -504,6 +507,8 @@ class Builder: public BuilderGUI,
       virtual void OnSize( wxSizeEvent& event );
       virtual void OnKeyDown( wxKeyEvent& event );
       virtual void rotateTo(float x, float y, float z);
+      void applyRotation();
+      void showRotation();
 
       // File menu events
       virtual void OnNewClick( wxCommandEvent& event );
@@ -697,6 +702,11 @@ class Builder: public BuilderGUI,
       void urlRenameMCB(JMSMessage& msg);
       void urlRemoveMCB(JMSMessage& msg);
       void urlStateMCB(JMSMessage& msg);
+      /** Open the Launcher on a calculation. */
+      void openLauncher(const string& url);
+      /** Another calculation of the study changed: the Umbrella sampling
+          page of a pull run shows the windows' runs. */
+      void tellPullPanels(const string& url);
       void propertyChangeMCB(JMSMessage& msg);
       /** What a property-change message does; also the script hook "propchange". */
       void propertyChanged(const string& url, const string& name,
@@ -742,6 +752,8 @@ class Builder: public BuilderGUI,
       void updateContextPane();
       void sizeIndexPane();
       bool p_indexSized = false;
+      int p_indexPressed = 0;   // the list's height when the mouse went down in the column
+      int p_indexWish = 0;      // the height the user dragged it to, 0 = none
       void addToolPanel(wxWindow *panel, const string& name,
                         const bool& readOnlyDisabled=true,
                         const bool& alwaysFixed=true);
@@ -847,7 +859,8 @@ class Builder: public BuilderGUI,
       static bool isTabCommand(const std::string& command);
       bool runTabCommand(SceneScript& s, const vector<string>& w, const string& dir);
       bool sceneCommand(SceneScript& s, const vector<string>& w, const string& outdir);
-      void doSaveAs(const bool& imagesOnly=false);
+      // False when no structure was stored: Cancel, an image, or a failure.
+      bool doSaveAs(const bool& imagesOnly=false);
       void doSaveThumb();
       void doClose(const string& context="", const bool& autoOpen=true);
       bool traceStressCommand(SceneScript& s, const vector<string>& w);
@@ -983,9 +996,11 @@ class Builder: public BuilderGUI,
       wxSpinCtrl * p_zrot;
       ewxButton  * p_viewerButton;
   
-      int p_rotx;
-      int p_roty;
-      int p_rotz;
+      bool p_homeStored = false;       // by the user, with Set home view
+      bool p_lineTurned = false;       // startView() laid a line across
+      SbRotation p_viewBeforeLine = SbRotation::identity();
+      SbRotation p_lineView = SbRotation::identity();
+      SbRotation p_rotShown = SbRotation::identity();   // the view the Rotation fields show
 
       /** buffer for cut/copy/paste. */
       Fragment *p_copyBuffer;
@@ -1117,6 +1132,9 @@ class Builder: public BuilderGUI,
       //  Running calculations whose last geometry step was shown when
       //  their first orbitals arrived (#602); reset below Submitted.
       set<string> p_showedLastStep;
+      // Calculations whose stored structure another tool replaced
+      set<string> p_structureReplaced;
+      bool p_quietReload = false;   // read again without coming to the front
 
       //  The Periodic Builder was opened by the code, not the user: it is
       //  not saved as shown, so a non-periodic calculation opened next

@@ -28,7 +28,8 @@ properties than its output contains.
   longer find is removed.
 - The Progress box record is made again from the stored output.
 - The run state, the start and completion dates, the reason a run was
-  incomplete and the run log stay as they were.
+  incomplete and the run log stay as they were. One warning is made again: whether an
+  optimisation held its [Geometry Constraints](constraints-and-dummy-atoms.md#was-the-value-held).
 
 ## When it cannot be used
 

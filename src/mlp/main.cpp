@@ -144,6 +144,8 @@ int main(int argc, char** argv) {
     licence = "none (test calculator)";
   } else {
     if (argc != 4) fail("the potential needs the Python worker: ecce-mlp-driver <deck> <python> <ecce-mlp.py>");
+    // Loading takes from seconds to minutes; without a line the run looks dead.
+    say("Loading the model %s", opt("model", "medium-mpa-0").c_str());
     try {
       worker.reset(new mlp::Worker({argv[2], argv[3], "--worker"}, s, opt("model", "medium-mpa-0"),
                                    opt("dtype", "float32"), opt("dispersion", "off")));

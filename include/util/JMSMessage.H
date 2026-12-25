@@ -183,6 +183,7 @@ struct StartupPacket {
   string invokeStatus;
   bool   invokeStarted;
   bool   execStarted;
+  long long lastSign = 0;   // when "ecce_tool_alive" was last sent for it
 };
 
 #endif

@@ -18,6 +18,7 @@
 #include <wx/settings.h>
 #include <wx/stattext.h>
 
+#include "comm/HeldValues.H"
 #include "comm/JobFailureReason.H"
 #include "tdat/VibSpectrum.H"
 #include "wxgui/PlotStyle.H"
@@ -338,6 +339,20 @@ vector<JobProgress::Block> ProgressBox::blocks() const
 }
 
 
+// The Geometry Constraints a finished run let go of.  They stand first in the
+// box: under the plots nobody saw that the result is not the one asked for.
+vector<string> ProgressBox::notHeld() const
+{
+  vector<string> out;
+  const size_t at = p_warning.find(HeldValues::heading());
+  if (!p_finished || at == string::npos) return out;
+  std::istringstream lines(p_warning.substr(at));
+  for (string line; std::getline(lines, line); )
+    if (!line.empty()) out.push_back(line);
+  return out;
+}
+
+
 // What a finished job came to, ending with its final energy.  shorten: the
 // box's own display shortens the scheduler note's quoted line; false keeps
 // it whole, as the stored reason (run log, ecce-* tools) -- and "Copy all"
@@ -350,7 +365,12 @@ vector<string> ProgressBox::outcome(bool shorten) const
     out.push_back(string(p_killed ? "Killed: " : "Incomplete: ") +
                   (shorten ? JobFailureReason::reasonForProgressBox(p_stopped)
                            : p_stopped));
-  if (!p_warning.empty()) out.push_back("Warning: " + p_warning);
+  // One entry for each line of the warning: the box wraps and draws entries.
+  const string warning = HeldValues::without(p_warning);
+  if (!warning.empty()) {
+    std::istringstream lines("Warning: " + warning);
+    for (string line; std::getline(lines, line); ) out.push_back(line);
+  }
   if (!p_finalEnergy.empty()) out.push_back(p_finalEnergy);
   return out;
 }
@@ -400,6 +420,7 @@ string ProgressBox::foldedText() const
     return JobProgress::noContactText((double)time(0) - p_lastHeard);
   if (p_finished) {
     if (p_killed) return "Killed";
+    if (!notHeld().empty()) return "Geometry Constraints not held";
     vector<string> s = outcome(true);
     if (s.empty()) return string();
     // The whole reason as the one folded line would run wider than the box;
@@ -467,6 +488,7 @@ vector<string> ProgressBox::describe(bool full) const
     out.push_back("folded: " + foldedText());
     return out;
   }
+  for (const string& l : notHeld()) out.push_back("top: " + l);
   const string grey = outOfContact() ? "(grey) " : "";
   for (const JobProgress::Block& b : blocks()) {
     for (const string& l : b.lines) out.push_back(grey + b.title + ": " + l);
@@ -793,6 +815,17 @@ wxSize ProgressBox::layout(wxDC *dc)
           }
           y += lh / 3;
         }
+
+        const vector<string> loose = notHeld();
+        for (size_t i = 0; i < loose.size(); i++) {
+          if (dc) dc->SetTextForeground(i == 0 ? amber : text);
+          const string line = i == 0 ? string(WARN) + " " + loose[i] : loose[i];
+          for (const wxString& r : wrapLine(m, line, availW)) {
+            if (dc) put(*dc, r, 0, y);
+            y += lh;
+          }
+        }
+        if (!loose.empty()) y += lh / 3;
 
         // Titles in one column; text after them, wrapped to what is left;
         // the plots go under the text, side by side while they fit.

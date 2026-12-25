@@ -48,9 +48,8 @@ AtomMeasureDist::AtomMeasureDist(SGFragment *frag,TAtm *at1,TAtm* at2,
   p_atFirst   = at1->index();
   p_atSecond  = at2->index();
 
-  char buf[120];
-  sprintf(buf,"%d-%d",p_atFirst+1,p_atSecond+1);
-  p_distanceName = buf;
+  p_links.set(frag, {at1, at2});
+  nameAtoms();
 
   int32_t newValues[1] = { 2 };
   numVertices.setValues(0,1,newValues);
@@ -106,9 +105,31 @@ AtomMeasureDist::AtomMeasureDist(int atm1, int atm2, ChemData* cd )
 void AtomMeasureDist::replaceSGFragment(SGFragment* frag)
 {
    p_frag = frag ;
+   p_links.set(frag, {frag->atomRef(p_atFirst), frag->atomRef(p_atSecond)});
 
    jump() ;
 
+}
+
+
+bool AtomMeasureDist::relink(SGFragment *frag)
+{
+   if (!p_links.find(frag)) return true;
+   if (!p_links.complete()) return false;
+   p_frag = frag;
+   p_atFirst = p_links.index(0);
+   p_atSecond = p_links.index(1);
+   nameAtoms();
+   jump();
+   return true;
+}
+
+
+void AtomMeasureDist::nameAtoms()
+{
+   char buf[120];
+   snprintf(buf, sizeof buf, "%d-%d", p_atFirst+1, p_atSecond+1);
+   p_distanceName = buf;
 }
 
 /**

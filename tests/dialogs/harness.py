@@ -146,7 +146,7 @@ class Display(object):
             self._proc.kill()
             self._proc = None
         self.kind = "xvfb-run"
-        self.wrapper = ["xvfb-run", "-a"]
+        self.wrapper = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset"]
 
     def _startBroadway(self):
         # Pick a display number nobody is using; broadwayd listens on

@@ -106,8 +106,9 @@ The calculation appears under the project, in the run state **Created**.
    Quantum ESPRESSO calculation opens with it. The panel is in the right-hand
    column. Click **Create Lattice**.
 5. Set the cell **before** you generate atoms. **Cell Type:** is `Lattice`.
-   Enter `5.43` in **a:**, **b:** and **c:**, pressing Enter after each, and
-   check that **alpha:**, **beta:** and **gamma:** are `90`.
+   Choose `Cubic` in **Keep cell:**, type `5.43` in **a:** and press Enter.
+   **b:** and **c:** follow, and the angles stay at `90`
+   (see [Keep the shape of a cell](importing-a-structure.md#keep-the-shape-of-a-cell)).
 6. Type `Fd-3m` in the box next to **Sym. Group** and click **Generate**.
 
 The view shows the cubic cell with 8 atoms and the status line says `8 atoms,
@@ -141,8 +142,8 @@ The code buttons at the top show Quantum ESPRESSO selected. There is no
 
 | Box | Field | Value |
 | --- | --- | --- |
-| **Plane-Wave Basis** | **Wavefunction Cutoff:** | `30.0` Ry |
-| **Brillouin Zone Sampling** | **k-points:** | `4` × `4` × `4` Monkhorst-Pack grid |
+| **Plane-Wave Basis** | **Recommended for these elements** | ticked: 30 Ry for silicon |
+| **Brillouin Zone Sampling** | **k-points:** | `Automatic (from the cell)`: 4 × 4 × 4 for this cell |
 | **Occupations** | **Occupations:** | `Fixed (insulator)` |
 
    A crystal is computed at a grid of points in its reciprocal cell, the
@@ -157,7 +158,7 @@ The code buttons at the top show Quantum ESPRESSO selected. There is no
 5. To see what ECCE gives `pw.x`, click **Final Edit...** and read the file,
    then close the editor without saving. The file has the cell
    (`CELL_PARAMETERS`), the 8 atoms (`ATOMIC_POSITIONS`), the pseudopotential
-   (`ATOMIC_SPECIES`), the grid (`K_POINTS`) and `ecutwfc = 30.0` and
+   (`ATOMIC_SPECIES`), the grid (`K_POINTS`) and `ecutwfc = 30` and
    `ecutrho = 240`.
 
 ![The Electronic Structure Editor](img/qe-si-6-calced-ready.png)
@@ -215,7 +216,7 @@ The line `! total energy = -91.356858` Ry is the number ECCE shows, doubled.
 It is the same program on the same input, so it must agree. Two checks of the
 physics are more telling:
 
-- *k-points.* With an 8 by 8 by 8 grid the energy is `-91.35837` Ry: 1.5 mRy
+- *k-points.* With an 8 by 8 by 8 `Monkhorst-Pack grid` the energy is `-91.35837` Ry: 1.5 mRy
   lower, 0.2 mRy per atom. The 4 by 4 by 4 grid is good enough for a first
   look, not for a result you publish.
 - *Lattice constant.* The cell of 5.43 Å is the measured one. With the
@@ -260,7 +261,7 @@ physics are more telling:
 
 | Box | Field | Value |
 | --- | --- | --- |
-| **Plane-Wave Basis** | **Wavefunction Cutoff:** | `60` Ry (hydrogen's recommended value) |
+| **Plane-Wave Basis** | **Recommended for these elements** | leave it ticked: 60 Ry, hydrogen's value |
 | **Brillouin Zone Sampling** | **k-points:** | `Gamma point only` |
 
    A molecule in a large box needs only one k-point, the centre of the cell,

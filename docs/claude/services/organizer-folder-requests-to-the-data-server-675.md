@@ -2,7 +2,7 @@
 type: pitfall
 title: "A folder on a data server: one listing for all its calculations, not requests per calculation (#675)"
 area: services
-paths: ["src/dsm/edsiimpl/Resource.C", "src/dsm/edsiimpl/TaskJob.C", "src/dsm/edsiimpl/PropertyTask.C", "src/dsm/xml/VDoc.C", "src/dsm/dav/DavEDSI.C", "include/dsm/EDSI.H", "tests/apps/organizer_server_requests_test.py"]
+paths: ["src/dsm/edsiimpl/Resource.C", "src/dsm/edsiimpl/TaskJob.C", "src/dsm/edsiimpl/PropertyTask.C", "src/dsm/xml/VDoc.C", "src/dsm/dav/DavEDSI.C", "src/dsm/xml/BasicDOMParser.C", "include/dsm/EDSI.H", "tests/apps/organizer_server_requests_test.py"]
 issues: [675]
 ---
 Each calculation of an opened folder cost six requests: its properties, the
@@ -13,8 +13,8 @@ is a round trip.
 `Resource::getChildren` now reads the folder with `EDSI::listTree` (one
 PROPFIND of depth infinity) and hands each calculation its part
 (`TaskJob::adoptListing`). Traps:
-- Only a folder without sub-folders is read in one go (at most 300
-  calculations); otherwise one request per calculation, because the single one
+- Only a folder without sub-folders is read in one go (at most 500
+  calculations, about 0.45 MB of memory each); otherwise one request per calculation, because the single one
   would read the sub-folders' calculations too.
 - `listTree` keeps empty properties: `VDoc::propertyExists` needs their names.
 - The snapshot for the VDoc is used once, within a minute, and dropped by
@@ -23,3 +23,10 @@ PROPFIND of depth infinity) and hands each calculation its part
   does. A task class that overrides `updateProps()` must override it as well.
 - `listTree` returns false for local and SSH folders and when the server
   refuses; the calculations are then asked one by one.
+- Reading the answer costs more than the requests on a fast network: it lists
+  every file of every calculation. `DavEDSI` parses it with
+  `BasicDOMParser::parseToRead`, which does not copy the document. Not for a
+  document that is written again: it keeps the encoding of its text.
+- Walk a property list with `getNextSibling()`; `DOMNodeList::item(i)` counts
+  from the first node each time.
+- The energy is still one GET for each calculation.

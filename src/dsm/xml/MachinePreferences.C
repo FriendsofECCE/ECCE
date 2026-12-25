@@ -47,6 +47,9 @@
 bool MachinePreferences::p_prefsLoaded = false;
 bool MachinePreferences::p_prefsChgd = false;
 vector<MachinePreferences *> *MachinePreferences::p_prefsElmts = NULL;
+int MachinePreferences::p_keepers = 0;
+int MachinePreferences::p_generation = 0;
+vector<MachinePreferences *> MachinePreferences::p_replaced;
 
 #define PROFILES_FNAME "MachProfiles"
 
@@ -427,7 +430,7 @@ vector<string> MachinePreferences::parseFields(string pvals, char delim)
     while (startIdx < totalSize)
     {
         chpos = pvals.find(delim, startIdx);
-        numChars = ((chpos > 0) ? chpos : totalSize) - startIdx;
+        numChars = ((chpos >= 0) ? chpos : totalSize) - startIdx;
         fields.push_back(pvals.substr(startIdx, numChars));
 
         startIdx += numChars + 1;
@@ -906,13 +909,23 @@ void MachinePreferences::refresh(bool force)
         //  come first (ecce-launch with nothing selected in the Organizer).
         if (p_prefsElmts != NULL)
         {
-            for (MachinePreferences *prefs : *p_prefsElmts)
-                delete prefs;
+            p_replaced.insert(p_replaced.end(), p_prefsElmts->begin(),
+                              p_prefsElmts->end());
             delete p_prefsElmts;
             p_prefsElmts = NULL;
+            if (p_keepers == 0) dropReplaced();
         }
 
+        p_generation++;
         p_prefsLoaded = false;
         MachinePreferences::loadSettings();
     }
+}
+
+
+void MachinePreferences::dropReplaced()
+{
+    for (MachinePreferences *prefs : p_replaced)
+        delete prefs;
+    p_replaced.clear();
 }

@@ -270,7 +270,7 @@ one of two places on this computer.
 ### On a data server
 
 The data server that ECCE starts for you on this computer is deprecated in
-9.7.1 and will be removed in ECCE 9.8. To move your projects to a folder on
+9.7.1 and will be removed in ECCE 9.9. To move your projects to a folder on
 this computer or to a central server, see
 [Moving off the per-user data server](per-user-data-server.md).
 
@@ -423,9 +423,12 @@ last ECCE crash records of the Windows event log.
 A window then shows where the archive is. **Open folder** shows it in your
 file manager, and **Open issue page** opens ECCE's page for a new issue in
 your browser. Describe what you did and what happened, and attach the
-archive there. ECCE sends nothing itself. The archive holds no passwords, but
-it does hold host names, user names and folder paths: look through it before
-you attach it.
+archive there. ECCE sends nothing itself. ECCE replaces passwords, keys and
+tokens it recognises by `<masked>`, but the archive does hold host names, user
+names and folder paths: look through it before you attach it.
+
+If the archive cannot be made, for instance because the disk is full, the
+window says why, and where the files collected so far are.
 
 ## Next steps
 

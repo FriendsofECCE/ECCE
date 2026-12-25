@@ -24,7 +24,7 @@ its project, or only selects that project if it exists, and sets
 `ecce:exampleSet` (the set version) on it. At a user's first start
 `CalcMgr::importExamplesOnce` (CallAfter from the constructor) imports
 `general` once, recorded as the `Organizer.ExampleSet` preference; an
-existing `Examples` is only recorded. The import shows "N of M - <calc>" in
+existing `Examples` with a finished set is only recorded. The import shows "N of M - <calc>" in
 the progress dialog (and as `example progress` log lines); never Update() it
 to its maximum, which waits for a click on Close. `isolate.py` sets
 `ECCE_NO_EXAMPLE_IMPORT=1` so the other app tests start with an empty tree;

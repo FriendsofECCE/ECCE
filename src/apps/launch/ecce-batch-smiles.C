@@ -9,7 +9,10 @@
  * after the batch).  The measured values are stored on
  * each calculation (ecce:qsar.measured, JSON keyed by the column header).
  *
- *   --template CALC     the setup to use (a calculation path or URL)
+ *   --template CALC     the setup to use (a calculation path or URL).  A Vina
+ *                       calculation makes a docking series (#1373): each row's
+ *                       molecule becomes the ligand of the template's receptor,
+ *                       in the template's search box, so the scores compare.
  *   --name COL --smiles COL --response COL (repeatable) --no-responses
  *                       columns by header or 1-based number; default: guessed
  *   --header yes|no     whether the first line is a header (default: guessed)
@@ -31,13 +34,13 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
-#include <sys/wait.h>
 
 #include "dsm/SmilesBatch.H"
 #include "util/Ecce.H"
 #include "util/EcceURL.H"
 #include "util/LocalData.H"
 #include "util/Filesystem.H"
+#include "util/Spawn.H"
 
 using std::string;
 using std::vector;
@@ -186,20 +189,14 @@ int main(int argc, char **argv)
   if (launch && !made.empty()) {
     // One Launch Selected in the running session for the whole batch.
     std::cout.flush();
-    vector<string> cmd = {"ecce-launch"};
-    for (const string& u : made) cmd.push_back(u);
-    vector<char*> av;
-    for (string& c : cmd) av.push_back(&c[0]);
-    av.push_back(0);
-    pid_t pid = fork();
-    if (pid == 0) {
-      if (json) dup2(2, 1);   // keep stdout one JSON object
-      execvp("ecce-launch", av.data());
-      _exit(127);
-    }
-    int st = 0;
-    waitpid(pid, &st, 0);
-    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) allOk = false;
+    vector<string> cmd = {Spawn::tool("ecce-launch")};
+    cmd.insert(cmd.end(), made.begin(), made.end());
+    Spawn::Options o;
+    o.out = json ? Spawn::CAPTURE : Spawn::INHERIT;
+    const Spawn::Result r = Spawn::run(cmd, o);
+    std::cerr << r.out;     // standard output stays one JSON object
+    if (!r.started) std::cerr << "Not launched: " << r.problem << std::endl;
+    if (!r.ok()) allOk = false;
   }
   return allOk ? 0 : 1;
 }

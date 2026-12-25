@@ -415,6 +415,88 @@ int main(int argc, char** argv)
     expectEmpty("hfx empty text", JobFailureReason::hfxMemoryNote(""));
   }
 
+  {
+    const string path = "windows_note_test.txt";
+    std::ofstream(path.c_str())
+        << "ECCE-WINDOW 1 0.25 done production 500 500\n"
+           "ECCE-WINDOW 2 0.30 failed equilibration 12 100 Too many LINCS warnings\n"
+           "ECCE-WINDOW 3 0.35 running production 140 500\n"
+           "ECCE-WINDOW 4 0.40 waiting - 0 0\n"
+           "ECCE-WINDOW 5 0.45 waiting - 0 0\n"
+           "ECCE-WINDOW 6 0.50 done production 500 500\n"
+           "ECCE-WINDOW 7 0.55 waiting - 0 0\n";
+    const string note = JobFailureReason::windowsNote(path);
+    std::remove(path.c_str());
+    if (note != "2 of 7 umbrella windows are finished; window 2 at 0.30 nm failed "
+                "(equilibration): Too many LINCS warnings; window 3 at 0.35 nm was "
+                "stopped in the production at 140 of 500 ps; windows 4-5, 7 were not run.") {
+      cerr << "windows note: " << note << endl;
+      failures++;
+    }
+    expectEmpty("windows note without a table", JobFailureReason::windowsNote(path));
+
+    // Told to stop against a machine that went down: only the first says so.
+    const string out = "test_windows.gmxout";
+    std::ofstream(out.c_str()) << "ECCE-WINDOWS done 1/7\n";
+    const bool crashed = JobFailureReason::windowsStopped(out);
+    std::ofstream(out.c_str(), std::ios::app)
+        << "ECCE-WINDOWS stopped: the job was told to stop\n";
+    const bool stopped = JobFailureReason::windowsStopped(out);
+    std::remove(out.c_str());
+    if (crashed || !stopped || JobFailureReason::windowsStopped(out)) {
+      cerr << "windows job told to stop: not told from a crash" << endl;
+      failures++;
+    }
+  }
+
+  // A module that is missing on the node.
+  {
+    const string out = "test_module.g16out", err = "test_module.err";
+    const vector<string> files = {out, err};
+    auto reason = [&](const string& o, const string& e) {
+      std::ofstream(out.c_str()) << o;
+      std::ofstream(err.c_str()) << e;
+      const string r = JobFailureReason::extractReason(files);
+      std::remove(out.c_str());
+      std::remove(err.c_str());
+      return r;
+    };
+    auto same = [&](const string& label, const string& got, const string& want) {
+      if (got == want) { cout << "PASS " << label << endl; return; }
+      cerr << "FAIL " << label << ": got \"" << got << "\"" << endl;
+      failures++;
+    };
+    const string log = "-----ECCE Log Information-----\n";
+    const string note = "ECCE: could not load on the node b-cn0001.cluster.example: module gaussian/16.C.02\n";
+    const string stop = "ECCE: g16 was not found without the module; the job stops here - setting status to failed\n";
+    const string advice = "; choose other nodes or another module in Register Machines";
+    const string here = "The module gaussian/16.C.02 could not be loaded on the node b-cn0001" + advice;
+    const string lmod = "Lmod has detected the following error:  The following module(s) are unknown:\n"
+        "\"gaussian/16.C.02\"\n\nPlease check the spelling or version number. Also try \"module spider ...\"\n";
+    const string tcl = "ModuleCmd_Load.c(213):ERROR:105: Unable to locate a modulefile for 'gaussian/16.C.02'\n";
+    const string gone = "/var/spool/slurm_script: line 88: g16: command not found\n";
+    const string before = "The module gaussian/16.C.02 could not be loaded on the compute node" + advice;
+
+    same("module: the script stopped", reason("\n" + log + note + "Starting Job: x\n" + stop, tcl + note + stop), here);
+    expectShortSingleLine("module: one line", here);
+    same("module: went on, library missing",
+         reason(log + note, "gmx: error while loading shared libraries: libx.so: cannot open shared object file\n"), here);
+    same("module: went on, program failed by itself",
+         reason(" Error termination via Lnk1e in /g16/l502.exe\n" + log + note, "").substr(0, 10) == "The module" ? "x" : "", "");
+    same("module: went on, nothing else known", reason(log + note, lmod + note), "");
+    same("module: the run before was stopped", reason(log + note + stop + "new output\n" + log + "Starting Job: x\n", ""), "");
+    same("module: old output, Lmod", reason("", lmod + gone), before);
+    same("module: old output, Tcl", reason("", tcl + "/var/slurm_script: 88: /apps/g16/g16: not found\n"), before);
+    same("module: old output, program's line in the output file", reason("job.sh: 88: orca: not found\n", lmod), before);
+    same("module: old output, names on one line",
+         reason("", "The following module(s) are unknown: \"a/1\" \"b/2\"\n" + gone),
+         "The modules a/1, b/2 could not be loaded on the compute node" + advice);
+    same("module: old output, nothing not found", reason("", lmod), "");
+    same("module: only the module command is missing", reason("", "job.sh: 12: module: not found\n"), "");
+    expectShortSingleLine("module: long names", reason(log +
+         "ECCE: could not load on the node b-cn0001: module GCC/13.2.0 OpenMPI/4.1.6-GCC-13.2.0 GROMACS/2024.3-CUDA-12.4.0\n" + stop, ""));
+  }
+
   if (failures) {
     cerr << failures << " failure(s)" << endl;
     return 1;

@@ -165,11 +165,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--update', action='store_true')
     update = ap.parse_args().update
-    try:
-        import numpy, scipy, tqdm      # noqa: F401,E401  (atomipy's)
-    except ImportError as exc:
-        print('SKIP: atomipy needs numpy, scipy and tqdm: %s' % exc)
-        return 77
     top = Path(tempfile.mkdtemp(prefix='lammps-data-'))
     lmp, gmx = shutil.which('lmp'), shutil.which('gmx')
     try:

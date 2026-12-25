@@ -7,6 +7,10 @@
 //    panel NAME                  Tools > NAME (shows the panel)
 //    panesize NAME               the docked pane's rectangle and height floor
 //    plist                       print the Properties list as GROUP/NAME lines (#1079)
+//    framesize W H               the Builder window's size (#1513)
+//    paneltoggle LABEL           press the toggle button LABEL of a shown property panel
+//    paneloverlaps               the controls of the shown property panels that cover
+//                                each other, and how many (#1513)
 //    vibnote                     print the Vibrations panel's small-imaginary-mode note (#1042)
 //    specfactor TEXT             type TEXT into the spectrum's Freq. factor (#604)
 //    specclick MODE              left click on a mode in the spectrum graph (#445)
@@ -134,6 +138,7 @@
 #include "wxviz/VizRender.H"
 #include <sys/stat.h>
 
+#include <wx/tglbtn.h>
 #include <wx/aui/aui.h>
 #include <wx/app.h>
 #include <wx/checkbox.h>
@@ -228,6 +233,7 @@
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
 #include "PullPanel.H"
+#include "PlotRoom.H"
 #include "BandPanel.H"
 #include "ScfProcessPanel.H"
 #include "MdAnalysisPanels.H"
@@ -1558,6 +1564,32 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         wxCommandEvent ev(wxEVT_MENU, ID_SAVE_IMAGE);
         OnSaveImageClick(ev);
         unsetenv("ECCE_SAVE_IMAGE_ANSWERS");
+      } else if (w[0] == "exportclick" && w.size() >= 3) {
+        //  "exportclick <folder|cancel> <start of the button's label>"; a
+        //  button in view comes before one under a closed Options.
+        std::string label = w[2];
+        for (size_t i = 3; i < w.size(); i++) label += " " + w[i];
+        std::function<wxButton*(wxWindow*, bool)> find = [&](wxWindow *in, bool shown) -> wxButton* {
+          for (wxWindow *child : in->GetChildren()) {
+            wxButton *b = dynamic_cast<wxButton*>(child);
+            if (b && (!shown || b->IsShownOnScreen()) && b->IsEnabled() &&
+                b->GetLabelText().StartsWith(wxString::FromUTF8(label.c_str())))
+              return b;
+            if (wxButton *below = find(child, shown)) return below;
+          }
+          return nullptr;
+        };
+        wxButton *button = find(this, true);
+        if (!button) button = find(this, false);
+        if (!button) {
+          outcome = "FAIL: exportclick: no such button";
+        } else {
+          wxSetEnv("ECCE_EXPORT_DIALOG_ANSWER", wxString::FromUTF8(w[1].c_str()));
+          wxCommandEvent press(wxEVT_BUTTON, button->GetId());
+          press.SetEventObject(button);
+          button->GetEventHandler()->ProcessEvent(press);
+          wxUnsetEnv("ECCE_EXPORT_DIALOG_ANSWER");
+        }
       } else if (w[0] == "modal" && w.size() == 2 && w[1] == "ok") {
         //  Runs from inside the dialog's own modal loop (timers still fire).
         wxDialog *open = 0;
@@ -1655,6 +1687,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                             : ViewerEvtHandler::ID_MEASURE_TORSION);
         GetEventHandler()->ProcessEvent(ev);
         wxTheApp->Yield(true);
+      } else if (w[0] == "manipulator" && w.size() == 2 && getSG() && frag &&
+                 (w[1] == "sphere" || w[1] == "wheel")) {
+        //  The Manipulator toolbar's button, for the selected atoms.
+        wxCommandEvent ev(wxEVT_MENU, w[1] == "sphere"
+            ? ViewerEvtHandler::ID_MANIPULATOR_SPHERE
+            : ViewerEvtHandler::ID_MANIPULATOR_WHEEL);
+        GetEventHandler()->ProcessEvent(ev);
+        wxTheApp->Yield(true);
       } else if (w[0] == "measurelabels" && w.size() == 1 && getSG() && frag) {
         //  Where each measure's number was drawn (pixels from the bottom left)
         //  and how many atoms, open bonds included, the structure has.
@@ -1663,21 +1703,33 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             p_viewer->getCamera()->getViewVolume(vpr.getViewportAspectRatio());
         const SbVec2s sz = vpr.getViewportSizePixels();
         fprintf(stderr, "BUILDER: %d atoms\n", (int)frag->numAtoms());
+        fprintf(stderr, "BUILDER: view %d %d\n", (int)sz[0], (int)sz[1]);
         SoGroup *top = getSG()->getTopLabel();
         for (int i = 0; top && i < top->getNumChildren(); i++) {
-          SoNode *m = ((SoSeparator*)top->getChild(i))->getChild(0);
+          SoSeparator *sep = (SoSeparator*)top->getChild(i);
+          if (sep->getNumChildren() == 0) continue;   // its atom was deleted
+          SoNode *m = sep->getChild(0);
           SbVec3f lp, d;
           int len = 0;
+          std::string atoms;
+          float value = 0;
           if (m->isOfType(AtomMeasureDist::getClassTypeId())) {
             lp = ((AtomMeasureDist*)m)->getLabelPosition();
             len = ((AtomMeasureDist*)m)->getLabelLength();
+            atoms = ((AtomMeasureDist*)m)->getDistanceName();
+            value = ((AtomMeasureDist*)m)->getDistance();
           } else if (m->isOfType(AtomMeasureAngle::getClassTypeId())) {
             lp = ((AtomMeasureAngle*)m)->getLabelPosition();
             len = ((AtomMeasureAngle*)m)->getLabelLength();
+            atoms = ((AtomMeasureAngle*)m)->getAngleName();
+            value = ((AtomMeasureAngle*)m)->getAngle();
           } else if (m->isOfType(AtomMeasureTorsion::getClassTypeId())) {
             lp = ((AtomMeasureTorsion*)m)->getLabelPosition();
             len = ((AtomMeasureTorsion*)m)->getLabelLength();
+            atoms = ((AtomMeasureTorsion*)m)->getTorsionName();
+            value = ((AtomMeasureTorsion*)m)->getTorsion();
           }
+          fprintf(stderr, "BUILDER: measure %s = %.3f\n", atoms.c_str(), value);
           if (!len) continue;
           vv.projectToScreen(lp, d);
           fprintf(stderr, "BUILDER: measure label at %.0f %.0f width %d\n",
@@ -1691,7 +1743,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         int len = 0;
         SoGroup *top = getSG()->getTopLabel();
         for (int i = 0; top && i < top->getNumChildren() && !len; i++) {
-          SoNode *m = ((SoSeparator*)top->getChild(i))->getChild(0);
+          SoSeparator *sep = (SoSeparator*)top->getChild(i);
+          if (sep->getNumChildren() == 0) continue;
+          SoNode *m = sep->getChild(0);
           if (w[1] == "dist" && m->isOfType(AtomMeasureDist::getClassTypeId())) {
             lp = ((AtomMeasureDist*)m)->getLabelPosition();
             len = ((AtomMeasureDist*)m)->getLabelLength();
@@ -2359,6 +2413,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             fprintf(stderr, "BUILDER: row %s\n", row.c_str());
           for (const std::string& fit : kv->rowFit())
             fprintf(stderr, "BUILDER: fit %s\n", fit.c_str());
+          for (const std::string& col : kv->rowColumns())
+            fprintf(stderr, "BUILDER: column %s\n", col.c_str());
           for (const std::string& sel : kv->rowSelectable())
             fprintf(stderr, "BUILDER: selectable %s\n", sel.c_str());
           //  what Copy all (#408) puts on the clipboard
@@ -2378,6 +2434,20 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         else if (SoOrthographicCamera *oc = dynamic_cast<SoOrthographicCamera*>(cam))
           oc->height = oc->height.getValue() * f;
         p_viewer->refreshRenderArea();
+      } else if (w[0] == "sethome" || w[0] == "resetview") {
+        wxCommandEvent press;
+        if (w[0] == "sethome") OnToolSethomeClick(press);
+        else OnToolResetViewClick(press);
+      } else if (w[0] == "rotationfields") {
+        //  The Rotation fields: number, where to click, width given and needed.
+        wxSpinCtrl *const field[] = {p_xrot, p_yrot, p_zrot};
+        for (int i = 0; i < 3; i++) {
+          const wxPoint at = field[i]->GetScreenPosition();
+          const wxSize got = field[i]->GetSize();
+          fprintf(stderr, "BUILDER: rotationfield %c value=%d at %d %d "
+                  "width=%d needs=%d\n", "XYZ"[i], field[i]->GetValue(),
+                  at.x + 15, at.y + got.y/2, got.x, field[i]->GetBestSize().x);
+        }
       } else if (w[0] == "camerastate") {
         SoCamera *cam = p_viewer->getCamera();
         const SbVec3f p = cam->position.getValue();
@@ -2386,9 +2456,13 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           h = pc->heightAngle.getValue();
         else if (SoOrthographicCamera *oc = dynamic_cast<SoOrthographicCamera*>(cam))
           h = oc->height.getValue();
+        SbVec3f back, right;
+        cam->orientation.getValue().multVec(SbVec3f(0, 0, 1), back);
+        cam->orientation.getValue().multVec(SbVec3f(1, 0, 0), right);
         fprintf(stderr, "BUILDER: camerastate %.5g %.5g %.5g focal=%.5g "
-                "height=%.5g\n", p[0], p[1], p[2],
-                cam->focalDistance.getValue(), h);
+                "height=%.5g back=%.5f,%.5f,%.5f right=%.5f,%.5f,%.5f\n",
+                p[0], p[1], p[2], cam->focalDistance.getValue(), h,
+                back[0], back[1], back[2], right[0], right[1], right[2]);
       } else if (w[0] == "emptyclick") {
         //  What a click on empty space in Select mode runs.
         execute(new UnselectCmd("UnselectCmd", getSG()));
@@ -2546,6 +2620,68 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           fprintf(stderr, "BUILDER: specclick mode %d: screen mismatch "
                   "%.4f, selected mode %d\n", mode, mismatch, selected + 1);
         }
+      } else if (w[0] == "plotheights" && w.size() == 1) {
+        //  Every plot of the shown property panels: its size and the height
+        //  seen without scrolling.
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            if (!p->IsShownOnScreen()) continue;
+            for (wxWindow *plot : PlotRoom::plots(p))
+              fprintf(stderr, "BUILDER: plotheight %d seen %d width %d pane %dx%d in %s\n",
+                      plot->GetSize().y, PlotRoom::seen(plot, p), plot->GetSize().x,
+                      p->GetSize().x, p->GetSize().y, p->getName().c_str());
+          }
+      } else if (w[0] == "framesize" && w.size() == 3) {
+        SetSize(atoi(w[1].c_str()), atoi(w[2].c_str()));
+      } else if (w[0] == "paneltoggle" && w.size() >= 2) {
+        const wxString label = wxString::FromUTF8(line.substr(line.find("paneltoggle") + 12).c_str());
+        outcome = "no such toggle button";
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            if (!p->IsShownOnScreen()) continue;
+            for (wxWindow *k : p->GetChildren()) {
+              wxToggleButton *b = dynamic_cast<wxToggleButton*>(k);
+              if (!b || b->GetLabel() != label) continue;
+              b->SetValue(true);
+              wxCommandEvent ev(wxEVT_TOGGLEBUTTON, b->GetId());
+              ev.SetEventObject(b);
+              ev.SetInt(1);
+              b->GetEventHandler()->ProcessEvent(ev);
+              outcome = "ok";
+              break;
+            }
+          }
+      } else if (w[0] == "paneloverlaps" && w.size() == 1) {
+        //  The controls of the shown property panels that cover each other.
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            if (!p->IsShownOnScreen()) continue;
+            int n = 0;
+            const wxWindowList& kids = p->GetChildren();
+            for (size_t i = 0; i < kids.size(); i++)
+              for (size_t j = i + 1; j < kids.size(); j++) {
+                wxWindow *a = kids[i], *b = kids[j];
+                if (!a->IsShown() || !b->IsShown() || a->IsTopLevel() ||
+                    b->IsTopLevel() || wxDynamicCast(a, wxStaticBox) ||
+                    wxDynamicCast(b, wxStaticBox)) continue;
+                const wxRect both = a->GetRect().Intersect(b->GetRect());
+                if (both.width < 2 || both.height < 2) continue;
+                n++;
+                fprintf(stderr, "BUILDER: overlap %s '%s' and %s '%s' by %dx%d\n",
+                        (const char*)a->GetName().utf8_str(),
+                        (const char*)a->GetLabel().BeforeFirst('\n').utf8_str(),
+                        (const char*)b->GetName().utf8_str(),
+                        (const char*)b->GetLabel().BeforeFirst('\n').utf8_str(),
+                        both.width, both.height);
+              }
+            fprintf(stderr, "BUILDER: paneloverlaps %d pane %dx%d content %d in %s\n",
+                    n, p->GetSize().x, p->GetSize().y,
+                    p->GetSizer() ? p->GetSizer()->GetMinSize().y : 0,
+                    p->getName().c_str());
+          }
       } else if (w[0] == "plist" && w.size() == 1) {
         //  One "BUILDER: entry GROUP/NAME" line per row of the Properties list.
         if (p_index)
@@ -2643,9 +2779,11 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                                 EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : ""))
                       ? "ok" : "failed");
         }
-      } else if ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2) {
+      } else if (w[0] == "bandopen" ||
+                 ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2)) {
         //  bandcsv <path>; bandpng <path>; bandwindow <from> <to>: the Band
         //  Structure panel's exports and energy window without a dialog.
+        //  bandopen: Open in window...
         BandPanel *bp = 0;
         if (p_calculation)
           for (PropertyPanel *p :
@@ -2653,6 +2791,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             if ((bp = dynamic_cast<BandPanel*>(p)) != 0) break;
         if (!bp) {
           outcome = "no Band Structure panel";
+        } else if (w[0] == "bandopen") {
+          fprintf(stderr, "BUILDER: bandopen %s plot=%d\n", bp->openWindow() ? "ok" : "failed",
+                  bp->plotHeight());
         } else if (w[0] == "bandwindow") {
           bp->setWindow(atof(w[1].c_str()), w.size() > 2 ? atof(w[2].c_str()) : 0.0);
           fprintf(stderr, "BUILDER: bandwindow ok\n");
@@ -2712,6 +2853,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         }
       } else if (w[0].compare(0, 8, "umbrella") == 0) {
         //  umbrellafind <spacing> [from to]; umbrellacreate <eq> <prod>;
+        //  umbrellarunall <eq> <prod> [open] (one job for all, open: with the Launcher); umbrellaruns;
         //  umbrellawham [jacobian] [noise=<kJ/mol>] [begin=<ps>]; umbrellaexport <path>; umbrellashot
         //  <png> [w h]; umbrellastate; umbrelladetails [close]; umbrellaclip (Pull Force panel > Umbrella sampling).
         PullPanel *pp = 0;
@@ -2731,6 +2873,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           fprintf(stderr, "BUILDER: umbrellacreate %s\n",
                   pp->umbrellaCreate(atoi(w[1].c_str()), atoi(w[2].c_str()))
                       ? "ok" : "failed");
+        } else if (w[0] == "umbrellarunall" && w.size() >= 3) {
+          string made;
+          const bool ok = pp->umbrellaRunAll(atoi(w[1].c_str()), atoi(w[2].c_str()), &made);
+          fprintf(stderr, "BUILDER: umbrellarunall %s %s\n", ok ? "ok" : "failed", made.c_str());
+          if (ok && !made.empty() && w.size() > 3 && w[3] == "open") openLauncher(made);
+        } else if (w[0] == "umbrellaruns") {
+          //  the table of the windows' runs as the page shows it now
+          fprintf(stderr, "BUILDER: umbrellaruns %s\n", pp->runsText().utf8_str().data());
         } else if (w[0] == "umbrellawham") {
           bool jac = false;
           for (size_t k = 1; k < w.size(); k++) {
@@ -2774,7 +2924,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         //  The MD Analysis panel (#877): gmxa analysis <rdf|energy|...>;
         //  gmxa set <field> <value...>; gmxa run (the script waits for it,
         //  at most 10 min); gmxa wait (for the group/term listing);
-        //  gmxa state; gmxa dump <path> (the plotted curves, the table and,
+        //  gmxa state (run=0: Run is grey, status says why); gmxa dump <path> (the plotted curves, the table and,
         //  coloured by RMSF, the atom colours); gmxa csv <path>.
         GmxAnalysisPanel *gp = 0;
         if (p_calculation)
@@ -2803,9 +2953,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else if (w[1] == "state") {
           std::string res = std::string(gp->resultsText().ToUTF8());
           for (char& c : res) if (c == '\n') c = '|';
-          fprintf(stderr, "BUILDER: gmxa analysis=%s busy=%d curves=%d status=[%s] "
+          fprintf(stderr, "BUILDER: gmxa analysis=%s busy=%d run=%d curves=%d status=[%s] "
                   "groups=[%s] terms=[%s] results=[%s]\n", gp->analysis().c_str(),
-                  gp->busy() ? 1 : 0, gp->plot()->curveCount(),
+                  gp->busy() ? 1 : 0, gp->canRun() ? 1 : 0, gp->plot()->curveCount(),
                   std::string(gp->status().ToUTF8()).c_str(), gp->groupChoices().c_str(),
                   gp->energyTerms().c_str(), res.c_str());
         } else if (w[1] == "dump" && w.size() >= 3) {

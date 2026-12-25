@@ -12,7 +12,6 @@
 #include <wx/choicdlg.h>
 #include <wx/choice.h>
 #include <wx/textctrl.h>
-#include <wx/filedlg.h>
 #include <wx/filename.h>
 #include <wx/grid.h>
 #include <wx/radiobox.h>
@@ -27,6 +26,8 @@
 #include <wx/utils.h>
 
 #include "tdat/ResultsFromCalc.H"
+#include "wxgui/GridSelection.H"
+#include "wxgui/ExportFileDialog.H"
 #include "tdat/PropVector.H"
 #include "tdat/PropTSVecTable.H"
 #include "tdat/TProperty.H"
@@ -278,6 +279,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   GetSizer()->Add(p_morseText, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
 
   p_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(300, 110));
+  readableSelection(p_grid);
   p_grid->CreateGrid(0, 3, wxGrid::wxGridSelectRows);
   p_grid->EnableEditing(false);
   p_grid->SetRowLabelSize(ewxBitmap::scaled(40));
@@ -679,6 +681,7 @@ std::string ScanPanel::newCalcFromPoint(int index)
 }
 
 //  The copy keeps the scan's run type, which is seldom the one wanted here.
+//  Run types by the names in the Calculation Editor's list.
 wxString ScanPanel::nextRunType(const std::string& url)
 {
   auto *made = dynamic_cast<ICalculation*>(EDSIFactory::getResource(EcceURL(url)));
@@ -686,9 +689,9 @@ wxString ScanPanel::nextRunType(const std::string& url)
   return (type.empty() ? wxString()
                        : "Its run type is " + wxString::FromUTF8(type.c_str()) + ". ") +
          "Before you launch it, choose the run type in the Calculation Editor: "
-         "Frequencies to see whether this point is a maximum (one imaginary "
-         "mode), Transition State to refine a maximum, Geometry to relax to "
-         "the nearest minimum.";
+         "Vibration to see whether this point is a maximum (one imaginary "
+         "mode), a Transition State type to refine a maximum, Geometry to "
+         "relax to the nearest minimum.";
 }
 
 void ScanPanel::OnNewCalc(wxCommandEvent&)
@@ -938,11 +941,8 @@ bool ScanPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit)
 
 void ScanPanel::OnExport(wxCommandEvent&)
 {
-  IPropCalculation *calc = getCalculation();
-  wxFileDialog dlg(this, "Export scan", wxEmptyString,
-                   wxString::FromUTF8(calc ? calc->getURL().getFilePathTail().c_str() : "scan") +
-                   "-scan.csv", "CSV files (*.csv)|*.csv|PNG files (*.png)|*.png",
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export scan", exportCalculation(), "scan",
+                       "CSV files (*.csv)|*.csv|PNG files (*.png)|*.png");
   if (dlg.ShowModal() != wxID_OK) return;
   const bool ok = dlg.GetFilterIndex() == 1
       ? savePng(dlg.GetPath(), 1000, std::max(560, 260 * (int)p_plots.size()))

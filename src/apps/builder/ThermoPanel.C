@@ -15,6 +15,8 @@
 #include "util/Ecce.H"
 
 #include "ThermoPanel.H"
+#include "wxgui/GridSelection.H"
+#include "wxgui/GibbsTreatmentPref.H"
 
 namespace {
 const wxWindowID ID_TREATMENT = wxNewId();
@@ -70,9 +72,11 @@ bool ThermoPanel::Create(IPropCalculation *calculation,
   bar->Add(new wxStaticText(p_body, wxID_ANY, "Treatment:"), 0,
            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   p_treatment = new wxChoice(p_body, ID_TREATMENT);
-  for (const ThermoTreatmentInfo& t : thermoTreatments())
-    p_treatment->Append(wxString::FromUTF8(t.label));
-  p_treatment->SetSelection(2);   // Grimme, 100 cm-1: what ORCA stores
+  GibbsTreatmentPref::fill(p_treatment);
+  GibbsTreatmentPref::follow(this, [this] {
+    GibbsTreatmentPref::select(p_treatment);
+    fill();
+  });
   bar->Add(p_treatment, 0, wxRIGHT | wxBOTTOM, 12);
   bar->Add(new wxStaticText(p_body, wxID_ANY, "Temperature (K):"), 0,
            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
@@ -110,10 +114,12 @@ bool ThermoPanel::Create(IPropCalculation *calculation,
   p_text->SetMinSize(wxSize(1, -1));
   p_body->GetSizer()->Add(p_text, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
   p_grid = new wxGrid(p_body, wxID_ANY, wxDefaultPosition, wxSize(1, 110));
+  readableSelection(p_grid);
   p_grid->CreateGrid(3, 2);
   p_grid->EnableEditing(false);
   p_body->GetSizer()->Add(p_grid, 0, wxEXPAND | wxALL, 3);
   p_contrib = new wxGrid(p_body, wxID_ANY, wxDefaultPosition, wxSize(1, 150));
+  readableSelection(p_contrib);
   p_contrib->CreateGrid(5, 5);
   p_contrib->EnableEditing(false);
   p_body->GetSizer()->Add(p_contrib, 0, wxEXPAND | wxALL, 3);
@@ -148,8 +154,7 @@ void ThermoPanel::fill()
   IPropCalculation *calc = getCalculation();
   double kelvin = atof(p_temp->GetValue().utf8_str());
   if (kelvin <= 0) kelvin = 298.15;
-  const int sel = p_treatment->GetSelection();
-  const std::string cli = sel >= 0 ? thermoTreatments()[sel].cli : "rrho";
+  const std::string cli = GibbsTreatmentPref::selected(p_treatment);
   const int sigma = atoi(p_sigma->GetValue().utf8_str());
   const ThermoRunResult r = calc ? runThermo(calc->getURL().toString(), kelvin,
                                              p_state->GetSelection() == 1,
@@ -270,9 +275,12 @@ void ThermoPanel::rewrap()
   Layout();
 }
 
-void ThermoPanel::OnChange(wxCommandEvent&)
+void ThermoPanel::OnChange(wxCommandEvent& e)
 {
-  fill();
+  if (e.GetId() == ID_TREATMENT)   // redraws this panel too
+    GibbsTreatmentPref::set(GibbsTreatmentPref::selected(p_treatment));
+  else
+    fill();
 }
 
 bool ThermoPanel::setChoice(const std::string& treatment, double kelvin, bool oneMolar)

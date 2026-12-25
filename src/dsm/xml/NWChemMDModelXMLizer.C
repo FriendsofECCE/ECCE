@@ -154,6 +154,7 @@ void NWChemMDModelXMLizer::deserialize(const string& data,
             if (value.length() > 0) run.pullK = atof(value.c_str());
             value = getTagValue(iroot, "GmxPullInit");
             if (value.length() > 0) run.pullInit = atof(value.c_str());
+            run.taken = getTagValue(iroot, "GmxTaken");
             imodel->setGromacsRun(run);
           }
           value = getTagValue(iroot, "EwaldConvergence");
@@ -226,6 +227,7 @@ void NWChemMDModelXMLizer::deserialize(const string& data,
           if (value.length() > 0) {
             cmodel->setUseSHAKE((bool)atoi(value.c_str()));
           }
+          cmodel->setAllBonds(atoi(getTagValue(croot, "AllBonds").c_str()) == 1);
           value = getTagValue(croot, "MaxSolventIter");
           if (value.length() > 0) {
             cmodel->setMaxSolventIter(atoi(value.c_str()));
@@ -895,7 +897,7 @@ void NWChemMDModelXMLizer::serialize(const Serializable& object,
 
       if (dobject->getInteractionModel()) {
         os << "  <Interaction>" << endl;
-        dumpInteraction(dobject->getInteractionModel(), os);
+        dumpInteraction(dobject->getInteractionModel(), os, isGromacs);
         os << "  </Interaction>" << endl;
       }
       if (dobject->getConstraintModel()) {
@@ -956,7 +958,8 @@ static string xmlText(const string& s)
   return r;
 }
 
-void NWChemMDModelXMLizer::dumpInteraction(InteractionModel *model, ostream &os)
+void NWChemMDModelXMLizer::dumpInteraction(InteractionModel *model, ostream &os,
+                                           bool all)
 {
   os <<"    <Touched>1</Touched>"<<endl;
   if (model->getParameterSet() != model->PARAMSET) {
@@ -1022,6 +1025,8 @@ void NWChemMDModelXMLizer::dumpInteraction(InteractionModel *model, ostream &os)
       os << "    <GmxPullK>" << g.pullK << "</GmxPullK>" << endl;
     if (g.pullInit != d.pullInit)
       os << "    <GmxPullInit>" << g.pullInit << "</GmxPullInit>" << endl;
+    if (!g.taken.empty())
+      os << "    <GmxTaken>" << xmlText(g.taken) << "</GmxTaken>" << endl;
   }
   if (model->getEwaldConvergence() != model->EWALDCONVRG) {
     os << "    <EwaldConvergence>" << model->getEwaldConvergence()
@@ -1061,12 +1066,13 @@ void NWChemMDModelXMLizer::dumpInteraction(InteractionModel *model, ostream &os)
     os << "    <ShortRangeCutoff>" << model->getSRCutoff()
        << "</ShortRangeCutoff>" << endl;
   }
-  if (model->getSRCutoff() != model->LONGCUT ||
+  if (model->getSRCutoff() != model->SHORTCUT ||
+      model->getLRCutoff() != model->LONGCUT ||
       opt != model->CUTOFFOPTION) {
     os << "    <LongRangeCutoff>" << model->getLRCutoff()
        << "</LongRangeCutoff>" << endl;
   }
-  if (model->getLongListUpdateFreq() != model->SHORTFREQ) {
+  if (all || model->getShortListUpdateFreq() != model->SHORTFREQ) {
     os << "    <ShortListUpdateFrequency>" << model->getShortListUpdateFreq()
        << "</ShortListUpdateFrequency>" << endl;
   }
@@ -1080,6 +1086,10 @@ void NWChemMDModelXMLizer::dumpConstraint(ConstraintModel *model, ostream &os)
 {
   os << "    <UseSHAKE>" << model->getUseSHAKE()
      << "</UseSHAKE>" << endl;
+  // Beside UseSHAKE, so that a file without it reads as before.
+  if (model->getAllBonds()) {
+    os << "    <AllBonds>1</AllBonds>" << endl;
+  }
   if (model->getMaxSolventIter() != model->MAXSLVITER ||
       model->getMaxSoluteIter() != model->MAXSLUITER) {
     os << "    <MaxSolventIter>" << model->getMaxSolventIter()

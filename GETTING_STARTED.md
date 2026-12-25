@@ -4,13 +4,13 @@ This covers building, installing, and running this fork of ECCE on Debian
 13 ("trixie") — from a clean checkout to a working login. It documents
 `main` (the 9.x line, the recommended version) and its
 CMake/CPack packaging, not the old `build_ecce`/recursive-make workflow.
-For 8.x (branch `stable-8`), use that branch's copy of this file; its
-package is the single `ecce` package.
+ECCE 8 has ended with 8.18.15; its branch `stable-8` has its own copy of
+this file.
 
 CI also builds on Ubuntu, Fedora, and Rocky Linux (RHEL family) — the
 steps below apply there too, adjusted for the distro's package manager.
-Debian is the tested platform. There are no native Windows or macOS
-clients yet (#133, #232); until then ECCE runs on Linux only.
+Debian is the tested platform. The Windows and macOS clients are
+experimental; [Installing ECCE](docs/INSTALLING.md) covers them.
 
 ## 1. Install build dependencies
 
@@ -109,11 +109,11 @@ instances (below). It can be disabled with `sudo systemctl disable --now
 mosquitto` without affecting ECCE.
 
 On RHEL, Rocky and Fedora the client RPM requires `mosquitto`, `Coin4` (EPEL 9
-has 4.0.10, Fedora 4.0.10 and 4.0.7), `python3-wxpython4`, the wxGTK 3.2 and
+has 4.0.10, Fedora 4.0.10 and 4.0.7), the wxGTK 3.2 and
 xerces-c libraries and `curl`. On RHEL and Rocky all of these except `curl`
 are in EPEL, so run `sudo dnf install epel-release` before installing the
 RPMs (without it dnf stops with `nothing provides Coin4`, `mosquitto`,
-`python3-wxpython4`, ...); the server RPM requires
+...); the server RPM requires
 `httpd`, `httpd-tools`, `mosquitto` and `apr-util`. The Rocky 9 RPMs of
 9.0.0-alpha.3 were installed and run on RHEL 9 (local mode with only the
 client package, and server mode). The Fedora RPMs are built but not run.
@@ -133,7 +133,7 @@ instead):
   dialogs, the job-side scripts the Launcher copies to compute hosts
   (`gensub`, `eccejobmonitor`, `*.desc`), the scripts that start the
   per-user broker, `siteconfig/`, and `ecce-remote-setup`/`ecce-diagnose`.
-  Depends on `python3-wxgtk4.0`, `xterm`, `libmosquitto1`, `curl`
+  Depends on `xterm`, `libmosquitto1`, `curl`
   and Coin3D (every ECCE process links `libmosquitto`); Recommends
   `ecce-server`, `nwchem` and `openssh-client` (a local session runs
   ECCE's own broker, so the `mosquitto` program comes only with
@@ -533,7 +533,7 @@ whatever the account is called. On a shared generic lab account everyone
 would share that folder; use the central server (mode 2) there.
 
 **The per-user data server is deprecated** (9.7.1) and will be removed in
-9.8: a client then never starts a data server of its own. A central server
+9.9: a client then never starts a data server of its own. A central server
 (mode 2) is not affected. `ecce-dataserver-start` warns at every start of a
 per-user data server (not on an account marked with `ecce-remote-setup
 --server`) and the Gateway shows a notice once. Moving the projects to local

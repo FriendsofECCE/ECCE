@@ -1,5 +1,7 @@
 cap/Gaussian-09.edml
+codereg/ged09runtype.dlg
 codereg/ged09runtype.py
+codereg/ged09theory.dlg
 codereg/ged09theory.py
 config/G09.xml
 manifest.json

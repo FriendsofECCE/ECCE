@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <vector>
 #include <iostream>
   using std::cout;
@@ -115,8 +116,7 @@ bool KeyValuePropertyPanel::Create(IPropCalculation *calculation,
   SetSizer(new wxBoxSizer(wxVERTICAL));
   p_grid = new wxFlexGridSizer(3, 0, 5); // three columns
   GetSizer()->Add(p_grid, 1, wxEXPAND);
-  //  The label column takes the slack and gives way first (ellipsis), so
-  //  the value and its unit are never what a narrow pane cuts off.
+  //  In a narrow pane the names give way (fitRows), never value or unit.
   p_grid->AddGrowableCol(0, 1);
 
   return true;
@@ -138,24 +138,71 @@ static const char *INIFILE = "wxbuilder.ini";
 
 namespace {
 
+const int PAD = 8;   // left and right of a row
+
 struct Row { string key, value, units, group; size_t order; };
+
+//  Pads text to x pixels.  A space is several pixels wide, so rows padded
+//  with spaces alone end up ragged; thin spaces make up the difference.
+void padTo(wxString& text, int x, int spaceW, wxDC& dc)
+{
+  const wxString thin(wxUniChar(0x2009));
+  const wxString start = text + " ";
+  wxString best = start;
+  int miss = std::abs(dc.GetTextExtent(start).x - x);
+  for (int t = 0; t < 6 && miss > 0; t++) {
+    wxString tail;
+    for (int i = 0; i < t; i++) tail += thin;
+    const int left = x - dc.GetTextExtent(start + tail).x;
+    if (left < 0) break;
+    for (int n = left / spaceW; n <= left / spaceW + 1; n++) {
+      const wxString tried = start + wxString(' ', n) + tail;
+      const int off = std::abs(dc.GetTextExtent(tried).x - x);
+      if (off < miss) { miss = off; best = tried; }
+    }
+  }
+  text = best;
+}
 
 //  "name   value   unit" with the value right-aligned under the widest
 //  value; a name wider than the column is cut with "...".
-static wxString rowText(const Row& row, int keyW,
-                        int valW, int spaceW, wxDC& dc)
+wxString rowText(const string& rowKey, const string& rowValue,
+                 const string& rowUnits, int keyW,
+                 int valW, int spaceW, int gap, wxDC& dc)
 {
-  wxString key = wxString::FromUTF8(row.key);
-  while (key.length() > 4 && dc.GetTextExtent(key).x > keyW)
-    key = key.Left(key.length() - 4) + "...";
-  const wxString value = wxString::FromUTF8(row.value);
-  const int gap = 3 * spaceW;
-  int pad1 = (keyW - dc.GetTextExtent(key).x + gap + spaceW / 2) / spaceW;
-  int pad2 = (valW - dc.GetTextExtent(value).x + gap + spaceW / 2) / spaceW;
-  wxString out = key + wxString(' ', std::max(pad1, 1)) + value;
-  if (!row.units.empty())
-    out += wxString(' ', std::max(pad2, 1)) + wxString::FromUTF8(row.units);
+  wxString out = wxString::FromUTF8(rowKey);
+  while (out.length() > 4 && dc.GetTextExtent(out).x > keyW)
+    out = out.Left(out.length() - 4) + "...";
+  const wxString value = wxString::FromUTF8(rowValue);
+  padTo(out, keyW + gap + valW - dc.GetTextExtent(value).x, spaceW, dc);
+  out += value;
+  if (!rowUnits.empty()) {
+    padTo(out, keyW + gap + valW + gap, spaceW, dc);
+    out += wxString::FromUTF8(rowUnits);
+  }
   return out;
+}
+
+//  Rows of one group in one unit get the decimals of the longest of them,
+//  so that they can be compared digit by digit.
+void sameDecimals(vector<Row>& rows)
+{
+  const auto decimals = [](const Row& r) {
+    const size_t dot = r.value.find('.');
+    return dot == string::npos ||
+           r.value.find_first_not_of("-0123456789.") != string::npos
+               ? 0 : int(r.value.size() - dot - 1);
+  };
+  std::map<std::pair<string, string>, int> most;
+  for (const Row& r : rows) {
+    int& n = most[{r.group, r.units}];
+    n = std::max(n, decimals(r));
+  }
+  for (Row& r : rows) {
+    const int n = decimals(r);
+    if (n > 0 && !r.units.empty())
+      r.value.append(most[{r.group, r.units}] - n, '0');
+  }
 }
 
 //  n significant figures without an exponent, so a large energy reads
@@ -387,6 +434,8 @@ void KeyValuePropertyPanel::refresh()
     rows.push_back(row);
   }
 
+  if (getName() != "MD Summary") sameDecimals(rows);   // that one has its own
+
   //  Without groups (the S**2 panel) the old order is kept: alphabetical,
   //  "Total..." last.  With them, each group lists in the file's order.
   if (!grouped) {
@@ -404,7 +453,6 @@ void KeyValuePropertyPanel::refresh()
   wxSizer *sizer = p_grid;
   const long left = wxALIGN_LEFT|wxALIGN_CENTER_VERTICAL;
   //  The panel's own sizer has no border, so values touched the edge.
-  const int PAD = 8;
   wxClientDC dc(this);
   dc.SetFont(GetFont());
   const int spaceW = std::max(1, dc.GetTextExtent(" ").x);
@@ -468,7 +516,8 @@ void KeyValuePropertyPanel::refresh()
         //  One selectable label per row, so a drag takes name, value and
         //  unit together (#408); the columns are lined up with padding
         //  measured in pixels, since a label has no tab stops.
-        const wxString text = rowText(*row, keyW, valW, spaceW, dc);
+        const wxString text = rowText(row->key, row->value, row->units, keyW,
+                                      valW, spaceW, 3*spaceW, dc);
         wxWindow *value = ewxSelectableValue(this, text, 0);
         value->SetToolTip(wxString::FromUTF8(row->key));
         sizer->Add(value, 0, left|wxLEFT|wxRIGHT, PAD);
@@ -488,6 +537,41 @@ void KeyValuePropertyPanel::refresh()
 
   GetSizer()->Fit(this);
   GetSizer()->SetSizeHints(this);
+  p_fitWidth = 0;
+  CallAfter([this]() { fitRows(); });
+}
+
+
+void KeyValuePropertyPanel::fitRows()
+{
+  const int width = GetClientSize().x;
+  if (width == p_fitWidth || p_rowWindows.empty() || width < 100) return;
+  p_fitWidth = width;
+  wxClientDC dc(this);
+  dc.SetFont(GetFont());
+  const int spaceW = std::max(1, dc.GetTextExtent(" ").x);
+  int keyW = 0, valW = 0, unitW = 0;
+  for (const RowWindows& r : p_rowWindows) {
+    keyW = std::max(keyW, dc.GetTextExtent(wxString::FromUTF8(r.key)).x);
+    valW = std::max(valW, dc.GetTextExtent(wxString::FromUTF8(r.valueText)).x);
+    unitW = std::max(unitW, dc.GetTextExtent(wxString::FromUTF8(r.unitText)).x);
+  }
+  keyW = std::min(keyW, 28 * dc.GetCharWidth());
+  //  The grid's two empty columns, and a space of rounding per gap.
+  const int room = width - 2*PAD - 2*p_grid->GetHGap() - 2*spaceW - valW - unitW;
+  int gap = 3*spaceW;
+  if (keyW + 2*gap > room) gap = 2*spaceW;
+  if (keyW + 2*gap > room)
+    keyW = std::max(room - 2*gap, std::min(keyW, 16 * dc.GetCharWidth()));
+  bool changed = false;
+  for (const RowWindows& r : p_rowWindows) {
+    const wxString text = rowText(r.key, r.valueText, r.unitText, keyW, valW,
+                                  spaceW, gap, dc);
+    if (r.value->GetLabel() == text) continue;
+    r.value->SetLabel(text);
+    changed = true;
+  }
+  if (changed) Layout();
 }
 
 
@@ -497,6 +581,24 @@ std::vector<std::string> KeyValuePropertyPanel::rowSelectable() const
   for (const RowWindows& r : p_rowWindows)
     out.push_back(r.key + " | " + std::string(r.value->GetLabel().ToUTF8()) +
                   " | " + (ewxIsSelectable(r.value) ? "1" : "0"));
+  return out;
+}
+
+
+std::vector<std::string> KeyValuePropertyPanel::rowColumns() const
+{
+  std::vector<std::string> out;
+  wxClientDC dc(const_cast<KeyValuePropertyPanel*>(this));
+  dc.SetFont(GetFont());
+  for (const RowWindows& r : p_rowWindows) {
+    const wxString text = r.value->GetLabel();
+    const wxString unit = wxString::FromUTF8(r.unitText);
+    const wxString before = text.Left(text.length() - unit.length());
+    wxString toValue = before;
+    while (toValue.EndsWith(" ") || toValue.EndsWith(wxString(wxUniChar(0x2009)))) toValue.RemoveLast();
+    out.push_back(r.key + " | " + std::to_string(dc.GetTextExtent(toValue).x) + " | " +
+                  (unit.empty() ? string("-") : std::to_string(dc.GetTextExtent(before).x)));
+  }
   return out;
 }
 
@@ -516,6 +618,11 @@ std::vector<std::string> KeyValuePropertyPanel::rowFit() const
 void KeyValuePropertyPanel::initialize()
 {
   refresh();
+  //  Later: GTK drops a label's new size while it hands out sizes.
+  Bind(wxEVT_SIZE, [this](wxSizeEvent& ev) {
+    CallAfter([this]() { fitRows(); });
+    ev.Skip();
+  });
   //  Right-click on the panel's background: copy every row.
   Bind(wxEVT_CONTEXT_MENU, [this](wxContextMenuEvent&) { copyMenu(""); });
 }

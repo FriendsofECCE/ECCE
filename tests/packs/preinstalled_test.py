@@ -55,7 +55,9 @@ def named_files(sb, home, layer, names):
                                universal_newlines=True).stdout.split('\n')[:-1]
         bad = [w for w, p in zip(wanted, found) if not p.startswith(str(layer / name)) or not os.path.isfile(p)]
         plain = [p for p in found if '/parsers/' in p and not p.endswith(('.tpl', '.desc')) and not os.access(p, os.X_OK)]
-        check(len(found) == len(wanted) > 5 and not bad, '%s: the %d files its .edml and .desc name are found' % (name, len(wanted)), bad)
+        # A pack without a code of its own (MARTINI) has neither file.
+        coded = any((layer / name / 'parsers').glob('*.desc'))
+        check(len(found) == len(wanted) and (len(wanted) > 5 or not coded) and not bad, '%s: the %d files its .edml and .desc name are found' % (name, len(wanted)), bad)
         check(os.name == 'nt' or not plain, name + ': its scripts are executable', plain)
 
     for name, script, fixture in (('MOPAC', 'MOPAC.expt', 'mopac/ch4_opt.out'),
@@ -230,6 +232,11 @@ def main():
     check(str(sb.system / 'MOPAC/parsers') in same_path('a newer copy of the system'),
           'a newer system copy is used')
 
+    script = layer / 'MOPAC/parsers/new.py'
+    script.write_text('def sums():\n    import numpy as np\n')
+    check(package_check.numpy_use(home) == [script], 'the package check sees a script that needs numpy (#1167)',
+          package_check.numpy_use(home))
+    script.unlink()
     shutil.rmtree(str(layer / 'MOPAC/parsers'))
     check(package_check.problems(home), 'the package check sees a missing file')
     shutil.rmtree(str(sb.root))

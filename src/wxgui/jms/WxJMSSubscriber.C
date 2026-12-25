@@ -128,12 +128,13 @@ bool WxJMSSubscriber::resumeMessaging() {
 }
 
 void WxJMSSubscriber::deferMessages(bool on) {
-  p_deferring = on;
+  if (on) ++p_deferring;
+  else if (p_deferring > 0) --p_deferring;
   if (!on) runDeferred();
 }
 
 bool WxJMSSubscriber::deferring() const {
-  return p_deferring || s_deferAll > 0;
+  return p_deferring > 0 || s_deferAll > 0;
 }
 
 void WxJMSSubscriber::deferAll(bool on) {

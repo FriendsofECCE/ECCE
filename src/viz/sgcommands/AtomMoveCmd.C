@@ -165,6 +165,7 @@ bool AtomMoveCmd::execute()
       radii = 1.1 * radii;
 
       ball->setFragment(frag);
+      ball->linkSelected();
       ball->m_tran = trans;
       ball->m_sca = scal;
 

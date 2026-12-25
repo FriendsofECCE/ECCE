@@ -1,5 +1,6 @@
 #include <climits>
 #include "util/LiveCount.H"
+#include "wxgui/ExportFileDialog.H"
 #include "wx/wrapsizer.h"
 #include <algorithm>
 #include <fstream>
@@ -260,6 +261,7 @@ using std::vector;
 #include "MoDiagramPanel.H"
 #include "tdat/PropVector.H"
 #include "PropertyPanelFactory.H"
+#include "CellStepSeries.H"
 #include "UnitCellPanel.H"
 #include "ShapeDropDown.H"
 #include "StructLib.H"
@@ -279,10 +281,14 @@ using std::vector;
 #include <wx/spinctrl.h>
 #include <wx/accel.h>
 #include "wxgui/ToolTabs.H"
+#include "PullPanel.H"
 #include "wxgui/InProcessTools.H"
 #include "wx/stopwatch.h"
 #include "Builder.H"
 #include "BuilderMessages.H"
+#include "CameraFit.H"
+#include "wxgui/WheelScrolls.H"
+#include "wxviz/LineView.H"
 
 static const char *PERSP_SVG = "svg/view-persp.svg";
 static const char *ORTHO_SVG = "svg/view-ortho.svg";
@@ -470,9 +476,6 @@ Builder::Builder()
     p_yrot(NULL),
     p_zrot(NULL),
     p_viewerButton(NULL),
-    p_rotx(0),
-    p_roty(0),
-    p_rotz(0),
     p_copyBuffer(NULL),
     p_fileToolbar(NULL),
     p_modeToolbar(NULL),
@@ -549,9 +552,6 @@ Builder::Builder( wxWindow* parent, bool standalone, wxWindowID id,
     p_yrot(NULL),
     p_zrot(NULL),
     p_viewerButton(NULL),
-    p_rotx(0),
-    p_roty(0),
-    p_rotz(0),
     p_copyBuffer(NULL),
     p_fileToolbar(NULL),
     p_modeToolbar(NULL),
@@ -613,6 +613,7 @@ bool Builder::Create( wxWindow* parent, bool standalone, wxWindowID id,
         const wxString& caption, const wxPoint& pos, const wxSize& size,
         long style )
 {
+  wheelScrollsPanels();
   if (!BuilderGUI::Create(parent, id, caption, pos, size, style)) {
     wxFAIL_MSG( wxT("Builder creation failed") );
     return false;
@@ -1230,6 +1231,14 @@ void Builder::createMainPanel()
 
 
 
+//  Room for "-179" and both buttons, whose width is the theme's.
+static wxSize rotatorSize(const wxSpinCtrl *field)
+{
+  return wxSize(field->GetSizeFromTextSize(field->GetTextExtent("-179").x).x,
+                -1);
+}
+
+
 void Builder::createRotators(wxWindow *parent)
 {
   //  Where the row no longer fits the pane's width it wraps.  A box sizer
@@ -1242,22 +1251,21 @@ void Builder::createRotators(wxWindow *parent)
   p_xrot = new wxSpinCtrl(parent, ID_ROT_X, "0", wxDefaultPosition,
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
-  p_xrot->SetMinSize(wxSize(p_xrot->GetTextExtent("-179").x + 44, -1));
+  p_xrot->SetMinSize(rotatorSize(p_xrot));
   p_rotSizer->Add(p_xrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->Add(new wxStaticText(parent, -1, "Y"), 0,
                   wxALIGN_CENTER|wxLEFT, 5);
   p_yrot = new wxSpinCtrl(parent, ID_ROT_Y, "0", wxDefaultPosition,
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
-  p_yrot->SetMinSize(wxSize(p_yrot->GetTextExtent("-179").x + 44, -1));
+  p_yrot->SetMinSize(rotatorSize(p_yrot));
   p_rotSizer->Add(p_yrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->Add(new wxStaticText(parent, -1, "Z"), 0,
                    wxALIGN_CENTER|wxLEFT, 5);
   p_zrot = new wxSpinCtrl(parent, ID_ROT_Z, "0", wxDefaultPosition,
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
-  p_zrot->SetMinSize(wxSize(p_zrot->GetTextExtent("-179").x + 44, -1));
-  p_rotz = 0;
+  p_zrot->SetMinSize(rotatorSize(p_zrot));
   p_rotSizer->Add(p_zrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->AddStretchSpacer(1);
 
@@ -1889,7 +1897,8 @@ void Builder::setContext(const string& url, const bool& force)
   // The results of a run or an import can be stored after its Viewer was
   // opened; asked for again, an empty view reads them.
   const bool wasEmpty = p_calculation && p_calculation->getURL()==url && lacksStructure();
-  const bool reload = force || wasEmpty;
+  const bool replaced = p_structureReplaced.erase(url) > 0;
+  const bool reload = force || wasEmpty || replaced;
   PublishingBuilderMark publishing(this);
   wxBusyCursor busy;
   BuilderRedrawHold hold(this);
@@ -1899,7 +1908,7 @@ void Builder::setContext(const string& url, const bool& force)
   bool newContext = false;
 
   // Make sure it is raised/uniconified for popup dialogs
-  ewxRaiseWindow(this);
+  if (!p_quietReload) ewxRaiseWindow(this);
 
   if (p_calculation) {
     if (p_calculation->getURL()==url && !reload) {
@@ -1954,6 +1963,13 @@ void Builder::setContext(const string& url, const bool& force)
     p_calculation = p_calculations[url];
     p_commandManager = p_commandManagers[url];
     p_sgMgr->setSceneGraph(url);
+    //  All structures share one camera: a line and what is not one each get
+    //  their own view again, a view the user turned stays.
+    SoCamera *cam = p_viewer->getCamera();
+    if (!reload && cam &&
+        (cam->orientation.getValue().equals(p_lineView, 1e-4f) ||
+         cam->orientation.getValue().equals(p_viewBeforeLine, 1e-4f)))
+      startView();
   }
 
   if (newContext || reload) {
@@ -1987,6 +2003,7 @@ void Builder::setContext(const string& url, const bool& force)
       EventDispatcher::getDispatcher().publish(event);
 
       center();
+      startView();
       //  Looking at a finished structure must not add atoms by accident.
       if (p_currentMode == ID_MODE_ATOM || p_pendingMode == ID_MODE_ATOM)
         startInMode(ID_MODE_SELECT);
@@ -2171,52 +2188,43 @@ bool Builder::mouseEvent(wxMouseEvent *event)
         ewxPopupMenu(ToolTabs::popupParent(this), menu);
       });
    }
-   // For not, process all button events.  May want to revert to just button up
-   //if (event->ButtonUp() && p_viewer->isViewing()) {
-   if (p_viewer->isViewing()) {
-      SbMatrix mx;
-      mx = p_viewer->getCamera()->orientation.getValue();
-      //cout << "X"  << mx[0][0] << " " << mx[0][1] << " " << mx[0][2] << " " << mx[0][3] << endl;
-      //cout << "Y"  << mx[1][0] << " " << mx[1][1] << " " << mx[1][2] << " " << mx[1][3] << endl;
-      //cout << "Z"  << mx[2][0] << " " << mx[2][1] << " " << mx[2][2] << " " << mx[2][3] << endl;
-      //cout << "4 " << mx[3][0] << " " << mx[3][1] << " " << mx[3][2] << " " << mx[3][3] << endl;
-
-      // theta: elevation
-      // phi: azimuth
-      // psi: twist
-      double theta = asin(-mx[2][1]);
-      double costh = cos(theta);
-      double sinphi, cosphi;
-      double sinpsi, cospsi;
-      double phi, psi;
-      if (costh != 0) {
-         sinphi = mx[0][1]/costh;
-         cosphi = mx[1][1]/costh;
-         sinpsi = -mx[2][0]/costh;
-         cospsi = mx[2][2]/costh;
-         phi = asin(sinphi);
-         if (cosphi < 0.0) {
-            phi = M_PI - phi;
-         }
-         psi = asin(sinpsi);
-         if (cospsi < 0.0) {
-            psi = M_PI - psi;
-         }
-      } else {
-         sinphi = mx[0][2];
-         cosphi = mx[0][0];
-         phi = atan2(sinphi, cosphi);
-         psi = 0.0;
-      }
-      p_rotx = static_cast<int>(theta*180.0/M_PI);
-      p_roty = static_cast<int>(phi*180.0/M_PI);
-      p_rotz = static_cast<int>(psi*180.0/M_PI);
-
-      p_xrot->SetValue(p_rotx);
-      p_yrot->SetValue(p_roty);
-      p_zrot->SetValue(p_rotz);
-   }
+   showRotation();
    return false;
+}
+
+
+/// Puts the angles of the present view into the Rotation fields.  A view the
+/// fields themselves made keeps the numbers typed: the same view has others.
+void Builder::showRotation()
+{
+   const SbRotation now = p_viewer->getCamera()->orientation.getValue();
+   if (now.equals(p_rotShown, 1e-5f)) return;
+   p_rotShown = now;
+   SbMatrix mx;
+   mx = now;
+   const double sinth = std::max(-1.0, std::min(1.0, -(double)mx[2][1]));
+   double about_y = 0.0, about_z;
+   if (fabs(sinth) < 0.999999) {
+      about_z = atan2(mx[0][1], mx[1][1]);
+      about_y = atan2(-mx[2][0], mx[2][2]);
+   } else {
+      about_z = atan2(mx[0][2]*sinth, mx[0][0]);
+   }
+   auto degrees = [](double a) {
+      const int d = (int)lround(a*180.0/M_PI);
+      return d == -180 ? 180 : d;
+   };
+   p_xrot->SetValue(degrees(asin(sinth)));
+   p_yrot->SetValue(degrees(about_y));
+   p_zrot->SetValue(degrees(about_z));
+}
+
+
+/// The view the three Rotation fields ask for.
+void Builder::applyRotation()
+{
+   rotateTo(p_xrot->GetValue(), p_yrot->GetValue(), p_zrot->GetValue());
+   p_rotShown = p_viewer->getCamera()->orientation.getValue();
 }
 
 
@@ -3066,6 +3074,7 @@ void Builder::importChemicalSystem(const string& path, wxString type,
   EventDispatcher::getDispatcher().publish(Event("UpdateUI"));
   // Also add centering
   getViewer().viewAll();
+  startView();
   //---------------
 
   // GDB added 6/15/11 to finish off ECCE 6.1 changes
@@ -3143,6 +3152,32 @@ void Builder::center()
    Command *cmd = new CenterViewCmd("CenterView", p_viewer);
    cmd->execute();
    delete cmd;
+}
+
+//  The view a structure opens with: a linear molecule from its side, a
+//  flat one from its face (LineView.H).  The
+//  next structure gets the view back that the turn replaced, unless the user
+//  has turned it since; a home view the user stored is never replaced.
+void Builder::startView()
+{
+   SoCamera *cam = p_viewer ? p_viewer->getCamera() : 0;
+   SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+   if (!cam) return;
+   if (!frag || p_homeStored) {
+      showRotation();
+      return;
+   }
+   if (p_lineTurned && cam->orientation.getValue().equals(p_lineView, 1e-4f)) {
+      cam->orientation = p_viewBeforeLine;
+      p_viewer->viewAll();
+   }
+   const SbRotation before = cam->orientation.getValue();
+   p_lineTurned = faceFlatStructure(*p_viewer, *frag);
+   if (p_lineTurned) {
+      p_viewBeforeLine = before;
+      p_lineView = cam->orientation.getValue();
+   }
+   showRotation();
 }
 
 //  Whether an atom lies outside the 3-D view (a margin of 4 % keeps an
@@ -3432,6 +3467,10 @@ void Builder::OnRedoClick( wxCommandEvent& event )
       }
 
       updateUndoMenus();
+
+      //  The view's selection still shows the atoms from before the Redo.
+      SGFragment *frag = getSG()->getFragment();
+      setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
 
    } catch (EcceException& ex) {
       wxLogWarning("%s", ex.what());
@@ -4605,11 +4644,10 @@ void Builder::rotateTo(float x, float y, float z)
   // Bruce put your code here to generate a new matrix from teh values
   // The ui values for x,y,z are;
   // theta: elevation
-  // phi: azimuth
-  // psi: twist
   double theta = x / 180. * M_PI;
-  double phi = y / 180. * M_PI;
-  double psi = z / 180. * M_PI;
+  //  phi turns about the line of sight (z), psi about the vertical (y).
+  double phi = z / 180. * M_PI;
+  double psi = y / 180. * M_PI;
   double costh = cos(theta);
   double sinth = sin(theta);
   double sinphi, cosphi;
@@ -4668,33 +4706,21 @@ void Builder::rotateTo(float x, float y, float z)
 
 void Builder::OnRotX( wxSpinEvent& event )
 {
-  // This code just increases the x rotation by the delta of the x value
-// REAL CODE
-//  SbRotation rot(SbVec3f(1, 0, 0), (event.GetPosition()-p_rotx)*M_PI/180.0);
-//  p_viewer->rotateCamera(rot);
-  p_rotx = event.GetPosition();
-  rotateTo(p_rotx, p_roty, p_rotz);
-
+  applyRotation();
   event.Skip();
 }
 
 
 void Builder::OnRotY( wxSpinEvent& event )
 {
-  //SbRotation rot(SbVec3f(0, 1, 0), (event.GetPosition()-p_roty)*M_PI/180.0);
-  //p_viewer->rotateCamera(rot);
-  p_roty = event.GetPosition();
-  rotateTo(p_rotx, p_roty, p_rotz);
+  applyRotation();
   event.Skip();
 }
 
 
 void Builder::OnRotZ( wxSpinEvent& event )
 {
-  //SbRotation rot(SbVec3f(0, 0, 1), (event.GetPosition()-p_rotz)*M_PI/180.0);
-  //p_viewer->rotateCamera(rot);
-  p_rotz = event.GetPosition();
-  rotateTo(p_rotx, p_roty, p_rotz);
+  applyRotation();
   event.Skip();
 }
 
@@ -4808,7 +4834,12 @@ void Builder::OnContextRadioClick( wxCommandEvent& event )
 
 void Builder::OnContextListClick( wxListEvent& event )
 {
-  setContext(p_contextPanel->ContextAt(event.GetIndex()).ToStdString());
+  //  setContext() selects the row itself, and Windows reports that again each
+  //  time; an empty view reads its calculation at every request (#528), so
+  //  answering here for the calculation in view would never end.
+  const string url = p_contextPanel->ContextAt(event.GetIndex()).ToStdString();
+  if (p_calculation && p_calculation->getURL() == url) return;
+  setContext(url);
 }
 
 
@@ -4953,31 +4984,26 @@ void Builder::OnToolTranslatemClick( wxCommandEvent& event )
 
 void Builder::OnToolGohomeClick( wxCommandEvent& event )
 {
-  p_xrot->SetValue(0);
-  p_yrot->SetValue(0);
-  p_zrot->SetValue(0);
   Command *cmd = new GoHomeCmd("Go Home", p_viewer);
   execute(cmd);
+  showRotation();
 }
 
 // Camera only: orientation back to the home orientation and the whole
 // system in view.  Atom coordinates and edits are untouched.
 void Builder::OnToolResetViewClick( wxCommandEvent& event )
 {
-  p_xrot->SetValue(0);
-  p_yrot->SetValue(0);
-  p_zrot->SetValue(0);
   p_viewer->resetToHomePosition();
   p_viewer->viewAll();
+  startView();
 }
 
 void Builder::OnToolSethomeClick( wxCommandEvent& event )
 {
-  p_xrot->SetValue(0);
-  p_yrot->SetValue(0);
-  p_zrot->SetValue(0);
   Command *cmd = new SetHomeCmd("Set Home", p_viewer);
   execute(cmd);
+  showRotation();
+  p_homeStored = true;
 }
 
 
@@ -5646,8 +5672,7 @@ bool Builder::doSave()
       fprintf(stderr, "BUILDER: save goes to Save As\n");
       return true;
     }
-    doSaveAs();
-    return true;
+    return doSaveAs();
   }
   wxBusyCursor busy;
 
@@ -5699,9 +5724,9 @@ bool Builder::doSave()
       // Do after save so empirical formula is regenerated
       string formula = frag->formula();
       if (STLUtil::containsString(formula,string("Nub"))) {
-        showMessage("This chemical system still contains Nubs.  "
-            "Make sure you complete it before trying to run a calculation!",
-            false);
+        showMessage("Saved as it is. The structure has " + frag->openBondsText() +
+            ", drawn as stubs. A calculation needs them closed: Add H fills "
+            "them with hydrogen atoms, or select a stub and delete it.", false);
       }
       updateSave();
       updateResource();
@@ -5715,8 +5740,9 @@ bool Builder::doSave()
 }
 
 
-void Builder::doSaveAs(const bool& imagesOnly)
+bool Builder::doSaveAs(const bool& imagesOnly)
 {
+  bool stored = false;
   SaveExperimentAsDialog dialog(this);
   if (imagesOnly) {
     dialog.setSaveAsFilterIndex(dialog.getImageIndex());
@@ -5726,6 +5752,7 @@ void Builder::doSaveAs(const bool& imagesOnly)
     if (dialog.canSave()) {
       string context;
       if (dialog.doSave(getSG()->getFragment(), context)) {
+        stored = true;
         if (CalculationFactory::canOpen(context)) {
           string lastContext = p_calculation->getURL();
           setContext(context);
@@ -5778,6 +5805,7 @@ void Builder::doSaveAs(const bool& imagesOnly)
       delete file;
     }
   }
+  return stored;
 }
 
 
@@ -6194,7 +6222,12 @@ bool Builder::panelRedundant(const string& name)
         p_calculation->getURL().toString(), "MOs", this);
   if (name != "Geometry Step Plots" || !p_calculation) return false;
   const vector<string> props = p_calculation->propertyNames();
-  return std::find(props.begin(), props.end(), "GEOMTRACE") != props.end();
+  const auto has = [&props](const char *key) {
+    return std::find(props.begin(), props.end(), key) != props.end(); };
+  if (!has("GEOMTRACE")) return false;
+  //  Geometry Trace has no cell or stress series; only Step Plots shows them.
+  return !(has("STRESSVEC") && CellStepSeries::stresses(p_calculation).size() > 1) &&
+         !(has("LATTICEVEC") && CellStepSeries::varies(p_calculation));
 }
 
 
@@ -6298,8 +6331,11 @@ string Builder::addFromSmiles(const string& smiles, bool extended)
   cmd->getParameter("mode")->setString("add");
   cmd->getParameter("smiles")->setString(smiles);
   cmd->getParameter("extended")->setBoolean(extended);
+  const bool wasEmpty = getSG()->getFragment()->numAtoms() == 0;
   // execute() reports a failure itself; the text is only for the script.
-  return execute(cmd) ? "" : "Nothing was added.";
+  if (!execute(cmd)) return "Nothing was added.";
+  if (wasEmpty) startView();
+  return "";
 }
 
 
@@ -6553,9 +6589,18 @@ void Builder::doSaveThumb()
     //  clean edges on the atoms and sticks of the small picture.
     const double sc = std::max(ewxBitmap::dpiScale(), GetContentScaleFactor());
     const int tpx = sc > 1.05 ? 2 * (int)(64 * sc + 0.5) : 64;
+    //  A flat or linear molecule seen from its edge or end hides atoms.
+    SoCamera *cam = p_viewer->getCamera();
+    SoCamera *kept = cam ? (SoCamera*)cam->copy() : 0;
+    if (kept) kept->ref();
+    if (!p_homeStored) faceFlatStructure(*p_viewer, *getSG()->getFragment());
     if (!VizRender::thumbnail(p_viewer->getTopNode(), task, bg[0], bg[1], bg[2],
                               tpx, tpx))
       showMessage(VizRender::msg(), true);
+    if (kept) {
+      cam->copyFieldValues(kept);
+      kept->unref();
+    }
     p_viewer->showTextLabels(hadText);
     getSG()->setPolyhedraEnabled(true);
     // turn labels back on
@@ -6845,9 +6890,8 @@ string Builder::exportStructure(const string& path)
  */
 void Builder::OnExportStructureClick(wxCommandEvent&)
 {
-  wxFileDialog fd(this, _("Export Structure"), "", "structure.gro",
-                  "GROMACS (*.gro)|*.gro|PDB (*.pdb)|*.pdb|XYZ (*.xyz)|*.xyz",
-                  wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog fd(this, _("Export Structure"), p_calculation ? p_calculation->getURL().getFilePathTail() : string(), "structure",
+                      "GROMACS (*.gro)|*.gro|PDB (*.pdb)|*.pdb|XYZ (*.xyz)|*.xyz");
   if (fd.ShowModal() != wxID_OK) return;
   wxFileName fn(fd.GetPath());
   if (fn.GetExt().empty())
@@ -6884,8 +6928,8 @@ void Builder::OnSaveImageClick(wxCommandEvent& event)
     factor = res.GetSelection() == 0 ? 1 : (res.GetSelection() == 1 ? 2 : 4);
     white = wxMessageBox(_("Use a white background?"), _("Save Image"),
                          wxYES_NO | wxICON_QUESTION, this) == wxYES;
-    wxFileDialog fd(this, _("Save Image"), "", "image.png", "PNG files (*.png)|*.png",
-                    wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog fd(this, _("Save Image"), p_calculation ? p_calculation->getURL().getFilePathTail() : string(), "image",
+                        "PNG files (*.png)|*.png");
     if (fd.ShowModal() != wxID_OK) return;
     path = fd.GetPath().ToStdString();
   }
@@ -7727,7 +7771,8 @@ void Builder::updatePropertyMenus()
           wxGrid *g = dynamic_cast<wxGrid*>(w);
           if (g && g->IsShownOnScreen()) {
             gridH = g->GetGridWindow()->GetClientSize().y;
-            rowH = g->GetDefaultRowSize();
+            rowH = g->GetNumberRows() > 0 ? g->GetRowSize(0)
+                                          : g->GetDefaultRowSize();
             rows = gridH / std::max(1, rowH);
             break;
           }
@@ -7743,6 +7788,14 @@ void Builder::updatePropertyMenus()
                 p.window->GetParent() == host ? "docked" : "reparented",
                 content ? content->GetMinSize().x : 0,
                 p.window->GetClientSize().x);
+      }
+      //  Rows the Properties list has room for; 40 when all of them fit.
+      if (f && p_index && p_index->IsShownOnScreen()) {
+        int listRows = 0;
+        while (listRows < 40 &&
+               p_index->preferredHeight(listRows + 1) <= p_index->GetSize().y)
+          ++listRows;
+        fprintf(f, "list %d\n", listRows);
       }
       if (f) fprintf(f, "client %d %d\n", client.x, client.y);
       if (f) fclose(f);
@@ -9982,6 +10035,38 @@ void Builder::urlRemoveMCB(JMSMessage& msg)
  * MCB for runstate changes.
  * Only updates UI if the changed IPropCalculation is the current context.
  */
+void Builder::tellPullPanels(const string& url)
+{
+  if (!p_calculation) return;
+  for (PropertyPanel *p :
+       PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+    if (PullPanel *pull = dynamic_cast<PullPanel*>(p)) pull->taskChanged(url);
+}
+
+
+void Builder::openLauncher(const string& url)
+{
+  //  A tab or window of this program where there is one, else the gateway
+  //  starts the Launcher.
+  if (InProcessTools::handles(LAUNCHER)) {
+    JMSMessage *req = newMessage();
+    req->addProperty("appname", LAUNCHER);
+    req->addIntProperty("forcenew", 0);
+    req->addProperty("calcurl", url);
+    InProcessTools::open(*req);
+    delete req;
+    return;
+  }
+  Target gateway(GATEWAY, "");
+  JMSMessage *msg = newMessage(gateway);
+  msg->addProperty("appname", LAUNCHER);
+  msg->addIntProperty("forcenew", 0);
+  msg->addProperty("calcurl", url);
+  publish("ecce_get_app", *msg);
+  delete msg;
+}
+
+
 void Builder::urlStateMCB(JMSMessage& msg)
 {
   string urlstr = msg.getProperty("url");
@@ -9989,7 +10074,7 @@ void Builder::urlStateMCB(JMSMessage& msg)
   // if any of our calculations were affected by the state change
   // update the resource pool
   map<string, IPropCalculation*>::iterator iter = p_calculations.find(urlstr);
-  if (iter == p_calculations.end()) return;
+  if (iter == p_calculations.end()) { tellPullPanels(urlstr); return; }
 
   IPropCalculation *calc = iter->second;
   TaskJob * taskjob = dynamic_cast<TaskJob*>(calc);
@@ -10051,7 +10136,20 @@ void Builder::propertyChanged(const string& urlstr, const string& propName,
   PanelBuildGuard buildGuard(p_panelBuildDepth);
   // See if this change applies to one of our current calcs
   map<string, IPropCalculation*>::iterator iter = p_calculations.find(urlstr);
+  if (propName.compare(0, 11, "WINDOWSTATE") == 0) tellPullPanels(urlstr);
   if (iter == p_calculations.end()) return;
+
+  if (propName == "structure") {
+    // The user's own unsaved changes stay.
+    if (isDirty(iter->second)) return;
+    p_structureReplaced.insert(urlstr);
+    if (p_calculation && p_calculation->getURL() == urlstr) {
+      p_quietReload = true;
+      setContext(urlstr);
+      p_quietReload = false;
+    }
+    return;
+  }
 
   bool needUpate = false;
   IPropCalculation *calc = iter->second;
@@ -10165,12 +10263,16 @@ void Builder::quit(const bool& allowCancel)
       setContext(iter->first); // to show GUI to user
       ret = dlg.ShowModal();
       if (ret == wxID_YES) {
+        bool saved = false;
         //  Submitted after the edit: only a copy can keep the change.
         if (dynamic_cast<DefaultCalculation*>(p_calculation) || isReadOnly()) {
-          doSaveAs();
+          saved = doSaveAs();
         } else {
-          doSave();
+          saved = doSave();
         }
+        //  Not stored after all (Save As dismissed, a refusal): closing
+        //  would lose the edit, so it counts as Cancel (#1291).
+        if (!saved && allowCancel) ret = wxID_CANCEL;
       }
       if (ret == wxID_CANCEL) {
         break;

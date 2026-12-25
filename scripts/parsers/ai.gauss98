@@ -485,7 +485,9 @@ class Gaussian98(Generator):
             else:
                 if b'.' not in value:
                     value = value.strip(WS) + b'.0'
-                line += b' ' + value + b' F\n'
+                # With a value on its line Gaussian sets it and ignores F, so the hold
+                # is a line of its own.
+                line += b' ' + value + b'\n' + line + b' F\n'
             self.geo_zcoords.append(line)
 
     def DFTXCFun(self, value=UNDEFINED):

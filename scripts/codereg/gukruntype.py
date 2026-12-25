@@ -87,5 +87,5 @@ class GUKRunTypePanel(EccePanel):
 
 
 
-frame = GUKRunTypeFrame(None, title = "ECCE GAMES-UK Editor: Runtype Details",
+frame = GUKRunTypeFrame(None, title = "ECCE GAMESS-UK Editor: Runtype Details",
                         app = app, helpURL = "")

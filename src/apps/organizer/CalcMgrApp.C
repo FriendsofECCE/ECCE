@@ -374,6 +374,7 @@ bool CalcMgrApp::OnInit()
   subscribe("ecce_invoke", (wxJmsCBFunc)&CalcMgrApp::invokeMCB);
   subscribe("ecce_invoke_status", (wxJmsCBFunc)&CalcMgrApp::msgStatusMCB,false);
   subscribe("ecce_tool_up", (wxJmsCBFunc)&CalcMgrApp::msgToolUpMCB, false);
+  subscribe("ecce_tool_alive", (wxJmsCBFunc)&CalcMgrApp::msgToolAliveMCB, false);
 
   // New ecce 2.0 msgs
   subscribe("ecce_auth_changed", (wxJmsCBFunc)&CalcMgrApp::msgAuthMCB);
@@ -898,6 +899,14 @@ void CalcMgrApp::msgToolUpMCB(JMSMessage& msg)
 {
   if (!p_calcMgr || p_calcMgr->IsBeingDeleted()) return;
   p_calcMgr->toolUp(msg.getProperty("appname"), msg.getProperty("calcurl"));
+}
+
+
+void CalcMgrApp::msgToolAliveMCB(JMSMessage& msg)
+{
+  if (!p_calcMgr || p_calcMgr->IsBeingDeleted()) return;
+  p_calcMgr->toolAlive(msg.getProperty("appname"), msg.getProperty("calcurl"),
+                       msg.getProperty("alive") == "1");
 }
 
 

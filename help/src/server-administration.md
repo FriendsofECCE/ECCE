@@ -31,17 +31,19 @@ Adding `--delete-data` also deletes that user's stored calculations.
 
 ## Client profiles
 
-Create a profile or import one exported by Preferences > Data >
-**Save Configuration...**. Add servers and public certificates, compute
-resources and queues, code paths and modules, setup commands, command lines
+Create a profile or import one exported by Preferences > General >
+**Save Configuration...**. Add servers and public certificates,
+machines and queues, code paths and modules, setup commands, command lines
 and environment variables (`NAME value` per line). Shared catalog resources
 can be assigned to several profiles. Export or deliver the finished profile;
-clients use **Load Configuration...**, review the preview and choose whether
-to replace existing entries. Imported servers connect only when requested.
+users open it with **Load Configuration...** on the same page, choose Merge or
+Replace, and are asked for their own user name, project and run directory on
+each machine; see [Preferences](organizer-menubar.md#preferences). Imported
+servers connect only when requested.
 
 Full profiles are written as format version 3. Both tools read versions 1,
 2 and 3. Version 1 carries code overrides for existing machines and retains
 that version; it cannot be combined with full machine definitions. Blank
 vendor, model and processor descriptions become **Unspecified**. Credentials
-in code settings are rejected. Keep passwords, private keys and compute
-account credentials out of profiles.
+in code settings are rejected. Keep passwords, private keys and login names
+of machines out of profiles.
