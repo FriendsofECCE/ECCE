@@ -97,6 +97,8 @@ static Result launch(RefQueueManager& mgr, const string& runDir, const string& c
   t->setConfigFile(tmp + "/empty.cfg");
   t->setAskpass(tmp + "/answer");
   t->setAskTimeout(5);
+  string error;
+  if (!t->connect(error)) res.message = error;
   RCommand* rc = new RCommand();
   rc->p_transport = t;
   rc->p_ssh = true;
