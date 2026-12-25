@@ -364,6 +364,11 @@ void Builder::vinaPlaceAddedLigand(int first)
   SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
   if (!ic || !frag || first <= 0 || first >= frag->numAtoms()) return;
   const int n = frag->numAtoms();
+  //  Name the added ligand before anything else touches it: a molecule built from
+  //  SMILES has no residue, and on a receptor that has them that is not just a
+  //  blank name in the contacts -- Fragment::deleteAtom asserts fatally on such an
+  //  atom.  Set-up's combine() does the same (Andy, 12-25).
+  DockSetup::nameLigandResidue(*frag, first, n - first);
   double shift[3];
   DockSetup::ligandShift(*frag, first, shift);
   frag->m_atomHighLight.clear();

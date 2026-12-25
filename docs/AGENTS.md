@@ -1596,6 +1596,13 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
+A ligand with no residue of its own -- one built from SMILES, as a docking series
+makes -- is given a residue named `LIG`, numbered past the receptor's last, by both
+set-up and the Builder's add-structure path. A ligand that came from a file keeps
+the residues it brought. Without it the ligand is nameless in the pose contacts and
+in any PDB written from the structure, and deleting one of its atoms asserts in a
+fragment that has residues at all (`DockSetup::nameLigandResidue`).
+
 **A second docking in one project (#1450).** The Name box offers the first free
 name in the folder (`docking`, then `docking-2`, `docking-3`, ... as the stored
 structures are numbered), and a name already used by anything in the folder

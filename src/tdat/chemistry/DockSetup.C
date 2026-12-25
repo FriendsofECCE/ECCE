@@ -193,12 +193,36 @@ void ligandShift(const Fragment& f, int first, double d[3])
   d[2] = (rlo[2] + rhi[2]) / 2 - (llo[2] + lhi[2]) / 2;
 }
 
+//  A ligand built from SMILES carries no residue, so every pose contact and every
+//  PDB line written for it names a blank one, and the MVM round trip invents a
+//  blank residue of its own.  Give such a ligand a residue named LIG (Andy,
+//  12-25).  A ligand that came from a file keeps the residues it brought.
+void nameLigandResidue(Fragment& f, int first, int count)
+{
+  for (int i = first; i < first + count; i++)
+    if (f.atomRef(i)->getResidue()) return;
+  int number = 0;
+  for (size_t i = 0; i < f.numResidues(); i++) {
+    const Residue *r = f.residue((int)i);
+    if (r && r->number() > number) number = r->number();
+  }
+  Residue *res = new Residue("LIG", number + 1);
+  res->chain(' ');
+  res->insertCode(' ');
+  res->segID("    ");
+  res->couplingInfo(Residue::MONOMER);
+  res->firstAtomPtr(f.atomRef(first));
+  f.addResidue(res);
+  for (int i = first; i < first + count; i++) f.atomRef(i)->atomResidue(res);
+}
+
 Fragment *combine(const Fragment& receptor, const Fragment& ligand, int& first, int& count)
 {
   Fragment *out = new Fragment(receptor);
   first = out->numAtoms();
   count = ligand.numAtoms();
   out->merge(ligand);
+  nameLigandResidue(*out, first, count);
   double d[3];
   ligandShift(*out, first, d);
   for (int i = first; i < out->numAtoms(); i++) {
