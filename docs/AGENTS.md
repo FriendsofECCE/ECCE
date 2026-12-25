@@ -1240,6 +1240,9 @@ Selected.... You: `ecce-terminate <calc>`. A user cancel gives Killed.
 
 **Reconnect** (state Waiting for Login, Running?, or after a restart): Run
 Mgmt > Reconnect Selected..., or `ecce-reconnect <calc>`.
+It refuses, and keeps the stored results, when the run folder is gone or now
+holds another job's files; "can't tell" in its answer means a run folder of an
+older ECCE, so check there that the files are this job's.
 
 **Re-parse outputs.** After a parser fix, or when fewer properties show
 than the output contains: **Run Mgmt > Re-Parse Outputs** (`reparse-outputs`),

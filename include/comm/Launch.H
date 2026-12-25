@@ -128,6 +128,11 @@ public:
         void adoptConnection(RCommand* connection) { p_connection = connection; }
         bool generateJobMonitoringFiles(void);
         bool moveJobMonitoringFiles(void);
+  // Whether the run folder is there and still has one of these files, with
+  // data in it (no name asked for: any folder will do); the message says what is
+  // gone.  none: it has none of them, which is no fault while the job is active.
+        bool runFolderHolds(const std::vector<std::string>& names, bool active,
+                            bool& none);
         bool startJobStore(const string& importDir);
   // startJobStore's remote part, for a caller that runs it off the GUI
   // thread first; startJobStore then does not repeat it.

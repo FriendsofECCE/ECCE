@@ -3772,6 +3772,9 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_irc_trj_live_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  add_test(NAME parsers_monitor_late_end
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_late_end_test.py)
   add_test(NAME parsers_monitor_follow
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py
@@ -6702,6 +6705,30 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_silent_host_catchup PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # Two windows catch up one job together: one monitor.
+  add_test(NAME launch_two_reconnects
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/two_reconnects_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_two_reconnects PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # An output file that cannot be copied back is named, not Complete.
+  add_test(NAME launch_copy_back_short
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/copy_back_short_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_copy_back_short PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # A Reconnect that cannot fetch the results again keeps the stored ones.
+  add_test(NAME launch_reconnect_keeps_results
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/reconnect_keeps_results_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_reconnect_keeps_results PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # Reconnect with the old job store still alive (#601).
   add_test(NAME launch_reconnect_race

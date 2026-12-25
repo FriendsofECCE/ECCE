@@ -1,3 +1,7 @@
+#include <algorithm>
+#include <fstream>
+#include <map>
+#include <cstdlib>
 // OutputCopyCheck: what the job store makes of the outputs it copied back
 // (#732): the host size on the monitor's count token, a short or missing
 // copy, the normal-end line, and the reason the state then gives.
@@ -88,6 +92,86 @@ int main()
                         "answered.); ECCE tries again"));
   check("the code's reason is not",
         !isContactReason("the code stopped without converging (exit code 241)"));
+
+  check("a restart file that ECCE doesn't store is not missed",
+        !storedByPattern("md2.rst", false, false) && storedByPattern("md2.rst", true, false) &&
+        !storedByPattern("a.movecs", false, false) && storedByPattern("a.movecs", false, true) &&
+        storedByPattern("a.cube", false, false) && storedByPattern("results.h5", false, false));
+  {
+    const std::map<string, string> m = {{"out", "nwout"}, {"log", "nwout"}, {"top", "nwtop"}};
+    check("the stored name follows the suffix mapping",
+          storedName("a.b.log", m) == "a.b.nwout" && storedName("a.gro", m) == "a.gro" &&
+          storedName("noend", m) == "noend");
+    const std::vector<string> n = hostNames("a.nwout", m);
+    auto has = [&](const char* s) { return std::find(n.begin(), n.end(), s) != n.end(); };
+    check("all names it can have on the host", n[0] == "a.nwout" && n.size() == 6 &&
+          has("a.out") && has("a.log") && has("a???.out"));
+  }
+
+  //  The sizes read from the run folder after the job.
+  {
+    char tmpl[] = "/tmp/ecce sizes XXXXXX";
+    const string dir = mkdtemp(tmpl) ? tmpl : "";
+    std::ofstream(dir + "/a.cube") << "12345";
+    std::ofstream(dir + "/my file.cube") << "123";
+    std::ofstream(dir + "/other.log") << "1";
+    const string script = sizesScript("'" + dir + "'", "*'.cube' 'none.out'");
+    std::ofstream(dir + "/s.sh") << script << "\n";
+    string out;
+    char buf[512];
+    FILE* p = popen(("sh '" + dir + "/s.sh'").c_str(), "r");
+    while (p && fgets(buf, sizeof buf, p)) out += buf;
+    if (p) pclose(p);
+    std::map<string, long long> sizes;
+    check("sizes are read", readSizes(out, sizes));
+    check("two files, one with a space", sizes.size() == 2 &&
+          sizes["a.cube"] == 5 && sizes["my file.cube"] == 3);
+    sizes.clear();
+    check("a list that was cut off is not used",
+          !readSizes("5 a.cube\r\n3 my f", sizes) && sizes.empty());
+    auto sh = [&](const string& text) {
+      std::ofstream(dir + "/s.sh") << text << "\n";
+      string got;
+      FILE* q = popen(("sh '" + dir + "/s.sh'").c_str(), "r");
+      while (q && fgets(buf, sizeof buf, q)) got += buf;
+      if (q) pclose(q);
+      return got;
+    };
+    const string q = "'" + dir + "'";
+    sh("sleep 0.1; " + listEarlierScript(q) + "; sleep 0.1");
+    std::ofstream(dir + "/a.cube") << "54321";
+    std::ofstream(dir + "/new.cube") << "1";
+    check("only the file the job left alone is of an earlier run",
+          readSizes(sh(earlierScript(q, "*'.cube'")), sizes) &&
+          sizes.size() == 1 && sizes.count("my file.cube") == 1);
+    std::ofstream(dir + "/my file.cube") << "321";
+    check("a file written again with the same size is this job's",
+          readSizes(sh(earlierScript(q, "*'.cube'")), sizes) && sizes.empty());
+    sh(listEarlierScript(q) + "; rm new.cube a.cube; sleep 0.1; echo 1 > new.cube; echo 1 > a.cube");
+    sh("cd " + q + "; touch -t 200001010000 new.cube a.cube");
+    check("a file with an old time that was not there is this job's",
+          readSizes(sh(earlierScript(q, "*'.cube'")), sizes) &&
+          sizes.size() == 1);
+    std::remove((dir + "/.ecce.before").c_str());
+    sh("mkdir " + q + "/dir.cube; chmod 000 " + q + "/a.cube");
+    check("a folder is no output, a file that may not be read is",
+          readSizes(sh(sizesScript(q, "*'.cube'")), sizes) && sizes.size() == 3 &&
+          sizes.count("a.cube") == 1);
+    sh("rmdir " + q + "/dir.cube");
+    // Neither stat nor its options: the slow way gives the same.
+    std::map<string, long long> slow;
+    check("without stat the sizes are the same",
+          readSizes(sh("mkdir " + q + "/b; for c in ls sed; do ln -s \"$(command -v $c)\" " +
+                       q + "/b/; done; PATH=" + q + "/b\n" +
+                       sizesScript(q, "*'.cube'")), slow) && slow == sizes);
+    sh("rm -r " + q + "/b");
+    check("without the list every file is this job's",
+          readSizes(sh(earlierScript(q, "*'.cube'")), sizes) && sizes.empty());
+    std::remove((dir + "/new.cube").c_str());
+    for (const char* n : {"/a.cube", "/my file.cube", "/other.log", "/s.sh"})
+      unlink((dir + n).c_str());
+    rmdir(dir.c_str());
+  }
 
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;

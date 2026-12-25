@@ -214,6 +214,8 @@ gSigNum = {}
 gSocketCurrent = None
 gSocketDead = 0
 gWaitFileStatus = 1
+gEndSeen = 0
+gEndErr = None
 gUpCount = 0
 gUpFreq = 6
 gQueueLast = ''                 # last pending reason sent (#641)
@@ -2311,18 +2313,29 @@ def SchedulerEndOutputSettle():
 # Send files of interest to the client, then send completion status.
 # --------------------------------------------------------------------------- #
 
+# The queue may call a job ended before its last output and its status can be
+# seen here (Slurm's COMPLETING, a shared disk's delay): wait for them, once.
+def JobEndWait():
+    global gEndSeen, gEndErr
+    if gEndSeen:
+        return
+    gEndSeen = 1
+    if gSchedState != '':
+        SchedulerEndOutputSettle()
+    if gWaitFileStatus:
+        gEndErr = FileWait(gConfig['jobStatusFile'], 'job status file',
+                           gConfig['timeLimitFileExistStat'],
+                           gConfig['timePauseFileExistStat'])
+
+
 def JobFilesGet():
     errMsg = None
     sFile = gConfig['jobStatusFile']
     sWhat = 'job status file'
-    timeLimit = gConfig['timeLimitFileExistStat']
-    timePause = gConfig['timePauseFileExistStat']
 
-    if gSchedState != '' and gConfig['monitoringMode'] == 'live':
-        SchedulerEndOutputSettle()
-
-    if gConfig['monitoringMode'] == 'live' and gWaitFileStatus:
-        errMsg = FileWait(sFile, sWhat, timeLimit, timePause)
+    if gConfig['monitoringMode'] == 'live':
+        JobEndWait()
+        errMsg = gEndErr
 
     # send files indicated in parse descriptors in descriptor file order
     for fname in sorted(gPdTableFiles,
@@ -2606,11 +2619,16 @@ def JobOutputGet():
                     else:
                         fileReopenedJobDone += 1
                         if fileReopenedJobDone > int(gConfig['triesFileReopenJobDone']):
-                            break
+                            if gEndSeen:
+                                break
+                            JobEndWait()
                         else:
                             time.sleep(int(gConfig['timePauseJobDone']))
+                        # The job may have removed it at its end: the open
+                        # file is then read to its end.
+                        if os.path.exists(fullCurrFile):
                             jof = FileReopen(fullCurrFile, jof)
-                            continue
+                        continue
             else:
                 # Drain any lines buffered during live reading before switching
                 # to direct EOF reading for multi-file MD jobs.

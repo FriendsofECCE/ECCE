@@ -36,8 +36,10 @@
 #include "comm/OpenSshTransport.H"
 #include "comm/Launch.H"
 #include <fstream>
+#include <map>
 #include "util/TempStorage.H"
 #include "util/SDirectory.H"
+#include "comm/OutputCopyCheck.H"
 #include "comm/ReconnectRules.H"
 #include "dsm/MachinePreferences.H"
 #include "tdat/RefMachine.H"
@@ -57,6 +59,25 @@ static void leaveWaiting(TaskJob* calc, const string& why)
                      "Management > Reconnect.";
   calc->addProps(results);
   calc->notifyProperty("runStatusReason", results[0].value);
+}
+
+
+//  The names that the main outputs the calculation holds can have on the
+//  compute host.
+static vector<string> storedOutputs(const TaskJob* calc)
+{
+  std::map<string, string> suffixes;
+  if (calc->application()) suffixes = calc->application()->getSuffixMapping();
+  vector<string> names;
+  for (const EcceURL& u : calc->getDataFiles(JCode::PRIMARY_OUTPUT)) {
+    const string name = u.getFilePathTail();
+    //  A data server escapes a name ("%20"); such a file is not looked for.
+    if (u.toString().find("/Outputs/") == string::npos ||
+        name.find('%') != string::npos) continue;
+    for (const string& n : OutputCopyCheck::hostNames(name, suffixes))
+      names.push_back(n);
+  }
+  return names;
 }
 
 
@@ -91,6 +112,13 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
     message = "No job id available to reconnect";
     return false;
   }
+  //  The session start and a Reconnect, or two windows: the second would
+  //  remove what the first one's monitor has just stored.
+  WaitingJobs::Claim claim(calc->getURL().toString());
+  if (claim.busy()) {
+    message = "another ECCE window is reconnecting this job";
+    return false;
+  }
   //  A live eccejobmaster (also one between restarts of its store, with the
   //  job shown Waiting) still monitors the job: a second one must not start.
   if (WaitingJobs::watched(calc->getURL().toString())) {
@@ -118,21 +146,6 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
       return false;
     }
   }
-
-  // The new monitor parses the output from the start.
-  PropertyTask* ptask = dynamic_cast<PropertyTask*>(calc);
-  if (ptask && !ptask->deleteProperties()) {
-    message = "Unable to delete existing output properties";
-    return false;
-  }
-
-  // Run logs of monitor errors are kept for debugging.
-  if (state != ResourceDescriptor::STATE_FAILED)
-    calc->removeJobLog();
-  calc->removeOutputFiles();
-
-  WaitingJobs::remove(calc->getURL().toString());
-  calc->setState(ResourceDescriptor::STATE_SUBMITTED);
 
   EcceMap kvargs;
   if (!calc->application()) {
@@ -172,8 +185,21 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
   bool ok = launch->validateLocalDir() &&
             launch->validateRemoteLogin() &&
             launch->generateJobMonitoringFiles();
+  //  The stored results are removed only when the run folder can replace them.
+  const vector<string> stored = storedOutputs(calc);
+  std::shared_ptr<bool> gone = std::make_shared<bool>(false);
+  //  A job that is queued or runs may have no output yet: it is reconnected,
+  //  and what is stored stays until the job's own files replace it.
+  const bool active = state == ResourceDescriptor::STATE_WAITING ||
+                      state == ResourceDescriptor::STATE_SUBMITTED ||
+                      state == ResourceDescriptor::STATE_RUNNING;
+  std::shared_ptr<bool> none = std::make_shared<bool>(false);
   if (ok) {
-    std::function<bool()> work = [launch]() {
+    std::function<bool()> work = [launch, stored, gone, none, active]() {
+      if (!launch->runFolderHolds(stored, active, *none)) {
+        *gone = true;
+        return false;
+      }
       if (!launch->moveJobMonitoringFiles()) return false;
       launch->prepareJobStore();
       return true;
@@ -186,10 +212,34 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
       return false;
     }
   }
+  if (!ok && *gone && !active) {
+    //  An ended job: trying again at each session start would not help.
+    message = launch->message();
+    return false;
+  }
+  if (ok) {
+    // The new monitor parses the output from the start.
+    PropertyTask* ptask = dynamic_cast<PropertyTask*>(calc);
+    if (ptask && !*none && !ptask->deleteProperties()) {
+      message = "Unable to delete existing output properties";
+      leaveWaiting(calc, message);
+      return false;
+    }
+    // Run logs of monitor errors are kept for debugging.
+    if (state != ResourceDescriptor::STATE_FAILED)
+      calc->removeJobLog();
+    if (!*none) calc->removeOutputFiles();
+    WaitingJobs::remove(calc->getURL().toString());
+    calc->setState(ResourceDescriptor::STATE_SUBMITTED);
+  }
   ok = ok && launch->startJobStore("");
   if (ok) {
+    //  Until the new monitor holds its own lock, the claim stands in for it.
+    for (int i = 0; i < 20 && !WaitingJobs::watched(calc->getURL().toString()); i++)
+      usleep(100000);
     message = "Monitoring reconnected to job " + job.jobid + " on " +
               calc->launchdata().machine;
+    if (!launch->launchWarning().empty()) message += ". " + launch->launchWarning();
   } else {
     message = launch->message();
     leaveWaiting(calc, message);
