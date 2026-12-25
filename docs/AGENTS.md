@@ -3469,7 +3469,9 @@ settings change. Commands that change the run, its clock or its table are refuse
 `FF/KremerGrest` is a bead-spring polymer melt in reduced Lennard-Jones units:
 `ES.Theory.LAMMPS.Chains`, `ChainLength`, `BeadDensity`, and
 `ES.Runtype.LAMMPS.ReducedTemperature`, `ReducedTimeStep`, `ReducedDamp`. The
-calculation's structure is not used. Results are `LJTEVEC`, `LJPEVEC`,
+calculation's structure is not used, nor are the other Runtype keys except `Steps`,
+`Seed`, `ThermoEvery` and `FrameEvery`: no stages, no restart files, no `ContinueFrom`
+(the dialogs do not show them). Results are `LJTEVEC`, `LJPEVEC`,
 `LJTEMPVEC`, `LJPRESSVEC` and `LJDENSVEC`, without a unit; never quote them in
 kJ/mol, K or bar. At launch
 `lammps.launchpp` writes the chains to `ecce-structure.mvm` and Launch stores
