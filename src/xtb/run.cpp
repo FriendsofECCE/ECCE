@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iomanip>
 #include <ostream>
+#include <sstream>
 #include <stdexcept>
 #ifdef _OPENMP
 #include <omp.h>
@@ -78,6 +79,38 @@ Result settled(const Molecule& mol, const Options& opt, Eigen::VectorXd& state, 
   os << "progress scf cycle=" << r.iterations << " converged=no\n";
   throw NoCharges("the charges did not converge");
 }
+
+// One optimisation of the conformer search: silent, and a failure is no error.
+Optimised relax(const Molecule& start, const Options& options, bool coarse, int maxSteps) {
+  Optimised out;
+  out.mol = start;
+  qm::OptOptions geo;
+  geo.set_convergence("tight");
+  if (coarse) {
+    geo.max_grad = 3e-3; geo.rms_grad = 1e-3; geo.max_step = 3e-2; geo.rms_step = 1.5e-2; geo.d_energy = 5e-5;
+  }
+  geo.min_curvature = 0.005;
+  geo.hessian_memory = 20;
+  geo.gradient_suffices = 0.6;
+  geo.max_steps = maxSteps > 0 ? maxSteps : std::max(200, 3 * start.size());
+  Options opt = options;
+  opt.tolerance = std::max(opt.tolerance, coarse ? 1e-5 : kLooseTolerance);
+  Eigen::VectorXd state;
+  std::ostringstream unused;
+  try {
+    const qm::OptResult r = qm::optimize_geometry(toQm(start), geo, [&](const qm::Molecule& m) {
+      setPositions(out.mol, m);
+      const Result p = settled(out.mol, opt, state, unused);
+      return qm::OptEval{p.e.total(), flat(p.gradient), p.iterations, p.converged};
+    }, [](const qm::OptStep&) {});
+    setPositions(out.mol, r.mol);
+    out.energy = r.energy;
+    out.converged = r.converged;
+  } catch (const NoCharges&) {
+    out.energy = 0;
+  }
+  return out;
+}
 }  // namespace
 
 int runAndReport(const Molecule& start, const Options& options, const RunOptions& run, std::ostream& os) try {
@@ -94,13 +127,19 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
         "# Method: GFN2-xTB. Reference: C. Bannwarth, S. Ehlert, S. Grimme,\n"
         "# J. Chem. Theory Comput. 2019, 15, 1652-1671, doi:10.1021/acs.jctc.8b01176\n"
         "format_version 1\nprogram ecce-se 0.1\n";
-  os << "runtype " << (run.optimize ? run.frequencies ? "optfreq" : "optimize"
+  os << "runtype " << (run.conformers ? "conformers" : run.optimize ? run.frequencies ? "optfreq" : "optimize"
                                     : run.frequencies ? "frequency" : "energy") << "\n";
   os << "method GFN2-xTB\ncharge " << mol.charge << "\nmultiplicity " << mol.unpaired + 1 << "\n";
 
   Eigen::VectorXd state;
   bool converged = true;
-  if (run.optimize) {
+  std::vector<Conformer> conformers;
+  if (run.conformers) {
+    conformers = searchConformers(mol, run.search, [&](const Molecule& m, bool coarse) {
+      return relax(m, opt, coarse, run.maxSteps);
+    }, os);
+    mol = conformers[0].mol;
+  } else if (run.optimize) {
     qm::OptOptions geo;
     geo.set_convergence(run.convergence);
     geo.min_curvature = 0.005;
@@ -128,12 +167,16 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
   writeResult(os, mol, r);
   if (!run.xyzFile.empty()) {
     std::ofstream xyz(run.xyzFile);
-    xyz << mol.size() << "\nenergy " << std::fixed << std::setprecision(10) << r.e.total() << "\n";
-    for (int a = 0; a < mol.size(); ++a) {
-      xyz << qm::element_symbol(mol.z[a]);
-      for (int k = 0; k < 3; ++k) xyz << " " << mol.xyz(k, a) * kBohrInAngstrom;
-      xyz << "\n";
-    }
+    const auto frame = [&](const Molecule& m, double energy) {
+      xyz << m.size() << "\nenergy " << std::fixed << std::setprecision(10) << energy << "\n";
+      for (int a = 0; a < m.size(); ++a) {
+        xyz << qm::element_symbol(m.z[a]);
+        for (int k = 0; k < 3; ++k) xyz << " " << m.xyz(k, a) * kBohrInAngstrom;
+        xyz << "\n";
+      }
+    };
+    if (conformers.empty()) frame(mol, r.e.total());
+    for (const Conformer& c : conformers) frame(c.mol, c.energy);
     if (!xyz.flush()) throw std::runtime_error("cannot write " + run.xyzFile);
   }
 

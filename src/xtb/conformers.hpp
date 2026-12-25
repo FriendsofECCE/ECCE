@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: ECL-2.0
+// Conformer search: rotations about single bonds, local optimisation of every
+// start, removal of duplicates. Bond graph, rotors and the comparison of two
+// structures need no energies; the caller provides the optimiser.
+#pragma once
+#include "molecule.hpp"
+
+#include <array>
+#include <functional>
+#include <ostream>
+#include <string>
+#include <vector>
+
+namespace eccextb {
+
+struct Graph {
+  std::vector<std::vector<int>> bonds;  // neighbours of each atom, ascending
+  std::vector<int> kind;  // atoms the graph cannot tell apart have the same number
+  bool operator==(const Graph& o) const { return bonds == o.bonds; }
+};
+Graph bondGraph(const Molecule& mol);
+
+struct Rotor {
+  std::array<int, 4> atoms;    // the torsion; a triple bond may lie between the middle two
+  std::vector<double> angles;  // degrees, the start values
+  std::vector<int> side;       // the atoms that turn
+};
+// Rotations that lead to the same structure (methyl) are not among them.
+std::vector<Rotor> findRotors(const Molecule& mol, const Graph& g);
+double torsion(const Molecule& mol, const std::array<int, 4>& atoms);  // degrees
+void setTorsion(Molecule& mol, const Rotor& r, double degrees);
+
+int fragments(const Graph& g);
+bool flexibleRing(const Graph& g);
+bool stereocentre(const Graph& g);
+
+// Smallest RMSD (angstrom, all atoms) over the exchanges of like atoms that
+// put every atom within reach; negative if none does. mirror: b is reflected.
+double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirror);
+Eigen::Vector3d rotationalConstants(const Molecule& mol);  // cm-1, descending, for comparisons; 0: linear
+
+struct SearchOptions {
+  double window = 25;  // kJ/mol
+  int starts = 200;    // most start structures
+  int seed = 1;
+};
+struct Optimised {
+  Molecule mol;
+  double energy = 0;  // hartree
+  bool converged = false;
+};
+struct Conformer {
+  Molecule mol;
+  double energy = 0;    // hartree
+  int mirrorImages = 1;  // 2: its mirror image is another shape of the same molecule
+  double population = 0;
+};
+// Called from several threads at once; coarse asks for a rough structure.
+using Optimiser = std::function<Optimised(const Molecule&, bool coarse)>;
+// Writes the search to os; the conformers come lowest first. The result does
+// not depend on the number of threads.
+std::vector<Conformer> searchConformers(const Molecule& start, const SearchOptions& opt,
+                                        const Optimiser& optimise, std::ostream& os);
+}  // namespace eccextb
