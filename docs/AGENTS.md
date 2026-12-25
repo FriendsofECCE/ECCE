@@ -2815,6 +2815,11 @@ output back.** If a user needs a cluster, first check whether it is
 registered (Machine Browser, or `~/.ECCE/MyMachines` and the site machine
 list) before looking for another way in.
 
+A submit command is sent once, also when the connection ends under it. A launch
+that ends with `submitted? ...` may have started the job: look in the queue and
+the run directory it names before launching again. If the job is there, attach
+it with `ecce-reconnect <calculation> jobid=N`.
+
 ### Registering a machine (user, in the window)
 
 Help pages: `machines`, `register-machines`, `allocations`,
