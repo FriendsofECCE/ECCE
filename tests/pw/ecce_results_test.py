@@ -172,7 +172,7 @@ def imported(name):
     keys = [k for k in re.findall(r'^(ES\.\S+):', param, re.M) if k != 'ES.ChemSys.Multiplicity']
     dialogs = ''.join(f.read_text() for f in (REPO / 'scripts/codereg').glob('eccepw*.dlg'))
     kinds = {'combo': 'menu', 'check': 'toggle', 'int': 'integer', 'float': 'float', 'text': 'text'}
-    types = {k: kinds.get(w) for w, k in re.findall(r'^(\w+) name=(\S+)', dialogs, re.M)}
+    types = {k: kinds.get(w) for w, k in re.findall(r'^(\w+) name=(\S+)', dialogs, re.M) if w in kinds}
     check(sorted(fields) == sorted(keys) and all(types.get(k) == v for k, v in fields.items()),
           name + ': every setting is a field of the dialogs, with its type', (fields, keys))
 

@@ -179,13 +179,18 @@ def main():
             clipped = [f[0] for f in fits if f[2] > f[3] or f[1] > f[3]]
             check(not clipped, "every value and unit lies inside the panel "
                   "(panel %s px): %s" % (fits[0][3] if fits else "?", clipped))
-            columns = [l[len("BUILDER: column "):].split(" | ") for l in text.splitlines()
-                       if l.startswith("BUILDER: column ")]
+            #  one list per report: folding a group may move the columns
+            columns = []
+            for l in text.splitlines():
+                if l.startswith("BUILDER: rows"):
+                    columns.append([])
+                elif l.startswith("BUILDER: column ") and columns:
+                    columns[-1].append(l[len("BUILDER: column "):].split(" | "))
             for what, at in (("values end", 1), ("units start", 2)):
-                xs = [int(c[at]) for c in columns if c[at] != "-"]
+                states = [[int(c[at]) for c in cs if c[at] != "-"] for cs in columns]
                 #  a pixel of rounding on either side
-                check(xs and max(xs) - min(xs) <= 2,
-                      "the %s in one column: %s" % (what, sorted(set(xs))))
+                check(any(states) and all(max(xs) - min(xs) <= 2 for xs in states if xs),
+                      "the %s in one column: %s" % (what, [sorted(set(xs)) for xs in states]))
             decimals = {}
             group = ""
             for r in opened:
