@@ -461,8 +461,9 @@ def martini():
     return Settings(coulomb='reaction-field', epsilon_r=15.0, rcoulomb=1.1, rvdw=1.1)
 
 
-def read_mdp(path):
-    """The Settings in a GROMACS .mdp file."""
+def read_mdp(path, left=None):
+    """The Settings in a GROMACS .mdp file.  What has no counterpart is an error,
+    or is added to the list LEFT and stays at the default of Settings."""
     mdp = {}
     for raw in Path(str(path)).read_text(encoding='utf-8', errors='replace').splitlines():
         key, eq, value = raw.split(';')[0].partition('=')
@@ -474,11 +475,19 @@ def read_mdp(path):
         value = mdp.get(key, default)
         plain = value.replace('-', '').replace('_', '')
         if plain not in offered:
-            raise ForceFieldError('%s = %s is not converted' % (key, value))
+            if left is None:
+                raise ForceFieldError('%s = %s is not converted' % (key, value))
+            left.append('%s = %s' % (key, value))
+            return None
         return offered[plain]
     s = Settings()
-    s.coulomb = one('coulombtype', 'cut-off', {'pme': 'pme', 'cutoff': 'cut-off', 'reactionfield': 'reaction-field'})
+    # Leniently PME only: GROMACS' cut-off is a reaction field too, and both need beads (lammps_martini).
+    s.coulomb = one('coulombtype', 'cut-off', {'pme': 'pme', 'cutoff': 'cut-off', 'reactionfield': 'reaction-field'} if left is None else
+                    {'pme': 'pme'}) or 'pme'
     s.epsilon_r = float(mdp.get('epsilon-r', 1))
+    if left is not None and s.epsilon_r != 1:
+        left.append('epsilon-r = %g' % s.epsilon_r)
+        s.epsilon_r = 1.0
     if s.coulomb == 'reaction-field':
         one('epsilon-rf', '0', {'0': 0, '0.0': 0, 'inf': 0})
     elif s.epsilon_r != 1:
@@ -492,5 +501,29 @@ def read_mdp(path):
     if modifier in ('force', 'potential'):
         s.rswitch, s.switch = float(mdp.get('rvdw-switch', 0)), modifier
     s.tail = one('dispcorr', 'no', {'no': False, 'ener': True, 'enerpres': True})
-    s.constraints = one('constraints', 'none', {'none': 'none', 'hbonds': 'h-bonds'})
+    if left is None:
+        s.constraints = one('constraints', 'none', {'none': 'none', 'hbonds': 'h-bonds'})
+    elif s.tail and s.rswitch is not None:
+        left.append('dispcorr with a switched Lennard-Jones term')
+        s.tail = False
     return s
+
+
+def run_settings(top):
+    """(Settings, file name, what was left out) of the .mdp beside the topology TOP; None without one.
+    Of several the newest, as for the structure: the last run."""
+    files = sorted(top.parent.glob('*.mdp'), key=lambda f: (f.stat().st_mtime, f.name == 'mdout.mdp', f.name), reverse=True)
+    if not files:
+        return None
+    left = []
+    settings = read_mdp(files[0], left)
+
+    def other(path):
+        try:
+            return vars(read_mdp(path, [])) != vars(settings)
+        except ValueError:
+            return True
+    differ = [f.name for f in files[1:] if other(f)]
+    if differ:
+        left.append('the other settings of ' + ', '.join(differ))
+    return settings, files[0].name, left

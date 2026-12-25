@@ -94,6 +94,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [LAMMPS with ClayFF and MINFF: converted from the GROMACS topology; atomipy types water hydrogens as hydroxyl (#1172)](lammps-clayff-minff-from-the-gromacs-topology-1172.md)
 - [One force field description for GROMACS and LAMMPS: read from `grompp -pp`, 1-4 terms, what is refused (#1482)](shared-force-field-description-gromacs-lammps-1482.md)
 - [LAMMPS results: the GROMACS keys and units, the unit style in a side file, a thinned dump (#1174, #1175)](lammps-results-in-the-gromacs-units-1174.md)
+- [LAMMPS theory Molecular: whose cutoffs, and what a continued run keeps (#1482, #1483)](lammps-cutoffs-of-a-prepared-system-1482.md)
 - [How a code offers its trajectory to the shared MD analyses; which GROMACS analyses still call gmx (#1484)](how-a-code-offers-its-trajectory-to-the-md-analyses-1484.md)
 - [Stages of an MD run: described once in md_stages.py; how the LAMMPS results tell them apart (#1483)](md-stages-shared-description-1483.md)
 - [LAMMPS: atoms held fixed need their own integrator group, temperature and a cell that does not change (#1483)](lammps-held-atoms-1483.md)

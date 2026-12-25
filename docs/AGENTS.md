@@ -3533,8 +3533,10 @@ Prepare, Optimize or Dynamics on the machine ECCE runs on (topology and `.gro`; 
 field files from there or from an installed GROMACS); `ES.Theory.LAMMPS.Constraints` is
 `h-bonds` (default, for 2 fs) or `none`; water is always rigid, except while minimising.
 The calculation's own structure is ignored and replaced by the prepared atoms at the
-launch. The deck has a plain Lennard-Jones cutoff; GROMACS' force switch, potential
-switch and shift are taken over from the `.mdp` only by the command below. Four-site water (TIP4P, TIP4P-Ew, TIP4P/2005, OPC)
+launch. `ES.Theory.LAMMPS.PreparedCutoffs` = `as in the GROMACS run (.mdp)` (what the dialog starts with)
+takes cutoff, force or potential switch, shift and dispersion correction from the newest `.mdp` in the folder;
+`those given below` (also when the key is missing) uses `Cutoff` and `TailCorrection` with a plain cutoff. The
+deck's comment `# here:` says what is used, `# not as in GROMACS, ...` what differs (Input Checker: UNSURE, `cutoffs`). Four-site water (TIP4P, TIP4P-Ew, TIP4P/2005, OPC)
 uses LAMMPS' `tip4p` styles: three atoms per water in the deck and the trajectory, the site's charge on O.
 Five-site water, virtual hydrogens, active position restraints and free-energy states are
 refused by name; bonds with hydrogen on an atom that has four (methane) stay flexible, and a `TimeStep` above 1 fs is then refused.

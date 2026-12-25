@@ -295,9 +295,17 @@ with the same force field.
 5. In **Runtype Details**, switch on **Minimisation** if the folder is that of a
    Prepare, and launch.
 
-CHARMM proteins run with their torsion maps (CMAP). The Lennard-Jones term is cut
-off at the cutoff, as in the other force fields; CHARMM is often used with a force
-switch in GROMACS, and the energies then differ a little.
+CHARMM proteins run with their torsion maps (CMAP).
+
+**Cutoffs**: a force field is made for certain cutoffs. With **as in the GROMACS run (.mdp)**
+ECCE takes the cutoff, the switch or shift and the correction beyond the cutoff from the
+`.mdp` file in the folder; if there are several, from the newest. With **those given below**,
+or if the folder has no `.mdp`, the values under **Range** are used: 10 Å with the
+correction, unless you change them. A comment in the input says what is used, and
+the Input Checker warns where it differs from the `.mdp`. Electrostatics are always
+long-range (PPPM), also where the `.mdp` has a reaction field or a cut-off.
+Calculations made before this choice existed have the values under **Range**;
+check them if you compare densities or energies with GROMACS.
 
 At the launch the calculation gets the atoms, bonds and cell of the prepared
 system, so the Viewer shows what is run. Residue names are not taken over.
