@@ -2820,7 +2820,7 @@ set_tests_properties(bonddistort PROPERTIES ENVIRONMENT
 
 # What each code does with the Builder's constraints, from its .edml (#1483).
 add_executable(constraint_use_test tests/geomconstraint/constraint_use_test.C)
-add_test(NAME constraint_use COMMAND python3
+add_test(NAME constraint_use COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/geomconstraint/constraint_use_test.py $<TARGET_FILE:constraint_use_test>)
 
 # CoordCombine: take some atoms' coordinates from another structure (#620).
@@ -3241,7 +3241,7 @@ add_test(NAME crystal_system COMMAND crystal_system_test)
 add_executable(primitive_cell_test tests/primitivecell/primitive_cell_test.C)
 target_link_libraries(primitive_cell_test PRIVATE eccetdat ecceutil)
 add_test(NAME primitive_cell COMMAND primitive_cell_test)
-add_test(NAME primitive_cell_bandpath COMMAND python3
+add_test(NAME primitive_cell_bandpath COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/primitivecell/bandpath_test.py $<TARGET_FILE:primitive_cell_test>)
 add_executable(site_label_test tests/siteops/site_label_test.C)
 target_include_directories(site_label_test PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -7281,7 +7281,7 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbscodecontraction PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
-  add_test(NAME gbscodecontraction COMMAND python3
+  add_test(NAME gbscodecontraction COMMAND ${PYTHON3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/basis/code_contraction_test.py
     $<TARGET_FILE:gbscodecontraction>)
   set_tests_properties(gbscodecontraction PROPERTIES ENVIRONMENT
