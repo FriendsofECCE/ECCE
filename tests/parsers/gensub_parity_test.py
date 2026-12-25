@@ -169,6 +169,12 @@ DIVERGENCES = (
     ('B', b'ecce_ends.awk prep_in.pdb >', b'ecce_ends.awk prep_prot.pdb >'),
     ('B', b'      cp prep.step prep.pdb2gmx\n',
             b'      cp prep.step prep.pdb2gmx\n      awk -f ecce_protein.awk part=long prep.pdb2gmx 2>> @@OUT@@\n'),
+    # The summary counts the residues of every chain, not of the last one.
+    ('B', br'''  resid=`sed -n 's/^Now there are \([0-9]*\) residues.*/\1/p' prep.pdb2gmx | tail -1`
+''', br'''  # each chain has its own line; the waters' chains are no residues of the solute
+  resid=`awk '/only water/ { wat[$1] = 1 } /^Processing chain [0-9]/ { cur = $3 }
+    /^Now there are [0-9]+ residues/ && !(cur in wat) { n += $4 } END { if (n) print n }' prep.pdb2gmx`
+'''),
     # Crystal waters are kept and the rest of the box is filled.
     ('B', b'  echo SOL | "$gmx" genion -s ions.tpr', b'  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr'),
     ('B', b'GENION_CONC=""\n', b'GENION_CONC=""\nGENION_NDX=""\n'),

@@ -132,6 +132,7 @@ def gmx_tests(gmx, home, tmp):
         check(m and int(m.group(1)) == count and count + int(m.group(2)) == mols["SOL"] + ions,
               "the report counts the waters kept and added (%s)" % (m and m.group(0)))
         check(conc == "0" or ions > 10, "the salt is there")
+        check(" residues=%d " % last in out, "the summary counts the residues of the protein, not the waters")
         if name not in ("neutral-1", "four-sites-10"):
             continue
         # once more, from what this Prepare made

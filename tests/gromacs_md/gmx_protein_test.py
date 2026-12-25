@@ -311,6 +311,7 @@ def gaps_with_gmx(jobs):
         out = log(d)
         check("Long Bond" not in out and "ECCE-PREPARE WARNING: Between ASP 9 and SER 13" in out and
               abs(topology(d)[1] - 1) < 1e-3, "%s: no bond over the gap, and the output says it" % ff)
+        check(" residues=17 " in out, "%s: the summary counts both parts" % ff)
         rt.check_prepared(jobs.gmx, d)
     check("Long Bond" in jobs.pdb2gmx(wrapped(whole), "oplsaa", "-ignh")[1], "pdb2gmx alone bonds across the cell")
     d = jobs.prepare(wrapped(whole), "oplsaa")

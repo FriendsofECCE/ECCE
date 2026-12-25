@@ -1792,7 +1792,9 @@ MDPEOF
   # own: the structure and topology it wrote, and what pdb2gmx, editconf
   # and grompp said; a charge grompp does not mention is zero.
   atoms=`sed -n 2p @@RESTART@@ | tr -d ' \r'`
-  resid=`sed -n 's/^Now there are \([0-9]*\) residues.*/\1/p' prep.pdb2gmx | tail -1`
+  # each chain has its own line; the waters' chains are no residues of the solute
+  resid=`awk '/only water/ { wat[$1] = 1 } /^Processing chain [0-9]/ { cur = $3 }
+    /^Now there are [0-9]+ residues/ && !(cur in wat) { n += $4 } END { if (n) print n }' prep.pdb2gmx`
   [ -n "$resid" ] || resid=`sed -n 's/^.* and \([0-9]*\) residues with.*/\1/p' prep.pdb2gmx | tail -1`
   molcount() { awk -v m="$1" '/\[ *molecules *\]/{f=1;next} f && $1==m {n+=$2} END{print n+0}' topol.top; }
   waters=`molcount SOL`
