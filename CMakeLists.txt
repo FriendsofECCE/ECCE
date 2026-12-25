@@ -4708,6 +4708,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_monitor_release
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_release_test.py)
+  add_test(NAME parsers_monitor_late_end
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_late_end_test.py)
   add_test(NAME parsers_monitor_meta_encoding
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_meta_encoding_test.py)
