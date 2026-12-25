@@ -281,3 +281,16 @@ Progress=opt converged=yes
 Begin=^\s+\*\*\*\s+MAXIMUM NUMBER OF OPTIMIZATION STEPS REACHED\s+\*\*\*
 Progress=opt converged=no
 [END]
+
+# NEB (#970): a block per band step.  The band energy is the sum over the
+# images, so it is no "energy", which the box would call the molecule's.
+[PROGRESS]
+Begin=^ STEP NUMBER\s+=\s+(\d+)\s*$
+Progress=neb iter=$1
+[END]
+
+[PROGRESS]
+Begin=^ BAND TOTAL ENERGY \[au\]\s+=\s+(-?\d+\.\d+)
+Progress=neb eband=$1
+History=eband
+[END]

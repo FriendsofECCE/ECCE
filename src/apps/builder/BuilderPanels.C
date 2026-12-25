@@ -1264,21 +1264,46 @@ static const int INDEX_ROWS_KEPT = 8;
 //  The same while the open panel needs the room for its plot.
 static const int INDEX_ROWS_PLOT = 5;
 
-//  Height `panel` needs to show `rows` rows of its first shown table, or -1
-//  without one or before it is laid out.  A table panel (MOs) at its floor
-//  shows controls and no rows, so the list yields to this first.
-static int tableRowsHeight(wxWindow *panel, int rows)
+//  The same while the open panel needs the room for its table's rows.
+static const int INDEX_ROWS_TABLE = 4;
+//  Table rows an open panel shows before the list keeps more than those.
+static const int TABLE_ROWS_WANTED = 8;
+
+//  Height `panel` needs to show `rows` rows of its first shown table (all of
+//  them if it has fewer), or -1 without one or before it is laid out.  A
+//  table panel (MOs) at its floor shows controls and no rows, so the list
+//  yields to this first.  With `growing` a table of a fixed height counts as
+//  none: a higher pane would only give it empty space below.
+static int tableRowsHeight(wxWindow *panel, int rows, bool growing = false)
 {
   std::vector<wxWindow*> todo(1, panel);
   while (!todo.empty()) {
     wxWindow *w = todo.back();
     todo.pop_back();
     wxGrid *g = dynamic_cast<wxGrid*>(w);
-    if (g && g->IsShownOnScreen()) {
-      const int rowH = std::max(1, g->GetDefaultRowSize());
+    wxListCtrl *l = growing ? dynamic_cast<wxListCtrl*>(w) : 0;
+    if ((g || (l && l->InReportView())) && w->IsShownOnScreen()) {
+      if (growing) {
+        wxSizer *sizer = w->GetContainingSizer();
+        wxSizerItem *item = sizer ? sizer->GetItem(w) : 0;
+        if (item && item->GetProportion() == 0) return -1;
+      }
+      int have = 0, rowH = 0, tableH = 0;
+      if (g) {
+        have = g->GetNumberRows();
+        rowH = have > 0 ? g->GetRowSize(0) : g->GetDefaultRowSize();
+        tableH = g->GetGridWindow()->GetClientSize().y;
+      } else {
+        wxRect r;
+        have = l->GetItemCount();
+        if (have < 1 || !l->GetItemRect(l->GetTopItem(), r)) return -1;
+        rowH = r.height;
+        tableH = l->GetClientSize().y - std::max(0, r.y);
+      }
+      rowH = std::max(1, rowH);
       if (panel->GetSize().y < 4 * rowH) return -1;
-      return panel->GetSize().y - g->GetGridWindow()->GetClientSize().y
-             + rows * rowH;
+      if (have > 0) rows = std::min(rows, have);
+      return panel->GetSize().y - tableH + rows * rowH;
     }
     for (wxWindowList::compatibility_iterator n = w->GetChildren().GetFirst();
          n; n = n->GetNext()) todo.push_back(n->GetData());
@@ -1319,9 +1344,20 @@ void Builder::sizeIndexPane()
                                        open->plotRoomHeight()));
     const int least = p_index->preferredHeight(
         open->plotRoomHeight() > 0 ? INDEX_ROWS_PLOT : 3);
-    const int kept = std::min(p_index->preferredHeight(INDEX_ROWS_KEPT),
+    int kept = std::min(p_index->preferredHeight(INDEX_ROWS_KEPT),
         std::max(least, room - need - 2 * caption));
-    cap = std::max(kept, std::min(cap, room - open->openingHeight()));
+    int opening = open->openingHeight();
+    //  A table worth reading comes before the list's last rows: the list
+    //  scrolls as well.  A plot panel has its own rule (plotRoomHeight).
+    const int table = open->plotRoomHeight() > 0 ? -1
+        : tableRowsHeight(open, TABLE_ROWS_WANTED, true);
+    if (table > 0) {
+      kept = std::min(kept,
+          std::max(p_index->preferredHeight(INDEX_ROWS_TABLE),
+                   room - table - 2 * caption));
+      opening = std::max(opening, table + 2 * caption);
+    }
+    cap = std::max(kept, std::min(cap, room - opening));
     //  A place the user gave the divider stays, for the next panels too.
     if (p_indexPressed > 0 && pane.dock_proportion > 1 &&
         pane.dock_proportion < 100000 &&

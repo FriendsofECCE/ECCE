@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <ctime>
 #include "util/Filesystem.H"
+#include "wxgui/ExportFileDialog.H"
 #include <fstream>
 #include <sstream>
 #include <atomic>
@@ -16,7 +17,6 @@
 #include <wx/checklst.h>
 #include <wx/choice.h>
 #include <wx/combobox.h>
-#include <wx/filedlg.h>
 #include <wx/gauge.h>
 #include <wx/listctrl.h>
 #include <wx/sizer.h>
@@ -1307,9 +1307,8 @@ bool GmxAnalysisPanel::exportCsv(const wxString& path)
 
 void GmxAnalysisPanel::onExport(wxCommandEvent&)
 {
-  wxFileDialog dlg(this, "Export .csv", wxEmptyString,
-                   U(p_result.get("analysis").str() + ".csv"),
-                   "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export .csv", exportCalculation(), U(p_result.get("analysis").str()),
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(dlg.GetPath())) setStatus("Could not write " + dlg.GetPath());
 }

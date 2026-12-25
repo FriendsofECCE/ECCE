@@ -15,7 +15,6 @@
 #include <wx/wrapsizer.h>
 #include <wx/textctrl.h>
 #include <wx/utils.h>
-#include <wx/filedlg.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/dialog.h>
@@ -23,6 +22,7 @@
 #include <wx/stattext.h>
 
 #include "tdat/PropVector.H"
+#include "wxgui/ExportFileDialog.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/GromacsMDModel.H"
 #include "dsm/MdTask.H"
@@ -773,8 +773,8 @@ bool PullPanel::umbrellaDetails(bool show)
 
 void PullPanel::OnUmbrellaExport(wxCommandEvent&)
 {
-  wxFileDialog dlg(this, "Export the PMF", wxEmptyString, "pmf.csv",
-                   "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export the PMF", exportCalculation(), "pmf",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!umbrellaExport(dlg.GetPath())) umbrellaSay("The PMF could not be exported.");
 }
@@ -792,11 +792,8 @@ bool PullPanel::exportCsv(const wxString& path)
 
 void PullPanel::OnExport(wxCommandEvent&)
 {
-  IPropCalculation *calc = getCalculation();
-  wxFileDialog dlg(this, "Export pull run", wxEmptyString,
-                   wxString::FromUTF8(calc ? calc->getURL().getFilePathTail().c_str() : "pull") +
-                   "-pull.csv", "CSV files (*.csv)|*.csv",
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export pull run", exportCalculation(), "pull",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(dlg.GetPath()))
     wxMessageBox("The file could not be written.", "Export pull run",

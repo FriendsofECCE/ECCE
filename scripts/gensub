@@ -486,7 +486,7 @@ class Gensub:
         for directory in dirs:
             name = 'MyMachines' if directory == self.userConfigDir else 'Machines'
             try:
-                line = next((s for s in records(read(directory+'/'+name)) if re.search(v['host']+'\t', s, re.ASCII)), '')
+                line = next((s for s in records(read(directory+'/'+name)) if re.search(re.escape(v['host'])+'\t', s, re.ASCII)), '')
             except OSError:
                 continue
             if line:
@@ -1389,7 +1389,7 @@ capAnswers() {
   done
 }
 genionRun() {
-  echo SOL | "$gmx" genion -s ions.tpr -o ion.gro -p topol.top \
+  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr -o ion.gro -p topol.top \
       -pname "$PNAME" -pq "$PQ" -nname "$NNAME" $GENION_NEUT $GENION_CONC $GENION_RMIN
 }
 
@@ -1400,6 +1400,7 @@ case "$WATER" in
   *) echo "No water box is known for the water model $WATER" >> @@OUT@@; WBOX="";;
 esac
 GENION_CONC=""
+GENION_NDX=""
 GENION_NEUT="-neutral"
 [ "$NEUT" = 0 ] && GENION_NEUT=""
 if [ "`echo "$CONC" | awk '{print ($1 > 0)}'`" = 1 ]; then GENION_CONC="-conc $CONC"; fi
@@ -1456,7 +1457,11 @@ GENION_RMIN=""
       # a lone UNK atom that is an ion gets the force field's name for it
       awk -v ff="$FF" -f ecce_ions.awk "$pdb" > prep_in.pdb 2> prep.ions
       cat prep.ions >> @@OUT@@
-      pdb=prep_in.pdb
+      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
+      [ "$IGNH" = 1 ] && keep=0 || keep=1
+      awk -v keep=$keep -f ecce_ends.awk prep_in.pdb > prep_end.pdb 2> prep.ends
+      cat prep.ends >> @@OUT@@
+      pdb=prep_end.pdb
       opts=""
       [ "$IGNH" = 1 ] && opts="$opts -ignh"
       [ "$MERGE" = 1 ] && opts="$opts -merge all"
@@ -1541,10 +1546,33 @@ GENION_RMIN=""
     *) echo "Unknown SOURCE $SOURCE" >> @@OUT@@; exit 1;;
   esac
 
-  # Solvent placed in the Builder (#1118): its waters came through pdb2gmx
-  # as SOL; keep them and the structure's cell, and add no more.
+  # Waters of the file came through pdb2gmx as SOL and are always kept.
   PRESOLV=`awk 'NR > 2 && substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/ && substr($0, 11, 5) ~ /^ *O/ { n++ } END { print n + 0 }' step1.gro`
   PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
+  # A structure solvated in the Builder (#1118) keeps its cell and gets no
+  # more water; one with only its crystal waters still needs the box filled.
+  # Water must fill what the rest leaves free (0.74 cm3/g, as a protein; the
+  # limit is low because lipids take more), and the whole be dense: pdb2gmx
+  # writes the extent of the atoms as the box when the file has no cell.
+  KEPT=0
+  if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
+    set -- `awk -v w="$PRESOLV" '
+      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT) *$/) {
+                 a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
+                 m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
+               last = $0 }
+      END { split(last, b, " "); v = b[1] * b[2] * b[3] / 0.00166054; w *= 18.015
+            free = v - 0.74 * m
+            d = v > 0 ? (m + w) / v : 0
+            print (d >= 0.8 && free > 0 && w / free >= 0.6), sprintf("%.2f", d) }' step1.gro`
+    if [ "$1" = 1 ]; then
+      echo "The structure is solvated already: $PRESOLV water molecules, density $2 g/mL in its cell." >> @@OUT@@
+    else
+      KEPT=$PRESOLV
+      PRESOLV=0
+      echo "The structure has water of its own ($KEPT), too little to fill its box: it is kept, and the box is filled round it." >> @@OUT@@
+    fi
+  fi
   # A box of molecules is complete as packed, with or without water.
   KEEPBOX=0
   if [ "$PREBOX" = 1 ]; then
@@ -1640,6 +1668,15 @@ GENION_RMIN=""
     cp step2.gro step3.gro
   else
     prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1
+    if [ "$KEPT" -gt 0 ]; then
+      # Ions replace added water only, never a water of the file.
+      n=`sed -n 2p step2.gro | tr -d ' \r'`
+      awk -v n="$n" 'BEGIN { print "[ SOL ]" } NR == 2 { t = $1 }
+        END { for (i = n + 1; i <= t; i++) print i }' step3.gro > added.ndx
+      GENION_NDX="-n added.ndx"
+      awk -v n="$n" -v kept="$KEPT" 'NR > n + 2 && substr($0, 11, 5) ~ /^ *O/ { a++ }
+        END { print "Water molecules: " kept " kept from the file, " a + 0 " added." }' step3.gro >> @@OUT@@
+    fi
   fi
 
   prepStep 4 genion
@@ -1787,6 +1824,8 @@ prepStatus=$?
         ionawk = "cat > ecce_ions.awk << 'ECCE_AWK_END'\n"+self.ionAwk()+"ECCE_AWK_END\n"
         from gmx_caps import NAMES, awk_program
         ionawk += "cat > ecce_caps.awk << 'ECCE_AWK_END'\n"+awk_program()+"ECCE_AWK_END\n"
+        import gmx_ends
+        ionawk += "cat > ecce_ends.awk << 'ECCE_AWK_END'\n"+gmx_ends.awk_program()+"ECCE_AWK_END\n"
         t = t.replace('@@CAPS@@', '|'.join(NAMES))
         t = t.replace('@@IONAWK@@\n', ionawk)
         t = t.replace('@@CC@@', self.v['CC'])

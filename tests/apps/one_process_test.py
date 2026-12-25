@@ -995,6 +995,10 @@ def runTabIdentity(display):
         shutil.copy(pb.PROJECT_META, os.path.join(project, ".ecce-meta"))
         urlA = "file://" + pb.makeCalc(project, "ident-a", "created", None)
         urlB = "file://" + pb.makeCalc(project, "ident-b", "created", None)
+        other = os.path.join(data, "users", "local", "other")
+        os.makedirs(other)
+        shutil.copy(pb.PROJECT_META, os.path.join(other, ".ecce-meta"))
+        urlC = "file://" + pb.makeCalc(other, "ident-a", "created", None)
         cmds = os.path.join(work, "commands")
         open(cmds, "w").close()
 
@@ -1020,6 +1024,11 @@ def runTabIdentity(display):
             append("tabsteps 3", 3)
             append("windowmenu 2", 3)
             append("tabs", 2)
+            append("tablabels", 2)
+            append("start CalculationViewer " + urlC, 25)
+            append("tablabels", 2)
+            append("tabclose 4", 8)
+            append("tablabels", 2)
             append("close", 3)
             append("answer", 3)
             append("answer no", 3)
@@ -1085,6 +1094,21 @@ def runTabIdentity(display):
         check(len(tabs) >= 2 and re.search(r"(^| )2:[^ ]*\*", tabs[-1])
               is not None,
               "choosing a Window menu entry selects that tab", str(tabs))
+        labels = [re.findall(r"\d+:([^|]*)\|", a)
+                  for a in pb.answers(log, "tablabels")]
+        plain = [["ident-a", "Viewer"], ["ident-b", "Viewer"], ["ident-a"]]
+        check(len(labels) == 3 and labels[0] == labels[2] and
+              labels[0][0] == "Organizer" and
+              all(l.split(dash)[:len(w)] == w
+                  for l, w in zip(labels[0][1:], plain)) and
+              len(set(labels[0])) == 4,
+              "a tab is named '<calculation> \u2013 <tool>'", str(labels))
+        check(len(labels) == 3 and len(labels[1]) == 5 and
+              labels[1][1] == "ident-a (oneproc)" + dash + "Viewer" and
+              labels[1][4] == "ident-a (other)" + dash + "Viewer" and
+              labels[1][2] == labels[0][2],
+              "calculations of one name in two folders show the folder",
+              str(labels))
         check(not result.crashed and result.returncode == 0
               and "Aborted" not in log,
               "the tabbed Organizer ends cleanly",

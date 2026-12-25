@@ -79,8 +79,8 @@ Both scripts:
 
 `background` `gtencalc` `gtencsv` `gtendistinct` `gtenfit` `gtenpng`
 `gtenrows` `gtenselect` `gtensort` `gtenthumbs` `gtenviewer` `list` `moshow`
-`property` `redo` `savegro` `saveimage` `savepdb` `selectoverlay` `style`
-`undo` `viewall`
+`property` `redo` `resetview` `savegro` `saveimage` `savepdb` `selectoverlay`
+`style` `undo` `viewall`
 
 Both scripts, but not the same thing (each script keeps its own meaning):
 
@@ -106,24 +106,25 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `context` `coords` `coordsraw` `counterpoise` `ctrlz` `cutcluster` `dclick`
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
-`emptyclick` `energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold`
-`fragment` `fragments` `framesize` `gmxa` `hbonds` `hover` `import` `info`
-`inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
-`ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key`
-`labelclick` `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands`
-`manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog`
-`mdplot` `measurelabels` `menu` `menuenabled` `menustate` `minsizes` `modal`
-`mode` `molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay`
-`panel` `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pbc` `pertab`
-`pickatom` `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra`
-`polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
-`replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues`
-`rotamers` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu` `savestate`
-`savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv` `scanjoin`
-`scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus`
-`scanstep` `scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero`
-`select_ligand` `select_protein` `select_within` `selectatoms` `selectbonds`
-`selectelem` `selection` `selectnub` `showh` `showwater` `silentedit` `smiles`
+`emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets`
+`focus` `fold` `fragment` `fragments` `framesize` `gmxa` `hbonds` `hover`
+`import` `info` `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick`
+`ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview`
+`isotope` `key` `labelclick` `labelcolors` `libatom` `library` `libsearch`
+`ligand` `ligands` `manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles`
+`mdfit` `mdloglog` `mdplot` `measurelabels` `menu` `menuenabled` `menustate`
+`minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult` `nmr`
+`openbusy` `overlay` `panel` `paneloverlaps` `paneltoggle` `paneoptions`
+`panesize` `pbc` `pertab` `pickatom` `plane` `plist` `plotheights` `pockets`
+`pointnotes` `polyhedra` `polymer` `popup` `poses` `progress` `propchange`
+`pullcsv` `quit` `receptor` `replacegroup` `replacegroupcalc`
+`replacegrouplib` `resatoms` `residues` `rotamers` `rotationfields` `rows`
+`rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz` `scan`
+`scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
+`scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
+`scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
+`select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`
+`selection` `selectnub` `sethome` `showh` `showwater` `silentedit` `smiles`
 `solvate` `specclick` `specfactor` `spectrumcsv` `stamp` `stepseries`
 `stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
 `thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
@@ -161,14 +162,14 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `opdoswidth` `opdoswinclose` `opdoswindow` `opdoswinshot` `ortho` `paneclose`
 `panefold` `panelfloat` `panelmode` `panelpaints` `panelsize` `paneorder`
 `panestate` `pbclayer` `pbcopen` `pbcpress` `pbcset` `pbcsites` `perpixel`
-`pick` `plotshot` `povray` `propswitch` `ptree` `redraws` `resetview`
-`residuelabels` `sashdrag` `savecalc` `savethumb` `scale` `screen`
-`setcontext` `snap` `stickradius` `storedthumb` `stylecs` `stylerq` `surfmesh`
-`thumb` `timeframes` `toolclip` `tooldock` `toolfloat` `toolmenu`
-`transparency` `vibanim` `vibbandclick` `vibbandshift` `vibdirs` `vibdisplace`
-`vibfocus` `vibframe` `vibmode` `vibplay` `vibscale` `vibspace` `vibspectrum`
-`vibstarts` `vibstate` `vibstep` `vibunfocus` `vibvector` `vizfile` `vizthumb`
-`water` `wheelburst` `windowsize` `wxpick` `xshot` `zoomburst`
+`pick` `plotshot` `povray` `propswitch` `ptree` `redraws` `residuelabels`
+`sashdrag` `savecalc` `savethumb` `scale` `screen` `setcontext` `snap`
+`stickradius` `storedthumb` `stylecs` `stylerq` `surfmesh` `thumb`
+`timeframes` `toolclip` `tooldock` `toolfloat` `toolmenu` `transparency`
+`vibanim` `vibbandclick` `vibbandshift` `vibdirs` `vibdisplace` `vibfocus`
+`vibframe` `vibmode` `vibplay` `vibscale` `vibspace` `vibspectrum` `vibstarts`
+`vibstate` `vibstep` `vibunfocus` `vibvector` `vizfile` `vizthumb` `water`
+`wheelburst` `windowsize` `wxpick` `xshot` `zoomburst`
 <!-- end of script commands -->
 
 `hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
@@ -499,7 +500,7 @@ stored examples, non-UTF-8 values, diagnostics and failure status.
 `--capture-perl DIR --golden FILE` captures answers from the original Perl;
 `--artifacts DIR` keeps every file and stream in fresh case directories.
 
-Each copied example calculation records the shipped `stored/stamp` as `ecce:exampleStamp`. When an example set is topped up (File > Open Example Calculations, or the first start after `kExampleSetVersion` changes), a shipped example whose recorded stamp differs is replaced by the current stored copy, but only if it is still exactly what ECCE copied: never run, no changed or added file, method, structure or annotation, and with a stamp. Every other one is kept and named in the message; rename it and open the set again to get the new one. The new copy is completed as `<calc>-example-new` before it takes the place. The Organizer log says `example refreshed: <calc>`, `example not refreshed (<reason>)` or `example kept: <calc> (<reason>)` (#1434, #569).
+Each copied example calculation records the shipped `stored/stamp` as `ecce:exampleStamp` (format, hash and size of the output, and a number if the copy was stored anew from the same output). When an example set is topped up (File > Open Example Calculations, or the first start after `kExampleSetVersion` changes), a shipped example whose recorded stamp differs is replaced by the current stored copy, but only if it is still exactly what ECCE copied: never run, no changed or added file, method, structure or annotation, and with a stamp. Every other one is kept and named in the message; rename it and open the set again to get the new one. The new copy is completed as `<calc>-example-new` before it takes the place. The Organizer log says `example refreshed: <calc>`, `example not refreshed (<reason>)` or `example kept: <calc> (<reason>)` (#1434, #569).
 
 An installed example set has its `stored/` folders in one archive, `data/client/examples/<set>/stored.zip` (uncompressed zip, made by the build with `tools/examples/pack_stored.py EXAMPLES OUT`; #569); the source tree and code packs keep plain folders. A script that needs a stored calculation of an install reads the archive, e.g. with Python's `zipfile`; the outputs and inputs are plain files. An example missing from the archive is read from its folder. Test: `ctest -R stored_files`.
 
@@ -598,6 +599,30 @@ Use **Show in viewer** to hide them. This uses final stress and geometry;
 CP2K ingestion and directional surfaces are not
 implemented. See [Viewer panels](../help/src/viewer-panels.md).
 
+A linear molecule (two atoms or more, no cell) opens seen from its side, its
+axis across the screen (`layLineAcross`, `wxviz/LineView.H`; also Reset View and
+the Organizer's small picture); only the camera turns, and not after `sethome`.
+Script: `sethome`, `resetview`, `camerastate` (prints `back=` and `right=`);
+test `tests/apps/viewer_lab_test.py line`.
+
+The mouse wheel over a number field, choice or slider in a scrolling panel
+scrolls the panel and never changes the value (`wxgui/WheelScrolls.H`, installed
+for the whole program by the Builder; test `wheel-fields`). Fields outside a
+scrolling panel (Rotation X/Y/Z) keep the wheel.
+
+Rotation X/Y/Z below the 3-D view turn about the screen's horizontal, vertical
+and line of sight (Y and Z were exchanged up to 9.7.2); Enter or leaving the
+field applies the number, and the fields follow a dragged view, Reset View and
+the view a linear molecule opens with. Script: `rotationfields` prints number,
+place and width of the three.
+
+Every export dialog of the Viewer and Builder is an `ExportFileDialog`
+(`wxgui/ExportFileDialog.H`; use it for a new one): it opens in the folder of the
+last export (`EXPORT_DIR` in the global preferences), the first time in the
+user's documents or home, with the name `<calculation>-<panel>.<type>`. Script:
+`exportclick <folder|cancel> <start of the button's label>` presses the button
+and logs `EXPORT dialog folder=... name=...`; test `viewer_lab_test.py export`.
+
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
 bottom left of the 3-D view; with two atoms the distance `El N - El M  d Å`
 (#1236). Builder script `selectoverlay [N [M]]` (from 1; Builder and Viewer tabs and the scene script) selects those atoms and
@@ -679,7 +704,7 @@ cut-off). Solvents tip4p216 and tip5p216 carry virtual sites (atom types MW,
 LP; O-M 0.15 A, O-L 0.70 A): used for nothing but the box file, never added as
 atoms (`SolventBox::virt`). It prints `BUILDER: solvate molecules=N added=M atoms=T cell=A B C
 density=D`; undo removes the solvent. Waters are HOH residues (OW, HW1, HW2),
-and GROMACS Prepare skips `gmx solvate` for a structure that has them
+and GROMACS Prepare skips `gmx solvate` for a structure they fill
 (`Solvent already present ...` in its output). The geometry is wx-free in
 `tdat/Solvate.H`; `solvate_cli SOLVENT.xyz SOLUTE.xyz|- MARGIN|"a b c"
 [SCALE]` (build tree) writes the solvated XYZ to stdout. Tests: ctest
@@ -925,6 +950,17 @@ GROMACS Prepare, capped chain ends (#1508): nothing to set. ACE at the start and
 end of a chain are found by residue name and left uncharged (`pdb2gmx -ter`, answer "None"); residue and atom names
 are changed to the force field's. `gromacs.gmxlog` has a line `ECCE-PREPARE capped end ACE 1 chain A` for each cap.
 Free ends keep the charged default; GROMOS has no methylamide.
+
+GROMACS Prepare, atom names at free chain ends (#1509): nothing to set. O1/O2, OT1/OT2, OT, OC1/OC2 and O'/O'' of a
+chain's last residue become O/OXT; with `IGNH=0` also HT1-3 and HN1-3 of the first residue become H1-3. Only standard
+protein residues, never a ligand. `gromacs.gmxlog` has `ECCE-PREPARE chain end LYS 8 chain A: O1 -> O, O2 -> OXT`.
+With `IGNH=0` a terminal HXT or HO still stops pdb2gmx: remove it. Test: `gromacs_free_ends`.
+
+GROMACS Prepare, crystal waters: nothing to set, never strip them. A file with too little water to fill its box gets the box of
+the recipe, filled round its waters; ions replace added water only. `gromacs.gmxlog` has `Water molecules: 53 kept from the file,
+9812 added.` A full box keeps its cell (`The structure is solvated already: N water molecules, density D g/mL in its cell.`).
+In 9.6.0 to 9.7.1 any water in the file meant no solvent: a Prepare from a crystal structure that completed there may have an
+almost empty box; check `waters=` in its `ECCE-PREPARE system` line. Test: `gromacs_crystal_water`.
 
 GROMACS Prepare, Mineral source, **Mineral from: the Builder** (#1140): the Builder's whole structure (mineral, water, ions; e.g. a Layer Builder stack) is typed as it is by `minff_topology.py system STRUCTURE.gro -o DIR [--variant|--mineral|--angle-k|--water|--ion-set]` (MIN, then ion molecules, SOL last; summary in `minff.json`: `waters`, `ions`, `total_charge`). Editor hook `set mstruct builder|cell` (then `set mbuild 1`); `summary` shows `mstruct=`. The job adds no water layer and runs genion only for a non-zero total charge. Test: ctest `minff_prepare` (case "system-na", "system-charged").
 
@@ -1525,7 +1561,7 @@ hooks: `tabs` (tabs, `*` = active, tools in windows, the menu bar's menus;
 `tabs dots` also appends what each tab draws as `dots=0:role:#3060B0 1:state:running ...`, after looking the states up; `tabs drawn` gives it as last painted), `statenotice URL STATE` (sends the notice a job's state change sends),
 `launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 note='...' title=...`, the atoms its scene draws, whether the structure has a cell and the last line of its message log, e.g. `There is no structure to show: none is stored for <calculation>.`; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ... iconized=0|1 xid=0x...` (its X window), or `host=none`
 when the Organizer is its own window), `menu exit|about|preferences|minimize|<id>` and `hostclose` (a menu command, or the window
-manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; tab labels are the tool's name only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|windowed|KEY=tab|window`
+manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; the label itself is `calc – Viewer`, see `tablabels`), `tablabels` (each tab's label as drawn, `0:Organizer|1:calc – Viewer|`; two calculations of one name show the folder that differs, `calc (proj) – Viewer`, two windows of one tool on one calculation a number; `tabs` lists the tools only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|windowed|KEY=tab|window`
 (prints `preset=... rows=builder:tab,...`), `tabmenu N` (the tab's
 right-click items), `alwayswindow N`, and `prefs windows show|preset NAME|row KEY tab|window [PNG]|snap PNG`
 (the Preferences page and its Customize table, as clicks). A tab's
@@ -1584,6 +1620,17 @@ certificate files.
 ### Portable configuration profiles and server administration
 
 Preferences > General has **Save Configuration...** and **Load Configuration...**.
+Before Load writes anything, a window lists each machine with its host and
+front end, each data server with its address and whether a certificate comes
+with it, and (folded) all commands and set-up lines. A machine or server you
+already have whose address or certificate would change needs its own tick;
+without it that entry stays as it is. A file cannot describe the computer ECCE
+runs on, and machine names and hosts must be plain names or addresses: such a
+machine is left out and named with the reason, the rest is saved or loaded.
+Everything is checked before the first file is written. Merge keeps queues and
+codes the file does not name. Save leaves out, and names, settings with a user
+name, a project or what looks like a password or key; the user name on the data
+servers is saved only when ticked. Read a file before you give it to others.
 The JSON `ecce-configuration` format writes version 3 and reads versions 1, 2,
 and 3. Version 1 supplies code overrides for existing machines; versions 2 and
 3 include machine registrations, queues and allowed settings. Version 3
@@ -1674,7 +1721,10 @@ its log `eccejobstore.log` in the temporary folder's `jobs/`, and
 
 For remote data-server calculations, the Organizer refreshes the selected
 calculation's state, progress, and contact properties every 10 seconds, and
-also checks active calculations in the displayed folder. Status changes appear
+also checks active calculations in the displayed folder. The stored progress
+(`ecce:progress`) is text, a line per stage: `irc point=3/12 direction=forward`,
+`freq kind=numerical point=5/9`, `load running=yes` (a potential being loaded),
+`samples point=4/30`; an IRC's limit is per direction. Status changes appear
 without restarting ECCE. The poll uses cached DAV credentials and does not
 open a login dialog; reconnecting the client resumes polling from the saved
 server state.
@@ -4216,7 +4266,7 @@ launcher, without command wrappers for these tools.
 | `ecce-morse` | Morse fit of a stored bond-length scan: De, a, re, ω_e, ω_e x_e, D0 (`ecce-morse <calc> [--window KJ_PER_MOL] [--atoms I,J] [--masses M1,M2] [--json]`) |
 | Builder panel `Isotope Pattern` (Properties, Mass spectrometry) | Formula and charge of the structure shown (editable), adduct, resolving power, sticks or peaks, Export .csv/.png (the last under Options), table; it runs `ecce-isotopes --json`. Class `IsotopePanel`, opened with the structure, no result needed. Builder script: `isotope type FORMULA\|charge N\|from\|csv FILE\|state`; an export takes what stands in the fields |
 | `ecce-isotopes` | Isotope pattern (mass spectrum) of a formula: exact masses and relative intensities (`ecce-isotopes FORMULA [--charge N] [--adduct H,Na,-H,2H] [--resolution R] [--min-intensity PERCENT] [--fwhm DA\|--sigma DA] [--csv FILE] [--json]`). Formula with brackets, hydrate dots, isotopes (`D`, `13C`, `[13C]`) and a charge (`[Fe(CN)6]3-`); sticks closer than m/R are merged; data in `config/IsotopeData.csv` |
-| `ecce-gmxanalysis` | GROMACS analysis of a stored GROMACS calculation, as text, CSV or JSON: `<calc> groups`, `rdf`, `energy`, `rms`, `rmsf`, `gyrate`, `density`, `hbond`, and those of packs (`membrane`); selections like `"residue:SOL & element:O"`, `protein`, `molecule:Protein_chain_A`. The atoms come from `ecce_pp.top` and the frames from `mdanalysis`, so `gmx` is needed only for `energy`, `viscosity`, `rdf --surf`, `density --dens charge`, a box not periodic in x, y and z, and a run stored without `ecce_pp.top` (#1146): without gmx, `groups --json` has `needs_gmx` (`{analysis: reason}`, `density:charge` for one kind), the analysis ends with that reason, and in the panel Run is grey (`gmxa state`: `run=0`, the reason in `status`). `gyrate` and `rms` of several chains: whole molecules, next to each other in the first frame (the pull groups at the distance GROMACS holds them), then followed; equal to `gmx gyrate` and `gmx rms` after `gmx trjconv -pbc cluster` or `-pbc nojump`. `rdf --ref SEL --sel SEL [--rmax NM] [--bin NM]` and `density --group SEL [--axis x\|y\|z] [--slices N] [--dens number\|mass]` are computed by ECCE's `mdanalysis` (#1484), pairs within a molecule included as in `gmx rdf`; `--surf`, `--dens charge` and a run `mdanalysis` cannot read go to gmx, the last with a line in `notes`. `rms --group SEL [--fit SEL] [--against start|frame|average|calc] [--refframe PS] [--refcalc FOLDER] [--begin PS] [--end PS]` (#822): mass-weighted RMSD in nm after a fit, by `mdanalysis --rmsd atoms.txt --ref ref.trr --traj whole.trr [--ref-frame PS|--ref-average]`; the series is named after its reference; panel: **Compared with**, `gmxa set against start|frame|average|calc`, `gmxa set againsttext VALUE`. `rmsf --group SEL [--fit SEL] [--per atom\|residue] [--begin PS] [--end PS]` (#822): fluctuation in nm about the average structure after a mass-weighted fit on the starting structure, molecules made whole and followed across the box; per residue the mass-weighted root mean square of its atoms; `--csv` names every atom or residue, `--json` adds `atoms` (`total`, `numbers`, `values`). `hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG] [--pairs N] [--donors "N O"] [--acceptors "N O"] [--begin PS] [--end PS]` (#822): hydrogen bonds within one group or between two (defaults 0.35 nm, 30°, 100 rows): `series` the number per frame, `table` (`columns`, `rows` by falling occupancy, `total` pairs) with occupancy in %, mean distance and angle and the atom numbers, `correlation` C(t), `lifetime` (`state` value\|shorter\|longer\|none, `value` in ps: C(t) = 1/e, intermittent definition, so a bond broken and formed again counts as present); `--csv` puts the three side by side. `viscosity [--plateau A,B] [--begin PS] [--end PS]` (#1484, GROMACS and LAMMPS): shear viscosity in mPa s (reduced units for a bead model) by Green-Kubo from the pressure tensor in `ener.edr` or the LAMMPS table; `summary` value, error of 5 blocks, Einstein check, plateau; `series` the running integral; `plateau` its two times; needs energies every few fs at constant volume, `notes` warn otherwise (`mdanalysis --viscosity pressures.txt`); panel: **Viscosity**, `gmxa analysis viscosity`, `gmxa set rmax A,B` for the plateau. `residence --ref SEL --sel SEL [--cutoff NM] [--tstar PS] [--begin PS] [--end PS]` (#483): residence time of the `--sel` atoms (one per solvent molecule) in the shell of `--ref`, from C(t), the share still in the shell a time t later, an absence of up to t* ps allowed (Impey, Madden, McDonald); cut-off from the first minimum of g(r) when not given; `series` C(t), `summary` `mean residence time` (ps), `fit range`, molecules, mean number in the shell; `notes` warn when the frame spacing is too coarse or the run too short (`mdanalysis --residence groups.txt --traj F --cutoff NM --tstar PS`). In the panel: **Residence time in a shell**, script `gmxa analysis residence`, `gmxa set cutoff|tstar`, `gmxa run`; **Add to plot** keeps the earlier g(r) curves of the calculation (`gmxa add`, `gmxa csv` has all). `rmsf` and `hbond` also need ECCE's `mdanalysis` (`ECCE_MDANALYSIS`, `$ECCE_HOME/bin`, or beside the command). `conductivity --ref SEL --sel SEL --temperature K [--charge-ref E] [--charge-sel E] [--begin PS] [--end PS]` (#484): ionic conductivity in S/m (`--ref` cations, `--sel` anions; an ion is the chosen atoms of one molecule, moving as their centre of mass; its charge is the sum over those atoms in the topology of the run, rounded to a whole number when the force field scales charges, else +1/-1 as assumed; `--charge-ref`/`--charge-sel` in e override, and a `notes` line says which charges were used and whether from the topology, typed or assumed; only GROMACS runs give charges so far), two ways from their mean-square displacements: `Nernst-Einstein` (each kind of ion alone) and `collective` (displacement of the total charge, cross terms included, noisier), each with an error from 5 blocks, plus transference numbers, diffusion coefficients (10^-5 cm^2/s), `series` the three MSD curves; `notes` warn on a run too short for the fit, under 10 ions of a kind and frames too far apart (`mdanalysis --conductivity groups.txt --traj F --temperature K`); in the panel **Ionic conductivity**, `gmxa analysis conductivity`, `gmxa set temperature K`, `gmxa set chargeref|chargesel E`; `mdanalysis --conductivity ... --ions FILE`, one ion per line `ref|sel charge atom mass [atom mass ...]`. In the MD Analysis panel: **RMSF per atom or residue**, with **Colour atoms by RMSF** for the structure, and **Hydrogen bonds** with the table; script fields `gmxa set distance\|angle`, `gmxa set plot correlation`, and `gmxa dump` writes the table as `#table` lines. ECCE-MD (`rdf`, `energy`, `density`) and LAMMPS (`rdf`, `density`) runs need no `gmx`; the panel offers the same, and ECCE fetches `lammps.lammpstrj` with the run (#1484) |
+| `ecce-gmxanalysis` | GROMACS analysis of a stored GROMACS calculation, as text, CSV or JSON: `<calc> groups`, `rdf`, `energy`, `rms`, `rmsf`, `gyrate`, `density`, `hbond`, and those of packs (`membrane`); selections like `"residue:SOL & element:O"`, `protein`, `molecule:Protein_chain_A`. The atoms come from `ecce_pp.top` and the frames from `mdanalysis`, so `gmx` is needed only for `rdf --surf`, `density --dens charge`, a box not periodic in x, y and z, and a run stored without `ecce_pp.top` (#1146): without gmx, `groups --json` has `needs_gmx` (`{analysis: reason}`, `density:charge` for one kind), the analysis ends with that reason, and in the panel Run is grey (`gmxa state`: `run=0`, the reason in `status`). `gyrate` and `rms` of several chains: whole molecules, next to each other in the first frame (the pull groups at the distance GROMACS holds them), then followed; equal to `gmx gyrate` and `gmx rms` after `gmx trjconv -pbc cluster` or `-pbc nojump`. `rdf --ref SEL --sel SEL [--rmax NM] [--bin NM]` and `density --group SEL [--axis x\|y\|z] [--slices N] [--dens number\|mass]` are computed by ECCE's `mdanalysis` (#1484), pairs within a molecule included as in `gmx rdf`; `energy` and `viscosity` read `ener.edr` with `mdanalysis --edr FILE [--terms N,N] [--from PS] [--to PS]` (without `--terms`: the numbered list), averages defined as in `gmx energy`, a cut or damaged file up to that place with a line in `notes`; `--surf`, `--dens charge` and a run `mdanalysis` cannot read go to gmx, the last with a line in `notes`. `rms --group SEL [--fit SEL] [--against start|frame|average|calc] [--refframe PS] [--refcalc FOLDER] [--begin PS] [--end PS]` (#822): mass-weighted RMSD in nm after a fit, by `mdanalysis --rmsd atoms.txt --ref ref.trr --traj whole.trr [--ref-frame PS|--ref-average]`; the series is named after its reference; panel: **Compared with**, `gmxa set against start|frame|average|calc`, `gmxa set againsttext VALUE`. `rmsf --group SEL [--fit SEL] [--per atom\|residue] [--begin PS] [--end PS]` (#822): fluctuation in nm about the average structure after a mass-weighted fit on the starting structure, molecules made whole and followed across the box; per residue the mass-weighted root mean square of its atoms; `--csv` names every atom or residue, `--json` adds `atoms` (`total`, `numbers`, `values`). `hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG] [--pairs N] [--donors "N O"] [--acceptors "N O"] [--begin PS] [--end PS]` (#822): hydrogen bonds within one group or between two (defaults 0.35 nm, 30°, 100 rows): `series` the number per frame, `table` (`columns`, `rows` by falling occupancy, `total` pairs) with occupancy in %, mean distance and angle and the atom numbers, `correlation` C(t), `lifetime` (`state` value\|shorter\|longer\|none, `value` in ps: C(t) = 1/e, intermittent definition, so a bond broken and formed again counts as present); `--csv` puts the three side by side. `viscosity [--plateau A,B] [--begin PS] [--end PS]` (#1484, GROMACS and LAMMPS): shear viscosity in mPa s (reduced units for a bead model) by Green-Kubo from the pressure tensor in `ener.edr` or the LAMMPS table; `summary` value, error of 5 blocks, Einstein check, plateau; `series` the running integral; `plateau` its two times; needs energies every few fs at constant volume, `notes` warn otherwise (`mdanalysis --viscosity pressures.txt`); panel: **Viscosity**, `gmxa analysis viscosity`, `gmxa set rmax A,B` for the plateau. `residence --ref SEL --sel SEL [--cutoff NM] [--tstar PS] [--begin PS] [--end PS]` (#483): residence time of the `--sel` atoms (one per solvent molecule) in the shell of `--ref`, from C(t), the share still in the shell a time t later, an absence of up to t* ps allowed (Impey, Madden, McDonald); cut-off from the first minimum of g(r) when not given; `series` C(t), `summary` `mean residence time` (ps), `fit range`, molecules, mean number in the shell; `notes` warn when the frame spacing is too coarse or the run too short (`mdanalysis --residence groups.txt --traj F --cutoff NM --tstar PS`). In the panel: **Residence time in a shell**, script `gmxa analysis residence`, `gmxa set cutoff|tstar`, `gmxa run`; **Add to plot** keeps the earlier g(r) curves of the calculation (`gmxa add`, `gmxa csv` has all). `rmsf` and `hbond` also need ECCE's `mdanalysis` (`ECCE_MDANALYSIS`, `$ECCE_HOME/bin`, or beside the command). `conductivity --ref SEL --sel SEL --temperature K [--charge-ref E] [--charge-sel E] [--begin PS] [--end PS]` (#484): ionic conductivity in S/m (`--ref` cations, `--sel` anions; an ion is the chosen atoms of one molecule, moving as their centre of mass; its charge is the sum over those atoms in the topology of the run, rounded to a whole number when the force field scales charges, else +1/-1 as assumed; `--charge-ref`/`--charge-sel` in e override, and a `notes` line says which charges were used and whether from the topology, typed or assumed; only GROMACS runs give charges so far), two ways from their mean-square displacements: `Nernst-Einstein` (each kind of ion alone) and `collective` (displacement of the total charge, cross terms included, noisier), each with an error from 5 blocks, plus transference numbers, diffusion coefficients (10^-5 cm^2/s), `series` the three MSD curves; `notes` warn on a run too short for the fit, under 10 ions of a kind and frames too far apart (`mdanalysis --conductivity groups.txt --traj F --temperature K`); in the panel **Ionic conductivity**, `gmxa analysis conductivity`, `gmxa set temperature K`, `gmxa set chargeref|chargesel E`; `mdanalysis --conductivity ... --ions FILE`, one ion per line `ref|sel charge atom mass [atom mass ...]`. In the MD Analysis panel: **RMSF per atom or residue**, with **Colour atoms by RMSF** for the structure, and **Hydrogen bonds** with the table; script fields `gmxa set distance\|angle`, `gmxa set plot correlation`, and `gmxa dump` writes the table as `#table` lines. ECCE-MD (`rdf`, `energy`, `density`) and LAMMPS (`rdf`, `density`) runs need no `gmx`; the panel offers the same, and ECCE fetches `lammps.lammpstrj` with the run (#1484) |
 | `ecce-mocomp` | Atomic-orbital composition of one molecular orbital (`CALC --mo N\|homo\|lumo [--beta] [--method mulliken\|c2] [--min PCT] [--by ao,shell,type,atom] [--tsv]`), `--list` the orbitals, `--spin` Mulliken spin populations |
 | `ecce-density-field` | ELF, LOL, reduced density gradient, sign(λ2)ρ or density from a calculation's stored orbitals as a cube file (`CALC --field F [--spacing A] [--margin A] [--threads N] -o out.cube`), or all fields at points (`CALC --at X,Y,Z`). `--field deformation`: the molecule minus neutral, spherical Hartree-Fock atoms in the same basis; prints its integral, which is minus the charge; refused with a core potential or when the orbitals don't fit the stored basis. Fukui functions: `--field fplus-lumo\|fminus-homo`, or `fplus\|fminus\|dual` with `--added CALC --removed CALC`; `--condensed` gives them per atom. Make the two ions with `ecce-series --fukui CALC` (Organizer: New from This > Create Fukui Calculations; test hook `fukui URL`), launch them and keep the names `<name>_electron_added`, `<name>_electron_removed`: the Surfaces panel finds them by name. Local data |
 | `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: (a ligand gets missing polar hydrogens atom by atom, also when it already has nonpolar ones, #1360) `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb [--keep-residue A,B]` (the protein is always kept; the named HETATM residues, waters too if named, are added to it, #1363), `--info FILE`. A ligand's formal charges are the input file's (SDF charge column / `M  CHG`) when it states any, otherwise derived from bond orders and valence (a `--frag` ligand always takes this route); if they cannot be derived the atoms stay neutral. One plain line `ecce-pdbqt: formal charges: ...` says which route was taken: on stdout with `-o`, on stderr otherwise (#1313) |

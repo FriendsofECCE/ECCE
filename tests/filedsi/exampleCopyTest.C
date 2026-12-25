@@ -9,8 +9,10 @@
 #include <iterator>
 #include <sstream>
 #include <string>
-#include <sys/resource.h>
 #include <vector>
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
@@ -19,6 +21,7 @@
 #include "dsm/StoredCalcCopy.H"
 #include "util/EcceURL.H"
 #include "util/Filesystem.H"
+#include "../dsm/zipWriter.H"
 
 namespace fs = ecce::fs;
 using std::string;
@@ -163,13 +166,53 @@ int main(int argc, char **argv)
     fs::remove_all(user + "/proj/" + other);
   }
 
+  // H2+ was stored anew with its basis set from an unchanged output
+  {
+    const string ex = string(argv[1]) +
+        "/genchem/molecular-orbitals-of-diatomics/ecceqm-H2_cation";
+    const string from = ex + "/stored/H2_cation", mine = user + "/proj/H2_cation";
+    const EcceURL there = proj->getURL().getChild("H2_cation");
+    const string output = ex + "/H2_cation.qmout";
+    const string now = StoredCalcCopy::storedStamp(ex + "/stored");
+    const string then = StoredCalcCopy::stampOf(output);
+    check(StoredCalcCopy::isCurrent(ex + "/stored", output),
+          "a copy stored anew belongs to its output");
+    check(!StoredCalcCopy::isCurrent(ex + "/stored", ex + "/H2_cation.qmin"),
+          "and to no other file");
+    check(now != then, "its stamp is not the old copy's");
+    check(StoredCalcCopy::copy(proj, from, "H2_cation", why), "H2+ copied", why);
+    string meta = slurp(mine + "/.ecce-meta");
+    const size_t at = meta.find(now);
+    check(at != string::npos, "with the new stamp");
+    if (at != string::npos) meta.replace(at, now.size(), then);
+    put(mine + "/.ecce-meta", meta);
+    const string basis = mine + "/Parameters/BasisSet.ecce_basisset";
+    fs::remove(basis);
+    fs::remove(mine + "/Parameters/SetupParams");
+    why.clear();
+    check(StoredCalcCopy::untouched(there, from, "", why),
+          "the old H2+ is untouched", why);
+    check(StoredCalcCopy::copy(proj, from, "H2_cation", why, true) &&
+              fs::exists(basis) &&
+              slurp(mine + "/.ecce-meta").find(now) != string::npos,
+          "and gets its basis set", why);
+    put(basis, "\n", true);
+    check(!StoredCalcCopy::untouched(there, from, "", why),
+          "kept: H2+ with an edited basis set");
+    fs::remove_all(mine);
+    EDSIFactory::removePoolResource(there);
+  }
+
   // a disk that is full: no file may grow beyond some kB
   fresh();
   fs::remove(dir + "/Props/TE");
   check(StoredCalcCopy::untouched(url, stored, "", why),
         "an older copy that lacks a result is untouched", why);
   const string before = content(dir);
+#ifndef _WIN32
   signal(SIGXFSZ, SIG_IGN);
+#endif
+#ifndef _WIN32
   struct rlimit old, small;
   getrlimit(RLIMIT_FSIZE, &old);
   small = old;
@@ -181,6 +224,7 @@ int main(int argc, char **argv)
   check(!made && !why.empty(), "a full disk fails the copy");
   check(content(dir) == before, "and the old one is as it was");
   check(entries(user + "/proj") == 1, "and nothing half is left");
+#endif
 
   // what an interrupted copy left is cleared; without the mark it is kept
   fs::create_directories(user + "/proj/" + calc + "-example-new");
@@ -195,6 +239,53 @@ int main(int argc, char **argv)
             entries(user + "/proj") == 2, "the remains are cleared");
   check(!StoredCalcCopy::copy(proj, stored, calc, why),
         "nothing is replaced without being asked to");
+
+  // An archive whose Props sidecar is damaged: no copy without properties.
+  for (const bool damaged : {false, true}) {
+    const string set = string(argv[2]) + (damaged ? "/bad" : "/good");
+    ZipWriter zip;
+    for (const auto& e : fs::recursive_directory_iterator(src))
+      if (!e.is_directory()) {
+        const string p = e.path().generic_string();
+        zip.add("water/stored" + p.substr(src.size()), slurp(p));
+      }
+    if (damaged) zip.damage("water/stored/" + calc + "/Props/.ecce-meta");
+    fs::create_directories(set);
+    put(set + "/stored.zip", zip.bytes());
+    const string from = set + "/water/stored/" + calc;
+    fs::remove_all(dir);
+    EDSIFactory::removePoolResource(url);
+    why.clear();
+    const bool made = StoredCalcCopy::copy(proj, from, calc, why);
+    if (!damaged) {
+      check(made && fs::exists(dir + "/Props/TE"), "copied from an archive", why);
+    } else {
+      check(!made && why.find("damaged properties in ") == 0,
+            "a damaged side file fails the copy", why);
+      check(!fs::exists(dir) && !fs::exists(dir + "-example-new"),
+            "and nothing is left of it");
+    }
+  }
+
+  // One bad name: nothing of the archive is written, here or outside.
+  {
+    const string set = string(argv[2]) + "/out";
+    ZipWriter zip;
+    for (const auto& e : fs::recursive_directory_iterator(src))
+      if (!e.is_directory()) {
+        const string p = e.path().generic_string();
+        zip.add("water/stored" + p.substr(src.size()), slurp(p));
+      }
+    zip.add("water/stored/" + calc + "/../../escaped.txt", "x");
+    fs::create_directories(set);
+    put(set + "/stored.zip", zip.bytes());
+    const string was = content(argv[2]);
+    why.clear();
+    check(!StoredCalcCopy::copy(proj, set + "/water/stored/" + calc, calc, why)
+              && why.find("leads out of its folder") != string::npos,
+          "an archive with a bad name is refused", why);
+    check(content(argv[2]) == was, "and nothing was written");
+  }
   std::cout << (failures ? "FAILED" : "PASSED") << std::endl;
   return failures ? 1 : 0;
 }

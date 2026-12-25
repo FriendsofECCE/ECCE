@@ -256,6 +256,9 @@ def main():
             dest = os.path.join(EXAMPLES, setId, example, "stored")
             oldH5 = os.path.join(dest, calc, "Outputs", "results.h5")
             kept = open(oldH5, "rb").read() if os.path.exists(oldH5) else None
+            old = ""
+            if os.path.exists(os.path.join(dest, "stamp")):
+                old = open(os.path.join(dest, "stamp")).readline().strip()
             shutil.rmtree(dest, ignore_errors=True)
             shutil.copytree(os.path.join(parent, calc),
                             os.path.join(dest, calc), symlinks=True,
@@ -281,9 +284,11 @@ def main():
             text = re.sub(r"(ecce:(?:launch_machine|job_clienthost)\t\t).+", r"\1localhost", text)
             with open(meta, "w", encoding="utf-8") as f:
                 f.write(text)
+            #  A number behind the stamp makes a top-up replace copies made
+            #  from the same output; lost, users would get them once more.
+            new = stamp(os.path.join(EXAMPLES, setId, example, output))
             with open(os.path.join(dest, "stamp"), "w") as f:
-                f.write(stamp(os.path.join(EXAMPLES, setId, example, output))
-                        + "\n")
+                f.write((old if old.startswith(new + " ") else new) + "\n")
             print("stored", setId, example)
         shutil.rmtree(out, ignore_errors=True)
     return 0

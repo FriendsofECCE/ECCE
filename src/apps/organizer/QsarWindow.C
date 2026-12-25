@@ -1,3 +1,4 @@
+#include "wxgui/GridSelection.H"
 #include "QsarWindow.H"
 
 #include <algorithm>
@@ -511,6 +512,7 @@ void fillGrid(wxGrid *g, const vector<string>& heads, const vector<vector<string
 wxGrid *makeGrid(wxWindow *parent, const wxSize& size)
 {
   wxGrid *g = new wxGrid(parent, wxID_ANY, wxDefaultPosition, size);
+  readableSelection(g);
   g->CreateGrid(0, 0);
   g->EnableEditing(false);
   g->HideRowLabels();

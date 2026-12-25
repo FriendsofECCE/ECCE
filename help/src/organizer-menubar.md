@@ -273,7 +273,10 @@ over these settings, and the tab says so.
   Machines, with queues, codes, modules, set-up commands and job submission
   settings. Your user names on the machines, project numbers and passwords are
   not in it; the run directory is written with the words USER and PROJECT in
-  their place. ECCE lists what it left out.
+  their place. Your user name on the data servers is saved only if you tick it.
+  ECCE lists what it left out, also a machine that is this computer or whose
+  name has a blank. ECCE can't recognise every password in a command: read the
+  file before you give it to others.
 - **Load Configuration...** says how many data servers and machines the file
   has, and asks:
     - **Merge** adds what is in the file to your settings; the rest of your
@@ -281,6 +284,8 @@ over these settings, and the tab says so.
     - **Replace** does the same, and also removes your other ECCE data servers
       and your settings of these machines that the file does not have.
 
+  A machine that can't be used, such as this computer, is left out and named;
+  the others are loaded. If something in the file is wrong, nothing is changed.
   SSH folders and your other machines stay in both cases. ECCE then asks for
   your **user name**, **project (account)** and **run directory** on each
   machine; the run directory is filled in as you type. Machines on the same
@@ -346,6 +351,12 @@ Whether the tools open as tabs of the Organizer's window or each in a
 window of its own. This needs the tools to run in one program
 (the default); with `ECCE_ONE_PROCESS=0` in the environment every tool opens
 in its own window and the tab says so.
+
+A tab is named after its calculation and the tool, for example
+**H2_cation – Viewer**. Hold the pointer over the tab to see the whole path.
+If calculations of the same name in two folders are open, the folder follows
+the name: **H2_cation (monday) – Viewer**. A long name is shortened in the
+middle.
 
 Opening the Builder, Viewer, Calculation Editor or Launcher again for a
 calculation that already has that tool open switches to its tab; Viewers

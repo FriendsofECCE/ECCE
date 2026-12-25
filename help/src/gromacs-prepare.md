@@ -48,6 +48,12 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
   end; the output names each capped end. All other ends are charged. The atom
   names of the cap may differ from those of the force field. Not every force
   field has every cap: GROMOS has ACE and NH2 but no methylamide.
+- **Names at free ends:** some files call the two oxygens at the end of a chain
+  O1 and O2, or OT1 and OT2. ECCE renames them to O and OXT, which every
+  force field accepts, and the output lists what was renamed. Atoms of ligands
+  keep their names. If you keep the hydrogens of the file, HT1 to HT3 or HN1 to
+  HN3 at the start of a chain become H1 to H3. An acid hydrogen at the end (HXT
+  or HO) is not accepted then: remove it, or let pdb2gmx ignore the hydrogens.
 
 **Box and water**
 
@@ -55,6 +61,18 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
   molecules for a given distance), cubic, truncated octahedron or triclinic.
 - **Distance to edge:** the least distance between the protein and the box
   edge, in nm. The default is 1.0 nm.
+
+Water that is already in the PDB file is kept:
+
+- **A few waters**, as in a crystal structure: the box is made as set above and
+  filled round them. They count as part of the protein when the box is sized
+  and centred, and ions replace only the added water. The output file says, for
+  example, *Water molecules: 53 kept from the file, 9812 added.*
+- **A full box of water**, for example from Build > Solvate: the structure keeps
+  its cell and gets no more water. Box type and distance do not apply.
+
+The waters must have a name GROMACS knows (HOH, SOL or WAT). Waters named TIP3
+stop the task: rename them to HOH, with the oxygen named O.
 
 **Ions**
 

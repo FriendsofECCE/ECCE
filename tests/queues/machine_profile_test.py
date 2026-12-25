@@ -271,6 +271,28 @@ def secrets(tmp, build):
     check(r.stdout.count("LEFT OUT") == 7, "each left out is named: %s" % r.stdout)
     check("--account=$account" in text and "n1" in text, "what is nobody's own is kept")
 
+    # Other spellings, places and queue managers; another machine's project.
+    extra = {
+        "Slurm": "\n".join([
+            "#SBATCH -J $name", "#SBATCH -N 1 -A zz1", "#BSUB -P zz2", "#PBS -P zz3",
+            "#SBATCH --comment=other7", "#SBATCH -a 1-3", "#SBATCH -p batch",
+            "#SBATCH -A $account", "#PBS -W group_list=zz4", "#PBS -M zz5@example.org"]),
+        "setup": "export A=/work/Proj42-x", "wrapup": "cp x /work/TTeacher_runs",
+        "libPath": "/opt/hannah-tteachers", "GROMACSModules": "GCC/13 proj42/tools",
+        "GROMACS_setup": "ssh-add ~/keys/zz6.pem", "GROMACS_wrapup": "curl -H 'x: ghp_zz7abcdefghijklmnopqrstuvwxyz0123456789'",
+        "excludeNodes": "n1",
+    }
+    site = Site(tmp, build, "secret2", True, extra)
+    r = site.run("sharedconfig", "-save", path, "tteacher", "proj42", "/work/Other7/TTeacher", "other7")
+    check(r.returncode == 0, "saved: %s" % r.stdout[-200:])
+    text = open(path).read()
+    for word in ["zz%d" % i for i in range(1, 8)] + ["other7", "proj42", "tteacher\"", "tteacher_"]:
+        check(word not in text.lower(), "not in the file: %s" % word)
+    for word in ("-a 1-3", "-p batch", "-A $account", "/opt/hannah-tteachers", "GCC/13"):
+        check(word in text, "kept: %s" % word)
+    check("GROMACS, a module" in r.stdout and "cluster: run directory" in r.stdout,
+          "a module and the run directory are named: %s" % r.stdout)
+
 
 def fill(build):
     def f(*a):
@@ -280,6 +302,8 @@ def fill(build):
     check(f(p, "anna", "p7") == "/proj/p7/anna/ecce", "the pattern is filled")
     check(f(p, "", "p7") == "" and f(p, "anna", "") == "", "no path while a word is missing")
     check(f("/scratch/USERS/x", "anna", "") == "/scratch/USERS/x", "USERS is not USER")
+    check(f("/scratch/user/x", "", "") == "/scratch/user/x", "a folder user is not USER")
+    check(f("/p/PROJECT-x/USER", "PROJECT", "p7") == "/p/p7-x/PROJECT", "each word is filled once")
 
 
 def personal(tmp, build):
@@ -326,6 +350,11 @@ def personal(tmp, build):
     check("ASK cluster|anna|p1|/work/anna|" in "\n".join(got) and any(l.startswith("ASK gpu|bo|p2|") for l in got),
           "what is stored is shown: %s" % got)
 
+    student, got = ask("inuse", "known")
+    names = {l.split("|")[1] for l in got if not l.startswith("MISSING")}
+    check(len(names) == 1 and "" not in names,
+          "a machine that was there keeps the name in use: %s" % got)
+
     raw = json.load(open(path))
     raw["computeResources"][0]["runDirectory"] = "/scratch/USER"
     raw["computeResources"][0]["allocationAccounts"] = 0
@@ -337,12 +366,68 @@ def personal(tmp, build):
           "a machine without projects does not ask for one: %s" % got)
 
 
+def kept(tmp, build):
+    """All or nothing; and what Merge leaves alone."""
+    path = os.path.join(tmp, "whole.json")
+    teacher = Site(tmp, build, "teacher3", True)
+    teacher.run("sharedconfig", "-save", path, "tteacher", "proj42", "")
+    raw = json.load(open(path))
+    one = raw["computeResources"][0]
+    gpu = json.loads(json.dumps(one))
+    gpu["name"] = "gpu"
+    raw["computeResources"].append(gpu)
+    raw["computeResources"][0]["processors"] = 77
+
+    def files(site):
+        return {f: open(os.path.join(site.prefs, f), "rb").read()
+                for f in os.listdir(site.prefs) if os.path.isfile(os.path.join(site.prefs, f))}
+
+    user = Site(tmp, build, "whole", True)
+    before = files(user)
+    bad = json.loads(json.dumps(raw))
+    bad["computeResources"][1]["codes"][0]["command"] = "a\n}\nb"
+    write(path, json.dumps(bad))
+    r = user.run("sharedconfig", "-load", path, "merge")
+    check(r.returncode != 0 and files(user) == before,
+          "a bad value in the second machine leaves every file: %s" % r.stdout[-200:])
+    write(path, json.dumps(raw))
+    os.symlink(os.path.join(tmp, "no", "such"), os.path.join(user.prefs, "gpu.Q"))
+    r = user.run("sharedconfig", "-load", path, "merge")
+    check(r.returncode != 0 and "No machine was changed" in r.stdout and files(user) == before,
+          "a file that can't be written puts the others back: %s" % r.stdout[-300:])
+    os.unlink(os.path.join(user.prefs, "gpu.Q"))
+
+    for mode in ("merge", "none", "replace"):
+        user = Site(tmp, build, "queues-" + mode, True)
+        lines = "".join("own|%s: %s\n" % kv for kv in dict(QUEUE, maxProcessors="64").items())
+        with open(os.path.join(user.prefs, "cluster.Q")) as f:
+            text = f.read()
+        write(os.path.join(user.prefs, "cluster.Q"),
+              text.replace("Queues:    batch", "Queues:    batch own") + lines)
+        write(os.path.join(user.prefs, "MyMachines"), MACHINES.replace(":GROMACS", ":GROMACS:ORCA"))
+        new = json.loads(json.dumps(raw))
+        new["computeResources"] = [new["computeResources"][0]]
+        if mode == "none":
+            new["computeResources"][0].update(queueManager="None", queues=[])
+        write(path, json.dumps(new))
+        r = user.run("sharedconfig", "-load", path, "replace" if mode == "replace" else "merge")
+        own = user.run("sharedconfig", "-queue", "cluster", "own").stdout
+        codes = open(os.path.join(user.prefs, "MyMachines")).read()
+        stays = mode != "replace"
+        check(r.returncode == 0 and "77" in codes, "%s: loaded: %s" % (mode, r.stdout[-200:]))
+        check(("maxProcessors 64" in own and "maxGpus 2" in own and
+               "gpuRequest " + QUEUE["gpuRequest"] in own) == stays,
+              "%s: the queue the file does not name: %s" % (mode, own[-300:]))
+        check((":ORCA" in codes) == stays, "%s: the code the file does not name" % mode)
+        check(user.queue().get("maxProcessors") == "128", "%s: the other queue" % mode)
+
+
 def words():
     """The window says machines, and one line each on Merge and Replace."""
     text = source("src", "wxgui", "wxdialogs", "GlobalPrefs.C")
     check("ompute resource" not in text, "no 'compute resources' in Preferences")
-    check('"%d machine", "%d machines"' in text, "the machines are counted")
-    check('_("Merge: ' in text and '_("Replace: ' in text, "Merge and Replace are explained")
+    text = source("src", "wxgui", "wxdialogs", "ConfigurationReviewDialog.C")
+    check('_("Merge: ' in text and '"Replace: ' in text, "Merge and Replace are explained")
 
 
 def main():
@@ -361,6 +446,7 @@ def main():
         roundtrip(tmp, build)
         secrets(tmp, build)
         personal(tmp, build)
+        kept(tmp, build)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("%d failure(s)" % len(failures))

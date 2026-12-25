@@ -12,6 +12,7 @@ import tempfile
 import gmx_beads
 import gmx_caps
 import gmx_check
+import gmx_ends
 import gmx_ions
 import grompp_warn
 import md_structure
@@ -250,6 +251,7 @@ def check_prepare(mdp, gmx):
         stage(tmp)      # an imported force field
         pdb = os.path.join(tmp, 'in.pdb')
         new, notes = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])
+        new, ends = gmx_ends.rewrite(new, recipe['IGNH'] in ('', '0'))
         caps, answers = [], None
         if re.search(r'^(?:ATOM  |HETATM).{11}(?:' + '|'.join(gmx_caps.NAMES) + ')', new, re.M):
             new, caps = gmx_caps.rewrite(new, ff_rtp(gmx, recipe['FF'], tmp), recipe['FF'])
@@ -268,6 +270,8 @@ def check_prepare(mdp, gmx):
             warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' +
                           diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'), also=found)
     emit('pdb2gmx accepted the structure.\n')
+    if ends:
+        emit('Atoms renamed at free chain ends:\n' + ''.join('- ' + e + '\n' for e in ends))
     if caps:
         emit('No charge is put on these ends:\n' + ''.join('- ' + c + '\n' for c in caps))
     warn_own(found)

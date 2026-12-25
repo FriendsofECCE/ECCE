@@ -20,9 +20,21 @@ issues: [1286]
   the default request lines of `submit.site`.
 - Secrets, the user's names and the project are filtered in `collect`, which
   reports what it left out, and `save` refuses what `shareable()` refuses.
-  `$account` in a request line is a placeholder and stays.
+  `$account` in a request line is a placeholder and stays. Reading is less
+  strict (`readable()`), so files of an older ECCE still load. `names()` takes
+  any case and `_`/`-` as borders; the words of a pattern are capitals only.
+- `load`/`save` leave out a machine that can't be in a file only when the
+  caller passes `leftOut`, and it must show those lines; without it they refuse.
+- `apply` checks and prepares all files first and puts them back on a failure.
+  A registration replaces codes and queues, so Merge adds the user's own
+  (`keepRegistered`). `PersonalSettings::registered` goes before `apply`.
 - What is personal is asked after loading (`PersonalSettings`), also stored
   after **Later**: a new `MachinePreferences` entry holds the local user name,
   so skipping `store` would log in to the cluster with that name.
 - `PersonalSettings::rows` comes after `apply`: only then is the machine
   registered, and `isOptionSupported` answers false for one that is not.
+- A file is somebody else's text. `validMachine` (JsonConfigurationProfile.C)
+  takes only plain names and hosts and refuses this computer; a new field that
+  brings a command, path or address must also be shown by
+  `ConfigurationReview::commands` or `machines`, which the window before
+  `apply` displays. An empty certificate never removes a pinned one.

@@ -1,5 +1,7 @@
 #include <memory>
 #include "util/BackgroundWork.H"
+#include "wxgui/GridSelection.H"
+#include "wxgui/ExportFileDialog.H"
 #include "util/Spawn.H"
 #include "util/UnitDisplay.H"
 #include <atomic>
@@ -1107,10 +1109,8 @@ void NModePanel::exportSpectrumDialog(const wxString& requestedPath)
    if (calc == 0) return;
    wxString path = requestedPath;
    if (path.empty()) {
-      wxFileDialog dlg(this, "Export spectrum",  wxEmptyString,
-                    wxString::FromUTF8(calc->getURL().getFilePathTail().c_str()) +
-                    "-spectrum.csv", "CSV files (*.csv)|*.csv|JCAMP-DX files (*.jdx)|*.jdx",
-                    wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+      ExportFileDialog dlg(this, "Export spectrum", exportCalculation(), "spectrum",
+                           "CSV files (*.csv)|*.csv|JCAMP-DX files (*.jdx)|*.jdx");
       if (dlg.ShowModal() != wxID_OK) return;
       path = dlg.GetPath();
    }
@@ -1538,6 +1538,7 @@ bool NModePanel::matchBands(const string& otherName, const string& atoms,
       p_bandNote = new wxStaticText(pane, wxID_ANY, "");
       top->Add(p_bandNote, 0, wxEXPAND | wxALL, 6);
       p_bandGrid = new wxGrid(pane, wxID_ANY);
+      readableSelection(p_bandGrid);
       p_bandGrid->CreateGrid(0, 9);
       p_bandGrid->EnableEditing(false);
       p_bandGrid->SetRowLabelSize(0);
@@ -3575,6 +3576,7 @@ bool NModePanel::showComposition(int chBends, wxString *error)
       p_compNote = new wxStaticText(pane, wxID_ANY, "");
       top->Add(p_compNote, 0, wxEXPAND | wxALL, 6);
       p_compGrid = new wxGrid(pane, wxID_ANY);
+      readableSelection(p_compGrid);
       p_compGrid->CreateGrid(0, 5);
       p_compGrid->EnableEditing(false);
       p_compGrid->SetRowLabelSize(0);
@@ -3615,8 +3617,8 @@ bool NModePanel::showComposition(int chBends, wxString *error)
          }
       });
       exp->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-         wxFileDialog dlg(p_compFrame, "Export mode composition", "", "mode-composition.csv",
-                          "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+         ExportFileDialog dlg(p_compFrame, "Export mode composition", exportCalculation(), "mode-composition",
+                              "CSV files (*.csv)|*.csv");
          if (dlg.ShowModal() != wxID_OK) return;
          wxFile f(dlg.GetPath(), wxFile::write);
          if (!f.IsOpened() || !f.Write(compositionText(','), wxConvUTF8))

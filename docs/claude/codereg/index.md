@@ -79,6 +79,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [`scripts/parsers`](scripts-parsers.md)
 - [`scripts/gensub`](scripts-gensub.md)
 - [`[PROGRESS]` entries in a `.desc`: job progress, not properties (#284)](progress-parse-type-284.md)
+- [What the Progress box shows per code and run type (#970)](progress-by-code-and-run-type-970.md)
 - [xtb (xTB) is registered like MOPAC/CP2K: a one-file deck split by gensub, geometries appended to the output, orbitals, charges, vibrations and import of outside runs (#362)](xtb-code-registration-stage-1-362.md)
 - [CREST is registered like xtb: a two-part deck split by gensub, the ensemble appended to the output, relative energies as CONFREL (#682)](crest-code-registration-stage-1-682.md)
 - [CREST host and guest (#1469): the split is ecce-docksplit's, the parts are relaxed in gensub, and CREST 3.0.2 cannot hold the host](crest-host-guest-1469.md)
@@ -237,8 +238,10 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Geometry constraints are edited in the Builder and stored with the calculation; the input uses them only for Geometry/GeoVib](geometry-constraints-are-edited-in-the-builder-and-stored-with-the-calculation.md)
 - [Gaussian: describe ECCE's support for it; never publish a comparison of Gaussian with another program](what-may-be-published-about-gaussian.md)
 - [GROMACS Prepare, capped ends: the number of 'None' in pdb2gmx's -ter menus differs, and a wrong answer hides the later menus](gromacs-prepare-capped-ends-and-ter-menus.md)
+- [GROMACS Prepare, free ends: pdb2gmx knows O1/O2 and HT1 only at an end that a TER line follows](gromacs-prepare-free-end-names-need-a-ter-line.md)
 - [GROMACS Prepare: gmx goes by file extension (.gmxpdb, .gmxtop are not read), every GROMOS force field draws a grompp warning, and the PDB must name its histidines](gromacs-prepare-gmx-goes-by-file-extension-and-gromos-warns.md)
 - [Build > Solvate: added atoms need residues or dumpPDB drops them; HOH residues and CRYST1 let GROMACS Prepare skip gmx solvate](builder-solvate-residues-and-cryst1-1118.md)
+- [GROMACS Prepare: "has water" is not "is solvated"; the rule, and why ions come from an index group](gromacs-prepare-crystal-waters.md)
 - [GROMACS Prepare: how its outputs reach the next task (.gmxtop, .gro, posre.itp, topol_*.itp), and the places that treat a Prepare as NWChem's](gromacs-prepare-outputs-come-back-through-the-monitor-as-job-outputs.md)
 - [GROMACS Prepare editor (gmxprepare): MDEdBase assumes an MDCompositeModel, and a tool listed in the wrong resource type opens beside NWChem's](gromacs-prepare-editor-borrows-mdedbase-but-not-its-model.md)
 - [GROMACS Prepare results: ECCE-PREPARE lines feed the Progress box and the properties; the property script is found by the first key and must print every key](gromacs-prepare-results-are-echo-lines-the-desc-reads-twice.md)
@@ -335,4 +338,5 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ORCA NEB-TS prints partial charges, the parser reads the TS block (#465)](orca-neb-ts-prints-and-parses-partial-charges-465.md) — checked with ORCA 6.1.1; options stay in NEB-TS.
 - [GROMACS checks that need no GROMACS](gromacs-own-checks-are-one-script-for-verify-and-launch.md) - gmx_check.py, for Verify and Launch
 - [LAMMPS machine-learned potentials: SNAP needs its ZBL part, and what each LAMMPS can run (#1177)](lammps-machine-learned-potentials-1177.md)
+- [Reading GROMACS energy files (.edr) without gmx (#1146)](gromacs-energy-files-are-read-by-mdanalysis-1146.md) - precision, versions, whose averages, blocks
 - [Several chains and the periodic box; what needs gmx (#1146)](chains-of-a-protein-and-the-periodic-box-1146.md) - gmx gyrate/rms leave each chain in its written image; a pulled chain near half the box

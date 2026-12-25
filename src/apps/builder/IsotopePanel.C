@@ -8,7 +8,6 @@
 #include <wx/button.h>
 #include <wx/choice.h>
 #include <wx/dcmemory.h>
-#include <wx/filedlg.h>
 #include <wx/image.h>
 #include <wx/listctrl.h>
 #include <wx/sizer.h>
@@ -18,6 +17,7 @@
 #include <wx/wrapsizer.h>
 
 #include "tdat/Fragment.H"
+#include "wxgui/ExportFileDialog.H"
 #include "tdat/TAtm.H"
 #include "dsm/IPropCalculation.H"
 #include "viz/SGFragment.H"
@@ -338,15 +338,15 @@ bool IsotopePanel::exportPng(const wxString& path, int width, int height)
 
 void IsotopePanel::OnExportCsv(wxCommandEvent&)
 {
-  wxFileDialog d(this, "Export isotope pattern", "", "isotope-pattern.csv",
-                 "CSV (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog d(this, "Export isotope pattern", exportCalculation(), "isotope-pattern",
+                     "CSV (*.csv)|*.csv");
   if (d.ShowModal() == wxID_OK && !exportCsv(d.GetPath())) noFile();
 }
 
 void IsotopePanel::OnExportPng(wxCommandEvent&)
 {
-  wxFileDialog d(this, "Export plot", "", "isotope-pattern.png", "PNG (*.png)|*.png",
-                 wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog d(this, "Export plot", exportCalculation(), "isotope-pattern",
+                     "PNG (*.png)|*.png");
   if (d.ShowModal() == wxID_OK && !exportPng(d.GetPath())) noFile();
 }
 

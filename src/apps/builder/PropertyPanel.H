@@ -101,6 +101,8 @@ class PropertyPanel : public wxScrolledWindow, public ewxStyledWindow
     // getters
     PropertyPanelDescription* getDescription() const;
     IPropCalculation* getCalculation() const;
+    //  The calculation's name, for ExportFileDialog; empty without one.
+    std::string exportCalculation() const;
     bool needsInitialization() const;
     bool needsRefresh() const;
     //  The registry holds every panel in the process; in one program

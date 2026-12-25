@@ -55,6 +55,8 @@ public :
   static string_type pinnedCertPath(void);
   // Origin-specific pin, falling back to the legacy shared pin.
   static string_type pinnedCertPath(const string_type& host, port_type port);
+  // Whether storePinnedCertificate() would take this text.
+  static bool validCertificate(const string_type& pem);
   // Save a PEM certificate pin for one TLS origin. An empty PEM removes it.
   static bool storePinnedCertificate(const string_type& host, port_type port,
                                      const string_type& pem,

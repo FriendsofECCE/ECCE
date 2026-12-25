@@ -114,6 +114,7 @@ static std::string s_registerMessage;
 #include "dsm/DavCalculation.H"
 #include "dsm/NWChemMDModel.H"
 #include "dsm/StoredCalcCopy.H"
+#include "dsm/StoredFiles.H"
 #include "dsm/Series.H"
 #include "dsm/GromacsCalc.H"
 #include "dsm/GromacsRunSettings.H"
@@ -4228,7 +4229,7 @@ void CalcMgr::runTestCommand(const string& line)
                command == "quitlabel" || command == "builderinfo" ||
                command == "livecount" || command == "paintlog" ||
                command == "greywatch" ||
-               command == "tabtips" || command == "nexttab" ||
+               command == "tabtips" || command == "tablabels" || command == "nexttab" ||
                command == "prevtab" || command == "tabkey" || command == "tabsteps" ||
                command == "windowitems" || command == "walkmenus") {
       // Tools as tabs (#983): list, select, Open in Window, Move to Tabs,
@@ -9095,7 +9096,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "55";
+const char *const kExampleSetVersion = "56";
 
 string treeName(string s)
 {
@@ -10811,6 +10812,32 @@ static const char *exampleNote(const string &folder, const string &calc)
 }
 
 
+// A set's project carries the version only once everything is in it. Until
+// then it says "unfinished", or nothing if ECCE stopped right after making it.
+// "unfinished <topic>/<calc>" names what is being parsed: unlike a copy, that
+// is made in its final place, so what is there after a crash is half of it.
+static const char *const kSetUnfinished = "unfinished";
+
+static void markExampleSet(Resource *proj, const string &value)
+{
+  vector<MetaDataResult> mark(1);
+  mark[0].name = VDoc::getEcceNamespace() + ":exampleSet";
+  mark[0].value = value;
+  proj->addProps(mark);
+}
+
+// True if the set's project is there and its import never came to the end.
+static bool exampleSetUnfinished(const ExampleSet& set)
+{
+  EDSIServerCentral central;
+  Resource *proj = EDSIFactory::getResource(
+      central.getDefaultUserHome().getChild(kExamplesTop).getChild(set.project));
+  if (!proj) return false;
+  const string have = proj->getProp(VDoc::getEcceNamespace() + ":exampleSet");
+  return have.empty() || have.find(kSetUnfinished) == 0;
+}
+
+
 string CalcMgr::openExampleSet(const string& setId, string& message,
                                bool& created)
 {
@@ -10871,14 +10898,31 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
     message = "Cannot create the project " + name + ".";
     return "";
   }
-  vector<MetaDataResult> mark(1);
-  mark[0].name = VDoc::getEcceNamespace() + ":exampleSet";
-  mark[0].value = kExampleSetVersion;
-  proj->addProps(mark);
   auto childOf = [](Resource *parent, const string &child) -> Resource * {
     return parent ? EDSIFactory::getResource(parent->getURL().getChild(child))
                   : nullptr;
   };
+  {
+    const string at = string(kSetUnfinished) + " ";
+    const string half = proj->getProp(VDoc::getEcceNamespace() + ":exampleSet");
+    for (const ExampleTopic &topic : set->topics) {
+      if (half.find(at) != 0) break;
+      Resource *folder = topic.name.empty()
+          ? proj : childOf(proj, treeName(topic.name));
+      for (const ExampleOut &ex : topic.outputs) {
+        if (half != at + treeName(topic.name) + "/" + ex.calc) continue;
+        Resource *calc = childOf(folder, ex.calc);
+        if (!calc) continue;
+        cerr << "Organizer: removing the half imported " << ex.calc << endl;
+        // The tree's items point at the resources: drop them first.
+        WxResourceTreeItemData *node =
+            findNode(folder->getURL(), false, false);
+        if (node) p_treeCtrl->DeleteChildren(node->GetId());
+        calc->remove();
+        if (node) p_treeCtrl->refresh(node);
+      }
+    }
+  }
   std::map<const ExampleTopic *, vector<const ExampleOut *>> missing;
   std::set<const ExampleOut *> stale;   // there, to be replaced
   vector<string> kept;
@@ -10947,7 +10991,9 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                       "set again.";
   }
   const string keptNote = p_examplesKept.empty() ? "" : " " + p_examplesKept;
+  if (nExamples > 0) markExampleSet(proj, kSetUnfinished);
   if (topUp && nExamples == 0) {
+    markExampleSet(proj, kExampleSetVersion);
     findNode(topUrl.getChild(set->project), true, true);
     setContextPanel();
     message = "The example calculations are in the project " + name + "." +
@@ -11049,16 +11095,24 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
              << nExamples << " - " << label << detail << endl;
       };
       show("");
+      auto parsing = [&](bool on) {
+        if (Resource *p = EDSIFactory::getResource(project))
+          markExampleSet(p, on ? string(kSetUnfinished) + " " +
+                                     treeName(topic.name) + "/" + ex.calc
+                               : string(kSetUnfinished));
+      };
       // A directory is a GROMACS run (GromacsImport.H), a study named
       // after the example.
       if (ex.run) {
         string why;
         const auto g0 = std::chrono::steady_clock::now();
+        parsing(true);
         if (importGromacsRun(parent, ex.calc, dir + rel, why,
                              [&](const string &task) {
                                show(" (" + task + ")");
                              }).empty() || !why.empty())
           p_batchError = why;
+        parsing(false);
         gmxSeconds += std::chrono::duration<double>(
             std::chrono::steady_clock::now() - g0).count();
       } else {
@@ -11074,7 +11128,8 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         // the only other sign is a slow first start.
         const bool usePreparsed = !getenv("ECCE_NO_PREPARSED");
         if (usePreparsed && calcName.empty()) {
-          why = "no single stored/<calc> in " + stored;
+          why = StoredFiles::refused(stored);
+          if (why.empty()) why = "no single stored/<calc> in " + stored;
         } else if (usePreparsed &&
                    !StoredCalcCopy::isCurrent(stored, dir + rel)) {
           const string have = StoredCalcCopy::storedStamp(stored);
@@ -11101,7 +11156,9 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
           if (!why.empty())
             cerr << "Organizer: example copy failed (" << why
                  << "), parsing" << endl;
+          parsing(true);
           dlg.importFile(unpackedExample(dir, ex.rel));
+          parsing(false);
         }
         // A parsed step joins at importValidationComplete().
         if (flow && copied)
@@ -11197,6 +11254,8 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
     p_batchError.clear();
     return "";
   }
+  if (Resource *projNow = EDSIFactory::getResource(project))
+    markExampleSet(projNow, kExampleSetVersion);
   if (topUp) {
     message = "Added " + std::to_string(nExamples) + " example calculations";
     if (!addedTopics.empty()) {
@@ -11211,6 +11270,21 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
   message = "Reading the results of the example calculations in " +
             name + "...";
   return name;
+}
+
+
+// No Examples project, an empty one, or one whose first set was cut off.
+static bool firstImportDue()
+{
+  EDSIServerCentral central;
+  Resource *top = EDSIFactory::getResource(
+      central.getDefaultUserHome().getChild(kExamplesTop));
+  if (!top) return true;
+  vector<Resource *> *below = top->getChildren(true);
+  if (!below || below->empty()) return true;
+  for (const ExampleSet &set : exampleSets())
+    if (string(kFirstStartSet) == set.id) return exampleSetUnfinished(set);
+  return false;
 }
 
 
@@ -11237,7 +11311,9 @@ void CalcMgr::importExamplesOnce()
     for (const ExampleSet &set : exampleSets()) {
       Resource *proj = EDSIFactory::getResource(
           home.getChild(kExamplesTop).getChild(set.project));
-      bool broken = false;
+      // An import that was cut off is finished now; a set the user deleted
+      // has no project and stays away.
+      bool broken = exampleSetUnfinished(set);
       for (const ExampleTopic &t : set.topics) {
         if (!proj || !t.workflow || t.name.empty()) continue;
         Resource *flow = EDSIFactory::getResource(
@@ -11248,7 +11324,7 @@ void CalcMgr::importExamplesOnce()
             broken = true;
       }
       if (!broken) continue;
-      cerr << "Organizer: example workflow incomplete, topping up "
+      cerr << "Organizer: example set incomplete, topping up "
            << set.id << endl;
       string message;
       bool created = false;
@@ -11279,11 +11355,19 @@ void CalcMgr::importExamplesOnce()
     // A failure stays on the message line: the closing note would
     // otherwise replace it at once.
     string failed, kept;
+    bool again = false;
     for (const string &id : sets)
     {
       if (openExampleSet(id, message, created).empty()) {
         cerr << "Organizer: " << message << endl;
         failed += (failed.empty() ? "" : " ") + message;
+        // A set marked unfinished is tried again by itself; only without
+        // that mark must the whole upgrade be repeated.
+        again = again || std::none_of(
+            exampleSets().begin(), exampleSets().end(),
+            [&](const ExampleSet &s) {
+              return id == s.id && exampleSetUnfinished(s);
+            });
       }
       if (!p_examplesKept.empty()) kept += " " + p_examplesKept;
     }
@@ -11292,7 +11376,11 @@ void CalcMgr::importExamplesOnce()
     else
       setMessage("The example calculations are now in Examples, sorted by "
                  "topic." + kept, WxFeedback::INFO);
-  } else if (!EDSIFactory::getResource(home.getChild("Examples"))) {
+    if (again) {
+      stopDisabler();
+      return;
+    }
+  } else if (firstImportDue()) {
     string made = openExampleSet(kFirstStartSet, message, created);
     if (made.empty()) {
       stopDisabler();

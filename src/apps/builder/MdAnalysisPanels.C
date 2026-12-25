@@ -6,13 +6,13 @@
 #include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choicdlg.h>
-#include <wx/filedlg.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 
 #include "tdat/PropVecString.H"
+#include "wxgui/ExportFileDialog.H"
 #include "util/MdAnalysisRun.H"
 #include "util/Preferences.H"
 #include "util/StringConverter.H"
@@ -302,9 +302,8 @@ bool MdAnalysisPanel::exportCsv(const wxString& path)
 
 void MdAnalysisPanel::onExport(wxCommandEvent&)
 {
-  wxFileDialog dlg(this, "Export analysis", wxEmptyString,
-                   utf8(calcName() + "-" + exportName() + ".csv"),
-                   "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export analysis", exportCalculation(), exportName(),
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(dlg.GetPath()))
     wxMessageBox("The file could not be written.", "Export analysis",

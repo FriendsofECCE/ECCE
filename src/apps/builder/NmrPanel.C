@@ -6,7 +6,6 @@
 #include <wx/choicdlg.h>
 #include <wx/dcmemory.h>
 #include <wx/file.h>
-#include <wx/filedlg.h>
 #include <wx/grid.h>
 #include <wx/link.h>
 #include <wx/msgdlg.h>
@@ -15,6 +14,7 @@
 #include <wx/textctrl.h>
 #include <wx/wrapsizer.h>
 #include "dsm/EDSIFactory.H"
+#include "wxgui/ExportFileDialog.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/Resource.H"
 #include "tdat/Fragment.H"
@@ -304,9 +304,8 @@ bool NmrPanel::exportPng(const wxString& path)
 
 void NmrPanel::exportDialog(bool png)
 {
-  wxFileDialog dlg(this, "Export NMR spectrum", "", png ? "nmr.png" : "nmr.csv",
-                    png ? "PNG files (*.png)|*.png" : "CSV files (*.csv)|*.csv",
-                    wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export NMR spectrum", exportCalculation(), "nmr",
+                       png ? "PNG files (*.png)|*.png" : "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() == wxID_OK && !(png ? exportPng(dlg.GetPath()) : exportCsv(dlg.GetPath())))
     wxMessageBox("Supply a reference and check that the file can be written.", "Export NMR spectrum",
                  wxOK | wxICON_ERROR, this);

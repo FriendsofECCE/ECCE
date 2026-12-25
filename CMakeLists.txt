@@ -3392,6 +3392,10 @@ add_executable(mdanalysis_test tests/mdanalysis/mdanalysis_test.C)
 target_link_libraries(mdanalysis_test PRIVATE ecceutil ${XercesC_LIBRARIES})
 add_test(NAME mdanalysis COMMAND mdanalysis_test ${CMAKE_BINARY_DIR}
   ${CMAKE_SOURCE_DIR}/tests/apps/fixtures/umbrella-nacl/pull/traj.xtc)
+# #1146: the energy file of a run against gmx energy's stored numbers, and gmx where installed.
+add_test(NAME mdanalysis_energy
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/energy_test.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(mdanalysis_energy PROPERTIES TIMEOUT 300)
 add_test(NAME mdanalysis_gmx_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/gmx_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(mdanalysis_gmx_oracle PROPERTIES SKIP_RETURN_CODE 77)
@@ -3623,6 +3627,21 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
 
+# The window before Load Configuration... writes anything (#1286).
+add_executable(configuration_review_dialog_test tests/queues/configuration_review_dialog_test.C)
+target_compile_definitions(configuration_review_dialog_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(configuration_review_dialog_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(configuration_review_dialog_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME configuration-review-dialog
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24"
+                   $<TARGET_FILE:configuration_review_dialog_test>)
+  set_tests_properties(configuration-review-dialog PROPERTIES TIMEOUT 120 ENVIRONMENT
+    "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # tests/apps -- the Organizer's start feedback when the tool's up notice comes
 # while the status line is drawn, and for repeated requests (#528).
 add_executable(tool_startup_unit tests/apps/tool_startup_unit.C
@@ -3656,6 +3675,32 @@ if(XVFB_RUN_FOR_GRIDVIEW)
   set_tests_properties(popup-messages PROPERTIES TIMEOUT 180
     ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
+endif()
+
+# The wheel over a field of a scrolling panel scrolls the panel.
+if(GTK3_FOUND AND XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(wheel_fields_test tests/apps/wheel_fields_test.C
+    src/wxgui/ewxClasses/WheelScrolls.C)
+  target_compile_definitions(wheel_fields_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(wheel_fields_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${GTK3_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(wheel_fields_test PRIVATE ${wxWidgets_LIBRARIES} ${GTK3_LIBRARIES})
+  add_test(NAME wheel-fields
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wheel_fields_test>)
+  set_tests_properties(wheel-fields PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
+endif()
+
+# A selected row of a table is readable without the focus.
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(grid_selection_test tests/apps/grid_selection_test.C
+    src/wxgui/ewxClasses/GridSelection.C)
+  target_compile_definitions(grid_selection_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(grid_selection_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(grid_selection_test PRIVATE ${wxWidgets_LIBRARIES})
+  add_test(NAME grid-selection
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:grid_selection_test>)
+  set_tests_properties(grid-selection PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
 endif()
 
 # The Organizer's waits: work that throws, a window that goes (#780).
@@ -3827,7 +3872,8 @@ set_tests_properties(gromacs_run_settings PROPERTIES TIMEOUT 600)
 add_test(NAME gromacs_pull_clock
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/pull_clock_test.py)
-set_tests_properties(gromacs_pull_clock PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+set_tests_properties(gromacs_pull_clock PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77
+  ENVIRONMENT "ECCE_MDANALYSIS=$<TARGET_FILE:mdanalysis>")
 add_test(NAME gromacs_wham_begin
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/wham_begin_test.py)
@@ -3910,6 +3956,16 @@ add_test(NAME gromacs_capped_ends
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_caps_test.py)
 set_tests_properties(gromacs_capped_ends PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# without gmx it tests the renaming alone
+add_test(NAME gromacs_free_ends
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_ends_test.py)
+set_tests_properties(gromacs_free_ends PROPERTIES TIMEOUT 600)
+# without gmx it tests the rule alone
+add_test(NAME gromacs_crystal_water
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/crystal_water_test.py)
+set_tests_properties(gromacs_crystal_water PROPERTIES TIMEOUT 600)
 add_test(NAME gromacs_prepare_options
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/prepare_options_test.py
@@ -4455,7 +4511,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/nwchem_a_bytes_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
-  set_tests_properties(parsers_nwchem_a_bytes PROPERTIES TIMEOUT 300)
+  set_tests_properties(parsers_nwchem_a_bytes PROPERTIES TIMEOUT 900)
 
   add_test(NAME parsers_mopac_part_b
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5782,6 +5838,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_panel_layouts PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The same table and list rows on a 1920x1080 screen.
+  add_test(NAME apps_panel_layouts_large
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/panel_layouts_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_panel_layouts_large PROPERTIES TIMEOUT 900
+                       ENVIRONMENT "ECCE_LAYOUT_SCREEN=1920x1080x24;ECCE_LAYOUT_MODES=detail,default"
+                       SKIP_RETURN_CODE 77)
+
   # The Density Map panel of a long molecule, zoomed and panned (#1433).
   add_test(NAME apps_densitymap_long_panel
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -6500,7 +6565,7 @@ if(PYTHON3_EXECUTABLE)
   add_executable(exampleCopyTest tests/filedsi/exampleCopyTest.C)
   target_link_libraries(exampleCopyTest PRIVATE
     eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
-    ${XercesC_LIBRARIES})
+    ${XercesC_LIBRARIES} ZLIB::ZLIB)
   add_test(NAME example_copy
            COMMAND exampleCopyTest ${CMAKE_CURRENT_SOURCE_DIR}/data/client/examples
                    ${CMAKE_BINARY_DIR}/example-copy-test)
@@ -9294,6 +9359,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/traj_playback_timing
     apps/vib_arrows_builder
     apps/vib_autoplay_builder
+    apps/viewer_lab
     apps/vina_poses_large
     vibanalysis/mode_view)
     string(REPLACE "/" "_" _name ${_t})

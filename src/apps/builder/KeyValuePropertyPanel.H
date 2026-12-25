@@ -49,6 +49,9 @@ class KeyValuePropertyPanel : public PropertyPanel
 
   private:
     bool isFolded(const std::string& group) const;
+    // Shortens the names until value and unit fit the panel's width.
+    void fitRows();
+    int p_fitWidth = 0;   // the width the rows were last fitted to
 
     std::vector<std::string> p_rows;
     wxFlexGridSizer *p_grid = 0;

@@ -25,6 +25,10 @@ MORE_SETTINGS = {"requestlines", "excludenodes", "setup", "wrapup", "condorallow
 MORE_CODE_SETTINGS = {"pseudodir", "gpu", "gpumodules", "_wrapup", "_loophole",
                       "filestoremove", "prelimfilestoremove"}
 _QUEUE_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+_MACHINE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+_HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*|(?=[^:]*:)[0-9A-Fa-f:.]+")
+# JsonConfigurationProfile.C (loopbackHost) decides when ECCE loads the file.
+_LOOPBACK = re.compile(r"localhost(?:[46.]|$)|system$|ip6-|0*:|127\.|0\.", re.IGNORECASE)
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _SENSITIVE = re.compile(
     r"password|passwd|credential|token|secret|username|user=|--account|account=|(?:^|[^a-z])account(?:$|[^a-z])",
@@ -40,8 +44,20 @@ class ProfileError(ValueError):
     pass
 
 
+# As shareable() in JsonConfigurationProfile.C, which also masks the shapes of
+# SecretMask.C: a profile is given to many people.
+_PROJECT = re.compile(
+    r"^[ \t]*#(?:SBATCH[ \t](?:.*[ \t])?-A|BSUB[ \t](?:.*[ \t])?-P|"
+    r"(?:PBS|MSUB|COBALT|\$)[ \t](?:.*[ \t])?-[AP])[ \t]*[^ \t\r\n]", re.MULTILINE)
+_PERSON = re.compile(
+    r"passphrase|private key|api_?key|group_list=|--project[= ]|--wckey[= ]|://[^/\s:]+:[^/\s]+@|"
+    r"[a-z0-9_.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}|"
+    r"\.ssh/|\bid_(?:rsa|dsa|ecdsa|ed25519)|\.(?:pem|ppk|p12|pfx|key)\b", re.IGNORECASE)
+
+
 def _sensitive(value: str) -> bool:
-    return bool(_SENSITIVE.search(_PLACEHOLDER.sub("", value)))
+    text = _PLACEHOLDER.sub("", value)
+    return bool(_SENSITIVE.search(text) or _PROJECT.search(text) or _PERSON.search(text))
 
 
 def _more_settings(raw: Any, allowed: set[str], label: str) -> list[dict[str, str]]:
@@ -157,14 +173,19 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         if not isinstance(entry, dict):
             raise ProfileError("A compute resource entry must be an object.")
         name = _text(entry.get("name"), "Compute resource name", nonempty=True)
-        if any(c in name for c in "/\\\t\r\n"):
+        if not _MACHINE_NAME.fullmatch(name):
             raise ProfileError(f"Compute resource name '{name}' contains an unsupported character.")
         if name in resource_names:
             raise ProfileError(f"The profile repeats compute resource '{name}'.")
         resource_names.add(name)
         host = _text(entry.get("host"), "Compute resource host", nonempty=True)
-        if "@" in host or any(c in host for c in "\t\r\n"):
-            raise ProfileError("Compute resource hosts must not contain a login name or line break.")
+        frontends = [str(s.get("value", "")) for s in entry.get("settings") or []
+                     if isinstance(s, dict) and str(s.get("name", "")).lower() == "frontendmachine"]
+        for address in [host] + frontends:
+            if not _HOST.fullmatch(address):
+                raise ProfileError(f"Compute resource '{name}' needs a plain host name or address.")
+        if any(_LOOPBACK.match(address) for address in [name, host] + frontends):
+            raise ProfileError(f"Compute resource '{name}' names the user's own computer.")
         vendor = _text(entry.get("vendor", ""), "Vendor")
         model = _text(entry.get("model", ""), "Model")
         processor = _text(entry.get("processor", ""), "Processor")

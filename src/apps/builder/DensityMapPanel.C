@@ -9,7 +9,6 @@
 #include <wx/choice.h>
 #include <wx/dcbuffer.h>
 #include <wx/dcmemory.h>
-#include <wx/filedlg.h>
 #include <wx/image.h>
 #include <wx/link.h>
 #include <wx/msgdlg.h>
@@ -26,6 +25,7 @@
 #include <wx/timer.h>
 
 #include "PointNote.H"
+#include "wxgui/ExportFileDialog.H"
 #include "dsm/IPropCalculation.H"
 #include "inv/nodes/SoCamera.H"
 #include "tdat/Fragment.H"
@@ -491,14 +491,14 @@ void DensityMapPanel::build()
        ID_PLANETOGGLE);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { useCurrentView(); }, ID_VIEW);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Export map", wxEmptyString, "density-map.png",
-                     "PNG files (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Export map", exportCalculation(), "density-map",
+                         "PNG files (*.png)|*.png");
     if (dlg.ShowModal() == wxID_OK && !savePng(dlg.GetPath(), 1100, 820))
       wxMessageBox("The file could not be written.", "Export map", wxOK | wxICON_ERROR, this);
   }, ID_PNG);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Export map values", wxEmptyString, "density-map.csv",
-                     "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Export map values", exportCalculation(), "density-map",
+                         "CSV files (*.csv)|*.csv");
     if (dlg.ShowModal() == wxID_OK && !exportCsv(dlg.GetPath()))
       wxMessageBox("The file could not be written.", "Export map values", wxOK | wxICON_ERROR, this);
   }, ID_CSV);

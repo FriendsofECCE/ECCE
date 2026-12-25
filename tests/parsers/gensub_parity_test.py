@@ -29,6 +29,7 @@ CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
          'NWChem', 'NWChemMD', 'ORCA', 'ECCE-QM')
 sys.path.insert(0, str(REPO/'scripts/parsers'))
 import gmx_caps
+import gmx_ends
 
 # Where the Python generator is deliberately better than the Perl it was ported
 # from. The oracle stays frozen and the goldens stay pure Perl output, so each
@@ -45,6 +46,22 @@ def gensub_constant(name):
 
 
 DIVERGENCES = (
+    # The runners that travel in the job say what they are doing (#970).
+    ('B', b'''    start = time.time()
+    calc, name, version, licence = make_calculator(opts)
+''', b'''    start = time.time()
+    # As ecce-mlp-driver: without a line the run looks dead while it loads.
+    say("Loading the model %s" % opts.get("model", "medium-mpa-0"))
+    calc, name, version, licence = make_calculator(opts)
+'''),
+    ('B', b'''        results = sorted(ex.map(optimise, jobs))
+''', b'''        results = []
+        for result in ex.map(optimise, jobs):
+            results.append(result)
+            print("ecce-confsearch: %d of %d samples done" % (len(results), len(jobs)),
+                  flush=True)
+        results.sort()
+'''),
     # The frames of a system of beads carry X, not a guessed element (#1201).
     ('B', br'''    awk -v nfr="$nfr" 'BEGIN{n=0;''', br'''    bead=; grep -qs '^; ECCE-BEADS' *.mdp && bead=X
     awk -v nfr="$nfr" -v bead="$bead" 'BEGIN{n=0;'''),
@@ -146,7 +163,59 @@ DIVERGENCES = (
             b'    echo "The structure\'s ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@\n    cp step3.gro ion.gro\n  elif [ "$SOURCE" = box ] && [ -z "$GENION_CONC" ] &&\n     { [ "$NEUT" = 0 ] || [ "$PRESOLV" = 0 ] || [ "`echo "$QSYS" | awk \'{ print ($1 < 0.01 && $1 > -0.01) }\'`" = 1 ]; }; then\n    echo "No further ions are added (total charge $QSYS)." >> @@OUT@@\n'),
     # #1508: capped chain ends are left without a charge; NAMES come from gmx_caps.
     ('B', b'ECCE_AWK_END\nprepStep() {', b"ECCE_AWK_END\ncat > ecce_caps.awk << 'ECCE_AWK_END'\n"
-          +gmx_caps.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
+          +gmx_caps.awk_program().encode()+b"ECCE_AWK_END\ncat > ecce_ends.awk << 'ECCE_AWK_END'\n"
+          +gmx_ends.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
+    # #1509: pdb2gmx knows O1/O2 at a chain's end only before a TER line.
+    ('B', b'      pdb=prep_in.pdb\n      opts=""\n', br'''      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
+      [ "$IGNH" = 1 ] && keep=0 || keep=1
+      awk -v keep=$keep -f ecce_ends.awk prep_in.pdb > prep_end.pdb 2> prep.ends
+      cat prep.ends >> @@OUT@@
+      pdb=prep_end.pdb
+      opts=""
+'''),
+    # Crystal waters are kept and the rest of the box is filled.
+    ('B', b'  echo SOL | "$gmx" genion -s ions.tpr', b'  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr'),
+    ('B', b'GENION_CONC=""\n', b'GENION_CONC=""\nGENION_NDX=""\n'),
+    ('B', b"  # Solvent placed in the Builder (#1118): its waters came through pdb2gmx\n  # as SOL; keep them and the structure's cell, and add no more.\n",
+            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'),
+    ('B', b'  # A box of molecules is complete as packed, with or without water.\n', br'''  # A structure solvated in the Builder (#1118) keeps its cell and gets no
+  # more water; one with only its crystal waters still needs the box filled.
+  # Water must fill what the rest leaves free (0.74 cm3/g, as a protein; the
+  # limit is low because lipids take more), and the whole be dense: pdb2gmx
+  # writes the extent of the atoms as the box when the file has no cell.
+  KEPT=0
+  if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
+    set -- `awk -v w="$PRESOLV" '
+      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT) *$/) {
+                 a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
+                 m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
+               last = $0 }
+      END { split(last, b, " "); v = b[1] * b[2] * b[3] / 0.00166054; w *= 18.015
+            free = v - 0.74 * m
+            d = v > 0 ? (m + w) / v : 0
+            print (d >= 0.8 && free > 0 && w / free >= 0.6), sprintf("%.2f", d) }' step1.gro`
+    if [ "$1" = 1 ]; then
+      echo "The structure is solvated already: $PRESOLV water molecules, density $2 g/mL in its cell." >> @@OUT@@
+    else
+      KEPT=$PRESOLV
+      PRESOLV=0
+      echo "The structure has water of its own ($KEPT), too little to fill its box: it is kept, and the box is filled round it." >> @@OUT@@
+    fi
+  fi
+  # A box of molecules is complete as packed, with or without water.
+'''),
+    ('B', b'    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1\n',
+            br'''    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1
+    if [ "$KEPT" -gt 0 ]; then
+      # Ions replace added water only, never a water of the file.
+      n=`sed -n 2p step2.gro | tr -d ' \r'`
+      awk -v n="$n" 'BEGIN { print "[ SOL ]" } NR == 2 { t = $1 }
+        END { for (i = n + 1; i <= t; i++) print i }' step3.gro > added.ndx
+      GENION_NDX="-n added.ndx"
+      awk -v n="$n" -v kept="$KEPT" 'NR > n + 2 && substr($0, 11, 5) ~ /^ *O/ { a++ }
+        END { print "Water molecules: " kept " kept from the file, " a + 0 " added." }' step3.gro >> @@OUT@@
+    fi
+'''),
     ('B', b'  "$@" > prep.step 2>&1 < /dev/null\n', b'  "$@" > prep.step 2>&1 < "$prepIn"\n'),
     ('B', b'genionRun() {\n', br'''# The force field's residues, looked for where pdb2gmx looks.
 ffRtp() {
