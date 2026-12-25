@@ -24,13 +24,24 @@ job submission must not be repeated, so it is sent with `Transport::Once`
 - A detached process answers with `ECCE-PID <n>` on its own line. Numbers a
   login shell prints are not taken; no such line means it may be running.
 
-After a lost submit `Launch::findQueuedJob` takes a job only when exactly one
-row has a number of the queue's form (`jobIdParseExpression`) and the run
-directory, and every other row can be read. "Not in the queue" needs two
-complete answers (exit status 0) 5 s apart and none of `.ecce.status`, output
-and parse file in the run directory; the launch cleared the old ones. Anything
-else sets `:submituncertain`. LSF's `bjobs -J` exits 255 when it finds no job,
-so on LSF such a job is always marked.
+The submit's session first writes the queue's jobs of this name to
+`.ecce.queued` in the run directory, behind a random word, so an old list is
+never taken for this one. It is no session or round trip of its own. After a
+lost submit `Launch::findQueuedJob` decides:
+
+- **Taken as ours**: exactly one row with a number of the queue's form
+  (`jobIdParseExpression`) and the run directory that is not in the list nor
+  the calculation's last number; the list is complete, every row can be read.
+- **"Not in the queue"**: two complete answers (exit status 0) 5 s apart with
+  no job of that name at all, and none of `.ecce.status`, output and parse file
+  in the run directory (the launch cleared the old ones).
+- **Not clear** (`:submituncertain`, with number and directory; the next launch
+  warns): everything else. Also an older job, a job whose directory reads
+  differently (it may be ours under another view of the path), no complete
+  list, and a script whose `-J`/`--job-name` line gives another name.
+
+LSF's `bjobs -J` exits 255 when it finds no job, so on LSF such a job is always
+marked.
 
 The libssh client does not open an ended login again: the test before the
 submit fails and the launch stops with nothing sent.
