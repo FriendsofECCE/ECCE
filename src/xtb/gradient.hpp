@@ -21,4 +21,8 @@ void addCoordination(const Model& m, const VectorXd& dEdCn, Matrix3Xd& g);
 // Tr(P H0): writes P times the factor of each block of H0 into ps, for the
 // integral part, and adds the rest: the distance factors to g, the levels to dEdCn.
 void addHueckel(const Model& m, const MatrixXd& p, MatrixXd& ps, VectorXd& dEdCn, Matrix3Xd& g);
+// The charges and moments follow the integrals at fixed P: adds this for the
+// potential v = dE/dx to ps and returns the factors of the moment integrals.
+MatrixXd addPotential(const Model& m, const MatrixXd& p, const VectorXd& v, MatrixXd& ps);
+void addIsotropic(const Model& m, const VectorXd& x, Matrix3Xd& g);  // at fixed x
 }  // namespace eccextb

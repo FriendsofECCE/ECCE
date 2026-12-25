@@ -54,4 +54,22 @@ void addHueckel(const Model& m, const MatrixXd& p, MatrixXd& ps, VectorXd& dEdCn
     }
   }
 }
+
+MatrixXd addPotential(const Model& m, const MatrixXd& p, const VectorXd& v, MatrixXd& ps) {
+  const int ns = int(m.shells.size()), n = m.mol.size();
+  VectorXd w(p.rows());
+  for (int i = 0; i < w.size(); ++i) w[i] = v[m.shellOf[i]];
+  ps -= w.asDiagonal() * p;
+  return -Eigen::Map<const MatrixXd>(v.data() + ns, 9, n);
+}
+
+void addIsotropic(const Model& m, const VectorXd& x, Matrix3Xd& g) {
+  for (int s = 0; s < int(m.shells.size()); ++s)
+    for (int t = 0; t < s; ++t) {
+      const int a = m.shells[s].atom, b = m.shells[t].atom;
+      if (a == b) continue;
+      const double r = (m.mol.xyz.col(a) - m.mol.xyz.col(b)).norm();
+      addPair(m, a, b, r, -x[s] * x[t] * r * std::pow(m.gamma(s, t), 3), g);
+    }
+}
 }  // namespace eccextb

@@ -19,6 +19,12 @@ int main(int argc, char** argv) {
   if (!iterate(m0, d).converged) return 2;
   const MatrixXd none = MatrixXd::Zero(d.p.rows(), d.p.cols());
 
+  const auto addThroughDensity = [&](const VectorXd& v, Matrix3Xd& g) {
+    MatrixXd ps = none;
+    const MatrixXd moment = addPotential(m0, d.p, v, ps);
+    addIntegralGradient(mol, m0.shells, ps, d.p, &moment, g);
+  };
+
   struct Term {
     const char* name;
     std::function<double(const Model&)> energy;
@@ -40,6 +46,20 @@ int main(int argc, char** argv) {
          addHueckel(m0, d.p, ps, cn, g);
          addIntegralGradient(mol, m0.shells, ps, none, nullptr, g);
          addCoordination(m0, cn, g);
+       }},
+      {"isotropic",
+       [&](const Model& m) {
+         Energies e;
+         VectorXd v = VectorXd::Zero(d.x.size());
+         m.isotropic(m.populations(d.p), e, v);
+         return e.isotropic;
+       },
+       [&](Matrix3Xd& g) {
+         Energies e;
+         VectorXd v = VectorXd::Zero(d.x.size());
+         m0.isotropic(d.x, e, v);
+         addIsotropic(m0, d.x, g);
+         addThroughDensity(v, g);
        }},
   };
 
