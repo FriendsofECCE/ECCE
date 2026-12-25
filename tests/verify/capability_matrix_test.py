@@ -19,15 +19,11 @@ KNOWN = {
         'the vibration-rotation constants are in the output file only; no property holds them',
     ('panel', 'Gaussian-16', 'ESPDIM'): 'the potential on a grid has no viewer; surfaces are made by ECCE',
     ('panel', 'Gaussian-16', 'ESPVEC'): 'see ESPDIM',
-    ('offer', 'Gaussian-16', 'ES.Runtype.Gradient.FiniteStepSize'):
-        'the dialog has the method but not the step; the default step is used',
     ('offer', 'Gaussian-16', 'ES.Theory.AIM.AIM'):
         'the dialog\'s "Do AIM CP" is written another way (ES.Theory.UseAIM)',
     ('offer', 'Gaussian-16', 'ES.Theory.AIM.UseAIM'): 'see ES.Theory.AIM.AIM',
     ('offer', 'Gaussian-16', 'ES.Theory.DFT.UseGD3BJ'): OLD_KEY,
     ('offer', 'ORCA', 'ES.Theory.SCF.UseSymmetry'): OLD_KEY,
-    ('offer', 'QuantumESPRESSO', 'ES.Runtype.PW.PressureConv'):
-        'no field for the pressure threshold of a variable-cell run; 0.5 kbar is written',
     ('panel', 'ECCE-QM', 'SCANBSSE'):
         'the scan panel draws the raw and the corrected curve; the BSSE is their difference',
     ('panel', 'ORCA', 'SCANBSSE'): 'as for ECCE-QM',

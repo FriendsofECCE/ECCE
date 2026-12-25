@@ -31,6 +31,7 @@ box label="Gradient" cols=2 when="runtype==Gradient"
 combo name=ES.Runtype.Gradient.Method label="Method:" choices="Analytic|Finite Difference" default=Analytic when="category==SCF || category==DFT || category==CI || category==MP && theory in @MPGRAD || category==CC && theory in @CCGRAD"
 combo name=ES.Runtype.Gradient.Method label="Method:" choices="Analytic" default=Analytic when="category==SE"
 combo name=ES.Runtype.Gradient.Method label="Method:" choices="Finite Difference" default="Finite Difference" when="category!=SE && category!=SCF && category!=DFT && category!=CI && !(category==MP && theory in @MPGRAD) && !(category==CC && theory in @CCGRAD)"
+float name=ES.Runtype.Gradient.FiniteStepSize label="FD Step Size:" default=0.01 hard="[0.0001..)" soft="[0.0001..0.1]" unit=Angstrom enable_if="ES.Runtype.Gradient.Method not in @ANAL"
 
 box label="Geometry Optimization" cols=2 when="runtype in @GEOPT"
 combo name=ES.Runtype.GeomOpt.SearchFor label="Find:" choices="Minimum|Transition State" default=Minimum default_if="rxn!=0 && calcname==Transition-State => Transition State" export_if="default!=@0"

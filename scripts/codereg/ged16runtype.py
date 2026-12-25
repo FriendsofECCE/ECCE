@@ -58,6 +58,16 @@ class Ged16RunTypePanel(EccePanel):
                                            label = "Method:")
             gradSizer.AddWidget(self.gradMethod)
 
+            #  0.01 is Gaussian's own default for Force=EnOnly.
+            self.gradStep = EcceFloatInput(self,
+                                           unit = "Angstrom",
+                                           name = "ES.Runtype.Gradient.FiniteStepSize",
+                                           default = 0.01,
+                                           hardRange = "[0.0001..)",
+                                           softRange = "[0.0001..0.1]",
+                                           label = "FD Step Size:")
+            gradSizer.AddWidget(self.gradStep)
+
             self.panelSizer.Add(gradSizer)
             
         isQst = EcceGlobals.RunType in QST_RUNTYPES
@@ -435,6 +445,8 @@ class Ged16RunTypePanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
+        if EcceGlobals.RunType == "Gradient":
+            self.gradStep.Enable(self.gradMethod.GetValue() != "Analytic")
         if EcceGlobals.RunType in OPT_RUNTYPES:
             self.stepSpin.Enable(self.stepCheckBox.GetValue())
             qst = EcceGlobals.RunType in QST_RUNTYPES

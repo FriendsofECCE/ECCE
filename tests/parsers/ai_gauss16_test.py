@@ -15,6 +15,10 @@ from ai_inputs_test import replay
 HELD = re.compile(rb'^(.*?)([BADX]?(?: \d+)+) (\S+)\n\1\2 F$', re.M)
 
 
+# The Perl wrote the step of a finite difference for analytic forces too, where
+# Gaussian does not take one; the port leaves it out.
+ANALYTIC_STEP = re.compile(rb'Force=\(StepSize = \d+\)')
+
 DUMMY = b'cannot constrain a Cartesian dummy atom'
 
 
@@ -64,6 +68,12 @@ def main():
                     results[case['name']] = result
                     continue
             results[case['name']] = result
+            deck = base64.b64decode(expected.get(case['name'], {}).get('file-deck.tpl', ''))
+            if ANALYTIC_STEP.search(deck):
+                # The shorter route line may wrap elsewhere: compare the words.
+                wanted = ANALYTIC_STEP.sub(b'Force=()', deck)
+                if base64.b64decode(result['file-deck.tpl']).split() == wanted.split():
+                    result['file-deck.tpl'] = expected[case['name']]['file-deck.tpl']
             if not args.capture_perl and result != expected.get(case['name']):
                 differences.append(case['name'] + ': ' + ', '.join(sorted(k for k in set(result) | set(expected.get(case['name'], {})) if result.get(k) != expected.get(case['name'], {}).get(k))))
         if args.capture_perl:
