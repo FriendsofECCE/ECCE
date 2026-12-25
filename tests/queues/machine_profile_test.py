@@ -339,7 +339,7 @@ def personal(tmp, build):
 
 def words():
     """The window says machines, and one line each on Merge and Replace."""
-    text = open(source("src", "wxgui", "wxdialogs", "GlobalPrefs.C"), encoding="utf-8").read()
+    text = source("src", "wxgui", "wxdialogs", "GlobalPrefs.C")
     check("ompute resource" not in text, "no 'compute resources' in Preferences")
     check('"%d machine", "%d machines"' in text, "the machines are counted")
     check('_("Merge: ' in text and '_("Replace: ' in text, "Merge and Replace are explained")
