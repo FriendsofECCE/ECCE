@@ -2793,7 +2793,11 @@ void Builder::restoreSettings()
      SetSize(area);
      Move(area.GetPosition());
    } else if (firstRun) {
-     size = wxSize(area.width * 8 / 10, area.height * 8 / 10);
+     //  Nearly the whole height of a low screen: the side column's tables
+     //  need it.  94 % leaves room for the title bar.
+     size = wxSize(area.width * 8 / 10,
+                   wxMax(area.height * 8 / 10,
+                         wxMin(area.height * 94 / 100, 720)));
      SetSize(size);
      CentreOnScreen();
    } else if (size.x > area.width || size.y > area.height) {
