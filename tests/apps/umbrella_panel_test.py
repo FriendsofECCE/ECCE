@@ -33,8 +33,10 @@ sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 
 import builder_overlay_test as bo  # noqa: E402
 import harness  # noqa: E402
-sys.path.append(os.path.join(REPO, "tests", "gromacs_md"))
+#  In front for this import only: this folder has a run_tests.py of its own.
+sys.path.insert(0, os.path.join(REPO, "tests", "gromacs_md"))
 import windows_script as ws  # noqa: E402
+sys.path.append(sys.path.pop(0))
 from harness import say  # noqa: E402
 
 check = bo.check
