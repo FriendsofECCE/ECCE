@@ -108,6 +108,45 @@ def fits(ed, what):
               % (what, nw, nh, pw, ph))
 
 
+def numbers(w, url, folder):
+    """A wrong number in a field that is greyed keeps nobody from saving (#1146)."""
+    def saved(ed, what, wanted, **values):
+        """Saves; wanted: the recipe is written."""
+        path = stored(folder).get("gromacs.gmxprep")
+        if path:                # a line of our own tells the old recipe from a new one
+            with open(path, "a") as f:
+                f.write("# old\n")
+        ed.cmd("save")
+        path = stored(folder).get("gromacs.gmxprep")
+        lines = open(path).read().split() if path else ["old"]
+        check(("old" not in lines) == wanted and all("%s=%s" % v in lines for v in values.items()),
+              "%s: %s (%s)" % (what, "it is saved" if wanted else "it is not saved", " ".join(lines)))
+
+    ed = w.open("gmxprepare", "GMXPrepare", url)
+    try:
+        for name, bad, good, words in (("dist", "0", "1.2", "distance to the box edge"),
+                                       ("center", "1 2", "-", "solute centre"),
+                                       ("size", "5 5", "-", "box size")):
+            ed.cmd("set box cubic")
+            ed.cmd("set %s %s" % (name, bad))
+            check(words in said(ed)[-1], name + ": the wrong number is told")
+            saved(ed, name + " wrong", False)
+            check(ed.cmd("set box cell") == "ok", name + ": the structure's own cell")
+            saved(ed, name + " wrong but greyed", True, BOX="cell")
+            ed.cmd("set box cubic")
+            check(words in said(ed)[-1], name + ": told again when the field counts again")
+            saved(ed, name + " wrong again", False)
+            ed.cmd("set %s %s" % (name, good))
+            saved(ed, name + " right", True, BOX="cubic")
+        ed.cmd("set dist 0")
+        check(ed.cmd("set size 7 7 7") == "ok", "a size replaces the distance")
+        saved(ed, "dist wrong, a size given", True)
+        ed.cmd("set size -")
+        ed.cmd("set dist 1")
+    finally:
+        ed.close()
+
+
 def prepare(w, url, folder):
     ed = w.open("gmxprepare", "GMXPrepare", url)
     try:
@@ -314,6 +353,7 @@ def main():
         with xdisplay.Display(screen="1366x768x24") as display:
             w = Windows(s, build, display, args.png)
             untouched(w, urls["equilibrate"], folders["equilibrate"])
+            numbers(w, urls["prepare"], folders["prepare"])
             prepare(w, urls["prepare"], folders["prepare"])
             later(w, urls, folders)
     finally:
