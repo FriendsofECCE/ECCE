@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""The 3-D view and its panels as a student in a first lab meets them.
+
+    tests/apps/viewer_lab_test.py [--build DIR] [--shots DIR] [--keep] [PART...]
+Headless through ECCE_BUILDER_SCRIPT, one part per fault: line (a linear
+molecule opens seen from its side).
+
+Exit status 77 (skip) without Xvfb or the built Builder.
+"""
+import argparse
+import os
+import re
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
+
+import builder_edit_bugs_test as eb  # noqa: E402
+import builder_overlay_test as bo  # noqa: E402
+import harness  # noqa: E402
+from harness import say  # noqa: E402
+
+check = eb.check
+
+
+def car(path, atoms):
+    """A .car structure file from [(symbol, x, y, z)]."""
+    with open(path, "w") as f:
+        f.write("!BIOSYM archive 3\nPBC=OFF\nlab\n!DATE Mon Oct 05 "
+                "12:00:00 2026\n")
+        for n, (sym, x, y, z) in enumerate(atoms, 1):
+            f.write("%-6s %14.9f %14.9f %14.9f XXXX 1      %-2s      %-2s"
+                    "  0.000\n" % ("%s%d" % (sym, n), x, y, z, sym.lower(), sym))
+        f.write("end\nend\n")
+    return path
+
+
+H2_Z = [("H", 0, 0, -0.37), ("H", 0, 0, 0.37)]
+CO2_Z = [("C", 0, 0, 0), ("O", 0, 0, 1.16), ("O", 0, 0, -1.16)]
+CO_X = [("C", -0.56, 0, 0), ("O", 0.56, 0, 0)]
+N2_Y = [("N", 0, -0.55, 0), ("N", 0, 0.55, 0)]
+WATER = [("O", 0, 0, 0.12), ("H", 0, 0.76, -0.47), ("H", 0, -0.76, -0.47)]
+
+
+def views(text):
+    """(back, right) of the camera at each "camerastate"."""
+    return [tuple(tuple(float(x) for x in v.split(",")) for v in m)
+            for m in re.findall(
+                r"BUILDER: camerastate .* back=(\S+) right=(\S+)", text)]
+
+
+def same(a, b, tol=1e-3):
+    return all(abs(x - y) < tol for x, y in zip(a, b))
+
+
+def line(run, work):
+    for name, atoms, axis, turns in (
+            ("h2", H2_Z, 2, True), ("co2", CO2_Z, 2, True),
+            ("n2", N2_Y, 1, True), ("co", CO_X, 0, False),
+            ("water", WATER, None, False)):
+        text = run("line-" + name, ["camerastate", "resetview", "camerastate",
+                                    "shot pic" + name],
+                   car(os.path.join(work, name + ".car"), atoms))
+        got = views(text)
+        if not check(len(got) == 2, "%s: two views (%s)" % (name, got)):
+            continue
+        if axis is not None:
+            check(all(abs(r[axis]) > 0.98 and abs(b[axis]) < 0.2 for b, r in got),
+                  "%s: seen from the side, the axis across the screen, at "
+                  "opening and after Reset View (%s)" % (name, got))
+        if not turns:
+            check(all(same(b, (0, 0, 1)) for b, r in got),
+                  "%s: the usual view is kept (%s)" % (name, got))
+    h2, water = (os.path.join(work, n + ".car") for n in ("h2", "water"))
+    got = views(run("line-next", ["camerastate", "import " + water,
+                                  "camerastate"], h2))
+    check(len(got) == 2 and same(got[1][0], (0, 0, 1)) and
+          same(got[1][1], (1, 0, 0)),
+          "the structure opened after H2 has the usual view (%s)" % got)
+    got = views(run("line-stored", ["sethome", "import " + h2, "camerastate"],
+                    water))
+    check(len(got) == 1 and same(got[0][0], (0, 0, 1)),
+          "a home view the user stored stays (%s)" % got)
+
+
+PARTS = {"line": line}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--shots", help="folder for pictures")
+    ap.add_argument("--keep", action="store_true")
+    ap.add_argument("parts", nargs="*", metavar="PART")
+    args = ap.parse_args()
+    build = os.path.abspath(args.build)
+    shots = os.path.abspath(args.shots) if args.shots else None
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+    if not shutil.which("Xvfb"):
+        harness.skip("Xvfb is not installed")
+    harness.prerequisites(build, ())
+    if not os.access(os.path.join(build, "builder"), os.X_OK):
+        harness.skip("builder is not built in %s" % build)
+    import xdisplay
+
+    s = harness.Session(build, "viewerlab", {}, local=True, keep=args.keep)
+    for exe in bo.GUI:
+        harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
+    wrappers = os.path.join(s.state, "wrappers")
+    shutil.rmtree(wrappers, ignore_errors=True)
+    shutil.copytree(os.path.join(build, "wrappers"), wrappers)
+    for entry in os.listdir(wrappers):
+        os.chmod(os.path.join(wrappers, entry), 0o755)
+    display = None
+    try:
+        if not s.services(True):
+            check(False, "services came up")
+            return 1
+        display = xdisplay.Display().__enter__()
+        env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
+                     "PATH": wrappers + os.pathsep + s.env()["PATH"]})
+
+        def run(name, lines, structure=eb.STRUCTURE, extra=None):
+            text = eb.runBuilder(s, env, wrappers, name,
+                                 ["wait 3000"] + lines + ["quit"], shots,
+                                 extra=extra, structure=structure)
+            if not check("ECCE_BUILDER_SCRIPT: quit" in text and
+                         "FAIL" not in text,
+                         "%s: the Builder runs to the end" % name):
+                say("\n".join("      | " + l for l in text.splitlines()[-15:]))
+            return text
+
+        for part in args.parts or PARTS:
+            say("== " + part)
+            PARTS[part](run, s.state)
+    finally:
+        if display:
+            display.__exit__(None, None, None)
+        s.stop()
+    say("FAILED: " + "; ".join(eb.failures) if eb.failures else "PASSED")
+    return 1 if eb.failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

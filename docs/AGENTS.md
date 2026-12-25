@@ -598,6 +598,12 @@ Use **Show in viewer** to hide them. This uses final stress and geometry;
 CP2K ingestion and directional surfaces are not
 implemented. See [Viewer panels](../help/src/viewer-panels.md).
 
+A linear molecule (two atoms or more, no cell) opens seen from its side, its
+axis across the screen (`layLineAcross`, `wxviz/LineView.H`; also Reset View and
+the Organizer's small picture); only the camera turns, and not after `sethome`.
+Script: `sethome`, `resetview`, `camerastate` (prints `back=` and `right=`);
+test `tests/apps/viewer_lab_test.py line`.
+
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
 bottom left of the 3-D view; with two atoms the distance `El N - El M  d Å`
 (#1236). Builder script `selectoverlay [N [M]]` (from 1; Builder and Viewer tabs and the scene script) selects those atoms and

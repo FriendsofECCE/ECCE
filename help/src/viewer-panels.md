@@ -13,6 +13,13 @@ the start. The **Atom Table**, the **Residue Table** (for a protein) and
 What you leave open is open again the next time; **View > Reset layout**
 brings the starting layout back.
 
+## The direction you look from
+
+A linear molecule (H₂, CO₂, acetylene) opens seen from its side, with its axis
+across the picture. Other molecules open in the usual view. **Reset View**
+(the Home key) goes back to it. If you have stored a view with **Set the home
+view**, that view is used instead and nothing is turned for you.
+
 ## Symmetry
 
 **Find** names the point group of the molecule and turns the molecule to the

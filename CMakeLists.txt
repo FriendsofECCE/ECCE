@@ -9257,6 +9257,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/traj_playback_timing
     apps/vib_arrows_builder
     apps/vib_autoplay_builder
+    apps/viewer_lab
     apps/vina_poses_large
     vibanalysis/mode_view)
     string(REPLACE "/" "_" _name ${_t})
