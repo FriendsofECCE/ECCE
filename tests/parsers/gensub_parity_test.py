@@ -4,6 +4,7 @@
 --capture DIR retains both runs for cmp/sha256sum. --record regenerates the
 JSON using the frozen original Perl; it never learns from the Python.
 """
+import re
 import argparse
 import ast
 from concurrent.futures import ProcessPoolExecutor
@@ -70,6 +71,50 @@ DIVERGENCES = (
           b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
     ('C', b'Illegal division by zero at gensub line 487.',
           b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    # Crystal waters are kept and the rest of the box is filled.
+    ('B', b'  echo SOL | "$gmx" genion -s ions.tpr', b'  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr'),
+    ('B', b'GENION_CONC=""\n', b'GENION_CONC=""\nGENION_NDX=""\n'),
+    ('B', b"  # Solvent placed in the Builder (#1118): its waters came through pdb2gmx\n  # as SOL; keep them and the structure's cell, and add no more.\n",
+            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'),
+    ('B', br'''  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
+''', br'''  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
+  # A structure solvated in the Builder (#1118) keeps its cell and gets no
+  # more water; one with only its crystal waters still needs the box filled.
+  # Water must fill what the rest leaves free (0.74 cm3/g, as a protein; the
+  # limit is low because lipids take more), and the whole be dense: pdb2gmx
+  # writes the extent of the atoms as the box when the file has no cell.
+  KEPT=0
+  if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
+    set -- `awk -v w="$PRESOLV" '
+      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT) *$/) {
+                 a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
+                 m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
+               last = $0 }
+      END { split(last, b, " "); v = b[1] * b[2] * b[3] / 0.00166054; w *= 18.015
+            free = v - 0.74 * m
+            d = v > 0 ? (m + w) / v : 0
+            print (d >= 0.8 && free > 0 && w / free >= 0.6), sprintf("%.2f", d) }' step1.gro`
+    if [ "$1" = 1 ]; then
+      echo "The structure is solvated already: $PRESOLV water molecules, density $2 g/mL in its cell." >> @@OUT@@
+    else
+      KEPT=$PRESOLV
+      PRESOLV=0
+      echo "The structure has water of its own ($KEPT), too little to fill its box: it is kept, and the box is filled round it." >> @@OUT@@
+    fi
+  fi
+'''),
+    ('B', b'    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1\n',
+            br'''    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1
+    if [ "$KEPT" -gt 0 ]; then
+      # Ions replace added water only, never a water of the file.
+      n=`sed -n 2p step2.gro | tr -d ' \r'`
+      awk -v n="$n" 'BEGIN { print "[ SOL ]" } NR == 2 { t = $1 }
+        END { for (i = n + 1; i <= t; i++) print i }' step3.gro > added.ndx
+      GENION_NDX="-n added.ndx"
+      awk -v n="$n" -v kept="$KEPT" 'NR > n + 2 && substr($0, 11, 5) ~ /^ *O/ { a++ }
+        END { print "Water molecules: " kept " kept from the file, " a + 0 " added." }' step3.gro >> @@OUT@@
+    fi
+'''),
 )
 
 
@@ -84,7 +129,10 @@ def diverged(case, want, applied):
     files = {}
     for name, (data, mode) in want['files'].items():
         raw = base64.b64decode(data)
+        out = re.search(rb'^: > (.*)$', raw, re.M)
         for index, (stage, before, after) in enumerate(DIVERGENCES):
+            if out:                           # a Prepare job's output file, named by the case
+                before, after = (t.replace(b'@@OUT@@', out[1]) for t in (before, after))
             if stage == case['stage'] and before in raw:
                 raw = raw.replace(before, after)
                 applied.add(index)

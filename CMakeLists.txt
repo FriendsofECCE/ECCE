@@ -3174,6 +3174,11 @@ add_test(NAME gromacs_lone_ion_names
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_ions_test.py)
 set_tests_properties(gromacs_lone_ion_names PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# without gmx it tests the rule alone
+add_test(NAME gromacs_crystal_water
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/crystal_water_test.py)
+set_tests_properties(gromacs_crystal_water PROPERTIES TIMEOUT 600)
 add_test(NAME gromacs_prepare_options
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/prepare_options_test.py

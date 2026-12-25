@@ -1,4 +1,4 @@
-**ECCE 9.7.2** corrects a fault in Gaussian and NWChem inputs that gave wrong results without a word, and keeps passwords out of problem reports. Please read this if you optimise structures with something held fixed. Problems: please report them as [issues](https://github.com/FriendsofECCE/ECCE/issues).
+**ECCE 9.7.2** corrects faults in Gaussian, NWChem and GROMACS inputs that could give wrong results without a word, and keeps passwords out of problem reports. Please read this if you optimise structures with something held fixed. Problems: please report them as [issues](https://github.com/FriendsofECCE/ECCE/issues).
 
 **Platforms.** Linux (Debian 13; Ubuntu, RHEL/Rocky 9 and Fedora packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
 
@@ -8,8 +8,11 @@
 - **NWChem** held values in the usual case, but not when symmetry was on and the hold broke it, when internal coordinates (AutoZ) were off, or with the Stepper optimiser. ECCE now writes such an input without symmetry, with internal coordinates and for the usual optimiser. In linear molecules NWChem still doesn't hold a distance; ECCE warns when it writes the input.
 - In Gaussian, fixed atoms and relaxed scans were right. ORCA and ECCE-QM held every value we tried, or stopped with an error.
 
+- **GROMACS: a protein with crystal water got no solvent.** If the structure file contained any water, even one molecule, ECCE took it for a finished solution and added none (9.6.0 to 9.7.1). Often the job stopped with "Not enough solvent for adding ions", but it could also run on with the protein in a nearly empty box. ECCE now keeps the waters of the file and fills the rest of the box. Water called TIP3 in the file still stops the job: rename it to HOH.
+
 ## What to do
 - **See whether a result is affected:** compare the final value in the Builder with the one you asked for. In Gaussian's output the held coordinate also says "estimate D2E/DX2" instead of "Frozen".
+- **GROMACS runs from a crystal structure:** look at the density in the output, or for the line that starts with `ECCE-PREPARE system`: `waters=` should be thousands, not the few of your file. Prepare and run such systems again.
 - **Repeat such runs:** make a copy (**New from This > Duplicate**), open it in the Calculation Editor and save it. For Gaussian, look at the input before you launch: each held coordinate now has a line of its own that ends in F and has no value, for example `B 1 2 F`. If it doesn't, change something small, for example the title, and save again.
 
 ## Report a Problem
