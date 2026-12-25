@@ -4203,6 +4203,13 @@ if(TARGET ecce-mlp-driver)
                    ${CMAKE_SOURCE_DIR}/tests/mlp/driver_test.py
                    --driver $<TARGET_FILE:ecce-mlp-driver>)
   set_tests_properties(mlp_driver PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+  # The program choice, from ai.mlp through gensub to a run of ECCE-ML (#955).
+  if(ECCE_BUILD_ML)
+    add_test(NAME mlp_ecce_ml_job
+             COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/mlp/ecce_ml_job_test.py
+                     --driver $<TARGET_FILE:ecce-mlp-driver>)
+    set_tests_properties(mlp_ecce_ml_job PROPERTIES TIMEOUT 300)
+  endif()
   # Site screening: interstitial sites and vacancy pairs against crystallography.
   add_test(NAME mlp_sites
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/mlp/sites_test.py

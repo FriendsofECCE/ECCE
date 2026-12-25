@@ -2963,6 +2963,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
     # needs no ECCE installation; the deck is the input file itself.
     ###########################################################################
     def mlp(self):
+        try:
+            words = read(self.v['inFile']).split('\n', 1)[0].split()
+        except OSError:
+            words = []
+        if 'engine=ecce-ml' in words:
+            return self.ecceml()
         retval = ''
         python = self.config[self.v['lccode']]
         if not python:
@@ -2992,6 +2998,32 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             retval += self.t('"$mlp" ecce-mlp.py @inFile@ > @outFile@ 2>&1\n')
         return retval
 
+
+    # "ECCE-ML (included)" (#955): ecce-mlp-driver computes the potential itself.
+    # It is the copy in ECCE's bin; an "ecce-mlp-driver:" line in CONFIG.<machine>,
+    # ECCE_MLP_DRIVER or the PATH names another, as on a cluster.  A command for
+    # the Python environment does not apply.
+    def ecceml(self):
+        exe = self.config['ecce-mlp-driver'] or self.v['ecceHome']+'/bin/ecce-mlp-driver'
+        retval = self.pathVar('ecceml', exe, 'ECCE_MLP_DRIVER')
+        retval += self.t(
+            '[ -x "$ecceml" ] || ecceml=$(command -v ecce-mlp-driver || echo "$ecceml")\n'
+            'echo "Using ECCE-ML path: $ecceml" >> @logfile@\n'
+            'OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n'
+            'rm -f ecce-mlp.extxyz\n'
+            'if [ -x "$ecceml" ]; then\n'
+            '  "$ecceml" @inFile@ > @outFile@ 2>&1\n'
+            'else\n'
+            '  {\n'
+            '    echo "ecce-mlp: ERROR: ECCE-ML is not installed on this machine: $ecceml was not found."\n'
+            '    echo "Install ECCE on this machine, or copy the program bin/ecce-mlp-driver of an ECCE"\n'
+            '    echo "installation (same operating system) to it and give its path in the line"\n'
+            '    echo "  ecce-mlp-driver: /path/to/ecce-mlp-driver"\n'
+            '    echo "of the file CONFIG.@machine@. The alternative is \\"Python environment\\" as the program."\n'
+            '  } > @outFile@\n'
+            '  (exit 127)\n'
+            'fi\n', machine=self.v['host'])
+        return retval
 
     ###########################################################################
     # Quantum ESPRESSO (pw.x), phase 1 -- see docs/QE_ROADMAP.md.
