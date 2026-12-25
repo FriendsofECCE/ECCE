@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: ECL-2.0
-# ecce-xtb: GFN2-xTB single-point energies, written from the published equations
+# ecce-xtb: GFN2-xTB energies, optimisations and frequencies, written from the published equations
 # (#1520). Not part of the ECCE build yet; on its own:
 #     cmake -S src/xtb -B build-xtb -G Ninja && cmake --build build-xtb -j2
 #     ctest --test-dir build-xtb
@@ -34,7 +34,7 @@ if(NOT TARGET OpenMP::OpenMP_CXX)
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/geom.cmake)
-add_library(eccextb STATIC molecule.cpp data.cpp integrals.cpp d4.cpp gfn2.cpp gradient.cpp)
+add_library(eccextb STATIC molecule.cpp data.cpp integrals.cpp d4.cpp gfn2.cpp orbitals.cpp gradient.cpp)
 target_include_directories(eccextb PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(eccextb PUBLIC cxx_std_17)
 target_link_libraries(eccextb PUBLIC eccegeom Eigen3::Eigen)
@@ -42,7 +42,7 @@ if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccextb PUBLIC OpenMP::OpenMP_CXX)
 endif()
 set_target_properties(eccextb PROPERTIES OUTPUT_NAME ecce-xtb-lib)
-add_executable(ecce-xtb main.cpp)
+add_executable(ecce-xtb main.cpp run.cpp)
 target_link_libraries(ecce-xtb PRIVATE eccextb)
 
 # --- tests ------------------------------------------------------------------

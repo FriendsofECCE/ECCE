@@ -148,6 +148,7 @@ struct Model {
     x.head(ns) = n0;
     const VectorXd mull = p.cwiseProduct(ints.s).rowwise().sum();
     for (int i = 0; i < int(shellOf.size()); ++i) x[shellOf[i]] -= mull[i];
+#pragma omp parallel for schedule(dynamic)
     for (int c = 0; c < 9; ++c) {
       const MatrixXd& m = c < 3 ? ints.dipole[c] : ints.quadrupole[c - 3];
       const VectorXd v = p.cwiseProduct(m).rowwise().sum();
@@ -237,14 +238,18 @@ struct Model {
 
   MatrixXd fock(const VectorXd& v) const {  // Eq. 39
     const int n = int(shellOf.size()), ns = int(shells.size());
-    VectorXd w(n);
-    for (int i = 0; i < n; ++i) w[i] = v[shellOf[i]];
-    MatrixXd half = w.asDiagonal() * ints.s;
-    if (opt.multipoles)
-      for (int c = 0; c < 9; ++c) {
-        for (int i = 0; i < n; ++i) w[i] = v[ns + 9 * atomOf[i] + c];
-        half += w.asDiagonal() * (c < 3 ? ints.dipole[c] : ints.quadrupole[c - 3]);
-      }
+    MatrixXd w(n, 10), half(n, n);
+    for (int i = 0; i < n; ++i) {
+      w(i, 9) = v[shellOf[i]];
+      for (int c = 0; c < 9; ++c) w(i, c) = v[ns + 9 * atomOf[i] + c];
+    }
+#pragma omp parallel for schedule(static)
+    for (int j = 0; j < n; ++j) {
+      half.col(j) = w.col(9).cwiseProduct(ints.s.col(j));
+      if (opt.multipoles)
+        for (int c = 0; c < 9; ++c)
+          half.col(j) += w.col(c).cwiseProduct((c < 3 ? ints.dipole[c] : ints.quadrupole[c - 3]).col(j));
+    }
     return h0 - 0.5 * (half + half.transpose());
   }
 };

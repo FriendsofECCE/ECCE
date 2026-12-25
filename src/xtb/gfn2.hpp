@@ -35,10 +35,14 @@ struct Result {
   int iterations = 0;
   Eigen::VectorXd charges;          // by atom
   Eigen::VectorXd orbitalEnergies;  // hartree
+  Eigen::VectorXd occupations;      // both spins together
+  Eigen::Vector3d dipole{0, 0, 0};  // e bohr, about the origin of the coordinates
   double gap = 0;                   // hartree
   Eigen::Matrix3Xd gradient;        // hartree/bohr, if asked for
 };
 
-// Throws std::runtime_error for an element without parameters.
-Result singlePoint(const Molecule& mol, const Options& opt = {});
+// Throws std::runtime_error for an element without parameters. state: the
+// charges and moments to start from (used if their number fits), and afterwards
+// the ones found; a neighbouring geometry then needs fewer iterations.
+Result singlePoint(const Molecule& mol, const Options& opt = {}, Eigen::VectorXd* state = nullptr);
 }  // namespace eccextb

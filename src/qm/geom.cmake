@@ -1,8 +1,14 @@
-# The molecule and the geometry optimiser, which need nothing but Eigen: one
-# library for ecce-qm and ecce-xtb. The caller provides Eigen3::Eigen.
+# The molecule, the geometry optimiser, the vibrations and their output, which
+# need nothing but Eigen: one library for ecce-qm and ecce-xtb. The caller
+# provides Eigen3::Eigen and, if there is one, OpenMP::OpenMP_CXX.
 if(NOT TARGET eccegeom)
-  add_library(eccegeom STATIC ${CMAKE_CURRENT_LIST_DIR}/molecule.cpp ${CMAKE_CURRENT_LIST_DIR}/optimizer.cpp)
+  add_library(eccegeom STATIC ${CMAKE_CURRENT_LIST_DIR}/molecule.cpp ${CMAKE_CURRENT_LIST_DIR}/optimizer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/vibration.cpp ${CMAKE_CURRENT_LIST_DIR}/geomout.cpp)
+  target_include_directories(eccegeom PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../include)
   set_target_properties(eccegeom PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_compile_features(eccegeom PUBLIC cxx_std_17)
   target_link_libraries(eccegeom PUBLIC Eigen3::Eigen)
+  if(TARGET OpenMP::OpenMP_CXX)
+    target_link_libraries(eccegeom PUBLIC OpenMP::OpenMP_CXX)
+  endif()
 endif()

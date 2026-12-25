@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: ECL-2.0
-// ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--etemp K] [--grad] [--no-multipoles] [--no-dispersion]
+// ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--etemp K] [--grad] [--opt [normal|tight]] [--hess]
+//          [--ecce] [--xyz FILE] [--no-multipoles] [--no-dispersion]
 #include "gfn2.hpp"
+#include "run.hpp"
 
 #include <cstdio>
 #include <cstring>
+#include <iostream>
 #include <stdexcept>
 
 int main(int argc, char** argv) try {
@@ -11,6 +14,8 @@ int main(int argc, char** argv) try {
   std::string file;
   int charge = 0, unpaired = -1;
   Options opt;
+  RunOptions run;
+  bool report = false;
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     const auto value = [&] {
@@ -21,15 +26,23 @@ int main(int argc, char** argv) try {
     else if (a == "--uhf") unpaired = std::stoi(value());
     else if (a == "--etemp") opt.temperature = std::stod(value());
     else if (a == "--grad") opt.gradient = true;
+    else if (a == "--opt") {
+      report = run.optimize = true;
+      if (i + 1 < argc && (!std::strcmp(argv[i + 1], "tight") || !std::strcmp(argv[i + 1], "normal")))
+        run.convergence = argv[++i];
+    } else if (a == "--hess") report = run.frequencies = true;
+    else if (a == "--ecce") report = true;  // a single point in the form of --opt and --hess
+    else if (a == "--xyz") run.xyzFile = value();
     else if (a == "--no-multipoles") opt.multipoles = false;
     else if (a == "--no-dispersion") opt.dispersion = false;
     else if (a[0] != '-' && file.empty()) file = a;
     else throw std::runtime_error("unknown option " + a);
   }
-  if (file.empty()) throw std::runtime_error("usage: ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--grad]");
+  if (file.empty()) throw std::runtime_error("usage: ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--grad] [--opt [tight]] [--hess] [--xyz OUT.xyz]");
   Molecule mol = readXyz(file);
   mol.charge = charge;
   mol.unpaired = unpaired;
+  if (report) return runAndReport(mol, opt, run, std::cout);
   const Result r = singlePoint(mol, opt);
   const Energies& e = r.e;
   std::printf("%-22s %18.12f Eh\n", "total energy", e.total());

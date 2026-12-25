@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: ECL-2.0
 #include "gfn2.hpp"
 #include "gradient.hpp"
+#include "orbitals.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -53,6 +54,14 @@ VectorXd mix(std::deque<VectorXd>& xs, std::deque<VectorXd>& rs, double damp) {
   }
   return x + damp * r;
 }
+
+// c f c^T, from the columns that hold electrons.
+MatrixXd density(const MatrixXd& c, const VectorXd& f) {
+  int n = int(f.size());
+  while (n > 0 && std::abs(f[n - 1]) < 1e-17) --n;
+  const MatrixXd half = c.leftCols(n) * f.head(n).asDiagonal();
+  return half * c.leftCols(n).transpose();
+}
 }  // namespace
 
 Result iterate(const Model& model, Density& d) {
@@ -67,31 +76,55 @@ Result iterate(const Model& model, Density& d) {
   res.e.repulsion = model.repulsion();
   const double kt = opt.temperature * kBoltzmann;
   VectorXd x = VectorXd::Zero(model.shells.size() + 9 * mol.size()), v;
+  if (d.x.size() == x.size()) x = d.x;
   std::deque<VectorXd> xs, rs;
+  Orbitals orbitals(model.ints.s);
+  // Whether the last diagonalisation left the frontier orbitals so far apart
+  // that every occupation is 0 or 1 and only the occupied space matters.
+  bool gapped = false;
+  double change = 1;
+  int turns = 0;
   while (res.iterations < opt.maxIterations && !res.converged) {
     ++res.iterations;
     Energies unused;
     model.evaluate(x, unused, v);
-    const Eigen::GeneralizedSelfAdjointEigenSolver<MatrixXd> eig(model.fock(v), model.ints.s);
-    if (eig.info() != Eigen::Success) throw std::runtime_error("the orbitals could not be found");
-    VectorXd fa, fb;
-    res.orbitalEnergies = eig.eigenvalues();
     const double ha = 0.5 * (nelec + unpaired), hb = 0.5 * (nelec - unpaired);
-    res.e.entropy = occupy(res.orbitalEnergies, ha, kt, fa) + occupy(res.orbitalEnergies, hb, kt, fb);
-    const MatrixXd& c = eig.eigenvectors();
-    const MatrixXd p = c * (fa + fb).asDiagonal() * c.transpose();
+    const int homo = int(ha) - 1;
+    const MatrixXd f = model.fock(v);
+    // Turning follows the occupied orbitals even when others have become lower,
+    // so a diagonalisation comes first, last and now and then between.
+    const bool turned = gapped && change < 0.1 && change > opt.tolerance && turns < 8 &&
+                        res.iterations < opt.maxIterations && orbitals.turn(f, homo + 1, 1e-3 * change);
+    turns = turned ? turns + 1 : 0;
+    VectorXd fa, fb;
+    if (turned) {
+      fa = VectorXd::Zero(f.rows());
+      fa.head(homo + 1).setOnes();
+      fb = fa;
+    } else {
+      orbitals.diagonalise(f);
+      res.orbitalEnergies = orbitals.energies();
+      res.e.entropy = occupy(res.orbitalEnergies, ha, kt, fa) + occupy(res.orbitalEnergies, hb, kt, fb);
+      gapped = unpaired == 0 && homo >= 0 && homo + 1 < f.rows() &&
+               res.orbitalEnergies[homo + 1] - res.orbitalEnergies[homo] > 50 * kt;
+    }
+    const MatrixXd& c = orbitals.c();
+    const MatrixXd p = density(c, fa + fb);
     const VectorXd out = model.populations(p);
-    res.converged = (out - x).cwiseAbs().maxCoeff() < opt.tolerance;
+    change = (out - x).cwiseAbs().maxCoeff();
+    res.converged = !turned && change < opt.tolerance;
     // The energy of the density just found: its error is of second order in
     // what is left to converge.
     if (res.converged || res.iterations == opt.maxIterations) {
       model.evaluate(out, res.e, v);
       d.p = p;
-      d.w = c * (fa + fb).cwiseProduct(res.orbitalEnergies).asDiagonal() * c.transpose();
+      d.w = density(c, (fa + fb).cwiseProduct(res.orbitalEnergies));
       d.x = out;
       res.e.hueckel = p.cwiseProduct(model.h0).sum();
       res.charges = model.atomCharges(out);
-      const int homo = int(ha) - 1;
+      res.occupations = fa + fb;
+      res.dipole = mol.xyz * res.charges;
+      for (int a = 0; a < mol.size(); ++a) res.dipole += out.segment<3>(model.shells.size() + 9 * a);
       if (homo >= 0 && homo + 1 < p.rows())
         res.gap = res.orbitalEnergies[homo + 1] - res.orbitalEnergies[homo];
       break;
@@ -104,12 +137,14 @@ Result iterate(const Model& model, Density& d) {
   return res;
 }
 
-Result singlePoint(const Molecule& mol, const Options& opt) {
+Result singlePoint(const Molecule& mol, const Options& opt, VectorXd* state) {
   if (mol.size() == 0) throw std::runtime_error("no atoms");
   Density d;
+  if (state) d.x = *state;
   const Model model(mol, opt);
   Result res = iterate(model, d);
   if (opt.gradient) res.gradient = totalGradient(model, d);
+  if (state) *state = std::move(d.x);
   return res;
 }
 }  // namespace eccextb
