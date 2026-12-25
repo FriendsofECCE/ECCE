@@ -509,6 +509,39 @@ int main()
     check(g.average("gmx-etot", a, sd) && a == -65600 && sd == 41, "gmx: average() reads the total energy");
   }
 
+  // Stages that say only that they are under way (#970).
+  {
+    JobProgress g;
+    g.parse("load running=yes\n");
+    vector<JobProgress::Block> b = g.running(0);
+    check(b.size() == 1 && b[0].title == "Loading the model" &&
+          b[0].lines.size() == 1 && b[0].lines[0] == "running", "load: running");
+    check(g.shortLine() == "Loading the model", "load: table cell");
+    check(g.running(0, true).empty(), "load: gone at the end");
+    g.parse("load running=yes done=yes\nenergy running=yes\n");
+    b = g.running(0);
+    check(b.size() == 1 && b[0].title == "Energy" && b[0].lines[0] == "running",
+          "energy: running, the loading is gone");
+    g.parse("energy running=yes energy=-0.50645811 done=yes\n");
+    b = g.running(0, true);
+    check(b.size() == 1 && b[0].lines[0] == "E = \xe2\x88\x92" "0.506458 Eh", "energy: done");
+    g.parse("freq kind=numerical est=12.50\n");
+    b = g.running(0);
+    check(b[0].lines.size() == 2 && b[0].lines[0] == "numerical Hessian" &&
+          b[0].lines[1] == "estimated total time (min) 12.5", "numerical Hessian: estimate");
+    check(g.running(0, true)[0].lines.empty(), "numerical Hessian: no estimate at the end");
+    g.parse("scf cycle=9 energy=-92.2\nirc point=3/12 direction=forward eta=600 "
+            "maxgrad=0.03/0.002\n");
+    check(g.shortLine() == "IRC 3/12", "irc: table cell");
+    b = g.running(0);
+    check(b.back().title == "Reaction path (IRC)" && b.back().bar &&
+          b.back().lines[0] == "point 3 of 12, forward \xc2\xb7 about 10 min left" &&
+          b.back().criteria.size() == 1, "irc: point, direction, time left");
+    g.parse("irc point=24 done=yes\n");
+    check(g.running(0, true)[0].lines[0] == "point 24" &&
+          g.summary(true).back() == "Reaction path (IRC): 24 points", "irc: at the end");
+  }
+
   // TS search from two ends (#1480): the path, then what was found about it.
   {
     JobProgress g;

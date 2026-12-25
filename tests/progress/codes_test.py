@@ -15,6 +15,7 @@ sanitised) in tests/progress/fixtures/<code>/ or tests/parsers/fixtures/.
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -87,8 +88,29 @@ def hist_len(stages, name):
 CASES = []
 
 
-def case(name, desc, out, want, hist=None, out2=None):
-    CASES.append((name, desc, out, want, hist or {}, out2))
+def case(name, desc, out, want, hist=None, out2=None, until=None, before=""):
+    CASES.append((name, desc, out, want, hist or {}, out2, until, before))
+
+
+def running(name, desc, out, until, want, hist=None, nth=1, before=""):
+    """The same output as a running job has it: it ends with the nth line that
+    matches `until`."""
+    case(name + " (running)", desc, out, want, hist, None, (until, nth), before)
+
+
+def cut(out, until, before, work):
+    """A copy of `out` in `work`, cut off as `running` says."""
+    pattern, nth = until
+    path = os.path.join(work, "cut" + os.path.splitext(out)[1])
+    with open(out, "rb") as fh, open(path, "wb") as to:
+        to.write(before.encode())
+        for line in fh:
+            to.write(line)
+            if re.search(pattern.encode(), line):
+                nth -= 1
+                if nth == 0:
+                    return path
+    raise SystemExit("%s: no line matches %r" % (out, pattern))
 
 
 def fx(code, name):
@@ -270,9 +292,27 @@ case("mlp md (water, NVT, 40 steps)", "mlp.desc", fx("mlp", "water_md.mlpout"),
      {"md": (5, 5)})
 # An Energy or Vibration run has no steps, so no Optimisation block.
 case("mlp energy: no optimisation", "mlp.desc", fx("mlp", "water_energy.mlpout"),
-     {"!opt": {}, "!md": {}})
+     {"!opt": {}, "!md": {}, "!freq": {},
+      "energy": {"energy": "-0.50645811", "done": "yes"}})
 case("mlp vibration: no optimisation", "mlp.desc", fx("mlp", "water_vib.mlpout"),
-     {"!opt": {}})
+     {"!opt": {}, "!energy": {},
+      "freq": {"kind": "numerical", "point": "9/9", "real": "3", "imaginary": "0",
+               "done": "yes"}})
+LOADING = "Loading the model medium-mpa-0\n"
+running("mlp loading the model", "mlp.desc", fx("mlp", "water_vib.mlpout"),
+        r"UserWarning", {"load": {"running": "yes"}, "!freq": {}}, before=LOADING)
+running("mlp energy", "mlp.desc", fx("mlp", "water_energy.mlpout"), r"^Run type:",
+        {"load": {"done": "yes"}, "energy": {"running": "yes"}}, before=LOADING)
+running("mlp vibration, before the first displacement", "mlp.desc",
+        fx("mlp", "water_vib.mlpout"), r"^Hessian:",
+        {"freq": {"kind": "numerical", "point": "0/9"}})
+running("mlp vibration", "mlp.desc", fx("mlp", "water_vib.mlpout"), r"^Displacement 5 of",
+        {"freq": {"kind": "numerical", "point": "5/9"}, "!opt": {}})
+running("mlp geometry", "mlp.desc", fx("mlp", "water_opt.mlpout"), r"^  Fmax", {
+        "opt": {"step": "2", "energy": has("-0.5"), "grad": lambda v: v.endswith("/0.01")}},
+        {"opt": (3, 3)}, nth=3)
+running("mlp md", "mlp.desc", fx("mlp", "water_md.mlpout"), r"^MD step ",
+        {"md": {"point": "20/40", "time": "0.0100"}}, nth=3)
 
 case("qe relax (pw.x 6.7)", "qe.desc", fx("qe", "h2o_relax.pwout"),
      {"opt": {"istep": "3", "converged": "yes", "maxgrad": lambda v: "/" not in v},
@@ -325,8 +365,11 @@ case("gromacs prepare (Trp-cage, 2025.2)", "gromacs.desc",
                   "a": "4.392", "alpha": "60.00", "gamma": "90.00"}})
 
 
-def run_case(name, desc, out, want, hist, out2):
-    n, stages, text = replay(os.path.join(PARSERS, desc), out, "ALL", out2)
+def run_case(name, desc, out, want, hist, out2, until, before):
+    with tempfile.TemporaryDirectory(prefix="ecce-progress-cut-") as work:
+        if until:
+            out = cut(out, until, before, work)
+        n, stages, text = replay(os.path.join(PARSERS, desc), out, "ALL", out2)
     # A case that only forbids stages may rightly produce no snapshot.
     absent_only = all(st.startswith("!") for st in want) and not hist
     check(n is not None and (n >= 1 or absent_only),

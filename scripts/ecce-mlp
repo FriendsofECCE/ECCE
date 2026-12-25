@@ -340,6 +340,8 @@ def main():
         fail("relax=cell needs a periodic structure; this one has no cell")
 
     start = time.time()
+    # As ecce-mlp-driver: without a line the run looks dead while it loads.
+    say("Loading the model %s" % opts.get("model", "medium-mpa-0"))
     calc, name, version, licence = make_calculator(opts)
     atoms.calc = calc
 
