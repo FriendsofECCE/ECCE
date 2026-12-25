@@ -5693,6 +5693,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_login_wait_notices PROPERTIES TIMEOUT 1500
                        SKIP_RETURN_CODE 77)
+  # The same through a central server's broker, and another user's (#193).
+  add_test(NAME apps_login_wait_notices_central
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/login_wait_notices_test.py
+                   --central
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_login_wait_notices_central PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # A node whose folder was renamed outside ECCE says so (#683).
   add_test(NAME apps_organizer_missing_node
            COMMAND ${PYTHON3_EXECUTABLE}
