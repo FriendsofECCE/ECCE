@@ -18,8 +18,6 @@ SHELL = {
     # Fixed text, nothing from a user in it.
     "src/apps/gateway/Gateway.C": (2, "stops the session's services"),
     "src/apps/organizer/CalcMgr.C": (3, "the same, and a test hook that reads the environment"),
-    # Still to move.
-    "src/wxgui/wxdialogs/WxDavAuth.C": (1, "account set-up; the name is checked first"),
 }
 
 # Ecce::readCommand and Ecce::runCommand: a command line, on Linux for sh.
