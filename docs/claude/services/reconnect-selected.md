@@ -77,7 +77,10 @@ folder (`Launch::runFolderHolds`: it is there, and still has a main output
 that ECCE holds) and copies the monitor files before it deletes properties
 and outputs, right before `startJobStore`. A folder cleaned up by the cluster
 therefore costs nothing; an ended job then keeps its state, an active one
-waits. Test: `tests/launch/reconnect_keeps_results_test.py`.
+waits. The main output is looked for under every name it can have on the host
+(`OutputCopyCheck::hostNames`: suffix mapping, batch number). A submitted,
+running or waiting job without any is reconnected, and the stored results stay
+until its files replace them. Test: `tests/launch/reconnect_keeps_results_test.py`.
 
 **One reconnect at a time.** `WaitingJobs::watched()` is true only once the new
 `eccejobmaster` runs; the login and the copy before it take seconds, and two
@@ -91,7 +94,9 @@ on without the lock: a folder that cannot be locked must not stop a launch.
 `.ecce.before`, a list of the folder before the job. `runFolderHolds` refuses
 another job's id and says it can't tell when there is none (a folder of an
 older ECCE); the store never writes the id into a folder without the file, or
-a Reconnect would claim a later job's folder. Wildcard outputs (`*.cube`,
-`*.pdos`, `results.h5`) that are older than the list and unchanged in it are
-left out (`ofEarlierRun`), except finished umbrella windows (`wNN_*`). Time
-alone is not enough: the clock of a node may be behind.
+a Reconnect would claim a later job's folder. A file that is unchanged in the
+list (inode, size, full time) is still stored: ECCE can't know that it is
+unwanted. The run log and `runStatusReason` name it as maybe old
+(`noteEarlier`), the state stays; finished umbrella windows (`wNN_*`) are not
+named. Don't turn this into leaving files out: a failed second launch lists
+the first job's results too.

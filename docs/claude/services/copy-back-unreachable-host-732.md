@@ -31,9 +31,11 @@ replaces it, even a generic "(exit code N)" one.
 
 After the copy the store asks the run folder for the sizes of all files it
 wanted, wildcards too (`askHostSizes`, on the monitor's login, never a new
-one), copies short or missing ones again one by one, stores what is whole and
-names the rest in `runStatusReason` (Unsuccessful, for every code). Fresh
+one; one `stat` for all), copies short or missing ones again one by one the
+same way as the first time (`copyOutputs`), stores what is whole and names the
+rest in `runStatusReason` (Unsuccessful, for every code). Files that ECCE
+copies but doesn't store (`storedByPattern`) are not missed. Fresh
 sizes matter: a file the code rewrote or removed after the monitor's message
-is no fault. When the host cannot be asked and the copy failed, the reason
-says that the output files were not copied. Test:
+is no fault. When the host cannot be asked and the copy failed, what
+arrived is stored and the reason says that its last file may be cut off. Test:
 `tests/launch/copy_back_short_test.py`.

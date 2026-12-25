@@ -129,8 +129,11 @@ def main():
             if "new.cube" in cubes():
                 break
             time.sleep(1)
-        check(cubes() == ["new.cube", "same.cube"],
-              "only this job's cube files are stored (%s)" % cubes())
+        check(cubes() == ["new.cube", "old.cube", "same.cube"],
+              "every cube file is stored (%s)" % cubes())
+        why = s.reason_of(url) or ""
+        check("old.cube was in the folder before this run and may be old" in why,
+              "the note names the one the job left alone (%s)" % why)
 
         display = xdisplay.Display().__enter__()
         genv = s.env({"DISPLAY": display.name,

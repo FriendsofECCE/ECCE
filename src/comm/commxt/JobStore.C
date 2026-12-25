@@ -132,8 +132,12 @@ static std::map<string, long long> gHostSize;
 static bool gHostSizeFinal = false;
 // Files in the run folder from before the launch that this job left alone.
 static std::map<string, long long> gEarlier;
+// Those of them that were stored.
+static vector<string> gMaybeOld;
+// The copy failed and the host could not be asked what it has.
+static bool gCopyFailed = false;
 static bool copyOutputs(const vector<string>& files, const string& calcdir,
-                        string& err);
+                        string& err, bool newLogin = true);
 
 enum LogModeJobStore
 {
@@ -156,6 +160,8 @@ void calcUpdateState(ResourceDescriptor::RUNSTATE state);
 int cleanup(int exitStatus);
 static void propertiesStorePending();
 static void noteNotStored(const string& name, const string& why);
+static string storedName(const string& name);
+static string maybeOldNote(size_t most);
 static void forgetNotStored(const string& name);
 static string oneLine(string text);
 static void resultsFileStore();
@@ -736,32 +742,7 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
     // If a match is found then rename fileName
     // so that when stored on dav server it will be correctly
     // mime-typed.
-    string newFileName = fileName;
-    const JCode *codeCap = calculation->application();
-    map<string, string> suffixMapping = codeCap->getSuffixMapping();
-    map<string, string>::iterator mapIt = suffixMapping.begin();
-    while (mapIt != suffixMapping.end()) {
-
-      string fromSuffix = mapIt->first;
-      string toSuffix = mapIt->second;
-      string fileNameSuffix = "";
-      string fileNameBase = "";
-
-      // get suffix and base of fileName
-      if ((fileName.rfind(".") != (fileName.size() - 1)) &&
-          (fileName.rfind(".") != string::npos))  {
-        fileNameSuffix = fileName.substr(fileName.rfind(".")+1, fileName.size() -1);
-        if (fileName.rfind(".") != 0) {
-          fileNameBase = fileName.substr(0, fileName.rfind(".")+1);
-        }
-      }
-      // Found a match - rename file
-      if (fromSuffix == fileNameSuffix) {
-        newFileName = fileNameBase + toSuffix;
-      }
-      mapIt++;
-    }
-
+    const string newFileName = storedName(fileName);
 
     try {
        if (calculation->putOutputFile(newFileName, &ifs)) {
@@ -1432,6 +1413,7 @@ int cleanup(int exitStatus)
     }
 
     if (wasComplete && !incomplete.empty()) {
+      if (!gMaybeOld.empty()) incomplete += " " + maybeOldNote(3);
       recordStatusReason(incomplete);
     } else if (endState == ResourceDescriptor::STATE_UNSUCCESSFUL) {
       // By now interactGetFiles() (called from run(), before cleanup())
@@ -1506,6 +1488,8 @@ int cleanup(int exitStatus)
                       gSchedulerErrFile, tmpStorage + "/" + gSchedulerErrFile);
       if (!incomplete.empty())
         reason += " " + incomplete;
+      if (!gMaybeOld.empty())
+        reason += " " + maybeOldNote(3);
 
       recordStatusReason(reason);
     } else if ((endState == ResourceDescriptor::STATE_FAILED ||
@@ -1533,6 +1517,8 @@ int cleanup(int exitStatus)
       // An import stays Loaded; what is missing is shown as its warning.
       if (!notStored.empty())
         warn += (warn.empty() ? "" : " ") + notStored;
+      if (!gMaybeOld.empty())
+        warn += (warn.empty() ? "" : " ") + maybeOldNote(3);
       string held;
       if (heldValuesCheck(endState, held)) warn = HeldValues::with(warn, held);
       recordStatusReason(warn);
@@ -2105,9 +2091,9 @@ void fileAdd(int callCount, bool dbStoreContents, bool dbStoreName,
 
 
 // Copy files (full paths on the compute host) into calcdir, over the
-// monitor's login when there is one, else a new login.
+// monitor's login when there is one, else a new login if that is allowed.
 static bool copyOutputs(const vector<string>& files, const string& calcdir,
-                        string& err)
+                        string& err, bool newLogin)
 {
   bool status = false;
   RefMachine* refMachine = RefMachine::refLookup(cpServerRef);
@@ -2132,7 +2118,8 @@ static bool copyOutputs(const vector<string>& files, const string& calcdir,
     status = remoteconn->copyOnLogin(false, files, calcdir, err);
     if (!status)
       logMessage("File System", "Copy over the monitor's login failed (" +
-                 err + "); logging in again to copy");
+                 err + ")" + (newLogin ? "; logging in again to copy" : ""));
+    if (!newLogin) return status;
   }
   if (!status)
     status = RCommand::get(err, cpServerName, cpRemoteShell, cpUserName, "",
@@ -2142,6 +2129,13 @@ static bool copyOutputs(const vector<string>& files, const string& calcdir,
 
 
 static bool isWindowResult(const string& name);
+
+// Its name in the calculation, which the code's suffix mapping may change.
+static string storedName(const string& name)
+{
+  const JCode* jc = calculation->application();
+  return jc ? OutputCopyCheck::storedName(name, jc->getSuffixMapping()) : name;
+}
 
 // The sizes in the run folder now, of the files the patterns match, over the
 // monitor's login; no new login is made for it.  False: the host was not asked.
@@ -2155,7 +2149,7 @@ static bool askHostSizes(const vector<string>& patterns)
   std::map<string, long long> sizes;
   if (!remoteconn->execout(
           OutputCopyCheck::sizesScript(RCommand::quotePath(cpRemoteDir), list),
-          out, "", 60) ||
+          out, "", 120) ||
       !OutputCopyCheck::readSizes(out, sizes))
     return false;
   // A main output that the monitor saw and that is gone now is still missed.
@@ -2167,17 +2161,36 @@ static bool askHostSizes(const vector<string>& patterns)
   gHostSizeFinal = true;
   if (!remoteconn->execout(
           OutputCopyCheck::earlierScript(RCommand::quotePath(cpRemoteDir), list),
-          out, "", 60) ||
+          out, "", 120) ||
       !OutputCopyCheck::readSizes(out, gEarlier))
     gEarlier.clear();
   return true;
 }
 
 
-// A finished umbrella window from an earlier run in the folder is wanted.
-static bool ofEarlierRun(const string& name)
+// Remembers a stored file that the job left as it was before.  A finished
+// umbrella window from an earlier run is wanted, so it is not named.
+static void noteEarlier(const string& name)
 {
-  return gEarlier.count(name) != 0 && !isWindowResult(name);
+  if (gEarlier.count(name) == 0 || isWindowResult(name)) return;
+  for (size_t i = 0; i < gMaybeOld.size(); i++)
+    if (gMaybeOld[i] == name) return;
+  gMaybeOld.push_back(name);
+}
+
+
+// The sentence about them, with at most so many names; "" without any.
+static string maybeOldNote(size_t most)
+{
+  if (gMaybeOld.empty()) return "";
+  string ret;
+  for (size_t i = 0; i < gMaybeOld.size() && i < most; i++)
+    ret += (i ? ", " : "") + gMaybeOld[i];
+  if (gMaybeOld.size() > most)
+    ret += " and " + std::to_string(gMaybeOld.size() - most) +
+           " more (see the run log)";
+  return ret + (gMaybeOld.size() == 1 ? " was" : " were") +
+         " in the folder before this run and may be old.";
 }
 
 
@@ -2197,7 +2210,7 @@ static bool isWindowResult(const string& name)
 // rewrite or remove a file after its size was sent.
 static bool arrivedShort(const string& name)
 {
-  if (!gHostSizeFinal &&
+  if (!gHostSizeFinal && !gCopyFailed &&
       (!isWindowResult(name) || !UmbrellaWindows::runsAll(calculation))) return false;
   std::map<string, long long>::const_iterator h = gHostSize.find(name);
   if (h == gHostSize.end() || h->second < 0) return false;
@@ -2209,13 +2222,15 @@ static bool arrivedShort(const string& name)
       : "arrived short: " + std::to_string(local) + " of " + std::to_string(host) + " bytes";
   logErr("File Copy", name + " not stored: " + why);
   SFile *stored = TempStorage::getTempFile();
-  const EcceURL url = calculation->getURL().getChild("Outputs").getChild(name);
+  const string kept = storedName(name);
+  const EcceURL url = calculation->getURL().getChild("Outputs").getChild(kept);
   const bool had = calculation->getAnyFile(url, stored) != 0;
   if (had && OutputCopyCheck::localSize(stored->path()) == host) {
-    forgetNotStored(name);
+    forgetNotStored(kept);
   } else {
-    if (had) calculation->putOutputFile(name, 0);
-    noteNotStored(name, why);
+    // After a failed copy the monitor's size is no proof against an old copy.
+    if (had && gHostSizeFinal) calculation->putOutputFile(kept, 0);
+    noteNotStored(kept, why);
   }
   stored->remove();
   delete stored;
@@ -2420,14 +2435,16 @@ void interactGetFiles(void)
         if (!copyOutputs(again, calcdir, err2))
           logErr("File Copy", "The second copy failed: " + err2);
       } else {
-        // One by one, on the login that just answered.
+        // One by one: a file that can't be read ends the copy of the others.
+        // Each new login may ask for a code, so only a few may fail.
+        int logins = 3;
         for (size_t k = 0; k < again.size() && remoteconn->isOpen(); k++) {
           const vector<string> one(1, again[k]);
-          if (!(remoteconn->sshBackend() != "" ?
-                    remoteconn->copyOnLogin(false, one, calcdir, err2) :
-                    remoteconn->shellget(one, calcdir)))
-            logErr("File Copy", "The second copy of " + again[k] + " failed" +
-                   (err2.empty() ? "" : ": " + err2));
+          err2 = "";
+          if (copyOutputs(one, calcdir, err2, logins > 0)) continue;
+          logins--;
+          logErr("File Copy", "The second copy of " + again[k] + " failed" +
+                 (err2.empty() ? "" : ": " + err2));
         }
       }
     }
@@ -2435,6 +2452,21 @@ void interactGetFiles(void)
       // What arrived whole is stored below, what did not is named.
       logErr("File Copy", "The copy of the output files failed: " + copyErrMessage);
       status = true;
+    } else if (!status) {
+      // Nobody can say what is whole, but what arrived is kept, and named.
+      for (size_t k = 0; k < patterns.size() && !gCopyFailed; k++) {
+        string listing;
+        gCopyFailed = localconn->execout("\\ls -d -- " +
+                          RCommand::quoteGlob(patterns[k]), listing) &&
+                      !listing.empty();
+      }
+      if (gCopyFailed) {
+        logErr("File Copy", "The copy of the output files failed: " + copyErrMessage);
+        noteNotStored("some output files", "the copy from " + cpServerName +
+                      " failed; what arrived is stored, but its last file may "
+                      "be cut off");
+        status = true;
+      }
     }
   }
 
@@ -2512,6 +2544,7 @@ void interactGetFiles(void)
 
     if ((fi->dbStoreName || fi->dbStoreContents) &&
         !arrivedShort(fi->fileName) && fi->dbStoreName) {
+      noteEarlier(fi->fileName);
       // store file name in database
       calcPutOutFileName(fi->fileName, fi->parseType);
     }
@@ -2524,16 +2557,13 @@ void interactGetFiles(void)
   //  One ls per pattern: ls exits non-zero when any of its patterns matches
   //  nothing, and execout then drops the files the others did match.
   string lsout, fileName;
-  string storedExtra, earlier;
+  string storedExtra;
   auto storeMatches = [&](const char* pattern) {
     if (!localconn->execout(string("\\ls -d -- ") + pattern, lsout)) return;
     StringTokenizer files(lsout, "\n\r");
     while (!(fileName=files.next()).empty()) {
-      if (ofEarlierRun(fileName)) {
-        earlier += " " + fileName;
-        continue;
-      }
       if (arrivedShort(fileName)) continue;
+      noteEarlier(fileName);
       calcPutOutFileName(fileName, "");
       storedExtra += " " + fileName;
     }
@@ -2544,12 +2574,16 @@ void interactGetFiles(void)
   storeMatches("results.h5");
   mdAnalysisFallback(parsedMd);
   // A file of these patterns that did not arrive at all is in no local list.
+  // Only what ECCE stores is missed: the copy also brings files it does not.
   if (gHostSizeFinal)
     for (const auto& h : gHostSize) {
       bool named = false;
       for (fi = filesToGet.list; fi && !named; fi = fi->next)
         named = fi->fileName == h.first;
-      if (!named && !ofEarlierRun(h.first)) (void)arrivedShort(h.first);
+      if (!named && OutputCopyCheck::storedByPattern(
+                        h.first, cpMdStoreTrj == "server",
+                        cpRxnMetadynamicsTask == "yes"))
+        (void)arrivedShort(h.first);
     }
 
   //  The auxiliary output a code asks to keep (ORCA's .gbw).  Only a
@@ -2559,15 +2593,19 @@ void interactGetFiles(void)
     string retain;
     string only;
     if (jc != 0 && jc->get_string("RetainOutputFile", only) && !only.empty()) {
-      if (!arrivedShort(only) && localconn->exists(tmpStorage + "/" + only))
+      if (!arrivedShort(only) && localconn->exists(tmpStorage + "/" + only)) {
+        noteEarlier(only);
         calcPutOutFileName(only, "");
+      }
     } else if (jc != 0 && jc->get_string("RetainAuxiliaryOutput", retain) &&
         retain == "yes") {
       vector<TypedFile> aux = jc->getCodeFiles(JCode::AUXILIARY_OUTPUT);
       for (size_t a = 0; a < aux.size(); a++) {
         if (!aux[a].name().empty() && !arrivedShort(aux[a].name()) &&
-            localconn->exists(tmpStorage + "/" + aux[a].name()))
+            localconn->exists(tmpStorage + "/" + aux[a].name())) {
+          noteEarlier(aux[a].name());
           calcPutOutFileName(aux[a].name(), "");
+        }
       }
     }
   }
@@ -2579,9 +2617,8 @@ void interactGetFiles(void)
   logMessage("File Copy", storedExtra.empty()
              ? string("No cube, PDOS or other wildcard output files arrived")
              : "Wildcard output files stored:" + storedExtra);
-  if (!earlier.empty())
-    logMessage("File Copy", "Left out, in the run folder since before this "
-               "job:" + earlier);
+  if (!gMaybeOld.empty())
+    logMessage("File Copy", maybeOldNote(gMaybeOld.size()));
 
   if (cpMdStoreTrj != "none") {
     bool uploadTrj = false;
@@ -2590,9 +2627,12 @@ void interactGetFiles(void)
     if (localconn->execout("\\ls -d -- *.trj", lsout)) {
       StringTokenizer trjFiles(lsout, "\n\r");
       while (!(fileName=trjFiles.next()).empty()) {
-        if (cpMdStoreTrj == "server")
-          calcPutOutFileName(fileName, "");
-        else
+        if (cpMdStoreTrj == "server") {
+          if (!arrivedShort(fileName)) {
+            noteEarlier(fileName);
+            calcPutOutFileName(fileName, "");
+          }
+        } else
           uploadTrj = true;
       }
     }
@@ -2600,9 +2640,12 @@ void interactGetFiles(void)
     if (localconn->execout("\\ls -d -- *.rst", lsout)) {
       StringTokenizer rstFiles(lsout, "\n\r");
       while (!(fileName=rstFiles.next()).empty()) {
-        if (cpMdStoreTrj == "server")
-          calcPutOutFileName(fileName, "");
-        else
+        if (cpMdStoreTrj == "server") {
+          if (!arrivedShort(fileName)) {
+            noteEarlier(fileName);
+            calcPutOutFileName(fileName, "");
+          }
+        } else
           uploadRst = true;
       }
     }
@@ -2610,9 +2653,12 @@ void interactGetFiles(void)
     if (localconn->execout("\\ls -d -- *.pmf", lsout)) {
       StringTokenizer pmfFiles(lsout, "\n\r");
       while (!(fileName=pmfFiles.next()).empty()) {
-        if (cpMdStoreTrj == "server")
-          calcPutOutFileName(fileName, "");
-        else
+        if (cpMdStoreTrj == "server") {
+          if (!arrivedShort(fileName)) {
+            noteEarlier(fileName);
+            calcPutOutFileName(fileName, "");
+          }
+        } else
           uploadPmf = true;
       }
     }
