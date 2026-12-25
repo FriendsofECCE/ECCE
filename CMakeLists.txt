@@ -5304,6 +5304,17 @@ if(PYTHON3_EXECUTABLE)
     ${XercesC_LIBRARIES})
   install(TARGETS resourceTest RUNTIME DESTINATION libexec/tests COMPONENT client)
 
+  # A shipped example replaces only an untouched copy, once complete (#569).
+  add_executable(exampleCopyTest tests/filedsi/exampleCopyTest.C)
+  target_link_libraries(exampleCopyTest PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME example_copy
+           COMMAND exampleCopyTest ${CMAKE_CURRENT_SOURCE_DIR}/data/client/examples
+                   ${CMAKE_BINARY_DIR}/example-copy-test)
+  set_tests_properties(example_copy PROPERTIES TIMEOUT 120
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+
   # tests/filedsi -- FileEDSI (file:// storage, no Apache, #216) against a
   # temp directory, linked from the static libraries of build-cmake.
   #

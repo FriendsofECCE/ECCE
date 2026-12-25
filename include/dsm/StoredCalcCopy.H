@@ -3,6 +3,7 @@
 
 #include <string>
 
+class EcceURL;
 class Resource;
 
 /**
@@ -36,10 +37,18 @@ namespace StoredCalcCopy {
   // <name>.gz stands for <name>.
   bool gunzip(const std::string& src, std::string& out);
 
-  // Copy the tree at srcDir into project as calcName (a file X.gz as X).  On failure the
-  // partly made calculation is removed and why says what went wrong.
+  // True if the calculation is still the copy ECCE made of a stored one and
+  // of the same input as srcDir: stamped, never run, no file, property or
+  // annotation of the user's (note: the text ECCE gave it), the name the same
+  // in upper and lower case.  In doubt false, with the reason in why.
+  bool untouched(const EcceURL& calc, const std::string& srcDir,
+                 const std::string& note, std::string& why);
+  // Copy the tree at srcDir (<example>/stored/<calc>) into project as
+  // calcName (a file X.gz as X) and record its stamp.  It takes its name only
+  // when complete; with replace, a calculation of that name goes only then.
+  // On failure nothing is changed and why says what went wrong.
   bool copy(Resource *project, const std::string& srcDir,
-            const std::string& calcName, std::string& why);
+            const std::string& calcName, std::string& why,
+            bool replace = false);
 }
-
 #endif

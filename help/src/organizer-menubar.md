@@ -26,6 +26,9 @@ on its run state.
   a GROMACS simulation made outside ECCE.
 - **Open Example Calculations**: shows the example calculations that come
   with ECCE; see [Example calculations](example-calculations.md).
+  A newer version of ECCE replaces an example only if you have not changed or
+  run it. One that is yours is kept, and the message names it; to get the new
+  example as well, rename yours and open the set again.
 - **Export > Supporting Information...**: writes the selected calculations
   as one multi-structure XYZ file, with an optional CSV or LaTeX table; see
   [Export for Supporting Information](si-export.md).
