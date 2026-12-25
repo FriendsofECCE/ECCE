@@ -13,6 +13,7 @@
 #include "wx/dataview.h"
 #include "wx/filedlg.h"
 #include "wx/file.h"
+#include "wx/richmsgdlg.h"
 #include "wx/scrolwin.h"
 
 #include <cstdlib>
@@ -1507,6 +1508,20 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
                    wxFD_SAVE|wxFD_OVERWRITE_PROMPT);
   if (dlg.ShowModal() != wxID_OK) return;
 
+  bool logins = false;
+  for (size_t i = 0; i < p_serverRows.size(); ++i)
+    if (p_serverRows[i].kind != ServerRow::ADMIN &&
+        p_serverRows[i].type == "ecce" && !p_serverRows[i].username.empty())
+      logins = true;
+  if (logins) {
+    wxRichMessageDialog ask(this,
+        _("The file is made for giving to others: it has your machines, codes and data servers."),
+        _("Save Configuration"), wxOK|wxCANCEL);
+    ask.ShowCheckBox(_("Also save my user name on the data servers"), false);
+    if (ask.ShowModal() != wxID_OK) return;
+    logins = ask.IsCheckBoxChecked();
+  }
+
   JsonConfigurationProfile::Profile profile;
   for (size_t i = 0; i < p_serverRows.size(); ++i) {
     const ServerRow& row = p_serverRows[i];
@@ -1516,7 +1531,7 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     JsonConfigurationProfile::DataServer server;
     server.name = row.name;
     server.url = row.address;
-    server.username = row.username;
+    if (logins) server.username = row.username;
     server.tlsCertificatePem = readPinnedCertificate(server.url);
     profile.dataServers.push_back(server);
   }
@@ -1524,6 +1539,16 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
   profile.jobCreationCodes = CodeFactory::getMachineCodeNames();
   vector<string> leftOut;
   vector<string>* names = RefMachine::referenceNames(RefMachine::allMachines);
+  // A project of one machine can stand in a line of another.
+  vector<string> personal;
+  for (size_t i = 0; names != NULL && i < names->size(); ++i) {
+    MachinePreferences* prefs = MachinePreferences::lookup((*names)[i]);
+    if (prefs == NULL) continue;
+    personal.push_back(prefs->getUsername());
+    const vector<string> profiles = prefs->profileNames();
+    for (size_t j = 0; j < profiles.size(); ++j)
+      personal.push_back(prefs->getProfile(profiles[j]).account);
+  }
   for (size_t i = 0; names != NULL && i < names->size(); ++i) {
     if ((*names)[i] == "localhost") continue;
     SharedConfiguration::Personal own;
@@ -1533,6 +1558,9 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
       own.account = prefs->getAllocationAccount();
       own.runDirectory = prefs->getRemoteDirectory();
     }
+    for (size_t j = 0; j < personal.size(); ++j)
+      if (personal[j] != own.username && personal[j] != own.account)
+        own.others.push_back(personal[j]);
     JsonConfigurationProfile::ComputeResource resource;
     if (SharedConfiguration::collect((*names)[i], profile.jobCreationCodes,
                                      Ecce::realUser(), own, resource, leftOut))
@@ -1549,7 +1577,11 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     message.ShowModal();
     return;
   }
-  wxString saved = _("Configuration saved. It holds no passwords, and no user names or project numbers of the machines.");
+  wxString saved = _("Configuration saved. The passwords ECCE keeps, and your user names and projects on the machines, are not in it.");
+  saved += "\n" + wxString(logins
+      ? _("Your user name on the data servers is in it.")
+      : _("No user name for the data servers is in it."));
+  saved += "\n" + wxString(_("ECCE can't recognise every password in a command. Read the file before you give it to others."));
   if (!machinesLeftOut.empty())
     saved += "\n\n" + wxString(_("Left out:")) + "\n" + leftOutNote(machinesLeftOut);
   if (!leftOut.empty()) {

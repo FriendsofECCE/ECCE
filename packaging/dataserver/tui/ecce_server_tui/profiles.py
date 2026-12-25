@@ -44,8 +44,20 @@ class ProfileError(ValueError):
     pass
 
 
+# As shareable() in JsonConfigurationProfile.C, which also masks the shapes of
+# SecretMask.C: a profile is given to many people.
+_PROJECT = re.compile(
+    r"^[ \t]*#(?:SBATCH[ \t](?:.*[ \t])?-A|BSUB[ \t](?:.*[ \t])?-P|"
+    r"(?:PBS|MSUB|COBALT|\$)[ \t](?:.*[ \t])?-[AP])[ \t]*[^ \t\r\n]", re.MULTILINE)
+_PERSON = re.compile(
+    r"passphrase|private key|api_?key|group_list=|--project[= ]|--wckey[= ]|://[^/\s:]+:[^/\s]+@|"
+    r"[a-z0-9_.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}|"
+    r"\.ssh/|\bid_(?:rsa|dsa|ecdsa|ed25519)|\.(?:pem|ppk|p12|pfx|key)\b", re.IGNORECASE)
+
+
 def _sensitive(value: str) -> bool:
-    return bool(_SENSITIVE.search(_PLACEHOLDER.sub("", value)))
+    text = _PLACEHOLDER.sub("", value)
+    return bool(_SENSITIVE.search(text) or _PROJECT.search(text) or _PERSON.search(text))
 
 
 def _more_settings(raw: Any, allowed: set[str], label: str) -> list[dict[str, str]]:

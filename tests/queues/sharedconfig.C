@@ -84,11 +84,12 @@ int main(int argc, char** argv)
     return 0;
   }
   if (argc >= 3 && !strcmp(argv[1], "-answers")) return answers(argc, argv);
-  if (argc == 6 && !strcmp(argv[1], "-save")) {
+  if (argc >= 6 && !strcmp(argv[1], "-save")) {
     SharedConfiguration::Personal own;
     own.username = argv[3];
     own.account = argv[4];
     own.runDirectory = argv[5];
+    own.others.assign(argv + 6, argv + argc);
     JsonConfigurationProfile::Profile profile;
     const vector<string> codes = { "NWChem", "GROMACS", "ORCA" };
     vector<string>* names = RefMachine::referenceNames(RefMachine::allMachines);

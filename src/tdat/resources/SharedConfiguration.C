@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
@@ -31,15 +32,15 @@ string lower(string s)
   return s;
 }
 
-bool wordChar(char c)
-{
-  return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-';
-}
+bool wordChar(char c) { return std::isalnum(static_cast<unsigned char>(c)); }
 
-// The name as a word of its own: a login "ecce" is not in "/opt/ecce-tools".
-bool names(const string& text, const string& word)
+// The name between other characters than letters and digits, in any case: a
+// login "anna" is in "/home/Anna" and "anna_runs", not in "hannah".  Rather
+// too much than too little; what is left out is shown.
+bool names(const string& given, const string& name)
 {
-  if (word.empty()) return false;
+  if (name.empty()) return false;
+  const string text = lower(given), word = lower(name);
   for (size_t at = text.find(word); at != string::npos;
        at = text.find(word, at + 1))
     if ((at == 0 || !wordChar(text[at - 1])) &&
@@ -59,7 +60,9 @@ struct Filter
   {
     return JsonConfigurationProfile::shareable(value) &&
         !names(value, localUser) && !names(value, own.username) &&
-        !names(value, own.account);
+        !names(value, own.account) &&
+        std::none_of(own.others.begin(), own.others.end(),
+                     [&](const string& o) { return names(value, o); });
   }
 
   // The value, or "" and a note.
@@ -324,12 +327,39 @@ bool isWordAt(const string& s, size_t at, size_t n)
 string swapWord(string s, const string& from, const string& to)
 {
   if (from.empty()) return s;
-  for (size_t at = s.find(from); at != string::npos; at = s.find(from, at)) {
+  const string word = lower(from);
+  for (size_t at = lower(s).find(word); at != string::npos;
+       at = lower(s).find(word, at)) {
     if (!isWordAt(s, at, from.size())) { ++at; continue; }
     s.replace(at, from.size(), to);
     at += to.size();
   }
   return s;
+}
+
+// USER and PROJECT of a pattern, in capitals: "/scratch/user" is a folder.
+bool hasSlot(const string& pattern, const string& slot)
+{
+  for (size_t at = pattern.find(slot); at != string::npos;
+       at = pattern.find(slot, at + 1))
+    if (isWordAt(pattern, at, slot.size())) return true;
+  return false;
+}
+
+string fillSlots(const string& pattern, const string& username,
+                 const string& account)
+{
+  string out;
+  for (size_t at = 0; at < pattern.size(); ) {
+    const bool user = pattern.compare(at, 4, "USER") == 0 && isWordAt(pattern, at, 4);
+    const bool project =
+        pattern.compare(at, 7, "PROJECT") == 0 && isWordAt(pattern, at, 7);
+    if (user) out += username;
+    else if (project) out += account;
+    else out += pattern[at];
+    at += user ? 4 : project ? 7 : 1;
+  }
+  return out;
 }
 
 } // namespace
@@ -347,10 +377,10 @@ string pattern(const string& directory, const string& localUser,
 string fill(const string& pattern, const string& username,
             const string& account)
 {
-  if ((names(pattern, "USER") && username.empty()) ||
-      (names(pattern, "PROJECT") && account.empty()))
+  if ((hasSlot(pattern, "USER") && username.empty()) ||
+      (hasSlot(pattern, "PROJECT") && account.empty()))
     return "";
-  return swapWord(swapWord(pattern, "PROJECT", account), "USER", username);
+  return fillSlots(pattern, username, account);
 }
 
 bool collect(const string& name, const vector<string>& codes,
@@ -368,9 +398,9 @@ bool collect(const string& name, const vector<string>& codes,
   ComputeResource r;
   r.name = machine->refname();
   r.host = machine->fullname();
-  r.vendor = machine->vendor();
-  r.model = machine->model();
-  r.processor = machine->proctype();
+  r.vendor = orUnspecified(filter.take("vendor", machine->vendor()));
+  r.model = orUnspecified(filter.take("model", machine->model()));
+  r.processor = orUnspecified(filter.take("processor", machine->proctype()));
   r.processors = machine->proccount();
   r.nodes = machine->nodes();
   r.allocationAccounts = machine->launchOptions().find("AA") != string::npos;
@@ -389,6 +419,7 @@ bool collect(const string& name, const vector<string>& codes,
                                       q.requestLines);
         q.gpuRequest = filter.take("GPU request of queue " + q.name,
                                    q.gpuRequest);
+        q.gpuTypes = filter.take("GPU types of queue " + q.name, q.gpuTypes);
         r.queues.push_back(q);
       }
   }
@@ -412,7 +443,9 @@ bool collect(const string& name, const vector<string>& codes,
         RefMachine::exePath(c.name, r.name, machine->vendor(),
                             machine->model()));
     std::istringstream modules(get(config, c.name + "modules"));
-    for (string word; modules >> word; ) c.modules.push_back(word);
+    for (string word; modules >> word; )
+      if (!filter.take(c.name + ", a module", word).empty())
+        c.modules.push_back(word);
     c.setup = filter.take(c.name + ", commands before the program",
                           get(config, c.name + "_setup"));
     c.command = filter.take(c.name + ", command line",
@@ -432,8 +465,10 @@ bool collect(const string& name, const vector<string>& codes,
   delete machine;
 
   r.runDirectory = pattern(own.runDirectory, localUser, own);
-  if (!JsonConfigurationProfile::shareable(r.runDirectory))
-    r.runDirectory.clear();
+  Filter others = filter;    // its own words are USER and PROJECT now
+  others.localUser = "";
+  others.own.username = others.own.account = "";
+  r.runDirectory = others.take("run directory", r.runDirectory);
   out = r;
   return true;
 }

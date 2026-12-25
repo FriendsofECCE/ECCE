@@ -16,6 +16,9 @@ struct Personal {
   std::string username;
   std::string account;
   std::string runDirectory;
+  // User names and projects on other machines and of other allocation
+  // profiles: not saved either.
+  std::vector<std::string> others;
 };
 
 // One registered machine.  leftOut gets a line for every setting that is not

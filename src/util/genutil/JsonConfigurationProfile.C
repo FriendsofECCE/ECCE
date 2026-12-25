@@ -1,4 +1,5 @@
 #include "util/JsonConfigurationProfile.H"
+#include "util/SecretMask.H"
 
 #include "util/MiniJson.H"
 
@@ -53,9 +54,40 @@ string lower(const string& s)
   return out;
 }
 
-bool safeCodeText(const string& value)
+// What a file may hold to be read; one that is written holds less.
+bool readable(const string& value)
 {
-  return JsonConfigurationProfile::shareable(value);
+  if (value.find('\0') != string::npos) return false;
+  static const std::regex placeholder(
+      "(--account[= ]+|\\baccount=)?\"?\\$(\\{account\\}|account\\b)\"?",
+      std::regex::icase);
+  static const std::regex project(
+      "(^|\n)[ \t]*#(SBATCH|PBS|MSUB|\\$)[ \t]+-A[ \t]*[^ \t\r\n]");
+  const string bare = std::regex_replace(value, placeholder, "");
+  const string text = lower(bare);
+  const char* const sensitive[] = {
+    "password", "passwd", "passphrase", "credential", "token", "secret",
+    "private key", "api_key", "apikey", "username", "user=", "--account",
+    "account="
+  };
+  for (size_t i = 0; i < sizeof(sensitive)/sizeof(sensitive[0]); ++i)
+    if (text.find(sensitive[i]) != string::npos) return false;
+  size_t account = text.find("account");
+  while (account != string::npos) {
+    const size_t end = account + 7;
+    const bool leftBoundary = account == 0 ||
+        !((text[account - 1] >= 'a' && text[account - 1] <= 'z'));
+    const bool rightBoundary = end == text.size() ||
+        !(text[end] >= 'a' && text[end] <= 'z');
+    if (leftBoundary && rightBoundary) return false;
+    account = text.find("account", end);
+  }
+  return !std::regex_search(bare, project);
+}
+
+bool safeCodeText(const string& value, bool saving)
+{
+  return saving ? JsonConfigurationProfile::shareable(value) : readable(value);
 }
 
 bool validEnvironment(const string& value)
@@ -120,7 +152,7 @@ bool validSettings(const vector<JsonConfigurationProfile::Setting>& settings,
   for (size_t j = 0; j < settings.size(); ++j) {
     const JsonConfigurationProfile::Setting& s = settings[j];
     if (!listed(names, s.name) || s.value.empty() ||
-        (saving && !safeCodeText(s.value)) || !validCodeBlock(s.value) ||
+        (saving && !JsonConfigurationProfile::shareable(s.value)) || !validCodeBlock(s.value) ||
         (firstSetting(s.name) &&
          s.value.find_first_of("\r\n") != string::npos)) {
       error = "The setting '" + s.name + "' is not allowed in a configuration file.";
@@ -282,9 +314,10 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
       if (r.codes[j].name.empty() ||
           r.codes[j].name.find_first_of(":{}, \t\r\n") != string::npos ||
           r.codes[j].program.find_first_of("\t\r\n") != string::npos ||
-          !safeCodeText(r.codes[j].program) || !safeCodeText(r.codes[j].setup) ||
-          !safeCodeText(r.codes[j].command) ||
-          !safeCodeText(r.codes[j].environment) ||
+          !safeCodeText(r.codes[j].program, saving) ||
+          !safeCodeText(r.codes[j].setup, saving) ||
+          !safeCodeText(r.codes[j].command, saving) ||
+          !safeCodeText(r.codes[j].environment, saving) ||
           !validCodeBlock(r.codes[j].program) ||
           !validCodeBlock(r.codes[j].setup) ||
           !validCodeBlock(r.codes[j].command) ||
@@ -324,8 +357,8 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
       }
       if (q.gpuTypes.find_first_of(",|\t\r\n") != string::npos ||
           q.gpuRequest.find_first_of("\r\n") != string::npos ||
-          (saving && (!safeCodeText(q.gpuRequest) ||
-                      !safeCodeText(q.requestLines)))) {
+          (saving && (!JsonConfigurationProfile::shareable(q.gpuRequest) ||
+                      !JsonConfigurationProfile::shareable(q.requestLines)))) {
         error = "The request lines or GPUs of queue " + q.name + " are not valid.";
         return false;
       }
@@ -340,7 +373,7 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
                        error, saving))
       return false;
     if (r.runDirectory.find_first_of("\t\r\n") != string::npos ||
-        (saving && !safeCodeText(r.runDirectory))) {
+        (saving && !JsonConfigurationProfile::shareable(r.runDirectory))) {
       error = "The run directory of " + r.name + " is not valid.";
       return false;
     }
@@ -495,32 +528,21 @@ bool thisComputer(const string& given)
 
 bool shareable(const string& value)
 {
-  if (value.find('\0') != string::npos) return false;
-  static const std::regex placeholder(
-      "(--account[= ]+|\\baccount=)?\"?\\$(\\{account\\}|account\\b)\"?",
-      std::regex::icase);
+  if (!readable(value) || SecretMask::mask(value) != value) return false;
+  // Projects in the other queue managers' words, the address of a person, and
+  // where somebody keeps a key.
   static const std::regex project(
-      "(^|\n)[ \t]*#(SBATCH|PBS|MSUB|\\$)[ \t]+-A[ \t]*[^ \t\r\n]",
+      "(^|\n)[ \t]*#(SBATCH[ \t]([^\n]*[ \t])?-A|BSUB[ \t]([^\n]*[ \t])?-P|"
+      "(PBS|MSUB|COBALT|\\$)[ \t]([^\n]*[ \t])?-[AP])[ \t]*[^ \t\r\n]");
+  static const std::regex person(
+      "group_list=|--project[= ]|--wckey[= ]|"
+      "[a-z0-9_.+-]+@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}|"
+      "\\.ssh/|\\bid_(rsa|dsa|ecdsa|ed25519)|\\.(pem|ppk|p12|pfx|key)\\b",
       std::regex::icase);
-  const string text = lower(std::regex_replace(value, placeholder, ""));
-  const char* const sensitive[] = {
-    "password", "passwd", "passphrase", "credential", "token", "secret",
-    "private key", "api_key", "apikey", "username", "user=", "--account",
-    "account="
-  };
-  for (size_t i = 0; i < sizeof(sensitive)/sizeof(sensitive[0]); ++i)
-    if (text.find(sensitive[i]) != string::npos) return false;
-  size_t account = text.find("account");
-  while (account != string::npos) {
-    const size_t end = account + 7;
-    const bool leftBoundary = account == 0 ||
-        !((text[account - 1] >= 'a' && text[account - 1] <= 'z'));
-    const bool rightBoundary = end == text.size() ||
-        !(text[end] >= 'a' && text[end] <= 'z');
-    if (leftBoundary && rightBoundary) return false;
-    account = text.find("account", end);
-  }
-  return !std::regex_search(text, project);
+  static const std::regex placeholder("\\$(\\{account\\}|account\\b)",
+                                      std::regex::icase);
+  const string text = std::regex_replace(value, placeholder, "");
+  return !std::regex_search(text, project) && !std::regex_search(text, person);
 }
 
 string leftOutList(const vector<string>& leftOut)
