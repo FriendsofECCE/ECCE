@@ -245,7 +245,7 @@ def check_prepare(mdp, gmx):
         return 1
     found = gmx_check.prepare(recipe, pdbs[0])
     new, notes = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])
-    new, settled, odd = gmx_protein.rewrite(new, recipe['FF'])
+    new, settled, odd = gmx_protein.rewrite(new, recipe['FF'], recipe['MERGE'] not in ('', '0'))
     found += [(text, False) for text in odd]
     changed = 'ECCE changes this for pdb2gmx:\n' + ''.join('- ' + n + '\n' for n in settled) if settled else ''
     if not gmx:

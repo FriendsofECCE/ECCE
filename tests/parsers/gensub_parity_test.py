@@ -162,7 +162,7 @@ DIVERGENCES = (
     # Gaps, chains cut by the cell and what else pdb2gmx would get wrong unsaid.
     ('B', b'      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes\n',
             br'''      # what pdb2gmx would get wrong without a word: gaps, a chain cut by the cell
-      awk -v ff="$FF" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
+      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
       cat prep.protein >> @@OUT@@
       # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
 '''),

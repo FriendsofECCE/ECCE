@@ -1459,7 +1459,7 @@ GENION_RMIN=""
       awk -v ff="$FF" -f ecce_ions.awk "$pdb" > prep_in.pdb 2> prep.ions
       cat prep.ions >> @@OUT@@
       # what pdb2gmx would get wrong without a word: gaps, a chain cut by the cell
-      awk -v ff="$FF" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
+      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
       cat prep.protein >> @@OUT@@
       # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
       [ "$IGNH" = 1 ] && keep=0 || keep=1
