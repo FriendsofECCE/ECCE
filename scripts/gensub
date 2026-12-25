@@ -1456,7 +1456,11 @@ GENION_RMIN=""
       # a lone UNK atom that is an ion gets the force field's name for it
       awk -v ff="$FF" -f ecce_ions.awk "$pdb" > prep_in.pdb 2> prep.ions
       cat prep.ions >> @@OUT@@
-      pdb=prep_in.pdb
+      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
+      [ "$IGNH" = 1 ] && keep=0 || keep=1
+      awk -v keep=$keep -f ecce_ends.awk prep_in.pdb > prep_end.pdb 2> prep.ends
+      cat prep.ends >> @@OUT@@
+      pdb=prep_end.pdb
       opts=""
       [ "$IGNH" = 1 ] && opts="$opts -ignh"
       [ "$MERGE" = 1 ] && opts="$opts -merge all"
@@ -1787,6 +1791,8 @@ prepStatus=$?
         ionawk = "cat > ecce_ions.awk << 'ECCE_AWK_END'\n"+self.ionAwk()+"ECCE_AWK_END\n"
         from gmx_caps import NAMES, awk_program
         ionawk += "cat > ecce_caps.awk << 'ECCE_AWK_END'\n"+awk_program()+"ECCE_AWK_END\n"
+        import gmx_ends
+        ionawk += "cat > ecce_ends.awk << 'ECCE_AWK_END'\n"+gmx_ends.awk_program()+"ECCE_AWK_END\n"
         t = t.replace('@@CAPS@@', '|'.join(NAMES))
         t = t.replace('@@IONAWK@@\n', ionawk)
         t = t.replace('@@CC@@', self.v['CC'])

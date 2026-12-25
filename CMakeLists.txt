@@ -3909,6 +3909,11 @@ add_test(NAME gromacs_capped_ends
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_caps_test.py)
 set_tests_properties(gromacs_capped_ends PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# without gmx it tests the renaming alone
+add_test(NAME gromacs_free_ends
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_ends_test.py)
+set_tests_properties(gromacs_free_ends PROPERTIES TIMEOUT 600)
 add_test(NAME gromacs_prepare_options
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/prepare_options_test.py
