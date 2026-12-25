@@ -312,14 +312,18 @@ int main()
   // One picked atom of an open chain (#327): the whole chain when it is bent
   // round one side, else its C=C.
   {
-    struct Chain { const char *what; std::vector<std::array<double,2> > c, h; int o; int seed, eta; };
-    // Flat, 1.4 A C-C, 1.08 A C-H; o: which "h" is a carbonyl oxygen.
+    struct Chain { const char *what; std::vector<std::array<double,2> > c, h; int o; int seed, eta;
+                   const char *hetero = "O"; int amine = -1; };
+    // Flat, 1.4 A C-C, 1.08 A C-H; o: which "h" is the doubly bonded
+    // hetero atom, amine: which is a singly bonded N.
     const Chain chains[] = {
       {"allyl from its end", {{0,0},{1.2,0.7},{2.4,0}}, {{-0.9,0.6},{0,-1.1},{1.2,1.8},{3.3,0.6},{2.4,-1.1}}, -1, 0, 3},
       {"allyl from its middle", {{0,0},{1.2,0.7},{2.4,0}}, {{-0.9,0.6},{0,-1.1},{1.2,1.8},{3.3,0.6},{2.4,-1.1}}, -1, 1, 3},
       {"s-cis butadiene", {{0,0},{0.7,1.2},{2.1,1.2},{2.8,0}}, {{-1.1,0},{0.5,-0.9},{0.2,2.1},{2.6,2.1},{2.3,-0.9},{3.9,0}}, -1, 2, 4},
       {"s-trans butadiene: its C=C", {{0,0},{0.7,1.2},{2.1,1.2},{2.8,2.4}}, {{-1.1,0},{0.5,-0.9},{0.2,2.1},{2.6,0.3},{2.3,3.3},{3.9,2.4}}, -1, 0, 2},
       {"an enone: its C=C", {{0,0},{1.2,0.7},{2.4,0}}, {{-0.9,0.6},{0,-1.1},{1.2,1.8},{3.4,0.7},{2.4,-1.1}}, 3, 0, 2},
+      {"an unsaturated amide: its C=C", {{0,0},{1.2,0.7},{2.4,0}}, {{-0.9,0.6},{0,-1.1},{1.2,1.8},{3.4,0.7},{2.4,-1.1}}, 3, 0, 2, "O", 4},
+      {"an unsaturated imine: its C=C", {{0,0},{1.2,0.7},{2.4,0}}, {{-0.9,0.6},{0,-1.1},{1.2,1.8},{3.4,0.7},{2.4,-1.1}}, 3, 1, 2, "N"},
     };
     for (const Chain& ch : chains) {
       Fragment f;
@@ -329,7 +333,7 @@ int main()
       for (int i = 0; i + 1 < n; i++) f.addBond(1 + i, 2 + i, i == 1 ? 1.0 : 2.0);
       for (size_t k = 0; k < ch.h.size(); k++) {
         const double x[3] = {ch.h[k][0], ch.h[k][1], 5.0};
-        f.addAtom((int)k == ch.o ? "O" : "H", x);
+        f.addAtom((int)k == ch.o ? ch.hetero : (int)k == ch.amine ? "N" : "H", x);
         int near = 0;
         double best = 1e9;
         for (int i = 0; i < n; i++) {
@@ -344,6 +348,69 @@ int main()
       check(ok && msg.find("eta" + std::to_string(ch.eta) + ":") == 0,
             (std::string("one atom picked, ") + ch.what + ": " + msg).c_str());
     }
+  }
+
+  // The pi ligands of the Structure Library (#327): the hapticity after the
+  // given picks, and nothing but the bonded atoms next to the metal.
+  {
+    const char* home = getenv("ECCE_HOME");
+    const std::string dir = std::string(home ? home : ".") + "/data/client/StructureLibrary/Inorganic/Ligands/";
+    // twist: degrees by which the second half of butadiene is turned.
+    struct Pick { const char *name; std::vector<int> atoms; int eta; double twist = 0; };
+    const Pick picks[] = {
+      {"Pentamethylcyclopentadienyl", {2}, 5}, {"Indenyl", {0}, 5}, {"Indenyl", {5}, 6},
+      {"Hexamethylbenzene", {1}, 6}, {"p_Cymene", {3}, 6}, {"Tropylium", {4}, 7},
+      {"Cyclooctatetraenide", {6}, 8}, {"Allyl", {2}, 3}, {"Butadiene", {0}, 4},
+      {"Butadiene", {1}, 4, 15}, {"Butadiene", {1}, 2, 35}, {"Butadiene", {0}, 2, 60},
+      {"Ethene", {0}, 2}, {"Acetylene", {1}, 2}, {"Diphenylacetylene", {0}, 2},
+      {"Dibenzylideneacetone", {0}, 2}, {"Dibenzylideneacetone", {4}, 2},
+      {"Cyclooctadiene", {0}, 2}, {"Cyclooctadiene", {4}, 2}, {"Norbornadiene", {1}, 2},
+      {"Cyclooctadiene", {0, 1, 4, 5}, 4}, {"Cyclooctadiene", {0, 4, 1, 5}, 4},
+      {"Norbornadiene", {0, 1, 3, 4}, 4}, {"Norbornadiene", {3, 0, 4, 1}, 4}};
+    for (const Pick& p : picks)
+      for (int side = -1; side <= 1; side += 2) {     // the metal's nub up or down
+        Fragment lib;
+        std::ifstream in((dir + p.name + ".mvm").c_str());
+        const std::string what = std::string(p.name) + " eta" + std::to_string(p.eta);
+        if (!in.good() || !lib.restoreMVM(in, 1.0, false)) { check(false, what + ": loads"); continue; }
+        Fragment m;
+        m.addAtom("Fe", fe);
+        const double nub[3] = {0, 0, side * 1.8};
+        m.addAtom("Nub", nub);
+        m.addBond(0, 1, 1.0);
+        for (int i = 0; i < lib.numAtoms(); i++) {
+          const double* c = lib.atomRef(i)->coordinates();
+          double x[3] = {c[0], c[1], c[2]};
+          // C2-C3 of butadiene lies along x at the height of C2; C4 and its
+          // hydrogens (5, 8, 9) go round it.
+          if (p.twist && (i == 3 || i == 5 || i == 8 || i == 9)) {
+            const double t = p.twist * M_PI / 180, y = c[1] - lib.atomRef(1)->coordinates()[1];
+            x[1] = lib.atomRef(1)->coordinates()[1] + y * cos(t) - c[2] * sin(t);
+            x[2] = y * sin(t) + c[2] * cos(t);
+          }
+          x[0] += 9;
+          m.addAtom(lib.atomRef(i)->atomicSymbol().c_str(), x);
+        }
+        for (int i = 0; i < lib.numAtoms(); i++)
+          for (int j = i + 1; j < lib.numAtoms(); j++)
+            if (TBond* b = lib.bond(i, j)) m.addBond(2 + i, 2 + j, b->order());
+        std::vector<TAtm*> pick;
+        for (int a : p.atoms) pick.push_back(m.atomRef(2 + a));
+        std::string msg;
+        bool ok = false;
+        try { ok = m.bondPiLigand(m.atomRef(1), pick, style, msg); } catch (...) {}
+        double far = 0, near = 1e9, nearH = 1e9;
+        for (int i = 1; i < m.numAtoms(); i++) {
+          const double* c = m.atomRef(i)->coordinates();
+          const double d = sqrt(pow(c[0] - fe[0], 2) + pow(c[1] - fe[1], 2) + pow(c[2] - fe[2], 2));
+          if (m.bond(0, i)) far = std::max(far, d);
+          else if (m.atomRef(i)->atomicSymbol() == "H") nearH = std::min(nearH, d);
+          else near = std::min(near, d);
+        }
+        printf("     %s: bonded to %.2f A, others from %.2f, H from %.2f\n", what.c_str(), far, near, nearH);
+        check(ok && msg.find("eta" + std::to_string(p.eta) + ":") == 0, what + ": " + msg);
+        check(near > far && nearH > 1.9, what + ": only the bonded atoms are next to the metal");
+      }
   }
 
   // MVM round trip keeps the 0.5 orders.

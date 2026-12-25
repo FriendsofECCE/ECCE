@@ -2403,8 +2403,8 @@ void rotateUV(const double *u, const double *v, V3 p)
 }
 
 // The carbon neighbours of a flat three-coordinate carbon, false for any other
-// atom.  A carbonyl carbon is none: an enone binds through its C=C.
-bool flatCarbon(const TAtm *a, vector<TAtm*>& carbons)
+// atom.  The carbon of a C=O or C=N is none: an enone binds through its C=C.
+bool flatCarbon(Fragment& f, const TAtm *a, vector<TAtm*>& carbons)
 {
   carbons.clear();
   if (a->atomicSymbol() != "C") return false;
@@ -2414,6 +2414,10 @@ bool flatCarbon(const TAtm *a, vector<TAtm*>& carbons)
     if (b->atomicSymbol() == "Nub") continue;
     real.push_back(b);
     if (b->atomicSymbol() == "C") carbons.push_back(b);
+    else {
+      const TBond *hetero = f.bond(f.atomIndex(*a), f.atomIndex(*b));
+      if (hetero && hetero->order() >= 2.0) return false;
+    }
     std::unique_ptr<vector<TAtm*> > far(b->connectedAtoms());
     if (far->size() == 1 && (b->atomicSymbol() == "O" || b->atomicSymbol() == "S"))
       return false;
@@ -2426,20 +2430,20 @@ bool flatCarbon(const TAtm *a, vector<TAtm*>& carbons)
 }
 
 // The open conjugated chain of 3 to 7 such carbons through seed, from end to
-// end; empty when it branches or closes, or when it is not bent round one
-// side (s-trans), so that one metal cannot reach all of it.
-vector<TAtm*> openPiChain(TAtm *seed)
+// end; empty when it branches or closes, or when a C-C-C-C dihedral is above 25
+// degrees (s-trans or twisted), so that one metal cannot reach all of it.
+vector<TAtm*> openPiChain(Fragment& f, TAtm *seed)
 {
   vector<TAtm*> chain, near;
-  if (!flatCarbon(seed, near)) return chain;
+  if (!flatCarbon(f, seed, near)) return chain;
   chain.push_back(seed);
   for (int end=0; end<2; end++) {
     for (;;) {
       TAtm *last = chain.back(), *next = 0;
-      flatCarbon(last, near);
+      flatCarbon(f, last, near);
       vector<TAtm*> ignore;
       for (TAtm *b : near) {
-        if (!flatCarbon(b, ignore)) continue;
+        if (!flatCarbon(f, b, ignore)) continue;
         if (chain.size() > 1 && b == chain[chain.size()-2]) continue;
         // On the way back from the seed its first branch is known already.
         if (end == 0 && last == seed && next) continue;
@@ -2460,7 +2464,7 @@ vector<TAtm*> openPiChain(TAtm *seed)
     vsub(chain[i+2]->coordinates(), chain[i+1]->coordinates(), b);
     vsub(chain[i+3]->coordinates(), chain[i+2]->coordinates(), c);
     vcross(a, b, p); vcross(b, c, q); vnorm(p); vnorm(q);
-    if (vdot(p, q) < 0.8) return vector<TAtm*>();
+    if (vdot(p, q) < 0.906) return vector<TAtm*>();
   }
   return chain;
 }
@@ -2469,13 +2473,14 @@ vector<TAtm*> openPiChain(TAtm *seed)
 
 /**
  * Attach a pi ligand to a metal at one of its nubs (the coordination site).
- * Bonded atoms: the picked ligand atoms if several, else the planar 3-7 ring
+ * Bonded atoms: the picked ligand atoms if several, else the planar 3-8 ring
  * through the picked atom, else the open chain it belongs to (allyl, s-cis
  * butadiene), else its C=C / C#C partner pair; a lone atom is just bonded
  * where it is.  The ligand molecule
  * is turned so its ring plane (pair axis) is perpendicular to the nub
  * direction and the centroid sits on that direction, 1.7 A (ring) or 2.0 A
  * (pair) from Fe, shifted by the covalent-radius difference for other metals.
+ * The rest of the ligand is turned to the far side of the metal.
  * The nub is consumed; the ligand's own atoms and nubs are untouched.
  */
 bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
@@ -2517,7 +2522,7 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
       bonded = ligand;
    } else {
       TAtm *seed = ligand[0];
-      // Shortest ring (3-7 atoms) through seed.
+      // Shortest ring (3-8 atoms) through seed.
       vector<TAtm*> best;
       vector<TAtm*> *sn = seed->connectedAtoms();
       for (size_t i=0; i<sn->size(); i++) {
@@ -2530,7 +2535,7 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
             TAtm *a = q[h];
             int depth = 1;
             for (TAtm *t=prev[a]; t; t=prev[t]) depth++;
-            if (depth >= 7) continue;
+            if (depth >= 8) continue;
             vector<TAtm*> *nb = a->connectedAtoms();
             for (size_t j=0; j<nb->size(); j++) {
                TAtm *b = (*nb)[j];
@@ -2548,7 +2553,7 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
          }
       }
       delete sn;
-      if (best.size() >= 3 && best.size() <= 7) {
+      if (best.size() >= 3 && best.size() <= 8) {
          // Planar to 0.2 A about the mean plane (Newell normal).
          V3 c = {0,0,0}, nrm = {0,0,0};
          for (size_t i=0; i<best.size(); i++)
@@ -2568,7 +2573,7 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
          }
          if (planar) bonded = best;
       }
-      if (bonded.empty()) bonded = openPiChain(seed);
+      if (bonded.empty()) bonded = openPiChain(*this, seed);
       if (bonded.empty()) {
          vector<TAtm*> *nb = seed->connectedAtoms();
          for (size_t i=0; i<nb->size() && bonded.empty(); i++) {
@@ -2599,7 +2604,9 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
          vsub(bonded[i]->coordinates(), cen, p1);
          vsub(bonded[(i+1)%n]->coordinates(), cen, p2);
          vcross(p1, p2, x);
-         for (int k=0;k<3;k++) axis[k] += x[k];
+         // Picked atoms come in any order; crosswise ones must not cancel.
+         double sgn = vdot(x, axis) < 0 ? -1.0 : 1.0;
+         for (int k=0;k<3;k++) axis[k] += sgn*x[k];
       }
       if (vlen(axis) < 1e-6) ringLike = false;
    }
@@ -2634,10 +2641,31 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
       dist = vlen(d);
    }
 
+   // How much farther (A) the ligand's nearest other atom is from a metal below
+   // the bonded atoms than from one above, along normal; 0 if about the same.
+   // COD, NBD or a bent alkene must not end up with the metal inside it.
+   auto openSide = [&](const double *normal) {
+      double room[2] = {1e9, 1e9};
+      for (TAtm *a : comp) {
+         if (a == metal || a->atomicSymbol() == "Nub" ||
+             find(bonded.begin(), bonded.end(), a) != bonded.end()) continue;
+         V3 p; vsub(a->coordinates(), cen, p);
+         for (int s=0;s<2;s++) {
+            V3 q;
+            for (int k=0;k<3;k++) q[k] = p[k] + (s ? -dist : dist)*normal[k];
+            room[s] = std::min(room[s], vlen(q));
+         }
+      }
+      double more = room[0] - room[1];
+      return fabs(more) < 0.1 ? 0.0 : more;
+   };
+
    // Ring normal along +-dir; pair axis perpendicular to dir.
    V3 target;
    if (ringLike) {
-      double sgn = vdot(axis, dir) >= 0 ? 1.0 : -1.0;
+      double side = openSide(axis);
+      if (side == 0) side = vdot(axis, dir);
+      double sgn = side >= 0 ? 1.0 : -1.0;
       for (int k=0;k<3;k++) target[k] = sgn * dir[k];
    } else {
       double d = vdot(axis, dir);
@@ -2650,9 +2678,43 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
       vnorm(target);
    }
 
+   // The plane of a C=C and its substituents, whose normal has to point along
+   // dir as well; an alkyne has none.
+   V3 face = {0,0,0};
+   bool turn = false, flip = false;
+   if (!ringLike && n == 2) {
+      for (int i=0;i<2;i++) {
+         std::unique_ptr<vector<TAtm*> > nb(bonded[i]->connectedAtoms());
+         for (TAtm *b : *nb) {
+            if (b == bonded[1-i] || b == metal || b->atomicSymbol() == "Nub") continue;
+            V3 u, x;
+            vsub(b->coordinates(), bonded[i]->coordinates(), u);
+            vnorm(u);
+            vcross(axis, u, x);
+            double sgn = vdot(x, face) < 0 ? -1.0 : 1.0;
+            for (int k=0;k<3;k++) face[k] += sgn*x[k];
+         }
+      }
+      turn = vlen(face) > 0.5;
+      vnorm(face);
+      double side = turn ? openSide(face) : 0;
+      if (side < 0)
+         for (int k=0;k<3;k++) face[k] = -face[k];
+      rotateUV(axis, target, face);
+      if (turn && vdot(face, dir) < 0) {
+         flip = side != 0;     // else either face will do
+         for (int k=0;k<3;k++) face[k] = -face[k];
+      }
+   }
+
    for (set<TAtm*>::iterator it=comp.begin(); place && it!=comp.end(); ++it) {
       V3 p; vsub((*it)->coordinates(), cen, p);
       rotateUV(axis, target, p);
+      if (flip) {     // half a turn about the pair, which keeps its axis
+         double d = vdot(p, target);
+         for (int k=0;k<3;k++) p[k] = 2*d*target[k] - p[k];
+      }
+      if (turn) rotateUV(face, dir, p);
       double np[3];
       for (int k=0;k<3;k++) np[k] = metal->coordinates()[k] + dist*dir[k] + p[k];
       (*it)->coordinates(np);
