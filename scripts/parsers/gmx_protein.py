@@ -3,8 +3,10 @@ shared by gromacs.launchpp and gensub.
 
 pdb2gmx joins every residue to the next one of its chain, however far apart
 they are.  A TER line ends the chain at a gap; a chain cut by the wall of its
-cell is put together instead.  Everything done is said; nothing stops.  The job
-may have no python3, so awk_program() says the same: change both.
+cell is put together instead.  With -ignh it also forgets which residues the
+file's hydrogens protonate, so those get the name of that state.  Everything
+done is said; nothing stops.  The job may have no python3, so awk_program()
+says the same: change both.
 """
 import math
 import re
@@ -12,6 +14,14 @@ import re
 CAPS = ['NH2', 'NME', 'NAC', 'CT3', 'NMA']      # after the last residue; ACE before the first
 BOND = 2.5          # Angstrom; pdb2gmx calls a longer bond a "Long Bond"
 SPREAD = 10.0       # no atom of a residue is farther from its CA
+STATES = {'HISH': 'protonated, charge +1', 'HISD': 'its hydrogen on ND1', 'HISE': 'its hydrogen on NE2',
+          'ASPH': 'protonated, no charge', 'GLUH': 'protonated, no charge', 'LYSN': 'one hydrogen less, no charge',
+          'CYM': 'without its hydrogen, charge -1'}
+# Every force field of a family takes the names above but these; '' is none.
+# ASPH and GLUH pdb2gmx takes only as an answer to its -asp and -glu menus.
+OWN_NAMES = [('^amber', {'ASPH': 'ASH', 'GLUH': 'GLH'}), ('^charmm', {'ASPH': 'ASPP', 'GLUH': 'GLUP', 'CYM': ''}),
+             ('^(oplsaa|gromos)', {'CYM': ''})]
+NO_END = ['ASH', 'GLH', 'LYSN', 'CYM']          # AMBER has these only inside a chain
 ADVICE = ('GROMACS would join them with a bond. ECCE ends the chain there: both ends are free and charged. '
           'Build the missing part, or cap the two ends, if the gap is near what you study.')
 
@@ -28,6 +38,10 @@ def vectors(line):
     sg = math.sin(ga * math.pi / 180)
     cy = (ca - cb * cg) / sg
     return a, b * cg, b * sg, c * cb, c * cy, c * math.sqrt(max(1 - cb * cb - cy * cy, 1e-6))
+
+
+def own_names(ff):
+    return next((names for pattern, names in OWN_NAMES if re.search(pattern, ff)), None)
 
 
 def rewrite(text, ff):
@@ -123,12 +137,52 @@ def rewrite(text, ff):
             said = keys[j][1][4:5] + b'%d' % keys[j][0]
             notes.append('{} is cut by the wall of its cell; it is put together from {} {} on'.format(
                 chain(j)[4:] or 'the chain', res(j), number(j)))
+    def has(j, *names):
+        return any(n in atoms[j] or n[-1:] + n[:-1] in atoms[j] for n in names)
+
+    def state(j):
+        """The state the hydrogens (or the name) in the file give residue j, '' for the usual one."""
+        r = keys[j][1][:4].decode('latin-1').strip()
+        if r == 'HIS':
+            return {(1, 1): 'HISH', (1, 0): 'HISD', (0, 1): 'HISE'}.get((+has(j, 'HD1'), +has(j, 'HE2')), '')
+        if r == 'ASPH' or (r == 'ASP' and has(j, 'HD1', 'HD2')):
+            return 'ASPH'
+        if r == 'GLUH' or (r == 'GLU' and has(j, 'HE1', 'HE2')):
+            return 'GLUH'
+        if r == 'LYS' and has(j, 'HZ1') + has(j, 'HZ2') + has(j, 'HZ3') == 2:
+            return 'LYSN'
+        if r == 'CYS' and turning and has(j, 'HB1', 'HB2', 'HB3') and not has(j, 'HG', 'HG1') and 'SG' in atoms[j]:
+            if not any(k != j and math.dist(at(atoms[j]['SG']), at(atoms[k]['SG'])) < BOND
+                       for k in range(len(keys)) if res(k) == 'CYS' and 'SG' in atoms[k]):
+                return 'CYM'
+        return ''
+
+    # a file from X-rays may lack only the hydrogens that can turn: then a Cys without HG says nothing
+    turning = any((res(j) in ('SER', 'CYS') and has(j, 'HG', 'HG1')) or (res(j) == 'THR' and has(j, 'HG1')) or
+                  (res(j) == 'TYR' and has(j, 'HH')) for j in range(len(keys)))
+    own, names = own_names(ff), {}
+    for j in range(len(keys)):
+        s = state(j) if backbone(j) else ''
+        if not s:
+            continue
+        inside = [joined(k) and rows[k + 1][0] not in breaks for k in (j - 1, j)]
+        name = '' if own is None else own.get(s, s)
+        who = '{} {}{}: {}'.format(res(j), number(j), chain(j).replace(' of', ''), STATES[s])
+        if not name or (name in NO_END and ff.startswith('amber') and not all(inside)):
+            warnings.append('{} in the file. {} has no such residue{}: it gets its usual state.'.format(
+                who, ff, ' at a chain end' if name else ''))
+            continue
+        notes.append('{}, as in the file (called {})'.format(who, name))
+        for i in rows[j]:
+            names[i] = name.ljust(4).encode('ascii')
     out = []
     for i, line in enumerate(lines):
         if i in breaks:
             out.append(b'TER')
         if i in moved:
             line = line[:30] + ''.join('%8.3f' % x for x in at(i)).encode('ascii') + line[54:]
+        if i in names:
+            line = line[:17] + names[i] + line[21:]
         out.append(line)
     return b'\n'.join(out).decode('utf-8', 'surrogateescape'), notes, warnings
 
@@ -148,6 +202,11 @@ def awk_program():
     output; what there is to say goes to stderr."""
     setup = '  split("{}", w, " "); for (i in w) iscap[w[i]] = 1\n'.format(' '.join(CAPS))
     setup += '  BOND = {}; SPREAD = {}\n  ADVICE = "{}"\n'.format(BOND, SPREAD, ADVICE)
+    setup += ''.join('  told["{}"] = "{}"\n'.format(*s) for s in sorted(STATES.items()))
+    setup += '  split("{}", w, " "); for (i in w) noend[w[i]] = 1\n'.format(' '.join(NO_END))
+    for pattern, names in OWN_NAMES:
+        setup += '  if (!family && ff ~ /{}/) {{ family = 1; {} }}\n'.format(
+            pattern, '; '.join('own["{}"] = "{}"'.format(*n) for n in sorted(names.items())))
     return r"""function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
 function floor(x,  n) { n = int(x); return n > x ? n - 1 : n }
 function note(s) { print "ECCE-PREPARE " s > "/dev/stderr" }
@@ -180,6 +239,23 @@ function near(i, r, limit,  x, y, z, d, n1, n2, n3, sx, sy, sz) {
   X[i] += sx; Y[i] += sy; Z[i] += sz
   if (!(i in moved)) { moved[i] = 1; nmoved++ }
   return 0
+}
+function got(j, a) { return ((j, a) in has) || ((j, substr(a, length(a)) substr(a, 1, length(a) - 1)) in has) }
+# The state the hydrogens (or the name) in the file give residue j, "" for the usual one.
+function state(j,  r, k, d, e) {
+  r = trim(substr(id[j], 1, 4))
+  if (r == "HIS") { d = got(j, "HD1"); e = got(j, "HE2"); return d && e ? "HISH" : d ? "HISD" : e ? "HISE" : "" }
+  if (r == "ASPH" || (r == "ASP" && (got(j, "HD1") || got(j, "HD2")))) return "ASPH"
+  if (r == "GLUH" || (r == "GLU" && (got(j, "HE1") || got(j, "HE2")))) return "GLUH"
+  if (r == "LYS" && got(j, "HZ1") + got(j, "HZ2") + got(j, "HZ3") == 2) return "LYSN"
+  if (r != "CYS" || !turning || !((j, "SG") in has) || got(j, "HG") || got(j, "HG1") ||
+      !(got(j, "HB1") || got(j, "HB2") || got(j, "HB3"))) return ""
+  d = has[j, "SG"]
+  for (k = 1; k <= nr; k++) if (k != j && res(k) == "CYS" && ((k, "SG") in has)) {
+    e = has[k, "SG"]
+    if (dist(X[d] - X[e], Y[d] - Y[e], Z[d] - Z[e]) < BOND) return ""
+  }
+  return "CYM"
 }
 BEGIN {
 @@SETUP@@}
@@ -228,10 +304,29 @@ END {
       note((c == "" ? "the chain" : c) " is cut by the wall of its cell; it is put together from " res(j) " " num(j) " on")
     }
   }
+  for (j = 1; j <= nr; j++) {
+    r = res(j)
+    if (((r == "SER" || r == "CYS") && (got(j, "HG") || got(j, "HG1"))) || (r == "THR" && got(j, "HG1")) ||
+        (r == "TYR" && got(j, "HH"))) turning = 1
+  }
+  for (j = 1; j <= nr; j++) {
+    s = backbone(j) ? state(j) : ""
+    if (s == "") continue
+    name = !family ? "" : (s in own) ? own[s] : s
+    who = res(j) " " num(j) chain(j) ": " told[s]
+    if (name == "" || ((name in noend) && ff ~ /^amber/ &&
+                       (!joined(j - 1) || (from[j] in cut) || !joined(j) || (from[j + 1] in cut)))) {
+      warn(who " in the file. " ff " has no such residue" (name == "" ? "" : " at a chain end") ": it gets its usual state.")
+      continue
+    }
+    note(who ", as in the file (called " name ")")
+    for (i = from[j]; i <= upto[j]; i++) if (i in isatom) called[i] = name
+  }
   for (i = 1; i <= nl; i++) {
     l = line[i]
     if (i in cut) print "TER"
     if (i in moved) l = substr(l, 1, 30) sprintf("%8.3f%8.3f%8.3f", X[i], Y[i], Z[i]) substr(l, 55)
+    if (i in called) l = substr(l, 1, 17) sprintf("%-4s", called[i]) substr(l, 22)
     print l
   }
 }

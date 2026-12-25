@@ -207,12 +207,12 @@ def ff_rtp(gmx, ff, tmp):
     return ''
 
 
-def cap_answers(gmx, cmd, tmp, ff):
-    """What to answer pdb2gmx -ter; a wrongly answered cap stops it, so one more chain may show each round."""
+def cap_answers(gmx, cmd, tmp, ff, acids):
+    """What to answer pdb2gmx's menus; a wrongly answered cap stops it, so one more chain may show each round."""
     given = []
     while True:
         out = run(cmd, tmp, '\n'.join(given + ['0'] * 5000) + '\n', False)[1]
-        new, stuck = gmx_caps.answers(out)
+        new, stuck = gmx_caps.answers(out, acids)
         if stuck:
             warn_and_exit('pdb2gmx', 'The force field {} offers no choice "None" for the capped end {}; '
                           'choose another force field.'.format(ff, stuck[0]))
@@ -267,9 +267,12 @@ def check_prepare(mdp, gmx):
             cmd.append('-ignh')
         if recipe['MERGE'] not in ('', '0'):
             cmd += ['-merge', 'all']
-        if caps:
-            cmd.append('-ter')
-            answers = cap_answers(gmx, cmd, tmp, recipe['FF'])
+        menus = ['-ter'] if caps else []
+        menus += [o for o, name in (('-asp', 'ASPH'), ('-glu', 'GLUH'))
+                  if re.search(r'^(?:ATOM  |HETATM).{11}' + name, new, re.M)]
+        if menus:
+            cmd += menus
+            answers = cap_answers(gmx, cmd, tmp, recipe['FF'], gmx_caps.acids(new))
         status, out = run(cmd, tmp, answers)
         if status:
             warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' +

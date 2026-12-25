@@ -91,26 +91,48 @@ def rewrite(text, rtp, ff):
     return b'\n'.join(lines).decode('utf-8', 'surrogateescape'), notes
 
 
-def answers(menus):
-    """The answer to each -ter menu in turn, and the caps whose menu has no "None"."""
-    given, stuck, cap = [], [], ''
+def acids(pdb):
+    """The answers to pdb2gmx's -asp and -glu menus, 1 for a residue called ASPH or GLUH."""
+    given, last = {'ASP': [], 'GLU': []}, None
+    for line in pdb.split('\n'):
+        if line.startswith(('TER', 'END')):
+            last = None
+        if line.startswith(('ATOM  ', 'HETATM')) and line[17:27] != last:
+            last = line[17:27]
+            if last[:3] in given:
+                given[last[:3]].append('1' if last[3] == 'H' else '0')
+    return given
+
+
+def answers(menus, protonated=None):
+    """The answer to each menu in turn, and the caps whose -ter menu has no "None"."""
+    given, ends, cap = [], [], ''
+    protonated = {k: list(v) for k, v in (protonated or {}).items()}
     for line in menus.split('\n'):
+        m = re.match(r'Which (ASP|GLU)[A-Z]* ACID type do you want for residue', line)
+        if m:
+            left = protonated.get(m[1])
+            given.append(left.pop(0) if left else '0')
+            ends.append('')
+            cap = ''
+            continue
         m = re.match(r'Select (?:start|end) terminus type for (([^-\s]+)-\S+)', line)
         if m:
             cap = m[1] if m[2] in NAMES else ''
             given.append('' if cap else '0')
+            ends.append(m[1])
             continue
         m = re.match(r'\s*(\d+): None\s*$', line)
         if m and cap and not given[-1]:
             given[-1] = m[1]
-    ends = re.findall(r'^Select (?:start|end) terminus type for (\S+)', menus, re.M)
     stuck = [e for e, a in zip(ends, given) if not a]
     return [a or '0' for a in given], stuck
 
 
 def awk_program():
     """Run as `awk -v ff=NAME -f x.awk part=rtp ff.rtp part=pdb in.pdb`, or with
-    part=menus on pdb2gmx's menus, which gives the answers (status 3: no "None")."""
+    part=acids in.pdb part=menus on pdb2gmx's menus, which gives the answers
+    (status 3: no "None")."""
     setup = ['  cap["{}"] = "{}"\n'.format(n, kind(n)) for n in NAMES]
     setup.append('  nalt = split("{}", alt, " ")\n'.format(' '.join(METHYLAMIDE)))
     for k in sorted(ATOMS):
@@ -147,6 +169,18 @@ part == "rtp" {
     else if (s !~ /^(atoms|bonds|angles|dihedrals|impropers|exclusions|cmap)$/) res = ""
     sect = s
   } else if (res != "" && sect == "atoms" && $0 != "") has[res, $1] = 1
+  next
+}
+part == "acids" {
+  if ($0 ~ /^(TER|END)/) lastkey = ""
+  if ($0 ~ /^(ATOM  |HETATM)/ && substr($0, 18, 10) != lastkey) {
+    lastkey = substr($0, 18, 10); r = substr(lastkey, 1, 3)
+    if (r == "ASP" || r == "GLU") acid[r, ++nacid[r]] = substr(lastkey, 4, 1) == "H" ? 1 : 0
+  }
+  next
+}
+part == "menus" && /^Which (ASP|GLU)[A-Z]* ACID type do you want for residue/ {
+  r = substr($2, 1, 3); isc[++n] = 0; ans[n] = acid[r, ++asked[r]] + 0
   next
 }
 part == "menus" {

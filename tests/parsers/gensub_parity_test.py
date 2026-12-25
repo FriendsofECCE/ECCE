@@ -222,7 +222,8 @@ ffRtp() {
     break
   done
 }
-# pdb2gmx would charge a capped end.  Its -ter menus are answered "None" for a
+# Its -asp and -glu menus are the only way to a protonated acid with some force
+# fields.  pdb2gmx would charge a capped end.  Its -ter menus are answered "None" for a
 # cap and 0, what it takes by itself, for the others.  It stops at the first
 # cap answered wrongly, so each round may show the menus of one more chain.
 capAnswers() {
@@ -230,8 +231,8 @@ capAnswers() {
   : > prep.ter
   while :; do
     cat prep.ter prep.zeros > prep.answers
-    "$@" -ter > prep.menus 2>/dev/null < prep.answers
-    awk -f ecce_caps.awk part=menus prep.menus > prep.ter2 2> prep.nonone
+    "$@" > prep.menus 2>/dev/null < prep.answers
+    awk -f ecce_caps.awk part=acids "$pdb" part=menus prep.menus > prep.ter2 2> prep.nonone
     if [ $? -ne 0 ]; then
       echo "The force field $FF offers no choice \"None\" for the capped end `head -n 1 prep.nonone`; choose another force field." >> @@OUT@@
       return 1
@@ -245,20 +246,26 @@ capAnswers() {
 genionRun() {
 '''),
     ('B', b'      [ "$MERGE" = 1 ] && opts="$opts -merge all"\n', br'''      [ "$MERGE" = 1 ] && opts="$opts -merge all"
+      menus=""
       if grep -E '^(ATOM  |HETATM).{11}(@@CAPS@@)' "$pdb" > /dev/null; then
         ffRtp > prep.rtp
         awk -v ff="$FF" -f ecce_caps.awk part=rtp prep.rtp part=pdb "$pdb" > prep_cap.pdb 2> prep.caps
         cat prep.caps >> @@OUT@@
         if [ -s prep.caps ]; then
           pdb=prep_cap.pdb
-          # the rounds write the same files again and again
-          GMX_MAXBACKUP=-1
-          export GMX_MAXBACKUP
-          capAnswers "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
-              -o step1.gro -p topol.top -i posre.itp || exit 1
-          opts="$opts -ter"
-          prepIn=prep.answers
+          menus=" -ter"
         fi
+      fi
+      grep -E '^(ATOM  |HETATM).{11}ASPH' "$pdb" > /dev/null && menus="$menus -asp"
+      grep -E '^(ATOM  |HETATM).{11}GLUH' "$pdb" > /dev/null && menus="$menus -glu"
+      if [ -n "$menus" ]; then
+        opts="$opts$menus"
+        # the rounds write the same files again and again
+        GMX_MAXBACKUP=-1
+        export GMX_MAXBACKUP
+        capAnswers "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
+            -o step1.gro -p topol.top -i posre.itp || exit 1
+        prepIn=prep.answers
       fi
 '''
           .replace(b'@@CAPS@@', '|'.join(gmx_caps.NAMES).encode())),

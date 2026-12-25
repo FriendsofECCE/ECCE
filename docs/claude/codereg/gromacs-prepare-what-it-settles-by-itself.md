@@ -15,6 +15,10 @@ The rule: warn, never block; the user's file is never changed, only the copy for
 - One residue alone between two gaps stops the AMBER force fields ("standalone residue"); others take it.
 - **Cut by the cell.** If a whole cell brings N within 0.25 nm of C it is no gap: the chain is walked and
   put together. Side chains count too (over 1 nm from their CA). The 1 x 1 x 1 CRYST1 of NMR files is no cell.
+- **States.** `-ignh` drops the hydrogens, so the residue is renamed first. HISH, HISD, HISE and LYSN work in every
+  force field through its `.r2b`. ASPH and GLUH do not: pdb2gmx turns them back into ASP and GLU without stopping.
+  AMBER takes ASH/GLH, CHARMM27 ASPP/GLUP, OPLS-AA and GROMOS only the `-asp`/`-glu` menus (`gmx_caps.py`, `acids`).
+- A Cys without HG counts as a thiolate only if the file has other hydrogens that can turn, and no S is near.
 - What is still too long after that is counted from pdb2gmx's own output (`part=long`).
 - `gmx_protein.py` holds the Python and the awk of it: change both. The test compares them. The pipe is
   ions, protein, ends, caps: a new TER must come before the ends are looked for.

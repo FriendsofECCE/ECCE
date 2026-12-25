@@ -68,6 +68,11 @@ so in the output. Verify shows the same text before you launch.
   another program, or cap the two ends, before you prepare the system. The same
   is done for two molecules that follow each other without a chain name.
 - **A chain cut by the wall of its cell** is put together again.
+- **Charge states.** If the file has hydrogens, they decide: a histidine with
+  both ring hydrogens, a protonated Asp or Glu, a neutral Lys. This also holds
+  when *Ignore hydrogens* is on. The output lists these residues. Without
+  hydrogens GROMACS chooses. Some force fields lack a state, for example AMBER
+  for a protonated Asp at the end of a chain; ECCE then warns.
 
 **Box and water**
 

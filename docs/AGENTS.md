@@ -959,7 +959,8 @@ With `IGNH=0` a terminal HXT or HO still stops pdb2gmx: remove it. Test: `gromac
 GROMACS Prepare, what it settles in the file: nothing to set. Look for `ECCE-PREPARE WARNING:` in `gromacs.gmxlog` and tell the
 user; Verify shows the same text before the run. Where residues are missing (C-N over 0.25 nm) the chain is ended with free,
 charged ends instead of the bond pdb2gmx would make; building the loop or capping the ends is up to the user. A chain cut by the
-wall of its cell (CRYST1) is put together. Test: `gromacs_protein_file`.
+wall of its cell (CRYST1) is put together. HIS, ASP, GLU, LYS and
+CYS keep the state the file's hydrogens give them, also with `IGNH=1` (`ECCE-PREPARE HIS 6 chain A: protonated ...`). Test: `gromacs_protein_file`.
 
 GROMACS Prepare, crystal waters: nothing to set, never strip them. A file with too little water to fill its box gets the box of
 the recipe, filled round its waters; ions replace added water only. `gromacs.gmxlog` has `Water molecules: 53 kept from the file,
