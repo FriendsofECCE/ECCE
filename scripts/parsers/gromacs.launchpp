@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 import gmx_ions
+import gmx_protein
 import grompp_warn
 from grompp_warn import WS, fields, number
 
@@ -40,7 +41,15 @@ def nonempty(path):
         return False
 
 
-def warn_and_exit(tool, detail, original=''):
+def warn_own(found):
+    """What ECCE's own check found; like grompp's message, the user decides."""
+    if found:
+        emit('ECCE-LAUNCH-WARNING\nECCE found this in the inputs:\n\n' + '\n'.join('- ' + text for text in found) + '\n')
+
+
+def warn_and_exit(tool, detail, original='', also=()):
+    if also:
+        detail += '\n\nECCE also found this in the inputs:\n\n' + '\n'.join('- ' + text for text in also)
     emit('ECCE-LAUNCH-WARNING\nThe job will stop at {} with this error:\n\n{}\n'.format(tool, detail))
     if original:
         emit('ECCE-ORIGINAL-MESSAGE\n' + original + '\n')
@@ -160,12 +169,16 @@ def check_prepare(mdp, gmx):
     if not pdbs:
         emit('Prepare needs the protein structure (a .pdb file) and it is not here.\n', sys.stderr)
         return 1
+    new = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])[0]
+    new, settled, found = gmx_protein.rewrite(new, recipe['FF'])
+    changed = 'ECCE changes this for pdb2gmx:\n' + ''.join('- ' + n + '\n' for n in settled) if settled else ''
     if not gmx:
+        emit(changed)
         emit("gmx is not on this machine, so pdb2gmx is not tried here; it runs on the job's machine.\n")
+        warn_own(found)
         return 0
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
         pdb = os.path.join(tmp, 'in.pdb')
-        new, notes = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])
         write(pdb, new)
         cmd = [gmx, 'pdb2gmx', '-f', pdb, '-ff', recipe['FF'], '-water', recipe['WATER'],
                '-o', tmp + '/c.gro', '-p', tmp + '/t.top', '-i', tmp + '/p.itp']
@@ -176,8 +189,12 @@ def check_prepare(mdp, gmx):
         status, out = run(cmd, tmp)
         if status:
             warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' +
-                          diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'))
-    emit('pdb2gmx accepted the structure.\n')
+                          diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'), also=found)
+    found += gmx_protein.long_bonds(out)
+    emit('pdb2gmx can run, but read the warnings about the structure below.\n' if found else
+         'pdb2gmx accepted the structure.\n')
+    emit(changed)
+    warn_own(found)
     return 0
 
 
