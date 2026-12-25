@@ -1,0 +1,7 @@
+# ECCE-SE Runtype Details; the only form of this dialog (no .py).
+
+dialog title="ECCE-SE Editor: Runtype Details"
+
+box label="Geometry Optimization" when="runtype==Geometry|GeoVib"
+combo name=ES.Runtype.ECCESE.Convergence label="Convergence:" choices="Normal|Tight" default=Normal export=1
+int name=ES.Runtype.ECCESE.MaxSteps label="Maximum steps:" default=200 hard="[1..)" export=1

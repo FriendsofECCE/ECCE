@@ -20,11 +20,11 @@ FILES = ('ResourceDescriptor.xml', 'ResourceDescriptorRxn.xml')
 
 # The order before #475 moved it out of C++; "|" is a separator or heading.
 NEW = ('project workflow | ecceqm_es gaussian16_es nwchem_es orca_es | '
-       'crest_es mopac_es xtb_es | eccepw_es cp2k_es qe_es | '
+       'eccese_es crest_es mopac_es xtb_es | eccepw_es cp2k_es qe_es | '
        'eccemd_es gromacs_md_study gromacs_md_run nwchem_md_study | mlp_es vina_es')
 EDITOR = ('ecceqm_es gaussian16_es orca_es nwchem_es | '
-          'mopac_es xtb_es crest_es vina_es | eccepw_es qe_es cp2k_es mlp_es | eccemd_es')
-WORKFLOW = ('xtb_es crest_es vina_es orca_es ecceqm_es gaussian16_es cp2k_es '
+          'eccese_es mopac_es xtb_es crest_es vina_es | eccepw_es qe_es cp2k_es mlp_es | eccemd_es')
+WORKFLOW = ('eccese_es xtb_es crest_es vina_es orca_es ecceqm_es gaussian16_es cp2k_es '
             'eccepw_es qe_es mlp_es nwchem_es mopac_es eccemd_es gromacs_md_run')
 PREFERENCES = ('ecceqm_es orca_es gaussian16_es xtb_es crest_es '
                'gromacs_md_study cp2k_es nwchem_es mopac_es qe_es mlp_es vina_es | '

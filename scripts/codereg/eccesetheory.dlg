@@ -1,0 +1,6 @@
+# ECCE-SE Theory Details; the only form of this dialog (no .py).
+
+dialog title="ECCE-SE Editor: Theory Details"
+
+box label="SCF"
+float name=ES.Theory.SCF.ElectronicTemperature label="Electronic temperature:" unit=K default=300.0 hard="(0..)" soft="[100..5000]" export=1

@@ -1,0 +1,14 @@
+# ECCE-SE, the built-in semi-empirical code (src/xtb, #1520); format as in
+# packs/G09/pack.txt.  "offer": a build with that CMake switch off leaves the
+# pack out.  The program is ECCE's own; ecceqm.parse, which reads the output, and
+# xtb_parse.py stay in the install.
+pack ECCE-SE
+version 1.0.0
+min_ecce 9.8.0
+offer ECCE_OFFER_SE
+codes ECCE-SE
+fragment ECCE-SE
+cap ECCE-SE.edml
+codereg eccese*
+parsers ECCE-SE.expt ai.eccese eccese.* eccese_*.py
+pixmaps calceccese.svg

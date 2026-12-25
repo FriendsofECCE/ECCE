@@ -84,3 +84,23 @@ PocketFFT for C++ (header only), the FFT of ecce-pw (`src/pw`): BSD 3-Clause,
 <https://gitlab.mpcdf.mpg.de/mtr/pocketfft>, branch `cpp`, commit
 2b80f5e8f323e5c5f5aa8f4f579265d9c364728d. Not installed yet: when ecce-pw is, the
 licence goes into the package.
+
+## GFN2-xTB numbers (src/xtb/data.inc)
+
+Numbers only, no code, read as text by `src/xtb/extract_data.py` from three
+packages of the Grimme group (University of Bonn), all Apache-2.0; the licence's
+text is in `gfn2-tables/LICENSE`:
+
+- dxtb (https://github.com/grimme-lab/dxtb, commit
+  20a4c25863d8abab79f73453559da96bdd82a782): the element parameters
+  (`gfn2-xtb.toml`; also printed in doi 10.1021/acs.jctc.8b01176) and Stewart's
+  STO-nG expansions
+- tad-dftd4 (https://github.com/dftd4/tad-dftd4, commit
+  0651a80bf47867994c9b723aa3b18ee25f6c8d8c): the D4 reference polarisabilities,
+  charges and coordination numbers, and the r4/r2 values
+- tad-mctc (https://github.com/tad-mctc/tad-mctc, commit
+  60e71888dd09ce254b365686a6ceb16fecef0a2b): hardnesses, atomic and covalent
+  radii, effective nuclear charges
+
+Changes: selected for H to Rn, converted to bohr, r4/r2 combined with the nuclear
+charge, written as C++ arrays.

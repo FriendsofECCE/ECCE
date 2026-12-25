@@ -43,6 +43,8 @@ WANT = {
                   'minimisation with many force fields.|experimental', 'LAMMPS'),
     'eccemd_es': ('ECCE-MD #0b7285', 'ECCE-MD|Built-in molecular dynamics for teaching: noble gases, '
                   'water, salt, small molecules; nothing to install.|', 'ECCE-MD'),
+    'eccese_es': ('ECCE-SE #8a4b08', 'ECCE-SE|Built-in GFN2-xTB: fast energies, geometries and frequencies '
+                  'of molecules, H to Rn; nothing to install.|', 'ECCE-SE'),
     'eccepw_es': ('ECCE-PW #5c940d', 'ECCE-PW|Built-in plane-wave DFT for teaching: crystals of a few '
                   'atoms; nothing to install.|', 'ECCE-PW'),
 }
