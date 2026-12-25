@@ -176,7 +176,7 @@ void FragmentsPanel::build()
   if (!p_rows.empty()) {
     const int gap = FromDIP(4);
     wxFlexGridSizer *grid = new wxFlexGridSizer(5, gap, gap);
-    const wxString heads[] = {_("Atoms"), _("Charge"), _("Multipl."), _("Down"), ""};
+    const wxString heads[] = {_("Atoms"), _("Charge"), _("Multipl."), _("Spin down"), ""};
     for (const wxString& h : heads)
       grid->Add(new wxStaticText(p_table, wxID_ANY, h), 0, wxALIGN_CENTRE_VERTICAL);
     for (const Row& r : p_rows) {
@@ -187,6 +187,8 @@ void FragmentsPanel::build()
           wxString::Format("%d: ", id) + atomCount(r.atoms.size()),
           wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT | wxBU_LEFT);
       atoms->SetName("atoms" + tail);
+      //  An exact fit leaves the text at the edge under GTK.
+      atoms->SetMinSize(atoms->GetBestSize() + FromDIP(wxSize(12, 0)));
       atoms->SetToolTip(_("Select these atoms in the 3-D view"));
       atoms->Bind(wxEVT_BUTTON, [this, id](wxCommandEvent&) {
         if (const Row *r = row(id)) p_builder->selectCommand(r->atoms, std::vector<int>());
