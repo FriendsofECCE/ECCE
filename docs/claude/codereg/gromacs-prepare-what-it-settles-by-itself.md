@@ -34,4 +34,5 @@ The rule: warn, never block; the user's file is never changed, only the copy for
 - A jump in the residue numbers is never closed over the wall. A Cys or Lys with a covalent partner keeps its usual
   state, and a ligand moves with its chain.
 - **Nucleic acids:** gaps are looked for from O3' to P; the phosphate after a gap goes, because AMBER has none at a 5' end.
-  charmm27 takes no strand without `-ter` (it chooses NH3+ and COO-), with or without a gap: not solved.
+  With charmm27 even a whole strand fails without `-ter`: pdb2gmx takes the first end of its list, NH3+ and COO-. So
+  `-ter` is given for nucleotides with `charmm*`, and `gmx_caps.answers` picks 5' and 3' (5TER, 3TER in newer sets).

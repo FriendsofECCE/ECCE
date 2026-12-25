@@ -305,6 +305,10 @@ genionRun() {
           menus=" -ter"
         fi
       fi
+      # the ends CHARMM has for strands of DNA and RNA are only in the menu
+      case $FF in
+        charmm*) grep -E '@@STRAND@@' "$pdb" > /dev/null && menus=" -ter";;
+      esac
       grep -E '^(ATOM  |HETATM).{11}ASPH' "$pdb" > /dev/null && menus="$menus -asp"
       grep -E '^(ATOM  |HETATM).{11}GLUH' "$pdb" > /dev/null && menus="$menus -glu"
       if [ -n "$menus" ]; then
@@ -317,7 +321,7 @@ genionRun() {
         prepIn=prep.answers
       fi
 '''
-          .replace(b'@@CAPS@@', '|'.join(gmx_caps.NAMES).encode())),
+          .replace(b'@@CAPS@@', '|'.join(gmx_caps.NAMES).encode()).replace(b'@@STRAND@@', gmx_caps.STRAND_LINE.encode())),
     ('B', b'      cp prep.step prep.pdb2gmx\n', b'      prepIn=/dev/null\n      cp prep.step prep.pdb2gmx\n'),
     # #1204: Prepare's source "built", a complete system from a pack's builder.
     ('B', b'    minff) prepStep 1 minff;;\n', b'    minff) prepStep 1 minff;;\n    built) prepStep 1 built-system;;\n'),

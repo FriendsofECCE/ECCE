@@ -267,7 +267,8 @@ def check_prepare(mdp, gmx):
             cmd.append('-ignh')
         if recipe['MERGE'] not in ('', '0'):
             cmd += ['-merge', 'all']
-        menus = ['-ter'] if caps else []
+        strands = recipe['FF'].startswith('charmm') and re.search(gmx_caps.STRAND_LINE, new, re.M)
+        menus = ['-ter'] if caps or strands else []
         menus += [o for o, name in (('-asp', 'ASPH'), ('-glu', 'GLUH'))
                   if re.search(r'^(?:ATOM  |HETATM).{11}' + name, new, re.M)]
         if menus:

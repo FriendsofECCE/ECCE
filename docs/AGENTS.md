@@ -961,7 +961,9 @@ With `IGNH=0` a terminal HXT or HO still stops pdb2gmx: remove it. Test: `gromac
 GROMACS Prepare, what it settles in the file: nothing to set. Look for `ECCE-PREPARE WARNING:` in `gromacs.gmxlog` and tell the
 user; Verify shows the same text before the run. Where residues are missing (C-N over 0.25 nm) the chain is ended with free,
 charged ends instead of the bond pdb2gmx would make; building the loop or capping the ends is up to the user. A chain cut by the
-wall of its cell (CRYST1) is put together. HIS, ASP, GLU, LYS and
+wall of its cell (CRYST1) is put together, with a ligand bonded to it. Strands of DNA and RNA are treated the same way
+(O3' to P; the phosphate after a gap is left out) and get 5' and 3' ends with CHARMM too (`-ter` is answered); OPLS-AA and GROMOS
+have no nucleotides. A CYS or LYS bonded to a ligand gets its usual state and a warning. HIS, ASP, GLU, LYS and
 CYS keep the state the file's hydrogens give them, also with `IGNH=1` (`ECCE-PREPARE HIS 6 chain A: protonated ...`). Test: `gromacs_protein_file`.
 One alternate location is used per residue (`ECCE-PREPARE alternate locations: A is used ...`). Warnings also for several models
 (only the first is used), a disulfide between chains with `MERGE=0`, and a Cys or His within 0.30 nm of a metal ion.

@@ -104,6 +104,9 @@ def main():
         check(rewrite(two, ff) == awk(two, ff, awkfile) and rewrite(two, ff).count(" NA ") >= 1
               and " CL " in rewrite(two, ff) and "UNK" not in rewrite(two, ff),
               "two lone ions in one file are both renamed")
+        same = pdb("UNK", "NA1", "NA") + "TER\n" + pdb("UNK", "CL1", "CL")
+        check(rewrite(same, ff) == awk(same, ff, awkfile) and "UNK" not in rewrite(same, ff),
+              "two ions with one number in two chains of one name are both renamed")
         check(rewrite(pdb("", "NA1", "NA"), ff) == awk(pdb("", "NA1", "NA"), ff, awkfile)
               and "UNK" not in rewrite(pdb("", "NA1", "NA"), ff) and " NA " in rewrite(pdb("", "NA1", "NA"), ff),
               "an empty residue name is renamed too")
