@@ -9061,6 +9061,13 @@ target_link_libraries(clean_double_bond_test PRIVATE eccetdat ecceutil)
 add_test(NAME clean_double_bond COMMAND clean_double_bond_test)
 set_tests_properties(clean_double_bond PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
+# H2, Li2 and LiH get a bond; contacts, ions and crystals do not.
+add_executable(covalent_bonds_test tests/tdat/covalent_bonds_test.C)
+target_link_libraries(covalent_bonds_test PRIVATE eccetdat ecceutil)
+add_test(NAME covalent_bonds
+  COMMAND covalent_bonds_test ${CMAKE_SOURCE_DIR}/data/client/examples)
+set_tests_properties(covalent_bonds PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 
 # ------------------------------------------------------------------------
 # Windows: every program (GUI apps via ecce.rc) gets the UTF-8 ANSI-code-page

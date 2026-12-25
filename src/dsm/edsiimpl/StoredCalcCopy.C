@@ -187,6 +187,21 @@ bool startsWith(const string& text, const char *head)
   return text.compare(0, string(head).size(), head) == 0;
 }
 
+// True if the structures differ only in the one bond of a molecule of two
+// atoms: H2, Li2 and LiH were shipped without it, and a copy from then is
+// still ECCE's.
+bool onlyBondMissing(const string& mine, const string& shipped)
+{
+  const string types = "atom_type_list:", none = "num_bonds: 0\n";
+  const size_t at = shipped.find(types);
+  return at != string::npos && mine.compare(0, at + types.size(), shipped, 0,
+                                            at + types.size()) == 0 &&
+         shipped.find("num_atoms: 2\n") < at &&
+         shipped.find("num_bonds: 1\n", at) != string::npos &&
+         mine.size() > none.size() &&
+         mine.compare(mine.size() - none.size(), none.size(), none) == 0;
+}
+
 // True if every file below url is the shipped one. Results made by a newer
 // parser may differ, but a property the shipped copy lacks is the user's.
 bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
@@ -225,7 +240,9 @@ bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
     std::unique_ptr<EDSI> file(EDSIFactory::getEDSI(r.url));
     if (!(gz ? StoredCalcCopy::gunzip(src + ".gz", text)
              : StoredFiles::read(src, text)) ||
-        !file || !file->getDataSet(mine) || mine.str() != text) {
+        !file || !file->getDataSet(mine) ||
+        (mine.str() != text &&
+         !(name == "chemsys.mvm" && onlyBondMissing(mine.str(), text)))) {
       why = name + " differs";
       return false;
     }
