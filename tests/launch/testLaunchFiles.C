@@ -201,6 +201,29 @@ int main(int argc, char** argv)
           ok && !there("ecce.prop") && !there("ecce.aux") && !there("a.desc") && !there("it's b.desc") &&
           there("kept.desc") && there("old.chk") && there("ecce.out.old"), s.l->p_lastMessage);
   }
+  // The output cannot be added to its .old file (as on a full disk): nothing
+  // of the earlier run is gone.
+  {
+    fill();
+    mkdir((dir + "/ecce.out.old").c_str(), 0755);
+    spit(dir + "/.ecce.job", "4711\n");
+    Start s(dir, false);
+    const bool ok = s.l->validateRemoteDir();
+    check("no reset: output that cannot be kept stops the launch",
+          !ok && s.l->p_lastMessage.find("could not be added") != string::npos, s.l->p_lastMessage);
+    check("  and the earlier run is whole", there("ecce.out") && there("ecce.prop") && there("ecce.aux") &&
+          there("a.desc") && there("it's b.desc") && there(".ecce.status") &&
+          slurp(dir + "/.ecce.job") == "4711\n");
+  }
+  // No output there: cleared in one session.
+  {
+    fill();
+    unlink((dir + "/ecce.out").c_str());
+    Start s(dir, false);
+    s.l->validateRemoteDir();
+    check("no output there: the rest is cleared", !there("ecce.prop") && !there("a.desc") &&
+          !there(".ecce.status") && !there("ecce.out.old"), s.l->p_lastMessage);
+  }
   for (const string f : {"ecce.prop", "ecce.aux", "a.desc"}) {
     fill(); stuck(f);
     Start s(dir, false);

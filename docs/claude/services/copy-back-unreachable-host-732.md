@@ -39,3 +39,8 @@ sizes matter: a file the code rewrote or removed after the monitor's message
 is no fault. When the host cannot be asked and the copy failed, what
 arrived is stored and the reason says that its last file may be cut off. Test:
 `tests/launch/copy_back_short_test.py`.
+A copy larger than the host's file is damaged too (`copyIsNotWhole`), but only
+against sizes asked for after the job ended (`gHostSizeFinal`): the monitor's
+size is older than the copy of a file that still grows. After a second copy the
+host is asked again if a file is larger, for the same reason. So every way of
+fetching must write bytes (`O_BINARY`), or no text file is whole on Windows.

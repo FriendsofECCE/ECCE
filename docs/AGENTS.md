@@ -4244,6 +4244,7 @@ into it. In a script:
   Re-Parse Outputs refuses it, as any GROMACS run.
 - `arrived short` in the status names a window's file that was not stored:
   Reconnect or launch again, which copies it without computing.
+  `arrived damaged` names any job's file whose copy is larger than the host's.
 - Builder script, Pull Force panel open: `umbrellarunall <eq> <prod> [open]`
   (range from the page's fields; `open`: with the Launcher) and `umbrellaruns`,
   the table as `number;distance;state;progress;reason;calculation`, rows

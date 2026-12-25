@@ -224,10 +224,16 @@ private:
           bool complete = false;   // the queue was asked, and answered to the end
           vector<string> ids;      // jobs of that name in the run directory
           string unread;           // a line that is no job, or has no directory
+          string elsewhere;        // a job of that name with another directory
+          string older;            // a job there from before the submit
+          bool askedBefore = false;  // the submit's session got to its list of
+          bool knowsBefore = false;  // earlier jobs, and that list is complete
+          string otherName;        // the script's line that names the job otherwise
           string ran;              // a file only a job that started leaves
         };
-        QueueLook lookForJob(const string& command);
-        bool findQueuedJob(void);
+        string queueByNameCommand(void) const;
+        QueueLook lookForJob(const string& command, const string& word = "");
+        bool findQueuedJob(const string& word);
         void markUncertain(const string& where);
         bool remoteSubmit(void);
 

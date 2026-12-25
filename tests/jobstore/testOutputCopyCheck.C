@@ -50,6 +50,18 @@ int main()
   check("whole copy is not short", !copyIsShort(2000, 2000));
   check("empty copy, host unknown: not short", !copyIsShort(0, -1));
   check("empty file on the host too: not short", !copyIsShort(0, 0));
+  check("a finished job's larger copy is damaged", copyIsNotWhole(2001, 2000, true));
+  check("a larger copy while the job runs is fine", !copyIsNotWhole(2001, 2000, false));
+  check("a whole copy of a finished job", !copyIsNotWhole(2000, 2000, true));
+  check("a short copy either way", copyIsNotWhole(1999, 2000, true) &&
+                                   copyIsNotWhole(1999, 2000, false));
+  check("a larger copy, host unknown", !copyIsNotWhole(2001, -1, true));
+  check("larger: says so", notWholeText(2001, 2000) ==
+        "arrived damaged: 2001 bytes, the compute host has 2000");
+  check("short: says so", notWholeText(10, 2000) == "arrived short: 10 of 2000 bytes");
+  check("missing: says so", notWholeText(-1, 2000) == "did not arrive");
+  check("grown during the second copy: whole", sizeAfterRecopy(150, 100, 200) == 150);
+  check("still larger after the second copy", sizeAfterRecopy(150, 100, 100) == 100);
 
   check("ORCA marker", normalTerminationMarker("ORCA") == "ORCA TERMINATED NORMALLY");
   check("CP2K marker", normalTerminationMarker("CP2K") == "PROGRAM ENDED AT");

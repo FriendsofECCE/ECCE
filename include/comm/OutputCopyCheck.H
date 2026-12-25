@@ -65,6 +65,32 @@ inline bool copyIsShort(long long local, long long host)
   return host >= 0 && local < host;
 }
 
+// Whether a copy is not the host's file.  final: the job had ended when the
+// host was asked, so a larger copy is damaged too; while a job runs the file
+// may have grown since.
+inline bool copyIsNotWhole(long long local, long long host, bool final)
+{
+  return copyIsShort(local, host) || (final && host >= 0 && local > host);
+}
+
+// What is wrong with such a copy, after the file's name.
+inline std::string notWholeText(long long local, long long host)
+{
+  if (local < 0) return "did not arrive";
+  if (local <= host)
+    return "arrived short: " + std::to_string(local) + " of " +
+           std::to_string(host) + " bytes";
+  return "arrived damaged: " + std::to_string(local) + " bytes, the compute "
+         "host has " + std::to_string(host);
+}
+
+// The size to hold a second copy against: a file still written in between
+// may have any size from the first answer to the second.
+inline long long sizeAfterRecopy(long long local, long long before, long long after)
+{
+  return local >= before && local <= after ? local : after;
+}
+
 // The shell lines that print "<bytes> <name>" for each file in dir that one of
 // the patterns matches, then a last line.  Both arguments are quoted already.
 // One stat for all: a folder can hold thousands of files on a slow disk.  It
