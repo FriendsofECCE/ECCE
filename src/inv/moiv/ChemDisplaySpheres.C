@@ -392,8 +392,9 @@ ChemDisplay::drawnReach(SoState *state) const
 	const int32_t numBonds = bondIndex.getNum() > 0 ? chemData->getNumberOfBonds() : 0;
 	float longest = 0.0f;
 	for (int32_t i = 0; i < numBonds; i++) {
-		const float d = (chemData->getAtomCoordinates(chemData->getBondFrom(i)) -
-			chemData->getAtomCoordinates(chemData->getBondTo(i))).sqrLength();
+		// Not sqrLength(), which SGI's SbVec3f lacks.
+		const SbVec3f apart = chemData->getAtomCoordinates(chemData->getBondFrom(i)) - chemData->getAtomCoordinates(chemData->getBondTo(i));
+		const float d = apart.dot(apart);
 		if (d > longest) longest = d;
 	}
 	longest = 0.5f * sqrtf(longest);
