@@ -1265,7 +1265,7 @@ bool RCommand::bgcommand(const string& command, string& errMessage,
   // fork design.
   pid = fork();
   if (pid == -1) {
-    if (piped) unlink(authPipeName.c_str());
+    if (piped) AuthCache::dropPipe(authPipeName);
     errMessage = "Unable to double fork remote command " + command +
                  " as a background job.";
     return false;

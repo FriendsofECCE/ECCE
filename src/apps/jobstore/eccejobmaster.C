@@ -276,7 +276,7 @@ int main(int argc, char** argv)
 
       for (sumTimes=0, is=0; is<MAX_QUICK_TRIES; sumTimes+=runTimes[is], is++);
     } else if (piped)
-      unlink(authPipeName.c_str());
+      AuthCache::dropPipe(authPipeName);
   }
 
   entry = "eccejobmaster exited with final status value ";

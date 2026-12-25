@@ -105,7 +105,18 @@ int main()
   given.wait();
   check(GetTickCount64() - t1 < 2000 && !WinPipe::receive(unread.substr(6), got, 100),
         "given up when the reader has ended");
-  check(!WinPipe::receive("", got, 5000) && GetTickCount64() - t1 < 4000, "no name, no pipe");
+  // The two halves a caller uses that starts its program itself.
+  const std::string made = AuthCache::pipeName();
+  check(AuthCache::makePipe(made) && !AuthCache::makePipe(made), "made once");
+  std::thread m([&] { cache.pipeOutMade(made); });
+  check(WinPipe::receive(made.substr(6), got, 5000) && got == cache.pipeData(),
+        "written after it was made");
+  m.join();
+  check(AuthCache::makePipe(made), "made again once it was read");
+  AuthCache::dropPipe(made);
+  check(!WinPipe::receive(made.substr(6), got, 100), "dropped: the pipe is gone");
+  const ULONGLONG t2 = GetTickCount64();
+  check(!AuthCache::makePipe("") && !WinPipe::receive("", got, 5000) && GetTickCount64() - t2 < 2000, "no name, no pipe");
 
   // A writer that stops half way.
   name = WinPipe::randomName();

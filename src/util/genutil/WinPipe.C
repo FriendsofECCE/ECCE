@@ -1,5 +1,4 @@
 #ifdef _WIN32
-#define _CRT_RAND_S   // rand_s(): before any other header
 #include "util/WinPipe.H"
 
 #include <stdlib.h>

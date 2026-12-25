@@ -165,7 +165,8 @@ if(WIN32)
   # std::min/std::max. _POSIX_THREAD_SAFE_FUNCTIONS declares gmtime_r and
   # localtime_r (#133).
   add_compile_definitions(COIN_DLL CHEMKIT_NOT_DLL WIN32_LEAN_AND_MEAN NOMINMAX
-                          _POSIX_THREAD_SAFE_FUNCTIONS=200112L)
+                          _POSIX_THREAD_SAFE_FUNCTIONS=200112L
+                          _CRT_RAND_S)   # rand_s(); PosixCompat.H comes first
   # PosixCompat.H in every C++ file: it supplies the POSIX calls and strips
   # the windows.h macros (ERROR, OPAQUE, ...) that wx pulls in first.
   # win32compat/ stands in for the <sys/wait.h>-style headers MinGW lacks.

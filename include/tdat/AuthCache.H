@@ -104,11 +104,12 @@ class AuthCache
     bool pipeInData(const string& data, const vector<string>& allowedUrls);
     static void pipeOutData(const string& pipeName, const string& data);
     void pipeIn(const string& pipeName);
-#ifndef _WIN32
-    // For a caller that forks: the pipe is made before the fork, so that it
-    // exists before its reader's program does, and one side then writes it.
+    // The pipe is made before its reader's program is started, and written
+    // (pipeOutMade) or given up (dropPipe) after that.  false: don't write.
     static bool makePipe(const string& pipeName);
     void pipeOutMade(const string& pipeName);
+    static void dropPipe(const string& pipeName);
+#ifndef _WIN32
     // POSIX Gateway launches pass an inherited socketpair endpoint as
     // "socket:<fd>", so the auth handoff needs no FIFO rendezvous.
     void pipeOutSocket(int writeFd);

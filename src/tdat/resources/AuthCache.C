@@ -19,6 +19,8 @@
 
 #include <algorithm>
 #include <iostream>
+#include <map>
+#include <mutex>
   using std::cout;
   using std::endl;
 #include <fstream>
@@ -617,10 +619,30 @@ bool AuthCache::pipeInData(const string& data,
   return true;
 }
 
-#ifndef _WIN32
-static void writeFifo(const string& pipeName, const string& data,
+#ifdef _WIN32
+// The pipes this process has made and not yet written.  On Windows a pipe
+// exists only as long as its maker's handle, not as a name in a folder.
+static std::mutex p_madeLock;
+static std::map<string, HANDLE> p_made;
+
+static HANDLE takeMade(const string& pipeName)
+{
+  std::lock_guard<std::mutex> guard(p_madeLock);
+  const std::map<string, HANDLE>::iterator it = p_made.find(pipeName);
+  if (it == p_made.end()) return INVALID_HANDLE_VALUE;
+  const HANDLE h = it->second;
+  p_made.erase(it);
+  return h;
+}
+#endif
+
+// To the one reader of a pipe makePipe() has made, within 10 s.
+static void writePipe(const string& pipeName, const string& data,
                       const std::atomic<bool>* stop)
 {
+#ifdef _WIN32
+  WinPipe::send(takeMade(pipeName), data, 10000, stop);   // closes it
+#else
   {
     // O_NONBLOCK: open() fails at once while no reader has the pipe open, so
     // a child that never starts costs at most 10 s (pipeIn()'s timeout),
@@ -643,56 +665,58 @@ static void writeFifo(const string& pipeName, const string& data,
       unlink(pipeName.c_str());   // the reader removes it otherwise
     }
   }
-}
 #endif
+}
 
 void AuthCache::pipeOutData(const string& pipeName, const string& data)
 {
   // pipeName will be a unique name per invocation.  At most 10 s: a child
   // that never starts leaves nothing behind.
-#ifdef _WIN32
-  if (pipeName.compare(0, 6, "npipe:") == 0)
-    WinPipe::send(WinPipe::offer(pipeName.substr(6)), data, 10000);
-#else
   if (makePipe(pipeName))
-    writeFifo(pipeName, data, 0);
-#endif
+    writePipe(pipeName, data, 0);
 }
 
-#ifndef _WIN32
 bool AuthCache::makePipe(const string& pipeName)
 {
+#ifdef _WIN32
+  if (pipeName.compare(0, 6, "npipe:") != 0) return false;
+  const HANDLE h = WinPipe::offer(pipeName.substr(6));
+  if (h == INVALID_HANDLE_VALUE) return false;
+  std::lock_guard<std::mutex> guard(p_madeLock);
+  p_made[pipeName] = h;
+  return true;
+#else
   return mkfifo(pipeName.c_str(), S_IRUSR|S_IWUSR) == 0;
+#endif
 }
 
 void AuthCache::pipeOutMade(const string& pipeName)
 {
   string data = pipeData();
-  writeFifo(pipeName, data, 0);
+  writePipe(pipeName, data, 0);
   secureWipe(data);
 }
+
+void AuthCache::dropPipe(const string& pipeName)
+{
+#ifdef _WIN32
+  const HANDLE h = takeMade(pipeName);
+  if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+#else
+  unlink(pipeName.c_str());
 #endif
+}
 
 
 AuthHandOver::AuthHandOver(const string& pipeName, string data)
   : p_stop(new std::atomic<bool>(false))
 {
   const std::shared_ptr<std::atomic<bool> > stop = p_stop;
-#ifdef _WIN32
-  HANDLE h = pipeName.compare(0, 6, "npipe:") == 0 ?
-             WinPipe::offer(pipeName.substr(6)) : INVALID_HANDLE_VALUE;
-  if (h != INVALID_HANDLE_VALUE)
-    p_thread = std::thread([h, stop](string d) {
-      WinPipe::send(h, d, 10000, stop.get());
-      secureWipe(d);
-    }, std::move(data));
-#else
   if (AuthCache::makePipe(pipeName))
     p_thread = std::thread([pipeName, stop](string d) {
-      writeFifo(pipeName, d, stop.get());
+      writePipe(pipeName, d, stop.get());
       secureWipe(d);
     }, std::move(data));
-#endif
   secureWipe(data);
 }
 

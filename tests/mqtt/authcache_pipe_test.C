@@ -136,6 +136,11 @@ int main()
     check(!present(pipe), "given up: the pipe is gone");
   }
 
+  pipe = AuthCache::pipeName();
+  check(AuthCache::makePipe(pipe) && !AuthCache::makePipe(pipe), "made once");
+  AuthCache::dropPipe(pipe);
+  check(!present(pipe), "dropped: the pipe is gone");
+
   // A FIFO nobody will write to: the writer gave up or never opened it.
   pipe = string(dir) + "/p3";
   mkfifo(pipe.c_str(), 0600);

@@ -39,8 +39,8 @@ static void setEnv(const char* name, const char* value)
 #endif
 }
 
-// One sh word.
-static string quoted(const string& s)
+// One sh word.  Not named quoted: std::quoted would be found as well.
+static string shWord(const string& s)
 {
   string q = "'";
   for (size_t i = 0; i < s.size(); i++)
@@ -171,12 +171,12 @@ int main(int argc, char** argv)
 #ifdef _WIN32
       for (size_t i = 0; i < prog.size(); i++) if (prog[i] == '\\') prog[i] = '/';
 #endif
-      const string script = "exec " + prog + " -host " + quoted(host) +
-        " -port " + std::to_string(port) + " -user " + quoted(user) +
-        " -jump " + quoted(jump) + " -endpoint " +
-        quoted(SshMaster::extraEndpoint(ep, n)) + " -status " + quoted(st) +
-        (noAsking ? string(" -quiet 1") : " -pipe " + quoted(p)) +
-        (windowsSeen ? " -windows 1" : "") + " -first " + quoted(ep) + "\n";
+      const string script = "exec " + prog + " -host " + shWord(host) +
+        " -port " + std::to_string(port) + " -user " + shWord(user) +
+        " -jump " + shWord(jump) + " -endpoint " +
+        shWord(SshMaster::extraEndpoint(ep, n)) + " -status " + shWord(st) +
+        (noAsking ? string(" -quiet 1") : " -pipe " + shWord(p)) +
+        (windowsSeen ? " -windows 1" : "") + " -first " + shWord(ep) + "\n";
       DirectTransport local;
       // A thread writes: the jobs on this login must not wait for the reader.
       std::unique_ptr<AuthHandOver> handOver;
