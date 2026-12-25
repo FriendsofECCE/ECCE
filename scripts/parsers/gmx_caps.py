@@ -8,6 +8,9 @@ import re
 
 METHYLAMIDE = ['NME', 'NAC', 'CT3', 'NMA']      # one cap, a name per force field
 NAMES = ['ACE', 'NH2'] + METHYLAMIDE
+# Nucleotides.  CHARMM has ends for strands, but pdb2gmx takes the first of its menu, a protein's.
+STRAND = "(D?[ACGTU]|R[ACGU]|ADE|CYT|GUA|THY|URA)[35]?"
+STRAND_LINE = '^(ATOM  |HETATM).{11} *' + STRAND + ' '
 
 # Each line is one atom of the cap under the names files and force fields use.
 ATOMS = {
@@ -111,7 +114,7 @@ def acids(pdb):
 
 def answers(menus, protonated=None):
     """The answer to each menu in turn, and the caps whose -ter menu has no "None"."""
-    given, ends, cap = [], [], ''
+    given, ends, cap, strand = [], [], '', False
     protonated = {k: list(v) for k, v in (protonated or {}).items()}
     for line in menus.split('\n'):
         m = re.match(r'Which (ASP|GLU)[A-Z]* ACID type do you want for residue', line)
@@ -119,17 +122,21 @@ def answers(menus, protonated=None):
             left = protonated.get(m[1])
             given.append(left.pop(0) if left else '0')
             ends.append('')
-            cap = ''
+            cap, strand = '', False
             continue
         m = re.match(r'Select (?:start|end) terminus type for (([^-\s]+)-\S+)', line)
         if m:
             cap = m[1] if m[2] in NAMES else ''
+            strand = bool(re.match(STRAND + '$', m[2]))
             given.append('' if cap else '0')
             ends.append(m[1])
             continue
         m = re.match(r'\s*(\d+): None\s*$', line)
         if m and cap and not given[-1]:
             given[-1] = m[1]
+        m = re.match(r"\s*(\d+): [35]('|TER)\s*$", line)
+        if m and strand:
+            given[-1], strand = m[1], False
     stuck = [e for e, a in zip(ends, given) if not a]
     return [a or '0' for a in given], stuck
 
@@ -185,12 +192,13 @@ part == "acids" {
   next
 }
 part == "menus" && /^Which (ASP|GLU)[A-Z]* ACID type do you want for residue/ {
-  r = substr($2, 1, 3); isc[++n] = 0; ans[n] = acid[r, ++asked[r]] + 0
+  r = substr($2, 1, 3); isc[++n] = 0; strand = 0; ans[n] = acid[r, ++asked[r]] + 0
   next
 }
 part == "menus" {
   if ($0 ~ /^Select (start|end) terminus type for /) {
-    n++; end[n] = $6; r = $6; sub(/-.*/, "", r); isc[n] = (r in cap)
+    n++; end[n] = $6; r = $6; sub(/-.*/, "", r); isc[n] = (r in cap); strand = r ~ /^@@STRAND@@$/
+  } else if (strand && $0 ~ /^[ \t]*[0-9]+: [35]('|TER)[ \t]*$/) { a = $1; sub(/:/, "", a); ans[n] = a; strand = 0
   } else if (n && isc[n] && !(n in ans) && $0 ~ /^[ \t]*[0-9]+: None[ \t]*$/) { a = $1; sub(/:/, "", a); ans[n] = a }
   next
 }
@@ -230,4 +238,4 @@ END {
     print l
   }
 }
-""".replace('@@SETUP@@', ''.join(setup), 1)
+""".replace('@@SETUP@@', ''.join(setup), 1).replace('@@STRAND@@', STRAND)

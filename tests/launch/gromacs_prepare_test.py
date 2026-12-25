@@ -570,7 +570,7 @@ def editor_section(s, build, rundir, png):
                       and "MERGE=1" in recipe and "CONC=0.15" in recipe,
                       "opening a new Prepare stores the default recipe: %s" % recipe)
                 fields = ed.cmd("fields")
-                check("structure=builder" in fields and "waters=tip3p,tip4p,tip4pew,tip5p,spc,spce " in fields,
+                check("structure=builder" in fields and "waters=tip3p,tip4p,tip5p,spc,spce " in fields,
                       "the defaults and the AMBER water models: %s" % fields)
 
                 # G3: Verify shows what the job will run
@@ -589,7 +589,7 @@ def editor_section(s, build, rundir, png):
                 # the water models follow the force field
                 check(ed.cmd("set ff oplsaa") == "ok", "OPLS-AA chosen")
                 fields = ed.cmd("fields")
-                check("waters=tip4p,tip4pew,tip3p,tip5p,tip5pe,spc,spce " in fields
+                check("waters=tip4p,tip3p,tip5p,spc,spce " in fields
                       and "water=tip3p" in fields,
                       "OPLS-AA offers its own water models and keeps TIP3P: %s" % fields)
                 check(ed.cmd("set ff gromos54a7") == "ok", "GROMOS chosen")

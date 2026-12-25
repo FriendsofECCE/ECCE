@@ -35,7 +35,8 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
   **Import...** adds a force field folder (`<name>.ff`) or a zip file holding
   one to your library; its files travel with the job.
 - **Water model:** only the water models the chosen force field offers are
-  listed. AMBER force fields start with TIP3P, CHARMM27 with TIP3P, OPLS-AA
+  listed. For a protein, TIP4P-Ew and TIP5P (Ewald) are not among them, because
+  `pdb2gmx` does not take them; for a box of molecules they are. AMBER force fields start with TIP3P, CHARMM27 with TIP3P, OPLS-AA
   keeps TIP3P if it is chosen and otherwise offers TIP4P first, and the GROMOS
   force fields offer SPC and SPC/E.
 - **Histidines:** automatic. A histidine already named HID, HIE or HIP in the
@@ -66,13 +67,20 @@ so in the output. Verify shows the same text before you launch.
   ends the chain there. Both sides then have free, charged ends. This is good
   enough if the gap is far from what you study. If not, build the loop in
   another program, or cap the two ends, before you prepare the system. The same
-  is done for two molecules that follow each other without a chain name.
-- **A chain cut by the wall of its cell** is put together again.
+  is done for two molecules that follow each other without a chain name, and
+  for a strand of DNA or RNA. There the phosphate after the gap is left out, as
+  at the start of any strand.
+- **DNA and RNA:** use an AMBER force field or CHARMM27; OPLS-AA and GROMOS
+  have no nucleotides. The strands get their 5' and 3' ends.
+- **A chain cut by the wall of its cell** is put together again, and a ligand
+  bonded to it goes along.
 - **Charge states.** If the file has hydrogens, they decide: a histidine with
   both ring hydrogens, a protonated Asp or Glu, a neutral Lys. This also holds
   when *Ignore hydrogens* is on. The output lists these residues. Without
   hydrogens GROMACS chooses. Some force fields lack a state, for example AMBER
   for a protonated Asp at the end of a chain; ECCE then warns.
+- **A Cys or Lys bonded to a ligand** keeps its usual state, and ECCE warns:
+  GROMACS makes the bond to the ligand only if the force field knows it.
 - **Alternate locations.** Where a residue lies in two places (A and B), one
   place is used for the whole residue: the first that has all its atoms.
 - **Several models.** Only the first is used, and ECCE warns. The models of an

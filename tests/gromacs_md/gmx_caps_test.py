@@ -89,6 +89,23 @@ def twins(tmp, awkfile):
             if (r, t) == ("opls", "caps"):
                 check(" CH3 ACE A   1" in want and "HH31 ACE" in want and " H   NAC A   3" in want and
                       " CH3 NAC A   3" in want, "the caps get the force field's names")
+    # two chains with one name and one number: a cap, and the molecule
+    pdb = "".join(row % ((i,) + x) for i, x in enumerate(texts["molecule"][:2], 1)) + "TER\n"
+    pdb += "".join(row % ((i,) + x) for i, x in enumerate(texts["molecule"], 4)) + "END\n"
+    open(os.path.join(tmp, "a.pdb"), "w").write(pdb)
+    open(os.path.join(tmp, "a.rtp"), "w").write(rtp["whole"])
+    want, notes = gmx_caps.rewrite(pdb, rtp["whole"], "ff")
+    got = subprocess.run(["awk", "-v", "ff=ff", "-f", awkfile, "part=rtp", "a.rtp", "part=pdb", "a.pdb"],
+                         cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode()
+    check(got == want and len(notes) == 1 and want.count(" CT3 ") == 2 and want.count(" NMA ") == 3,
+          "chains that share a name do not share residues: %s" % notes)
+    strand = ("Select start terminus type for DT-1\n 0: NH3+\n 2: 5'\n 3: None\nSelect end terminus type for A-8\n 0: COO-\n"
+              " 4: 3'\n 5: None\nSelect start terminus type for ASN-1\n 0: NH3+\n 2: 5'\n"
+              "Select start terminus type for DA5-1\n 0: 5TER\n 1: 5MET\n")
+    open(os.path.join(tmp, "menus"), "w").write(strand)
+    got = subprocess.run(["awk", "-f", awkfile, "part=menus", "menus"], cwd=tmp, stdout=subprocess.PIPE).stdout.decode()
+    check(gmx_caps.answers(strand) == (["2", "4", "0", "0"], []) and got.split() == ["2", "4", "0", "0"],
+          "the ends of a strand, not of a protein: %s" % got.split())
     menus = ("Select start terminus type for ACE-1\n 0: NH3+\n 3: None\nSelect end terminus type for LYS-8\n"
              " 0: COO-\n 2: None\nSelect end terminus type for NAC-9\n 0: COO-\n 1: COOH\n")
     for text, want in ((menus, (["3", "0", "0"], ["NAC-9"])), (menus[:menus.index("Select end terminus type for NAC")],

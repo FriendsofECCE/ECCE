@@ -995,6 +995,16 @@ void GromacsPreparePanel::fillWaters(const string& preferred)
     for (int i = 0; i < NMINFF_WATER; i++) ids.push_back(MINFF_WATERS[i].id);
   } else {
     ids = watersOf(ffId(p_ff->GetSelection()));
+    // pdb2gmx has no word for the other models a force field lists; a recipe
+    // that names one still shows it.  A box of molecules needs no pdb2gmx.
+    if (!isBox()) {
+      const string known = " spc spce tip3p tip4p tip5p tips3p ";
+      vector<string> taken;
+      for (size_t i = 0; i < ids.size(); i++)
+        if (ids[i] == preferred || known.find(" " + ids[i] + " ") != string::npos)
+          taken.push_back(ids[i]);
+      if (!taken.empty()) ids = taken;
+    }
   }
   p_water->Clear();
   int pick = 0;

@@ -270,6 +270,12 @@ def small_things(tmp):
     cro = [line("CRO", 10, "N1", plus(c, 1.3, 0, 0), element="N") + line("CRO", 10, "C3", plus(n, 1.3, 0, 0), element="C")]
     inside = "".join([l for l in glh if number(l) < 10] + cro + [l for l in glh if number(l) > 10])
     check("ASH" in both(tmp, "chromophore", inside, amber)[0], "a residue next to a chromophore is no chain end")
+    n9, c9 = [xyz(next(l for l in whole if (number(l), l[12:16].strip()) == (9, a))) for a in ("N", "C")]
+    for ace, amide in (("C", "N"), ("CY", "NT")):
+        first = line("ACE", 8, ace, plus(n9, 1.3, 0, 0), element="C") + "".join(l for l in glh if number(l) >= 9)
+        last = "".join(l for l in glh if number(l) <= 9) + line("NME", 10, amide, plus(c9, 1.3, 0, 0), element="N")
+        check("ASH" in both(tmp, "ACE", first, amber)[0] and "ASH" in both(tmp, "NME", last, amber)[0],
+              "a residue next to a cap with its atom %s or %s is no chain end" % (ace, amide))
     check(not gmx_ends.rewrite(inside, True)[1] or "ASP 9" not in " ".join(gmx_ends.rewrite(inside, True)[1]), "nor for its oxygens")
 
 
@@ -299,6 +305,14 @@ def strands(tmp, jobs=None):
         check("Long Bond" in jobs.pdb2gmx(gap, ff, "-ignh", "-merge", "all")[1], "pdb2gmx alone bonds over the missing nucleotides")
         rc, out = jobs.pdb2gmx(gmx_protein.rewrite(gap, ff)[0], ff, "-ignh", "-merge", "all")
         check(rc == 0 and "Long Bond" not in out, "%s takes the strand with its gap %s" % (ff, out[-500:] if rc else ""))
+        # CHARMM offers the ends of a strand in a menu only, and a protein's come first
+        chain = "TER\n" + "".join(moved(l, plus(xyz(l), 60, 0, 0), "B") for l in protein())
+        check(jobs.pdb2gmx(whole, "charmm27", "-ignh")[0] != 0, "pdb2gmx alone gives a strand the ends of a protein")
+        for what, text, charge in (("strand", whole, -7), ("strand with a gap", gap, -4), ("strand and a protein", whole + chain, -6),
+                                   ("protein and a strand", chain[4:] + "TER\n" + whole, -6)):
+            check("accepted" in jobs.verify(text, "charmm27") or "can run" in jobs.verify(text, "charmm27"), "Verify takes a " + what)
+            d = jobs.prepare(text + "END\n", "charmm27", "MERGE=0\n")
+            check(d and abs(topology(d)[1] - charge) < 1e-3, "charmm27, %s: charge %d %s" % (what, charge, d and topology(d)))
 
 
 def places(lines, n, want):
