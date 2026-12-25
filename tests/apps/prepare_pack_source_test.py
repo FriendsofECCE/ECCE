@@ -173,6 +173,17 @@ def prepare(w, url, folder):
         check(ed.cmd("set pbuild go", timeout=180) == "ok", "it can be built again")
         check(ed.cmd("save") == "ok", "and saved")
         check(any(n.endswith(".beads") for n in stored(folder)), "with its beads")
+        check(ed.cmd("set pack:Seed 2").startswith("refused"), "a ready bilayer asks for no number of the start")
+        setting(ed, "Start", "random")
+        setting(ed, "Seed", "2")
+        check(ed.cmd("set pack:Leaflets each").startswith("refused"), "a random mixture has no leaflets")
+        fits(ed, "random mixture")
+        check(ed.cmd("set pbuild go", timeout=180) == "ok", "a random mixture is built")
+        check("Not every start ends in a bilayer" in (field(ed, "packtext") or ""), "it says that not every start succeeds")
+        w.shot(ed, "9-random")
+        setting(ed, "Start", "ready")
+        check(ed.cmd("set pbuild go", timeout=180) == "ok", "and a ready bilayer again")
+        check(ed.cmd("save") == "ok", "saved")
     finally:
         ed.close()
 

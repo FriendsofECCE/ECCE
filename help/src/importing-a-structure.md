@@ -48,7 +48,7 @@ Open Babel, those formats are not offered.
 A Martini `.gro` or `.pdb` (bead names such as P5, C1, W, NC3, PO4, residues
 POPC and W) opens as beads, with the sizes and colours of the bead types. If an
 `.itp` or `.top` of the same name (or `topol.top`) is beside the file, its bead
-types and bonds are used. Without one, the residue and atom names decide, and
+types and bonds are used, also when they are in files it includes. Without one, the residue and atom names decide, and
 the beads have no bonds. A name such as C1 or W is never taken for carbon or
 tungsten. The message area says what was decided. A `.gro` or `.pdb` of a
 protein or of water opens as before. Saving writes the names back unchanged.

@@ -148,7 +148,10 @@ void GromacsPreparePanel::showPack()
         page->model->checkDependency();
         p_packHost->GetSizer()->Add(page->host, 1, wxEXPAND);
         p_packPage = std::move(page);
+        //  A setting the pack has gained since is no change by the user.
+        const bool unchanged = p_model->builtWith() == p_model->builtValues();
         p_model->builtValues(p_packPage->values());
+        if (unchanged && !p_model->builtWith().empty()) p_model->builtWith(p_model->builtValues());
         p_packPage->filling = false;
       }
     }

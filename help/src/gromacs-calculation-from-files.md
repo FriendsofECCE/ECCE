@@ -89,7 +89,9 @@ python3 $ECCE_HOME/data/client/packs/MARTINI/parsers/martini_bilayer.py \
 `$ECCE_HOME` is the folder ECCE is installed in. `POPC:64` means 64 POPC lipids
 in each half of the membrane. Mix lipids with a comma: `POPC:45,CHOL:19`.
 `--list` shows the lipids there are, and `--help` the other choices (water, salt,
-two different halves).
+two different halves). With `--random` the lipids and the water start at random in a
+cube and assemble themselves; the steps are then `minimise`, `settle`, `assemble`
+and `relax`.
 
 The folder `membrane` then holds the structure (`conf.gro`), the topology
 (`topol.top`), the index file and one `.mdp` for each step. Make a calculation

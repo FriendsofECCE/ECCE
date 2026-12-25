@@ -4,7 +4,7 @@
     martini_source.py VALUES OUT
 
 VALUES has a line name=value for each setting (martini_membrane.dlg); Seed places
-the water and ions differently.  OUT gets
+the water and ions differently, and the lipids too with Start=random mixture.  OUT gets
 conf.gro, topol.top with what it includes, index.ndx, and summary.txt, the text
 Prepare shows.  The first lines of topol.top say how the system must be run,
 for any force field that needs settings of its own:
@@ -24,6 +24,13 @@ OPTIMIZE_STEPS = 3000
 FRAMES = 300
 EQUILIBRATE = (0.01, 100000)      # ps, steps: 1 ns
 DYNAMICS = (0.02, 1500000)        # 30 ns
+#  A random mixture: a short time step while the loose box closes, then long enough for
+#  a bilayer, with more frames, as the first clusters come within a few ns.
+SETTLE = (0.002, 50000)           # 100 ps
+ASSEMBLE = (0.02, 7500000)        # 150 ns
+ASSEMBLE_FRAMES = 750
+#  ns per day of 3072 beads on two cores of a desktop computer, for the time told.
+SPEED = 2400 * 3072
 CITE = ('Cite for the force field: P. C. T. Souza et al., Nat. Methods 2021, 18, 382, doi:10.1038/s41592-021-01098-3.',
         'For the lipids: K. B. Pedersen et al., ACS Cent. Sci. 2025, doi:10.1021/acscentsci.5c00755.')
 CITE_STEROL = 'For cholesterol: L. Borges-Araujo et al., 2023, doi:10.26434/chemrxiv-2023-lh7bq.'
@@ -71,13 +78,15 @@ def leaflet(values, side, lipids):
     return [(n, c) for n, c in counts.items() if c], note
 
 
-def run_lines(temperature, sterol, system):
+def run_lines(temperature, sterol, system, assembly=False):
     """What every step after Prepare must use, from the authors' own .mdp.  The groups
-    are those of index.ndx, named so that the editors show them as groups."""
+    are those of index.ndx, named so that the editors show them as groups.  The bilayer
+    of a random mixture may form along any side, so its box stays a cube."""
     def lines(step, text):
         return ['; ECCE-RUN %s %s = %s' % (step, name, value) for name, value in pairs(text)]
     couple = {}
-    for name, value in pairs(mb.dynamics_mdp('', *EQUILIBRATE, temperature, 1, 10, False, sterol)):
+    for name, value in pairs(mb.dynamics_mdp('', *EQUILIBRATE, temperature, 1, 10, False, sterol,
+                                               'isotropic' if assembly else 'semiisotropic')):
         couple[name] = value
     keep = ('tcoupl', 'nsttcouple', 'tc-grps', 'tau_t', 'ref_t', 'pcoupl', 'pcoupltype', 'nstpcouple', 'tau_p', 'ref_p',
             'compressibility', 'comm-mode', 'nstcomm', 'comm-grps', 'nstcalcenergy', 'lincs-order', 'lincs-iter')
@@ -88,9 +97,21 @@ def run_lines(temperature, sterol, system):
             'mol:' + mol.name for mol, _ in system['molecules'] if (mol.name in system['lipids']) == members))))
     out += lines('optimize', 'integrator = steep\nnsteps = %d\nemtol = 100\nemstep = 0.01\n%s' % (
         OPTIMIZE_STEPS, 'define = -DFLEXIBLE\n' if sterol else ''))
-    for step, (dt, count) in (('equilibrate', EQUILIBRATE), ('dynamics', DYNAMICS)):
-        out += lines(step, 'integrator = md\ndt = %g\nnsteps = %d\nnstxout-compressed = %d\n%s' % (dt, count, max(100, count // FRAMES // 100 * 100), moving))
+    first, then, frames = (SETTLE, ASSEMBLE, ASSEMBLE_FRAMES) if assembly else (EQUILIBRATE, DYNAMICS, FRAMES)
+    for step, (dt, count) in (('equilibrate', first), ('dynamics', then)):
+        out += lines(step, 'integrator = md\ndt = %g\nnsteps = %d\nnstxout-compressed = %d\n%s' % (dt, count, max(100, count // frames // 100 * 100), moving))
     return out
+
+
+def assembly_notes(beads):
+    length = ASSEMBLE[0] * ASSEMBLE[1] / 1000
+    hours = length * beads / SPEED * 24
+    return ['The lipids start at random and assemble themselves in the Dynamics task: %g ns, roughly %s on two processor '
+            'cores of a desktop computer' % (length, '%.0f hours' % hours if hours >= 1.5 else 'one hour' if hours > 0.75 else 'less than an hour'),
+            'Not every start ends in a bilayer: a hole or a bridge of lipids may stay.  Run longer, or build again with '
+            'another number of the start',
+            'The box stays a cube, so its area per lipid is not that of a membrane at rest; for area and thickness use '
+            'a ready bilayer']
 
 
 def make(values, out):
@@ -102,26 +123,31 @@ def make(values, out):
         raise mb.BuildError('the temperature must be above 0 K')
     upper, said = leaflet(values, '', lipids)
     lower = upper
-    if values.get('Leaflets', '').startswith('each'):
+    assembly = values.get('Start', '').startswith('random')
+    if values.get('Leaflets', '').startswith('each') and not assembly:
         lower, more = leaflet(values, 'Lower', lipids)
         said += [n for n in more if n not in said]
-    system = mb.build(mb.FORCEFIELD, upper, water, salt, number(values, 'Seed', int, 1), lower)
+    system = (mb.build_random if assembly else mb.build)(mb.FORCEFIELD, upper, water, salt, number(values, 'Seed', int, 1), lower)
     files, _, _ = mb.topology(system, mb.FORCEFIELD)
     sterol = any(mb.is_sterol(mol) for mol, _ in system['molecules'])
-    files['topol.top'] = '\n'.join(run_lines(temperature, sterol, system) + ['; ECCE-WATER W %d' % mb.WATERS_PER_BEAD, '']) + '\n' + files['topol.top']
-    files['conf.gro'] = mb.gro(system, 'Martini 3 bilayer of ' + ' '.join(system['lipids']))
+    files['topol.top'] = '\n'.join(run_lines(temperature, sterol, system, assembly) + ['; ECCE-WATER W %d' % mb.WATERS_PER_BEAD, '']) + '\n' + files['topol.top']
+    files['conf.gro'] = mb.gro(system, 'Martini 3 %s of ' % ('mixture' if assembly else 'bilayer') + ' '.join(system['lipids']))
     files['index.ndx'] = mb.index(system)
 
     counts = dict(system['counts'])
     beads = sum(len(mol.beads) * len(copies) for mol, copies in system['molecules'])
     text = ['Box %.1f x %.1f x %.1f nm, %d beads.' % (system['box'] + (beads,))]
     same = upper == lower
-    for title, one in (('Each leaflet', upper),) if same else (('Upper leaflet', upper), ('Lower leaflet', lower)):
+    if assembly:
+        text.append('Lipids, at random: %s.' % ', '.join('%d %s' % (2 * n, name) for name, n in upper))
+    for title, one in () if assembly else (('Each leaflet', upper),) if same else (('Upper leaflet', upper), ('Lower leaflet', lower)):
         text.append('%s: %s.' % (title, ', '.join('%d %s' % (n, name) for name, n in one)))
     text.append('Water: %d beads (%d water molecules).' % (counts['W'], counts['W'] * mb.WATERS_PER_BEAD))
     ions = ', '.join('%d %s' % (counts[k], word) for k, word in (('NA', 'sodium'), ('CL', 'chloride')) if counts.get(k))
     text.append('Ions: %s.' % (ions or 'none'))
     said += ['%s%s.' % (n[0].upper(), n[1:]) for n in mb.notes(mb.FORCEFIELD, system, [upper, lower], temperature)]
+    if assembly:
+        said += [n + '.' for n in assembly_notes(beads)]
     text += ['Note: ' + n for n in said]
     text += [''] + list(CITE) + ([CITE_STEROL] if sterol else [])
     files['summary.txt'] = '\n'.join(text) + '\n'
