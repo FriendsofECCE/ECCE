@@ -797,6 +797,9 @@ cout << "operation: " << p_ops[p_curOp].description << endl;
     }
   }
 
+  // A failure may come from a machine that is no longer as the batch knows it.
+  if (!p_valid && p_hostChecks) p_hostChecks->clear();
+
   return p_valid;
 }
 

@@ -1,6 +1,8 @@
 #ifndef OPENSSHTRANSPORT_HH
 #define OPENSSHTRANSPORT_HH
 
+#include <sys/stat.h>
+
 #include <string>
 #include <vector>
 
@@ -83,6 +85,9 @@ public:
   virtual PutAll putAll(const std::vector<std::string>& files,
                         const std::string& remoteDir, std::string& error);
   virtual std::string connectionId() const;
+  // Tells a socket from one made later under the same name, also within a
+  // second and with the same inode.
+  static std::string socketStamp(const struct stat& sb);
   virtual bool remoteGlob(const std::string& pattern,
                           std::vector<std::string>& out, std::string& error);
 

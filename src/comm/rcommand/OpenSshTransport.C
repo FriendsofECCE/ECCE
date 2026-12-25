@@ -1444,8 +1444,19 @@ std::string OpenSshTransport::connectionId() const
   const std::string socket = controlSocketPath();
   struct stat sb;
   if (socket.empty() || lstat(socket.c_str(), &sb) != 0) return "";
-  return socket + " " + std::to_string((unsigned long long)sb.st_ino) + " " +
-         std::to_string((long long)sb.st_ctime);
+  return socket + " " + socketStamp(sb);
+}
+
+std::string OpenSshTransport::socketStamp(const struct stat& sb)
+{
+  long nsec = 0;
+#if defined(__APPLE__)
+  nsec = sb.st_ctimespec.tv_nsec;
+#elif !defined(_WIN32)
+  nsec = sb.st_ctim.tv_nsec;
+#endif
+  return std::to_string((unsigned long long)sb.st_ino) + " " +
+         std::to_string((long long)sb.st_ctime) + "." + std::to_string(nsec);
 }
 
 int OpenSshTransport::remoteKind(const std::string& remotePath)

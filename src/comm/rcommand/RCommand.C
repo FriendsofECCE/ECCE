@@ -706,8 +706,7 @@ string RCommand::loginScope() const
     struct stat sb;
     const string ep = sharedLoginEndpoint();
     if (id.empty() && !ep.empty() && stat(ep.c_str(), &sb) == 0)
-      id = ep + " " + std::to_string((unsigned long long)sb.st_ino) + " " +
-           std::to_string((long long)sb.st_ctime);
+      id = ep + " " + OpenSshTransport::socketStamp(sb);
 #endif
     if (id.empty()) return "";
   }
