@@ -128,7 +128,10 @@ def main():
             oldLayoutCase(display, dimer)
             readOnlyCase(display, dimer)
             shots = os.environ.get("ECCE_FRAGMENTS_SHOTS")
-            if shots:
+            # xshot is ImageMagick's import; not every test machine has it.
+            if shots and not shutil.which("import"):
+                print("  no picture: ImageMagick is not installed")
+            elif shots:
                 os.makedirs(shots, exist_ok=True)
                 picture = os.path.join(shots, "fragments-panel.png")
                 pbc_ux_test.runScene(
