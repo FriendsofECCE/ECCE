@@ -187,9 +187,10 @@ self-consistent field oscillate. Smear the occupations:
 the rules above. They warn and never stop you:
 
 - the wavefunction cutoff is less than 0.65 of the one recommended for a
-  pseudopotential file: the tested value for the SSSP library, otherwise the
-  number in the file, which can be higher than needed. A file without a
-  recommendation is not judged;
+  pseudopotential file. For a file of the SSSP library the tested value and the
+  number in the file can differ, for copper 90 and 45 Ry; ECCE then warns only
+  when the cutoff is too low by both. A file without a recommendation is not
+  judged;
 - few k-points for the cell: grid number times cell length is below 21 Å for a
   metal or below 12.5 Å for anything else. 21 Å is the coarsest grid of the
   published protocols, meant for tests only (G. de Miranda Nascimento et al.,

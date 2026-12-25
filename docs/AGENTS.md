@@ -1852,7 +1852,7 @@ QuantumESPRESSO pack) marks each known keyword line GOOD and reports BAD for a k
 wrong value type, `nat`/`ntyp` against the cards, an atom without a species line, no `ecutwfc`, smearing without
 `degauss`, no or empty `K_POINTS`, `CELL_PARAMETERS` against `ibrav`, relax/md without `&IONS` (vc-* also `&CELL`);
 UNSURE for an unknown keyword, `ecutwfc` under 10 Ry, `ecutrho` < 4 x `ecutwfc`, spin without
-`starting_magnetization`, `ecutwfc` below 0.65 x the recommended cutoff (SSSP 1.3 table in `qe_sssp.py`, else the head of the .UPF file), a grid number times
+`starting_magnetization`, `ecutwfc` below 0.65 x the recommended cutoff (by the SSSP 1.3 table in `qe_sssp.py` and by the head of the .UPF file, if both exist), a grid number times
 cell length below 12.5 Å (only metals and smearing: 21 Å), 4.5 to 8 Å of empty space along an axis (these two need `CELL_PARAMETERS`
 in angstrom or bohr). The band-structure part after `! ecce-bands` is checked as its own input. Test cases
 `qe-*.qein` in `tests/verify`.
