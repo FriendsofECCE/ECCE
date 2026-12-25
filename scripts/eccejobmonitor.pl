@@ -210,6 +210,8 @@ my $gSigReinstallHandler;
 my $gSocketCurrent = undef;
 my $gSocketDead = 0;
 my $gWaitFileStatus = 1;
+my $gEndSeen = 0;
+my $gEndErr = undef;
 my $gUpCount = 0;
 my $gUpFreq = 6;
 my $gQueueLast = '';			# last pending reason sent (#641)
@@ -2643,22 +2645,30 @@ sub SchedulerEndOutputSettle
            ? " (settled)" : " (gave up)");
 }
 
+# The queue may call a job ended before its last output and its status can be
+# seen here (Slurm's COMPLETING, a shared disk's delay): wait for them, once.
+sub JobEndWait
+{
+    return if ($gEndSeen);
+    $gEndSeen = 1;
+    &SchedulerEndOutputSettle() if ($gSchedState ne '');
+    $gEndErr = &FileWait($gConfig{'jobStatusFile'}, 'job status file',
+                         $gConfig{'timeLimitFileExistStat'},
+                         $gConfig{'timePauseFileExistStat'})
+        if ($gWaitFileStatus);
+}
+
 sub JobFilesGet
 {
     my $errMsg = undef;
     my $i;
     my $sFile = $gConfig{'jobStatusFile'};
     my $sWhat = 'job status file';
-    my $timeLimit = $gConfig{'timeLimitFileExistStat'};
-    my $timePause = $gConfig{'timePauseFileExistStat'};
 
-    &SchedulerEndOutputSettle() if ($gSchedState ne ''
-                                   && $gConfig{'monitoringMode'} eq 'live');
-
-    if (($gConfig{'monitoringMode'} eq 'live') && $gWaitFileStatus)
+    if ($gConfig{'monitoringMode'} eq 'live')
     {
-        # wait for job status file to exist
-        $errMsg = &FileWait($sFile, $sWhat, $timeLimit, $timePause);
+        &JobEndWait();
+        $errMsg = $gEndErr;
     }
 
     # the state files as they are now: the job may have been stopped
@@ -3240,20 +3250,24 @@ sub JobOutputGet
                         if (++$fileReopenedJobDone >
                             $gConfig{'triesFileReopenJobDone'})
                         {
-                            # EOF
-                            last;
+                            # EOF, once the job's end can be seen here
+                            last if ($gEndSeen);
+                            &JobEndWait();
                         }
                         else
                         {
                             # pause to give filesystem more time
                             sleep $gConfig{'timePauseJobDone'};
-
-                            # attempt to force a filesystem flush
-                            &FileReopen($fullCurrFile, \*JOF);
-
-                            # try again
-                            next;
                         }
+
+                        # attempt to force a filesystem flush.  The job may
+                        # have removed the file at its end: the open file is
+                        # then read to its end.
+                        &FileReopen($fullCurrFile, \*JOF)
+                            if (-e $fullCurrFile);
+
+                        # try again
+                        next;
                     }
                 }
             }

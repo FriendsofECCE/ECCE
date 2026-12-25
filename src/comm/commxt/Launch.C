@@ -94,6 +94,7 @@
 
 #include "comm/RCommand.H"
 #include "comm/Launch.H"
+#include "comm/OutputCopyCheck.H"
 #include "comm/RemoteSteps.H"
 #include "comm/LaunchBatch.H"
 #include "util/MiniJson.H"
@@ -1548,6 +1549,12 @@ bool Launch::validateRemoteDir(void)
       }
     results.push_back(steps.add(
         removeFilesScript(RCommand::quotePath(p_cache->remoteDir), "*.desc")));
+    // Emptied here, the job store writes the new job's id into it.  A folder
+    // of an older ECCE has none, and none is made up for it later.
+    (void)steps.add(": > " + RCommand::quotePath(dir + ".ecce.job"));
+    // What is there now, so that it is not taken for output of this job.
+    (void)steps.add(OutputCopyCheck::listEarlierScript(
+        RCommand::quotePath(p_cache->remoteDir)));
     if (!p_connection->execSteps(steps, 120)) {
       p_lastMessage = "The files of an earlier run" + where +
                       " could not be cleared: " + p_connection->commError();
@@ -2882,6 +2889,46 @@ void Launch::writeRunFolderCopy(void)
     p_launchWarning += "The run folder on " + p_cache->machineName +
                        " was not made a copy of the calculation: " + err;
   }
+}
+
+
+bool Launch::runFolderHolds(const vector<string>& names, bool active, bool& none)
+{
+  none = false;
+  const string where = p_cache->remoteDir + " on " + p_cache->machineName;
+  if (!p_connection->directory(p_cache->remoteDir)) {
+    p_lastMessage = "The run folder " + where + " is not there or cannot be "
+                    "read. The results stored in ECCE were kept.";
+    return false;
+  }
+  // The job store wrote the id there.
+  const string mark = RCommand::quotePath(p_cache->remoteDir + "/.ecce.job");
+  if (!p_cache->jobId.empty() &&
+      !p_connection->exec("grep -qxF -e " +
+                          RCommand::quotePath(p_cache->jobId) + " " + mark)) {
+    if (p_connection->exec("test -s " + mark)) {
+      p_lastMessage = "The run folder " + where + " now holds the files of "
+                      "another job than " + p_cache->jobId +
+                      ". The results stored in ECCE were kept.";
+      return false;
+    }
+    p_launchWarning = "The run folder has no note of the job it was used for "
+                      "last, so ECCE can't tell whether its files are this "
+                      "job's";
+  }
+  for (size_t i = 0; i < names.size(); i++) {
+    const string path = p_cache->remoteDir + "/" + names[i];
+    if (p_connection->exec(names[i].find('?') == string::npos
+                               ? "test -s " + RCommand::quotePath(path)
+                               : "\\ls -d -- " + RCommand::quoteGlob(path)))
+      return true;
+  }
+  if (names.empty()) return true;
+  none = true;
+  if (active) return true;
+  p_lastMessage = "The run folder " + where + " no longer has " + names[0] +
+                  ". The results stored in ECCE were kept.";
+  return false;
 }
 
 
