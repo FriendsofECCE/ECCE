@@ -124,9 +124,11 @@ def main():
         view = re.search(r"BUILDER: view (\d+) (\d+)", text)
         box = [tuple(map(int, m)) for m in re.findall(
             r"measure label at (-?\d+) (-?\d+) width (\d+)", text)]
-        check(bool(view and box) and
-              all(-1 <= x and x + w <= int(view.group(1)) + 1 and
-                  -1 <= y <= int(view.group(2)) - 14 for x, y, w in box),
+        #  A number more than four lines (56 pixels) outside is not drawn.
+        wide, high = map(int, view.groups()) if view else (0, 0)
+        out = [max(-x, x + w - wide, -y, y - (high - 14)) for x, y, w in box]
+        check(any(o <= 1 for o in out) and
+              all(o <= 1 or o > 54 for o in out),
               "numbers near the edge stay inside the view (%s in %s)"
               % (box, view and view.groups()))
 

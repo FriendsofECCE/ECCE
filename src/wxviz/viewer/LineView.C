@@ -110,7 +110,7 @@ bool faceFlatStructure(SGViewer& viewer, SGFragment& frag)
     away = std::max(away, std::fabs((a - centre).dot(back)));
     across = std::max(across, std::fabs((a - centre).dot(second)));
   }
-  if (away > 0.2f || across < 0.5f) return false;   // ammonia is not flat
+  if (away > 0.2f || across < 0.3f) return false;   // ammonia is not flat; water has 0.39
   SbVec3f wasRight, wasBack;
   const SbRotation was = cam->orientation.getValue();
   was.multVec(SbVec3f(1, 0, 0), wasRight);
