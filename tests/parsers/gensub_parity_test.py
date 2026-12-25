@@ -46,6 +46,17 @@ def gensub_constant(name):
     raise RuntimeError(name+' not found in gensub')
 
 
+
+def solvated_rule():
+    """The rule for a structure that is solvated already, as gensub has it: its
+    answers are tested in tests/gromacs_md/crystal_water_test.py."""
+    text = (REPO / 'scripts/gensub').read_bytes()
+    start = text.index(b'  # A structure solvated in the Builder (#1118)')
+    ends = [text.find(mark, start) for mark in
+            (b'  # A box of molecules is complete', b'  # A mineral typed with its water')]
+    return text[start:min(e for e in ends if e > 0)]
+
+
 DIVERGENCES = (
     # The runners that travel in the job say what they are doing (#970).
     ('B', b'''    start = time.time()
@@ -151,7 +162,7 @@ DIVERGENCES = (
     ('B', b'      done\n      ;;\n',
             b'      done\n      ;;\n    box)\n      for f in *__SLASH__*; do\n        [ -f "$f" ] || continue\n        d=`echo "$f" | sed \'s#__SLASH__#/#g;s#\\.gmxff$##\'`\n        mkdir -p "`dirname "$d"`" && mv "$f" "$d"\n      done\n      if [ ! -s box.top ] || [ ! -s box.mols ]; then\n        echo "The recipe names no molecules for the box." >> @@OUT@@\n        exit 1\n      fi\n      echo "$NOTE" >> @@OUT@@\n      # Each kind is packed at random; what does not fit is tried again with\n      # atoms allowed closer together, which Optimize then moves apart.\n      rm -f step1.gro box.counts\n      while read -r i name want radius; do\n        left=$want\n        pass=0\n        for scale in 0.57 0.45 0.35; do\n          [ "$left" -gt 0 ] || break\n          into="-box $EDGE $EDGE $EDGE"\n          [ -s step1.gro ] && into="-f step1.gro"\n          # -scale does not reach -radius, the size of an atom gmx has no radius for\n          r=`echo "$radius $scale" | awk \'$1 > 0 {printf "%.4f", $1 * $2 / 0.57}\'`\n          [ -n "$r" ] && into="$into -radius $r"\n          # the same seed would try the same places again\n          pass=`expr $pass + 1`\n          rm -f box.next.gro\n          prepRun "$gmx" insert-molecules $into -ci "box$i.gro" -nmol "$left" -try 200 \\\n              -scale $scale -seed "$i$pass" -o box.next.gro || exit 1\n          got=`sed -n \'s/^Added \\([0-9]*\\) molecules.*/\\1/p\' prep.step | tail -1`\n          [ "${got:-0}" -gt 0 ] && mv box.next.gro step1.gro\n          left=`expr "$left" - "${got:-0}"`\n        done\n        put=`expr "$want" - "$left"`\n        if [ "$left" -gt 0 ]; then\n          echo "The box of $EDGE nm is too small for this density: only $put of $want $name molecules fit." >> @@OUT@@\n          # one ion or solute short is another system, not a thinner one\n          if [ "$put" = 0 ] || [ "$i" != "`wc -l < box.mols | tr -d \' \'`" ]; then\n            echo "Choose a lower density, a longer edge or fewer molecules." >> @@OUT@@\n            exit 1\n          fi\n          echo "WARNING: the density is lower than asked for. Equilibrate at constant pressure, or choose a lower density." >> @@OUT@@\n        fi\n        echo "$name $put" >> box.counts\n      done < box.mols\n      [ -s step1.gro ] || exit 1\n      { cat box.top; printf \'\\n[ system ]\\nBox of molecules\\n\\n[ molecules ]\\n\'; cat box.counts; } > topol.top\n      : > prep.pdb2gmx\n      ;;\n'),
     ('B', b"  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`\n",
-            b'  PREBOX=`tail -n 1 step1.gro | awk \'{ print ($1 > 0 && $2 > 0 && $3 > 0) }\'`\n  # A box of molecules is complete as packed, with or without water.\n  KEEPBOX=0\n  if [ "$PREBOX" = 1 ]; then\n    case "$SOURCE" in\n      box) KEEPBOX=1;;\n      minff) ;;\n      *) [ "$PRESOLV" -gt 0 ] && KEEPBOX=1;;\n    esac\n  fi\n  KEEPNOTE="Solvent already present in the structure; its cell is kept."\n  [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."\n'),
+            b'  PREBOX=`tail -n 1 step1.gro | awk \'{ print ($1 > 0 && $2 > 0 && $3 > 0) }\'`\n  # A box of molecules is complete as packed, with or without water.\n  KEEPBOX=0\n  if [ "$PREBOX" = 1 ]; then\n    case "$SOURCE" in\n      box) KEEPBOX=1;;\n      minff) ;;\n      *) [ "$PRESOLV" -gt 0 ] && [ -z "$EXTENT" ] && KEEPBOX=1;;\n    esac\n  fi\n  KEEPNOTE="Solvent already present in the structure; its cell is kept."\n  [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."\n'),
     ('B', b'  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ] && [ "$PREBOX" = 1 ]; then\n',
             b'  if [ $KEEPBOX = 1 ]; then\n'),
     ('B', b"    # the box in editconf's wording, which the summary below reads\n    tail -n 1 step2.gro | awk '\n",
@@ -198,32 +209,35 @@ DIVERGENCES = (
             b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'
             b'  # The structure calls a water with four or five sites HO4 or HO5.\n'),
     ('B', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT|HO4|HO5) *$/'),
-    ('B', b'  # A box of molecules is complete as packed, with or without water.\n', br'''  # A structure solvated in the Builder (#1118) keeps its cell and gets no
-  # more water; one with only its crystal waters still needs the box filled.
-  # Water must fill what the rest leaves free (0.74 cm3/g, as a protein; the
-  # limit is low because lipids take more), and the whole be dense: pdb2gmx
-  # writes the extent of the atoms as the box when the file has no cell.
-  KEPT=0
-  if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
-    set -- `awk -v w="$PRESOLV" '
-      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT|HO4|HO5) *$/) {
-                 a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
-                 m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
-               last = $0 }
-      END { split(last, b, " "); v = b[1] * b[2] * b[3] / 0.00166054; w *= 18.015
-            free = v - 0.74 * m
-            d = v > 0 ? (m + w) / v : 0
-            print (d >= 0.8 && free > 0 && w / free >= 0.6), sprintf("%.2f", d) }' step1.gro`
-    if [ "$1" = 1 ]; then
-      echo "The structure is solvated already: $PRESOLV water molecules, density $2 g/mL in its cell." >> @@OUT@@
-    else
-      KEPT=$PRESOLV
-      PRESOLV=0
-      echo "The structure has water of its own ($KEPT), too little to fill its box: it is kept, and the box is filled round it." >> @@OUT@@
-    fi
-  fi
-  # A box of molecules is complete as packed, with or without water.
+    ('B', b'  # A box of molecules is complete as packed, with or without water.\n', br'''''' + solvated_rule() + br'''  # A box of molecules is complete as packed, with or without water.
 '''),
+    # Ions after the waters of a merged system keep their own names.
+    ('B', b'      # Unmerged', b''
+            br'''      # With -merge all pdb2gmx counts the ions that follow the waters as SOL.
+      if [ "$MERGE" = 1 ]; then
+        awk 'NR == FNR { if (FNR > 2) { if (last != "" && substr(last, 1, 10) != key) {
+                           key = substr(last, 1, 10); r = substr(key, 6); gsub(/ /, "", r)
+                           name[++n] = r ~ /^(SOL|HOH|WAT|HO4|HO5)$/ ? "SOL" : r }
+                         last = $0 }
+                       next }
+          /^\[/ { f = $0 ~ /molecules/ }
+          f && $1 == "SOL" && $2 <= n { at = FNR; count = $2 }
+          { line[FNR] = $0; end = FNR }
+          END { for (i = 1; i <= end; i++) {
+                  if (i != at) { print line[i]; continue }
+                  for (j = n - count + 1; j <= n; j++) {
+                    c++
+                    if (j == n || name[j + 1] != name[j]) { printf "%-15s %8d\n", name[j], c; c = 0 } } } }' \
+          step1.gro topol.top > topol.ions && mv topol.ions topol.top
+      fi
+      # Unmerged'''),
+    # A box without a cell of its own is drawn round its atoms.
+    ('B', b'''  elif [ "$SOURCE" = minff ]; then
+    # z is the stacking''', b'''  elif [ -n "$EXTENT" ]; then
+    prepRun "$gmx" editconf -f step1.gro -o step2.gro -c -bt triclinic $EXTENT || exit 1
+    BOX=cell
+  elif [ "$SOURCE" = minff ]; then
+    # z is the stacking'''),
     ('B', b'    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1\n',
             br'''    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1
     if [ "$KEPT" -gt 0 ]; then
