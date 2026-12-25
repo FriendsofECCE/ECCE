@@ -54,9 +54,15 @@ starts.
   "Between GLY 45 and SER 52 of chain A, 6 residues are missing (1.90 nm)", and
   ends the chain there. Both sides then have free, charged ends. This is good
   enough if the gap is far from what you study. If not, build the loop in
-  another program, or cap the two ends, before you prepare the system. The same
+  another program before you prepare the system. The same
   is done for two molecules that follow each other without a chain name.
 - **A chain cut by the wall of its cell** is put together again.
+- **Charge states.** If the file has hydrogens, they decide: a histidine with
+  both ring hydrogens, a protonated Asp or Glu, a neutral Lys. This also holds
+  when *Ignore hydrogens* is on. The output lists these residues. Without
+  hydrogens GROMACS chooses. ECCE warns where it cannot keep a state: a
+  protonated Asp or Glu with OPLS-AA or GROMOS becomes a charged one, and AMBER
+  has none at the end of a chain.
 
 **Box and water**
 

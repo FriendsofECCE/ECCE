@@ -377,8 +377,10 @@ Solvate task.
 
 GROMACS Prepare, what it settles in the file: nothing to set. Look for `ECCE-PREPARE WARNING:` in `gromacs.gmxlog` and tell the
 user; Launch shows the same warnings before the run. Where residues are missing (C-N over 0.25 nm) the chain is ended with free,
-charged ends instead of the bond pdb2gmx would make; building the loop or capping the ends is up to the user. A chain cut by the
-wall of its cell (CRYST1) is put together. Test: `gromacs_protein_file`.
+charged ends instead of the bond pdb2gmx would make; building the loop is up to the user. A chain cut by the
+wall of its cell (CRYST1) is put together. HIS, ASP, GLU, LYS and CYS keep the state the file's hydrogens give them, also with
+`IGNH=1` (`ECCE-PREPARE HIS 6 chain A: protonated ...`); a protonated ASP or GLU only with AMBER and CHARMM force fields, the
+others get a warning. Test: `gromacs_protein_file`.
 
 For isolated GUI checks, `ECCE_BUILDER_SCRIPT` accepts `list Stress Tensor`,
 `stressinfo` (panel summary plus one `label N anchor=x,y,z` line per principal axis; anchors lie outside the cell), `vector STRESS` (the six rendered half-arrows),

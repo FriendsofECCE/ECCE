@@ -141,6 +141,54 @@ def gaps(tmp):
     check(gmx_protein.long_bonds("fine") == [], "no long bonds, nothing said")
 
 
+def charged():
+    """Hydrogens for charge +2 where names alone give +1: HIS 6 (from the ring of
+    TRP) with both, LYS 8 with two, ASP 9 with one."""
+    ring = {"CD1": "CD2", "NE1": "NE2", "CE2": "CE1", "CD2": "ND1", "HD1": "HD2", "HE1": "HE2"}
+    out = []
+    for line in protein():
+        n, a = number(line), line[12:16].strip()
+        if n == 6:
+            if a not in ring and a not in "N CA C O CB CG H HA HB2 HB3".split():
+                continue
+            a = ring.get(a, a)
+            line = line[:12] + " %-3s HIS" % a + line[20:]
+        if (n, a) == (8, "HZ3"):
+            continue
+        out.append(line)
+        new = {(6, "ND1"): "HD1", (9, "OD2"): "HD2"}.get((n, a))
+        if new:
+            out.append(line[:12] + " %-3s" % new + line[16:])
+    return "".join(out) + "END\n"
+
+
+def states(tmp):
+    pdb = charged()
+    for ff, acid in zip(FFS, ("ASH", "ASPP", "", "")):
+        text, notes, warnings = both(tmp, "states, " + ff, pdb, ff)
+        kept = [acid + ")"] if acid else []
+        check([n.split("called ")[1] for n in notes] == ["HISH)", "LYSN)"] + kept and len(warnings) == 1 - len(kept) and
+              all("ASP 9 chain A: protonated, no charge in the file. ECCE cannot set that" in w for w in warnings) and
+              len(text) == len(pdb), "%s: three residues named after their hydrogens %s" % (ff, notes))
+    bare = "".join(l + "\n" for l in pdb.split("\n") if l[12:16].strip()[:1] not in ("H", ""))
+    check(both(tmp, "no hydrogens", bare)[0] == bare, "without hydrogens nothing is said or changed")
+    end = "".join(l for l in pdb.splitlines(True) if l[:4] != "ATOM" or number(l) <= 9)
+    warnings = both(tmp, "at an end", end, "amber99sb-ildn")[2]
+    check(len(warnings) == 1 and "ASP 9" in warnings[0] and "at a chain end" in warnings[0],
+          "AMBER has no protonated acid at a chain end: %s" % warnings)
+    check("no such residue: it" in both(tmp, "other force field", pdb, "mine")[2][0], "a force field ECCE does not know")
+
+
+def states_with_gmx(jobs):
+    for ff in FFS:
+        d = jobs.prepare(charged(), ff)
+        renamed = ff[:5] in ("amber", "charm")
+        check(d and abs(topology(d)[1] - (2 if renamed else 1)) < 1e-3, "%s: the charge the hydrogens say, or a warning" % ff)
+        check(d and ("ECCE cannot set that" in log(d)) != renamed, "%s: the output says what is not kept" % ff)
+        said = jobs.verify(charged(), ff)
+        check(("accepted" in said) == renamed and ("ECCE-LAUNCH-WARNING" in said) != renamed, "%s: the launch check too" % ff)
+
+
 class Jobs(object):
     def __init__(self, gmx, tmp):
         self.gmx, self.tmp, self.home, self.n = gmx, tmp, rt.Home(tmp, gmx), 0
@@ -211,9 +259,11 @@ def main():
     tmp = tempfile.mkdtemp(prefix="gmx-protein-", dir=base)
     try:
         gaps(tmp)
+        states(tmp)
         if gmx:
             jobs = Jobs(gmx, tmp)
             gaps_with_gmx(jobs)
+            states_with_gmx(jobs)
         else:
             print("gmx is not installed: only the changes to the file are tested")
     finally:
