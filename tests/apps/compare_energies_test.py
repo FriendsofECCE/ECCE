@@ -88,7 +88,8 @@ def makeFitted(project, name):
 
 
 def answers(log, command):
-    return re.findall(r"ECCE_TEST_ORGANIZER: %s .*?: (ok.*)" % re.escape(command), log)
+    """What the Organizer answered, "ok ..." or "error: ...", with or without arguments."""
+    return re.findall(r"ECCE_TEST_ORGANIZER: %s(?: .*?)?: ((?:ok|error).*)" % re.escape(command), log)
 
 
 def row(text, label):
