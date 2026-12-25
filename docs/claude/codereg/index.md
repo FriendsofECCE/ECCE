@@ -241,6 +241,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS Prepare, free ends: pdb2gmx knows O1/O2 and HT1 only at an end that a TER line follows](gromacs-prepare-free-end-names-need-a-ter-line.md)
 - [GROMACS Prepare: gmx goes by file extension (.gmxpdb, .gmxtop are not read), every GROMOS force field draws a grompp warning, and the PDB must name its histidines](gromacs-prepare-gmx-goes-by-file-extension-and-gromos-warns.md)
 - [Build > Solvate: added atoms need residues or dumpPDB drops them; HOH residues and CRYST1 let GROMACS Prepare skip gmx solvate](builder-solvate-residues-and-cryst1-1118.md)
+- [GROMACS Prepare: "has water" is not "is solvated"; the rule, and why ions come from an index group](gromacs-prepare-crystal-waters.md)
 - [GROMACS Prepare: how its outputs reach the next task (.gmxtop, .gro, posre.itp, topol_*.itp), and the places that treat a Prepare as NWChem's](gromacs-prepare-outputs-come-back-through-the-monitor-as-job-outputs.md)
 - [GROMACS Prepare editor (gmxprepare): MDEdBase assumes an MDCompositeModel, and a tool listed in the wrong resource type opens beside NWChem's](gromacs-prepare-editor-borrows-mdedbase-but-not-its-model.md)
 - [GROMACS Prepare results: ECCE-PREPARE lines feed the Progress box and the properties; the property script is found by the first key and must print every key](gromacs-prepare-results-are-echo-lines-the-desc-reads-twice.md)
