@@ -58,6 +58,7 @@ inline int fsync(int fd) { return _commit(fd); }
 inline int lstat(const char *path, struct stat *st) { return stat(path, st); }
 inline ssize_t readlink(const char *, char *, size_t) { errno = ENOSYS; return -1; }
 inline int symlink(const char *, const char *) { errno = ENOSYS; return -1; }
+inline int link(const char *, const char *) { errno = ENOSYS; return -1; }
 
 // realpath fails for a missing path; _fullpath does not check.
 inline char *realpath(const char *path, char *resolved)
