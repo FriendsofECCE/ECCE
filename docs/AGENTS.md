@@ -745,7 +745,7 @@ FAIL when there is none), `constraints list` and `constraints stored`; `save` wr
 
 Whether an optimisation held them: after a Geometry or GeoVib run, an import or a re-parse the job store compares
 the last GEOMTRACE table with the stored constraints (0.01 Angstrom, 0.5 degrees, fixed atoms 0.01 Angstrom after
-superposition). What was not held is in `ecce:runStatusReason` (the warning in the Progress box): the line
+superposition). What was not held is in `ecce:runStatusReason` (the warning at the top of the Progress box, and in the Organizer's message area): the line
 `Geometry Constraints not held:`, then one line per value, "C1-C11 was to be held at 2.200 Å; the final structure has 1.536 Å".
 `ecce-check-props <folder>` prints them (`<calculation> <tab> not held <tab> <code> <tab> <line>`, exit 1), and the
 Checks table (`ecce-si-export --checks`) has "held values not held" under `problems`. Never use such a result as the held
