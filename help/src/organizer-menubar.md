@@ -275,7 +275,8 @@ over these settings, and the tab says so.
   not in it; the run directory is written with the words USER and PROJECT in
   their place. Your user name on the data servers is saved only if you tick it.
   ECCE lists what it left out, also a machine that is this computer or whose
-  name has a blank. ECCE can't recognise every password in a command: read the
+  name has a blank, or a data server whose address does not start with
+  `https://`. ECCE can't recognise every password in a command: read the
   file before you give it to others.
 - **Load Configuration...** says how many data servers and machines the file
   has, and asks:
