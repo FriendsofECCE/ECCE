@@ -18,10 +18,13 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
+    <runtype>Conformer Search</runtype>
   </Theory>
 
   <RuntypeSummary>
     <item key="ES.Runtype.ECCESE.Convergence" label="Convergence"></item>
+    <item key="ES.Runtype.ECCESE.ConformerWindow" label="Energy Window (kJ/mol)"></item>
+    <item key="ES.Runtype.ECCESE.ConformerStarts" label="Start Structures"></item>
   </RuntypeSummary>
 </Editor>
 

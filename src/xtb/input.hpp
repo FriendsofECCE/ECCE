@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: ECL-2.0
 // The input file of ecce-se, one keyword and value per line, # starts a comment:
 //     method GFN2-xTB
-//     runtype energy | optimize | frequency | optfreq
+//     runtype energy | optimize | frequency | optfreq | conformers
 //     charge 0
 //     multiplicity 1
 //     opt_conv normal | tight
 //     maxsteps 200
+//     conf_window 25                  (kJ/mol, conformers)
+//     conf_starts 200                 (most start structures)
+//     conf_seed 1                     (of the random selection)
 //     electronic_temperature 300      (K)
 //     geometry                        (angstrom)
 //       O  0.0 0.0 0.0

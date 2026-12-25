@@ -82,8 +82,10 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
     if (key == "method") {
       if (value != "gfn2-xtb") stop("the only method is GFN2-xTB");
     } else if (key == "runtype") {
-      if (value != "energy" && value != "optimize" && value != "frequency" && value != "optfreq")
-        stop("runtype is energy, optimize, frequency or optfreq");
+      if (value != "energy" && value != "optimize" && value != "frequency" && value != "optfreq" &&
+          value != "conformers")
+        stop("runtype is energy, optimize, frequency, optfreq or conformers");
+      run.conformers = value == "conformers";
       run.optimize = value == "optimize" || value == "optfreq";
       run.frequencies = value == "frequency" || value == "optfreq";
     } else if (key == "charge") {
@@ -95,6 +97,12 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
       run.convergence = value;
     } else if (key == "maxsteps") {
       if ((run.maxSteps = whole(value)) < 1) stop("maxsteps is 1 or more");
+    } else if (key == "conf_window") {
+      if (!((run.search.window = real(value)) > 0)) stop("conf_window is above 0 kJ/mol");
+    } else if (key == "conf_starts") {
+      if ((run.search.starts = whole(value)) < 1) stop("conf_starts is 1 or more");
+    } else if (key == "conf_seed") {
+      if ((run.search.seed = whole(value)) < 0) stop("conf_seed is 0 or more");
     } else if (key == "scf_maxcycles") {
       if ((opt.maxIterations = whole(value)) < 1) stop("scf_maxcycles is 1 or more");
     } else if (key == "electronic_temperature") {

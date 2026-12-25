@@ -49,7 +49,61 @@ the same run type, which then requires fewer steps.
 | **Runtype Details...** | **Convergence:** | `Normal`, or `Tight` before a frequency calculation of a flexible molecule |
 | **Runtype Details...** | **Maximum steps:** | 200 |
 
-The run types are `Energy`, `Geometry`, `Vibration` and `GeoVib`.
+| **Runtype Details...** | **Energy window:** | 25 kJ/mol, for a conformer search. Conformers above it are not kept |
+| **Runtype Details...** | **Maximum number of start structures:** | 200, for a conformer search |
+
+The run types are `Energy`, `Geometry`, `Vibration`, `GeoVib` and
+`Conformer Search`.
+
+## Conformer search
+
+The run type `Conformer Search` finds the stable shapes of a flexible molecule
+that differ by rotations about single bonds. It is suited to molecules with up
+to about six such bonds, and its result can be used as the starting point of a
+more accurate calculation.
+
+1. Create a calculation with the code **ECCE-SE** and build the molecule.
+2. Select the run type **Conformer Search**. The settings are under
+   **Runtype Details...**.
+3. Launch the calculation, and open **Properties > Conformers** when it has
+   finished. The conformers are listed with the lowest first. The final
+   structure of the calculation is the lowest conformer.
+
+The search consists of four steps:
+
+- The rotatable bonds are identified. Bonds in rings, double bonds and groups
+  such as methyl, for which a rotation gives the same structure, are excluded.
+- Start structures are formed from the typical values of each torsion: −60°, 60°
+  and 180° between tetrahedral atoms, and values near 0° and 180° for amides and
+  other conjugated bonds. All combinations are used up to the maximum number of
+  start structures. Above it, a random selection is used, which is the same in
+  every run. Where atoms overlap, one of the torsions is opened by 35°; if that
+  is not sufficient, the structure is omitted.
+- Each start structure is optimised, first roughly and then, if it is within the
+  energy window, tightly.
+- Structures with the same energy, rotational constants and atomic positions are
+  counted once. A structure in which a bond was formed or broken is omitted.
+
+Two conformers that are mirror images of each other have the same energy and are
+listed as one. The output marks such a pair with `mirror_images 2` and includes
+both in the population at 298.15 K. Butane is an example: the anti conformer is
+the lowest, and the gauche conformer, which represents a pair of mirror images,
+lies 2.5 kJ/mol above it.
+
+For butane, 1-propanol and ethylene glycol, all conformers within 12 kJ/mol that
+CREST gives with the same method were found. For hexane, 10 of 11 were found; the
+missing one lies 11.5 kJ/mol above the lowest.
+
+The output also gives the number of start structures, duplicates and omitted
+structures. If it contains `conformer_sampling random`, not all combinations were
+used, and a larger maximum number of start structures can give further
+conformers.
+
+The shape of a ring is kept as it was drawn, and so is the arrangement of
+several molecules. The output contains a remark in both cases. For flexible
+rings, complexes and long chains, [CREST](crest.md) or the run type
+`Conformer Search (GOAT)` of ORCA is the appropriate method.
+
 
 ## How long it takes
 
@@ -60,6 +114,14 @@ Measured with two processor cores of a desktop computer:
 | 10 (glycine) | 0.01 s | 0.03 s (10 steps) | 0.1 s |
 | 52 (a peptide) | 0.1 s | 4 s (62 steps) | 11 s |
 | 102 (a peptide) | 0.7 s | 24 s (51 steps) | not measured |
+
+Conformer searches with the default settings, on the same number of cores:
+
+| Molecule | Rotatable bonds | Start structures | Time |
+|---|---|---|---|
+| 1-Propanol | 2 | 10 | 0.1 s |
+| Aspirin | 4 | 115 | 19 s |
+| Alanine dipeptide | 4 | 201 | 35 s |
 
 Flexible molecules require more steps than rigid ones of the same size.
 
@@ -75,8 +137,7 @@ Flexible molecules require more steps than rigid ones of the same size.
 - Reaction barriers are approximate and should be confirmed with a density
   functional calculation.
 - A geometry optimisation leads to the nearest minimum, which is not necessarily
-  the lowest. Flexible molecules should be optimised from several starting
-  structures.
+  the lowest. A flexible molecule requires a conformer search.
 
 If the charges do not converge, the calculation is marked as not converged and
 no energy is given. In this case the charge and the multiplicity should be

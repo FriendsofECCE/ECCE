@@ -40,7 +40,7 @@ if(NOT TARGET OpenMP::OpenMP_CXX)
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/geom.cmake)
-add_library(eccextb STATIC molecule.cpp data.cpp integrals.cpp d4.cpp gfn2.cpp orbitals.cpp gradient.cpp)
+add_library(eccextb STATIC molecule.cpp data.cpp integrals.cpp d4.cpp gfn2.cpp orbitals.cpp gradient.cpp conformers.cpp)
 target_include_directories(eccextb PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(eccextb PUBLIC cxx_std_17)
 target_link_libraries(eccextb PUBLIC eccegeom Eigen3::Eigen)
