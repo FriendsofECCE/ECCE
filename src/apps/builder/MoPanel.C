@@ -1048,6 +1048,11 @@ bool MoPanel::rebuildTable()
    p_mogrid->SetRowLabelSize(named ? p_mogrid->GetTextExtent("HOMO").x + 14 : 0);
 
    p_mogrid->AutoSize();
+   //  Low rows, so that a small screen shows the orbitals around the gap.
+   int textW = 0, textH = 0;
+   const wxFont cellFont = p_mogrid->GetDefaultCellFont();
+   p_mogrid->GetTextExtent("Ey", &textW, &textH, 0, 0, &cellFont);
+   p_mogrid->SetDefaultRowSize(textH + 4, true);
    //  One line of text plus a margin; the default label height wraps.
    p_mogrid->SetColLabelSize(p_mogrid->GetTextExtent("Ey").y + 10);
 

@@ -7763,7 +7763,8 @@ void Builder::updatePropertyMenus()
           wxGrid *g = dynamic_cast<wxGrid*>(w);
           if (g && g->IsShownOnScreen()) {
             gridH = g->GetGridWindow()->GetClientSize().y;
-            rowH = g->GetDefaultRowSize();
+            rowH = g->GetNumberRows() > 0 ? g->GetRowSize(0)
+                                          : g->GetDefaultRowSize();
             rows = gridH / std::max(1, rowH);
             break;
           }
@@ -7779,6 +7780,14 @@ void Builder::updatePropertyMenus()
                 p.window->GetParent() == host ? "docked" : "reparented",
                 content ? content->GetMinSize().x : 0,
                 p.window->GetClientSize().x);
+      }
+      //  Rows the Properties list has room for; 40 when all of them fit.
+      if (f && p_index && p_index->IsShownOnScreen()) {
+        int listRows = 0;
+        while (listRows < 40 &&
+               p_index->preferredHeight(listRows + 1) <= p_index->GetSize().y)
+          ++listRows;
+        fprintf(f, "list %d\n", listRows);
       }
       if (f) fprintf(f, "client %d %d\n", client.x, client.y);
       if (f) fclose(f);

@@ -5807,6 +5807,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_panel_layouts PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The same table and list rows on a 1920x1080 screen.
+  add_test(NAME apps_panel_layouts_large
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/panel_layouts_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_panel_layouts_large PROPERTIES TIMEOUT 900
+                       ENVIRONMENT "ECCE_LAYOUT_SCREEN=1920x1080x24;ECCE_LAYOUT_MODES=detail,default"
+                       SKIP_RETURN_CODE 77)
+
   # The Density Map panel of a long molecule, zoomed and panned (#1433).
   add_test(NAME apps_densitymap_long_panel
            COMMAND ${PYTHON3_EXECUTABLE}
