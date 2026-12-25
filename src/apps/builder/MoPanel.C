@@ -420,10 +420,15 @@ bool MoPanel::Create(IPropCalculation *calculation,
       const int col = p_mogrid->XToCol(
             p_mogrid->CalcUnscrolledPosition(e.GetPosition()).x);
       wxString tip;
-      if (col >= 0 && p_mogrid->GetColLabelValue(col) == "Main atoms")
-         tip = _("The largest shares of the orbital (Mulliken population). In "
+      if (col >= 0 && p_mogrid->GetColLabelValue(col) == "Main atoms") {
+         const int row = p_mogrid->YToRow(
+               p_mogrid->CalcUnscrolledPosition(e.GetPosition()).y);
+         if (row >= 0 && !p_mogrid->GetCellValue(row, col).empty())
+            tip = p_mogrid->GetCellValue(row, col) + "\n\n";
+         tip += _("The largest shares of the orbital (Mulliken population). In "
                  "an empty orbital they can add up to more than 100 %, "
                  "because other shares are negative.");
+      }
       if (p_mogrid->GetGridWindow()->GetToolTipText() != tip)
          p_mogrid->GetGridWindow()->SetToolTip(tip);
    });
@@ -1082,6 +1087,7 @@ bool MoPanel::rebuildTable()
          tableWidth += p_mogrid->GetColSize(c);
    p_mogrid->SetMinSize(wxSize(std::max(200, tableWidth),
                                p_mogrid->GetMinSize().y));
+   fitMainAtoms();
 
    // Select the alpha HOMO by default.
    int chosen = idxHOMO;
@@ -1264,6 +1270,10 @@ void MoPanel::fillCharacterColumn(bool haveTypes)
    const int col = p_mogrid->GetNumberCols();
    p_mogrid->InsertCols(col, 1);
    p_mogrid->SetColLabelValue(col, "Main atoms");
+   wxGridCellAttr *attr = new wxGridCellAttr;   // the grid owns it
+   attr->SetAlignment(wxALIGN_LEFT, wxALIGN_CENTRE);
+   attr->SetFitMode(wxGridFitMode::Ellipsize());
+   p_mogrid->SetColAttr(col, attr);
    const int moCol = haveTypes ? 1 : 0;
    for (int row = 0; row < p_mogrid->GetNumberRows(); row++) {
       long mo = 0;
@@ -1485,9 +1495,26 @@ void MoPanel::selectMo(int index)
 }
 
 
+//  The "Main atoms" column takes the room the others leave, and never less
+//  than its heading; the cells end with an ellipsis, the tooltip is whole.
+void MoPanel::fitMainAtoms()
+{
+   const int col = p_mogrid->GetNumberCols() - 1;
+   if (col < 1 || p_mogrid->GetColLabelValue(col) != "Main atoms") return;
+   int used = 0, headW = 0, headH = 0;
+   for (int c = 0; c < col; c++) used += p_mogrid->GetColSize(c);
+   const wxFont font = p_mogrid->GetLabelFont();
+   p_mogrid->GetTextExtent("Main atoms", &headW, &headH, 0, 0, &font);
+   const int width = std::max(headW + 12,
+         p_mogrid->GetGridWindow()->GetClientSize().x - used - 1);
+   if (width != p_mogrid->GetColSize(col)) p_mogrid->SetColSize(col, width);
+}
+
+
 void MoPanel::onGridWindowSize(wxSizeEvent& event)
 {
    event.Skip();
+   fitMainAtoms();
    if (p_scrollPending) CallAfter(&MoPanel::scrollToSelection);
 }
 
@@ -1592,6 +1619,16 @@ string MoPanel::tableState() const
       s << "coefControlsShown " << (cut->IsShownOnScreen() ? 1 : 0) << "\n";
    s << "virtNote " << p_virtNote << "\n";
    s << "headerHeight " << p_mogrid->GetColLabelSize() << "\n";
+   if (const int c = p_mogrid->GetNumberCols() - 1;
+       c > 0 && p_mogrid->GetNumberRows() > 0 &&
+       p_mogrid->GetColLabelValue(c) == "Main atoms") {
+      int h = 0, v = 0, right = 0;
+      p_mogrid->GetCellAlignment(0, c, &h, &v);
+      for (int k = 0; k <= c; k++) right += p_mogrid->GetColSize(k);
+      s << "mainAtomsLeft " << (h == wxALIGN_LEFT ? 1 : 0) << "\n";
+      s << "mainAtomsWidth " << p_mogrid->GetColSize(c) << "\n";
+      s << "mainAtomsPastEdge " << right - cs.x << "\n";
+   }
    s << "gridRect " << p_mogrid->GetRect().y << " " << p_mogrid->GetRect().height << "\n";
    s << "panelHeight " << GetSize().y << "\n";
    s << "header";
