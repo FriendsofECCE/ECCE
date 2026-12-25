@@ -82,6 +82,36 @@ def diagnostic(out, pattern):
     return '\n'.join(lines[first:])
 
 
+def refused(out, pdb):
+    """Why pdb2gmx stopped.  Its message comes before the rest of its output, and it
+    counts residues within a chain, so the number of the file is said too."""
+    told = diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:')
+    fatal = re.search(r'^Fatal error', told, re.M)
+    end = re.compile(r'^-{20,}$', re.M).search(told, fatal.end()) if fatal else None
+    told = told[:end.start()].rstrip() if end else told
+    m = re.search(r'Residue (\d+) named (\S+) of a molecule.*?\batom\s+(\S+)\s+used\s+in', out, re.S)
+    chain = re.findall(r'^Processing chain (\d+)', out, re.M)
+    if not m or not chain:
+        return told
+    sizes = re.findall(r"^ *(\d+) '.' +(\d+) +\d+", out, re.M)
+    nth = int(m[1]) + sum(int(n) for i, n in sizes if int(i) < int(chain[-1]))
+    residues, names = [], []
+    for line in pdb.split('\n'):
+        if line.startswith(('ATOM  ', 'HETATM')):
+            if not residues or residues[-1] != line[17:27]:
+                residues.append(line[17:27])
+                names.append(set())
+            names[-1].add(line[12:16].strip())
+    # Only when it is that residue without doubt.
+    if nth <= len(residues) and residues[nth - 1][:3].strip() == m[2][:3] and m[3] not in names[nth - 1]:
+        res = residues[nth - 1]
+        told = ('The structure has no atom {} in {} {}{}. pdb2gmx adds hydrogens only: complete this residue '
+                'first, or use a structure that has it.\n\n'.format(
+                    m[3], res[:3].strip(), res[5:].strip(),
+                    ' of chain ' + res[4] if res[4].strip() else '')) + told
+    return told
+
+
 def stage(work):
     for name in os.listdir('.'):
         if not os.path.isfile(name):
@@ -282,10 +312,8 @@ def check_prepare(mdp, gmx):
     if not gmx:
         emit(changed)
         new = gmx_ends.rewrite(new, recipe['IGNH'] in ('', '0'))[0]
-        options, menus = pdb2gmx_options(recipe, new, has_caps(new))
-        # The answers to the menus need the residues of the force field, which are there.
-        if not menus:
-            ask_remote('REMARK pdb2gmx ' + ' '.join(options), new)
+        # The menus are answered there: that needs the residues of the force field.
+        ask_remote('REMARK pdb2gmx ' + ' '.join(pdb2gmx_options(recipe, new, False)[0]), new)
         emit("gmx is not on this machine, so pdb2gmx is not tried here; it runs on the job's machine.\n")
         warn_own(found)
         return 0
@@ -305,8 +333,7 @@ def check_prepare(mdp, gmx):
             answers = cap_answers(gmx, cmd, tmp, recipe['FF'], gmx_caps.acids(new))
         status, out = run(cmd, tmp, answers)
         if status:
-            warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' +
-                          diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'), also=found)
+            warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' + refused(out, new), also=found)
     long = gmx_protein.long_bonds(out)
     found += [(text, False) for text in long]
     emit('pdb2gmx can run, but read the warnings about the structure below.\n' if odd or long else
@@ -348,7 +375,10 @@ def read_remote(path):
     if command and re.match(r'command: .* pdb2gmx -f ', command[0]):
         if int(first):
             warn_and_exit('pdb2gmx', command[0] + '\n\n' +
-                          diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'))
+                          refused(out, read('ecce-check.in') if nonempty('ecce-check.in') else ''))
+        caps = re.findall(r'^ECCE-PREPARE (capped end .*)$', out, re.M)
+        if caps:
+            emit('No charge is put on these ends:\n' + ''.join('- ' + c + '\n' for c in caps))
         long = gmx_protein.long_bonds(out)
         if long:
             warn_own([(text, False) for text in long])

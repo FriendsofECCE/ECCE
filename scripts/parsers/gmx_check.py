@@ -476,15 +476,75 @@ def check(work, mdp, index=''):
     return say
 
 
+def own_cell(pdb):
+    """The structure's cell as three vectors in nm, None without one."""
+    from gmx_protein import vectors
+    with open(pdb, 'rb') as f:
+        for line in f:
+            if line.startswith(b'CRYST1'):
+                v = vectors(line)
+                return [[v[0] / 10, 0, 0], [v[1] / 10, v[2] / 10, 0], [x / 10 for x in v[3:6]]] if v else None
+    return None
+
+
+def cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def cell_size(cell):
+    """(volume, the smallest distance between two opposite faces)"""
+    volume = abs(sum(p * q for p, q in zip(cell[0], cross(cell[1], cell[2]))))
+    faces = [cross(cell[(k + 1) % 3], cell[(k + 2) % 3]) for k in range(3)]
+    return volume, min(volume / math.sqrt(sum(x * x for x in f)) for f in faces)
+
+
+def image_distance(xyz, cell, cutoff):
+    """The smallest distance between the solute and its copies in the next cells, None above the cutoff."""
+    grid = {}
+    for r in xyz:
+        grid.setdefault(tuple(int(math.floor(x / cutoff)) for x in r), []).append(r)
+    low = [min(r[k] for r in xyz) - cutoff for k in range(3)]
+    high = [max(r[k] for r in xyz) + cutoff for k in range(3)]
+    best = None
+    ways = [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)]
+    for way in ways[14:]:               # the others are the same pairs again
+        shift = [sum(n * v[k] for n, v in zip(way, cell)) for k in range(3)]
+        for r in xyz:
+            p = [r[k] + shift[k] for k in range(3)]
+            if any(p[k] < low[k] or p[k] > high[k] for k in range(3)):
+                continue
+            at = [int(math.floor(x / cutoff)) for x in p]
+            for w in ways:
+                for q in grid.get((at[0] + w[0], at[1] + w[1], at[2] + w[2]), ()):
+                    d = sum((a - b) ** 2 for a, b in zip(p, q))
+                    if d < cutoff * cutoff and (best is None or d < best):
+                        best = d
+    return None if best is None else math.sqrt(best)
+
+
+def cell_checks(xyz, cell):
+    """The structure's own cell as the box: is there one, and is it large enough?"""
+    if not cell:
+        return [('The box is to be the structure\'s own cell, but the structure has none: give it a cell in the '
+                 'Builder, or choose a box type with a distance to the edge.', True)]
+    near = image_distance(xyz, cell, 1.0) if xyz else None
+    return [] if near is None else [
+        ('The cell of the structure is small: the molecule comes within %.2f nm of its own copy in the next cell, '
+         'closer than the cutoff of 1 nm, so it feels itself. Make the cell larger in the Builder, or choose a box '
+         'type with a distance to the edge.' % near, False)]
+
+
 def prepare(recipe, pdb=''):
     """A Prepare recipe: a protein in a box of water."""
-    say, xyz = [], []
+    say, xyz, solute = [], [], []
     if pdb:
         with open(pdb, encoding='latin-1') as f:
             for line in f:
                 if line.startswith(('ATOM', 'HETATM')):
                     try:
                         xyz.append([float(line[30 + 8 * k:38 + 8 * k]) / 10 for k in range(3)])
+                        if line[17:21].strip().upper() not in WATER:
+                            solute.append(xyz[-1])
                     except ValueError:
                         pass
                 elif line.startswith('ENDMDL'):
@@ -498,6 +558,10 @@ def prepare(recipe, pdb=''):
         if over:
             say.append(('The structure is longer than the box along %s: make the box larger.' % ', '.join(over), False))
         shortest = min(size)
+    elif recipe.get('BOX') == 'cell':
+        cell = own_cell(pdb) if pdb else None
+        say += cell_checks(solute, cell) if pdb else []
+        shortest = cell_size(cell)[1] if cell else 0
     else:
         # Every box but a triclinic one is as wide as the longest side needs.
         side = min if recipe.get('BOX') == 'triclinic' else max
@@ -548,7 +612,13 @@ def prepare_size(recipe, pdb):
     size, dist, kind = values(recipe.get('SIZE')), num(recipe.get('DIST'), 1.0), recipe.get('BOX', 'dodecahedron')
     if len(xyz) < 10 or waters > len(xyz) / 2:      # solvated already: the job keeps that box
         return ''
-    if len(size) == 3:
+    cell = own_cell(pdb) if kind == 'cell' and len(size) != 3 else None
+    if kind == 'cell' and len(size) != 3 and not cell:
+        return ''
+    if cell:
+        edge, volume = ' x '.join('%.3g' % math.sqrt(sum(x * x for x in v)) for v in cell), cell_size(cell)[0]
+        kind = "the structure's own cell"
+    elif len(size) == 3:
         edge, volume = ' x '.join('%.3g' % s for s in size), size[0] * size[1] * size[2]
     else:
         longest, edges = extent(xyz)

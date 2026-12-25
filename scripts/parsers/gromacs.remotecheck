@@ -22,12 +22,22 @@ for f in *; do
 done
 cd ecce-check.d || exit 125
 case "$input" in *.gmxprep)
+  prepIn=/dev/null
   { read -r mark what options; } < ecce-check.in
   case "$what" in
     pdb2gmx)
       cp ecce-check.in ecce-check.pdb
+      echo "command: $program pdb2gmx -f ecce-check.pdb $options"
       # shellcheck disable=SC2086 # several options, each of a checked form
-      set -- pdb2gmx -f ecce-check.pdb $options -o ecce-check.gro -p ecce-check.top -i ecce-check.itp ;;
+      set -- $options
+      FF=$2 WATER=$4 IGNH=0 MERGE=0 gmx=$program pdb=ecce-check.pdb
+      case " $options " in *" -ignh "*) IGNH=1 ;; esac
+      case " $options " in *" -merge "*) MERGE=1 ;; esac
+      # gensub puts the job's own lines here: menus and the answers to them.
+@@PDB2GMX_MENUS@@
+      cat prep.said
+      # shellcheck disable=SC2086
+      set -- pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts -o ecce-check.gro -p ecce-check.top -i ecce-check.itp ;;
     grompp)
       [ -s topol.gmxmin ] && [ -s conf.gmxmin ] || { echo "the inputs are not there yet"; exit 125; }
       rm -f topol.top conf.gro
@@ -35,8 +45,8 @@ case "$input" in *.gmxprep)
       set -- grompp -f ecce-check-in.mdp -c conf.gro -p topol.top -o ecce-check.tpr -po ecce-check.mdp ;;
     *) exit 125 ;;
   esac
-  echo "command: $program $*"
-  "$program" "$@" 2>&1 < /dev/null
+  [ "$what" = pdb2gmx ] || echo "command: $program $*"
+  "$program" "$@" 2>&1 < "$prepIn"
   rc=$?
   [ $rc -ge 126 ] && exit 125
   exit $rc ;;

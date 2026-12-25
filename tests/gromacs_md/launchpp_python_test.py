@@ -271,6 +271,10 @@ class Comparison:
                 # So did the check of a Prepare on the compute machine; remote_check_test.py.
                 if snapshot.pop('ecce-check.in', None):
                     snapshot['stdout'] = snapshot['stdout'].replace(b'ECCE-REMOTE-CHECK\n', b'')
+                # The error of pdb2gmx is cut out of its output now, and names the residue.
+                head, at_pdb2gmx, told = snapshot['stdout'].partition(b'The job will stop at pdb2gmx with this error:\n')
+                if at_pdb2gmx and b'Fatal error' in told:
+                    snapshot['stdout'] = head + at_pdb2gmx + told.partition(b'Fatal error:')[2].split(b'\n---')[0].rstrip()
             snapshots.append(snapshot)
             shutil.rmtree(str(work))
         if self.evidence:

@@ -361,6 +361,11 @@ genionRun() {
     cat run.lines topol.top > run.top && mv run.top topol.top || exit 1
   fi
 '''),
+    # #1146: the structure's own cell as the box of a protein.
+    ('B', b'  KEEPBOX=0\n', b'  KEEPBOX=0\n  OWNCELL=0\n  # 1 A is what a file without a cell says\n  [ "$BOX" = cell ] && PREBOX=`tail -n 1 step1.gro | awk \'{ print ($1 >= 0.3 && $2 >= 0.3 && $3 >= 0.3) }\'`\n'),
+    ('B', b'[ -z "$EXTENT" ] && KEEPBOX=1;;\n', b'[ -z "$EXTENT" ] && KEEPBOX=1\n         [ "$BOX" = cell ] && [ "$PRESOLV" -eq 0 ] && [ -z "$SIZE" ] && OWNCELL=1 && KEEPBOX=1;;\n'),
+    ('B', b'  [ "$SOURCE" = box ] && KEEPNOTE=', b'  [ $OWNCELL = 1 ] && KEEPNOTE="The structure\'s own cell is the box."\n  [ "$SOURCE" = box ] && KEEPNOTE='),
+    ('B', b'  prepStep 2 editconf\n', b'  prepStep 2 editconf\n  if [ "$SOURCE" = protein ] && [ "$BOX" = cell ] && [ -z "$SIZE$EXTENT" ] && [ $KEEPBOX = 0 ]; then\n    echo "The structure has no cell to use as the box; choose a box type with a distance to the edge." >> @@OUT@@\n    exit 1\n  fi\n'),
 )
 
 

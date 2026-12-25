@@ -108,7 +108,7 @@ else:
 need('HIS', rb'^auto$', b'auto (pdb2gmx chooses the histidine states)')
 need('IGNH', rb'^[01]$', b'0 or 1')
 need('MERGE', rb'^[01]$', b'0 or 1')
-need('BOX', rb'^(cubic|dodecahedron|octahedron|triclinic)$', b'a box type')
+need('BOX', rb'^(cubic|dodecahedron|octahedron|triclinic|cell)$', b'a box type')
 need('DIST', rb'^\d+(\.\d+)?$', b'a distance in nm')
 need('CENTER', rb'^(|-?\d+(\.\d+)?( +-?\d+(\.\d+)?){2})$', b'empty (box centre) or three coordinates in nm')
 need('SIZE', rb'^(|\d+(\.\d+)?( +\d+(\.\d+)?){2})$', b'empty (sized by DIST) or three box lengths in nm')
