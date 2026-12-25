@@ -162,6 +162,10 @@ is stored in the task; Launch then only adds water and ions.
   (TMINFF), whose name you give, for example `Montmorillonite`. **O-M-O angle
   constant** is the force constant of the angles in the mineral, in
   kJ/mol/rad2.
+  As MINFF prescribes, ECCE takes the equilibrium value of each angle, except
+  the metal-O-H angles (110 degrees), from that same angle in the structure you
+  build from, without averaging. Energies of topologies built in different ways
+  or from slightly different coordinates can therefore not be compared.
 - **Ion parameters:** (MINFF only) the set fitted to the hydration free energy
   (HFE) or to the ion-oxygen distance (IOD), for the chosen water model.
 - **Water model:** the water models of MINFF. The ions in the topology are the
