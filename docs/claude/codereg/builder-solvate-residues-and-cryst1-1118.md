@@ -18,6 +18,5 @@ dumpPDB uses the name only when it is exactly four long).
 dumpPDB writes `CRYST1` only for a lattice in the PDB frame (a along x, b
 in the xy plane); pdb2gmx then carries the box into step1.gro. The Prepare
 job (gensub `gromacsPrepare`) counts SOL/HOH/WAT oxygens in step1.gro: with
-water and a box it copies step1 to step2 (BOX=cell, editconf wording for the
-summary) and skips `gmx solvate`; water without a box still goes through
-editconf, but solvate is skipped.
+water that fills the box (see gromacs-prepare-crystal-waters.md) it copies step1 to step2 (BOX=cell, editconf wording for the
+summary) and skips `gmx solvate`.

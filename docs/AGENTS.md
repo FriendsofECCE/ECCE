@@ -679,7 +679,7 @@ cut-off). Solvents tip4p216 and tip5p216 carry virtual sites (atom types MW,
 LP; O-M 0.15 A, O-L 0.70 A): used for nothing but the box file, never added as
 atoms (`SolventBox::virt`). It prints `BUILDER: solvate molecules=N added=M atoms=T cell=A B C
 density=D`; undo removes the solvent. Waters are HOH residues (OW, HW1, HW2),
-and GROMACS Prepare skips `gmx solvate` for a structure that has them
+and GROMACS Prepare skips `gmx solvate` for a structure they fill
 (`Solvent already present ...` in its output). The geometry is wx-free in
 `tdat/Solvate.H`; `solvate_cli SOLVENT.xyz SOLUTE.xyz|- MARGIN|"a b c"
 [SCALE]` (build tree) writes the solvated XYZ to stdout. Tests: ctest
@@ -930,6 +930,12 @@ GROMACS Prepare, atom names at free chain ends (#1509): nothing to set. O1/O2, O
 chain's last residue become O/OXT; with `IGNH=0` also HT1-3 and HN1-3 of the first residue become H1-3. Only standard
 protein residues, never a ligand. `gromacs.gmxlog` has `ECCE-PREPARE chain end LYS 8 chain A: O1 -> O, O2 -> OXT`.
 With `IGNH=0` a terminal HXT or HO still stops pdb2gmx: remove it. Test: `gromacs_free_ends`.
+
+GROMACS Prepare, crystal waters: nothing to set, never strip them. A file with too little water to fill its box gets the box of
+the recipe, filled round its waters; ions replace added water only. `gromacs.gmxlog` has `Water molecules: 53 kept from the file,
+9812 added.` A full box keeps its cell (`The structure is solvated already: N water molecules, density D g/mL in its cell.`).
+In 9.6.0 to 9.7.1 any water in the file meant no solvent: a Prepare from a crystal structure that completed there may have an
+almost empty box; check `waters=` in its `ECCE-PREPARE system` line. Test: `gromacs_crystal_water`.
 
 GROMACS Prepare, Mineral source, **Mineral from: the Builder** (#1140): the Builder's whole structure (mineral, water, ions; e.g. a Layer Builder stack) is typed as it is by `minff_topology.py system STRUCTURE.gro -o DIR [--variant|--mineral|--angle-k|--water|--ion-set]` (MIN, then ion molecules, SOL last; summary in `minff.json`: `waters`, `ions`, `total_charge`). Editor hook `set mstruct builder|cell` (then `set mbuild 1`); `summary` shows `mstruct=`. The job adds no water layer and runs genion only for a non-zero total charge. Test: ctest `minff_prepare` (case "system-na", "system-charged").
 
