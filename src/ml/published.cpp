@@ -54,7 +54,7 @@ std::vector<fs::path> modelFolders() {
   add("ECCE_ML_MODELS", "");
   add("XDG_CACHE_HOME", "mace");
   add("HOME", ".cache/mace");
-  add("HOME", "ecce-mlp/cache/mace");  // ecce-mlp-setup's default folder
+  add("HOME", "ecce-mlp/venv/cache/mace");  // ecce-mlp-setup in its default folder
   add("USERPROFILE", ".cache/mace");
   return out;
 }
