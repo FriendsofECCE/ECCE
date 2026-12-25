@@ -16,6 +16,7 @@ namespace PocketFinder { struct Result; }
 #include <wx/bmpbuttn.h>
 #include <wx/artprov.h>
 #include <wx/wupdlock.h>
+#include "inv/SbLinear.H"
 #include "inv/draggers/SoDragger.H"
 #include "inv/nodes/SoEventCallback.H" 
 
@@ -414,6 +415,7 @@ class Builder: public BuilderGUI,
       string replaceGroupFromSmiles(const string& smiles);
       GeomConstraintsDialog *constraintsDialog() { return p_constraintsDialog; }
       virtual void center();
+      void startView();
       virtual bool isAutoCenter() const;
       virtual bool atomsOutsideView();
       virtual bool isSelectModeDrag() const;
@@ -886,6 +888,10 @@ class Builder: public BuilderGUI,
       wxSpinCtrl * p_zrot;
       ewxButton  * p_viewerButton;
   
+      bool p_homeStored = false;       // by the user, with Set home view
+      bool p_lineTurned = false;       // startView() laid a line across
+      SbRotation p_viewBeforeLine;
+      SbRotation p_lineView;
       int p_rotx;
       int p_roty;
       int p_rotz;

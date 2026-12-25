@@ -1956,6 +1956,10 @@ void Builder::runBuilderScript(const std::string& file)
         else if (SoOrthographicCamera *oc = dynamic_cast<SoOrthographicCamera*>(cam))
           oc->height = oc->height.getValue() * f;
         p_viewer->refreshRenderArea();
+      } else if (w[0] == "sethome" || w[0] == "resetview") {
+        wxCommandEvent press;
+        if (w[0] == "sethome") OnToolSethomeClick(press);
+        else OnToolResetViewClick(press);
       } else if (w[0] == "camerastate") {
         SoCamera *cam = p_viewer->getCamera();
         const SbVec3f p = cam->position.getValue();
@@ -1964,9 +1968,13 @@ void Builder::runBuilderScript(const std::string& file)
           h = pc->heightAngle.getValue();
         else if (SoOrthographicCamera *oc = dynamic_cast<SoOrthographicCamera*>(cam))
           h = oc->height.getValue();
+        SbVec3f back, right;
+        cam->orientation.getValue().multVec(SbVec3f(0, 0, 1), back);
+        cam->orientation.getValue().multVec(SbVec3f(1, 0, 0), right);
         fprintf(stderr, "BUILDER: camerastate %.5g %.5g %.5g focal=%.5g "
-                "height=%.5g\n", p[0], p[1], p[2],
-                cam->focalDistance.getValue(), h);
+                "height=%.5g back=%.5f,%.5f,%.5f right=%.5f,%.5f,%.5f\n",
+                p[0], p[1], p[2], cam->focalDistance.getValue(), h,
+                back[0], back[1], back[2], right[0], right[1], right[2]);
       } else if (w[0] == "emptyclick") {
         //  What a click on empty space in Select mode runs.
         execute(new UnselectCmd("UnselectCmd", getSG()));

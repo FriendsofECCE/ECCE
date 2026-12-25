@@ -7,6 +7,13 @@ docked column gives, even on a 1920 × 1200 screen. Any panel can be taken out
 of the Viewer into a window of its own, which you can make as large as you
 like or move to a second screen.
 
+## The direction you look from
+
+A linear molecule (H₂, CO₂, acetylene) opens seen from its side, with its axis
+across the picture. Other molecules open in the usual view. **Reset View**
+(the Home key) goes back to it. If you have stored a view with **Set the home
+view**, that view is used instead and nothing is turned for you.
+
 ## Surfaces
 
 The **Surfaces** entry under **Orbitals** in the **Properties** list opens

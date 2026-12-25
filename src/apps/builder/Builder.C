@@ -271,6 +271,7 @@ using std::vector;
 #include "wx/stopwatch.h"
 #include "Builder.H"
 #include "BuilderMessages.H"
+#include "wxviz/LineView.H"
 
 static const char *PERSP_SVG = "svg/view-persp.svg";
 static const char *ORTHO_SVG = "svg/view-ortho.svg";
@@ -1921,6 +1922,7 @@ void Builder::setContext(const string& url, const bool& force)
       EventDispatcher::getDispatcher().publish(event);
 
       center();
+      startView();
       //  Looking at a finished structure must not add atoms by accident.
       if (p_currentMode == ID_MODE_ATOM || p_pendingMode == ID_MODE_ATOM)
         startInMode(ID_MODE_SELECT);
@@ -2963,6 +2965,7 @@ void Builder::importChemicalSystem(const string& path, wxString type,
   EventDispatcher::getDispatcher().publish(Event("UpdateUI"));
   // Also add centering
   getViewer().viewAll();
+  startView();
   //---------------
 
   // GDB added 6/15/11 to finish off ECCE 6.1 changes
@@ -3040,6 +3043,26 @@ void Builder::center()
    Command *cmd = new CenterViewCmd("CenterView", p_viewer);
    cmd->execute();
    delete cmd;
+}
+
+//  The view a structure opens with: a linear molecule from its side.  The
+//  next structure gets the view back that the turn replaced, unless the user
+//  has turned it since; a home view the user stored is never replaced.
+void Builder::startView()
+{
+   SoCamera *cam = p_viewer ? p_viewer->getCamera() : 0;
+   SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+   if (!cam || !frag || p_homeStored) return;
+   if (p_lineTurned && cam->orientation.getValue().equals(p_lineView, 1e-4f)) {
+      cam->orientation = p_viewBeforeLine;
+      p_viewer->viewAll();
+   }
+   const SbRotation before = cam->orientation.getValue();
+   p_lineTurned = layLineAcross(*p_viewer, *frag);
+   if (p_lineTurned) {
+      p_viewBeforeLine = before;
+      p_lineView = cam->orientation.getValue();
+   }
 }
 
 //  Whether an atom lies outside the 3-D view (a margin of 4 % keeps an
@@ -4761,6 +4784,7 @@ void Builder::OnToolResetViewClick( wxCommandEvent& event )
   p_zrot->SetValue(0);
   p_viewer->resetToHomePosition();
   p_viewer->viewAll();
+  startView();
 }
 
 void Builder::OnToolSethomeClick( wxCommandEvent& event )
@@ -4770,6 +4794,7 @@ void Builder::OnToolSethomeClick( wxCommandEvent& event )
   p_zrot->SetValue(0);
   Command *cmd = new SetHomeCmd("Set Home", p_viewer);
   execute(cmd);
+  p_homeStored = true;
 }
 
 
@@ -5815,8 +5840,11 @@ string Builder::addFromSmiles(const string& smiles, bool extended)
   cmd->getParameter("mode")->setString("add");
   cmd->getParameter("smiles")->setString(smiles);
   cmd->getParameter("extended")->setBoolean(extended);
+  const bool wasEmpty = getSG()->getFragment()->numAtoms() == 0;
   // execute() reports a failure itself; the text is only for the script.
-  return execute(cmd) ? "" : "Nothing was added.";
+  if (!execute(cmd)) return "Nothing was added.";
+  if (wasEmpty) layLineAcross(*p_viewer, *getSG()->getFragment());
+  return "";
 }
 
 
@@ -5988,9 +6016,18 @@ void Builder::doSaveThumb()
     //  clean edges on the atoms and sticks of the small picture.
     const double sc = std::max(ewxBitmap::dpiScale(), GetContentScaleFactor());
     const int tpx = sc > 1.05 ? 2 * (int)(64 * sc + 0.5) : 64;
+    //  A linear molecule seen from its end would be a picture of one atom.
+    SoCamera *cam = p_viewer->getCamera();
+    SoCamera *kept = cam ? (SoCamera*)cam->copy() : 0;
+    if (kept) kept->ref();
+    if (!p_homeStored) layLineAcross(*p_viewer, *getSG()->getFragment());
     if (!VizRender::thumbnail(p_viewer->getTopNode(), task, bg[0], bg[1], bg[2],
                               tpx, tpx))
       showMessage(VizRender::msg(), true);
+    if (kept) {
+      cam->copyFieldValues(kept);
+      kept->unref();
+    }
     p_viewer->showTextLabels(hadText);
     getSG()->setPolyhedraEnabled(true);
     // turn labels back on
