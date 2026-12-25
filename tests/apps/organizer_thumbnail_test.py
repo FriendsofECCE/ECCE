@@ -44,9 +44,10 @@ def main():
         shutil.copy(ROOT / "tools/screenshots/data/project.ecce-meta", project / ".ecce-meta")
         diamond = ROOT / "data/client/examples/genchem/molecular-and-covalent-solids/qe-diamond/stored/diamond"
         water = HERE / "fixtures/calc-water-opt"
-        line = ROOT / "tests/modiagram/fixtures/orca-co"
+        #  Only the structure: that fixture has no metadata of a calculation.
+        line = ROOT / "tests/modiagram/fixtures/orca-co/Parameters/chemsys.mvm"
         for name, source in (("diamond", diamond), ("damaged", water),
-                             ("line", line), ("empty", water)):
+                             ("line", water), ("empty", water)):
             shutil.copytree(source, project / name)
             parameters = project / name / "Parameters"
             thumb = parameters / "Thumbnail.jpeg"
@@ -57,6 +58,8 @@ def main():
                                         if "empiricalFormula" not in line))
             elif name == "damaged":
                 thumb.write_bytes(b"not a JPEG")
+            elif name == "line":
+                shutil.copy(line, parameters / "chemsys.mvm")
             else:
                 (parameters / "chemsys.mvm").unlink()
         commands = work / "commands"
