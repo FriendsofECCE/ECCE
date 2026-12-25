@@ -34,4 +34,7 @@
 - **A selected row of a table** stays readable when you click elsewhere.
 - **Energies** in a narrow panel: the names are shortened, never the unit.
 
+## Known, and not corrected here
+- **Windows: the 11 GROMACS runs in the General Chemistry examples are read slowly**, for 20 minutes or more in the background after you first open the set. ECCE can be used meanwhile, and the other examples are ready at once. In 9.8.0 the whole set takes about a minute (#1094).
+
 Nothing else has changed since 9.7.2.
