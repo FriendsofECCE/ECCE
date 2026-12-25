@@ -1703,6 +1703,22 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     if (!replaced) updatedServers.push_back(importedServers[i]);
   }
 
+  // Everything is checked before the first file is written.
+  for (size_t i = 0; i < profile.dataServers.size(); ++i) {
+    const JsonConfigurationProfile::DataServer& server = profile.dataServers[i];
+    if (server.tlsCertificatePem.empty() ||
+        (!EcceURL(server.url).getHost().empty() &&
+         ipc::CTLSClientSocket::validCertificate(server.tlsCertificatePem)))
+      continue;
+    ewxMessageDialog errorDlg(this,
+        wxString::Format(_("The certificate of the data server '%s' in the file can't be read. Nothing was changed."),
+                         wxString::FromUTF8(server.name.c_str())),
+        _("Load Configuration"), wxOK|wxICON_ERROR);
+    errorDlg.ShowModal();
+    return;
+  }
+  const vector<string> known = PersonalSettings::registered(profile);
+
   if (!SharedConfiguration::apply(profile, replace, error)) {
     ewxMessageDialog errorDlg(this, wxString::FromUTF8(error.c_str()),
                               _("Load Configuration"), wxOK|wxICON_ERROR);
@@ -1722,14 +1738,15 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     if (!ipc::CTLSClientSocket::storePinnedCertificate(
             url.getHost(), port, profile.dataServers[i].tlsCertificatePem,
             certError)) {
-      ewxMessageDialog errorDlg(this, wxString::FromUTF8(certError.c_str()),
+      ewxMessageDialog errorDlg(this, wxString::FromUTF8(certError.c_str()) + "\n" +
+                                _("The machines of the file are loaded, the data servers are not."),
                                 _("Load Configuration"), wxOK|wxICON_ERROR);
       errorDlg.ShowModal();
       return;
     }
   }
   if (!ServerList::save(updatedServers)) {
-    ewxMessageDialog errorDlg(this, _("The data server list could not be saved."),
+    ewxMessageDialog errorDlg(this, _("The data server list could not be saved. The machines of the file are loaded."),
                               _("Load Configuration"), wxOK|wxICON_ERROR);
     errorDlg.ShowModal();
     return;
@@ -1738,7 +1755,8 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
 
   // Stored after Later too: an unanswered user name must stay empty, not
   // become the name on this computer.
-  std::vector<PersonalSettings::Row> rows = PersonalSettings::rows(profile);
+  std::vector<PersonalSettings::Row> rows = 
+      PersonalSettings::rows(profile, known);
   if (!rows.empty()) {
     PersonalSettingsDialog personal(this, rows);
     if (personal.ShowModal() == wxID_OK) rows = personal.rows();

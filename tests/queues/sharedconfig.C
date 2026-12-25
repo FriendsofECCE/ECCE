@@ -38,9 +38,13 @@ static int answers(int argc, char** argv)
     std::cerr << "FAIL " << error << '\n';
     return 1;
   }
-  vector<PersonalSettings::Row> rows = PersonalSettings::rows(profile);
+  // known: as if the machine was there before the file was loaded.
+  vector<string> known;
+  if (argc > 3 && !strcmp(argv[3], "known"))
+    known = PersonalSettings::registered(profile);
+  vector<PersonalSettings::Row> rows = PersonalSettings::rows(profile, known);
   show("ASK", rows);
-  for (int i = 3; i < argc; ++i) {
+  for (int i = known.empty() ? 3 : 4; i < argc; ++i) {
     const string arg = argv[i];
     const size_t dot = arg.find('.'), eq = arg.find('=');
     const string field = arg.substr(dot + 1, eq - dot - 1);

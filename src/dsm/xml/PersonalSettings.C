@@ -39,7 +39,20 @@ bool needs(const string& pattern, const char* user, const char* project)
 
 namespace PersonalSettings {
 
-vector<Row> rows(const JsonConfigurationProfile::Profile& profile)
+vector<string> registered(const JsonConfigurationProfile::Profile& profile)
+{
+  vector<string> known;
+  for (const JsonConfigurationProfile::ComputeResource& r :
+           profile.computeResources) {
+    RefMachine* machine = RefMachine::refLookup(r.name);
+    if (machine != NULL) known.push_back(r.name);
+    delete machine;
+  }
+  return known;
+}
+
+vector<Row> rows(const JsonConfigurationProfile::Profile& profile,
+                 const vector<string>& known)
 {
   vector<Row> all;
   MachinePreferences::lookup("");     // loads the file
@@ -65,7 +78,8 @@ vector<Row> rows(const JsonConfigurationProfile::Profile& profile)
     row.project = prefs->getAllocationAccount();
     row.username = prefs->getUsername();
     // With a run directory stored the machine was in use under this name.
-    if (row.username == Ecce::realUser() && !row.ownDirectory)
+    if (row.username == Ecce::realUser() && !row.ownDirectory &&
+        std::find(known.begin(), known.end(), r.name) == known.end())
       row.username.clear();
     fillDirectory(row);
     all.push_back(row);

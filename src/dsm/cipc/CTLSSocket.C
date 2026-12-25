@@ -145,6 +145,19 @@ CTLSClientSocket::string_type CTLSClientSocket::pinnedCertPath(
   return pinnedCertPath();
 }
 
+bool CTLSClientSocket::validCertificate(const string_type& pem)
+{
+  BIO* bio = BIO_new_mem_buf(pem.data(), (int)pem.size());
+  X509* certificate = bio ? PEM_read_bio_X509(bio, 0, 0, 0) : 0;
+  if (bio) BIO_free(bio);
+  if (!certificate) {
+    ERR_clear_error();
+    return false;
+  }
+  X509_free(certificate);
+  return true;
+}
+
 bool CTLSClientSocket::storePinnedCertificate(const string_type& host,
     port_type port, const string_type& pem, string_type& error)
 {
@@ -159,15 +172,10 @@ bool CTLSClientSocket::storePinnedCertificate(const string_type& host,
   const std::string path = originPinPath(host, port, true);
   if (path.empty()) { error = "Could not access the per-user TLS certificate directory."; return false; }
 
-  BIO* bio = BIO_new_mem_buf(pem.data(), (int)pem.size());
-  X509* certificate = bio ? PEM_read_bio_X509(bio, 0, 0, 0) : 0;
-  if (bio) BIO_free(bio);
-  if (!certificate) {
-    ERR_clear_error();
+  if (!validCertificate(pem)) {
     error = "The TLS certificate is not valid PEM.";
     return false;
   }
-  X509_free(certificate);
 
   const std::string temporary = path + ".tmp";
   {

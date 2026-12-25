@@ -26,7 +26,9 @@ bool collect(const std::string& machine, const std::vector<std::string>& codes,
              std::vector<std::string>& leftOut);
 
 // Registers the machines for this user and writes their settings.  replace
-// also clears what the file could carry and does not have.
+// also clears what the file could carry and does not have; otherwise codes and
+// queues the file does not name stay.  When it fails, the user's machine files
+// are as they were, or error says that they may not be.
 bool apply(const JsonConfigurationProfile::Profile& profile, bool replace,
            std::string& error);
 
