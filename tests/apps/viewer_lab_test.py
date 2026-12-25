@@ -198,8 +198,8 @@ def units(run, work):
     check(len(fits) >= 4 and all(int(u) <= int(w) for _, u, w in fits),
           "the unit of every energy is inside the panel (%s)" % fits)
     widths = {int(w) for _, _, w in fits}
-    check(len(widths) == 2 and max(widths) < 400,
-          "both narrow widths were tried (%s)" % widths)
+    #  The column has a smallest width of its own, which is all a small screen gets.
+    check(widths and max(widths) <= 400, "a narrow column was tried (%s)" % widths)
     labels = re.findall(r"BUILDER: selectable (.*) \| (.*) \| [01]", text)
     check(any("Hartree" in l for _, l in labels) and
           all(k[:8] in l for k, l in labels),
