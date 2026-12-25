@@ -79,6 +79,30 @@ inline std::string sizesScript(const std::string& dir, const std::string& patter
          "echo ecce-sizes-end";
 }
 
+// Lists the run folder before the job starts.  .ecce.before is both the list
+// and, by its own time, the moment of the launch.
+inline std::string listEarlierScript(const std::string& dir)
+{
+  return "cd " + dir + " || exit 1\n"
+         "rm -f .ecce.before\n"
+         "l=$(LC_ALL=C \\ls -lni | tr -s ' ' | sed 's/^ //')\n"
+         "printf '%s\\n' \"$l\" > .ecce.before";
+}
+
+// The matching files that the job left as they were, printed as sizesScript
+// does.  Older than the launch AND listed the same: a node whose clock is
+// behind must not cost the job its own files.
+inline std::string earlierScript(const std::string& dir, const std::string& patterns)
+{
+  return "cd " + dir + " || exit 1\n"
+         "for f in " + patterns + "; do\n"
+         "[ -f \"$f\" ] && [ .ecce.before -nt \"$f\" ] || continue\n"
+         "l=$(LC_ALL=C \\ls -lnid -- \"$f\" | tr -s ' ' | sed 's/^ //')\n"
+         "grep -qxF -e \"$l\" .ecce.before && printf '0 %s\\n' \"$f\"\n"
+         "done\n"
+         "echo ecce-sizes-end";
+}
+
 // Reads what sizesScript printed; false when its last line is missing, for
 // then the list may be cut off too.
 inline bool readSizes(const std::string& text, std::map<std::string, long long>& sizes)

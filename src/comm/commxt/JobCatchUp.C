@@ -288,6 +288,7 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
       usleep(100000);
     message = "Monitoring reconnected to job " + job.jobid + " on " +
               calc->launchdata().machine;
+    if (!launch->launchWarning().empty()) message += ". " + launch->launchWarning();
   } else {
     message = launch->message();
     leaveWaiting(calc, message);

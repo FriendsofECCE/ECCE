@@ -2,7 +2,8 @@
 """A Reconnect that cannot fetch the results again keeps the stored ones.
 
 A stand-in writes an output and fails, so the calculation is Incomplete and
-may be reconnected. Then the main output is removed from the run folder, and
+may be reconnected. A cube file that lay in the folder before is not stored
+as this job's. Then the main output is removed from the run folder, and
 after that the whole folder, as a cluster's clean-up of scratch does. Each
 Reconnect must say what is gone and leave the stored output and the state as
 they were. With the folder back, a Reconnect works.
@@ -55,7 +56,8 @@ def main():
                         local=True, keep=args.keep)
     code = os.path.join(s.state, "failing-cp2k")
     with open(code, "w") as h:
-        h.write("#!/bin/sh\necho 'the only copy of this line'\nexit 1\n")
+        h.write("#!/bin/sh\necho 'the only copy of this line'\n"
+                "echo new > same.cube\necho new > new.cube\nexit 1\n")
     os.chmod(code, 0o755)
     harness.link(os.path.join(build, "organizer"),
                  os.path.join(s.home, "bin", "organizer"))
@@ -83,6 +85,13 @@ def main():
         if not check(url is not None, "calculation created"):
             say(out)
             return 1
+        # What an earlier calculation left in the folder.
+        prior = os.path.join(jobs, "kept-project", "kept")
+        os.makedirs(prior, exist_ok=True)
+        for name in ("old.cube", "same.cube"):
+            with open(os.path.join(prior, name), "w") as h:
+                h.write("old\n")
+        time.sleep(1)
         rc, out = s.launch(url)
         check(rc == 0, "launched")
         ran = [l.split(":", 1)[1].strip() for l in out.splitlines()
@@ -110,6 +119,18 @@ def main():
         main_out = stored()
         if not check(main_out != "", "its output is stored (%s)" % main_out):
             return 1
+
+        def cubes():
+            return sorted(n for n in os.listdir(outputs) if n.endswith(".cube"))
+
+        check(os.path.realpath(rundir) == os.path.realpath(prior),
+              "ran in the folder that was there (%s)" % rundir)
+        for _ in range(30):
+            if "new.cube" in cubes():
+                break
+            time.sleep(1)
+        check(cubes() == ["new.cube", "same.cube"],
+              "only this job's cube files are stored (%s)" % cubes())
 
         display = xdisplay.Display().__enter__()
         genv = s.env({"DISPLAY": display.name,
@@ -156,6 +177,13 @@ def main():
         refused("run folder gone", "is not there")
 
         os.rename(away, rundir)
+        mark = os.path.join(rundir, ".ecce.job")
+        own = open(mark).read() if os.path.exists(mark) else ""
+        check(own.strip() != "", "the run folder tells whose files it holds")
+        with open(mark, "w") as h:
+            h.write("999999999\n")
+        refused("another job ran there", "another job")
+        os.remove(mark)
         ans = send("reconnectselected %s" % url)
         say("  back: %s" % ans)
         check("kept: reconnected" in ans, "folder back: the Reconnect works")
@@ -166,6 +194,8 @@ def main():
                 break
             time.sleep(1)
         check(stored() == main_out, "the output was fetched again")
+        check("can't tell" in ans, "a folder without the note: said so")
+        check(not os.path.exists(mark), "and no note is made up for it")
     finally:
         if org and org.poll() is None:
             org.terminate()

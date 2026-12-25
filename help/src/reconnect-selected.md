@@ -50,3 +50,9 @@ start of ECCE.
 A reconnect fetches the results again and then replaces the stored ones. If
 the run folder, or the main output in it, is gone from the compute machine,
 ECCE says so and the results stored in ECCE stay as they are.
+The same holds when another job has used the run folder since. A run folder
+made by an older version of ECCE has no note of its job: ECCE then says that
+it can't tell, and reconnects as before.
+
+Cube files and similar files that were already in the run folder before the
+job started, and that the job did not write, are not stored with it.

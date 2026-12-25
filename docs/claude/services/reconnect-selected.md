@@ -85,3 +85,13 @@ windows (or the session start and a Reconnect) both passed the check and
 started a monitor each. `JobCatchUp::reconnect` holds `WaitingJobs::Claim` from
 its first check until the master has its lock. `eccejobmaster` itself still goes
 on without the lock: a folder that cannot be locked must not stop a launch.
+
+**Whose files a run folder holds.** The launch leaves two hidden files there:
+`.ecce.job`, empty until the job store writes the job's id into it, and
+`.ecce.before`, a list of the folder before the job. `runFolderHolds` refuses
+another job's id and says it can't tell when there is none (a folder of an
+older ECCE); the store never writes the id into a folder without the file, or
+a Reconnect would claim a later job's folder. Wildcard outputs (`*.cube`,
+`*.pdos`, `results.h5`) that are older than the list and unchanged in it are
+left out (`ofEarlierRun`), except finished umbrella windows (`wNN_*`). Time
+alone is not enough: the clock of a node may be behind.

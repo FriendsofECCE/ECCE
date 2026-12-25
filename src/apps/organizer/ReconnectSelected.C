@@ -344,7 +344,12 @@ string ReconnectSelected::report(const vector<Row>& rows)
     s += r.plan.name + ": ";
     if (!r.eligible()) s += "skipped: " + r.plan.problem;
     else if (!r.attempted) s += "not attempted";
-    else if (r.ok) s += "reconnected";
+    else if (r.ok) {
+      // What ECCE could not tell stands after the first sentence.
+      const size_t note = r.outcome.find(". ");
+      s += "reconnected";
+      if (note != string::npos) s += r.outcome.substr(note);
+    }
     else s += "failed: " + r.outcome;
     s += "\n";
   }

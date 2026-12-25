@@ -113,6 +113,29 @@ int main()
     sizes.clear();
     check("a list that was cut off is not used",
           !readSizes("5 a.cube\r\n3 my f", sizes) && sizes.empty());
+    auto sh = [&](const string& text) {
+      std::ofstream(dir + "/s.sh") << text << "\n";
+      string got;
+      FILE* q = popen(("sh '" + dir + "/s.sh'").c_str(), "r");
+      while (q && fgets(buf, sizeof buf, q)) got += buf;
+      if (q) pclose(q);
+      return got;
+    };
+    const string q = "'" + dir + "'";
+    sh("sleep 0.1; " + listEarlierScript(q) + "; sleep 0.1");
+    std::ofstream(dir + "/a.cube") << "54321";
+    std::ofstream(dir + "/new.cube") << "1";
+    check("only the file the job left alone is of an earlier run",
+          readSizes(sh(earlierScript(q, "*'.cube'")), sizes) &&
+          sizes.size() == 1 && sizes.count("my file.cube") == 1);
+    sh("cd " + q + "; touch -t 200001010000 new.cube a.cube");
+    check("a file with an old time that was not there is this job's",
+          readSizes(sh(earlierScript(q, "*'.cube'")), sizes) &&
+          sizes.size() == 1);
+    std::remove((dir + "/.ecce.before").c_str());
+    check("without the list every file is this job's",
+          readSizes(sh(earlierScript(q, "*'.cube'")), sizes) && sizes.empty());
+    std::remove((dir + "/new.cube").c_str());
     for (const char* n : {"/a.cube", "/my file.cube", "/other.log", "/s.sh"})
       unlink((dir + n).c_str());
     rmdir(dir.c_str());

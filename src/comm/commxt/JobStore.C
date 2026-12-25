@@ -130,6 +130,8 @@ static std::map<string, long long> gHostSize;
 // The sizes were read from the run folder after the job ended, so they also
 // hold for a file that the code rewrote or removed after the monitor's message.
 static bool gHostSizeFinal = false;
+// Files in the run folder from before the launch that this job left alone.
+static std::map<string, long long> gEarlier;
 static bool copyOutputs(const vector<string>& files, const string& calcdir,
                         string& err);
 
@@ -2139,6 +2141,8 @@ static bool copyOutputs(const vector<string>& files, const string& calcdir,
 }
 
 
+static bool isWindowResult(const string& name);
+
 // The sizes in the run folder now, of the files the patterns match, over the
 // monitor's login; no new login is made for it.  False: the host was not asked.
 static bool askHostSizes(const vector<string>& patterns)
@@ -2161,7 +2165,19 @@ static bool askHostSizes(const vector<string>& patterns)
   if (h != gHostSize.end()) sizes.insert(*h);
   gHostSize.swap(sizes);
   gHostSizeFinal = true;
+  if (!remoteconn->execout(
+          OutputCopyCheck::earlierScript(RCommand::quotePath(cpRemoteDir), list),
+          out, "", 60) ||
+      !OutputCopyCheck::readSizes(out, gEarlier))
+    gEarlier.clear();
   return true;
+}
+
+
+// A finished umbrella window from an earlier run in the folder is wanted.
+static bool ofEarlierRun(const string& name)
+{
+  return gEarlier.count(name) != 0 && !isWindowResult(name);
 }
 
 
@@ -2508,11 +2524,15 @@ void interactGetFiles(void)
   //  One ls per pattern: ls exits non-zero when any of its patterns matches
   //  nothing, and execout then drops the files the others did match.
   string lsout, fileName;
-  string storedExtra;
+  string storedExtra, earlier;
   auto storeMatches = [&](const char* pattern) {
     if (!localconn->execout(string("\\ls -d -- ") + pattern, lsout)) return;
     StringTokenizer files(lsout, "\n\r");
     while (!(fileName=files.next()).empty()) {
+      if (ofEarlierRun(fileName)) {
+        earlier += " " + fileName;
+        continue;
+      }
       if (arrivedShort(fileName)) continue;
       calcPutOutFileName(fileName, "");
       storedExtra += " " + fileName;
@@ -2529,7 +2549,7 @@ void interactGetFiles(void)
       bool named = false;
       for (fi = filesToGet.list; fi && !named; fi = fi->next)
         named = fi->fileName == h.first;
-      if (!named) (void)arrivedShort(h.first);
+      if (!named && !ofEarlierRun(h.first)) (void)arrivedShort(h.first);
     }
 
   //  The auxiliary output a code asks to keep (ORCA's .gbw).  Only a
@@ -2559,6 +2579,9 @@ void interactGetFiles(void)
   logMessage("File Copy", storedExtra.empty()
              ? string("No cube, PDOS or other wildcard output files arrived")
              : "Wildcard output files stored:" + storedExtra);
+  if (!earlier.empty())
+    logMessage("File Copy", "Left out, in the run folder since before this "
+               "job:" + earlier);
 
   if (cpMdStoreTrj != "none") {
     bool uploadTrj = false;
@@ -2944,6 +2967,13 @@ void initMon(void)
                 cpRemoteDir + " " + remoteconn->commError();
       restartSystem("System", message);
     }
+
+    // A Reconnect of another calculation that ran here before must not take
+    // this job's files (Launch::runFolderHolds).
+    // Only into the empty file the launch left.
+    if (cpJobId != "" && cpImportDir.empty() && !gReparse)
+      (void)remoteconn->exec("[ -e .ecce.job ] && [ ! -s .ecce.job ] && echo " +
+                             RCommand::quotePath(cpJobId) + " > .ecce.job");
 
     {
       // infinite timeout
