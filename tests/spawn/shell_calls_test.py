@@ -43,7 +43,6 @@ WXEXECUTE = {
     "src/wxgui/wxdialogs/GlobalPrefs.C": (1, "a list"),
     "src/wxgui/wxtools/WxEditSessionMgr.C": (1, "a list"),
     "src/wxgui/mdtools/GromacsPreparePanel.C": (1, "a list"),
-    "src/wxgui/ewxClasses/ewxReportProblem.C": (1, "fixed text"),
     "src/wxgui/wxdialogs/WxDavAuth.C": (1, "sign-in window; the program's own path and fixed text"),
     "src/apps/builder/BuilderPbcTest.C": (1, "test hook"),
 }
