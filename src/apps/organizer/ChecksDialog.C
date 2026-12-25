@@ -1,3 +1,4 @@
+#include "wxgui/GridSelection.H"
 #include "ChecksDialog.H"
 
 #include <algorithm>
@@ -156,6 +157,7 @@ ChecksDialog::ChecksDialog(wxWindow *parent, const vector<EcceURL>& calcs, bool 
     });
   }
   p_grid = new wxGrid(this, wxID_ANY);
+  readableSelection(p_grid);
   p_grid->CreateGrid(0, (int)p_head.size());
   p_grid->EnableEditing(false);
   top->Add(p_grid, 1, wxEXPAND | wxALL, 5);

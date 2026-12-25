@@ -16,6 +16,7 @@
 #include <wx/stattext.h>
 
 #include "tdat/ResultsFromCalc.H"
+#include "wxgui/GridSelection.H"
 #include "tdat/PropVector.H"
 #include "tdat/PropTSVecTable.H"
 #include "tdat/MoAoBasis.H"
@@ -176,6 +177,7 @@ bool IRCPanel::Create(IPropCalculation *calculation,
                                 playbackloop::BACK_AND_FORTH, true);
 
   p_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(300, 110));
+  readableSelection(p_grid);
   p_grid->CreateGrid(0, 3, wxGrid::wxGridSelectRows);
   p_grid->EnableEditing(false);
   p_grid->SetRowLabelSize(ewxBitmap::scaled(40));

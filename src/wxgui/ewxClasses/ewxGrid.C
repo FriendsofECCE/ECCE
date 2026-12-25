@@ -5,6 +5,7 @@
 #include <wx/settings.h>
 
 #include "wxgui/ewxGrid.H"
+#include "wxgui/GridSelection.H"
 #include "wxgui/ewxHelpHandler.H"
 #include "wxgui/ExportTableDialog.H"
 #include "wxgui/ewxBitmap.H"
@@ -51,7 +52,7 @@ ewxGrid::ewxGrid(wxWindow* parent, wxWindowID id,
   SetLabelFont(getNormalFont());
   SetGridLineColour(wxSystemSettings::GetColour(wxSYS_COLOUR_BTNSHADOW));
   SetSelectionBackground(getFocusedSelectionColor());
-  SetSelectionForeground(wxSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHTTEXT));
+  readableSelection(this);
 
   SetColLabelAlignment(wxALIGN_CENTRE, wxALIGN_CENTRE);
   SetRowLabelAlignment(wxALIGN_LEFT, wxALIGN_CENTRE);

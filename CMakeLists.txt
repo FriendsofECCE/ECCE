@@ -3056,6 +3056,19 @@ if(GTK3_FOUND AND XVFB_RUN_FOR_GRIDVIEW)
   set_tests_properties(wheel-fields PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
 endif()
 
+# A selected row of a table is readable without the focus.
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(grid_selection_test tests/apps/grid_selection_test.C
+    src/wxgui/ewxClasses/GridSelection.C)
+  target_compile_definitions(grid_selection_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(grid_selection_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(grid_selection_test PRIVATE ${wxWidgets_LIBRARIES})
+  add_test(NAME grid-selection
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:grid_selection_test>)
+  set_tests_properties(grid-selection PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
+endif()
+
 # tests/plots -- the MD plots' moving average (#518), without wx.
 add_executable(moving_average_test tests/plots/moving_average_test.C)
 target_include_directories(moving_average_test PRIVATE

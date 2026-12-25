@@ -4,6 +4,7 @@
 #include <wx/grid.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include "wxgui/GridSelection.H"
 #include "dsm/IPropCalculation.H"
 #include "tdat/PropVector.H"
 #include "tdat/LatticeDef.H"
@@ -62,6 +63,7 @@ bool StressPanel::Create(IPropCalculation *calculation, wxWindow *parent,
       "Final stress: Cartesian tensor (GPa)");
   GetSizer()->Add(heading, 0, wxALL, 3);
   p_grid = new wxGrid(this, wxID_ANY);
+  readableSelection(p_grid);
   p_grid->CreateGrid(3,3);
   p_grid->EnableEditing(false);
   p_grid->SetRowLabelSize(25);
