@@ -52,6 +52,9 @@ SI = ([('Si', [0, 0, 0]), ('Si', [1.3665] * 3)], fcc(5.466))
 SI_PUSHED = ([('Si', [0, 0, 0]), ('Si', [1.42, 1.3665, 1.3665])], fcc(5.466))
 AL = ([('Al', [0, 0, 0])], fcc(4.04))
 GRAPHENE = ([('C', [0, 0, 0]), ('C', [0, 1.42, 0])], [[2.4595, 0, 0], [-1.22975, 2.13, 0], [0, 0, 8]])
+GRAPHITE = ([('C', [0, 0, 1.675]), ('C', [0, 0, 5.025]), ('C', [0, 1.42, 1.675]), ('C', [1.23, 0.71, 5.025])],
+            [[2.4595, 0, 0], [-1.22975, 2.13, 0], [0, 0, 6.7]])
+D3 = {'Theory.PW.Dispersion': 'Grimme D3 (Becke-Johnson damping)'}
 H2 = ([('H', [0, 0, 0]), ('H', [0, 0, 0.75])], cube(6.0))
 MONOCLINIC = (SI[0], [[5, 0, 0], [0.7, 5, 0], [0.4, 0, 6]])
 METAL = {'Theory.PW.Occupations': 'Smearing (metal)'}
@@ -75,12 +78,16 @@ CASES = {
         'Theory.PW.KPointsNk1': 4, 'Theory.PW.KPointsNk2': 4, 'Theory.PW.KPointsNk3': 4})),
     'o2-triplet': (([('O', [0, 0, 0]), ('O', [0, 0, 1.2])], cube(6.0)), 'Energy', {
         'Multiplicity': 3, 'Theory.PW.KPointScheme': 'Gamma point only', 'Theory.ECCEPW.CutoffLevel': 'Low'}),
+    'si-d3': (SI, 'Energy', D3),
+    'graphite-d3': (GRAPHITE, 'Geometry', dict(D3, **{'Runtype.PW.OptimizeCell': 1, 'Theory.PW.KPointsNk3': 2})),
     'graphene-bands': (GRAPHENE, 'Energy', dict(BANDS, **{'Theory.PW.KPointsNk3': 1})),
 }
 REFUSED = [
     ('an element without a file', ([('Si', [0, 0, 0]), ('U', [1, 1, 1])], fcc(5)), 'Energy', {},
      'no PBE pseudopotential for U comes with ECCE-PW; it has Ag, Al'),
     ('LDA for another element than Si', AL, 'Energy', dict(METAL, **{'Theory.ECCEPW.Functional': 'LDA'}), 'Use PBE'),
+    ('dispersion with LDA', SI, 'Energy', dict(D3, **{'Theory.ECCEPW.Functional': 'LDA'}), 'parameters for PBE and none for LDA'),
+    ('another dispersion correction', SI, 'Energy', {'Theory.PW.Dispersion': 'Grimme D2'}, "'Grimme D2' is not offered"),
     ('no lattice', (SI[0], None), 'Energy', {}, 'has no lattice'),
     ('a flat cell', (SI[0], [[1, 0, 0], [0, 1, 0], [1, 1, 0]]), 'Energy', {}, 'do not span a cell'),
     ('an odd number of electrons', AL, 'Energy', {}, '3 valence electrons, an odd number: choose Smearing'),
@@ -172,6 +179,7 @@ def checker(top):
     cases = (
         ('an unknown keyword', si.replace('cutoff', 'cutof', 1), 'has no keyword "cutof"'),
         ('a pressure without cell relaxation', si + 'pressure 10 gpa\n', 'the cell is not relaxed'),
+        ('dispersion with LDA', si.replace('functional pbe', 'functional lda\ndispersion d3bj'), 'none for LDA'),
         ('no k-points', re.sub(r'^kpoints .*\n', '', si, flags=re.M), 'There are no k-points'),
         ('k-points twice', si + 'kpoints 2 2 2\n', 'given twice'),
         ('a wrong shift', re.sub(r'^kpoints .*', 'kpoints 4 4 4 shift 0.3 0 0', si, flags=re.M), 'is 0 or 0.5'),

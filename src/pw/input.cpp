@@ -1,4 +1,5 @@
 #include "input.hpp"
+#include "dispersion.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -176,6 +177,12 @@ Input parseInput(std::istream& is, const std::string& folder) {
       else l.fail("the functional must be lda or pbe");
       functionalGiven = true;
       l.noMore(2);
+    } else if (key == "dispersion") {
+      const std::string v = lower(l.word(1));
+      if (v == "d3bj") o.dispersion = true;
+      else if (v == "none") o.dispersion = false;
+      else l.fail("the dispersion must be d3bj or none");
+      l.noMore(2);
     } else if (key == "pseudo_dir") {
       pseudoFolder = l.word(1);
       l.noMore(2);
@@ -324,6 +331,8 @@ Input parseInput(std::istream& is, const std::string& folder) {
   if (lattice.size() != 3) throw Error("the lattice block needs three vectors");
   if (atoms.empty()) throw Error("no atoms");
   if (!functionalGiven) throw Error("no functional: lda or pbe");
+  if (o.dispersion && !hasDispersion(o.functional))
+    throw Error("dispersion d3bj has parameters for the functional pbe only: there are none for lda");
   if (o.cutoff <= 0) throw Error("no cutoff");
   if (o.densityCutoff > 0 && o.densityCutoff < o.cutoff) throw Error("density_cutoff is smaller than cutoff");
   if (o.kpoints.empty()) throw Error("no k-points");

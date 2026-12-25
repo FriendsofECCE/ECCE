@@ -5,7 +5,7 @@ import re
 from eccepw_tables import TABLES
 
 # Compared with src/pw/input.cpp by tests/pw/ecce_input_test.py.
-KEYWORDS = set('title functional pseudo_dir pseudo cutoff density_cutoff fft_grid kpoints kpoint_list kpath '
+KEYWORDS = set('title functional dispersion pseudo_dir pseudo cutoff density_cutoff fft_grid kpoints kpoint_list kpath '
                'spin start_moment total_moment path_bands dos dos_grid dos_range dos_step dos_width dos_bands bands convergence max_iterations mixing kerker symmetry smearing forces stress relax '
                'relax_energy relax_force relax_pressure pressure relax_steps smearing_width lattice atoms'.split())
 BLOCKS = ('lattice', 'atoms', 'kpath', 'kpoint_list')
@@ -73,6 +73,10 @@ def check(lines, told, finding):
     if 'pressure' in seen and (seen.get('relax', (0, ['']))[1] or [''])[0].lower() != 'cell':
         say('BAD', seen['pressure'][0], 'pressure', 'A pressure is given, but the cell is not relaxed: ecce-pw '
             'stops on that. Add "relax cell", or take the pressure line out.')
+    if (seen.get('dispersion', (0, ['']))[1] or [''])[0].lower() == 'd3bj' and \
+            (seen.get('functional', (0, ['']))[1] or [''])[0].lower() == 'lda':
+        say('BAD', seen['dispersion'][0], 'dispersion', 'The dispersion correction D3(BJ) has parameters for PBE and '
+            'none for LDA: ecce-pw stops on that. Use "functional pbe", or take the dispersion line out.')
     table = TABLES.get((seen.get('functional', (0, ['']))[1] or [''])[0].upper(), {})
     known = bool(elements)
     for n, name in _first(elements):

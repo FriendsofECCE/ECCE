@@ -77,6 +77,8 @@ def settings(text, runtype):
     m = line(r'Functional +(\S.*?) *$')
     if m and m[1] in FUNCTIONALS:
         put('ES.Theory.ECCEPW.Functional', 'menu', FUNCTIONALS[m[1]])
+    if line(r'Dispersion +D3\(BJ\)'):
+        put('ES.Theory.PW.Dispersion', 'menu', 'Grimme D3 (Becke-Johnson damping)')
     m = line(r'Cutoff, waves +(\d+\.\d+) Ry')
     if m:
         put('ES.Theory.ECCEPW.CutoffLevel', 'menu', 'Own value')

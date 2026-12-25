@@ -23,7 +23,7 @@ Lines=1
 # Levels, Fermi level or gap, and energy of the finished SCF. "NOT CONVERGED"
 # heads the same tables otherwise, and those are not read. The End line follows
 # the total energy in every run.
-[TE][KPOINTS][KEIGEN][EFERMI][HLGAP][TOTALMAG][ABSMAG]
+[TE][EDISP][KPOINTS][KEIGEN][EFERMI][HLGAP][TOTALMAG][ABSMAG]
 Script=eccepw.parse
 Begin=^converged in \d+ iterations
 Frequency=all

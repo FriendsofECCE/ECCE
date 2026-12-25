@@ -68,6 +68,7 @@ def result(lines):
     for key, form, units in (('EFERMI', fermi, 'eV'),
                              ('HLGAP', r'Gap at these k +(-?\d+\.\d+) eV', 'eV'),
                              ('TE', r'  TOTAL ENERGY +(-?\d+\.\d+)', 'Hartree'),
+                             ('EDISP', r'  dispersion D3\(BJ\) +(-?\d+\.\d+)', 'Hartree'),
                              ('TOTALMAG', r'Total magnetisation +(-?\d+\.\d+) Bohr', 'muB'),
                              ('ABSMAG', r'Absolute magnetisation +(\d+\.\d+) Bohr', 'muB')):
         for line in lines:

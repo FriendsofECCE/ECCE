@@ -29,6 +29,9 @@
     <item key="ES.Theory.ECCEPW.Functional" label="Functional"></item>
   </TheorySummary>
   <TheorySummary>
+    <item key="ES.Theory.PW.Dispersion" label="Dispersion"></item>
+  </TheorySummary>
+  <TheorySummary>
     <item key="ES.Theory.ECCEPW.CutoffLevel" label="Cutoff"></item>
   </TheorySummary>
   <TheorySummary>
