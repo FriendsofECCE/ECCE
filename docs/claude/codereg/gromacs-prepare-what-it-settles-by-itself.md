@@ -22,3 +22,9 @@ The rule: warn, never block; the user's file is never changed, only the copy for
 - What is still too long after that is counted from pdb2gmx's own output (`part=long`).
 - `gmx_protein.py` holds the Python and the awk of it: change both. The test compares them. The pipe is
   ions, protein, ends, caps: a new TER must come before the ends are looked for.
+- **Alternate locations.** The first place with every heavy atom of the others is used; if none is complete, the first
+  plus the atoms it lacks, with a warning. Two kinds of residue under one number count as places of one residue.
+- pdb2gmx reads only the first MODEL, and bonds no disulfide between chains that `-merge` keeps apart; both without a word.
+- pdb2gmx calls waters with four or five sites HO4 and HO5 in the .gro, but SOL in the topology.
+- Not solved: with `-merge all`, ions listed after the waters are counted as SOL in the topology, for every water model,
+  and grompp stops ("number of coordinates ... does not match").

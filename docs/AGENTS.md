@@ -961,6 +961,9 @@ user; Verify shows the same text before the run. Where residues are missing (C-N
 charged ends instead of the bond pdb2gmx would make; building the loop or capping the ends is up to the user. A chain cut by the
 wall of its cell (CRYST1) is put together. HIS, ASP, GLU, LYS and
 CYS keep the state the file's hydrogens give them, also with `IGNH=1` (`ECCE-PREPARE HIS 6 chain A: protonated ...`). Test: `gromacs_protein_file`.
+One alternate location is used per residue (`ECCE-PREPARE alternate locations: A is used ...`). Warnings also for several models
+(only the first is used), a disulfide between chains with `MERGE=0`, and a Cys or His within 0.30 nm of a metal ion.
+`residues=` in the `ECCE-PREPARE system` line counts all chains but the waters.
 
 GROMACS Prepare, crystal waters: nothing to set, never strip them. A file with too little water to fill its box gets the box of
 the recipe, filled round its waters; ions replace added water only. `gromacs.gmxlog` has `Water molecules: 53 kept from the file,

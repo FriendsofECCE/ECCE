@@ -73,6 +73,15 @@ so in the output. Verify shows the same text before you launch.
   when *Ignore hydrogens* is on. The output lists these residues. Without
   hydrogens GROMACS chooses. Some force fields lack a state, for example AMBER
   for a protonated Asp at the end of a chain; ECCE then warns.
+- **Alternate locations.** Where a residue lies in two places (A and B), one
+  place is used for the whole residue: the first that has all its atoms.
+- **Several models.** Only the first is used, and ECCE warns. The models of an
+  NMR structure are versions of one molecule; those of a biological assembly
+  are its parts, so join them into one model first.
+- **A disulfide bridge between two chains** needs *Merge chains into one
+  molecule*. ECCE warns if that is off.
+- **A Cys or His at a metal ion** such as zinc: GROMACS makes no bond to the
+  metal and does not look at it when it places hydrogens. ECCE warns.
 
 **Box and water**
 
