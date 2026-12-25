@@ -1235,13 +1235,13 @@ GENION_RMIN=""
       pdb=$1
       [ -f "$pdb" ] || pdb=@@SYS@@.pdb
       # pdb2gmx goes by the extension, and a staged name may not end in .pdb;
-      # a lone UNK atom that is an ion gets the force field's name for it
-      awk -v ff="$FF" -f ecce_ions.awk "$pdb" > prep_in.pdb 2> prep.ions
-      cat prep.ions >> @@OUT@@
-      # what pdb2gmx would get wrong without a word: gaps, a chain cut by the cell
-      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
+      # what it would get wrong without a word: gaps, a chain cut by the cell
+      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk "$pdb" > prep_prot.pdb 2> prep.protein
       cat prep.protein >> @@OUT@@
-      pdb=prep_prot.pdb
+      # a lone UNK atom that is an ion gets the force field's name for it
+      awk -v ff="$FF" -f ecce_ions.awk prep_prot.pdb > prep_in.pdb 2> prep.ions
+      cat prep.ions >> @@OUT@@
+      pdb=prep_in.pdb
       opts=""
       [ "$IGNH" = 1 ] && opts="$opts -ignh"
       [ "$MERGE" = 1 ] && opts="$opts -merge all"

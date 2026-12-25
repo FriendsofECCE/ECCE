@@ -55,14 +55,19 @@ starts.
   ends the chain there. Both sides then have free, charged ends. This is good
   enough if the gap is far from what you study. If not, build the loop in
   another program before you prepare the system. The same
-  is done for two molecules that follow each other without a chain name.
-- **A chain cut by the wall of its cell** is put together again.
+  is done for two molecules that follow each other without a chain name, and
+  for a strand of DNA or RNA. There the phosphate after the gap is left out, as
+  at the start of any strand.
+- **A chain cut by the wall of its cell** is put together again, and a ligand
+  bonded to it goes along.
 - **Charge states.** If the file has hydrogens, they decide: a histidine with
   both ring hydrogens, a protonated Asp or Glu, a neutral Lys. This also holds
   when *Ignore hydrogens* is on. The output lists these residues. Without
   hydrogens GROMACS chooses. ECCE warns where it cannot keep a state: a
   protonated Asp or Glu with OPLS-AA or GROMOS becomes a charged one, and AMBER
   has none at the end of a chain.
+- **A Cys or Lys bonded to a ligand** keeps its usual state, and ECCE warns:
+  GROMACS makes the bond to the ligand only if the force field knows it.
 - **Alternate locations.** Where a residue lies in two places (A and B), one
   place is used for the whole residue: the first that has all its atoms.
 - **Several models.** Only the first is used, and ECCE warns. The models of an

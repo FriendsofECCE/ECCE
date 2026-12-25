@@ -22,10 +22,14 @@ The rule: warn, never block; the user's file is never changed, only the copy for
 - A Cys without HG counts as a thiolate only if the file has other hydrogens that can turn, and no S is near.
 - What is still too long after that is counted from pdb2gmx's own output (`part=long`).
 - `gmx_protein.py` holds the Python and the awk of it: change both. The test compares them. The pipe is
-  ions, protein, pdb2gmx (9.8 has ends and caps after protein; 9.7 treats no caps).
+  protein, ions, pdb2gmx: alternate locations and models go before a lone ion is looked for.
 - **Alternate locations.** The first place with every heavy atom of the others is used; if none is complete, the first
   plus the atoms it lacks, with a warning. Two kinds of residue under one number count as places of one residue.
 - pdb2gmx reads only the first MODEL, and bonds no disulfide between chains that `-merge` keeps apart; both without a word.
 - pdb2gmx calls waters with four or five sites HO4 and HO5 in the .gro, but SOL in the topology.
 - Not solved: with `-merge all`, ions listed after the waters are counted as SOL in the topology, for every water model,
   and grompp stops ("number of coordinates ... does not match").
+- A jump in the residue numbers is never closed over the wall. A Cys or Lys with a covalent partner keeps its usual
+  state, and a ligand moves with its chain.
+- **Nucleic acids:** gaps are looked for from O3' to P; the phosphate after a gap goes, because AMBER has none at a 5' end.
+  charmm27 takes no strand without `-ter` (it chooses NH3+ and COO-), with or without a gap: not solved here.

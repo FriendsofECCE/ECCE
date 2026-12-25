@@ -39,14 +39,19 @@ sub rewrite
   my ($text, $ff) = @_;
   my $ion = ions($ff);
   my @lines = split(/\n/, $text, -1);
-  my %count;
+  my (%count, @keys);
+  my $part = 0;
   foreach my $l (@lines) {
-    $count{substr($l, 17, 10)}++ if ($l =~ /^(ATOM  |HETATM)/);
+    push(@keys, $part . ' ' . substr("$l" . ' ' x 27, 17, 10));
+    $count{$keys[-1]}++ if ($l =~ /^(ATOM  |HETATM)/);
+    $part++ if ($l =~ /^(TER|END)/);
   }
+  my $i = 0;
   my @notes;
   foreach my $l (@lines) {
+    my $key = $keys[$i++];
     next if ($l !~ /^(ATOM  |HETATM)/);
-    next if ($count{substr($l, 17, 10)} != 1);
+    next if ($count{$key} != 1);
     (my $res = substr($l, 17, 3)) =~ s/^\s+|\s+$//g;
     (my $el = length($l) > 76 ? substr($l, 76, 2) : '') =~ s/^\s+|\s+$//g;
     $el = uc($el);
@@ -77,12 +82,13 @@ function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
 BEGIN {
   sub(/\.ff$/, "", ff)
 @@SETUP@@}
-{ line[NR] = $0 }
-/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }
+{ line[NR] = $0; key[NR] = np + 0 " " substr($0, 18, 10) }
+/^(TER|END)/ { np++ }
+/^(ATOM  |HETATM)/ { count[key[NR]]++ }
 END {
   for (i = 1; i <= NR; i++) {
     l = line[i]
-    if (l ~ /^(ATOM  |HETATM)/ && count[substr(l, 18, 10)] == 1) {
+    if (l ~ /^(ATOM  |HETATM)/ && count[key[i]] == 1) {
       res = trim(substr(l, 18, 3))
       el = toupper(trim(length(l) > 76 ? substr(l, 77, 2) : ""))
       if (el in ion && (res == "" || res == "UNK" || res == ion[el])) {

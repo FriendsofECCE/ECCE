@@ -169,8 +169,8 @@ def check_prepare(mdp, gmx):
     if not pdbs:
         emit('Prepare needs the protein structure (a .pdb file) and it is not here.\n', sys.stderr)
         return 1
-    new = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])[0]
-    new, settled, found = gmx_protein.rewrite(new, recipe['FF'], recipe['MERGE'] not in ('', '0'))
+    new, settled, found = gmx_protein.rewrite(read(pdbs[0]), recipe['FF'], recipe['MERGE'] not in ('', '0'))
+    new = gmx_ions.rewrite(new, recipe['FF'])[0]
     changed = 'ECCE changes this for pdb2gmx:\n' + ''.join('- ' + n + '\n' for n in settled) if settled else ''
     if not gmx:
         emit(changed)
