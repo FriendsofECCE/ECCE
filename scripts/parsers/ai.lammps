@@ -691,8 +691,11 @@ class Lammps(Generator):
                 # The restart file has the terms of the torsion maps for a fix of the same name.
                 lines[lines.index(at + os.fsencode(self.molecular.reading))] = at
             if self.molecular:
-                # The restart file has the styles with their coefficients.
-                lines = lines[:1] + [m.encode() for m in self.molecular.fixes] + lines[lines.index(at):]
+                # The restart file has the bonded styles with their coefficients. The pair style is
+                # given again: its cutoffs and correction are the user's to change in a continued run.
+                m, i = self.molecular, lines.index(at)
+                pair = [x for x in m.before if x.startswith(('pair_style ', 'pair_modify '))] + ['pair_coeff %s %s' % (x.split()[0], x) for x in m.pairdata]
+                lines = [x for x in lines[:i] if x.startswith(b'#')] + [x.encode() for x in m.fixes + pair] + lines[i:]
             coefficients = [b'bond_coeff ' + t.encode() for t in self.bondCoefficients()] + \
                 [b'angle_coeff ' + t.encode() for t in self.angleCoefficients()]
             i = lines.index(at)
@@ -863,7 +866,9 @@ class Lammps(Generator):
             lines += [b'variable ecce_state equal %d' % state]
             upto = start + (part * (state + 1) if state < md_elastic.STATES - 1 else steps)
             # The Progress box counts to the end of all the cells (lammps.desc).
-            lines.append(b'run %d' % part if resumed else b'run %d upto # of %d' % (upto, start + steps))
+            # The last cell has the rest of the division, also where the first step is not known here.
+            length = part if state < md_elastic.STATES - 1 else steps - part * (md_elastic.STATES - 1)
+            lines.append(b'run %d' % length if resumed else b'run %d upto # of %d' % (upto, start + steps))
         # The fixes ask for the state before the first run.
         first = next(i for i, line in enumerate(lines) if line.startswith(b'fix elastic '))
         return lines[:first] + [b'variable ecce_state equal 0'] + lines[first:]

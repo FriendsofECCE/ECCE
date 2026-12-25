@@ -155,7 +155,8 @@ directory of the first one into **Continue from**, as a path on the machine that
 runs LAMMPS; the last restart file there is taken. Naming one file works too.
 **Steps** is then the number of steps to add. The stages before production are
 left out, the velocities are kept, and the step numbers and the time go on. The
-structure and the force field must be those of the first run.
+structure and the force field must be those of the first run. The cutoffs and the
+Lennard-Jones correction are those of Theory Details, also if you changed them.
 
 ### Elastic constants of a crystal
 
@@ -298,6 +299,10 @@ with the same force field.
    Prepare, and launch.
 
 CHARMM proteins run with their torsion maps (CMAP).
+
+**Constrained bonds**, *h-bonds*, holds every bond of a hydrogen. GROMACS goes by the first letter of
+the atom's name: in a molecule from a topology file of your own, hydrogens named like `1HB` stay flexible there and
+are held here.
 
 **Cutoffs**: a force field is made for certain cutoffs. With **as in the GROMACS run (.mdp)**
 ECCE takes the cutoff, the switch or shift and the correction beyond the cutoff from the

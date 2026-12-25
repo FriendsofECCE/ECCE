@@ -3431,7 +3431,8 @@ them. `scripts/parsers/md_stages.py` decides what
 the stages are, for any MD code. `WriteRestart` with `RestartEvery` (steps) writes
 `lammps.restart.1`/`.2` in turn and `lammps.restart.end`; `ContinueFrom` is a run
 directory (its newest restart file is taken) or a restart file on the compute
-machine, `Steps` then counts the steps to add and no other stage runs. ECCE does
+machine, `Steps` then counts the steps to add and no other stage runs; cutoffs and
+`TailCorrection` are those of the new calculation. ECCE does
 not check that the restart file has the calculation's atoms. `PressureRamp` with `FinalPressure` (bar) changes
 the pressure during production (NPT). `HoldSteps` (0 = none) adds steps at the end values after a
 `TemperatureRamp` or `PressureRamp`; production, and with it the averages, is then the hold; refused with `ContinueFrom`.
@@ -3468,7 +3469,9 @@ settings change. Commands that change the run, its clock or its table are refuse
 `FF/KremerGrest` is a bead-spring polymer melt in reduced Lennard-Jones units:
 `ES.Theory.LAMMPS.Chains`, `ChainLength`, `BeadDensity`, and
 `ES.Runtype.LAMMPS.ReducedTemperature`, `ReducedTimeStep`, `ReducedDamp`. The
-calculation's structure is not used. Results are `LJTEVEC`, `LJPEVEC`,
+calculation's structure is not used, nor are the other Runtype keys except `Steps`,
+`Seed`, `ThermoEvery` and `FrameEvery`: no stages, no restart files, no `ContinueFrom`
+(the dialogs do not show them). Results are `LJTEVEC`, `LJPEVEC`,
 `LJTEMPVEC`, `LJPRESSVEC` and `LJDENSVEC`, without a unit; never quote them in
 kJ/mol, K or bar. At launch
 `lammps.launchpp` writes the chains to `ecce-structure.mvm` and Launch stores

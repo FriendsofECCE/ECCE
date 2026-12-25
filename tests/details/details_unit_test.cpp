@@ -485,6 +485,39 @@ static void environmentDefault()
   }
 }
 
+// LAMMPS on a system prepared for GROMACS (#1482): a new calculation takes the
+// cutoffs of the .mdp; one stored before that choice keeps its own when opened.
+static void lammpsCutoffs()
+{
+  const string S = "ES.Theory.LAMMPS.PreparedSystem", C = "ES.Theory.LAMMPS.PreparedCutoffs",
+               OURS = "those given below", THEIRS = "as in the GROMACS run (.mdp)",
+               system = S + "|/some/folder||1|1|text_input\n";
+  const struct { string flag, stored, want; } cases[] = {
+    {"NO_GUIValues", "", THEIRS}, {"GUIValues", S + "|||1|1|text_input\n", THEIRS}, {"GUIValues", system, OURS},
+    {"GUIValues", system + C + "|" + THEIRS + "||1|1|menu_input\n", THEIRS},
+    {"GUIValues", system + C + "|" + OURS + "||1|1|menu_input\n", OURS}};
+  const string rf = "lammps_restore.tmp";
+  for (const auto& c : cases) {
+    Description d;
+    std::ifstream in("../../scripts/codereg/lammpstheory.dlg");
+    CHECK(d.parse(in));
+    { std::ofstream f(rf); f << c.stored << "END_GUIValues\n"; }
+    Params p = params("FF", "Molecular Dynamics");
+    for (auto& v : p.vars) if (v.first == "theory") v.second = "Molecular";
+    p.restoreFile = rf;
+    p.restoreFlag = c.flag;
+    string err;
+    Recorder r;
+    Model m(d, p);
+    CHECK(m.build(err));
+    CHECK(m.warnings().empty());
+    m.attach(&r, &r);
+    m.initialize();
+    CHECK_EQ(m.items()[m.find(C)].value, c.want);
+  }
+  remove(rf.c_str());
+}
+
 // The real Quantum ESPRESSO and ECCE-PW dialogs (#349): a new calculation is on
 // Automatic, choosing Automatic resets the numbers, and what was stored stays.
 static void planeWave()
@@ -691,6 +724,7 @@ int main()
   silentForce();
   calcpick();
   restore();
+  lammpsCutoffs();
   inventory();
   sideFiles();
   planeWave();
