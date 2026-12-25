@@ -22,6 +22,13 @@ needs to about 85 px above it (one or two rows) and fold the rest with
 `OptionsFold`; then nothing moves. A panel must not put its content in a
 scrolled window of its own.
 
+A window between the panel and its plot may have a height set
+(`SetMinSize(wxSize(240, 160))`): that number, not the content, is then what
+the panel's sizer sees, and the plot is squeezed below its floor inside it.
+`PlotRoom::raiseFloors()` drops such a height. When a text beside the plot grows
+later, call the panel's `Layout()`, not the `Layout()` of the window around the
+plot: that one shares out the old height and the plot pays.
+
 `wxScrolled` lays its content out at the virtual size, which without a scroll
 rate is the content's best size: panels without a plot are laid out at the
 client size by the same `Layout()`, or tables no longer shrink with the pane.

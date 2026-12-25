@@ -206,7 +206,7 @@ def panel(s, display, env, wrappers, url, shots):
     import builder_overlay_test as bo
     area, thick, out = (os.path.join(s.state, "membrane-" + n) for n in ("area.txt", "thickness.txt", "panel.csv"))
     r = subprocess.run([sys.executable, os.path.join(s.home, "bin", "ecce-gmxanalysis"), calcDir(url), "membrane",
-                        "--begin", "400", "--json"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                        "--begin", "40", "--json"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     said = json.loads(r.stdout.decode("utf-8") or "{}")
     if not check("series" in said, "ecce-gmxanalysis membrane ran", said.get("error", r.stderr.decode("utf-8", "replace")[-500:])):
         return
@@ -214,7 +214,7 @@ def panel(s, display, env, wrappers, url, shots):
     os.makedirs(png, exist_ok=True)
     text, _ = bo.runScript(s, display, env, wrappers, ["-context", url], [
         "wait 2000", "gmxa wait", "gmxa set rmax 1.0", "gmxa analysis membrane", "gmxa state", "gmxa run",
-        "gmxa state", "gmxa set begin 0.4", "gmxa run", "gmxa dump " + area, "gmxa csv " + out, "gmxa state", "shot area",
+        "gmxa state", "gmxa set begin 0.04", "gmxa run", "gmxa dump " + area, "gmxa csv " + out, "gmxa state", "shot area",
         "gmxa set plot thickness", "gmxa dump " + thick, "shot thickness",
         "gmxa analysis rdf", "gmxa state", "shot rdf-again", "quit"], png, "membrane",
         {"ECCE_PANEL_MODE": "classic", "ECCE_OPEN_PANEL": "MD Analysis", "ECCE_OPEN_PANEL_SIZE": "760x700"})
@@ -228,7 +228,7 @@ def panel(s, display, env, wrappers, url, shots):
         return
     check("analysis=membrane" in states[0], "the pack's analysis is in the list", states[0][:200])
     check("area per lipid: average" in states[1] and "are left out" in states[1], "it runs with nothing typed", states[1][-600:])
-    check("the first 0.4 ns are left out" in states[2], "the field is in ns", states[2][-600:])
+    check("the first 0.04 ns are left out" in states[2], "the field is in ns", states[2][-600:])
     for path, plot in ((area, said["plots"][0]), (thick, said["plots"][1])):
         want = [(said["series"][k]["name"], list(zip(said["x"]["values"], said["series"][k]["values"]))) for k in plot["series"]]
         got = curves(path) if os.path.exists(path) else []

@@ -4314,7 +4314,7 @@ Table: Li+, Na+, K+, Mg2+, Ca2+, O2-, F-, Cl-, Br- (IT92 via gemmi); any other
 charge falls back to the neutral atom. With K+/Cl- the KCl 111 line is below 0.5 %
 of 200.
 
-`ecce-xrd factors` prints f(2θ) and sin θ/λ for atoms or ions (`Na+`, `Cl-`, `O2-`,
+`ecce-xrd factors` prints (with `--out`, only writes) f(2θ) and sin θ/λ for atoms or ions (`Na+`, `Cl-`, `O2-`,
 `Mg2+`, `Fe`; an ion missing from the table falls back to the neutral atom with a
 note on stderr) and the Lorentz-polarisation factors: single crystal
 (1 + cos² 2θ)/sin 2θ, powder (1 + cos² 2θ)/(sin² θ cos θ), the latter exactly the

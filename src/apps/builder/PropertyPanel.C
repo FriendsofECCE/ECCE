@@ -176,7 +176,7 @@ bool PropertyPanel::Layout()
     p_inLayout = false;
     return true;
   }
-  PlotRoom::raiseFloors(plots);
+  PlotRoom::raiseFloors(plots, this);
   int rx = 0, ry = 0;
   GetScrollPixelsPerUnit(&rx, &ry);
   if (!ry) SetScrollRate(0, 10);

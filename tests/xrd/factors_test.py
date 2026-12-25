@@ -86,7 +86,8 @@ with tempfile.TemporaryDirectory() as tmp:
     p = run("--species", "K+ Cl-", "--source", "mo", "--tt-min", "10", "--tt-max", "30", "--step", "10", "--out", out)
     rows = list(csv.reader(open(out)))
     check(p.returncode == 0 and rows[0][2:4] == ["f_K+", "f_Cl-"] and len(rows) == 4 and "0.7093" in p.stdout,
-          "CSV and table, Mo source", p.stderr)
+          "CSV, Mo source", p.stderr)
+    check("f_K+" not in p.stdout, "with --out the table is not printed as well")
 p = run("--species", "Fe3+")
 check(p.returncode == 0 and "neutral atom Fe" in p.stderr, "an ion not in the table falls back and says so")
 check(run("--tt-min", "0").returncode == 1, "2 theta from zero is refused in words")
