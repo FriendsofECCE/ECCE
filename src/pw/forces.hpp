@@ -8,7 +8,7 @@
 namespace pw {
 
 struct Forces {                       // Hartree/bohr, one per atom
-  std::vector<Vector3d> local, nonlocal, core, ewald;
+  std::vector<Vector3d> local, nonlocal, core, ewald, dispersion;
   // For what the density still lacked in the last iteration, supposing that the
   // missing part moves with the atoms as their free densities do.
   std::vector<Vector3d> scf;

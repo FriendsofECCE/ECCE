@@ -285,6 +285,8 @@ def scf_input_errors(exe, pseudo):
         ("unknown keyword", si + "smear 0.1\n", 1, "unknown keyword 'smear'"),
         ("open block", si.rsplit("end", 1)[0], 1, "has no 'end'"),
         ("other functional", si.replace("functional pbe", "functional lda"), 1, "another functional"),
+        ("dispersion with lda", si.replace("functional pbe", "functional lda\ndispersion d3bj"), 1, "for the functional pbe only"),
+        ("unknown dispersion", si + "dispersion d2\n", 1, "must be d3bj or none"),
         ("flat cell", re.sub(r"lattice bohr.*?end", "lattice bohr\n1 0 0\n0 1 0\n1 1 0\nend", si, flags=re.S), 1, "one plane"),
         ("atoms on each other", re.sub(r"0\.25\d*", "0", si), 1, "same place"),
         ("odd electrons", al, 1, "odd number of electrons"),

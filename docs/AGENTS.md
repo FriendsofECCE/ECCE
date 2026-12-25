@@ -3705,7 +3705,10 @@ x=[label] y=[label] text`, or `failed: reason`.
 
 **ECCE-PW (#1032) is the built-in plane-wave code for teaching** (`docs/pw/README.md`),
 the pack `packs/ECCE-PW` that comes with ECCE; it runs on `localhost` without
-registration (a build with `-DECCE_OFFER_PW=OFF` leaves it out). Collinear spin:
+registration (a build with `-DECCE_OFFER_PW=OFF` leaves it out). Dispersion: `ES.Theory.PW.Dispersion`
+(the key of Quantum ESPRESSO), `None` (default) or `Grimme D3 (Becke-Johnson damping)`, input line
+`dispersion d3bj`; PBE only, refused with LDA. `EDISP` is its energy (Hartree), already in `TE`; forces,
+stress and relaxation include it. No three-body term, which pw.x adds by default. Collinear spin:
 `ES.Theory.ECCEPW.Spin` (0/1), `.StartMoment` (Bohr magnetons for Fe, Co, Ni, Mn, Cr, O; 0: Fe 3, Co 2,
 Ni 1, Mn 4, Cr 3, O 1, others 0.5), `.FixMoment` and `.TotalMoment`. A multiplicity above 1 switches spin on with
 total moment multiplicity - 1 (a doublet of an odd metal cell does not). The density of states with spin is

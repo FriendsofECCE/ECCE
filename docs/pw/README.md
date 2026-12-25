@@ -59,6 +59,7 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 |---|---|---|
 | `title TEXT` | copied to the output | none |
 | `functional pbe` or `lda` | must agree with the pseudopotential files | required |
+| `dispersion d3bj` | D3(BJ) dispersion correction, with `functional pbe` only | `none` |
 | `pseudo_dir FOLDER` | where the files are; a relative path starts at the input file | folder of the input |
 | `pseudo NAME FILE` | the file of the atoms called NAME | `NAME.upf` |
 | `cutoff E UNIT` | kinetic energy of the plane waves of the bands | required |
@@ -112,6 +113,20 @@ width. Use more k-points for a smaller width, and check both.
 
 Without `smearing` a cell with an odd number of electrons is refused, and a
 warning appears when an empty band lies below a filled one at the k-points used.
+
+### Dispersion
+
+`dispersion d3bj` adds the DFT-D3 correction with Becke-Johnson damping (S. Grimme
+et al., J. Chem. Phys. 2010, 132, 154104 and J. Comput. Chem. 2011, 32, 1456) with
+the parameters for PBE; `functional lda` with it is refused. It depends on the
+atoms alone, so it is calculated once per geometry, and it is included in the total
+energy, the forces, the stress and the relaxation. The energy has a line of its
+own, `dispersion D3(BJ)`. The two-body term is summed over the images of the atoms
+up to 94.87 bohr and the coordination numbers up to 40 bohr, the distances of
+Quantum ESPRESSO; both are in the output. The three-body term is left out: pw.x
+leaves it out with `dftd3_threebody = .false.` and includes it by default. The code
+is `src/qm/d3`, shared with ECCE-QM. All images are summed for all atoms: that
+takes some milliseconds for a small cell, so symmetry is not used for it.
 
 ### Band structure
 
@@ -312,8 +327,8 @@ energies have no absolute zero either (the average potential is a convention).
 - Spin is collinear: no spin-orbit coupling. With `spin yes` a density of states is
   refused; bands along a path come as two blocks, spin up and spin down.
 - The moment found can depend on the start: compare the energies of several.
-- No Hubbard U, no hybrid
-  functional, no dispersion correction.
+- No Hubbard U, no hybrid functional. The dispersion correction is D3(BJ) for PBE,
+  without its three-body term.
 - No restart file: each run starts from the atomic densities.
 
 ## Comparison with Quantum ESPRESSO
@@ -461,6 +476,10 @@ common materials.
 - `pw_scf_unit`: Ewald sums against Madelung constants, FFT, spherical
   harmonics, k-point grids, the exchange-correlation potential as the derivative
   of its energy, and Davidson against a full diagonalisation.
+- `pw_dispersion`: D3(BJ) of graphite, silicon and a cell without symmetry against
+  Quantum ESPRESSO 6.7 (`tests/pw/d3bj_qe.txt`), forces and stress against
+  differences of the energy, molecules in a wide box against ECCE-QM and ORCA, and
+  its part in the energy, forces and stress of a whole calculation.
 - `pw_scf_reference`: the comparison above. Limits: 1e-5 Ry per atom for the
   total and each term, 1 meV for every band. It covers the projectors too.
 - `pw_metals_reference`: metals against pw.x 6.7 (`make_metals_reference.py`, which

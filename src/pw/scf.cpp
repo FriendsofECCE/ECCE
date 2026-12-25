@@ -8,6 +8,7 @@
 #include <omp.h>
 #endif
 
+#include "dispersion.hpp"
 #include "ewald.hpp"
 
 namespace pw {
@@ -105,6 +106,7 @@ PlaneWaveSystem::PlaneWaveSystem(Crystal crystal, ScfOptions options)
   std::vector<double> z;
   for (const Atom& a : crystal_.atoms) { r.push_back(a.r); z.push_back(crystal_.species[a.species].pseudo.zValence); }
   ewald_ = ewaldEnergy(crystal_.cell, r, z);
+  if (opt_.dispersion) dispersion_ = dispersionEnergy(crystal_, opt_.functional);
   setupSeconds_ = seconds() - t0;
 }
 
@@ -272,6 +274,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     e.hartree = vout.hartree;
     e.xc = vout.xc;
     e.ewald = ewald_;
+    e.dispersion = dispersion_;
     e.smearing = smearingSum;
     r.energy = e;
     // The smearing energy is w dF/dw, so F = E(0) + c w^n gives E(0) = F - (w dF/dw)/n.
@@ -280,7 +283,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     const Eigen::VectorXd inGrid = onGrid(in);
     double inPotential = vin.vhxc.dot(inGrid);
     if (opt_.spin) inPotential = 0.5 * (vin.vhxc + vin.vhxcDown).dot(inGrid) + 0.5 * (vin.vhxc - vin.vhxcDown).dot(onGrid(inMoment));
-    r.harris = bandSum - inPotential * volume / static_cast<double>(n) + vin.hartree + vin.xc + ewald_ + smearingSum;
+    r.harris = bandSum - inPotential * volume / static_cast<double>(n) + vin.hartree + vin.xc + ewald_ + dispersion_ + smearingSum;
     r.rho = out;
     r.potential = vin.v;
     if (opt_.spin) {

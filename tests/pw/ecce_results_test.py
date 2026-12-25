@@ -22,7 +22,7 @@ sys.path[:0] = [str(HERE.parent / 'lammps'), str(HERE.parent / 'parsers'), str(H
 from systems import Checker                                              # noqa: E402
 from eccejobmonitor_sim import read_desc, replay, run_parser  # noqa: E402
 
-CASES = ('si-energy', 'si-bands', 'si-dos', 'si-relax', 'al-cell', 'fe-spin')
+CASES = ('si-energy', 'si-d3', 'si-bands', 'si-dos', 'si-relax', 'al-cell', 'fe-spin')
 BOHR = 0.529177210903
 check = Checker()
 
@@ -70,6 +70,7 @@ def output_checks(name, path):
     check([v for v, _ in found.get('VERSION', [])] == ['ecce-pw ' + v for v in version] and version,
           name + ': VERSION', (found.get('VERSION'), version))
     same('TE', numbers(text, r'^  TOTAL ENERGY +(\S+)')[-1:])
+    same('EDISP', numbers(text, r'^  dispersion D3\(BJ\) +(\S+)'), 1e-9)
     table = re.findall(r'^ +\d+ +(-\d+\.\d{10}) +(\d\.\d{3}e\S+) ', text, re.M)
     for key, column in (('EWVEC', 0), ('DELTAE', 1)):
         check(near([r[0][0] for r in found.get(key, [])], [float(t[column]) for t in table]) and table,
