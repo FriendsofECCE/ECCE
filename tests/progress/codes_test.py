@@ -298,6 +298,32 @@ case("mlp vibration: no optimisation", "mlp.desc", fx("mlp", "water_vib.mlpout")
      {"!opt": {}, "!energy": {},
       "freq": {"kind": "numerical", "point": "9/9", "real": "3", "imaginary": "0",
                "done": "yes"}})
+G16_IRC = os.path.join(ROOT, "data", "client", "examples", "workflows", "sn2-cl-ch3br",
+                       "g16-irc", "sn2_irc.out")
+running("orca irc, forward", "orca.desc", fx("orca", "hcn_irc4.out"), r"^    2 .*0\.017262",
+        {"irc": {"point": "2/4", "direction": "forward", "energy": "-92.256136",
+                 "maxgrad": "0.033659/0.002000", "rmsgrad": "0.017262/0.000500"}})
+running("orca irc, backward", "orca.desc", fx("orca", "hcn_irc4.out"), r"BACKWARD IRC",
+        {"irc": {"point": "0/4", "direction": "backward"}})
+case("orca irc", "orca.desc", fx("orca", "hcn_irc4.out"),
+     {"irc": {"point": "3/4", "done": "yes"}})
+running("gaussian-16 irc, forward", "gaussian-16.desc", G16_IRC, r"Point Number  3 in FORWARD",
+        {"irc": {"point": "3/12", "direction": "forward"}, "!opt": {}})
+running("gaussian-16 irc, second direction", "gaussian-16.desc", G16_IRC,
+        r"Beginning calculation of the REVERSE", {"irc": {"point": "0/12"}})
+case("gaussian-16 irc", "gaussian-16.desc", G16_IRC, {"irc": {"point": "24", "done": "yes"}})
+running("gaussian-16 frequencies", "gaussian-16.desc", fx("gaussian-16", "nh3_optfreq.log"),
+        r"vectors produced by pass\s+3 ", {"freq": {"kind": "analytic", "pass": "3"}})
+running("orca numerical frequencies", "orca.desc", fx("orca", "numfreq.out"),
+        r"displaced geometry\s+4 ", {"freq": {"kind": "numerical", "point": has("4/")}})
+running("xtb hessian", "xtb.desc", fx("xtb", "ch4_ohess.out"), r"^RMS gradient",
+        {"freq": {"kind": "numerical"}, "opt": {"converged": "yes"}})
+case("xtb hessian", "xtb.desc", fx("xtb", "ch4_ohess.out"),
+     {"freq": {"done": "yes", "real": "9", "imaginary": "0", "zpe": has("0.0448")}})
+running("cp2k neb", "cp2k.desc", fx("cp2k", "neb_nh3/cp2k.cp2kout"),
+        r"BAND TOTAL ENERGY", {"neb": {"iter": "1", "eband": has("-58.2998")}}, nth=2)
+running("gromacs md", "gromacs.desc", fx("gromacs", "water_md.log"), r"^\s+\d+\s+\d+\.\d{5}\s*$",
+        {"md": {"point": lambda v: v.endswith("/500") and v != "500/500"}}, nth=3)
 LOADING = "Loading the model medium-mpa-0\n"
 running("mlp loading the model", "mlp.desc", fx("mlp", "water_vib.mlpout"),
         r"UserWarning", {"load": {"running": "yes"}, "!freq": {}}, before=LOADING)
