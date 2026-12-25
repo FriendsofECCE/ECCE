@@ -30,6 +30,8 @@ const wxWindowID ID_ALL = wxNewId();
 const wxWindowID ID_CSV = wxNewId();
 const wxWindowID ID_PNG = wxNewId();
 
+const wxColour FULL(30, 90, 190), EMPTY(210, 90, 30);
+
 wxString U8(const std::string& s) { return wxString::FromUTF8(s.c_str()); }
 }
 
@@ -117,7 +119,7 @@ wxSizer *BandPanel::makePlots(wxWindow *parent, XYPlotCanvas **bands, XYPlotCanv
   *bands = new XYPlotCanvas(parent);
   (*bands)->SetMinSize(wxSize(260, 250));
   *dos = new XYPlotCanvas(parent);
-  (*dos)->alignBottomWith(*bands);   // one energy axis for both
+  (*dos)->alignWith(*bands);   // one energy axis for both
   (*dos)->SetMinSize(wxSize(90, 250));
   (*dos)->setZeroLine(true);
   (*dos)->Show(false);
@@ -206,6 +208,7 @@ void BandPanel::load()
   p_band.reset();
   p_down.reset();
   p_dosGap = -1;
+  p_dosLevel = NAN;
   p_zero = 0;
   p_axis = "Energy (eV)";
   if (!bands || !path || bands->rows() < 1 || bands->columns() < 1) {
@@ -217,11 +220,14 @@ void BandPanel::load()
     //  has one, else the top of the valence band on its grid, else as stored.
     const double fermi = number("EFERMI", NAN);
     const double valence = number("VALENCETOP", NAN), conduction = number("CONDUCTIONBOTTOM", NAN);
-    if (!std::isnan(fermi)) { p_zero = fermi; p_axis = "Energy - Fermi level (eV)"; }
+    if (!std::isnan(fermi)) { p_zero = fermi; p_dosLevel = fermi; p_axis = "Energy - Fermi level (eV)"; }
     else if (!std::isnan(valence)) {
       p_zero = valence;
       p_axis = "Energy - top of the valence band (eV)";
-      if (conduction > valence) p_dosGap = conduction - valence;
+      if (conduction > valence) {
+        p_dosGap = conduction - valence;
+        p_dosLevel = (conduction + valence) / 2;
+      }
     }
     const double top = *std::max_element(p_dosE.begin(), p_dosE.end()) - p_zero;
     const double bottom = *std::min_element(p_dosE.begin(), p_dosE.end()) - p_zero;
@@ -292,6 +298,44 @@ void BandPanel::draw(double lo, double hi)
   setWindow(lo, hi);
 }
 
+double BandPanel::fillLevel() const
+{
+  const double level = p_band ? p_band->fillLevel() : p_dosLevel;
+  return std::isnan(level) ? HUGE_VAL : level;
+}
+
+//  Colour says filled or empty, the line style says the spin.
+void BandPanel::addSplit(XYPlotCanvas *canvas, const std::vector<double>& x, const std::vector<double>& y,
+                         double level, bool spinDown)
+{
+  for (const BandPlot::Piece& piece : BandPlot::split(x, y, level - p_zero)) {
+    const int c = canvas->addCurve(piece.x, piece.y, wxString(), 0, XYPlotCanvas::LINE);
+    canvas->setCurveColour(c, piece.filled ? FULL : EMPTY);
+    if (spinDown) canvas->setCurveStyle(c, true, 1);
+  }
+}
+
+//  Entries are curves without points: a name on a real curve would show up in
+//  the readout of that one piece only.
+void BandPanel::addKey(XYPlotCanvas *canvas)
+{
+  auto entry = [&](const char *name, const wxColour& colour, bool dash) {
+    const int c = canvas->addCurve(std::vector<double>(), std::vector<double>(), name, 0, XYPlotCanvas::LINE);
+    canvas->setCurveColour(c, colour);
+    if (dash) canvas->setCurveStyle(c, true, 1);
+  };
+  const bool colours = std::isfinite(fillLevel());
+  if (colours) {
+    entry("filled", FULL, false);
+    entry("empty", EMPTY, false);
+  }
+  if (spinPolarized()) {
+    entry("spin up", wxColour(128, 128, 128), false);
+    entry("spin down", wxColour(128, 128, 128), true);
+  }
+  canvas->setShowKey(colours || spinPolarized());
+}
+
 void BandPanel::drawBands(XYPlotCanvas *canvas, XYPlotCanvas *dosCanvas)
 {
   canvas->clearCurves();
@@ -301,27 +345,23 @@ void BandPanel::drawBands(XYPlotCanvas *canvas, XYPlotCanvas *dosCanvas)
   dosCanvas->Show(!p_dosE.empty());
   canvas->setMessage(p_band && !bands ? U8(p_band->problem()) : wxString());
   if (bands) {
-    const wxColour full(30, 90, 190), empty(210, 90, 30);
-    const int filled = p_band->filled();
-    for (int b = 0; b < p_band->bands(); b++)
-      for (const BandPlot::Segment& s : p_band->segments()) {
-        std::vector<double> x, y;
-        for (int i = s.from; i <= s.to; i++) { x.push_back(p_band->x(i)); y.push_back(p_band->energy(i, b)); }
-        const int c = canvas->addCurve(x, y, wxString(), b, XYPlotCanvas::LINE);
-        canvas->setCurveColour(c, filled && b >= filled ? empty : full);
-      }
     //  Spin down: the same bands, dashed, with the zero of spin up.
-    if (!p_dwBands.empty()) {
-      const int nb = p_band->bands();
-      for (int b = 0; b < nb; b++)
+    const int nb = p_band->bands();
+    for (int spin = 0; spin < (p_dwBands.empty() ? 1 : 2); spin++)
+      for (int b = 0; b < nb; b++) {
+        //  Spin down can lack a level of its own: no filled band, no Fermi level.
+        const bool own = spin && p_down && !std::isnan(p_down->fillLevel());
+        const double level = own ? p_down->fillLevel(b) : spin ? fillLevel() : p_band->fillLevel(b);
         for (const BandPlot::Segment& s : p_band->segments()) {
           std::vector<double> x, y;
-          for (int i = s.from; i <= s.to; i++) { x.push_back(p_band->x(i)); y.push_back(p_dwBands[(size_t)i * nb + b] - p_zero); }
-          const int c = canvas->addCurve(x, y, wxString(), nb + b, XYPlotCanvas::LINE);
-          canvas->setCurveColour(c, p_dwFilled && b >= p_dwFilled ? empty : full);
-          canvas->setCurveStyle(c, true, 1);
+          for (int i = s.from; i <= s.to; i++) {
+            x.push_back(p_band->x(i));
+            y.push_back(spin ? p_dwBands[(size_t)i * nb + b] - p_zero : p_band->energy(i, b));
+          }
+          addSplit(canvas, x, y, level, spin == 1);
         }
-    }
+      }
+    addKey(canvas);
     for (const BandPlot::Corner& c : p_band->corners())
       canvas->addVLine(c.x, U8(c.label));
     canvas->setYAxisLabel(U8(shortAxis(p_axis)));
@@ -336,34 +376,24 @@ void BandPanel::drawDos(XYPlotCanvas *canvas, double lo, double hi)
   canvas->clearCurves();
   canvas->clearVLines();
   if (p_dosE.empty()) return;
-  std::vector<double> x, y;
+  const bool spins = !p_dosDw.empty();
+  std::vector<double> x, down, y;
   for (size_t i = 0; i < p_dosE.size(); i++) {
     const double e = p_dosE[i] - p_zero;
     if (hi > lo && (e < lo - 1e-9 || e > hi + 1e-9)) continue;
-    x.push_back(p_dosD[i]);
+    x.push_back(spins ? p_dosUp[i] : p_dosD[i]);
+    if (spins) down.push_back(p_dosDw[i]);
     y.push_back(e);
   }
   if (x.size() < 2) return;
-  if (!p_dosDw.empty()) {
-    //  Two curves, spin up solid and spin down dashed; the key names them.
-    std::vector<double> xu, xd, yy;
-    for (size_t i = 0; i < p_dosE.size(); i++) {
-      const double e = p_dosE[i] - p_zero;
-      if (hi > lo && (e < lo - 1e-9 || e > hi + 1e-9)) continue;
-      xu.push_back(p_dosUp[i]); xd.push_back(p_dosDw[i]); yy.push_back(e);
-    }
-    if (yy.size() < 2) return;
-    const int u = canvas->addCurve(xu, yy, "spin up", 0, XYPlotCanvas::LINE);
-    canvas->setCurveColour(u, wxColour(30, 90, 190));
-    const int d = canvas->addCurve(xd, yy, "spin down", 1, XYPlotCanvas::LINE);
-    canvas->setCurveColour(d, wxColour(190, 60, 30));
-    canvas->setCurveStyle(d, true, 1);
-    canvas->setShowKey(true);
-    canvas->addVLine(0.0, "DOS");
-    return;
+  addSplit(canvas, x, y, fillLevel(), false);
+  if (spins) {
+    const double level = p_down ? p_down->fillLevel() : NAN;
+    addSplit(canvas, down, y, std::isnan(level) ? fillLevel() : level, true);
   }
-  const int c = canvas->addCurve(x, y, wxString(), 0, XYPlotCanvas::LINE);
-  canvas->setCurveColour(c, wxColour(30, 90, 190));
+  //  Beside the bands their key serves both plots.
+  if (p_band && p_band->problem().empty()) canvas->setShowKey(false);
+  else addKey(canvas);
   canvas->addVLine(0.0, "DOS");
 }
 

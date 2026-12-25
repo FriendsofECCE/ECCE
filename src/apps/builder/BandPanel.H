@@ -76,6 +76,12 @@ class BandPanel : public PropertyPanel
       wxSizer *makePlots(wxWindow *parent, XYPlotCanvas **bands, XYPlotCanvas **dos);
       void drawBands(XYPlotCanvas *canvas, XYPlotCanvas *dosCanvas);
       void drawDos(XYPlotCanvas *canvas, double lo, double hi);
+      /** Stored energy up to which states are filled; infinite: not known. */
+      double fillLevel() const;
+      /** A curve in the colours for filled and empty, cut at the level. */
+      void addSplit(XYPlotCanvas *canvas, const std::vector<double>& x, const std::vector<double>& y,
+                    double level, bool spinDown);
+      void addKey(XYPlotCanvas *canvas);
       std::unique_ptr<BandPlot> p_band;
       XYPlotCanvas *p_canvas, *p_dosCanvas;
       XYPlotCanvas *p_winCanvas = nullptr, *p_winDos = nullptr;   // owned by p_winFrame
@@ -90,6 +96,7 @@ class BandPanel : public PropertyPanel
       int p_dwFilled = 0;
       std::unique_ptr<BandPlot> p_down;   // spin down, for its words and .csv
       double p_dosGap = -1;        // on the grid of the density of states, if stored; else < 0
+      double p_dosLevel = NAN;     // filled up to here, for a density of states without bands
       double p_zero = 0;           // the zero of both plots, as stored
       std::string p_axis;
       int p_wrapped = 0;      // the width the text was wrapped to

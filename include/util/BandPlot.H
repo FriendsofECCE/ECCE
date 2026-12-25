@@ -60,6 +60,18 @@ class BandPlot
     /** Zero-based bands with energies on both sides of the Fermi level. */
     const std::vector<int>& crossing() const { return p_crossing; }
 
+    /** Stored energy up to which states are filled: the middle of the gap, or
+        the Fermi level without one; NaN when neither is known. */
+    double fillLevel() const;
+    /** The same for one band, +-infinity for a band wholly filled or empty.
+        With a gap bands are counted, so a level close to a band edge does not
+        cut it.  All filled when nothing is known. */
+    double fillLevel(int band) const;
+    /** A curve cut where its energy y passes the level (interpolated), so
+        that neighbouring pieces meet. */
+    struct Piece { bool filled; std::vector<double> x, y; };
+    static std::vector<Piece> split(const std::vector<double>& x, const std::vector<double>& y, double level);
+
     /** "G", "80 % of the way from G to X", with Greek names as such (UTF-8). */
     std::string place(int point) const;
     /** The gap, or the lack of one, in a sentence or two (UTF-8). */
