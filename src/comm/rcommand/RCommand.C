@@ -151,9 +151,14 @@ bool RCommand::importSourceFile(const string& sourceFile, const string& locShell
 
   // -f and --norc --noprofile keep everything but the file itself out of
   // the diff.
+  // Quoted: the setting names a file and is no place for commands.
+  string file = sourceFile;
+  if (file.compare(0, 6, "$HOME/") == 0) file.replace(0, 5, "~");
+  else if (file.compare(0, 8, "${HOME}/") == 0) file.replace(0, 7, "~");
+  file = quotePath(file);
   const string srcLine = csh ?
-    "if (-e " + sourceFile + ") source " + sourceFile :
-    "[ -e " + sourceFile + " ] && source " + sourceFile;
+    "if (-e " + file + ") source " + file :
+    "[ -e " + file + " ] && source " + file;
   // BSD env (macOS) has no -0: python3, else perl, print the same NUL list.
   // ECCE_ENV_FAIL marks all three failing, so nothing is imported silently.
   const string dumpEnv =
