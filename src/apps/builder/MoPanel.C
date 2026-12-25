@@ -280,6 +280,18 @@ bool MoPanel::Create(IPropCalculation *calculation,
    p_mogrid->SetMinSize(minSize);
    p_mogrid->GetGridWindow()->Bind(wxEVT_SIZE, &MoPanel::onGridWindowSize,
                                    this);
+   p_mogrid->GetGridWindow()->Bind(wxEVT_MOTION, [this](wxMouseEvent& e) {
+      e.Skip();
+      const int col = p_mogrid->XToCol(
+            p_mogrid->CalcUnscrolledPosition(e.GetPosition()).x);
+      wxString tip;
+      if (col >= 0 && p_mogrid->GetColLabelValue(col) == "Main atoms")
+         tip = _("The largest shares of the orbital (Mulliken population). In "
+                 "an empty orbital they can add up to more than 100 %, "
+                 "because other shares are negative.");
+      if (p_mogrid->GetGridWindow()->GetToolTipText() != tip)
+         p_mogrid->GetGridWindow()->SetToolTip(tip);
+   });
    //  A small molecule's grid gets its final size while the pane is still
    //  hidden and is then shown with no further size event, so the pending
    //  scroll is also retried when the panel is idle.
@@ -325,7 +337,11 @@ bool MoPanel::Create(IPropCalculation *calculation,
    compSizer->Add(p_compText, 1, wxEXPAND|wxALL, 4);
    p_compBox->SetSizer(compSizer);
    p_compBox->SetToolTip(_("Which atoms and shells the selected orbital "
-         "is made of, as a percentage of the orbital (Mulliken population)."));
+         "is made of, as a percentage of the orbital (Mulliken population).\n"
+         "The overlap between two atoms is split equally between them. In "
+         "an antibonding orbital the overlap is negative, so one share can "
+         "be above 100 % and another below zero; all of them together make "
+         "100 %."));
    p_compBox->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
       e.Skip();
       fitComposition();
@@ -1723,6 +1739,9 @@ void MoPanel::showComposition()
          text = wxString::Format(_("MO %d%s, composition (%s population):\n"),
                   mo, type == "beta" ? " beta" : "",
                   MoAoBasis::methodName(MoAoBasis::MULLIKEN)) + list;
+         if (MoAoBasis::sharesExceedWhole(comp.types))
+            text += _("\nSome shares are negative, so the others add up to "
+                      "more than 100 %.");
          if (fabs(comp.norm - 1.0) > 0.02)
             text += wxString::Format(_("\nOrbital norm %.3f, not 1: the "
                   "coefficients may not match the basis."), comp.norm);
