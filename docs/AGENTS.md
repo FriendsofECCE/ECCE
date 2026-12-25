@@ -79,8 +79,8 @@ Both scripts:
 
 `background` `gtencalc` `gtencsv` `gtendistinct` `gtenfit` `gtenpng`
 `gtenrows` `gtenselect` `gtensort` `gtenthumbs` `gtenviewer` `list` `moshow`
-`property` `redo` `resetview` `savegro` `saveimage` `savepdb` `selectoverlay`
-`style` `undo` `viewall`
+`pbc` `property` `redo` `resetview` `savegro` `saveimage` `savepdb`
+`selectoverlay` `style` `undo` `viewall`
 
 Both scripts, but not the same thing (each script keeps its own meaning):
 
@@ -115,7 +115,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `mdfit` `mdloglog` `mdplot` `measurelabels` `menu` `menuenabled` `menustate`
 `minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult` `nmr`
 `openbusy` `overlay` `panel` `paneloverlaps` `paneltoggle` `paneoptions`
-`panesize` `pbc` `pertab` `pickatom` `plane` `plist` `plotheights` `pockets`
+`panesize` `pertab` `pickatom` `plane` `plist` `plotheights` `pockets`
 `pointnotes` `polyhedra` `polymer` `popup` `poses` `progress` `propchange`
 `pullcsv` `quit` `receptor` `replacegroup` `replacegroupcalc`
 `replacegrouplib` `resatoms` `residues` `rotamers` `rotationfields` `rows`

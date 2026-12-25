@@ -317,7 +317,7 @@
 {"paneorder", SCENE_SCRIPT},
 {"panesize", TAB_SCRIPT},
 {"panestate", SCENE_SCRIPT},
-{"pbc", TAB_SCRIPT},
+{"pbc", BOTH_SCRIPTS},
 {"pbclayer", SCENE_SCRIPT},
 {"pbcopen", SCENE_SCRIPT},
 {"pbcpress", SCENE_SCRIPT},
