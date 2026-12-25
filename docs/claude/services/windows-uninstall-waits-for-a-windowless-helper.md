@@ -15,8 +15,13 @@ issues: [815, 356]
   there Windows' question is right.
 - **Twice per file.** `util:RemoveFolderEx` adds a `*` row for each folder;
   the wildcard matches the installed files as well, so the verbose log has two
-  `FileRemove` operations per file. A deferred `rmdir /S /Q` after
-  `RemoveFolders` takes what the program wrote.
+  `FileRemove` operations per file. The second is cheap (0.5 ms).
+- **The removal itself**: 20 ms a file on a managed Windows 11 machine with two
+  antivirus programs (312 s for 15 292 files, evenly over all types), 1 ms on
+  CI; that the antivirus is the cause is likely, not proven. So CI's time says little
+  about a user's. A deferred `rmdir /S /Q` before `RemoveFiles` clears the
+  folder first, and the file pass then finds nothing. Its gain is not yet
+  measured on such a machine. It is not undone if the removal fails later.
 - **Rollback copies** are deleted in one silent block at the end (`op: End`,
   a fifth of the time on CI). Rollback is off for an uninstall, on for an upgrade.
 - An upgrade runs the *old* package's removal, so the gain shows from the
