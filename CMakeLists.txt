@@ -3391,6 +3391,10 @@ add_executable(mdanalysis_test tests/mdanalysis/mdanalysis_test.C)
 target_link_libraries(mdanalysis_test PRIVATE ecceutil ${XercesC_LIBRARIES})
 add_test(NAME mdanalysis COMMAND mdanalysis_test ${CMAKE_BINARY_DIR}
   ${CMAKE_SOURCE_DIR}/tests/apps/fixtures/umbrella-nacl/pull/traj.xtc)
+# #1146: the energy file of a run against gmx energy's stored numbers, and gmx where installed.
+add_test(NAME mdanalysis_energy
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/energy_test.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(mdanalysis_energy PROPERTIES TIMEOUT 300)
 add_test(NAME mdanalysis_gmx_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/gmx_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(mdanalysis_gmx_oracle PROPERTIES SKIP_RETURN_CODE 77)
