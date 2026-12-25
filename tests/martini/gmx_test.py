@@ -50,6 +50,23 @@ def run(gmx, words, upper, lower):
         return all(good.values())
 
 
+def assemble(gmx):
+    """--random: every step of the self-assembly, the anisotropic last one too, is
+    taken without a warning and runs; far too short for a bilayer."""
+    with tempfile.TemporaryDirectory(prefix='martini-', dir=os.environ.get('MARTINI_TMP')) as tmp:
+        subprocess.run([sys.executable, str(PARSERS / 'martini_bilayer.py'), '--random', '--lipids', 'DPPC:16', '--water', '12',
+                        '--temperature', '323.15', '--ns', '0.2', '--out', tmp], check=True)
+        job = subprocess.run(['sh', 'run.sh'], cwd=tmp, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             env=dict(os.environ, GMX=gmx, MDRUN='-ntmpi 1 -ntomp 2 -pin off'))
+        good = {'every step runs': job.returncode == 0 and (Path(tmp) / 'relax.gro').exists(),
+                'no grompp warning': not re.search(r'(?m)^WARNING \d+ \[', job.stdout)}
+        for what, ok in good.items():
+            print('ok  ' if ok else 'FAIL', what)
+        if not all(good.values()):
+            print(job.stdout[-3000:])
+        return all(good.values())
+
+
 def main():
     gmx = os.environ.get('GMX') or shutil.which('gmx')
     if not gmx:
@@ -59,6 +76,8 @@ def main():
     for title, system in SYSTEMS.items():
         print(title)
         done.append(run(gmx, *system))
+    print('lipids and water at random')
+    done.append(assemble(gmx))
     return not all(done)
 
 

@@ -819,7 +819,7 @@ Angstrom). Any other GROMACS run is unchanged. Test:
 
 Files with beads (#1202): a `.gro` or `.pdb` whose residues are all Martini ones
 (POPC, W, ... with bead atom names) or whose topology beside it (same name `.top`
-or `.itp`, else `topol.top`) lists masses 36, 45, 54, 72, opens as beads, never by
+or `.itp`, else `topol.top`; included files are read, `[atoms]` and `[ atoms ]` alike) lists masses 36, 45, 54, 72, opens as beads, never by
 element from names like C1 or W. With the topology the bead types, sizes and bonds
 come from it; without, from the names and there are no bonds. A message says which.
 Any other `.gro`/`.pdb` is read as before. A LAMMPS data file (`.data`,
@@ -832,7 +832,8 @@ comes with ECCE, and by GROMACS Prepare, source *Coarse-grained (Martini 3)*. P 
 (`packs/MARTINI/parsers` in the source tree).
 `P/martini_bilayer.py --lipids POPC:45,CHOL:19 --out DIR` (number in each leaflet), or
 `--upper` and `--lower` for two different leaflets; `--list` names the lipids (PC, PE, PG,
-`CHOL`). Counter-ions are added; `--salt` in mol/l, `--temperature` in K, `--ns`. DPPC needs
+`CHOL`). `--random` starts from a random mixture; its steps are minimise, settle, assemble and relax (the last with
+each side of the box free, Parrinello-Rahman). Counter-ions are added; `--salt` in mol/l, `--temperature` in K, `--ns`. DPPC needs
 323 K to be fluid. `run.sh` in DIR runs the steps; `P/martini_membrane.py --dir DIR
 --begin PS` gives area per lipid and thickness; cholesterol counts as a lipid.
 
@@ -849,7 +850,10 @@ Test: `tests/martini/analysis_test.py` (`martini_analysis`).
 For GROMACS Prepare: `P/martini_source.py VALUES OUT`. VALUES has lines `name=value`:
 `Lipid1`..`Lipid4` with `Share1`..`Share4` (%), `LipidsPerLeaflet` (64), `WaterPerLipid`
 (15 beads, 4 molecules each), `Salt` (0.15), `Temperature` (310), `Seed` (1); `Leaflets=each
-its own` with `LowerLipid1`.. and `LowerShare1`... It writes `conf.gro`, `topol.top` with its
+its own` with `LowerLipid1`.. and `LowerShare1`... `Start=random mixture` (default `ready bilayer`) puts twice
+`LipidsPerLeaflet` lipids and the water at random in a cube, another mixture for each `Seed`, ignores `Leaflets`, and
+asks for isotropic pressure, 0.1 ns of Equilibrate and 150 ns of Dynamics: the lipids assemble themselves, but not every
+start ends in a bilayer, and `summary.txt` says so with the time to expect. By script `set pack:Start random`, `set pack:Seed 2`. It writes `conf.gro`, `topol.top` with its
 includes, `index.ndx` and `summary.txt`. A Prepare whose recipe is `SOURCE=built`
 (`echo SOURCE=built | md.gmxprep`) takes any complete system: put `conf.gro` in the run
 directory as `conf.gmxmin`, `topol.top` as `topol.gmxmin`, and the other files under their

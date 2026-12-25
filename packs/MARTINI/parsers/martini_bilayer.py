@@ -471,6 +471,9 @@ def dynamics_mdp(title, step, steps, temperature, seed, frames, start, sterol=Fa
     each = {'isotropic': '%s', 'semiisotropic': '%s %s', 'anisotropic': '%s %s %s 0 0 0'}[box]
     every = max(20, steps // frames // 20 * 20)
     energy = min(every, 1000)
+    #  GROMACS has no anisotropic C-rescale and warns of Berendsen; Parrinello-Rahman
+    #  wants a longer coupling time.
+    barostat, tau_p = ('Parrinello-Rahman', 12.0) if box == 'anisotropic' else ('c-rescale', 4.0)
     return '; Martini 3 bilayer: %s\n' % title + """integrator               = md
 dt                       = %g
 nsteps                   = %d
@@ -484,16 +487,16 @@ nsttcouple               = 20
 tc-grps                  = Membrane Solvent
 tau_t                    = 1.0 1.0
 ref_t                    = %g %g
-pcoupl                   = c-rescale
+pcoupl                   = %s
 pcoupltype               = %s
 nstpcouple               = 20
-tau_p                    = 4.0
+tau_p                    = %.1f
 ref_p                    = %s
 compressibility          = %s
 comm-mode                = Linear
 nstcomm                  = 100
 comm-grps                = Membrane Solvent
-""" % (temperature, temperature, box, each.replace('%s', '1.0'), each.replace('%s', '3e-4')) + (RIGID if sterol else '') + (
+""" % (temperature, temperature, barostat, box, tau_p, each.replace('%s', '1.0'), each.replace('%s', '3e-4')) + (RIGID if sterol else '') + (
         'gen_vel                  = yes\ngen_temp                 = %g\ngen_seed                 = %d\n' % (temperature, seed)
         if start else 'gen_vel                  = no\ncontinuation             = yes\n')
 

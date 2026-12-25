@@ -1,0 +1,17 @@
+; the bead types
+[ defaults ]
+1 1
+
+[ atomtypes ]
+Q1 72.0 0.0 A 0.0 0.0
+Qa 72.0 0.0 A 0.0 0.0
+Na 72.0 0.0 A 0.0 0.0
+C1 72.0 0.0 A 0.0 0.0
+C3 72.0 0.0 A 0.0 0.0
+W 72.0 0.0 A 0.0 0.0
+
+[ nonbond_params ]
+; sigma 0.47 nm, epsilon 4.5 kJ/mol
+Q1 Q1 1 0.19403 0.0020915
+C1 C1 1 0.0 0.0
+

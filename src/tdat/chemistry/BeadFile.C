@@ -114,7 +114,12 @@ void readTopology(const string& path, Topology& top, string& section, string& cu
       continue;
     }
     if (w[0][0] == '#') continue;
-    if (w[0][0] == '[' && w.size() >= 3) { section = w[1]; continue; }
+    if (w[0][0] == '[') {
+      // GROMACS takes "[atoms]" as well as "[ atoms ]"; the Martini lipid files write the first.
+      const size_t open = line.find('['), close = line.find(']', open);
+      if (close != string::npos) section = STLUtil::trim(line.substr(open + 1, close - open - 1));
+      continue;
+    }
     if (section == "defaults" && w.size() > 1) top.combRule = atoi(w[1].c_str());
     else if (section == "atomtypes") {
       // name [bond type] [atomic number] mass charge ptype c6 c12

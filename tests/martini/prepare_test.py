@@ -30,7 +30,9 @@ TASKS = [('optimize', 'ecceMdOptimize'), ('equilibrate', 'ecceMdEquilibrate'), (
 SYSTEMS = {'POPC': 'Lipid1=POPC (one saturated, one unsaturated tail)\nShare1=100\nTemperature=303.15\nSalt=0\n',
            'DPPC': 'Lipid1=DPPC\nShare1=100\nTemperature=323.15\nSalt=0\n',
            'cholesterol': 'Lipid1=POPC\nShare1=70\nLipid2=CHOL\nShare2=30\nLeaflets=each its own\nLowerLipid1=POPE\nLowerShare1=80\n'
-                          'LowerLipid2=POPG\nLowerShare2=20\nLipidsPerLeaflet=32\nSalt=0.15\nTemperature=310\n'}
+                          'LowerLipid2=POPG\nLowerShare2=20\nLipidsPerLeaflet=32\nSalt=0.15\nTemperature=310\n',
+           'random': 'Start=random mixture (assembles itself)\nSeed=2\nLipid1=DPPC\nShare1=100\nLipidsPerLeaflet=16\nWaterPerLipid=12\n'
+                     'Temperature=323.15\nSalt=0\n'}
 #  Area per lipid and Luzzati thickness (nm^2, nm) published for these lipids at these
 #  temperatures: K. B. Pedersen et al., ACS Cent. Sci. 2025, doi:10.1021/acscentsci.5c00755, data in
 #  github.com/Martini-Force-Field-Initiative/M3-Lipid-Parameters, Martini_lipid_Benchmark/figure1_{apl,db}_data.csv
@@ -136,8 +138,15 @@ def short(gmx, home, name, folder):
     log = (rundir / 'gromacs.gmxlog').read_text()
     beads = int(re.search(r'(?m)^W +(\d+)', top.read_text()).group(1))
     check(re.search(r'ECCE-PREPARE .*\b%d\b' % (4 * beads), log), '%d water beads are reported as %d molecules' % (beads, 4 * beads), log)
+    summary, box = (folder / 'built' / 'summary.txt').read_text(), places(gro)[1]
+    if name == 'random':
+        check(len(set(box)) == 1 and 'Lipids, at random: 32 DPPC.' in summary, 'at random: a cube with both leaflets\' lipids', summary)
+        check('150 ns' in summary and 'Not every start ends in a bilayer' in summary, 'it says how long, and that not every start succeeds', summary)
     for step, task in TASKS:
         mdp = mdp_for(task, step, top)
+        if step != 'optimize':
+            check(settings(mdp).get('pcoupltype', 'isotropic') == ('isotropic' if name == 'random' else 'semiisotropic'),
+                  '%s: the pressure is coupled as the start needs it' % step, mdp)
         want, got = settings('\n'.join(run_lines(top, step))), settings(mdp)
         wrong = {k: (v, got.get(k)) for k, v in want.items() if got.get(k) != v}
         check(want and not wrong, '%s: the topology\'s %d settings are in the input' % (step, len(want)), wrong)

@@ -190,17 +190,19 @@ molecules switched on, because the mineral is bonded across the cell.
 heavy atoms are one bead, so a small computer can follow a membrane for tens of
 nanoseconds.
 
-1. Choose up to four lipids and the share of each. If the shares do not add up
+1. Under **Start** choose *ready bilayer*, or *random mixture (assembles
+   itself)* to watch the membrane form (see below).
+2. Choose up to four lipids and the share of each. If the shares do not add up
    to 100 %, the message area says so; ECCE then takes them as parts of the
    whole.
-2. The two halves of a membrane are its leaflets. For a membrane whose leaflets
+3. The two halves of a membrane are its leaflets. For a membrane whose leaflets
    differ, choose **The lower leaflet: each its own** and its lipids.
-3. Check the size, the water, the salt and the temperature. The membrane should
+4. Check the size, the water, the salt and the temperature. The membrane should
    be fluid: DPPC needs about 323 K.
-4. Press **Build**, beside **Source**. **What was built**, below the settings,
+5. Press **Build**, beside **Source**. **What was built**, below the settings,
    shows the number of lipids, water and ions, and what to cite. In a wide
    window it stands beside them. The Viewer shows the beads.
-5. Save and launch. If you change a setting later, the text says so and
+6. Save and launch. If you change a setting later, the text says so and
    **Build** gets a red frame: build again.
 
 ![Prepare with a membrane of two lipids](img/gromacs-prepare-martini.png)
@@ -208,6 +210,32 @@ nanoseconds.
 Martini needs other settings than atoms do: longer time steps, other cut-offs
 and another treatment of charges. The Optimize, Equilibrate and Dynamics
 tasks take them from the topology (see *The tasks after it*).
+
+### Watch lipids assemble themselves
+
+With **Start:** *random mixture (assembles itself)*, the lipids and the water are
+put at random into a cube. In water the lipids gather with their tails together,
+and often they end as a bilayer.
+
+1. Choose the lipids as above. The cube holds twice the number under **Lipids in
+   each leaflet**. A good first try is 64 DPPC, 12 water beads per lipid, no salt
+   and 323 K.
+2. Press **Build**, save and launch. Then launch Optimize, Equilibrate and
+   Dynamics. Equilibrate is short (0.1 ns): the loose box closes.
+3. Dynamics is 150 ns. For 3000 beads that is roughly 2 hours on two processor
+   cores of a desktop computer; **What was built** gives the time for your system,
+   and **Verify** shows the same text.
+4. Open the Dynamics task in the Viewer and play the trajectory. Look for
+   small clusters, then a slab with a hole or a bridge of lipids, then a closed
+   bilayer. It may lie along any side of the box.
+
+Not every start ends in a bilayer. Run longer, or change **Number of the start**
+and build again: another number gives another mixture. Less water makes a
+bilayer more likely.
+
+The pressure is the same in all directions and the box stays a cube. The area per
+lipid is therefore not that of a membrane at rest: for area and thickness, start
+from a ready bilayer.
 
 [A membrane, step by step](gromacs-membrane.md) takes a DPPC membrane through
 all tasks to its area per lipid and thickness.
