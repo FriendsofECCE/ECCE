@@ -879,3 +879,60 @@ Frequency=last
 Skip=0
 End=^end counterpoise
 [END]
+
+# IRC (#970): a row per point.  The path summary repeats the rows, so the
+# stage name is switched on by a direction's banner and off by the summary.
+[PROGRESS]
+Begin=^Max\. no of cycles\s+MaxIter\s+\.{4}\s+(\d+)
+Remember=ircmax
+[END]
+
+[PROGRESS]
+Begin=^\s+\*\s+(?:FORWARD|BACKWARD) IRC\s+\*
+Remember=irc
+Value=irc
+[END]
+
+[PROGRESS]
+Begin=^\s+\*\s+FORWARD IRC\s+\*
+Remember=ircdir
+Value=forward
+[END]
+
+[PROGRESS]
+Begin=^\s+\*\s+BACKWARD IRC\s+\*
+Remember=ircdir
+Value=backward
+[END]
+
+[PROGRESS]
+Begin=^\s+\*\s+(?:FORWARD|BACKWARD) IRC\s+\*
+Progress=irc point=0/{ircmax} direction={ircdir}
+[END]
+
+[PROGRESS]
+Begin=^Convergence thresholds\s+(\d+\.\d+)\s+\d+\.\d+\s*$
+Remember=ircmaxg
+[END]
+
+[PROGRESS]
+Begin=^Convergence thresholds\s+\d+\.\d+\s+(\d+\.\d+)\s*$
+Remember=ircrmsg
+[END]
+
+[PROGRESS]
+Begin=^\s+IRC PATH SUMMARY
+Progress=irc done=yes
+[END]
+
+[PROGRESS]
+Begin=^\s+IRC PATH SUMMARY
+Remember=irc
+Value=-
+[END]
+
+[PROGRESS]
+Begin=^\s+(\d+)\s+(-\d+\.\d{6})\s+-?\d+\.\d{6}\s+(\d+\.\d{6})\s+(\d+\.\d{6})\s*$
+Progress={irc} point=$1/{ircmax} direction={ircdir} energy=$2 maxgrad=$3/{ircmaxg} rmsgrad=$4/{ircrmsg}
+History=energy
+[END]

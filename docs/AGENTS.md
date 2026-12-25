@@ -1709,7 +1709,10 @@ its log `eccejobstore.log` in the temporary folder's `jobs/`, and
 
 For remote data-server calculations, the Organizer refreshes the selected
 calculation's state, progress, and contact properties every 10 seconds, and
-also checks active calculations in the displayed folder. Status changes appear
+also checks active calculations in the displayed folder. The stored progress
+(`ecce:progress`) is text, a line per stage: `irc point=3/12 direction=forward`,
+`freq kind=numerical point=5/9`, `load running=yes` (a potential being loaded),
+`samples point=4/30`; an IRC's limit is per direction. Status changes appear
 without restarting ECCE. The poll uses cached DAV credentials and does not
 open a login dialog; reconnecting the client resumes polling from the saved
 server state.

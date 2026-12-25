@@ -252,7 +252,12 @@ def main():
 
     jobs = [(i, els, s, args) for i, s in enumerate(starts)]
     with ThreadPoolExecutor(max_workers=max(1, args.procs)) as ex:
-        results = sorted(ex.map(optimise, jobs))
+        results = []
+        for result in ex.map(optimise, jobs):
+            results.append(result)
+            print("ecce-confsearch: %d of %d samples done" % (len(results), len(jobs)),
+                  flush=True)
+        results.sort()
 
     found = []
     for idx, r in results:

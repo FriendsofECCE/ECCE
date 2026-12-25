@@ -93,3 +93,72 @@ Progress=md done=yes
 Begin=^ecce-mlp: NOT CONVERGED
 Progress=opt converged=no
 [END]
+
+# Loading the model prints nothing of its own and can take minutes.
+[PROGRESS]
+Begin=^Loading the model\b
+Progress=load running=yes
+[END]
+
+[PROGRESS]
+Begin=^ecce-mlp \d
+Progress=load done=yes
+[END]
+
+# An Energy run is one evaluation.
+[PROGRESS]
+Begin=^Run type:\s+Energy
+Progress=energy running=yes
+[END]
+
+[PROGRESS]
+Begin=^Run type:\s+Energy
+Remember=estage
+Value=energy
+[END]
+
+[PROGRESS]
+Begin=^Total energy: .*\((-?\d+\.\d+) Hartree\)
+Progress={estage} energy=$1 done=yes
+[END]
+
+# Vibration: one displacement per Cartesian coordinate, then the modes (the
+# removed rigid motions are printed as 0 and not counted).
+[PROGRESS]
+Begin=^Atoms:\s+(\d+)
+Remember=nvib
+Times=3
+[END]
+
+[PROGRESS]
+Begin=^Hessian:\s+central differences
+Progress=freq kind=numerical point=0/{nvib}
+[END]
+
+[PROGRESS]
+Begin=^Displacement\s+(\d+) of (\d+)
+Progress=freq kind=numerical point=$1/$2
+[END]
+
+[PROGRESS]
+Begin=^ECCE-MLP-VIB\s
+Remember=fq_real
+Value=0
+[END]
+
+[PROGRESS]
+Begin=^ECCE-MLP-VIB\s
+Remember=fq_imag
+Value=0
+[END]
+
+[PROGRESS]
+Begin=^mode \d+ (-?\d+\.\d+)\s*$
+Count=fq
+Progress=freq real={fq_real} imaginary={fq_imag}
+[END]
+
+[PROGRESS]
+Begin=^ECCE-MLP-ENDVIB
+Progress=freq done=yes
+[END]

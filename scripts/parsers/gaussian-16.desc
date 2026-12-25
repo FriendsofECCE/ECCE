@@ -728,3 +728,30 @@ Begin=Counterpoise corrected energy
 Frequency=last
 End=complexation energy.*\(corrected\)
 [END]
+
+# IRC (#970): the limit is per direction, so the count starts again for the
+# second one ("Beginning calculation of" sets it to 0, and with it the clock).
+[PROGRESS]
+Begin=^ Maximum points per path\s+=\s+(\d+)
+Remember=ircmax
+[END]
+
+[PROGRESS]
+Begin=^ Beginning calculation of the (?:REVERSE|FORWARD) path
+Progress=irc point=0/{ircmax}
+[END]
+
+[PROGRESS]
+Begin=^ Point Number\s+(\d+) in FORWARD path direction
+Progress=irc point=$1/{ircmax} direction=forward
+[END]
+
+[PROGRESS]
+Begin=^ Point Number\s+(\d+) in REVERSE path direction
+Progress=irc point=$1/{ircmax} direction=reverse
+[END]
+
+[PROGRESS]
+Begin=^ Total number of points:\s+(\d+)
+Progress=irc point=$1 done=yes
+[END]
