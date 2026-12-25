@@ -82,6 +82,10 @@ issues: [762, 410, 1146]
   equilibration holds the pair at 0.28 nm, or it can drift to 0.5 nm and
   the pull leaves no windows at contact and runs past half the box; `--quick`
   for minutes, full run about an hour on 4 threads).
+- A test that runs `scripts/ecce_umbrella.py` from the source tree must give it the
+  build's `mdanalysis` (`ECCE_MDANALYSIS`, or a link in `$ECCE_HOME/bin`). Else the
+  script takes `ecce-mdanalysis` of an ECCE installed on the computer; one without
+  `--gro` answers with its usage text and no window is cut.
 - Windows added later (a gap filled) are numbered after the existing ones:
   `UmbrellaWindows::create` starts at the highest `window` property of the
   pull run's -eq/prod tasks plus one, as `-w01` again would collide with the
