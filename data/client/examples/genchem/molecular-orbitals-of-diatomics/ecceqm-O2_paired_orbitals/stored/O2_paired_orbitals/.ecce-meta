@@ -19,8 +19,6 @@
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
-.	http://www.emsl.pnl.gov/ecce:launch_gpus		0
-.	http://www.emsl.pnl.gov/ecce:launch_gputype		
 .	http://www.emsl.pnl.gov/ecce:launch_machine		localhost
 .	http://www.emsl.pnl.gov/ecce:launch_maxmemory		0
 .	http://www.emsl.pnl.gov/ecce:launch_maxwall		
