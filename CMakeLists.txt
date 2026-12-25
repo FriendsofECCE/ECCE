@@ -3672,6 +3672,32 @@ if(XVFB_RUN_FOR_GRIDVIEW)
 endif()
 endif()
 
+# The wheel over a field of a scrolling panel scrolls the panel.
+if(GTK3_FOUND AND XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(wheel_fields_test tests/apps/wheel_fields_test.C
+    src/wxgui/ewxClasses/WheelScrolls.C)
+  target_compile_definitions(wheel_fields_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(wheel_fields_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${GTK3_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(wheel_fields_test PRIVATE ${wxWidgets_LIBRARIES} ${GTK3_LIBRARIES})
+  add_test(NAME wheel-fields
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wheel_fields_test>)
+  set_tests_properties(wheel-fields PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
+endif()
+
+# A selected row of a table is readable without the focus.
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(grid_selection_test tests/apps/grid_selection_test.C
+    src/wxgui/ewxClasses/GridSelection.C)
+  target_compile_definitions(grid_selection_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(grid_selection_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(grid_selection_test PRIVATE ${wxWidgets_LIBRARIES})
+  add_test(NAME grid-selection
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:grid_selection_test>)
+  set_tests_properties(grid-selection PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
+endif()
+
 # The Organizer's waits: work that throws, a window that goes (#780).
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_executable(wait_window_test tests/apps/wait_window_test.C
@@ -5795,6 +5821,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/panel_layouts_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_panel_layouts PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # The same table and list rows on a 1920x1080 screen.
+  add_test(NAME apps_panel_layouts_large
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/panel_layouts_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_panel_layouts_large PROPERTIES TIMEOUT 900
+                       ENVIRONMENT "ECCE_LAYOUT_SCREEN=1920x1080x24;ECCE_LAYOUT_MODES=detail,default"
                        SKIP_RETURN_CODE 77)
 
   # The Density Map panel of a long molecule, zoomed and panned (#1433).
@@ -9273,6 +9308,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/traj_playback_timing
     apps/vib_arrows_builder
     apps/vib_autoplay_builder
+    apps/viewer_lab
     apps/vina_poses_large
     vibanalysis/mode_view)
     string(REPLACE "/" "_" _name ${_t})

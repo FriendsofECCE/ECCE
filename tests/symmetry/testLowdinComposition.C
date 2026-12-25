@@ -24,6 +24,7 @@ using namespace std;
 
 #include "tdat/MoComposition.H"
 #include "tdat/MoFragments.H"
+#include "tdat/MoAoBasis.H"
 
 static int bad = 0;
 
@@ -57,6 +58,17 @@ int main(void)
     const bool haveOne = near(values[0], 1.0) || near(values[1], 1.0);
     check("jacobiEigen: [[2,1],[1,2]] eigenvalues are 3 and 1",
          haveThree && haveOne);
+  }
+
+  //  --- the MOs panel's note: 63 + 63 - 13 - 13 is over the whole, an
+  //  ordinary orbital with a small negative share is not.
+  {
+    const double over[4] = { 0.63, 0.63, -0.13, -0.13 };
+    const double plain[4] = { 0.70, 0.32, -0.01, -0.01 };
+    vector<MoAoBasis::Share> a(4), b(4);
+    for (int k = 0; k < 4; k++) { a[k].share = over[k]; b[k].share = plain[k]; }
+    check("shares over 100 % are noted", MoAoBasis::sharesExceedWhole(a));
+    check("a small negative share is not", !MoAoBasis::sharesExceedWhole(b));
   }
 
   //  --- two functions, two atoms, s = 0.4 ------------------------------

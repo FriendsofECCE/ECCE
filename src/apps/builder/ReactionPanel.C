@@ -1,11 +1,12 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "wxgui/GridSelection.H"
 #include "wxgui/EnergyUnitPref.H"
+#include "wxgui/ExportFileDialog.H"
 #include "wxgui/GibbsTreatmentPref.H"
 #include <wx/button.h>
 #include <wx/choice.h>
-#include <wx/filedlg.h>
 #include <wx/grid.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
@@ -195,6 +196,7 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
   GetSizer()->Add(p_text, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
 
   p_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(1, 120));
+  readableSelection(p_grid);
   p_grid->CreateGrid(0, 5);
   p_grid->EnableEditing(false);
   p_grid->SetDefaultCellFont(p_grid->GetDefaultCellFont().Smaller());
@@ -368,11 +370,8 @@ bool ReactionPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit)
 
 void ReactionPanel::OnExport(wxCommandEvent&)
 {
-  IPropCalculation *calc = getCalculation();
-  wxFileDialog dlg(this, "Export reaction energies", wxEmptyString,
-                   wxString::FromUTF8(calc ? calc->getURL().getFilePathTail().c_str() : "reaction") +
-                   "-energies.csv", "CSV files (*.csv)|*.csv",
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export reaction energies", exportCalculation(), "energies",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(dlg.GetPath(), EnergyUnitPref::selected(p_unit)))
     wxMessageBox("The file could not be written.", "Export reaction energies",

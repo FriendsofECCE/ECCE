@@ -1564,6 +1564,32 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         wxCommandEvent ev(wxEVT_MENU, ID_SAVE_IMAGE);
         OnSaveImageClick(ev);
         unsetenv("ECCE_SAVE_IMAGE_ANSWERS");
+      } else if (w[0] == "exportclick" && w.size() >= 3) {
+        //  "exportclick <folder|cancel> <start of the button's label>"; a
+        //  button in view comes before one under a closed Options.
+        std::string label = w[2];
+        for (size_t i = 3; i < w.size(); i++) label += " " + w[i];
+        std::function<wxButton*(wxWindow*, bool)> find = [&](wxWindow *in, bool shown) -> wxButton* {
+          for (wxWindow *child : in->GetChildren()) {
+            wxButton *b = dynamic_cast<wxButton*>(child);
+            if (b && (!shown || b->IsShownOnScreen()) && b->IsEnabled() &&
+                b->GetLabelText().StartsWith(wxString::FromUTF8(label.c_str())))
+              return b;
+            if (wxButton *below = find(child, shown)) return below;
+          }
+          return nullptr;
+        };
+        wxButton *button = find(this, true);
+        if (!button) button = find(this, false);
+        if (!button) {
+          outcome = "FAIL: exportclick: no such button";
+        } else {
+          wxSetEnv("ECCE_EXPORT_DIALOG_ANSWER", wxString::FromUTF8(w[1].c_str()));
+          wxCommandEvent press(wxEVT_BUTTON, button->GetId());
+          press.SetEventObject(button);
+          button->GetEventHandler()->ProcessEvent(press);
+          wxUnsetEnv("ECCE_EXPORT_DIALOG_ANSWER");
+        }
       } else if (w[0] == "modal" && w.size() == 2 && w[1] == "ok") {
         //  Runs from inside the dialog's own modal loop (timers still fire).
         wxDialog *open = 0;
@@ -2406,6 +2432,20 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         else if (SoOrthographicCamera *oc = dynamic_cast<SoOrthographicCamera*>(cam))
           oc->height = oc->height.getValue() * f;
         p_viewer->refreshRenderArea();
+      } else if (w[0] == "sethome" || w[0] == "resetview") {
+        wxCommandEvent press;
+        if (w[0] == "sethome") OnToolSethomeClick(press);
+        else OnToolResetViewClick(press);
+      } else if (w[0] == "rotationfields") {
+        //  The Rotation fields: number, where to click, width given and needed.
+        wxSpinCtrl *const field[] = {p_xrot, p_yrot, p_zrot};
+        for (int i = 0; i < 3; i++) {
+          const wxPoint at = field[i]->GetScreenPosition();
+          const wxSize got = field[i]->GetSize();
+          fprintf(stderr, "BUILDER: rotationfield %c value=%d at %d %d "
+                  "width=%d needs=%d\n", "XYZ"[i], field[i]->GetValue(),
+                  at.x + 15, at.y + got.y/2, got.x, field[i]->GetBestSize().x);
+        }
       } else if (w[0] == "camerastate") {
         SoCamera *cam = p_viewer->getCamera();
         const SbVec3f p = cam->position.getValue();
@@ -2414,11 +2454,13 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           h = pc->heightAngle.getValue();
         else if (SoOrthographicCamera *oc = dynamic_cast<SoOrthographicCamera*>(cam))
           h = oc->height.getValue();
-        SbVec3f back;
+        SbVec3f back, right;
         cam->orientation.getValue().multVec(SbVec3f(0, 0, 1), back);
+        cam->orientation.getValue().multVec(SbVec3f(1, 0, 0), right);
         fprintf(stderr, "BUILDER: camerastate %.5g %.5g %.5g focal=%.5g "
-                "height=%.5g back=%.5f,%.5f,%.5f\n", p[0], p[1], p[2],
-                cam->focalDistance.getValue(), h, back[0], back[1], back[2]);
+                "height=%.5g back=%.5f,%.5f,%.5f right=%.5f,%.5f,%.5f\n",
+                p[0], p[1], p[2], cam->focalDistance.getValue(), h,
+                back[0], back[1], back[2], right[0], right[1], right[2]);
       } else if (w[0] == "emptyclick") {
         //  What a click on empty space in Select mode runs.
         execute(new UnselectCmd("UnselectCmd", getSG()));

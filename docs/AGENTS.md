@@ -106,7 +106,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `context` `coords` `coordsraw` `counterpoise` `ctrlz` `cutcluster` `dclick`
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
-`emptyclick` `energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold`
+`emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets` `focus` `fold`
 `fragment` `fragments` `framesize` `gmxa` `hbonds` `hover` `import` `info`
 `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
 `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key`
@@ -597,6 +597,30 @@ the face crossed by each principal axis, with one common magnitude scale.
 Use **Show in viewer** to hide them. This uses final stress and geometry;
 CP2K ingestion and directional surfaces are not
 implemented. See [Viewer panels](../help/src/viewer-panels.md).
+
+A linear molecule (two atoms or more, no cell) opens seen from its side, its
+axis across the screen (`layLineAcross`, `wxviz/LineView.H`; also Reset View and
+the Organizer's small picture); only the camera turns, and not after `sethome`.
+Script: `sethome`, `resetview`, `camerastate` (prints `back=` and `right=`);
+test `tests/apps/viewer_lab_test.py line`.
+
+The mouse wheel over a number field, choice or slider in a scrolling panel
+scrolls the panel and never changes the value (`wxgui/WheelScrolls.H`, installed
+for the whole program by the Builder; test `wheel-fields`). Fields outside a
+scrolling panel (Rotation X/Y/Z) keep the wheel.
+
+Rotation X/Y/Z below the 3-D view turn about the screen's horizontal, vertical
+and line of sight (Y and Z were exchanged up to 9.7.2); Enter or leaving the
+field applies the number, and the fields follow a dragged view, Reset View and
+the view a linear molecule opens with. Script: `rotationfields` prints number,
+place and width of the three.
+
+Every export dialog of the Viewer and Builder is an `ExportFileDialog`
+(`wxgui/ExportFileDialog.H`; use it for a new one): it opens in the folder of the
+last export (`EXPORT_DIR` in the global preferences), the first time in the
+user's documents or home, with the name `<calculation>-<panel>.<type>`. Script:
+`exportclick <folder|cancel> <start of the button's label>` presses the button
+and logs `EXPORT dialog folder=... name=...`; test `viewer_lab_test.py export`.
 
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
 bottom left of the 3-D view; with two atoms the distance `El N - El M  d Å`
@@ -1525,7 +1549,7 @@ hooks: `tabs` (tabs, `*` = active, tools in windows, the menu bar's menus;
 `tabs dots` also appends what each tab draws as `dots=0:role:#3060B0 1:state:running ...`, after looking the states up; `tabs drawn` gives it as last painted), `statenotice URL STATE` (sends the notice a job's state change sends),
 `launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 note='...' title=...`, the atoms its scene draws, whether the structure has a cell and the last line of its message log, e.g. `There is no structure to show: none is stored for <calculation>.`; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ... iconized=0|1 xid=0x...` (its X window), or `host=none`
 when the Organizer is its own window), `menu exit|about|preferences|minimize|<id>` and `hostclose` (a menu command, or the window
-manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; tab labels are the tool's name only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|windowed|KEY=tab|window`
+manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; the label itself is `calc – Viewer`, see `tablabels`), `tablabels` (each tab's label as drawn, `0:Organizer|1:calc – Viewer|`; two calculations of one name show the folder that differs, `calc (proj) – Viewer`, two windows of one tool on one calculation a number; `tabs` lists the tools only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|windowed|KEY=tab|window`
 (prints `preset=... rows=builder:tab,...`), `tabmenu N` (the tab's
 right-click items), `alwayswindow N`, and `prefs windows show|preset NAME|row KEY tab|window [PNG]|snap PNG`
 (the Preferences page and its Customize table, as clicks). A tab's

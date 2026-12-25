@@ -294,6 +294,12 @@ IPropCalculation* PropertyPanel::getCalculation() const
 }
 
 
+std::string PropertyPanel::exportCalculation() const
+{
+  return p_calculation ? p_calculation->getURL().getFilePathTail() : std::string();
+}
+
+
 bool PropertyPanel::needsInitialization() const
 {
   return p_needsInitialization;

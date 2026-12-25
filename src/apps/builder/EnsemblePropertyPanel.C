@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "dock/ResidueContacts.H"
+#include "wxgui/ExportFileDialog.H"
 #include "tdat/Fragment.H"
 #include "tdat/Residue.H"
 #include "tdat/TAtm.H"
@@ -15,7 +16,6 @@
 
 #include <wx/button.h>
 #include <wx/choicdlg.h>
-#include <wx/filedlg.h>
 #include <wx/listctrl.h>
 #include <wx/link.h>
 #include <wx/msgdlg.h>
@@ -514,8 +514,8 @@ void EnsemblePropertyPanel::initialize()
   }
   wxButton *png = new wxButton(this, wxID_ANY, "Export .png...");
   png->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Export table with thumbnails", "", "ensemble.png",
-        "PNG files (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Export table with thumbnails", exportCalculation(), "ensemble",
+                         "PNG files (*.png)|*.png");
     if (dlg.ShowModal() == wxID_OK && !exportPng(std::string(dlg.GetPath().utf8_str())))
       wxMessageBox("The table image could not be written.", "Export ensemble table",
                     wxOK | wxICON_ERROR, this);
@@ -826,9 +826,8 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
 
 void EnsemblePropertyPanel::OnExport(wxCommandEvent&)
 {
-  wxFileDialog dlg(this, "Export ensemble table", wxEmptyString,
-                   "ensemble.csv", "CSV files (*.csv)|*.csv",
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export ensemble table", exportCalculation(), "ensemble",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(std::string(dlg.GetPath().utf8_str())))
     wxMessageBox("The file could not be written.", "Export ensemble table",

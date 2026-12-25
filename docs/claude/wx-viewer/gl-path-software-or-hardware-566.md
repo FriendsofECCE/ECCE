@@ -25,3 +25,12 @@ issues: [566, 565, 538]
   Viewer".
 - `SGLattice` never built its font lists (`#if 000`), so its a/b/c labels
   drew nothing on hardware; on the software path they now draw.
+- The render area knows the renderer only at its first frame. A panel that
+  asked for lobes before it (MOs opened with the Viewer) got depth peeling on
+  software too, until five slow frames had been timed; `redraw()` now applies
+  the request again at the first frame. Suspected, not proven, cause of a
+  first orbital drawn grey until the molecule was turned. To test: software
+  drawing in a private Xvfb, `ECCE_DEBUG_TRANSPARENCY=1`, open an example with
+  the MOs panel shown, Compute, take the picture before anything moves, and
+  count red and green pixels; then the same with `ECCE_TRANSPARENCY_FALLBACK_MS=0`
+  on the older program, where the grey should stay.

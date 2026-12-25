@@ -4228,7 +4228,7 @@ void CalcMgr::runTestCommand(const string& line)
                command == "quitlabel" || command == "builderinfo" ||
                command == "livecount" || command == "paintlog" ||
                command == "greywatch" ||
-               command == "tabtips" || command == "nexttab" ||
+               command == "tabtips" || command == "tablabels" || command == "nexttab" ||
                command == "prevtab" || command == "tabkey" || command == "tabsteps" ||
                command == "windowitems" || command == "walkmenus") {
       // Tools as tabs (#983): list, select, Open in Window, Move to Tabs,

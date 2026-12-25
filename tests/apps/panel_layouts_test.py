@@ -44,7 +44,10 @@ LAYOUTS = [("classic", "classic"), ("stacked", "stacked"),
            ("accordion", "accordion"), ("detail", "detail"),
            ("default", "detail")]
 SCREEN = os.environ.get("ECCE_LAYOUT_SCREEN", "1366x764x24")
-MIN_ROWS = 3          # MO table rows in the list + detail layouts at 1366x764: four since #379, one spare for fonts
+#  ECCE_LAYOUT_MODES="detail,default": only these layouts, without the tools.
+MODES = [m for m in os.environ.get("ECCE_LAYOUT_MODES", "").split(",") if m]
+MIN_ROWS = 8          # MO table rows in the list + detail layouts
+MIN_LIST = 4          # rows the Properties list keeps above them
 PANEL = "MOs"
 MIN_VIEWER = 200      # px, each way
 MIN_PANEL = 80        # px high: the MOs pane's own minimum
@@ -69,6 +72,8 @@ def readMetrics(path):
                 if m.group(8):
                     out.setdefault("width", {})[m.group(1)] = (
                         int(m.group(8)), int(m.group(9)))
+            elif line.startswith("list "):
+                out["list"] = int(line.split()[1])
             elif line.startswith("rows "):
                 m2 = re.match(r'rows "([^"]+)" (-?\d+)', line)
                 out.setdefault("rows", {})[m2.group(1)] = int(m2.group(2))
@@ -115,6 +120,9 @@ def rowsProblem(metrics, mode):
     rows = metrics.get("rows", {}).get(PANEL, -1)
     if rows < MIN_ROWS:
         return "the %s table shows %d rows, fewer than %d" % (PANEL, rows, MIN_ROWS)
+    if metrics.get("list", 0) < MIN_LIST:
+        return "the Properties list keeps %d rows, fewer than %d" % (
+            metrics.get("list", 0), MIN_LIST)
     return None
 
 
@@ -166,8 +174,9 @@ def check(display, url, label, mode, expected):
                    clipProblem(metrics, PANEL) or rowsProblem(metrics, mode))
     if problem is None:
         need, have = metrics.get("width", {}).get(PANEL, (0, 0))
-        print("ok    %s (%d px, controls need %d, %d table rows)"
-              % (label, have, need, metrics.get("rows", {}).get(PANEL, -1)))
+        print("ok    %s (%d px, controls need %d, %d table rows, %d list rows)"
+              % (label, have, need, metrics.get("rows", {}).get(PANEL, -1),
+                 metrics.get("list", -1)))
         return
     failures.append(label)
     print("FAIL  %s: %s\n%s" % (label, problem, run_tests._tail(log, 15)))
@@ -292,9 +301,12 @@ def main():
         restorePrefs = fixture.settleUpgradeNotices()
         try:
             for mode, expected in LAYOUTS:
+                if MODES and mode not in MODES:
+                    continue
                 check(display, url, "%s layout, %s panel" % (mode, PANEL),
                       mode, expected)
-            checkDefaults(display)
+            if not MODES:
+                checkDefaults(display)
         finally:
             restorePrefs()
         if failures:

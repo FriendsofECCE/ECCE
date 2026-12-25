@@ -13,6 +13,25 @@ the start. The **Atom Table**, the **Residue Table** (for a protein) and
 What you leave open is open again the next time; **View > Reset layout**
 brings the starting layout back.
 
+## The direction you look from
+
+A linear molecule (H₂, CO₂, acetylene) opens seen from its side, with its axis
+across the picture. Other molecules open in the usual view. **Reset View**
+(the Home key) goes back to it. If you have stored a view with **Set the home
+view**, that view is used instead and nothing is turned for you.
+
+The three **Rotation** fields below the picture show the present view and turn
+it: type a number and press Enter. **X** tips the picture about the horizontal
+axis of the screen, **Y** turns it about the vertical axis, and **Z** turns it
+in the plane of the screen. In versions up to 9.7.2, Y and Z were the other way
+round: exchange the two numbers if you noted a view with an older version.
+
+## Scrolling a panel
+
+The mouse wheel scrolls the panel, also when the pointer is over a number, a
+list or a slider. The value there does not change. To change it, click it and
+type, drag the slider or use the arrows.
+
 ## Symmetry
 
 **Find** names the point group of the molecule and turns the molecule to the

@@ -1,9 +1,12 @@
 #include "CameraFit.H"
 #include <algorithm>
 #include <cmath>
+#include <vector>
 #include "inv/nodes/SoCamera.H"
 #include "inv/nodes/SoOrthographicCamera.H"
 #include "inv/nodes/SoPerspectiveCamera.H"
+#include "viz/SGFragment.H"
+#include "wxviz/LineView.H"
 #include "wxviz/SGViewer.H"
 
 // The box's corners are measured in the camera's own frame, which is what
@@ -75,8 +78,12 @@ SbVec3f takeLargestAxis(double m[3][3])
 }
 }
 
-bool faceFlatStructure(SGViewer& viewer, const std::vector<SbVec3f>& atoms)
+bool faceFlatStructure(SGViewer& viewer, SGFragment& frag)
 {
+  if (layLineAcross(viewer, frag)) return true;
+  std::vector<SbVec3f> atoms;
+  for (int i = 0; i < frag.numAtoms(); i++)
+    atoms.push_back(frag.getAtomCoordinates(i));
   SoCamera *cam = viewer.getCamera();
   if (!cam || atoms.size() < 3) return false;
   SbVec3f centre(0, 0, 0);

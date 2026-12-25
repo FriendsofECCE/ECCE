@@ -12,7 +12,6 @@
 #include <wx/checklst.h>
 #include <wx/choice.h>
 #include <wx/dcmemory.h>
-#include <wx/filedlg.h>
 #include <wx/image.h>
 #include <wx/link.h>
 #include <wx/msgdlg.h>
@@ -30,6 +29,7 @@
 #include <wx/wrapsizer.h>
 
 #include "DensityFragments.H"
+#include "wxgui/ExportFileDialog.H"
 #include "PointNote.H"
 #include "wxgui/ewxConfig.H"
 #include "dsm/IPropCalculation.H"
@@ -387,14 +387,14 @@ void DensityProfilePanel::build()
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { setMoreOpen(!p_moreOpen); }, ID_MORE);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { chooseFragments(); }, ID_DIFF);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Export plot", wxEmptyString, "density-profile.png",
-                     "PNG files (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Export plot", exportCalculation(), "density-profile",
+                         "PNG files (*.png)|*.png");
     if (dlg.ShowModal() == wxID_OK && !savePng(dlg.GetPath(), 1100, 700))
       wxMessageBox("The file could not be written.", "Export plot", wxOK | wxICON_ERROR, this);
   }, ID_PNG);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-    wxFileDialog dlg(this, "Export curves", wxEmptyString, "density-profile.csv",
-                     "CSV files (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog dlg(this, "Export curves", exportCalculation(), "density-profile",
+                         "CSV files (*.csv)|*.csv");
     if (dlg.ShowModal() == wxID_OK && !exportCsv(dlg.GetPath()))
       wxMessageBox("The file could not be written.", "Export curves", wxOK | wxICON_ERROR, this);
   }, ID_CSV);

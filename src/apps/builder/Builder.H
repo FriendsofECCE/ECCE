@@ -17,6 +17,7 @@ namespace PocketFinder { struct Result; }
 #include <wx/bmpbuttn.h>
 #include <wx/artprov.h>
 #include <wx/wupdlock.h>
+#include "inv/SbLinear.H"
 #include "inv/draggers/SoDragger.H"
 #include "inv/nodes/SoEventCallback.H" 
 
@@ -449,6 +450,7 @@ class Builder: public BuilderGUI,
                                  vector<int>& choices, vector<string>& names);
       GeomConstraintsPanel *constraintsPanel() { return p_constraintsPanel; }
       virtual void center();
+      void startView();
       virtual bool isAutoCenter() const;
       virtual bool atomsOutsideView();
       virtual bool isSelectModeDrag() const;
@@ -505,6 +507,8 @@ class Builder: public BuilderGUI,
       virtual void OnSize( wxSizeEvent& event );
       virtual void OnKeyDown( wxKeyEvent& event );
       virtual void rotateTo(float x, float y, float z);
+      void applyRotation();
+      void showRotation();
 
       // File menu events
       virtual void OnNewClick( wxCommandEvent& event );
@@ -992,9 +996,11 @@ class Builder: public BuilderGUI,
       wxSpinCtrl * p_zrot;
       ewxButton  * p_viewerButton;
   
-      int p_rotx;
-      int p_roty;
-      int p_rotz;
+      bool p_homeStored = false;       // by the user, with Set home view
+      bool p_lineTurned = false;       // startView() laid a line across
+      SbRotation p_viewBeforeLine;
+      SbRotation p_lineView;
+      SbRotation p_rotShown = SbRotation::identity();   // the view the Rotation fields show
 
       /** buffer for cut/copy/paste. */
       Fragment *p_copyBuffer;
