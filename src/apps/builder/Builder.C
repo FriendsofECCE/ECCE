@@ -1895,6 +1895,13 @@ void Builder::setContext(const string& url, const bool& force)
     p_calculation = p_calculations[url];
     p_commandManager = p_commandManagers[url];
     p_sgMgr->setSceneGraph(url);
+    //  All structures share one camera: a line and what is not one each get
+    //  their own view again, a view the user turned stays.
+    SoCamera *cam = p_viewer->getCamera();
+    if (!reload && cam &&
+        (cam->orientation.getValue().equals(p_lineView, 1e-4f) ||
+         cam->orientation.getValue().equals(p_viewBeforeLine, 1e-4f)))
+      startView();
   }
 
   if (newContext || force) {

@@ -88,11 +88,18 @@ def line(run, work):
               "the structure opened after H2 has the usual view (%s)" % got)
         check(abs(got[2][1][2]) > 0.98,
               "H2 opened again is seen from the side (%s)" % got)
+    got = views(run("line-back", ["context " + h2, "wait 1500", "camerastate",
+                                  "context " + water, "wait 1500",
+                                  "camerastate"], water))
+    check(len(got) == 2 and abs(got[0][1][2]) > 0.98 and
+          same(got[1][0], (0, 0, 1)) and same(got[1][1], (1, 0, 0)),
+          "back from H2 to an open structure: its usual view again (%s)" % got)
     got = views(run("line-turned", ["rotate 40", "camerastate",
                                     "context " + water, "wait 1500",
-                                    "camerastate"], h2))
-    check(len(got) == 2 and same(got[0][0], got[1][0]) and
-          same(got[0][1], got[1][1]),
+                                    "camerastate", "context " + h2,
+                                    "wait 1500", "camerastate"], h2))
+    check(len(got) == 3 and all(same(g[0], got[0][0]) and
+                                same(g[1], got[0][1]) for g in got),
           "a view the user turned stays (%s)" % got)
     got = views(run("line-stored", ["sethome", "context " + h2, "wait 1500",
                                     "camerastate"], water))
