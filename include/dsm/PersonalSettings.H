@@ -25,8 +25,14 @@ struct Row {
 
 // One row per machine of the file, with what the user has stored.  Call it
 // after SharedConfiguration::apply.  The local user name, which ECCE assumes
-// for a new machine, is not an answer and is left out.
-std::vector<Row> rows(const JsonConfigurationProfile::Profile& profile);
+// for a new machine, is not an answer and is left out; for one of `known`,
+// from registered(), it is the name in use and stays.
+std::vector<Row> rows(const JsonConfigurationProfile::Profile& profile,
+                      const std::vector<std::string>& known);
+
+// The machines of the file the user has already.  Call it before apply.
+std::vector<std::string> registered(
+    const JsonConfigurationProfile::Profile& profile);
 
 // Fills the pattern in, once its words have values.
 void fillDirectory(Row& row);

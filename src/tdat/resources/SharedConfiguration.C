@@ -1,4 +1,9 @@
+#include <algorithm>
 #include <cctype>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <sstream>
 
@@ -27,15 +32,15 @@ string lower(string s)
   return s;
 }
 
-bool wordChar(char c)
-{
-  return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-';
-}
+bool wordChar(char c) { return std::isalnum(static_cast<unsigned char>(c)); }
 
-// The name as a word of its own: a login "ecce" is not in "/opt/ecce-tools".
-bool names(const string& text, const string& word)
+// The name between other characters than letters and digits, in any case: a
+// login "anna" is in "/home/Anna" and "anna_runs", not in "hannah".  Rather
+// too much than too little; what is left out is shown.
+bool names(const string& given, const string& name)
 {
-  if (word.empty()) return false;
+  if (name.empty()) return false;
+  const string text = lower(given), word = lower(name);
   for (size_t at = text.find(word); at != string::npos;
        at = text.find(word, at + 1))
     if ((at == 0 || !wordChar(text[at - 1])) &&
@@ -55,7 +60,9 @@ struct Filter
   {
     return JsonConfigurationProfile::shareable(value) &&
         !names(value, localUser) && !names(value, own.username) &&
-        !names(value, own.account);
+        !names(value, own.account) &&
+        std::none_of(own.others.begin(), own.others.end(),
+                     [&](const string& o) { return names(value, o); });
   }
 
   // The value, or "" and a note.
@@ -163,6 +170,127 @@ string registration(const ComputeResource& r)
   return form;
 }
 
+JsonConfigurationProfile::Queue queueOf(const Queue& source)
+{
+  JsonConfigurationProfile::Queue q;
+  q.name = source.name();
+  q.minProcessors = source.minProcessors();
+  q.maxProcessors = source.maxProcessors();
+  q.maxCPU = source.runLimit();
+  q.maxMemory = source.memLimit();
+  q.minScratch = source.scratchLimit();
+  q.defProcessors = source.defProcessors();
+  q.defRun = source.defRun();
+  q.defMemory = source.defMemory();
+  q.defScratch = source.defScratch();
+  q.memUnits = source.memUnits();
+  q.requestLines = source.requestLines();
+  q.gpusGiven = true;
+  q.maxGpus = source.maxGpus();
+  q.gpuTypes = source.gpuTypes();
+  q.gpuRequest = source.gpuRequest();
+  return q;
+}
+
+// A registration replaces the machine's codes and queues, so Merge sends those
+// the file doesn't name along.  Queues of another queue manager can't stay.
+void keepRegistered(ComputeResource& r)
+{
+  RefMachine* machine = RefMachine::refLookup(r.name);
+  if (machine == NULL) return;
+  vector<string>* codes = machine->codes();
+  for (size_t i = 0; codes != NULL && i < codes->size(); ++i) {
+    bool named = false;
+    for (size_t j = 0; j < r.codes.size(); ++j)
+      if (r.codes[j].name == (*codes)[i]) named = true;
+    if (named) continue;
+    Code c;
+    c.name = (*codes)[i];
+    r.codes.push_back(c);
+  }
+  delete codes;
+  delete machine;
+
+  const QueueManager* manager = QueueManager::lookup(r.name);
+  const ESQHDict* queues = manager == NULL ? NULL : manager->queues();
+  if (queues == NULL || queues->empty() ||
+      (r.queueManager != "None" &&
+       lower(r.queueManager) != lower(manager->queueMgrName())))
+    return;
+  r.queueManager = manager->queueMgrName();
+  for (ESQHDict::const_iterator it = queues->begin(); it != queues->end(); ++it) {
+    if (it->second == NULL) continue;
+    bool named = false;
+    for (size_t j = 0; j < r.queues.size(); ++j)
+      if (r.queues[j].name == it->second->name()) named = true;
+    if (!named) r.queues.push_back(queueOf(*it->second));
+  }
+}
+
+// The user's machine files as they were, for when one of them can't be written.
+class FilesBefore
+{
+public:
+  bool read(const Profile& profile, string& error)
+  {
+    const string dir = Ecce::realUserPrefPath();
+    vector<string> paths = { dir + "MyMachines", dir + "Queues" };
+    for (size_t i = 0; i < profile.computeResources.size(); ++i) {
+      paths.push_back(dir + profile.computeResources[i].name + ".Q");
+      paths.push_back(dir + "CONFIG." + profile.computeResources[i].name);
+    }
+    for (size_t i = 0; i < paths.size(); ++i) {
+      File f;
+      f.path = paths[i];
+      if (!content(f.path, f.there, f.text)) {
+        error = "Could not read " + f.path + ". Nothing was changed.";
+        return false;
+      }
+      p_files.push_back(f);
+    }
+    return true;
+  }
+
+  bool restore() const
+  {
+    bool ok = true;
+    for (size_t i = 0; i < p_files.size(); ++i) {
+      const File& f = p_files[i];
+      bool there = false;
+      string text;
+      if (content(f.path, there, text) && there == f.there && text == f.text)
+        continue;
+      if (!f.there) {
+        ok = std::remove(f.path.c_str()) == 0 && ok;
+        continue;
+      }
+      std::ofstream out(f.path.c_str(), std::ios::binary | std::ios::trunc);
+      out << f.text;
+      out.close();
+      ok = !out.fail() && ok;
+    }
+    return ok;
+  }
+
+private:
+  struct File { string path, text; bool there; };
+
+  static bool content(const string& path, bool& there, string& text)
+  {
+    std::error_code none;
+    there = std::filesystem::exists(path, none);
+    text.clear();
+    if (!there) return !none;
+    std::ifstream in(path.c_str(), std::ios::binary);
+    if (!in) return false;
+    text.assign(std::istreambuf_iterator<char>(in),
+                std::istreambuf_iterator<char>());
+    return !in.bad();
+  }
+
+  vector<File> p_files;
+};
+
 // The CONFIG key of a machine setting; "" when it has none here.
 string machineKey(const ComputeResource& r, const string& name)
 {
@@ -199,12 +327,39 @@ bool isWordAt(const string& s, size_t at, size_t n)
 string swapWord(string s, const string& from, const string& to)
 {
   if (from.empty()) return s;
-  for (size_t at = s.find(from); at != string::npos; at = s.find(from, at)) {
+  const string word = lower(from);
+  for (size_t at = lower(s).find(word); at != string::npos;
+       at = lower(s).find(word, at)) {
     if (!isWordAt(s, at, from.size())) { ++at; continue; }
     s.replace(at, from.size(), to);
     at += to.size();
   }
   return s;
+}
+
+// USER and PROJECT of a pattern, in capitals: "/scratch/user" is a folder.
+bool hasSlot(const string& pattern, const string& slot)
+{
+  for (size_t at = pattern.find(slot); at != string::npos;
+       at = pattern.find(slot, at + 1))
+    if (isWordAt(pattern, at, slot.size())) return true;
+  return false;
+}
+
+string fillSlots(const string& pattern, const string& username,
+                 const string& account)
+{
+  string out;
+  for (size_t at = 0; at < pattern.size(); ) {
+    const bool user = pattern.compare(at, 4, "USER") == 0 && isWordAt(pattern, at, 4);
+    const bool project =
+        pattern.compare(at, 7, "PROJECT") == 0 && isWordAt(pattern, at, 7);
+    if (user) out += username;
+    else if (project) out += account;
+    else out += pattern[at];
+    at += user ? 4 : project ? 7 : 1;
+  }
+  return out;
 }
 
 } // namespace
@@ -222,10 +377,10 @@ string pattern(const string& directory, const string& localUser,
 string fill(const string& pattern, const string& username,
             const string& account)
 {
-  if ((names(pattern, "USER") && username.empty()) ||
-      (names(pattern, "PROJECT") && account.empty()))
+  if ((hasSlot(pattern, "USER") && username.empty()) ||
+      (hasSlot(pattern, "PROJECT") && account.empty()))
     return "";
-  return swapWord(swapWord(pattern, "PROJECT", account), "USER", username);
+  return fillSlots(pattern, username, account);
 }
 
 bool collect(const string& name, const vector<string>& codes,
@@ -243,9 +398,9 @@ bool collect(const string& name, const vector<string>& codes,
   ComputeResource r;
   r.name = machine->refname();
   r.host = machine->fullname();
-  r.vendor = machine->vendor();
-  r.model = machine->model();
-  r.processor = machine->proctype();
+  r.vendor = orUnspecified(filter.take("vendor", machine->vendor()));
+  r.model = orUnspecified(filter.take("model", machine->model()));
+  r.processor = orUnspecified(filter.take("processor", machine->proctype()));
   r.processors = machine->proccount();
   r.nodes = machine->nodes();
   r.allocationAccounts = machine->launchOptions().find("AA") != string::npos;
@@ -259,25 +414,12 @@ bool collect(const string& name, const vector<string>& codes,
            ++it) {
         const Queue* source = it->second;
         if (source == NULL) continue;
-        JsonConfigurationProfile::Queue q;
-        q.name = source->name();
-        q.minProcessors = source->minProcessors();
-        q.maxProcessors = source->maxProcessors();
-        q.maxCPU = source->runLimit();
-        q.maxMemory = source->memLimit();
-        q.minScratch = source->scratchLimit();
-        q.defProcessors = source->defProcessors();
-        q.defRun = source->defRun();
-        q.defMemory = source->defMemory();
-        q.defScratch = source->defScratch();
-        q.memUnits = source->memUnits();
+        JsonConfigurationProfile::Queue q = queueOf(*source);
         q.requestLines = filter.lines("request lines of queue " + q.name,
-                                      source->requestLines());
-        q.gpusGiven = true;
-        q.maxGpus = source->maxGpus();
-        q.gpuTypes = source->gpuTypes();
+                                      q.requestLines);
         q.gpuRequest = filter.take("GPU request of queue " + q.name,
-                                   source->gpuRequest());
+                                   q.gpuRequest);
+        q.gpuTypes = filter.take("GPU types of queue " + q.name, q.gpuTypes);
         r.queues.push_back(q);
       }
   }
@@ -301,7 +443,9 @@ bool collect(const string& name, const vector<string>& codes,
         RefMachine::exePath(c.name, r.name, machine->vendor(),
                             machine->model()));
     std::istringstream modules(get(config, c.name + "modules"));
-    for (string word; modules >> word; ) c.modules.push_back(word);
+    for (string word; modules >> word; )
+      if (!filter.take(c.name + ", a module", word).empty())
+        c.modules.push_back(word);
     c.setup = filter.take(c.name + ", commands before the program",
                           get(config, c.name + "_setup"));
     c.command = filter.take(c.name + ", command line",
@@ -321,25 +465,19 @@ bool collect(const string& name, const vector<string>& codes,
   delete machine;
 
   r.runDirectory = pattern(own.runDirectory, localUser, own);
-  if (!JsonConfigurationProfile::shareable(r.runDirectory))
-    r.runDirectory.clear();
+  Filter others = filter;    // its own words are USER and PROJECT now
+  others.localUser = "";
+  others.own.username = others.own.account = "";
+  r.runDirectory = others.take("run directory", r.runDirectory);
   out = r;
   return true;
 }
 
 bool apply(const Profile& profile, bool replace, string& error)
 {
-  if (profile.version >= 2)
-    for (size_t i = 0; i < profile.computeResources.size(); ++i)
-      if (ProcessMachine::run(registration(profile.computeResources[i])) != 0) {
-        error = "Could not register the machine '" +
-            profile.computeResources[i].name + "'.";
-        return false;
-      }
-
   // ConfigFile updates only the keys of the file in the user's layer, so site
   // definitions and other settings stay.  Every file is made before any is
-  // written.
+  // written, the registration included.
   vector<ConfigFile> staged;
   for (size_t i = 0; i < profile.computeResources.size(); ++i) {
     const ComputeResource& r = profile.computeResources[i];
@@ -374,14 +512,27 @@ bool apply(const Profile& profile, bool replace, string& error)
     }
     staged.push_back(config);
   }
-  for (size_t i = 0; i < staged.size(); ++i)
-    if (staged[i].modified() && !staged[i].save(&error)) return false;
+  FilesBefore before;
+  if (!before.read(profile, error)) return false;
+  bool ok = true;
+  if (profile.version >= 2)
+    for (size_t i = 0; ok && i < profile.computeResources.size(); ++i) {
+      ComputeResource r = profile.computeResources[i];
+      if (!replace) keepRegistered(r);
+      ok = ProcessMachine::run(registration(r)) == 0;
+      if (!ok) error = "Could not register the machine '" + r.name + "'.";
+    }
+  for (size_t i = 0; ok && i < staged.size(); ++i)
+    ok = !staged[i].modified() || staged[i].save(&error);
+  if (!ok)
+    error += before.restore() ? " No machine was changed."
+        : " Some machine settings may be changed; check them in Register Machines.";
 
   if (profile.version >= 2) {
     RefMachine::markUpdateUserPrefs();
     QueueManager::finalize();
   }
-  return true;
+  return ok;
 }
 
 } // namespace SharedConfiguration

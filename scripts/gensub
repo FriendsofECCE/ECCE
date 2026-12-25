@@ -486,7 +486,7 @@ class Gensub:
         for directory in dirs:
             name = 'MyMachines' if directory == self.userConfigDir else 'Machines'
             try:
-                line = next((s for s in records(read(directory+'/'+name)) if re.search(v['host']+'\t', s, re.ASCII)), '')
+                line = next((s for s in records(read(directory+'/'+name)) if re.search(re.escape(v['host'])+'\t', s, re.ASCII)), '')
             except OSError:
                 continue
             if line:

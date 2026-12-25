@@ -273,7 +273,10 @@ over these settings, and the tab says so.
   Machines, with queues, codes, modules, set-up commands and job submission
   settings. Your user names on the machines, project numbers and passwords are
   not in it; the run directory is written with the words USER and PROJECT in
-  their place. ECCE lists what it left out.
+  their place. Your user name on the data servers is saved only if you tick it.
+  ECCE lists what it left out, also a machine that is this computer or whose
+  name has a blank. ECCE can't recognise every password in a command: read the
+  file before you give it to others.
 - **Load Configuration...** says how many data servers and machines the file
   has, and asks:
     - **Merge** adds what is in the file to your settings; the rest of your
@@ -281,6 +284,8 @@ over these settings, and the tab says so.
     - **Replace** does the same, and also removes your other ECCE data servers
       and your settings of these machines that the file does not have.
 
+  A machine that can't be used, such as this computer, is left out and named;
+  the others are loaded. If something in the file is wrong, nothing is changed.
   SSH folders and your other machines stay in both cases. ECCE then asks for
   your **user name**, **project (account)** and **run directory** on each
   machine; the run directory is filled in as you type. Machines on the same
