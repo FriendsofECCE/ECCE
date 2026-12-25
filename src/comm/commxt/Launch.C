@@ -2491,7 +2491,12 @@ bool Launch::moveFiles(void)
         ifstream groups((p_cache->directory + "/ecce_groups.ndx").c_str());
         if (groups.good()) auxvec.push_back("ecce_groups.ndx");
       }
-      if (p_remoteCheck) auxvec.push_back("ecce-check.sh");
+      if (p_remoteCheck) {
+        auxvec.push_back("ecce-check.sh");
+        // What the launch script wrote for the check to work on.
+        ifstream extra((p_cache->directory + "/ecce-check.in").c_str());
+        if (extra.good()) auxvec.push_back("ecce-check.in");
+      }
     }
     vector<string> invec;
     if (prvec.size() > 0) {

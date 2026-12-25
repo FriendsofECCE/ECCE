@@ -166,6 +166,13 @@ def minff_check_cutoff(gro):
     return rc if rc > 0 else 0.5
 
 
+def ask_remote(first, text):
+    """Without gmx here Launch runs gromacs.remotecheck on the job's machine.  For a
+    Prepare it also sends this file: what to run, and the file to run it on."""
+    write('ecce-check.in', first + '\n' + text)
+    emit('ECCE-REMOTE-CHECK\n')
+
+
 def check_staged(gmx, mineral=True):
     """A system built in the editor: does grompp take it?"""
     if not nonempty('topol.gmxmin') or not nonempty('conf.gmxmin'):
@@ -173,7 +180,12 @@ def check_staged(gmx, mineral=True):
              'Open it in the GROMACS Prepare editor, choose the unit cell and press Build topology.\n' if mineral else
              'This Prepare has no system yet.\nOpen it in the GROMACS Prepare editor and press Build.\n', sys.stderr)
         return 1
+    rc = minff_check_cutoff('conf.gmxmin')
+    mdp = ('integrator = steep\nnsteps = 0\ncutoff-scheme = Verlet\ncoulombtype = cutoff\n'
+           'rcoulomb = {0:g}\nrvdw = {0:g}\npbc = xyz\n'.format(rc) +
+           ('periodic-molecules = yes\n' if mineral else ''))
     if not gmx:
+        ask_remote('; grompp', mdp)
         emit("gmx is not on this machine, so grompp is not tried here; it runs on the job's machine.\n")
         return 0
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
@@ -181,11 +193,7 @@ def check_staged(gmx, mineral=True):
         for source, dest in [('topol.gmxmin', 'topol.top'), ('conf.gmxmin', 'conf.gro')]:
             unlink(os.path.join(tmp, dest))
             shutil.copyfile(source, os.path.join(tmp, dest))
-        rc = minff_check_cutoff('conf.gmxmin')
-        write(os.path.join(tmp, 'check.mdp'),
-              'integrator = steep\nnsteps = 0\ncutoff-scheme = Verlet\ncoulombtype = cutoff\n'
-              'rcoulomb = {0:g}\nrvdw = {0:g}\npbc = xyz\n'.format(rc) +
-              ('periodic-molecules = yes\n' if mineral else ''))
+        write(os.path.join(tmp, 'check.mdp'), mdp)
         cmd = [gmx, 'grompp', '-f', 'check.mdp', '-c', 'conf.gro', '-p', 'topol.top',
                '-o', 'check.tpr', '-po', 'mdout.mdp']
         status, out = run(cmd, tmp)
@@ -221,6 +229,24 @@ def cap_answers(gmx, cmd, tmp, ff, acids):
         given = new
 
 
+def has_caps(pdb):
+    return re.search(r'^(?:ATOM  |HETATM).{11}(?:' + '|'.join(gmx_caps.NAMES) + ')', pdb, re.M)
+
+
+def pdb2gmx_options(recipe, pdb, capped):
+    """What the job gives pdb2gmx, and the menus it answers there."""
+    options = ['-ff', recipe['FF'], '-water', recipe['WATER']]
+    if recipe['IGNH'] not in ('', '0'):
+        options.append('-ignh')
+    if recipe['MERGE'] not in ('', '0'):
+        options += ['-merge', 'all']
+    strands = recipe['FF'].startswith('charmm') and re.search(gmx_caps.STRAND_LINE, pdb, re.M)
+    menus = ['-ter'] if capped or strands else []
+    menus += [o for o, name in (('-asp', 'ASPH'), ('-glu', 'GLUH'))
+              if re.search(r'^(?:ATOM  |HETATM).{11}' + name, pdb, re.M)]
+    return options, menus
+
+
 def check_prepare(mdp, gmx):
     recipe = dict(FF='amber99sb-ildn', WATER='tip3p', IGNH='1', MERGE='0')
     try:
@@ -250,6 +276,11 @@ def check_prepare(mdp, gmx):
     changed = 'ECCE changes this for pdb2gmx:\n' + ''.join('- ' + n + '\n' for n in settled) if settled else ''
     if not gmx:
         emit(changed)
+        new = gmx_ends.rewrite(new, recipe['IGNH'] in ('', '0'))[0]
+        options, menus = pdb2gmx_options(recipe, new, has_caps(new))
+        # The answers to the menus need the residues of the force field, which are there.
+        if not menus:
+            ask_remote('REMARK pdb2gmx ' + ' '.join(options), new)
         emit("gmx is not on this machine, so pdb2gmx is not tried here; it runs on the job's machine.\n")
         warn_own(found)
         return 0
@@ -258,19 +289,12 @@ def check_prepare(mdp, gmx):
         pdb = os.path.join(tmp, 'in.pdb')
         new, ends = gmx_ends.rewrite(new, recipe['IGNH'] in ('', '0'))
         caps, answers = [], None
-        if re.search(r'^(?:ATOM  |HETATM).{11}(?:' + '|'.join(gmx_caps.NAMES) + ')', new, re.M):
+        if has_caps(new):
             new, caps = gmx_caps.rewrite(new, ff_rtp(gmx, recipe['FF'], tmp), recipe['FF'])
         write(pdb, new)
-        cmd = [gmx, 'pdb2gmx', '-f', pdb, '-ff', recipe['FF'], '-water', recipe['WATER'],
-               '-o', tmp + '/c.gro', '-p', tmp + '/t.top', '-i', tmp + '/p.itp']
-        if recipe['IGNH'] not in ('', '0'):
-            cmd.append('-ignh')
-        if recipe['MERGE'] not in ('', '0'):
-            cmd += ['-merge', 'all']
-        strands = recipe['FF'].startswith('charmm') and re.search(gmx_caps.STRAND_LINE, new, re.M)
-        menus = ['-ter'] if caps or strands else []
-        menus += [o for o, name in (('-asp', 'ASPH'), ('-glu', 'GLUH'))
-                  if re.search(r'^(?:ATOM  |HETATM).{11}' + name, new, re.M)]
+        options, menus = pdb2gmx_options(recipe, new, caps)
+        cmd = [gmx, 'pdb2gmx', '-f', pdb] + options[:4] + [
+            '-o', tmp + '/c.gro', '-p', tmp + '/t.top', '-i', tmp + '/p.itp'] + options[4:]
         if menus:
             cmd += menus
             answers = cap_answers(gmx, cmd, tmp, recipe['FF'], gmx_caps.acids(new))
@@ -311,6 +335,21 @@ def read_remote(path):
     """What gromacs.remotecheck printed on the compute machine, after a line with its status."""
     first, _, out = read(path).replace('\r', '').partition('\n')
     command = re.search(r'^command: .*$', out, re.M)
+    if command and ' -f ecce-check-in.mdp ' in command[0]:      # a system built in the editor
+        if int(first):
+            warn_and_exit('grompp', command[0] + '\n\n' + diagnostic(out, r'^(ERROR|WARNING|Fatal error)'))
+        emit('grompp accepted the topology on the compute machine.\n')
+        return 0
+    if command and re.match(r'command: .* pdb2gmx -f ', command[0]):
+        if int(first):
+            warn_and_exit('pdb2gmx', command[0] + '\n\n' +
+                          diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'))
+        long = gmx_protein.long_bonds(out)
+        if long:
+            warn_own([(text, False) for text in long])
+        else:
+            emit('pdb2gmx accepted the structure on the compute machine.\n')
+        return 0
     out = out.replace(command[0] + '\n', '', 1) if command else out
     intended = out.startswith('ECCE-NETCHARGE-INTENDED\n')
     warnings = judge(int(first), out, command[0] if command else 'grompp', intended)
@@ -337,6 +376,7 @@ def verify(name):
         env.pop('ECCE_REMOTE_CHECK', None)
         done = subprocess.run([sys.executable, os.path.abspath(__file__), '-p', params], env=env,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    unlink('ecce-check.in')         # for Launch only
     out, err = [t.decode('utf-8', 'surrogateescape').replace('\r\n', '\n') for t in (done.stdout, done.stderr)]
     before, _, warning = out.partition('ECCE-LAUNCH-WARNING\n')
     if done.returncode:
@@ -392,9 +432,10 @@ def main(args):
         if m:
             params[m[1]] = m[2]
     mdp = params.get('inputFile') or 'gromacs.mdp'
+    unlink('ecce-check.in')
     gmx = shutil.which('gmx') or ''
     if mdp.endswith('.gmxprep'):
-        return check_prepare(mdp, gmx)
+        return check_prepare(mdp, '' if os.environ.get('ECCE_REMOTE_CHECK') else gmx)
     if nonempty('run.gmxtpr'):
         return 0
     if mdp.endswith('.gmxwin'):

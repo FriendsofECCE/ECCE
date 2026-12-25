@@ -2973,7 +2973,10 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   check (Cancel / Launch anyway); other warnings are printed. When it cannot
   run there: "GROMACS input was not checked on <machine> before the
   submission: ..." and the launch goes on. `ECCE_REMOTE_CHECK=1` asks for it
-  although `gmx` is here too. Not for a Prepare task or a ready `.tpr`. Any
+  although `gmx` is here too. A Prepare runs `pdb2gmx` there with the job's options
+  (or `grompp`, for a system built in the editor), as `launchpp` wrote in `ecce-check.in`; not
+  when pdb2gmx has a menu to answer (capped ends, CHARMM strands, a neutral ASP or GLU where the force
+  field has no name for it). Not for a ready `.tpr`. Any
   code can have one: `<RemoteCheck>`, see `docs/adding-a-code.md`. Tests:
   `tests/gromacs_md/remote_check_test.py`, `tests/launch/gromacs_run_test.py`.
 - **Environment variables:** `NAME value` per line; names containing `PATH`

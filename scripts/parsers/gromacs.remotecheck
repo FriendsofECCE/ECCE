@@ -4,9 +4,14 @@
 # the run-control file.  Exit 125: could not be checked here.
 # Everything is made in ecce-check.d: the run directory stays as it was sent.
 command -v "$program" >/dev/null 2>&1 || { echo "$program was not found"; exit 125; }
-[ -s "$input" ] && [ -s topol.top ] && [ -s conf.gro ] || { echo "the inputs are not there yet"; exit 125; }
+# A Prepare has no topology yet: gromacs.launchpp sent what to run on what.
+case "$input" in
+  *.gmxprep) [ -s ecce-check.in ] ;;
+  *) [ -s "$input" ] && [ -s topol.top ] && [ -s conf.gro ] ;;
+esac || { echo "the inputs are not there yet"; exit 125; }
 rm -rf ecce-check.d
 mkdir ecce-check.d || exit 125
+[ -f ecce-check.in ] && { mv ecce-check.in ecce-check.d/ || exit 125; }
 for f in *; do
   [ -f "$f" ] || continue
   d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
@@ -16,6 +21,26 @@ for f in *; do
   ln -s "$PWD/$f" "ecce-check.d/$d" 2>/dev/null || cp "$f" "ecce-check.d/$d"
 done
 cd ecce-check.d || exit 125
+case "$input" in *.gmxprep)
+  { read -r mark what options; } < ecce-check.in
+  case "$what" in
+    pdb2gmx)
+      cp ecce-check.in ecce-check.pdb
+      # shellcheck disable=SC2086 # several options, each of a checked form
+      set -- pdb2gmx -f ecce-check.pdb $options -o ecce-check.gro -p ecce-check.top -i ecce-check.itp ;;
+    grompp)
+      [ -s topol.gmxmin ] && [ -s conf.gmxmin ] || { echo "the inputs are not there yet"; exit 125; }
+      rm -f topol.top conf.gro
+      cp topol.gmxmin topol.top && cp conf.gmxmin conf.gro && cp ecce-check.in ecce-check-in.mdp || exit 125
+      set -- grompp -f ecce-check-in.mdp -c conf.gro -p topol.top -o ecce-check.tpr -po ecce-check.mdp ;;
+    *) exit 125 ;;
+  esac
+  echo "command: $program $*"
+  "$program" "$@" 2>&1 < /dev/null
+  rc=$?
+  [ $rc -ge 126 ] && exit 125
+  exit $rc ;;
+esac
 ndx=
 for f in *.ndx; do
   [ -f "$f" ] && [ "$f" != ecce_groups.ndx ] && { ndx=$f; break; }
