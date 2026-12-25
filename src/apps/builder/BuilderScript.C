@@ -2413,6 +2413,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             fprintf(stderr, "BUILDER: row %s\n", row.c_str());
           for (const std::string& fit : kv->rowFit())
             fprintf(stderr, "BUILDER: fit %s\n", fit.c_str());
+          for (const std::string& col : kv->rowColumns())
+            fprintf(stderr, "BUILDER: column %s\n", col.c_str());
           for (const std::string& sel : kv->rowSelectable())
             fprintf(stderr, "BUILDER: selectable %s\n", sel.c_str());
           //  what Copy all (#408) puts on the clipboard

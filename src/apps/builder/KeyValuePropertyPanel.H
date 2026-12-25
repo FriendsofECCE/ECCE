@@ -39,6 +39,9 @@ class KeyValuePropertyPanel : public PropertyPanel
     // in panel pixels, so a test can see whether a unit is cut off.
     std::vector<std::string> rowSelectable() const;
     std::vector<std::string> rowFit() const;
+    // Per row "<key> | <where the value ends> | <where the unit starts>", in
+    // pixels of the label's text ("-" without a unit).
+    std::vector<std::string> rowColumns() const;
     // What the right-click menu copies (#408): one row's value, with or
     // without its unit, or every row as "key<TAB>value<TAB>unit" lines.
     wxString copyText(const std::string& key, bool unit) const;
