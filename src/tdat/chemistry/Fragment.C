@@ -287,6 +287,7 @@ Fragment& Fragment::operator=(const Fragment& frag)
       }
       delete bondIndices;
       p_chains = frag.p_chains;
+      p_sites = frag.p_sites;   // SITE records are plain values (#1320)
 
       pointGroup(frag.pointGroup());
 
@@ -1075,6 +1076,24 @@ LatticeDef *Fragment::getLattice() const
 //    Add a single residue
 //
 ///////////////////////////////////////////////////////////////////////////////
+/**
+ * Add a PDB SITE record's residues (#1320).  A site named more than once in the
+ * file -- SITE spells out at most four residues per line -- extends the one
+ * already there instead of starting a second of the same name.
+ */
+void Fragment::addSite(const Site& site)
+{
+  if (site.name.empty() || site.residues.empty()) return;
+  for (Site& have : p_sites) {
+    if (have.name == site.name) {
+      have.residues.insert(have.residues.end(),
+                           site.residues.begin(), site.residues.end());
+      return;
+    }
+  }
+  p_sites.push_back(site);
+}
+
 void Fragment::addResidue(Residue* residue)
 {
   // Update residue index anytime residues change
@@ -4227,6 +4246,7 @@ void Fragment::clearState()
     p_residueSequence.pop_back();
   }
 
+  p_sites.clear();
   editResidueMode(false, -1);
   p_chains.clearChainID();
   p_name = "";
@@ -5086,6 +5106,31 @@ bool Fragment::restorePDB(istream& infile, double mult, bool genBonds,
           }
           atom->atomResidue(res);
         }
+      }
+    } else if (strncmp(record,"SITE  ",6) == 0) {
+//  A binding site the depositor named (#1320).  Fixed columns: siteID at 11,
+//  then up to four residues from column 18, 11 columns apart -- name, chain,
+//  number, insertion code.  A site with more residues is continued on further
+//  SITE lines, which addSite joins to the one already read.  Everything here
+//  is what the record itself says; REMARK 800's prose is not kept.
+      const string siteLine(buf);
+      if (siteLine.size() >= 22) {
+        Site site;
+        site.name = siteLine.substr(11, 3);
+        while (!site.name.empty() && site.name.back() == ' ') site.name.pop_back();
+        while (!site.name.empty() && site.name.front() == ' ') site.name.erase(site.name.begin());
+        for (size_t at = 18; at + 9 <= siteLine.size(); at += 11) {
+          SiteResidue r;
+          r.name = siteLine.substr(at, 3);
+          while (!r.name.empty() && r.name.back() == ' ') r.name.pop_back();
+          while (!r.name.empty() && r.name.front() == ' ') r.name.erase(r.name.begin());
+          if (r.name.empty()) continue;
+          r.chain = siteLine[at + 4];
+          r.number = atoi(siteLine.substr(at + 5, 4).c_str());
+          r.insertCode = (at + 9 < siteLine.size()) ? siteLine[at + 9] : ' ';
+          site.residues.push_back(r);
+        }
+        addSite(site);
       }
     } else if (strncmp(record,"MODEL",5) == 0) {
       imdl++;
@@ -6002,6 +6047,23 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
     a1[1] = '\0';
     segid[4] = '\0';
 
+//  The PDB's own SITE records, kept so that a stored structure still knows the
+//  binding sites its file named (#1320).  One line per residue: site, residue
+//  name, number, chain, insertion code, the last two as '_' when blank so that
+//  the line always has five fields.
+    if (!p_sites.empty()) {
+      int nres = 0;
+      for (const Site& st : p_sites) nres += st.residues.size();
+      outfile << "site_list: " << nres << "\n";
+      for (const Site& st : p_sites)
+        for (const SiteResidue& r : st.residues)
+          outfile << " " << (st.name.empty() ? "_" : st.name)
+                  << " " << (r.name.empty() ? "_" : r.name)
+                  << " " << r.number
+                  << " " << (r.chain == ' ' ? '_' : r.chain)
+                  << " " << (r.insertCode == ' ' ? '_' : r.insertCode) << "\n";
+    }
+
     if (p_residueSequence.size() > 0) writePDB = true;
     if (writePDB) {
       outfile << "pdb_list: \n"; 
@@ -6738,6 +6800,29 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         }
         if (fractional) {
            convertFromFractionalCoords();
+        }
+      } else if (STLUtil::compareString(key,"site_list") == 0) {
+//  PDB SITE records written by dumpMVM (#1320): site, residue name, number,
+//  chain, insertion code, with '_' for a blank chain or code.
+        const int count = atoi(line.c_str());
+        for (int i = 0; i < count && !error; i++) {
+          if (!readRecordLine(infile, bufStore, 120)) { error = true; break; }
+          std::istringstream siteLine(bufStore.data());
+          string sname, rname, chain, icode;
+          int number = 0;
+          if (!(siteLine >> sname >> rname >> number >> chain >> icode)) {
+            error = true;
+            break;
+          }
+          Site site;
+          site.name = (sname == "_") ? "" : sname;
+          SiteResidue r;
+          r.name = (rname == "_") ? "" : rname;
+          r.number = number;
+          r.chain = (chain == "_") ? ' ' : chain[0];
+          r.insertCode = (icode == "_") ? ' ' : icode[0];
+          site.residues.push_back(r);
+          addSite(site);
         }
       } else if (STLUtil::compareString(key,"pdb_list") == 0) {
         // Read in PDB information

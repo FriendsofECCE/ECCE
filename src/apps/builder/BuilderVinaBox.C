@@ -600,11 +600,22 @@ void Builder::fillPocketPicker()
   const int n = std::min<int>(p_pocketShown, (int)p_pockets->pockets.size());
   for (int i = 0; i < n; i++) {
     const PocketFinder::Pocket& pk = p_pockets->pockets[i];
-    rows.push_back({pk.volume, pk.meanEnclosure, liningSummary(pk)});
+    //  A pocket that covers a SITE record of the file is named by it: that is
+    //  the depositor's own answer, worth more than our ranking (#1320).
+    const string lining = liningSummary(pk);
+    rows.push_back({pk.volume, pk.meanEnclosure,
+                    pk.site.empty() ? lining : "SITE " + pk.site + ": " + lining});
   }
-  char b[160];
-  snprintf(b, sizeof b, "%d of %d pockets found, in the detector's order. The order is a "
-           "guide, not a verdict: look at each.", n, (int)p_pockets->pockets.size());
+  bool named = false;
+  for (int i = 0; i < n; i++) named = named || !p_pockets->pockets[i].site.empty();
+  char b[200];
+  if (named)
+    snprintf(b, sizeof b, "%d of %d pockets found. The ones the file's own SITE records "
+             "name come first; the rest are in the detector's order, which is a guide, "
+             "not a verdict.", n, (int)p_pockets->pockets.size());
+  else
+    snprintf(b, sizeof b, "%d of %d pockets found, in the detector's order. The order is a "
+             "guide, not a verdict: look at each.", n, (int)p_pockets->pockets.size());
   p_pocketPicker->setRows(rows, b);
   const bool vina = vinaJob() != 0;
   p_pocketPicker->setCanUse(vina, "Only a Vina calculation has a search box");
@@ -789,8 +800,13 @@ string Builder::vinaBoxFromPocket(int n, double margin, string *what,
   }
   if (what) {
     char b[160];
-    snprintf(b, sizeof b, "pocket %d of %d (volume %.0f A^3, %d lining residues)",
-             n, (int)res.pockets.size(), pk.volume, (int)pk.lining.size());
+    if (pk.site.empty())
+      snprintf(b, sizeof b, "pocket %d of %d (volume %.0f A^3, %d lining residues)",
+               n, (int)res.pockets.size(), pk.volume, (int)pk.lining.size());
+    else
+      snprintf(b, sizeof b, "pocket %d of %d, the file's SITE %s (volume %.0f A^3, "
+               "%d lining residues)", n, (int)res.pockets.size(), pk.site.c_str(),
+               pk.volume, (int)pk.lining.size());
     *what = b;
   }
   return commitVinaBox(job, ic, g, box, receptorInBox);

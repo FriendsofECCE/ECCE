@@ -7,10 +7,12 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 #include <string>
 
 #include "dock/PocketFinder.H"
 #include "tdat/Fragment.H"
+#include "tdat/Residue.H"
 #include "tdat/TAtm.H"
 
 using namespace std;
@@ -135,10 +137,95 @@ static int real(const string& path)
   return 0;
 }
 
+//  PDB SITE records (#1320): read, kept through the MVM round trip, and used to
+//  name a pocket.  1IEP names eight sites; AC7 and AC8 are the imatinib sites of
+//  the two chains, 20 and 19 residues.
+static int sites(const string& path)
+{
+  ifstream in(path);
+  if (!in) { printf("SKIP: %s not found\n", path.c_str()); return 77; }
+  Fragment f;
+  if (!f.restorePDB(in, 1.0, false, 1, " ", true, false, " ", false)) {
+    fprintf(stderr, "FAIL: cannot read %s\n", path.c_str()); return 1;
+  }
+  CHECK(f.sites().size() == 8, "1iep: %d SITE records, expected 8", (int)f.sites().size());
+  const Fragment::Site *ac7 = 0;
+  for (const Fragment::Site& st : f.sites()) if (st.name == "AC7") ac7 = &st;
+  CHECK(ac7 != 0, "1iep: no site named AC7");
+  if (ac7) {
+    //  AC7 runs over five SITE lines: the continuations must join the first, not
+    //  start sites of their own.
+    CHECK(ac7->residues.size() == 20, "AC7: %d residues, expected 20",
+          (int)ac7->residues.size());
+    bool leu248 = false, cl2 = false;
+    for (const Fragment::SiteResidue& r : ac7->residues) {
+      if (r.name == "LEU" && r.number == 248 && r.chain == 'A') leu248 = true;
+      if (r.name == "CL" && r.number == 2 && r.chain == 'A') cl2 = true;
+    }
+    CHECK(leu248, "AC7: LEU 248 A missing");
+    CHECK(cl2, "AC7: CL 2 A missing (a two-letter name is right-justified in the field)");
+  }
+
+  //  A stored structure must still know its sites: they go through MVM, which is
+  //  what a calculation keeps, not the PDB file.
+  {
+    std::ostringstream out;
+    Fragment copy(f);
+    CHECK(copy.sites().size() == f.sites().size(), "copy lost the sites (%d)",
+          (int)copy.sites().size());
+    CHECK(f.dumpMVM(out), "dumpMVM failed");
+    Fragment back;
+    std::istringstream again(out.str());
+    CHECK(back.restoreMVM(again, 1.0, false), "restoreMVM failed");
+    CHECK(back.sites().size() == f.sites().size(), "round trip: %d sites, expected %d",
+          (int)back.sites().size(), (int)f.sites().size());
+    bool same = back.sites().size() == f.sites().size();
+    for (size_t i = 0; same && i < f.sites().size(); i++) {
+      same = back.sites()[i].name == f.sites()[i].name &&
+             back.sites()[i].residues.size() == f.sites()[i].residues.size();
+      for (size_t j = 0; same && j < f.sites()[i].residues.size(); j++) {
+        const Fragment::SiteResidue& a = f.sites()[i].residues[j];
+        const Fragment::SiteResidue& b = back.sites()[i].residues[j];
+        same = a.name == b.name && a.number == b.number && a.chain == b.chain &&
+               a.insertCode == b.insertCode;
+      }
+    }
+    CHECK(same, "round trip changed the sites");
+  }
+
+  //  The detector ranks the real site first only about 40% of the time; a SITE
+  //  record says which it is, so a pocket covering one must come first.
+  Result res = findPockets(f);
+  CHECK(!res.pockets.empty(), "no pockets in 1iep");
+  if (res.pockets.empty()) return 1;
+  CHECK(!res.pockets[0].site.empty(), "the first pocket is not one of the file's sites");
+  int named = 0;
+  for (const Pocket& p : res.pockets) if (!p.site.empty()) named++;
+  printf("1iep: %d of %d pockets carry a SITE name; first is %s (%.0f%%)\n", named,
+         (int)res.pockets.size(), res.pockets[0].site.c_str(),
+         100 * res.pockets[0].siteFraction);
+  //  AC1 names one water and AC2/AC3 two residues, one of them the ligand that the
+  //  finder removes: too little to claim a pocket.  Only the real sites may match.
+  for (const Pocket& p : res.pockets)
+    CHECK(p.site != "AC1", "AC1 (one water) was matched to a pocket");
+  //  With the sites off, the same run must still work -- and need not rank the
+  //  site first, which is the whole reason the records are worth reading.
+  Options bare;
+  bare.useSites = false;
+  Result plain = findPockets(f, bare);
+  CHECK(plain.pockets.size() == res.pockets.size(), "useSites changed how many pockets");
+  for (const Pocket& p : plain.pockets)
+    CHECK(p.site.empty(), "useSites=false still named a pocket %s", p.site.c_str());
+  return 0;
+}
+
 int main(int argc, char **argv)
 {
   synthetic();
-  int rc = real(argc > 1 ? argv[1] : "tests/dock/fixtures/1iep.pdb");
+  const string path = argc > 1 ? argv[1] : "tests/dock/fixtures/1iep.pdb";
+  int rc = real(path);
+  const int rc2 = sites(path);
+  if (rc == 0) rc = rc2;
   if (failures) return 1;
   return rc;
 }

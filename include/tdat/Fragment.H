@@ -54,6 +54,23 @@ class Fragment
 {
    public:
 
+      /**
+       * A SITE record of a PDB file: a binding site the depositor named, with
+       * the residues that line it (#1320).  More reliable than any detector,
+       * so the pocket finder reports a pocket that covers one as that site.
+       * Only what the record itself carries is kept; REMARK 800's prose is not.
+       */
+      struct SiteResidue {
+         string name;          ///< residue name, blanks trimmed
+         int    number = 0;
+         char   chain = ' ';
+         char   insertCode = ' ';
+      };
+      struct Site {
+         string name;          ///< the record's siteID, e.g. "AC1"
+         vector<SiteResidue> residues;
+      };
+
       // Constructors
       Fragment(void);
       Fragment(const string& name);
@@ -217,6 +234,10 @@ class Fragment
       virtual int                   numElectrons(void) const;
       virtual double*               coordinates(void) const;
       virtual const vector<Residue*>& residues(void);
+      /// The PDB SITE records the structure was read with, in file order.
+      const vector<Site>&           sites(void) const { return p_sites; }
+      void                          addSite(const Site& site);
+      void                          clearSites(void) { p_sites.clear(); }
       virtual Residue*              residue(const int ires) const;
       virtual vector<TAtm*>        *atoms(void) const;
       virtual vector<TAtm*>        *atoms(const string& tag) const;
@@ -386,6 +407,7 @@ class Fragment
       }
       unsigned long                  p_atomsSerial = nextAtomsSerial();
       vector<Residue*>               p_residueSequence;
+      vector<Site>                   p_sites;
       LatticeDef *                   p_lattice;
       int                            p_firstSolventAtomIndex;
       int                            p_solventNumAtoms;

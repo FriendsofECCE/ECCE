@@ -1704,6 +1704,20 @@ the view, as one undoable Translate. Any other code is unchanged. The Builder
 script's `vinaligandinfo` prints `ligandatoms=<stored|-> selected=<ranges|->
 natoms=N receptor <lo xyz hi xyz> ligand <lo xyz hi xyz>` (the "ligand" box is
 the selected atoms); test: `tests/apps/vina_add_ligand_test.py`.
+**PDB SITE records (#1320).** A structure read from a PDB file keeps the file's
+own `SITE` records (`Fragment::sites()`, a name and its residues; the
+continuation lines of one site join it, and `REMARK 800`'s prose is not kept),
+and they survive the MVM round trip, so a stored calculation still knows them.
+A pocket whose lining covers at least half of a site's residues, two at the
+least, is named by that site (`Pocket::site`, `siteFraction`) and ranked ahead
+of the detector's own order -- the depositor's answer beats a detector that puts
+the real site first only about 40% of the time. `Options::useSites` (default
+true), `siteOverlap` and `siteResidues` control it; with `useSites` false
+nothing is named and the old order stands. `ecce-pockets` prints a `SITE
+records:` line and `SITE <name>: N% of its residues line pocket #k`; the picker
+labels such a row `SITE AC7: ...` and says so in its heading. Test:
+`pocketfinder` (`tests/dock/pocketfinder_test.C`, over 1IEP's eight sites).
+
 **Binding pockets (#1320).** Builder > Tools > Find Binding Pockets opens the
 pocket picker (`PocketPicker.C`, owned by Builder; `Builder::showPocketPicker`
 is the one entry for every route). It runs the LIGSITE-style detector
