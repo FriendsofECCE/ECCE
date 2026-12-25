@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "util/MdAnalysis.H"
+#include "util/MdEnergy.H"
 #include "util/MdHbond.H"
 #include "util/MdRdf.H"
 #include "util/MdConductivity.H"
@@ -46,6 +47,10 @@ void usage()
     "--system gives the units of the trajectory.\n"
     "       mdanalysis --frames --traj file\n"
     "         the number and time of every frame with positions\n"
+    "       mdanalysis --edr ener.edr [--terms N,N...] [--from ps] [--to ps]\n"
+    "         the terms of a GROMACS energy file; those chosen by number (from 1):\n"
+    "         average, error estimate (- if none), RMSD, drift, points and 1 if they come\n"
+    "         from the sums over all energy steps; then the time and values of every frame\n"
     "       mdanalysis --gro names.txt --traj file N:FILE.gro ...\n"
     "         writes those frames; names.txt has RESIDUE RESNAME NAME per atom\n"
     "       mdanalysis --whole atoms.txt --traj file --out out.trr [--first]\n"
@@ -305,6 +310,36 @@ static int runFrames(const std::string& traj)
   return 0;
 }
 
+static int runEnergy(const std::string& path, const std::string& terms, double from, double to)
+{
+  std::vector<size_t> picks;
+  std::istringstream in(terms);
+  for (std::string t; std::getline(in, t, ','); ) {
+    const long n = atol(t.c_str());
+    if (n < 1) return fail("--terms needs the numbers of terms, from 1");
+    picks.push_back((size_t)n - 1);
+  }
+  MdEnergies e;
+  std::string err;
+  if (!readEnergies(path, picks, from, to, e, err)) return fail(err);
+  if (picks.empty())
+    for (size_t i = 0; i < e.terms.size(); i++) printf("term %zu %s\n", i + 1, e.terms[i].name.c_str());
+  for (size_t k = 0; k < picks.size(); k++) {
+    const MdEnergyStats s = energyStats(e, k);
+    char error[40] = "-";
+    if (s.error >= 0) snprintf(error, sizeof error, "%.10g", s.error);
+    printf("average %zu %.10g %s %.10g %.10g %lld %d %s\n", picks[k] + 1, s.average, error, s.rmsd,
+           s.drift, (long long)s.points, s.exact ? 1 : 0, e.terms[picks[k]].unit.c_str());
+  }
+  for (const MdEnergyFrame& f : e.frames) {
+    printf("e %.10g", f.time);
+    for (double v : f.value) printf(" %.10g", v);
+    printf("\n");
+  }
+  if (!e.note.empty()) printf("note: %s\n", e.note.c_str());
+  return 0;
+}
+
 static int runGro(const std::string& names, const std::string& traj,
                   const std::vector<std::pair<int, std::string> >& picks)
 {
@@ -329,7 +364,7 @@ static int run(int argc, char **argv)
   RmsdOptions rd;
   std::string rmsdList, conductivityList, ionsPath;
   ConductivityOptions cond;
-  std::string viscosityList, heatList;
+  std::string viscosityList, heatList, edr, terms;
   ViscosityOptions visc;
   double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
@@ -345,6 +380,8 @@ static int run(int argc, char **argv)
     else if (a == "--lags" && more) lags = atoi(argv[++i]);
     else if (a == "--fit-from" && more) fitFrom = atof(argv[++i]);
     else if (a == "--fit-to" && more) fitTo = atof(argv[++i]);
+    else if (a == "--edr" && more) edr = argv[++i];
+    else if (a == "--terms" && more) terms = argv[++i];
     else if (a == "--frames") frames = true;
     else if (a == "--first") firstOnly = true;
     else if (a == "--whole" && more) wholeList = argv[++i];
@@ -388,6 +425,7 @@ static int run(int argc, char **argv)
     else if (a == "--to" && more) to = atof(argv[++i]);
     else { usage(); return 2; }
   }
+  if (!edr.empty()) return runEnergy(edr, terms, from, to);
   if (frames || !groNames.empty() || !wholeList.empty() || !gyrateList.empty()) {
     if (traj.empty() || (!groNames.empty() && picks.empty()) || (!wholeList.empty() && outPath.empty())) { usage(); return 2; }
     if (frames) return runFrames(traj);
