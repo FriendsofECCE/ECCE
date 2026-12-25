@@ -35,6 +35,8 @@ def propsOf(project):
     # calculations may sit in topic projects below the set's project
     found = {}
     for base, dirs, _files in os.walk(project):
+        # a copy on its way in; it gets its own name when it is complete (#569)
+        dirs[:] = [d for d in dirs if not d.endswith("-example-new")]
         # a GROMACS run's `dynamics` task is parsed, never stored or counted
         if "Props" in dirs and os.path.basename(base) != "dynamics" \
                 and "GROMACS" not in os.path.relpath(base, project).split(os.sep):
@@ -60,6 +62,7 @@ def waitStable(project, count, seconds=900, seen=None):
                 return os.path.getsize(path)
             except OSError:   # a temporary file written and renamed meanwhile
                 return -1
+        now = {c: p for c, p in now.items() if c in paths}   # renamed between the two looks
         sizes = {c: [size(os.path.join(paths[c], "Props", p))
                      for p in now[c]] for c in now}
         # the notes are written after the import, one resource at a time
