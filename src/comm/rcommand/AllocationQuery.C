@@ -1,6 +1,7 @@
 #include <ctime>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -32,6 +33,29 @@ const long RETRY_SECONDS = 30;
 //  open two connections and ask for the password twice.
 std::mutex gLoginMu;
 std::map<string, std::mutex> gHostLogin;
+//  The stored passwords of the logins in flight, per login, used under its
+//  host's mutex: a second account's login must know what the first one learned.
+//  The map itself is the window's thread's.
+std::map<string, std::weak_ptr<RCommand::PassCacheDeferral> > gLoginPasswords;
+
+//  Called on the window's thread, which owns AuthCache (#780).
+std::shared_ptr<RCommand::PassCacheDeferral> loginPasswords(const string& shell,
+    const string& machine, const string& front, const string& userName)
+{
+  RCommand::applyDeferredPassCache();
+  const string user = userName.empty() ? string(Ecce::realUser()) : userName;
+  std::weak_ptr<RCommand::PassCacheDeferral>& slot =
+    gLoginPasswords[shell + "\t" + machine + "\t" + front + "\t" + user];
+  std::shared_ptr<RCommand::PassCacheDeferral> known = slot.lock();
+  if (known) return known;
+  known = std::make_shared<RCommand::PassCacheDeferral>();
+  for (const string& s : {string("ssh"), shell})
+    for (const string& host : {machine, front})
+      if (!s.empty() && !host.empty())
+        RCommand::prefetchPassCache(*known, s, host, user);
+  slot = known;
+  return known;
+}
 
 string allocCachePath()
 {
@@ -142,6 +166,8 @@ AllocationQuery::Result AllocationQuery::check(const Target& t, bool force,
                  locShell = rgstn->shell(), libPath = rgstn->libPath(),
                  sourceFile = rgstn->sourceFile();
     const bool openLogin = force;
+    std::shared_ptr<RCommand::PassCacheDeferral> known;
+    if (openLogin) known = loginPasswords(remShell, machine, front, user);
     BackgroundWork::start([=]() {
       string out, text, why;
       bool ran = RCommand::execOnLiveLogin(machine, user, front, bypass,
@@ -159,6 +185,10 @@ AllocationQuery::Result AllocationQuery::check(const Target& t, bool force,
         //  The login every other operation makes (stored password, askpass);
         //  it reuses a live shared connection and leaves a new one open.
         if (!ran) {
+          struct Deferred {
+            Deferred(RCommand::PassCacheDeferral *d) { RCommand::deferPassCache(d); }
+            ~Deferred() { RCommand::deferPassCache(0); }
+          } deferred(known.get());
           RCommand rc(machine, remShell, locShell, user, "", front, bypass,
                       shellPath, libPath, sourceFile);
           if (!rc.isOpen()) {

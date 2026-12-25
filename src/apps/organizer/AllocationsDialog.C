@@ -6,6 +6,7 @@
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
+#include "comm/RCommand.H"
 #include "dsm/AllocationLeft.H"
 #include "wxgui/WxHelpViewer.H"
 
@@ -97,6 +98,7 @@ void AllocationsDialog::refresh(bool force)
 void AllocationsDialog::update(bool force)
 {
   p_answersShown = *p_answers;
+  RCommand::applyDeferredPassCache();   // what a Refresh's logins learned
   std::shared_ptr<std::atomic<int> > answers = p_answers;
   p_results.clear();
   p_tips.clear();
