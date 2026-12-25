@@ -2918,7 +2918,9 @@ add_test(NAME elementlayout COMMAND elementlayout_test)
 # The element data file behind the Periodic Table's data area (#988).
 add_executable(elementdata_test tests/builder/elementdata_test.C)
 target_link_libraries(elementdata_test PRIVATE eccetdat ecceutil)
-add_test(NAME elementdata COMMAND elementdata_test ${CMAKE_SOURCE_DIR}/data/client/config/ElementData)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/elementdata-layout)
+add_test(NAME elementdata COMMAND elementdata_test ${CMAKE_SOURCE_DIR}/data/client/config/ElementData
+  ${CMAKE_BINARY_DIR}/elementdata-layout)
 # The examples' archives read the same as the folders they are made from (#569).
 if(TARGET example_archives)
   add_executable(stored_files_test tests/dsm/stored_files_test.C)

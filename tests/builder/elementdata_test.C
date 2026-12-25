@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <string>
 #include "tdat/ElementData.H"
 
@@ -24,6 +25,66 @@ static int electrons(const std::string& c)
   for (; i < c.size(); i++)
     if (c[i] == 's' || c[i] == 'p' || c[i] == 'd' || c[i] == 'f') n += atoi(c.c_str() + i + 1);
   return n;
+}
+
+// Rules every measured or estimated value has to obey; needs the data files.
+static void checkLevels(const ElementData& d)
+{
+  int terms = 0;
+  for (int z = 1; z <= d.count(); z++) {
+    const ElementRecord* r = d.get(z);
+    double last = r->ie1;
+    for (const IonisationStep& s : r->further) {
+      if (s.ev <= last) { printf("FAIL: %s ionisation energies do not rise at %g eV\n", r->symbol.c_str(), s.ev); failures++; }
+      last = s.ev;
+    }
+    if (!r->term.empty()) terms++;
+    // Hund's rules for the main groups; Pb is given in jj coupling
+    static const char* hund[] = {"2S1/2", "1S0", "2P\xC2\xB0" "1/2", "3P0", "4S\xC2\xB0" "3/2", "3P2", "2P\xC2\xB0" "3/2", "1S0"};
+    const int g = r->group, k = z == 2 ? 1 : g == 1 || g == 2 ? g - 1 : g >= 13 ? g - 11 : -1;
+    if (k >= 0 && z != 82 && !r->term.empty() && r->term != hund[k]) {
+      printf("FAIL: %s has the term %s, Hund's rules give %s\n", r->symbol.c_str(), r->term.c_str(), hund[k]); failures++;
+    }
+    // the largest rise in eV (not the ratio: a filled d shell blurs that) comes when the shell below the valence electrons opens
+    const int valence = g == 1 || g == 2 ? g : g >= 13 && g <= 14 ? g - 10 : 0;
+    if (z > 2 && z < 55 && valence && (int)r->further.size() == 4) {
+      double prev = r->ie1, best = 0; int at = 0;
+      for (int i = 0; i < 4; i++) {
+        if (r->further[i].ev - prev > best) { best = r->further[i].ev - prev; at = i + 1; }
+        prev = r->further[i].ev;
+      }
+      if (at != valence) { printf("FAIL: %s largest step after %d electrons, not %d\n", r->symbol.c_str(), at, valence); failures++; }
+    }
+  }
+  if (!terms) { printf("no IonisationLevels file: its values are NOT checked\n"); return; }
+  CHECK(d.get(24)->term == "7S3");
+  CHECK(d.get(29)->term == "2S1/2");
+  CHECK(d.get(46)->term == "1S0");
+  CHECK(d.get(26)->term == "5D4");
+}
+
+// Reading and layout, with made-up numbers in a folder of their own.
+static void checkLayout(const std::string& dir)
+{
+  const std::string el = dir + "/ElementData", lev = dir + "/IonisationLevels", den = dir + "/Densities";
+  std::ofstream(el) << "1|H|Hydrogen|1.008|1|1|1s1|-|2.20|13.6|-|0.31|1.20|-\n"
+                                  "2|He|Helium|4.0026|18|1|1s2|-|-|24.59|-|0.28|1.43|-\n";
+  std::remove(lev.c_str()); std::remove(den.c_str());
+  const std::string bare = ElementData(el).describe(1);
+  CHECK(bare.find("Ground-state term") == std::string::npos);
+  CHECK(bare.find("Further") == std::string::npos && bare.find("Density") == std::string::npos);
+  std::ofstream(lev) << "# made up\nH|2P\xC2\xB0" "3/2|20.1234,e30.5,c40\n";
+  std::ofstream(den) << "H|0.5|gas, 20 \xC2\xB0" "C, 1 atm\nHe|2.5|\n";
+  ElementData d(el);
+  const std::string h = d.describe(1), he = d.describe(2);
+  CHECK(h.find("Ground-state term: \xC2\xB2P\xC2\xB0\xE2\x82\x83/\xE2\x82\x82\n") != std::string::npos);
+  CHECK(h.find("\n  2nd   1942 kJ/mol (20.12 eV)\n  3rd   2943 kJ/mol (30.5 eV, estimated)\n"
+               "  4th   3859 kJ/mol (40 eV, calculated)\n") != std::string::npos);
+  CHECK(h.find("Density: 0.5 g/L (gas, 20 \xC2\xB0" "C, 1 atm)\n") != std::string::npos);
+  CHECK(he.find("Density: 2.5 g/cm\xC2\xB3\n") != std::string::npos);
+  CHECK(he.find("Ground-state term: \xE2\x80\x93\nCommon") != std::string::npos);
+  CHECK(ElementData::prettyTerm("(1/2,1/2)0") == "(1/2,1/2)\xE2\x82\x80");
+  std::remove(el.c_str()); std::remove(lev.c_str()); std::remove(den.c_str());
 }
 
 int main(int argc, char** argv)
@@ -77,6 +138,8 @@ int main(int argc, char** argv)
   CHECK(ElementData::prettyConfig("[Ar] 3d5 4s1") == "[Ar] 3d\xE2\x81\xB5 4s\xC2\xB9");
   CHECK(d.describe(26).find("Iron (Fe)") == 0);
   CHECK(d.describe(0).empty());
+  checkLevels(d);
+  if (argc > 2) checkLayout(argv[2]);
   if (failures) { printf("%d failures\n", failures); return 1; }
   printf("elementdata ok\n");
   return 0;

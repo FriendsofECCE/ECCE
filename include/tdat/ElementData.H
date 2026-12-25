@@ -13,6 +13,12 @@ struct IsotopeRecord {
   double mass, percent;          // u; natural abundance in %
 };
 
+struct IonisationStep {
+  double ev;
+  int decimals;                  // as given in the source, at most 2
+  char origin;                   // m measured, e estimated from measured data, c calculated
+};
+
 struct ElementRecord {
   int z;
   std::string symbol, name, config;
@@ -25,6 +31,10 @@ struct ElementRecord {
   double ionic;                  // angstrom, six-coordinate
   int ionicCharge;
   std::vector<std::pair<std::string, std::string> > couples;  // half-reaction, E in V
+  std::string term;              // ground level: "3P0", "2P\xC2\xB0" "1/2"; empty = not available
+  std::vector<IonisationStep> further;   // second ionisation energy and up
+  double density;                // g/cm3, for a gas g/L; negative = not available
+  std::string densityNote;       // "gas, 20 C, 1 atm" or empty
   std::vector<IsotopeRecord> isotopes;   // those found in nature, by mass number
 };
 
@@ -40,8 +50,11 @@ public:
   std::string describe(int z) const;
   // "[Ar] 3d5 4s1" with superscript digits.
   static std::string prettyConfig(const std::string& config);
+  // "2P\xC2\xB0" "3/2" with the multiplicity raised and J lowered.
+  static std::string prettyTerm(const std::string& term);
 private:
   std::vector<ElementRecord> p_rec;       // index z-1
+  bool p_hasLevels, p_hasDensity;         // false: that file is absent, its lines are left out
 };
 
 #endif
