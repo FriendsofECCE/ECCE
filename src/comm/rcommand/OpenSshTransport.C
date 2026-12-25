@@ -31,6 +31,11 @@
 #include "comm/DirectTransport.H"
 #include "util/PipeCloexec.H"
 
+// On Windows a file is text unless asked otherwise: each LF written becomes CR LF.
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
 namespace {
 
 std::string shQuote(const std::string& s)
@@ -1195,7 +1200,7 @@ bool OpenSshTransport::get(const std::string& remotePath, const std::string& loc
     return false;
   }
   mode_t mode = (mode_t)strtol(m.out.c_str(), 0, 8);
-  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY | O_CLOEXEC, 0600);
   if (out < 0) { error = "cannot write " + localPath + ": " + strerror(errno); return false; }
   TransportResult r = runWithData("cat < " + p + "\n", -1, out, 600);
   bool ok = r.status == 0 && r.error.empty();
