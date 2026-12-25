@@ -390,8 +390,10 @@ string storedStamp(const string& dir)
 
 bool isCurrent(const string& dir, const string& outputFile)
 {
-  const string have = storedStamp(dir);
-  return !have.empty() && have == stampOf(outputFile);
+  // A number behind the stamp marks a copy stored anew from the same output.
+  const string have = storedStamp(dir) + " ";
+  const string want = stampOf(outputFile);
+  return !want.empty() && have.compare(0, want.size() + 1, want + " ") == 0;
 }
 
 string annotation(const string& calcDir)

@@ -43,7 +43,12 @@ always parses.
   through ECCE (#1393, #1348).
 - A top-up replaces a shipped example whose `ecce:exampleStamp` is not the
   current `stored/stamp`, so re-storing an example reaches existing users; bump
-  `kExampleSetVersion` with it, or only File > Open Example Calculations
+  `kExampleSetVersion` with it. When only the stored copy changed and the
+  output did not, the hash is the same: write a number behind it by hand
+  (`1 <hash> <size> 2`, next time 3); `preparse.py` keeps that number. The
+  user's old copy is replaced only if its files in Parameters/ and Outputs/
+  equal the new ones or are absent, so a changed SetupParams does not get
+  through. Without the higher `kExampleSetVersion` only File > Open Example Calculations
   triggers the top-up. Only when the stored copy is current (a parse fallback
   would repeat at every top-up) and `StoredCalcCopy::untouched` says the user's
   copy is still ECCE's: stamped, no launch data, annotation, input and output
