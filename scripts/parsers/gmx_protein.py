@@ -37,6 +37,11 @@ METAL = ('pdb2gmx does not look at metals: it makes no bond to them and gives a 
          'Hydrogens in the file decide both (a Cys without one: with AMBER only).')
 
 
+def distance(p, q):
+    """math.dist, for Python before 3.8 on a compute machine."""
+    return math.sqrt(sum((a - b) ** 2 for a, b in zip(p, q)))
+
+
 def vectors(line):
     """The cell of a CRYST1 line, None when it is no real cell."""
     try:
@@ -171,7 +176,7 @@ def rewrite(text, ff, merge=True):
     def near(i, ref, limit):
         """Moves atom i by whole cells next to ref when only that brings it within the limit."""
         p = at(i)
-        d = math.dist(p, ref)
+        d = distance(p, ref)
         if d <= limit or not cell:
             return d
         ax, bx, by, cx, cy, cz = cell
@@ -182,7 +187,7 @@ def rewrite(text, ff, merge=True):
         x -= n2 * bx
         n1 = math.floor(x / ax + 0.5)
         s = (-n1 * ax - n2 * bx - n3 * cx, -n2 * by - n3 * cy, -n3 * cz)
-        if math.dist([q + t for q, t in zip(p, s)], ref) > limit:
+        if distance([q + t for q, t in zip(p, s)], ref) > limit:
             return d
         old = moved.get(i, (0, 0, 0))
         moved[i] = [q + t for q, t in zip(old, s)]
@@ -229,7 +234,7 @@ def rewrite(text, ff, merge=True):
         if r == 'LYS' and has(j, 'HZ1') + has(j, 'HZ2') + has(j, 'HZ3') == 2:
             return 'LYSN'
         if r == 'CYS' and turning and has(j, 'HB1', 'HB2', 'HB3') and not has(j, 'HG', 'HG1') and 'SG' in atoms[j]:
-            if not any(k != j and math.dist(at(atoms[j]['SG']), at(atoms[k]['SG'])) < BOND
+            if not any(k != j and distance(at(atoms[j]['SG']), at(atoms[k]['SG'])) < BOND
                        for k in range(len(keys)) if res(k) == 'CYS' and 'SG' in atoms[k]):
                 return 'CYM'
         return ''
@@ -258,7 +263,7 @@ def rewrite(text, ff, merge=True):
         return '{} {}{}'.format(res(j).strip(), number(j), chain(j).replace(' of', ''))
 
     def apart(j, a, k, b):
-        return math.dist(at(atoms[j][a]), at(atoms[k][b]))
+        return distance(at(atoms[j][a]), at(atoms[k][b]))
 
     unit, sulfur = [], []
     for j in range(len(keys)):
