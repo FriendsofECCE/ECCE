@@ -580,7 +580,8 @@
   </PropertyPanel>
 
   <!-- gmx tools on a GROMACS run's stored files (#877); isRelevant keeps it
-       to GROMACS tasks, GEOMTRACE only makes it listed. -->
+       to GROMACS tasks, GEOMTRACE or a Martini run's BEADTRACE only makes it
+       listed. -->
   <PropertyPanel>
     <name>MD Analysis</name>
     <group>Energies</group>
@@ -588,6 +589,7 @@
     <consumer>false</consumer>
     <allowPin>false</allowPin>
     <property name="GEOMTRACE"/>
+    <property name="BEADTRACE"/>
   </PropertyPanel>
 
   <PropertyPanel>
