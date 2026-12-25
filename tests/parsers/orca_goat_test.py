@@ -90,22 +90,52 @@ try:
                                key=lambda pair: pair[1].begin_line):
         text = run_parser(SCRIPTS, entry, block, (".", "Conformer Search (GOAT)", "SE", "GFN2-xTB", "0"))[0]
         values["GEOMTRACE"] += text.count("key: GEOMTRACE")
+        if "key: GEOMTRACE" in text:
+            last = re.findall(r"^\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", text, re.M)
         for key in ("CONFREL", "TE"):
             values[key] += [float(x) for x in re.findall(r"key: %s\n.*?values:\s*(\S+)" % key, text, re.S)]
     with open(FIXTURE + ".out") as f:
         table = [float(x) for x in re.findall(r"^\s+\d+\s+(\d\.\d{3})\s+1\s+\d+\.\d+\s+\d+\.\d+\s*$", f.read(), re.M)]
     check(len(table) == 5 and values["GEOMTRACE"] == 5, "5 structures (%d), the first optimisation left out" % values["GEOMTRACE"])
-    check(len(values["CONFREL"]) == 5 and all(abs(a - b) < 0.002 for a, b in zip(values["CONFREL"], table)),
+    check(len(values["CONFREL"]) == 5 and all(abs(a - b) < 0.002 for a, b in zip(values["CONFREL"][::-1], table)),
           "relative energies %s" % values["CONFREL"])
     check(values["TE"] and abs(values["TE"][-1] + 14.558596) < 1e-5, "the energy is the lowest conformer's: %s" % values["TE"])
-    # An ordinary job with an old ensemble file beside it gets nothing.
-    with open(os.path.join(work, "orca.orcain"), "w") as f:
-        f.write("! HF-3c Opt\n")
-    size = os.path.getsize(out)
-    subprocess.run(["sh", "-c", stub.orcaEnsemble()], cwd=work)
-    check(os.path.getsize(out) == size, "other run types append nothing")
+    # What the program takes as the final structure: the trace's last frame.
+    with open(FIXTURE + ".finalensemble.xyz") as f:
+        lowest = [[round(float(x), 5) for x in line.split()[1:]] for line in f.read().splitlines()[2:14]]
+    last = [[round(float(x), 5) for x in row] for row in last]
+    check(values["CONFREL"][-1] == 0 and len(last) == 12 and
+          all(abs(a - b) < 2e-5 for r, s in zip(last, lowest) for a, b in zip(r, s)),
+          "the last frame is the lowest conformer")
 finally:
     shutil.rmtree(work, ignore_errors=True)
+
+# The whole job script: the search's lines are in a GOAT job and in no other.
+if os.name != "nt":
+    import pathlib
+    import gensub_parity_test as parity
+    root = pathlib.Path(tempfile.mkdtemp(prefix="ecce-goat-"))
+    try:
+        def script(name, route, config=b""):
+            case = dict(name=name, stage="A", config=config, files={}, env={},
+                        argv="-c ORCA -H host -Q Shell -n 2 -r /run -i input.inp -o output.out".split(),
+                        params=b"", deck=route + b"\n* xyz 0 1\nHe 0 0 0\n*\n")
+            got = parity.run(case, parity.REPO / "scripts/gensub", root / name)
+            check(got["rc"] == 0 and got["files"], "gensub writes a script: " + name)
+            return "\n".join(p.read_text(errors="replace") for p in sorted((root / name).iterdir())
+                             if p.is_file() and p.name in got["files"])
+        for name, route in (("goat", b"! XTB2 GOAT"), ("entropy", b"!goat-entropy XTBFF")):
+            s = script(name, route)
+            check("XTBEXE" in s and "rm -f input.inp.finalensemble.xyz" in s and "ECCE-ORCA-CONFORMER" in s,
+                  "  with the search's lines")
+        s = script("command", b"! XTB2 GOAT", b"orcacommand: /x/orca input.inp > output.out\nxtb: /y/xtb\n")
+        check("ECCE-ORCA-CONFORMER" in s and 'XTBEXE="/y/xtb"' in s, "  also with a site's own command")
+        for name, route in (("opt", b"! HF-3c Opt"), ("title", b"! HF-3c Opt\n# the goat molecule"),
+                            ("irc", b"! HF-3c IRC # after GOAT")):
+            s = script(name, route)
+            check("XTBEXE" not in s and "finalensemble" not in s and "ECCE-ORCA-CONFORMER" not in s, "  without them")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 print("PASS" if not failures else "FAIL %d" % failures)
 sys.exit(1 if failures else 0)
