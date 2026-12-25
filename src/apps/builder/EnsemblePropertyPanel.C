@@ -641,10 +641,7 @@ void EnsemblePropertyPanel::refresh()
   if (!p_table) return;
   p_pocketFragment = 0;   // new data: apply the pocket styles in full again
   clearOverlay();
-  p_geometry.clear();
-  p_refReady = false;
-  p_contacts.clear();
-  p_inputRead = false;
+  p_pose.reset();
   p_thumbnails.clear();
   p_imageIndex.clear();
   p_images->RemoveAll();
@@ -808,11 +805,11 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
     }
     if (p_rmsdCol >= 0) {
       auto *self = const_cast<EnsemblePropertyPanel*>(this);
-      self->ensureReference();
+      const ResidueContacts::Reference& ref = self->pose().reference();
       string cell = self->rmsdCell(m.rank);
-      const string status = p_ref.ok ? "in place, atom order as docked, no symmetry correction"
-                                     : p_ref.why;
-      fprintf(out, ",%s,\"%s\"", p_ref.ok ? cell.c_str() : "", status.c_str());
+      const string status = ref.ok ? "in place, atom order as docked, no symmetry correction"
+                                   : ref.why;
+      fprintf(out, ",%s,\"%s\"", ref.ok ? cell.c_str() : "", status.c_str());
       const ResidueContacts::Result& c = self->contactsFor(m.rank);
       fprintf(out, ",\"%s\",%d", self->contactCell(m.rank).c_str(), c.total);
     }
@@ -1265,51 +1262,24 @@ wxColour memberColour(size_t i)
 const int thumbWidth = 72, thumbHeight = 56;
 }
 
+//  One reader for the whole panel, so the rank the table sorts by is also the
+//  rank the pictures and the contacts use.  The reference is the member the
+//  table first held -- the best pose -- and re-sorting does not move it: it
+//  only fixes the atom order everything else is read in.
+PoseData& EnsemblePropertyPanel::pose()
+{
+  if (!p_pose)
+    p_pose.reset(new PoseData(dynamic_cast<PropertyTask*>(getCalculation())));
+  if (p_pose->referenceRank() <= 0 && !p_members.empty())
+    p_pose->referenceRank(p_members.front().rank);
+  return *p_pose;
+}
+
+
 const EnsemblePropertyPanel::Geometry& EnsemblePropertyPanel::geometry(int rank)
 {
-  auto found = p_geometry.find(rank);
-  if (found != p_geometry.end()) return found->second;
   Timed timed("geometry", rank);
-  Geometry g;
-  string why;
-  PropertyTask *task = dynamic_cast<PropertyTask*>(getCalculation());
-  const string spec = "c" + std::to_string(rank);
-  const int frame = ScanPoint::frame(task, spec, why);
-  PropTSVecTable *trace = dynamic_cast<PropTSVecTable*>(getCalculation()->getProperty("GEOMTRACE"));
-  std::unique_ptr<Fragment> f;
-  // Row labels carry the ensemble's own elements (including added protons).
-  // Use cached property data so generating 200 pictures does not fetch the
-  // calculation's input fragment from the data server 200 times.
-  if (trace && frame >= 0 && trace->rowLabels() &&
-      trace->rowLabels()->size() * 3 == trace->values(frame).size()) {
-    TPerTab pt;
-    f.reset(new Fragment);
-    const vector<double>& xyz = trace->values(frame);
-    const vector<string>& labels = *trace->rowLabels();
-    for (size_t i = 0; i < labels.size(); i++) {
-      const size_t dash = labels[i].find('-');
-      const string el = dash == string::npos ? labels[i] : labels[i].substr(dash+1);
-      if (!pt.isValid(el)) { f.reset(); break; }
-      f->addAtom(el, &xyz[3*i]);
-    }
-  }
-  if (!f) f.reset(ScanPoint::fragment(task, spec, why));
-  if (f) {
-    {
-      Timed bonds("geometry.addCovalentBonds", f->numAtoms());
-      f->deleteAllBonds();
-      f->addCovalentBonds();
-    }
-    for (int i = 0; i < f->numAtoms(); i++) {
-      const TAtm *a = f->atomRef(i);
-      g.elements.push_back(a->atomicNumber());
-      for (int k = 0; k < 3; k++) g.xyz.push_back(a->coordinates()[k]);
-    }
-    std::unique_ptr<vector<TBond*> > bonds(f->bonds());
-    for (const TBond *b : *bonds)
-      g.bonds.push_back(std::make_pair(b->atom1()->index(), b->atom2()->index()));
-  }
-  return p_geometry.emplace(rank, std::move(g)).first->second;
+  return pose().geometry(rank);
 }
 
 SoSeparator *EnsemblePropertyPanel::molecule(const Geometry& g,
@@ -1644,78 +1614,20 @@ bool EnsemblePropertyPanel::isVina(IPropCalculation *calc)
 vector<int> EnsemblePropertyPanel::ligandAtoms()
 {
   Timed timed("ligandAtoms");
-  vector<int> out;
-  ICalculation *ic = dynamic_cast<ICalculation*>(getCalculation());
-  GUIValues *g = ic ? ic->guiparams() : 0;
-  GUIValue *v = g ? g->get("ES.Runtype.Docking.LigandAtoms") : 0;
-  string spec = v ? v->getValueAsString() : "";
-  delete g;
-  //  The deck the job ran carries the split ai.vina actually made
-  //  (#| LIGAND_ATOMS=), which beats re-deriving it from the poses: a tight
-  //  contact or a metal ion fuses the ligand into the receptor there (#1409).
-  bool fromDeck = false;
-  if (spec.empty() && ic) {
-    if (!p_deckRead) {
-      p_deckRead = true;
-      std::unique_ptr<std::istream> in(ic->getDataFile(JCode::PRIMARY_INPUT));
-      for (string line; in && std::getline(*in, line); )
-        if (line.compare(0, 16, "#| LIGAND_ATOMS=") == 0) {
-          p_deckLigand = line.substr(16);
-          while (!p_deckLigand.empty() &&
-                 (p_deckLigand.back() == '\r' || p_deckLigand.back() == ' '))
-            p_deckLigand.erase(p_deckLigand.size() - 1);
-          break;
-        }
-    }
-    spec = p_deckLigand;
-    fromDeck = !spec.empty();
-  }
-  if (p_members.empty()) return out;
-  // The poses carry no residue names; the stored input fragment has them in
-  // the job's atom order, which is what ai.vina split.  Without it (or when
-  // its atoms differ, e.g. added protons) the element and size rules apply.
-  const Geometry& geo = geometry(p_members.front().rank);
-  const int n = (int)geo.elements.size();
-  vector<DockSplitAtom> atoms(n);
-  for (int i = 0; i < n && 3 * i + 2 < (int)geo.xyz.size(); i++) {
-    atoms[i].element = TPerTab().atomicSymbol(geo.elements[i]);
-    atoms[i].x = geo.xyz[3*i]; atoms[i].y = geo.xyz[3*i+1]; atoms[i].z = geo.xyz[3*i+2];
-  }
-  if (!p_inputRead) {
-    p_inputRead = true;
-    p_inputAtoms.clear();
-    std::unique_ptr<Fragment> in(getCalculation() ? getCalculation()->fragment() : 0);
-    for (int i = 0; in && i < in->numAtoms(); i++) {
-      TAtm *at = in->atomRef(i);
-      DockSplitAtom a;
-      a.element = at->atomicSymbol();
-      if (Residue *r = at->getResidue()) {
-        a.resName = r->name();
-        a.resNum = std::to_string(at->residueNumber());
-        a.chain = string(1, r->chain());
-      }
-      p_inputAtoms.push_back(a);
-    }
-  }
-  string why;
-  if (p_inputAtoms.empty()) why = "the stored input fragment is unavailable";
-  const bool resid = !p_inputAtoms.empty() && DockSplit::applyResidues(atoms, p_inputAtoms, &why);
-  p_ligandRoute = fromDeck ? "stored deck"
-                : !spec.empty() ? "stored field"
-                : resid ? "residue-aware split"
-                : "fallback (element and size rules): " + why;
-  if (!resid && spec.empty())
+  PoseData& p = pose();
+  const vector<int>& lig = p.ligandAtoms();
+  if (p.ligandGuessed() && !p_ligandWarned) {
+    p_ligandWarned = true;
     fprintf(stderr, "[panel] Poses ligand: no residues for the split, so it may differ "
-            "from the molecule the job docked: %s\n", why.c_str());
-  DockSplitResult r = DockSplit::split(atoms, spec);
-  return r.ok ? r.ligand : out;
+            "from the molecule the job docked: %s\n", p.ligandRoute().c_str());
+  }
+  return lig;
 }
 
 std::string EnsemblePropertyPanel::ligandInfo()
 {
-  p_ligandRoute.clear();
   const vector<int> lig = ligandAtoms();
-  return "atoms=" + DockSplit::ranges(lig) + " route=" + p_ligandRoute;
+  return "atoms=" + DockSplit::ranges(lig) + " route=" + pose().ligandRoute();
 }
 
 void EnsemblePropertyPanel::setPocketView(bool on)
@@ -1896,116 +1808,24 @@ void EnsemblePropertyPanel::fitPocketCamera(const vector<const double*>& atoms)
 }
 
 // ---- RMSD to the input and contacting residues (#1294) -------------------
-
-namespace {
-// The deck's box is what the run searched; before a launch the stored settings are.
-ResidueContacts::Box searchBox(ICalculation *ic)
-{
-  ResidueContacts::Box box;
-  static const char *const keys[6] = {"center_x", "center_y", "center_z",
-                                      "size_x", "size_y", "size_z"};
-  double v[6];
-  int found = 0;
-  std::unique_ptr<std::istream> in(ic->getDataFile(JCode::PRIMARY_INPUT));
-  if (in) for (string line; std::getline(*in, line); )
-    for (int k = 0; k < 6; k++)
-      if (line.compare(0, strlen(keys[k]), keys[k]) == 0 && line.find('=') != string::npos) {
-        v[k] = atof(line.c_str() + line.find('=') + 1);
-        found |= 1 << k;
-      }
-  if (found != 63) {
-    std::unique_ptr<GUIValues> g(ic->guiparams());
-    auto num = [&](const char *key, double& out) {
-      GUIValue *x = g ? g->get(string("ES.Runtype.Vina.") + key) : 0;
-      if (!x || x->getValueAsString().empty()) return false;
-      out = atof(x->getValueAsString().c_str());
-      return true;
-    };
-    GUIValue *autoBox = g ? g->get("ES.Runtype.Vina.BoxAuto") : 0;
-    const bool manual = autoBox && autoBox->getValueAsString() == "0";
-    found = 0;
-    static const char *const names[6] = {"BoxCenterX", "BoxCenterY", "BoxCenterZ",
-                                         "BoxSizeX", "BoxSizeY", "BoxSizeZ"};
-    if (manual)
-      for (int k = 0; k < 6; k++) if (num(names[k], v[k])) found |= 1 << k;
-  }
-  if (found == 63) {
-    box.valid = true;
-    for (int k = 0; k < 3; k++) { box.centre[k] = v[k]; box.size[k] = v[k + 3]; }
-  }
-  return box;
-}
-}
-
-// Fetched once: the input fragment is a data-server round trip (see geometry()).
-void EnsemblePropertyPanel::ensureReference()
-{
-  if (p_refReady) return;
-  p_refReady = true;
-  p_ref = ResidueContacts::Reference();
-  p_inElements.clear(); p_inXyz.clear(); p_inResidueOf.clear(); p_inResidues.clear();
-  p_inNames.clear(); p_inBonds.clear();
-  p_multiChain = false;
-  if (p_members.empty()) { p_ref.why = "the pose and the input structure do not have matching atoms"; return; }
-  ICalculation *ic = dynamic_cast<ICalculation*>(getCalculation());
-  std::unique_ptr<Fragment> in(getCalculation()->fragment());
-  if (in) {
-    std::map<const Residue*, int> index;
-    std::set<char> chains;
-    for (int i = 0; i < in->numAtoms(); i++) {
-      const TAtm *a = in->atomRef(i);
-      p_inElements.push_back(a->atomicNumber());
-      string nm = a->atomName();
-      nm.erase(std::remove(nm.begin(), nm.end(), ' '), nm.end());
-      p_inNames.push_back(nm);
-      for (int k = 0; k < 3; k++) p_inXyz.push_back(a->coordinates()[k]);
-      const Residue *r = a->getResidue();
-      int ri = -1;
-      if (r) {
-        auto f = index.find(r);
-        if (f == index.end()) {
-          ResidueContacts::Residue x;
-          x.name = r->name();
-          while (!x.name.empty() && x.name.back() == ' ') x.name.pop_back();
-          x.number = r->number(); x.chain = r->chain();
-          chains.insert(x.chain);
-          f = index.insert(std::make_pair(r, (int)p_inResidues.size())).first;
-          p_inResidues.push_back(x);
-        }
-        ri = f->second;
-      }
-      p_inResidueOf.push_back(ri);
-    }
-    p_multiChain = chains.size() > 1;
-    std::unique_ptr<IBondList> bl(in->bondIndices());
-    for (size_t b = 0; bl && b < bl->mnumBonds; b++) {
-      ResidueContacts::LigandBond lb;
-      lb.i = bl->matomIndices[2*b]; lb.j = bl->matomIndices[2*b+1]; lb.order = bl->mbondOrders[b];
-      p_inBonds.push_back(lb);
-    }
-  }
-  const Geometry& pose = geometry(p_members.front().rank);
-  p_ref = ResidueContacts::inputReference(ic ? searchBox(ic) : ResidueContacts::Box(),
-                                          p_inElements, p_inXyz, pose.elements, ligandAtoms());
-  if (!p_ref.ok && p_ref.atoms.empty() && p_ref.why.empty())
-    p_ref.why = "the pose and the input structure do not have matching atoms";
-}
+//  The reading itself is PoseData's (#1373); what is left here is the wording.
 
 static const char *const kEmDash = "\xe2\x80\x94";
 
 string EnsemblePropertyPanel::rmsdCell(int rank)
 {
-  ensureReference();
-  if (!p_ref.ok) return kEmDash;
+  const ResidueContacts::Reference& ref = pose().reference();
+  if (!ref.ok) return kEmDash;
   char buf[32];
-  snprintf(buf, sizeof buf, "%.2f", ResidueContacts::rmsdInPlace(p_ref, geometry(rank).xyz, p_inXyz));
+  snprintf(buf, sizeof buf, "%.2f",
+           ResidueContacts::rmsdInPlace(ref, geometry(rank).xyz, pose().inputXyz()));
   return buf;
 }
 
 string EnsemblePropertyPanel::rmsdTip(int rank)
 {
-  ensureReference();
-  if (!p_ref.ok) return p_ref.why;
+  const ResidueContacts::Reference& ref = pose().reference();
+  if (!ref.ok) return ref.why;
   return "Heavy atoms of the ligand, measured in place in the receptor frame with no "
          "fitting, against the input structure. Atom order as docked; no symmetry "
          "correction, so a symmetric ring flip reads higher than it is.";
@@ -2013,21 +1833,8 @@ string EnsemblePropertyPanel::rmsdTip(int rank)
 
 const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
 {
-  auto f = p_contacts.find(rank);
-  if (f != p_contacts.end()) return f->second;
-  ensureReference();
-  ResidueContacts::Result r;
-  const Geometry& g = geometry(rank);
-  if (g.elements == p_inElements) {
-    // Charges from the stored bonding, as the stored fragment carries no formal charge.
-    const vector<int> lig = ligandAtoms();
-    const ResidueContacts::Charges ch = ResidueContacts::makeCharges(
-        g.elements, p_inNames, p_inResidueOf, p_inResidues, lig, p_inBonds);
-    r = ResidueContacts::ligandContactsAddingH(g.elements, g.xyz, p_inResidueOf, p_inResidues,
-          p_inNames, lig, HydrogenBondsCmd::maxDistance(), HydrogenBondsCmd::maxAngle(),
-          ResidueContacts::kDistance, &ch, &p_inBonds);
-  }
-  return p_contacts[rank] = r;
+  return pose().contacts(rank, HydrogenBondsCmd::maxDistance(),
+                         HydrogenBondsCmd::maxAngle());
 }
 
 std::vector<string> EnsemblePropertyPanel::contactTokens(int rank)
@@ -2036,7 +1843,7 @@ std::vector<string> EnsemblePropertyPanel::contactTokens(int rank)
   std::vector<string> out;
   for (const ResidueContacts::Contact& c : r.shown) {
     string t;
-    if (p_multiChain && c.residue.chain != ' ') t = string(1, c.residue.chain) + ":";
+    if (pose().multiChain() && c.residue.chain != ' ') t = string(1, c.residue.chain) + ":";
     t += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
          (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "") +
          (c.piStack ? "=" : "") + (c.cationPi ? "^" : "") + (c.halogen ? "x" : "");
@@ -2137,10 +1944,10 @@ string EnsemblePropertyPanel::contactStatus(int rank)
 
 string EnsemblePropertyPanel::rmsdInfo()
 {
-  ensureReference();
-  string out = string("reference=") + (p_ref.ok ? "yes" : "no");
-  out += " why=" + (p_ref.ok ? string("in place, no symmetry correction") : p_ref.why);
-  out += " heavy=" + std::to_string(p_ref.atoms.size());
+  const ResidueContacts::Reference& ref = pose().reference();
+  string out = string("reference=") + (ref.ok ? "yes" : "no");
+  out += " why=" + (ref.ok ? string("in place, no symmetry correction") : ref.why);
+  out += " heavy=" + std::to_string(ref.atoms.size());
   if (!p_members.empty()) {
     int first = p_members.front().rank;
     for (const Member& m : p_members) first = std::min(first, m.rank);
@@ -2224,7 +2031,7 @@ void EnsemblePropertyPanel::wrapNotes()
 void EnsemblePropertyPanel::updateRefNote()
 {
   if (!p_refNoteBox || p_members.empty()) return;
-  ensureReference();
+  const ResidueContacts::Reference& ref = pose().reference();
   const int rank = p_selRank > 0 ? p_selRank : p_members.front().rank;
   const ResidueContacts::Result& r = contactsFor(rank);
 
@@ -2232,7 +2039,7 @@ void EnsemblePropertyPanel::updateRefNote()
   // single paragraph the count, the legend and three caveats could not be told
   // apart in a dock-wide column (#1417).
   std::vector<std::pair<string, string> > lines;   // label + text, tooltip
-  if (p_ref.ok)
+  if (ref.ok)
     lines.push_back(std::make_pair(
         string("RMSD to input: in place, no symmetry correction"),
         string("Measured where the poses lie, atom order as docked: they are not "
@@ -2240,13 +2047,12 @@ void EnsemblePropertyPanel::updateRefNote()
                "symmetric group reads higher than it is.")));
   else
     lines.push_back(std::make_pair(string("RMSD to input: not shown"),
-                                   "No reference structure: " + p_ref.why + "."));
+                                   "No reference structure: " + ref.why + "."));
 
   //  Which ligand the numbers below are about.  Said only when it had to be
   //  guessed from the poses: the contacts, the RMSD and the pocket view all
   //  rest on that guess, and it used to be reported on stderr alone (#1409).
-  if (p_ligandRoute.empty()) (void)ligandAtoms();
-  if (p_ligandRoute.compare(0, 8, "fallback") == 0)
+  if (pose().ligandGuessed())
     lines.push_back(std::make_pair(
         string("Ligand: guessed from the poses, not taken from the run"),
         "The run's own ligand atoms could not be read, so the ligand was "

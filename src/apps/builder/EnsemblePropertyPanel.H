@@ -1,6 +1,7 @@
 #ifndef ENSEMBLEPROPERTYPANEL_H_
 #define ENSEMBLEPROPERTYPANEL_H_
 
+#include <memory>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@
 #include <wx/timer.h>
 #include "dock/DockSplit.H"
 #include "inv/SbLinear.H"
+#include "dock/PoseData.H"
 #include "dock/ResidueContacts.H"
 
 #include "GeomTracePropertyPanel.H"
@@ -159,7 +161,6 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     void showPocket();
 
     // Per-pose RMSD to the input and contacting residues (docking only, #1294).
-    void ensureReference();
     std::string rmsdCell(int rank);
     std::string rmsdTip(int rank);
     const ResidueContacts::Result& contactsFor(int rank);
@@ -187,26 +188,19 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::string pickFolder();
     void updateSelection();
     void clearOverlay();
-    struct Geometry {
-      std::vector<double> xyz;
-      std::vector<int> elements;
-      std::vector<std::pair<int,int> > bonds;
-    };
+    typedef PoseData::Geometry Geometry;
+    //  Every read of the stored poses -- geometries, the ligand atoms, the
+    //  reference and the contacts -- goes through this one object (#1373),
+    //  which a comparison over a whole series uses as well.
+    PoseData& pose();
     const Geometry& geometry(int rank);
     SoSeparator *molecule(const Geometry& g, const std::vector<double>& xyz,
                            const wxColour *colour = NULL, bool lit = false);
     bool makeThumbnail(int rank);
     void thumbnailBatch();
 
-    bool p_refReady = false;
-    ResidueContacts::Reference p_ref;
-    std::vector<int> p_inElements, p_inResidueOf;
-    std::vector<double> p_inXyz;
-    std::vector<ResidueContacts::Residue> p_inResidues;
-    std::vector<std::string> p_inNames;
-    std::vector<ResidueContacts::LigandBond> p_inBonds;   // stored input fragment's bonds
-    bool p_multiChain = false;
-    std::map<int, ResidueContacts::Result> p_contacts;
+    std::unique_ptr<PoseData> p_pose;
+    bool p_ligandWarned = false;   // the guessed-ligand warning is said once
     int p_rmsdCol = -1, p_contactCol = -1;   // -1: not a docking table
     int p_hostGuestCol = -1;                 // -1: no host and guest
     static int s_contactWidth;               // the user's Contacts width, this session
@@ -232,14 +226,6 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::string p_pickScratch;   // removed with the panel
     std::vector<int> p_selection;
     std::vector<std::string> p_fits;
-    std::map<int, Geometry> p_geometry;
-    // The input fragment's elements and residues, read once for ligandAtoms().
-    std::vector<DockSplitAtom> p_inputAtoms;
-    bool p_inputRead = false;
-    //  The run's own ligand atom list, from the stored deck (#1409).
-    std::string p_deckLigand;
-    bool p_deckRead = false;
-    std::string p_ligandRoute;
     std::map<int, wxBitmap> p_thumbnails;
     bool p_population = true;
     bool p_pocket = true;
