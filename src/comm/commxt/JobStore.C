@@ -127,6 +127,9 @@ typedef struct
 // Each named file's size on the compute host, from the monitor's file
 // message (-1 or absent: an older monitor that does not send it).
 static std::map<string, long long> gHostSize;
+// The sizes were read from the run folder after the job ended, so they also
+// hold for a file that the code rewrote or removed after the monitor's message.
+static bool gHostSizeFinal = false;
 static bool copyOutputs(const vector<string>& files, const string& calcdir,
                         string& err);
 
@@ -2136,6 +2139,32 @@ static bool copyOutputs(const vector<string>& files, const string& calcdir,
 }
 
 
+// The sizes in the run folder now, of the files the patterns match, over the
+// monitor's login; no new login is made for it.  False: the host was not asked.
+static bool askHostSizes(const vector<string>& patterns)
+{
+  if (remoteconn == (RCommand*)0 || !remoteconn->isOpen()) return false;
+  string list;
+  for (size_t i = 0; i < patterns.size(); i++)
+    list += " " + RCommand::quoteGlob(patterns[i]);
+  string out;
+  std::map<string, long long> sizes;
+  if (!remoteconn->execout(
+          OutputCopyCheck::sizesScript(RCommand::quotePath(cpRemoteDir), list),
+          out, "", 60) ||
+      !OutputCopyCheck::readSizes(out, sizes))
+    return false;
+  // A main output that the monitor saw and that is gone now is still missed.
+  TypedFile main;
+  calculation->getDataFile(JCode::PRIMARY_OUTPUT, main);
+  std::map<string, long long>::const_iterator h = gHostSize.find(main.name());
+  if (h != gHostSize.end()) sizes.insert(*h);
+  gHostSize.swap(sizes);
+  gHostSizeFinal = true;
+  return true;
+}
+
+
 // wNN_<file>: one window of a job that runs all umbrella windows.
 static bool isWindowResult(const string& name)
 {
@@ -2145,14 +2174,15 @@ static bool isWindowResult(const string& name)
 }
 
 
-// Whether a finished window's file is still shorter than on the host after the
-// second copy: then it is named in the calculation's status and not stored,
-// and an earlier copy stays only when it is whole.  Only these files: they are
-// written once, before their size is sent, while another code may rewrite or
-// remove a log or restart file in between, and its job would end Incomplete.
+// Whether a file is still shorter than on the host after the second copy: then
+// it is named in the calculation's status and not stored, and an earlier copy
+// stays only when it is whole.  With only the monitor's sizes this holds for a
+// finished window's files alone: they are written once, while another code may
+// rewrite or remove a file after its size was sent.
 static bool arrivedShort(const string& name)
 {
-  if (!isWindowResult(name) || !UmbrellaWindows::runsAll(calculation)) return false;
+  if (!gHostSizeFinal &&
+      (!isWindowResult(name) || !UmbrellaWindows::runsAll(calculation))) return false;
   std::map<string, long long>::const_iterator h = gHostSize.find(name);
   if (h == gHostSize.end() || h->second < 0) return false;
   const long long host = h->second;
@@ -2337,19 +2367,30 @@ void interactGetFiles(void)
   logMessage("Benchmark", "After file copy of output files");
 
   // A copy that "succeeded" has still been seen to leave a named output
-  // missing or shorter than on the host: check each against the size the
-  // monitor sent, copy the short ones again once, and log what is left.
-  if (status) {
+  // missing or shorter than on the host, and one file that cannot be read ends
+  // the copy of all after it: check each, copy the short ones again once.
+  if (cpImportDir.empty() && !gReparse) {
+    vector<string> patterns;
+    for (size_t k = 0; k < allFiles.size(); k++)
+      patterns.push_back(allFiles[k].substr(cpRemoteDir.size() + 1));
+    const bool asked = askHostSizes(patterns);
     vector<string> again;
-    for (fi = filesToGet.list; fi; fi = fi->next) {
-      std::map<string, long long>::const_iterator h = gHostSize.find(fi->fileName);
-      long long host = h == gHostSize.end() ? -1 : h->second;
-      long long local = OutputCopyCheck::localSize(calcdir + "/" + fi->fileName);
-      if (!OutputCopyCheck::copyIsShort(local, host)) continue;
-      string full = cpRemoteDir + "/" + fi->fileName;
-      bool dup = false;
-      for (size_t k = 0; k < again.size(); k++) dup = dup || again[k] == full;
-      if (!dup) again.push_back(full);
+    if (asked) {
+      for (const auto& h : gHostSize)
+        if (OutputCopyCheck::copyIsShort(
+                OutputCopyCheck::localSize(calcdir + "/" + h.first), h.second))
+          again.push_back(cpRemoteDir + "/" + h.first);
+    } else if (status) {
+      for (fi = filesToGet.list; fi; fi = fi->next) {
+        std::map<string, long long>::const_iterator h = gHostSize.find(fi->fileName);
+        long long host = h == gHostSize.end() ? -1 : h->second;
+        long long local = OutputCopyCheck::localSize(calcdir + "/" + fi->fileName);
+        if (!OutputCopyCheck::copyIsShort(local, host)) continue;
+        string full = cpRemoteDir + "/" + fi->fileName;
+        bool dup = false;
+        for (size_t k = 0; k < again.size(); k++) dup = dup || again[k] == full;
+        if (!dup) again.push_back(full);
+      }
     }
     if (!again.empty()) {
       string names;
@@ -2358,8 +2399,25 @@ void interactGetFiles(void)
       logErr("File Copy", "Copied back missing or shorter than on the "
              "compute host, copying again:" + names);
       string err2;
-      if (!copyOutputs(again, calcdir, err2))
-        logErr("File Copy", "The second copy failed: " + err2);
+      if (!asked) {
+        if (!copyOutputs(again, calcdir, err2))
+          logErr("File Copy", "The second copy failed: " + err2);
+      } else {
+        // One by one, on the login that just answered.
+        for (size_t k = 0; k < again.size() && remoteconn->isOpen(); k++) {
+          const vector<string> one(1, again[k]);
+          if (!(remoteconn->sshBackend() != "" ?
+                    remoteconn->copyOnLogin(false, one, calcdir, err2) :
+                    remoteconn->shellget(one, calcdir)))
+            logErr("File Copy", "The second copy of " + again[k] + " failed" +
+                   (err2.empty() ? "" : ": " + err2));
+        }
+      }
+    }
+    if (!status && asked) {
+      // What arrived whole is stored below, what did not is named.
+      logErr("File Copy", "The copy of the output files failed: " + copyErrMessage);
+      status = true;
     }
   }
 
@@ -2412,6 +2470,9 @@ void interactGetFiles(void)
       copyfile.close();
     }
     logErr("File Copy", errMsg);
+    if (cpImportDir.empty())
+      noteNotStored("the output files",
+                    "the copy from " + cpServerName + " failed");
 
     return;
   }
@@ -2432,7 +2493,8 @@ void interactGetFiles(void)
                     fi->fileName.c_str(), true);
     }
 
-    if (fi->dbStoreName && !arrivedShort(fi->fileName)) {
+    if ((fi->dbStoreName || fi->dbStoreContents) &&
+        !arrivedShort(fi->fileName) && fi->dbStoreName) {
       // store file name in database
       calcPutOutFileName(fi->fileName, fi->parseType);
     }
@@ -2450,6 +2512,7 @@ void interactGetFiles(void)
     if (!localconn->execout(string("\\ls -d -- ") + pattern, lsout)) return;
     StringTokenizer files(lsout, "\n\r");
     while (!(fileName=files.next()).empty()) {
+      if (arrivedShort(fileName)) continue;
       calcPutOutFileName(fileName, "");
       storedExtra += " " + fileName;
     }
@@ -2459,6 +2522,14 @@ void interactGetFiles(void)
   storeMatches("*.pdos");
   storeMatches("results.h5");
   mdAnalysisFallback(parsedMd);
+  // A file of these patterns that did not arrive at all is in no local list.
+  if (gHostSizeFinal)
+    for (const auto& h : gHostSize) {
+      bool named = false;
+      for (fi = filesToGet.list; fi && !named; fi = fi->next)
+        named = fi->fileName == h.first;
+      if (!named) (void)arrivedShort(h.first);
+    }
 
   //  The auxiliary output a code asks to keep (ORCA's .gbw).  Only a
   //  file that really arrived is stored; a failed job may leave none.
@@ -2467,13 +2538,13 @@ void interactGetFiles(void)
     string retain;
     string only;
     if (jc != 0 && jc->get_string("RetainOutputFile", only) && !only.empty()) {
-      if (localconn->exists(tmpStorage + "/" + only))
+      if (!arrivedShort(only) && localconn->exists(tmpStorage + "/" + only))
         calcPutOutFileName(only, "");
     } else if (jc != 0 && jc->get_string("RetainAuxiliaryOutput", retain) &&
         retain == "yes") {
       vector<TypedFile> aux = jc->getCodeFiles(JCode::AUXILIARY_OUTPUT);
       for (size_t a = 0; a < aux.size(); a++) {
-        if (!aux[a].name().empty() &&
+        if (!aux[a].name().empty() && !arrivedShort(aux[a].name()) &&
             localconn->exists(tmpStorage + "/" + aux[a].name()))
           calcPutOutFileName(aux[a].name(), "");
       }

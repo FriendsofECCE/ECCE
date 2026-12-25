@@ -8386,6 +8386,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_silent_host_catchup PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # An output file that cannot be copied back is named, not Complete.
+  add_test(NAME launch_copy_back_short
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/copy_back_short_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_copy_back_short PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # A Reconnect that cannot fetch the results again keeps the stored ones.
   add_test(NAME launch_reconnect_keeps_results
            COMMAND ${PYTHON3_EXECUTABLE}

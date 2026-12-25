@@ -12,6 +12,7 @@
 #include <sstream>
 #include "util/Filesystem.H"
 #include <string>
+#include <map>
 #include <system_error>
 
 namespace OutputCopyCheck {
@@ -61,6 +62,42 @@ inline bool copyIsShort(long long local, long long host)
 {
   if (local < 0) return true;
   return host >= 0 && local < host;
+}
+
+// The shell lines that print "<bytes> <name>" for each file in dir that one of
+// the patterns matches, then a last line.  Both arguments are quoted already.
+// ls, not wc: it also gives the size of a file that may not be read.
+inline std::string sizesScript(const std::string& dir, const std::string& patterns)
+{
+  return "cd " + dir + " || exit 1\n"
+         "for f in " + patterns + "; do\n"
+         "[ -f \"$f\" ] || continue\n"
+         "s=$(ls -lnL -- \"$f\") || continue\n"
+         "set -f; set -- $s; set +f\n"
+         "printf '%s %s\\n' \"$5\" \"$f\"\n"
+         "done\n"
+         "echo ecce-sizes-end";
+}
+
+// Reads what sizesScript printed; false when its last line is missing, for
+// then the list may be cut off too.
+inline bool readSizes(const std::string& text, std::map<std::string, long long>& sizes)
+{
+  std::istringstream in(text);
+  std::string line;
+  std::map<std::string, long long> got;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line[line.size() - 1] == '\r') line.erase(line.size() - 1);
+    if (line == "ecce-sizes-end") {
+      sizes.swap(got);
+      return true;
+    }
+    const size_t sp = line.find(' ');
+    if (sp == std::string::npos || sp == 0 || sp + 1 == line.size() ||
+        line.find_first_not_of("0123456789") != sp) continue;
+    got[line.substr(sp + 1)] = atoll(line.c_str());
+  }
+  return false;
 }
 
 // Whether the marker occurs in the file's last 4 MB (the codes print it at

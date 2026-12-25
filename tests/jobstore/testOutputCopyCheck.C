@@ -1,3 +1,6 @@
+#include <fstream>
+#include <map>
+#include <cstdlib>
 // OutputCopyCheck: what the job store makes of the outputs it copied back
 // (#732): the host size on the monitor's count token, a short or missing
 // copy, the normal-end line, and the reason the state then gives.
@@ -88,6 +91,32 @@ int main()
                         "answered.); ECCE tries again"));
   check("the code's reason is not",
         !isContactReason("the code stopped without converging (exit code 241)"));
+
+  //  The sizes read from the run folder after the job.
+  {
+    char tmpl[] = "/tmp/ecce sizes XXXXXX";
+    const string dir = mkdtemp(tmpl) ? tmpl : "";
+    std::ofstream(dir + "/a.cube") << "12345";
+    std::ofstream(dir + "/my file.cube") << "123";
+    std::ofstream(dir + "/other.log") << "1";
+    const string script = sizesScript("'" + dir + "'", "*'.cube' 'none.out'");
+    std::ofstream(dir + "/s.sh") << script << "\n";
+    string out;
+    char buf[512];
+    FILE* p = popen(("sh '" + dir + "/s.sh'").c_str(), "r");
+    while (p && fgets(buf, sizeof buf, p)) out += buf;
+    if (p) pclose(p);
+    std::map<string, long long> sizes;
+    check("sizes are read", readSizes(out, sizes));
+    check("two files, one with a space", sizes.size() == 2 &&
+          sizes["a.cube"] == 5 && sizes["my file.cube"] == 3);
+    sizes.clear();
+    check("a list that was cut off is not used",
+          !readSizes("5 a.cube\r\n3 my f", sizes) && sizes.empty());
+    for (const char* n : {"/a.cube", "/my file.cube", "/other.log", "/s.sh"})
+      unlink((dir + n).c_str());
+    rmdir(dir.c_str());
+  }
 
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;
