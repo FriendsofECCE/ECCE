@@ -9,6 +9,7 @@
 #include <fstream>
 #include <memory>
 #include <sstream>
+#include <set>
 #include <algorithm>
   using std::ifstream;
   using std::istringstream;
@@ -529,6 +530,15 @@ string GromacsInputsPanel::attachTopologyIncludes(const string& topPath)
 
   string out = " " + std::to_string(stored) + " include file" +
                (stored == 1 ? "" : "s") + " found beside it and attached.";
+  // Said because the job stops on a machine whose GROMACS lacks the folder.
+  std::set<string> folders;
+  for (size_t i = 0; i < system.size(); i++)
+    folders.insert(system[i].substr(0, system[i].find('/')));
+  if (!folders.empty()) {
+    out += " Taken from GROMACS on the compute machine:";
+    for (const string& f : folders) out += " " + f;
+    out += ".";
+  }
   if (!missing.empty()) {
     out += " Not found:";
     for (size_t i = 0; i < missing.size(); i++) out += " " + missing[i];

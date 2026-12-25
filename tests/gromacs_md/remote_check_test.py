@@ -38,6 +38,96 @@ def run(cmd, **kw):
                           universal_newlines=True, **kw)
 
 
+PDB2GMX = '''#!/bin/sh
+[ "$SITE" = ready ] || { echo "Fatal error:"; echo "no environment"; exit 1; }
+[ "$1" = pdb2gmx ] && [ "$2" = -f ] && [ -s "$3" ] || { echo "Fatal error:"; echo "not pdb2gmx: $*"; exit 1; }
+echo "options: $*"
+%s
+'''
+
+
+def prepare(tmp, home):
+    """A Prepare from a computer without gmx: what gromacs.launchpp leaves for the
+    machine, what runs there, and what is read back."""
+    rundir, local, bare = tmp / 'prep dir', tmp / 'prep local', tmp / 'bin'
+    for d in (rundir, local, bare):
+        d.mkdir()
+    for f in ('sh', 'python3'):
+        (bare / f).symlink_to(shutil.which(f))
+    env = dict(os.environ, HOME=str(home), ECCE_HOME=str(REPO), ECCE_REALUSERHOME=str(home),
+               ECCE_SITECONFIG_DIRS='%s:%s' % (home / '.ECCE', tmp))
+    env.pop('ECCE_GROMACS', None)
+    env.pop('ECCE_REMOTE_CHECK', None)
+    without = dict(env, PATH=str(bare))
+    launchpp = [sys.executable, str(PARSERS / 'gromacs.launchpp')]
+    atom = 'ATOM  %5d  %-3s %-4sA%4d    %8.3f%8.3f%8.3f  1.00  0.00           %s\n'
+    pdb = ''.join(atom % (4 * r + i + 1, n, name, r + 1, 3.8 * r + x, y, 0, n[0])
+                  for r, name in enumerate(('ALA', 'LYS', 'GLY'))
+                  for i, (n, x, y) in enumerate((('N', 0, 0), ('CA', 1.4, 0.4), ('C', 2.5, -.5), ('O', 2.4, -1.7))))
+    recipe = 'SOURCE=protein\nFF=amber99sb-ildn\nWATER=tip3p\nIGNH=1\nMERGE=1\nBOX=cubic\nDIST=1.5\n'
+
+    def attempt(files, body, gmx=PDB2GMX, name='gromacs.gmxprep'):
+        for d in (rundir, local):
+            for f in d.iterdir():
+                f.unlink()
+        for f, text in dict(files, postParams='inputFile: %s\n' % name).items():
+            (local / f).write_text(text)
+        first = run(launchpp + ['-p', 'postParams'], env=without, cwd=str(local)).stdout
+        if 'ECCE-REMOTE-CHECK' not in first:
+            return first, None, ''
+        (tmp / 'gmx').write_text(gmx % body)
+        (tmp / 'gmx').chmod(0o755)
+        (tmp / 'CONFIG.testhost').write_text('GROMACS: %s\nsetup {\nexport SITE=ready\n}\n' % (tmp / 'gmx'))
+        r = run([sys.executable, str(REPO / 'scripts/gensub'), '-Q', 'sh', '-H', 'testhost', '-c', 'GROMACS',
+                 '-r', str(rundir), '-i', name, '-o', 'gromacs.gmxlog', '-S', 'sys', '-C', 'calc',
+                 '-f', str(local / 'submit__a'), '-k', str(PARSERS / 'gromacs.remotecheck')], env=env, cwd=str(local))
+        if not (local / 'ecce-check.sh').exists():
+            raise SystemExit('gensub wrote no check:\n' + r.stdout)
+        for f in list(files) + ['ecce-check.sh', 'ecce-check.in']:
+            shutil.copy(str(local / f), str(rundir))
+        out = run(['sh', './ecce-check.sh', '30'], env=env, cwd=str(rundir)).stdout
+        check(sorted(files) == sorted(os.listdir(str(rundir))), '  the run directory has only the inputs',
+              sorted(os.listdir(str(rundir))))
+        status = int(out.rsplit('ECCE-CHECK-END ', 1)[1])
+        text = out.split('ECCE-CHECK-READY\n', 1)[-1].rsplit('ECCE-CHECK-END', 1)[0]
+        (local / 'ecce-check.txt').write_text('%d\n%s' % (status, text))
+        return first, status, text + run(launchpp + ['-r', 'ecce-check.txt'], env=without, cwd=str(local)).stdout
+
+    protein = {'gromacs.gmxprep': recipe, 'in.gmxpdb': pdb}
+    first, status, said = attempt(protein, 'exit 0')
+    check(status == 0 and 'accepted the structure on the compute machine' in said and
+          '-ff amber99sb-ildn -water tip3p -ignh -merge all' in said,
+          'Prepare: pdb2gmx is tried on the machine, with the options of the job', first + said)
+    _, status, said = attempt(protein, 'echo "Fatal error:"; echo "Residue XYZ not found in residue topology database"; exit 1')
+    check(status == 1 and 'ECCE-LAUNCH-WARNING\nThe job will stop at pdb2gmx' in said and 'XYZ' in said,
+          'Prepare: what pdb2gmx refuses is said before the job waits in the queue', said)
+    first, status, _ = attempt(dict(protein, **{'gromacs.gmxprep': recipe.replace('amber99sb-ildn', 'oplsaa'), 'in.gmxpdb': pdb.replace('LYS ', 'ASPH')}), 'exit 0')
+    check(status is None and 'not tried here' in first, 'Prepare: with a menu to answer, only the job tries it', first)
+    said = run(launchpp + ['-c', 'gromacs.gmxprep'], env=without, cwd=str(local)).stdout
+    check('runs on the compute machine, in the job' in said, 'Verify says so', said)
+    staged = {'gromacs.gmxprep': 'SOURCE=built\n', 'topol.gmxmin': '[ system ]\nx\n', 'conf.gmxmin': 'x\n0\n4 4 4\n'}
+    gmx = '#!/bin/sh\n[ "$1" = grompp ] && [ -s topol.top ] && [ -s conf.gro ] && grep -q rvdw "$3" || exit 1\n%s\n'
+    first, status, said = attempt(staged, 'exit 0', gmx)
+    check(status == 0 and 'grompp accepted the topology on the compute machine' in said,
+          'Prepare: a system built in the editor is given to grompp on the machine', first + said)
+    if shutil.which('gmx'):
+        cage = REPO / 'data/client/examples/computational/gromacs/gromacs-trpcage/1-prepare'
+        real = '#!/bin/sh\n%s\nexec ' + shutil.which('gmx') + ' "$@"\n'
+        text = (cage / '1l2y.pdb').read_text()
+        for what, body, good in (('accepts', text, True),
+                                 ('refuses', text.replace(' TRP ', ' XYZ '), False)):
+            _, status, said = attempt({'gromacs.gmxprep': (cage / 'prepare.recipe').read_text(),
+                                       'in.gmxpdb': body}, '', real)
+            check((status == 0) == good and ('ECCE-LAUNCH-WARNING' in said) != good and
+                  (good or 'XYZ' in said.split('ECCE-LAUNCH-WARNING')[-1]),
+                  'Prepare: the real pdb2gmx %s a structure' % what, said[-1500:])
+    else:
+        print('skipped: no gmx here for the real pdb2gmx')
+    said = run(launchpp + ['-c', 'gromacs.gmxprep'], env=without, cwd=str(local)).stdout
+    check('runs on the compute machine, before the job' in said and not (local / 'ecce-check.in').exists(),
+          'Verify says where the check runs, and leaves no file', said)
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='remotecheck.') as tmp:
         tmp = pathlib.Path(tmp).resolve()
@@ -124,6 +214,7 @@ def main():
         check(status == 125 and 'ECCE-CHECK-READY' in out, 'no gmx on the machine: not checked', out)
         status, out, _ = attempt('exit 0', setup='exit 3')
         check('ECCE-CHECK-READY' not in out, 'a set-up that ends the script: not checked', out)
+        prepare(tmp, home)
     print('%d failed' % failed if failed else 'all passed')
     return 1 if failed else 0
 

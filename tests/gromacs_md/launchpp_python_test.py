@@ -268,6 +268,9 @@ class Comparison:
                 snapshot['stdout'] = re.sub(
                     rb'(ECCE-LAUNCH-WARNING\nECCE|\n\nECCE also) found this in the inputs:\n\n(- .*\n?)+',
                     lambda m: b'\n' if m[1].startswith(b'\n') else b'', snapshot['stdout'])
+                # So did the check of a Prepare on the compute machine; remote_check_test.py.
+                if snapshot.pop('ecce-check.in', None):
+                    snapshot['stdout'] = snapshot['stdout'].replace(b'ECCE-REMOTE-CHECK\n', b'')
             snapshots.append(snapshot)
             shutil.rmtree(str(work))
         if self.evidence:

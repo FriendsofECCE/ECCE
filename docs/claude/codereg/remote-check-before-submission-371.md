@@ -21,3 +21,7 @@ script), and `Launch::checkInputRemotely` runs it between `moveFiles` and
   `__SLASH__` files itself, so the check works on links in `ecce-check.d`.
 - `MDPrep::runLaunchStep` shows no launch warnings, neither these nor those
   of the local check.
+- **A Prepare (#1146).** The job rewrites the PDB before pdb2gmx, so the check must not run on the file as it is:
+  `gromacs.launchpp` writes the rewritten file as `ecce-check.in` (first line: what to run, with the options) and Launch
+  sends it with `ecce-check.sh`. A menu (`-ter`, `-asp`, `-glu`) needs the force field's residues to be answered, which
+  are only on the machine: no check then. `launchpp -c` (Verify) removes the file again.

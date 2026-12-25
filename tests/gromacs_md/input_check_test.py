@@ -264,6 +264,13 @@ def main():
         _, out = case.run({'gromacs.mdp': mdp()})
         check('GROMACS needs the topology' in out and 'Inputs tab' in out, 'no topology and no structure', out)
 
+        # Trp-cage as gmx 2025 makes it: 59.9 nm³, 1877 waters before the ions, charge +1
+        cage = EXAMPLES / 'computational/gromacs/gromacs-trpcage/1-prepare/1l2y.pdb'
+        _, out = case.run({'gromacs.gmxprep': 'FF=amber99sb-ildn\nWATER=tip3p\nBOX=dodecahedron\nDIST=1\nCONC=0.15\n',
+                           'in.pdb': cage}, ('-c', 'gromacs.gmxprep'))
+        check('a box of 4.4 nm (dodecahedron) with 1900 water molecules, 5 positive and 6 negative ions, 5900 atoms' in out
+              and 'about +1 e' in out, 'Verify says how large the prepared system will be', out)
+
         # The stored examples: no warning
         runs = []
         for folder in sorted((EXAMPLES / 'genchem/gases-liquids-solids').glob('gromacs-*/1-dynamics')):

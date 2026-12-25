@@ -147,6 +147,8 @@ void analyseTask(const string& taskDir, const vector<string>& files,
     else if (hasSuffix(f, ".gro") && f != "confout.gro" && f != "view.gro" && gro.empty()) gro = p;
     else if (hasSuffix(f, ".ndx") && ndx.empty()) ndx = p;
   }
+  // A job of ECCE left it complete, so it needs no grompp and no library here.
+  if (access((taskDir + "/ecce_pp.top").c_str(), R_OK) == 0) top = taskDir + "/ecce_pp.top";
   if (xtc.empty() || top.empty() || mdp.empty()) return;
   string out;
   const char* gmxEnv = getenv("ECCE_GROMACS");
