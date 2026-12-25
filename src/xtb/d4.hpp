@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 // Charge-dependent D4 dispersion as GFN2-xTB uses it (Eqs. 32-38 of
 // doi 10.1021/acs.jctc.8b01176; model: doi 10.1063/1.5090222).
 #pragma once

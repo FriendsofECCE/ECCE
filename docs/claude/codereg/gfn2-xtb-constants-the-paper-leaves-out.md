@@ -19,7 +19,8 @@ whose SI prints all element parameters). Not in the text, or easy to get wrong:
 - **The three-body term** takes C6 with every atom at charge zero, not without
   the charge factor.
 - **D4 reference data** are not in the GFN2 paper nor in an installed file:
-  `extract_data.py` reads them from xtb 6.7.1's program (fixed addresses).
+  `extract_data.py` reads them from the tables of dxtb, tad-dftd4 and tad-mctc
+  (Apache-2.0, `third_party/README.md`), as text; H to Rn.
   Take the reference charges and the hydrogens' charges from the GFN2 set;
   the program holds several sets.
 

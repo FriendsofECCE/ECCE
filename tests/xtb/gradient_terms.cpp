@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 // gradient_terms FILE.xyz [CHARGE]: each part of the gradient against central
 // differences of the same part of the energy, at a fixed density.
 #include "gradient.hpp"

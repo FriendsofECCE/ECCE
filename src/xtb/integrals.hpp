@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 // Slater functions as sums of Gaussians, their overlap, and the dipole and
 // quadrupole integrals with the operator's origin on the atom of the row.
 #pragma once

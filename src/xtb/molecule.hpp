@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 #pragma once
 #include <Eigen/Dense>
 #include <string>

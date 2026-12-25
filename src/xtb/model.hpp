@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 // One geometry's matrices and energy terms: shared by the energy and the
 // gradient, not for other users of the library.
 #pragma once
@@ -13,27 +14,6 @@ namespace eccextb {
 using Eigen::MatrixXd;
 using Eigen::Vector3d;
 using Eigen::VectorXd;
-
-// Neutral reference occupation of the s, p, d shells (Section 2.2.4).
-inline std::array<double, 3> referenceOccupation(int z) {
-  switch (z) {
-    case 1: return {1, 0, 0};
-    case 6: return {1, 3, 0};
-    case 7: case 15: return {1.5, 3.5, 0};
-    case 8: case 16: return {2, 4, 0};
-    case 9: case 17: return {2, 5, 0};
-  }
-  throw std::runtime_error("no reference occupation for this element");
-}
-
-// N_val of Eq. 29.
-inline double valenceNumber(int z) {
-  switch (z) {
-    case 6: case 7: case 15: case 16: return 3;
-    case 8: return 2;
-  }
-  return 1;
-}
 
 inline double kShell(int l1, int l2) {  // Table 2
   static const double k[3][3] = {{1.85, 2.04, 2.0}, {2.04, 2.23, 2.0}, {2.0, 2.0, 2.23}};
@@ -71,12 +51,12 @@ struct Model {
     const double gammaShell[3] = {1, 0.5, 0.25};
     const auto eta = [&](int s) {
       const Element& e = *el[shells[s].atom];
-      return e.gam * (1 + 0.1 * e.kappa[shells[s].index]);
+      return e.gam * e.hard[shells[s].index];
     };
     for (int s = 0; s < ns; ++s) {
       const Element& e = *el[shells[s].atom];
-      third[s] = 0.1 * e.gam3 * gammaShell[shells[s].l];
-      n0[s] = referenceOccupation(e.z)[shells[s].l];
+      third[s] = e.gam3 * gammaShell[shells[s].l];
+      n0[s] = e.occupation[shells[s].index];
       for (int t = 0; t < ns; ++t) {
         const double av = 0.5 * (eta(s) + eta(t));
         const double r2 =
@@ -90,7 +70,7 @@ struct Model {
       const double least = el[a]->rAes, span = 5.0 - least;
       r0[a] = 5.0;
       if (span <= 0) continue;
-      const double x = std::exp(-4 * (cn[a] - valenceNumber(mol.z[a]) - 1.2));
+      const double x = std::exp(-4 * (cn[a] - el[a]->nVal - 1.2));
       r0[a] = least + span / (1 + x);
       dr0[a] = span * 4 * x / ((1 + x) * (1 + x));
     }
@@ -123,7 +103,7 @@ struct Model {
     const double k = 0.5 * kShell(a.l, b.l) * std::sqrt(2 * std::sqrt(za * zb) / (za + zb)) *
                      (1 + 0.02 * den * den);
     const double x = std::sqrt(r / (ea.rMantina + eb.rMantina));
-    const double pa = 0.01 * ea.poly[a.index], pb = 0.01 * eb.poly[b.index];
+    const double pa = ea.poly[a.index], pb = eb.poly[b.index];
     return {k * (1 + pa * x) * (1 + pb * x), k * (pa + pb + 2 * pa * pb * x) * 0.5 * x / r};
   }
 
@@ -134,7 +114,7 @@ struct Model {
     for (int s = 0; s < ns; ++s) {
       const Element& e = *el[shells[s].atom];
       const int i = shells[s].index;
-      level[s] = (e.level[i] - 0.1 * e.kcn[i] * cn[shells[s].atom]) / kHartreeInEV;
+      level[s] = (e.level[i] - e.kcn[i] * cn[shells[s].atom]) / kHartreeInEV;
     }
     for (int s = 0; s < ns; ++s)
       for (int t = 0; t < ns; ++t) {
@@ -229,7 +209,7 @@ struct Model {
     std::vector<Eigen::Matrix3d> vth(n, Eigen::Matrix3d::Zero());
     e.anisotropic = e.anisotropicXC = 0;
     for (int a = 0; a < n; ++a) {
-      const double fd = 0.01 * el[a]->dpol, fq = 0.01 * el[a]->qpol;
+      const double fd = el[a]->dpol, fq = el[a]->qpol;
       e.anisotropicXC += fd * mu[a].squaredNorm() + fq * th[a].squaredNorm();
       vmu[a] += 2 * fd * mu[a];
       vth[a] += 2 * fq * th[a];

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 #include "integrals.hpp"
 #include "data.hpp"
 
@@ -51,16 +52,17 @@ std::vector<Shell> makeShells(const Molecule& mol) {
     const Element* e = findElement(mol.z[a]);
     if (!e) throw std::runtime_error("no GFN2-xTB parameters for element " + std::to_string(mol.z[a]));
     for (int i = 0; i < e->nshell; ++i) {
-      const StoExpansion* sto = findSto(e->n[i], i);
+      const int l = e->l[i];
+      const StoExpansion* sto = findSto(e->n[i], l, e->ngauss[i]);
       if (!sto) throw std::runtime_error("no Gaussian expansion for a shell");
-      Shell sh{a, i, first, i, {}, {}};
+      Shell sh{a, l, first, i, {}, {}};
       for (int k = 0; k < sto->ngauss; ++k) {
         const double x = sto->alpha[k] * e->zeta[i] * e->zeta[i];
         // Norm of x^l exp(-x r^2) for the product of highest power; the
         // solid harmonics above are normalised with (2l-1)!!.
-        const double odd = i == 2 ? 3 : 1;
+        const double odd = l == 2 ? 3 : 1;
         sh.alpha.push_back(x);
-        sh.coeff.push_back(sto->coeff[k] * std::pow(2 * x / kPi, 0.75) * std::pow(4 * x, 0.5 * i) /
+        sh.coeff.push_back(sto->coeff[k] * std::pow(2 * x / kPi, 0.75) * std::pow(4 * x, 0.5 * l) /
                            std::sqrt(odd));
       }
       first += sh.size();

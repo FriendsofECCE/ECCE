@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 // ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--etemp K] [--grad] [--no-multipoles] [--no-dispersion]
 #include "gfn2.hpp"
 

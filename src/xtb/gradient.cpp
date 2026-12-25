@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 #include "gradient.hpp"
 
 namespace eccextb {
@@ -38,7 +39,7 @@ void addHueckel(const Model& m, const MatrixXd& p, MatrixXd& ps, VectorXd& dEdCn
   ps = MatrixXd::Zero(p.rows(), p.cols());
   for (int s = 0; s < int(sh.size()); ++s) {
     const Shell& a = sh[s];
-    const double dLevel = -0.1 * m.el[a.atom]->kcn[a.index] / kHartreeInEV;
+    const double dLevel = -m.el[a.atom]->kcn[a.index] / kHartreeInEV;
     dEdCn[a.atom] += dLevel * p.block(a.first, a.first, a.size(), a.size()).trace();
     for (int t = 0; t < int(sh.size()); ++t) {
       const Shell& b = sh[t];

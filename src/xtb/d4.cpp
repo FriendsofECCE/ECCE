@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: ECL-2.0
 #include "d4.hpp"
 #include "data.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <tuple>
@@ -67,22 +69,17 @@ Dispersion::Dispersion(const Molecule& mol) : xyz_(mol.xyz) {
       cn_[b] += c;
     }
 
-  // References and their weights (Eq. 35): k(k+1)/2 Gaussians where k
-  // references share the same rounded coordination number, the free atom
-  // counting twice.
+  // References and their weights (Eq. 35).
   std::map<std::pair<int, int>, int> kinds;  // element, reference
   std::vector<std::vector<double>> alpha;
   for (int a = 0; a < n; ++a) {
     hardness_.push_back(e[a]->hardness);
-    zeff_.push_back(e[a]->z);
-    std::map<int, int> same{{0, 1}};
-    for (int r = 0; r < e[a]->nref; ++r) ++same[int(std::lround(e[a]->refCn[r]))];
+    zeff_.push_back(e[a]->zeff);
     std::vector<double> w(e[a]->nref), dw(e[a]->nref);
     double norm = 0, dnorm = 0;
     for (int r = 0; r < e[a]->nref; ++r) {
-      const int k = same[int(std::lround(e[a]->refCn[r]))];
       const double d = cn_[a] - e[a]->refCovCn[r];
-      for (int j = 1; j <= k * (k + 1) / 2; ++j) {
+      for (int j = 1; j <= e[a]->gaussians[r]; ++j) {
         const double gauss = std::exp(-6 * j * d * d);
         w[r] += gauss;
         dw[r] -= 12 * j * d * gauss;
@@ -91,9 +88,10 @@ Dispersion::Dispersion(const Molecule& mol) : xyz_(mol.xyz) {
       dnorm += dw[r];
     }
     // Far above every reference all weights vanish: the largest one then counts.
+    const int top = int(std::max_element(e[a]->refCovCn, e[a]->refCovCn + e[a]->nref) - e[a]->refCovCn);
     for (int r = 0; r < e[a]->nref; ++r) {
       const bool any = norm > 1e-300;
-      const double x = any ? w[r] / norm : (r == e[a]->nref - 1 ? 1 : 0);
+      const double x = any ? w[r] / norm : (r == top ? 1 : 0);
       const auto kind = kinds.emplace(std::make_pair(e[a]->z, r), int(alpha.size()));
       if (kind.second) alpha.push_back(referenceAlpha(*e[a], r));
       refs_.push_back({a, x, any ? (dw[r] - x * dnorm) / norm : 0, e[a]->refq[r], kind.first->second});

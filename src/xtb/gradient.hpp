@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 // The derivative of each energy term by the atoms' positions (hartree/bohr), all
 // added to g. Separate functions, so that the test can compare each of them with
 // differences of its own energy.

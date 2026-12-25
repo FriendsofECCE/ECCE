@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: ECL-2.0
 # ecce-xtb: GFN2-xTB single-point energies, written from the published equations
 # (#1520). Not part of the ECCE build yet; on its own:
 #     cmake -S src/xtb -B build-xtb -G Ninja && cmake --build build-xtb -j2

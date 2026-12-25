@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: ECL-2.0
 #include "molecule.hpp"
 
 #include <fstream>
