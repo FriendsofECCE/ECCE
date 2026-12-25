@@ -171,7 +171,11 @@ hydrogen.
 For XYZ, PDB and CAR files ECCE works out which atoms are bonded from the
 coordinates. MVM files carry their own bonds. Every bond is drawn as a single
 stick whatever order a file gives it; see [Bonds in the
-Builder](bonds-and-clean.md).
+Builder](bonds-and-clean.md). Two hydrogen atoms get a bond when they are at
+most 0.88 Å apart and neither has another neighbour, as in H₂. Li₂ and LiH
+get one as single
+molecules. Ion pairs such as NaCl, and H₂⁺ with its long bond (1.06 Å),
+are drawn without a bond.
 
 To work on a file directly instead of adding it to a structure, choose
 **File > Open...** (Ctrl+O) and pick the file the same way. The Builder

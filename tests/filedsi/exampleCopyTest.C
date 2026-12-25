@@ -166,6 +166,38 @@ int main(int argc, char **argv)
     fs::remove_all(user + "/proj/" + other);
   }
 
+  // H2 was stored anew with its bond: a copy without it is replaced
+  {
+    const string ex = string(argv[1]) +
+        "/genchem/molecular-orbitals-of-diatomics/ecceqm-H2";
+    const string from = ex + "/stored/H2", mine = user + "/proj/H2";
+    const EcceURL there = proj->getURL().getChild("H2");
+    check(StoredCalcCopy::isCurrent(ex + "/stored", ex + "/H2.qmout"),
+          "the stored H2 belongs to its output");
+    check(StoredCalcCopy::copy(proj, from, "H2", why), "H2 copied", why);
+    const string mvm = mine + "/Parameters/chemsys.mvm";
+    const string now = slurp(mvm);
+    const size_t types = now.find("atom_type_list:");
+    check(types != string::npos && now.find("num_bonds: 1\n") != string::npos,
+          "H2 has its bond");
+    const string old = now.substr(0, types) +
+        "atom_type_list:\n        0   1\n        0   1\nnum_bonds: 0\n";
+    put(mvm, old);
+    why.clear();
+    check(StoredCalcCopy::untouched(there, from, "", why),
+          "H2 from before its bond is untouched", why);
+    string moved = old;
+    moved.replace(moved.find("atom_list:"), 10, "atom_list: ");
+    put(mvm, moved);
+    check(!StoredCalcCopy::untouched(there, from, "", why),
+          "kept: H2 with another change");
+    put(mvm, old);
+    check(StoredCalcCopy::copy(proj, from, "H2", why, true) &&
+              slurp(mvm) == now, "and gets its bond", why);
+    fs::remove_all(mine);
+    EDSIFactory::removePoolResource(there);
+  }
+
   // H2+ was stored anew with its basis set from an unchanged output
   {
     const string ex = string(argv[1]) +
