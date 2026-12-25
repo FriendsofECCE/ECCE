@@ -362,7 +362,7 @@ void PBCGUI::CreateControls()
     ewxChoice* systemChoice = new ewxChoice( p_latticePanel, ID_CHOICE_PBC_SYSTEM, wxDefaultPosition, wxDefaultSize, 7, systems, 0 );
     systemChoice->SetSelection(0);
     if (ShowToolTips())
-        systemChoice->SetToolTip(_("Keeps the lengths and angles of a crystal system together: in a tetragonal cell b follows a and all angles are 90 degrees. Values that follow others are grey."));
+        systemChoice->SetToolTip(wxString::FromUTF8("Keeps the lengths and angles of a crystal system together: in a tetragonal cell b follows a and all angles are 90°. Values that follow others are grey."));
     systemSizer->Add(systemChoice, 0, wxALIGN_CENTER_VERTICAL|wxALL, 2);
 
     wxBoxSizer* itemBoxSizer37Rows = new wxBoxSizer(wxVERTICAL);
