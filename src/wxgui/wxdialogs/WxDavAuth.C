@@ -35,7 +35,7 @@
 #include "dsm/CTLSSocket.H"
 
 #include "wxgui/WxDavAuth.H"
-#include "util/TempStorage.H"
+#include "util/Spawn.H"
 #include "wxgui/WxAuth.H"
 #include "wxgui/ewxMessageDialog.H"
 #include "wxgui/ewxThemeColours.H"
@@ -115,8 +115,8 @@ static bool perUserServerLacksAccount(const string& user)
   return !user.empty() && perUserServer() && !perUserAccountExists(user);
 }
 
-// The account tool's own rule; checked here too because the name goes
-// into a shell command.
+// The account tool's own rule; checked here too for a clear message, and
+// because a name beginning with "-" would be an option.
 static bool validAccountName(const string& user)
 {
   if (user.empty()) return false;
@@ -125,9 +125,9 @@ static bool validAccountName(const string& user)
   return true;
 }
 
-// Runs ecce-dataserver-adduser ARGS USER with the password on stdin, never
+// Runs ecce-dataserver-adduser OPTION USER with the password on stdin, never
 // argv (ps). On failure `error` holds what the tool said, to show the user.
-static bool runAccountTool(const string& args, const string& user,
+static bool runAccountTool(const string& option, const string& user,
                            const string& password, string& error)
 {
 #ifdef __WXMSW__
@@ -138,27 +138,14 @@ static bool runAccountTool(const string& args, const string& user,
     error = "A user name has letters and digits only.";
     return false;
   }
-  string errTmpl = TempStorage::systemTempDir() + "/ecce-adduser-XXXXXX";
-  char *errPath = &errTmpl[0];
-  int fd = mkstemp(errPath);
-  if (fd < 0) { error = "Could not create a temporary file."; return false; }
-  close(fd);
-  string cmd = "\"" + string(Ecce::ecceHome()) +
-               "/bin/ecce-dataserver-adduser\" " + args + " '" + user +
-               "' >/dev/null 2>'" + errPath + "'";
-  bool ok = false;
-  FILE *p = popen(cmd.c_str(), "w");
-  if (p != 0) {
-    fprintf(p, "%s\n", password.c_str());
-    ok = (pclose(p) == 0);
-  }
-  error.clear();
-  if (FILE *e = fopen(errPath, "r")) {
-    char buf[512];
-    while (fgets(buf, sizeof(buf), e)) error += buf;
-    fclose(e);
-  }
-  unlink(errPath);
+  Spawn::Options o;
+  o.input = password + "\n";
+  o.out = Spawn::DISCARD;
+  o.err = Spawn::CAPTURE;
+  const Spawn::Result r = Spawn::run(
+      {string(Ecce::ecceHome()) + "/bin/ecce-dataserver-adduser", option, user}, o);
+  const bool ok = r.ok();
+  error = r.started ? r.err : r.problem;
   while (!error.empty() && isspace((unsigned char)error.back()))
     error.pop_back();
   const string tag = "ecce-dataserver-adduser: ";

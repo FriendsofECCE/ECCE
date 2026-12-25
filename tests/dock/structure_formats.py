@@ -375,6 +375,16 @@ def bridge():
         check(b is not None and len(a) == 13, "smi: 3D structure with hydrogens: %s" % (len(a) if b is not None else a,))
         if b is not None:
             check(any(abs(x[3]) > 1e-3 for x in a), "smi: not flat at the origin")
+        # Names a shell would split or expand, for the file, the temporary
+        # folder and the program itself.
+        odd = os.path.join(d, "\u00c5sa O'Neil $HOME `x` \"a\" ; b")
+        os.mkdir(odd)
+        shutil.copy(smi, os.path.join(odd, "it's \u00c5 & co.smi"))
+        os.symlink(shutil.which("obabel"), os.path.join(odd, "obabel"))
+        env = dict(os.environ, TMPDIR=odd, ECCE_OBABEL=os.path.join(odd, "obabel"))
+        a, b = ours(os.path.join(odd, "it's \u00c5 & co.smi"), "smi", env)
+        check(b is not None and len(a) == 13, "smi in an oddly named folder: %s" % (len(a) if b is not None else a,))
+        check(len(os.listdir(odd)) == 2, "temporary files left: %s" % os.listdir(odd))
         cml = os.path.join(d, "m.cml")
         subprocess.run(["obabel", os.path.join(fix, "benzamide.sdf"), "-ocml", "-O", cml],
                        capture_output=True)

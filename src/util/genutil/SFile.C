@@ -99,8 +99,9 @@ bool SFile::create(const string& name, int create_mode)
   bool ret = true;
   SFile file(name);
   if (!file.exists()) {
-    // Just open and close the SFile to cause it to exist.
-    ofstream tmp(name.c_str(), ios::out);
+    // Just open and close the SFile to cause it to exist.  Appending: exists()
+    // expands a $NAME in the path and may have looked elsewhere.
+    ofstream tmp(name.c_str(), ios::app);
     if (!tmp) {
       ErrMsg().message("EE_FILE_ACCESS",EE_FATAL,WHERE,name.c_str());
       ret = false;

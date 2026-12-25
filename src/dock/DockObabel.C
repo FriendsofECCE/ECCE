@@ -1,5 +1,7 @@
 #include "dock/DockPrep.H"
+#include "util/Spawn.H"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -9,8 +11,6 @@
 #ifdef _WIN32
 #include <io.h>
 #include <process.h>
-#define popen _popen
-#define pclose _pclose
 #define getpid _getpid
 #define ECCE_PATHSEP ';'
 #define ECCE_DIRSEP "\\"
@@ -32,34 +32,19 @@ bool isExecutable(const std::string& p)
 #endif
 }
 
-std::string quote(const std::string& s)
+// Runs a program; returns its exit status, and what it wrote or why it did
+// not start.
+int run(const std::vector<std::string>& argv, std::string& out)
 {
+  Spawn::Options o;
+  o.noInput = true;
+  o.err = Spawn::WITH_OUTPUT;
+  const Spawn::Result r = Spawn::run(argv, o);
+  out = r.started ? r.out : r.problem;
 #ifdef _WIN32
-  return "\"" + s + "\"";
-#else
-  std::string q = "'";
-  for (size_t i = 0; i < s.size(); i++) {
-    if (s[i] == '\'') q += "'\\''"; else q += s[i];
-  }
-  return q + "'";
+  out.erase(std::remove(out.begin(), out.end(), '\r'), out.end());
 #endif
-}
-
-// Runs a command line through the shell; returns its exit status and output.
-int run(const std::string& cmd, std::string& out)
-{
-#ifdef _WIN32
-  // cmd.exe strips the outer quotes of a command that starts with one.
-  FILE* p = popen(("\"" + cmd + " 2>&1\"").c_str(), "r");
-#else
-  FILE* p = popen((cmd + " 2>&1").c_str(), "r");
-#endif
-  if (!p) return -1;
-  char buf[4096];
-  size_t n;
-  out.clear();
-  while ((n = fread(buf, 1, sizeof buf, p)) > 0) out.append(buf, n);
-  return pclose(p);
+  return r.status;
 }
 
 std::string lower(const std::string& s)
@@ -119,7 +104,7 @@ const std::vector<std::string>& DockObabel::readFormats()
   done = true;
   std::string ob = find(), out;
   if (ob.empty()) return fmts;
-  if (run(quote(ob) + " -L formats read", out) != 0) return fmts;
+  if (run({ob, "-L", "formats", "read"}, out) != 0) return fmts;
   std::istringstream ss(out);
   std::string line;
   while (std::getline(ss, line)) {
@@ -145,11 +130,11 @@ bool DockObabel::convertToSdf(const std::string& in, const std::string& type,
 {
   std::string ob = find();
   if (ob.empty()) { err = "Open Babel (obabel) was not found"; return false; }
-  std::string cmd = quote(ob) + " -i" + lower(type) + " " + quote(in) +
-                    " -osdf -O " + quote(outSdf) + " -l 1";
-  if (gen3d) cmd += " --gen3d";
+  std::vector<std::string> argv = {ob, "-i" + lower(type), in, "-osdf",
+                                   "-O", outSdf, "-l", "1"};
+  if (gen3d) argv.push_back("--gen3d");
   std::string out;
-  int rc = run(cmd, out);
+  int rc = run(argv, out);
   std::ifstream test(outSdf.c_str());
   if (rc != 0 || !test) {
     err = "obabel could not convert " + in + ": " + out;

@@ -890,6 +890,8 @@ target_link_libraries(lineprofile PRIVATE
 # PDBQT preparation for docking (#455).  wx-free and self-contained so the
 # command, the job script and the editor cannot drift apart.
 ecce_library(eccedock src/dock)
+# Spawn, which starts Open Babel (#415).
+target_link_libraries(eccedock PUBLIC ecceutil)
 # Structure files read by the docking library open as a Fragment (#1343).
 target_link_libraries(eccetdat PUBLIC eccedock)
 add_executable(ecce-pdbqt src/apps/pdbqt/ecce-pdbqt.C)
@@ -7038,6 +7040,17 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/helpers/run_tests.py
                    $<TARGET_FILE:helper_run>)
   set_tests_properties(helper_programs PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+  # Symmetry and MO helpers with ECCE and its temporary files in folders with a
+  # space, an apostrophe and an A-ring in their names.
+  if(NOT WIN32)
+    add_executable(spawn_odd_folders_test tests/spawn/odd_folders.C)
+    target_link_libraries(spawn_odd_folders_test PRIVATE eccetdat ecceutil)
+    add_test(NAME spawn_odd_folders COMMAND spawn_odd_folders_test
+      $<TARGET_FILE:autosym_cpp> $<TARGET_FILE:cleansym_cpp> $<TARGET_FILE:genmol_cpp>
+      $<TARGET_FILE:getfrag_cpp> $<TARGET_FILE:symops>)
+    set_tests_properties(spawn_odd_folders PROPERTIES TIMEOUT 120
+      ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=odd;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/odd-home")
+  endif()
   # tests/backgroundwork: the threads of panels that may close meanwhile.
   add_executable(background_work_check tests/backgroundwork/background_work.C)
   target_link_libraries(background_work_check PRIVATE ecceutil)

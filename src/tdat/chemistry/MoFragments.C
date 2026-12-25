@@ -16,7 +16,7 @@ using std::map;
 using std::sort;
 using std::ostringstream;
 
-#include "util/Ecce.H"
+#include "util/Spawn.H"
 
 #include "tdat/CharacterTable.H"
 #include "tdat/SymmetryAnalysis.H"
@@ -221,24 +221,18 @@ bool MoFragments::symmetryOperations(const string& group, vector<SymOp>& ops)
    //  Resolved against $ECCE_HOME/bin, like the other Fortran helpers:
    //  the applications no longer run with their working directory set
    //  to the bin directory, so a bare "./symops" finds nothing.
-   string command = Ecce::ecceBinCommand("symops");
+   const string program = Spawn::tool("symops");
 
-   //  The name is an argument, not piped in: on Windows the echo pipe went
-   //  through two extra cmd.exe processes, and a failure there looked
-   //  like an unknown group.  Group names are letters and digits only.
+   //  Group names are letters and digits only.
    for (string::size_type i = 0; i < upper.size(); i++) {
       if (!isalnum((unsigned char)upper[i])) return false;
    }
-#ifdef _WIN32
-   command = command + " " + upper;
-#else
-   command = command + " " + upper + " 2>/dev/null";
-#endif
-
-   string output;
-   const int status = Ecce::readCommand(command, output, false);
-   if (status < 0) return false;
-   std::istringstream pipe(output);
+   Spawn::Options options;
+   options.noInput = true;
+   options.err = Spawn::DISCARD;
+   const Spawn::Result r = Spawn::run({program, upper}, options);
+   if (!r.started) return false;
+   std::istringstream pipe(r.out);
 
    int count = 0;
    bool ok = (pipe >> count) && count > 0 && count <= 192;
@@ -259,7 +253,7 @@ bool MoFragments::symmetryOperations(const string& group, vector<SymOp>& ops)
    //  A non-zero exit means the group name was not one of the 46 the
    //  generator knows.  Checked, because a partial read looks the same
    //  as an unknown group otherwise.
-   if (status != 0) ok = false;
+   if (r.status != 0) ok = false;
 
    if (!ok) ops.clear();
    else known[upper] = ops;

@@ -7304,11 +7304,8 @@ bool Fragment::generateFullMolecule(void)
 
       SFile* outFile = TempStorage::getTempFile();
 
-      // create command line -- resolved against $ECCE_HOME/bin because
-      // the applications no longer run from there (#134)
-      string cmd = SymmetryOps::helperCommand("genmol") + " <\"" + inFile->path() +
-                   "\" >\"" + outFile->path() + "\"";
-      int istatus = Ecce::runCommand(cmd);
+      int istatus = SymmetryOps::runHelper(SymmetryOps::helperCommand("genmol"),
+                                           inFile->path(), outFile->path());
       inFile->remove();
 
       if (istatus == 0) {
@@ -7384,11 +7381,8 @@ void Fragment::generateIrreducibleFragment(void)
 
     SFile* outFile = TempStorage::getTempFile();
 
-    // create command line -- resolved against $ECCE_HOME/bin because
-    // the applications no longer run from there (#134)
-    string cmd = SymmetryOps::helperCommand("getfrag") + " <\"" + inFile->path() +
-                 "\" >\"" + outFile->path() + "\"";
-    int istatus = Ecce::runCommand(cmd);
+    int istatus = SymmetryOps::runHelper(SymmetryOps::helperCommand("getfrag"),
+                                         inFile->path(), outFile->path());
     inFile->remove();
 
     if (istatus == 0) {
