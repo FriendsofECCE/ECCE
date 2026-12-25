@@ -25,8 +25,12 @@ target_compile_options(ecceml PRIVATE -O3)
 target_compile_features(ecceml PUBLIC cxx_std_17)
 set_target_properties(ecceml PROPERTIES OUTPUT_NAME ecce-ml-lib)
 
-add_executable(ecce-ml main.cpp)
+add_executable(ecce-ml main.cpp worker.cpp)
 target_link_libraries(ecce-ml PRIVATE ecceml)
+if(WIN32)
+  target_link_libraries(ecce-ml PRIVATE shell32)
+endif()
+set_target_properties(ecce-ml PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # --- tests ------------------------------------------------------------------
 # Small models with random weights of our own; the numbers are mace-torch's
@@ -43,3 +47,12 @@ add_test(NAME ml_program COMMAND ecce-ml ${_ml_data}/density.model ${_ml_data}/s
 add_test(NAME ml_program_not_a_model COMMAND ecce-ml ${_ml_data}/silicon.xyz ${_ml_data}/silicon.xyz)
 set_tests_properties(ml_program_not_a_model PROPERTIES PASS_REGULAR_EXPRESSION "ecce-ml: The model file cannot be read")
 set_tests_properties(ml_program PROPERTIES PASS_REGULAR_EXPRESSION "energy 1[.]6470832[0-9]* eV")
+# As the worker of ecce-mlp-driver, which src/mlp builds (not on Windows).
+if(TARGET ecce-mlp-driver)
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME ml_worker COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/worker_test.py
+             $<TARGET_FILE:ecce-mlp-driver> $<TARGET_FILE:ecce-ml> ${_ml_data})
+    set_tests_properties(ml_worker PROPERTIES TIMEOUT 300 PROCESSORS 2)
+  endif()
+endif()

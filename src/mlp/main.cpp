@@ -1,4 +1,4 @@
-// ecce-mlp-driver <deck> [python ecce-mlp.py]
+// ecce-mlp-driver <deck> [python ecce-mlp.py | ecce-ml]
 //
 // Runs an ecce-mlp deck (see scripts/ecce-mlp) with ECCE's own optimisers
 // and dynamics; scripts/ecce-mlp starts it with its own interpreter and path
@@ -75,7 +75,7 @@ void frame_block(int index, const mlp::Structure& s, double energy, double time_
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 2 && argc != 4) fail("usage: ecce-mlp-driver <deck> [python ecce-mlp.py]");
+  if (argc < 2 || argc > 4) fail("usage: ecce-mlp-driver <deck> [python ecce-mlp.py | ecce-ml]");
   std::ifstream in(argv[1]);
   if (!in) fail(std::string("cannot read ") + argv[1]);
   std::string first, body, line;
@@ -143,11 +143,13 @@ int main(int argc, char** argv) {
     version = "ecce-mlp-driver";
     licence = "none (test calculator)";
   } else {
-    if (argc != 4) fail("the potential needs the Python worker: ecce-mlp-driver <deck> <python> <ecce-mlp.py>");
+    if (argc < 3) fail("the potential needs a worker: ecce-mlp-driver <deck> <python> <ecce-mlp.py>, or <deck> <ecce-ml>");
+    std::vector<std::string> command(argv + 2, argv + argc);
+    command.push_back("--worker");
     // Loading takes from seconds to minutes; without a line the run looks dead.
     say("Loading the model %s", opt("model", "medium-mpa-0").c_str());
     try {
-      worker.reset(new mlp::Worker({argv[2], argv[3], "--worker"}, s, opt("model", "medium-mpa-0"),
+      worker.reset(new mlp::Worker(command, s, opt("model", "medium-mpa-0"),
                                    opt("dtype", "float32"), opt("dispersion", "off")));
     } catch (const std::exception& e) {
       fail(e.what());

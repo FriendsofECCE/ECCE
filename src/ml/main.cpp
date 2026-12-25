@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -10,8 +11,14 @@
 #include <vector>
 
 #include "evaluator.hpp"
+#include "worker.hpp"
 #ifdef _OPENMP
 #include <omp.h>
+#endif
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#include <shellapi.h>
 #endif
 
 using namespace eccml;
@@ -35,7 +42,8 @@ const char kUsage[] =
     "  --single       32-bit numbers: faster, energies to about 1e-6 eV per atom\n"
     "  --threads N    processor cores to use (default: all)\n"
     "  --energy       the energy only\n"
-    "  --repeat N     compute N times and print the time of one\n";
+    "  --repeat N     compute N times and print the time of one\n"
+    "ecce-ml --worker    answers ecce-mlp-driver (optimisation, dynamics, vibrations)\n";
 
 std::string quoted(const std::string& line, const std::string& key) {
   const size_t at = line.find(key + "=\"");
@@ -46,7 +54,7 @@ std::string quoted(const std::string& line, const std::string& key) {
 }
 
 Structure readXyz(const std::string& path) {
-  std::ifstream in(path);
+  std::ifstream in(std::filesystem::u8path(path));
   if (!in) throw std::runtime_error("The structure file cannot be opened: " + path);
   std::string line, comment;
   long n = 0;
@@ -69,8 +77,7 @@ Structure readXyz(const std::string& path) {
     std::array<double, 3> x{};
     if (!std::getline(in, line) || !(std::istringstream(line) >> name >> x[0] >> x[1] >> x[2]))
       throw std::runtime_error("Atom " + std::to_string(k + 1) + " of the XYZ file cannot be read.");
-    int z = 0;
-    for (int e = 1; e < kElements; ++e) if (name == kSymbols[e]) z = e;
+    const int z = atomicNumber(name);
     if (z == 0) throw std::runtime_error("Unknown element in the XYZ file: " + name);
     s.z.push_back(z);
     s.x.push_back(x);
@@ -78,14 +85,16 @@ Structure readXyz(const std::string& path) {
   return s;
 }
 
-int run(int argc, char** argv) {
+int run(const std::vector<std::string>& argv) {
+  const int argc = int(argv.size());
+  if (argc == 2 && argv[1] == "--worker") return runWorker();
   std::vector<std::string> files;
   bool single = false, gradient = true;
   int repeat = 1;
   for (int k = 1; k < argc; ++k) {
     const std::string a = argv[k];
     const auto number = [&] {
-      const int v = k + 1 < argc ? std::atoi(argv[++k]) : 0;
+      const int v = k + 1 < argc ? std::atoi(argv[++k].c_str()) : 0;
       if (v < 1) throw std::runtime_error(a + " needs a number of at least 1.");
       return v;
     };
@@ -123,11 +132,31 @@ int run(int argc, char** argv) {
   return 0;
 }
 
+// UTF-8, on Windows too, where main() gets the letters of the code page only.
+std::vector<std::string> arguments(int argc, char** argv) {
+#ifdef _WIN32
+  (void)argv;
+  std::vector<std::string> out;
+  if (LPWSTR* w = CommandLineToArgvW(GetCommandLineW(), &argc)) {
+    for (int k = 0; k < argc; ++k) out.push_back(std::filesystem::path(w[k]).u8string());
+    LocalFree(w);
+  }
+  return out;
+#else
+  return {argv, argv + argc};
+#endif
+}
+
 }  // namespace
+
+int eccml::atomicNumber(const std::string& symbol) {
+  for (int e = 1; e < kElements; ++e) if (symbol == kSymbols[e]) return e;
+  return 0;
+}
 
 int main(int argc, char** argv) {
   try {
-    return run(argc, argv);
+    return run(arguments(argc, argv));
   } catch (const std::exception& e) {
     std::fprintf(stderr, "ecce-ml: %s\n", e.what());
     return 1;
