@@ -126,6 +126,7 @@ wxSizer *BandPanel::makePlots(wxWindow *parent, XYPlotCanvas **bands, XYPlotCanv
   for (XYPlotCanvas *canvas : {*bands, *dos}) {
     canvas->setShowKey(false);
     canvas->setLinesAsXTicks(true);
+    canvas->setClipToFrame(true);
   }
   plots->Add(*bands, 3, wxEXPAND);
   plots->Add(*dos, 1, wxEXPAND);
