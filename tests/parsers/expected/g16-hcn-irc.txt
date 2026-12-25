@@ -1933,7 +1933,7 @@ args:    '.' 'IRC' 'SCF' 'RHF' '0'
       size: 1
       values: 8.4
 
-[MULLIKEN]  Script=gaussian-16.mulliken  Freq=all  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=gaussian-16.mulliken  Freq=all  Skip=2  Lines=-
   Begin= Mulliken (atomic )?charges( and spin densities)?\:
   End= Sum of Mulliken
   begins=4 delivered=4 buffered_away=0

@@ -48,6 +48,7 @@ parsers/gaussian-16.rigidscan
 parsers/gaussian-16.rmsdp
 parsers/gaussian-16.rotatory
 parsers/gaussian-16.routeflag
+parsers/gaussian-16.s2
 parsers/gaussian-16.scan
 parsers/gaussian-16.scangeom
 parsers/gaussian-16.scanmos

@@ -13,17 +13,22 @@
 #
 ###############################################################################
 #
-# read the Mulliken charge for each atom
-#
+# read the Mulliken charge for each atom; an unrestricted run has a second
+# column, the spin density (spin up minus spin down), read as SPINMOM
 #
 from gaussian_16_parse import stdin, search, split, output, raw
 
-values, labels = [], []
+values, spins, labels = [], [], []
 for line in stdin:
     if search(b'Sum', line):
         break
     q = split(rb" +", line) + [b""] * 4
     values.append((q[3][:-1] if q[3].endswith(b"\n") else q[3]))
     labels.append(b"junk1-" + q[2])
+    if q[4].strip():
+        spins.append(q[4].strip())
 output(b"key: MULLIKEN\nsize:\n" + raw(len(values)) + b"\n")
 output(b"values:\n" + b"".join(v + b" " for v in values) + b"\nunits:\ne\nEND\n")
+if spins and len(spins) == len(values):
+    output(b"key: SPINMOM\nsize:\n" + raw(len(spins)) + b"\n")
+    output(b"values:\n" + b" ".join(spins) + b"\nunits:\ne\nEND\n")

@@ -119,7 +119,7 @@ args:    '.' 'Magnetic' 'SCF' 'RHF' '0'
       values: -4.531384305 -0.000000000 0.000000000 -3.240474029 -0.000000000 -3.877193781
       units: au
 
-[MULLIKEN]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
   Begin=MULLIKEN ATOMIC CHARGES
   End=Sum of atomic charges
   begins=1 delivered=1 buffered_away=0
