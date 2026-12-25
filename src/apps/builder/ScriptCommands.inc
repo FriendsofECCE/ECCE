@@ -202,6 +202,7 @@
 {"gttitle", SCENE_SCRIPT},
 {"gtunfocusall", SCENE_SCRIPT},
 {"gtupdate", SCENE_SCRIPT},
+{"handturn", SCENE_SCRIPT},
 {"hbonds", TAB_SCRIPT},
 {"hold", SCENE_SCRIPT},
 {"hover", TAB_SCRIPT},

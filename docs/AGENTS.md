@@ -152,24 +152,25 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `gtdispselect` `gtenkind` `gtexpect` `gtfloat` `gtfocus` `gtframe` `gtinview`
 `gtmark` `gtpatterns` `gtpick` `gtplay` `gtremovepanels` `gtrepeat` `gtselect`
 `gtselected` `gtseries` `gtstep` `gtstepclick` `gtstop` `gtsweep` `gttake`
-`gttitle` `gtunfocusall` `gtupdate` `hold` `idleframes` `importfile` `isolobe`
-`isotest` `labels` `layerpasses` `layout` `mo` `mobar` `moclick` `modiagram`
-`modioptions` `modipick` `mofield` `mogrid` `moiso` `mopanel` `moselect`
-`motable` `mowait` `narrowcolumn` `nmcheck` `nmhide` `nmstep` `nmtest`
-`nmvect` `offscreen` `opacity` `opdosatoms` `opdosclick` `opdoscsv` `opdosint`
-`opdoslayout` `opdosmore` `opdosoccupied` `opdosopen` `opdospng` `opdosrange`
-`opdosreset` `opdosselect` `opdosshape` `opdosshow` `opdosstate` `opdossticks`
-`opdoswidth` `opdoswinclose` `opdoswindow` `opdoswinshot` `ortho` `paneclose`
-`panefold` `panelfloat` `panelmode` `panelpaints` `panelsize` `paneorder`
-`panestate` `pbclayer` `pbcopen` `pbcpress` `pbcset` `pbcsites` `perpixel`
-`pick` `plotshot` `povray` `propswitch` `ptree` `redraws` `residuelabels`
-`sashdrag` `savecalc` `savethumb` `scale` `screen` `setcontext` `snap`
-`stickradius` `storedthumb` `stylecs` `stylerq` `surfmesh` `thumb`
-`timeframes` `toolclip` `tooldock` `toolfloat` `toolmenu` `transparency`
-`vibanim` `vibbandclick` `vibbandshift` `vibdirs` `vibdisplace` `vibfocus`
-`vibframe` `vibmode` `vibplay` `vibscale` `vibspace` `vibspectrum` `vibstarts`
-`vibstate` `vibstep` `vibunfocus` `vibvector` `vizfile` `vizthumb` `water`
-`wheelburst` `windowsize` `wxpick` `xshot` `zoomburst`
+`gttitle` `gtunfocusall` `gtupdate` `handturn` `hold` `idleframes`
+`importfile` `isolobe` `isotest` `labels` `layerpasses` `layout` `mo` `mobar`
+`moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid` `moiso`
+`mopanel` `moselect` `motable` `mowait` `narrowcolumn` `nmcheck` `nmhide`
+`nmstep` `nmtest` `nmvect` `offscreen` `opacity` `opdosatoms` `opdosclick`
+`opdoscsv` `opdosint` `opdoslayout` `opdosmore` `opdosoccupied` `opdosopen`
+`opdospng` `opdosrange` `opdosreset` `opdosselect` `opdosshape` `opdosshow`
+`opdosstate` `opdossticks` `opdoswidth` `opdoswinclose` `opdoswindow`
+`opdoswinshot` `ortho` `paneclose` `panefold` `panelfloat` `panelmode`
+`panelpaints` `panelsize` `paneorder` `panestate` `pbclayer` `pbcopen`
+`pbcpress` `pbcset` `pbcsites` `perpixel` `pick` `plotshot` `povray`
+`propswitch` `ptree` `redraws` `residuelabels` `sashdrag` `savecalc`
+`savethumb` `scale` `screen` `setcontext` `snap` `stickradius` `storedthumb`
+`stylecs` `stylerq` `surfmesh` `thumb` `timeframes` `toolclip` `tooldock`
+`toolfloat` `toolmenu` `transparency` `vibanim` `vibbandclick` `vibbandshift`
+`vibdirs` `vibdisplace` `vibfocus` `vibframe` `vibmode` `vibplay` `vibscale`
+`vibspace` `vibspectrum` `vibstarts` `vibstate` `vibstep` `vibunfocus`
+`vibvector` `vizfile` `vizthumb` `water` `wheelburst` `windowsize` `wxpick`
+`xshot` `zoomburst`
 <!-- end of script commands -->
 
 `hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
