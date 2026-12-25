@@ -1359,37 +1359,7 @@ prepRun() {
     return 1
   fi
 }
-# The force field's residues, looked for where pdb2gmx looks.
-ffRtp() {
-  top=`"$gmx" --version 2>/dev/null | sed -n 's/^Data prefix: *//p' | sed 's/ (source tree).*//'`
-  printf '%s\n' . "$GMXLIB" "$top/share/gromacs/top" | tr ':' '\n' | while read -r d; do
-    [ -n "$d" ] && ls "$d/${FF%.ff}.ff"/*.rtp > /dev/null 2>&1 || continue
-    cat "$d/${FF%.ff}.ff"/*.rtp
-    break
-  done
-}
-# Its -asp and -glu menus are the only way to a protonated acid with some force
-# fields.  pdb2gmx would charge a capped end.  Its -ter menus are answered "None" for a
-# cap and 0, what it takes by itself, for the others.  It stops at the first
-# cap answered wrongly, so each round may show the menus of one more chain.
-capAnswers() {
-  awk 'BEGIN { for (i = 0; i < 5000; i++) print 0 }' > prep.zeros
-  : > prep.ter
-  while :; do
-    cat prep.ter prep.zeros > prep.answers
-    "$@" > prep.menus 2>/dev/null < prep.answers
-    awk -f ecce_caps.awk part=acids "$pdb" part=menus prep.menus > prep.ter2 2> prep.nonone
-    if [ $? -ne 0 ]; then
-      echo "The force field $FF offers no choice \"None\" for the capped end `head -n 1 prep.nonone`; choose another force field." >> @@OUT@@
-      return 1
-    fi
-    cmp -s prep.ter prep.ter2 && return 0
-    # every round must know more ends or it would go on for ever
-    if [ -s prep.ter ] && [ `wc -l < prep.ter2` -le `wc -l < prep.ter` ]; then return 0; fi
-    mv prep.ter2 prep.ter
-  done
-}
-genionRun() {
+@@MENUFUNCTIONS@@genionRun() {
   echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr -o ion.gro -p topol.top \
       -pname "$PNAME" -pq "$PQ" -nname "$NNAME" $GENION_NEUT $GENION_CONC $GENION_RMIN
 }
@@ -1466,35 +1436,7 @@ GENION_RMIN=""
       awk -v keep=$keep -f ecce_ends.awk prep_in.pdb > prep_end.pdb 2> prep.ends
       cat prep.ends >> @@OUT@@
       pdb=prep_end.pdb
-      opts=""
-      [ "$IGNH" = 1 ] && opts="$opts -ignh"
-      [ "$MERGE" = 1 ] && opts="$opts -merge all"
-      menus=""
-      if grep -E '^(ATOM  |HETATM).{11}(@@CAPS@@)' "$pdb" > /dev/null; then
-        ffRtp > prep.rtp
-        awk -v ff="$FF" -f ecce_caps.awk part=rtp prep.rtp part=pdb "$pdb" > prep_cap.pdb 2> prep.caps
-        cat prep.caps >> @@OUT@@
-        if [ -s prep.caps ]; then
-          pdb=prep_cap.pdb
-          menus=" -ter"
-        fi
-      fi
-      # the ends CHARMM has for strands of DNA and RNA are only in the menu
-      case $FF in
-        charmm*) grep -E '@@STRAND@@' "$pdb" > /dev/null && menus=" -ter";;
-      esac
-      grep -E '^(ATOM  |HETATM).{11}ASPH' "$pdb" > /dev/null && menus="$menus -asp"
-      grep -E '^(ATOM  |HETATM).{11}GLUH' "$pdb" > /dev/null && menus="$menus -glu"
-      if [ -n "$menus" ]; then
-        opts="$opts$menus"
-        # the rounds write the same files again and again
-        GMX_MAXBACKUP=-1
-        export GMX_MAXBACKUP
-        capAnswers "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
-            -o step1.gro -p topol.top -i posre.itp || exit 1
-        prepIn=prep.answers
-      fi
-      prepRun "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
+@@MENUS@@      prepRun "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
           -o step1.gro -p topol.top -i posre.itp || exit 1
       prepIn=/dev/null
       cp prep.step prep.pdb2gmx
@@ -1949,13 +1891,14 @@ prepStatus=$?
 ( exit $prepStatus )
 """
         ionawk = "cat > ecce_ions.awk << 'ECCE_AWK_END'\n"+self.ionAwk()+"ECCE_AWK_END\n"
-        from gmx_caps import NAMES, STRAND_LINE, awk_program
-        ionawk += "cat > ecce_caps.awk << 'ECCE_AWK_END'\n"+awk_program()+"ECCE_AWK_END\n"
+        import gmx_caps
+        ionawk += gmx_caps.awk_file()
         import gmx_ends
         ionawk += "cat > ecce_ends.awk << 'ECCE_AWK_END'\n"+gmx_ends.awk_program()+"ECCE_AWK_END\n"
         import gmx_protein
         ionawk += "cat > ecce_protein.awk << 'ECCE_AWK_END'\n"+gmx_protein.awk_program()+"ECCE_AWK_END\n"
-        t = t.replace('@@CAPS@@', '|'.join(NAMES)).replace('@@STRAND@@', STRAND_LINE)
+        t = t.replace('@@MENUFUNCTIONS@@', gmx_caps.shell_functions('@@OUT@@'))
+        t = t.replace('@@MENUS@@', gmx_caps.shell_menus('@@OUT@@'))
         t = t.replace('@@IONAWK@@\n', ionawk)
         t = t.replace('@@CC@@', self.v['CC'])
         t = t.replace('@@IN@@', self.v['inFile'])
@@ -3477,7 +3420,11 @@ fi
         text += self.pathVar('program', program, 'ECCE_'+re.sub(r'\W','_',code.upper(),flags=re.ASCII))
         text += 'input='+self.shWord(self.v['inFile'])+'\n'
         text += 'echo ECCE-CHECK-READY\n'
-        text += read(self.v['checkScript'])
+        check = read(self.v['checkScript'])
+        if '@@PDB2GMX_MENUS@@' in check:
+            import gmx_caps
+            check = check.replace('@@PDB2GMX_MENUS@@\n', gmx_caps.shell_check())
+        text += check
         folder = os.path.dirname(self.v['submitFile'])
         write((folder+'/' if folder else '')+'ecce-check.sh', text)
 

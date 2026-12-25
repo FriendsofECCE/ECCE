@@ -23,5 +23,8 @@ script), and `Launch::checkInputRemotely` runs it between `moveFiles` and
   of the local check.
 - **A Prepare (#1146).** The job rewrites the PDB before pdb2gmx, so the check must not run on the file as it is:
   `gromacs.launchpp` writes the rewritten file as `ecce-check.in` (first line: what to run, with the options) and Launch
-  sends it with `ecce-check.sh`. A menu (`-ter`, `-asp`, `-glu`) needs the force field's residues to be answered, which
-  are only on the machine: no check then. `launchpp -c` (Verify) removes the file again.
+  sends it with `ecce-check.sh`. Menus (`-ter`, `-asp`, `-glu`) and the names of capped ends need the force field's
+  residues, which are only on the machine: `gmx_caps.py` holds the job's shell lines for them (`shell_functions`,
+  `shell_menus`), gensub puts the same text into the job and, at `@@PDB2GMX_MENUS@@`, into the check.
+  pdb2gmx prints its error before the rest of its output (stderr is not buffered) and counts residues within a chain:
+  `launchpp` (`refused`) cuts the message out and says the number of the file. `launchpp -c` (Verify) removes the file again.

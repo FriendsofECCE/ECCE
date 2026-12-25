@@ -238,7 +238,7 @@ You don't need GROMACS on the computer ECCE runs on, for example a Windows lapto
 |:--|:--|
 | Choosing the settings, a mineral, a box of molecules, a membrane of beads | works, ECCE does it |
 | **Verify** | works; ECCE checks the settings and says about how large the system will be: box, waters, ions, atoms, charge |
-| GROMACS's own check of the protein (`pdb2gmx`) | at Launch, on the compute machine, before the job is submitted; for a chain with capped ends only in the job |
+| GROMACS's own check of the protein (`pdb2gmx`) | at Launch, on the compute machine, before the job is submitted; also for chains with capped ends, strands of DNA or RNA and neutral Asp or Glu |
 | Topology, box, water and ions | in the job, on the compute machine |
 | Attaching a topology you already have | works; a force field that comes with GROMACS is taken from the compute machine |
 | Restraints on a chain, groups | works, ECCE does it |
@@ -246,7 +246,8 @@ You don't need GROMACS on the computer ECCE runs on, for example a Windows lapto
 | RMSD, radius of gyration, energy terms, g(r), WHAM | works, ECCE does it |
 | Charge density; g(r) and density in a box that is not periodic in all three directions | needs GROMACS on your own computer |
 
-If the check on the compute machine finds an error, Launch shows it in GROMACS's words and asks whether to go on. If the
+If the check on the compute machine finds an error, Launch shows it in GROMACS's words and asks whether to go on. For a
+missing atom it also names the residue and the chain as your PDB file does. If the
 check can't run there, Launch says so and submits the job.
 
 ## What the results show

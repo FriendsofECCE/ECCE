@@ -4,6 +4,7 @@ gensub writes ecce-check.sh, it runs with a stand-in gmx that accepts, warns,
 fails, hangs or is missing, and gromacs.launchpp -r reads what it printed."""
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -101,10 +102,13 @@ def prepare(tmp, home):
     _, status, said = attempt(protein, 'echo "Fatal error:"; echo "Residue XYZ not found in residue topology database"; exit 1')
     check(status == 1 and 'ECCE-LAUNCH-WARNING\nThe job will stop at pdb2gmx' in said and 'XYZ' in said,
           'Prepare: what pdb2gmx refuses is said before the job waits in the queue', said)
-    first, status, _ = attempt(dict(protein, **{'gromacs.gmxprep': recipe.replace('amber99sb-ildn', 'oplsaa'), 'in.gmxpdb': pdb.replace('LYS ', 'ASPH')}), 'exit 0')
-    check(status is None and 'not tried here' in first, 'Prepare: with a menu to answer, only the job tries it', first)
-    said = run(launchpp + ['-c', 'gromacs.gmxprep'], env=without, cwd=str(local)).stdout
-    check('runs on the compute machine, in the job' in said, 'Verify says so', said)
+    menu = '''case "$*" in *-asp*) ;; *) echo "Fatal error:"; echo "no -asp"; exit 1 ;; esac
+echo "Which ASPARTIC ACID type do you want for residue 2"
+read -r a; [ "$a" = 1 ] || { echo "Fatal error:"; echo "answer $a"; exit 1; }'''
+    oplsaa = {'gromacs.gmxprep': recipe.replace('amber99sb-ildn', 'oplsaa'), 'in.gmxpdb': pdb.replace('LYS ', 'ASPH')}
+    first, status, said = attempt(oplsaa, menu)
+    check(status == 0 and 'accepted the structure on the compute machine' in said,
+          'Prepare: the menu for a neutral Asp is answered on the machine as in the job', first + said)
     staged = {'gromacs.gmxprep': 'SOURCE=built\n', 'topol.gmxmin': '[ system ]\nx\n', 'conf.gmxmin': 'x\n0\n4 4 4\n'}
     gmx = '#!/bin/sh\n[ "$1" = grompp ] && [ -s topol.top ] && [ -s conf.gro ] && grep -q rvdw "$3" || exit 1\n%s\n'
     first, status, said = attempt(staged, 'exit 0', gmx)
@@ -121,11 +125,62 @@ def prepare(tmp, home):
             check((status == 0) == good and ('ECCE-LAUNCH-WARNING' in said) != good and
                   (good or 'XYZ' in said.split('ECCE-LAUNCH-WARNING')[-1]),
                   'Prepare: the real pdb2gmx %s a structure' % what, said[-1500:])
+        menus(attempt, real)
     else:
         print('skipped: no gmx here for the real pdb2gmx')
     said = run(launchpp + ['-c', 'gromacs.gmxprep'], env=without, cwd=str(local)).stdout
     check('runs on the compute machine, before the job' in said and not (local / 'ecce-check.in').exists(),
           'Verify says where the check runs, and leaves no file', said)
+
+
+def menus(attempt, real):
+    """The real pdb2gmx where it asks: capped ends, a neutral acid, strands of DNA."""
+    sys.path.insert(0, str(REPO / 'tests/gromacs_md'))
+    import gmx_caps_test
+    recipe = 'SOURCE=protein\nFF=%s\nWATER=%s\nIGNH=1\nMERGE=%d\nBOX=cubic\nDIST=1.0\n'
+    two = gmx_caps_test.peptide('A', 0, end='NME') + gmx_caps_test.peptide('B', 25, end='NME')
+
+    def attempted(text, ff, merge=0, water='tip3p'):
+        return attempt({'gromacs.gmxprep': recipe % (ff, water, merge), 'in.gmxpdb': text + 'END\n'}, '', real)
+
+    def charge(said):       # of each molecule pdb2gmx made
+        return [round(float(q)) for q in re.findall(r'^Total charge ([-.0-9]+) e', said, re.M)][-2:]
+
+    for ff in ('amber99sb-ildn', 'charmm27', 'oplsaa'):
+        for merge in (0, 1):
+            _, status, said = attempted(two, ff, merge)
+            check(status == 0 and said.count('- capped end') == 4 and 'ECCE-LAUNCH-WARNING' not in said and
+                  sum(charge(said)[-1 if merge else -2:]) == 2,
+                  'two capped chains, %s, merge %d: accepted, charge +1 each' % (ff, merge),
+                  '%s %s' % (charge(said), said[-1200:]))
+    lines = two.splitlines(True)
+    hole = ''.join(x for x in lines if not (x[12:16].strip() == 'CG' and x[21:26] == 'B   5'))
+    check(hole != two, '  an atom was taken out')
+    _, status, said = attempted(hole, 'amber99sb-ildn')
+    warned = said.split('ECCE-LAUNCH-WARNING')[-1]
+    check(status == 1 and 'ECCE-LAUNCH-WARNING' in said and 'no atom CG in GLN 5 of chain B.' in warned and
+          'atom CG used in' in warned and 'Reading residue database' not in warned,
+          'a capped chain with a missing atom: named before the job waits in the queue', warned)
+    _, status, said = attempted(gmx_caps_test.peptide('A', 0, end='NME'), 'gromos54a7', water='spc')
+    warned = said.partition('ECCE-LAUNCH-WARNING')[2]
+    check(status == 1 and 'NME' in warned,
+          'a cap the force field does not have: said before the job waits', 'WWW' + warned)
+
+    whole = (REPO / 'tests/gromacs_md/fixtures/1l2y.pdb').read_text().split('ENDMDL')[0]
+    chain = ''.join(x for x in whole.splitlines(True) if x.startswith('ATOM'))
+    got = {}
+    for name in ('ASP ', 'ASPH'):
+        _, status, said = attempted(chain.replace('ASP ', name), 'oplsaa')
+        got[name] = (status, charge(said)[-1:])
+    check(got['ASP '][0] == got['ASPH'][0] == 0 and got['ASPH'][1][0] - got['ASP '][1][0] == 1,
+          'a neutral Asp: one charge more than the charged one', got)
+
+    dna = ''.join(x for x in (REPO / 'tests/fixtures/mmcif/1bna.pdb').read_text().splitlines(True)
+                  if x.startswith(('ATOM', 'TER')))
+    # the file's first residue of each strand has no phosphate, as the 5' end wants
+    _, status, said = attempted(dna, 'charmm27')
+    check(status == 0 and charge(said) == [-11, -11] and 'ECCE-LAUNCH-WARNING' not in said,
+          "DNA with CHARMM: the ends of a strand, -11 each", '%s %s' % (charge(said), said[-1200:]))
 
 
 def main():
