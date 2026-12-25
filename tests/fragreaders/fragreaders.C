@@ -473,6 +473,15 @@ int main(int argc, char **argv)
         delete frag;
       }
     }
+    // The topology in files it includes, with comments and "[atoms]" without spaces.
+    if (Fragment *frag = load(m + "/included/popc.gro", "GRO")) {
+      const string said = BeadFile::apply(*frag, m + "/included/popc.gro");
+      check(said.find("taken from topol.top") != string::npos, "martini includes: the topology is used: " + said);
+      check(frag->numBeads() == 14 && frag->numBonds() == 11, "martini includes: 14 beads, 11 bonds");
+      const BeadType& q = BeadTypes::get(frag->atomRef(0)->bead());
+      check(q.name == "Q1" && q.color == "#3050f8", "martini includes: choline has the colour of its type");
+      delete frag;
+    }
     // A LAMMPS data file: types become beads, bonds come from the file.
     {
       ifstream in((m + "/melt.data").c_str());

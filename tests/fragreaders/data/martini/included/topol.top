@@ -1,0 +1,9 @@
+; [ atoms ] in a comment is no section
+#include "lipids.itp"   ; everything else
+
+[ system ]
+test
+
+[ molecules ]
+POPC 1
+W 2
