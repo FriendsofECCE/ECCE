@@ -311,8 +311,8 @@ def qmCase(s, display, env, wrappers, project, png):
     # Energy axis, table header and hover text name kJ/mol; the coordinate
     # unit is amu^1/2*bohr (#940).
     ax = re.findall(r"BUILDER: ircaxes (.*)", text)
-    check(ax and "(amu\u00bd\u00b7bohr)" in ax[0] and "sqrt" not in ax[0],
-          "IRC axes use amu\u00bd\u00b7bohr (%s)" % (ax,))
+    check(ax and "(bohr\u00b7\u221aamu)" in ax[0] and "sqrt" not in ax[0],
+          "IRC axes use bohr\u00b7\u221aamu (%s)" % (ax,))
     check(ax and ax[0].count("kJ/mol") >= 3 and "Relative energy" in ax[0].split(" | ")[4]
           and ax[0].split(" | ")[4].rstrip().endswith("kJ/mol"),
           "IRC y axis, table header and hover text end in kJ/mol (%s)" % (ax,))
