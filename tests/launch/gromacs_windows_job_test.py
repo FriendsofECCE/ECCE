@@ -11,7 +11,11 @@ and job store:
   * one damaged window: the others finish, the calculation is Incomplete and
     says which window it was and why;
   * the job stopped by SIGTERM (local folder only): Incomplete, the finished
-    window's results are there.
+    window's results are there. Reset for Rerun and Launch keep them, also when
+    the run folder no longer has that window; so does Reconnect; the last
+    launch computes only what is left;
+  * a result file that arrives shorter than the monitor said is named and not
+    stored, and the next launch brings it.
 
     tests/launch/gromacs_windows_job_test.py [--build DIR] [--server] [--keep]
 
@@ -141,8 +145,9 @@ def follow(s, url, folder, seconds, whenSeen=None):
     while time.time() < end:
         state = s.state_of(url)
         now = table(folder)
-        if state in ("submitted", "running") and now and (not seen or seen[-1] != now):
-            seen.append(now)
+        if state in ("submitted", "running") and now:
+            if not seen or seen[-1] != now:
+                seen.append(now)
             if whenSeen:
                 whenSeen(now)
         if state in ("completed", "loaded", "unsuccessful", "failed", "killed", "system_failure"):
@@ -154,6 +159,69 @@ def follow(s, url, folder, seconds, whenSeen=None):
 def results(folder, number):
     return [f for f in RESULTS
             if glob.glob(os.path.join(folder, "Outputs", "w%02d_%s*" % (number, f)))]
+
+
+def held(folder, number):
+    """The stored results of a window, byte for byte."""
+    return dict((os.path.basename(p), content(p))
+                for p in glob.glob(os.path.join(folder, "Outputs", "w%02d_*" % number)))
+
+
+def runFolder(rundir):
+    return os.path.dirname(harness.runFiles(rundir, "window_starts.gmxtgz")[-1])
+
+
+class Stop(object):
+    """Stops the job once in window 2, of this run and not of the one before."""
+
+    def __init__(self, rundir):
+        self.rundir, self.since, self.count = rundir, time.time(), 0
+
+    def __call__(self, now):
+        if self.count or now[:2] != ["done", "running"]:
+            return
+        for path in harness.runFiles(self.rundir, "ecce-window"):
+            if os.path.basename(os.path.dirname(path)) == "w02" and \
+                    os.path.getmtime(path) > self.since and b" running " in content(path):
+                self.count = stopJob(self.rundir)
+
+
+def shortMonitor(s):
+    """This session's job monitor says w02_md.log is 1000 bytes longer than it
+    is, which to ECCE is a file that did not arrive whole. Returns the undo."""
+    scripts = os.path.join(s.home, "scripts")
+    real = os.path.realpath(scripts)
+    text = content(os.path.join(real, "eccejobmonitor"))
+    size = b"count += ':%d' % size"
+    check(text.count(size) == 1, "the monitor names a file's size in one place")
+    os.unlink(scripts)
+    os.mkdir(scripts)
+    for name in os.listdir(real):
+        os.symlink(os.path.join(real, name), os.path.join(scripts, name))
+    own = os.path.join(scripts, "eccejobmonitor")
+    os.unlink(own)
+    with open(own, "wb") as h:
+        h.write(text.replace(size, b"count += ':%d' % (size + 1000 * (file_name == 'w02_md.log'))"))
+    os.chmod(own, 0o755)
+
+    def undo():
+        shutil.rmtree(scripts)
+        os.symlink(real, scripts)
+    return undo
+
+
+def again(s, job, finished):
+    """Reset for Rerun and Launch."""
+    rc, out = s.driver("rerun", job[0])
+    check(rc == 0 and "%d of 3 windows" % len(finished) in out, "Reset for Rerun says what it keeps: %s"
+          % out.strip()[-200:])
+    check(s.state_of(job[0]) == "ready", "and the calculation is Ready")
+    check(all(results(job[1], i) == list(RESULTS) for i in finished),
+          "the results of windows %s are still stored" % (finished,))
+    rc, out = s.launch(job[0])
+    if not check(rc == 0, "submitted again"):
+        say(out[-1500:])
+    return rc == 0
 
 
 def main():
@@ -191,6 +259,7 @@ def main():
             if not check(url is not None, "the calculation was made"):
                 say(out)
                 return None
+            s.driver("setmeta", url, "umbrella.role", "windows")   # as "Run all windows" makes it
             rc, out = s.launch(url)
             if not check(rc == 0, "submitted"):
                 say(out[-1500:])
@@ -225,19 +294,72 @@ def main():
 
         job = None if args.server else launched("stopped")
         if job:
-            stopped = []
-
-            def stopSecond(now):
-                if now[:2] == ["done", "running"] and not stopped:
-                    stopped.append(stopJob(job[2]))
-            state, seen = follow(s, job[0], job[1], 900, stopSecond)
+            stop = Stop(job[2])
+            state, seen = follow(s, job[0], job[1], 900, stop)
             why = s.reason_of(job[0])
-            check(bool(stopped) and stopped[0] > 0, "SIGTERM in window 2 to %s processes" % stopped)
+            check(stop.count > 0, "SIGTERM in window 2 to %d processes" % stop.count)
             check(state == "unsuccessful", "the job ended as %s" % state)
             check("1 of 3 umbrella windows are finished" in why and "window 2 at 0.31" in why
                   and "window 3 was not run" in why, "the reason: %s" % why)
             check(results(job[1], 1) == list(RESULTS) and not results(job[1], 3),
                   "the finished window's results came back")
+            first = held(job[1], 1)
+
+            say("== stopped once more, window 1 held only in ECCE")
+            folder = runFolder(job[2])
+            for p in glob.glob(os.path.join(folder, "w01*")):
+                shutil.rmtree(p) if os.path.isdir(p) else os.unlink(p)
+            stop = Stop(job[2])
+            if again(s, job, (1,)):
+                state, seen = follow(s, job[0], job[1], 900, stop)
+                check(stop.count > 0 and state == "unsuccessful", "stopped in window 2, ended as %s" % state)
+                check(os.path.isdir(os.path.join(folder, "w01")) and
+                      not os.path.exists(os.path.join(folder, "w01", "md.log")),
+                      "window 1 was not computed again")
+                check(table(job[1])[:1] == ["done"] and held(job[1], 1) == first,
+                      "its stored results are the same: %s" % table(job[1]))
+
+            say("== Reconnect")
+            rc, out = s.driver("reconnect", job[0])
+            check(rc == 0, "reconnected: %s" % out.strip()[-200:])
+            state, seen = follow(s, job[0], job[1], 300)
+            check(state == "unsuccessful", "it ended as %s %s" % (state, s.reason_of(job[0])))
+            check(held(job[1], 1) == first and table(job[1])[:1] == ["done"],
+                  "window 1, which the machine does not have, is still there: %s" % table(job[1]))
+
+            say("== and to the end")
+            if again(s, job, (1,)):
+                state, seen = follow(s, job[0], job[1], 900)
+                check(state in ("completed", "loaded"), "the job ended as %s %s" % (state, s.reason_of(job[0])))
+                check(table(job[1]) == ["done"] * 3, "all windows are done: %s" % table(job[1]))
+                check(held(job[1], 1) == first and
+                      not os.path.exists(os.path.join(folder, "w01", "md.log")),
+                      "window 1 is the one of the first run")
+                check(results(job[1], 2) == list(RESULTS) and results(job[1], 3) == list(RESULTS),
+                      "windows 2 and 3 came back")
+
+        undo = shortMonitor(s)
+        try:
+            job = launched("short")
+            state = follow(s, job[0], job[1], 900)[0] if job else ""
+        finally:
+            undo()
+        if job:
+            why = s.reason_of(job[0])
+            check(state == "unsuccessful" and "w02_md.log (arrived short: " in why,
+                  "a short file makes it %s: %s" % (state, why))
+            check(results(job[1], 2) == [f for f in RESULTS if f != "md.log"],
+                  "it is not stored, the others are: %s" % results(job[1], 2))
+            check(results(job[1], 1) == list(RESULTS) and results(job[1], 3) == list(RESULTS),
+                  "windows 1 and 3 are whole")
+            log = os.path.join(runFolder(job[2]), "w02", "md.log")
+            made = os.path.getmtime(log)
+            if again(s, job, (1, 3)):
+                state = follow(s, job[0], job[1], 900)[0]
+                check(state in ("completed", "loaded"), "the next launch ends as %s %s"
+                      % (state, s.reason_of(job[0])))
+                check(results(job[1], 2) == list(RESULTS) and os.path.getmtime(log) == made,
+                      "it brings the file, and computes nothing")
     finally:
         left = s.stop()
         check(args.keep or not left, "nothing left running")

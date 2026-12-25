@@ -246,6 +246,71 @@ def runAll(s, org, display, env, wrappers, args, png, pull, sdir, base, wins, la
         for k in ("runs", "whamall"):
             if k in shots:
                 shutil.copy(shots[k], os.path.splitext(args.png)[0] + "-" + k + ".png")
+    askedAgain(s, org, display, env, wrappers, args, png, pull, item, url, n, done, ended)
+
+
+def askedAgain(s, org, display, env, wrappers, args, png, pull, item, url, n, done, ended):
+    """"Run all windows" once more: only what is not finished, in the same
+    calculation, with the stored results kept."""
+    outputs = os.path.join(item, "Outputs")
+    ask = "umbrellarunall %s 0.04 0.24 1.2 %d %d"
+
+    def stored():
+        return dict((f, os.path.getsize(os.path.join(outputs, f))) for f in os.listdir(outputs))
+    before = stored()
+
+    #  An MD job is not parsed again: its stored results stay as they are.
+    ans = org.ask("reparseoutputs %s" % url)
+    check("skipped" in ans and stored() == before and
+          os.path.exists(os.path.join(item, "Props", "WINDOWSTATE")),
+          "Re-Parse Outputs refuses it and removes nothing: %s" % ans[:160])
+
+    def again(finished):
+        ans = org.ask(ask % (pull, EQ_STEPS, PROD_STEPS), 600)
+        check(ans.startswith("ok %d | %s | %d of %d windows are finished and are not run again."
+                             % (n, url, finished, n)) and
+              ans.rstrip().endswith("is ready to run the other %d windows." % (n - finished)),
+              "asked again, with %d finished: %s" % (finished, ans[:300]))
+        check(s.driver("state", url)[1].strip() == "ready", "the calculation is Ready")
+        note = s.driver("meta", url, "launch.note")[1]
+        check("This job runs %d umbrella windows" % (n - finished) in note and
+              "The %d finished windows are kept" % finished in note,
+              "the Launcher says what it runs: %s" % note.strip()[:200])
+    again(done)
+    check(stored() == before, "the stored results are kept")
+
+    #  A finished window without one of its results is to be run again.
+    number = min(int(f[1:3]) for f in before if re.match(r"w\d\d_", f))
+    lost = "w%02d_md.log" % number
+    os.remove(os.path.join(outputs, lost))
+    again(done - 1)
+    text = bo.runScript(s, display, env, wrappers, ["-context", pull],
+                        ["wait 5000", "umbrellapage", "umbrellaruns", "quit"], png, "runagain",
+                        {"ECCE_PANEL_MODE": args.panel_mode, "ECCE_OPEN_PANEL": "Pull Force"})[0]
+    rows = [r.split(";") for l in text.splitlines() if l.startswith("BUILDER: umbrellaruns ")
+            for r in l.split("umbrellaruns ", 1)[1].split(" | ")]
+    rows = [r for r in rows if len(r) == 6 and r[5] == os.path.basename(item)]
+    check(len(rows) == n and rows[0][2] == "failed" and lost in rows[0][4] and "did not arrive" in rows[0][4]
+          and rows[1][2] == "done", "the table names what is missing: %s" % rows[:2])
+
+    #  Other settings are other windows, from the beginning.
+    ans = org.ask(ask % (pull, EQ_STEPS, 2 * PROD_STEPS), 600)
+    m = re.match(r"ok %d \| (file://\S+) \| .*all windows are run from the beginning" % n, ans)
+    check(m is not None and m.group(1).rstrip("/") != url.rstrip("/"),
+          "a longer production makes a new calculation: %s" % ans[:300])
+
+    #  All finished: nothing is made.
+    first = [l for l in ended.splitlines() if l.split()[3] == "done"][0].split()
+    rows = [l.split() for l in ended.splitlines()]
+    table(item, "".join(" ".join(r[:3] + first[3:]) + "\n" for r in rows))
+    for r in rows:
+        for f in ("topol.tpr", "pullf.xvg", "pullx.xvg", "confout.gro", "md.log"):
+            with open(os.path.join(outputs, "w%02d_%s" % (int(r[1]), f)), "a") as h:
+                h.write("x\n")
+    made = sorted(os.listdir(os.path.dirname(item)))
+    ans = org.ask(ask % (pull, EQ_STEPS, PROD_STEPS), 600)
+    check(ans.startswith("ok %d | - | All %d windows are finished" % (n, n)) and
+          sorted(os.listdir(os.path.dirname(item))) == made, "all finished, nothing to run: %s" % ans[:200])
 
 
 def main():
