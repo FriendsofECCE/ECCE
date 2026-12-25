@@ -107,31 +107,32 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
 `emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets`
-`focus` `fold` `fragment` `fragments` `framesize` `gmxa` `hbonds` `hover`
-`import` `info` `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick`
-`ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview`
-`isotope` `key` `labelclick` `labelcolors` `libatom` `library` `libsearch`
-`ligand` `ligands` `manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles`
-`mdfit` `mdloglog` `mdplot` `measurelabels` `menu` `menuenabled` `menustate`
-`minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult` `nmr`
-`openbusy` `overlay` `panel` `paneloverlaps` `paneltoggle` `paneoptions`
-`panesize` `pertab` `pickatom` `plane` `plist` `plotheights` `pockets`
-`pointnotes` `polyhedra` `polymer` `popup` `poses` `progress` `propchange`
-`pullcsv` `quit` `receptor` `replacegroup` `replacegroupcalc`
-`replacegrouplib` `resatoms` `residues` `rotamers` `rotationfields` `rows`
-`rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz` `scan`
-`scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
-`scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
-`scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
-`select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`
-`selection` `selectnub` `sethome` `showh` `showwater` `silentedit` `smiles`
-`solvate` `specclick` `specfactor` `spectrumcsv` `stamp` `stepseries`
-`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
-`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
-`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
-`umbrellarunall` `umbrellaruns` `umbrellashot` `umbrellastate` `umbrellawham`
-`undolabel` `unitcell` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
-`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
+`focus` `fold` `fragment` `fragmentpanel` `fragments` `framesize` `gmxa`
+`hbonds` `hover` `import` `info` `inview` `ionsites` `ircadd` `ircaxes`
+`irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow`
+`ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom`
+`library` `libsearch` `ligand` `ligands` `manipulator` `markclean` `mdcompare`
+`mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels` `menu`
+`menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface` `mopick`
+`mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
+`paneltoggle` `paneoptions` `panesize` `pertab` `pickatom` `plane` `plist`
+`plotheights` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
+`progress` `propchange` `pullcsv` `quit` `receptor` `replacegroup`
+`replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
+`rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
+`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
+`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
+`selectbonds` `selectelem` `selection` `selectnub` `sethome` `showh`
+`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
+`spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
+`tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
+`umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
+`umbrellafind` `umbrellapage` `umbrellarunall` `umbrellaruns` `umbrellashot`
+`umbrellastate` `umbrellawham` `undolabel` `unitcell` `uvvis` `vector`
+`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
+`watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 

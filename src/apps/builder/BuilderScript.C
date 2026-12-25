@@ -213,6 +213,7 @@
 #include "Builder.H"
 #include "util/Command.H"
 #include "ContextPanel.H"
+#include "FragmentsPanel.H"
 #include "GeomConstraintsPanel.H"
 #include "inv/SoWx/SoWxRenderArea.H"
 #include "inv/nodes/SoCamera.H"
@@ -473,6 +474,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           } else {
             setDirty(true);
             updateSave();
+            if (p_fragmentsPanel->IsShown()) p_fragmentsPanel->refresh();
             fprintf(stderr, "BUILDER: charge=%d mult=%d\n", frag->charge(), mult);
           }
         }
@@ -2218,6 +2220,30 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             fprintf(stderr, "BUILDER: tablerow %d %s\n", r,
                     row.ToUTF8().data());
           }
+        }
+      } else if (w[0] == "fragmentpanel" && w.size() >= 2) {
+        //  Tools > Fragments (#252), its controls worked as clicks do: "show",
+        //  "hide", "state", "new", "charge N Q", "mult N M", "down N 0|1",
+        //  "atoms N" (selects them), "remove N".  The change is made after the
+        //  command: ask for "state" in the next one.
+        const string& what = w[1];
+        int id = 0, value = 0;
+        if (what == "show" || what == "hide") {
+          showTool(NAME_TOOL_FRAGMENTS, what == "show");
+          fprintf(stderr, "BUILDER: fragmentpanel shown=%d\n", p_fragmentsPanel->IsShown());
+        } else if (what == "state" && w.size() == 2) {
+          fprintf(stderr, "BUILDER: fragmentpanel %s\n", p_fragmentsPanel->state().c_str());
+        } else if (what == "new" && w.size() == 2) {
+          if (!p_fragmentsPanel->press(what, 0)) outcome = "FAIL: the button is greyed";
+        } else if ((((what == "charge" || what == "mult" || what == "down") &&
+                     w.size() == 4 && fragmentInteger(w[3], value)) ||
+                    ((what == "atoms" || what == "remove") && w.size() == 3)) &&
+                   fragmentInteger(w[2], id)) {
+          if (!p_fragmentsPanel->press(what + "-" + std::to_string(id), value))
+            outcome = "FAIL: no such control or value, or greyed";
+        } else {
+          outcome = "FAIL: Usage: fragmentpanel show|hide|state|new|charge N Q|"
+                    "mult N M|down N 0|1|atoms N|remove N";
         }
       } else if (w[0] == "constraints" && w.size() >= 2) {
         //  Geometry Constraints (#306): "show", "select I J ..", "press
