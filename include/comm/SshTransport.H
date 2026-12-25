@@ -83,9 +83,11 @@ public:
   ssh_session_struct* sessionForMaster() const { return p_session; }
   std::string execLineForMaster(const std::string& cmd) const { return execLine(cmd); }
 
-  virtual TransportResult run(const std::string& script, int timeoutSec = -1);
+  virtual TransportResult run(const std::string& script, int timeoutSec = -1,
+                              Send how = MayRepeat);
   virtual long spawnDetached(const std::string& script, std::string& error,
-                             const std::string& logFile = "");
+                             const std::string& logFile = "",
+                             bool* lost = 0);
 
   // SFTP; the file mode (permission bits) travels with the content.
   virtual bool put(const std::string& localPath, const std::string& remotePath,
@@ -142,7 +144,8 @@ private:
   // The exec request for a script command: run on this host, or on the
   // target through the front end when nested.
   std::string execLine(const std::string& remoteCmd) const;
-  TransportResult runImpl(const std::string& script, int timeoutSec, bool useDir);
+  TransportResult runImpl(const std::string& script, int timeoutSec, bool useDir,
+                          Send how = MayRepeat);
   // Files and trees when there is no SFTP to the target (nested).
   bool nestedPut(const std::string& local, const std::string& remote,
                  std::string& error);

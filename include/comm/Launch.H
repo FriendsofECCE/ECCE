@@ -215,6 +215,13 @@ private:
         bool validateScratchDir(void);
         bool moveFiles(void);
         bool launchNormal(void);
+        struct QueueLook {
+          bool complete = false;   // the queue was asked, and answered to the end
+          vector<string> ids;      // jobs of that name in the run directory
+          string unread;           // a line that is no job, or has no directory
+          string ran;              // a file only a job that started leaves
+        };
+        QueueLook lookForJob(const string& command);
         bool findQueuedJob(void);
         void markUncertain(const string& where);
         bool remoteSubmit(void);

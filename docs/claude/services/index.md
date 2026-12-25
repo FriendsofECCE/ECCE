@@ -161,6 +161,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Tab identity and cycling (#1256)](tab-identity-and-cycling.md) — tooltips/Window menu paths from the poll context; Ctrl+Tab via the key hook
 - [A WxFeedback message with flush greys every window, the whole main frame in one-process mode (#1266)](feedback-flush-greys-the-window.md)
 - [eccesshmaster: one libssh login per route, shared with job stores as separate programs (#1284)](libssh-connection-master-1284.md)
+- [A submit goes out once; what proves that it did not arrive (#1518)](a-submit-goes-out-once-1518.md)
 - [AddDragger/AddWheel reach every Builder tab, and a foreign dragger indexes the wrong fragment (#1306)](dragger-events-are-process-wide-1306.md)
 - [Client shell scripts under macOS bash 3.2: an empty array is unbound under set -u; macOS CA file (#1385)](macos-bash32-empty-array-1385.md)
 - [An Organizer started without the gateway leaves its import job stores running at Quit (#1426)](organizer-without-gateway-leaves-imports-1426.md)

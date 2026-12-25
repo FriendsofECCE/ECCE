@@ -567,7 +567,8 @@ bool DirectTransport::killTree(long pid, unsigned exitCode)
   return any;
 }
 
-TransportResult DirectTransport::run(const std::string& script, int timeoutSec)
+TransportResult DirectTransport::run(const std::string& script, int timeoutSec,
+                                     Send how)
 {
   TransportResult res;
   std::wstring shell = findShell();
@@ -579,6 +580,7 @@ TransportResult DirectTransport::run(const std::string& script, int timeoutSec)
   std::wstring env;
   if (shellSpawn(*this, shell, quoteArg(file), p_env, p_unset, p_dir, sp, env, res))
     res = runProc(sp, "", -1, -1, timeoutSec);
+  res.lost = how == Once && unanswered(res);
   if (!getenv("ECCE_KEEP_SCRIPTS")) DeleteFileW(file.c_str());
   return res;
 }
@@ -632,8 +634,9 @@ long DirectTransport::spawnProcess(const std::vector<std::string>& args, int in,
 // (`kill -TERM -- -pgid`) and `ps -p` work on it unchanged.  A Windows pid
 // would name a wrapper that is gone by the time the job script runs.
 long DirectTransport::spawnDetached(const std::string& script, std::string& error,
-                                    const std::string& logFile)
+                                    const std::string& logFile, bool* lost)
 {
+  if (lost) *lost = false;   // a process that fails starts nothing
   std::wstring shell = findShell();
   if (shell.empty()) { error = kNoShell; return -1; }
   // The script travels in the environment (about 32 KiB for the block).

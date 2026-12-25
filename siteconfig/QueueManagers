@@ -102,7 +102,7 @@ LSF|queryJobNameCommand:     bjobs -J ##name## -o "jobid exec_cwd" -noheader
 LSF|queryMachineCommand:     bqueues
 LSF|queryQueueCommand:       bjobs -u all
 LSF|queryDiskUsageCommand:   df -h
-LSF|jobIdParseExpression:    .*
+LSF|jobIdParseExpression:    [0-9]+
 LSF|jobIdParseLeadingText:   Job <
 LSF|jobIdParseTrailingText:  > is submitted
 
@@ -217,5 +217,5 @@ Slurm|queryMachineCommand:     sinfo -p ##queue##
 Slurm|queryQueueCommand:       squeue -a
 Slurm|queryDiskUsageCommand:   df -k
 Slurm|queryAllocationCommand:  sshare -l -U -u $USER
-Slurm|jobIdParseExpression:    .*
+Slurm|jobIdParseExpression:    [0-9]+
 Slurm|jobIdParseLeadingText:   job 
