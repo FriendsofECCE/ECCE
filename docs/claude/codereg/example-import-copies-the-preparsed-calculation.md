@@ -2,7 +2,7 @@
 type: map
 title: "Example import copies a pre-parsed calculation; the parse is the fallback"
 area: codereg
-paths: ["data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/dsm/edsiimpl/StoredFiles.C", "tools/examples/pack_stored.py", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py"]
+paths: ["data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/dsm/edsiimpl/StoredFiles.C", "tools/examples/pack_stored.py", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py", "tests/filedsi/exampleCopyTest.C"]
 issues: [448, 444, 1434, 569]
 ---
 Each file-output example holds `<[topic/]example>/stored/<calc>/` (the calculation
@@ -42,8 +42,16 @@ always parses.
   so `apps_examples_preparsed` fails until the stored run arm is re-launched
   through ECCE (#1393, #1348).
 - A top-up replaces a shipped example whose `ecce:exampleStamp` is not the
-  current `stored/stamp` (copies from before #1434 have none), so re-storing an
-  example reaches existing users; bump `kExampleSetVersion` with it, or only
-  File > Open Example Calculations triggers the top-up. Only when the stored
-  copy is current (a parse fallback would repeat at every top-up); an
-  annotation the user changed keeps the old copy.
+  current `stored/stamp`, so re-storing an example reaches existing users; bump
+  `kExampleSetVersion` with it, or only File > Open Example Calculations
+  triggers the top-up. Only when the stored copy is current (a parse fallback
+  would repeat at every top-up) and `StoredCalcCopy::untouched` says the user's
+  copy is still ECCE's: stamped, no launch data, annotation, input and output
+  files the same as the shipped ones, nothing added, the name in the same case.
+  In doubt it is kept and named in the message, so an example whose INPUT or
+  output was re-made, one from before #1434 (no stamp) and a workflow step with
+  an attached Hessian are not refreshed (#569).
+- `StoredCalcCopy::copy` builds `<calc>-example-new` (marked
+  `ecce:exampleUnfinished`) and renames it when complete; a replaced one goes
+  aside as `<calc>-example-old` first and is removed last. Never remove the old
+  calculation before the copy. Test: `ctest -R example_copy` (no GUI).

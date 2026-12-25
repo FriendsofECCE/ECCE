@@ -1020,6 +1020,8 @@ protected:
   // True while openExampleSet() imports several outputs: the tree is rebuilt
   // once at the end, not after each calculation (#263).
   bool p_batchImport = false;
+  // The examples openExampleSet() left as they are, a sentence for the user.
+  std::string p_examplesKept;
   // The workflow example being imported: target step -> source step (names).
   // A step joins its session, and the links are made, when its import is done.
   std::map<std::string, std::vector<std::pair<std::string, std::string> > >

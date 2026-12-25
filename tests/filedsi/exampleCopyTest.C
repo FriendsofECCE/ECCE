@@ -1,0 +1,200 @@
+// A shipped example replaces only a copy that is still as ECCE made it, and
+// only when the new one is complete (#569).
+//   exampleCopyTest EXAMPLES SCRATCH        (ECCE_HOME: the source tree)
+#include <algorithm>
+#include <csignal>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <sstream>
+#include <string>
+#include <sys/resource.h>
+#include <vector>
+
+#include "dsm/EDSIFactory.H"
+#include "dsm/Resource.H"
+#include "dsm/ResourceDescriptor.H"
+#include "dsm/ResourceType.H"
+#include "dsm/StoredCalcCopy.H"
+#include "util/EcceURL.H"
+#include "util/Filesystem.H"
+
+namespace fs = ecce::fs;
+using std::string;
+
+static int failures = 0;
+static void check(bool ok, const string& what, const string& why = "")
+{
+  std::cout << (ok ? "PASS " : "FAIL ") << what
+            << (ok || why.empty() ? "" : ": " + why) << std::endl;
+  if (!ok) failures++;
+}
+
+static string slurp(const string& p)
+{
+  std::ifstream in(p.c_str(), std::ios::binary);
+  return string(std::istreambuf_iterator<char>(in),
+                std::istreambuf_iterator<char>());
+}
+
+static void put(const string& p, const string& text, bool append = false)
+{
+  std::ofstream(p.c_str(), append ? std::ios::app | std::ios::binary
+                                  : std::ios::binary) << text;
+}
+
+static string line(const string& key, const string& value)
+{
+  return ".\thttp://www.emsl.pnl.gov/ecce:" + key + "\t\t" + value + "\n";
+}
+
+// Every file below dir with its bytes.
+static string content(const string& dir)
+{
+  string all;
+  std::vector<string> files;
+  for (const auto& e : fs::recursive_directory_iterator(dir))
+    if (!e.is_directory()) files.push_back(e.path().generic_string());
+  std::sort(files.begin(), files.end());
+  for (const string& f : files) all += f.substr(dir.size()) + "\n" + slurp(f);
+  return all;
+}
+
+static size_t entries(const string& dir)
+{
+  size_t n = 0;
+  for (const auto& e : fs::directory_iterator(dir))
+    if (e.path().filename().string()[0] != '.') n++;
+  return n;
+}
+
+int main(int argc, char **argv)
+{
+  if (argc != 3) return 2;
+  const string user = string(argv[2]) + "/data/users/local";
+  fs::remove_all(argv[2]);
+  fs::create_directories(user);
+  setenv("ECCE_LOCAL_DATA", (string(argv[2]) + "/data").c_str(), 1);
+  setenv("ECCE_REALUSERHOME", argv[2], 1);
+
+  const string src = string(argv[1]) + "/getting-started/ecceqm-water/stored";
+  const string calc = StoredCalcCopy::calcName(src);
+  const string stored = src + "/" + calc;
+  Resource *top = EDSIFactory::getResource(EcceURL("file://" + user));
+  ResourceType *type = ResourceDescriptor::getResourceDescriptor()
+      .getResourceType("collection", "ecceProject", "");
+  Resource *proj = top && type ? top->createChild("proj", type) : 0;
+  check(proj && !calc.empty(), "project and example");
+  if (failures) return 1;
+  const string dir = user + "/proj/" + calc;
+  const EcceURL url = proj->getURL().getChild(calc);
+  string why;
+  auto fresh = [&]() {
+    fs::remove_all(user + "/proj/" + calc);
+    EDSIFactory::removePoolResource(url);
+    why.clear();
+    const bool ok = StoredCalcCopy::copy(proj, stored, calc, why);
+    check(ok, "copied", why);
+    why.clear();
+  };
+  auto keeps = [&](const string& what) {
+    why.clear();
+    check(!StoredCalcCopy::untouched(url, stored, "", why) && !why.empty(),
+          "kept: " + what);
+    std::cout << "     " << why << std::endl;
+  };
+
+  fresh();
+  check(StoredCalcCopy::untouched(url, stored, "", why), "a copy is untouched",
+        why);
+  check(slurp(dir + "/.ecce-meta").find(StoredCalcCopy::storedStamp(src)) !=
+            string::npos, "the copy has its stamp");
+  check(slurp(dir + "/.ecce-meta").find("exampleUnfinished") == string::npos,
+        "no mark is left");
+  check(entries(user + "/proj") == 1, "nothing beside the copy");
+  put(dir + "/Thumbnail.jpeg", "x");
+  put(dir + "/.ecce-meta", line("annotation", "ECCE's note"), true);
+  check(StoredCalcCopy::untouched(url, stored, "ECCE's note", why),
+        "ECCE's own note and picture count as untouched", why);
+  keeps("annotation of the user's");
+
+  fresh();
+  put(dir + "/.ecce-meta", line("launch_machine", "cluster") +
+                               line("job_jobid", "77"), true);
+  keeps("rerun");
+  fresh();
+  put(dir + "/.ecce-meta", line("theory", "DFT/B3LYP"), true);
+  keeps("method in the properties");
+  fresh();
+  put(dir + "/Parameters/SetupParams", "\n", true);
+  keeps("edited method");
+  fresh();
+  put(dir + "/Parameters/chemsys.mvm", "\n", true);
+  keeps("edited structure");
+  fresh();
+  put(dir + "/Outputs/notes.txt", "mine");
+  keeps("a file of the user's");
+  fresh();
+  {
+    string meta = slurp(dir + "/.ecce-meta"), out, l;
+    std::istringstream in(meta);
+    while (std::getline(in, l))
+      if (l.find("exampleStamp") == string::npos) out += l + "\n";
+    put(dir + "/.ecce-meta", out);
+  }
+  keeps("the user's own, without a stamp");
+  fresh();
+  {
+    // as a file system that ignores case shows it
+    string other = calc;
+    other[0] = isupper(other[0]) ? tolower(other[0]) : toupper(other[0]);
+    fs::rename(dir, user + "/proj/" + other);
+    fs::create_directory_symlink(user + "/proj/" + other, dir);
+    why.clear();
+    const string was = content(user + "/proj/" + other);
+    fs::remove(dir);
+    check(!StoredCalcCopy::untouched(url, stored, "", why) &&
+              why == "the name is written differently",
+          "kept: name differing in case", why);
+    check(StoredCalcCopy::copy(proj, stored, calc, why) &&
+              content(user + "/proj/" + other) == was,
+          "the new one leaves it alone", why);
+    fs::remove_all(user + "/proj/" + other);
+  }
+
+  // a disk that is full: no file may grow beyond some kB
+  fresh();
+  fs::remove(dir + "/Props/TE");
+  check(StoredCalcCopy::untouched(url, stored, "", why),
+        "an older copy that lacks a result is untouched", why);
+  const string before = content(dir);
+  signal(SIGXFSZ, SIG_IGN);
+  struct rlimit old, small;
+  getrlimit(RLIMIT_FSIZE, &old);
+  small = old;
+  small.rlim_cur = 12000;
+  setrlimit(RLIMIT_FSIZE, &small);
+  why.clear();
+  const bool made = StoredCalcCopy::copy(proj, stored, calc, why, true);
+  setrlimit(RLIMIT_FSIZE, &old);
+  check(!made && !why.empty(), "a full disk fails the copy");
+  check(content(dir) == before, "and the old one is as it was");
+  check(entries(user + "/proj") == 1, "and nothing half is left");
+
+  // what an interrupted copy left is cleared; without the mark it is kept
+  fs::create_directories(user + "/proj/" + calc + "-example-new");
+  put(user + "/proj/" + calc + "-example-new/.ecce-meta",
+      line("exampleUnfinished", "1"));
+  fs::create_directories(user + "/proj/" + calc + "-example-old");
+  why.clear();
+  check(StoredCalcCopy::copy(proj, stored, calc, why, true), "replaced", why);
+  check(fs::exists(dir + "/Props/TE"), "the new one is there");
+  check(!fs::exists(user + "/proj/" + calc + "-example-new") &&
+            fs::exists(user + "/proj/" + calc + "-example-old") &&
+            entries(user + "/proj") == 2, "the remains are cleared");
+  check(!StoredCalcCopy::copy(proj, stored, calc, why),
+        "nothing is replaced without being asked to");
+  std::cout << (failures ? "FAILED" : "PASSED") << std::endl;
+  return failures ? 1 : 0;
+}

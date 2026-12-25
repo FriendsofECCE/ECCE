@@ -10815,6 +10815,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                                bool& created)
 {
   created = false;
+  p_examplesKept.clear();
   const ExampleSet *set = nullptr;
   for (const ExampleSet& s : exampleSets())
     if (setId == s.id) set = &s;
@@ -10879,6 +10880,8 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                   : nullptr;
   };
   std::map<const ExampleTopic *, vector<const ExampleOut *>> missing;
+  std::set<const ExampleOut *> stale;   // there, to be replaced
+  vector<string> kept;
   int nExamples = 0;
   const string stampKey = VDoc::getEcceNamespace() + ":exampleStamp";
   for (const ExampleTopic &topic : set->topics) {
@@ -10894,26 +10897,23 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         const string stored = dir + ex.dirRel + "/stored";
         const string calcName = StoredCalcCopy::calcName(stored);
         const string stamp = StoredCalcCopy::storedStamp(stored);
-        const string note = have->getProp(VDoc::getEcceNamespace() +
-                                          ":annotation");
         if (calcName == ex.calc && !getenv("ECCE_NO_PREPARSED") &&
             StoredCalcCopy::isCurrent(stored, dir + ex.rel) &&
             have->getProp(stampKey) != stamp) {
           const char *ours = exampleNote(folder ? folder->getName() : "",
                                          ex.calc);
-          if (!note.empty() &&
-              note != StoredCalcCopy::annotation(stored + "/" + calcName) &&
-              !(ours && note == ours)) {
-            cerr << "Organizer: example kept, annotation changed: "
-                 << ex.calc << endl;
+          string why;
+          if (StoredCalcCopy::untouched(have->getURL(), stored + "/" + calcName,
+                                        ours ? ours : "", why)) {
+            stale.insert(&ex);
           } else {
-            cerr << "Organizer: example refreshed: " << ex.calc << endl;
-            have->remove();
-            have = nullptr;
+            cerr << "Organizer: example kept: " << ex.calc << " (" << why
+                 << ")" << endl;
+            kept.push_back(ex.calc);
           }
         }
       }
-      if (!have) {
+      if (!have || stale.count(&ex)) {
         missing[&topic].push_back(&ex);
         nExamples++;
       }
@@ -10936,10 +10936,22 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
       }
     }
   }
+  if (!kept.empty()) {
+    p_examplesKept = "Not replaced by the new version, because they were "
+        "changed or are older: ";
+    for (size_t i = 0; i < kept.size() && i < 3; i++)
+      p_examplesKept += (i ? ", " : "") + kept[i];
+    if (kept.size() > 3)
+      p_examplesKept += " and " + std::to_string(kept.size() - 3) + " more";
+    p_examplesKept += ". To get a new one, rename yours and open the example "
+                      "set again.";
+  }
+  const string keptNote = p_examplesKept.empty() ? "" : " " + p_examplesKept;
   if (topUp && nExamples == 0) {
     findNode(topUrl.getChild(set->project), true, true);
     setContextPanel();
-    message = "The example calculations are in the project " + name + ".";
+    message = "The example calculations are in the project " + name + "." +
+              keptNote;
     return name;
   }
 
@@ -11072,15 +11084,19 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         }
         if (usePreparsed && why.empty() &&
             StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
-                                 why)) {
+                                 why, stale.count(&ex) > 0)) {
           cerr << "Organizer: example copied: " << calcName << " in "
                << std::chrono::duration<double>(
                       std::chrono::steady_clock::now() - c0).count()
                << " s" << endl;
           copied = true;
-          if (Resource *made = EDSIFactory::getResource(
-                  parent->getURL().getChild(calcName)))
-            made->addProp(stampKey, StoredCalcCopy::storedStamp(stored));
+          if (stale.count(&ex))
+            cerr << "Organizer: example refreshed: " << ex.calc << endl;
+        } else if (stale.count(&ex)) {
+          // the old one is still in its place; a parse would make a second
+          cerr << "Organizer: example not refreshed (" << why << ")" << endl;
+          added.erase(ex.calc);
+          p_batchError = ex.calc + ": " + why + ". The old one is unchanged";
         } else {
           if (!why.empty())
             cerr << "Organizer: example copy failed (" << why
@@ -11189,7 +11205,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         message += (i ? ", " : "") + addedTopics[i];
       message += ")";
     }
-    message += " to " + name + ".";
+    message += " to " + name + "." + keptNote;
     return name;
   }
   message = "Reading the results of the example calculations in " +
@@ -11262,17 +11278,20 @@ void CalcMgr::importExamplesOnce()
     if (sets.empty()) sets.insert(kFirstStartSet);
     // A failure stays on the message line: the closing note would
     // otherwise replace it at once.
-    string failed;
+    string failed, kept;
     for (const string &id : sets)
+    {
       if (openExampleSet(id, message, created).empty()) {
         cerr << "Organizer: " << message << endl;
         failed += (failed.empty() ? "" : " ") + message;
       }
+      if (!p_examplesKept.empty()) kept += " " + p_examplesKept;
+    }
     if (!failed.empty())
       setMessage(failed, WxFeedback::WARNING);
     else
       setMessage("The example calculations are now in Examples, sorted by "
-                 "topic.", WxFeedback::INFO);
+                 "topic." + kept, WxFeedback::INFO);
   } else if (!EDSIFactory::getResource(home.getChild("Examples"))) {
     string made = openExampleSet(kFirstStartSet, message, created);
     if (made.empty()) {
