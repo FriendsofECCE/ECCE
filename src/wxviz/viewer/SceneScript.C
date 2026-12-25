@@ -928,6 +928,8 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
               sum / ms.size(), ms[ms.size() / 2], ms[(size_t)(0.95 * (ms.size() - 1))]);
       fclose(o);
     }
+  } else if (c == "handturn" && w.size() == 3) {
+    return handTurn(w[1], atoi(w[2].c_str()));
   } else if (c == "clear") {
     p_sg->clearGridScene();
     p_sg->getNMVecRoot()->whichChild.setValue(SO_SWITCH_NONE);
@@ -1208,6 +1210,65 @@ bool SceneScript::dragAtom(const string& name, int atom1, int dx, int dy)
 
 namespace {
 void countFrame(void *p) { ++*(int *)p; }
+
+void writeDrawn(FILE *o, const char *when, int frames, double ms)
+{
+  const ChemDisplay::Drawn& d = ChemDisplay::drawn();
+  fprintf(o, "%s frames %d ms %.1f batches %ld triangles %ld dots %ld lines %ld full %ld\n",
+          when, frames, ms, d.batches, d.triangles, d.dots, d.lines, d.fullSpheres);
+}
+}
+
+//  "handturn <name> <frames>": turns the view with the right mouse button as
+//  a hand does, then lets go and waits.  Writes what was sent to GL in the
+//  last frame of the turn and in the one that follows at rest; the turn's
+//  last picture is <name>.ppm.
+bool SceneScript::handTurn(const string& name, int frames)
+{
+  SoWxRenderArea *area = findRenderArea(p_viewer);
+  if (!area || frames < 1) return fail("handturn: no render area");
+  FILE *o = fopen((p_outdir + "/" + name + ".txt").c_str(), "w");
+  if (!o) return fail("handturn: cannot write output");
+  const wxSize size = area->GetClientSize();
+  long stamp = 1000;
+  auto send = [&](wxEventType type, int x, bool down) {
+    wxMouseEvent e(type);
+    e.SetEventObject(area);
+    e.SetX(x);
+    e.SetY(size.y / 2);
+    e.SetTimestamp(stamp += 20);
+    e.SetRightDown(down);
+    area->GetEventHandler()->ProcessEvent(e);
+  };
+  int drawn = 0;
+  Frame last;
+  ChemDisplay::takeDrawnMoving();
+  send(wxEVT_RIGHT_DOWN, size.x / 4, true);
+  area->setFrameCallback(countFrame, &drawn);
+  wxStopWatch watch;
+  int turned = 0;
+  while (turned < frames && (turned < 5 || watch.Time() < 4000)) {
+    ChemDisplay::drawn() = ChemDisplay::Drawn();
+    turned++;
+    send(wxEVT_MOTION, size.x / 4 + 1 + turned * (size.x / 2 - 1) / frames, true);
+  }
+  glFinish();
+  writeDrawn(o, "turning", drawn, watch.TimeInMicro().ToDouble() / 1000.0 / turned);
+  area->setFrameCallback(grabFrame, &last);
+  send(wxEVT_MOTION, size.x / 2, true);
+  if (last.got) writePpm(p_outdir + "/" + name + ".ppm", last.w, last.h, &last.px[0]);
+  send(wxEVT_RIGHT_UP, size.x / 2, false);
+  drawn = 0;
+  area->setFrameCallback(countFrame, &drawn);
+  ChemDisplay::drawn() = ChemDisplay::Drawn();
+  for (wxStopWatch rest; rest.Time() < 1500;) {
+    wxTheApp->Yield(true);
+    wxMilliSleep(5);
+  }
+  writeDrawn(o, "rest", drawn, 0.0);
+  area->setFrameCallback(0, 0);
+  fclose(o);
+  return true;
 }
 
 //  "redraws <name> <step>...": N geometry-trace steps, one scene change

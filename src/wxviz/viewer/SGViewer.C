@@ -143,14 +143,43 @@ class RestTimer : public wxTimer {
 public:
   void Notify() override
   {
+    //  A hand that holds still goes on in a moment, and would then wait for
+    //  a full drawing of a large system.
+    const wxMouseState mouse = wxGetMouseState();
+    if (byHand && (mouse.LeftIsDown() || mouse.MiddleIsDown() || mouse.RightIsDown())) {
+      Start(200, wxTIMER_ONE_SHOT);
+      return;
+    }
+    byHand = false;
     ChemDisplay::setMoving(false);
-    redrawAll();
+    if (ChemDisplay::takeDrawnMoving()) redrawAll();
   }
+  bool byHand = false;
 };
+
+RestTimer *restTimer()
+{
+  static RestTimer *timer = new RestTimer;  // lives to the end of the process
+  return timer;
+}
+
+//  The view is about to be drawn from a new side because of the mouse, the
+//  wheel or a spin (#420).
+void handMoved()
+{
+  RestTimer *timer = restTimer();
+  timer->byHand = true;
+  ChemDisplay::setMoving(true);
+  //  A slow player may have asked for a longer wait.
+  const int wait = timer->IsRunning() && timer->GetInterval() > 400 ?
+                   timer->GetInterval() : 400;
+  timer->Start(wait, wxTIMER_ONE_SHOT);
+}
 
 void motionChanged(int restAfter)
 {
-  static RestTimer *timer = new RestTimer;  // lives to the end of the process
+  RestTimer *timer = restTimer();
+  timer->byHand = false;
   if (restAfter > 0) {
     ChemDisplay::setMoving(true);
     timer->Start(restAfter, wxTIMER_ONE_SHOT);
@@ -1047,6 +1076,8 @@ void SGViewer::processEvent( wxEvent * event )
       }
     }
     else if (mouseEvent->Moving() || mouseEvent->Dragging()) {
+      if (p_mode == SPIN_MODE_ACTIVE || p_mode == PAN_MODE_ACTIVE ||
+          p_mode == DOLLY_MODE_ACTIVE) handMoved();
       switch (p_mode) {
       case SPIN_MODE_ACTIVE:
         p_lastMotionTime = timeStamp;
@@ -1146,6 +1177,7 @@ void SGViewer::queueZoom(double steps)
   // Move the camera now but only ask for a repaint: queued paints merge, so a
   // trackpad's burst of small events costs one render instead of piling up
   // (a timer here starves behind slow software-GL paints).
+  handMoved();
   touchOrientation();
   zoomCamera(static_cast<float>(steps));
   p_renderArea->Refresh(false);

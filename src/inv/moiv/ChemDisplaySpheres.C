@@ -376,17 +376,9 @@ ChemDisplay::setupSpheres(SoGLRenderAction *action, SoState *&state,
 float
 ChemDisplay::maxPixelsPerUnit(const ChemBaseData *chemData) const
 {
-	SbMatrix mv = currentModelMatrix;
-	mv.multRight(currentViewMatrix);
-	SbVec3f up;
-	mv.inverse().multDirMatrix(SbVec3f(0.0f, 1.0f, 0.0f), up);
-	if (up.normalize() <= 0.0f) return 0.0f;
+	const float perW = pixelsPerUnitAtUnitDepth();
+	if (perW <= 0.0f) return 0.0f;
 	const SbMatrix &m = currentMVP;
-	const SbVec2s vp = currentVPR.getViewportSizePixels();
-	//  Clip-space change for one object unit along the screen's up axis.
-	const float dx = (up[0]*m[0][0] + up[1]*m[1][0] + up[2]*m[2][0]) * vp[0] * 0.5f;
-	const float dy = (up[0]*m[0][1] + up[1]*m[1][1] + up[2]*m[2][1]) * vp[1] * 0.5f;
-	const float perW = sqrtf(dx * dx + dy * dy);
 	float best = 0.0f;
 	const int32_t n = chemData->getNumberOfAtoms();
 	for (int32_t i = 0; i < n; i++) {
@@ -401,6 +393,22 @@ ChemDisplay::maxPixelsPerUnit(const ChemBaseData *chemData) const
 		if (perW / w > best) best = perW / w;
 	}
 	return best;
+}
+
+float
+ChemDisplay::pixelsPerUnitAtUnitDepth() const
+{
+	SbMatrix mv = currentModelMatrix;
+	mv.multRight(currentViewMatrix);
+	SbVec3f up;
+	mv.inverse().multDirMatrix(SbVec3f(0.0f, 1.0f, 0.0f), up);
+	if (up.normalize() <= 0.0f) return 0.0f;
+	const SbMatrix &m = currentMVP;
+	const SbVec2s vp = currentVPR.getViewportSizePixels();
+	//  Clip-space change for one object unit along the screen's up axis.
+	const float dx = (up[0]*m[0][0] + up[1]*m[1][0] + up[2]*m[2][0]) * vp[0] * 0.5f;
+	const float dy = (up[0]*m[0][1] + up[1]*m[1][1] + up[2]*m[2][1]) * vp[1] * 0.5f;
+	return sqrtf(dx * dx + dy * dy);
 }
 
 //  Sides of a regular polygon whose edges stay within `tol` pixels of a
@@ -745,7 +753,14 @@ printf ("In ChemDisplay::renderAtomsAsSpheres\n");
 			MFVec2i none;
 			drawSet(none, highlightIndex);
 		}
-		else drawSet(normalIndex, highlightIndex);
+		else {
+			for (int i = 0; i < normalIndex.getNum(); i++) {
+				const int32_t from = normalIndex[i][0], n = normalIndex[i][1];
+				drawn().fullSpheres += n == CHEM_DISPLAY_USE_REST_OF_ATOMS ?
+					globalNumberOfAtoms - from : n;
+			}
+			drawSet(normalIndex, highlightIndex);
+		}
 	}
 	else {
 		// Transparent: Coin sorts whole shapes only, so order the spheres

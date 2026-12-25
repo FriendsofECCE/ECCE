@@ -1128,6 +1128,13 @@ Builder script: `gtplay <ms> [delay]`, `gtmark <name>` (a marker in the
 `ECCE_FRAME_TIMING` file). Test: `tests/apps/traj_playback_timing_test.py`
 (playing frame at most half the time of one at rest).
 
+Turning by hand (#420): the same drawing is used while the mouse, the wheel or
+a pinch moves the view of a system with more than 1000 atoms. Above 5000 atoms,
+atoms under 4 pixels in radius are dots and bonds under 2 pixels are lines.
+Nothing is left out. The full drawing comes back 0.4 s after the last movement,
+once the button is up. Scene command: `handturn <name> <frames>` (writes what
+was sent to GL). Test: `tests/apps/builder_turn_large_test.py`.
+
 New step and New join take over the source's method (#1499): theory,
 `ES.Theory.*` settings and basis set, same code only, not force fields; not
 `TDDFT`, `EPR` or guess keys, and no charge options (NBO, ESP, ...) for a
