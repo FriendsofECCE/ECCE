@@ -70,6 +70,7 @@
 
 #include "dsm/CodeFactory.H"
 #include "dsm/CodeChoice.H"
+#include "dsm/SiteCache.H"
 #include "dsm/MachinePreferences.H"
 #include "dsm/ResourceDescriptor.H"
 
@@ -4301,6 +4302,8 @@ bool WxMachineRegister::sendToServer(const SiteRequest& request, bool tell)
                            "server.\n\n" + report);
         return false;
     }
+    // This client's cache covers the installation's files, so it follows too.
+    SiteCache::refresh(true);
     string why;
     if (!SiteAdminClient::refresh(why))
         displayMessage("The site settings were saved on the server and "

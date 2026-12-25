@@ -1076,7 +1076,7 @@ bool EcceDAVClient::getBody
     }
     size_type nRead;
 
-    while ((nRead = p_client.getBody(buff, bsz)) > 0) {
+    while (!mem->bad() && (nRead = p_client.getBody(buff, bsz)) > 0) {
       // Was "(*mem) << buff", which treats buff as a null-terminated
       // C-string. buff is a fixed 1500-byte scratch buffer reused across
       // iterations and getBody() does NOT null-terminate it, so whenever
@@ -1158,6 +1158,8 @@ int getBodyCallback
       return min(bsz, (unsigned) cbData->m_bytesLeft);
     case HTTP_BODY_TX_CONT :
         cbData->m_data->write((const char *) buffer, bsz);
+        // nowhere to put the rest: end the transfer
+        if (cbData->m_data->bad()) return -1;
       if (cbData->m_chunked)  // (see note above)
         return cbData->m_bytesLeft;
       cbData->m_bytesLeft =

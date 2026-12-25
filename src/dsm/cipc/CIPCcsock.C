@@ -153,6 +153,8 @@ const char * csocket_IPAddress(const csocket * s)
 
 /* csocket_open **********************************************************/
 
+int csocket_ioTimeoutMs = 0;
+
 int csocket_open(csocket * s)
 /* Pre: Assigned(s)
  * Modifies:
@@ -178,6 +180,18 @@ int csocket_open(csocket * s)
     setsockopt(s->sock_, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
   }
 #endif
+  if (csocket_ioTimeoutMs > 0)
+  {
+#ifdef _WIN32
+    DWORD limit = csocket_ioTimeoutMs;
+#else
+    struct timeval limit;
+    limit.tv_sec = csocket_ioTimeoutMs / 1000;
+    limit.tv_usec = (csocket_ioTimeoutMs % 1000) * 1000;
+#endif
+    setsockopt(s->sock_, SOL_SOCKET, SO_RCVTIMEO, (const char *) &limit, sizeof(limit));
+    setsockopt(s->sock_, SOL_SOCKET, SO_SNDTIMEO, (const char *) &limit, sizeof(limit));
+  }
   memset(&(s->addr_), 0, sizeof(s->addr_));
 
   return 1;

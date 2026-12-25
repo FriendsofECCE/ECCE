@@ -8858,6 +8858,15 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues)
   set_tests_properties(queues_machine_profile PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+  # The client's cache of the server's site settings (#192).
+  add_executable(site_cache_driver tests/dsm/site_cache_driver.C
+                 src/dsm/edsiimpl/SiteCacheStore.C)
+  target_link_libraries(site_cache_driver PRIVATE OpenSSL::Crypto)
+  add_test(NAME dsm_site_cache
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/dsm/site_cache_test.py
+                   --driver $<TARGET_FILE:site_cache_driver>)
+  set_tests_properties(dsm_site_cache PROPERTIES TIMEOUT 120)
   # Which layer a machine comes from (user, server, install) and localhost.
   add_test(NAME queues_layers
            COMMAND ${PYTHON3_EXECUTABLE}

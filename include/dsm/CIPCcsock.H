@@ -89,6 +89,9 @@ extern const char * csocket_IPAddress(const csocket * s);
 
 /* csocket_open **********************************************************/
 
+/* Above 0: no send or receive on a socket opened from now on waits longer. */
+extern int csocket_ioTimeoutMs;
+
 extern int csocket_open(csocket * s);
 /* Pre: Assigned(s)
  * Modifies:

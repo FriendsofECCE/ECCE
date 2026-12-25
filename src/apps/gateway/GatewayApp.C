@@ -61,6 +61,7 @@ using std::ofstream;
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/EDSI.H"
+#include "dsm/SiteCache.H"
 
 #include "wxgui/WxJMSMessageDispatch.H"
 #include "wxgui/WxJMSSubscriber.H"
@@ -364,6 +365,10 @@ bool GatewayApp::OnInit()
                                                "", false);
     }
   }
+
+  // Logged in, and before anything reads the machine list.
+  SiteCache::refresh();
+  ecceSshTiming("gateway: site settings of the server checked");
 
   // Subscribing opens the broker connection, and a central or shared broker
   // takes the data server login as its account: the login is made above.
