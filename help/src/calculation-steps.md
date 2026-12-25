@@ -443,24 +443,33 @@ The tick is in **Theory Details**, in the **Initial Guess** box. It is shown for
 an unrestricted HF or DFT calculation (UHF or UDFT) whose structure has two or
 more fragments.
 
-Fragments are defined with a Builder script; there is no window for it yet (see
-[Fragments](scripting-and-ai.md#fragments-and-orca-counterpoise-inputs)). Each
-fragment has a charge and a multiplicity. **A negative multiplicity means that
-the unpaired electrons of that fragment point down**: 2 is one electron up, -2
-one electron down. Put every atom in a fragment.
+Fragments are made in the Builder, in the panel **Tools > Fragments**. The same
+menu item closes the panel. Each fragment has one row:
 
-Example: the copper(II) dimer [Cu₂Cl₆]²⁻, with atoms 1 and 2 copper, 3 to 5 the
-chlorides given to the first copper and 6 to 8 those given to the second. Each
-half is CuCl₃⁻ with one unpaired electron:
+- the button with its number and its number of atoms selects those atoms,
+- **Charge** and **Multipl.** (multiplicity: the number of unpaired electrons
+  plus 1) are the state of this fragment alone. Only values that fit its number
+  of electrons are offered,
+- **Down** makes its unpaired electrons point opposite to the others,
+- **×** removes the fragment. Its atoms stay in the molecule.
 
-```text
-fragments auto
-fragment 1 atoms 1,3-5
-fragment 2 atoms 2,6-8
-fragment 1 charge -1 mult 2
-fragment 2 charge -1 mult -2
-save
-```
+Example: the copper(II) dimer [Cu₂Cl₆]²⁻. Each half is CuCl₃⁻ with one unpaired
+electron:
+
+1. Choose **Tools > Fragments**. Select one copper and the three chlorides you
+   give to it (Ctrl+click adds an atom), and press **Fragment from selection**.
+2. Do the same with the other copper and its chlorides.
+3. Set **Charge** to -1 in both rows. The multiplicity becomes 2.
+4. Tick **Down** in the second row.
+5. Save.
+
+The line below the rows says what does not add up yet: atoms in no fragment, or
+charges and spins that do not sum to those of the molecule. It never stops you.
+**Undo** takes back one change at a time. In a calculation that has run the rows
+can be read but not changed. The same can be done with a script, see
+[Fragments](scripting-and-ai.md#fragments-and-orca-counterpoise-inputs).
+
+Then set up the calculation:
 
 1. In the Calculation Editor set the charge to -2 and the multiplicity to 1:
    the charge and spin of the whole molecule. They must be the sums over the
@@ -468,7 +477,7 @@ save
 2. Choose an unrestricted DFT calculation, open **Theory Details** and tick
    **Starting guess from fragments**.
 3. For the high-spin state, make a second calculation with multiplicity 3 and
-   `fragment 2 charge -1 mult 2`.
+   without the tick at **Down**.
 
 ECCE writes `FlipSpin` and `FinalMs` for ORCA, and `Guess=(Fragment=2)` with the
 charge and multiplicity of each fragment for Gaussian 16. Symmetry is switched

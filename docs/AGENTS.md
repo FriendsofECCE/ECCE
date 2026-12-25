@@ -1275,8 +1275,21 @@ ORCA gets the high-spin multiplicity on the `* xyz` line with `FlipSpin` (atoms
 of the spin-down fragments) and `FinalMs`; Gaussian 16 gets `Guess=(Fragment=N)`,
 `NoSymm`, `(Fragment=n)` tags and signed fragment states. Left out with a
 warning: counterpoise, orbitals read from another calculation, QST, ORCA NEB-TS
-and IRC, and in Gaussian 16 an atom in no fragment. There is no window for
-defining fragments. The tick in Theory Details shows when the environment
+and IRC, and in Gaussian 16 an atom in no fragment.
+
+By hand, fragments are made in the Builder's panel **Tools > Fragments**.
+`ECCE_BUILDER_SCRIPT` works its controls: `fragmentpanel show|hide`, `new` (a
+fragment of the selected atoms, after `select 1 3 4`), `charge N Q`, `mult N M`
+(M positive), `down N 0|1`, `atoms N` (selects them), `remove N`. The change
+comes after the command, so `wait 500` before `fragmentpanel state`, which
+prints one line: `BUILDER: fragmentpanel shown=1 new=0 editable=1 [1: 4 atoms
+charge -1 mult 2 down=1] cut=0 text=...` (`down=`: the tick can be used, `mult`
+negative: it is set; `cut=`: pixels missing in width; `text=`: what does not add
+up). A greyed control or a value not offered gives `FAIL`. Both this and
+`fragment N ...` are undone with `undo`, except in a finished calculation, where
+the panel is read-only and `fragment` changes the definitions only.
+
+The tick in Theory Details shows when the environment
 variable `ECCE_FRAGMENTS` is 2 or more; the Calculation Editor sets it.
 
 Check the result: `SPINMOM` (Mulliken spin per atom, up minus down; panel

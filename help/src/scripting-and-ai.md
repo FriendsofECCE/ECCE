@@ -60,7 +60,9 @@ and selects all atoms.
 
 ## Fragments and ORCA counterpoise inputs
 
-The Builder's `ECCE_BUILDER_SCRIPT` hooks can define fragments and export
+The panel **Tools > Fragments** in the Builder defines fragments by hand, see
+[Starting guess from fragments](calculation-steps.md#starting-guess-from-fragments-orca-and-gaussian-16).
+The Builder's `ECCE_BUILDER_SCRIPT` hooks can also define them, and export
 counterpoise single-point inputs. Atom and fragment numbers start at 1:
 
 ```text
