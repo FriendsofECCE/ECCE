@@ -8988,6 +8988,16 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/ecce_input_test.py ${_pw_program})
   set_tests_properties(eccepw_input PROPERTIES TIMEOUT 300)
+  if(TARGET cifio)  # a CIF's 0.33333 keeps its symmetry up to the inputs (#1525)
+    set(_cif_pw)
+    if(ECCE_BUILD_PW)
+      set(_cif_pw $<TARGET_FILE:ecce-pw>)
+    endif()
+    add_test(NAME cif_symmetry
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/cifio/cif_symmetry_test.py
+                     $<TARGET_FILE:cifio> ${_cif_pw})
+  endif()
   add_test(NAME eccepw_results
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/ecce_results_test.py ${_pw_program})

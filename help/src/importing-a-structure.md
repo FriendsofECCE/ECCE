@@ -109,7 +109,10 @@ What happens next depends on the format:
 - CIF: loaded without a question unless the file leaves something open
   (see [Disorder in a CIF](#disorder-in-a-cif)). ECCE builds the whole unit cell (1 x 1 x 1)
   from the atoms and symmetry operations in the file, or from the space-group
-  name when the file lists no operations. A site shared by several species
+  name when the file lists no operations. A position the file has rounded, such
+  as 0.3333 or 0.66667, becomes the exact fraction (1/3, 2/3, 1/6 or 5/6), with
+  a line in the message area; a value with an uncertainty, such as 0.3336(5),
+  stays as it is. A site shared by several species
   keeps the one with the highest occupancy. The Builder's message area warns
   about partially occupied sites, about a structure without hydrogen atoms,
   and when the file has more than one data block (only the first is read). A
