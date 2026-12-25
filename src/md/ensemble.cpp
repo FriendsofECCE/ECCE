@@ -36,7 +36,7 @@ double StepRandom::sum_of_squares(int n) {
 }
 
 EnsembleVerlet::EnsembleVerlet(double dt, const EnsembleOptions& o, uint64_t seed, long step, double exchanged)
-    : VelocityVerlet(dt, exchanged), o_(o), seed_(seed), step_(step), kt_(kBoltzmann * o.temperature) {}
+    : VelocityVerlet(dt, exchanged), o_(o), seed_(seed), step_(step), kt_(o.kb * o.temperature) {}
 
 void EnsembleVerlet::step(System& s, ForceField& ff) {
   VelocityVerlet::step(s, ff);
@@ -68,9 +68,9 @@ void EnsembleVerlet::barostat(System& s, ForceField& ff) {
   // velocities against it, shapes and rotation stay (a lone atom is its own centre);
   // that map keeps the phase-space volume, so the weight of lambda is
   // lambda exp(-(H + P V)/kT).
-  const double h = dt_ * o_.barostat_every, p0 = o_.pressure / kBarPerPressure;
-  const double mobility = o_.compressibility * kBarPerPressure / (4 * o_.barostat_tau) * h;
-  auto force = [&](double l) { return 2 * l * (pressure(s, ff.last()) / kBarPerPressure - p0) + kt_ / l; };
+  const double h = dt_ * o_.barostat_every, p0 = o_.pressure / s.bar;
+  const double mobility = o_.compressibility * s.bar / (4 * o_.barostat_tau) * h;
+  auto force = [&](double l) { return 2 * l * (pressure(s, ff.last()) / s.bar - p0) + kt_ / l; };
   const double v0 = s.volume(), l0 = std::sqrt(v0), f0 = force(l0);
   const double e0 = ff.last().e.total() + s.kinetic();
   StepRandom rng(seed_, step_, 2);

@@ -30,7 +30,7 @@ if(NOT TARGET OpenMP::OpenMP_CXX)
 endif()
 
 add_library(eccemd STATIC
-  system.cpp constraints.cpp neighbor.cpp forces.cpp bonded.cpp ewald.cpp integrate.cpp ensemble.cpp models.cpp input.cpp output.cpp)
+  system.cpp constraints.cpp neighbor.cpp forces.cpp bonded.cpp beads.cpp ewald.cpp integrate.cpp ensemble.cpp models.cpp input.cpp output.cpp)
 target_include_directories(eccemd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(eccemd PUBLIC cxx_std_17)
 # sqrt without the errno call: a factor in the pair loop, no change of result.
@@ -59,5 +59,11 @@ if(MD_PYTHON3)
     add_test(NAME md_${_t} COMMAND ${MD_PYTHON3} ${_md_tests}/run_tests.py $<TARGET_FILE:ecce-md> ${_t})
     set_tests_properties(md_${_t} PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   endforeach()
+  # beads: LAMMPS's numbers stored, and lmp itself (md_beads_lammps).
+  foreach(_t beads beads_melt beads_lammps)
+    add_test(NAME md_${_t} COMMAND ${MD_PYTHON3} ${_md_tests}/bead_tests.py $<TARGET_FILE:ecce-md> ${_t})
+    set_tests_properties(md_${_t} PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+  endforeach()
+  set_tests_properties(md_beads_melt PROPERTIES PROCESSORS 2)
   set_tests_properties(md_nve md_nvt md_npt md_conserved md_threads md_water md_equipartition md_models PROPERTIES PROCESSORS 4)
 endif()

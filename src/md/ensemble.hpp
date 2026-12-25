@@ -12,11 +12,13 @@ struct EnsembleOptions {
   Ensemble kind = Ensemble::NVE;
   double temperature = -1;         // K
   double thermostat_tau = 0.1;     // ps
+  bool langevin = false;           // nvt only, see beads.hpp
   double pressure = 1.0;           // bar
   double barostat_tau = 1.0;       // ps
   // 1/bar, of water.  Sets the pace of the barostat only, not the ensemble.
   double compressibility = 4.5e-5;
   int barostat_every = 10;         // steps; each one rebuilds the neighbour list
+  double kb = kBoltzmann;
 };
 
 // Random numbers that depend on seed, step and stream alone: no generator

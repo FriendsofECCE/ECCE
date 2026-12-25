@@ -8,18 +8,34 @@
 
 namespace md {
 
+// Reduced numbers never carry a physical unit: in a run of beads each of
+// these words of a format is replaced on the way out.
+static bool g_reduced = false;
+
+static std::string in_units(std::string t) {
+  if (!g_reduced) return t;
+  static const char* words[][2] = {{"kJ/mol/nm", "epsilon/sigma"}, {"kJ/mol/ps", "epsilon/tau"}, {"kJ/mol", "epsilon"},
+                                   {"g/cm^3", "m/sigma^3"}, {"u nm/ps", "m sigma/tau"}, {"1/bar", "sigma^3/epsilon"},
+                                   {" bar", " epsilon/sigma^3"}, {" ps", " tau"}, {" K", " epsilon/k"}, {" nm", " sigma"}};
+  for (auto& w : words)
+    for (size_t p = 0; (p = t.find(w[0], p)) != std::string::npos; p += std::string(w[1]).size())
+      t.replace(p, std::string(w[0]).size(), w[1]);
+  return t;
+}
+
 static void put(std::ostream& os, const char* fmt, ...) {
   char b[512];
   va_list ap;
   va_start(ap, fmt);
-  std::vsnprintf(b, sizeof b, fmt, ap);
+  std::vsnprintf(b, sizeof b, in_units(fmt).c_str(), ap);
   va_end(ap);
   os << b;
 }
 
 static bool flexible(const System& s) {
   for (auto& m : s.molecules)
-    if (m.kind >= 0 && !(s.kinds[m.kind].bonds.empty() && s.kinds[m.kind].angles.empty())) return true;
+    if (m.kind >= 0 && !(s.kinds[m.kind].bonds.empty() && s.kinds[m.kind].angles.empty() &&
+                         s.kinds[m.kind].fene.empty() && s.kinds[m.kind].springs.empty())) return true;
   return false;
 }
 
@@ -39,14 +55,14 @@ Thermo measure(const System& s, const ForceResult& r, long step, double time, do
   if (s.periodic) {
     double m = 0;
     for (double mi : s.mass) m += mi;
-    t.density = m / t.volume * kDensity;
+    t.density = m / t.volume * s.density_unit;
   }
   if (s.molecular()) {
     const Vec3 c = s.centre_kinetic_diagonal();
     const double k2 = c.x + c.y + c.z;
     const int nc = 3 * static_cast<int>(s.molecules.size()) - s.removed_dof, ni = s.dof() - nc;
-    if (nc > 0) t.t_centres = k2 / (nc * kBoltzmann);
-    if (ni > 0) t.t_inside = (2 * t.kinetic - k2) / (ni * kBoltzmann);
+    if (nc > 0) t.t_centres = k2 / (nc * s.kb);
+    if (ni > 0) t.t_inside = (2 * t.kinetic - k2) / (ni * s.kb);
     if (flexible(s)) {
       t.atomic_pressure = atomic_pressure(s, r);
       t.bonded = r.e.bond + r.e.angle;
@@ -75,6 +91,7 @@ void Averages::write(std::ostream& os, const System& s, const Input& in) const {
   static const char* name[kN] = {"temperature", "potential", "kinetic", "total", "pressure", "conserved", "volume", "density",
                                 "T centres", "T inside", "P atomic"};
   static const char* unit[kN] = {"K", "kJ/mol", "kJ/mol", "kJ/mol", "bar", "kJ/mol", "nm^3", "g/cm^3", "K", "K", "bar"};
+  static const char* lj[kN] = {"eps/k", "epsilon", "epsilon", "epsilon", "eps/sig3", "epsilon", "sigma^3", "m/sig3", "eps/k", "eps/k", "eps/sig3"};
   put(os, "\nAverages over %ld steps            mean      fluctuation (rms)\n", n_);
   for (int k = 0; k < kN; ++k) {
     if (k == 4 && !s.periodic) continue;
@@ -82,13 +99,13 @@ void Averages::write(std::ostream& os, const System& s, const Input& in) const {
     if ((k == 6 || k == 7) && ensemble_ != Ensemble::NPT) continue;
     if (k > 7 && !s.molecular()) continue;
     if (k == 10 && !(s.periodic && flexible(s))) continue;
-    put(os, "  %-12s %-8s %16.6f %16.6f\n", name[k], unit[k], mean_[k], std::sqrt(m2_[k] / static_cast<double>(n_)));
+    put(os, "  %-12s %-8s %16.6f %16.6f\n", name[k], s.reduced ? lj[k] : unit[k], mean_[k], std::sqrt(m2_[k] / static_cast<double>(n_)));
   }
   put(os, "  %s drift %.6e kJ/mol/ps per atom\n", ensemble_ == Ensemble::NVE ? "energy" : "conserved",
       tt_ > 0 ? te_ / tt_ / static_cast<double>(s.size()) : 0.0);
   if (ensemble_ == Ensemble::NPT)
     put(os, "  compressibility from the volume fluctuation %.4e 1/bar\n",
-        m2_[6] / static_cast<double>(n_) / (mean_[6] * kBoltzmann * in.temperature * kBarPerPressure));
+        m2_[6] / static_cast<double>(n_) / (mean_[6] * s.kb * in.temperature * s.bar));
 }
 
 static void write_barostat(std::ostream& os, const EnsembleOptions& e) {
@@ -113,7 +130,10 @@ static void write_dynamics(std::ostream& os, const Input& in) {
   if (in.draw_velocities) put(os, "velocities drawn for %.4f K, seed %llu\n", in.temperature, static_cast<unsigned long long>(in.seed));
   else os << "velocities " << (in.read_restart.empty() ? "from the input\n" : "from the restart file\n");
   if (e.kind == Ensemble::NVE) return;
-  put(os, "thermostat: stochastic velocity rescaling to %.4f K, tau %.4f ps, seed %llu\n", e.temperature, e.thermostat_tau,
+  if (e.langevin)
+    put(os, "thermostat: langevin at %.4f K, tau %.4f ps, seed %llu\n", e.temperature, e.thermostat_tau,
+        static_cast<unsigned long long>(in.seed));
+  else put(os, "thermostat: stochastic velocity rescaling to %.4f K, tau %.4f ps, seed %llu\n", e.temperature, e.thermostat_tau,
       static_cast<unsigned long long>(in.seed));
   if (e.kind == Ensemble::NVT) return;
   write_barostat(os, e);
@@ -123,14 +143,16 @@ void write_header(std::ostream& os, const Input& in, int threads) {
   const System& s = in.system;
   const ForceOptions& f = in.force;
   static const char* run[] = {"energy", "minimize", "md"};
+  g_reduced = s.reduced;
   os << "ecce-md: classical molecular dynamics for teaching\n";
-  os << "units nm, ps, u, e, kJ/mol, K, bar\n\n";
+  os << (s.reduced ? "units lj (reduced): sigma, epsilon, m, tau = sigma sqrt(m/epsilon), epsilon/k\n\n"
+                   : "units nm, ps, u, e, kJ/mol, K, bar\n\n");
   os << "title " << in.title << "\n";
   put(os, "runtype %s\natoms %zu\nthreads %d\n", run[static_cast<int>(in.runtype)], s.size(), threads);
   if (s.periodic) {
     double m = 0;
     for (double mi : s.mass) m += mi;
-    put(os, "box %.6f %.6f %.6f\ndensity %.6f g/cm^3\n", s.box.x, s.box.y, s.box.z, m / s.volume() * kDensity);
+    put(os, "box %.6f %.6f %.6f\ndensity %.6f g/cm^3\n", s.box.x, s.box.y, s.box.z, m / s.volume() * s.density_unit);
   } else {
     os << "box none\n";
   }
@@ -148,7 +170,13 @@ void write_header(std::ostream& os, const Input& in, int threads) {
   }
   if (f.cutoff > 0) put(os, "cutoff %.4f, skin %.4f\n", f.cutoff, f.skin);
   else os << "cutoff none\n";
-  put(os, "lennard-jones %s, mixing %s\n",
+  if (f.lj == LJCutoff::Wca) {
+    os << "beads: Lennard-Jones cut and shifted to zero at its minimum\n";
+    for (auto& a : f.attractions)
+      put(os, "attraction %s %s %.4f kJ/mol, width %.4f nm\n", s.types[a.a].name.c_str(), s.types[a.b].name.c_str(), a.epsilon,
+          a.width);
+    if (in.pushes()) put(os, "random start, pushed apart over %ld steps\n", in.push_steps);
+  } else put(os, "lennard-jones %s, mixing %s\n",
       f.cutoff <= 0 ? "all pairs" : f.lj == LJCutoff::Shift ? "shifted to zero at the cutoff"
                                   : f.lj == LJCutoff::Tail  ? "cut, with tail correction" : "cut",
       f.mixing == Mixing::Geometric ? "geometric" : "lorentz-berthelot");
@@ -189,6 +217,14 @@ void write_thermo(std::ostream& os, const Thermo& t, const System& s, Ensemble e
   os.flush();                      // a running job is watched
 }
 
+void write_chains(std::ostream& os, const ChainSize& c) {
+  if (c.chains == 0) return;
+  const double n = static_cast<double>(c.chains);
+  put(os, "\nChains, over %ld configurations\n  bond length          %.6f nm\n  mean square end to end distance  %.6f sigma^2\n"
+          "  mean square radius of gyration   %.6f sigma^2\n", c.samples, c.bond / static_cast<double>(c.bonds), c.end2 / n,
+      c.gyration2 / n);
+}
+
 void write_production(std::ostream& os, const Input& in) {
   put(os, "production starts at step %ld, %.6f ps\n", in.production_start(), in.time_at(in.production_start()));
 }
@@ -197,6 +233,7 @@ void write_final(std::ostream& os, const Input& in, const System& s, const Force
   os << "\nFinal energies\n";
   put(os, "  lj        %.10f kJ/mol\n  coulomb   %.10f kJ/mol\n  potential %.10f kJ/mol\n", r.e.lj, r.e.coulomb,
       r.e.total());
+  if (r.e.attraction != 0) put(os, "  attraction %.10f kJ/mol\n", r.e.attraction);
   if (flexible(s)) put(os, "  bonds     %.10f kJ/mol\n  angles    %.10f kJ/mol\n", r.e.bond, r.e.angle);
   put(os, "  kinetic   %.10f kJ/mol\n", s.kinetic());
   if (s.periodic) {
@@ -207,7 +244,7 @@ void write_final(std::ostream& os, const Input& in, const System& s, const Force
   const Vec3 m = s.momentum();
   put(os, "  momentum  %.3e %.3e %.3e u nm/ps\n", m.x, m.y, m.z);
   if (!in.print_forces) return;
-  os << "\nForces (kJ/mol/nm)\n";
+  put(os, "\nForces (kJ/mol/nm)\n");
   for (size_t i = 0; i < s.size(); ++i)
     put(os, "%7zu %-6s %20.10e %20.10e %20.10e\n", i + 1, s.types[s.type[i]].name.c_str(), r.f[i].x, r.f[i].y, r.f[i].z);
   os << "end\n";

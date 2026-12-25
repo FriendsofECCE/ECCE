@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "units.hpp"
 
 namespace md {
 
@@ -29,6 +30,7 @@ struct AtomType {
 
 struct Bond { int a = 0, b = 0; double r0 = 0, k = 0; };                 // k/2 (r - r0)^2
 struct Angle { int a = 0, b = 0, c = 0; double theta0 = 0, k = 0; };      // k/2 (theta - theta0)^2, b in the middle
+struct Fene { int a = 0, b = 0; double r0 = 0, k = 0; };                 // -k r0^2/2 ln(1 - (r/r0)^2)
 struct Constraint { int a = 0, b = 0; double d = 0; };                   // |r_ab| = d
 
 // A molecule described once; indices are within the molecule.
@@ -38,6 +40,9 @@ struct MoleculeKind {
   std::vector<Vec3> x;             // a geometry, to place copies of it
   std::vector<Bond> bonds;
   std::vector<Angle> angles;
+  std::vector<Fene> fene;          // of beads; finish() counts them as bonds
+  std::vector<Bond> springs;       // as bonds, but not counted as such by exclude
+  bool walk = false;               // scatter lays it as a random walk
   std::vector<Constraint> constraints;
   int exclude = 2;                 // pairs up to so many bonds apart do not interact
   // Derived by finish():
@@ -66,6 +71,11 @@ struct System {
   // x itself is folded back only when the neighbour list is rebuilt.
   struct Image { int64_t k[3] = {0, 0, 0}; };
   std::vector<Image> image;
+
+  // Reduced units: Boltzmann's constant and the two factors below are 1.
+  bool reduced = false;
+  double kb = kBoltzmann, bar = kBarPerPressure, density_unit = kDensity;
+  void use_reduced_units() { reduced = true; kb = bar = density_unit = 1; }
 
   bool periodic = false;
   Vec3 box;                        // edge lengths, used when periodic

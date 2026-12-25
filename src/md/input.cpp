@@ -6,6 +6,7 @@
 #include <random>
 #include <sstream>
 
+#include "beads.hpp"
 #include "constraints.hpp"
 #include "models.hpp"
 #include "units.hpp"
@@ -81,7 +82,9 @@ struct Parser {
   bool cutoff_given = false, seed_given = false, velocities_given = false;
   std::string equilibration_ensemble;
   double equilibration_tau = 0;    // 0: not given
-  std::vector<Fill> fills;
+  std::vector<Fill> fills, scatters;
+  double density = 0;              // of the box; 0: edges given
+  bool started = false;            // something with a unit has been read
   void read(std::istream& is);
   void molecule_line(MoleculeKind& k, std::vector<RigidAngle>& rigid, const Line& l, const std::string& key);
 };
@@ -112,6 +115,11 @@ void Parser::molecule_line(MoleculeKind& k, std::vector<RigidAngle>& rigid, cons
     } else {
       k.angles.push_back({a, b, c, theta, l.positive(5)});
     }
+  } else if (key == "fene" || key == "spring") {
+    const int a = atom(1), b = atom(2);
+    if (a == b) l.fail("a bond of a bead with itself");
+    if (key == "fene") k.fene.push_back({a, b, l.positive(4), l.positive(3)});
+    else k.springs.push_back({a, b, l.positive(3), l.positive(4)});
   } else if (key == "exclude") {
     k.exclude = static_cast<int>(std::min(l.integer(1, 0), 1000L));
   } else {
@@ -137,6 +145,7 @@ void close_molecule(MoleculeKind& k, const std::vector<RigidAngle>& rigid, const
     l.fail("molecule " + k.name + " has more rigid bonds and angles than ways to change its shape");
   // An excluded partner through a rigid angle is two bonds away, which
   // finish() would count as one.
+  if (!k.fene.empty()) k.exclude = 1;   // see BeadTerm
   k.finish(s.types);
   if (more.empty() || k.exclude == 0) return;
   MoleculeKind plain = k;
@@ -199,6 +208,47 @@ void place(System& s, const std::vector<Fill>& fills, uint64_t seed) {
                                2 * (x * z - y * e) * o.x + 2 * (y * z + x * e) * o.y + (1 - 2 * (x * x + y * y)) * o.z});
       }
       s.add_molecule(f.kind, pos, std::vector<Vec3>(g.size()));
+    }
+}
+
+// Anywhere in the box, through each other: push_apart() follows.
+void scatter(System& s, const std::vector<Fill>& what, uint64_t seed) {
+  if (what.empty()) return;
+  if (!s.periodic) throw Error("scatter needs a box");
+  std::seed_seq q{static_cast<uint32_t>(seed), static_cast<uint32_t>(seed >> 32), 1519u};
+  std::mt19937_64 rng(q);
+  auto uniform = [&] { return (static_cast<double>(rng() >> 11) + 0.5) * 0x1.0p-53; };
+  auto direction = [&] {
+    const double z = 2 * uniform() - 1, phi = 2 * kPi * uniform(), r = std::sqrt(1 - z * z);
+    return Vec3{r * std::cos(phi), r * std::sin(phi), z};
+  };
+  const double bond = 0.97, next = 1.02;   // the second neighbour must not start on top
+  for (auto& f : what)
+    for (long c = 0; c < f.n; ++c) {
+      std::vector<Vec3> p(1);
+      for (int k = 0; k < 3; ++k) p[0][k] = uniform() * s.box[k];
+      if (f.kind < 0) { s.add_atom(f.type, p[0]); continue; }
+      const MoleculeKind& m = s.kinds[f.kind];
+      if (m.walk) {
+        while (p.size() < m.type.size()) {
+          const Vec3 r = p.back() + bond * direction();
+          const Vec3 d = r - p[p.size() - std::min<size_t>(p.size(), 2)];
+          if (p.size() < 2 || dot(d, d) > next * next) p.push_back(r);
+        }
+      } else {
+        // Two random directions made square: a uniform rotation.
+        const Vec3 a = direction();
+        Vec3 b = direction();
+        b -= dot(a, b) * a;
+        b = (1 / std::sqrt(dot(b, b))) * b;
+        const Vec3 n{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}, first = p[0];
+        p.clear();
+        for (auto& g : m.x) {
+          const Vec3 o = g - m.x[0];
+          p.push_back(first + o.x * a + o.y * b + o.z * n);
+        }
+      }
+      s.add_molecule(f.kind, p, std::vector<Vec3>(p.size()));
     }
 }
 
@@ -292,7 +342,57 @@ void Parser::read(std::istream& is) {
       continue;
     }
 
-    if (key == "title") {
+    if (key != "title" && key != "units" && key != "model") started = true;
+    if (key == "units") {
+      const std::string v = lower(l.word(1));
+      if (v != "lj" && v != "real") l.fail("units must be real or lj");
+      if (v == "lj" && !s.reduced) {
+        if (started || !in.models.empty()) l.fail("units lj must come first");
+        s.use_reduced_units();
+        in.timestep = 0.005;
+        in.force.skin = 0.4;
+        in.min.max_move = 0.05;
+        in.ensemble.thermostat_tau = 2;
+        in.ensemble.langevin = true;
+        in.average_every = 10;
+      } else if (v == "real" && s.reduced) l.fail("the units are lj already");
+    } else if (key == "chain") {
+      MoleculeKind c;
+      c.name = l.word(1);
+      if (find_kind(s, c.name) >= 0) l.fail("molecule '" + c.name + "' is given twice");
+      const int t = find_type(s, l, 2);
+      const long n = l.integer(3, 2);
+      if (n > 100000) l.fail("a chain of more than 100000 beads");
+      const double k = l.size() > 4 ? l.positive(4) : 30.0, r0 = l.size() > 5 ? l.positive(5) : 1.5;
+      for (int i = 0; i < n; ++i) {
+        c.type.push_back(t);
+        c.x.push_back({0.97 * i, 0, 0});
+        if (i > 0) c.fene.push_back({i - 1, i, r0, k});
+      }
+      c.walk = true;
+      c.exclude = 1;
+      c.finish(s.types);
+      s.kinds.push_back(c);
+    } else if (key == "attraction") {
+      const Attraction a{find_type(s, l, 1), find_type(s, l, 2), l.real(3), l.positive(4)};
+      if (a.epsilon < 0) l.fail("epsilon must not be negative");
+      auto& all = in.force.attractions;      // a later one replaces that of a model
+      all.erase(std::remove_if(all.begin(), all.end(), [&](const Attraction& o) {
+                  return (o.a == a.a && o.b == a.b) || (o.a == a.b && o.b == a.a);
+                }), all.end());
+      all.push_back(a);
+    } else if (key == "push_steps") {
+      in.push_steps = l.integer(1, 0);
+    } else if (key == "thermostat") {
+      const std::string v = lower(l.word(1));
+      if (v != "rescaling" && v != "langevin") l.fail("thermostat must be rescaling or langevin");
+      in.ensemble.langevin = v == "langevin";
+    } else if (key == "box" && lower(l.word(1)) == "density") {
+      if (!s.reduced) l.fail("box density needs units lj");
+      if (s.size() > 0) l.fail("the box must come before the atoms");
+      density = l.positive(2);
+      s.periodic = true;
+    } else if (key == "title") {
       const size_t at = text.find_first_not_of(" \t", text.find_first_not_of(" \t") + 5);
       in.title = at == std::string::npos ? "" : text.substr(at);
       while (!in.title.empty() && std::isspace(static_cast<unsigned char>(in.title.back()))) in.title.pop_back();
@@ -319,7 +419,8 @@ void Parser::read(std::istream& is) {
       if (v == "shift") in.force.lj = LJCutoff::Shift;
       else if (v == "tail") in.force.lj = LJCutoff::Tail;
       else if (v == "cut") in.force.lj = LJCutoff::Cut;
-      else l.fail("lj_cutoff must be shift, tail or cut");
+      else if (v == "wca") in.force.lj = LJCutoff::Wca;
+      else l.fail("lj_cutoff must be shift, tail, cut or wca");
     } else if (key == "mixing") {
       const std::string v = lower(l.word(1));
       if (v == "lorentz-berthelot") in.force.mixing = Mixing::LorentzBerthelot;
@@ -389,11 +490,11 @@ void Parser::read(std::istream& is) {
       for (auto& t : s.types) if (t.name == kind.name) l.fail("'" + kind.name + "' is an atom type already");
       if (find_kind(s, kind.name) >= 0) l.fail("molecule '" + kind.name + "' is given twice");
       block = key;
-    } else if (key == "fill") {
+    } else if (key == "fill" || key == "scatter") {
       Fill f{find_kind(s, l.word(1)), 0, l.integer(2, 0)};
       if (f.n > 10000000) l.fail("too many molecules");
       if (f.kind < 0) f.type = find_type(s, l, 1);
-      fills.push_back(f);
+      (key == "fill" ? fills : scatters).push_back(f);
     } else if (key == "atoms") {
       of = -1;
       if (l.size() > 1 && (of = find_kind(s, l.word(1))) < 0) l.fail("there is no molecule '" + l.word(1) + "'");
@@ -419,15 +520,35 @@ Input parse_input(std::istream& is) {
     read_restart(f, in);
     if (seed_given) in.seed = seed;
   } else {
+    if (p.density > 0) {
+      if (s.size() > 0) throw Error("box density is for scatter and fill; give the edges with an atoms block");
+      double m = 0;
+      for (auto* list : {&p.fills, &p.scatters})
+        for (auto& f : *list) {
+          if (f.kind < 0) m += static_cast<double>(f.n) * s.types[f.type].mass;
+          else for (int t : s.kinds[f.kind].type) m += static_cast<double>(f.n) * s.types[t].mass;
+        }
+      s.box.x = s.box.y = s.box.z = std::cbrt(m / p.density);
+    }
     place(s, p.fills, in.seed);
+    if (!p.scatters.empty() && in.force.lj != LJCutoff::Wca) throw Error("scatter needs lj_cutoff wca");
+    scatter(s, p.scatters, in.seed);
+    in.scattered = !p.scatters.empty();
     in.snapped = snap(s);
   }
   if (s.size() == 0) throw Error("the input has no atoms");
-  if (!cutoff_given && !s.periodic) in.force.cutoff = 0;
+  if (in.force.lj == LJCutoff::Wca) {
+    if (cutoff_given) throw Error("no cutoff with lj_cutoff wca: it follows from the beads");
+    in.force.cutoff = bead_range(s, in.force);
+    if (!(in.force.cutoff > 0)) throw Error("the beads have no size");
+  } else if (!cutoff_given && !s.periodic) in.force.cutoff = 0;
   if (!velocities_given) in.draw_velocities = in.temperature >= 0 && in.read_restart.empty();
   if (in.draw_velocities && in.temperature < 0) throw Error("velocities draw needs a temperature");
   if (in.restart_every > 0 && in.write_restart.empty()) throw Error("restart_every needs write_restart <file>");
   in.ensemble.temperature = in.temperature;
+  in.ensemble.kb = s.kb;
+  if (in.ensemble.langevin && s.constraints > 0) throw Error("thermostat langevin does not know rigid bonds");
+  if (in.pushes() && !(in.temperature > 0)) throw Error("pushing beads apart needs a temperature above 0");
   in.equilibration = in.ensemble;
   if (in.equilibration_steps > 0) {
     if (p.equilibration_tau > 0) in.equilibration.thermostat_tau = p.equilibration_tau;
@@ -442,6 +563,8 @@ Input parse_input(std::istream& is) {
     // A drift of the whole system would take part in the temperature.
     if (!in.remove_momentum) throw Error("ensemble nvt and npt need remove_momentum yes");
   }
+  if (in.ensemble.langevin && std::max(in.ensemble.kind, in.equilibration.kind) == Ensemble::NPT)
+    throw Error("npt needs thermostat rescaling");
   if (in.ensemble.kind == Ensemble::NPT && !s.periodic) throw Error("ensemble npt needs a box");
   return in;
 }

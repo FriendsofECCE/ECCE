@@ -101,6 +101,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Elastic constants: strained cells in the LAMMPS deck, one analysis in md_elastic.py (#1484)](elastic-constants-of-a-crystal-1484.md)
 - [Thermal conductivity: heat-flux fluctuations or a temperature gradient; which potentials LAMMPS has a correct heat flux for (#1484)](thermal-conductivity-1484.md)
 - [LAMMPS bead-spring melt: reduced values under their own keys, the launch stores the chains as the structure (#1207, #1202)](lammps-bead-spring-melt-1207.md)
+- [ECCE-MD beads: units lj, chain and scatter, one term for pairs and FENE bonds (#1519)](ecce-md-beads-1519.md)
 - [CP2K is registered like Quantum ESPRESSO: its own dialogs, the library scanned in ai.cp2k, the cell from the Builder, results through cp2k.desc (#329)](cp2k-code-registration-follows-qe.md)
 
 ### How a property gets from disk into the Properties menu

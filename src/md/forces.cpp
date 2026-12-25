@@ -5,6 +5,7 @@
 #include <omp.h>
 #endif
 
+#include "beads.hpp"
 #include "bonded.hpp"
 #include "constraints.hpp"
 #include "ewald.hpp"
@@ -186,18 +187,31 @@ ForceField::ForceField(const System& s, const ForceOptions& opt) : opt_(opt), li
   if (opt.cutoff < 0 || opt.skin < 0) throw Error("cutoff and skin must not be negative");
   check_box(s);
   const bool q = s.charged();
+  if (opt.lj == LJCutoff::Wca) {
+    if (q) throw Error("beads (lj_cutoff wca) cannot carry charges");
+    if (opt.cutoff < bead_range(s, opt)) throw Error("the cutoff is shorter than the reach of the beads");
+  } else {
+    if (!opt.attractions.empty()) throw Error("an attraction needs lj_cutoff wca");
+    for (auto& k : s.kinds) if (!k.fene.empty()) throw Error("fene bonds need lj_cutoff wca");
+  }
   if (q && s.periodic && !(opt.ewald_accuracy > 1e-14 && opt.ewald_accuracy < 0.1))
     throw Error("ewald_accuracy must lie between 1e-14 and 0.1");
-  terms_.emplace_back(new PairTerm(s, opt_, q && s.periodic));
+  if (opt.lj == LJCutoff::Wca) terms_.emplace_back(beads_ = new BeadTerm(s, opt_));
+  else terms_.emplace_back(new PairTerm(s, opt_, q && s.periodic));
   if (q && s.periodic) terms_.emplace_back(new EwaldReciprocal(opt.cutoff, opt.ewald_accuracy));
   if (q && !s.periodic) terms_.emplace_back(new DirectCoulomb);
   if (!s.molecular()) return;
   if (q) terms_.emplace_back(new ExclusionTerm(s.periodic ? ewald_alpha(opt.cutoff, opt.ewald_accuracy) : 0.0));
   for (auto& m : s.molecules)
-    if (m.kind >= 0 && !(s.kinds[m.kind].bonds.empty() && s.kinds[m.kind].angles.empty())) {
+    if (m.kind >= 0 && !(s.kinds[m.kind].bonds.empty() && s.kinds[m.kind].angles.empty() && s.kinds[m.kind].springs.empty())) {
       terms_.emplace_back(new BondedTerm);
       break;
     }
+}
+
+void ForceField::soften(double height) {
+  if (!beads_) throw Error("only beads can be made soft");
+  beads_->soften(height);
 }
 
 void ForceField::check_box(const System& s) const {
@@ -224,7 +238,7 @@ const ForceResult& ForceField::compute(System& s) {
 
 Vec3 pressure_diagonal(const System& s, const ForceResult& r) {
   if (!s.periodic) return Vec3();
-  if (!s.molecular()) return (kBarPerPressure / s.volume()) * (s.kinetic_diagonal() + r.virial);
+  if (!s.molecular()) return (s.bar / s.volume()) * (s.kinetic_diagonal() + r.virial);
   Vec3 w = s.centre_kinetic_diagonal() + r.virial;
   for (auto& m : s.molecules) {
     if (m.count == 1) continue;
@@ -234,13 +248,13 @@ Vec3 pressure_diagonal(const System& s, const ForceResult& r) {
       for (int a = 0; a < 3; ++a) w[a] -= d[a] * r.f[i][a];
     }
   }
-  return (kBarPerPressure / s.volume()) * w;
+  return (s.bar / s.volume()) * w;
 }
 
 double atomic_pressure(const System& s, const ForceResult& r) {
   if (!s.periodic) return 0;
   const Vec3 w = s.kinetic_diagonal() + r.virial + constraint_virial(s, r.f);
-  return kBarPerPressure / s.volume() * (w.x + w.y + w.z) / 3;
+  return s.bar / s.volume() * (w.x + w.y + w.z) / 3;
 }
 
 double pressure(const System& s, const ForceResult& r) {

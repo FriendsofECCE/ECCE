@@ -106,6 +106,14 @@ molecule methanol
   angle 1 2 3 108.5 460.6212
 end
 )"},
+      {"kremer-grest",
+       "bead-spring polymer, reduced units; Kremer and Grest, J. Chem. Phys. 92, 5057 (1990)",
+       R"(units lj
+lj_cutoff wca
+types
+bead 1 0 1 1
+end
+)"},
   };
   return all;
 }

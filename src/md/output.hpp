@@ -1,6 +1,7 @@
 // The plain-text output of ecce-md and the trajectory.
 #pragma once
 #include <ostream>
+#include "beads.hpp"
 #include "input.hpp"
 
 namespace md {
@@ -34,6 +35,7 @@ void write_header(std::ostream& os, const Input& in, int threads);
 void write_thermo_head(std::ostream& os, const System& s, Ensemble e);
 void write_thermo(std::ostream& os, const Thermo& t, const System& s, Ensemble e);
 // The line in the table where the averages start.
+void write_chains(std::ostream& os, const ChainSize& c);
 void write_production(std::ostream& os, const Input& in);
 void write_final(std::ostream& os, const Input& in, const System& s, const ForceResult& r);
 // One frame of a .gro file, atoms folded into the box, molecules whole with

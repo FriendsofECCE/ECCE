@@ -53,6 +53,22 @@
 //   fill <molecule or type> <n>    n more in the free places of a lattice, turned
 //                                  at random (seed): minimise before md
 //   minimize_first <yes|no>        minimise before the velocities are drawn (no)
+//
+// Beads, in reduced units (sigma, epsilon, the mass of a bead and Boltzmann's
+// constant are 1; time in tau); see beads.hpp:
+//   units lj                       first of all; also sets the defaults timestep
+//                                  0.005, skin 0.4, tau 2, thermostat langevin, and
+//                                  takes the averages every tenth step
+//   lj_cutoff wca                  pairs repel only; the cutoff follows from them
+//   attraction <type> <type> <epsilon> <width>   beyond the minimum
+//   chain <name> <type> <n> [<k> <R0>]   a molecule: n beads, FENE bonds (30, 1.5)
+//   within molecule:
+//     fene <i> <j> <k> <R0>        a bond that cannot be longer than R0
+//     spring <i> <j> <r0> <k>      as bond, but the two are not excluded for it
+//   scatter <molecule> <n>         n at random places, chains as random walks
+//   push_steps <n> (10000)         steps that push those apart before the run
+//   box density <d>                a cube for what scatter and fill put in it
+//   thermostat <rescaling|langevin>   of nvt; tau is then the friction time
 #pragma once
 #include <istream>
 #include <string>
@@ -75,6 +91,9 @@ struct Input {
   long production_start() const { return first_step + equilibration_steps; }
   double time_at(long step) const { return start_time + static_cast<double>(step - first_step) * timestep; }
   double temperature = -1;         // K; < 0: not given
+  long push_steps = 10000;
+  bool scattered = false;          // beads from scatter, over each other until pushed apart
+  bool pushes() const { return scattered && push_steps > 0; }
   bool draw_velocities = false, minimize_first = false;
   std::vector<std::string> models;   // name and source
   double snapped = 0;              // nm, longest move that made rigid molecules exact
@@ -83,6 +102,7 @@ struct Input {
   uint64_t seed = 1;
   bool remove_momentum = true, print_forces = false;
   long restart_every = 0;
+  long average_every = 1;          // steps
   long thermo_every = 100, trajectory_every = 100;
   int trajectory_decimals = 3;
   std::string trajectory, write_restart, read_restart;

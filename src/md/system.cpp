@@ -13,6 +13,7 @@ void MoleculeKind::finish(const std::vector<AtomType>& types) {
   std::vector<std::vector<int>> next(n);
   auto link = [&](int a, int b) { next[a].push_back(b); next[b].push_back(a); };
   for (auto& b : bonds) link(b.a, b.b);
+  for (auto& b : fene) link(b.a, b.b);
   for (auto& c : constraints) link(c.a, c.b);
   parent.assign(n, -1);
   order.assign(1, 0);
@@ -134,7 +135,7 @@ double System::kinetic() const {
 }
 
 double System::temperature() const {
-  return dof() > 0 ? 2.0 * kinetic() / (dof() * kBoltzmann) : 0.0;
+  return dof() > 0 ? 2.0 * kinetic() / (dof() * kb) : 0.0;
 }
 
 Vec3 System::momentum() const {
@@ -158,7 +159,7 @@ void System::draw_velocities(double temperature, uint64_t seed) {
   std::mt19937_64 rng(seed);
   auto uniform = [&] { return (static_cast<double>(rng() >> 11) + 0.5) * 0x1.0p-53; };
   for (size_t i = 0; i < size(); ++i) {
-    const double s = std::sqrt(kBoltzmann * temperature / mass[i]);
+    const double s = std::sqrt(kb * temperature / mass[i]);
     for (int k = 0; k < 3; ++k) {
       const double r = std::sqrt(-2.0 * std::log(uniform()));
       v[i][k] = s * r * std::cos(2.0 * kPi * uniform());
