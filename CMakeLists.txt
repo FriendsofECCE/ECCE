@@ -7030,6 +7030,17 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(spawn_check PRIVATE ecceutil)
   add_test(NAME spawn COMMAND spawn_check)
   set_tests_properties(spawn PROPERTIES TIMEOUT 120)
+  # Symmetry and MO helpers with ECCE and its temporary files in folders with a
+  # space, an apostrophe and an A-ring in their names.
+  if(NOT WIN32)
+    add_executable(spawn_odd_folders_test tests/spawn/odd_folders.C)
+    target_link_libraries(spawn_odd_folders_test PRIVATE eccetdat ecceutil)
+    add_test(NAME spawn_odd_folders COMMAND spawn_odd_folders_test
+      $<TARGET_FILE:autosym_cpp> $<TARGET_FILE:cleansym_cpp> $<TARGET_FILE:genmol_cpp>
+      $<TARGET_FILE:getfrag_cpp> $<TARGET_FILE:symops>)
+    set_tests_properties(spawn_odd_folders PROPERTIES TIMEOUT 120
+      ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=odd;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/odd-home")
+  endif()
   # tests/backgroundwork: the threads of panels that may close meanwhile.
   add_executable(background_work_check tests/backgroundwork/background_work.C)
   target_link_libraries(background_work_check PRIVATE ecceutil)

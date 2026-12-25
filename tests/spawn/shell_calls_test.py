@@ -22,10 +22,6 @@ SHELL = {
 
 # Ecce::readCommand and Ecce::runCommand: a command line, on Linux for sh.
 COMMAND = {
-    # A helper program reading and writing temporary files, in double quotes.
-    "src/tdat/chemistry/SymmetryOps.C": (5, "temporary files only"),
-    "src/tdat/chemistry/Fragment.C": (2, "temporary files only"),
-    "src/tdat/chemistry/MoFragments.C": (1, "a group name, letters and digits only"),
     # Sign-in and job submission; every word goes through a quoting function.
     "src/comm/rcommand/RCommand.C": (2, "sign-in dialogs; words quoted for each system"),
     "src/comm/commxt/Launch.C": (3, "sign-in and job id dialogs; words quoted or fixed text"),
