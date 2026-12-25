@@ -46,6 +46,22 @@ def gensub_constant(name):
 
 
 DIVERGENCES = (
+    # The runners that travel in the job say what they are doing (#970).
+    ('B', b'''    start = time.time()
+    calc, name, version, licence = make_calculator(opts)
+''', b'''    start = time.time()
+    # As ecce-mlp-driver: without a line the run looks dead while it loads.
+    say("Loading the model %s" % opts.get("model", "medium-mpa-0"))
+    calc, name, version, licence = make_calculator(opts)
+'''),
+    ('B', b'''        results = sorted(ex.map(optimise, jobs))
+''', b'''        results = []
+        for result in ex.map(optimise, jobs):
+            results.append(result)
+            print("ecce-confsearch: %d of %d samples done" % (len(results), len(jobs)),
+                  flush=True)
+        results.sort()
+'''),
     # The frames of a system of beads carry X, not a guessed element (#1201).
     ('B', br'''    awk -v nfr="$nfr" 'BEGIN{n=0;''', br'''    bead=; grep -qs '^; ECCE-BEADS' *.mdp && bead=X
     awk -v nfr="$nfr" -v bead="$bead" 'BEGIN{n=0;'''),
