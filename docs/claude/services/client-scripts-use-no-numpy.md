@@ -31,3 +31,9 @@ in and out; files, words and options stay in the Python script.
 - A panel that starts such a script needs no change: the script finds the program
   beside itself. It must end the script with `wxKILL_CHILDREN`, as the Diffraction
   panel does, or the calculation goes on after a cancel.
+
+On Windows numpy had also brought `libgomp` into the build (through
+openblas). Without it CMake does not find OpenMP and says so in one line only,
+and ecce-qm, ecce-md and ecce-pw are built for one core. `build.yml` therefore
+names `mingw-w64-ucrt-x86_64-libgomp`; `tests/qm/package_check.py --all-cores`
+is what notices.
