@@ -211,7 +211,7 @@ def prepared(rundir):
            for l in lines[2:-1]]
     box = [float(x) for x in lines[-1].split()]
     ca = [p for r, a, p in pos if a == "CA"][0]
-    oxygens = [tuple(x - y for x, y in zip(p, ca)) for r, a, p in pos if (r, a) == ("SOL", "OW")]
+    oxygens = [tuple(x - y for x, y in zip(p, ca)) for r, a, p in pos if r in ("SOL", "HO4") and a == "OW"]
     mass = sum({"H": 1, "C": 12, "N": 14, "O": 16, "M": 0}.get(a.lstrip("0123456789")[0], 20) for _, a, _ in pos)
     mols = rt.molecules(os.path.join(rundir, "topol.top"))
     check(mols.get("SOL") == len(oxygens), "as many waters in the topology as in the structure")
@@ -227,9 +227,11 @@ def gmx_tests(gmx, home, tmp):
             ("neutral-1", amber, "0", 9, 1, 4.5, None),
             ("charged-50", "charmm27", "0.15", 20, 50, 4.5, None),
             ("dummy-50", amber, "0.15", 20, 50, 4.5, DUMMY),
+            # OPLS-AA's TIP4P has a fourth site, and pdb2gmx calls it HO4
+            ("four-sites-10", "oplsaa", "0", 9, 10, 4.5, None),
             ("cell-250", amber, "0.15", 20, 250, 8.0, 50.0)):
         waters = crystal_pdb(pdb, last, count, shell, cell)
-        d = rt.prepare(gmx, home, tmp, name, recipe % (ff, "tip3p", conc), pdb)
+        d = rt.prepare(gmx, home, tmp, name, recipe % (ff, "tip4p" if ff == "oplsaa" else "tip3p", conc), pdb)
         if d is None:
             continue
         mols, oxygens, density = prepared(d)
