@@ -393,7 +393,8 @@ def staleInstall(root, setIds):
                 continue
             others = [os.path.join(b, n) for n in sorted(os.listdir(b))
                       if os.path.isfile(os.path.join(b, n))]
-            if have not in {stampOf(o) for o in others}:
+            # a fourth field marks a copy stored anew from the same output
+            if " ".join(have.split()[:3]) not in {stampOf(o) for o in others}:
                 problems.append("%s: stamp %r matches none of its files"
                                 % (b, have))
     return problems

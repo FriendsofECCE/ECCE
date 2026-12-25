@@ -163,6 +163,43 @@ int main(int argc, char **argv)
     fs::remove_all(user + "/proj/" + other);
   }
 
+  // H2+ was stored anew with its basis set from an unchanged output
+  {
+    const string ex = string(argv[1]) +
+        "/genchem/molecular-orbitals-of-diatomics/ecceqm-H2_cation";
+    const string from = ex + "/stored/H2_cation", mine = user + "/proj/H2_cation";
+    const EcceURL there = proj->getURL().getChild("H2_cation");
+    const string output = ex + "/H2_cation.qmout";
+    const string now = StoredCalcCopy::storedStamp(ex + "/stored");
+    const string then = StoredCalcCopy::stampOf(output);
+    check(StoredCalcCopy::isCurrent(ex + "/stored", output),
+          "a copy stored anew belongs to its output");
+    check(!StoredCalcCopy::isCurrent(ex + "/stored", ex + "/H2_cation.qmin"),
+          "and to no other file");
+    check(now != then, "its stamp is not the old copy's");
+    check(StoredCalcCopy::copy(proj, from, "H2_cation", why), "H2+ copied", why);
+    string meta = slurp(mine + "/.ecce-meta");
+    const size_t at = meta.find(now);
+    check(at != string::npos, "with the new stamp");
+    if (at != string::npos) meta.replace(at, now.size(), then);
+    put(mine + "/.ecce-meta", meta);
+    const string basis = mine + "/Parameters/BasisSet.ecce_basisset";
+    fs::remove(basis);
+    fs::remove(mine + "/Parameters/SetupParams");
+    why.clear();
+    check(StoredCalcCopy::untouched(there, from, "", why),
+          "the old H2+ is untouched", why);
+    check(StoredCalcCopy::copy(proj, from, "H2_cation", why, true) &&
+              fs::exists(basis) &&
+              slurp(mine + "/.ecce-meta").find(now) != string::npos,
+          "and gets its basis set", why);
+    put(basis, "\n", true);
+    check(!StoredCalcCopy::untouched(there, from, "", why),
+          "kept: H2+ with an edited basis set");
+    fs::remove_all(mine);
+    EDSIFactory::removePoolResource(there);
+  }
+
   // a disk that is full: no file may grow beyond some kB
   fresh();
   fs::remove(dir + "/Props/TE");
