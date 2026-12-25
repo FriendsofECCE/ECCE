@@ -660,6 +660,11 @@ static bool isAbbreviation(const string& word, const string& name)
     static const char *const known[][2] = {
         {"acac", "acetylacetonate"}, {"bipy", "bipyridine"}, {"bpy", "bipyridine"},
         {"cp", "cyclopentadienyl"}, {"en", "ethylenediamine"}, {"ox", "oxalate"},
+        {"cp*", "pentamethylcyclopentadienyl"}, {"cot", "cyclooctatetraenide"},
+        {"cod", "cyclooctadiene"}, {"nbd", "norbornadiene"},
+        {"dba", "dibenzylideneacetone"}, {"tolane", "diphenylacetylene"},
+        {"c7h7+", "tropylium"}, {"cycloheptatrienyl", "tropylium"},
+        {"p-cymene", "p cymene"}, {"c6me6", "hexamethylbenzene"},
         {"phen", "phenanthroline"}, {"py", "pyridine"}, {"triphenylphosphine", "pph3"},
         {"trimethylphosphine", "pme3"}, {"ethylene", "ethene"},
         {"dmso", "dimethylsulfoxide"}, {"mecn", "acetonitrile"}, {"meoh", "methanol"},
