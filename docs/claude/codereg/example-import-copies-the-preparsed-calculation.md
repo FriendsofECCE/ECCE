@@ -60,3 +60,25 @@ always parses.
   `ecce:exampleUnfinished`) and renames it when complete; a replaced one goes
   aside as `<calc>-example-old` first and is removed last. Never remove the old
   calculation before the copy. Test: `ctest -R example_copy` (no GUI).
+- `ecce:exampleSet` on a set's project holds the version only when everything
+  is in it; during the import it says `unfinished`, or `unfinished <topic>/<calc>`
+  while something is parsed (a GROMACS run, the fallback), which is made in its
+  final place. The next start finishes such a set and makes that calculation
+  anew. A finished set, or one whose project is gone, is left alone: what the
+  user deleted stays away. Not covered: a parse still reading results after the
+  import has ended, and two Organizers importing for one user at once.
+- A `.ecce-meta` that is there but cannot be read (`StoredFiles::exists` yes,
+  `read` no) fails the copy, which then falls back to the parse; only a missing
+  one means "no properties". Without that the copy would be stamped as current
+  and lack them for good.
+- Every name of an archive is checked in one place, `StoredFiles::badName`,
+  before anything is read from it, and one bad name refuses the whole archive
+  (reason on stderr and from `StoredFiles::refused`). It judges `X.gz` as `X`
+  too, since `...gz` is unpacked as `..`. It is as strict on Linux as on
+  Windows: no `\`, `:`, device names, end dots, non-ASCII letters or names that
+  differ only in case, so an example must not be stored under such a name.
+  `tests/dsm/zipWriter.H` makes bad archives for the tests.
+- `StoredFiles` keeps an archive's index, not the open file, and looks at the
+  archive's size and time at each access: one may be added, replaced or removed
+  while ECCE runs. It reads plain and DEFLATE entries and skips folder entries.
+  Test: `ctest -R stored_files` (no GUI).

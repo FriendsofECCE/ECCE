@@ -6550,7 +6550,7 @@ if(PYTHON3_EXECUTABLE)
   add_executable(exampleCopyTest tests/filedsi/exampleCopyTest.C)
   target_link_libraries(exampleCopyTest PRIVATE
     eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
-    ${XercesC_LIBRARIES})
+    ${XercesC_LIBRARIES} ZLIB::ZLIB)
   add_test(NAME example_copy
            COMMAND exampleCopyTest ${CMAKE_CURRENT_SOURCE_DIR}/data/client/examples
                    ${CMAKE_BINARY_DIR}/example-copy-test)
