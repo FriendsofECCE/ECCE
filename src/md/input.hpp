@@ -39,6 +39,7 @@
 //     <name> <name> <sigma> <epsilon>
 //   model <name>                   built-in types and molecules: noble-gases, spce,
 //                                  tip3p, spcfw, nacl-spce, nacl-tip3p, trappe
+//                                  and, of beads, kremer-grest and cooke-lipid
 //   molecule <name>                a molecule, described once, then end; atoms
 //                                  count from 1 within it
 //     atom <type> <x> <y> <z>      a geometry, for fill

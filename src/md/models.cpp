@@ -114,6 +114,29 @@ types
 bead 1 0 1 1
 end
 )"},
+      {"cooke-lipid",
+       "lipid of one head and two tail beads that forms bilayers without water, reduced units; Cooke, Kremer and Deserno, Phys. Rev. E 72, 011506 (2005)",
+       R"(units lj
+lj_cutoff wca
+timestep 0.01
+thermostat_tau 1
+types
+head 1 0 0.95 1
+tail 1 0 1 1
+end
+pairs
+head tail 0.95 1
+end
+attraction tail tail 1 1.6
+molecule lipid
+  atom head 0 0 0
+  atom tail 0.95 0 0
+  atom tail 1.95 0 0
+  fene 1 2 30 1.5
+  fene 2 3 30 1.5
+  spring 1 3 4 10
+end
+)"},
   };
   return all;
 }

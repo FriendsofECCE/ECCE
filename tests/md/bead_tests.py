@@ -31,8 +31,9 @@ temperature 1
 thermo_every 10000
 """
 # Molecules, for a random start (STARTS) or a stored restart file.
-HEADS = {"melt": "model kremer-grest\nchain polymer bead 8\n"}
-STARTS = {"melt": "scatter polymer 12\nbox density 0.85\ntemperature 1\n"}
+HEADS = {"melt": "model kremer-grest\nchain polymer bead 8\n", "lipids": "model cooke-lipid\n"}
+STARTS = {"melt": "scatter polymer 12\nbox density 0.85\ntemperature 1\n",
+          "lipids": "scatter lipid 40\nbox density 0.4\ntemperature 1.1\n"}
 
 
 def result(out):
@@ -145,8 +146,8 @@ def beads(exe, work):
         # arrangement and a short run: a melt amplifies such differences.
         with open(os.path.join(work, "c.rst"), "w") as f:
             f.write(case["restart"])
-        few = [t.table(t.run(exe, HEADS[name] + "read_restart c.rst\nruntype md\nensemble nvt\ntemperature 1\nsteps 100\n",
-                             work, k))[-1] for k in (1, 2)]
+        few = [t.table(t.run(exe, HEADS[name] + "read_restart c.rst\nruntype md\nensemble nvt\ntemperature %s\nsteps 100\n"
+                             % STARTS[name].split()[-1], work, k))[-1] for k in (1, 2)]
         t.check(name + ": 1 and 2 threads", max(abs(a - b) for a, b in zip(*few)), 1e-6)
         t.run(exe, text + "steps 1500\nrestart_every 700\nwrite_restart w.rst\n", work)
         t.run(exe, text + "steps 700\nwrite_restart h.rst\n", work)
