@@ -17,7 +17,7 @@ import umbrella_test as ut
 import windows_job_test as wj
 import windows_script as ws
 from umbrella_test import K, NT, pull_inter, rt, umbrella
-from run_tests import check
+from run_tests import check, run
 
 EQ, PROD = 500, 6000
 RESULTS = ("topol.tpr", "pullf.xvg", "pullx.xvg", "confout.gro", "md.log")
@@ -28,7 +28,8 @@ def often(gmx, tmp):
     killed outright leaves only what was written before."""
     path = os.path.join(tmp, "gmx")
     with open(path, "w") as h:
-        h.write('#!/bin/sh\n[ "$1" = mdrun ] && exec "%s" "$@" -cpt 0.015\nexec "%s" "$@"\n' % (gmx, gmx))
+        h.write("#!%s\nimport os, sys\na = [%r] + sys.argv[1:]\nif '-cpt' in a:\n"
+                "    a[a.index('-cpt') + 1] = '0.015'\nos.execv(a[0], a)\n" % (sys.executable, gmx))
     os.chmod(path, 0o755)
     return path
 
@@ -80,6 +81,11 @@ def main():
                        *["%d:%.4f:%s" % (i + 1, x, npt["gro"]) for i, x in enumerate((0.28, 0.31, 0.34))])
         check(res.get("windows") == 3, "ecce-umbrella pack: %s" % res)
         shutil.copy(top, os.path.join(d, "topol.top"))
+        shutil.copy(npt["gro"], os.path.join(d, "conf.gro"))
+        with open(os.path.join(d, "postParams"), "w") as h:
+            h.write("inputFile: gromacs.gmxwin\nnumProcs: %d\nrunDir: %s\n" % (NT, d))
+        rc, out = run([os.path.join(rt.PARSERS, "gromacs.launchpp"), "-p", "postParams"], cwd=d)
+        check(rc == 0, "gromacs.launchpp made the index groups")
         job = ws.Job(home, d, nprocs=NT)
 
         print("== killed in the production of window 2")
