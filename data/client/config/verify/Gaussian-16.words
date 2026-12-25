@@ -132,6 +132,7 @@ at
 atom_behavior_list:
 atom_list:
 atomic
+atoms
 atoms!
 atoms-in-molecules
 aug-cc-pv5z
@@ -223,7 +224,6 @@ cc-pvtz
 ccsd|qcisd.t.|romp|hf|dft
 cc|qci
 cd
-centers
 cep-121g
 cep-31g
 cep-4g
@@ -232,6 +232,7 @@ checkfordsandfs
 checkpoint
 chelpg
 chemsys.multiplicity
+choose
 ci
 cis
 cisd
@@ -241,6 +242,7 @@ coefficient
 computeraman
 computevcd
 constraint>
+constraints.
 continuous
 convergencealgorithm
 convergenceenergy
@@ -443,7 +445,6 @@ i
 if
 igaim
 ih
-illegal
 in
 incore
 initialguess
@@ -602,6 +603,7 @@ rccd
 rdft
 read
 readfc
+real
 recalcfc
 reverse
 revision:
