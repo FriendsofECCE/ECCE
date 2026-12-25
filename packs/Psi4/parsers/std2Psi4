@@ -16,7 +16,8 @@ def2-qzvpp'''.split())
 
 
 def write(bs):
-    names = {str(n).strip('" ').lower() for n in dict(bs.get('name_gbs', {})).values()}
+    names = {str(n).strip('" ').lower() for k, n in bs.get('name_gbs', {}).items()
+             if k not in ('coordinants', 'polarization')}
     if len(names) == 1 and names <= LIBRARY:
         print('library ' + names.pop())
         return
