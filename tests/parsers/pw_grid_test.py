@@ -11,6 +11,7 @@ PARSERS = Path(__file__).resolve().parents[2] / 'scripts' / 'parsers'
 sys.path.insert(0, str(PARSERS))
 from pw_grid import recommend  # noqa: E402
 from qe_check import suggestedCutoff  # noqa: E402
+from qe_sssp import CUTOFFS  # noqa: E402
 
 failed = 0
 
@@ -40,11 +41,12 @@ def grid(cell, atoms, metal=False):
     return recommend(cell, [a[1:] for a in atoms], metal)[0]
 
 
-check('cubic 5', grid(cubic(5.0), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)]), [5, 5, 5])
-check('cubic 4.99999', grid(cubic(4.99999), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)]), [5, 5, 5])
+check('cubic 5', grid(cubic(5.0), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)]), [4, 4, 4])
+check('cubic 4.99999', grid(cubic(4.99999), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)]), [4, 4, 4])
 check('the same, a metal', grid(cubic(5.0), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)], True), [10, 10, 10])
-check('silicon, two atoms', grid(SI, SI2), [8, 8, 8])
-check('graphite', grid(hexagonal(2.46, 6.7), CARBON + [('C', 0, 0, 3.35), ('C', 1.23, .71, 3.35)]), [12, 12, 4])
+check('silicon, two atoms', grid(SI, SI2), [7, 7, 7])
+check('silicon, the cube of eight', grid(cubic(5.43), [('Si', x, x, x) for x in (0, 1.3575, 2.715, 4.0725)]), [4, 4, 4])
+check('graphite', grid(hexagonal(2.46, 6.7), CARBON + [('C', 0, 0, 3.35), ('C', 1.23, .71, 3.35)]), [10, 10, 3])
 check('graphene, a slab', grid(hexagonal(2.46, 15), CARBON, True), [24, 24, 1])
 check('water in a box, across the edge', grid(cubic(10), WATER), [1, 1, 1])
 check('a large crystal', grid(cubic(26), [('X', 2.0 * i, 2.0 * i, 2.0 * i) for i in range(13)]), [1, 1, 1])
@@ -104,11 +106,11 @@ with tempfile.TemporaryDirectory() as t:
         return err
 
     f = Path(t)
-    err = qe('silicon', SI, SI2, AUTO, '8 8 8 0 0 0', ['44', '352'])
+    err = qe('silicon', SI, SI2, AUTO, '7 7 7 0 0 0', ['44', '352'])
     check('the hints', re.findall(r'ai\.qe hint \[(.*?)\]: (Recommended.*)', err),
-          [('cutoff', 'Recommended: 44 Ry'), ('kpoints', 'Recommended: 8 x 8 x 8')])
+          [('cutoff', 'Recommended: 44 Ry'), ('kpoints', 'Recommended: 7 x 7 x 7')])
     qe('a metal', SI, SI2, dict(AUTO, **{'PW.Occupations': 'Smearing (metal)'}), '16 16 16 0 0 0', ['44', '352'])
-    qe('graphene', hexagonal(2.46, 15), CARBON, AUTO, '12 12 1 0 0 0', ['30', '240'])
+    qe('graphene', hexagonal(2.46, 15), CARBON, AUTO, '10 10 1 0 0 0', ['30', '240'])
     err = qe('water', cubic(10), WATER, AUTO, 'gamma', ['47', '423'])
     check('H suggests nothing', 'note [ecutwfc]: the pseudopotential file of H ' in err, True)
     qe('typed in the dialog', SI, SI2, {'PW.KPointScheme': 'Monkhorst-Pack grid', 'PW.KPointsNk1': 2, 'PW.KPointsNk2': 3,
@@ -121,7 +123,16 @@ with tempfile.TemporaryDirectory() as t:
     check('the density cutoff', [suggestedCutoff(str(f / 'silicon' / n), 'rho') for n in sorted(HEADERS)],
           [240.0, None, 423.0, 174.9])
 
-    for what, settings, want in (('auto', AUTO, '8 8 8'), ('hand', dict(AUTO, **{'PW.KPointsNk1': 6}), '6 4 4'),
+    # A file of the SSSP library goes by its tested cutoff, whatever its head says.
+    sssp = f / 'sssp'
+    sssp.mkdir()
+    for name in ('Si.pbe-n-rrkjus_psl.1.0.0.UPF', 'Cu.paw.z_11.ld1.psl.v1.0.0-low.upf'):
+        (sssp / name).write_text(HEADERS['Si.pbe-n-rrkjus.UPF'])
+    check('SSSP', [suggestedCutoff(str(p), k) for p in sorted(sssp.iterdir()) for k in ('wfc', 'rho')], [90.0, 720.0, 30.0, 240.0])
+    check('SSSP, no such file', suggestedCutoff(str(sssp / 'H.pbe-rrkjus_psl.1.0.0.UPF')), None)
+    check('SSSP, every element', (len(CUTOFFS), min(r / w for w, r in CUTOFFS.values()) >= 4), (103, True))
+
+    for what, settings, want in (('auto', AUTO, '7 7 7'), ('hand', dict(AUTO, **{'PW.KPointsNk1': 6}), '6 4 4'),
                                  ('unset', {}, '4 4 4')):
         folder = f / ('pw-' + what)
         folder.mkdir()

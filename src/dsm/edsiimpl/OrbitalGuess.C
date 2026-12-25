@@ -154,7 +154,11 @@ string qeCutoffs(const GUIValues *settings)
     return v == 0 ? fallback : v->getValueAsDouble();
   };
   std::ostringstream out;
-  out << std::setprecision(17) << value("EcutWfc", 30.) << " ";
+  //  Recommended: the generator takes the cutoff from the pseudopotentials, and the
+  //  30 in the dialog is only a placeholder that must not equal a typed 30.
+  double wfc = value("EcutWfc", 30.);
+  if (value("RecommendedCutoff", 0.) != 0. && wfc == 30.) wfc = -1.;
+  out << std::setprecision(17) << wfc << " ";
   const bool explicitRho = value("UseEcutRho", 0.) != 0.;
   out << explicitRho << " " << (explicitRho ? value("EcutRho", 240.) : 0.);
   return out.str();

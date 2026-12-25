@@ -758,10 +758,10 @@ class Qe(Generator):
         best = math.ceil(asks[0][0]) if asks else 0
         if asks:
             self.hint('cutoff', 'Recommended: %d Ry' % best)
-            self.hint('cutoff-why', 'the pseudopotential files suggest ' + ', '.join('%s %.4g' % (s, c) for c, s in asks[:4]) +
+            self.hint('cutoff-why', 'for the pseudopotential files: ' + ', '.join('%s %.4g' % (s, c) for c, s in asks[:4]) +
                       (', ...' if len(asks) > 4 else '') + ('; nothing for ' + ', '.join(silent[:4]) if silent else ''))
         else:
-            self.hint('cutoff-why', 'the pseudopotential files suggest no cutoff')
+            self.hint('cutoff-why', 'no recommended cutoff is known for the pseudopotential files')
         if not automatic:
             return
         if silent:
