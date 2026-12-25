@@ -33,25 +33,17 @@ set(WITH_RANGE_COULOMB OFF)
 set(BUILD_MARCH_NATIVE OFF)
 FetchContent_MakeAvailable(libcint)
 
-# --- D3 reference data: converted at build time from the unchanged
-# simple-dftd3/mctc-lib files (third_party/simple-dftd3-data) --------------
-get_filename_component(_d3_data "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/simple-dftd3-data" ABSOLUTE)
-add_executable(qm_d3_data_gen tools/d3_data_gen.cpp)
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc
-  COMMAND qm_d3_data_gen ${_d3_data}/reference.f90 ${_d3_data}/r4r2.f90
-          ${_d3_data}/mctc-lib/covrad.f90 ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc
-  DEPENDS qm_d3_data_gen ${_d3_data}/reference.f90 ${_d3_data}/r4r2.f90 ${_d3_data}/mctc-lib/covrad.f90
-  COMMENT "Converting the D3 reference data")
+# D3(BJ) dispersion (target ecce_d3), shared with ecce-pw.
+include(${CMAKE_CURRENT_SOURCE_DIR}/d3/d3.cmake)
 
 # --- the library and the command line tool ---------------------------------
 include(${CMAKE_CURRENT_SOURCE_DIR}/geom.cmake)
 add_library(eccems STATIC
   basislib.cpp basis.cpp ecp.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
-  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp tscheck.cpp tspath.cpp irc.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp
-  ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc)
+  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp tscheck.cpp tspath.cpp irc.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
-target_link_libraries(eccems PUBLIC eccegeom Eigen3::Eigen cint qm_xc)
+target_link_libraries(eccems PUBLIC eccegeom ecce_d3 Eigen3::Eigen cint qm_xc)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccems PUBLIC OpenMP::OpenMP_CXX)
 endif()
