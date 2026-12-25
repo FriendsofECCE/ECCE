@@ -3431,12 +3431,12 @@ bool Launch::launchNormal(void)
   string output;
 
   bool ret;
-  bool bgFlag = false;
+  bool bgFlag = false, lost = false;
   if (command[command.length()-1] != '&')
-    ret = p_connection->execOnce(command, output, timeOut);
+    ret = p_connection->execOnce(command, output, timeOut, lost);
   else {
     command.resize(command.length()-1);
-    ret = p_connection->execbg(command, output);
+    ret = p_connection->execbg(command, output, "", &lost);
     bgFlag = true;
   }
 
@@ -3454,7 +3454,7 @@ bool Launch::launchNormal(void)
     p_lastMessage += output != "" ? "\nLast output: " + output : "\nThere was no output.";
   } else if (!ret) {
     p_lastMessage = p_connection->commError();
-    if (p_connection->connectionLost()) {
+    if (lost) {
       uncertain = true;
       p_lastMessage += "\nThe connection ended while the job was being submitted.";
       if (bgFlag)

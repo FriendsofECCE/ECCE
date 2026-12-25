@@ -69,9 +69,11 @@ public:
   virtual void disconnect() { p_connected = false; }
   virtual bool connected() const { return p_connected; }
 
-  virtual TransportResult run(const std::string& script, int timeoutSec = -1);
+  virtual TransportResult run(const std::string& script, int timeoutSec = -1,
+                              Send how = MayRepeat);
   virtual long spawnDetached(const std::string& script, std::string& error,
-                             const std::string& logFile = "");
+                             const std::string& logFile = "",
+                             bool* lost = 0);
 
   virtual bool put(const std::string& localPath, const std::string& remotePath,
                    std::string& error);
@@ -192,7 +194,8 @@ private:
 
   std::vector<std::string> sshArgs(const std::string& remoteCmd) const;
   std::string envPrefix(std::string& error) const;
-  TransportResult runImpl(const std::string& script, int timeoutSec, bool useDir);
+  TransportResult runImpl(const std::string& script, int timeoutSec, bool useDir,
+                          Send how = MayRepeat);
   // The script as the first line of stdin, the rest of stdin left for it.
   TransportResult runWithData(const std::string& script, int inFd, int outFd,
                               int timeoutSec);
@@ -209,8 +212,6 @@ private:
   // True when r says a login is needed on a host that shares connections and
   // an askpass program is set.
   bool wantsMaster(const TransportResult& r) const;
-  // ssh's 255 came before the script was sent: no login, no host.
-  static bool neverSent(const TransportResult& r);
   // Opens the shared connection through askpass; true when it is live.  One
   // attempt at a time per host, and none for a while after a failed one.
   bool openMaster();

@@ -780,21 +780,6 @@ bool OpenSshTransport::wantsMaster(const TransportResult& r) const
   return ownsControl() && !masterAlive();
 }
 
-// "permission denied (" is ssh's own line, with the methods it tried; without
-// the bracket it can be a message of the login shell.  A master that refused a
-// session says nothing by itself: ssh then logs in on its own and runs the
-// script.
-bool OpenSshTransport::neverSent(const TransportResult& r)
-{
-  static const char* const text[] = {
-    "permission denied (", "no more authentication methods",
-    "too many authentication failures", "stdio forwarding failed",
-    "ssh: connect to host", "could not resolve hostname", 0 };
-  const std::string low = lower(r.err);
-  return r.status == 255 && !r.timedOut && r.out.empty() &&
-         (mentions(low, text) || mentions(low, kHostKeyText));
-}
-
 bool OpenSshTransport::openMaster()
 {
   // Recorded before blocking: an outcome written after this was reached while
@@ -1063,7 +1048,7 @@ void OpenSshTransport::explain(TransportResult& r) const
 }
 
 TransportResult OpenSshTransport::runImpl(const std::string& script, int timeoutSec,
-                                          bool useDir)
+                                          bool useDir, Send how)
 {
   TransportResult res;
   std::string err;
@@ -1071,39 +1056,32 @@ TransportResult OpenSshTransport::runImpl(const std::string& script, int timeout
   if (!err.empty()) { res.error = err; return res; }
   // The script is read from fd 3 and stdin is /dev/null, as in DirectTransport.
   std::string full = "exec 3<&-\n" + envp + (useDir ? withDir(script) : script);
-  if (p_once && ownsControl() && !masterAlive()) {
-    // A script that must not run twice gets its login beforehand, from one
-    // that may.
-    p_once = false;
-    res = runImpl("exit 0\n", p_connectTimeout + 15, false);
-    p_once = true;
-    if (res.status != 0) { res.timedOut = false; return res; }
-  }
-  res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
-  if (p_once && (res.timedOut || (res.status == 255 && !neverSent(res)))) {
-    // 255 without a word from ssh, over a master that is up, is the script's
-    // own status.
-    p_lost = res.timedOut || !res.err.empty() || !ownsControl() || !masterAlive();
+  if (how == Once) {
+    // Whatever has to be repeated or opened (a master that has ended, one
+    // that is full, a login) is done for a command that does nothing.  ssh's
+    // messages can't be told from the login shell's, so they decide nothing.
+    res = runImpl("exit 0\n", p_connectTimeout + 15, false, MayRepeat);
+    if (res.status != 0) return notSent(res, p_host);
+    res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
+    res.lost = unanswered(res);
     explain(res);
     return res;
   }
+  res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
   if (wantsMaster(res) && openMaster())
     res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
                                       timeoutSec);
   noteForwardingRefused(res);
-  for (int n = 0; n < kMaxOverflow && (!p_once || neverSent(res)) &&
-                  nextOverflowMaster(res); n++)
+  for (int n = 0; n < kMaxOverflow && nextOverflowMaster(res); n++)
     res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
                                       timeoutSec);
-  if (p_once)
-    p_lost = res.timedOut || (res.status == 255 && !neverSent(res));
   explain(res);
   return res;
 }
 
-TransportResult OpenSshTransport::run(const std::string& script, int timeoutSec)
+TransportResult OpenSshTransport::run(const std::string& script, int timeoutSec, Send how)
 {
-  return runImpl(script, timeoutSec, true);
+  return runImpl(script, timeoutSec, true, how);
 }
 
 TransportResult OpenSshTransport::runWithData(const std::string& script, int inFd,
@@ -1149,24 +1127,10 @@ bool OpenSshTransport::connect(std::string& error)
 }
 
 long OpenSshTransport::spawnDetached(const std::string& script, std::string& error,
-                                     const std::string& logFile)
+                                     const std::string& logFile, bool* lost)
 {
-  std::string target = logFile.empty() ? "/dev/null" : shQuote(logFile);
-  //  macOS has no setsid command; nohup alone keeps the job past the
-  //  connection there.  sh -c because the login shell may be csh.
-  TransportResult r = run("sh -c " + shQuote(
-      "s=$(command -v setsid); $s nohup sh -c " + shQuote(script) + " >>" +
-      target + " 2>&1 </dev/null & echo $!") + "\n", 30);
-  if (r.status != 0 || !r.error.empty()) {
-    error = r.error.empty() ? "spawn failed: " + r.err : r.error;
-    return -1;
-  }
-  long pid = strtol(r.out.c_str(), 0, 10);
-  if (pid <= 0) {
-    error = "no process id returned: " + r.out;
-    return -1;
-  }
-  return pid;
+  TransportResult r = run(spawnScript(script, logFile), 30, Once);
+  return spawnedPid(r, error, lost);
 }
 
 // ---- files: streamed through cat, so the mode and every byte survive ----
