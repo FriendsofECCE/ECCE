@@ -166,15 +166,75 @@ wxString shortPath(const wxString& path, size_t max = 60)
   return path.Left(head) + wxString::FromUTF8("\xe2\x80\xa6") + path.Right(tail);
 }
 
-// Tab labels are the tool's name only; the tooltip says which calculation.
-void refreshTabTips()
+// A tool's name without the "ECCE " of its window title.
+wxString tabCaption(const wxString& title)
+{
+  return title.StartsWith("ECCE ") ? title.Mid(5) : title;
+}
+
+wxString toolCaption(size_t i)
+{
+  const Tab *t = findPage(s_book->GetPage(i));
+  if (!t || !t->tool || t->pinned) return s_book->GetPageText(i);
+  const wxString title = t->tool->GetTitle();
+  return tabCaption(title.empty() ? t->title : title);
+}
+
+// The n-th part of a path from its end (1: the calculation), "" beyond it.
+wxString pathPart(const wxString& path, size_t n)
+{
+  const wxArrayString parts = wxSplit(path, '/', '\0');
+  return n <= parts.size() ? parts[parts.size() - n] : wxString();
+}
+
+// "calculation – tool".  Where another tab has a calculation of the same name
+// the nearest folder that differs follows the name; a second window of one
+// tool on one calculation gets a number.
+std::vector<wxString> tabLabels()
+{
+  const size_t count = s_book->GetPageCount();
+  std::vector<wxString> path(count), label(count);
+  for (size_t i = 0; i < count; i++) {
+    path[i] = tabPath(findPage(s_book->GetPage(i)));
+    while (path[i].EndsWith("/")) path[i].RemoveLast();
+  }
+  for (size_t i = 0; i < count; i++) {
+    label[i] = toolCaption(i);
+    const wxString name = pathPart(path[i], 1);
+    if (name.empty()) continue;
+    std::set<wxString> rivals;
+    for (const wxString& p : path)
+      if (p != path[i] && pathPart(p, 1) == name) rivals.insert(p);
+    wxString folder;
+    for (size_t n = 2; !rivals.empty() && !pathPart(path[i], n).empty(); n++) {
+      folder = pathPart(path[i], n);
+      for (auto it = rivals.begin(); it != rivals.end();)
+        it = pathPart(*it, n) == folder ? std::next(it) : rivals.erase(it);
+    }
+    wxString text = shortPath(name, 20);
+    if (!folder.empty()) text += " (" + shortPath(folder, 14) + ")";
+    label[i] = text + dash() + label[i];
+  }
+  std::map<wxString, int> seen;
+  for (size_t i = 0; i < count; i++)
+    if (int n = seen[label[i]]++) label[i] += wxString::Format(" %d", n + 1);
+  return label;
+}
+
+void updateHostTitle();
+
+// The tooltip has the whole path, which the label has no room for.
+void refreshTabTexts()
 {
   if (!s_book) return;
-  for (size_t i = 0; i < s_book->GetPageCount(); i++) {
+  const std::vector<wxString> label = tabLabels();
+  for (size_t i = 0; i < label.size(); i++) {
+    if (s_book->GetPageText(i) != label[i]) s_book->SetPageText(i, label[i]);
     wxString path = tabPath(findPage(s_book->GetPage(i)));
-    wxString tip = path.empty() ? wxString() : path + dash() + s_book->GetPageText(i);
+    wxString tip = path.empty() ? wxString() : path + dash() + toolCaption(i);
     if (s_book->GetPageToolTip(i) != tip) s_book->SetPageToolTip(i, tip);
   }
+  updateHostTitle();
 }
 
 int s_tabSelects = 0;   // selections made by stepping (tests)
@@ -482,7 +542,7 @@ void fillWindowMenu(wxMenuBar *mb)
   for (int i = 0; i < WINDOW_TABS_MAX; i++)
     if (menu->FindItem(s_windowBase + i)) menu->Delete(s_windowBase + i);
   for (size_t i = 0; i < s_book->GetPageCount() && i < (size_t)WINDOW_TABS_MAX; i++) {
-    wxString label = s_book->GetPageText(i);
+    wxString label = toolCaption(i);
     wxString path = tabPath(findPage(s_book->GetPage(i)));
     if (!path.empty()) label += dash() + shortPath(path);
     label.Replace("&", "&&");
@@ -712,7 +772,7 @@ public:
     dc.GetTextExtent(caption, &tw, &th);
     int w = 14 + 10 + 8 + tw + 14;
     if (closeState != wxAUI_BUTTON_STATE_HIDDEN) w += 20;
-    w = wxMax(110, wxMin(w, 260));
+    w = wxMax(110, wxMin(w, 320));
     *xExtent = w;
     return wxSize(w, wxMax(th + 16, 32));
   }
@@ -787,14 +847,6 @@ private:
 };
 
 
-// Tab captions drop the window title's "ECCE " prefix (the window is
-// already ECCE).
-wxString tabCaption(const wxString& title)
-{
-  return title.StartsWith("ECCE ") ? title.Mid(5) : title;
-}
-
-
 // wxAuiTabCtrl only presses a tab's close cross when its last motion event
 // left the pointer over it (m_hoverButton). A pointer arriving from the 3-D
 // view or another window often sends none, so the first click on the cross
@@ -827,7 +879,7 @@ void onPageChanged(wxAuiNotebookEvent& ev)
   Tab *t = activeTab();
   placeMenus(t);
   activateTool(t);
-  refreshTabTips();
+  refreshTabTexts();
   ev.Skip();
 }
 
@@ -1229,7 +1281,7 @@ bool ToolTabs::adopt(wxFrame *tool, wxAuiManager *mgr, const wxString& title)
   // AddPage selected it; make sure the menus follow even if it was the
   // only change.
   placeMenus(activeTab());
-  refreshTabTips();
+  refreshTabTexts();
   return true;
 }
 
@@ -1402,10 +1454,8 @@ void ToolTabs::setTitle(wxTopLevelWindow *tool, const wxString& title)
   if (t->pinned) { s_hostBaseTitle = title; updateHostTitle(); return; }
   // A Viewer can still have the Builder title when its tab is created.
   t->dot = dotFor(title);
-  int idx = s_book->GetPageIndex(t->page);
-  if (idx != wxNOT_FOUND) s_book->SetPageText(idx, tabCaption(title));
-  updateHostTitle();
-  refreshTabTips();
+  t->title = title;
+  refreshTabTexts();
   fillWindowMenu(s_hostFrame->wxFrame::GetMenuBar());
 }
 
@@ -1426,7 +1476,7 @@ void ToolTabs::contextChanged()
   s_hostFrame->CallAfter([]() {
     pending = false;
     ToolTabs::refreshStates();
-    refreshTabTips();
+    refreshTabTexts();
     if (s_hostFrame) fillWindowMenu(s_hostFrame->wxFrame::GetMenuBar());
   });
 }
@@ -1644,6 +1694,7 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     wxWindow *shown = s_book->GetPage(s_book->GetSelection());
     if (shown && !shown->IsShown()) shown->Show();
   }
+  refreshTabTexts();   // a name that was there twice may be alone now
   placeMenus(activeTab());
   hold.release();
   if (s_book->GetPageCount() > 0) {
@@ -1936,7 +1987,7 @@ wxString ToolTabs::describe()
   wxString out;
   if (!s_book) return "no tabs";
   for (size_t i = 0; i < s_book->GetPageCount(); i++) {
-    out += wxString::Format("%d:%s%s ", (int)i, s_book->GetPageText(i),
+    out += wxString::Format("%d:%s%s ", (int)i, toolCaption(i),
                             (int)i == s_book->GetSelection() ? "*" : "");
   }
   for (Tab& t : tabs())
@@ -2206,9 +2257,15 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
   } else if (cmd == "tabtips") {
     // Each tab's tooltip, "<n>:<tip>|" (the Organizer's is empty).
     if (!s_book) { outcome = "no tabs"; return true; }
-    refreshTabTips();
+    refreshTabTexts();
     for (size_t i = 0; i < s_book->GetPageCount(); i++)
       outcome += wxString::Format("%d:%s|", (int)i, s_book->GetPageToolTip(i));
+  } else if (cmd == "tablabels") {
+    // Each tab's label as it is drawn, "<n>:<label>|" ("tabs" has the tools).
+    if (!s_book) { outcome = "no tabs"; return true; }
+    refreshTabTexts();
+    for (size_t i = 0; i < s_book->GetPageCount(); i++)
+      outcome += wxString::Format("%d:%s|", (int)i, s_book->GetPageText(i));
   } else if (cmd == "nexttab" || cmd == "prevtab") {
     // Window > Next Tab / Previous Tab; answers the selected tab's index.
     if (!s_hostFrame || !s_book) { outcome = "no host"; return true; }

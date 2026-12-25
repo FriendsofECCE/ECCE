@@ -332,6 +332,12 @@ window of its own. This needs the tools to run in one program
 (the default); with `ECCE_ONE_PROCESS=0` in the environment every tool opens
 in its own window and the tab says so.
 
+A tab is named after its calculation and the tool, for example
+**H2_cation – Viewer**. Hold the pointer over the tab to see the whole path.
+If calculations of the same name in two folders are open, the folder follows
+the name: **H2_cation (monday) – Viewer**. A long name is shortened in the
+middle.
+
 Opening the Builder, Viewer, Calculation Editor or Launcher again for a
 calculation that already has that tool open switches to its tab; Viewers
 of different calculations open side by side. A calculation that has run
