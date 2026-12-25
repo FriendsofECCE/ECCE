@@ -110,6 +110,12 @@ class ForceField:
         """Whether every particle is a Martini bead: such a system has settings of its own."""
         return all(self.types[a.type].mass in BEAD_MASSES for name, _ in self.system for a in self.molecules[name].atoms)
 
+    def hydrogen(self, atom):
+        """By element, not by name: 1HB is one and HG may be mercury.  Without an
+        atomic number by mass, which repartitioning brings up to 4.03."""
+        number = self.numbers.get(atom.type)
+        return number == 1 if number else 0 < atom.mass < 4.1
+
     def lj(self, a, b):
         """(sigma, epsilon) between two atom types."""
         given = self.overrides.get(frozenset((a, b)))

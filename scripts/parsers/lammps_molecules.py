@@ -254,7 +254,7 @@ class LammpsForceField:
         and at most three on it.  Larger ones (methane, ammonium) stay flexible."""
         if self.settings.constraints != 'h-bonds':
             return set()
-        bonds = [t.atoms for t in m.bonds if any(m.atoms[i].name[:1].upper() == 'H' for i in t.atoms)]
+        bonds = [t.atoms for t in m.bonds if any(self.ff.hydrogen(m.atoms[i]) for i in t.atoms)]
         groups = []
         for pair in bonds:
             joined = [g for g in groups if any(set(pair) & set(b) for b in g)]

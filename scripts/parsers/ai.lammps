@@ -336,7 +336,7 @@ class Lammps(Generator):
                 m = self.molecular.molecules[name]
                 for k in range(count):
                     if not m.water and len(m.atoms) > 1:
-                        self.tied.update(first + i for i, a in enumerate(m.atoms) if a.mass > 3.5)
+                        self.tied.update(first + i for i, a in enumerate(m.atoms) if not self.molecular.ff.hydrogen(a))
                     first += len(m.atoms)
         if not self.tied:
             self.error(b'no atoms are left to restrain; give their numbers')
