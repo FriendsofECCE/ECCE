@@ -64,6 +64,7 @@ def main():
         lines = CUBE + ["pbc info", "pbc primitive", "wait 1000", "pbc info", "info",
                         "pbc primitive", "wait 500", "pbc info",
                         "undo", "wait 1000", "pbc info", "redo", "wait 1000", "pbc info",
+                        "undo", "wait 1000", "pbc info", "redo", "wait 1000", "pbc info",
                         "undo", "wait 1000", "pbc replicate 2 2 1", "wait 1000",
                         "pbc primitive", "wait 1000", "pbc info", "quit"]
         text = eb.runBuilder(s, env, wrappers, "silicon", lines, structure=None)
@@ -71,8 +72,8 @@ def main():
         seen = [(int(n), round(float(a), 2), group) for n, a, group in seen]
         notes = re.findall(r"PBC: text=(.*)", text)
         cube, small = (8, 5.43, "Fd-3m"), (2, 3.84, "P1")
-        if not check(seen == [cube, small, small, cube, small, small],
-                     "cube, small, small, undone, redone, from a replicated cube (%s)" % seen):
+        if not check(seen == [cube, small, small, cube, small, cube, small, small],
+                     "cube, small, small, undone, redone, both again, from a replicated cube (%s)" % seen):
             say("\n".join("      | " + l for l in text.splitlines()[-30:]))
             return 1
         check("8 -> 2 atoms" in notes[1], "the panel says what was done (%s)" % notes[1])
