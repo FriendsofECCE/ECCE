@@ -43,8 +43,19 @@ def check(ok, what, detail=""):
         bad += 1
 
 
+def check_that(ok, what):
+    check(ok, what)
+    return ok
+
+
 def task(root, study):
     found = glob.glob(os.path.join(root, TOPIC, study, "*", ".ecce-meta"))
+    return os.path.dirname(found[0]) if found else None
+
+
+def example(root, name):
+    """A calculation of the topic that is in no study."""
+    found = glob.glob(os.path.join(root, TOPIC, "**", name, ".ecce-meta"), recursive=True)
     return os.path.dirname(found[0]) if found else None
 
 
@@ -79,6 +90,7 @@ def run(display, data, work):
             done = [task(root, st) for st in ("ar-gas-300K", "he-gas", "water-spce",
                                               "nacl-dissolving", "ar-gas-40K",
                                               "ar-gas-100K", "ar-gas-130K", "ar-gas-200K")]
+            done += [example(root, "argon_liquid")]
             if all(done) and all(os.path.exists(os.path.join(d, "Props", "GEOMTRACE"))
                                  for d in done):
                 time.sleep(20)
@@ -107,6 +119,20 @@ def run(display, data, work):
                   for o in offered),
               "Compare from %s offers %s" % (os.path.basename(os.path.dirname(own)), other),
               m.group(0) if m else log[-1500:])
+    # The examples hold no trajectory file: MD Analysis reads the stored frames (#1183).
+    for what, own in (("ECCE-MD", example(root, "argon_liquid")), ("GROMACS", task(root, "ar-liquid"))):
+        if not check_that(own, what + ": liquid argon was imported"):
+            continue
+        dump = os.path.join(work, what + "-rdf.txt")
+        log = builder(display, "file://" + own + "/",
+                      ["wait 4000", "gmxa wait", "gmxa state", "gmxa analysis rdf", "gmxa run",
+                       "gmxa dump " + dump, "gmxa state"], panel="MD Analysis")
+        states = [l for l in log.splitlines() if l.startswith("BUILDER: gmxa ")]
+        check(states and "stored frames" in states[0] and "element:Ar" in states[0],
+              what + ": the panel lists the groups and says what it reads", str(states[:1]) + log[-800:])
+        m = re.search(r"first peak height g\(r\)\D*([\d.]+)", states[-1]) if states else None
+        check(m and 2.4 < float(m.group(1)) < 3.4 and "curves=0" not in states[-1],
+              what + ": g(r) of liquid argon is drawn", str(states[-1:]))
     studies = ("ar-gas-40K", "ar-gas-100K", "ar-gas-130K", "ar-gas-200K")
     runs = [task(root, study) for study in studies]
     check(all(runs), "all four argon temperatures were imported")

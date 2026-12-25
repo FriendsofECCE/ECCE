@@ -615,12 +615,29 @@ std::string GmxAnalysisPanel::calcFolder()
   if (p_offered) {
     files = { { "Outputs", p_offer.trajectory }, { "Inputs", p_offer.input } };
     if (!p_offer.output.empty()) files.push_back({ "Outputs", p_offer.output });
+    //  An imported output keeps its own name.
+    for (const EcceURL& u : job->getDataFiles(JCode::PRIMARY_OUTPUT))
+      if (u.getFilePathTail() != p_offer.output) files.push_back({ "Outputs", u.getFilePathTail() });
   }
   for (const auto& f : files) {
     SFile *dest = new SFile((dir / f.first / f.second).string());
     SFile *got = job->getAnyFile(calc->getURL().getChild(f.first).getChild(f.second), dest);
     if (got != dest) delete got;
     delete dest;
+  }
+  //  Without the trajectory, the frames ECCE itself stored (#1183).
+  const ecce::fs::path trajectory = dir / files[0].first / files[0].second;
+  if (!ecce::fs::exists(trajectory, ec) || ecce::fs::file_size(trajectory, ec) == 0) {
+    ecce::fs::create_directories(dir / "Props", ec);
+    ecce::fs::create_directories(dir / "Parameters", ec);
+    for (const auto& f : std::vector<std::pair<std::string, std::string>>{
+             { "Props", "GEOMTRACE" }, { "Props", "LATTICEVEC" }, { "Props", "FRAMETIME" },
+             { "Props", "MDPRODSTART" }, { "Parameters", "chemsys.mvm" } }) {
+      SFile *dest = new SFile((dir / f.first / f.second).string());
+      SFile *got = job->getAnyFile(calc->getURL().getChild(f.first).getChild(f.second), dest);
+      if (got != dest) delete got;
+      delete dest;
+    }
   }
   p_folder = p_scratch;
   return p_folder;
@@ -711,6 +728,8 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
     return;
   }
   const std::string error = res.get("error").str();
+  //  Also in the empty plot, which wraps it: the status is one line.
+  if (!error.empty() && (!p_haveResult || job->kind == JOB_RUN)) p_plot->setMessage(U(error));
   if (job->kind == JOB_GROUPS) {
     p_needsGmx.clear();
     for (const auto& w : res.get("needs_gmx").members()) p_needsGmx[w.first] = w.second.str();
@@ -752,6 +771,7 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
   if (!error.empty()) {
     //  The result of an earlier run would pass for this one's; the curves
     //  that a new g(r) was to be added to stay.
+    if (p_adding && p_haveResult) p_plot->setMessage(wxEmptyString);
     if (!p_adding && p_haveResult) {
       p_kept.clear();
       p_haveResult = false;
@@ -912,7 +932,7 @@ void GmxAnalysisPanel::fillPickers(const MiniJson& groups)
   if (p_sel->GetValue().IsEmpty() && res.size() > 1)
     p_sel->SetValue(U(first + res[res.size() > 2 ? 2 : 1]));
   //  One kind of molecule (argon, water): around itself, by its first atom.
-  if (p_offered && res.size() == 1) {
+  if (res.size() == 1) {
     std::string atom;
     for (const MiniJson& g : groups.get("atomnames").items())
       if (atom.empty()) atom = "atom:" + g.get("name").str();
@@ -1062,6 +1082,7 @@ void GmxAnalysisPanel::redraw()
   p_results->Clear();
   fillTable();
   if (!p_haveResult) { p_plot->Refresh(); return; }
+  p_plot->setMessage(wxEmptyString);
   //  The correlation has its own x and series beside the number of bonds.
   const bool corr = p_result.get("analysis").str() == "hbond" && p_show->GetSelection() == 1;
   const MiniJson& shown = corr ? p_result.get("correlation") : p_result;

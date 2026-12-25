@@ -1532,10 +1532,14 @@ class EcceMd(object):
         self.work, self.commands, self.program_notes = None, [], []
         self.files = {}
         for d in (os.path.join(calc, "Outputs"), os.path.join(calc, "Inputs"), calc):
+            names = sorted(os.listdir(d)) if os.path.isdir(d) else []
             for n in ("eccemd.gro", "eccemd.mdin", "eccemd.mdout"):
-                p = os.path.join(d, n)
-                if n not in self.files and os.path.isfile(p) and os.path.getsize(p) > 0:
-                    self.files[n] = p
+                # An imported run keeps the names its files had.
+                own = [] if n == "eccemd.gro" else [m for m in names if m.endswith(n[6:])]
+                for m in [n] + own:
+                    p = os.path.join(d, m)
+                    if n not in self.files and os.path.isfile(p) and os.path.getsize(p) > 0:
+                        self.files[n] = p
         self.calc = calc
 
     def need(self, name):
@@ -2020,6 +2024,146 @@ class Described(EcceMd):
         return out
 
 
+def stored_steps(calc, name):
+    """The numbers of each step of a stored property; [] without it."""
+    path = os.path.join(calc, "Props", name)
+    if not os.path.isfile(path):
+        return []
+    with open(path, errors="replace") as h:
+        return [[float(x) for x in t.split()]
+                for t in re.findall(r"<step number[^>]*>([^<]*)</step>", h.read())]
+
+
+class StoredFrames(EcceMd):
+    """The frames ECCE drew from the output of any run (GEOMTRACE, LATTICEVEC,
+    FRAMETIME), where the trajectory file itself is not with the calculation."""
+
+    title = "a stored"
+    analyses = ("rdf", "density")
+
+    def __init__(self, calc, missing):
+        EcceMd.__init__(self, calc)
+        self.missing, self.path = missing, None
+        self.frames, self.boxes = stored_steps(calc, "GEOMTRACE"), stored_steps(calc, "LATTICEVEC")
+        n = len(self.frames)
+        if len(self.boxes) == 1:            # a box that stays is stored once
+            self.boxes *= n
+        times = [t[0] for t in stored_steps(calc, "FRAMETIME") if t]
+        self.timed = len(times) == n
+        self.times = times if self.timed else list(range(n))
+        self.usable = (n > 1 and len(self.boxes) == n and all(len(b) == 9 for b in self.boxes) and
+                       all(len(f) == len(self.frames[0]) for f in self.frames))
+
+    def production(self):
+        if not self.timed:
+            return None
+        path = os.path.join(self.calc, "Props", "MDPRODSTART")
+        if os.path.isfile(path):
+            with open(path, errors="replace") as h:
+                found = re.search(r"<value[^>]*>([^<]+)</value>", h.read())
+            if found:
+                return float(found.group(1))
+        return EcceMd.production(self)
+
+    def atoms(self):
+        """Elements from the frames, molecules from the bonds of the structure."""
+        with open(os.path.join(self.calc, "Props", "GEOMTRACE"), errors="replace") as h:
+            found = re.search(r'rowLabels="([^"]*)"', h.read())
+        elements = [re.sub(r"^\d+-|\d+$", "", w) for w in (found.group(1).split() if found else ())]
+        n = len(self.frames[0]) // 3
+        if len(elements) != n:
+            raise Failure("the stored frames do not say what their atoms are")
+        first = list(range(n))              # of each atom's molecule
+
+        def root(i):
+            while first[i] != i:
+                i = first[i]
+            return i
+        path = os.path.join(self.calc, "Parameters", "chemsys.mvm")
+        text = open(path, errors="replace").read() if os.path.isfile(path) else ""
+        count = re.search(r"^num_atoms:\s*(\d+)", text, re.M)
+        if count and int(count.group(1)) == n and "\nbond_list:" in text:
+            for line in text.split("\nbond_list:", 1)[1].splitlines()[1:]:
+                w = line.split()
+                if len(w) < 3 or not (w[0].isdigit() and w[1].isdigit()):
+                    break
+                i, j = root(int(w[0]) - 1), root(int(w[1]) - 1)
+                first[max(i, j)] = min(i, j)
+        members = {}
+        for i in range(n):
+            members.setdefault(root(i), []).append(i)
+        masses, out = dict(MASSES), [None] * n
+        for mol, atoms in enumerate(members.values()):
+            kinds = [elements[i] for i in atoms]
+            name = "".join(e + (str(kinds.count(e)) if kinds.count(e) > 1 else "")
+                           for e in sorted(set(kinds)))
+            for k, i in enumerate(atoms):
+                out[i] = (name, name, elements[i], elements[i], masses.get(elements[i], 0.0),
+                          k, 0, mol + 1, 1)
+        return out
+
+    def do_density(self, a, res):
+        if a.dens == "mass":
+            unknown = sorted(set(at[3] for at in self.atoms() if not at[4]))
+            if unknown:
+                raise Failure("no mass is known for %s; choose the number density" % ", ".join(unknown))
+        EcceMd.do_density(self, a, res)
+
+    def trajectory(self):
+        """The frames as a .gro file: Angstrom to nm, the box as v1x v2y v3z and the rest."""
+        if not self.path:
+            self.path = os.path.join(self.work, "stored.gro")
+            with open(self.path, "w") as h:
+                for x, b, t in zip(self.frames, self.boxes, self.times):
+                    h.write("stored, t= %.6f\n%d\n" % (t, len(x) // 3))
+                    for i in range(0, len(x), 3):
+                        h.write("%20s%12.6f%12.6f%12.6f\n" % ("", x[i] / 10, x[i + 1] / 10, x[i + 2] / 10))
+                    h.write(" ".join("%.6f" % (b[k] / 10) for k in (0, 4, 8, 1, 2, 3, 5, 6, 7)) + "\n")
+        return self.path
+
+    def said(self):
+        return ("From the %d stored frames: the trajectory file, %s, is not with this calculation."
+                % (len(self.frames), self.missing))
+
+    def do_groups(self, a, res):
+        EcceMd.do_groups(self, a, res)
+        res["notes"].append(self.said())
+
+    def frames_note(self, said, res):
+        res["notes"].append(self.said())
+        if self.timed:
+            EcceMd.frames_note(self, said, res)
+        else:
+            res["notes"].append("%s frames were used; their times are not known." % said["frames"][0])
+
+
+def without_trajectory(calc, run):
+    """The stored frames for a run whose trajectory is not here; None if it is.
+    A run with neither says so, and what to do."""
+    if isinstance(run, Described):
+        missing, here = run.offer["trajectory"], "trajectory" in run.files and "input" in run.files
+    elif run:
+        missing, here = "eccemd.gro", "eccemd.gro" in run.files and "eccemd.mdin" in run.files
+    else:
+        missing, here = "traj.xtc", find_file(calc, "traj.xtc")
+    if here:
+        return None
+    frames = StoredFrames(calc, missing)
+    # A slab's empty direction would count as liquid.
+    if frames.usable and run_pbc(calc) == "xyz":
+        return frames
+    if find_file(calc, missing) or (not run and (find_file(calc, "ecce_pp.top") or
+                                                 find_file(calc, "topol.tpr"))):
+        return None                         # the analysis itself says what is missing
+    why = why_missing(calc, missing)
+    if "larger than" not in why and "was set to" not in why:
+        why = ("There is nothing to analyse: the trajectory, %s, is not stored with this calculation, "
+               "and neither are two or more frames with their periodic box. Bring the file "
+               "from the run directory with ecce-fetch, or run the calculation again as "
+               "molecular dynamics with a trajectory." % missing)
+    raise Failure(why)
+
+
 class GromacsRun(EcceMd):
     """The .xtc of a GROMACS run, for the analyses all codes share."""
 
@@ -2241,6 +2385,8 @@ def main(argv=None):
         gmx = EcceMd(calc)
         if not gmx.files:
             gmx = described(calc)
+        if a.analysis in ("groups",) + StoredFrames.analyses:
+            gmx = without_trajectory(calc, gmx) or gmx
         if gmx:
             run = getattr(gmx, "do_" + a.analysis, None)
             if a.analysis not in ("groups",) + tuple(gmx.analyses):
