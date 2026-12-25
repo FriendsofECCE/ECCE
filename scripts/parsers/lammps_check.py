@@ -129,6 +129,10 @@ def check(lines, told, finding):
                 'The data lists {} atoms; the calculation has {}.'.format(rows, told))
     else:
         finding('GOOD', where['begin'] + start, 'geometry', '{} atoms.'.format(rows))
+    for i, line in enumerate(lines, 1):
+        if line.startswith('# not as in GROMACS, '):
+            finding('UNSURE', i, 'cutoffs', 'This differs from the GROMACS run in the folder: {}. Energies, '
+                    'densities and pressures then differ too.'.format(line[len('# not as in GROMACS, '):].strip()))
     if 'kspace_style' in where and abs(net) > 5e-3:
         finding('UNSURE', where['begin'] + start, 'charge',
                 'The periodic cell has a net charge of {:.3f} e; LAMMPS runs it with a neutralising background.'.format(net))

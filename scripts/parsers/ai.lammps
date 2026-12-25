@@ -20,6 +20,7 @@
 import os
 import re
 import sys
+import zlib
 from pathlib import Path
 
 from ai_common import Generator, WS, main, numeric
@@ -336,7 +337,7 @@ class Lammps(Generator):
                 m = self.molecular.molecules[name]
                 for k in range(count):
                     if not m.water and len(m.atoms) > 1:
-                        self.tied.update(first + i for i, a in enumerate(m.atoms) if a.mass > 3.5)
+                        self.tied.update(first + i for i, a in enumerate(m.atoms) if not self.molecular.ff.hydrogen(a))
                     first += len(m.atoms)
         if not self.tied:
             self.error(b'no atoms are left to restrain; give their numbers')
@@ -353,9 +354,13 @@ class Lammps(Generator):
         k = self.positive('ES.Runtype.LAMMPS.RestrainForce', b'1000.0', b'the force constant of the restraints')
         k = num(k / 418.4 * self.factor['energy'] / self.springs)
         lines = [b'# %d atoms on springs to where they start.' % len(self.tied)] + self.group(b'ecce_tied', sorted(self.tied))
+        # A restart file keeps the places of the springs for a fix of the same name,
+        # and the origin as the place of every atom that was free: a name per set of atoms.
+        names = [b'ecce_spring%d' % n for n in range(1, self.springs + 1)] if self.release != b'never' else [
+            b'ecce_spring_%08x' % zlib.crc32(repr(sorted(self.tied)).encode())]
         # A minimisation needs the energy that belongs to the force.
-        for n in range(1, self.springs + 1):
-            lines += [b'fix ecce_spring%d ecce_tied spring/self ' % n + k, b'fix_modify ecce_spring%d energy yes' % n]
+        for name in names:
+            lines += [b'fix ' + name + b' ecce_tied spring/self ' + k, b'fix_modify ' + name + b' energy yes']
         # SHAKE has to see every other force, so it must be defined last.
         rigid = self.constrained()
         return [b'unfix constraints'] * len(rigid) + lines + rigid
@@ -428,12 +433,16 @@ class Lammps(Generator):
             if self.martini:
                 # The beads were made for these settings and no others.
                 settings = md_forcefield.martini()
+            else:
+                notes = self.prepared_cutoffs(settings, top, any(a.charge for m in ff.molecules.values() for a in m.atoms))
             self.molecular = field(ff, settings, self.positive(
                 'ES.Theory.LAMMPS.KspaceAccuracy', b'1e-5', b'the accuracy of the long-range electrostatics'))
             positions, _, self.cell = read_gro(gro)
             self.molecular_data = self.molecular.data(positions, self.cell)
         except (md_forcefield.ForceFieldError, ValueError, OSError) as exc:
             self.error(str(exc).encode())
+        if not self.martini:
+            self.molecular.notes = notes + self.molecular.notes
         self.source = '%s with %s, %s' % (os.path.abspath(top.parent), top.name, gro.name)
         if self.martini:
             # No element: this is how the trajectory's reader knows beads.
@@ -446,6 +455,36 @@ class Lammps(Generator):
         element = dict(zip(self.molecular.atomtypes, self.symbols))
         kinds = [element[a.type, a.mass] for name, n in ff.system for _ in range(n) for a in self.molecular.molecules[name].atoms]
         self.atoms = list(zip(kinds, self.molecular.kept(positions)))
+
+    def prepared_cutoffs(self, settings, top, charged):
+        """The cutoffs of the GROMACS run put into SETTINGS if asked for; notes for the
+        deck.  The Input Checker shows those that say "not as in GROMACS"."""
+        wanted = self.choice('ES.Theory.LAMMPS.PreparedCutoffs', b'those given below', (b'as in the GROMACS run (.mdp)', b'those given below'))
+        try:
+            found = md_forcefield.run_settings(top)
+        except ValueError as exc:
+            return ['not as in GROMACS, a .mdp file that cannot be read: %s' % exc]
+        if not found:
+            return ['the folder has no .mdp file: cutoffs and Lennard-Jones correction as given in Theory Details']
+        theirs, name, left = found
+        if not charged:
+            left = [x for x in left if not x.startswith(('coulombtype', 'epsilon-r'))]
+
+        def said(s):
+            text = 'Lennard-Jones to %s A' % num(s.rvdw * 10).decode()
+            if s.rswitch is not None:
+                text += ' with a %s switch from %s A' % (s.switch, num(s.rswitch * 10).decode())
+            elif s.shift and not s.tail:      # with the correction the two are the same
+                text += ', shifted to zero there'
+            return text + (', with' if s.tail else ', without') + ' correction beyond'
+        if wanted == b'those given below':
+            if said(theirs) != said(settings):
+                left = [said(theirs)] + left
+        else:
+            for key in ('rvdw', 'rcoulomb', 'rswitch', 'switch', 'shift', 'tail'):
+                setattr(settings, key, getattr(theirs, key))
+        return ['here: ' + said(settings) + (', as in ' + name if wanted != b'those given below' else '')] + \
+            ['not as in GROMACS, %s has: ' % name + x for x in left]
 
     # "Ar 0.238 3.405; Kr 0.318 3.65": element, epsilon in kcal/mol, sigma in A.
     def read_lj(self):
