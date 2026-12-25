@@ -2963,7 +2963,8 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   `python3 scripts/parsers/gromacs.launchpp -c gromacs.mdp` prints one sentence
   per problem (`The checks found nothing wrong.` for none) and where grompp
   runs. It is what **Verify...** in the GROMACS task editors shows and what
-  Launch warns of; `-c gromacs.gmxprep` with the `.pdb` for a Prepare. Work on
+  Launch warns of; `-c gromacs.gmxprep` with the `.pdb` for a Prepare. That
+  also prints about how large the system will be (box, waters, ions, atoms, charge; protein source). Work on
   a copy: it may write `ecce_groups.ndx`. Editor script hook: `verify-checks`.
 - **Check of the input on the machine (GROMACS):** when `gmx` is not on the
   launching machine, Launch runs `gmx grompp` in the run directory after the

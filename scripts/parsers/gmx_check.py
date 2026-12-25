@@ -506,3 +506,69 @@ def prepare(recipe, pdb=''):
         say.append(('The box is only %.2f nm at its shortest, and adding ions needs more than 2 nm (twice the '
                     'cutoff of 1 nm).' % shortest, True))
     return say
+
+
+def extent(xyz):
+    """(longest distance between two atoms, edges along x, y, z), nm.  The longest distance is
+    looked for among the outermost atoms along many directions: all pairs take too long here."""
+    edges = [max(r[k] for r in xyz) - min(r[k] for r in xyz) for k in range(3)]
+    outer = set()
+    for i in range(200):
+        z = 1 - (i + 0.5) / 100
+        r, a = math.sqrt(1 - z * z), i * 2.399963
+        way = (r * math.cos(a), r * math.sin(a), z)
+        outer.add(max(range(len(xyz)), key=lambda n: sum(p * q for p, q in zip(xyz[n], way))))
+    outer = [xyz[n] for n in outer]
+    return math.sqrt(max(sum((a - b) ** 2 for a, b in zip(p, q)) for p in outer for q in outer)), edges
+
+
+def prepare_size(recipe, pdb):
+    """What a protein Prepare will give, about: the machine and the time to ask for depend on
+    it, and pdb2gmx, editconf, solvate and genion may be on another computer only."""
+    xyz, charge, waters, seen = [], 0, 0, set()
+    with open(pdb, encoding='latin-1') as f:
+        for line in f:
+            if line.startswith('ENDMDL'):
+                break
+            name, res = line[12:16].strip(), line[17:21].strip().upper()
+            if not line.startswith(('ATOM', 'HETATM')) or line[16] not in ' A1' or name.lstrip('0123456789')[:1] in 'HD':
+                continue
+            if res in WATER:
+                waters += name[:1] == 'O'
+                continue
+            try:
+                xyz.append([float(line[30 + 8 * k:38 + 8 * k]) / 10 for k in range(3)])
+            except ValueError:
+                return ''
+            if name == 'P':
+                charge -= 1
+            if line[21:27] not in seen:
+                seen.add(line[21:27])
+                charge += IONS.get(res, 0) + (res in ('ARG', 'LYS', 'LYSH', 'HIP', 'HISH', 'HSP')) - (res in ('ASP', 'GLU'))
+    size, dist, kind = values(recipe.get('SIZE')), num(recipe.get('DIST'), 1.0), recipe.get('BOX', 'dodecahedron')
+    if len(xyz) < 10 or waters > len(xyz) / 2:      # solvated already: the job keeps that box
+        return ''
+    if len(size) == 3:
+        edge, volume = ' x '.join('%.3g' % s for s in size), size[0] * size[1] * size[2]
+    else:
+        longest, edges = extent(xyz)
+        longest, edges = longest + 0.1, [e + 0.12 for e in edges]       # the hydrogens outside
+        edges = [e + 2 * dist for e in edges] if kind == 'triclinic' else [longest + 2 * dist]
+        edge = ' x '.join('%.1f' % e for e in edges)
+        volume = {'triclinic': edges[0] * edges[-1] * edges[len(edges) // 2], 'cubic': edges[0] ** 3,
+                  'octahedron': 0.7698 * edges[0] ** 3}.get(kind, 0.7071 * edges[0] ** 3)
+    water = max(0, 32.8 * (volume - 0.0185 * len(xyz)))
+    ions = round(num(recipe.get('CONC')) * volume * 0.6022)
+    neutral = recipe.get('NEUT', '1') != '0'
+    plus = ions + (max(0, -charge) if neutral else 0)
+    minus = ions + (max(0, charge) if neutral else 0)
+    water = max(0, water - plus - minus)
+    sites = 5 if recipe.get('WATER', '').startswith('tip5p') else \
+        4 if recipe.get('WATER', '').startswith(('tip4p', 'opc')) and recipe.get('WATER') != 'opc3' else 3
+
+    def about(n):
+        return '%d' % (round(n, 2 - len('%d' % n)) if n >= 100 else n)
+    return ('About what the job will make: a box of %s nm (%s) with %s water molecules, %d positive and %d negative '
+            'ions, %s atoms in all. The charge of the protein is about %+d e before the ions, with every histidine '
+            'neutral.' % (edge, kind if len(size) != 3 else 'rectangular', about(water), plus, minus,
+                          about(sites * water + 2 * len(xyz) + plus + minus), charge))

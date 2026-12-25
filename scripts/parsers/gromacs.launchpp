@@ -247,7 +247,7 @@ def pdb2gmx_options(recipe, pdb, capped):
     return options, menus
 
 
-def check_prepare(mdp, gmx):
+def read_recipe(mdp):
     recipe = dict(FF='amber99sb-ildn', WATER='tip3p', IGNH='1', MERGE='0')
     try:
         for line in read(mdp).split('\n'):
@@ -257,6 +257,11 @@ def check_prepare(mdp, gmx):
                 recipe[m[1]] = m[2]
     except OSError:
         pass
+    return recipe
+
+
+def check_prepare(mdp, gmx):
+    recipe = read_recipe(mdp)
     if recipe.get('SOURCE') == 'minff':
         return check_staged(gmx)
     if recipe.get('SOURCE') == 'built':
@@ -376,6 +381,7 @@ def verify(name):
         env.pop('ECCE_REMOTE_CHECK', None)
         done = subprocess.run([sys.executable, os.path.abspath(__file__), '-p', params], env=env,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    asked = nonempty('ecce-check.in')
     unlink('ecce-check.in')         # for Launch only
     out, err = [t.decode('utf-8', 'surrogateescape').replace('\r\n', '\n') for t in (done.stdout, done.stderr)]
     before, _, warning = out.partition('ECCE-LAUNCH-WARNING\n')
@@ -385,10 +391,16 @@ def verify(name):
         emit(warning.replace('ECCE-ORIGINAL-MESSAGE\n', "\nGROMACS's own message:\n\n").strip() + '\n')
     else:
         emit('The checks found nothing wrong.\n')
+    if name.endswith('.gmxprep') and not done.returncode:
+        pdbs = sorted(glob.glob('*.gmxpdb')) or sorted(glob.glob('*.pdb'))
+        recipe = read_recipe(name)
+        if pdbs and recipe.get('SOURCE', 'protein') == 'protein':
+            emit(''.join('\n' + s + '\n' for s in [gmx_check.prepare_size(recipe, pdbs[0])] if s))
     tried = shutil.which('gmx') and 'not tried here' not in before
     program = 'pdb2gmx' if name.endswith('.gmxprep') else 'grompp'
     emit('\n' + ("GROMACS's own check (%s) ran on this computer.\n" % program if tried and not done.returncode else
-                 "GROMACS's own check (%s) runs on the compute machine, before the job.\n" % program))
+                 "GROMACS's own check (%s) runs on the compute machine, %s.\n" % (
+                     program, 'before the job' if asked or program == 'grompp' else 'in the job')))
     return 0
 
 

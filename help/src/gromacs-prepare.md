@@ -230,6 +230,25 @@ residue name the force field does not have.
 When the task is complete, its results are the topology, the structure in the
 box, the position restraints and `chemsys.pdb`.
 
+## Without GROMACS on your own computer
+
+You don't need GROMACS on the computer ECCE runs on, for example a Windows laptop. The compute machine needs it.
+
+| Step | Without GROMACS here |
+|:--|:--|
+| Choosing the settings, a mineral, a box of molecules, a membrane of beads | works, ECCE does it |
+| **Verify** | works; ECCE checks the settings and says about how large the system will be: box, waters, ions, atoms, charge |
+| GROMACS's own check of the protein (`pdb2gmx`) | at Launch, on the compute machine, before the job is submitted; for a chain with capped ends only in the job |
+| Topology, box, water and ions | in the job, on the compute machine |
+| Attaching a topology you already have | works; a force field that comes with GROMACS is taken from the compute machine |
+| Restraints on a chain, groups | works, ECCE does it |
+| Optimize, Equilibrate, Dynamics, umbrella windows | in the job; the input is checked on the compute machine first |
+| RMSD, radius of gyration, energy terms, g(r), WHAM | works, ECCE does it |
+| Charge density; g(r) and density in a box that is not periodic in all three directions | needs GROMACS on your own computer |
+
+If the check on the compute machine finds an error, Launch shows it in GROMACS's words and asks whether to go on. If the
+check can't run there, Launch says so and submits the job.
+
 ## What the results show
 
 **Progress.** While the job runs, the Progress box of the Organizer shows a

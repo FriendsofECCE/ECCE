@@ -103,6 +103,8 @@ def prepare(tmp, home):
           'Prepare: what pdb2gmx refuses is said before the job waits in the queue', said)
     first, status, _ = attempt(dict(protein, **{'gromacs.gmxprep': recipe.replace('amber99sb-ildn', 'oplsaa'), 'in.gmxpdb': pdb.replace('LYS ', 'ASPH')}), 'exit 0')
     check(status is None and 'not tried here' in first, 'Prepare: with a menu to answer, only the job tries it', first)
+    said = run(launchpp + ['-c', 'gromacs.gmxprep'], env=without, cwd=str(local)).stdout
+    check('runs on the compute machine, in the job' in said, 'Verify says so', said)
     staged = {'gromacs.gmxprep': 'SOURCE=built\n', 'topol.gmxmin': '[ system ]\nx\n', 'conf.gmxmin': 'x\n0\n4 4 4\n'}
     gmx = '#!/bin/sh\n[ "$1" = grompp ] && [ -s topol.top ] && [ -s conf.gro ] && grep -q rvdw "$3" || exit 1\n%s\n'
     first, status, said = attempt(staged, 'exit 0', gmx)
