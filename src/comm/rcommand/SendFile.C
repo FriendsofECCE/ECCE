@@ -1,4 +1,5 @@
 #include "comm/SendFile.H"
+#include "util/TempStorage.H"
 
 #include <cerrno>
 #include <cstdio>
@@ -12,7 +13,6 @@
 #ifdef _WIN32
 #include <io.h>
 #include <share.h>
-#include "util/TempStorage.H"
 #endif
 
 #ifndef O_BINARY
@@ -35,9 +35,7 @@ int scratch()
   }
   return -1;
 #else
-  const char* base = getenv("TMPDIR");
-  const std::string tmp = std::string(base && *base ? base : "/tmp") +
-                          "/eccesendXXXXXX";
+  const std::string tmp = TempStorage::systemTempDir() + "/eccesendXXXXXX";
   std::vector<char> path(tmp.begin(), tmp.end());
   path.push_back('\0');
   const int fd = mkstemp(&path[0]);
