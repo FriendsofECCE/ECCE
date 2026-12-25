@@ -45,7 +45,8 @@ VOLATILE = {"owner", "creationdate", "createdWith", "currentVersion",
 # The progress record carries the clock of the run it came from.
 # seq counts the monitor's messages, which depends on timing, not content;
 # eta is an IRC's or scan's time-to-go estimate, from the parse's own clock.
-CLOCK = re.compile(r"(seq|sent|at|eta)=[0-9.]+")
+# idle is the seconds since the output last grew: 1 on a busy machine.
+CLOCK = re.compile(r"(seq|sent|at|eta|idle)=[0-9.]+")
 IGNORED_FILES = re.compile(r"(^|/)(Thumbnail[^/]*|[^/]*\.lock)$")
 DATE = re.compile(r"\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d\d \w{3} \d{4} "
                   r"\d\d:\d\d:\d\d GMT")
