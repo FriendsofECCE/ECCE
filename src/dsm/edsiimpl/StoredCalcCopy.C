@@ -103,6 +103,14 @@ string prop(const vector<MetaDataResult>& v, const string& key)
   return "";
 }
 
+// Every property with its value.  describeMetaData gives only the names when
+// the calculation is on a data server.
+bool allProperties(EDSI& edsi, vector<MetaDataResult>& props)
+{
+  props.clear();
+  return edsi.getMetaData(vector<MetaDataRequest>(), props, false);
+}
+
 bool endsGz(const string& n)
 {
   return n.size() > 3 && n.compare(n.size() - 3, 3, ".gz") == 0;
@@ -301,7 +309,7 @@ string besideName(const EcceURL& parent, const string& base)
     if (!exists(url)) return name;
     std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
     vector<MetaDataResult> props;
-    if (edsi && edsi->describeMetaData(props) &&
+    if (edsi && allProperties(*edsi, props) &&
         std::any_of(props.begin(), props.end(), [](const MetaDataResult& m) {
           return m.name == ecceKey(kUnfinished) && m.value == "1";
         }) && removeTree(url))
@@ -336,7 +344,7 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
 
   std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(calc));
   vector<MetaDataResult> mine;
-  if (!edsi || !edsi->describeMetaData(mine)) {
+  if (!edsi || !allProperties(*edsi, mine)) {
     why = "cannot be read";
     return false;
   }
