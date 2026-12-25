@@ -676,7 +676,8 @@ string WorkflowSteps::stepTag(Resource *step)
   if (rt == "Energy" || rt == "Energy only") return "Single point";
   if (rt == "Gradient") return "Gradient";
   if (rt == "IRC") return "IRC";
-  if (rt == "Conformer Search" || rt == "Conformer search (simple)")
+  if (rt == "Conformer Search" || rt == "Conformer search (simple)" ||
+      rt == "Conformer Search (GOAT)")
     return "Conformer search";
   if (rt == "Molecular Dynamics") return "MD";
   if (rt == "Docking (aISS)" || rt == "Docking (Vina)") return "Docking";
@@ -2034,8 +2035,15 @@ string WorkflowSteps::resultLine(Resource *step, const string& progress)
       GUIValue *v = g ? g->get("ES.Runtype.Conformers.EnergyWindow") : 0;
       if (v && atof(v->getValueAsString().c_str()) > 0)
         w = atof(v->getValueAsString().c_str());
+      // A dialog that asks in kJ/mol has a key of its own.
+      const char *unit = " kcal/mol";
+      GUIValue *kj = g ? g->get("ES.Runtype.Conformers.EnergyWindowKJ") : 0;
+      if (kj && atof(kj->getValueAsString().c_str()) > 0) {
+        w = atof(kj->getValueAsString().c_str());
+        unit = " kJ/mol";
+      }
       delete g;
-      line += " within " + number("%g", w) + " kcal/mol";
+      line += " within " + number("%g", w) + unit;
     }
     return line;
   }

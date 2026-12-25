@@ -61,9 +61,12 @@ class Orca(Generator):
     # A second hash ends an ORCA comment and would expose title text as input.
     def ORCARoute(self, *args):
         route = b'! ' + self.Theory(self.value('Category'), self.value('Theory')) + b' '
-        if not self.explicit and not self.IsComposite3c():
+        if not self.explicit and not self.IsComposite3c() and self.value('Category') != b'SE':
             route += self.basis_name + b' PrintBasis '
         route += self.RunType(self.value('RunType')) + b' '
+        # xtb does the work: SCF, RI, solvation and grid settings are not its.
+        if self.value('Category') == b'SE':
+            return route.rstrip(WS) + (b'\n# ' + self.title.replace(b'#', b' ') if self.title else b'')
         route += b' '.join(method() for method in (self.RIToken, self.SCFConvergenceToken, self.GeomConvergenceToken,
                            self.FreqMethodToken, self.SolvationToken, self.DispersionToken, self.GridToken, self.RelativisticToken,
                            self.ChelpgToken, self.SymmetryToken, self.AuxCBasisToken, self.OrbitalGuessToken))
@@ -112,7 +115,7 @@ class Orca(Generator):
         wanted = self.d.get(b'ES.Theory.UseSymmetry', self.value('ES.Theory.SCF.UseSymmetry'))
         runtype = self.value('RunType')
         scan = self.scans and re.search(b'Geo', runtype, re.I)
-        return b'UseSym' if wanted == b'1' and not self.IsNebTS(runtype) and not scan and not self.flips else b''
+        return b'UseSym' if wanted == b'1' and not self.IsNebTS(runtype) and not self.IsGoat() and not scan and not self.flips else b''
 
     # RI-J with either COSX or exact exchange; an explicit mode overrides
     # the old checkbox so choosing None also disables RI in older calculations.
@@ -287,6 +290,8 @@ class Orca(Generator):
 
 
     def ChelpgToken(self, *args):
+        if self.IsGoat():
+            return b''
         result = b' '.join(token for key, token in [('CHELPG', b'CHELPG'), ('Hirshfeld', b'Hirshfeld'), ('MBIS', b'MBIS'), ('NBO', b'NBO')] if self.value('ES.Runtype.ORCA.Use' + key) == b'1')
         self.line = result
         return result
@@ -459,14 +464,21 @@ class Orca(Generator):
     # Hessian is always computed here (calc_anfreq unless asked numerical).
     def ORCABlocks(self, *args):
         v = self.value
-        result = b'%output\n  Print[P_MOs] 1\n  Print[P_OrbEn] 2\nend\n'
+        if self.value('Category') == b'SE':
+            gb = numeric(v('ES.Theory.SCF.MemorySize'))
+            self.line = (b'%%maxcore %d\n' % int(gb * 1000) if 0 < gb <= 512 else b'') + self.GoatBlock()
+            return self.line
+        # GOAT's main output has only the first optimisation: its orbitals and
+        # charges are not those of the lowest conformer, so they stay out.
+        result = (b'%output\n  Print[P_Mulliken] 0\n  Print[P_Loewdin] 0\n  Print[P_Mayer] 0\nend\n' if self.IsGoat() else
+                  b'%output\n  Print[P_MOs] 1\n  Print[P_OrbEn] 2\nend\n')
         if self.OrbitalGuessFile() and not self.point:
             result += b'%moinp "' + self.OrbitalGuessFile() + b'"\n'
         if v('ES.Theory.SCF.PointChargeFile'):
             result += b'%pointcharges "' + v('ES.Theory.SCF.PointChargeFile') + b'"\n'
-        result += b'%elprop\n  Quadrupole true\n'
+        result += b'%elprop\n  Dipole false\n' if self.IsGoat() else b'%elprop\n  Quadrupole true\n'
         raman = v('ES.Runtype.Vibration.UseRaman') == b'1' and self.HasFrequencies(v('RunType'))
-        if raman or v('ES.Runtype.ORCA.UsePolarizability') == b'1':
+        if raman or v('ES.Runtype.ORCA.UsePolarizability') == b'1' and not self.IsGoat():
             result += b'  Polar 1\n'
         result += b'end\n'
         if v('ES.Theory.SCF.UseSolvation') == b'1':
@@ -521,6 +533,8 @@ class Orca(Generator):
                 result += b'%geom\n' + geom + b'end\n'
         if self.IsNebTS(runtype):
             result += self.NebBlock()
+        if self.IsGoat():
+            result += self.GoatBlock()
         if runtype == b'IRC':
             direction = v('ES.Runtype.IRC.Direction').lower()
             if direction not in (b'both', b'forward', b'backward'):
@@ -552,6 +566,8 @@ class Orca(Generator):
         mapping = {b'RHF': b'HF', b'UHF': b'UHF', b'ROHF': b'ROHF', b'RMP2': b'MP2', b'UMP2': b'UHF MP2'}
         if theory in (b'CCSD', b'CCSD(T)', b'DLPNO-MP2', b'DLPNO-CCSD', b'DLPNO-CCSD(T)'):
             return theory
+        if category == b'SE' and self.IsGoat() and theory in (b'GFN2-xTB', b'GFN-FF'):
+            return b'XTB2' if theory == b'GFN2-xTB' else b'XTBFF'
         if theory in mapping:
             return mapping[theory]
         self.error(b"unsupported theory '" + theory + b"'.\n  Supported: RHF, UHF, ROHF, RDFT, UDFT, RODFT, RMP2, UMP2, CCSD, CCSD(T),\n  DLPNO-MP2, DLPNO-CCSD, DLPNO-CCSD(T).")
@@ -614,6 +630,14 @@ class Orca(Generator):
         return runtype.startswith(b'Transition State (NEB')
 
 
+    def IsGoat(self):
+        return self.value('RunType') == b'Conformer Search (GOAT)'
+
+    # MAXEN is in kcal/mol, the dialog's window in kJ/mol.
+    def GoatBlock(self):
+        window = numeric(self.value('ES.Runtype.Conformers.EnergyWindowKJ')) or 25.0
+        return b'%%goat\n  MaxEn %.3f\nend\n' % (window / 4.184)
+
     def HasFrequencies(self, runtype=b''):
         return bool(re.search(b'Vib', runtype, re.I)) or runtype == b'Transition State (NEB-TS) + Frequencies'
 
@@ -645,6 +669,8 @@ class Orca(Generator):
             result = b'Freq' if runtype == b'GeoVib' else b''
         elif runtype in (b'Geometry', b'GeoVib'):
             result = (b'OptTS' if self.IsOptTS(runtype) else b'Opt') + (b' Freq' if runtype == b'GeoVib' else b'')
+        elif self.IsGoat():
+            result = b'GOAT-ENTROPY' if self.value('ES.Runtype.Conformers.Entropy') == b'1' else b'GOAT'
         else:
             result = {b'Energy': b'', b'Gradient': b'EnGrad', b'Vibration': b'Freq', b'Magnetic': b'NMR', b'IRC': b'IRC', b'Transition State (NEB)': b'NEB', b'Transition State (NEB-CI)': b'NEB-CI', b'Transition State (NEB-TS)': b'NEB-TS', b'Transition State (NEB-TS) + Frequencies': b'NEB-TS Freq'}.get(runtype)
             if result is None:
@@ -777,7 +803,8 @@ class Orca(Generator):
         self.read_dict(dictionary)
         self.debug_dict()
         # std2ORCA writes either a named route-card basis or the full %basis.
-        self.basis = read('.basis', 'b')
+        # A theory without a basis set (needsBasis) comes without -b.
+        self.basis = b'' if self.value('Category') == b'SE' else read('.basis', 'b')
         for line in self.basis.split(b'\n'):
             match = re.search(rb'useRouteCard\s+(\S*)', line)
             if match:

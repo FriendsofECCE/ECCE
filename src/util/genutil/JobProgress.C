@@ -550,6 +550,11 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
             first += ", " + hessianPart(st.field("last")) + " done";
         }
       }
+      // Rounds that count from the start again, their number not known: the
+      // rounds finished are given, and no time, which would be one round's.
+      double round;
+      const bool rounds = number(st.field("round"), round);
+      if (rounds) first = fmt("iteration %.0f, ", round + 1) + first;
       if (st.name == "windows")
         first = fmt("%.0f", k) + fmt(" of %.0f done", n);
       if (st.name == "prepare") {
@@ -566,7 +571,8 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
             number(st.field("imaginary"), imag))
           first += fmt(" \xc2\xb7 %.0f modes", real + imag) +
                    fmt(", %.0f imaginary", imag);
-      } else if (st.name != "prepare" && st.field("kind") != "analytic" &&
+      } else if (st.name != "prepare" && !rounds &&
+                 st.field("kind") != "analytic" &&
                  !finished &&
                  number(st.field("eta"), eta) && eta > 0) {
         first += timeLeft(eta - age);

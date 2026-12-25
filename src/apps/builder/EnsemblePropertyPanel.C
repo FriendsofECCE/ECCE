@@ -202,7 +202,8 @@ std::string EnsemblePropertyPanel::kindFor(const std::string& rt, bool scored)
   if (rt == "Tautomers") return "Tautomers";
   if (rt == "Solvation Shell") return "Clusters";
   if (rt == "Docking (aISS)" || rt == "Docking (Vina)") return "Poses";
-  if (rt == "Conformer Search" || rt == "Conformer search (simple)")
+  if (rt == "Conformer Search" || rt == "Conformer search (simple)" ||
+      rt == "Conformer Search (GOAT)")
     return "Conformers";
   return scored ? "Poses" : "Conformers";
 }
@@ -227,7 +228,8 @@ bool EnsemblePropertyPanel::producesEnsemble(IPropCalculation *calc)
   return rt == "Protonation Sites" || rt == "Tautomers" ||
          rt == "Solvation Shell" || rt == "Docking (aISS)" ||
          rt == "Docking (Vina)" || rt == "Conformer Search" ||
-         rt == "Conformer search (simple)";
+         rt == "Conformer search (simple)" ||
+         rt == "Conformer Search (GOAT)";
 }
 
 

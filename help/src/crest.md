@@ -8,6 +8,13 @@ shell of solvent molecules around it.
 Typical uses are the starting structures for a DFT calculation, and the
 arrangements of a flexible molecule or an ion with its water molecules.
 
+ORCA 6 has a conformer search of its own,
+[GOAT](orca-composite-methods.md#conformer-search-with-goat). Use CREST for
+complexes held together by non-covalent contacts, for ion clusters, and for
+protonation sites, tautomers and solvent shells. Use GOAT when the search itself
+should run with Hartree-Fock, DFT or a composite method such as HF-3c, or when
+ORCA is installed and CREST is not.
+
 CREST is not in the Debian archive; its makers publish a ready-built Linux
 program on the CREST releases page on GitHub (`crest-lab/crest`). Unpack it
 and copy `crest` to `/usr/local/bin`; the steps are in
