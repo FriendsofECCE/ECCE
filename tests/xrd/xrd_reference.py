@@ -31,8 +31,8 @@ CIF = os.path.join(ROOT, "tests", "fixtures", "cif")
 LIB = os.path.join(ROOT, "data", "client", "StructureLibrary")
 
 
-def find(name):
-    for d, _, files in os.walk(LIB):
+def find(name, below=""):
+    for d, _, files in os.walk(os.path.join(LIB, below)):
         if name in files:
             return os.path.join(d, name)
     raise SystemExit("no %s in %s" % (name, LIB))
@@ -48,7 +48,7 @@ def inputs(d):
     out = {os.path.splitext(n)[0]: os.path.join(CIF, n) for n in os.listdir(CIF) if n.endswith(".cif")}
     out["helix"] = find("Alpha-helix_polyAla.mvm")
     out["dna"] = find("B-DNA_20bp.mvm")
-    out["ethene"] = find("Ethene.mvm")
+    out["ethene"] = find("Ethene.mvm", "Small_organic_molecules")   # also a ligand of that name
     # a low-symmetry cell of many atoms: no two numbers fall on a round value
     els = ["Si", "O", "Al", "O", "C", "N", "O", "H"]
 

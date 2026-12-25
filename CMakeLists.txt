@@ -3826,7 +3826,8 @@ set_tests_properties(gromacs_run_settings PROPERTIES TIMEOUT 600)
 add_test(NAME gromacs_pull_clock
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/pull_clock_test.py)
-set_tests_properties(gromacs_pull_clock PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+set_tests_properties(gromacs_pull_clock PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77
+  ENVIRONMENT "ECCE_MDANALYSIS=$<TARGET_FILE:mdanalysis>")
 add_test(NAME gromacs_wham_begin
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/wham_begin_test.py)
