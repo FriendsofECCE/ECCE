@@ -14,6 +14,7 @@ import gmx_caps
 import gmx_check
 import gmx_ends
 import gmx_ions
+import gmx_protein
 import grompp_warn
 import md_structure
 from grompp_warn import WS, fields, number
@@ -243,14 +244,18 @@ def check_prepare(mdp, gmx):
         emit('Prepare needs the protein structure (a .pdb file) and it is not here.\n', sys.stderr)
         return 1
     found = gmx_check.prepare(recipe, pdbs[0])
+    new, notes = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])
+    new, settled, odd = gmx_protein.rewrite(new, recipe['FF'])
+    found += [(text, False) for text in odd]
+    changed = 'ECCE changes this for pdb2gmx:\n' + ''.join('- ' + n + '\n' for n in settled) if settled else ''
     if not gmx:
+        emit(changed)
         emit("gmx is not on this machine, so pdb2gmx is not tried here; it runs on the job's machine.\n")
         warn_own(found)
         return 0
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as tmp:
         stage(tmp)      # an imported force field
         pdb = os.path.join(tmp, 'in.pdb')
-        new, notes = gmx_ions.rewrite(read(pdbs[0]), recipe['FF'])
         new, ends = gmx_ends.rewrite(new, recipe['IGNH'] in ('', '0'))
         caps, answers = [], None
         if re.search(r'^(?:ATOM  |HETATM).{11}(?:' + '|'.join(gmx_caps.NAMES) + ')', new, re.M):
@@ -269,7 +274,11 @@ def check_prepare(mdp, gmx):
         if status:
             warn_and_exit('pdb2gmx', 'command: ' + ' '.join(cmd) + '\n\n' +
                           diagnostic(out, r'is missing in residue|not found in|^Fatal error|^Program:'), also=found)
-    emit('pdb2gmx accepted the structure.\n')
+    long = gmx_protein.long_bonds(out)
+    found += [(text, False) for text in long]
+    emit('pdb2gmx can run, but read the warnings about the structure below.\n' if odd or long else
+         'pdb2gmx accepted the structure.\n')
+    emit(changed)
     if ends:
         emit('Atoms renamed at free chain ends:\n' + ''.join('- ' + e + '\n' for e in ends))
     if caps:

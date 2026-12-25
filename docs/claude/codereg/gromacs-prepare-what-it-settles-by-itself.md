@@ -1,0 +1,20 @@
+---
+type: map
+title: "GROMACS Prepare: what gmx_protein.py settles in the PDB file before pdb2gmx, and what it only warns of"
+area: codereg
+paths: ["scripts/parsers/gmx_protein.py", "scripts/parsers/gromacs.launchpp", "scripts/gensub", "tests/gromacs_md/gmx_protein_test.py"]
+issues: []
+---
+The rule: warn, never block; the user's file is never changed, only the copy for pdb2gmx. A note is
+`ECCE-PREPARE ...` in the output, a warning `ECCE-PREPARE WARNING: ...`; Verify lists both and says
+"accepted" only without warnings.
+
+- **Gap.** pdb2gmx bonds each residue to the next of its chain at any distance and exits 0 (its "Long
+  Bond" is only in the output). C-N over 0.25 nm gets a TER line, so both sides are free, charged ends;
+  `-merge all` keeps them apart too. A cap would need atoms the file does not have.
+- One residue alone between two gaps stops the AMBER force fields ("standalone residue"); others take it.
+- **Cut by the cell.** If a whole cell brings N within 0.25 nm of C it is no gap: the chain is walked and
+  put together. Side chains count too (over 1 nm from their CA). The 1 x 1 x 1 CRYST1 of NMR files is no cell.
+- What is still too long after that is counted from pdb2gmx's own output (`part=long`).
+- `gmx_protein.py` holds the Python and the awk of it: change both. The test compares them. The pipe is
+  ions, protein, ends, caps: a new TER must come before the ends are looked for.

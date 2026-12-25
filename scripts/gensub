@@ -1457,9 +1457,12 @@ GENION_RMIN=""
       # a lone UNK atom that is an ion gets the force field's name for it
       awk -v ff="$FF" -f ecce_ions.awk "$pdb" > prep_in.pdb 2> prep.ions
       cat prep.ions >> @@OUT@@
+      # what pdb2gmx would get wrong without a word: gaps, a chain cut by the cell
+      awk -v ff="$FF" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
+      cat prep.protein >> @@OUT@@
       # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
       [ "$IGNH" = 1 ] && keep=0 || keep=1
-      awk -v keep=$keep -f ecce_ends.awk prep_in.pdb > prep_end.pdb 2> prep.ends
+      awk -v keep=$keep -f ecce_ends.awk prep_prot.pdb > prep_end.pdb 2> prep.ends
       cat prep.ends >> @@OUT@@
       pdb=prep_end.pdb
       opts=""
@@ -1484,6 +1487,7 @@ GENION_RMIN=""
           -o step1.gro -p topol.top -i posre.itp || exit 1
       prepIn=/dev/null
       cp prep.step prep.pdb2gmx
+      awk -f ecce_protein.awk part=long prep.pdb2gmx 2>> @@OUT@@
       # Unmerged chains all restrain under the one name POSRES; give each its
       # own POSRES_<chain id> too, so a run can restrain some chains only.
       for f in topol_*_chain_*.itp; do
@@ -1826,6 +1830,8 @@ prepStatus=$?
         ionawk += "cat > ecce_caps.awk << 'ECCE_AWK_END'\n"+awk_program()+"ECCE_AWK_END\n"
         import gmx_ends
         ionawk += "cat > ecce_ends.awk << 'ECCE_AWK_END'\n"+gmx_ends.awk_program()+"ECCE_AWK_END\n"
+        import gmx_protein
+        ionawk += "cat > ecce_protein.awk << 'ECCE_AWK_END'\n"+gmx_protein.awk_program()+"ECCE_AWK_END\n"
         t = t.replace('@@CAPS@@', '|'.join(NAMES))
         t = t.replace('@@IONAWK@@\n', ionawk)
         t = t.replace('@@CC@@', self.v['CC'])

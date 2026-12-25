@@ -55,6 +55,20 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
   HN3 at the start of a chain become H1 to H3. An acid hydrogen at the end (HXT
   or HO) is not accepted then: remove it, or let pdb2gmx ignore the hydrogens.
 
+**What Prepare looks for in the protein file**
+
+Your file is never changed. ECCE changes the copy it gives to GROMACS and says
+so in the output. Verify shows the same text before you launch.
+
+- **Missing residues.** Many PDB files lack a loop. GROMACS would join the two
+  sides with a bond, however far apart they are. ECCE warns, for example
+  "Between GLY 45 and SER 52 of chain A, 6 residues are missing (1.90 nm)", and
+  ends the chain there. Both sides then have free, charged ends. This is good
+  enough if the gap is far from what you study. If not, build the loop in
+  another program, or cap the two ends, before you prepare the system. The same
+  is done for two molecules that follow each other without a chain name.
+- **A chain cut by the wall of its cell** is put together again.
+
 **Box and water**
 
 - **Box type:** rhombic dodecahedron (the default, with the fewest water

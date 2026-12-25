@@ -30,6 +30,7 @@ CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
 sys.path.insert(0, str(REPO/'scripts/parsers'))
 import gmx_caps
 import gmx_ends
+import gmx_protein
 
 # Where the Python generator is deliberately better than the Perl it was ported
 # from. The oracle stays frozen and the goldens stay pure Perl output, so each
@@ -148,7 +149,8 @@ DIVERGENCES = (
     # #1508: capped chain ends are left without a charge; NAMES come from gmx_caps.
     ('B', b'ECCE_AWK_END\nprepStep() {', b"ECCE_AWK_END\ncat > ecce_caps.awk << 'ECCE_AWK_END'\n"
           +gmx_caps.awk_program().encode()+b"ECCE_AWK_END\ncat > ecce_ends.awk << 'ECCE_AWK_END'\n"
-          +gmx_ends.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
+          +gmx_ends.awk_program().encode()+b"ECCE_AWK_END\ncat > ecce_protein.awk << 'ECCE_AWK_END'\n"
+          +gmx_protein.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
     # #1509: pdb2gmx knows O1/O2 at a chain's end only before a TER line.
     ('B', b'      pdb=prep_in.pdb\n      opts=""\n', br'''      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
       [ "$IGNH" = 1 ] && keep=0 || keep=1
@@ -157,6 +159,16 @@ DIVERGENCES = (
       pdb=prep_end.pdb
       opts=""
 '''),
+    # Gaps, chains cut by the cell and what else pdb2gmx would get wrong unsaid.
+    ('B', b'      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes\n',
+            br'''      # what pdb2gmx would get wrong without a word: gaps, a chain cut by the cell
+      awk -v ff="$FF" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
+      cat prep.protein >> @@OUT@@
+      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
+'''),
+    ('B', b'ecce_ends.awk prep_in.pdb >', b'ecce_ends.awk prep_prot.pdb >'),
+    ('B', b'      cp prep.step prep.pdb2gmx\n',
+            b'      cp prep.step prep.pdb2gmx\n      awk -f ecce_protein.awk part=long prep.pdb2gmx 2>> @@OUT@@\n'),
     # Crystal waters are kept and the rest of the box is filled.
     ('B', b'  echo SOL | "$gmx" genion -s ions.tpr', b'  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr'),
     ('B', b'GENION_CONC=""\n', b'GENION_CONC=""\nGENION_NDX=""\n'),
