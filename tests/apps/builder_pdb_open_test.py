@@ -28,6 +28,8 @@ SCRIPT = [
     #  atoms and residues must go (#1370).
     "redo", "wait 500", "info", "resatoms", "residues",
     "undo", "wait 500", "info", "drawnstyles",
+    #  The protein with its crystal waters as a wireframe (#1005).
+    "style Wireframe", "wait 800", "saveimage {work}/wireframe-protein.png 1 white",
     "menu Build|Add Hydrogen", "wait 3000", "info",
     "savemenu", "wait 500", "savestate",
     "quit",
@@ -49,7 +51,7 @@ def run(display):
     before = (digest(pdb), os.stat(pdb).st_mtime_ns)
     path = os.path.join(work, "open.script")
     with open(path, "w") as handle:
-        handle.write("\n".join(SCRIPT) + "\n")
+        handle.write("\n".join(SCRIPT).replace("{work}", work) + "\n")
     try:
         auth = fixture.authFile(os.path.join(work, "auth.pipe"),
                                 user=fixture.realUser())
@@ -67,13 +69,34 @@ def run(display):
                   % (result.windows, result.returncode, result.crashed,
                      result.note))
         kept = (digest(pdb), os.stat(pdb).st_mtime_ns) == before
-        return result.log or "", kept
+        picture = os.path.join(work, "wireframe-protein.png")
+        if os.path.isfile(picture) and os.environ.get("SAVEIMAGE_KEEP"):
+            shutil.copy2(picture, os.environ["SAVEIMAGE_KEEP"])
+        return result.log or "", kept, wireframeProblems(picture)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def problemsIn(log, kept):
-    problems = []
+def wireframeProblems(picture):
+    """Only that something is drawn; the fade and the pale waters are for the
+    eye (SAVEIMAGE_KEEP=<dir> keeps the picture) and testWireframeDepth.C."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return []
+    if not os.path.isfile(picture):
+        return ["no wireframe picture"]
+    pixels = list(Image.open(picture).convert("RGB").getdata())
+    drawn = [p for p in pixels if min(p) < 215]
+    if len(drawn) < 500:
+        return ["the wireframe picture is blank (%d pixels)" % len(drawn)]
+    red = sum(1 for r, g, b in drawn if r > 225 and g < 40 and b < 40)
+    print("wireframe: %d pixels drawn, %d in full red" % (len(drawn), red))
+    return []
+
+
+def problemsIn(log, kept, wire=()):
+    problems = list(wire)
     for line in log.splitlines():
         if "ECCE_BUILDER_SCRIPT" in line and "FAIL" in line:
             problems.append(line.strip())

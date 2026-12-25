@@ -96,6 +96,7 @@
 #include "inv/elements/SoViewportRegionElement.H"
 #include "inv/elements/SoViewVolumeElement.H"
 
+#include "WireframeFog.H"
 #include "inv/ChemKit/ChemDetail.H"
 #include "inv/ChemKit/ChemDisplay.H"
 #include "inv/ChemKit/ChemBaseDataElement.H"
@@ -176,18 +177,39 @@ renderNormalSingleAtoms(int32_t globalNumberOfAtoms,
 	xbmapHeight = cdp->nonBondedAtomBitmapHeight.getValue();
 	xbmapWidth2 = xbmapWidth * 0.5;
 	xbmapHeight2 = xbmapHeight * 0.5;
+
+	//  In a wireframe the waters of a crystal structure would stand out more
+	//  than the protein's thin lines: they get a small, pale mark (#1005).
+	const int bonds = cdp->displayStyle.getValue() == ChemDisplayParam::DISPLAY_WIREFRAME
+		? chemData->getNumberOfBonds() : 0;
+	float bg[4];
+	glGetFloatv(GL_COLOR_CLEAR_VALUE, bg);
+	auto draw = [&](const float *color, const SbVec3f &at) {
+		if (wireframedepth::isWaterMark(chemData->getAtomicNumber(theAtom), bonds)) {
+			float pale[3];
+			wireframedepth::waterColor(color, bg, pale);
+			glColor3fv(pale);
+			glRasterPos3fv(at.getValue());
+			const int n = wireframedepth::WATER_SIZE;
+			glBitmap(n, n, 0.5f * n, 0.5f * n, (GLfloat)n, 0.0,
+				wireframedepth::waterBitmap());
+			return;
+		}
+		glColor3fv(color);
+		glRasterPos3fv(at.getValue());
+		glBitmap(xbmapWidth, xbmapHeight, xbmapWidth2, xbmapHeight2,
+				 (GLfloat)xbmapWidth, 0.0, xbmap);
+	};
+
 	switch (chemColor->atomColorBinding.getValue()) {
 	  case ChemColor::ATOM_OVERALL:
-		glColor3fv(atomColors[0].getValue());
 		ATOMLOOP_START(singleIndex)
 			if (!doHydrogens && chemData->getAtomicNumber(theAtom) == 1) {
 				continue;
 			}
 			coord = chemData->getAtomCoordinates(theAtom);
 
-			glRasterPos3fv(coord.getValue());
-			glBitmap(xbmapWidth, xbmapHeight, xbmapWidth2, xbmapHeight2,
-					 (GLfloat)xbmapWidth, 0.0, xbmap);
+			draw(atomColors[0].getValue(), coord);
 		ATOMLOOP_END
 		break;
 	  case ChemColor::ATOM_PER_ATOM:
@@ -197,10 +219,7 @@ renderNormalSingleAtoms(int32_t globalNumberOfAtoms,
 			}
 			coord = chemData->getAtomCoordinates(theAtom);
 
-			glColor3fv(atomColors[theAtom].getValue());
-			glRasterPos3fv(coord.getValue());
-			glBitmap(xbmapWidth, xbmapHeight, xbmapWidth2, xbmapHeight2,
-					 (GLfloat)xbmapWidth, 0.0, xbmap);
+			draw(atomColors[theAtom].getValue(), coord);
 		ATOMLOOP_END
 		break;
 	  case ChemColor::ATOM_PER_ATOM_INDEXED:
@@ -212,10 +231,7 @@ renderNormalSingleAtoms(int32_t globalNumberOfAtoms,
 			coord = chemData->getAtomCoordinates(theAtom);
 
 			localAtomIndex = chemData->getAtomIndex(theAtom);
-			glColor3fv(atomColors[localAtomIndex].getValue());
-			glRasterPos3fv(coord.getValue());
-			glBitmap(xbmapWidth, xbmapHeight, xbmapWidth2, xbmapHeight2,
-					 (GLfloat)xbmapWidth, 0.0, xbmap);
+			draw(atomColors[localAtomIndex].getValue(), coord);
 		ATOMLOOP_END
 		break;
 	  default:
@@ -355,6 +371,12 @@ printf("In ChemDisplay::renderSingleAtoms\n");
 		// Turn off texturing
 		SoGLTextureEnabledElement::set(state, FALSE);
 
+		//  The marks fade with the bonds they stand among.
+		glPushAttrib(GL_ENABLE_BIT | GL_FOG_BIT);
+		if (cdp->displayStyle.getValue() == ChemDisplayParam::DISPLAY_WIREFRAME &&
+			!glIsEnabled(GL_FOG))
+			wireframeFog(state, chemData, cdp);
+
 		// Get the current bitmap alignment
 		GLint curAlignment;
 		glGetIntegerv(GL_UNPACK_ALIGNMENT, &curAlignment);
@@ -408,6 +430,7 @@ printf("In ChemDisplay::renderSingleAtoms\n");
 		}
 		// Restore bitmap alignment
 		glPixelStorei(GL_UNPACK_ALIGNMENT, curAlignment);
+		glPopAttrib();
 
 #ifndef IV2_0
 		lazyElt->reset(state, SoLazyElement::DIFFUSE_MASK |

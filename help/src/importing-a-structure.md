@@ -317,6 +317,9 @@ nothing selected, it applies to every atom. To draw the water as wireframe
 and keep the protein as it is, choose **Select Solvent**, then **Render >
 Style > Wireframe**.
 
+In **Wireframe**, bonds further away are paler, and the crystal waters (oxygen
+atoms without bonds) are small pale crosses.
+
 ## Cut a cluster out of a periodic structure
 
 **Build > Cut Cluster...** turns a structure with a lattice (a CIF, or a
