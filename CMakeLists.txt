@@ -5664,7 +5664,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_server_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_examples_server PROPERTIES TIMEOUT 600
+  set_tests_properties(apps_examples_server PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # The window's pauses with 300 calculations and a slow machine (#628).
   add_test(NAME apps_organizer_stalls

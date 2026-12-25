@@ -41,7 +41,11 @@ SET, PROJECT = "getting-started", "Examples/Getting_Started"
 SECOND = "seconduser"
 STALE, RERUN, GONE = "ethanol", "methane", "ammonia"
 ECCE = "http://www.emsl.pnl.gov/ecce"
-LIMIT = 100       # s for a set of six calculations
+# s for a set of six calculations, two users at once.  The server syncs a
+# property file to disk for each of some 250 requests a user: over half a
+# second each on a hard disk that is busy with something else.
+LIMIT = 300
+FOLDER_WRITES = 8     # property requests on a calculation's own folder
 STORED = {os.path.basename(os.path.dirname(p)): os.path.dirname(p) for p in
           glob.glob(os.path.join(EXAMPLES, SET, "*", "stored", "*",
                                  ".ecce-meta"))}
@@ -173,6 +177,14 @@ def whole(user, stage, bad, but=()):
                        % (stage, user, calc, sorted(missing)[:5]))
 
 
+def folderWrites(user, calc):
+    """The property requests on the folder of a calculation being copied."""
+    url = "/users/%s/%s/%s-example-new" % (user, PROJECT, calc)
+    with open(os.path.join(fixture.stateDir(), "logs", "access_log")) as f:
+        return len(re.findall(r'"PROPPATCH \S*%s/? ' % re.escape(url),
+                              f.read()))
+
+
 def organizer(display, user, ready, env, out):
     # The two users share this Unix account, so the second start would only
     # raise the first one's window.
@@ -210,6 +222,11 @@ def case(display, results):
         whole(user, "open", bad)
         if user not in logs or logs[user].crashed:
             bad.append("open: the Organizer of %s crashed" % user)
+        for calc in sorted(STORED):
+            count = folderWrites(user, calc)
+            if not 0 < count <= FOLDER_WRITES:
+                bad.append("open: %s/%s: %d property requests on the folder"
+                           % (user, calc, count))
     if bad:
         results.fail("examples on a data server", "; ".join(bad))
         for result in logs.values():

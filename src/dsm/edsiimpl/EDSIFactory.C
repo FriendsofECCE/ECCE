@@ -833,7 +833,7 @@ EDSIFactory::createCalculation(EDSI* interface,
 
     interface->setURL(*ret);
 
-    vector<MetaDataResult> results(8);
+    vector<MetaDataResult> results(9);
     results[0].name = VDoc::getEcceNamespace() + ":contenttype";
     results[0].value = ResourceUtils::contentTypeToString(
             ResourceDescriptor::CT_CALCULATION);
@@ -868,30 +868,15 @@ EDSIFactory::createCalculation(EDSI* interface,
     results[7].name = VDoc::getEcceNamespace() + ":reviewed";
     results[7].value = "false";
 
+    results[8].name = VDoc::getEcceNamespace() + ":state";
+    results[8].value = ResourceUtils::stateToString(
+            ResourceDescriptor::STATE_CREATED);
 
     if (myStack.size() == 0) {
       if (!interface->putMetaData(results))  {
         myStack.add(interface->m_msgStack);
       }
     }
-
-    interface->setURL(*ret);
-
-    vector<MetaDataResult> taskmd(2);
-
-    taskmd[0].name = VDoc::getEcceNamespace() + ":owner";
-    taskmd[0].value = ServerList::userFor(ret->toString());
-
-    taskmd[1].name = VDoc::getEcceNamespace() + ":state";
-    taskmd[1].value = ResourceUtils::stateToString(
-            ResourceDescriptor::STATE_CREATED);
-
-    if (myStack.size() == 0) {
-      if(!interface->putMetaData(taskmd)) {
-        myStack.add( interface->m_msgStack);
-      }
-    }
-
   } else {
     myStack.add(interface->m_msgStack);
   }

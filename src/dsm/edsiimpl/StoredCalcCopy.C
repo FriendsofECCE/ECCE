@@ -250,6 +250,14 @@ bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
   return true;
 }
 
+MetaDataResult markOn()
+{
+  MetaDataResult mark;
+  mark.name = ecceKey(kUnfinished);
+  mark.value = "1";
+  return mark;
+}
+
 bool setMark(const EcceURL& url, bool on)
 {
   std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
@@ -259,10 +267,7 @@ bool setMark(const EcceURL& url, bool on)
     gone[0].name = ecceKey(kUnfinished);
     return edsi->removeMetaData(gone);
   }
-  vector<MetaDataResult> mark(1);
-  mark[0].name = ecceKey(kUnfinished);
-  mark[0].value = "1";
-  return edsi->putMetaData(mark);
+  return edsi->putMetaData(vector<MetaDataResult>(1, markOn()));
 }
 
 bool exists(const EcceURL& url)
@@ -470,7 +475,10 @@ bool copy(Resource *project, const string& srcDir, const string& calcName,
   stamp[0].value = storedStamp(srcDir.substr(0, srcDir.rfind('/')));
 
   std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(made));
-  if (!setMark(made, true) || !edsi->putMetaData(self) ||
+  // the mark with the first properties: each request costs a disk sync
+  vector<MetaDataResult> first = self;
+  first.push_back(markOn());
+  if (!edsi->putMetaData(first) ||
       !copyTree(made, srcDir, why) || !edsi->putMetaData(stamp)) {
     if (why.empty()) why = "cannot write the properties of " + calcName;
     removeTree(made);
