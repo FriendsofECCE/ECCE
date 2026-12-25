@@ -86,6 +86,7 @@ using std::vector;
 #include "dsm/EDSIFactory.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/PropertyTask.H"
+#include "dsm/ScanPoint.H"
 #include "tdat/PropTSVecTable.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceTool.H"
@@ -4204,7 +4205,7 @@ void Builder::takeSources(vector<string>& labels, vector<string>& elems,
       }
       PropTSVecTable *tr = dynamic_cast<PropTSVecTable*>(other->getProperty("GEOMTRACE"));
       if (tr && tr->tables() > 0) {
-         const vector<double>& v = tr->values(tr->tables() - 1);
+         const vector<double>& v = tr->values(ScanPoint::finalFrame(other, tr));
          vector<size_t> real;
          for (size_t a = 0; a < n; a++)
             if (f->atomRef(a)->atomicSymbol() != "X") real.push_back(a);
@@ -5776,7 +5777,8 @@ DiffractionDialog *Builder::openResultsDiffraction(const string& given)
   PropTSVecTable *trace =
       dynamic_cast<PropTSVecTable*>(p_calculation && !dynamic_cast<AbstractPropCalculation*>(p_calculation) ?
           p_calculation->getProperty("GEOMTRACE") : 0);
-  const string err = writeStructureXyz(xyz, none, trace ? trace->tables() - 1 : -1);
+  const string err = writeStructureXyz(xyz, none,
+      ScanPoint::finalFrame(dynamic_cast<PropertyTask*>(p_calculation), trace));
   if (!err.empty()) { showMessage(err, true); return 0; }
   DiffractionDialog *dlg = new DiffractionDialog(this, xyz, none);
   if (p_calculation) dlg->rememberViewFor(p_calculation->getURL().toString());

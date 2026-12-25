@@ -2,6 +2,9 @@
 
 **Platforms.** Linux (Debian 13; Ubuntu, RHEL/Rocky 9 and Fedora packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
 
+## Conformers and docking
+- **CREST and AutoDock Vina: the lowest conformer and the best pose are now the result of the calculation** (#1534). In CREST calculations since 9.5.0, and in docking since it was added, the last structure in the list was used, which is the highest conformer or the weakest pose. This concerned **Duplicate with Last Geometry**, continuing from such a calculation, the structure the Viewer shows first, and the export for Supporting Information. Check calculations that were started in one of these ways: the energies in **Properties > Conformers** and the **Poses** panel were correct, and so was **From the best conformers** in a workflow.
+
 ## Results from a cluster
 - **Windows: trajectories and other binary files were damaged.** This happened when ECCE fetched them after a login with a password or a one-time code, and when it sent such files along with a calculation (all versions up to 9.7.2). Text output was not affected. The files on the cluster are whole: fetch them again with 9.7.3, or copy them with another program (#1529).
 - **An incomplete result was shown as Complete.** An output file that didn't come back whole is now named, and the calculation is shown as Incomplete. The end of an output that arrives late is still read (#1521).
@@ -36,6 +39,5 @@
 
 ## Known, and not corrected here
 - **Windows: the 11 GROMACS runs in the General Chemistry examples are read slowly**, for 20 minutes or more in the background after you first open the set. ECCE can be used meanwhile, and the other examples are ready at once. In 9.8.0 the whole set takes about a minute (#1094).
-- **CREST and AutoDock Vina: the wrong structure is taken as the result** (CREST since 9.5.0, docking since it was added). The last structure in the list is used, which is the highest conformer or the weakest pose. This concerns **Duplicate with Last Geometry**, continuing from such a calculation, the structure the Viewer shows first, and the export for Supporting Information. Take the structure from the first row of **Properties > Conformers** (0.0 kJ/mol) or from the best pose of the **Poses** panel instead, and check calculations that were started in one of these ways. **From the best conformers** in a workflow is correct. The repair comes with 9.8.0 (#1534).
 
 Nothing else has changed since 9.7.2.

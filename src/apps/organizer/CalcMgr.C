@@ -120,6 +120,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "QsarWindow.H"
 #include "BatchSmilesDialog.H"
 #include "dsm/SiteScreen.H"
+#include "dsm/ScanPoint.H"
 #include <wx/spinctrl.h>
 #include <wx/radiobox.h>
 #include "dsm/DeckWriter.H"
@@ -14836,10 +14837,10 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
     PropTSVecTable *geotrace = (PropTSVecTable*)calc->getProperty("GEOMTRACE");
     if (geotrace) {
 
-      // Reset the Fragment coords with the last step
-      int numSteps = geotrace->tables();
+      // Reset the Fragment coords with the last step (ensemble: the lowest)
+      const int finalStep = ScanPoint::finalFrame(calc, geotrace);
       int numRows = frag->numAtoms();
-      const vector<double>& values = geotrace->values(numSteps-1);
+      const vector<double>& values = geotrace->values(finalStep);
       // A trace without the dummy atoms (MOPAC, Gaussian) maps onto the
       // other atoms in order.
       std::vector<int> target;

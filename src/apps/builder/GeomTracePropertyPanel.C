@@ -815,7 +815,10 @@ void GeomTracePropertyPanel::loseFocus()
 {
   paintDisplacement(false);
   p_playback->Pause();
-  processStep(numSteps()-1);
+  processStep(ScanPoint::finalFrame(
+      dynamic_cast<PropertyTask*>(getCalculation()),
+      dynamic_cast<PropTSVecTable*>(
+          ResultsFromCalc::property(getCalculation(), getTracePropKey()))));
 }
 
 

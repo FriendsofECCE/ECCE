@@ -8,6 +8,7 @@
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
 #include "dsm/PropertyTask.H"
+#include "dsm/ScanPoint.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/VDoc.H"
 #include "tdat/Fragment.H"
@@ -79,7 +80,7 @@ bool writeFolder(PropertyTask *t, const fs::path& dir)
   const int n = (int)frag->numAtoms();
   PropTSVecTable *tr = dynamic_cast<PropTSVecTable*>(t->getProperty("GEOMTRACE"));
   const vector<double> *last = 0;
-  if (tr && tr->rows() == n && tr->tables() > 0) last = &tr->values(tr->tables() - 1);
+  if (tr && tr->rows() == n && tr->tables() > 0) last = &tr->values(ScanPoint::finalFrame(t, tr));
   if (last && (int)last->size() < 3 * n) last = 0;
   std::ofstream m(dir / "Parameters" / "chemsys.mvm");
   m << "charge: " << frag->charge() << "\nnum_atoms: " << n

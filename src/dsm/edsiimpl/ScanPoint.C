@@ -92,6 +92,16 @@ int ScanPoint::ensembleSize(PropertyTask *calc)
 }
 
 
+int ScanPoint::finalFrame(PropertyTask *calc, const PropTSVecTable *trace)
+{
+  const int n = trace ? (int)trace->tables() : 0;
+  if (n < 2) return n - 1;
+  Keys k = ensembleKeys(calc);
+  if (!k.geom || (int)k.energy->values().size() != n) return n - 1;
+  return energyOrder(k.energy->values())[0];
+}
+
+
 bool ScanPoint::ensembleIsPoses(PropertyTask *calc)
 {
   IPropCalculation *c = calc;

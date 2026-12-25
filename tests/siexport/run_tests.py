@@ -93,6 +93,15 @@ try:
     g16 = [l for l in body if "g16" in l.lower()]
     check("imaginary count 1 for the G16 copy",
           g16 and [c.strip() for c in g16[0].rstrip("\\").split("&")][7] == "1", tex)
+    # An ensemble's result is its lowest member (frame 2 of 6), not the last.
+    ens = os.path.join(FIX, "crest-butane-ensemble")
+    frames = [[float(x) for x in (e.text or "").split()] for e in
+              ET.parse(os.path.join(ens, "Props", "GEOMTRACE")).getroot()]
+    got = [x for row in final_xyz(ens)[1] for x in row]
+    near = [i + 1 for i, f in enumerate(frames)
+            if max(abs(a - b) for a, b in zip(f, got)) < 1e-3]
+    check("ensemble: the lowest conformer", near == [2], near)
+
     # CSV and a bad folder.
     p = subprocess.run([sys.executable, SCRIPT] + calcs + ["-o", out, "--table", "csv"],
                        capture_output=True, text=True)

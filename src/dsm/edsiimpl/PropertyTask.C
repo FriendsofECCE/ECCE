@@ -762,7 +762,8 @@ bool PropertyTask::getFragment(Fragment &frag)
 /** 
  * Loads the fragment into the fragment object and then overwrites
  * its coordinates with the coordinates of the specified step.
- * If step < 0, the last coordinates will be used.
+ * If step < 0, the result's coordinates are used: the last step, or the
+ * lowest member of an ensemble.
  */
 bool PropertyTask::getFragmentStep(Fragment *frag,int step)
 {
@@ -774,7 +775,8 @@ bool PropertyTask::getFragmentStep(Fragment *frag,int step)
 /**
  * Gets the fragment and then overwrites its coordinates
  * with the coordinates of the specified step.
- * If step < 0, the last coordinates will be used.
+ * If step < 0, the result's coordinates are used: the last step, or the
+ * lowest member of an ensemble.
  */
 Fragment* PropertyTask::getFragmentStep(int step)
 {
@@ -790,7 +792,8 @@ Fragment* PropertyTask::getFragmentStep(int step)
 /**
  * Gets the fragment and then overwrites its coordinates
  * with the coordinates of the specified step.
- * If step < 0, the last coordinates will be used.
+ * If step < 0, the result's coordinates are used: the last step, or the
+ * lowest member of an ensemble.
  */
 Fragment* PropertyTask::getFragmentStep(int step, PropertyDoc& doc)
 {
@@ -941,7 +944,7 @@ bool PropertyTask::loadStep(Fragment *frag, int step)
     ret = true;
     int numStep = step;
     EE_ASSERT((step==-1|| step<geotrace->tables()),EE_WARNING,"Bad step #");
-    if (numStep < 0) numStep = geotrace->tables()-1;
+    if (numStep < 0) numStep = ScanPoint::finalFrame(this, geotrace);
     const vector<double>& xvalues = geotrace->values(numStep);
     // A CREST protomer's frames carry the added proton (#920).
     ScanPoint::adoptTraceAtoms(frag, geotrace, xvalues);
@@ -990,7 +993,7 @@ bool PropertyTask::loadStep(Fragment *frag, int step, PropertyDoc& doc)
       ret = true;
       int numStep = step;
       EE_ASSERT((step==-1|| step<geotrace->tables()),EE_WARNING,"Bad step #");
-      if (numStep < 0) numStep = geotrace->tables()-1;
+      if (numStep < 0) numStep = ScanPoint::finalFrame(this, geotrace);
       const vector<double>& xvalues = geotrace->values(numStep);
       ScanPoint::adoptTraceAtoms(frag, geotrace, xvalues);
       size_t numRows = frag->numAtoms();

@@ -27,6 +27,11 @@ namespace ScanPoint {
   /// POSESCORE each, ranked by that value); 0 if none.
   int ensembleSize(PropertyTask *calc);
 
+  /// Index of the frame of `trace` that is the calculation's result: the last
+  /// one, or the lowest member when `trace` is an ensemble (its frames are
+  /// ranked, so the last is the highest). -1 if there is no frame.
+  int finalFrame(PropertyTask *calc, const PropTSVecTable *trace);
+
   /// True if the ensemble is a docking pose ensemble (POSESCORE), not CREST's.
   bool ensembleIsPoses(PropertyTask *calc);
   // SITEDE: one member per MLP-screened site, energy relative to the host in eV.
