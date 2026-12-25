@@ -217,11 +217,18 @@ TransportResult runChild(ChildSpec& cs, const std::string& input, int inFd,
   bool inDone = inFd < 0;
   char buf[65536];
   bool expired = false;
+  std::string inError;
   while (fin >= 0 || fout >= 0 || ferr >= 0) {
     if (fin >= 0 && written >= pending.size() && !inDone) {
       ssize_t got = read(inFd, buf, sizeof buf);
       if (got > 0) { pending.assign(buf, got); written = 0; }
-      else if (got == 0 || errno != EINTR) inDone = true;
+      else if (got == 0) inDone = true;
+      else if (errno != EINTR) {
+        // The other side sees a plain end of the data; the status says that
+        // it was not, and put() has the far side compare the size.
+        inError = std::string("cannot read the data to send: ") + strerror(errno);
+        break;
+      }
     }
     if (fin >= 0 && written >= pending.size() && inDone) closeFd(fin);
 
@@ -312,6 +319,7 @@ TransportResult runChild(ChildSpec& cs, const std::string& input, int inFd,
   } else {
     res.status = decode(st);
   }
+  if (!inError.empty()) { res.error = inError; res.status = -1; }
 
   if (!pipePendedBefore) {
     sigset_t pend;

@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <thread>
@@ -82,6 +83,8 @@ public:
     wxTimer p_timer;
     size_t p_next, p_n, p_total;
     Row *p_cur;
+    //  What the machine answered, kept for the jobs that follow; outlives p_job.
+    std::map<std::string, std::string> p_hostChecks;
     std::unique_ptr<LaunchBatch::Job> p_job;
     std::thread p_worker;
     std::atomic<bool> p_stepDone;

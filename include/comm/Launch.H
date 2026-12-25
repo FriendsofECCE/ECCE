@@ -25,6 +25,7 @@
 #define LAUNCH_HH
 
 #include <functional>
+#include <map>
 #include <string>
   using std::string;
 #include <vector>
@@ -109,6 +110,10 @@ public:
         // has a &PDOS section (case-insensitive), else "" (#720).
         static string cp2kCopyBackPatterns(const string& deck);
         void clearLaunchWarning(void);
+        // Answers about the machine that the launches of one batch share;
+        // the caller owns them. None: every launch asks for itself.
+        void shareHostChecks(std::map<string,string> *checks)
+        { p_hostChecks = checks; }
         /** Settings this launch took over from the topology; "" for none. */
         string settingsNote(void) const;
 
@@ -172,6 +177,8 @@ private:
         bool                    p_valid;
         bool                    p_storeStarted;
         bool                    p_storePrepared = false;
+        std::map<string,string> *p_hostChecks = 0;
+        bool                    p_inRunDir = false;
         string                  p_lastMessage;
         string                  p_infoMessage;
         string                  p_launchWarning;
@@ -219,6 +226,11 @@ private:
         bool checkLocalDir(const string& dir);
         bool checkRemoteDir(const string& dir, const bool& rerunCheck);
         bool checkDiskSpace(const string& dir);
+        bool hostAnswer(const string& script, const string& keep,
+                        string& answer);
+        bool keepOldFile(const string& files, const string& file);
+        // The connection stays in the run folder for the rest of the launch.
+        bool enterRunDir(void);
         void updateState(void);
         bool checkLocalCmd(const string& command,const string& msg);
         bool checkRemoteCmd(const string& command,const string& msg);

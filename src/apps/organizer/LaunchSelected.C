@@ -372,7 +372,7 @@ bool LaunchSelected::Batch::nextRow()
       p_cur = 0;
       continue;
     }
-    p_job.reset(new LaunchBatch::Job(r.task));
+    p_job.reset(new LaunchBatch::Job(r.task, &p_hostChecks));
     string error;
     //  The logins this launch can make, as RCommand keys them.
     p_passKeys.clear();

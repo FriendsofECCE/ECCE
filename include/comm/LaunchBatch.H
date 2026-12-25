@@ -1,6 +1,7 @@
 #ifndef LAUNCHBATCH_HH
 #define LAUNCHBATCH_HH
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -91,7 +92,8 @@ public:
   /** Steps of one launch: begin(), then step() until done() or failed. */
   class Job {
   public:
-    explicit Job(TaskJob *task);
+    // checks: what the jobs of one batch share about their machines
+    explicit Job(TaskJob *task, std::map<std::string, std::string> *checks = 0);
     ~Job();
     bool begin(std::string& error);
     bool done() const;
@@ -104,6 +106,7 @@ public:
     TaskJob *p_task;
     Launch *p_launch;
     EcceMap *p_args;
+    std::map<std::string, std::string> *p_checks;
   };
 };
 

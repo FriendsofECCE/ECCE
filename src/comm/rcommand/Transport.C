@@ -14,6 +14,18 @@ void Transport::unsetEnv(const std::string& name)
   p_unset[name] = true;
 }
 
+std::string Transport::envKey() const
+{
+  std::string s;
+  for (std::map<std::string, std::string>::const_iterator i = p_env.begin();
+       i != p_env.end(); ++i)
+    s += i->first + "=" + std::to_string(i->second.size()) + ":" + i->second;
+  for (std::map<std::string, bool>::const_iterator i = p_unset.begin();
+       i != p_unset.end(); ++i)
+    s += "-" + i->first + ";";
+  return s;
+}
+
 std::string Transport::withDir(const std::string& script) const
 {
   if (p_dir.empty()) return script;
