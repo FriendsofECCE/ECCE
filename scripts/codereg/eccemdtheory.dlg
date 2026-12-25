@@ -4,16 +4,30 @@
 
 dialog title="ECCE-MD Editor: Theory Details"
 
-box label="Water"
+box label="Water" when="theory!=KremerGrest && theory!=CookeLipid"
 combo name=ES.Theory.ECCEMD.WaterModel label="Water model:" choices="SPC/E (rigid)|TIP3P (rigid)|SPC/Fw (flexible)" default="SPC/E (rigid)" export=1
 note label="Used for water, and for Na+ and Cl- (rigid models only)."
 note label="Other parameters follow from the molecules of the structure."
 
-box label="Range"
+box label="Range" when="theory!=KremerGrest && theory!=CookeLipid"
 float name=ES.Theory.ECCEMD.Cutoff label="Cutoff:" unit=A default=9.0 hard="(0..)" soft="[6..14]" export=1
 check name=ES.Theory.ECCEMD.TailCorrection label=" Lennard-Jones correction beyond the cutoff (not in NVE)" default=1 export=1
 
-box label="Filling a Box (structure without a cell)"
+box label="Filling a Box (structure without a cell)" when="theory!=KremerGrest && theory!=CookeLipid"
 int name=ES.Theory.ECCEMD.Copies label="Copies of the structure:" default=500 hard="[1..)" soft="[10..5000]" export=1
 float name=ES.Theory.ECCEMD.Density label="Density:" unit=g/cm3 default=1.0 hard="(0..)" soft="[0.001..5]" export=1
 note label="A structure with a cell is used as it is; these two are then ignored."
+
+# The keys of the LAMMPS melt, by the same names.
+box label="Polymer of Beads (Kremer-Grest)" when="theory==KremerGrest"
+int name=ES.Theory.ECCEMD.Chains label="Chains:" default=50 hard="[1..)" soft="[10..1000]" export=1
+int name=ES.Theory.ECCEMD.ChainLength label="Beads per chain:" default=20 hard="[2..)" soft="[5..200]" export=1
+float name=ES.Theory.ECCEMD.BeadDensity label="Bead density (reduced):" default=0.85 hard="(0..)" soft="[0.3..1]" export=1
+note label="The beads are made from these numbers; the structure in the Builder is not used."
+
+box label="Lipids of Three Beads (Cooke, Kremer and Deserno)" when="theory==CookeLipid"
+int name=ES.Theory.ECCEMD.Lipids label="Lipids:" default=164 hard="[2..)" soft="[50..1000]" export=1
+float name=ES.Theory.ECCEMD.LipidBoxEdge label="Box edge along x and y (sigma):" default=10.0 hard="[4..)" soft="[6..30]" export=1
+float name=ES.Theory.ECCEMD.LipidBoxHeight label="Box height (sigma):" default=16.0 hard="[4..)" soft="[10..40]" export=1
+combo name=ES.Theory.ECCEMD.LipidStart label="Start:" choices="random places|ready bilayer" default="random places" export=1
+note label="The beads are made from these numbers; the structure in the Builder is not used."

@@ -15,6 +15,74 @@ class EcceMdTheoryPanel(EccePanel):
     def __init__(self, parent, helpURL):
         EccePanel.__init__(self, parent, helpURL)
 
+        if EcceGlobals.Theory == "KremerGrest":
+            box = EcceBoxSizer(self, label="Polymer of Beads (Kremer-Grest)", cols=1)
+            self.chains = EcceSpinCtrl(self,
+                                       name="ES.Theory.ECCEMD.Chains",
+                                       default=50,
+                                       hardRange="[1..)",
+                                       softRange="[10..1000]",
+                                       label="Chains:",
+                                       export=1)
+            box.AddWidget(self.chains)
+            self.chainLength = EcceSpinCtrl(self,
+                                            name="ES.Theory.ECCEMD.ChainLength",
+                                            default=20,
+                                            hardRange="[2..)",
+                                            softRange="[5..200]",
+                                            label="Beads per chain:",
+                                            export=1)
+            box.AddWidget(self.chainLength)
+            self.beadDensity = EcceFloatInput(self,
+                                              name="ES.Theory.ECCEMD.BeadDensity",
+                                              default=0.85,
+                                              hardRange="(0..)",
+                                              softRange="[0.3..1]",
+                                              label="Bead density (reduced):",
+                                              export=1)
+            box.AddWidget(self.beadDensity)
+            box.AddWidget(wx.StaticText(self, label="The beads are made from these numbers; the structure in the Builder is not used."))
+            self.panelSizer.Add(box)
+            self.AddButtons()
+            return
+        if EcceGlobals.Theory == "CookeLipid":
+            box = EcceBoxSizer(self, label="Lipids of Three Beads (Cooke, Kremer and Deserno)", cols=1)
+            self.lipids = EcceSpinCtrl(self,
+                                       name="ES.Theory.ECCEMD.Lipids",
+                                       default=164,
+                                       hardRange="[2..)",
+                                       softRange="[50..1000]",
+                                       label="Lipids:",
+                                       export=1)
+            box.AddWidget(self.lipids)
+            self.edge = EcceFloatInput(self,
+                                       name="ES.Theory.ECCEMD.LipidBoxEdge",
+                                       default=10.0,
+                                       hardRange="[4..)",
+                                       softRange="[6..30]",
+                                       label="Box edge along x and y (sigma):",
+                                       export=1)
+            box.AddWidget(self.edge)
+            self.height = EcceFloatInput(self,
+                                         name="ES.Theory.ECCEMD.LipidBoxHeight",
+                                         default=16.0,
+                                         hardRange="[4..)",
+                                         softRange="[10..40]",
+                                         label="Box height (sigma):",
+                                         export=1)
+            box.AddWidget(self.height)
+            self.lipidStart = EcceComboBox(self,
+                                           choices=["random places", "ready bilayer"],
+                                           name="ES.Theory.ECCEMD.LipidStart",
+                                           default=0,
+                                           label="Start:",
+                                           export=1)
+            box.AddWidget(self.lipidStart)
+            box.AddWidget(wx.StaticText(self, label="The beads are made from these numbers; the structure in the Builder is not used."))
+            self.panelSizer.Add(box)
+            self.AddButtons()
+            return
+
         box1 = EcceBoxSizer(self, label="Water", cols=1)
         self.waterModel = EcceComboBox(self,
                                        choices=["SPC/E (rigid)", "TIP3P (rigid)", "SPC/Fw (flexible)"],

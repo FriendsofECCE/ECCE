@@ -3,6 +3,8 @@ from templates import *
 # ECCE-MD "Runtype Details".  ai.eccemd converts the units of the labels to those of
 # ecce-md (nm, ps).
 
+BEADS = ("KremerGrest", "CookeLipid")
+
 
 class EcceMdRunTypeFrame(EcceFrame):
     def __init__(self, parent, title, app, helpURL=""):
@@ -14,6 +16,131 @@ class EcceMdRunTypeFrame(EcceFrame):
 class EcceMdRunTypePanel(EccePanel):
     def __init__(self, parent, helpURL):
         EccePanel.__init__(self, parent, helpURL)
+
+        if EcceGlobals.Theory == "KremerGrest":
+            box = EcceBoxSizer(self, label="Molecular Dynamics (reduced units)", cols=1)
+            self.temperature = EcceFloatInput(self,
+                                              name="ES.Runtype.ECCEMD.ReducedTemperature",
+                                              default=1.0,
+                                              hardRange="(0..)",
+                                              softRange="[0.1..5]",
+                                              label="Temperature (epsilon/k):",
+                                              export=1)
+            box.AddWidget(self.temperature)
+            self.timeStep = EcceFloatInput(self,
+                                           name="ES.Runtype.ECCEMD.ReducedTimeStep",
+                                           default=0.005,
+                                           hardRange="(0..)",
+                                           softRange="[0.001..0.01]",
+                                           label="Time step (tau):",
+                                           export=1)
+            box.AddWidget(self.timeStep)
+            self.steps = EcceSpinCtrl(self,
+                                      name="ES.Runtype.ECCEMD.Steps",
+                                      default=50000,
+                                      hardRange="[10..)",
+                                      softRange="[1000..10000000]",
+                                      label="Steps:",
+                                      export=1)
+            box.AddWidget(self.steps)
+            self.tempDamp = EcceFloatInput(self,
+                                           name="ES.Runtype.ECCEMD.ReducedDamp",
+                                           default=2.0,
+                                           hardRange="(0..)",
+                                           softRange="[0.5..100]",
+                                           label="Langevin thermostat time (tau):",
+                                           export=1)
+            box.AddWidget(self.tempDamp)
+            self.thermoEvery = EcceSpinCtrl(self,
+                                            name="ES.Runtype.ECCEMD.ThermoEvery",
+                                            default=100,
+                                            hardRange="[1..)",
+                                            softRange="[1..100000]",
+                                            label="Energies every (steps):",
+                                            export=1)
+            box.AddWidget(self.thermoEvery)
+            self.frameEvery = EcceSpinCtrl(self,
+                                           name="ES.Runtype.ECCEMD.FrameEvery",
+                                           default=500,
+                                           hardRange="[1..)",
+                                           softRange="[1..100000]",
+                                           label="Trajectory frame every (steps):",
+                                           export=1)
+            box.AddWidget(self.frameEvery)
+            self.seed = EcceSpinCtrl(self,
+                                     name="ES.Runtype.ECCEMD.Seed",
+                                     default=1,
+                                     hardRange="[1..)",
+                                     softRange="[1..1000000]",
+                                     label="Random seed:",
+                                     export=1)
+            box.AddWidget(self.seed)
+            box.AddWidget(wx.StaticText(self, label="The averages leave out the first fifth of the steps."))
+            self.panelSizer.Add(box)
+            self.AddButtons()
+            return
+        if EcceGlobals.Theory == "CookeLipid":
+            box = EcceBoxSizer(self, label="Molecular Dynamics (reduced units)", cols=1)
+            self.temperature = EcceFloatInput(self,
+                                              name="ES.Runtype.ECCEMD.ReducedTemperature",
+                                              default=1.1,
+                                              hardRange="(0..)",
+                                              softRange="[0.1..5]",
+                                              label="Temperature (epsilon/k):",
+                                              export=1)
+            box.AddWidget(self.temperature)
+            self.timeStep = EcceFloatInput(self,
+                                           name="ES.Runtype.ECCEMD.ReducedTimeStep",
+                                           default=0.005,
+                                           hardRange="(0..)",
+                                           softRange="[0.001..0.01]",
+                                           label="Time step (tau):",
+                                           export=1)
+            box.AddWidget(self.timeStep)
+            self.steps = EcceSpinCtrl(self,
+                                      name="ES.Runtype.ECCEMD.Steps",
+                                      default=50000,
+                                      hardRange="[10..)",
+                                      softRange="[1000..10000000]",
+                                      label="Steps:",
+                                      export=1)
+            box.AddWidget(self.steps)
+            self.tempDamp = EcceFloatInput(self,
+                                           name="ES.Runtype.ECCEMD.ReducedDamp",
+                                           default=2.0,
+                                           hardRange="(0..)",
+                                           softRange="[0.5..100]",
+                                           label="Langevin thermostat time (tau):",
+                                           export=1)
+            box.AddWidget(self.tempDamp)
+            self.thermoEvery = EcceSpinCtrl(self,
+                                            name="ES.Runtype.ECCEMD.ThermoEvery",
+                                            default=100,
+                                            hardRange="[1..)",
+                                            softRange="[1..100000]",
+                                            label="Energies every (steps):",
+                                            export=1)
+            box.AddWidget(self.thermoEvery)
+            self.frameEvery = EcceSpinCtrl(self,
+                                           name="ES.Runtype.ECCEMD.FrameEvery",
+                                           default=500,
+                                           hardRange="[1..)",
+                                           softRange="[1..100000]",
+                                           label="Trajectory frame every (steps):",
+                                           export=1)
+            box.AddWidget(self.frameEvery)
+            self.seed = EcceSpinCtrl(self,
+                                     name="ES.Runtype.ECCEMD.Seed",
+                                     default=1,
+                                     hardRange="[1..)",
+                                     softRange="[1..1000000]",
+                                     label="Random seed:",
+                                     export=1)
+            box.AddWidget(self.seed)
+            box.AddWidget(wx.StaticText(self, label="The averages leave out the first fifth of the steps."))
+            self.panelSizer.Add(box)
+            self.AddButtons()
+            return
 
         if EcceGlobals.RunType == "Geometry":
             box1 = EcceBoxSizer(self, label="Minimisation", cols=1)
@@ -156,7 +283,7 @@ class EcceMdRunTypePanel(EccePanel):
         # A density is only settled at constant pressure.  On an edit only, so
         # that a stored choice stays.
         swapped = False
-        if (event is not None and EcceGlobals.RunType == "Molecular Dynamics" and
+        if (event is not None and EcceGlobals.Theory not in BEADS and EcceGlobals.RunType == "Molecular Dynamics" and
                 event.GetEventObject() is self.ensemble):
             wanted = "NPT" if self.ensemble.GetValue() == "NPT" else "NVT"
             swapped = self.equilibrationEnsemble.GetValue() != wanted
@@ -169,7 +296,7 @@ class EcceMdRunTypePanel(EccePanel):
             EccePanel.OnChanges(self, e)
 
     def CheckDependency(self):
-        if EcceGlobals.RunType == "Molecular Dynamics":
+        if EcceGlobals.Theory not in BEADS and EcceGlobals.RunType == "Molecular Dynamics":
             settling = self.stageEquilibrate.GetValue()
             self.maxSteps.Enable(self.stageMinimise.GetValue())
             self.equilibrationEnsemble.Enable(settling)
