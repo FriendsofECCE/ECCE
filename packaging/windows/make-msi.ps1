@@ -102,7 +102,9 @@ $wxs = @"
       <Custom Action="StopHelper" Before="InstallValidate" />
       <!-- Rollback keeps a copy of each file still there until the end.  An upgrade keeps it. -->
       <DisableRollback After="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
-      <Custom Action="ClearFolder" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <!-- Only a folder of its own: in one the user shares with other programs Windows Installer
+           removes ECCE's files and nothing else. -->
+      <Custom Action="ClearFolder" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND INSTALLFOLDER_PATH ~&gt;&gt; &quot;\ECCE\&quot;" />
     </InstallExecuteSequence>
 
     <!-- Welcome, progress and exit pages; Repair/Remove when run again.  The
