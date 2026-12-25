@@ -140,12 +140,24 @@ bool credentialFreeUrl(const string& url)
 
 // Own names count only when loading: a teacher may well write a file on the
 // machine the students are to use.
+// Text of a file inside a message: one line, and not too long.
+string shown(const string& text)
+{
+  string s = text;
+  for (size_t i = 0; i < s.size(); ++i)
+    if (static_cast<unsigned char>(s[i]) < 0x20 || s[i] == 0x7f) s[i] = ' ';
+  if (s.size() <= 60) return s;
+  size_t end = 57;
+  while (end > 0 && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80) --end;
+  return s.substr(0, end) + "...";
+}
+
 bool validMachine(const JsonConfigurationProfile::ComputeResource& r,
                   string& error, bool saving)
 {
   using namespace JsonConfigurationProfile;
   if (!machineName(r.name)) {
-    error = "The machine name '" + r.name + "' is not allowed in a "
+    error = "The machine name '" + shown(r.name) + "' is not allowed in a "
             "configuration file: only letters, numbers, '.', '-' and '_', "
             "with a letter, a number or '_' first.";
     return false;
@@ -159,7 +171,7 @@ bool validMachine(const JsonConfigurationProfile::ComputeResource& r,
   for (size_t j = 0; j < hosts.size(); ++j)
     if (!plainHost(hosts[j])) {
       error = "The machine '" + r.name + "' needs a plain host name or "
-              "address, not '" + hosts[j] + "'.";
+              "address, not '" + shown(hosts[j]) + "'.";
       return false;
     }
   hosts.push_back(r.name);
@@ -169,6 +181,31 @@ bool validMachine(const JsonConfigurationProfile::ComputeResource& r,
               "'). A configuration file can only describe other computers.";
       return false;
     }
+  return true;
+}
+
+bool keepMachines(JsonConfigurationProfile::Profile& p,
+                  vector<string>* leftOut, string& error, bool saving)
+{
+  vector<JsonConfigurationProfile::ComputeResource> kept;
+  vector<string> reasons;
+  for (size_t i = 0; i < p.computeResources.size(); ++i) {
+    string reason;
+    if (validMachine(p.computeResources[i], reason, saving)) {
+      kept.push_back(p.computeResources[i]);
+      continue;
+    }
+    if (leftOut == NULL) { error = reason; return false; }
+    reasons.push_back(reason);
+  }
+  if (reasons.empty()) return true;
+  if (kept.empty() && p.dataServers.empty()) {
+    error = string("Nothing is left to ") + (saving ? "save" : "load") +
+            ":\n" + JsonConfigurationProfile::leftOutList(reasons);
+    return false;
+  }
+  p.computeResources.swap(kept);
+  leftOut->insert(leftOut->end(), reasons.begin(), reasons.end());
   return true;
 }
 
@@ -189,7 +226,6 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
   }
   for (size_t i = 0; i < p.computeResources.size(); ++i) {
     const JsonConfigurationProfile::ComputeResource& r = p.computeResources[i];
-    if (!validMachine(r, error, saving)) return false;
     if (p.version >= 2 &&
         (r.host.empty() || r.processors == 0 || r.queueManager.empty() ||
          r.vendor.find_first_of("\t\r\n") != string::npos ||
@@ -380,10 +416,23 @@ bool thisComputer(const string& given)
 }
 
 
-bool save(const string& path, const Profile& profile, string& error)
+string leftOutList(const vector<string>& leftOut)
 {
+  const size_t most = 12;
+  std::ostringstream out;
+  for (size_t i = 0; i < leftOut.size() && i < most; ++i)
+    out << (i ? "\n- " : "- ") << leftOut[i];
+  if (leftOut.size() > most) out << "\nand " << leftOut.size() - most << " more";
+  return out.str();
+}
+
+bool save(const string& path, const Profile& given, string& error,
+          vector<string>* leftOut)
+{
+  Profile profile = given;
   if (path.empty()) { error = "Choose a file name."; return false; }
-  if (!valid(profile, error, true)) return false;
+  if (!keepMachines(profile, leftOut, error, true) ||
+      !valid(profile, error, true)) return false;
 
   // Legacy overrides lack the registration details required by newer versions.
   std::ostringstream out;
@@ -476,7 +525,8 @@ bool save(const string& path, const Profile& profile, string& error)
   return true;
 }
 
-bool load(const string& path, Profile& profile, string& error)
+bool load(const string& path, Profile& profile, string& error,
+          vector<string>* leftOut)
 {
   std::ifstream file(path.c_str(), std::ios::binary);
   if (!file) { error = "Could not open the configuration file."; return false; }
@@ -629,7 +679,8 @@ bool load(const string& path, Profile& profile, string& error)
     error = "The configuration has no valid job creation code list.";
     return false;
   }
-  if (!valid(parsed, error, false)) return false;
+  if (!keepMachines(parsed, leftOut, error, false) ||
+      !valid(parsed, error, false)) return false;
   profile = parsed;
   return true;
 }

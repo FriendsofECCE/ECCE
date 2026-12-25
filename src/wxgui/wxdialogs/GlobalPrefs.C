@@ -1536,6 +1536,17 @@ void GlobalPrefs::OnChangeServerPassword(wxCommandEvent& event)
 }
 
 
+// The machines of a configuration file that were left out, for a message.
+static wxString leftOutNote(const vector<string>& leftOut)
+{
+  if (leftOut.empty()) return wxEmptyString;
+  const string list = JsonConfigurationProfile::leftOutList(leftOut);
+  wxString text = wxString::FromUTF8(list.c_str());
+  if (text.empty()) text = wxString::From8BitData(list.c_str());
+  return "\n\n" + wxString(_("Left out:")) + "\n" + text;
+}
+
+
 void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
 {
   wxFileDialog dlg(this, _("Save ECCE configuration"), wxEmptyString,
@@ -1667,13 +1678,15 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
 
   string error;
   const string path = dlg.GetPath().ToStdString();
-  if (!JsonConfigurationProfile::save(path, profile, error)) {
+  vector<string> machinesLeftOut;
+  if (!JsonConfigurationProfile::save(path, profile, error, &machinesLeftOut)) {
     ewxMessageDialog message(this, wxString::FromUTF8(error.c_str()),
                              _("Save Configuration"), wxOK|wxICON_ERROR);
     message.ShowModal();
     return;
   }
-  ewxMessageDialog message(this, _("Configuration saved."),
+  ewxMessageDialog message(this, _("Configuration saved.") +
+                               leftOutNote(machinesLeftOut),
                            _("Save Configuration"), wxOK|wxICON_INFORMATION);
   message.ShowModal();
 }
@@ -1688,8 +1701,9 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
 
   JsonConfigurationProfile::Profile profile;
   string error;
+  vector<string> machinesLeftOut;
   if (!JsonConfigurationProfile::load(dlg.GetPath().ToStdString(), profile,
-                                      error)) {
+                                      error, &machinesLeftOut)) {
     ewxMessageDialog message(this, wxString::FromUTF8(error.c_str()),
                              _("Load Configuration"), wxOK|wxICON_ERROR);
     message.ShowModal();
@@ -1768,7 +1782,8 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
           << "Replace removes ECCE servers absent from the profile and clears empty code paths and omitted shared settings on listed resources.\n"
           << "SSH folders, unlisted user resources, and site machine definitions are kept.\n"
           << "Data-server usernames are included; passwords and compute-resource login credentials are not.";
-  ewxMessageDialog message(this, wxString::FromUTF8(summary.str().c_str()),
+  ewxMessageDialog message(this, wxString::FromUTF8(summary.str().c_str()) +
+                               leftOutNote(machinesLeftOut),
                            _("Apply Configuration"),
                            wxYES_NO|wxCANCEL|wxICON_QUESTION);
   message.SetButtonLabel(wxID_YES, _("Merge"));
