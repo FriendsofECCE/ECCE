@@ -74,6 +74,9 @@ def framelog(seconds, dump, name="", pid=0):
 
 
 def report(title, lines):
+    if not lines or lines[0].startswith("not measured"):
+        say("%s: not measured%s" % (title, "".join(lines)[len("not measured"):]))
+        return
     say("%s: %d states seen" % (title, len(lines)))
     for l in lines:
         say("   " + l)

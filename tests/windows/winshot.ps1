@@ -1,6 +1,7 @@
 # Saves a window of a process as a PNG with PrintWindow (no input sent):
 # its main window, or with -Title the first visible top-level window of that
-# process whose title starts with it (a dialog).  Exit 1 if none was found.
+# process whose title starts with it (a dialog).  Exit 1 if none was found,
+# 2 if the C# did not compile.
 # -Repeat N looks for it every 20 ms N times (a dialog that is up briefly)
 # and saves it 0.7 s after it first appears.
 param([int]$ProcId, [string]$Png, [string]$Title = "", [switch]$Maximize,
@@ -32,6 +33,7 @@ public static class W {
   }
 }
 "@
+if (-not ("W" -as [type])) { "no picture: the C# helper did not compile"; exit 2 }
 # Else a scaled display gives the window's size in unscaled pixels: a cut picture.
 [W]::SetProcessDPIAware() | Out-Null
 $h = [IntPtr]::Zero

@@ -82,6 +82,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [`ecce_url_progress`: progress relayed on the owner's topic, last snapshot stored as `ecce:progress` (#284)](progress-message-284.md)
 - [Organizer folder energy cells must not load point orbitals (#928)](organizer-folder-energy-reads-928.md)
 - [A folder on a data server: one listing for all its calculations, not requests per calculation (#675)](organizer-folder-requests-to-the-data-server-675.md)
+- [Each property request costs a disk sync on the data server: write all of a resource's properties at once](one-property-request-per-resource-the-server-syncs-569.md)
 - [The project table's Progress column: made by the Organizer, one cell per message (#284)](progress-table-column-284.md)
 - [Out of contact: silence from the job monitor is "running?", never a final state (#284, #208)](out-of-contact-284.md)
 - [The queued Progress box test must account for startup time (#1096)](progress-contact-test-uses-wall-clock-1096.md)
