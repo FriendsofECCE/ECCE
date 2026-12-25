@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""The recommended k-point grid and cutoff (#349): the rule itself, and what
+ai.qe and ai.eccepw write for Automatic and for numbers given by hand."""
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+PARSERS = Path(__file__).resolve().parents[2] / 'scripts' / 'parsers'
+sys.path.insert(0, str(PARSERS))
+from pw_grid import recommend  # noqa: E402
+from qe_check import suggestedCutoff  # noqa: E402
+
+failed = 0
+
+
+def check(what, got, want):
+    global failed
+    if got != want:
+        failed += 1
+        print('FAIL  %s: %r, not %r' % (what, got, want))
+
+
+def cubic(a):
+    return [[a, 0, 0], [0, a, 0], [0, 0, a]]
+
+
+def hexagonal(a, c):
+    return [[a, 0, 0], [-a / 2, a * 3 ** .5 / 2, 0], [0, 0, c]]
+
+
+SI = [[0, 2.715, 2.715], [2.715, 0, 2.715], [2.715, 2.715, 0]]
+SI2 = [('Si', 0, 0, 0), ('Si', 1.3575, 1.3575, 1.3575)]
+WATER = [('O', 9.9, 0, 0), ('H', .86, 0, 0), ('H', 9.7, .9, 0)]
+CARBON = [('C', 0, 0, 0), ('C', 0, 1.42, 0)]
+
+
+def grid(cell, atoms, metal=False):
+    return recommend(cell, [a[1:] for a in atoms], metal)[0]
+
+
+check('cubic 5', grid(cubic(5.0), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)]), [5, 5, 5])
+check('cubic 4.99999', grid(cubic(4.99999), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)]), [5, 5, 5])
+check('the same, a metal', grid(cubic(5.0), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)], True), [10, 10, 10])
+check('silicon, two atoms', grid(SI, SI2), [8, 8, 8])
+check('graphite', grid(hexagonal(2.46, 6.7), CARBON + [('C', 0, 0, 3.35), ('C', 1.23, .71, 3.35)]), [12, 12, 4])
+check('graphene, a slab', grid(hexagonal(2.46, 15), CARBON, True), [24, 24, 1])
+check('water in a box, across the edge', grid(cubic(10), WATER), [1, 1, 1])
+check('a large crystal', grid(cubic(26), [('X', 2.0 * i, 2.0 * i, 2.0 * i) for i in range(13)]), [1, 1, 1])
+check('the slab says why', 'empty space along c' in recommend(hexagonal(2.46, 15), [a[1:] for a in CARBON], True)[1], True)
+try:
+    recommend([[1, 0, 0], [2, 0, 0], [0, 0, 1]], [[0, 0, 0]], False)
+    check('a flat cell', 'accepted', 'refused')
+except ValueError:
+    pass
+
+HEADERS = {
+    'Si.pbe-n-rrkjus.UPF': '<PP_HEADER wfc_cutoff="  4.374E+001" rho_cutoff="1.749E+002"/>',
+    'O.pbe-paw.UPF': '    Suggested minimum cutoff for wavefunctions:  47. Ry\n'
+                     '    Suggested minimum cutoff for charge density: 423. Ry\n',
+    'C.us.pbe.UPF': '   30.0  240.0  Suggested cutoff for wfc and rho\n',
+    'H_ONCV_PBE.upf': '<PP_HEADER z_valence="1.0"/>',
+}
+
+
+def run(generator, cell, atoms, settings, folder):
+    for name, text in HEADERS.items():
+        (folder / name).write_text(text)
+    (folder / 'x.frag').write_text(
+        'fragment\ntitle: x\nlattice_vectors:\n' + ''.join('%.8f %.8f %.8f\n' % tuple(v) for v in cell) +
+        'num_atoms: %d\natom_info: symbol cart\natom_list:\n' % len(atoms) +
+        ''.join('%s %.8f %.8f %.8f\n' % a for a in atoms))
+    (folder / 'x.param').write_text('Theory: PW\nRunType: Energy\ntitle: x\nES.Theory.PW.PseudoDir: .\n' +
+                                    ''.join('ES.Theory.%s: %s\n' % kv for kv in settings.items()))
+    template = 'qe.tpl' if generator == 'ai.qe' else 'eccepw.tpl'
+    (folder / 'deck.tpl').write_bytes((PARSERS / template).read_bytes())
+    p = subprocess.run([sys.executable, str(PARSERS / generator), '-p', '-f', '-n', 'x', '-t', 'deck.tpl'],
+                       cwd=str(folder), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    err = p.stderr.decode('utf-8')
+    if p.returncode:
+        return '', err
+    made = [f for f in folder.iterdir() if f.name.startswith('x.') and f.suffix not in ('.frag', '.param')]
+    return (made[0] if made else folder / 'deck.tpl').read_text(), err
+
+
+def points(deck):
+    m = re.search(r'K_POINTS (\w+)(?:\n\s*([\d ]+))?', deck) or re.search(r'^(kpoints) (.*)$', deck, re.M)
+    return None if not m else 'gamma' if m.group(1) == 'gamma' else m.group(2).strip()
+
+
+def cutoffs(deck):
+    return re.findall(r'ecut(?:wfc|rho) = (\S+)', deck)
+
+
+AUTO = {'PW.KPointScheme': 'Automatic (from the cell)', 'PW.RecommendedCutoff': 1, 'PW.EcutWfc': '30.0'}
+with tempfile.TemporaryDirectory() as t:
+    def qe(what, cell, atoms, settings, k, cut):
+        folder = Path(t) / re.sub(r'\W', '_', what)
+        folder.mkdir()
+        deck, err = run('ai.qe', cell, atoms, settings, folder)
+        check(what + ', k-points', points(deck), k)
+        check(what + ', cutoffs', cutoffs(deck), cut)
+        return err
+
+    f = Path(t)
+    err = qe('silicon', SI, SI2, AUTO, '8 8 8 0 0 0', ['44', '352'])
+    check('the hints', re.findall(r'ai\.qe hint \[(.*?)\]: (Recommended.*)', err),
+          [('cutoff', 'Recommended: 44 Ry'), ('kpoints', 'Recommended: 8 x 8 x 8')])
+    qe('a metal', SI, SI2, dict(AUTO, **{'PW.Occupations': 'Smearing (metal)'}), '16 16 16 0 0 0', ['44', '352'])
+    qe('graphene', hexagonal(2.46, 15), CARBON, AUTO, '12 12 1 0 0 0', ['30', '240'])
+    err = qe('water', cubic(10), WATER, AUTO, 'gamma', ['47', '423'])
+    check('H suggests nothing', 'note [ecutwfc]: the pseudopotential file of H ' in err, True)
+    qe('typed in the dialog', SI, SI2, {'PW.KPointScheme': 'Monkhorst-Pack grid', 'PW.KPointsNk1': 2, 'PW.KPointsNk2': 3,
+       'PW.KPointsNk3': 4, 'PW.KPointsSk1': 1, 'PW.EcutWfc': '20.0', 'PW.RecommendedCutoff': 0}, '2 3 4 1 0 0', ['20.0', '160'])
+    qe('numbers from a script', SI, SI2, dict(AUTO, **{'PW.KPointsNk1': 6, 'PW.KPointsNk2': 6, 'PW.KPointsNk3': 6,
+       'PW.EcutWfc': '60.0'}), '6 6 6 0 0 0', ['60.0', '480'])
+    qe('an older calculation', SI, SI2, {'PW.KPointScheme': 'Monkhorst-Pack grid', 'PW.KPointsNk1': 4, 'PW.KPointsNk2': 4,
+       'PW.KPointsNk3': 4, 'PW.EcutWfc': '30.0'}, '4 4 4 0 0 0', ['30.0', '240'])
+    qe('Gamma chosen', SI, SI2, dict(AUTO, **{'PW.KPointScheme': 'Gamma point only'}), 'gamma', ['44', '352'])
+    check('the density cutoff', [suggestedCutoff(str(f / 'silicon' / n), 'rho') for n in sorted(HEADERS)],
+          [240.0, None, 423.0, 174.9])
+
+    for what, settings, want in (('auto', AUTO, '8 8 8'), ('hand', dict(AUTO, **{'PW.KPointsNk1': 6}), '6 4 4'),
+                                 ('unset', {}, '4 4 4')):
+        folder = f / ('pw-' + what)
+        folder.mkdir()
+        deck, err = run('ai.eccepw', SI, SI2, settings, folder)
+        check('ECCE-PW ' + what, points(deck), want)
+        check('ECCE-PW hints ' + what, len(re.findall(r'^ai\.eccepw hint \[', err, re.M)), 4)
+
+print('%d failed' % failed if failed else 'pw_grid: ok')
+sys.exit(bool(failed))

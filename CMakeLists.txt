@@ -4387,6 +4387,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_ai_qe
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_qe_test.py)
   set_tests_properties(parsers_ai_qe PROPERTIES TIMEOUT 120)
+  add_test(NAME parsers_pw_grid
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/pw_grid_test.py)
+  set_tests_properties(parsers_pw_grid PROPERTIES TIMEOUT 120)
   add_test(NAME parsers_ai_common
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_common_test.py)
   add_test(NAME parsers_ai_nwchem
