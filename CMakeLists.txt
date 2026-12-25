@@ -2848,7 +2848,8 @@ add_test(NAME envswitches COMMAND envswitches_test)
 # script as on macOS (#1100).
 add_executable(reportproblem_test tests/reportproblem/reportproblem_test.C
   src/wxgui/ewxClasses/ewxReportProblem.C)
-target_compile_definitions(reportproblem_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_compile_definitions(reportproblem_test PRIVATE ${wxWidgets_DEFINITIONS}
+  MASKING_TABLE="${CMAKE_SOURCE_DIR}/tests/reportproblem/masking.txt")
 target_include_directories(reportproblem_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(reportproblem_test PRIVATE ecceutil ${wxWidgets_LIBRARIES})
 add_test(NAME reportproblem COMMAND reportproblem_test)

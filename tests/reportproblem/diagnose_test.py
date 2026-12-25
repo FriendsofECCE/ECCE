@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 SECRETS = {
     "MY_TOKEN=%s": "tok-aaa111", "FOO_KEY=%s": "key-bbb222",
@@ -27,6 +28,9 @@ run --password log-iii999 --cores 4
 -----BEGIN OPENSSH PRIVATE KEY-----
 log-kkk111
 -----END OPENSSH PRIVATE KEY-----
+    bG9nLW1tbTMzMw==
+    -----END PRIVATE KEY-----
+{\\"api_token\\": \\"log-nnn444\\"}
 finished normally
 """
 
@@ -61,12 +65,65 @@ def caseLabels(source):
     return bad
 
 
+def masked(script, text):
+    """What mask() of the script makes of the bytes; None when it fails."""
+    with open(script) as handle:
+        rules = re.search(r"^mask\(\) [({]\n.*?^[)}]\n", handle.read(),
+                          re.M | re.S).group(0)
+    # A UTF-8 locale, in which the sed of macOS stops at other bytes
+    env = dict(os.environ, LC_ALL="en_US.UTF-8")
+    result = subprocess.run(["/bin/bash", "-c", rules + "mask"], input=text,
+                            env=env, capture_output=True, timeout=60)
+    return None if result.returncode else result.stdout
+
+
+def masking(script):
+    table = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "masking.txt")
+    count = 0
+    with open(table) as handle:
+        for line in handle.read().split("\n"):
+            if not line or line.startswith("#"):
+                continue
+            count += 1
+            line = line.replace("<TAB>", "\t").replace("<LF>", "\n") + "\n"
+            text, arrow, want = line.partition(" ==> ")
+            got = masked(script, (text + "\n" if arrow else line).encode())
+            want = want if arrow else line
+            check(got == want.encode(), "%r%s" % (
+                want, "" if got == want.encode() else "   got: %r" % got))
+    check(count > 80, "%d lines in the table" % count)
+    check(masked(script, b"caf\xe9 12\npassword=abc\n") ==
+          b"caf\xe9 12\npassword=<masked>\n", "a byte that is not UTF-8")
+    start = time.time()
+    got = masked(script, b"x http://a:b@c/ bearer abc, " * 2000 + b"\n" +
+                 b"y" * 5000000 + b"\n")
+    check(got is not None and b"b@c" not in got and len(got) < 100000 and
+          time.time() - start < 20, "long lines (%.1f s)" %
+          (time.time() - start))
+
+
+def cannotMask(script, root):
+    """Without a working sed for the last pass nothing unmasked stays."""
+    tools, out = os.path.join(root, "nosed"), os.path.join(root, "out2")
+    write(os.path.join(tools, "ssh"), "#!/bin/sh\nexit 1\n", 0o755)
+    write(os.path.join(tools, "sed"), "#!/bin/sh\nexit 1\n", 0o755)
+    result = subprocess.run(
+        ["/bin/bash", script, "-o", out], cwd=root, capture_output=True,
+        env={"HOME": root, "ECCE_REALUSER": "nobody", "ECCE_TMPDIR": root,
+             "PATH": tools + ":/usr/bin:/bin:/usr/sbin:/sbin"}, timeout=280)
+    check(result.returncode != 0 and os.listdir(out) == [],
+          "masking fails: status %d, files %s" % (result.returncode,
+                                                  os.listdir(out)))
+
+
 def main(script):
     with open(script) as handle:
         bad = caseLabels(handle.read())
     check(not bad, "case labels that bash 3.2 can read (lines %s)" % bad)
     check(subprocess.run(["/bin/bash", "-n", script]).returncode == 0,
           "this machine's bash can read the script")
+    masking(script)
 
     with tempfile.TemporaryDirectory() as root:
         home, out = os.path.join(root, "home"), os.path.join(root, "out")
@@ -75,7 +132,8 @@ def main(script):
         # No connection to anything from a test
         write(os.path.join(tools, "ssh"), "#!/bin/sh\nexit 1\n", 0o755)
         reports = os.path.join(home, "Library", "Logs", "DiagnosticReports")
-        write(os.path.join(reports, "organizer-2026-01-01-000000.ips"), "{}")
+        write(os.path.join(reports, "organizer-2026-01-01-000000.ips"),
+              '{"stack": 1}\nrun --db-password ips-ooo555\n', 0o444)
         write(os.path.join(reports, "python3-2026-01-01-000001.ips"),
               '{"parent": "ecce"}')
         write(os.path.join(reports, "python3-2026-01-01-000002.ips"),
@@ -87,6 +145,10 @@ def main(script):
         job = os.path.join(root, "ecce_" + user, "jobs", "job1")
         write(os.path.join(job, "eccejobstore.conf"), "codeName: test\n")
         write(os.path.join(job, "eccejobmaster.log"), LOG)
+        # Longer than what is quoted; the cut must not free a secret
+        with open(os.path.join(job, "eccejobstore.log"), "w") as handle:
+            handle.write("password=" + "log-ppp666" * 300000 + "\n")
+            handle.write("end of the store log\n")
         env = {"HOME": home, "ECCE_REALUSER": user, "ECCE_TMPDIR": root,
                "PATH": tools + ":/usr/bin:/bin:/usr/sbin:/sbin"}
         for pattern, secret in SECRETS.items():
@@ -103,16 +165,25 @@ def main(script):
         check("===== End =====" in result.stdout + text,
               "all sections, to the last one")
         check("finished normally" in text, "the job's log is quoted")
+        check("end of the store log" in text and len(text) < 3000000,
+              "only the end of a long log (%d)" % len(text))
         copied = sorted(os.path.basename(f) for f in
                         glob.glob(os.path.join(out, "crash-reports", "*")))
         check(copied == ["organizer-2026-01-01-000000.ips",
                          "python3-2026-01-01-000001.ips"],
               "ECCE's crash reports only: %s" % copied)
+        report = os.path.join(out, "crash-reports",
+                              "organizer-2026-01-01-000000.ips")
+        with open(report) as handle:
+            text += handle.read()
+        check('"stack": 1' in text and os.access(report, os.W_OK),
+              "a read-only crash report is masked, not lost")
         secrets = list(SECRETS.values()) + re.findall(r"log-\w+", LOG) + \
-            ["cfg-lll222"]
-        check(len(secrets) == 12, "12 secrets planted (%d)" % len(secrets))
+            ["cfg-lll222", "ips-ooo555", "log-ppp666", "bG9nLW1tbTMzMw"]
+        check(len(secrets) == 16, "16 secrets planted (%d)" % len(secrets))
         for secret in secrets:
             check(secret not in text, "not in the text: " + secret)
+        cannotMask(script, root)
     return 1 if failures else 0
 
 

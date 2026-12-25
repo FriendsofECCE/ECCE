@@ -1,0 +1,101 @@
+# What the masking of problem reports must do (#1100), run through both
+# util/SecretMask (reportproblem_test) and mask() of packaging/ecce-diagnose
+# (diagnose_test.py). "input ==> result"; a line without the arrow must stay
+# as it is. <TAB> and <LF> are a tab and a line feed. All secrets are made up.
+
+# names with = or :
+MY_TOKEN=abc ==> MY_TOKEN=<masked>
+MYPW=abc ==> MYPW=<masked>
+adminpw=abc ==> adminpw=<masked>
+db_pwd : abc def ==> db_pwd : <masked>
+password<TAB>=<TAB>abc ==> password<TAB>=<TAB><masked>
+password : abc ==> password : <masked>
+password: :abc ==> password: <masked>
+{"password": "abc"} ==> {"password": <masked>
+{\"password\": \"abc\"} ==> {\"password\": <masked>
+\"api_token\":\"abc\" ==> \"api_token\":<masked>
+'secret': 'abc' ==> 'secret': <masked>
+Authorization: Basic abc ==> Authorization: <masked>
+Proxy-Authorization: Basic abc ==> Proxy-Authorization: <masked>
+API-Key=abc ==> API-Key=<masked>
+user=joe password=abc ==> user=joe password=<masked>
+run --password=abc ==> run --password=<masked>
+author_password=abc ==> author_password=<masked>
+passwd_author=abc ==> passwd_author=<masked>
+bypass_token: abc ==> bypass_token: <masked>
+monkey_key: abc ==> monkey_key: <masked>
+password: author ==> password: <masked>
+
+# URLs
+see http://joe:p@ss@host:80/x ==> see http://joe:<masked>@host:80/x
+http://a:b@c/ and http://d:e@f/ ==> http://a:<masked>@c/ and http://d:<masked>@f/
+
+# arguments
+run --password abc --cores 4 ==> run --password <masked> --cores 4
+run --password<TAB>abc -v ==> run --password<TAB><masked> -v
+run --access-token abc -v ==> run --access-token <masked> -v
+run --db-password abc -v ==> run --db-password <masked> -v
+run --api_key abc --token def ==> run --api_key <masked> --token <masked>
+run -pw abc host ==> run -pw <masked> host
+run --token 'a b' -v ==> run --token <masked> -v
+run --token "a \" b" -v ==> run --token <masked> -v
+run --token "a b ==> run --token <masked>
+run --token a\ b -v ==> run --token <masked> -v
+run --token a"b c"d -v ==> run --token <masked> -v
+sent bearer abc.def now ==> sent bearer <masked> now
+sent Bearer<TAB>abc now ==> sent Bearer<TAB><masked> now
+
+# password VALUE
+password abc ==> password <masked>
+  password my secret pass ==>   password <masked>
+"passphrase my secret pass ==> "passphrase <masked>
+machine h login u password abc ==> machine h login u password <masked>
+machine h login u password abc account x ==> machine h login u password <masked> account x
+login u<TAB>password<TAB>abc ==> login u<TAB>password<TAB><masked>
+
+# tokens known by their shape
+with ghp_0123456789abc. ==> with <masked>
+sk-0123456789 hf_0123456789 ==> <masked> <masked>
+sk-author-0123456789 ==> <masked>
+
+# private keys
+a<LF>-----BEGIN RSA PRIVATE KEY-----<LF>abc<LF>-----END RSA PRIVATE KEY-----<LF>b ==> a<LF><masked><LF><masked><LF><masked><LF>b
+a<LF>---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----<LF>abc<LF>---- END SSH2 ENCRYPTED PRIVATE KEY ----<LF>b ==> a<LF><masked><LF><masked><LF><masked><LF>b
+log line<LF>abcd<LF>-----END PRIVATE KEY-----<LF>b ==> log line<LF><masked><LF><masked><LF>b
+log line<LF>    abcd<LF><TAB>ef==<LF>    -----END PRIVATE KEY-----<LF>b ==> log line<LF><masked><LF><masked><LF><masked><LF>b
+-----BEGIN PRIVATE KEY-----abc-----END PRIVATE KEY-----<LF>b ==> <masked><LF>b
+error: cannot BEGIN parsing PRIVATE KEY<LF>b
+no END of the PRIVATE KEY<LF>b
+abcd<LF>efgh<LF>b c
+
+# what a report is read for
+PWD=/home/joe
+OLDPWD=/home/joe
+http://host:8096/Ecce/users/joe
+12:30:01 job started
+disk-0123456789 mounted
+Permission denied (publickey,password).
+debug1: Authentications that can continue: publickey,password
+ssh -o PasswordAuthentication=no -o PreferredAuthentications=publickey host
+password
+Password:
+keyword: opt
+Author: Joe
+author author: Joe
+authors = Joe and Ann
+authority: none
+key bindings: default
+monkey: 3
+bypass: off
+compass = north
+tests passed: 12, failed: 0
+passes = 3
+passivated: yes
+npw = 12345
+keyboard: us
+the password for joe is wrong
+asked for the password in the dialog
+{"symbol":"AuthCache::getCache(int)","line":12}
+  3 ecce 0x01 TokenReader::~TokenReader() + 12
+total energy = -76.026 Ha, 12 iterations, gradient 0.0001
+a<LF><LF>b
