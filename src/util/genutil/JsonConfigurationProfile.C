@@ -10,6 +10,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 using std::string;
@@ -136,7 +138,79 @@ bool credentialFreeUrl(const string& url)
   return at == string::npos || (end != string::npos && at > end);
 }
 
-bool valid(const JsonConfigurationProfile::Profile& p, string& error)
+// Own names count only when loading: a teacher may well write a file on the
+// machine the students are to use.
+// Text of a file inside a message: one line, and not too long.
+string shown(const string& text)
+{
+  string s = text;
+  for (size_t i = 0; i < s.size(); ++i)
+    if (static_cast<unsigned char>(s[i]) < 0x20 || s[i] == 0x7f) s[i] = ' ';
+  if (s.size() <= 60) return s;
+  size_t end = 57;
+  while (end > 0 && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80) --end;
+  return s.substr(0, end) + "...";
+}
+
+bool validMachine(const JsonConfigurationProfile::ComputeResource& r,
+                  string& error, bool saving)
+{
+  using namespace JsonConfigurationProfile;
+  if (!machineName(r.name)) {
+    error = "The machine name '" + shown(r.name) + "' is not allowed in a "
+            "configuration file: only letters, numbers, '.', '-' and '_', "
+            "with a letter, a number or '_' first.";
+    return false;
+  }
+  // A version 1 entry may only add codes to a machine that is registered.
+  vector<string> hosts;
+  if (!r.host.empty()) hosts.push_back(r.host);
+  for (size_t j = 0; j < r.settings.size(); ++j)
+    if (lower(r.settings[j].name) == "frontendmachine")
+      hosts.push_back(r.settings[j].value);
+  for (size_t j = 0; j < hosts.size(); ++j)
+    if (!plainHost(hosts[j])) {
+      error = "The machine '" + r.name + "' needs a plain host name or "
+              "address, not '" + shown(hosts[j]) + "'.";
+      return false;
+    }
+  hosts.push_back(r.name);
+  for (size_t j = 0; j < hosts.size(); ++j)
+    if (saving ? loopbackHost(hosts[j]) : thisComputer(hosts[j])) {
+      error = "The machine '" + r.name + "' is this computer ('" + hosts[j] +
+              "'). A configuration file can only describe other computers.";
+      return false;
+    }
+  return true;
+}
+
+bool keepMachines(JsonConfigurationProfile::Profile& p,
+                  vector<string>* leftOut, string& error, bool saving)
+{
+  vector<JsonConfigurationProfile::ComputeResource> kept;
+  vector<string> reasons;
+  for (size_t i = 0; i < p.computeResources.size(); ++i) {
+    string reason;
+    if (validMachine(p.computeResources[i], reason, saving)) {
+      kept.push_back(p.computeResources[i]);
+      continue;
+    }
+    if (leftOut == NULL) { error = reason; return false; }
+    reasons.push_back(reason);
+  }
+  if (reasons.empty()) return true;
+  if (kept.empty() && p.dataServers.empty()) {
+    error = string("Nothing is left to ") + (saving ? "save" : "load") +
+            ":\n" + JsonConfigurationProfile::leftOutList(reasons);
+    return false;
+  }
+  p.computeResources.swap(kept);
+  leftOut->insert(leftOut->end(), reasons.begin(), reasons.end());
+  return true;
+}
+
+bool valid(const JsonConfigurationProfile::Profile& p, string& error,
+           bool saving)
 {
   for (size_t i = 0; i < p.dataServers.size(); ++i) {
     const JsonConfigurationProfile::DataServer& s = p.dataServers[i];
@@ -152,12 +226,6 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
   }
   for (size_t i = 0; i < p.computeResources.size(); ++i) {
     const JsonConfigurationProfile::ComputeResource& r = p.computeResources[i];
-    if (r.name.empty() || r.name.find_first_of("/\\\t\r\n") != string::npos ||
-        r.host.find('@') != string::npos ||
-        r.host.find_first_of("\t\r\n") != string::npos) {
-      error = "A compute resource needs a name and a host without a login prefix.";
-      return false;
-    }
     if (p.version >= 2 &&
         (r.host.empty() || r.processors == 0 || r.queueManager.empty() ||
          r.vendor.find_first_of("\t\r\n") != string::npos ||
@@ -281,10 +349,90 @@ bool readUnsigned(const MiniJson& object, const string& key, unsigned int& value
 
 namespace JsonConfigurationProfile {
 
-bool save(const string& path, const Profile& profile, string& error)
+bool machineName(const string& name)
 {
+  return !name.empty() && name[0] != '-' && name[0] != '.' &&
+         name.find_first_not_of(
+           "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
+           == string::npos;
+}
+
+bool plainHost(const string& host)
+{
+  if (host.find(':') != string::npos)   // an IPv6 address
+    return host.find_first_not_of("0123456789abcdefABCDEF:.") == string::npos;
+  return machineName(host);
+}
+
+bool loopbackHost(const string& given)
+{
+  string host = lower(given);
+  while (!host.empty() && host[host.size() - 1] == '.')
+    host.erase(host.size() - 1);
+  // "system" and "-f" are RCommand's words for this computer.
+  if (host == "system" || host == "-f" || host == "ip6-localhost" ||
+      host == "ip6-loopback") return true;
+  if (host.compare(0, 9, "localhost") == 0 &&
+      (host.size() == 9 || host[9] == '.' || host[9] == '4' || host[9] == '6'))
+    return true;
+  if (host.size() > 10 && host.compare(host.size() - 10, 10, ".localhost") == 0)
+    return true;
+  // ::1, :: and the IPv4 addresses written as IPv6 all start with a zero group.
+  const size_t colon = host.find(':');
+  if (colon != string::npos)
+    return host.substr(0, colon).find_first_not_of('0') == string::npos;
+  // An address in digits; the short, octal and hexadecimal spellings
+  // (127.1, 0x7f.1) are read by the system too, so only the plain one passes.
+  std::istringstream parts(host);
+  string part;
+  size_t n = 0;
+  bool local = false, plain = true;
+  while (std::getline(parts, part, '.')) {
+    const bool hex = part.compare(0, 2, "0x") == 0 &&
+                     part.find_first_not_of("0123456789abcdef", 2) == string::npos;
+    if (!hex && part.find_first_not_of("0123456789") != string::npos) return false;
+    if (hex || part.empty() || part.size() > 3 || (part.size() > 1 && part[0] == '0'))
+      plain = false;
+    if (n++ == 0) local = part == "127" || part == "0";
+  }
+  return n > 0 && (local || !plain || n != 4);
+}
+
+bool thisComputer(const string& given)
+{
+  if (loopbackHost(given)) return true;
+  char own[256] = "";
+#ifdef _WIN32
+  DWORD size = sizeof(own);
+  if (!GetComputerNameA(own, &size)) own[0] = 0;
+#else
+  if (gethostname(own, sizeof(own) - 1) != 0) own[0] = 0;
+#endif
+  // The host's domain is not compared: RCommand::isRemote takes
+  // <own name>.<anything> for this computer as well.
+  const string here = lower(own), host = lower(given);
+  return !here.empty() &&
+         (host == here || host.compare(0, here.size() + 1, here + ".") == 0);
+}
+
+
+string leftOutList(const vector<string>& leftOut)
+{
+  const size_t most = 12;
+  std::ostringstream out;
+  for (size_t i = 0; i < leftOut.size() && i < most; ++i)
+    out << (i ? "\n- " : "- ") << leftOut[i];
+  if (leftOut.size() > most) out << "\nand " << leftOut.size() - most << " more";
+  return out.str();
+}
+
+bool save(const string& path, const Profile& given, string& error,
+          vector<string>* leftOut)
+{
+  Profile profile = given;
   if (path.empty()) { error = "Choose a file name."; return false; }
-  if (!valid(profile, error)) return false;
+  if (!keepMachines(profile, leftOut, error, true) ||
+      !valid(profile, error, true)) return false;
 
   // Legacy overrides lack the registration details required by newer versions.
   std::ostringstream out;
@@ -377,7 +525,8 @@ bool save(const string& path, const Profile& profile, string& error)
   return true;
 }
 
-bool load(const string& path, Profile& profile, string& error)
+bool load(const string& path, Profile& profile, string& error,
+          vector<string>* leftOut)
 {
   std::ifstream file(path.c_str(), std::ios::binary);
   if (!file) { error = "Could not open the configuration file."; return false; }
@@ -530,7 +679,8 @@ bool load(const string& path, Profile& profile, string& error)
     error = "The configuration has no valid job creation code list.";
     return false;
   }
-  if (!valid(parsed, error)) return false;
+  if (!keepMachines(parsed, leftOut, error, false) ||
+      !valid(parsed, error, false)) return false;
   profile = parsed;
   return true;
 }

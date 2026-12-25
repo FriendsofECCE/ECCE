@@ -9,9 +9,11 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <vector>
+#ifndef _WIN32
 #include <sys/resource.h>
 #include <sys/stat.h>
-#include <vector>
+#endif
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
@@ -114,6 +116,7 @@ int main(int argc, char **argv)
   check(slurp(dir + "/.ecce-meta").find("exampleUnfinished") == string::npos,
         "no mark is left");
   check(entries(user + "/proj") == 1, "nothing beside the copy");
+#ifndef _WIN32
   {
     const string dir = user + "/anew", out = user + "/anew.out";
     ::mkdir(dir.c_str(), 0755);
@@ -124,6 +127,7 @@ int main(int argc, char **argv)
     put(dir + "/stamp", s + "2\n");
     check(!StoredCalcCopy::isCurrent(dir, out), "another size is not");
   }
+#endif
   put(dir + "/Thumbnail.jpeg", "x");
   put(dir + "/.ecce-meta", line("annotation", "ECCE's note"), true);
   check(StoredCalcCopy::untouched(url, stored, "ECCE's note", why),
@@ -180,7 +184,10 @@ int main(int argc, char **argv)
   check(StoredCalcCopy::untouched(url, stored, "", why),
         "an older copy that lacks a result is untouched", why);
   const string before = content(dir);
+#ifndef _WIN32
   signal(SIGXFSZ, SIG_IGN);
+#endif
+#ifndef _WIN32
   struct rlimit old, small;
   getrlimit(RLIMIT_FSIZE, &old);
   small = old;
@@ -192,6 +199,7 @@ int main(int argc, char **argv)
   check(!made && !why.empty(), "a full disk fails the copy");
   check(content(dir) == before, "and the old one is as it was");
   check(entries(user + "/proj") == 1, "and nothing half is left");
+#endif
 
   // what an interrupted copy left is cleared; without the mark it is kept
   fs::create_directories(user + "/proj/" + calc + "-example-new");

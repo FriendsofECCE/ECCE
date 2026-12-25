@@ -392,6 +392,16 @@ and GROMACS Prepare skips `gmx solvate` for a structure that has them
 task opens in the Builder and a new Condensed Reaction Study gets no
 Solvate task.
 
+GROMACS Prepare, what it settles in the file: nothing to set. Look for `ECCE-PREPARE WARNING:` in `gromacs.gmxlog` and tell the
+user; Launch shows the same warnings before the run. Where residues are missing (C-N over 0.25 nm) the chain is ended with free,
+charged ends instead of the bond pdb2gmx would make; building the loop is up to the user. A chain cut by the
+wall of its cell (CRYST1) is put together. HIS, ASP, GLU, LYS and CYS keep the state the file's hydrogens give them, also with
+`IGNH=1` (`ECCE-PREPARE HIS 6 chain A: protonated ...`); a protonated ASP or GLU only with AMBER and CHARMM force fields, the
+others get a warning. Test: `gromacs_protein_file`.
+One alternate location is used per residue (`ECCE-PREPARE alternate locations: A is used ...`). Warnings also for several models
+(only the first is used), a disulfide between chains with `MERGE=0`, and a Cys or His within 0.30 nm of a metal ion.
+`residues=` in the `ECCE-PREPARE system` line counts all chains but the waters.
+
 For isolated GUI checks, `ECCE_BUILDER_SCRIPT` accepts `list Stress Tensor`,
 `stressinfo` (panel summary plus one `label N anchor=x,y,z` line per principal axis; anchors lie outside the cell), `vector STRESS` (the six rendered half-arrows),
 and `viewer Stress Tensor` (toggle). `tests/apps/stress_tensor_test.py`

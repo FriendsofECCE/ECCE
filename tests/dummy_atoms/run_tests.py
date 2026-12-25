@@ -82,8 +82,8 @@ def nwchem(d):
 def gauss16(d):
     lines = d.splitlines()
     return (check("gauss16: X in geometry", any(first(l) == "X" for l in lines))
-            + check("gauss16: constraint counts X as atom 5",
-                    any(l.split()[:4] == ["A", "5", "1", "2"] for l in lines)))
+            + check("gauss16: the angle of real atoms is held",
+                    any(l.split() == ["A", "3", "1", "2", "F"] for l in lines)))
 
 
 def orca(d):
@@ -103,6 +103,12 @@ def mopac(d):
 def special():
     """Cases that need their own geometry or expect a failure."""
     f = 0
+    #  Its number would be that of the next real atom, or of none.
+    try:
+        deck("gauss16")
+        f += check("gauss16: a held value with a dummy atom is refused", False)
+    except RuntimeError as e:
+        f += check("gauss16: a held value with a dummy atom is refused", "dummy atom" in str(e))
     # X first: ECCE atoms are X=1 N=2 H=3,4,5.  Gaussian numbers Cartesian
     # centres without the dummy, so the H-N-H angle 3-2-4 must become 2-1-3.
     xfirst = ("# frag\nnum_atoms: 5\ntitle: t\natom_info: symbol\natom_list:\n"
@@ -163,13 +169,16 @@ def ecceqm(d):
             + check("ecceqm: no basis shell for X", not any(l.split()[:2] == ["shell", "X"] for l in lines)))
 
 
+CON_REAL = ('<GeomConstraintModel>\n<Constraint type="angle">\n<Value>107.0</Value>\n'
+            '<Group>2 0 1</Group>\n</Constraint>\n</GeomConstraintModel>\n')
 CODES = {"ecceqm": ecceqm, "mopac": mopac, "nwchem": nwchem, "gauss16": gauss16, "orca": orca}
 
 
 def main():
     fails = 0
     for code, fn in CODES.items():
-        d = deck(code)
+        #  Gaussian can't hold a value that involves a dummy (special() below).
+        d = deck(code, con=CON_REAL if code == "gauss16" else None)
         if "--show" in sys.argv:
             print(d)
         fails += fn(d)

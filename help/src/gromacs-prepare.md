@@ -43,6 +43,36 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
   hydrogens itself, with the names its force field uses.
 - **Merge chains into one molecule** (on by default).
 
+**What Prepare looks for in the protein file**
+
+Your file is never changed. ECCE changes the copy it gives to GROMACS and says
+so in the output. When you launch, a window shows the warnings before the job
+starts.
+
+- **Missing residues.** Many PDB files lack a loop. GROMACS would join the two
+  sides with a bond, however far apart they are. ECCE warns, for example
+  "Between GLY 45 and SER 52 of chain A, 6 residues are missing (1.90 nm)", and
+  ends the chain there. Both sides then have free, charged ends. This is good
+  enough if the gap is far from what you study. If not, build the loop in
+  another program before you prepare the system. The same
+  is done for two molecules that follow each other without a chain name.
+- **A chain cut by the wall of its cell** is put together again.
+- **Charge states.** If the file has hydrogens, they decide: a histidine with
+  both ring hydrogens, a protonated Asp or Glu, a neutral Lys. This also holds
+  when *Ignore hydrogens* is on. The output lists these residues. Without
+  hydrogens GROMACS chooses. ECCE warns where it cannot keep a state: a
+  protonated Asp or Glu with OPLS-AA or GROMOS becomes a charged one, and AMBER
+  has none at the end of a chain.
+- **Alternate locations.** Where a residue lies in two places (A and B), one
+  place is used for the whole residue: the first that has all its atoms.
+- **Several models.** Only the first is used, and ECCE warns. The models of an
+  NMR structure are versions of one molecule; those of a biological assembly
+  are its parts, so join them into one model first.
+- **A disulfide bridge between two chains** needs *Merge chains into one
+  molecule*. ECCE warns if that is off.
+- **A Cys or His at a metal ion** such as zinc: GROMACS makes no bond to the
+  metal and does not look at it when it places hydrogens. ECCE warns.
+
 **Box and water**
 
 - **Box type:** rhombic dodecahedron (the default, with the fewest water
