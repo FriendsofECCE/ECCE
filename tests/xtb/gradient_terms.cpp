@@ -61,6 +61,23 @@ int main(int argc, char** argv) {
          addIsotropic(m0, d.x, g);
          addThroughDensity(v, g);
        }},
+      {"anisotropic",
+       [&](const Model& m) {
+         Energies e;
+         VectorXd v = VectorXd::Zero(d.x.size()), vq = VectorXd::Zero(n);
+         const VectorXd x = m.populations(d.p);
+         m.anisotropic(x, m.atomCharges(x), e, v, vq);
+         return e.anisotropic + e.anisotropicXC;
+       },
+       [&](Matrix3Xd& g) {
+         Energies e;
+         VectorXd v = VectorXd::Zero(d.x.size()), vq = VectorXd::Zero(n), cn = vq;
+         m0.anisotropic(d.x, m0.atomCharges(d.x), e, v, vq);
+         for (int s = 0; s < int(m0.shells.size()); ++s) v[s] += vq[m0.shells[s].atom];
+         addAnisotropic(m0, d.x, cn, g);
+         addCoordination(m0, cn, g);
+         addThroughDensity(v, g);
+       }},
   };
 
   std::vector<Matrix3Xd> numeric(terms.size(), Matrix3Xd::Zero(3, n));

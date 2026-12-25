@@ -25,4 +25,5 @@ void addHueckel(const Model& m, const MatrixXd& p, MatrixXd& ps, VectorXd& dEdCn
 // potential v = dE/dx to ps and returns the factors of the moment integrals.
 MatrixXd addPotential(const Model& m, const MatrixXd& p, const VectorXd& v, MatrixXd& ps);
 void addIsotropic(const Model& m, const VectorXd& x, Matrix3Xd& g);  // at fixed x
+void addAnisotropic(const Model& m, const VectorXd& x, VectorXd& dEdCn, Matrix3Xd& g);
 }  // namespace eccextb

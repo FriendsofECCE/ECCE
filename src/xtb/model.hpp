@@ -51,6 +51,7 @@ struct Model {
   Integrals ints;
   MatrixXd h0, gamma, f3, f5;
   VectorXd third, n0, cn, level;
+  VectorXd r0, dr0;  // radii of Eq. 29 and their derivative by the coordination number
   Dispersion disp;
 
   Model(const Molecule& m, const Options& o)
@@ -83,12 +84,15 @@ struct Model {
         gamma(s, t) = 1 / std::sqrt(r2 + 1 / (av * av));
       }
     }
-    VectorXd r0(n);
+    r0.resize(n);
+    dr0 = VectorXd::Zero(n);
     for (int a = 0; a < n; ++a) {
-      const bool light = el[a]->rAes < 5.0;
-      r0[a] = !light ? 5.0
-                     : el[a]->rAes + (5.0 - el[a]->rAes) /
-                                         (1 + std::exp(-4 * (cn[a] - valenceNumber(mol.z[a]) - 1.2)));
+      const double least = el[a]->rAes, span = 5.0 - least;
+      r0[a] = 5.0;
+      if (span <= 0) continue;
+      const double x = std::exp(-4 * (cn[a] - valenceNumber(mol.z[a]) - 1.2));
+      r0[a] = least + span / (1 + x);
+      dr0[a] = span * 4 * x / ((1 + x) * (1 + x));
     }
     f3 = f5 = MatrixXd::Zero(n, n);
     for (int a = 0; a < n; ++a)

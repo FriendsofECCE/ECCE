@@ -72,4 +72,28 @@ void addIsotropic(const Model& m, const VectorXd& x, Matrix3Xd& g) {
       addPair(m, a, b, r, -x[s] * x[t] * r * std::pow(m.gamma(s, t), 3), g);
     }
 }
+
+// The XC term, Eq. 31, has no distances: it acts through the moments only.
+void addAnisotropic(const Model& m, const VectorXd& x, VectorXd& dEdCn, Matrix3Xd& g) {
+  const auto mo = m.moments(x);
+  const VectorXd q = m.atomCharges(x);
+  for (int a = 0; a < m.mol.size(); ++a)
+    for (int b = 0; b < m.mol.size(); ++b) {
+      if (a == b) continue;
+      const Vector3d d = m.mol.xyz.col(a) - m.mol.xyz.col(b), &ma = mo.mu[a], &mb = mo.mu[b];
+      const Vector3d td = mo.th[b] * d;
+      const double r = d.norm(), r0 = 0.5 * (m.r0[a] + m.r0[b]), r04 = std::pow(r0, 4);
+      const double g3 = m.f3(a, b), g5 = m.f5(a, b), ad = ma.dot(d), bd = mb.dot(d);
+      const double e3 = q[a] * bd;  // factors of the two damped distances
+      const double e5 = q[a] * d.dot(td) + 0.5 * (ma.dot(mb) * r * r - 3 * ad * bd);
+      const double dr = -3 * r * r * g3 * g3 * e3 - (5 * std::pow(r, 4) + 6 * r04) * g5 * g5 * e5;
+      const double dr0 = -18 * r0 * r0 * g3 * g3 * e3 - 24 * r0 * r0 * r0 * r * g5 * g5 * e5;
+      const Vector3d f = q[a] * (g3 * mb + 2 * g5 * td) +
+                         g5 * (ma.dot(mb) * d - 1.5 * (bd * ma + ad * mb)) + dr / r * d;
+      g.col(a) += f;
+      g.col(b) -= f;
+      dEdCn[a] += 0.5 * dr0 * m.dr0[a];
+      dEdCn[b] += 0.5 * dr0 * m.dr0[b];
+    }
+}
 }  // namespace eccextb
