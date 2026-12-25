@@ -673,7 +673,7 @@ class Orca(Generator):
         states, tags, warnings = ([], [], [b'the starting guess from fragments ' + why + b'; it is left out']) if why else fragmentGuess(
             frag_file, self.value('Charge') or b'0', self.Multiplicity(), lambda i: z.get(self.atoms[i][0], 0))
         for text in warnings:
-            sys.stderr.buffer.write(b'ai.orca: ' + text + b'.\n')
+            sys.stderr.buffer.write(b'ai.orca note [* xyz]: ' + text + b'.\n')
         self.flips = [i for i, tag in enumerate(tags) if tag and states[tag - 1][1] < 0]
         self.high_spin = 1 + sum(abs(m) - 1 for _, m in states)
 

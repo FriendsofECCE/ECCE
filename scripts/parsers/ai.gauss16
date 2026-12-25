@@ -681,7 +681,7 @@ class Gaussian16(Generator):
         if 0 in tags:
             states, warnings = [], [b'%d atom(s) belong to no fragment; the starting guess from fragments is left out' % tags.count(0)]
         for text in warnings:
-            sys.stderr.buffer.write(b'ai.gauss16: ' + text + b'.\n')
+            sys.stderr.buffer.write(b'ai.gauss16 note [charge and multiplicity]: ' + text + b'.\n')
         if states:
             self.guess_fragments, self.cp_tags = states, tags
 

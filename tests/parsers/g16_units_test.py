@@ -37,7 +37,7 @@ UNITS = {
     "EGRAD": "Hartree/Bohr", "EGRADVEC": "Hartree/Bohr",
     "DIPOLE": "Debye", "VIB": "Angstrom", "VIBFREQ": "cm-1", "VIBIR": "KM/Mole",
     "VIBRAM": "A^4/AMU", "ANHARMFREQ": "cm-1", "ANHARMIR": "KM/Mole",
-    "MULLIKEN": "e", "APT": "e", "ESPFIT": "e", "HIRSHFELD": "e", "CM5": "e",
+    "MULLIKEN": "e", "SPINMOM": "e", "APT": "e", "ESPFIT": "e", "HIRSHFELD": "e", "CM5": "e",
     "AIM": "e", "NPA": "e",
     "ISOSHIELD": "ppm", "ANISOSHIELD": "ppm", "SHIELDTENSOR": "ppm",
     "SHIELDEIGVAL": "ppm",

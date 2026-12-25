@@ -75,7 +75,9 @@ def main():
             deck, err = generate(code, system, states, 0, 1, extra=extra)
             reference = generate(code, system, None, 0, 1, tick=False, extra=extra)[0]
             check(deck == reference, '%s %s: input unchanged' % (code, what))
-            check('left out' in err, '%s %s: says so' % (code, what))
+            # DeckWriter shows only this form in Verify.
+            check(err.startswith('ai.%s note [' % code) and ']: ' in err and 'left out' in err,
+                  '%s %s: says so' % (code, what))
         check(plain == generate(code, CU, None, 0, 1, tick=False)[0], code + ' not ticked: input unchanged')
 
         deck, err = generate(code, CU, [(1, 1), (0, -2)], 0, 1)
