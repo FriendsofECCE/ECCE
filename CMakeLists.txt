@@ -3909,6 +3909,11 @@ add_test(NAME gromacs_no_gmx_chain
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/no_gmx_chain_test.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gromacs_no_gmx_chain PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# How the two long umbrella tests below cut their windows, on a stored pull.
+add_test(NAME gromacs_umbrella_cut
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/umbrella_cut_test.py)
+set_tests_properties(gromacs_umbrella_cut PROPERTIES TIMEOUT 60)
 # #1506: all umbrella windows in one job, against one task per window.
 add_test(NAME gromacs_umbrella_windows_job
          COMMAND ${PYTHON3_EXECUTABLE}
@@ -9614,3 +9619,10 @@ if(TEST gromacs_own_wham)
   set_property(TEST ${_alltests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
                "ECCE_NUMERICS=set:$<TARGET_FILE:ecce-numerics>")
 endif()
+# Nor is mdanalysis: these would take that of an ECCE installed on the computer.
+foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella)
+  if(TEST ${_t})
+    set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                 "ECCE_MDANALYSIS=set:$<TARGET_FILE:mdanalysis>")
+  endif()
+endforeach()
