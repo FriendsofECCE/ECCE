@@ -208,6 +208,7 @@ SshG sshG(const std::string& host, const std::string& user,
   args.push_back("-G");
   if (!configFile.empty()) { args.push_back("-F"); args.push_back(configFile); }
   if (!user.empty()) { args.push_back("-l"); args.push_back(user); }
+  args.push_back("--");
   args.push_back(host);
   TransportResult r = DirectTransport::runProcess(args, "", -1, -1, 15);
   SshG g;
@@ -458,6 +459,7 @@ std::string OpenSshTransport::explainFailure(const std::string& host,
 
 // ---- commands ----
 
+// Here and below "--" ends the options: a host name is never read as one.
 std::vector<std::string> OpenSshTransport::sshArgs(const std::string& remoteCmd) const
 {
   std::vector<std::string> a;
@@ -478,6 +480,7 @@ std::vector<std::string> OpenSshTransport::sshArgs(const std::string& remoteCmd)
   }
   std::vector<std::string> t = targetArgs();
   a.insert(a.end(), t.begin(), t.end());
+  a.push_back("--");
   a.push_back(p_host);
   a.push_back(remoteCmd);
   return a;
@@ -728,6 +731,7 @@ void OpenSshTransport::stopOwnedMasters()
     std::vector<std::string> a = {p_program, "-O", "stop", "-S", socket};
     if (p_port > 0) { a.push_back("-p"); a.push_back(std::to_string(p_port)); }
     if (!p_user.empty()) { a.push_back("-l"); a.push_back(p_user); }
+    a.push_back("--");
     a.push_back(p_host);
     DirectTransport::runProcess(a, "", -1, -1, 5);
     unlink((socket + ".pw").c_str());
@@ -743,6 +747,7 @@ bool OpenSshTransport::masterAlive() const
   a.push_back("check");
   std::vector<std::string> t = targetArgs();
   a.insert(a.end(), t.begin(), t.end());
+  a.push_back("--");
   a.push_back(p_host);
   return DirectTransport::runProcess(a, "", -1, -1, 15).status == 0;
 }
@@ -900,6 +905,7 @@ bool OpenSshTransport::openMaster()
   }
   std::vector<std::string> t = targetArgs();
   a.insert(a.end(), t.begin(), t.end());
+  a.push_back("--");
   a.push_back(p_host);
   TransportResult r = DirectTransport::runProcess(a, "", -1, -1, p_askTimeout);
   if (writer.joinable()) {

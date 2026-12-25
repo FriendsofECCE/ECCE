@@ -91,7 +91,7 @@ int main()
     "while [ $# -gt 0 ]; do case \"$1\" in\n"
     "  -T|-x) shift;; -f|-N) master=1; shift;; -O) op=$2; shift 2;;\n"
     "  -o) case \"$2\" in ControlPath=*) cp=${2#ControlPath=};; esac; shift 2;;\n"
-    "  -F|-p|-l|-J) shift 2;; *) break;; esac; done\n"
+    "  -F|-p|-l|-J) shift 2;; --) shift; break;; *) break;; esac; done\n"
     "host=$1; shift\n"
     "case \"$host\" in\n"
     // A host with a shared connection that has to be opened by a login: -O
@@ -173,7 +173,7 @@ int main()
     check("user and front end map to -l and -J",
           args.find("-l alice") != string::npos &&
           args.find("-J bob@front:2200") != string::npos &&
-          args.find(" node1 sh -c ") != string::npos, args);
+          args.find(" -- node1 sh -c ") != string::npos, args);
     check("front end reported as forwarded", t->jumpHost() == "front" && !t->nested());
     delete t;
   }

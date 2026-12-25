@@ -20,6 +20,10 @@ PROFILE_SETTINGS = {
     "issamedomain",
 }
 _QUEUE_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+_MACHINE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+_HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*|(?=[^:]*:)[0-9A-Fa-f:.]+")
+# JsonConfigurationProfile.C (loopbackHost) decides when ECCE loads the file.
+_LOOPBACK = re.compile(r"localhost(?:[46.]|$)|system$|ip6-|0*:|127\.|0\.", re.IGNORECASE)
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _SENSITIVE = re.compile(
     r"password|passwd|credential|token|secret|username|user=|--account|account=|(?:^|[^a-z])account(?:$|[^a-z])",
@@ -117,14 +121,19 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         if not isinstance(entry, dict):
             raise ProfileError("A compute resource entry must be an object.")
         name = _text(entry.get("name"), "Compute resource name", nonempty=True)
-        if any(c in name for c in "/\\\t\r\n"):
+        if not _MACHINE_NAME.fullmatch(name):
             raise ProfileError(f"Compute resource name '{name}' contains an unsupported character.")
         if name in resource_names:
             raise ProfileError(f"The profile repeats compute resource '{name}'.")
         resource_names.add(name)
         host = _text(entry.get("host"), "Compute resource host", nonempty=True)
-        if "@" in host or any(c in host for c in "\t\r\n"):
-            raise ProfileError("Compute resource hosts must not contain a login name or line break.")
+        frontends = [str(s.get("value", "")) for s in entry.get("settings") or []
+                     if isinstance(s, dict) and str(s.get("name", "")).lower() == "frontendmachine"]
+        for address in [host] + frontends:
+            if not _HOST.fullmatch(address):
+                raise ProfileError(f"Compute resource '{name}' needs a plain host name or address.")
+        if any(_LOOPBACK.match(address) for address in [name, host] + frontends):
+            raise ProfileError(f"Compute resource '{name}' names the user's own computer.")
         vendor = _text(entry.get("vendor", ""), "Vendor")
         model = _text(entry.get("model", ""), "Model")
         processor = _text(entry.get("processor", ""), "Processor")
