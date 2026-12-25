@@ -2401,8 +2401,8 @@ void interactGetFiles(void)
   logMessage("Benchmark", "After file copy of output files");
 
   // A copy that "succeeded" has still been seen to leave a named output
-  // missing or shorter than on the host, or larger, and one file that cannot be read ends
-  // the copy of all after it: check each, copy the short ones again once.
+  // missing or shorter than on the host, or larger, and one file that cannot
+  // be read ends the copy of all after it: check each, copy those again once.
   if (cpImportDir.empty() && !gReparse) {
     vector<string> patterns;
     for (size_t k = 0; k < allFiles.size(); k++)
