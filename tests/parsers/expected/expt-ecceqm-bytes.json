@@ -1536,6 +1536,20 @@
     "stderr": "",
     "stdout": ""
   },
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-He2_cation_paired_orbitals/He2_cation_paired_orbitals.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTEKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogSGUgMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMC4wMDk3ODI0MTY3MzcKIEhlIDAuMDAwMDAwMDAwMDAwIDAuMDAwMDAwMDAwMDAwIDEuMDcwMjE3NTgzMjYzCg==",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJU0NGClRoZW9yeToJSEYKUnVuVHlwZToJR2VvVmliCkNoYXJnZToJMQpFUy5DaGVtU3lzLk11bHRpcGxpY2l0eToJMgpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-He2_cation_paired_orbitals/stored/He2_cation_paired_orbitals/Outputs/He2_cation_paired_orbitals.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTEKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogSGUgMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMC4wMDk3ODI0MTY3MzcKIEhlIDAuMDAwMDAwMDAwMDAwIDAuMDAwMDAwMDAwMDAwIDEuMDcwMjE3NTgzMjYzCg==",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJU0NGClRoZW9yeToJSEYKUnVuVHlwZToJR2VvVmliCkNoYXJnZToJMQpFUy5DaGVtU3lzLk11bHRpcGxpY2l0eToJMgpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
   "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-Li2/Li2.qmout": {
     "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTGkgMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgLTAuMDI5ODQ5MjY5MTQ1CiBMaSAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAyLjY5OTg0OTI2OTE0NQo=",
     "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50CkxpIGxpYnJhcnkgIjYtMzFHKiIKRU5ECkVuZE5hbWVCYXNpcwo=",
@@ -1612,6 +1626,22 @@
     "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTyAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAtMC4wMDIyMDkwMjQ2MDUKIE8gMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMS4yMTIyMDkwMjQ2MDUK",
     "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50Ck8gbGlicmFyeSAiNi0zMUcqIgpFTkQKRW5kTmFtZUJhc2lzCg==",
     "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJREZUClRoZW9yeToJREZUClJ1blR5cGU6CUdlb1ZpYgpDaGFyZ2U6CTAKRVMuQ2hlbVN5cy5NdWx0aXBsaWNpdHk6CTMKRVMuVGhlb3J5LkRGVC5YQ0Z1bmN0aW9uYWxzOglCM0xZUApFUy5UaGVvcnkuRUNDRVFNLlVucmVzdHJpY3RlZDoJMQpTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_paired_orbitals/O2_paired_orbitals.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTyAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAtMC4wMDE4NTEwNDY5NjEKIE8gMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMS4yMTE4NTEwNDY5NjEK",
+    "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50Ck8gbGlicmFyeSAiNi0zMUcqIgpFTkQKRW5kTmFtZUJhc2lzCg==",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJREZUClRoZW9yeToJREZUClJ1blR5cGU6CUdlb1ZpYgpDaGFyZ2U6CTAKRVMuQ2hlbVN5cy5NdWx0aXBsaWNpdHk6CTMKRVMuVGhlb3J5LkRGVC5YQ0Z1bmN0aW9uYWxzOglCM0xZUApTcGhlcmljYWxCYXNpczoJVFJVRQo=",
+    "rc": "MA==",
+    "stderr": "",
+    "stdout": ""
+  },
+  "data/client/examples/genchem/molecular-orbitals-of-diatomics/ecceqm-O2_paired_orbitals/stored/O2_paired_orbitals/Outputs/O2_paired_orbitals.qmout": {
+    "job.frag": "dGl0bGU6CWpvYgp0eXBlOgltb2xlY3VsZQpjaGFyZ2U6CTAKbnVtX2F0b21zOgkyCmF0b21faW5mbzoJc3ltYm9sIGNhcnQKYXRvbV9saXN0OgogTyAwLjAwMDAwMDAwMDAwMCAwLjAwMDAwMDAwMDAwMCAtMC4wMDE4NTEwNDY5NjEKIE8gMC4wMDAwMDAwMDAwMDAgMC4wMDAwMDAwMDAwMDAgMS4yMTE4NTEwNDY5NjEK",
+    "job.gbs": "TmFtZUJhc2lzCmJhc2lzICJhbyBiYXNpcyIgc3BoZXJpY2FsIHByaW50Ck8gbGlicmFyeSAiNi0zMUcqIgpFTkQKRW5kTmFtZUJhc2lzCg==",
+    "job.param": "dGl0bGU6CWpvYgpDYXRlZ29yeToJREZUClRoZW9yeToJREZUClJ1blR5cGU6CUdlb1ZpYgpDaGFyZ2U6CTAKRVMuQ2hlbVN5cy5NdWx0aXBsaWNpdHk6CTMKRVMuVGhlb3J5LkRGVC5YQ0Z1bmN0aW9uYWxzOglCM0xZUApTcGhlcmljYWxCYXNpczoJVFJVRQo=",
     "rc": "MA==",
     "stderr": "",
     "stdout": ""
