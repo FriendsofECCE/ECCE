@@ -6913,7 +6913,10 @@ endif()
 # H2, Li2 and LiH are drawn with a bond.
 add_executable(covalent_bonds_test tests/tdat/covalent_bonds_test.C)
 target_link_libraries(covalent_bonds_test PRIVATE eccetdat ecceutil)
-add_test(NAME covalent_bonds COMMAND covalent_bonds_test)
+add_test(NAME covalent_bonds
+  COMMAND covalent_bonds_test ${CMAKE_SOURCE_DIR}/data/client/examples)
+set_tests_properties(covalent_bonds PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 add_executable(lowdin_composition_test tests/symmetry/testLowdinComposition.C)
 target_link_libraries(lowdin_composition_test PRIVATE eccetdat ecceutil)
 add_test(NAME lowdin_composition COMMAND lowdin_composition_test)
