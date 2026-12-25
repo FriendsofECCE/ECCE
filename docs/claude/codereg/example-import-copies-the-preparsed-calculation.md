@@ -55,3 +55,10 @@ always parses.
   `ecce:exampleUnfinished`) and renames it when complete; a replaced one goes
   aside as `<calc>-example-old` first and is removed last. Never remove the old
   calculation before the copy. Test: `ctest -R example_copy` (no GUI).
+- `ecce:exampleSet` on a set's project holds the version only when everything
+  is in it; during the import it says `unfinished`, or `unfinished <topic>/<calc>`
+  while something is parsed (a GROMACS run, the fallback), which is made in its
+  final place. The next start finishes such a set and makes that calculation
+  anew. A finished set, or one whose project is gone, is left alone: what the
+  user deleted stays away. Not covered: a parse still reading results after the
+  import has ended, and two Organizers importing for one user at once.

@@ -12,7 +12,9 @@ without ECCE's stamp (#569).  1. "examples organic"
 (File > Open Example Calculations) adds the other topics and calculations
 and leaves ethane and the user's calculation alone.  2. The first start
 after an upgrade (older Organizer.ExampleSet preference) restores a
-calculation removed afterwards, again without touching the rest.
+calculation removed afterwards, again without touching the rest.  3. A set
+marked unfinished is finished at the next start, and what was being parsed is
+made anew.  4. In a finished set a deleted calculation stays away.
 
 Same installed tree and isolation as run_tests.py.  Exit 77 (skip) without
 an install or Xvfb.
@@ -184,6 +186,32 @@ def run(display, data, work, problems):
     text = open(os.path.join(prefs, "Organizer")).read()
     if not re.search(r"EXAMPLESET:\s*%s\b" % exampleSetVersion(), text, re.I):
         problems.append("upgrade: the preference says %r" % text.strip())
+
+    # cut off: the set says it is unfinished, one calculation is missing and
+    # one was being parsed; the preference is already the current one.
+    shutil.rmtree(gone)
+    os.remove(os.path.join(topic, "ethene", "Props", staleProp))
+    with open(os.path.join(project, ".ecce-meta"), "a") as f:
+        f.write(META % ("exampleSet",
+                        "unfinished Bonding_in_hydrocarbons/ethene"))
+    result = apps.run(display, "organizer", windowTimeout=60, settle=60,
+                      env={"ECCE_NO_EXAMPLE_IMPORT": ""},
+                      inspect=lambda _d: complete("cut off"))
+    if result.crashed:
+        problems.append("cut off: the Organizer crashed (%s)" % result.signalName)
+    for want in (r"example progress: 1 of 2 - ",
+                 r"removing the half imported ethene"):
+        if not re.search(want, result.log or ""):
+            problems.append("cut off: not in the log: " + want)
+
+    # finished: what the user deletes now stays away
+    gone = os.path.join(topic, "ethene")
+    shutil.rmtree(gone)
+    result = apps.run(display, "organizer", windowTimeout=60, settle=20,
+                      env={"ECCE_NO_EXAMPLE_IMPORT": ""})
+    if os.path.exists(gone) or "example progress" in (result.log or ""):
+        problems.append("deleted: a calculation the user deleted came back")
+    untouched("deleted")
     return result
 
 
