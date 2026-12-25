@@ -36,7 +36,7 @@ import harness  # noqa: E402
 #  In front for this import only: this folder has a run_tests.py of its own.
 sys.path.insert(0, os.path.join(REPO, "tests", "gromacs_md"))
 import windows_script as ws  # noqa: E402
-sys.path.append(sys.path.pop(0))
+sys.path.remove(os.path.join(REPO, "tests", "gromacs_md"))
 from harness import say  # noqa: E402
 
 check = bo.check
