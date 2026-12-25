@@ -72,10 +72,8 @@ p['ES.Theory.MD.CoulombCutoff'] = p['ES.Theory.MD.VdwCutoff'] = cut
 if num(interaction('InteractionOption', 1)) == 0:
     p['ES.Theory.MD.Coulombtype'] = b'PME'
     p['ES.Theory.MD.PMEOrder'] = interaction('BSplineOrder', 4)
-    grid = interaction('GridDimensions', 8)
-    # The default 8 is NWChem's, not a choice; let grompp pick the spacing.
-    if num(grid) != 8:
-        p['ES.Theory.MD.FourierGrid'] = grid
+    # GridDimensions is NWChem's: the GROMACS editors don't show it, and ECCE guesses
+    # it from a structure that may not have its water yet.  grompp knows the box.
 else:
     p['ES.Theory.MD.Coulombtype'] = b'Reaction-Field'
 # Bonds crossing the boundary need periodic-molecules to stay whole.

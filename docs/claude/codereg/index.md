@@ -271,3 +271,4 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A structure change must not reset Theory Details values](structure-change-keeps-theory-values-1379.md) — Builder save wiped D3BJ/grid at the next editor save (#1379)
 - [A molecule stored from an XYZ has no residues, so Poses said "0 of 0 contacting" for every Docking example (#1414)](example-molecules-made-from-xyz-have-no-residues-1414.md) - regenerate with `redo_docking.py structure`; atom order and alternate locations must come back unchanged.
 - [GROMACS Prepare: what it settles in the PDB file before pdb2gmx (gaps, a chain cut by the cell ...) and what it only warns of](gromacs-prepare-what-it-settles-by-itself.md)
+- [The PME grid in an MD task is NWChem's; GROMACS inputs never carry it](gromacs-pme-grid-is-grompps-choice-1527.md)
