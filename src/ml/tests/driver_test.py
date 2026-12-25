@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""ecce-ml as the worker of ecce-mlp-driver.
+"""ECCE-ML inside ecce-mlp-driver (engine=ecce-ml).
 
-    worker_test.py DRIVER ECCE_ML DATA            small model of our own (ctest)
-    worker_test.py DRIVER ECCE_ML DATA PYTHON     the published model as well,
+    driver_test.py DRIVER ECCE_ML DATA            small model of our own (ctest)
+    driver_test.py DRIVER ECCE_ML DATA PYTHON     the published model as well,
         against mace-torch in that Python (set TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1)
 """
 import os
@@ -36,11 +36,11 @@ def check(what, good):
     failed += not good
 
 
-def run(worker, options, structure, env=None):
+def run(extra, options, structure, env=None):
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "a.mlpin"), "w") as f:
             f.write("mlp " + options + "\n" + structure)
-        return subprocess.run([driver, "a.mlpin"] + worker, cwd=d, env=dict(os.environ, **(env or {})),
+        return subprocess.run([driver, "a.mlpin"] + extra, cwd=d, env=dict(os.environ, **(env or {})),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=280).stdout.decode()
 
 
@@ -63,26 +63,26 @@ with tempfile.TemporaryDirectory() as d:
         silicon = f.read()
     direct = subprocess.run([program, os.path.join(folder, "macempa0mediummodel"), os.path.join(data, "silicon.xyz")],
                             stdout=subprocess.PIPE).stdout.decode()
-    text = run([program], "runtype=Energy model=medium-mpa-0 dtype=float64", silicon, env)
+    text = run([], "engine=ecce-ml runtype=Energy model=medium-mpa-0 dtype=float64", silicon, env)
     a = float(re.search(r"energy (\S+) eV", direct).group(1))
     b = numbers(text, "ECCE-MLP-FINAL\nenergy:", "\n")
     check("energy through the driver", b and abs(a - b[0]) < 1e-9)
     check("stress through the driver", "stress (kbar)" in text)
     check("references named", "arXiv:2401.00096" in text)
     for options in ("runtype=Geometry relax=cell steps=3", "runtype=MD mdsteps=5 every=1", "runtype=Vibration"):
-        text = run([program], options + " model=medium-mpa-0 dtype=float64", silicon, env)
+        text = run([], options + " engine=ecce-ml model=medium-mpa-0 dtype=float64", silicon, env)
         check(options, "ecce-mlp terminated normally" in text)
     none = {"ECCE_ML_MODELS": folder, "HOME": d, "XDG_CACHE_HOME": d}
-    text = run([program], "runtype=Energy model=large", silicon, none)
-    check("missing model named", "model large" in text and "Folders searched" in text and "terminated normally" not in text)
-    text = run([program], "runtype=Energy model=mace-mh-1", silicon, none)
+    text = run([], "engine=ecce-ml runtype=Energy model=large", silicon, none)
+    check("missing model named", "MACE_MPtrj_2022.9.model" in text and "releases/tag/mace_mp_0" in text and folder in text and "terminated normally" not in text)
+    text = run([], "engine=ecce-ml runtype=Energy model=mace-mh-1", silicon, none)
     check("unknown model named", "does not know the model mace-mh-1" in text and "Python environment" in text)
 
 if python:
     for name, structure, options in (("water", WATER, "optimizer=BFGS relax=atoms"),
                                      ("silicon", SILICON, "optimizer=BFGS relax=cell")):
         options = "runtype=Geometry model=medium-mpa-0 dtype=float64 fmax=0.001 " + options
-        one = run([program], options, structure)
+        one = run([], "engine=ecce-ml " + options, structure)
         two = run([python, runner], options, structure)
         energies = [numbers(t, "ECCE-MLP-FINAL\nenergy:", "\n") for t in (one, two)]
         frames = [numbers(t, r"ECCE-MLP-FRAME [^\n]*\nenergy:[^\n]*\n", "ECCE-MLP-ENDFRAME") for t in (one, two)]

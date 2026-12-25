@@ -10,7 +10,8 @@ The optimisers, cell relaxation, dynamics and vibrations are ECCE's own
 serves as its worker, which only runs the network: one request per
 structure over a pipe, energy, forces and stress back.  ecce-mlp-driver is
 looked for in $ECCE_MLP_DRIVER, next to this Python (ecce-mlp-setup builds it
-there) and on PATH.  engine=ase in the deck, ECCE_MLP_ENGINE=ase, or no driver
+there) and on PATH.  engine=ecce-ml in the deck: ECCE-ML inside the driver
+computes the potential, without Python.  engine=ase in the deck, ECCE_MLP_ENGINE=ase, or no driver
 found: the former ASE optimisers (kept as the reference the tests compare
 with; no MD).
 
@@ -307,6 +308,12 @@ def main():
         fail("runtype must be Energy, Geometry, Vibration or MD")
     engine = os.environ.get("ECCE_MLP_ENGINE") or opts.get("engine", "ecce")
     driver = find_driver() if engine != "ase" else None
+    if engine == "ecce-ml":  # computed in the driver; no Python packages
+        if not driver:
+            fail("engine=ecce-ml needs ecce-mlp-driver, which was not found "
+                 "(ECCE_MLP_DRIVER, PATH); it is part of an ECCE installation")
+        sys.stdout.flush()
+        os.execv(driver, [driver, sys.argv[1]])
     if driver:
         sys.stdout.flush()
         os.execv(driver, [driver, sys.argv[1], sys.executable,

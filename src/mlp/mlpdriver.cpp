@@ -9,8 +9,10 @@
 #include <map>
 #include <sstream>
 #include <stdexcept>
+#ifndef _WIN32
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 namespace mlp {
 
@@ -268,6 +270,7 @@ Result lennard_jones(const Structure& s, double sigma, double eps, double rc) {
   return r;
 }
 
+#ifndef _WIN32
 Worker::Worker(const std::vector<std::string>& argv, const Structure& s,
                const std::string& model, const std::string& dtype, const std::string& disp) {
   std::signal(SIGPIPE, SIG_IGN);
@@ -357,6 +360,7 @@ Result Worker::evaluate(const Structure& s) {
   }
   return r;
 }
+#endif
 
 double max_row_norm(const std::vector<double>& v) {
   double m = 0;

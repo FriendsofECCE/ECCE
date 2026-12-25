@@ -244,7 +244,7 @@ file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
 # build without ecce-qm, which downloads nothing, has no ecce-pw either.
 option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
 option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code" ${ECCE_BUILD_QM})
-option(ECCE_BUILD_ML "Build and test ecce-ml, which runs MACE models without PyTorch" ${ECCE_BUILD_QM})
+option(ECCE_BUILD_ML "Build, test and install ecce-ml, which runs MACE models without PyTorch" ${ECCE_BUILD_QM})
 option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
 option(ECCE_BUILD_SE "Build, test and install ecce-se, the built-in GFN2-xTB engine" ${ECCE_BUILD_QM})
 # Whether PW and MD are codes in the menus (#1189, #1181). A pack with "offer
@@ -1934,14 +1934,13 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_si_export.py
 
 # scripts/ecce-mlp (#728): gensub copies it into the run directory of an ML
 # Potential job, so it only has to exist on the client.  ecce-mlp-driver
-# (src/mlp) runs its optimisers and dynamics; its one-file source goes to
-# scripts/ for ecce-mlp-setup to compile on a machine without ECCE.
-if(UNIX)
-  add_subdirectory(src/mlp)
-  install(TARGETS ecce-mlp-driver ecce-sites RUNTIME DESTINATION bin COMPONENT client)
-  install(FILES ${CMAKE_BINARY_DIR}/src/mlp/ecce-mlp-driver.cpp
-          DESTINATION scripts COMPONENT client)
-endif()
+# (src/mlp) runs its optimisers and dynamics, with ECCE-ML (src/ml) inside; its
+# one-file source, without ECCE-ML, goes to scripts/ for ecce-mlp-setup to
+# compile on a machine without ECCE.
+add_subdirectory(src/mlp)
+install(TARGETS ecce-mlp-driver ecce-sites RUNTIME DESTINATION bin COMPONENT client)
+install(FILES ${CMAKE_BINARY_DIR}/src/mlp/ecce-mlp-driver.cpp
+        DESTINATION scripts COMPONENT client)
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-mlp
                  ${CMAKE_SOURCE_DIR}/scripts/ecce-mlp-setup
         DESTINATION scripts
@@ -9042,9 +9041,13 @@ endif()
 if(ECCE_BUILD_PW)
   add_subdirectory(src/pw)
 endif()
-# ecce-ml: MACE models without PyTorch (#955). Not installed yet: nothing calls it.
+# ecce-ml: MACE models without PyTorch (#955). ecce-mlp-driver has the same code
+# inside; the notice names mace and e3nn, from which formulas are derived.
 if(ECCE_BUILD_ML)
   add_subdirectory(src/ml)
+  install(TARGETS ecce-ml RUNTIME DESTINATION bin COMPONENT client)
+  install(FILES ${CMAKE_SOURCE_DIR}/src/ml/NOTICE.txt
+          DESTINATION doc/licenses RENAME ecce-ml-NOTICE.TXT COMPONENT client)
 endif()
 if(ECCE_OFFER_PW)
   install(TARGETS ecce-pw RUNTIME DESTINATION bin COMPONENT client)
@@ -9222,6 +9225,9 @@ if(TARGET ecce-qm)
 endif()
 if(TARGET ecce-md)
   list(APPEND ECCE_COMMAND_WRAPPERS ecce-md=bin/ecce-md)
+endif()
+if(TARGET ecce-ml)
+  list(APPEND ECCE_COMMAND_WRAPPERS ecce-ml=bin/ecce-ml)
 endif()
 if(TARGET ecce-se AND ECCE_OFFER_SE)
   list(APPEND ECCE_COMMAND_WRAPPERS ecce-se=bin/ecce-se)

@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "evaluator.hpp"
-#include "worker.hpp"
+#include "published.hpp"
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -25,15 +25,6 @@ using namespace eccml;
 
 namespace {
 
-const char* const kSymbols[] = {
-    "X",  "H",  "He", "Li", "Be", "B",  "C",  "N",  "O",  "F",  "Ne", "Na", "Mg", "Al", "Si", "P",  "S",  "Cl", "Ar", "K",
-    "Ca", "Sc", "Ti", "V",  "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br", "Kr", "Rb", "Sr", "Y",
-    "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd", "In", "Sn", "Sb", "Te", "I",  "Xe", "Cs", "Ba", "La", "Ce", "Pr",
-    "Nd", "Pm", "Sm", "Eu", "Gd", "Tb", "Dy", "Ho", "Er", "Tm", "Yb", "Lu", "Hf", "Ta", "W",  "Re", "Os", "Ir", "Pt", "Au",
-    "Hg", "Tl", "Pb", "Bi", "Po", "At", "Rn", "Fr", "Ra", "Ac", "Th", "Pa", "U",  "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es",
-    "Fm", "Md", "No", "Lr", "Rf", "Db", "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn", "Nh", "Fl", "Mc", "Lv", "Ts", "Og"};
-constexpr int kElements = int(sizeof kSymbols / sizeof *kSymbols);
-
 const char kUsage[] =
     "ecce-ml MODEL FILE.xyz [options]\n"
     "Energy, forces and stress of a structure from a MACE model file, as PyTorch wrote it.\n"
@@ -43,7 +34,7 @@ const char kUsage[] =
     "  --threads N    processor cores to use (default: all)\n"
     "  --energy       the energy only\n"
     "  --repeat N     compute N times and print the time of one\n"
-    "ecce-ml --worker    answers ecce-mlp-driver (optimisation, dynamics, vibrations)\n";
+    "Optimisation, dynamics and vibrations: ecce-mlp-driver, with engine=ecce-ml in its input.\n";
 
 std::string quoted(const std::string& line, const std::string& key) {
   const size_t at = line.find(key + "=\"");
@@ -87,7 +78,6 @@ Structure readXyz(const std::string& path) {
 
 int run(const std::vector<std::string>& argv) {
   const int argc = int(argv.size());
-  if (argc == 2 && argv[1] == "--worker") return runWorker();
   std::vector<std::string> files;
   bool single = false, gradient = true;
   int repeat = 1;
@@ -124,7 +114,7 @@ int run(const std::vector<std::string>& argv) {
   std::printf("energy %.10f eV\n", r.energy);
   if (!gradient) return 0;
   std::printf("forces eV/Angstrom\n");
-  for (size_t k = 0; k < s.z.size(); ++k) std::printf("%-2s %16.10f %16.10f %16.10f\n", kSymbols[s.z[k]], r.forces[k][0], r.forces[k][1], r.forces[k][2]);
+  for (size_t k = 0; k < s.z.size(); ++k) std::printf("%-2s %16.10f %16.10f %16.10f\n", symbolOf(s.z[k]), r.forces[k][0], r.forces[k][1], r.forces[k][2]);
   if (s.periodic[0] && s.periodic[1] && s.periodic[2]) {
     std::printf("stress eV/Angstrom^3 (positive: the crystal wants to shrink)\n");
     for (const auto& v : r.stress) std::printf("   %16.10f %16.10f %16.10f\n", v[0], v[1], v[2]);
@@ -148,11 +138,6 @@ std::vector<std::string> arguments(int argc, char** argv) {
 }
 
 }  // namespace
-
-int eccml::atomicNumber(const std::string& symbol) {
-  for (int e = 1; e < kElements; ++e) if (symbol == kSymbols[e]) return e;
-  return 0;
-}
 
 int main(int argc, char** argv) {
   try {

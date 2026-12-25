@@ -89,8 +89,8 @@ licence goes into the package.
 
 No file of theirs is here. ecce-ml (`src/ml`) evaluates their models with code of
 its own; some formulas and constants are derived from mace-torch 0.3.17 and e3nn
-0.4.4, both MIT: `src/ml/NOTICE.txt`. Not installed yet: when ecce-ml is, the
-notice goes into the package.
+0.4.4, both MIT: `src/ml/NOTICE.txt`, installed as
+`doc/licenses/ecce-ml-NOTICE.TXT`.
 
 ## GFN2-xTB numbers (src/xtb/data.inc)
 

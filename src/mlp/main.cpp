@@ -1,8 +1,9 @@
-// ecce-mlp-driver <deck> [python ecce-mlp.py | ecce-ml]
+// ecce-mlp-driver <deck> [python ecce-mlp.py]
 //
 // Runs an ecce-mlp deck (see scripts/ecce-mlp) with ECCE's own optimisers
-// and dynamics; scripts/ecce-mlp starts it with its own interpreter and path
-// so that the worker it spawns is the same script.  ECCE_MLP_MOCK=lj uses
+// and dynamics.  engine=ecce-ml in the deck: ECCE-ML computes the potential in
+// this process, without Python.  Otherwise scripts/ecce-mlp starts the driver
+// with its own interpreter and path, so that the worker is the same script.  ECCE_MLP_MOCK=lj uses
 // the built-in Lennard-Jones and needs no Python at all.  The output is
 // what scripts/parsers/mlp.desc reads.
 #include <chrono>
@@ -18,6 +19,9 @@
 #include <string>
 
 #include "mlpdriver.hpp"
+#ifdef ECCE_MLP_WITH_ML
+#include "published.hpp"
+#endif
 
 namespace {
 
@@ -72,10 +76,47 @@ void frame_block(int index, const mlp::Structure& s, double energy, double time_
   say("ECCE-MLP-ENDFRAME");
 }
 
+#ifdef ECCE_MLP_WITH_ML
+// The published model of the deck; "s" gives the elements and whether the
+// structure is a crystal.
+eccml::Published open_native(const mlp::Structure& s) {
+  if (opt("dispersion", "off") == "on")
+    throw std::runtime_error("ECCE-ML has no D3 dispersion. Clear that setting, or select \"Python environment\" as the program.");
+  const std::string precision = opt("dtype", "float32");
+  if (precision != "float32" && precision != "float64") throw std::runtime_error("dtype must be float32 or float64");
+  std::vector<int> z;
+  for (const std::string& symbol : s.symbols) {
+    z.push_back(eccml::atomicNumber(symbol));
+    if (!z.back()) throw std::runtime_error("unknown element: " + symbol);
+  }
+  return eccml::openPublished(opt("model", "medium-mpa-0"), precision == "float32", z);
+}
+
+mlp::Result native(eccml::Evaluator& e, const mlp::Structure& s) {
+  eccml::Structure t;
+  for (int a = 0; a < s.natoms(); ++a) {
+    t.z.push_back(eccml::atomicNumber(s.symbols[a]));
+    t.x.push_back({s.pos[3 * a], s.pos[3 * a + 1], s.pos[3 * a + 2]});
+  }
+  if (s.periodic) {
+    t.periodic = {{true, true, true}};
+    for (int i = 0; i < 9; ++i) t.cell[i / 3][i % 3] = s.cell[i];
+  }
+  const eccml::Result q = e.compute(t, true);
+  mlp::Result r;
+  r.energy = q.energy;
+  for (const auto& f : q.forces) r.forces.insert(r.forces.end(), f.begin(), f.end());
+  r.has_stress = s.periodic;
+  const auto& v = q.stress;
+  if (s.periodic) r.stress = {v[0][0], v[1][1], v[2][2], v[1][2], v[0][2], v[0][1]};
+  return r;
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 2 || argc > 4) fail("usage: ecce-mlp-driver <deck> [python ecce-mlp.py | ecce-ml]");
+  if (argc < 2 || argc > 4) fail("usage: ecce-mlp-driver <deck> [python ecce-mlp.py]");
   std::ifstream in(argv[1]);
   if (!in) fail(std::string("cannot read ") + argv[1]);
   std::string first, body, line;
@@ -134,7 +175,13 @@ int main(int argc, char** argv) {
   };
 
   const char* mock = std::getenv("ECCE_MLP_MOCK");
+#ifndef _WIN32
   std::unique_ptr<mlp::Worker> worker;
+#endif
+#ifdef ECCE_MLP_WITH_ML
+  eccml::Published ml;
+#endif
+  const bool in_process = opt("engine", "ecce") == "ecce-ml";
   mlp::Evaluator eval;
   std::string name, version, licence, weights = "-";
   if (mock && std::string(mock) == "lj") {
@@ -142,8 +189,27 @@ int main(int argc, char** argv) {
     name = "mock (Lennard-Jones, built in)";
     version = "ecce-mlp-driver";
     licence = "none (test calculator)";
+  } else if (in_process) {
+#ifdef ECCE_MLP_WITH_ML
+    say("Loading the model %s", opt("model", "medium-mpa-0").c_str());
+    try {
+      ml = open_native(s);
+    } catch (const std::exception& e) {
+      fail(e.what());
+    }
+    eval = [&](const mlp::Structure& t) { return native(*ml.evaluator, t); };
+    name = "MACE " + opt("model", "medium-mpa-0"), version = "ECCE-ML 1.0", licence = ml.licence,
+    weights = ml.folder;
+#else
+    fail("this ecce-mlp-driver was built without ECCE-ML (engine=ecce-ml). It is part of an ECCE "
+         "installation on the machine that runs the calculation; the driver that ecce-mlp-setup builds "
+         "works with the Python environment only.");
+#endif
   } else {
-    if (argc < 3) fail("the potential needs a worker: ecce-mlp-driver <deck> <python> <ecce-mlp.py>, or <deck> <ecce-ml>");
+#ifdef _WIN32
+    fail("the Python environment cannot be used on Windows. Select \"ECCE-ML (included)\" as the program.");
+#else
+    if (argc < 3) fail("the potential needs a worker: ecce-mlp-driver <deck> <python> <ecce-mlp.py>, or engine=ecce-ml in the deck");
     std::vector<std::string> command(argv + 2, argv + argc);
     command.push_back("--worker");
     // Loading takes from seconds to minutes; without a line the run looks dead.
@@ -157,9 +223,15 @@ int main(int argc, char** argv) {
     eval = [&](const mlp::Structure& t) { return worker->evaluate(t); };
     name = worker->name, version = worker->version, licence = worker->licence,
     weights = worker->weights;
+#endif
   }
 
   say("ecce-mlp 1.0");
+  if (in_process) {
+    say("ECCE-ML uses the MACE potentials [1]; the MACE-MP models are described in [2].");
+    say("  [1] I. Batatia, D. P. Kovacs, G. N. C. Simm, C. Ortner, G. Csanyi, Adv. Neural Inf. Process. Syst. 35 (2022).");
+    say("  [2] I. Batatia et al., arXiv:2401.00096.");
+  }
   say("Model:        %s", name.c_str());
   say("Version:      %s", version.c_str());
   say("Licence:      %s", licence.c_str());
@@ -192,7 +264,7 @@ int main(int argc, char** argv) {
   if (runtype == "Vibration")
     say("Hessian:      central differences of the forces, step %g A, %d force calls", delta,
         6 * s.natoms());
-  if (weights != "-") say("Weights:      cached in %s", weights.c_str());
+  if (weights != "-") say("Weights:      %s %s", in_process ? "in" : "cached in", weights.c_str());
   say("Note:         energies are for screening, not for reporting.");
   say("%s", "");
 
@@ -314,7 +386,9 @@ int main(int argc, char** argv) {
   if (runtype == "MD" && !stopped.empty())
     say("ecce-mlp: STOPPED: the %s was reached; the last structure is kept.", stopped.c_str());
   say("Total energy: %.8f eV (%.8f Hartree)", result.energy, result.energy * EV_TO_HARTREE);
+#ifndef _WIN32
   worker.reset();
+#endif
   say("ecce-mlp terminated normally");
   return 0;
 }

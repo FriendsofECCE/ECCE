@@ -1,8 +1,8 @@
 // ECCE's driver for machine-learned potentials (#728): optimisers (FIRE,
 // BFGS), cell relaxation, molecular dynamics and finite-difference
 // vibrations around an energy/force/stress evaluator.  The evaluator is a
-// Python worker that only runs the network (mace-torch), or the built-in
-// Lennard-Jones used by the tests.  No wx and no third-party code, so the
+// Python worker that only runs the network (mace-torch), ECCE-ML (src/ml,
+// linked in where it is built), or the Lennard-Jones used by the tests.  No wx and no third-party code, so the
 // whole driver can be compiled on a cluster by ecce-mlp-setup.
 #pragma once
 #include <array>
@@ -44,6 +44,7 @@ double mass_of(const std::string& symbol);  // ASE's table; throws if unknown
 // shift, so the two give the same numbers; for the tests only.
 Result lennard_jones(const Structure& s, double sigma = 2.5, double eps = 0.1, double rc = 8.0);
 
+#ifndef _WIN32
 // The Python worker: started once, then one request per structure.
 class Worker {
  public:
@@ -60,6 +61,7 @@ class Worker {
   FILE* from_ = nullptr;
   std::string read_line();
 };
+#endif
 
 // Largest per-row force norm, the convergence measure ASE uses.
 double max_row_norm(const std::vector<double>& v);
