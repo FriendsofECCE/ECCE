@@ -2,7 +2,7 @@
 type: rule
 title: "The configuration file (Save/Load Configuration...): a new setting of Register Machines must be carried, under moreSettings, with version 3 unchanged"
 area: codereg
-paths: [include/tdat/SharedConfiguration.H, src/tdat/resources/SharedConfiguration.C, src/util/genutil/JsonConfigurationProfile.C, packaging/dataserver/tui/ecce_server_tui/profiles.py, tests/queues/machine_profile_test.py, src/wxgui/wxdialogs/GlobalPrefs.C]
+paths: [include/tdat/SharedConfiguration.H, src/tdat/resources/SharedConfiguration.C, src/util/genutil/JsonConfigurationProfile.C, packaging/dataserver/tui/ecce_server_tui/profiles.py, tests/queues/machine_profile_test.py, src/wxgui/wxdialogs/GlobalPrefs.C, include/dsm/PersonalSettings.H, src/dsm/xml/PersonalSettings.C, src/wxgui/wxdialogs/PersonalSettingsDialog.C, src/dsm/xml/MachinePreferences.C]
 issues: [1286]
 ---
 - `SharedConfiguration::collect/apply` do the work, without windows;
@@ -21,3 +21,8 @@ issues: [1286]
 - Secrets, the user's names and the project are filtered in `collect`, which
   reports what it left out, and `save` refuses what `shareable()` refuses.
   `$account` in a request line is a placeholder and stays.
+- What is personal is asked after loading (`PersonalSettings`), also stored
+  after **Later**: a new `MachinePreferences` entry holds the local user name,
+  so skipping `store` would log in to the cluster with that name.
+- `PersonalSettings::rows` comes after `apply`: only then is the machine
+  registered, and `isOptionSupported` answers false for one that is not.

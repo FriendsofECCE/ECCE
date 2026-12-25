@@ -337,6 +337,14 @@ def personal(tmp, build):
           "a machine without projects does not ask for one: %s" % got)
 
 
+def words():
+    """The window says machines, and one line each on Merge and Replace."""
+    text = open(source("src", "wxgui", "wxdialogs", "GlobalPrefs.C"), encoding="utf-8").read()
+    check("ompute resource" not in text, "no 'compute resources' in Preferences")
+    check('"%d machine", "%d machines"' in text, "the machines are counted")
+    check('_("Merge: ' in text and '_("Replace: ' in text, "Merge and Replace are explained")
+
+
 def main():
     ap = argparse.ArgumentParser()
     buildtree.add_argument(ap)
@@ -346,6 +354,7 @@ def main():
         print("SKIP: no sharedconfig")
         return 77
     compare(tool)
+    words()
     fill(build)
     tmp = tempfile.mkdtemp(prefix="ecce-profile-")
     try:
