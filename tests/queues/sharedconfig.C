@@ -5,9 +5,14 @@
 //   -load FILE merge|replace
 //   -fill PATTERN USER ACCOUNT
 //   -queue MACHINE QUEUE          the queue as ECCE reads it
+//   -answers FILE [MACHINE.user=V | .project= | .dir= | MACHINE.share=]...
+//                                 what is asked after loading FILE, the
+//                                 answers in order, and what is stored
 #include <cstring>
 #include <iostream>
 
+#include "dsm/MachinePreferences.H"
+#include "dsm/PersonalSettings.H"
 #include "tdat/Queue.H"
 #include "tdat/QueueMgr.H"
 #include "tdat/RefMachine.H"
@@ -16,6 +21,53 @@
 using std::cout;
 using std::string;
 using std::vector;
+
+static void show(const char* what, const vector<PersonalSettings::Row>& rows)
+{
+  for (const PersonalSettings::Row& r : rows)
+    cout << what << ' ' << r.machine << '|' << r.username << '|' << r.project
+         << '|' << r.runDirectory << '|' << (r.asksProject ? "project" : "")
+         << '\n';
+}
+
+static int answers(int argc, char** argv)
+{
+  JsonConfigurationProfile::Profile profile;
+  string error;
+  if (!JsonConfigurationProfile::load(argv[2], profile, error)) {
+    std::cerr << "FAIL " << error << '\n';
+    return 1;
+  }
+  vector<PersonalSettings::Row> rows = PersonalSettings::rows(profile);
+  show("ASK", rows);
+  for (int i = 3; i < argc; ++i) {
+    const string arg = argv[i];
+    const size_t dot = arg.find('.'), eq = arg.find('=');
+    const string field = arg.substr(dot + 1, eq - dot - 1);
+    const string value = arg.substr(eq + 1);
+    for (size_t k = 0; k < rows.size(); ++k) {
+      if (rows[k].machine != arg.substr(0, dot)) continue;
+      if (field == "user") rows[k].username = value;
+      if (field == "project") rows[k].project = value;
+      if (field == "dir") {
+        rows[k].runDirectory = value;
+        rows[k].ownDirectory = !value.empty();
+      }
+      PersonalSettings::fillDirectory(rows[k]);
+      if (field == "share") PersonalSettings::share(rows, k);
+    }
+  }
+  PersonalSettings::store(rows);
+  MachinePreferences::refresh(true);   // read back from the file
+  for (const PersonalSettings::Row& r : rows) {
+    const MachinePreferences* p = MachinePreferences::lookup(r.machine);
+    cout << "STORED " << r.machine << '|' << p->getUsername() << '|'
+         << p->getAllocationAccount() << '|' << p->getRemoteDirectory() << '\n';
+  }
+  for (const string& m : PersonalSettings::missing(rows))
+    cout << "MISSING " << m << '\n';
+  return 0;
+}
 
 int main(int argc, char** argv)
 {
@@ -27,6 +79,7 @@ int main(int argc, char** argv)
       cout << "code " << k << '\n';
     return 0;
   }
+  if (argc >= 3 && !strcmp(argv[1], "-answers")) return answers(argc, argv);
   if (argc == 6 && !strcmp(argv[1], "-save")) {
     SharedConfiguration::Personal own;
     own.username = argv[3];

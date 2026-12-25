@@ -6735,7 +6735,9 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(configdump PRIVATE eccetdat ecceutil)
   # tests/queues/sharedconfig: Preferences > Save/Load Configuration... .
   add_executable(sharedconfig tests/queues/sharedconfig.C)
-  target_link_libraries(sharedconfig PRIVATE eccetdat ecceutil)
+  target_link_libraries(sharedconfig PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+    ${XercesC_LIBRARIES})
   # tests/queues/configedit: ConfigFile, MachineConfigDraft and MiniJson.
   add_executable(configedit tests/queues/configedit.C)
   target_link_libraries(configedit PRIVATE eccetdat ecceutil)

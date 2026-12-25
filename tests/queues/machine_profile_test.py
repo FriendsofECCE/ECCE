@@ -282,6 +282,61 @@ def fill(build):
     check(f("/scratch/USERS/x", "anna", "") == "/scratch/USERS/x", "USERS is not USER")
 
 
+def personal(tmp, build):
+    """What the file leaves to the person: asked, filled in, stored, missing."""
+    path = os.path.join(tmp, "two.json")
+    teacher = Site(tmp, build, "teacher2", True)
+    write(os.path.join(teacher.prefs, "MyMachines"),
+          MACHINES + MACHINES.replace("cluster\t", "gpu\t", 1))
+    teacher.run("sharedconfig", "-save", path, "tteacher", "proj42", "/proj/proj42/tteacher/ecce")
+
+    def ask(name, *answers, **kw):
+        student = Site(tmp, build, name, False)
+        student.env["USER"] = student.env["LOGNAME"] = "localname"
+        r = student.run("sharedconfig", "-load", path, "merge")
+        if kw.get("prefs"):
+            write(os.path.join(student.prefs, "MachPrefs"), kw["prefs"])
+        r = student.run("sharedconfig", "-answers", path, *answers)
+        check(r.returncode == 0, "%s: %s" % (name, r.stdout[-300:]))
+        return student, [l for l in r.stdout.splitlines()
+                         if l.split(" ")[0] in ("ASK", "STORED", "MISSING")]
+
+    student, got = ask("nothing")
+    check("ASK cluster||||project" in got and "ASK gpu||||project" in got,
+          "a new user is asked, and the local name is not assumed: %s" % got)
+    check("STORED cluster|||" in got and "STORED gpu|||" in got, "empty stays empty: %s" % got)
+    check("MISSING cluster: user name, project, run directory" in got, "what is missing is named: %s" % got)
+
+    student, got = ask("one", "cluster.user=anna", "cluster.project=p7")
+    check("STORED cluster|anna|p7|/proj/p7/anna/ecce" in got and "STORED gpu|||" in got,
+          "the pattern is filled in, the other machine is left alone: %s" % got)
+    check(not any(l.startswith("MISSING cluster") for l in got), "nothing is missing there: %s" % got)
+
+    student, got = ask("noproject", "cluster.user=anna")
+    check("STORED cluster|anna||" in got and "MISSING cluster: project, run directory" in got,
+          "no path with a word of the pattern in it: %s" % got)
+
+    student, got = ask("shared", "cluster.user=anna", "cluster.project=p7", "cluster.share=")
+    check("STORED gpu|anna|p7|/proj/p7/anna/ecce" in got, "one set of answers for the host: %s" % got)
+
+    student, got = ask("typed", "cluster.dir=/home/a|b/x ", "cluster.user=anna", "cluster.project=p7")
+    check("STORED cluster|anna|p7|/home/ab/x" in got, "a typed directory stays: %s" % got)
+
+    student, got = ask("known", prefs="cluster:\tanna|ssh||/work/anna||p1|\ngpu:\tbo|ssh||||p2|\n")
+    check("ASK cluster|anna|p1|/work/anna|" in "\n".join(got) and any(l.startswith("ASK gpu|bo|p2|") for l in got),
+          "what is stored is shown: %s" % got)
+
+    raw = json.load(open(path))
+    raw["computeResources"][0]["runDirectory"] = "/scratch/USER"
+    raw["computeResources"][0]["allocationAccounts"] = 0
+    first = raw["computeResources"][0]["name"]
+    write(path, json.dumps(raw))
+    student, got = ask("plain", first + ".user=anna")
+    check("STORED %s|anna||/scratch/anna" % first in got and
+          not any(l.startswith("MISSING " + first) for l in got) and "ASK %s||||" % first in got,
+          "a machine without projects does not ask for one: %s" % got)
+
+
 def main():
     ap = argparse.ArgumentParser()
     buildtree.add_argument(ap)
@@ -296,6 +351,7 @@ def main():
     try:
         roundtrip(tmp, build)
         secrets(tmp, build)
+        personal(tmp, build)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("%d failure(s)" % len(failures))
