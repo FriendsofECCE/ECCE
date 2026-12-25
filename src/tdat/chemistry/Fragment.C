@@ -6870,13 +6870,18 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         i6[6] = '\0';
         TAtm* atm;
         Residue* res = (Residue*)0;
+        //  A model read into a fragment that already holds atoms is appended,
+        //  so this block's records belong to the atoms from `offset` on.  Read
+        //  from 0 they renamed and re-chained the atoms that were already
+        //  there and left the new ones without a residue (found in review).
         p_chains.clearChainID();
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             blankPastEnd(bufStore);
             char* buf = bufStore.data();
             cptr = buf;
-            atm = p_atoms[index];
+            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             coupling = cptr[0];
             cptr += 2;
             strncpy(a4,cptr,4);
@@ -6933,7 +6938,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            atm = p_atoms[index];
+            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             // Trailing blanks are column padding, not part of the suffix.
             string suffix = buf;
             suffix.erase(suffix.find_last_not_of(" \t\r") + 1);
@@ -6952,7 +6958,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
             cptr = buf;
-            atm = p_atoms[index];
+            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             if (strlen(cptr) >= 9) {
               strncpy(a9,cptr,9);
               atm->partialCharge(atof(a9));
@@ -6993,7 +7000,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
             cptr = buf;
-            atm = p_atoms[index];
+            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             strncpy(a5,cptr,5);
             atm->atomType(a5);
             cptr += 5;
@@ -7021,7 +7029,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            atm = p_atoms[index];
+            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             atm->setMass(atof(buf));
           }
         }
@@ -7031,7 +7040,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            atm = p_atoms[index];
+            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             tbuf = buf;
             if (STLUtil::compareString(tbuf,"quantum") == 0) {
               atm->setBehaviorType(TAtm::QUANTUM);

@@ -3102,6 +3102,13 @@ foreach(_m native oracle bridge geometry orders)
     ${CMAKE_SOURCE_DIR}/tests/dock/structure_formats.py ${_m}
     $<TARGET_FILE:dockread_dump> ${CMAKE_SOURCE_DIR}/tests/dock/formats)
 endforeach()
+# An MVM model read into a fragment that already holds atoms keeps every
+# atom's own residue, name and mass (#1320 review).
+add_executable(mvm_append_test tests/tdat/mvm_append_test.C)
+target_link_libraries(mvm_append_test PRIVATE eccetdat ecceutil)
+add_test(NAME mvm_append COMMAND mvm_append_test)
+set_tests_properties(mvm_append PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 add_executable(structure_fragment_test tests/dock/structure_fragment_test.C)
 target_link_libraries(structure_fragment_test PRIVATE eccetdat ecceutil)
 add_test(NAME structure_fragment COMMAND structure_fragment_test
