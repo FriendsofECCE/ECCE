@@ -51,14 +51,16 @@ class Picture(object):
                               "--layout"] + list(extra), env=env, text=True,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.log, self.boxes, self.turned, self.edge = run.stdout, {}, None, None
-        self.ok = run.returncode == 0
+        self.ok, self.title = run.returncode == 0, ""
         for line in run.stdout.splitlines():
             f = line.split()
             if len(f) == 2 and f[0] == "turned":
                 self.turned = f[1] == "1"
+            elif f and f[0] == "title":
+                self.title = " ".join(f[1:])
             elif len(f) == 2 and f[0] == "edge":
                 self.edge = float(f[1])
-            elif f and f[0] in ("frame", "xtick", "ytick", "legend", "label") and len(f) >= 5:
+            elif f and f[0] in ("frame", "xtick", "ytick", "legend", "side", "label") and len(f) >= 5:
                 name = f[1] if f[0] == "label" else f[0]
                 self.boxes.setdefault(f[0], []).append((name, tuple(int(n) for n in f[-4:])))
 
@@ -124,6 +126,15 @@ def main():
             x, y, w, h = p.frame()
             check(len(xs) >= 5 and w == 400 - 62 - 120, "ethene: a tick at every Angstrom, the "
                   "map as wide as before", (xs, w))
+            #  The panel's own size on a 1366 x 768 screen.
+            p = shot("low", COMPACT, (385, 240), "--mo", "homo", "--sum")
+            side = [b for _, b in p.boxes.get("side", [])]
+            check(p.ok and len(side) >= 4 and all(b[1] + b[3] <= 240 for b in side),
+                  "385 x 240: the level names end inside the panel", side)
+            check(p.title.startswith("MO ") and "\u2026" not in p.title and
+                  "..." not in p.title and "not degenerate" in p.log,
+                  "385 x 240: the title is whole, one orbital is not called a set",
+                  (p.title, p.log[-600:]))
     except xdisplay.DisplayUnavailable as why:
         print("SKIP: %s" % why)
         return 77

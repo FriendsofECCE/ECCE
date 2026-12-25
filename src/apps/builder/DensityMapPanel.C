@@ -265,6 +265,8 @@ void DensityMapPanel::build()
   p_mo = new wxSpinCtrl(p_body, ID_MO, "1", wxDefaultPosition, wxSize(110, -1),
                         wxSP_ARROW_KEYS, 1, std::max(1, ok ? p_eval->orbitals(false) : 1),
                         std::max(1, ok ? p_eval->homo() : 1));
+  //  The text given to the constructor wins over its initial value.
+  p_mo->SetValue(std::max(1, ok ? p_eval->homo() : 1));
   p_mo->SetMinSize(wxSize(110, -1));   // narrower hides the + button
   p_spin = new wxChoice(p_body, ID_SPIN);
   p_spin->Append("alpha");
