@@ -12,8 +12,9 @@ random, a third of them distorted, and linear ones and single atoms besides.
 The group and the coordinates of every atom must agree. The undistorted ones
 also go through Find, Clean, irreducible fragment and Generate in both
 versions: same atoms, and the C++ may change no distance that the Fortran keeps.
-getfrag is the Fortran one in both, as in ECCE; it chooses among equivalent
-atoms by the last digit of their coordinates, so the order is not compared.
+getfrag chooses among equivalent atoms by the last digit of their coordinates,
+which the two Cleans do not share, so there the order is not compared. On the
+same input both must keep the same atoms: compare_getfrag().
 
 One difference is wanted: when three equal moments of inertia give no axes, the
 Fortran answers C1 and leaves two atoms moved outwards by 1 %, from its search.
@@ -234,10 +235,7 @@ def chain(a, atoms, group, xyz, suffix, directory):
         return None   # a group without operations, such as D1D
     now = [[t, z, p] for (t, z, _), p in zip(now, S.parse_output("cleansym", out)["xyz"])]
     clean = [p for _, _, p in now]
-    # The Fortran getfrag has no table for D7H, D8D and the like.
-    getfrag = (program(a.fortran, "getfrag") if group in GROUPS
-               else program(a.cpp, "getfrag_cpp"))
-    rc, out = run(getfrag, deck(now, 0.01, group))
+    rc, out = run(program(directory, "getfrag" + suffix), deck(now, 0.01, group))
     if rc:
         return None
     kept = [now[i - 1] for i in S.parse_output("getfrag", out)["idx"]]
