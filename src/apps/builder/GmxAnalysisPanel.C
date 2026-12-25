@@ -142,6 +142,8 @@ bool GmxAnalysisPanel::isRelevant(IPropCalculation *propCalc) const
 {
   MdTask *md = dynamic_cast<MdTask*>(propCalc);
   MdAnalysisRun::Offer offer;
+  // mdanalysis works in nm and ps: it has no reading of a run in reduced units.
+  if (propCalc && propCalc->getProperty("LJTEVEC")) return false;
   return (md && md->getApplicationType() == ResourceDescriptor::AT_GROMACS) ||
          offerOf(propCalc, offer);
 }

@@ -11,8 +11,7 @@ issues: [1519]
 - **Reduced numbers carry no physical unit.** `System::kb`, `bar` and
   `density_unit` are 1 then, and `output.cpp` replaces the unit words of its
   formats. New code must use these members, not the constants of `units.hpp`.
-  A reader that looks for "kJ/mol" finds "epsilon"; ECCE's own does not read a
-  run of beads yet.
+  A reader that looks for "kJ/mol" finds "epsilon".
 - `BeadTerm` adds the repulsion of bonded pairs with the bond, and the list
   leaves them out (`exclude 1`), as LAMMPS does with `special_bonds fene`. So
   "bonds" in the output holds only the FENE part, "lj" all repulsion.
@@ -33,3 +32,8 @@ issues: [1519]
   and 1.097 at 0.005; melt 0.996 for 1 at 0.005 and 0.999 at 0.0025. The kinetic
   part of the pressure follows: melt 5.066(2) against 5.072(3) of LAMMPS at 0.005,
   5.064(4) against 5.062(3) at 0.0025.
+- In ECCE they are theories (`KremerGrest`, `CookeLipid`), as in LAMMPS, for the run type
+  dialog knows the theory but no setting of Theory Details. `eccemd_beads.py` is a file of
+  its own: `lammps_beads.py` belongs to the LAMMPS pack, which may be missing.
+- A row of a reduced run ends with the number of beads, a whole number. `eccemd.desc` tells
+  the two kinds of rows apart by that; a new column goes before it.

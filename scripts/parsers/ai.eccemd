@@ -140,22 +140,21 @@ class EcceMd(Generator):
         """The settings of a run of beads, all in reduced units."""
         if self.value('RunType') != b'Molecular Dynamics':
             self.refuse('beads take the run type Molecular Dynamics only')
-        key = 'ES.Theory.ECCEMD.'
         self.placed = []
         if self.value('Theory') == b'KremerGrest':
-            self.molecule, self.length = 'polymer', self.count(key + 'ChainLength', '20', 'the number of beads per chain')
-            self.number = self.count(key + 'Chains', '50', 'the number of chains')
+            self.molecule, self.length = 'polymer', self.count('ES.Theory.ECCEMD.ChainLength', '20', 'the number of beads per chain')
+            self.number = self.count('ES.Theory.ECCEMD.Chains', '50', 'the number of chains')
             if self.length < 2:
                 self.refuse('a chain needs at least 2 beads')
-            self.density = self.positive(key + 'BeadDensity', '0.85', 'the bead density')
+            self.density = self.positive('ES.Theory.ECCEMD.BeadDensity', '0.85', 'the bead density')
             shortest = (self.number * self.length / self.density) ** (1 / 3)
         else:
             self.molecule, self.length = 'lipid', 3
-            self.number = self.count(key + 'Lipids', '164', 'the number of lipids')
-            edge = self.positive(key + 'LipidBoxEdge', '10.0', 'the box edge')
-            height = self.positive(key + 'LipidBoxHeight', '16.0', 'the box height')
+            self.number = self.count('ES.Theory.ECCEMD.Lipids', '164', 'the number of lipids')
+            edge = self.positive('ES.Theory.ECCEMD.LipidBoxEdge', '10.0', 'the box edge')
+            height = self.positive('ES.Theory.ECCEMD.LipidBoxHeight', '16.0', 'the box height')
             self.box, shortest = [edge, edge, height], min(edge, height)
-            start = self.choice(key + 'LipidStart', 'random places', ('random places', 'ready bilayer'))
+            start = self.choice('ES.Theory.ECCEMD.LipidStart', 'random places', ('random places', 'ready bilayer'))
             if start == 'ready bilayer':
                 area = edge * edge / ((self.number + 1) // 2)
                 if area < eccemd_beads.LEAST_AREA or height < eccemd_beads.LEAST_HEIGHT:
@@ -172,19 +171,18 @@ class EcceMd(Generator):
                 shortest, least))
 
     def bead_run(self):
-        key = 'ES.Runtype.ECCEMD.'
-        steps = self.count(key + 'Steps', '50000', 'the number of steps')
+        steps = self.count('ES.Runtype.ECCEMD.Steps', '50000', 'the number of steps')
         settle = steps // 5
-        temperature = self.positive(key + 'ReducedTemperature', '1.1' if self.molecule == 'lipid' else '1.0', 'the temperature')
+        temperature = self.positive('ES.Runtype.ECCEMD.ReducedTemperature', '1.1' if self.molecule == 'lipid' else '1.0', 'the temperature')
         return ['runtype md', 'ensemble nvt', 'temperature ' + num(temperature),
-                'thermostat langevin', 'thermostat_tau ' + num(self.positive(key + 'ReducedDamp', '2.0', 'the thermostat time')),
-                'timestep ' + num(self.positive(key + 'ReducedTimeStep', '0.005', 'the time step'))] + (
+                'thermostat langevin', 'thermostat_tau ' + num(self.positive('ES.Runtype.ECCEMD.ReducedDamp', '2.0', 'the thermostat time')),
+                'timestep ' + num(self.positive('ES.Runtype.ECCEMD.ReducedTimeStep', '0.005', 'the time step'))] + (
                     ['equilibration_steps %d' % settle, 'equilibration_ensemble nvt'] if settle else []) + [
                 'steps %d' % (steps - settle),
-                'thermo_every %d' % self.count(key + 'ThermoEvery', '100', 'the interval between energy lines'),
+                'thermo_every %d' % self.count('ES.Runtype.ECCEMD.ThermoEvery', '100', 'the interval between energy lines'),
                 'trajectory eccemd.gro', 'trajectory_decimals 4',
-                'trajectory_every %d' % self.count(key + 'FrameEvery', '500', 'the interval between frames'),
-                'write_restart eccemd.rst', 'seed %d' % self.count(key + 'Seed', '1', 'the random seed')]
+                'trajectory_every %d' % self.count('ES.Runtype.ECCEMD.FrameEvery', '500', 'the interval between frames'),
+                'write_restart eccemd.rst', 'seed %d' % self.count('ES.Runtype.ECCEMD.Seed', '1', 'the random seed')]
 
     def bead_system(self):
         # The model comes first: it sets the units of all that follows.

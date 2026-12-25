@@ -201,7 +201,7 @@ def main():
 
         fill, box = decks.get('water-fill-npt', ''), decks.get('nacl-crystal', '')
         for what, bad, words in (
-                ('a keyword that is none', fill + 'thermostats nose\n', 'no keyword "thermostat"'),
+                ('a keyword that is none', fill + 'thermostats nose\n', 'no keyword "thermostats"'),
                 ('a model that is none', fill.replace('spce', 'spc9'), 'no model "spc9"'),
                 ('no atoms', fill.replace('fill water 216\n', ''), 'There are no atoms'),
                 ('a molecule of no model', fill.replace('fill water', 'fill benzene'), 'fill needs a molecule'),

@@ -3681,8 +3681,16 @@ probably too small` when more than 0.5 % of the steps between frames exceed 0.4 
 box edge; write frames more often. Tests: `eccemd_input`,
 `eccemd_examples`, `eccemd_code`.
 
-**Beads in `ecce-md` (#1519)**, by input file only so far: no panel writes this input and ECCE does not
-read its output or draw its beads. `units lj` comes first (both bead models bring it): lengths in sigma, energies
+**ECCE-MD's beads as a calculation (#1519)**: theories `FF/KremerGrest` and `FF/CookeLipid`, run type
+Molecular Dynamics only. `ES.Theory.ECCEMD.Chains` (50), `ChainLength` (20), `BeadDensity` (0.85); or `Lipids`
+(164), `LipidBoxEdge` (10), `LipidBoxHeight` (16), `LipidStart` (`random places`, `ready bilayer`).
+`ES.Runtype.ECCEMD.ReducedTemperature` (1.0; lipids 1.1), `ReducedTimeStep` (0.005), `ReducedDamp` (2.0), `Steps`
+(50000, the first fifth is not averaged), `ThermoEvery`, `FrameEvery`, `Seed`. A structure is needed but not used:
+the launch stores the beads. Results, as for the LAMMPS melt: `LJTEVEC`, `LJPEVEC` (per bead), `LJTEMPVEC`,
+`LJPRESSVEC`, frames in `BEADTRACE` (sigma). Chain sizes are at the end of `eccemd.mdout`. MD Analysis is not
+offered for runs in reduced units. Test: `eccemd_beads`.
+
+**The input of beads in `ecce-md`**: `units lj` comes first (both bead models bring it): lengths in sigma, energies
 in epsilon, time in tau, `temperature` as kT. It sets time step 0.005, `skin` 0.4, friction time
 (`thermostat_tau`) 2 and `thermostat langevin` (the other is `rescaling`, which `npt` needs).
 
