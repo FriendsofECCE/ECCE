@@ -32,7 +32,7 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Friday, 25 December 2026 09:46PM
+    Psi4 started on: Friday, 25 December 2026 09:51PM
 
     Process ID: 1000
     Host:       node
@@ -50,30 +50,35 @@
   ==> Input File <==
 
 --------------------------------------------------------------------------
-# water_b3lyp_opt
-memory 1 GB
+# test
+memory 2 GB
 
 molecule {
 0 1
-O 0.000000 0.000000 0.117300
-H 0.000000 0.757200 -0.469200
-H 0.000000 -0.757200 -0.469200
+O 0.0 0.0 0.1173
+H 0.0 0.7572 -0.4692
+H 0.0 -0.7572 -0.4692
 units angstrom
 no_com
 no_reorient
 }
 
+##Basis##
 set {
 basis cc-pvdz
 reference rks
 scf_type df
+maxiter 100
+geom_maxiter 50
+g_convergence gau
 }
 
 E, wfn = optimize('b3lyp', return_wfn=True)
-oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)
 --------------------------------------------------------------------------
 
-  Memory set to 953.674 MiB by Python driver.
+  Memory set to   1.863 GiB by Python driver.
 
 Scratch directory: /scratch/job/
 gradient() will perform analytic gradient computation.
@@ -85,7 +90,7 @@ gradient() will perform analytic gradient computation.
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:36 2026
+*** at Fri Dec 25 21:51:23 2026
 
    => Loading Basis Set <=
 
@@ -101,7 +106,7 @@ gradient() will perform analytic gradient computation.
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RKS Reference
-                        2 Threads,    953 MiB Core
+                        2 Threads,   1907 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -215,7 +220,7 @@ gradient() will perform analytic gradient computation.
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.001 GiB; user supplied 0.652 GiB.
+  DFHelper Memory: AOs need 0.001 GiB; user supplied 1.351 GiB.
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -225,7 +230,7 @@ gradient() will perform analytic gradient computation.
     K tasked:                   Yes
     wK tasked:                   No
     OpenMP threads:               2
-    Memory [MiB]:               668
+    Memory [MiB]:              1383
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
     Mask sparsity (%):       0.0000
@@ -266,15 +271,15 @@ gradient() will perform analytic gradient computation.
 
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RKS iter SAD:   -76.10670789082914   -7.61067e+01   0.00000e+00
-   @DF-RKS iter   1:   -76.27224669586819   -1.65539e-01   4.61837e-02 DIIS/ADIIS
-   @DF-RKS iter   2:   -76.13127611882784    1.40971e-01   6.39378e-02 DIIS/ADIIS
-   @DF-RKS iter   3:   -76.41833426878597   -2.87058e-01   5.66932e-03 DIIS/ADIIS
-   @DF-RKS iter   4:   -76.42038530087984   -2.05103e-03   1.37177e-04 DIIS/ADIIS
-   @DF-RKS iter   5:   -76.42038666700887   -1.36613e-06   1.72316e-05 DIIS
-   @DF-RKS iter   6:   -76.42038668510175   -1.80929e-08   1.85760e-06 DIIS
-   @DF-RKS iter   7:   -76.42038668536861   -2.66866e-10   9.70027e-08 DIIS
-   @DF-RKS iter   8:   -76.42038668536942   -8.10019e-13   7.91790e-09 DIIS
+   @DF-RKS iter SAD:   -76.10670789082916   -7.61067e+01   0.00000e+00
+   @DF-RKS iter   1:   -76.27224669586819   -1.65539e-01   4.61837e-02 ADIIS/DIIS
+   @DF-RKS iter   2:   -76.13127611882787    1.40971e-01   6.39378e-02 ADIIS/DIIS
+   @DF-RKS iter   3:   -76.41833426878598   -2.87058e-01   5.66932e-03 ADIIS/DIIS
+   @DF-RKS iter   4:   -76.42038530087986   -2.05103e-03   1.37177e-04 ADIIS/DIIS
+   @DF-RKS iter   5:   -76.42038666700888   -1.36613e-06   1.72316e-05 DIIS
+   @DF-RKS iter   6:   -76.42038668510173   -1.80928e-08   1.85760e-06 DIIS
+   @DF-RKS iter   7:   -76.42038668536860   -2.66866e-10   9.70027e-08 DIIS
+   @DF-RKS iter   8:   -76.42038668536938   -7.81597e-13   7.91790e-09 DIIS
   Energy and wave function converged.
 
 
@@ -307,17 +312,17 @@ gradient() will perform analytic gradient computation.
     NA   [     3,    0,    1,    1 ]
     NB   [     3,    0,    1,    1 ]
 
-  @DF-RKS Final Energy:   -76.42038668536942
+  @DF-RKS Final Energy:   -76.42038668536938
 
    => Energetics <=
 
     Nuclear Repulsion Energy =              9.1895337585934787
     One-Electron Energy =                -123.2130494793223505
-    Two-Electron Energy =                  45.1808717353640787
-    DFT Exchange-Correlation Energy =      -7.5777427000046398
+    Two-Electron Energy =                  45.1808717353641356
+    DFT Exchange-Correlation Energy =      -7.5777427000046451
     Empirical Dispersion Energy =           0.0000000000000000
     VV10 Nonlocal Energy =                  0.0000000000000000
-    Total Energy =                        -76.4203866853694223
+    Total Energy =                        -76.4203866853693796
 
 Computation Completed
 
@@ -341,18 +346,18 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on node at Fri Dec 25 21:46:38 2026
+*** tstop() called on node at Fri Dec 25 21:51:24 2026
 Module time:
-	user time   =       2.74 seconds =       0.05 minutes
-	system time =       0.10 seconds =       0.00 minutes
-	total time  =          2 seconds =       0.03 minutes
+	user time   =       2.72 seconds =       0.05 minutes
+	system time =       0.24 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       2.74 seconds =       0.05 minutes
-	system time =       0.10 seconds =       0.00 minutes
-	total time  =          2 seconds =       0.03 minutes
+	user time   =       2.72 seconds =       0.05 minutes
+	system time =       0.24 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:38 2026
+*** at Fri Dec 25 21:51:24 2026
 
 
          ------------------------------------------------------------
@@ -394,7 +399,7 @@ Total time:
     wK tasked:                  No
     OpenMP threads:              2
     Integrals threads:           2
-    Memory [MiB]:              715
+    Memory [MiB]:             1430
     Schwarz Cutoff:          1E-12
     Fitting Condition:       1E-10
 
@@ -467,19 +472,19 @@ Total time:
   -Total Gradient:
      Atom            X                  Y                   Z
     ------   -----------------  -----------------  -----------------
-       1       -0.000000000000     0.000000000000    -0.015415492729
-       2        0.000000000000    -0.006624579525     0.007711017368
-       3       -0.000000000000     0.006624579525     0.007711017368
+       1       -0.000000000000     0.000000000000    -0.015415492719
+       2        0.000000000000    -0.006624579519     0.007711017363
+       3       -0.000000000000     0.006624579519     0.007711017363
 
 
-*** tstop() called on node at Fri Dec 25 21:46:38 2026
+*** tstop() called on node at Fri Dec 25 21:51:25 2026
 Module time:
-	user time   =       0.57 seconds =       0.01 minutes
-	system time =       0.03 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	user time   =       0.41 seconds =       0.01 minutes
+	system time =       0.06 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       3.31 seconds =       0.06 minutes
-	system time =       0.14 seconds =       0.00 minutes
+	user time   =       3.14 seconds =       0.05 minutes
+	system time =       0.30 seconds =       0.01 minutes
 	total time  =          2 seconds =       0.03 minutes
 
     			-----------------------------------------
@@ -526,9 +531,9 @@ Total time:
 	----------------------------------------------------------------------------------------------~
 	   Step    Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp   ~
 	----------------------------------------------------------------------------------------------~
-	  Convergence Criteria     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o~
+	  Convergence Criteria              o    4.50e-04 *    3.00e-04 *    1.80e-03 *    1.20e-03 *~
 	----------------------------------------------------------------------------------------------~
-	     1     -76.42038669   -7.64e+01      9.96e-03      8.40e-03 o    2.30e-02      1.97e-02 o  ~
+	     1     -76.42038669   -7.64e+01 o    9.96e-03      8.40e-03      2.30e-02      1.97e-02    ~
 	----------------------------------------------------------------------------------------------
 
 Next Geometry in Ang
@@ -545,9 +550,9 @@ Next Geometry in Ang
 
     Geometry (in Angstrom), charge = 0, multiplicity = 1:
 
-    O            0.000000000000     0.000000000000     0.126974834746
-    H           -0.000000000000     0.757781125337    -0.474037417373
-    H            0.000000000000    -0.757781125337    -0.474037417373
+    O            0.000000000000     0.000000000000     0.126974834743
+    H           -0.000000000000     0.757781125332    -0.474037417371
+    H            0.000000000000    -0.757781125332    -0.474037417371
 
 
 Scratch directory: /scratch/job/
@@ -560,7 +565,7 @@ gradient() will perform analytic gradient computation.
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:38 2026
+*** at Fri Dec 25 21:51:25 2026
 
    => Loading Basis Set <=
 
@@ -576,7 +581,7 @@ gradient() will perform analytic gradient computation.
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RKS Reference
-                        2 Threads,    953 MiB Core
+                        2 Threads,   1907 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -588,15 +593,15 @@ gradient() will perform analytic gradient computation.
 
        Center              X                  Y                   Z               Mass
     ------------   -----------------  -----------------  -----------------  -----------------
-         O            0.000000000000    -0.000000000000     0.126974834746    15.994914619570
-         H           -0.000000000000     0.757781125337    -0.474037417373     1.007825032230
-         H            0.000000000000    -0.757781125337    -0.474037417373     1.007825032230
+         O            0.000000000000    -0.000000000000     0.126974834743    15.994914619570
+         H           -0.000000000000     0.757781125332    -0.474037417371     1.007825032230
+         H            0.000000000000    -0.757781125332    -0.474037417371     1.007825032230
 
   Running in c2v symmetry.
 
   Rotational constants: A =     23.71577  B =     14.56444  C =      9.02312 [cm^-1]
-  Rotational constants: A = 710980.84475  B = 436630.92810  C = 270506.31010 [MHz]
-  Nuclear repulsion =    9.103258188257700
+  Rotational constants: A = 710980.84477  B = 436630.92810  C = 270506.31011 [MHz]
+  Nuclear repulsion =    9.103258188326265
 
   Charge       = 0
   Multiplicity = 1
@@ -696,11 +701,11 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   198 file /opt/psi4/share/psi4/basis/cc-pvdz.gbs
     atoms 2-3 entry H          line    22 file /opt/psi4/share/psi4/basis/cc-pvdz.gbs
 
-  Reading orbitals from file /scratch/job/water_b3lyp_opt.default.1291596.180.npy, no projection.
+  Reading orbitals from file /scratch/job/water_b3lyp_opt.default.1299144.180.npy, no projection.
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.001 GiB; user supplied 0.652 GiB.
+  DFHelper Memory: AOs need 0.001 GiB; user supplied 1.351 GiB.
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -710,7 +715,7 @@ gradient() will perform analytic gradient computation.
     K tasked:                   Yes
     wK tasked:                   No
     OpenMP threads:               2
-    Memory [MiB]:               668
+    Memory [MiB]:              1383
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
     Mask sparsity (%):       0.0000
@@ -728,7 +733,7 @@ gradient() will perform analytic gradient computation.
 
   Cached 100.0% of DFT collocation blocks in 0.046 [GiB].
 
-  Minimum eigenvalue in the overlap matrix is 3.3026907661E-02.
+  Minimum eigenvalue in the overlap matrix is 3.3026907660E-02.
   Reciprocal condition number of the overlap matrix is 1.0510114977E-02.
     Using symmetric orthogonalization.
 
@@ -751,14 +756,14 @@ gradient() will perform analytic gradient computation.
 
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RKS iter   0:   -76.40969564890685   -7.64097e+01   2.46066e-03
-   @DF-RKS iter   1:   -76.42062046161853   -1.09248e-02   4.71930e-04 DIIS/ADIIS
-   @DF-RKS iter   2:   -76.42061127688301    9.18474e-06   6.34948e-04 DIIS/ADIIS
-   @DF-RKS iter   3:   -76.42063799299757   -2.67161e-05   3.34946e-05 DIIS
-   @DF-RKS iter   4:   -76.42063806526849   -7.22709e-08   7.60978e-06 DIIS
-   @DF-RKS iter   5:   -76.42063806932465   -4.05616e-09   1.74404e-07 DIIS
-   @DF-RKS iter   6:   -76.42063806933182   -7.16227e-12   2.13865e-08 DIIS
-   @DF-RKS iter   7:   -76.42063806933189   -7.10543e-14   1.21882e-09 DIIS
+   @DF-RKS iter   0:   -76.40969564891066   -7.64097e+01   2.46066e-03
+   @DF-RKS iter   1:   -76.42062046161421   -1.09248e-02   4.71930e-04 ADIIS/DIIS
+   @DF-RKS iter   2:   -76.42061127687866    9.18474e-06   6.34948e-04 ADIIS/DIIS
+   @DF-RKS iter   3:   -76.42063799299315   -2.67161e-05   3.34946e-05 DIIS
+   @DF-RKS iter   4:   -76.42063806526407   -7.22709e-08   7.60978e-06 DIIS
+   @DF-RKS iter   5:   -76.42063806932018   -4.05610e-09   1.74404e-07 DIIS
+   @DF-RKS iter   6:   -76.42063806932750   -7.31859e-12   2.13865e-08 DIIS
+   @DF-RKS iter   7:   -76.42063806932751   -1.42109e-14   1.21882e-09 DIIS
   Energy and wave function converged.
 
 
@@ -791,17 +796,17 @@ gradient() will perform analytic gradient computation.
     NA   [     3,    0,    1,    1 ]
     NB   [     3,    0,    1,    1 ]
 
-  @DF-RKS Final Energy:   -76.42063806933189
+  @DF-RKS Final Energy:   -76.42063806932751
 
    => Energetics <=
 
-    Nuclear Repulsion Energy =              9.1032581882576995
-    One-Electron Energy =                -123.0555700213283075
-    Two-Electron Energy =                  45.1023256233404055
-    DFT Exchange-Correlation Energy =      -7.5706518596016839
+    Nuclear Repulsion Energy =              9.1032581883262651
+    One-Electron Energy =                -123.0555700214496682
+    Two-Electron Energy =                  45.1023256234028977
+    DFT Exchange-Correlation Energy =      -7.5706518596070094
     Empirical Dispersion Energy =           0.0000000000000000
     VV10 Nonlocal Energy =                  0.0000000000000000
-    Total Energy =                        -76.4206380693318863
+    Total Energy =                        -76.4206380693275094
 
 Computation Completed
 
@@ -825,18 +830,18 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on node at Fri Dec 25 21:46:39 2026
+*** tstop() called on node at Fri Dec 25 21:51:26 2026
 Module time:
-	user time   =       1.95 seconds =       0.03 minutes
+	user time   =       1.90 seconds =       0.03 minutes
 	system time =       0.08 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       5.40 seconds =       0.09 minutes
-	system time =       0.23 seconds =       0.00 minutes
+	user time   =       5.25 seconds =       0.09 minutes
+	system time =       0.40 seconds =       0.01 minutes
 	total time  =          3 seconds =       0.05 minutes
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:39 2026
+*** at Fri Dec 25 21:51:26 2026
 
 
          ------------------------------------------------------------
@@ -854,11 +859,11 @@ Total time:
 
        Center              X                  Y                   Z               Mass
     ------------   -----------------  -----------------  -----------------  -----------------
-         O           -0.000000000000     0.000000000000     0.126974834746    15.994914619570
-         H           -0.000000000000     0.757781125337    -0.474037417373     1.007825032230
-         H            0.000000000000    -0.757781125337    -0.474037417373     1.007825032230
+         O           -0.000000000000     0.000000000000     0.126974834743    15.994914619570
+         H           -0.000000000000     0.757781125332    -0.474037417371     1.007825032230
+         H            0.000000000000    -0.757781125332    -0.474037417371     1.007825032230
 
-  Nuclear repulsion =    9.103258188257700
+  Nuclear repulsion =    9.103258188326265
 
   ==> Basis Set <==
 
@@ -878,7 +883,7 @@ Total time:
     wK tasked:                  No
     OpenMP threads:              2
     Integrals threads:           2
-    Memory [MiB]:              715
+    Memory [MiB]:             1430
     Schwarz Cutoff:          1E-12
     Fitting Condition:       1E-10
 
@@ -951,20 +956,20 @@ Total time:
   -Total Gradient:
      Atom            X                  Y                   Z
     ------   -----------------  -----------------  -----------------
-       1        0.000000000000     0.000000000000    -0.002398161022
-       2        0.000000000000    -0.000573648616     0.001201745894
-       3       -0.000000000000     0.000573648616     0.001201745894
+       1        0.000000000000     0.000000000000    -0.002398161024
+       2        0.000000000000    -0.000573648616     0.001201745895
+       3       -0.000000000000     0.000573648616     0.001201745895
 
 
-*** tstop() called on node at Fri Dec 25 21:46:40 2026
+*** tstop() called on node at Fri Dec 25 21:51:26 2026
 Module time:
-	user time   =       0.48 seconds =       0.01 minutes
-	system time =       0.04 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       0.42 seconds =       0.01 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       5.88 seconds =       0.10 minutes
-	system time =       0.27 seconds =       0.00 minutes
-	total time  =          4 seconds =       0.07 minutes
+	user time   =       5.67 seconds =       0.09 minutes
+	system time =       0.41 seconds =       0.01 minutes
+	total time  =          3 seconds =       0.05 minutes
 
     			-----------------------------------------
 
@@ -1010,9 +1015,9 @@ Total time:
 	----------------------------------------------------------------------------------------------
 	   Step    Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
 	----------------------------------------------------------------------------------------------
-	  Convergence Criteria     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	  Convergence Criteria              o    4.50e-04 *    3.00e-04 *    1.80e-03 *    1.20e-03 *
 	----------------------------------------------------------------------------------------------
-	     2     -76.42063807   -2.51e-04      1.20e-03      1.15e-03 o    8.00e-03      5.09e-03 o  ~
+	     2     -76.42063807   -2.51e-04 o    1.20e-03      1.15e-03      8.00e-03      5.09e-03    ~
 	----------------------------------------------------------------------------------------------
 
 Next Geometry in Ang
@@ -1029,9 +1034,9 @@ Next Geometry in Ang
 
     Geometry (in Angstrom), charge = 0, multiplicity = 1:
 
-    O            0.000000000000     0.000000000000     0.129571142623
-    H           -0.000000000000     0.756457377717    -0.475335571312
-    H            0.000000000000    -0.756457377717    -0.475335571312
+    O            0.000000000000     0.000000000000     0.129571142621
+    H           -0.000000000000     0.756457377712    -0.475335571311
+    H            0.000000000000    -0.756457377712    -0.475335571311
 
 
 Scratch directory: /scratch/job/
@@ -1044,7 +1049,7 @@ gradient() will perform analytic gradient computation.
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:40 2026
+*** at Fri Dec 25 21:51:27 2026
 
    => Loading Basis Set <=
 
@@ -1060,7 +1065,7 @@ gradient() will perform analytic gradient computation.
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RKS Reference
-                        2 Threads,    953 MiB Core
+                        2 Threads,   1907 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -1072,15 +1077,15 @@ gradient() will perform analytic gradient computation.
 
        Center              X                  Y                   Z               Mass
     ------------   -----------------  -----------------  -----------------  -----------------
-         O            0.000000000000    -0.000000000000     0.129571142623    15.994914619570
-         H           -0.000000000000     0.756457377717    -0.475335571312     1.007825032230
-         H            0.000000000000    -0.756457377717    -0.475335571312     1.007825032230
+         O            0.000000000000    -0.000000000000     0.129571142621    15.994914619570
+         H           -0.000000000000     0.756457377712    -0.475335571311     1.007825032230
+         H            0.000000000000    -0.756457377712    -0.475335571311     1.007825032230
 
   Running in c2v symmetry.
 
   Rotational constants: A =     23.28539  B =     14.61546  C =      8.97939 [cm^-1]
-  Rotational constants: A = 698078.41205  B = 438160.41248  C = 269195.45289 [MHz]
-  Nuclear repulsion =    9.091300500564580
+  Rotational constants: A = 698078.41206  B = 438160.41248  C = 269195.45290 [MHz]
+  Nuclear repulsion =    9.091300500621854
 
   Charge       = 0
   Multiplicity = 1
@@ -1180,11 +1185,11 @@ gradient() will perform analytic gradient computation.
     atoms 1   entry O          line   198 file /opt/psi4/share/psi4/basis/cc-pvdz.gbs
     atoms 2-3 entry H          line    22 file /opt/psi4/share/psi4/basis/cc-pvdz.gbs
 
-  Reading orbitals from file /scratch/job/water_b3lyp_opt.default.1291596.180.npy, no projection.
+  Reading orbitals from file /scratch/job/water_b3lyp_opt.default.1299144.180.npy, no projection.
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.001 GiB; user supplied 0.652 GiB.
+  DFHelper Memory: AOs need 0.001 GiB; user supplied 1.351 GiB.
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -1194,7 +1199,7 @@ gradient() will perform analytic gradient computation.
     K tasked:                   Yes
     wK tasked:                   No
     OpenMP threads:               2
-    Memory [MiB]:               668
+    Memory [MiB]:              1383
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
     Mask sparsity (%):       0.0000
@@ -1212,8 +1217,8 @@ gradient() will perform analytic gradient computation.
 
   Cached 100.0% of DFT collocation blocks in 0.046 [GiB].
 
-  Minimum eigenvalue in the overlap matrix is 3.3058609835E-02.
-  Reciprocal condition number of the overlap matrix is 1.0522880552E-02.
+  Minimum eigenvalue in the overlap matrix is 3.3058609834E-02.
+  Reciprocal condition number of the overlap matrix is 1.0522880551E-02.
     Using symmetric orthogonalization.
 
   ==> Pre-Iterations <==
@@ -1235,13 +1240,13 @@ gradient() will perform analytic gradient computation.
 
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RKS iter   0:   -76.41892215652589   -7.64189e+01   4.15020e-04
-   @DF-RKS iter   1:   -76.42064508335937   -1.72293e-03   5.74186e-05 DIIS
-   @DF-RKS iter   2:   -76.42064499224125    9.11181e-08   7.56750e-05 DIIS
-   @DF-RKS iter   3:   -76.42064537224577   -3.80005e-07   3.48196e-06 DIIS
-   @DF-RKS iter   4:   -76.42064537314505   -8.99277e-10   9.95078e-07 DIIS
-   @DF-RKS iter   5:   -76.42064537321471   -6.96616e-11   5.31839e-08 DIIS
-   @DF-RKS iter   6:   -76.42064537321519   -4.83169e-13   3.54909e-09 DIIS
+   @DF-RKS iter   0:   -76.41892215652290   -7.64189e+01   4.15020e-04
+   @DF-RKS iter   1:   -76.42064508335795   -1.72293e-03   5.74186e-05 DIIS
+   @DF-RKS iter   2:   -76.42064499223963    9.11183e-08   7.56750e-05 DIIS
+   @DF-RKS iter   3:   -76.42064537224422   -3.80005e-07   3.48196e-06 DIIS
+   @DF-RKS iter   4:   -76.42064537314354   -8.99320e-10   9.95078e-07 DIIS
+   @DF-RKS iter   5:   -76.42064537321323   -6.96900e-11   5.31839e-08 DIIS
+   @DF-RKS iter   6:   -76.42064537321373   -4.97380e-13   3.54909e-09 DIIS
   Energy and wave function converged.
 
 
@@ -1274,17 +1279,17 @@ gradient() will perform analytic gradient computation.
     NA   [     3,    0,    1,    1 ]
     NB   [     3,    0,    1,    1 ]
 
-  @DF-RKS Final Energy:   -76.42064537321519
+  @DF-RKS Final Energy:   -76.42064537321373
 
    => Energetics <=
 
-    Nuclear Repulsion Energy =              9.0913005005645804
-    One-Electron Energy =                -123.0327719869258374
-    Two-Electron Energy =                  45.0904406953110239
-    DFT Exchange-Correlation Energy =      -7.5696145821649639
+    Nuclear Repulsion Energy =              9.0913005006218537
+    One-Electron Energy =                -123.0327719870272603
+    Two-Electron Energy =                  45.0904406953611172
+    DFT Exchange-Correlation Energy =      -7.5696145821694412
     Empirical Dispersion Energy =           0.0000000000000000
     VV10 Nonlocal Energy =                  0.0000000000000000
-    Total Energy =                        -76.4206453732151800
+    Total Energy =                        -76.4206453732137163
 
 Computation Completed
 
@@ -1308,18 +1313,18 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on node at Fri Dec 25 21:46:41 2026
+*** tstop() called on node at Fri Dec 25 21:51:27 2026
 Module time:
-	user time   =       1.75 seconds =       0.03 minutes
-	system time =       0.01 seconds =       0.00 minutes
-	total time  =          1 seconds =       0.02 minutes
+	user time   =       1.80 seconds =       0.03 minutes
+	system time =       0.06 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
 Total time:
-	user time   =       7.77 seconds =       0.13 minutes
-	system time =       0.28 seconds =       0.00 minutes
-	total time  =          5 seconds =       0.08 minutes
+	user time   =       7.62 seconds =       0.13 minutes
+	system time =       0.48 seconds =       0.01 minutes
+	total time  =          4 seconds =       0.07 minutes
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:41 2026
+*** at Fri Dec 25 21:51:27 2026
 
 
          ------------------------------------------------------------
@@ -1337,11 +1342,11 @@ Total time:
 
        Center              X                  Y                   Z               Mass
     ------------   -----------------  -----------------  -----------------  -----------------
-         O           -0.000000000000     0.000000000000     0.129571142623    15.994914619570
-         H           -0.000000000000     0.756457377717    -0.475335571312     1.007825032230
-         H            0.000000000000    -0.756457377717    -0.475335571312     1.007825032230
+         O           -0.000000000000     0.000000000000     0.129571142621    15.994914619570
+         H           -0.000000000000     0.756457377712    -0.475335571311     1.007825032230
+         H            0.000000000000    -0.756457377712    -0.475335571311     1.007825032230
 
-  Nuclear repulsion =    9.091300500564580
+  Nuclear repulsion =    9.091300500621854
 
   ==> Basis Set <==
 
@@ -1361,7 +1366,7 @@ Total time:
     wK tasked:                  No
     OpenMP threads:              2
     Integrals threads:           2
-    Memory [MiB]:              715
+    Memory [MiB]:             1430
     Schwarz Cutoff:          1E-12
     Fitting Condition:       1E-10
 
@@ -1434,19 +1439,19 @@ Total time:
   -Total Gradient:
      Atom            X                  Y                   Z
     ------   -----------------  -----------------  -----------------
-       1       -0.000000000000     0.000000000000    -0.000044422814
-       2        0.000000000000    -0.000112968626     0.000024640496
-       3       -0.000000000000     0.000112968626     0.000024640496
+       1       -0.000000000000     0.000000000000    -0.000044422789
+       2        0.000000000000    -0.000112968611     0.000024640483
+       3       -0.000000000000     0.000112968611     0.000024640483
 
 
-*** tstop() called on node at Fri Dec 25 21:46:41 2026
+*** tstop() called on node at Fri Dec 25 21:51:28 2026
 Module time:
-	user time   =       0.41 seconds =       0.01 minutes
+	user time   =       0.42 seconds =       0.01 minutes
 	system time =       0.01 seconds =       0.00 minutes
-	total time  =          0 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       8.19 seconds =       0.14 minutes
-	system time =       0.29 seconds =       0.00 minutes
+	user time   =       8.04 seconds =       0.13 minutes
+	system time =       0.49 seconds =       0.01 minutes
 	total time  =          5 seconds =       0.08 minutes
 
     			-----------------------------------------
@@ -1493,17 +1498,17 @@ Total time:
 	----------------------------------------------------------------------------------------------
 	   Step    Total Energy     Delta E     Max Force     RMS Force      Max Disp      RMS Disp
 	----------------------------------------------------------------------------------------------
-	  Convergence Criteria     1.00e-06 *    3.00e-04 *             o    1.20e-03 *             o
+	  Convergence Criteria              o    4.50e-04 *    3.00e-04 *    1.80e-03 *    1.20e-03 *
 	----------------------------------------------------------------------------------------------
-	     3     -76.42064537   -7.30e-06      1.03e-04 *    1.01e-04 o    5.62e-04 *    3.52e-04 o  ~
+	     3     -76.42064537   -7.30e-06 o    1.03e-04 *    1.01e-04 *    5.62e-04 *    3.52e-04 *  ~
 	----------------------------------------------------------------------------------------------
 
 Next Geometry in Ang
 	Fragment 1 (Ang)
 
 	    O  -0.0000000000   0.0000000000   0.1294667168
-	    H  -0.0000000000   0.7566971448  -0.4752833584
-	    H   0.0000000000  -0.7566971448  -0.4752833584
+	    H  -0.0000000000   0.7566971447  -0.4752833584
+	    H   0.0000000000  -0.7566971447  -0.4752833584
 
 
     Final optimized geometry and variables:
@@ -1512,15 +1517,15 @@ Next Geometry in Ang
 
     Geometry (in Angstrom), charge = 0, multiplicity = 1:
 
-    O            0.000000000000     0.000000000000     0.129571142623
-    H           -0.000000000000     0.756457377717    -0.475335571312
-    H            0.000000000000    -0.756457377717    -0.475335571312
+    O            0.000000000000     0.000000000000     0.129571142621
+    H           -0.000000000000     0.756457377712    -0.475335571311
+    H            0.000000000000    -0.756457377712    -0.475335571311
 
 
 
 Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
 
-Properties computed using the ECCE density matrix
+Properties computed using the SCF density matrix
 
 
  Multipole Moments:
@@ -1542,10 +1547,12 @@ Properties computed using the ECCE density matrix
        2     H     0.43436  0.43436  0.00000  0.13127
        3     H     0.43436  0.43436  0.00000  0.13127
 
-   Total alpha =  5.00000, Total beta =  5.00000, Total charge =  0.00000
+   Total alpha =  5.00000, Total beta =  5.00000, Total charge = -0.00000
 
 
-    Psi4 stopped on: Friday, 25 December 2026 09:46PM
-    Psi4 wall time for execution: 0:00:05.34
+ECCE total energy = -76.4206453732
+
+    Psi4 stopped on: Friday, 25 December 2026 09:51PM
+    Psi4 wall time for execution: 0:00:06.42
 
 *** Psi4 exiting successfully. Buy a developer a beer!

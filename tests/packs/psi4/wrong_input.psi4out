@@ -32,7 +32,7 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Friday, 25 December 2026 09:46PM
+    Psi4 started on: Friday, 25 December 2026 09:51PM
 
     Process ID: 1000
     Host:       node
@@ -50,30 +50,33 @@
   ==> Input File <==
 
 --------------------------------------------------------------------------
-# wrong_input
-memory 1 GB
+# test
+memory 2 GB
 
 molecule {
 0 1
-O 0.000000 0.000000 0.117300
-H 0.000000 0.757200 -0.469200
-H 0.000000 -0.757200 -0.469200
+O 0.0 0.0 0.1173
+H 0.0 0.7572 -0.4692
+H 0.0 -0.7572 -0.4692
 units angstrom
 no_com
 no_reorient
 }
 
+##Basis##
 set {
 basis cc-pvdx
 reference rhf
 scf_type df
+maxiter 100
 }
 
 E, wfn = energy('scf', return_wfn=True)
-oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)
 --------------------------------------------------------------------------
 
-  Memory set to 953.674 MiB by Python driver.
+  Memory set to   1.863 GiB by Python driver.
 
 Scratch directory: /scratch/job/
    => Libint2 <=
@@ -84,14 +87,14 @@ Scratch directory: /scratch/job/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:48 2026
+*** at Fri Dec 25 21:51:36 2026
 
 
 Traceback (most recent call last):
   File "/opt/psi4/bin/psi4", line 375, in <module>
     exec(content)
     ~~~~^^^^^^^^^
-  File "<string>", line 29, in <module>
+  File "<string>", line 30, in <module>
   File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/driver.py", line 533, in energy
     wfn = procedures['energy'][lowername](lowername, molecule=molecule, **kwargs)
   File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/procrouting/proc.py", line 2760, in run_scf
@@ -132,27 +135,28 @@ psi4.driver.qcdb.exceptions.BasisSetNotFound: BasisSet::construct: Unable to fin
 
 
 Printing out the relevant lines from the Psithon --> Python processed input file:
-    """)
     core.IO.set_default_namespace("")
     core.set_global_option("BASIS", "cc-pvdx")
     core.set_global_option("REFERENCE", "rhf")
     core.set_global_option("SCF_TYPE", "df")
+    core.set_global_option("MAXITER", 100)
 --> E, wfn = energy('scf', return_wfn=True)
-    oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')
+    oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+    psi4.core.print_out('\nECCE total energy = %.10f\n' % E)
 
 !----------------------------------------------------------------------------------!
 !                                                                                  !
 !  BasisSet::construct: Unable to find a basis set for atom 1 for key BASIS among: !
 !   Shell Entries: ['O']                                                           !
 !   Basis Sets: [('CC-PVDX', 'CC-PVDX', None)]                                     !
-!   File Path: /scratch/job, /home/andy/ecce-               !
+!   File Path: /scratch/job, /home/me/ecce-               !
 !     offload/tmp/psi4fix, /opt/psi4/share/psi4/basis                    !
 !   Input Blocks:                                                                  !
 !                                                                                  !
 !----------------------------------------------------------------------------------!
 
-    Psi4 stopped on: Friday, 25 December 2026 09:46PM
-    Psi4 wall time for execution: 0:00:00.05
+    Psi4 stopped on: Friday, 25 December 2026 09:51PM
+    Psi4 wall time for execution: 0:00:00.12
 
 *** Psi4 encountered an error. Buy a developer more coffee!
 *** Resources and help at github.com/psi4/psi4.

@@ -1,0 +1,52 @@
+# test
+memory 4 GB
+
+molecule {
+0 1
+O 0.0 0.0 0.1173
+H 0.0 0.7572 -0.4692
+H 0.0 -0.7572 -0.4692
+units angstrom
+no_com
+no_reorient
+}
+
+basis {
+assign ecce
+[ ecce ]
+spherical
+****
+O 0
+S 3 1.00
+ 130.70932 0.15432897
+ 23.808861 0.53532814
+ 6.4436083 0.44463454
+S 3 1.00
+ 5.0331513 -0.09996723
+ 1.1695961 0.39951283
+ 0.3803890 0.70011547
+P 3 1.00
+ 5.0331513 0.15591627
+ 1.1695961 0.60768372
+ 0.3803890 0.39195739
+****
+H 0
+S 3 1.00
+ 3.4252509 0.15432897
+ 0.6239137 0.53532814
+ 0.1688554 0.44463454
+****
+}
+
+set {
+df_basis_scf def2-universal-jkfit
+df_basis_mp2 def2-qzvpp-ri
+reference rhf
+scf_type df
+maxiter 100
+freeze_core true
+}
+
+E, wfn = energy('mp2', return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)

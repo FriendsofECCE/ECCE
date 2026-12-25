@@ -32,7 +32,7 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Friday, 25 December 2026 09:46PM
+    Psi4 started on: Friday, 25 December 2026 09:51PM
 
     Process ID: 1000
     Host:       node
@@ -50,30 +50,33 @@
   ==> Input File <==
 
 --------------------------------------------------------------------------
-# water_hf
-memory 1 GB
+# test
+memory 2 GB
 
 molecule {
 0 1
-O 0.000000 0.000000 0.117300
-H 0.000000 0.757200 -0.469200
-H 0.000000 -0.757200 -0.469200
+O 0.0 0.0 0.1173
+H 0.0 0.7572 -0.4692
+H 0.0 -0.7572 -0.4692
 units angstrom
 no_com
 no_reorient
 }
 
+##Basis##
 set {
 basis cc-pvdz
 reference rhf
 scf_type df
+maxiter 100
 }
 
 E, wfn = energy('scf', return_wfn=True)
-oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)
 --------------------------------------------------------------------------
 
-  Memory set to 953.674 MiB by Python driver.
+  Memory set to   1.863 GiB by Python driver.
 
 Scratch directory: /scratch/job/
    => Libint2 <=
@@ -84,7 +87,7 @@ Scratch directory: /scratch/job/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:46 2026
+*** at Fri Dec 25 21:51:34 2026
 
    => Loading Basis Set <=
 
@@ -100,7 +103,7 @@ Scratch directory: /scratch/job/
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                        2 Threads,    953 MiB Core
+                        2 Threads,   1907 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -159,7 +162,7 @@ Scratch directory: /scratch/job/
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.001 GiB; user supplied 0.698 GiB.
+  DFHelper Memory: AOs need 0.001 GiB; user supplied 1.397 GiB.
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -169,7 +172,7 @@ Scratch directory: /scratch/job/
     K tasked:                   Yes
     wK tasked:                   No
     OpenMP threads:               2
-    Memory [MiB]:               715
+    Memory [MiB]:              1430
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
     Mask sparsity (%):       0.0000
@@ -210,13 +213,13 @@ Scratch directory: /scratch/job/
 
    @DF-RHF iter SAD:   -75.51082358572297   -7.55108e+01   0.00000e+00
    @DF-RHF iter   1:   -75.95400614734659   -4.43183e-01   3.03115e-02 ADIIS/DIIS
-   @DF-RHF iter   2:   -76.00728851848568   -5.32824e-02   1.73152e-02 ADIIS/DIIS
-   @DF-RHF iter   3:   -76.02615676700498   -1.88682e-02   2.30120e-03 ADIIS/DIIS
-   @DF-RHF iter   4:   -76.02673076387536   -5.73997e-04   3.69689e-04 ADIIS/DIIS
-   @DF-RHF iter   5:   -76.02675019671140   -1.94328e-05   6.70804e-05 DIIS
-   @DF-RHF iter   6:   -76.02675111464698   -9.17936e-07   1.05203e-05 DIIS
-   @DF-RHF iter   7:   -76.02675113999285   -2.53459e-08   1.45198e-06 DIIS
-   @DF-RHF iter   8:   -76.02675114049009   -4.97238e-10   3.39058e-07 DIIS
+   @DF-RHF iter   2:   -76.00728851848567   -5.32824e-02   1.73152e-02 ADIIS/DIIS
+   @DF-RHF iter   3:   -76.02615676700493   -1.88682e-02   2.30120e-03 ADIIS/DIIS
+   @DF-RHF iter   4:   -76.02673076387534   -5.73997e-04   3.69689e-04 ADIIS/DIIS
+   @DF-RHF iter   5:   -76.02675019671139   -1.94328e-05   6.70804e-05 DIIS
+   @DF-RHF iter   6:   -76.02675111464696   -9.17936e-07   1.05203e-05 DIIS
+   @DF-RHF iter   7:   -76.02675113999288   -2.53459e-08   1.45198e-06 DIIS
+   @DF-RHF iter   8:   -76.02675114049011   -4.97224e-10   3.39058e-07 DIIS
   Energy and wave function converged.
 
 
@@ -246,14 +249,14 @@ Scratch directory: /scratch/job/
     NA   [     3,    0,    1,    1 ]
     NB   [     3,    0,    1,    1 ]
 
-  @DF-RHF Final Energy:   -76.02675114049009
+  @DF-RHF Final Energy:   -76.02675114049011
 
    => Energetics <=
 
     Nuclear Repulsion Energy =              9.1895337585934787
-    One-Electron Energy =                -123.1413548388924681
-    Two-Electron Energy =                  37.9250699398088926
-    Total Energy =                        -76.0267511404900915
+    One-Electron Energy =                -123.1413548388925250
+    Two-Electron Energy =                  37.9250699398089282
+    Total Energy =                        -76.0267511404901200
 
 Computation Completed
 
@@ -277,20 +280,20 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on node at Fri Dec 25 21:46:47 2026
+*** tstop() called on node at Fri Dec 25 21:51:35 2026
 Module time:
-	user time   =       1.14 seconds =       0.02 minutes
-	system time =       0.09 seconds =       0.00 minutes
+	user time   =       1.27 seconds =       0.02 minutes
+	system time =       0.12 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       1.14 seconds =       0.02 minutes
-	system time =       0.09 seconds =       0.00 minutes
+	user time   =       1.27 seconds =       0.02 minutes
+	system time =       0.12 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 
 
 Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
 
-Properties computed using the ECCE density matrix
+Properties computed using the SCF density matrix
 
 
  Multipole Moments:
@@ -315,7 +318,9 @@ Properties computed using the ECCE density matrix
    Total alpha =  5.00000, Total beta =  5.00000, Total charge =  0.00000
 
 
-    Psi4 stopped on: Friday, 25 December 2026 09:46PM
-    Psi4 wall time for execution: 0:00:00.75
+ECCE total energy = -76.0267511405
+
+    Psi4 stopped on: Friday, 25 December 2026 09:51PM
+    Psi4 wall time for execution: 0:00:00.94
 
 *** Psi4 exiting successfully. Buy a developer a beer!

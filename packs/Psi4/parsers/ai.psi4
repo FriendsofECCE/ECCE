@@ -63,9 +63,6 @@ class Psi4(Generator):
         return [b'%d 1\n' % q + b'\n'.join(r for r, i in zip(rows, ids) if i == ident)
                 for ident, q in zip(order, charges)]
 
-    def Basis(self, *args):
-        return self.basis + b'\n' if self.basis.startswith(b'basis {') else b''
-
     def Settings(self, *args):
         lines = []
         if self.sapt:
@@ -90,7 +87,8 @@ class Psi4(Generator):
         if self.geometry:
             lines.append(b'geom_maxiter ' + (self.value('ES.Runtype.GeomOpt.Iterations') or b'50'))
             lines.append(b'g_convergence ' + OPT.get(self.value('ES.Runtype.GeomOpt.Tolerance'), b'gau'))
-        return b'set {\n' + b'\n'.join(lines) + b'\n}\n'
+        own = self.basis + b'\n\n' if self.basis.startswith(b'basis {') else b''
+        return own + b'set {\n' + b'\n'.join(lines) + b'\n}\n'
 
     def Task(self, *args):
         if self.sapt:

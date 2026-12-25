@@ -1,5 +1,5 @@
-# hydroxyl_uhf
-memory 1 GB
+# test
+memory 2 GB
 
 molecule {
 0 2
@@ -14,7 +14,9 @@ set {
 basis cc-pvdz
 reference uhf
 scf_type df
+maxiter 100
 }
 
 E, wfn = energy('scf', return_wfn=True)
-oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)

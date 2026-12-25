@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Turns a block of a Psi4 output into ECCE results; its first line says which."""
+import math
+import re
+import sys
+
+BOHR = 0.529177210903
+DEBYE = 2.5417464519
+SAPT = {'Electrostatics': 'SAPTELST', 'Exchange': 'SAPTEXCH', 'Induction': 'SAPTIND',
+        'Dispersion': 'SAPTDISP', 'Total SAPT0': 'SAPTTOT'}
+
+
+def put(key, size, values, unit, labels=''):
+    print('key: %s\nsize:\n%s\n%svalues:\n%s\nunits:\n%s\nEND' % (key, size, labels, values, unit))
+
+
+def table(key, rows, unit):
+    names = 'rowlabels:\n%s\ncolumnlabels:\nX Y Z\n' % ' '.join(str(n + 1) for n in range(len(rows)))
+    put(key, '%d 3' % len(rows), '\n'.join('%.8f %.8f %.8f' % tuple(r) for r in rows), unit, names)
+
+
+def numbers(lines, count):
+    """The last three columns of the leading rows that have `count` numbers."""
+    rows = []
+    for line in lines:
+        words = line.split()
+        if len(words) != count or not re.match(r'-?\d', words[0]):
+            if rows:
+                break
+            continue
+        rows.append([float(w) for w in words[-3:]])
+    return rows
+
+
+def main():
+    lines = sys.stdin.read().splitlines()
+    head = lines[0] if lines else ''
+    if 'ECCE total energy' in head:
+        put('TE', 1, head.split()[-1], 'Hartree')
+    elif 'Atomic Numbers' in head:
+        rows = numbers(lines[1:], 5)
+        if rows:
+            table('GEOMTRACE', [[x * BOHR for x in r] for r in rows], 'Angstrom')
+    elif 'Convergence Criteria' in head:
+        for line in lines[1:]:
+            step = re.match(r'\s+\d+\s+(-?\d+\.\d+)\s', line)
+            if step:
+                put('TEVEC', 1, step.group(1), 'Hartree')
+    elif 'Total Gradient' in head:
+        rows = numbers(lines[1:], 4)
+        if rows:
+            put('EGRAD', 1, '%.10f' % math.sqrt(sum(x * x for r in rows for x in r)), 'Hartree/Bohr')
+            table('EGRADVEC', rows, 'Hartree/Bohr')
+    elif 'Dipole X' in head and len(lines) >= 3:
+        values = [float(line.split()[-1]) * DEBYE for line in lines[:3]]
+        put('DIPOLE', 3, ' '.join('%.6f' % v for v in values), 'Debye', 'rowlabels:\nX Y Z\n')
+    elif 'Mulliken' in head:
+        rows = [line.split() for line in lines[2:]]
+        rows = [r for r in rows if len(r) == 6 and r[0].isdigit()]
+        if rows:
+            put('MULLIKEN', len(rows), ' '.join(r[5] for r in rows), 'e')
+        if any(float(r[4]) for r in rows):
+            put('SPINMOM', len(rows), ' '.join(r[4] for r in rows), 'e')
+    elif 'SAPT Results' in head:
+        found = {}
+        for line in lines:
+            term = re.match(r'\s+(\S.*?)\s+-?\d+\.\d+ \[mEh\].*?(-?\d+\.\d+) \[kJ/mol\]', line)
+            if term and term.group(1) in SAPT:
+                found[SAPT[term.group(1)]] = term.group(2)
+        if len(found) == len(SAPT):          # a run that stopped halfway has no sum
+            for key in SAPT.values():
+                put(key, 1, found[key], 'kJoule/Mole')
+
+
+main()

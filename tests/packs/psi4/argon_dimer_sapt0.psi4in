@@ -1,21 +1,22 @@
-# argon_dimer_sapt0
-memory 1 GB
+# test
+memory 2 GB
 
 molecule {
 0 1
-Ar 0.000000 0.000000 0.000000
+Ar 0.0 0.0 0.0
 --
 0 1
-Ar 0.000000 0.000000 3.760000
+Ar 0.0 0.0 3.76
 units angstrom
 no_com
 no_reorient
 }
 
 set {
-basis jun-cc-pvdz
+basis jun-cc-pVDZ
 reference rhf
 scf_type df
+maxiter 100
 freeze_core true
 }
 

@@ -32,7 +32,7 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Friday, 25 December 2026 09:46PM
+    Psi4 started on: Friday, 25 December 2026 09:51PM
 
     Process ID: 1000
     Host:       node
@@ -50,31 +50,33 @@
   ==> Input File <==
 
 --------------------------------------------------------------------------
-# argon_dimer_sapt0
-memory 1 GB
+# test
+memory 2 GB
 
 molecule {
 0 1
-Ar 0.000000 0.000000 0.000000
+Ar 0.0 0.0 0.0
 --
 0 1
-Ar 0.000000 0.000000 3.760000
+Ar 0.0 0.0 3.76
 units angstrom
 no_com
 no_reorient
 }
 
+##Basis##
 set {
-basis jun-cc-pvdz
+basis jun-cc-pVDZ
 reference rhf
 scf_type df
+maxiter 100
 freeze_core true
 }
 
 energy('sapt0')
 --------------------------------------------------------------------------
 
-  Memory set to 953.674 MiB by Python driver.
+  Memory set to   1.863 GiB by Python driver.
 
 Scratch directory: /scratch/job/
   SAPT does not make use of molecular symmetry, further calculations in C1 point group.
@@ -105,7 +107,7 @@ Scratch directory: /scratch/job/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:25 2026
+*** at Fri Dec 25 21:51:09 2026
 
    => Loading Basis Set <=
 
@@ -120,7 +122,7 @@ Scratch directory: /scratch/job/
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                        2 Threads,    953 MiB Core
+                        2 Threads,   1907 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -177,7 +179,7 @@ Scratch directory: /scratch/job/
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.004 GiB; user supplied 0.698 GiB.
+  DFHelper Memory: AOs need 0.004 GiB; user supplied 1.397 GiB.
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -187,7 +189,7 @@ Scratch directory: /scratch/job/
     K tasked:                   Yes
     wK tasked:                   No
     OpenMP threads:               2
-    Memory [MiB]:               715
+    Memory [MiB]:              1430
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
     Mask sparsity (%):       0.5165
@@ -223,13 +225,13 @@ Scratch directory: /scratch/job/
 
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RHF iter SAD: -1053.58570771245172   -1.05359e+03   0.00000e+00
-   @DF-RHF iter   1: -1053.60105783370727   -1.53501e-02   7.35917e-04 ADIIS/DIIS
-   @DF-RHF iter   2: -1053.60153157938157   -4.73746e-04   1.93582e-04 ADIIS/DIIS
-   @DF-RHF iter   3: -1053.60156106982163   -2.94904e-05   4.25825e-06 DIIS
-   @DF-RHF iter   4: -1053.60156109847344   -2.86518e-08   8.12068e-07 DIIS
-   @DF-RHF iter   5: -1053.60156110035587   -1.88243e-09   6.95488e-08 DIIS
-   @DF-RHF iter   6: -1053.60156110036678   -1.09139e-11   9.85295e-09 DIIS
+   @DF-RHF iter SAD: -1053.58570771245286   -1.05359e+03   0.00000e+00
+   @DF-RHF iter   1: -1053.60105783370796   -1.53501e-02   7.35917e-04 ADIIS/DIIS
+   @DF-RHF iter   2: -1053.60153157938203   -4.73746e-04   1.93582e-04 ADIIS/DIIS
+   @DF-RHF iter   3: -1053.60156106982026   -2.94904e-05   4.25825e-06 DIIS
+   @DF-RHF iter   4: -1053.60156109847253   -2.86523e-08   8.12068e-07 DIIS
+   @DF-RHF iter   5: -1053.60156110035564   -1.88311e-09   6.95488e-08 DIIS
+   @DF-RHF iter   6: -1053.60156110036610   -1.04592e-11   9.85295e-09 DIIS
   Energy and wave function converged.
 
 
@@ -265,14 +267,14 @@ Scratch directory: /scratch/job/
     NA   [    18 ]
     NB   [    18 ]
 
-  @DF-RHF Final Energy: -1053.60156110036678
+  @DF-RHF Final Energy: -1053.60156110036610
 
    => Energetics <=
 
     Nuclear Repulsion Energy =             45.5993128343297869
-    One-Electron Energy =               -1547.5997203335869017
-    Two-Electron Energy =                 448.3988463988903277
-    Total Energy =                      -1053.6015611003667800
+    One-Electron Energy =               -1547.5997203335848553
+    Two-Electron Energy =                 448.3988463988890203
+    Total Energy =                      -1053.6015611003660979
 
 Computation Completed
 
@@ -291,19 +293,19 @@ Properties computed using the SCF density matrix
  L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
  Dipole X            :          0.0000000            0.0000000            0.0000000
  Dipole Y            :         -0.0000000            0.0000000           -0.0000000
- Dipole Z            :       -127.8966642          127.8966642           -0.0000000
+ Dipole Z            :       -127.8966642          127.8966642            0.0000000
  Magnitude           :                                                    0.0000000
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on node at Fri Dec 25 21:46:26 2026
+*** tstop() called on node at Fri Dec 25 21:51:10 2026
 Module time:
-	user time   =       1.92 seconds =       0.03 minutes
-	system time =       0.15 seconds =       0.00 minutes
+	user time   =       1.93 seconds =       0.03 minutes
+	system time =       0.20 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       1.92 seconds =       0.03 minutes
-	system time =       0.15 seconds =       0.00 minutes
+	user time   =       1.93 seconds =       0.03 minutes
+	system time =       0.20 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 
   //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
@@ -318,7 +320,7 @@ Total time:
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:26 2026
+*** at Fri Dec 25 21:51:10 2026
 
    => Loading Basis Set <=
 
@@ -333,7 +335,7 @@ Total time:
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                        2 Threads,    953 MiB Core
+                        2 Threads,   1907 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -390,7 +392,7 @@ Total time:
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.004 GiB; user supplied 0.698 GiB.
+  DFHelper Memory: AOs need 0.004 GiB; user supplied 1.397 GiB.
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -400,7 +402,7 @@ Total time:
     K tasked:                   Yes
     wK tasked:                   No
     OpenMP threads:               2
-    Memory [MiB]:               715
+    Memory [MiB]:              1430
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
     Mask sparsity (%):       0.5165
@@ -436,13 +438,13 @@ Total time:
 
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RHF iter SAD:  -526.79237827004374   -5.26792e+02   0.00000e+00
+   @DF-RHF iter SAD:  -526.79237827004340   -5.26792e+02   0.00000e+00
    @DF-RHF iter   1:  -526.80075212928477   -8.37386e-03   5.17178e-04 ADIIS/DIIS
-   @DF-RHF iter   2:  -526.80098806891556   -2.35940e-04   1.37262e-04 ADIIS/DIIS
-   @DF-RHF iter   3:  -526.80100287336040   -1.48044e-05   3.24426e-06 DIIS
-   @DF-RHF iter   4:  -526.80100288903907   -1.56787e-08   4.86845e-07 DIIS
-   @DF-RHF iter   5:  -526.80100288961501   -5.75938e-10   1.73213e-08 DIIS
-   @DF-RHF iter   6:  -526.80100288961467    3.41061e-13   2.90951e-09 DIIS
+   @DF-RHF iter   2:  -526.80098806891601   -2.35940e-04   1.37262e-04 ADIIS/DIIS
+   @DF-RHF iter   3:  -526.80100287336029   -1.48044e-05   3.24426e-06 DIIS
+   @DF-RHF iter   4:  -526.80100288903895   -1.56787e-08   4.86845e-07 DIIS
+   @DF-RHF iter   5:  -526.80100288961444   -5.75483e-10   1.73213e-08 DIIS
+   @DF-RHF iter   6:  -526.80100288961455   -1.13687e-13   2.90951e-09 DIIS
   Energy and wave function converged.
 
 
@@ -478,14 +480,14 @@ Total time:
     NA   [     9 ]
     NB   [     9 ]
 
-  @DF-RHF Final Energy:  -526.80100288961467
+  @DF-RHF Final Energy:  -526.80100288961455
 
    => Energetics <=
 
     Nuclear Repulsion Energy =              0.0000000000000000
-    One-Electron Energy =                -728.1959291483872221
-    Two-Electron Energy =                 201.3949262587725570
-    Total Energy =                       -526.8010028896146650
+    One-Electron Energy =                -728.1959291483867673
+    Two-Electron Energy =                 201.3949262587722160
+    Total Energy =                       -526.8010028896145513
 
 Computation Completed
 
@@ -509,14 +511,14 @@ Properties computed using the SCF density matrix
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on node at Fri Dec 25 21:46:27 2026
+*** tstop() called on node at Fri Dec 25 21:51:11 2026
 Module time:
-	user time   =       1.48 seconds =       0.02 minutes
-	system time =       0.08 seconds =       0.00 minutes
+	user time   =       1.39 seconds =       0.02 minutes
+	system time =       0.09 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       3.54 seconds =       0.06 minutes
-	system time =       0.24 seconds =       0.00 minutes
+	user time   =       3.33 seconds =       0.06 minutes
+	system time =       0.29 seconds =       0.00 minutes
 	total time  =          2 seconds =       0.03 minutes
 
   //>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>//
@@ -531,7 +533,7 @@ Total time:
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:27 2026
+*** at Fri Dec 25 21:51:11 2026
 
    => Loading Basis Set <=
 
@@ -546,7 +548,7 @@ Total time:
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                        2 Threads,    953 MiB Core
+                        2 Threads,   1907 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -603,7 +605,7 @@ Total time:
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.004 GiB; user supplied 0.698 GiB.
+  DFHelper Memory: AOs need 0.004 GiB; user supplied 1.397 GiB.
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -613,7 +615,7 @@ Total time:
     K tasked:                   Yes
     wK tasked:                   No
     OpenMP threads:               2
-    Memory [MiB]:               715
+    Memory [MiB]:              1430
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
     Mask sparsity (%):       0.5165
@@ -649,13 +651,13 @@ Total time:
 
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RHF iter SAD:  -526.79237827003362   -5.26792e+02   0.00000e+00
-   @DF-RHF iter   1:  -526.80075212927579   -8.37386e-03   5.17178e-04 ADIIS/DIIS
-   @DF-RHF iter   2:  -526.80098806890635   -2.35940e-04   1.37262e-04 ADIIS/DIIS
-   @DF-RHF iter   3:  -526.80100287335108   -1.48044e-05   3.24426e-06 DIIS
-   @DF-RHF iter   4:  -526.80100288902986   -1.56788e-08   4.86845e-07 DIIS
-   @DF-RHF iter   5:  -526.80100288960477   -5.74914e-10   1.73213e-08 DIIS
-   @DF-RHF iter   6:  -526.80100288960580   -1.02318e-12   2.90951e-09 DIIS
+   @DF-RHF iter SAD:  -526.79237827003396   -5.26792e+02   0.00000e+00
+   @DF-RHF iter   1:  -526.80075212927511   -8.37386e-03   5.17178e-04 ADIIS/DIIS
+   @DF-RHF iter   2:  -526.80098806890555   -2.35940e-04   1.37262e-04 ADIIS/DIIS
+   @DF-RHF iter   3:  -526.80100287335063   -1.48044e-05   3.24426e-06 DIIS
+   @DF-RHF iter   4:  -526.80100288902929   -1.56787e-08   4.86845e-07 DIIS
+   @DF-RHF iter   5:  -526.80100288960443   -5.75142e-10   1.73213e-08 DIIS
+   @DF-RHF iter   6:  -526.80100288960523   -7.95808e-13   2.90951e-09 DIIS
   Energy and wave function converged.
 
 
@@ -691,14 +693,14 @@ Total time:
     NA   [     9 ]
     NB   [     9 ]
 
-  @DF-RHF Final Energy:  -526.80100288960580
+  @DF-RHF Final Energy:  -526.80100288960523
 
    => Energetics <=
 
     Nuclear Repulsion Energy =              0.0000000000000000
-    One-Electron Energy =                -728.1959291483839252
-    Two-Electron Energy =                 201.3949262587780993
-    Total Energy =                       -526.8010028896057975
+    One-Electron Energy =                -728.1959291483834704
+    Two-Electron Energy =                 201.3949262587782698
+    Total Energy =                       -526.8010028896052290
 
 Computation Completed
 
@@ -715,21 +717,21 @@ Properties computed using the SCF density matrix
  ------------------------------------------------------------------------------------
 
  L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
- Dipole X            :         -0.0000000            0.0000000           -0.0000000
+ Dipole X            :          0.0000000            0.0000000            0.0000000
  Dipole Y            :         -0.0000000            0.0000000           -0.0000000
  Dipole Z            :       -127.8948377          127.8966642            0.0018264
  Magnitude           :                                                    0.0018264
 
  ------------------------------------------------------------------------------------
 
-*** tstop() called on node at Fri Dec 25 21:46:28 2026
+*** tstop() called on node at Fri Dec 25 21:51:12 2026
 Module time:
-	user time   =       1.50 seconds =       0.03 minutes
-	system time =       0.08 seconds =       0.00 minutes
+	user time   =       1.38 seconds =       0.02 minutes
+	system time =       0.10 seconds =       0.00 minutes
 	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       5.05 seconds =       0.08 minutes
-	system time =       0.33 seconds =       0.01 minutes
+	user time   =       4.72 seconds =       0.08 minutes
+	system time =       0.39 seconds =       0.01 minutes
 	total time  =          3 seconds =       0.05 minutes
   Constructing Basis Sets for SAPT...
 
@@ -754,7 +756,7 @@ Total time:
 
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:28 2026
+*** at Fri Dec 25 21:51:12 2026
 
         SAPT0
     Ed Hohenstein
@@ -777,7 +779,7 @@ Total time:
     Exch10              =     0.000656681031 [Eh]
     Exch10 (S^2)        =     0.000656294795 [Eh]
 
-    Maxiter = 50
+    Maxiter = 100
     CPHF R converge = 1.000000E-08
 
     Iter     Energy [mEh]          dE [mEh]         Residual      Time [s]
@@ -791,7 +793,7 @@ Total time:
 
     CHF Iterations converged
 
-    Maxiter = 50
+    Maxiter = 100
     CPHF R converge = 1.000000E-08
 
     Iter     Energy [mEh]          dE [mEh]         Residual      Time [s]
@@ -851,17 +853,17 @@ Total time:
   Total sSAPT0                      0.19668174 [mEh]       0.12341966 [kcal/mol]       0.51638785 [kJ/mol]
   --------------------------------------------------------------------------------------------------------
 
-*** tstop() called on node at Fri Dec 25 21:46:30 2026
+*** tstop() called on node at Fri Dec 25 21:51:13 2026
 Module time:
-	user time   =       2.00 seconds =       0.03 minutes
-	system time =       0.18 seconds =       0.00 minutes
-	total time  =          2 seconds =       0.03 minutes
+	user time   =       1.82 seconds =       0.03 minutes
+	system time =       0.22 seconds =       0.00 minutes
+	total time  =          1 seconds =       0.02 minutes
 Total time:
-	user time   =       7.26 seconds =       0.12 minutes
-	system time =       0.53 seconds =       0.01 minutes
-	total time  =          5 seconds =       0.08 minutes
+	user time   =       6.67 seconds =       0.11 minutes
+	system time =       0.62 seconds =       0.01 minutes
+	total time  =          4 seconds =       0.07 minutes
 
-    Psi4 stopped on: Friday, 25 December 2026 09:46PM
-    Psi4 wall time for execution: 0:00:05.81
+    Psi4 stopped on: Friday, 25 December 2026 09:51PM
+    Psi4 wall time for execution: 0:00:04.84
 
 *** Psi4 exiting successfully. Buy a developer a beer!

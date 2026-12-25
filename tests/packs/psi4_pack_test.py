@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""The Psi4 pack (#1052): it builds; ai.psi4 writes the inputs of
+tests/packs/psi4 (--write renews them), whose outputs are from Psi4 1.11;
+psi4.desc and psi4.results read those outputs; psi4.expt imports them.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from packs_lib import Checker, REPO         # noqa: E402
+
+PACK = REPO / 'packs/Psi4'
+DATA = REPO / 'tests/packs/psi4'
+ENV = dict(os.environ, PYTHONPATH=str(REPO / 'scripts/parsers'))
+WATER = 'O 0.0 0.0 0.1173\nH 0.0 0.7572 -0.4692\nH 0.0 -0.7572 -0.4692\n'
+AMMONIA = 'N 0.0 0.0 0.115\nH 0.0 0.9397 -0.2683\nH 0.8138 -0.4699 -0.2683\nH -0.8138 -0.4699 -0.2683\n'
+# The atoms of the two molecules are mixed on purpose.
+DIMER = ('O -1.551007 -0.114520 0.0\nO 1.350625 0.111469 0.0\nH -1.934259 0.762503 0.0\n'
+         'H -0.599677 0.040712 0.0\nH 1.680398 -0.373741 -0.758561\nH 1.680398 -0.373741 0.758561\n')
+DZ = 'library cc-pvdz\n'
+OWN = ('basis {\nassign ecce\n[ ecce ]\nspherical\n****\n'
+       'O 0\nS 3 1.00\n 130.70932 0.15432897\n 23.808861 0.53532814\n 6.4436083 0.44463454\n'
+       'S 3 1.00\n 5.0331513 -0.09996723\n 1.1695961 0.39951283\n 0.3803890 0.70011547\n'
+       'P 3 1.00\n 5.0331513 0.15591627\n 1.1695961 0.60768372\n 0.3803890 0.39195739\n****\n'
+       'H 0\nS 3 1.00\n 3.4252509 0.15432897\n 0.6239137 0.53532814\n 0.1688554 0.44463454\n****\n}\n')
+# name: (category, theory, runtype, multiplicity, atoms, fragments, basis, settings)
+CASES = {
+    'water_hf': ('SCF', 'RHF', 'Energy', 1, WATER, '', DZ, {}),
+    'water_b3lyp_opt': ('DFT', 'RDFT', 'Geometry', 1, WATER, '', DZ, {}),
+    'ammonia_mp2': ('MP2', 'RMP2', 'Energy', 1, AMMONIA, '', DZ, {}),
+    'hydroxyl_uhf': ('SCF', 'UHF', 'Energy', 2, 'O 0.0 0.0 0.0\nH 0.0 0.0 0.97\n', '', DZ, {}),
+    'water_dimer_sapt0': ('SAPT', 'SAPT0', 'Energy', 1, DIMER, '121122', '', {}),
+    'argon_dimer_sapt0': ('SAPT', 'SAPT0', 'Energy', 1, 'Ar 0.0 0.0 0.0\nAr 0.0 0.0 3.76\n', '12', '', {}),
+    'wrong_input': ('SCF', 'RHF', 'Energy', 1, WATER, '', 'library cc-pvdx\n', {}),
+    'unconverged': ('SCF', 'RHF', 'Energy', 1, WATER, '', DZ, {'ES.Theory.SCF.ConvergenceIterations': '3'}),
+    'own_basis': ('MP2', 'RMP2', 'Energy', 1, WATER, '', OWN, {'ES.Theory.SCF.Memory': '4'}),
+}
+check = Checker()
+
+
+def generate(work, case):
+    category, theory, runtype, mult, atoms, frags, basis, more = case
+    values = dict({'title': 'test', 'Charge': '0', 'Category': category, 'Theory': theory, 'RunType': runtype,
+                   'ES.ChemSys.Multiplicity': str(mult)}, **more)
+    (work / 'c.param').write_text(''.join('%s: %s\n' % v for v in values.items()))
+    text = 'title: test\nnum_atoms: %d\natom_info: symbol cart\natom_list:\n%s' % (atoms.count('\n'), atoms)
+    if frags:
+        ids = sorted(set(frags) - {'0'})
+        text += 'fragment_states: %d\n%s' % (len(ids), ''.join('%s 0 1\n' % i for i in ids))
+        text += 'atom_fragment_list:\n' + ''.join(i + '\n' for i in frags)
+    (work / 'c.frag').write_text(text)
+    (work / 'c.basis').write_text(basis)
+    (work / 'c.psi4in').write_text((PACK / 'parsers/psi4.tpl').read_text())
+    done = subprocess.run([sys.executable, str(PACK / 'parsers/ai.psi4'), '-p', '-f', '-b', '-n', 'c', '-t', 'c.psi4in'],
+                          cwd=str(work), env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    return done.returncode, done.stdout, (work / 'c.psi4in').read_text()
+
+
+def parse(name):
+    """{key: [values of each block]}, with psi4.desc's own patterns."""
+    lines = (DATA / (name + '.psi4out')).read_text().splitlines(True)
+    found = {}
+    for entry in re.findall(r'^\[\w+\].*?^\[END\]', (PACK / 'parsers/psi4.desc').read_text(), re.M | re.S):
+        spec = dict(re.findall(r'^(\w+)=(.*)$', entry, re.M))
+        starts = [n for n, line in enumerate(lines) if re.search(spec['Begin'], line)]
+        for start in starts if spec['Frequency'] == 'all' else starts[-1:]:
+            end = start + int(spec.get('Lines', 0))
+            if 'End' in spec:
+                end = start + 1
+                while end < len(lines) and not re.search(spec['End'], lines[end]):
+                    end += 1
+                end += 1
+            out = subprocess.run([sys.executable, str(PACK / 'parsers' / spec['Script'])], input=''.join(lines[start:end]),
+                                 stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout
+            for key, values, unit in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:\n(\S+)\nEND', out, re.M | re.S):
+                found.setdefault(key, []).append([float(v) for v in values.split()])
+    return found
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        for name, case in CASES.items():
+            rc, out, deck = generate(work, case)
+            if '--write' in sys.argv:
+                (DATA / (name + '.psi4in')).write_text(deck)
+            check(rc == 0 and deck == (DATA / (name + '.psi4in')).read_text(), 'input of ' + name, out + deck)
+        if '--write' in sys.argv:
+            return 0
+        for frags, text in (('', 'needs two fragments'), ('111111', 'needs two fragments'), ('121120', 'neither fragment')):
+            rc, out, deck = generate(work, CASES['water_dimer_sapt0'][:5] + (frags, '', {}))
+            check(rc != 0 and text in out, 'SAPT with fragments "%s" says why not' % frags, out)
+
+        standard = 'NameBasis\nbasis "ao basis" spherical\n  %s\nEND\nEndNameBasis\n'
+        out = subprocess.run([sys.executable, str(REPO / 'tools/packs/build_pack.py'), str(PACK / 'pack.txt'), folder],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        check(out.returncode == 0 and (work / 'Psi4-1.0.0.zip').exists(), 'the pack builds', out.stdout)
+        out = subprocess.run([sys.executable, str(PACK / 'parsers/std2Psi4')], env=ENV, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, universal_newlines=True,
+                             input=standard % 'O library "cc-pVDZ"\n  H library "cc-pVDZ"')
+        check(out.stdout == DZ, 'a basis of the library is named', out.stdout)
+
+        for name in ('water_hf', 'water_b3lyp_opt', 'ammonia_mp2', 'hydroxyl_uhf'):
+            text = (DATA / (name + '.psi4out')).read_text()
+            (work / (name + '.psi4out')).write_text(text)
+            done = subprocess.run([sys.executable, str(PACK / 'parsers/psi4.expt'), str(work / (name + '.psi4out'))])
+            param = (work / (name + '.param')).read_text() if done.returncode == 0 else ''
+            check('Theory:\t%s\n' % CASES[name][1] in param, 'import of ' + name, param)
+
+    def near(got, want, tol=2e-5):
+        return bool(got) and len(got[-1]) == len(want) and all(abs(a - b) < tol for a, b in zip(got[-1], want))
+
+    hf = parse('water_hf')
+    check(near(hf.get('TE'), [-76.0267511]), 'HF energy', hf)
+    check(near(hf.get('DIPOLE'), [0, 0, -2.057714]) and near(hf.get('MULLIKEN'), [-0.30626, 0.15313, 0.15313]),
+          'dipole moment and charges', hf)
+    opt = parse('water_b3lyp_opt')
+    check([len(opt.get(k, [])) for k in ('GEOMTRACE', 'TEVEC', 'EGRADVEC')] == [3, 3, 3],
+          'one geometry, energy and gradient for each step', {k: len(v) for k, v in opt.items()})
+    check(abs(opt['GEOMTRACE'][0][2] - 0.1173) < 1e-6 and near(opt['TEVEC'], opt['TE'][-1]), 'the steps are paired', opt)
+    oh = parse('hydroxyl_uhf')
+    check(oh.get('SPINMOM') and abs(sum(oh['SPINMOM'][0]) - 1) < 1e-3, 'spin of OH', oh)
+    mp2 = parse('ammonia_mp2')
+    check(mp2.get('TE') and mp2['TE'][0][0] < -56.37, 'the MP2 energy, not the HF energy', mp2)
+    sapt = parse('water_dimer_sapt0')
+    want = {'SAPTELST': -36.9597, 'SAPTEXCH': 29.8402, 'SAPTIND': -8.8275, 'SAPTDISP': -5.3246, 'SAPTTOT': -21.2716}
+    check(all(near(sapt.get(k), [v], 2e-3) for k, v in want.items()) and 'TE' not in sapt, 'SAPT terms, no monomer energy', sapt)
+    argon = parse('argon_dimer_sapt0')
+    check(argon['SAPTDISP'][0][0] < argon['SAPTELST'][0][0] < 0, 'argon is held by dispersion', argon)
+    for name in ('wrong_input', 'unconverged', 'stopped'):
+        check('TE' not in parse(name), 'no energy from ' + name)
+        check('Psi4 exiting successfully' not in (DATA / (name + '.psi4out')).read_text(), name + ' does not end normally')
+    return check.finish()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

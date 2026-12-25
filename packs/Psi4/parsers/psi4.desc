@@ -1,0 +1,58 @@
+# Every entry hands its lines, the Begin line included, to psi4.results.
+# The energy is a line the input of ai.psi4 prints: the last SCF energy of the
+# output is a monomer's in a SAPT run and the reference's in an MP2 run.
+[TE]
+Script=psi4.results
+Begin=^ECCE total energy =
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[GEOMTRACE]
+Script=psi4.results
+Begin=^\s+Z \(Atomic Numbers\)\s+Masses\s+Geom
+Frequency=all
+Skip=0
+End=^\s*$
+[END]
+
+[TEVEC]
+Script=psi4.results
+Begin=^\s+Convergence Criteria
+Frequency=all
+Skip=0
+Lines=3
+[END]
+
+[EGRAD][EGRADVEC]
+Script=psi4.results
+Begin=^\s+-Total Gradient:
+Frequency=all
+Skip=0
+End=^\s*$
+[END]
+
+[DIPOLE]
+Script=psi4.results
+Begin=^\s+Dipole X\s+:
+Frequency=last
+Skip=0
+Lines=3
+[END]
+
+[MULLIKEN][SPINMOM]
+Script=psi4.results
+Begin=^\s+Mulliken Charges: \(a\.u\.\)
+Frequency=last
+Skip=0
+End=^\s*$
+[END]
+
+[SAPTTOT][SAPTELST][SAPTEXCH][SAPTIND][SAPTDISP]
+Script=psi4.results
+Begin=^\s+SAPT Results
+Frequency=last
+Skip=0
+End=^\s+Total SAPT0
+[END]

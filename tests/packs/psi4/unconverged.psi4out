@@ -32,7 +32,7 @@
     -----------------------------------------------------------------------
 
 
-    Psi4 started on: Friday, 25 December 2026 09:46PM
+    Psi4 started on: Friday, 25 December 2026 09:51PM
 
     Process ID: 1000
     Host:       node
@@ -50,19 +50,20 @@
   ==> Input File <==
 
 --------------------------------------------------------------------------
-# unconverged
-memory 1 GB
+# test
+memory 2 GB
 
 molecule {
 0 1
-O 0.000000 0.000000 0.117300
-H 0.000000 0.757200 -0.469200
-H 0.000000 -0.757200 -0.469200
+O 0.0 0.0 0.1173
+H 0.0 0.7572 -0.4692
+H 0.0 -0.7572 -0.4692
 units angstrom
 no_com
 no_reorient
 }
 
+##Basis##
 set {
 basis cc-pvdz
 reference rhf
@@ -71,10 +72,11 @@ maxiter 3
 }
 
 E, wfn = energy('scf', return_wfn=True)
-oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)
 --------------------------------------------------------------------------
 
-  Memory set to 953.674 MiB by Python driver.
+  Memory set to   1.863 GiB by Python driver.
 
 Scratch directory: /scratch/job/
    => Libint2 <=
@@ -85,7 +87,7 @@ Scratch directory: /scratch/job/
     Solid Harmonics ordering:            Gaussian
 
 *** tstart() called on node
-*** at Fri Dec 25 21:46:34 2026
+*** at Fri Dec 25 21:51:19 2026
 
    => Loading Basis Set <=
 
@@ -101,7 +103,7 @@ Scratch directory: /scratch/job/
                by Justin Turney, Rob Parrish, Andy Simmonett
                           and Daniel G. A. Smith
                               RHF Reference
-                        2 Threads,    953 MiB Core
+                        2 Threads,   1907 MiB Core
          ---------------------------------------------------------
 
   ==> Geometry <==
@@ -160,7 +162,7 @@ Scratch directory: /scratch/job/
 
   ==> Integral Setup <==
 
-  DFHelper Memory: AOs need 0.001 GiB; user supplied 0.698 GiB.
+  DFHelper Memory: AOs need 0.001 GiB; user supplied 1.397 GiB.
   SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
   Using in-core AOs.
 
@@ -170,7 +172,7 @@ Scratch directory: /scratch/job/
     K tasked:                   Yes
     wK tasked:                   No
     OpenMP threads:               2
-    Memory [MiB]:               715
+    Memory [MiB]:              1430
     Algorithm:                 Core
     Schwarz Cutoff:           1E-12
     Mask sparsity (%):       0.0000
@@ -209,10 +211,10 @@ Scratch directory: /scratch/job/
 
                            Total Energy        Delta E     RMS |[F,P]|
 
-   @DF-RHF iter SAD:   -75.51082358572299   -7.55108e+01   0.00000e+00
-   @DF-RHF iter   1:   -75.95400614734659   -4.43183e-01   3.03115e-02 ADIIS/DIIS
-   @DF-RHF iter   2:   -76.00728851848569   -5.32824e-02   1.73152e-02 ADIIS/DIIS
-   @DF-RHF iter   3:   -76.02615676700493   -1.88682e-02   2.30120e-03 ADIIS/DIIS
+   @DF-RHF iter SAD:   -75.51082358572305   -7.55108e+01   0.00000e+00
+   @DF-RHF iter   1:   -75.95400614734656   -4.43183e-01   3.03115e-02 ADIIS/DIIS
+   @DF-RHF iter   2:   -76.00728851848568   -5.32824e-02   1.73152e-02 ADIIS/DIIS
+   @DF-RHF iter   3:   -76.02615676700501   -1.88682e-02   2.30120e-03 ADIIS/DIIS
 
 PsiException: Could not converge SCF iterations in 3 iterations.
 
@@ -247,7 +249,8 @@ Printing out the relevant lines from the Psithon --> Python processed input file
     core.set_global_option("SCF_TYPE", "df")
     core.set_global_option("MAXITER", 3)
 --> E, wfn = energy('scf', return_wfn=True)
-    oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')
+    oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+    psi4.core.print_out('\nECCE total energy = %.10f\n' % E)
 
 !-----------------------------------------------------!
 !                                                     !
@@ -255,8 +258,8 @@ Printing out the relevant lines from the Psithon --> Python processed input file
 !                                                     !
 !-----------------------------------------------------!
 
-    Psi4 stopped on: Friday, 25 December 2026 09:46PM
-    Psi4 wall time for execution: 0:00:00.94
+    Psi4 stopped on: Friday, 25 December 2026 09:51PM
+    Psi4 wall time for execution: 0:00:00.90
 
 *** Psi4 encountered an error. Buy a developer more coffee!
 *** Resources and help at github.com/psi4/psi4.
