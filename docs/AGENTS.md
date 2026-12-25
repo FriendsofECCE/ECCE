@@ -1648,6 +1648,8 @@ already have whose address or certificate would change needs its own tick;
 without it that entry stays as it is. A file cannot describe the computer ECCE
 runs on, and machine names and hosts must be plain names or addresses: such a
 machine is left out and named with the reason, the rest is saved or loaded.
+So is a data server that others can't use: plain `http://` (a central server set
+up without TLS) or one on this computer. Those clients run `ecce-remote-setup`.
 Everything is checked before the first file is written. Merge keeps queues and
 codes the file does not name. Save leaves out, and names, settings with a user
 name, a project or what looks like a password or key; the user name on the data

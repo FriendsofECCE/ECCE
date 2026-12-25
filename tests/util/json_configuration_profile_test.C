@@ -157,6 +157,47 @@ static bool machineAddresses(const std::string& path)
   return ok;
 }
 
+// A central server without TLS is what ecce-remote-setup makes by default; its
+// client's file must load for others, without that server.
+static bool leftOutServers(const std::string& path)
+{
+  bool ok = true;
+  Profile p;
+  for (const char* url : { "http://srv.example.edu:8096", "http://localhost:8096",
+                           "https://127.0.0.1:8443", "https://ecce.example.edu:8443" }) {
+    DataServer s;
+    s.name = url;
+    s.url = url;
+    p.dataServers.push_back(s);
+  }
+  std::string error;
+  std::vector<std::string> out;
+  ok &= check(!JsonConfigurationProfile::save(path, p, error) && !error.empty(),
+              "servers others can't use: refused when nobody is told");
+  Profile back;
+  ok &= check(JsonConfigurationProfile::save(path, p, error, &out) &&
+              out.size() == 3 &&
+              JsonConfigurationProfile::load(path, back, error) &&
+              back.dataServers.size() == 1 &&
+              back.dataServers[0].url == "https://ecce.example.edu:8443",
+              "servers others can't use are left out of a saved file");
+  // A file an earlier version wrote.
+  std::ofstream(path.c_str()) <<
+      "{\"format\":\"ecce-configuration\",\"version\":3,\"dataServers\":["
+      "{\"name\":\"Old\",\"url\":\"http://srv.example.edu:8096\","
+      "\"username\":\"\",\"tlsCertificatePem\":\"\"},"
+      "{\"name\":\"New\",\"url\":\"https://ecce.example.edu:8443\","
+      "\"username\":\"\",\"tlsCertificatePem\":\"\"}],"
+      "\"computeResources\":[],\"jobCreationCodes\":[]}\n";
+  out.clear();
+  ok &= check(JsonConfigurationProfile::load(path, back, error, &out) &&
+              back.dataServers.size() == 1 && back.dataServers[0].name == "New" &&
+              out.size() == 1 && out[0].find("https://") != std::string::npos,
+              "a file with a plain http server loads without that server");
+  return ok;
+}
+
+
 int main(int argc, char** argv)
 {
   if (argc == 4 && std::string(argv[1]) == "--rewrite") {
@@ -182,6 +223,7 @@ int main(int argc, char** argv)
   source.dataServers.push_back(server);
 
   bool ok = true;
+  ok &= leftOutServers(path);
   ok &= check(JsonConfigurationProfile::save(path, source, error),
               "write version 3 profile");
   std::ifstream saved(path.c_str(), std::ios::binary);

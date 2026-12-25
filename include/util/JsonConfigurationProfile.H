@@ -115,7 +115,9 @@ bool thisComputer(const std::string& host);
 // A machine that is this computer, or whose name or host can't be in a file, is
 // left out of what is saved or loaded; leftOut gets one line with the reason
 // for each. Without leftOut nobody would be told, so then the file is refused.
-// It is also refused when nothing is left.
+// It is also refused when no machine of it can be used and it has no server.
+// A data server is left out in the same way when others can't use its address:
+// plain http, or a server on this computer.
 
 // Save atomically. Only data-server usernames are included; passwords and
 // compute-resource machine credentials are excluded.
