@@ -18,3 +18,6 @@ now sends them together.
 - Do not change the DBM type to avoid the sync: properties already stored
   would no longer be read.
 - `apps_examples_server` counts the requests on a calculation's folder.
+- `describeMetaData` gives names and no values on a data server (`propname`),
+  names and values in a local folder.  For values call `getMetaData` with no
+  names asked: that is what tells an untouched example from the user's own.
