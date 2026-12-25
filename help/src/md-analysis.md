@@ -8,9 +8,6 @@ trajectory (`traj.xtc`), the topology (`ecce_pp.top`) and the energy file
 ECCE computes the analyses itself, so GROMACS need not be installed on this
 computer. Only these need it (`gmx`):
 
-- the **Energy terms** and the **viscosity**, which are read from `ener.edr`
-  (temperature, pressure, density and the energies against time are in the
-  **MD Summary** panel, without GROMACS);
 - the **charge** density profile, and the radial distribution and density
   profile of a box that is not periodic in all three directions;
 - every analysis of a run stored without `ecce_pp.top`: its atoms are then
@@ -58,10 +55,13 @@ averages) and the GROMACS commands that were run, and can be copied.
   The energy terms of an ECCE-MD run show the whole run, but their averages start
   at production: **From** then shows that start and the line of averages says it
   ("Averages from 20 ps"); 0 averages the whole run.
-- **Energy terms**: `gmx energy`, so GROMACS is needed. Every term of the energy file is listed;
+- **Energy terms**: temperature, pressure, density, the energies and every other
+  term of the run's energy file (`ener.edr`). ECCE reads the file itself, so this
+  works without GROMACS, for runs made earlier too. All terms are listed;
   tick those to plot against time. For each the numbers give the average, the
   error estimate, the RMSD and the total drift (the change of a straight line
-  fitted to the term from start to end), as GROMACS prints them. Terms of
+  fitted to the term from start to end), defined as in `gmx energy`. If the run
+  was stopped while it wrote the file, the part before that is shown and a line says so. Terms of
   different units share one axis, so plot those with similar values together.
 - **RMSD**: the mass-weighted root-mean-square deviation of the **Group** from
   a reference, after a least-squares fit on the same group. **Compared with**

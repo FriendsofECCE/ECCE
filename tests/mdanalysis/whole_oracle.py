@@ -162,8 +162,7 @@ def main(program):
             compare("a start at 0.49 of the box, %s first" % pair[0],
                     calc("far%d" % n, far, pull % pair), far, env)
         # What still needs gmx is said beforehand, and in plain words when asked for.
-        for n in ("ener.edr", "topol.tpr"):
-            open(os.path.join(d1, n), "w").write("x")
+        open(os.path.join(d1, "topol.tpr"), "w").write("x")
 
         def says(*args):
             r = subprocess.run([sys.executable, CLI, d1] + list(args) + ["--json"], env=env, stdout=subprocess.PIPE)
@@ -171,10 +170,10 @@ def main(program):
         got = says("groups")
         check(got["groups"]["protein"] == CHAINS * LONG and len(got["groups"]["molecules"]) == CHAINS,
               "the protein and its chains are listed")
-        check(sorted(got.get("needs_gmx", {})) == ["density:charge", "energy", "viscosity"],
+        check(sorted(got.get("needs_gmx", {})) == ["density:charge"],
               "groups tells what needs gmx: %s" % sorted(got.get("needs_gmx", {})))
-        for args in (("energy",), ("viscosity",), ("density", "--group", "protein", "--dens", "charge")):
-            check("not installed on this computer" in says(*args).get("error", ""), " ".join(args) + ": says why not")
+        check("not installed on this computer" in says("density", "--group", "protein", "--dens", "charge")
+              .get("error", ""), "charge density: says why not")
         os.rename(os.path.join(d1, "ecce_pp.top"), os.path.join(d1, "kept"))
         check("rms" in says("groups").get("needs_gmx", {}), "without ecce_pp.top RMSD needs gmx too")
         os.rename(os.path.join(d1, "kept"), os.path.join(d1, "ecce_pp.top"))

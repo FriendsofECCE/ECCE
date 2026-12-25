@@ -59,7 +59,7 @@ public:
     s.assign((n + 3) / 4 * 4, '\0');
     if (n && fread(&s[0], 1, s.size(), p_file) != s.size()) { p_end = true; return false; }
     s.resize(n);
-    for (char& c : s) if ((unsigned char)c < ' ') c = '?';   // one line per name
+    for (char& c : s) if (c < ' ' || c > '~') c = '?';   // damaged; also keeps a name on its line
     return true;
   }
 
@@ -162,7 +162,10 @@ bool skipData(Reader& in, const Header& h)
       if (!in.skip((uint64_t)d.second * SIZE[d.first])) return false;
     } else {
       std::string s;
-      for (int i = 0; i < d.second; i++) if (!in.text(s)) return false;
+      for (int i = 0; i < d.second; i++) {
+        in.integer();                        // GROMACS writes the length twice
+        if (!in.text(s)) return false;
+      }
     }
   }
   return true;
@@ -250,7 +253,8 @@ bool readEnergies(const std::string& path, const std::vector<size_t>& picks,
               " of the format; ECCE reads versions 1 to " + std::to_string(NEWEST);
       return false;
     }
-    found = readHeader(in, dbl != 0, out.terms.size(), h);
+    //  An empty frame of version 1 would fit the wrong precision.
+    found = readHeader(in, dbl != 0, out.terms.size(), h) && (h.version > 1 || h.nre > 0);
     out.doublePrecision = dbl != 0;
   }
   if (!found) {
@@ -289,7 +293,7 @@ bool readEnergies(const std::string& path, const std::vector<size_t>& picks,
       if (h.version == 1) in.real(dbl);      // unused
     }
     if (h.nre > 0 && old && !in.atEnd()) sums.convert(h, e, sum, var);
-    if (!skipData(in, h)) break;
+    if (!skipData(in, h) || in.atEnd()) break;
     whole++;
     last = h.time;
     //  mdrun's times are sums of steps: 1e-6 keeps a frame on the limit.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ecce-gmxanalysis (#877, #822): GROMACS analysis tools on a stored GROMACS calculation.
 
-Runs ECCE's mdanalysis on the calculation's traj.xtc and ecce_pp.top, or gmx on its topol.tpr and
-ener.edr (in its Outputs folder), in a scratch directory and reports the .xvg data, as text, CSV or JSON.
+Runs ECCE's mdanalysis on the calculation's traj.xtc and ecce_pp.top and ener.edr, or gmx on its
+topol.tpr (in its Outputs folder), in a scratch directory and reports the .xvg data, as text, CSV or JSON.
 Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
 
   ecce-gmxanalysis <calc> groups                       molecule, residue, element and atom names
@@ -26,7 +26,9 @@ kind:name[,name...] with kind molecule, residue, element or atom (atom name),
 or "protein" or "all".  Examples: "residue:NA", "residue:SOL & element:O", "element:Na,K".
 The atoms are those of ecce_pp.top; without it gmx lists them from topol.tpr.
 
-gmx is needed only for that, for energy and viscosity (ener.edr), and for rdf and density
+The energies and the pressure tensor are read from ener.edr by mdanalysis.
+
+gmx is needed only for the atoms of topol.tpr, and for rdf and density
 with --surf or --dens charge, in a box that is not periodic in all directions, and where
 mdanalysis cannot read the run (a note says so). Without gmx, "groups" lists what cannot
 be done and why (JSON needs_gmx). g(r) counts the atoms of the same molecule too, as gmx rdf does by default.
@@ -54,6 +56,7 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -675,15 +678,21 @@ def do_rdf(a, calc, gmx, res):
 
 
 def energy_terms(gmx, edr):
-    """[(number, name)] of the energy file, from gmx energy's menu."""
-    # Ending the menu with no term at all makes gmx energy exit 1 after listing.
-    out, err = gmx.run(["energy", "-f", edr, "-o", "terms.xvg"], "0\n", check=False)
-    text = err + out
-    menu = text.split("-" * 20, 1)[-1]
-    terms = re.findall(r"(?:^|\s)(\d+)\s+(\S+)", menu.split("\n\n")[0])
-    if not terms:
-        raise Failure("gmx energy listed no terms in ener.edr")
-    return [(int(n), name) for n, name in terms]
+    """The names in the energy file, with dashes for blanks as gmx energy lists them."""
+    return [" ".join(w[2:]).replace(" ", "-") for w in run_mdanalysis(gmx, ["--edr", edr])
+            if w[0] == "term"]
+
+
+def energy_columns(gmx, edr, names, picks, span=()):
+    """(times, [values of each], [statistics of each]) of the terms, by their place in names."""
+    rows = run_mdanalysis(gmx, ["--edr", edr, "--terms", ",".join(str(k + 1) for k in picks)] + list(span))
+    data = [[float(v) for v in w[1:]] for w in rows if w[0] == "e"]
+    cols = [list(c) for c in zip(*data)]
+    stats = [dict(zip(("average", "error estimate", "rmsd", "drift"),
+                      (None if v == "-" else float(v) for v in w[2:6])),
+                  points=int(w[6]), exact=w[7] == "1", unit=pretty_unit(" ".join(w[8:])))
+             for w in rows if w[0] == "average"]
+    return cols[0], cols[1:], stats
 
 
 def say_if_missing(a, calc, gmx):
@@ -694,51 +703,35 @@ def say_if_missing(a, calc, gmx):
 
 
 def do_energy(a, calc, gmx, res):
-    f = need(calc, "ener.edr")
-    say_if_missing(a, calc, gmx)
-    terms = energy_terms(gmx, f["ener.edr"])
-    res["terms"] = [name for _, name in terms]
+    edr = need(calc, "ener.edr")["ener.edr"]
+    names = energy_terms(gmx, edr)
+    res["terms"] = names
     if not a.terms:
-        res["notes"].append("%d terms; choose some with --terms" % len(terms))
+        res["notes"].append("%d terms; choose some with --terms" % len(names))
         return
-    want = [t.strip() for t in a.terms.split(",") if t.strip()]
-    by_name = dict((name.lower(), n) for n, name in terms)
-    picked = []
-    for w in want:
-        n = by_name.get(w.lower())
-        if n is None:
-            raise Failure("ener.edr has no term '%s' (it has: %s)"
-                          % (w, ", ".join(name for _, name in terms)))
-        picked.append((n, [name for k, name in terms if k == n][0]))
-    stdin = "".join("%d\n" % n for n, _ in picked) + "0\n"
-    out, _ = gmx.run(["energy", "-f", f["ener.edr"], "-o", "energy.xvg"] + time_args(a),
-                     stdin)
-    cols, legends, xl, _ = read_xvg(os.path.join(gmx.work, "energy.xvg"))
-    stats = {}
-    for line in out.splitlines():
-        m = re.match(r"^(\S+)\s+(-?[\d.eE+-]+|nan)\s+(\S+)\s+(\S+)\s+(\S+)\s+\((.*)\)\s*$", line)
-        if m:
-            stats[m.group(1)] = m.groups()[1:]
-    res["x"] = {"name": "time", "unit": "ps", "values": cols[0] if cols else []}
-    res["series"] = []
-    res["summary"] = []
-    for k, (_, name) in enumerate(picked):
-        st = stats.get(name)
-        unit = pretty_unit(st[4]) if st else ""
-        res["series"].append({"name": legends.get(k, name), "unit": unit,
-                              "values": cols[k + 1] if k + 1 < len(cols) else []})
-        if st:
-            def num(s):
-                try:
-                    return float(s)
-                except ValueError:
-                    return None
-            res["summary"].append({"name": name, "unit": unit, "average": num(st[0]),
-                                   "error estimate": num(st[1]), "rmsd": num(st[2]),
-                                   "drift": num(st[3])})
-    res["notes"].append("Averages, error estimates, RMSD and total drift over the "
-                        "run (the drift is a least-squares line's change from "
-                        "start to end), as gmx energy prints them.")
+    lower = [n.lower() for n in names]
+    picks = []
+    for w in (t.strip() for t in a.terms.split(",")):
+        if not w:
+            continue
+        if w.replace(" ", "-").lower() not in lower:
+            raise Failure("ener.edr has no term '%s' (it has: %s)" % (w, ", ".join(names)))
+        picks.append(lower.index(w.replace(" ", "-").lower()))
+    if not picks:
+        raise Failure("--terms names no term")
+    times, cols, stats = energy_columns(gmx, edr, names, picks, window(a))
+    res["x"] = {"name": "time", "unit": "ps", "values": times}
+    res["series"] = [{"name": names[k], "unit": st["unit"], "values": c}
+                     for k, c, st in zip(picks, cols, stats)]
+    res["summary"] = [dict(((q, st[q]) for q in ("average", "error estimate", "rmsd", "drift")),
+                           name=names[k], unit=st["unit"]) for k, st in zip(picks, stats)]
+    points = max(st["points"] for st in stats)
+    res["notes"].append("Averages, error estimates, RMSD and total drift over the run (the drift "
+                        "is a least-squares line's change from start to end), defined as in gmx "
+                        "energy, over %s."
+                        % ("%d points: the run summed its energies between the stored ones too" % points
+                           if all(st["exact"] for st in stats) else
+                           "the %d stored points" % len(times)))
 
 
 def tpr_of(calc):
@@ -1102,22 +1095,15 @@ PRESSURES = ("Pres-XX", "Pres-YY", "Pres-ZZ", "Pres-XY", "Pres-XZ", "Pres-YZ")
 
 def do_viscosity(a, calc, gmx, res):
     f = need(calc, "ener.edr")
-    say_if_missing(a, calc, gmx)
-    terms = dict((name, n) for n, name in energy_terms(gmx, f["ener.edr"]))
-    if not all(p in terms for p in PRESSURES + ("Temperature",)):
+    names = energy_terms(gmx, f["ener.edr"])
+    wanted = PRESSURES + ("Temperature",) + (("Volume",) if "Volume" in names else ())
+    if not all(p in names for p in wanted):
         raise Failure("ener.edr has no pressure tensor (Pres-XX, Pres-XY, ...)")
-    box = [t for t in ("Volume",) if t in terms]
-    # The .xvg has the terms in the order of the file, whatever order was asked for.
-    names = sorted(PRESSURES + ("Temperature",) + tuple(box), key=lambda t: terms[t])
-    gmx.run(["energy", "-f", f["ener.edr"], "-o", "pressure.xvg"],
-            "".join("%d\n" % terms[t] for t in names) + "0\n")
-    cols = read_xvg(os.path.join(gmx.work, "pressure.xvg"))[0]
-    if len(cols) != len(names) + 1:
-        raise Failure("gmx energy did not write the pressure tensor")
-    by = dict(zip(names, cols[1:]))
-    volume = by["Volume"] if box else [box_volume(gmx, tpr_of(calc))] * len(cols[0])
+    times, cols, _ = energy_columns(gmx, f["ener.edr"], names, [names.index(p) for p in wanted])
+    by = dict(zip(wanted, cols))
+    volume = by["Volume"] if "Volume" in by else [box_volume(calc, gmx)] * len(times)
     with open(os.path.join(gmx.work, "pressures.txt"), "w") as h:
-        for row in zip(cols[0], volume, by["Temperature"], *[by[p] for p in PRESSURES]):
+        for row in zip(times, volume, by["Temperature"], *[by[p] for p in PRESSURES]):
             h.write(" ".join("%.10g" % v for v in row) + "\n")
     viscosity(a, gmx, res, "ps", "mPa s")
 
@@ -1337,9 +1323,17 @@ def do_pack(a, calc, run, res):
     res["notes"] += said["notes"]
 
 
-def box_volume(gmx, tpr):
+def box_volume(calc, gmx):
     """nm^3; the energy file has no volume when the box is constant."""
-    out, _ = gmx.run(["dump", "-s", tpr])
+    xtc = find_file(calc, "traj.xtc")
+    if xtc:
+        with open(xtc, "rb") as h:          # magic, atoms, step, time, box; big-endian
+            head = h.read(52)
+        if len(head) == 52:
+            v = struct.unpack(">4i9f", head)[4:]
+            if v[0] * v[4] * v[8] > 0:
+                return v[0] * v[4] * v[8]
+    out, _ = gmx.run(["dump", "-s", tpr_of(calc)])
     rows = re.findall(r"^\s*box\[\s*\d\]=\{([^}]*)\}", out, re.M)[:3]
     if len(rows) < 3:
         raise Failure("topol.tpr does not tell the size of the box")
@@ -1499,10 +1493,7 @@ def needs_gmx(calc, given):
     except Failure:
         pass
     here = "GROMACS, which is not installed on this computer"
-    why = {"energy": "ener.edr can be read only with %s. Temperature, pressure, density and the "
-                     "energies against time are in the MD Summary panel." % here,
-           "viscosity": "The pressure tensor is in ener.edr, which can be read only with %s." % here,
-           "density:charge": "The charge density is computed by %s. Number and mass density "
+    why = {"density:charge": "The charge density is computed by %s. Number and mass density "
                              "need no GROMACS." % here}
     if run_pbc(calc) != "xyz":
         for k in ("rdf", "density"):
