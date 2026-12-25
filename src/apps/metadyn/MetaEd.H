@@ -2,6 +2,7 @@
 #define _METAED_H_
 
 #include <string>
+#include <vector>
   using std::string;
 
 #include "wx/wx.h"
@@ -183,7 +184,7 @@ class MetaEd: public MetaEdGUI,
     void startApp(int id, int force, const string& url) const;
     void startApp(const string& app, int force, const string& url) const;
     
-    string buildTheoryRuntypeArgs(const bool& isTheory) const;
+    std::vector<string> buildTheoryRuntypeArgs(const bool& isTheory) const;
     void getOrbitalParams(int &electrons, int &spin, int &frozenOrbs,
                        int &occupiedOrbs, int &virtualOrbs,
                        int &normalModes) const;

@@ -312,14 +312,13 @@ class CalcEd: public CalcEdGUI,
     void startApp(int id, int force, const string& url) const;
     void startApp(const string& app, int force, const string& url) const;
     
-    string buildTheoryRuntypeArgs(const bool& isTheory) const;
+    vector<string> buildTheoryRuntypeArgs(const bool& isTheory) const;
     void getOrbitalParams(int &electrons, int &spin, int &frozenOrbs,
                        int &occupiedOrbs, int &virtualOrbs,
                        int &normalModes) const;
     unsigned long getCoreElectrons(const unsigned long atomicNumber) const;
 
     // wxPython IPC functions
-    bool launchDetachedApp(const string& cmd);
     void startTheoryApp(const bool& localInitFlag);
     void startRuntypeApp(const bool& localInitFlag);
     void OnTheoryIPC(wxSocketEvent& event);

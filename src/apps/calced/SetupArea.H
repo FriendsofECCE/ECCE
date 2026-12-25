@@ -33,9 +33,9 @@ public:
   SetupArea(wxWindow *parent, CalcEd *editor);
   ~SetupArea();
 
-  // Embeds the details dialog that cmd (the dialog command line the editor
+  // Embeds the details dialog that words (the program and arguments the editor
   // would run) names; false when it has no .dlg (the Python dialog runs).
-  bool showDetails(Kind kind, const std::string& cmd);
+  bool showDetails(Kind kind, const std::vector<std::string>& words);
   void showInput();
   // Output once the job is submitted, else the input.
   void showDefault();
