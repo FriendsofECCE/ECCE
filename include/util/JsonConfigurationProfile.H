@@ -101,6 +101,17 @@ const std::vector<std::string>& codeSettings();
 // the $account a job script fills in is none.
 bool shareable(const std::string& text);
 
+// A name a machine can have in a file: it becomes part of file names and of
+// lines other programs split.
+bool machineName(const std::string& name);
+// A host name or address and nothing else: no login, option or blank.
+bool plainHost(const std::string& host);
+// A name or address of the computer ECCE runs on, whatever the computer:
+// jobs of such a machine run here, without any login.
+bool loopbackHost(const std::string& host);
+// The above, or this computer's own name.
+bool thisComputer(const std::string& host);
+
 // Save atomically. Only data-server usernames are included; passwords and
 // compute-resource machine credentials are excluded.
 bool save(const std::string& path, const Profile& profile, std::string& error);

@@ -118,6 +118,35 @@ int main()
   };
 
   int failures = 0, ran = 0;
+
+  // The setting is a file name: what else it holds is never carried out.
+  {
+    const string mark = tmp + "/carried-out";
+    RCommand rc("system", "", "bash", "", "", "", "", "", "",
+                "/nonexistent_ecce_src ]; touch " + mark + "; [ -e x");
+    if (access(mark.c_str(), F_OK) == 0) {
+      cout << "FAIL the source file setting was run as a command" << endl;
+      failures++;
+    }
+    // A blank in the name, and a file in the home directory.
+    mkdir((tmp + "/my files").c_str(), 0755);
+    put(tmp + "/my files/env.sh", "export ECCE_T1=blank\n");
+    const char* home = getenv("HOME");
+    const string oldHome = home ? home : "";
+    setenv("HOME", tmp.c_str(), 1);
+    const string files[] = { tmp + "/my files/env.sh", "~/my files/env.sh",
+                             "$HOME/my files/env.sh" };
+    for (const string& f : files) {
+      RCommand in("system", "", "bash", "", "", "", "", "", "", f);
+      string o;
+      if (!in.isOpen() || !in.execout("echo $ECCE_T1", o) ||
+          o.find("blank") == string::npos) {
+        cout << "FAIL not read: " << f << " [" << o << "]" << endl;
+        failures++;
+      }
+    }
+    setenv("HOME", oldHome.c_str(), 1);
+  }
   for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
     const Case& k = cases[c];
     if (!have(k.shell)) {
