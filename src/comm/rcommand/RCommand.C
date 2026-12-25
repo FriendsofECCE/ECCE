@@ -1542,6 +1542,20 @@ bool RCommand::execout(const string& command, string& output,
   return status;
 }
 
+bool RCommand::execOnce(const string& command, string& output, const int& timeout)
+{
+  p_lost = false;
+  if (!p_connected) { output = ""; return false; }
+  Transport::Once once(p_transport);
+  const bool ok = execout(command, output, "", timeout);
+  p_lost = !ok && p_transport->lost();
+  // The OpenSSH client opens a connection for every command: the next one,
+  // which asks the queue, can still get through.
+  if (p_lost && p_ssh)
+    p_connected = static_cast<RemoteTransport*>(p_transport)->connected();
+  return ok;
+}
+
 bool RCommand::startStream(const string& command, bool onThisLogin)
 {
   if (!p_transport || !p_connected || p_stream.rfd >= 0) return false;
@@ -1605,16 +1619,19 @@ bool RCommand::exec(const string& command,
 bool RCommand::execbg(const string& command, string& output,
                       const string& errorMessage)
 {
+  p_lost = false;
   if (!p_connected) return false;
 
   // nohup so the job outlives this connection; the PID comes back on stdout.
   string error;
+  Transport::Once once(p_transport);
   long pid = p_transport->spawnDetached(p_scriptPrefix + "nohup " + command,
                                         error);
   if (getenv("ECCE_RCOM_LOGMODE"))
     cout << "Background command (" << command << ") in ("
          << p_transport->dir() << ") pid " << pid << endl;
   if (pid < 0) {
+    p_lost = p_transport->lost();
     p_errMessage = errorMessage != "" ? errorMessage :
                    "Failed executing background command " + command +
                    (error.empty() ? "" : ": " + error);

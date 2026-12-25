@@ -9,6 +9,8 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+#include <cctype>
+#include <set>
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
@@ -3228,10 +3230,14 @@ bool Launch::resumeRemote(TaskJob* task, string& message,
 // True when exactly one job was found and its id is stored.
 bool Launch::findQueuedJob(void)
 {
-  string command = p_cache->mgr->queryJobNameCommand();
-  if (command.empty()) return false;
-
   const string name = submitPrefix + p_taskjob->getName();
+  const string inQueue = "check the queue (job name " + name + ")";
+  string command = p_cache->mgr->queryJobNameCommand();
+  if (command.empty()) {
+    markUncertain(inQueue);
+    return false;
+  }
+
   const string tag = "##name##";
   for (string::size_type pos = command.find(tag); pos != string::npos;
        pos = command.find(tag, pos))
@@ -3241,34 +3247,48 @@ bool Launch::findQueuedJob(void)
     pos += q.size();
   }
 
+  // The queue lists the full path; the run directory may be given as ~/... or
+  // lead through a link.  The shell there knows what it is called.
+  const string dirTag = "ECCE-DIR ";
+  command = "echo \"" + dirTag + "$(pwd)\"\necho \"" + dirTag + "$(pwd -P)\"\n" + command;
+
   string output;
   const bool answered = p_connection->execout(command, output, "", 30);
-  string dir = p_cache->remoteDir;
-  while (dir.size() > 1 && dir[dir.size()-1] == '/') dir.resize(dir.size()-1);
+  auto bare = [](string d) {
+    while (d.size() > 1 && d[d.size()-1] == '/') d.resize(d.size()-1);
+    return d;
+  };
+  set<string> dirs;
+  dirs.insert(bare(p_cache->remoteDir));
 
   vector<string> ids;
+  bool unplaced = false;   // a job of this name, its directory not told
   if (answered || output.find("No unfinished job") != string::npos) {
     string::size_type start = 0;
     while (start < output.size()) {
       string::size_type end = output.find_first_of("\r\n", start);
       string line = output.substr(start, end == string::npos ? string::npos : end-start);
       start = end == string::npos ? output.size() : end+1;
+      if (line.compare(0, dirTag.size(), dirTag) == 0) {
+        dirs.insert(bare(line.substr(dirTag.size())));
+        continue;
+      }
       STLUtil::stripLeadingAndTrailingWhiteSpace(line);
       string::size_type sp = line.find_first_of(" \t");
       if (sp == string::npos) continue;
       string where = line.substr(sp);
       STLUtil::stripLeadingAndTrailingWhiteSpace(where);
-      while (where.size() > 1 && where[where.size()-1] == '/') where.resize(where.size()-1);
-      if (where == dir) ids.push_back(line.substr(0, sp));
+      if (dirs.count(bare(where))) ids.push_back(line.substr(0, sp));
+      else if (isdigit((unsigned char)line[0]) && where[0] != '/') unplaced = true;
     }
-    if (ids.empty()) return false;   // the queue says it is not there
+    if (ids.empty() && !unplaced) {
+      p_lastMessage += "\nECCE asked the queue: the job is not in it.";
+      return false;
+    }
   }
 
   if (ids.size() != 1) {
-    const string msg = "submitted? check the queue (job name " + name + ")";
-    p_lastMessage += (p_lastMessage.empty() ? "" : "\n") + msg;
-    try { p_taskjob->addProp(VDoc::getEcceNamespace() + ":submituncertain", msg); }
-    catch (...) {}
+    markUncertain(inQueue);
     return false;
   }
 
@@ -3280,6 +3300,15 @@ bool Launch::findQueuedJob(void)
   p_taskjob->jobdata(jobdata);
   p_cache->jobId = ids[0];
   return true;
+}
+
+// Launching again could run the job twice, so the next launch warns.
+void Launch::markUncertain(const string& where)
+{
+  const string msg = "submitted? " + where;
+  p_lastMessage += (p_lastMessage.empty() ? "" : "\n") + msg;
+  try { p_taskjob->addProp(VDoc::getEcceNamespace() + ":submituncertain", msg); }
+  catch (...) {}
 }
 
 bool Launch::launchNormal(void)
@@ -3314,7 +3343,7 @@ bool Launch::launchNormal(void)
   bool ret;
   bool bgFlag = false;
   if (command[command.length()-1] != '&')
-    ret = p_connection->execout(command, output, "", timeOut);
+    ret = p_connection->execOnce(command, output, timeOut);
   else {
     command.resize(command.length()-1);
     ret = p_connection->execbg(command, output);
@@ -3335,6 +3364,13 @@ bool Launch::launchNormal(void)
     p_lastMessage += output != "" ? "\nLast output: " + output : "\nThere was no output.";
   } else if (!ret) {
     p_lastMessage = p_connection->commError();
+    if (p_connection->connectionLost()) {
+      uncertain = true;
+      p_lastMessage += "\nThe connection ended while the job was being submitted.";
+      if (bgFlag)
+        markUncertain("look for a running job in " + p_cache->remoteDir + " on " +
+                      p_cache->machineName);
+    }
     if (output != "") {
       p_lastMessage += "\nJob submission output: ";
       p_lastMessage += output;

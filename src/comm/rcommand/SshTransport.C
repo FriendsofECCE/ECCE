@@ -984,6 +984,7 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
 
   ssh_set_blocking(p_session, 1);
   if (res.timedOut || failed) {
+    p_lost = sent > 0;
     if (failed) res.error = std::string("connection error: ") + ssh_get_error(p_session);
     ssh_channel_close(ch);
     ssh_channel_free(ch);
@@ -992,6 +993,7 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
 
   // The exit status arrives just before the channel closes.
   res.status = -1;
+  p_lost = true;   // until the status is here
   ssh_set_blocking(p_session, 0);
   Clock::time_point until = Clock::now() + std::chrono::seconds(5);
   for (;;) {
@@ -1000,6 +1002,7 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
     char* sig = 0;
     int got = ssh_channel_get_exit_state(ch, &code, &sig, 0);
     if (got == SSH_OK) {
+      p_lost = false;
       // A signal name, without the "SIG" prefix, as in the exit-signal request.
       static const struct { const char* n; int v; } sigs[] = {
         {"HUP", 1}, {"INT", 2}, {"QUIT", 3}, {"ABRT", 6}, {"KILL", 9},
@@ -1016,7 +1019,7 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
 #else
     // 0.10 has no exit-signal accessor: a killed command reads as -1.
     int st = ssh_channel_get_exit_status(ch);
-    if (st != -1) { res.status = st; break; }
+    if (st != -1) { res.status = st; p_lost = false; break; }
 #endif
     if (ssh_channel_is_closed(ch) || Clock::now() >= until) break;
     struct timeval tv = { 0, 20000 };
@@ -1772,6 +1775,7 @@ TransportResult SshTransport::masterRun(const std::string& full, int timeoutSec)
     res.error = "ECCE's shared login to " + p_host + " has ended (" + err + ")";
     return res;
   }
+  p_lost = true;   // until the login's owner answers
   if (!c.writeAll("RUN " + std::to_string(cmd.size()) + " " +
                   std::to_string(full.size()) + "\n" + cmd + full) ||
       !c.readLine(line, 60000)) {
@@ -1779,6 +1783,7 @@ TransportResult SshTransport::masterRun(const std::string& full, int timeoutSec)
     return res;
   }
   if (line.compare(0, 3, "OK ") != 0) {
+    p_lost = false;
     res.error = line.compare(0, 4, "ERR ") == 0 ? line.substr(4) : line;
     return res;
   }
@@ -1797,6 +1802,7 @@ TransportResult SshTransport::masterRun(const std::string& full, int timeoutSec)
       else if (type == 'E') res.err += data;
       else if (type == 'F') { res.error = data; return res; }
       else if (type == 'X') {
+        p_lost = false;
         res.status = -1;
         if (data.compare(0, 4, "sig:") == 0) {
           static const struct { const char* n; int v; } sigs[] = {

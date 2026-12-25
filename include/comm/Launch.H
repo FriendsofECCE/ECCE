@@ -209,6 +209,7 @@ private:
         bool moveFiles(void);
         bool launchNormal(void);
         bool findQueuedJob(void);
+        void markUncertain(const string& where);
         bool remoteSubmit(void);
 
         ///////////
