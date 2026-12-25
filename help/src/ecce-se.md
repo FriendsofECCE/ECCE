@@ -1,7 +1,8 @@
 # ECCE-SE: quick calculations with GFN2-xTB
 
-**Purpose:** get a reasonable structure in seconds, before you spend hours on a
-better method.
+**Purpose:** simple calculations on your own computer, for students and for
+anyone who is curious, without installing another program. It gives a reasonable
+structure in seconds, before you spend hours on a better method.
 
 ECCE-SE is the semi-empirical program inside ECCE. It needs no installation and
 no basis set. Its method is GFN2-xTB: quantum mechanics for the valence
@@ -128,6 +129,21 @@ end
 Å. `scf_maxcycles` sets how many cycles the charges may take (250). In a
 terminal, `ecce-se FILE.sein > FILE.seout` runs it, and
 **File > Import Calculation from Output File...** reads the output.
+
+## Whose work this is
+
+**The method is not ours.** GFN2-xTB was developed by Christoph Bannwarth,
+Sebastian Ehlert and Stefan Grimme. ECCE-SE follows their published method and
+uses their parameters unchanged, so its energies agree with those of their
+program xTB.
+
+**The program is ours.** It was written for ECCE from the published papers. No
+code of xTB was used. The parameter tables come from versions that the
+authors released under the Apache 2.0 licence.
+
+**It does not replace xTB and CREST.** For research, large systems, solvents or
+difficult conformer searches, use the authors' own programs. ECCE works with
+both: see [CREST](crest.md) and choose **xTB** under **File > New**.
 
 ## Citing the method
 
