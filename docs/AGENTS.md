@@ -4023,8 +4023,18 @@ property `ecce:launch.note` gives the sum of ps. Do not write a `gromacs.mdp`
 into it. In a script:
 
 - Organizer hook `umbrellarunall <pull url> <spacing> <from|-> <to|-> <eq steps>
-  <production steps>`: answers `ok <windows> | <url>`; `umbrellawindows` with the
-  same words makes one pair of tasks per window instead.
+  <production steps>`: answers `ok <windows> | <url> | <sentence>`;
+  `umbrellawindows` with the same words makes one pair of tasks per window
+  instead. Asked again with the same settings it returns the same calculation,
+  Ready, for the unfinished windows only; the url is `-` when nothing is left to
+  run (all finished, or in a job that has not ended). Other settings make
+  `<pull>-windows-2` with all windows.
+- Running it again (Reset for Rerun, then `ecce-launch`) and Reconnect keep the
+  finished windows' results and compute only the others, from their checkpoints
+  if the run folder is still there. Duplicate for Rerun computes all of them.
+  Re-Parse Outputs refuses it, as any GROMACS run.
+- `arrived short` in the status names a window's file that was not stored:
+  Reconnect or launch again, which copies it without computing.
 - Builder script, Pull Force panel open: `umbrellarunall <eq> <prod> [open]`
   (range from the page's fields; `open`: with the Launcher) and `umbrellaruns`,
   the table as `number;distance;state;progress;reason;calculation`, rows

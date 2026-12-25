@@ -3,7 +3,7 @@ type: map
 title: "All umbrella windows in one job: gromacs.gmxwin, the per-window state files and Join= (#1506)"
 area: codereg
 section: "GROMACS"
-paths: [src/dsm/edsiimpl/UmbrellaWindows.C, src/apps/builder/PullPanel.C, src/apps/builder/Builder.C, src/wxgui/mdtools/MDEdBase.C, src/apps/launcher/LaunchPanel.C, tests/apps/umbrella_panel_test.py, scripts/gensub, scripts/ecce_umbrella.py, scripts/eccejobmonitor, scripts/eccejobmonitor.pl, scripts/parsers/gromacs.desc, scripts/parsers/gromacs.windows, src/comm/commxt/Launch.C, src/comm/commxt/JobStore.C, include/comm/JobFailureReason.H, tests/gromacs_md/windows_job_test.py, tests/launch/gromacs_windows_job_test.py, tests/parsers/monitor_join_test.py]
+paths: [src/dsm/edsiimpl/UmbrellaWindows.C, src/apps/builder/PullPanel.C, src/apps/builder/Builder.C, src/wxgui/mdtools/MDEdBase.C, src/apps/launcher/LaunchPanel.C, tests/apps/umbrella_panel_test.py, scripts/gensub, scripts/ecce_umbrella.py, scripts/eccejobmonitor, scripts/eccejobmonitor.pl, scripts/parsers/gromacs.desc, scripts/parsers/gromacs.windows, src/comm/commxt/Launch.C, src/comm/commxt/JobStore.C, src/comm/commxt/JobCatchUp.C, include/comm/JobFailureReason.H, tests/gromacs_md/windows_job_test.py, tests/gromacs_md/windows_again_test.py, tests/gromacs_md/windows_restart_test.py, tests/launch/gromacs_windows_job_test.py, tests/parsers/monitor_join_test.py]
 issues: [1506, 762, 949]
 ---
 `ecce-umbrella pack` writes the input `gromacs.gmxwin` (one `%window N DIST
@@ -21,6 +21,25 @@ own so that an older ECCE stops at grompp instead of running one window.
   called stalled. The text becomes WINDOWSTATE, windows separated by `|`,
   because a stored text loses its line ends. "running" with the job over means
   stopped at that ps, "waiting" means never run.
+- **Run again.** `wNN/ecce-input` is a window's key: cksum of the settings, the
+  topology files and its own distance and structure; the done line carries it as
+  `key=`. The job script keeps a window whose key is unchanged. Launch sends
+  `ecce-windows.have` (`UmbrellaWindows::held`: done, with all five files
+  stored), so a window that only ECCE still has is not computed either; it is
+  sent without any too, or the list of an earlier run would stay.
+- **What must not remove the results:** Reset for Rerun goes through
+  `UmbrellaWindows::resetKeeping` (Organizer, editors, `launchjob rerun`), not
+  through `TaskJob::resetForRerun`, which Duplicate for Rerun needs to empty its
+  copy. `JobCatchUp::reconnect` skips its two removals. A reset of the pull run
+  leaves the windows task alone. Re-Parse Outputs refuses GROMACS before it
+  removes anything: keep that order if it ever learns to parse MD.
+- **A stale table:** a task made Ready again keeps the last run's WINDOWSTATE
+  until the monitor sends the next, "running" included.
+- **Short files.** JobStore's `arrivedShort` holds back only `wNN_` files of such
+  a task. They are complete before their size is sent (copied and renamed at the
+  window's end). Any other code's log or restart file may be rewritten, shrink
+  or go away between the size and the copy, and naming it would turn a good job
+  Incomplete.
 - **The archive is binary.** A stored file read as a stream ends at its first
   NUL byte, so Launch copies `.gmxtgz` and `.gmxtpr` through an SFile
   (`isBinaryInput`). Every window checks the cksum of its own structure.
