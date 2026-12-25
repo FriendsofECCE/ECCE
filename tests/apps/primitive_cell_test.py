@@ -44,7 +44,8 @@ def main():
         harness.skip("builder is not built in %s" % build)
     import xdisplay
     s = harness.Session(build, "primitivecell", {}, local=True, keep=args.keep)
-    for exe in bo.GUI:
+    #  Generate runs genmollat; without it the cube stays one atom.
+    for exe in bo.GUI + ("genmollat", "genmollat_cpp"):
         harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
     wrappers = os.path.join(s.state, "wrappers")
     shutil.rmtree(wrappers, ignore_errors=True)
