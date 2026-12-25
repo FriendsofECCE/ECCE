@@ -3,8 +3,9 @@
 
 The SN2 workflow example carries the keys reactant, ts and product (workflow.txt
 "!key" lines), so its Rate box must show what `ecce-rate --json` prints for the
-same calculations, at 298.15 K and at a T typed into the box; the Details
-table's CSV must equal the CLI's temperature rows.  The Reaction overview with
+same calculations, at 298.15 K and at a T typed into the box; the
+Temperature range window (#330) must plot and list the CLI's numbers for a range,
+fit a 1366 x 768 screen and save the CLI's CSV.  The Reaction overview with
 `reactant -> [ts] -> product` must list the same k, draw an energy profile with
 the barrier dG of ecce-rate and no label touching a line or another label (also
 with two [ts] reactions); a reaction without [ts] must not get rate columns.
@@ -59,6 +60,7 @@ def run(display, data, work, shots):
     wf = "file://" + root
     re_, ts, pr = (os.path.join(root, n) for n in ("sn2_reactant", "sn2_qst3", "sn2_product"))
     png = os.path.join(shots, "rate-box.png")
+    pngw = os.path.join(shots, "rate-range.png")
     csv1 = os.path.join(work, "details.csv")
     rx = os.path.join(work, "reactions.txt")
     with open(rx, "w") as f:
@@ -83,8 +85,10 @@ def run(display, data, work, shots):
     with open(rx4, "w") as f:
         f.write("# base file://%s\nbutadiene, ethylene -> [sn2_qts3] -> cyclohexene\n" % tdir)
     commands = ["examples workflows", "examples test",
-                "workflowrate %s png=%s csv=%s range=250:400:25" % (wf, png, csv1),
+                "workflowrate %s png=%s details=%s csv=%s range=250:400:25" % (wf, png, pngw, csv1),
                 "workflowrate %s T=310" % wf,
+                "workflowrate %s T=250:400:25" % wf,
+                "workflowrate %s T=400:250:25" % wf,
                 "reactionoverview %s qrrho-grimme:100 %s %s 298.15" % (rx, png2, csv2),
                 "reactionoverview %s qrrho-grimme:100 %s - 298.15" % (rx2, png3),
                 "reactionoverview %s qrrho-grimme:100 - - 298.15 %s" % (rx3, shot3),
@@ -105,7 +109,7 @@ def run(display, data, work, shots):
         return re.findall(r"ECCE_TEST_ORGANIZER: %s.*?: (.*)$" % re.escape(prefix), log, re.M)
 
     rate = answers("workflowrate")
-    if not check("two workflowrate answers", len(rate) == 2 and all(a.startswith("ok ") for a in rate),
+    if not check("four workflowrate answers", len(rate) == 4 and all(a.startswith("ok ") for a in rate),
                  "%r\n%s" % (rate, log[-1500:])):
         return
     ref = cli([re_, ts, pr, "--T", "298.15"])
@@ -117,7 +121,7 @@ def run(display, data, work, shots):
 
     def box(text):
         d = {}
-        for l in text[3:].split("|"):
+        for l in text[3:].split(" details: ")[0].split("|"):
             if ": " in l:
                 k, v = l.split(": ", 1)
                 d[k] = v
@@ -136,14 +140,45 @@ def run(display, data, work, shots):
     b2 = box(rate[1])
     check("Rate box at T = 310 K equals ecce-rate",
           b2.get("k (TST)", "").startswith(sci(row310["k"]["none"])), b2)
-    got = answers("workflowrate")[0]
-    check("details CSV written", "csv saved" in got and "png saved" in got, got[-200:])
     full = cli([re_, ts, pr, "--T", "250:400:25"])
+    row300 = [t for t in full["temperatures"] if t["T"] == 300][0]
+    b3 = box(rate[2])
+    check("a range in the T field: the box shows the temperature nearest 298.15 K",
+          any("300.00 K" in k for k in b3) and b3.get("k (TST)", "").startswith(sci(row300["k"]["none"])), b3)
+    check("a range that runs backwards: the box gives ecce-rate's reason", "--T is a temperature" in rate[3], rate[3])
+    got, _, window = rate[0].partition(" details: ")
+    check("pictures written", " png saved" in got and "details-png saved" in got, got[-200:])
+    lines = window.split("|")
+    check("the window says where the CSV went", "Saved in " + csv1 in lines, lines[-3:])
+    size = dict(kv.split("=") for kv in lines[0].split())
+    check("the window fits 1366 x 768, no control outside it",
+          all(int(size[k].split("x")[i]) <= m for k in ("size", "min") for i, m in ((0, 1366), (1, 700)))
+          and size["outside"] == "0", size)
+    drawn = [l.split(": ", 1) for l in lines if l.startswith(("points ", "line: "))]
+    xy = lambda s: [tuple(float(v) for v in p.split(",")) for p in s.split()]
+    near = lambda a, b: len(a) == len(b) and all(abs(p[i] - q[i]) < 1e-3 for p, q in zip(a, b) for i in (0, 1))
+    pl = full["arrhenius_plot"]
+    pts = {n[7:]: xy(s) for n, s in drawn if n != "line"}
+    check("plot: the CLI's points for each method", list(pts) == ["no tunnelling", "Wigner", "Eckart"] and all(
+        near(pts[n], list(zip(pl[m]["x_1000_per_T"], pl[m]["ln_k"])))
+        for n, m in (("no tunnelling", "none"), ("Wigner", "wigner"), ("Eckart", "eckart"))), drawn)
+    fitted = [xy(s) for n, s in drawn if n == "line"]
+    check("plot: the CLI's fitted lines", len(fitted) == 3 and all(
+        near(f, list(zip(pl[m]["fit_x"], pl[m]["fit_ln_k"]))) for f, m in zip(fitted, ("none", "wigner", "eckart"))), fitted)
+    cells = [l.split(" ; ")[1:] for l in lines if l.startswith("row ; ")]
+    check("table: T and the three k of the CLI", [c[:4] for c in cells] == [
+        ["%.2f" % t["T"]] + [sci(t["k"][m]) for m in ("none", "wigner", "eckart")]
+        for t in full["temperatures"]], cells[:2])
+    fit = full["fits"]["eckart"]
+    check("fits: their range, Ea and activation enthalpy of the CLI",
+          "from 250 to 400 K" in window and any(
+              l.startswith("Eckart: Ea = %.2f kJ/mol" % fit["Ea_kJ_per_mol"]) and
+              "= %.2f kJ/mol, " % fit["dH_act_kJ_per_mol"] in l for l in lines), lines[-9:])
     try:
         rows = list(csv.DictReader(open(csv1).read().split("\n\n")[0].splitlines()))
         ok = len(rows) == len(full["temperatures"]) and all(
-            abs(float(r["k_eckart"]) / t["k"]["eckart"] - 1) < 1e-4 and
-            abs(float(r["dG_act_kJ_mol"]) - t["dG_act"]) < 1e-3
+            abs(float(r["k Eckart (s^-1)"]) / t["k"]["eckart"] - 1) < 1e-4 and
+            abs(float(r["dG_act (kJ/mol)"]) - t["dG_act"]) < 1e-3
             for r, t in zip(rows, full["temperatures"]))
     except Exception as e:  # noqa
         ok, rows = False, str(e)

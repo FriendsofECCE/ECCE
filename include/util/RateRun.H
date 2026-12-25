@@ -18,6 +18,7 @@ struct RateRequest
    std::string temperatures = "298.15";  ///< --T: 298.15, or LOW:HIGH:STEP
    std::string treatment = THERMO_DEFAULT_TREATMENT;
    std::string standardState = "1M";
+   std::string csvFile;                  ///< --csv: also write the table there
 };
 
 struct RateRow
@@ -35,6 +36,14 @@ struct RateFit
    double A = 0, Ea = 0, dH = 0, dS = 0;
 };
 
+/** One method in the Arrhenius plot: 1000 K / T against ln k. */
+struct RateCurve
+{
+   std::string method;                              ///< TST, Wigner, Eckart
+   std::vector<double> x, y;
+   std::vector<double> fitX, fitY;                  ///< the fitted line's ends, or empty
+};
+
 struct RateResult
 {
    bool ok = false;
@@ -46,6 +55,7 @@ struct RateResult
    double barrier = 0;                              ///< ZPE-corrected, kJ/mol
    std::vector<RateRow> rows;
    std::vector<RateFit> fits;
+   std::vector<RateCurve> curves;
 };
 
 RateResult runRate(const RateRequest& req);

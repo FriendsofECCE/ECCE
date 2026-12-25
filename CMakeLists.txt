@@ -7028,6 +7028,16 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(spawn_check PRIVATE ecceutil)
   add_test(NAME spawn COMMAND spawn_check)
   set_tests_properties(spawn PROPERTIES TIMEOUT 120)
+  # tests/helpers: the helper programs behind the Rate box, Fit Morse, Isotope
+  # Pattern and Fragment orbitals (#1528); needs an installed tree
+  # (ECCE_TEST_HOME) and SKIPs without.  The Windows CI runs it on the zip.
+  add_executable(helper_run tests/helpers/helper_run.C)
+  target_link_libraries(helper_run PRIVATE ecceutil)
+  add_test(NAME helper_programs
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/helpers/run_tests.py
+                   $<TARGET_FILE:helper_run>)
+  set_tests_properties(helper_programs PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   # tests/backgroundwork: the threads of panels that may close meanwhile.
   add_executable(background_work_check tests/backgroundwork/background_work.C)
   target_link_libraries(background_work_check PRIVATE ecceutil)

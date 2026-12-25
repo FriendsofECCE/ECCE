@@ -155,14 +155,28 @@ Once they are, the box shows, at the temperature in its **T / K** field
 The line under the title gives the treatment of the low frequencies and the
 standard state; the box uses Grimme's quasi-RRHO with ω₀ = 100 cm⁻¹ and
 1 M. The numbers are those of `ecce-rate`. Press Enter in the T field to
-recompute. A TS that does not have exactly one imaginary frequency is not a
+recompute. The field also takes a range, LOW:HIGH:STEP as in `250:400:25`: the
+box then shows the temperature of the range nearest 298.15 K, and the window
+below opens with that range. A TS that does not have exactly one imaginary frequency is not a
 transition state, and the box shows the reason instead of numbers. The box
 needs calculations stored on this machine.
 
-**Details...** opens a window with the same quantities at a range of
-temperatures (250 to 400 K in steps of 25 by default; change the three
-fields and press **Update**), the Arrhenius and Eyring fits over the range,
-and **Export CSV...** for the table.
+**Temperature range...** opens a window beside the Organizer with the rate
+constant from 250 to 400 K in steps of 25 (change the three fields and press
+**Update**):
+
+- the Arrhenius plot, ln k against 1000 K / T. The markers are the calculated
+  points and the thin lines the fits: circles without tunnelling, squares with
+  the Wigner and crosses with the Eckart correction. Tunnelling matters most at
+  low temperature, so the three move apart to the right;
+- a table of k without tunnelling, with Wigner and with Eckart, in the unit of
+  the reaction, and ΔG‡; with a product step also K and the reverse k;
+- the activation energy Ea and the factor A from the Arrhenius fit, and the
+  activation enthalpy ΔH‡ and entropy ΔS‡ from the Eyring fit, with the range
+  they were fitted over. They change a little with the range.
+
+**Save as CSV...** writes the table and the fits, with the units in the column
+headers and with ΔH‡, ΔS‡ and κ at each temperature.
 
 ## Fragment analysis
 

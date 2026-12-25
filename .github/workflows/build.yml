@@ -920,6 +920,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $rc = 1 }
           exit $rc
 
+      # Rate constants, Morse fit, isotope pattern and fragment orbitals once
+      # each, through the panels' own functions, with Linux's numbers (#1528).
+      - name: Helper programs of the panels
+        id: helpers
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          $r = "$env:RUNNER_TEMP\unpacked\ecce"
+          Copy-Item build\helper_run.exe "$r\bin\"
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          & "$r\python\python3.exe" tests\helpers\run_tests.py "$r\bin\helper_run.exe" $r 2>&1 | Tee-Object helpers.log
+          $e = $LASTEXITCODE
+          Remove-Item "$r\bin\helper_run.exe"
+          Get-Content helpers.log | Select-String "FAIL|PASSED|failed" >> $env:GITHUB_STEP_SUMMARY
+          exit $e
+
       # Per-user MSI (no admin) from the same tree, installed and tested.
       - name: Build the MSI
         id: msi
@@ -977,6 +994,7 @@ jobs:
             localjobs/
             msi-run/
             firststart.log
+            helpers.log
             ctest.log
             install.log
           if-no-files-found: ignore
@@ -992,9 +1010,9 @@ jobs:
             echo "- local jobs: ${{ steps.localjobs.outcome }}"
             echo "- start the apps: ${{ steps.apps.outcome }}"
             echo "- organizer probe: ${{ steps.probe.outcome }}, ecce-qm: ${{ steps.ecceqm.outcome }}"
-            echo "- first-start question: ${{ steps.firststart.outcome }}"
+            echo "- first-start question: ${{ steps.firststart.outcome }}, helper programs: ${{ steps.helpers.outcome }}"
             echo "- msi build: ${{ steps.msi.outcome }}, msi test: ${{ steps.msitest.outcome }}"; } >> "$GITHUB_STEP_SUMMARY"
-          [ "${{ steps.tests.outcome }}${{ steps.localjobs.outcome }}${{ steps.apps.outcome }}${{ steps.firststart.outcome }}${{ steps.probe.outcome }}${{ steps.ecceqm.outcome }}" = successsuccesssuccesssuccesssuccesssuccess ] && [ "${{ steps.msi.outcome }}${{ steps.msitest.outcome }}" = successsuccess ]
+          [ "${{ steps.tests.outcome }}${{ steps.localjobs.outcome }}${{ steps.apps.outcome }}${{ steps.firststart.outcome }}${{ steps.probe.outcome }}${{ steps.ecceqm.outcome }}${{ steps.helpers.outcome }}" = successsuccesssuccesssuccesssuccesssuccesssuccess ] && [ "${{ steps.msi.outcome }}${{ steps.msitest.outcome }}" = successsuccess ]
 
   # The Windows and Intel macOS jobs may fail without turning the run red, and
   # a packaging step can end well with nothing made (#1321).  This job is red
