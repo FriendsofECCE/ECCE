@@ -789,19 +789,21 @@ bool diagram(const Model& cx, const Analysis& a, const DiagramOptions& opt, Diag
     for (int m = std::max(0, homoL - opt.occupiedLevels + 1); m <= homoL; m++) drawn[m] = 1;
     if (lumoL >= 0)
       for (int m = lumoL; m < std::min(int(nml), lumoL + opt.virtualLevels); m++) drawn[m] = 1;
-    for (bool changed = true; changed;) {
-      changed = false;
+    // Only the strongest partner of each FO level, and none for a partner: with
+    // every partner drawn a low-symmetry complex is a web of some 30 levels.
+    const vector<char> window = drawn;
+    for (size_t k = 0; k < nfl; k++) {
+      bool toOccupied = false, toEmpty = false;
+      int best[2] = {-1, -1};    // the MO level with most of this FO level: empty, occupied
       for (size_t m = 0; m < nml; m++) {
-        if (!drawn[m] || !occupied(m)) continue;
-        for (size_t k = 0; k < nfl; k++) {
-          if (L[k * nml + m] < opt.threshold) continue;
-          for (size_t m2 = 0; m2 < nml; m2++)
-            if (!drawn[m2] && L[k * nml + m2] >= opt.threshold) {
-              drawn[m2] = partner[m2] = 1;
-              changed = true;
-            }
-        }
+        if (L[k * nml + m] < opt.threshold) continue;
+        const bool occ = occupied(m);
+        if (window[m]) (occ ? toOccupied : toEmpty) = true;
+        int& b = best[occ];
+        if (b < 0 || L[k * nml + m] > L[k * nml + b]) b = int(m);
       }
+      const int add = toOccupied ? best[0] : toEmpty ? best[1] : -1;
+      if (add >= 0 && !drawn[add]) drawn[add] = partner[add] = 1;
     }
     for (size_t k = 0; k < nfl; k++)
       for (size_t m = 0; m < nml && !drawnF[k]; m++)
@@ -989,7 +991,17 @@ bool diagram(const Model& cx, const Analysis& a, const DiagramOptions& opt, Diag
     for (size_t i = 0; i < dc.levels.size(); i++)
       if (dc.levels[i].partner) partners += (partners.empty() ? "" : ", ") + levelName("MO", dc.levels[i].numbers);
     if (!partners.empty())
-      dc.notes.push_back(partners + ": outside the window, drawn because they share an FO level with a drawn occupied MO level.");
+      dc.notes.push_back(partners + ": outside the window, drawn as the strongest partner of an FO level with a line in the window.");
+    int more = 0;
+    for (size_t m = 0; m < nml; m++) {
+      bool shares = false;
+      for (size_t k = 0; k < nfl && !drawn[m] && !shares; k++) shares = drawnF[k] && L[k * nml + m] >= opt.threshold;
+      more += shares;
+    }
+    if (more)
+      dc.notes.push_back("Outside the window " + count(more, "more MO level", "more MO levels") + " " +
+                         (more == 1 ? "shares" : "share") + " a drawn FO level but " + (more == 1 ? "is" : "are") +
+                         " not drawn; more occupied or empty levels show them.");
     dc.hiddenFoLevels.assign(nf, 0);
     for (size_t k = 0; k < nfl; k++) if (!drawnF[k]) dc.hiddenFoLevels[ch.fo[fl[k].first].fragment]++;
     for (size_t f = 0; f < nf; f++) {

@@ -63,19 +63,15 @@ def oracle_diagram(an, threshold, occ_levels, virt_levels, tol_ev=1e-4 * 27.2113
     drawn = set(range(max(0, homo - occ_levels + 1), homo + 1))
     drawn |= set(range(homo + 1, min(len(ml), homo + 1 + virt_levels)))
     window = set(drawn)
-    changed = True
-    while changed:
-        changed = False
-        for m in sorted(drawn):
-            if not occupied[m]:
-                continue
-            for f in range(len(fl)):
-                if L[f][m] < threshold:
-                    continue
-                for m2 in range(len(ml)):
-                    if m2 not in drawn and L[f][m2] >= threshold:
-                        drawn.add(m2)
-                        changed = True
+    for row in L:
+        lines = [m for m in range(len(ml)) if row[m] >= threshold]
+        if not window & set(lines):
+            continue
+        # the strongest partner: empty for an occupied level, else occupied
+        to_occ = any(occupied[m] for m in lines if m in window)
+        other = [m for m in lines if occupied[m] != to_occ]
+        if other:
+            drawn.add(max(other, key=lambda m: row[m]))
     fos = [f for f in range(len(fl)) if any(L[f][m] >= threshold for m in drawn)]
     levels = [("mo", tuple(range(ml[m][0] + 1, ml[m][1] + 2)), m not in window) for m in sorted(drawn)]
     levels += [(fo[fl[f][0]]["fragment"], tuple(fo[q]["index"] for q in range(fl[f][0], fl[f][1] + 1)), False)
@@ -121,12 +117,6 @@ def check_diagram(exe, cx, cr7, co6):
         check(ch["window_representative"] == all(l["representative"] for l in ch["levels"]
                                                  if l["fragment"] < 0 and not l["partner"]),
               "window verdict flag")
-        # no occupied drawn MO level has an FO level whose other lines lead to an undrawn MO level
-        drawn_mo = {tuple(l["numbers"]) for l in ch["levels"] if l["fragment"] < 0}
-        for l in ch["levels"]:
-            if l["fragment"] >= 0 and any(s["share"] >= thr and s["level"] < 0 for s in l["shares"]):
-                into_occ = any(lv[x["mo"]]["occupation"][0] > 0 for x in ch["lines"] if x["fo"] == l["id"])
-                check(not into_occ, "partner of an occupied level hidden: FO %s" % l["numbers"])
     # Cr(CO)6 facts the diagram must show (numbers from the fixtures)
     d = json.loads(run([exe, "diagram", cx, cr7, co6, "--json"]).stdout)
     ch = d["channels"][0]
@@ -136,10 +126,12 @@ def check_diagram(exe, cx, cr7, co6):
           "t2g partner antibonding")
     check((68, 69) in lv and lv[(68, 69)]["partner"] and lv[(68, 69)]["kind"] == "antibonding",
           "eg* drawn as a partner, antibonding")
-    check(ch["window_representative"] and not ch["representative"] and
-          ch["verdict"] == "Representative in the window; two far partner levels (MO 97\u201399 86.0 %, "
-                           "MO 151\u2013153 89.7 %) are less than 90 % covered and drawn dashed.",
-          "verdict names the far partners: " + ch["verdict"])
+    check((86, 87, 88) in lv and (97, 98, 99) not in lv and (151, 152, 153) not in lv,
+          "only the strongest antibonding partner of Cr 4p is drawn")
+    check(any(n.startswith("Outside the window seven more MO levels share a drawn FO level") for n in ch["notes"]),
+          "a note counts the partners left out: %s" % ch["notes"])
+    check(ch["window_representative"] and ch["representative"] and ch["verdict"].startswith("Representative: "),
+          "verdict: " + ch["verdict"])
     check(abs(ch["gap_ev"] - (lv[(55,)]["energy_ev"] - lv[(52, 53, 54)]["energy_ev"])) < 1e-6, "gap")
     # with every occupied level drawn, sum n_i OP_i equals dos's occupied overlap population
     d = json.loads(run([exe, "diagram", cx, cr7, co6, "--window", "99,0", "--json"]).stdout)

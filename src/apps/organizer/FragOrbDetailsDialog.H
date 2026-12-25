@@ -65,6 +65,7 @@ private:
   wxChoice *p_spin;
   wxTextCtrl *p_level;
   wxStaticText *p_status;
+  std::string p_overlap;             ///< the line under the density of states
   FragOrbGrid *p_mos, *p_fos;
   XYPlotCanvas *p_pdos, *p_opdos;
 };
