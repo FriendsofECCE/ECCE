@@ -9287,6 +9287,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/builder_click_camera
     apps/builder_edit
     apps/builder_hbonds
+    apps/builder_turn_large
     apps/builder_import_formats
     apps/builder_log_fold
     apps/builder_metal

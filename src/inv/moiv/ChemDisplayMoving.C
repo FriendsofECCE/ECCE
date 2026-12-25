@@ -1,4 +1,4 @@
-//  ChemDisplay while a trajectory plays (#570).
+//  ChemDisplay while a trajectory plays (#570) or a hand turns the view (#420).
 //
 //  At rest every atom is a strip of its own, with facets far smaller than a
 //  pixel; a software GL then spends its time setting up triangles.  Here all
@@ -26,9 +26,23 @@
 #include "inv/ChemKit/ChemUnitCylinder.H"
 
 static bool s_moving = false;
+static bool s_drawnMoving = false;
 
 void ChemDisplay::setMoving(bool on) { s_moving = on; }
 bool ChemDisplay::isMoving() { return s_moving; }
+
+bool ChemDisplay::takeDrawnMoving()
+{
+	const bool was = s_drawnMoving;
+	s_drawnMoving = false;
+	return was;
+}
+
+ChemDisplay::Drawn& ChemDisplay::drawn()
+{
+	static Drawn d;
+	return d;
+}
 
 //  Small systems are quick enough with all their facets.  A render cache
 //  would keep this drawing after the trajectory has stopped.
@@ -37,6 +51,7 @@ bool ChemDisplay::movingNow(SoState *state) const
 	if (!s_moving || globalNumberOfAtoms <= 1000) return false;
 	SoGLCacheContextElement::shouldAutoCache(state,
 		SoGLCacheContextElement::DONT_AUTO_CACHE);
+	s_drawnMoving = true;
 	return true;
 }
 
@@ -102,8 +117,64 @@ struct Batch {
 		glVertexPointer(3, GL_FLOAT, sizeof(Vertex), v[0].p);
 		glDrawElements(GL_TRIANGLES, n * tri.size(), GL_UNSIGNED_INT, &index[0]);
 		glPopClientAttrib();
+		ChemDisplay::drawn().batches++;
+		ChemDisplay::drawn().triangles += n * tri.size() / 3;
 	}
 };
+
+//  In a large system seen whole a ball is a few pixels wide and a bond one
+//  or two: a round dot and a line look the same there, for one and two
+//  vertices.  Nearer ones are larger, in steps of half a pixel.
+const int32_t DOTS_FROM_ATOMS = 5000;
+const float DOT_RADIUS = 4.0f, LINE_RADIUS = 2.0f;   // pixels, the nearest one
+
+struct Flat {
+	struct Point { float c[3], p[3]; };
+	std::vector<Point> size[2 * 8 + 1];
+	void clear() { for (auto& s : size) s.clear(); }
+	void add(float width, const SbColor& colour, const SbVec3f& at)
+	{
+		int k = (int)(2.0f * width + 0.5f);
+		k = k < 2 ? 2 : k > 16 ? 16 : k;
+		Point pt;
+		for (int q = 0; q < 3; q++) {
+			pt.c[q] = 0.85f * colour[q];   // about the mean of a lit ball
+			pt.p[q] = at[q];
+		}
+		size[k].push_back(pt);
+	}
+	void draw(GLenum mode)
+	{
+		glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT |
+			GL_POINT_BIT | GL_LINE_BIT);
+		glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+		glDisable(GL_LIGHTING);
+		glDisable(GL_TEXTURE_2D);
+		if (mode == GL_POINTS) {
+			glEnable(GL_POINT_SMOOTH);
+			glEnable(GL_ALPHA_TEST);     // round without blending
+			glAlphaFunc(GL_GEQUAL, 0.5f);
+		}
+		for (int k = 2; k <= 16; k++) {
+			if (size[k].empty()) continue;
+			if (mode == GL_POINTS) glPointSize(0.5f * k);
+			else glLineWidth(0.5f * k);
+			glInterleavedArrays(GL_C3F_V3F, sizeof(Point), &size[k][0]);
+			glDrawArrays(mode, 0, size[k].size());
+			ChemDisplay::drawn().batches++;
+			if (mode == GL_POINTS) ChemDisplay::drawn().dots += size[k].size();
+			else ChemDisplay::drawn().lines += size[k].size() / 2;
+		}
+		glPopClientAttrib();
+		glPopAttrib();
+	}
+};
+
+float depthOf(const SbMatrix& m, const SbVec3f& c)
+{
+	const float w = c[0]*m[0][3] + c[1]*m[1][3] + c[2]*m[2][3] + m[3][3];
+	return w > 1e-6f ? w : 1e-6f;
+}
 
 struct Ball { int32_t atom; float radius; };
 
@@ -175,6 +246,20 @@ ChemDisplay::movingSpheres(const ChemColor *cc, const ChemRadii *radii,
 			balls.push_back(b);
 		}
 	}
+	if (globalNumberOfAtoms > DOTS_FROM_ATOMS && atomPixelRadius < DOT_RADIUS) {
+		static Flat dots;
+		dots.clear();
+		const float scale = pixelsPerUnitAtUnitDepth();
+		SbVec3f front;
+		currentRotation.multVec(SbVec3f(0, 0, 1), front);
+		for (const Ball& b : balls) {
+			const SbVec3f at = cd->getAtomCoordinates(b.atom);
+			dots.add(2.0f * b.radius * scale / depthOf(currentMVP, at),
+				atomColour(cc, cd, b.atom), at + front * b.radius);
+		}
+		dots.draw(GL_POINTS);
+		return TRUE;
+	}
 	glColorMaterial(GL_FRONT, GL_DIFFUSE);
 	glEnable(GL_COLOR_MATERIAL);
 	drawBalls(balls, cc, cd, currentRotation,
@@ -217,6 +302,11 @@ ChemDisplay::movingCylinders(const ChemColor *cc, const ChemDisplayParam *cdp,
 	const float rad = cdp->bondCylinderRadius.getValue();
 	const SbBool doHydrogens = cdp->showHydrogens.getValue();
 	const bool sticks = cdp->displayStyle.getValue() == ChemDisplayParam::DISPLAY_STICK;
+	const bool asLines = globalNumberOfAtoms > DOTS_FROM_ATOMS &&
+		bondPixelRadius < LINE_RADIUS;
+	const float scale = asLines ? pixelsPerUnitAtUnitDepth() : 0.0f;
+	static Flat lines;
+	lines.clear();
 	std::vector<char> ended(globalNumberOfAtoms, 0);
 	std::vector<Ball> ends;
 	size_t halves = 0;
@@ -233,6 +323,16 @@ ChemDisplay::movingCylinders(const ChemColor *cc, const ChemDisplayParam *cdp,
 				cd->getAtomicNumber(atom[1]) == 1)) continue;
 			const SbVec3f from = cd->getAtomCoordinates(atom[0]);
 			const SbVec3f to = cd->getAtomCoordinates(atom[1]);
+			if (asLines) {
+				const SbVec3f mid = (from + to) * 0.5f;
+				const float width = 2.0f * rad * scale / depthOf(currentMVP, mid);
+				for (int h = 0; h < 2; h++) {
+					const SbColor& col = atomColour(cc, cd, atom[h]);
+					lines.add(width, col, h ? to : from);
+					lines.add(width, col, mid);
+				}
+				continue;
+			}
 			SbVec3f axis = to - from;
 			if (axis.normalize() <= 0.0f) continue;
 			SbVec3f u = axis.cross(fabsf(axis[1]) < 0.9f ? SbVec3f(0, 1, 0) : SbVec3f(1, 0, 0));
@@ -261,6 +361,10 @@ ChemDisplay::movingCylinders(const ChemColor *cc, const ChemDisplayParam *cdp,
 				}
 			}
 		}
+	}
+	if (asLines) {
+		lines.draw(GL_LINES);
+		return TRUE;
 	}
 	glColorMaterial(GL_FRONT, GL_DIFFUSE);
 	glEnable(GL_COLOR_MATERIAL);

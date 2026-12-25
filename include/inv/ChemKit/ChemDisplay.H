@@ -227,6 +227,15 @@ class CHEMKIT_DLL_API ChemDisplay : public SoNonIndexedShape {
     // redraws after switching it off.
     static void setMoving(bool on);
     static bool isMoving();
+    // True once if a moving drawing was made since the last call: only then
+    // is there anything to draw again in full.
+    static bool takeDrawnMoving();
+    // What the spheres and cylinders sent to GL since the last reset.
+    struct Drawn {
+      long batches = 0, triangles = 0, dots = 0, lines = 0;
+      long fullSpheres = 0;   // spheres drawn one by one, with all facets
+    };
+    static Drawn& drawn();
     // Full drawing for the life of the object: pictures written to a file
     // while a trajectory plays.
     struct FullQuality {
@@ -773,6 +782,8 @@ void bBoxResiduesNone(SoState *state, ChemDisplayParam *cdp,
     // Screen pixels per object-space unit at the nearest atom in view, and
     // the tessellation that keeps a circle of that size smooth (#210).
     float   maxPixelsPerUnit(const ChemBaseData *chemData) const;
+    // The same times the depth (clip w), equal for all atoms.
+    float   pixelsPerUnitAtUnitDepth() const;
     static int32_t polygonSidesFor(float radiusPixels, float tolerance = 0.25f);
     // The moving drawing of ChemDisplayMoving.C; FALSE if it cannot draw these.
     bool    movingNow(SoState *state) const;

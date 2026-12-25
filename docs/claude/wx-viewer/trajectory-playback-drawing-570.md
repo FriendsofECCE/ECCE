@@ -3,7 +3,7 @@ type: map
 title: "Trajectory playback: what a frame costs in software GL, and the fewer-facets batch used while playing (#570)"
 area: wx-viewer
 paths: [src/inv/moiv/ChemDisplayMoving.C, src/inv/moiv/ChemOctreeNode.C, src/inv/moiv/ChemUnitSphere.C, src/inv/moiv/ChemDisplaySpheres.C, src/inv/moiv/ChemDisplayCylinders.C]
-issues: [570]
+issues: [570, 420]
 ---
 - Nearly all of a sphere or cylinder frame is triangles: `atomSphereComplexity` 0.7 gives 990 vertices
   per atom at 2000-4000 atoms, whatever its size on screen. Wireframe was mostly the octree.
@@ -17,3 +17,6 @@ issues: [570]
   must switch it off and redraw. Selected atoms still take the full path.
 - Offscreen benches on a machine with an NVIDIA card use that card through EGL even with
   `LIBGL_ALWAYS_SOFTWARE=1`; set `__EGL_VENDOR_LIBRARY_FILENAMES` to Mesa's 50_mesa.json.
+- Turning by hand uses it too (#420). Hook the camera steps (`handMoved()` in `SGViewer.C`), not the
+  interactive start/finish callbacks: only the left button raises those, not the right button or the wheel.
+  Hand and players share one rest timer.
