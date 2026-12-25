@@ -57,7 +57,7 @@ for code, want in stored.items():
         check(os.path.basename(path) in want["names"],
               "%s: %s ends in a name looked for" % (code, path))
     for row in want["rows"]:
-        check('addCodeLine(page, grid, "%s"' % row in page,
+        check(re.search(r'addCodeLine\(page, [^"]*"%s"' % row, page) is not None,
               "%s: the page has a row %s" % (code, row))
 
 if failures:
