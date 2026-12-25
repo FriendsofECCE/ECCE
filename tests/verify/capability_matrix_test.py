@@ -26,8 +26,6 @@ KNOWN = {
     ('offer', 'Gaussian-16', 'ES.Theory.AIM.UseAIM'): 'see ES.Theory.AIM.AIM',
     ('offer', 'Gaussian-16', 'ES.Theory.DFT.UseGD3BJ'): OLD_KEY,
     ('offer', 'ORCA', 'ES.Theory.SCF.UseSymmetry'): OLD_KEY,
-    ('offer', 'QuantumESPRESSO', 'ES.Runtype.PW.PressureConv'):
-        'no field for the pressure threshold of a variable-cell run; 0.5 kbar is written',
     ('panel', 'ECCE-QM', 'SCANBSSE'):
         'the scan panel draws the raw and the corrected curve; the BSSE is their difference',
     ('panel', 'ORCA', 'SCANBSSE'): 'as for ECCE-QM',

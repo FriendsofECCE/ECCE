@@ -56,6 +56,9 @@ moving while the difference you want has settled.
 - A cell optimisation (**Optimize cell** in **Runtype Details...**) needs a
   higher cutoff than a single energy, about 30 % more. Too low a cutoff makes
   the stress wrong and the cell too small.
+- With **Optimize cell** ticked, **Pressure Convergence:** says how small the
+  pressure that is left must be before the run stops, in kbar. The default is
+  0.5. Use a smaller value for exact cell sizes; the run then takes more steps.
 
 ## k-points
 
