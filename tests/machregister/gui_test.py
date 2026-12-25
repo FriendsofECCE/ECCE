@@ -2040,6 +2040,28 @@ quit
           "Save writes the new code and keeps the others")
 
 
+def logins_leave_the_passwords(tmp, display, build):
+    print("codes and queues: a login that fails leaves the window's passwords alone")
+    e = Env(tmp, "login-fails")
+    #  A name that never resolves: the login ends without a network.
+    write(os.path.join(e.ue, "MyMachines"),
+          "stubm\tnobody.invalid\tLinux\tx86_64\tZen4\t4:1\tssh\t:NWChem\t"
+          "MN:RD:SD:UN:PW\n")
+    write(os.path.join(e.ue, "CONFIG.stubm"), "nwchem: /opt/nwchem\n")
+    extra = dict(LOCALUSER, ECCE_SSH_BACKEND="libssh",
+                 ECCE_SSH_CONNECT_TIMEOUT="5", ECCE_TEST_AUTHCACHE_THREAD="1")
+    for what, script in (
+            ("Check program", "code NWChem\nclick code:check-button\n"),
+            ("Add code", "click code:add\n"
+             "click add:look\nwait-add\n"
+             "expect contains add:report 'nobody.invalid'\nclick add:close\n")):
+        p = run(display, build, e, "select stubm\ntab codes\n" + script + "quit\n",
+                extra=extra)
+        clean(p, what + ": the machine that does not answer is reported")
+        check("AuthCache used off the window's thread" not in p.stdout,
+              what + ": its login does not touch the window's passwords")
+
+
 def codes_add_cut_short(tmp, display, build):
     print("codes tab: Add code says when a search did not finish")
     if shutil.which("crest") or glob.glob("/opt/[Cc][Rr][Ee][Ss][Tt]*") or \
@@ -3189,6 +3211,7 @@ def main():
             codes_find(tmp, disp, build)
             codes_add(tmp, disp, build)
             codes_add_cut_short(tmp, disp, build)
+            logins_leave_the_passwords(tmp, disp, build)
             mlp_setup(tmp, disp, build)
             find_before_save_with_stale_prefs(tmp, disp, build)
             discovery(tmp, disp, build)

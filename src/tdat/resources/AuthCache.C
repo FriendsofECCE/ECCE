@@ -17,6 +17,7 @@
 #include <stdio.h>
 
 #include <iostream>
+#include <thread>
   using std::cout;
   using std::endl;
 #include <fstream>
@@ -55,6 +56,9 @@ struct AuthTuple
 // credentials maintained at the front of the list.
 //----------------------------------------------------------------------------
 AuthCache *AuthCache::p_singleton = NULL;
+
+// The thread the program was loaded on, which is the window's.
+static const std::thread::id gLoadThread = std::this_thread::get_id();
 // Doing this at static init time is too soon.
 //AuthCache *AuthCache::p_singleton = new AuthCache();
 
@@ -1413,6 +1417,10 @@ void AuthCache::addIt
  */
 AuthCache& AuthCache::getCache()
 {
+   // The cache has no lock.  Tests ask to be told of a use beside the window's.
+   static const bool watched = getenv("ECCE_TEST_AUTHCACHE_THREAD") != NULL;
+   if (watched && std::this_thread::get_id() != gLoadThread)
+      fprintf(stderr, "ECCE-TEST: AuthCache used off the window's thread\n");
    if (p_singleton == NULL) {
       p_singleton = new AuthCache();
    }
