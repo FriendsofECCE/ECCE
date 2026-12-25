@@ -12,7 +12,8 @@ ECCE name is; "~" marks a set that is only near, so its differences are no fault
 Classes per element:
   identical   the same numbers
   rounded     relative difference below 1e-4, or within the last digit written
-  same span   other contractions of the same functions: the same energy
+  same span   other contractions of the same functions, or the same potential
+              with another local part: the same energy
   DIFFERENT   anything else
 Normalisation, order and sign of a contraction do not count, nor does a
 function written twice.
@@ -160,9 +161,10 @@ def library(directory):
     return found
 
 
-def read_ecce(directory, files):
+def read_ecce(directory, files, fitting=()):
     """What the loader gives: the merged file when it is filled, else the parts."""
-    parts = [read_bas(os.path.join(directory, f)) for f in files if f.endswith(".BAS")]
+    parts = [read_bas(os.path.join(directory, f)) for f in files
+             if f.endswith(".BAS") and f not in fitting]
     if parts and "-AGG" in files[0] and parts[0]:
         parts = parts[:1]
     basis, ecp = {}, {}
@@ -290,6 +292,22 @@ def compare_shells(ours, theirs, part=False):
     return name, notes, size
 
 
+def potential(ecp, l):
+    """What acts on l, {(r power, exponent): coefficient}: the local part added."""
+    total = {}
+    for part in {l, ecp[1]} if l < ecp[1] else {ecp[1]}:
+        for r, e, c in ecp[2].get(part, []):
+            total[r, float(e)] = total.get((r, float(e)), 0.0) + c
+    return {k: c for k, c in total.items() if abs(c) > 1e-6}
+
+
+def agree(a, b):
+    a, b = sorted(a.items()), sorted(b.items())
+    return len(a) == len(b) and all(
+        p[0] == q[0] and grade(p[1], q[1]) < 2 and grade(c, d) < 2
+        for (p, c), (q, d) in zip(a, b))
+
+
 def compare_ecp(ours, theirs):
     if ours is None or theirs is None:
         return ("identical", []) if ours is theirs else (
@@ -312,6 +330,15 @@ def compare_ecp(ours, theirs):
                 worst = max(worst, mark)
                 if mark == 2:
                     notes.append("ECP l=%d %s %s, BSE %s" % (l, what, p.text, q.text))
+    if notes and ours[0] == theirs[0]:
+        #  The same potential can be written with another local part.
+        top = max(ours[1], theirs[1]) + 1
+        wrong = [l for l in range(top + 1) if not agree(potential(ours, l), potential(theirs, l))]
+        if not wrong:
+            return "same span", []
+        if wrong[0] > min(ours[1], theirs[1]):
+            return "DIFFERENT", ["ECP the same up to %s, other from %s on" % (
+                L[wrong[0] - 1], L[wrong[0]])]
     return "DIFFERENT" if notes else ("identical", "rounded")[worst], notes
 
 
@@ -364,11 +391,14 @@ def main():
                   for f in os.listdir(args.bse) if f.endswith(".json"))
     everything = {}
     report, totals = [], {}
-    for kind, name, files, elements in library(args.library):
+    entries = library(args.library)
+    fitting = {f for k, _, files, _ in entries if k in ("Charge", "Exchange") for f in files}
+    for kind, name, files, elements in entries:
         if args.name and name != args.name:
             continue
         key = names.get(kind, {}).get(name)
-        ours = read_ecce(args.library, files)
+        ours = read_ecce(args.library, files,
+                         () if kind in ("Charge", "Exchange") else fitting)
         if args.nearest and not key:
             for k in keys:
                 if k not in everything:
