@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // GFN2-xTB: Bannwarth, Ehlert, Grimme, J. Chem. Theory Comput. 2019, 15, 1652
 // (doi 10.1021/acs.jctc.8b01176), written from the equations of that paper;
-// "Eq." in the sources means its numbering. Single-point energies only.
+// "Eq." in the sources means its numbering. Energies and their gradient.
 #pragma once
 #include "molecule.hpp"
 
@@ -25,6 +26,7 @@ struct Options {
   int maxIterations = 250;
   double tolerance = 1e-9;   // largest change of a charge or moment
   bool multipoles = true, dispersion = true;
+  bool gradient = false;
 };
 
 struct Result {
@@ -34,6 +36,7 @@ struct Result {
   Eigen::VectorXd charges;          // by atom
   Eigen::VectorXd orbitalEnergies;  // hartree
   double gap = 0;                   // hartree
+  Eigen::Matrix3Xd gradient;        // hartree/bohr, if asked for
 };
 
 // Throws std::runtime_error for an element without parameters.

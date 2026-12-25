@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // One geometry's matrices and energy terms: shared by the energy and the
 // gradient, not for other users of the library.
 #pragma once

@@ -1,5 +1,7 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # ecce-xtb: GFN2-xTB single-point energies, written from the published equations
-# (#1520). Not part of the ECCE build yet; on its own:
+# (#1520). A program of its own under the LGPL: never link eccextb into ECCE's
+# libraries, and copy no code of ECCE's (ECL-2.0) into it. Not part of the ECCE build yet; on its own:
 #     cmake -S src/xtb -B build-xtb -G Ninja && cmake --build build-xtb -j2
 #     ctest --test-dir build-xtb
 cmake_minimum_required(VERSION 3.16)

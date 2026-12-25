@@ -1,5 +1,5 @@
 17
-trimethylphosphate
+trimethylphosphate  SPDX-License-Identifier: LGPL-3.0-or-later
 C 1.11207 -0.02519 0.14826
 O 2.51826 0.00886 -0.01633
 P 3.09492 1.54048 -0.57714

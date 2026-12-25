@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Written by extract_data.py from xtb 6.7.1 (https://github.com/grimme-lab/xtb,
 // Copyright 2017-2023 Sebastian Ehlert and others, LGPL-3.0-or-later): numbers only.
 // - element parameters: share/xtb/param_gfn2-xtb.txt; the same values are printed in

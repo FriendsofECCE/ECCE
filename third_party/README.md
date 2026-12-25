@@ -92,5 +92,6 @@ Numbers only, no code, read by `src/xtb/extract_data.py` from xtb 6.7.1
 from `share/xtb/param_gfn2-xtb.txt` (also printed in Tables S48 and S49 of
 doi 10.1021/acs.jctc.8b01176); the D4 reference polarisabilities, charges and
 coordination numbers, radii, electronegativities, hardnesses and r4/r2 values,
-and Stewart's STO-nG expansions from the tables inside the program. Whether the
-values alone carry the licence is not settled; see #1520.
+and Stewart's STO-nG expansions from the tables inside the program. `src/xtb`
+and `tests/xtb` are a separate program under LGPL-3.0-or-later, the licence of
+xtb (`src/xtb/LICENSE`); nothing of it is linked into ECCE's libraries (#1520).

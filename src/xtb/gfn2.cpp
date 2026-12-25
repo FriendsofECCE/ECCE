@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
 #include "gfn2.hpp"
 #include "gradient.hpp"
 
@@ -106,6 +107,9 @@ Result iterate(const Model& model, Density& d) {
 Result singlePoint(const Molecule& mol, const Options& opt) {
   if (mol.size() == 0) throw std::runtime_error("no atoms");
   Density d;
-  return iterate(Model(mol, opt), d);
+  const Model model(mol, opt);
+  Result res = iterate(model, d);
+  if (opt.gradient) res.gradient = totalGradient(model, d);
+  return res;
 }
 }  // namespace eccextb

@@ -1,5 +1,5 @@
 12
-benzene
+benzene  SPDX-License-Identifier: LGPL-3.0-or-later
 C 1.38285 -0.22165 0.00509
 C 0.50659 -1.30681 -0.00741
 C -0.87131 -1.09032 -0.01509

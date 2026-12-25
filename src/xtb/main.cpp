@@ -1,4 +1,5 @@
-// ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--etemp K] [--no-multipoles] [--no-dispersion]
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--etemp K] [--grad] [--no-multipoles] [--no-dispersion]
 #include "gfn2.hpp"
 
 #include <cstdio>
@@ -19,12 +20,13 @@ int main(int argc, char** argv) try {
     if (a == "--chrg") charge = std::stoi(value());
     else if (a == "--uhf") unpaired = std::stoi(value());
     else if (a == "--etemp") opt.temperature = std::stod(value());
+    else if (a == "--grad") opt.gradient = true;
     else if (a == "--no-multipoles") opt.multipoles = false;
     else if (a == "--no-dispersion") opt.dispersion = false;
     else if (a[0] != '-' && file.empty()) file = a;
     else throw std::runtime_error("unknown option " + a);
   }
-  if (file.empty()) throw std::runtime_error("usage: ecce-xtb FILE.xyz [--chrg N] [--uhf N]");
+  if (file.empty()) throw std::runtime_error("usage: ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--grad]");
   Molecule mol = readXyz(file);
   mol.charge = charge;
   mol.unpaired = unpaired;
@@ -41,6 +43,12 @@ int main(int argc, char** argv) try {
   std::printf("%-22s %d\n", "iterations", r.iterations);
   std::printf("atomic charges\n");
   for (int i = 0; i < mol.size(); ++i) std::printf("%4d %12.8f\n", mol.z[i], r.charges[i]);
+  if (opt.gradient) {
+    std::printf("gradient (Eh/bohr)\n");
+    for (int i = 0; i < mol.size(); ++i)
+      std::printf("%4d %18.12f %18.12f %18.12f\n", mol.z[i], r.gradient(0, i), r.gradient(1, i),
+                  r.gradient(2, i));
+  }
   if (!r.converged) {
     std::fprintf(stderr, "ecce-xtb: the charges did not converge\n");
     return 2;

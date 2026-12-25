@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
 #include "gradient.hpp"
 
 namespace eccextb {
@@ -95,5 +96,25 @@ void addAnisotropic(const Model& m, const VectorXd& x, VectorXd& dEdCn, Matrix3X
       dEdCn[a] += 0.5 * dr0 * m.dr0[a];
       dEdCn[b] += 0.5 * dr0 * m.dr0[b];
     }
+}
+
+Matrix3Xd totalGradient(const Model& m, const Density& d) {
+  const int n = m.mol.size();
+  Matrix3Xd g = Matrix3Xd::Zero(3, n);
+  VectorXd dEdCn = VectorXd::Zero(n), v;
+  MatrixXd ps;
+  Energies e;
+  m.evaluate(d.x, e, v);
+  addRepulsion(m, g);
+  addHueckel(m, d.p, ps, dEdCn, g);
+  addIsotropic(m, d.x, g);
+  if (m.opt.multipoles) addAnisotropic(m, d.x, dEdCn, g);
+  if (m.opt.dispersion) m.disp.addGradient(m.atomCharges(d.x), g);
+  addCoordination(m, dEdCn, g);
+  // The orbitals stay orthonormal: the energy-weighted density.
+  const MatrixXd moment = addPotential(m, d.p, v, ps);
+  ps -= d.w;
+  addIntegralGradient(m.mol, m.shells, ps, d.p, m.opt.multipoles ? &moment : nullptr, g);
+  return g;
 }
 }  // namespace eccextb

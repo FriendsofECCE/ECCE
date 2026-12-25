@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Writes data.inc: the published numbers GFN2-xTB needs, for the elements in ELEMENTS.
 
     extract_data.py /usr/bin/xtb /usr/share/xtb/param_gfn2-xtb.txt > data.inc
@@ -46,7 +47,8 @@ for line in open(sys.argv[2]):
         k, v = line.split("=", 1)
         par[z][k.strip()] = v.split()
 
-print("""// Written by extract_data.py from xtb 6.7.1 (https://github.com/grimme-lab/xtb,
+print("""// SPDX-License-Identifier: LGPL-3.0-or-later
+// Written by extract_data.py from xtb 6.7.1 (https://github.com/grimme-lab/xtb,
 // Copyright 2017-2023 Sebastian Ehlert and others, LGPL-3.0-or-later): numbers only.
 // - element parameters: share/xtb/param_gfn2-xtb.txt; the same values are printed in
 //   Tables S48 and S49 of doi 10.1021/acs.jctc.8b01176 (preprint 10.26434/chemrxiv.7246238)

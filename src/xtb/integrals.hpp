@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // Slater functions as sums of Gaussians, their overlap, and the dipole and
 // quadrupole integrals with the operator's origin on the atom of the row.
 #pragma once
