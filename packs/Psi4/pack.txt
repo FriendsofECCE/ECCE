@@ -1,0 +1,12 @@
+# Psi4 as a code pack (#1052): Energy and Geometry with HF, DFT and MP2, and
+# SAPT0 for two fragments.  docs/adding-a-code.md explains the format.
+pack Psi4
+version 1.0.0
+min_ecce 9.8.0
+codes Psi4
+fragment Psi4
+cap Psi4.edml
+codereg psi4theory.dlg psi4runtype.dlg
+parsers ai.psi4 psi4.* psi4_job.py std2Psi4
+properties properties panels.xml
+help psi4.md

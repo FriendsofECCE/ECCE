@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Psi4 1.4 or newer.  SAPT0 takes its basis from Psi4's own library
+     (jun-cc-pVDZ, which ECCE's library lacks), so it has needsBasis="false". -->
+<appdescriptor>
+<SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
+<SphericalCoordinates>True</SphericalCoordinates>
+
+<GaussianBasisSetRules>
+  <MaxLValue>6</MaxLValue>
+  <ECPS>True</ECPS>
+  <GeneralContractions>False</GeneralContractions>
+  <PreferOptimization>True</PreferOptimization>
+  <MaxPrimitives>100 100 100 100 100 100</MaxPrimitives>
+  <MaxSharedExponent>1</MaxSharedExponent>
+  <SphericalCoordinates>True</SphericalCoordinates>
+  <DFTFitting>False</DFTFitting>
+  <RecommendDFTCharge>False</RecommendDFTCharge>
+  <RequireFullDFT>False</RequireFullDFT>
+  <MaxTotalFunctions>64000</MaxTotalFunctions>
+  <MaxTotalPrimitives>7500</MaxTotalPrimitives>
+  <MultipleOrbitals>false</MultipleOrbitals>
+</GaussianBasisSetRules>
+
+<Editor theorydialog="psi4theory.dlg" runtypedialog="psi4runtype.dlg">
+  <Theory category="SCF" name="RHF">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="SCF" name="UHF">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="DFT" name="RDFT">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="DFT" name="UDFT">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="MP2" name="RMP2">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="MP2" name="UMP2">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="SAPT" name="SAPT0" needsBasis="false">
+    <runtype>Energy</runtype>
+  </Theory>
+  <TheorySummary>
+    <item key="ES.Theory.DFT.XCFunctionals" label="Functional"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.SAPT.Basis" label="SAPT Basis Set"></item>
+  </TheorySummary>
+</Editor>
+
+<DataFiles>
+  <Input  type="primary" mimetype="chemical/x-psi4-input" comment="false">psi4.psi4in</Input>
+  <Output type="primary" mimetype="chemical/x-psi4-output">psi4.psi4out</Output>
+  <Output type="parse" verifypattern="Psi4: An Open-Source Ab Initio Electronic Structure Package" mimetype="chemical/x-psi4-output">psi4.psi4out</Output>
+</DataFiles>
+
+<IntegrationFiles>
+  <Template>psi4.tpl</Template>
+  <InputGenerator>ai.psi4</InputGenerator>
+  <Importer>psi4.expt</Importer>
+  <ParseSpecification>psi4.desc</ParseSpecification>
+  <BasisTranslationScript>std2Psi4</BasisTranslationScript>
+  <LaunchPreprocessor>psi4.launchpp</LaunchPreprocessor>
+</IntegrationFiles>
+
+<ProgramNames>psi4</ProgramNames>
+<ProgramSignature>1.</ProgramSignature>
+<ProgramVersion>--version</ProgramVersion>
+<ProgramExample>/home/me/psi4/env/bin/psi4</ProgramExample>
+<ProgramCommand>$psi4 -n &lt;processors&gt; -i $inFile -o $outFile</ProgramCommand>
+</appdescriptor>

@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Writes the Psi4 input file.  Each ##Name## of psi4.tpl calls the method Name."""
+import re
+import sys
+from pathlib import Path
+
+from ai_common import Generator, GeneratorError, main
+from cpfrag import readFragments
+
+FUNCTIONALS = {b'B3LYP': b'b3lyp', b'BLYP': b'blyp', b'BP86': b'bp86', b'CAM-B3LYP': b'cam-b3lyp',
+               b'M06-2X': b'm06-2x', b'PBE': b'pbe', b'PBE0': b'pbe0', b'TPSS': b'tpss', b'wB97X-V': b'wb97x-v'}
+OPT = {b'Tight': b'gau_tight', b'Loose': b'gau_loose'}
+
+
+class Psi4(Generator):
+    def __init__(self):
+        super().__init__('psi4')
+
+    def _prepare(self):
+        self.theory = self.value('Theory') or b'RHF'
+        self.category = self.value('Category') or b'SCF'
+        self.sapt = self.category == b'SAPT'
+        self.geometry = self.value('RunType') == b'Geometry'
+        self.multiplicity = self.value('ES.ChemSys.Multiplicity') or self.value('ChemSys.Multiplicity') or b'1'
+        # The menu holds a word for the multiplicity or its number.
+        words = {b'singlet': b'1', b'doublet': b'2', b'triplet': b'3', b'quartet': b'4', b'quintet': b'5'}
+        self.multiplicity = words.get(self.multiplicity.lower(), self.multiplicity)
+        self.basis = b''
+        base = Path(self.fragfile).with_suffix('.basis') if self.fragfile else None
+        if not self.sapt and base and base.is_file():
+            self.basis = base.read_bytes().strip()
+
+    def Header(self, *args):
+        title = re.sub(rb'\s+', b' ', self.TitleLine())
+        return b'# %s\nmemory %s GB\n' % (title, self.value('ES.Theory.SCF.Memory') or b'2')
+
+    def Molecule(self, *args):
+        if not self.atoms:
+            self.error(b'the structure has no atoms')
+        rows = [b' '.join((symbol,) + tuple(xyz)) for symbol, xyz in self.atoms]
+        if self.sapt:
+            blocks = self.dimer(rows)
+        else:
+            blocks = [b'%s %s\n' % (self.Charge(), self.multiplicity) + b'\n'.join(rows)]
+        # Psi4 would otherwise move the molecule to a frame of its own.
+        return b'molecule {\n' + b'\n--\n'.join(blocks) + b'\nunits angstrom\nno_com\nno_reorient\n}\n'
+
+    def dimer(self, rows):
+        ids, state = readFragments(self.fragfile)
+        order = [i for n, i in enumerate(ids) if i not in ids[:n] and i not in (b'', b'0')]
+        if len(order) != 2:
+            self.error(b'SAPT needs two fragments, one for each molecule; the structure has %d. '
+                       b'Define them in the Builder (Tools > Fragments)' % len(order))
+        left = sum(i not in order for i in ids)
+        if left:
+            self.error(b'%d atom(s) belong to neither fragment; SAPT needs every atom in one of the two' % left)
+        charges = [int(float((state.get(i) or [b'0'])[0] or b'0')) for i in order]
+        if sum(charges) != int(float(self.Charge())):
+            self.error(b"the fragment charges add up to %d, the calculation's charge is %s"
+                       % (sum(charges), self.Charge()))
+        if self.multiplicity != b'1' or any((state.get(i) or [b'0', b'0'])[1] not in (b'', b'0', b'1') for i in order):
+            self.error(b'SAPT0 is offered for closed-shell molecules only (multiplicity 1)')
+        return [b'%d 1\n' % q + b'\n'.join(r for r, i in zip(rows, ids) if i == ident)
+                for ident, q in zip(order, charges)]
+
+    def Basis(self, *args):
+        return self.basis + b'\n' if self.basis.startswith(b'basis {') else b''
+
+    def Settings(self, *args):
+        lines = []
+        if self.sapt:
+            lines.append(b'basis ' + (self.value('ES.Theory.SAPT.Basis') or b'jun-cc-pVDZ'))
+        elif self.basis.startswith(b'library '):
+            lines.append(b'basis ' + self.basis.split()[1])
+        elif self.basis:
+            # Psi4 knows the fitting sets of its own basis sets only.
+            lines += [b'df_basis_scf def2-universal-jkfit', b'df_basis_mp2 def2-qzvpp-ri']
+        else:
+            self.error(b'no basis set has been chosen')
+        spin = b'u' if self.theory.startswith(b'U') else b'r'
+        if spin == b'r' and self.multiplicity != b'1':
+            self.error(b'%s is for multiplicity 1; choose the unrestricted theory' % self.theory)
+        lines.append(b'reference ' + spin + (b'ks' if self.category == b'DFT' else b'hf'))
+        lines.append(b'scf_type df')
+        lines.append(b'maxiter ' + (self.value('ES.Theory.SCF.ConvergenceIterations') or b'100'))
+        if self.value('ES.Theory.SCF.ConvergenceTolerance') == b'Tight':
+            lines += [b'e_convergence 1e-8', b'd_convergence 1e-8']
+        if self.category in (b'MP2', b'SAPT'):
+            lines.append(b'freeze_core ' + (b'false' if self.value('ES.Theory.SCF.FreezeCore') == b'0' else b'true'))
+        if self.geometry:
+            lines.append(b'geom_maxiter ' + (self.value('ES.Runtype.GeomOpt.Iterations') or b'50'))
+            lines.append(b'g_convergence ' + OPT.get(self.value('ES.Runtype.GeomOpt.Tolerance'), b'gau'))
+        return b'set {\n' + b'\n'.join(lines) + b'\n}\n'
+
+    def Task(self, *args):
+        if self.sapt:
+            return b"energy('sapt0')"
+        method = {b'DFT': FUNCTIONALS.get(self.value('ES.Theory.DFT.XCFunctionals') or b'B3LYP'),
+                  b'MP2': b'mp2'}.get(self.category, b'scf')
+        if method is None:
+            self.error(b'unknown functional ' + self.value('ES.Theory.DFT.XCFunctionals'))
+        run = b'optimize' if self.geometry else b'energy'
+        # The last SCF energy of the output is not always the result, so the
+        # input prints the total energy itself.
+        return (b"E, wfn = %s('%s', return_wfn=True)\n"
+                b"oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')\n"
+                b"psi4.print_out('\\nECCE total energy = %%.10f\\n' %% E)" % (run, method))
+
+
+if __name__ == '__main__':
+    main(Psi4())

@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""ECCE's basis set (stdin) for ai.psi4: a name of Psi4's library, for which
+Psi4 has the fitting sets too, or else the functions themselves."""
+import contextlib
+import io
+import re
+import sys
+
+from rdStandardGBS import translator_main
+from wrGaussian94GBS import write_explicit
+
+LIBRARY = set('''sto-3g 3-21g 6-31g 6-31g* 6-31g** 6-31+g* 6-31+g** 6-31++g** 6-311g 6-311g* 6-311g**
+6-311+g* 6-311+g** 6-311++g** cc-pvdz cc-pvtz cc-pvqz cc-pv5z aug-cc-pvdz aug-cc-pvtz aug-cc-pvqz
+cc-pcvdz cc-pcvtz cc-pcvqz def2-svp def2-svpd def2-tzvp def2-tzvpd def2-tzvpp def2-tzvppd def2-qzvp
+def2-qzvpp'''.split())
+
+
+def write(bs):
+    names = {str(n).strip('" ').lower() for n in dict(bs.get('name_gbs', {})).values()}
+    if len(names) == 1 and names <= LIBRARY:
+        print('library ' + names.pop())
+        return
+    if bs.get('ecp'):
+        raise ValueError('Psi4: a basis set with effective core potentials has to be one of the def2 sets')
+    text = io.StringIO()
+    with contextlib.redirect_stdout(text):
+        write_explicit(bs)
+    print('basis {\nassign ecce\n[ ecce ]\nspherical\n****')
+    print(re.sub(r'(?m)^ +(?=[A-Z*])', '', text.getvalue()).rstrip() + '\n}')
+
+
+if __name__ == '__main__':
+    sys.exit(translator_main(write, 'Psi4', '1'))
