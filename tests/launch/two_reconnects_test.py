@@ -34,7 +34,7 @@ echo '  **** **** ******  **  PROGRAM ENDED AT   2026-01-01 00:00:01.000'
 
 def monitors(home, names):
     """The pids of this session's monitors."""
-    found = []
+    found = {}
     for entry in os.listdir("/proc"):
         if not entry.isdigit():
             continue
@@ -42,11 +42,15 @@ def monitors(home, names):
             with open("/proc/%s/environ" % entry, "rb") as h:
                 env = h.read() + b"\0"
             exe = os.path.basename(os.readlink("/proc/%s/exe" % entry))
+            with open("/proc/%s/stat" % entry) as h:
+                parent = int(h.read().rpartition(")")[2].split()[1])
         except OSError:
             continue
         if ("ECCE_HOME=%s\0" % home).encode() in env and exe in names:
-            found.append(int(entry))
-    return found
+            found[int(entry)] = parent
+    #  A monitor forks a copy of itself that hands the login to its store and
+    #  lives until the store has read it: not a second monitor.
+    return [pid for pid, parent in found.items() if parent not in found]
 
 
 def main():
