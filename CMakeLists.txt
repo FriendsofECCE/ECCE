@@ -8501,6 +8501,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_analysis_test.py
                    --program $<TARGET_FILE:mdanalysis>)
   set_tests_properties(eccemd_analysis PROPERTIES SKIP_RETURN_CODE 77)
+  # Runs stored without their trajectory file, as the class examples are (#1183).
+  add_test(NAME eccemd_stored_frames
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/stored_frames_test.py
+                   --program $<TARGET_FILE:mdanalysis>)
+  set_tests_properties(eccemd_stored_frames PROPERTIES TIMEOUT 300)
   set_tests_properties(eccemd_input eccemd_examples eccemd_code eccemd_results eccemd_made_structure eccemd_analysis PROPERTIES TIMEOUT 300)
 
   # Martini 3 bilayers for GROMACS (#1201): the builder alone, and one short run.

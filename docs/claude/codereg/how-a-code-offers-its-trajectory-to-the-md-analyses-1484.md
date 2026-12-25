@@ -56,6 +56,13 @@ puts the reason in the notes). `gmxanalysis_rdf_density_oracle` compares the two
   half the box (gmx 5 s and 40 s); all with all to 1 nm 31 s (gmx 35 s). Every
   pair is looked at, so it does not get faster with a shorter `--rmax`.
 
+**No trajectory file** (#1183): the examples and imported runs have none. `StoredFrames`
+in `ecce_gmxanalysis.py` writes a .gro from GEOMTRACE, LATTICEVEC and FRAMETIME for
+`groups`, `rdf` and `density` of any code. Molecules come from the bonds of `chemsys.mvm`
+and are named by formula, so a topology's names (`residue:SOL`) do not select there.
+The other analyses keep needing the file: they follow atoms from frame to frame. Of the
+examples, NaCl dissolving and Trp-cage stored frames without a box and stay without g(r).
+
 **Still gmx** (`do_*` in `ecce_gmxanalysis.py`): `energy`, `rms`, `gyrate`; `rmsf` and `hbond` use gmx only for whole molecules
 and the topology. Next to move: `gyrate` and `rms`, small
 functions that need whole molecules, which would give them to LAMMPS too.
