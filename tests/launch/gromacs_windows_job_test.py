@@ -320,7 +320,13 @@ def main():
                       "its stored results are the same: %s" % table(job[1]))
 
             say("== Reconnect")
-            rc, out = s.driver("reconnect", job[0])
+            #  The monitor of the stopped job lives a little longer than the
+            #  job's state says; ECCE refuses a second one until it is gone.
+            for _ in range(30):
+                rc, out = s.driver("reconnect", job[0])
+                if rc == 0 or "previous monitor still running" not in out:
+                    break
+                time.sleep(1)
             check(rc == 0, "reconnected: %s" % out.strip()[-200:])
             state, seen = follow(s, job[0], job[1], 300)
             check(state == "unsuccessful", "it ended as %s %s" % (state, s.reason_of(job[0])))
