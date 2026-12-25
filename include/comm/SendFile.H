@@ -17,6 +17,11 @@ public:
   explicit SendFile(const std::string& path);
   ~SendFile();
 
+  // sh for the other machine: stores what `reader` gives under `path` (quoted
+  // for sh).  It is written beside the target and renamed over it, so a send
+  // that fails leaves the old file whole.
+  std::string storeScript(const std::string& path, const std::string& reader) const;
+
   int fd;
   long long size;   // of what is sent
   mode_t mode;      // permissions of the local file

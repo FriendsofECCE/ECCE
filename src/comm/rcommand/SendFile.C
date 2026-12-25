@@ -158,3 +158,38 @@ bool SendFile::convert()
   fd = out;
   return true;
 }
+
+std::string SendFile::storeScript(const std::string& path, const std::string& reader) const
+{
+  char octal[16];
+  snprintf(octal, sizeof octal, "%04o", (unsigned)mode);
+  // In place, as before, where a rename would replace something else (a link,
+  // a device) or can't be done (a folder where nothing can be made, a sticky
+  // one with another user's file).  The reader takes a lost connection for the
+  // end of the file, so the size decides; more than expected is a file that
+  // grew.  The ":" lines refuse a protected target before anything is written.
+  return "p=" + path + "\nread_it() { " + reader + "; }\n"
+    "whole() { [ \"$(($(wc -c < \"$1\")))\" -ge " + std::to_string(size) + " ]; }\n"
+    "short() { echo 'the file did not arrive whole' >&2; exit 1; }\n"
+    "t=\nif [ ! -L \"$p\" ] && { [ -f \"$p\" ] || [ ! -e \"$p\" ]; }; then\n"
+    "[ ! -e \"$p\" ] || ( : >> \"$p\" ) || exit 1\n"
+    "case $p in */*) d=${p%/*}/;; *) d=./ p=./$p;; esac\n"
+    "for n in 1 2 3 4 5; do\n"
+    "t=$d.ecceput.$$.$n\n"
+    "( umask 077; set -C; : > \"$t\" ) 2>/dev/null && break\n"
+    "t=\ndone\nfi\n"
+    "if [ -n \"$t\" ]; then\n"
+    "trap 'rm -f \"$t\"' 0\ntrap 'exit 1' 1 2 13 15\n"
+    "read_it > \"$t\" && whole \"$t\" || short\n"
+    // Others may read the old file through its group.
+    "if [ -e \"$p\" ] && [ ! -G \"$p\" ]; then\n"
+    "chgrp \"$(stat -c %g \"$p\" 2>/dev/null || stat -f %g \"$p\")\" \"$t\" 2>/dev/null\nfi\n"
+    "chmod " + octal + " \"$t\" || exit 1\n"
+    "mv -f \"$t\" \"$p\" 2>/dev/null && exit 0\n"
+    "[ -f \"$t\" ] || short\n"
+    "read_it() { cat \"$t\"; }\nfi\n"
+    "( : > \"$p\" ) || exit 1\n"
+    "if read_it > \"$p\" && { [ ! -f \"$p\" ] || whole \"$p\"; }; then\n"
+    "chmod " + octal + " \"$p\"\nelse\n"
+    "[ ! -f \"$p\" ] || rm -f \"$p\"\nshort\nfi\n";
+}

@@ -91,7 +91,7 @@ int main(int argc, char **argv)
     symlink(which(n).c_str(), (d + "/sh").c_str());
     const bool bb = string(n) == "busybox";
     if (bb) {
-      for (const char *c : {"head", "tail", "wc", "ln", "cp", "mv", "rm", "chmod", "mkdir", "cat", "find", "test"})
+      for (const char *c : {"head", "tail", "wc", "ln", "cp", "mv", "rm", "chmod", "mkdir", "cat", "find", "test", "chgrp", "stat", "base64"})
         symlink(which(n).c_str(), (d + "/" + c).c_str());
       const bool own = system((which(n) + " cksum </dev/null >/dev/null 2>&1").c_str()) == 0;
       symlink((own ? which(n) : which("cksum")).c_str(), (d + "/cksum").c_str());
@@ -134,6 +134,53 @@ int main(int argc, char **argv)
       mkdir((d + "/cut/file7").c_str(), 0755);
       check(t.putAll(files, d + "/cut", err) == RT::PUT_FAILED && err.find("file7") != string::npos &&
             slurp(d + "/cut/file0") == "old" && entries(d + "/cut") == 2, n + ": a folder in the way: " + err);
+
+      // One file on its own over an older one.
+      const string one = d + "/one", to = one + "/it's";
+      auto id = [](const string& f) { struct stat s; return lstat(f.c_str(), &s) ? 0 : (long)s.st_ino; };
+      auto mode = [](const string& f) { struct stat s; return stat(f.c_str(), &s) ? 0 : (int)(s.st_mode & 07777); };
+      mkdir(one.c_str(), 0755);
+      write(to, "old", 0644);
+      std::ifstream reader(to.c_str());
+      check(t.put(files[2], to, err) && slurp(to) == slurp(files[2]) && mode(to) == 0755 &&
+            entries(one) == 1, n + ": one file over an old one, with its mode " + err);
+      string was;
+      std::getline(reader, was);
+      check(was == "old", n + ": who had the old file open keeps it whole");
+      write(to, "old", 0644);
+      for (const char *cut : {"head -c 100000", "true"}) {
+        setenv("ECCE_TEST_DATA", cut, 1);
+        check(!t.put(files[0], to, err) && slurp(to) == "old" && mode(to) == 0644 && entries(one) == 1 &&
+              err.find("did not arrive whole") != string::npos,
+              n + ": one file cut off by '" + cut + "', the old one stays: " + err);
+      }
+      unsetenv("ECCE_TEST_DATA");
+      check(!t.put(files[0], one, err) && entries(one) == 1, n + ": a folder of that name: " + err);
+      symlink("it's", (one + "/link").c_str());
+      const long link = id(one + "/link");
+      check(t.put(files[0], one + "/link", err) && id(one + "/link") == link &&
+            slurp(to) == slurp(files[0]) && entries(one) == 2, n + ": through a link, which stays " + err);
+      struct stat dev;
+      if (geteuid() != 0) t.put(files[0], "/dev/null", err);
+      check(stat("/dev/null", &dev) == 0 && S_ISCHR(dev.st_mode), n + ": a device stays one");
+      const long inode = id(to);
+      chmod(one.c_str(), 0555);
+      check(geteuid() == 0 || (t.put(files[2], to, err) && id(to) == inode && slurp(to) == slurp(files[2]) &&
+            mode(to) == 0755), n + ": in place in a folder where nothing can be made " + err);
+      check(geteuid() == 0 || (!t.put(files[2], one + "/new", err) && !err.empty() && entries(one) == 2),
+            n + ": no new file there: " + err);
+      chmod(one.c_str(), 0755);
+      // A login through another one sends base64 behind the script.
+      write(w + "/five", "12345", 0640);
+      for (const char *data : {"MTIzNDU=", "MTIz"}) {
+        const bool whole = data[4] != 0;
+        write(to, "old", 0644);
+        write(w + "/nested", "{\n" + SendFile(w + "/five").storeScript("'" + one + "/it'\\''s'", "base64 -d") +
+              "} <<'END'\n" + data + "\nEND\n");
+        const int rc = system(("PATH='" + hosts[h].second + "' sh '" + w + "/nested' 2>/dev/null").c_str());
+        check((rc == 0) == whole && slurp(to) == (whole ? "12345" : "old") && entries(one) == 2,
+              n + ": base64 behind the script, " + (whole ? "whole" : "cut off"));
+      }
     }
 
   // One file on its own: what is cut off on the way, or cannot be read to its
@@ -149,7 +196,8 @@ int main(int argc, char **argv)
     write(to, "old");
     // A folder can be opened, but not read: a read error after the start.
     check(!t.put(w + "/a", to, err) && err.find("cannot read") != string::npos &&
-          access(to.c_str(), F_OK) != 0, "a file that cannot be read here is not left: " + err);
+          slurp(to) == "old" && entries(w + "/none") == 1,
+          "a file that cannot be read here leaves the old one: " + err);
     write(to, "old", 0444);
     check(geteuid() == 0 || (!t.put(files[0], to, err) && slurp(to) == "old"),
           "a protected file there is left as it is");
