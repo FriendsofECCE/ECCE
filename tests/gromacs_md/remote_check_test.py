@@ -47,6 +47,21 @@ echo "options: $*"
 '''
 
 
+WRITES = '''
+while [ $# -gt 0 ]; do
+  case $1 in -o) o=$2 ;; -p) p=$2 ;; -i) i=$2 ;; esac
+  shift
+done
+[ -s my.ff/forcefield.itp ] && [ -s residuetypes.dat ] || { echo "Fatal error:"; echo staging; exit 1; }
+for f in "$o" "$p" "$i" "${p%.top}_Protein_chain_A.itp" "${i%.itp}_Protein_chain_A.itp"; do echo new > "$f"; done
+exit 0'''
+OLD = {f: 'earlier ' + f + '\n' for f in (
+    'topol.top', 'step1.gro', 'conf.gro', 'posre.itp', 'topol_Protein_chain_A.itp', 'topol_Protein_chain_B.itp',
+    'posre_Protein_chain_A.itp', 'posre_Protein_chain_B.itp', 'ecce_caps.awk', 'ecce_window.mdp', 'mdout.mdp',
+    'prep.answers', 'prep.caps', 'prep.menus', 'prep.nonone', 'prep.rtp', 'prep.said', 'prep.ter', 'prep.ter2',
+    'prep.zeros', 'prep_cap.pdb')}
+
+
 def prepare(tmp, home):
     """A Prepare from a computer without gmx: what gromacs.launchpp leaves for the
     machine, what runs there, and what is read back."""
@@ -67,7 +82,8 @@ def prepare(tmp, home):
                   for i, (n, x, y) in enumerate((('N', 0, 0), ('CA', 1.4, 0.4), ('C', 2.5, -.5), ('O', 2.4, -1.7))))
     recipe = 'SOURCE=protein\nFF=amber99sb-ildn\nWATER=tip3p\nIGNH=1\nMERGE=1\nBOX=cubic\nDIST=1.5\n'
 
-    def attempt(files, body, gmx=PDB2GMX, name='gromacs.gmxprep'):
+    def attempt(files, body, gmx=PDB2GMX, name='gromacs.gmxprep', old=None, crlf=False, shell='sh'):
+        old = old or {}         # what an earlier run left in the run directory
         for d in (rundir, local):
             for f in d.iterdir():
                 f.unlink()
@@ -86,9 +102,22 @@ def prepare(tmp, home):
             raise SystemExit('gensub wrote no check:\n' + r.stdout)
         for f in list(files) + ['ecce-check.sh', 'ecce-check.in']:
             shutil.copy(str(local / f), str(rundir))
-        out = run(['sh', './ecce-check.sh', '30'], env=env, cwd=str(rundir)).stdout
-        check(sorted(files) == sorted(os.listdir(str(rundir))), '  the run directory has only the inputs',
-              sorted(os.listdir(str(rundir))))
+        for f, text in old.items():
+            (rundir / f).write_text(text)
+        sent = rundir / 'ecce-check.in'
+        if crlf:
+            sent.write_bytes(sent.read_bytes().replace(b'\n', b'\r\n'))
+        def contents():
+            return {f.name: f.read_bytes() for f in rundir.iterdir()
+                    if not f.name.startswith('ecce-check.')}
+        before = contents()
+        out = run([shell, './ecce-check.sh', '30'], cwd=str(rundir),
+                  env=dict(env, PATH='%s:%s' % (tmp / 'shells' / shell, env['PATH']))).stdout
+        after = contents()
+        check(before == after and len(after) == len(os.listdir(str(rundir))),
+              '  the run directory is as it was sent',
+              (sorted(f for f in set(before) | set(after) if before.get(f) != after.get(f)),
+               sorted(os.listdir(str(rundir)))))
         status = int(out.rsplit('ECCE-CHECK-END ', 1)[1])
         text = out.split('ECCE-CHECK-READY\n', 1)[-1].rsplit('ECCE-CHECK-END', 1)[0]
         (local / 'ecce-check.txt').write_text('%d\n%s' % (status, text))
@@ -114,6 +143,30 @@ read -r a; [ "$a" = 1 ] || { echo "Fatal error:"; echo "answer $a"; exit 1; }'''
     first, status, said = attempt(staged, 'exit 0', gmx)
     check(status == 0 and 'grompp accepted the topology on the compute machine' in said,
           'Prepare: a system built in the editor is given to grompp on the machine', first + said)
+    shells = [s for s in ('dash', 'bash', 'busybox') if shutil.which(s)]
+    for shell in shells:        # the check starts "sh" itself: give it this one
+        (tmp / 'shells' / shell).mkdir(parents=True)
+        for name in ('sh', shell):
+            text = '#!%s\nexec %s "$@"\n' % (shutil.which('sh'), shutil.which(shell) + ' sh' * (shell == 'busybox'))
+            (tmp / 'shells' / shell / name).write_text(text)
+            (tmp / 'shells' / shell / name).chmod(0o755)
+    # writes what pdb2gmx writes, chains too, into the names it is given
+    writes = menu + WRITES
+    own = {'my.ff__SLASH__forcefield.itp.gmxff': 'x\n', 'residuetypes.dat': 'x\n'}
+    asph = oplsaa['in.gmxpdb']
+    for shell in shells:
+        for crlf in (False, True):
+            files = dict(own, **{'gromacs.gmxprep': recipe.replace('amber99sb-ildn', 'oplsaa').replace('MERGE=1', 'MERGE=0'),
+                                 'in.gmxpdb': asph})
+            _, status, said = attempt(files, writes, old=OLD, crlf=crlf, shell=shell)
+            check(status == 0 and 'ECCE-LAUNCH-WARNING' not in said and '-water tip3p -ignh -asp' in said,
+                  '%s%s: a Prepare beside the files of an earlier run' % (shell, ', CR LF' * crlf), said)
+            _, status, said = attempt(staged, 'for f in "$9" "${11}"; do echo new > "$f"; done; exit 0', gmx,
+                                      old=OLD, crlf=crlf, shell=shell)
+            check(status == 0 and 'grompp accepted the topology' in said,
+                  '%s%s: a built system beside the files of an earlier run' % (shell, ', CR LF' * crlf), said)
+    _, status, said = attempt(protein, '', gmx='#!/nowhere\n%.0s', old=OLD)
+    check(status == 125, 'Prepare: a gmx that does not start there: not checked, nothing left behind', said)
     if shutil.which('gmx'):
         cage = REPO / 'data/client/examples/computational/gromacs/gromacs-trpcage/1-prepare'
         real = '#!/bin/sh\n%s\nexec ' + shutil.which('gmx') + ' "$@"\n'
@@ -126,6 +179,13 @@ read -r a; [ "$a" = 1 ] || { echo "Fatal error:"; echo "answer $a"; exit 1; }'''
                   (good or 'XYZ' in said.split('ECCE-LAUNCH-WARNING')[-1]),
                   'Prepare: the real pdb2gmx %s a structure' % what, said[-1500:])
         menus(attempt, real)
+        import gmx_caps_test
+        two = ''.join(gmx_caps_test.peptide(c, x, end='NME') for c, x in (('A', 0), ('B', 25))) + 'END\n'
+        for shell in shells:
+            _, status, said = attempt({'gromacs.gmxprep': recipe.replace('MERGE=1', 'MERGE=0'), 'in.gmxpdb': two},
+                                      '', real, old=OLD, crlf=True, shell=shell)
+            check(status == 0 and 'ECCE-LAUNCH-WARNING' not in said,
+                  shell + ': the real pdb2gmx beside an earlier run, CR LF', said[-1500:])
     else:
         print('skipped: no gmx here for the real pdb2gmx')
     said = run(launchpp + ['-c', 'gromacs.gmxprep'], env=without, cwd=str(local)).stdout
