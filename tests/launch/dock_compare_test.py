@@ -38,7 +38,9 @@ ACHE = os.path.join(DOCKING, "acetylcholinesterase-huprine", "stored", "ache_hup
 HIV = os.path.join(DOCKING, "hiv-protease-cyclic-urea", "stored", "hiv_protease_xk263")
 PROJECT_META = os.path.join(REPO, "tools", "screenshots", "data", "project.ecce-meta")
 WINDOW = 1.5
-MEASURED = {"IC50 (uM)": "0.42"}
+#  As a user's own table can spell it: a quote inside a value, a column whose
+#  value is not a number, and an object written over several lines.
+MEASURED = {"IC50 (uM)": "0.42", "note": 'the 5" tube', "series": "A"}
 
 failures = []
 
@@ -68,6 +70,16 @@ def box(stored):
     return out
 
 
+def box_words(stored):
+    """The box line ecce-dock-compare prints for an example's own deck."""
+    c = box(stored)
+    def trim(v):
+        t = ("%g" % v)
+        return t
+    return ("centre %.3f, %.3f, %.3f; size %s x %s x %s A"
+            % (c[0], c[1], c[2], trim(c[3]), trim(c[4]), trim(c[5])))
+
+
 def install(folder, calcs, measured=()):
     """A local data folder with one project holding {name: stored example}."""
     shutil.rmtree(folder, ignore_errors=True)
@@ -79,8 +91,13 @@ def install(folder, calcs, measured=()):
         if name in measured:
             #  What Batch Add from SMILES stores on each member of a series.
             with open(os.path.join(project, name, ".ecce-meta"), "a") as h:
+                #  json.dumps(indent=...) is what a pretty-printing writer
+                #  leaves behind; the reader must survive the newlines too.
+                one = json.dumps(MEASURED, indent=1).replace("\n", " ")
+                #  A sidecar record escapes backslashes itself (FileEDSI esc()),
+                #  so write what the store would hold, not the bare text.
                 h.write(".\thttp://www.emsl.pnl.gov/ecce:qsar.measured\t\t%s\n"
-                        % json.dumps(MEASURED))
+                        % one.replace("\\", "\\\\"))
     return project
 
 
@@ -151,7 +168,7 @@ def main():
               "the same poses give the same contacts",
               (rows["huprine"]["residues"], rows["huprine-2"]["residues"]))
     check(rows.get("huprine", {}).get("measured") == MEASURED,
-          "the measured value the batch table carried is kept",
+          "every measured value is kept, quote and all",
           rows.get("huprine", {}).get("measured"))
     check("measured" not in rows.get("huprine-2", {}),
           "and a member without one claims none")
@@ -172,6 +189,32 @@ def main():
               "and the rows are still best affinity first",
               [r["best"] for r in rep["ligands"]])
 
+    say("--- the box is the one the members agree on, not the first one found")
+    #  The odd member first: with the folder read in any order, two members
+    #  that share a box are the series and the third is the outlier.
+    install(os.path.join(work, "majority"),
+            {"a-xk263": HIV, "huprine": ACHE, "huprine-2": ACHE})
+    rc, out = compare(build, os.path.join(work, "majority"), "--json")
+    rep = rowsOf(out)
+    if check(rc == 0 and rep is not None, "the three-member folder was read", out[-400:]):
+        rows = {r["name"]: r for r in rep["ligands"]}
+        marked = sorted(n for n, r in rows.items() if not r["same_box"])
+        check(marked == ["a-xk263"],
+              "the single outlier is marked, not the two that agree", marked)
+        check(rep["box"] == box_words(ACHE),
+              "and the box named is the one they share", rep["box"])
+
+    say("--- what the counts are about is stated, and nothing is guessed quietly")
+    rc, out = compare(build, os.path.join(work, "same"), "--json")
+    rep = rowsOf(out)
+    if rep:
+        row = rep["ligands"][0]
+        check(row.get("contacts_judged") is True,
+              "a pose that could be read is reported as judged", row.get("contacts_judged"))
+        check(row.get("ligand_guessed") is False,
+              "and its ligand came from the run, not from a guess",
+              row.get("ligand_guessed"))
+
     say("--- the plain table says what the score is worth")
     rc, out = compare(build, os.path.join(work, "same"))
     check(rc == 0, "the text table was printed", out[-300:])
@@ -179,6 +222,8 @@ def main():
           "the Vina-score caveat is printed where the column is read", out[-300:])
     check(re.search(r"^huprine\s+-?\d+\.\d\d\s", out, re.M) is not None,
           "a ligand row carries its affinity", out[:400])
+    check("counted on the residues listed" in out,
+          "and the table says what the bond counts are over", out[-300:])
 
     rc, out = compare(build, os.path.join(work, "same"), "--csv")
     head = out.splitlines()[0] if out else ""

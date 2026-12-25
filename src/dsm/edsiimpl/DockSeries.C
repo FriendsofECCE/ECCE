@@ -30,39 +30,71 @@ using std::vector;
 namespace {
 
 //  The flat object SmilesBatch::measuredJson writes: {"IC50": 3.2, "note": "x"}.
-//  Anything else is left alone rather than guessed at.
+//  A measured value comes from a user's table, so it can hold a quote, and
+//  json.dumps may lay the object out over several lines: a reader that stops
+//  at the first of those silently drops every later column (agy, 12-25).  A
+//  nested array or object is skipped whole rather than half-read.
 vector<std::pair<string, string> > parseMeasured(const string& json)
 {
   vector<std::pair<string, string> > out;
   size_t i = json.find('{');
   if (i == string::npos) return out;
-  for (i++; i < json.size(); ) {
-    while (i < json.size() && (json[i] == ' ' || json[i] == ',')) i++;
+  auto space = [&](size_t at) {
+    while (at < json.size() && isspace((unsigned char)json[at])) at++;
+    return at;
+  };
+  //  A JSON string from `at` (which is its opening quote): its text with the
+  //  escapes undone, and `at` left just past the closing quote.
+  auto readString = [&](size_t& at, string& text) {
+    if (at >= json.size() || json[at] != '"') return false;
+    for (at++; at < json.size(); at++) {
+      if (json[at] == '\\' && at + 1 < json.size()) {
+        const char c = json[++at];
+        text += c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c;
+      } else if (json[at] == '"') {
+        at++;
+        return true;
+      } else {
+        text += json[at];
+      }
+    }
+    return false;
+  };
+  for (i++; ; ) {
+    i = space(i);
+    while (i < json.size() && json[i] == ',') i = space(i + 1);
     if (i >= json.size() || json[i] == '}') break;
-    if (json[i] != '"') break;
-    const size_t keyEnd = json.find('"', i + 1);
-    if (keyEnd == string::npos) break;
-    const string key = json.substr(i + 1, keyEnd - i - 1);
-    size_t c = json.find(':', keyEnd);
-    if (c == string::npos) break;
-    for (c++; c < json.size() && json[c] == ' '; c++) ;
+    string key;
+    if (!readString(i, key)) break;
+    i = space(i);
+    if (i >= json.size() || json[i] != ':') break;
+    i = space(i + 1);
+    if (i >= json.size()) break;
     string value;
-    if (c < json.size() && json[c] == '"') {
-      const size_t e = json.find('"', c + 1);
-      if (e == string::npos) break;
-      value = json.substr(c + 1, e - c - 1);
-      i = e + 1;
+    if (json[i] == '"') {
+      if (!readString(i, value)) break;
+    } else if (json[i] == '[' || json[i] == '{') {
+      //  Not a measured value: skip it whole, so the columns after it survive.
+      const char open = json[i], close = open == '[' ? ']' : '}';
+      int depth = 0;
+      for (; i < json.size(); i++) {
+        if (json[i] == '"') { string ignored; readString(i, ignored); i--; continue; }
+        if (json[i] == open) depth++;
+        else if (json[i] == close && --depth == 0) { i++; break; }
+      }
+      continue;
     } else {
-      size_t e = c;
-      while (e < json.size() && json[e] != ',' && json[e] != '}') e++;
-      value = json.substr(c, e - c);
-      while (!value.empty() && value.back() == ' ') value.pop_back();
-      i = e;
+      const size_t from = i;
+      while (i < json.size() && json[i] != ',' && json[i] != '}') i++;
+      value = json.substr(from, i - from);
+      while (!value.empty() && isspace((unsigned char)value.back())) value.pop_back();
+      if (value == "null") continue;
     }
     out.push_back(std::make_pair(key, value));
   }
   return out;
 }
+
 
 string boxWords(const ResidueContacts::Box& b)
 {
@@ -77,9 +109,29 @@ bool sameBox(const ResidueContacts::Box& a, const ResidueContacts::Box& b)
 {
   if (!a.valid || !b.valid) return true;   // nothing to disagree with
   for (int k = 0; k < 3; k++)
-    if (std::fabs(a.centre[k] - b.centre[k]) > 1e-3 ||
-        std::fabs(a.size[k] - b.size[k]) > 1e-3) return false;
+    if (!(std::fabs(a.centre[k] - b.centre[k]) <= 1e-3) ||
+        !(std::fabs(a.size[k] - b.size[k]) <= 1e-3)) return false;
   return true;
+}
+
+
+//  The box of the series is the one most of its members agree on, not the one
+//  of whichever member the folder listed first: a single outlier -- or a
+//  calculation that has not run, carrying a box of its own -- would otherwise
+//  become the standard and mark every real member as the odd one (agy, 12-25).
+//  Members that have poses decide it; before any has run, any valid box does.
+int sharedBox(const vector<ResidueContacts::Box>& boxes, const vector<char>& scored)
+{
+  int best = -1, bestVotes = -1;
+  for (int pass = 0; pass < 2 && best < 0; pass++)
+    for (size_t i = 0; i < boxes.size(); i++) {
+      if (!boxes[i].valid || (pass == 0 && !scored[i])) continue;
+      int votes = 0;
+      for (size_t k = 0; k < boxes.size(); k++)
+        if (boxes[k].valid && (pass == 1 || scored[k]) && sameBox(boxes[i], boxes[k])) votes++;
+      if (votes > bestVotes) { bestVotes = votes; best = (int)i; }
+    }
+  return best;
 }
 
 }  // namespace
@@ -106,8 +158,8 @@ DockSeries::Report DockSeries::compare(const EcceURL& at, double window)
   if (!kids) { rep.message = "No such folder."; return rep; }
   rep.folderUrl = folderUrl.toString();
 
-  ResidueContacts::Box shared;
   vector<ResidueContacts::Box> boxes;
+  vector<char> scored;
   for (Resource *k : *kids) {
     ResourceType *rt = k->getDescriptor();
     if (!rt || rt->getName() != "vina_es") continue;
@@ -127,17 +179,17 @@ DockSeries::Report DockSeries::compare(const EcceURL& at, double window)
     row.measured = parseMeasured(k->getProp(VDoc::getEcceNamespace() + ":" +
                                             SmilesBatch::kMeasuredProp));
 
-    const ResidueContacts::Box box = PoseData::searchBox(ic);
-    boxes.push_back(box);
-    if (box.valid && !shared.valid) shared = box;
+    boxes.push_back(PoseData::searchBox(ic));
 
     if (ScanPoint::ensembleIsPoses(task)) row.poses = ScanPoint::ensembleSize(task);
     if (row.poses > 0) {
       row.scored = true;
       row.best = ScanPoint::conformerEnergy(task, 1);
       row.spread = ScanPoint::conformerEnergy(task, row.poses) - row.best;
+      //  A pose exactly `window` below the best is inside the window the user
+      //  asked for; binary rounding of two decimal numbers must not decide it.
       for (int rank = 1; rank <= row.poses; rank++)
-        if (ScanPoint::conformerEnergy(task, rank) <= row.best + window) row.within++;
+        if (ScanPoint::conformerEnergy(task, rank) <= row.best + window + 1e-9) row.within++;
       //  The contacts of the best pose: what the ligand touches is the part of
       //  the row that carries chemistry, and it is read the way the Poses panel
       //  reads it.
@@ -146,7 +198,10 @@ DockSeries::Report DockSeries::compare(const EcceURL& at, double window)
       const ResidueContacts::Result& c =
           pose.contacts(1, ResidueContacts::kHBondDistance, ResidueContacts::kHBondAngle);
       row.contacts = c.total;
-      row.contactsJudged = !c.shown.empty() || c.total > 0;
+      //  A pose can genuinely touch nothing (one parked clear of the receptor):
+      //  that is an answer, not a failure to read one (agy, 12-25).
+      row.contactsJudged = pose.poseMatchesInput(1) && c.residueNote.empty();
+      row.ligandGuessed = pose.ligandGuessed();
       row.contactNote = !c.residueNote.empty() ? c.residueNote : c.hydrogenNote;
       const bool chain = pose.multiChain();
       for (const ResidueContacts::Contact& x : c.shown) {
@@ -160,9 +215,13 @@ DockSeries::Report DockSeries::compare(const EcceURL& at, double window)
     } else {
       row.note = row.finished ? "no pose was stored" : "not run yet";
     }
+    scored.push_back(row.scored ? 1 : 0);
     rep.rows.push_back(row);
   }
 
+  const int which = sharedBox(boxes, scored);
+  const ResidueContacts::Box shared =
+      which >= 0 ? boxes[which] : ResidueContacts::Box();
   for (size_t i = 0; i < rep.rows.size(); i++) {
     rep.rows[i].sameBox = sameBox(shared, boxes[i]);
     if (!rep.rows[i].sameBox) rep.boxShared = false;

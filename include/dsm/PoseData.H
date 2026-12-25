@@ -74,6 +74,11 @@ class PoseData {
       const ResidueContacts::Result& contacts(int rank, double hbondDistance,
                                               double hbondAngle);
 
+      /// True when the pose of `rank` has the atoms of the stored input
+      /// structure, so contacts could be worked out at all.  False and no
+      /// contact is a different claim from true and no contact.
+      bool poseMatchesInput(int rank);
+
       /// Forget everything read, for a calculation whose results changed.
       void clear(void);
 
@@ -90,6 +95,7 @@ class PoseData {
       int                                 p_refRank = 0;
       std::map<int, Geometry>             p_geometry;
       std::map<int, ResidueContacts::Result> p_contacts;
+      double                              p_hbDistance = 0, p_hbAngle = 0;
       bool                                p_refReady = false;
       ResidueContacts::Reference          p_ref;
       std::vector<int>                    p_inElements, p_inResidueOf;

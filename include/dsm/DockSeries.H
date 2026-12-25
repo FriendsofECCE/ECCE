@@ -32,7 +32,10 @@ namespace DockSeries {
     bool sameBox = true;               ///< false: docked in a different box
     std::vector<std::string> residues; ///< contacted residues of the best pose
     int contacts = 0;                  ///< residues in contact, before the cap
+    //  Over the residues in `residues`, which is the contact ranking's own top
+    //  few: a hydrogen bond on a residue below that cut is not counted here.
     int hbonds = 0, saltBridges = 0;
+    bool ligandGuessed = false;        ///< the ligand was guessed from the poses
     bool contactsJudged = false;       ///< false: the contacts could not be read
     std::string contactNote;           ///< why not, or what was added
     std::vector<std::pair<std::string, std::string> > measured;  ///< qsar.measured

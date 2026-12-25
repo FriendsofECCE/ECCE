@@ -316,15 +316,30 @@ bool PoseData::multiChain(void)
 }
 
 
+bool PoseData::poseMatchesInput(int rank)
+{
+  readReference();
+  const Geometry& g = geometry(rank);
+  return !g.elements.empty() && g.elements == p_inElements;
+}
+
+
 const ResidueContacts::Result& PoseData::contacts(int rank, double hbondDistance,
                                                   double hbondAngle)
 {
+  //  The cut-offs are part of the answer, so a second caller asking with other
+  //  ones must not be given the first caller's result (agy, 12-25).
+  if (hbondDistance != p_hbDistance || hbondAngle != p_hbAngle) {
+    p_contacts.clear();
+    p_hbDistance = hbondDistance;
+    p_hbAngle = hbondAngle;
+  }
   auto f = p_contacts.find(rank);
   if (f != p_contacts.end()) return f->second;
   readReference();
   ResidueContacts::Result r;
   const Geometry& g = geometry(rank);
-  if (!g.elements.empty() && g.elements == p_inElements) {
+  if (poseMatchesInput(rank)) {
     //  Charges from the stored bonding, as the stored fragment carries no
     //  formal charge.
     const vector<int> lig = ligandAtoms();

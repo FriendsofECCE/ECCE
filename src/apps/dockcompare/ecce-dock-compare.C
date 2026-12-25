@@ -76,6 +76,7 @@ void printText(const DockSeries::Report& rep)
                           (r.hbonds > 1 ? "s" : "") + ")";
     if (r.saltBridges) what += "  (" + std::to_string(r.saltBridges) + " salt bridge" +
                                (r.saltBridges > 1 ? "s" : "") + ")";
+    if (r.ligandGuessed) what += "  [ligand guessed]";
     printf("%-*s  %8.2f  %6d  %7d  %s%s\n", (int)wide, r.name.c_str(), r.best,
            r.within, r.poses, what.c_str(), r.sameBox ? "" : "  [a different box]");
   }
@@ -83,8 +84,8 @@ void printText(const DockSeries::Report& rep)
   //  only when every member really shares it.
   if (!rep.boxShared) printf("\nsearch box: the members do not share one\n");
   else if (!rep.box.empty()) printf("\nsearch box: %s\n", rep.box.c_str());
-  printf("affinities in kcal/mol; within = poses no more than %g kcal/mol above the best\n",
-         rep.window);
+  printf("affinities in kcal/mol; within = poses no more than %g kcal/mol above the best;\n"
+         "hydrogen bonds and salt bridges are counted on the residues listed\n", rep.window);
   printf("%s\n", DockSeries::caveat());
   if (!rep.boxShared) printf("WARNING: %s\n", rep.message.c_str());
 }
@@ -92,15 +93,16 @@ void printText(const DockSeries::Report& rep)
 void printCsv(const DockSeries::Report& rep)
 {
   printf("name,state,best_kcal_per_mol,within,poses,spread,hbonds,salt_bridges,"
-         "contacts,residues,same_box");
+         "contacts,residues,same_box,ligand_guessed");
   for (const string& m : rep.measuredColumns) printf(",%s", quote(m).c_str());
   printf("\n");
   for (const DockSeries::Row& r : rep.rows) {
     printf("%s,%s,", quote(r.name).c_str(), quote(r.state).c_str());
     if (r.scored) printf("%.2f,%d,%d,%.2f,", r.best, r.within, r.poses, r.spread);
     else printf(",,%d,,", r.poses);
-    printf("%d,%d,%d,%s,%s", r.hbonds, r.saltBridges, r.contacts,
-           quote(joined(r.residues, " ")).c_str(), r.sameBox ? "yes" : "no");
+    printf("%d,%d,%d,%s,%s,%s", r.hbonds, r.saltBridges, r.contacts,
+           quote(joined(r.residues, " ")).c_str(), r.sameBox ? "yes" : "no",
+           r.ligandGuessed ? "yes" : "no");
     for (const string& m : rep.measuredColumns)
       printf(",%s", quote(measuredOf(r, m)).c_str());
     printf("\n");
@@ -122,8 +124,10 @@ void printJson(const DockSeries::Report& rep)
       printf(", \"best\": %.2f, \"within\": %d, \"spread\": %.2f", r.best, r.within, r.spread);
     else
       printf(", \"best\": null, \"note\": %s", quote(r.note).c_str());
-    printf(", \"hbonds\": %d, \"salt_bridges\": %d, \"contacts\": %d, \"same_box\": %s",
-           r.hbonds, r.saltBridges, r.contacts, r.sameBox ? "true" : "false");
+    printf(", \"hbonds\": %d, \"salt_bridges\": %d, \"contacts\": %d, \"same_box\": %s"
+           ", \"ligand_guessed\": %s, \"contacts_judged\": %s",
+           r.hbonds, r.saltBridges, r.contacts, r.sameBox ? "true" : "false",
+           r.ligandGuessed ? "true" : "false", r.contactsJudged ? "true" : "false");
     printf(", \"residues\": [");
     for (size_t k = 0; k < r.residues.size(); k++)
       printf("%s%s", k ? ", " : "", quote(r.residues[k]).c_str());
