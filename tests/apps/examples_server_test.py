@@ -34,6 +34,7 @@ sys.path.insert(0, HERE)
 import apps        # noqa: E402
 import fixture     # noqa: E402
 import run_tests   # noqa: E402
+from examples_preparsed_test import VOLATILE   # noqa: E402
 from examples_topup_test import EXAMPLES, exampleSetVersion   # noqa: E402
 
 SET, PROJECT = "getting-started", "Examples/Getting_Started"
@@ -107,8 +108,6 @@ def shippedStamp(calc):
 
 def shippedProps(calc):
     """The plain ones: markup comes back from the server written anew."""
-    skip = ("completiondate", "startdate", "submitdate", "creationdate",
-            "currentVersion", "createdWith", "owner")
     out = {}
     with open(os.path.join(STORED[calc], ".ecce-meta"),
               errors="replace") as f:
@@ -116,7 +115,7 @@ def shippedProps(calc):
             part = line.rstrip("\n").split("\t")
             if part[0] == "." and part[1].startswith(ECCE + ":"):
                 name = part[1].rsplit(":", 1)[1]
-                if name not in skip and not re.search(r"[<&\\%]", part[-1]):
+                if name not in VOLATILE and not re.search(r"[<&\\%]", part[-1]):
                     out[name] = part[-1]
     return out
 
@@ -175,6 +174,9 @@ def whole(user, stage, bad, but=()):
 
 
 def organizer(display, user, ready, env, out):
+    # The two users share this Unix account, so the second start would only
+    # raise the first one's window.
+    env = dict(env, ECCE_MULTIPLE_INSTANCES="1")
     auth = fixture.authFile(os.path.join(fixture.stateHome(), ".ECCE",
                                          "auth-%s.pipe" % user), user=user)
     out[user] = apps.run(display, "organizer", windowTimeout=60, settle=LIMIT,
