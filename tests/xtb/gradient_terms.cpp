@@ -97,6 +97,12 @@ int main(int argc, char** argv) {
          m0.disp.addGradient(q, g);
          addThroughDensity(v, g);
        }},
+      {"total, relaxed",
+       [&](const Model& m) {
+         Density own;
+         return iterate(m, own).e.total();
+       },
+       [&](Matrix3Xd& g) { g = totalGradient(m0, d); }},
   };
 
   std::vector<Matrix3Xd> numeric(terms.size(), Matrix3Xd::Zero(3, n));
