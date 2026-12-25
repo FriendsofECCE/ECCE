@@ -68,6 +68,8 @@ describe what you did and what happened. If ECCE does not start, see
    basis level, the library files and the per-element overrides.
    [CP2K: a reaction path with the nudged elastic band](cp2k-neb.md) shows
    how to find a transition state between two structures.
+   [ECCE-SE: quick calculations with GFN2-xTB](ecce-se.md): the built-in
+   semi-empirical program, for a first structure in seconds.
    [xTB: tight-binding calculations with xtb](xtb.md): GFN2-xTB, GFN1-xTB and
    GFN-FF energies, optimisations and molecular dynamics.
    [CREST: conformer search and related run types](crest.md): the low-energy

@@ -10,6 +10,7 @@ comes with ECCE, so there is nothing to install.
 | Program | Good for | First system | Walkthrough |
 |---|---|---|---|
 | ECCE-QM | Small molecules, in class and at home | Water | [ECCE-QM](ecce-qm-first-calculation.md) |
+| ECCE-SE | A first structure of a large molecule | Water | [ECCE-SE](ecce-se.md) |
 | ORCA | Molecules, spectra, metal complexes | Benzene | [ORCA](orca-first-calculation.md) |
 | Gaussian 16 | Molecules and reactions, with a licence | Chloride and bromomethane | [Gaussian 16](gaussian-first-calculation.md) |
 | GROMACS | Proteins and liquids that move | A small protein in water | [GROMACS](gromacs-first-calculation.md) |
