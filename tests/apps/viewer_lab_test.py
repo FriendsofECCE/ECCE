@@ -3,7 +3,8 @@
 
     tests/apps/viewer_lab_test.py [--build DIR] [--shots DIR] [--keep] [PART...]
 Headless through ECCE_BUILDER_SCRIPT, one part per fault: line (a linear
-molecule opens seen from its side), export (folder and name an export offers).
+molecule opens seen from its side), export (folder and name an export offers),
+rotation (numbers typed into Rotation X/Y/Z).
 
 Exit status 77 (skip) without Xvfb or the built Builder.
 """
@@ -11,7 +12,9 @@ import argparse
 import os
 import re
 import shutil
+import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -122,7 +125,30 @@ def export(run, work):
           "used last, named after calculation and panel (%s)" % got)
 
 
-PARTS = {"line": line, "export": export}
+def rotation(run, work):
+    """Typed through X into the fields below the view's lower left corner."""
+    def typed(field, number, key):
+        def act(env, text):
+            x, y = map(int, re.findall(r"BUILDER: viewpos \S+ at (\d+) (\d+)",
+                                       text)[-1])
+            for words in (["mousemove", str(x + 96 + 86 * field), str(y + 20)],
+                          ["click", "--repeat", "3", "1"], ["type", number],
+                          ["key", key]):
+                subprocess.run(["xdotool"] + words, env=env)
+                time.sleep(0.4)
+        return act
+    for n, (key, want) in enumerate((("Return", (0, -1, 0)), ("Tab", (-1, 0, 0)),
+                                     ("Return", (0, 0, 1)))):
+        got = views(run("rotation-%d" % n, ["viewpos 0 1", "shot act", "wait 500",
+                                            "camerastate"],
+                        acts={"act": typed(n, "90", key)}))
+        check(len(got) == 1 and same(got[0][0], want, 0.02) and
+              (n != 2 or abs(got[0][1][1]) > 0.99),
+              "90 and %s in Rotation %s turns about %s (%s)"
+              % (key, "XYZ"[n], "xyz"[n], got))
+
+
+PARTS = {"line": line, "export": export, "rotation": rotation}
 
 
 def main():
@@ -160,10 +186,11 @@ def main():
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
                      "PATH": wrappers + os.pathsep + s.env()["PATH"]})
 
-        def run(name, lines, structure=eb.STRUCTURE, extra=None):
+        def run(name, lines, structure=eb.STRUCTURE, extra=None,
+                acts=None):
             text = eb.runBuilder(s, env, wrappers, name,
                                  ["wait 3000"] + lines + ["quit"], shots,
-                                 extra=extra, structure=structure)
+                                 extra=extra, structure=structure, acts=acts)
             if not check("ECCE_BUILDER_SCRIPT: quit" in text and
                          "FAIL" not in text,
                          "%s: the Builder runs to the end" % name):

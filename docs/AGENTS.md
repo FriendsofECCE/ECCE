@@ -609,6 +609,10 @@ scrolls the panel and never changes the value (`wxgui/WheelScrolls.H`, installed
 for the whole program by the Builder; test `wheel-fields`). Fields outside a
 scrolling panel (Rotation X/Y/Z) keep the wheel.
 
+Rotation X/Y/Z below the 3-D view turn about the screen's horizontal, vertical
+and line of sight (Y and Z were exchanged up to 9.7.2); Enter or leaving the
+field applies the number, and the fields follow a dragged view.
+
 Every export dialog of the Viewer and Builder is an `ExportFileDialog`
 (`wxgui/ExportFileDialog.H`; use it for a new one): it opens in the folder of the
 last export (`EXPORT_DIR` in the global preferences), the first time in the

@@ -476,9 +476,6 @@ Builder::Builder()
     p_yrot(NULL),
     p_zrot(NULL),
     p_viewerButton(NULL),
-    p_rotx(0),
-    p_roty(0),
-    p_rotz(0),
     p_copyBuffer(NULL),
     p_fileToolbar(NULL),
     p_modeToolbar(NULL),
@@ -555,9 +552,6 @@ Builder::Builder( wxWindow* parent, bool standalone, wxWindowID id,
     p_yrot(NULL),
     p_zrot(NULL),
     p_viewerButton(NULL),
-    p_rotx(0),
-    p_roty(0),
-    p_rotz(0),
     p_copyBuffer(NULL),
     p_fileToolbar(NULL),
     p_modeToolbar(NULL),
@@ -1264,7 +1258,6 @@ void Builder::createRotators(wxWindow *parent)
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
   p_zrot->SetMinSize(wxSize(p_zrot->GetTextExtent("-179").x + 44, -1));
-  p_rotz = 0;
   p_rotSizer->Add(p_zrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->AddStretchSpacer(1);
 
@@ -2180,52 +2173,43 @@ bool Builder::mouseEvent(wxMouseEvent *event)
         ewxPopupMenu(ToolTabs::popupParent(this), menu);
       });
    }
-   // For not, process all button events.  May want to revert to just button up
-   //if (event->ButtonUp() && p_viewer->isViewing()) {
-   if (p_viewer->isViewing()) {
-      SbMatrix mx;
-      mx = p_viewer->getCamera()->orientation.getValue();
-      //cout << "X"  << mx[0][0] << " " << mx[0][1] << " " << mx[0][2] << " " << mx[0][3] << endl;
-      //cout << "Y"  << mx[1][0] << " " << mx[1][1] << " " << mx[1][2] << " " << mx[1][3] << endl;
-      //cout << "Z"  << mx[2][0] << " " << mx[2][1] << " " << mx[2][2] << " " << mx[2][3] << endl;
-      //cout << "4 " << mx[3][0] << " " << mx[3][1] << " " << mx[3][2] << " " << mx[3][3] << endl;
-
-      // theta: elevation
-      // phi: azimuth
-      // psi: twist
-      double theta = asin(-mx[2][1]);
-      double costh = cos(theta);
-      double sinphi, cosphi;
-      double sinpsi, cospsi;
-      double phi, psi;
-      if (costh != 0) {
-         sinphi = mx[0][1]/costh;
-         cosphi = mx[1][1]/costh;
-         sinpsi = -mx[2][0]/costh;
-         cospsi = mx[2][2]/costh;
-         phi = asin(sinphi);
-         if (cosphi < 0.0) {
-            phi = M_PI - phi;
-         }
-         psi = asin(sinpsi);
-         if (cospsi < 0.0) {
-            psi = M_PI - psi;
-         }
-      } else {
-         sinphi = mx[0][2];
-         cosphi = mx[0][0];
-         phi = atan2(sinphi, cosphi);
-         psi = 0.0;
-      }
-      p_rotx = static_cast<int>(theta*180.0/M_PI);
-      p_roty = static_cast<int>(phi*180.0/M_PI);
-      p_rotz = static_cast<int>(psi*180.0/M_PI);
-
-      p_xrot->SetValue(p_rotx);
-      p_yrot->SetValue(p_roty);
-      p_zrot->SetValue(p_rotz);
-   }
+   showRotation();
    return false;
+}
+
+
+/// Puts the angles of the present view into the Rotation fields.  A view the
+/// fields themselves made keeps the numbers typed: the same view has others.
+void Builder::showRotation()
+{
+   const SbRotation now = p_viewer->getCamera()->orientation.getValue();
+   if (now.equals(p_rotShown, 1e-5f)) return;
+   p_rotShown = now;
+   SbMatrix mx;
+   mx = now;
+   const double sinth = std::max(-1.0, std::min(1.0, -(double)mx[2][1]));
+   double about_y = 0.0, about_z;
+   if (fabs(sinth) < 0.999999) {
+      about_z = atan2(mx[0][1], mx[1][1]);
+      about_y = atan2(-mx[2][0], mx[2][2]);
+   } else {
+      about_z = atan2(mx[0][2]*sinth, mx[0][0]);
+   }
+   auto degrees = [](double a) {
+      const int d = (int)lround(a*180.0/M_PI);
+      return d == -180 ? 180 : d;
+   };
+   p_xrot->SetValue(degrees(asin(sinth)));
+   p_yrot->SetValue(degrees(about_y));
+   p_zrot->SetValue(degrees(about_z));
+}
+
+
+/// The view the three Rotation fields ask for.
+void Builder::applyRotation()
+{
+   rotateTo(p_xrot->GetValue(), p_yrot->GetValue(), p_zrot->GetValue());
+   p_rotShown = p_viewer->getCamera()->orientation.getValue();
 }
 
 
@@ -4639,11 +4623,10 @@ void Builder::rotateTo(float x, float y, float z)
   // Bruce put your code here to generate a new matrix from teh values
   // The ui values for x,y,z are;
   // theta: elevation
-  // phi: azimuth
-  // psi: twist
   double theta = x / 180. * M_PI;
-  double phi = y / 180. * M_PI;
-  double psi = z / 180. * M_PI;
+  //  phi turns about the line of sight (z), psi about the vertical (y).
+  double phi = z / 180. * M_PI;
+  double psi = y / 180. * M_PI;
   double costh = cos(theta);
   double sinth = sin(theta);
   double sinphi, cosphi;
@@ -4702,33 +4685,21 @@ void Builder::rotateTo(float x, float y, float z)
 
 void Builder::OnRotX( wxSpinEvent& event )
 {
-  // This code just increases the x rotation by the delta of the x value
-// REAL CODE
-//  SbRotation rot(SbVec3f(1, 0, 0), (event.GetPosition()-p_rotx)*M_PI/180.0);
-//  p_viewer->rotateCamera(rot);
-  p_rotx = event.GetPosition();
-  rotateTo(p_rotx, p_roty, p_rotz);
-
+  applyRotation();
   event.Skip();
 }
 
 
 void Builder::OnRotY( wxSpinEvent& event )
 {
-  //SbRotation rot(SbVec3f(0, 1, 0), (event.GetPosition()-p_roty)*M_PI/180.0);
-  //p_viewer->rotateCamera(rot);
-  p_roty = event.GetPosition();
-  rotateTo(p_rotx, p_roty, p_rotz);
+  applyRotation();
   event.Skip();
 }
 
 
 void Builder::OnRotZ( wxSpinEvent& event )
 {
-  //SbRotation rot(SbVec3f(0, 0, 1), (event.GetPosition()-p_rotz)*M_PI/180.0);
-  //p_viewer->rotateCamera(rot);
-  p_rotz = event.GetPosition();
-  rotateTo(p_rotx, p_roty, p_rotz);
+  applyRotation();
   event.Skip();
 }
 
