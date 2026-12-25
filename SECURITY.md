@@ -17,8 +17,8 @@ you if you wish.
 
 **Which versions**
 
-Fixes go into the current 9.x preview and, for problems that also affect
-it, into the current 8.18.x release.
+Fixes go into the latest release of ECCE 9. ECCE 8 and the 9.4 line ended
+with 8.18.15 and 9.4.17 and get no more fixes.
 
 **Before you deploy a central server**
 

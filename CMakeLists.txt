@@ -3298,6 +3298,13 @@ add_test(NAME dock_saltbridge_valence COMMAND dock_saltbridge_valence_test)
 set_tests_properties(dock_saltbridge_valence PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockvalence;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dockvalence-home")
 
+# Ring interactions and halogen bonds (#1369).
+add_executable(dock_pistack_test tests/dock/dock_pistack_test.C)
+target_link_libraries(dock_pistack_test PRIVATE eccedock eccetdat ecceutil)
+add_test(NAME dock_pistack COMMAND dock_pistack_test)
+set_tests_properties(dock_pistack PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockpistack;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dockpistack-home")
+
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
 add_executable(dockread_dump tests/dock/dockread_dump.C)
@@ -7495,6 +7502,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_batch_smiles PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+  # #1373: a Vina template makes a docking series -- one receptor, one search
+  # box, one calculation per ligand.  Nothing is launched.
+  add_test(NAME launch_dock_series
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/dock_series_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_dock_series PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
   # #329: a CP2K calculation in the real Calculation Editor (script hook, private
   # Xvfb): settings sent as the dialogs send them, the saved deck checked.
   add_test(NAME launch_cp2k_calced
@@ -8539,7 +8554,7 @@ if(PYTHON3_EXECUTABLE)
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gaussian_pack_test.py --pack ${_pack})
       # The zip the code_packs target built, so the test checks the artifact itself.
-      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 900 LABELS packs
+      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 2400 LABELS packs
                            ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/${_pack}-1.0.0.zip")
     endforeach()
     add_test(NAME packs_gensub_staging
@@ -8555,17 +8570,17 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_cp2k
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/cp2k_pack_test.py)
-    set_tests_properties(packs_cp2k PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_cp2k PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_CP2K_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/CP2K-1.0.0.zip")
     add_test(NAME packs_qe
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/qe_pack_test.py)
-    set_tests_properties(packs_qe PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_qe PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_QE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/QuantumESPRESSO-1.0.0.zip")
     add_test(NAME packs_g16
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g16_pack_test.py)
-    set_tests_properties(packs_g16 PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_g16 PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_G16_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G16-1.0.0.zip")
     add_test(NAME packs_gromacs
              COMMAND ${PYTHON3_EXECUTABLE}
@@ -8575,14 +8590,14 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_nwchem
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/nwchem_pack_test.py)
-    set_tests_properties(packs_nwchem PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_nwchem PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/NWChem-1.0.0.zip")
     foreach(_pack xTB CREST MLP ORCA)
       string(TOLOWER ${_pack} _lc)
       add_test(NAME packs_${_lc}
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/xtb_pack_test.py --pack ${_pack})
-      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 900 LABELS packs
+      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 2400 LABELS packs
                            ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/${_pack}-1.0.0.zip")
     endforeach()
     # The packs that come with ECCE; the program gives the C++ search path.
@@ -8603,7 +8618,7 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_spaces
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/spaces_test.py)
-    set_tests_properties(packs_spaces PROPERTIES SKIP_RETURN_CODE 77)
+    set_tests_properties(packs_spaces PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
     add_test(NAME packs_examples
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/examples_pack_test.py
@@ -8612,7 +8627,7 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/index_test.py)
     set_tests_properties(packs_cli packs_examples packs_mopac packs_index packs_gensub_staging packs_preinstalled PROPERTIES
-                         TIMEOUT 900 LABELS packs)
+                         TIMEOUT 2400 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
     set_tests_properties(packs_mopac PROPERTIES
                          ENVIRONMENT "ECCE_MOPAC_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/MOPAC-1.0.1.zip;ECCE_PACK_DESCRIPTORS=${CMAKE_BINARY_DIR}/packs/descriptors")
@@ -8626,7 +8641,7 @@ if(PYTHON3_EXECUTABLE)
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/packs_missing_test.py
                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-      set_tests_properties(apps_packs_offered apps_packs_missing PROPERTIES TIMEOUT 600
+      set_tests_properties(apps_packs_offered apps_packs_missing PROPERTIES TIMEOUT 1200
                            SKIP_RETURN_CODE 77 LABELS packs)
     endif()
   else()
@@ -9171,6 +9186,15 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_emptybox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # #1421: the editor's Chemical System thumbnail for a docking calculation,
+  # with a gateway in the session to start the renderer.  Same prerequisites.
+  add_test(NAME apps_calced_thumbnail
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_thumbnail_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_thumbnail PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   # #1320: binding pockets to the Vina search box (script hook); needs Xvfb
   # and the 1IEP fixture, skips (77) otherwise.

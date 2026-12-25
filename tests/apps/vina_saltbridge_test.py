@@ -188,6 +188,13 @@ def main():
           "ligand with hydrogens and bond orders: saltbridges >= 1 (%s)" % (m.group(1) if m else "absent"))
     check(re.search(r"(LYS|ARG)\d+\*?\+", line) is not None,
           "a Lys/Arg is marked + in the residues: " + line[-120:])
+    # The ring interactions need the same bonds the charges came from, so with a
+    # judged ligand they must be judged too, and benzoate's ring must be found
+    # (#1369).  Whether this pose happens to stack is Vina's business, not ours.
+    m = re.search(r"pistack=(\d+|unjudged) cationpi=(\d+|unjudged) halogen=(\d+|unjudged)", line)
+    check(bool(m) and "unjudged" not in m.groups(),
+          "a ligand with bonds has its ring interactions judged: " +
+          (m.group(0) if m else "the fields are absent"))
     line = result.get("noh") or ""
     check("saltbridges=unjudged" in line and "the ligand has no hydrogens" in line,
           "the same ligand without hydrogens is unjudged, with the reason: " + line[-200:])

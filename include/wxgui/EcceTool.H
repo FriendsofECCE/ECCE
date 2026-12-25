@@ -63,6 +63,8 @@ public:
   void toolActivate(bool forceNew);
   void setBitMap(wxBitmap bitmap);
   void clearBitMap();   // back to the tool's own icon
+  //  The picture now in the icon's place, if any: what the user sees.
+  const wxBitmap& thumbnail() const { return p_thumbnail; }
   const wxString& getLabel() const { return p_label; }
 
 protected:

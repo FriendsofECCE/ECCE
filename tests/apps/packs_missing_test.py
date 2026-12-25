@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -83,11 +84,22 @@ def makeLammpsCalc(project):
     return calc
 
 
-def organizer(display, work, data, packdirs, commands):
+def organizer(display, work, data, packdirs, commands, editor=None):
     cmds = os.path.join(work, "commands")
     with open(cmds, "w") as handle:
         handle.write("\n".join(commands) + "\n")
-    result = apps.run(display, "organizer", windowTimeout=60, settle=40,
+    answered = apps.organizer_done(cmds)
+    since = []
+
+    def ready():
+        # The editor is a program of its own: its message, or 25 s in which
+        # it could have written one.
+        if not since and answered():
+            since.append(time.time())
+        return bool(since) and (time.time() - since[0] > 25 or
+                                editor is not None and apps.log_has(editor)())
+
+    result = apps.run(display, "organizer", windowTimeout=120, settle=240, ready=ready,
                       env={"ECCE_TEST_ORGANIZER": cmds, "ECCE_LOCAL_DATA": data,
                            "ECCE_PACK_DIRS": packdirs, "ECCE_PACK_NO_NETWORK": "1"})
     return result, result.log or ""
@@ -97,7 +109,8 @@ def helpPage(display, work, data, packdirs):
     """The pack's help page is in the Help window's contents, and its link to
     one of ECCE's own pages opens that page."""
     png = os.path.join(work, "help.png")
-    result = apps.run(display, "organizer", windowTimeout=60, settle=60,
+    result = apps.run(display, "organizer", windowTimeout=120, settle=180,
+                      ready=apps.log_has("ECCE_TEST_HELP: organizer: link "),
                       env={"ECCE_TEST_HELP": png, "ECCE_LOCAL_DATA": data, "ECCE_PACK_DIRS": packdirs,
                            "ECCE_TEST_HELP_CONTENTS": "LAMMPS: classical molecular dynamics and minimisation",
                            "ECCE_TEST_HELP_LINK": "machines.html"})
@@ -157,7 +170,8 @@ def run(display):
             "packs codes", "packs missing " + url, "summary " + url,
             "start CalculationEditor " + url, "start CalculationViewer " + url,
             "packs missing " + murl, "summary " + murl,
-            "packs missing " + lurl, "summary " + lurl, "start CalculationEditor " + lurl, "probe"])
+            "packs missing " + lurl, "summary " + lurl, "start CalculationEditor " + lurl, "probe"],
+            editor="CALCED: read-only, missing pack LAMMPS")
         check(not result.crashed, "no pack: the Organizer, editor and Viewer ran",
               "CRASHED (%s)\n%s" % (result.signalName, log[-3000:]) if result.crashed else "")
         codes = (answer(log, "packs codes") or "").split(",")

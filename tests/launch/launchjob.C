@@ -39,6 +39,20 @@
 //   launchjob mdpull <taskURL> <rate> <k>
 //                                 the task's model with Na and Cl pulled apart (#762), .mdp rewritten
 //   launchjob plan <taskURL>      what Launch Selected makes of the task: "ready" or the reason it is skipped
+//   launchjob docksetup <folderURL> <name> <complex.pdb> [setup]
+//                                 Docking set-up's Create without the dialog (#1298): the PDB
+//                                 split into a receptor and a ligand, both stored as structures
+//                                 in the folder, and the Vina calculation made from them.
+//                                 Prints the calculation's URL, then "ligand: <atom spec>".
+//                                 "setup" also stores Vina's theory and run type, as the
+//                                 Calculation Editor's Save does: a deck needs them.
+//   launchjob guiget <calcURL> [key ...]
+//                                 the calculation's stored settings as key=value lines (all of
+//                                 them, in name order, when no key is named; a key it does not
+//                                 hold prints key=)
+//   launchjob guiset <calcURL> key=value ...
+//                                 the same settings written, as the Calculation Editor's Save
+//                                 writes them (the Builder's box tool writes the box this way)
 //   launchjob apptype <url>       the application and content type of a resource
 //   launchjob nwchemmdstudy <parentURL> <name> [frag=<mvm|pdb>] [all]
 //                                 the same with an NWChem MD study holding a Prepare and an Optimize task
@@ -94,6 +108,7 @@
 #include <chrono>
 #include <functional>
 #include <fstream>
+#include <sstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -107,6 +122,7 @@
 #include "comm/RCommand.H"
 #include "util/LoginRecord.H"
 #include "dsm/CodeFactory.H"
+#include "dsm/DockSetupCalc.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/GromacsMDModel.H"
 #include "dsm/GromacsPrepareModel.H"
@@ -982,6 +998,74 @@ int main(int argc, char** argv)
     return 0;
   }
   // For an MD task no stored file is this structure: it is put together on reading.
+  if (mode == "docksetup" && a.size() >= 3) {
+    const DockSetupCalc::Complex c = DockSetupCalc::splitComplex(a[2]);
+    if (!c.found) { cerr << "no split: " << c.why << endl; return 1; }
+    EcceURL folder(a[0]);
+    Fragment rec, lig;
+    std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
+    //  Both halves bonded, as the dialog restores them (#1419).
+    if (!rec.restorePDB(rs, 1.0, true, 1, " ", true, false, " ", false) ||
+        !lig.restorePDB(ls, 1.0, true, 1, " ", true, false, " ", false)) {
+      cerr << "the split structures could not be read" << endl;
+      return 1;
+    }
+    string why;
+    const string ru = DockSetupCalc::storeStructure(folder, a[1] + "-receptor", rec, why);
+    const string lu = DockSetupCalc::storeStructure(folder, a[1] + "-ligand", lig, why);
+    if (ru.empty() || lu.empty()) { cerr << "not stored: " << why << endl; return 1; }
+    const DockSetupCalc::Made m = DockSetupCalc::create(folder, a[1], ru, lu);
+    if (!m.ok) { cerr << m.why << endl; return 1; }
+    //  Docking set-up leaves the theory to the Calculation Editor; "setup" asks for
+    //  the calls its Save makes, so that the result is a template and not a stub.
+    if (a.size() > 3 && a[3] == "setup") {
+      ICalculation *calc = dynamic_cast<ICalculation*>(getTask(m.url));
+      TTheory theory("SE", "Vina");
+      TRunType rt("Docking (Vina)", false);
+      if (!calc || !calc->theory(&theory) || !calc->runtype(rt)) {
+        cerr << "the template could not be set up" << endl;
+        return 1;
+      }
+    }
+    cout << m.url << endl << "ligand: " << m.ligandAtoms << endl;
+    return 0;
+  }
+  if ((mode == "guiget" || mode == "guiset") && a.size() >= 1) {
+    ICalculation* calc = dynamic_cast<ICalculation*>(getTask(a[0]));
+    if (!calc) { cerr << "not a calculation: " << a[0] << endl; return 1; }
+    GUIValues* g = calc->guiparams();
+    if (!g) g = new GUIValues;
+    int rc = 0;
+    if (mode == "guiget") {
+      if (a.size() == 1) {
+        //  GUIValues is a std::map, so it is already in key order.
+        for (GUIValues::const_iterator i = g->begin(); i != g->end(); ++i)
+          cout << i->first << "=" << i->second->getValueAsString() << endl;
+      } else {
+        for (size_t i = 1; i < a.size(); i++) {
+          GUIValue* v = g->get(a[i]);
+          cout << a[i] << "=" << (v ? v->getValueAsString() : string()) << endl;
+        }
+      }
+    } else {
+      for (size_t i = 1; i < a.size(); i++) {
+        const size_t eq = a[i].find('=');
+        if (eq == string::npos) { cerr << "not key=value: " << a[i] << endl; rc = 2; break; }
+        const string key = a[i].substr(0, eq);
+        GUIValue v;
+        if (GUIValue* old = g->get(key)) v = *old;
+        v.m_key = key;
+        if (v.m_type.empty()) v.m_type = "text_input";
+        v.m_sensitive = true;
+        v.m_write = true;
+        v.setValue(a[i].substr(eq + 1));
+        g->set(key, new GUIValue(v));
+      }
+      if (rc == 0 && !calc->guiparams(g)) { cerr << "not stored" << endl; rc = 1; }
+    }
+    delete g;
+    return rc;
+  }
   if (mode == "structure" && a.size() == 1) {
     PropertyTask* t = dynamic_cast<PropertyTask*>(getTask(a[0]));
     Fragment frag;

@@ -6184,15 +6184,20 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
       for (idx=0; idx<cnt; idx++) {
         cptr = buf;
         atm = p_atoms[idx];
-        Residue::Coupling coupling = atm->getResidue()->couplingInfo();
-        if (coupling == Residue::MONOMER) {
-          cptr[0] = 'M';
-        } else if (coupling == Residue::TAIL) {
+        //  One residue anywhere makes this a PDB list, but a fragment can hold
+        //  atoms without one -- a protein with a molecule built or read beside
+        //  it, as a docking set-up has.  Every other field below reads as blank
+        //  through TAtm; this one dereferenced the residue and died (#1373).
+        Residue *res = atm->getResidue();
+        Residue::Coupling coupling = res ? res->couplingInfo() : Residue::MONOMER;
+        if (coupling == Residue::TAIL) {
           cptr[0] = 'T';
         } else if (coupling == Residue::HEAD) {
           cptr[0] = 'H';
         } else if (coupling == Residue::INTERIOR) {
           cptr[0] = 'I';
+        } else {
+          cptr[0] = 'M';
         }
         cptr++;
         strncpy(cptr," ",1);
