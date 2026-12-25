@@ -3782,7 +3782,7 @@ if(XVFB_RUN_FOR_GRIDVIEW)
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
                    $<TARGET_FILE:add_server_ssh_test>)
   set_tests_properties(add_server_ssh PROPERTIES TIMEOUT 120
-    ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+    ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_AUTHCACHE_NO_BROADCAST=1;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
 
 # tests/plots -- the MD plots' moving average (#518), without wx.

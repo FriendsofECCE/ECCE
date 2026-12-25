@@ -98,7 +98,8 @@ def main():
         # /bin/false: a password prompt would be an error; both logins use keys.
         genv = s.env({"DISPLAY": display.name, "PATH": wrappers + os.pathsep + s.env()["PATH"],
                       "ECCE_PYTHON_DIALOGS": "explicit", "ECCE_SSH_CONTROL_DIR": control,
-                      "ECCE_ASKPASS": "/bin/false", "ECCE_TEST_ORGANIZER": cmds})
+                      "ECCE_ASKPASS": "/bin/false", "ECCE_TEST_ORGANIZER": cmds,
+                      "ECCE_TEST_AUTHCACHE_THREAD": "1"})
         org = subprocess.Popen([os.path.join(wrappers, "ecce-organizer")], env=genv,
                                cwd=os.path.join(s.home, "bin"), stdout=open(olog, "w"),
                                stderr=subprocess.STDOUT, start_new_session=True)
@@ -133,6 +134,8 @@ def main():
         b = r2.get("allocbad", NONE)
         check(b[2].startswith("not checked: not logged in to sshbad") and b[3] == "",
               "a refused login says why (%s)" % b[2])
+        check("AuthCache used off the window's thread" not in open(olog, errors="replace").read(),
+              "the logins leave the window's passwords alone")
     finally:
         if org and org.poll() is None:
             os.killpg(org.pid, 15)

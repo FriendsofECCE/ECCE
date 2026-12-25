@@ -18,20 +18,34 @@
 #include "wx/filedlg.h"
 #include "dsm/SftpEDSI.H"
 #include "util/BackgroundWork.H"
+#define private public
+#include "comm/RCommand.H"
+#undef private
+#include "tdat/AuthCache.H"
 
 struct FakeSftp
 {
   enum Probe { PROBE_OK, PROBE_NO_LOGIN, PROBE_MISSING, PROBE_NOT_WRITABLE };
   static std::vector<std::string> asked;
+  static std::atomic<bool> learned;
+  static std::string stored;          // the password the last login had
   static Probe probe(const std::string& user, const std::string& host, const std::string& folder,
                      bool create, std::string& message)
   {
     asked.push_back((create ? "create " : "look ") + user + "@" + host + folder);
     message = "missing";
+    stored.clear();
+    RCommand::getPassCache("ssh", host, user, stored);
+    if (host == "learns") {
+      RCommand::setPassCache("ssh", host, user, "new");
+      learned = true;
+    }
     return create ? PROBE_OK : PROBE_MISSING;
   }
 };
 std::vector<std::string> FakeSftp::asked;
+std::atomic<bool> FakeSftp::learned(false);
+std::string FakeSftp::stored;
 
 #define SftpEDSI FakeSftp
 #define private public
@@ -104,6 +118,24 @@ struct App : public wxApp
     finish();
     check(asked == std::vector<std::string>({"look me@a/old", "create me@a/old"}),
           "Yes creates the folder of the question");
+
+    //  The login has the stored password; the one it learns reaches the
+    //  window's cache only once the window takes the answer (#780).
+    AuthCache::getCache().addAuthentication("ssh://learns", "me", "old", "", false);
+    const auto cached = []() {
+      std::string pw;
+      RCommand::getPassCache("ssh", "learns", "me", pw);
+      return pw;
+    };
+    yes.edit = false;
+    fill("learns", "/old");
+    form->OnTest(press);
+    for (int i = 0; i < 100 && !FakeSftp::learned; i++) wxMilliSleep(20);
+    check(FakeSftp::stored == "old", "the login has the stored password");
+    check(FakeSftp::learned && cached() == "old", "the login leaves the window's cache alone");
+    finish();
+    check(cached() == "new" && FakeSftp::stored == "new",
+          "the learned password is kept, and used to create the folder");
     fflush(stdout);
     _Exit(bad ? 1 : 0);
   }

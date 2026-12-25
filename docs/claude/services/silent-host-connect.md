@@ -67,6 +67,11 @@ Both are `RCommand::connectTimeout()` (60 s, `ECCE_SSH_CONNECT_TIMEOUT`).
   Make a `PassCacheDeferral` on the GUI thread: it copies the cache, and
   `RCommand::masterPassData` gives eccesshmaster that copy with what the login
   learned laid over it, never the live cache (test `authcache-deferral`).
+  For other work, `RCommand::offThread(shells, hosts, user, work)` does all of
+  it; call `applyDeferredPassCache()` when the work has ended. The logins of an
+  allocation Refresh share one deferral per login, so a second account on the
+  cluster has what the first one learned. `ECCE_TEST_AUTHCACHE_THREAD=1` prints
+  each use of the cache off the window's thread.
 - An owned master's rewritten error ("H did not answer; ECCE tries again
   later.") is not what `hostDidNotAnswer` matches: the libssh-retry guard
   also tests `hostUnreachable()`.
