@@ -126,6 +126,7 @@ RateResult runRate(const RateRequest& q)
   if (!q.products.empty()) argv.push_back(joined(q.products));
   argv.insert(argv.end(), {"--T", q.temperatures, "--standard-state", q.standardState,
                            "--treatment", q.treatment, "--json"});
+  if (!q.csvFile.empty()) argv.insert(argv.end(), {"--csv", q.csvFile});
   Spawn::Options o;
   o.err = Spawn::WITH_OUTPUT;
   const Spawn::Result run = Spawn::run(argv, o);
@@ -179,6 +180,17 @@ RateResult runRate(const RateRequest& q)
     x.A = f.at("A").n(); x.Ea = f.at("Ea_kJ_per_mol").n();
     x.dH = f.at("dH_act_kJ_per_mol").n(); x.dS = f.at("dS_act_J_per_mol_K").n();
     r.fits.push_back(x);
+  }
+  for (int i = 0; i < 3; i++) {
+    const J& p = j.at("arrhenius_plot").at(names[i]);
+    if (p.kind != J::Obj) continue;
+    RateCurve c;
+    c.method = labels[i];
+    for (const J& v : p.at("x_1000_per_T").arr) c.x.push_back(v.n());
+    for (const J& v : p.at("ln_k").arr) c.y.push_back(v.n());
+    for (const J& v : p.at("fit_x").arr) c.fitX.push_back(v.n());
+    for (const J& v : p.at("fit_ln_k").arr) c.fitY.push_back(v.n());
+    r.curves.push_back(c);
   }
   r.ok = !r.rows.empty();
   if (!r.ok) r.error = "ecce-rate gave no values.";

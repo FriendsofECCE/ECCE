@@ -4028,7 +4028,7 @@ per method `x_1000_per_T`, `ln_k` and the ends of the fitted line (`fit_x`,
 with the units in the headers (`k Eckart (s^-1)`). At most 500 temperatures. Units are in the output
 (`unit` in `--json`): s^-1, M^-1 s^-1 or cm^3 molecule^-1 s^-1. Half-life is
 ln2/k, pseudo-first order at the standard concentration for two reactants.
-Formulas in `ecce-rate --help`. Exit 0 done, 1 refused or failed. In the GUI, Compare Energies > Reaction overview shows the same per reaction; **Copy Details** copies its Details text as plain text.
+Formulas in `ecce-rate --help`. Exit 0 done, 1 refused or failed. In the GUI, Compare Energies > Reaction overview shows the same per reaction; **Copy Details** copies its Details text as plain text. In the workflow view the Rate box's **T / K** field takes a temperature or LOW:HIGH:STEP, and **Temperature range...** opens the Arrhenius plot, the table and the fits of a range, with **Save as CSV...** (the file of `--csv`).
 
     ecce-rate proj/complex proj/ts proj/product --T 250:400:25 --json --csv rates.csv
 

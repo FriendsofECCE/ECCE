@@ -243,6 +243,8 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
     void setZeroLine(bool on) { p_zeroLine = on; Refresh(); }
 
     void setShowKey(bool show) { p_showKey = show; Refresh(); }
+    /** The key shows each marker rather than a line, for curves told apart by shape. */
+    void setKeyMarkers(bool on) { p_keyMarkers = on; Refresh(); }
     /** At most this many key rows (0 = as many as needed); the entries that
      *  do not fit are counted in "+N more" and named by the hover readout. */
     void setKeyMaxRows(int rows) { p_keyMaxRows = rows; Refresh(); }
@@ -687,6 +689,7 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
       return cv.colour.IsOk() ? cv.colour : p_palette.series(cv.series);
     }
 
+    bool p_keyMarkers = false;
     bool curveOk(int c) const { return c >= 0 && c < (int)p_curves.size(); }
     bool pointOk(int c, int i) const
     {
@@ -1069,7 +1072,8 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
           dc.SetPen(wxPen(col, cv.thin ? 1 : cv.width, cv.dash ? wxPENSTYLE_SHORT_DASH : wxPENSTYLE_SOLID));
           const int mid = yy + dc.GetCharHeight() / 2;
           // The large cross stands for something by its shape, so the key shows it.
-          if (cv.style == MARKERS && cv.marker == 3) drawMarker(dc, 3, wxPoint(xx + 7, mid));
+          dc.SetBrush(wxBrush(col));
+          if (cv.style == MARKERS && (p_keyMarkers || cv.marker == 3)) drawMarker(dc, cv.marker, wxPoint(xx + 7, mid));
           else dc.DrawLine(xx, mid, xx + 14, mid);
           dc.SetTextForeground(p_palette.text);
           dc.DrawText(cv.name, xx + 19, yy);
