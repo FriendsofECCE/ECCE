@@ -45,3 +45,6 @@ a check, an `if` that records a failure: `checklines.py`).
   the reason is in the table of `summary.py` at the end, or in LastTest.log.
 - `ctest ...; echo rc=$?` ends with 0. `remote-run.sh` therefore reads
   "Errors while running CTest" in its log before it says PASS.
+- What a test starts is not judged (the guard takes itself off
+  `PYTHONPATH`), so the scripts inside `tests/apps/hosted_suite.py` are
+  guarded only in their own ctest entries.
