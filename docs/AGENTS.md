@@ -3406,6 +3406,9 @@ Analysis (#1484): `ecce-gmxanalysis <folder> groups|rdf|density` on a folder wit
 `lammps.lammpstrj` and the input (a run directory: ECCE does not fetch the
 trajectory yet); select by `element:O` or force-field type `atom:Ob`. The job makes
 speeds and displacements itself where the host has ECCE's `mdanalysis` and python3.
+Without the trajectory file (examples, imports; any MD code, #1183) `groups`, `rdf` and
+`density` use the stored GEOMTRACE, LATTICEVEC and FRAMETIME: select by `element:O` or
+`molecule:H2O`; `notes` has "From the N stored frames". With neither, `error` says so.
 
     sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' lammps.lmpin | sed '1d;$d' > lammps.data
     lmp -in lammps.lmpin -log lammps.lmpout -screen none

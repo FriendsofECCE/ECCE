@@ -312,7 +312,16 @@ panel says which file is missing and why: the task was set to **Leave
 trajectory files on the machine**, the file was larger than the fetch limit
 (500 MB unless the site sets another; fetch it with `ecce-fetch`), or the run
 wrote no compressed trajectory (`nstxout-compressed` of 0). Runs made before
-ECCE fetched these files have no MD Analysis data.
+ECCE fetched these files keep them in the run directory only.
+
+**Radial distribution** and **Density profile** work without the trajectory
+file. They then use the frames ECCE itself stored for **Geometry Trace**, for
+GROMACS, LAMMPS and ECCE-MD runs alike, and the panel says "From the N stored
+frames". This is how the example calculations are analysed. These are often
+fewer frames than the file has, so the curve is less smooth. Two or more
+frames, each with its periodic box, are needed; without them the panel says
+that there is nothing to analyse, and what to do. Atoms are then chosen by
+element, or by the formula of their molecule (`molecule:H2O`).
 
 ## From the command line
 
