@@ -8,6 +8,7 @@ parsers/gmx_caps.py
 parsers/gmx_check.py
 parsers/gmx_ends.py
 parsers/gmx_ions.py
+parsers/gmx_protein.py
 parsers/gromacs.desc
 parsers/gromacs.energy
 parsers/gromacs.fmax

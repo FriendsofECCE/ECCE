@@ -30,6 +30,7 @@ CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
 sys.path.insert(0, str(REPO/'scripts/parsers'))
 import gmx_caps
 import gmx_ends
+import gmx_protein
 
 # Where the Python generator is deliberately better than the Perl it was ported
 # from. The oracle stays frozen and the goldens stay pure Perl output, so each
@@ -164,7 +165,8 @@ DIVERGENCES = (
     # #1508: capped chain ends are left without a charge; NAMES come from gmx_caps.
     ('B', b'ECCE_AWK_END\nprepStep() {', b"ECCE_AWK_END\ncat > ecce_caps.awk << 'ECCE_AWK_END'\n"
           +gmx_caps.awk_program().encode()+b"ECCE_AWK_END\ncat > ecce_ends.awk << 'ECCE_AWK_END'\n"
-          +gmx_ends.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
+          +gmx_ends.awk_program().encode()+b"ECCE_AWK_END\ncat > ecce_protein.awk << 'ECCE_AWK_END'\n"
+          +gmx_protein.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
     # #1509: pdb2gmx knows O1/O2 at a chain's end only before a TER line.
     ('B', b'      pdb=prep_in.pdb\n      opts=""\n', br'''      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
       [ "$IGNH" = 1 ] && keep=0 || keep=1
@@ -173,11 +175,29 @@ DIVERGENCES = (
       pdb=prep_end.pdb
       opts=""
 '''),
+    # Gaps, chains cut by the cell and what else pdb2gmx would get wrong unsaid.
+    ('B', b'      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes\n',
+            br'''      # what pdb2gmx would get wrong without a word: gaps, a chain cut by the cell
+      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
+      cat prep.protein >> @@OUT@@
+      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
+'''),
+    ('B', b'ecce_ends.awk prep_in.pdb >', b'ecce_ends.awk prep_prot.pdb >'),
+    ('B', b'      cp prep.step prep.pdb2gmx\n',
+            b'      cp prep.step prep.pdb2gmx\n      awk -f ecce_protein.awk part=long prep.pdb2gmx 2>> @@OUT@@\n'),
+    # The summary counts the residues of every chain, not of the last one.
+    ('B', br'''  resid=`sed -n 's/^Now there are \([0-9]*\) residues.*/\1/p' prep.pdb2gmx | tail -1`
+''', br'''  # each chain has its own line; the waters' chains are no residues of the solute
+  resid=`awk '/only water/ { wat[$1] = 1 } /^Processing chain [0-9]/ { cur = $3 }
+    /^Now there are [0-9]+ residues/ && !(cur in wat) { n += $4 } END { if (n) print n }' prep.pdb2gmx`
+'''),
     # Crystal waters are kept and the rest of the box is filled.
     ('B', b'  echo SOL | "$gmx" genion -s ions.tpr', b'  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr'),
     ('B', b'GENION_CONC=""\n', b'GENION_CONC=""\nGENION_NDX=""\n'),
     ('B', b"  # Solvent placed in the Builder (#1118): its waters came through pdb2gmx\n  # as SOL; keep them and the structure's cell, and add no more.\n",
-            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'),
+            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'
+            b'  # The structure calls a water with four or five sites HO4 or HO5.\n'),
+    ('B', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT|HO4|HO5) *$/'),
     ('B', b'  # A box of molecules is complete as packed, with or without water.\n', br'''  # A structure solvated in the Builder (#1118) keeps its cell and gets no
   # more water; one with only its crystal waters still needs the box filled.
   # Water must fill what the rest leaves free (0.74 cm3/g, as a protein; the
@@ -186,7 +206,7 @@ DIVERGENCES = (
   KEPT=0
   if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
     set -- `awk -v w="$PRESOLV" '
-      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT) *$/) {
+      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT|HO4|HO5) *$/) {
                  a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
                  m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
                last = $0 }
@@ -226,7 +246,8 @@ ffRtp() {
     break
   done
 }
-# pdb2gmx would charge a capped end.  Its -ter menus are answered "None" for a
+# Its -asp and -glu menus are the only way to a protonated acid with some force
+# fields.  pdb2gmx would charge a capped end.  Its -ter menus are answered "None" for a
 # cap and 0, what it takes by itself, for the others.  It stops at the first
 # cap answered wrongly, so each round may show the menus of one more chain.
 capAnswers() {
@@ -234,8 +255,8 @@ capAnswers() {
   : > prep.ter
   while :; do
     cat prep.ter prep.zeros > prep.answers
-    "$@" -ter > prep.menus 2>/dev/null < prep.answers
-    awk -f ecce_caps.awk part=menus prep.menus > prep.ter2 2> prep.nonone
+    "$@" > prep.menus 2>/dev/null < prep.answers
+    awk -f ecce_caps.awk part=acids "$pdb" part=menus prep.menus > prep.ter2 2> prep.nonone
     if [ $? -ne 0 ]; then
       echo "The force field $FF offers no choice \"None\" for the capped end `head -n 1 prep.nonone`; choose another force field." >> @@OUT@@
       return 1
@@ -249,20 +270,26 @@ capAnswers() {
 genionRun() {
 '''),
     ('B', b'      [ "$MERGE" = 1 ] && opts="$opts -merge all"\n', br'''      [ "$MERGE" = 1 ] && opts="$opts -merge all"
+      menus=""
       if grep -E '^(ATOM  |HETATM).{11}(@@CAPS@@)' "$pdb" > /dev/null; then
         ffRtp > prep.rtp
         awk -v ff="$FF" -f ecce_caps.awk part=rtp prep.rtp part=pdb "$pdb" > prep_cap.pdb 2> prep.caps
         cat prep.caps >> @@OUT@@
         if [ -s prep.caps ]; then
           pdb=prep_cap.pdb
-          # the rounds write the same files again and again
-          GMX_MAXBACKUP=-1
-          export GMX_MAXBACKUP
-          capAnswers "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
-              -o step1.gro -p topol.top -i posre.itp || exit 1
-          opts="$opts -ter"
-          prepIn=prep.answers
+          menus=" -ter"
         fi
+      fi
+      grep -E '^(ATOM  |HETATM).{11}ASPH' "$pdb" > /dev/null && menus="$menus -asp"
+      grep -E '^(ATOM  |HETATM).{11}GLUH' "$pdb" > /dev/null && menus="$menus -glu"
+      if [ -n "$menus" ]; then
+        opts="$opts$menus"
+        # the rounds write the same files again and again
+        GMX_MAXBACKUP=-1
+        export GMX_MAXBACKUP
+        capAnswers "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
+            -o step1.gro -p topol.top -i posre.itp || exit 1
+        prepIn=prep.answers
       fi
 '''
           .replace(b'@@CAPS@@', '|'.join(gmx_caps.NAMES).encode())),

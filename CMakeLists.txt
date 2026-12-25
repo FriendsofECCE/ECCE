@@ -3960,6 +3960,11 @@ add_test(NAME gromacs_free_ends
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_ends_test.py)
 set_tests_properties(gromacs_free_ends PROPERTIES TIMEOUT 600)
+# without gmx it tests the changes to the file alone
+add_test(NAME gromacs_protein_file
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/gmx_protein_test.py)
+set_tests_properties(gromacs_protein_file PROPERTIES TIMEOUT 900)
 # without gmx it tests the rule alone
 add_test(NAME gromacs_crystal_water
          COMMAND ${PYTHON3_EXECUTABLE}
