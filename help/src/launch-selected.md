@@ -20,7 +20,8 @@ memory, wall time, run directory), unless another machine is chosen.
    submitted, and a result list follows.
    The Organizer stays usable while the batch launches. **Stop** in the
    progress window finishes the calculation being submitted and submits no
-   more. Delete, Cut, Paste, Run Mgmt actions and Quit wait until it is done.
+   more. The line above the result list counts the calculations submitted,
+   failed, not run (after **Stop**) and skipped. Delete, Cut, Paste, Run Mgmt actions and Quit wait until it is done.
 
 ## Launch on
 
@@ -108,9 +109,19 @@ time-limit option (Register Machines, Time limit), so the job runs without a
 limit. A note never stops the launch. The same text appears in the Changed
 column of the Launch Selected dialog.
 
-One line is printed for each calculation, either `name: job id N` or
-`name: not launched: reason` (for example, a calculation that is already
-submitted). The exit status is 0 only when every calculation was launched.
+One line is printed for each calculation as soon as it is submitted, either
+`name: job id N` or `name: not launched: reason` (for example, a calculation
+that is already submitted). The command waits for as long as the batch goes
+on, however many calculations it holds; it gives up (exit status 4) only when
+nothing has happened for 10 minutes.
+
+**Ctrl-C** stops the batch: the calculation being submitted is finished, no
+more are submitted, and the command names the calculations that were submitted
+and those that were not. Jobs already submitted keep running. Pressing Ctrl-C
+a second time leaves at once; the calculations that have no answer yet are
+named, and should be checked in the Organizer before they are launched again.
+
+The exit status is 0 only when every calculation was launched.
 Without a running ECCE session the command says `ECCE is not running: start
 ECCE first` and launches nothing. While a Launch Selected batch is submitting,
 it asks to be run again later.
