@@ -5,6 +5,7 @@ beads         the energy and forces LAMMPS gave for stored arrangements, forces
               against differences of the energy, energy drift, the same run with
               more threads and through a restart, wrong input
 beads_melt    chain sizes and pressure of a melt against stored LAMMPS runs
+beads_sheet   a bilayer of lipids stays one, and falls apart without attraction
 beads_lammps  runs lmp on the same arrangements now, exit 77 (skip) without it
 reference     writes bead_reference.json anew (needs lmp; some minutes)
 """
@@ -230,6 +231,43 @@ def beads_melt(exe, work):
         t.check(name + ", standard errors apart", abs(a - b) / math.hypot(da, db, 5e-4 * b), 4.5)
 
 
+def sheet(exe, work, more=""):
+    """98 lipids laid as a bilayer across z, after 100 tau: the order of the
+    lipids along z (1 all along it, 0 none), the lipids that still point outward
+    from their side, and the root mean square height of the tails."""
+    n, a = 7, 1.1
+    rows = []
+    for side in (1, -1):
+        for i in range(n * n):
+            x, y = a * (i // n + 0.25 * side), a * (i % n + 0.25 * side)
+            rows += ["%s %.3f %.3f %.3f" % (k, x, y, 8 + side * z) for k, z in (("head", 2.45), ("tail", 1.5), ("tail", 0.5))]
+    t.run(exe, "model cooke-lipid\n%sbox %g %g 16\natoms lipid\n%s\nend\nruntype md\nensemble nvt\ntemperature 1.1\nseed 3\n"
+          "steps 10000\nwrite_restart b.rst\n" % (more, n * a, n * a, "\n".join(rows)), work, 2)
+    box, x, _ = t.restart_atoms(os.path.join(work, "b.rst"))
+    near = lambda d, w: d - w * round(d / w)
+    order = kept = 0
+    for i in range(0, len(x), 3):
+        d = [near(p - q, w) for p, q, w in zip(x[i], x[i + 2], box)]
+        order += (3 * d[2] ** 2 / sum(v * v for v in d) - 1) / 2
+        kept += d[2] * (1 if i < len(x) // 2 else -1) > 0
+    angle = [2 * math.pi * r[2] / box[2] for i, r in enumerate(x) if i % 3]
+    mid = math.atan2(sum(map(math.sin, angle)), sum(map(math.cos, angle))) * box[2] / (2 * math.pi)
+    height = [near(r[2] - mid, box[2]) for i, r in enumerate(x) if i % 3]
+    return order / (len(x) // 3), kept / (len(x) // 3), math.sqrt(sum(h * h for h in height) / len(height))
+
+
+def beads_sheet(exe, work):
+    order, kept, height = sheet(exe, work)
+    print("     order %.2f, on their side %.2f, height %.2f" % (order, kept, height))
+    t.check("bilayer: order missing to 1", 1 - order, 0.4)
+    t.check("bilayer: lipids that turned over", 1 - kept, 0.05)
+    t.check("bilayer: height of the tails, sigma", height, 1.6)
+    order, kept, height = sheet(exe, work, "attraction tail tail 0 1.6\n")
+    print("     without attraction: order %.2f, on their side %.2f, height %.2f" % (order, kept, height))
+    t.check("without attraction: no order", order, 0.3)
+    t.check("without attraction: the sheet is gone", int(height < 2.5), 0)
+
+
 def reference(exe, work):
     data = {}
     for name in HEADS:
@@ -242,7 +280,7 @@ def reference(exe, work):
 
 
 if __name__ == "__main__":
-    kinds = {"beads": beads, "beads_melt": beads_melt, "beads_lammps": beads_lammps, "reference": reference}
+    kinds = {"beads": beads, "beads_melt": beads_melt, "beads_sheet": beads_sheet, "beads_lammps": beads_lammps, "reference": reference}
     if len(sys.argv) < 3 or sys.argv[2] not in kinds:
         sys.exit(__doc__)
     with tempfile.TemporaryDirectory() as tmp:
