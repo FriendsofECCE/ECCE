@@ -152,6 +152,35 @@ cell follows the crystal system of the space group. **Generate** always does.
 The space groups that begin with R can be written in two ways, so they fix
 nothing: choose Rhombohedral or Hexagonal yourself.
 
+### The smallest cell of a crystal
+
+**Primitive Cell**, beside **Unit Cell** in the Periodic Builder, turns the cell
+shown into the smallest one that repeats to the same crystal. Band structures
+need it: in a larger cell the bands are folded on top of each other. It works for
+a crystal made with **Generate**, for one from a file, and for a replicated one.
+
+| Crystal | Cell with all right angles | Primitive cell |
+| --- | --- | --- |
+| Silicon | 8 atoms | 2 atoms, a = b = c, angles 60° |
+| Aluminium | 4 atoms | 1 atom, a = b = c, angles 60° |
+| Sodium chloride | 8 atoms | 2 atoms, a = b = c, angles 60° |
+| Iron (bcc) | 2 atoms | 1 atom, a = b = c, angles 109.47° |
+
+The text box in the panel says how many atoms are left, or that the cell is
+already the smallest; then nothing changes. **Edit > Undo** brings the large cell
+back.
+
+- Atoms may be up to 0.02 Å from their ideal places. If one atom is further away,
+  or is another element or missing, the crystal needs its large cell and keeps it.
+- The new cell may be turned in space: a lies along x and b in the xy plane.
+- **Sym. Group** becomes `P1`, because the space group's name belongs to the large
+  cell. The crystal has the same symmetry as before.
+- The energy of the calculation is that of fewer atoms. Compare energies per atom.
+- A total magnetic moment or a number of bands typed in the calculation's settings
+  belongs to the large cell: enter it again for the small one.
+- For an antiferromagnet keep the large cell. ECCE compares elements and places,
+  not the directions of the spins.
+
 ### Disorder in a CIF
 
 A crystal structure can hold alternatives for the same place: a side chain in

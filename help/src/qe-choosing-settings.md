@@ -94,6 +94,12 @@ covers more of the crystal.
 
 ## Band structure
 
+Use the smallest cell that repeats: in the Builder, make the crystal and click
+**Primitive Cell** in **Tools > Periodic Builder**
+(see [The smallest cell of a crystal](importing-a-structure.md#the-smallest-cell-of-a-crystal)).
+In the cube of silicon, with 8 atoms, the bands of four small cells lie on top of
+each other.
+
 To plot the bands of a crystal along a path, choose the run type `Energy`, and in
 **Runtype Details** tick **Bands along a path** under **Band Structure**.
 

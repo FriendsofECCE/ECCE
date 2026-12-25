@@ -329,6 +329,16 @@ Geometry) carries the cell of the last step (LATTICEVEC). Example:
 `pbc sites replace sites=Nb1 new=Ti n=25% near=Na min=3`. Geometry without a
 window: `tdat/SiteOps.H`. Tests: `site_ops`, `site_labels`, `step_cell`, `apps_pbc_sites`.
 
+`pbc primitive` (Builder script; button **Primitive Cell** of the Periodic
+Builder, #1523) turns the cell shown, replicates included, into the smallest one
+of the crystal, one Undo step: silicon 8 atoms -> 2 with 60 degree angles, bcc
+iron 2 -> 1 with 109.47. Use it before a band structure; an empty path of ECCE-PW
+and Quantum ESPRESSO knows these cells. Tolerance 0.02 Å; the space group becomes
+P1; spins are not compared, so keep the large cell of an antiferromagnet.
+`pbc info` prints the panel's text (`PBC: text=`), which says what happened.
+Without a window: `primitivecell::find` in `tdat/PrimitiveCell.H`. Tests:
+`primitive_cell`, `primitive_cell_bandpath`, `apps_primitive_cell`.
+
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
