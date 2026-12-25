@@ -1511,22 +1511,23 @@ bool Launch::validateRemoteDir(void)
     substituteRealFileName(propertyFileName);
     substituteRealFileName(auxiliaryFileName);
 
-    // Questions and removals in one session: over ssh each one costs a round
-    // trip and the start of a shell (#1504).
+    // Questions first.  Only a folder without output of an earlier run is
+    // cleared in the same session (over ssh each one costs a round trip,
+    // #1504); else that output is kept first, which can fail on a full disk,
+    // and until then nothing of that run may go.
     const string dir = p_cache->remoteDir + "/";
     const string where = " in " + p_cache->remoteDir + " on " +
                          p_cache->machineName;
-    RemoteSteps steps;
-    // The job monitor stops at once when it finds this file from an older run.
-    const string old = RCommand::quotePath(dir + ".ecce.status");
-    const int status = steps.add("rm -f " + old + "\n[ ! -e " + old +
-                                 " ] && [ ! -L " + old + " ]", true);
-    const int hasOutput = steps.add("test -e " +
-                                    RCommand::quotePath(dir + outputFileName));
+    RemoteSteps look;
+    string outputs = "[ ! -e " + RCommand::quotePath(dir + outputFileName) + " ]";
+    const int hasOutput = look.add("test -e " +
+                                   RCommand::quotePath(dir + outputFileName));
     int hasParse = -1, hasFirst = -1;
     string wildfile;
     if (parseFileName!="" && outputFileName!=parseFileName) {
-      hasParse = steps.add("test -e " + RCommand::quotePath(dir + parseFileName));
+      const string parse = RCommand::quotePath(dir + parseFileName);
+      hasParse = look.add("test -e " + parse);
+      outputs += " && [ ! -e " + parse + " ]";
       // special logic to remove batch sequenced parse files
       // otherwise the job monitoring will think the job is already
       // running when really the parse files are from a previous run
@@ -1536,54 +1537,77 @@ bool Launch::validateRemoteDir(void)
         wildfile = first;
         wildfile.insert(pos, "*");
         first.insert(pos, "001");
-        hasFirst = steps.add("test -e " + RCommand::quotePath(first));
+        hasFirst = look.add("test -e " + RCommand::quotePath(first));
+        outputs += " && [ ! -e " + RCommand::quotePath(first) + " ]";
       }
     }
-    // Results of the earlier run: left there, they would be read as this one's.
+    const int nothingKept = look.add(outputs, true);
+
+    int status = -1;
     vector<int> results;
-    for (const string& name : {propertyFileName, auxiliaryFileName})
-      if (name != "") {
-        const string f = RCommand::quotePath(dir + name);
-        results.push_back(steps.add("rm -f " + f + "\n[ ! -e " + f +
-                                    " ] && [ ! -L " + f + " ]"));
-      }
-    results.push_back(steps.add(
-        removeFilesScript(RCommand::quotePath(p_cache->remoteDir), "*.desc")));
-    // Emptied here, the job store writes the new job's id into it.  A folder
-    // of an older ECCE has none, and none is made up for it later.
-    (void)steps.add(": > " + RCommand::quotePath(dir + ".ecce.job"));
-    // What is there now, so that it is not taken for output of this job.
-    (void)steps.add(OutputCopyCheck::listEarlierScript(
-        RCommand::quotePath(p_cache->remoteDir)));
-    if (!p_connection->execSteps(steps, 120)) {
+    auto clear = [&](RemoteSteps& steps) {
+      // The job monitor stops at once when it finds this file from an older run.
+      const string old = RCommand::quotePath(dir + ".ecce.status");
+      status = steps.add("rm -f " + old + "\n[ ! -e " + old +
+                         " ] && [ ! -L " + old + " ]", true);
+      // Results of the earlier run: left there, they would be read as this one's.
+      for (const string& name : {propertyFileName, auxiliaryFileName})
+        if (name != "") {
+          const string f = RCommand::quotePath(dir + name);
+          results.push_back(steps.add("rm -f " + f + "\n[ ! -e " + f +
+                                      " ] && [ ! -L " + f + " ]"));
+        }
+      results.push_back(steps.add(
+          removeFilesScript(RCommand::quotePath(p_cache->remoteDir), "*.desc")));
+      // Emptied here, the job store writes the new job's id into it.  A folder
+      // of an older ECCE has none, and none is made up for it later.
+      (void)steps.add(": > " + RCommand::quotePath(dir + ".ecce.job"));
+      // What is there now, so that it is not taken for output of this job.
+      (void)steps.add(OutputCopyCheck::listEarlierScript(
+          RCommand::quotePath(p_cache->remoteDir)));
+    };
+    auto notCleared = [&]() {
       p_lastMessage = "The files of an earlier run" + where +
                       " could not be cleared: " + p_connection->commError();
       return false;
+    };
+    clear(look);
+    if (!p_connection->execSteps(look, 120)) return notCleared();
+
+    RemoteSteps later;
+    RemoteSteps* done = &look;
+    if (!look.ok(nothingKept)) {
+      // Appending can take long, so each file has a session and a time limit of
+      // its own.  The original goes only once it is safe in the .old file.
+      if (look.ok(hasOutput) &&
+          !keepOldFile(RCommand::quotePath(dir + outputFileName),
+                       dir + outputFileName))
+        return false;
+      if (look.ok(hasParse)) {
+        if (!keepOldFile(RCommand::quotePath(dir + parseFileName),
+                         dir + parseFileName))
+          return false;
+      } else if (look.ok(hasFirst) &&
+                 !keepOldFile(RCommand::quoteGlob(wildfile), dir + parseFileName))
+        return false;
+      results.clear();
+      clear(later);
+      if (!p_connection->execSteps(later, 120)) return notCleared();
+      done = &later;
     }
-    if (!steps.ok(status)) {
+    if (!done->ok(status)) {
       p_lastMessage = "The old .ecce.status file" + where +
                       " could not be removed; the job would be taken as "
-                      "ended. " + steps.text(status);
+                      "ended. " + done->text(status);
       return false;
     }
     for (const int step : results)
-      if (!steps.ok(step)) {
+      if (!done->ok(step)) {
         p_lastMessage = "Result files of an earlier run" + where +
                         " could not be removed; they would be taken as "
-                        "results of this one. " + steps.text(step);
+                        "results of this one. " + done->text(step);
         return false;
       }
-
-    // Appending can take long, so each file has a session and a time limit of
-    // its own.  The original goes only once it is safe in the .old file.
-    ret = !steps.ok(hasOutput) ||
-          keepOldFile(RCommand::quotePath(dir + outputFileName),
-                      dir + outputFileName);
-    if (ret && steps.ok(hasParse))
-      ret = keepOldFile(RCommand::quotePath(dir + parseFileName),
-                        dir + parseFileName);
-    else if (ret && steps.ok(hasFirst))
-      ret = keepOldFile(RCommand::quoteGlob(wildfile), dir + parseFileName);
   }
 
   return ret;
