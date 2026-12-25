@@ -4,7 +4,8 @@ Saving a stored calculation in the Calculation Editor regenerates its deck;
 the decks must not change when the generator code is refactored (DeckWriter,
 #621).  One calculation per code (ORCA, Gaussian-16, NWChem and ECCE-QM from
 stored fixtures; MOPAC, xTB, Quantum ESPRESSO and CP2K by switching the ORCA
-water calculation to that code) is opened headless and saved; every file the
+water calculation to that code; Quantum ESPRESSO also as an earlier version
+stored it, which must keep its k-points and cutoff) is opened headless and saved; every file the
 Save leaves in Inputs/ is compared with tests/apps/fixtures/decks/<label>/.
 
     DECK_REGEN_OUT=<dir> tests/apps/deck_regen_test.py   write the decks there
@@ -45,6 +46,8 @@ CASES = [
     ("xtb", ORCA, "xTB"),
     ("qe", ORCA, "QuantumESPRESSO"),
     ("cp2k", ORCA, "CP2K"),
+    # After "qe": the same calculation as an earlier version stored it.
+    ("qe-old", "qe", ""),
 ]
 
 
@@ -71,6 +74,18 @@ bond_list:
 """
 PERIODIC = ("qe", "cp2k")
 SAVE_COMMANDS = 2
+
+
+def asStoredBefore349(calc):
+    """Before k-points from the cell and recommended cutoffs (#349): a grid of
+    4 4 4 and 30 Ry, the numbers that also stand under Automatic."""
+    path = os.path.join(calc, "Parameters", "SetupParams")
+    lines = open(path, errors="surrogateescape").read().splitlines(True)
+    scheme = "ES.Theory.PW.KPointScheme|"
+    kept = [scheme + "Monkhorst-Pack grid||1|1|menu_input\n" if l.startswith(scheme) else l
+            for l in lines if not l.startswith("ES.Theory.PW.RecommendedCutoff|")]
+    open(path, "w", errors="surrogateescape").write("".join(kept))
+    return len(kept) == len(lines) - 1 and any("Monkhorst-Pack" in l for l in kept)
 
 
 def saveCommands(log):
@@ -112,7 +127,9 @@ def main():
         try:
             for label, source, code in CASES:
                 calc = os.path.join(project, label)
-                shutil.copytree(source, calc, symlinks=True)
+                old = source == "qe"
+                shutil.copytree(os.path.join(project, source) if old else source, calc,
+                                symlinks=True)
                 shutil.rmtree(os.path.join(calc, "Inputs"), ignore_errors=True)
                 os.makedirs(os.path.join(calc, "Inputs"))
                 # Not run, so that Save is allowed to change it.
@@ -120,6 +137,9 @@ def main():
                 text = open(meta, errors="surrogateescape").read()
                 text = re.sub(r"(ecce:state\t\t)[^\n]*", r"\g<1>Ready", text)
                 open(meta, "w", errors="surrogateescape").write(text)
+                if old:
+                    sym.check(asStoredBefore349(calc),
+                              "%s: the settings of an earlier version are in place" % label)
                 if label in PERIODIC:
                     open(os.path.join(calc, "Parameters", "chemsys.mvm"), "w").write(SI)
                 steps = ["wait 9000"]
