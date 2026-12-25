@@ -36,8 +36,10 @@ def deck(work, runtype, multiplicity=1, extra=''):
                                      'ES.ChemSys.Multiplicity:\t%d\n%s' % (runtype, multiplicity, extra))
     Path(work, 'a.frag').write_text('title:\tw\ntype:\tmolecule\ncharge:\t0\nnum_atoms:\t3\natom_info:\tsymbol cart\n'
                                     'atom_list:\n O 0 0 0\n H 0.9 0 0.1\n H -0.2 0.95 0\n')
-    said = script('ai.eccese', '-p', '-f', '-n', 'a', '-t', str(PARSERS / 'eccese.tpl'), cwd=work)
-    made = Path(work, 'tmpfile')
+    # The generator puts its result in the template's place, so it gets a copy.
+    made = Path(work, 'a.tpl')
+    made.write_bytes((PARSERS / 'eccese.tpl').read_bytes())
+    said = script('ai.eccese', '-p', '-f', '-n', 'a', '-t', 'a.tpl', cwd=work)
     text = made.read_text() if made.exists() else ''
     Path(work, 'a.sein').write_text(text)
     return text, said
