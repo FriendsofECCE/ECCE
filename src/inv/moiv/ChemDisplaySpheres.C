@@ -386,7 +386,20 @@ ChemDisplay::drawnReach(SoState *state) const
 {
 	const ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
 	const float atoms = maxSphereRadius(ChemRadiiElement::get(state), cdp);
-	const float bonds = cdp->bondCylinderRadius.getValue();
+	//  A bond may cut the corner of a view that holds neither of its atoms.
+	//  Capped: a bond across a periodic cell would switch the culling off.
+	const ChemBaseData *chemData = ChemBaseDataElement::get(state);
+	const int32_t numBonds = bondIndex.getNum() > 0 ? chemData->getNumberOfBonds() : 0;
+	float longest = 0.0f;
+	for (int32_t i = 0; i < numBonds; i++) {
+		const float d = (chemData->getAtomCoordinates(chemData->getBondFrom(i)) -
+			chemData->getAtomCoordinates(chemData->getBondTo(i))).sqrLength();
+		if (d > longest) longest = d;
+	}
+	longest = 0.5f * sqrtf(longest);
+	if (longest > 4.0f) longest = 4.0f;
+	const float bonds = longest + cdp->bondCylinderRadius.getValue() +
+		cdp->multipleBondSeparation.getValue();
 	float reach = atoms > bonds ? atoms : bonds;
 	//  A residue is filed under its C-alpha; ribbons run on to the next one.
 	if (residueIndex.getNum() > 0 && reach < 4.0f) reach = 4.0f;
