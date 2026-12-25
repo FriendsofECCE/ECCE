@@ -21,5 +21,5 @@ with tempfile.TemporaryDirectory() as d:
 want = ["file topol_A.itp", "system amber19sb.ff/forcefield.itp", "system charmm27.ff/tip3p.itp",
         "missing lost.itp", "missing my.ff/ions.itp"]
 print("\n".join(out))
-print("ok" if out == want else "FAIL, expected:\n" + "\n".join(want))
-sys.exit(out != want)
+assert out == want, "expected:\n" + "\n".join(want)
+print("ok")
