@@ -919,7 +919,8 @@ bool FileEDSI::putDataSet(const char *putStream)
   if (ofs) {
     ofs << putStream;
     ofs.close();
-    ret = true;
+    ret = !ofs.fail();   // a full disk shows here
+    if (!ret) m_msgStack.add("UNABLE_TO_WRITE",file.path().c_str());
   } else {
     m_msgStack.add("UNABLE_TO_WRITE",file.path().c_str());
   }
@@ -947,8 +948,9 @@ bool FileEDSI::putDataSet(istream& putStream)
         ofs.write(buff,nRead);
       }
    } while (putStream);
-   ofs.close();
-   ret = true;
+    ofs.close();
+    ret = !ofs.fail();   // a full disk shows here
+    if (!ret) m_msgStack.add("UNABLE_TO_WRITE",file.path().c_str());
   } else {
     m_msgStack.add("UNABLE_TO_WRITE",file.path().c_str());
   }
