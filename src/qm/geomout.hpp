@@ -1,5 +1,5 @@
 // The parts of the output (docs/qm/output-format.md) that need only a geometry,
-// its gradient and its vibrations: the same writers for ecce-qm and ecce-xtb.
+// its gradient and its vibrations: the same writers for ecce-qm and ecce-se.
 #pragma once
 #include <iosfwd>
 #include <string>

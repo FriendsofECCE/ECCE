@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: ECL-2.0
-# ecce-xtb: GFN2-xTB energies, optimisations and frequencies, written from the published equations
-# (#1520). Not part of the ECCE build yet; on its own:
+# ecce-se: GFN2-xTB energies, optimisations and frequencies, written from the published equations
+# (#1520). The program of the code ECCE-SE (packs/ECCE-SE). On its own:
 #     cmake -S src/xtb -B build-xtb -G Ninja && cmake --build build-xtb -j2
 #     ctest --test-dir build-xtb
 cmake_minimum_required(VERSION 3.16)
@@ -12,6 +12,12 @@ if(NOT CMAKE_PROJECT_NAME OR CMAKE_PROJECT_NAME STREQUAL "ecce_xtb")
   enable_testing()
 endif()
 
+# In the ECCE build: OpenMP and Eigen exactly as ecce-qm has them (static libomp
+# on macOS). Targets of find_package belong to one folder, so they are found again.
+if(NOT CMAKE_PROJECT_NAME STREQUAL "ecce_xtb")
+  include(FetchContent)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
+endif()
 # The same Eigen as src/qm/deps.cmake, without the libxc that file also brings.
 if(NOT TARGET Eigen3::Eigen)
   find_package(Eigen3 3.3 CONFIG QUIET)
@@ -41,9 +47,9 @@ target_link_libraries(eccextb PUBLIC eccegeom Eigen3::Eigen)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccextb PUBLIC OpenMP::OpenMP_CXX)
 endif()
-set_target_properties(eccextb PROPERTIES OUTPUT_NAME ecce-xtb-lib)
-add_executable(ecce-xtb main.cpp run.cpp)
-target_link_libraries(ecce-xtb PRIVATE eccextb)
+set_target_properties(eccextb PROPERTIES OUTPUT_NAME ecce-se-lib)
+add_executable(ecce-se main.cpp input.cpp run.cpp)
+target_link_libraries(ecce-se PRIVATE eccextb)
 
 # --- tests ------------------------------------------------------------------
 get_filename_component(_xtb_tests "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/xtb" ABSOLUTE)
@@ -51,7 +57,9 @@ add_executable(xtb-gradient-terms ${_xtb_tests}/gradient_terms.cpp)
 target_link_libraries(xtb-gradient-terms PRIVATE eccextb)
 find_program(XTB_PYTHON3 NAMES python3)
 if(XTB_PYTHON3)
-  add_test(NAME xtb_reference COMMAND ${XTB_PYTHON3} ${_xtb_tests}/run_tests.py $<TARGET_FILE:ecce-xtb>)
+  add_test(NAME xtb_reference COMMAND ${XTB_PYTHON3} ${_xtb_tests}/run_tests.py $<TARGET_FILE:ecce-se>)
+  add_test(NAME xtb_opt_hess COMMAND ${XTB_PYTHON3} ${_xtb_tests}/opt_hess_test.py $<TARGET_FILE:ecce-se>)
+  set_tests_properties(xtb_opt_hess PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=2" TIMEOUT 300)
   set_tests_properties(xtb_reference PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=2")
 endif()
 foreach(_mol glycine dimethylsulfone chlorobenzene)

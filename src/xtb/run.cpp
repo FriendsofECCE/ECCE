@@ -71,17 +71,17 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     for (int z : mol.z) electrons += z;  // the core holds an even number
     mol.unpaired = std::abs(electrons) % 2;
   }
-  os << "# ecce-xtb output, in ecce-qm's format version 1\nformat_version 1\nprogram ecce-xtb 0.1\n";
+  os << "# ecce-se output, in ecce-qm's format version 1\nformat_version 1\nprogram ecce-se 0.1\n";
   os << "runtype " << (run.optimize ? run.frequencies ? "optfreq" : "optimize"
                                     : run.frequencies ? "frequency" : "energy") << "\n";
-  os << "method gfn2-xtb\ncharge " << mol.charge << "\nmultiplicity " << mol.unpaired + 1 << "\n";
+  os << "method GFN2-xTB\ncharge " << mol.charge << "\nmultiplicity " << mol.unpaired + 1 << "\n";
 
   Eigen::VectorXd state;
   bool converged = true;
   if (run.optimize) {
     qm::OptOptions geo;
     geo.set_convergence(run.convergence);
-    geo.max_steps = std::max(200, 3 * mol.size());
+    geo.max_steps = run.maxSteps > 0 ? run.maxSteps : std::max(200, 3 * mol.size());
     Options loose = opt;
     loose.tolerance = std::max(opt.tolerance, kLooseTolerance);
     const auto evaluate = [&](const qm::Molecule& m) {

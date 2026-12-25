@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: ECL-2.0
-// ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--etemp K] [--grad] [--opt [normal|tight]] [--hess]
+// ecce-se FILE.sein            an input file (input.hpp), as ECCE writes it
+// ecce-se FILE.xyz [--chrg N] [--uhf N] [--etemp K] [--grad] [--opt [normal|tight]] [--hess]
 //          [--ecce] [--xyz FILE] [--no-multipoles] [--no-dispersion]
 #include "gfn2.hpp"
+#include "input.hpp"
 #include "run.hpp"
 
 #include <cstdio>
@@ -38,10 +40,17 @@ int main(int argc, char** argv) try {
     else if (a[0] != '-' && file.empty()) file = a;
     else throw std::runtime_error("unknown option " + a);
   }
-  if (file.empty()) throw std::runtime_error("usage: ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--grad] [--opt [tight]] [--hess] [--xyz OUT.xyz]");
-  Molecule mol = readXyz(file);
-  mol.charge = charge;
-  mol.unpaired = unpaired;
+  if (file.empty()) throw std::runtime_error("usage: ecce-se FILE.sein, or ecce-se FILE.xyz [--chrg N] [--uhf N] [--grad] [--opt [tight]] [--hess] [--xyz OUT.xyz]");
+  Molecule mol;
+  if (isInputFile(file)) {
+    if (argc != 2) throw std::runtime_error("an input file takes no other options");
+    mol = readInput(file, opt, run);
+    report = true;
+  } else {
+    mol = readXyz(file);
+    mol.charge = charge;
+    mol.unpaired = unpaired;
+  }
   if (report) return runAndReport(mol, opt, run, std::cout);
   const Result r = singlePoint(mol, opt);
   const Energies& e = r.e;
@@ -63,11 +72,11 @@ int main(int argc, char** argv) try {
                   r.gradient(2, i));
   }
   if (!r.converged) {
-    std::fprintf(stderr, "ecce-xtb: the charges did not converge\n");
+    std::fprintf(stderr, "ecce-se: the charges did not converge\n");
     return 2;
   }
   return 0;
 } catch (const std::exception& e) {
-  std::fprintf(stderr, "ecce-xtb: %s\n", e.what());
+  std::fprintf(stderr, "ecce-se: %s\n", e.what());
   return 1;
 }

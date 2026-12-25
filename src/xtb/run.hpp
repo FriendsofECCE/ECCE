@@ -12,6 +12,7 @@ namespace eccextb {
 struct RunOptions {
   bool optimize = false, frequencies = false;
   std::string convergence = "normal";  // or "tight": the limits of ecce-qm
+  int maxSteps = 0;                    // of the optimiser; 0: 200 or 3 per atom
   std::string xyzFile;                 // the final geometry, if not empty
 };
 
