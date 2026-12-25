@@ -211,6 +211,12 @@ class MoAoBasis
                                 int indexInShell);
 
     static const char* methodName(Method m);
+
+    /**
+     * True if some shares are so negative (Mulliken) that the positive ones
+     * add up to clearly more than the whole orbital.
+     */
+    static bool sharesExceedWhole(const vector<Share>& parts);
 };
 
 #endif
