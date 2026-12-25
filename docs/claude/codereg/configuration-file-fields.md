@@ -20,6 +20,8 @@ issues: [1286]
   the default request lines of `submit.site`.
 - Secrets, the user's names and the project are filtered in `collect`, which
   reports what it left out, and `save` refuses what `shareable()` refuses.
+  The same goes for a data server with a plain `http://` or loopback address (`keepServers`):
+  `ServerList::check` refuses it, and one such server made the whole file unusable.
   `$account` in a request line is a placeholder and stays. Reading is less
   strict (`readable()`), so files of an older ECCE still load. `names()` takes
   any case and `_`/`-` as borders; the words of a pattern are capitals only.
